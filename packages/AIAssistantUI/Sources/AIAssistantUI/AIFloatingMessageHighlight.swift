@@ -65,11 +65,6 @@ final class AIFloatingMessageHighlight {
     let screen: LoomEmbeddedScreen
     private var shown: (facts: Facts, bubble: Value)
 
-    convenience init?(_ place: Place, context: any AccountContextProtocol) {
-        guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
-        self.init(place, environment: environment, account: context as AnyObject)
-    }
-
     init?(_ place: Place, environment: LoomUIEnvironment, account: AnyObject?) {
         let facts = Self.facts(place), bubble = place.bubble ?? .null
         guard let screen = LoomEmbeddedScreen(
@@ -84,14 +79,14 @@ final class AIFloatingMessageHighlight {
         }
         self.screen = screen
         shown = (facts, bubble)
-        screen.view.passesThroughNonInteractive = true
-        screen.view.setAccessibilityElement(false)
-        screen.view.setAccessibilityHidden(true)
+        screen.platformView.passesThroughNonInteractive = true
+        screen.platformView.setAccessibilityElement(false)
+        screen.platformView.setAccessibilityHidden(true)
         if place.bottom {
-            place.view.attachSlot(screen.view, below: place.view.subhosts.first)
+            place.view.attachSlot(screen.platformView, below: place.view.subhosts.first)
         } else {
-            place.view.attachSlot(screen.view, below: nil)
-            screen.view.layer?.zPosition = AIFloatingMessageHighlight.raisedZ
+            place.view.attachSlot(screen.platformView, below: nil)
+            screen.platformView.layer?.zPosition = AIFloatingMessageHighlight.raisedZ
         }
     }
 
@@ -105,9 +100,9 @@ final class AIFloatingMessageHighlight {
     }
 
     func follow(_ place: Place) {
-        guard place.view === screen.view.superview else { return }
+        guard place.view === screen.platformView.superview else { return }
         let frame = Self.frame(place), facts = Self.facts(place), bubble = place.bubble ?? .null
-        if screen.view.frame != frame { screen.view.frame = frame }
+        if screen.platformView.frame != frame { screen.platformView.frame = frame }
         guard facts != shown.facts || bubble != shown.bubble else { return }
         shown = (facts, bubble)
         screen.handle("follow", [facts.loomValue, bubble])
@@ -122,9 +117,9 @@ final class AIFloatingMessageHighlight {
         screen.onEvent = { name, _ in
             guard name == "hidden" else { return }
             screen.onEvent = nil
-            screen.view.removeFromSuperview()
+            screen.platformView.removeFromSuperview()
         }
-        if !screen.handle("hide") { screen.view.removeFromSuperview() }
+        if !screen.handle("hide") { screen.platformView.removeFromSuperview() }
     }
 }
 

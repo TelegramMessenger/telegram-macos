@@ -148,7 +148,8 @@ final class ChatListLoomSelectionMacTests: XCTestCase {
         host.listOverlay = LoomHostedControl(list.view, opacity: true)
         root.handle("metrics", [90, 520, 90])
         let results = LoomSections(frame: frame, count: 1, selected: 0)
-        let tabs = try XCTUnwrap(makePeerSearchTabs(context: context, section: results, frame: frame))
+        context.loomUI = LoomUIEnvironment { var look = LoomUIContext(theme: .light, localize: { $0 }); look.platform.directPage = "off"; return look }
+        let tabs = try XCTUnwrap(makePeerSearchTabs(context: context, frame: frame, state: "hostsResults") { LoomHostedControl(results.view, opacity: true, motion: true) })
         var time = Date().timeIntervalSince1970
         root.rustPage?.clock = { time }
         page.onEvent = { event, _ in if event == "leaveSearch" { tabs.handle("leave") } }

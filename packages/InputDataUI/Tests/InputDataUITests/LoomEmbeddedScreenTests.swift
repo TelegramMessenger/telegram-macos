@@ -20,7 +20,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
     private lazy var plainSource = LoomScreenSource.binary(Document(nodes: [textNode]).encoded())
     override func setUp() { UITestBootstrap.install() }
     override func tearDown() { try? FileManager.default.removeItem(at: root) }
-    private func makeEnvironment(overrides: URL? = nil) -> LoomUIEnvironment { LoomUIEnvironment(overrides: overrides, overrideTrust: .untrusted) { LoomUIContext(theme: .light, localize: { $0 }) } }
+    private func makeEnvironment(overrides: URL? = nil, direct: Bool = false) -> LoomUIEnvironment { LoomUIEnvironment(overrides: overrides, overrideTrust: .untrusted) { let context = LoomUIContext(theme: .light, localize: { $0 }); return direct ? context : context.onLoomView } }
     private func bundled(_ document: Document) throws -> LoomScreenSource {
         .bundled(id: id, bundle: try LoomTestFixtures.bundle(at: root.appendingPathComponent("Embedded.bundle"), id: id, binary: document.encoded(), source: bundledSource))
     }
@@ -473,7 +473,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
             XCTAssertEqual(prefetched, [["icon.embedded"]])
             return nil
         }
-        let environment = LoomUIEnvironment { LoomUIContext(theme: theme, localize: { $0 }) }
+        let environment = LoomUIEnvironment { LoomUIContext(theme: theme, localize: { $0 }).onLoomView }
         let document = Document(nodes: [Node(kind: .image, props: [Prop(.image, .constant(.string("icon.embedded")))])])
         _ = try embed(.binary(document.encoded()), environment: environment)
         XCTAssertEqual(prefetched, [["icon.embedded"]])
@@ -496,11 +496,11 @@ final class LoomEmbeddedScreenTests: XCTestCase {
     #if os(macOS)
     func testPageMountAndAppearance() throws {
         let source = try bundled(LoomCompiler.compile("state count = 0\nstate input = 0\non appear() { count = count + 1 }\non report() { emit(\"seen\", count, input) }\nText(\"Page\").id(\"label\")"))
-        let screen = try XCTUnwrap(LoomEmbeddedScreen(source, environment: makeEnvironment(), account: nil, frame: frame, mountsPlatformView: true))
-        let controller = try LoomScreenController(source, environment: makeEnvironment())
+        let screen = try XCTUnwrap(LoomEmbeddedScreen(source, environment: makeEnvironment(direct: true), account: nil, frame: frame))
+        let controller = try LoomScreenController(source, environment: makeEnvironment(direct: true))
         XCTAssertTrue(controller.view === controller.platformView?.superview)
         XCTAssertTrue(LoomCall(origin: controller.platformView, send: { _, _ in }).ownerScreen === controller)
-        if #available(macOS 14, *), ProcessInfo.processInfo.environment["LOOM_MAC_PAGE"] == id { XCTAssertNil(controller.loomView ?? screen.application.view) }
+        if #available(macOS 14, *), ProcessInfo.processInfo.environment["LOOM_MAC_PAGE"] ?? id == id { XCTAssertNil(controller.loomView ?? screen.application.view) }
         let window = UITestBootstrap.window(frame.width, frame.height); defer { window.close() }
         var attached = false, seen: [[Value]] = []
         screen.platformView.onWindowChange = { if case let .attachment(host) = $0 { attached = host === window } }
@@ -515,6 +515,29 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         controller.set("input", .int(3))
         XCTAssertTrue(screen.handle("report") && controller.handle("report"))
         XCTAssertEqual(seen, [[.int(1), .int(2)], [.int(1), .int(3)]])
+    }
+    func testAnEmbeddedPageOpensDirectlyUnlessItIsListed() throws {
+        guard #available(macOS 14, *), ProcessInfo.processInfo.environment["LOOM_MAC_PAGE"] == nil else { return }
+        let document = try LoomCompiler.compile("state name = \"a\"\nText(name).id(\"label\")"), listed = root.appendingPathComponent("Listed.bundle")
+        let old = LoomScreenSource.bundled(id: "ui.sections", bundle: try LoomTestFixtures.bundle(at: listed, id: "ui.sections", binary: document.encoded(), source: bundledSource))
+        XCTAssertNotNil(LoomEmbeddedScreen(old, environment: makeEnvironment(direct: true), account: nil, frame: frame)?.legacyView)
+        let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: -1, wheel2: 0, wheel3: 0).flatMap(NSEvent.init(cgEvent:)))
+        weak var released: LoomEmbeddedScreen?
+        weak var view: LoomPlatformView?
+        try autoreleasepool {
+            let feed = AppearanceFeed()
+            let screen = try XCTUnwrap(LoomEmbeddedScreen(bundled(document), environment: makeEnvironment(direct: true), account: nil, frame: frame, initialAppearance: feed.initial, appearance: feed.signal))
+            (released, view) = (screen, screen.platformView)
+            XCTAssertNil(screen.legacyView)
+            screen.set("name", .string("b"))
+            XCTAssertEqual(screen.slotValue("name"), .string("b"))
+            screen.externalScroll = { _ in true }
+            XCTAssertEqual(screen.platformView.shouldScroll?(event), false)
+            feed.promise.set(Appearance(language: feed.initial.language, presentation: feed.initial.presentation.withUpdatedFontSize(16)))
+        }
+        drainMainQueue()
+        XCTAssertNil(released)
+        XCTAssertNil(view)
     }
     func testMetaStateSeedingAppearAndEventForwarding() throws {
         let document = Document(
@@ -591,7 +614,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         var activeTheme = LoomTheme.dark
         var label = "Before"
         let environment = LoomUIEnvironment(themeKey: { themeKey }, retheme: { $0.theme = activeTheme }) {
-            LoomUIContext(theme: .light, localize: { [label] _ in label })
+            LoomUIContext(theme: .light, localize: { [label] _ in label }).onLoomView
         }
         themeKey = 1
         let document = Document(exprs: [Expr(code: [.push(.string("key")), .call(.l10n, 1)])],

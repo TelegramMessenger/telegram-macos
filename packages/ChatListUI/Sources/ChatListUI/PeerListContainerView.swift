@@ -480,7 +480,7 @@ public final class PeerListPane: LoomScreenLibrary {
         if dockScreen == nil, dock["stacked"], let context = pendingDownloads?.context ?? pendingRemovalUndo?.context,
            let environment = (context as? LoomUIContextProviding)?.loomUI,
            let screen = LoomEmbeddedScreen(.bundled(id: "chatlist.dock", bundle: .module), environment: environment,
-                                           account: context, frame: size.bounds, mountsPlatformView: true) {
+                                           account: context, frame: size.bounds) {
             dockScreen = screen
             screen.platformView.passesThroughUnpainted = true
             screen.onEvent = { [weak self] event, arguments in

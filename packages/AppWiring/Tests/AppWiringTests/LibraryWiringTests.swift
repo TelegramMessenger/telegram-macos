@@ -508,7 +508,7 @@ final class LibraryWiringTests: WiringTestCase {
         let context = try account()
         startChatExport(context: context, peerId: EnginePeer.Id(42), peerTitle: "Design", settings: ChatExportSettings(mediaTypes: [], sizeLimit: 0, path: try folder().path, encrypted: false))
         defer { (runningExport.session as? ExportSession)?.cancel() }
-        let bar = try XCTUnwrap(navigation[bar: .additional] as? LoomEmbeddedScreen).view
+        let bar = try XCTUnwrap(navigation[bar: .additional] as? LoomEmbeddedScreen).platformView
         XCTAssertGreaterThan(bar.frame.height, 20)
         XCTAssertLessThan(bar.frame.height, 100)
     }

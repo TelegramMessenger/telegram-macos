@@ -26,6 +26,14 @@ import ThemeTestSupport
 import UITestSupport
 import XCTest
 
+extension LoomUIContext {
+    #if os(macOS)
+    var onLoomView: Self { var context = self; context.platform.directPage = "off"; return context }
+    #else
+    var onLoomView: Self { self }
+    #endif
+}
+
 enum UITestBootstrap {
     private static let installed: Void = {
         #if os(macOS)

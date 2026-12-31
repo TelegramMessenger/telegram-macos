@@ -12,13 +12,10 @@ func forumSearchTopicIconIDs(context: any AccountContextProtocol, peerId: Engine
     |> deliverOnMainQueue
 }
 
-func makePeerSearchTabs(context: any AccountContextProtocol, section: LoomSections, frame: NSRect) -> LoomEmbeddedScreen? {
+func makePeerSearchTabs(context: any AccountContextProtocol, frame: NSRect, state: String, results: @escaping () -> LoomHostedControl?) -> LoomEmbeddedScreen? {
     guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
     return LoomEmbeddedScreen(.bundled(id: "chatlist.search-tabs", bundle: .module), environment: environment, account: context,
-                              frame: frame, state: ["hostsResults": .bool(true)], media: { [results = section.view] element, _ in
-        guard element.style.image == "chatlist.search.results" else { return nil }
-        return LoomHostedControl(results, opacity: true, motion: true)
-    }, mountsPlatformView: true)
+                              frame: frame, state: [state: .bool(true)], media: { element, _ in element.style.image == "chatlist.search.results" ? results() : nil })
 }
 
 func configurePeerSearchTabs(_ tabs: LoomEmbeddedScreen?, state: PeerListState, pages: [PeerListState.SelectedSearchTag]?) {

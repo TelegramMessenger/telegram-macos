@@ -65,8 +65,8 @@ public final class InputSwapSuggestionsPanel {
                 default: break
                 }
             }
-            screen.view.passesThroughUnpainted = true
-            screen.view.autoresizingMask = [.width, .height]
+            screen.platformView.passesThroughUnpainted = true
+            screen.platformView.autoresizingMask = [.width, .height]
             self.screen = screen
         }
     }
@@ -88,7 +88,7 @@ public final class InputSwapSuggestionsPanel {
         }
         guard let screen, draftIsCurrent() else { return }
 
-        let runtime = Rules(document: screen.view.pageDocument, trust: screen.trust)
+        let runtime = Rules(document: screen.document, trust: screen.trust)
         guard runtime.handle("beginReplacement", [.int(query.location), .int(query.length), .bool(allowed)]) else { return }
         while case let .record(step)? = runtime.value(of: "replacementRun") {
             if case let .int(location)? = step["next"] {
@@ -119,7 +119,7 @@ public final class InputSwapSuggestionsPanel {
         guard let relativeView, let screen else { return }
 
         self.range = range
-        relativeView.attachSlot(screen.view, below: nil)
+        relativeView.attachSlot(screen.platformView, below: nil)
 
         var seen: [Int64: Int] = [:]
         var nextById: [String: TelegramMediaFile] = [:]
@@ -151,12 +151,12 @@ public final class InputSwapSuggestionsPanel {
         let value = Value.list(records)
         let nextRows = value != pushed ? value : .null
         pushed = value
-        let structuralAnimation = screen.view.structuralAnimation
-        if !animated { screen.view.structuralAnimation = 0 }
+        let structuralAnimation = screen.platformView.structuralAnimation
+        if !animated { screen.platformView.structuralAnimation = 0 }
         Platform.current.compositor.begin(animated: animated)
         place(animated: animated, first: isNew, nextRows: nextRows)
         Platform.current.compositor.commit()
-        screen.view.structuralAnimation = structuralAnimation
+        screen.platformView.structuralAnimation = structuralAnimation
         withExtendedLifetime(oldRegistrations) {}
     }
 
@@ -169,16 +169,16 @@ public final class InputSwapSuggestionsPanel {
         let rect = highlightRect(range)
         let anchor = anchorView.rect(rect, toHost: relativeView)
         let visible = NSPointInRect(NSPoint(x: rect.midX, y: rect.midY), inputView.view.shownRect)
-        screen.view.frame = relativeView.bounds
-        screen.view.dispatch("place", [
+        screen.platformView.frame = relativeView.bounds
+        screen.handle("place", [
             .double(Double(anchor.midX)), .double(Double(anchor.minY)), .double(Double(relativeView.frame.width)),
             .bool(visible), .bool(animated), .bool(first), nextRows,
         ])
-        screen.view.updateNow()
+        screen.platformView.updateNow()
     }
 
     public func removeFromSuperview() {
-        screen?.view.removeFromSuperview()
+        screen?.platformView.removeFromSuperview()
         registrations = []
         leaving = nil
     }

@@ -272,16 +272,16 @@ final class AIFloatingPanelHostTests: XCTestCase {
         weak var view: NSView?
         try autoreleasepool {
             let highlight = try XCTUnwrap(AIFloatingMessageHighlight(place(NSRect(x: 100, y: 300, width: 200, height: 60)), environment: environment, account: nil))
-            view = highlight.screen.view
-            XCTAssertEqual(highlight.screen.view.frame, NSRect(x: 82, y: 282, width: 236, height: 96))
+            view = highlight.screen.platformView
+            XCTAssertEqual(highlight.screen.platformView.frame, NSRect(x: 82, y: 282, width: 236, height: 96))
             highlight.arm()
             highlight.follow(place(NSRect(x: 100, y: 220, width: 200, height: 60)))
-            XCTAssertEqual(highlight.screen.view.frame, NSRect(x: 82, y: 202, width: 236, height: 96))
+            XCTAssertEqual(highlight.screen.platformView.frame, NSRect(x: 82, y: 202, width: 236, height: 96))
             highlight.follow(place(NSRect(x: 100, y: 200, width: 240, height: 90)))
-            XCTAssertEqual(highlight.screen.view.runtime.value(of: "width"), .double(240))
-            XCTAssertEqual(highlight.screen.view.runtime.value(of: "armed"), .bool(true))
+            XCTAssertEqual(highlight.screen.slotValue("width"), .double(240))
+            XCTAssertEqual(highlight.screen.slotValue("armed"), .bool(true))
             highlight.hide()
-            XCTAssertNotNil(highlight.screen.view.superview)
+            XCTAssertNotNil(highlight.screen.platformView.superview)
         }
         let deadline = Date(timeIntervalSinceNow: 2)
         while view?.superview != nil, Date() < deadline { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02)) }
@@ -292,7 +292,7 @@ final class AIFloatingPanelHostTests: XCTestCase {
         var lowest = place(NSRect(x: 100, y: 300, width: 200, height: 60))
         lowest.bottom = true
         let highlight = try XCTUnwrap(AIFloatingMessageHighlight(lowest, environment: environment, account: nil))
-        XCTAssertEqual(content.subviews, [highlight.screen.view] + covers)
-        XCTAssertEqual(highlight.screen.view.layer?.zPosition, 0)
+        XCTAssertEqual(content.subviews, [highlight.screen.platformView] + covers)
+        XCTAssertEqual(highlight.screen.platformView.layer?.zPosition, 0)
     }
 }

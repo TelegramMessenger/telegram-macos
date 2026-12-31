@@ -239,16 +239,16 @@ enum ModalAlertHostBackend {
             guard size.width > 0, let env = InputDataUIHooks.loomEnvironment(session.currentPresentation),
                   let screen = LoomEmbeddedScreen(region.source, environment: env, account: region.account, frame: CGRect(origin: .zero, size: size), state: region.state, libraries: region.libraries, images: region.images, media: region.media, mediaMeasure: region.mediaMeasure, layers: region.layers, automaticallyUpdatesAppearance: session.fixedPresentation == nil, rendersInitially: false, hostTextRegistry: region.hostText) else { return nil }
             if let fixed = session.fixedPresentation { screen.presentationOverride = fixed }
-            screen.view.backgroundToken = "clear"; screen.view.acceptsFocus = false; screen.onEvent = region.onEvent
+            let view = screen.platformView; view.backgroundToken = "clear"; view.acceptsFocus = false; screen.onEvent = region.onEvent
             #if os(macOS) && !LOOM_PORTABLE
-            screen.view.shapesOffMain = false
+            screen.legacyView?.shapesOffMain = false
             #endif
-            self.screen = screen; self.control = LoomDocumentModalView.HostedControl(view: screen.view)
+            self.screen = screen; self.control = LoomDocumentModalView.HostedControl(view: view)
             appliedState = region.state; hadMedia = region.media != nil; hadMediaMeasure = region.mediaMeasure != nil; hadLayers = region.layers != nil
         }
         func fittingHeight(width: CGFloat) -> CGFloat {
-            let v = screen.view; if let slot = screen.document.meta["widthState"]?.asString { v.set(slot, .int(Int(width))) }
-            v.flushState(); return v.measurePage(in: CGSize(width: width, height: .infinity)).height
+            if let slot = screen.document.meta["widthState"]?.asString { screen.set(slot, .int(Int(width))) }
+            screen.legacyView?.flushState(); return screen.platformView.measurePage(in: CGSize(width: width, height: .infinity)).height
         }
         func apply(_ region: ModalAlertData.LoomRegion) {
             var dirty = false; let ctx = region.account as? LoomUIContextProviding, imgs = region.images ?? ctx?.loomImages
@@ -256,8 +256,8 @@ enum ModalAlertHostBackend {
             if region.media != nil || hadMedia { screen.platformView.media = LoomScreens.media(region.media, fallback: ctx?.loomMedia); hadMedia = region.media != nil; dirty = true }
             if region.mediaMeasure != nil || hadMediaMeasure { screen.platformView.mediaMeasure = region.mediaMeasure; hadMediaMeasure = region.mediaMeasure != nil; dirty = true }
             if region.layers != nil || hadLayers { screen.platformView.hostedLayers = region.layers; hadLayers = region.layers != nil; dirty = true }
-            for k in appliedState.keys where region.state[k] == nil { screen.view.set(k, .null); dirty = true }
-            for (k, v) in region.state where appliedState[k] != v { screen.view.set(k, v); dirty = true }
+            for k in appliedState.keys where region.state[k] == nil { screen.set(k, .null); dirty = true }
+            for (k, v) in region.state where appliedState[k] != v { screen.set(k, v); dirty = true }
             appliedState = region.state; screen.onEvent = region.onEvent; if dirty { screen.platformView.updateNow() }
         }
     }

@@ -124,13 +124,9 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
 
     private func searchResults() -> LoomEmbeddedScreen? {
         if let searchContainer { return searchContainer }
-        guard let provider = context as? LoomUIContextProviding else { return nil }
-        let container = LoomEmbeddedScreen(.bundled(id: "chatlist.search-tabs", bundle: .module),
-                                           environment: provider.loomUI, account: context, frame: screen?.view.bounds ?? .zero,
-                                           state: ["sidebar": .bool(true)], media: { [weak self] element, _ in
-            guard element.style.image == "chatlist.search.results", let controller = self?.searchController else { return nil }
-            return LoomHostedControl(controller.view, opacity: true)
-        }, mountsPlatformView: true)
+        let container = makePeerSearchTabs(context: context, frame: screen?.view.bounds ?? .zero, state: "sidebar") { [weak self] in
+            (self?.searchController).map { LoomHostedControl($0.view, opacity: true) }
+        }
         container?.onEvent = { [weak self] action, args in
             guard action == "selectIcon", let id = args.first?.asString, id.isEmpty || Int64(id) != nil else { return }
             self?.searchSession?.updateForumTopicIcon(Int64(id))

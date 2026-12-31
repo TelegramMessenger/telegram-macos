@@ -158,7 +158,7 @@ final class ChannelEventLogHost: LoomAppDataHost, LoomBoundLibrary {
     }
 
     static func titleBar(_ screen: LoomScreenController, context: any AccountContextProtocol, peer: EnginePeer) -> LoomEmbeddedScreen? {
-        guard let bar = LoomEmbeddedScreen(.bundled(id: "channel.eventlog.header", bundle: .module), environment: screen.environment, account: context, frame: .zero, state: ["peerId": .string(String(peer.id.toInt64()))], mountsPlatformView: true) else { return nil }
+        guard let bar = LoomEmbeddedScreen(.bundled(id: "channel.eventlog.header", bundle: .module), environment: screen.environment, account: context, frame: .zero, state: ["peerId": .string(String(peer.id.toInt64()))]) else { return nil }
         screen.observe("peerTitle") { [weak bar] in bar?.application.set(["peerTitle": $0]) }
         screen.observe("barStatus") { [weak bar] in bar?.application.set(["barStatus": $0]) }
         screen.observe("searching") { [weak bar] in _ = bar?.handle("setSearching", [$0]) }

@@ -13,7 +13,7 @@ final class InstantPageInlineView: InstantPageInlineSurface {
 
     var openUrl: ((String) -> Void)?
 
-    var view: LoomView { screen.view }
+    var view: any LoomPageView { screen.platformView }
 
     init?(account: AnyObject?) {
         guard Thread.isMainThread, let environment = (account as? LoomUIContextProviding)?.loomUI,
@@ -34,10 +34,10 @@ final class InstantPageInlineView: InstantPageInlineSurface {
             return applied.height
         }
         let source = InstantPageSource(page: page, webPage: TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: 0, id: 0), content: .Pending(0, nil)))
-        let view = screen.view, host = view as PlatformHost
+        let view = screen.platformView, host = view as PlatformHost
         host.frame.size = CGSize(width: width, height: max(1, host.frame.height))
-        view.set("width", .int(Int(width)))
-        view.set("page", .record(source.document(theme: theme, ring: .clear)))
+        screen.set("width", .int(Int(width)))
+        screen.set("page", .record(source.document(theme: theme, ring: .clear)))
         view.updateNow()
         let height = ceil(view.measurePage(in: CGSize(width: width, height: .infinity)).height)
         guard height > 0 else { return nil }

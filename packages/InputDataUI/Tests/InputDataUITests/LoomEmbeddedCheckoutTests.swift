@@ -66,7 +66,7 @@ final class LoomEmbeddedCheckoutTests: XCTestCase {
         let bundle = try LoomTestFixtures.bundle(at: root.appendingPathComponent("Demo.bundle"), id: id, binary: bundled.encoded(), source: stackSource)
         let registry = LoomLiveRegistry(root: root, prelude: "", libraries: .standard, tooling: LoomHostTooling(sourceDirectories: ["packages"]))
         LoomScreenSource.liveDocuments = (registry.revisions, registry.register)
-        let environment = LoomUIEnvironment(overrides: nil, overrideTrust: .untrusted) { LoomUIContext(theme: .light, localize: { $0 }) }
+        let environment = LoomUIEnvironment(overrides: nil, overrideTrust: .untrusted) { LoomUIContext(theme: .light, localize: { $0 }).onLoomView }
         let screen = try XCTUnwrap(LoomEmbeddedScreen(.bundled(id: id, bundle: bundle), environment: environment, account: nil, frame: CGRect(x: 0, y: 0, width: 320, height: 60)))
         XCTAssertEqual(label(screen), "bundled")
         wait(10) { registry.revisions.snapshot(for: id)?.document != nil }

@@ -4,7 +4,7 @@ import InAppSettings
 @testable import ChatListUI
 
 final class DownloadsContext: TestAccountContext, FetchManagerContextProviding, LoomUIContextProviding {
-    let loomUI = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
+    var loomUI = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
     let chats = try! PrivateChats()
     private(set) lazy var fetchManager: FetchManager = FetchManagerImpl(engine: engine, storeManager: nil)
     init() { super.init(window: TestWindow.make(CGSize(width: 520, height: 640))) }
