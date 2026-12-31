@@ -7,8 +7,7 @@
 @_exported import Colors
 @_exported import FoundationUtils
 @_exported import PlatformServices
-import LoomApp; import LoomCore
-import LoomUI
+import LoomApp
 import Strings
 import XCTest
 

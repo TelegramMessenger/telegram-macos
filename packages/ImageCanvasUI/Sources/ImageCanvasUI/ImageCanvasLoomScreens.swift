@@ -1,6 +1,6 @@
 import Foundation
 import LoomApp
-import LoomUI
+import InputDataUI
 import TelegramContext
 
 public struct EditImageCanvasStickerPick {
