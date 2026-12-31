@@ -23,6 +23,32 @@ const RECORDED: &[u8] = include_bytes!("swift.bin");
 const RADIANCE: &[u8] = b"#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n";
 const MOST_OUTPUT_SIDE: usize = 8192;
 
+#[test]
+fn radiance_comments_do_not_hide_the_image() {
+    let ascii = include_bytes!("radiance-ascii.hdr").as_slice();
+    let unicode = include_bytes!("radiance-unicode.hdr").as_slice();
+    let size = Size { width: 2, height: 3 };
+    let expected = [
+        [0, 0, 255, 255],
+        [0, 255, 0, 255],
+        [255, 255, 255, 255],
+        [255, 0, 255, 255],
+        [255, 0, 0, 255],
+        [0, 188, 255, 255],
+    ];
+    for (comment, bytes) in [("ASCII", ascii), ("Unicode", unicode)] {
+        let picture = RadiancePicture::new(bytes).unwrap_or_else(|| panic!("{comment} comment"));
+        assert_eq!((picture.width, picture.height), (size.width, size.height), "{comment} comment");
+        let pixels = picture.premultiplied_bgra(size, &|| false, &previous_swift_resize).expect("pixels");
+        assert_eq!(pixels.as_chunks::<4>().0, expected, "{comment} comment");
+    }
+
+    let mut unsupported = unicode.to_vec();
+    let format = unsupported.windows(4).position(|bytes| bytes == b"rgbe").unwrap();
+    unsupported[format..format + 4].copy_from_slice(b"xyze");
+    assert!(RadiancePicture::new(&unsupported).is_none());
+}
+
 enum Picture<'a> {
     Netpbm(NetpbmPicture<'a>),
     Radiance(RadiancePicture<'a>),
