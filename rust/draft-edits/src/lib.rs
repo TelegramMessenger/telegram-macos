@@ -58,9 +58,6 @@ impl Edits {
         let length = self.units.len();
         let mut moved = Vec::with_capacity(marks.len());
         for mark in marks {
-            if fences && mark.kind == Kind::Pre {
-                continue;
-            }
             let first = self.changes.partition_point(|e| e.end < mark.start);
             let mut delta = if first == 0 {
                 0
@@ -126,9 +123,21 @@ pub fn fence_blocks(text: &str, marks: &[Mark], languages: &[&str]) -> Draft {
         return without_blocks(text, marks);
     }
     let source: Vec<_> = text.encode_utf16().collect();
-    let marks = marks::normalize(marks, source.len(), marks::Priority::Input, |a, b| a == b);
+    let mut marks = marks::normalize(marks, source.len(), marks::Priority::Input, |a, b| a == b);
     let mut edits = Edits::default();
-    for &block in marks.iter().filter(|m| m.kind == Kind::Pre) {
+    let first = marks.partition_point(|m| m.kind < Kind::Pre);
+    let past = marks.partition_point(|m| m.kind <= Kind::Pre);
+    let blocks = &marks[first..past];
+    let mut fenced = Vec::new();
+    for (index, &block) in blocks.iter().enumerate() {
+        // Two touching fences have no textual boundary; preserve both native
+        // code attributes rather than making an ambiguous run of backticks.
+        if index > 0 && blocks[index - 1].end == block.start
+            || blocks.get(index + 1).is_some_and(|next| block.end == next.start)
+        {
+            continue;
+        }
+        fenced.push(block);
         let start = block.start as usize;
         let end = block.end as usize;
         let code = &source[start..end];
@@ -149,5 +158,29 @@ pub fn fence_blocks(text: &str, marks: &[Mark], languages: &[&str]) -> Draft {
         edits.push(&source, start..start, opening, Some(block));
         edits.push(&source, end..end, ticks, Some(block));
     }
+    marks.retain(|mark| mark.kind != Kind::Pre || fenced.binary_search_by_key(&mark.start, |block| block.start).is_err());
     edits.finish(&source, marks, true)
+}
+
+/// The field's existing decoder restores native attributes by their original
+/// position, whereas the input to `fence_blocks` identifies pre languages by
+/// an index in the separate language table. Map only retained pre attributes.
+pub fn fence_for_attributes(text: &str, marks: &[Mark], languages: &[&str]) -> Draft {
+    let mut draft = fence_blocks(text, marks, languages);
+    if draft.marks.iter().any(|m| m.kind == Kind::Pre) {
+        let mut original = vec![None; languages.len()];
+        for (index, mark) in marks.iter().enumerate().filter(|(_, m)| m.kind == Kind::Pre) {
+            if let Some(slot) = original.get_mut(mark.payload) {
+                slot.get_or_insert(index);
+            }
+        }
+        for mark in draft.marks.iter_mut().filter(|m| m.kind == Kind::Pre) {
+            if let Some(index) = original.get(mark.payload).copied().flatten() {
+                mark.payload = index;
+            } else if let Some(index) = marks.iter().position(|m| m.kind == Kind::Pre && m.payload == mark.payload) {
+                mark.payload = index;
+            }
+        }
+    }
+    draft
 }
