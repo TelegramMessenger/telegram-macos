@@ -124,7 +124,7 @@ public extension PlatformImage {
     init(_ image: LoomImage) { self = Hosts.current.picture(image) }
 }
 
-public extension LoomView {
+public extension LoomPageView {
     @_disfavoredOverload func pagerWheel(_ event: PlatformInputEvent) -> Bool { event.loomEvent.map { pagerWheel($0) } == true }
 }
 
