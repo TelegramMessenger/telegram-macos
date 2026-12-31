@@ -564,13 +564,13 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     public var appPage: Page? { application?.page }
     private let statePublisher = Atomic<((String, Value) -> Void)?>(value: nil)
     public var onEvent: ((String, [Value]) -> Void)?
-    public var images: LoomImageSource? { didSet { loomView?.images = images } }
-    public var media: LoomNativeControlFactory? { didSet { loomView?.media = viewMedia } }
-    public var sounds: LoomAudioAssetSource? { didSet { loomView?.sounds = sounds } }
-    public var mediaMeasure: LoomNativeControlMeasure? { didSet { loomView?.mediaMeasure = mediaMeasure } }
+    public var images: LoomImageSource? { didSet { application?.platformView?.images = images } }
+    public var media: LoomNativeControlFactory? { didSet { application?.platformView?.media = viewMedia } }
+    public var sounds: LoomAudioAssetSource? { didSet { application?.platformView?.sounds = sounds } }
+    public var mediaMeasure: LoomNativeControlMeasure? { didSet { application?.platformView?.mediaMeasure = mediaMeasure } }
     public var layers: LoomHostedLayerFactory? {
         didSet {
-            loomView?.hostedLayers = viewLayers
+            application?.platformView?.hostedLayers = viewLayers
             loomView?.hostedLayerFilter = viewLayerFilter
         }
     }
@@ -902,10 +902,10 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
             self.applyAppearance(appearance.presentation)
         }))
         hosted.onEvent = { [weak self] in self?.onEvent?($0, $1) }
+        mount.sounds = sounds
         if let view = loomView {
             view.adoptBacking(of: (hostModal?.modal?.window ?? navigationController?.window)?.native())
             view.hostedLayerFilter = viewLayerFilter
-            if let sounds { view.sounds = sounds }
             view.assistantContextProvider = self
             _ = statePublisher.swap(view.statePublisher)
         } else if readySlot != nil { hosted.onReady = { [weak self] in self?.readyOnce() } }
