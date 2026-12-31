@@ -42,6 +42,8 @@ words! {
         Opacity b"opacity"
         Display b"display"
         Overflow b"overflow"
+        Background b"background"
+        BackgroundColor b"background-color"
         ClipPath b"clip-path"
         Mask b"mask"
         Filter b"filter"
@@ -150,8 +152,8 @@ impl Name {
         self as u8 <= Self::MarkerEnd as u8
     }
 
-    pub fn is_shorthand(self) -> bool {
-        matches!(self, Self::Font | Self::Marker)
+    pub fn is_only_a_style(self) -> bool {
+        matches!(self, Self::Font | Self::Marker | Self::Background | Self::BackgroundColor)
     }
 }
 

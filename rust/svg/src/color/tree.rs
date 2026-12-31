@@ -364,7 +364,7 @@ impl<'a> Visitor<'a> for Builder<'a> {
         self.add(kind, name);
         for attribute in attributes {
             let known = Name::of(attribute.name);
-            if known.is_some_and(Name::is_shorthand) {
+            if known.is_some_and(Name::is_only_a_style) {
                 continue;
             }
             let value = self.texts.keep(attribute.decoded());

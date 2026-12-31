@@ -22,6 +22,7 @@ pub struct Own {
     pub flood_opacity: f32,
     pub is_shown: bool,
     pub overflows: bool,
+    pub background: Tint,
     pub is_alpha_mask: bool,
     pub is_isolated: bool,
     pub blend: Blend,
@@ -41,6 +42,7 @@ impl Own {
         flood_opacity: 1.0,
         is_shown: true,
         overflows: false,
+        background: tint::CLEAR,
         is_alpha_mask: false,
         is_isolated: false,
         blend: Blend::Normal,
@@ -151,6 +153,11 @@ impl Look {
             Name::Opacity => replace(&mut own.opacity, fraction(value)),
             Name::Display => own.is_shown = !is(b"none"),
             Name::Overflow => own.overflows = is(b"visible") || is(b"auto"),
+            Name::Background => {
+                let end = find_byte(value, 0, b')').map_or(value.len(), |place| place + 1);
+                own.background = tint::parse(&value[..end]).unwrap_or(tint::CLEAR);
+            }
+            Name::BackgroundColor => replace(&mut own.background, tint::parse(value)),
             Name::ClipPath => {
                 own.clip = Reference::parse(tree, value);
                 own.clip_shape = find_byte(value, 0, b'(').map(|_| place);
