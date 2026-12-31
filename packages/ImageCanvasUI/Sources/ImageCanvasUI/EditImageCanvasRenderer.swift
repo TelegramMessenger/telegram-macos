@@ -30,8 +30,6 @@ func editImageCanvasArrowHead(points: [CGPoint], lineWidth: CGFloat, canvasSize:
 enum EditImageCanvasPaint {
     enum Part: String { case all, ink, blur, glow }
     private static let brush = editCanvasImage("Icon_EditImageMarkerBrush")?.cgImage
-    private static let document = LoomArtwork.document("imagecanvas.paint", bundle: .module)
-    private static let idle = Atomic<[LoomContextInk]>(value: [])
 
     static func image(_ touches: [EditImageDrawTouch], size: CGSize, scale: CGFloat, blur: LoomPixelImage?, part: Part = .all,
                       space: LoomColorSpace = deviceColorSpace, over previous: LoomPixelImage? = nil) -> LoomPixelImage? {
@@ -47,15 +45,8 @@ enum EditImageCanvasPaint {
     }
 
     private static func render(_ marks: [Value], size: CGSize, scale: CGFloat, part: Part, images: [String: LoomPixelImage], space: LoomColorSpace, over previous: LoomPixelImage? = nil) -> LoomPixelImage? {
-        var known: LoomContextInk?
-        _ = idle.modify { known = $0.last; return Array($0.dropLast()) }
-        guard let ink = known ?? document.map({ LoomContextInk(document: $0, trust: .app) }) else { return nil }
-        ink.prepare(state: ["width": .double(size.width), "height": .double(size.height), "part": .string(part.rawValue), "touches": .list(marks)], size: size, theme: .light, images: images)
-        defer {
-            if !images.isEmpty { ink.prepare(state: ["touches": .list([])], size: size, theme: .light) }
-            _ = idle.modify { Array($0.prefix(1)) + [ink] }
-        }
-        return ink.renderedImage(scale: scale, colorSpace: space, over: previous)
+        LoomArtwork.drawing("imagecanvas.paint", bundle: .module, state: ["width": .double(size.width), "height": .double(size.height), "part": .string(part.rawValue), "touches": .list(marks)],
+                            size: size, images: images, scale: scale, space: space, over: previous, clearing: ["touches": .list([])])
     }
 
     private static func marks(of touch: EditImageDrawTouch, size: CGSize, images: inout [String: LoomPixelImage]) -> [Value] {

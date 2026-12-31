@@ -6,7 +6,7 @@ import TelegramTheme
 import PlatformServices
 
 enum GalleryMenuPresentation {
-    static func run(in view: LoomView, options: LoomMenuOptions, theme: TelegramPresentationTheme = theme.withUpdatedColors(darkPalette), _ body: () -> Void) {
+    static func run(in view: any LoomPageView, options: LoomMenuOptions, theme: TelegramPresentationTheme = theme.withUpdatedColors(darkPalette), _ body: () -> Void) {
         var options = options
         options.presentation = theme.colors
         options.context = InputDataUIHooks.loomEnvironment(theme)?.context
