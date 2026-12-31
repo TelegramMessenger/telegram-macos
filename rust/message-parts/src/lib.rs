@@ -213,7 +213,7 @@ fn split_parts<'a>(
                 .iter()
                 .find(|group| group.first().is_some_and(|m| m.kind == Kind::Pre))
             && let Some(mark) = code.get(code.partition_point(|m| m.end <= range.start as isize))
-            && mark.start < start as isize
+            && mark.start <= start as isize
         {
             range.start = units[start..range.start]
                 .iter()
