@@ -168,3 +168,9 @@ public final class DesktopTrash {
     }
 }
 #endif
+
+enum DesktopEntryText {
+    static func directory(_ variable: String, fallback: String, environment: [String: String], home: String) -> String {
+        environment[variable].flatMap { $0.hasPrefix("/") ? $0 : nil } ?? home + fallback
+    }
+}

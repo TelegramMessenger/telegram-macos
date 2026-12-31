@@ -13,7 +13,6 @@ public protocol LinuxFileIconBus: PortalWorkspaceBus, LinuxIconTheme {
 }
 
 public final class PortalWorkspace: DesktopWorkspace {
-    public var linkHandler: DesktopLinkHandler?
     var settings = LinuxSettings(ProcessInfo.processInfo.environment)
     let fileViewer = DispatchQueue(label: "org.telegram.file-viewer", qos: .userInitiated)
     private let bus: PortalWorkspaceBus
@@ -121,8 +120,4 @@ public final class PortalWorkspace: DesktopWorkspace {
     public override func trash(_ item: URL) throws -> URL? { try trash.trash(item) }
     #endif
 
-    public override func becomeDefaultApplication(toOpenURLsWithScheme scheme: String) {
-        guard let linkHandler else { return super.becomeDefaultApplication(toOpenURLsWithScheme: scheme) }
-        linkHandler.register(scheme: scheme)
-    }
 }
