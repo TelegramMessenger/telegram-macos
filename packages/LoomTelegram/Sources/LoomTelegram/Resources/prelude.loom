@@ -3595,7 +3595,9 @@ component StatusStars(base, side, playing) {
 component StatusEmoji(name, tint) {
     Media(name).tint(tint)
 }
-component PeerNameBadge(badge, images = nil, id = "", rate = 0) {
+func peerBadgeFrameSource(source, rate, keep) = source + (keep ? ":keep" : "") + (rate > 0 ? ":rate=" + rate : "")
+
+component PeerNameBadge(badge, images = nil, id = "", rate = 30) {
     ZStack(alignment: .leading) {
         if badge.gift != nil {
             HStack(spacing: 0, alignment: .top) {
@@ -3614,12 +3616,12 @@ component PeerNameBadge(badge, images = nil, id = "", rate = 0) {
                 }
             }
             if images == nil && badge.source != "" {
-                Media(badge.source + ":keep" + (rate > 0 ? ":rate=" + rate : "")).tint(badge.tint).frame(width: badge.width, height: badge.height)
+                Media(peerBadgeFrameSource(badge.source, rate, true)).tint(badge.tint).frame(width: badge.width, height: badge.height)
                     .accessibility(role: "none").id(id + ".frames")
             } else if count(images) > 0 {
                 ZStack {
                     for image in images key image.frameId {
-                        Media(image.source).tint(badge.tint).frame(width: image.width, height: image.height)
+                        Media(peerBadgeFrameSource(image.source, rate, false)).tint(badge.tint).frame(width: image.width, height: image.height)
                             .onChange {
                                 if newValue.event == "load" && image.frameId == badge.frameId {
                                     emit("peerBadgeLoaded", id, image)

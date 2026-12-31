@@ -91,6 +91,7 @@ component HeaderStatus() {
         if badge.width > 0 {
             PeerNameBadge(badge: badge, id: "header-status-mark")
                 .margin(leading: round((20 - badge.width) / 2), top: round((20 - badge.height) / 2)).opacity(statusFlying ? 0 : 1)
+                .transition("|fade/0.3")
         }
     }.frame(width: 20, height: 20).pressScale(1.03).pressOpacity(1).onTap { emit("status") }
         .accessibility(l10n("AccountSettings.ChangeStatus"), role: "button", value: badge.label)
