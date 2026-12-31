@@ -1,6 +1,7 @@
 mod autolinks;
 mod blocks;
 mod delimiters;
+mod entities;
 mod html;
 mod inlines;
 mod line;

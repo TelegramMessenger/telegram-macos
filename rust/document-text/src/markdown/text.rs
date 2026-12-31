@@ -1,5 +1,6 @@
 use std::ops::Range;
 
+use super::entities::ENTITIES;
 use crate::{Refused, letters, names, scan::find};
 
 pub(super) const STEPS_PER_BYTE: usize = 64;
@@ -59,19 +60,20 @@ pub(super) fn after_letter(bytes: &[u8], index: usize) -> usize {
     index + 1 + usize::from(escaped(bytes, index).is_some())
 }
 
-pub(super) fn reference(bytes: &[u8], index: usize) -> Option<(char, usize)> {
+pub(super) fn reference(bytes: &[u8], index: usize) -> Option<(Decoded, usize)> {
     const HEX_DIGITS: usize = 7;
     const DIGITS: usize = 8;
     if bytes[index] != b'&' {
         return None;
     }
     if *bytes.get(index + 1)? != b'#' {
+        const LONGEST_NAME: usize = 31;
         let rest = &bytes[index + 1..];
-        let length = rest.iter().take(names::LONGEST).take_while(|byte| byte.is_ascii_alphanumeric()).count();
+        let length = rest.iter().take(LONGEST_NAME).take_while(|byte| byte.is_ascii_alphanumeric()).count();
         if rest.get(length) != Some(&b';') {
             return None;
         }
-        return Some((names::letter(&rest[..length])?, index + length + 2));
+        return Some((named(&rest[..length])?, index + length + 2));
     }
     let is_hex = bytes.get(index + 2).is_some_and(|byte| byte | 0x20 == b'x');
     let (start, radix, limit) = match is_hex {
@@ -90,7 +92,27 @@ pub(super) fn reference(bytes: &[u8], index: usize) -> Option<(char, usize)> {
         return None;
     }
     let letter = char::from_u32(value).filter(|&letter| letter != '\0');
-    Some((letter.unwrap_or(char::REPLACEMENT_CHARACTER), end + 1))
+    Some((Decoded::Letter(letter.unwrap_or(char::REPLACEMENT_CHARACTER)), end + 1))
+}
+
+pub(super) enum Decoded {
+    Letter(char),
+    Text(&'static str),
+}
+
+fn named(name: &[u8]) -> Option<Decoded> {
+    if let Some(letter) = names::letter(name) {
+        return Some(Decoded::Letter(letter));
+    }
+    let place = ENTITIES.binary_search_by(|entity| entity.0.as_bytes().cmp(name)).ok()?;
+    Some(Decoded::Text(ENTITIES[place].1))
+}
+
+pub(super) fn push_reference(output: &mut Vec<u8>, decoded: Decoded) {
+    match decoded {
+        Decoded::Letter(letter) => push_letter(output, letter),
+        Decoded::Text(text) => output.extend_from_slice(text.as_bytes()),
+    }
 }
 
 pub(super) fn push_letter(output: &mut Vec<u8>, letter: char) {
@@ -103,8 +125,8 @@ pub(super) fn push_decoded(output: &mut Vec<u8>, bytes: &[u8], range: Range<usiz
         output.extend_from_slice(&bytes[index..index + mark]);
         index += mark;
         match reference(bytes, index) {
-            Some((letter, end)) if end <= range.end => {
-                push_letter(output, letter);
+            Some((decoded, end)) if end <= range.end => {
+                push_reference(output, decoded);
                 index = end;
             }
             _ => {
