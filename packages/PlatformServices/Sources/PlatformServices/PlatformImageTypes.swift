@@ -33,7 +33,6 @@ public extension PlatformApplication {
 }
 
 package func mediaFileExtensions(for parent: String) -> [String] {
-    if parent == "public.audio" { return MediaFileKinds.soundExtensions + ["oga"] }
     return mediaTypes.filter { $0.parent == parent }.flatMap(\.extensions)
 }
 
