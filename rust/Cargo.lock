@@ -437,6 +437,9 @@ version = "0.1.0"
 [[package]]
 name = "telegram-canvas-editing"
 version = "0.1.0"
+dependencies = [
+ "telegram-canvas-strokes",
+]
 
 [[package]]
 name = "telegram-canvas-strokes"
@@ -1098,6 +1101,7 @@ dependencies = [
  "telegram-broadcast-timeline",
  "telegram-call-parts",
  "telegram-call-pixels",
+ "telegram-canvas-editing",
  "telegram-canvas-strokes",
  "telegram-caption-offsets",
  "telegram-caption-wire",
