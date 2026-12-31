@@ -497,16 +497,16 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         navigationSession?.windowKeyChanged(false)
     }
     open override func updateFrame(_ frame: NSRect, inset: CGFloat, curve: LoomCurve?) {
-        let previous = navigationSession == nil ? nil : loomView?.frame
+        let previous = navigationSession == nil ? nil : platformView?.frame
         super.updateFrame(frame, inset: inset, curve: curve)
         navigationSession?.pageLayout(frame, previous: previous, inset: inset, curve: curve)
     }
     static let live = NSHashTable<LoomScreenController>.weakObjects()
     public static var front: LoomScreenController? {
         let visible = LoomScreenController.visible
-        return visible.last { $0.loomView?.window?.isKeyWindow == true } ?? visible.last { $0.loomView?.window?.isMainWindow == true } ?? visible.last
+        return visible.last { $0.platformView?.window?.isKeyWindow == true } ?? visible.last { $0.platformView?.window?.isMainWindow == true } ?? visible.last
     }
-    public static var visible: [LoomScreenController] { live.allObjects.filter { $0.noticeLifetime == nil && $0.loomView?.window?.isVisible == true } }
+    public static var visible: [LoomScreenController] { live.allObjects.filter { $0.noticeLifetime == nil && $0.platformView?.window?.isVisible == true } }
     public var screenId: String? { source.id }
     public private(set) lazy var stickerFiles = LoomStickerFiles()
     private var hostObjects: [String: AnyObject] = [:]
@@ -564,6 +564,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     var pending: [String: Value]
     private var application: LoomApplicationPage?
     public private(set) var loomView: LoomView?
+    public var platformView: LoomPlatformView? { application?.platformView }
     public var appPage: Page? { application?.page }
     private let statePublisher = Atomic<((String, Value) -> Void)?>(value: nil)
     public var onEvent: ((String, [Value]) -> Void)?
@@ -802,7 +803,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     private func openedMeta() -> LoomRecord {
         document.openingMeta(state: openingState, environment: environment.context.makeEnvironment()).reduce(into: document.meta) { $0[$1.key] = $1.value.isNull ? nil : $1.value }
     }
-    public static func owner(of view: PlatformHost) -> LoomScreenController? { live.allObjects.first { $0.application?.platformView === view } }
+    public static func owner(of view: PlatformHost) -> LoomScreenController? { live.allObjects.first { $0.platformView === view } }
     #if DEBUG
     public static var initTrace: ((String, String, TimeInterval) -> Void)?
     #endif
@@ -901,8 +902,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         (application, loomView) = (hosted, hosted.view)
         self.view.assistantContextProvider = self
         LoomScreenController.live.add(self)
-        (appliedAppearance, appliedTheme) = (appAppearance, appAppearance.presentation)
-        (appliedLanguage, appliedTimeZone) = (appAppearance.language, appAppearance.timeZone)
+        (appliedAppearance, appliedTheme, appliedLanguage, appliedTimeZone) = (appAppearance, appAppearance.presentation, appAppearance.language, appAppearance.timeZone)
         appearanceDisposable.set(appearanceSignal.start(next: { [weak self] appearance in
             guard let self, !self.isModalScreen, self.hostModal == nil, self.appliedAppearance != appearance else { return }
             self.appliedAppearance = appearance
@@ -1153,7 +1153,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         super.viewDidResized(size)
         if let slot = widthSlot { loomView?.set(slot, .int(Int(size.width))) ?? application?.set([slot: .int(Int(size.width))]) }
         if let slot = heightSlot { loomView?.set(slot, .int(Int(size.height))) ?? application?.set([slot: .int(Int(size.height))]) }
-        application?.platformView?.frame = NSRect(origin: .zero, size: size)
+        platformView?.frame = NSRect(origin: .zero, size: size)
         layoutSections(size)
         layoutSearchBand()
         applyPageClip()

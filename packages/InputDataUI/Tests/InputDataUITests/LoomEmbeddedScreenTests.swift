@@ -506,7 +506,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         let source = try bundled(LoomCompiler.compile("state count = 0\nstate input = 0\non appear() { count = count + 1 }\non report() { emit(\"seen\", count, input) }\nText(\"Page\")"))
         let screen = try XCTUnwrap(LoomEmbeddedScreen(source, environment: makeEnvironment(), account: nil, frame: frame, mountsPlatformView: true))
         let controller = try LoomScreenController(source, environment: makeEnvironment())
-        _ = controller.view
+        XCTAssertTrue(controller.view === controller.platformView?.superview)
         if #available(macOS 14, *), ProcessInfo.processInfo.environment["LOOM_MAC_PAGE"] == id { XCTAssertNil(controller.loomView ?? screen.application.view) }
         var seen: [[Value]] = []
         screen.onEvent = { if $0 == "seen" { seen.append($1) } }
