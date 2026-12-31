@@ -2776,6 +2776,39 @@ test "a sent reaction flies once to the next outgoing message with its file and 
     expect(count(state("reactionFlights")) == 1)
 }
 
+test "call messages keep the reaction ID and render their registered emoji once" {
+    set(call: ["emojiFrames": ["77": "builtin", "78": "custom"]])
+    set(call: mergeRecord(call, ["messages": [["id": "6", "authorName": "", "entityCount": 1, "text": "x", "entities": [["type": "customEmoji", "offset": 0, "length": 1, "fileId": "77"]]]]]))
+    expect(messageFacts(call.messages[0]).reactionFileId == "77")
+    expect(messageRow(messageFacts(call.messages[0])).spans[0].emoji == "frames:builtin:once:end=last:keep:rate=30:tint")
+    set(call: mergeRecord(call, ["messages": [["id": "6", "authorName": "", "entityCount": 1, "text": "x", "entities": [["type": "customEmoji", "offset": 0, "length": 1, "fileId": "78"]]]]]))
+    expect(messageFacts(call.messages[0]).reactionFileId == "78")
+    expect(messageRow(messageFacts(call.messages[0])).spans[0].emoji == "frames:custom:once:end=last:keep:rate=30:tint")
+    expect(messageEmojiSpan(["text": "x", "weight": "bold"]).weight == "bold")
+    expect(messageEmojiSpan(["text": "👍", "emoji": "missing"]) == ["text": "👍", "emoji": nil])
+}
+
+test "call reaction flights use the first frame and builtin bursts return to it" {
+    fixture("live-facts")
+    handle("reactionSent", args: ["77", [10, 400, 26, 26], "88", false])
+    set(call: mergeRecord(call, ["emojiFrames": ["77": "flight", "88": "around"], "messages": [
+        ["id": "6", "authorId": "100", "authorName": "", "entityCount": 1, "outgoing": true, "avatar": "", "text": "x",
+         "entities": [["type": "customEmoji", "offset": 0, "length": 1, "fileId": "77"]]]]]))
+    handle("change", args: ["call"])
+    expect(count(state("reactionFlights")) == 0)
+    expect(state("loadingFlights")[0].source == "frames:flight:still:rate=30:tint")
+    expect(element("reaction-frame-6").exists)
+    expectCall("effects.fly", count: 0)
+    handle("reactionFrameReady", args: ["6", "load"])
+    expectCall("effects.fly", args: ["frames:flight:still:rate=30:tint", [10, 400, 26, 26], "message-text-6", ["size": 26, "then": "reactionLanded"]], count: 1)
+    handle("reactionFrameReady", args: ["6", "load"])
+    expectCall("effects.fly", count: 1)
+    handle("reactionLanded")
+    expectCall("effects.play", args: ["frames:around:once:end=first:rate=30:tint", "message-6", ["size": 80, "anchor": "trailing", "inset": 14, "duration": 10]], count: 1)
+    expect(reactionEffectName(["fileId": "77", "custom": true]) == "effect:77")
+    expect(reactionEffectName(["fileId": "77", "custom": false]) == nil)
+}
+
 test "at most eight reactions wait for their messages" {
     handle("reactionSent", args: ["0", [0, 0, 26, 26], nil, false])
     handle("reactionSent", args: ["1", [0, 0, 26, 26], nil, false])
