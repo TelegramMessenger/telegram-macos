@@ -47,20 +47,6 @@ public struct EditImageCanvasLink: Equatable, Codable, EditImageCanvasBadgeAppea
         return preview.flatMap { $0.isVisible ? $0 : nil }
     }
 
-    mutating func preserveAppearance(of previous: EditImageCanvasLink) {
-        style = previous.style
-        customColor = previous.customColor
-        if visiblePreview != nil, style != .black { style = .white }
-    }
-
-    mutating func cycleStyle() {
-        if visiblePreview != nil {
-            style = style == .white ? .black : .white
-        } else {
-            style = style.next(customColor: customColor)
-        }
-    }
-
     var icon: LoomPixelImage? {
         visiblePreview.map { $0.image } ?? editCanvasImage("Icon_EditImageStoryLink")?.cgImage
     }

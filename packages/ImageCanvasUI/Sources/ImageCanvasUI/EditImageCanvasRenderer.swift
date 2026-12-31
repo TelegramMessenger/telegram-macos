@@ -1,4 +1,3 @@
-import CanvasMetrics
 import Colors; import FoundationUtils; import InputDataUI
 import LoomCore
 import LoomUI

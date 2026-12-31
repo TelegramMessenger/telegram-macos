@@ -16,8 +16,6 @@ let macTests: [Target.Dependency] = portableOnly ? [] : [
 let macTestFiles = ["EditImageCanvasWebmTests.swift", "EditVideoMediaTests.swift", "EditVideoStreamingWriterTests.swift", "VideoEditorSpaceKeyTests.swift"]
 
 let rules: [Target] = [
-    .target(name: "CanvasMetrics", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
-    .testTarget(name: "CanvasMetricsTests", dependencies: ["CanvasMetrics"]),
     .target(name: "PhotoEditing", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
     .testTarget(name: "PhotoEditingTests", dependencies: ["PhotoEditing"]),
 ]
@@ -44,11 +42,12 @@ package = Package(
         .target(
             name: "ImageCanvasUI",
             dependencies: [
-                "CanvasMetrics", "PhotoEditing", "AppAnalytics", "SharedCore", "TelegramTheme", "TelegramMediaImages",
+                "PhotoEditing", "AppAnalytics", "SharedCore", "TelegramTheme", "TelegramMediaImages",
                 "TelegramMedia", "LottiePlayer", "MediaDecodeXPC", "TelegramContext", "OnDeviceSpeech", "InputDataUI",
                 "LoomTelegram",
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "TelegramRust", package: "TelegramRust"),
             ],
             path: "Sources/ImageCanvasUI",
             exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),

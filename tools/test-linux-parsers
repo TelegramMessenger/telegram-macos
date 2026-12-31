@@ -87,7 +87,6 @@ SUITES = [
     {"package": "ModelPreviewUI", "suite": "ModelPreviewReadersTests", "rust_bridge": True, "submodules": ["packages/Loom"]},
     {"package": "ModelPreviewUI", "suite": "ModelPreviewMessagesTests", "rust_bridge": True, "submodules": ["packages/Loom"], "optimized": False},
     {"package": "Strings", "suite": "ColorLiteralsTests", "rust_bridge": True, "submodules": ["packages/Loom"]},
-    {"package": "ImageCanvasUI", "suite": "CanvasMetricsTests", "rust_bridge": True, "submodules": []},
     {"package": "ImageCanvasUI", "suite": "PhotoEditingTests", "rust_bridge": True, "submodules": []},
     {"package": "ChatHeaderPanels", "suite": "CaptureRegionsTests", "submodules": []},
     {"package": "ChatHeaderPanels", "suite": "CaptureExclusionTests", "rust_bridge": True, "submodules": ["packages/Loom"]},

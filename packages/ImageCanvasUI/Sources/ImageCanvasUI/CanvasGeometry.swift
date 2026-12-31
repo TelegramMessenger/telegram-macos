@@ -1,17 +1,17 @@
 import Foundation
 import TelegramRust
 
-public struct CanvasTransform: Equatable, Sendable {
-    public let width: Double
-    public let height: Double
-    public let radians: Double
+struct CanvasTransform: Equatable, Sendable {
+    let width: Double
+    let height: Double
+    let radians: Double
     private let originalWidth: Double
     private let originalHeight: Double
     private let flipped: Bool
     private let cosine: Double
     private let sine: Double
 
-    public init(width: Double, height: Double, angle: Double, flipped: Bool) {
+    init(width: Double, height: Double, angle: Double, flipped: Bool) {
         let radians = angle * .pi / 180
         let cosine = cos(radians)
         let sine = sin(radians)
@@ -25,7 +25,7 @@ public struct CanvasTransform: Equatable, Sendable {
         self.height = abs(width * sine) + abs(height * cosine)
     }
 
-    public func apply(x: Double, y: Double) -> (x: Double, y: Double) {
+    func apply(x: Double, y: Double) -> (x: Double, y: Double) {
         let centeredX = (flipped ? originalWidth - x : x) - originalWidth / 2
         let centeredY = y - originalHeight / 2
         return (
@@ -35,8 +35,8 @@ public struct CanvasTransform: Equatable, Sendable {
     }
 }
 
-public enum CanvasVectorGeometry {
-    public static func midPoint(
+enum CanvasVectorGeometry {
+    static func midPoint(
         start: (x: Double, y: Double),
         end: (x: Double, y: Double),
         mid: (x: Double, y: Double)
@@ -52,25 +52,6 @@ public enum CanvasVectorGeometry {
         )
     }
 
-    public static func normalizedMid(
-        start: (x: Double, y: Double),
-        end: (x: Double, y: Double),
-        midPoint: (x: Double, y: Double)
-    ) -> (x: Double, y: Double) {
-        let distance = max(0.001, hypot(end.x - start.x, end.y - start.y))
-        let dx = end.x - start.x
-        let dy = end.y - start.y
-        let t = ((midPoint.x - start.x) * dx + (midPoint.y - start.y) * dy) / (distance * distance)
-        let pointX = start.x + dx * t
-        let pointY = start.y + dy * t
-        var height = hypot(midPoint.x - pointX, midPoint.y - pointY) / distance
-        let cross = dx * (midPoint.y - start.y) - dy * (midPoint.x - start.x)
-        if cross < 0 {
-            height = -height
-        }
-        return (t, height)
-    }
-
     private static func flatPoints(_ points: [(x: Double, y: Double)], prefix: [Double] = []) -> [Double] {
         var flat = prefix
         flat.reserveCapacity(prefix.count + points.count * 2)
@@ -81,7 +62,7 @@ public enum CanvasVectorGeometry {
         return flat
     }
 
-    public static func arrowHead(points: [(x: Double, y: Double)], lineWidth: Double, canvasWidth: Double, canvasHeight: Double) -> [(x: Double, y: Double)]? {
+    static func arrowHead(points: [(x: Double, y: Double)], lineWidth: Double, canvasWidth: Double, canvasHeight: Double) -> [(x: Double, y: Double)]? {
         guard points.count >= 3 else { return nil }
         let input = flatPoints(points, prefix: [lineWidth, canvasWidth, canvasHeight])
         var out = [Double](repeating: 0, count: 6)
@@ -89,12 +70,12 @@ public enum CanvasVectorGeometry {
         return [(x: out[0], y: out[1]), (x: out[2], y: out[3]), (x: out[4], y: out[5])]
     }
 
-    public static func markerBrushAlpha(alpha: Double, weight: Double) -> Double {
+    static func markerBrushAlpha(alpha: Double, weight: Double) -> Double {
         let step = max(1.0, weight / 16.0)
         return min(1.0, alpha / max(1.0, weight / step) * 5.5)
     }
 
-    public static func markerStamps(points: [(x: Double, y: Double)], weight: Double) -> [(x: Double, y: Double)] {
+    static func markerStamps(points: [(x: Double, y: Double)], weight: Double) -> [(x: Double, y: Double)] {
         guard !points.isEmpty else { return [] }
         let input = flatPoints(points)
         var out = [Double](repeating: 0, count: 1 + max(64, points.count * 12) * 2)
