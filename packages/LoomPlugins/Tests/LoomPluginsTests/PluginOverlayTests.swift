@@ -237,6 +237,7 @@ final class PluginOverlayTests: PluginOverlayTestCase {
             }
             XCTAssertEqual(container.isFlipped, isFlipped)
             let overlay = try XCTUnwrap(overlays.attach(.screen("audio.profileplayer"), to: container)), host = overlay.host
+            overlay.items.first?.view.updateNow()
             let hole = CGRect(x: 20, y: 10, width: 60, height: 40)
             let inside = CGPoint(x: hole.midX, y: hole.midY), mirror = CGPoint(x: hole.midX, y: host.bounds.height - hole.midY)
             func hit(_ point: CGPoint) -> Bool { host.hitTest(host.convert(point, to: container)) != nil }
@@ -270,6 +271,7 @@ final class PluginOverlayTests: PluginOverlayTestCase {
             Rectangle().frame(width: 120, height: 80).background("#ff8800").onTap { taps += 1 }.id("solid")
             Rectangle().frame(width: 120, height: 80).margin(top: 100).onTap { taps += 1 }.id("clear")
             Rectangle().frame(width: 120, height: 80).margin(top: 200).background("#ff8800").opacity(0.3).onTap { taps += 1 }.id("faint")
+            Rectangle().frame(width: 40, height: 40).margin(leading: 200).background("#ff8800").onTap { taps += 1 }
         }.fillWidth().fillHeight()
         """
         let (_, _, overlays) = try harness(source)
@@ -283,7 +285,8 @@ final class PluginOverlayTests: PluginOverlayTestCase {
         XCTAssertTrue(container.hitTest(try center("clear", plugin, in: container)) === below)
         XCTAssertTrue(container.hitTest(try center("faint", plugin, in: container)) === below)
         XCTAssertTrue(container.hitTest(NSPoint(x: 300, y: 300)) === below)
-        let solid = try XCTUnwrap(plugin.element(id: "solid")?.renderObject as? CALayer)
+        XCTAssertTrue(container.hitTest(container.convert(CGPoint(x: 220, y: 20), from: plugin))?.isDescendant(of: overlay.host) == true, "a part without an id")
+        let solid = try XCTUnwrap(plugin.attachmentLayers(id: "solid").first)
         let slide = CABasicAnimation(keyPath: "position")
         slide.duration = 60
         solid.add(slide, forKey: "slide")

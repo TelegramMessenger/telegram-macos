@@ -86,7 +86,6 @@ public enum LoomPluginLimits {
     public static let overlayParticleLifetime = 12.0
     public static let overlayParticleLifetimeRange = 4.0
     public static let overlayParticleSize = 48.0
-    public static let overlayParticleScale = 4.0
     public static let overlayShaders = 2
     public static let overlayScenes = 1
     public static let overlayInteractiveSide: CGFloat = 360
