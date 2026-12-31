@@ -77,7 +77,7 @@ public extension TestWindow {
             (view as? LoomView)?.click(at: CGPoint(x: to, y: mark.midY))
             #endif
             view.updateNow()
-            return view.hasEnteredText != clears ? nil : name
+            return ((view as? LoomView).map { $0.value(of: "query") != "" } ?? view.hasEnteredText) != clears ? nil : name
         }
         return [
             press("across the cross and its 4 points", clears: true) { mark, _ in (mark.minX - 3, mark.maxX + 3) },
