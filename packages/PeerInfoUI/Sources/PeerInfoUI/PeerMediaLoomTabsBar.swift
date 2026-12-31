@@ -62,16 +62,8 @@ final class PeerMediaLoomTabsBar: LoomSectionsBarContent {
 
     var searchBandStyle: LoomSearchBandStyle? {
         guard facts.inContent, showsTabs else { return nil }
-        let search = theme.search
-        let customSearch = profileAppearance.map { appearance in
-            let ink = appearance.mediaInk
-            return type(of: search).init(appearance.fill, ink.accent.withAlphaComponent(ink.accent.alpha * (search.iconColor?.alpha ?? 1)), search.placeholder, ink.text, ink.accent)
-        }
-        return LoomSearchBandStyle(
-            background: profileAppearance?.fill,
-            search: customSearch,
-            ink: profileAppearance?.mediaInk.accent
-        )
+        let ink = profileAppearance?.mediaInk
+        return LoomSearchBandStyle(background: profileAppearance?.fill, text: ink?.text, ink: ink?.accent)
     }
 
     init(account: Account? = nil, inContent: Bool = false, isProfileIntended: Bool = false) {

@@ -80,7 +80,7 @@ final class ChatSearchController {
             let results = self.inputInteraction.state.messages.0, index = results.firstIndex { $0.id == messageId.messageId }
             if let index { self.interactions.jump(EngineMessage(results[index]), state) } else { self.parentInteractions.focusMessageId(fromId, messageId, state) }
             self.inputInteraction.update { $0.selectedIndex = index ?? -1 }
-            _ = self.searchView.field.window?.makeFirstResponder(nil)
+            _ = self.searchView.presentationView.window?.makeFirstResponder(nil)
         }
 
         initialize(state, document: document)
@@ -245,7 +245,7 @@ final class ChatSearchController {
         calendar.image = theme.icons[.chat_search_calendar]
         cancel.image = theme.icons[.chat_search_cancel]
         from.image = theme.icons[.chat_search_from]
-        searchView.searchTheme = SearchTheme(theme.colors.grayBackground.withAlphaComponent(0.5), theme.search.iconColor, theme.search.placeholder, theme.search.textColor, theme.search.placeholderColor)
+        if let context = InputDataUIHooks.loomEnvironment(theme)?.context { searchView.presentationView.update(theme: context) }
         updateSearchState(refreshCounter: true)
     }
 
@@ -269,7 +269,7 @@ final class ChatSearchController {
     private func placeRow(animated: Bool, counts: Bool = false) {
         let plan = planRow(animated: counts)
         _ = searchView.presentationView.handle("searchPlate", [plan?["plate"] ?? .null])
-        searchView.field.setSize(NSMakeSize(CGFloat(plan?["field"]?.asDouble ?? 0), 30), animated: animated)
+        searchView.setWidth(CGFloat(plan?["field"]?.asDouble ?? 0), animated: animated)
         pushRow(layout: plan)
     }
 
@@ -292,9 +292,6 @@ final class ChatSearchController {
 
     func applySearchResponder(_ animated: Bool) {
         searchView.presentationView.layoutSubtreeIfNeeded()
-        if searchView.state == .Focus, let window = searchView.field.window as? HandlerWindow, window.focusTarget !== searchView.field.textInput {
-            window.makeFirstResponder(searchView.field.textInput)
-        }
         searchView.change(state: .Focus, animated)
     }
 
@@ -323,7 +320,7 @@ final class ChatSearchController {
             parentInteractions.loadingMessage.set(.single(true))
             query.set(SearchStateQuery(searchView.query, page))
         }
-        _ = searchView.field.window?.makeFirstResponder(nil)
+        _ = searchView.presentationView.window?.makeFirstResponder(nil)
         if let currentMessage = inputInteraction.currentMessage { interactions.jump(currentMessage, nil) }
     }
 
@@ -404,7 +401,7 @@ final class ChatSearchController {
             calendar.hidden = controls["calendar"]?.isTruthy != true
         }
         let field = pushRow()
-        searchView.field.setSize(NSMakeSize(field, searchView.presentationView.frame.height), animated: animated)
+        searchView.setWidth(field, animated: animated)
 
         let context = chatInteraction.interactionContext
         switch value.tokenState {

@@ -46,3 +46,15 @@ test "reopening search during its close keeps the band" {
     handle("present", args: [false, false, false])
     expectEvent("hidden", count: 1)
 }
+
+test "the band reports each query, hands escape over as a cancel and forgets the query when it goes" {
+    handle("present", args: [true, false, false])
+    type("field", "note")
+    expectEvent("query", args: ["note"])
+    handle("fieldKey", args: ["return"])
+    expectEvent("cancel", count: 0)
+    handle("fieldKey", args: ["escape"])
+    expectEvent("cancel", count: 1)
+    handle("present", args: [false, false, false])
+    expect(query == "")
+}

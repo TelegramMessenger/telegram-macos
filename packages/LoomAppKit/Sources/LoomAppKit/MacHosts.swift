@@ -105,7 +105,7 @@ extension LoomHostedSpritePipeline: SpriteProgram {
     func routeFocusedEvents(_ route: @escaping (LoomView) -> (PlatformInputEvent) -> Bool) { LoomView.focusedEventRoute = { view in { route(view)($0) } } }
     func passRightClick(_ event: PlatformInputEvent, after view: LoomView) { (event as? NSEvent).map { view.nextResponder?.rightMouseDown(with: $0) } }
     func type(_ event: PlatformInputEvent, in target: LoomFocusTarget?) {
-        if let event = event as? NSEvent, let input = target as? NSTextView, input.delegate is LoomSearchField { input.keyDown(with: event) }
+        if let event = event as? NSEvent, let input = target as? NSTextView, input.accessibilitySubrole() == .searchField { input.keyDown(with: event) }
     }
 
     func symbol(_ name: String, color: PlatformColor, size: CGFloat, weight: LoomFontWeight) -> LoomPixelImage? {

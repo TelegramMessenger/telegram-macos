@@ -36,9 +36,24 @@ final class SearchFieldTests: XCTestCase {
         return (window, view)
     }
 
-    func search(_ view: LoomView, _ id: String = "q") -> LoomSearchField? {
-        guard let e = view.element(id: id) else { return nil }
-        return (view.nativeControl(for: e) as? LoomSearchFieldControl)?.search
+    func search(_ view: LoomView, _ id: String = "q") -> LoomLineFieldControl? {
+        view.element(id: id).flatMap { view.searchField(for: $0) }
+    }
+
+    private func pixels(_ view: LoomView, _ rect: CGRect) throws -> [[CGFloat]] {
+        view.updateNow()
+        let picture = NSBitmapImageRep(cgImage: try XCTUnwrap(LoomLayerSnapshot.image(of: XCTUnwrap(view.layer)))), scale = CGFloat(picture.pixelsWide) / view.bounds.width
+        return stride(from: rect.minY * scale, to: rect.maxY * scale, by: 1).flatMap { y in
+            stride(from: rect.minX * scale, to: rect.maxX * scale, by: 1).compactMap { x in
+                picture.colorAt(x: Int(x), y: Int(y))?.usingColorSpace(.sRGB).map { [$0.redComponent, $0.greenComponent, $0.blueComponent] }
+            }
+        }
+    }
+
+    private func assertColor(_ view: LoomView, at point: CGPoint, _ color: CGColor?, line: UInt = #line) throws {
+        let seen = try XCTUnwrap(pixels(view, CGRect(origin: point, size: CGSize(width: 1, height: 1))).first)
+        let expected = try XCTUnwrap(color.flatMap(NSColor.init(cgColor:))?.usingColorSpace(.sRGB))
+        for (value, target) in zip(seen, [expected.redComponent, expected.greenComponent, expected.blueComponent]) { XCTAssertEqual(value, target, accuracy: 0.02, line: line) }
     }
 
     func testSettingsSearchFieldPreservesGeometryAndReportsNavigation() throws {
@@ -56,7 +71,7 @@ final class SearchFieldTests: XCTestCase {
         defer { window.close() }
         let field = try XCTUnwrap(search(view, "search"))
         XCTAssertEqual(field.frame, NSRect(x: 50, y: 50, width: 340, height: 30))
-        XCTAssertEqual(field.style.placeholder, "Search")
+        XCTAssertEqual(field.input.accessibilityPlaceholderValue(), "Search")
         XCTAssertEqual(field.state, .none)
 
         field.change(state: .focus, animated: false)
@@ -116,10 +131,10 @@ final class SearchFieldTests: XCTestCase {
         try click(at: NSPoint(x: 45, y: 535))
         XCTAssertEqual(field.state, .none)
         try click(at: NSPoint(x: 60, y: 535))
-        XCTAssertTrue(window.firstResponder === field.textInput)
+        XCTAssertTrue(window.firstResponder === field.input)
         try click(at: NSPoint(x: 45, y: 535))
         XCTAssertEqual(field.state, .focus)
-        XCTAssertTrue(window.firstResponder === field.textInput)
+        XCTAssertTrue(window.firstResponder === field.input)
     }
 
     func testCompilesToASearchFieldLayerWithThePlaceholder() throws {
@@ -128,12 +143,12 @@ final class SearchFieldTests: XCTestCase {
         VStack(spacing: 0, alignment: .leading) { SearchField("Find", text: $q).id("q").frame(width: 300); Spacer() }
         """)
         let s = try XCTUnwrap(search(view))
-        XCTAssertEqual(s.style.placeholder, "Find")
+        XCTAssertEqual(s.input.accessibilityPlaceholderValue(), "Find")
         XCTAssertEqual(s.frame.height, 30)
         XCTAssertEqual(s.frame.width, 300)
-        XCTAssertEqual(s.style.background, LoomTheme.light.colors["surface"])
+        try assertColor(view, at: CGPoint(x: 40, y: 4), LoomTheme.light.colors["surface"])
         XCTAssertTrue(s.host === view)
-        XCTAssertTrue(try s.layer.superlayer === XCTUnwrap(view.rustPage?.inputLayer(XCTUnwrap(view.element(id: "q")))))
+        XCTAssertTrue(try s.layer === XCTUnwrap(view.rustPage?.inputLayer(XCTUnwrap(view.element(id: "q")))))
         w.close()
     }
 
@@ -200,7 +215,8 @@ final class SearchFieldTests: XCTestCase {
         XCTAssertTrue(w.makeFirstResponder(responder))
         XCTAssertEqual(s.state, .focus)
         XCTAssertTrue(w.firstResponder === s.input)
-        XCTAssertEqual(s.holder.frame.minX, 10)
+        view.updateNow()
+        XCTAssertEqual(s.input.frame.minX, s.frame.minX + 33)
         w.makeFirstResponder(nil)
         XCTAssertEqual(s.state, .none)
         XCTAssertTrue(view.focusField(id: "q"))
@@ -216,7 +232,7 @@ final class SearchFieldTests: XCTestCase {
         let s = try XCTUnwrap(search(view))
         XCTAssertEqual(s.frame, NSRect(x: 14, y: 10, width: 332, height: 30))
         XCTAssertEqual(view.element(id: "after")?.frame.minY, 50)
-        XCTAssertEqual(s.style.placeholder, "Search")
+        XCTAssertEqual(s.input.accessibilityPlaceholderValue(), "Search")
         s.change(state: .focus, animated: false)
         s.setString("en")
         view.updateNow()
@@ -232,7 +248,7 @@ final class SearchFieldTests: XCTestCase {
         SearchRow(text: $q, id: "q", placeholder: "Languages")
         """, prelude: true)
         let s = try XCTUnwrap(search(view))
-        XCTAssertEqual(s.style.placeholder, "Languages")
+        XCTAssertEqual(s.input.accessibilityPlaceholderValue(), "Languages")
         s.change(state: .focus, animated: false)
         s.setString("x")
         view.updateNow()
@@ -336,14 +352,14 @@ final class SearchFieldTests: XCTestCase {
         SearchField("Find", text: $q).id("q").loading(busy).border(.accent, 1, opacity: 0.75)
         """)
         let s = try XCTUnwrap(search(view))
-        XCTAssertFalse(s.isLoading)
-        XCTAssertTrue(s.spinner.isHidden)
-        XCTAssertEqual(s.layer.borderWidth, 1)
-        XCTAssertEqual(s.layer.borderColor?.alpha ?? 0, 0.75, accuracy: 0.001)
+        let edge = CGRect(x: s.frame.midX, y: s.frame.minY, width: 1, height: 1), trailing = CGRect(x: s.frame.maxX - 30, y: s.frame.minY + 4, width: 22, height: 22)
+        let accent = try XCTUnwrap(LoomTheme.light.colors["accent"].flatMap(NSColor.init(cgColor:))?.usingColorSpace(.sRGB))
+        XCTAssertEqual(try XCTUnwrap(pixels(view, edge).first)[0], accent.redComponent * 0.75 + 0.25, accuracy: 0.05)
+        XCTAssertEqual(try Set(pixels(view, trailing)).count, 1)
         view.setAndUpdate("busy", .bool(true))
-        XCTAssertTrue(s.isLoading)
+        XCTAssertEqual(try Set(pixels(view, trailing)).count, 1)
         s.change(state: .focus, animated: false)
-        XCTAssertFalse(s.spinner.isHidden)
+        XCTAssertGreaterThan(try Set(pixels(view, trailing)).count, 1)
         w.close()
     }
 
@@ -355,9 +371,8 @@ final class SearchFieldTests: XCTestCase {
         let s = try XCTUnwrap(search(view))
         view.update(context: LoomUIContext(theme: .dark, localize: { $0 }))
         view.updateNow()
-        let after = try XCTUnwrap(search(view))
-        XCTAssertEqual(after.style.background, LoomTheme.dark.colors["surface"])
-        _ = s
+        XCTAssertTrue(search(view) === s)
+        try assertColor(view, at: CGPoint(x: s.frame.minX + 40, y: s.frame.minY + 4), LoomTheme.dark.colors["surface"])
         w.close()
     }
 
@@ -371,16 +386,18 @@ final class SearchFieldTests: XCTestCase {
         """)
         let plain = try XCTUnwrap(search(view, "q"))
         let tinted = try XCTUnwrap(search(view, "t"))
-        let text = try XCTUnwrap(LoomTheme.light.colors["text"])
-        let secondary = try XCTUnwrap(LoomTheme.light.colors["secondary"])
-        XCTAssertEqual(tinted.style.placeholderColor, text)
-        XCTAssertEqual(plain.style.placeholderColor, secondary)
-        XCTAssertNotEqual(tinted.style.searchImage.dataProvider?.data as Data?, plain.style.searchImage.dataProvider?.data as Data?)
-        XCTAssertEqual(tinted.style.clearImage.dataProvider?.data as Data?, plain.style.clearImage.dataProvider?.data as Data?)
+        func darkest(_ field: LoomLineFieldControl, _ x: ClosedRange<CGFloat>) throws -> CGFloat {
+            try pixels(view, CGRect(x: field.frame.minX + x.lowerBound, y: field.frame.minY + 4, width: x.upperBound - x.lowerBound, height: 22)).map { $0.reduce(0, +) }.min() ?? 3
+        }
+        func cross(_ field: LoomLineFieldControl) throws -> [[CGFloat]] { try pixels(view, CGRect(x: field.frame.maxX - 30, y: field.frame.minY + 4, width: 26, height: 22)) }
+        for field in [plain, tinted] { field.change(state: .focus, animated: false) }
+        for x in [12...30, 33...70] as [ClosedRange<CGFloat>] { XCTAssertLessThan(try darkest(tinted, x), try darkest(plain, x) - 0.3) }
+        for field in [plain, tinted] { field.setString("a") }
+        XCTAssertEqual(try cross(tinted), try cross(plain))
+        XCTAssertGreaterThan(try Set(cross(plain)).count, 1)
+        for field in [plain, tinted] { field.setString("") }
         view.update(context: LoomUIContext(theme: .dark, localize: { $0 }))
-        view.updateNow()
-        let dark = try XCTUnwrap(search(view, "t"))
-        XCTAssertEqual(dark.style.placeholderColor, try XCTUnwrap(LoomTheme.dark.colors["secondary"]))
+        XCTAssertEqual(try darkest(tinted, 33...70), try darkest(plain, 33...70), accuracy: 0.01)
         w.close()
     }
 }

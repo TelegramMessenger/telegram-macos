@@ -1,5 +1,3 @@
-import text
-
 state output = nil
 
 func chatSearchControls(f) {
@@ -40,32 +38,5 @@ on controls(f) { output = chatSearchControls(f) }
 on page(previousCount, loaded, prefixMatches, index) { output = chatSearchPage(previousCount, loaded, prefixMatches, index) }
 on step(previous, index, loaded) { output = chatSearchStep(previous, index, loaded) }
 on wantsOlder(previous, index, loaded) { output = chatSearchWantsOlder(previous, index, loaded) }
-
-func searchFieldToken(kind, text, size, x, height, scale) {
-    let y = floor((height - size[1]) / 2 * scale) / scale
-    return ["kind": kind, "text": text, "frame": [x, y, size[0], size[1]]]
-}
-
-func searchFieldTokens(f) {
-    let gap = 3
-    let from = f.fromSize ?? (f.mode == "from" ? text.measure(f.from, 13, 0, 1) : nil)
-    let peer = f.peerSize ?? (f.complete ? text.measure(f.member, 13, 50, 1) : nil)
-    let tokens = f.mode == "from" ?
-        [searchFieldToken("from", f.from, from, f.start, f.height, f.scale)] +
-        (f.complete ? [searchFieldToken("peer", f.member, peer, f.start + from[0] + gap, f.height, f.scale)] : []) :
-        f.mode == "tag" ? [searchFieldToken("tag", "", [36, 20], f.start, f.height, f.scale)] : []
-    return ["tokens": tokens, "inset": sum(tokens, t => t.frame[2] + gap)]
-}
-
-func searchFieldCancel(mode, query) =
-    mode == "tag" && query != "" ? "clear" : mode == "none" ? "base" : "remove"
-
-on fieldTokens(f) { output = searchFieldTokens(f) }
-on fieldCancel(mode, query) { output = searchFieldCancel(mode, query) }
-on fieldCommand(backspace, query, mode) {
-    output = backspace && query == "" ? (mode == "none" ? "swallow" : "cancel") : "pass"
-}
-on fieldTracksSender(mode, complete) { output = mode == "from" && !complete }
-on fieldClear(focused, empty) { output = focused && !empty }
 
 Spacer()

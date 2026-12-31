@@ -392,7 +392,7 @@ open class Window: NSWindow, PlatformNamedWindow {
         event.keyCode != KeyboardKey.Escape.rawValue && event.modifierFlags.isDisjoint(with: [.command, .control, .option]) && isComposingText
     }
 
-    public var hasSearchFieldResponder: Bool { (firstResponder as? NSText)?.delegate is LoomSearchField }
+    public var hasSearchFieldResponder: Bool { (firstResponder as? NSTextView)?.accessibilitySubrole() == .searchField }
     public var isEditingText: Bool { hasEditableTextResponder }
     public var hasTypedText: Bool { ((firstResponder as? NSTextInputClient)?.attributedSubstring(forProposedRange: NSRange(location: 0, length: 1), actualRange: nil)?.length ?? 0) > 0 }
     public var isComposingText: Bool { (firstResponder as? NSTextInputClient)?.hasMarkedText() == true }

@@ -1,13 +1,3 @@
-test "A point is in a rectangle widened by the inset on every side, and the far edge is out" {
-    expect(searchContains([10, 10], [10, 10, 20, 20], 0))
-    expect(!searchContains([30, 20], [10, 10, 20, 20], 0))
-    expect(!searchContains([20, 30], [10, 10, 20, 20], 0))
-    expect(!searchContains([9, 20], [10, 10, 20, 20], 0))
-    expect(searchContains([6, 20], [10, 10, 20, 20], 4))
-    expect(searchContains([33, 20], [10, 10, 20, 20], 4))
-    expect(!searchContains([34, 20], [10, 10, 20, 20], 4))
-}
-
 test "the arrows walk through the found rows and stop at the ends" {
     expect(pressResult("down", [], false, ["a", "b", "c"], nil, "x") == ["mark": ["id": "a", "query": "x"], "edge": "top"])
     expect(pressResult("down", [], false, ["a", "b", "c"], ["id": "a", "query": "x"], "x").mark.id == "b")
