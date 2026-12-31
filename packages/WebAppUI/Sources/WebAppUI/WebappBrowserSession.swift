@@ -206,7 +206,7 @@ final class WebappBrowserSession: LoomPageBackend {
         guard let window else { return }
         window.removeAllHandlers(for: self)
         let route: (String) -> KeyHandlerResult = { [weak self] name in
-            self?.screen?.loomView?.handleTaking("key", [.string(name)]) == true ? .invoked : .rejected
+            self?.screen?.platformView?.handleTaking("key", [.string(name)]) == true ? .invoked : .rejected
         }
         window.set(.G, [.command], with: self, priority: .medium) { route($0.modifiers.contains(.shift) ? "findPrevious" : "findNext") }
         window.set(.Return, nil, with: self, priority: .modal) { route($0.modifiers.contains(.shift) ? "findShiftReturn" : "findReturn") }

@@ -63,7 +63,7 @@ final class InstantViewPage: BrowserPage {
 
     private func installKeyboard() {
         guard let window else { return }
-        let route: (String) -> Bool = { [weak self] in self?.screen.loomView?.handleTaking("key", [.string($0)]) == true }
+        let route: (String) -> Bool = { [weak self] in self?.screen.platformView?.handleTaking("key", [.string($0)]) == true }
         window.set(.Escape, nil, with: self, priority: .medium) { [weak window] _ in window?.isComposingText == true ? .invokeNext : (route("escape") ? .invoked : .rejected) }
         window.set(.Space, nil, with: self, priority: .low) { _ in route("space") ? .invoked : .rejected }
         window.set(.Space, [.shift], with: self, priority: .medium) { _ in route("shiftSpace") ? .invoked : .rejected }

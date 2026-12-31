@@ -934,7 +934,7 @@ public final class LoomPluginInterface {
         guard let presentation = shown else { return }
         guard let repository else {
             failed = true
-            presentation.view.publish(["offline": .bool(true), "loading": .bool(false)])
+            for (name, on) in ["offline": true, "loading": false] { presentation.view.publish(name, .bool(on)) }
             return
         }
         request = repository.index { [weak self, weak presentation] result in
@@ -1044,7 +1044,7 @@ public final class LoomPluginInterface {
         progressDownloads = downloads
         let state: [String: Value] = ["name": .string(name), "publisher": .string(publisher),
                                       "downloads": .bool(downloads), "stage": .string(stage)]
-        if let progress { progress.view.publish(state); return }
+        if let progress { state.forEach(progress.view.publish); return }
         guard runtime.available, interaction == nil else { return }
         let cancel: (Bool) -> Void = { [weak self] dismiss in
             guard let self, self.progress != nil else { return }
@@ -1181,7 +1181,7 @@ public final class LoomPluginInterface {
                 consent.toggle(grant)
                 if confirmationPhrase() != nil { confirmation?.field.text = "" }
                 assessment = review.assessment(for: consent.grants)
-                view?.publish(selectionState())
+                if let view { selectionState().forEach(view.publish) }
                 return true
             }
             return action == "accept" && !consent.canInstall(phrase: confirmationPhrase())
