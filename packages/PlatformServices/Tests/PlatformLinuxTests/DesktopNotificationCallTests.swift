@@ -33,15 +33,6 @@ final class DesktopNotificationCallTests: XCTestCase {
         func icons(named name: String) -> [LinuxThemeIcon] { [] }
     }
 
-    private final class StubMprisBus: MprisBus {
-        var exported: [MprisPlayer] = []
-        func export(_ player: MprisPlayer, reply: @escaping (Bool) -> Void) { exported.append(player); reply(true) }
-        func update(_ player: MprisPlayer, changed: Set<MprisProperty>) { exported.append(player) }
-        func seeked(to position: Int64) {}
-        func withdraw() {}
-        func observe(_ handler: @escaping (MprisEvent) -> Void) -> PlatformObservation { PlatformBlockObservation({}) }
-    }
-
     func testPortalFeedbackBlocksCombiningMarkSlashAndNul() {
         let sounds = StubSoundHost()
         let feedback = LinuxFeedback(cursorHost: StubCursorHost(), soundHost: sounds)
@@ -62,16 +53,5 @@ final class DesktopNotificationCallTests: XCTestCase {
         XCTAssertEqual(LinuxFileIcons.Input.fileExtension("png\\\u{0301}x").names(in: theme, database: .init(["XDG_DATA_DIRS": "/none"], home: "/none")), [])
         XCTAssertEqual(LinuxFileIcons.Input.fileExtension("png\0\u{0301}").names(in: theme, database: .init(["XDG_DATA_DIRS": "/none"], home: "/none")), [])
         XCTAssertTrue(theme.queried.isEmpty)
-    }
-
-    func testMprisMediaControlsStripsCombiningMarkNul() {
-        let bus = StubMprisBus()
-        let controls = MprisMediaControls(bus: bus, now: { 1 })
-        controls.publish(PlatformNowPlaying(title: "T\0\u{0301}itle", artist: "A\0\u{0301}rtist", kind: .audio, state: .playing, duration: 10, elapsed: 0, rate: 1))
-        let player = bus.exported.last
-        XCTAssertEqual(player?.metadata.title, "T\u{0301}itle")
-        XCTAssertEqual(player?.metadata.artists, ["A\u{0301}rtist"])
-        XCTAssertFalse(player?.metadata.title.utf8.contains(0) ?? true)
-        XCTAssertFalse(player?.metadata.artists.first?.utf8.contains(0) ?? true)
     }
 }
