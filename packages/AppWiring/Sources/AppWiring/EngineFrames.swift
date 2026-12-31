@@ -1,3 +1,4 @@
+import ColorPalette
 import Foundation
 import FoundationUtils
 import ImageDecodeXPC
@@ -80,7 +81,10 @@ final class EngineFrames: LoomFrameSource, FrameSourceSink {
     }
 
     func frames(_ request: UInt64, pixels: FrameSourcePixels) {
-        lock.withLock { requests.removeValue(forKey: request) }?.reply(LoomFrameBytes(rowBytes: pixels.rowBytes, data: Array(pixels.bytes)))
+        guard let reply = lock.withLock({ requests.removeValue(forKey: request) })?.reply else { return }
+        var data = Array(pixels.bytes)
+        if pixels.rowBytes > 0 { ContentFilter.current.applyBGRA(&data, width: pixels.rowBytes / 4, height: data.count / pixels.rowBytes, bytesPerRow: pixels.rowBytes) }
+        reply(LoomFrameBytes(rowBytes: pixels.rowBytes, data: data))
     }
 
     func framesFailed(_ request: UInt64, reason: FrameSourceFailure) { lock.withLock { requests.removeValue(forKey: request) }?.reply(nil) }

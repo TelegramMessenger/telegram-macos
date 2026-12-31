@@ -820,6 +820,11 @@ final class PageWiringTests: WiringTestCase {
         let names = try XCTUnwrap(source.resolvers["app"])
         XCTAssertNotNil(names("menu_lock"))
         XCTAssertNil(names("no_such_animation"))
+        ContentFilter.current = .monochrome
+        defer { ContentFilter.current = .none }
+        let answered = expectation(description: "frame")
+        LoomFrames.source?.frames("app:menu_lock", first: 0, count: 1, step: 1, width: 1, height: 1) { XCTAssertEqual($0?.data, [76, 76, 76, 255]); answered.fulfill() }
+        wait(for: [answered], timeout: 1)
     }
 
     private func bundle(_ animations: [LocalAnimatedSticker: Data], renderer make: @escaping (Data) -> LottieRendererBridge? = { _ in nil }) {
@@ -1044,13 +1049,14 @@ private final class ReactionTestContext: AccountContextCore<WiredShared>, Accoun
 
 private final class StubFrameSource: FrameSourceProviding {
     var resolvers: [String: (String) -> FrameSourceResolved?] = [:]
+    private weak var sink: FrameSourceSink?
 
     func resolve(_ prefix: String, _ resolver: @escaping (String) -> FrameSourceResolved?) { resolvers[prefix] = resolver }
     func register(_ descriptor: FrameSourceDescriptor, load: @escaping FrameSourceLoader) -> FrameSourceRegistration? { nil }
     func open(_ key: String) {}
-    func frames(_ request: UInt64, key: String, first: Int, count: Int, step: Int, width: Int32, height: Int32) {}
+    func frames(_ request: UInt64, key: String, first: Int, count: Int, step: Int, width: Int32, height: Int32) { sink?.frames(request, pixels: FrameSourcePixels(rowBytes: 4, bytes: Data([0, 0, 255, 255]))) }
     func close(_ key: String) {}
-    func attach(_ sink: FrameSourceSink?) {}
+    func attach(_ sink: FrameSourceSink?) { self.sink = sink }
 }
 
 private final class StubBundleResources: LocalBundleRemoteSource {

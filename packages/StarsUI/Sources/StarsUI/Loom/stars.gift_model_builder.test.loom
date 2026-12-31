@@ -225,7 +225,6 @@ test "backdrops wait for both images and ignore stale selections" {
     expect(element("header.backdrop-reveal").frame.width > 900)
     set(selectedSymbol: 0)
     handle("backdropReady", args: [headerAssets().pattern])
-    handle("backdropReady", args: [headerAssets().gradient])
     expect(backdropRun == 2 && !backdropReveal && patternPulse)
     expect(!element("header.backdrop-ink").exists)
     set(reduce: true, selectedBackdrop: 0, selectedSymbol: 1)

@@ -383,7 +383,8 @@ on backdropReady(name) {
     }
     if name == target.gradient { readyGradient = name }
     if name == target.pattern { readyPattern = name }
-    if readyGradient != target.gradient || (target.pattern != "" && readyPattern != target.pattern) { return }
+    let sameGradient = visibleBackdrop != nil && visibleBackdrop.gradient == target.gradient
+    if (!sameGradient && readyGradient != target.gradient) || (target.pattern != "" && readyPattern != target.pattern) { return }
     priorBackdrop = visibleBackdrop
     visibleBackdrop = target
     if priorBackdrop != nil {
