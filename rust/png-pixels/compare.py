@@ -140,6 +140,8 @@ def main():
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--revision", default="7c165ed895", help="commit with the Swift PNG reader")
     args = parser.parse_args()
+    if args.count <= 0:
+        parser.error("--count must be positive")
     rng = random.Random(args.seed)
     with TemporaryDirectory() as scratch:
         folder = Path(scratch)
@@ -162,6 +164,8 @@ def main():
                     pictures += 1
                 else:
                     position += 1
+            if position != len(a):
+                raise SystemExit(f"batch at case {done}: replies take {position} bytes, but there are {len(a)}")
             done += len(cases)
         print(f"{done} files: {pictures} pictures and {done - pictures} refusals as in Swift, no difference")
 

@@ -1,1 +1,36 @@
 func avatarLetters(name, points) = contains(name, "peer:") && !contains(name, ":letters:") ? name + ":letters:" + str(points) : name
+
+let patternRings = [
+    [24, 18, 24, 19, 25, 22, 20, 20],
+    [20, 25, 19, 18, 18, 18, 20, 18],
+    [22, 18, 22, 24, 21, 18, 22, 23],
+    [20, 18, 23, 20, 19, 22, 25, 20]
+]
+
+func patternSpread(fraction, distance) {
+    let x = clamp((min(1, distance / 140) - ((1 - fraction) * -0.8 + fraction)) / 0.8, 0, 1)
+    let t = reduce(range(4), x, (v, _) => v - (((1.6 * v - 2.4) * v + 1.8) * v - x) / ((4.8 * v - 4.8) * v + 1.8))
+    let y = (3 - 2 * t) * t * t
+    return y >= 0.997 ? 1 : y
+}
+
+func patternSpot(size, angle, radius, darken, alpha, visible) {
+    let x = cos(angle) * radius
+    let y = sin(angle) * radius
+    let ellipse = sqrt((x / 190) * (x / 190) + (y / 90) * (y / 90))
+    let shade = darken ? 0.6 * max(0, 1 - ellipse / sqrt(2)) * visible : alpha
+    return ["frame": [x - size / 2, y - size / 2, size, size], "alpha": shade]
+}
+
+func patternRing(row, fraction, darken, opacity, scale) {
+    let sizes = patternRings[row]
+    let step = 3.141592653589793 * 2 / count(sizes)
+    let distance = 80 + 28 * row
+    let visible = patternSpread(fraction, distance)
+    let radius = (distance * visible + 20 * (1 - visible)) * scale
+    let alpha = opacity ?? (1 - row / 5) * visible
+    return map(sizes, (size, i) => patternSpot(size * scale, step * i - 3.141592653589793 / 2 + row % 2 * step / 2,
+        radius, darken, alpha, visible))
+}
+
+func profileGlyphs(fraction, darken, opacity, scale) = reduce(range(count(patternRings)), [], (items, row) => items + patternRing(row, fraction, darken, opacity, scale))

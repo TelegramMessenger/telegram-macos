@@ -1,7 +1,7 @@
 import Foundation
 import TelegramContext
 import InputDataUI
-import LoomUI
+import LoomApp
 
 final class MainTabContainerLoomBar {
     private struct Layout: Equatable {

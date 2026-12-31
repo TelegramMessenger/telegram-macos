@@ -28,7 +28,10 @@ state page = -1
 state dir = "pushFromRight"
 state leaving = -1
 state effect = nil
-state stickerCount = 0
+state stickers = []
+state stickerEffects = []
+state playingEffects = []
+state effectRun = 0
 state position = 0.0
 state carouselAxis = 0
 state carouselSwipe = 0.0
@@ -248,8 +251,23 @@ func swipe(dx, dy, phase, momentum) {
 
 on carouselScroll(dx, dy, phase, momentum, precise) {
     swipe(dx, dy, phase, momentum)
-    if carouselAxis == 1 { position = wrapUnit(position - dy * (precise ? 1 : 10) * 0.0005) }
+    if carouselAxis == 1 {
+        let last = selectedSticker(position, count(stickers))
+        position = wrapUnit(position - dy * (precise ? 1 : 10) * 0.0005)
+        if selectedSticker(position, count(stickers)) != last { playSelectedEffect() }
+    }
 }
+
+func playSelectedEffect() {
+    let selected = selectedSticker(position, count(stickers))
+    if (stickerEffects[selected] ?? "") != "" {
+        effectRun = effectRun + 1
+        playingEffects = filter(playingEffects, e => e.sticker != selected)
+            + [["sticker": selected, "run": effectRun, "source": "frames:\(stickerEffects[selected]):once:rate=30"]]
+    }
+}
+
+on stickerEffectEnded(run) { playingEffects = filter(playingEffects, e => e.run != run) }
 
 on pageScroll(dx, dy, phase, momentum, precise, t) {
     swipe(dx, dy, phase, momentum)
@@ -367,10 +385,10 @@ component DemoSlide(s, width, height) {
 func selectedSticker(p, items) = items > 0 ? round(p * items) % items : 0
 
 component StickersCarousel(width, height) {
-    let items = min(15, stickerCount)
-    PremiumStickerCarousel(width: width, height: height, items: items, position: position,
-        selected: selectedSticker(position, items), label: l10n("VoiceOver.Common.Sticker"))
+    PremiumStickerCarousel(width: width, height: height, stickers: map(stickers, key => "frames:\(key):loop:rate=30"),
+        effects: playingEffects, position: position, label: l10n("VoiceOver.Common.Sticker"))
         .onScroll { emit("carouselScroll", dx, dy, phase, momentum, precise) }
+        .onAppear { playSelectedEffect() }
 }
 
 func acceptEnabled() = data.accept.offer == nil ? (data.accept.enabled ?? true) :

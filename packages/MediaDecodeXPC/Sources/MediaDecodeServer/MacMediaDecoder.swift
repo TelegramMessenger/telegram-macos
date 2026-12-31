@@ -21,7 +21,7 @@ final class MacMediaDecoder {
 
     static func write(_ bytes: Data, to sink: OpaquePointer) -> Int32 { MDInputSinkWrite(sink, bytes as CFData, 0, Int32(bytes.count)) }
 
-    func open(_ stream: MediaDecodeHelperStream, hardware: Bool, ignoreEditList: Bool) -> Bool {
+    func open(_ stream: MediaDecodeHelperStream, hardware: Bool, ignoreEditList: Bool, editPixels _: Int32) -> Bool {
         let context = MDSessionContext(stream.token)
         decoder = MDDecoderOpenInputWithBudget(context, stream.size, MediaDecodeHelperStream.read, !stream.kind.isAudio, hardware, ignoreEditList, context, { context, bytes in
             guard bytes > 0, let stream = MediaDecodeHelperStream.of(MDSessionToken(context)) else { return false }

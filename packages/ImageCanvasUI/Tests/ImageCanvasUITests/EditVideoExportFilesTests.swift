@@ -1,5 +1,7 @@
 import Foundation
+import MediaDecodeXPC
 import PlatformServices
+import PlatformTestSupport
 import TelegramMediaImages
 import XCTest
 @testable import ImageCanvasUI
@@ -67,10 +69,25 @@ final class EditVideoExportFilesTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: output.path))
         writer.cancelWriting()
         try? FileManager.default.removeItem(at: output)
-        let deadline = Date().addingTimeInterval(5)
-        while FileManager.default.fileExists(atPath: output.path), Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
-        XCTAssertFalse(FileManager.default.fileExists(atPath: output.path))
+        wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !FileManager.default.fileExists(atPath: output.path) }, object: nil)], timeout: 5)
         withExtendedLifetime(writer) {}
+    }
+
+    func testACancelledExportStopsWaitingForItsEncoder() throws {
+        let previous = Platform.current, helpers = HeadlessIsolatedHelpers(), films = StandInFilms(), times = try [0, 1].map { try XCTUnwrap(PlatformVideoTime(seconds: $0, timescale: 600)) }
+        defer { Platform.install(previous) }
+        films.film = PlatformMediaContents(duration: times[1], picture: .init(start: times[0], duration: times[1], size: CGSize(width: 64, height: 64), frameRate: 30))
+        helpers.handle(IsolatedHelper.mediaDecode.name) { $1(.message(IsolatedInlineBulk.message(head: MediaDecodeReply(.busy).data, bulk: Data()))) }
+        Platform.install(Platform.headless(isolatedHelpers: helpers, films: films))
+        let spec = EditVideoRenderSpec(url: URL(fileURLWithPath: "/film.mp4"), trimStart: 0, trimEnd: 1, isMuted: true, tools: [.contrast: 20])
+        let export = EditVideoExport.exportProgressively(spec, to: try folder().appendingPathComponent("output.mp4")).start()
+        let asked = { helpers.receivedPayloads(of: IsolatedHelper.mediaDecode.name).count }
+        wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in asked() > 2 }, object: nil)], timeout: 10)
+        export.dispose()
+        Thread.sleep(forTimeInterval: 0.1)
+        let before = asked()
+        Thread.sleep(forTimeInterval: 0.2)
+        XCTAssertEqual(asked(), before)
     }
 
     func testAPhotoIsSavedInAFolderWithAnyName() throws {

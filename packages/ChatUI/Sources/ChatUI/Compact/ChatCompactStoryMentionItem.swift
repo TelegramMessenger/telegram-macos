@@ -56,7 +56,7 @@ final class ChatCompactStoryMentionItem: ChatCompactServiceCardItem {
         guard let author = message.author, let peer = PeerReference(author) else { return nil }
         let isIncoming = message.isIncoming(context.account, renderType == .bubble)
         let text = ChatCompactServiceTexts.storyMention(EngineMessage(message), isIncoming: isIncoming, isLoading: loading)
-        let info = TelegramTextLayout(LoomCoreTextBackend.Label(text, font: .normal(presentation.fontSize), color: presentation.chatServiceItemTextColor.cgColor), width: textWidth, alignment: .center)
+        let info = TelegramTextLayout(text, font: .normal(presentation.fontSize), color: presentation.chatServiceItemTextColor.cgColor, width: textWidth, alignment: .center)
         let ring = ring(for: stored, readMaxId: entry.additionalData.storyReadMaxId, isIncoming: isIncoming, isLoading: loading, now: context.timestamp)
         return ChatCompactStoryMentionItem(size, entry: entry, interaction: interaction, presentation: presentation, message: message, story: story, storyItem: stored,
                                            peer: peer, author: author, isLoading: loading, info: info, ring: ring, channelCommentButton: channelCommentButton)

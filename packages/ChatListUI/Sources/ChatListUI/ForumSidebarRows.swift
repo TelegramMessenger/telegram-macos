@@ -28,7 +28,7 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
         case "forum:rows", "forum:directory":
             screen?.view.set("directory", .bool(slot == "forum:directory"))
             return screen.map { LoomHostedControl($0.view, opacity: true) }
-        case "forum:search": return searchResults().map { LoomHostedControl($0.view, opacity: true) }
+        case "forum:search": return searchResults().map { LoomHostedControl($0.platformView, opacity: true) }
         default: return nil
         }
     }
@@ -185,9 +185,9 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
                 }
             }, options: [.chats, .messages], target: kind.usesSourceChats ? .savedMessages(peerId) : .forum(peerId))
             guard let controller = LoomScreens.controller("chatlist.search", context: context, native: ["results": session.loomSearch]) as? LoomScreenController else { return }
-            session.attach(controller, frame: container.view.bounds)
+            session.attach(controller, frame: container.platformView.bounds)
             controller.navigationController = context.bindings.rootNavigation()
-            controller.view.frame = container.view.bounds
+            controller.view.frame = container.platformView.bounds
             controller.updateContainerContentInsets(NSEdgeInsets(top: 0, left: 0, bottom: bottomInset, right: 0))
             controller.viewWillAppear(false)
             searchController = controller

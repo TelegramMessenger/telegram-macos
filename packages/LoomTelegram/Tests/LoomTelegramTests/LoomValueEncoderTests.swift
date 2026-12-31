@@ -4,7 +4,7 @@ import Foundation
 import LoomAssetClient
 import LoomAssetWire
 #endif
-import LoomCore
+import LoomApp
 import LoomTelegram
 import XCTest
 

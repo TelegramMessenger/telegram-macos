@@ -69,6 +69,16 @@ impl Color {
         Weights { red, green: 1.0 - red - blue, blue, luma, chroma, base }
     }
 
+    pub(crate) fn channel(self, index: usize) -> ([f64; 3], i32) {
+        let w = self.weights();
+        let [to_blue, to_red] = [w.blue, w.red].map(|own| w.chroma / (2.0 - 2.0 * own));
+        match index {
+            0 => ([w.red, w.green, w.blue].map(|share| share * w.luma), w.base),
+            1 => ([-w.red * to_blue, -w.green * to_blue, (1.0 - w.blue) * to_blue], 128),
+            _ => ([(1.0 - w.red) * to_red, -w.green * to_red, -w.blue * to_red], 128),
+        }
+    }
+
     pub fn planes(self, pixels: &[u8], size: Size, order: Order, processors: usize, output: &mut [u8]) -> Option<()> {
         let count = size.bytes()?;
         let width = size.width;

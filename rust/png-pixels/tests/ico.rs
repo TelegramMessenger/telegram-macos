@@ -176,3 +176,47 @@ fn checks_pixel_limit_palette_bounds_and_tie_order() {
     assert_eq!((decoded.width, decoded.height), (256, 256));
     assert_eq!(&decoded.rgba[..4], &[255, 128, 0, 255]);
 }
+
+#[test]
+fn reads_mask_rows_packed_to_bytes() {
+    for side in [16usize, 20, 24, 40, 48] {
+        let mut expected = [30, 20, 10, 255].repeat(side * side);
+        expected[((side - 1) * side + 4) * 4..][..16].fill(0);
+        expected[(side - 2) * side * 4..][..16].fill(0);
+        for depth in [1u16, 4, 8, 24, 32] {
+            let palette = [10, 20, 30, 0].repeat(if depth <= 8 { 1 << depth } else { 0 });
+            let mut row = if depth <= 8 { Vec::new() } else { [10, 20, 30, 0][..usize::from(depth / 8)].repeat(side) };
+            row.resize((side * usize::from(depth)).div_ceil(32) * 4, 0);
+            let icon = |mask_row: usize, mask_bytes: usize| {
+                let mut mask = vec![0; mask_bytes];
+                mask[0] = 0x0f;
+                mask[mask_row] = 0xf0;
+                let mut bitmap = dib32(side as u32, side as u32, &[&palette[..], &row.repeat(side)].concat(), &mask);
+                bitmap[14..16].copy_from_slice(&depth.to_le_bytes());
+                pack_ico(&[(side as u8, side as u8, depth, &bitmap)])
+            };
+            let (packed, padded) = (side.div_ceil(8), side.div_ceil(32) * 4);
+            let rounded = side * (side + 7) / 8;
+            for (mask_row, mask_bytes) in [(padded, padded * side), (packed, packed * side), (packed, rounded)] {
+                let icon = icon(mask_row, mask_bytes);
+                assert_eq!(frame_count(&icon), Some(1), "{side} {depth} {mask_bytes}");
+                let picture = decode(&icon, None, side * side, None, stored).unwrap();
+                assert!(picture.rgba == expected, "{side} {depth} {mask_bytes}");
+            }
+            assert_eq!(frame_count(&icon(packed, packed * side - 1)), Some(0), "{side} {depth}");
+        }
+    }
+}
+
+#[test]
+fn keeps_every_size_of_an_icon_with_packed_masks() {
+    let frames = [48usize, 32, 16].map(|side| {
+        dib32(side as u32, side as u32, &[10, 20, 30, 255].repeat(side * side), &vec![0; side * (side + 7) / 8])
+    });
+    let icon = pack_ico(&[(48, 48, 32, &frames[0]), (32, 32, 32, &frames[1]), (16, 16, 32, &frames[2])]);
+    assert_eq!(frame_count(&icon), Some(3));
+    for side in [16, 32, 48] {
+        let picture = decode(&icon, Some((side as f64, side as f64)), 48 * 48, None, stored).unwrap();
+        assert_eq!((picture.width, picture.height), (side, side));
+    }
+}

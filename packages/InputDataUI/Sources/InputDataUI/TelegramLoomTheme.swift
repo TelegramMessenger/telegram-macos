@@ -2,7 +2,6 @@ import ColorPalette
 import Foundation
 import LoomApp
 import LoomTelegram
-import LoomUI
 
 public extension LoomTheme {
     static func telegram(_ colors: ColorPalette, nextIcon: LoomPixelImage?, images extra: @escaping (String) -> LoomPixelImage? = { _ in nil }) -> LoomTheme {

@@ -597,6 +597,31 @@ fn test_names_in_other_encodings_are_not_read() {
 }
 
 #[test]
+fn test_the_english_style_comes_before_the_other_languages_of_windows() {
+    let styles = |records: &[(i32, i32, &str)]| {
+        let mut font = TestFont::new("Names", "Names", 500);
+        let mut words = vec![0, records.len() as i32, (6 + records.len() * 12) as i32];
+        let mut storage = Vec::new();
+        for &(platform, language, style) in records {
+            let text = match platform {
+                1 => style.as_bytes().to_vec(),
+                _ => TestFont::words(&style.encode_utf16().map(i32::from).collect::<Vec<_>>()),
+            };
+            let encoding = i32::from(platform == 3);
+            words.extend_from_slice(&[platform, encoding, language, 2, text.len() as i32, storage.len() as i32]);
+            storage.extend_from_slice(&text);
+        }
+        font.tables.insert(*b"name", [TestFont::words(&words), storage].concat());
+        Face::faces(&font.bytes())[0].names().style
+    };
+    let tahoma = [(3, 0x403, "Negreta"), (3, 0x407, "Fett"), (3, 0x409, "Bold"), (3, 0x419, "Полужирный")];
+    assert_eq!(styles(&tahoma), ["Bold", "Negreta", "Fett", "Полужирный"]);
+    let arial = [(1, 0, "Bold"), (3, 0x403, "Negreta"), (3, 0x409, "Bold"), (3, 0x40A, "Negrita"), (3, 0x809, "Bold")];
+    assert_eq!(styles(&arial), ["Bold", "Bold", "Negreta", "Bold", "Negrita"]);
+    assert_eq!(styles(&[(3, 0x403, "Negreta"), (3, 0x407, "Fett")]), ["Negreta", "Fett"]);
+}
+
+#[test]
 fn test_a_short_answer_is_no_font() {
     assert_eq!(Face::faces(&[0, 1]).len(), 0);
     assert_eq!(Face::faces(&[]).len(), 0);

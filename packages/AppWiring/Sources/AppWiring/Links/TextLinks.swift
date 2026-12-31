@@ -48,7 +48,7 @@ private func translationAction(_ text: String, window: PlatformWindow) -> (() ->
     }
 }
 
-private func showHoverMenu(name: String, peer: EnginePeer?, link: inAppLink, context: (any AppAccountContext), event: PlatformInputEvent, view: LoomView) {
+private func showHoverMenu(name: String, peer: EnginePeer?, link: inAppLink, context: (any AppAccountContext), event: PlatformInputEvent, view: any LoomPageView) {
     guard !LoomMenuPresenter.isShown, let window = view.hostWindow, window.isKeyWindow, view.bounds.contains(view.point(window.pointerLocation, fromHost: nil)) else { return }
     let facts: [String: Value] = ["kind": .string("hover"), "name": .string(name), "address": peer?.addressName.map(Value.string) ?? .null, "image": .string(HoverLinkAvatar.name)]
     var options = LoomMenuHost.Options()
@@ -86,7 +86,7 @@ public var globalLinkExecutor: TextViewInteractions {
         default: return .plain
         }
     }, longHoverOnLink: { link, view in
-        guard let link = link as? inAppLink, let view = view as? LoomView,
+        guard let link = link as? inAppLink, let view = view as? any LoomPageView,
               let context = AppLinks.shared.current,
               let event = Platform.current.input.currentEvent else { return nil }
 

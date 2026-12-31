@@ -8,12 +8,14 @@ import XCTest
 private struct Picture: Equatable, CustomStringConvertible {
     let times: [Int64]
     let bytes: [UInt8]
+    var milliseconds: Int64 { times[0] * 1000 / times[2] }
     var description: String { "\(times) \(bytes.count) bytes, sum \(bytes.reduce(0) { $0 + Int($1) })" }
 }
 
-private final class Film {
+final class Film {
     let data: Data
     let stream: MediaDecodeHelperStream
+    private(set) var refusals: [Bool] = []
 
     init(_ data: Data, _ budget: MediaDecodeSurfaceBudget, _ kind: MediaDecodeStreamKind = .playback(audio: false)) {
         self.data = data
@@ -26,24 +28,55 @@ private final class Film {
         return answer
     }
 
-    func open() -> MediaDecodeReply.Status { finish(stream.open(ignoreEditList: false)).reply.status }
+    func open(editPixels: Int32 = 0) -> MediaDecodeReply.Status { finish(stream.open(ignoreEditList: false, editPixels: editPixels)).reply.status }
 
     func seek(_ milliseconds: Int64) -> MediaDecodeReply.Status { finish(stream.seek(milliseconds, timescale: 1000)).reply.status }
 
-    func read() -> (status: MediaDecodeReply.Status, picture: Picture?) {
-        let answer = finish(stream.read())
+    func next() -> MediaDecodeAnswer { finish(stream.read()) }
+
+    fileprivate func read() -> (status: MediaDecodeReply.Status, picture: Picture?) {
+        let answer = next()
+        if answer.reply.status == .busy { refusals.append(answer.reply.needsRoom) }
         guard answer.reply.status == .frame, let surface = answer.surface else { return (answer.reply.status, nil) }
         stream.release([answer.reply.values[3]])
         return (.frame, Picture(times: Array(answer.reply.values[0 ..< 3]), bytes: surface.bytes))
     }
 
-    func rest() -> (pictures: [Picture], status: MediaDecodeReply.Status) {
+    fileprivate func rest() -> (pictures: [Picture], status: MediaDecodeReply.Status) {
         var pictures: [Picture] = []
         while true {
             let (status, picture) = read()
             guard let picture else { return (pictures, status) }
             pictures.append(picture)
         }
+    }
+}
+
+private final class Helper {
+    let budget: MediaDecodeSurfaceBudget
+    private var closes: [() -> Void] = []
+
+    init(_ bytes: Int = 432 << 20) { budget = MediaDecodeSurfaceBudget(maximumBytes: bytes, maximumSurfaceBytes: MediaDecodeLimits.maximumSurfaceBytes) }
+
+    func film(_ name: String, editPixels: Int32 = 0) throws -> Film { film(try MediaDecodeHelperTestCase.film(name), editPixels: editPixels) }
+
+    func film(_ data: Data, editPixels: Int32 = 0) -> Film {
+        let film = Film(data, budget)
+        closes.append(film.stream.close)
+        XCTAssertEqual(film.open(editPixels: editPixels), .opened)
+        return film
+    }
+
+    func encoder(_ width: Int, _ height: Int) -> MediaEncodeHelperStream {
+        let encoder = MediaEncodeHelperStream(.pictures(.init(width: Int32(width), height: Int32(height), thousandthsOfFrameRate: 30_000, keyFrameInterval: 60, timescale: 90_000, bitRate: 8_000_000, isBT601: false, isFullRange: false)),
+                                              stream: 1, budget: budget)
+        closes.append(encoder.close)
+        return encoder
+    }
+
+    func close() {
+        closes.forEach { $0() }
+        XCTAssertEqual(budget.reservedBytes, 0)
     }
 }
 
@@ -72,36 +105,23 @@ final class MediaDecodeFilmsTogetherTests: MediaDecodeHelperTestCase {
         return data
     }
 
-    private static func budget(_ bytes: Int) -> MediaDecodeSurfaceBudget { MediaDecodeSurfaceBudget(maximumBytes: bytes, maximumSurfaceBytes: MediaDecodeLimits.maximumSurfaceBytes) }
-
     private func alone(_ data: Data, from milliseconds: Int64? = nil) -> Course {
-        let budget = Self.budget(432 << 20), film = Film(data, budget)
-        XCTAssertEqual(film.open(), .opened)
-        let opened = budget.reservedBytes
+        let helper = Helper(), film = helper.film(data), opened = helper.budget.reservedBytes
         if let milliseconds { XCTAssertEqual(film.seek(milliseconds), .sought) }
         var course: Course = ([], .waiting, opened, opened)
         while course.status == .waiting || course.status == .frame {
             let (status, picture) = film.read()
             course.status = status
-            course.playing = max(course.playing, budget.reservedBytes)
+            course.playing = max(course.playing, helper.budget.reservedBytes)
             if let picture { course.pictures.append(picture) }
         }
-        film.stream.close()
-        XCTAssertEqual(budget.reservedBytes, 0)
+        helper.close()
         return course
     }
 
-    private func crowded(_ films: [Data]) -> MediaDecodeSurfaceBudget {
+    private func crowded(_ films: [Data]) -> Helper {
         let courses = films.map { alone($0) }
-        return Self.budget(courses.reduce(-1) { $0 + $1.opened } + courses.map { $0.playing - $0.opened }.max()!)
-    }
-
-    private func opened(_ data: [Data], _ budget: MediaDecodeSurfaceBudget) -> [Film] {
-        data.map { data in
-            let film = Film(data, budget)
-            XCTAssertEqual(film.open(), .opened)
-            return film
-        }
+        return Helper(courses.reduce(-1) { $0 + $1.opened } + courses.map { $0.playing - $0.opened }.max()!)
     }
 
     private func playInTurn(_ films: [Playing]) {
@@ -126,17 +146,173 @@ final class MediaDecodeFilmsTogetherTests: MediaDecodeHelperTestCase {
         XCTAssertEqual([Self.wide, Self.turning, Self.parts, Self.unmarked, Self.damaged].map { alone($0).pictures.count }, [14, 14, 15, 15, 6])
         XCTAssertEqual(alone(Self.damaged).status, .rejected)
         for data in [[Self.wide, Self.wide], [Self.wide, Self.turning, Self.wide, Self.wide], [Self.turning, Self.wide, Self.turning], [Self.damaged, Self.wide, Self.turning], [Self.parts, Self.parts], [Self.unmarked, Self.wide, Self.early]] {
-            let budget = crowded(data), films = opened(data, budget)
+            let helper = crowded(data), films = data.map { helper.film($0) }
             playInTurn(zip(films, data).map { film, data in
                 let course = alone(data)
                 return (film, course.pictures[...], course.status)
             })
-            XCTAssertEqual(budget.reservedBytes, 0)
+            helper.close()
+        }
+    }
+
+    private func retryBusy(_ read: () -> (status: MediaDecodeReply.Status, picture: Picture?)) -> (status: MediaDecodeReply.Status, picture: Picture?) {
+        let deadline = DispatchTime.now() + 2
+        var result = read()
+        while result.status == .busy, DispatchTime.now() < deadline {
+            Thread.sleep(forTimeInterval: 0.01)
+            result = read()
+        }
+        return result
+    }
+
+    private func readDetails(_ name: String, _ command: MediaDecodeCommand, _ budget: MediaDecodeSurfaceBudget) throws {
+        let data = try Self.film(name)
+        XCTAssertEqual(retryBusy {
+            let details = Film(data, budget, .probe(command))
+            defer { details.stream.close() }
+            return (details.open(), nil)
+        }.status, .facts)
+    }
+
+    func testARequestForRoomDuringAReadIsHonoredBeforeTheNextRead() throws {
+        let helper = Helper(), film = try helper.film("large.mp4")
+        defer { helper.close() }
+        XCTAssertEqual(film.read().picture, alone(film.data).pictures.first)
+        Thread.sleep(forTimeInterval: 0.06)
+        _ = film.stream.lane.start {
+            XCTAssertTrue(helper.budget.requestRoom(forExport: true))
+            XCTAssertGreaterThan(helper.budget.reservedBytes, 0)
+            return MediaDecodeAnswer(.done)
+        }
+        XCTAssertEqual(helper.budget.reservedBytes, 0)
+    }
+
+    func testMovieDetailsCanBeReadDuringA4KExport() throws {
+        let helper = Helper()
+        defer { helper.close() }
+        XCTAssertEqual(helper.encoder(3840, 2160).open().reply.status, .encoded)
+        let film = try helper.film("many-pictures-4k.mp4", editPixels: 3840 * 2160)
+        for (count, command) in [(12, .timing(fragment: false)), (1, .metadata(fileExtension: "mp4"))] as [(Int, MediaDecodeCommand)] {
+            for _ in 0 ..< count { XCTAssertEqual(retryBusy(film.read).status, .frame) }
+            XCTAssertGreaterThan(helper.budget.reservedBytes, 400 << 20)
+            try readDetails("large.mp4", command, helper.budget)
+        }
+        XCTAssertEqual(retryBusy(film.read).status, .frame)
+    }
+
+    func testMovieDetailsCanBeReadWhileAFilmTakesAllTheMemory() throws {
+        let name = "many-pictures-4k.mp4", course = try alone(Self.film(name)), helper = Helper(course.playing + 2 << 20), film = try helper.film(name)
+        defer { helper.close() }
+        for (picture, command) in zip(course.pictures, [MediaDecodeCommand.timing(fragment: false), .metadata(fileExtension: "mp4")]) {
+            XCTAssertEqual(retryBusy(film.read).picture, picture)
+            try readDetails(name, command, helper.budget)
+        }
+        XCTAssertEqual(retryBusy(film.read).picture, course.pictures[2])
+    }
+
+    func testSoftwarePlaybackOf4KCanResumeWithA4KEncoderOpen() throws {
+        let helper = Helper(), encoder = helper.encoder(3840, 2160), playback = try helper.film("many-pictures-4k.mp4")
+        defer { helper.close() }
+        XCTAssertEqual(playback.read().status, .frame)
+        XCTAssertEqual(retryBusy { (encoder.open().reply.status, nil) }.status, .encoded)
+        for index in 1 ..< 24 { XCTAssertEqual(retryBusy(playback.read).picture?.milliseconds, Int64(index) * 40) }
+        XCTAssertEqual(playback.read().status, .ended)
+    }
+
+    func testExportAndPlaybackCanResumeWhileTheOtherIsPaused() throws {
+        let helper = Helper(), playback = try helper.film("large.mp4"), expected = alone(playback.data).pictures
+        defer { helper.close() }
+        XCTAssertEqual(helper.encoder(3840, 2160).open().reply.status, .encoded)
+        let export = try helper.film("many-pictures-4k.mp4", editPixels: 3840 * 2160)
+        for group in 0 ..< 4 {
+            for index in group * 5 ..< group * 5 + 5 { XCTAssertEqual(retryBusy(playback.read).picture, expected[index]) }
+            Thread.sleep(forTimeInterval: 0.1)
+            for index in group * 6 ..< group * 6 + 6 { XCTAssertEqual(retryBusy(export.read).picture?.milliseconds, Int64(index) * 40) }
+        }
+        XCTAssertEqual(export.refusals.first, false, "the helper made room itself")
+        for film in [export, playback] { XCTAssertEqual(retryBusy(film.read).status, .ended) }
+    }
+
+    func testCuttingA4KFilmToHDWhileAnotherPlays() throws {
+        for (start, playing) in [(0, "upright.mp4"), (560, nil), (560, "upright.mp4"), (0, "large.mp4"), (560, "large.mp4")] as [(Int64, String?)] {
+            let helper = Helper(), other = try playing.map { try helper.film($0) }, context = "\(start), playback \(playing ?? "none")"
+            defer { helper.close() }
+            XCTAssertEqual(helper.encoder(1920, 1080).open().reply.status, .encoded)
+            let film = try helper.film("many-pictures-4k.mp4", editPixels: 1920 * 1080)
+            if start > 0 { XCTAssertEqual(film.seek(start), .sought) }
+            var times: [Int64] = [], status = MediaDecodeReply.Status.frame
+            while status == .frame || (status == .busy && film.refusals.count <= 4) {
+                let (next, picture) = film.read()
+                if let time = picture?.milliseconds, time >= start { times.append(time) }
+                status = next
+            }
+            XCTAssertEqual(status, .ended, "\(context), \(times.count) pictures")
+            XCTAssertEqual(times, Array(stride(from: start, to: 960, by: 40)), context)
+            if let other { XCTAssertEqual(other.rest().pictures.count, playing == "large.mp4" ? 20 : 2) }
+        }
+    }
+
+    func testTheEncoderOpensBeforeReadingTheFirstAV1Picture() throws {
+        for (name, width, height, count) in [("av1-4k.mp4", 3840, 2026, 12), ("av1-4096.mp4", 3840, 2160, 5), ("av1-4096.mp4", 3328, 1872, 5), ("vp9-4096.webm", 3840, 2160, 5)] {
+            let helper = Helper(), encoder = helper.encoder(width, height)
+            defer { helper.close() }
+            XCTAssertEqual(encoder.open().reply.status, .encoded)
+            let film = try helper.film(name, editPixels: Int32(width * height))
+            for frame in 0 ..< count {
+                XCTAssertEqual(film.read().status, .frame, name)
+                XCTAssertEqual(encoder.write(Data(count: width * height * 3 / 2), time: Int64(frame * 3000)).reply.status, .encoded, name)
+            }
+            XCTAssertEqual(film.read().status, .ended, name)
+        }
+    }
+
+    func testEvery4KFilmLeavesRoomForItsEncoder() throws {
+        for (name, count, playing) in [("plain-4k.mp4", 12, "upright.mp4"), ("level-six-4k.mp4", 12, nil), ("eight-pictures-4k.mp4", 16, nil), ("many-pictures-4k.mp4", 24, nil), ("hevc-4k.mp4", 12, "upright.mp4"),
+                                       ("ten-bits-4k.mp4", 6, nil), ("av1-4k.mp4", 12, nil), ("vp9-4k.webm", 12, nil)] as [(String, Int, String?)] {
+            let helper = Helper(), other = try playing.map { try helper.film($0) }, film = try helper.film(name, editPixels: 3840 * 2160)
+            defer { helper.close() }
+            XCTAssertNotNil(film.read().picture, name)
+            XCTAssertEqual(helper.encoder(3840, 2160).open().reply.status, .encoded, name)
+            let parts = [film.rest(), film.rest()]
+            XCTAssertEqual(parts.map(\.pictures.count).reduce(1, +), count, name)
+            XCTAssertEqual(parts[1].status, .ended, name)
+            withExtendedLifetime(other) {}
+        }
+    }
+
+    private static let stereo = MediaEncodeFormat.sounds(.init(inputRate: 48_000, inputChannels: 2, rate: 48_000, channels: 2, bitRate: 96_000))
+
+    func testAnExpiredOpenLeavesNoEncoderOrReservation() {
+        let streams = MediaEncodeHelperStreams(), budget = Helper(3 << 20).budget
+        for expired in [true, false] {
+            for id in 1 ... Int64(13) {
+                let answer = streams.open(id, Self.stereo, budget: budget) { expired || budget.reservedBytes > 0 }
+                XCTAssertEqual(answer.reply.status, expired ? .rejected : .encoded)
+                XCTAssertEqual(streams.with(id) { $0.finish() }.reply.status, .unknownStream)
+                XCTAssertEqual(budget.reservedBytes, 0)
+            }
+        }
+    }
+
+    func testAnEncoderHasFourThreadsWhereverTheyHadRoomAndOneOtherwise() {
+        for (width, height, room, threads) in [(2880, 1800, 24, 4), (3440, 1440, 24, 4), (1920, 1080, 24, 4), (2880, 1800, 20, 1), (3840, 2160, 40, 1), (3840, 2160, 15, 1), (3840, 2160, 14, 0), (640, 480, 40, 1)] {
+            let helper = Helper(), encoder = helper.encoder(width, height), owner = UUID()
+            defer { helper.close() }
+            XCTAssertTrue(helper.budget.reserveWorking(owner: owner, bytes: 432 << 20 - width * height * room - (room == 24 ? 8 : 16) << 20))
+            let opened = encoder.open().reply
+            XCTAssertEqual([opened.status == .encoded, opened.needsRoom], [threads > 0, threads == 0], "\(width) \(room)")
+            var rest = encoder.write(Data(count: width * height * 3 / 2), time: 0).reply.packets?.first?.data ?? Data(), slices = 0
+            while let kind = rest.dropFirst(4).first {
+                slices += [1, 5].contains(kind & 31) ? 1 : 0
+                rest = rest.dropFirst(4 + rest.prefix(4).reduce(0) { $0 << 8 | Int($1) })
+            }
+            XCTAssertEqual(slices, threads, "\(width) \(room)")
+            helper.budget.releaseWorking(owner: owner)
         }
     }
 
     func testFilmsOfManyThreadsPlayWhole() {
-        let data = [Self.wide, Self.turning, Self.turning, Self.wide, Self.damaged], budget = crowded(data), films = opened(data, budget), lock = NSLock()
+        let data = [Self.wide, Self.turning, Self.turning, Self.wide, Self.damaged], helper = crowded(data), films = data.map { helper.film($0) }, lock = NSLock()
         let threads = DispatchGroup(), deadline = Date(timeIntervalSinceNow: 20)
         var shown = data.map { _ in [Picture]() }
         for index in data.indices {
@@ -152,14 +328,14 @@ final class MediaDecodeFilmsTogetherTests: MediaDecodeHelperTestCase {
         }
         threads.wait()
         for (index, data) in data.enumerated() { XCTAssertEqual(shown[index], alone(data).pictures, "film \(index)") }
-        XCTAssertEqual(budget.reservedBytes, 0)
+        helper.close()
     }
 
     func testAFilmThatWaitsAtAnyPictureHoldsNothingAndGoesOnThere() {
         for data in [Self.wide, Self.untimed, Self.turning, Self.parts, Self.unmarked] {
-            let budget = crowded([data, data]), course = alone(data)
+            let helper = crowded([data, data]), budget = helper.budget, course = alone(data)
             for time in course.pictures.map({ $0.times[0] * 1000 / $0.times[2] }) {
-                let films = opened([data, data], budget)
+                let films = [data, data].map { helper.film($0) }
                 XCTAssertEqual(films[0].seek(time), .sought)
                 var shown: [Picture] = []
                 while let picture = films[0].read().picture { shown.append(picture) }
@@ -175,37 +351,37 @@ final class MediaDecodeFilmsTogetherTests: MediaDecodeHelperTestCase {
     }
 
     func testAFilmWaitsBeforeItDecodesTheWayToItsPicture() {
-        let budget = crowded([Self.long, Self.long]), films = opened([Self.long, Self.long], budget), course = alone(Self.long, from: 380)
+        let helper = crowded([Self.long, Self.long]), films = [Self.long, Self.long].map { helper.film($0) }, course = alone(Self.long, from: 380)
         XCTAssertEqual(films[0].seek(380), .sought)
         XCTAssertEqual(films[0].read().status, .busy)
         films[1].stream.close()
         let (pictures, status) = films[0].rest()
         XCTAssertEqual(pictures, course.pictures)
         XCTAssertEqual(status, .ended)
-        films[0].stream.close()
-        XCTAssertEqual(budget.reservedBytes, 0)
+        helper.close()
     }
 
     func testAFilmGoesALongWayToItsPictureInSteps() {
-        let budget = crowded([Self.far, Self.far]), films = opened([Self.far, Self.far], budget), pictures = alone(Self.far).pictures
+        let helper = crowded([Self.far, Self.far]), budget = helper.budget, films = [Self.far, Self.far].map { helper.film($0) }, pictures = alone(Self.far).pictures
         XCTAssertEqual(pictures.count, 24)
         XCTAssertEqual(films[0].rest().pictures, Array(pictures.prefix(20)))
         let others = budget.reservedBytes
         for _ in 0 ..< 2 {
-            XCTAssertEqual(films[0].read().status, .busy)
+            XCTAssertTrue(films[0].next().reply.needsRoom)
             XCTAssertEqual(budget.reservedBytes, others)
         }
         films[1].stream.close()
         XCTAssertEqual(budget.reservedBytes, 0)
-        XCTAssertEqual(films[0].read().status, .busy)
+        let step = films[0].next().reply
+        XCTAssertEqual(step.status, .busy)
+        XCTAssertFalse(step.needsRoom, "the film has its memory")
         XCTAssertGreaterThan(budget.reservedBytes, 0)
         XCTAssertEqual(films[0].rest().pictures, Array(pictures.dropFirst(20)))
-        films[0].stream.close()
-        XCTAssertEqual(budget.reservedBytes, 0)
+        helper.close()
     }
 
     func testAFilmSeeksOrClosesWhileItWaits() {
-        let data = [Self.wide, Self.wide], budget = crowded(data), course = alone(Self.wide), films = opened(data, budget)
+        let data = [Self.wide, Self.wide], helper = crowded(data), course = alone(Self.wide), films = data.map { helper.film($0) }
         XCTAssertEqual(films[0].read().status, .busy)
         XCTAssertEqual(films[1].read().picture, course.pictures[0])
         XCTAssertEqual(films[0].seek(170), .sought)
@@ -213,18 +389,17 @@ final class MediaDecodeFilmsTogetherTests: MediaDecodeHelperTestCase {
         films[1].stream.close()
         XCTAssertEqual(films[0].rest().pictures, alone(Self.wide, from: 170).pictures)
         films[0].stream.close()
-        let others = opened(data, budget)
+        let others = data.map { helper.film($0) }
         XCTAssertEqual(others[0].read().status, .busy)
         others[0].stream.close()
-        XCTAssertEqual(budget.reservedBytes, course.opened)
+        XCTAssertEqual(helper.budget.reservedBytes, course.opened)
         XCTAssertEqual(others[1].rest().pictures, course.pictures)
-        others[1].stream.close()
-        XCTAssertEqual(budget.reservedBytes, 0)
+        helper.close()
     }
 
     func testAFilmThatCannotBeFoundAgainKeepsItsDecoderWhileItWaits() {
         for (data, shown, count, place) in [(Self.early, 0, 14, 200), (Self.pieces, 0, 6, 400), (Self.stream, 2, 8, 400)] as [(Data, Int, Int, Int64)] {
-            let course = alone(data), other = UUID(), budget = Self.budget(course.playing), film = opened([data], budget)[0]
+            let course = alone(data), other = UUID(), helper = Helper(course.playing), budget = helper.budget, film = helper.film(data)
             XCTAssertTrue(budget.reserveWorking(owner: other, bytes: 1))
             let start = film.rest()
             XCTAssertEqual(start.status, .busy)
@@ -236,13 +411,12 @@ final class MediaDecodeFilmsTogetherTests: MediaDecodeHelperTestCase {
             XCTAssertEqual(rest.status, .ended)
             XCTAssertEqual(film.seek(place), .sought)
             XCTAssertEqual(film.rest().pictures, course.pictures.filter { ($0.times[0] + $0.times[1]) * 1000 / $0.times[2] > place })
-            film.stream.close()
-            XCTAssertEqual(budget.reservedBytes, 0)
+            helper.close()
         }
     }
 
     func testAFilmThatWaitsAfterASeekStillPassesTheDamageBeforeItsPicture() {
-        let course = alone(Self.late, from: 600), other = UUID(), budget = Self.budget(course.playing), film = opened([Self.late], budget)[0]
+        let course = alone(Self.late, from: 600), other = UUID(), helper = Helper(course.playing), budget = helper.budget, film = helper.film(Self.late)
         XCTAssertEqual(course.pictures.map { $0.times[0] }, [600, 700, 800])
         XCTAssertEqual(course.status, .ended)
         XCTAssertTrue(budget.reserveWorking(owner: other, bytes: 1))
@@ -253,13 +427,12 @@ final class MediaDecodeFilmsTogetherTests: MediaDecodeHelperTestCase {
         let rest = film.rest()
         XCTAssertEqual(rest.pictures, course.pictures)
         XCTAssertEqual(rest.status, .ended)
-        film.stream.close()
-        XCTAssertEqual(budget.reservedBytes, 0)
+        helper.close()
     }
 
     func testAWaitingFilmShowsItsBeginningAgainAfterASeek() {
         for data in [Self.turning, Self.parts] {
-            let course = alone(data), other = UUID(), budget = Self.budget(course.playing), film = opened([data], budget)[0]
+            let course = alone(data), other = UUID(), helper = Helper(course.playing), budget = helper.budget, film = helper.film(data)
             XCTAssertTrue(budget.reserveWorking(owner: other, bytes: 1))
             let start = film.rest()
             XCTAssertGreaterThan(start.pictures.count, 0)
@@ -270,13 +443,12 @@ final class MediaDecodeFilmsTogetherTests: MediaDecodeHelperTestCase {
             XCTAssertEqual(film.rest().pictures, start.pictures)
             budget.releaseWorking(owner: other)
             XCTAssertEqual(film.rest().pictures, Array(course.pictures.dropFirst(start.pictures.count)))
-            film.stream.close()
-            XCTAssertEqual(budget.reservedBytes, 0)
+            helper.close()
         }
     }
 
     func testAFilmAtItsEndLetsTheNextOnePlay() {
-        let budget = crowded([Self.wide, Self.wide]), films = opened([Self.wide, Self.wide], budget), pictures = alone(Self.wide).pictures
+        let helper = crowded([Self.wide, Self.wide]), films = [Self.wide, Self.wide].map { helper.film($0) }, pictures = alone(Self.wide).pictures
         XCTAssertEqual(films[0].read().status, .busy)
         XCTAssertEqual(films[1].rest().pictures, pictures)
         XCTAssertEqual(films[0].read().picture, pictures[0])
@@ -285,22 +457,20 @@ final class MediaDecodeFilmsTogetherTests: MediaDecodeHelperTestCase {
         XCTAssertEqual(films[1].read().status, .busy)
         XCTAssertEqual(films[0].rest().pictures, Array(pictures.dropFirst()))
         XCTAssertEqual(films[1].rest().pictures, pictures)
-        for film in films { film.stream.close() }
-        XCTAssertEqual(budget.reservedBytes, 0)
+        helper.close()
     }
 
     func testAFilmThatPlaysAgainKnowsTheOrderOfItsPictures() {
-        let budget = Self.budget(432 << 20), film = Film(Self.learned, budget)
-        XCTAssertEqual(film.open(), .opened)
+        let helper = Helper(), film = helper.film(Self.learned)
         XCTAssertEqual(film.rest().status, .ended)
-        XCTAssertEqual(budget.reservedBytes, 0)
+        XCTAssertEqual(helper.budget.reservedBytes, 0)
         XCTAssertEqual(film.seek(0), .sought)
         XCTAssertEqual(film.rest().pictures.count, 24)
-        film.stream.close()
+        helper.close()
     }
 
     func testAnyOrderOfActionsShowsEveryPictureOnce() {
-        let kinds = [Self.wide, Self.turning, Self.damaged, Self.parts], budget = crowded([Self.wide, Self.turning, Self.wide])
+        let kinds = [Self.wide, Self.turning, Self.damaged, Self.parts], budget = crowded([Self.wide, Self.turning, Self.wide]).budget
         var state: UInt64 = 20_261_225, courses: [Int: Course] = [:], waits = 0, shown = 0
         func random(_ count: Int) -> Int {
             state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407

@@ -154,13 +154,27 @@ component PeerInfoPillWaveform(color) {
         }
     }.frame(width: 8, height: 8, alignment: .bottom)
 }
-component ProfilePreviewIdentity(avatar, title, status, titleColor, statusColor, maxWidth, statusMedia, statusWidth) {
+component ProfilePreviewPattern(source, darken, glyphs) {
+    ZStack(alignment: .topLeading) {
+        for spot, index in glyphs key index {
+            let box = spot.frame
+            TintedMedia(name: source, tint: darken ? "black" : "text@0.3")
+                .frame(width: 64, height: 64).scale(box[2] / 64)
+                .offset(x: 90 + box[0] + box[2] / 2 - 32, y: 90 + box[1] + box[3] / 2 - 32)
+                .opacity(spot.alpha).blend(darken ? "overlay" : "sourceOver")
+        }
+    }.frame(width: 180, height: 180).accessibility(role: "none").id("preview_profile_pattern")
+}
+
+component ProfilePreviewIdentity(avatar, title, status, titleColor, statusColor, maxWidth, badge) {
     VStack(spacing: 0, alignment: .center) {
         Avatar(image: avatar, size: 120, shape: .circle).margin(top: 30)
         HStack(spacing: 0, alignment: .top) {
-            if statusMedia != "" { Spacer().frame(width: statusWidth + 4) }
+            if badge.width > 0 { Spacer().frame(width: badge.width + 4) }
             Text(title).font(size: 18, weight: "medium").color(titleColor).lineLimit(1).frame(maxWidth: maxWidth).id("preview_profile_name")
-            if statusMedia != "" { Media(statusMedia).frame(width: statusWidth + 4, height: 20) }
+            if badge.width > 0 {
+                PeerNameBadge(badge: badge, id: "preview_profile_badge").frame(width: badge.width + 4, height: 20)
+            }
         }.margin(top: 20)
         Text(status).font(size: 15).color(statusColor).frame(maxWidth: maxWidth).margin(top: 4).id("preview_profile_status")
     }.pixelCenter().fillWidth()

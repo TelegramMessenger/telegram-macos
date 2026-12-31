@@ -2,13 +2,7 @@ import Foundation
 import SwiftSignalKit
 import LoomCore; import LoomUI; import FoundationUtils
 
-public protocol LottieFramePlayback: AnyObject {
-    var state: Signal<LottiePlayerState, NoError> { get }
-}
-
-extension LottiePlayerView: LottieFramePlayback {}
-
-public final class LottieLayerPlayer: LottieFramePlayback {
+public final class LottieLayerPlayer {
     private final class Rendering {
         let layer: SimpleLayer
         var context: AnimationPlayerContext?

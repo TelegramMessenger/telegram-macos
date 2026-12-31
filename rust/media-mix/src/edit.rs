@@ -66,18 +66,39 @@ impl DecodedFrame {
         if self.primaries == 3 {
             self.wide(&luma, &chroma, processors, &mut planes);
         } else if step == 2 {
-            self.standard(&luma, &chroma, &mut planes, eight_bits);
+            self.size.standard(&luma, &chroma, &mut planes, eight_bits);
         } else {
-            self.standard(&luma, &chroma, &mut planes, |[byte]| byte);
+            self.size.standard(&luma, &chroma, &mut planes, |[byte]| byte);
         }
         match placement {
             Some((target, transform)) => place(&planes, self.size, target, transform),
             None => Some(planes),
         }
     }
+}
+
+impl Size {
+    pub fn unpack_nv12(self, source: &[u8], stride: Option<usize>, planes: &mut [u8]) -> Option<()> {
+        if planes.len() != self.bytes()? {
+            return None;
+        }
+        let uv_width = self.width.next_multiple_of(2);
+        let y_stride = stride.unwrap_or(self.width);
+        let uv_stride = stride.unwrap_or(uv_width);
+        if y_stride < self.width || uv_stride < uv_width {
+            return None;
+        }
+        let (y, uv) = source.split_at_checked(y_stride.checked_mul(self.height)?)?;
+        let last = uv_stride.checked_mul((self.height - 1) / 2)?;
+        uv.get(last..)?.get(..uv_width)?;
+        let luma = Rows { bytes: y, stride: y_stride, width: self.width };
+        let chroma = Rows { bytes: uv, stride: uv_stride, width: uv_width };
+        self.standard(&luma, &chroma, planes, |[byte]| byte);
+        Some(())
+    }
 
     fn standard<const N: usize>(
-        &self,
+        self,
         luma: &Rows,
         chroma: &Rows,
         planes: &mut [u8],
@@ -85,7 +106,7 @@ impl DecodedFrame {
     ) {
         let light = |row| luma.row(row).as_chunks::<N>().0;
         let pairs = |row| chroma.row(row).as_chunks::<N>().0.as_chunks::<2>().0;
-        let Size { width, height } = self.size;
+        let Size { width, height } = self;
         let (y, uv) = planes.split_at_mut(width * height);
         for (row, dst) in y.chunks_mut(width).enumerate() {
             for (p, &value) in dst.iter_mut().zip(light(row)) {
@@ -101,7 +122,9 @@ impl DecodedFrame {
             }
         }
     }
+}
 
+impl DecodedFrame {
     fn wide(&self, luma: &Rows, chroma: &Rows, processors: usize, planes: &mut [u8]) {
         let format = if self.full_range { Format::FullRange } else { Format::VideoRange };
         let color = SourceColor { matrix: self.matrix, primaries: 3, transfer: self.transfer };

@@ -1,6 +1,6 @@
+import InputDataUI
 import Foundation
 import LoomApp
-import LoomUI
 
 public enum AIAssistantArtwork {
     private static func composed(_ kind: String, resource: String, size: CGFloat) -> LoomPixelImage? {

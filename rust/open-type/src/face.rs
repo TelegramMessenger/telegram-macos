@@ -108,6 +108,7 @@ pub fn parse_names(file: &[u8]) -> Names {
     let (Some(count), Some(storage)) = (uint(file, 2, 2), uint(file, 4, 2)) else { return Names::default() };
     let mut budget = MAXIMUM_NAME_BYTES;
     let mut names = Names::default();
+    let mut foreign_style = None;
     for record in 0..count {
         let at = 6 + record * 12;
         let Some(encoding) = uint(file, at, 4) else { continue };
@@ -136,7 +137,15 @@ pub fn parse_names(file: &[u8]) -> Names {
         };
         match id {
             1 => names.family.push(text),
-            2 => names.style.push(text),
+            2 if encoding >= 0x3_0000 && uint(file, at + 4, 2).is_some_and(|language| language & 0x3FF == 9) => {
+                names.style.insert(foreign_style.take().unwrap_or(names.style.len()), text);
+            }
+            2 => {
+                if encoding >= 0x3_0000 {
+                    foreign_style.get_or_insert(names.style.len());
+                }
+                names.style.push(text);
+            }
             6 => names.post_script.push(text),
             _ => {}
         }

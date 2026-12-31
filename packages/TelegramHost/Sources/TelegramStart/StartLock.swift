@@ -3,7 +3,6 @@ import BuildConfig
 import FeatureScreensUI
 import Foundation
 import InputDataUI
-import LoomUI
 import PlatformServices
 import SwiftSignalKit
 import TelegramContext

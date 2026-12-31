@@ -130,6 +130,10 @@ impl<'a> Blocks<'a> {
         Ok(self.fenced_start)
     }
 
+    pub(super) fn is_in_indented_code(&self) -> bool {
+        matches!(self.blocks[self.tip()].kind, Kind::IndentedCode)
+    }
+
     fn tip(&self) -> usize {
         self.open[self.open.len() - 1]
     }

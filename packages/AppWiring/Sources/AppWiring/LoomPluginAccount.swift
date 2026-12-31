@@ -5,10 +5,9 @@ import ImageDecodeXPC
 import InputDataUI
 import Localization
 import LockdownMode
-import LoomApp; import LoomCore
+import LoomApp
 import LoomPlugins
 import LoomTelegramAPI
-import LoomUI
 import PlatformServices
 import SwiftSignalKit
 import TelegramCore
@@ -327,7 +326,7 @@ public final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
                 let timestamp = Int(time)
                 guard self.runtime.isPeerVisible(TelegramLoomPlugins.pluginPeer(actor.id)) else { continue }
                 let projected = project(message)
-                let reactions: LoomCore.Value
+                let reactions: LoomApp.Value
                 if case let .record(fields) = projected { reactions = fields["reactions"] ?? .list([]) }
                 else { reactions = .list([]) }
                 self.runtime.dispatchEvent(TelegramEvent(

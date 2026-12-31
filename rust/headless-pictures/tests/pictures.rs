@@ -32,6 +32,16 @@ fn moved(m11: f64, m22: f64, x: f64, y: f64) -> Transform {
     Transform { m11, m12: 0.0, m21: 0.0, m22, x, y }
 }
 
+fn turned(width: usize, height: usize, quarters: usize, side: f64) -> Transform {
+    let (width, height) = (width as f64, height as f64);
+    let (across, up) = if quarters.is_multiple_of(2) { (width, height) } else { (height, width) };
+    let (sine, cosine) = (quarters as f64 * std::f64::consts::FRAC_PI_2).sin_cos();
+    let (m11, m12, m21, m22) = (side * cosine, sine, -side * sine, cosine);
+    let x = across / 2.0 - m11 * width / 2.0 - m21 * height / 2.0;
+    let y = up / 2.0 - m12 * width / 2.0 - m22 * height / 2.0;
+    Transform { m11, m12, m21, m22, x, y }
+}
+
 fn assert_pixels(renderer: Renderer, picture: &Picture<'_>, area: Rect, expected: &[[u8; 4]]) {
     let image = renderer.image(picture, area).unwrap();
     assert_eq!((image.width as f64, image.height as f64), (area.width, area.height));
@@ -155,6 +165,44 @@ fn rows_start_at_the_top_and_coordinates_at_the_bottom() {
     let turned = picture.transformed(Transform { m11: 0.0, m12: 1.0, m21: -1.0, m22: 0.0, x: 0.0, y: 0.0 });
     assert_eq!(turned.extent(), Rect::new(-3.0, 0.0, 3.0, 2.0));
     assert_pixels(PLAIN, &turned, turned.extent(), &[GREEN, YELLOW, CYAN, RED, BLUE, MAGENTA]);
+}
+
+#[test]
+fn frames_turned_by_quarters_keep_whole_sides() {
+    for (width, height) in [(1920, 1080), (1080, 1920), (1279, 717), (2, 3)] {
+        for quarters in 0..4 {
+            let (across, up) = if quarters % 2 == 0 { (width, height) } else { (height, width) };
+            for side in [1.0, -1.0] {
+                let frame = picture(width, height, &[]).transformed(turned(width, height, quarters, side));
+                let expected = Rect::new(0.0, 0.0, across as f64, up as f64);
+                assert_eq!(frame.extent(), expected, "{width} x {height}, {quarters} quarters, {side}");
+            }
+        }
+    }
+}
+
+#[test]
+fn turned_and_mirrored_frames_keep_every_pixel() {
+    let (width, height) = (150, 70);
+    let pixels: Vec<[u8; 4]> =
+        (0..width * height).map(|i| [(i * 7) as u8, (i * 13 / 5) as u8, (i / 9) as u8, 255]).collect();
+    let frame = picture(width, height, &pixels).applying(Effect::VignetteAndGrain { vignette: 0.6, grain: 0.3 });
+    for renderer in [PLAIN, LINEAR] {
+        let shown = renderer.image(&frame, frame.extent()).unwrap();
+        let mut shown = shown.pixels.as_chunks::<4>().0.to_vec();
+        let (mut across, mut up) = (width, height);
+        for quarters in 0..4 {
+            let whole = Rect::new(0.0, 0.0, across as f64, up as f64);
+            let upright = frame.transformed(turned(width, height, quarters, 1.0)).cropped(whole);
+            assert_pixels(renderer, &upright, whole, &shown);
+            let mirrored = frame.transformed(turned(width, height, quarters, -1.0)).cropped(whole);
+            let expected: Vec<_> = shown.chunks(across).flat_map(|row| row.iter().rev().copied()).collect();
+            assert_pixels(renderer, &mirrored, whole, &expected);
+            let places = (0..across).flat_map(|row| (0..up).map(move |column| (row, column)));
+            shown = places.map(|(row, column)| shown[column * across + across - 1 - row]).collect();
+            (across, up) = (up, across);
+        }
+    }
 }
 
 #[test]
@@ -403,5 +451,22 @@ fn repeated_colors_use_the_whole_rgba_pixel_in_both_directions() {
         assert_eq!(average_color(repeated.as_flattened(), from, to), average_color(single.as_flattened(), to, to));
         assert!(convert(repeated.as_flattened_mut(), from, to));
         assert_eq!(repeated, runs(&single));
+    }
+}
+
+#[test]
+fn a_mirrored_part_of_a_picture_is_blurred_in_its_exact_place() {
+    let pixels: Vec<[u8; 4]> =
+        (0..64 * 48_u32).map(|i| [(i.wrapping_mul(2654435761) >> 24) as u8, i as u8, (i / 9) as u8, 255]).collect();
+    let by_rows = picture(64, 48, &pixels);
+    let by_places = by_rows.transformed(moved(1.0, 1.0, 0.25, 0.25)).transformed(moved(1.0, 1.0, -0.25, -0.25));
+    for turn in [moved(-1.0, 1.0, 64.0, 0.0), moved(1.0, -1.0, 0.0, 48.0), moved(-1.0, -1.0, 64.0, 48.0)] {
+        let [rows, places] = [&by_rows, &by_places].map(|frame| {
+            let part = frame.cropped(Rect::new(0.0, 0.5, 40.0, 30.0)).transformed(turn);
+            let blurred = part.applying(Effect::Blur { sigma: 1.0 });
+            PLAIN.image(&blurred, Rect::new(0.0, 0.0, 64.0, 48.0)).unwrap().pixels.into_owned()
+        });
+        let largest = rows.iter().zip(&places).map(|(a, b)| a.abs_diff(*b)).max();
+        assert!(largest <= Some(1), "{turn:?}: {largest:?}");
     }
 }

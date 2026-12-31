@@ -1,4 +1,5 @@
 import Foundation
+import TelegramRust
 
 public struct PlatformVideoFrame: Equatable {
     public enum Matrix: UInt32 { case bt601, bt709 }
@@ -47,20 +48,12 @@ public struct PlatformVideoFrame: Equatable {
         self.init(width: width, height: height, look: look, planes: planes)
     }
 
-    public init?(width: Int, height: Int, look: Look = Look(), nv12: [UInt8], stride: Int) {
+    public init?(width: Int, height: Int, look: Look = Look(), nv12: [UInt8], stride: Int?) {
         let count = Self.bytes(width: width, height: height)
-        guard count > 0 else { return nil }
-        let pairs = (width + 1) / 2, rows = (height + 1) / 2
-        guard stride >= pairs * 2, nv12.count >= pairs * 2, (nv12.count - pairs * 2) / stride >= height + rows - 1 else { return nil }
-        var planes: [UInt8] = []
-        planes.reserveCapacity(count)
-        for line in 0 ..< height { planes += nv12[line * stride ..< line * stride + width] }
-        for component in 0 ... 1 {
-            for line in height ..< height + rows {
-                let start = line * stride + component
-                for pair in 0 ..< pairs { planes.append(nv12[start + pair * 2]) }
-            }
-        }
+        guard count > 0, nv12.count >= count, stride != 0, let row = UInt32(exactly: stride ?? 0) else { return nil }
+        let format = UInt64(width) | UInt64(height) << 16 | UInt64(row) << 32
+        var planes = [UInt8](repeating: 0, count: count)
+        guard telegram_media_mix_nv12(format, nv12, nv12.count, &planes, count) == TELEGRAM_RUST_DONE else { return nil }
         self.init(width: width, height: height, look: look, planes: planes)
     }
 

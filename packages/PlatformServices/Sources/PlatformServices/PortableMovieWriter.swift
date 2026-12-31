@@ -71,10 +71,11 @@ public final class PortableMovieWriter: PlatformMovieWriter {
         soundRate = format.soundRate.flatMap { Self.soundRates.contains($0) ? $0 : nil } ?? 48_000
         soundBitRate = min(max(format.audioKilobits ?? 96 * format.soundChannels, 32), 320) * 1000
         guard let pictures = encoders.picture(PlatformH264EncoderConfiguration(
-            width: size.width, height: size.height, frameRate: Self.frameRate, keyFrameInterval: format.keyFrameInterval, bitRate: bitRate, timescale: Self.timescale
+            width: size.width, height: size.height, frameRate: Self.frameRate, keyFrameInterval: format.keyFrameInterval, bitRate: bitRate, timescale: Self.timescale,
+            cancellation: format.cancellation
         )) else { return nil }
         if format.soundRate != nil {
-            guard let sounds = encoders.sound(PlatformAACEncoderConfiguration(outputSampleRate: soundRate, outputChannels: format.soundChannels, bitRate: soundBitRate)) else {
+            guard let sounds = encoders.sound(PlatformAACEncoderConfiguration(outputSampleRate: soundRate, outputChannels: format.soundChannels, bitRate: soundBitRate, cancellation: format.cancellation)) else {
                 pictures.invalidate()
                 return nil
             }

@@ -1,6 +1,6 @@
 import Foundation
 import TelegramCore
-import HostedRows; import LoomUI
+import HostedRows
 import ChatHistoryModel
 import TelegramTheme
 import TelegramContext
@@ -77,8 +77,6 @@ public extension ChatHistoryMessageRow {
         }
     }
 }
-
-public typealias ChatLoomHistoryMotion = LoomRowMotionPlan
 
 public protocol ChatHistoryEntryRow: HostedRowItem {
     var entry: ChatHistoryEntry { get }
