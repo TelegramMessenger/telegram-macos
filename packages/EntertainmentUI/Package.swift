@@ -37,10 +37,11 @@ package = Package(
             .product(name: "EmojiCatalog", package: "EmojiCatalog"), "GifPickerState", "PickerHitTest", "PickerLifecycle", "LoomTelegram", "LoomTelegramAPI", "AppAnalytics", "SharedCore", "TelegramTheme",
             "TelegramContext", "TelegramUtils", "LottiePlayer", "TelegramMedia", "InlineStickerLayer", "InputDataUI",
             "FeatureNavigation", "ChatModeTypes", "TelegramHelpers", .product(name: "ChatPermissions", package: "ChatModeTypes"),
-            .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "PlatformServices", package: "PlatformServices"),
+            .product(name: "LoomApp", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "PlatformServices", package: "PlatformServices"),
         ], exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(name: "EntertainmentUITests", dependencies: [
             "EntertainmentUI", .product(name: "EmojiCatalog", package: "EmojiCatalog"), "SharedCore", "TelegramContext", "TelegramHelpers", "TelegramUtils", "AppAnalytics", "ChatModeTypes", "TelegramMedia",
+            .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
         ] + (portableOnly ? [] : [.product(name: "LoomAppKit", package: "LoomAppKit")]),
                     exclude: portableOnly ? ["EntertainmentHostedPageViewMacTests.swift", "ReactionsWindowContentViewTests.swift"] : []),
     ]
