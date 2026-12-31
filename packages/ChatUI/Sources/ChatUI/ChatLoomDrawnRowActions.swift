@@ -1,7 +1,7 @@
 import PlatformServices
 import ChatModeTypes
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomUI
 import Localization
 import SwiftSignalKit
@@ -17,11 +17,11 @@ import FoundationUtils
 final class ChatLoomDrawnDateHover {
     private static let document = try? LoomScreenSource.bundled(id: "chat.history.date-hover", bundle: .module).bundledDocument()
 
-    static func makePolicy() -> LoomRule? {
-        document.map { LoomRule(document: $0, environment: LoomStrings.shared, trust: .app) }
+    static func makePolicy() -> Rules? {
+        document.map { Rules(document: $0, environment: LoomStrings.shared, trust: .app) }
     }
 
-    private var policy: LoomRule?
+    private var policy: Rules?
     private weak var list: ChatLoomHistoryList?
     private weak var hoveredItem: ChatLoomHistoryDateItem?
     var hovered: Int? { policy?.value(of: "hovered")?.asInt }
@@ -71,7 +71,7 @@ final class ChatLoomDrawnDateHover {
         ])
     }
 
-    private func probe(_ key: Int, runtime: LoomRule) {
+    private func probe(_ key: Int, runtime: Rules) {
         guard hovered == key, let item = hoveredItem, list?.item(for: key) === item, let interaction = item.chatInteraction,
               let location = item.messageCountLocation else { return }
         let source = Self.cacheSource(for: location)

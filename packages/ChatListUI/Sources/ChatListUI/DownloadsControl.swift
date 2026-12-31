@@ -4,7 +4,7 @@ import TelegramContext
 import TelegramMediaImages
 
 import InputDataUI
-import LoomCore
+import LoomApp
 
 final class DownloadsControl {
     private let unseenDisposable = MetaDisposable()
@@ -184,7 +184,7 @@ public final class DownloadsSummary {
 
         let source = LoomScreenSource.bundled(id: "chatlist.downloads-policy", bundle: .module)
         guard let document = try? source.bundledDocument() else { return }
-        let policy = LoomRule(document: document, trust: .app)
+        let policy = Rules(document: document, trust: .app)
         let downloadingMessages = entries.get()
         |> map { Set($0.compactMap { DownloadsSummary.messageId($0.entry) }) }
         |> distinctUntilChanged

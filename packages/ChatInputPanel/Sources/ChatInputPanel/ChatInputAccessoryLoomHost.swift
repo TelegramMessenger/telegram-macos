@@ -38,7 +38,7 @@ final class ChatInputAccessoryProvider {
 
     private weak var chatInteraction: ChatInteraction?
     let nodeReady = Promise<Bool>()
-    private lazy var policy = ChatInputDocumentKinds.document("chat.input.accessory.policy").map { LoomRule(document: $0, trust: .app) }
+    private lazy var policy = ChatInputDocumentKinds.document("chat.input.accessory.policy").map { Rules(document: $0, trust: .app) }
     private var visibility: (mode: String, visible: Bool)?
     private var publication: ChatInputAccessoryResolution?
     private var lastMeasurementWidth: CGFloat?

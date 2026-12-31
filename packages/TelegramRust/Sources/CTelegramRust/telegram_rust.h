@@ -371,7 +371,6 @@ TELEGRAM_RUST_FILL(telegram_frame_bgra);
 TELEGRAM_RUST_ANSWER(telegram_mini_app_parse);
 TELEGRAM_RUST_ANSWER(telegram_mini_app_call);
 
-TELEGRAM_RUST_ANSWER(telegram_message_search_words);
 TELEGRAM_RUST_ANSWER(telegram_message_search_analytics);
 TELEGRAM_RUST_ANSWER(telegram_message_search_rank);
 TELEGRAM_RUST_ANSWER(telegram_message_search_thread);
@@ -445,9 +444,6 @@ TELEGRAM_RUST_FILL(telegram_gift_background_render);
 TELEGRAM_RUST_ANSWER(telegram_formula_font);
 TELEGRAM_RUST_ANSWER(telegram_formula_draw);
 TELEGRAM_RUST_FILL(telegram_formula_raster);
-TELEGRAM_RUST_ANSWER(telegram_clipboard_links);
-TELEGRAM_RUST_ANSWER(telegram_clipboard_latin1);
-TELEGRAM_RUST_ANSWER(telegram_clipboard_utf16);
 TELEGRAM_RUST_ANSWER(telegram_design_review);
 TELEGRAM_RUST_ANSWER(telegram_screen_examples_scan);
 TELEGRAM_RUST_ANSWER(telegram_screen_examples_index_new);

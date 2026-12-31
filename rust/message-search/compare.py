@@ -73,7 +73,7 @@ func answer(_ line: Data.SubSequence) -> String {
             authorTitle: f[5], text: f[8], timestamp: time, mediaKinds: kinds, hasLink: link))
         documents.append(TelegramSearchDocument(peerId: f[2], chatTitle: f[3], messageId: f[1], text: f[8],
             timestamp: time, mediaKinds: kinds, hasLink: link, messageValue: .int(index)))
-        tokens.append(.list(TelegramMessageAnalyticsEngine.tokenizeWords(f[8]).map(Value.string)))
+        tokens.append(.list(f[8].unicodeScalars.split { !CharacterSet.alphanumerics.contains($0) }.map { Value.string(String($0).lowercased()) }))
     }
     let stats = TelegramMessageAnalyticsEngine.computeSync(peerId: "", samples: samples, from: Int(h[3]), to: Int(h[4]),
         maxMessages: Int(h[8]) ?? 2000, topWordsLimit: Int(h[9]) ?? 20)

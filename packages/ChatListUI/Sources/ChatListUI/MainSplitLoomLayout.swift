@@ -1,11 +1,11 @@
 import Foundation
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomUI
 
 enum MainLayoutReply {
     static func read(_ document: Document, _ handler: String, _ arguments: [Value], event: String) -> Value {
-        let rule = LoomRule(document: document, trust: .app)
+        let rule = Rules(document: document, trust: .app)
         var value: Value = .null
         rule.onEmit = { name, args in if name == event { value = args.first ?? .null } }
         return rule.handle(handler, arguments) ? value : .null
