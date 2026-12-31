@@ -1,44 +1,19 @@
 {
   "libraries": {"account.exportMessageLink": {"value": {"token": "sample", "url": "https://t.me/contact/sample", "expires": 1234, "remaining": 60}}},
   "state": {
+    "revealed": true,
+    "editable": true,
+    "contactOnly": false,
+    "address": "durov",
+    "price": 50,
+    "artworkKind": "color",
+    "backdrop": 1,
+    "selectedGift": "g1",
+    "giftsLoaded": true,
     "data": {
-      "ready": true,
-      "canEdit": true,
-      "temporary": false,
-      "username": "durov",
       "screenHeight": 740,
-      "baseColor": "#1c1d1e",
-      "ink": "#050506",
-      "glassBase": [
-        0.2455,
-        0.2502,
-        0.2545
-      ],
       "panelIsDark": false,
-      "cardBounce": 0,
-      "cardAnimates": false,
       "scale": 2,
-      "usernameSpans": [
-        {
-          "text": "@DUROV",
-          "size": 24,
-          "weight": "bold",
-          "color": "#000000"
-        }
-      ],
-      "usernameX": 100,
-      "usernameY": 262,
-      "usernameW": 100,
-      "usernameH": 30,
-      "usernameSlot": 0,
-      "hasPaidPrice": true,
-      "codeRemoveFee": false,
-      "codeExpires": false,
-      "lookKind": "color",
-      "paletteKind": "b",
-      "paletteId": 1,
-      "backdropId": 1,
-      "giftId": "g1",
       "palettes": [
         {
           "id": 1,
@@ -47,39 +22,50 @@
             "#00ff00",
             "#0000ff",
             "#ffff00",
-            "#ff00ff"
-          ]
+            "#1c1d1e"
+          ],
+          "ink": "#050506"
         },
         {
           "id": 2,
           "colors": [
             "#123456"
-          ]
+          ],
+          "ink": "#050506"
         }
       ],
-      "giftsLoaded": true,
+      "profilePalettes": [],
       "gifts": [
         {
           "id": "g1",
           "label": "Gift one",
-          "ringColor": "#2481cc"
+          "ringColor": "#2481cc",
+          "inner": "#55aaff",
+          "ink": "#1a5a96"
         },
         {
           "id": "g2",
           "label": "Gift two",
-          "ringColor": "#ff8a00"
+          "ringColor": "#ff8a00",
+          "inner": "#ffb347",
+          "ink": "#9e5500"
         },
         {
           "id": "g3",
           "label": "Gift three",
-          "ringColor": "#56ab2f"
+          "ringColor": "#56ab2f",
+          "inner": "#88d45c",
+          "ink": "#336b1c"
         },
         {
           "id": "g4",
           "label": "Gift four",
-          "ringColor": "#ff5a7a"
+          "ringColor": "#ff5a7a",
+          "inner": "#ff8fa3",
+          "ink": "#9c3348"
         }
-      ]
+      ],
+      "stillGifts": false
     },
     "pill": {
       "kind": 1,
@@ -115,84 +101,61 @@
     "light": {
       "state": {
         "data": {
-          "ready": true,
-          "canEdit": true,
-          "temporary": false,
-          "username": "durov",
           "screenHeight": 740,
-          "baseColor": "#f1f1f1",
-          "ink": "#050506",
-          "glassBase": [
-            0.95,
-            0.95,
-            0.95
-          ],
           "panelIsDark": false,
-          "cardBounce": 0,
-          "cardAnimates": false,
           "scale": 2,
-          "usernameSpans": [
-            {
-              "text": "@DUROV",
-              "size": 24,
-              "weight": "bold",
-              "color": "#000000"
-            }
-          ],
-          "usernameX": 100,
-          "usernameY": 262,
-          "usernameW": 100,
-          "usernameH": 30,
-          "usernameSlot": 0,
-          "hasPaidPrice": true,
-          "codeRemoveFee": false,
-          "codeExpires": false,
-          "lookKind": "color",
-          "paletteKind": "b",
-          "paletteId": 1,
-          "backdropId": 1,
-          "giftId": "g1",
           "palettes": [
             {
               "id": 1,
               "colors": [
-                "#ff0000",
-                "#00ff00",
-                "#0000ff",
-                "#ffff00",
-                "#ff00ff"
-              ]
+                "#f1f1f1",
+                "#f1f1f1",
+                "#f1f1f1",
+                "#f1f1f1",
+                "#f1f1f1"
+              ],
+              "ink": "#050506"
             },
             {
               "id": 2,
               "colors": [
                 "#123456"
-              ]
+              ],
+              "ink": "#050506"
             }
           ],
-          "giftsLoaded": true,
+          "profilePalettes": [],
           "gifts": [
             {
               "id": "g1",
               "label": "Gift one",
-              "ringColor": "#2481cc"
+              "ringColor": "#2481cc",
+              "inner": "#55aaff",
+              "ink": "#1a5a96"
             },
             {
               "id": "g2",
               "label": "Gift two",
-              "ringColor": "#ff8a00"
+              "ringColor": "#ff8a00",
+              "inner": "#ffb347",
+              "ink": "#9e5500"
             },
             {
               "id": "g3",
               "label": "Gift three",
-              "ringColor": "#56ab2f"
+              "ringColor": "#56ab2f",
+              "inner": "#88d45c",
+              "ink": "#336b1c"
             },
             {
               "id": "g4",
               "label": "Gift four",
-              "ringColor": "#ff5a7a"
+              "ringColor": "#ff5a7a",
+              "inner": "#ff8fa3",
+              "ink": "#9c3348"
             }
-          ]
+          ],
+          "stillGifts": false
         },
         "pill": {
           "kind": 0,
@@ -234,43 +197,9 @@
         "sheetOpen": true,
         "activeTab": "color",
         "data": {
-          "ready": true,
-          "canEdit": true,
-          "temporary": false,
-          "username": "durov",
           "screenHeight": 740,
-          "baseColor": "#1c1d1e",
-          "ink": "#050506",
-          "glassBase": [
-            0.2455,
-            0.2502,
-            0.2545
-          ],
           "panelIsDark": true,
-          "cardBounce": 0,
-          "cardAnimates": false,
           "scale": 2,
-          "usernameSpans": [
-            {
-              "text": "@DUROV",
-              "size": 24,
-              "weight": "bold",
-              "color": "#000000"
-            }
-          ],
-          "usernameX": 100,
-          "usernameY": 262,
-          "usernameW": 100,
-          "usernameH": 30,
-          "usernameSlot": 0,
-          "hasPaidPrice": true,
-          "codeRemoveFee": false,
-          "codeExpires": false,
-          "lookKind": "color",
-          "paletteKind": "b",
-          "paletteId": 1,
-          "backdropId": 1,
-          "giftId": "g1",
           "palettes": [
             {
               "id": 1,
@@ -279,39 +208,50 @@
                 "#00ff00",
                 "#0000ff",
                 "#ffff00",
-                "#ff00ff"
-              ]
+                "#1c1d1e"
+              ],
+              "ink": "#050506"
             },
             {
               "id": 2,
               "colors": [
                 "#123456"
-              ]
+              ],
+              "ink": "#050506"
             }
           ],
-          "giftsLoaded": true,
+          "profilePalettes": [],
           "gifts": [
             {
               "id": "g1",
               "label": "Gift one",
-              "ringColor": "#2481cc"
+              "ringColor": "#2481cc",
+              "inner": "#55aaff",
+              "ink": "#1a5a96"
             },
             {
               "id": "g2",
               "label": "Gift two",
-              "ringColor": "#ff8a00"
+              "ringColor": "#ff8a00",
+              "inner": "#ffb347",
+              "ink": "#9e5500"
             },
             {
               "id": "g3",
               "label": "Gift three",
-              "ringColor": "#56ab2f"
+              "ringColor": "#56ab2f",
+              "inner": "#88d45c",
+              "ink": "#336b1c"
             },
             {
               "id": "g4",
               "label": "Gift four",
-              "ringColor": "#ff5a7a"
+              "ringColor": "#ff5a7a",
+              "inner": "#ff8fa3",
+              "ink": "#9c3348"
             }
-          ]
+          ],
+          "stillGifts": false
         }
       }
     },
@@ -319,130 +259,18 @@
       "state": {
         "sheetOpen": true,
         "activeTab": "gift",
-        "data": {
-          "ready": true,
-          "canEdit": true,
-          "temporary": false,
-          "username": "durov",
-          "screenHeight": 740,
-          "baseColor": "#1c1d1e",
-          "ink": "#050506",
-          "glassBase": [
-            0.2455,
-            0.2502,
-            0.2545
-          ],
-          "panelIsDark": false,
-          "cardBounce": 0,
-          "cardAnimates": false,
-          "scale": 2,
-          "usernameSpans": [
-            {
-              "text": "@DUROV",
-              "size": 24,
-              "weight": "bold",
-              "color": "#000000"
-            }
-          ],
-          "usernameX": 100,
-          "usernameY": 262,
-          "usernameW": 100,
-          "usernameH": 30,
-          "usernameSlot": 0,
-          "hasPaidPrice": true,
-          "codeRemoveFee": false,
-          "codeExpires": false,
-          "lookKind": "gift",
-          "paletteKind": "b",
-          "paletteId": 1,
-          "backdropId": 1,
-          "giftId": "g1",
-          "palettes": [
-            {
-              "id": 1,
-              "colors": [
-                "#ff0000",
-                "#00ff00",
-                "#0000ff",
-                "#ffff00",
-                "#ff00ff"
-              ]
-            },
-            {
-              "id": 2,
-              "colors": [
-                "#123456"
-              ]
-            }
-          ],
-          "giftsLoaded": true,
-          "gifts": [
-            {
-              "id": "g1",
-              "label": "Gift one",
-              "ringColor": "#2481cc"
-            },
-            {
-              "id": "g2",
-              "label": "Gift two",
-              "ringColor": "#ff8a00"
-            },
-            {
-              "id": "g3",
-              "label": "Gift three",
-              "ringColor": "#56ab2f"
-            },
-            {
-              "id": "g4",
-              "label": "Gift four",
-              "ringColor": "#ff5a7a"
-            }
-          ]
-        }
+        "artworkKind": "gift"
       }
     },
     "noGifts": {
       "state": {
         "sheetOpen": true,
         "activeTab": "gift",
+        "giftsLoaded": true,
         "data": {
-          "ready": true,
-          "canEdit": true,
-          "temporary": false,
-          "username": "durov",
           "screenHeight": 740,
-          "baseColor": "#1c1d1e",
-          "ink": "#050506",
-          "glassBase": [
-            0.2455,
-            0.2502,
-            0.2545
-          ],
           "panelIsDark": false,
-          "cardBounce": 0,
-          "cardAnimates": false,
           "scale": 2,
-          "usernameSpans": [
-            {
-              "text": "@DUROV",
-              "size": 24,
-              "weight": "bold",
-              "color": "#000000"
-            }
-          ],
-          "usernameX": 100,
-          "usernameY": 262,
-          "usernameW": 100,
-          "usernameH": 30,
-          "usernameSlot": 0,
-          "hasPaidPrice": true,
-          "codeRemoveFee": false,
-          "codeExpires": false,
-          "lookKind": "color",
-          "paletteKind": "b",
-          "paletteId": 1,
-          "backdropId": 1,
-          "giftId": "g1",
           "palettes": [
             {
               "id": 1,
@@ -451,18 +279,21 @@
                 "#00ff00",
                 "#0000ff",
                 "#ffff00",
-                "#ff00ff"
-              ]
+                "#1c1d1e"
+              ],
+              "ink": "#050506"
             },
             {
               "id": 2,
               "colors": [
                 "#123456"
-              ]
+              ],
+              "ink": "#050506"
             }
           ],
-          "giftsLoaded": true,
-          "gifts": []
+          "profilePalettes": [],
+          "gifts": [],
+          "stillGifts": false
         }
       }
     },
@@ -476,86 +307,9 @@
     },
     "plain": {
       "state": {
-        "data": {
-          "ready": true,
-          "canEdit": false,
-          "temporary": false,
-          "username": "",
-          "screenHeight": 740,
-          "baseColor": "#1c1d1e",
-          "ink": "#050506",
-          "glassBase": [
-            0.2455,
-            0.2502,
-            0.2545
-          ],
-          "panelIsDark": false,
-          "cardBounce": 0,
-          "cardAnimates": false,
-          "scale": 2,
-          "usernameSpans": [
-            {
-              "text": "@DUROV",
-              "size": 24,
-              "weight": "bold",
-              "color": "#000000"
-            }
-          ],
-          "usernameX": 100,
-          "usernameY": 262,
-          "usernameW": 100,
-          "usernameH": 30,
-          "usernameSlot": 0,
-          "hasPaidPrice": false,
-          "codeRemoveFee": false,
-          "codeExpires": false,
-          "lookKind": "color",
-          "paletteKind": "b",
-          "paletteId": 1,
-          "backdropId": 1,
-          "giftId": "g1",
-          "palettes": [
-            {
-              "id": 1,
-              "colors": [
-                "#ff0000",
-                "#00ff00",
-                "#0000ff",
-                "#ffff00",
-                "#ff00ff"
-              ]
-            },
-            {
-              "id": 2,
-              "colors": [
-                "#123456"
-              ]
-            }
-          ],
-          "giftsLoaded": true,
-          "gifts": [
-            {
-              "id": "g1",
-              "label": "Gift one",
-              "ringColor": "#2481cc"
-            },
-            {
-              "id": "g2",
-              "label": "Gift two",
-              "ringColor": "#ff8a00"
-            },
-            {
-              "id": "g3",
-              "label": "Gift three",
-              "ringColor": "#56ab2f"
-            },
-            {
-              "id": "g4",
-              "label": "Gift four",
-              "ringColor": "#ff5a7a"
-            }
-          ]
-        }
+        "editable": false,
+        "address": "",
+        "price": null
       }
     }
   }
