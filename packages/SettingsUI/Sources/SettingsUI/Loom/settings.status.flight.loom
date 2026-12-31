@@ -13,7 +13,7 @@ func land() {
     effects.play("effect:\(fileId)", "target", ["size": 160, "duration": 10, "then": "finished"])
 }
 
-func flightSource(id, still) = "frames:status." + id + (still ? ":still" : ":loop")
+func flightSource(id, still) = "frames:status." + id + (still ? ":still" : ":once:end=last")
 
 on start(id, origin, target, still) {
     fileId = id
