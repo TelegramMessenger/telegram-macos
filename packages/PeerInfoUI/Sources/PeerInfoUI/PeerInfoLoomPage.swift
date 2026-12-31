@@ -1121,9 +1121,13 @@ extension PeerInfoLoomPage {
             language = currentLanguage
             let textMenu = context.textMenu
             context.textMenu = { [weak self] view, request in
-                if self?.openHeaderIdentityMenu(request, in: view) != true, self?.openSectionMenu(request, in: view) != true, self?.openEditFooterMenu(request, in: view) != true {
+                if self?.openHeaderIdentityMenu(request, in: view) == true { return }
+                guard let event = request.event.platformEvent, let items = self?.selectionItems(request, in: view) else {
                     textMenu?(view, request)
+                    return
                 }
+                guard !items.isEmpty, view.window != nil, !LoomMenuPresenter.isShown else { return }
+                LoomMenuHost.present(items, event: event, for: view)
             }
             self?.editEnvironment(&context)
             context.copyAttributedText = nil
@@ -1203,27 +1207,38 @@ extension PeerInfoLoomPage {
         return true
     }
 
-    private func openSectionMenu(_ request: LoomTextMenu, in view: LoomView) -> Bool {
-        guard let hit = cardHit(at: request.event.locationInWindow), let index = hit.item.rowIndex(atY: hit.local.y) else { return false }
-        let item = hit.item
-        if let row = item.rows[index] as? TextAndLabelItem { return row.openSelectionMenu(request, in: view) }
-        guard request.selectionOnly, let row = item.rows[index] as? PeerInfoSectionTextItem else { return false }
-        showSelectionMenu(request, in: view, linkValue: request.link.flatMap(item.linkValue).flatMap { $0 is TextViewFormattedDateData ? nil : $0 },
-                          selection: rowText(for: hit.key).selectedText(row, index: index, proposed: request.selectionRange), sourceText: row.text.string)
-        return true
-    }
-
-    private func showSelectionMenu(_ request: LoomTextMenu, in view: LoomView, linkValue: Any?,
-                                   selection: ChatTextCopy?, sourceText: String) {
-        let executor: TextViewInteractions = LinkHooks.globalLinkExecutor()
-        let resolved = linkValue.flatMap(executor.resolveLink)
-        let title = linkValue.map { executor.localizeLinkCopy(executor.makeLinkType(($0, request.linkText ?? ""))) }
-        let translation = resolved == nil ? view.hostWindow.flatMap { executor.translate?(selection?.text ?? sourceText, $0) } : nil
-        let items = LoomMenuHost.copyItems(linkTitle: title, resolved: resolved != nil, translation: translation) {
-            if let resolved { Platform.current.pasteboard.copy(resolved) }
-            else if let selection { copyToClipboard(selection.state) }
+    private func selectionItems(_ request: LoomTextMenu, in view: LoomView) -> [ContextMenuItem]? {
+        func items(linkValue: Any?, selection: ChatTextCopy?, sourceText: String) -> [ContextMenuItem] {
+            let executor: TextViewInteractions = LinkHooks.globalLinkExecutor()
+            let resolved = linkValue.flatMap(executor.resolveLink)
+            let title = linkValue.map { executor.localizeLinkCopy(executor.makeLinkType(($0, request.linkText ?? ""))) }
+            let translation = resolved == nil ? view.hostWindow.flatMap { executor.translate?(selection?.text ?? sourceText, $0) } : nil
+            return LoomMenuHost.copyItems(linkTitle: title, resolved: resolved != nil, translation: translation) {
+                if let resolved { Platform.current.pasteboard.copy(resolved) }
+                else if let selection { copyToClipboard(selection.state) }
+            }
         }
-        view.showMenu(items)
+        if let hit = cardHit(at: request.event.locationInWindow), let index = hit.item.rowIndex(atY: hit.local.y) {
+            if let row = hit.item.rows[index] as? TextAndLabelItem {
+                if request.link == nil, let range = view.selectedTextRange, view.selectedText == request.text {
+                    return row.selectionItems(range, text: request.text, window: view.hostWindow)
+                }
+            } else if request.selectionOnly, let row = hit.item.rows[index] as? PeerInfoSectionTextItem {
+                return items(linkValue: request.link.flatMap(hit.item.linkValue).flatMap { $0 is TextViewFormattedDateData ? nil : $0 },
+                             selection: rowText(for: hit.key).selectedText(row, index: index, proposed: request.selectionRange), sourceText: row.text.string)
+            }
+        }
+        guard request.selectionOnly else { return nil }
+        let point = view.convert(request.event.locationInWindow, from: nil)
+        for card in orderedEditCards where !card.item.footers.isEmpty {
+            let ids = Dictionary(uniqueKeysWithValues: card.item.footers.keys.map { (card.ns + Self.editFooterTextID + "\($0)", $0) })
+            let found = view.placements(Set(ids.keys))
+            guard let entry = found.first(where: { $0.value.frame.contains(point) }), let index = ids[entry.key],
+                  let footer = card.item.footers[index] else { continue }
+            return items(linkValue: request.link.flatMap(card.item.linkValue),
+                         selection: rowText(for: card.key).selectedText(footer, proposed: request.selectionRange), sourceText: footer.text.string)
+        }
+        return nil
     }
 
     private func hasBirthdaySelectionMenu(at windowPoint: NSPoint) -> Bool {
@@ -1481,21 +1496,6 @@ extension PeerInfoLoomPage {
             view.removeGradientSpace(name)
         }
         editSpaces = live
-    }
-
-    fileprivate func openEditFooterMenu(_ request: LoomTextMenu, in view: LoomView) -> Bool {
-        guard request.selectionOnly else { return false }
-        let point = view.convert(request.event.locationInWindow, from: nil)
-        for card in orderedEditCards where !card.item.footers.isEmpty {
-            let ids = Dictionary(uniqueKeysWithValues: card.item.footers.keys.map { (card.ns + Self.editFooterTextID + "\($0)", $0) })
-            let found = view.placements(Set(ids.keys))
-            guard let entry = found.first(where: { $0.value.frame.contains(point) }), let index = ids[entry.key],
-                  let footer = card.item.footers[index] else { continue }
-            showSelectionMenu(request, in: view, linkValue: request.link.flatMap(card.item.linkValue),
-                              selection: rowText(for: card.key).selectedText(footer, proposed: request.selectionRange), sourceText: footer.text.string)
-            return true
-        }
-        return false
     }
 
     fileprivate func hitsEditFooterPadding(_ windowPoint: NSPoint) -> Bool {
