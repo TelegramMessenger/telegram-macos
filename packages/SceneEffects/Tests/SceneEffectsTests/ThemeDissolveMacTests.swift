@@ -1,5 +1,4 @@
 import AppKit
-import LoomUI
 import LoomAppKit
 import PlatformMac
 import XCTest
