@@ -497,11 +497,11 @@ test "Personal channel keeps the Swift verified mark, post preview and date" {
 
 test "hosted profile footer keeps its selection identity" {
     set(data: ["key": "fixture/", "width": 384, "resizeDuration": 0, "rows": [[
-        "kind": "footer", "id": "fixture/r0", "index": 0, "height": 32, "hosted": true,
-        "fontSize": 13, "textX": 14, "textY": 6, "textWidth": 110, "textHeight": 16, "spoken": "Profile caption",
+        "kind": "footer", "id": "fixture/r0", "index": 0, "hosted": true,
+        "fontSize": 13, "textX": 14, "top": 9, "bottom": 2, "spoken": "Profile caption",
         "spans": [["text": "Profile caption"]],
     ]]])
-    expect(element("section-text:fixture/0").exists)
+    expect(element("section-text:fixture/0").text == "Profile caption")
 }
 
 test "minimal row records derive button labels, icon offsets, shimmers and corners" {

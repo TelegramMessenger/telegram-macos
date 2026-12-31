@@ -1,5 +1,5 @@
 test "empty availability" {
-    set(model: ["observedAt": 2, "openingTab": nil, "profile": false, "requestedTab": nil, "tabCandidates": []])
+    set(model: ["observedAt": 2, "openingTab": nil, "profile": false, "tabCandidates": []])
     handle("change", args: ["model"])
     expect(state("data").ids == [] && state("data").loaded == false)
     expect(state("data").initial == nil && state("data").fallback == nil)
@@ -15,7 +15,6 @@ test "empty loaded standalone" {
         "observedAt": 2,
         "openingTab": nil,
         "profile": false,
-        "requestedTab": nil,
         "tabCandidates": [["exists": false, "id": -6, "loaded": true], ["exists": false, "id": 1, "loaded": true]]
     ])
     handle("change", args: ["model"])
@@ -33,7 +32,6 @@ test "empty loaded profile" {
         "observedAt": 2,
         "openingTab": nil,
         "profile": true,
-        "requestedTab": nil,
         "tabCandidates": [["exists": false, "id": -6, "loaded": true]]
     ])
     handle("change", args: ["model"])
@@ -52,7 +50,6 @@ test "single tab" {
         "observedAt": 2,
         "openingTab": nil,
         "profile": false,
-        "requestedTab": nil,
         "tabCandidates": [["exists": false, "id": -3, "loaded": true], ["exists": true, "id": 1, "loaded": false]]
     ])
     handle("change", args: ["model"])
@@ -71,7 +68,6 @@ test "loading retains opening preference" {
         "observedAt": 4,
         "openingTab": ["deadline": 3, "id": 1],
         "profile": false,
-        "requestedTab": nil,
         "tabCandidates": [["exists": false, "id": -1, "loaded": false], ["exists": true, "id": 1, "loaded": true]]
     ])
     handle("change", args: ["model"])
@@ -90,7 +86,6 @@ test "opening tab arrives" {
         "observedAt": 2,
         "openingTab": ["deadline": 3, "id": 2],
         "profile": false,
-        "requestedTab": nil,
         "tabCandidates": [
             ["exists": false, "id": 1, "loaded": true],
             ["exists": true, "id": -1, "loaded": false],
@@ -118,7 +113,6 @@ test "opening tab arrives at the deadline" {
         "observedAt": 3,
         "openingTab": ["deadline": 3, "id": 2],
         "profile": false,
-        "requestedTab": nil,
         "tabCandidates": [["exists": true, "id": -1, "loaded": true], ["exists": true, "id": 2, "loaded": true]]
     ])
     handle("change", args: ["model"])
@@ -142,7 +136,6 @@ test "opening tab arrives after the deadline" {
         "observedAt": 4,
         "openingTab": ["deadline": 3, "id": 2],
         "profile": false,
-        "requestedTab": nil,
         "tabCandidates": [["exists": true, "id": -1, "loaded": true], ["exists": true, "id": 2, "loaded": true]]
     ])
     handle("change", args: ["model"])
@@ -166,7 +159,6 @@ test "missing opening tab" {
         "observedAt": 2,
         "openingTab": ["deadline": 3, "id": 2],
         "profile": false,
-        "requestedTab": nil,
         "tabCandidates": [["exists": true, "id": -1, "loaded": true], ["exists": false, "id": 2, "loaded": true]]
     ])
     handle("change", args: ["model"])
@@ -185,7 +177,7 @@ test "profile preferred order and fallback" {
         "observedAt": 2,
         "openingTab": nil,
         "profile": true,
-        "requestedTab": 3,
+        "request": ["id": 3, "at": 1],
         "tabCandidates": [
             ["exists": true, "id": 5, "loaded": true],
             ["exists": true, "id": -6, "loaded": false],
@@ -232,7 +224,7 @@ test "fallback has no predecessor" {
         "observedAt": 2,
         "openingTab": nil,
         "profile": false,
-        "requestedTab": -4,
+        "request": ["id": -4, "at": 1],
         "tabCandidates": [
             ["exists": true, "id": 2, "loaded": true],
             ["exists": true, "id": 5, "loaded": true],
@@ -260,7 +252,7 @@ test "fallback keeps available mode" {
         "observedAt": 2,
         "openingTab": nil,
         "profile": false,
-        "requestedTab": 5,
+        "request": ["id": 5, "at": 1],
         "tabCandidates": [
             ["exists": true, "id": 2, "loaded": true],
             ["exists": true, "id": 5, "loaded": true],
@@ -284,11 +276,10 @@ test "fallback keeps available mode" {
 
 test "fallback starts at first tab without a request" {
     set(model: [
-        "mode": -1,
+        "mode": nil,
         "observedAt": 2,
         "openingTab": nil,
         "profile": false,
-        "requestedTab": nil,
         "tabCandidates": [
             ["exists": true, "id": 5, "loaded": true],
             ["exists": true, "id": -6, "loaded": false],
@@ -325,7 +316,7 @@ test "fallback starts at first tab without a request" {
     ])
     expect(state("loaded") == true)
     expect(!element("empty").exists)
-    expect(state("bar")[1].hidden == false)
+    expect(state("bar")[1].hidden == true)
     expectCall("ui.publish", args: [["select", 5]])
 }
 
@@ -334,7 +325,7 @@ test "fallback is empty when every candidate is unavailable" {
         "observedAt": 2,
         "openingTab": nil,
         "profile": false,
-        "requestedTab": 9,
+        "request": ["id": 9, "at": 1],
         "tabCandidates": [["exists": false, "id": 9, "loaded": true]]
     ])
     handle("change", args: ["model"])
@@ -408,7 +399,7 @@ test "My Stories synthesizes the only tab before data loads" {
 
 test "counter subtitle follows the shown tab" {
     set(model: [
-        "observedAt": 2, "openingTab": nil, "profile": false, "requestedTab": nil, "mode": 1, "bot": false,
+        "observedAt": 2, "openingTab": nil, "profile": false, "mode": 1, "bot": false,
         "tabCandidates": [["exists": true, "id": 1, "loaded": true], ["exists": true, "id": -3, "loaded": true]],
         "counts": [["id": 1, "count": 3], ["id": -6, "count": 2]]
     ])
@@ -417,7 +408,7 @@ test "counter subtitle follows the shown tab" {
     expect(state("counters") == [["id": -6, "text": "2 posts"], ["id": 1, "text": "3 files"]] || state("counters") == [["id": 1, "text": "3 files"], ["id": -6, "text": "2 posts"]])
     expectEvent("subtitle", args: [["text": "3 files", "mode": 1, "member": false]], count: 1)
     set(model: [
-        "observedAt": 2, "openingTab": nil, "profile": false, "requestedTab": nil, "mode": -3, "bot": false,
+        "observedAt": 2, "openingTab": nil, "profile": false, "mode": -3, "bot": false,
         "tabCandidates": [["exists": true, "id": 1, "loaded": true], ["exists": true, "id": -3, "loaded": true]],
         "counts": [["id": 1, "count": 3], ["id": -6, "count": 2]]
     ])
@@ -428,7 +419,7 @@ test "counter subtitle follows the shown tab" {
 
 test "profile members subtitle uses the member status" {
     set(model: [
-        "observedAt": 2, "openingTab": nil, "profile": true, "requestedTab": nil, "mode": -3, "bot": false,
+        "observedAt": 2, "openingTab": nil, "profile": true, "mode": -3, "bot": false,
         "tabCandidates": [["exists": true, "id": -3, "loaded": true]],
         "counts": [["id": -3, "count": 10]]
     ])
@@ -439,7 +430,7 @@ test "profile members subtitle uses the member status" {
 
 test "bot previews and polls counters" {
     set(model: [
-        "observedAt": 2, "openingTab": nil, "profile": true, "requestedTab": nil, "mode": -6, "bot": true,
+        "observedAt": 2, "openingTab": nil, "profile": true, "mode": -6, "bot": true,
         "tabCandidates": [["exists": true, "id": -6, "loaded": true], ["exists": true, "id": 9, "loaded": true]],
         "counts": [["id": -6, "count": 2], ["id": 9, "count": 7]]
     ])
@@ -452,7 +443,7 @@ test "bot previews and polls counters" {
 
 test "missing count keeps the subtitle" {
     set(model: [
-        "observedAt": 2, "openingTab": nil, "profile": false, "requestedTab": nil, "mode": 2, "bot": false,
+        "observedAt": 2, "openingTab": nil, "profile": false, "mode": 2, "bot": false,
         "tabCandidates": [["exists": true, "id": 2, "loaded": true]],
         "counts": []
     ])
@@ -463,14 +454,14 @@ test "missing count keeps the subtitle" {
 
 test "a tab without a count drops the count of the tab before" {
     set(model: [
-        "observedAt": 2, "openingTab": nil, "profile": true, "requestedTab": nil, "mode": 1, "bot": false,
+        "observedAt": 2, "openingTab": nil, "profile": true, "mode": 1, "bot": false,
         "tabCandidates": [["exists": true, "id": 1, "loaded": true], ["exists": true, "id": 9, "loaded": true]],
         "counts": [["id": 1, "count": 3]]
     ])
     handle("change", args: ["model"])
     expect(state("subtitle").text == "3 files")
     set(model: [
-        "observedAt": 2, "openingTab": nil, "profile": true, "requestedTab": nil, "mode": 9, "bot": false,
+        "observedAt": 2, "openingTab": nil, "profile": true, "mode": 9, "bot": false,
         "tabCandidates": [["exists": true, "id": 1, "loaded": true], ["exists": true, "id": 9, "loaded": true]],
         "counts": [["id": 1, "count": 3], ["id": 9, "count": 0]]
     ])
@@ -481,7 +472,7 @@ test "a tab without a count drops the count of the tab before" {
 
 test "empty standalone clears the subtitle" {
     set(model: [
-        "observedAt": 2, "openingTab": nil, "profile": false, "requestedTab": nil, "mode": nil, "bot": false,
+        "observedAt": 2, "openingTab": nil, "profile": false, "mode": nil, "bot": false,
         "tabCandidates": [["exists": false, "id": 1, "loaded": true]],
         "counts": [["id": 1, "count": 0]]
     ])
@@ -490,7 +481,7 @@ test "empty standalone clears the subtitle" {
 }
 
 test "own peer title" {
-    set(model: ["observedAt": 2, "openingTab": nil, "profile": false, "requestedTab": nil, "own": true, "tabCandidates": []])
+    set(model: ["observedAt": 2, "openingTab": nil, "profile": false, "own": true, "tabCandidates": []])
     handle("change", args: ["model"])
     expect(state("barTitle") == "Peer.SavedMessages")
 }
@@ -666,4 +657,178 @@ test "the shared media edge belongs only to the sidebar" {
     expect(element("media-edge").exists && element("media-edge").frame.x == 0)
     set(sidePanel: false)
     expect(!element("media-edge").exists)
+}
+
+test "An asked tab shows its neighbour once and opens when it appears" {
+    set(model: ["profile": true, "observedAt": 1, "tabCandidates": [["id": -5, "exists": true, "loaded": true], ["id": -1, "exists": true, "loaded": true], ["id": 0, "exists": true, "loaded": true]], "mode": -5])
+    handle("change", args: ["model"])
+    expect(state("tabs").selected == 0)
+    set(model: ["profile": true, "observedAt": 1, "tabCandidates": [["id": -5, "exists": true, "loaded": true], ["id": -1, "exists": true, "loaded": true], ["id": 0, "exists": true, "loaded": true]], "mode": -5, "request": ["id": 1, "at": 1]])
+    handle("change", args: ["model"])
+    expect(state("tabs").selected == 2 && state("asked") == 1)
+    handle("profileTab", args: [0])
+    expect(state("tabs").selected == 0 && state("asked") == nil)
+    set(model: ["profile": true, "observedAt": 1, "tabCandidates": [["id": -5, "exists": true, "loaded": true], ["id": -1, "exists": true, "loaded": true], ["id": 0, "exists": true, "loaded": true], ["id": 1, "exists": true, "loaded": true]], "mode": -5, "request": ["id": 1, "at": 1]])
+    handle("change", args: ["model"])
+    expect(state("tabs").selected == 0)
+    set(model: ["profile": true, "observedAt": 1, "tabCandidates": [["id": -5, "exists": true, "loaded": true], ["id": -1, "exists": true, "loaded": true], ["id": 0, "exists": true, "loaded": true]], "mode": -5, "request": ["id": 1, "at": 2]])
+    handle("change", args: ["model"])
+    expect(state("tabs").selected == 2 && state("asked") == 1)
+    set(model: ["profile": true, "observedAt": 1, "tabCandidates": [["id": -5, "exists": true, "loaded": true], ["id": -1, "exists": true, "loaded": true], ["id": 0, "exists": true, "loaded": true]], "mode": 0, "request": ["id": 1, "at": 2]])
+    handle("change", args: ["model"])
+    expectEvent("reselect", count: 0)
+    set(model: ["profile": true, "observedAt": 1, "tabCandidates": [["id": -5, "exists": true, "loaded": true], ["id": -1, "exists": true, "loaded": true], ["id": 0, "exists": true, "loaded": true], ["id": 1, "exists": true, "loaded": true]], "mode": 0, "request": ["id": 1, "at": 2]])
+    handle("change", args: ["model"])
+    expect(state("tabs").selected == 3 && state("asked") == nil)
+    expectEvent("reselect", count: 0)
+}
+
+test "An asked tab waits until the tabs are loaded and replaces the opening one" {
+    set(model: ["profile": true, "observedAt": 1, "openingTab": ["id": 2, "deadline": 3], "request": ["id": 1, "at": 1], "tabCandidates": [["id": 1, "exists": true, "loaded": false]]])
+    handle("change", args: ["model"])
+    expect(state("tabs").ids == [] && state("asked") == 1)
+    set(model: ["profile": true, "observedAt": 1, "tabCandidates": [["id": 2, "exists": true, "loaded": true], ["id": 1, "exists": true, "loaded": true]], "openingTab": ["id": 2, "deadline": 3], "request": ["id": 1, "at": 1]])
+    handle("change", args: ["model"])
+    expect(state("tabs").selected == 1 && state("asked") == nil)
+    expectEvent("ready", args: [1])
+}
+
+test "An asked tab opens after the list moves the shown one" {
+    set(model: ["profile": true, "observedAt": 1, "tabCandidates": [["id": 2, "exists": true, "loaded": true]], "mode": 2])
+    handle("change", args: ["model"])
+    set(model: ["profile": true, "observedAt": 1, "tabCandidates": [["id": 2, "exists": true, "loaded": true]], "mode": 2, "request": ["id": 1, "at": 1]])
+    handle("change", args: ["model"])
+    expect(state("tabs").selected == 0 && state("asked") == 1)
+    set(model: ["profile": true, "observedAt": 1, "tabCandidates": [["id": 1, "exists": true, "loaded": true], ["id": 2, "exists": true, "loaded": true]], "mode": 2, "request": ["id": 1, "at": 1]])
+    handle("change", args: ["model"])
+    expect(state("tabs").ids == ["1", "2"] && state("asked") == nil)
+    set(tabs: [...state("tabs"), "selected": 1])
+    handle("section", args: [1])
+    expect(state("tabs").selected == 0)
+    set(tabs: [...state("tabs"), "selected": 1])
+    handle("section", args: [1])
+    expect(state("tabs").selected == 1)
+    expectCall("ui.publish", args: [["select", 2]], count: 1)
+}
+
+test "A neighbour that takes the place of the shown tab keeps the asked one waiting" {
+    set(model: ["profile": true, "observedAt": 1, "tabCandidates": [["id": 2, "exists": true, "loaded": true]], "mode": 2])
+    handle("change", args: ["model"])
+    set(model: ["profile": true, "observedAt": 1, "tabCandidates": [["id": 2, "exists": true, "loaded": true]], "mode": 2, "request": ["id": 3, "at": 2]])
+    handle("change", args: ["model"])
+    set(model: ["profile": true, "observedAt": 1, "tabCandidates": [["id": 1, "exists": true, "loaded": true], ["id": 2, "exists": true, "loaded": true], ["id": 4, "exists": true, "loaded": true]], "mode": 2, "request": ["id": 3, "at": 2]])
+    handle("change", args: ["model"])
+    expect(state("tabs").ids == ["1", "2", "4"] && state("asked") == 3)
+    set(model: ["profile": true, "observedAt": 1, "tabCandidates": [["id": 1, "exists": true, "loaded": true], ["id": 2, "exists": true, "loaded": true], ["id": 3, "exists": true, "loaded": true], ["id": 4, "exists": true, "loaded": true]], "mode": 2, "request": ["id": 3, "at": 2]])
+    handle("change", args: ["model"])
+    expect(state("tabs").selected == 2 && state("asked") == nil)
+}
+
+test "An asked tab that is listed but not available waits" {
+    set(model: ["profile": true, "observedAt": 1, "tabCandidates": [["id": 2, "exists": true, "loaded": true]], "mode": 2])
+    handle("change", args: ["model"])
+    set(model: ["profile": true, "observedAt": 1, "tabCandidates": [["id": 1, "exists": false, "loaded": true], ["id": 2, "exists": true, "loaded": true]], "mode": 2, "request": ["id": 1, "at": 1]])
+    handle("change", args: ["model"])
+    expect(state("tabs").ids == ["2"] && state("tabs").selected == 0 && state("asked") == 1)
+    set(model: ["profile": true, "observedAt": 1, "tabCandidates": [["id": 1, "exists": true, "loaded": false], ["id": 2, "exists": true, "loaded": true]], "mode": 2, "request": ["id": 1, "at": 1]])
+    handle("change", args: ["model"])
+    expect(state("tabs").ids == ["2"] && state("tabs").selected == 0 && state("asked") == 1)
+    set(model: ["profile": true, "observedAt": 1, "tabCandidates": [["id": 1, "exists": true, "loaded": true], ["id": 2, "exists": true, "loaded": true]], "mode": 2, "request": ["id": 1, "at": 1]])
+    handle("change", args: ["model"])
+    expect(state("tabs").ids == ["1", "2"] && state("tabs").selected == 0 && state("asked") == nil)
+}
+
+test "Without a tab to answer with nothing moves" {
+    set(model: ["profile": true, "observedAt": 1, "tabCandidates": [], "request": ["id": 1, "at": 1]])
+    handle("change", args: ["model"])
+    handle("profileTab", args: [0])
+    handle("section", args: [0])
+    expect(state("tabs").ids == [] && state("tabs").selected == 0)
+    expectEvent("reselect", count: 0)
+    expectEvent("page", count: 0)
+    expectCall("ui.publish", count: 0)
+    handle("escape")
+    expectCall("ui.pass", count: 1)
+}
+
+test "A swiped tab drops the asked one" {
+    set(model: ["profile": true, "observedAt": 1, "tabCandidates": [["id": -5, "exists": true, "loaded": true], ["id": 0, "exists": true, "loaded": true]], "mode": -5])
+    handle("change", args: ["model"])
+    set(model: ["profile": true, "observedAt": 1, "tabCandidates": [["id": -5, "exists": true, "loaded": true], ["id": 0, "exists": true, "loaded": true]], "mode": -5, "request": ["id": 1, "at": 1]])
+    handle("change", args: ["model"])
+    expect(state("tabs").selected == 1 && state("asked") == 1)
+    handle("section", args: [0])
+    expect(state("asked") == nil)
+    set(model: ["profile": true, "observedAt": 1, "tabCandidates": [["id": -5, "exists": true, "loaded": true], ["id": 0, "exists": true, "loaded": true]], "mode": -5, "request": ["id": 1, "at": 2]])
+    handle("change", args: ["model"])
+    expectEvent("reselect", args: [false], count: 1)
+}
+
+test "The ready page is the opening tab, the asked one's neighbour or the shown one" {
+    set(model: ["profile": true, "openingTab": ["id": 1, "deadline": 3], "tabCandidates": []])
+    handle("change", args: ["model"])
+    expectEvent("ready", count: 0)
+    set(model: ["profile": true, "observedAt": 1, "tabCandidates": [["id": -5, "exists": true, "loaded": true], ["id": -1, "exists": true, "loaded": true]], "openingTab": ["id": 1, "deadline": 3]])
+    handle("change", args: ["model"])
+    expectEvent("ready", args: [1], count: 1)
+    set(model: ["profile": true, "observedAt": 1, "tabCandidates": [["id": -5, "exists": true, "loaded": true], ["id": -1, "exists": true, "loaded": true], ["id": 0, "exists": true, "loaded": true]], "openingTab": ["id": 8, "deadline": 3], "request": ["id": 1, "at": 1]])
+    handle("change", args: ["model"])
+    expectEvent("ready", args: [0], count: 1)
+    set(model: ["profile": true, "observedAt": 1, "tabCandidates": [["id": -5, "exists": true, "loaded": true], ["id": -1, "exists": true, "loaded": true], ["id": 0, "exists": true, "loaded": true]], "mode": -1])
+    handle("change", args: ["model"])
+    handle("change", args: ["model"])
+    expectEvent("ready", args: [-1], count: 1)
+}
+
+test "Without an opening or a shown tab the first page is ready" {
+    set(model: ["profile": true, "observedAt": 1, "tabCandidates": [["id": -5, "exists": true, "loaded": true], ["id": -1, "exists": true, "loaded": true]]])
+    handle("change", args: ["model"])
+    expectEvent("ready", args: [-5], count: 1)
+    set(model: ["profile": true, "observedAt": 1, "tabCandidates": []])
+    handle("change", args: ["model"])
+    expectEvent("ready", args: [nil], count: 1)
+}
+
+test "A second click and a new page move the profile" {
+    set(model: ["profile": true, "observedAt": 1, "tabCandidates": [["id": 1, "exists": true, "loaded": true], ["id": -5, "exists": true, "loaded": true]], "mode": 1])
+    handle("change", args: ["model"])
+    expectEvent("page", args: [false, false], count: 1)
+    handle("profileTab", args: [0])
+    expectEvent("reselect", args: [true], count: 1)
+    handle("profileTab", args: [1])
+    handle("profileTab", args: [7])
+    handle("profileTab", args: [-1])
+    expect(state("tabs").selected == 1)
+    expectEvent("reselect", count: 1)
+    set(model: ["profile": true, "observedAt": 1, "tabCandidates": [["id": 1, "exists": true, "loaded": true], ["id": -5, "exists": true, "loaded": true]], "mode": -5])
+    handle("change", args: ["model"])
+    expectEvent("page", args: [true, true], count: 1)
+    set(model: ["profile": true, "observedAt": 1, "tabCandidates": [["id": -5, "exists": true, "loaded": true]], "mode": 1])
+    handle("change", args: ["model"])
+    set(model: ["profile": true, "observedAt": 1, "tabCandidates": [["id": -5, "exists": true, "loaded": true]], "mode": -5])
+    handle("change", args: ["model"])
+    expectEvent("page", args: [true, false], count: 1)
+    set(model: ["profile": true, "observedAt": 1, "tabCandidates": [["id": -5, "exists": true, "loaded": true]]])
+    handle("change", args: ["model"])
+    expectEvent("page", args: [false, false], count: 2)
+}
+
+test "Escape clears the selection before the search and the story" {
+    set(model: ["profile": true, "observedAt": 1, "tabCandidates": [["id": -6, "exists": true, "loaded": true], ["id": 1, "exists": true, "loaded": true]], "mode": -6, "selected": 1, "searching": true])
+    handle("change", args: ["model"])
+    handle("escape")
+    expectCall("ui.publish", args: [["toggleSelection"]], count: 1)
+    set(model: ["profile": true, "observedAt": 1, "tabCandidates": [["id": -6, "exists": true, "loaded": true], ["id": 1, "exists": true, "loaded": true]], "mode": -6, "searching": true])
+    handle("change", args: ["model"])
+    handle("escape")
+    expectCall("ui.publish", args: [["toggleSearch"]], count: 1)
+    set(model: ["profile": true, "observedAt": 1, "tabCandidates": [["id": -6, "exists": true, "loaded": true], ["id": 1, "exists": true, "loaded": true]], "mode": -6])
+    handle("change", args: ["model"])
+    handle("escape")
+    expectEvent("storyEscape", count: 1)
+    expectCall("ui.pass", count: 0)
+    set(model: ["profile": true, "observedAt": 1, "tabCandidates": [["id": -6, "exists": true, "loaded": true], ["id": 1, "exists": true, "loaded": true]], "mode": 1])
+    handle("change", args: ["model"])
+    handle("escape")
+    expectCall("ui.pass", count: 1)
 }

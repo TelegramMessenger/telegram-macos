@@ -850,6 +850,7 @@ async func waitInHeader(index, work) {
 on togglePhone() { phoneVisible = !phoneVisible }
 on willDisappear() { phoneVisible = false }
 on rowPress(index, kind, card) { await pagePressRow(index, kind, card) }
+on link(url) { ui.publish(["openLink", url]) }
 
 async func pagePressRow(index, kind, card) {
     let work = await ui.request(["rowPress", index, kind, card])
