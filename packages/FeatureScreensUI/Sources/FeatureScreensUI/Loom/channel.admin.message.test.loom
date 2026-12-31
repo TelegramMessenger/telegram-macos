@@ -16,3 +16,10 @@ test "adding a member keeps its own bot, kicked and generic messages" {
     expect(memberError("generic") == "An error occurred, please try again later.")
     expect(memberError("restricted") == "Sorry, you can't add this user to channels.")
 }
+
+test "Swift asks for a message with one event" {
+    handle("describe", args: [["rights": ["inviteUsers"], "group": true]])
+    expect(state("message") == "Invite Users via Link")
+    handle("describe", args: [["error": "bot"]])
+    expect(state("message") == "Bots can only be added to channels as admins.")
+}
