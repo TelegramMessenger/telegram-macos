@@ -888,6 +888,7 @@ test "member controls follow the call palette" {
 }
 
 test "message rows match the legacy author truncation and inline author spans" {
+    set(call: ["emojiFrames": ["5": "reaction"]])
     expect(dotted("", 30) == "")
     expect(dotted("Ada", 30) == "Ada")
     expect(dotted("abcdefghijklmnopqrstuvwxyz0123", 30) == "abcdefghijklmnopqrstuvwxyz0123")
@@ -898,7 +899,7 @@ test "message rows match the legacy author truncation and inline author spans" {
     expect(messageRow(["id": "1", "authorName": "Ada", "isReaction": false, "text": "hi", "entities": [["type": "italic", "offset": 0, "length": 2]]]).spans == [["text": "Ada ", "weight": "medium"], ["text": "hi", "italic": true]])
     expect(!messageRow(["id": "2", "authorName": "abcdefghijklmnopqrstuvwxyz01234", "isReaction": true, "text": "x", "entities": [["type": "customEmoji", "offset": 0, "length": 1, "fileId": "5"]]]).inlineAuthor)
     expect(messageRow(["id": "2", "authorName": "abcdefghijklmnopqrstuvwxyz01234", "isReaction": true, "text": "x", "entities": [["type": "customEmoji", "offset": 0, "length": 1, "fileId": "5"]]]).authorName == "abcdefghijklmnopqrstuvwxyz0...")
-    expect(messageRow(["id": "2", "authorName": "abcdefghijklmnopqrstuvwxyz01234", "isReaction": true, "text": "x", "entities": [["type": "customEmoji", "offset": 0, "length": 1, "fileId": "5"]]]).spans == [["text": "x", "emoji": "5"]])
+    expect(messageRow(["id": "2", "authorName": "abcdefghijklmnopqrstuvwxyz01234", "isReaction": true, "text": "x", "entities": [["type": "customEmoji", "offset": 0, "length": 1, "fileId": "5"]]]).spans == [["text": "x", "emoji": "frames:reaction:still:end=last:keep:play=2-0:rate=30:tint"]])
     expect(!messageRow(["id": "3", "authorName": "", "isReaction": false, "text": "", "entities": []]).inlineAuthor)
     expect(messageRow(["id": "3", "authorName": "", "isReaction": false, "text": "", "entities": []]).spans == [])
     expect(speakerName("abcdefghijklmnopqrstuvwxyz") == "abcdefghijklmnopqrstuvwxy")
@@ -2806,6 +2807,13 @@ test "appending a call message keeps playback separate for every copy of the sam
     expect(messageRows(data.messages)[0].spans[1].emoji == "frames:builtin:still:end=last:keep:play=6-0:rate=30:tint")
     expect(messageRows(data.messages)[0].spans[2].emoji == "frames:builtin:still:end=last:keep:play=6-1:rate=30:tint")
     expect(messageRows(data.messages)[1].spans[0].emoji == "frames:builtin:once:end=last:keep:play=7-0:rate=30:tint")
+}
+
+test "the message viewport reserves the inserted row before geometry catches up" {
+    expect(messageViewportHeight(145, nil, 2) == 145)
+    expect(messageViewportHeight(145, 80, 3) == 120)
+    expect(messageViewportHeight(145, 138, 3) == 138)
+    expect(messageViewportHeight(145, 120, 4) == 145)
 }
 
 test "call reaction flights use the first frame and builtin bursts return to it" {

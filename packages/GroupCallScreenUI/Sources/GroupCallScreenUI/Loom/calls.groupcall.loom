@@ -1700,10 +1700,15 @@ func messageRow(m) {
 
 func messageRows(messages) = map(messages, m => messageRow(m))
 
+let messageRowMinimumHeight = 30
+let messageRowSpacing = 10
+func messageViewportHeight(maxHeight, measuredHeight, rows) =
+    min(maxHeight, max(measuredHeight ?? maxHeight, rows * (messageRowMinimumHeight + messageRowSpacing)))
+
 component MessagesList(maxHeight) {
     if count(data.messages) > 0 {
         ScrollView(anchor: .bottom) {
-            VStack(spacing: 10, alignment: .center) {
+            VStack(spacing: messageRowSpacing, alignment: .center) {
                 for m in messageRows(data.messages) key m.id {
                     CallPanel(kind: "message") { HStack(spacing: 8, alignment: .center) {
                         if m.avatar != "" {
@@ -1724,14 +1729,14 @@ component MessagesList(maxHeight) {
                                 Label(m.text, tone: "onColor").frame(maxWidth: 240).id("message-text-" + m.id)
                             }
                         }
-                    }.padding(leading: 2, trailing: 8, top: 2, bottom: 2).frame(minHeight: 30) }
+                    }.padding(leading: 2, trailing: 8, top: 2, bottom: 2).frame(minHeight: messageRowMinimumHeight) }
                         .transition("scale").animation(duration: 0.2, curve: "easeOut")
                         .onTap { emit("peerMenu", m.authorId) }
                         .onMenu { emit("peerMenu", m.authorId) }
                         .id("message-" + m.id)
                 }
-            }.padding(v: 5).fillWidth().geometry($messagesBox).id("messages-list")
-        }.frame(width: 360, height: min(maxHeight, messagesBox.height ?? maxHeight)).id("message-scroll")
+            }.padding(v: messageRowSpacing / 2).fillWidth().geometry($messagesBox).id("messages-list")
+        }.frame(width: 360, height: messageViewportHeight(maxHeight, messagesBox.height, count(data.messages))).id("message-scroll")
     }
 }
 
