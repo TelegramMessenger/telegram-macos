@@ -2,8 +2,8 @@ use loom_bridge::{LoomBridgeAnswer, bytes, find, keep};
 use std::fs::{File, OpenOptions};
 use std::sync::Mutex;
 use telegram_zip_archive::{
-    Entry, Error, Limits, Writer, crc32 as zip_crc32, directory as zip_directory,
-    payload_range_from_header, store as zip_store,
+    Entry, Error, Limits, Writer, directory as zip_directory, payload_range_from_header,
+    store as zip_store,
 };
 
 const MAXIMUM_THREADS: usize = 4;
@@ -30,15 +30,6 @@ fn error_code(error: Error) -> u8 {
         Error::SizeLimit => 1,
         _ => 2,
     }
-}
-
-pub fn crc32(seed: u64, input: &[u8], out: &mut [u8]) -> bool {
-    if out.len() < 4 {
-        return false;
-    }
-    let value = zip_crc32(seed as u32, input);
-    out[..4].copy_from_slice(&value.to_le_bytes());
-    true
 }
 
 pub fn store(limit: u64, input: &[u8]) -> LoomBridgeAnswer {
@@ -243,11 +234,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn crc_and_invalid_inputs_are_checked() {
-        let mut out = [0u8; 4];
-        assert!(crc32(0, b"123456789", &mut out));
-        assert_eq!(u32::from_le_bytes(out), 0xcbf4_3926);
-        assert!(!crc32(0, b"123", &mut [0; 2]));
+    fn invalid_inputs_are_checked() {
         assert!(!payload_range(0, &[0; 4], &mut [0; 16]));
         assert!(!writer_begin(0, &[0; 2], &mut [0; 1]));
     }

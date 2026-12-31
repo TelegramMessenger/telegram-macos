@@ -1,6 +1,7 @@
 import Foundation; import PlatformServices
 import Colors
 import SwiftSignalKit
+import LoomApp
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -104,7 +105,7 @@ public final class ScreenSections {
         guard let document = try? LoomScreenSource.bundled(id: "ui.section-lifecycle", bundle: .module).bundledDocument() else { preconditionFailure("Missing section lifecycle") }
         return document
     }()
-    private let plan = LoomRule(document: ScreenSections.document, trust: .app)
+    private let plan = Rules(document: ScreenSections.document, trust: .app)
     private let readiness = MetaDisposable()
     private let reuse: Bool
     private var insets = NSEdgeInsets()
@@ -211,7 +212,6 @@ enum LoomSectionsAppearance { case hidden, appearing(Bool), visible }
 
 extension LoomScreenController {
     var sectionsSlot: String? { meta["sections"]?.asString }
-    private var sectionsBottom: CGFloat { max(0, meta["sectionsBottom"]?.asString.flatMap(slotValue)?.asDouble ?? 0) }
     private var sectionsValue: Value? { sectionsSlot.flatMap(slotValue) }
     private var sectionsSpec: LoomSectionsSpec? { LoomSectionsSpec.parse(sectionsValue) }
     var hostsSections: Bool { sectionsSlot != nil && (!sectionControllers.isEmpty || sectionControllerProvider != nil) }
@@ -233,7 +233,7 @@ extension LoomScreenController {
 
     func sectionsFrame(_ size: NSSize) -> NSRect {
         let top = contentBarFrame(size)?.maxY ?? 0
-        let frame = NSRect(x: 0, y: top, width: size.width, height: max(0, size.height - top - sectionsBottom))
+        let frame = NSRect(x: 0, y: top, width: size.width, height: max(0, size.height - top - max(0, meta["sectionsBottom"]?.asString.flatMap(slotValue)?.asDouble ?? 0)))
         return contentSectionsBar?.content?.contentFrame(frame) ?? frame
     }
 

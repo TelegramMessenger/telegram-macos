@@ -8,10 +8,10 @@ public struct ChatHeaderScene {
     public let view: LoomView
     public let sources: ChatHeaderSceneSources
     public let viewport: () -> NSRect
-    public let popup: (LoomSplitSlot) -> Void
+    public let popup: (any LoomPageView) -> Void
     public let plugin: (LoomViewSlot?) -> Void
 
-    public init(view: LoomView, sources: ChatHeaderSceneSources, viewport: @escaping () -> NSRect, popup: @escaping (LoomSplitSlot) -> Void, plugin: @escaping (LoomViewSlot?) -> Void) {
+    public init(view: LoomView, sources: ChatHeaderSceneSources, viewport: @escaping () -> NSRect, popup: @escaping (any LoomPageView) -> Void, plugin: @escaping (LoomViewSlot?) -> Void) {
         self.view = view
         self.sources = sources
         self.viewport = viewport

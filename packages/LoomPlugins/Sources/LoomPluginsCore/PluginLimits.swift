@@ -1,6 +1,6 @@
 import Foundation
 import LoomAssetWire
-import LoomCore
+import LoomApp
 import LoomModelPayload
 
 public struct LoomPluginBudget: Equatable {

@@ -504,33 +504,41 @@ final class LinuxPasskeysTests: XCTestCase {
     }
 
     func testTakesItsNotificationAwayAlsoWhenItIsShownLate() {
-        let server = NotificationServer(), center = DesktopNotificationCenter(bus: server, isolate: { $0() }, deliver: { $0() })
-        func show(_ notice: String?) { LinuxPasskeys.show(notice, title: "Passkey", on: center) }
+        let notifications = NotificationSpy()
+        func show(_ notice: String?) { LinuxPasskeys.show(notice, title: "Passkey", on: notifications) }
         show("Insert")
-        server.answer?(7)
         show("Touch")
-        server.answer?(7)
-        XCTAssertEqual(server.shown, ["0 Passkey Insert", "7 Passkey Touch"])
-        XCTAssertEqual(server.closed, [])
+        XCTAssertEqual(notifications.posted.map { "\($0.identifier) \($0.title) \($0.body) \($0.hasActionButton)" }, [
+            "passkey Passkey Insert false",
+            "passkey Passkey Touch false",
+        ])
+        XCTAssertEqual(notifications.removedPending, [])
+        XCTAssertEqual(notifications.removedDelivered, [])
         show(nil)
-        XCTAssertEqual(server.closed, [7])
+        XCTAssertEqual(notifications.removedPending, [["passkey"]])
+        XCTAssertEqual(notifications.removedDelivered, [["passkey"]])
         show("Touch")
         show(nil)
-        server.answer?(8)
-        XCTAssertEqual(server.closed, [7, 8])
+        XCTAssertEqual(notifications.posted.count, 3)
+        XCTAssertEqual(notifications.removedPending, [["passkey"], ["passkey"]])
+        XCTAssertEqual(notifications.removedDelivered, [["passkey"], ["passkey"]])
     }
 
-    private final class NotificationServer: DesktopNotificationBus {
-        var shown: [String] = []
-        var closed: [UInt32] = []
-        var answer: ((UInt32?) -> Void)?
-        func observe(_ handler: @escaping (DesktopNotificationSignal) -> Void) -> PlatformObservation { PlatformBlockObservation {} }
-        func capabilities(_ reply: @escaping ([String]?) -> Void) { reply(["body"]) }
-        func close(id: UInt32) { closed.append(id) }
-        func notify(_ call: DesktopNotificationCall, replaces: UInt32, reply: @escaping (UInt32?) -> Void) {
-            shown.append("\(replaces) \(call.summary) \(call.body)")
-            answer = reply
-        }
+    private final class NotificationSpy: PlatformNotifications {
+        var isSupported: Bool { true }
+        weak var delegate: PlatformNotificationsDelegate?
+        var posted: [PlatformNotificationRequest] = []
+        var removedPending: [[String]] = []
+        var removedDelivered: [[String]] = []
+        func setCategories(_ categories: [PlatformNotificationCategory]) {}
+        func requestAuthorization(_ completion: @escaping (Bool) -> Void) { completion(true) }
+        func authorizationStatus(_ completion: @escaping (PlatformNotificationAuthorization) -> Void) { completion(.authorized) }
+        func soundsEnabled(_ completion: @escaping (Bool) -> Void) { completion(true) }
+        func post(_ request: PlatformNotificationRequest, completion: ((Error?) -> Void)?) { posted.append(request); completion?(nil) }
+        func delivered(_ completion: @escaping ([PlatformDeliveredNotification]) -> Void) { completion([]) }
+        func pending(_ completion: @escaping ([PlatformDeliveredNotification]) -> Void) { completion([]) }
+        func removeDelivered(identifiers: [String]) { removedDelivered.append(identifiers) }
+        func removePending(identifiers: [String]) { removedPending.append(identifiers) }
     }
 }
 #endif

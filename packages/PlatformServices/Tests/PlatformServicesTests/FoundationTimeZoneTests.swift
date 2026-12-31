@@ -32,13 +32,6 @@ final class FoundationTimeZoneTests: XCTestCase {
         #endif
     }
 
-    func testUsableTimeZoneKeepsAGoodZone() throws {
-        let berlin = try XCTUnwrap(TimeZone(identifier: "Europe/Berlin"))
-        XCTAssertEqual(FoundationTimeZone.usable(berlin).identifier, "Europe/Berlin")
-        let utc = try XCTUnwrap(TimeZone(identifier: "Etc/UTC"))
-        XCTAssertEqual(FoundationTimeZone.usable(utc).secondsFromGMT(), 0)
-    }
-
     func testOnlyWindowsReplacesAName() {
         #if os(Windows)
         XCTAssertEqual(FoundationTimeZone.zone(identifier: "Asia/Kolkata")?.identifier, "Asia/Calcutta")

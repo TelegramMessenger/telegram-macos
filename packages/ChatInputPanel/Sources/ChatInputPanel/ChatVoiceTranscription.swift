@@ -11,7 +11,7 @@ import OnDeviceSpeech
 import MediaRecorder
 import TelegramCore
 import TelegramContext
-import LoomCore; import PlatformServices
+import LoomApp; import PlatformServices
 import Localization
 
 private func logComposer(_ text: @autoclosure () -> String) {

@@ -2,7 +2,7 @@ import Foundation
 import LoomAppsCore
 import LoomCompilerXPC
 import LoomTelegramAPI
-import LoomUI
+import LoomApp
 
 public struct LoomAppCompileFailure: Error, Equatable {
     public let message: String
@@ -54,10 +54,10 @@ public struct LoomAppsHooks {
         }
         do {
             let document = try LoomCompilerClient.shared.compilePlugin(source, sourceID: sourceID, modules: { path, _ in
-                throw LoomCompilation.Failure(message: "A Loom app is one file, so it can't import \(path).")
+                throw LoomCompilationFailure(message: "A Loom app is one file, so it can't import \(path).")
             })
             return .success(document.encoded())
-        } catch let failure as LoomCompilation.Failure {
+        } catch let failure as LoomCompilationFailure {
             return .failure(LoomAppCompileFailure(message: failure.message, line: failure.line, column: failure.column))
         } catch {
             return .failure(LoomAppCompileFailure(message: String(describing: error)))

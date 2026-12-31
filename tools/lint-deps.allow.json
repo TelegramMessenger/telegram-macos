@@ -487,7 +487,6 @@
   "PlatformServices -> PlatformWindowsPathsNative": "PlatformFiles.swift imports it inside #if os(Windows), which the lint does not read",
   "PlatformWindows -> PlatformWindowsPathsNative": "WindowsLongPaths.swift imports it inside #if os(Windows), which the lint does not read",
   "PlatformWindows -> PlatformWindowsTextNative": "WindowsSystemTextHost.swift imports it inside #if os(Windows), which the lint does not read",
-  "PlatformWindows -> CWinHTTP": "WindowsSystemProxy.swift imports it inside #if os(Windows), which the lint does not read",
   "PlatformDocumentMac -> BoundedMemory": "The pixels of a lifted subject leave their surface through the bounds-checked copy of BoundedMemory",
   "WidgetRenderXPC -> PlatformMac": "The widget client shows its frames in the platform layer's still layers (#966)",
   "MacPixels -> BoundedMemory": "Wraps surface and heap bytes in bitmaps and images without unsafe code",

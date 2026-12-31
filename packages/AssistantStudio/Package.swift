@@ -11,7 +11,6 @@ let toolsGallery: [Target.Dependency] = portableOnly ? [.product(name: "LoomTool
 let windowsStack: LinkerSetting = .unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))
 let studioValues: [Target.Dependency] = [
     .product(name: "LoomApp", package: "Loom"),
-    .product(name: "LoomCore", package: "Loom"),
     .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI")
 ]
 
@@ -20,17 +19,18 @@ let studioCore: Target = .target(name: "StudioCore", dependencies: [
     .product(name: "LoomAssetWire", package: "Loom"),
     .product(name: "LoomCompiler", package: "Loom"),
     .product(name: "LoomModelPayload", package: "Loom"),
-    .product(name: "LoomUI", package: "Loom"),
     .product(name: "PlatformServices", package: "PlatformServices"),
     .product(name: "TelegramRust", package: "TelegramRust")
 ] + studioValues, resources: [.copy("StudioResources")])
 
 let studioCoreTests: Target = .testTarget(name: "StudioCoreTests", dependencies: [
+    .product(name: "LoomCore", package: "Loom"),
     "StudioCore"
 ] + studioValues, linkerSettings: [windowsStack])
 
 let studioStack: [Target.Dependency] = [
     .product(name: "LoomCompiler", package: "Loom"),
+    .product(name: "LoomCore", package: "Loom"),
     .product(name: "LoomUI", package: "Loom"),
     .product(name: "LoomTools", package: "Loom"),
     .product(name: "LoomPlugins", package: "LoomPlugins"),

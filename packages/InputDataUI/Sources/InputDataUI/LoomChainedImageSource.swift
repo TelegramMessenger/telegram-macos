@@ -1,6 +1,7 @@
 import Foundation
 import LoomApp; import LoomCore
-import LoomUI
+@_exported import protocol LoomUI.LoomImageSource
+import protocol LoomUI.LoomInlineMedia
 import TelegramUtils
 
 public final class LoomChainedImageSource: LoomLayeredImageSource {
@@ -24,7 +25,7 @@ public final class LoomChainedImageSource: LoomLayeredImageSource {
     private let localSize: (String, CGFloat) -> CGSize?
     private let loadLocal: Load
 
-    public init(_ names: Names, fallback: LoomImageSource?, forwardsInlineMedia: Bool = true, localTransforms: @escaping (String) -> Bool = { _ in false }, localSize: @escaping (String, CGFloat) -> CGSize? = { _, _ in nil }, load: @escaping Load) {
+    public init(_ names: Names, fallback: LoomImageSource? = nil, forwardsInlineMedia: Bool = true, localTransforms: @escaping (String) -> Bool = { _ in false }, localSize: @escaping (String, CGFloat) -> CGSize? = { _, _ in nil }, load: @escaping Load) {
         self.localSize = localSize
         (self.names, self.fallback, self.forwardsInlineMedia, self.localTransforms, self.loadLocal) = (names, fallback, forwardsInlineMedia, localTransforms, load)
     }

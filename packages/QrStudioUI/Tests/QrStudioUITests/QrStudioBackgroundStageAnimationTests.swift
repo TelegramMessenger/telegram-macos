@@ -1,5 +1,5 @@
+import Dispatch
 import Foundation
-import LoomCore
 import XCTest
 @testable import QrStudioUI
 
@@ -7,10 +7,10 @@ extension QrStudioBackgroundStageTests {
     func testStageUsesOneAbsoluteStartTime() throws {
         let (stage, compositor, factory) = fixture()
         update(stage, 1)
-        let before = LoomTraceClock.uptime()
+        let before = Double(DispatchTime.now().uptimeNanoseconds) / 1_000_000_000
         XCTAssertGreaterThan(before, 1)
         update(stage, 2)
-        let after = LoomTraceClock.uptime()
+        let after = Double(DispatchTime.now().uptimeNanoseconds) / 1_000_000_000
         let mask = try XCTUnwrap(factory.items[1].layer.mask)
         let key: String
         if #available(macOS 10.14, *) { key = "reveal.endPoint" }

@@ -1,5 +1,5 @@
 import XCTest
-import LoomCore
+import LoomApp
 import TelegramCore
 @testable import StoriesUI
 

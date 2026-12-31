@@ -2,7 +2,6 @@ import Foundation
 import LoomAssetClient
 import LoomAssetWire
 import LoomApp
-import LoomUI
 import PlatformServices
 
 public struct LoomPluginMetadataPending: Error, LocalizedError {
@@ -88,7 +87,7 @@ public enum LoomPluginMetadata {
             do {
                 value = try request(bytes, service: parse)
                 prepared.store(.success(value), for: bytes)
-            } catch let error as LoomCompilation.Failure where error.transient {
+            } catch let error as LoomCompilationFailure where error.transient {
                 throw error
             } catch {
                 prepared.store(.failure(.malformed), for: bytes)
@@ -130,7 +129,7 @@ public enum LoomPluginMetadata {
             for input in missing {
                 do {
                     prepared.store(.success(try request(input, service: service)), for: input)
-                } catch let error as LoomCompilation.Failure where error.transient {
+                } catch let error as LoomCompilationFailure where error.transient {
                     failure = error
                     break
                 } catch {
@@ -145,7 +144,7 @@ public enum LoomPluginMetadata {
         do {
             return try service(bytes)
         } catch let error as LoomAssetClient.Failure where error != .malformed {
-            throw LoomCompilation.Failure(message: "Loom asset service is temporarily unavailable", transient: true)
+            throw LoomCompilationFailure(message: "Loom asset service is temporarily unavailable", transient: true)
         }
     }
 
@@ -162,7 +161,7 @@ public enum LoomPluginMetadata {
         guard let data = try? read(url, upTo: limit) else { return nil }
         do {
             return try decode(type, from: data)
-        } catch let error as LoomCompilation.Failure where error.transient {
+        } catch let error as LoomCompilationFailure where error.transient {
             throw error
         } catch {
             return nil

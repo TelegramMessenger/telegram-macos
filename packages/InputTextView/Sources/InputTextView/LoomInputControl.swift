@@ -180,7 +180,7 @@ public final class LoomInputControl: LoomSecretInput, LoomMutableTextInput, Loom
     public var onSubmit: ((String) -> Void)?
     public var allowsTextMutation: (() -> Bool)?
 
-    private var textMutationAllowed: Bool { allowsTextMutation?() ?? !isLocked }
+    private var textMutationAllowed: Bool { !isLocked && (allowsTextMutation?() ?? true) }
 
     public var nativeHost: LoomHost { container }
 
@@ -428,7 +428,8 @@ public final class LoomInputControl: LoomSecretInput, LoomMutableTextInput, Loom
         prefix = editing.prefixLength == 0 ? "" : style.prefix
         let secret = !style.secretField.isEmpty
         isSecret = secret
-        isLocked = secret && style.disabled
+        let guarded = secret || allowsTextMutation != nil
+        isLocked = guarded && style.disabled
         container.setAccessibilitySubrole(secret ? .secureTextField : nil)
         if !secret { value = style.text }
         let ink = loomTheme.color(element.effectiveForeground, default: "text")
@@ -459,9 +460,7 @@ public final class LoomInputControl: LoomSecretInput, LoomMutableTextInput, Loom
             lineCap = cap
             if let cap { native?.maximumHeight = max(34, cap + 2) }
         }
-        if secret || allowsTextMutation != nil {
-            native?.isEditable = textMutationAllowed
-        }
+        if guarded { native?.isEditable = textMutationAllowed }
         let custom = LoomInputControl.fieldStyle(style, theme: loomTheme)
         if paletteKey == nil || paletteKey?.text != key.text || paletteKey?.card != key.card || editingColorsChanged || custom != fieldStyle {
             paletteKey = key

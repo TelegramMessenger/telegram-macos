@@ -1,7 +1,6 @@
 import Colors; import Foundation
 import InputDataUI
 import LoomApp
-import LoomTelegram
 import TelegramRust
 
 struct QrStudioExportScene {
@@ -24,16 +23,6 @@ func qrStudioTinted(_ image: LoomPixelImage, color: PlatformColor) -> LoomPixelI
     return drawing.image()
 }
 
-private struct QrStudioExportSprite: LoomEncodableRecord {
-    let id: Int
-    let image: String
-    let x: Double
-    let y: Double
-    let side: Double
-    let angle: Double
-    let veil: String
-}
-
 func qrStudioExportImage(_ scene: QrStudioExportScene, canvas: QrStudioExportCanvas) -> LoomPixelImage? {
     let size = canvas.size
     let pixel = canvas.pixelSize
@@ -42,7 +31,7 @@ func qrStudioExportImage(_ scene: QrStudioExportScene, canvas: QrStudioExportCan
     let motion = LoomMotionPlan("qr.motion", bundle: .module)
 
     var images: [String: LoomPixelImage] = ["card": scene.card]
-    var sprites: [QrStudioExportSprite] = []
+    var sprites: [LoomApp.Value] = []
     var fill = "#000000"
     var backdrop = CGRect(origin: .zero, size: size)
 
@@ -50,8 +39,12 @@ func qrStudioExportImage(_ scene: QrStudioExportScene, canvas: QrStudioExportCan
         guard let picture = images[key] ?? image() else { return }
         images[key] = picture
         let side = sprite.scale
-        sprites.append(QrStudioExportSprite(id: sprites.count, image: key, x: sprite.x - side * 0.5, y: sprite.y - side * 0.5, side: side, angle: sprite.degrees,
-                                            veil: String(format: "#FFFFFF%02X", Int((Double(sprite.opacity) * 255.0).rounded()))))
+        sprites.append(.record([
+            "id": .int(sprites.count), "image": .string(key),
+            "x": .double(sprite.x - side * 0.5), "y": .double(sprite.y - side * 0.5),
+            "side": .double(side), "angle": .double(sprite.degrees),
+            "veil": .string(String(format: "#FFFFFF%02X", Int((Double(sprite.opacity) * 255.0).rounded()))),
+        ]))
     }
 
     func mesh(_ colors: [QrStudioColor]) {
@@ -81,7 +74,7 @@ func qrStudioExportImage(_ scene: QrStudioExportScene, canvas: QrStudioExportCan
         "backdrop": .string(images["backdrop"] == nil ? "" : "backdrop"),
         "backdropX": .double(Double(backdrop.minX)), "backdropY": .double(Double(backdrop.minY)),
         "backdropWidth": .double(Double(backdrop.width)), "backdropHeight": .double(Double(backdrop.height)),
-        "sprites": sprites.loomValue,
+        "sprites": .list(sprites),
         "cardX": .double(card.x), "cardY": .double(card.y),
         "cardWidth": .double(card.width), "cardHeight": .double(card.height),
         "shadowRadius": .double(11.0 * k), "shadowOpacity": .double(0.08),

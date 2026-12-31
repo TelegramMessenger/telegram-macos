@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 
 public struct LoomMenuItem: Equatable {
     public let title: String, reply: Value
@@ -91,11 +91,7 @@ public struct LoomMenuSlider: Equatable {
     }
 
     public var record: Value {
-        var fields: [String: Value] = [
-            "min": .double(min),
-            "max": .double(max),
-            "value": .double(value),
-        ]
+        var fields: [String: Value] = ["min": .double(min), "max": .double(max), "value": .double(value)]
         if let mid { fields["mid"] = .double(mid) }
         return .record(LoomRecord(fields))
     }

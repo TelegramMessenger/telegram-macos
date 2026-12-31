@@ -1,6 +1,8 @@
 import Foundation
+import LoomApp
 import LoomCore
 import LoomUI
+@_exported import class LoomUI.ContextMenuItem
 import PlatformServices; import Colors
 import TelegramTheme
 import ColorPalette
@@ -62,7 +64,7 @@ public final class LoomMenuHost: ContextMenuSource {
     private struct Key: Hashable { let id: String, bundle: ObjectIdentifier }
 
     private static var screens: [Key: LoomEmbeddedScreen] = [:]
-    private static var readers: [Key: LoomRule] = [:]
+    private static var readers: [Key: Rules] = [:]
     private static var palette: (colors: ColorPalette, context: LoomUIContext)?
 
     @discardableResult
@@ -95,8 +97,7 @@ public final class LoomMenuHost: ContextMenuSource {
     @discardableResult
     public static func show(_ id: String, bundle: Bundle, data: [String: Value], event: PlatformInputEvent, for anchor: PlatformHost, account: AnyObject? = nil, options: Options = Options(), pick: @escaping (String) -> Void) -> Bool {
         show(id, bundle: bundle, data: .record(LoomRecord(data)), event: event, for: anchor, account: account, options: options) { _, args in
-            guard let id = args.first?.asString else { return }
-            pick(id)
+            if let id = args.first?.asString { pick(id) }
         }
     }
 
@@ -175,7 +176,6 @@ public final class LoomMenuHost: ContextMenuSource {
         let title = fields["title"]?.text ?? "", id = fields["id"] ?? .null
         let shortcut = fields["key"]?.asString ?? ""
         let key = ContextMenuItem.KeyEquiavalent(rawValue: shortcut) ?? .none
-        let wrap = fields["wrap"]?.asInt ?? 0
         let subtitle = fields["subtitle"]?.asString
         let titleSpans = subtitle == nil ? nil : rows("ui.menu", bundle: .module, data: .record(fields), handler: "subtitleTitle")
         let shown = titleSpans.map(LoomSpans.plainText) ?? title
@@ -183,7 +183,7 @@ public final class LoomMenuHost: ContextMenuSource {
         let display = fields.filter { !itemKeys.contains($0.key) && $0.value != .null }
         let state: ContextMenuItem.State? = fields["checked"]?.isTruthy == true ? .on : nil
         let removeTail = (fields["tail"].map { $0 == .null || $0.isTruthy } ?? true) && subtitle == nil
-        let width = wrap > 0 ? CGFloat(wrap) : nil
+        let width = fields["wrap"]?.asInt.flatMap { $0 > 0 ? CGFloat($0) : nil }
         let locked = fields["lock"]?.isTruthy == true, destructive = fields["destructive"]?.isTruthy == true
         let icon = fields["icon"]?.asString
         let item: ContextMenuItem = display.isEmpty && images == nil
@@ -211,14 +211,14 @@ public final class LoomMenuHost: ContextMenuSource {
 
     static let itemKeys: Set<String> = ["title", "id", "destructive", "icon", "key", "wrap", "tail", "subtitle", "checked", "enabled", "lock", "items", "separator", "custom", "full", "loadMore", "betterInside", "omitEmpty"]
 
-    private static func runtime(_ id: String, bundle: Bundle) -> LoomRule? {
+    private static func runtime(_ id: String, bundle: Bundle) -> Rules? {
         let key = Key(id: id, bundle: ObjectIdentifier(bundle))
         #if !DEBUG
         if let runtime = readers[key] { return runtime }
         #endif
         guard let latest = try? LoomScreenSource.bundled(id: id, bundle: bundle).bundledDocument() else { return nil }
         if let runtime = readers[key], runtime.document == latest { return runtime }
-        let runtime = LoomRule(document: latest, environment: LoomStrings.shared, trust: .app)
+        let runtime = Rules(document: latest, environment: LoomStrings.shared, trust: .app)
         readers[key] = runtime
         return runtime
     }

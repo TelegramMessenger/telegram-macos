@@ -86,11 +86,9 @@ public enum QuickPreviewPlayback {
             default: break
             }
         }
-        let style: InputDataUI.LoomModalStyle
+        var style: InputDataUI.LoomModalStyle = .sheet
         if let anchor = initial.anchor, let content = window.contentHost {
             style = .scale(from: scaleSource(of: anchor, in: content))
-        } else {
-            style = .sheet
         }
         LoomModals.controllers(in: window).reversed().lazy.compactMap { $0 as? LoomScreenModal }.first { $0.screen.screenId == screen.screenId }?.close()
         let responder = window.focusTarget
@@ -148,16 +146,11 @@ public enum QuickPreviewPlayback {
         func stop() { window?.removeAllHandlers(for: self) }
 
         func finish(scaleToTarget: Bool) {
-            guard scaleToTarget, let releaseRect, let modal, let root = modal.screen.loomView,
-                  let name = preview?.activeArtwork, let artwork = root.element(id: name) else {
-                modal?.close()
-                return
-            }
-            if let artworkLayer = preview?.artwork(named: name)?.layer ?? root.attachmentLayer(id: name), artworkLayer.superlayer != nil, !artworkLayer.bounds.isEmpty {
-                modal.close(animationType: .scaleLayerToRect(releaseRect, artworkLayer, root, root.rect(of: artwork)))
-            } else {
-                modal.close()
-            }
+            guard scaleToTarget, let releaseRect, let modal, let root = modal.screen.platformView,
+                  let name = preview?.activeArtwork, let frame = root.pageRect(id: name),
+                  let layer = preview?.artwork(named: name)?.layer ?? root.attachmentLayer(id: name),
+                  layer.superlayer != nil, !layer.bounds.isEmpty else { modal?.close(); return }
+            modal.close(animationType: .scaleLayerToRect(releaseRect, layer, root, frame))
         }
     }
 

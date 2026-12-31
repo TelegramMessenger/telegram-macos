@@ -1,5 +1,4 @@
 import LoomApp
-import LoomUI
 import SwiftSignalKit
 
 public final class ThemedImages {

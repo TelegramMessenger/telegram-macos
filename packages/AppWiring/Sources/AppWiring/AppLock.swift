@@ -6,7 +6,7 @@ import HiddenChats
 import InAppSettings
 import InputDataUI
 import LoomSignalBridge
-import LoomUI
+import LoomApp
 import PasscodeCore
 import PlatformServices
 import SwiftSignalKit

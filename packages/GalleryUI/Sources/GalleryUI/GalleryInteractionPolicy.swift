@@ -1,6 +1,6 @@
 import Foundation; import PlatformServices
 import InputDataUI
-import LoomCore
+import LoomApp
 
 extension PlatformHost {
     func measuredFromBottom(_ frame: CGRect) -> CGRect {
@@ -17,7 +17,7 @@ final class GalleryInteractionPolicy {
         return document
     }()
 
-    private lazy var runtime = LoomRule(document: Self.document, trust: .app)
+    private lazy var runtime = Rules(document: Self.document, trust: .app)
 
     func decide(_ name: String, _ arguments: Value...) -> Value {
         runtime.run(name, arguments, reading: "decision") ?? .null

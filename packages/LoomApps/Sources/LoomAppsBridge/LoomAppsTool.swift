@@ -3,7 +3,6 @@ import LoomAppsCore
 import LoomCompilerXPC
 import LoomApp
 import LoomTools
-import LoomUI
 
 public enum LoomAppsTool {
     private static let compileQueue = DispatchQueue(label: "loomapps.tool.compile", qos: .userInitiated)
@@ -104,7 +103,7 @@ public enum LoomAppsTool {
         let compile = manager.hooks.compile
         compileQueue.async {
             let run: (String) throws -> Void = { text in
-                if case let .failure(failure) = compile(text, "app:" + id + "/main.loom") { throw LoomCompilation.Failure(message: failure.message, line: failure.line, column: failure.column) }
+                if case let .failure(failure) = compile(text, "app:" + id + "/main.loom") { throw LoomCompilationFailure(message: failure.message, line: failure.line, column: failure.column) }
             }
             let result = fix ? LoomCheckFix.repair(source, file: "main.loom", compile: run) : (source, LoomCheckFix.findings(source, file: "main.loom", compile: run), [])
             DispatchQueue.main.async { completion(result.0, result.1, result.2) }
