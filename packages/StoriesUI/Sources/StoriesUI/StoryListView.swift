@@ -11,6 +11,7 @@ import FeatureNavigation
 import InputDataUI
 import InputTextView
 import InAppSettings
+import LoomApp
 import LoomCore
 import TelegramContext
 import TelegramTheme
@@ -61,7 +62,7 @@ extension StoryStagePlacement {
 }
 
 final class StoryListView {
-    private lazy var stageLayout = StoryStagePlacement.document.map { LoomRule(document: $0, trust: .app) }
+    private lazy var stageLayout = StoryStagePlacement.document.map { Rules(document: $0, trust: .app) }
     var motionHost: (() -> LoomView?)?
 
     fileprivate let ready: ValuePromise<Bool> = ValuePromise(false, ignoreRepeated: true)
@@ -72,7 +73,6 @@ final class StoryListView {
     var id: EnginePeer.Id? { entry?.peer.id }
     var textResponder: LoomFocusTarget? { inputView?.input }
     var inputTextView: InputEditingSession? { inputView?.text }
-    var hasInput: Bool { textResponder != nil }
 
     private var entry: StoryContentContextState.FocusedSlice?
     private var streamMessages: StoryStreamMessages?

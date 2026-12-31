@@ -1,9 +1,9 @@
 import Colors
 #if os(macOS)
 import ImageDecodeServer
-import ImageDecodeXPC
 #endif
 import XCTest
+import ImageDecodeXPC
 import InputDataUI
 import LoomApp; import LoomCore
 import LoomUI
@@ -14,10 +14,6 @@ import TelegramTheme
 
 final class ImageCanvasLoomScreensTests: XCTestCase {
     private let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
-    override func tearDown() {
-        AppActions.unregister(.imageCanvasMakeStickerPicker)
-        super.tearDown()
-    }
 
     private func surface(_ image: LoomPixelImage, _ data: EditedImageData) throws -> ImageCanvasHost {
         let host = try XCTUnwrap(ImageCanvasHost(environment, account: nil, image: image, data: data))
@@ -123,6 +119,24 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
     }
 
     #if os(macOS)
+    func testAStoredOldDraftComesBackTheSameFromTheCanvas() throws {
+        let old = try XCTUnwrap(Data(base64Encoded: "YnBsaXN0MDDSAQIDX1lwYWludGluZ3NYZW50aXRpZXOkBDA9WNUFBgcICQoiIywvVWxpbmVzVXdpZHRoVWNvbG9yWmNhbnZhc1NpemVWYWN0aW9uqQsNDxEUFhkcH6IMDCNAJAAAAAAAAKIODCNAJgAAAAAAAKIQDiNAKAAAAAAAAKISEyNARAAAAAAAACNAPgAAAAAAAKIVEyNARIAAAAAAAKIXGCNAUYAAAAAAACPAFAAAAAAAAKIaGyNAUaAAAAAAACPAFQAAAAAAAKIdHiNAYEAAAAAAACNALgAAAAAAAKIgISNAZ8AAAAAAACNASQAAAAAAACNAIAAAAAAAANQkJSYnKCkqK1VhbHBoYVNyZWRUYmx1ZVVncmVlbiM/7MzMzMzMzSM/8AAAAAAAACM/uZmZmZmZmiM/yZmZmZmZmqItLiNAiQAAAAAAACNAgsAAAAAAAFRkcmF31QUGBwgJMSI6OzyjMjQ3ojMzI0BZAAAAAAAAojU2I0BpAAAAAAAAI0BkAAAAAAAAojg5I0BywAAAAAAAI0BmgAAAAAAA1CYnJSQqKykooi0uWWRyYXdBcnJvd9UFBgcICT4TVVZXqT9BQ0ZISk1QU6IhQCNATgAAAAAAAKJCQCNASYAAAAAAAKJERSNASgAAAAAAACNAToAAAAAAAKJHRyNAVAAAAAAAAKJJRyNAVEAAAAAAAKJLTCNAW4AAAAAAACNARoAAAAAAAKJOTyNAW6AAAAAAACNARmAAAAAAAKJRUiNAZUAAAAAAACNAUEAAAAAAAKJUMyNAbMAAAAAAANQnJiQlKyooKaItLlVjbGVhctUFBgcICVkiXF1eoVqiW1sjQBQAAAAAAADUJCcmJSgrKimiLS5UZmlsbKZgf5KhssXXYWJjZGVmZ2hrbG1ufildcmVmZXJlbmNlU2l6ZVJpZFhtaXJyb3JlZFhwb3NpdGlvbldjb250ZW50WHJvdGF0aW9uVXNjYWxlomlqI0CZAAAAAAAAI0CSwAAAAAAAEAEIoi0u0W9wVXNoYXBl0XFyUl8w1XMHdHV2d3lrfH1Uc2l6ZVhkcmF3VHlwZVR0eXBlWWxpbmVXaWR0aKJ4OCNAeQAAAAAAANQmJyUkenspKSM/zR0dHR0dHSM/0VFRUVFRURAAIz/TMzMzMzMzIwAAAAAAAAAA12FiY2RlZmeAgWyDhX4pomlqEAIIooQ4I0B/QAAAAAAA0YaHVHRleHTRcYjXiYoHBouMjY58j5Bra5FWc3RyaW5nVGZvbnRZYWxpZ25tZW50VXN0eWxlWGZvbnRTaXplVURyYWZ01CQnJSYpKSkpI0CWgAAAAAAAIz+0euFHrhR712FiY2RlZmeTlGyWmX4pomlqEAMIopeYI0CPQAAAAAAAI0CF4AAAAAAA0ZqbV3N0aWNrZXLRcZzSnZ6foFVpbWFnZVhiYXNlU2l6ZU8RARqJUE5HDQoaCgAAAA1JSERSAAAAQAAAAEAIBgAAAKppcd4AAAABc1JHQgCuzhzpAAAAOGVYSWZNTQAqAAAACAABh2kABAAAAAEAAAAaAAAAAAACoAIABAAAAAEAAABAoAMABAAAAAEAAABAAAAAAGWZYIoAAACQSURBVHgB7dUBDcAgEARBqAxs4N8BnkqCjZ064LLTn2evf4S/L/z293QDKCC+AALxAIYCFBBfAIF4AH6CCCAQXwCBeACuAAIIxBdAIB6AK4AAAvEFEIgH4AoggEB8AQTiAbgCCCAQXwCBeACuAAIIxBdAIB6AK4AAAvEFEIgH4AoggEB8AQTiAbgCCCAQX+AC2Y4CmLVm360AAAAASUVORK5CYIKiODXXYWJjZGVmZ6KjbKWnfimiaWoQBAiiOKYjQIwgAAAAAADRqKlUbGlua9FxqtOrrIytrq9VdGl0bGVTdXJsV0V4YW1wbGVfEBNodHRwczovL2V4YW1wbGUuY29t0bCxVXdoaXRl0NdhYmNkZWZns7Rstrd+KaJpahAFCKKmNdG4uVhsb2NhdGlvbtFxutS7jLyrvb7AxFRmbGFnVXZlbnVlZNg83fPYPN300bCx0NLBwsMpWWxvbmdpdHVkZVhsYXRpdHVkZSNAAAAAAAAAAFRPc2xv12FiY2RlZmfGx2zJyn4pomlqEAYIoi0u0cvMVnZlY3RvctFxzdbOzwd2ddDR0tTTfNVVc3RhcnRTbWlkU2VuZKKEhKLTfiM/4AAAAAAAANQnJiQle3opKaLWmCNAkTAAAAAAAAAIAA0AFwAgACUAMAA2ADwAQgBNAFQAXgBhAGoAbQB2AHkAggCFAI4AlwCaAKMApgCvALgAuwDEAM0A0ADZAOIA5QDuAPcBAAEJAQ8BEwEYAR4BJwEwATkBQgFFAU4BVwFcAWcBawFuAXcBegGDAYwBjwGYAaEBqgGtAbcBwgHMAc8B2AHbAeQB5wHwAfkB/AIFAggCEQIUAh0CJgIpAjICOwI+AkcCUAJTAlwCZQJoAm4CeQJ7An4ChwKQApMCmAKfAq4CvAK/AsgC0QLZAuIC6ALrAvQC/QL/AwADAwMGAwwDDwMSAx0DIgMrAzADOgM9A0YDTwNYA2EDYwNsA3UDhAOHA4kDigONA5YDmQOeA6EDsAO3A7wDxgPMA9UD2wPkA+0D9gQFBAgECgQLBA4EFwQgBCMEKwQuBDMEOQRCBWAFYwVyBXUFdwV4BXsFhAWHBYwFjwWWBZwFoAWoBb4FwQXHBcgF1wXaBdwF3QXgBeMF7AXvBfgF/QYDBgwGDwYQBhUGHwYoBjEGNgZFBkgGSgZLBk4GUQZYBlsGaAZuBnIGdgZ5BnwGhQaOBpEAAAAAAAACAQAAAAAAAADXAAAAAAAAAAAAAAAAAAAGmg=="))
+        let draft = try decoded { try EditImageCanvasArchive.decode(old) }
+        XCTAssertEqual(draft.paintings.map(\.action), [.draw, .drawArrow, .clear, .fill])
+        XCTAssertEqual(draft.entities.count, 6)
+        var saved: [([EditImageDrawTouch], [EditImageCanvasEntity])] = []
+        let session = EditImageCanvasSession(image: try canvasBitmap(1600, 1200), actions: draft.paintings, entities: draft.entities, context: nil,
+            updatedImage: { saved.append(($0, $1)) }, closeHandler: {}, options: EditImageCanvasOptions(), savedTools: ([:], 0), persistToolSettings: false)
+        session.send(.clear)
+        XCTAssertTrue(session.state.touches.isEmpty && session.state.entities.isEmpty)
+        session.send(.undo)
+        XCTAssertEqual(session.state.touches, draft.paintings)
+        XCTAssertEqual(session.state.entities, draft.entities)
+        session.commitDone { _ in }
+        XCTAssertEqual(saved.first?.0, draft.paintings)
+        XCTAssertEqual(saved.first?.1, draft.entities)
+    }
+
     private func decoded<T>(_ work: @escaping () throws -> T) throws -> T {
         let service = ImageDecodeService.headless(), previous = ImageDecodeClient.shared
         ImageDecodeClient.install(ImageDecodeClient { service })
@@ -165,7 +179,7 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
                 let black = try canvasBitmap(135, 240, opaque: true)
                 let media = EditImageCanvasMedia(photo: black)
                 let surface = try XCTUnwrap(media.makeSurface(size: CGSize(width: 135, height: 240), scale: CGFloat(scale), sampling: false))
-                media.update(EditImageCanvasState(settings: .init(), touches: [], entities: draft))
+                media.update(EditImageCanvasState(touches: [], entities: draft))
                 let preview = try XCTUnwrap(canvasSnapshot(surface))
                 let export = try XCTUnwrap(EditedImageData(originalUrl: URL(fileURLWithPath: "/unused"), entities: draft).videoPaintOverlay(size: size))
                 XCTAssertEqual([preview.width, preview.height], [export.width, export.height])
@@ -198,7 +212,7 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
         var flipped = entity
         flipped.mirrored.toggle()
         for entity in [flipped, entity] {
-            media.update(EditImageCanvasState(settings: .init(), touches: [], entities: [entity]))
+            media.update(EditImageCanvasState(touches: [], entities: [entity]))
             surface.updateNow()
         }
         let export = EditedImageData(originalUrl: URL(fileURLWithPath: "/unused"), entities: [entity]).videoPaintOverlay(size: CGSize(width: 240 * scale, height: 240 * scale))
@@ -562,7 +576,7 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
     }
 
     #if !os(macOS)
-    func testAHiddenCropEditorTakesNoCopyOrPaste() throws {
+    func testOnlyAVisibleCropEditorTakesCopyAndPaste() throws {
         let host = try surface(canvasBitmap(600, 400), EditedImageData(originalUrl: URL(fileURLWithPath: "/unused"))), window = PortableWindow(size: CGSize(width: 800, height: 700))
         var config = LoomScreenConfiguration(), passedOn = 0
         host.bind(&config)
@@ -577,6 +591,21 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
             XCTAssertEqual(window.pastehandler?(), !hidden)
             XCTAssertEqual(passedOn, 1)
         }
+        let platform = Platform.current, decoder = ImageDecodeClient.shared, clipboard = MemoryPasteboard(), helpers = HeadlessIsolatedHelpers()
+        defer { Platform.install(platform); ImageDecodeClient.install(decoder) }
+        let service = IsolatedTransport(helper: .imageDecode, backend: helpers, limits: IsolatedHelper.imageDecodeLimits), file = URL(fileURLWithPath: #filePath)
+        let reply = ImageDecodeReply(width: 2, height: 1).withPixels(Data(count: 8), width: 2, height: 1, preserveSourceColorSpace: true)
+        helpers.handle("ImageDecodeService") { _, answer in answer(.message(reply.message)) }
+        ImageDecodeClient.install(ImageDecodeClient { service })
+        Platform.install(Platform.headless(pasteboard: clipboard))
+        for (files, count) in [([], 1), ([file, file], 3)] {
+            XCTAssertTrue((files.isEmpty || clipboard.writeFileURLs(files)) && clipboard.setData(Data([1]), forType: .png))
+            XCTAssertEqual(window.pastehandler?(), true)
+            wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in host.surface.view.value(of: "items")?.asList?.count == count }, object: nil)], timeout: 5)
+            window.copyhandler?()
+            XCTAssertEqual(host.data.images.map(\.image.width), Array(repeating: 2, count: count))
+            XCTAssertEqual(clipboard.filePaths, files.isEmpty ? nil : [file.path])
+        }
     }
     #endif
 
@@ -588,14 +617,5 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
         XCTAssertNil(try meta(["alone": false])["backdrop"])
         XCTAssertEqual(try ([["alone": true], ["alone": false], ["alone": true, "overClosing": true]].map { try meta($0) } + [[:], ["avatar": true], ["story": true]].map { try meta($0, "avatar.editimage") } + ["media.video_editor", "media.video_crop", "media.video_tools"].map { try meta([:], $0) }).map { $0["holdsInput"]?.isTruthy == true }, [true, true, false, true, false, false, true, true, true])
         XCTAssertTrue(LoomScreens.controller("media.image_canvas", environment: environment, state: ["alone": true, "embedded": true]) is LoomScreenController)
-    }
-
-    func testImageCanvasAppActionsRegisterByTypedKey() {
-        XCTAssertEqual(AppAction<Bool, EditImageCanvasStickerPicker?>.imageCanvasMakeStickerPicker.name, "imageCanvas.makeStickerPicker")
-        XCTAssertFalse(AppActions.isRegistered(.imageCanvasMakeStickerPicker))
-        AppActions.register(.imageCanvasMakeStickerPicker) { _, _ in nil }
-        XCTAssertTrue(AppActions.isRegistered(.imageCanvasMakeStickerPicker))
-        AppActions.unregister(.imageCanvasMakeStickerPicker)
-        XCTAssertFalse(AppActions.isRegistered(.imageCanvasMakeStickerPicker))
     }
 }

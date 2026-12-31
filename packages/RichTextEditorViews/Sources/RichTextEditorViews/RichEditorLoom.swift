@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 import LoomTelegram
 
 enum RichEditorLoom {
@@ -13,7 +13,7 @@ enum RichEditorLoom {
 
     static func evaluate<Output: LoomArgument>(_ name: String, _ handler: String, _ arguments: [any LoomValueConvertible], output: String) -> Output? {
         let storage = Thread.current.threadDictionary, key = "RichTextEditor.\(name)"
-        let runtime = storage[key] as? LoomRule ?? LoomRule(document: requiredDocument(name), trust: .app)
+        let runtime = storage[key] as? Rules ?? Rules(document: requiredDocument(name), trust: .app)
         storage[key] = runtime
         return runtime.run(handler, arguments.map(\.loomValue), reading: output).flatMap(Output.init(loomArgument:))
     }

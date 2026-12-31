@@ -22,20 +22,16 @@ enum WindowsFilePath {
         return validWindowsPath(path) ? path : nil
     }
 
-    static func fileURL(from rawPath: String, isDirectory: Bool) -> URL? {
+    static func fileURL(from rawPath: String) -> URL? {
         guard let path = normalizeReturnedPath(rawPath) else { return nil }
         var parts = URLComponents()
         parts.scheme = "file"
         parts.host = ""
-        var normalized = (path.hasPrefix("\\\\") ? "" : "/") + path.replacingOccurrences(of: "\\", with: "/", options: .literal)
-        if isDirectory, !normalized.hasSuffix("/") {
-            normalized.append("/")
-        }
-        parts.path = normalized
+        parts.path = (path.hasPrefix("\\\\") ? "" : "/") + path.replacingOccurrences(of: "\\", with: "/", options: .literal)
         return parts.url
     }
 
-    static func normalizeReturnedPath(_ raw: String, trimmingTrailingSeparator: Bool = false) -> String? {
+    static func normalizeReturnedPath(_ raw: String) -> String? {
         guard !raw.isEmpty, raw.utf16.count < 32_768,
               !raw.utf8.contains(where: { $0 < 32 }) else { return nil }
         var path = raw
@@ -46,9 +42,6 @@ enum WindowsFilePath {
             } else {
                 path = remainder
             }
-        }
-        if trimmingTrailingSeparator, path.count > 3, path.hasSuffix("\\") {
-            path.removeLast()
         }
         return validWindowsPath(path) ? path : nil
     }

@@ -1,0 +1,480 @@
+> open view=x4089000000000000,x4082c00000000000 image=x4099000000000000,x4092c00000000000 tool=pen links=3 reactions=1
+order -
+strokes -
+selected -
+editing -
+history undo=0 redo=0
+undotop -
+redotop -
+view zoom=x3ff0000000000000 scale=x3fe0000000000000 frame=x0000000000000000,x0000000000000000,x4089000000000000,x4082c00000000000
+snap x=0 y=0 guide=-
+handles -
+outline -
+tool pen color=x3ff0000000000000,x3fd1515151515151,x3fcd1d1d1d1d1d1d,x3ff0000000000000 size=x3fcd70a3d70a3d71 drawColor=x3ff0000000000000,x3fd1515151515151,x3fcd1d1d1d1d1d1d,x3ff0000000000000
+toolstates x3fcd70a3d70a3d71,x3ff0000000000000,x3fd1515151515151,x3fcd1d1d1d1d1d1d,x3ff0000000000000;x3fcd70a3d70a3d71,x3ff0000000000000,x3fe1515151515151,x0000000000000000,x3ff0000000000000;x3fe8000000000000,x3ff0000000000000,x3feadadadadadadb,x3fa4141414141414,x3ff0000000000000;x3fd999999999999a,x3fca1a1a1a1a1a1a,x3fe8f8f8f8f8f8f9,x3fd6565656565656,x3ff0000000000000;x3fe0000000000000,x3ff0000000000000,x3ff0000000000000,x3ff0000000000000,x3ff0000000000000;x3fe0000000000000,x3ff0000000000000,x3ff0000000000000,x3ff0000000000000,x3ff0000000000000
+preview x0000000000000000
+redraw paint=0 items=0 art=-
+can undo=0 redo=0 clear=0
+> press x4059000000000000,x4059000000000000 clicks=1
+order -
+strokes -
+selected -
+editing -
+history undo=0 redo=0
+undotop -
+redotop -
+draft action=draw canvas=x4089000000000000,x4082c00000000000 color=x3ff0000000000000,x3fd1515151515151,x3fcd1d1d1d1d1d1d,x3ff0000000000000 width=x402c395810624dd4 n=1 last=x4059000000000000,x4059000000000000
+view zoom=x3ff0000000000000 scale=x3fe0000000000000 frame=x0000000000000000,x0000000000000000,x4089000000000000,x4082c00000000000
+snap x=0 y=0 guide=-
+handles -
+outline -
+tool pen color=x3ff0000000000000,x3fd1515151515151,x3fcd1d1d1d1d1d1d,x3ff0000000000000 size=x3fcd70a3d70a3d71 drawColor=x3ff0000000000000,x3fd1515151515151,x3fcd1d1d1d1d1d1d,x3ff0000000000000
+preview x0000000000000000
+redraw paint=0 items=0 art=-
+can undo=0 redo=0 clear=0
+> fill
+order -
+strokes k1
+selected -
+editing -
+history undo=1 redo=0
+undotop strokes=- order=-
+redotop -
+stroke k1 action=fill canvas=x4089000000000000,x4082c00000000000 color=x3ff0000000000000,x3fd1515151515151,x3fcd1d1d1d1d1d1d,x3ff0000000000000 width=x402c395810624dd4 points=x4059000000000000,x4059000000000000
+view zoom=x3ff0000000000000 scale=x3fe0000000000000 frame=x0000000000000000,x0000000000000000,x4089000000000000,x4082c00000000000
+snap x=0 y=0 guide=-
+handles -
+outline -
+tool pen color=x3ff0000000000000,x3fd1515151515151,x3fcd1d1d1d1d1d1d,x3ff0000000000000 size=x3fcd70a3d70a3d71 drawColor=x3ff0000000000000,x3fd1515151515151,x3fcd1d1d1d1d1d1d,x3ff0000000000000
+preview x0000000000000000
+redraw paint=1 items=0 art=-
+can undo=1 redo=0 clear=1
+> release
+order -
+strokes k1
+selected -
+editing -
+history undo=1 redo=0
+undotop strokes=- order=-
+redotop -
+view zoom=x3ff0000000000000 scale=x3fe0000000000000 frame=x0000000000000000,x0000000000000000,x4089000000000000,x4082c00000000000
+snap x=0 y=0 guide=-
+handles -
+outline -
+tool pen color=x3ff0000000000000,x3fd1515151515151,x3fcd1d1d1d1d1d1d,x3ff0000000000000 size=x3fcd70a3d70a3d71 drawColor=x3ff0000000000000,x3fd1515151515151,x3fcd1d1d1d1d1d1d,x3ff0000000000000
+preview x0000000000000000
+redraw paint=0 items=0 art=-
+can undo=1 redo=0 clear=1
+> tool marker
+order -
+strokes k1
+selected -
+editing -
+history undo=1 redo=0
+undotop strokes=- order=-
+redotop -
+view zoom=x3ff0000000000000 scale=x3fe0000000000000 frame=x0000000000000000,x0000000000000000,x4089000000000000,x4082c00000000000
+snap x=0 y=0 guide=-
+handles -
+outline -
+tool marker color=x3ff0000000000000,x3feadadadadadadb,x3fa4141414141414,x3ff0000000000000 size=x3fe8000000000000 drawColor=x3ff0000000000000,x3feadadadadadadb,x3fa4141414141414,x3ff0000000000000
+preview x0000000000000000
+redraw paint=0 items=0 art=-
+can undo=1 redo=0 clear=1
+> press x4061800000000000,x4059000000000000 clicks=1
+order -
+strokes k1
+selected -
+editing -
+history undo=1 redo=0
+undotop strokes=- order=-
+redotop -
+draft action=marker canvas=x4089000000000000,x4082c00000000000 color=x3ff0000000000000,x3feadadadadadadb,x3fa4141414141414,x3ff0000000000000 width=x404c000000000000 n=1 last=x4061800000000000,x4059000000000000
+view zoom=x3ff0000000000000 scale=x3fe0000000000000 frame=x0000000000000000,x0000000000000000,x4089000000000000,x4082c00000000000
+snap x=0 y=0 guide=-
+handles -
+outline -
+tool marker color=x3ff0000000000000,x3feadadadadadadb,x3fa4141414141414,x3ff0000000000000 size=x3fe8000000000000 drawColor=x3ff0000000000000,x3feadadadadadadb,x3fa4141414141414,x3ff0000000000000
+preview x0000000000000000
+redraw paint=0 items=0 art=-
+can undo=1 redo=0 clear=1
+> fill
+order -
+strokes k1,k2
+selected -
+editing -
+history undo=2 redo=0
+undotop strokes=k1 order=-
+redotop -
+stroke k2 action=fill canvas=x4089000000000000,x4082c00000000000 color=x3ff0000000000000,x3feadadadadadadb,x3fa4141414141414,x3fe6666666666666 width=x404c000000000000 points=x4061800000000000,x4059000000000000
+view zoom=x3ff0000000000000 scale=x3fe0000000000000 frame=x0000000000000000,x0000000000000000,x4089000000000000,x4082c00000000000
+snap x=0 y=0 guide=-
+handles -
+outline -
+tool marker color=x3ff0000000000000,x3feadadadadadadb,x3fa4141414141414,x3ff0000000000000 size=x3fe8000000000000 drawColor=x3ff0000000000000,x3feadadadadadadb,x3fa4141414141414,x3ff0000000000000
+preview x0000000000000000
+redraw paint=1 items=0 art=-
+can undo=1 redo=0 clear=1
+> release
+order -
+strokes k1,k2
+selected -
+editing -
+history undo=2 redo=0
+undotop strokes=k1 order=-
+redotop -
+view zoom=x3ff0000000000000 scale=x3fe0000000000000 frame=x0000000000000000,x0000000000000000,x4089000000000000,x4082c00000000000
+snap x=0 y=0 guide=-
+handles -
+outline -
+tool marker color=x3ff0000000000000,x3feadadadadadadb,x3fa4141414141414,x3ff0000000000000 size=x3fe8000000000000 drawColor=x3ff0000000000000,x3feadadadadadadb,x3fa4141414141414,x3ff0000000000000
+preview x0000000000000000
+redraw paint=0 items=0 art=-
+can undo=1 redo=0 clear=1
+> tool neon
+order -
+strokes k1,k2
+selected -
+editing -
+history undo=2 redo=0
+undotop strokes=k1 order=-
+redotop -
+view zoom=x3ff0000000000000 scale=x3fe0000000000000 frame=x0000000000000000,x0000000000000000,x4089000000000000,x4082c00000000000
+snap x=0 y=0 guide=-
+handles -
+outline -
+tool neon color=x3fca1a1a1a1a1a1a,x3fe8f8f8f8f8f8f9,x3fd6565656565656,x3ff0000000000000 size=x3fd999999999999a drawColor=x3fca1a1a1a1a1a1a,x3fe8f8f8f8f8f8f9,x3fd6565656565656,x3ff0000000000000
+preview x0000000000000000
+redraw paint=0 items=0 art=-
+can undo=1 redo=0 clear=1
+> press x4066800000000000,x4059000000000000 clicks=1
+order -
+strokes k1,k2
+selected -
+editing -
+history undo=2 redo=0
+undotop strokes=k1 order=-
+redotop -
+draft action=neon canvas=x4089000000000000,x4082c00000000000 color=x3fca1a1a1a1a1a1a,x3fe8f8f8f8f8f8f9,x3fd6565656565656,x3ff0000000000000 width=x40375c28f5c28f5e n=1 last=x4066800000000000,x4059000000000000
+view zoom=x3ff0000000000000 scale=x3fe0000000000000 frame=x0000000000000000,x0000000000000000,x4089000000000000,x4082c00000000000
+snap x=0 y=0 guide=-
+handles -
+outline -
+tool neon color=x3fca1a1a1a1a1a1a,x3fe8f8f8f8f8f8f9,x3fd6565656565656,x3ff0000000000000 size=x3fd999999999999a drawColor=x3fca1a1a1a1a1a1a,x3fe8f8f8f8f8f8f9,x3fd6565656565656,x3ff0000000000000
+preview x0000000000000000
+redraw paint=0 items=0 art=-
+can undo=1 redo=0 clear=1
+> fill
+order -
+strokes k1,k2,k3
+selected -
+editing -
+history undo=3 redo=0
+undotop strokes=k1,k2 order=-
+redotop -
+stroke k3 action=fill canvas=x4089000000000000,x4082c00000000000 color=x3fca1a1a1a1a1a1a,x3fe8f8f8f8f8f8f9,x3fd6565656565656,x3ff0000000000000 width=x40375c28f5c28f5e points=x4066800000000000,x4059000000000000
+view zoom=x3ff0000000000000 scale=x3fe0000000000000 frame=x0000000000000000,x0000000000000000,x4089000000000000,x4082c00000000000
+snap x=0 y=0 guide=-
+handles -
+outline -
+tool neon color=x3fca1a1a1a1a1a1a,x3fe8f8f8f8f8f8f9,x3fd6565656565656,x3ff0000000000000 size=x3fd999999999999a drawColor=x3fca1a1a1a1a1a1a,x3fe8f8f8f8f8f8f9,x3fd6565656565656,x3ff0000000000000
+preview x0000000000000000
+redraw paint=1 items=0 art=-
+can undo=1 redo=0 clear=1
+> release
+order -
+strokes k1,k2,k3
+selected -
+editing -
+history undo=3 redo=0
+undotop strokes=k1,k2 order=-
+redotop -
+view zoom=x3ff0000000000000 scale=x3fe0000000000000 frame=x0000000000000000,x0000000000000000,x4089000000000000,x4082c00000000000
+snap x=0 y=0 guide=-
+handles -
+outline -
+tool neon color=x3fca1a1a1a1a1a1a,x3fe8f8f8f8f8f8f9,x3fd6565656565656,x3ff0000000000000 size=x3fd999999999999a drawColor=x3fca1a1a1a1a1a1a,x3fe8f8f8f8f8f8f9,x3fd6565656565656,x3ff0000000000000
+preview x0000000000000000
+redraw paint=0 items=0 art=-
+can undo=1 redo=0 clear=1
+> tool eraser
+order -
+strokes k1,k2,k3
+selected -
+editing -
+history undo=3 redo=0
+undotop strokes=k1,k2 order=-
+redotop -
+view zoom=x3ff0000000000000 scale=x3fe0000000000000 frame=x0000000000000000,x0000000000000000,x4089000000000000,x4082c00000000000
+snap x=0 y=0 guide=-
+handles -
+outline -
+tool eraser color=x3ff0000000000000,x3fd1515151515151,x3fcd1d1d1d1d1d1d,x3ff0000000000000 size=x3fe0000000000000 drawColor=x3ff0000000000000,x3fd1515151515151,x3fcd1d1d1d1d1d1d,x3ff0000000000000
+preview x0000000000000000
+redraw paint=0 items=0 art=-
+can undo=1 redo=0 clear=1
+> press x406b800000000000,x4059000000000000 clicks=1
+order -
+strokes k1,k2,k3
+selected -
+editing -
+history undo=3 redo=0
+undotop strokes=k1,k2 order=-
+redotop -
+draft action=clear canvas=x4089000000000000,x4082c00000000000 color=x3ff0000000000000,x3ff0000000000000,x3ff0000000000000,x3ff0000000000000 width=x403cccccccccccce n=1 last=x406b800000000000,x4059000000000000
+view zoom=x3ff0000000000000 scale=x3fe0000000000000 frame=x0000000000000000,x0000000000000000,x4089000000000000,x4082c00000000000
+snap x=0 y=0 guide=-
+handles -
+outline -
+tool eraser color=x3ff0000000000000,x3fd1515151515151,x3fcd1d1d1d1d1d1d,x3ff0000000000000 size=x3fe0000000000000 drawColor=x3ff0000000000000,x3fd1515151515151,x3fcd1d1d1d1d1d1d,x3ff0000000000000
+preview x0000000000000000
+redraw paint=0 items=0 art=-
+can undo=1 redo=0 clear=1
+> fill
+order -
+strokes k1,k2,k3,k4
+selected -
+editing -
+history undo=4 redo=0
+undotop strokes=k1,k2,k3 order=-
+redotop -
+stroke k4 action=eraseAll canvas=x4089000000000000,x4082c00000000000 color=x3ff0000000000000,x3ff0000000000000,x3ff0000000000000,x3ff0000000000000 width=x403cccccccccccce points=x406b800000000000,x4059000000000000
+view zoom=x3ff0000000000000 scale=x3fe0000000000000 frame=x0000000000000000,x0000000000000000,x4089000000000000,x4082c00000000000
+snap x=0 y=0 guide=-
+handles -
+outline -
+tool eraser color=x3ff0000000000000,x3fd1515151515151,x3fcd1d1d1d1d1d1d,x3ff0000000000000 size=x3fe0000000000000 drawColor=x3ff0000000000000,x3fd1515151515151,x3fcd1d1d1d1d1d1d,x3ff0000000000000
+preview x0000000000000000
+redraw paint=1 items=0 art=-
+can undo=1 redo=0 clear=1
+> release
+order -
+strokes k1,k2,k3,k4
+selected -
+editing -
+history undo=4 redo=0
+undotop strokes=k1,k2,k3 order=-
+redotop -
+view zoom=x3ff0000000000000 scale=x3fe0000000000000 frame=x0000000000000000,x0000000000000000,x4089000000000000,x4082c00000000000
+snap x=0 y=0 guide=-
+handles -
+outline -
+tool eraser color=x3ff0000000000000,x3fd1515151515151,x3fcd1d1d1d1d1d1d,x3ff0000000000000 size=x3fe0000000000000 drawColor=x3ff0000000000000,x3fd1515151515151,x3fcd1d1d1d1d1d1d,x3ff0000000000000
+preview x0000000000000000
+redraw paint=0 items=0 art=-
+can undo=1 redo=0 clear=1
+> tool blur
+order -
+strokes k1,k2,k3,k4
+selected -
+editing -
+history undo=4 redo=0
+undotop strokes=k1,k2,k3 order=-
+redotop -
+view zoom=x3ff0000000000000 scale=x3fe0000000000000 frame=x0000000000000000,x0000000000000000,x4089000000000000,x4082c00000000000
+snap x=0 y=0 guide=-
+handles -
+outline -
+tool blur color=x3ff0000000000000,x3fd1515151515151,x3fcd1d1d1d1d1d1d,x3ff0000000000000 size=x3fe0000000000000 drawColor=x3ff0000000000000,x3fd1515151515151,x3fcd1d1d1d1d1d1d,x3ff0000000000000
+preview x0000000000000000
+redraw paint=0 items=0 art=-
+can undo=1 redo=0 clear=1
+> press x4070400000000000,x4059000000000000 clicks=1
+order -
+strokes k1,k2,k3,k4
+selected -
+editing -
+history undo=4 redo=0
+undotop strokes=k1,k2,k3 order=-
+redotop -
+draft action=blur canvas=x4089000000000000,x4082c00000000000 color=x3ff0000000000000,x3ff0000000000000,x3ff0000000000000,x3ff0000000000000 width=x403cccccccccccce n=1 last=x4070400000000000,x4059000000000000
+view zoom=x3ff0000000000000 scale=x3fe0000000000000 frame=x0000000000000000,x0000000000000000,x4089000000000000,x4082c00000000000
+snap x=0 y=0 guide=-
+handles -
+outline -
+tool blur color=x3ff0000000000000,x3fd1515151515151,x3fcd1d1d1d1d1d1d,x3ff0000000000000 size=x3fe0000000000000 drawColor=x3ff0000000000000,x3fd1515151515151,x3fcd1d1d1d1d1d1d,x3ff0000000000000
+preview x0000000000000000
+redraw paint=0 items=0 art=-
+can undo=1 redo=0 clear=1
+> fill
+order -
+strokes k1,k2,k3,k4,k5
+selected -
+editing -
+history undo=5 redo=0
+undotop strokes=k1,k2,k3,k4 order=-
+redotop -
+stroke k5 action=blurAll canvas=x4089000000000000,x4082c00000000000 color=x3ff0000000000000,x3ff0000000000000,x3ff0000000000000,x3ff0000000000000 width=x403cccccccccccce points=x4070400000000000,x4059000000000000
+view zoom=x3ff0000000000000 scale=x3fe0000000000000 frame=x0000000000000000,x0000000000000000,x4089000000000000,x4082c00000000000
+snap x=0 y=0 guide=-
+handles -
+outline -
+tool blur color=x3ff0000000000000,x3fd1515151515151,x3fcd1d1d1d1d1d1d,x3ff0000000000000 size=x3fe0000000000000 drawColor=x3ff0000000000000,x3fd1515151515151,x3fcd1d1d1d1d1d1d,x3ff0000000000000
+preview x0000000000000000
+redraw paint=1 items=0 art=-
+can undo=1 redo=0 clear=1
+> release
+order -
+strokes k1,k2,k3,k4,k5
+selected -
+editing -
+history undo=5 redo=0
+undotop strokes=k1,k2,k3,k4 order=-
+redotop -
+view zoom=x3ff0000000000000 scale=x3fe0000000000000 frame=x0000000000000000,x0000000000000000,x4089000000000000,x4082c00000000000
+snap x=0 y=0 guide=-
+handles -
+outline -
+tool blur color=x3ff0000000000000,x3fd1515151515151,x3fcd1d1d1d1d1d1d,x3ff0000000000000 size=x3fe0000000000000 drawColor=x3ff0000000000000,x3fd1515151515151,x3fcd1d1d1d1d1d1d,x3ff0000000000000
+preview x0000000000000000
+redraw paint=0 items=0 art=-
+can undo=1 redo=0 clear=1
+> tool arrow
+order -
+strokes k1,k2,k3,k4,k5
+selected -
+editing -
+history undo=5 redo=0
+undotop strokes=k1,k2,k3,k4 order=-
+redotop -
+view zoom=x3ff0000000000000 scale=x3fe0000000000000 frame=x0000000000000000,x0000000000000000,x4089000000000000,x4082c00000000000
+snap x=0 y=0 guide=-
+handles -
+outline -
+tool arrow color=x3ff0000000000000,x3fe1515151515151,x0000000000000000,x3ff0000000000000 size=x3fcd70a3d70a3d71 drawColor=x3ff0000000000000,x3fe1515151515151,x0000000000000000,x3ff0000000000000
+preview x0000000000000000
+redraw paint=0 items=0 art=-
+can undo=1 redo=0 clear=1
+> press x4072c00000000000,x4059000000000000 clicks=1
+order -
+strokes k1,k2,k3,k4,k5
+selected -
+editing -
+history undo=5 redo=0
+undotop strokes=k1,k2,k3,k4 order=-
+redotop -
+draft action=drawArrow canvas=x4089000000000000,x4082c00000000000 color=x3ff0000000000000,x3fe1515151515151,x0000000000000000,x3ff0000000000000 width=x402c395810624dd4 n=1 last=x4072c00000000000,x4059000000000000
+view zoom=x3ff0000000000000 scale=x3fe0000000000000 frame=x0000000000000000,x0000000000000000,x4089000000000000,x4082c00000000000
+snap x=0 y=0 guide=-
+handles -
+outline -
+tool arrow color=x3ff0000000000000,x3fe1515151515151,x0000000000000000,x3ff0000000000000 size=x3fcd70a3d70a3d71 drawColor=x3ff0000000000000,x3fe1515151515151,x0000000000000000,x3ff0000000000000
+preview x0000000000000000
+redraw paint=0 items=0 art=-
+can undo=1 redo=0 clear=1
+> fill
+order -
+strokes k1,k2,k3,k4,k5,k6
+selected -
+editing -
+history undo=6 redo=0
+undotop strokes=k1,k2,k3,k4,k5 order=-
+redotop -
+stroke k6 action=fill canvas=x4089000000000000,x4082c00000000000 color=x3ff0000000000000,x3fe1515151515151,x0000000000000000,x3ff0000000000000 width=x402c395810624dd4 points=x4072c00000000000,x4059000000000000
+view zoom=x3ff0000000000000 scale=x3fe0000000000000 frame=x0000000000000000,x0000000000000000,x4089000000000000,x4082c00000000000
+snap x=0 y=0 guide=-
+handles -
+outline -
+tool arrow color=x3ff0000000000000,x3fe1515151515151,x0000000000000000,x3ff0000000000000 size=x3fcd70a3d70a3d71 drawColor=x3ff0000000000000,x3fe1515151515151,x0000000000000000,x3ff0000000000000
+preview x0000000000000000
+redraw paint=1 items=0 art=-
+can undo=1 redo=0 clear=1
+> release
+order -
+strokes k1,k2,k3,k4,k5,k6
+selected -
+editing -
+history undo=6 redo=0
+undotop strokes=k1,k2,k3,k4,k5 order=-
+redotop -
+view zoom=x3ff0000000000000 scale=x3fe0000000000000 frame=x0000000000000000,x0000000000000000,x4089000000000000,x4082c00000000000
+snap x=0 y=0 guide=-
+handles -
+outline -
+tool arrow color=x3ff0000000000000,x3fe1515151515151,x0000000000000000,x3ff0000000000000 size=x3fcd70a3d70a3d71 drawColor=x3ff0000000000000,x3fe1515151515151,x0000000000000000,x3ff0000000000000
+preview x0000000000000000
+redraw paint=0 items=0 art=-
+can undo=1 redo=0 clear=1
+> press x4069000000000000,x4069000000000000 clicks=1
+order -
+strokes k1,k2,k3,k4,k5,k6
+selected -
+editing -
+history undo=6 redo=0
+undotop strokes=k1,k2,k3,k4,k5 order=-
+redotop -
+draft action=drawArrow canvas=x4089000000000000,x4082c00000000000 color=x3ff0000000000000,x3fe1515151515151,x0000000000000000,x3ff0000000000000 width=x402c395810624dd4 n=1 last=x4069000000000000,x4069000000000000
+view zoom=x3ff0000000000000 scale=x3fe0000000000000 frame=x0000000000000000,x0000000000000000,x4089000000000000,x4082c00000000000
+snap x=0 y=0 guide=-
+handles -
+outline -
+tool arrow color=x3ff0000000000000,x3fe1515151515151,x0000000000000000,x3ff0000000000000 size=x3fcd70a3d70a3d71 drawColor=x3ff0000000000000,x3fe1515151515151,x0000000000000000,x3ff0000000000000
+preview x0000000000000000
+redraw paint=0 items=0 art=-
+can undo=1 redo=0 clear=1
+> drag x4070400000000000,x406cc00000000000
+order -
+strokes k1,k2,k3,k4,k5,k6
+selected -
+editing -
+history undo=6 redo=0
+undotop strokes=k1,k2,k3,k4,k5 order=-
+redotop -
+draft action=drawArrow canvas=x4089000000000000,x4082c00000000000 color=x3ff0000000000000,x3fe1515151515151,x0000000000000000,x3ff0000000000000 width=x402c395810624dd4 n=2 last=x4070400000000000,x406cc00000000000
+view zoom=x3ff0000000000000 scale=x3fe0000000000000 frame=x0000000000000000,x0000000000000000,x4089000000000000,x4082c00000000000
+snap x=0 y=0 guide=-
+handles -
+outline -
+tool arrow color=x3ff0000000000000,x3fe1515151515151,x0000000000000000,x3ff0000000000000 size=x3fcd70a3d70a3d71 drawColor=x3ff0000000000000,x3fe1515151515151,x0000000000000000,x3ff0000000000000
+preview x0000000000000000
+redraw paint=0 items=0 art=-
+can undo=1 redo=0 clear=1
+> fill
+order -
+strokes k1,k2,k3,k4,k5,k6
+selected -
+editing -
+history undo=6 redo=0
+undotop strokes=k1,k2,k3,k4,k5 order=-
+redotop -
+draft action=drawArrow canvas=x4089000000000000,x4082c00000000000 color=x3ff0000000000000,x3fe1515151515151,x0000000000000000,x3ff0000000000000 width=x402c395810624dd4 n=2 last=x4070400000000000,x406cc00000000000
+view zoom=x3ff0000000000000 scale=x3fe0000000000000 frame=x0000000000000000,x0000000000000000,x4089000000000000,x4082c00000000000
+snap x=0 y=0 guide=-
+handles -
+outline -
+tool arrow color=x3ff0000000000000,x3fe1515151515151,x0000000000000000,x3ff0000000000000 size=x3fcd70a3d70a3d71 drawColor=x3ff0000000000000,x3fe1515151515151,x0000000000000000,x3ff0000000000000
+preview x0000000000000000
+redraw paint=0 items=0 art=-
+can undo=1 redo=0 clear=1
+> release
+order -
+strokes k1,k2,k3,k4,k5,k6
+selected -
+editing -
+history undo=6 redo=0
+undotop strokes=k1,k2,k3,k4,k5 order=-
+redotop -
+view zoom=x3ff0000000000000 scale=x3fe0000000000000 frame=x0000000000000000,x0000000000000000,x4089000000000000,x4082c00000000000
+snap x=0 y=0 guide=-
+handles -
+outline -
+tool arrow color=x3ff0000000000000,x3fe1515151515151,x0000000000000000,x3ff0000000000000 size=x3fcd70a3d70a3d71 drawColor=x3ff0000000000000,x3fe1515151515151,x0000000000000000,x3ff0000000000000
+preview x0000000000000000
+redraw paint=0 items=0 art=-
+can undo=1 redo=0 clear=1
+> undo
+order -
+strokes k1,k2,k3,k4,k5
+selected -
+editing -
+history undo=5 redo=1
+undotop strokes=k1,k2,k3,k4 order=-
+redotop strokes=k1,k2,k3,k4,k5,k6 order=-
+view zoom=x3ff0000000000000 scale=x3fe0000000000000 frame=x0000000000000000,x0000000000000000,x4089000000000000,x4082c00000000000
+snap x=0 y=0 guide=-
+handles -
+outline -
+tool arrow color=x3ff0000000000000,x3fe1515151515151,x0000000000000000,x3ff0000000000000 size=x3fcd70a3d70a3d71 drawColor=x3ff0000000000000,x3fe1515151515151,x0000000000000000,x3ff0000000000000
+preview x0000000000000000
+redraw paint=1 items=0 art=-
+can undo=1 redo=1 clear=1

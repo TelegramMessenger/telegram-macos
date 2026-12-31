@@ -1,6 +1,6 @@
 import Foundation
 import LoomCompiler
-import LoomCore
+import LoomApp
 
 enum PickerDocument {
     private static let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Sources/EntertainmentUI/Loom").standardizedFileURL
@@ -11,7 +11,7 @@ enum PickerDocument {
     }
 
     static func runner(_ name: String) throws -> (String, Value...) -> LoomRecord {
-        let runtime = LoomRule(document: try compiled(name), trust: .app)
+        let runtime = Rules(document: try compiled(name), trust: .app)
         return { (event: String, arguments: Value...) -> LoomRecord in
             guard case let .record(result)? = runtime.run(event, arguments, reading: "result") else { return LoomRecord() }
             return result
