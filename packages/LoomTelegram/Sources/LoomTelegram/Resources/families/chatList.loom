@@ -381,10 +381,10 @@ component SearchFieldFrame(facts, width, height, motion = 0, resize = 0, role = 
         Rect().frame(width: width, height: height).fill(facts.background ?? "clear").cornerRadius(facts.radius ?? 15, curve: "continuous")
             .accessibility(role: "none").hitThrough().animation(duration: resize, curve: "easeOut").belowNatives()
         ZStack(alignment: .topLeading) {
-            Icon(name: facts.icon ?? "").frame(width: iconW, height: iconH)
+            Icon(name: facts.icon ?? "").tint(facts.ink).frame(width: iconW, height: iconH)
                 .offset(x: round((20 - iconW) / 2), y: y + round((21 - 20) / 2) - 1 + round((20 - iconH) / 2)).hitThrough().id("search-icon")
             if !facts.hasText {
-                Label(facts.hint ?? "", role: "text", tone: "secondary").lineLimit(1).padding(h: 2).frame(width: placeholderW, height: placeholderH)
+                Label(facts.hint ?? "", role: "text").color(facts.ink ?? "secondary").lineLimit(1).padding(h: 2).frame(width: placeholderW, height: placeholderH)
                     .offset(x: textInset, y: y + round((21 - placeholderH) / 2) - 1).accessibility(role: "none").hitThrough().id("search-placeholder")
             }
         }.frame(width: width, height: height).offset(x: holderX, y: 0).id("search-holder")
@@ -776,6 +776,18 @@ component StoryComposePull(distance, empty, scale, width, blobHeight, height, ca
 component SearchFieldClear(image, width, height, motion = 0) {
     Icon(name: image).frame(width: width, height: height)
         .transition("fade|").animation(stiffness: 1000, damping: 500, mass: 3, springDuration: 0.5, duration: motion > 0 ? 0.3 : 0)
+}
+component SearchFieldEnd(trailing, motion = 0, ink = nil, color = "text") {
+    let rect = trailing.rect
+    let pad = trailing.spinner ? 0 : 4
+    ZStack {
+        if trailing.spinner {
+            BusyIndicator(ink: color, variant: "tinted").frame(width: rect[2], height: rect[3])
+        } else {
+            SearchFieldClear(image: "icon.searchClear", width: rect[2], height: rect[3], motion: motion).tint(ink)
+        }
+    }.frame(width: rect[2] + pad * 2, height: rect[3] + pad * 2).offset(x: rect[0] - pad, y: rect[1] - pad)
+        .accessibility(l10n("VoiceOver.Search.Clear"), role: "button").cursor("pointingHand").takesFocus(false).onDrag { }.dragThreshold(100).aboveNatives()
 }
 component SearchTabSurface(selected = false) {
     ZStack(alignment: .topLeading) { content }

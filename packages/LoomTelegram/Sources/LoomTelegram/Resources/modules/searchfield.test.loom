@@ -1,3 +1,11 @@
+test "the clear glyph sits at the trailing inset and a focused load swaps it for the spinner" {
+    expect(trailing(200, 30, ["focused": true, "clearW": 12, "clearH": 12]).clear)
+    expect(trailing(200, 30, ["focused": true, "clearW": 12, "clearH": 12]).rect == [178, 9, 12, 12])
+    expect(trailing(200, 30, ["focused": true, "clearW": 12, "clearH": 12, "loading": true]).spinner)
+    expect(trailing(200, 30, ["focused": true, "clearW": 12, "clearH": 12, "loading": true]).rect == [174, 6, 18, 18])
+    expect(!trailing(200, 30, ["clearW": 12, "clearH": 12, "focused": false, "loading": true]).spinner)
+}
+
 test "the arrows walk through the found rows and stop at the ends" {
     expect(pressResult("down", [], false, ["a", "b", "c"], nil, "x") == ["mark": ["id": "a", "query": "x"], "edge": "top"])
     expect(pressResult("down", [], false, ["a", "b", "c"], ["id": "a", "query": "x"], "x").mark.id == "b")

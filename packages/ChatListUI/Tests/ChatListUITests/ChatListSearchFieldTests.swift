@@ -55,6 +55,13 @@ final class ChatListSearchFieldTests: ChatListTestCase {
     }
     #endif
 
+    func testTheCrossNeedsAPressAndAReleaseOnIt() {
+        let window = TestWindow.hosting(field.searchView)
+        defer { window.close() }
+        XCTAssertEqual(window.wrongPressesOnSearchCross(in: field.searchView), [])
+        XCTAssertTrue(window.firstResponder === field.input)
+    }
+
     func testTheBoxPlacementReachesTheChromeDocument() throws {
         for placement in [3.0, 1] {
             field.place(placement, hint: "Search \(placement)")

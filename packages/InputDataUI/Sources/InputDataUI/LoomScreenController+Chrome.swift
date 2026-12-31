@@ -34,7 +34,7 @@ final class LoomSearchBand {
         func hex(_ color: PlatformColor?) -> Value { .string(color.flatMap { LoomColorHex.clampedSRGB($0.cgColor) } ?? "") }
         view.set("embedded", .bool(style != nil))
         view.set("fill", hex(style?.background))
-        view.set("text", hex(style?.text))
+        view.set("words", hex(style?.text))
         view.set("ink", hex(style?.ink))
         view.updateNow()
     }

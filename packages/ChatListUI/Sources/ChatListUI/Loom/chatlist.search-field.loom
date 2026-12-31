@@ -4,8 +4,8 @@ meta structuralAnimation = 0
 meta widthState = "width"
 meta heightState = "height"
 
-import text
 import ui
+import searchField from "telegram:searchfield"
 
 state width = 200
 state height = 30
@@ -17,30 +17,12 @@ state loading = false
 state motion = 0
 state placement = 1
 
-func searchCenter(size, length) = round((length - size) / 2)
-
 func searchHint() = words ?? l10n("SearchField.Search")
 
 func searchRole(placement) = placement == 3 || placement == 4 ? "box" : "header"
 
-func searchFacts() {
-    let hint = searchHint()
-    let size = text.measure(hint, 13, 0, 1)
-    let icon = imageSize("icon.searchField") ?? [20, 20]
-    let clear = imageSize("icon.searchClear") ?? [16, 16]
-    return ["focused": open, "hasText": query != "", "loading": loading, "leftOriented": placement == 2, "background": placement == 2 ? "clear" : "card",
-            "hint": hint, "placeholderW": ceil(size[0]) + 4, "placeholderH": ceil(size[1]),
-            "icon": "icon.searchField", "iconW": icon[0], "iconH": icon[1], "clearW": clear[0], "clearH": clear[1]]
-}
-
-func searchTrailing(w, h, f) {
-    let inset = f.inset ?? 10
-    let spinner = f.loading && f.focused
-    let clear = (f.hasText || (f.focused && placement != 3)) && !spinner
-    let rect = spinner ? [w - inset - 16, searchCenter(18, h), 18, 18]
-        : [w - inset - (f.clearW ?? 0), searchCenter(f.clearH ?? 0, h), f.clearW ?? 0, f.clearH ?? 0]
-    return ["clear": clear, "spinner": spinner, "rect": rect]
-}
+func searchFacts() = [...searchField.facts(searchHint(), query, open, loading), "leftOriented": placement == 2, "background": placement == 2 ? "clear" : "card",
+                      "clearWhenFilled": placement == 3]
 
 func setOpen(value, animated) {
     if value != open {
@@ -85,9 +67,7 @@ on fieldKey(name) {
 
 ZStack(alignment: .topLeading) {
     let facts = searchFacts()
-    let trailing = searchTrailing(width, height, facts)
-    let rect = trailing.rect
-    let pad = trailing.spinner ? 0 : 4
+    let trailing = searchField.trailing(width, height, facts)
     SearchFieldFrame(facts: facts, width: width, height: height, motion: motion, role: searchRole(placement)) {
         slot editor(r) {
             BareSearchInput(text: $query, insets: [2, 0], placeholder: searchHint()).frame(width: r[2], height: r[3]).offset(x: r[0], y: r[1] - 2).id("search")
@@ -97,13 +77,6 @@ ZStack(alignment: .topLeading) {
         }
     }
     if trailing.spinner || trailing.clear {
-        ZStack {
-            if trailing.spinner {
-                BusyIndicator().frame(width: rect[2], height: rect[3])
-            } else {
-                SearchFieldClear(image: "icon.searchClear", width: rect[2], height: rect[3], motion: motion)
-            }
-        }.frame(width: rect[2] + pad * 2, height: rect[3] + pad * 2).offset(x: rect[0] - pad, y: rect[1] - pad)
-            .accessibility(l10n("VoiceOver.Search.Clear"), role: "button").cursor("pointingHand").onTap { cancelSearch() }.id("search-clear").aboveNatives()
+        SearchFieldEnd(trailing: trailing, motion: motion).onTap { cancelSearch() }.id("search-clear")
     }
-}.frame(width: width, height: height).cursor("iBeam").onTap { emit("searchFocus") }
+}.frame(width: width, height: height).cursor("iBeam").takesFocus(false).onTap { emit("searchFocus") }
