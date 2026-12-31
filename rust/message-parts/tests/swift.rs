@@ -337,6 +337,75 @@ fn code_fence_headers_accept_crlf() {
 }
 
 #[test]
+fn pasted_shell_code_stays_in_one_message() {
+    for (newline, prefix_length, blank_line, fits) in [
+        ("\n", 4080, false, false),
+        ("\r\n", 4080, false, false),
+        ("\n", 4040, true, true),
+    ] {
+        let mut introduction = "Read the build instructions before starting. ".repeat(100);
+        let heading = format!("To build Node.js:{newline}");
+        introduction.truncate(prefix_length - heading.len());
+        introduction.push_str(&heading);
+        let blank = if blank_line { newline } else { "" };
+        let code = format!("./configure{newline}{blank}make -j4");
+        let fence = format!("```bash{newline}{code}{newline}```");
+        let after = " Read the rest of the guide.".repeat(10);
+        let draft = format!("{introduction}{fence}{newline}{after}");
+
+        let messages = split(&draft, &[], &[], 4096);
+        assert_eq!(messages.parts.len(), 2);
+        assert_eq!(
+            messages.parts[0].source_end,
+            if fits {
+                prefix_length + fence.len()
+            } else {
+                prefix_length
+            },
+            "{newline:?}, {prefix_length}"
+        );
+        let part = &messages.parts[usize::from(!fits)];
+        let [mark] = &messages.marks[part.marks.clone()] else {
+            panic!(
+                "expected one code block at {prefix_length}, got {:?}",
+                messages.marks
+            );
+        };
+        assert_eq!(mark.kind, Kind::Pre);
+        assert_eq!(messages.languages[mark.payload], "bash");
+        let range = part.text.start + mark.start as usize..part.text.start + mark.end as usize;
+        assert_eq!(
+            String::from_utf16(&messages.text[range])
+                .unwrap()
+                .trim_end(),
+            code
+        );
+    }
+}
+
+#[test]
+fn an_excerpt_can_start_after_the_opening_fence_of_another_block() {
+    let mut partial_guide = "make build-ci -j12\n```\n\n".to_owned();
+    partial_guide.push_str(&"Read the build instructions before starting. ".repeat(100));
+    partial_guide.truncate(4094);
+    partial_guide.push_str("\n\n```bash\nmake -j4 test\n```\n");
+
+    let messages = split(&partial_guide, &[], &[], 4096);
+    assert_eq!(messages.parts.len(), 2);
+    assert_eq!(messages.parts[0].source_end, 4096);
+    let second = &messages.parts[1];
+    assert_eq!(
+        String::from_utf16(&messages.text[second.text.clone()]).unwrap(),
+        "make -j4 test"
+    );
+    let [mark] = &messages.marks[second.marks.clone()] else {
+        panic!("expected one code block, got {:?}", messages.marks);
+    };
+    assert_eq!((mark.kind, mark.start, mark.end), (Kind::Pre, 0, 13));
+    assert_eq!(messages.languages[mark.payload], "bash");
+}
+
+#[test]
 fn a_mark_after_a_crlf_code_block_follows_the_utf16_text() {
     let draft = "```py\r\n😀\r\nx```y";
     let bold = Mark {

@@ -6,7 +6,7 @@ use std::borrow::Cow;
 use std::ops::Range;
 use telegram_characters::cluster_end;
 pub use telegram_draft_marks::{Kind, Mark};
-use telegram_draft_marks::{Priority, normalize};
+use telegram_draft_marks::{Priority, normalize, scan};
 
 #[derive(Debug, Eq, PartialEq)]
 pub struct Part {
@@ -191,15 +191,41 @@ fn split_parts<'a>(
         }
     }
     let mut groups: Vec<_> = normalized.chunk_by(|a, b| a.kind == b.kind).collect();
+    let fences: Vec<_> =
+        if slice.is_none() && limit != 0 && units.len() > limit && draft.contains("```") {
+            scan(&units)
+                .filter(|found| {
+                    found.kind == Kind::Pre
+                        && found.full.len() <= limit
+                        && units[found.full.end..]
+                            .iter()
+                            .take_while(|&&unit| !newline(unit))
+                            .all(|&unit| space(unit))
+                        && markdown::accepts(found, &groups)
+                })
+                .map(|found| found.full)
+                .collect()
+        } else {
+            Vec::new()
+        };
     let mut clusters = Clusters::default();
     let mut start = slice.as_ref().map_or(0, |r| r.start);
     let mut local = Vec::new();
     let mut formatted = Vec::new();
     loop {
-        let end = match &slice {
+        let mut end = match &slice {
             Some(r) => r.end,
             None => cut(draft, &units, start, limit, &mut clusters),
         };
+        if let Some(fence) = fences.get(fences.partition_point(|fence| fence.end <= end))
+            && (start..end).contains(&fence.start)
+        {
+            end = if fence.end - start <= limit {
+                fence.end
+            } else {
+                fence.start
+            };
+        }
         let retained = if ascii {
             trim(&units[start..end])
         } else {
