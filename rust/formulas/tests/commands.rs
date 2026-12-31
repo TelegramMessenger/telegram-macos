@@ -143,6 +143,41 @@ fn a_crossed_formula_has_its_lines_over_it() {
 }
 
 #[test]
+fn a_script_stands_at_the_edge_of_a_tall_base() {
+    let rows = |count: usize| format!("\\begin{{pmatrix}}{}\\end{{pmatrix}}", vec!["a"; count].join("\\\\"));
+    let height = |latex: &str| {
+        let layout = laid_out(latex);
+        let drawing = layout.drawing.unwrap();
+        let script = |shape: &Shape| match shape {
+            Shape::Text { text, at, .. } if &layout.text[text.start as usize..text.end as usize] == "7" => Some(at.y),
+            _ => None,
+        };
+        drawing.shapes.iter().find_map(script).unwrap() - drawing.descent
+    };
+    let others = ["\\left(\\frac{a}{b}\\right)", "\\sqrt{\\frac{a}{b}}", "\\binom{n}{k}", "\\bigg|", "\\frac{a}{b}"];
+    for base in [rows(2), rows(8)].into_iter().chain(others.map(String::from)) {
+        let alone = drawn(&base);
+        let (above, below) = (height(&format!("{base}^7")), height(&format!("{base}_7")));
+        assert!(is_near(alone.ascent - above, 3.5), "{base}: {above} of {}", alone.ascent);
+        assert!(is_near(-below - alone.descent, 2.8), "{base}: {below} of {}", alone.descent);
+    }
+}
+
+#[test]
+fn a_script_does_not_move_the_lines_of_its_base() {
+    for base in ["\\sqrt{x}", "\\boxed{x}", "\\cancel{x}", "\\xcancel{ab}"] {
+        for script in ["^2", "_2", "^2_3"] {
+            let latex = format!("{base}{script}");
+            let lower = drawn(&latex).descent - drawn(base).descent;
+            for (line, alone) in lines(&latex).into_iter().zip(lines(base)) {
+                let expected = [alone[0], alone[1] + lower, alone[2], alone[3] + lower];
+                assert!(line.iter().zip(expected).all(|(value, other)| is_near(*value, other)), "{latex}: {line:?}");
+            }
+        }
+    }
+}
+
+#[test]
 fn a_rule_goes_over_the_whole_table() {
     let latex = "\\begin{array}{cc} \\hline a & b \\\\ \\hline \\hline c & d \\\\ e & f \\\\ \\hline \\end{array}";
     let rules = lines(latex);

@@ -36,6 +36,10 @@ Swift counted the shift of an exponent or index twice when no letter stood befor
 
 Swift placed each letter of `\text` on its own. So a system that shapes text saw single letters: Arabic was not joined, and Arabic and Hebrew stood from left to right. The crate places the whole text as one piece when the font lacks one of its letters. A text with only letters of the font is placed as before. `compare.py` makes the same change in the old Swift, as it does for the wide accents below.
 
+## Exponents beside tall parts
+
+Swift raised an exponent and lowered an index only beside a single large sign. Beside a bracket, a fraction, a root, a bar or a box they stayed at the height for a letter, so an exponent stood at the middle of a tall bracket. The crate follows `SuperscriptBaselineDropMax` and `SubscriptBaselineDropMin` of the font for every base that is not a text. The line of a root, a box and a crossing line keep the size of their own content and do not reach over the exponent. `compare.py` makes the same change in the old Swift. This changes 2,586 of the 42,515 entries in `tests/layout.hashes`.
+
 ## Wide accents
 
 Swift looked up `circumflex` and `tilde` by name. Neither name is in Latin Modern Math, so both commands stretched an empty glyph. For `\widehat` and `\widetilde`, the crate and the Swift reference in `compare.py` now choose a horizontal variant of U+0302 or U+0303 from the MATH table by the width of the base. The combining glyph has no advance, so a narrow base gets the first variant with a width. The mark fits the base exactly, so the bitmap keeps both ends. This changes 595 of the 42,515 entries in `tests/layout.hashes`, all with one of these commands.
