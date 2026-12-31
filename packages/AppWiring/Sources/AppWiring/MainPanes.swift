@@ -8,6 +8,7 @@ import InAppSettings
 import InputDataUI
 import LockdownMode
 import LoomApp; import LoomUI
+import LoomPlugins
 import PeerInfoUI
 import PlatformServices
 import Strings
@@ -126,6 +127,10 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
         }, needFullsize: { [weak split] in split?.needFullsize() })
         context.bindings.doGlobalBackgroundAction = turnWallpaper
         context.bindings.panes = self
+        pages.controllerDidChange = { [weak self] in
+            self?.updatePluginScreen()
+            if LoomSkinHost.token("peerSidebarWidth", screen: "chat.screen") != nil { self?.updateTrailing() }
+        }
         subscriptions.add(emojiToggles.signal().start(next: { [weak self] in self?.toggleEmoji($0) }))
     }
 
@@ -384,6 +389,22 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
         let selected = selected, isTopics = selected != nil && selected === topics
         let width = isTopics ? sideWidth.map { CGFloat($0) } : nil
         split.setTrailing(pane: selected, width: selected == nil ? 0 : (width ?? EntertainmentSidebarPane.paneWidth), minimumLeadingWidth: selected == nil ? 0 : 380, animated: animated, overlayWhenNarrow: isTopics, replacementIsPop: replacementIsPop, owner: chat?.page)
+    }
+
+    public var pluginColumns: (left: PlatformHost, right: PlatformHost) { (shell.root.view, pages.view) }
+    public func selectPluginTab(_ item: LoomPluginContribution) -> Bool { shell.selectPluginTab(item.pluginID + ":" + item.entryID) }
+
+    public func refreshPluginSurfaces() {
+        chat?.refreshPluginSurfaces()
+        shell.chatList.refreshPluginBadges()
+        shell.refreshPluginTabs()
+        TelegramLoomPlugins.setChatListOverlay(context, view: shell.chatPage.view)
+        updatePluginScreen()
+    }
+
+    private func updatePluginScreen() {
+        let peer = chat?.chatInteraction.peerId ?? PeerInfoSession<Context>.binding(pages.controller)?.peerId
+        TelegramLoomPlugins.setCurrentScreen(context, peer: peer, screen: chat != nil ? "chat" : peer != nil ? "profile" : "", view: pages.controller.view)
     }
 
     private func toggleInfo() {
