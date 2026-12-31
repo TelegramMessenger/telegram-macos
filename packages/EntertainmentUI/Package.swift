@@ -41,6 +41,7 @@ package = Package(
         ], exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(name: "EntertainmentUITests", dependencies: [
             "EntertainmentUI", .product(name: "EmojiCatalog", package: "EmojiCatalog"), "SharedCore", "TelegramContext", "TelegramHelpers", "TelegramUtils", "AppAnalytics", "ChatModeTypes", "TelegramMedia",
+            .product(name: "LoomCore", package: "Loom"),
         ] + (portableOnly ? [] : [.product(name: "LoomAppKit", package: "LoomAppKit")]),
                     exclude: portableOnly ? ["EntertainmentHostedPageViewMacTests.swift", "ReactionsWindowContentViewTests.swift"] : []),
     ]
