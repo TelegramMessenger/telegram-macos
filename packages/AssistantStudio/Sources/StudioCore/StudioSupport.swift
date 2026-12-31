@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 
 public struct StudioError: LocalizedError, CustomStringConvertible {
     public let description: String
