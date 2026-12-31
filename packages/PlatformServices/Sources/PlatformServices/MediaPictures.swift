@@ -29,8 +29,9 @@ final class MediaPictureCursor {
     private func show(_ segment: MediaSegment, at time: MediaTicks) throws -> PlatformMediaPicture {
         let position = segment.position(at: time)
         if reader?.url != segment.url {
+            (reader, current, upcoming) = (nil, nil, nil)
             guard let opened = decoder.openPictures(of: segment.url) else { throw MediaDecodingFailure() }
-            (reader, current, upcoming) = ((segment.url, opened), nil, nil)
+            reader = (segment.url, opened)
         }
         let isBehind = current.map { MediaTicks($0.time) > position } ?? true
         let isFar = upcoming.map { position - MediaTicks($0.time) > longestSkip } ?? false

@@ -151,7 +151,7 @@ public protocol PlatformMediaEditing: AnyObject {
     func frame(of source: PlatformMediaSource, at seconds: Double, maximumSize: CGSize, tolerance: Double) -> PlatformImage?
     func readMonoPCM16(url: URL, sampleRate: Int, handler: (_ bytes: [UInt8], _ timestampSeconds: Double) -> Void)
     func writeStillVideo(image: PlatformImage, size: CGSize, duration: Double, fps: Int32, to url: URL, completion: @escaping (Bool) -> Void) -> PlatformCancellable
-    func writeMovie(frames count: Int, size: CGSize, to url: URL, isCancelled: () -> Bool, frame: (Int) -> PlatformMovieFrame?) -> PlatformMovieResult
+    func writeMovie(frames count: Int, size: CGSize, to url: URL, isCancelled: @escaping () -> Bool, frame: (Int) -> PlatformMovieFrame?) -> PlatformMovieResult
     func makeCompositionBuilder() -> PlatformVideoCompositionBuilder
     func makePictureComposition(of source: PlatformMediaSource, renderSize: CGSize?, frameDuration: (value: Int64, timescale: Int32)?, renderer: PlatformPictureRenderer?, _ render: @escaping (PlatformPicture, Double) -> PlatformPicture) -> PlatformVideoComposition
     func export(_ source: PlatformMediaSource, to url: URL, fileType: PlatformMediaExportFileType, timeRange: PlatformMediaRange?, optimizeForNetwork: Bool, completion: @escaping (Bool) -> Void) -> PlatformCancellable

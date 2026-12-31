@@ -21,7 +21,7 @@ extension MediaDecodeHelperCore {
     func answer(_ request: IsolatedHelperRequest, isCancelled: () -> Bool) -> Result<IsolatedMessage, IsolatedFailureCode> {
         guard let kind = MediaDecodeCommand.Kind(request.operation), let command = MediaDecodeCommand(kind, request.payload) else { return .failure(.malformedInput) }
         guard command != .warmUp || Self.isWarm else { return .failure(.internalError) }
-        let answer = autoreleasepool { perform(command, file: request.attachments.files.first) }
+        let answer = autoreleasepool { perform(command, file: request.attachments.files.first, isCancelled: isCancelled) }
         return .success(IsolatedMessage(answer.reply.data, attachments: IsolatedAttachments(surfaces: answer.surface.map { [$0] } ?? [])))
     }
 

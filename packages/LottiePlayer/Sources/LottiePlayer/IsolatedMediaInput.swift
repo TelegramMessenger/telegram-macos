@@ -336,7 +336,7 @@ public func isolatedMediaThumbnail(path: String, maximumSize: CGSize, webm: Bool
     if webm { return isolatedWebmThumbnail(path: path, maximumSize: maximumSize) }
     return Signal { subscriber in
         let cancelled = Atomic(value: false)
-        let pending = Atomic<MediaDecodeRequest?>(value: nil)
+        let pending = Atomic<MediaDecodeOpenCancellation?>(value: nil)
         DispatchQueue.global(qos: .userInitiated).async {
             guard let input = IsolatedMediaThumbnailInput(path: path, identity: identity, cancelled: { cancelled.with { $0 } }) else {
                 if !cancelled.with({ $0 }) { subscriber.putNext(nil); subscriber.putCompletion() }
