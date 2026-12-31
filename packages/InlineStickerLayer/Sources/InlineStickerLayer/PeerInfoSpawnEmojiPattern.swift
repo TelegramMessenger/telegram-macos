@@ -6,9 +6,6 @@ import TelegramTheme
 import TelegramContext
 import LoomCore
 import LoomUI
-#if SHARE
-import InlineStickersShare
-#endif
 
 public final class PeerInfoSpawnEmojiPattern {
     private static let document: LoomCore.Document = {
