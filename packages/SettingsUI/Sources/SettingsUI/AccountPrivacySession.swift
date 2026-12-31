@@ -10,7 +10,7 @@ import TelegramContext
 import TelegramUtils
 import InputDataUI
 import LockdownDialogs
-import LoomCore
+import LoomApp
 import LoomUI
 import LoomTelegram
 import LoomTelegramAPI
