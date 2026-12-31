@@ -21,6 +21,7 @@ public struct EditorEmojiFrame {
 public final class RichTextEditorView {
     private static let viewportDocument = RichEditorLoom.requiredDocument("rich.editor.viewport")
 
+    private let page: LoomApplicationPage
     public let view: LoomView
     public let canvas = DocumentCanvasSession()
     private var hostedTopClip: CGFloat = 0
@@ -28,7 +29,10 @@ public final class RichTextEditorView {
     private var viewport: Value = .null
 
     public init(frame: NSRect = .zero) {
-        view = LoomView(document: Self.viewportDocument, frame: frame, trust: .app, rendersInitially: false)
+        page = LoomApplicationPage(id: nil, document: Self.viewportDocument, context: .init(theme: .light, localize: { $0 }),
+                                   initialState: [:], frame: frame, trust: .app)
+        view = page.view
+        page.startSources()
         view.backgroundToken = Self.viewportDocument.meta["background"]?.asString ?? "clear"
         view.acceptsFocus = false
         view.usesAppKitAccessibility = true
@@ -60,17 +64,11 @@ public final class RichTextEditorView {
     }
 
     public var isScrollEnabled: Bool = true {
-        didSet {
-            guard oldValue != isScrollEnabled else { return }
-            layoutViewport()
-        }
+        didSet { if oldValue != isScrollEnabled { layoutViewport() } }
     }
 
     public var showsScroller: Bool = true {
-        didSet {
-            guard oldValue != showsScroller else { return }
-            layoutViewport()
-        }
+        didSet { if oldValue != showsScroller { layoutViewport() } }
     }
 
     public var contentHeight: CGFloat { max(canvas.documentHeight, 0) }
@@ -112,20 +110,17 @@ public final class RichTextEditorView {
 
         if next != viewport {
             viewport = next
-            updateMask(clips: metrics["clips"]?.isTruthy == true)
+            let clips = metrics["clips"]?.isTruthy == true
+            if clips, previousMaskBounds == nil {
+                previousMaskBounds = view.layer?.masksToBounds ?? false
+                view.layer?.masksToBounds = true
+            } else if !clips, let previousMaskBounds {
+                view.layer?.masksToBounds = previousMaskBounds
+                self.previousMaskBounds = nil
+            }
             view.updateNow()
         }
         canvas.layoutSubtreeIfNeeded()
-    }
-
-    private func updateMask(clips: Bool) {
-        if clips, previousMaskBounds == nil {
-            previousMaskBounds = view.layer?.masksToBounds ?? false
-            view.layer?.masksToBounds = true
-        } else if !clips, let previousMaskBounds {
-            view.layer?.masksToBounds = previousMaskBounds
-            self.previousMaskBounds = nil
-        }
     }
 
     public func registerSyntaxHighlighter(
@@ -212,8 +207,7 @@ public final class RichTextEditorView {
             let target = rect.insetBy(dx: 0, dy: -10)
             guard self.onScrollToVisible?(target) == nil else { return }
             let caret = self.view.convert(target, to: self.canvas.view)
-            self.view.dispatch("reveal", [.double(caret.minY), .double(caret.maxY)])
-            self.view.updateNow()
+            self.page.handle("reveal", [.double(caret.minY), .double(caret.maxY)])
         }
     }
 }
