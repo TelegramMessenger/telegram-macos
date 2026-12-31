@@ -107,7 +107,7 @@ final class LoomPopoverLifetimeTests: XCTestCase {
         let before = place(panel).minY
         XCTAssertTrue(screen.handle("go")); RunLoop.main.run(until: Date().addingTimeInterval(0.1))
         XCTAssertEqual(abs(place(panel).minY - before), 40)
-        if #available(macOS 14, *) { XCTAssertNil(screen.loomView) }
+        XCTAssertNil(screen.loomView)
     }
 
     func testClosedPopoverIsReleased() throws {

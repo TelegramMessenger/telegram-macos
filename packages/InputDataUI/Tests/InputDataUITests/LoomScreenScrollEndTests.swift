@@ -58,7 +58,7 @@ final class LoomScreenScrollEndTests: XCTestCase {
         XCTAssertNotNil(try fields("", id: "stories.search_results").loomView)
         let window = UITestBootstrap.window(300, 200, key: true), screen = try fields(""), page = try XCTUnwrap(screen.platformView)
         defer { window.close() }
-        if #available(macOS 14, *) { XCTAssertNil(screen.loomView) }
+        XCTAssertNil(screen.loomView)
         window.contentView?.addSubview(screen.view); page.updateNow()
         func type(_ text: String, afterClickAt x: CGFloat, _ y: CGFloat) throws -> [String] {
             let point = page.convert(CGPoint(x: x, y: y), to: nil), hit = try XCTUnwrap(window.contentView?.hitTest(point))
@@ -107,6 +107,6 @@ final class LoomScreenScrollEndTests: XCTestCase {
         XCTAssertTrue(page.focusField(id: "search", selectAll: false))
         UITestBootstrap.press(.DownArrow, "", in: window); XCTAssertEqual(screen.application?.value(of: "last"), .string("searchdown"))
         XCTAssertTrue(page.paste("words")); XCTAssertEqual(screen.application?.value(of: "last"), .string("searchwords"))
-        if #available(macOS 14, *) { XCTAssertNil(screen.loomView) }
+        XCTAssertNil(screen.loomView)
     }
 }
