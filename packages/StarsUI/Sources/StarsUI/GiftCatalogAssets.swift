@@ -36,7 +36,7 @@ public final class GiftCatalogAssets: LoomBoundLibrary, LoomPageBackend {
 
     public func bind(_ screen: inout LoomScreenConfiguration) {
         screen.state["selfGift"] = .bool(peerId == context.peerId)
-        (screen.layers, screen.images) = (cards.gridLayers, cards.images)
+        screen.images = cards.images
     }
 
     public func attach(_ screen: LoomScreenController) {

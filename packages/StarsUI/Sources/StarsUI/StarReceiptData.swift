@@ -51,7 +51,7 @@ extension StarReceipt {
                     "urlPrefix": .string(context.meUrlDisplayPrefix), "linkPrefix": .string(context.meUrlPrefix), "currencyTon": .bool(currency == .ton),
                     "peerKind": .string(kind == "unknown" ? "unsupported" : kind), "transactionPeer": person(other),
                     "peer": person(peerValue), "ownerPeer": person(ownerValue), "starrefPeer": person(affiliate),
-                    "paidPeer": person(paid), "author": person(author), "backdrop": .string(backdrop), "showAnimatedScene": true,
+                    "paidPeer": person(paid), "author": person(author), "backdrop": .string(backdrop), "giftModel": .optionalString(giftFrame?.key), "showAnimatedScene": true,
                     "now": .int(Int(Date().timeIntervalSince1970 + clock)), "timeDifference": .int(Int(clock)),
                     "stock": Self.giftStock(tx.starGift), "gift": receivedGift])
                 return .record(fields)

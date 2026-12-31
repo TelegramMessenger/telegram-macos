@@ -443,7 +443,7 @@
               "blockchainOwner": {"address": "123456789012345678901234567890"},
               "owner": {
                 "title": "Alice",
-                "value": "", "leftAvatar": "peer:5", "rightStatus": "starGiftNft:status:5", "rightStatusWidth": 16
+                "value": "", "leftAvatar": "peer:5", "rightStatus": "peerStatus:5", "rightStatusWidth": 16
               },
               "availability": {"issued": 1200, "total": 4000},
               "valueAmount": 1234, "valueCurrency": "USD",
@@ -538,7 +538,7 @@
               "blockchainOwner": {"address": "123456789012345678901234567890"},
               "owner": {
                 "title": "Alice",
-                "value": "", "leftAvatar": "peer:5", "rightStatus": "starGiftNft:status:5", "rightStatusWidth": 16
+                "value": "", "leftAvatar": "peer:5", "rightStatus": "peerStatus:5", "rightStatusWidth": 16
               },
               "availability": {"issued": 1200, "total": 4000},
               "valueAmount": 1234, "valueCurrency": "USD"

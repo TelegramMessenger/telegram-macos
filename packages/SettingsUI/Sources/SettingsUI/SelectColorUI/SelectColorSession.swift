@@ -296,14 +296,13 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
     }
 
     func bind(_ screen: inout LoomScreenConfiguration) {
-        let giftLayers = giftCards.layers
         screen.layers = { [weak self] element in
             guard let self else { return nil }
             let name = element.style.image
             if name.hasPrefix("selectColorPattern:") { return self.context.map(SelectColorProfileBgHost.init) }
             if name.hasPrefix("selectColorStatus:") { return self.makeProfileStatusLayer(name) }
             if name.hasPrefix("selectColorIcon:") { return self.makeIconLayer(name) }
-            return self.purchaseLayers(for: name)?(element) ?? giftLayers(element)
+            return nil
         }
         screen.images = makeSelectColorImages(session: self, fallback: SelectColorPurchaseImages(session: self, fallback: giftCards.images))
         if opensPages { return }
@@ -739,11 +738,6 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
         let form = selected == .stars ? offer.starsForm : offer.tonForm
         pendingPurchase = SelectColorPendingPurchase(gift: offer.gift, peer: offer.peer, form: form, currency: selected, resaleContext: offer.resaleContext)
         call.reply(.bool(true))
-    }
-
-    private func purchaseLayers(for name: String) -> LoomHostedLayerFactory? {
-        guard let header = purchaseHeader, case let .record(fields)? = header.state["header"], let sticker = fields["sticker"]?.text, !sticker.isEmpty, name == sticker else { return nil }
-        return header.layers
     }
 
     fileprivate func purchaseImageSource(for name: String) -> LoomImageSource? {

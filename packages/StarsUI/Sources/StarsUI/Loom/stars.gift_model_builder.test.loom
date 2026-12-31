@@ -192,7 +192,7 @@ test "the hero keeps the shown model until the next one has loaded" {
     set(heroShown: 0, selectedModel: 1)
     expect(count(heroEntries()) == 2 && heroEntries()[0].model == 0 && !heroEntries()[0].pending)
     expect(heroEntries()[1].model == 1 && heroEntries()[1].pending)
-    expect(heroAsset(heroEntries()[0].model) == "9007199254740997" && heroAsset(heroEntries()[1].model) == "9007199254741000")
+    expect(heroSticker(heroEntries()[0].model) == "frames:9007199254740997:loop" && heroSticker(heroEntries()[1].model) == "frames:9007199254741000:loop")
     expect(headerAssets().symbol == "9007199254740999")
     expect(headerAssets().gradient == "uniqueGiftBackdrop:4455ff,4455ff,0,0,,h,90")
     expect(headerAssets().pattern == "uniqueGiftBackdrop:4455ff,4455ff,0,9007199254740999,,hp,90")

@@ -21,7 +21,7 @@ public final class StarsScreenContext: LoomBoundLibrary, LoomPageBackend {
     #if APP_STORE || DEBUG
     private var storeProducts: [String: InAppPurchaseManager.Product] = [:]
     #endif
-    var previews: [String: TelegramMediaFile] = [:]
+    var previews: [Int64: EmojiFrameRegistration] = [:]
     private weak var chooser: LoomScreenModal?
     let currency: CurrencyAmount.Currency
     var starsContext: StarsContext { context.currencyContext(currency) }
@@ -103,14 +103,6 @@ public final class StarsScreenContext: LoomBoundLibrary, LoomPageBackend {
         let name: AnalyticsScreen = currency == .ton ? .tonBalance : source == .account ? .starsBalance : intent.0 == "gift" ? .starsGift : .starsPurchase
         screen.libraries = LoomLibraries([LoomTelegramLibraries.app])
         screen.meta["analytics"] = .string(name.rawValue)
-        screen.layers = { [weak self] element in
-            guard let self else { return nil }
-            let image = element.style.image
-            if image == "scene:diamondSticker" { return GiftStickerHost(account: self.context.account, file: starsBundleStickerFile("diamond"), playPolicy: .loop) }
-            let prefix = "starsList:txPreview:"
-            guard image.hasPrefix(prefix), let file = self.previews[String(image.dropFirst(prefix.count))] else { return nil }
-            return GiftStickerHost(account: self.context.account, file: file, playPolicy: .onceEnd)
-        }
     }
 
     public func attach(_ screen: LoomScreenController) {

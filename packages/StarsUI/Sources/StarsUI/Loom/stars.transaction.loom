@@ -50,7 +50,7 @@ func presentation(m) {
     let hasDetail = info.hasInfo || m.refund
     let speech = filter(map([info.speech, desc.speech, m.refund ? l10n("Star.List.Refund") : nil], part => trim(replace(part ?? "", "🤡", ""))), part => part != "")
     let table = transactionTable(m, transactionRows(m))
-    return [...info, ...table, "ready": true, "isGift": isGift, "isUniqueGift": unique, "backdrop": m.backdrop,
+    return [...info, ...table, "ready": true, "isGift": isGift, "isUniqueGift": unique, "backdrop": m.backdrop, "giftSticker": giftStickerSource(m.giftModel, "once"),
         "title": transactionTitle(m, isGift), "authorName": isGift && !unique && m.author != nil ? m.author.address ?? "" : nil,
         "showScene": m.showAnimatedScene, "artworkKind": art.kind, "artworkImage": art.image, "showSubscriptionBadge": m.subscription != nil,
         "isRefund": m.refund, "hasDesc": desc != nil, "descSpans": desc.spans, "headerA11yValue": join(speech, ", "),
@@ -247,7 +247,7 @@ ScrollPage {
                 VStack(spacing: 0, alignment: .center) {
                     if tx.isGift {
                         Spacer().frame(height: 10)
-                        Media(giftStickerSource("receipt", "once")).frame(width: 130, height: 130).accessibility(role: "none").id("giftSticker")
+                        Media(tx.giftSticker).frame(width: 130, height: 130).accessibility(role: "none").id("giftSticker")
                         Spacer().frame(height: 10)
                     } else {
                         Spacer().frame(height: 20)

@@ -76,7 +76,7 @@ extension GiftPresentation {
             let text = owner._asPeer().displayTitle
             table["owner"] = ["title": .string(String(decoding: text.utf16.prefix(400_000), as: UTF16.self)),
                 "leftAvatar": .string(owner.id.avatarName), "rightStatusWidth": .int(width ?? 0),
-                "rightStatus": .string(width == nil ? "" : "starGiftNft:status:\(owner.id.toInt64())")]
+                "rightStatus": .string(width == nil ? "" : "peerStatus:\(owner.id.toInt64())")]
         } else if let name = state.ownerName {
             table["ownerName"] = .string(name)
             if state.isTonOwner { table["transferAddress"] = .optionalString(StarsHooks.onchainGiftTransferAddress?(name)) }
