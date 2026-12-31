@@ -17,12 +17,12 @@ import LoomUI
 import LoomTelegram
 import TelegramEngineBackend
 
-public final class GiftCardsLoom: LoomPageBackend {
+public final class GiftCardsLoom: LoomScreenLibrary, LoomPageBackend {
     private weak var context: (any AccountContextProtocol)?
     private var cards: [String: (file: TelegramMediaFile?, peer: EnginePeer?)] = [:]
     private var inventory: ProfileGiftsContext?
     var profileGifts: [String: ProfileGiftsContext.State.StarGift] = [:]
-    private let records = GiftRecordCache()
+    private let records = GiftRecordCache<Value>()
 
     public func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
         guard case let .inventory(peer) = read.fields, let context, let id = backend.peerId(peer) else { return nil }
@@ -65,6 +65,8 @@ public final class GiftCardsLoom: LoomPageBackend {
         self.backdrops = UniqueGiftLoomImages(context: context, fallback: senders ?? fallback)
     }
 
+    public func bind(_ screen: inout LoomScreenConfiguration) { (screen.layers, screen.images) = (layers, images) }
+
     public func reset() {
         cards = [:]
         records.removeAll()
@@ -72,7 +74,7 @@ public final class GiftCardsLoom: LoomPageBackend {
     }
 
     public func record<Input: Equatable>(key: String, input: Input, build: () -> Value) -> Value {
-        records.value(key, input: input, environment: GiftRecordCache.Environment(theme: theme, language: appCurrentLanguage, liquidGlass: Platform.current.glass.enabled), build: build)
+        records.value(key, input: input, environment: .init(theme: theme, language: appCurrentLanguage, liquidGlass: Platform.current.glass.enabled), build: build)
     }
 
     public func keep(_ keys: Set<String>) {

@@ -60,7 +60,7 @@ public final class StarsScreenContext: LoomBoundLibrary, LoomPageBackend {
         guard active else { return }
         controller.adoptAnalyticsPresentation(analytics, onDeinit: dismissed)
         guard active else { return }
-        let source = row.flatMap { id in (call.origin as? LoomView).map { LoomModalSource.element(id, in: $0) } }
+        let source = row.flatMap { id in call.ownerScreen?.loomView.map { LoomModalSource.element(id, in: $0) } }
         LoomScreens.present(controller, for: call.window(in: context), source: source ?? .automatic)
     }
 
@@ -127,7 +127,7 @@ public final class StarsScreenContext: LoomBoundLibrary, LoomPageBackend {
         }()
     }
     func subscription(_ id: String, _ row: String, _ call: LoomCall) {
-        action { [self] in present(Star_SubscriptionScreen(context: context, id: id), call, row: row) }()
+        action { [self] in present(LoomScreens.modal("stars.subscription", context: context, state: ["subscriptionId": .string(id)]), call, row: row) }()
     }
     func openRecommendedApps(call: LoomCall) {
         action { [self] in present(LoomScreens.modal("stars.app_examples", context: context), call) }()

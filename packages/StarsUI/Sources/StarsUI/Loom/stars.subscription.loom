@@ -1,3 +1,5 @@
+meta host = "StarsUI.StarSubscriptionPage"
+meta aboveNativesInScrolls = true
 meta presentation = "modal"
 meta button = "Star.SubScreen.Action.Renew"
 meta buttonState = "button"

@@ -74,7 +74,7 @@ extension GiftAlbumAssets {
         self.init(context: context, peerId: peerId, profile: arguments.native("profile"), embedded: arguments.state["embedded"] == true)
     }
     public func bind(_ screen: inout LoomScreenConfiguration) { (screen.layers, screen.images) = (giftCards.layers, giftCards.images) }
-    public func attach(_ screen: LoomScreenController) { screen.isEmbeddedPage = true }
+    public func attach(_ screen: LoomScreenController) { (screen.isEmbeddedPage, self.screen) = (true, screen) }
 }
 
 public final class GiftAlbumAssets: LoomBoundLibrary, LoomPageBackend {
@@ -87,7 +87,7 @@ public final class GiftAlbumAssets: LoomBoundLibrary, LoomPageBackend {
     private let chipImages: PeerMediaGiftsChipImages
     let giftCards: GiftCardsLoom
     private weak var presentedGiftModal: ModalPresentable?
-    weak var view: LoomView?
+    private weak var screen: LoomScreenController?
     private var surface: LoomColor?
     private var label: LoomColor?
     private var menu: Value = .null
@@ -116,7 +116,7 @@ public final class GiftAlbumAssets: LoomBoundLibrary, LoomPageBackend {
 
     public func menuItems() -> [ContextMenuItem] {
         LoomMenuHost.items("stars.peer_gifts.menu", bundle: .module, data: menu) { [weak self] item in
-            _ = self?.view?.handle("inventoryMenu", [item])
+            _ = self?.screen?.handle("inventoryMenu", [item])
         }
     }
 
@@ -136,7 +136,6 @@ public final class GiftAlbumAssets: LoomBoundLibrary, LoomPageBackend {
     public func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
         guard case let .inventory(peer) = read.fields else { return nil }
         guard Int64(peer) == peerId.toInt64() else { emit(LoomAppDataUpdate(.null)); return {} }
-        view = call.origin as? LoomView
         let session = GiftAlbums(self, emit)
         self.session = session
         session.start()
@@ -162,12 +161,10 @@ public final class GiftAlbumAssets: LoomBoundLibrary, LoomPageBackend {
 
     func edit(_ id: Int32, _ apply: @escaping ([Gift], [Gift]) -> Void) {
         let cards = GiftCardsLoom(context: context, fallback: (context as? LoomUIContextProviding)?.loomImages)
-        guard let modal = LoomScreens.modal("stars.select_gifts", context: context, state: ["peerId": .string(String(peerId.toInt64())), "collectionId": .int(Int(id))], native: ["layers": cards.layers, "images": cards.images], onResult: { result in
+        LoomScreens.present("stars.select_gifts", context: context, state: ["peerId": .string(String(peerId.toInt64())), "collectionId": .int(Int(id))], native: ["cards": cards], onResult: { result in
             guard let lists = result.asList, lists.count == 2, let added = lists[0].asList, let removed = lists[1].asList else { return }
             apply(added.compactMap { cards.profileGifts[$0.text] }, removed.compactMap { cards.profileGifts[$0.text] })
-        }) else { return }
-        _ = modal.screen.hostObject("page") { cards }
-        LoomScreens.present(modal, for: context.hostWindow)
+        })
     }
 
     private func presentGiftModal(_ controller: ModalPresentable, source: LoomModalSource) {
@@ -179,9 +176,7 @@ public final class GiftAlbumAssets: LoomBoundLibrary, LoomPageBackend {
         guard presentedGiftModal?.modal == nil else { return }
         let hiddenChats = HiddenChatsContext.context(for: context.account).current
         let fromPeer = option.fromPeer.flatMap { hiddenChats.allowsActivity(from: $0.id) ? $0 : nil }
-        let view = call.origin as? LoomView
-        let elementId = "gift." + giftKey
-        let source = view.map { LoomModalSource.element(elementId, in: $0) } ?? .automatic
+        let source = call.ownerScreen?.loomView.map { LoomModalSource.element("gift." + giftKey, in: $0) } ?? .automatic
 
         let transaction = StarsContext.State.Transaction.giftPlaceholder(option.gift, amount: option.gift.generic?.price ?? 0, date: option.date, peer: .peer(toPeer))
 
