@@ -11,6 +11,7 @@ import LoomCore
 import LoomTelegram
 import LoomUI
 import PlatformServices
+import SwiftSignalKit
 import TelegramContext
 @_spi(Testing) @testable import TelegramCore
 import TelegramUtils
@@ -67,8 +68,8 @@ final class ChatWindowsTests: WiringTestCase {
         Platform.install(Platform.headless(filePanels: DesktopFilePanels(startOpen: { _, _, panel in started(panel) })))
     }
 
-    private func addSheet(_ id: String) {
-        LoomScreenIndex.added[id] = LoomScreenEntry(source: .screen(id: id, bundled: "meta presentation = \"modal\"\nRect()"), header: LoomScreenHeader(id: id))
+    private func addSheet(_ id: String, _ meta: String = "") {
+        LoomScreenIndex.added[id] = LoomScreenEntry(source: .screen(id: id, bundled: "meta presentation = \"modal\"\n\(meta)\nRect()"), header: LoomScreenHeader(id: id))
         addTeardownBlock { LoomScreenIndex.added[id] = nil }
     }
 
@@ -98,6 +99,57 @@ final class ChatWindowsTests: WiringTestCase {
         XCTAssertEqual(AppActions.perform(.groupCallIsExternalChatOpen, owner), false)
         request(friend)
         XCTAssertEqual(made.count, 2)
+    }
+
+    func testAGiftIsForgottenWithTheWindowOfItsChat() throws {
+        let server = PendingPageServer("getStarGiftWithdrawalUrl")
+        _ = try account(server: server)
+        try open(accounts: 1)
+        request(friend)
+        sendToTheBlockchain(try giftPage(in: made[0], server), server)
+        made[0].close()
+        waitUntil("The request is ended") { server.cancellations.with { $0 } == 1 }
+        server.refuse("PASSWORD_HASH_INVALID")
+        settle()
+        XCTAssertFalse(OpenedScreen.opened.contains { $0.id == "input.password" })
+        XCTAssertFalse(made[0].isVisible)
+    }
+
+    func testAGiftIsForgottenWhenTheAppIsLocked() throws {
+        let server = PendingPageServer("getStarGiftWithdrawalUrl", "account.getPassword"), page = try giftPage(in: window, server), lock = try account().sharedContext.lock
+        func lockDuringTheRequest() {
+            waitUntil("The server is asked") { server.requestCount == 1 }
+            let ended = server.cancellations.with { $0 }
+            lock.update { $0.isPasscodeLocked = true }
+            waitUntil("The request is ended", timeout: 2) { server.cancellations.with { $0 } == ended + 1 }
+            server.refuse("PASSWORD_HASH_INVALID")
+            settle()
+            lock.update { $0.isPasscodeLocked = false }
+        }
+        sendToTheBlockchain(page, server)
+        lockDuringTheRequest()
+        XCTAssertEqual(OpenedScreen.opened.map(\.id), ["stars.gift.transfer"])
+        sendToTheBlockchain(page, server)
+        server.refuse("PASSWORD_HASH_INVALID")
+        waitUntil("The password page is there") { OpenedScreen.opened.last?.id == "input.password" }
+        let check = try XCTUnwrap(OpenedScreen.opened.last?.native["check"] as? (String) -> Signal<Never, String>)
+        var told: [String] = []
+        _ = check("test").start(error: { told.append($0) }, completed: { told.append("accepted") })
+        lockDuringTheRequest()
+        XCTAssertEqual(told, [""])
+    }
+
+    func testAPaymentKeepsItsConfirmationWhenTheWindowOfItsChatCloses() throws {
+        try open(accounts: 1)
+        request(friend)
+        let pages = try [("gift", ""), ("payment", "meta closable = false"), ("confirmation", "")].map { id, meta in
+            addSheet(id, meta)
+            return try XCTUnwrap(LoomScreens.present(id, context: parents[0], window: made[0]))
+        }
+        defer { pages.forEach { $0.close() } }
+        made[0].close()
+        XCTAssertFalse(made[0].isVisible)
+        XCTAssertEqual(pages.map { $0.modal?.isClosing == false }, [false, true, !PlatformShareMessage.isWindows], "Windows closes the pages of a window with it")
     }
 
     @available(macOS 12, *)

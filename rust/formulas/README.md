@@ -23,6 +23,7 @@ These were refused before, so a formula with one of them was shown as its source
 - `\hline` at the start of a row of an environment and after its last row.
 - `dcases`, `rcases` and `drcases`.
 - `gathered` centers successive equations in one column. Rows use display style even inside an inline formula and get the same extra spacing as `gather`. `compare.py` gives the old Swift reference the same rule.
+- `\argmin`, `\argmax`, `\injlim` and `\projlim` use upright words separated by one sixth of an em. `\mathop` keeps the formula in its argument, and `\operatornamewithlimits` reads like `\operatorname*`. Named operators such as `\lim` stack their default limits in display style. An explicit `\limits` stacks scripts in inline style too. `\plim` has explicit limits by default, and `\varlimsup` and `\varliminf` draw the bar above or below `lim`.
 - `\cancel`, `\bcancel` and `\xcancel`.
 - `\phantom`, `\hphantom` and `\vphantom`.
 - `\hspace`, `\mspace`, `\hskip`, `\mskip`, `\kern` and `\mkern` in `em`, `ex`, `mu`, `pt`, `bp`, `pc`, `mm`, `cm` and `in`. A point is a tenth of the size of the text, 100 em are the longest space.
@@ -53,6 +54,10 @@ Swift looked up `circumflex` and `tilde` by name. Neither name is in Latin Moder
 ## Degrees of roots
 
 Swift kept the place of a degree without the place of its root. So in `y=\sqrt[3]{x}` the 3 stood on the y, and only a root at the start of its list was right. The crate places the degree at its root, and `compare.py` makes the same change in the old Swift. This changes 73 of the 42,515 entries in `tests/layout.hashes`, all with a degree in a root that does not start its list.
+
+## Pasted maths signs
+
+Swift left out a pasted character outside ASCII, so `x−1` was drawn as `x1` and `a×b` as `ab`. The crate draws a character that a command names (`×`, `≤`, `→`, `∑`), the minus sign `−`, superscript and subscript digits and `¼½¾`. A pasted `·` is read as `\cdot` and `∂` as `\partial`. `compare.py` makes the same change in the old Swift. This changes 89 of the 42,531 entries in `tests/layout.hashes` and 79 of the 30,689 entries in `tests/reading.hashes`.
 
 ## Tests
 

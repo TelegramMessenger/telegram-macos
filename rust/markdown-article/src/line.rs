@@ -22,15 +22,17 @@ pub(crate) mod style {
 pub(crate) enum Directive {
     Open(Tag),
     Close(Tag),
-    Break,
+    Break(usize),
 }
 
 impl Directive {
     pub(crate) fn read(text: &str) -> Option<Self> {
         let text = lowercase(text.trim_matches(is_blank));
         let name = text.strip_prefix('<')?.strip_suffix('>')?;
-        if matches!(name, "br" | "br/" | "br /") {
-            return Some(Self::Break);
+        if let Some(count) =
+            name.split("><").try_fold(0, |count, tag| matches!(tag, "br" | "br/" | "br /").then_some(count + 1))
+        {
+            return Some(Self::Break(count));
         }
         let (name, is_closed) = name.strip_prefix('/').map_or((name, false), |name| (name, true));
         let tag = match name {
@@ -89,9 +91,10 @@ impl<'a> Line<'a> {
                 let is_after_a_break = std::mem::take(&mut self.is_after_a_break);
                 return Some(is_after_a_break && run.style & style::SOFT_BREAK != 0 && text == " ");
             }
-            Some(Directive::Break) => {
+            Some(Directive::Break(count)) => {
                 self.is_after_a_break = true;
-                self.push(Piece { tags: self.tags.clone(), ..Piece::plain("\n") }, None);
+                let breaks = if count == 1 { Cow::Borrowed("\n") } else { Cow::Owned("\n".repeat(count)) };
+                self.push(Piece { tags: self.tags.clone(), ..Piece::plain(breaks) }, None);
             }
             Some(Directive::Open(tag)) => self.tags.push(tag),
             Some(Directive::Close(tag)) => {
@@ -160,11 +163,21 @@ impl<'a> Text<'a> {
     }
 
     pub(crate) fn take_task(&mut self) -> Option<bool> {
-        let (length, is_done) = mark_at_the_start(self.letters()).filter(|(length, _)| *length == 3)?;
-        let count = match (self.letters().nth(length), self.letters().nth(length + 1)) {
+        let mut letters = self.pieces.iter().flat_map(|piece| match &piece.content {
+            Content::Words(words) => words.chars(),
+            Content::Formula(_) => "\u{fffc}".chars(),
+        });
+        let (length, is_done) = mark_at_the_start(letters.clone()).filter(|(length, _)| *length == 3)?;
+        let count = match (letters.nth(length), letters.next()) {
             (None, _) => length,
-            (Some(' '), next) if !next.is_some_and(joins_the_last) => length + 1,
-            _ => return None,
+            (Some('\r'), Some('\n')) => length + 2,
+            (Some(separator), next) => {
+                let control = separator.is_control() || matches!(separator, '\u{2028}' | '\u{2029}');
+                if !control && next.is_some_and(joins_the_last) {
+                    return None;
+                }
+                length + separator.len_utf8()
+            }
         };
         self.drop_first(count);
         Some(is_done)

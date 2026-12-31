@@ -1,4 +1,5 @@
 {
+  "InlineStickerLayer -> small package": "Keep the shared Swift sticker and status layers available to their remaining callers while the Loom migration is in progress",
   "AIAssistantUI -> ChatCore": "Connect assistant actions to account-specific chat events and shortcuts using the agent’s protected chat rules",
   "AIAssistantUI -> ChatHistoryModel": "Forward assistant files with the chat media sender and preserve replies, schedules and paid messages",
   "AIAssistantUI -> ChatTranslation": "Read and update assistant chat translation through the same engine cache as the chat",

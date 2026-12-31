@@ -163,7 +163,7 @@ enum LoomAlertsBackend {
         var closeModal: () -> Void = {}
         let data: Value = .record(["mode": .string("pending"), "cancellable": .bool(cancellable)])
         guard let env = InputDataUIHooks.loomEnvironment(theme),
-              let controller = LoomScreens.controller("alerts.progress_modal", environment: env, state: ["data": data], onResult: { r in if r == .string("cancel") { cancelOnce() }; closed = true; closeModal() }) as? LoomScreenController else { return nil }
+              let controller = LoomScreens.controller("alerts.progress_modal", environment: env, state: ["data": data], onResult: { r in if r == "cancel" || (r == "leave" && cancelOnDismiss && !closed) { cancelOnce() }; closed = true; closeModal() }) as? LoomScreenController else { return nil }
         controller.onClose = { if cancelOnDismiss && !closed { closed = true; cancelOnce() } }
         guard let notice = presentNotice(controller, size: CGSize(width: 44, height: 44), for: window) else { return nil }
         closeModal = notice

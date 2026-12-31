@@ -1,11 +1,13 @@
-component CallListRow(id, call, avatar, title, status, date, failed = false, outgoing = true, statusIcon = "icon.callOutgoing", pending = false, divider = false, leftMark = "", leftMarkWidth = 0, mark = "", markWidth = 16, trust = "", deleteLabel = "", when = "") {
+component CallListRow(id, call, avatar, title, status, date, failed = false, outgoing = true, statusIcon = "icon.callOutgoing", pending = false, divider = false, leftMark = "", leftMarkWidth = 0, mark = "", markWidth = 16, trust = "", deleteLabel = "", when = "", nameMarks = nil) {
     HStack(spacing: 0) {
         Avatar(image: avatar, size: pickerRowPhoto)
         VStack(spacing: 3, alignment: .leading) {
             HStack(spacing: 0, alignment: .top) {
-                if leftMark != "" { Media(leftMark).frame(width: leftMarkWidth, height: 16).margin(top: 1, trailing: 2) }
-                Text(title).font(size: 13, weight: "semibold").color("text").lineLimit(1).accessibility(trust == "" ? "" : "\(title), \(trust)")
-                if mark != "" { Media(mark).frame(width: markWidth, height: 16).margin(leading: 2, top: 1) }
+                if nameMarks?.left.width > 0 { PeerNameMarks(badge: nameMarks.left, left: true, id: id) }
+                else if leftMark != "" { Media(leftMark).frame(width: leftMarkWidth, height: 16).margin(top: 1, trailing: 2) }
+                Text(title).font(size: 13, weight: "semibold").color("text").lineLimit(1).accessibility((nameMarks?.trust ?? trust) == "" ? "" : "\(title), \(nameMarks?.trust ?? trust)")
+                if nameMarks?.right.width > 0 { PeerNameMarks(badge: nameMarks.right, id: id) }
+                else if mark != "" { Media(mark).frame(width: markWidth, height: 16).margin(leading: 2, top: 1) }
             }
             HStack(spacing: 4) {
                 Image("call_direction").frame(width: 12, height: 12).tint(failed ? "red" : "green").rotation(outgoing ? 0 : 180).accessibility(role: "none")

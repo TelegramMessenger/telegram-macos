@@ -39,6 +39,19 @@ test "the search leaves the countries with the typed words and keeps what was ti
     ]])
 }
 
+test "country search finds Arabic names with or without vowel marks" {
+    set(countries: [
+        ["id": "EG", "englishName": "Egypt", "name": "مصر", "flag": "🇪🇬", "hidden": false, "countryCodes": ["20"]],
+        ["id": "OM", "englishName": "Oman", "name": "عُمَان", "flag": "🇴🇲", "hidden": false, "countryCodes": ["968"]]
+    ])
+    type("search", "مِصْر")
+    expect(element("EG").exists && !element("OM").exists && !element("empty").exists)
+    set(query: "عمان")
+    expect(element("OM").exists && !element("EG").exists && !element("empty").exists)
+    handle("key", args: ["return"])
+    expect(count(selected) == 1 && selected[0].id == "OM" && selected[0].name == "عُمَان")
+}
+
 test "Arrows skip disabled countries at capacity" {
     set(limit: 1, selected: [["id": "AE"]], query: "")
     handle("key", args: ["down"])

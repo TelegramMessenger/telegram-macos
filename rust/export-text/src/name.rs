@@ -59,10 +59,14 @@ fn clusters(text: &str) -> impl Iterator<Item = &str> {
     })
 }
 
+fn is_bidi_control(character: char) -> bool {
+    matches!(character, '\u{61C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+}
+
 fn windows_name(name: &str) -> String {
     let is_refused = |character: char| {
         matches!(character, '\0'..='\x1F' | '\x7F' | '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*')
-            || matches!(character, '\u{61C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+            || is_bidi_control(character)
     };
     let mut result = String::with_capacity(name.len() + 1);
     for cluster in clusters(name) {
@@ -101,6 +105,7 @@ fn clean(name: &str) -> String {
         .chars()
         .map(|character| match character {
             '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' | '\0' | '\n' | '\r' | '\t' => '_',
+            character if is_bidi_control(character) => '_',
             _ => character,
         })
         .collect();

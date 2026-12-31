@@ -19,6 +19,9 @@ pub(crate) enum Command {
     Ket,
     BraKet,
     OperatorName { limits: bool },
+    MathOperator,
+    ProbabilityLimit,
+    LimitWithLine { above: bool },
     Root,
     Left,
     Right,
@@ -189,6 +192,8 @@ const OPERATORS: &[(bool, &[(&str, &str)])] = &[
     ]),
     (true, &[
         ("lim", "lim"), ("limsup", "lim sup"), ("liminf", "lim inf"), ("max", "max"), ("min", "min"), ("sup", "sup"),
+        ("argmin", "arg\u{2006}min"), ("argmax", "arg\u{2006}max"),
+        ("injlim", "inj\u{2006}lim"), ("projlim", "proj\u{2006}lim"),
         ("inf", "inf"), ("det", "det"), ("Pr", "Pr"), ("gcd", "gcd"), ("prod", "\u{220F}"), ("coprod", "\u{2210}"),
         ("sum", "\u{2211}"), ("bigwedge", "\u{22C0}"), ("bigvee", "\u{22C1}"), ("bigcap", "\u{22C2}"),
         ("bigcup", "\u{22C3}"), ("bigodot", "\u{2A00}"), ("bigoplus", "\u{2A01}"), ("bigotimes", "\u{2A02}"),
@@ -209,6 +214,7 @@ const ALIASES: &[(&str, &str)] = &[
     ("restriction", "upharpoonright"), ("Doteq", "doteqdot"), ("leadsto", "rightsquigarrow"), ("hdots", "ldots"),
     ("mathellipsis", "ldots"), ("dotsi", "cdots"), ("adots", "iddots"), ("Colon", "dblcolon"),
     ("colonequals", "coloneq"), ("doublecap", "Cap"), ("doublecup", "Cup"), ("intop", "int"), ("bold", "mathbf"),
+    ("operatornamewithlimits", "operatorname*"),
 ];
 
 #[rustfmt::skip]
@@ -265,6 +271,8 @@ const OTHERS: &[(&str, Command)] = &[
     ("brace", Command::Over { has_rule: false, brackets: Brackets::Curly }),
     ("bra", Command::Bra), ("ket", Command::Ket), ("braket", Command::BraKet),
     ("operatorname", Command::OperatorName { limits: false }), ("operatorname*", Command::OperatorName { limits: true }),
+    ("mathop", Command::MathOperator), ("plim", Command::ProbabilityLimit),
+    ("varlimsup", Command::LimitWithLine { above: true }), ("varliminf", Command::LimitWithLine { above: false }),
     ("sqrt", Command::Root), ("left", Command::Left), ("right", Command::Right),
     ("big", Command::Sized { size: DelimiterSize::Big, closes: false }),
     ("Big", Command::Sized { size: DelimiterSize::Bigger, closes: false }),
@@ -448,6 +456,26 @@ pub(crate) fn command(name: &str) -> Option<&'static Command> {
         Some(Command::Alias(name)) => COMMANDS.find(name),
         found => found,
     }
+}
+
+pub(crate) fn pasted(character: char) -> Option<Command> {
+    match character {
+        '\u{2212}' => return Some(Command::Sign(Kind::BinaryOperator, character)),
+        '·' => return Some(Command::Sign(Kind::BinaryOperator, '\u{22C5}')),
+        '∂' => return Some(Command::Sign(Kind::Ordinary, '\u{1D715}')),
+        '²' | '³' | '¹' | '⁰' | '⁴'..='⁹' | '₀'..='₉' | '¼'..='¾' => {
+            return Some(Command::Sign(Kind::Ordinary, character));
+        }
+        _ => {}
+    }
+    let sign = SIGNS.iter().find(|(_, signs)| signs.iter().any(|&(_, sign)| sign == character));
+    if let Some(&(kind, _)) = sign {
+        return Some(Command::Sign(kind, character));
+    }
+    OPERATORS.iter().find_map(|&(limits, operators)| {
+        let (_, name) = operators.iter().find(|(_, name)| name.chars().eq([character]))?;
+        Some(Command::Operator { name, limits })
+    })
 }
 
 pub(crate) fn delimiter(name: &str) -> Option<Delimiter> {

@@ -331,7 +331,7 @@ final class PeerInfoEntryTests: XCTestCase {
         surface.list.placeInlineHeaderIdentity(header, top: 0, centerX: 300, nameTop: 400, visible: true)
         for _ in 0 ..< 2 { surface.refreshProfileIdentity(for: header) }
         XCTAssertFalse(surface.updateProfileIdentity(header))
-        XCTAssertNotEqual(surface.list.screen?.loomView?.runtime.value(of: "inlineHeaderIdentity"), .null)
+        XCTAssertNotEqual(try XCTUnwrap(surface.list.screen?.slotValue("inlineHeaderIdentity")), .null)
     }
 
     private func withPostbox(_ body: (EngineTestDatabase) throws -> Void) throws {

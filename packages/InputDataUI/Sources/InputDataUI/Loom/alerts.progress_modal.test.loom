@@ -23,6 +23,15 @@ test "dismiss closes without cancelling" {
     expectCall("ui.done", args: ["dismiss"])
 }
 
+test "a spinner that leaves by itself says so once" {
+    handle("willDisappear")
+    expect(dismissed == true)
+    handle("cancel")
+    handle("dismiss")
+    expectCall("ui.done", args: ["leave"], count: 1)
+    expectCall("ui.done", count: 1)
+}
+
 test "the rim is one pixel of the display" {
     set(scale: 1)
     expect(chrome().hairline == 1)

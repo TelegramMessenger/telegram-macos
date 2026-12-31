@@ -132,3 +132,23 @@ fn no_name_leaves_its_folder() {
         }
     }
 }
+
+#[test]
+fn bidirectional_control_characters_are_replaced_on_every_system() {
+    let bidi = [
+        '\u{061C}', '\u{200E}', '\u{200F}', '\u{202A}', '\u{202B}', '\u{202C}', '\u{202D}', '\u{202E}',
+        '\u{2066}', '\u{2067}', '\u{2068}', '\u{2069}',
+    ];
+    for unit in [Bytes, DecomposedUtf16, Windows] {
+        assert_eq!(file("invoice\u{202E}fdp.command", "1_", unit), "1_invoice_fdp.command");
+        assert_eq!(file("\u{202E}gpj.exe", "", unit), "_gpj.exe");
+        assert_eq!(folder("chat\u{202E}gpj", "ChatExport_", unit), "ChatExport_chat_gpj");
+        assert_eq!(ExportName::file("note", "", "\u{202E}txt").component(unit, ""), "note._txt");
+        for mark in bidi {
+            let raw = format!("a{mark}b.pdf");
+            let got = file(&raw, "1_", unit);
+            assert_eq!(got, "1_a_b.pdf", "{unit:?} U+{:04X}", mark as u32);
+            assert!(!got.contains(mark), "{unit:?} U+{:04X}", mark as u32);
+        }
+    }
+}

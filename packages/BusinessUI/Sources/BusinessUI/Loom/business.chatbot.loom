@@ -7,6 +7,7 @@ meta analytics = "settings.business.chatbots"
 meta priority = "medium"
 meta host = "BusinessUI.BusinessPage"
 
+import nameMark from "telegram:peerStatus"
 import ui
 import navigate
 import account
@@ -217,7 +218,7 @@ component PeerChat(peer, contacts, list) {
 component ChatRow(chat, status, list) {
     let id = chat.id
     let action = list == "include" ? "removeInclude" : "removeExclude"
-    PeerRow(id: list + ":" + id, avatar: chat.avatar, title: chat.title, status: status, badge: chat.badge ?? "", mark: chat.mark ?? "", markWidth: chat.markWidth ?? 16, leftMark: chat.leftMark ?? "", trust: chat.trust ?? "", height: businessRecipientHeight, photo: 30)
+    PeerRow(id: list + ":" + id, avatar: chat.avatar, title: chat.title, status: status, nameMarks: nameMark.rowBadges(chat.nameMarks, false, env.reduceMotion || chat.nameMarks.liteEmoji == true, true), height: businessRecipientHeight, photo: 30)
         .tapOnPress()
         .onTap { ui.menu(action, [businessRemoveMenuItem(id)]) }
         .onMenu { ui.menu(action, [businessRemoveMenuItem(id)]) }

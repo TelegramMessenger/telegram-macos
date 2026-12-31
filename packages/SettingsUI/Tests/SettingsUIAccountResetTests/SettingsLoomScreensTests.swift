@@ -2,7 +2,6 @@ import XCTest
 import InputDataUI
 import LoomCore
 import LoomTelegram
-import LoomUI
 @testable import SettingsUI
 
 final class SettingsLoomScreensTests: XCTestCase {

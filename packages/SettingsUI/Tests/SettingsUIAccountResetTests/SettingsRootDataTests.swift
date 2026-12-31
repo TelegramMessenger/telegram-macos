@@ -5,9 +5,8 @@ import ColorPalette
 import Foundation
 import InAppSettings
 import InputDataUI
-import LoomApp; import LoomCore
+import LoomApp
 import LoomTelegramAPI
-import LoomUI
 import NetworkPrimitives
 import PlatformServices
 import SwiftSignalKit
@@ -148,9 +147,11 @@ final class SettingsRootDataTests: XCTestCase {
             guard case let .record(sun)? = shown["sun"], let rise = sun["sunrise"]?.asInt, let set = sun["sunset"]?.asInt else { return false }
             return (43_200 ... 44_100).contains(set - rise)
         }
-        var located: Result<Value, LoomCallError>?
-        XCTAssertTrue(page.write(try XCTUnwrap(LoomWriteRequest(.locateNight, [])), LoomCall(token: LoomCallToken { located = $0 }) { _, _ in }, backend))
-        wait { if case .failure = located { true } else { false } }
+        var locationFailed = false
+        XCTAssertTrue(page.write(try XCTUnwrap(LoomWriteRequest(.locateNight, [])), LoomCall(token: LoomCallToken {
+            if case .failure = $0 { locationFailed = true }
+        }) { _, _ in }, backend))
+        wait { locationFailed }
     }
 
     func testDoneSendsOnlyTheTitleAndLinkChangedInTheThemeEditor() throws {

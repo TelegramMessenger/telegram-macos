@@ -1,4 +1,5 @@
 import Foundation
+import InputDataUI
 import LoomApp
 import LoomTelegramAPI
 import SwiftSignalKit
@@ -149,10 +150,8 @@ final class WalletLookup {
     }
 
     static func record(_ peer: EnginePeer, _ address: String?) -> Value {
-        ["id": .peerKey(peer.id), "title": .string(peer._asPeer().displayTitle), "username": .optionalString(peer.addressName),
-         "address": .optionalString(address), "avatar": .string(peer.id.avatarName),
-         "verified": .bool(peer.isVerified), "scam": .bool(peer.isScam), "fake": .bool(peer.isFake), "premium": .bool(peer.isPremium),
-         "emojiStatus": .bool(peer.emojiStatus != nil), "verificationIcon": .bool(peer.verificationIconFileId != nil)]
+        .record(LoomPeerRecord.marks(peer._asPeer(), includeLiteMode: true).merging(["id": .peerKey(peer.id), "title": .string(peer._asPeer().displayTitle),
+            "username": .optionalString(peer.addressName), "address": .optionalString(address), "avatar": .string(peer.id.avatarName)] as [String: Value]))
     }
 
     private var peers: [EnginePeer] { recent.peers + local.peers + remote.peers }

@@ -3,6 +3,7 @@ import LoomCore
 import LoomCompiler
 import LoomTelegram
 import LoomUI
+import SwiftSignalKit
 import TelegramTheme
 import TelegramContext
 @testable import InputDataUI
@@ -184,6 +185,22 @@ final class LoomScreenRegistryTests: XCTestCase {
             XCTAssertEqual(parent.events, [])
         }
         XCTAssertNil(released)
+    }
+
+    func testARequestEndsAsSoonAsItsPageStartsToClose() throws {
+        let (window, libraries, environment) = interface(), previous = (InputDataUIHooks.mainWindow, InputDataUIHooks.loomEnvironment)
+        defer { InputDataUIHooks.install(mainWindow: previous.0, loomEnvironment: previous.1) }
+        InputDataUIHooks.install(mainWindow: { window }, loomEnvironment: { _ in environment })
+        libraries.implementAsync("ui.checkSecret") { args, call in call.ownerScreen?.checkSecret(args.first?.text ?? "", call: call) }
+        var ended: [String] = []
+        let check: (String) -> Signal<Never, String> = { _ in Signal { _ in ActionDisposable { ended.append("password") } } }
+        let page = try XCTUnwrap(LoomScreens.present("input.password", environment: environment, for: window, native: ["check": check]))
+        page.screen.handle("primary")
+        page.close()
+        XCTAssertEqual(ended, ["password"])
+        _ = LoomAlertsBackend.presentProgress(window, cancellable: true, cancelOnDismiss: true) { ended.append("spinner") }
+        try XCTUnwrap(LoomDocumentModal.presented.last).close()
+        XCTAssertEqual(ended, ["password", "spinner"])
     }
 
     private func interface() -> (window: Window, libraries: LoomLibraries, environment: LoomUIEnvironment) {

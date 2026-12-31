@@ -36,6 +36,23 @@ resources = ["latinmodern-math.otf", "latinmodern-math.plist"]
 suffix = ".exe" if os.name == "nt" else ""
 unicode_version = 1700
 
+pasted = r"""
+extension MTMathAtomFactory {
+    static func atom(forPasted character: Character) -> MTMathAtom? {
+        let text = String(character)
+        guard character.unicodeScalars.count == 1, text.utf8.count > 1 else { return nil }
+        switch text {
+        case "\u{2212}": return MTMathAtom(type: .binaryOperator, value: text)
+        case "·": return atom(forLatexSymbol: "cdot")
+        case "∂": return atom(forLatexSymbol: "partial")
+        case "²", "³", "¹", "⁰", "⁴"..."⁹", "₀"..."₉", "¼"..."¾": return MTMathAtom(type: .ordinary, value: text)
+        default:
+            return supportedLatexSymbols.keys.sorted().lazy.compactMap { atom(forLatexSymbol: $0) }.first { $0.nucleus == text }
+        }
+    }
+}
+"""
+
 reference = r"""import Foundation
 
 struct Dump {
@@ -419,11 +436,52 @@ def build_swift(out, revision):
             text = replaced(text, "fontBundle.url(forResource:", "resource(named:")
             text = replaced(text, "Bundle.module", "Bundle.main")
         if path.endswith("/MTMathAtomFactory.swift"):
+            text = replaced(text, '("min", "min"),', r'''("min", "min"),
+            ("argmin", "arg\u{2006}min"), ("argmax", "arg\u{2006}max"),
+            ("injlim", "inj\u{2006}lim"), ("projlim", "proj\u{2006}lim"),''')
             text = replaced(text, '"mathbf": .bold,', '"mathbf": .bold,\n        "bold": .bold,')
             text = replaced(text, 'case "\\u{0410}"..."\\u{044F}":',
                             'case _ where ["Α"..."Ρ", "Σ"..."Ω", "α"..."ω"].contains { $0.contains(ch.unicodeScalars.first!) } && ch.unicodeScalars.count == 1:\n'
                             '                return MTMathAtom(type: .variable, value: chStr)\n            case "\\u{0410}"..."\\u{044F}":')
+        if path.endswith("/MTMathList.swift"):
+            text = replaced(text, "var limits: Bool = false", "var limits: Bool = false\n    var explicitLimits = false")
+            text = replaced(text, "limits && (base != nil || style == .display || style == .text)",
+                            "limits && (explicitLimits || style == .display)")
+            text = replaced(text, "self.limits = true\n        if spacing", "self.limits = true\n        self.explicitLimits = true\n        if spacing")
         if path.endswith("/MTMathListBuilder.swift"):
+            text = replaced(text, 'command == "operatorname" || command == "operatorname*"',
+                            'command == "operatorname" || command == "operatorname*" || command == "operatornamewithlimits"')
+            text = replaced(text, 'let hasLimits = command.hasSuffix("*")', 'let hasLimits = command != "operatorname"')
+            text = replaced(text, '        } else if command == "operatorname" ||',
+                            r'''        } else if command == "mathop" {
+            guard let base = self.buildInternal(true) else { return nil }
+            let op = MTLargeOperator(base: base, spacing: 0)
+            op.limits = false
+            return op
+        } else if command == "plim" {
+            let op = MTLargeOperator(value: "plim", limits: true)
+            op.explicitLimits = true
+            return op
+        } else if command == "varlimsup" || command == "varliminf" {
+            let decoration = command == "varlimsup" ? "\\overline" : "\\underline"
+            var error: NSError?
+            guard let base = MTMathListBuilder.build(fromString: decoration + "{lim}", error: &error) else { return nil }
+            if let stroke = base.atoms.first {
+                let inner = (stroke as? MTOverLine)?.innerList ?? (stroke as? MTUnderLine)?.innerList
+                inner?.atoms.forEach { $0.type = .ordinary }
+            }
+            let op = MTLargeOperator(base: base, spacing: 0)
+            op.explicitLimits = false
+            return op
+        } else if command == "operatorname" ||''')
+            text = replaced(text, "op.limits = true\n", "op.limits = true\n                op.explicitLimits = true\n")
+        if path.endswith("/MTMathAtomFactory.swift"):
+            text = replaced(text, "private static let supportedLatexSymbols =", "static let supportedLatexSymbols =")
+            text += pasted
+        if path.endswith("/MTMathListBuilder.swift"):
+            text = replaced(text, "isTextMark ? nil : MTMathAtomFactory.atom(forCharacter: char)",
+                            "isTextMark ? nil : (spacesAllowed ? nil : MTMathAtomFactory.atom(forPasted: char))"
+                            " ?? MTMathAtomFactory.atom(forCharacter: char)")
             text = replaced(text, 'case "displaylines", "gather", "gather*", "equation", "equation*":',
                             'case "displaylines", "gather", "gather*", "gathered", "equation", "equation*":\n'
                             '            if env == "gathered" { table.cellStyle = .display }')
@@ -444,6 +502,8 @@ def build_swift(out, revision):
             text = replaced(text, "degree.appendMarks(to: &marks, origin: origin, at: degree.position)",
                             "degree.appendMarks(to: &marks, origin: origin.offset(by: position), at: degree.position)")
         if path.endswith("/MTTypesetter+Line.swift"):
+            text = replaced(text, "if op.base != nil {",
+                            "if op.base != nil && base is MTLargeOpLimitsDisplay {")
             text = replaced(text, "let first = displays[start]\n",
                             "let first = displays[start]\n        if displays.count == start + [upper, lower].compactMap({ $0 }).count { return width + spacing }\n")
             text = replaced(text, "for character in atom.nucleus {", "for word in words(atom.nucleus, font.typeface) {")

@@ -85,6 +85,19 @@
         "format.number": "1,200"
       }
     },
+    "largeGroup": {
+      "state": {
+        "preview": {
+          "title": "Design Chat",
+          "count": 123448,
+          "participants": [
+            {"kind": "user", "firstName": "Alice"},
+            {"kind": "user", "firstName": "Bob"},
+            {"kind": "user", "firstName": "Carol"}
+          ]
+        }
+      }
+    },
     "exact": {
       "state": {
         "preview": {

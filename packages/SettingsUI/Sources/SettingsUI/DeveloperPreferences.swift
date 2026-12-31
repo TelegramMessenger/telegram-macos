@@ -135,7 +135,6 @@ final class DeveloperPreferences: LoomAppDataHost, LoomBoundLibrary {
         case .developerSet(let key, let on): set(key, on: on)
         case .developerLogs:
             if let logs = ApiEnvironment.logsURL { Platform.current.workspace.activateFileViewerSelecting([logs]) }
-        case .developerPlugins: (context as? LoomUIContextProviding)?.loomUI.context.libraries.callAction("navigate.plugins", [], call)
         case .developerMockups: DeveloperLoomTools.openMockups?()
         case .developerWorkspace: LoomDeveloperWindow.open(context: context)
         case .developerOverrides: DeveloperLoomTools.resetOverrides?()

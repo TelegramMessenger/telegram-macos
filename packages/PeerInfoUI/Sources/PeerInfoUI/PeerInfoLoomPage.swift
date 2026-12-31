@@ -372,7 +372,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
     }
 
     var headerAvatarEditable: Bool {
-        guard case let .record(avatar)? = screen?.loomView?.value(of: "headerAvatar") else { return false }
+        guard case let .record(avatar)? = screen?.slotValue("headerAvatar") else { return false }
         return avatar["edit"]?.isTruthy == true
     }
 
@@ -672,10 +672,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         tops.last.map { $0 + (items.last?.height ?? 0) } ?? 0
     }
 
-    var liveDocumentOffset: NSPoint {
-        guard let scroll = screen?.loomView?.firstScroll() else { return .zero }
-        return NSPoint(x: 0, y: scroll.scrollOffset.y - scroll.contentInsetTop)
-    }
+    var liveDocumentOffset: NSPoint { screen?.pageOffset ?? .zero }
 
     private func installHostHooks(_ view: LoomView) {
         view.onFrameSizeChange = { [weak self] previous, current in
@@ -822,7 +819,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
     }
 
     func peerInfoScroll(toY y: CGFloat) {
-        if let view = screen?.loomView, view.hasPendingUpdate {
+        if let view = screen?.platformView, view.hasPendingUpdate {
             view.updateNow()
         }
         screen?.pageScroll(toY: y)
@@ -859,7 +856,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         updateHeaderBinding(item, animated: animated)
         publish(invalidating: [media], pinning: pinsMedia)
         fireScrollListeners()
-        if let view = screen?.loomView, view.window != nil, view.hasPendingUpdate {
+        if let view = screen?.platformView, view.window != nil, view.hasPendingUpdate {
             view.updateNow()
         }
     }
@@ -930,7 +927,7 @@ extension PeerInfoLoomPage {
         if let old = previous as? PeerInfoLoomRowsItem {
             let resize: Value = old.stableId == item.stableId && item.resizeAnchor(previous: old) != nil
                 ? .record(["requested": .bool(animated), "duration": .double(HostedRowResizeAnchor.duration)]) : .null
-            let animateHours = animated && screen?.loomView?.window != nil && old.stableId == item.stableId && old.hoursRow?.stableId == item.hoursRow?.stableId
+            let animateHours = animated && screen?.platformView?.window != nil && old.stableId == item.stableId && old.hoursRow?.stableId == item.hoursRow?.stableId
             cardResize[key] = (animateHours, resize)
             if old !== item {
                 if old.pageKey == ns { old.pageKey = nil }
@@ -1021,7 +1018,7 @@ extension PeerInfoLoomPage {
                     if args[1].text == "accessibilityPress" {
                         item.personalChannelRow?.action()
                     } else {
-                        item.button(index, kind: args[1].text, control: self.screen?.loomView)
+                        item.button(index, kind: args[1].text, control: self.screen?.platformView)
                     }
                 }
             case "rowWait": self.rowWorks.wait(call, args.first?.asInt)
@@ -1244,7 +1241,7 @@ extension PeerInfoLoomPage {
         case "identity":
             if let action = args.first?.asString { headerBinding?.performIdentityAction(action) }
         case "openLink":
-            if let link = args.first?.text { card(link: link)?.link(link, control: screen?.loomView) }
+            if let link = args.first?.text { card(link: link)?.link(link, control: screen?.platformView) }
         case "editInput":
             guard let rawId = args.first?.asString, let id = PeerInfoEditFieldId(rawValue: rawId),
                   let text = args.dropFirst().first?.asString else { return }
@@ -1321,8 +1318,8 @@ extension PeerInfoLoomPage {
         if let view = screen?.loomView, !editNeedsMeasure.isEmpty {
             measureEditCards(in: view, force: false)
         }
-        guard editAppearance != nil, let pageClient = screen?.loomView else { return }
-        if editSpaces.isEmpty || pageClient.value(of: "editGradientFull") == .bool(false) {
+        guard editAppearance != nil, let screen else { return }
+        if editSpaces.isEmpty || screen.slotValue("editGradientFull") == .bool(false) {
             applyEditGradients(force: false)
         }
     }

@@ -3,16 +3,13 @@ meta acceptsFocus = false
 
 state configuration = nil
 state placement = nil
-state source = nil
-state target = nil
-state frame = nil
-state frames = []
 state duration = 0.3
 state parentInteracted = false
 state dismissFromParent = false
 state reveal = nil
-state revealRun = 0
+state opened = false
 state closing = false
+state reduced = false
 state carries = []
 state result = nil
 
@@ -31,6 +28,7 @@ func pickerPlacement(screen, anchorWidth, anchorHeight, rowY, moveTop, work, fli
     return [
         "window": rect(x, y, 360, 340),
         "inset": 20,
+        "radius": 20,
         "bar": rect(10, 5, anchorWidth - 20, anchorHeight - 20),
         "animateNew": !raise
     ]
@@ -51,30 +49,22 @@ on configure(mode, ownPeer, glass, blur) {
         "analytics": pickerMode == "messageEffects" ? "chat.message_effect_picker" : (pickerMode == "reactions" || pickerMode == "defaultTags") ? "chat.reaction_picker" : "",
         "material": glass ? "glass" : blur ? "blur" : "plain"
     ]
-    result = configuration
 }
 
-on place(screen, anchorWidth, anchorHeight, rowY, moveTop, work, flipped) {
-    placement = pickerPlacement(screen, anchorWidth, anchorHeight, rowY, moveTop, work, flipped)
-    result = placement
+on place(screen, anchorWidth, anchorHeight, options, work, flipped) {
+    placement = pickerPlacement(screen, anchorWidth, anchorHeight, options.rowY, options.moveTop, work, flipped)
 }
 
-func revealMask(frames, end, radius) = [
-    "width": map(frames, f => f.width), "height": map(frames, f => f.height),
-    "x": map(frames, f => f.x + f.width / 2 - end.x - end.width / 2),
-    "y": map(frames, f => f.y + f.height / 2 - end.y - end.height / 2),
-    "radius": [radius, radius]
+func revealMask(frames, end, radius, seconds) = [
+    "maskWidth": map(frames, f => f.width), "maskHeight": map(frames, f => f.height),
+    "maskX": map(frames, f => f.x + f.width / 2 - end.x - end.width / 2),
+    "maskY": map(frames, f => f.y + f.height / 2 - end.y - end.height / 2),
+    "maskRadius": [radius, radius], "maskCurve": "continuous", "duration": seconds, "curve": "linear"
 ]
 
-on startReveal(start, end, keyframes, radius) {
-    source = start
-    target = end
-    frames = keyframes ? map(range(37), step => frameAt(step / 36 * duration, start, end)) : []
-    if keyframes && radius != nil {
-        revealRun += 1
-        reveal = revealMask(frames, end, radius)
-    }
-    result = ["value": true]
+on startReveal(start, end, radius) {
+    let frames = reduced ? [] : map(range(37), step => frameAt(step / 36 * duration, start, end))
+    reveal = reduced ? nil : revealMask(frames, end, radius, duration)
 }
 
 func carryMotion(c) = [
@@ -89,30 +79,35 @@ on carry(items) {
     carries = map(filter(items, c => c.start != c.end && c.end.width > 0 && c.end.height > 0), c => carryMotion(c))
 }
 
+on panelReady(reduceMotion) {
+    result = nil
+    if !opened && !closing {
+        opened = true
+        reduced = reduceMotion
+        result = [!reduced, !reduced && placement?.animateNew == true]
+    }
+}
+
+on focusLost(inPanel, panelTakesKeys) {
+    result = !closing && inPanel == panelTakesKeys
+}
+
+on escape(handled) {
+    result = !closing && !handled
+}
+
 on close() {
+    result = opened && !closing
     closing = true
-}
-
-on sample(elapsed) {
-    frame = frameAt(elapsed, source, target)
-    result = frame
-}
-
-on readDuration() {
-    result = ["value": duration]
 }
 
 on parentPointer(pressed) {
     dismissFromParent = !pressed && parentInteracted
-    parentInteracted = true
-    result = ["value": dismissFromParent]
+    parentInteracted = pressed
 }
 
 ZStack {
-    ZStack {}.id("reveal")
-        .keyframes(maskWidth: reveal?.width ?? [], maskHeight: reveal?.height ?? [], maskX: reveal?.x ?? [], maskY: reveal?.y ?? [],
-            maskRadius: reveal?.radius ?? [], maskCurve: "continuous", duration: duration, restart: revealRun)
-    ZStack {}.id("dismiss").keyframes(opacity: closing ? [1, 0] : [], opacityCurve: "easeOut", duration: 0.2)
+    ZStack {}.id("dismiss").keyframes(opacity: opened && closing && !reduced ? [1, 0] : [], opacityCurve: "easeOut", duration: 0.2)
     for c in carries key c.id {
         ZStack {}.id("carry." + c.id).keyframes(x: c.x, y: c.y, scaleX: c.scaleX, scaleY: c.scaleY, curve: "easeInOut", duration: duration)
     }

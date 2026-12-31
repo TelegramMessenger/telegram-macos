@@ -192,7 +192,7 @@ impl Typesetter<'_> {
         self.nodes.append(&mut row.chain, base, Point { x: row.x, y: 0.0 });
         let mut width = self.nodes[base].width;
         match atom.content {
-            Content::Stack { .. } if atom.has_scripts() => {
+            Content::Stack { .. } if atom.has_scripts() && !self.formula.atoms[index].has_scripts() => {
                 width -= self.units(Constant::SpaceAfterScript, line.size);
             }
             Content::Operator { .. } if self.formula.atoms[index].subscript.is_some() => {

@@ -4,7 +4,7 @@ mod recorded;
 use std::cell::Cell;
 use telegram_svg::{
     Error,
-    color::{ColorPicture, PictureReader, PreparedTexture},
+    color::{ColorPicture, FontFace, FontReader, FontStyle, PictureReader, PreparedTexture},
 };
 
 const POSTCARD: &[u8] = include_bytes!("embedded-pictures/01-postcard.svg");
@@ -142,6 +142,30 @@ fn prepared_embedded_pictures_match_swift() {
 fn an_embedded_picture_still_falls_back_without_a_reader() {
     let picture = ColorPicture::read(POSTCARD.to_vec()).expect("read the postcard");
     assert!(matches!(picture.image(1.0), Err(Error::LeftOut)));
+}
+
+#[test]
+fn a_shields_badge_keeps_its_inline_logo() {
+    struct NoFonts;
+    impl FontReader for NoFonts {
+        fn fonts(&self, _: FontStyle) -> Vec<Box<dyn FontFace + '_>> {
+            Vec::new()
+        }
+    }
+
+    let badge = include_bytes!("embedded-pictures/07-shields-build-passing.svg");
+    let picture = ColorPicture::read(badge.to_vec()).unwrap();
+    let reader = TestReader { images: [], calls: Cell::new(0) };
+    let image = picture.with_readers(Some(&NoFonts), Some(&reader)).unwrap().image(1.0).unwrap();
+    assert_eq!([image.width, image.height], [105, 20]);
+    let pixel = |x, y| {
+        let start = (y * image.width + x) * 4;
+        &image.pixels[start..start + 4]
+    };
+    assert!(pixel(11, 5)[0] > 225, "top of the logo: {:?}", pixel(11, 5));
+    assert!(pixel(7, 6)[0] > 225, "left edge of the logo: {:?}", pixel(7, 6));
+    assert!(pixel(12, 9)[0] < 100, "opening in the logo: {:?}", pixel(12, 9));
+    assert!(pixel(102, 3)[1] > 170, "green status background: {:?}", pixel(102, 3));
 }
 
 #[test]

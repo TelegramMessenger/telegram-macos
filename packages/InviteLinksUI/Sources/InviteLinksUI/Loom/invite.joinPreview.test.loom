@@ -13,6 +13,12 @@ test "preview renders peer avatar names when provided and keeps overflow badge" 
     expect(element("joinLinkPreview:member:0").exists && element("joinLinkPreview:member:2").exists && !element("joinLinkPreview:member:3").exists && element("remaining").exists)
 }
 
+test "A large group has room for the extra members count" {
+    scenario("largeGroup")
+    expect(startsWith(element("remainingLabel").text, "+123") && endsWith(element("remainingLabel").text, "4K"))
+    expect(element("remainingLabel").frame.height >= 11 && element("remainingLabel").frame.height <= 13)
+}
+
 test "join waits in the button and closes with the joined peer" {
     handle("primary")
     handle("primary")

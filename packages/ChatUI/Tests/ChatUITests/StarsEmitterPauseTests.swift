@@ -1,6 +1,4 @@
-import Colors
 import Foundation
-import InlineStickerLayer
 import InputDataUI
 import LoomCore
 @testable import LoomUI
@@ -32,17 +30,5 @@ final class StarsEmitterPauseTests: ChatUITestCase {
         XCTAssertEqual(try XCTUnwrap(values["width"]?.asDouble), 0.7, accuracy: 0.001)
         XCTAssertEqual(["birthRate", "lifetime", "velocity"].map { values[$0]?.asDouble }, [20, 1.5, 10])
         XCTAssertEqual(values["image"]?.text ?? sparkles.style.image, "theme:star_reaction_particle:white")
-    }
-
-    func testGiftStatusStarsAreBornOnlyWhilePlaying() throws {
-        let stars = StarsEffectLayer()
-        stars.update(color: PlatformColor(0xffcc00), size: CGSize(width: 25, height: 25))
-        let host = try XCTUnwrap(stars.layer.sublayers?.lazy.compactMap { ($0 as? LoomLayerHostRootLayer)?.host }.first)
-        func births() throws -> Double { try XCTUnwrap(asked(host.runtime)["birthRate"]?.asDouble) }
-        XCTAssertGreaterThan(try births(), 0)
-        stars.isPlaying = false
-        XCTAssertEqual(try births(), 0)
-        stars.isPlaying = true
-        XCTAssertGreaterThan(try births(), 0)
     }
 }

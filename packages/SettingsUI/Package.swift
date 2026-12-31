@@ -27,7 +27,6 @@ package = Package(
 } else {
 let rules: [Target.Dependency] = [
     .product(name: "LoomApp", package: "Loom"),
-    .product(name: "LoomCore", package: "Loom"),
     .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
     .product(name: "SharedCore", package: "SharedCore")
 ] + (portableOnly ? ["ClientNative", "NetworkPrimitives", "WebProxyTransport"].map { .product(name: $0, package: "TelegramEngine") } : [])

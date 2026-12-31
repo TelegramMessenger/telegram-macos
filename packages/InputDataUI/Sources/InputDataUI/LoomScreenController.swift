@@ -904,14 +904,14 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         return slots
     }
     private static let pagesOnLoomView: Set<String> = [
-        "alerts.lockdown_confirm", "audio.playerbar", "audio.profileplayer", "avatar.editimage", "call.peer", "calls.groupinvitelink", "calls.navigationbar", "calls.recent",
+        "alerts.lockdown_confirm", "audio.playerbar", "avatar.editimage", "call.peer", "calls.groupinvitelink", "calls.navigationbar", "calls.recent",
         "channel.eventlog", "chat.dice.stake", "chat.input.actionchips", "chat.input.recording.overlay", "chat.inputcontext", "chat.media.preview",
         "chat.richtext.mediacontrols", "chat.screen", "chat.settings.preview", "chat.view_once", "chat.wallet.transfer.presentation",
         "chatlist.folders", "chatlist.list", "chatlist.search", "compose.createbot", "entertainment.emojies",
-        "entertainment.gifs", "entertainment.panel", "entertainment.sidebar", "entertainment.stickers", "forum.topic", "gallery.caption", "gallery.video", "instantPage.article", "instantPage.instantView", "location.picker",
+        "entertainment.gifs", "entertainment.panel", "entertainment.sidebar", "entertainment.stickers", "forum.topic", "gallery.caption", "gallery.video", "instantPage.article", "instantPage.instantView",
         "media.image_canvas", "media.preview_album", "media.preview_sender", "media.video_crop", "media.video_editor", "monetization.fragment_ads_info", "news.home", "news.reader",
         "peermedia.polls", "peermedia.savedmessages",
-        "plugin.consent", "plugin.copyUpdate", "plugin.details", "plugin.install", "plugin.progress", "plugin.settings", "plugin.url", "plugin.writeConfirm", "qr.studio", "recovery.window",
+        "plugin.details", "plugin.settings", "qr.studio", "recovery.window",
         "sidebar.folders", "stars.auctionbid", "stars.gift.craft", "stars.gift.nft",
         "stars.gift_model_builder", "stars.marketplace", "stars.peer_gifts", "stars.reaction", "stars.select_gifts", "stars.transaction", "stats.sections", "storage.medialist", "storage.usage", "stories.creation",
         "stories.media.albums", "stories.media.grid", "stories.media.panel", "stories.stealthmode", "stories.viewer", "stories.viewer.chrome", "stories.viewer.input", "stories.viewers", "wallet.collectible", "wallet.giftReview",
@@ -1038,6 +1038,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         shortenOpening(closing: true)
         sectionsWillDisappear(animated)
         application?.handle("willDisappear")
+        if secretChecker != nil, hostModal?.modal?.isClosing == true { platformView?.cancelPendingAwaits() }
     }
     open override func viewDidDisappear(_ animated: Bool) {
         appearanceAnimated = animated

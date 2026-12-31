@@ -267,7 +267,7 @@ PickerSurface(fill: "card") { ScrollView {
         if initData.ready && isSingle() && !searchAnswered() {
             LoadingState().id("search-loading").accessibility(l10n("VoiceOver.Common.Loading"))
         } else if list.ready && (count(initialPeerIds) == 0 || initialized) {
-            PickerEntryList(items: list.items, clock: list, selectedMap: selectedMap, single: isSingle(), query: list.facts.request ?? list.query, highlighted: highlighted)
+            PickerEntryList(reduced: env.reduceMotion, items: list.items, clock: list, selectedMap: selectedMap, single: isSingle(), query: list.facts.request ?? list.query, highlighted: highlighted)
         }
     }.justify(.start).frame(minHeight: 400).fillWidth()
 }.fillHeight() }.fillHeight()

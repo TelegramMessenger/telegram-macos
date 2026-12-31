@@ -28,7 +28,7 @@ impl Typesetter<'_> {
         } else {
             (self.text_node(name, size).0, 0.0)
         };
-        if takes_limits { self.limits(index, nucleus, correction, line) } else { nucleus }
+        self.limits(index, nucleus, correction, line)
     }
 
     pub(super) fn larger(&self, glyph: u16, is_display: bool) -> u16 {
@@ -46,7 +46,7 @@ impl Typesetter<'_> {
         use Constant::*;
         let atom = self.formula.atoms[index];
         let (Content::Operator { limits, .. } | Content::Stack { limits, .. }) = atom.content else { return nucleus };
-        if !limits || !atom.has_scripts() {
+        if !limits.stack_in(line.style) || !atom.has_scripts() {
             return nucleus;
         }
         let limits = self.scripts(index, line);

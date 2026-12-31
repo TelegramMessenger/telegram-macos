@@ -158,9 +158,7 @@ public final class GiftCardsLoom: LoomScreenLibrary, LoomPageBackend {
     }
 
     private func currentPalette() -> Value {
-        if let palette, palette.theme === theme {
-            return palette.value
-        }
+        if let palette, palette.theme === theme { return palette.value }
         let colors = theme.colors
         let value: Value = .record([
             "dark": .bool(colors.isDark),

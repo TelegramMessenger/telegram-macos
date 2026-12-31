@@ -77,6 +77,14 @@ struct State {
     field: Option<usize>,
     owns: bool,
     picture: bool,
+    hidden: bool,
+    deleted: bool,
+}
+
+impl State {
+    fn unseen(&self) -> bool {
+        self.hidden || self.deleted
+    }
 }
 
 #[derive(Default)]
@@ -227,7 +235,7 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
                     self.rest = &rest[n..];
                 }
                 0 | 10 | 13 => {}
-                32..=126 if self.state.dest == Destination::Text && self.skip == 0 && !self.pair => {
+                32..=126 if self.state.dest == Destination::Text && !self.state.unseen() && self.skip == 0 && !self.pair => {
                     self.append(b.into())?;
                     let stop = |c| !(32..=126).contains(&c) | matches!(c, b'{' | b'}' | b'\\');
                     let head = rest.len().min(16);
@@ -251,7 +259,11 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
     fn link(&mut self) -> Option<usize> {
         let mut words = self.instruction.as_slice();
         let (kind, _) = field_part(&mut words)?;
-        let (address, switch) = field_part(&mut words)?;
+        let (mut address, mut switch) = field_part(&mut words)?;
+        while switch && ["\\o", "\\t"].iter().any(|name| address.eq_ignore_ascii_case(name)) {
+            field_part(&mut words)?;
+            (address, switch) = field_part(&mut words)?;
+        }
         if switch || address.is_empty() || kind.to_uppercase() != "HYPERLINK" {
             return None;
         }
@@ -385,7 +397,7 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
                 }
             }
             Destination::Text | Destination::ListMarker => {
-                if u == 0 || self.sanitized && u == 0xfffc {
+                if u == 0 || self.sanitized && u == 0xfffc || self.state.unseen() {
                     return Ok(());
                 }
                 let u = if matches!(u, 0x00b7 | 0xf0b7)
@@ -471,7 +483,7 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
 
     fn newline(&mut self) -> Result<(), Refused> {
         self.append(10)?;
-        if self.state.dest == Destination::Text {
+        if self.state.dest == Destination::Text && !self.state.unseen() {
             self.end_paragraph()?
         }
         Ok(())
@@ -639,7 +651,11 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
                         if word == b"cpg" { page } else { page.and_then(CodePage::for_charset) }.map(CodePage::new);
                 }
             }
+            b"v" => self.state.hidden = on,
+            b"deleted" => self.state.deleted = on,
             b"plain" => {
+                self.state.hidden = false;
+                self.state.deleted = false;
                 self.state.style = Style { link: self.state.style.link, font: self.default_font, ..Style::default() }
             }
             b"fs" => self.state.style.size = value.unwrap_or(24),

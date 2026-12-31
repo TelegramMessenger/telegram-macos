@@ -331,3 +331,9 @@ test "start call opens the participant picker without history" {
     tap("emptyNewCall")
     expectCall("calls.newConference", count: 1)
 }
+
+test "call names draw the verification file before the warning mark" {
+    set(data: ["ready": true, "calls": [[...data.calls[0], "isFake": true, "verificationIconId": "81"]]])
+    expect(element("team.verification.frames").exists && element("team.status.icon").exists)
+    expect(element("team.verification.frames").frame.x < element("team.status.icon").frame.x)
+}

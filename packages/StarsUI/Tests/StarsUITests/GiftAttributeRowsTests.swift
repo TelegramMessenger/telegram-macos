@@ -5,9 +5,8 @@ import TelegramCore
 import XCTest
 @testable import StarsUI
 
-final class GiftAttributeRowsTests: XCTestCase {
+final class GiftAttributeRowsTests: EnglishTestCase {
     func testTransferRowsKeepAttributeOrderAndRarity() {
-        EnglishCatalog.install()
         let rows = transferAttributeRows(gift: sampleGift(), includeValue: true)
         XCTAssertEqual(rows.map(\.title), ["Backdrop", "Model", "Symbol"])
         XCTAssertEqual(rows.map(\.value), ["Sky", "Bird", "Leaf"])
@@ -18,7 +17,6 @@ final class GiftAttributeRowsTests: XCTestCase {
 
     #if !os(macOS)
     func testRarityHasTheDecimalMarkOfTheRegion() {
-        EnglishCatalog.install()
         defer { SystemLanguage.refresh() }
         for (region, badges) in [("en-US", ["legendary", "<0.1%", "1.7%"]), ("de-DE", ["legendary", "<0,1%", "1,7%"])] {
             SystemLanguage.refresh(SystemLanguage(preferred: ["en-US"], formats: region))
