@@ -86,7 +86,7 @@ public enum QuickPreviewPlayback {
             default: break
             }
         }
-        let style: LoomModalStyle
+        let style: InputDataUI.LoomModalStyle
         if let anchor = initial.anchor, let content = window.contentHost {
             style = .scale(from: scaleSource(of: anchor, in: content))
         } else {
