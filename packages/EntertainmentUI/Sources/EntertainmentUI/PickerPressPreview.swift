@@ -1,4 +1,5 @@
 import InputDataUI
+import LoomCore
 import PlatformServices
 import LoomUI
 import PickerHitTest
@@ -43,20 +44,17 @@ final class PickerPressPreview: QuickPreviewSource {
 
     private func hit<T>(at point: NSPoint, resolve: (String) -> T?) -> T? {
         guard let view, let plan else { return nil }
-        let point = view.convert(point, from: nil)
-        for media in view.elements(where: { $0.kind == .media }, limit: .max) {
-            if let found = pickerHit(
-                at: point, visible: view.visibleRect, root: media, cellPrefix: plan.cellAnchor ? stickerCellPrefix : nil,
-                mediaKey: { element in
-                    let id = element.style.id
-                    if plan.cellAnchor, id.hasPrefix("cell."), let end = id.lastIndex(of: "."), end > id.index(id.startIndex, offsetBy: 4) {
-                        return stickerCellPrefix + id[..<end].dropFirst(5) + ":" + id[id.index(after: end)...]
-                    }
-                    return id.hasPrefix("emojiesFile:") || id.hasPrefix("packFile:") ? id : element.style.image
-                }, frame: view.rect(of:), children: { _ in [] }, resolve: resolve
-            ) { return found }
-        }
-        return nil
+        return pickerHit(
+            at: view.convert(point, from: nil), visible: view.visibleRect, root: Element?.none, cellPrefix: plan.cellAnchor ? stickerCellPrefix : nil,
+            mediaKey: { element in
+                guard let style = element?.style else { return nil }
+                if plan.cellAnchor, style.id.hasPrefix("cell."), let end = style.id.lastIndex(of: "."), end > style.id.index(style.id.startIndex, offsetBy: 4) {
+                    return stickerCellPrefix + style.id[..<end].dropFirst(5) + ":" + style.id[style.id.index(after: end)...]
+                }
+                return style.id.hasPrefix("emojiesFile:") || style.id.hasPrefix("packFile:") ? style.id : style.image
+            }, frame: { $0.map(view.rect(of:)) ?? .zero },
+            children: { $0 == nil ? view.elements(where: { $0.kind == .media }, limit: .max) : [] }, resolve: resolve
+        )
     }
 
     func previewTarget(atWindowPoint point: NSPoint) -> QuickPreviewTarget? {
