@@ -10,7 +10,6 @@ import LocalAgent
 import ChatListUI
 import PrivateCallScreen
 import InputDataUI
-import LoomUI
 import TelegramContext
 import TelegramTheme
 
@@ -173,7 +172,7 @@ final class MainShellSession: AppShell<AccountContext> {
             if !isAssistantChat { AIAssistantChats.shared(context: context).tabPick = nil }
             shell?.handle("assistantLeft", [.bool(isAssistantChat)])
             defer { previousLocation = nil }
-            switch shell?.loomView?.value(of: "assistantAction")?.asString {
+            switch shell?.slotValue("assistantAction")?.asString {
             case "chat":
                 guard let location = previousLocation else { return }
                 let assistantChat = navigation.controller
@@ -191,7 +190,7 @@ final class MainShellSession: AppShell<AccountContext> {
     private func landRestoredChat(_ restored: LoomScreenHost, replacing assistantChat: LoomScreenHost, in navigation: LoomNavigationHost, isReady: Bool) {
         let index = navigation.stack.firstIndex(of: assistantChat)
         shell?.handle("restoreChat", [.bool(navigation.controller === assistantChat), .bool(index != nil), .bool(isReady)])
-        switch shell?.loomView?.value(of: "restoredChat")?.asString {
+        switch shell?.slotValue("restoredChat")?.asString {
         case "push":
             navigation.push(restored, false)
         case "wait":

@@ -145,7 +145,7 @@
     "PeerMediaUI": ["AppAnalytics", "ChatHistoryModel", "ChatModeTypes", "FeatureNavigation", "InputDataUI", "LoomAppKit", "LoomCore", "LoomTelegram", "LoomUI", "SharedCore", "TelegramContext", "TelegramMedia", "TelegramMediaImages", "TelegramTheme", "TelegramUtils"],
     "PeerModerationUI": ["AppAnalytics", "HostedRows", "InputDataUI", "LoomAppKit", "LoomCore", "LoomTelegram", "LoomUI", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"],
     "PollResultsUI": ["InputDataUI", "InputView", "LoomCore", "LoomUI", "SharedCore", "TelegramContext", "TelegramMediaImages", "TelegramTheme", "TelegramUtils"],
-    "PremiumUI": ["AppAnalytics", "ChatModeTypes", "InlineStickerLayer", "InputDataUI", "LoomAppKit", "LoomCore", "LoomTelegram", "LoomUI", "SceneEffects", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"],
+    "PremiumUI": ["AppAnalytics", "ChatModeTypes", "InputDataUI", "LoomAppKit", "LoomCore", "LoomTelegram", "LoomUI", "SceneEffects", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"],
     "PreviewSenderUI": ["AppAnalytics", "ChatHistoryModel", "ChatModeTypes", "ChatPermissions", "FeatureNavigation", "InlineStickerLayer", "InputDataUI", "InputTextView", "InputView", "LoomAppKit", "LoomCore", "LoomTelegram", "LoomUI", "SharedCore", "TelegramContext", "TelegramMedia", "TelegramMediaImages", "TelegramTheme", "TelegramUtils"],
     "PrivateCallScreen": ["AppAnalytics", "CallVideoLayer", "InputDataUI", "LoomAppKit", "LoomCore", "LoomTelegram", "LoomUI", "SharedCore"],
     "QrStudioUI": ["AppAnalytics", "InputDataUI", "LoomAppKit", "LoomCore", "LoomTelegram", "LoomUI", "LottiePlayer", "SharedCore", "TelegramContext", "TelegramTheme"],

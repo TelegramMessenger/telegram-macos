@@ -9,6 +9,7 @@ requires account
 import account
 import navigate
 import selectColor
+import stickers
 import text
 import ui
 import time
@@ -17,8 +18,9 @@ import "telegram:giftcard"
 import "./settings.color.shared.loom"
 import "./settings.selectcolor.purchase.shared.loom"
 import "./settings.peer-title.shared.loom"
-import "telegram:avatar"
+import avatar from "telegram:avatar"
 import counts from "telegram:counts"
+import nameMark from "telegram:peerStatus"
 
 state screenWidth = 600
 state profileBox = nil
@@ -101,9 +103,14 @@ func profileStatusText() = data.subscribers != nil ? (data.source == "group" ? c
     : data.source == "group" ? l10n("Peer.Status.group") : data.source == "channel" ? l10n("Peer.Status.channel") : l10n("Peer.Status.recently")
 func profileTextColor() = data.profileCover == nil ? "text" : data.profileCover.ink + "ff"
 func profileSubtextColor() = data.profileCover == nil ? "listGray" : data.profileCover.ink + "66"
-func statusShown(s) = s != nil && (s.verified || s.scam || s.fake || s.premium || s.emoji)
-func statusWidth(s) = statusShown(s) ? 20 + (s.scam || s.fake ? 20 : 0) + (s.verified && s.emoji ? 18 : 0) : 0
-func statusMedia(s) = statusShown(s) ? "selectColorStatus:" + (data.profileCover == nil ? "accent" : data.profileCover.ink) + ":" + s.key : ""
+state defaultProfileStatus = nil from stickers.inlineEmoji(data.profileStatus?.emojiStatusId, true)
+state defaultNameIcon = nil from stickers.inlineEmoji(picks().nameIcon, true)
+state defaultProfileIcon = nil from stickers.inlineEmoji(picks().profileIcon, true)
+
+func profileBadge(peer, still) {
+    let badge = nameMark.nameBadge(peer, false, true, true, false, still)
+    return nameMark.tintedBadge([...badge, "tint": data.profileCover?.ink ?? "accent"], defaultProfileStatus)
+}
 func picks() = draft != nil && draft.base == data.selection ? draft.selection : data.selection ?? [:]
 func choose(next) {
     if saving { return }
@@ -152,8 +159,10 @@ func boostForSave() {
     return find(requirements, r => r.changed && badgeLevel(r.level) > 0)
 }
 func profileGiftName(b, width, height) = b == nil ? "" : "uniqueGiftBackdrop:" + hex(b.center) + "," + hex(b.edge) + "," + hex(b.pattern) + "," + b.patternId + ",,p," + str(width / 2) + ",90,120," + str(height) + ",0.5,0.5"
-func iconMedia(id, tint) = (id ?? "") == "" ? "" : "selectColorIcon:\(id):\(tint):25"
-func patternMedia(cover, pattern) = "selectColorPattern:" + (cover != nil ? "cover" : "plain") + ":" + pattern + ":text@0.3:90:90"
+func iconMedia(id) = (id ?? "") == "" ? "" : "frames:status." + id + ":still:tint:keep"
+func colorIconTint(id, defaultIcon, tint) = id != nil && id == defaultIcon ? "accent" : tint
+func groupEmojiPackSource(icon) = (icon?.key ?? "") == "" ? "" : "frames:" + icon.key + (icon.tint ? ":still:tint:keep" : ":still:keep")
+func patternMedia(key) = key == nil ? nil : "frames:" + key + ":still:tint:keep"
 func noGiftsText() = data.destination == "all" ? l10n("SelectColor.NoGifts") : (data.destination == "profile" ? l10n("SelectColor.NoGifts.Profile") : l10n("SelectColor.NoGifts.Name"))
 func successText() = data.source == "account" ? l10n("SelectColor.Success.Appearance.User") : (data.source == "group" ? l10n("SelectColor.Success.Appearance.Group") : l10n("SelectColor.Success.Appearance.Channel"))
 func edited() = data.wallpaperEdited || data.emojiPackEdited || any(["nameColor", "nameIcon", "profileColor", "profileIcon", "status"], field => pickedField(field))
@@ -399,25 +408,27 @@ component ProfileCover(cover, pattern) {
             StarsGlow(colors: map(range(6), i => color("#ffffff", 0.2 * pow(1 - i / 5, 2))), width: 300, height: 300, x: 0, y: -30)
         }
         if pattern != nil {
-            Media(patternMedia(cover, pattern)).frame(width: 180, height: 180)
+            let darken = cover != nil
+            let source = patternMedia(pattern)
+            ProfilePreviewPattern(source: source, darken: darken, glyphs: avatar.profileGlyphs(0, darken, nil, data.patternScale ?? 1))
         }
     }.frame(height: 240).fillWidth().clip()
 }
 
 component ProfilePreview() {
     let nameMax = max(0, cardWidth() - 60)
-    let status = statusMedia(data.profileStatus)
+    let badge = profileBadge(data.profileStatus, env.reduceMotion || data.liteEmoji == true)
     ZStack(alignment: .top) {
         if wearsGift() {
             Picture(name: profileGiftName(data.giftBackdrop, profileBox?.width ?? cardWidth(), profileBox?.height ?? 240)).frame(height: 240).fillWidth()
         } else {
-            ProfileCover(cover: data.profileCover, pattern: (picks().profileIcon ?? "") == "" ? nil : picks().profileIcon)
+            ProfileCover(cover: data.profileCover, pattern: (picks().profileIcon ?? "") == "" ? nil : data.profilePattern)
         }
-        ProfilePreviewIdentity(avatar: avatarLetters(data.profileAvatar ?? "", 18), title: peerTitle(data.peer), status: profileStatusText(), titleColor: profileTextColor(), statusColor: profileSubtextColor(), maxWidth: nameMax, statusMedia: status, statusWidth: statusWidth(data.profileStatus))
+        ProfilePreviewIdentity(avatar: avatar.avatarLetters(data.profileAvatar ?? "", 18), title: peerTitle(data.peer), status: profileStatusText(), titleColor: profileTextColor(), statusColor: profileSubtextColor(), maxWidth: nameMax, badge: badge)
     }.frame(height: 240).fillWidth().geometry($profileBox).accessibility(peerTitle(data.peer), role: "staticText", value: profileStatusText()).id("preview_profile")
 }
 
-component IconRow(id, title, badge, icon, anchorId, scope) {
+component IconRow(id, title, badge, icon, tint, anchorId, scope) {
     Row(id: id) {
         if stackedAppearance() {
             HStack(spacing: 0) { SettingsSectionIcon(image: scope == "status" ? "peerEdit-reactions" : "account-name_color", name: "icon.settingsAppearance", iconSize: 26) }.frame(width: 38)
@@ -427,7 +438,8 @@ component IconRow(id, title, badge, icon, anchorId, scope) {
         Spacer()
         HStack(spacing: 0) {
             if icon != "" {
-                Media(icon).frame(width: 25, height: 25).offset(y: -1).accessibility(role: "none")
+                TintedMedia(name: icon, tint: tint).frame(width: 25, height: 25).offset(y: -1)
+                    .accessibility(role: "none").id(id + "_image")
             } else {
                 RowValue(text: l10n("SelectColor.Icon.Select.Off"))
             }
@@ -464,7 +476,8 @@ ZStack(alignment: .bottom) {
                             NamePreview()
                             ColorSwatches(colors: data.nameColors ?? [], selected: picks().nameColor ?? "", scope: "name", id: "colors")
                             RowSeparator()
-                            IconRow(id: "icon_name", title: l10n("SelectColor.Icon.Select.Replies"), badge: nameIconBadge, icon: iconMedia(picks().nameIcon, data.nameCover?.main ?? "text"), anchorId: "icon_name_anchor", scope: "name")
+                            let nameIcon = picks().nameIcon
+                            IconRow(id: "icon_name", title: l10n("SelectColor.Icon.Select.Replies"), badge: nameIconBadge, icon: iconMedia(nameIcon), tint: colorIconTint(nameIcon, defaultNameIcon, data.nameCover?.main ?? "text"), anchorId: "icon_name_anchor", scope: "name")
                         }
                         Footer(text: nameIconFooter())
                         if !stackedAppearance() && (picks().nameColor ?? "") != (data.peerNameColor ?? "") {
@@ -479,6 +492,9 @@ ZStack(alignment: .bottom) {
                         WallpaperCard(title: l10n("SelectColor.ChannelWallpaper"), info: l10n("SelectColor.ChannelWallpaper.Info"), badge: wallpaperBadge)
                     }
                     if showProfile() {
+                        let profileIcon = picks().profileIcon
+                        let profileIconMedia = iconMedia(profileIcon)
+                        let profileIconTint = colorIconTint(profileIcon, defaultProfileIcon, data.profileCover?.main ?? "text")
                         if !stackedAppearance() {
                             SectionGap()
                             Header(text: l10n("SelectColor.ProfilePage.Title"))
@@ -500,14 +516,14 @@ ZStack(alignment: .bottom) {
                             Card {
                                 ColorSwatches(colors: data.profileColors ?? [], selected: selectedProfileSwatch(), scope: "profile", id: "colors_profile")
                                 RowSeparator()
-                                IconRow(id: "icon_profile", title: l10n("SelectColor.Icon.Select.Profile"), badge: profileIconBadge, icon: iconMedia(picks().profileIcon, data.profileCover?.main ?? "text"), anchorId: "icon_profile_anchor", scope: "profile")
+                                IconRow(id: "icon_profile", title: l10n("SelectColor.Icon.Select.Profile"), badge: profileIconBadge, icon: profileIconMedia, tint: profileIconTint, anchorId: "icon_profile_anchor", scope: "profile")
                             }
                         } else {
                             Card {
                                 ProfilePreview()
                                 ColorSwatches(colors: data.profileColors ?? [], selected: selectedProfileSwatch(), scope: "profile", id: "colors_profile")
                                 RowSeparator()
-                                IconRow(id: "icon_profile", title: l10n("SelectColor.Icon.Select.Profile"), badge: profileIconBadge, icon: iconMedia(picks().profileIcon, data.profileCover?.main ?? "text"), anchorId: "icon_profile_anchor", scope: "profile")
+                                IconRow(id: "icon_profile", title: l10n("SelectColor.Icon.Select.Profile"), badge: profileIconBadge, icon: profileIconMedia, tint: profileIconTint, anchorId: "icon_profile_anchor", scope: "profile")
                             }
                         }
                         if !stackedAppearance() { Footer(text: profileIconFooter()) }
@@ -521,7 +537,7 @@ ZStack(alignment: .bottom) {
                             Footer(text: profileIconFooter())
                             Card {
                                 Spacer().frame(height: 6)
-                                IconRow(id: "emoji_status", title: l10n("AccountSettings.ChangeStatus"), badge: badgeLevel(mins.emojiStatus), icon: iconMedia(picks().statusFile, "accent"), anchorId: "emoji_status_anchor", scope: "status")
+                                IconRow(id: "emoji_status", title: l10n("AccountSettings.ChangeStatus"), badge: badgeLevel(mins.emojiStatus), icon: iconMedia(picks().statusFile), tint: "accent", anchorId: "emoji_status_anchor", scope: "status")
                             }
                         }
                     }
@@ -537,8 +553,10 @@ ZStack(alignment: .bottom) {
                                 RowTitle(text: l10n("SelectColor.EmojiPack.Group"))
                                 if emojiPackBadge > 0 { BoostBadge(level: emojiPackBadge, id: "emoji_pack_badge") }
                                 Spacer()
-                                if data.emojiPackIcon != nil {
-                                    Media(iconMedia(data.emojiPackIcon, "accent")).frame(width: 25, height: 25).offset(y: -1).accessibility(role: "none")
+                                let packSource = groupEmojiPackSource(data.emojiPackIcon)
+                                if packSource != "" {
+                                    TintedMedia(name: packSource, tint: "accent").frame(width: 25, height: 25).offset(y: -1)
+                                        .id("emoji_pack_icon").accessibility(role: "none")
                                 } else {
                                     RowNext()
                                 }

@@ -15,7 +15,6 @@ import LocalAgent
 import InputDataUI
 import TelegramUtils
 import LoomApp
-import LoomUI
 
 extension AIAssistantConversation: AssistantListedChat {}
 extension LocalAgentGroup: AssistantListedGroup {}

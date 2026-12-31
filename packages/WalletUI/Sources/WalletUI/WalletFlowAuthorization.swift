@@ -1,5 +1,4 @@
-import LoomCore
-import Foundation; import LoomUI; import PlatformServices
+import LoomApp; import Foundation; import PlatformServices
 import SwiftSignalKit
 import TelegramContext
 import WalletContext

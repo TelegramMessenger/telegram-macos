@@ -277,8 +277,8 @@ public final class WalletCollectibleAssets: LoomScreenLibrary {
 
     func performCardAction(color: Bool, delay: Double, call: LoomCall, event: String) {
         guard let gift = stateValue.with({ $0.collectible }) else { return }
-        if let source = call.origin as? LoomView, let hero = source.element(id: "collectible_model"),
-           cardStage?.placeFromDetails(gift.address, color: color, source: source, sourceRect: source.rect(of: hero)) == true {
+        if let source = call.origin as? any LoomPageView, let hero = source.pageRect(id: "collectible_model"),
+           cardStage?.placeFromDetails(gift.address, color: color, source: source, sourceRect: hero) == true {
             updateState { $0.heroDeparted = gift.address }
             call.send(event, [])
         } else {

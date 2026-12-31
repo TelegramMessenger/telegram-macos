@@ -1,5 +1,4 @@
 import Foundation; import PlatformServices
-import LoomUI
 import TelegramCore
 
 public final class LoomStickerFiles {

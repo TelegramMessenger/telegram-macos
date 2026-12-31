@@ -6,7 +6,7 @@ import AssistantStudio
 import AudioDecodeXPC
 import InputDataUI
 import LocalAgent
-import LoomCore
+import LoomApp
 import LoomPlugins
 import PlatformServices
 import SettingsUI

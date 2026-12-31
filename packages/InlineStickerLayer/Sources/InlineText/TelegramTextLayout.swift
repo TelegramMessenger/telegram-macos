@@ -70,13 +70,17 @@ public final class TelegramTextLayout {
     public let cutouts: Cutouts
     public let isBigEmoji: Bool
     private let centersOnlyFirstLine: Bool
-    private let storedSize: CGSize
     private let lineGap: CGFloat
 
-    public var size: CGSize { storedSize }
+    public let size: CGSize
     public var lines: [Shape.Line] { shape.lines }
     public var hasCutout: Bool { cutouts.topLeading != nil || cutouts.topTrailing != nil || cutouts.bottomTrailing != nil }
     public var isTruncated: Bool { shape.truncated }
+
+    public convenience init(_ text: String, font: LoomFont, color: LoomColor, width: CGFloat = .greatestFiniteMagnitude,
+                            lineLimit: Int = 0, alignment: LoomTextAlignment = .leading, truncation: LoomTextTruncation = .end) {
+        self.init(.init(text, font: font, color: color), width: width, lineLimit: lineLimit, alignment: alignment, truncation: truncation)
+    }
 
     public convenience init(_ label: LoomCoreTextBackend.Label, width: CGFloat = .greatestFiniteMagnitude, lineLimit: Int = 0, alignment: LoomTextAlignment = .leading,
                 truncation: LoomTextTruncation = .end, cutouts: Cutouts = .init(), lineSpacing: CGFloat? = nil,
@@ -101,7 +105,11 @@ public final class TelegramTextLayout {
         case .end: options.truncation = .end
         }
         options.truncationColor = truncationColor?.cgColor
-        options.penFlush = Self.flush(alignment)
+        switch alignment {
+        case .center: options.penFlush = 0.5
+        case .trailing: options.penFlush = 1
+        default: options.penFlush = 0
+        }
         options.embeddedPixelScale = System.backingScale
         if label.length > 0, label.firstFont == nil {
             options.defaultFont = .normal(.text)
@@ -123,7 +131,7 @@ public final class TelegramTextLayout {
         let size = CGSize(width: contentWidth, height: shape.size.height)
         self.label = label
         self.shape = shape
-        self.storedSize = size
+        self.size = size
         self.lineGap = lineGap
         if let value, value.string.utf16.elementsEqual(label.string.utf16) {
             self.value = value
@@ -181,13 +189,5 @@ public final class TelegramTextLayout {
             origins[index].x = left + shape.lines[index].frame.minX
         }
         return origins
-    }
-
-    private static func flush(_ alignment: LoomTextAlignment) -> CGFloat {
-        switch alignment {
-        case .center: return 0.5
-        case .trailing: return 1
-        default: return 0
-        }
     }
 }

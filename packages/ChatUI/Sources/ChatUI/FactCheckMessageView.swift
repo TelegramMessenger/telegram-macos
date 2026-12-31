@@ -1,4 +1,3 @@
-import LoomUI
 import Foundation
 import FoundationUtils
 import InputView
@@ -13,7 +12,7 @@ import ChatModeTypes
 class FactCheckMessageLayout {
     let title: TelegramTextLayout
     let whatThisLayout: TelegramTextLayout
-    private(set) var text = TelegramTextLayout(LoomCoreTextBackend.Label.empty)
+    private(set) var text = TelegramTextLayout(.empty)
     private(set) var clarification: TelegramTextLayout?
     let chatInteraction: ChatInteraction
     let presentation: WPLayoutPresentation
@@ -22,7 +21,7 @@ class FactCheckMessageLayout {
     let message: EngineMessage
     private(set) var size: NSSize = .zero
     private let textParagraph: ChatTextSpans.Paragraph
-    private let clarificationString: LoomCoreTextBackend.Label?
+    private let clarificationString: String?
     private let textInteractions: TextViewInteractions
     private let spoilerColor = theme.colors.text
     private var measuredWidth: CGFloat?
@@ -39,11 +38,10 @@ class FactCheckMessageLayout {
             textParagraph = Self.spans(text, entities: entities, message: message, context: context, presentation: presentation, chatInteraction: chatInteraction).paragraph
             textInteractions = LinkHooks.globalLinkExecutor()
             self.country = country
-            clarificationString = revealed
-                ? LoomCoreTextBackend.Label(L.factCheck.infoSecond(country), font: .normal(.small), color: presentation.activity.main.cgColor) : nil
+            clarificationString = revealed ? L.factCheck.infoSecond(country) : nil
         }
-        title = TelegramTextLayout(LoomCoreTextBackend.Label(L.factCheck.title, font: .medium(.text), color: presentation.activity.main.cgColor))
-        whatThisLayout = TelegramTextLayout(LoomCoreTextBackend.Label(L.factCheck.whatThis, font: .normal(.small), color: presentation.activity.main.cgColor), alignment: .center)
+        title = TelegramTextLayout(L.factCheck.title, font: .medium(.text), color: presentation.activity.main.cgColor)
+        whatThisLayout = TelegramTextLayout(L.factCheck.whatThis, font: .normal(.small), color: presentation.activity.main.cgColor, alignment: .center)
     }
 
     func measure(for width: CGFloat) {
@@ -62,7 +60,7 @@ class FactCheckMessageLayout {
 
     private func measureText(width: CGFloat) {
         text = textParagraph.layout(width: width).selectable(interactions: textInteractions, alwaysStaticItems: true, spoilerColor: spoilerColor, replacing: text)
-        clarification = clarificationString.map { TelegramTextLayout($0, width: text.layoutSize.width) }
+        clarification = clarificationString.map { TelegramTextLayout($0, font: .normal(.small), color: presentation.activity.main.cgColor, width: text.layoutSize.width) }
     }
 
     static func spans(_ text: String, entities: [MessageTextEntity], message: EngineMessage, context: any AccountContextProtocol, presentation: WPLayoutPresentation,
