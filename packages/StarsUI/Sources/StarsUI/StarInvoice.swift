@@ -9,7 +9,6 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
-import TelegramTheme
 
 public final class StarInvoice: LoomBoundLibrary, LoomPageBackend {
     private let images: any LoomPeerAvatarSource
@@ -123,12 +122,11 @@ public final class StarInvoice: LoomBoundLibrary, LoomPageBackend {
                 revision += 1
             }
             (formId, self.peer, balance) = (id, peer, stars?.balance.value)
-            let key = "\(theme.colors.background.argb)_\(theme.colors.underSelectedColor.argb)_\(theme.colors.text.argb)"
             guard id != nil else { return emit(LoomAppDataUpdate(["unavailable": true])) }
             guard let peer, let balance = stars?.balance else { return emit(.emptyUpdate) }
             let record = fields.merging(["merchant": LoomAppDataInviteRecords.peerName(peer, id: peer.id.toInt64(), avatar: nil),
                 "balance": .integer(balance.value), "balanceNanos": .integer(balance.nanos),
-                "avatar": .string(peer.id.avatarName), "themeKey": .string(key), "localizationRevision": .int(revision)])
+                "avatar": .string(peer.id.avatarName), "localizationRevision": .int(revision)])
             emit(LoomAppDataUpdate(.record(record), native: [peer._asPeer()]))
         }).dispose
     }

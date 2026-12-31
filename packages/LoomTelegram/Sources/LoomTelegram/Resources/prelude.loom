@@ -1815,14 +1815,14 @@ component GiftCard(g, width, height, catalog = false, selected = false, showsTog
             if footer && !catalog {
                 VStack(spacing: 10) {
                     if g.price != nil { GiftPill(p: g.price, cardWidth: width, baked: bakedPrice) }
-                    if g.starsLine != nil { Text(spans: g.starsLine) }
+                    if g.starsLine != nil { Text(spans: g.starsLine).color(g.starsLine[0].color) }
                 }.pixelCenter("round").padding(bottom: 10)
             }
         }.pixelCenter("round").frame(width: width, height: height)
         if footer && catalog {
             VStack(spacing: 10) {
                 if g.price != nil { GiftPill(p: g.price, cardWidth: width, baked: bakedPrice) }
-                if g.starsLine != nil { Text(spans: g.starsLine) }
+                if g.starsLine != nil { Text(spans: g.starsLine).color(g.starsLine[0].color) }
             }.pixelCenter("round").justify(.end).padding(bottom: 10).frame(width: width, height: height)
         }
         if g.premiumBorder != "" {
@@ -1865,19 +1865,19 @@ component GiftPillText(p, height, ink, relief = false) {
     }
 }
 component GiftPillLabel(p, variant, width, baked) {
-    if baked && p.tint != nil && startsWith(variant.spans[0].emoji ?? "", "giftStar.") {
+    if baked && p.tint != nil && variant.spans[0].emoji == "frames:app.star_currency_mono:loop:tint" {
         HStack(spacing: 4, alignment: .center) {
             Image("theme:star_small:" + variant.spans[0].color).frame(width: 12, height: 12)
             Text(trim(variant.spans[1].text)).font(size: variant.spans[1].size, weight: variant.spans[1].weight).color(p.ink).lineLimit(1)
         }.pixelCenter("round").accessibility(role: "none")
     } else if variant.textHeight != nil {
-        GiftPillText(p: variant, height: variant.height, ink: p.ink, relief: p.relief)
+        GiftPillText(p: variant, height: variant.height, ink: variant.spans[0].color ?? p.ink, relief: p.relief)
     } else if p.short != nil {
         VStack(spacing: 0) {
-            Text(spans: variant.spans).lineLimit(1).truncation(.middle).color(p.ink).frame(maxWidth: max(0, width - 16))
+            Text(spans: variant.spans).lineLimit(1).truncation(.middle).color(variant.spans[0].color ?? p.ink).frame(maxWidth: max(0, width - 16))
         }.pixelCenter("round")
     } else {
-        VStack(spacing: 0) { Text(spans: variant.spans).lineLimit(1).color(p.ink) }.pixelCenter("round")
+        VStack(spacing: 0) { Text(spans: variant.spans).lineLimit(1).color(variant.spans[0].color ?? p.ink) }.pixelCenter("round")
     }
 }
 component StarsSparkles(width, height, white = true) {

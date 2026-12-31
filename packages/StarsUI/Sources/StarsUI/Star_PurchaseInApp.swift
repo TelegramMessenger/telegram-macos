@@ -1,24 +1,12 @@
-import InlineStickerLayer
 import InputDataUI
-import LoomUI
 import TelegramContext
 import TelegramCore
 import TelegramMedia
-import TelegramTheme
 import TelegramUtils
 
 func invoiceImages(context: any AccountContextProtocol, type: StarPurchaseType, invoice: TelegramMediaInvoice?) -> any LoomPeerAvatarSource {
     let account = context.account
-    let icons = LoomImagePipeline()
-    icons.register("emoji:starsPurchaseBalance") { _, size, _, update in
-        let file = starsBundleStickerFile("star_currency_new")
-        var sticker: InlineStickerItemLayer? = InlineStickerItemLayer(account: account, inlinePacksContext: nil, emoji: .init(fileId: file.fileId.id, file: file, emoji: clown), size: size, playPolicy: .onceEnd, textColor: theme.colors.text, contentDidUpdate: { image in
-            update(image, false)
-        })
-        sticker?.isPlayable = true
-        return { sticker?.isPlayable = false; sticker = nil }
-    }
-    let media = LoomMediaImages(fallback: icons)
+    let media = LoomMediaImages()
     if case let .paidMedia(image, _) = type {
         media.update(["starsPurchase": .init(media: image, dimensions: image.representationForDisplayAtSize(PixelDimensions(100, 100))?.dimensions.size, usesSharedCache: false, signal: { scale in
             chatMessagePhoto(account: account, imageReference: .standalone(media: image), scale: scale)

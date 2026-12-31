@@ -1,6 +1,5 @@
 import ChatModeTypes
 import Foundation
-import InlineStickerLayer
 import HiddenChats
 import InputDataUI
 import LoomCore
@@ -18,9 +17,6 @@ private final class PeerMediaGiftsChipImages {
     private weak var context: (any AccountContextProtocol)?
     private var files: [Int32: TelegramMediaFile] = [:]
 
-    static let collectionPrefix = "giftColl."
-    static let addPrefix = "giftCollAdd."
-
     init(context: any AccountContextProtocol) {
         self.context = context
     }
@@ -32,39 +28,19 @@ private final class PeerMediaGiftsChipImages {
     }
 
     func source(fallback: LoomImageSource?) -> LoomImageSource {
-        let names: LoomChainedImageSource.Names = .matching {
-            $0.hasPrefix("emoji:" + Self.collectionPrefix) || $0.hasPrefix("emoji:" + Self.addPrefix)
-        }
-        return LoomChainedImageSource(names, fallback: fallback, forwardsInlineMedia: false) { [self] name, size, _, _, update in
-            loadChip(name, size: size, update: update)
-        }
-    }
-
-    private func loadChip(_ name: String, size: CGSize, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        if name.hasPrefix("emoji:" + Self.collectionPrefix) {
-            guard let context, let id = Int32(name.dropFirst(("emoji:" + Self.collectionPrefix).count)), let file = files[id] else {
+        let prefix = "emoji:giftColl."
+        return LoomChainedImageSource(.prefix(prefix), fallback: fallback, forwardsInlineMedia: false) { [self] name, size, scale, _, update in
+            guard let context, let id = Int32(name.dropFirst(prefix.count)), let file = files[id],
+                  let frame = EmojiFrames.register(file: file, context: context),
+                  let request = EmojiFrames.firstFrame(key: frame.key, size: size, scale: scale, completion: { update($0, false) }) else {
                 update(nil, false)
                 return nil
             }
-            let holder: InlineStickerItemLayer
-            holder = InlineStickerItemLayer(account: context.account, file: file, size: size, playPolicy: .framesCount(1), contentDidUpdate: { image in
-                update(image, false)
-            })
-            return playingStickerRequest(holder)
-        }
-        if name.hasPrefix("emoji:" + Self.addPrefix) {
-            guard let context, let tint = GiftCardsLoom.hexColor(name.dropFirst(("emoji:" + Self.addPrefix).count)) else {
-                update(nil, false)
-                return nil
+            return LoomImageRequest {
+                request.cancel()
+                frame.cancel()
             }
-            let file = starsBundleStickerFile("menu_add")
-            let holder: InlineStickerItemLayer
-            holder = InlineStickerItemLayer(account: context.account, inlinePacksContext: nil, tintedEmoji: file, size: size, playPolicy: .framesCount(1), tint: tint, contentDidUpdate: { image in
-                update(image, false)
-            })
-            return playingStickerRequest(holder)
         }
-        return nil
     }
 }
 
@@ -129,8 +105,7 @@ public final class GiftAlbumAssets: LoomBoundLibrary, LoomPageBackend {
         return ["linkPrefix": .string(context.meUrlPrefix), "boostLevel": .optionalInt((model as? TelegramChannel)?.approximateBoostLevel), "inProfile": .bool(embedded), "liquidGlass": .bool(Platform.current.glass.enabled),
                 "profileCardColor": surface.map { LoomColorComponents.rgbaRecord(PlatformColor($0).sRGB) } ?? .null,
                 "profileLabelColor": label.map { LoomColorComponents.rgbaRecord(PlatformColor($0).sRGB) } ?? .null,
-                "cardInk": LoomColorComponents.rgbaRecord((surface.map { PlatformColor($0) } ?? theme.colors.accent).readableInk),
-                "themeTextColor": LoomColorComponents.rgbaRecord(theme.colors.text.sRGB)]
+                "cardInk": LoomColorComponents.rgbaRecord((surface.map { PlatformColor($0) } ?? theme.colors.accent).readableInk)]
     }
 
     public func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {

@@ -5,7 +5,6 @@ import TelegramTheme
 import TelegramContext
 import TelegramMedia
 import UniqueGiftBackground
-import InlineStickerLayer
 import InputDataUI
 import LoomCore
 import LoomTelegramAPI
@@ -285,12 +284,9 @@ public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
         let models = LoomChainedImageSource(.prefix(prefix), fallback: backdrops, localTransforms: pipeline.appliesTransforms) { name, size, scale, options, update in
             pipeline.loadImage(name, size: size, scale: scale, options: options, update: update)
         }
-        return GiftLoomImages(owner: self, fallback: models, handles: { _, name in name.hasPrefix("giftCraft:symbol:") }, load: { media, name, _, update in
-            media.symbol(name, update: update)
-        }, inlineMedia: { media, id, size in
-            guard let id = LoomStickerFiles.fileId(id), let file = media.stickers[id] else { return nil }
-            return LoomAnimatedEmoji(InlineStickerItemLayer(account: media.context.account, file: file, size: size))
-        })
+        return LoomChainedImageSource(.prefix("giftCraft:symbol:"), fallback: models) { [weak self] name, _, _, _, update in
+            self?.symbol(name, update: update)
+        }
     }
 
     private func symbol(_ name: String, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
