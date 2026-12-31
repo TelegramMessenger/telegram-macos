@@ -330,3 +330,23 @@ fn the_greek_grave_accent_opens_and_closes_inline_code() {
     assert_eq!(mixed.formulas.len(), 1);
     assert_eq!(mixed.formulas[0].latex, b"y");
 }
+
+#[test]
+fn every_named_html_entity_is_read_as_text() {
+    let read = |source: &str| {
+        let page = markdown::read(source.as_bytes(), |_| None).0.unwrap();
+        let styles = page.runs.iter().fold(0, |styles, run| styles | run.style);
+        (String::from_utf8(page.text).unwrap(), styles)
+    };
+    let plain = |source, text: &str| assert_eq!(read(source), (text.to_owned(), 0), "{source}");
+    plain("a&vert;b &lbrace;x&rbrace; &Dcaron; &approx;", "a|b {x} \u{10e} \u{2248}");
+    plain("&CounterClockwiseContourIntegral; &ThickSpace;|", "\u{2233} \u{205f}\u{200a}|");
+    plain("&ast;a&ast; &lowbar;b&lowbar; &grave;c&grave;", "*a* _b_ `c`");
+    plain("&lbrack;d&rbrack;&lpar;/u&rpar; &num; e", "[d](/u) # e");
+    plain("&vert &nope; &Vert2; \\&vert;", "&vert &nope; &Vert2; &vert;");
+    assert_eq!(read("`&vert;`"), ("&vert;".to_owned(), markdown::style::CODE));
+    assert_eq!(read("```\n&vert;\n```").0, "&vert;\n");
+    assert_eq!(read("    &vert;").0, "&vert;\n");
+    let page = markdown::read(b"[a](https://e.org/&lowbar;)", |_| None).0.unwrap();
+    assert_eq!(&page.strings[page.runs[0].link.unwrap().range()], b"https://e.org/_");
+}

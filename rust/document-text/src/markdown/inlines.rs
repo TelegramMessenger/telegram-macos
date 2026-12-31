@@ -8,7 +8,7 @@ use super::{
     style,
     tags::{self, Missing},
     text::{
-        Budget, after_letter, escaped, is_blank, is_space, letter_at, letter_before, push_decoded, push_letter,
+        Budget, after_letter, escaped, is_blank, is_space, letter_at, letter_before, push_decoded, push_reference,
         reference, run_end, starts_with, trimmed,
     },
 };
@@ -145,9 +145,9 @@ impl Inlines {
                 self.add_text(&[escaped]);
                 index + 2
             }),
-            b'&' => reference(bytes, index).map(|(letter, end)| {
+            b'&' => reference(bytes, index).map(|(decoded, end)| {
                 self.start_text();
-                push_letter(&mut self.output, letter);
+                push_reference(&mut self.output, decoded);
                 self.end_token();
                 end
             }),
