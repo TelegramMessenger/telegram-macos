@@ -439,7 +439,7 @@ on change(slot) {
         applyArtwork(false)
     }
     if slot == "activeTab" || slot == "sheetOpen" { app.animateCard("picker") }
-    if slot == "price" || slot == "contact" || slot == "codeRemoveFee" || slot == "codeExpires" {
+    if slot == "price" || slot == "contact" || slot == "data" || slot == "codeRemoveFee" || slot == "codeExpires" {
         renderLink(nil)
         if codeRemoveFee && price > 0 && (codeExpires ? expiring : permanent) == nil {
             requestLink(codeExpires, false)
