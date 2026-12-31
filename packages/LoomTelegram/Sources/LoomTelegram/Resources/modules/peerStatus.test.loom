@@ -85,6 +85,14 @@ test "the icon before the name is as wide as its picture" {
     expect(markWidth(["scam": true], true) == nil && markWidth(["scam": true], false) == 36)
 }
 
+test "author verification reserves the small leading badge width even with another peer mark" {
+    expect(nameBadge(["verified": true, "scam": true], true, false, true, false, true).width == 0)
+    expect(markWidth(["verificationIconId": "42", "scam": true], true)
+        == nameBadge(["verificationIconId": "42", "scam": true], true, false, true, false, true).width)
+    expect(markWidth(["verificationIconId": "42", "verified": true, "emojiStatusId": "7"], true)
+        == nameBadge(["verificationIconId": "42", "verified": true, "emojiStatusId": "7"], true, false, true, false, true).width)
+}
+
 test "each mark has its spoken word" {
     expect(spokenName("Paul", ["scam": true, "verified": true]) == "Paul, Scam" && spokenName("Paul", ["premium": true]) == "Paul")
     expect(spoken("scam") == "Scam" && spoken("fake") == "Fake" && spoken("verified") == "Verified")
