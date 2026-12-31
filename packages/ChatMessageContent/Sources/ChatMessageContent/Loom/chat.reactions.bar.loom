@@ -52,6 +52,7 @@ state wheelTotal = 0
 state wheelDone = false
 state wheelConsumed = false
 
+state appearancePending = false
 state appearAt = []
 state appearKey = 0
 state appearing = false
@@ -121,9 +122,8 @@ func collapseSize() = 20 - 12 * collapseFactor()
 func tail() = collapsing ? [tailRect()[0] + 10 - collapseSize() / 2, tailRect()[1] + 10 + (barMidY() - tailRect()[1] - 10) * collapseFactor() - collapseSize() / 2, collapseSize(), collapseSize()] : tailRect()
 
 on appear() {
-    seen = visibleKeys()
-    shown = seen
-    for key in seen { playAppearance(key) }
+    appearancePending = true
+    scrolled()
 }
 
 on change(name) {
@@ -161,7 +161,11 @@ func scrolled() {
     let now = visibleKeys()
     let fresh = filter(now, key => !contains(shown, key))
     if count(fresh) > 0 { shown = shown + fresh }
-    if !reveal {
+    if appearancePending && count(now) > 0 {
+        appearancePending = false
+        seen = now
+        for key in now { playAppearance(key) }
+    } else if !reveal {
         if count(seen) > 0 { for key in filter(now, key => !contains(seen, key)) { playAppearance(key) } }
         seen = now
     }
@@ -404,7 +408,10 @@ ZStack(alignment: .topLeading) {
                     }
                 }
             }.frame(width: docWidth(), height: barHeight())
-        }.frame(width: viewportWidth(), height: barHeight()).margin(leading: viewportX() - barX()).id("strip").onChange { scrolled() }
+        }.frame(width: viewportWidth(), height: barHeight()).margin(leading: viewportX() - barX()).id("strip")
+            .onChange(of: [offset, appearancePending && viewportWidth() > 0 && count(items) > 0]) {
+                if appearancePending || offset != oldValue[0] { scrolled() }
+            }
     }.clip(!appearing).margin(leading: barX(), top: barY())
     }
     if plain && !glass && !retired && !compact {

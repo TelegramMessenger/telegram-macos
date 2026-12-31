@@ -355,6 +355,21 @@ test "the same artwork survives the change from appearance to selection and hono
     expect(artworkSource(items[1]) == "frames:custom:still:keep:rate=60:tint")
 }
 
+test "appearance waits for the menu geometry and runs once when it becomes visible" {
+    set(size: [0, 0], reveal: true, items: [["key": "b1", "animated": true, "frameKey": "builtin"]])
+    handle("appear")
+    expect(count(seen) == 0 && playback.b1 == nil)
+
+    set(size: [340, 60])
+    expect(seen == ["b1"] && shown == ["b1"])
+    expect(artworkSource(items[0]) == "frames:builtin:once:end=last:play=1:keep:rate=60")
+
+    handle("artworkEnded", args: ["b1"])
+    set(size: [0, 0])
+    set(size: [360, 60])
+    expect(playback.b1.run == 1 && playback.b1.playing == false)
+}
+
 test "expansion carries only ready artwork from visible reactions and leaves Stars in the strip" {
     scenario("scroll")
     handle("appear")
