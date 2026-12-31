@@ -242,7 +242,7 @@ public final class CommunityDialogs: LoomBoundLibrary, LoomPageBackend {
     }
 
     public func menu(_ peerId: EnginePeer.Id, search: Bool, call: LoomCall) {
-        guard !context.isFrozen, let peer = peer(peerId), let view = call.origin as? LoomView else { return }
+        guard !context.isFrozen, let peer = peer(peerId), let view = call.origin as? any LoomPageView else { return }
         let context = self.context
         let show: (ChatListRowMenu?) -> Void = { [weak self] menu in
             guard let self, let menu else { return }

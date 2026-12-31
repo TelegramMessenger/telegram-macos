@@ -370,7 +370,7 @@ final class ChatWindowsTests: WiringTestCase {
         XCTAssertEqual(made[0].perform(shortcut: "quick_search"), .invoked)
         let switcher = try XCTUnwrap(LoomModals.controllers(in: window).last as? LoomScreenModal)
         XCTAssertTrue(switcher.screen.account === main)
-        let call = LoomCall(origin: try XCTUnwrap(switcher.screen.loomView), trust: .app) { _, _ in }
+        let call = LoomCall(origin: try XCTUnwrap(switcher.screen.platformView), trust: .app) { _, _ in }
         libraries.callAction("navigate.pushChat", [.string(String(other.toInt64())), .string("")], call)
         XCTAssertEqual(selection?.location.peerId, other)
         XCTAssertEqual(selection?.additional, false)
