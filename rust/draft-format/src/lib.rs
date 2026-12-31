@@ -93,11 +93,19 @@ fn quote(marks: &mut Vec<Mark>, range: &Range<isize>, collapsed: bool) {
     marks.insert(index, Mark { kind: Kind::Quote, start: range.start, end: range.end, payload: collapsed as usize });
 }
 
-fn line_breaks(units: &mut Vec<u16>, marks: &mut Vec<Mark>, range: &Range<isize>, selection: &mut Range<isize>) {
+fn line_breaks(
+    units: &mut Vec<u16>,
+    marks: &mut Vec<Mark>,
+    range: &Range<isize>,
+    selection: &mut Range<isize>,
+    removing: bool,
+) {
     let needs_break = |at: isize| {
         let i = at as usize;
         let inside_line = i > 0 && i < units.len() && units[i - 1] != 10 && units[i] != 10;
-        inside_line && marks.iter().any(|m| m.kind == Kind::Quote && (m.start == at || m.end == at))
+        inside_line
+            && !(removing && matches!((units[i - 1], units[i]), (0xd800..=0xdbff, 0xdc00..=0xdfff)))
+            && marks.iter().any(|m| m.kind == Kind::Quote && (m.start == at || m.end == at))
     };
     let before = needs_break(range.start);
     let after = needs_break(range.end);
@@ -155,17 +163,30 @@ pub fn format(text: &str, marks: &[Mark], mut selection: Range<isize>, command: 
         match command {
             Command::Clear(Some(Kind::Animated | Kind::AnalyticsExcluded))
             | Command::Toggle(Kind::Animated | Kind::AnalyticsExcluded) => {}
-            Command::Clear(kind) => marks = remove(&marks, &range, kind),
+            Command::Clear(kind) => {
+                let splits_quote = matches!(kind, None | Some(Kind::Quote))
+                    && marks.iter().any(|m| {
+                        m.kind == Kind::Quote
+                            && m.start < range.end
+                            && range.start < m.end
+                            && (m.start < range.start || range.end < m.end)
+                    });
+                marks = remove(&marks, &range, kind);
+                if splits_quote {
+                    units.extend(text.encode_utf16());
+                    line_breaks(&mut units, &mut marks, &range, &mut selection, true);
+                }
+            }
             Command::Toggle(kind) => match should_remove(&units, &marks, &range, kind) {
                 Some(true) => {
                     marks = remove(&marks, &range, Some(kind));
                     if kind == Kind::Quote {
-                        line_breaks(&mut units, &mut marks, &range, &mut selection);
+                        line_breaks(&mut units, &mut marks, &range, &mut selection, true);
                     }
                 }
                 Some(false) if kind == Kind::Quote => {
                     quote(&mut marks, &range, false);
-                    line_breaks(&mut units, &mut marks, &range, &mut selection);
+                    line_breaks(&mut units, &mut marks, &range, &mut selection, false);
                 }
                 Some(false) if kind == Kind::Code => {
                     marks.push(Mark { kind, start: range.start, end: range.end, payload: 0 });

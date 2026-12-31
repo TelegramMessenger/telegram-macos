@@ -1,9 +1,7 @@
 import Foundation
-import LoomCompiler
+import LoomApp
 import LoomCompilerContract
 import LoomCompilerCore
-import LoomCompilerXPC
-import LoomCore
 import PlatformServices
 import XCTest
 

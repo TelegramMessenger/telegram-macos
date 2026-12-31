@@ -63,6 +63,7 @@ impl Html {
             }
             self.broken = !self.held && !self.empty;
             self.held = false;
+            self.ends_text = false;
             self.empty = true;
             self.line_break = if marks[1].is_some() { "\n" } else { "<br>" };
         }
@@ -94,7 +95,7 @@ impl Html {
                     self.out.push_str(self.line_break);
                 }
                 self.held = true;
-                self.ends_text = !self.empty;
+                self.ends_text = !self.empty || (self.open[0] == Some(FLOW) && self.ends_text);
             }
             self.empty = true;
         } else {

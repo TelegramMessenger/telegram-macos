@@ -5,7 +5,7 @@ import TelegramCore
 import CurrencyFormat
 import ChatHistoryModel
 import ChatModeTypes
-import LoomCore; import LoomUI
+import LoomApp; import LoomUI
 import Strings
 import TelegramContext
 import TelegramTheme

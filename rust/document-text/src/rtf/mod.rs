@@ -36,6 +36,7 @@ enum Destination {
     Colors,
     Exact,
     Instruction,
+    ListMarker,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -86,6 +87,7 @@ struct Font {
     variable: bool,
     bold: bool,
     italic: bool,
+    symbol: bool,
 }
 
 struct Piece {
@@ -382,10 +384,18 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
                     self.components = None;
                 }
             }
-            Destination::Text => {
+            Destination::Text | Destination::ListMarker => {
                 if u == 0 || self.sanitized && u == 0xfffc {
                     return Ok(());
                 }
+                let u = if matches!(u, 0x00b7 | 0xf0b7)
+                    && self.state.dest == Destination::ListMarker
+                    && self.selected_font(self.state.style.font).is_some_and(|font| font.symbol)
+                {
+                    0x2022
+                } else {
+                    u
+                };
                 if self.units >= self.text_limit() {
                     return Err(Refused);
                 }
@@ -420,6 +430,10 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
     fn open_run(&mut self) -> Result<(), Refused> {
         self.starts_run = false;
         let mut style = self.state.style;
+        if self.state.dest == Destination::ListMarker && self.selected_font(style.font).is_some_and(|font| font.symbol)
+        {
+            style.font = self.default_font;
+        }
         if self.pieces.len() == self.paragraph || self.pieces.last().is_none_or(|p| p.style != style) {
             if self.pieces.len() > MOST_RUNS {
                 return Err(Refused);
@@ -543,7 +557,16 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
                 return Ok(());
             }
             b"par" | b"cell" | b"nestcell" => self.newline()?,
-            b"sect" => self.end_paragraph()?,
+            b"sect" => {
+                if self.state.dest == Destination::Text
+                    && !self.text.is_empty()
+                    && !self.text.ends_with(['\n', '\u{2028}', '\u{000c}'])
+                {
+                    self.append(10)?;
+                }
+                self.end_paragraph()?;
+            }
+            b"listtext" | b"pntext" if self.state.dest == Destination::Text => self.enter(Destination::ListMarker),
             b"stylesheet" | b"info" | b"pict" | b"header" | b"headerl" | b"headerr" | b"headerf" | b"footer"
             | b"footerl" | b"footerr" | b"footerf" | b"footnote" | b"listtext" | b"pntext" | b"object" | b"comment"
             | b"nonshppict" | b"sp" | b"falt" | b"panose" | b"xe" | b"tc" | b"ftnsep" | b"ftnsepc" | b"aftnsep"
@@ -609,6 +632,9 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
             b"fcharset" | b"cpg" => {
                 if let Some((_, f)) = &mut self.font {
                     let page = value.map(i64::from);
+                    if word == b"fcharset" {
+                        f.symbol = page == Some(2);
+                    }
                     f.page =
                         if word == b"cpg" { page } else { page.and_then(CodePage::for_charset) }.map(CodePage::new);
                 }

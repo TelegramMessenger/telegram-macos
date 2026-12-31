@@ -750,6 +750,11 @@ impl<'a> Reader<'a> {
             }
             None => {
                 let text = Content::Text(Span { start: start as u32, end: self.at as u32 });
+                if !self.keeps_spaces
+                    && cluster.parse::<char>().is_ok_and(|letter| matches!(letter, 'Α'..='Ρ' | 'Σ'..='Ω' | 'α'..='ω'))
+                {
+                    return Some(Atom::new(Kind::Variable, text));
+                }
                 let is_drawn = self.keeps_spaces || sorts_within(cluster, '\u{410}', '\u{44F}');
                 is_drawn.then(|| Atom::new(Kind::Ordinary, text))
             }

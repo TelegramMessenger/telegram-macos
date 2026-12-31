@@ -3,7 +3,7 @@ import Foundation
 import HiddenChats
 import InAppSettings
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import LoomUI
 import MessageTypes

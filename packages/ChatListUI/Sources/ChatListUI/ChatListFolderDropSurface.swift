@@ -5,10 +5,9 @@ import PlatformServices
 final class ChatListFolderDropSurface {
     struct Policy {
         let isFrozen: () -> Bool
-        let canScroll: (PlatformDrop) -> Bool
-        let revision: (PlatformDrop) -> Int
-        let validate: (PlatformDrop, Int32) -> Bool
-        let perform: (PlatformDrop, Int32, @escaping () -> CGRect?, @escaping (Bool) -> Void) -> Bool
+        let follows: (ChatListFolderDragSource) -> Bool
+        let validate: (ChatListFolderDragSource, Int32) -> Bool
+        let perform: (ChatListFolderDragSource, Int32, @escaping () -> CGRect?, @escaping (Bool) -> Void) -> Bool
     }
 
     private typealias Target = (filter: Int32, id: String, contents: [String])
@@ -21,15 +20,15 @@ final class ChatListFolderDropSurface {
     private let readTargets: () -> [Target]
     private let horizontal: Bool
     private let appearance: (ChatListFolderLoomSurface) -> ChatListFolderDropAppearance?
-    private var autoscrollTimer: Foundation.Timer?
     private var highlightTimer: Foundation.Timer?
-    private var sender: PlatformDrop?
+    private weak var source: ChatListFolderDragSource?
+    private var offered: [Value] = []
     private struct UpdateKey: Equatable {
         let point: NSPoint
         let layout: UInt64
         let revision: Int
     }
-    private var lastUpdate: (key: UpdateKey, result: Bool)?
+    private var lastUpdate: UpdateKey?
     private var layoutGeneration: UInt64 = 0
     private var feedback: [ObjectIdentifier: ChatListFolderDropFeedback] = [:]
     private var impact: ChatListFolderDropFeedback?
@@ -76,9 +75,10 @@ final class ChatListFolderDropSurface {
 
     private func validateSurfaces() {
         layoutGeneration &+= 1
+        if let source { update(source) }
         guard !feedback.isEmpty || impact != nil else { return }
         let snapshot = synchronize()
-        let following = sender != nil
+        let following = source != nil
         for id in Array(feedback.keys) {
             guard let value = feedback[id] else { continue }
             if let row = value.row, let contents = currentContents(row: row, filterId: value.filterId, in: snapshot), value.matches(filterId: value.filterId, contents: contents), value.matchesAppearance(appearance(row)), following || value.geometryMatches {
@@ -96,12 +96,9 @@ final class ChatListFolderDropSurface {
         }
     }
 
-    func update(_ sender: PlatformDrop) -> Bool {
-        guard let scrollView, scrollView.window != nil, !scrollView.isHiddenOrHasHiddenAncestor, policy.canScroll(sender), viewport.frame.contains(scrollView.convert(sender.location, from: nil)) else {
-            exit()
-            return false
-        }
-        if self.sender == nil {
+    func update(_ source: ChatListFolderDragSource) {
+        guard let point = scrollView?.window?.convertPoint(fromScreen: source.point), let scrollView, !scrollView.isHiddenOrHasHiddenAncestor, policy.follows(source), viewport.frame.contains(scrollView.convert(point, from: nil)) else { return exit() }
+        if self.source == nil {
             generation &+= 1
             releaseTimer?.invalidate()
             releaseTimer = nil
@@ -110,19 +107,14 @@ final class ChatListFolderDropSurface {
             clearImpact()
             lastUpdate = nil
         }
-        self.sender = sender
-        updateAutoscroll(scrollView.convert(sender.location, from: nil))
-        return updateTarget(sender.location, sender: sender)
+        self.source = source
+        updateTarget(point, source: source)
     }
 
-    private func updateAutoscroll(_ local: NSPoint) {
-        guard viewport.wantsScroll(at: local, horizontal: horizontal) else {
-            autoscrollTimer?.invalidate()
-            autoscrollTimer = nil
-            return
-        }
-        guard autoscrollTimer == nil else { return }
-        autoscrollTimer = Self.timer(1.0 / 60.0, repeats: true) { [weak self] in self?.tick() }
+    private func offer(_ folders: [Value]) {
+        guard offered != folders else { return }
+        offered = folders
+        scrollView?.set("dropFolders", .list(folders))
     }
 
     private static func timer(_ delay: TimeInterval, repeats: Bool = false, _ action: @escaping () -> Void) -> Foundation.Timer {
@@ -131,17 +123,14 @@ final class ChatListFolderDropSurface {
         return timer
     }
 
-    private func updateTarget(_ point: NSPoint, sender: PlatformDrop, force: Bool = false) -> Bool {
-        let key = UpdateKey(point: point, layout: layoutGeneration, revision: policy.revision(sender))
-        if !force, let lastUpdate, lastUpdate.key == key {
-            return lastUpdate.result
-        }
-        let result = resolveTarget(point, sender: sender)
-        lastUpdate = (key, result)
+    private func updateTarget(_ point: NSPoint, source: ChatListFolderDragSource, force: Bool = false) {
+        let key = UpdateKey(point: point, layout: layoutGeneration, revision: source.revision)
+        guard force || lastUpdate != key else { return }
+        lastUpdate = key
+        resolveTarget(point, source: source)
         if let highlight, highlight.isDeferred {
             scheduleHighlightRetry(after: highlight.remaining)
         }
-        return result
     }
 
     private func scheduleHighlightRetry(after delay: TimeInterval) {
@@ -149,21 +138,21 @@ final class ChatListFolderDropSurface {
         highlightTimer = Self.timer(max(1.0 / 60.0, delay)) { [weak self] in
             guard let self else { return }
             self.highlightTimer = nil
-            guard let sender = self.sender, let point = self.lastUpdate?.key.point else { return }
-            _ = self.updateTarget(point, sender: sender, force: true)
+            guard let source = self.source, let point = self.lastUpdate?.point else { return }
+            self.updateTarget(point, source: source, force: true)
         }
     }
 
-    private func resolveTarget(_ point: NSPoint, sender: PlatformDrop) -> Bool {
-        guard let scrollView else { return false }
+    private func resolveTarget(_ point: NSPoint, source: ChatListFolderDragSource) {
+        guard let scrollView else { return }
         let snapshot = synchronize()
+        offer(snapshot.targets.map(\.filter).filter { policy.validate(source, $0) }.map { .string(String($0)) })
         let resolved = target(at: point, in: snapshot)
         let hovered = resolved.flatMap { surfaces.row($0.id) }
         if !horizontal, let hovered, appearance(hovered) == nil {
-            clearFeedback()
-            return false
+            return clearFeedback()
         }
-        let selected = resolved.flatMap { policy.validate(sender, $0.filter) ? hovered : nil }
+        let selected = resolved.flatMap { offered.contains(.string(String($0.filter))) ? hovered : nil }
         let frame = snapshot.frame
         let targets = snapshot.targets.compactMap { target in
             surfaces.row(target.id).flatMap { row in
@@ -193,8 +182,7 @@ final class ChatListFolderDropSurface {
         }
         if reducedMotion {
             if presentationHost != nil { clearFeedback() }
-            updateFeedback { _ in (1, 0, nil) }
-            return selected != nil
+            return updateFeedback { _ in (1, 0, nil) }
         }
         if presentationOverlay == nil {
             clearFeedback()
@@ -203,7 +191,7 @@ final class ChatListFolderDropSurface {
             scrollView.addSubview(overlay.view, positioned: .above, relativeTo: nil)
             presentationOverlay = overlay
         }
-        guard let presentationOverlay, let presentationHost else { return false }
+        guard let presentationOverlay, let presentationHost else { return }
         presentationHost.frame.origin = frame.origin
         presentationOverlay.resize(frame)
         let point = presentationHost.convert(point, from: nil)
@@ -230,7 +218,6 @@ final class ChatListFolderDropSurface {
                 highlight.move(to: destination.highlightFrame, filterId: destination.filterId, neutral: selected == nil)
             }
         }
-        return selected != nil
     }
 
     private func clearFeedback() {
@@ -264,28 +251,8 @@ final class ChatListFolderDropSurface {
             guard let self else { return }
             self.releaseTimer = nil
             self.clearFeedback()
-            if self.sender == nil && self.impact == nil { self.surfaces.clear() }
+            if self.source == nil && self.impact == nil { self.surfaces.clear() }
         }
-    }
-
-    private func tick() {
-        guard let sender, let scrollView, let window = scrollView.hostWindow, !scrollView.isHiddenOrHasHiddenAncestor, policy.canScroll(sender), Platform.current.input.pressedMouseButtons & 1 != 0 else {
-            exit()
-            return
-        }
-        let point = window.pointerLocation
-        let local = scrollView.convert(point, from: nil)
-        guard viewport.frame.contains(local) else {
-            exit()
-            return
-        }
-        guard viewport.scroll(at: local, horizontal: horizontal) else {
-            autoscrollTimer?.invalidate()
-            autoscrollTimer = nil
-            return
-        }
-        layoutGeneration &+= 1
-        _ = updateTarget(point, sender: sender)
     }
 
     private func currentContents(row: ChatListFolderLoomSurface, filterId: Int32, in snapshot: Snapshot) -> [ChatListFolderLoomSurface]? {
@@ -296,23 +263,18 @@ final class ChatListFolderDropSurface {
     }
 
     private func stopTracking() {
-        autoscrollTimer?.invalidate()
-        autoscrollTimer = nil
         highlightTimer?.invalidate()
         highlightTimer = nil
         lastUpdate = nil
-        sender = nil
+        source = nil
+        offer([])
     }
 
-    func perform(_ sender: PlatformDrop) -> Bool {
+    func perform(_ source: ChatListFolderDragSource, on folder: Int32) {
         stopTracking()
         guard let scrollView, !scrollView.isHiddenOrHasHiddenAncestor,
-              viewport.frame.contains(scrollView.convert(sender.location, from: nil)),
-              let target = target(at: sender.location, in: synchronize()),
-              let row = surfaces.row(target.id), horizontal || appearance(row) != nil else {
-            exit()
-            return false
-        }
+              let target = synchronize().targets.first(where: { $0.filter == folder }),
+              let row = surfaces.row(target.id), horizontal || appearance(row) != nil else { return exit() }
         generation &+= 1
         let generation = self.generation
         let filterId = target.filter
@@ -325,8 +287,8 @@ final class ChatListFolderDropSurface {
             }
             return (self.horizontal ? row : contents.first)?.screenFrame
         }
-        let accepted = policy.perform(sender, filterId, destination, { [weak self, weak row] added in
-            guard let self, self.generation == generation, self.sender == nil else { return }
+        let accepted = policy.perform(source, filterId, destination, { [weak self, weak row] added in
+            guard let self, self.generation == generation, self.source == nil else { return }
             self.releaseFeedback()
             guard added, let row, self.appearance(row) == nil, let contents = self.currentContents(row: row, filterId: filterId, in: self.synchronize()) else { return }
             self.clearImpact()
@@ -348,7 +310,6 @@ final class ChatListFolderDropSurface {
                 }
             }
         }
-        return accepted
     }
 
     private func clearImpact() {
@@ -375,7 +336,6 @@ final class ChatListFolderDropSurface {
     }
 
     deinit {
-        autoscrollTimer?.invalidate()
         releaseTimer?.invalidate()
         clearFeedback()
         clearImpact()

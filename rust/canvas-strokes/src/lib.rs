@@ -155,13 +155,16 @@ pub fn arrow_head_by(
     canvas_width: f64,
     canvas_height: f64,
 ) -> Option<[Point; 3]> {
-    if count < 3 || (count == 3 && segment(&point, 1).len() == 2) {
+    if count < 2 || (count == 3 && segment(&point, 1).len() == 2) {
         return None;
     }
     let tip = point(count - 1);
     let length = (canvas_width.max(canvas_height) * 0.02)
         .max(10.0)
         .max(line_width * 3.0);
+    if count == 2 && distance(point(0), tip) <= length {
+        return None;
+    }
     let radius = length * 0.5;
     let extent = tip[0].abs().max(tip[1].abs()) + radius;
     let mut tail = count - 1;

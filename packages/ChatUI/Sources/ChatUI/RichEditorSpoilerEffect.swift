@@ -2,7 +2,7 @@ import Foundation
 import Colors
 import InputDataUI
 import PlatformServices
-import LoomCore
+import LoomApp
 import LoomUI
 import RichTextEditorViews
 

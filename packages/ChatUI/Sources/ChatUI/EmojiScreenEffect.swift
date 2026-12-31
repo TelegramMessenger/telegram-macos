@@ -1,5 +1,5 @@
 import HostedRows
-import LoomUI
+import Foundation; import LoomApp; import LoomCore
 import SwiftSignalKit
 import TelegramCore
 import PlatformServices

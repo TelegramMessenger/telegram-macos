@@ -48,7 +48,7 @@ pub(crate) struct Lowered<'a> {
     pub stand_alone: bool,
 }
 
-pub(crate) fn lowered<'a>(text: &'a str, buffer: &'a mut String) -> Option<Lowered<'a>> {
+pub(crate) fn lowered<'a, const FOLD_SIGMA: bool>(text: &'a str, buffer: &'a mut String) -> Option<Lowered<'a>> {
     buffer.clear();
     if text.is_ascii() {
         buffer.push_str(text);
@@ -57,7 +57,10 @@ pub(crate) fn lowered<'a>(text: &'a str, buffer: &'a mut String) -> Option<Lower
     }
     let (mut copied, mut place, mut marks) = (0, 0, STEADY | ALONE);
     while place < text.len() {
-        let letter = letter_at(text, place);
+        let mut letter = letter_at(text, place);
+        if FOLD_SIGMA && text.as_bytes()[place..].starts_with("ς".as_bytes()) {
+            letter.change = 'ς' as u16 ^ 'σ' as u16;
+        }
         marks &= letter.marks;
         if letter.change != 0 {
             buffer.push_str(&text[copied..place]);
@@ -150,7 +153,7 @@ mod tests {
     fn check(text: &str) {
         let lowercase = lower(text);
         let mut buffer = String::new();
-        if let Some(lowered) = lowered(text, &mut buffer) {
+        if let Some(lowered) = lowered::<false>(text, &mut buffer) {
             assert_eq!(lowered.text, lowercase, "{text:?}");
             assert_eq!(normalized(&lowercase), lowercase, "{text:?}");
             if lowered.stand_alone {

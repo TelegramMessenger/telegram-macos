@@ -2,7 +2,7 @@ import Foundation
 import PlatformServices; import Colors; import FoundationUtils
 import TelegramTheme
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomUI
 
 public final class ChatInputRootGlassLoomHost {

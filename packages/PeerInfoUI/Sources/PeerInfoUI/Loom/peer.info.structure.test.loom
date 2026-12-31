@@ -2303,10 +2303,36 @@ test "Editor keeps notes and following actions together but leaves trailing gaps
         ["kind": "gap"], ["kind": "row"], ["kind": "gap"], ["kind": "standaloneFooter", "key": 10]
     ]]])
     expect(count(result) == 3)
-    expect(result[0].cards[1].gap == 16 && result[0].cards[1].footer == 4)
-    expect(result[0].cards[2] == ["section": 9, "from": 5, "to": 9])
+    expect(result[0].cards[1].gapHeight == 16 && result[0].cards[1].footerIndex == 4)
+    expect(result[0].cards[2] == ["id": 9, "from": 5, "to": 9])
     expect(result[1].start == 9 && count(result[1].cards) == 0)
-    expect(result[2].cards[0].section == 10)
+    expect(result[2].cards[0].id == 10)
+}
+
+test "Editor cards carry positioned names and notes after a leading row" {
+    handle("editorBlocks", args: [["notes": true, "rows": [
+        ["section": 0], ["id": "firstName", "section": 2, "text": "Ada", "position": "first"],
+        ["id": "lastName", "section": 2, "text": "", "position": "last", "peer": "user"],
+        ["section": 2, "height": 16], ["id": "note", "section": 3, "text": "Lab", "position": "single"],
+        ["notesFooter": true, "section": 3], ["kind": "row", "key": 101]
+    ]]])
+    expect(result[1].cards[0].id == 2 && result[1].cards[0].fields[0].text == "Ada" && result[1].cards[0].fields[0].position == "first")
+    expect(result[1].cards[0].fields[1].peerKind == "user" && result[1].cards[0].fields[1].text == "")
+    expect(result[1].cards[1].id == 3 && result[1].cards[1].fields[0].id == "note" && result[1].cards[1].fields[0].position == "single" && result[1].cards[1].fields[0].text == "Lab")
+    expect(result[1].cards[1].footerIndex == 4 && result[1].cards[2].from == 5 && result[1].cards[2].to == 6)
+}
+
+test "Managed editor keeps a lone description and pairs a channel title with its footer" {
+    handle("editorBlocks", args: [["rows": [
+        ["id": "about", "section": 1, "text": "Only", "position": "single"], ["section": 1, "infoFooter": "group"]
+    ]]])
+    expect(result[0].cards[0].id == 1 && result[0].cards[0].peerKind == "group" && result[0].cards[0].footerIndex == 1 && result[0].cards[0].fields[0].text == "Only")
+    handle("editorBlocks", args: [["rows": [
+        nil, ["id": "title", "section": 3, "text": "Lab", "peer": "channel", "position": "first"],
+        ["id": "about", "section": 3, "text": "Description", "position": "last"], ["section": 3, "infoFooter": "channel"]
+    ]]])
+    expect(result[1].cards[0].id == 3 && result[1].cards[0].peerKind == "channel" && result[1].cards[0].footerIndex == 2)
+    expect(result[1].cards[0].fields[0].peerKind == "channel" && result[1].cards[0].fields[1].text == "Description")
 }
 
 test "Editor refuses to join an interrupted title and description" {

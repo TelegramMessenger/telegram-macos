@@ -1,6 +1,6 @@
 import PlatformServices
 import Colors; import Foundation
-import LoomCore; import LoomUI
+import LoomApp; import LoomUI
 import TelegramCore
 import ChatModeTypes
 

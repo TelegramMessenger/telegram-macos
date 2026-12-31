@@ -170,9 +170,7 @@ final class PeerPickerSession: LoomBoundLibrary, LoomPageBackend {
             guard let screen, value != .null else { return }
             screen.set("list", value)
             screen.handle("change", [.string("list")])
-            if updated, let view = screen.loomView, let scroll = view.firstScroll(), scroll.scrollOffset.y != 0 {
-                view.scroll(scroll, toOffset: 0, animated: false)
-            }
+            if updated, let page = screen.platformView, page.pageScroll?.scrollOffset.y != 0 { page.scrollPage(to: 0, animated: false) }
         }))
     }
 
@@ -204,7 +202,7 @@ final class PeerPickerSession: LoomBoundLibrary, LoomPageBackend {
             guard let raw = args.first?.text, let id = Int64(raw), let peer = cachedPeers.with({ $0[EnginePeer.Id(id)] }),
                   case let .channelMembers(_, _, _, _, _, menu?) = source, let screen = call.ownerScreen else { return }
             menuDisposable.set((menu(peer) { [weak screen] in screen?.finish(.null) } |> deliverOnMainQueue).start(next: { [weak screen] items in
-                if !items.isEmpty { screen?.loomView?.showMenu(items) }
+                if !items.isEmpty { screen?.platformView?.showMenu(items) }
             }))
         default: break
         }

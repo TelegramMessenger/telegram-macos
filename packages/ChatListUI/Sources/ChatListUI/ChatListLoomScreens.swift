@@ -37,11 +37,14 @@ final class DialogAvatars: LoomBoundLibrary, LoomPageBackend {
         }
         guard case .savedDialogs = read.fields else { return nil }
         let dialogs = chatListViewForLocation(chatListLocation: .savedMessagesChats(peerId: account.peerId), location: .Initial(0, nil), filter: nil, account: account)
+        let shown = Atomic<ChatListLoomRows.RowFrames?>(value: nil)
         let updates = combineLatest(dialogs, HiddenChatsContext.context(for: account).visibility) |> deliverOnPrepareQueue |> map { update, visibility -> LoomAppDataUpdate in
             let list = visibility.apply(to: update.list)
+            let frames = ChatListLoomRows.RowFrames()
             let rows = list.items.map { item -> Value in
-                .record(ChatListRowItem.dialogFields(peer: item.renderedPeer.peer?._asPeer(), peerId: item.renderedPeer.peerId, messages: item.messages.map { $0._asMessage() }, renderedPeer: item.renderedPeer, pinned: item.chatListIndex.pinningIndex != nil, muted: item.isMuted, context: context))
+                .record(ChatListRowItem.dialogFields(peer: item.renderedPeer.peer?._asPeer(), peerId: item.renderedPeer.peerId, messages: item.messages.map { $0._asMessage() }, renderedPeer: item.renderedPeer, pinned: item.chatListIndex.pinningIndex != nil, muted: item.isMuted, context: context, frames: frames))
             }
+            _ = shown.swap(frames)
             let peers = list.items.compactMap { $0.renderedPeer.peer?._asPeer() }
             return LoomAppDataUpdate(["ready": true, "items": .list(rows), "accountPeerId": .peerKey(account.peerId), "privateSpace": .bool(visibility.isPrivate), "clock": ChatListRowItem.dialogClock], native: peers)
         }

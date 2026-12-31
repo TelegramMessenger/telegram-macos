@@ -1,6 +1,6 @@
 import Foundation
 import InputDataUI
-import LoomCore
+import LoomApp
 import TelegramCore
 
 struct ChatHistoryTextSelectionLoom {

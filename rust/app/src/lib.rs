@@ -43,7 +43,6 @@ mod photo_editing;
 mod document_text;
 mod drawn_effects;
 mod speech_features;
-mod windows_capture_devices;
 mod assistant_motion;
 mod sticker;
 mod document_records;
@@ -197,9 +196,6 @@ loom_bridge::border! {
     answer telegram_jpeg_encode = jpeg_writer::encode;
     answer telegram_jpeg_photo_start = jpeg_writer::photo_start;
     answer telegram_jpeg_photo_finish = jpeg_writer::photo_finish;
-    answer telegram_windows_capture_audio = windows_capture_devices::audio;
-    answer telegram_windows_capture_cameras = windows_capture_devices::cameras;
-    answer telegram_windows_capture_sample_rate = windows_capture_devices::sample_rate;
     answer telegram_sticker_open = sticker::open;
     answer telegram_sticker_prepare = sticker::prepare;
     answer telegram_document_records_cards = document_records::contact_cards;

@@ -1,6 +1,6 @@
 import Foundation
 import InputDataUI
-import LoomCore
+import LoomApp
 
 public struct ChatPresentationDocument {
     private let document: Document?

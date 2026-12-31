@@ -2,6 +2,7 @@ import contextlib
 import importlib.util
 import io
 import runpy
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -14,6 +15,146 @@ SENTINEL = b"last verified recording\n"
 
 
 class ComparisonRecordingTests(unittest.TestCase):
+    def test_image_and_view_patch_recordings_require_complete_replies(self):
+        good = b"one\ntwo\n"
+        for tool, source in (("image-wire/compare.py", "program"), ("chat-changes/compare_view_patch.py", "function")):
+            path = ROOT / "rust" / tool
+            main = runpy.run_path(str(path))["main"]
+            for count, swift, rust, save in (
+                (0, b"", b"", False),
+                (-1, b"", b"", False),
+                (2, b"", b"", False),
+                (2, b"one\n", b"one\n", False),
+                (2, good + b"extra\n", good + b"extra\n", False),
+                (2, good, b"one\n", False),
+                (2, b"one\n", good, False),
+                (2, b"one\n\n", b"one\n\n", False),
+                (2, b"one\rtwo\n", b"one\rtwo\n", False),
+                (2, good[:-1], good[:-1], False),
+                (2, good, b"one\nother\n", False),
+                (2, good.replace(b"\n", b"\r\n"), good, True),
+            ):
+                with self.subTest(tool=tool, count=count, swift=swift, rust=rust), tempfile.TemporaryDirectory() as directory:
+                    record = Path(directory) / "recorded.txt"
+                    record.write_bytes(SENTINEL)
+                    with (
+                        patch.object(sys, "argv", [str(path), directory, "--count", str(count), "--record"]),
+                        patch.dict(main.__globals__, {source: lambda: "", "generated": lambda _, n: ["a", "b"][:max(n, 0)]}),
+                        patch.object(subprocess, "run") as build,
+                        patch.object(subprocess, "check_output", side_effect=[swift, rust]),
+                        contextlib.redirect_stdout(io.StringIO()),
+                        contextlib.redirect_stderr(io.StringIO()),
+                        self.assertRaises(SystemExit) as result,
+                    ):
+                        main()
+                    if count <= 0:
+                        self.assertEqual(result.exception.code, 2)
+                        build.assert_not_called()
+                    if save:
+                        self.assertEqual(result.exception.code, 0)
+                        self.assertEqual(record.read_text(), "a\tone\nb\ttwo\n")
+                    else:
+                        self.assertNotEqual(result.exception.code, 0)
+                        self.assertEqual(record.read_bytes(), SENTINEL)
+
+    def test_lookup_rejects_nonpositive_indexes_before_building(self):
+        path = ROOT / "rust/screen-examples/compare_lookup.py"
+        main = runpy.run_path(str(path))["main"]
+        for count in ("0", "-1"):
+            with (
+                self.subTest(count=count),
+                patch.object(sys, "argv", [str(path), "--indexes", count]),
+                patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0, b"")) as run,
+                contextlib.redirect_stderr(io.StringIO()),
+            ):
+                with self.assertRaises(SystemExit) as error:
+                    main()
+                self.assertEqual(error.exception.code, 2)
+                run.assert_not_called()
+
+    def test_lookup_checks_both_programs_before_recording(self):
+        path = ROOT / "rust/screen-examples/compare_lookup.py"
+        main = runpy.run_path(str(path))["main"]
+        answer = b"|||0|\n"
+        failure = subprocess.CalledProcessError(1, "lookup")
+        for arguments, count in ((["--indexes", "1"], 100), (["--record"], 87)):
+            good = answer * count
+            bare_cr = good.replace(b"\n", b"\r", 1)
+            for swift, rust, error in (
+                (good, good, None),
+                (good.replace(b"\n", b"\r\n"), good, None),
+                (bare_cr, bare_cr, SystemExit),
+                (good[:-1], good[:-1], SystemExit),
+                (good, failure, subprocess.CalledProcessError),
+                (good, b"|||0|other\n" + good[len(answer):], SystemExit),
+                (b"", b"", SystemExit),
+                (good[:-len(answer)], good[:-len(answer)], SystemExit),
+                (good + answer, good + answer, SystemExit),
+                (good[:-len(answer)] + b"\n", good[:-len(answer)] + b"\n", SystemExit),
+            ):
+                with self.subTest(arguments=arguments, size=len(swift), error=error), tempfile.TemporaryDirectory() as directory:
+                    folder = Path(directory) / "tests"
+                    folder.mkdir()
+                    queries, answers = folder / "swift_queries.txt", folder / "swift_answers.txt"
+                    queries.write_bytes(SENTINEL)
+                    answers.write_bytes(SENTINEL)
+                    replies = [None, None, subprocess.CompletedProcess("swift", 0, swift),
+                               failure if rust is failure else subprocess.CompletedProcess("rust", 0, rust)]
+                    with (
+                        patch.object(sys, "argv", [str(path), *arguments]),
+                        patch.dict(main.__globals__, HERE=folder.parent),
+                        patch.object(subprocess, "check_output", return_value=b""),
+                        patch.object(subprocess, "run", side_effect=replies) as run,
+                        contextlib.redirect_stdout(io.StringIO()),
+                        self.assertRaises(error) if error else contextlib.nullcontext(),
+                    ):
+                        main()
+                    if error or "--record" not in arguments:
+                        self.assertEqual(queries.read_bytes(), SENTINEL)
+                        self.assertEqual(answers.read_bytes(), SENTINEL)
+                    else:
+                        self.assertEqual(run.call_args.args[0][0].stem, "lookup")
+                        self.assertEqual(run.call_args.kwargs["input"], queries.read_bytes())
+                        self.assertEqual(queries.read_bytes(), main.__globals__["recorded"]().encode())
+                        self.assertEqual(answers.read_bytes(), good)
+
+    def test_jbig2_saves_only_complete_matching_replies(self):
+        path = ROOT / "rust/pdf/compare_jbig2.py"
+        with patch.object(sys, "path", [str(path.parent), *sys.path]), patch.dict(sys.modules):
+            for name in ("compare", "corpus", "reference"):
+                sys.modules.pop(name, None)
+            main = runpy.run_path(str(path))["main"]
+        good = b"one\ntwo\n"
+        failure = subprocess.CalledProcessError(1, "jbig2")
+        for swift, rust, error in (
+            (b"one#trace\ntwo\n", good, None),
+            (good, b"one\nother\n", SystemExit),
+            (good, failure, subprocess.CalledProcessError),
+            (good, b"one\n", SystemExit),
+            (b"one\n", good, SystemExit),
+            (b"", b"", SystemExit),
+            (b"one\n", b"one\n", SystemExit),
+            (good * 2, good * 2, SystemExit),
+            (b"one\n\n", b"one\n\n", SystemExit),
+        ):
+            with self.subTest(swift=swift, rust=rust), tempfile.TemporaryDirectory() as directory:
+                record = Path(directory) / "jbig2.txt"
+                record.write_bytes(SENTINEL)
+                replies = [None, subprocess.CompletedProcess("swift", 0, swift),
+                           failure if rust is failure else subprocess.CompletedProcess("rust", 0, rust)]
+                with (
+                    patch.object(sys, "argv", [str(path), "--swift", "reference.md", "--save", str(record)]),
+                    patch.dict(main.__globals__, cases=lambda: iter([b"a", b"b"]), reference=lambda *_: "swift"),
+                    patch.object(subprocess, "run", side_effect=replies),
+                    contextlib.redirect_stdout(io.StringIO()),
+                    self.assertRaises(error) if error else contextlib.nullcontext(),
+                ):
+                    main()
+                if error:
+                    self.assertEqual(record.read_bytes(), SENTINEL)
+                else:
+                    self.assertEqual(record.read_text().splitlines(), main.__globals__["summary"](["one", "two"], b"ab"))
+
     def run_comparison(self, crate, actual, expected=("answer1", "answer2")):
         path = ROOT / "rust" / crate / "compare.py"
         spec = importlib.util.spec_from_file_location("comparison", path)

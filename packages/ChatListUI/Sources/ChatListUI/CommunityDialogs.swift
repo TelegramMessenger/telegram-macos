@@ -22,6 +22,7 @@ public final class CommunityDialogs: LoomBoundLibrary, LoomPageBackend {
     private var externalResults: (query: String, messages: CachedSearchMessages)?
     private var searchMessages: CachedSearchMessages?
     private var searchPage = 0
+    private var found = ChatListLoomRows.RowFrames()
     private var query = ""
     private var criteria: [Value] = []
     private var tagged = false
@@ -74,7 +75,7 @@ public final class CommunityDialogs: LoomBoundLibrary, LoomPageBackend {
     }
 
     private var feed: Signal<LoomAppDataUpdate, NoError> {
-        let context = self.context
+        let context = self.context, shown = Atomic<ChatListLoomRows.RowFrames?>(value: nil)
         let data = AppActions.perform(.featureCommunityViewSnapshot, context, (id, true))
             ?? .single(CommunityViewSnapshot(community: nil, cachedData: nil, peers: [:], memberCounts: [:], previews: [:]))
         let selection = context.openChatLocations |> map { $0?.peerId } |> distinctUntilChanged
@@ -92,6 +93,8 @@ public final class CommunityDialogs: LoomBoundLibrary, LoomPageBackend {
                                       "compact": .bool(layout == .minimisize), "folders": folders, "frozen": .bool(context.isFrozen)]
             return (snapshot, hidden, fields, activities)
         } |> deliverOnPrepareQueue |> map { snapshot, hidden, fields, activities in
+            let frames = ChatListLoomRows.RowFrames()
+            defer { _ = shown.swap(frames) }
             let row: (EnginePeer) -> LoomRecord = { peer in
                 let preview = snapshot.previews[peer.id]
                 let space = PeerActivitySpace(peerId: peer.id, category: .global)
@@ -99,7 +102,7 @@ public final class CommunityDialogs: LoomBoundLibrary, LoomPageBackend {
                 let messages = (preview?.messages ?? []).map { $0._asMessage() }
                 let rendered = peer._asPeer()
                 let sender = messages.first.flatMap { ChatListMessageSender.previewSender($0, in: rendered) }
-                let fields = ChatListRowItem.dialogFields(peer: rendered, peerId: peer.id, messages: messages, renderedPeer: EngineRenderedPeer(peer: peer), pinned: false, muted: preview?.isMuted == true, context: context)
+                let fields = ChatListRowItem.dialogFields(peer: rendered, peerId: peer.id, messages: messages, renderedPeer: EngineRenderedPeer(peer: peer), pinned: false, muted: preview?.isMuted == true, context: context, frames: frames)
                 return fields.merging([
                     "sender": sender.map { .string($0.peer.displayTitle) } ?? .null, "senderIsMe": .bool(sender?.peer.id == context.peerId),
                     "mention": .bool((preview?.unseen.mentionCount ?? 0) > 0), "reaction": .bool((preview?.unseen.reactionCount ?? 0) > 0), "poll": .bool((preview?.unseen.pollVoteCount ?? 0) > 0),
@@ -174,10 +177,12 @@ public final class CommunityDialogs: LoomBoundLibrary, LoomPageBackend {
             })
         }
         return combineLatest(queue: .mainQueue(), peers, messages, visibility) |> map { [weak self] peers, page, visibility in
+            let frames = ChatListLoomRows.RowFrames()
+            defer { self?.found = frames }
             let contacts = peers.filter { visibility.isVisible($0.id) }, matches = page.result?.messages.filter { visibility.isVisible($0.id.peerId) } ?? []
             let images = contacts.map { $0._asPeer() } + matches.compactMap { $0.peers[$0.id.peerId] }
             let names = contacts.map { peer -> Value in ["id": .peerKey(peer.id), "title": .string(peer._asPeer().displayTitle), "avatar": .string(peer.id.avatarName)] }
-            return LoomAppDataUpdate(["peers": .list(names), "messages": .list(matches.compactMap { self?.message($0) }), "loading": .bool(page.loading),
+            return LoomAppDataUpdate(["peers": .list(names), "messages": .list(matches.compactMap { self?.message($0, frames) }), "loading": .bool(page.loading),
                                       "completed": page.result.map { .bool($0.completed) } ?? .null, "clock": ChatListRowItem.dialogClock], native: images)
         }
     }
@@ -242,7 +247,7 @@ public final class CommunityDialogs: LoomBoundLibrary, LoomPageBackend {
     }
 
     public func menu(_ peerId: EnginePeer.Id, search: Bool, call: LoomCall) {
-        guard !context.isFrozen, let peer = peer(peerId), let view = call.origin as? LoomView else { return }
+        guard !context.isFrozen, let peer = peer(peerId), let view = call.origin as? any LoomPageView else { return }
         let context = self.context
         let show: (ChatListRowMenu?) -> Void = { [weak self] menu in
             guard let self, let menu else { return }
@@ -316,11 +321,11 @@ public final class CommunityDialogs: LoomBoundLibrary, LoomPageBackend {
         searchPage = page
     }
 
-    private func message(_ message: EngineRawMessage) -> Value {
+    private func message(_ message: EngineRawMessage, _ frames: ChatListLoomRows.RowFrames) -> Value {
         let id = message.id
         let peer = message.peers[id.peerId]
         let rendered = EngineRenderedPeer(peerId: id.peerId, peers: peer.map { [id.peerId: EnginePeer($0)] } ?? [:], associatedMedia: [:])
-        let row = ChatListRowItem.dialogFields(peer: peer, peerId: id.peerId, messages: [message], renderedPeer: rendered, pinned: false, muted: false, context: context)
+        let row = ChatListRowItem.dialogFields(peer: peer, peerId: id.peerId, messages: [message], renderedPeer: rendered, pinned: false, muted: false, context: context, frames: frames)
         return .record(row.merging([
             "message": .int(Int(id.id)), "namespace": .int(Int(id.namespace)),
             "isForum": .bool(peer.map(peerIsChannelForum) == true),

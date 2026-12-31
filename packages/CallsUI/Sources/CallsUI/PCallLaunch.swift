@@ -1,6 +1,6 @@
 import SwiftSignalKit
 import TelegramCore
-import LoomCore
+import LoomApp
 import Foundation; import PlatformServices
 import TelegramCallsCore
 import TelegramUtils

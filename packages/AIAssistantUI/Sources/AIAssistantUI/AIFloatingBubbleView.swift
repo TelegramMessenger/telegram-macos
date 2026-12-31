@@ -4,7 +4,7 @@ import TelegramTheme
 import SwiftSignalKit
 import TelegramUtils
 import InputDataUI
-import LoomApp; import LoomCore
+import LoomApp
 import LoomTelegram
 import LoomUI
 

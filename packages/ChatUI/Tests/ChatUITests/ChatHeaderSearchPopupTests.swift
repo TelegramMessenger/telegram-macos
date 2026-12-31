@@ -150,7 +150,7 @@ extension ChatHistoryMediaModeTests {
     func testCancelMemberTokenAndHeaderStackKeyStability() throws {
         let search = ChatSearchView(frame: NSRect(x: 0, y: 0, width: 200, height: 30))
         var requests: [String] = []
-        search.searchInteractions = SearchInteractions({ _, _ in }, { requests.append($0.request) })
+        search.onSearch = { if $0 == "searchText" { requests.append($1.request) } }
         search.initToken()
         func press(_ key: String) { XCTAssertTrue(search.presentationView.handleTaking("fieldKey", [.string(key)]), key) }
         func inset() -> Double? { search.presentationView.value(of: "tokensWidth")?.asFiniteDouble }

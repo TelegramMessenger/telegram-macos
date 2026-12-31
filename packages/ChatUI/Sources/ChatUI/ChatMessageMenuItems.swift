@@ -1,7 +1,7 @@
 import ChatCore; import FeatureNavigation
 import AppAnalytics
 import Foundation
-import LoomUI; import PlatformServices; import FoundationUtils
+import LoomApp; import PlatformServices; import FoundationUtils
 import TelegramCore
 import SwiftSignalKit
 import OnDeviceSpeech
@@ -14,7 +14,6 @@ import InputDataUI
 import InputTextView
 import LocalAnimations
 import Localization
-import LoomCore
 import Strings
 import TelegramContext
 import TelegramTheme

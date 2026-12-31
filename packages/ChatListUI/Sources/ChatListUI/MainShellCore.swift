@@ -288,7 +288,7 @@ open class MainShellCore<Context: AccountContextProtocol>: MainShell {
         guard controller.isLoaded(), let list = PeerListSession<Context>.binding(controller)?.pane else { return }
         list.layoutBottomOverlay = { [weak self, weak controller] bottomY in
             guard let self, let view = controller?.view, self.tabController.current === self.navigation, self.navigation.controller === controller,
-                  let container = self.shell?.loomView, view.isDescendant(of: container),
+                  let container = self.shell?.platformView, view.isDescendant(of: container),
                   let rect = self.placeOverlays(listBottom: container.convert(CGPoint(x: 0, y: bottomY), from: view).y) else { return nil }
             return view.convert(rect, from: container)
         }

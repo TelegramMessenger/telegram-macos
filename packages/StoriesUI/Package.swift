@@ -20,7 +20,7 @@ let rules: [Target] = [
 let macOnlyTests = ["StoryExportDrawingTests.swift", "StoryStillVideoMacTests.swift"]
 let creation: [Target] = [
     .target(name: "StoryCreation", dependencies: [
-        "StoryRules", .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
+        "StoryRules", .product(name: "LoomApp", package: "Loom"), .product(name: "LoomGeometry", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
     ] + creationPackages.map { .product(name: $0, package: $0) }),
     .testTarget(name: "StoryCreationTests", dependencies: [
         "StoryCreation", .product(name: "LoomApp", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),

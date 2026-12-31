@@ -1,5 +1,5 @@
 import LoomCompilerXPC
-import LoomCore
+import LoomApp
 
 public enum LoomPluginOverlayTarget: Hashable, CustomStringConvertible {
     case window, chat, chatList, leftColumn, rightColumn, profile, screen(String)

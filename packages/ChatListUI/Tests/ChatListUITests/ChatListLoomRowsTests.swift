@@ -118,7 +118,7 @@ final class ChatListLoomRowsTests: ChatListTestCase {
     }
 
     func testTopicTitleLayoutCachesWidthsAndMatchesFirstLineFrame() {
-        var cache = ChatListLoomRows.TopicTitleLayout()
+        let cache = ChatListLoomRows.TopicTitleLayout()
         let font = FontSpec(size: LoomFont.normal(.text).pointSize, weight: "regular")
         for title in ["", "🤡 General", "Новости", "موضوع جديد", "A\tB", "e\u{301}", String(repeating: "長", count: 80)] {
             XCTAssertEqual(cache.width(title, font: font), LoomTextMetrics.containerSize(title, font: font).width)
@@ -131,54 +131,30 @@ final class ChatListLoomRowsTests: ChatListTestCase {
         }
     }
 
-    func testForumLetterIconsAndStickersCacheEvictionAndResolution() throws {
-        let cache = ChatListLoomRows.TopicPreviewCache()
-        for title in ["", "General", "👩🏽‍🔬 Science", "方言", "e\u{301}cole"] {
-            for color: Int32 in [0, 0x6FB9F0, 0x123456] {
-                let cached = cache.letterIcon(title: title, color: color)
-                let icon = TopicIcon.letterFile(title: title, iconColor: color)
-                let expected = TopicIcon.file(title: title, iconColor: color)
-                XCTAssertEqual(cached.resourceId, expected.resource.id.stringRepresentation)
-                XCTAssertEqual(icon.resourceId, expected.resource.id.stringRepresentation)
-                XCTAssertEqual(icon.file.fileId.id, Int64(icon.resourceId.hashValue))
-                XCTAssertEqual(icon.file.mimeType, "bundle/topic")
-                let id = ChatListLoomRows.bundledTopicEmojiID(icon.file)
-                XCTAssertEqual(id, "topic." + icon.resourceId)
-                let sticker = try XCTUnwrap(ChatListLoomRows.RowImages.inlineSticker(for: id))
-                XCTAssertEqual(sticker.file.fileId, expected.fileId)
-                XCTAssertEqual(sticker.playPolicy, .framesCount(1))
+    func testTopicIconsAreNamedPicturesAndGiftsPlayInTheBanner() throws {
+        let message = try XCTUnwrap(ChatListLoomBench.sampleItems(ChatListLoomBench.sampleUsers(1), base: 1).first?.messages.first)._asMessage()
+        func icon(_ id: Int64, _ title: String, file: Int64? = nil) -> String? {
+            let topic = EngineChatList.ForumTopicData(id: id, title: title, iconFileId: file, iconColor: 0x6FB9F0, maxOutgoingReadMessageId: message.id, isUnread: false, threadPeer: nil)
+            return ChatListLoomRows.topicEmojiID(topic, message: message, avatarDecrease: 0) { id, _ in "frames:\(id)" }
+        }
+        for title in ["", "General", "👩🏽‍🔬 Science", "方言", ": colon"] {
+            XCTAssertEqual(icon(2, title), "chatlist-topic:0:0:7322096:0:" + title.prefix(1))
+        }
+        XCTAssertEqual(icon(2, "Tools", file: 7), "frames:7")
+        let images = ChatListLoomRows.RowImages(account: DownloadsContext().account, fallback: nil)
+        for name in [icon(1, "General"), icon(2, ": colon"), icon(2, "")].map({ "emoji:" + ($0 ?? "") }) {
+            let drawn = expectation(description: name)
+            XCTAssertTrue(images.handles(name)); XCTAssertNil(images.inlineMedia(String(name.dropFirst(6)), size: CGSize(width: 16, height: 16), tint: .white))
+            let request = images.loadImage(name, size: CGSize(width: 16, height: 16), scale: 2) { image, _ in
+                XCTAssertEqual(image?.width, 32); drawn.fulfill()
             }
+            wait(for: [drawn], timeout: 5); request?.cancel()
         }
-        XCTAssertEqual(TopicIcon.file(title: "General", isGeneral: true).mimeType, "bundle/jpeg")
 
-        let first = TopicIcon.letterFile(title: "Tools", iconColor: 0x6FB9F0)
-        let other = TopicIcon.letterFile(title: "News", iconColor: 0x6FB9F0)
-        let updated = TopicIcon.letterFile(title: "Travel", iconColor: 0x6FB9F0)
-        let firstId = ChatListLoomRows.bundledTopicEmojiID(first.file)
-        let otherId = ChatListLoomRows.bundledTopicEmojiID(other.file)
-        XCTAssertEqual(firstId, ChatListLoomRows.bundledTopicEmojiID(updated.file))
-        XCTAssertTrue(ChatListLoomRows.RowImages.inlineSticker(for: firstId)?.file === updated.file)
-        XCTAssertTrue(ChatListLoomRows.RowImages.inlineSticker(for: otherId)?.file === other.file)
-
-        var oldestId: String?
-        var previous: (id: String, file: TelegramMediaFile)?
-        for index in 0..<1040 {
-            let icon = TopicIcon.letterFile(title: String(try XCTUnwrap(UnicodeScalar(0x4E00 + index))), iconColor: 0x6FB9F0)
-            let id = ChatListLoomRows.bundledTopicEmojiID(icon.file)
-            if let previous { XCTAssertTrue(ChatListLoomRows.RowImages.inlineSticker(for: previous.id)?.file === previous.file) } else { oldestId = id }
-            previous = (id, icon.file)
-        }
-        XCTAssertNil(ChatListLoomRows.RowImages.inlineSticker(for: try XCTUnwrap(oldestId)))
-
-        let gift = TelegramMediaFile(fileId: EngineMedia.Id(namespace: 0, id: 40102), partialReference: nil, resource: LocalFileMediaResource(fileId: 40102), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: nil, attributes: [], alternativeRepresentations: [])
-        let stickers = LoomStickerFiles()
-        let giftID = stickers.register(gift)
-        guard case let .record(fields) = ChatListShell().decide("auctionNotice", [["sticker": .string(giftID)]], .int(0), .int(300)),
+        guard case let .record(fields) = ChatListShell().decide("auctionNotice", [["sticker": "sticker:40102"]], .int(0), .int(300)),
               let title = fields["title"] else { return XCTFail("no spans") }
         let giftRun = try XCTUnwrap(LoomSpans.parse(title).runs.first)
         XCTAssertEqual(giftRun.emoji, "sticker:40102"); XCTAssertEqual(giftRun.size, Double(CGFloat.text))
-        XCTAssertEqual(ChatListLoomRows.RowImages.inlineSticker(for: giftID, stickers: stickers)?.playPolicy, .loop)
-        XCTAssertNil(ChatListLoomRows.RowImages.inlineSticker(for: giftID, stickers: LoomStickerFiles()))
     }
 
     func testRowIdentityMonoforumAndPeerCollection() throws {
@@ -252,12 +228,10 @@ final class ChatListLoomRowsTests: ChatListTestCase {
         var text = ChatListPreviewText("A")
         text.append(ChatListPreviewText(ChatListPreviewText.clown, style: .emoji(fileId: 42, text: "🎉", file: nil)))
         text.append(ChatListPreviewText("日", style: .strike))
-        for still in [false, true] {
-            guard case let .spans(parsed) = ChatListLoomRows.previewSpans(text, still: still) else { return XCTFail() }
-            XCTAssertEqual(parsed.string, "A🎉日"); XCTAssertEqual(parsed.rich.runs.count, 3)
-            XCTAssertEqual(parsed.rich.runs[1].range, NSRange(location: 1, length: 2))
-            XCTAssertEqual(parsed.rich.runs[1].emoji, still ? "42:still" : "42"); XCTAssertTrue(parsed.rich.runs[2].strike)
-        }
+        guard case let .spans(parsed) = ChatListLoomRows.previewSpans(text, emoji: { id, _ in "frames:\(id):still" }) else { return XCTFail() }
+        XCTAssertEqual(parsed.string, "A🎉日"); XCTAssertEqual(parsed.rich.runs.count, 3)
+        XCTAssertEqual(parsed.rich.runs[1].range, NSRange(location: 1, length: 2))
+        XCTAssertEqual(parsed.rich.runs[1].emoji, "frames:42:still"); XCTAssertTrue(parsed.rich.runs[2].strike)
         XCTAssertEqual(ChatListLoomRows.previewSpans(ChatListPreviewText(ChatListPreviewText.clown, style: .emoji(fileId: 42, text: "", file: nil))), .spans(.empty))
 
         let service = ChatListLoomRows.previewSpans(ChatListPreviewText("Photo", style: .service))

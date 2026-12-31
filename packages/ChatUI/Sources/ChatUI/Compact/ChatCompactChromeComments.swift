@@ -4,7 +4,7 @@ import ChatHistoryModel
 import TelegramCore
 import TelegramTheme
 import InputView
-import LoomCore
+import LoomApp
 import ChatModeTypes
 
 extension ChatCompactChrome {
@@ -60,8 +60,8 @@ extension ChatCompactChrome {
         let icons = presentation.icons
         let facts: Value = [
             "texts": .list(widths.map(ChatLoomDrawnRecord.number)), "peers": .double(Double(peers.count)),
-            "icon": .double(Double(icons[.channel_comments_bubble].backingSize.width)),
-            "arrow": .double(Double(icons[.channel_comments_bubble_next].backingSize.width)), "unread": .bool(hasUnread),
+            "icon": .double(Double(icons[.channel_comments_bubble].pointSize(scale: System.backingScale).width)),
+            "arrow": .double(Double(icons[.channel_comments_bubble_next].pointSize(scale: System.backingScale).width)), "unread": .bool(hasUnread),
             "m": ChatHistoryMetrics.current.comments
         ]
         guard let plan = ChatHistoryStatus.plan("comments", facts), let width = plan["width"]?.asFiniteDouble,
@@ -80,7 +80,7 @@ extension ChatCompactChrome {
         guard let plan = ChatHistoryStatus.plan("commentsOverlay", [
             "count": .int(Int(comments.count)), "wallpaper": .bool(presentation.bubbled && presentation.backgroundMode.hasWallpaper)
         ]), let look = ChatHistoryStatus.Look(plan, presentation: presentation), let icon = look.icon("icon") else { return false }
-        let iconSize = presentation.chat_comments_overlay.backingSize
+        let iconSize = presentation.chat_comments_overlay.pointSize(scale: System.backingScale)
         var title: ChatHostSelectableText?
         if let count = plan["count"]?.asString {
             guard let text = line(ChatTextSpans(count, color: look.ink, font: look.font), interactions: TextViewInteractions()) else { return false }

@@ -12,7 +12,7 @@ import InputDataUI
 import InAppSettings
 import TelegramContext
 import TelegramUtils
-import LoomCore
+import LoomApp
 
 extension ChatController {
     func buildChatActionsMenu() -> LoomMenuHost? {

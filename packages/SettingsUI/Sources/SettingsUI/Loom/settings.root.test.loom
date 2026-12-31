@@ -398,7 +398,7 @@ test "the header menu offers eligible actions and opens logout options" {
     set(data: ["ready": true, "accounts": [["premium": true], [:], [:]], "accountPicker": ["normalLimit": 3]])
     expect(headerActions()[0].id == "addAccount")
     handle("headerAction", args: ["headerLogout"])
-    expectCall("settingsRoot.open", args: ["headerLogout"])
+    expectCall("app.presentModal", args: ["settings.logout", [:], "account-edit"])
     set(data: ["ready": true, "accounts": [], "support": true])
     expect(element("features").exists ? count(headerActions()) == 1 && headerActions()[0].id == "headerLogout" : count(headerActions()) == 2 && headerActions()[0].id == "togglePreferences" && headerActions()[1].id == "headerLogout")
 }
@@ -587,12 +587,13 @@ test "Back closes Settings search and never opens it" {
     expectCall("settingsRoot.open", args: ["searchClearAndDismiss"])
     handle("searchEscape", args: [false, false, false, true])
     expect(!state("searchEscapeHandled"))
+    expectCall("ui.focus", count: 0)
 }
 
 test "Escape activates an unfocused Settings search" {
     handle("searchEscape", args: [false, false, false])
     expect(state("searchEscapeHandled"))
-    expectCall("settingsRoot.open", args: ["searchFocus"])
+    expectCall("ui.focus", args: ["search"])
 }
 
 test "a settings search calls a section by the name of its row in the list" {
@@ -790,17 +791,17 @@ test "scroll up dismisses search before handling repeated clicks" {
     handle("scrollUp", args: [5, false])
     expectCall("settingsRoot.open", args: ["searchDismiss"])
     expectCall("settingsRoot.open", args: ["developer"], count: 0)
-    expectCall("settingsRoot.open", args: ["scrollToTop"], count: 0)
+    expectCall("ui.scrollTop", count: 0)
 }
 
 test "the developer shortcut is unavailable in support mode" {
     handle("scrollUp", args: [5, true])
     handle("scrollUp", args: [4, false])
     expectCall("settingsRoot.open", args: ["developer"], count: 0)
-    expectCall("settingsRoot.open", args: ["scrollToTop"], count: 2)
+    expectCall("ui.scrollTop", args: [true], count: 2)
     handle("scrollUp", args: [5, false])
     expectCall("settingsRoot.open", args: ["developer"], count: 1)
-    expectCall("settingsRoot.open", args: ["scrollToTop"], count: 3)
+    expectCall("ui.scrollTop", args: [true], count: 3)
 }
 
 test "bot icons fall back to the cap and status frames share their emoji key" {

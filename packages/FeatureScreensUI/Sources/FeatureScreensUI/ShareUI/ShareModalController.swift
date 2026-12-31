@@ -7,7 +7,7 @@ import Foundation
 import InlineStickerLayer
 import InputDataUI
 import InputView
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import LoomUI
 import SwiftSignalKit
@@ -156,10 +156,10 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
             send(event)("done")
         case let .sharePickScheduleDate(event, peerId):
             presentDateSelector(context: context, window: context.window, request: .schedule(EnginePeer.Id(Int64(peerId) ?? 0)), selectedAt: { [weak self] date, period in self?.scheduleRepeatPeriod = period; call.send(event, [.int(Int(date.timeIntervalSince1970))]) })
-        case let .shareShowEmoji(field, anchor): if let view = call.origin as? LoomView { commentAssistant?.showEmoji(in: view, field: field, anchor: anchor) }
+        case let .shareShowEmoji(field, anchor): if let view = call.origin as? any LoomPageView { commentAssistant?.showEmoji(in: view, field: field, anchor: anchor) }
         case let .shareTooltip(anchor, text, token): showTooltip(anchor, text, token, call)
         case let .shareUpdateMentions(event, comment, entities, selected, anchorId):
-            guard let view = call.origin as? LoomView, let anchor = view.popoverAnchor(id: anchorId) else { break }
+            guard let view = call.origin as? any LoomPageView, let anchor = view.popoverAnchor(id: anchorId) else { break }
             mentionCallback = { call.send(event, [.string($0), $1]) }
             mentionAnchor = anchor
             let groups = Self.peerIds(selected).compactMap(avatars.peer).compactMap { $0.isGroup || $0.isSupergroup ? $0.id : nil }
@@ -213,9 +213,14 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
     }
 
     private func showTooltip(_ anchor: String, _ text: String, _ token: String?, _ call: LoomCall) {
-        guard let view = call.origin as? LoomView, let element = view.element(id: anchor),
-              let rect = element.kind == .tokenField ? token.flatMap(Int64.init).flatMap({ view.tokenRect(element, token: $0) }) : view.rect(of: element) else { return }
+        guard let view = call.origin as? any LoomPageView, let rect = tooltipRect(view, anchor, token) else { return }
         LoomTooltip.show(at: .init(view: view, rect: rect), text: text)
+    }
+
+    private func tooltipRect(_ view: any LoomPageView, _ anchor: String, _ token: String?) -> CGRect? {
+        guard let loom = view as? LoomView else { return view.pageRect(id: anchor, skipHidden: false) }
+        guard let element = loom.element(id: anchor) else { return nil }
+        return element.kind == .tokenField ? token.flatMap(Int64.init).flatMap { loom.tokenRect(element, token: $0) } : loom.rect(of: element)
     }
 
     private func runRecipientAction<Outcome>(origin actionOrigin: AnalyticsContext, request: @escaping () -> Signal<Outcome, String>, onNext: @escaping (Outcome) -> Void, replyStatus: @escaping (String) -> Void) {
@@ -284,10 +289,10 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
         let count = outgoingMessageCount(comment: comment)
         guard perMessage > 0, count > 0 else { return perform(prices) }
         let total = perMessage * Int64(count)
-        guard let pageClient = screen?.loomView, pageClient.dispatch("paymentQuote", [.int(prices.count), .int(Int(total)), .int(count)]),
-              let header = pageClient.value(of: "paymentHeader")?.asString, !header.isEmpty,
-              let info = pageClient.value(of: "paymentInfo")?.asString, !info.isEmpty,
-              let ok = pageClient.value(of: "paymentButton")?.asString, !ok.isEmpty else { return .single(cancelled) }
+        guard let screen, screen.handle("paymentQuote", [.int(prices.count), .int(Int(total)), .int(count)]),
+              let header = screen.slotValue("paymentHeader")?.asString, !header.isEmpty,
+              let info = screen.slotValue("paymentInfo")?.asString, !info.isEmpty,
+              let ok = screen.slotValue("paymentButton")?.asString, !ok.isEmpty else { return .single(cancelled) }
         analyticsShareJourney?.paymentConfirmationOpened()
         return origin.preservingPresentation(sharePickerConfirmation(context: origin, window: context.window, header: header, information: info, ok: ok))
             |> afterDisposed { [j = analyticsShareJourney] in j?.paymentConfirmationEnded() } |> castError(String.self)
@@ -354,7 +359,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
         origin.withPresentation {
             if deliveryResult == nil { analyticsShareJourney?.cancel(); analyticsForwardJourney?.cancel() }
             recipientAction.close(); commentAssistant?.close()
-            if let anchor = mentionAnchor, let view = anchor.superview as? LoomView { commentAssistant?.clearMentions(in: view, anchor: anchor, animated: false) }
+            if let anchor = mentionAnchor, let view = anchor.superview as? any LoomPageView { commentAssistant?.clearMentions(in: view, anchor: anchor, animated: false) }
             mentionAnchor?.removeFromSuperview(); mentionAnchor = nil
             resultCompletion?(deliveryResult ?? (success ? .dispatched : .cancelled))
             completion?(success)

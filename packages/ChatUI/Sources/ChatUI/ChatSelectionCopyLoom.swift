@@ -2,7 +2,7 @@ import ChatCore
 import ChatModeTypes
 import Foundation
 import HiddenChats
-import LoomCore
+import LoomApp
 import TelegramCore
 import TelegramUtils
 

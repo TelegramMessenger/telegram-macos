@@ -42,7 +42,8 @@ impl Levels {
 
     pub fn trim(&mut self, start: f64, end: f64) {
         let count = self.peaks.len();
-        let place = |part: f64| count.min((count as f64 * 1f64.min(part).max(0.0)) as usize);
+        let roundoff = 2.0 * f64::EPSILON * count as f64;
+        let place = |part: f64| count.min((count as f64 * 1f64.min(part).max(0.0) + roundoff) as usize);
         let (lower, upper) = (place(start), place(end));
         self.peaks.truncate(upper);
         self.peaks.drain(..lower.min(upper));

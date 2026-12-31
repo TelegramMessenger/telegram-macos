@@ -7,7 +7,7 @@ import TelegramMedia
 import TelegramTheme
 import InputDataUI
 import Localization
-import LoomCore
+import LoomApp
 import Colors
 import LoomUI
 

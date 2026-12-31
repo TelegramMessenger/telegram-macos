@@ -1,6 +1,6 @@
 import Foundation; import InputTextView
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomUI
 
 public struct ChatComposerScene {

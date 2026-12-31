@@ -10,7 +10,7 @@ import TelegramContext
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import LoomUI; import PlatformServices; import FoundationUtils
+import LoomApp; import PlatformServices; import FoundationUtils
 import InputView
 import UniqueGiftBackground
 import ChatModeTypes

@@ -12,7 +12,7 @@ import ChatHistoryModel
 import InlineText
 import InputTextView
 import Strings
-import LoomCore; import LoomUI
+import LoomApp; import LoomUI
 
 public func canTranscribeMessage(_ source: EngineMessage, context: any AccountContextProtocol) -> Bool {
     let message = source._asMessage()

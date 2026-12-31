@@ -5,7 +5,7 @@ import FeatureNavigation
 import InlineText
 import InputTextView
 import InputDataUI
-import LoomCore
+import LoomApp
 import Colors
 import LoomUI
 import SwiftSignalKit

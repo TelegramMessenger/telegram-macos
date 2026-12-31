@@ -14,48 +14,40 @@ final class WindowsCallSoundTests: XCTestCase, CallSoundChecks {
         func open() throws -> WindowsCallSoundSource { try openSource() }
     }
 
-    final class Voice: CallVoice, WindowsMicrophoneSource {
+    final class Voice: CallVoice, PlatformMicrophone {
         let sampleRate: Int
-        let replies = Shared<[WindowsMicrophoneReply]>([])
+        let queue: DispatchQueue
+        let emit: (PlatformMicrophoneEvent) -> Void
         let closings = Shared(0)
         let onClose = Shared<(() -> Void)?>(nil)
-        let reads = Shared(0)
-        let allowedReads = Shared(Int.max)
-        private let ready: () -> Void
 
-        init(sampleRate: Int, ready: @escaping () -> Void) { (self.sampleRate, self.ready) = (sampleRate, ready) }
+        init(sampleRate: Int, queue: DispatchQueue, emit: @escaping (PlatformMicrophoneEvent) -> Void) { (self.sampleRate, self.queue, self.emit) = (sampleRate, queue, emit) }
 
-        func read() -> WindowsMicrophoneReply {
-            reads.change { $0 += 1 }
-            _ = allowedReads.wait { [count = reads.value] in $0 >= count }
-            return replies.change { $0.isEmpty ? .nothing : $0.removeFirst() }
-        }
-
-        func lose() { answer(.ended(.lost)) }
-        func close() {
+        func lose() { emit(.lost) }
+        func stop() {
             onClose.value?()
             closings.change { $0 += 1 }
         }
 
-        func answer(_ reply: WindowsMicrophoneReply) {
-            replies.change { $0.append(reply) }
-            ready()
-        }
-
         func say(_ samples: [Int16]) {
-            answer(.sound(samples.map(UInt16.init(bitPattern:)).flatMap { [UInt8(truncatingIfNeeded: $0), UInt8($0 >> 8)] }))
+            emit(.sound(samples.map(UInt16.init(bitPattern:)).flatMap { [UInt8(truncatingIfNeeded: $0), UInt8($0 >> 8)] }))
         }
     }
 
-    final class Microphone: CallMicrophone<Voice>, WindowsMicrophoneHost {
-        let failure = Shared<WindowsMicrophoneFailure?>(nil)
+    final class Microphone: CallMicrophone<Voice>, PlatformCaptureDevices {
+        let failure = Shared<PlatformMicrophoneError?>(nil)
+        let microphones: [PlatformCaptureInput] = [], audioOutputs: [PlatformAudioOutput] = [], defaultAudioOutputID = ""
 
-        func open(endpoint: String?, ready: @escaping () -> Void) -> Result<WindowsMicrophoneSource, WindowsMicrophoneFailure> {
+        func cameras(includingMuxed: Bool) -> [PlatformCaptureInput] { [] }
+        func observeChanges(on queue: DispatchQueue, _ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation {} }
+        func observeSampleRates(of outputs: [PlatformAudioOutput], _ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation {} }
+
+        func startMicrophone(uniqueID: String?, on queue: DispatchQueue, _ handler: @escaping (PlatformMicrophoneEvent) -> Void) throws -> PlatformMicrophone {
             attempts.change { $0 += 1 }
-            if let failure = failure.value { return .failure(failure) }
-            let voice = Voice(sampleRate: sampleRate, ready: ready)
+            if let failure = failure.value { throw failure }
+            let voice = Voice(sampleRate: sampleRate, queue: queue, emit: handler)
             voices.change { $0.append(voice) }
-            return .success(voice)
+            return voice
         }
     }
 
@@ -73,27 +65,21 @@ final class WindowsCallSoundTests: XCTestCase, CallSoundChecks {
         try XCTUnwrap(hear(source, frames: 4_800).first?.samples)
     }
 
-    func muted(_ voice: Voice) {
-        voice.say([Int16](repeating: 16_384, count: 480))
-        _ = voice.replies.wait(seconds: 0.2) { $0.isEmpty }
-    }
+    func muted(_ voice: Voice) { voice.say([Int16](repeating: 16_384, count: 480)) }
 
     func hearVoice(_ source: FakeCallSoundSource) -> [PlatformCallStream] { hear(source) }
 
-    lazy var sound = WindowsCallSound(host: host, microphone: microphone)
+    lazy var sound = WindowsCallSound(host: host, devices: microphone)
 
     func send(_ samples: [Int16], to voice: Voice) {
         voice.say(samples)
-        voice.answer(.routeChanged)
-        XCTAssertTrue(voice.replies.wait { $0.isEmpty })
-        voice.answer(.routeChanged)
-        XCTAssertTrue(voice.replies.wait { $0.isEmpty })
+        voice.emit(.routeChanged)
     }
 
     func testWindowsWithoutProcessLoopbackIsNotSupported() throws {
         for (build, isSupported) in [(0, false), (17_763, false), (19_040, false), (19_041, true), (26_100, true)] {
             host.build = build
-            XCTAssertEqual(WindowsCallSound(host: host, microphone: nil).isSupported, isSupported)
+            XCTAssertEqual(WindowsCallSound(host: host).isSupported, isSupported)
         }
         host.build = 19_040
         XCTAssertThrowsError(try makeTap()) { XCTAssertEqual($0 as? PlatformCallSoundError, .unsupported) }
@@ -127,7 +113,7 @@ final class WindowsCallSoundTests: XCTestCase, CallSoundChecks {
     }
 
     func testThePlatformHandsOutTheCallSoundItWasGiven() {
-        let sound = WindowsCallSound(host: host, microphone: nil)
+        let sound = WindowsCallSound(host: host)
         XCTAssertTrue(Platform.headless(callSound: sound).callSound === sound)
     }
 
@@ -140,7 +126,7 @@ final class WindowsCallSoundTests: XCTestCase, CallSoundChecks {
     func testMutingAfterAVoiceWasRecordedKeepsItFromTheHandler() throws { try checkQueuedMute() }
 
     func testARefusedMicrophoneIsAskedForAgainOnlyAfterHalfASecondOfSound() throws {
-        microphone.failure.change { $0 = WindowsMicrophoneFailure(.denied) }
+        microphone.failure.change { $0 = .denied }
         try checkRetry()
     }
 
@@ -170,18 +156,15 @@ final class WindowsCallSoundTests: XCTestCase, CallSoundChecks {
     func testSpeechBetweenAMuteAndTheCloseNeverAppears() throws {
         let (tap, source) = try started()
         let voice = try openedVoice(source)
-        voice.allowedReads.change { $0 = voice.reads.value }
-        voice.answer(.sound([0, 64, 0, 64]))
-        let read = voice.reads.value
+        voice.queue.suspend()
         includesMicrophone.change { $0 = false }
         XCTAssertEqual(hear(source).map(\.isRemote), [true])
         includesMicrophone.change { $0 = true }
         _ = hear(source)
         let count = heard.value.count
-        voice.allowedReads.change { $0 += 1 }
-        XCTAssertTrue(voice.reads.wait { $0 > max(read, voice.allowedReads.value) })
+        voice.say([16_384, 16_384])
+        voice.queue.resume()
         for _ in 0 ..< 5 { _ = hear(source) }
-        voice.allowedReads.change { $0 = .max }
         XCTAssertTrue(microphone.voices.wait { $0.count == 2 || $0[0].closings.value == 1 })
         _ = try openedVoice(source, count: 2)
         XCTAssertEqual(voices(Array(heard.value.dropFirst(count))).filter { $0 != 0 }, [])

@@ -3,7 +3,7 @@ import PlatformServices
 import InputDataUI
 import InstantPageRendering
 import Localization
-import LoomApp; import LoomCore
+import LoomApp
 import LoomTelegram
 import LoomUI
 import RichTextEditorCore

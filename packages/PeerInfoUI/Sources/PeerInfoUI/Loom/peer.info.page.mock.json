@@ -1828,40 +1828,13 @@
        "cardFill": "#ffffffff"
       }
      }
-    ]
-   },
-   "actions": [
-    {
-     "handle": {
-      "name": "updateEdit",
-      "args": [
-       {
-        "session": 1,
-        "fields": [
-         {
-          "id": "firstName",
-          "placeholder": "firstName",
-          "text": "Ada",
-          "limit": 255,
-          "separator": true,
-          "bgTop": 26,
-          "bgBottom": 0
-         },
-         {
-          "id": "lastName",
-          "placeholder": "lastName",
-          "text": "Lovelace",
-          "limit": 255,
-          "separator": false,
-          "bgTop": 0,
-          "bgBottom": 26
-         }
-        ]
-       }
-      ]
-     }
-    }
-   ]
+    ],
+    "firstName": "Ada",
+    "lastName": "Lovelace",
+    "namesSession": 1,
+    "editGradientSession": 1,
+    "editGradientFull": false
+   }
   },
   "user-edit-parity": {
    "state": {
@@ -1960,40 +1933,13 @@
        "cardFill": "#00000000"
       }
      }
-    ]
-   },
-   "actions": [
-    {
-     "handle": {
-      "name": "updateEdit",
-      "args": [
-       {
-        "session": 1,
-        "fields": [
-         {
-          "id": "firstName",
-          "placeholder": "firstName",
-          "text": "Ada",
-          "limit": 255,
-          "separator": true,
-          "bgTop": 26,
-          "bgBottom": 0
-         },
-         {
-          "id": "lastName",
-          "placeholder": "lastName",
-          "text": "Lovelace",
-          "limit": 255,
-          "separator": false,
-          "bgTop": 0,
-          "bgBottom": 26
-         }
-        ]
-       }
-      ]
-     }
-    }
-   ]
+    ],
+    "firstName": "Ada",
+    "lastName": "Lovelace",
+    "namesSession": 1,
+    "editGradientSession": 1,
+    "editGradientFull": false
+   }
   },
   "user-edit-coloured": {
    "state": {
@@ -2092,40 +2038,13 @@
        "cardFill": "#ffffffff"
       }
      }
-    ]
-   },
-   "actions": [
-    {
-     "handle": {
-      "name": "updateEdit",
-      "args": [
-       {
-        "session": 1,
-        "fields": [
-         {
-          "id": "firstName",
-          "placeholder": "firstName",
-          "text": "Ada",
-          "limit": 255,
-          "separator": true,
-          "bgTop": 26,
-          "bgBottom": 0
-         },
-         {
-          "id": "lastName",
-          "placeholder": "lastName",
-          "text": "Lovelace",
-          "limit": 255,
-          "separator": false,
-          "bgTop": 0,
-          "bgBottom": 26
-         }
-        ]
-       }
-      ]
-     }
-    }
-   ]
+    ],
+    "firstName": "Ada",
+    "lastName": "Lovelace",
+    "namesSession": 1,
+    "editGradientSession": 1,
+    "editGradientFull": false
+   }
   },
   "user-edit-coloured-parity": {
    "state": {
@@ -2224,40 +2143,13 @@
        "cardFill": "#00000000"
       }
      }
-    ]
-   },
-   "actions": [
-    {
-     "handle": {
-      "name": "updateEdit",
-      "args": [
-       {
-        "session": 1,
-        "fields": [
-         {
-          "id": "firstName",
-          "placeholder": "firstName",
-          "text": "Ada",
-          "limit": 255,
-          "separator": true,
-          "bgTop": 26,
-          "bgBottom": 0
-         },
-         {
-          "id": "lastName",
-          "placeholder": "lastName",
-          "text": "Lovelace",
-          "limit": 255,
-          "separator": false,
-          "bgTop": 0,
-          "bgBottom": 26
-         }
-        ]
-       }
-      ]
-     }
-    }
-   ]
+    ],
+    "firstName": "Ada",
+    "lastName": "Lovelace",
+    "namesSession": 1,
+    "editGradientSession": 1,
+    "editGradientFull": false
+   }
   },
   "group-edit": {
    "state": {
@@ -2356,40 +2248,14 @@
        "cardFill": "#ffffffff"
       }
      }
-    ]
-   },
-   "actions": [
-    {
-     "handle": {
-      "name": "updateEdit",
-      "args": [
-       {
-        "session": 1,
-        "fields": [
-         {
-          "id": "title",
-          "placeholder": "title",
-          "text": "Lab Group",
-          "limit": 255,
-          "separator": true,
-          "bgTop": 26,
-          "bgBottom": 0
-         },
-         {
-          "id": "about",
-          "placeholder": "about",
-          "text": "Weekly lab meetings and notes.",
-          "limit": 255,
-          "separator": false,
-          "bgTop": 0,
-          "bgBottom": 26
-         }
-        ]
-       }
-      ]
-     }
-    }
-   ]
+    ],
+    "title": "Lab Group",
+    "about": "Weekly lab meetings and notes.",
+    "titleSession": 1,
+    "aboutSession": 1,
+    "editGradientSession": 1,
+    "editGradientFull": false
+   }
   },
   "group-edit-parity": {
    "state": {
@@ -2488,40 +2354,14 @@
        "cardFill": "#00000000"
       }
      }
-    ]
-   },
-   "actions": [
-    {
-     "handle": {
-      "name": "updateEdit",
-      "args": [
-       {
-        "session": 1,
-        "fields": [
-         {
-          "id": "title",
-          "placeholder": "title",
-          "text": "Lab Group",
-          "limit": 255,
-          "separator": true,
-          "bgTop": 26,
-          "bgBottom": 0
-         },
-         {
-          "id": "about",
-          "placeholder": "about",
-          "text": "Weekly lab meetings and notes.",
-          "limit": 255,
-          "separator": false,
-          "bgTop": 0,
-          "bgBottom": 26
-         }
-        ]
-       }
-      ]
-     }
-    }
-   ]
+    ],
+    "title": "Lab Group",
+    "about": "Weekly lab meetings and notes.",
+    "titleSession": 1,
+    "aboutSession": 1,
+    "editGradientSession": 1,
+    "editGradientFull": false
+   }
   },
   "group-edit-coloured": {
    "state": {
@@ -2620,40 +2460,14 @@
        "cardFill": "#ffffffff"
       }
      }
-    ]
-   },
-   "actions": [
-    {
-     "handle": {
-      "name": "updateEdit",
-      "args": [
-       {
-        "session": 1,
-        "fields": [
-         {
-          "id": "title",
-          "placeholder": "title",
-          "text": "Lab Group",
-          "limit": 255,
-          "separator": true,
-          "bgTop": 26,
-          "bgBottom": 0
-         },
-         {
-          "id": "about",
-          "placeholder": "about",
-          "text": "Weekly lab meetings and notes.",
-          "limit": 255,
-          "separator": false,
-          "bgTop": 0,
-          "bgBottom": 26
-         }
-        ]
-       }
-      ]
-     }
-    }
-   ]
+    ],
+    "title": "Lab Group",
+    "about": "Weekly lab meetings and notes.",
+    "titleSession": 1,
+    "aboutSession": 1,
+    "editGradientSession": 1,
+    "editGradientFull": false
+   }
   },
   "group-edit-coloured-parity": {
    "state": {
@@ -2752,40 +2566,14 @@
        "cardFill": "#00000000"
       }
      }
-    ]
-   },
-   "actions": [
-    {
-     "handle": {
-      "name": "updateEdit",
-      "args": [
-       {
-        "session": 1,
-        "fields": [
-         {
-          "id": "title",
-          "placeholder": "title",
-          "text": "Lab Group",
-          "limit": 255,
-          "separator": true,
-          "bgTop": 26,
-          "bgBottom": 0
-         },
-         {
-          "id": "about",
-          "placeholder": "about",
-          "text": "Weekly lab meetings and notes.",
-          "limit": 255,
-          "separator": false,
-          "bgTop": 0,
-          "bgBottom": 26
-         }
-        ]
-       }
-      ]
-     }
-    }
-   ]
+    ],
+    "title": "Lab Group",
+    "about": "Weekly lab meetings and notes.",
+    "titleSession": 1,
+    "aboutSession": 1,
+    "editGradientSession": 1,
+    "editGradientFull": false
+   }
   },
   "topic": {
    "state": {

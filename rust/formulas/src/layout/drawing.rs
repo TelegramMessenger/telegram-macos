@@ -56,7 +56,7 @@ impl Typesetter<'_> {
                 let start = shift + nodes[sign].width;
                 self.draw_node(radicand, origin, Point { x: at.x + shift + nodes[sign].width, y: at.y }, drawing);
                 if let Some(degree) = degree {
-                    self.draw_node(degree, origin, nodes[degree].at, drawing);
+                    self.draw_node(degree, origin.moved(at, 0.0, 0.0), nodes[degree].at, drawing);
                 }
                 self.draw_node(sign, origin.moved(at, shift, 0.0), nodes[sign].at, drawing);
                 let from = origin.moved(at, start, ascent - kern - thickness / 2.0);

@@ -102,12 +102,13 @@ final class AIFloatingContextDropTests: XCTestCase {
             key: "loom-editor:main",
             title: "Unread · documents/main.loom",
             chipLabel: "main.loom · L12",
-            zone: .editor,
+            symbol: AssistantContextZone.editor.defaultSymbol,
             context: { "source" },
             commands: []
         )
         XCTAssertEqual(attachment.chipTitle, "Working with: main.loom · L12")
         XCTAssertEqual(attachment.symbol, "doc.text")
+        XCTAssertEqual(AIAssistantAttachment(key: "", title: "", context: { nil }, commands: []).symbol, AssistantContextZone.window.defaultSymbol)
 
         let center = AIFloatingContextDropController.dockedBubbleCenter(
             for: NSRect(x: 100, y: 100, width: 1200, height: 760),
@@ -140,9 +141,9 @@ final class AIFloatingContextDropTests: XCTestCase {
         controller.onDetach = { detached += 1 }
         let notifications = NotificationCenter.default
 
-        controller.attachDirectly(firstTarget)
+        controller.attach(to: try XCTUnwrap(firstTarget.window))
         notifications.post(name: NSWindow.didMoveNotification, object: first)
-        controller.attachDirectly(secondTarget)
+        controller.attach(to: try XCTUnwrap(secondTarget.window))
         notifications.post(name: NSWindow.willCloseNotification, object: first)
         notifications.post(name: NSWindow.didResizeNotification, object: first)
         notifications.post(name: NSWindow.didResizeNotification, object: second)
@@ -158,7 +159,7 @@ final class AIFloatingContextDropTests: XCTestCase {
         controller.detach()
         XCTAssertEqual(detached, 1)
 
-        controller.attachDirectly(secondTarget)
+        controller.attach(to: try XCTUnwrap(secondTarget.window))
         notifications.post(name: NSWindow.willCloseNotification, object: second)
         notifications.post(name: NSWindow.didResizeNotification, object: second)
         XCTAssertEqual(detached, 2)

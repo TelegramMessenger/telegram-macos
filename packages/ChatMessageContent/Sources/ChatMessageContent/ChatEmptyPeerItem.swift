@@ -8,7 +8,6 @@ import TelegramMedia
 import SwiftSignalKit
 import ChatModeTypes
 import InputTextView
-import LoomCore
 import TelegramContext
 import TelegramTheme
 import TelegramUtils

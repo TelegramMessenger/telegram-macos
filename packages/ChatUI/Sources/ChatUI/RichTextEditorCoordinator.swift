@@ -17,7 +17,7 @@ import InputDataUI
 import Foundation; import InputTextView
 import InstantPageRendering
 import InputView
-import LoomCore
+import LoomApp
 import LoomUI
 
 @available(macOS 12, *)
@@ -37,7 +37,7 @@ private struct EditedMediaTile {
 @available(macOS 12, *)
 final class RichTextEditorCoordinator {
     static func presentEmojiPicker(_ editor: RichTextEditorView, context: any AccountContextProtocol, cache: EmojiFileCache,
-                                   in view: LoomView, element id: String, analyticsContext: AnalyticsContext) -> LoomPopoverHandle? {
+                                   in view: any LoomPageView, element id: String, analyticsContext: AnalyticsContext) -> LoomPopoverHandle? {
         let (origin, analyticsPresentation) = context.beginPresentation(inheriting: analyticsContext)
         defer { analyticsPresentation.end() }
         guard let emojis = LoomScreens.controller("entertainment.emojies", context: context, state: ["input": true, "ignorePremium": true, "glassSurface": true]) as? LoomScreenController else { return nil }

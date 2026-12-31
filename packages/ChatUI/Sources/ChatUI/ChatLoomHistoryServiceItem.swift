@@ -1,6 +1,6 @@
 import PlatformServices
 import ChatCore
-import LoomCore
+import LoomApp
 import ChatHistoryModel
 import ChatMessageContent
 import LoomUI

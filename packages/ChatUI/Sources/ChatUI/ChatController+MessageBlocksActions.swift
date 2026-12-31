@@ -7,7 +7,7 @@ import TelegramCore
 import TelegramContext
 import TelegramUtils
 import InputDataUI
-import LoomCore
+import LoomApp
 import FeatureNavigation
 
 extension ChatController {

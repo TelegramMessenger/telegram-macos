@@ -319,9 +319,14 @@ struct LoomMenuButton {
     let frame: CGRect, layers: [LoomKeyframeTarget]
 
     init?(_ page: any LoomPageView, event: PlatformInputEvent) {
-        guard Platform.current.glass.enabled, let view = page as? LoomView, event.hostWindow === view.window, view.menuEvent == nil,
+        guard Platform.current.glass.enabled, event.hostWindow === page.window, page.menuEvent == nil,
               event.kind == .mouseDown || event.kind == .mouseUp, !event.modifiers.contains(.control) else { return nil }
-        let point = view.convert(event.locationInWindow, from: nil)
+        let point = page.convert(event.locationInWindow, from: nil)
+        guard let view = page as? LoomView else {
+            guard let button = page.interactiveRegion(at: point) else { return nil }
+            (frame, layers) = (button.frame, page.attachmentLayer(id: button.id).map { [$0] } ?? [])
+            return
+        }
         guard let hit = view.pressHit(at: point)?.target ?? view.interactiveElement(at: point),
               hit.kind == .button || hit.style.accessibilityRole == "button" || hit.style.onTap != nil else { return nil }
         let bounds = view.pageRect(id: hit.style.id) ?? view.rect(of: hit)
@@ -345,7 +350,7 @@ public extension LoomPageView {
             return (event, pending.options.anchor.flatMap { $0.hostWindow === window ? $0 : nil } ?? self)
         }
         let view = self as? LoomView
-        if let event = (view?.menuEvent as LoomInputEvent? ?? view?.pressTapEvent)?.platformEvent { return (event, self) }
+        if let event = (menuEvent as LoomInputEvent? ?? view?.pressTapEvent)?.platformEvent { return (event, self) }
         let activation = (view?.activationEvent as LoomInputEvent?)?.platformEvent.flatMap { $0.hostWindow === window ? ($0, self) : nil }
         if let activation, LoomSkinHost.token("menuAtPointer", screen: "ui.menu") == 1 { return activation }
         if let current = Platform.current.input.currentEvent, current.hostWindow === window, current.kind == .mouseDown || current.kind == .rightMouseDown || (view == nil && current.kind == .mouseUp) { return (current, self) }
@@ -390,7 +395,7 @@ public extension LoomPageView {
         (entries, session.leaves) = LoomMenuDocument.entries(items, hasIcon: hasIcon, level: session.level)
         let owner = LoomScreenController.owner(of: self), own = owner.map { $0.overridden($0.environment.context) } ?? context, dark = own.theme.isDark && !PresentationTheme.current.colors.isDark
         let style = options?.style ?? LoomMenuDocument.style(options?.presentation ?? (dark ? darkAppearance.colors : PresentationTheme.current.colors))
-        let glass = Platform.current.glass.enabled && buttonFrame != nil && source is LoomView
+        let glass = Platform.current.glass.enabled && buttonFrame != nil
         let follows = options?.context == nil && options?.presentation == nil && options?.style == nil && !dark
         let (presenter, measuredWidth) = LoomMenuDocument.presenter(entries, document: document, context: options?.context ?? (dark ? own : context), style: style, followsTheme: follows) { [images = (self as? LoomView)?.images ?? owner?.images] document, context, state in
             LoomView(document: document, context: context, initialState: state, images: options?.images ?? images, media: media, layers: options?.layers, trust: .app)
@@ -431,7 +436,7 @@ public extension LoomPageView {
             if shownMenuSession === session { shownMenuSession = nil }
         }
         let ok = presenter.bindAndShow(
-            event: trigger, entries: entries, window: presentation.event.hostWindow ?? presentation.view.hostWindow, surface: glass ? source as? LoomView : nil, glassAnchor: glassAnchor, button: button,
+            event: trigger, entries: entries, window: presentation.event.hostWindow ?? presentation.view.hostWindow, surface: glass ? source : nil, glassAnchor: glassAnchor, button: button,
             onShow: { [shown = options?.onShow] in shown?(); open?() }, onClose: { [closed = options?.onClose] in closed?(); close?() }, onCleanup: cleanup,
             shouldPick: { index in session.leaves.indices.contains(index) ? session.leaves[index].picks : true },
             onPick: { index in if session.leaves.indices.contains(index) { pick(session.leaves[index]) } },
@@ -452,7 +457,7 @@ public extension LoomPageView {
 }
 
 public extension PlatformHost {
-    internal var menuRoot: LoomView? { self as? LoomView ?? parentHost as? LoomView }
+    internal var menuRoot: (any LoomPageView)? { self as? any LoomPageView ?? parentHost as? any LoomPageView }
     func centeredMenuEvent(in rect: CGRect? = nil) -> PlatformInputEvent? {
         guard let window = hostWindow else { return nil }
         let rect = rect ?? bounds, location = point(CGPoint(x: rect.midX, y: rect.midY), toHost: nil)
@@ -462,50 +467,32 @@ public extension PlatformHost {
 
 private weak var returningMenu: PlatformAuxiliaryWindow?
 extension LoomMenuPresenter {
-    func presentSurface(in source: LoomView, anchor: String?, buttonSource: LoomMenuButton?, view: LoomView, entries: [LoomMenuEntry]) {
+    func presentSurface(in source: any LoomPageView, anchor: String?, buttonSource: LoomMenuButton?, view: LoomView) {
         guard let anchorRect, let menuFrame, let slot = (windows.first as? PlatformWindow)?.contentHost?.subhosts.first, let panel = slot as? LoomKeyframeTarget else { return }
         let shadow = (slot.subhosts.first as? LoomPlatformView)?.layer?.sublayers?.first { $0 is LoomMenuShadowLayer }
         let frame = menuFrame.insetBy(dx: LoomMenuSurface.inset, dy: LoomMenuSurface.inset), target = CGRect(origin: .zero, size: frame.size)
         let button = CGRect(x: anchorRect.minX - frame.minX, y: frame.maxY - anchorRect.maxY, width: anchorRect.width, height: anchorRect.height)
-        let rows = entries.indices.filter { !entries[$0].separator }
-        guard let first = rows.first, let row = view.element(id: "menu.\(first)").map({ view.rect(of: $0) }),
-              row.height > 0, target.width > 0, target.height > 0 else { return }
-        var settings = LoomSurfaceMenuSettings()
-        (settings.rowHeight, settings.rowInset) = (row.height, CGSize(width: row.minX, height: row.minY))
-        var menu = LoomSurfaceMenu(source: button, destination: target, destinationRadius: style.cornerRadius, rowCount: rows.count, reducesMotion: Platform.current.accessibility.reduceMotion, settings: settings)
-        func play(_ root: LoomView, completion: (() -> Void)? = nil) {
-            var sample = menu, frames = [menu.frame]
-            repeat { sample.advance(by: 1.0 / 120); frames.append(sample.frame) } while !sample.isAtRest && frames.count < LoomKeyframes.maxFrames
-            let duration = sample.time - menu.time, shapes = frames.map { $0.morph.shape }
-            let tracks: [String: [Double]] = ["x": frames.map { $0.morph.source.center.x - button.midX }, "y": frames.map { $0.morph.source.center.y - button.midY },
-                          "scale": frames.map { $0.morph.source.scale }, "opacity": frames.map { $0.sourceOpacity * $0.sourceContentOpacity }]
+        guard target.width > 0, target.height > 0 else { return }
+        let still = Platform.current.accessibility.reduceMotion, radius = style.cornerRadius
+        func play(_ root: any LoomPageView, closingAfter seconds: Double? = nil, completion: (() -> Void)? = nil) {
+            guard let growth = Self.growth(from: button, to: target.size, radius: radius, still: still, closingAfter: seconds, asking: view) else { completion?(); return }
+            let opens = seconds == nil, duration = growth.panel.duration
             if let buttonSource {
-                let animation = LoomKeyframes(values: tracks, duration: duration)
-                let options = LoomKeyframeMirrorOptions(maximumDuration: duration, maximumRepeats: 1, holdsLastFrame: menu.isPresented)
-                for layer in buttonSource.layers { layer.applyKeyframes(animation, options, completion: nil) }
+                let options = LoomKeyframeMirrorOptions(maximumDuration: duration, maximumRepeats: 1, holdsLastFrame: opens)
+                for layer in buttonSource.layers { layer.applyKeyframes(growth.button, options, completion: nil) }
             } else {
-                var state = tracks.mapValues { Value.list($0.map(Value.double)) }
+                var state = growth.button.values.mapValues { Value.list($0.map(Value.double)) }
                 state["alpha"] = state.removeValue(forKey: "opacity")
-                (state["anchor"], state["open"], state["run"], state["duration"]) = (.string(anchor ?? ""), .bool(menu.isPresented), .double(menu.time), .double(duration))
-                root.set("menuMotion", .record(state))
+                (state["anchor"], state["open"], state["run"], state["duration"]) = (.string(anchor ?? ""), .bool(opens), .double(growth.start), .double(duration))
+                root.publish("menuMotion", .record(state))
                 root.updateNow()
             }
-            let motion = LoomKeyframes(values: [
-                "x": shapes.map { $0.center.x - target.midX }, "y": shapes.map { $0.center.y - target.midY },
-                "scaleX": shapes.map { $0.size.width / target.width }, "scaleY": shapes.map { $0.size.height / target.height },
-                "maskWidth": [target.width, target.width], "maskHeight": [target.height, target.height],
-                "maskRadius": shapes.map { $0.scale > 0 ? $0.radius / $0.scale : 0 },
-                "opacity": frames.map { $0.showsMenu ? $0.menuOpacity * min(1, max(0, $0.morph.retention)) : 0 }
-            ], duration: duration)
-            let ink = LoomKeyframes(values: ["opacity": frames.map { $0.menuContentOpacity }, "scale": frames.map { $0.morph.lensScale },
-                                              "blur": frames.map { $0.morph.lensBlur }], duration: duration)
-            let options = LoomKeyframeMirrorOptions(maximumDuration: duration, maximumRepeats: 1, maximumBlur: menu.morph.settings.lensBlurRadius, holdsLastFrame: !menu.isPresented, completesWhenCut: true)
+            let options = LoomKeyframeMirrorOptions(maximumDuration: duration, maximumRepeats: 1, maximumBlur: growth.blur, holdsLastFrame: !opens, completesWhenCut: true)
             shadow?.isHidden = true
-            panel.applyKeyframes(motion, options, completion: completion)
-            view.applyKeyframes(ink, options, completion: nil)
+            panel.applyKeyframes(growth.panel, options, completion: completion)
+            view.applyKeyframes(growth.content, options, completion: nil)
         }
         returningMenu?.hide()
-        menu.open()
         #if os(macOS) && !LOOM_PORTABLE
         let filters = view.layer?.filters
         #endif
@@ -522,14 +509,13 @@ extension LoomMenuPresenter {
             self?.onClose = nil
             defer { closed?() }
             guard let source else { return }
-            menu.advance(by: ProcessInfo.processInfo.systemUptime - start)
-            menu.dismiss()
+            let shown = ProcessInfo.processInfo.systemUptime - start
             guard let window = Platform.current.application.makeAuxiliaryWindow(.effect, contentRect: menuFrame, title: ""),
-                  let host = window.contentHost else { return play(source) }
+                  let host = window.contentHost else { return play(source, closingAfter: shown) }
             host.attachSlot(slot, below: nil)
             slot.frame = host.bounds
             (window.owner, returningMenu) = (source.hostWindow, window)
-            play(source) { window.owner = nil; window.hide() }
+            play(source, closingAfter: shown) { window.owner = nil; window.hide() }
             window.show(makingKey: false)
         }
     }

@@ -4,8 +4,8 @@ use crate::rows::drawn;
 use crate::{IsCancelled, Shrink};
 use telegram_tiff_pictures::{Part, Size};
 
-const MAGIC: [&str; 2] = ["#?RADIANCE", "#?RGBE"];
-const FORMAT: &str = "FORMAT=32-bit_rle_rgbe";
+const MAGIC: [&[u8]; 2] = [b"#?RADIANCE", b"#?RGBE"];
+const FORMAT: &[u8] = b"FORMAT=32-bit_rle_rgbe";
 const MOST_HEADER_LINES: usize = 256;
 const MOST_LINE_BYTES: usize = 1024;
 const MOST_SIZE_BYTES: usize = 128;
@@ -25,19 +25,17 @@ pub struct RadiancePicture<'a> {
     bytes: &'a [u8],
 }
 
-fn line<'a>(rest: &mut &'a [u8], most: usize) -> Option<&'a str> {
+fn line<'a>(rest: &mut &'a [u8], most: usize) -> Option<&'a [u8]> {
     let end = rest.iter().take(most + 1).position(|byte| *byte == b'\n')?;
     let line = &rest[..end];
     *rest = &rest[end + 1..];
     let line = line.strip_suffix(b"\r").unwrap_or(line);
-    str::from_utf8(line).ok().filter(|line| line.is_ascii())
+    (line.starts_with(b"#") || line.is_ascii()).then_some(line)
 }
 
 impl<'a> RadiancePicture<'a> {
     pub fn matches(bytes: &[u8]) -> bool {
-        MAGIC
-            .iter()
-            .any(|magic| bytes.strip_prefix(magic.as_bytes()).is_some_and(|rest| matches!(rest, [b'\n' | b'\r', ..])))
+        MAGIC.iter().any(|magic| bytes.strip_prefix(*magic).is_some_and(|rest| matches!(rest, [b'\n' | b'\r', ..])))
     }
 
     pub fn new(bytes: &'a [u8]) -> Option<Self> {
@@ -55,14 +53,15 @@ impl<'a> RadiancePicture<'a> {
             if line.is_empty() {
                 break;
             }
-            if line.starts_with("FORMAT=") {
+            if line.starts_with(b"FORMAT=") {
                 has_format = line == FORMAT;
                 has_format.then_some(())?;
-            } else if let Some(value) = line.strip_prefix("EXPOSURE=") {
-                exposure = Some(exposure * number(value)?).filter(|value| is_valid(*value))?;
+            } else if let Some(value) = line.strip_prefix(b"EXPOSURE=") {
+                exposure = Some(exposure * number(str::from_utf8(value).ok()?)?).filter(|value| is_valid(*value))?;
             }
         }
-        let words = line(&mut rest, MOST_SIZE_BYTES)?.split(' ').filter(|word| !word.is_empty());
+        let resolution = str::from_utf8(line(&mut rest, MOST_SIZE_BYTES)?).ok()?;
+        let words = resolution.split(' ').filter(|word| !word.is_empty());
         let words: [&str; 4] = words.collect::<Vec<_>>().try_into().ok()?;
         let is_bottom_up = words[0] == "+Y";
         let is_mirrored = words[2] == "-X";

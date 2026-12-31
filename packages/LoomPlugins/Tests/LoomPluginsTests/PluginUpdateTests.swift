@@ -6,7 +6,6 @@ import ContentDigest
 import LoomCompiler
 import LoomCompilerXPC
 import LoomStore
-@_spi(LoomTools) import LoomUI
 import XCTest
 @_spi(LoomPluginTools) @testable import LoomPlugins
 @_spi(LoomPluginTools) @testable import LoomPluginsCore

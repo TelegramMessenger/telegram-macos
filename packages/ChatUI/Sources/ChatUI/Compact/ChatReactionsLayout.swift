@@ -11,7 +11,6 @@ import TelegramMedia
 import LocalAnimations
 import Strings
 import TelegramContext
-import InlineStickerLayer
 import Foundation; import InputTextView
 import ReactionsLayout
 import TelegramTheme
@@ -114,22 +113,6 @@ final class ChatReactionsLayout {
                 return nil
             case let .stars(file):
                 return file
-            }
-        }
-
-        func getInlineLayer() -> InlineStickerItemLayer {
-            switch source {
-            case let .builtin(reaction):
-                return .init(account: context.account, file: sharedParsedReactionFile(reaction.centerAnimation ?? reaction.selectAnimation), size: NSMakeSize(presentation.reactionSize.width * 2, presentation.reactionSize.height * 2), playPolicy: .framesCount(1), shimmerColor: .init(color: presentation.bgColor.darker()))
-            case let .custom(fileId, file):
-                let reactionSize = presentation.reactionSize
-                let size = NSMakeSize(reactionSize.width + 3, reactionSize.height + 3)
-                let textColor = value.isSelected ? presentation.textSelectedColor : presentation.textColor
-                return .init(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileId, file: file, emoji: ""), size: size, getColors: { file in
-                    file.paintToText ? [.init(keyPath: "", color: textColor)] : []
-                }, shimmerColor: .init(color: presentation.bgColor.darker()))
-            case let .stars(file):
-                return .init(account: context.account, file: file, size: NSMakeSize(presentation.reactionSize.width + 4, presentation.reactionSize.height + 4), playPolicy: .framesCount(1), shimmerColor: .init(color: presentation.bgColor.darker()))
             }
         }
 

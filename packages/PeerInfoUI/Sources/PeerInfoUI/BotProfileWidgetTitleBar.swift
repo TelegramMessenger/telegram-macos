@@ -22,7 +22,7 @@ final class BotProfileWidgetTitleBar {
         slot = LoomDocumentModalView.HostedControl(view: screen.view)
         (screen.view as? LoomHostView)?.isEventLess = true
         screen.platformView?.allowsHitTest = { [weak screen] in screen?.platformView?.pageRect(id: "pill")?.contains($0) == true }
-        screen.loomView?.onHostLayout = { [weak screen, weak navigation] in
+        screen.platformView?.onHostLayout = { [weak screen, weak navigation] in
             screen?.set("backEdge", navigation?.frame(ofElement: "navigation.back").map { .double($0.maxX) } ?? .null)
             screen?.set("actionsEdge", navigation?.actionsLeadingEdge.map { .double($0) } ?? .null)
         }

@@ -9,7 +9,7 @@ import TelegramTheme
 import PrivateCallScreen
 import InputDataUI
 import TelegramUtils
-import LoomCore; import TelegramEngineBackend
+import LoomApp; import TelegramEngineBackend
 
 public protocol PhoneCallScreenHost: CallHost {
     var peerCall: PeerCallScreen? { get set }

@@ -51,7 +51,7 @@ pub fn query_at(text: &str, selection: Range<usize>, include_context: bool, plat
         return Some(request);
     }
     let lower = selection.start.min(text.len());
-    if lower == 0 || !text.is_char_boundary(lower) || !is_a_boundary(text, lower) {
+    if (lower == 0 && selection.is_empty()) || !text.is_char_boundary(lower) || !is_a_boundary(text, lower) {
         return None;
     }
     if let Some(range) = command(text, lower, platform) {

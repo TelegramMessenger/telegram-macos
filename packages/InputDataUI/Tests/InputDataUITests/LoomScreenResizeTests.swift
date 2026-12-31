@@ -28,6 +28,22 @@ final class LoomScreenResizeTests: XCTestCase {
         XCTAssertEqual(completed, passes + 1)
     }
 
+    func testAMenuGrowsOutOfItsButtonAndGoesBackIntoIt() throws {
+        let screen = try screen("Button { Text(\"More\") }.frame(width: 40, height: 30)")
+        screen.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 300, height: 400))
+        let view = try XCTUnwrap(screen.loomView), button = CGRect(x: 10, y: 220, width: 40, height: 30)
+        func growth(_ seconds: Double?) throws -> (button: LoomKeyframes, panel: LoomKeyframes, content: LoomKeyframes, start: Double, blur: Double) {
+            try XCTUnwrap(LoomMenuPresenter.growth(from: button, to: CGSize(width: 180, height: 200), radius: 12, still: false, closingAfter: seconds, asking: view))
+        }
+        let opening = try growth(nil), closing = try growth(2)
+        XCTAssertGreaterThan(opening.panel.duration, 0)
+        XCTAssertEqual(Set(opening.button.values.keys), ["x", "y", "scale", "opacity"])
+        XCTAssertEqual(opening.panel.values["scaleX"]?.last ?? 0, 1, accuracy: 0.01)
+        XCTAssertEqual(opening.panel.values["opacity"]?.last ?? 0, 1, accuracy: 0.01)
+        XCTAssertEqual(closing.panel.values["opacity"]?.last ?? 1, 0, accuracy: 0.01)
+        XCTAssertEqual(closing.button.values["opacity"]?.last ?? 0, 1, accuracy: 0.01)
+    }
+
     func testAPageAndItsHeaderChangeTheWindowInOneResize() throws {
         let root = try screen("title \"\"\nScroll { Spacer().frame(width: 340, height: 500) }"), modal = LoomScreenModal(root), window = UITestBootstrap.window(900, 800)
         window.orderFront(nil)

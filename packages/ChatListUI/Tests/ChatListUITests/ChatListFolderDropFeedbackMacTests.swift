@@ -1,9 +1,80 @@
 import AppKit
+import InAppSettings
 import LoomCompiler
 import LoomCore
 import LoomUI
+import TelegramCore
 import XCTest
 @testable import ChatListUI
+
+private final class ChatDrag: NSObject, NSDraggingInfo, LoomAppDragSource {
+    let appDragToken: String, draggingPasteboard = NSPasteboard.withUniqueName()
+    let draggingSourceOperationMask = NSDragOperation.copy, draggedImage: NSImage? = nil, draggingSequenceNumber = 1, springLoadingHighlight = NSSpringLoadingHighlight.none
+    var draggingLocation = NSPoint.zero, animatesToDestination = false, numberOfValidItemsForDrop = 1, draggingFormation = NSDraggingFormation.default
+    weak var draggingDestinationWindow: NSWindow?
+    var draggedImageLocation: NSPoint { draggingLocation }
+    var draggingSource: Any? { self }
+
+    init(_ token: String, in window: NSWindow?) { (appDragToken, draggingDestinationWindow) = (token, window) }
+    deinit { draggingPasteboard.releaseGlobally() }
+    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation { .copy }
+    func slideDraggedImage(to screenPoint: NSPoint) {}
+    func enumerateDraggingItems(options: NSDraggingItemEnumerationOptions, for view: NSView?, classes: [AnyClass], searchOptions: [NSPasteboard.ReadingOptionKey: Any], using block: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void) {}
+    func resetSpringLoading() {}
+}
+
+final class FolderStripDropTests: ChatListTestCase {
+    func testAChatIsFollowedOverTheStripAndLandsOnlyInAFolderThatTakesIt() throws {
+        let context = DownloadsContext(), friend = context.chats.open.id.peerId, peer = EnginePeer(try XCTUnwrap(context.chats.open.peers[friend]))
+        let tabs = [ChatListFilter.allChats, folder(7), folder(8, included: [friend])], strip = ChatListLoomFolders()
+        defer { context.chats.close() }
+        _ = try context.chats.value(context.engine.account.postbox.transaction { $0.updatePeerChatListInclusion(friend, inclusion: .ifHasMessagesOrOneOf(groupId: .root, pinningIndex: nil, minTimestamp: 1)) })
+        _ = try context.chats.value(context.engine.peers.updateChatListFiltersInteractively { _ in tabs })
+        strip.set(item: ChatListRevealItem(context: context, tabs: tabs, selected: .allChats, counters: ChatListFilterBadges(total: 0, filters: []), storyReveal: nil))
+        let screen = try XCTUnwrap(strip.screen), view = try XCTUnwrap(screen.loomView), window = TestWindow.make(CGSize(width: 320, height: 40))
+        screen.view.frame = CGRect(x: 0, y: 0, width: 320, height: 40)
+        window.show(screen.view)
+        window.orderFront(nil)
+        defer { window.close() }
+        view.updateNow()
+        let origin = LoomView(document: try LoomCompiler.compile("Rect().frame(width: 50, height: 50).background(.accent).id(\"avatar\")"), frame: CGRect(x: 0, y: 0, width: 50, height: 50), trust: .app)
+        origin.updateNow()
+        let presentation = try XCTUnwrap(ChatListFolderDragPresentation(origin: try XCTUnwrap(ChatListFolderLoomSurface(view: origin, id: "avatar")), decorations: [], ink: NSColor.black.cgColor))
+        let source = ChatListFolderDragSource(context: context, peer: peer, presentation: presentation, validSurface: { true }), drag = ChatDrag(source.token, in: window)
+        func move(_ id: String) throws -> NSDragOperation {
+            let frame = try XCTUnwrap(view.pageRect(id: id))
+            drag.draggingLocation = view.convert(CGPoint(x: frame.midX, y: frame.midY), to: nil)
+            source.point = window.convertPoint(toScreen: drag.draggingLocation)
+            source.follower?.update(source)
+            return view.draggingUpdated(drag)
+        }
+        XCTAssertTrue(view.registeredDraggedTypes.contains(.loomAppDrag))
+        _ = view.draggingEntered(drag)
+        _ = try move("folder.8")
+        XCTAssertNotNil(source.follower)
+        let loaded = Date(timeIntervalSinceNow: 5)
+        while view.value(of: "dropFolders") != .list([.string("7")]), Date() < loaded { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) }
+        XCTAssertEqual(view.value(of: "dropFolders"), .list([.string("7")]))
+        XCTAssertEqual(try move("folder.8"), [])
+        XCTAssertEqual(try move("folder.-1"), [])
+        XCTAssertEqual(try move("folder.7"), .copy)
+        XCTAssertTrue(view.subviews.contains { $0 is LoomView })
+        view.draggingExited(drag)
+        XCTAssertEqual(view.value(of: "dropFolders"), .list([]))
+        XCTAssertNil(source.follower)
+        XCTAssertEqual(view.draggingEntered(drag), [])
+        XCTAssertEqual(try move("folder.7"), .copy)
+        XCTAssertTrue(view.prepareForDragOperation(drag) && view.performDragOperation(drag))
+        view.draggingEnded(drag)
+        XCTAssertFalse(source.isActive)
+        var filters: [ChatListFilter] = []
+        let disposable = context.engine.peers.updatedChatListFilters().start(next: { filters = $0 })
+        defer { disposable.dispose() }
+        while filters.first(where: { $0.folderId == 7 })?.data?.includePeers.peers != [friend], Date() < loaded { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) }
+        XCTAssertEqual(filters.first { $0.folderId == 7 }?.data?.includePeers.peers, [friend])
+        source.consume()
+    }
+}
 
 final class DragFeedbackMacTests: XCTestCase {
     func testATargetIsSnapshottedAndHiddenUntilTheWaveIsRemoved() throws {

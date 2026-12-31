@@ -271,8 +271,8 @@ on draftCaption(label, draft, previewLimit, prefixColor, bodyColor) {
     decision = rowFields.draftCaption(label, draft, previewLimit, prefixColor, bodyColor)
 }
 
-on previewSpans(preview, still) {
-    decision = rowFields.previewSpans(preview, still)
+on previewSpans(preview) {
+    decision = rowFields.previewSpans(preview, false)
 }
 
 on unreadBadge(count, markedUnread, mention, transfer) {

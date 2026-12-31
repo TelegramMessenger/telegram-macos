@@ -6,8 +6,7 @@ import TelegramTheme
 import TelegramUtils
 import Strings
 import InputDataUI
-import LoomApp; import LoomCore
-import LoomUI
+import LoomApp
 import PlatformServices
 
 final class StoryStreamImages {

@@ -32,7 +32,7 @@ public struct LoomPluginBudget: Equatable {
     }
 
     public func overrun(_ document: Document) -> String? {
-        let counts = [("nodes", document.nodeCount, nodes), ("expressions", document.expressionCount, expressions), ("actions", document.actionCount, actions),
+        let counts = [("nodes", document.nodeCount, nodes), ("expressions", document.exprs.count, expressions), ("actions", document.actionCount, actions),
                       ("sources", document.sources.count, sources), ("state slots", document.state.count, stateSlots)]
         return counts.first { $0.1 > $0.2 }.map { "\($0.1) \($0.0) (limit \($0.2))" }
     }

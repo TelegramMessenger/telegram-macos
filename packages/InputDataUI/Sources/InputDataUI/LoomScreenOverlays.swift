@@ -17,11 +17,11 @@ extension LoomScreenController {
     }
 
     public var overlayContext: Value? {
-        guard let pageClient = loomView else { return nil }
-        let secrets = pageClient.secretSlotNames
+        guard platformView != nil else { return nil }
+        let secrets = loomView?.secretSlotNames ?? []
         var fields: [String: Value] = [:]
         for (slot, field) in overlayContextPaths where !secrets.contains(slot) {
-            guard let value = pageClient.value(of: slot) else { continue }
+            guard let value = slotValue(slot) else { continue }
             if let field {
                 if case let .record(record) = value, let item = record[field] { fields[field] = item }
             } else {

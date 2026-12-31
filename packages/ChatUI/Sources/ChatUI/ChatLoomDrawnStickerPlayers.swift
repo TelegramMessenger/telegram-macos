@@ -3,7 +3,7 @@ import ChatMessageContent
 import CurrencyFormat
 import InAppSettings
 import LottiePlayer
-import LoomCore
+import LoomApp
 import LoomUI
 import SceneEffects
 import SwiftSignalKit

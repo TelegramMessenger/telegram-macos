@@ -300,7 +300,7 @@ component ShortcutValue(action, keys, changed, isRecording) {
 }
 
 component ShortcutRow(action, keys, changed, isRecording, rowNotice) {
-    Row(id: action.id) {
+    Row(id: action.id, enabled: action.editable) {
         VStack(spacing: 2, alignment: .leading) {
             ListRowTitle(text: l10n(action.title))
             if isRecording && rowNotice != "" {

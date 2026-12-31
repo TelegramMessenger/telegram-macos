@@ -3,7 +3,7 @@ import ChatHistoryModel
 import TelegramMedia
 import NeuralActivityViews
 import ChatInputText
-import LoomCore
+import LoomApp
 import LoomUI
 import SwiftSignalKit
 import TelegramTheme

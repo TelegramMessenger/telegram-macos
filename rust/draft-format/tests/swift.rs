@@ -74,7 +74,8 @@ fn a_quote_taken_off_a_part_of_a_line_goes_and_the_rest_stays_quoted() {
         ("hello world", 0..11, "hello world", 0..11, vec![]),
     ] {
         let marks = [Mark { kind: Kind::Quote, start: 0, end: len(text) as isize, payload: 1 }];
-        let got = format(text, &marks, selection, Command::Toggle(Kind::Quote));
+        let got = format(text, &marks, selection.clone(), Command::Toggle(Kind::Quote));
+        assert_eq!(format(text, &marks, selection, Command::Clear(None)), got);
         assert_eq!((got.text.as_str(), got.selection), (want, selected));
         assert!(got.marks.iter().all(|m| m.kind == Kind::Quote && m.payload == 1));
         let spans: Vec<_> = (got.marks.iter().enumerate())
@@ -83,5 +84,44 @@ fn a_quote_taken_off_a_part_of_a_line_goes_and_the_rest_stays_quoted() {
         let units: Vec<u16> = got.text.encode_utf16().collect();
         let shown = refresh(&units, &spans, &[], &[]).unwrap().quotes;
         assert_eq!(shown.into_iter().map(|s| (s.range.start, s.range.end)).collect::<Vec<_>>(), quotes, "{want}");
+    }
+}
+
+#[test]
+fn clearing_across_a_quote_boundary_keeps_the_selection_plain_after_refresh() {
+    for (text, quote, selection, expected, selected, kept) in [
+        ("one two\nplain", 0..7, 4..10, "one \ntwo\nplain", 5..11, 0..4),
+        ("plain\n😀 end", 6..12, 0..8, "plain\n😀\n end", 0..8, 9..13),
+    ] {
+        let marks = [Mark { kind: Kind::Quote, start: quote.start, end: quote.end, payload: 1 }];
+        let got = format(text, &marks, selection, Command::Clear(None));
+        assert_eq!((got.text.as_str(), got.selection), (expected, selected));
+        assert_eq!(got.marks, [Mark { start: kept.start, end: kept.end, ..marks[0] }]);
+        let span = Span { range: kept.start as usize..kept.end as usize, identity: 0 };
+        let units: Vec<_> = got.text.encode_utf16().collect();
+        let shown = refresh(&units, std::slice::from_ref(&span), &[], &[]).unwrap().quotes;
+        assert_eq!(shown, [span]);
+    }
+}
+
+#[test]
+fn clearing_inline_styles_does_not_split_a_line_at_a_nearby_quote() {
+    let quote = Mark { kind: Kind::Quote, start: 0, end: 3, payload: 0 };
+    let bold = Mark { kind: Kind::Bold, start: 3, end: 6, payload: 0 };
+    let result = format("abcdef", &[quote, bold], 3..6, Command::Clear(None));
+    assert_eq!(result.text, "abcdef");
+    assert_eq!(result.selection, 3..6);
+    assert_eq!(result.marks, [quote]);
+}
+
+#[test]
+fn removing_a_quote_does_not_split_a_surrogate_pair() {
+    let marks = [Mark { kind: Kind::Quote, start: 0, end: 4, payload: 0 }];
+    for selection in [2..4, 0..2] {
+        for command in [Command::Clear(None), Command::Toggle(Kind::Quote)] {
+            let got = format("A😀B", &marks, selection.clone(), command);
+            assert_eq!(got.text, "A😀B");
+            assert_eq!(got.selection, selection);
+        }
     }
 }

@@ -1,7 +1,7 @@
 import ChatCore
 import ChatHistoryModel
 import Foundation
-import LoomUI; import PlatformServices
+import PlatformServices
 import SwiftSignalKit
 import TelegramCore
 import TelegramMediaImages

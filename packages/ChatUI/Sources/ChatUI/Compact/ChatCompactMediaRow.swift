@@ -5,8 +5,8 @@ import ChatModeTypes
 import HostedRows
 import InputTextView
 import InputView
+import InputDataUI
 import LoomApp
-import LoomUI
 import PlatformServices
 import SwiftSignalKit
 import TelegramContext
@@ -112,7 +112,7 @@ class ChatCompactBubbleItem: ChatHistoryMessageItem {
     }
 
     var failedIconSize: CGSize? {
-        isFailed ? statusLook.icon("failedIcon")?.backingSize : nil
+        isFailed ? statusLook.icon("failedIcon")?.pointSize(scale: System.backingScale) : nil
     }
 
     static func statusIcons(bubbled: Bool, incoming: Bool, read: Bool, log: Bool, delivery: (sending: Bool, failed: Bool),
@@ -238,7 +238,7 @@ class ChatCompactMediaHostedItem: ChatCompactBubbleItem, ChatReactionsRow {
     }
 
     var rightGeometry: ChatCompactRowGeometry.Right {
-        .init(date: date.layoutSize, state: stateIcon?.backingSize, read: readIcon?.backingSize, sending: sending, failed: failedIconSize)
+        .init(date: date.layoutSize, state: stateIcon?.pointSize(scale: System.backingScale), read: readIcon?.pointSize(scale: System.backingScale), sending: sending, failed: failedIconSize)
     }
 }
 

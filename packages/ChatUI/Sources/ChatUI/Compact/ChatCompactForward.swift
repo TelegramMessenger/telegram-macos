@@ -8,7 +8,7 @@ import TelegramTheme
 import TelegramUtils
 import PlatformServices; import FoundationUtils
 import InputView
-import LoomCore; import LoomUI
+import LoomApp; import LoomUI
 import InputDataUI
 
 enum ChatCompactForward {

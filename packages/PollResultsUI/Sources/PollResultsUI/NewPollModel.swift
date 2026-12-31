@@ -1,44 +1,58 @@
 import Foundation
 import TelegramCore
 import InputView
+import LoomCore
 import Strings
 import PollDraftRules
 
 private let maxRewriteQuestionLength = 255
 private let maxRewriteOptionLength = 100
 
-enum NewPollMedia: Equatable {
-    case file(path: String, media: EngineRawMedia)
-    case sticker(TelegramMediaFile)
-    case cloud(EngineRawMedia)
-    case location(TelegramMediaMap, hasThumbnail: Bool)
+struct NewPollMedia: Equatable {
+    let media: EngineRawMedia
+    var hasThumbnail = false
 
     static func == (lhs: NewPollMedia, rhs: NewPollMedia) -> Bool {
-        switch (lhs, rhs) {
-        case let (.file(lPath, lMedia), .file(rPath, rMedia)):
-            return lMedia.isEqual(to: rMedia) && lPath == rPath
-        case let (.sticker(lFile), .sticker(rFile)):
-            return lFile.isEqual(to: rFile)
-        case let (.cloud(lMedia), .cloud(rMedia)):
-            return lMedia.isEqual(to: rMedia)
-        case let (.location(lMap, lThumb), .location(rMap, rThumb)):
-            return lMap == rMap && lThumb == rThumb
-        default:
-            return false
-        }
+        lhs.media.isEqual(to: rhs.media) && lhs.hasThumbnail == rhs.hasThumbnail
+    }
+}
+
+struct KeptPoll {
+    struct PickedFile: Codable, Equatable {
+        let path: String
+        let isFile: Bool
     }
 
-    var hasThumbnail: Bool {
-        if case let .location(_, hasThumbnail) = self { return hasThumbnail }
-        return false
-    }
+    static let fieldNames = [
+        "question", "questionEntities", "description", "descriptionEntities", "explanation", "explanationEntities",
+        "options", "nextOptionId", "rightAnswer", "beforeQuiz", "mode", "isAnonymous", "allowAddingOptions", "allowRevoting", "shuffleOptions",
+        "limitDuration", "deadlineTimeout", "deadlineDate", "hideResults", "restrictToSubscribers", "limitByCountry", "countries",
+    ]
 
-    var media: EngineRawMedia {
-        switch self {
-        case let .file(_, media), let .cloud(media): return media
-        case let .sticker(file): return file
-        case let .location(map, _): return map
-        }
+    let fields: LoomRecord
+    let media: [String: EngineRawMedia]
+    let files: [String: PickedFile]
+
+    var encoded: Data? {
+        guard let object = LoomJSON.boundedObject(.record(fields)), let json = try? JSONSerialization.data(withJSONObject: object) else { return nil }
+        let encoder = EnginePostboxEncoder()
+        encoder.encodeData(json, forKey: "fields")
+        encoder.encodeCodable(files, forKey: "files")
+        encoder.encodeStringArray(Array(media.keys), forKey: "slots")
+        media.forEach { encoder.encodeObject($1, forKey: "media_" + $0) }
+        return encoder.makeData()
+    }
+}
+
+extension KeptPoll {
+    init?(_ data: Data) {
+        let decoder = EnginePostboxDecoder(buffer: EngineMemoryBuffer(data: data))
+        guard let json = decoder.decodeDataForKey("fields"),
+              case let .record(fields)? = LoomJSON.decodeUTF8(json, maxBytes: 1 << 20, maxNodes: 1 << 16) else { return nil }
+        let slots = decoder.decodeStringArrayForKey("slots").map { ($0, decoder.decodeObjectForKey("media_" + $0) as? EngineRawMedia) }
+        self.fields = fields
+        media = Dictionary(uniqueKeysWithValues: slots).compactMapValues { $0 }
+        files = decoder.decodeCodable([String: PickedFile].self, forKey: "files") ?? [:]
     }
 }
 
@@ -49,53 +63,30 @@ struct NewPollOption: Equatable {
     private(set) var media: NewPollMedia?
 }
 
-typealias NewPollMode = PollDraftRules.NewPollMode
-
-extension NewPollMode {
-    var publicity: TelegramMediaPollPublicity {
-        return isAnonymous ? .anonymous : .public
-    }
-
-    var kind: TelegramMediaPollKind {
-        switch self {
-        case .normal:
-            return .poll(multipleAnswers: false)
-        case .multiple:
-            return .poll(multipleAnswers: true)
-        case .quiz:
-            return .quiz(multipleAnswers: false)
-        }
-    }
-}
-
 struct NewPollState: Equatable {
+    var fields: LoomRecord = [:]
     var options: [NewPollOption]
-    var mode: NewPollMode
     var quizExplanation: Updated_ChatTextInputState = .init()
-    var textState: Updated_ChatTextInputState
+    var textState: Updated_ChatTextInputState = .init()
     var descriptionState: Updated_ChatTextInputState = .init()
     var descriptionMedia: NewPollMedia?
     var solutionMedia: NewPollMedia?
-    var allowAddingOptions: Bool = false
-    var allowRevoting: Bool = false
-    var shuffleOptions: Bool = false
-    var limitDuration: Bool = false
-    var deadlineTimeout: Int32?
-    var deadlineDate: Date?
-    var hideResults: Bool = false
-    var restrictToSubscribers: Bool = false
-    var countries: [String] = []
+
+    private var isQuiz: Bool {
+        fields["mode"]?.asString == "quiz"
+    }
+
+    private func flag(_ name: String) -> Bool {
+        fields[name]?.isTruthy ?? false
+    }
 
     func forSending(isPremium: Bool) -> NewPollState {
         if isPremium {
             return self
         }
         var state = self
-        state.textState = pollTextInputForSending(textState.textInputState(), isPremium: isPremium).textInputState()
-        state.descriptionState = pollTextInputForSending(descriptionState.textInputState(), isPremium: isPremium).textInputState()
-        state.quizExplanation = pollTextInputForSending(quizExplanation.textInputState(), isPremium: isPremium).textInputState()
-        for index in state.options.indices {
-            state.options[index].textState = pollTextInputForSending(options[index].textState.textInputState(), isPremium: isPremium).textInputState()
+        for text in [\.textState, \.descriptionState, \.quizExplanation] + options.indices.map({ \NewPollState.options[$0].textState }) {
+            state[keyPath: text] = pollTextInputForSending(self[keyPath: text].textInputState(), isPremium: isPremium).textInputState()
         }
         return state
     }
@@ -117,14 +108,12 @@ struct NewPollState: Equatable {
     }
 
     var agentPayload: PollAgentPayload? {
-        guard textState.textInputState().messageTextEntities().isEmpty else {
-            return nil
-        }
         let filled = options.filter { !$0.textState.string.trimmed.isEmpty }
-        guard filled.allSatisfy({ $0.textState.textInputState().messageTextEntities().isEmpty }) else {
+        guard textState.textInputState().messageTextEntities().isEmpty,
+              filled.allSatisfy({ $0.textState.textInputState().messageTextEntities().isEmpty }) else {
             return nil
         }
-        return PollAgentPayload(kind: mode.isQuiz ? "quiz" : "poll", question: textState.string.trimmed, options: filled.map { $0.textState.string.trimmed }, questionLimit: maxRewriteQuestionLength, optionLimit: maxRewriteOptionLength)
+        return PollAgentPayload(kind: isQuiz ? "quiz" : "poll", question: textState.string.trimmed, options: filled.map { $0.textState.string.trimmed }, questionLimit: maxRewriteQuestionLength, optionLimit: maxRewriteOptionLength)
     }
 
     func media(accountPeerId: EnginePeer.Id) -> TelegramMediaPoll {
@@ -138,15 +127,15 @@ struct NewPollState: Equatable {
             }
         }
 
-        let solution: TelegramMediaPollResults.Solution?
-        if mode.isQuiz && (!self.quizExplanation.string.isEmpty || self.solutionMedia != nil) {
+        var solution: TelegramMediaPollResults.Solution?
+        if isQuiz && (!self.quizExplanation.string.isEmpty || self.solutionMedia != nil) {
             solution = TelegramMediaPollResults.Solution(text: self.quizExplanation.string, entities: self.quizExplanation.textInputState().messageTextEntities(), media: self.solutionMedia?.media)
-        } else {
-            solution = nil
         }
 
-        let deadline = limitDuration ? deadlineDate : nil
-        var timeout = limitDuration ? deadlineTimeout : nil
+        let isAnonymous = fields["isAnonymous"]?.isTruthy ?? true
+        let limitDuration = flag("limitDuration")
+        let deadline = limitDuration ? fields["deadlineDate"]?.asDouble.map { Date(timeIntervalSince1970: $0) } : nil
+        var timeout = limitDuration ? fields["deadlineTimeout"]?.asInt.flatMap(Int32.init(exactly:)) : nil
         if let deadline {
             let seconds = Int32(deadline.timeIntervalSinceNow)
             timeout = seconds > 0 ? seconds : nil
@@ -155,8 +144,8 @@ struct NewPollState: Equatable {
         let question = textState.trimmed.textInputState()
         return TelegramMediaPoll(
             pollId: EngineMedia.Id(namespace: Namespaces.Media.LocalPoll, id: Int64.random(in: .min ... .max)),
-            publicity: mode.publicity,
-            kind: mode.kind,
+            publicity: isAnonymous ? .anonymous : .public,
+            kind: isQuiz ? .quiz(multipleAnswers: false) : .poll(multipleAnswers: fields["mode"]?.asString == "multiple"),
             text: question.inputText,
             textEntities: question.messageTextEntities(),
             options: pollOptions,
@@ -166,13 +155,13 @@ struct NewPollState: Equatable {
             deadlineTimeout: timeout,
             deadlineDate: deadline.map { Int32($0.timeIntervalSince1970) },
             pollHash: 0,
-            openAnswers: mode.allowsAddingOptions(requested: allowAddingOptions),
-            revotingDisabled: !self.allowRevoting,
-            shuffleAnswers: self.shuffleOptions,
-            hideResultsUntilClose: limitDuration && self.hideResults,
+            openAnswers: flag("allowAddingOptions") && !isAnonymous,
+            revotingDisabled: !flag("allowRevoting"),
+            shuffleAnswers: flag("shuffleOptions"),
+            hideResultsUntilClose: limitDuration && flag("hideResults"),
             attachedMedia: self.descriptionMedia?.media,
-            restrictToSubscribers: self.restrictToSubscribers,
-            countries: countries
+            restrictToSubscribers: flag("restrictToSubscribers"),
+            countries: fields["countries"]?.asList?.compactMap(\.asString) ?? []
         )
     }
 }

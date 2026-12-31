@@ -1,15 +1,15 @@
 # Native video export and upload
 
-`EditVideoController` queues a logical output URL through `PendingVideoRenders`. Re-encoded edits use `EditVideoExport.exportProgressively`; passthrough exports retain the existing complete-file path. The presence of `macos_killswitch_disable_chat_streaming_video_writer` in app configuration selects the legacy writer.
+`EditVideoController` queues a logical output URL through `PendingVideoRenders`. Re-encoded edits use `EditVideoExport.exportProgressively`; passthrough exports retain the existing complete-file path. The presence of `macos_killswitch_disable_chat_streaming_video_writer` in app configuration selects the whole-file export.
 
-The streaming writer uses the H.264 and AAC encoders of `Platform.current` and `VideoExportFile` from `PlatformServices`. It reserves space for the final MP4 metadata before writing media packets. Published media bytes remain fixed; finalization changes only that reserved header. A header overflow fails the streaming export instead of publishing a non-faststart file. Legacy fallback is allowed before growing body bytes have been published to the resource pipeline.
+`PortableMovieWriter` from `PlatformServices` writes the re-encoded film with the H.264 and AAC encoders of `Platform.current`. It reserves space for the final MP4 metadata before writing media packets. Published media bytes remain fixed; finalization changes only that reserved header. If the header outgrows the reserved space, it goes to the end of the file, and the published bytes stay as they are. The file keeps its identity from its creation until it moves to the output URL. The fallback to a whole-file export is allowed before growing body bytes have been published to the resource pipeline.
 
 ## Upload contract
 
 - `LocalFileVideoMediaResource.headerSize` starts positive and reads the measured reservation from the pending-render registry. Keep this hint until cancellation or replacement: MediaBox and multipart consumers run on separate queues.
 - The native resource producer waits for more than 10 MiB before publishing growing file data. Its first publication contains 10 MiB plus one byte atomically; later publications use bounded 512 KiB chunks. These are resource-fetch events, and do not imply that network upload has started.
 - `VideoRenderUploadState` tracks consumed bytes. Finalization appends the remaining media, replaces the complete reserved header, and only then marks the resource complete.
-- A completion with no earlier publication uses the complete-file copy/move path. This includes small videos, passthrough, legacy fallback and subscribers that arrive after rendering finishes.
+- A completion with no earlier publication uses the complete-file copy/move path. This includes small videos, passthrough, the fallback and subscribers that arrive after rendering finishes.
 - Queued growth can outlive the temporary filename after final rename. Such growth waits for the final event; it never reads an unrelated old destination file.
 - `PendingVideoRenders` serializes entry replacement, cancellation, hints and event publication. Old callbacks cannot publish into a replacement render. Clearing old state precedes callbacks that may synchronously start another render.
 

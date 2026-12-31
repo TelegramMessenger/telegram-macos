@@ -1,4 +1,4 @@
-import LoomCore; import LoomUI; import Colors
+import LoomApp; import LoomUI; import Colors
 import ChatCore
 import Foundation
 import ChatHistoryModel

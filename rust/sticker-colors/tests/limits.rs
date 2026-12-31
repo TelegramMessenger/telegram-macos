@@ -62,9 +62,9 @@ fn color_keys_between_arrays_and_partial_keys() {
     let options = Options { color: Some([0.25, 0.5, 1.0]), ..Options::default() };
     for padding in ["", " ", "               "] {
         let arrays = format!("[{padding}[1,2],{padding}[3,4]]").repeat(128);
-        let input = format!("k{arrays}  \u{301}\" k \" : [ 0,1,1,1]  \u{200d}kk\"k\":");
+        let input = format!("k{arrays}  \u{301}\" k \" : [ 0,1,1,1]  \u{200d}kk\"k\":[0,1,1,1]\"k\":");
         let compact = "[[1,2],[3,4]]".repeat(128);
-        let expected = format!("k{compact} \u{301}\"k\":[0.25,0.5,1.0,1]\u{200d}kk\"k\":");
+        let expected = format!("k{compact} \u{301}\" k \":[0,1,1,1]\u{200d}kk\"k\":[0.25,0.5,1.0,1]\"k\":");
         assert_eq!(prepare_lottie_input(input.as_bytes(), options, |_, _| None), Some(expected));
     }
 }
@@ -78,4 +78,25 @@ fn indented_arrays_keep_partial_blocks() {
         let expected = format!("[[0],[1]]\"k\":[0.25,0.5,1.0,1]{tail}");
         assert_eq!(prepare_lottie_input(input.as_bytes(), options, |_, _| None), Some(expected));
     }
+}
+
+#[test]
+fn recolor_a_pretty_printed_lottie_without_changing_quoted_names() {
+    let input = concat!(
+        "{\n\t\"nm\": \"Magnification glass - right\",\r\n",
+        "\t\"layers\": [{\"nm\": \"Shape Layer 1\", ",
+        r#""shapes": [{"nm": "Stroke 1", "c": {"a": 0, "k": ["#,
+        "\n\t0.411764705882, 0.537254901961, 0.611764705882, 1\n",
+        "]}}]}], ",
+        r#""label": "说 \"你好 世界\" \\ مرحبا بالعالم"}"#,
+    );
+    let options = Options { color: Some([0.25, 0.5, 1.0]), ..Options::default() };
+    let result = prepare_lottie_input(input.as_bytes(), options, |_, _| unreachable!()).unwrap();
+    assert_eq!(
+        result,
+        concat!(
+            r#"{"nm":"Magnification glass - right","layers":[{"nm":"Shape Layer 1","shapes":[{"nm":"Stroke 1","c":{"a":0,"k":[0.25,0.5,1.0,1]}}]}],"#,
+            r#""label":"说 \"你好 世界\" \\ مرحبا بالعالم"}"#,
+        )
+    );
 }

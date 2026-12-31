@@ -24,7 +24,7 @@ package = Package(
     name: "AIAssistantUI",
     dependencies: [.package(path: "../Loom"), .package(path: "../PlatformServices"), .package(path: "../TelegramRust")],
     targets: sharedTargets + [
-        .target(name: "AIAssistantUI", dependencies: ["AssistantMotion", .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"), "PlatformServices", .product(name: "TelegramRust", package: "TelegramRust")],
+        .target(name: "AIAssistantUI", dependencies: ["AssistantMotion", .product(name: "LoomApp", package: "Loom"), "PlatformServices", .product(name: "TelegramRust", package: "TelegramRust")],
                 path: "Sources/AIAssistantUI/DuckWire"),
         .target(name: "DuckMemory", path: "Tests/DuckMemory"),
         .testTarget(name: "AIAssistantUITests", dependencies: [.product(name: "LoomApp", package: "Loom"), "AIAssistantUI", "DuckMemory", "PlatformServices"], path: "Tests/AIAssistantUITests/DuckWire"),

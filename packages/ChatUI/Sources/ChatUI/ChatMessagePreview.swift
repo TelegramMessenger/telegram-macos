@@ -3,7 +3,7 @@ import ChatHistoryModel
 import InlineText
 import InputDataUI
 import InputTextView
-import LoomApp; import LoomCore
+import LoomApp
 import LoomUI
 import SwiftSignalKit
 import TelegramCore

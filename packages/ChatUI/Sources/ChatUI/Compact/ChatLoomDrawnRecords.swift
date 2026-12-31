@@ -1,6 +1,6 @@
 import PlatformServices; import Colors
 import Foundation
-import LoomApp; import LoomCore
+import LoomApp
 import LoomTelegram
 import ChatCore
 import TelegramTheme
