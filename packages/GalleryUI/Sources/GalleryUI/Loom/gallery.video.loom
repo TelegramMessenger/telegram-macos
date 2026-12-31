@@ -173,6 +173,7 @@ state reportingAd = false
 state disablingAds = false
 state scrubbing = false
 state scrubTime = nil
+state restingHover = nil
 state panelDragBaseX = 0
 state panelDragBaseY = 0
 state panelOffsetX = 0
@@ -547,9 +548,11 @@ on sliderScrub(id, phase, value) {
         } else if phase == "end" {
             scrubbing = false
             scrubTime = nil
+            restingHover = data.previewFraction
             ui.publish(["scrubEnd", true])
         } else if phase == "hover" {
-            if !scrubbing {
+            if !scrubbing && (value == nil || fraction(value) != restingHover) {
+                restingHover = nil
                 if value != nil {
                     data = [...data, "previewFraction": fraction(value)]
                     ui.publish(["scrub", data.duration * fraction(value), false])

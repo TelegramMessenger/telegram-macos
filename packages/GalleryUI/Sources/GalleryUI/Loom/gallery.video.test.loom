@@ -860,6 +860,20 @@ test "repeated rewinds add up and a player that never answers gives the position
     expect(position() == 0)
 }
 
+test "a finished scrub waits for the pointer to move before it asks for a preview again" {
+    set(viewWidth: 1280, viewHeight: 800, data: ["status": "playing", "streamable": true, "duration": 120])
+    handle("sliderScrub", args: ["progress", "hover", 0.25])
+    handle("sliderScrub", args: ["progress", "start", 0.25])
+    handle("sliderScrub", args: ["progress", "move", 0.5])
+    handle("sliderScrub", args: ["progress", "end", nil])
+    handle("sliderScrub", args: ["progress", "hover", 0.25])
+    expectCall("ui.publish", args: [["scrub", 30.0, false]], count: 1)
+    handle("sliderScrub", args: ["progress", "hover", 0.5])
+    expectCall("ui.publish", args: [["scrub", 60.0, false]], count: 1)
+    handle("sliderScrub", args: ["progress", "hover", 0.25])
+    expectCall("ui.publish", args: [["scrub", 30.0, false]], count: 2)
+}
+
 test "scrubbing asks for frames in seconds and hover moves the preview" {
     handle("playerSample", args: [["status": "paused", "duration": 120, "seekId": 1, "baseRate": 1], [:]])
     handle("playerSample", args: [["status": "paused", "timestamp": 60, "generationTimestamp": 1060], [:]])
