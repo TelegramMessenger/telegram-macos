@@ -112,7 +112,7 @@ final class LocationMapEventsTests: FeaturePageTestCase {
         XCTAssertEqual(map.corners, [0, 20])
         try update(control, "location-preview:1,2,,0", theme: .light)
         map.surface.frame.size = CGSize(width: 380, height: 300)
-        XCTAssertEqual(map.corners, [0, 20, 0, 0])
+        XCTAssertEqual(map.corners, [0, 20, 20])
         XCTAssertEqual(map.pins.count, 1)
         map.pins.last?.pin.press?()
         XCTAssertEqual(events, ["pin"])

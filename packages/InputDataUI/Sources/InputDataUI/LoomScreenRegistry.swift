@@ -29,7 +29,7 @@ public struct LoomScreenArguments {
     public func peer(_ slot: String = "peerId") -> EnginePeer.Id? { native(slot) ?? state[slot].flatMap(EnginePeer.Id.init(loomArgument:)) }
 }
 
-public typealias LoomScreenSlot = (name: String, label: String, width: CGFloat, radius: CGFloat, isDark: Bool, isSelectable: Bool, isLimited: Bool, isAnimated: Bool)
+public struct LoomScreenSlot { public let name, label: String, width, radius: CGFloat, isDark, isSelectable, isLimited, isAnimated: Bool }
 
 public final class LoomScreenView: LoomSlotView {
     private let changed: ((LoomScreenSlot) -> Void)?
@@ -41,7 +41,7 @@ public final class LoomScreenView: LoomSlotView {
     }
 
     public override func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
-        changed?((slot.image, slot.accessibilityLabel, slot.frame.width, theme.colors["background"] == theme.colors["card"] ? 0 : slot.cornerRadius, theme.isDark, slot.isSelectable, slot.hasHeightLimit, animated))
+        changed?(LoomScreenSlot(name: slot.image, label: slot.accessibilityLabel, width: slot.frame.width, radius: slot.cornerRadius, isDark: theme.isDark, isSelectable: slot.isSelectable, isLimited: slot.hasHeightLimit, isAnimated: animated))
     }
 }
 
