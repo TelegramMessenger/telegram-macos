@@ -83,6 +83,11 @@ public final class LoomAppMenu {
 
     deinit { waitTimer?.invalidate() }
 
+    public static func presenter(for strip: PlatformHost) -> LoomMenuPresenter? {
+        shown.last { $0.presenter?.topPanel?.view === strip }?.presenter
+            ?? shownMenuPresenters.last { $0.topPanel?.view === strip }
+    }
+
     public static var activeWindow: PlatformWindow? { shown.last { $0.presenter?.isClosed == false }?.presenter?.windows.first as? PlatformWindow }
 
     public func show(event: PlatformInputEvent, view: PlatformHost) {

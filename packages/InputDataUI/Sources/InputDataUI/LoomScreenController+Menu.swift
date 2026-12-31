@@ -9,7 +9,7 @@ import TelegramUtils
 
 public protocol LoomMenuSizingAccessory: AnyObject { func panelWidth(for menuWidth: @autoclosure () -> CGFloat) -> CGFloat? }
 private weak var shownLoomMenu: LoomMenuHost?
-private var shownMenuPresenters: [LoomMenuPresenter] = []
+private(set) var shownMenuPresenters: [LoomMenuPresenter] = []
 
 final class LoomDocumentMenuLevel {
     let id: Value
