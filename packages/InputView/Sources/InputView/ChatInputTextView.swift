@@ -1,5 +1,5 @@
 import Colors; import FoundationUtils; import PlatformServices
-import LoomCore
+import LoomApp; import LoomCore
 import LoomUI
 import ColorPalette
 import Localization
@@ -842,7 +842,7 @@ extension ChatInputTextView {
         guard let document = Self.editableMenuDocument else { return nil }
         let translateTitle = _NSLocalizedString("TextView.Transform.Translate")
         let selection = self.textView.selectedRange().length
-        let runtime = LoomRule(document: document, trust: .app)
+        let runtime = Rules(document: document, trust: .app)
         runtime.handle("configure", [
             .list(items.map { item in
                 .record(["action": item.action.map(Value.string) ?? .null, "title": .string(item.title),

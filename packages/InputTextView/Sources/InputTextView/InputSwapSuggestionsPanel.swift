@@ -9,7 +9,7 @@ import InputView
 import TelegramTheme
 import TelegramUtils
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomUI
 import Colors
 
@@ -89,7 +89,7 @@ public final class InputSwapSuggestionsPanel {
         }
         guard let screen, draftIsCurrent() else { return }
 
-        let runtime = LoomRule(document: screen.view.pageDocument, trust: screen.trust)
+        let runtime = Rules(document: screen.view.pageDocument, trust: screen.trust)
         guard runtime.handle("beginReplacement", [.int(query.location), .int(query.length), .bool(allowed)]) else { return }
         while case let .record(step)? = runtime.value(of: "replacementRun") {
             if case let .int(location)? = step["next"] {
@@ -205,7 +205,7 @@ private func swapIdentity(_ id: EngineMedia.Id) -> Value {
 public func InputSwapSuggestionsPanelItems(_ query: String, peerId: EnginePeer.Id, context: any AccountContextProtocol, installedEmoji: (String) -> Signal<[StickerPackItem], NoError>, ignorePremium: Bool = false) -> Signal<[TelegramMediaFile], NoError> {
     guard let source = LoomScreenRegistry.entry("input.swap.suggestions")?.source,
           let document = try? source.bundledDocument() else { return .single([]) }
-    let runtime = LoomRule(document: document, trust: .app)
+    let runtime = Rules(document: document, trust: .app)
     let eligibility: [Value] = [.bool(ignorePremium), .bool(peerId == context.peerId), .bool(context.isPremium), .bool(DeviceSettings.suggestSwapEmoji)]
     guard runtime.run("eligibility", eligibility, reading: "permitted")?.isTruthy == true else { return .single([]) }
 

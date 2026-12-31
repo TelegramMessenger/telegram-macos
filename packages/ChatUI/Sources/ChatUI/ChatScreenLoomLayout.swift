@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 import LoomUI
 import LoomTelegram
 import InputDataUI
@@ -36,7 +36,7 @@ final class ChatScreenLoomLayout {
     }
 
     private weak var view: LoomView?
-    private let standalone: LoomRule?
+    private let standalone: Rules?
     private var result: LoomRecord?
 
     static let presentationDocument = try? LoomScreenSource.bundled(id: "chat.screen", bundle: .module).bundledDocument()
@@ -51,7 +51,7 @@ final class ChatScreenLoomLayout {
             }
         } else {
             guard let document = Self.presentationDocument else { return nil }
-            standalone = LoomRule(document: document, trust: .app)
+            standalone = Rules(document: document, trust: .app)
             standalone?.onEmit = { [weak self] in self?.receive($0, $1) }
         }
     }
