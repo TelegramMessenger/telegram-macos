@@ -938,7 +938,6 @@ func flyNewReactions() {
     }
     let messageIds = map(data.messages, m => m.id)
     if messageIds != seenMessageIds {
-        // An insertion can remount a reel while the scroll view moves the older rows.
         playingMessageIds = filter(messageIds, id => indexOf(seenMessageIds, id) < 0)
         seenMessageIds = messageIds
     }
@@ -1875,7 +1874,6 @@ ZStack(alignment: .topLeading) {
         let messageMaximumHeight = caption != nil ? max(0, min(overlayBottom + 35, messageBottom - 54)) : overlayBottom + 35
         ZStack(alignment: .bottom) {
             for flight in loadingFlights key flight.id {
-                // Keep the loader inside the viewport and drawable until the first frame arrives.
                 TintedMedia(name: flight.source).frame(width: reactionFlightSize, height: reactionFlightSize)
                     .offsetY(-30).opacity(0.01).hitThrough().accessibility(role: "none")
                     .onChange { if newValue.event == "load" || newValue.event == "failed" { emit("reactionFrameReady", flight.id, newValue.event) } }
