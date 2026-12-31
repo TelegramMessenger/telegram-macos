@@ -403,7 +403,7 @@ public extension LoomPageView {
         var trigger = presentation.event
         if let frame = buttonFrame ?? position["trailingAnchor"]?.asString.flatMap({ source.pageRect(id: $0) }), let window = source.window as? HandlerWindow {
             let inset = measuredWidth() + LoomMenuSurface.inset - 18 - (buttonFrame == nil ? CGFloat(position["anchorX"]?.asDouble ?? 0) : frame.width)
-            let y = buttonFrame == nil ? frame.minY + CGFloat(position["anchorY"]?.asDouble ?? 0) : glass ? frame.minY : frame.maxY
+            let y = frame.minY + (buttonFrame == nil ? CGFloat(position["anchorY"]?.asDouble ?? 0) : 0)
             let point = CGPoint(x: LoomView.interfaceRightToLeft ? frame.maxX + inset : frame.minX - inset, y: y)
             presenter.anchorRect = window.convertToScreen(source.convert(frame, to: nil))
             presenter.staysAtTrigger = glass
