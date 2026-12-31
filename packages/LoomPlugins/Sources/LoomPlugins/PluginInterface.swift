@@ -918,7 +918,7 @@ public final class LoomPluginInterface {
             case "choose":
                 return !visible.contains { $0.id == args.first?.asString }
             case "file":
-                DispatchQueue.main.async { [weak self] in self?.chooseSignedFile(chosen: { shown?.dismiss() }) }
+                DispatchQueue.main.async { [weak self] in self?.chooseSignedFile(from: shown) }
                 return true
             default:
                 return false
@@ -952,13 +952,14 @@ public final class LoomPluginInterface {
         _ = presentation.view.focusField(id: "query")
     }
 
-    private func chooseSignedFile(chosen: (() -> Void)? = nil) {
+    private func chooseSignedFile(from shown: LoomPluginModalPresentation?) {
         let window: PlatformWindow? = managerWindow?.isVisible == true ? managerWindow : parent
         guard let host = window, !host.hasSheet else { return }
         let request = PlatformOpenPanelRequest(allowedFileExtensions: ["loomplugin"], message: localize("Plugins.SignedFileHelp"))
         Platform.current.filePanels.open(request, host: .sheet(window: host)) { [weak self] result in
-            guard let url = result.value?.first else { return }
-            chosen?(); self?.install(url)
+            guard let self, let url = result.value?.first else { return }
+            if self.interaction === shown { self.cancelInteraction?() }
+            self.install(url)
         }
     }
 
@@ -1209,11 +1210,7 @@ public final class LoomPluginInterface {
             }
             self.finishReviewedInstall(plan, consent: grants, reopened: reopened, toastOnUpdate: true, completion: completion)
         }
-        guard let shown else {
-            runtime.registry.hideReviewIcon(plan.package)
-            return
-        }
-        presentation.attach(shown.view)
+        if let shown { presentation.attach(shown.view) }
     }
 
     private func finishReviewedInstall(_ plan: LoomPluginInstall, consent: Set<String>,
