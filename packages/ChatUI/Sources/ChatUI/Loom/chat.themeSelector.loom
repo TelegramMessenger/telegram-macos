@@ -160,7 +160,10 @@ ChatThemeSelectorPanel {
                     PreviewTile(id: tile.id, tile: tile, selected: tile.id == selection, playing: tile.id == hovered, hideBorder: hideBorder, labels: labels)
                 }
                 if catalog.canLoadMore {
-                    TextButton(title: l10n("Appearance.Settings.ShowMore"), color: "accent", width: 90, height: chatThemePreviewHeight + 10)
+                    let title = l10n("Appearance.Settings.ShowMore")
+                    TextButtonFrame(title: title) {
+                        Label(text: title, role: .body, tone: .accent).lineLimit(2).textAlign(.center).fillWidth().id("loadMoreLabel")
+                    }.justify(.center).frame(width: 90, height: chatThemePreviewHeight + 10).pressOpacity(1)
                         .onTap { emit("scrollEnd") }.id("loadMore")
                 }
             }
