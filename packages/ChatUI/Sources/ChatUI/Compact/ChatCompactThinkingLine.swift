@@ -3,7 +3,8 @@ import ChatCore
 import Foundation
 import LoomUI; import PlatformServices
 import InputDataUI
-import LoomApp; import LoomCore
+import LoomApp
+import LoomCore
 import SwiftSignalKit
 import ChatModeTypes
 

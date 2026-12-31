@@ -3,7 +3,8 @@ import InputView
 import Foundation; import InputTextView
 import InputDataUI
 import PlatformServices
-import LoomApp; import LoomCore
+import LoomApp
+import LoomCore
 import Strings
 import LoomNavigation; import LoomUI; import TelegramTheme
 import TelegramCore

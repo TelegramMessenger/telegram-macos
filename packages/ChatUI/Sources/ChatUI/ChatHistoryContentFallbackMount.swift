@@ -3,7 +3,8 @@ import PlatformServices
 import HostedRows
 import InputDataUI
 import InputTextView
-import LoomApp; import LoomCore
+import LoomApp
+import LoomCore
 import LoomUI
 import Strings
 import SwiftSignalKit
@@ -133,8 +134,7 @@ final class ChatHistoryContentFallbackMount {
     }
 
     func update(item: ChatHistoryContentFallbackItem, size: CGSize) {
-        let itemChanged = item !== self.item
-        if itemChanged {
+        if item !== self.item {
             self.item = item
             menuRevision += 1
             menu.set(nil)
@@ -214,15 +214,11 @@ final class ChatHistoryContentFallbackMount {
 
     private static let suppressDefaultCopy: LoomTextCopier = { _ in true }
 
-    private static func plainParagraph(_ value: ChatTextValue) -> LoomCoreTextBackend.Label {
-        LoomCoreTextBackend.Label(value.string, font: .normal(.text))
-    }
-
     private func configureRootPresentation(copy: @escaping LoomAttributedTextCopier) {
         let rendersText = view.element(id: Slot.body.inkID) != nil
         view.acceptsFocus = rendersText
         view.routesKeys = rendersText
-        view.nativeParagraphText = rendersText && !selecting ? texts[.body].map { Self.plainParagraph($0.label.value) } : nil
+        view.nativeParagraphText = rendersText && !selecting ? texts[.body].map { LoomCoreTextBackend.Label($0.label.value.string, font: .normal(.text)) } : nil
         view.copyAttributedText = copy
         view.copyText = Self.suppressDefaultCopy
         if publishedTrust != screen.trust {
@@ -266,7 +262,7 @@ final class ChatHistoryContentFallbackMount {
             return
         }
         control.updateTheme(view.theme)
-        canvas.nativeParagraphText = selecting ? nil : Self.plainParagraph(text.label.value)
+        canvas.nativeParagraphText = selecting ? nil : LoomCoreTextBackend.Label(text.label.value.string, font: .normal(.text))
         control.publish(.record([
             "name": .string(slot.rawValue), "frame": box(CGRect(origin: .zero, size: text.frame.size)),
             "origin": box(text.frame), "spans": spans[slot] ?? .null, "hover": .list(hoverRegions)

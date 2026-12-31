@@ -1,5 +1,6 @@
 import Colors; import FoundationUtils; import PlatformServices
-import LoomApp; import LoomCore
+import LoomApp
+import LoomCore
 import LoomUI
 import ColorPalette
 import Localization
@@ -931,7 +932,7 @@ extension ChatInputTextView {
         switch runtime.run("routeKey", keys, reading: "route")?.asString {
         case "enter":
             guard !delegate.inputViewProcessEnter(event), !handleBulletListContinuation() else { return true }
-            let quote = quoteToContinueOnNewLine()
+            let quote = EditableQuoteContinuationPresentation.continuingQuote(in: customTextStorage, selection: textView.selectedRange())
             quoteContinuation = nil
             insertNewline()
             quoteContinuation = quote.map { (location: self.textView.selectedRange().location, quote: $0) }
@@ -956,10 +957,6 @@ extension ChatInputTextView {
         let paragraph = text.paragraphRange(for: before)
         guard let target = runtime.run("normalizeCaret", [.int(before.location), .int(after.location), .int(paragraph.location), .int(NSMaxRange(paragraph))], reading: "caret")?.asInt, target >= 0, target <= text.length else { return }
         self.textView.setSelectedRange(NSRange(location: target, length: 0))
-    }
-
-    private func quoteToContinueOnNewLine() -> TextInputTextQuoteAttribute? {
-        EditableQuoteContinuationPresentation.continuingQuote(in: customTextStorage, selection: self.textView.selectedRange())
     }
 
     public var allowsInputContextChanges: Bool { !isReplacingContent }
