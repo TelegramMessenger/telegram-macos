@@ -14,7 +14,7 @@ final class WalletHomeLoomMedia {
     let cardSession: WalletCardSession
     private let transferControl: (String, any LoomMediaSlot) -> LoomNativeControl?
 
-    init(context: any AccountContextProtocol, stage: WalletCollectablesStage, host: @escaping () -> LoomView?, transferControl: @escaping (String, any LoomMediaSlot) -> LoomNativeControl?, receive: @escaping (LoomModalSource) -> Void, openCollectible: @escaping (WalletContext.Collectible, String) -> Void) {
+    init(context: any AccountContextProtocol, stage: WalletCollectablesStage, host: @escaping () -> (any LoomPageView)?, transferControl: @escaping (String, any LoomMediaSlot) -> LoomNativeControl?, receive: @escaping (LoomModalSource) -> Void, openCollectible: @escaping (WalletContext.Collectible, String) -> Void) {
         self.context = context
         self.transferControl = transferControl
         cardSession = WalletCardSession()
