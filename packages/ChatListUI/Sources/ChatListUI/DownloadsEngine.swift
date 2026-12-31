@@ -11,17 +11,13 @@ import SwiftSignalKit
 import TelegramCore
 
 extension TelegramEngine {
-    func recentDownloadSnapshot() -> Signal<[RenderedRecentDownloadItem], NoError> {
-        recentDownloadItems(postbox: account.postbox)
-    }
-
     func downloadMessages(_ ids: Set<EngineMessage.Id>) -> Signal<[EngineMessage.Id: EngineMessage], NoError> {
         guard !ids.isEmpty else { return .single([:]) }
         return data.subscribe(EngineDataMap(ids.map(TelegramEngine.EngineData.Item.Messages.Message.init(id:)))) |> map { $0.compactMapValues { $0 } }
     }
 
     func recentDownloadMessages() -> Signal<[EngineRawMessage], NoError> {
-        recentDownloadSnapshot() |> map { $0.compactMap { $0.message.selectDownloadMedia(resourceId: EngineRawMediaResourceId($0.resourceId)) } }
+        resources.recentDownloadItems() |> map { $0.compactMap { $0.message.selectDownloadMedia(resourceId: EngineRawMediaResourceId($0.resourceId)) } }
     }
 
     func activeDownloadMessages(_ entries: [FetchManagerEntrySummary]) -> Signal<[EngineRawMessage], NoError> {
@@ -33,14 +29,6 @@ extension TelegramEngine {
         return data.get(EngineDataMap(messageEntries.map { TelegramEngine.EngineData.Item.Messages.Message(id: $0.id) })) |> map { messages in
             messageEntries.compactMap { (messages[$0.id] ?? nil)?._asMessage().selectDownloadMedia(resourceId: $0.resourceId) }
         }
-    }
-
-    func markRecentDownloadsSeen() -> Signal<Never, NoError> {
-        markAllRecentDownloadItemsAsSeen(postbox: account.postbox)
-    }
-
-    func clearRecentDownloads() -> Signal<Never, NoError> {
-        clearRecentDownloadList(postbox: account.postbox)
     }
 
     func removeDownloadedFile(_ file: TelegramMediaFile) -> Signal<Float, NoError> {
@@ -126,7 +114,7 @@ public final class DownloadResources: LoomBoundLibrary, LoomPageBackend, Message
         let context = permissionContext
         switch request.fields {
         case .clearDownloads:
-            _ = context.engine.clearRecentDownloads().start()
+            _ = context.engine.resources.clearRecentDownloadList().start()
         case .deleteDownload(let id):
             guard let message = messages[id], let file = message.file else { return true }
             messageMediaFileCancelInteractiveFetch(context: context, messageId: message.id, file: file)
@@ -166,7 +154,7 @@ public final class DownloadResources: LoomBoundLibrary, LoomPageBackend, Message
             }
         }
         images.update(thumbs)
-        _ = permissionContext.engine.markRecentDownloadsSeen().start()
+        _ = permissionContext.engine.resources.markAllRecentDownloadItemsAsSeen().start()
     }
 
     func present(_ command: String, id: String, screen: LoomScreenController) {
