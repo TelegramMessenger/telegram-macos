@@ -22,15 +22,17 @@ pub(crate) mod style {
 pub(crate) enum Directive {
     Open(Tag),
     Close(Tag),
-    Break,
+    Break(usize),
 }
 
 impl Directive {
     pub(crate) fn read(text: &str) -> Option<Self> {
         let text = lowercase(text.trim_matches(is_blank));
         let name = text.strip_prefix('<')?.strip_suffix('>')?;
-        if matches!(name, "br" | "br/" | "br /") {
-            return Some(Self::Break);
+        if let Some(count) =
+            name.split("><").try_fold(0, |count, tag| matches!(tag, "br" | "br/" | "br /").then_some(count + 1))
+        {
+            return Some(Self::Break(count));
         }
         let (name, is_closed) = name.strip_prefix('/').map_or((name, false), |name| (name, true));
         let tag = match name {
@@ -89,9 +91,10 @@ impl<'a> Line<'a> {
                 let is_after_a_break = std::mem::take(&mut self.is_after_a_break);
                 return Some(is_after_a_break && run.style & style::SOFT_BREAK != 0 && text == " ");
             }
-            Some(Directive::Break) => {
+            Some(Directive::Break(count)) => {
                 self.is_after_a_break = true;
-                self.push(Piece { tags: self.tags.clone(), ..Piece::plain("\n") }, None);
+                let breaks = if count == 1 { Cow::Borrowed("\n") } else { Cow::Owned("\n".repeat(count)) };
+                self.push(Piece { tags: self.tags.clone(), ..Piece::plain(breaks) }, None);
             }
             Some(Directive::Open(tag)) => self.tags.push(tag),
             Some(Directive::Close(tag)) => {
