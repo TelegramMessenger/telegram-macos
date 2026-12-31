@@ -1,6 +1,6 @@
 import AppKit
 import LoomCompiler
-import LoomCore
+import LoomApp
 import LoomTelegram
 @testable import LoomUI
 import TelegramMedia

@@ -1,5 +1,5 @@
 import AppAnalytics; import ChatModeTypes; import Foundation
-import InputDataUI; import LoomCore; import PlatformServices; import FoundationUtils; import LoomSignalBridge
+import LoomApp; import InputDataUI; import PlatformServices; import FoundationUtils; import LoomSignalBridge
 import LoomTelegramAPI; import LoomUI; import MediaRecorder; import SwiftSignalKit; import TelegramMedia
 import TelegramMediaImages
 

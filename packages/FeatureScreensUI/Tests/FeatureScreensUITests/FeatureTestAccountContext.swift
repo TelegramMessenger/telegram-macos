@@ -1,5 +1,5 @@
 @_spi(Testing) import AccountTestSupport
-import LoomUI
+import InputDataUI; import LoomApp
 import PlatformServices
 import SwiftSignalKit
 import TelegramContext

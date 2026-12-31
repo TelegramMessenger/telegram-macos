@@ -1,8 +1,7 @@
 import Foundation
 import InputDataUI
 import LoomCompiler
-import LoomCore
-import LoomUI
+import LoomApp
 import PlatformServices
 import XCTest
 @testable import FeatureScreensUI

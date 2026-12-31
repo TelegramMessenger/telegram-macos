@@ -1,9 +1,8 @@
 import FeatureNavigation
 import AppAnalytics
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomTelegram
-import LoomUI
 import PlatformServices
 import TelegramContext
 import XCTest

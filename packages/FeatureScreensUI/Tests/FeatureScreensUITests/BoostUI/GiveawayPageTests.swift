@@ -1,6 +1,6 @@
 import AccountTestSupport
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import NetworkPrimitives
 import SwiftSignalKit

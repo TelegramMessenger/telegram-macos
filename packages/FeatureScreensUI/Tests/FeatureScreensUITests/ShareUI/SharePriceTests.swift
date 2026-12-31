@@ -5,7 +5,6 @@ import HiddenChats
 import InputDataUI
 import LoomApp
 import LoomTelegramAPI
-import LoomUI
 import SwiftSignalKit
 import TelegramContext
 @_spi(Testing) import TelegramCore
