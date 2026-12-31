@@ -418,6 +418,10 @@ def build_swift(out, revision):
         if path.endswith("/MTFont.swift"):
             text = replaced(text, "fontBundle.url(forResource:", "resource(named:")
             text = replaced(text, "Bundle.module", "Bundle.main")
+        if path.endswith("/MTMathAtomFactory.swift"):
+            text = replaced(text, 'case "\\u{0410}"..."\\u{044F}":',
+                            'case _ where ["Α"..."Ρ", "Σ"..."Ω", "α"..."ω"].contains { $0.contains(ch.unicodeScalars.first!) } && ch.unicodeScalars.count == 1:\n'
+                            '                return MTMathAtom(type: .variable, value: chStr)\n            case "\\u{0410}"..."\\u{044F}":')
         if path.endswith("/MTTypesetter.swift"):
             text = replaced(text, "if case .vector = accent.kind, metrics.advance == 0,",
                             "if needsAdvance, metrics.advance == 0,")
