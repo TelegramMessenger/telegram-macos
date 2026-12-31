@@ -18,20 +18,35 @@ test "switching the bubbles redraws the chat in the chosen style" {
     expectCall("ui.publish", args: [shownChat()], count: 1)
 }
 
+test "theme loading shows progress and keeps Close and Share available" {
+    scenario("loading")
+    expect(element("themeLoading").visible && element("themeLoading").frame.height == 350)
+    expect(!element("apply").exists && !element("bubbles").exists)
+    expect(element("close").visible && element("share").visible)
+}
+
+test "a ready preview shows Set and Bubbles without the spinner" {
+    expect(!element("themeLoading").exists)
+    expect(element("apply").visible && element("bubbles").visible)
+    tap("apply")
+    expectCall("account.applyThemePreview", args: [true], count: 1)
+}
+
 test "theme loading ignores Apply and a prepared theme uses the new preview and applies" {
-    set(preview: ["prepared": false, "finished": false, "imagePrefix": "theme:"])
-    expect(previewStatus() == "loading" && previewImageName("list") == "theme:list:0")
+    scenario("loading")
+    expect(previewStatus(preview) == "loading" && previewImageName("list") == "theme:list:0")
     handle("apply")
     expectCall("account.applyThemePreview", count: 0)
-    set(preview: [...preview, "prepared": true])
-    expect(previewStatus() == "ready" && previewImageName("bubbles") == "theme:bubbles:1")
+    set(preview: [...preview, "prepared": true, "finished": true])
+    expect(previewStatus(preview) == "ready" && previewImageName("bubbles") == "theme:bubbles:1")
     handle("apply")
     expectCall("account.applyThemePreview", args: [true], count: 1)
 }
 
 test "a completed load without a theme closes the preview with an error" {
-    set(preview: ["prepared": false, "finished": true])
-    expect(previewStatus() == "failed" && previewRevision() == 0)
+    scenario("failed")
+    expect(previewStatus(preview) == "failed" && previewRevision() == 0)
+    expect(!element("themeLoading").exists && !element("apply").exists)
     handle("change", args: ["preview"])
     expectCall("ui.done", count: 1)
     expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
