@@ -229,7 +229,6 @@ dependencies = [
  "safer-ffi",
  "sha1",
  "sha2",
- "windows",
  "x509-cert",
  "zeroize",
 ]
