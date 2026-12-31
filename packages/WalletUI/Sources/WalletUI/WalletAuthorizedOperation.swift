@@ -2,11 +2,11 @@ import TelegramContext
 import TelegramUtils
 import InputDataUI
 import Foundation
-import LoomUI; import PlatformServices
+import LoomApp
+import PlatformServices
 import SwiftSignalKit
 import WalletContext
 import WalletRules
-import LoomCore
 
 @available(macOS 10.15, *)
 func walletErrorFields(_ error: WalletContext.WalletError) -> [String: Value] {

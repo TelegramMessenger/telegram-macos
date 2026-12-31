@@ -308,7 +308,7 @@ public enum TelegramLoomPlugins {
     }
 
     private static func overlayScreenId(_ controller: LoomScreenController) -> String? {
-        if controller.screenId == "audio.profileplayer", controller.loomView?.runtime.value(of: "chatQueue") == .bool(true) {
+        if controller.screenId == "audio.profileplayer", controller.slotValue("chatQueue") == .bool(true) {
             return "audio.playerlist"
         }
         return controller.screenId

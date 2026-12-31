@@ -60,7 +60,7 @@ public final class MediaDecodeVideoMedia: PlatformVideoMedia {
         }
         return MediaDecodeWait.value {
             self.client.open(input: input, size: size, identity: identity, audio: false, hardware: false, prefetchVideo: true, completion: $0)
-        }.map(MediaDecodeCursor.init)
+        }.map { MediaDecodeCursor($0) }
     }
 }
 

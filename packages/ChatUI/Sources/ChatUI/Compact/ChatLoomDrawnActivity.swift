@@ -1,7 +1,6 @@
 import InputDataUI; import PlatformServices
 import Colors
 import LoomCore; import TelegramTheme
-import LoomUI
 import Foundation
 import ChatCore
 import ChatModeTypes
@@ -118,7 +117,7 @@ struct ChatLoomDrawnActivityHeader {
         for index in 0 ..< ns.length {
             let symbol = ns.substring(with: NSMakeRange(index, 1))
             symbols.append(symbol)
-            let layout = TelegramTextLayout(LoomCoreTextBackend.Label(symbol, font: font, color: color.cgColor), width: remaining, lineLimit: 1, alignment: .center)
+            let layout = TelegramTextLayout(symbol, font: font, color: color.cgColor, width: remaining, lineLimit: 1, alignment: .center)
             var w = layout.layoutSize.width
             if Int(symbol) != nil {
                 w = max(w, numeroSize)
@@ -128,7 +127,7 @@ struct ChatLoomDrawnActivityHeader {
             fallbackSize.height = max(fallbackSize.height, layout.layoutSize.height)
             layouts.append(layout)
         }
-        let full = TelegramTextLayout(LoomCoreTextBackend.Label(symbols.joined(), font: font, color: color.cgColor), width: .greatestFiniteMagnitude, lineLimit: 1)
+        let full = TelegramTextLayout(symbols.joined(), font: font, color: color.cgColor, lineLimit: 1)
         subtitleLayouts = layouts
         if !full.lines.isEmpty {
             subtitleSize = NSMakeSize(full.size.width, max(fallbackSize.height, full.size.height))
@@ -162,7 +161,7 @@ extension ChatLoomDrawnCard {
 
     static func activityCounterOffsets(_ layouts: [TelegramTextLayout], color: PlatformColor) -> [CGFloat]? {
         let segments = layouts.map { $0.value.string }
-        let full = TelegramTextLayout(LoomCoreTextBackend.Label(segments.joined(), font: .normal(.short), color: color.cgColor), width: .greatestFiniteMagnitude, lineLimit: 1)
+        let full = TelegramTextLayout(segments.joined(), font: .normal(.short), color: color.cgColor, lineLimit: 1)
         guard let line = full.lines.first else { return nil }
         var index = 0
         return segments.map { segment in

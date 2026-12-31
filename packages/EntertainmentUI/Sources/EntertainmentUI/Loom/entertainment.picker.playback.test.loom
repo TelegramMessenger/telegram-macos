@@ -47,20 +47,14 @@ test "topic and background modes pool still players regardless of emoji Lite Mod
     expect(emojiPlaybackVariants[0].standard == "first" && emojiPlaybackVariants[0].category == "last")
 }
 
-test "offscreen emoji releases a carried player and pauses the available layer" {
+test "offscreen emoji drops the carried frame and pauses the destination" {
     handle("loadEmojiPlayback", args: ["reactions"])
-    expect(emojiPlaybackVariants[0].visibility[0] == ["release": true, "resume": false, "layers": [false, false, nil]])
+    expect(emojiPlaybackVariants[0].visibility[0] == ["release": true, "resume": false, "playable": false])
     expect(emojiPlaybackVariants[1].visibility[0] == emojiPlaybackVariants[0].visibility[0])
 }
 
-test "visible emoji keeps the external player and pauses only a carried inline layer under Lite Mode" {
+test "a visible emoji resumes after the carried frame arrives when animation is enabled" {
     handle("loadEmojiPlayback", args: ["reactions"])
-    expect(emojiPlaybackVariants[0].visibility[1] == ["release": false, "resume": true, "layers": [true, true, nil]])
-    expect(emojiPlaybackVariants[1].visibility[1] == ["release": false, "resume": false, "layers": [true, false, nil]])
-}
-
-test "a carried player hands off after failure stop or finish" {
-    handle("loadEmojiPlayback", args: ["reactions"])
-    expect(emojiPlaybackVariants[0].settled == ["failed", "stopped", "finished"])
-    expect(emojiPlaybackVariants[1].settled == emojiPlaybackVariants[0].settled)
+    expect(emojiPlaybackVariants[0].visibility[1] == ["release": false, "resume": true, "playable": true])
+    expect(emojiPlaybackVariants[1].visibility[1] == ["release": false, "resume": false, "playable": true])
 }

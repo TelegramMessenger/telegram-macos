@@ -41,7 +41,7 @@ final class ForumTopicSession: LoomBoundLibrary, LoomPageBackend {
                 let file = sticker.file._parse()
                 let resource = file.resource as? ForumTopicIconResource
                 let fileId = String(file.fileId.id)
-                let origin = fromRect.flatMap { self.screen?.loomView?.convert($0, from: nil) }
+                let origin = fromRect.flatMap { self.screen?.platformView?.convert($0, from: nil) }
                 self.pickedFile = file
                 self.onPick?(Pick(kind: resource == nil ? "emoji" : "letter", fileId: resource == nil ? fileId : "", effectId: fileId,
                                   title: resource?.title ?? "", color: resource?.iconColor ?? 0, isPremiumEmoji: resource == nil && sticker.file.isPremiumEmoji,
@@ -131,10 +131,10 @@ final class ForumTopicSession: LoomBoundLibrary, LoomPageBackend {
     }
 
     private func play(_ fileId: Int64, size: CGSize) {
-        guard let view = screen?.loomView, let icon = view.element(id: "topicIcon"), let window = view.window as? PlatformWindow,
+        guard let view = screen?.platformView, let icon = view.pageRect(id: "topicIcon"), let window = view.window as? PlatformWindow,
               size.width > 0, size.height > 0, size.width <= window.frame.width, size.height <= window.frame.height else { return }
         Platform.current.haptics.perform(.levelChange, performanceTime: .default)
-        FeatureSceneEffectsHooks.playReaction(fileId, size: size, over: view.convert(view.rect(of: icon), to: nil), in: window, context: context)
+        FeatureSceneEffectsHooks.playReaction(fileId, size: size, over: view.convert(icon, to: nil), in: window, context: context)
     }
 }
 

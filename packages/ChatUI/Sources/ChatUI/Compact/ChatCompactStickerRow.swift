@@ -157,14 +157,14 @@ class ChatCompactStickerLocationRow: ChatHistoryMessageItem, ChatCompactMediaChr
         self.statusLook = look
         let time = Date(timeIntervalSince1970: TimeInterval(data.message.timestamp) - context.timeDifference)
         let dateString = ChatCompactChrome.stampTime(data.message, interaction: interaction, date: time, sticker: true)
-        let date = TelegramTextLayout(LoomCoreTextBackend.Label(dateString, font: look.font, color: look.ink.cgColor), lineLimit: 1)
+        let date = TelegramTextLayout(dateString, font: look.font, color: look.ink.cgColor, lineLimit: 1)
         self.date = date
         let state = ChatCompactChrome.Delivery.state([data.message], updating: false)
         self.sending = state.sending
         self.isFailed = state.failed
         let marked = !(incoming || interaction.isLogInteraction || state.sending || state.failed)
         if let dice = data.message.media.first as? TelegramMediaDice, let amount = dice.tonAmount, amount > 0 {
-            self.stake = TelegramTextLayout(LoomCoreTextBackend.Label(String(format: "%.2f", locale: SystemLanguage.formats, Double(amount) / 1_000_000_000), font: look.font, color: look.ink.cgColor), lineLimit: 1)
+            self.stake = TelegramTextLayout(String(format: "%.2f", locale: SystemLanguage.formats, Double(amount) / 1_000_000_000), font: look.font, color: look.ink.cgColor, lineLimit: 1)
         } else {
             self.stake = nil
         }

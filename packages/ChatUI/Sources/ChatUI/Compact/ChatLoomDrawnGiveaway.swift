@@ -1,9 +1,8 @@
 import PlatformServices
 import Colors
 import InlineText
-import LoomUI
 import Foundation; import InputTextView
-import LoomCore
+import LoomApp
 import TelegramCore
 
 extension ChatLoomDrawnGiveaway {
@@ -24,7 +23,7 @@ extension ChatLoomDrawnGiveaway {
             self.scale = scale
             self.fill = fill
             self.around = around
-            label = TelegramTextLayout(LoomCoreTextBackend.Label(text, font: .avatar(.small), color: under.cgColor), lineLimit: 1, truncation: .middle)
+            label = TelegramTextLayout(text, font: .avatar(.small), color: under.cgColor, lineLimit: 1, truncation: .middle)
         }
 
         func place(at origin: CGPoint, in chrome: inout ChatLoomDrawnChrome) -> Bool {

@@ -9,7 +9,7 @@ import TelegramContext
 import TelegramUtils
 import InputDataUI
 import TelegramMedia
-import LoomCore
+import LoomApp
 import LoomTelegram
 import LoomTelegramAPI
 import PlatformServices

@@ -50,6 +50,43 @@ impl Table {
         if bound > cells.len() {
             return None;
         }
+        let cut = Self::place_spans(row_lengths, cells, bound, bound)?;
+        if cut.columns <= bound || cells.iter().all(|c| c.colspan.max(1) as usize <= bound) {
+            return Some(cut);
+        }
+        let mut whole = Self::place_spans(row_lengths, cells, bound, bound.max(1000))?;
+        let starts = whole.column_starts();
+        let packed = |column| starts.partition_point(|&start| start < column);
+        for cell in &mut whole.cells {
+            cell.columns = packed(cell.columns.start)..packed(cell.columns.end);
+        }
+        whole.columns = starts.len();
+        let mut until = vec![0; whole.columns];
+        let overlap = whole.cells.iter().any(|p| {
+            until[p.columns.clone()].iter_mut().any(|end| std::mem::replace(end, p.rows.end) > p.rows.start)
+        });
+        let mut edges = cut.column_starts();
+        edges.push(cut.columns);
+        let same = edges.len() == whole.columns + 1
+            && whole.cells.iter().zip(&cut.cells).all(|(whole, cut)| {
+                cut.columns == (edges[whole.columns.start]..edges[whole.columns.end])
+            });
+        Some(if same || overlap { cut } else { whole })
+    }
+
+    fn column_starts(&self) -> Vec<usize> {
+        let mut starts: Vec<_> = self.cells.iter().map(|p| p.columns.start).collect();
+        starts.sort_unstable();
+        starts.dedup();
+        starts
+    }
+
+    fn place_spans(
+        row_lengths: &[usize],
+        cells: &[Cell],
+        bound: usize,
+        longest_span: usize,
+    ) -> Option<Self> {
         let mut covered = Vec::new();
         let mut sparse = HashMap::new();
         let mut covered_until = 0;
@@ -80,7 +117,7 @@ impl Table {
                     }
                     column = next;
                 }
-                let width = (cell.colspan.max(1) as usize).min(bound);
+                let width = (cell.colspan.max(1) as usize).min(longest_span);
                 let height = (cell.rowspan.max(1) as usize).min(row_lengths.len() - row);
                 let next = column.checked_add(width)?;
                 if height > 1 {

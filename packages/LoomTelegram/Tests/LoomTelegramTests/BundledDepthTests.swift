@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import LoomCore
+import LoomApp
 import LoomCompiler
 import LoomTelegram
 

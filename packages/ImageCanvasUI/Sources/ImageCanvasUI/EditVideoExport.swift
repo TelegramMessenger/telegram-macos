@@ -253,7 +253,7 @@ enum EditVideoExport {
             let exposedBody = Atomic<Bool>(value: false)
             let result: Signal<URL?, NoError>
             if useStreamingWriter, spec.needsRender {
-                result = streamingReencode(spec, fileGrowth: { path, size, headerSize in
+                result = streamingReencode(spec, isCancelled: { cancelled.with { $0 } }, fileGrowth: { path, size, headerSize in
                     if size > PendingVideoRenderEvent.minimumStreamingSize {
                         _ = exposedBody.swap(true)
                     }
@@ -356,7 +356,7 @@ enum EditVideoExport {
         }
     }
 
-    static func streamingReencode(_ spec: EditVideoRenderSpec, fileGrowth: @escaping (String, Int64, Int64) -> Void) -> Signal<URL?, NoError> {
+    static func streamingReencode(_ spec: EditVideoRenderSpec, isCancelled: @escaping () -> Bool = { false }, fileGrowth: @escaping (String, Int64, Int64) -> Void) -> Signal<URL?, NoError> {
         return Signal { subscriber in
             let url = URL(fileURLWithPath: NSTemporaryDirectory() + "edited_video_stream_\(Int64.random(in: 0 ... Int64.max)).mp4")
             let stopped = Atomic<Bool>(value: false)
@@ -374,7 +374,7 @@ enum EditVideoExport {
             }
             let configuration = EditVideoStreamingConfiguration(
                 videoBitRate: format.quality.videoBitrate, audioBitRate: format.quality.audioBitrate, audioChannels: format.quality.audioChannels,
-                dimensions: format.outputSize, frameRate: reader.frameRate
+                dimensions: format.outputSize, frameRate: reader.frameRate, cancellation: PlatformMovieCancellation(isCancelled)
             )
             let writer = EditVideoStreamingWriter(expectedDuration: composition.duration)
             writer.setup(configuration: configuration, outputPath: url.path)
