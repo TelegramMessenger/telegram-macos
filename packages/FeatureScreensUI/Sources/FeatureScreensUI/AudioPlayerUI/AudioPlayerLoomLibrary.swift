@@ -1,8 +1,7 @@
 import InAppSettings
 import Foundation; import InputDataUI
-import LoomCore
+import LoomApp
 import LoomTelegram
-import LoomUI
 import PlatformServices
 import SwiftSignalKit
 import TelegramContext
