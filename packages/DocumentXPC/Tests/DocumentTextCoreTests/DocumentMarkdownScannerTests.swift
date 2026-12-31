@@ -1,10 +1,17 @@
 import DocumentRecords
 @testable import DocumentTextCore
+import TelegramRust
 import XCTest
 
 final class DocumentMarkdownScannerTests: XCTestCase {
+    func testLockdownAnswerOverTheByteLimitIsNotCopied() {
+        let text = Array("[a](".utf8)
+        XCTAssertNil(DocumentLockdownMarkdown.bytes(telegram_document_text_inline(17, text, text.count), maximum: text.count - 1))
+        XCTAssertEqual(DocumentLockdownMarkdown.bytes(telegram_document_text_inline(17, text, text.count), maximum: text.count)?.count, text.count)
+    }
+
     func testEveryResultIsTheSameAsBefore() throws {
-        let patterns = [try XCTUnwrap(DocumentLockdownMarkdown.imageRegex), try XCTUnwrap(DocumentLockdownMarkdown.linkRegex)]
+        let patterns = [Former.imageRegex, Former.linkRegex]
         var random = SeededGenerator(state: 2994)
         var positive: [String: Int] = [:]
         func compare<T: Equatable>(_ name: String, _ text: String, _ new: T, _ old: T, isPositive: Bool) {
@@ -16,9 +23,10 @@ final class DocumentMarkdownScannerTests: XCTestCase {
             compare("formula", text, DocumentMarkdownScanner.hasFormula(Array(text.utf16)), hasFormula, isPositive: hasFormula)
             let isTable = !Former.ranges(Former.table, text).isEmpty
             compare("table", text, !Former.ranges(DocumentInlineMarkdownParser.tableSeparator, text).isEmpty, isTable, isPositive: isTable)
+            guard let masked = DocumentMarkdownScanner.maskingUnclosedLinks(text) else { return XCTFail(text.debugDescription) }
             for pattern in patterns {
                 let links = Former.ranges(pattern, text)
-                compare("links", text, Former.ranges(pattern, DocumentLockdownMarkdown.maskingUnclosedLinks(text)), links, isPositive: !links.isEmpty)
+                compare("links", text, Former.ranges(pattern, masked), links, isPositive: !links.isEmpty)
             }
         }
         var shared = [" ", "\t", "\n", "\r", "\r\n", "a", "1", "x^2", "\\", "`", "é", "\u{301}", "\u{FE0F}", "\u{A0}", "\u{2028}", "\u{2029}", "\u{85}", "👨‍👩‍👧", "🙂", "٣", "ß", "\u{0}"]
@@ -60,7 +68,7 @@ final class DocumentMarkdownScannerTests: XCTestCase {
             units("formula", part) { _ = DocumentMarkdownScanner.hasFormula($0) }
         }
         for part in ["[a](", "[a](b", "[a](<", "[a](()", "[a](\\>", "[a](b \"", "](", "[a](b\\)", " "] {
-            units("links", part, prefix: "[a](") { _ = DocumentMarkdownScanner.unclosedLinks($0) }
+            units("links", part, prefix: "[a](") { XCTAssertNotNil(DocumentMarkdownScanner.maskingUnclosedLinks(String(decoding: $0, as: UTF16.self))) }
         }
     }
 
@@ -108,11 +116,21 @@ final class DocumentMarkdownScannerTests: XCTestCase {
         XCTAssertLessThan(callbacks(DocumentInlineMarkdownParser.tableSeparator) * 20, callbacks(Former.table))
     }
 
-    func testOnlyLinksThatCannotCloseAreMarked() {
-        for (text, marked) in [("[a](b [c](d)", [3]), ("[a](b [c](d", [3, 9]), ("[a](b(c(d(e", [3]), ("[a](b)", []), ("[a](\\)", []), ("[a](b \"c\")", []), ("[a](b \"c)", [3]), ("[a](<b>)", []), ("[a](<b>c", [3]), ("a(b", []), ("[a](\\(\\(\\(\\>b)", []), ("[a](((\\>b)", []), ("[a]((((\\>b)", [3])] as [(String, [Int])] {
-            XCTAssertEqual(DocumentMarkdownScanner.unclosedLinks(Array(text.utf16)).reversed(), marked, text)
+    func testOnlyLinksThatCannotCloseAreMarked() throws {
+        func markedIndices(_ text: String) throws -> [Int] {
+            let masked = try XCTUnwrap(DocumentMarkdownScanner.maskingUnclosedLinks(text))
+            XCTAssertEqual(masked.utf16.count, text.utf16.count)
+            return zip(text.utf16, masked.utf16).enumerated().compactMap { index, pair in
+                guard pair.0 != pair.1 else { return nil }
+                XCTAssertEqual(pair.0, 40)
+                XCTAssertEqual(pair.1, 120)
+                return index
+            }
         }
-        XCTAssertEqual(DocumentMarkdownScanner.unclosedLinks(Array(String(repeating: "[a](", count: 1000).utf16)).count, 1000)
+        for (text, marked) in [("[a](b [c](d)", [3]), ("[a](b [c](d", [3, 9]), ("[a](b(c(d(e", [3]), ("[a](b)", []), ("[a](\\)", []), ("[a](b \"c\")", []), ("[a](b \"c)", [3]), ("[a](<b>)", []), ("[a](<b>c", [3]), ("a(b", []), ("[a](\\(\\(\\(\\>b)", []), ("[a](((\\>b)", []), ("[a]((((\\>b)", [3])] as [(String, [Int])] {
+            XCTAssertEqual(try markedIndices(text), marked, text)
+        }
+        XCTAssertEqual(try markedIndices(String(repeating: "[a](", count: 1000)).count, 1000)
     }
 
     func testChatLinkThatMayStillCloseWaitsWhileTextArrives() throws {
@@ -196,6 +214,14 @@ private struct Counted<Element>: RandomAccessCollection {
 }
 
 private enum Former {
+    private static let target: String = {
+        let plain = #"(?>[^()\\\s>]+)|\\\S"#
+        let nested = #"\((?:\#(plain)|\((?:\#(plain)){0,99}\)){0,99}\)"#
+        return #"\(\s*<?((?:\#(plain)|\#(nested)){1,99}|[^)\s>]+)>?(?:\s+"[^"]*")?\s*\)"#
+    }()
+    private static let code = #"|((?<![^\n])[ \t]*```(?:[\s\S]*?```|[\s\S]*)|```[\s\S]*?```|`[^`\n]+`)"#
+    static let imageRegex = try! NSRegularExpression(pattern: #"!\[([^\[\]]*)\]"# + target + code, options: [.caseInsensitive])
+    static let linkRegex = try! NSRegularExpression(pattern: #"(?<!!)\[([^\[\]]+)\]"# + target + code, options: [.caseInsensitive])
     static let table = try! NSRegularExpression(pattern: #"^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$"#)
     static let parenthesis = try! NSRegularExpression(pattern: #"(?<!\\)\\\(.+?\\\)"#)
     static let dollar = try! NSRegularExpression(pattern: #"(?<![\\$])\$(?=\S)[^$]*?(?:\\[A-Za-z]+|[\^_{}])[^$]*?(?<=\S)\$(?!\$)"#)

@@ -311,11 +311,11 @@ public class GalleryViewer {
         controller?.images = controls.avatars
         self.controlsController = controller
         controller?.onEvent = { [weak pager] name, args in
-            if name == "captionBar" { [pager?.captionPanel?.view, pager?.navigation?.loomView].forEach { _ = $0?.handle("controlsChanged", args) } }
+            if name == "captionBar" { _ = (pager?.captionPanel?.view.handle("controlsChanged", args), pager?.navigation?.handle("controlsChanged", args)) }
         }
         controller?.loadViewIfNeeded(NSMakeRect(0, 0, window.frame.width, chrome.height))
         if let controller { controls.attach(controller) }
-        pager.controlsDocument = controller?.loomView
+        pager.controlsDocument = controller
         (controller?.view as? LoomHostView)?.isEventLess = true
 
         chrome.install(in: pager.view)

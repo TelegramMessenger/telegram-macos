@@ -25,6 +25,18 @@ test "the place of the animated topic icon is there only while a topic shows one
     expect(!element("topic-0").exists)
 }
 
+test "a topic icon plays twice and returns to its first frame" {
+    scenario("topic")
+    expect(element("topic-0").frame.width == 30)
+    expect(element("topic-0").frame.height == 30)
+    expect(titleTopicSource("first-topic", false) == "frames:first-topic:once:count=2:end=first:rate=30:tint")
+    expect(titleTopicSource("next-topic", false) == "frames:next-topic:once:count=2:end=first:rate=30:tint")
+}
+
+test "a topic icon uses its first frame with reduced motion" {
+    expect(titleTopicSource("first-topic", true) == "frames:first-topic:still:tint")
+}
+
 test "one dot reserves three dots and one companion keeps its position" {
     set(panel: mergeRecord(state("panel"), ["title": "online", "titleX": 85, "baseX": 85, "titleY": 5,
         "status": "online", "statusColor": "#808080FF", "statusShown": true, "statusY": 22,

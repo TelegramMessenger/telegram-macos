@@ -4,7 +4,7 @@
   "scenarios": {
     "noAccount": {
       "state": {
-        "emojiFileId": "1",
+        "emojiKey": "preview",
         "bot": {
           "title": "Shop"
         },
@@ -16,14 +16,14 @@
     },
     "loading": {
       "state": {
-        "emojiFileId": null,
+        "emojiKey": null,
         "bot": null,
         "owner": null
       }
     }
   },
   "state": {
-    "emojiFileId": "5368324170671202286",
+    "emojiKey": "preview",
     "bot": {
       "title": "Emoji_Status *Bot*"
     },

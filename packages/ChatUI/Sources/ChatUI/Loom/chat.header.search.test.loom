@@ -91,3 +91,9 @@ test "A search that finds nothing says so in place of the counter" {
     expect(searchResultPlace(416, [30, 30, 30, 24, 24], 71, 120) == ["field": 143, "countWidth": 71])
     expect(searchResultGeometry(416, [30, 30, 30, 24, 24], 71) == ["field": 222, "countWidth": 0])
 }
+test "the active tag token draws its registered still emoji at 14 points" {
+    scenario("many-hidden")
+    expect(savedTagEmojiSource("sample-token") == "frames:sample-token:still:tint")
+    expect(element("token.tag.emoji").frame.width == 14)
+    expect(element("token.tag.emoji").frame.height == 14)
+}
