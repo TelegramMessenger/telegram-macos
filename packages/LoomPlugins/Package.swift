@@ -3,6 +3,7 @@ import PackageDescription
 
 let core: [Target] = [
     .target(name: "LoomPluginsCore", dependencies: [
+        .product(name: "LoomApp", package: "Loom"),
         .product(name: "BoundedInflate", package: "BoundedInflate"),
         .product(name: "ContentDigest", package: "BoundedInflate"),
         .product(name: "PlatformServices", package: "PlatformServices"),
@@ -26,6 +27,7 @@ let core: [Target] = [
         .product(name: "LoomAssetCore", package: "Loom")
     ], path: "Tests/LoomPluginsTestSupport"),
     .testTarget(name: "LoomPluginsCoreTests", dependencies: [
+        .product(name: "LoomApp", package: "Loom"),
         "LoomPluginsCore",
         "LoomPluginsTestSupport",
         .product(name: "ContentDigest", package: "BoundedInflate"),
@@ -75,6 +77,7 @@ let package = Package(
     ] + [portableOnly ? .package(name: "Strings", path: "../Strings") : .package(name: "PlatformMac", path: "../PlatformMac")],
     targets: core + [
         .target(name: "LoomPlugins", dependencies: [
+            .product(name: "LoomApp", package: "Loom"),
             "LoomPluginsCore",
             .product(name: "PlatformServices", package: "PlatformServices"),
             .product(name: "LoomCore", package: "Loom"),
@@ -99,6 +102,7 @@ let package = Package(
         ]),
         .executableTarget(name: "LoomPluginPublish", dependencies: ["LoomPluginPublishing"], linkerSettings: [windowsStack]),
         .testTarget(name: "LoomPluginsTests", dependencies: [
+            .product(name: "LoomApp", package: "Loom"),
             .product(name: "ContentDigest", package: "BoundedInflate"),
             "LoomPlugins",
             "LoomPluginsCore",

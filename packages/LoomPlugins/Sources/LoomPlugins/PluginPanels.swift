@@ -1,6 +1,6 @@
 import Foundation
 import LoomUI
-import LoomCore
+import LoomApp
 import PlatformServices
 
 public struct LoomPluginPanelPlacement: Codable, Equatable {

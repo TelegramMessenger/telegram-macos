@@ -1,6 +1,6 @@
 import Foundation
 import LoomCompilerXPC
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 @_spi(LoomTools) import LoomUI
 import XCTest

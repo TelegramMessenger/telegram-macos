@@ -4,7 +4,7 @@ import LoomAssetCore
 import LoomAssetWire
 import LoomCompiler
 import LoomCompilerXPC
-import LoomCore
+import LoomApp
 import LoomUI
 import XCTest
 @_spi(LoomPluginTools) @testable import LoomPluginsCore
