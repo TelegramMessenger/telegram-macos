@@ -144,7 +144,7 @@ Surface(role: .page) {
     MemberPickerCard(placeholder: l10n("Compose.SelectGroupUsers.Placeholder"), text: $query, tokens: pickerTokens(selected)) {
         ZStack(alignment: .top) {
             ScrollView {
-                PickerEntryList(items: list.ready ? list.items : [], clock: list, selectedMap: selectedMap, query: list.query, highlighted: highlighted).frame(minHeight: 330)
+                PickerEntryList(reduced: env.reduceMotion, items: list.ready ? list.items : [], clock: list, selectedMap: selectedMap, query: list.query, highlighted: highlighted).frame(minHeight: 330)
             }.fillWidth().fillHeight().geometry($listBox)
             VStack(spacing: 0) {
                 Separator()

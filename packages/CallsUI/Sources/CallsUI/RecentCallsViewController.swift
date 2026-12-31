@@ -29,7 +29,7 @@ enum CallHistory {
         if case let .phoneCall(_, _, duration, _)? = (first?.media.first as? TelegramMediaAction)?.action {
             firstDuration = duration
         }
-        return .record(LoomPeerRecord.marks(peer._asPeer()).merging([
+        return .record(LoomPeerRecord.marks(peer._asPeer(), includeLiteMode: true).merging([
             "id": .string(id),
             "peerId": .peerKey(peer.id),
             "messageIds": .list(messageIds.map(Value.string)),

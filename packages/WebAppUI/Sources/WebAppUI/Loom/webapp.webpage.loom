@@ -4,6 +4,7 @@ meta background = "clear"
 
 import ui
 import theme
+import nameMark from "telegram:peerStatus"
 import webApps
 
 state session = ""
@@ -17,9 +18,7 @@ state view = [
     "isBackButton": false,
     "backCaption": nil,
     "backingScale": 2,
-    "badgePeerId": "",
-    "verificationSize": nil,
-    "statusSize": nil,
+    "nameMarks": nil,
     "inProgress": true,
     "hasPlaceholder": false,
     "preloadSticker": "",
@@ -87,6 +86,7 @@ func headerView(page, fills) {
     let moreSize = imageSize(moreIcon) ?? [20, 20]
     let back = backButtonFrame(page, backSize)
     let captionInk = light ? "black" : "white"
+    let badges = nameMark.rowBadges(page.nameMarks, false, env.reduceMotion || page.nameMarks.liteEmoji == true, false)
     return [
         "title": page.title,
         "headerBackground": headerFill(page),
@@ -100,14 +100,7 @@ func headerView(page, fills) {
         "backLabelHeight": page.backCaption.height ?? 0,
         "backCaptionHost": "back." + captionInk,
         "backCaptionGeneration": page.backCaption.generations[captionInk] ?? 0,
-        "hasVerification": page.verificationSize != nil,
-        "verificationMedia": "peerStatus:" + page.badgePeerId + ":left",
-        "verificationWidth": page.verificationSize[0] ?? 0,
-        "verificationHeight": page.verificationSize[1] ?? 0,
-        "hasStatus": page.statusSize != nil,
-        "statusMedia": "peerStatus:" + page.badgePeerId,
-        "statusWidth": page.statusSize[0] ?? 0,
-        "statusHeight": page.statusSize[1] ?? 0,
+        "nameMarks": badges,
         "closeIcon": closeIcon,
         "closeIconWidth": closeSize[0],
         "closeIconHeight": closeSize[1],

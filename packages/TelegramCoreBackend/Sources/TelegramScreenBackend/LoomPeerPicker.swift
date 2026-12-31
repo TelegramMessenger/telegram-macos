@@ -214,21 +214,21 @@ final class PeerPickerSession: LoomBoundLibrary, LoomPageBackend {
     }
 
     private static let peerShape = LoomShapeBuilder([
-        "account", "addressName", "avatar", "bot", "channel", "emojiStatus", "enabled", "fake",
-        "group", "id", "ignoreStatus", "index", "kind", "lookSaved", "peerId", "premium",
-        "presence", "savedStatus", "scam", "shortTitle", "title", "verificationIcon", "verified",
+        "account", "addressName", "avatar", "bot", "channel", "enabled", "fake",
+        "group", "id", "ignoreStatus", "index", "kind", "lookSaved", "nameMarks", "peerId", "premium",
+        "presence", "savedStatus", "scam", "shortTitle", "title", "verified",
     ])
 
     private func peerRecord(_ peer: EngineRawPeer, presence: EngineRawPeerPresence?, rowId: String, index: Int, enabled: Bool, ignoreStatus: Bool, isLookSaved: Bool, savedStatus: String?) -> Value {
         let avatar = isLookSaved ? LoomPeerAvatars.savedLookName(peer.id, accountPeerId: context.peerId) : "peer:\(peer.id.toInt64())"
         return Self.peerShape.make([
             .bool(peer.id == context.peerId), peer.addressName.map(Value.string) ?? .null,
-            .string(avatar), .bool(peer.isBot), .bool(peer.isChannel), .bool(peer.emojiStatus != nil),
+            .string(avatar), .bool(peer.isBot), .bool(peer.isChannel),
             .bool(enabled), .bool(peer.isFake), .bool(peer.isGroup || peer.isSupergroup), .string(rowId), .bool(ignoreStatus), .int(index),
-            .string("peer"), .bool(isLookSaved), .string(String(peer.id.toInt64())),
+            .string("peer"), .bool(isLookSaved), .record(LoomPeerRecord.marks(peer, includeLiteMode: true)), .string(String(peer.id.toInt64())),
             .bool(peer.isPremium), UserPresenceFacts.record(presence as? TelegramUserPresence),
             savedStatus.map(Value.string) ?? .null, .bool(peer.isScam), .string(peer.compactDisplayTitle),
-            .string(peer.displayTitle), .bool(peer.verificationIconFileId != nil), .bool(peer.isVerified),
+            .string(peer.displayTitle), .bool(peer.isVerified),
         ])
     }
 

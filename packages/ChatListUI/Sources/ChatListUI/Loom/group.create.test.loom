@@ -524,3 +524,9 @@ test "the switch of the forum row has an id to carry its name" {
     scenario("forum")
     expect(element("forum.switch").exists)
 }
+
+test "selected members show the verification file before the name and the status after it" {
+    scenario("badgeRows")
+    expect(element("100.verification.frames").exists && element("100.status.frames").exists)
+    expect(element("100.verification.frames").frame.x < element("100.status.frames").frame.x)
+}
