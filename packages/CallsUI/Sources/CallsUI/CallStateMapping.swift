@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 import PrivateCallScreen
 import TelegramCallsCore
 import TelegramCore

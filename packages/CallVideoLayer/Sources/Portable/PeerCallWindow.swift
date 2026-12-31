@@ -1,6 +1,6 @@
 import CallVideoCore
 import Foundation
-import LoomCore
+import LoomApp
 import LoomCoreAnimation
 import LoomNavigation
 import LoomSignalBridge

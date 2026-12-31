@@ -48,7 +48,7 @@ let screens: Target = .target(
 let testProducts: [Target.Dependency] = [
     "CallsUI",
     .product(name: "InputDataUI", package: "InputDataUI"),
-    .product(name: "LoomCore", package: "Loom"),
+    .product(name: "LoomApp", package: "Loom"),
     .product(name: "LoomTelegram", package: "LoomTelegram"),
     .product(name: "LoomUI", package: "Loom"),
     .product(name: "SharedCore", package: "SharedCore"),
