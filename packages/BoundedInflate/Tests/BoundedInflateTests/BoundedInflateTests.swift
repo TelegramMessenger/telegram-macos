@@ -7,6 +7,7 @@ import Zlib
 #endif
 import BoundedInflate
 import BoundedInflateNative
+private func referenceCRC32(_ bytes: Data) -> UInt32 { ~bytes.reduce(UInt32.max) { crc, byte in (0 ..< 8).reduce(crc ^ UInt32(byte)) { c, _ in c & 1 == 1 ? c >> 1 ^ 0xedb8_8320 : c >> 1 } } }
 
 #if os(Windows)
 final class BoundedInflateTests: XCTestCase {
@@ -71,7 +72,7 @@ final class BoundedInflateTests: XCTestCase {
     private static func storedGzip(_ data: Data) -> Data {
         var out = Data([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 3])
         out.append(storedRaw(data))
-        let checksum = BoundedInflate.crc32(data)
+        let checksum = referenceCRC32(data)
         let size = UInt32(truncatingIfNeeded: data.count)
         for shift in stride(from: 0, through: 24, by: 8) {
             out.append(UInt8(truncatingIfNeeded: checksum >> shift))
@@ -130,7 +131,7 @@ final class BoundedInflateTests: XCTestCase {
         let gzip = Self.storedGzip(payload)
         var header = Data([0x1f, 0x8b, 8, 0x1e, 0, 0, 0, 0, 0, 3, 3, 0, 1, 2, 3])
         header.append(Data("name.tgs\0description\0".utf8))
-        let crc = BoundedInflate.crc32(header)
+        let crc = referenceCRC32(header)
         header.append(UInt8(truncatingIfNeeded: crc))
         header.append(UInt8(truncatingIfNeeded: crc >> 8))
         let encoded = header + gzip.dropFirst(10)
