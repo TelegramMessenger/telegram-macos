@@ -25,6 +25,18 @@ scenario "paging" {
     ])
 }
 
+scenario "pagingRussian" {
+    width(380)
+    strings(["Appearance.Settings.ShowMore": "Показать больше"])
+    library("themes.chatCatalog", [
+        "canLoadMore": true,
+        "wallpapers": ["none": 0],
+        "themes": [],
+        "appearanceBubbled": true,
+        "wallpaperKind": "color"
+    ])
+}
+
 scenario "one" {
     library("peers.peer", ["id": "82", "title": "سارة صاحبة الاسم الطويل جدًا"])
     library("themes.chat", ["peer": "سارة صاحبة الاسم الطويل جدًا", "selected": "none", "installed": "none", "bubbled": true, "wallpaper": 99, "defaultWallpaper": 0])

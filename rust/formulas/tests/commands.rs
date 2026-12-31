@@ -267,6 +267,16 @@ fn cases_open_to_both_sides() {
 }
 
 #[test]
+fn bold_vectors_use_upright_bold_glyphs() {
+    assert_same(
+        r"\bold{v} = \begin{pmatrix} x \\ y \end{pmatrix}",
+        r"\mathbf{v} = \begin{pmatrix} x \\ y \end{pmatrix}",
+    );
+    assert_same(r"\|A\bold{v}\|^2 \le C^2\|\bold{v}\|^2", r"\|A\mathbf{v}\|^2 \le C^2\|\mathbf{v}\|^2");
+    assert_eq!(words(r"\bold{v}=\bold{0}"), "\u{1D42F}=\u{1D7CE}");
+}
+
+#[test]
 fn gathered_equations_are_centered_with_display_fractions() {
     let sample = r"\begin{gathered}a=b\\e=b+c\end{gathered}";
     let drawing = drawn(sample);

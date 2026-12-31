@@ -135,7 +135,6 @@ state landingReactions = []
 state reactionStrip = nil
 state reactionPicked = false
 state seenMessageIds = []
-state playingMessageIds = []
 
 func timerText(remaining) = remaining == nil ? "" : abs(remaining) > 86400 && abs(remaining) % 86400 != 0 ? countdown.hms(abs(remaining)) : timer.timerText(abs(remaining))
 func captionTranscript(lines) = join(map(lines, line => line.name != nil ? line.name + ": " + line.text : line.text), "\n")
@@ -336,10 +335,8 @@ func callEmojiSource(fileId, mode) {
     let key = call.emojiFrames[fileId]
     return key == nil ? nil : "frames:" + key + ":" + mode + ":rate=30:tint"
 }
-func messageEmojiSpan(span, id, index, play) {
-    let mode = play ? "once" : "still"
-    return span.emoji == nil ? span : mergeRecord(span, ["emoji": callEmojiSource(span.emoji, mode + ":end=last:keep:play=" + id + "-" + str(index))])
-}
+func messageEmojiSpan(span, id, index) =
+    span.emoji == nil ? span : mergeRecord(span, ["emoji": callEmojiSource(span.emoji, "once:end=last:keep:play=" + id + "-" + str(index))])
 func messageReaction(m) = m.entityCount == 1 && count(messageRuns(m)) == 1 ? messageRuns(m)[0].emoji : nil
 func messageFacts(m) = mergeRecord(m, ["reactionFileId": messageReaction(m), "isReaction": messageReaction(m) != nil])
 let reactionFlightSize = 22
@@ -936,11 +933,7 @@ func flyNewReactions() {
         }
         reactionFlights = flights
     }
-    let messageIds = map(data.messages, m => m.id)
-    if messageIds != seenMessageIds {
-        playingMessageIds = filter(messageIds, id => indexOf(seenMessageIds, id) < 0)
-        seenMessageIds = messageIds
-    }
+    seenMessageIds = map(data.messages, m => m.id)
 }
 
 let reactionStripLimit = 7
@@ -1692,9 +1685,8 @@ func messageRow(m) {
     let author = dotted(m.authorName, 30)
     let inline = author != "" && !m.isReaction
     let runs = messageRuns(m)
-    let play = indexOf(playingMessageIds, m.id) >= 0
     return mergeRecord(m, ["authorName": author, "inlineAuthor": inline,
-        "spans": (inline ? [["text": author + " ", "weight": "medium"]] : []) + map(range(count(runs)), i => messageEmojiSpan(runs[i], m.id, i, play))])
+        "spans": (inline ? [["text": author + " ", "weight": "medium"]] : []) + map(range(count(runs)), i => messageEmojiSpan(runs[i], m.id, i))])
 }
 
 func messageRows(messages) = map(messages, m => messageRow(m))

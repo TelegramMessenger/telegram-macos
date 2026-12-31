@@ -4,7 +4,7 @@ import TelegramContext
 import TelegramTheme
 import TelegramUtils
 import Foundation
-import LoomCore
+import LoomApp
 import PlatformServices
 
 public final class DesktopCapturerWindow: DesktopCapturePicker {

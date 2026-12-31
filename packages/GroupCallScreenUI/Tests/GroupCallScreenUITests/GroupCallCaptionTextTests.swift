@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 import OnDeviceSpeech
 @testable import GroupCallScreenUI
 import XCTest
