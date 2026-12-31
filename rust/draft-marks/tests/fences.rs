@@ -51,3 +51,40 @@ fn bracket_delimiters_only_apply_to_inline_code() {
         assert!(scan(&text).next().is_none(), "{input:?}");
     }
 }
+
+#[test]
+fn inline_code_inside_quotes() {
+    for (prefix, suffix) in [
+        ("Type \"", "\" in the terminal."),
+        ("Try “", "” for details."),
+        ("Run '", "' again."),
+        ("Check ‘", "’ now."),
+        ("Введите «", "»."),
+        ("🧑🏽‍💻 Type \"", " again."),
+        ("Type ", "\" in the terminal."),
+    ] {
+        let command = "git --version";
+        let input = format!("{prefix}`{command}`{suffix}");
+        let units: Vec<_> = input.encode_utf16().collect();
+        let start = prefix.encode_utf16().count();
+        let end = start + command.len() + 2;
+        let actual: Vec<_> = scan(&units).map(|m| (m.kind, m.full, m.body)).collect();
+
+        assert_eq!(actual, [(Code, start..end, start + 1..end - 1)], "{input:?}");
+    }
+}
+
+#[test]
+fn quoted_style_markers_and_word_adjacent_backticks_stay_plain() {
+    for input in [
+        "Say \"**important**\".",
+        "Say “__important__”.",
+        "Say «||important||».",
+        "Say ‘~~important~~’.",
+        "Type name`literal`\".",
+        "Type \"`literal`name.",
+    ] {
+        let units: Vec<_> = input.encode_utf16().collect();
+        assert!(scan(&units).next().is_none(), "{input:?}");
+    }
+}
