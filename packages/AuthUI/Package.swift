@@ -61,7 +61,8 @@ let package = Package(
             dependencies: [
                 "AuthUI",
                 .product(name: "InputDataUI", package: "InputDataUI"),
-                .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"),
+                .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
