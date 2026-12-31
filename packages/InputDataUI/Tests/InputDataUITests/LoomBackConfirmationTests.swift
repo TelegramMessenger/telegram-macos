@@ -347,7 +347,7 @@ final class LoomBackConfirmationTests: XCTestCase {
         XCTAssertTrue(LoomSkinHost.present("settings.folders.folder", controller: folder, in: window)); XCTAssertEqual(LoomModals.controllers(in: window).count, 2)
         let box = try XCTUnwrap(folder.navigationController), footer = try XCTUnwrap(box.modalInteractions), height = footer.height
         XCTAssertEqual([footer.acceptTitle, footer.cancelTitle, box.modalHeader?.right?.title], ["Save", "Cancel", nil])
-        folder.loomView?.runtime.set("bar", ["title": "Create"]); folder.loomView?.updateNow(); XCTAssertEqual(footer.acceptTitle, "Create")
+        folder.set("bar", ["title": "Create"]); RunLoop.main.run(until: Date().addingTimeInterval(0.1)); XCTAssertEqual(footer.acceptTitle, "Create")
         box.push(try compiledPage("peerinfo.media", "Text(\"Media\")"), false); XCTAssertEqual(footer.height, 0); box.back(animated: false); XCTAssertEqual(footer.height, height)
     }
     #if os(macOS)
