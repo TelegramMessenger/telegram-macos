@@ -880,20 +880,17 @@ on headerRun(index, id) {
     }
 }
 
-func headerIdentityBadgeMedia(peerId, left, accent, autoupdate) = peerId == nil ? nil
-    : "peerStatus:" + peerId + (left ? ":left" : "") + ":big" + (autoupdate ? "" : ":static") + (accent == nil ? "" : ":tint=" + accent)
-
-func headerIdentityBadges(f) {
+func headerIdentityBadges(f, reduced) {
     let slots = identityBadgeSlots(f)
-    let right = f.emojiLayer ?? (slots.right && f.control != nil ? [...f.control, "media": headerIdentityBadgeMedia(f.peerId, false, f.accent, slots.autoupdate)] : nil)
-    let left = f.left ?? (slots.left && f.leftBadge != nil ? [...f.leftBadge, "media": headerIdentityBadgeMedia(f.peerId, true, f.accent, true)] : nil)
+    let right = f.emojiLayer ?? (slots.right && f.control != nil ? [...f.control, "art": identityPeerBadge(f, false, reduced)] : nil)
+    let left = f.left ?? (slots.left && f.leftBadge != nil ? [...f.leftBadge, "art": identityPeerBadge(f, true, reduced)] : nil)
     return f == nil || f.peerId == nil ? f : [...f, "emojiLayer": right, "left": left]
 }
 
 on placeHeaderIdentity(d) {
     let src = d.layout == nil && d.text == nil ? headerIdentitySource : nil
     let layout = d.layout ?? src.layout
-    let facts = headerIdentityBadges(d.facts ?? src.facts)
+    let facts = headerIdentityBadges(d.facts ?? src.facts, reduceMotion || env.reduceMotion)
     let base = src == nil ? [...d, "facts": facts] : [...d, "layout": layout, "text": src.text, "statusInk": src.statusInk, "facts": facts]
     let input = layout == nil ? base : [...base, "nameY": layout.name, "statusY": layout.status,
         "inlineNameW": layout.nameSize.w, "inlineNameH": layout.nameSize.h, "ink": layout.ink]

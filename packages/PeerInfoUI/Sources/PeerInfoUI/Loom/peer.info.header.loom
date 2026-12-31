@@ -328,7 +328,12 @@ component HeaderIdentityText(t, x, y, id, selectable, alpha = 1, scale = 1, movi
 
 component HeaderBadge(id, badge, x, y, w, h, scale, moving = false) {
     ZStack(alignment: .topLeading) {
-        Media(badge.media).frame(width: w, height: h).anchor(.topLeading).scale(scale)
+        if badge.art != nil {
+            PeerNameBadge(badge: badge.art, id: "peerHeader:identity:status:" + id)
+                .frame(width: w, height: h).anchor(.topLeading).scale(scale)
+        } else {
+            Media(badge.media).frame(width: w, height: h).anchor(.topLeading).scale(scale)
+        }
     }.frame(width: w, height: h).margin(leading: moving ? 0 : x, top: moving ? 0 : y)
         .offset(x: moving ? x : 0, y: moving ? y : 0)
         .accessibility(badge.label, role: badge.label == "" ? "none" : "button").id("peerHeader:identity:" + id)
