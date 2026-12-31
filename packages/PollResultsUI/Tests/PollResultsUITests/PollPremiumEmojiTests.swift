@@ -54,46 +54,24 @@ final class PollPremiumEmojiTests: XCTestCase {
     }
 
     func testOnlyPremiumKeepsMoreThanKnownFreeEmojiWithTheTextAndFormattingOfBoth() {
-        let files = [
-            (file(premium: false), true),
-            (file(), false),
-            (nil, false),
-            (file(11, premium: false), false),
-            (file(premium: false, custom: false), false),
-            (file(premium: false, namespace: Namespaces.Media.LocalFile), false),
+        let bold = MessageTextEntity(range: 3 ..< 9, type: .Bold)
+        let mixed = ChatTextInputState(inputText: "😀😀😀", selectionRange: 6 ..< 6, attributes: [
+            .animated(0 ..< 2, "paid", 10, file(), nil), .animated(2 ..< 4, "free", 11, file(11, premium: false), nil), .animated(4 ..< 6, "unknown", 12, nil, nil), .spoiler(0 ..< 6),
+        ])
+        let refused = [file(), nil, file(11, premium: false), file(premium: false, custom: false), file(premium: false, namespace: Namespaces.Media.LocalFile)]
+        let cases = refused.map { (input(file: $0), [bold]) } + [
+            (input(file: file(premium: false)), [bold, MessageTextEntity(range: 0 ..< 2, type: .CustomEmoji(stickerPack: nil, fileId: 10))]),
+            (mixed, [MessageTextEntity(range: 0 ..< 6, type: .Spoiler), MessageTextEntity(range: 2 ..< 4, type: .CustomEmoji(stickerPack: nil, fileId: 11))]),
+            (ChatTextInputState(inputText: "😀 answer", selectionRange: 0 ..< 9, attributes: [.bold(3 ..< 9), .italic(0 ..< 2)]), [bold, MessageTextEntity(range: 0 ..< 2, type: .Italic)]),
         ]
-        for (file, isKept) in files {
-            let original = input(file: file)
-            let result = pollTextInputForSending(original, isPremium: false)
-            XCTAssertEqual(customIds(result.messageTextEntities()), isKept ? [10] : [])
+        for (original, expected) in cases {
+            let typed = original.messageTextEntities(), result = pollTextInputForSending(original, isPremium: false)
+            XCTAssertEqual(result.messageTextEntities(), expected)
             XCTAssertEqual(result.inputText, original.inputText)
             XCTAssertEqual(result.selectionRange, original.selectionRange)
-            XCTAssertEqual(result.messageTextEntities(), isKept ? original.messageTextEntities() : [MessageTextEntity(range: 3 ..< 9, type: .Bold)])
-            XCTAssertEqual(customIds(original.messageTextEntities()), [10])
+            XCTAssertEqual(original.messageTextEntities(), typed)
             XCTAssertTrue(pollTextInputForSending(original, isPremium: true) === original)
         }
-    }
-
-    func testPlainUnicodeEmojiAndOtherFormattingAreUnchanged() {
-        let original = ChatTextInputState(inputText: "😀 answer", selectionRange: 0 ..< 9, attributes: [.bold(3 ..< 9), .italic(0 ..< 2)])
-        for isPremium in [false, true] {
-            XCTAssertEqual(pollTextInputForSending(original, isPremium: isPremium), original)
-        }
-    }
-
-    func testMixedPaidFreeAndUnknownEmojiPreserveOnlyKnownFreeEntities() {
-        let original = ChatTextInputState(inputText: "😀😀😀", selectionRange: 6 ..< 6, attributes: [
-            .animated(0 ..< 2, "paid", 10, file(), nil),
-            .animated(2 ..< 4, "free", 11, file(11, premium: false), nil),
-            .animated(4 ..< 6, "unknown", 12, nil, nil),
-            .spoiler(0 ..< 6)
-        ])
-        let result = pollTextInputForSending(original, isPremium: false)
-        XCTAssertEqual(customIds(result.messageTextEntities()), [11])
-        XCTAssertEqual(result.inputText, original.inputText)
-        XCTAssertEqual(result.selectionRange, original.selectionRange)
-        XCTAssertTrue(result.messageTextEntities().contains(MessageTextEntity(range: 2 ..< 4, type: .CustomEmoji(stickerPack: nil, fileId: 11))))
-        XCTAssertTrue(result.attributes.contains(.spoiler(0 ..< 6)))
     }
 
     func testQuizSendsAttachmentOnlyExplanation() throws {

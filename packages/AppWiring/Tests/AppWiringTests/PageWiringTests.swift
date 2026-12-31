@@ -593,12 +593,13 @@ final class PageWiringTests: WiringTestCase {
         AppQuit.isAgreed = false
     }
 
-    private func keptPoll(in peer: EnginePeer.Id) -> EngineMediaResource.Id {
-        EngineMediaResource.Id("poll-draft_\(peer.toInt64())_0_new")
+    private func keptPolls(in peer: EnginePeer.Id) throws -> (ids: [EngineMediaResource.Id], count: () -> Int) {
+        let context = try account(), ids = (0 ..< 8).map { EngineMediaResource.Id("poll-draft_\(context.peerId.toInt64())_\(peer.toInt64())_0_new_\($0)") }
+        return (ids, { ids.filter { context.engine.resources.completedResourceStoragePath(id: $0) != nil }.count })
     }
 
     func testASentPollStaysKeptUntilItsMessageIsInTheChat() throws {
-        let context = try account(), peer = context.peerId, resources = context.engine.resources
+        let context = try account(), peer = context.peerId, kept = try keptPolls(in: context.peerId)
         _ = context.engine.messages.debugApplySampleUpdates { $0.updatePeersInternal([wiringUser(peer, "Anna")]) { $1 } }.start()
         for (endsFirst, date) in [(false, nil), (true, nil), (false, Date(timeIntervalSinceNow: 86400))] {
             let chat = ChatInteraction(chatLocation: .peer(peer), context: context)
@@ -619,7 +620,8 @@ final class PageWiringTests: WiringTestCase {
             endTheApp()
             XCTAssertEqual(empty?.slotValue("question"), "")
             empty = nil
-            XCTAssertNotNil(resources.completedResourceStoragePath(id: keptPoll(in: peer)), "the message is not in the chat yet")
+            XCTAssertEqual(try openPoll(in: peer).slotValue("question"), "", "a poll that is being sent does not open again")
+            XCTAssertEqual(kept.count(), 1, "the message is not in the chat yet")
             let messages = context.engine.messages, server = messages.unsentMessageIds(peerId: peer).start(next: { ids in
                 if endsFirst { _ = messages.debugApplySampleUpdates { $0.deleteMessages(Array(ids), forEachMedia: nil) }.start() }
             })
@@ -627,7 +629,7 @@ final class PageWiringTests: WiringTestCase {
             for media in [sent, [TelegramMediaMap(latitude: 41.9, longitude: 12.5, heading: nil, accuracyRadius: nil, venue: nil)]] {
                 _ = Sender.enqueue(media: media, caption: ChatTextInputState(), context: context, peerId: peer, replyId: nil, threadId: nil, atDate: date).start()
             }
-            waitUntil("The message takes the place of the draft") { resources.completedResourceStoragePath(id: keptPoll(in: peer)) == nil }
+            waitUntil("The message takes the place of the draft") { kept.count() == 0 }
         }
     }
 
@@ -650,6 +652,13 @@ final class PageWiringTests: WiringTestCase {
         try write()
         XCTAssertEqual(try openPoll(in: account).slotValue("question"), "")
         XCTAssertEqual(try openPoll(in: group, .setup(isQuiz: false)).slotValue("question"), "")
+        for questions: [Value] in [["Where?", ""], ["Where?", "When?"]] {
+            let windows = try questions.map { _ in try openPoll(in: group) }
+            XCTAssertEqual(windows.map { $0.slotValue("question") }, questions, "each window has its own poll")
+            windows[1].handle("fieldInput", ["question", "When?", []])
+            windows.forEach { $0.loomView?.updateNow() }
+            endTheApp()
+        }
         var page: LoomScreenController? = try openPoll(in: group)
         let expected: LoomRecord = [
             "question": "Where?", "questionEntities": bold, "mode": "quiz", "rightAnswer": "opt_2",
@@ -659,10 +668,10 @@ final class PageWiringTests: WiringTestCase {
         for (name, value) in expected {
             XCTAssertEqual(page?.slotValue(name), value, name)
         }
-        let resources = try self.account().engine.resources, kept = keptPoll(in: group)
-        XCTAssertNotNil(resources.completedResourceStoragePath(id: kept), "a crash now does not lose it")
+        let kept = try keptPolls(in: group)
+        XCTAssertEqual(kept.count(), 2, "a crash now does not lose it")
         page = nil
-        waitUntil("A poll that was sent or discarded is forgotten") { resources.completedResourceStoragePath(id: kept) == nil }
+        waitUntil("A poll that was sent or discarded is forgotten") { kept.count() == 1 }
     }
 
     func testTheAttachmentsOfAnUnfinishedPollComeBack() throws {
@@ -677,7 +686,7 @@ final class PageWiringTests: WiringTestCase {
         let gone = KeptPoll.PickedFile(path: try folder().path + "/gone.png", isFile: false)
         let fields: LoomRecord = ["question": "Where?", "beforeQuiz": ["mode": "multiple", "adding": true], "limitByCountry": true, "countries": ["IT", "NO"], "limitDuration": true, "deadlineDate": 4_000_000_000]
         let poll = KeptPoll(fields: fields, media: media, files: ["description": gone])
-        context.engine.resources.storeResourceData(id: keptPoll(in: peer), data: try XCTUnwrap(poll.encoded), synchronous: true)
+        context.engine.resources.storeResourceData(id: try keptPolls(in: peer).ids[0], data: try XCTUnwrap(poll.encoded), synchronous: true)
         for launch in 1 ... 2 {
             let page = try openPoll(in: peer)
             func of(_ slot: String, _ name: String) -> Value? {

@@ -19,6 +19,9 @@ import LoomUI
 import TelegramEngineBackend
 
 public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
+    private static let maxKeptPolls = 8
+    private static var takenIds = Set<EngineMediaResource.Id>()
+
     private let chatInteraction: any PollChatInteraction
     private let context: any AccountContextProtocol
     private let source: ChatPollSource
@@ -35,6 +38,7 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
     private var stickersController: LoomScreenController?
     private var agentPending: (disposable: MetaDisposable, finish: (() -> Void)?)?
     private var pickedFiles: [String: KeptPoll.PickedFile] = [:]
+    private var keptId: EngineMediaResource.Id?
     private var restoredPoll: Data?
     private var quitting: PlatformObservation?
 
@@ -46,7 +50,8 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
 
     deinit {
         close()
-        forgetRestoredPoll()
+        guard let keptId else { return }
+        forgetRestoredPoll { Self.release(keptId) }
     }
 
     public func bind(_ screen: inout LoomScreenConfiguration) {
@@ -58,6 +63,7 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
         case let .addOption(_, existing): screen.state["existingOptions"] = .list(existing.map(Value.string))
         }
         screen.state["preset"] = ["isChannel": .bool(isChannel), "isQuiz": isQuiz]
+        keptId = takeKeptId()
         restoredPoll = keptId.flatMap { context.engine.resources.keptPoll($0) }
         restoredPoll.flatMap(KeptPoll.init)?.fields.forEach { screen.state[$0] = $1 }
     }
@@ -72,7 +78,11 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
         restoreMedia()
     }
 
-    private var keptId: EngineMediaResource.Id? {
+    private static func release(_ id: EngineMediaResource.Id) {
+        Queue.mainQueue().async { takenIds.remove(id) }
+    }
+
+    private func takeKeptId() -> EngineMediaResource.Id? {
         let place = chatInteraction.chatLocation
         guard chatInteraction.storesDraft, place.peerId.namespace != Namespaces.Peer.SecretChat else { return nil }
         let kind: String
@@ -82,7 +92,11 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
         case .addOption: return nil
         }
         let schedule = chatInteraction.mode == .scheduled ? "_scheduled" : ""
-        return EngineMediaResource.Id("poll-draft_\(place.peerId.toInt64())_\(place.threadId ?? 0)_\(kind)\(schedule)")
+        let name = "poll-draft_\(context.peerId.toInt64())_\(place.peerId.toInt64())_\(place.threadId ?? 0)_\(kind)\(schedule)"
+        let free = (0 ..< Self.maxKeptPolls).map { EngineMediaResource.Id("\(name)_\($0)") }.filter { !Self.takenIds.contains($0) }
+        guard let id = free.first(where: { context.engine.resources.keptPoll($0) != nil }) ?? free.first else { return nil }
+        Self.takenIds.insert(id)
+        return id
     }
 
     private var unfinishedPoll: Data? {
@@ -110,7 +124,7 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
         return poll
     }
 
-    private func forgetRestoredPoll(then done: @escaping () -> Void = {}) {
+    private func forgetRestoredPoll(then done: @escaping () -> Void) {
         guard let keptId, let restoredPoll else { return done() }
         self.restoredPoll = nil
         context.engine.resources.forgetPoll(restoredPoll, keptId, then: done)
@@ -380,9 +394,10 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
             guard let self else { return }
             self.quitting = nil
             if let keptId = self.keptId, let draft = self.storePoll() {
+                self.keptId = nil
                 let resources = self.context.engine.resources
                 _ = self.context.engine.mediaBecomesMessage(poll.pollId, in: self.chatInteraction.peerId).start(completed: {
-                    resources.forgetPoll(draft, keptId)
+                    resources.forgetPoll(draft, keptId) { Self.release(keptId) }
                 })
             }
             self.screen?.finish(.null)
@@ -409,7 +424,7 @@ private extension TelegramEngine.Resources {
         }
     }
 
-    func forgetPoll(_ poll: Data, _ id: EngineMediaResource.Id, then done: @escaping () -> Void = {}) {
+    func forgetPoll(_ poll: Data, _ id: EngineMediaResource.Id, then done: @escaping () -> Void) {
         guard keptPoll(id) == poll else { return done() }
         _ = removeCachedResources(ids: [id], force: true).start(completed: done)
     }

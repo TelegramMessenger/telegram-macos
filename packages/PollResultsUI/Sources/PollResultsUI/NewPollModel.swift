@@ -85,11 +85,8 @@ struct NewPollState: Equatable {
             return self
         }
         var state = self
-        state.textState = pollTextInputForSending(textState.textInputState(), isPremium: isPremium).textInputState()
-        state.descriptionState = pollTextInputForSending(descriptionState.textInputState(), isPremium: isPremium).textInputState()
-        state.quizExplanation = pollTextInputForSending(quizExplanation.textInputState(), isPremium: isPremium).textInputState()
-        for index in state.options.indices {
-            state.options[index].textState = pollTextInputForSending(options[index].textState.textInputState(), isPremium: isPremium).textInputState()
+        for text in [\.textState, \.descriptionState, \.quizExplanation] + options.indices.map({ \NewPollState.options[$0].textState }) {
+            state[keyPath: text] = pollTextInputForSending(self[keyPath: text].textInputState(), isPremium: isPremium).textInputState()
         }
         return state
     }
