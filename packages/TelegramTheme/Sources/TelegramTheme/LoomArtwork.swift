@@ -81,14 +81,14 @@ public enum LoomArtwork {
         return box
     }
 
-    public static func drawing(_ id: String, bundle: Bundle, state: [String: Value], size: CGSize, images: [String: LoomPixelImage] = [:], scale: CGFloat, space: LoomColorSpace, over previous: LoomPixelImage? = nil) -> LoomPixelImage? {
+    public static func drawing(_ id: String, bundle: Bundle, state: [String: Value], size: CGSize, images: [String: LoomPixelImage] = [:], scale: CGFloat, space: LoomColorSpace, over previous: LoomPixelImage? = nil, clearing: [String: Value] = [:]) -> LoomPixelImage? {
         guard let box = box(id, bundle: bundle) else { return nil }
         var known: LoomContextInk?
         _ = box.idle.modify { known = $0.last; return Array($0.dropLast()) }
         let ink = known ?? LoomContextInk(document: box.document, trust: .app)
         ink.prepare(state: state, size: size, theme: .light, images: images)
         defer {
-            if !images.isEmpty { ink.prepare(state: [:], size: size, theme: .light) }
+            if !images.isEmpty { ink.prepare(state: clearing, size: size, theme: .light) }
             _ = box.idle.modify { Array($0.prefix(1)) + [ink] }
         }
         return ink.renderedImage(scale: scale, colorSpace: space, over: previous)

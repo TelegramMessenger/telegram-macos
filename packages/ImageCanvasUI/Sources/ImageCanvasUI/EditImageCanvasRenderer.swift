@@ -46,7 +46,7 @@ enum EditImageCanvasPaint {
 
     private static func render(_ marks: [Value], size: CGSize, scale: CGFloat, part: Part, images: [String: LoomPixelImage], space: LoomColorSpace, over previous: LoomPixelImage? = nil) -> LoomPixelImage? {
         LoomArtwork.drawing("imagecanvas.paint", bundle: .module, state: ["width": .double(size.width), "height": .double(size.height), "part": .string(part.rawValue), "touches": .list(marks)],
-                            size: size, images: images, scale: scale, space: space, over: previous)
+                            size: size, images: images, scale: scale, space: space, over: previous, clearing: ["touches": .list([])])
     }
 
     private static func marks(of touch: EditImageDrawTouch, size: CGSize, images: inout [String: LoomPixelImage]) -> [Value] {
