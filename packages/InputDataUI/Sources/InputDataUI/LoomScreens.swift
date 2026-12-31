@@ -185,7 +185,7 @@ public enum LoomScreens {
                              document: LoomScreenSource, state: [String: Value] = [:]) -> Bool {
         guard let anchor, let parent, let host = parent.contentHost, let source = anchor.hostWindow, let opener = source as? LoomPlatformWindow,
               let motion = LoomEmbeddedScreen(document, environment: screen.environment, account: nil, frame: CGRect(x: 0, y: 0, width: 1, height: 1),
-                                              automaticallyUpdatesAppearance: false, prefetchImages: false, rendersInitially: false, mountsPlatformView: true),
+                                              automaticallyUpdatesAppearance: false, prefetchImages: false, rendersInitially: false),
               motion.handle("place", [panelRect(source.convertToScreen(anchor.rect(anchor.bounds, toHost: nil))),
                                       .double(anchor.frame.width), .double(anchor.frame.height), .record(state),
                                       panelRect(source.visibleScreenFrame ?? source.frame), .bool(Hosts.current.flipsScreenY)]),
