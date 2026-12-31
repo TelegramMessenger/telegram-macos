@@ -290,6 +290,25 @@ mod tests {
         assert_eq!(r.len(), Some(1));
         assert!(answer_id(format(0, &req[..req.len() - 1])).is_none());
 
+        let mut clear = vec![1, 255];
+        push_i64(&mut clear, 4);
+        push_i64(&mut clear, 10);
+        push_u64(&mut clear, 13);
+        clear.extend_from_slice(b"one two\nplain");
+        push_u64(&mut clear, 1);
+        clear.push(11);
+        push_i64(&mut clear, 0);
+        push_i64(&mut clear, 7);
+        push_u64(&mut clear, 1);
+        let data = find::<Vec<u8>>(answer_id(format(0, &clear)).unwrap()).unwrap();
+        let mut r = Reader { rest: &data };
+        assert_eq!(r.str(), Some("one \ntwo\nplain"));
+        assert_eq!((r.i64(), r.i64()), (Some(5), Some(11)));
+        assert_eq!(r.len(), Some(1));
+        assert_eq!(r.u8(), Some(11));
+        assert_eq!((r.i64(), r.i64(), r.len()), (Some(0), Some(4), Some(1)));
+        assert!(r.rest.is_empty());
+
         let mut rreq = Vec::new();
         let units: Vec<u16> = "hi bob!".encode_utf16().collect();
         for &u in &units {

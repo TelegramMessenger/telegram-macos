@@ -8,12 +8,12 @@ import XCTest
 @testable import InputTextView
 
 final class ComposerPresentationTests: InputEditorTestCase {
+    private let draft = ChatTextInputState(inputText: "a😀b", selectionRange: 1 ..< 3, attributes: [.bold(1 ..< 3)])
     func testDirectSessionMountKeepsTheNativeDelegateAndFormattingUndo() throws {
         let editor = InputEditingSession(size: NSSize(width: 300, height: 80))
         XCTAssertNil(editor.scrollView.superview)
         XCTAssertIdentical(editor.view.delegate, editor)
         let nativeEditor = editor.inputView
-        let draft = ChatTextInputState(inputText: "a😀b", selectionRange: 1 ..< 3, attributes: [.bold(1 ..< 3)])
         editor.set(draft, startsHistory: true)
 
         let surface = try XCTUnwrap(editor.makeLoomSurface())
@@ -49,7 +49,9 @@ final class ComposerPresentationTests: InputEditorTestCase {
             (nil, { editor.typeText("• abcd") }), (4 ..< 6, format(.attribute(.bold))), (6 ..< 6, { editor.insertText(objects.textInputState()) }),
             (nil, { editor.typeText(" more") }), (nil, { try window.pressShiftReturn(in: try XCTUnwrap(editor.responder as? LoomView)) }),
             (nil, { editor.typeText("next") }), (2 ..< 4, format(.attribute(.spoiler))), (4 ..< 8, format(.attribute(.quote))),
-            (0 ..< 3, format(.attribute(.code))), (4 ..< 9, format(.clear)), (1 ..< 2, { editor.typeText("") })
+            (0 ..< 3, format(.attribute(.code))), (4 ..< 9, format(.clear)), (1 ..< 2, { editor.typeText("") }),
+            (0 ..< 0, { editor.insertText(.init(string: "one two\nplain\n", attributes: [.quote(0 ..< 7, false)])) }),
+            (4 ..< 10, format(.clear))
         ]
         var states = [Updated_ChatTextInputState](), updates = [Updated_ChatTextInputState]()
         for step in steps {
@@ -58,6 +60,7 @@ final class ComposerPresentationTests: InputEditorTestCase {
             try step.edit()
             XCTAssertNotEqual(editor.inputTextState, states.last)
         }
+        XCTAssertEqual(editor.selectedRange, NSRange(5 ..< 11))
         states.append(editor.inputTextState)
         editor.interactions.inputDidUpdate = { updates.append($0) }
         for (states, move) in [(states.dropLast().reversed(), editor.inputView.history.undo), (Array(states.dropFirst()), editor.inputView.history.redo)] {
@@ -75,7 +78,6 @@ final class ComposerPresentationTests: InputEditorTestCase {
 
     func testGroupedUndoPublishesOnlyTheRestoredDraftAndSelection() throws {
         let editor = InputEditingSession(size: NSMakeSize(300, 80))
-        let draft = ChatTextInputState(inputText: "a😀b", selectionRange: 1 ..< 3, attributes: [.bold(1 ..< 3)])
         editor.set(draft, startsHistory: true)
         let undo = editor.inputView.history
         undo.group {
@@ -149,7 +151,6 @@ final class ComposerPresentationTests: InputEditorTestCase {
 
     func testSelectionCommandsMoveTheNativeCaretWithoutReplacingTheDraft() throws {
         let editor = InputEditingSession(size: NSMakeSize(300, 80))
-        let draft = ChatTextInputState(inputText: "a😀b", selectionRange: 1 ..< 3, attributes: [.bold(1 ..< 3)])
         editor.set(draft, startsHistory: true)
         let storage = try XCTUnwrap(editor.inputView.textStorage)
 
@@ -213,7 +214,6 @@ final class ComposerPresentationTests: InputEditorTestCase {
 
     func testAttachingToAnExistingDraftRestoresContentAndCaretWithoutEditing() {
         let first = InputEditingSession(size: NSMakeSize(300, 80))
-        let draft = ChatTextInputState(inputText: "a😀b", selectionRange: 1 ..< 3, attributes: [.bold(1 ..< 3)])
         first.set(draft)
         var updates = 0
         first.interactions.inputDidUpdate = { _ in updates += 1 }
