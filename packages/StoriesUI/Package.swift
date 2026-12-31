@@ -13,7 +13,7 @@ let creationPackages = ["InputView", "SharedCore", "TelegramRust", "TelegramThem
 let rules: [Target] = [
     .target(name: "StoryViewerPolicy"),
     .testTarget(name: "StoryViewerPolicyTests", dependencies: ["StoryViewerPolicy"]),
-    .target(name: "StoryRules", dependencies: [.product(name: "LoomCore", package: "Loom"), "PlatformServices", .product(name: "TelegramRust", package: "TelegramRust")]),
+    .target(name: "StoryRules", dependencies: [.product(name: "LoomApp", package: "Loom"), "PlatformServices", .product(name: "TelegramRust", package: "TelegramRust")]),
     .testTarget(name: "StoryRulesTests", dependencies: ["StoryRules", .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomCore", package: "Loom")],
                 linkerSettings: [.unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))]),
 ]
