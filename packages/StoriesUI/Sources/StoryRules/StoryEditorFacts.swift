@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 
 package struct StoryEditorFacts {
     package var hasSource = false, busy = false, closing = false, confirming = false, saving = false, sharing = false, choosing = false
