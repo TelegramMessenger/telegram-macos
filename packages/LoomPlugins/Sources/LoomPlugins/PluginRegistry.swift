@@ -1,10 +1,9 @@
 import Foundation
 import LoomAssetWire
 import LoomCompilerXPC
-import LoomCore
+import LoomApp
 import LoomStore
 import LoomTelegram
-import LoomUI
 
 public struct LoomPluginScheduledNotification: Codable, Equatable {
     public let id: String
@@ -623,7 +622,7 @@ public final class LoomPluginRegistry {
             case let .success(package):
                 self.packages[id] = package
                 self.didChange?()
-            case .failure(let failure as LoomCompilation.Failure) where failure.transient:
+            case .failure(let failure as LoomCompilationFailure) where failure.transient:
                 DispatchQueue.main.asyncAfter(deadline: .now() + LoomCompilerClient.retryDelay) { [weak self] in
                     self?.loadPackage(id)
                 }

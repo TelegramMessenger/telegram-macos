@@ -1,6 +1,6 @@
 import Foundation
 import FoundationUtils
-import LoomUI
+import InputDataUI
 import PlatformServices
 import TelegramCore
 import TelegramEngineBackend

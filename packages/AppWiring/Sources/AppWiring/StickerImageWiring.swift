@@ -4,7 +4,6 @@ import FeatureNavigation
 import Foundation
 import ImageCanvasUI
 import InputDataUI
-import LoomUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore

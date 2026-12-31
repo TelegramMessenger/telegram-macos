@@ -1,7 +1,6 @@
 import Foundation; import LoomApp
 import InputDataUI
 import TelegramCore
-import LoomUI
 
 protocol PeerCallAvatarImages: LoomImageSource {
     func update(_ peers: [EnginePeer])

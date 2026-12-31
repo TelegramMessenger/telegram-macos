@@ -1,6 +1,5 @@
 import PlatformServices; import Colors
-import LoomCore
-import LoomUI
+import LoomApp
 
 extension LoomScreenController {
     private var barButtonsSlot: String? { meta["barButtons"]?.asString }

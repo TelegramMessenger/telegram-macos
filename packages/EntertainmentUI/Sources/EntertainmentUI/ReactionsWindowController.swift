@@ -167,7 +167,7 @@ public final class ReactionsWindowController {
         let barInScreen = initialWindow.convertToScreen(initialView.convert(barInInitial, to: nil))
         popup.initFake(popup.panel.view.convert(panel.convertFromScreen(barInScreen), from: nil))
 
-        if let host = context.window.contentHost, let shield = motion?.view {
+        if let host = context.window.contentHost, let shield = motion?.platformView {
             shield.frame = host.bounds
             shield.firstMouse = { _ in false }
             host.attachSlot(shield, below: nil)
@@ -209,7 +209,7 @@ public final class ReactionsWindowController {
         keyDisposable?.dispose()
         panelKeyDisposable = nil
         keyDisposable = nil
-        motion?.view.removeFromSuperview()
+        motion?.platformView.removeFromSuperview()
         context.window.removeAllHandlers(for: self)
         if parentWindow !== context.window {
             parentWindow.removeAllHandlers(for: self)
@@ -235,18 +235,13 @@ public final class ReactionsWindowController {
                 popup.panel.layer?.shouldRasterize = true
             }
             #endif
-            if panel != nil, let content = popup?.panel.view, let motion, motion.handle("close"),
-               motion.view.mirrorKeyframes(of: "dismiss", onto: content, holdsLastFrame: true, completion: {
+            if let content = popup?.panel.view, let motion, panel != nil, motion.handle("close"),
+               motion.platformView.playKeyframes(of: "dismiss", onto: content, holdsLastFrame: true, completion: {
                    panel?.leave(restoring: parentWindow)
                    panel = nil
-               }) {
-                motion.view.forgetKeyframeMirrors()
-            } else {
-                panel?.leave(restoring: parentWindow)
-            }
-        } else {
-            panel?.leave(restoring: parentWindow)
+               }) { popup = nil; return }
         }
+        panel?.leave(restoring: parentWindow)
         popup = nil
     }
 }
@@ -335,10 +330,7 @@ private final class ReactionsPopup {
             ["id": .string(id), "start": ReactionPickerReveal.rectValue(carry.start), "end": ReactionPickerReveal.rectValue(carry.end)]
         })]) else { return }
         for (id, carry) in carried {
-            motion.view.mirrorKeyframes(of: "carry." + id, onto: carry.layer) { [weak motion, weak layer = carry.layer] in
-                guard let motion, let layer else { return }
-                motion.view.stopMirroringKeyframes(onto: layer)
-            }
+            motion.platformView.playKeyframes(of: "carry." + id, onto: carry.layer) { [weak layer = carry.layer] in layer?.removeKeyframes() }
         }
     }
 
@@ -373,10 +365,7 @@ private final class ReactionsPopup {
         let start = [ReactionPickerReveal.rectValue(contentBar), ReactionPickerReveal.rectValue(contentView.bounds), .bool(true), .double(Double(Self.cornerRadius))]
         if let motion, motion.handle("startReveal", start) {
             for case let target? in [contentView, panel.materialView] {
-                _ = motion.view.mirrorKeyframes(of: "reveal", onto: target) { [weak motion, weak target] in
-                    guard let motion, let target else { return }
-                    motion.view.stopMirroringKeyframes(onto: target)
-                }
+                motion.platformView.playKeyframes(of: "reveal", onto: target) { [weak target] in target?.removeKeyframes() }
             }
         } else {
             panel.view.alphaValue = 1

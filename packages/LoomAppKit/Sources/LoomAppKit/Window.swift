@@ -314,9 +314,7 @@ open class Window: NSWindow, PlatformNamedWindow {
         if let closeInterceptor = closeInterceptor, closeInterceptor() {
             return
         }
-        if isReleasedWhenClosed {
-            closeModalPresentations?(self)
-        }
+        closeModalPresentations?(self)
         super.close()
         self.visibleObserver.set(self.isVisible)
     }

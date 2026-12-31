@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 
 struct LoomPluginEngineNeed: Equatable {
     let version: LoomPluginVersion
