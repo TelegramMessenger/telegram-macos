@@ -14,7 +14,6 @@ final class StoryChromeView {
     let context: any AccountContextProtocol
     let areaState = StoryChromeAreaState()
     let captionState = StoryChromeCaptionState()
-    let captionText: LoomHostText
     let captionHover = StoryCaptionLinkHover()
     weak var captionArguments: StoryArguments?
     private var published: [String: Value] = [:]
@@ -34,7 +33,6 @@ final class StoryChromeView {
         let images = LoomPeerAvatars.make(account: context.account, fallback: badges, placeholderFont: { LoomFont.avatar($0.width > 20 ? 13 : 4) })
         let hub = StoryChromeHub()
         let libraries = LoomLibraries([])
-        let captionText = LoomHostText(limit: 2)
         guard let environment = InputDataUIHooks.loomEnvironment(darkAppearance),
               let screen = LoomEmbeddedScreen(
                 .bundled(id: "stories.viewer.chrome", bundle: .module),
@@ -45,14 +43,12 @@ final class StoryChromeView {
                 images: images,
                 layers: { element in hub.hostedLayer(for: element) },
                 prefetchImages: false,
-                rendersInitially: false,
-                hostTextRegistry: captionText
+                rendersInitially: false
               ) else {
             return nil
         }
         self.avatars = images
         self.hub = hub
-        self.captionText = captionText
         self.context = context
         self.screen = screen
         screen.view.layer?.masksToBounds = false
@@ -73,13 +69,13 @@ final class StoryChromeView {
             magnifyTarget.deliver(event)
             return true
         }
-        libraries.linkValue = { [weak self] in self?.captionLinkValue($0) }
+        libraries.linkValue = { [weak self] in self?.captionState.link($0) }
         screen.view.textMenu = { [weak self] _, request in self?.showCaptionMenu(request) }
         screen.view.copyAttributedText = nil
         screen.view.copyText = { [weak self] in self?.copyCaption($0) ?? false }
         screen.view.onHostPointerMove = { [weak self] point in
             guard let self else { return }
-            captionHover.move(target: point.flatMap { self.view.nativeParagraphLink(at: $0)?.target }, view: view, interactions: captionState.interactions, value: captionLinkValue)
+            captionHover.move(target: point.flatMap { self.view.nativeParagraphLink(at: $0)?.target }, view: view, interactions: captionState.interactions, value: captionState.link)
         }
         screen.externalScroll = { [weak self] event in
             guard let self, captionArguments?.interaction.presentation.inTransition == true else { return false }
@@ -114,7 +110,7 @@ final class StoryChromeView {
                 viewport = bounds.size
                 handle("resizeChrome", [.double(viewport.width), .double(viewport.height), .double(System.backingScale)])
             }
-            if captionState.content != nil, bounds.width != captionState.width {
+            if captionState.value != nil, bounds.width != captionState.width {
                 layoutCaption()
             }
         }

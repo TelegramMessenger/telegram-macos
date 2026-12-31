@@ -1057,14 +1057,16 @@ test "a long author keeps to one line, and a repost or a live story stands witho
 }
 
 test "a caption keeps its lines while it unfolds and folds, and fades only into other words" {
-    handle("setCaption", args: [["on": true, "revealed": false, "animated": true, "overflows": true, "serial": 1, "appear": true, "textW": 336, "textH": 34, "text": [["text": "One two"]], "headers": [], "more": ["w": 60, "h": 17, "text": [["text": "Show more"]]], "spoken": "One two three"], 360])
-    expect(cap.appear)
-    handle("setCaption", args: [["on": true, "revealed": true, "animated": true, "overflows": true, "serial": 2, "appear": true, "textW": 336, "textH": 136, "text": [["text": "One two three"]], "headers": [], "more": nil, "spoken": "One two three"], 360])
-    expect(!cap.appear && cap.animated && cap.h == 156 && element("captionText").text == "One two three")
-    handle("setCaption", args: [["on": true, "revealed": false, "animated": true, "overflows": true, "serial": 3, "appear": true, "textW": 336, "textH": 34, "text": [["text": "One two"]], "headers": [], "more": ["w": 60, "h": 17, "text": [["text": "Show more"]]], "spoken": "One two three"], 360])
-    expect(!cap.appear && cap.animated && cap.h == 54 && element("captionMore").exists)
-    handle("setCaption", args: [["on": true, "revealed": false, "animated": true, "overflows": true, "serial": 4, "appear": true, "textW": 336, "textH": 34, "text": [["text": "Four five"]], "headers": [], "more": ["w": 60, "h": 17, "text": [["text": "Show more"]]], "spoken": "Four five six"], 360])
-    expect(cap.appear)
+    handle("setCaption", args: [["on": true, "revealed": false, "animated": true, "text": "We got up early in the morning and went up the hill, and from there you could see the whole city. Then we made tea by the lake.", "entities": [], "emoji": ["7": "frames:k:loop"], "size": 14, "spoken": "We got up ea"], 360])
+    expect(cap.appear && cap.overflows && cap.lines == 2 && element("captionMore").exists)
+    handle("setCaption", args: [["on": true, "revealed": true, "animated": true, "text": "We got up early in the morning and went up the hill, and from there you could see the whole city. Then we made tea by the lake.", "entities": [], "emoji": ["7": "frames:k:loop"], "size": 14, "spoken": "We got up ea"], 360])
+    expect(!cap.appear && cap.animated && cap.lines > 2 && cap.serial == 2 && element("captionText").text == "We got up early in the morning and went up the hill, and from there you could see the whole city. Then we made tea by the lake.")
+    handle("setCaption", args: [["on": true, "revealed": false, "animated": true, "text": "We got up early in the morning and went up the hill, and from there you could see the whole city. Then we made tea by the lake.", "entities": [], "emoji": ["7": "frames:k:loop"], "size": 14, "spoken": "We got up ea"], 360])
+    expect(!cap.appear && cap.animated && cap.h == cap.textH + 20 && cap.serial == 3)
+    handle("setCaption", args: [["on": true, "revealed": false, "animated": true, "text": "We got up early in the morning and went up the hill, and from there you could see the whole city. Then we made tea by the lake.", "entities": [], "emoji": ["7": "frames:k:loop"], "size": 14, "spoken": "We got up ea"], 360])
+    expect(!cap.appear && cap.serial == 3)
+    handle("setCaption", args: [["on": true, "revealed": false, "animated": true, "text": "Four five", "entities": [], "emoji": ["7": "frames:k:loop"], "size": 14, "spoken": "Four five"], 360])
+    expect(cap.appear && !cap.overflows && !element("captionMore").exists)
 }
 
 test "music reads title and artist without premeasured host text" {
@@ -1080,7 +1082,7 @@ test "music reads title and artist without premeasured host text" {
 }
 
 test "reposts and weather use the original plain values in spans" {
-    handle("setCaption", args: [["on": true, "textH": 40, "repost": ["name": "Alice", "channel": true, "text": "Story", "textVisible": true]], 320])
+    handle("setCaption", args: [["on": true, "revealed": false, "animated": false, "text": "", "entities": [], "emoji": [:], "size": 14, "spoken": "", "repost": ["name": "Alice", "channel": true, "text": "Story", "textVisible": true]], 320])
     expect(cap.repost.nameSpans[0].image == "theme:Icon_Reply_Channel:white")
     expect(cap.repost.label == "Alice" && cap.repost.textSpans[0].text == "Story")
     expect(cap.repost.limit == 285 && cap.repost.tall)
@@ -1090,69 +1092,81 @@ test "reposts and weather use the original plain values in spans" {
 
 test "a concealed caption that overflows sits on the bottom edge, shows Show more and toggles on a tap" {
     set(height: 500)
-    handle("setCaption", args: [["on": true, "revealed": false, "animated": false, "overflows": true, "serial": 1, "appear": false, "textW": 336, "textH": 34, "text": [["text": "Two lines of story caption text"]], "spoken": "Two lines of story caption text", "headers": [], "more": ["text": [["text": "Show more"]], "w": 70, "h": 16]], 360])
-    expect(cap.h == 54)
-    expect(element("captionScroll").frame.y == 446 && element("captionScroll").frame.height == 54)
-    expect(element("captionText").frame.x == 8 && element("captionText").frame.y == 453)
-    expect(element("captionText").disabled)
-    expect(element("captionMore").frame.x == 280 && element("captionMore").frame.y == 474)
+    handle("setCaption", args: [["on": true, "revealed": false, "animated": false, "text": "We got up early in the morning and went up the hill, and from there you could see the whole city. Then we made tea by the lake.", "entities": [], "emoji": ["7": "frames:k:loop"], "size": 14, "spoken": "We got up ea"], 360])
+    expect(cap.h == cap.textH + 20 && cap.textW <= 340)
+    expect(element("captionScroll").frame.y == 500 - cap.h && element("captionScroll").frame.height == cap.h)
+    expect(element("captionText").frame.x == 8 && element("captionText").disabled)
+    expect(element("captionMore").frame.x == 350 - cap.more.w)
     tap("captionMore")
     expectEvent("captionToggle", count: 1)
     tap("captionScroll")
     expectEvent("captionToggle", count: 2)
 }
 
-test "Show more stands at the end of the last line, on the left when that line runs from right to left" {
-    set(height: 500)
-    handle("setCaption", args: [["on": true, "revealed": false, "animated": false, "overflows": true, "serial": 1, "appear": false, "textW": 320, "textH": 34, "text": [["text": "امروز صبح زود از خواب بیدار شدیم و به کوه رفتیم. هوا بسیار خوب بود و از بالا تمام شهر دیده میشد. بعد کنار دریاچه چای درست کردیم."]], "spoken": "امروز صبح زود از خواب بیدار شدیم و به کوه رفتیم. هوا بسیار خوب بود و از بالا تمام شهر دیده میشد. بعد کنار دریاچه چای درست کردیم.", "headers": [["index": 0, "x": 4, "y": 0, "w": 100, "h": 20]], "more": ["text": [["text": "Show more"]], "w": 70, "h": 16, "rtl": true]], 360])
-    expect(element("captionMore").frame.x == 10 && element("captionText").frame.x == 28 && element("captionCode.0").frame.x == 34)
-    tap("captionMore")
-    expectEvent("captionToggle", count: 1)
-    handle("setCaption", args: [["on": true, "revealed": true, "animated": false, "overflows": false, "serial": 1, "appear": false, "textW": 330, "textH": 51, "text": [["text": "امروز صبح زود از خواب بیدار شدیم و به کوه رفتیم. هوا بسیار خوب بود و از بالا تمام شهر دیده میشد. بعد کنار دریاچه چای درست کردیم."]], "spoken": "امروز صبح زود از خواب بیدار شدیم و به کوه رفتیم. هوا بسیار خوب بود و از بالا تمام شهر دیده میشد. بعد کنار دریاچه چای درست کردیم.", "headers": [["index": 0, "x": 4, "y": 0, "w": 100, "h": 20]], "more": nil], 360])
-    expect(!element("captionMore").exists && element("captionText").frame.x == 18)
-    handle("setCaption", args: [["on": true, "revealed": false, "animated": false, "overflows": true, "serial": 1, "appear": false, "textW": 320, "textH": 34, "text": [["text": "We got up early in the morning and went up the hill, and from there you could see the whole city. Then we made tea by the lake."]], "spoken": "We got up early in the morning and went up the hill, and from there you could see the whole city. Then we made tea by the lake.", "headers": [["index": 0, "x": 4, "y": 0, "w": 100, "h": 20]], "more": ["text": [["text": "Show more"]], "w": 70, "h": 16, "rtl": false]], 360])
-    expect(element("captionMore").frame.x == 280 && element("captionText").frame.x == 8 && element("captionCode.0").frame.x == 14)
-    handle("setCaption", args: [["on": true, "revealed": false, "animated": false, "overflows": true, "serial": 1, "appear": false, "textW": 320, "textH": 34, "text": [["text": "A day outside\nامروز صبح زود از خواب بیدار شدیم و به کوه رفتیم. هوا بسیار خوب بود و از بالا تمام شهر دیده میشد. بعد کنار دریاچه چای درست کردیم."]], "spoken": "A day outside\nامروز صبح زود از خواب بیدار شدیم و به کوه رفتیم. هوا بسیار خوب بود و از بالا تمام شهر دیده میشد. بعد کنار دریاچه چای درست کردیم.", "headers": [["index": 0, "x": 4, "y": 0, "w": 100, "h": 20]], "more": ["text": [["text": "Show more"]], "w": 70, "h": 16, "rtl": true]], 360])
-    expect(element("captionMore").frame.x == 10)
-    handle("setCaption", args: [["on": true, "revealed": false, "animated": false, "overflows": true, "serial": 1, "appear": false, "textW": 320, "textH": 34, "text": [["text": "امروز\nWe got up early in the morning and went up the hill, and from there you could see the whole city. Then we made tea by the lake."]], "spoken": "امروز\nWe got up early in the morning and went up the hill, and from there you could see the whole city. Then we made tea by the lake.", "headers": [["index": 0, "x": 4, "y": 0, "w": 100, "h": 20]], "more": ["text": [["text": "Show more"]], "w": 70, "h": 16, "rtl": false]], 360])
-    expect(element("captionMore").frame.x == 280)
-    handle("setCaption", args: [["on": true, "revealed": false, "animated": false, "overflows": false, "serial": 1, "appear": false, "textW": 60, "textH": 17, "text": [["text": "סוף"]], "spoken": "סוף", "headers": [["index": 0, "x": 4, "y": 0, "w": 100, "h": 20]], "more": nil], 360])
-    expect(element("captionText").frame.x == 8)
-    handle("setCaption", args: [["on": true, "revealed": false, "animated": false, "overflows": true, "serial": 1, "appear": false, "textW": 320, "textH": 34, "text": [["text": "שבת שלום לכולם מהחוף הכי יפה בארץ, מחכים לכם כאן\n#telaviv #beach #shabbat\n#summer"]], "spoken": "שבת שלום לכולם מהחוף הכי יפה בארץ, מחכים לכם כאן\n#telaviv #beach #shabbat\n#summer", "headers": [], "more": ["text": [["text": "Show more"]], "w": 70, "h": 16, "rtl": true]], 360])
-    expect(element("captionMore").frame.x == 10 && element("captionText").frame.x == 28)
-    handle("setCaption", args: [["on": true, "revealed": false, "animated": false, "overflows": true, "serial": 1, "appear": false, "textW": 320, "textH": 34, "text": [["text": "Friday night dinner with the whole family, best wishes\nשבת שלום לכולם\nוחג שמח"]], "spoken": "Friday night dinner with the whole family, best wishes\nשבת שלום לכולם\nוחג שמח", "headers": [], "more": ["text": [["text": "Show more"]], "w": 70, "h": 16, "rtl": false]], 360])
-    expect(element("captionMore").frame.x == 280 && element("captionText").frame.x == 8)
+test "the last line leaves room for Show more, and the ellipsis stands for the rest" {
+    handle("setCaption", args: [["on": true, "revealed": false, "animated": false, "text": "We got up early in the morning and went up the hill, and from there you could see the whole city. Then we made tea by the lake.", "entities": [], "emoji": ["7": "frames:k:loop"], "size": 14, "spoken": "We got up ea"], 360])
+    expect(endsWith(element("captionText").text, "…") && last(text.frames(cap.text, 14, 340, 2)).width + cap.more.w <= 340)
+    handle("setCaption", args: [["on": true, "revealed": false, "animated": false, "text": "One\nTwo\nThree", "entities": [], "emoji": ["7": "frames:k:loop"], "size": 14, "spoken": "One\nTwo\nTh"], 360])
+    expect(element("captionText").text == "One\nTwo…")
+    handle("setCaption", args: [["on": true, "revealed": false, "animated": false, "text": "One\nTwo", "entities": [], "emoji": ["7": "frames:k:loop"], "size": 14, "spoken": "One\nTwo"], 360])
+    expect(!cap.overflows && element("captionText").text == "One\nTwo")
+}
+
+test "a folded quote ends before Show more" {
+    handle("setCaption", args: [["on": true, "revealed": false, "animated": false, "text": "Then a quote that is quite long and does not fit into two lines of this caption at all, because it goes on and on", "entities": [["type": "quote", "offset": 0, "length": 113]], "emoji": [:], "size": 14, "spoken": "quote"], 360])
+    expect(cap.overflows && cap.lines == 2 && endsWith(element("captionText").text, "…"))
+    expect(last(text.frames(cap.text, 14, 312, 2)).width + 28 + cap.more.w <= 340)
+}
+
+test "Show more stands on the side where the last line ends" {
+    handle("setCaption", args: [["on": true, "revealed": false, "animated": false, "text": "امروز صبح زود از خواب بیدار شدیم و به کوه رفتیم. هوا بسیار خوب بود و از بالا تمام شهر دیده میشد. بعد کنار دریاچه چای درست کردیم.", "entities": [], "emoji": ["7": "frames:k:loop"], "size": 14, "spoken": "امروز صبح زو"], 360])
+    expect(cap.more.rtl && element("captionMore").frame.x == 10 && element("captionText").frame.x == 358 - cap.textW - 10)
+    handle("setCaption", args: [["on": true, "revealed": true, "animated": false, "text": "امروز صبح زود از خواب بیدار شدیم و به کوه رفتیم. هوا بسیار خوب بود و از بالا تمام شهر دیده میشد. بعد کنار دریاچه چای درست کردیم.", "entities": [], "emoji": ["7": "frames:k:loop"], "size": 14, "spoken": "امروز صبح زو"], 360])
+    expect(!element("captionMore").exists && cap.endsLeft)
+    handle("setCaption", args: [["on": true, "revealed": false, "animated": false, "text": "We got up early in the morning and went up the hill, and from there you could see the whole city. Then we made tea by the lake.", "entities": [], "emoji": ["7": "frames:k:loop"], "size": 14, "spoken": "We got up ea"], 360])
+    expect(!cap.endsLeft && element("captionText").frame.x == 8)
+    handle("setCaption", args: [["on": true, "revealed": false, "animated": false, "text": "A day outside\nامروز صبح زود از خواب بیدار شدیم و به کوه رفتیم. هوا بسیار خوب بود و از بالا تمام شهر دیده میشد. بعد کنار دریاچه چای درست کردیم.", "entities": [], "emoji": ["7": "frames:k:loop"], "size": 14, "spoken": "A day outsid"], 360])
+    expect(cap.endsLeft)
+    handle("setCaption", args: [["on": true, "revealed": false, "animated": false, "text": "Friday night dinner with the whole family, best wishes\nשבת שלום לכולם\nוחג שמח", "entities": [], "emoji": ["7": "frames:k:loop"], "size": 14, "spoken": "Friday night"], 360])
+    expect(cap.endsLeft == cap.more.rtl)
+    handle("setCaption", args: [["on": true, "revealed": false, "animated": false, "text": "סוף", "entities": [], "emoji": ["7": "frames:k:loop"], "size": 14, "spoken": "סוף"], 360])
+    expect(!cap.endsLeft && element("captionText").frame.x == 8)
+}
+
+test "links, dates and code answer with their place in the shown text" {
+    handle("setCaption", args: [["on": true, "revealed": true, "animated": false, "text": "A 👨‍👩‍👧 x.org today", "entities": [["type": "customEmoji", "fileId": "7", "offset": 2, "length": 8], ["type": "url", "offset": 11, "length": 5], ["type": "date", "date": 1700000000, "offset": 17, "length": 5]], "emoji": ["7": "frames:k:loop"], "size": 14, "spoken": "A 👨‍👩‍👧 x.or"], 360])
+    expect(element("captionText").text == "A 🤡 x.org today")
+    expect(cap.text[1].emoji == "frames:k:loop")
+    expect(cap.text[3].link == "5" && cap.text[3].underline)
+    expect(cap.text[5].link == "11" && cap.text[5].underline == nil)
+    handle("setCaption", args: [["on": true, "revealed": true, "animated": false, "text": "say\nlet a", "entities": [["type": "pre", "language": "swift", "offset": 4, "length": 5]], "emoji": ["7": "frames:k:loop"], "size": 14, "spoken": "say\nlet a"], 360])
+    expect(cap.text[1].quote.link == "pre:4" && cap.text[1].quote.header == "swift" && cap.text[1].color == "text")
+    expect(!cap.overflows)
 }
 
 test "a revealed caption is capped at 228 pt, scrolls without toggling, and a short caption takes no taps" {
     set(height: 500)
-    handle("setCaption", args: [["on": true, "revealed": true, "animated": false, "overflows": true, "serial": 1, "appear": false, "textW": 336, "textH": 400, "text": [["text": "Long"]], "spoken": "Long", "headers": [["index": 0, "x": 0, "y": 0, "w": 336, "h": 20]], "more": nil], 360])
+    handle("setCaption", args: [["on": true, "revealed": true, "animated": false, "text": "We got up early in the morning and went up the hill, and from there you could see the whole city. Then we made tea by the lake. We got up early in the morning and went up the hill, and from there you could see the whole city. Then we made tea by the lake. We got up early in the morning and went up the hill, and from there you could see the whole city. Then we made tea by the lake. We got up early in the morning and went up the hill, and from there you could see the whole city. Then we made tea by the lake. We got up early in the morning and went up the hill, and from there you could see the whole city. Then we made tea by the lake. We got up early in the morning and went up the hill, and from there you could see the whole city. Then we made tea by the lake. We got up early in the morning and went up the hill, and from there you could see the whole city. Then we made tea by the lake. We got up early in the morning and went up the hill, and from there you could see the whole city. Then we made tea by the lake.", "entities": [], "emoji": ["7": "frames:k:loop"], "size": 14, "spoken": "We got up ea"], 360])
     expect(cap.h == 228 && !element("captionMore").exists)
     expect(!element("captionText").disabled)
-    tap("captionCode.0")
-    expectEvent("captionCopyCode", args: [0], count: 1)
-    expectCall("ui.toast", count: 1)
     scroll(100, id: "captionScroll")
-    expect(capOffset == 100)
     expectEvent("captionToggle", count: 0)
-    handle("setCaption", args: [["on": true, "revealed": false, "animated": false, "overflows": false, "serial": 2, "appear": false, "textW": 100, "textH": 17, "text": [["text": "Short"]], "spoken": "Short", "headers": [], "more": nil], 360])
-    expect(cap.h == 37 && element("captionScroll").exists)
+    handle("setCaption", args: [["on": true, "revealed": false, "animated": false, "text": "Short", "entities": [], "emoji": ["7": "frames:k:loop"], "size": 14, "spoken": "Short"], 360])
+    expect(cap.h == cap.textH + 20 && cap.lines == 1 && element("captionScroll").exists)
     expectEvent("captionToggle", count: 0)
 }
 
 test "a code header of a story that can't be shared copies nothing and says so" {
-    set(height: 500, protected: true)
-    handle("setCaption", args: [["on": true, "revealed": true, "animated": false, "overflows": false, "serial": 1, "appear": false, "textW": 336, "textH": 40, "text": [["text": "let a = 1"]], "spoken": "let a = 1", "headers": [["index": 0, "x": 0, "y": 0, "w": 336, "h": 20]], "more": nil], 360])
-    tap("captionCode.0")
+    set(protected: true)
+    handle("captionPress", args: ["pre:4"])
     expectEvent("captionCopyCode", count: 0)
     expectCall("ui.toast", args: ["You can't share this story"])
     set(protected: false)
-    tap("captionCode.0")
-    expectEvent("captionCopyCode", args: [0], count: 1)
-    set(protected: true)
-    tap("captionCode.0")
-    expectEvent("captionCopyCode", count: 1)
-    expectCall("ui.toast", count: 3)
+    handle("captionPress", args: ["pre:4"])
+    expectEvent("captionCopyCode", args: ["pre:4"], count: 1)
+    handle("captionPress", args: ["11"])
+    expectEvent("captionLink", args: ["11"], count: 1)
+    expectCall("ui.toast", count: 2)
 }
 
 test "Story areas retain their source index and share one pixel-aligned frame with reaction playback" {

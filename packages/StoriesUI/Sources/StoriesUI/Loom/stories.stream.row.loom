@@ -1,5 +1,6 @@
 import entities from "telegram:entities"
 import text
+import "./stories.text.loom"
 
 let streamBodyWidth = 200
 
@@ -23,7 +24,7 @@ func streamPrice(price) {
         "icon": ["id": key + "Star", "n": price.star, "x": price.alone ? lead - 1 : 0, "y": price.alone ? 0 : 1, "w": star[0], "h": star[1]]]
 }
 
-func streamStyle(c) = ["inert": true, "bold": ["weight": "bold"], "link": ["color": c.link], "date": ["color": c.link], "quoteColor": c.link,
+func streamStyle(c) = ["inert": true, "bold": ["weight": "bold"], "link": ["color": c.link], "custom": ["color": c.link], "quoteColor": c.link,
     "code": ["mono": true, "color": c.code], "pre": ["mono": true, "color": c.pre]]
 
 func streamSpans(r) = map(entities.spans(r.text, r.entities, streamStyle(r.colors)), s => s.emoji == nil ? s : [...s, "emoji": r.emoji[s.emoji]])
@@ -35,7 +36,8 @@ func streamAfterName(spans, words, lead) {
     return ["w": max(lead + ceil(opening.width), rest[0]), "h": line + rest[1], "lines": 1 + rest[2]]
 }
 
-func streamBody(r, name) {
+func streamBody(raw, name) {
+    let r = storyWords(raw)
     let spans = streamSpans(r)
     let lead = r.blur ? 0 : name.w + 5
     let whole = text.measure(spans, ["size": 13, "rendered": true], streamBodyWidth)

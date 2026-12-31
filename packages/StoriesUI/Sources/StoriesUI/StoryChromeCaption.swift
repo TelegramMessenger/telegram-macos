@@ -66,14 +66,66 @@ final class StoryCaptionLinkHover {
     }
 }
 
-final class StoryChromeCaptionState: LoomStoryCaptionState {
+struct StoryCaptionRepost {
+    let name: String
+    let channel: Bool
+    let group: Bool
+    private(set) var text: String
+    private(set) var textVisible: Bool
+
+    init(name: String, channel: Bool, group: Bool, placeholder: String, loadsText: Bool) {
+        self.name = name
+        self.channel = channel
+        self.group = group
+        text = placeholder
+        textVisible = loadsText
+    }
+
+    mutating func load(_ loaded: String?) {
+        if let loaded { text = loaded }
+        textVisible = loaded?.isEmpty == false
+    }
+
+    var record: Value {
+        .record([
+            "name": .string(name),
+            "channel": .bool(channel),
+            "group": .bool(group),
+            "text": .string(text),
+            "textVisible": .bool(textVisible)
+        ])
+    }
+}
+
+final class StoryChromeCaptionState {
     var value: ChatTextSpans?
+    var fields: LoomRecord?
+    var emojis: [FrameSourceRegistration] = []
+    var width: CGFloat = -1
     var interactions = TextViewInteractions()
+    var repost: StoryCaptionRepost?
     var repostContent: StoryChromeRepostContent?
     let repostDisposable = MetaDisposable()
 
     deinit {
         repostDisposable.dispose()
+    }
+
+    func link(_ target: String) -> Any? {
+        guard let start = Int(target), let value else { return nil }
+        if let link = value.links.first(where: { $0.range.location == start }) { return link.value }
+        return value.marks.lazy.compactMap { range, mark -> Any? in
+            guard range.location == start, case let .formattedDate(date) = mark else { return nil }
+            return date
+        }.first
+    }
+
+    func code(_ target: String) -> String? {
+        guard let value, let start = Int(target.dropFirst(4)) else { return nil }
+        return value.marks.first { range, mark in
+            guard range.location == start, case .pre = mark else { return false }
+            return true
+        }.flatMap { value.substring($0.range) }
     }
 }
 
@@ -81,19 +133,36 @@ extension StoryChromeView {
     func setCaption(text: String, entities: [MessageTextEntity], revealed: Bool, animated: Bool, arguments: StoryArguments?) {
         let state = captionState
         let value = Self.captionValue(text: text, entities: entities, context: context, anchor: surfaceAnchor(), arguments: arguments)
-        let content = LoomCaptionContent(value.captionSpans())
+        let shown = resolveFormattedDateEntities(text, entities: entities, normalize: { $0.sortedMarks }), content = LoomCaptionContent(value.captionSpans())
+        let still = context.isLite(.emoji) || Platform.current.accessibility.reduceMotion
+        var emojis: [FrameSourceRegistration] = [], sources: [String: Value] = [:]
+        for emoji in value.emojis where sources[String(emoji.fileId)] == nil {
+            guard let frame = EmojiFrames.register(fileId: emoji.fileId, context: context) else { continue }
+            emojis.append(frame.registration)
+            sources[String(emoji.fileId)] = .string(frame.source(.loop, still: still) + ":rate=30:tint")
+        }
         state.value = value
-        state.show(content, revealed: revealed, animated: animated)
+        state.emojis = emojis
+        state.fields = [
+            "on": .bool(true), "revealed": .bool(revealed), "animated": .bool(animated), "text": .string(shown.text),
+            "entities": LoomInputRichText.displayRecords(shown.entities), "emoji": .record(LoomRecord(sources)),
+            "size": .double(Double(darkAppearance.fontSize)), "spoken": .string(String.spokenLabel(content.spokenText)),
+        ]
         state.interactions = LinkHooks.globalLinkExecutor()
         captionArguments = arguments
+        view.nativeParagraphText = content.shaped
+        applyCaptionContentFilter()
         layoutCaption()
     }
 
     func clearCaption() {
         let state = captionState
-        guard state.content != nil else { return }
+        guard state.value != nil else { return }
         state.value = nil
-        state.clear()
+        state.fields = nil
+        state.emojis = []
+        view.nativeParagraphText = nil
+        captionHover.move(target: nil, view: view, interactions: state.interactions, value: { _ in nil })
         layoutCaption()
     }
 
@@ -115,49 +184,9 @@ extension StoryChromeView {
     func layoutCaption() {
         let state = captionState
         state.width = bounds.width
-        let fields: LoomRecord
-        if let content = state.content {
-            fields = captionFields(content, state: state)
-        } else {
-            fields = state.emptyFields
-            captionText.removeAll()
-            view.nativeParagraphText = nil
-            captionHover.move(target: nil, view: view, interactions: state.interactions, value: { _ in nil })
-            state.removeTargets()
-        }
+        var fields = state.fields ?? ["on": .bool(false), "animated": .bool(false)]
+        fields["repost"] = state.repost?.record ?? .null
         handle("setCaption", [.record(fields), .double(bounds.width)])
-    }
-
-    private func captionFields(_ content: LoomCaptionContent, state: StoryChromeCaptionState) -> LoomRecord {
-        let color = darkAppearance.colors.text
-        let fold = LoomStoryCaptionFold(content, width: bounds.width, revealed: state.revealed) {
-            LoomCaptionContent(LoomCaptionSpans(spans: [.init(L.storyItem.textShowMore, font: .bold(.text), color: color.cgColor)], formats: []))
-        }
-        var more: Value = .null
-        if let line = fold.more {
-            let layout = LoomCaptionSurface(content: line.content, shape: line.shape, presentation: LoomCaptionSurface.Presentation()).hosted
-            more = fold.moreRecord(captionSpans("captionMore", text: line.content.text, layout: layout))
-        } else {
-            captionText.unregister("captionMore")
-        }
-        state.settle(fold.shape)
-        let surface = LoomCaptionSurface(content: content, shape: fold.shape, presentation: state.paint)
-        let layout = state.layout(content, surface: surface, tint: color.cgColor, spoilerColor: color.withAlphaComponent(1).cgColor, snap: { $0.toScreenPixel }) { value in
-            guard let emoji = (value as? InlineStickerItem)?.customEmojiAttribute,
-                  let frame = EmojiFrames.register(fileId: emoji.fileId, file: emoji.file, context: context) else { return nil }
-            return (frame.source(.loop, still: context.isLite(.emoji) || Platform.current.accessibility.reduceMotion) + ":rate=30:tint", frame.registration)
-        }
-        view.nativeParagraphText = content.shaped
-        applyCaptionContentFilter()
-        return state.fields(fold, text: captionSpans("caption", text: content.text, layout: layout), more: more, spoken: String.spokenLabel(content.spokenText))
-    }
-
-    private func captionSpans(_ id: String, text: String, layout: LoomHostTextLayout?) -> Value {
-        guard let layout else {
-            captionText.unregister(id)
-            return .list([])
-        }
-        return .list([LoomHostText.span(id: id, generation: captionText.register(id, layout.withFixedColors()), text: text)])
     }
 
     private func applyCaptionContentFilter() {
@@ -172,7 +201,7 @@ extension StoryChromeView {
         case "captionLink":
             if let target = arguments.first?.asString { openCaptionLink(target) }
         case "captionCopyCode":
-            if let code = arguments.first?.asInt.flatMap(state.codeText) { Platform.current.pasteboard.copy(code) }
+            if let code = arguments.first?.asString.flatMap(state.code) { Platform.current.pasteboard.copy(code) }
         default:
             return false
         }
@@ -182,25 +211,18 @@ extension StoryChromeView {
     private func openCaptionLink(_ target: String) {
         let state = captionState
         let event = currentEvent
-        let link: LoomCaptionContent.Link
-        switch state.target(target) {
-        case let .date(date):
+        guard let link = state.link(target) else { return }
+        if let date = link as? TextViewFormattedDateData {
             let items = date.contextMenuItems(remind: false)
             if !items.isEmpty, let event { LoomMenuHost.present(items, event: event, for: surfaceAnchor()) }
             return
-        case let .link(value): link = value
-        case nil: return
         }
         if let event, event.kind == .mouseUp, let window = view.window,
            let hit = view.nativeParagraphLink(at: view.convert(event.locationInWindow, from: nil)), hit.target == target,
            hit.frame.width >= 1, hit.frame.height >= 1, let image = LoomModalMorph.controlImage(view, rect: hit.frame) {
             LoomModalMorphContext.register(image: image, screenRect: window.convertToScreen(view.convert(hit.frame, to: nil)))
         }
-        state.interactions.processURL(link.value)
-    }
-
-    func captionLinkValue(_ target: String) -> Any? {
-        captionState.links[target]?.value
+        state.interactions.processURL(link)
     }
 
     func copyCaption(_ text: String) -> Bool {
@@ -233,7 +255,7 @@ extension StoryChromeView {
         guard content != state.repostContent else { return }
         state.repostContent = content
         state.repost = content.map {
-            LoomStoryCaptionRepost(name: $0.name, channel: $0.channel, group: $0.group, placeholder: L.voiceOver.commonStory, loadsText: $0.storyId != nil && arguments != nil)
+            StoryCaptionRepost(name: $0.name, channel: $0.channel, group: $0.group, placeholder: L.voiceOver.commonStory, loadsText: $0.storyId != nil && arguments != nil)
         }
         state.repostDisposable.set(nil)
         if let storyId = content?.storyId, let arguments {
