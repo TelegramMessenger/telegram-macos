@@ -100,7 +100,7 @@ extension PeerInfoSession {
             LoomPeerPicker.presentBotInvite(context: context, window: context.window, bot: user)
         case "share":
             if let username = user.addressName {
-                arguments.botShare(username)
+                arguments.showShareLink(context.meUrlPrefix + username)
             }
         case "stopBot":
             arguments.updateBlocked(peer: user, !isBlocked, true)

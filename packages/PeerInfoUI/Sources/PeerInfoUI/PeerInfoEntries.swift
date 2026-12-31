@@ -59,12 +59,7 @@ private extension Equatable {
 
 struct PeerInfoEntryHeader: Equatable {
     let view: EngineRawPeerView
-    private let matchesSingleMissingPeer: Bool
-
-    init(view: EngineRawPeerView, matchesSingleMissingPeer: Bool = false) {
-        self.view = view
-        self.matchesSingleMissingPeer = matchesSingleMissingPeer
-    }
+    var matchesSingleMissingPeer = false
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.matchesSingleMissingPeer == rhs.matchesSingleMissingPeer &&

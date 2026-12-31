@@ -90,26 +90,20 @@ class ChannelInfoArguments<Context: AccountContextProtocol>: PeerInfoManagedArgu
                 if case let .channel(channel) = peer, channel.participationStatus != .member {
                     ChatCore.joinChannel(context: context, peerId: peerId)
                 }
-                self?.open_chat(peerId)
+                self?.openChat(peerId)
             })
             return
         }
         ChatCore.joinChannel(context: context, peerId: peerId)
-        open_chat(peerId)
+        openChat(peerId)
     }
-
-    func open_channel() { open_chat(peerId) }
 
     func viewChannel() {
         if let modal = pullNavigation()?.modal {
             modal.close()
             let root = context.bindings.rootNavigation()
             if !isChat(root.controller, with: peerId), let chat = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peerId.toInt64()))]) as? LoomScreenController { LoomScreens.open(chat, in: root) }
-        } else { open_chat(peerId) }
-    }
-
-    func open_chat(_ peerId: EnginePeer.Id) {
-        if let chat = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peerId.toInt64()))]) as? LoomScreenController { pushViewController(chat) }
+        } else { openChat(peerId) }
     }
 }
 

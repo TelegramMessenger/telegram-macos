@@ -40,7 +40,7 @@ final class PeerInfoPhotoUpload {
         let watch = (loggedOut |> filter { $0 } |> take(1) |> deliverOnMainQueue).start(next: { _ in self.cancel() })
         guard task === active else { return watch.dispose() }
         active.set((signal |> afterDisposed { watch.dispose() } |> deliverOnMainQueue).start(next: { status in
-            if case let .progress(progress) = status { self.shown = self.shown?.withUpdatedProgress(progress) }
+            if case let .progress(progress) = status { self.shown?.progress = progress }
         }, error: { _ in
             self.shown = nil
             failed()

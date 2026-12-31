@@ -34,7 +34,7 @@ final class PeerInfoNoteSuggestions {
     private var query: Query?
     private var generation = 0
     private var panel: InputSwapSuggestionsPanel?
-    private var observers: [NSObjectProtocol] = []
+    private var resignObserver: PlatformObservation?
     private var viewportObserver: (() -> Void)?
 
     deinit {
@@ -98,20 +98,14 @@ final class PeerInfoNoteSuggestions {
         self.editor = editor
         self.query = query
         self.context = context
-        let center = NotificationCenter.default
         viewportObserver = viewport.peerInfoObserveViewport { [weak self] in
             self?.updateLayout()
         }
-        observers = [
-            center.addObserver(forName: Platform.current.application.notification(.windowDidResignKey), object: editor.editorWindow, queue: nil) { [weak self] _ in
-                self?.reset()
-            },
-        ]
+        resignObserver = NotificationCenter.default.observe([Platform.current.application.notification(.windowDidResignKey)], object: editor.editorWindow) { [weak self] in self?.reset() }
     }
 
     private func removeObservers() {
-        observers.forEach { NotificationCenter.default.removeObserver($0) }
-        observers.removeAll()
+        resignObserver = nil
         viewportObserver?()
         viewportObserver = nil
     }
