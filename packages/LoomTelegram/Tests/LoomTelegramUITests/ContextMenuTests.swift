@@ -100,8 +100,7 @@ final class ContextMenuTests: XCTestCase {
         let page = try XCTUnwrap(view.rustPage)
         for id in ["link", "switch"] {
             let item = try XCTUnwrap(page.lendRow([.string(id)]), id)
-            let held = try XCTUnwrap(page.heldLayer(of: item, starts: true), id)
-            defer { page.releaseRow(item) }
+            let held = try XCTUnwrap(view.attachmentLayer(for: item), id)
             let layer = try XCTUnwrap(view.attachmentLayer(id: id), id)
             XCTAssertTrue(layer === held)
             XCTAssertEqual(view.pageRect(id: id), layer.convert(layer.bounds, to: view.layer))

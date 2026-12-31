@@ -202,7 +202,7 @@ extension SelectionControlsTests {
         XCTAssertEqual(mark.transform.m11, 0.2, accuracy: 1e-9)
         let back = try XCTUnwrap(mark.animation(forKey: "transform") as? CASpringAnimation)
         XCTAssertEqual((back.toValue as? NSValue)?.caTransform3DValue.m11 ?? 0, 0.2, accuracy: 1e-9)
-        let info = view.accessibilityInfo(for: box, prefix: "")
+        let info = try XCTUnwrap(view.spokenTree(at: nil, sensitive: false)?.rows.first { $0.0.node == box.node }?.2)
         XCTAssertEqual(info.role, .checkBox)
         XCTAssertEqual(info.value, .state(false))
         view.setAndUpdate("show", .bool(false))
