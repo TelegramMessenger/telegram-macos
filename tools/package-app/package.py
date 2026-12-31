@@ -1364,7 +1364,23 @@ class App:
         engine = Path(os.environ.get("TELEGRAM_ENGINE") or self.tree / ".build/engine").resolve()
         jobs = ["--jobs", self.jobs] if self.jobs is not None else []
         run(sys.executable, "-B", self.engine, engine, *jobs)
-        run(sys.executable, "-B", self.script, "--configuration", configuration, "--engine", engine, *jobs)
+        command = [sys.executable, "-B", self.script, "--configuration", configuration, "--engine", engine, *jobs]
+        if SYSTEM == "Linux" and self.script.parts[-3:] == ("packages", "TelegramHost", "build.py"):
+            environment = os.environ.copy()
+            environment.pop("PYTHONIOENCODING", None)
+            last = b""
+            with subprocess.Popen(list(map(str, command)), stdout=subprocess.PIPE, env=environment) as process:
+                for line in process.stdout:
+                    sys.stdout.buffer.write(line)
+                    sys.stdout.buffer.flush()
+                    last = line
+                if status := process.wait():
+                    raise subprocess.CalledProcessError(status, command)
+            program = Path(os.fsdecode(last.removesuffix(b"\n")))
+            if not program.is_absolute() or program.name != "Telegram" or not program.is_file():
+                sys.exit(f"{self.script} did not report the Telegram executable")
+            return program.parent, None
+        run(*command)
         if SYSTEM == "Windows":
             script = load(self.script)
             products = script.products(configuration, **script.variables(engine))
