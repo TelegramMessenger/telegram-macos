@@ -3,8 +3,8 @@ import Foundation
 import LinuxPortal
 import PlatformServices
 #elseif os(Windows)
+import LoomDesktop
 import PlatformServices
-import PlatformWindows
 #endif
 
 func registerProgram(in folder: URL) {
@@ -16,8 +16,8 @@ func registerProgram(in folder: URL) {
                                 shareOption: PlatformShareEntry.option, shareMarker: folder.appendingPathComponent("share-entry-written").path,
                                 shareIcon: Bundle.main.path(forResource: "Logo_64", ofType: "png"))
     #elseif os(Windows)
-    Platform.current.workspace.becomeDefaultApplication(toOpenURLsWithScheme: "tg")
     guard let program = Bundle.main.executablePath else { return }
-    WindowsSendTo(folder: WindowsSendTo.folder(), program: program, marker: folder.appendingPathComponent("send-to-written").path).installOnce()
+    HostDesktopEntries.register(executable: program, scheme: "tg", handlerFile: "org.telegram.LinkHandler.tg", handlerTitle: "Telegram", shareFile: "Telegram.lnk",
+                                shareTitle: "Send the files to Telegram", shareOption: PlatformShareEntry.option, shareMarker: folder.appendingPathComponent("send-to-written").path)
     #endif
 }
