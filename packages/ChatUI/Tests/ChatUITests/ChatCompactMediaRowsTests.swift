@@ -1,10 +1,65 @@
 import InAppSettings
 import PlatformServices
-import TelegramCore
+import SwiftSignalKit
+import TelegramContext
+@_spi(Testing) import TelegramCore
 import TelegramMedia
 @testable import ChatUI
 
+private final class PlayingContext: MediaModeTestContext, SharedAudioPlayer {
+    var audio: APController?
+    var inlineAudioController: Signal<APController?, NoError> { .single(audio) }
+    func getAudioPlayer() -> APController? { audio }
+    func show(_ controller: APController, attachVisible _: ((APController) -> Void)?) { audio = controller }
+    func endInlinePlayer(animated _: Bool) {}
+}
+
 extension ChatHistoryMediaModeTests {
+    func testAScreenReaderPressDoesWhatTheRoundButtonDoes() throws {
+        let status = ValuePromise<EngineMediaResourceStatus>(.Local), base = try sharedCardAccount(), chat = try resizeConversation(id: 9_500, title: "Press")
+        var done: [String] = []
+        AppActions.register(.galleryOpen) { _, _ in done.append("open") }
+        defer { AppActions.unregister(.galleryOpen) }
+        let context = PlayingContext(account: base.account, accountManager: base.accountManager)
+        context.fetchManager = ModelFiles(status: status.get(), load: { done.append("fetch") }, cancel: { done.append("cancel") })
+        let interaction = ChatInteraction(chatLocation: .peer(chat.groupId), context: context, mode: .history), size = CGSize(width: 460, height: 900)
+        interaction.inlineAudioPlayer = { context.audio = $0; done.append("play") }
+        interaction.withToggledSelectedMessage = { interaction.update($0) }
+        let window = UITestBootstrap.window(size: size, deferred: false)
+        context.playbackWindow = window
+        let (model, host) = try UITestBootstrap.historyHost(context, in: window, size: size)
+        defer { window.close() }
+        let audio = { (voice: Bool) in TelegramMediaFileAttribute.Audio(isVoice: voice, duration: 5, title: "Song", performer: nil, waveform: nil) }
+        let media = [("open", localTestFile(9_501, mime: "application/pdf", attributes: [.FileName(fileName: "Notes.pdf")])),
+                     ("play", localTestFile(9_502, mime: "audio/ogg", attributes: [audio(true)])), ("play", localTestFile(9_503, mime: "audio/mpeg", attributes: [audio(false)])),
+                     ("play", localTestFile(9_504, mime: "video/mp4", attributes: [.Video(duration: 5, size: PixelDimensions(width: 320, height: 320), flags: .instantRoundVideo, preloadSize: nil, coverTime: nil, videoCodec: nil)]))]
+        let sent = media.enumerated().map { chat.message(Int32(9_501 + $0), incoming: true, media: [$1.1]) }
+        let rows = prepareRows(sent.map { bubbleTestEntry($0) }, interaction: interaction)
+        _ = context.engine.messages.debugApplySampleUpdates {
+            $0.addMessages(sent.map { EngineTestStoreMessage(id: .Id($0.id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: $0.timestamp, flags: [.Incoming], tags: [.music, .voiceOrInstantVideo], globalTags: [], localTags: [], forwardInfo: nil, authorId: nil, text: "", attributes: [], media: $0.media) }, location: .UpperHistoryBlock)
+            $0.closeHistoryRange(peerId: chat.groupId, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... Int32.max - 1)
+        }.start()
+        model.merge(with: ChatHistoryTransition(deleted: [], inserted: Array(rows.enumerated()), updated: [], state: .down(false)))
+        host.list.root.updateNow()
+        for (row, (local, _)) in zip(rows.reversed(), media) {
+            for (state, expected) in [(EngineMediaResourceStatus.Remote(progress: 0), "fetch"), (.Fetching(isActive: true, progress: 0.5), "cancel"), (.Paused(progress: 0.5), "cancel"), (.Local, local)] {
+                status.set(state)
+                done = []
+                XCTAssertTrue(row.accessibilityPerformPress())
+                XCTAssertEqual(done, [expected], "\(row) \(state)")
+            }
+            guard local == "play" else { continue }
+            let player = try XCTUnwrap(context.audio), deadline = Date(timeIntervalSinceNow: 20)
+            while player.currentSong == nil, Date() < deadline { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) }
+            done = []
+            XCTAssertTrue(row.accessibilityPerformPress() && done.isEmpty && context.audio === player, "\(row) play or pause")
+        }
+        interaction.update { $0.withSelectionState() }
+        done = []
+        XCTAssertTrue(rows.allSatisfy { $0.accessibilityPerformPress() } && done.isEmpty)
+        XCTAssertEqual(interaction.presentation.selectionState?.selectedIds.count, rows.count)
+    }
+
     func testGameMessagePreviewsEligibilityAndButtonRows() throws {
         try cardContext { context, peer, interaction in
             installPreviewHooks()
