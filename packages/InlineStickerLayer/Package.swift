@@ -90,7 +90,7 @@ let package = Package(
             dependencies: [
                 "InlineStickerLayer",
                 .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "TelegramTheme", package: "TelegramTheme"),
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LottiePlayer", package: "LottiePlayer"),
                 .product(name: "SharedCore", package: "SharedCore"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
             ],

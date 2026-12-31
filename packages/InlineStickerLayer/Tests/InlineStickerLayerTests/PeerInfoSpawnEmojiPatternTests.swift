@@ -3,8 +3,7 @@ import XCTest
 import Cocoa
 #endif
 import Foundation
-import LoomCore
-import LoomUI
+import LoomApp
 import PlatformServices; import Colors
 @testable import InlineStickerLayer
 
