@@ -246,7 +246,9 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
         let baseImages = (context as? LoomUIContextProviding)?.loomImages
         self.avatars = LoomPeerAvatars.make(account: context.account, fallback: baseImages)
         self.avatars.update([peer._asPeer()])
-        self.profilePatternFrame = EmojiFrames.register(fileId: peer.profileBackgroundEmojiId, context: context, explicitColor: .black)
+        if destination == .profile {
+            self.profilePatternFrame = EmojiFrames.register(fileId: peer.profileBackgroundEmojiId, context: context, explicitColor: .black)
+        }
         self.giftCards = SelectColorHooks.makeGiftCards(context, self.avatars)
         self.actionsDisposable.add(self.resaleContextDisposable)
         self.actionsDisposable.add(self.emojiPackLoadDisposable)
@@ -412,7 +414,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
         transform(&state)
         guard state != old else { return }
         avatars.update([state.peer._asPeer()])
-        if old.backgroundEmojiId_profile != state.backgroundEmojiId_profile, let context {
+        if destination == .profile, old.backgroundEmojiId_profile != state.backgroundEmojiId_profile, let context {
             profilePatternFrame = EmojiFrames.register(fileId: state.backgroundEmojiId_profile, context: context, explicitColor: .black)
         }
         if old.collections != state.collections, let context {
@@ -455,7 +457,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
             stickerPackContents(.id(id: $0.id.id, accessHash: $0.accessHash), engine: engine)
         } ?? .single(nil)
         emojiPackLoadDisposable.set((source |> deliverOnMainQueue).start(next: { [weak self] pack in
-            guard let self else { return }
+            guard let self, pack != nil || state.emojiPack == nil else { return }
             let file = pack?.items.first?.file._parse()
             guard file != state.emojiPackFile else { return }
             emojiPackFrame = file.flatMap { EmojiFrames.register(file: $0, engine: engine) }

@@ -154,7 +154,7 @@ func boostForSave() {
     return find(requirements, r => r.changed && badgeLevel(r.level) > 0)
 }
 func profileGiftName(b, width, height) = b == nil ? "" : "uniqueGiftBackdrop:" + hex(b.center) + "," + hex(b.edge) + "," + hex(b.pattern) + "," + b.patternId + ",,p," + str(width / 2) + ",90,120," + str(height) + ",0.5,0.5"
-func iconMedia(id) = (id ?? "") == "" ? "" : "frames:status." + id + ":still:tint:keep"
+func iconMedia(id, key) = (id ?? "") == "" ? "" : "frames:" + (key ?? "status." + id) + ":still:tint:keep"
 func groupEmojiPackSource(icon) = (icon?.key ?? "") == "" ? "" : "frames:" + icon.key + (icon.tint ? ":still:tint:keep" : ":still:keep")
 func patternMedia(key, still) = key == nil ? nil : "frames:" + key + (still ? ":still" : ":loop:rate=30") + ":tint:keep"
 func noGiftsText() = data.destination == "all" ? l10n("SelectColor.NoGifts") : (data.destination == "profile" ? l10n("SelectColor.NoGifts.Profile") : l10n("SelectColor.NoGifts.Name"))
@@ -473,7 +473,7 @@ ZStack(alignment: .bottom) {
                             NamePreview()
                             ColorSwatches(colors: data.nameColors ?? [], selected: picks().nameColor ?? "", scope: "name", id: "colors")
                             RowSeparator()
-                            IconRow(id: "icon_name", title: l10n("SelectColor.Icon.Select.Replies"), badge: nameIconBadge, icon: iconMedia(picks().nameIcon), tint: data.nameCover?.main ?? "text", anchorId: "icon_name_anchor", scope: "name")
+                            IconRow(id: "icon_name", title: l10n("SelectColor.Icon.Select.Replies"), badge: nameIconBadge, icon: iconMedia(picks().nameIcon, nil), tint: data.nameCover?.main ?? "text", anchorId: "icon_name_anchor", scope: "name")
                         }
                         Footer(text: nameIconFooter())
                         if !stackedAppearance() && (picks().nameColor ?? "") != (data.peerNameColor ?? "") {
@@ -509,14 +509,14 @@ ZStack(alignment: .bottom) {
                             Card {
                                 ColorSwatches(colors: data.profileColors ?? [], selected: selectedProfileSwatch(), scope: "profile", id: "colors_profile")
                                 RowSeparator()
-                                IconRow(id: "icon_profile", title: l10n("SelectColor.Icon.Select.Profile"), badge: profileIconBadge, icon: iconMedia(picks().profileIcon), tint: data.profileCover?.main ?? "text", anchorId: "icon_profile_anchor", scope: "profile")
+                                IconRow(id: "icon_profile", title: l10n("SelectColor.Icon.Select.Profile"), badge: profileIconBadge, icon: iconMedia(picks().profileIcon, data.profilePattern), tint: data.profileCover?.main ?? "text", anchorId: "icon_profile_anchor", scope: "profile")
                             }
                         } else {
                             Card {
                                 ProfilePreview()
                                 ColorSwatches(colors: data.profileColors ?? [], selected: selectedProfileSwatch(), scope: "profile", id: "colors_profile")
                                 RowSeparator()
-                                IconRow(id: "icon_profile", title: l10n("SelectColor.Icon.Select.Profile"), badge: profileIconBadge, icon: iconMedia(picks().profileIcon), tint: data.profileCover?.main ?? "text", anchorId: "icon_profile_anchor", scope: "profile")
+                                IconRow(id: "icon_profile", title: l10n("SelectColor.Icon.Select.Profile"), badge: profileIconBadge, icon: iconMedia(picks().profileIcon, data.profilePattern), tint: data.profileCover?.main ?? "text", anchorId: "icon_profile_anchor", scope: "profile")
                             }
                         }
                         if !stackedAppearance() { Footer(text: profileIconFooter()) }
@@ -530,7 +530,7 @@ ZStack(alignment: .bottom) {
                             Footer(text: profileIconFooter())
                             Card {
                                 Spacer().frame(height: 6)
-                                IconRow(id: "emoji_status", title: l10n("AccountSettings.ChangeStatus"), badge: badgeLevel(mins.emojiStatus), icon: iconMedia(picks().statusFile), tint: "accent", anchorId: "emoji_status_anchor", scope: "status")
+                                IconRow(id: "emoji_status", title: l10n("AccountSettings.ChangeStatus"), badge: badgeLevel(mins.emojiStatus), icon: iconMedia(picks().statusFile, nil), tint: "accent", anchorId: "emoji_status_anchor", scope: "status")
                             }
                         }
                     }
