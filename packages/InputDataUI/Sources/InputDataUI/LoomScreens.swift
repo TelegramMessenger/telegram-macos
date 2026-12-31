@@ -1,3 +1,5 @@
+import SwiftSignalKit
+import ColorPalette
 import Foundation
 import PlatformServices; import Colors
 import TelegramTheme
@@ -161,5 +163,163 @@ public enum LoomScreens {
         view.clipsContent(false)
         view.onEmit = { if $0 == "link", let url = $1.first?.asString { link(url) } }
         return view
+    }
+
+    private static var activePanel: LoomScreenController?
+
+    public static var supportsPanelGlass: Bool { System.liquidGlass && System.liquidGlassAvailable && LoomMenuPanel.supportsGlass }
+
+    public static func panelRect(_ rect: CGRect) -> Value {
+        ["x": .double(rect.minX), "y": .double(rect.minY), "width": .double(rect.width), "height": .double(rect.height)]
+    }
+
+    private static func panelRect(_ value: Value?) -> CGRect? {
+        guard case let .record(fields)? = value,
+              let x = fields["x"]?.asFiniteDouble, let y = fields["y"]?.asFiniteDouble,
+              let width = fields["width"]?.asFiniteDouble, let height = fields["height"]?.asFiniteDouble,
+              width > 0, height > 0 else { return nil }
+        return CGRect(x: x, y: y, width: width, height: height)
+    }
+
+    public static func panel(_ screen: LoomScreenController, from anchor: PlatformHost?, parent: HandlerWindow?, named name: String,
+                             document: LoomScreenSource, state: [String: Value] = [:]) -> Bool {
+        guard let anchor, let parent, let host = parent.contentHost, let source = anchor.hostWindow, let opener = source as? LoomPlatformWindow,
+              let motion = LoomEmbeddedScreen(document, environment: screen.environment, account: nil, frame: CGRect(x: 0, y: 0, width: 1, height: 1),
+                                              automaticallyUpdatesAppearance: false, prefetchImages: false, rendersInitially: false, mountsPlatformView: true),
+              motion.handle("place", [panelRect(source.convertToScreen(anchor.rect(anchor.bounds, toHost: nil))),
+                                      .double(anchor.frame.width), .double(anchor.frame.height), .record(state),
+                                      panelRect(source.visibleScreenFrame ?? source.frame), .bool(Hosts.current.flipsScreenY)]),
+              case let .record(placement)? = motion.application.value(of: "placement"),
+              let frame = panelRect(placement["window"]), let strip = panelRect(placement["bar"]),
+              let inset = placement["inset"]?.asFiniteDouble, let radius = placement["radius"]?.asFiniteDouble else {
+            screen.didRemovedFromStack()
+            return false
+        }
+        let menu = LoomAppMenu.presenter(for: anchor), wasVisible = opener.isVisible
+        let bar = source.convertToScreen(anchor.rect(strip, toHost: nil))
+        let previous = activePanel
+        activePanel = screen
+        previous?.leave()
+        let content = screen.view
+        content.frame = content.bounds
+        let colors = (screen.presentationOverride ?? theme).colors, material = state["material"]?.asString
+        let backdrop: LoomMenuPanel.Backdrop = material == "glass" ? .glass : material == "blur" ? .blur : .veil
+        let glass = backdrop == .glass
+        let panel = LoomMenuPanel(content: content, backdrop: backdrop, dark: colors.isDark, fill: PlatformColor.clear.cgColor,
+                                  glassTint: colors.glassTintColor?.cgColor, scale: System.backingScale, cornerRadius: radius,
+                                  rim: glass, shadow: glass ? .glassMenu : nil, glassHostsContent: false, rasterizesVeil: false)
+        panel.frame = content.bounds
+        (panel.bodyRect, panel.clipsContentHitsToReveal) = (content.bounds.offsetBy(dx: inset, dy: inset), true)
+        panel.layer?.backgroundColor = nil
+        content.layer?.isOpaque = false
+        content.layer?.opacity = 0
+        let window = Hosts.current.popupWindow(frame), tint = glass ? nil : SimpleLayer()
+        window.fill(with: panel, named: name)
+        withoutLayerActions {
+            panel.view.alphaValue = glass ? 0 : 1
+            guard let tint else { return }
+            tint.frame = panel.view.convert(window.convertFromScreen(bar), from: nil)
+            panel.backdropRect = tint.frame
+            tint.backgroundColor = colors.backdropColor(nativeGlass: false, blur: System.blurEnabled).cgColor
+            tint.cornerRadius = radius
+            if #available(macOS 10.15, *) { tint.cornerCurve = .continuous }
+            panel.layer?.addSublayer(tint)
+        }
+        if wasVisible || !Platform.isHeadless { window.show(below: opener) }
+        let shield = motion.platformView, routing = DisposableSet()
+        shield.frame = host.bounds
+        shield.firstMouse = { _ in false }
+        host.attachSlot(shield, below: nil)
+        shield.updateNow()
+        let ownsFocus = { window.isKeyWindow || parent.isKeyWindow }
+        var onClose = menu?.onClose
+        menu?.onClose = { [weak screen] in
+            onClose?()
+            if let screen, activePanel === screen { screen.leave() }
+        }
+        screen.popFromStack = { [weak screen, weak menu] in
+            guard let screen, screen.popFromStack != nil else { return }
+            screen.popFromStack = nil
+            if let onClose { menu?.onClose = onClose }
+            let replaced = activePanel !== screen
+            if !replaced { activePanel = nil }
+            routing.dispose()
+            for target: HandlerWindow in [parent, window] { target.removeAllHandlers(for: motion) }
+            shield.removeFromSuperview()
+            Analytics.shared.screens.hideStandalone(owner: screen)
+            screen.didRemovedFromStack()
+            if !replaced { menu?.close() }
+            guard !replaced, ownsFocus(), motion.handle("close"), motion.application.value(of: "result") == .bool(true) else { return window.orderOut(nil) }
+            let leave = { ownsFocus() ? window.leave(restoring: parent) : window.orderOut(nil) }
+            if window.isVisible && !Platform.current.accessibility.reduceMotion,
+               shield.playKeyframes(of: "dismiss", onto: panel.view, holdsLastFrame: true, completion: leave) { return }
+            leave()
+        }
+        for target: HandlerWindow in [parent, window] {
+            target.set(target === parent ? .All : .Escape, nil, with: motion, priority: target === parent ? .supreme : .modal) { [weak screen] event in
+                guard event.keyPress == 53, let screen else { return .rejected }
+                let handled = screen.didSetReady && screen.runKey("escape")
+                if motion.handle("escape", [.bool(handled)]) ? motion.application.value(of: "result") == .bool(true) : !handled { screen.leave() }
+                return .invoked
+            }
+        }
+        for kind: PlatformEventKind in [.mouseUp, .rightMouseUp] {
+            window.set(kind, with: motion, priority: .supreme) { [weak screen] event in
+                if let hit = panel.view.hitTest(event.locationInWindow), hit === content || hit.isDescendant(of: content) { return .rejected }
+                screen?.leave()
+                return .invoked
+            }
+        }
+        for kind: PlatformEventKind in [.mouseDown, .rightMouseDown, .mouseUp, .rightMouseUp] {
+            parent.set(kind, with: motion, priority: .supreme) { [weak screen] event in
+                let pressed = event.kind == .mouseDown || event.kind == .rightMouseDown
+                guard motion.handle("parentPointer", [.bool(pressed)]) ? motion.application.value(of: "dismissFromParent") == .bool(true) : !pressed else { return .rejected }
+                screen?.leave()
+                return .invoked
+            }
+        }
+        func lostFocus(inPanel: Bool) {
+            guard activePanel === screen, !inPanel || !window.isKeyWindow,
+                  motion.handle("focusLost", [.bool(inPanel), .bool(window.canBecomeKey)])
+                  ? motion.application.value(of: "result") == .bool(true) : inPanel == window.canBecomeKey else { return }
+            screen.leave()
+        }
+        var initial = true
+        routing.add(parent.keyWindowUpdater.start(next: { key in
+            if !initial && !key { lostFocus(inPanel: false) }
+            initial = false
+        }))
+        routing.add(window.keyWindowUpdater.start(next: { key in
+            if !key && window.canBecomeKey { DispatchQueue.main.async { lostFocus(inPanel: true) } }
+        }))
+        routing.add((screen.ready.get() |> take(1)).start(next: { _ in
+            guard activePanel === screen else { return }
+            guard anchor.hostWindow === source, menu?.isClosed != true, !wasVisible || opener.isVisible,
+                  motion.handle("panelReady", [.bool(Platform.current.accessibility.reduceMotion)]),
+                  case let .list(appearance)? = motion.application.value(of: "result"), appearance.count == 2 else { return screen.leave() }
+            menu?.onClose = onClose
+            onClose = nil
+            withoutLayerActions {
+                let start = content.convert(window.convertFromScreen(bar), from: nil)
+                panel.backdropRect = panel.bodyRect
+                tint?.removeFromSuperlayer()
+                if let tint { content.layer?.backgroundColor = tint.backgroundColor }
+                content.layer?.opacity = 1
+                panel.view.alphaValue = 1
+                let installShadow = { [weak screen, weak panel] in
+                    guard !glass, let screen, activePanel === screen, let panel, panel.window?.isVisible == true else { return }
+                    let shadow = LoomMenuShadowLayer(radius: 2, opacity: 0.2)
+                    shadow.update(roundedRect: panel.bodyRect ?? panel.bounds, cornerRadius: radius)
+                    panel.layer?.insertSublayer(shadow, at: 0)
+                }
+                _ = screen.hostObject("panelMotion") { motion }
+                let track = motion.handle("startReveal", [panelRect(start), panelRect(content.bounds), .double(radius)])
+                    ? motion.application.value(of: "reveal").flatMap(LoomKeyframes.parse) : nil
+                screen.onEvent?("panelReady", appearance)
+                if let track { panel.animateReveal(track, completion: installShadow) } else { installShadow() }
+            }
+            if activePanel === screen, window.isVisible { window.takeMain() }
+        }))
+        return activePanel === screen
     }
 }
