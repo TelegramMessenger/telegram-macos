@@ -3,7 +3,7 @@ import PlatformServices
 import HostedRows
 import InputDataUI
 import InputTextView
-import LoomCore
+import LoomApp; import LoomCore
 import LoomUI
 import Strings
 import SwiftSignalKit
@@ -85,7 +85,7 @@ final class ChatHistoryContentFallbackMount {
     private let keyboardOwner = DrawnRowLease()
     private weak var keyWindow: HandlerWindow?
     private weak var keyboardView: LoomView?
-    private var selectionRuntime: LoomRule?
+    private var selectionRuntime: Rules?
     private var selecting = false
     private var overrideLabels = LoomWeakSet<OverrideLabel>()
     private var publishedTrust = LoomTrust.app
@@ -370,7 +370,7 @@ final class ChatHistoryContentFallbackMount {
     }
 
     private func reduceSelection(_ action: String, _ values: [Value]) -> Value? {
-        if selectionRuntime == nil, let document = Self.labelDocument { selectionRuntime = LoomRule(document: document, trust: .app) }
+        if selectionRuntime == nil, let document = Self.labelDocument { selectionRuntime = Rules(document: document, trust: .app) }
         return selectionRuntime?.run(action, values, reading: "cursor")
     }
 

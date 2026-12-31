@@ -1,7 +1,7 @@
 import Foundation
 import LoomUI
 import InputDataUI
-import LoomCore
+import LoomApp
 import ChatCore
 import HostedRows
 import TelegramCore
@@ -138,7 +138,7 @@ private enum ChatPreviewWidgetLayout {
     private static func plan(_ name: String, _ arguments: [Value]) -> Value? {
         guard let document else { return nil }
         let storage = Thread.current.threadDictionary, key = "chat.preview.widget"
-        let runtime = storage[key] as? LoomRule ?? LoomRule(document: document, trust: .app)
+        let runtime = storage[key] as? Rules ?? Rules(document: document, trust: .app)
         storage[key] = runtime
         return runtime.run(name, arguments, reading: "output")
     }
