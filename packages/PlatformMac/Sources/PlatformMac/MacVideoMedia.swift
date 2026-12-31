@@ -3,6 +3,7 @@ import AssetBytes
 import CoreMedia
 import CoreVideo
 import Foundation
+import MacVideoPixels
 import PlatformServices
 
 private func videoContentType(for pathExtension: String) -> String {
@@ -150,6 +151,7 @@ final class MacVideoMedia: PlatformVideoMedia {
         guard CFGetTypeID(sampleBuffer) == CMSampleBufferGetTypeID() else { return nil }
         let sample = sampleBuffer as! CMSampleBuffer
         guard let buffer = CMSampleBufferGetImageBuffer(sample) else { return nil }
-        return PlatformImage(videoFrame: buffer)
+        let whole = CGSize(width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer))
+        return PlatformImage(videoFrame: buffer) ?? MacVideoImages.image(buffer, transform: .identity, aspect: 1, maximumSize: whole).map { PlatformImage($0) }
     }
 }
