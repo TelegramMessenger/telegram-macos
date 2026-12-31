@@ -57,7 +57,7 @@ final class PeerCallChromeLazyTests: PeerCallTestCase {
         let window = hostCall(view.loomSurface?.view, size: size)
         windows.append(window)
         view.updateLayout(size: view.frame.size, animated: animated)
-        if revealed { view.loomSurface?.loomView?.handleTaking("windowKey", [.string("space")]) }
+        if revealed { XCTAssertEqual(view.loomSurface?.controller.platformView?.handleTaking("windowKey", [.string("space")]), true) }
         return (view, window)
     }
 
@@ -231,7 +231,7 @@ final class PeerCallChromeLazyTests: PeerCallTestCase {
                 let shown = chrome.keyShown
                 loomView.runtime.perform(action: try XCTUnwrap(element.style.onTap), on: element)
                 XCTAssertEqual(chrome.keyShown, !shown, id)
-                if revealed, shown { loomView.handleTaking("windowKey", [.string("return")]) }
+                if revealed, shown { XCTAssertEqual(chrome.controller.platformView?.handleTaking("windowKey", [.string("return")]), true) }
             }
         }
     }
