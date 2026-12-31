@@ -17,13 +17,13 @@ final class PortalFilePanelsTests: XCTestCase {
         let extra = folder.appendingPathComponent("extra.png")
         try Data([99]).write(to: extra)
 
-        let service: PlatformFilePanels = panels
         var photos: [PlatformPhoto] = []
         let window = NSObject()
-        _ = try XCTUnwrap(service.choosePhotos(limit: sources.count + 1, in: window) { photos = $0 })
+        _ = try XCTUnwrap((panels as PlatformFilePanels).choosePhotos(limit: sources.count + 1, in: window) { photos = $0 })
         let open = try XCTUnwrap(opened.last)
         if case let .sheet(parent) = open.host { XCTAssertTrue(parent === window) } else { XCTFail("Expected sheet host") }
         XCTAssertTrue(open.request.allowsMultipleSelection)
+        XCTAssertEqual(open.request.allowedContentTypeIdentifiers, ["public.image", "public.movie"])
         let selection = [folder.appendingPathComponent("skip.pdf")] + sources + [extra]
         open.panel.complete(.chosen(selection))
         XCTAssertEqual(photos.count, selection.count)
