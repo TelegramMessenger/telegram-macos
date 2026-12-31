@@ -122,6 +122,8 @@ def main():
     parser.add_argument("out", nargs="?")
     parser.add_argument("--count", type=int, default=100000)
     args = parser.parse_args()
+    if args.count <= 0:
+        parser.error("--count must be positive")
     out = Path(args.out or tempfile.mkdtemp())
     out.mkdir(parents=True, exist_ok=True)
     (out / "main.swift").write_text(DRIVER)

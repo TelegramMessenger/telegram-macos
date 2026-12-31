@@ -1,8 +1,8 @@
+import InputDataUI
 import Foundation
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
-import LoomUI
 import PlatformServices
 
 final class ChatListFolderPager {

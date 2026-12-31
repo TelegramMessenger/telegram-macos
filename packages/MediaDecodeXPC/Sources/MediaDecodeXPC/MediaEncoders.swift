@@ -14,8 +14,8 @@ public enum MediaEncoders {
         Platform.current.makeVideoEncoder(configuration) ?? MediaEncodeVideo(configuration)
     }
 
-    public static func movies(service: @escaping () -> IsolatedService = { Platform.current.isolatedService(.mediaDecode) }) -> PlatformMovieEncoders {
-        PlatformMovieEncoders(picture: { MediaEncodePictures($0, service: service()) }, sound: { MediaEncodeSounds($0, service: service()) }, sample: { MediaEncodeSample(frame: $0, time: $1) })
+    public static func movies(client: MediaDecodeClient = .shared, service: @escaping () -> IsolatedService = { Platform.current.isolatedService(.mediaDecode) }) -> PlatformMovieEncoders {
+        PlatformMovieEncoders(picture: { MediaEncodePictures($0, service: service(), client: client) }, sound: { MediaEncodeSounds($0, service: service()) }, sample: { MediaEncodeSample(frame: $0, time: $1) })
     }
 }
 

@@ -28,6 +28,7 @@ state glassTint = ""
 state dark = false
 state plain = false
 state lite = false
+state liteEmoji = false
 state frostColor = "#00000000"
 state bubble = true
 state behindWindow = false
@@ -51,6 +52,7 @@ state wheelTotal = 0
 state wheelDone = false
 state wheelConsumed = false
 
+state appearancePending = false
 state appearAt = []
 state appearKey = 0
 state appearing = false
@@ -59,6 +61,8 @@ state tailStart = -1
 state revealStarts = []
 state collapsing = false
 state artworkReady = [:]
+state playback = [:]
+state carryKeys = []
 state previewSprings = [:]
 state collapseMs = 0 from time.frame(0, nil, collapsing, true)
 
@@ -118,12 +122,13 @@ func collapseSize() = 20 - 12 * collapseFactor()
 func tail() = collapsing ? [tailRect()[0] + 10 - collapseSize() / 2, tailRect()[1] + 10 + (barMidY() - tailRect()[1] - 10) * collapseFactor() - collapseSize() / 2, collapseSize(), collapseSize()] : tailRect()
 
 on appear() {
-    seen = visibleKeys()
-    shown = seen
+    appearancePending = true
+    scrolled()
 }
 
 on change(name) {
     if name == "collapseMs" && collapsing && collapseMs >= 40 { collapsing = false; bubble = false }
+    if (name == "reducedMotion" || name == "liteEmoji") && !animatedArtwork() { playback = [:]; previewSprings = [:] }
 }
 
 on appearFrom(x, y) {
@@ -156,8 +161,12 @@ func scrolled() {
     let now = visibleKeys()
     let fresh = filter(now, key => !contains(shown, key))
     if count(fresh) > 0 { shown = shown + fresh }
-    if !reveal {
-        if count(seen) > 0 { for key in filter(now, key => !contains(seen, key)) { emit("play", key) } }
+    if appearancePending && count(now) > 0 {
+        appearancePending = false
+        seen = now
+        for key in now { playAppearance(key) }
+    } else if !reveal {
+        if count(seen) > 0 { for key in filter(now, key => !contains(seen, key)) { playAppearance(key) } }
         seen = now
     }
 }
@@ -190,6 +199,37 @@ func expand() {
 
 func itemOf(key) = first(items, item => item.key == key)
 
+func animatedArtwork() = !reducedMotion && !liteEmoji
+
+func playArtwork(key, ending) {
+    playback[key] = ["ending": ending, "run": (playback[key]?.run ?? 0) + 1, "playing": true]
+}
+
+func playAppearance(key) {
+    if animatedArtwork() {
+        if itemOf(key)?.animated && artworkReady[key] != true { playArtwork(key, "last") }
+        else if !itemOf(key)?.animated { previewSprings[key] = (previewSprings[key] ?? 0) + 1 }
+    }
+}
+
+func artworkFrame(item) {
+    let w = compact ? 26 : item.selected ? 25 : cellWidth()
+    let h = compact ? 26 : item.selected ? 24 : 30
+    return [compact ? 3 : round((cellWidth() - w) / 2), compact ? 3 : round((cellHeight() - h) / 2), w, h]
+}
+
+func artworkSource(item) {
+    let run = playback[item.key]
+    let mode = animatedArtwork() && run != nil ? "once:end=" + run.ending + ":play=" + str(run.run) : "still"
+    return item.frameKey == nil ? nil : "frames:" + item.frameKey + ":" + mode + ":keep:rate=60" + (item.ink == nil ? "" : ":tint")
+}
+
+func artworkFallback(item) = item.stars ? "⭐" : item.custom ? item.alt == "" || item.alt == nil ? "🙂" : item.alt : item.emoji
+
+on collectFrames() {
+    carryKeys = filter(visibleKeys(), key => artworkReady[key] && !itemOf(key).stars)
+}
+
 on press(key, down) {
     let item = itemOf(key)
     if item == nil { return }
@@ -220,6 +260,10 @@ on pointer(key, inside) {
     if inside {
         hovered = key
         emit("hover", key)
+        let item = itemOf(key)
+        if animatedArtwork() && item?.animated && artworkReady[key] && playback[key]?.playing != true {
+            playArtwork(key, item.custom ? "last" : "first")
+        }
     } else if hovered == key {
         hovered = ""
     }
@@ -243,7 +287,9 @@ func menu(item) {
 }
 
 on artworkLoaded(key) { artworkReady[key] = true }
-on previewSpring(key) { previewSprings[key] = (previewSprings[key] ?? 0) + 1 }
+on artworkEnded(key) {
+    if playback[key] != nil { playback[key] = [...playback[key], "playing": false] }
+}
 on pickQuick(id) { if id == "quick" { emit("quick", menuKey) } }
 
 component Bar() {
@@ -259,16 +305,32 @@ component GlassBar(b, t, motion) {
 }
 
 component ReactionArtwork(item, index) {
-    if item.stars {
-        StarSparkles(width: compact ? 26 : item.selected ? 25 : cellWidth(), height: compact ? 26 : item.selected ? 24 : 30).id("stars-sparkles-\(index)")
-    }
-    let fallback = item.custom ? item.alt : item.emoji
-    if fallback && !artworkReady[item.key] {
-        ZStack {
-            Label(text: fallback, role: .emoji)
-        }.frame(width: cellWidth(), height: cellHeight()).accessibility(role: "none").id("fallback-" + item.key)
-    }
-    Media("reactions:item:" + item.key).frame(width: cellWidth(), height: cellHeight()).accessibility(role: "none").id("media-\(index)")
+    let rect = artworkFrame(item)
+    let source = artworkSource(item)
+    let spring = previewSprings[item.key]
+    ZStack(alignment: .topLeading) {
+        if item.stars {
+            StarSparkles(width: rect[2], height: rect[3]).id("stars-sparkles-\(index)")
+        }
+        if source != nil {
+            RoundedFrame(width: rect[2], height: rect[3], radius: item.custom && item.selected ? 4 : 0) {
+                TintedMedia(name: source, ink: item.ink ?? "accent").frame(width: rect[2], height: rect[3])
+                    .onChange {
+                        if newValue.event == "load" { emit("artworkLoaded", item.key) }
+                        else if newValue.event == "end" || newValue.event == "failed" { emit("artworkEnded", item.key) }
+                    }.id("reaction-frame-" + item.key)
+            }.clip().offset(x: rect[0], y: rect[1])
+        }
+        let fallback = artworkFallback(item)
+        if fallback && !artworkReady[item.key] {
+            ZStack {
+                Label(text: fallback, role: .emoji)
+            }.frame(width: cellWidth(), height: cellHeight()).accessibility(role: "none").id("fallback-" + item.key)
+        }
+    }.frame(width: cellWidth(), height: cellHeight())
+        .keyframes(scale: spring != nil ? motion.springSamples(0.1, 1, 13.416407864998739, 0.6559, 121, 0.8560375970676437) : [],
+            duration: 0.35, restart: spring ?? 0)
+        .accessibility(role: "none").id("media-\(index)")
 }
 
 component Item(item, index) {
@@ -287,7 +349,6 @@ component Item(item, index) {
                 ReactionArtwork(item: item, index: index)
             }
         }
-        ZStack {}.frame(width: 0, height: 0).keyframes(scale: previewSprings[item.key] != nil ? motion.springSamples(0.1, 1, 13.416407864998739, 0.6559, 121, 0.8560375970676437) : [], duration: 0.35, restart: previewSprings[item.key] ?? 0).accessibility(role: "none").id("preview-spring-" + item.key)
     }.frame(width: cellWidth(), height: cellHeight())
         .scale(pressScale(item)).animation(duration: pressDuration(item), curve: "easeInOut").zIndex(holding == item.key ? 1 : 0)
         .keyframes(y: appearing ? opening.y : nil, scale: appearing ? opening.cells[index]?.scale : nil, opacity: appearing ? opening.cells[index]?.opacity : nil, duration: duration, curve: "linear", restart: appearKey)
@@ -347,7 +408,10 @@ ZStack(alignment: .topLeading) {
                     }
                 }
             }.frame(width: docWidth(), height: barHeight())
-        }.frame(width: viewportWidth(), height: barHeight()).margin(leading: viewportX() - barX()).id("strip").onChange { scrolled() }
+        }.frame(width: viewportWidth(), height: barHeight()).margin(leading: viewportX() - barX()).id("strip")
+            .onChange(of: [offset, appearancePending && viewportWidth() > 0 && count(items) > 0]) {
+                if appearancePending || offset != oldValue[0] { scrolled() }
+            }
     }.clip(!appearing).margin(leading: barX(), top: barY())
     }
     if plain && !glass && !retired && !compact {

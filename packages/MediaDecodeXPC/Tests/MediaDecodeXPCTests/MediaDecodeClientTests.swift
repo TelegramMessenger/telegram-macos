@@ -83,7 +83,7 @@ final class MediaDecodeClientTests: XCTestCase {
         for seekFirst in [false, true] {
             let picture = try openStream(video.client(), hardware: false, ignoreEditList: true)
             XCTAssertEqual(picture.info.frameRate, 30)
-            guard case let .open(_, size, isAudio, hardware, ignoreEditList)? = video.commands.last(where: { $0.kind == .open }) else { return XCTFail("open missing") }
+            guard case let .open(_, size, isAudio, hardware, ignoreEditList, _)? = video.commands.last(where: { $0.kind == .open }) else { return XCTFail("open missing") }
             XCTAssertEqual(size, 1); XCTAssertFalse(isAudio); XCTAssertFalse(hardware); XCTAssertTrue(ignoreEditList)
             let sound = try openStream(audio.client(), size: 1 << 20, audio: true)
             if seekFirst {
@@ -92,7 +92,7 @@ final class MediaDecodeClientTests: XCTestCase {
             } else {
                 let frame = try XCTUnwrap(readVideo(picture)), pcm = try XCTUnwrap(readAudio(sound))
                 XCTAssertEqual(frame.pts, .zero); XCTAssertEqual(frame.duration, MediaTime(value: 1, timescale: 30))
-                XCTAssertEqual(pcm.data, record.data); XCTAssertEqual(pcm.pts, record.pts); XCTAssertEqual(audio.count(.read), 0)
+                XCTAssertEqual(pcm.data, record.data); XCTAssertEqual(pcm.pts, .zero); XCTAssertEqual(audio.count(.read), 0)
             }
             picture.close(); sound.close()
         }
@@ -257,7 +257,7 @@ final class MediaDecodeClientTests: XCTestCase {
         helper.crash()
         awaitTrue("recovered") { states.current == ["ready", "recovering", "ready"] }
         XCTAssertEqual(helper.sought, [MediaTime(value: 15015, timescale: 30000), MediaTime(value: 15015, timescale: 30000)])
-        guard case let .open(_, _, _, hardware, ignoreEditList)? = helper.commands.last(where: { $0.kind == .open }) else { return XCTFail("open missing") }
+        guard case let .open(_, _, _, hardware, ignoreEditList, _)? = helper.commands.last(where: { $0.kind == .open }) else { return XCTFail("open missing") }
         XCTAssertFalse(hardware); XCTAssertTrue(ignoreEditList)
         XCTAssertEqual(Set(helper.opened).count, 2); XCTAssertEqual(input.cancels, 1)
         XCTAssertNil(try readVideo(stream))
@@ -404,6 +404,113 @@ final class MediaDecodeClientTests: XCTestCase {
         XCTAssertNil(result.current)
         input.releaseReads()
         awaitTrue("opened") { result.current != nil }
+        try XCTUnwrap(result.current).get().close()
+    }
+
+    func testAnEncoderWithoutRoomTakesItFromAStalledDownloadThatResumesAtTheNextFrame() throws {
+        let picture = try surface(), input = MediaInput(Data([1, 2, 3, 4]), isHeld: true)
+        let helper = FakeMediaHelper { command, call, answer in
+            switch command {
+            case .open where call == 2: answer(FakeMediaHelper.message(MediaDecodeReply(.busy)))
+            case .encode: answer(FakeMediaHelper.message(call < 5 ? MediaDecodeReply(.busy, values: call == 4 ? [1] : []) : MediaDecodeReply(packets: [MediaEncodePacket(data: Data([1]))])))
+            case .read where call == 2: answer(FakeMediaHelper.message(MediaDecodeReply(.waiting, need: MediaDecodeNeed(offset: 1, count: 2))))
+            case .read: answer(FakeMediaHelper.message(MediaDecodeReply(.frame, values: frameWords(pts: call == 1 ? 0 : 1, frame: Int64(call))), picture))
+            default: return false
+            }
+            return true
+        }
+        let client = helper.client(), stream = try openStream(client, input, size: 4), next = MediaTime(value: 1, timescale: 30)
+        defer { stream.close() }
+        XCTAssertEqual(try readVideo(stream)?.pts, .zero)
+        awaitTrue("the next frame waits for its bytes") { input.reads == [1] }
+        try expectOpenFailure(client, .busy)
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+        XCTAssertEqual(helper.closed, [])
+        var isCancelled = { helper.count(.encode) == 3 }
+        let configuration = PlatformH264EncoderConfiguration(width: 64, height: 48, frameRate: 30, keyFrameInterval: 5, bitRate: 200_000, timescale: 90_000, cancellation: PlatformMovieCancellation { isCancelled() })
+        XCTAssertNil(MediaEncodePictures(configuration, service: helper.transport, client: client))
+        XCTAssertTrue(try awaitValue { client.prewarm(completion: $0) })
+        XCTAssertFalse(helper.closed.contains(helper.opened[0]), "the helper made room itself")
+        isCancelled = { false }
+        XCTAssertNotNil(MediaEncodePictures(configuration, service: helper.transport, client: client))
+        awaitTrue("the stalled read gives up its decoder") { helper.closed.contains(helper.opened[0]) }
+        XCTAssertEqual(input.reads, [1])
+        XCTAssertEqual(input.cancels, 0)
+        input.releaseReads()
+        XCTAssertEqual(try readVideo(stream)?.pts, next)
+        XCTAssertEqual(helper.sought, [next])
+        XCTAssertEqual(helper.opened.count, 3)
+        XCTAssertEqual(helper.count(.supply), 0)
+    }
+
+    func testOnlyAReadThatFindsNoMemoryTakesThePlacesOfFilmsThatRestOneByOne() throws {
+        let helper = FakeMediaHelper(), client = helper.client(), resting = try (0 ..< 2).map { _ in try openStream(client) }
+        let needsRoom = Locked(false), holdsReads = Locked(false), reading = Locked<(() -> Void)?>(nil), closing = Locked<(() -> Void)?>(nil)
+        func release(_ held: Locked<(() -> Void)?>) {
+            var answer: (() -> Void)?
+            held.withLock { swap(&$0, &answer) }
+            answer?()
+        }
+        helper.answer { command, _, reply in
+            switch command {
+            case .read:
+                let refuse = { reply(FakeMediaHelper.message(MediaDecodeReply(.busy, values: needsRoom.current ? [1] : []))) }
+                if holdsReads.current { reading.withLock { $0 = refuse } } else { refuse() }
+            case .close: closing.withLock { $0 = { reply(FakeMediaHelper.message(MediaDecodeReply(.done))) } }
+            default: return false
+            }
+            return true
+        }
+        let playing = try openStream(client), films = Array(helper.opened.prefix(2))
+        defer {
+            helper.answer(nil)
+            [reading, closing].forEach(release)
+            (resting + [playing]).forEach { $0.close() }
+        }
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.6))
+        for _ in 0 ..< 3 { try expectReadFailure(playing, .busy) }
+        XCTAssertTrue(try seekStream(playing, to: .zero))
+        XCTAssertEqual(helper.closed, [])
+
+        needsRoom.withLock { $0 = true }
+        for _ in 0 ..< 3 { try expectReadFailure(playing, .busy) }
+        awaitTrue("the first film gives its place") { closing.current != nil }
+        XCTAssertTrue(try seekStream(playing, to: .zero))
+        XCTAssertEqual(helper.closed, [films[0]])
+
+        holdsReads.withLock { $0 = true }
+        let late = Locked(false)
+        playing.read { _ in late.withLock { $0 = true } }
+        awaitTrue("a read is refused before the memory is back") { reading.current != nil }
+        release(closing)
+        XCTAssertTrue(try awaitValue { client.prewarm(completion: $0) })
+        holdsReads.withLock { $0 = false }
+        release(reading)
+        awaitTrue("the refusal arrives late") { late.current }
+        XCTAssertTrue(try awaitValue { client.prewarm(completion: $0) })
+        XCTAssertEqual(helper.closed, [films[0]])
+
+        for _ in 0 ..< 20 where helper.closed != films {
+            try expectReadFailure(playing, .busy)
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.01))
+        }
+        XCTAssertEqual(helper.closed, films)
+    }
+
+    func testAStalledOpenGivesUpItsDecoderWhenRoomIsWantedAndStartsOverWithItsBytes() throws {
+        let helper = waitingForInput(), client = helper.client(), input = MediaInput(Data([1, 2, 3, 4]), isHeld: true)
+        let result = Locked<Result<MediaDecodeStream, MediaDecodeError>?>(nil)
+        client.open(input: input, size: 4, identity: "stalled", audio: false) { value in result.withLock { $0 = value } }
+        awaitTrue("asked for bytes") { input.reads == [1] }
+        client.makeRoomForEncoder()
+        awaitTrue("the stalled open gives up its decoder") { !helper.closed.isEmpty }
+        XCTAssertEqual(helper.closed, helper.opened)
+        XCTAssertNil(result.current)
+        input.releaseReads()
+        awaitTrue("asked again") { input.reads == [1, 1] }
+        input.releaseReads()
+        awaitTrue("opened") { result.current != nil }
+        XCTAssertEqual(helper.opened.count, 2)
         try XCTUnwrap(result.current).get().close()
     }
 

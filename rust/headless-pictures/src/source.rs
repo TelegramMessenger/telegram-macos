@@ -490,7 +490,14 @@ impl Source<'_> {
                 source.row(first, y, line, work);
                 filter.apply_row(line, first, y);
             }
-            Self::Moved { source, back, is_aligned: true, .. } => source.row(first + back.x, y + back.y, line, work),
+            Self::Moved { source, back, is_aligned: true, .. } if back.is_shift() || is_near(first, y) => {
+                let is_mirrored = back.m11 < 0.0;
+                let first = if is_mirrored { -first - line.len() as f64 } else { first };
+                source.row(first + back.x, back.m22 * y + back.y, line, work);
+                if is_mirrored {
+                    line.reverse();
+                }
+            }
             Self::Cropped(source, area, _) => {
                 let covered = |i: usize| area.covers(first + i as f64 + 0.5, y);
                 let start = (0..line.len()).find(|&i| covered(i)).unwrap_or(line.len());

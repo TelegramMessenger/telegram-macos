@@ -1,6 +1,9 @@
 use loom_bridge::{LoomBridgeAnswer, find, keep};
 use std::sync::Mutex;
-use telegram_media_mix::{Resampler, Size, Track, Transform, place_into};
+use telegram_media_mix::{
+    Circle, Color, Decoration, Matrix, Order, Picture, Resampler, Size, Track, Transform, Turn,
+    place_into,
+};
 
 type KeptResampler = Mutex<(Option<Resampler>, Vec<[f32; 2]>)>;
 
@@ -301,7 +304,96 @@ fn place_run(id: u64, input: &[u8], output: &mut [u8]) -> bool {
     place_into(input, req.src, req.dst, req.transform, output)
 }
 
+fn frame_size(id: u64) -> Size {
+    Size {
+        width: (id & 0xffff) as usize,
+        height: ((id >> 16) & 0xffff) as usize,
+    }
+}
+
+fn nv12(id: u64, input: &[u8], output: &mut [u8]) -> bool {
+    let stride = (id >> 32) as usize;
+    frame_size(id)
+        .unpack_nv12(input, (stride != 0).then_some(stride), output)
+        .is_some()
+}
+
+fn frame_format(id: u64) -> Option<(Size, Color, Order, usize)> {
+    let [_, _, _, _, matrix, full, blue, processors] = id.to_le_bytes();
+    if matrix > 1 || full > 1 || blue > 1 || !(1..=4).contains(&processors) {
+        return None;
+    }
+    let color = Color {
+        matrix: if matrix == 0 {
+            Matrix::Bt601
+        } else {
+            Matrix::Bt709
+        },
+        full_range: full == 1,
+    };
+    let order = if blue == 1 { Order::Bgra } else { Order::Rgba };
+    Some((frame_size(id), color, order, processors.into()))
+}
+
+fn pixels(id: u64, input: &[u8], output: &mut [u8]) -> bool {
+    frame_format(id).is_some_and(|(size, color, order, processors)| {
+        color
+            .pixels(input, size, order, processors, output)
+            .is_some()
+    })
+}
+
+fn planes(id: u64, input: &[u8], output: &mut [u8]) -> bool {
+    frame_format(id).is_some_and(|(size, color, order, processors)| {
+        color
+            .planes(input, size, order, processors, output)
+            .is_some()
+    })
+}
+
+fn decoration(input: &[u8]) -> Option<Decoration<'_>> {
+    let (header, pixels) = input.split_at_checked(20)?;
+    let [frames, width, height, columns, rows] = u32s::<5>(header)?.map(|number| number as usize);
+    let (watermark, planes) = pixels.split_at_checked(width.checked_mul(height)?.checked_mul(4)?)?;
+    Some(Decoration {
+        watermark: Picture { size: Size { width, height }, rgba: watermark },
+        planes: Picture { size: Size { width: columns, height: rows }, rgba: planes },
+        frames,
+    })
+}
+
+fn circle_open(id: u64, input: &[u8]) -> LoomBridgeAnswer {
+    keep(|_| 0, || {
+        let (size, color, ..) = frame_format(id)?;
+        Some(Mutex::new(Circle::new(size.width, color, decoration(input))?))
+    })
+}
+
+fn circle_aim(id: u64, input: &[u8], output: &mut [u8]) -> bool {
+    let (Some([width, height, turn, frame]), [done]) = (u32s::<4>(input), output) else {
+        return false;
+    };
+    let turns = [Turn::None, Turn::Quarter, Turn::Half, Turn::ThreeQuarters];
+    let (Some(&turn), Some(kept)) = (turns.get(turn as usize), find::<Mutex<Circle>>(id)) else {
+        return false;
+    };
+    let Ok(mut circle) = kept.lock() else {
+        return false;
+    };
+    let size = Size { width: width as usize, height: height as usize };
+    *done = circle.aim(size, turn, frame as usize).is_some().into();
+    *done == 1
+}
+
+fn circle_draw(id: u64, input: &[u8], output: &mut [u8]) -> bool {
+    let Some(kept) = find::<Mutex<Circle>>(id) else {
+        return false;
+    };
+    kept.lock().is_ok_and(|circle| circle.draw(input, output).is_some())
+}
+
 loom_bridge::border! {
+    answer telegram_media_mix_circle_open = circle_open;
     answer telegram_media_mix_resample_open = resample_open;
     answer telegram_media_mix_track_open = track_open;
     answer telegram_media_mix_buffer_open = buffer_open;
@@ -317,11 +409,60 @@ loom_bridge::border! {
     fill telegram_media_mix_add = mix_add;
     fill telegram_media_mix_take = mix_take;
     fill telegram_media_mix_place_run = place_run;
+    fill telegram_media_mix_pixels = pixels;
+    fill telegram_media_mix_planes = planes;
+    fill telegram_media_mix_nv12 = nv12;
+    fill telegram_media_mix_circle_aim = circle_aim;
+    fill telegram_media_mix_circle_draw = circle_draw;
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nv12_accepts_packed_rows_and_a_short_last_row() {
+        let size = 3 | (3 << 16);
+        let input = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 11, 21, 12, 22, 13, 23];
+        let padded = [
+            1, 2, 3, 0, 4, 5, 6, 0, 7, 8, 9, 0, 10, 20, 11, 21, 12, 22, 13, 23,
+        ];
+        let mut result = [0; 17];
+        for (id, source) in [(size, &input[..]), (size | (4 << 32), &padded[..])] {
+            assert!(nv12(id, source, &mut result));
+            assert_eq!(
+                result,
+                [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 20, 21, 22, 23]
+            );
+            assert!(!nv12(id, &source[1..], &mut result));
+            assert!(!nv12(id, source, &mut result[..16]));
+        }
+        for stride in [1, 3, u32::MAX] {
+            assert!(!nv12(
+                size | (u64::from(stride) << 32),
+                &padded,
+                &mut result
+            ));
+        }
+    }
+
+    #[test]
+    fn conversion_uses_the_whole_frame_and_the_given_channel_order() {
+        let rgba = u64::from_le_bytes([1, 0, 1, 0, 0, 1, 0, 1]);
+        let bgra = u64::from_le_bytes([1, 0, 1, 0, 0, 1, 1, 4]);
+        let mut yuv = [0; 3];
+        assert!(planes(rgba, &[255, 0, 0, 255], &mut yuv));
+        assert_eq!(yuv, [76, 85, 255]);
+        let mut out = [0; 4];
+        assert!(pixels(bgra, &yuv, &mut out));
+        assert_eq!(out, [0, 0, 254, 255]);
+        for bad in [0, rgba + 1, rgba | 2 << 32, bgra | 2 << 48, bgra | 1 << 56] {
+            assert!(!planes(bad, &out, &mut yuv));
+            assert!(!pixels(bad, &yuv, &mut out));
+        }
+        assert!(!planes(rgba, &out[..3], &mut yuv));
+        assert!(!pixels(bgra, &yuv, &mut out[..3]));
+    }
 
     fn id(answer: LoomBridgeAnswer) -> Option<u64> {
         let text = format!("{answer:?}");

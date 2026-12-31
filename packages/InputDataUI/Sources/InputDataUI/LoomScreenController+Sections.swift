@@ -270,7 +270,7 @@ extension LoomScreenController {
         container.view.backgroundToken = "background"
         state.send("mount")
         container.view.autoresizingMask = [.width, .height]
-        view.addSubview(container.view, positioned: .above, relativeTo: loomView)
+        view.addSubview(container.view, positioned: .above, relativeTo: platformView)
         if let bar = contentSectionsBar {
             layoutSections(view.bounds.size)
             view.addSubview(bar.view, positioned: .above, relativeTo: container.view)
@@ -304,7 +304,7 @@ extension LoomScreenController {
     }
 
     func syncSections() {
-        if sections == nil, isLoaded(), loomView != nil, sectionControllerProvider != nil { installSections() }
+        if sections == nil, isLoaded(), platformView != nil, sectionControllerProvider != nil { installSections() }
         syncSectionsFrame()
         guard let state = sections else { return }
         guard let spec = sectionsSpec else {
@@ -358,8 +358,8 @@ extension LoomScreenController {
 
     private func writeSection(_ index: Int) {
         sections?.requested = index
-        guard let slot = sectionsSlot, let view = loomView, case let .record(current)? = view.value(of: slot), current["selected"]?.asInt != index else { return }
-        view.set(slot, LoomSectionsSpec.selecting(index, in: .record(current)))
+        guard let slot = sectionsSlot, case let .record(current)? = slotValue(slot), current["selected"]?.asInt != index else { return }
+        set(slot, LoomSectionsSpec.selecting(index, in: .record(current)))
         handle("section", [.int(index)])
     }
 

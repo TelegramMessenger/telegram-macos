@@ -2,10 +2,10 @@ import XCTest
 import WalletContext
 import TelegramCore
 import InputDataUI
-import LoomUI; import FoundationUtils; import Colors
+import FoundationUtils; import Colors
 import TelegramUtils
 import SwiftSignalKit
-import LoomCore
+import LoomApp
 import WalletRules
 @testable import WalletUI
 

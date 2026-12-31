@@ -9,8 +9,6 @@ state compact = false
 state hint = nil
 state message = false
 state solid = false
-state liteEmoji = false
-state carryChoices = []
 state starLabel = ""
 state emojiLabel = ""
 state allowLarge = false
@@ -68,7 +66,6 @@ func playerStyle(item) {
     ]
 }
 func cellFrame(i) = [1 + i * stride(), hintOffset() + 3, cellWidth, cellHeight]
-on preparePlayers() { emit("players", map(items, (item, i) => mergeRecord(playerStyle(item), ["cell": cellFrame(i)]))) }
 on viewportChanged(visible, offset, end) {
     emit("edgeFades", offset == 0, offset == end)
     if count(previousVisible) > 0 {
@@ -77,29 +74,6 @@ on viewportChanged(visible, offset, end) {
         }
     }
     previousVisible = visible
-}
-on selectReady(i) {
-    if !liteEmoji { emit("preloadSelection", i) }
-}
-on hoverPlayback(i, playback, reduced) {
-    if hasLottie(items[i]) && !reduced && !playback.playing {
-        if playback.single { emit("continueSelection", i) }
-        else if playback.loaded && playback.key != "select" { emit("preloadSelection", i) }
-        else { emit("replaySelection", i) }
-    }
-}
-on visibleAppearance(i, reduced) {
-    if !reduced {
-        if hasLottie(items[i]) && items[i].appearance { emit("requestAppearance", i) }
-        else { emit("previewSpring", i) }
-    }
-}
-on appearReady(i, age) {
-    if age <= 0.1 { emit("startAppearance", i) }
-}
-func carryMode(candidate) = items[candidate.index].stars ? nil : candidate.lottie ? "lottie" : candidate.preview ? "preview" : nil
-on collectFrames(candidates) {
-    carryChoices = map(candidates, candidate => carryMode(candidate))
 }
 on measure(w, h, bubble) { emit("panel", panel(w, h, bubble)) }
 state motion = nil

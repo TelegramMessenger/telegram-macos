@@ -45,3 +45,26 @@ fn a_query_keeps_broken_percent_codes() {
     assert_eq!(query.values, [pair("b", "%zz %20"), pair("d", "п x")]);
     assert_eq!(query.flags, ["c"]);
 }
+
+#[test]
+fn a_plain_percent_sign_leaves_the_text_readable() {
+    let value = "Hello!%20Is%20the%2020%%20discount%20still%20valid?";
+    let text = "Hello! Is the 20% discount still valid?";
+    let draft = |text: &str| chat("durov", None, Some(Action::Draft(text.into())));
+    assert_eq!(web(&format!("durov?text={value}")), draft(text));
+    assert_eq!(scheme_link(&format!("tg://resolve?domain=durov&text={value}"), ALL), draft(text));
+    let encoded = "Save%2020%25%20at%20https%3A%2F%2Fa.example%2Fred%2520shoes";
+    assert_eq!(web(&format!("durov?text={encoded}")), draft("Save 20% at https://a.example/red%20shoes"));
+    let share = Some(Link::Share { url: "https://a.example/-50%".into(), text: Some(text.into()) });
+    assert_eq!(web(&format!("share/url?url=https%3A%2F%2Fa.example%2F-50%&text={value}")), share);
+    assert_eq!(scheme_link(&format!("tg://msg_url?url=https://a.example/-50%&text={value}"), ALL), share);
+    for (value, text) in [
+        ("10%%20%D0%BD%D0%B0", "10% на"),
+        ("100%25%20%", "100% %"),
+        ("(%)%21", "(%)!"),
+        ("%é%20", "%é "),
+        ("%FF%20%", "%FF%20%"),
+    ] {
+        assert_eq!(Query::read(&format!("a?b={value}"), false).values, [("b".into(), text.into())], "{value}");
+    }
+}

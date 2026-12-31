@@ -179,14 +179,12 @@ public final class ReactionsWindowController {
             guard let popup, let initialView, let self, reactions === self, let emojies, let panel = self.panel else {
                 return
             }
+            let sources = collect()
             if panel.isVisible {
                 panel.takeMain()
             }
             LoomMenuPresenter.closeAll()
             withoutLayerActions {
-                let sources = collect().compactMap { source in
-                    Hosts.current.frameOnScreen(source.layer, in: initialView).map { (source, $0) }
-                }
                 reveal()
                 popup.appearAnimated(from: popup.panel.view.convert(panel.convertFromScreen(barInScreen), from: nil))
                 emojies.view.layoutSubtreeIfNeeded()

@@ -4,7 +4,6 @@ import LocalAgent
 import LoomApp
 import LoomTelegram
 import LoomTelegramAPI
-import LoomUI
 import PlatformServices
 import SwiftSignalKit
 import TelegramContext
@@ -21,7 +20,7 @@ struct AIAssistantTabPresentation: Encodable {
 private struct AIAssistantSidebarDrag {
     let section: String, frame: CGRect, startY: CGFloat?
     private(set) var geometry: Value = .null
-    mutating func update(in view: LoomView, dy: CGFloat, visible: [String], call: LoomCall) {
+    mutating func update(in view: any LoomPageView, dy: CGFloat, visible: [String], call: LoomCall) {
         let headers: [Value] = visible.compactMap { k in view.pageRect(id: "section:" + k).map { .record(["key": .string(k), "top": .double($0.minY), "middle": .double($0.midY)]) } }
         let endY = view.pageRect(id: "sidebar-end")?.minY
         geometry = .record(["section": .string(section), "top": .double(frame.minY), "width": .double(frame.width), "height": .double(frame.height), "startY": .double(startY ?? frame.midY), "dy": .double(dy), "headers": .list(headers), "endY": endY.map { Value.double(Double($0)) } ?? .null])
@@ -59,7 +58,7 @@ final class AIAssistantSidebarHost: LoomBoundLibrary, LoomPageBackend {
     }
 
     func dragSection(_ section: String, dy: CGFloat, ended: Bool, visible: [String], call: LoomCall) {
-        guard let view = call.origin as? LoomView else { return }
+        guard let view = call.origin as? any LoomPageView else { return }
         if ended { if let d = drag { Platform.current.cursor.pop(); call.send("sectionDrop", [.string(d.section), d.geometry]) }; drag = nil; return }
         if drag == nil {
             guard abs(dy) > 4, let frame = view.pageRect(id: "section:" + section) else { return }

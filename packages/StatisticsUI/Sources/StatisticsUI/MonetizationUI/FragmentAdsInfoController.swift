@@ -26,12 +26,12 @@ public final class SponsoredAdMenu: LoomScreenLibrary {
 
     public func show(_ call: LoomCall) {
         guard let context, let interactions, let screen = call.ownerScreen, screen.account === context,
-              let host = screen.hostModal, let anchor = screen.loomView?.activeElement else { return }
+              let host = screen.hostModal, let anchor = screen.platformView?.popoverLocation("more") else { return }
         let items = (AppActions.perform(.monetizationAdMenuItems, context, (message, interactions)) ?? .single([])) |> take(1) |> deliverOnMainQueue
-        disposable.set(items.start(next: { [weak screen, weak host, weak anchor] items in
-            guard let view = screen?.loomView, let anchor, view.activeElement === anchor, let host, let window = host.modal?.window,
+        disposable.set(items.start(next: { [weak screen, weak host] items in
+            guard let view = screen?.platformView, let anchor = anchor(), let host, let window = host.modal?.window,
                   LoomModals.controllers(in: window).last === host else { return }
-            view.showMenu(items)
+            view.showMenu(items, event: view.centeredMenuEvent(in: anchor))
         }))
     }
 }

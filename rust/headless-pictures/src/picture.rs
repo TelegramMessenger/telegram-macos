@@ -257,6 +257,7 @@ impl<'a> Picture<'a> {
     }
 
     pub fn transformed(&self, by: Transform) -> Self {
+        let by = by.straightened();
         let Some(back) = by.inverted().filter(Transform::is_finite) else {
             return Self::unavailable(Rect::MISSING);
         };
@@ -460,7 +461,7 @@ impl<'a> Picture<'a> {
                 return self.prepare_leaf(setup);
             }
             Step::Moved { source, by, back } => {
-                let is_aligned = by.is_shift() && back.x.fract() == 0.0 && back.y.fract() == 0.0;
+                let is_aligned = back.keeps_rows();
                 let source = Box::new(source.prepare_reduced(by, setup)?);
                 Source::Moved { source, back: *back, is_aligned, batch: Batch::new() }
             }

@@ -88,14 +88,17 @@ fn has_formula_mark(text: &[u8]) -> bool {
 struct Lines {
     ends: Vec<usize>,
     is_fenced: Vec<bool>,
+    is_indented_code: Vec<bool>,
 }
 
 impl Lines {
     fn read(text: &[u8]) -> Result<Self, Refused> {
         let mut budget = Budget::new(text.len());
-        let mut blocks = may_have_fence(text).then(|| Blocks::draft(text));
+        let has_indented_code = may_have_indented_code(text);
+        let mut blocks = (may_have_fence(text) || has_indented_code).then(|| Blocks::draft(text));
+        let mark = if text.starts_with(b"\xef\xbb\xbf") { 3 } else { 0 };
         let mut tags = Tags::default();
-        let mut lines = Self { ends: Vec::new(), is_fenced: Vec::new() };
+        let mut lines = Self { ends: Vec::new(), is_fenced: Vec::new(), is_indented_code: Vec::new() };
         let mut start = 0;
         loop {
             let end = line_end(text, start);
@@ -105,7 +108,7 @@ impl Lines {
                 return Err(Refused);
             }
             let fenced_start = match &mut blocks {
-                Some(blocks) => blocks.add_line(range, &mut budget)?,
+                Some(blocks) => blocks.add_line(range.start.max(mark)..range.end, &mut budget)?,
                 None => None,
             };
             check_prefix(&line[..fenced_start.unwrap_or(line.len())])?;
@@ -113,6 +116,7 @@ impl Lines {
                 tags.read(line)?;
             }
             lines.is_fenced.push(fenced_start.is_some());
+            lines.is_indented_code.push(has_indented_code && blocks.as_ref().is_some_and(Blocks::is_in_indented_code));
             let Some(end) = end else {
                 lines.ends.push(text.len());
                 return Ok(lines);
@@ -151,6 +155,12 @@ fn may_have_fence(text: &[u8]) -> bool {
         let marks = part.iter().zip(&part[1..]).zip(&part[2..]);
         marks.fold(false, |any, ((&first, &second), &third)| any | is_fence(first, second, third))
     }) || text[text.len().saturating_sub(LANES + 2)..].windows(3).any(|part| is_fence(part[0], part[1], part[2]))
+}
+
+fn may_have_indented_code(text: &[u8]) -> bool {
+    has_formula_mark(text)
+        && !has_any(text, [b'\r'; 2])
+        && (has_any(text, [b'\t'; 2]) || text.windows(4).any(|part| part == b"    "))
 }
 
 fn check_prefix(line: &[u8]) -> Result<(), Refused> {
@@ -357,7 +367,7 @@ impl Formulas {
             let range = lines.range(index);
             let line = &text[range.clone()];
             index += 1;
-            if lines.is_fenced[index - 1] || !has_formula_mark(line) {
+            if lines.is_fenced[index - 1] || lines.is_indented_code[index - 1] || !has_formula_mark(line) {
                 output.extend_from_slice(line);
                 continue;
             }

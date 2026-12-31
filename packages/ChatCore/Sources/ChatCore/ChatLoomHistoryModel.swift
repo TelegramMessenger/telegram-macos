@@ -42,6 +42,8 @@ public struct ChatLoomHistoryStableMap<Value> {
 
 public typealias ChatHistoryRowPosition = (item: HostedRowItem, rowTop: CGFloat)
 
+public typealias ChatLoomHistoryMotion = LoomRowMotionPlan
+
 public protocol ChatLoomHistorySurface: AnyObject {
     var surfaceView: LoomView { get }
     var surfaceDocumentCoordinates: ChatHistoryDocumentCoordinates? { get }

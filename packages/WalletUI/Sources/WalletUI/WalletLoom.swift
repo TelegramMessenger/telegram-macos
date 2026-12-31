@@ -2,7 +2,7 @@ import TelegramCore
 import Foundation; import PlatformServices
 import TelegramContext
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomTelegram
 import LoomUI
 import WalletContext

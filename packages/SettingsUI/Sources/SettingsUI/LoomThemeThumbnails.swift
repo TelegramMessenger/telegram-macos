@@ -7,8 +7,7 @@ import ThemeSettings
 import ColorPalette
 import InputDataUI
 import TelegramContext
-import LoomApp; import LoomUI
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import PlatformServices
 import TelegramEngineBackend
