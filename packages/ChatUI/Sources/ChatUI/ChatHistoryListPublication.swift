@@ -311,25 +311,17 @@ extension ChatLoomHistoryList {
 
     private func publish(_ batch: LoomReversedTableBatch, animated: Bool, list: [HostedRowItem]) {
         preparePublication(list)
-        let synchronized = root.listCount(of: "rows") == batch.previousCount
-        let operations = synchronized ? batch.operations : nil
+        let operations = root.listCount(of: "rows") == batch.previousCount ? batch.operations : nil
+        batch.apply(to: &rows)
         if operations?.isEmpty != true {
-            let replacement = batch.completeRows ?? (operations == nil ? batch.replacement(for: rows) : nil)
-            updatePublishedRows(animated: animated) {
-                rows = []
-                rows = Self.publishRows(to: root.pageSession, updates: operations, expectedCount: list.count) {
-                    replacement ?? batch.replacement(for: root.value(of: "rows")?.asList ?? []) ?? order.enumerated().map { index, key in
-                        let item = list[list.count - 1 - index]
-                        return LoomTableRow.row(height: rowHeight(item), key: key, revision: delivery.lastDrawnRevision)
-                    }
-                }
-            }
+            updatePublishedRows(animated: animated) { Self.publishRows(rows, to: root.pageSession, updates: operations) }
         }
         finishPublication(list)
     }
 
-    static func publishRows(to page: any LoomStateSession, updates: [LoomListOp]?, expectedCount: Int, fallback: () -> [Value]) -> [Value] {
-        page.publishList("rows", updates: updates, count: expectedCount, fallback: fallback).rows
+    static func publishRows(_ rows: [Value], to page: any LoomStateSession, updates: [LoomListOp]?) {
+        if let updates, page.applyListOps("rows", updates), page.listCount(of: "rows") == rows.count { return }
+        page.set("rows", .list(rows))
     }
 
     private func scheduleInsertClear() {
@@ -380,16 +372,8 @@ extension ChatLoomHistoryList {
         }
         lastList = list
         if !operations.isEmpty {
-            updatePublishedRows(animated: false) {
-                rows = []
-                rows = Self.publishRows(to: root.pageSession, updates: operations, expectedCount: list.count) {
-                    var updated = root.value(of: "rows")?.asList ?? []
-                    for (index, value) in sortedReplacements where index < updated.count {
-                        updated[index] = value
-                    }
-                    return updated
-                }
-            }
+            for (index, value) in sortedReplacements { rows[index] = value }
+            updatePublishedRows(animated: false) { Self.publishRows(rows, to: root.pageSession, updates: operations) }
         }
         owner.finishPublication(previousCount: count, previousCost: cost)
         interaction.native?.didPublish(list.lazy.compactMap { ($0 as? ChatHistoryMessageRow)?.chatInteraction }.first, animated: false)
