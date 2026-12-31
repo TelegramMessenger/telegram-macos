@@ -4,7 +4,6 @@ import ColorPalette
 import InputDataUI
 import LoomCompilerServer
 import LoomCompilerXPC
-import LoomCore
 import LoomDeveloperBridge
 import LoomTelegram
 import LoomUI

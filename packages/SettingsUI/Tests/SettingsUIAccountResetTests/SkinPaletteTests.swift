@@ -2,7 +2,7 @@ import ColorPalette
 import Colors
 import InputDataUI
 @_spi(CompilerService) import LoomCompilerXPC
-import LoomCore
+import LoomApp
 import LoomTelegram
 import LoomUI
 import XCTest
