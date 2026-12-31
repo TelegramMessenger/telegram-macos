@@ -22,7 +22,7 @@ final class StoryStreamSession {
 
     init(context: any AccountContextProtocol) {
         images = StoryStreamImages(context: context)
-        factory = StoryStreamRowFactory(context: context, registry: registry, images: images)
+        factory = StoryStreamRowFactory(context: context, registry: registry)
     }
 
     private func facts(_ messages: [Message], prefix: String) -> Value {
@@ -115,7 +115,7 @@ final class StoryStreamPreview: LoomScreenLibrary {
         self.text = text
         self.entities = entities
         images = StoryStreamImages(context: context)
-        factory = StoryStreamRowFactory(context: context, registry: registry, images: images)
+        factory = StoryStreamRowFactory(context: context, registry: registry)
         images.replace(peers: [myPeer])
     }
 

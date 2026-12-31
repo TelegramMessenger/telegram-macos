@@ -2,7 +2,6 @@ import Colors
 import Foundation
 import TelegramContext
 import TelegramCore
-import InlineStickerLayer
 import TelegramTheme
 import TelegramUtils
 import Strings
@@ -13,27 +12,17 @@ import PlatformServices
 
 final class StoryStreamImages {
     let source: LoomImageSource
-    private let own: StoryStreamOwnImages
     private let peers: any LoomPeerAvatarSource
 
     init(context: any AccountContextProtocol) {
-        let own = StoryStreamOwnImages(context: context, fallback: (context as? LoomUIContextProviding)?.loomImages)
+        let own = StoryStreamOwnImages(fallback: (context as? LoomUIContextProviding)?.loomImages)
         let peers = LoomPeerAvatars.make(account: context.account, fallback: own, placeholderFont: { $0.width <= 14 ? .avatar(9) : .avatar(13) })
-        self.own = own
         self.peers = peers
         source = peers
     }
 
     func replace(peers authors: [EnginePeer]) {
         peers.replacePeers(authors.map { $0._asPeer() })
-    }
-
-    func putSticker(_ key: String, item: InlineStickerItem, color: PlatformColor) -> String {
-        own.putSticker(key, item: item, color: color)
-    }
-
-    func removeStickers(_ names: [String]) {
-        own.removeStickers(names)
     }
 
     static func starName(_ color: PlatformColor) -> String {
@@ -68,35 +57,19 @@ enum StoryStreamHex {
 final class StoryStreamOwnImages: LoomLayeredImageSource {
     static let prefix = "storyStream:"
     static let starPrefix = prefix + "star:"
-    static let stickerPrefix = prefix + "sticker:"
     static let crown = prefix + "crown"
     static let live = prefix + "live"
 
-    private weak var context: (any AccountContextProtocol)?
     let fallback: LoomImageSource?
-    private var stickers: [String: (item: InlineStickerItem, color: PlatformColor)] = [:]
     private var crownImage: LoomPixelImage?
     private var liveImage: LoomPixelImage?
 
-    init(context: any AccountContextProtocol, fallback: LoomImageSource?) {
-        self.context = context
+    init(fallback: LoomImageSource?) {
         self.fallback = fallback
     }
 
     func owns(_ name: String) -> Bool { name.hasPrefix(Self.prefix) }
     func ownSize(_ name: String, scale: CGFloat) -> CGSize? { nil }
-
-    func putSticker(_ key: String, item: InlineStickerItem, color: PlatformColor) -> String {
-        let name = Self.stickerPrefix + key + ":\(context?.isLite(.emoji) == true)"
-        stickers[name] = (item, color)
-        return name
-    }
-
-    func removeStickers(_ names: [String]) {
-        for name in names {
-            stickers.removeValue(forKey: name)
-        }
-    }
 
     func loadOwn(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         if name.hasPrefix(Self.starPrefix) {
@@ -117,18 +90,5 @@ final class StoryStreamOwnImages: LoomLayeredImageSource {
             update(nil, false)
         }
         return nil
-    }
-
-    func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
-        guard id.hasPrefix(Self.stickerPrefix) else {
-            return fallback?.inlineMedia(id, size: size, tint: tint)
-        }
-        guard let context, let sticker = stickers[id], case let .attribute(emoji) = sticker.item.source else {
-            return nil
-        }
-        let layer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: emoji, size: size, playPolicy: sticker.item.playPolicy ?? .loop, textColor: sticker.color)
-        return LoomAnimatedEmoji(layer) { [weak context, weak layer] in
-            context?.isLite(.emoji) == false && layer?.superview?.hostWindow?.isKeyWindow == true
-        }
     }
 }
