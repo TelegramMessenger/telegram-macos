@@ -1,5 +1,6 @@
+import Foundation
 import InputDataUI
-import LoomUI; import LoomApp
+import LoomApp
 import SwiftSignalKit
 import TelegramCore
 import TelegramMedia
@@ -21,7 +22,8 @@ final class StorySourceLifetime {
 }
 
 enum StoryTiles {
-    static func transitionSlot(_ view: LoomView, _ peerId: EnginePeer.Id, _ storyId: Int32) -> ObjectIdentifier? {
+    static func transitionSlot(_ screen: LoomScreenController?, _ peerId: EnginePeer.Id, _ storyId: Int32) -> ObjectIdentifier? {
+        guard let view = screen?.loomView else { return nil }
         let id = key(peerId, storyId)
         if let source = view.interactionView(id: id), source.visibleFraction >= 0.5 { return ObjectIdentifier(source) }
         _ = view.reveal(id: id, animated: false, flash: false)
@@ -32,29 +34,12 @@ enum StoryTiles {
         LoomMediaImages.key(EngineMessage.Id(peerId: peerId, namespace: 0, id: storyId))
     }
 
-    final class TileThumbnails: LoomLayeredImageSource {
-        enum Kind: String {
-            case tile = "storyTile:"
-            case album = "storyAlbumPreview:"
-        }
-        private let kind: Kind
-        private let media: LoomMediaImages
+    static let tile = "storyTile:", albumPreview = "storyAlbumPreview:"
 
-        init(_ media: LoomMediaImages, kind: Kind = .tile) {
-            self.kind = kind
-            self.media = media
-        }
-
-        var fallback: LoomImageSource? { media }
-        func owns(_ name: String) -> Bool { name.hasPrefix(kind.rawValue) }
-
-        func appliesTransforms(_ name: String) -> Bool {
-            owns(name) || media.appliesTransforms(name)
-        }
-
-        func loadOwn(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-            let key = LoomMediaImages.name(String(name.dropFirst(kind.rawValue.count)))
-            if kind == .album {
+    static func thumbnails(_ media: LoomMediaImages, prefix: String = tile) -> LoomChainedImageSource {
+        LoomChainedImageSource(.prefix(prefix), fallback: media, localTransforms: { _ in true }) { name, size, scale, options, update in
+            let key = LoomMediaImages.name(String(name.dropFirst(prefix.count)))
+            if prefix == albumPreview {
                 return media.loadImage(key, size: size, scale: scale, options: LoomImageOptions(radius: 4, contentMode: "fill"), update: update)
             }
             var fill = options

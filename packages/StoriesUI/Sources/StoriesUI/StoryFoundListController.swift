@@ -27,7 +27,7 @@ final class StorySearch: LoomAppDataHost, LoomBoundLibrary {
         guard let context = arguments.context, let source: SearchStoryListContext.Source = arguments.native("source"),
               let presentation: TelegramPresentationTheme = arguments.native("presentation") else { return nil }
         let thumbnails = LoomMediaImages(fallback: (context as? LoomUIContextProviding)?.loomImages)
-        let avatars = LoomPeerAvatars.make(account: context.account, fallback: StoryTiles.TileThumbnails(thumbnails))
+        let avatars = LoomPeerAvatars.make(account: context.account, fallback: StoryTiles.thumbnails(thumbnails))
         var origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: arguments.native("analyticsContext") ?? Analytics.shared.unresolvedContext())
         switch source {
         case let .hashtag(peerId, hashtag):
@@ -75,9 +75,8 @@ final class StorySearch: LoomAppDataHost, LoomBoundLibrary {
 
     private func open(_ id: String) {
         guard let story = tiles.items[id]?.id else { return }
-        let initial = StoryInitialIndex(peerId: story.peerId, id: story.id, messageId: nil, transitionSlot: { [weak view = screen?.loomView] peerId, _, storyId in
-            guard let view, let storyId else { return nil }
-            return StoryTiles.transitionSlot(view, peerId, storyId)
+        let initial = StoryInitialIndex(peerId: story.peerId, id: story.id, messageId: nil, transitionSlot: { [weak screen] peerId, _, storyId in
+            storyId.flatMap { StoryTiles.transitionSlot(screen, peerId, $0) }
         })
         StoriesAppActions.showListStoryObserved(context, list, context.peerId, initial, analyticsContext: analytics)
     }
