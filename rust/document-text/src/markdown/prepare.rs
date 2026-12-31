@@ -418,6 +418,8 @@ impl Formulas {
         let mut is_escaped = false;
         let mut closer: Option<usize> = None;
         let mut is_closed = true;
+        let mut address: Option<usize> = None;
+        let mut is_kept = false;
         while let Some(&byte) = text.get(index) {
             let mut ticks = 0;
             while let Some(end) = after_tick(text, index) {
@@ -427,9 +429,20 @@ impl Formulas {
             if ticks > 0 {
                 code = if code == Some(ticks) { None } else { Some(ticks) };
                 is_escaped = false;
+                address = None;
                 continue;
             }
             let next = index + 1;
+            match byte {
+                b':' if address.is_none() && text[next..].starts_with(b"//") => {
+                    address = Some(0);
+                    is_kept = false;
+                }
+                b'(' | b'[' => address = address.map(|depth| depth + 1),
+                b')' | b']' => address = address.and_then(|depth| depth.checked_sub(1)),
+                b' ' | b'\t' | b'\r' | b'\n' | b'<' | b'>' | b'"' | b'|' | 0x80.. => address = None,
+                _ => {}
+            }
             if !matches!(byte, b'\\' | b'$') || !is_alone(text, index) {
                 is_escaped = false;
                 index = next;
@@ -440,7 +453,9 @@ impl Formulas {
             let found = if !opens {
                 None
             } else if byte == b'$' {
-                find_dollars(text, next)
+                is_kept =
+                    address.is_some() && (is_kept || matches!(text[..index].last(), Some(b'?' | b'&' | b'/' | b'=')));
+                if is_kept { None } else { find_dollars(text, next) }
             } else if is_mark(text, next, b"(") {
                 let body = next + 1;
                 if is_closed && closer.is_none_or(|closer| closer < body) {
