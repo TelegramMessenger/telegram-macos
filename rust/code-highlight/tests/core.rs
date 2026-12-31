@@ -143,6 +143,21 @@ fn python_3_labels_use_python_syntax() {
 }
 
 #[test]
+fn golang_labels_use_go_syntax() {
+    let code = "import \"fmt\"\n";
+    let diff = "@@ -0,0 +1 @@\n+import \"fmt\"\n";
+    let mut tokenizer = tokenizer();
+    for (label, canonical, source) in [("golang", "go", code), ("GoLang", "go", code), ("diff-golang", "diff-go", diff)] {
+        let expected = spans(&mut tokenizer, canonical, source);
+        assert!(!expected.is_empty(), "{canonical}");
+        let request = Request::new(source, label).unwrap_or_else(|| panic!("missing highlighting request for {label}"));
+        assert_eq!(request.language, canonical);
+        assert_eq!(Request::parse(&request.payload()), Some(request));
+        assert_eq!(spans(&mut tokenizer, label, source), expected, "{label}");
+    }
+}
+
+#[test]
 fn punctuation_in_labels_and_diff() {
     let mut tokenizer = tokenizer();
     for (label, id, code) in [("C++", "cpp", "int answer = 42;"), ("C#", "csharp", "int answer = 42;"), ("F#", "fsharp", "let answer = 42")]

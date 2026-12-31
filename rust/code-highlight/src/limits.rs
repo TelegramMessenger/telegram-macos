@@ -25,6 +25,7 @@ pub fn normalized_language(language: &str) -> Option<String> {
         "c++" => "cpp",
         "c#" => "csharp",
         "f#" => "fsharp",
+        "golang" => "go",
         "python3" | "py3" => "python",
         label => label,
     };
