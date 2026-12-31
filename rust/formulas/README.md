@@ -54,6 +54,10 @@ Swift looked up `circumflex` and `tilde` by name. Neither name is in Latin Moder
 
 Swift kept the place of a degree without the place of its root. So in `y=\sqrt[3]{x}` the 3 stood on the y, and only a root at the start of its list was right. The crate places the degree at its root, and `compare.py` makes the same change in the old Swift. This changes 73 of the 42,515 entries in `tests/layout.hashes`, all with a degree in a root that does not start its list.
 
+## Pasted maths signs
+
+Swift left out a pasted character outside ASCII, so `x−1` was drawn as `x1` and `a×b` as `ab`. The crate draws a character that a command names (`×`, `≤`, `→`, `∑`), the minus sign `−`, superscript and subscript digits and `¼½¾`. A pasted `·` is read as `\cdot` and `∂` as `\partial`. `compare.py` makes the same change in the old Swift. This changes 89 of the 42,531 entries in `tests/layout.hashes` and 79 of the 30,689 entries in `tests/reading.hashes`.
+
 ## Tests
 
 `cargo test --release` compares 30,000 formulas with the trees and 42,000 with the layouts of Swift recorded in `tests`.
