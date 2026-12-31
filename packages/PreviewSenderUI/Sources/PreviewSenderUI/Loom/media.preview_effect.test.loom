@@ -1,6 +1,6 @@
 test "the badge lands before the burst finishes" {
-    set(stickerKey: "flight-42")
-    handle("play", args: [120, 80, 300, 300, 16, 16, true])
+    set(stickerKey: "flight-42", artworkKey: "burst-27")
+    handle("play", args: [120, 80, 300, 300, 16, 16])
     expect(element("flight").exists && element("artwork").exists)
     expect(element("flight").frame.width == 16 && element("flight").frame.height == 16)
     expect(burstFrame(target).x == 150 && burstFrame(target).y == 186)
@@ -19,13 +19,13 @@ test "the badge lands before the burst finishes" {
     expect(!element("flight").exists && element("artwork").exists)
     expectEvent("landed", count: 1)
     expectEvent("finished", count: 0)
-    handle("artworkEnded")
+    handle("artworkFrame", args: ["end"])
     expectEvent("finished", count: 1)
 }
 
 test "missing artwork cannot keep a window overlay alive" {
     set(stickerKey: "flight-42")
-    handle("play", args: [308, 308, 300, 300, 16, 16, false])
+    handle("play", args: [308, 308, 300, 300, 16, 16])
     expect(flight.y[4] == 0)
     handle("flightFrame", args: ["load"])
     advance(210)
@@ -34,17 +34,18 @@ test "missing artwork cannot keep a window overlay alive" {
 }
 
 test "a stalled effect expires" {
-    handle("play", args: [12, 24, 300, 300, 16, 16, true])
+    set(artworkKey: "stalled")
+    handle("play", args: [12, 24, 300, 300, 16, 16])
     advance(6100)
     expect(!element("artwork").exists)
     expectEvent("finished", count: 1)
 }
 
 test "artwork can end before the badge lands and a load cannot restart the flight" {
-    set(stickerKey: "flight-42")
-    handle("play", args: [308, 90, 300, 300, 16, 16, true])
+    set(stickerKey: "flight-42", artworkKey: "burst-27")
+    handle("play", args: [308, 90, 300, 300, 16, 16])
     expect(flight.x[4] == 0 && flight.y[4] < -218)
-    handle("artworkEnded")
+    handle("artworkFrame", args: ["end"])
     expect(element("flight").exists && !element("artwork").exists)
     handle("flightFrame", args: ["load"])
     advance(100)
@@ -59,7 +60,7 @@ test "artwork can end before the badge lands and a load cannot restart the fligh
 }
 test "a sticker that never downloads releases the overlay" {
     set(stickerKey: "offline")
-    handle("play", args: [120, 80, 300, 300, 16, 16, false])
+    handle("play", args: [120, 80, 300, 300, 16, 16])
     advance(5900)
     expect(!flying && flight != nil)
     expectEvent("landed", count: 0)
@@ -70,12 +71,12 @@ test "a sticker that never downloads releases the overlay" {
 }
 
 test "a failed source hands off to the artwork without starting a flight" {
-    set(stickerKey: "invalid")
-    handle("play", args: [120, 80, 300, 300, 16, 16, true])
+    set(stickerKey: "invalid", artworkKey: "burst-27")
+    handle("play", args: [120, 80, 300, 300, 16, 16])
     handle("flightFrame", args: ["failed"])
     expect(!flying && artwork)
     expectEvent("landed", count: 1)
-    handle("artworkEnded")
+    handle("artworkFrame", args: ["end"])
     expectEvent("finished", count: 1)
 }
 test "the flying sticker plays once, holds its last frame and uses the accent for tintable files" {
@@ -83,4 +84,39 @@ test "the flying sticker plays once, holds its last frame and uses the accent fo
     expect(effectStickerSource(stickerKey) == "frames:flight-42:once:end=last:tint")
     set(stickerKey: "")
     expect(effectStickerSource(stickerKey) == "")
+}
+
+test "burst artwork plays native colors once at up to sixty frames per second" {
+    set(artworkKey: "independent-burst")
+    handle("play", args: [12, 24, 300, 300, 16, 16])
+    expect(artworkSource(artworkKey) == "frames:independent-burst:once:end=last:rate=60")
+    expect(artwork)
+    expectEvent("landed", count: 1)
+    handle("artworkFrame", args: ["load"])
+    expect(artwork)
+    expectEvent("finished", count: 0)
+    handle("artworkFrame", args: ["end"])
+    expect(!artwork)
+    expectEvent("finished", count: 1)
+}
+
+test "a burst source failure finishes the overlay once after landing" {
+    set(artworkKey: "unavailable-burst")
+    handle("play", args: [12, 24, 300, 300, 16, 16])
+    expectEvent("landed", count: 1)
+    expectEvent("finished", count: 0)
+    handle("artworkFrame", args: ["failed"])
+    expect(!artwork)
+    handle("artworkFrame", args: ["end"])
+    advance(6100)
+    expectEvent("finished", count: 1)
+}
+
+test "an effect without registered frames finishes without mounting artwork" {
+    handle("play", args: [12, 24, 300, 300, 16, 16])
+    expect(!artwork && !element("artwork").exists)
+    expectEvent("landed", count: 1)
+    expectEvent("finished", count: 1)
+    advance(6100)
+    expectEvent("finished", count: 1)
 }

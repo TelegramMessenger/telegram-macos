@@ -5,6 +5,7 @@ meta structuralAnimation = 0
 import "./media.preview_presentation.rules.loom"
 
 state stickerKey = ""
+state artworkKey = ""
 state flight = nil
 state target = nil
 state flying = false
@@ -18,6 +19,8 @@ func burstFrame(box) = [
     "width": effectSide, "height": effectSide
 ]
 
+func artworkSource(key) = "frames:" + key + ":once:end=last:rate=60"
+
 func path(fromX, fromY, x, y, width, height) {
     let dx = fromX - x - width / 2
     let dy = fromY - y - height / 2
@@ -25,13 +28,13 @@ func path(fromX, fromY, x, y, width, height) {
     return ["x": map(samples, t => dx * (1 - t)), "y": map(samples, t => dy * (1 - t) + 4 * t * (1 - t) * rise)]
 }
 
-on play(fromX, fromY, x, y, width, height, withArtwork) {
+on play(fromX, fromY, x, y, width, height) {
     target = ["x": x, "y": y, "width": width, "height": height]
     if env.reduceMotion {
         emit("landed")
         emit("finished")
     } else {
-        artwork = withArtwork
+        artwork = artworkKey != ""
         if stickerKey == "" {
             land()
         } else {
@@ -70,7 +73,9 @@ func finishArtwork() {
     }
 }
 
-on artworkEnded() { finishArtwork() }
+on artworkFrame(event) {
+    if event == "end" || event == "failed" { finishArtwork() }
+}
 
 ZStack(alignment: .topLeading) {
     if flight != nil {
@@ -81,7 +86,7 @@ ZStack(alignment: .topLeading) {
             .onChange { emit("flightFrame", newValue.event) }
     }
     if artwork {
-        StickerPreviewArtwork(layer: ["name": "artwork", "source": "layer:artwork", "frame": burstFrame(target)], revision: 1)
-            .accessibility(role: "none")
+        StickerPreviewArtwork(layer: ["name": "artwork", "source": artworkSource(artworkKey), "frame": burstFrame(target)], revision: 1)
+            .accessibility(role: "none").onChange { emit("artworkFrame", newValue.event) }
     }
 }.fillWidth().fillHeight().hitThrough()
