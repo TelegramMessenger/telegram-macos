@@ -1,6 +1,6 @@
 import Foundation
 import LoomAppsCore
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 
 public final class LoomAppSession {

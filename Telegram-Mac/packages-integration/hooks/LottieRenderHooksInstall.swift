@@ -3,7 +3,6 @@ import CodeHighlightXPC
 import DocumentXPC
 import ImageDecodeXPC
 import LockdownDialogs
-import LoomUI
 import LottieRenderXPC
 import MediaDecodeXPC
 import SceneEffects
