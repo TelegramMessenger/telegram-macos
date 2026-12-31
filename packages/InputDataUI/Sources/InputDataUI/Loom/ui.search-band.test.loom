@@ -61,14 +61,14 @@ test "the band reports each query, hands escape over as a cancel and forgets the
 
 test "the cross clears the query, reports it once and leaves the field open" {
     set(shown: true)
-    expect(!element("search-clear").exists && element("search-placeholder").exists)
+    expect(!element("search-clear").exists && element("search-placeholder").visible)
     focus("editor")
     expect(open && element("search-clear").exists)
     type("editor", "note")
-    expect(!element("search-placeholder").exists)
+    expect(query == "note" && open && !element("search-placeholder").visible)
     expectEvent("query", count: 2)
     tap("search-clear")
-    expect(query == "" && open && element("search-clear").exists)
+    expect(query == "" && open && element("search-clear").exists && element("search-placeholder").visible)
     expectEvent("query", count: 3)
     set(loading: true)
     expect(element("search-clear").frame.width == 18 && element("search-clear").frame.height == 18)
