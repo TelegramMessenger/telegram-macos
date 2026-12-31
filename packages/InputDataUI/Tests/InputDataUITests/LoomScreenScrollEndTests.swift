@@ -82,6 +82,23 @@ final class LoomScreenScrollEndTests: XCTestCase {
     }
     #endif
 
+    func testTheAssistantGetsTheTextUnderThePointer() throws {
+        UITestBootstrap.install()
+        LoomCompilation.useInProcessCompiler()
+        for id in ["test.hovered", "chat.dice.stake"] {
+            let window = UITestBootstrap.window(300, 200, key: true), source = "VStack(spacing: 0) { Text(\"Plain words\").id(\"plain\").frame(height: 60)\nButton(\"Press me\") {}.id(\"press\").frame(height: 60)\nSpacer() }.fillWidth().fillHeight()"
+            let screen = try LoomScreenController(.screen(id: id, bundled: source), environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) })
+            defer { window.close() }
+            screen.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 300, height: 200))
+            window.contentView?.addSubview(screen.view)
+            let page = try XCTUnwrap(screen.platformView); page.updateNow()
+            for (part, text) in ["plain": "Plain words", "press": "Press me"] {
+                let frame = try XCTUnwrap(page.pageRect(id: part))
+                XCTAssertEqual(screen.assistantContextTarget(atWindowPoint: page.convert(CGPoint(x: frame.midX, y: frame.midY), to: nil))?.metadata["focusedText"], text, id)
+            }
+        }
+    }
+
     func testKeysAndPastesReachAPageThatIsNoLoomView() throws {
         let window = UITestBootstrap.window(300, 200, key: true), source = "state last = \"\"\nstate query = \"\"\non key(name) { last = name }\non fieldKey(name, id) { last = id + name }\non paste(id, text) { last = id + text }\nTextField(\"Search\", text: $query).id(\"search\").frame(width: 200, height: 40)"
         let screen = try LoomScreenController(.screen(id: "test.keys", bundled: source), environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) })

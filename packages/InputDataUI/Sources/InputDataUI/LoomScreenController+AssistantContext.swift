@@ -1,6 +1,6 @@
 import Foundation
-import LoomCore
-@_spi(LoomTools) import LoomUI
+import LoomUI
+import PlatformServices
 
 extension LoomScreenController: AssistantContextProviding {
     public func assistantContextTarget(atWindowPoint point: CGPoint) -> AssistantDropTarget? {
@@ -24,13 +24,14 @@ extension LoomScreenController: AssistantContextProviding {
     }
 
     private func assistantHoveredText(atWindowPoint point: CGPoint) -> String? {
-        guard document.meta["sensitive"]?.isTruthy != true, let loomView,
-              let element = loomView.deepestRenderedElement(at: loomView.convert(point, from: nil), where: { _ in true }) else { return nil }
-        for raw in [element.style.text, element.style.accessibilityLabel] {
-            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty { return String(trimmed.prefix(120)) }
+        guard document.meta["sensitive"]?.isTruthy != true, let page = platformView, let window = page.window else { return nil }
+        let reader = Platform.current.accessibility, target = window.convertToScreen(CGRect(origin: point, size: .zero)).origin
+        func spoken(in parent: Any) -> String? {
+            reader.children(of: parent).reversed().lazy.filter { reader.screenFrame(of: $0).contains(target) }.compactMap { child in
+                spoken(in: child) ?? reader.spokenText(of: child)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            }.first { !$0.isEmpty }.map { String($0.prefix(120)) }
         }
-        return element.style.id.isEmpty ? nil : element.style.id
+        return spoken(in: page)
     }
 
     private func buildAssistantScreenContext(focusedText: String?) -> String? {
