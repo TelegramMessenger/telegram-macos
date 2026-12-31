@@ -10,7 +10,6 @@ let deps: [(String, String)] = [
     ("ChatModeTypes", "../ChatModeTypes"),
     ("InputDataUI", "../InputDataUI"),
     ("FeatureNavigation", "../FeatureNavigation"),
-    ("InlineStickerLayer", "../InlineStickerLayer"),
     ("AppAnalytics", "../AppAnalytics"),
     ("InputTextView", "../InputTextView"),
     ("LocalAnimations", "../LocalAnimations"),

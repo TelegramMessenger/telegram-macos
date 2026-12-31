@@ -1,7 +1,6 @@
 import Foundation
 import LoomGeometry
 import FeatureNavigation
-import InlineStickerLayer
 import InputDataUI
 import LoomCore
 import PlatformServices; import FoundationUtils
@@ -22,7 +21,9 @@ final class ForumTopicSession: LoomBoundLibrary, LoomPageBackend {
     private var lastSpec: ForumTopicIconSpec?
     private var onPick: ((Value) -> Void)?
     private weak var screen: LoomScreenController?
-    private(set) var pickedFile: TelegramMediaFile?
+    private var pickedFile: TelegramMediaFile?
+    private var iconFrame: EmojiFrameRegistration?
+    private var outgoingFrame: EmojiFrameRegistration?
 
     private struct Pick: LoomEncodableRecord {
         let kind, fileId, effectId, title: String
@@ -56,12 +57,16 @@ final class ForumTopicSession: LoomBoundLibrary, LoomPageBackend {
     }
 
     func bind(_ screen: inout LoomScreenConfiguration) {
+        screen.state["stillEmoji"] = .bool(context.isLite(.emoji))
         screen.libraries = LoomTelegramLibraries.requests { [weak self] command, args, call in
             if command == "landed", args.count == 3, let fileId = Int64(args[0].text),
                let width = args[1].asDouble, let height = args[2].asDouble {
                 self?.play(fileId, size: CGSize(width: width, height: height))
             } else if command == "syncPicker", let spec = args.first?.asString {
-                self?.syncPicker(spec)
+                call.reply(self?.syncPicker(spec, retaining: args.dropFirst().first?.asString) ?? .null)
+                return
+            } else if command == "releaseIcon", let key = args.first?.asString, key == self?.outgoingFrame?.key {
+                self?.outgoingFrame = nil
             }
             call.reply(.null)
         }
@@ -81,7 +86,6 @@ final class ForumTopicSession: LoomBoundLibrary, LoomPageBackend {
             self.onPick = changed
             return LoomViewSlot(picker.controller.view, owner: picker.controller)
         }
-        screen.layers = { [self] in ForumTopicSticker(source: $0.style.image, session: self) }
     }
 
     func observe(_: LoomReadRequest, _: LoomCall, _: LoomAppDataAccountBackend, _: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? { nil }
@@ -105,14 +109,25 @@ final class ForumTopicSession: LoomBoundLibrary, LoomPageBackend {
         return true
     }
 
-    private func syncPicker(_ raw: String) {
-        guard let picker, let spec = ForumTopicIconSpec(Substring(raw)), spec != lastSpec else { return }
-        lastSpec = spec
-        switch spec {
-        case let .letter(color, title): picker.showTopic(title, color: color)
-        case let .emoji(fileId): picker.select([fileId])
-        case .general: break
+    private func syncPicker(_ raw: String, retaining: String?) -> Value {
+        guard let picker, let spec = ForumTopicIconSpec(Substring(raw)) else { return .null }
+        if spec != lastSpec {
+            lastSpec = spec
+            if let retaining, iconFrame?.key == retaining {
+                outgoingFrame = iconFrame
+            } else if outgoingFrame?.key != retaining {
+                outgoingFrame = nil
+            }
+            switch spec {
+            case let .letter(color, title):
+                picker.showTopic(title, color: color)
+                iconFrame = nil
+            case let .emoji(fileId):
+                picker.select([fileId])
+                iconFrame = EmojiFrames.register(fileId: fileId, file: pickedFile.flatMap { $0.fileId.id == fileId ? $0 : nil }, context: context)
+            }
         }
+        return iconFrame.map { .string($0.key) } ?? .null
     }
 
     private func play(_ fileId: Int64, size: CGSize) {
@@ -126,12 +141,9 @@ final class ForumTopicSession: LoomBoundLibrary, LoomPageBackend {
 private enum ForumTopicIconSpec: Equatable {
     case emoji(Int64)
     case letter(Int32, String)
-    case general
 
     init?(_ text: Substring) {
-        if text == "general" {
-            self = .general
-        } else if text.hasPrefix("emoji:"), let fileId = Int64(text.dropFirst(6)) {
+        if text.hasPrefix("emoji:"), let fileId = Int64(text.dropFirst(6)) {
             self = .emoji(fileId)
         } else if text.hasPrefix("letter:") {
             let parts = text.dropFirst(7).split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
@@ -140,58 +152,5 @@ private enum ForumTopicIconSpec: Equatable {
         } else {
             return nil
         }
-    }
-
-    func file(tint: LoomColor?) -> TelegramMediaFile? {
-        switch self {
-        case let .letter(color, title): return TopicIcon.file(title: title, iconColor: color)
-        case .general: return tint.map { TopicIcon.generalFile(color: PlatformColor($0)) }
-        case .emoji: return nil
-        }
-    }
-}
-
-private final class ForumTopicSticker: LoomSlotLayer {
-    let nativeContent = LoomLayerHostSlot(plane: .content, name: "forumTopic").nativeContent
-    private let session: ForumTopicSession
-    private let spec: ForumTopicIconSpec
-    private var sticker: InlineStickerItemLayer?
-    private var tint: LoomColor?
-    private var playable = false
-    var playsMedia: Bool { true }
-
-    init?(source: String, session: ForumTopicSession) {
-        let parts = source.split(separator: ":", maxSplits: 2)
-        guard parts.count == 3, parts[0] == "forumTopic", parts[1] != "picker", let spec = ForumTopicIconSpec(parts[2]) else { return nil }
-        self.spec = spec
-        self.session = session
-    }
-
-    func setPlayable(_ playable: Bool) {
-        self.playable = playable
-        sticker?.isPlayable = playable
-    }
-
-    func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
-        let tint = slot.foreground.flatMap { theme.colorOrNil($0) }
-        guard size.width > 0, size.height > 0, tint != self.tint || sticker?.frame.size != size else { return }
-        let context = session.context
-        let emoji: (id: Int64, file: TelegramMediaFile?)
-        if case let .emoji(id) = spec {
-            emoji = (id, session.pickedFile.flatMap { $0.fileId.id == id ? $0 : nil })
-        } else {
-            guard let icon = spec.file(tint: tint) else { return }
-            emoji = (icon.fileId.id, icon)
-        }
-        let current = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext,
-                                             emoji: .init(fileId: emoji.id, file: emoji.file, emoji: ""), size: size, getColors: { file in
-            guard let tint, isDefaultStatusesPackId(file.emojiReference) || file.isCustomTemplateEmoji else { return [] }
-            return [.init(keyPath: "", cgColor: tint)]
-        })
-        self.tint = tint
-        sticker?.removeFromSuperlayer()
-        sticker = current
-        layer.addSublayer(current)
-        current.isPlayable = playable
     }
 }

@@ -144,7 +144,10 @@ component EmptyPeerLabel(label, x, y, interactive = true, accessible = true, smo
         .onMenu { if interactive && label.mayMenu { emit("emptyMenu", label.id) } }
 }
 
-component EmptyProfileCard(p) {
+func emptyGreetingSource(sticker, reduced) = sticker.key == nil ? ""
+    : "frames:" + sticker.key + (sticker.still || reduced ? ":still" : ":loop") + ":rate=30"
+
+component EmptyProfileCard(p, reduced) {
     let g = profilePlacement(p)
     ZStack(alignment: .topLeading) {
         EmptyChatGlass(width: g.w, height: g.h, radius: g.radius, tint: p.background, assistant: p.assistant)
@@ -162,7 +165,7 @@ component EmptyProfileCard(p) {
         }
         EmptyPeerLabel(label: p.body, x: g.bodyX, y: g.bodyY)
         if !p.stand && !p.media && p.sticker {
-            Media(p.sticker.source).frame(width: p.sticker.w, height: p.sticker.h).pressScale(1.03)
+            Media(emptyGreetingSource(p.sticker, reduced)).frame(width: p.sticker.w, height: p.sticker.h).pressScale(1.03)
                 .offset(x: profileCenter(g.w, p.sticker.w), y: g.bodyBottom + 10)
                 .onTap { emit("emptySticker") }.id("empty-peer-sticker")
                 .accessibility(l10n("StickerPack.Editing.SendSticker"), role: "button")
