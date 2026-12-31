@@ -50,3 +50,8 @@ test "a muted chat is unmuted with one click, a chat with sound offers for how l
     expect(count(where(muteItem(["muted": false, "sound": "default", "cloudSounds": []]).items, "title", muteItems([])[0].title)) == 1 && muteItems([])[0].id[1] == 3600)
     expect(count(where(muteItem(["muted": false, "sound": "default", "cloudSounds": []]).items, "title", "Sound")) == 1)
 }
+test "birthday menus use a shared frame and keep ordinary peer entries intact" {
+    expect(birthdayMenu([["id": 1, "nameMarks": ["emojiStatusId": "40", "emojiStatusGiftColor": 1122867]], ["id": 2]], true)[0].nameMark.source == "frames:status.40:still:tint")
+    expect(birthdayMenu([["id": 1, "nameMarks": ["emojiStatusId": "40", "emojiStatusGiftColor": 1122867]], ["id": 2]], false)[0].nameMark.gift == "#112233")
+    expect(birthdayMenu([["id": 2]], true)[0] == ["id": 2])
+}

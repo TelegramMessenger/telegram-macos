@@ -88,6 +88,21 @@ test "a compact title that a longer status would widen needs a new layout" {
     expectEvent("headerResult", args: [["fits": false]])
 }
 
+test "chat title measures both badges and reads its current emoji status" {
+    handle("setHeaderTitle", args: [[...title, "nameMarks": ["id": "8", "emojiStatusId": "17", "verificationIconId": "88", "isVerified": true, "emojiStatusGiftColor": 1122867], "liteEmoji": true], false])
+    expect(headerNameBadge(title, false, false).source == "frames:status.17:still:tint")
+    expect(headerNameBadge(title, false, false).gift == "#112233" && !headerNameBadge(title, false, false).playing)
+    expect(barFacts(title, false).leftW == 16 && barFacts(title, false).rightW == 34)
+    handle("setHeaderTitle", args: [[...title, "nameMarks": [...title.nameMarks, "emojiStatusId": "18"]], false])
+    expect(headerNameBadge(title, false, false).source == "frames:status.18:still:tint")
+    expect(peerBadgeFrameSource(headerNameBadge(title, false, false).source, 30, true) == "frames:status.18:still:tint:keep:rate=30")
+    handle("setHeaderTitle", args: [[...title, "nameMarks": [...title.nameMarks, "isScam": true, "isFake": true, "isPremium": true]], false])
+    expect(headerNameBadge(title, false, false).source == "" && headerNameBadge(title, false, false).icon == "icon.peerScam")
+    handle("setHeaderTitle", args: [[...title, "nameMarks": [...title.nameMarks, "isScam": false]], false])
+    expect(headerNameBadge(title, false, false).icon == "icon.peerFake")
+    expect(headerNameBadge(["nameMarks": ["isPremium": true]], false, false).icon == "icon.statusPremium")
+}
+
 test "the forum sidebar opens, closes and reports only changes" {
     handle("topics", args: [["sidebar": true, "layout": "vertical"]])
     expect(sidebarMode && !sidebarOpen)
