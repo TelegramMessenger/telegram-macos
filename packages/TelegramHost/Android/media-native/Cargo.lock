@@ -972,10 +972,6 @@ name = "telegram-chat-position"
 version = "0.1.0"
 
 [[package]]
-name = "telegram-clipboard-pictures"
-version = "0.1.0"
-
-[[package]]
 name = "telegram-currency-format"
 version = "0.1.0"
 
@@ -1360,7 +1356,6 @@ dependencies = [
  "telegram-chart-columns",
  "telegram-chat-changes",
  "telegram-chat-position",
- "telegram-clipboard-pictures",
  "telegram-currency-format",
  "telegram-design-review",
  "telegram-document-records",
@@ -1452,7 +1447,6 @@ dependencies = [
  "telegram-video-thumbnail",
  "telegram-video-trim",
  "telegram-webp-writer",
- "telegram-windows-clipboard",
  "telegram-zip-archive",
  "update-delta",
  "video-captions",
@@ -1608,14 +1602,6 @@ version = "0.1.0"
 [[package]]
 name = "telegram-webp-writer"
 version = "0.1.0"
-
-[[package]]
-name = "telegram-windows-clipboard"
-version = "0.1.0"
-dependencies = [
- "telegram-characters",
- "telegram-export-text",
-]
 
 [[package]]
 name = "telegram-zip-archive"

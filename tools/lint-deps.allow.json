@@ -318,7 +318,7 @@
   "DocumentRecords -> TelegramRust": "Link validation and subject cropping run in the document-records crate in the one Rust library of the app",
   "CodeHighlightCore -> TelegramRust": "Supported highlight languages come from the code-highlight crate in the one Rust library of the app",
   "CodeHighlightTokenizerCore -> TelegramRust": "Syntax tokenization runs in the code-highlight crate in the one Rust library of the app",
-  "PlatformWindows -> TelegramRust": "Playback at another speed runs on the crate sound-speed, clipboard bitmaps on clipboard-pictures, in the one Rust library of the app",
+  "PlatformWindows -> TelegramRust": "Playback at another speed runs on the crate sound-speed in the one Rust library of the app",
   "ImageDecodeValidation -> TelegramRust": "Image file headers, ICNS elements, PDF stream scans and PDF image headers are parsed by the images crate in the one Rust library of the app",
   "ModelPreviewReaders -> TelegramRust": "OBJ, STL and PLY 3D models are read by the models crate in the one Rust library of the app",
   "Svg -> TelegramRust": "SVG preflight, monochrome pictures, prepared wallpapers, slot layouts and color SVG pictures run on the svg crate in the one Rust library of the app",
