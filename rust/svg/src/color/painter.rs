@@ -349,7 +349,12 @@ impl<'a> Painter<'a> {
 
     #[inline(never)]
     fn part(&mut self, index: usize, parent: &Spot<'a>) -> Option<Box<Part<'a>>> {
-        let spot = self.enter(index, parent)?;
+        let mut spot = self.enter(index, parent)?;
+        if index == 0 {
+            let shade = Shade::solid(spot.look.own.background, 1.0);
+            self.paint_texture(self.canvas.corners(), &shade, parent);
+            spot.look.own.is_isolated |= self.tree.has_blends && shade.is_visible();
+        }
         let children = self.children(&spot);
         let mut part = Box::new(Part {
             spot,

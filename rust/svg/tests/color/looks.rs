@@ -165,6 +165,33 @@ fn a_picture_has_a_size_or_has_to_be_measured() {
 }
 
 #[test]
+fn the_background_of_a_picture_is_painted() {
+    let white = [255; 4];
+    for (attributes, inside, expected) in [
+        ("style='background:#fff'", "", white),
+        ("style='max-width:9px;background-color: white;'", "", white),
+        ("style='background:rgb(255, 255, 255) none;background-color:light-dark(#fff, #000)'", "", white),
+        ("id='a'", "<style>#a{background:#fff}svg{background:red}</style>", white),
+        ("style='background:rgba(255,255,255,.4)'", "", [102; 4]),
+        ("style='background:#fff'", "<rect width='9' height='9' fill='blue'/>", [255, 0, 0, 255]),
+        (
+            "style='background:#fff'",
+            "<rect width='9' height='9' fill='blue' style='mix-blend-mode:difference'/>",
+            [255, 0, 0, 255],
+        ),
+        ("", "", [0; 4]),
+        ("background='#fff'", "", [0; 4]),
+        ("style='background:#fff;background:none'", "", [0; 4]),
+        ("", "<svg style='background:#fff'/><g style='background:#fff'><path d='M0 0'/></g>", [0; 4]),
+    ] {
+        let file = format!("<svg viewBox='0 0 9 5' width='9' height='9' {attributes}>{inside}</svg>");
+        let image = ColorPicture::read(file.into_bytes()).and_then(|picture| picture.image(1.0)).expect("an image");
+        let expected = if inside.contains("rect") { [white, expected] } else { [expected; 2] };
+        assert_eq!([&image.pixels[..4], &image.pixels[4 * 9 * 4..][..4]], expected, "{attributes} {inside}");
+    }
+}
+
+#[test]
 fn what_is_too_large_is_refused() {
     let is_read = |text: String| Tree::read(text.into_bytes()).is_ok();
     let spaces = (1 << 23) - "<svg></svg>".len();
