@@ -214,7 +214,7 @@ impl<'a> Host<'a> for Answers<'a> {
         if self.is_dry {
             return Some(Vec::new());
         }
-        telegram_png_writer::compress(bytes, false)
+        telegram_png_writer::compress(bytes, false, false)
     }
 }
 
@@ -323,7 +323,7 @@ mod tests {
         }
 
         fn compressed(&mut self, bytes: &[u8]) -> Option<Vec<u8>> {
-            telegram_png_writer::compress(bytes, false)
+            telegram_png_writer::compress(bytes, false, false)
         }
     }
 

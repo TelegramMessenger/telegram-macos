@@ -19,15 +19,6 @@ enum OpenTypeCodec {
         [UInt8(truncatingIfNeeded: value), UInt8(truncatingIfNeeded: value >> 8), UInt8(truncatingIfNeeded: value >> 16), UInt8(truncatingIfNeeded: value >> 24)]
     }
 
-    static func u64(_ value: UInt64) -> [UInt8] {
-        [
-            UInt8(truncatingIfNeeded: value), UInt8(truncatingIfNeeded: value >> 8),
-            UInt8(truncatingIfNeeded: value >> 16), UInt8(truncatingIfNeeded: value >> 24),
-            UInt8(truncatingIfNeeded: value >> 32), UInt8(truncatingIfNeeded: value >> 40),
-            UInt8(truncatingIfNeeded: value >> 48), UInt8(truncatingIfNeeded: value >> 56),
-        ]
-    }
-
     static func readU16(_ bytes: [UInt8], _ at: Int) -> UInt16 {
         UInt16(bytes[at]) | UInt16(bytes[at + 1]) << 8
     }
@@ -110,7 +101,7 @@ public struct OpenTypeFace {
     }
 
     func part(_ tag: String, at start: Int = 0, count: Int? = nil) -> [UInt8]? {
-        guard let (offset, length) = tables[tag], case let count = count ?? length, (1...Self.maximumLargeTableBytes).contains(count), start <= length - count else { return nil }
+        guard let (offset, length) = tables[tag], case let count = count ?? length, (1...Self.maximumLargeTableBytes).contains(count), start >= 0, start <= length - count else { return nil }
         return read(offset + start, count)
     }
 

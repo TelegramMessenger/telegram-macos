@@ -92,16 +92,18 @@ impl Stream {
     }
 }
 
-pub fn compress(bytes: &[u8], raw: bool) -> Option<Vec<u8>> {
+pub fn compress(bytes: &[u8], stores: bool, raw: bool) -> Option<Vec<u8>> {
     if bytes.len() > i32::MAX as usize {
         return None;
     }
-    let mut file = Vec::with_capacity(bytes.len().min(256 * 1024));
+    let capacity =
+        if stores { bytes.len() + 5 * bytes.len().div_ceil(SEGMENT) + 6 } else { bytes.len().min(256 * 1024) };
+    let mut file = Vec::with_capacity(capacity);
     if !raw {
         file.extend_from_slice(&[0x78, 1]);
     }
     let mut stream = Stream { raw, ..Stream::default() };
-    let mut heads = vec![MISSING; WINDOW];
+    let mut heads = if stores { Vec::new() } else { vec![MISSING; WINDOW] };
     let mut part = Block::<&[u8]>::default();
     let mut start = 0;
     loop {
@@ -111,7 +113,7 @@ pub fn compress(bytes: &[u8], raw: bool) -> Option<Vec<u8>> {
         part.start = start - base;
         part.dropped = base as u32;
         part.last = end == bytes.len();
-        if start < end {
+        if !stores && start < end {
             part.matches::<false>(&mut heads);
         }
         stream.write(&mut file, &part, bytes.len());

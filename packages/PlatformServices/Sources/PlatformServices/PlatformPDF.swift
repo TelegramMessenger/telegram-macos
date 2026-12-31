@@ -66,10 +66,11 @@ public struct PortablePDF {
     }
 
     static func document(of text: NSAttributedString, layout: PlatformPDFLayout, fonts: PlatformFonts, files: PlatformRegularFiles) -> Data? {
+        guard layout.isValid, text.length <= 4_000_000 else { return nil }
         var pdf = Self(fonts: fonts, files: files), end = 0
         let characters = Array(text.string.utf8)
         pdf.add([layout.page.width, layout.page.height, layout.margin])
-        for count in [layout.maximumPages, layout.maximumBytes, characters.count] { pdf.input.append(littleEndian: count) }
+        for count in [layout.maximumPages, layout.maximumBytes, characters.count] { pdf.input.append(littleEndian: Int64(count)) }
         pdf.input += characters
         while end < text.length {
             var range = NSRange(location: 0, length: 0)

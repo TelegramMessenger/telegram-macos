@@ -14,10 +14,10 @@ fn encode(id: u64, input: &[u8]) -> LoomBridgeAnswer {
 
 fn deflate(flags: u64, input: &[u8]) -> LoomBridgeAnswer {
     bytes(|| {
-        if flags > 1 {
+        if flags > 3 {
             return None;
         }
-        telegram_png_writer::compress(input, flags != 0)
+        telegram_png_writer::compress(input, flags & 1 != 0, flags & 2 != 0)
     })
 }
 
@@ -46,6 +46,6 @@ mod tests {
 
     #[test]
     fn rejects_invalid_deflate_arguments() {
-        assert!(!is_done(deflate(2, &[])));
+        assert!(!is_done(deflate(4, &[])));
     }
 }
