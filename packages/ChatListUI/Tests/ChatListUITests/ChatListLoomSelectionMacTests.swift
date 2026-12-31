@@ -47,7 +47,7 @@ final class ChatListLoomSelectionMacTests: XCTestCase {
         for (x, y) in [(Int32(-17), Int32(3)), (-24, -30), (-8, 4), (-12, -2), (9, 3)] {
             let event = try wheel(2, x: x, y: y); translation += event.scrollingDeltaX
             sview.scrollWheel(with: event, at: point)
-            if layer == nil { layer = sview.rustPage?.heldLayer(of: row) }
+            layer = layer ?? sview.attachmentLayers(id: "chat-1").first
             XCTAssertEqual(try XCTUnwrap(layer).transform.m41, translation, accuracy: 0.01); XCTAssertEqual(swipeList.scroll.scrollOffset.y, 0)
         }
         sview.scrollWheel(with: try wheel(4), at: point)
