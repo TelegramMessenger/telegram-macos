@@ -217,7 +217,6 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
         LoomTooltip.show(at: .init(view: view, rect: rect), text: text)
     }
 
-    /// The direct page does not say where one token is, so its tooltip is over the whole field.
     private func tooltipRect(_ view: any LoomPageView, _ anchor: String, _ token: String?) -> CGRect? {
         guard let loom = view as? LoomView else { return view.pageRect(id: anchor, skipHidden: false) }
         guard let element = loom.element(id: anchor) else { return nil }
@@ -290,10 +289,10 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
         let count = outgoingMessageCount(comment: comment)
         guard perMessage > 0, count > 0 else { return perform(prices) }
         let total = perMessage * Int64(count)
-        guard let pageClient = screen?.loomView, pageClient.dispatch("paymentQuote", [.int(prices.count), .int(Int(total)), .int(count)]),
-              let header = pageClient.value(of: "paymentHeader")?.asString, !header.isEmpty,
-              let info = pageClient.value(of: "paymentInfo")?.asString, !info.isEmpty,
-              let ok = pageClient.value(of: "paymentButton")?.asString, !ok.isEmpty else { return .single(cancelled) }
+        guard let screen, screen.handle("paymentQuote", [.int(prices.count), .int(Int(total)), .int(count)]),
+              let header = screen.slotValue("paymentHeader")?.asString, !header.isEmpty,
+              let info = screen.slotValue("paymentInfo")?.asString, !info.isEmpty,
+              let ok = screen.slotValue("paymentButton")?.asString, !ok.isEmpty else { return .single(cancelled) }
         analyticsShareJourney?.paymentConfirmationOpened()
         return origin.preservingPresentation(sharePickerConfirmation(context: origin, window: context.window, header: header, information: info, ok: ok))
             |> afterDisposed { [j = analyticsShareJourney] in j?.paymentConfirmationEnded() } |> castError(String.self)
