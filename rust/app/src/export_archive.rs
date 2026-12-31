@@ -2,7 +2,7 @@ use loom_bridge::{LoomBridgeAnswer, bytes, find, keep};
 use std::fs::File;
 #[cfg(target_os = "macos")]
 use std::io;
-use std::io::{Read, Write};
+use std::io::Read;
 #[cfg(target_os = "macos")]
 use std::os::unix::io::AsRawFd;
 use std::path::Path;
@@ -11,9 +11,8 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant, SystemTime};
 use telegram_export_archive::{
-    Error, Host, LARGEST_CHUNK_SIZE, Outcome, Settings, SyncFile, Temporary, create_file, create_staging, error_code,
-    make_folder, new_password, open_file, regular_size, remove_leftover_partials, remove_partial_if_stale, run,
-    sweep_staging, write_noting,
+    Error, Host, LARGEST_CHUNK_SIZE, Outcome, Settings, SyncFile, Temporary, create_staging, new_password,
+    remove_leftover_partials, remove_partial_if_stale, run, sweep_staging, write_noting,
 };
 
 struct Cursor<'a> {
@@ -247,107 +246,6 @@ pub fn sweep(kind: u64, input: &[u8]) -> LoomBridgeAnswer {
             }
             _ => return None,
         }
-        Some(out)
-    })
-}
-
-pub fn write_file_checked(make_parent: u64, input: &[u8]) -> LoomBridgeAnswer {
-    bytes(|| {
-        let mut cursor = Cursor::new(input);
-        let path_str = cursor.str_u32()?;
-        let data = cursor.rest();
-        let path = Path::new(path_str);
-        let mut out = Vec::new();
-        if make_parent != 0
-            && let Some(parent) = path.parent()
-        {
-            match make_folder(parent, false) {
-                Err(error) if error.kind() != std::io::ErrorKind::AlreadyExists => {
-                    encode_error(
-                        &Error::Io { operation: "mkdir", path: parent.into(), code: error_code(&error) },
-                        &mut out,
-                    );
-                    return Some(out);
-                }
-                _ => {}
-            }
-        }
-        let mut file = match create_file(path) {
-            Ok(file) => file,
-            Err(error) => {
-                encode_error(
-                    &Error::Io { operation: "create", path: path.into(), code: error_code(&error) },
-                    &mut out,
-                );
-                return Some(out);
-            }
-        };
-        if let Err(error) = file.write_all(data) {
-            encode_error(
-                &Error::Io { operation: "write", path: path.into(), code: error_code(&error) },
-                &mut out,
-            );
-            return Some(out);
-        }
-        if let Err(error) = file.sync_data() {
-            encode_error(
-                &Error::Io { operation: "sync", path: path.into(), code: error_code(&error) },
-                &mut out,
-            );
-            return Some(out);
-        }
-        out.push(0);
-        Some(out)
-    })
-}
-
-pub fn read_file_checked(expected: u64, input: &[u8]) -> LoomBridgeAnswer {
-    bytes(|| {
-        let path_str = std::str::from_utf8(input).ok()?;
-        let path = Path::new(path_str);
-        let mut out = Vec::new();
-        let mut file = match open_file(path) {
-            Ok(file) => file,
-            Err(error) => {
-                encode_error(&error, &mut out);
-                return Some(out);
-            }
-        };
-        let size = match regular_size(&file, path) {
-            Ok(size) => size,
-            Err(error) => {
-                encode_error(&error, &mut out);
-                return Some(out);
-            }
-        };
-        if size != expected {
-            encode_error(&Error::SizeChanged(path.into()), &mut out);
-            return Some(out);
-        }
-        let Ok(len) = usize::try_from(size) else {
-            encode_error(&Error::SizeChanged(path.into()), &mut out);
-            return Some(out);
-        };
-        out.resize(1 + len, 0);
-        if let Err(error) = file.read_exact(&mut out[1..]) {
-            out.clear();
-            if error.kind() == std::io::ErrorKind::UnexpectedEof {
-                encode_error(&Error::SizeChanged(path.into()), &mut out);
-            } else {
-                encode_error(
-                    &Error::Io { operation: "read", path: path.into(), code: error_code(&error) },
-                    &mut out,
-                );
-            }
-            return Some(out);
-        }
-        let mut extra = [0u8; 1];
-        if !matches!(file.read(&mut extra), Ok(0)) {
-            out.clear();
-            encode_error(&Error::SizeChanged(path.into()), &mut out);
-            return Some(out);
-        }
-        out[0] = 0;
         Some(out)
     })
 }

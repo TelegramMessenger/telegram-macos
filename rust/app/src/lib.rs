@@ -26,7 +26,6 @@ mod drawn_pictures;
 mod picture_color;
 mod plain_pictures;
 mod qr;
-mod encodings;
 mod code_highlight;
 mod sound;
 mod portable_sound_queue;
@@ -167,9 +166,6 @@ loom_bridge::border! {
     answer telegram_movie_header = movie::header;
     answer telegram_qr_open = qr::open;
     answer telegram_qr_codes = qr::codes;
-    answer telegram_encoding_page = encodings::page;
-    answer telegram_encoding_decode_page = encodings::decode_page;
-    answer telegram_encoding_decode_charset = encodings::decode_charset;
     answer telegram_code_highlight_open = code_highlight::open;
     answer telegram_code_highlight_tokenize = code_highlight::tokenize;
     answer telegram_code_highlight_languages = code_highlight::languages;
@@ -187,7 +183,6 @@ loom_bridge::border! {
     answer telegram_svg_color_open = svg::color_open;
     answer telegram_svg_color_step = svg::color_step;
     answer telegram_webp_encode = webp_writer::encode;
-    answer telegram_webp_alpha = webp_writer::alpha;
     answer telegram_picture_image = drawn_pictures::image;
     answer telegram_picture_frame = drawn_pictures::frame;
     answer telegram_picture_cube = drawn_pictures::cube;
@@ -204,10 +199,6 @@ loom_bridge::border! {
     answer telegram_jpeg_encode = jpeg_writer::encode;
     answer telegram_jpeg_photo_start = jpeg_writer::photo_start;
     answer telegram_jpeg_photo_finish = jpeg_writer::photo_finish;
-    answer telegram_jpeg_huffman = jpeg_writer::huffman;
-    answer telegram_jpeg_empty_scan = jpeg_writer::scan_empty;
-    answer telegram_jpeg_writer_open = jpeg_writer::writer_open;
-    answer telegram_jpeg_writer_take = jpeg_writer::writer_take;
     answer telegram_windows_capture_audio = windows_capture_devices::audio;
     answer telegram_windows_capture_cameras = windows_capture_devices::cameras;
     answer telegram_windows_capture_sample_rate = windows_capture_devices::sample_rate;
@@ -240,8 +231,6 @@ loom_bridge::border! {
     answer telegram_export_staging_create = export_archive::staging_create;
     answer telegram_export_staging_info = export_archive::staging_info;
     answer telegram_export_sweep = export_archive::sweep;
-    answer telegram_export_write_file = export_archive::write_file_checked;
-    answer telegram_export_read_file = export_archive::read_file_checked;
     answer telegram_export_session_start = export_archive::session_start;
     answer telegram_export_session_step = export_archive::session_step;
 
@@ -283,7 +272,6 @@ loom_bridge::border! {
     fill telegram_movie_is_format = movie::is_format;
     fill telegram_movie_add = movie::add;
     fill telegram_qr_add = qr::add;
-    fill telegram_encoding_charset_page = encodings::charset_page;
     fill telegram_plain_picture_header = plain_pictures::header;
     fill telegram_plain_picture_probe = plain_pictures::probe;
     fill telegram_plain_picture_needed = plain_pictures::needed;
@@ -297,7 +285,6 @@ loom_bridge::border! {
     fill telegram_svg_preflight = svg::preflight;
     fill telegram_svg_playback_validate = svg::playback_validate;
     fill telegram_svg_color_size = svg::color_size;
-    fill telegram_webp_levels = webp_writer::levels;
     fill telegram_story_histograms = picture_color::story_histograms;
     fill telegram_picture_averaged = picture_color::averaged;
     fill telegram_picture_extent = drawn_pictures::extent;
@@ -308,7 +295,6 @@ loom_bridge::border! {
     fill telegram_image_blur_apply = blur::apply;
     fill telegram_jpeg_photo_fits = jpeg_writer::photo_fits;
     fill telegram_jpeg_photo_add = jpeg_writer::photo_add;
-    fill telegram_jpeg_writer_put = jpeg_writer::writer_put;
     fill telegram_document_records_units = document_records::units;
     fill telegram_document_records_safe_link = document_records::safe_link;
     fill telegram_document_records_plain_link = document_records::plain_link;

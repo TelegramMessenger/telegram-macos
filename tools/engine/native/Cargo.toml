@@ -47,9 +47,6 @@ rustls-platform-verifier = "=0.7.1"
 alsa = "=0.9.1"
 pulseaudio = { version = "=0.3.2", default-features = false }
 
-[target.'cfg(windows)'.dependencies]
-windows = { version = "=0.54.0", features = ["Devices_Enumeration", "Foundation_Collections", "Security_Authorization_AppCapabilityAccess"] }
-
 [dev-dependencies]
 mtproto-engine = { path = "../engine/crates/mtproto-engine" }
 mtproto-testserver = { path = "../engine/crates/mtproto-testserver" }
