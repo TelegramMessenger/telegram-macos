@@ -66,10 +66,10 @@ package = Package(
 package = Package(
     name: "ImageCanvasUI",
     products: [.library(name: "ImageCanvasUI", targets: ["ImageCanvasUI"])],
-    dependencies: [.package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "MediaDecodeXPC", path: "../MediaDecodeXPC"), .package(name: "TelegramRust", path: "../TelegramRust")],
+    dependencies: [.package(name: "TelegramRust", path: "../TelegramRust")],
     targets: rules + [
-        .target(name: "ImageCanvasUI", dependencies: [.product(name: "LoomApp", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"), .product(name: "TelegramRust", package: "TelegramRust")], path: "Sources/ImageCanvasUI/AvatarFrames"),
-        .testTarget(name: "ImageCanvasUITests", dependencies: ["ImageCanvasUI", .product(name: "PlatformServices", package: "PlatformServices")], path: "Tests/ImageCanvasUITests/AvatarFrames"),
+        .target(name: "ImageCanvasUI", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")], path: "Sources/ImageCanvasUI/AvatarFrames"),
+        .testTarget(name: "ImageCanvasUITests", dependencies: ["ImageCanvasUI"], path: "Tests/ImageCanvasUITests/AvatarFrames"),
     ]
 )
 }

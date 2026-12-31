@@ -20,13 +20,13 @@ private func avatarPatternBackground(_ signal: Signal<ImageDataTransformation, N
     }
 }
 
+let avatarVideoMaximumBytes: Int64 = 2 * 1024 * 1024
+
 private final class StickerToMp4Context {
     static let queue: Queue = Queue(name: "org.telegram.sticker-to-mp4")
     
     private let update: (VideoAvatarState) -> Void
-    private let export: AvatarVideoExport?
     private let cancelled: Atomic<Bool>
-    private var started = false
     private var processingStarted = false
     private var completed = false
     private var thumbnailPath: String?
@@ -38,7 +38,6 @@ private final class StickerToMp4Context {
     private let zoom: CGFloat
     private let offset: CGPoint
     init(context: any AccountContextProtocol, background: Signal<LoomPixelImage, NoError>, zoom: CGFloat, offset: CGPoint, fileReference: FileMediaReference, cancelled: Atomic<Bool>, update: @escaping (VideoAvatarState) -> Void) {
-        self.export = try? AvatarVideoExport(codec: "avc1")
         self.update = update
         self.cancelled = cancelled
         self.context = context
@@ -50,19 +49,13 @@ private final class StickerToMp4Context {
     
     deinit {
         dataDisposable.dispose()
-        export?.cancel()
         if let thumbnailPath {
             try? FileManager.default.removeItem(atPath: thumbnailPath)
         }
     }
 
     func start() {
-        guard !self.started, !self.cancelled.with({ $0 }) else { return }
-        self.started = true
-        guard self.export != nil else {
-            self.finish(path: nil)
-            return
-        }
+        guard !self.cancelled.with({ $0 }) else { return }
         let signal = avatarMediaResourcePath(context: self.context, fileReference: self.fileReference)
         let type: LottieAnimationType
         if fileReference.media.isWebm {
@@ -97,7 +90,7 @@ private final class StickerToMp4Context {
     }
 
     private func process(_ lottie: LottieAnimation, background: LoomPixelImage) {
-        guard !self.completed, !self.cancelled.with({ $0 }), let export = self.export, let renderer = lottie.initialize() else {
+        guard !self.completed, !self.cancelled.with({ $0 }), let renderer = lottie.initialize() else {
             self.finish(path: nil)
             return
         }
@@ -123,25 +116,34 @@ private final class StickerToMp4Context {
             return
         }
         self.update(.start(thumb: thumbPath))
+        let start = sequence
+        var sample = start
+        guard let fps = sample.next()?.time.timescale else {
+            self.finish(path: nil)
+            return
+        }
+        let count = Int((Double(start.duration.ticks) * Double(fps) / Double(start.duration.timescale)).rounded(.up))
         var previousFrame: RenderedFrame? = firstFrame
         let cancelled = self.cancelled
-        export.start(queue: Self.queue.queue, isCancelled: { cancelled.with { $0 } }, next: { [weak self] in
-            guard let self, !self.completed, !cancelled.with({ $0 }) else { return .failed }
-            guard let sample = sequence.next() else { return .finished(sequence.duration) }
-            let rendered = sample.frame == renderer.startFrame ? firstFrame : (lottie.type == .lottie ? renderer.renderWaiting(at: sample.frame, timeout: 5.0) : renderer.render(at: sample.frame, frames: [], previousFrame: previousFrame))
-            guard let rendered, let image = rendered.image else {
-                if lottie.type == .webm, sample.frame >= renderer.endFrame, sample.time.ticks > 0 {
-                    return .finished(sample.time)
-                }
-                return .failed
+        let url = editImageCanvasWriteVideo(size: CGSize(width: 640, height: 640), frameCount: count, fps: Int(fps), bitRate: 1_500_000, keyFrameInterval: 3, maximumBytes: avatarVideoMaximumBytes, isCancelled: { cancelled.with { $0 } }, prepare: { range in
+            if range.lowerBound == 0 {
+                (sequence, previousFrame) = (start, firstFrame)
             }
-            previousFrame = rendered
-            guard let still = avatarCompositedImage(from: image, zoom: self.zoom, offset: self.offset, background: background) else { return .failed }
-            self.update(.progress(sample.progress))
-            return .frame(PlatformImage(still), sample.time)
-        }, completed: { [weak self] path in
-            self?.finish(path: path)
-        })
+            var frames: [LoomPixelImage?] = []
+            for _ in range {
+                guard let sample = sequence.next() else { break }
+                let rendered = sample.frame == renderer.startFrame ? firstFrame : (lottie.type == .lottie ? renderer.renderWaiting(at: sample.frame, timeout: 5.0) : renderer.render(at: sample.frame, frames: [], previousFrame: previousFrame))
+                guard let rendered, let image = rendered.image else {
+                    if lottie.type == .webm, sample.frame >= renderer.endFrame, sample.time.ticks > 0 { break }
+                    return frames + [nil]
+                }
+                previousFrame = rendered
+                frames.append(avatarCompositedImage(from: image, zoom: self.zoom, offset: self.offset, background: background))
+                self.update(.progress(sample.progress))
+            }
+            return frames
+        }, render: { $0 })
+        self.finish(path: url?.path)
     }
 
     private func finish(path: String?) {
@@ -155,7 +157,6 @@ private final class StickerToMp4Context {
             if let path {
                 try? FileManager.default.removeItem(atPath: path)
             }
-            self.export?.cancel()
             if let thumbnailPath = self.thumbnailPath {
                 self.thumbnailPath = nil
                 try? FileManager.default.removeItem(atPath: thumbnailPath)

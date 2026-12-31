@@ -68,35 +68,27 @@ final class AvatarVideoExportTests: XCTestCase {
             try? FileManager.default.removeItem(at: url)
             try? FileManager.default.removeItem(at: destination)
         }
-        let platform = Platform.current
-        let session = try XCTUnwrap(platform.makeVideoEditSession(url: url))
-        let composition = try XCTUnwrap(session.composition(size: session.naturalSize, transform: session.transform))
-        let request = try XCTUnwrap(PlatformVideoFileExportRequest(asset: session.nativeAsset, composition: composition, output: destination, start: 0, end: session.duration, maximumBytes: 2 * 1024 * 1024))
-        let exporter = try XCTUnwrap(platform.makeVideoFileExport(request))
+        var spec = EditVideoRenderSpec(url: url, trimStart: 0, trimEnd: 0.2, isMuted: true)
+        spec.maximumBytes = avatarVideoMaximumBytes
         let completed = expectation(description: "trimmed MP4")
-        exporter.start { success in
+        let export = EditVideoExport.export(spec, to: destination).start(next: { success in
             XCTAssertTrue(success)
             completed.fulfill()
-        }
+        })
         wait(for: [completed], timeout: 20)
+        export.dispose()
         let output = AVURLAsset(url: destination)
         XCTAssertFalse(output.tracks(withMediaType: .video).isEmpty)
         XCTAssertTrue(output.tracks(withMediaType: .audio).isEmpty)
         XCTAssertEqual(output.duration.seconds, 0.2, accuracy: 0.034)
     }
 
-    func testCancelledWriterDoesNotRequestFrames() throws {
-        let export = try AvatarVideoExport(codec: AVVideoCodecType.h264.rawValue)
-        let completed = expectation(description: "cancelled")
-        completed.assertForOverFulfill = true
-        export.start(queue: DispatchQueue(label: "avatar-cancel-test"), isCancelled: { true }, next: {
+    func testCancelledWriterDoesNotRequestFrames() {
+        let url = editImageCanvasWriteVideo(size: CGSize(width: 640, height: 640), frameCount: 6, isCancelled: { true }, prepare: { range -> [Int] in
             XCTFail("Cancelled writer requested a frame")
-            return .failed
-        }, completed: { path in
-            XCTAssertNil(path)
-            completed.fulfill()
-        })
-        wait(for: [completed], timeout: 5)
+            return Array(range)
+        }, render: { _ in nil })
+        XCTAssertNil(url)
     }
 
     func testWriterCompletesOnceWithSequenceDuration() throws {
@@ -150,21 +142,11 @@ final class AvatarVideoExportTests: XCTestCase {
 
     private func writeVideo() throws -> URL {
         var sequence = try XCTUnwrap(AvatarVideoFrameSequence(startFrame: 3, endFrame: 15, fps: 60))
-        let export = try AvatarVideoExport(codec: AVVideoCodecType.h264.rawValue)
-        let completed = expectation(description: "completed")
-        completed.assertForOverFulfill = true
-        var path: String?
-        export.start(queue: DispatchQueue(label: "avatar-export-test"), isCancelled: { false }, next: {
-            guard let sample = sequence.next() else { return .finished(sequence.duration) }
-            var buffer: CVPixelBuffer?
-            CVPixelBufferCreate(nil, 640, 640, kCVPixelFormatType_32BGRA, nil, &buffer)
-            return buffer.flatMap { PlatformImage(videoFrame: $0) }.map { .frame($0, sample.time) } ?? .failed
-        }, completed: {
-            path = $0
-            completed.fulfill()
-        })
-        wait(for: [completed], timeout: 20)
-        export.cancel()
-        return URL(fileURLWithPath: try XCTUnwrap(path))
+        var drawing = LoomPictureDrawing(size: CGSize(width: 640, height: 640), space: canvasSRGB, isOpaque: true)
+        drawing.fill(drawing.bounds, .black)
+        let picture = try XCTUnwrap(drawing.image())
+        return try XCTUnwrap(editImageCanvasWriteVideo(size: CGSize(width: 640, height: 640), frameCount: 6, fps: 30, isCancelled: { false }, prepare: { range in
+            range.compactMap { _ in sequence.next() }
+        }, render: { _ in picture }))
     }
 }
