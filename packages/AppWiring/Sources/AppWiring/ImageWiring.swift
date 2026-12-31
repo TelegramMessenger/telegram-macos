@@ -3,6 +3,7 @@ import Dispatch
 import InlineStickerLayer
 import InputDataUI
 import LocalAnimations
+import LoomApp
 import LoomUI
 import PlatformServices
 import SwiftSignalKit; import TelegramContext
@@ -27,6 +28,7 @@ public extension AppHooks {
     }
 
     static func installStatusFrames(_ shared: SharedAccountCore) {
+        LoomImagePipeline.provideNamedPictures()
         FrameSource.shared?.resolve("status") { [weak shared] name in
             guard let id = Int64(name) else { return nil }
             return EmojiFrames.resolved(EmojiFrames.descriptor(fileId: id), fileId: id, engine: {
@@ -37,21 +39,19 @@ public extension AppHooks {
 }
 
 public extension AppAccountContext {
-    func pageImages(_ configure: (LoomImagePipeline) -> Void = { _ in }) -> LoomImageSource? {
-        let pipeline = LoomMessageImages.pipeline(account: account, emoji: { [weak self] in self?.inlinePacksContext.load(fileId: $0) ?? .single(nil) })
-        pipeline.inlineMediaFactory = { [weak self] id, size, tint in
+    func pageImages(_ more: [LoomNamedPictures] = []) -> LoomImageSource? {
+        let messages = LoomMessageImages.namedPictures(account: account, emoji: { [weak self] in self?.inlinePacksContext.load(fileId: $0) ?? .single(nil) })
+        let pictures = loomNamedPictures(messages + [.plain("qr:", loomQrCode)] + more) { [weak self] id, size, tint in
             guard let self else { return nil }
             let color = PlatformColor(tint)
-            return LoomInlineImage.make(id, tint: color) ?? LoomInlineLottie.make(id, size: size, tint: color, context: self) ?? LoomInlineLottie.screenSticker(id, size: size, context: self)
+            return LoomInlineSticker.picture(id, tint: color, context: self) ?? LoomInlineSticker.make(id, size: size, tint: color, context: self) ?? LoomInlineSticker.screenSticker(id, size: size, context: self)
                 ?? LoomAnimatedEmoji.make(id, size: size, tint: tint, context: self)
         }
-        pipeline.register("qr:", loader: loomQrCode)
-        configure(pipeline)
-        return UniqueGiftLoomImages(context: self, fallback: LoomPeerAvatars.make(account: account, fallback: pipeline))
+        return UniqueGiftLoomImages(context: self, fallback: LoomPeerAvatars.make(account: account, fallback: pictures))
     }
 }
 
-private func loomQrCode(_ name: String, size: CGSize, scale: CGFloat, deliver: @escaping LoomImagePipeline.Deliver) -> (() -> Void)? {
+private func loomQrCode(_ name: String, size: CGSize, scale: CGFloat, deliver: @escaping LoomNamedPictures.Deliver) -> (() -> Void)? {
     let rest = name.dropFirst("qr:".count)
     guard let colon = rest.firstIndex(of: ":"), size.width > 0, size.height > 0 else { return nil }
     let text = String(rest[rest.index(after: colon)...])
@@ -60,24 +60,7 @@ private func loomQrCode(_ name: String, size: CGSize, scale: CGFloat, deliver: @
     return {}
 }
 
-private final class LoomInlineImage: LoomInlineMedia, LoomNativeContentProvider {
-    let layer = SimpleLayer()
-    var nativeContent: LoomHostLayer { layer }
-
-    static func make(_ id: String, tint: PlatformColor) -> LoomInlineImage? {
-        guard id.hasPrefix("image:"), let image = TelegramVectorIcons.named(String(id.dropFirst("image:".count))), image.size.width > 0 else { return nil }
-        let content = image.precomposed(tint)
-        let media = LoomInlineImage()
-        media.layer.contents = content
-        media.layer.contentsGravity = .center
-        media.layer.contentsScale = CGFloat(content.width) / image.size.width
-        return media
-    }
-
-    func setPlayable(_ playable: Bool) {}
-}
-
-private final class LoomInlineLottie: LoomInlineMedia, LoomNativeContentProvider {
+private final class LoomInlineSticker: LoomInlineMedia, LoomNativeContentProvider {
     let layer: SimpleLayer
     var nativeContent: LoomHostLayer { layer }
     private var sticker: InlineStickerItemLayer?
@@ -89,18 +72,28 @@ private final class LoomInlineLottie: LoomInlineMedia, LoomNativeContentProvider
         (layer, self.sticker, self.pending, self.context) = (sticker ?? SimpleLayer(), sticker, pending, context)
     }
 
-    static func make(_ id: String, size: CGSize, tint: PlatformColor, context: any AppAccountContext) -> LoomInlineLottie? {
+    static func picture(_ id: String, tint: PlatformColor, context: any AppAccountContext) -> LoomInlineSticker? {
+        guard id.hasPrefix("image:"), let image = TelegramVectorIcons.named(String(id.dropFirst("image:".count))), image.size.width > 0 else { return nil }
+        let content = image.precomposed(tint)
+        let media = LoomInlineSticker(context: context)
+        media.layer.contents = content
+        media.layer.contentsGravity = .center
+        media.layer.contentsScale = CGFloat(content.width) / image.size.width
+        return media
+    }
+
+    static func make(_ id: String, size: CGSize, tint: PlatformColor, context: any AppAccountContext) -> LoomInlineSticker? {
         guard id.hasPrefix("lottie:"), size.width > 10 else { return nil }
         let parts = id.dropFirst("lottie:".count).split(separator: ":"), options = parts.dropFirst()
         guard let name = parts.first, let file = LocalAnimatedSticker(rawValue: String(name))?.file else { return nil }
         let sticker = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: file.fileId.id, file: file, emoji: clown, color: options.contains("plain") ? nil : tint), size: size, playPolicy: options.contains("still") ? .framesCount(1) : options.contains("once") ? .onceEnd : .loop, textColor: tint)
         sticker.isPlayable = false
-        return LoomInlineLottie(sticker, context: context)
+        return LoomInlineSticker(sticker, context: context)
     }
 
-    static func screenSticker(_ id: String, size: CGSize, context: any AppAccountContext) -> LoomInlineLottie? {
+    static func screenSticker(_ id: String, size: CGSize, context: any AppAccountContext) -> LoomInlineSticker? {
         guard let fileId = LoomStickerFiles.fileId(id), size.width > 0, size.height > 0 else { return nil }
-        return LoomInlineLottie(pending: (fileId, size), context: context)
+        return LoomInlineSticker(pending: (fileId, size), context: context)
     }
 
     func setPlayable(_ playable: Bool) {

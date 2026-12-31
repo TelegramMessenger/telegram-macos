@@ -1,6 +1,7 @@
 import InlineStickerLayer
 import InputDataUI
 import LocalAnimations
+import LoomApp
 import LoomUI
 import PlatformServices; import StoriesUI
 import TelegramTheme
@@ -17,11 +18,9 @@ extension AppHooks {
         LoomAppMenuHooks.hasIcon = { LocalAnimatedSticker(rawValue: $0) != nil }
         LoomAppMenuHooks.images = { view in
             guard let context = (LoomScreenController.account(of: view) as? any AppAccountContext) ?? account() else { return nil }
-            let images = LoomImagePipeline()
-            images.inlineMediaFactory = { [weak context] id, size, tint in
+            return loomNamedPictures([]) { [weak context] id, size, tint in
                 context.flatMap { LoomAnimatedEmoji.make(id, size: size, tint: tint, context: $0, animated: true) }
             }
-            return images
         }
     }
 

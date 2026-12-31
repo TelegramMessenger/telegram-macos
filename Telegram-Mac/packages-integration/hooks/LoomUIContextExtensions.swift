@@ -27,10 +27,10 @@ extension AccountContext {
 
 extension AccountContext: LoomUIContextProviding {
     var loomUI: LoomUIEnvironment { telegramLoomUI }
-    var loomImages: LoomImageSource? { pageImages { $0.register("map:", loader: loomMapSnapshot) } }
+    var loomImages: LoomImageSource? { pageImages([.plain("map:", loomMapSnapshot)]) }
 }
 
-private func loomMapSnapshot(_ name: String, size: CGSize, scale _: CGFloat, deliver: @escaping LoomImagePipeline.Deliver) -> (() -> Void)? {
+private func loomMapSnapshot(_ name: String, size: CGSize, scale _: CGFloat, deliver: @escaping LoomNamedPictures.Deliver) -> (() -> Void)? {
     let parts = name.dropFirst("map:".count).split(separator: ":")
     let point = parts.first?.split(separator: ",").compactMap { Double($0) } ?? []
     guard point.count == 2, size.width > 0, size.height > 0 else { return nil }
