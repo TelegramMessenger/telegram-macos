@@ -1302,7 +1302,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     private var focusesOnOpen: Bool { document.meta["autoFocus"]?.isTruthy ?? true }
     open override func becomeFirstResponder() -> Bool? {
         if navigationOptions["focus"]?.isTruthy == false { return false }
-        if focusesOnOpen, loomView?.hasTextInput == true || hostedTextInputResponder?() != nil { return true }
+        if focusesOnOpen, application?.platformView?.hasTextInput == true || hostedTextInputResponder?() != nil { return true }
         return isPopoverScreen ? nil : super.becomeFirstResponder()
     }
     public var isPopoverScreen = false, popoverAutoclose = true
@@ -1321,8 +1321,8 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         }
         if let target = typeFocusResponder() ?? hostedTextInputResponder?() { return target }
         let kept = focusesOnOpen ? keptField : nil
-        guard let loomView, let first = kept ?? loomView.firstTextInputResponder() else { return super.firstResponder() }
-        if let current = window?.focusTarget, current !== loomView, window?.hasFocus(in: loomView) == true, kept == nil || (current as? LoomView).map({ $0.focusedFieldId == nil }) != true { return current }
+        guard let mount = application?.platformView, focusesOnOpen || loomView != nil, let first = kept ?? mount.firstTextInputResponder() else { return super.firstResponder() }
+        if let current = window?.focusTarget, current !== mount, window?.hasFocus(in: mount) == true, kept == nil || (current as? LoomView).map({ $0.focusedFieldId == nil }) != true { return current }
         return focusesOnOpen ? first : super.firstResponder()
     }
     private func typeFocusResponder() -> LoomFocusTarget? {
