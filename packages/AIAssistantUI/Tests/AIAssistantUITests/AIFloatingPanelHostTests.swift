@@ -3,7 +3,7 @@ import AppKit
 import LoomCore
 import FoundationUtils; import Colors; import PlatformServices
 import LoomUI
-import InputDataUI
+import InputDataUI; import LoomAppKit
 import UITestSupport
 @testable import AIAssistantUI
 
@@ -161,9 +161,9 @@ final class AIFloatingPanelHostTests: XCTestCase {
         let (panel, host) = try makePanel()
         let chat = NSView(frame: panel.sheets.bounds), incoming = NSView(frame: panel.sheets.bounds), badge = NSView(frame: NSRect(x: 8, y: 8, width: 20, height: 20))
         [chat, incoming, badge].forEach { panel.sheets.addSubview($0) }
-        let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: true)
+        let window = Window(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: true)
         window.contentView = host
-        let pages = try (0 ..< 2).map { _ in LoomScreenModal(try LoomScreenController(.source("Rect()"), environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }), size: NSSize(width: 200, height: 100)) }
+        let pages = try (0 ..< 2).map { _ in LoomScreenModal(try LoomScreenController(.binary(Document(nodes: [Node(kind: .rect)]).encoded()), environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }), size: NSSize(width: 200, height: 100)) }
         let modals = pages.map { LoomDocumentModal(content: $0, window: window, animated: false, parentView: panel.sheets) }
         modals.forEach { $0.show() }
         defer { modals.forEach { $0.close() } }
@@ -246,6 +246,13 @@ final class AIFloatingPanelHostTests: XCTestCase {
         for (after, before) in zip(closing.velocity(at: 0).values, opening.velocity(at: cut).values) { XCTAssertEqual(after, before, accuracy: 1e-6) }
     }
 
+    private final class ShownTrack: LoomKeyframeTarget {
+        var frames: LoomKeyframes?
+        init(_ page: any LoomPageView, _ id: String) { page.updateNow(); page.playKeyframes(of: id, onto: self) }
+        func applyKeyframes(_ frames: LoomKeyframes, _ options: LoomKeyframeMirrorOptions, completion: (() -> Void)?) { self.frames = frames }
+        func removeKeyframes() { frames = nil }
+    }
+
     func testTheEmblemFliesInsideTheDocument() throws {
         let (panel, _) = try makePanel()
         let emblem = try XCTUnwrap(panel.content.element(id: "emblem"))
@@ -255,12 +262,12 @@ final class AIFloatingPanelHostTests: XCTestCase {
             .double(0.4), .double(0), [.double(100), .double(80), .double(380), .double(600), .double(0.1), .double(1)],
             [.double(428), .double(648)], [.double(0), .double(0)], [.double(76), .double(56)], [.double(0), .double(0)], .bool(false), .bool(true))
         XCTAssertTrue(panel.content.handle("fly", [try XCTUnwrap(motion["icon"])]))
-        let frames = try XCTUnwrap(emblem.style.keyframes)
+        let frames = try XCTUnwrap(ShownTrack(panel.content, "emblem").frames)
         XCTAssertEqual(frames.values["opacity"], [1, 0])
         XCTAssertEqual(frames.values["scale"]?.first ?? 0, 380.0 / 56, accuracy: 1e-9)
         XCTAssertEqual(frames.duration, 0.4)
         panel.content.handle("fly", [.null])
-        XCTAssertTrue(emblem.style.keyframes?.values["opacity"]?.isEmpty ?? true)
+        XCTAssertTrue(ShownTrack(panel.content, "emblem").frames?.values["opacity"]?.isEmpty ?? true)
     }
 
     func testTheHighlightFollowsItsTargetAndLeavesAfterItsFade() throws {
