@@ -2,7 +2,6 @@ import PlatformServices
 import Foundation
 import InstantPageRendering
 import LoomApp
-import LoomUI
 import ChatModeTypes
 import SwiftSignalKit
 import TelegramCore

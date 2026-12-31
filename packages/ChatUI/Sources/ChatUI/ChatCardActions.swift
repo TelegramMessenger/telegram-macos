@@ -8,7 +8,7 @@ import TelegramCore
 import TelegramMedia
 import DocumentXPC
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomTelegram
 import TelegramUtils
 import PlatformServices

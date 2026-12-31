@@ -8,8 +8,6 @@ import InAppSettings
 import Foundation; import InputTextView
 import InputView
 import InstantPageRendering
-import LoomCore
-import LoomUI
 import SwiftSignalKit
 import PlatformServices
 import TelegramContext

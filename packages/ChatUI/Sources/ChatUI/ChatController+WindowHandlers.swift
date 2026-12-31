@@ -6,7 +6,7 @@ import PlatformServices
 import LoomApp
 import LoomCore
 import Strings
-import LoomNavigation; import LoomUI; import TelegramTheme
+import LoomNavigation; import TelegramTheme
 import TelegramCore
 import ChatModeTypes
 

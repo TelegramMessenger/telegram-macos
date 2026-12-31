@@ -1,6 +1,6 @@
 import ChatCore
 import Foundation
-import LoomCore
+import LoomApp
 
 enum ChatLoomDrawnSeparatorLayout {
     private static let document = ChatPresentationDocument("chat.history.separator.layout", bundle: ChatCoreBundle.bundle)

@@ -1,7 +1,6 @@
 import Foundation; import PlatformServices
 import ChatHistoryModel
 import DocumentXPC
-import LoomUI
 import ChatModeTypes
 import SwiftSignalKit
 import TelegramContext
@@ -308,10 +307,10 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
     }
 
     private var right: ChatCompactRowGeometry.Right {
-        let state = isIncoming || sending || isFailed ? nil : statusLook.icon("stateIcon")?.backingSize
-        let read = !isIncoming && isRead && state != nil ? statusLook.icon("readIcon")?.backingSize : nil
+        let state = isIncoming || sending || isFailed ? nil : statusLook.icon("stateIcon")?.pointSize(scale: System.backingScale)
+        let read = !isIncoming && isRead && state != nil ? statusLook.icon("readIcon")?.pointSize(scale: System.backingScale) : nil
         return ChatCompactRowGeometry.Right(date: date?.layoutSize ?? .zero, state: state, read: read, sending: sending && !isFailed,
-                                            failed: isFailed ? statusLook.icon("failedIcon")?.backingSize : nil)
+                                            failed: isFailed ? statusLook.icon("failedIcon")?.pointSize(scale: System.backingScale) : nil)
     }
 
     private var cardList: ChatCompactChrome.List? {

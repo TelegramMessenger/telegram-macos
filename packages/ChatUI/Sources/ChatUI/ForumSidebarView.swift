@@ -1,6 +1,5 @@
 import SwiftSignalKit
-import LoomCore
-import LoomUI
+import LoomApp
 import ChatHistoryModel
 import Foundation
 import InputDataUI

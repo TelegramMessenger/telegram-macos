@@ -1,7 +1,7 @@
 import Foundation
 import TelegramCore
 import TelegramUtils
-import LoomCore
+import LoomApp
 import LoomUI
 import TelegramTheme
 import HostedRows

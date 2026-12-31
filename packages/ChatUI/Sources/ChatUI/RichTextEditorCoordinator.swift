@@ -17,7 +17,7 @@ import InputDataUI
 import Foundation; import InputTextView
 import InstantPageRendering
 import InputView
-import LoomCore
+import LoomApp
 import LoomUI
 
 @available(macOS 12, *)

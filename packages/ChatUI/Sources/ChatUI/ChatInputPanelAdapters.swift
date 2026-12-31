@@ -1,7 +1,6 @@
 import Foundation
 import ChatCore
 import ChatInputPanel
-import LoomCore
 import LoomUI
 import TelegramCore
 import TelegramContext

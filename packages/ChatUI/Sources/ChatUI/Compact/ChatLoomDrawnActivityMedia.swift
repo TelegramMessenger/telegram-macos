@@ -2,7 +2,6 @@ import Colors
 import Foundation; import PlatformServices; import TelegramTheme
 import HostedRows
 import InputDataUI
-import LoomCore
 import LoomUI
 import NeuralActivityViews
 import TelegramCore

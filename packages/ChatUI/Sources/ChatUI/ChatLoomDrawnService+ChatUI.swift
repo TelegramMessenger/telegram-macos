@@ -1,7 +1,7 @@
 import ChatCore
 import Foundation
 import HostedRows
-import LoomCore
+import LoomApp
 import LoomUI
 import SwiftSignalKit
 import TelegramTheme

@@ -1,7 +1,7 @@
 import ChatCore
 import ChatMessageContent
 import Foundation
-import LoomCore
+import LoomApp
 import LoomUI
 import TelegramCore
 import TelegramUtils

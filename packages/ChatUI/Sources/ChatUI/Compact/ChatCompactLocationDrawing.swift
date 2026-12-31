@@ -1,6 +1,6 @@
 import ChatCore
 import Foundation
-import LoomCore
+import LoomApp
 
 extension ChatLoomVisualBubble {
     static func makeLocation(_ item: ChatCompactLocationItem, key: Int, store: ChatLoomVisualStore) -> Self? {
