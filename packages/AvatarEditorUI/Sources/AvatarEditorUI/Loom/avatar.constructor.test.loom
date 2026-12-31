@@ -26,7 +26,7 @@ test "Switching avatar modes keeps the preview and Escape dismisses the premium 
     expect(element("emojis").exists)
     tap("item.s")
     expect(element("stickers").exists)
-    handle("picker", args: [["event": "premium", "file": "p", "preview": ["width": 540, "dark": false, "sticker": "avatarConstructor:preview"]]])
+    handle("picker", args: [["event": "premium", "file": "p", "preview": ["dark": false, "sticker": ["key": "preview"]]]])
     advance(250)
     expect(element("unlockPremium").exists)
     key("escape")
@@ -38,15 +38,15 @@ test "Switching avatar modes keeps the preview and Escape dismisses the premium 
 
 test "Return under the premium sticker does not set the picture behind it" {
     set(defaultSticker: ["key": "own", "width": 512, "height": 512])
-    handle("picker", args: [["event": "premium", "file": "p", "preview": ["width": 540, "dark": false, "sticker": "avatarConstructor:preview"]]])
+    handle("picker", args: [["event": "premium", "file": "p", "preview": ["dark": false, "sticker": ["key": "preview"]]]])
     advance(250)
     key("return")
-    expectCall("ui.request", count: 0)
+    expectCall("ui.request", count: 1)
     expectCall("ui.done", count: 0)
     expect(element("unlockPremium").exists)
     key("escape")
     key("return")
-    expectCall("ui.request", count: 1)
+    expectCall("ui.request", count: 3)
     expectCall("ui.done", count: 1)
 }
 
@@ -179,7 +179,8 @@ test "Resizing with a chosen foreground preserves its export and restores the re
 
 test "The premium preview and its actions fit the short narrow modal" {
     handle("windowSize", args: [380, 360])
-    handle("picker", args: [["event": "premium", "file": "p", "preview": ["width": 540, "dark": false, "sticker": "avatarConstructor:preview", "effect": "test-effect", "stickerDimensions": ["width": 512, "height": 512], "effectDimensions": ["width": 512, "height": 512]]]])
+    handle("picker", args: [["event": "premium", "file": "p", "preview": ["dark": false, "sticker": ["key": "preview"], "effect": "test-effect", "stickerDimensions": ["width": 512, "height": 512], "effectDimensions": ["width": 512, "height": 512]]]])
+    handle("premiumStickerLoaded", args: [1])
     advance(250)
     expect(element("premium").frame.width == 380 && element("premium").frame.height == 360)
     expect(element("premiumEffect").frame.y + element("premiumEffect").frame.height < element("unlockPremium").frame.y)
@@ -265,4 +266,49 @@ test "A static mode icon of a skin is not played" {
     handle("enterMode", args: ["s"])
     expect(state("iconPlays") == ["s": 1])
     expect(state("iconPlaying") == ["s": true])
+}
+
+test "A replacement waits for its own frame and export already points at the selected file" {
+    handle("picker", args: [["file": ["key": "star", "width": 512, "height": 512]]])
+    set(previewRun: 1, pendingFrame: ["file": "star", "frame": ["key": "starFrames", "tintable": true]])
+    handle("previewLoaded", args: [1, "star"])
+    handle("setZoom", args: [0.5])
+    handle("drag", args: [["x": 1, "y": -1]])
+    handle("picker", args: [["file": ["key": "moon", "width": 512, "height": 256]]])
+    set(previewRun: 2, pendingFrame: ["file": "moon", "frame": ["key": "moonFrames"]])
+    expect(state("shownFraming")[0] == 0.5 && state("shownFraming")[1] == 1)
+    expect(state("shownFrame").file.key == "star" && still().file == "moon")
+    expect(element("preview.sticker.star").exists && element("preview.sticker.moon").exists)
+    handle("previewLoaded", args: [1, "moon"])
+    handle("previewLoaded", args: [2, "star"])
+    expect(state("shownFrame").file.key == "star")
+    handle("previewLoaded", args: [2, "moon"])
+    advance(250)
+    expect(!element("preview.sticker.star").exists && element("preview.sticker.moon").exists)
+    expect(state("shownFrame").file.key == "moon")
+    expectCall("ui.request", args: [["releaseSticker", "star"]], count: 1)
+    handle("primary")
+    expectCall("ui.request", count: 4)
+    expectCall("ui.done", count: 1)
+}
+
+test "Premium artwork waits for the sticker on every opening and respects still playback" {
+    scenario("premium")
+    expect(element("premiumSticker").exists && !element("premiumEffect").exists)
+    expect(frameName(premiumCard.sticker, ":play=avatar-premium-1") == "frames:stickerFrames:loop:rate=30:play=avatar-premium-1:tint")
+    handle("premiumStickerLoaded", args: [1])
+    expect(element("premiumEffect").exists)
+    expect(element("premiumEffect").frame.width == 300)
+    key("escape")
+    advance(250)
+    expect(!element("premiumEffect").exists)
+    expectCall("ui.request", args: [["releasePremium"]], count: 1)
+    set(stillEmoji: true)
+    handle("picker", args: [["event": "premium", "file": "p", "preview": ["dark": true, "sticker": ["key": "stickerFrames", "tintable": true], "effect": "effectFrames", "stickerDimensions": ["width": 512, "height": 512], "effectDimensions": ["width": 512, "height": 512]]]])
+    handle("premiumStickerLoaded", args: [1])
+    expect(!element("premiumEffect").exists)
+    handle("premiumStickerLoaded", args: [2])
+    expect(element("premiumEffect").exists)
+    expect(frameName(premiumCard.sticker, ":play=avatar-premium-2") == "frames:stickerFrames:still:tint")
+    expect(frameName(["key": premiumCard.effect], ":play=avatar-premium-2") == "frames:effectFrames:still")
 }
