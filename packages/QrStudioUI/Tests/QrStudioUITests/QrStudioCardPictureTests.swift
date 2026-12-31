@@ -8,9 +8,8 @@ final class QrStudioCardPictureTests: QrStudioPictureTestCase {
     func testCardExportPrintsInkAndUsername() throws {
         let code = QrStudioCode(matrix: try XCTUnwrap(qrCodeMatrix(string: "https://t.me/telegram", ecl: "Q")))
         XCTAssertGreaterThan(code.logoDiameter, 20)
-        let label = QrStudioUsernameLabel.make(username: "telegram", cardSize: self.cardSize)
         let expected = [26, 51, 77]
-        let state = QrStudioCardState(size: self.cardSize, ink: QrStudioColor(0.1, 0.2, 0.3), username: label)
+        let state = QrStudioCardState(size: self.cardSize, ink: QrStudioColor(0.1, 0.2, 0.3), username: "telegram")
         let image = try XCTUnwrap(qrStudioCardImage(state: state, code: code, plane: nil, scale: 2.0))
         XCTAssertEqual([image.width, image.height], [600, 638])
         let data = try XCTUnwrap(image.qrStudioTestBytes)

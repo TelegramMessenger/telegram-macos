@@ -1315,7 +1315,7 @@ Archived [avatar-clip-cache tests](https://github.com/TelegramMessenger/telegram
 
 ### Memory shortages (`PlatformMemoryPressure`)
 
-`Platform.current.memoryPressure` reports a warning or critical level to `MemoryPressureMonitor`, `DocumentMemoryPressure` and the widget feeds. `MacMemoryPressure` passes on every event of a `DispatchSource`. `LinuxMemoryPressure` listens to the `LowMemoryWarning` signal of the `MemoryMonitor` portal (50–254 warning, 255 critical) and reads the `avg10` stalls of `/proc/pressure/memory` and of the app's control group every 10 s (`some` at 5 % warning, `full` at 5 % critical). Stalls of the whole system count only while at most half of the memory is available. `WindowsMemoryPressure` reads the status at the low-memory notification and every 10 s: low physical memory or less than 10 % of the commit limit left is a warning, less than 5 % is critical. On Linux and Windows each observer has a `PlatformMemoryShortages`, so that one long shortage does not empty the caches again and again:
+`Platform.current.memoryPressure` reports a warning or critical level to `MemoryPressureMonitor`, `DocumentMemoryPressure` and the widget feeds. `MacMemoryPressure` passes on every event of a `DispatchSource`. `LinuxMemoryPressure` listens to the `LowMemoryWarning` signal of the `MemoryMonitor` portal (50–254 warning, 255 critical) and reads the `avg10` stalls of `/proc/pressure/memory` and of the app's control group every 10 s (`some` at 5 % warning, `full` at 5 % critical). Stalls of the whole system count only while at most half of the memory is available. On Windows the Rust host of Loom reads the status at the low-memory notification and every 10 s: low physical memory or less than 10 % of the commit limit left is a warning, less than 5 % is critical. On Linux and Windows each observer has a `PlatformMemoryShortages`, so that one long shortage does not empty the caches again and again:
 
 | State | Event | Guard | Transition |
 |---|---|---|---|
@@ -1328,7 +1328,7 @@ Archived [avatar-clip-cache tests](https://github.com/TelegramMessenger/telegram
 | Any | Another level while a report waits for the observer's queue | — | Deliver one report with the worse level |
 | Any | Observation cancelled or released | — | Stop the sources; a report on its way is dropped |
 
-The app on Linux and Windows gets its D-Bus and Win32 hosts from Loom's desktop shell. Regression: `PlatformMemoryPressureTests`, `LinuxMemoryPressureTests`, `WindowsMemoryPressureTests`, `MacMemoryPressureTests`.
+The app on Linux and Windows gets its D-Bus and Win32 hosts from Loom's desktop shell. Regression: `PlatformMemoryPressureTests`, `LinuxMemoryPressureTests`, `MacMemoryPressureTests`.
 
 ### Time zone while the app runs (`LinuxTimeZone`)
 

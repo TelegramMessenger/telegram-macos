@@ -21,8 +21,7 @@ final class IsolatedServiceTests: XCTestCase {
     }
 
     func testAHelperFindsItsFilesUnderTheNamesOfBothBuildSystems() throws {
-        let files = FileManager.default, folder = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? files.removeItem(at: folder) }
+        let files = FileManager.default, folder = temporaryFolder()
         for name in ["Old.resources", "New.bundle", "Both.resources", "Both.bundle", "Fixed.bundle"] {
             try files.createDirectory(at: folder.appendingPathComponent(name), withIntermediateDirectories: true)
         }
@@ -119,6 +118,22 @@ final class IsolatedServiceTests: XCTestCase {
         wait(for: [early], timeout: 0.1)
         withExtendedLifetime(lease) {}
         XCTAssertEqual(helpers.launchCount(of: "fixture"), 2)
+    }
+
+    func testWhatAFinishedRequestHeldEndsOutsideTheLock() {
+        let helpers = HeadlessIsolatedHelpers(), ended = expectation(description: "ended")
+        helpers.handle("fixture") { _, _ in }
+        let service = IsolatedTransport(helper: .fixture, backend: helpers)
+        let useTheService = {
+            let used = DispatchSemaphore(value: 0)
+            DispatchQueue.global().async { _ = service.usage; used.signal() }
+            XCTAssertEqual(used.wait(timeout: .now() + 5), .success)
+            ended.fulfill()
+        }
+        let request = service.submit(.echo, message: IsolatedMessage(Data([1])), timeout: 60, priority: .user,
+                                     progress: { [lease = IsolatedLease(onEnd: useTheService)] _ in withExtendedLifetime(lease) {} }) { _ in }
+        request.cancel()
+        wait(for: [ended], timeout: 10)
     }
 
     func testDroppingTheServiceFailsWhatIsPending() {

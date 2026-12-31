@@ -1400,7 +1400,7 @@ public enum StoryViewerLoomLibrary {
                 "isRecording": .bool(p.inputRecording != nil),
                 "isOwnStory": .bool(isOwnStory),
                 "hasStory": .bool(current?.id != nil && current?.story != nil),
-                "hasInput": .bool(current?.hasInput == true),
+                "hasInput": .bool(current?.textResponder != nil),
                 "ownGroup": .bool(current?.id == context.peerId),
                 "isChannel": .bool(contentState?.slice?.peer._asPeer().isChannel == true),
                 "prevPreview": previewValue(side: "prev", slice: contentState?.previousSlice),

@@ -238,8 +238,8 @@ final class ChatInputRecordingPanel {
     }
 
     private func elementWindowRect(_ id: String, in screen: ChatInputPartScreen?) -> NSRect? {
-        guard let presenter = screen?.presenter, presenter.view.window != nil, let element = presenter.view.element(id: presenter.prefix + id) else { return nil }
-        return presenter.view.convert(presenter.view.rect(of: element), to: nil)
+        guard let presenter = screen?.presenter, presenter.view.window != nil, let rect = presenter.view.pageRect(id: presenter.prefix + id) else { return nil }
+        return presenter.view.convert(rect, to: nil)
     }
 
     private func mouseInside(_ id: String) -> Bool {
@@ -281,8 +281,7 @@ final class ChatInputRecordingPanel {
 
     private var sendButtonCenterInOverlaySpace: NSPoint {
         guard let overlayWindow else { return sendButtonCenter }
-        if let presenter = screen.presenter, let window = presenter.view.hostWindow, let element = presenter.view.element(id: presenter.prefix + "rec.root") {
-            let rect = presenter.view.rect(of: element)
+        if let presenter = screen.presenter, let window = presenter.view.hostWindow, let rect = presenter.view.pageRect(id: presenter.prefix + "rec.root") {
             let point = presenter.view.convert(NSPoint(x: rect.minX + sendButtonCenter.x, y: rect.minY + sendButtonCenter.y), to: nil)
             return overlayWindow.point(point, from: window)
         }
@@ -627,8 +626,8 @@ final class ChatInputRecordingPanel {
     private func showPauseTooltip() {
         if let value = ChatRecordingTooltip.pauseRecording.nextText() {
             delay(0.35, closure: { [weak self] in
-                guard let self, let presenter = self.overlayScreen?.presenter, let element = presenter.view.element(id: "pause") else { return }
-                LoomTooltip.show(at: .init(view: presenter.view, rect: presenter.view.rect(of: element)), text: value)
+                guard let self, let presenter = self.overlayScreen?.presenter, let rect = presenter.view.pageRect(id: "pause") else { return }
+                LoomTooltip.show(at: .init(view: presenter.view, rect: rect), text: value)
             })
         }
     }

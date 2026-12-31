@@ -3,7 +3,7 @@
 import PackageDescription
 
 let rules: [Target] = [
-    .target(name: "PreviewSenderRules", dependencies: [.product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"), "LoomTelegram"]),
+    .target(name: "PreviewSenderRules", dependencies: [.product(name: "LoomApp", package: "Loom"), "LoomTelegram"]),
     .testTarget(name: "PreviewSenderRulesTests", dependencies: ["PreviewSenderRules", .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomCore", package: "Loom")]),
 ]
 let loom: [Package.Dependency] = [.package(name: "Loom", path: "../Loom"), .package(name: "LoomTelegram", path: "../LoomTelegram")]

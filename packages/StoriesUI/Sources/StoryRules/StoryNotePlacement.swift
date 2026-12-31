@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 
 package struct StoryNotePlacement: Codable, Equatable {
     private enum CodingKeys: String, CodingKey {

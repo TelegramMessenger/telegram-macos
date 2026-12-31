@@ -8,7 +8,7 @@ import TelegramContext
 import InlineStickerLayer
 import TelegramTheme
 import TelegramUtils
-import LoomCore
+import LoomApp
 import LoomUI
 
 public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
@@ -197,7 +197,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
     }
 
     fileprivate final class Cells {
-        let session: LoomRule
+        let session: Rules
         var styles: [Value] = []
         var values: [Int: ReactionInk] = [:]
         var pendingAppear: Set<Int> = []
@@ -242,7 +242,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
                 "lite": .bool(isLite(.blur)),
                 "canAddLarge": .bool(false),
             ]
-            session = LoomRule(document: ContextAddReactionsListView.stripDocument, initialState: ["items": .list(items), "compact": .bool(compact), "liteEmoji": .bool(context.isLite(.emoji))], trust: .app)
+            session = Rules(document: ContextAddReactionsListView.stripDocument, initialState: ["items": .list(items), "compact": .bool(compact), "liteEmoji": .bool(context.isLite(.emoji))], trust: .app)
             session.onEmit = { [weak self] in self?.receive($0, $1) }
             session.handle("preparePlayers")
         }
@@ -356,7 +356,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
 
     private static let panelDocument = document("chat.reactions.panel")
     private static let stripDocument = document("chat.reactions.strip")
-    private static let sizing = LoomRule(document: stripDocument, trust: .app)
+    private static let sizing = Rules(document: stripDocument, trust: .app)
     private let screen: LoomEmbeddedScreen?
     private let cells: Cells
     private let usesGlass: Bool
@@ -394,7 +394,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
 
     private func stickerFrameSource() -> StickerFrameSource? {
         guard let panelView = cells.panel else { return nil }
-        let rowY = screen.flatMap { screen in screen.view.pageRect(id: "showMore")?.minY }
+        let rowY = screen?.platformView.pageRect(id: "showMore")?.minY
         return StickerFrameSource(view: panelView, rowY: rowY, collect: { [weak self] in self?.collect() ?? [] },
                                   revealDidStart: { [weak self] in self?.revealDidStart() })
     }

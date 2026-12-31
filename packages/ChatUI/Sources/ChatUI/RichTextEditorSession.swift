@@ -80,7 +80,7 @@ final class EditorSession: LoomPageBackend, LoomScreenLibrary {
     weak var screen: LoomScreenController?
     private weak var shortcutWindow: HandlerWindow?
     private static let caretDocument = try? LoomScreenSource.bundled(id: "chat.rich_editor.caret", bundle: .module).bundledDocument()
-    private lazy var caretRuntime = EditorSession.caretDocument.map { LoomRule(document: $0, trust: .app) }
+    private lazy var caretRuntime = EditorSession.caretDocument.map { Rules(document: $0, trust: .app) }
     let analyticsContext: AnalyticsContext
     let editor: RichTextEditorView = { _ = _richTextEditorLocalizationSetup; return RichTextEditorView() }()
     private let chat: ChatInteraction?

@@ -689,7 +689,7 @@ private final class ChatPreviewBackdrop {
 
 private enum ChatPreviewRowPlan {
     static let document = ChatLoomAvatar.document
-    private static let runtime = document.map { LoomRule(document: $0, trust: .app) }
+    private static let runtime = document.map { Rules(document: $0, trust: .app) }
 
     private static func output(_ handler: String, _ arguments: [Value]) -> LoomRecord? {
         guard case let .record(plan)? = runtime?.run(handler, arguments, reading: "output") else { return nil }

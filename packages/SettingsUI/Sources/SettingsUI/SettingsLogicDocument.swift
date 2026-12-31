@@ -1,5 +1,5 @@
 import InputDataUI
-import LoomCore
+import LoomApp
 
 struct SettingsLogicDocument {
     private let document: Document?
@@ -9,6 +9,6 @@ struct SettingsLogicDocument {
     }
 
     func run(_ event: String, _ args: [Value], libraries: LoomLibraries = LoomLibraries(), result: String) -> Value {
-        document.flatMap { LoomRule(document: $0, environment: LoomStrings.shared, libraries: libraries, trust: .app).run(event, args, reading: result) } ?? .null
+        document.flatMap { Rules(document: $0, environment: LoomStrings.shared, libraries: libraries, trust: .app).run(event, args, reading: result) } ?? .null
     }
 }

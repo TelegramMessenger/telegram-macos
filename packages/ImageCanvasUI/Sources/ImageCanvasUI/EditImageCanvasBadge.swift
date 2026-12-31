@@ -4,20 +4,12 @@ import LoomUI
 import SwiftSignalKit
 import TelegramTheme
 
-enum EditImageCanvasBadgeStyle: Codable {
+enum EditImageCanvasBadgeStyle: Codable, CaseIterable {
     case white
     case black
     case transparent
     case custom
 
-    func next(customColor: EditImageCanvasColor?) -> Self {
-        switch self {
-        case .white: return .black
-        case .black: return .transparent
-        case .transparent: return customColor == nil ? .white : .custom
-        case .custom: return .white
-        }
-    }
 }
 
 protocol EditImageCanvasBadgeAppearance {
@@ -34,9 +26,6 @@ extension EditImageCanvasBadgeAppearance {
         }
     }
 
-    mutating func cycleStyle() {
-        style = style.next(customColor: customColor)
-    }
 }
 
 final class EditImageCanvasBadgePlan {
@@ -62,7 +51,7 @@ final class EditImageCanvasBadgePlan {
         let inputs = arguments + (referenceSize.map { [Value.list([.double($0.width), .double($0.height)])] } ?? [])
         let key = [.string(handler)] + inputs
         if let known = recent.with({ $0.first(where: { $0.key == key })?.plan }) { return known }
-        let runtime = LoomRule(document: document, libraries: .standard, trust: .app)
+        let runtime = Rules(document: document, libraries: .standard, trust: .app)
         guard case let .record(record)? = runtime.run(handler, inputs, reading: "plan") else { preconditionFailure("Missing badge plan") }
         let plan = EditImageCanvasBadgePlan(record)
         _ = recent.modify { Array($0.suffix(15)) + [(key, plan)] }

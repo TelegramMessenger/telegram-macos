@@ -1,7 +1,7 @@
 import AccountTestSupport
 import Foundation
 import LoomCompiler
-import LoomCore
+import LoomApp
 import NetworkPrimitives
 import SwiftSignalKit
 import TelegramCore

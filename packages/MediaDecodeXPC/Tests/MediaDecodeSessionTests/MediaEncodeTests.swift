@@ -8,12 +8,10 @@ import XCTest
 
 final class MediaEncodeTests: MediaDecodeHelperTestCase {
     private lazy var helper = Self.service()
-    private let url = FileManager.default.temporaryDirectory.appendingPathComponent("encoded-" + UUID().uuidString + ".mp4")
+    private lazy var url = output("mp4")
     private let lock = NSLock()
     private var outputs: [PlatformH264Output] = []
     private var received: [PlatformH264Output] { lock.withLock { outputs } }
-
-    override func tearDown() { try? FileManager.default.removeItem(at: url) }
 
     private static func planes(_ index: Int, _ width: Int, _ height: Int) -> [UInt8] {
         let phase = Double(index) * 2.5
