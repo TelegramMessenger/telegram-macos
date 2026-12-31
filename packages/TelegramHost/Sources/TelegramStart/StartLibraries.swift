@@ -7,7 +7,6 @@ import Localization
 import LoomApp
 import LoomTelegram
 import LoomTelegramAPI
-import LoomUI
 import PlatformServices
 import SwiftSignalKit
 import TelegramCore

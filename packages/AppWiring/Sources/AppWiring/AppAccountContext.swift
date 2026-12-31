@@ -8,7 +8,7 @@ import FeatureScreensUI
 import Foundation
 import InputDataUI
 import LockdownDialogs
-import LoomApp; import LoomUI
+import LoomApp
 import LoomStore
 import PlatformServices
 import SwiftSignalKit

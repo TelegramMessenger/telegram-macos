@@ -120,7 +120,7 @@ public final class ProfileMedia: LoomBoundLibrary, LoomPageBackend {
     }
 
     func presentation(_ call: LoomCall) -> (PlatformWindow, () -> Bool)? {
-        guard let screen = call.ownerScreen, let window = screen.loomView?.hostWindow, context.window === window else { return nil }
+        guard let screen = call.ownerScreen, let window = screen.platformView?.hostWindow, context.window === window else { return nil }
         return (window, { [weak screen, weak window, weak context] in
             guard let screen, let window, let context, let navigation = screen.navigationController else { return false }
             return navigation.controller === screen && screen.view.window === window && context.window === window

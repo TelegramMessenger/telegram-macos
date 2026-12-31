@@ -31,8 +31,8 @@ final class DownloadsControl {
         case .empty:
             snapshot = .record(["mode": "empty", "count": 0])
         }
-        let scale = screen.view.window?.backingScaleFactor ?? context.window.backingScaleFactor
-        screen.view.dispatch("update", [snapshot, .double(Double(scale)), .bool(animated)])
+        let scale = screen.platformView.window?.backingScaleFactor ?? context.window.backingScaleFactor
+        screen.handle("update", [snapshot, .double(Double(scale)), .bool(animated)])
     }
 
 }

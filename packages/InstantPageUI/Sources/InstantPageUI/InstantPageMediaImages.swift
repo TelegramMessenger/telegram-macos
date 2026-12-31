@@ -1,5 +1,5 @@
+import InputDataUI
 import Foundation; import LoomApp
-import LoomUI
 import TelegramMediaImages
 import TelegramUtils
 

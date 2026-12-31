@@ -1,9 +1,8 @@
 import AccountTestSupport
 import Foundation
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
-import LoomUI
 import PlatformServices
 import SwiftSignalKit
 import TelegramCore
@@ -312,7 +311,7 @@ final class WalletBackendTests: WalletUITestCase {
 
     func testOnlyAWalletReceivesFunds() throws {
         _ = try search("")
-        func received() -> [Value?] { LoomModals.controllers(in: context.window).compactMap { ($0 as? LoomScreenModal)?.screen }.filter { $0.screenId == "wallet.receive" }.map { $0.loomView?.runtime.value(of: "address") } }
+        func received() -> [Value?] { LoomModals.controllers(in: context.window).compactMap { ($0 as? LoomScreenModal)?.screen }.filter { $0.screenId == "wallet.receive" }.map { $0.slotValue("address") } }
         wallet.output.publish(state: WalletSamples.state(address: nil))
         try wait { self.shown["canDeposit"] == false }
         try perform(.walletReceive, [])

@@ -179,10 +179,10 @@ final class ChatScreenLoomHost {
     func watchSecurity(serviceChat: Bool, activeCall: @escaping () -> Bool, back: @escaping () -> Void,
                        confirm: @escaping (_ title: String, _ text: String, _ button: String, _ confirmed: @escaping () -> Void) -> Void) {
         guard serviceChat, security == nil else { return }
-        guard let security = LoomEmbeddedScreen(.bundled(id: "chat.security", bundle: .module), environment: environment, account: nil, frame: slots.viewportFrame) else { return }
+        guard let security = LoomEmbeddedScreen(.bundled(id: "chat.security", bundle: .module), environment: environment, account: nil, frame: slots.viewportFrame, mountsPlatformView: true) else { return }
         self.security = security
-        security.view.isHidden = true
-        let cover = LoomViewSlot(security.view)
+        security.platformView.isHidden = true
+        let cover = LoomViewSlot(security.platformView)
         security.onEvent = { [weak self, weak security, weak cover] name, args in
             switch name {
             case "visible":

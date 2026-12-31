@@ -4,7 +4,7 @@ import LoomApp
 import SwiftSignalKit
 import TelegramCore
 
-import LoomUI; import FoundationUtils
+import FoundationUtils
 import InAppSettings
 import ChatModeTypes; import FeatureNavigation; import LockdownDialogs; import TelegramCore; import TelegramScreenBackend
 import TelegramContext

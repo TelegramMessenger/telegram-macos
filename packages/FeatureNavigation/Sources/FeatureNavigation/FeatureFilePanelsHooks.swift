@@ -3,7 +3,6 @@ import Foundation
 import FoundationUtils
 import InputDataUI
 import LoomApp
-import LoomUI
 import PlatformServices
 import TelegramMediaResources
 import TelegramTheme

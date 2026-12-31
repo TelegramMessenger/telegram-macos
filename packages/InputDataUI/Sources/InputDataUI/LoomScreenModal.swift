@@ -197,7 +197,7 @@ open class LoomScreenModal: ModalPresentable {
         incoming.viewWillAppear(animated)
         let width = contentFrame.width, pageView = page.view, morphing = Self.morphs(page)
         pageView.frame = contentFrame
-        let content = morphing ? previous.view : previous.loomView ?? previous.view
+        let content = morphing ? previous.view : previous.platformView ?? previous.view
         let origin = modal?.rootView.containerFrame.origin ?? .zero
         func finish() {
             withExtendedLifetime(page) {
@@ -553,7 +553,8 @@ open class LoomScreenModal: ModalPresentable {
     private func headerIsActive(for page: LoomScreenController?) -> Bool {
         if pages.isEmpty, case .bool(false)? = meta["headerEdge"] { return false }
         let usesContentMask = !contentBelowBackground && interactions?.shadowAsContentMask != false && interactions?.contentFlowsBehind != false
-        return page.map { $0.scrolled(pastInset: usesContentMask) > 0 } == true || (pages.isEmpty && meta["headerActive"]?.isTruthy == true)
+        let offset = page.map { $0.pageOffset.y + (usesContentMask ? 0 : $0.pageInsets.top) } ?? 0
+        return offset > 0 || (pages.isEmpty && meta["headerActive"]?.isTruthy == true)
     }
     private struct StateChrome: Equatable {
         var background: Value?, listBackground: Value?
