@@ -1,5 +1,4 @@
 import Foundation
-import InlineStickerLayer
 import InputDataUI
 import LoomApp
 import LoomTelegramAPI
@@ -72,11 +71,9 @@ extension GiftPresentation {
         var table: LoomRecord = [:]
         table["isTonOwner"] = .bool(state.isTonOwner)
         if let owner = state.owner {
-            let width = PremiumStatusControl.controlSize(owner._asPeer(), false, left: false).map { Int($0.width) }
             let text = owner._asPeer().displayTitle
-            table["owner"] = ["title": .string(String(decoding: text.utf16.prefix(400_000), as: UTF16.self)),
-                "leftAvatar": .string(owner.id.avatarName), "rightStatusWidth": .int(width ?? 0),
-                "rightStatus": .string(width == nil ? "" : "peerStatus:\(owner.id.toInt64())")]
+            table["owner"] = .record(LoomPeerRecord.marks(owner._asPeer()).merging(["id": .string(String(owner.id.toInt64())),
+                "title": .string(String(decoding: text.utf16.prefix(400_000), as: UTF16.self)), "leftAvatar": .string(owner.id.avatarName)]))
         } else if let name = state.ownerName {
             table["ownerName"] = .string(name)
             if state.isTonOwner { table["transferAddress"] = .optionalString(StarsHooks.onchainGiftTransferAddress?(name)) }

@@ -3,7 +3,6 @@ import PlatformServices
 import TelegramCore
 import TelegramTheme
 import TelegramContext
-import InlineStickerLayer
 import InputDataUI
 import CurrencyFormat
 import LoomCore
@@ -122,9 +121,5 @@ func collectibleRibbonHex(edge: Int32) -> [String] {
 }
 
 func giftPeerAvatars(context: any AccountContextProtocol, fallback: LoomImageSource? = nil, placeholderFont: @escaping (CGSize) -> LoomFont = { _ in .avatar(.text) }) -> any LoomPeerAvatarSource {
-    let avatars = LoomPeerAvatars.make(account: context.account, fallback: fallback ?? (context as? LoomUIContextProviding)?.loomImages, placeholderFont: placeholderFont)
-    avatars.inlineEmoji = { [weak context] id, size, tint in
-        context.flatMap { LoomAnimatedEmoji.make(id, size: size, tint: tint, context: $0) }
-    }
-    return avatars
+    LoomPeerAvatars.make(account: context.account, fallback: fallback ?? (context as? LoomUIContextProviding)?.loomImages, placeholderFont: placeholderFont)
 }

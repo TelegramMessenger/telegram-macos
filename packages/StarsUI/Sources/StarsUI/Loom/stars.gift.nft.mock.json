@@ -443,7 +443,7 @@
               "blockchainOwner": {"address": "123456789012345678901234567890"},
               "owner": {
                 "title": "Alice",
-                "value": "", "leftAvatar": "peer:5", "rightStatus": "peerStatus:5", "rightStatusWidth": 16
+                "value": "", "leftAvatar": "peer:5", "id": "5", "isPremium": true
               },
               "availability": {"issued": 1200, "total": 4000},
               "valueAmount": 1234, "valueCurrency": "USD",
@@ -478,7 +478,7 @@
                 {"kind": "backdrop", "index": 3, "value": "Slate", "rarity": 15}
               ],
               "isTonOwner": true, "approximateValue": true,
-              "owner": {"fullAddress": "UQBxKd3pVn2sJ0Yh8fQmR4tLz6WcE1aG9bNkXyPoTuSiDvFr", "linkAddress": "123456789012345678901234567890", "value": "", "leftAvatar": "", "rightStatus": "", "rightStatusWidth": 0},
+              "owner": {"fullAddress": "UQBxKd3pVn2sJ0Yh8fQmR4tLz6WcE1aG9bNkXyPoTuSiDvFr", "linkAddress": "123456789012345678901234567890", "value": "", "leftAvatar": ""},
               "availability": {"issued": 1200, "total": 4000},
               "valueAmount": 1200, "valueCurrency": "USD"
             }
@@ -507,7 +507,7 @@
               ],
               "isTonOwner": false, "approximateValue": false,
               "owner": {
-                "spans": null, "value": "Anonymous", "leftAvatar": "", "rightStatus": "", "rightStatusWidth": 0
+                "spans": null, "value": "Anonymous", "leftAvatar": ""
               },
               "availability": {"issued": 1200, "total": 4000}
             }
@@ -538,7 +538,7 @@
               "blockchainOwner": {"address": "123456789012345678901234567890"},
               "owner": {
                 "title": "Alice",
-                "value": "", "leftAvatar": "peer:5", "rightStatus": "peerStatus:5", "rightStatusWidth": 16
+                "value": "", "leftAvatar": "peer:5", "id": "5", "isPremium": true
               },
               "availability": {"issued": 1200, "total": 4000},
               "valueAmount": 1234, "valueCurrency": "USD"
@@ -788,8 +788,8 @@
     "wear-pending": {"libraries": {"gifts.detail": {"value": {"acceptsOnchainGift": false, "converted": false, "giftAddress": "address", "hasHostPeer": true, "hasNextUpgrade": false, "hasUniqueGift": true, "mode": "previewWear", "ownerIsAddress": false, "profileSaved": null, "transactionTitle": null, "ready": true, "header": {"wearPeerTitle": "Gift", "backdropKey": "", "modelKey": "", "giftSender": null}, "table": {"leftWidth": 80, "rows": []}, "menu": {"hasCraftChance": true, "canManage": true}}}}, "state": {"working": "wear"}},
     "wear-error": {"libraries": {"gifts.detail": {"value": {"acceptsOnchainGift": false, "converted": false, "giftAddress": "address", "hasHostPeer": true, "hasNextUpgrade": false, "hasUniqueGift": true, "mode": "previewWear", "ownerIsAddress": false, "profileSaved": null, "transactionTitle": null, "ready": true, "header": {"wearPeerTitle": "Gift", "backdropKey": "", "modelKey": "", "giftSender": null}, "table": {"leftWidth": 80, "rows": []}, "menu": {"hasCraftChance": true, "canManage": true}}}, "gifts.wear": {"error": "failed"}}, "actions": [{"handle": "primary"}, {"advance": 25}]},
     "wear-done": {"libraries": {"gifts.detail": {"value": {"acceptsOnchainGift": false, "converted": false, "giftAddress": "address", "hasHostPeer": true, "hasNextUpgrade": false, "hasUniqueGift": true, "mode": "previewWear", "ownerIsAddress": false, "profileSaved": null, "transactionTitle": null, "ready": true, "header": {"wearPeerTitle": "Gift", "backdropKey": "", "modelKey": "", "giftSender": null}, "table": {"leftWidth": 80, "rows": []}, "menu": {"hasCraftChance": true, "canManage": true}}}, "gifts.wear": {"value": "applied"}}, "actions": [{"handle": "primary"}, {"advance": 25}]},
-    "value-pending": {"libraries": {"gifts.detail": {"value": {"mode": "quickLook", "ready": true, "converted": true, "header": {"uniqueTitle": "Gift", "uniqueNumber": 7, "backdropKey": "", "modelKey": "", "giftSender": null}, "hasUniqueGift": true, "giftAddress": "address", "hasHostPeer": false, "ownerIsAddress": true, "table": {"attributes": [{"kind": "pattern", "index": 0, "value": "Heart", "rarity": "rare"}, {"kind": "model", "index": 2, "value": "Cozy", "rarity": 15}, {"kind": "backdrop", "index": 3, "value": "Slate", "rarity": 15}], "isTonOwner": true, "approximateValue": true, "owner": {"fullAddress": "UQBxKd3pVn2sJ0Yh8fQmR4tLz6WcE1aG9bNkXyPoTuSiDvFr", "linkAddress": "123456789012345678901234567890", "value": "", "leftAvatar": "", "rightStatus": "", "rightStatusWidth": 0}, "availability": {"issued": 1200, "total": 4000}, "valueAmount": 1200, "valueCurrency": "USD"}}}}, "state": {"working": "value"}},
-    "value-done": {"libraries": {"gifts.detail": {"value": {"mode": "quickLook", "ready": true, "converted": true, "header": {"uniqueTitle": "Gift", "uniqueNumber": 7, "backdropKey": "", "modelKey": "", "giftSender": null}, "hasUniqueGift": true, "giftAddress": "address", "hasHostPeer": false, "ownerIsAddress": true, "table": {"attributes": [{"kind": "pattern", "index": 0, "value": "Heart", "rarity": "rare"}, {"kind": "model", "index": 2, "value": "Cozy", "rarity": 15}, {"kind": "backdrop", "index": 3, "value": "Slate", "rarity": 15}], "isTonOwner": true, "approximateValue": true, "owner": {"fullAddress": "UQBxKd3pVn2sJ0Yh8fQmR4tLz6WcE1aG9bNkXyPoTuSiDvFr", "linkAddress": "123456789012345678901234567890", "value": "", "leftAvatar": "", "rightStatus": "", "rightStatusWidth": 0}, "availability": {"issued": 1200, "total": 4000}, "valueAmount": 1200, "valueCurrency": "USD"}}}}, "actions": [{"tap": "badge.value"}, {"handle": "valueShown"}, {"advance": 25}]},
+    "value-pending": {"libraries": {"gifts.detail": {"value": {"mode": "quickLook", "ready": true, "converted": true, "header": {"uniqueTitle": "Gift", "uniqueNumber": 7, "backdropKey": "", "modelKey": "", "giftSender": null}, "hasUniqueGift": true, "giftAddress": "address", "hasHostPeer": false, "ownerIsAddress": true, "table": {"attributes": [{"kind": "pattern", "index": 0, "value": "Heart", "rarity": "rare"}, {"kind": "model", "index": 2, "value": "Cozy", "rarity": 15}, {"kind": "backdrop", "index": 3, "value": "Slate", "rarity": 15}], "isTonOwner": true, "approximateValue": true, "owner": {"fullAddress": "UQBxKd3pVn2sJ0Yh8fQmR4tLz6WcE1aG9bNkXyPoTuSiDvFr", "linkAddress": "123456789012345678901234567890", "value": "", "leftAvatar": ""}, "availability": {"issued": 1200, "total": 4000}, "valueAmount": 1200, "valueCurrency": "USD"}}}}, "state": {"working": "value"}},
+    "value-done": {"libraries": {"gifts.detail": {"value": {"mode": "quickLook", "ready": true, "converted": true, "header": {"uniqueTitle": "Gift", "uniqueNumber": 7, "backdropKey": "", "modelKey": "", "giftSender": null}, "hasUniqueGift": true, "giftAddress": "address", "hasHostPeer": false, "ownerIsAddress": true, "table": {"attributes": [{"kind": "pattern", "index": 0, "value": "Heart", "rarity": "rare"}, {"kind": "model", "index": 2, "value": "Cozy", "rarity": 15}, {"kind": "backdrop", "index": 3, "value": "Slate", "rarity": 15}], "isTonOwner": true, "approximateValue": true, "owner": {"fullAddress": "UQBxKd3pVn2sJ0Yh8fQmR4tLz6WcE1aG9bNkXyPoTuSiDvFr", "linkAddress": "123456789012345678901234567890", "value": "", "leftAvatar": ""}, "availability": {"issued": 1200, "total": 4000}, "valueAmount": 1200, "valueCurrency": "USD"}}}}, "actions": [{"tap": "badge.value"}, {"handle": "valueShown"}, {"advance": 25}]},
     "wear-premium": {"libraries": {"gifts.detail": {"value": {"acceptsOnchainGift": false, "converted": false, "giftAddress": "address", "hasHostPeer": true, "hasNextUpgrade": false, "hasUniqueGift": true, "mode": "previewWear", "ownerIsAddress": false, "profileSaved": null, "transactionTitle": null, "ready": true, "header": {"wearPeerTitle": "Gift", "backdropKey": "", "modelKey": "", "giftSender": null}, "table": {"leftWidth": 80, "rows": []}, "menu": {"hasCraftChance": true, "canManage": true}}}, "gifts.wear": {"error": "premiumRequired"}}, "actions": [{"handle": "primary"}, {"advance": 25}]}
   }
 }
