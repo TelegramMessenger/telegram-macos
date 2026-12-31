@@ -246,11 +246,11 @@ final class GalleryVideoPlayback {
     func refreshOptions() { set(optionsPatch()) }
 
     func updatePreviewFrame(_ image: LoomPixelImage?, size: NSSize, quarterTurn: Bool, place: String) {
-        let picture = image ?? pictures[place] ?? nil
-        pictures.updateValue(picture, forKey: place)
+        guard image != nil || pictures[place] == nil else { return }
+        pictures.updateValue(image, forKey: place)
         previewSeq += 1
         set([place: .record([
-            "sequence": picture == nil ? .null : .int(previewSeq), "quarterTurn": .bool(quarterTurn),
+            "sequence": image == nil ? .null : .int(previewSeq), "quarterTurn": .bool(quarterTurn),
             "width": .double(size.width), "height": .double(size.height)
         ])])
     }
