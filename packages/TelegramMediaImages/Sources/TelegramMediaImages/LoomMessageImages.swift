@@ -118,20 +118,7 @@ public enum LoomMessageImages {
         let image = reference.media
         let dimensions = largestImageRepresentation(image.representations)?.dimensions.size ?? .zero
         let datas = chatMessagePhotoDatas(engine: engine, imageReference: reference, autoFetchFullSize: true)
-        let signal = datas |> map { data in
-            ImageDataTransformation(data: data, prepare: { arguments, data, completion in
-                var fittedSize = arguments.imageSize.aspectFilled(arguments.boundingSize)
-                switch arguments.resizeMode {
-                case .none:
-                    break
-                default:
-                    fittedSize = fittedSize.fitted(arguments.imageSize)
-                }
-                prefetchMediaImages(data, fittedSize: fittedSize, scale: scale, includeThumbnail: prefetchNeedsThumbnail(data, arguments), completion: completion)
-            }, execute: { arguments, data in
-                drawChatMessagePhoto(arguments: arguments, data: data, scale: scale)
-            })
-        }
+        let signal = datas |> map { photoTransformation(data: $0, scale: scale, isOriginal: false) }
         return Source(signal: signal, dimensions: dimensions)
     }
 

@@ -297,13 +297,15 @@ public func chatMessagePhoto(account: Account, imageReference: ImageMediaReferen
     let signal = chatMessagePhotoDatas(engine: TelegramEngine(account: account), imageReference: imageReference, fullRepresentationSize: toRepresentationSize, autoFetchFullSize: autoFetchFullSize, synchronousLoad: synchronousLoad, peer: peer)
     let isOriginal = imageReference.media.representations.last?.resource is LocalFileReferenceMediaResource
     
-    return signal |> map { data in
-        return ImageDataTransformation(data: data, prepare: { arguments, data, completion in
-            prefetchMediaImages(data, fittedSize: arguments.mediaSize, scale: scale, transform: isOriginal, includeThumbnail: prefetchNeedsThumbnail(data, arguments), completion: completion)
-        }, execute: { arguments, data in
-            return drawChatMessagePhoto(arguments: arguments, data: data, scale: scale, isOriginal: isOriginal)
-        })
-    }
+    return signal |> map { photoTransformation(data: $0, scale: scale, isOriginal: isOriginal) }
+}
+
+func photoTransformation(data: ImageRenderData, scale: CGFloat, isOriginal: Bool) -> ImageDataTransformation {
+    ImageDataTransformation(data: data, prepare: { arguments, data, completion in
+        prefetchMediaImages(data, fittedSize: arguments.mediaSize, scale: scale, transform: isOriginal, includeThumbnail: prefetchNeedsThumbnail(data, arguments), completion: completion)
+    }, execute: { arguments, data in
+        drawChatMessagePhoto(arguments: arguments, data: data, scale: scale, isOriginal: isOriginal)
+    })
 }
 
 func drawChatMessagePhoto(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat, isOriginal: Bool = false) -> LoomPicture? {
