@@ -91,10 +91,9 @@ final class ChatHistoryPins {
         headers.perform(name, arguments) || photos.perform(name, arguments) || empty.perform(name, arguments)
     }
 
-    func owns(_ host: PlatformHost) -> Bool {
-        guard let view, host === view, let event = Platform.current.input.currentEvent,
-              let element = view.interactiveElement(at: view.convert(event.locationInWindow, from: nil)) else { return false }
-        return sequence(first: element, next: \.parent).contains { $0.style.id == "screen.pins" }
+    func owns(_ host: PlatformHost, at windowPoint: CGPoint) -> Bool {
+        guard let view, host === view, let pressed = view.interactiveElement(at: view.convert(windowPoint, from: nil))?.style.id, !pressed.isEmpty else { return false }
+        return !view.elements(in: "screen.pins", where: { $0.style.id == pressed }, limit: 1).isEmpty
     }
 
     func protect(_ enabled: Bool) {
