@@ -34,6 +34,25 @@ struct EditorQuoteTests {
         #expect(runs(canvas, "a").map(\.text) == ["One"])
     }
 
+    @Test(arguments: [false, true])
+    func blockQuoteLeavesASelectionWithMediaAlone(group: Bool) throws {
+        guard #available(macOS 12, *) else { return }
+        let caption = [TextRun(text: "Caption")]
+        let media: CanvasModelBlock = group
+            ? .mediaGroup(MediaGroupBlock(id: BlockID("m"), mediaIDs: ["one", "two"], caption: caption))
+            : .media(MediaBlock(id: BlockID("m"), kind: .image, mediaID: "one", caption: caption))
+        let canvas = makeCanvas([.core(para("a", "Above")), media, .core(para("z", "Below"))])
+        let above = canvas.boxes[0].textStart, inCaption = canvas.boxes[1].textStart, below = canvas.boxes[2].textStart
+        let before = canvas.currentModelBlocks()
+        for selection in [(inCaption, inCaption), (above, below), (below, above)] {
+            canvas.selectedGlobalRange = selection
+            let undo = withUndo(canvas) { canvas.wrapInBlockQuote() }
+            #expect(canvas.currentModelBlocks() == before)
+            #expect(canvas.selectedGlobalRange == selection)
+            #expect(!undo.canUndo)
+        }
+    }
+
     @Test(arguments: [["first 😀 line\nsecond line"], ["first 😀 line", "second line"]], [(3, 3), (13, 13), (20, 20), (25, 25), (6, 20), (20, 6)])
     func blockChangesKeepTheCaretAndTheSelectionInTheText(blocks: [String], selection: (Int, Int)) {
         guard #available(macOS 12, *) else { return }
