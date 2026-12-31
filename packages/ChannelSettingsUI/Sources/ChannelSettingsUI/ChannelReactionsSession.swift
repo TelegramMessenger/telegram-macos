@@ -5,7 +5,7 @@ import LocalAnimations
 import Localization
 import InputDataUI
 import InputTextView
-import LoomCore
+import LoomApp
 import LoomTelegram
 import LoomTelegramAPI
 import LoomUI

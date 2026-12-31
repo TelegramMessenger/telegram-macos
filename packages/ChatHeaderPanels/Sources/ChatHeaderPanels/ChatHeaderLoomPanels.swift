@@ -2,7 +2,6 @@ import ChatCore
 import Foundation
 import InAppSettings
 import InputDataUI
-import InlineStickerLayer
 import Localization
 import LoomApp
 import PlatformServices; import Colors
@@ -14,25 +13,6 @@ import TelegramContext
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-
-final class HeaderMediaSlot: LoomHostedArtwork {
-    private(set) var content: PremiumStatusLayer?
-
-    func replace(_ next: PremiumStatusLayer?) {
-        guard next !== content else { return }
-        if let content {
-            content.setPlayable(false)
-            content.layer.removeFromSuperlayer()
-        }
-        content = next
-        if let next {
-            layer.addSublayer(next.layer)
-            next.setPlayable(isPlayable)
-        }
-    }
-
-    override func playbackChanged() { content?.setPlayable(isPlayable) }
-}
 
 class ChatHeaderLoomPanelView {
     class var screenId: String { "" }

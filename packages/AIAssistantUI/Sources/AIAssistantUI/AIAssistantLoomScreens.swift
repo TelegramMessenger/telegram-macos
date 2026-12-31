@@ -2,7 +2,7 @@ import PlatformServices
 import Foundation
 import InputDataUI
 import LocalAgent
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import LoomUI
 import SwiftSignalKit
@@ -87,7 +87,7 @@ final class AIProfileBox: LoomBoundLibrary, LoomPageBackend {
         self.agent = arguments.native("agent"); self.group = arguments.native("group")
     }
     func bind(_ screen: inout LoomScreenConfiguration) {
-        screen.images = AIAgentAvatarLoomImages()
+        screen.images = AIAgentAvatarLoomImages.images
         if agent != nil { screen.layers = { [weak self] in self?.layer(for: $0) } }
     }
     func layer(for element: any LoomMediaSlot) -> LoomHostedLayer? {
@@ -149,7 +149,7 @@ public final class AIAssistantLoomScreens: LoomPageBackend {
                 })
             })
         case let .aiPickEmoji(event, id):
-            guard let context, let view = call.origin as? LoomView, let anchor = view.popoverAnchor(id: id) else { return true }
+            guard let context, let view = call.origin as? any LoomPageView, let anchor = view.popoverAnchor(id: id) else { return true }
             AIAssistantChats.pickEmoji?(context, anchor) { call.send(event, [.string($0), $1.map { .int(Int($0)) } ?? .null]) }
         case let .aiOpenHarness(connect): AIAssistantService.openHarness(connect: connect)
         case .aiClearHistory: if let context { AIAssistantChatContents.shared(context: context).clearHistory() }
@@ -172,7 +172,7 @@ public final class AIAssistantLoomScreens: LoomPageBackend {
     }
 
     private static func openAgentCreator(context: any AccountContextProtocol, call: LoomCall, event: String) {
-        guard let screen = call.ownerScreen, let window = screen.loomView?.handlerWindow else { return }
+        guard let screen = call.ownerScreen, let window = screen.platformView?.window as? HandlerWindow else { return }
         let disposable = MetaDisposable()
         var saving = false
         let save: AIAssistantAgentSave = { name, instructions, callNotes, completion in

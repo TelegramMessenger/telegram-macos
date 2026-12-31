@@ -286,6 +286,7 @@ private final class HeadlessNotifications: PlatformNotifications {
 public final class HeadlessFilePanels: PlatformFilePanels, PlatformSharing, PlatformPanel {
     public var onOpen: (() -> Void)?
     public var onSave: (() -> Void)?
+    public var chosen: [URL]?
     public init() {}
     public func cancel() {}
     public let isAvailable = false
@@ -293,7 +294,7 @@ public final class HeadlessFilePanels: PlatformFilePanels, PlatformSharing, Plat
     public func open(_ request: PlatformOpenPanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?,
                      completion: @escaping (PlatformPanelResult<[URL]>) -> Void) -> PlatformPanel {
         onOpen?()
-        completion(.failed)
+        completion(chosen.map { .chosen($0) } ?? .failed)
         return self
     }
 

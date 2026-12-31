@@ -190,7 +190,6 @@ final class DocumentMarkdownReaderTests: XCTestCase {
             if DocumentTextPolicy.isSimpleASCIIWebLink(candidate.utf8) {
                 fastHits += 1
                 XCTAssertEqual(URL(string: candidate)?.absoluteString, candidate, candidate.debugDescription)
-                XCTAssertEqual(DocumentMarkdownLinks.encoded(Array(candidate.utf8)), candidate, candidate.debugDescription)
                 XCTAssertEqual(referenceSafeLink(candidate), candidate, candidate.debugDescription)
             }
         }

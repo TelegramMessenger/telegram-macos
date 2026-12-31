@@ -810,6 +810,10 @@ test "owner and blockchain owner links are built in the document with middle-dot
     expect(ownerSpans(nil, "#3366ccff") == nil)
     expect(giftTableRows(["blockchainOwner": ["address": "123456789012345678901234567890", "link": "https://tonviewer.com/1"], "owner": ["title": "Alice"]])[0].spans == [["text": "12345678...234567890", "size": 13, "weight": "medium", "color": "accentIcon", "link": "https://tonviewer.com/1"]])
     expect(giftTableRows(["owner": ["title": "Alice"]])[0].spans[0].color == "accentIcon")
+    expect(giftTableRows(["owner": ["title": "Alice", "id": "5"]])[0].rightStatus == "")
+    expect(giftTableRows(["owner": ["title": "Alice", "id": "5", "isPremium": true]])[0].rightStatus == "peerStatus:5")
+    expect(giftTableRows(["owner": ["title": "Alice", "id": "5", "isVerified": true, "hasEmojiStatus": true]])[0].rightStatusWidth == 34)
+    expect(giftTableRows([:])[0].rightStatus == "")
     expect(giftTableRows(["blockchainOwner": ["address": "1", "link": "https://tonviewer.com/1"], "owner": ["title": "Alice"]])[1].left == "Telegram")
 }
 

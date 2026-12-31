@@ -1,12 +1,11 @@
 import Foundation
-import LoomUI
 import PlatformServices
 import TelegramContext
 import TelegramUtils
 import TelegramCore
 import LocalAgent
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomTelegram
 
 public struct AIFloatingMessageTarget {
@@ -63,9 +62,8 @@ final class AIFloatingMessageHighlight {
     private static let glowInset: CGFloat = 18
     private static let raisedZ: CGFloat = 1000
 
-    private let screen: LoomEmbeddedScreen
+    let screen: LoomEmbeddedScreen
     private var shown: (facts: Facts, bubble: Value)
-    var view: LoomView { screen.view }
 
     convenience init?(_ place: Place, context: any AccountContextProtocol) {
         guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }

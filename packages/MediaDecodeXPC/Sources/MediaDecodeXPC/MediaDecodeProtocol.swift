@@ -109,25 +109,7 @@ public struct MediaDecodeAudioFrame {
     }
 }
 
-public struct MediaDecodeAudioRecord {
-    public let data: Data
-    public let pts: MediaTime
-    public let sampleCount: Int
-
-    public init(data: Data, pts: MediaTime, sampleCount: Int) {
-        self.data = data; self.pts = pts; self.sampleCount = sampleCount
-    }
-}
-
 extension MediaDecodeAudioBatch {
-    public static func encode(_ records: [MediaDecodeAudioRecord], channels: Int) -> Data? {
-        let packets = records.lazy.map { record in
-            Packet(data: record.data, sampleCount: record.sampleCount, ptsValue: record.pts.value,
-                   ptsTimescale: record.pts.isNumeric ? record.pts.timescale : 0)
-        }
-        return encodePackets(packets, channels: channels)
-    }
-
     public static func decode(_ data: Data, count: Int, sampleRate: Int, channels: Int) -> [MediaDecodeAudioFrame]? {
         decode(data, count: count, sampleRate: sampleRate, channels: channels) { packet in
             MediaDecodeAudioFrame(data: packet.data, sampleCount: packet.sampleCount, sampleRate: sampleRate, channels: channels,

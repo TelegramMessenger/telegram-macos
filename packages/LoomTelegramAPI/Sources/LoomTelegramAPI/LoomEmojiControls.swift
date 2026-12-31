@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 
 public enum LoomEmojiCommand {
     case visibility(String), focus(Bool)

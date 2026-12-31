@@ -17,6 +17,7 @@ pub struct Stretch<const CHANNELS: usize> {
     input: Vec<[i16; CHANNELS]>,
     start: usize,
     tail: Vec<[i16; CHANNELS]>,
+    faded: usize,
     grain: Vec<[i16; CHANNELS]>,
     played: usize,
     search: Search,
@@ -37,6 +38,7 @@ impl<const CHANNELS: usize> Stretch<CHANNELS> {
             input: vec![[0; CHANNELS]; ROOM * shape.hop + shape.reach],
             start: 0,
             tail: vec![[0; CHANNELS]; shape.hop],
+            faded: shape.hop,
             grain: vec![[0; CHANNELS]; shape.hop],
             played: shape.hop,
             search: Search::new(shape),
@@ -46,6 +48,7 @@ impl<const CHANNELS: usize> Stretch<CHANNELS> {
     pub fn reset(&mut self) {
         self.place = Place::default();
         self.start = 0;
+        self.faded = self.tail.len();
         self.played = self.grain.len();
     }
 
@@ -85,13 +88,25 @@ impl<const CHANNELS: usize> Stretch<CHANNELS> {
     }
 
     fn pass(&mut self, input: &mut &[Bytes<CHANNELS>], output: &mut &mut [Bytes<CHANNELS>]) {
+        if self.place.overlaps {
+            self.faded = 0;
+        }
         self.start += self.place.stop();
-        let stored = write(&self.input[self.start..][..self.place.stored], output);
+        let stored = self.place.stored.min(output.len());
+        let count = input.len().min(output.len() - stored);
+        let made = output.split_off_mut(..stored + count).unwrap_or_default();
+        let (kept, passed) = made.split_at_mut(stored);
+        write(&self.input[self.start..][..stored], &mut &mut *kept);
+        passed.copy_from_slice(input.split_off(..count).unwrap_or_default());
         self.start += stored;
         self.place.stored -= stored;
-        let count = input.len().min(output.len());
-        let sound = input.split_off(..count).unwrap_or_default();
-        output.split_off_mut(..count).unwrap_or_default().copy_from_slice(sound);
+        let fades = self.tail.iter().zip(self.fall.iter().zip(&self.rise)).skip(self.faded);
+        for (frame, (old, (fall, rise))) in made.iter_mut().zip(fades) {
+            for (new, old) in frame.iter_mut().zip(old) {
+                *new = narrow(widen(*old) * fall + widen(i16::from_le_bytes(*new)) * rise).to_le_bytes();
+            }
+        }
+        self.faded = (self.faded + made.len()).min(self.tail.len());
     }
 
     fn make(&mut self, input: &mut &[Bytes<CHANNELS>], rate: f64) -> bool {

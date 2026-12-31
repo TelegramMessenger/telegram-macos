@@ -1,8 +1,7 @@
 #if DEBUG
 import Foundation
 import Colors; import TelegramTheme
-import LoomCore
-import LoomUI
+import LoomApp
 import TelegramContext
 
 final class LoomLiveReopen {

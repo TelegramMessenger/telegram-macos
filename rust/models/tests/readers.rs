@@ -133,6 +133,39 @@ fn polygons_and_strips_are_triangulated() {
 }
 
 #[test]
+fn notches_and_holes_of_a_face_stay_open() {
+    let notch = [[0, 1], [0, -1], [1, -1], [1, 0], [2, 0], [2, 1]];
+    let divided = [[0, 1], [0, 0], [0, -1], [1, -1], [1, 0], [2, 0], [2, 1], [1, 1]];
+    let letter = [[0, 0], [1, 0], [1, 2], [2, 2], [2, 0], [3, 0], [3, 5], [2, 5], [2, 3], [1, 3], [1, 5], [0, 5]];
+    let hole = [[0, 0], [4, 0], [4, 4], [3, 1], [2, 1], [2, 2], [3, 2], [3, 1], [4, 4], [0, 4]];
+    let outlines = [(&notch[..], 3.0), (&divided[..], 3.0), (&letter[..], 11.0), (&hole[..], 15.0)];
+    for ((outline, expected), angle) in outlines.iter().flat_map(|outline| [(outline, 0.0f64), (outline, 0.5)]) {
+        let (sine, cosine) = angle.sin_cos();
+        let count = outline.len();
+        for start in 0..count {
+            let points: Vec<String> = (0..count)
+                .map(|step| {
+                    let [x, y] = outline[(start + step) % count].map(f64::from);
+                    format!("{:.6} {:.6} 0\n", x * cosine - y * sine, x * sine + y * cosine)
+                })
+                .collect();
+            let face = |first: usize| (first..first + count).map(|corner| format!(" {corner}")).collect::<String>();
+            let obj = format!("v {}f{}\n", points.join("v "), face(1));
+            let ply = format!(
+                "ply\nformat ascii 1.0\nelement vertex {count}\nproperty float x\nproperty float y\nproperty float z\nelement face 1\nproperty list uchar int vertex_indices\nend_header\n{}{count}{}\n",
+                points.concat(),
+                face(0)
+            );
+            for (format, source) in [("obj", obj), ("ply", ply)] {
+                let payload = model(&source, format);
+                assert_eq!(payload.meshes[0].indices.len(), (count - 2) * 3, "{source}");
+                close(area(&payload.meshes[0]), *expected, 1e-4);
+            }
+        }
+    }
+}
+
+#[test]
 fn sublayers_and_nested_references_are_composed() {
     let body = format!("#usda 1.0\ndef Xform \"World\" {{\n{}}}\n", triangle("Body", 1, ""));
     let tire = format!("#usda 1.0\n{}", triangle("Tire", 3, ""));

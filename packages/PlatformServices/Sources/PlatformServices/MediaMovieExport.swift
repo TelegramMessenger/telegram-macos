@@ -11,7 +11,7 @@ final class MediaMovieExport {
     private static let patience = 15.0
     private let url: URL
     private let open: PlatformMovieOpener
-    private let isCancelled: () -> Bool
+    let isCancelled: () -> Bool
     var progress: (Double) -> Void = { _ in }
 
     init(_ url: URL, open: @escaping PlatformMovieOpener, isCancelled: @escaping () -> Bool) {
@@ -62,7 +62,8 @@ final class MediaMovieExport {
         do {
             var next = try pictures.frame(at: range.start)
             let format = PlatformMovieFormat(width: next.width, height: next.height, look: next.look, soundRate: mix?.rate, videoKilobits: settings.videoBitRate.map { $0 / 1000 },
-                                             audioKilobits: mix == nil ? nil : settings.sound.bitRate.map { $0 / 1000 }, soundChannels: mix?.channels ?? 1, expectedSeconds: range.duration.seconds)
+                                             audioKilobits: mix == nil ? nil : settings.sound.bitRate.map { $0 / 1000 }, soundChannels: mix?.channels ?? 1, expectedSeconds: range.duration.seconds,
+                                             cancellation: PlatformMovieCancellation(isCancelled))
             guard let opened = open(url, format) else { return false }
             writer = opened
             while let shown = time, shown < range.end {
@@ -93,7 +94,7 @@ final class MediaMovieExport {
 
     func run(size: (width: Int, height: Int), count: Int, bitRate: Int?, frame: (Int) -> (frame: PlatformVideoFrame, time: PlatformVideoTime)?, end: () -> PlatformVideoTime?) -> Bool {
         guard let first = frame(0), (first.frame.width, first.frame.height) == size else { return false }
-        let format = PlatformMovieFormat(width: size.width, height: size.height, look: first.frame.look, videoKilobits: bitRate.map { $0 / 1000 })
+        let format = PlatformMovieFormat(width: size.width, height: size.height, look: first.frame.look, videoKilobits: bitRate.map { $0 / 1000 }, cancellation: PlatformMovieCancellation(isCancelled))
         guard let writer = open(url, format) else { return false }
         for index in 0 ..< count {
             guard !isCancelled(), let next = index == 0 ? first : frame(index), format.fits(next.frame),

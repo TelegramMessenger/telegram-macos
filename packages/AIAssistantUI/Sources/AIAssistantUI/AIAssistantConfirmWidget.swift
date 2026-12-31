@@ -1,6 +1,6 @@
 import ChatModeTypes
 import LocalAgent
-import LoomCore
+import LoomApp
 
 extension AIAssistantConfirmWidget {
     static func data(_ confirmation: LocalAgentConfirmation, state: State, expires: Int32? = nil, always stored: LocalAgentAlwaysStored? = nil) -> String {

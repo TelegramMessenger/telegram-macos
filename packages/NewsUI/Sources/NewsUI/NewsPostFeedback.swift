@@ -1,6 +1,5 @@
 import InputDataUI
 import LoomApp
-import LoomCore
 import NewsRules
 import TelegramCore
 

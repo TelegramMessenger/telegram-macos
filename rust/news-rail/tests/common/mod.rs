@@ -1,5 +1,5 @@
 use std::str::SplitWhitespace;
-use telegram_news_rail::{Edge, Follow, Placement, Reading, Relay, Run, Runs, Tabs, Viewport};
+use telegram_news_rail::{Follow, Reading, Relay, Tabs};
 
 fn word<'a>(words: &mut SplitWhitespace<'a>) -> &'a str {
     words.next().expect("a word")
@@ -21,36 +21,6 @@ pub fn answer(line: &str) -> String {
     let words = &mut line.split_whitespace();
     let mut out = Vec::new();
     match word(words) {
-        "T" => {
-            let (version, posts, height) = (int(words), int(words), float(words));
-            let runs =
-                (0..int(words)).map(|_| Run { first: int(words), last: int(words), top: float(words) }).collect();
-            let identities: Vec<_> = (0..int(words)).map(|_| Some(word(words)).filter(|id| *id != "-")).collect();
-            let Some(table) = Runs::new(version, runs, &identities, posts, height).expect("ASCII") else {
-                return "nil".to_owned();
-            };
-            for _ in 0..int(words) {
-                let (identity, fraction) = (word(words), float(words));
-                out.push(table.run(identity).expect("ASCII").map_or("-".to_owned(), |run| run.to_string()));
-                out.push(
-                    table
-                        .placement(identity, fraction)
-                        .expect("ASCII")
-                        .map_or("-".to_owned(), |p| format!("{},{},{}", bits(p.top), p.ordinal, bits(p.follow))),
-                );
-            }
-        }
-        "V" => {
-            let [offset, height, top, bottom, content, mark, follow] = [(); 7].map(|()| float(words));
-            let Some(viewport) = Viewport::new(offset, height, top, bottom, content) else { return "nil".to_owned() };
-            let placement = Placement { top: mark, ordinal: 0, follow };
-            out.push(bits(viewport.follow_offset(&placement)));
-            out.push(match viewport.edge(&placement) {
-                Some(Edge::Above) => "above".to_owned(),
-                Some(Edge::Below) => "below".to_owned(),
-                None => "-".to_owned(),
-            });
-        }
         "S" => {
             let mut tabs = Tabs::default();
             for _ in 0..int(words) {

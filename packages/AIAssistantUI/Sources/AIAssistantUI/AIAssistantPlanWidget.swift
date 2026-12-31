@@ -2,7 +2,7 @@ import PlatformServices
 import Foundation
 import LocalAgent
 import LoomAssetClient
-import LoomCore
+import LoomApp
 
 enum AIAssistantPlanWidget {
     enum State: String {

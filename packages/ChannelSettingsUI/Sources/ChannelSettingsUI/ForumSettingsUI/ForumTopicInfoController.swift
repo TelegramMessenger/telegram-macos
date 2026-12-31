@@ -2,7 +2,7 @@ import Foundation
 import LoomGeometry
 import FeatureNavigation
 import InputDataUI
-import LoomCore
+import LoomApp
 import PlatformServices; import FoundationUtils
 import LoomTelegram
 import LoomTelegramAPI

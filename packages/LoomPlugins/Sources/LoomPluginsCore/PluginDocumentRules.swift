@@ -18,13 +18,11 @@ package enum LoomPluginDocumentRules {
         if let found = LoomSandboxViews.refusal(doc, profile: profile) {
             throw found.overBudget ? LoomPluginError.budget(found.reason) : LoomPluginError.denied(found.reason)
         }
-        if overlay, !background { try LoomPluginOverlayProfile.validate(doc) }
         let budget = LoomPluginBudget.engine(manifest.minimumEngineVersion)
         if let overrun = budget.overrun(doc), LoomPluginBudget.doubled.overrun(doc) == nil {
             throw budget.refusal("The document exceeds its complexity budget with \(overrun)", fitsDoubled: true)
         }
-        guard budget.overrun(doc) == nil, doc.vectors.isEmpty,
-              doc.actions.allSatisfy({ Self.safe($0.ops, background: background) }), LoomRuntimeLimits.fitsValueBudget(doc.state.map(\.initial)) else {
+        guard budget.overrun(doc) == nil else {
             throw LoomPluginError.budget("Document uses unsupported views, timers or exceeds its complexity budget")
         }
         if trust == .app {
@@ -88,17 +86,6 @@ package enum LoomPluginDocumentRules {
             }
             if name == "plugin.setBadge" && !manifest.extensions.contains(where: { $0.point == .chatListBadge }) {
                 throw LoomPluginError.denied("Declare a chatListBadge extension to call plugin.setBadge")
-            }
-        }
-    }
-
-    private static func safe(_ ops: [ActionOp], background: Bool) -> Bool {
-        ops.count <= 128 && ops.allSatisfy {
-            switch $0 {
-            case .timer: return !background
-            case let .animate(_, inner): return safe(inner, background: background)
-            case let .ifElse(_, yes, no): return safe(yes, background: background) && safe(no, background: background)
-            default: return true
             }
         }
     }

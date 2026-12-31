@@ -127,8 +127,8 @@ final class Monetization {
             guard let entry = entries[txId],
                   let context = (call.ownerScreen?.account as? any AccountContextProtocol) ?? (backend.hooks.context as? any AccountContextProtocol),
                   let modal = LoomScreens.modal("stars.transaction", context: context, state: ["fromPeerId": .string(String(id.toInt64()))], native: ["peer": entry.peer as Any, "transaction": entry.native]) else { return true }
-            let view = call.origin as? LoomView
-            LoomScreens.present(modal, for: view?.handlerWindow ?? context.window, source: entry.native.count.currency == .stars ? (view.map { .element(txId, in: $0) } ?? .automatic) : .automatic)
+            let view = call.origin as? any LoomPageView
+            LoomScreens.present(modal, for: call.window(in: context), source: entry.native.count.currency == .stars ? (view.map { .element(txId, in: $0) } ?? .automatic) : .automatic)
         case let .monetizationSetAdsRestricted(peer, restricted) where peer == key:
             guard allowedToggle == restricted else { return true }
             let context = (call.ownerScreen?.account as? any AccountContextProtocol) ?? (backend.hooks.context as? any AccountContextProtocol)

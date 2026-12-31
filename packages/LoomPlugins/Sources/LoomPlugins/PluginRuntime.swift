@@ -1158,7 +1158,7 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
         self.manifest = package.manifest
         self.digest = package.digest
         self.package = package
-        self.document = context.point == .overlay ? LoomPluginOverlayProfile.clearingRoot(document) : document
+        self.document = document
         self.context = context
     }
 
@@ -1329,8 +1329,10 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
     }
 
     func uiContext(theme: LoomTheme) -> LoomUIContext {
-        Self.makeUIContext(theme: sessionTheme(theme), texts: package.texts(locale: activeLocale), locale: activeLocale,
-                           libraries: view?.pageLibraries ?? libraries())
+        var ui = Self.makeUIContext(theme: sessionTheme(theme), texts: package.texts(locale: activeLocale), locale: activeLocale,
+                                    libraries: view?.pageLibraries ?? libraries())
+        if context.point == .overlay { ui.pageRules = "overlay" }
+        return ui
     }
 
     public func makeView(theme: LoomTheme, locale requested: Locale? = nil, frame: CGRect) -> LoomView? {

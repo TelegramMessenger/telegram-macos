@@ -69,18 +69,19 @@ on rowMenuHover(id) { emit("rowMenuHover", id) }
 func openedTopic(row) = row.withoutDraft == nil ? row
     : [...row.withoutDraft, "title": row.title, "label": row.label, "myNotes": row.myNotes, "peerless": row.peerless, "next": row.next]
 
-func forumTitleGap(chat, status, mark, state) = max(0, 3 + rowFields.titleReserve(chat, status, mark, state))
+func forumTitleGap(chat, badge, state) = max(0, 3 + rowFields.titleReserve(chat, badge, state))
 
 component ForumTitleLine(chat, active) {
-    let status = rowFields.status(chat)
-    let mark = rowFields.mark(chat)
+    let badge = rowFields.statusBadge(chat.peerStatus, active, env.reduceMotion)
     let state = rowFields.delivery(chat)
-    let gap = forumTitleGap(chat, status, mark, state)
+    let gap = forumTitleGap(chat, badge, state)
     HStack(spacing: 0, alignment: .center) {
         if chat.secret { Icon(name: active ? "icon.chatListSecretActive" : "icon.chatListSecret").margin(trailing: 2) }
         ChatListText(text: chat.title == nil ? rowFields.selfTitle(chat.myNotes) : chat.title, role: .title, active: active, ink: chat.secret ? "green" : "text").lineLimit(1)
-        if status != "" { TintedMedia(name: status, ink: active ? "listSelectionText" : "accent").frame(width: chat.peerStatus.width, height: 16).margin(leading: 3) }
-        else if mark != "" { Icon(name: active ? mark + "Active" : mark).margin(leading: 3).offset(x: mark == "icon.peerVerified" ? -1 : 0) }
+        if badge.width > 0 {
+            PeerNameBadge(badge: badge, id: "forum-status-" + chat.id, rate: 30).margin(leading: 3)
+                .offset(x: (badge.icon == "icon.peerVerified" || badge.icon == "icon.peerVerifiedActive") && badge.source == "" ? -1 : 0)
+        }
         if chat.muted { Icon(name: active ? "icon.chatListMutedActive" : "icon.chatListMuted").margin(leading: 4) }
         if chat.monoforum {
             MonoforumHolderTag(active: active)

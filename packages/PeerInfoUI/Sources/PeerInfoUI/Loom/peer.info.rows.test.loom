@@ -370,7 +370,7 @@ test "Loading personal channel keeps the Swift preview and date shimmer position
             "preview": nil,
             "radius": 26,
             "rightInset": 14,
-            "status": ["height": 20, "peerId": "8589938716", "width": 20],
+            "nameMarks": ["isVerified": true],
             "subscribers": ["height": 13, "spans": [["gen": 3, "host": "personal-channel/subscribers", "text": "Peer.Status.Subscribers_other"]], "text": "Peer.Status.Subscribers_other", "width": 160],
             "title": ["height": 16, "spans": [["gen": 5, "host": "personal-channel/title", "text": "Document editors"]], "text": "Document editors", "width": 111],
         ]]
@@ -420,7 +420,7 @@ test "Empty personal channel keeps the Swift title and hides subscribers and shi
             "preview": nil,
             "radius": 26,
             "rightInset": 14,
-            "status": ["height": 20, "peerId": "8589938716", "width": 20],
+            "nameMarks": ["isVerified": true],
             "subscribers": nil,
             "title": ["height": 16, "spans": [["gen": 7, "host": "personal-channel/title", "text": "Document editors"]], "text": "Document editors", "width": 111],
         ]]
@@ -464,7 +464,7 @@ test "Personal channel keeps the Swift verified mark, post preview and date" {
             "preview": ["model": ["text": "The weekly update covers the new document format.", "marks": []], "plain": true, "tint": "#b3fbffff", "width": 181],
             "radius": 26,
             "rightInset": 14,
-            "status": ["height": 20, "peerId": "8589938716", "width": 20],
+            "nameMarks": ["isVerified": true],
             "subscribers": ["height": 13, "spans": [["gen": 8, "host": "personal-channel/subscribers", "text": "Peer.Status.Subscribers_other"]], "text": "Peer.Status.Subscribers_other", "width": 119],
             "title": ["height": 16, "spans": [["gen": 10, "host": "personal-channel/title", "text": "Document editors"]], "text": "Document editors", "width": 111],
         ]]
@@ -497,11 +497,11 @@ test "Personal channel keeps the Swift verified mark, post preview and date" {
 
 test "hosted profile footer keeps its selection identity" {
     set(data: ["key": "fixture/", "width": 384, "resizeDuration": 0, "rows": [[
-        "kind": "footer", "id": "fixture/r0", "index": 0, "height": 32, "hosted": true,
-        "fontSize": 13, "textX": 14, "textY": 6, "textWidth": 110, "textHeight": 16, "spoken": "Profile caption",
+        "kind": "footer", "id": "fixture/r0", "index": 0, "hosted": true,
+        "fontSize": 13, "textX": 14, "top": 9, "bottom": 2, "spoken": "Profile caption",
         "spans": [["text": "Profile caption"]],
     ]]])
-    expect(element("section-text:fixture/0").exists)
+    expect(element("section-text:fixture/0").text == "Profile caption")
 }
 
 test "minimal row records derive button labels, icon offsets, shimmers and corners" {
@@ -846,7 +846,7 @@ test "provider details wrap and action values keep their trailing space" {
 
 test "The badge of a personal channel clears the date and its placeholder" {
     set(data: ["width": 280, "icon": "", "rows": [
-        ["id": "c", "kind": "personalChannel", "height": 98, "name": "WWWWWWWWWWWWWWWWWWWW", "status": ["peerId": "42", "width": 20, "height": 20], "timestamp": "12:00"],
+        ["id": "c", "kind": "personalChannel", "height": 98, "name": "WWWWWWWWWWWWWWWWWWWW", "nameMarks": ["isVerified": true], "timestamp": "12:00"],
         ["id": "p", "kind": "personalChannel", "height": 98, "name": "WWWWWWWWWWWWWWWWWWWW", "isLoading": true]
     ]])
     expect(element("status:c").frame.x + 20 < element("date:c").frame.x)
@@ -920,16 +920,20 @@ test "channel disclosure rows format positive counts and keep empty context, spa
     expectCall("ui.request", args: [["rowPress", 3, "row", nil]], count: 1)
 }
 
-test "Personal channel composes lossless status keys from peerId across reuse and themes" {
-    expect(personalChannelStatus(["peerId": "9007199254740993", "width": 20, "height": 20]) == "peerStatus:9007199254740993:big:tint=accent")
-    expect(personalChannelStatus(["peerId": "-1001234567890", "width": 20, "height": 20]) == "peerStatus:-1001234567890:big:tint=accent")
+test "Personal channel composes lossless emoji status keys across reuse and themes" {
+    expect(personalChannelBadge(["nameMarks": ["emojiStatusId": "9007199254740993"]], false, nil).source == "frames:status.9007199254740993:loop:tint")
+    expect(personalChannelBadge(["nameMarks": ["emojiStatusId": "9007199254740999"], "liteEmoji": true], false, nil).source == "frames:status.9007199254740999:still:tint")
+    expect(personalChannelStatusFile([["kind": "personalChannel", "nameMarks": ["emojiStatusId": "9007199254740993"]]]) == "9007199254740993")
+    expect(personalChannelBadge(["nameMarks": ["emojiStatusId": "9007199254740993"]], false, "9007199254740993").opacity == 0.4)
+    expect(personalChannelBadge(["nameMarks": ["emojiStatusId": "9007199254740993"]], false, "9007199254740994").opacity == 1)
+    expect(personalChannelBadge(["nameMarks": ["emojiStatusId": "9", "isScam": true]], false, nil).opacity == 0.4)
     set(data: [
         "fill": "#ffffffff", "icon": "", "resizeDuration": 0, "separator": "#eaeaeaff", "width": 280, "rows": [[
             "avatar": ["image": "peer:9007199254740993"],
             "cardY": 29, "date": nil, "header": ["height": 14, "spans": [["text": "PERSONAL CHANNEL"]], "text": "PERSONAL CHANNEL", "width": 140],
             "height": 98, "id": "r0", "index": 0, "kind": "personalChannel", "layoutWidth": 280, "leftInset": 14, "rightInset": 14,
             "loading": false, "preview": nil,
-            "status": ["peerId": "9007199254740993", "width": 20, "height": 20],
+            "nameMarks": ["emojiStatusId": "9007199254740993"],
             "subscribers": nil,
             "title": ["height": 16, "spans": [["text": "Channel A"]], "text": "Channel A", "width": 90],
         ]]
@@ -942,7 +946,7 @@ test "Personal channel composes lossless status keys from peerId across reuse an
             "cardY": 29, "date": nil, "header": ["height": 14, "spans": [["text": "PERSONAL CHANNEL"]], "text": "PERSONAL CHANNEL", "width": 140],
             "height": 98, "id": "r0", "index": 0, "kind": "personalChannel", "layoutWidth": 280, "leftInset": 14, "rightInset": 14,
             "loading": false, "preview": nil,
-            "status": ["peerId": "9007199254740999", "width": 20, "height": 20],
+            "nameMarks": ["emojiStatusId": "9007199254740999"],
             "subscribers": nil,
             "title": ["height": 16, "spans": [["text": "Channel B"]], "text": "Channel B", "width": 90],
         ]]
@@ -954,7 +958,7 @@ test "Personal channel composes lossless status keys from peerId across reuse an
             "cardY": 29, "date": nil, "header": ["height": 14, "spans": [["text": "PERSONAL CHANNEL"]], "text": "PERSONAL CHANNEL", "width": 140],
             "height": 98, "id": "r0", "index": 0, "kind": "personalChannel", "layoutWidth": 280, "leftInset": 14, "rightInset": 14,
             "loading": false, "preview": nil,
-            "status": nil,
+            "nameMarks": nil,
             "subscribers": nil,
             "title": ["height": 16, "spans": [["text": "Channel B"]], "text": "Channel B", "width": 90],
         ]]

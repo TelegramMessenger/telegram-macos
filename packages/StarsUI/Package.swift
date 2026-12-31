@@ -25,7 +25,6 @@ package = Package(
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
     ("ChatModeTypes", "../ChatModeTypes"),
-    ("InlineStickerLayer", "../InlineStickerLayer"),
     ("UniqueGiftBackground", "../UniqueGiftBackground"),
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramContext", "../TelegramContext"),

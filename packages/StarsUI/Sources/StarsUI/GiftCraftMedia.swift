@@ -119,7 +119,7 @@ public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
 
     public func models(_ call: LoomCall) {
         LoomScreens.present("stars.gift_model_builder", context: context, state: ["onlyCrafted": true], native: ["gift": StarGift.unique(gift)],
-                            source: call.ownerScreen?.loomView.map { .element("craft.viewModels", in: $0) } ?? .automatic, window: call.window(in: context))
+                            source: call.ownerScreen?.platformView.map { .element("craft.viewModels", in: $0) } ?? .automatic, window: call.window(in: context))
     }
 
     public func pick(_ slot: Int, _ ids: [String], _ demo: Bool, _ call: LoomCall) {
@@ -144,7 +144,7 @@ public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
             "gift": collection, "craftContext": craft, "excluded": excluded,
             "validate": validate, "select": select,
         ]) else { return }
-        LoomScreens.present(marketplace, for: window, source: call.ownerScreen?.loomView.map { .element("craft.slot\(slot)", in: $0) } ?? .automatic)
+        LoomScreens.present(marketplace, for: window, source: call.ownerScreen?.platformView.map { .element("craft.slot\(slot)", in: $0) } ?? .automatic)
     }
 
     private func state(_ owned: CraftGiftsContext.State?, _ attributes: [StarGift.UniqueGift.Attribute]?, _ collection: StarGift.Gift?) -> Value {
@@ -183,7 +183,7 @@ public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
             "pickFirst": .bool(pickFirst),
             "timeOffset": .int(Int(context.timestamp) - Int(Date().timeIntervalSince1970)),
             "glass": .bool(Platform.current.glass.enabled),
-            "defaultRibbon": ribbonColors(5924480),
+            "filter": giftColorFilter(),
         ])
     }
 
@@ -233,10 +233,6 @@ public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
         ])
     }
 
-    private func ribbonColors(_ edge: Int32) -> Value {
-        .list(collectibleRibbonHex(edge: edge).map(Value.string))
-    }
-
     private func backdropRecord(_ attribute: StarGift.UniqueGift.Attribute) -> Value? {
         guard case let .backdrop(name, id, innerColor, outerColor, patternColor, textColor, rarity) = attribute else { return nil }
         return .record([
@@ -245,9 +241,6 @@ public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
             "rarity": LoomAppDataAccountBackend.rarity(rarity),
             "center": colorValue(innerColor),
             "edge": colorValue(outerColor),
-            "shownCenter": shownColorValue(innerColor),
-            "shownEdge": shownColorValue(outerColor),
-            "ribbonColors": ribbonColors(outerColor),
             "pattern": colorValue(patternColor),
             "text": colorValue(textColor),
         ])
@@ -268,10 +261,6 @@ public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
 
     private func colorValue(_ color: Int32) -> Value {
         .int(Int(UInt32(bitPattern: color) & 0xffffff))
-    }
-
-    private func shownColorValue(_ color: Int32) -> Value {
-        .int(Int(theme.contentFilter.apply(rgb: UInt32(bitPattern: color) & 0xffffff)))
     }
 
     var images: LoomImageSource {

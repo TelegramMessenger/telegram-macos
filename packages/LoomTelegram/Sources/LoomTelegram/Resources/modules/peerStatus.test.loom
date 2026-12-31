@@ -85,8 +85,35 @@ test "the icon before the name is as wide as its picture" {
     expect(markWidth(["scam": true], true) == nil && markWidth(["scam": true], false) == 36)
 }
 
+test "author verification reserves the small leading badge width even with another peer mark" {
+    expect(nameBadge(["verified": true, "scam": true], true, false, true, false, true).width == 0)
+    expect(markWidth(["verificationIconId": "42", "scam": true], true)
+        == nameBadge(["verificationIconId": "42", "scam": true], true, false, true, false, true).width)
+    expect(markWidth(["verificationIconId": "42", "verified": true, "emojiStatusId": "7"], true)
+        == nameBadge(["verificationIconId": "42", "verified": true, "emojiStatusId": "7"], true, false, true, false, true).width)
+}
+
 test "each mark has its spoken word" {
     expect(spokenName("Paul", ["scam": true, "verified": true]) == "Paul, Scam" && spokenName("Paul", ["premium": true]) == "Paul")
     expect(spoken("scam") == "Scam" && spoken("fake") == "Fake" && spoken("verified") == "Verified")
     expect(spoken("emojiStatus") == "Emoji Status" && spoken("premium") == "Premium" && spoken("") == "")
+}
+
+test "name badges choose priority and spell the full emoji ID" {
+    expect(nameBadge(["verified": true, "premium": true, "emojiStatusId": "9007199254740995"], false, false, true, true, false).source == "frames:status.9007199254740995:once:count=2:end=first:tint")
+    expect(nameBadge(["verified": true, "emojiStatusId": "7"], false, false, true, true, false).icon == "icon.peerVerifiedActive")
+    expect(nameBadge(["verified": true, "emojiStatusId": "7"], false, false, true, true, false).width == 34)
+    expect(nameBadge(["scam": true, "fake": true, "verified": true, "emojiStatusId": "7"], false, false, true, false, false).source == "")
+    expect(nameBadge(["scam": true, "fake": true, "verified": true], false, false, true, false, false).label == "Scam")
+    expect(nameBadge(["verificationIconId": "8", "emojiStatusId": "7"], true, false, true, false, true).source == "frames:status.8:still:tint")
+}
+
+test "the loaded badge stays over the pending frame until the new source loads" {
+    expect(nameBadgeImages(["source": "next", "frameId": "next@20"], ["source": "old", "frameId": "old@20"]) == [["source": "next", "frameId": "next@20"], ["source": "old", "frameId": "old@20"]])
+    expect(nameBadgeImages(["source": "next", "frameId": "next@20"], ["source": "next", "frameId": "next@20"]) == [["source": "next", "frameId": "next@20"]])
+    expect(nameBadgeImages(["source": "next", "frameId": "next@20"], ["source": "next", "frameId": "next@16"]) == [["source": "next", "frameId": "next@20"], ["source": "next", "frameId": "next@16"]])
+    expect(nameBadgeImages(["source": "next", "frameId": "next@20"], nil) == [["source": "next", "frameId": "next@20"]])
+    expect(nameBadgeImages(["source": ""], ["source": "old", "frameId": "old@20"]) == [])
+    expect(nameBadge(["emojiStatusId": "2", "emojiStatusGiftColor": 3162192], false, true, false, true, false).gift == "listSelectionText")
+    expect(nameBadge(["emojiStatusId": "2"], false, true, false, true, false).source == "frames:status.2:loop:tint")
 }

@@ -71,8 +71,9 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomGiftStic
               let media = message.media.first as? TelegramMediaAction, isActionCard(media.action),
               ChatCompactRowHelpers.admitsServiceCard(message),
               !interaction.isLogInteraction, interaction.mode.customChatContents == nil else { return nil }
-        if let status = ChatServicePresentation.suggestedPost(media.action, in: message, accountPeerId: interaction.interactionContext.peerId) {
-            return ChatCompactActionCardItem(size, entry: entry, interaction: interaction, presentation: presentation, message: message, content: .suggestedPost(status),
+        if let content = ChatServicePresentation.suggestedPost(media.action, in: message, accountPeerId: interaction.interactionContext.peerId).map(Content.suggestedPost)
+            ?? offer(media.action, message: message, context: interaction.interactionContext) {
+            return ChatCompactActionCardItem(size, entry: entry, interaction: interaction, presentation: presentation, message: message, content: content,
                                              pillText: nil, channelCommentButton: channelCommentButton)
         }
         let text = ChatTextComposer()
@@ -87,8 +88,6 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomGiftStic
             content = .setTheme(data)
         } else if let data = service.communityChangedData, let peer = message.peers[data.communityId] {
             content = .community(data, peer: peer)
-        } else if let data = offer(media.action, message: message, context: interaction.interactionContext) {
-            content = data
         } else if service.sharingRequest != nil {
             content = .sharing
         } else {

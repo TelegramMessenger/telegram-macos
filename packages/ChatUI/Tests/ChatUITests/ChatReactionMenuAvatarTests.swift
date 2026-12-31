@@ -35,15 +35,15 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(done(), description)
     }
 
-    func testPeerRowsHostTheirNameMarkAsALoomLayer() throws {
+    func testPeerRowsDrawTheirNameMarkWithLoom() throws {
         applyMacEnglishStrings()
         let context = try sharedCardAccount()
         let verified = makeChatTestUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(116059)), firstName: "Verified", flags: [.isVerified])
         let item = ChatPeerMenuItem(verified, context: context, message: nil) {}
         let mark = try XCTUnwrap(item.rowFields["nameMark"] as? [String: Any])
-        let artwork = try XCTUnwrap(mark["layer"] as? LoomMenuLayerAccessory)
-        XCTAssertEqual((mark["label"] as? Value)?.text, PremiumStatusControl.accessibilityLabel(verified, left: false))
-        XCTAssertTrue((item.rowFields["nameMark"] as? [String: Any])?["layer"] as? LoomMenuLayerAccessory === artwork)
+        XCTAssertEqual((mark["icon"] as? Value)?.text, "icon.peerVerified")
+        XCTAssertEqual((mark["label"] as? Value)?.text, "Verified")
+        XCTAssertNil(mark["layer"])
         let own = ChatPeerMenuItem(makeChatTestUser(id: context.peerId, firstName: "Current Peer", flags: [.isVerified]), context: context, message: nil) {}
         XCTAssertNil(own.rowFields["nameMark"])
     }

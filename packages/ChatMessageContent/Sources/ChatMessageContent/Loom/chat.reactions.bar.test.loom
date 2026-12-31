@@ -163,12 +163,14 @@ test "reactions outside the viewport get their media once they scroll into view 
 
 test "reactions that scroll into view play their appear animation" {
     scenario("scroll")
+    set(items: slice(items, 0, 8) + [[...items[8], "animated": true, "frameKey": "sprite"],
+        [...items[9], "animated": true, "frameKey": "sprite"]])
     handle("appear")
     expect(count(state("seen")) == 8)
-    expectEvent("play", count: 0)
+    expect(playback.c7001 == nil && playback.c7002 == nil)
     scroll(to: 80, id: "strip")
-    expectEvent("play", count: 2)
-    expectEvent("play", args: ["c7002"])
+    expect(artworkSource(itemOf("c7001")) == "frames:sprite:once:end=last:play=1:keep:rate=60")
+    expect(artworkSource(itemOf("c7002")) == "frames:sprite:once:end=last:play=1:keep:rate=60")
 }
 
 test "edge fades follow the scroll position" {
@@ -322,10 +324,61 @@ test "compact hover enlarges the icon without moving the cells and respects redu
 }
 
 test "story reactions stay visible until each image loads" {
-    set(bubble: false, items: [["key": "b👍", "emoji": "👍"], ["key": "c42", "custom": true, "alt": "🔥"]])
+    set(bubble: false, items: [["key": "b👍", "emoji": "👍", "frameKey": "thumb"], ["key": "c42", "custom": true, "alt": "🔥", "frameKey": "custom"]])
     expect(element("fallback-b👍").exists && element("fallback-c42").exists)
     handle("artworkLoaded", args: ["b👍"])
     expect(!element("fallback-b👍").exists && element("fallback-c42").exists)
     expect(element("media-0").exists && element("media-1").exists)
+    expect(element("reaction-frame-b👍").exists && element("reaction-frame-c42").exists)
     expectEvent("add", count: 0)
+}
+
+test "the same artwork survives the change from appearance to selection and honours motion settings" {
+    set(items: [["key": "b1", "emoji": "👍", "animated": true, "frameKey": "builtin"],
+        ["key": "c42", "custom": true, "alt": "🔥", "animated": true, "frameKey": "custom", "ink": "accent"],
+        ["key": "c43", "custom": true, "selected": true, "frameKey": "still"]])
+    handle("appear")
+    expect(artworkSource(items[0]) == "frames:builtin:once:end=last:play=1:keep:rate=60")
+    expect(artworkSource(items[1]) == "frames:custom:once:end=last:play=1:keep:rate=60:tint")
+    expect(artworkSource(items[2]) == "frames:still:still:keep:rate=60")
+    expect(artworkFrame(items[2]) == [6, 5, 25, 24])
+    expect(element("fallback-c43").exists && element("reaction-frame-c43").exists)
+    handle("artworkLoaded", args: ["b1"])
+    handle("pointer", args: ["b1", true])
+    expect(playback.b1.run == 1)
+    handle("artworkEnded", args: ["b1"])
+    handle("pointer", args: ["b1", true])
+    expect(artworkSource(items[0]) == "frames:builtin:once:end=first:play=2:keep:rate=60")
+    set(reducedMotion: true)
+    expect(artworkSource(items[0]) == "frames:builtin:still:keep:rate=60")
+    set(reducedMotion: false, liteEmoji: true)
+    expect(artworkSource(items[1]) == "frames:custom:still:keep:rate=60:tint")
+}
+
+test "appearance waits for the menu geometry and runs once when it becomes visible" {
+    set(size: [0, 0], reveal: true, items: [["key": "b1", "animated": true, "frameKey": "builtin"]])
+    handle("appear")
+    expect(count(seen) == 0 && playback.b1 == nil)
+
+    set(size: [340, 60])
+    expect(seen == ["b1"] && shown == ["b1"])
+    expect(artworkSource(items[0]) == "frames:builtin:once:end=last:play=1:keep:rate=60")
+
+    handle("artworkEnded", args: ["b1"])
+    set(size: [0, 0])
+    set(size: [360, 60])
+    expect(playback.b1.run == 1 && playback.b1.playing == false)
+}
+
+test "expansion carries only ready artwork from visible reactions and leaves Stars in the strip" {
+    scenario("scroll")
+    handle("appear")
+    handle("artworkLoaded", args: ["stars"])
+    handle("artworkLoaded", args: ["b1"])
+    handle("artworkLoaded", args: ["c7002"])
+    handle("collectFrames")
+    expect(carryKeys == ["b1"])
+    scroll(to: 80, id: "strip")
+    handle("collectFrames")
+    expect(carryKeys == ["c7002"])
 }
