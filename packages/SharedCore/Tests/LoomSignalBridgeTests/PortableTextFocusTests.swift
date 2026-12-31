@@ -19,18 +19,16 @@ final class PortableTextFocusTests: XCTestCase {
         return (editor, view)
     }
 
-    private final class Rules: PlatformTextEditorHost {}
-
     private final class System: DesktopAccessibility {
         var caret: TimeInterval?
         override var caretBlinkInterval: TimeInterval? { caret }
     }
 
     func testTheCaretTakesTheSpeedOfTheSystemAtEachFocusAndEachReturnToTheProgram() {
-        let previous = Platform.current, system = System(source: StandInAccessibility()), input = LoomPortableInput.shared, rules = Rules()
+        let previous = Platform.current, system = System(source: StandInAccessibility()), input = LoomPortableInput.shared
         Platform.install(Platform.headless(accessibility: system))
         defer { Platform.install(previous) }
-        let window = PortableWindow(size: CGSize(width: 200, height: 100)), editor = PortableTextEditor(size: CGSize(width: 200, height: 40), attributes: [:], rules: rules)
+        let window = PortableWindow(size: CGSize(width: 200, height: 100)), editor = PortableTextEditor(size: CGSize(width: 200, height: 40), attributes: [:], rules: .none)
         editor.view.frame = CGRect(x: 0, y: 0, width: 200, height: 40)
         window.root.addSubview(editor.view)
         window.isKeyWindow = true

@@ -7,6 +7,9 @@ import subprocess
 import sys
 import tempfile
 
+if len(sys.argv) != 5:
+    sys.stderr.write("usage: sharedcore-relink.py <build log> <app> <dSYM directory> <list directory>\n")
+    sys.exit(2)
 log_path, app, dsym_dir, list_dir = sys.argv[1:5]
 framework = os.path.join(app, "Contents/Frameworks/SharedCore.framework/Versions/A/SharedCore")
 header = re.compile(r"^Ld (\S+/SharedCore-product-t\.build/Objects-normal/(\w+)/Binary/SharedCore) normal(?: (\w+))? ")
@@ -26,8 +29,12 @@ def option_value(arguments, option):
     return values[0]
 
 
-with open(log_path, errors="replace") as log:
-    lines = log.read().split("\n")
+try:
+    with open(log_path, errors="replace") as log:
+        lines = log.read().split("\n")
+except OSError as error:
+    sys.stderr.write(f"sharedcore-relink.py: {log_path}: {error.strerror}\n")
+    sys.exit(2)
 
 links = {}
 for index, line in enumerate(lines):

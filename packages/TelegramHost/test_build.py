@@ -18,6 +18,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build
+import mac
 import requirements
 import stamp
 from linked import LinkedSources
@@ -1184,10 +1185,15 @@ class BuildTests(unittest.TestCase):
             if command[0] == "cargo" and not self.built:
                 self.built.append("cargo")
 
+        def build_app(*_, **__):
+            program = self.output / build.PROGRAM("Telegram")
+            self.write(program, "app")
+            program.chmod(0o755)
+
         with patch.dict(os.environ), patch.object(sys, "argv", arguments), contextlib.redirect_stdout(io.StringIO()), \
                 patch.multiple(build, run=cargo_outputs(self.ready.parent, run), call_engine=lambda *_: self.root / "calls", LIBRARY=self.root / "lib",
                                app_information=lambda *_: {"SOURCE": "DEBUG"}, windows_resource=lambda *_: "resource",
-                               build_app=lambda *_, **__: self.write(self.output / build.PROGRAM("Telegram"), "app"),
+                               build_app=build_app,
                                build_webkit=Mock(), copy_plane=Mock(), copy_data=Mock(), files=lambda *_: [],
                                inputs=lambda *_: "same", native_builds=lambda _: []):
             build.main()
@@ -1314,6 +1320,7 @@ class BuildTests(unittest.TestCase):
                 seen.append((step, (os.environ | options).get("LOOM_HOST_LIBRARY")))
                 if step == "build":
                     self.assertEqual(command.count("--disable-build-manifest-caching"), 1)
+                    self.assertFalse((self.root / "shared/bin/loom-app-host.exe").exists())
             return run(*command, **options)
 
         selected = self.ready.parent.as_posix()
@@ -1329,6 +1336,21 @@ class BuildTests(unittest.TestCase):
             os.environ["LOOM_HOST_LIBRARY"] = "other"
             self.assertEqual(self.build_program("--only-app"), ["cargo"])
             self.assertEqual(seen, [("describe", selected)])
+            archive = self.ready.parent / "loom_gpui.dll.lib"
+            previous = archive.stat()
+            archive.write_bytes(b"next")
+            os.utime(archive, ns=(previous.st_atime_ns, previous.st_mtime_ns))
+            with patch.object(build, "window_library", return_value=self.ready.parent):
+                with self.assertRaisesRegex(SystemExit, "--only-app.*window library"):
+                    self.build_program("--only-app")
+                self.assertFalse(last.exists())
+                self.assertEqual(self.build_program(), ["cargo", name])
+                self.assertEqual(self.build_program(), [])
+                archive.write_bytes(b"late")
+                last.unlink()
+                with self.assertRaisesRegex(SystemExit, "--only-app.*window library"):
+                    self.build_program("--only-app")
+                self.assertEqual(self.build_program(), ["cargo", name])
             last.unlink()
             moved = self.root / "new target/release"
             self.write(moved / "loom_gpui.dll.lib", "gpui")
@@ -2214,6 +2236,32 @@ class ResourceStagingTests(unittest.TestCase):
                 copy.assert_called_once_with(engine, target)
             self.assertEqual(target.read_bytes(), b"edit")
 
+    def test_windows_only_recopies_changed_resource_files(self):
+        source = self.checkout("checkout", "original") / "Resources/data"
+        flat = source / "PhoneCountries.txt"
+        folder = source / "countries"
+        nested = folder / "flag.png"
+        extra = self.output / folder.name / "custom.png"
+        with patch.multiple(build, SYSTEM="Windows", files=lambda *_: [flat, folder]):
+            build.place_resources(None, None, self.output)
+            extra.write_bytes(b"keep")
+            with patch.object(shutil, "copy2", wraps=shutil.copy2) as copy:
+                build.place_resources(None, None, self.output)
+                copy.assert_not_called()
+                for file in (flat, nested):
+                    target = self.output / file.relative_to(source)
+                    before = file.stat()
+                    file.write_bytes(b"modified")
+                    os.utime(file, ns=(before.st_atime_ns, before.st_mtime_ns))
+                    build.place_resources(None, None, self.output)
+                    copy.assert_called_once_with(file, target)
+                    self.assertEqual(target.read_bytes(), b"modified")
+                    copy.reset_mock()
+                (self.output / folder.name / nested.name).unlink()
+                build.place_resources(None, None, self.output)
+                copy.assert_called_once_with(nested, self.output / folder.name / nested.name)
+            self.assertEqual(extra.read_bytes(), b"keep")
+
     def test_windows_resource_copies_keep_their_existing_behavior(self):
         current = self.checkout("checkout", "source")
         with patch.object(build, "SYSTEM", "Windows"):
@@ -2335,6 +2383,21 @@ WINDOWS_FFMPEG_FILES = (
     *(f"include/lib{name}/{name}.h" for name in ("avformat", "avcodec", "swresample", "avutil")),
     *(f"lib/{name}.lib" for name in ("avformat", "avcodec", "swresample", "avutil", "vpx", "dav1d", "opus", "openh264")),
 )
+
+
+@unittest.skipIf(build.SYSTEM == "Windows", "the app of a Mac has links")
+class MacTests(unittest.TestCase):
+    def test_the_tests_run_beside_the_program_in_its_app(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(mac.subprocess, "check_output", return_value="/xcode/xctest\n"):
+            output = Path(folder)
+            programs = output / "Telegram gpui.app/Contents/MacOS"
+            programs.mkdir(parents=True)
+            bundles = [output / "DeviceNameTests.xctest", output / "TelegramTests.xctest"]
+            for bundle in bundles:
+                bundle.mkdir()
+            commands = mac.tests(output / "Telegram gpui.app", output)
+            self.assertEqual(commands, [(programs / "xctest", bundle) for bundle in bundles])
+            self.assertEqual((programs / "xctest").readlink(), Path("/xcode/xctest"))
 
 
 class CallPreflightTests(unittest.TestCase):
@@ -2623,7 +2686,7 @@ class FfmpegPreflightTests(unittest.TestCase):
     def preflight_probe(self, command, *, capture_output, **options):
         if command[:2] == [self.which("swift"), "build"]:
             self.assertEqual(command[-2:], ["-Xswiftc", "-use-ld=lld"])
-            self.assertEqual(options, {"stdin": subprocess.DEVNULL, "text": True})
+            self.assertEqual(options, {"stdin": subprocess.DEVNULL, "text": True, "timeout": 120})
         else:
             self.assertEqual(command[:2], ["pkg-config", "--exists"])
         return subprocess.CompletedProcess(command, 0, "", "")
@@ -3004,6 +3067,29 @@ class ChannelTests(unittest.TestCase):
                 self.assertEqual(run(), [program])
                 self.assertEqual(program.read_bytes(), b"end")
 
+                cargo = build.run
+
+                def replace_import(*command, **kwargs):
+                    result = cargo(*command, **kwargs)
+                    if command[:2] == ("cargo", "rustc"):
+                        library = folder / "loom_gpui.dll.lib"
+                        previous = library.stat()
+                        library.write_bytes(b"next")
+                        os.utime(library, ns=(previous.st_atime_ns, previous.st_mtime_ns))
+                    return result
+
+                self.assertEqual(run("--test"), [tests])
+                with patch.object(build, "run", replace_import):
+                    self.assertEqual(run(), [program])
+                    self.assertEqual(run(), [])
+                    self.assertEqual(run("--test"), [tests])
+                    self.assertEqual(run("--test"), [])
+
+                    with patch.object(build, "build_app", side_effect=lambda *a, **k: (folder / "loom_gpui.lib").write_bytes(b"race")):
+                        run()
+                    self.assertFalse((scratch / "last-build.json").exists())
+                    self.assertEqual(run(), [program])
+
     def app_build(self, system, configuration):
         arguments = ["build.py", "--engine", "engine", "--unchecked", "--configuration", configuration]
         scripts = []
@@ -3012,8 +3098,9 @@ class ChannelTests(unittest.TestCase):
             scripts.append(script)
             return True
 
-        with tempfile.TemporaryDirectory() as temporary, patch.dict(os.environ), patch.object(sys, "argv", arguments + ["--scratch", temporary]), patch.object(shutil, "copyfile"), \
-                patch.multiple(build, SYSTEM=system, GRAMMARS=Path(__file__), call_engine=lambda *_: build.CALL_ENGINE, rust_library=library, bash=library,
+        with tempfile.TemporaryDirectory() as temporary, patch.dict(os.environ), patch.object(sys, "argv", arguments + ["--scratch", temporary]), \
+                patch.multiple(build, SYSTEM=system, GRAMMARS=Path(__file__), **window_fixture(Path(temporary)),
+                               call_engine=lambda *_: build.CALL_ENGINE, rust_library=library, bash=library,
                                windows_resource=lambda *_: "Telegram.res", short_folder=lambda _: contextlib.nullcontext([]),
                                products=lambda *_, **__: Path(temporary)), \
                 patch.object(build, "inputs", return_value=None), patch.object(build, "run", cargo_outputs(Path(temporary))), \
@@ -3051,6 +3138,7 @@ class RecordTests(unittest.TestCase):
             source.write_text("one")
             for file in (source, product):
                 product.write_text("made")
+                product.chmod(0o755)
                 build.unchanged.finish(record, build.unchanged.inputs([source.parent], [product.parent]), [product.parent], product)
                 self.assertEqual(build.unchanged.program(record, build.unchanged.inputs([source.parent], [product.parent])), str(product))
                 file.write_text("another")
@@ -3162,7 +3250,7 @@ class UnchangedTests(unittest.TestCase):
         if command[:2] == ("swift", "build"):
             self.builds += 1
             self.during()
-            self.write(self.output / "Telegram", self.source.read_text())
+            self.write(self.output / "Telegram", self.source.read_text()).chmod(0o755)
             for made in ("core-xprojects/ffmpeg/build/libavcodec.a", "packages/Loom/target/release/libloom_gpui.so", "skins/OfficialSkins/default.tgskin"):
                 self.write(self.tree / made)
 

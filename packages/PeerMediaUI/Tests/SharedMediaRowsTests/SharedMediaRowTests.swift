@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 import MessageTypes
 @testable import SharedMediaRows
 import TelegramCore

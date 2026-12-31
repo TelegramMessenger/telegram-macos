@@ -1,7 +1,7 @@
 import ChatCore
 import Foundation
 import PlatformServices
-import InlineStickerLayer
+import InlineText
 import LoomUI
 import ChatModeTypes
 import InputDataUI

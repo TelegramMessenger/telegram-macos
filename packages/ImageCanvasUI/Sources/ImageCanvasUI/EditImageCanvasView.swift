@@ -240,7 +240,7 @@ struct EditImageCanvasSelection {
 final class EditImageCanvasTextEditor: PlatformTextEditorHost {
     private(set) lazy var input: PlatformTextEditor = {
         guard let editors = Platform.textEditors else { preconditionFailure("Missing platform text editor") }
-        return editors.makeEditor(size: CGSize(width: 100, height: CGFloat.greatestFiniteMagnitude), attributes: [:], rules: self)
+        return editors.makeEditor(size: CGSize(width: 100, height: CGFloat.greatestFiniteMagnitude), attributes: [:], rules: .none)
     }()
     var responder: LoomFocusTarget? { input.surface as? LoomFocusTarget }
     var attributesKey: EditImageCanvasEntity.Text?
@@ -403,24 +403,22 @@ final class EditImageCanvasArea {
 
     private func applyEditor(_ editor: EditImageCanvasTextEditor, entity: EditImageCanvasEntity, text: EditImageCanvasEntity.Text, resetString: Bool) {
         let input = editor.input, content = input.layout
-        let unit = EditImageCanvasMetrics.unit(entity.referenceSize)
         let layout = drawView.cache.layout(for: entity.id, text: text, referenceSize: entity.referenceSize)
         let placement = layout.placement(in: size, scale: viewScale * entity.scale, locked: resetString ? nil : editorScale)
         editorScale = placement.dimension("scale")
-        let k = editorScale
         var key = text
         key.string = ""
         if resetString || editor.attributesKey != key {
             editor.attributesKey = key
             var paragraph = PlatformParagraph()
             paragraph.alignment = text.alignment.platformAlignment
-            var attributes: [NSAttributedString.Key: Any] = [.font: text.font.font(size: layout.metrics.dimension("size") * k),
+            var attributes: [NSAttributedString.Key: Any] = [.font: text.font.font(size: placement.dimension("size")),
                 .foregroundColor: layout.color.ink, .paragraphStyle: paragraph.attribute]
-            if case let .record(shade) = layout.metrics["shade"] {
+            if case let .record(shade) = placement["shade"] {
                 attributes[PlatformTextShadow.key] = PlatformTextShadow(color: PlatformColor.black.withAlphaComponent(shade.dimension("alpha")),
-                    offset: CGSize(width: 0, height: -shade.dimension("y") * k), blur: shade.dimension("blur") * k).attribute
+                    offset: CGSize(width: 0, height: shade.dimension("y")), blur: shade.dimension("blur")).attribute
             }
-            content.linePadding = layout.metrics.dimension("padding") * k
+            content.linePadding = placement.dimension("padding")
             input.caretColor = layout.metrics.layoutName("cursor") == "accent" ? nightAccentPalette.accent : .white
             input.defaultAttributes = attributes
             if resetString {
@@ -436,7 +434,7 @@ final class EditImageCanvasArea {
         content.size = CGSize(width: rect.width, height: CGFloat.greatestFiniteMagnitude)
         input.surface.frame = hostRect(rect)
         caption?.layer.removeFromSuperlayer()
-        caption = EditImageCanvasTextLayout.caption(text, fragments: EditImageCanvasTextLayout.lineFragments(content.lineFragments), size: rect.size, unit: unit * k, scale: System.backingScale)
+        caption = EditImageCanvasTextLayout.caption(text, fragments: EditImageCanvasTextLayout.lineFragments(content.lineFragments), size: rect.size, unit: placement.dimension("unit"), scale: System.backingScale)
         if let layer = caption?.layer {
             layer.position = rect.origin
             (captions.nativeContent as? LoomPlatformLayer)?.addSublayer(layer)
@@ -577,19 +575,19 @@ final class EditImageCanvasArea {
         case let .move(id, start, original, _):
             let delta = CGPoint(x: point.x - start.x, y: point.y - start.y)
             if !didDrag && hypot(delta.x, delta.y) < 2 { return }
-            if !didDrag {
-                didDrag = true
-                session.beginGestureEdit()
-            }
+            beginEdit(\.didDrag)
             moveEntity(id: id, original: original, delta: delta)
         case let .handle(id, handle, start, original):
             let delta = CGPoint(x: point.x - start.x, y: point.y - start.y)
-            if !didDrag {
-                didDrag = true
-                session.beginGestureEdit()
-            }
+            beginEdit(\.didDrag)
             dragHandle(id: id, handle: handle, original: original, start: start, point: point, delta: delta)
         }
+    }
+
+    private func beginEdit(_ isEdited: ReferenceWritableKeyPath<EditImageCanvasArea, Bool>) {
+        if self[keyPath: isEdited] { return }
+        self[keyPath: isEdited] = true
+        session?.beginGestureEdit()
     }
 
     private func moveEntity(id: Int64, original: EditImageCanvasEntity, delta: CGPoint) {
@@ -754,10 +752,7 @@ final class EditImageCanvasArea {
         }
         let factor = 1.0 + magnification
         if let entity = state.selectedEntity, !entity.isVector {
-            if !gestureUndoPushed {
-                gestureUndoPushed = true
-                session.beginGestureEdit()
-            }
+            beginEdit(\.gestureUndoPushed)
             let minimum = CanvasManipulation.minimumSide(imageSize)
             session.updateState(false, { state in
                 state.updateEntity(entity.id, { entity in
@@ -784,10 +779,7 @@ final class EditImageCanvasArea {
         defer {
             if ended { gestureUndoPushed = false }
         }
-        if !gestureUndoPushed {
-            gestureUndoPushed = true
-            session.beginGestureEdit()
-        }
+        beginEdit(\.gestureUndoPushed)
         let delta = -degrees * .pi / 180.0
         session.updateState(false, { state in
             state.updateEntity(entity.id, { entity in
@@ -801,16 +793,6 @@ final class EditImageCanvasArea {
         viewport.scroll(dx, dy)
         layoutContent()
         if selectedEntity != nil { session?.publishState() }
-    }
-
-    func drop(pasteboard name: String) {
-        let pasteboard = Platform.current.pasteboard(named: name)
-        guard isolatedImagePasteboardHasImage(pasteboard) else { return }
-        isolatedImage(pasteboard: pasteboard) { [weak self] image in
-            guard let self, self.window != nil,
-                  let image else { return }
-            self.session?.addSticker(image)
-        }
     }
 
     func makeSnapshot(image: LoomPixelImage, state: EditImageCanvasState) -> LoomPixelImage? {

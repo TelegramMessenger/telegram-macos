@@ -5,16 +5,12 @@ import SwiftSignalKit
 import TelegramContext
 import LocalAnimations
 
-final class AIChatListRowItem: ChatListRowItem {
+final class AIChatListRowItem: ChatListRowItem, ChatListCustomMenuRow {
     let aiChat: ChatListAIChatItem
 
     init(_ initialSize: NSSize, context: any AccountContextProtocol, stableId: UIChatListEntryId, item: ChatListAIChatItem, appearMode: PeerListState.AppearMode, hideContent: Bool) {
         self.aiChat = item
         super.init(initialSize, context: context, stableId: stableId, mode: .chat, messages: AIChatListRowItem.previewMessages(item), index: nil, readState: AIChatListRowItem.readState(item), pinnedType: .none, renderedPeer: EngineRenderedPeer(peer: item.peer), appearMode: appearMode, hideContent: hideContent)
-    }
-
-    override var hasCustomMenu: Bool {
-        return true
     }
 
     override var isPinned: Bool {

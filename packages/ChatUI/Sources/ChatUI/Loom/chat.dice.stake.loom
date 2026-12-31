@@ -148,7 +148,7 @@ FillScreen(bottom: 0) {
                 if sticker != nil && faceKeys[sticker] != nil {
                     Media("frames:" + faceKeys[sticker] + ":once:end=last").frame(width: 100, height: 100).id("sticker")
                 } else {
-                    Media("lottie:dice_roll:once").frame(width: 100, height: 100).id("sticker")
+                    Media("frames:app.dice_roll:once").frame(width: 100, height: 100).id("sticker")
                 }
                 Spacer().frame(height: 10)
                 HStack(spacing: 5) {

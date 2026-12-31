@@ -7,7 +7,6 @@ import FoundationNetworking
 import PlatformServices
 import SwiftSignalKit
 import TelegramContext
-import Strings
 
 private let faviconCache = MemoryCache<String, LoomPixelImage>(maximumCount: 256)
 

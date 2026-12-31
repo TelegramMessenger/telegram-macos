@@ -11,7 +11,7 @@ func addedFeedPlan(feed) =
     !feed.resolved ? ["kind": "hidden"] :
     feed.loadingInitial ? ["kind": "skeleton"] :
     feed.failed ? newsFeedFailure("retryAdded") :
-    feed.sidebar ? ["kind": "message", "text": l10n("News.Controller.NoChannelPosts"), "illustration": "lottie:duck_empty:once:plain", "inset": 10, "minimum": 220] :
+    feed.sidebar ? ["kind": "message", "text": l10n("News.Controller.NoChannelPosts"), "illustration": "frames:app.duck_empty:once", "inset": 10, "minimum": 220] :
     newsFeedMessage(l10n("News.Controller.ChannelsEmpty"), nil, nil)
 
 func forYouFeedPlan(feed) =

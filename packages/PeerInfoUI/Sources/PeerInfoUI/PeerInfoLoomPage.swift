@@ -407,13 +407,13 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         window?.backingScaleFactor ?? System.backingScale
     }
 
-    private func placeHeaderIdentity(top: CGFloat, centerX: CGFloat, nameTop: CGFloat? = nil, nav: CGRect? = nil, availableWidth: CGFloat? = nil, colored: Bool = false, media: ProfileMediaSubtitle? = nil, fadeSubtitle: Bool = false, animateSubtitle: Bool = false, captureSelection: () -> LoomPixelImage? = { nil }) -> (record: Value, pinned: Bool) {
+    private func placeHeaderIdentity(top: CGFloat, centerX: CGFloat, nameTop: CGFloat? = nil, nav: CGRect? = nil, availableWidth: CGFloat? = nil, titleX: CGFloat? = nil, colored: Bool = false, media: ProfileMediaSubtitle? = nil, fadeSubtitle: Bool = false, animateSubtitle: Bool = false, captureSelection: () -> LoomPixelImage? = { nil }) -> (record: Value, pinned: Bool) {
         guard let pageClient = screen?.loomView else { return (.null, false) }
         func num(_ x: CGFloat?) -> Value { x.map { .double(Double($0)) } ?? .null }
         let input: LoomRecord = [
             "top": num(top), "cx": num(centerX), "nameTop": num(nameTop), "scale": num(headerBackingScale),
             "nav": nav.map { .record(["y": num($0.minY), "w": num($0.width), "h": num($0.height)]) } ?? .null,
-            "availableWidth": num(availableWidth), "colored": .bool(colored),
+            "availableWidth": num(availableWidth), "titleX": num(titleX), "colored": .bool(colored),
             "media": media.map { .record(["text": .string($0.text), "size": num($0.size), "tab": $0.tabId.map { .int(Int($0)) } ?? .null, "index": $0.tabIndex.map { .int($0) } ?? .null]) } ?? .null,
             "animate": .bool(animateSubtitle), "fades": .bool(fadeSubtitle), "now": .double(PlatformClock.now),
         ]
@@ -440,12 +440,12 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         publishState("inlineHeaderIdentity", value, retaining: \.inlineHeaderIdentityRow)
     }
 
-    func placePinnedHeaderIdentity(_ item: HostedRowItem, top: CGFloat, navigation: CGRect, availableWidth: CGFloat,
+    func placePinnedHeaderIdentity(_ item: HostedRowItem, top: CGFloat, navigation: CGRect, availableWidth: CGFloat, titleX: CGFloat?,
                                    colored: Bool, visible: Bool, mediaSubtitle: ProfileMediaSubtitle?, fadeSubtitle: Bool, animateSubtitle: Bool) -> Bool {
         guard items.first === item else { return false }
         setInlineHeaderIdentity(.null)
         let result = placeHeaderIdentity(top: top, centerX: bounds.midX, nav: navigation,
-                                         availableWidth: availableWidth, colored: colored, media: mediaSubtitle,
+                                         availableWidth: availableWidth, titleX: titleX, colored: colored, media: mediaSubtitle,
                                          fadeSubtitle: fadeSubtitle, animateSubtitle: animateSubtitle) { [weak self] in
             self?.selectedHeaderSubtitleSnapshot()
         }

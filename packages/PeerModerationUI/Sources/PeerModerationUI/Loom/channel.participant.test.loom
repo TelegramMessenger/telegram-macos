@@ -75,3 +75,37 @@ test "a typed member tag counts as unsaved until it is put back" {
     handle("input", args: ["tag_input", initialTag])
     expect(!hasDraft())
 }
+
+test "a tag without an answer can be saved again after 30 seconds and stays typed" {
+    scenario("silentSave")
+    handle("input", args: ["tag_input", "Lead"])
+    handle("primary")
+    advance(29999)
+    expect(button.loading == true)
+    advance(1)
+    expect(button.loading == false && tagInput == "Lead")
+    expectCall("ui.toast", args: ["Please check your internet connection and try again."], count: 1)
+    expectCall("ui.done", count: 0)
+    advance(15000)
+    expectCall("ui.done", count: 1)
+}
+
+test "a refusal that comes after the timeout says nothing more" {
+    scenario("lateRefusal")
+    handle("input", args: ["tag_input", "Lead"])
+    handle("primary")
+    advance(45000)
+    expectCall("ui.toast", count: 1)
+}
+
+test "a late success of an older request does not close the page over a newer one" {
+    scenario("silentSave")
+    handle("input", args: ["tag_input", "Lead"])
+    handle("primary")
+    advance(30000)
+    handle("input", args: ["tag_input", "Chief"])
+    handle("primary")
+    advance(15000)
+    expectCall("ui.done", count: 0)
+    expect(button.loading == true)
+}

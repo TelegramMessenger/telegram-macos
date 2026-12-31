@@ -185,7 +185,7 @@ func presentCreateSticker(context: any AccountContextProtocol, chatInteraction: 
         _ = myPacks.swap(sets.map { $0.0 })
     })
 
-    EntertainmentAppActions.makeStickerImageObserved(context, context.window, analyticsContext: analyticsContext, journey: journey, doneMenu: { image, close in
+    AppActions.perform(.entertainmentMakeStickerImage, context, (context.window, analyticsContext, journey, { image, close in
         let available = myPacks.with { $0 }
         let sets: [Value] = available.enumerated().map { index, info in
             .record([
@@ -243,7 +243,7 @@ func presentCreateSticker(context: any AccountContextProtocol, chatInteraction: 
                 break
             }
         }
-    }, completion: { _ in })
+    }, { _ in }))
 }
 
 func showExistingStickerPicker(context: any AccountContextProtocol, control: LoomPresentationHost, analyticsContext: AnalyticsContext, journey: AnalyticsStickerJourney? = nil, picked: @escaping (TelegramMediaFile) -> Void) {
@@ -494,9 +494,9 @@ public final class StickerSetMedia: LoomBoundLibrary, LoomAppDataHost {
             guard let anchor = (call.origin as? LoomView)?.popoverAnchor(id: "addSticker") else { return }
             showExistingStickerPicker(context: context, control: anchor, analyticsContext: analytics, journey: journey) { submit(importSticker(existing: $0)) }
         } else {
-            EntertainmentAppActions.makeStickerImageObserved(context, call.ownerScreen?.window ?? context.window, analyticsContext: analytics, journey: journey, doneMenu: nil) {
+            AppActions.perform(.entertainmentMakeStickerImage, context, (call.ownerScreen?.window ?? context.window, analytics, journey, nil, {
                 submit(importSticker($0, emojis: emojis))
-            }
+            }))
         }
     }
 }

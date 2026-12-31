@@ -38,11 +38,6 @@ final class GalleryInteractionPolicy {
         return (Self.frame(layout["available"]), host.measuredFromBottom(Self.frame(layout["presentation"])), mediaSize)
     }
 
-    func liveBadgeOrigin(frame: CGRect, size: CGSize, in host: PlatformHost) -> CGPoint {
-        guard case let .record(origin) = decide("pagerLiveBadge", Self.frameValue(host.measuredFromBottom(frame)), .double(size.height)) else { return .zero }
-        return host.measuredFromBottom(CGRect(origin: CGPoint(x: origin["x"]?.asDouble ?? 0, y: origin["y"]?.asDouble ?? 0), size: size)).origin
-    }
-
     static func sizeValue(_ size: CGSize) -> Value {
         ["w": .double(size.width), "h": .double(size.height)]
     }

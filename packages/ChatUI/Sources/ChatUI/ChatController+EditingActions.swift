@@ -30,22 +30,19 @@ extension ChatController {
         let peerId: EnginePeer.Id = self.chatInteraction.peerId
         chatInteraction.updateEditingMessageMedia = { [weak self] exts, asMedia in
             guard let self, let messageId = self.chatInteraction.presentation.interfaceState.editState?.message.id else { return }
-            let analyticsContext = self.chatInteraction.captureAnalyticsContext(sourcePeerId: messageId.peerId)
-            let analyticsPresentation = analyticsContext.beginPresentation()
+            let (analyticsContext, analyticsPresentation) = self.chatInteraction.captureAnalyticsContext(sourcePeerId: messageId.peerId).presenting()
             defer { analyticsPresentation.end() }
             let replacement = self.chatInteraction.beginMediaReplacement(entry: .replacementPicker, mode: asMedia ? .media : .file, context: analyticsContext)
-            let editingSessionId = self.editingSessionId
             self.cancel(.editedPhoto)
             self.cancel(.editedMedia)
 
             FeatureFilePanelsHooks.filePanel(with: exts, allowMultiple: false, for: context.window, analyticsContext: analyticsContext, cancelled: { [weak self] in
                 self?.chatInteraction.cancelMediaReplacement(replacement)
             }, completion: { [weak self] files in
-                guard let self, self.editingSessionId == editingSessionId, self.chatInteraction.presentation.interfaceState.editState?.message.id == messageId else { return }
+                guard let self, self.chatInteraction.isCurrentMediaReplacement(replacement) else { return }
                 if let file = files?.first {
                     self.run(.editedMedia, analyticsContext.preservingPresentation(Sender.generateMedia(for: MediaSenderContainer(path: file, isFile: !asMedia), account: context.account, isSecretRelated: peerId.namespace == Namespaces.Peer.SecretChat) |> deliverOnMainQueue).start(next: { [weak self] media, _ in
-                        guard let self, self.chatInteraction.presentation.interfaceState.editState?.message.id == messageId else { return }
-                        self.chatInteraction.applyMediaReplacement(media, request: replacement)
+                        self?.chatInteraction.applyMediaReplacement(media, request: replacement)
                     }))
                 } else if files != nil {
                     self.chatInteraction.failMediaReplacement(replacement, reason: .emptySelection)
@@ -62,18 +59,19 @@ extension ChatController {
             }
             guard self?.mode != .preview else { return }
             if message != nil { self?.textSendFlight?.finishAll() }
-            if #available(macOS 12, *), let self = self, let message = message, message.attributes.contains(where: { $0 is RichTextMessageAttribute }) {
-                showRichTextEditor(chatInteraction: self.chatInteraction, editing: EngineMessage(message))
+            if #available(macOS 12, *), let self, let message,
+               RefusedEdits.shared.refused(message.id, account: context.peerId)?.usesArticleEditor ?? (message.richText != nil) {
+                showRichTextEditor(chatInteraction: self.chatInteraction, editing: EngineMessage(message), refused: RefusedEdits.shared.take(message.id, account: context.peerId))
                 return
             }
 
             let process:()->Void = { [weak self] in
                 if let message = message {
                     let refused = RefusedEdits.shared.take(message.id, account: context.peerId)
-                    if refused != nil { RefusedEdits.shared.forget(message.id, in: context.engine) }
+                    if let refused { RefusedEdits.shared.forget(refused, in: context.engine) }
                     self?.chatInteraction.update {
-                        $0.updatedInterfaceState { current in
-                            var state = current.withEditMessage(message)
+                        $0.withEditMessage(message).updatedInterfaceState { current in
+                            var state = current
                             if let suggested = message.suggestPostAttribute {
                                 state = state.withUpdatedSuggestPost(.init(amount: suggested.amount, date: suggested.timestamp, mode: message.effectivelyIncoming(context.peerId) ? .suggest(message.id) : .edit(message.id)))
                             }
@@ -89,7 +87,7 @@ extension ChatController {
                 if let message, !message.text.isEmpty, self?.mode.customChatContents?.kind.isAIAssistant == true {
                     DispatchQueue.main.async { [weak self] in
                         guard let self, let editState = self.chatInteraction.presentation.interfaceState.editState, editState.message.id == message.id, editState.inputState.inputText.isEmpty else { return }
-                        self.chatInteraction.update({ $0.updatedInterfaceState({ $0.withEditMessage(message) }) })
+                        self.chatInteraction.update { $0.withEditMessage(message) }
                     }
                 }
             }
@@ -99,10 +97,10 @@ extension ChatController {
                 return
             }
             
-            guard let editState = self?.chatInteraction.presentation.interfaceState.editState, let window = self?.window, message != nil,
-                  editState.hasUnsavedChanges else { return process() }
-            LoomAppUI.ask(L.chat.editCancelText, ok: L.alert.discard, for: window) { answer in
-                if answer.ok { process() }
+            guard let self, let window = self.window, message != nil, let session = self.chatInteraction.presentation.editSessionId,
+                  self.chatInteraction.fieldDraft?.hasUnsavedChanges == true else { return process() }
+            LoomAppUI.ask(L.chat.editCancelText, ok: L.alert.discard, for: window) { [weak self] answer in
+                if answer.ok, self?.chatInteraction.presentation.editSessionId == session { process() }
             }
         }
 
@@ -119,8 +117,7 @@ extension ChatController {
 
         chatInteraction.editEditingMessagePhoto = { [weak self] media in
             guard let self, let editState = self.chatInteraction.presentation.interfaceState.editState else { return }
-            let analyticsContext = self.chatInteraction.captureAnalyticsContext(sourcePeerId: editState.message.id.peerId)
-            let analyticsPresentation = analyticsContext.beginPresentation()
+            let (analyticsContext, analyticsPresentation) = self.chatInteraction.captureAnalyticsContext(sourcePeerId: editState.message.id.peerId).presenting()
             defer { analyticsPresentation.end() }
             let replacement = self.chatInteraction.beginMediaReplacement(entry: .photoEditor, mode: .media, context: analyticsContext)
             if let resource = media.representationForDisplayAtSize(PixelDimensions(1280, 1280))?.resource {

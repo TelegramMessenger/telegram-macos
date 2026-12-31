@@ -5,6 +5,8 @@
     {"peerId": 12, "title": "Private", "avatar": "peer:12", "username": ""}
   ]},
   "scenarios": {
+    "silent": {"libraries": {"newsSettings.setChannelHidden": {"value": null, "delayMs": 45000}}},
+    "twoTries": {"libraries": {"newsSettings.setChannelHidden": {"sequence": [{"error": "failed", "delayMs": 45000}, {"value": null, "delayMs": 45000}]}}},
     "unhideRefused": {"libraries": {"newsSettings.setChannelHidden": {"error": "failed"}}},
     "unhideLimit": {"libraries": {"newsSettings.setChannelHidden": {"error": "limit"}}},
     "more": {"state": {"nextOffset": "n1", "removing": [11]}},

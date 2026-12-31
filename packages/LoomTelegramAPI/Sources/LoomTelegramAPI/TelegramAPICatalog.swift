@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 
 public struct TelegramFieldSchema: Equatable, Encodable {
     public let name: String

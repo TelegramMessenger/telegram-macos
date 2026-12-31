@@ -107,10 +107,10 @@ final class ImageDecodePDFBudgetTests: XCTestCase {
         XCTAssertEqual(try bytes(page), 2 * (4 * 2 * 8 + input * 2))
     }
 
-    func testResourcesAreInheritedOnlyFromTheNearestParent() {
+    func testResourcesOfEveryParentAreCharged() {
         let far = Node([("Resources", .dictionary(Node([("X", .stream(image(9, 9)))])))])
         let near = Node([("Resources", .dictionary(Node([("X", .stream(image(2, 2)))]))), ("Parent", .dictionary(far))])
-        XCTAssertEqual(try bytes(Node([("Parent", .dictionary(Node([("Parent", .dictionary(near))])))])), 2 * 2 * 8 + input * 2)
+        XCTAssertEqual(try bytes(Node([("Parent", .dictionary(Node([("Parent", .dictionary(near))])))])), (2 * 2 + 9 * 9) * 8 + input * 4)
         let loop = Node(), page = Node([("Parent", .dictionary(loop))])
         loop.entries = [("Parent", .dictionary(page))]
         defer { loop.entries = [] }
@@ -202,11 +202,11 @@ final class ImageDecodePDFBudgetTests: XCTestCase {
     }
 
     func testContentStreamsAreListedOnceAndInlineImagesUseTheirSize() throws {
-        let form = Body([("Subtype", .name("Form"))]), pattern = Body([("PatternType", .integer(1))]), glyph = Body([]), picture = image(1, 1)
-        let page = Node([("Contents", .array(List(values: [.stream(form), .stream(picture)]))), ("P", .stream(pattern)), ("F", .stream(form)), ("CharProcs", .dictionary(Node([("a", .stream(glyph))]))), ("Other", .stream(Body([])))])
+        let form = Body([("Subtype", .name("Form"))]), pattern = Body([("PatternType", .integer(1))]), glyph = Body([]), mask = Body([]), picture = image(1, 1)
+        let page = Node([("Contents", .array(List(values: [.stream(form), .stream(picture)]))), ("P", .stream(pattern)), ("F", .stream(form)), ("CharProcs", .dictionary(Node([("a", .stream(glyph))]))), ("Mask", .dictionary(Node([("S", .name("Alpha")), ("G", .stream(mask))]))), ("Other", .stream(Body([])))])
         let workingSet = ImageDecodeWorkingSet(), budget = ImageDecodePDFBudget(reader: Tree(), workingSet: workingSet, inputBytes: input)
         try budget.reserve(page: page, encodedStreams: [:])
-        XCTAssertEqual(budget.contentStreams.map(ObjectIdentifier.init), [form, pattern, glyph].map(ObjectIdentifier.init))
+        XCTAssertEqual(budget.contentStreams.map(ObjectIdentifier.init), [form, picture, pattern, glyph, mask].map(ObjectIdentifier.init))
         let before = workingSet.bytes, inline = Body([("W", .integer(2)), ("H", .integer(2)), ("F", .name("RL"))])
         for _ in 0 ..< 2 { try budget.reserve(inlineImage: inline, contentBytes: 7) }
         XCTAssertEqual(workingSet.bytes - before, 2 * (2 * 2 * 8 + 7 * 128 * 2))

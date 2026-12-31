@@ -122,10 +122,7 @@ final class ChannelAdminFlowTests: XCTestCase {
         XCTAssertEqual(set(runtime.value(of: "edits")), ["inviteUsers"])
 
         runtime.handle("primary")
-        XCTAssertEqual(calls.updates.count, 1)
-        XCTAssertEqual(set(calls.updates[0][0]), ["inviteUsers"])
-        XCTAssertEqual(calls.updates[0][1], .null)
-        XCTAssertEqual(calls.updates[0][2], .bool(false))
+        XCTAssertEqual(calls.updates, [[.list(["inviteUsers"]), .null, .bool(false)]])
         XCTAssertNotNil(row(runtime, "changeInfo"))
         runtime.handle("primary")
         XCTAssertEqual(calls.updates.count, 1)
@@ -265,6 +262,7 @@ final class ChannelAdminFlowTests: XCTestCase {
         let runtime = try screen(calls, info: info(kind: "supergroup", creator: false, mine: ["changeInfo", "addAdmins"], canAddAdmins: true), participant: participant("member", rights: ["changeInfo"], editable: false), rank: "Boss")
         XCTAssertEqual(runtime.value(of: "button"), .record(["title": .string("Modal.OK"), "enabled": .bool(true), "loading": .bool(false)]))
         XCTAssertNil(row(runtime, "rank"))
+        XCTAssertEqual(row(runtime, "rank-shown")?.style.text, "Boss")
         XCTAssertNil(row(runtime, "dismiss"))
         for id in ["changeInfo", "deleteMessages", "banUsers", "inviteUsers", "pinMessages", "stories", "manageCalls", "manageWelcomeMessages", "anonymous", "addAdmins"] {
             XCTAssertNotNil(row(runtime, id), id)
@@ -274,17 +272,19 @@ final class ChannelAdminFlowTests: XCTestCase {
         XCTAssertEqual(calls.toasts, ["Channel.Admin.CantEdit", "Channel.Admin.CantEdit"])
         XCTAssertEqual(runtime.value(of: "edits"), .null)
 
-        let editor = Calls()
-        let editing = try screen(editor, info: info(kind: "forum", creator: true), participant: participant("member", rights: ["changeInfo"]), rank: "Boss")
-        XCTAssertNotNil(row(editing, "rank"))
-        XCTAssertNotNil(row(editing, "manageTopics"))
-        XCTAssertNotNil(row(editing, "stories"))
-        editing.handle("input", [.string("rank"), .string("Chief 🙂")])
-        XCTAssertEqual(editing.value(of: "rank"), .string("Chief "))
-        editing.handle("primary")
-        XCTAssertEqual(editor.updates.count, 1)
-        XCTAssertEqual(set(editor.updates[0][0]), ["changeInfo"])
-        XCTAssertEqual(editor.updates[0][1], .string("Chief "))
+        for (input, rankText, rank) in [("Chief 🙂", "Chief ", "Chief"), (" Chief 🙂 Mod ", " Chief  Mod ", "Chief  Mod")] {
+            let editor = Calls()
+            let editing = try screen(editor, info: info(kind: "forum", creator: true), participant: participant("member", rights: ["changeInfo"]), rank: "Boss")
+            let field = try XCTUnwrap(row(editing, "rank"))
+            XCTAssertNotNil(row(editing, "manageTopics"))
+            XCTAssertNotNil(row(editing, "stories"))
+            editing.writeBinding(field, .string(input))
+            XCTAssertEqual(editing.value(of: "rankText"), .string(rankText))
+            XCTAssertEqual(editing.value(of: "rank"), .string(rank))
+            XCTAssertEqual(row(editing, "rank")?.style.text, rankText)
+            editing.handle("primary")
+            XCTAssertEqual(editor.updates, [[.list(["changeInfo"]), .string(rank), .bool(false)]])
+        }
     }
 
     func testNewAdminIsAddedFirstUnlessBot() throws {

@@ -36,11 +36,8 @@ extension DocumentEditor {
             return code
         }
         if let code {
-            if code.leafRegions().contains(where: { pos >= $0.globalStart && pos <= $0.globalStart + $0.length }) {
-                setCaret(global: pos)
-            } else {
-                setCaret(global: min(max(pos, code.textStart), code.textStart + code.textLength))
-            }
+            let inCode = code.textOffset(at: pos, includingSecondary: true) != nil
+            setCaret(global: inCode ? pos : min(max(pos, code.textStart), code.textStart + code.textLength))
         }
     }
 
@@ -84,13 +81,8 @@ extension DocumentEditor {
 
     private func structuralTablePlainText() -> String? {
         guard let selection = tableSelection, let table = activeTable()?.box, table.id == selection.table else { return nil }
-        return table.cells.enumerated().compactMap { row, cells -> String? in
-            if case let .rows(range) = selection.kind, !range.contains(row) { return nil }
-            let selectedCells = cells.enumerated().compactMap { column, stack -> String? in
-                if case let .columns(range) = selection.kind, !range.contains(column) { return nil }
-                return selectedCellPlainText(stack, from: 0, to: documentSize) ?? ""
-            }
-            return selectedCells.joined(separator: "\t")
+        return selection.kind.cells(in: table).map { row in
+            row.map { selectedCellPlainText($0, from: 0, to: documentSize) ?? "" }.joined(separator: "\t")
         }.joined(separator: "\n")
     }
 

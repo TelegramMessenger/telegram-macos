@@ -8,6 +8,7 @@ meta priority = "medium"
 
 import searchField from "telegram:searchfield"
 import navigate
+import "telegram:refusals"
 import peers
 import ui
 import names from "telegram:names"
@@ -26,6 +27,7 @@ state loadFailed = false
 state query = ""
 state bar = ["image": "icon.chatSearch", "label": "VoiceOver.Common.Search", "hidden": true]
 state updating = false
+state linkRun = 0
 state openingGroup = false
 state linking = ""
 state unlinkTarget = ""
@@ -83,7 +85,7 @@ on candidatesFailed() { loadFailed = true }
 on key(name, modifiers, repeated) {
     if name == "search" && canSearch() {
         emit("rightButton")
-    } else if name == "delete" && linked != nil && linked.id != "" && canUnlink() {
+    } else if name == "delete" && linked != nil && linked.id != "" && (!isChannel || canUnlink()) {
         emit("askUnlink")
     } else {
         let ids = isChannel && linked != nil && linked.id == "" ? filter(map(candidates(), "id"), id => contains(available, id)) : []
@@ -102,7 +104,7 @@ on key(name, modifiers, repeated) {
 on reappear() { openingGroup = false }
 
 on open(id) {
-    if id == "create" && !openingGroup && isChannel && linked.id == "" && showCreate() {
+    if id == "create" && !openingGroup && !updating && isChannel && linked.id == "" && showCreate() {
         openingGroup = true
         peers.createDiscussionGroup("groupCreated", l10n("Channel.DiscussionGroup.DefaultTitle", peerTitle))
     } else if id == "unlink" && linked.id != "" && (!isChannel || canUnlink()) {
@@ -116,7 +118,7 @@ on open(id) {
 
 on askLink(groupId) {
     let target = findGroup(groupId)
-    if target != nil {
+    if target != nil && !updating {
         pendingGroup = groupId
         ui.modal("channel.discussion.set", [
             "channel": confirmPeer(currentPeer, peerId, peerTitle),
@@ -157,11 +159,27 @@ on groupCreated(group) {
 }
 
 on link(channel, group, visible) {
+    linkRun = linkRun + 1
+    let run = linkRun
+    let limit = after(saveReplyTimeout / 1000) {
+        if linkRun == run && updating {
+            linkRun = linkRun + 1
+            updating = false
+            linking = ""
+            ui.info(refusal("timeout"))
+        }
+    }
     try {
         let applied = await peers.setDiscussionLink(channel, group, visible)
-        emit("linkFinished", applied ? "applied" : "unchanged", channel, group)
+        if linkRun == run {
+            limit.cancel()
+            emit("linkFinished", applied ? "applied" : "unchanged", channel, group)
+        }
     } catch err {
-        if err != "cancelled" { emit("linkFinished", err.reason ?? "error", channel, err.group ?? "") }
+        if linkRun == run {
+            limit.cancel()
+            if err != "cancelled" { emit("linkFinished", err.reason ?? "error", channel, err.group ?? "") }
+        }
     }
 }
 
@@ -196,7 +214,7 @@ on historyAccepted() {
 }
 
 component DiscussionHeader(text, bold = false) {
-    StickerHeaderContent(source: "lottie:discussion", size: compactDiscussion ? 74 : 120, bottom: compactDiscussion ? 22 : 9) {
+    StickerHeaderContent(source: "frames:app.discussion:loop", size: compactDiscussion ? 74 : 120, bottom: compactDiscussion ? 22 : 9) {
         Label(text: text, role: .secondary).markdown(bold ? "medium" : false).textAlign(.center).padding(top: compactDiscussion ? 21 : 10, bottom: compactDiscussion ? 0 : 1).fillWidth()
     }
 }

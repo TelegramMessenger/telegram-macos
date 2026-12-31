@@ -597,3 +597,53 @@ test "removing a sticker pack is a dangerous row of its menu" {
     handle("tabMenu", args: ["1_7"])
     expectCall("ui.menu", args: ["tabMenuPicked", [["id": "remove", "title": l10n("Emoji.Context.Remove"), "icon": "menu_archive", "destructive": true]]], count: 1)
 }
+
+test "released stickers are rebuilt when shown and restore their place" {
+    handle("willAppear")
+    handle("willDisappear")
+    advance(300000)
+    expectCall("stickerPanel.mediaVisibility", args: ["release"], count: 1)
+    set(released: ["active": true, "position": ["key": "l.pack.1_9.2", "offset": -15]])
+    handle("change", args: ["released"])
+    handle("willAppear")
+    expectCall("stickerPanel.mediaVisibility", args: ["rebuild"], count: 1)
+    set(released: ["active": false])
+    handle("change", args: ["released"])
+    expectCall("stickerPanel.restoreMedia", count: 1)
+    expect(!rebuilding && state("live"))
+}
+
+test "opening a chat rebuilds released stickers offstage" {
+    handle("willAppear")
+    handle("willDisappear")
+    advance(300000)
+    set(released: ["active": true])
+    handle("change", args: ["released"])
+    handle("prepare")
+    set(released: ["active": false])
+    handle("change", args: ["released"])
+    expectCall("stickerPanel.mediaVisibility", args: ["offstage"], count: 1)
+    advance(300000)
+    expectCall("stickerPanel.mediaVisibility", args: ["release"], count: 2)
+}
+
+test "a visible panel keeps the stickers until both the tab and the panel are gone" {
+    handle("hostWillAppear")
+    handle("willAppear")
+    handle("willDisappear")
+    advance(300000)
+    expectCall("stickerPanel.mediaVisibility", args: ["release"], count: 0)
+    handle("hostWillDisappear")
+    advance(200000)
+    handle("hostWillAppear")
+    advance(300000)
+    expectCall("stickerPanel.mediaVisibility", args: ["release"], count: 0)
+    handle("hostWillDisappear")
+    advance(300000)
+    expectCall("stickerPanel.mediaVisibility", args: ["release"], count: 1)
+}
+
+test "cells ask for their pictures again when the released catalog comes back" {
+    set(width: 350, canCreate: false, packs: ["epoch": 1, "installed": [["packId": "p", "title": "Pack", "items": [["id": "s", "w": 13, "h": 13, "premium": false]]]]])
+    expectCall("app.rowContent", args: ["stickerPanel:c:pack.p:s", 1, cellSide()])
+}

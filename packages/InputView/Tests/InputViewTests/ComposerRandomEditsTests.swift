@@ -14,15 +14,6 @@ final class ComposerRandomEditsTests: XCTestCase {
         static func == (lhs: Self, rhs: Self) -> Bool { lhs.string.utf8.elementsEqual(rhs.string.utf8) && lhs.marks == rhs.marks }
     }
 
-    private struct Dice {
-        var state: UInt64
-
-        mutating func roll(_ sides: Int) -> Int {
-            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
-            return Int(state >> 33) % sides
-        }
-    }
-
     private let styles: [ChatTextInputStyle] = [.bold, .italic, .strikethrough, .underline, .spoiler]
     private let alphabet = ["a", "Z", " ", "\n", "7", ".", "ж", "ש", "漢", "e\u{301}", "😀", "👨‍👩‍👧", "🇩🇪", "\u{200D}", "\r\n"]
 

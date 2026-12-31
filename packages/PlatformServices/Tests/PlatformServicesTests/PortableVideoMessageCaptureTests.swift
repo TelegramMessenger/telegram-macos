@@ -181,13 +181,13 @@ final class PortableVideoMessageCaptureTests: XCTestCase {
         let missing = Bench([]), deaf = Bench(), blocked = Bench()
         deaf.queue.sync { deaf.devices.sound.unplug("microphone") }
         blocked.devices.sound.isMicrophoneDenied = true
-        for (bench, reason) in [(Bench(video: .denied), "permissionDenied"), (Bench(audio: .denied), "permissionDenied"), (missing, "unavailable"), (deaf, "unavailable"), (blocked, "unavailable"),
-                                (Bench([.init("away", isConnected: false), .init("asleep", isSuspended: true)]), "unavailable")] {
+        for (bench, reason) in [(Bench(video: .denied), "permissionDenied"), (Bench(audio: .denied), "permissionDenied"), (missing, "noCamera"), (deaf, "noMicrophone"), (blocked, "unavailable"),
+                                (Bench([.init("away", isConnected: false), .init("asleep", isSuspended: true)]), "noCamera"), (Bench(wrapSession: { _ in HeadlessCameraSession(width: 64, height: 48, permissions: HeadlessCapturePermissions(statuses: [.video: .denied]))! }), "unavailable")] {
             bench.call { $0.start() }
             XCTAssertEqual(bench.take(), ["failed \(reason)"])
             bench.frame()
             XCTAssertNil(bench.surface.frame)
-            XCTAssertNil(bench.microphone)
+            XCTAssertEqual(bench.microphone?.isStopped, reason == "unavailable" && bench !== blocked ? true : nil)
             bench.call { $0.stop() }
             XCTAssertEqual(bench.take(), [])
         }

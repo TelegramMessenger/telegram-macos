@@ -22,7 +22,6 @@ let deps: [(String, String)] = [
     ("OnDeviceSpeech", "../OnDeviceSpeech"),
     ("PlatformServices", "../PlatformServices"),
     ("ChatModeTypes", "../ChatModeTypes"),
-    ("FeatureNavigation", "../FeatureNavigation"),
     ("InputDataUI", "../InputDataUI"),
     ("LottiePlayer", "../LottiePlayer"),
 ]

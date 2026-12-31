@@ -46,12 +46,10 @@ final class InputContextLoomSessionTests: ChatUITestCase {
         XCTAssertEqual(InputContextLoomMedia.key(InputContextLoomMedia.widgetName("-1000")), "-1000")
         XCTAssertNotEqual(InputContextLoomMedia.widgetName("-1000"), InputContextLoomMedia.name("-1000"))
 
-        let clue = InputContextLoomMedia.clueName("-5:0", file: first)
-        XCTAssertNotEqual(clue, InputContextLoomMedia.clueName("-5:0", file: second))
-        XCTAssertEqual(InputContextLoomMedia.clue(clue)?.key, "-5:0")
-        XCTAssertEqual(InputContextLoomMedia.clue(clue)?.file, InputContextLoomMedia.clueFile(first))
-        XCTAssertNil(InputContextLoomMedia.clue("inputContextClue:-5:0"))
-        XCTAssertNil(InputContextLoomMedia.key(clue))
+        XCTAssertEqual(InputContextLoomMedia.frameSourceKey("frames:k42:loop"), "k42")
+        XCTAssertNil(InputContextLoomMedia.frameSourceKey("frames::loop"))
+        XCTAssertNil(InputContextLoomMedia.frameSourceKey("inputContextMedia:-5:0@0"))
+        XCTAssertNil(InputContextLoomMedia.key("frames:k42:loop"))
     }
 
     func testPlacementScrollAndPaginationAcrossSearchAndInline() {
@@ -184,12 +182,12 @@ final class InputContextLoomSessionTests: ChatUITestCase {
 }
 
 extension ChatHistoryMediaModeTests {
-    func testTabOnABotCommandKeepsTheRestOfTheText() throws {
+    func testABotCommandAndAQuickReplyKeepTheRestOfTheText() throws {
         let bot = makeChatTestUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(332)), firstName: "Mock bot")
         let interaction = ChatInteraction(chatLocation: .peer(bot.id), context: try sharedCardAccount())
         let session = InputContextLoomMedia(chatInteraction: interaction)
-        let help = InputContextEntry.command(.init(peer: EnginePeer(bot), command: .init(text: "help", description: "")))
-        _ = session.prepare(.init(value: .list([]), kind: "command", entries: ["help": help], peers: []), result: nil)
+        let reply = InputContextEntry.shortcut(.init(id: 42, shortcut: "he", topMessage: EngineMessage(makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: bot.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 0, text: "Hello")), totalCount: 1))
+        _ = session.prepare(.init(value: .list([]), kind: "command", entries: ["help": .command(.init(peer: EnginePeer(bot), command: .init(text: "help", description: ""))), "reply": reply], peers: []), result: nil)
         let commands = [("/", 1, ""), ("/he", 3, ""),
                         ("/he keep these words", 3, "keep these words"), ("/he  two", 3, " two"),
                         ("/he\nnext", 3, "\nnext"), ("/start@mock ", 12, "")]
@@ -197,13 +195,13 @@ extension ChatHistoryMediaModeTests {
                          ("/start@", 7, "/start@"), ("/a@b@c", 6, "/a@b@c")]
         let other = [("/heXYZ", 3, "/heXYZ"), ("/he!", 3, "/he!"), ("/a/b", 4, "/a/b"),
                      ("/start@mock!", 12, "/start@mock!"), ("abc", 3, "abc"), (" abc", 4, " abc")]
-        for (typed, caret, kept) in commands + malformed + other {
+        for (start, (typed, caret, kept)) in (commands + malformed + other).map({ ("/help ", $0) }) + commands.dropLast().map({ ("", $0) }) {
             let bold: (Int) -> [ChatTextInputAttribute] = { kept.isEmpty ? [] : [.bold($0 - 2 ..< $0)] }
             let draft = ChatTextInputState(inputText: typed, selectionRange: caret ..< caret, attributes: bold(typed.utf16.count))
             interaction.update { $0.withUpdatedEffectiveInputState(draft) }
-            _ = session.choose("help", completing: true, replacement: "/help ")
-            let expected = ChatTextInputState(inputText: "/help " + kept, selectionRange: 6 ..< 6, attributes: bold(6 + kept.utf16.count))
-            XCTAssertEqual(interaction.presentation.effectiveInput, expected, typed)
+            _ = session.choose(start.isEmpty ? "reply" : "help", completing: !start.isEmpty, replacement: start)
+            let expected = ChatTextInputState(inputText: start + kept, selectionRange: start.count ..< start.count, attributes: bold(start.count + kept.utf16.count))
+            XCTAssertEqual(interaction.presentation.effectiveInput, expected, start + typed)
         }
     }
 }

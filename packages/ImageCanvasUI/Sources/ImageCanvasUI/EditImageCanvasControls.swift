@@ -12,10 +12,8 @@ import LoomUI; import PlatformServices
 
 final class ImageCanvasHost: LoomBoundLibrary {
     let surface: LoomEmbeddedScreen
-    var view: LoomView { surface.view }
     private let image: LoomPixelImage
-    private var data: EditedImageData
-    private var layers: [String: EditedImageData.Image] = [:]
+    private(set) var data: EditedImageData
     private var preview: LoomPixelImage
     private var saves = PhotoEditSession<Value?>()
     private let output = MetaDisposable(), clipboard = MetaDisposable()
@@ -41,37 +39,20 @@ final class ImageCanvasHost: LoomBoundLibrary {
         self.image = image
         self.preview = image
         self.data = data
-        var assets: [String: EditedImageData.Image] = [:]
-        func id(_ value: AnyHashable?) -> Value { .string(value.map { String(describing: $0) } ?? "") }
-        func rect(_ r: CGRect) -> Value { ["x": .double(r.minX), "y": .double(r.minY), "w": .double(r.width), "h": .double(r.height)] }
-        func items(_ values: [EditedImageData.Image]) -> Value {
-            .list(values.map { item in
-                let key = id(item.stableId).text
-                assets[key] = item
-                return ["id": .string(key), "image": .string("canvas:item:" + key), "mx": .double(item.multiplier.width), "my": .double(item.multiplier.height),
-                        "x": .double(item.rect.minX), "y": .double(item.rect.minY), "w": .double(item.rect.width), "h": .double(item.rect.height)]
-            })
-        }
-        func stack(_ actions: [EditedImageData.UndoRedoAction]) -> Value {
-            .list(actions.map { action in
-                switch action { case let .images(values, selected): return ["items": items(values), "selected": id(selected)] }
-            })
-        }
         let angle = data.angle
         var state: [String: Value] = ["sourceWidth": .int(image.width), "sourceHeight": .int(image.height),
-            "undoStack": stack(data.undo), "redoStack": stack(data.redo), "items": items(data.images), "selectedItem": id(data.selectedImage),
-            "saved": rect(data.selectedRect), "aspect": .string(data.dimensions), "mirrored": .bool(data.isHorizontalFlipped),
+            "saved": EditVideoCropImages.value(data.selectedRect), "aspect": .string(data.dimensions), "mirrored": .bool(data.isHorizontalFlipped),
             "rotation": angle == 90 ? "right" : angle == -90 ? "left" : angle == 180 ? "down" : .null, "photo": "canvas:photo:0"]
+        for (key, value) in data.history { state[key] = value }
         for key in ["avatar", "story", "fixedSize"] { state[key] = crop[key] }
-        if let pixels = data.selectedPixelRect { state["savedCrop"] = rect(pixels) }
-        layers = assets
+        if let pixels = data.selectedPixelRect { state["savedCrop"] = EditVideoCropImages.value(pixels) }
         guard let surface = LoomEmbeddedScreen(.bundled(id: "avatar.editimage.crop", bundle: .module), environment: environment,
                                                account: account, frame: .zero, state: state, rendersInitially: false) else { return nil }
         self.surface = surface
-        view.images = LoomClosureImageSource(prefix: "canvas:") { [weak self] key in
-            key.hasPrefix("canvas:photo:") ? self?.preview : self?.layers[String(key.dropFirst("canvas:item:".count))]?.image
+        surface.view.images = LoomClosureImageSource(prefix: "canvas:") { [weak self] key in
+            key.hasPrefix("canvas:photo:") ? self?.preview : self?.data.layers[String(key.dropFirst("canvas:item:".count))]?.image
         }
-        view.onFrameSizeChange = { [weak surface] _, size in _ = surface?.handle("canvasSize", [.double(size.width), .double(size.height)]) }
+        surface.view.onFrameSizeChange = { [weak surface] _, size in _ = surface?.handle("canvasSize", [.double(size.width), .double(size.height)]) }
         render()
     }
 
@@ -81,8 +62,8 @@ final class ImageCanvasHost: LoomBoundLibrary {
         let choice = saves.choose()
         if data.angle == 0 && !data.isHorizontalFlipped && data.paintings.isEmpty && data.entities.isEmpty {
             preview = image
-            view.set("photo", "canvas:photo:0")
-            view.updateNow()
+            surface.view.set("photo", "canvas:photo:0")
+            surface.view.updateNow()
             return
         }
         ImageDecodeClient.synchronousQueue.async { [weak self, data, image] in
@@ -91,45 +72,28 @@ final class ImageCanvasHost: LoomBoundLibrary {
                 guard let self, self.saves.isCurrent(choice) else { return }
                 guard let result else { self.fail(); return }
                 self.preview = result
-                self.view.set("photo", .string("canvas:photo:\(choice.number)"))
-                self.view.updateNow()
+                self.surface.view.set("photo", .string("canvas:photo:\(choice.number)"))
+                self.surface.view.updateNow()
             }
         }
     }
 
     private func read(_ fields: LoomRecord) -> (CGRect, CGSize)? {
-        func rect(_ value: Value?) -> CGRect? {
-            guard case let .record(r) = value, let x = r["x"]?.asFiniteDouble, let y = r["y"]?.asFiniteDouble,
-                  let w = r["w"]?.asFiniteDouble, let h = r["h"]?.asFiniteDouble, w > 0, h > 0 else { return nil }
-            return CGRect(x: x, y: y, width: w, height: h)
-        }
-        func selection(_ value: LoomRecord) -> ([EditedImageData.Image], AnyHashable?) {
-            let items = (value["items"]?.asList ?? []).compactMap { item -> EditedImageData.Image? in
-                guard case let .record(row) = item, var layer = layers[row["id"]?.text ?? ""], let frame = rect(item),
-                      let mx = row["mx"]?.asFiniteDouble, let my = row["my"]?.asFiniteDouble else { return nil }
-                layer.rect = frame
-                layer.multiplier = CGSize(width: mx, height: my)
-                return layer
-            }
-            return (items, layers[value["selected"]?.text ?? ""]?.stableId)
-        }
-        func stack(_ name: String) -> [EditedImageData.UndoRedoAction] {
-            (fields[name]?.asList ?? []).compactMap { value in
-                guard case let .record(row) = value else { return nil }
-                let (images, selected) = selection(row)
-                return .images(images, selected)
-            }
-        }
-        guard let frame = rect(fields["rect"]),
+        guard let frame = EditVideoCropImages.crop(fields["rect"]), case let .record(history)? = fields["history"],
               let width = fields["width"]?.asFiniteDouble, let height = fields["height"]?.asFiniteDouble else { return nil }
         data.selectedRect = frame
         data.orientation = ["right": .right, "down": .down, "left": .left][fields["orientation"]?.text ?? ""]
         data.dimensions = fields["dimensions"]?.text ?? "none"
         data.isHorizontalFlipped = fields["isHorizontalFlipped"]?.isTruthy == true
-        (data.images, data.selectedImage) = selection(fields)
-        data.undo = stack("undo")
-        data.redo = stack("redo")
-        return (rect(fields["crop"]) ?? frame, CGSize(width: width, height: height))
+        data.history = history
+        data.images = (history["items"]?.asList ?? []).compactMap { item in
+            guard case let .record(row) = item, var layer = data.layers[row["id"]?.text ?? ""], let frame = EditVideoCropImages.crop(item),
+                  let mx = row["mx"]?.asFiniteDouble, let my = row["my"]?.asFiniteDouble else { return nil }
+            layer.rect = frame
+            layer.multiplier = CGSize(width: mx, height: my)
+            return layer
+        }
+        return (EditVideoCropImages.crop(fields["crop"]) ?? frame, CGSize(width: width, height: height))
     }
 
     private func status(_ value: Value) { screen?.handle("canvasStatus", [value]) }
@@ -152,10 +116,9 @@ final class ImageCanvasHost: LoomBoundLibrary {
                 guard let bitmap else { restore(); self.fail(); return }
                 let editor: ModalPresentable?
                 if operation == "openDraw" {
-                    editor = makeImageCanvas(bitmap, context: context, actions: data.paintings.map { $0.transform(data, restore: true) }, entities: data.entities.map { $0.transform(data, restore: true) },
-                        options: EditImageCanvasOptions(analyticsContext: analytics), keeps: ["avatar", "story"].allSatisfy { self.surface.view.runtime.value(of: $0)?.isTruthy != true }, closed: restore) { [weak self] strokes, entities in
-                        self?.data.paintings = strokes.map { $0.transform(data) }
-                        self?.data.entities = entities.map { $0.transform(data) }
+                    editor = makeImageCanvas(bitmap, context: context, actions: data.drawing.strokes, entities: data.drawing.entities,
+                        options: EditImageCanvasOptions(analyticsContext: analytics), keeps: ["avatar", "story"].allSatisfy { self.surface.view.value(of: $0)?.isTruthy != true }, closed: restore) { [weak self] strokes, entities in
+                        self?.data.drawing = (strokes, entities)
                         self?.paintChanged()
                     } as? ModalPresentable
                 } else if #available(macOS 14, *) {
@@ -168,7 +131,7 @@ final class ImageCanvasHost: LoomBoundLibrary {
         }
     }
 
-    private var revision: Value? { view.value(of: "revision") }
+    private var revision: Value? { surface.view.value(of: "revision") }
 
     private func export(_ rect: CGRect, _ size: CGSize) {
         status(["isExporting": true])
@@ -205,8 +168,8 @@ final class ImageCanvasHost: LoomBoundLibrary {
         } |> deliverOnMainQueue).start(next: { [weak self] decoded in
             guard let self, !self.saves.isClosed else { return }
             let items = decoded.map { url, image -> Value in
-                let id = arc4random64(), key = String(id)
-                self.layers[key] = .init(url: url, image: image, stableId: id, rect: .zero, multiplier: .zero, rotation: 0)
+                let key = String(arc4random64())
+                self.data.layers[key] = .init(url: url, image: image)
                 return ["id": .string(key), "image": .string("canvas:item:" + key), "width": .int(image.width), "height": .int(image.height),
                         "tx": .double(.random(in: 0..<1)), "ty": .double(.random(in: 0..<1))]
             }
@@ -247,7 +210,7 @@ final class ImageCanvasHost: LoomBoundLibrary {
         screen.libraries = libraries
         screen.media = { [weak self] element, _ in
             guard let self, element.style.image == "editImage.canvas" else { return nil }
-            return LoomHostedControl(self.view) { [weak self] element in self?.view.set("hidden", .bool(element.style.hidden)); self?.view.updateNow() }
+            return LoomHostedControl(self.surface.view) { [weak self] element in self?.surface.view.set("hidden", .bool(element.style.hidden)); self?.surface.view.updateNow() }
         }
     }
 
@@ -261,16 +224,16 @@ final class ImageCanvasHost: LoomBoundLibrary {
             guard event == "canvasOutput", args.count == 2, case let .record(edit) = args[1], let (crop, size) = self.read(edit) else { return }
             switch args[0] {
             case "copy":
-                if let layer = self.data.images.first(where: { $0.stableId == self.data.selectedImage }) { Platform.current.pasteboard.write(fileURLs: [layer.url], images: [PlatformImage(layer.image)]) }
+                if let layer = self.data.layers[self.data.history["selectedItem"]?.text ?? ""] { Platform.current.pasteboard.write(fileURLs: [layer.url], images: [PlatformImage(layer.image)]) }
             case "save": self.export(crop, size)
             case "openDraw": self.present("openDraw", crop: crop)
             case "openCutout" where self.cutout: self.present("openCutout", crop: crop)
-            case "reset": self.data.paintings = []; self.data.entities = []; self.paintChanged()
+            case "reset": self.data.paintings = []; self.data.entities = []; self.data.layers = [:]; self.paintChanged()
             case "rotate", "flip": self.render()
             default: break
             }
         }
-        view.onWindowChange = { [weak self] change in if case let .attachment(window) = change { self?.attach(window as? HandlerWindow) } }
+        surface.view.onWindowChange = { [weak self] change in if case let .attachment(window) = change { self?.attach(window as? HandlerWindow) } }
     }
 
     func close() {

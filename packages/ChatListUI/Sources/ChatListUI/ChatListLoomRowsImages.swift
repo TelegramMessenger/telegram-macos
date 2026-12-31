@@ -263,7 +263,7 @@ extension ChatListRowItem {
         let keys: [(String, TelegramIconsTheme.Key, Bool)] = [
             ("ScrollUp", .chatScrollDown, false), ("ScrollUpActive", .chatScrollDownActive, false),
             ("OpenApps", .chatlist_apps, true), ("PinnedActive", .pinnedImageSelected, true),
-            ("MutedActive", .dialogMuteImageSelected, true), ("Secret", .secretImage, true),
+            ("MutedActive", .dialogMuteImageSelected, false), ("Secret", .secretImage, true),
             ("SecretActive", .secretImageSelected, true), ("Sending", .sendingImage, true),
             ("SendingActive", .sendingImageSelected, true), ("Sent", .outgoingMessageImage, false),
             ("SentActive", .outgoingMessageImageSelected, false), ("Read", .readMessageImage, false),

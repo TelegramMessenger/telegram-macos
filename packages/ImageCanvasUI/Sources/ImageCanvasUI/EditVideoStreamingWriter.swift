@@ -84,10 +84,6 @@ final class EditVideoStreamingWriter {
         self.audioChannels = configuration.audioChannels
         self.audioBitrate = configuration.audioBitRate
         self.audioEncoder = MediaEncoders.aac(PlatformAACEncoderConfiguration(outputSampleRate: self.audioSampleRate, outputChannels: self.audioChannels, bitRate: self.audioBitrate))
-    }
-
-    func setupVideoInput(configuration: EditVideoStreamingConfiguration) {
-        guard self.status == .unknown else { return }
         self.videoTimeline = VideoExportTimeline(timescale: EditVideoStreamingWriter.videoTimescale, frameRate: configuration.frameRate)
         let reservationFrameRate = configuration.frameRate.isFinite ? max(configuration.frameRate, 240.0) : 240.0
         self.reservedHeaderSize = VideoExportTimeline.reservedHeaderSize(duration: self.expectedDuration, frameRate: reservationFrameRate, audioSampleRate: self.audioSampleRate)
@@ -120,18 +116,11 @@ final class EditVideoStreamingWriter {
         self.lock.unlock()
     }
 
-    func requestVideoDataWhenReady(on queue: DispatchQueue, using block: @escaping () -> Void) {
+    func requestDataWhenReady(on queue: DispatchQueue, video: @escaping () -> Void, audio: (() -> Void)?) {
         self.lock.lock()
         self.blockQueue = queue
-        self.videoBlock = block
-        self.lock.unlock()
-        self.schedulePump()
-    }
-
-    func requestAudioDataWhenReady(on queue: DispatchQueue, using block: @escaping () -> Void) {
-        self.lock.lock()
-        self.blockQueue = queue
-        self.audioBlock = block
+        self.videoBlock = video
+        self.audioBlock = audio
         self.lock.unlock()
         self.schedulePump()
     }

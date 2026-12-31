@@ -19,6 +19,7 @@ open class AppShell<Context: AppAccountContext>: MainShellCore<Context> {
     public var hasNewsTab: Bool { tabController.index(of: news.controller) != nil }
 
     public override init(_ context: Context) {
+        ChatOpenWarmup.start(environment: context.loomUI) { [weak context] in context?.bindings.rootNavigation().isLocked == true }
         news = NewsPaneSession(context)
         super.init(context)
     }
@@ -56,19 +57,22 @@ open class AppShell<Context: AppAccountContext>: MainShellCore<Context> {
     }
 
     open override func tabWillEnter(_ entered: LoomScreenHost, from previous: LoomScreenHost?) {
-        if entered === news.controller {
-            newsReturnTab = previous
-        } else if previous === news.controller {
+        if entered === news.controller { newsReturnTab = previous }
+        else if previous === news.controller {
             dismissNewsReader(keepsReader: allowsNewsReader)
             newsReturnTab = nil
         }
     }
 
-    public func preloadNews() {
+    public func prepareControllers(afterSettings: [() -> Void] = []) {
         NewsTraceMonitor.installAtLaunch()
         chatPage.loadViewIfNeeded(bounds)
         news.preload()
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.prewarmNews() }
+        NewsIdlePasses.run("settings", [{ [weak self] in
+            guard let self else { return }
+            self.settings.loadViewIfNeeded(self.bounds)
+        }] + afterSettings, settle: 2.625)
     }
 
     public func replaceReturnPage(_ page: LoomScreenHost, with other: LoomScreenHost) {
@@ -79,12 +83,8 @@ open class AppShell<Context: AppAccountContext>: MainShellCore<Context> {
     private func prewarmNews() {
         guard isNewsFeedEnabled(context: context), tabController.current !== news.controller else { return }
         news.prewarm(bounds: bounds, readerPane: { [weak self] in
-            guard let self, self.allowsNewsReader else { return nil }
-            return self.context.bindings.rootNavigation().frame.size
-        }, stillHidden: { [weak self] in
-            guard let self else { return false }
-            return self.tabController.current !== self.news.controller
-        })
+            self.flatMap { $0.allowsNewsReader ? $0.context.bindings.rootNavigation().frame.size : nil }
+        }, stillHidden: { [weak self] in self?.tabController.current !== self?.news.controller })
     }
 
     private var canShowNewsReader: Bool { tabController.current === news.controller && allowsNewsReader }
@@ -92,9 +92,8 @@ open class AppShell<Context: AppAccountContext>: MainShellCore<Context> {
     private var allowsNewsReader: Bool { context.layout == .dual || context.layout == .triple }
 
     private func updateNewsReader() {
-        if canShowNewsReader {
-            if newsReaderEntry == nil { _ = showNewsReader() }
-        } else { dismissNewsReader(keepsReader: allowsNewsReader) }
+        guard canShowNewsReader else { return dismissNewsReader(keepsReader: allowsNewsReader) }
+        if newsReaderEntry == nil { _ = showNewsReader() }
     }
 
     private func showNewsReader() -> Bool {

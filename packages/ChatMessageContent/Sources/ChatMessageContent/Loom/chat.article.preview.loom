@@ -38,7 +38,7 @@ state buttonPalette = [:]
 state pressedButton = ""
 state hasSelection = false
 
-func isHiddenLink(l) = !startsWith(l.url, "#") && !startsWith(l.url, "tg://user?id=") && !startsWith(l.url, "tel:") && l.shown != l.url
+func isHiddenLink(l) = !startsWith(l.url, "#") && !startsWith(l.url, "tg://user?id=") && !startsWith(l.url, "tel:") && l.shown != l.url && "mailto:" + l.shown != l.url
 func shortURL(url) = count(url) > 70 ? substring(url, 0, 67) + "..." : url
 func destination(url, decoded, address) = url == nil || address ? "" : decoded == nil ? url : shortURL(decoded)
 
@@ -168,6 +168,8 @@ component ArticleHits(p) {
         for b in p.buttons key b.id { ArticleButtonHit(b: b) }
     }
 }
+
+func mediaSpoilerName() = l10n("TextView.Transform.Spoiler")
 
 func revealSpoilers() {
     if !revealed {
@@ -457,6 +459,8 @@ ZStack(alignment: .topLeading) {
             .frame(width: part.w, height: part.h).offset(x: part.x, y: part.y).id(part.key)
         if covered {
             HitArea(width: part.w, height: part.h).offset(x: part.x, y: part.y)
+                .id(part.key + "/spoiler")
+                .accessibility(mediaSpoilerName(), role: "button")
                 .aboveNatives().tapOnPress().onTap { revealedMedia[part.key] = true }
         }
     }

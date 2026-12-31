@@ -54,7 +54,7 @@ struct Style {
 impl Default for Style {
     fn default() -> Self {
         Self {
-            font: -1,
+            font: UNSET_FONT,
             size: 24,
             bold: false,
             italic: false,
@@ -130,6 +130,7 @@ struct Reader<'a, F> {
 const MOST_RUNS: usize = 16384;
 const MOST_LETTERS: usize = 256;
 const MOST_GROUPS: usize = 256;
+const UNSET_FONT: i32 = -1;
 const OPAQUE: [f64; 4] = [0., 0., 0., 1.];
 
 pub fn read(data: &[u8], sanitized: bool, ask: impl FnMut(&[u8]) -> bool) -> Option<RichText> {
@@ -263,11 +264,16 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
         Some(self.links.len() - 1)
     }
 
+    fn selected_font(&self, number: i32) -> Option<&Font> {
+        let number = if number == UNSET_FONT { self.default_font } else { number };
+        self.fonts.get(&number)
+    }
+
     fn page(&self) -> CodePage {
         let font = if self.state.dest == Destination::Fonts {
             self.font.as_ref().map(|(_, f)| f)
         } else {
-            self.fonts.get(&self.state.style.font)
+            self.selected_font(self.state.style.font)
         };
         font.and_then(|f| f.page).unwrap_or(self.page)
     }
@@ -722,7 +728,7 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
             .map(|(i, p)| {
                 let end = self.pieces.get(i + 1).map_or(self.units, |p| p.start);
                 let s = p.style;
-                let f = self.fonts.get(&s.font);
+                let f = self.selected_font(s.font);
                 Run {
                     location: p.start as u32,
                     length: (end - p.start) as u32,

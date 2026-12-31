@@ -100,7 +100,7 @@ func shareLink(d) = d.wallpaperKind == "color" || d.wallpaperKind == "gradient" 
 func patternThumb(id, argb) = "wpPat:" + id + ":" + join(map(argb, c => padStart(hex(c), 8, "0")), "-")
 
 func choice() = [data.wallpaperKind, data.slug, data.argb, data.rotation ?? 0, data.wallpaperIntensity, data.isBlurred, forBoth]
-func hasDraft() = opened != nil && choice() != opened
+func hasDraft() = opened != nil && (choice() != opened || upper(hexText) != substring(selectedHex(data), 0, 7))
 
 func syncHex(index, force) {
     let key = "\(index):\(selectedHex(data))"
@@ -145,7 +145,7 @@ on toggleColor() {
         if mode == "color" {
             mode = "normal"
         } else {
-            syncHex(selectedIndex(data), true)
+            syncHex(selectedIndex(data), false)
             mode = "color"
         }
     }

@@ -1,6 +1,6 @@
 component PaidChatPriceChip(p, amount, narrow, gold) {
     HStack(spacing: 6, alignment: .center) {
-        Media("lottie:star_currency_new:still").frame(width: 20, height: 20).accessibility(role: "none")
+        Media("frames:app.star_currency_new:still").frame(width: 20, height: 20).accessibility(role: "none")
         Text(amount).font(size: 16, weight: .semibold).monospaced("digits").color("serviceText").lineLimit(1).id("paid-price")
         if !narrow {
             Text(l10n("Chat.EmptyPaid.PerMessage")).font(size: 13).color("#FFFFFFCC").lineLimit(1)

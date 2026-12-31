@@ -682,3 +682,32 @@ test "the stars of a like leave the dislike in its place" {
     expect(element("news_post_action_notInterested_5").frame.x == element("news_post_action_interesting_5").frame.x + 37)
     expect(element("news_post_action_notInterested_5").frame.y == element("news_post_action_interesting_5").frame.y)
 }
+
+test "a failed reader search can be tried again" {
+    type("readerSearch", "mars")
+    set(readerMatches: ["mars", nil])
+    handle("change", args: ["readerMatches"])
+    expect(searchStatus == "failed")
+    advance(250)
+    tap("retry")
+    expect(searchStatus == "loading")
+    advance(100)
+    expect(requestedQuery == "mars")
+    expectCall("newsHome.readerMatches", args: ["mars"], count: 2)
+    set(readerMatches: ["mars", 0])
+    handle("change", args: ["readerMatches"])
+    expect(searchStatus == "empty")
+}
+
+test "clearing the reader search cancels a pending retry" {
+    type("readerSearch", "mars")
+    set(readerMatches: ["mars", nil])
+    handle("change", args: ["readerMatches"])
+    handle("retry")
+    set(query: "")
+    handle("readerQuery", args: [""])
+    advance(100)
+    expect(requestedQuery == "" && searchStatus == "idle")
+    expectCall("newsHome.readerMatches", args: ["mars"], count: 1)
+    expectCall("newsHome.search", args: [""], count: 1)
+}

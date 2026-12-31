@@ -6,7 +6,9 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramEngineBackend
 
-final class StarSubscriptionPage: LoomPageBackend {
+final class StarSubscriptionPage: LoomBoundLibrary, LoomPageBackend {
+    init?(_: LoomScreenArguments) {}
+
     func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
         guard case let .starsSubscription(id) = read.fields else { return nil }
         guard let context = backend.hooks.context?.starsSubscriptionsContext else {
@@ -40,17 +42,4 @@ final class StarSubscriptionPage: LoomPageBackend {
         call.complete(backend.engine.payments.fulfillStarsSubscription(peerId: backend.engine.account.peerId, subscriptionId: id))
         return true
     }
-}
-
-func Star_SubscriptionScreen(context: any AccountContextProtocol, id: String) -> LoomScreenModal? {
-    guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
-    guard let modal = LoomScreens.make(
-        .bundled(id: "stars.subscription", bundle: .module),
-        environment: environment,
-        account: context,
-        state: ["subscriptionId": .string(id)],
-        aboveNativesInScrolls: true
-    ) as? LoomScreenModal else { return nil }
-    _ = modal.screen.hostObject("page") { StarSubscriptionPage() }
-    return modal
 }

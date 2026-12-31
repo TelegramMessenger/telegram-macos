@@ -2,11 +2,9 @@ import Foundation
 import AppAnalytics
 import ChatCore
 import ChatInputPanel
-import InlineStickerLayer
 import InAppSettings
 import InputDataUI
 import InputView
-import Localization
 import LoomCore
 import PlatformServices
 import LoomUI
@@ -16,35 +14,16 @@ import TelegramCore
 import TelegramTheme
 
 @available(macOS 12, *)
-final class ChatRichDraftEditorMount: ChatInputRichDraftPreview {
-    private static let source = LoomScreenSource.bundled(id: "chat.input.rich-draft", bundle: .module)
-    let screen: LoomEmbeddedScreen
+final class ChatRichDraftEditorMount: ChatRichDraftMount, ChatInputRichDraftPreview {
     private let editor = RichTextEditorView(frame: .zero)
-    private var presentationTheme = theme
-    private weak var chatInteraction: ChatInteraction?
     private var mediaCache: [String: EngineMedia] = [:]
     private var configured = false
-    private var publishedViewport: Value = .null
-
-    var maxContentHeight: () -> CGFloat = { 180 }
-    var onSend: (() -> Void)?
-    var onEditorHeightChange: (() -> Void)?
-    var onEditorContentChange: (() -> Void)?
 
     var editorResponder: AnyObject? { editor.inputResponder }
     var isInlineEditing: Bool { true }
-    var richDraftVInset: CGFloat { CGFloat(screen.view.value(of: "verticalInset")?.asDouble ?? 0) }
 
     init?() {
-        let control = LoomHostedControl(editor.view)
-        let environment = InputDataUIHooks.loomEnvironment(theme) ?? LoomUIEnvironment {
-            LoomUIContext(theme: .light, localize: { translate(key: $0, []) })
-        }
-        guard let screen = LoomEmbeddedScreen(Self.source, environment: environment, account: nil, frame: .zero,
-                                              media: { element, _ in
-            element.style.image == "chat.rich-draft.editor" ? control : nil
-        }, automaticallyUpdatesAppearance: false, prefetchImages: false, rendersInitially: false) else { return nil }
-        self.screen = screen
+        super.init("chat.input.rich-draft", showing: "chat.rich-draft.editor", LoomHostedControl(editor.view))
     }
 
     func currentOutgoing() -> [RichTextOutgoingBlock]? { editor.canvas.outgoingBlocks() }
@@ -82,10 +61,7 @@ final class ChatRichDraftEditorMount: ChatInputRichDraftPreview {
         guard screen.view.dispatch("layoutDraft", [.double(width), .double(editor.contentHeight), .double(maxContentHeight())]),
               let viewport = screen.view.value(of: "viewport"),
               case let .record(metrics) = viewport else { return 0 }
-        if viewport != publishedViewport {
-            publishedViewport = viewport
-            screen.view.updateNow()
-        }
+        publish(viewport)
         return CGFloat(metrics["height"]?.asDouble ?? 0)
     }
 
@@ -93,12 +69,11 @@ final class ChatRichDraftEditorMount: ChatInputRichDraftPreview {
         editor.isScrollEnabled = true
         editor.showsScroller = false
         editor.canvas.showsTableControls = false
-        editor.canvas.hostPasteFragmentProvider = { richTextBlocksFromInAppPasteboard() }
         editor.canvas.withPasteContext = { [weak self] paste in
-            let presentation = Analytics.shared.unresolvedContext().beginPresentation()
-            defer { presentation.end() }
-            self?.chatInteraction?.excludeRichTextDraftAnalytics()
-            paste()
+            Analytics.shared.unresolvedContext().withChatPresentation {
+                self?.chatInteraction?.excludeRichTextDraftAnalytics()
+                paste()
+            }
         }
         editor.canvas.hostPasteFallback = { [weak self] in
             guard let chat = self?.chatInteraction else { return }
@@ -111,28 +86,11 @@ final class ChatRichDraftEditorMount: ChatInputRichDraftPreview {
         }
         editor.onContentHeightChange = { [weak self] in self?.onEditorHeightChange?() }
         editor.canvas.onSelectionOrFormatChange = { [weak self] in self?.onEditorContentChange?() }
-        if let context = chatInteraction?.interactionContext {
-            editor.canvas.emojiLayerProvider = { id, size in
-                guard let fileId = Int64(id) else { return nil }
-                let emoji = TextInputTextCustomEmojiAttribute(fileId: fileId, file: nil, emoji: "")
-                let layer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: emoji, size: size)
-                return EditorEmojiLayer(layer, hosted: { layer.superview = $0 as? PlatformHost }, setPlayable: { layer.isPlayable = $0 })
-            }
-        }
-        RichTextEditorCoordinator.installSyntaxHighlighter(on: editor, theme: { [weak self] in
+        RichTextEditorCoordinator.install(on: editor, context: chatInteraction?.interactionContext, inField: true, theme: { [weak self] in
             self?.presentationTheme ?? theme
+        }, media: { [weak self] in
+            self?.mediaCache[$0]?._asMedia()
         })
-        if let interaction = chatInteraction {
-            let context = interaction.interactionContext
-            RichTextEditorCoordinator.installMediaTiles(on: editor, context: context, allowsBlank: false, media: { [weak self] in
-                self?.mediaCache[$0]?._asMedia()
-            })
-            editor.registerMediaGroupSliderProvider { [weak self] mediaIDs, _, width, _ in
-                RichTextEditorCoordinator.makeSliderView(mediaIDs: mediaIDs, width: width, media: { self?.mediaCache[$0]?._asMedia() }, context: context)
-            }
-        }
-
-        editor.canvas.spoilerEffectProvider = { _ in RichEditorSpoilerEffect() }
         editor.contentMargin = 0
     }
 }

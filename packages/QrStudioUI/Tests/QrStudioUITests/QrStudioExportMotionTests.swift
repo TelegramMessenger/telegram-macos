@@ -18,12 +18,15 @@ final class QrStudioExportMotionTests: XCTestCase {
         XCTAssertNil(try sticker(count: 0, period: 0.0).image(group: 3, at: 3.0, motion: qrStudioMotion))
     }
 
-    func testCanonicalEmojiPatternIsTheSameEveryTime() {
+    func testCanonicalEmojiPatternIsTheSameEveryTime() throws {
         let size = CGSize(width: 402.0, height: 874.0)
-        let a = QrStudioEmojiPatternView.canonicalExportItems(size: size, fileCount: 3)
-        let b = QrStudioEmojiPatternView.canonicalExportItems(size: size, fileCount: 3)
-        XCTAssertFalse(a.isEmpty)
-        XCTAssertEqual(a.map { $0.point }, b.map { $0.point })
-        XCTAssertEqual(a.map { $0.content }, b.map { $0.content })
+        let card = try XCTUnwrap(qrStudioDrawing(width: 2, height: 2).image())
+        let emoji = QrStudioExportScene.Background.emoji(colors: [], stickers: try (0 ..< 3).map { _ in try sticker(count: 1, period: 0.0) })
+        let scene = QrStudioExportScene(background: emoji, card: card, screenSize: size, screenCard: QrStudioPage.card(on: size, showsUsername: true))
+        let a = try XCTUnwrap(QrStudioExport(scene, on: size)).sprites
+        let b = try XCTUnwrap(QrStudioExport(scene, on: size)).sprites
+        XCTAssertEqual(Set(a.map(\.index)), [0, 1, 2])
+        XCTAssertEqual(a.map { [$0.x, $0.y] }, b.map { [$0.x, $0.y] })
+        XCTAssertEqual(a.map(\.index), b.map(\.index))
     }
 }

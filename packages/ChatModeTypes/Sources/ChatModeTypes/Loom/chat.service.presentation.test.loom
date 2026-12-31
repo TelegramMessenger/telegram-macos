@@ -247,6 +247,14 @@ test "topic row uses the first change and retains intact 64-bit icon marker rang
     expect(state("output").text == "The topic \"12345678901234567890123456👩🏽‍💻wxyz\" was created")
 }
 
+test "the topic icon stays on its argument when the name contains its marker" {
+    handle("topic", args: [["created": false, "author": "👩‍💻 ~~7~~", "byAccount": false, "changes": [["kind": "icon", "value": "7"]]]])
+    expect(state("output").text == "👩‍💻 ~~7~~ changed topic icon to ~~7~~")
+    expect(state("output").iconStart == 34 && state("output").iconLength == 5)
+    handle("topic", args: [["created": true, "title": "~~7~~", "icon": "7"]])
+    expect(state("output").text == "~~7~~ \"~~7~~\" was created" && state("output").iconStart == 0)
+}
+
 test "checklist completions preserve item order and offsets with multiple marked lists" {
     handle("todo", args: [["author": "Ada", "byAccount": false, "append": false, "completed": [2, 1], "incompleted": [3],
         "items": [["index": 0, "id": 1, "text": "🌙"], ["index": 1, "id": 2, "text": "Read"], ["index": 2, "id": 3, "text": "Wrong"]]
@@ -275,6 +283,12 @@ test "checklist template order preserves its native link range and entities" {
     expect(state("output").text == "You added new tasks 'Read', 'Write' to 'Trip'.")
     handle("todoAssemble", args: [["template": "{author} finished without a checklist.", "author": "Ada", "items": []]])
     expect(state("output").text == "Ada finished without a checklist." && state("output").valuesStart == nil)
+}
+
+test "Removed tasks retain a spoken completion object" {
+    handle("todo", args: [["author": "Ada", "byAccount": false, "append": false, "completed": [1], "incompleted": [], "items": [["index": 0, "id": 2, "text": "Read"]]]])
+    expect(contains(state("output").text, "Task..."))
+    expect(state("output").positions == [])
 }
 
 test "poll option deletion keeps the poll link but omits the option focus" {

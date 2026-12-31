@@ -15,7 +15,7 @@ import TelegramUtils
 public final class PickerMediaSession: LoomBoundLibrary, LoomAppDataHost {
     private let context: any AccountContextProtocol
     private let chat: StickersPanelChat
-    private let lifecycle: EmojiesDataLifecycle
+    private let releaseDelay: Double?
     private var requests = DisposableDict<String>()
     private let frames = PickerFrames()
     private let categories = MetaDisposable()
@@ -23,13 +23,12 @@ public final class PickerMediaSession: LoomBoundLibrary, LoomAppDataHost {
 
     public init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context, let chat: StickersPanelChat = arguments.native("chat") else { return nil }
-        (self.context, self.chat, lifecycle) = (context, chat, EmojiesDataLifecycle(timeout: arguments.native("releaseDelay")))
+        (self.context, self.chat, releaseDelay) = (context, chat, arguments.native("releaseDelay"))
     }
 
     deinit {
         requests.dispose()
         categories.dispose()
-        lifecycle.invalidate()
     }
 
     public func observe(_ request: LoomReadRequest, call: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
@@ -92,6 +91,7 @@ public final class PickerMediaSession: LoomBoundLibrary, LoomAppDataHost {
     }
 
     public func bind(_ screen: inout LoomScreenConfiguration) {
+        if let releaseDelay { screen.state["releaseDelay"] = .double(releaseDelay) }
         screen.media = { [weak self] element, _ in
             guard let self else { return nil }
             return gifFiles.media(element.style.image).map { AnimationPlayback(context: self.context, file: $0) }
@@ -103,19 +103,15 @@ public final class PickerMediaSession: LoomBoundLibrary, LoomAppDataHost {
         categories.set((context.engine.stickers.emojiSearchCategories(kind: .emoji) |> deliverOnMainQueue).start(next: { [weak screen, frames, context] categories in
             screen?.set("groups", categories?.pickerRows { frames.category($0, context: context) } ?? [])
         }))
-        lifecycle.attach(release: { [weak self, weak screen] in
-            self?.request("", nil)
-            self?.gifFiles.release()
-            screen?.handle("released", [true])
-        }, rebuild: { [weak self, weak screen] in
-            screen?.handle("released", [false])
-            DispatchQueue.main.async { [weak self] in self?.lifecycle.didApplyTransition() }
-        })
         screen.onEvent = { [weak self, weak screen] event, args in
             guard let self, let screen, let view = screen.loomView else { return }
             let id = args.first?.text ?? ""
             switch event {
-            case "visibility": lifecycle.visibility(id)
+            case "release":
+                request("", nil)
+                gifFiles.release()
+                screen.handle("released", [true])
+            case "rebuild": screen.handle("released", [false])
             case "retainMedia": gifFiles.retainFeeds(Set(args.first?.asList?.map(\.text) ?? []))
             case "pinMenu": gifFiles.pinMenu(id)
             case "closePicker": chat.interactions?.close()

@@ -9,28 +9,28 @@ let portableOnly = true
 
 let toolsGallery: [Target.Dependency] = portableOnly ? [.product(name: "LoomToolsGallery", package: "Loom")] : []
 let windowsStack: LinkerSetting = .unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))
+let studioValues: [Target.Dependency] = [
+    .product(name: "LoomApp", package: "Loom"),
+    .product(name: "LoomCore", package: "Loom"),
+    .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI")
+]
 
 let studioCore: Target = .target(name: "StudioCore", dependencies: [
     .product(name: "LoomDeveloperBridge", package: "LoomStore"),
     .product(name: "LoomAssetWire", package: "Loom"),
     .product(name: "LoomAudioPayload", package: "Loom"),
     .product(name: "LoomCompiler", package: "Loom"),
-    .product(name: "LoomCore", package: "Loom"),
     .product(name: "LoomModelPayload", package: "Loom"),
     .product(name: "LoomUI", package: "Loom"),
-    .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
     .product(name: "PlatformServices", package: "PlatformServices"),
     .product(name: "TelegramRust", package: "TelegramRust")
-], resources: [.copy("StudioResources")])
+] + studioValues, resources: [.copy("StudioResources")])
 
 let studioCoreTests: Target = .testTarget(name: "StudioCoreTests", dependencies: [
-    "StudioCore",
-    .product(name: "LoomCore", package: "Loom"),
-    .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI")
-], linkerSettings: [windowsStack])
+    "StudioCore"
+] + studioValues, linkerSettings: [windowsStack])
 
 let studioStack: [Target.Dependency] = [
-    .product(name: "LoomCore", package: "Loom"),
     .product(name: "LoomCompiler", package: "Loom"),
     .product(name: "LoomUI", package: "Loom"),
     .product(name: "LoomTools", package: "Loom"),
@@ -38,9 +38,8 @@ let studioStack: [Target.Dependency] = [
     .product(name: "LoomCompilerXPC", package: "LoomCompilerXPC"),
     .product(name: "LoomWidgets", package: "LoomWidgets"),
     .product(name: "LoomStore", package: "LoomStore"),
-    .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
     .product(name: "LoomTelegram", package: "LoomTelegram")
-] + toolsGallery
+] + studioValues + toolsGallery
 
 let assistantStudio: Target = .target(name: "AssistantStudio", dependencies: [
     "StudioCore",
@@ -51,7 +50,6 @@ let assistantStudio: Target = .target(name: "AssistantStudio", dependencies: [
 ] + studioStack)
 
 let macOnlyTestDeps: [Target.Dependency] = portableOnly ? [] : [
-    .product(name: "LoomAssetServer", package: "Loom"),
     .product(name: "PlatformMac", package: "PlatformMac"),
 ]
 

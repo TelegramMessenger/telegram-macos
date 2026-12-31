@@ -42,6 +42,12 @@
         }
       }
     },
+    "silent": {"libraries": {"folders.joinInvite": {"sequence": [{"value": {"folderId": 10, "name": "Work", "joinedCount": 2}, "delayMs": 45000}, {"value": {"folderId": 10, "name": "Work", "joinedCount": 2}}]}, "folders.exportLink": {"value": "slug", "delayMs": 45000}, "folders.removeLink": {"value": null, "delayMs": 45000}}},
+    "deletedLate": {"libraries": {"folders.removeLink": {"sequence": [{"value": null, "delayMs": 45000}, {"error": "generic", "delayMs": 25000}]}}},
+    "refusedLate": {"libraries": {"folders.removeLink": {"sequence": [{"error": "generic", "delayMs": 45000}, {"value": null, "delayMs": 45000}]}}},
+    "refused": {"libraries": {"folders.removeLink": {"sequence": [{"error": "generic", "delayMs": 10000}, {"value": null, "delayMs": 45000}]}}},
+    "deletedAtLimit": {"libraries": {"folders.removeLink": {"value": null, "delayMs": 30000}}},
+    "cancelled": {"libraries": {"folders.removeLink": {"error": "cancelled", "delayMs": 1000}}},
     "error": {
       "state": {
         "folder": {

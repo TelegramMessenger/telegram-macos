@@ -19,6 +19,7 @@ import text
 
 import amounts from "telegram:amounts"
 import "./stars.amounts.loom"
+import "telegram:refusals"
 
 state amountText = ""
 state acceptedText = ""
@@ -39,6 +40,7 @@ state submitted = false
 state confirmsListing = false
 state notice = ""
 state canClose = true
+state limit = nil
 state unsaved = false from ui.unsaved(hasDraft())
 state floorPrice = nil from gifts.resaleFloor(sale.title)
 state button = ["title": "Star.Nft.Sell.Button.Sell", "enabled": true, "destructive": false]
@@ -157,12 +159,15 @@ on save(amount, saleCurrency) {
         acceptedText = amountText
         submitted = true
         canClose = false
+        limit = after(saveReplyTimeout / 1000) { canClose = true }
         button = buttonFor(sale.prices != nil)
         try {
             await gifts.listForSale(amount, saleCurrency)
+            limit.cancel()
             ui.done()
             if noticeText() != "" { ui.toast(noticeText()) }
         } catch err {
+            limit.cancel()
             submitted = false
             canClose = true
             button = buttonFor(sale.prices != nil)
@@ -176,7 +181,7 @@ on save(amount, saleCurrency) {
 }
 
 on close() {
-    if !submitted { ui.done() }
+    if canClose { ui.done() }
 }
 
 Surface(role: .page) {
@@ -187,7 +192,7 @@ Surface(role: .page) {
             VStack(spacing: 0, alignment: .leading) {
                 GiftSellAmountBox {
                     HStack(spacing: 0, alignment: .center) {
-                        Media(currency == "ton" ? "lottie:ton_logo:loop" : "lottie:star_currency_new:loop").frame(width: 20, height: 20).id("currencyIcon")
+                        Media(currency == "ton" ? "frames:app.ton_logo:loop" : "frames:app.star_currency_new:loop").frame(width: 20, height: 20).id("currencyIcon")
                     }.padding(leading: 11, trailing: 8)
                     AmountInputField(placeholder: l10n(currency == "ton" ? "Star.Nft.Sell.Placeholder.Ton" : "Fragment.Star.AmountPlaceholder"), text: $amountText, id: "amount", over: quote.amount == nil)
                         .disabled(submitted).onChange { emit("input", "amount", amountText) }

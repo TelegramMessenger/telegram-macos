@@ -99,8 +99,8 @@ impl Gaussian {
         for (step, bytes, work) in Self::candidates(width, height, sigma, cost) {
             if reserve(bytes, work) {
                 let border = padding(step);
-                let columns = (width + step - 1) / step + 2 * border;
-                let rows = (height + step - 1) / step + 2 * border;
+                let columns = width.div_ceil(step) + 2 * border;
+                let rows = height.div_ceil(step) + 2 * border;
                 chosen = Some((step, border, columns, rows));
                 break;
             }

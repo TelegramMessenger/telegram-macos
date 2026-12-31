@@ -123,7 +123,7 @@ pub fn answer(record: &str) -> String {
                 answer.push_str(" 0");
             }
         }
-    } else if let Ok(Decision::Refresh { delay }) = actual {
+    } else if let Ok(Decision::Refresh { delay, .. }) = actual {
         answer = format!("refresh {}", delay.map_or("-".to_owned(), |d| format!("{:x}", d.to_bits())));
     } else {
         assert_eq!(actual, Err(Refusal::NoSamples));

@@ -130,3 +130,119 @@ test "chats added by the link of a folder that is already there update it, a new
     handle("joined", args: [["folderId": 10, "name": "Work", "joinedCount": 2]])
     expectCall("ui.toast", args: ["You also joined 2 new chats", "Folder Work Added"], count: 1)
 }
+
+test "a folder that gets no answer can be added again after 30 seconds" {
+    scenario("silent")
+    set(folder: ["mode": "join", "name": "Work", "nameEmoji": [], "localFilterId": nil, "hasSharedLinks": false, "defaultSelection": nil, "peers": [["id": "1", "title": "Design Team", "joined": false, "isChannel": false, "isForum": false]]])
+    set(selected: ["1"])
+    handle("refreshButtons")
+    handle("primary")
+    advance(29999)
+    expect(state("button").loading == true)
+    advance(1)
+    expect(state("button").loading == false)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    expectCall("ui.done", count: 0)
+    expect(count(selected) == 1)
+    handle("primary")
+    expectCall("folders.joinInvite", count: 2)
+    expectCall("ui.done", count: 1)
+}
+
+test "a folder link that gets no answer can be asked for again after 30 seconds" {
+    scenario("silent")
+    handle("createLink")
+    advance(29999)
+    expect(creating)
+    advance(1)
+    expect(!creating)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    expectCall("ui.publish", count: 0)
+}
+
+test "a link whose deletion gets no answer comes back after 30 seconds and can be deleted again" {
+    scenario("silent")
+    set(invitations: [["id": "l1", "url": "https://t.me/addlist/1", "title": "", "peerCount": 2, "revoked": false]], linkToDelete: "l1")
+    handle("deleteConfirmed")
+    advance(29999)
+    expect(count(visibleLinks()) == 0)
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expect(count(visibleLinks()) == 1)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    set(linkToDelete: "l1")
+    handle("deleteConfirmed")
+    expect(count(visibleLinks()) == 0)
+    expectCall("folders.removeLink", args: ["l1"], count: 2)
+}
+
+test "a late refusal of a link's deletion does not end the second try" {
+    scenario("refusedLate")
+    set(invitations: [["id": "l1", "url": "https://t.me/addlist/1", "title": "", "peerCount": 2, "revoked": false]], linkToDelete: "l1")
+    handle("deleteConfirmed")
+    advance(30000)
+    set(linkToDelete: "l1")
+    handle("deleteConfirmed")
+    advance(15000)
+    expect(count(visibleLinks()) == 0)
+    expectCall("ui.info", count: 1)
+    advance(14999)
+    expectCall("ui.info", count: 1)
+    advance(1)
+    expect(count(visibleLinks()) == 1)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 2)
+}
+
+test "a link that was deleted late after all says nothing about the second try" {
+    scenario("deletedLate")
+    set(invitations: [["id": "l1", "url": "https://t.me/addlist/1", "title": "", "peerCount": 2, "revoked": false]], linkToDelete: "l1")
+    handle("deleteConfirmed")
+    advance(30000)
+    set(linkToDelete: "l1")
+    handle("deleteConfirmed")
+    advance(15000)
+    expect(count(state("deleting")) == 0)
+    set(invitations: [])
+    advance(30000)
+    expectCall("ui.info", count: 1)
+}
+
+test "two links deleted at once end on their own" {
+    scenario("refused")
+    set(invitations: [["id": "l1", "url": "https://t.me/addlist/1", "title": "", "peerCount": 2, "revoked": false], ["id": "l2", "url": "https://t.me/addlist/2", "title": "", "peerCount": 2, "revoked": false]], linkToDelete: "l1")
+    handle("deleteConfirmed")
+    advance(5000)
+    set(linkToDelete: "l2")
+    handle("deleteConfirmed")
+    expect(count(visibleLinks()) == 0)
+    advance(5000)
+    expect(count(visibleLinks()) == 1 && first(visibleLinks()).id == "l1")
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    advance(24999)
+    expect(count(visibleLinks()) == 1 && first(visibleLinks()).id == "l1")
+    advance(1)
+    expect(count(visibleLinks()) == 2)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+}
+
+test "a cancelled deletion of a link brings it back without a message" {
+    scenario("cancelled")
+    set(invitations: [["id": "l1", "url": "https://t.me/addlist/1", "title": "", "peerCount": 2, "revoked": false]], linkToDelete: "l1")
+    handle("deleteConfirmed")
+    advance(60000)
+    expect(count(visibleLinks()) == 1)
+    expectCall("ui.info", count: 0)
+}
+
+test "a link that is gone when its deletion reaches the limit gets no message" {
+    scenario("deletedAtLimit")
+    set(invitations: [["id": "l1", "url": "https://t.me/addlist/1", "title": "", "peerCount": 2, "revoked": false]], linkToDelete: "l1")
+    handle("deleteConfirmed")
+    advance(29999)
+    set(invitations: [])
+    advance(1)
+    expect(count(visibleLinks()) == 0)
+    advance(60000)
+    expect(count(state("deleting")) == 0)
+    expectCall("ui.info", count: 0)
+}

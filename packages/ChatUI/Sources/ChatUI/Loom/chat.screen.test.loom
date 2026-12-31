@@ -496,6 +496,19 @@ test "toast text wraps inside a narrow chat" {
     expect(toastPanel(["id": 1, "text": "Copied"], ["w": 700, "top": 62, "overflow": 0]).h == 36)
 }
 
+test "a full bot answer is shown to its last word in a narrow chat" {
+    handle("chrome", args: [["w": 380, "h": 640, "windowHeight": 640, "shadowX": 0, "shadowWidth": 380, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], [:], nil])
+    handle("toast", args: ["Your order 4815 is ready. Pick it up at the north entrance of the Lab Building, 1 Sample Street, before 18:00 today. Bring your ID and the code 20 47 16: without the code we can't hand the order over."])
+    expect(count(toast.text) > 190 && count(toast.text) <= 200)
+    expect(element("toast.text").frame.height == overlayText(toast.text, 13, "regular", "text", 0, 320).th)
+    expect(element("toast").frame.height == element("toast.text").frame.height + 16 && element("toast").frame.width <= 356)
+}
+
+test "the widest bot answer fits and one made of line breaks stays bounded" {
+    expect(toastPanel(["id": 1, "text": padStart("", 200, "W")], ["w": 380, "top": 62, "overflow": 0]).text.th == overlayText(padStart("", 200, "W"), 13, "regular", "text", 0, 320).th)
+    expect(toastPanel(["id": 1, "text": join(range(100), "\n")], ["w": 380, "top": 62, "overflow": 0]).h < 230)
+}
+
 test "bold marks of a translation are neither shown nor measured in the stars notice" {
     scenario("stars-german")
     expect(element("star.info").text == "Du hast mit 2 Sternen reagiert.")
@@ -1739,6 +1752,37 @@ test "Paid send amount counts only allowed typed input plus the actual forwarded
     expect(composerSendState(["stars": 5, "forwards": true, "forwardCount": 3]).kind == "paid")
     expect(composerSendState(["stars": 5, "draft": true, "forwardCount": 0]).amount == 0)
     expect(composerSendState(["stars": 5, "text": true, "textCount": 1, "timeout": 60]).kind == "slow")
+}
+
+test "An article waiting in a paid chat shows the price of the one message it sends" {
+    set(composition: ["text": false, "textCount": 0, "draft": true, "article": true, "forwards": false, "forwardCount": 0, "stars": 10, "restricted": false, "edit": false, "editing": false, "suggestsEdit": false])
+    handle("sendUpdate", args: [composition, ["animated": false], 1])
+    expect(sendControl.active == "paid" && sendControl.c.paid.price == "10" && sendControl.c.paid.spoken == "10 Stars")
+    handle("sendUpdate", args: [[...composition, "forwards": true, "forwardCount": 3], ["animated": false], 2])
+    expect(sendControl.c.paid.price == "10")
+    handle("sendUpdate", args: [[...composition, "article": false, "restricted": true, "forwards": true, "forwardCount": 3], ["animated": false], 3])
+    expect(sendControl.c.paid.price == "30")
+    handle("sendUpdate", args: [[...composition, "article": false, "text": true, "textCount": 2, "edit": true, "editing": true, "suggestsEdit": true], ["animated": false], 4])
+    expect(sendControl.c.paid.price == "20")
+}
+
+test "Files waiting to be sent are not priced as an article" {
+    set(composition: ["text": true, "textCount": 2, "draft": true, "article": false, "forwards": false, "forwardCount": 0, "stars": 10])
+    handle("sendUpdate", args: [composition, ["animated": false], 1])
+    expect(sendControl.active == "paid" && sendControl.c.paid.price == "20")
+    handle("sendUpdate", args: [[...composition, "article": true], ["animated": false], 2])
+    expect(sendControl.c.paid.price == "10")
+}
+
+test "Saving an edit is free in a chat where messages cost Stars" {
+    set(composition: ["text": true, "textCount": 2, "forwards": false, "forwardCount": 0, "stars": 10, "edit": false, "editing": false, "suggestsEdit": false])
+    handle("sendUpdate", args: [composition, ["animated": false], 1])
+    expect(sendControl.active == "paid" && sendControl.c.paid.price == "20")
+    handle("sendUpdate", args: [[...composition, "edit": true, "editing": true], ["animated": false], 2])
+    expect(sendControl.active == "send" && sendControl.s.key == "done")
+    handle("sendUpdate", args: [[...composition, "edit": true, "editing": true, "suggestsEdit": true], ["animated": false], 3])
+    expect(sendControl.active == "paid" && sendControl.c.paid.price == "20")
+    expect(composerPlaceholder(["peer": true, "stars": 10, "edit": true]) == "Edit Message...")
 }
 
 test "The send-as avatar enters immediately and animates when returning from selection" {
@@ -3305,6 +3349,8 @@ test "A paid message scales its price in and slow mode replaces it at once witho
     handle("composerSettle")
     tap("send.paid.tap")
     expectEvent("partTap", args: ["send", "paid"], count: 1)
+    menu("send.paid.tap")
+    expectEvent("partMenu", args: ["send", "paid"], count: 1)
     handle("sendUpdate", args: [["text": true, "textCount": 1, "forwardCount": 0, "stars": 5, "timeout": 65], ["animated": false], 3])
     expect(sendSettled == nil && sendControl.active == "slow" && !sendControl.inside && !sendControl.c.paid.vis)
     expect(sendControl.c.slow.text == "01:05" && sendControl.width == slowTimerSize("01:05")[0] + 20)
@@ -4534,6 +4580,20 @@ test "the first nonempty history shows the scroll button immediately" {
     handle("scroll", args: [0, nil, false, false])
     handle("scroll", args: [300, nil, false, false])
     expect(!scroller.hidden && scroller.duration == 0.2 && scroller.fadesIn)
+}
+
+test "a chat that is still loading has no button to the newest message" {
+    handle("scroll", args: [0, true, true, false, false])
+    handle("historyUpdate", args: [["waiting": true, "loading": true, "messages": false, "inaccessible": false, "animated": false]])
+    handle("scroll", args: [0, nil, false, false, false])
+    expect(scroller.hidden)
+    handle("scroll", args: [300, nil, false, false, false])
+    expect(!scroller.hidden)
+    handle("historyUpdate", args: [["waiting": false, "loading": false, "messages": true, "inaccessible": false, "animated": false]])
+    handle("scroll", args: [50, nil, false, false, false])
+    expect(!scroller.hidden)
+    handle("scroll", args: [50, nil, false, false, true])
+    expect(scroller.hidden)
 }
 
 test "a partial opening batch has not reached the newest message" {

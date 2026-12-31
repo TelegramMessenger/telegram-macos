@@ -1,6 +1,6 @@
 component BoostAcceptButton(status, group, boostGradient, applying) {
     ButtonFrame {
-        if status.next != nil { Media("lottie:menu_lighting:once").color(.white).frame(width: 24, height: 24) }
+        if status.next != nil { Media("frames:app.menu_lighting:once:tint").color(.white).frame(width: 24, height: 24) }
         Text(l10n(status.next == nil ? "Modal.OK" : group ? "ChannelBoost.BoostGroup" : "ChannelBoost.BoostChannel"))
             .font(size: 14, weight: .semibold).color(.white).lineLimit(1)
     }.spacing(6).justify(.center).pixelCenter("round").frame(height: 42).fillWidth()

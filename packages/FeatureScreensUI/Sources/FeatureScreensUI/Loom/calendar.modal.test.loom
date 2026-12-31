@@ -161,6 +161,12 @@ test "history shift click extends across months from the first click in either d
     expect(start == 1709294400 && end == start)
 }
 
+test "Choosing the checked year preserves the selected day across months" {
+    set(showHeader: true, month: 1743465600, displayYear: 2025, displayMonth: 4, selectedDay: 1747008000, selectedDayNumber: 12, now: 1770897600)
+    handle("yearPicked", args: [2025])
+    expect(selectedDay == 1747008000)
+}
+
 test "history selection follows the visible cell boundaries" {
     set(showHeader: false, selecting: true, now: 1712404800)
     handle("navigateDate", args: [1709208000])
@@ -278,4 +284,24 @@ test "the year menu marks the year on screen" {
     handle("appear")
     tap("year")
     expectCall("ui.menu", args: ["yearPicked", [["title": "2026", "id": 2026, "checked": true], ["title": "2025", "id": 2025, "checked": false], ["title": "2024", "id": 2024, "checked": false], ["title": "2023", "id": 2023, "checked": false], ["title": "2022", "id": 2022, "checked": false], ["title": "2021", "id": 2021, "checked": false], ["title": "2020", "id": 2020, "checked": false], ["title": "2019", "id": 2019, "checked": false], ["title": "2018", "id": 2018, "checked": false], ["title": "2017", "id": 2017, "checked": false], ["title": "2016", "id": 2016, "checked": false], ["title": "2015", "id": 2015, "checked": false], ["title": "2014", "id": 2014, "checked": false], ["title": "2013", "id": 2013, "checked": false]]], count: 1)
+}
+
+test "clearing history that gets no answer gives the calendar back and still finishes" {
+    scenario("silent")
+    handle("clearConfirmed", args: [false])
+    advance(30000)
+    expect(busy == "")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    expectCall("ui.done", count: 0)
+    advance(15000)
+    expectCall("ui.done", count: 1)
+}
+
+test "a late cleared history does not close over another range" {
+    scenario("silent")
+    handle("clearConfirmed", args: [false])
+    advance(30000)
+    set(end: start)
+    advance(15000)
+    expectCall("ui.done", count: 0)
 }

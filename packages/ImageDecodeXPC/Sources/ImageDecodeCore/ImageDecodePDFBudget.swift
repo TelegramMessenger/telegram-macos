@@ -41,6 +41,8 @@ public final class ImageDecodePDFBudget<Reader: ImageDecodePDFReader> where Read
     @usableFromInline var opened: [Reader.Value] = []
     @usableFromInline var content: [Reader.Stream] = []
     public var contentStreams: [Reader.Stream] { content }
+    public var glyphs = Set<UInt>(), groups = Set<UInt>()
+    @usableFromInline var glyphLists = Set<UInt>()
 
     @inlinable public init(reader: Reader, workingSet: ImageDecodeWorkingSet, inputBytes: Int) {
         self.reader = reader
@@ -86,7 +88,14 @@ public final class ImageDecodePDFBudget<Reader: ImageDecodePDFReader> where Read
         switch (ask, value) {
         case let (3, .stream(stream)): content.append(stream)
         case let (4, .dictionary(dictionary)):
-            reader.forEach(dictionary) { key, value in append(value, key: key == "Contents" || key == "CharProcs" ? 1 : key == "Parent" ? 2 : 0, to: &message) }
+            reader.forEach(dictionary) { key, value in
+                let isContent = isContent(key, of: dictionary)
+                if key == "G", isContent, case let .stream(group) = value { groups.insert(reader.identity(group)) }
+                if key == "CharProcs", case let .dictionary(list) = value, glyphLists.insert(reader.identity(list)).inserted {
+                    reader.forEach(list) { if case let .stream(glyph) = $1 { glyphs.insert(reader.identity(glyph)) } }
+                }
+                append(value, key: isContent ? 1 : key == "Parent" ? 2 : 0, to: &message)
+            }
         case let (5, .array(list)), let (6, .array(list)):
             for index in (start ..< reader.count(list)).prefix(256) { append(reader.value(list, index), names: ask == 6, to: &message) }
         case let (7, .stream(stream)):
@@ -108,6 +117,11 @@ public final class ImageDecodePDFBudget<Reader: ImageDecodePDFReader> where Read
             for number in [header.width, header.height, header.bitsPerComponent] { append(.integer(number), to: &message) }
         default: throw ImageDecodeWorkingSet.Failure.limit
         }
+    }
+
+    @inlinable func isContent(_ key: String, of dictionary: Reader.Dictionary) -> Bool {
+        if key == "G", case .name? = reader.value(dictionary, "S") { return true }
+        return key == "Contents" || key == "CharProcs"
     }
 
     @inlinable func append(_ value: Reader.Value?, key: UInt8 = 0, names: Bool = false, to message: inout [UInt8]) {

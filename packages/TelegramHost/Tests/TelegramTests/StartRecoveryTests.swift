@@ -7,13 +7,10 @@ import TelegramCore
 @testable import TelegramStart
 import XCTest
 
-final class StartRecoveryTests: XCTestCase {
+final class StartRecoveryTests: FolderTestCase {
     private static var started: [(TelegramStart, Logger)] = []
-    private let root = FileManager.default.temporaryDirectory.appendingPathComponent("recovery-" + UUID().uuidString)
     private var warnings: [String] = []
     private var marker: URL { root.appendingPathComponent("crashhandler-signal") }
-
-    override func tearDown() { try? FileManager.default.removeItem(at: root) }
 
     private func start(own: Bool = true, seconds: Int = 3) throws -> TelegramStart {
         let signal = own ? marker : root.appendingPathComponent("temp/app/crashhandler-signal")

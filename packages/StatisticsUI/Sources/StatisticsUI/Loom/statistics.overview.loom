@@ -20,7 +20,8 @@ func overviewTile(item, index, colors) {
     let change = value.current - value.previous
     let displayValue = value.value ?? overviewMetric(value.current)
     let deltaMagnitude = value.deltaMagnitude ?? overviewMetric(abs(change))
-    let percentage = value.previous > 0 && change != 0 ? " (" + amounts.percent(abs(change / value.previous), 2) + ")" : ""
+    let ratio = value.previous > 0 ? abs(change / value.previous) : 0
+    let percentage = ratio == 0 ? "" : " (" + (ratio < 0.0001 ? "<" + amounts.percent(0.0001, 2) : amounts.percent(ratio, 2)) + ")"
     let detail = change == 0 ? "" : (change > 0 ? "+" : "-") + deltaMagnitude + percentage
     let spoken = detail == "" ? displayValue : displayValue + " " + detail
     let merged = change < 0 ? colors.textMatchesRed == true : colors.textMatchesGreen == true

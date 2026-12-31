@@ -9,6 +9,7 @@ meta host = "SettingsUI.AppearanceAssets"
 requires account
 
 import themes
+import time
 import settings
 import account
 import navigate
@@ -31,6 +32,7 @@ state chosenScale = nil from settings.get("app.interface_scale")
 state more = ["image": "icon.chatActions", "label": "VoiceOver.Common.More", "hidden": true]
 state pendingRemove = nil
 state busy = ""
+state picking = ""
 state accentPreparation = nil
 state skinCatalog = nil from app.skinCatalog()
 state skinPending = ""
@@ -174,8 +176,12 @@ func skinError() = skinCatalog.refused == nil ? nil : skinRefusal(skinCatalog.re
 func skinFooter() = (skinCatalog.skipped > 0 ? l10n("Appearance.Skin.Partial") + " " : "") + (ownSkins() ? l10n("Appearance.Skin.Help") + "\n" + l10n("Appearance.Skin.Connect") : "")
 func skinItem(id) = first(skinCatalog.items, item => item.id == id)
 func userSkin(id) = skinItem(id)?.official == false
-func skinNames() = [l10n("Appearance.Skin.Default")] + map(skinCatalog.items, item => skinTitle(item))
-    + map(filter(skinCatalog.items, item => item.name != skinTitle(item)), item => item.name)
+func skinNamesExcept(id) {
+    let others = filter(skinCatalog.items, item => item.id != id)
+    return [l10n("Appearance.Skin.Default")] + map(others, item => skinTitle(item))
+        + map(filter(others, item => item.name != skinTitle(item)), item => item.name)
+}
+func skinNames() = skinNamesExcept("")
 func skinActions(id) {
     let duplicate = ["id": "create", "title": l10n("LoomDeveloper.Duplicate"), "icon": "menu_copy"]
     return userSkin(id) ? [
@@ -199,7 +205,7 @@ on skinAction(action) {
             let rename = action == "rename"
             ui.modal("input.text", ["promptTitle": rename ? "Appearance.Skin.Rename" : "Appearance.Skin.Create",
                 "button": ["title": rename ? "LoomDeveloper.Rename" : "Modal.Create"], "placeholder": l10n("Appearance.Skin.Name"),
-                "text": rename ? name : "", "limit": 48, "unavailable": skinNames()], "skinNamed")
+                "text": rename ? name : "", "limit": 48, "unavailable": rename ? skinNamesExcept(skinTarget) : skinNames()], "skinNamed")
         } else if action == "delete" {
             let target = skinTarget
             let answer = await ui.ask(["title": l10n("Appearance.Skin.Delete"), "text": l10n("Appearance.Skin.Confirm", name),
@@ -212,7 +218,9 @@ on skinAction(action) {
     }
 }
 on skinNamed(name) {
-    if !skinCatalog.busy && trim(name) != "" && !any(skinNames(), item => lower(trim(item)) == lower(trim(name))) {
+    let rename = skinOperation == "rename"
+    let others = rename ? skinNamesExcept(skinTarget) : skinNames()
+    if !skinCatalog.busy && trim(name) != "" && !any(others, item => lower(trim(item)) == lower(trim(name))) && !(rename && trim(name) == skinItem(skinTarget)?.name) {
         skinPending = skinOperation == "create" ? "createSkin" : skinTarget
         app.manageSkin(skinOperation, skinTarget, trim(name))
     }
@@ -287,15 +295,15 @@ on open(id) {
         }
     } else if data.ready {
         if id == "theme_wallpaper" {
-            ui.publish(id)
+            app.presentModal("wallpaper.picker", [:], id)
         } else if id == "stickers" {
             ui.open("stickers.installed")
         } else if id == "name_color" {
             ui.open("settings.selectcolor", [:], "push")
         } else if id == "theme_auto_night" {
             ui.push("settings.autonight")
-        } else if busy == "" {
-            busy = id
+        } else if canPick(id) {
+            startPick(id)
             try {
                 if await themes.pickTheme(id, false) == "confirm" {
                     busy = ""
@@ -307,20 +315,26 @@ on open(id) {
             } catch err {
                 if err != "cancelled" { ui.info(l10n("UnknownError")) }
             }
-            busy = ""
+            if busy == id { busy = "" }
         }
     }
 }
+func canPick(id) = busy == "" || busy == picking && busy != id
+func startPick(id) {
+    if busy != "" { time.cancelAwaits() }
+    busy = id
+    picking = id
+}
 on pickAccent(id) {
     let target = accentTarget(id)
-    if busy == "" && target != nil {
-        busy = id
+    if canPick(id) && target != nil {
+        startPick(id)
         try {
             await themes.accent(target)
         } catch err {
             if err != "cancelled" { ui.info(l10n("UnknownError")) }
         }
-        busy = ""
+        if busy == id { busy = "" }
     }
 }
 on toggle(id) {

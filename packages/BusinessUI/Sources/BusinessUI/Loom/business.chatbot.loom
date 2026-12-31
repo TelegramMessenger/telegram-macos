@@ -280,7 +280,7 @@ SettingsPage(ready: cfg.ready, sections: [
     }
     slot section(sec) {
         if sec.id == "header" {
-            StickerHeaderContent(source: "lottie:business_chatbot") {
+            StickerHeaderContent(source: "frames:app.business_chatbot:once") {
                 Label(text: l10n("Business.Chatbots.Header"), role: .primary, tone: .muted).markdown().onLink { emit("link", url) }.textAlign(.center).padding(top: 10, bottom: 3).fillWidth()
             }
         } else if sec.id == "bot" {

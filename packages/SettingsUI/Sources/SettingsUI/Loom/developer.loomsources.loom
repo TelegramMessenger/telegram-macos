@@ -19,9 +19,9 @@ func stepText() = step == "download" ? "Downloading the sources of \(build)…" 
 component SourcesBadge() {
     ZStack(alignment: .center) {
         if phase == "failed" {
-            Media("lottie:duck_empty").frame(width: 96, height: 96).transition("fade|fade").animation(duration: 0.2).id("badge.failed")
+            Media("frames:app.duck_empty:loop").frame(width: 96, height: 96).transition("fade|fade").animation(duration: 0.2).id("badge.failed")
         } else {
-            Media("lottie:folder").frame(width: 96, height: 96).transition("fade|fade").animation(duration: 0.2).id("badge.folder")
+            Media("frames:app.folder:once:end=first").frame(width: 96, height: 96).transition("fade|fade").animation(duration: 0.2).id("badge.folder")
         }
     }.frame(width: 96, height: 96).id("badge")
 }

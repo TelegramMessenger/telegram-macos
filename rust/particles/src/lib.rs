@@ -2,6 +2,7 @@
 
 mod burst;
 mod confirmation;
+pub mod emoji_pattern;
 pub mod gift_pattern;
 mod grains;
 mod math;

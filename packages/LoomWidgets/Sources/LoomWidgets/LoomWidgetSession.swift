@@ -81,6 +81,7 @@ public final class LoomWidgetSession {
         var ui = LoomUIContext(theme: colors, localize: { $0 })
         ui.locale = Locale(identifier: locale)
         ui.libraries = LoomWidgetProfile.libraries
+        ui.pageRules = "widget"
         ui.usesFrameTimers = true
         ui.maximumElements = LoomWidgetProfile.maximumElements
         ui.virtualizesLists = false

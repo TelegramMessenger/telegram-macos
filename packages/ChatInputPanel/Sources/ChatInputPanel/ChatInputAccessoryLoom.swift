@@ -7,7 +7,7 @@ import TelegramTheme
 import ChatModeTypes
 import InputDataUI
 import LocalAnimations
-import LoomCore
+import LoomApp
 import ChatHistoryModel
 
 final class ChatInputAccessoryPreview: ChatAccessoryModel {

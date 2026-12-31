@@ -2,23 +2,15 @@ import Foundation
 
 @available(macOS 12, *)
 extension DocumentEditor {
-    private func editLinks(_ mutate: (CharacterFormatTarget) -> Void) {
-        let covered = characterFormatTargets()
-        guard !covered.isEmpty else { return }
-        editing {
-            for target in covered { mutate(target) }
-        }
-    }
-
     func setLink(_ url: String) {
-        editLinks { target in
+        editCharacters(characterFormatTargets()) { target in
             target.storage.addAttribute(.link, value: url, range: target.range)
             target.storage.addAttribute(.foregroundColor, value: editorAppearance.linkColor.ink, range: target.range)
         }
     }
 
     func removeLink() {
-        editLinks { target in
+        editCharacters(characterFormatTargets()) { target in
             let color = editorAppearance.unlinkedForeground(for: target.ref).ink
             target.storage.enumerateAttribute(.link, in: target.range) { link, range, _ in
                 guard link != nil else { return }
@@ -31,30 +23,25 @@ extension DocumentEditor {
 
     public func selectedText() -> String { text(inGlobalRange: selFrom, selTo) }
 
+    func linkString(_ value: Any?) -> String? { (value as? String) ?? (value as? URL)?.absoluteString }
+
     public func applyLink(text rawText: String, url: String?) {
         let text = rawText.replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "\r", with: " ")
-        if !text.isEmpty, text == selectedText() {
-            if let url { setLink(url) } else { removeLink() }
-            return
+        if text.isEmpty || text != selectedText() {
+            commitText(text)
+            selectedGlobalRange = (head - text.utf16.count, head)
         }
-        commitText(text)
-        let len = (text as NSString).length
-        selectedGlobalRange = (head - len, head)
         if let url { setLink(url) } else { removeLink() }
     }
 
     public func currentLink() -> String? {
-        let targets = characterFormatTargets()
-        guard !targets.isEmpty else { return nil }
-        var values = Set<String>()
-        var sawUnlinked = false
-        for t in targets {
-            t.storage.enumerateAttribute(.link, in: t.range, options: []) { v, _, _ in
-                if let s = (v as? String) ?? (v as? URL)?.absoluteString { values.insert(s) }
-                else { sawUnlinked = true }
+        var links = Set<String?>()
+        for target in characterFormatTargets() {
+            target.storage.enumerateAttribute(.link, in: target.range) { value, _, _ in
+                links.insert(linkString(value))
             }
+            if links.count > 1 { return nil }
         }
-        guard !sawUnlinked, values.count == 1 else { return nil }
-        return values.first
+        return links.first ?? nil
     }
 }

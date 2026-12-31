@@ -11,16 +11,17 @@ func exportSizeText(value) {
 func exportFolderTitle(path) = path == nil || path == "" ? nil : last(filter(split(path, "/"), part => part != "")) ?? "/"
 
 func exportMediaItems() = [
-    ["id": "_id_export_photos", "title": "ChatExport.Photos"],
-    ["id": "_id_export_video_files", "title": "ChatExport.VideoFiles"],
-    ["id": "_id_export_voice", "title": "ChatExport.VoiceMessages"],
-    ["id": "_id_export_video_messages", "title": "ChatExport.VideoMessages"],
-    ["id": "_id_export_stickers", "title": "ChatExport.Stickers"],
-    ["id": "_id_export_gifs", "title": "ChatExport.Gifs"],
-    ["id": "_id_export_files", "title": "ChatExport.Files"]
+    ["id": "_id_export_photos", "title": "ChatExport.Photos", "mask": 1],
+    ["id": "_id_export_video_files", "title": "ChatExport.VideoFiles", "mask": 2],
+    ["id": "_id_export_voice", "title": "ChatExport.VoiceMessages", "mask": 4],
+    ["id": "_id_export_video_messages", "title": "ChatExport.VideoMessages", "mask": 8],
+    ["id": "_id_export_stickers", "title": "ChatExport.Stickers", "mask": 16],
+    ["id": "_id_export_gifs", "title": "ChatExport.Gifs", "mask": 32],
+    ["id": "_id_export_files", "title": "ChatExport.Files", "mask": 64]
 ]
 
 func exportSelectedMedia(excluded) = filter(exportMediaItems(), item => !contains(excluded, item.id))
+func exportMask(items) = sum(map(items, "mask"))
 func exportSizeMenu(sizes, selected) = map(sizes, mb => ["id": mb, "title": exportSizeText(mb).title, "checked": mb == selected])
 func exportToggleId(list, id) = contains(list, id) ? filter(list, item => item != id) : list + [id]
 

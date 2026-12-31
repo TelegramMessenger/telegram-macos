@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 
 package final class StickerViewport {
     package enum TabPlacement: Equatable {
@@ -7,12 +7,12 @@ package final class StickerViewport {
         case anchor(offset: Double)
     }
 
-    private let runtime: LoomRule?
+    private let run: (String, Value...) -> LoomRecord
     private var applying = 0
-    private lazy var choosing = value("planScrollActivity", [], "scrollActivityMask")?.asInt ?? 0
+    private lazy var choosing = run("planScrollActivity")["value"]?.asInt ?? 0
 
-    package init(document: Document?) {
-        runtime = document.map { LoomRule(document: $0, trust: .app) }
+    package init(run: @escaping (String, Value...) -> LoomRecord) {
+        self.run = run
     }
 
     package func contentChanges(settle: (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }) {
@@ -25,8 +25,8 @@ package final class StickerViewport {
     }
 
     package func tabPlacement(measured: Double?) -> TabPlacement? {
-        guard case let .record(plan)? = value("resolveTabPlacement", [measured.map(Value.double) ?? .null], "tabPlacement"),
-              let offset = plan["offset"]?.asDouble else { return nil }
+        let plan = run("resolveTabPlacement", measured.map(Value.double) ?? .null)
+        guard let offset = plan["offset"]?.asDouble else { return nil }
         switch plan["kind"]?.asString {
         case "measured": return .measured(offset: offset, animated: plan["animated"] == .bool(true))
         case "anchor": return .anchor(offset: offset)
@@ -35,10 +35,6 @@ package final class StickerViewport {
     }
 
     package func analyticsScreen(mode: String) -> String? {
-        value("planAnalytics", [.string(mode)], "analyticsScreen")?.asString
-    }
-
-    private func value(_ event: String, _ arguments: [Value], _ name: String) -> Value? {
-        runtime?.run(event, arguments, reading: name)
+        run("planAnalytics", .string(mode))["value"]?.asString
     }
 }

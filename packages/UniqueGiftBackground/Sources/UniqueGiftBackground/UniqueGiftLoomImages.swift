@@ -4,7 +4,6 @@ import PlatformServices
 import SwiftSignalKit
 import TelegramContext
 import TelegramUtils
-import UniqueGiftRenderer
 import LoomUI
 
 public final class UniqueGiftLoomImages: LoomLayeredImageSource {
@@ -25,34 +24,6 @@ public final class UniqueGiftLoomImages: LoomLayeredImageSource {
         let patternId: Int64?
         let style: UniqueGiftBackgroundStyle
         let fades: Bool
-        var patternOnly = false
-    }
-
-    private struct Keys {
-        let full: UniqueGiftBackgroundKey
-        let plain: UniqueGiftBackgroundKey
-    }
-
-    private final class Resolved {
-        let backdrop: Backdrop
-        var keys: Keys?
-
-        init(backdrop: Backdrop) {
-            self.backdrop = backdrop
-        }
-
-        func keys(size: CGSize, scale: CGFloat, space: LoomColorSpace) -> Keys {
-            if let keys, keys.full.geometry.size == size, keys.full.scale == scale, keys.full.colorSpace === space {
-                return keys
-            }
-            var geometry = backdrop.style.geometry(size: size)
-            if backdrop.patternOnly { geometry.patternOnly = true }
-            let full = UniqueGiftBackgroundKey(geometry: geometry, colors: backdrop.colors, glyphId: backdrop.patternId, scale: scale, renderSpace: space)
-            let plain = backdrop.patternId == nil ? full : UniqueGiftBackgroundKey(geometry: geometry, colors: backdrop.colors, glyphId: nil, scale: scale, renderSpace: space)
-            let keys = Keys(full: full, plain: plain)
-            self.keys = keys
-            return keys
-        }
     }
 
     private final class Load {
@@ -77,7 +48,7 @@ public final class UniqueGiftLoomImages: LoomLayeredImageSource {
         func render(_ key: UniqueGiftBackgroundKey, glyph: UniqueGiftGlyph?) {
             UniqueGiftLoomImages.renderQueue.addOperation { [weak self] in
                 guard let self, !self.cancelled else { return }
-                let image = UniqueGiftBackgroundCache.shared.image(for: key, glyph: glyph)
+                let image = UniqueGiftBackgroundCache.shared.image(for: key) { key.render(glyph: glyph) }
                 DispatchQueue.main.async { [weak self] in
                     guard let self, !self.cancelled, let image, let update = self.update else { return }
                     update(image, self.fades && !self.delivered)
@@ -103,7 +74,7 @@ public final class UniqueGiftLoomImages: LoomLayeredImageSource {
     private let glyph: (UniqueGiftBackgroundContent.Pattern) -> Signal<UniqueGiftGlyph, NoError>?
     public let fallback: LoomImageSource?
     private var patterns: [Int64: UniqueGiftBackgroundContent.Pattern] = [:]
-    private static var parsed: [String: Resolved] = [:]
+    private static var parsed: [String: Backdrop] = [:]
     private static var names: [Backdrop: String] = [:]
     private var glyphWaits: [Int64: GlyphWait] = [:]
 
@@ -153,10 +124,6 @@ public final class UniqueGiftLoomImages: LoomLayeredImageSource {
         return Self.colorsName(content)
     }
 
-    public func backdrop(_ content: UniqueGiftBackgroundContent, giftCenterY: CGFloat, cornerRadius: CGFloat, patternOnly: Bool = false) -> String {
-        backdrop(content, style: .item(giftCenterY: giftCenterY, cornerRadius: cornerRadius, patternOnly: patternOnly))
-    }
-
     public func backdrop(_ content: UniqueGiftBackgroundContent, style: UniqueGiftBackgroundStyle, fades: Bool = false) -> String {
         if let pattern = content.pattern { registerPattern(pattern) }
         let patternId = content.pattern?.fileId ?? 0
@@ -169,7 +136,7 @@ public final class UniqueGiftLoomImages: LoomLayeredImageSource {
             UniqueGiftLoomImages.names.removeAll(keepingCapacity: true)
         }
         UniqueGiftLoomImages.names[key] = name
-        _ = Self.resolved(named: name, backdrop: key)
+        _ = Self.backdrop(named: name, known: key)
         return name
     }
 
@@ -180,58 +147,31 @@ public final class UniqueGiftLoomImages: LoomLayeredImageSource {
     }
 
     public static func name(_ content: UniqueGiftBackgroundContent, style: UniqueGiftBackgroundStyle, fades: Bool = false) -> String {
-        var name = colorsName(content)
-        name += fades ? ",f," : ",,"
-        func append(_ value: CGFloat) {
-            name += ","
+        let parts = style.parts
+        var name = colorsName(content) + (fades ? ",f," : ",,") + parts.kind
+        for value in parts.values {
             if value == value.rounded(), abs(value) < 1_000_000 {
-                name += String(Int(value))
+                name += ",\(Int(value))"
             } else {
-                name += "\(Double(value))"
+                name += ",\(Double(value))"
             }
         }
-        switch style {
-        case let .item(giftCenterY, cornerRadius, patternOnly):
-            name += "i"
-            append(giftCenterY)
-            append(cornerRadius)
-            name += patternOnly ? ",1" : ",0"
-        case let .message(patternCenterY, cornerRadius):
-            name += "m"
-            append(patternCenterY)
-            append(cornerRadius)
-        case let .header(patternCenterY):
-            name += "h"
-            append(patternCenterY)
-        case let .profile(avatarCenter, avatarSize, defaultHeight, gradientCenter):
-            name += "p"
-            append(avatarCenter.x)
-            append(avatarCenter.y)
-            append(avatarSize)
-            append(defaultHeight)
-            append(gradientCenter.x)
-            append(gradientCenter.y)
-        }
+        if case .item = style { name += parts.patternOnly ? ",1" : ",0" }
         return name
     }
 
-    private static func isBackdrop(_ name: String) -> Bool {
-        name.hasPrefix(prefix) || name.hasPrefix(glyphPrefix)
-    }
-
-    private static func resolved(named name: String, backdrop: Backdrop? = nil) -> Resolved? {
-        if let resolved = UniqueGiftLoomImages.parsed[name] {
-            return resolved
+    private static func backdrop(named name: String, known: Backdrop? = nil) -> Backdrop? {
+        if let backdrop = UniqueGiftLoomImages.parsed[name] {
+            return backdrop
         }
-        guard let backdrop = backdrop ?? parse(name) else {
+        guard let backdrop = known ?? parse(name) else {
             return nil
         }
         if UniqueGiftLoomImages.parsed.count >= 256 {
             UniqueGiftLoomImages.parsed.removeAll(keepingCapacity: true)
         }
-        let resolved = Resolved(backdrop: backdrop)
-        UniqueGiftLoomImages.parsed[name] = resolved
-        return resolved
+        UniqueGiftLoomImages.parsed[name] = backdrop
+        return backdrop
     }
 
     private static func parse(_ name: String) -> Backdrop? {
@@ -251,27 +191,22 @@ public final class UniqueGiftLoomImages: LoomLayeredImageSource {
             style = .message(patternCenterY: values[0], cornerRadius: values[1])
         case "h", "hp":
             guard values.count == 1 else { return nil }
-            style = .header(patternCenterY: values[0])
+            style = .header(patternCenterY: values[0], patternOnly: parts[5] == "hp")
         case "p" where values.count == 6:
             style = .profile(avatarCenter: CGPoint(x: values[0], y: values[1]), avatarSize: values[2], defaultHeight: values[3], gradientCenter: CGPoint(x: values[4], y: values[5]))
         default:
             return nil
         }
         let colors = UniqueGiftColors(centerRGB: center, edgeRGB: edge, patternRGB: pattern)
-        return Backdrop(colors: colors, patternId: patternId == 0 ? nil : patternId, style: style, fades: parts[4] == "f", patternOnly: parts[5] == "hp")
+        return Backdrop(colors: colors, patternId: patternId == 0 ? nil : patternId, style: style, fades: parts[4] == "f")
     }
 
     private static var cachedColorSpace: LoomColorSpace?
 
     private static let colorSpaceObservers: (windows: [NSObjectProtocol], screens: PlatformObservation) = {
         let center = NotificationCenter.default
-        let names: [Notification.Name] = [
-            Platform.current.application.notification(.windowDidBecomeKey),
-            Platform.current.application.notification(.windowDidBecomeMain),
-            Platform.current.application.notification(.windowDidChangeScreen),
-            Platform.current.application.notification(.windowDidChangeBacking),
-        ]
-        let windows = names.map { center.addObserver(forName: $0, object: nil, queue: nil) { _ in cachedColorSpace = nil } }
+        let events: [PlatformApplicationEvent] = [.windowDidBecomeKey, .windowDidBecomeMain, .windowDidChangeScreen, .windowDidChangeBacking]
+        let windows = events.map { center.addObserver(forName: Platform.current.application.notification($0), object: nil, queue: nil) { _ in cachedColorSpace = nil } }
         return (windows, Platform.current.screens.observeParameters { cachedColorSpace = nil })
     }()
 
@@ -286,7 +221,7 @@ public final class UniqueGiftLoomImages: LoomLayeredImageSource {
         return space
     }
 
-    public func owns(_ name: String) -> Bool { UniqueGiftLoomImages.isBackdrop(name) }
+    public func owns(_ name: String) -> Bool { name.hasPrefix(Self.prefix) || name.hasPrefix(Self.glyphPrefix) }
 
     public func loadOwn(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         if name.hasPrefix(Self.glyphPrefix) {
@@ -295,19 +230,18 @@ public final class UniqueGiftLoomImages: LoomLayeredImageSource {
             let load = (glyph |> deliverOnMainQueue).start(next: { answered = true; update($0.template, false) }, completed: { if !answered { update(nil, false) } })
             return LoomImageRequest { load.dispose() }
         }
-        guard let resolved = Self.resolved(named: name), size.width > 0, size.height > 0 else {
+        guard let backdrop = Self.backdrop(named: name), size.width > 0, size.height > 0 else {
             update(nil, false)
             return nil
         }
-        let backdrop = resolved.backdrop
         let space = LoomImageLoad.rasterSpace.map(UniqueGiftBackgroundKey.renderSpace) ?? UniqueGiftLoomImages.colorSpace
-        let keys = resolved.keys(size: size, scale: scale, space: space)
+        let full = UniqueGiftBackgroundKey(style: backdrop.style, size: size, colors: backdrop.colors, glyphId: backdrop.patternId, scale: scale, renderSpace: space)
         let fades = backdrop.fades
-        let full = keys.full
         var ready: (() -> Void)?
         if case .header = backdrop.style, let onHeaderReady { ready = { DispatchQueue.main.async { onHeaderReady(name) } } }
         let cachedGlyph = backdrop.patternId.flatMap { UniqueGiftPatternGlyphs.shared.cachedGlyph(fileId: $0) }
-        let plain = cachedGlyph != nil ? full : keys.plain
+        var plain = full
+        if cachedGlyph == nil { plain.glyphId = nil }
         let cachedPlain = plain != full ? UniqueGiftBackgroundCache.shared.value(forKey: plain) : nil
         if cachedPlain == nil, let image = UniqueGiftBackgroundCache.shared.value(forKey: full) {
             update(image, fades)
@@ -322,12 +256,12 @@ public final class UniqueGiftLoomImages: LoomLayeredImageSource {
         } else if let shown = LoomImageLoad.shownImage {
             update(shown, false)
         } else if fades {
-            if let image = UniqueGiftBackgroundCache.shared.image(for: plain, glyph: cachedGlyph) {
+            if let image = UniqueGiftBackgroundCache.shared.image(for: plain, render: { plain.render(glyph: cachedGlyph) }) {
                 update(image, true)
                 load.delivered = true
                 if plain == full { ready?(); return nil }
             }
-        } else if !full.geometry.patternOnly,
+        } else if !full.style.parts.patternOnly,
                   let placeholder = full.render(glyph: nil, placeholder: true) {
             update(placeholder, false)
         }

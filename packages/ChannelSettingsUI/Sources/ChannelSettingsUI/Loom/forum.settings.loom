@@ -3,6 +3,8 @@ meta analytics = "peer_info.topics"
 meta ready = "data"
 meta priority = "medium"
 
+import time
+import "telegram:refusals"
 import peers
 import ui
 
@@ -51,23 +53,28 @@ on save(control, isForum, mode) {
         busy = control
         pending = ["isForum": isForum, "mode": mode]
         let original = peerId
+        var late = false
         try {
             if data.legacy && isForum {
                 if data.migrationId != nil {
                     peerId = data.migrationId
                 } else {
-                    let migrated = await peers.upgradeGroup(peerId)
-                    if migrated != nil && migrated != "" { peerId = migrated }
+                    let migrated = await race(peers.upgradeGroup(peerId), time.sleep(saveReplyTimeout))
+                    late = migrated == true
+                    if !late && migrated != nil && migrated != "" { peerId = migrated }
                 }
             }
-            if original != peerId || data.channel != nil {
-                await peers.setForum(peerId, isForum, isForum && mode != "list", isForum && mode == "sidebar")
-                lastMode = mode
-            } else { ui.info(l10n("UnknownError")) }
+            if !late {
+                if original != peerId || data.channel != nil {
+                    late = (await race(peers.setForum(peerId, isForum, isForum && mode != "list", isForum && mode == "sidebar"), time.sleep(saveReplyTimeout))) == true
+                    if !late { lastMode = mode }
+                } else { ui.info(l10n("UnknownError")) }
+            }
         } catch err {
             if err == "tooManyChannels" { ui.open("channel.inactive", ["reason": "Upgrade.ChannelsTooMuch"], "modal") }
             else if err != "cancelled" { ui.info(l10n("UnknownError")) }
         }
+        if late { ui.info(refusal("timeout")) }
         pending = nil
         busy = ""
         if original != peerId { ui.publish(peerId) }
@@ -75,7 +82,7 @@ on save(control, isForum, mode) {
 }
 
 InfoColumn(ready: data.ready, blocks: [
-    ["kind": "lottie", "source": "lottie:topics", "text": l10n("ForumSettings.TopicInfo"), "gap": sectionGap],
+    ["kind": "lottie", "source": "frames:app.topics:once", "text": l10n("ForumSettings.TopicInfo"), "gap": sectionGap],
     ["kind": "sections", "gap": sectionGap],
     ["kind": "gap", "gap": sectionGap]
 ]) {

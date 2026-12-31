@@ -1,3 +1,4 @@
+import ApiCredentials
 import AppWiring
 @testable import ChatListUI
 import ChatModeTypes
@@ -6,6 +7,7 @@ import Foundation
 import InputDataUI
 import LoomCore
 import LoomUI
+import PlatformServices
 import SwiftSignalKit
 import TelegramContext
 @_spi(Testing) import TelegramCore
@@ -19,13 +21,16 @@ import XCTest
 class OfflineWindowTests: AccountPageTestCase {
     private(set) static var folder: URL!, window: PortableWindow!
     private(set) static var context: StartContext?, problem = "the account is not open"
-    private static var libraries: StartLibraries?, account: Disposable?
+    private static var libraries: StartLibraries?, account: Disposable?, usual: PlatformServicing!
 
     class func prepare(_ environment: LoomUIEnvironment) {}
     class var mainController: LoomScreenHost? { nil }
+    class var platform: PlatformServicing { Platform.headless() }
 
     override class func setUp() {
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("telegram-" + UUID().uuidString)
+        (usual, ApiEnvironment.ownFolder) = (Platform.current, folder)
+        Platform.install(platform)
         window = PortableWindow(size: TelegramStart.size)
         StartTheme.install()
         do {
@@ -43,7 +48,8 @@ class OfflineWindowTests: AccountPageTestCase {
         LoomModals.closeAll(in: window)
         context?.cleanup()
         account?.dispose()
-        (context, libraries, account, window) = (nil, nil, nil, nil)
+        (context, libraries, account, window, ApiEnvironment.ownFolder) = (nil, nil, nil, nil, nil)
+        Platform.install(usual)
         try? FileManager.default.removeItem(at: folder)
     }
 }

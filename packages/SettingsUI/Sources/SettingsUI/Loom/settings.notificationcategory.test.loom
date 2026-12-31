@@ -66,6 +66,54 @@ test "the sound row names the saved tone inherited from this device" {
     expect(element("sound").text == "Sound Default (Night)")
 }
 
+test "a mute preset cannot restore an exception removed while the menu was open" {
+    set(settings: [...settings, "category": "privateChats", "exceptions": [["id": "101", "kind": "user", "title": "Ada", "mute": "unmuted", "muteUntil": 0]]])
+    menu("101")
+    expectCall("ui.menu", count: 1)
+    set(settings: [...settings, "exceptions": []])
+    handle("exceptionMenu", args: ["mute1h"])
+    expectCall("notifications.muteException", count: 0)
+}
+
+test "a removed preview exception cannot be changed from its old menu" {
+    set(settings: [...settings, "category": "privateChats", "exceptions": [["id": "101", "kind": "user", "title": "Ada", "mute": "default", "tone": "default", "previews": "hide"]]])
+    menu("101")
+    set(settings: [...settings, "exceptions": []])
+    handle("exceptionMenu", args: ["previews"])
+    expectCall("notifications.setExceptionPreviews", count: 0)
+}
+
+test "a story exception turning back into a suggestion needs a fresh menu" {
+    set(stories: true, category: "stories", settings: ["ready": true, "loaded": true, "category": "stories", "storyMute": "default", "exceptions": [["id": "1", "kind": "user", "title": "Ada", "storyMute": "unmuted", "hideSender": "default", "storySound": "default"]], "automatic": [["id": "1", "title": "Ada"]]])
+    menu("1")
+    set(settings: [...settings, "exceptions": []])
+    expect(rows()[0].automatic)
+    handle("exceptionMenu", args: ["storyOff"])
+    expectCall("notifications.setExceptionStories", count: 0)
+    menu("1")
+    handle("exceptionMenu", args: ["storyOff"])
+    expectCall("notifications.setExceptionStories", args: ["1", true], count: 1)
+}
+
+test "a vanished story suggestion cannot acquire a sender override" {
+    set(stories: true, category: "stories", settings: ["ready": true, "loaded": true, "category": "stories", "storyMute": "default", "exceptions": [], "automatic": [["id": "1", "title": "Ada"]]])
+    menu("1")
+    set(settings: [...settings, "automatic": []])
+    handle("exceptionMenu", args: ["sender"])
+    expectCall("notifications.setExceptionSender", count: 0)
+}
+
+test "a current exception still accepts a mute preset and opens its peer sound" {
+    set(settings: [...settings, "category": "privateChats", "exceptions": [["id": "101", "kind": "user", "title": "Ada", "mute": "unmuted", "muteUntil": 0]]])
+    menu("101")
+    handle("exceptionMenu", args: ["mute1h"])
+    expectCall("notifications.muteException", args: ["101", 3600], count: 1)
+    menu("101")
+    handle("exceptionMenu", args: ["sound"])
+    expectCall("notifications.exceptionSound", args: ["101"], count: 1)
+    expectCall("ui.open", args: ["settings.notificationsound", ["target": ["kind": "peer", "category": "privateChats", "peer": "101"], "categoryTone": false], "push"], count: 1)
+}
+
 test "a removed exception stays removed after choosing a mute date" {
     set(settings: [...settings, "category": "privateChats", "exceptions": [["id": "101", "kind": "user", "title": "Ada", "muteUntil": 0, "mute": "unmuted", "tone": "default", "previews": "default"]]])
     handle("menu", args: ["101"])

@@ -11,11 +11,14 @@ meta returnKey = "primary"
 meta analytics = "peer_info.member"
 meta ready = "peer"
 
+import "telegram:refusals"
 import app
 import peers
 import ui
 import text
 
+state attempt = 0
+state started = 0
 state peerId = ""
 state memberId = ""
 state peer = nil from peers.peer(peerId)
@@ -78,16 +81,28 @@ on primary() {
         } else {
             let submitted = tagInput
             setSaving(true)
+            attempt += 1
+            let mine = attempt
+            started = mine
+            let limit = after(saveReplyTimeout / 1000) {
+                attempt += 1
+                if visible {
+                    setSaving(false)
+                    ui.toast(refusal("timeout"))
+                }
+            }
             try {
                 await peers.setMemberRank(peerId, memberId, tag)
-                if !visible { return }
+                limit.cancel()
+                if !visible || started != mine { return }
                 initialTag = tag
                 if tagInput == submitted {
                     ui.done()
                     ui.toast(l10n("ChannelParticipant.TagUpdated"))
-                } else { setSaving(false) }
+                } else if mine == attempt { setSaving(false) }
             } catch err {
-                if !visible { return }
+                limit.cancel()
+                if !visible || mine != attempt { return }
                 setSaving(false)
                 if err != "cancelled" { ui.toast(l10n("ChannelParticipant.TagUpdateError")) }
             }

@@ -1,6 +1,5 @@
 import Strings
 import TelegramCore
-import UniqueGiftRenderer
 import ColorPalette
 
 public struct UniqueGiftBackgroundContent: Equatable {
@@ -18,8 +17,7 @@ public struct UniqueGiftBackgroundContent: Equatable {
         }
 
         public func isValueEqual(to rhs: Pattern) -> Bool {
-            let lhs = self
-            return lhs.fileId == rhs.fileId
+            fileId == rhs.fileId
         }
     }
 
@@ -32,32 +30,15 @@ public struct UniqueGiftBackgroundContent: Equatable {
         self.pattern = pattern
     }
 
-    public init?(gift: StarGift.UniqueGift) {
-        self.init(attributes: gift.attributes)
-    }
-
-    public init?(gift: StarGift) {
-        switch gift {
-        case let .unique(unique):
-            self.init(gift: unique)
-        case .generic:
-            return nil
-        }
-    }
-
     public init?(emojiStatus: PeerEmojiStatus) {
-        switch emojiStatus.content {
-        case let .starGift(_, _, _, _, patternFileId, innerColor, outerColor, patternColor, _):
-            self.init(colors: UniqueGiftColors(center: innerColor, edge: outerColor, pattern: patternColor), pattern: .fileId(patternFileId))
-        default:
-            return nil
-        }
+        guard case let .starGift(_, _, _, _, patternFileId, innerColor, outerColor, patternColor, _) = emojiStatus.content else { return nil }
+        self.init(colors: UniqueGiftColors(center: innerColor, edge: outerColor, pattern: patternColor), pattern: .fileId(patternFileId))
     }
 
-    public init?(attributes: [StarGift.UniqueGift.Attribute]) {
+    public init?(gift: StarGift.UniqueGift) {
         var colors: UniqueGiftColors?
         var pattern: Pattern?
-        for attribute in attributes {
+        for attribute in gift.attributes {
             switch attribute {
             case let .backdrop(_, _, innerColor, outerColor, patternColor, _, _):
                 colors = UniqueGiftColors(center: innerColor, edge: outerColor, pattern: patternColor)

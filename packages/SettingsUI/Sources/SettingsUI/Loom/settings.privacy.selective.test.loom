@@ -185,3 +185,17 @@ test "a birthday added here says so when there is no answer" {
     advance(30000)
     expectCall("ui.toast", args: ["Please check your internet connection and try again."], count: 1)
 }
+
+test "the switch of Hide Read Time has an id to carry its name" {
+    set(data: ["kind": "presence", "premium": true, "initial": ["setting": "nobody", "hideReadTime": false],
+        "exceptionUsers": ["disable": [], "enable": [], "p2pDisable": [], "p2pEnable": []]])
+    handle("change", args: ["data"])
+    expect(element("hideReadTime.switch").exists)
+}
+
+test "the switch of the gift icon has an id to carry its name" {
+    set(data: ["kind": "gifts", "premium": true, "initial": ["setting": "everybody", "showGiftButton": true],
+        "exceptionUsers": ["disable": [], "enable": [], "p2pDisable": [], "p2pEnable": []]])
+    handle("change", args: ["data"])
+    expect(element("showGiftButton.switch").exists)
+}

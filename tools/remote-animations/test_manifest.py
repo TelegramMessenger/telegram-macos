@@ -26,6 +26,8 @@ class ManifestTests(unittest.TestCase):
         for content, expected in (
             ('AuthHeader(animation: "lottie:gift")\n', True),
             ('AuthHeader(animation: "lottie:gift:once")\n', True),
+            ('AuthHeader(animation: "frames:app.gift:once")\n', True),
+            ('AuthHeader(animation: "frames:app.gift_box:once")\n', False),
             ('AuthHeader(animation: "lottie:gift_box:once")\n', False),
         ):
             with self.subTest(content=content):
@@ -107,6 +109,43 @@ class ManifestTests(unittest.TestCase):
                 patch('builtins.open', mock_open(read_data=data)):
             failures = manifest.problems(catalog)
         self.assertIn('gift is shown before login and cannot load remotely', failures)
+
+    def test_a_manifest_that_cannot_be_read_is_reported_in_one_line(self):
+        import contextlib
+        import tempfile
+        cases = (
+            (b'[1,2', 'is not valid JSON'),
+            (b'\xff\xfe', 'is not UTF-8'),
+        )
+        for data, reason in cases:
+            for command in (manifest.check, manifest.generate):
+                with self.subTest(data=data, command=command.__name__), tempfile.TemporaryDirectory() as root:
+                    path = os.path.join(root, 'remote_animations.json')
+                    with open(path, 'wb') as handle:
+                        handle.write(data)
+                    errors = io.StringIO()
+                    with patch.object(manifest, 'ROOT', root), patch.object(manifest, 'MANIFEST', path), \
+                            contextlib.redirect_stderr(errors), self.assertRaises(SystemExit) as stop:
+                        command(None)
+                    self.assertEqual(stop.exception.code, 2)
+                    self.assertEqual(errors.getvalue(), 'manifest.py: remote_animations.json %s\n' % reason)
+
+    def test_generate_refuses_a_manifest_of_the_wrong_shape(self):
+        import contextlib
+        import tempfile
+        for data in ('[]', '{"entries": 5}', '{"version": 1, "channelId": 0, "username": "x", "entries": [1]}'):
+            with self.subTest(data=data), tempfile.TemporaryDirectory() as root:
+                path = os.path.join(root, 'remote_animations.json')
+                with open(path, 'w') as handle:
+                    handle.write(data)
+                errors = io.StringIO()
+                with patch.object(manifest, 'ROOT', root), patch.object(manifest, 'MANIFEST', path), \
+                        contextlib.redirect_stderr(errors), self.assertRaises(SystemExit) as stop:
+                    manifest.generate(None)
+                self.assertEqual(stop.exception.code, 2)
+                self.assertRegex(errors.getvalue(), r'^manifest\.py: remote_animations\.json: .+\n$')
+                with open(path) as handle:
+                    self.assertEqual(handle.read(), data)
 
 
 if __name__ == '__main__':

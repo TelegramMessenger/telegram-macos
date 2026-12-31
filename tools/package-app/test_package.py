@@ -835,6 +835,21 @@ class DescriptionTests(unittest.TestCase):
 
 
 class TelegramPackageTests(unittest.TestCase):
+    def test_bad_program_lists_are_reported_before_missing_tools(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            manifest = root / "package.json"
+            for fields in ({"script": "build.py", "engine": "stage.py"},
+                           {"assembled": "app", "crates": {}, "prebuilt": {}, "resources": [], "rust": "rust", "window": {}}):
+                for programs in ("Telegram", None, ["Telegram", 1], [""]):
+                    with self.subTest(fields=fields, programs=programs):
+                        manifest.write_text(json.dumps(dict(fields, programs=programs, licenses={}, smoke=[])))
+                        with patch.object(sys, "argv", ["package.py", "--tree", str(root), str(root / "output")]), \
+                                patch("shutil.which", return_value=None), self.assertRaises(SystemExit) as error:
+                            package.main()
+                        self.assertEqual(str(error.exception), f"cannot read package manifest {manifest}: programs must be a list of non-empty strings")
+            self.assertFalse((root / "output").exists())
+
     def test_another_projects_manifest_is_rejected_before_packaging(self):
         tree = REPOSITORY / "tools/voxel-clash"
         with tempfile.TemporaryDirectory() as folder:
@@ -1244,12 +1259,18 @@ class TelegramPackageTests(unittest.TestCase):
                                     artifact = output / filename
                                     artifact.parent.mkdir(parents=True, exist_ok=True)
                                     artifact.touch()
+                                    if filename == "loom_gpui.dll":
+                                        (output / "loom_gpui.dll.lib").write_bytes(b"import library")
                                     return json.dumps({"reason": "compiler-artifact", "manifest_path": str(manifest), "filenames": [str(artifact)]})
                             elif command[:2] == ("swift", "build"):
                                 variables.update(options)
                                 raise ReachedSwift()
                             else:
                                 self.fail(f"Unexpected command: {command}")
+
+                        def stage(source, destination):
+                            if destination.name == "loom_gpui.lib":
+                                destination.write_bytes(source.read_bytes())
 
                         with patch.dict(os.environ, environment, clear=True), patch.object(sys, "argv", ["build.py", "--engine", str(engine), "--scratch", scratch, "--jobs", "1", "--unchecked"]), \
                                 patch.object(build, "SYSTEM", system), patch.object(build, "run", side_effect=run), \
@@ -1258,7 +1279,8 @@ class TelegramPackageTests(unittest.TestCase):
                                 patch.object(build, "bash") as bash, \
                                 patch.object(build, "call_engine", return_value=engine / "calls/lib"), patch.object(build, "app_information", return_value={"SOURCE": "DEBUG"}), \
                                 patch.object(build, "windows_resource", return_value=engine / "Telegram.res"), \
-                                patch.object(build, "short_folder", return_value=contextlib.nullcontext([])), patch.object(build.shutil, "copyfile") as copy, \
+                                patch.object(build, "short_folder", return_value=contextlib.nullcontext([])), \
+                                patch.object(build.shutil, "copyfile", side_effect=stage) as copy, \
                                 self.assertRaises(ReachedSwift):
                             build.main()
                         self.assertEqual(outputs, {native: selected_native, build.WINDOW: selected})
@@ -1960,11 +1982,53 @@ int main(int argc, char **argv) {
         return subprocess.run(["sh", str(target / "add-to-menu")], env=os.environ | {"XDG_DATA_HOME": str(self.root / "data")}, capture_output=True, text=True)
 
     @unittest.skipUnless(sys.platform == "linux", "the menu of a Linux desktop")
+    def test_the_menu_keeps_a_foreign_entry_with_the_same_name(self):
+        for name in ("Other", "Telegram"):
+            with self.subTest(name=name):
+                other = self.put("other/Telegram", "#!/bin/sh\n")
+                other.chmod(0o755)
+                foreign = self.put("data/applications/telegram.desktop", f"[Desktop Entry]\nType=Application\nName={name}\nTryExec={other}\nExec={other} %u\nMimeType=x-scheme-handler/tg;\n")
+                original = foreign.read_bytes()
+                self.output = self.root / "Telegram for Linux"
+                shutil.rmtree(self.output, ignore_errors=True)
+
+                result = self.menu(self.output.name)
+                self.assertEqual(result.returncode, 0)
+                self.assertIn("Kept the existing", result.stderr)
+
+                self.assertEqual(foreign.read_bytes(), original)
+                self.assertEqual(self.script("add-to-menu", "--remove").returncode, 0)
+                self.assertEqual(foreign.read_bytes(), original)
+                foreign.unlink()
+
+    @unittest.skipUnless(sys.platform == "linux", "the menu of a Linux desktop")
+    def test_the_menu_migrates_an_unmarked_entry_after_the_old_release_is_gone(self):
+        old = self.root / "Old Telegram" / "Telegram"
+        self.put("Old Telegram/add-to-menu", "#!/bin/sh\n")
+        self.put("Old Telegram/uninstall", "#!/bin/sh\n")
+        foreign = self.put("data/applications/telegram.desktop", f"[Desktop Entry]\nType=Application\nName=Telegram\nTryExec={old}\nExec=\"{old}\" %u\n")
+        self.assertEqual(self.menu("Telegram for Linux").returncode, 0)
+        self.assertNotEqual(foreign.read_text().find("X-Telegram-Managed=true"), -1)
+        self.assertIn("TryExec=" + str(self.root / "Telegram for Linux" / "Telegram"), foreign.read_text())
+
+    @unittest.skipUnless(sys.platform == "linux", "the menu of a Linux desktop")
+    def test_the_menu_migrates_a_stale_entry_after_the_old_folder_is_removed(self):
+        stale = self.root / "Other Telegram" / "Telegram"
+        foreign = self.put("data/applications/telegram.desktop", f"[Desktop Entry]\nType=Application\nName=Telegram\nTryExec={stale}\nExec=\"{stale}\" %u\n")
+        original = foreign.read_bytes()
+        result = self.menu("Telegram for Linux")
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stderr, "")
+        self.assertNotEqual(foreign.read_bytes(), original)
+        self.assertIn("X-Telegram-Managed=true", foreign.read_text())
+        self.assertIn("TryExec=" + str(self.root / "Telegram for Linux" / "Telegram"), foreign.read_text())
+
+    @unittest.skipUnless(sys.platform == "linux", "the menu of a Linux desktop")
     def test_the_menu_entry_points_into_the_folder_where_it_lies(self):
         self.assertEqual(self.menu("Telegram for Linux").returncode, 0)
         folder = self.root / "Telegram for Linux"
         self.assertEqual((self.root / "data/applications/telegram.desktop").read_text(),
-                         f'[Desktop Entry]\nType=Application\nName=Telegram\nExec="{folder}/Telegram" %u\nTryExec={folder}/Telegram\nIcon={folder}/telegram.png\n')
+                         f'[Desktop Entry]\nType=Application\nName=Telegram\nX-Telegram-Managed=true\nExec="{folder}/Telegram" %u\nTryExec={folder}/Telegram\nIcon={folder}/telegram.png\n')
 
     @unittest.skipUnless(sys.platform == "linux" and shutil.which("gio"), "requires GLib's desktop launcher")
     def test_the_desktop_opens_the_launcher_in_a_folder_with_reserved_characters(self):
@@ -2089,6 +2153,8 @@ int main(int argc, char **argv) {
         ):
             for owner in (None, "/opt/Telegram"):
                 with self.subTest(folder=name, owner=owner):
+                    (self.root / "data/applications/telegram.desktop").unlink(missing_ok=True)
+                    (self.root / "data/applications/org.telegram.LinkHandler.tg.desktop").unlink(missing_ok=True)
                     entry = self.installed(name)
                     links = self.put("config/mimeapps.list", listed)
                     own = self.put(f"data/applications/{handler}", f"[Desktop Entry]\nTryExec={owner or self.output}/Telegram\n")
@@ -2248,6 +2314,28 @@ int main(int argc, char **argv) {
             self.assertEqual(links.read_text(), original)
         finally:
             links.parent.chmod(mode)
+
+        self.assertEqual(self.script("uninstall").returncode, 0)
+        self.assertFalse(entry.exists() or self.output.exists())
+        self.assertEqual(links.read_text(), original.replace("telegram.desktop;", ""))
+
+    @unittest.skipUnless(sys.platform == "linux", "a Linux desktop launcher")
+    def test_uninstall_can_retry_a_failed_menu_entry_removal(self):
+        entry = self.installed("Телеграм для Linux")
+        original = "[Default Applications]\nx-scheme-handler/tg=telegram.desktop;another.desktop;\n"
+        links = self.put("config/mimeapps.list", original)
+        applications = self.root / "data/applications"
+        mode = stat.S_IMODE(applications.stat().st_mode)
+        applications.chmod(0o555)
+        try:
+            if os.access(applications, os.W_OK):
+                self.skipTest("directory permissions do not prevent removal")
+            result = self.script("uninstall")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertTrue(entry.exists())
+            self.assertEqual(links.read_text(), original)
+        finally:
+            applications.chmod(mode)
 
         self.assertEqual(self.script("uninstall").returncode, 0)
         self.assertFalse(entry.exists() or self.output.exists())
@@ -2599,6 +2687,30 @@ int main(int argc, char **argv) {
         check(moved)
         self.assertFalse(menu.exists())
 
+    @unittest.skipUnless(sys.platform == "linux", "a Linux desktop launcher")
+    def test_a_failed_menu_write_does_not_move_autostart(self):
+        entry = self.installed("First copy")
+        self.put("First copy/Telegram.bin").chmod(0o755)
+        written = entry.read_bytes()
+        first = self.output
+        moved = self.root / "Moved copy"
+        shutil.copytree(first, moved)
+        autostart = self.put(f"config/autostart/{package.AUTOSTART_ENTRY}.desktop",
+                             f"[Desktop Entry]\nTryExec={first}/Telegram\nExec=\"{first}/Telegram\"\n")
+        first.rename(self.root / "Moved original")
+        self.output = moved
+        entry.chmod(0o444)
+        try:
+            failed = self.script("add-to-menu", "--moved")
+            self.assertNotEqual(failed.returncode, 0)
+            self.assertEqual(entry.read_bytes(), written)
+            self.assertIn(f"TryExec={first}/Telegram", autostart.read_text())
+        finally:
+            entry.chmod(0o644)
+        self.assertEqual(self.script("add-to-menu", "--moved").returncode, 0)
+        self.assertIn(f"TryExec={moved}/Telegram", entry.read_text())
+        self.assertIn(f"TryExec={moved}/Telegram", autostart.read_text())
+
     @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
     def test_autostart_follows_a_moved_release(self):
         release = os.environ.get("TELEGRAM_TEST_RELEASE")
@@ -2808,9 +2920,12 @@ class ResourceTests(unittest.TestCase):
 class ToolTests(unittest.TestCase):
     def test_missing_tool_is_named(self):
         for missing in package.TOOLS:
-            with patch.object(sys, "argv", ["package.py", "never made"]), patch("shutil.which", side_effect=lambda name: None if name == missing else name), self.assertRaises(SystemExit) as stopped:
+            with patch.object(sys, "argv", ["package.py", "--tree", str(HOST), "never made"]), \
+                    patch("shutil.which", side_effect=lambda name: None if name == missing else name), \
+                    patch.object(package, "load") as load, self.assertRaises(SystemExit) as stopped:
                 package.main()
             self.assertIn(f"{missing} is not on PATH", str(stopped.exception))
+            load.assert_not_called()
 
     def test_only_x86_64_needs_nasm(self):
         for host, found, stops in (("x86_64-unknown-linux-gnu", None, True), ("x86_64-pc-windows-msvc", None, True), ("x86_64-apple-darwin", None, True), ("x86_64-unknown-linux-gnu", "nasm", False), ("aarch64-pc-windows-msvc", None, False)):

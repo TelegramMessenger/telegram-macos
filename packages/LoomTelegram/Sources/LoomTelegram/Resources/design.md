@@ -166,7 +166,7 @@ Screen {
 state query = ""
 VStack(spacing: 0, alignment: .center) {
     Spacer()
-    Media("lottie:duck_empty:once").frame(width: 120, height: 120)
+    Media("frames:app.duck_empty:once").frame(width: 120, height: 120)
     Text("No results").font(size: 15, weight: .medium).color(.text).textAlign(.center).padding(top: 16).fillWidth()
     Text("Try another word.").font(.body).color(.secondary).textAlign(.center).padding(top: 6).frame(maxWidth: 340)
     Spacer()
@@ -431,7 +431,7 @@ Geometric centring is not visual centring for digits, caps and glyphs in small s
 
 ### 2.7 Empty, loading and error states
 
-- **Empty:** centred on the page background, never in a card. Use the duck (`Media("lottie:duck_empty:once")`, 100–120) or a feature sticker, a title of two to five words (15 medium), one line of help (13 `.secondary`, max width about 300) and at most one action, a text-only glass pill or a `Card { ActionRow }`. Snippet 3.
+- **Empty:** centred on the page background, never in a card. Use the duck (`Media("frames:app.duck_empty:once")`, 100–120) or a feature sticker, a title of two to five words (15 medium), one line of help (13 `.secondary`, max width about 300) and at most one action, a text-only glass pill or a `Card { ActionRow }`. Snippet 3.
 - **Loading:** a centred `Spinner()` (28–36) in the same box. Use a skeleton only where it pays off (3.6).
 - **Error:** the same centred state with a title and what to do next. Never a lone red sentence. Field errors go under the field (`InputError`).
 - **Same box for all three.** Loading, empty and results share one fixed or minimum height, so switching states never resizes the modal or moves the page. Snippet 4.
@@ -657,7 +657,7 @@ ZStack(alignment: .topLeading) {
 ```loom
 state shown = false
 ZStack {
-    if shown { Media("lottie:duck_empty").frame(width: 50, height: 50) }
+    if shown { Media("frames:app.duck_empty:loop").frame(width: 50, height: 50) }
     Rect().background(.card).frame(width: 60, height: 60).cornerRadius(30).aboveNatives()
 }
 ```
@@ -958,7 +958,7 @@ on primary() { ui.done() }
 FillScreen(bottom: 30) {
     SectionGap()
     VStack(spacing: 20, alignment: .center) {
-        Media("lottie:duck_empty:once").frame(width: 100, height: 100).accessibility(role: "none")
+        Media("frames:app.duck_empty:once").frame(width: 100, height: 100).accessibility(role: "none")
         Text {
             Span("Gift Auctions")
             Span("\n")
@@ -982,7 +982,7 @@ state items = []
 FillScreen(bottom: 0) {
     VStack(spacing: 0, alignment: .center) {
         Spacer()
-        Media("lottie:duck_empty:once").frame(width: 120, height: 120).accessibility(role: "none")
+        Media("frames:app.duck_empty:once").frame(width: 120, height: 120).accessibility(role: "none")
         Text("No saved replies").font(size: 15, weight: .medium).color(.text).textAlign(.center).margin(top: 14)
         Text("Save a message to reuse it in any chat.").font(.body).color(.secondary).textAlign(.center).frame(maxWidth: 300).margin(top: 6)
         HStack(spacing: 0) {
@@ -1013,7 +1013,7 @@ VStack(spacing: 0) {
         } else if count(shown()) == 0 {
             VStack(spacing: 0, alignment: .center) {
                 Spacer()
-                Media("lottie:duck_empty:once").frame(width: 100, height: 100).accessibility(role: "none")
+                Media("frames:app.duck_empty:once").frame(width: 100, height: 100).accessibility(role: "none")
                 Text("Nothing found").font(size: 15, weight: .medium).color(.text).margin(top: 12)
                 Text("Try another word.").font(.body).color(.secondary).margin(top: 6)
                 Spacer()
@@ -1532,7 +1532,7 @@ on picked(id) {
 
 func openMenu() {
     ui.menu("picked", [
-        ["title": "Reactions", "strip": [["media": "lottie:menu_reactions:menu", "id": "react.like", "label": "Like"]]],
+        ["title": "Reactions", "strip": [["media": "frames:menu.menu_reactions:still:tint", "id": "react.like", "label": "Like"]]],
         ["separator": true],
         ["title": "Message", "header": true],
         ["title": "Copy", "id": "copy", "icon": "menu_copy", "key": "⌘C"],

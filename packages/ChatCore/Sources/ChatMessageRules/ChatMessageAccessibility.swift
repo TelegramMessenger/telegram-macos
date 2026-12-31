@@ -1,6 +1,6 @@
 import Foundation
 import TelegramCore
-import LoomCore
+import LoomApp
 import MessageTypes
 import FoundationUtils
 import Strings

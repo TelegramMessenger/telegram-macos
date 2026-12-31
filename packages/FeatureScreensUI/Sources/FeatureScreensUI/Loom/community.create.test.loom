@@ -44,3 +44,24 @@ test "return in the name creates the community as the button does" {
     key("return")
     expectCall("peers.createCommunity", count: 1)
 }
+
+test "creating shows the wait in the button and locks the name" {
+    scenario("named")
+    set(phase: "creating")
+    expect(element("title").disabled)
+}
+
+test "the button waits while the community is being created" {
+    scenario("named")
+    handle("primary")
+    expect(button["loading"])
+}
+
+test "a community that gets no answer gives the button and the name back" {
+    scenario("silent")
+    set(title: "Makers", peerId: "5")
+    handle("primary")
+    advance(31000)
+    expect(phase == "idle" && !button["loading"] && !element("title").disabled && title == "Makers")
+    expectCall("ui.info", count: 1)
+}

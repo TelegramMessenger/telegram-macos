@@ -64,7 +64,6 @@ public final class ImageDecodePDFPageMatch<Reader: ImageDecodePDFReader> {
             guard inherited.count <= Self.maximumDepth else { return nil }
             if let resources = dictionary(ancestor, "Resources") {
                 guard let otherResources = dictionary(otherAncestor, "Resources"), pair(resources, otherResources, depth: 0) else { return nil }
-                break
             }
             guard let parent = dictionary(ancestor, "Parent") else { break }
             guard let otherParent = dictionary(otherAncestor, "Parent") else { return nil }

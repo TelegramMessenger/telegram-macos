@@ -5,6 +5,9 @@
     }
   },
   "scenarios": {
+    "silent": {"state": {"data": {"ready": true, "title": "Studio", "slug": "studio", "linkPrefix": "https://t.me/", "hasFile": true, "revision": 0, "dark": false}, "initialized": true, "title": "Studio", "slug": "studio"}, "libraries": {"account.updateTheme": {"value": true, "delayMs": 45000}}},
+    "twoSaves": {"state": {"data": {"ready": true, "title": "Studio", "slug": "studio", "linkPrefix": "https://t.me/", "hasFile": true, "revision": 0, "dark": false}, "initialized": true, "title": "Studio", "slug": "studio"}, "libraries": {"account.updateTheme": {"sequence": [{"value": true, "delayMs": 45000}, {"value": true, "delayMs": 45000}]}}},
+    "silentRefusal": {"state": {"data": {"ready": true, "title": "Studio", "slug": "studio", "linkPrefix": "https://t.me/", "hasFile": true, "revision": 0, "dark": false}, "initialized": true, "title": "Studio", "slug": "studio"}, "libraries": {"account.updateTheme": {"error": "failed", "delayMs": 45000}}},
     "ready": {"state": {"data": {"ready": true, "title": "Studio", "slug": "studio", "linkPrefix": "https://t.me/", "hasFile": true, "revision": 0, "dark": false}, "initialized": true, "title": "Studio", "slug": "studio"}},
     "choosingPalette": {"state": {"data": {"ready": true, "title": "Studio", "slug": "studio", "linkPrefix": "https://t.me/", "hasFile": true, "revision": 0, "dark": false}, "initialized": true, "title": "Studio", "slug": "studio", "operation": "palette"}},
     "saving": {"state": {"data": {"ready": true, "title": "Studio", "slug": "studio", "linkPrefix": "https://t.me/", "hasFile": true, "revision": 0, "dark": false}, "initialized": true, "title": "Studio", "slug": "studio", "operation": "save", "button": {"loading": true}}},

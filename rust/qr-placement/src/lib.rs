@@ -1,28 +1,20 @@
 #![forbid(unsafe_code)]
 
 mod drift;
+mod export;
+mod page;
 mod pointer;
 
 pub use drift::{Drift, Sample};
+pub use export::{Export, Picture, Sprite};
+pub use page::{Page, View};
 pub use pointer::{Drag, Pan, Tilt};
 
 pub type Pair = [f64; 2];
 
-pub const CARD_WIDTH: f64 = 300.0;
-pub const CORNER_RADIUS: f64 = 40.0;
-pub const CODE_SIDE: f64 = 200.0;
-pub const CODE_ORIGIN: Pair = [(CARD_WIDTH - CODE_SIDE) * 0.5, 50.0];
-pub const PILL_RESERVE: f64 = 40.0;
-pub const GROUP_SHIFT: f64 = -9.5;
-
-pub fn card_size(username: bool) -> Pair {
-    [CARD_WIDTH, if username { 319.0 } else { 300.0 }]
-}
-
-pub fn card_center([w, h]: Pair, username: bool) -> Pair {
-    let height = card_size(username)[1];
-    [w * 0.5, h / 2.0 + GROUP_SHIFT - (height + PILL_RESERVE) / 2.0 + height / 2.0]
-}
+const CARD_WIDTH: f64 = 300.0;
+const PILL_RESERVE: f64 = 40.0;
+const GROUP_SHIFT: f64 = -9.5;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rect {
@@ -30,12 +22,13 @@ pub struct Rect {
     pub size: Pair,
 }
 
-impl Rect {
-    pub fn screen(screen: Pair, size: Pair, username: bool) -> Self {
-        let center = card_center(screen, username);
-        Self { origin: std::array::from_fn(|i| center[i] - size[i] * 0.5), size }
-    }
+pub fn card([width, height]: Pair, shows_username: bool) -> Rect {
+    let size = [CARD_WIDTH, if shows_username { 319.0 } else { 300.0 }];
+    let center = [width * 0.5, height / 2.0 + GROUP_SHIFT - (size[1] + PILL_RESERVE) / 2.0 + size[1] / 2.0];
+    Rect { origin: std::array::from_fn(|i| center[i] - size[i] * 0.5), size }
+}
 
+impl Rect {
     pub fn fitted(canvas: Pair, size: Pair) -> Self {
         let mut scale = 1.0;
         for ratio in [canvas[0] * 0.74 / size[0], canvas[1] * 0.62 / size[1]] {
@@ -47,11 +40,11 @@ impl Rect {
         Self { origin: std::array::from_fn(|i| (canvas[i] - size[i]) * 0.5), size }
     }
 
-    pub fn export(&self, canvas: Pair, size: Pair, screen: Pair) -> Self {
+    pub fn export(&self, canvas: Pair, screen: Pair) -> Self {
         if (canvas[0] - screen[0]).abs() < 0.5 && (canvas[1] - screen[1]).abs() < 0.5 {
             *self
         } else {
-            Self::fitted(canvas, size)
+            Self::fitted(canvas, self.size)
         }
     }
 
@@ -67,18 +60,5 @@ impl Rect {
             }
         };
         std::array::from_fn(|i| mid(self, i) + (point[i] - mid(screen, i)) * scale)
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Canvas {
-    pub size: Pair,
-    pub scale: f64,
-}
-
-impl Canvas {
-    pub const STORY: Self = Self { size: [360.0, 640.0], scale: 3.0 };
-    pub fn pixels(&self) -> Pair {
-        self.size.map(|v| (v * self.scale).round())
     }
 }

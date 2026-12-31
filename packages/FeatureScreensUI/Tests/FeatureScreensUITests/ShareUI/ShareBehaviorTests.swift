@@ -1,4 +1,3 @@
-import Foundation
 import ChatModeTypes
 import InputView
 import SwiftSignalKit
@@ -58,7 +57,8 @@ final class ShareBehaviorTests: OfflinePageTestCase {
         }
     }
 
-    func testScheduledShareKeepsRepeatPeriod() {
+    func testScheduledShareKeepsRepeatPeriod() throws {
+        try open()
         let peer = testUser(2, first: "Alice"), share = ShareContactObject(context, user: peer)
         let schedule = { share.attributes(peer.id, sendPaidMessageStars: nil).compactMap { $0 as? OutgoingScheduleInfoMessageAttribute }.first }
         XCTAssertNil(schedule())
@@ -72,8 +72,7 @@ final class ShareBehaviorTests: OfflinePageTestCase {
     func testSharingAnInviteOrStudioCardNeedsPhotoPermissionAndKeepsTheLinkSeparate() {
         let user = testUser(2), group = testChannel(4, broadcast: false, banned: [.banSendPhotos])
         let secret = TelegramSecretChat(id: testPeerId(Namespaces.Peer.SecretChat, 7), creationDate: 0, regularPeerId: user.id, accessHash: 0, role: .creator, embeddedState: .active, messageAutoremoveTimeout: nil)
-        let image = Data([1])
-        let share = ShareImageObject(context, image: image, link: "https://t.me/+sample")
+        let share = ShareImageObject(context, image: Data([1]), link: "https://t.me/+sample")
         XCTAssertTrue(share.hasLink)
         XCTAssertEqual(share.messagesCount, 1)
         XCTAssertEqual(share.outgoingMessageCount(comment: nil), 1)
@@ -81,7 +80,7 @@ final class ShareBehaviorTests: OfflinePageTestCase {
         XCTAssertTrue(share.possibilityPerformTo(user))
         XCTAssertFalse(share.possibilityPerformTo(secret))
         XCTAssertFalse(share.possibilityPerformTo(group))
-        XCTAssertFalse(ShareImageObject(context, image: image, link: "").hasLink)
+        XCTAssertFalse(ShareImageObject(context, image: Data([1]), link: "").hasLink)
     }
 
     func testAPluginCanStillPrefillTextAloneOrWithAPhoto() {

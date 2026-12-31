@@ -1,4 +1,5 @@
 import PlatformServices; import Foundation
+import Colors
 import ChatCore
 import LoomTelegramAPI
 import LoomCore
@@ -198,6 +199,7 @@ public final class InputContextHelper {
 
     private func stopPresentation() {
         isPresented = false
+        prepareQueue.async { [loomRecords] in loomRecords.clear() }
         viewWillRemove()
     }
 
@@ -236,9 +238,12 @@ public final class InputContextHelper {
         }
 
         entriesValue.set(entries(for: result, initialSize: initialSize, chatInteraction: chatInteraction))
+        let animatesInLiteMode = isHostedByChatComposer
+        let reduceMotion = Platform.current.accessibility.reduceMotion
         let makeSignal = combineLatest(queue: prepareQueue, entriesValue.get(), appearanceSignal) |> map { entries, appearance -> InputContextLoomRows? in
             guard let loomKind else { loomRecords.clear(); return nil }
-            return loomRecords.rows(entries, kind: loomKind, context: context, appearance: appearance, width: initialSize.width)
+            return loomRecords.rows(entries, kind: loomKind, context: context, appearance: appearance, width: initialSize.width,
+                                    animatesInLiteMode: animatesInLiteMode, reduceMotion: reduceMotion)
         } |> deliverOnMainQueue
 
         disposable.set(makeSignal.start(next: { [weak self, weak view, weak relativeView] rows in
@@ -323,6 +328,7 @@ struct InputContextLoomRows {
     var peers: [EngineRawPeer]
     var emojis: [String: TextInputTextCustomEmojiAttribute] = [:]
     var widgetIds: Set<String> = []
+    var frameRegistrations: [FrameSourceRegistration] = []
 }
 
 final class InputContextLoomWidgetHeights {
@@ -341,6 +347,7 @@ final class InputContextLoomRecordCache {
         let peer: EngineRawPeer?
         var emojis: [String: TextInputTextCustomEmojiAttribute] = [:]
         var widget = false
+        var frameRegistrations: [FrameSourceRegistration] = []
     }
 
     private struct Presentation: Equatable {
@@ -350,6 +357,8 @@ final class InputContextLoomRecordCache {
         let day: Date?
         let timeZone: TimeZone?
         let allowsWidgets: Bool
+        let animatesInLiteMode: Bool
+        let reduceMotion: Bool
     }
 
     let widgetHeights = InputContextLoomWidgetHeights()
@@ -358,16 +367,18 @@ final class InputContextLoomRecordCache {
     func clear() { cache.reset(); presentation = nil }
 
     func rows(_ entries: [InputContextEntry], kind: String, context: any AccountContextProtocol,
-                     appearance: Appearance, width: CGFloat) -> InputContextLoomRows {
+                     appearance: Appearance, width: CGFloat, animatesInLiteMode: Bool = false, reduceMotion: Bool = false) -> InputContextLoomRows {
         let calendar = kind == "searchMessages" ? Calendar.current : nil
         let current = Presentation(appearance: appearance, width: width, timeDifference: calendar == nil ? 0 : context.timeDifference,
                                    day: calendar?.startOfDay(for: Date()), timeZone: calendar?.timeZone,
-                                   allowsWidgets: kind == "inline" && InputContextEntry.allowsWidgets)
+                                   allowsWidgets: kind == "inline" && InputContextEntry.allowsWidgets,
+                                   animatesInLiteMode: animatesInLiteMode, reduceMotion: reduceMotion)
         if current != presentation { clear(); presentation = current }
         return rows(entries, kind: kind, allowsWidgets: current.allowsWidgets) { entry, id, widgetHeight, revision in
             Self.buildRecord(entry, id: id, context: context,
                              width: width, timeDifference: current.timeDifference, allowsWidgets: current.allowsWidgets,
-                             widgetHeight: widgetHeight, inlineRevision: revision)
+                             widgetHeight: widgetHeight, inlineRevision: revision,
+                             animatesInLiteMode: animatesInLiteMode, reduceMotion: reduceMotion)
         }
     }
 
@@ -385,6 +396,7 @@ final class InputContextLoomRecordCache {
             if record.widget { rows.widgetIds.insert(id) }
             if let peer = record.peer { rows.peers.append(peer) }
             if !record.emojis.isEmpty { rows.emojis.merge(record.emojis) { _, new in new } }
+            if !record.frameRegistrations.isEmpty { rows.frameRegistrations.append(contentsOf: record.frameRegistrations) }
         })
         rows.value = .list(values)
         return rows
@@ -392,15 +404,21 @@ final class InputContextLoomRecordCache {
 
     private static func buildRecord(_ entry: InputContextEntry, id: String,
                                     context: any AccountContextProtocol, width: CGFloat,
-                                    timeDifference: TimeInterval, allowsWidgets: Bool, widgetHeight: CGFloat?, inlineRevision: Int64?) -> Record? {
+                                    timeDifference: TimeInterval, allowsWidgets: Bool, widgetHeight: CGFloat?, inlineRevision: Int64?,
+                                    animatesInLiteMode: Bool, reduceMotion: Bool) -> Record? {
         var peer: EngineRawPeer?
         var emojis: [String: TextInputTextCustomEmojiAttribute] = [:]
+        var frameRegistrations: [FrameSourceRegistration] = []
         let suggestion: LoomSuggestion
         var widget = false
         switch entry {
         case let .emoji(clues, animated, first):
-            suggestion = .emoji(clues, animated.map {
-                LoomSuggestion.emoji(file: InputContextLoomMedia.clueFile($0), custom: $0.customEmojiText, sticker: $0.stickerText, premium: $0.isPremiumEmoji)
+            let still = context.isLite(.emoji) || reduceMotion
+            suggestion = .emoji(clues, animated.map { file in
+                let reg = EmojiFrames.register(file: file, context: context, textColor: theme.colors.text)
+                if let reg { frameRegistrations.append(reg.registration) }
+                return LoomSuggestion.emoji(media: reg?.source(.loop, still: still), tint: reg?.tint?.loomSRGBHex(uppercase: false),
+                                            custom: file.customEmojiText, sticker: file.stickerText, premium: file.isPremiumEmoji)
             }, first)
         case .setupQuickReplies: suggestion = .replies
         case let .shortcut(item):
@@ -409,17 +427,27 @@ final class InputContextLoomRecordCache {
             suggestion = .shortcut(item.shortcut, preview.text, ChatTextSpans(preview: preview).displayRecords(emojis: &emojis), Int(item.totalCount))
         case let .sticker(row):
             guard !row.sizes.isEmpty else { return nil }
-            let cells = zip(row.sizes, row.results).map { size, item in
-                LoomSuggestion.cell(revision: item.file.fileId.hashValue, width: size.width, height: size.height,
-                                    text: item.file.stickerText, set: item.file.stickerReference != nil)
+            let still = (context.isLite(.stickers) && !animatesInLiteMode) || reduceMotion
+            let cells = zip(row.sizes, row.results).map { size, item -> Value in
+                let reg = EmojiFrames.register(file: item.file, context: context)
+                if let reg { frameRegistrations.append(reg.registration) }
+                return LoomSuggestion.cell(revision: item.file.fileId.hashValue, width: size.width, height: size.height,
+                                           text: item.file.stickerText, set: item.file.stickerReference != nil,
+                                           media: reg?.source(.loop, still: still))
             }
             suggestion = .grid(cells, width, row.maxCount, System.backingScale)
         case let .contextMediaResult(_, _, row):
+            let still = context.isLite(.stickers) || reduceMotion
             let cells = zip(row.sizes, row.entries).map { size, item -> Value in
                 switch item {
                 case .gif: return LoomSuggestion.cell(revision: item.hashValue, width: size.width, height: size.height, gif: true)
                 case .photo: return LoomSuggestion.cell(revision: item.hashValue, width: size.width, height: size.height)
-                case let .sticker(_, file): return LoomSuggestion.cell(revision: item.hashValue, width: size.width, height: size.height, text: file.stickerText, animated: file.isAnimatedSticker)
+                case let .sticker(_, file):
+                    let reg = EmojiFrames.register(file: file, context: context)
+                    if let reg { frameRegistrations.append(reg.registration) }
+                    return LoomSuggestion.cell(revision: item.hashValue, width: size.width, height: size.height,
+                                               text: file.stickerText, animated: file.isAnimatedSticker,
+                                               media: reg?.source(.loop, still: still))
                 }
             }
             suggestion = .grid(cells, width, nil, System.backingScale)
@@ -456,9 +484,10 @@ final class InputContextLoomRecordCache {
             if let channel = main as? TelegramChannel, case .broadcast = channel.info { peer = channel }
             else if main is TelegramChannel || main is TelegramGroup, context.peerId != author.id { color = Int(author.id.id._internalGetInt64Value()) }
             let text = message.restrictedText(context.contentSettings) ?? pullText(from: message).string as String
-            let detail = (text.isEmpty ? serviceMessageText(message, context: context).0 : text).previewPrefix(lines: 1)
+            let detail = ChatListPreviewText(text.isEmpty ? serviceMessageText(message, context: context).0 : text).previewPrefix(lines: 1).text
             suggestion = .message(peer?.displayTitle ?? "", detail, color, Int(message.timestamp), timeDifference, LoomDateSettings.value)
         }
-        return Record(value: suggestion.record(id, avatar: peer.map { LoomPeerAvatars.name($0.id) }), peer: peer, emojis: emojis, widget: widget)
+        return Record(value: suggestion.record(id, avatar: peer.map { LoomPeerAvatars.name($0.id) }), peer: peer,
+                      emojis: emojis, widget: widget, frameRegistrations: frameRegistrations)
     }
 }

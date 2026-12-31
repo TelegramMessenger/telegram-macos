@@ -87,8 +87,13 @@ on change(name) {
 
 on choose(item, tile, timeout) {
     if !finishing && !choosing {
-        choosing = true
-        emojiStatus.chooseMedia("chosen", item.id, timeout, tile)
+        if mode == "reaction" {
+            finishing = true
+            ui.done(["emoticon": item.stickerText, "file": itemRules.fileId(item)])
+        } else {
+            choosing = true
+            emojiStatus.chooseMedia("chosen", item.id, timeout, tile)
+        }
     }
 }
 
@@ -281,7 +286,7 @@ component PickerSearchLoading() {
 
 component PickerSearchEmpty() {
     VStack(spacing: 8) {
-        Media(reduceMotion ? "lottie:duck_empty:still" : "lottie:duck_empty:once")
+        Media(reduceMotion ? "frames:app.duck_empty:still" : "frames:app.duck_empty:once")
             .frame(width: 88, height: 88).margin(bottom: 8)
         SearchEmptyWords(query: query)
     }.padding(v: 15).fillWidth().id("searchEmpty")

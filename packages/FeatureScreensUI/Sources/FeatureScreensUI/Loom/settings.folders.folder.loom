@@ -18,6 +18,7 @@ import scroll
 import folderEditor
 import navigate
 import time
+import "telegram:refusals"
 
 state data = [
     "ready": false,
@@ -175,8 +176,7 @@ on done() {
             doneBar = folderBar()
             var reply = nil
             try {
-                if data.isNew { await folderEditor.save() }
-                else { reply = await race(folderEditor.save(), time.sleep(30000)) }
+                reply = await race(folderEditor.save(), time.sleep(saveReplyTimeout))
             } catch err { reply = err }
             if reply == nil {
                 saved = true
@@ -184,7 +184,7 @@ on done() {
             } else if reply != "cancelled" {
                 saving = false
                 doneBar = folderBar()
-                ui.info(l10n("UnknownError"))
+                ui.info(reply == true ? refusal("timeout") : l10n("UnknownError"))
             }
         }
     }
@@ -417,7 +417,7 @@ SettingsPage(ready: data.ready, sections: [
     slot section(s) {
         if s.id == "newHeader" {
             VStack(spacing: 0, alignment: .center) {
-                Media("lottie:new_folder").frame(width: 112, height: 112)
+                Media("frames:app.new_folder:loop").frame(width: 112, height: 112)
             }.pixelCenter("round").padding(h: infoInset).fillWidth().id("newHeader")
         } else if s.id == "name" {
             let compact = leadingFolderIcon()

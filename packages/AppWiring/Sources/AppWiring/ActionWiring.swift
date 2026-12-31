@@ -89,7 +89,7 @@ public enum AppHooks {
         installMedia(account)
         connectHistory()
         connectModeration()
-        AppActions.register(.featureShowSavedToDownloads) { _ = showSaveModal(for: $1.0, context: $0, animation: .success_saved, kind: $1.1, onReveal: $1.2, delay: 3.0).start() }
+        AppActions.register(.featureShowSavedToDownloads) { showSaveModal(for: $1.0, context: $0, kind: $1.1, onReveal: $1.2) }
         AppActions.register(.chatInterfaceNewsFeedEnabled) { context, _ in newsFeedEnabled(context: context) }
         register(.linkPreview, or: nil) { context, preview in
             context.loomAppData.linkPreview(existing: preview.existingURL) { [weak preview] url, webpage in
@@ -128,9 +128,9 @@ public enum AppHooks {
         installPortableActions()
         FeatureFilePanelsHooks.showSavedPathSuccess = { path in
             guard let context = account() else { return }
-            _ = showSaveModal(for: context.window, context: context, animation: .success_saved, kind: "file", onReveal: {
+            showSaveModal(for: context.window, context: context, kind: "file", onReveal: {
                 Platform.current.workspace.activateFileViewerSelecting([URL(fileURLWithPath: path)])
-            }, delay: 3.0).start()
+            })
         }
     }
 

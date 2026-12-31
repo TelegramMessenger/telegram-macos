@@ -53,7 +53,7 @@ func formatLimit(kind, value) =
     kind == "upload_max_fileparts" ? sizes.whole(value) : format.number(value)
 
 func limitLottie(kind) =
-    kind == "accounts" ? "lottie:premium_addone:tint" : "lottie:premium_double:tint"
+    kind == "accounts" ? "frames:app.premium_addone:loop:tint" : "frames:app.premium_double:loop:tint"
 
 let limitIcons = [
     "dialog_pinned": "Pin", "dialogs_folder_pinned": "Pin", "dialog_filters_pinned": "Pin",

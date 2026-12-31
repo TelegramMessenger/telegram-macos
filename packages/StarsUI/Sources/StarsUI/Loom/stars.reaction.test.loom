@@ -140,3 +140,10 @@ test "the balance, the button and the Stars already sent are written like the am
     set(live: true)
     expect(contains(element("live-preview").text, formatNumber(10000)))
 }
+
+test "a balance with a part of a Star is written whole" {
+    set(stars: ["balance": 0, "nanos": 500000000])
+    expect(contains(element("balance").text, "0.50"))
+    set(stars: ["balance": 1200, "nanos": 0])
+    expect(contains(element("balance").text, "1,200") && !contains(element("balance").text, "1,200."))
+}

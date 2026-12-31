@@ -1,4 +1,4 @@
-import Foundation; import LoomCore; import PlatformServices
+import Foundation; import PlatformServices
 import RichTextEditorCore
 
 @available(macOS 12, *)
@@ -25,7 +25,7 @@ final class BlockQuoteBox {
     let children: BlockStack
 
     let previewLayout: BlockLayout?
-    private let emptyLayout = BlockLayout(width: 1)
+    let textLayout = BlockLayout(width: 1)
 
     init(blockQuote: BlockQuote, mapper: AttributedStringMapper, width: CGFloat) {
         self.id = blockQuote.id
@@ -70,78 +70,27 @@ final class BlockQuoteBox {
         return min(layout.boundingHeight, lineHeight * BlockMetrics.shared["quoteLines"])
     }
 
-    private struct ChildBlockKey: Equatable {
-        let objectID: ObjectIdentifier
-        let contentVersion: UInt64
-        let style: ParagraphStyleName
-        let list: ListMembership?
-        let paragraph: ParagraphAttributes
-    }
-
-    private var cachedChildKeys: [ChildBlockKey] = []
+    private var cachedChildKeys: [BlockBox.LayoutKey] = []
     private var cachedChildLayoutWidth: CGFloat = -1
     private var cachedChildLayoutOrigin: CGPoint = CGPoint(x: CGFloat.nan, y: CGFloat.nan)
     private var cachedRecomputeStart: Int = Int.min
-    private var cachedNodeSize: Int = 0
 
     private func childrenMatchCache() -> Bool {
-        guard cachedChildLayoutWidth == layoutWidth,
-              children.boxes.count == cachedChildKeys.count else {
-            return false
-        }
-        for i in children.boxes.indices {
-            guard let block = children.boxes[i] as? BlockBox else { return false }
-            let expected = cachedChildKeys[i]
-            if expected.objectID != ObjectIdentifier(block)
-                || expected.contentVersion != block.layout.contentVersion
-                || expected.style != block.style
-                || expected.list != block.listMembership
-                || expected.paragraph != block.paragraphAttributes {
-                return false
-            }
-        }
-        return true
-    }
-
-    private func recordChildrenCache(origin: CGPoint) {
-        var nextKeys: [ChildBlockKey] = []
-        nextKeys.reserveCapacity(children.boxes.count)
-        var total = 0
-        for box in children.boxes {
-            guard let block = box as? BlockBox else {
-                cachedChildLayoutWidth = -1
-                cachedChildKeys = []
-                return
-            }
-            nextKeys.append(ChildBlockKey(
-                objectID: ObjectIdentifier(block),
-                contentVersion: block.layout.contentVersion,
-                style: block.style,
-                list: block.listMembership,
-                paragraph: block.paragraphAttributes
-            ))
-            total += block.nodeSize
-        }
-        cachedChildKeys = nextKeys
-        cachedChildLayoutWidth = layoutWidth
-        cachedChildLayoutOrigin = origin
-        cachedNodeSize = total + 2
+        cachedChildLayoutWidth == layoutWidth && children.boxes.elementsEqual(cachedChildKeys) { ($0 as? BlockBox)?.layoutKey == $1 }
     }
 
     private func layoutChildren(atContentOrigin origin: CGPoint) {
         guard !collapsed else { return }
         _ = children.layout(origin: origin, width: Self.innerWidth(layoutWidth))
-        recordChildrenCache(origin: origin)
+        cachedChildKeys = children.boxes.compactMap { ($0 as? BlockBox)?.layoutKey }
+        cachedChildLayoutWidth = cachedChildKeys.count == children.boxes.count ? layoutWidth : -1
+        cachedChildLayoutOrigin = origin
     }
 }
 
 @available(macOS 12, *)
 extension BlockQuoteBox: CanvasBlock {
-    var nodeSize: Int {
-        if collapsed { return 3 }
-        if childrenMatchCache() { return cachedNodeSize }
-        return children.boxes.reduce(0) { $0 + $1.nodeSize } + 2
-    }
+    var nodeSize: Int { collapsed ? 3 : children.nodeSize + 2 }
 
     func setWidth(_ width: CGFloat) {
         let clamped = max(width, 1)
@@ -176,8 +125,7 @@ extension BlockQuoteBox: CanvasBlock {
             layoutChildren(atContentOrigin: origin)
         }
         cachedRecomputeStart = nodeStart
-        for case let nested as BlockQuoteBox in children.boxes { nested.recompute() }
-        for case let t as TableBlockBox in children.boxes { t.recompute() }
+        for child in children.boxes { child.recompute() }
     }
 
     func currentBlock() -> Block {
@@ -193,9 +141,4 @@ extension BlockQuoteBox: CanvasBlock {
     func closestPosition(toCanvasPoint point: CGPoint) -> Int {
         collapsed ? nodeStart : children.closestPosition(toCanvasPoint: point)
     }
-
-    var textLayout: BlockLayout { emptyLayout }
-    var textStart: Int { nodeStart }
-    var textLength: Int { 0 }
-    var textOrigin: CGPoint { frame.origin }
 }

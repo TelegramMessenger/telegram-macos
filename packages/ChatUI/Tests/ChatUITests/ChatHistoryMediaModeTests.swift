@@ -420,7 +420,7 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     lazy var peerChannelMemberCategoriesContextsManager = PeerChannelMemberCategoriesContextsManager(engine, account: account)
     var premiumLimits: PremiumLimitConfig { PremiumLimitConfig(appConfiguration: appConfiguration) }
     var premiumOrder: PremiumPromoOrder { fatalError() }
-    lazy var diceCache = DiceCache(postbox: account.postbox, engine: engine)
+    lazy var diceCache = DiceCache(engine: engine)
     let captureExclusionManager = CaptureExclusionManager()
     var autoplayMedia = AutoplayMediaPreferences.defaultSettings
     var chatThemes: Signal<[(ChatTheme, TelegramPresentationTheme)], NoError> { .single([]) }

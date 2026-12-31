@@ -5,24 +5,18 @@ import ChatHistoryModel
 
 extension ChatController: ChatHistoryHost {
     func historyMessages(inset: CGFloat = 0) -> [ChatHistoryMessageRow] {
-        var rows: [ChatHistoryMessageRow] = []
-        genericView.history.enumerateVisibleItems(inset: inset) { item in
-            if let row = item as? ChatHistoryMessageRow { rows.append(row) }
-            return true
-        }
-        return rows
+        let history = genericView.history, visible = history.visibleRows(inset)
+        return history.list[visible.lowerBound ..< visible.upperBound].compactMap { $0 as? ChatHistoryMessageRow }
     }
 
-    var loadedMessages: [ChatHistoryMessageRow] {
-        let history = genericView.history
-        return (0 ..< history.count).compactMap { history.item(at: $0) as? ChatHistoryMessageRow }
-    }
+    var loadedMessages: [ChatHistoryMessageRow] { genericView.history.list.compactMap { $0 as? ChatHistoryMessageRow } }
 
     var visibleHistoryRows: NSRange { genericView.history.visibleRows() }
 
     var historyPlace: ChatHistoryMachine.Place {
         let history = genericView.history, rows = history.visibleRows()
-        let visible = historyMessages().flatMap(\.messages).filter { $0.adAttribute == nil }.map(\.index).sorted()
+        let messages = history.list[rows.lowerBound ..< rows.upperBound].compactMap { $0 as? ChatHistoryMessageRow }
+        let visible = messages.flatMap(\.messages).filter { $0.adAttribute == nil }.map(\.index).sorted()
         return .init(visible: visible, showsOldestRow: rows.max >= history.count, showsNewestRow: rows.location == 0, followsNewest: history.followsLiveEdge)
     }
 
@@ -33,21 +27,21 @@ extension ChatController: ChatHistoryHost {
     }
 
     func afterHistoryFrame(_ work: @escaping () -> Void) -> () -> Void {
-        var fired = false
         var stopFrames: (() -> Void)?
         var timer: DispatchWorkItem?
-        let cancel = {
-            fired = true
+        let cancel = { [weak self] in
+            self?.remainingHistory = nil
             stopFrames?()
             stopFrames = nil
             timer?.cancel()
             timer = nil
         }
-        let run = {
-            guard !fired else { return }
+        let run = { [weak self] in
+            guard let self, timer != nil else { return }
             cancel()
-            work()
+            if self.openingTransition { self.remainingHistory = work } else { work() }
         }
+        if openingTransition { remainingHistory = work; return cancel }
         timer = DispatchWorkItem(block: run)
         stopFrames = genericView.view.loomFrames(maxFps: 0) { _ in run() }
         timer.map { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: $0) }
@@ -56,24 +50,33 @@ extension ChatController: ChatHistoryHost {
 
     func performHistory(_ effect: ChatHistoryMachine.Effect) {
         switch effect {
-        case .leaveMessage:
-            cancelMessageFocus()
+        case .leaveMessage: cancelMessageFocus()
         case .leaveTopic:
             stopInteractiveReading()
             _ = visibleMessageRange.swap(nil)
-        case .loadMoreContents:
-            mode.customChatContents?.loadMore()
-        case .scrollToUnread:
-            pendingUnreadScroll = true
-        default:
-            break
+        case .loadMoreContents: mode.customChatContents?.loadMore()
+        case .scrollToUnread: pendingUnreadScroll = true
+        default: break
         }
     }
 
     func installScrollHandling() {
         let history = genericView.history
+        genericView.loomHistoryList.motionChanged = { [weak self] moving in
+            guard let self else { return }
+            loader?.scrolling = moving
+            if !moving { updateVisibleRange(visibleHistoryRows) }
+            updateInteractiveReading()
+            visibleMessagesWork?.cancel()
+            guard !moving else { return }
+            if let counts = unreadAfterScroll { genericView.show(unread: counts) }
+            unreadAfterScroll = nil
+            visibleRowsChanged()
+        }
         history.setScrollHandler { [weak self] in self?.historyScrolled($0) }
-        history.addScroll(listener: TableScrollListener(dispatchWhenVisibleRangeUpdated: false) { [weak self] _ in self?.updateInteractiveReading() })
+        history.addScroll(listener: TableScrollListener(dispatchWhenVisibleRangeUpdated: false) { [weak self] _ in
+            if let self, !genericView.history.liveScrolling { updateInteractiveReading() }
+        })
         history.addScroll(listener: TableScrollListener { [weak self] _ in self?.visibleRowsChanged() })
     }
 
@@ -86,10 +89,11 @@ extension ChatController: ChatHistoryHost {
     }
 
     private func visibleRowsChanged() {
-        let rows = historyMessages()
-        if mode.isThreadMode, !rows.isEmpty, let pinned = chatInteraction.presentation.pinnedMessageId?.others.first {
-            chatInteraction.update { $0.withUpdatedHidePinnedMessage(rows.contains { $0.message?.id == pinned }) }
+        if mode.isThreadMode, let pinned = chatInteraction.presentation.pinnedMessageId?.others.first {
+            let rows = historyMessages()
+            if !rows.isEmpty { chatInteraction.update { $0.withUpdatedHidePinnedMessage(rows.contains { $0.message?.id == pinned }) } }
         }
+        guard !genericView.history.liveScrolling else { return }
         visibleMessagesWork?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.handleVisibleMessages() }
         visibleMessagesWork = work

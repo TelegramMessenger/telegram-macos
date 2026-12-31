@@ -7,7 +7,6 @@ state refreshed = nil
 state verified = nil
 state accepted = nil
 
-on choose() { loginWidget.chooseAccount("picked", "1") }
 on decline() { loginWidget.decline("1") }
 on refresh() { refreshed = await loginWidget.refresh("1") }
 on verify() { verified = await loginWidget.verify("1", "34") }

@@ -31,6 +31,7 @@ class NativeOutputTests(unittest.TestCase):
         self.lock.write_text("locked")
         self.program = self.scratch / "Telegram.exe"
         self.program.write_bytes(b"fixture")
+        self.program.chmod(0o755)
         self.record = self.scratch / "last.json"
         self.options = SimpleNamespace(services=None, configuration="debug", sample_account=False)
         patches = patch.multiple(build, ROOT=self.root, WINDOW=self.window,

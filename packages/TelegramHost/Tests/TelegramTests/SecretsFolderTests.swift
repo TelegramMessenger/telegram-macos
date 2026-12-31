@@ -3,11 +3,8 @@ import PasscodeCore
 import XCTest
 @testable import TelegramStart
 
-final class SecretsFolderTests: XCTestCase {
-    private var folder: URL!
+final class SecretsFolderTests: FolderTestCase {
     private lazy var file = SecretsFolder(folder: folder)
-
-    override func setUpWithError() throws { folder = try newFolder() }
 
     private func entries() throws -> [String] {
         try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()

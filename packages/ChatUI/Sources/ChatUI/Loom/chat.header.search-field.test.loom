@@ -3,7 +3,7 @@ test "idle field remains centered and the focused editor keeps the native text c
     expect(searchFieldPlan(200, 30, facts).icon == [66, 5, 20, 20])
     expect(searchFieldPlan(200, 30, facts).placeholder == [91, 7, 44, 15])
     expect(searchFieldPlan(200, 30, facts).editor == [89, 7, 141, 21])
-    expect(searchFieldPlan(200, 30, [...facts, "focused": true, "tokensWidth": 32]).editor == [65, 7, 141, 21])
+    expect(searchFieldPlan(200, 30, [...facts, "focused": true, "tokensWidth": 32]).editor == [65, 7, 109, 21])
     expect(searchFieldPlan(200, 30, [...facts, "leftOriented": true]).icon == [10, 5, 20, 20])
 }
 
@@ -27,6 +27,12 @@ test "clear requires press and release within the original padded hit target" {
     handle("searchPointerUp", args: [185, 15])
     expectEvent("searchClear", count: 1)
     expectEvent("searchFocus", count: 1)
+}
+
+test "the text beside a chosen sender ends before the clear glyph" {
+    set(facts: ["focused": true, "hasText": true, "clearW": 12, "clearH": 12, "tokensWidth": 90])
+    expect(searchFieldPlan(200, 30, facts).editor == [123, 7, 51, 21])
+    expect(searchFieldPlan(200, 30, facts).trailing == [178, 9, 12, 12])
 }
 
 test "loading uses the original unpadded release target" {

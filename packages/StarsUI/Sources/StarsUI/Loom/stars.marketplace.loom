@@ -35,6 +35,7 @@ import amounts from "telegram:amounts"
 import counts from "telegram:counts"
 import "./stars.gift.craft.time.loom"
 import "./stars.shared.loom"
+import "telegram:refusals"
 
 state marketLink = [:]
 state linkCollections = nil
@@ -70,6 +71,7 @@ state fetchingUnlisted = false
 state unlistedError = false
 state purchaseListing = nil
 state closable = true
+state answerLimit = nil
 state reduceMotion = false from motion.reduced()
 state marketCountText = ""
 state listingFilters = nil
@@ -150,6 +152,8 @@ func buyForParts() = split(l10n("Star.Nft.BuyFor", craftPriceMarker), craftPrice
 on resaleState(phase, error) {
     resalePending = phase == "lookup" || phase == "paying"
     closable = phase != "paying"
+    answerLimit.cancel()
+    if !closable { answerLimit = after(saveReplyTimeout / 1000) { closable = true } }
     clearMissingCraftSelection()
     if phase == "failed" { ui.toast(error ?? l10n("UnknownError")) }
 }
@@ -223,11 +227,18 @@ on balancePicked(id) {
 
 func marketName(text) = join(regexFindAll(replace(text, " ", "_"), "[\\p{L}\\p{N}_]+") ?? [], "")
 func marketKey(text) = lower(replace(marketName(text), "_", ""))
-func linkIds(kind, options, values) {
-    let tokens = slice(split(substring(values ?? "", 0, 2048), ","), 0, 32)
-    let ids = map(tokens, token => first(options, option => inGroup(option.id, kind)
-        && ((kind != "collection" && option.id == kind + ":" + trim(token)) || (marketKey(token) != "" && marketKey(option.name) == marketKey(token))))?.id)
+func marketMatch(entries, exact, normalized) = first(entries, entry =>
+    entry.id == exact || (normalized != "" && entry.key == normalized))?.id
+
+func matchLinkIds(kind, options, tokens) {
+    let entries = map(filter(options, option => inGroup(option.id, kind)), option => ["id": option.id, "key": marketKey(option.name)])
+    let ids = map(tokens, token => marketMatch(entries, kind == "collection" ? nil : kind + ":" + token, marketKey(token)))
     return unique(filter(ids, id => id != nil))
+}
+
+func linkIds(kind, options, values) {
+    let tokens = unique(filter(map(split(substring(values ?? "", 0, 2048), ","), token => trim(token)), token => token != ""))
+    return count(tokens) == 0 ? [] : matchLinkIds(kind, options, tokens)
 }
 
 func linkNames(kind, ids, options) {
@@ -622,8 +633,11 @@ component MarketplaceEdge() {
 
 func hasMarketFilters() = count(data.selectedCollections) > 0 || count(data.selected) > 0 || (count(data.currencies) > 0 && starsOnly())
 
+func searchIconName() = l10n("Gift.Market.Search")
+
 component MarketSearchField() {
     Icon(name: "icon.searchField").padding(h: 10).onTap { emit("activateSearch") }
+        .id("searchIcon").accessibility(searchIconName(), role: "button")
     ZStack(alignment: .leading) {
         if query == "" {
             Label(text: l10n("Gift.Market.Search"), role: .text, tone: .secondary).lineLimit(1)
@@ -682,7 +696,7 @@ component MarketplaceHeader() {
                 Spacer()
                 MarketplaceBalance(balanceWidth: balanceWidth, stars: stars, grams: grams)
             }.padding(top: 6, trailing: 10).fillWidth()
-            ZStack { ModalChromeButton(image: "icon.glassClose", glass: data.glass, action: "close") }.frame(width: 36, height: 36)
+            ModalChromeButton(image: "icon.glassClose", glass: data.glass, action: "close")
                 .accessibility(l10n("VoiceOver.Common.Close"), role: "button").id("close").offset(x: 10, y: 10)
         }.frame(height: 50).fillWidth()
         if data.market && !offMarket {

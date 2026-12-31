@@ -8,6 +8,8 @@ import premiumPrivacy
 import navigate
 import peers
 import ui
+import time
+import "telegram:refusals"
 import people from "telegram:people"
 
 state readTime = false
@@ -31,13 +33,25 @@ func peerName(peer) =
 on updatePrivacy() {
     if !saving {
         saving = true
+        emit("replyDeadline")
         let unlisted = await premiumPrivacy.update(readTime, peerId)
-        if unlisted != nil {
+        time.cancelAwaits()
+        saving = false
+        if unlisted == nil {
+            ui.info(l10n("UnknownError"))
+        } else {
             ui.toast(readTime ? l10n("Premium.ShowStatus.Success.ReadTime") :
                 unlisted ? l10n("Premium.ShowStatus.Success.LastSeen.Unlisted", peerName(peer), l10n("PrivacySettingsController.NeverShareWith")) : l10n("Premium.ShowStatus.Success.LastSeen"))
+            ui.done()
         }
-        ui.done()
     }
+}
+
+on replyDeadline() {
+    try { await time.sleep(saveReplyTimeout) } catch _ { return }
+    time.cancelAwaits()
+    saving = false
+    ui.info(refusal("timeout"))
 }
 
 on subscribe() {
@@ -51,7 +65,7 @@ on subscribe() {
 on button(id) { emit("updatePrivacy") }
 
 InfoSheet(blocks: [
-    ["kind": "sticker", "source": readTime ? "lottie:show_status_read:tint:loop" : "lottie:show_status_profile:tint:loop", "size": 70, "circle": "accent", "badge": 70, "tint": "accentText", "gap": 10],
+    ["kind": "sticker", "source": readTime ? "frames:app.show_status_read:loop:tint" : "frames:app.show_status_profile:loop:tint", "size": 70, "circle": "accent", "badge": 70, "tint": "accentText", "gap": 10],
     ["kind": "text", "text": l10n(readTime ? "Premium.ShowStatus.ShowYourReadDate.Info" : "Premium.ShowStatus.ShowYourLastSeen.Info", peerName(peer)), "markdown": "medium", "gap": 10, "bottom": 10],
     ["kind": "button", "id": "privacy", "title": l10n(readTime ? "Premium.ShowStatus.ShowMyReadTime" : "Premium.ShowStatus.ShowMyStatus"), "loading": saving],
     ["kind": "or"],

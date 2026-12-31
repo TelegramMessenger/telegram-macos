@@ -4,5 +4,5 @@ component BoostActionTile(id, title, art) {
             Image(art).padding(top: 5).accessibility(role: "none")
             Label(text: title).textAlign(.center).frame(maxWidth: 125)
         }.padding(bottom: 7).pixelCenter()
-    }.frame(minWidth: 125, maxWidth: 150).grow().background("chatListHover").hover(background: "track").cornerRadius(8).ripple("track").id(id)
+    }.frame(minWidth: 125, maxWidth: 150).grow().background("chatListHover").hoverColor("track").cornerRadius(8).ripple("track").id(id)
 }

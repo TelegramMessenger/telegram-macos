@@ -31,28 +31,20 @@ public final class DocumentCanvasSession: DocumentEditor {
 
     private let markedInk = DocumentInk<DocumentMarkedText>()
 
-    var emojiLayers: [String: HostedEmojiLayer] = [:]
-    public var emojiLayerProvider: ((_ id: String, _ size: CGSize) -> EditorEmojiLayer?)? {
+    private static let canvasDocument = RichEditorLoom.requiredDocument("rich.editor.canvas")
+
+    var emojiFrames: [String: HostedEmojiFrame] = [:]
+    var emojiOrder: [String] = []
+    var lastEmojiValues: [Value] = []
+    var lastEmojiArea: CGRect = .zero
+    public var emojiFrameProvider: ((_ id: String, _ size: CGSize) -> EditorEmojiFrame?)? {
         didSet {
-            updateEmojiWindowObservers()
+            emojiFrames.removeAll()
+            emojiOrder.removeAll()
             needsLayout = true
         }
     }
     var emojiCullMargin: CGFloat = 50
-    private var _emojiOverlay: LoomPresentationHost?
-    var emojiOverlay: LoomPresentationHost {
-        if let _emojiOverlay { return _emojiOverlay }
-        let overlay = makeOverlay()
-        if let upper = _spoilerOverlay {
-            view.addSubview(overlay, positioned: .below, relativeTo: upper)
-        } else if let upper = _mediaBlockHost {
-            view.addSubview(overlay, positioned: .below, relativeTo: upper)
-        } else {
-            view.addSubview(overlay)
-        }
-        _emojiOverlay = overlay
-        return overlay
-    }
 
     var hasHiddenSpoilers = false
     var spoilerSelection: SpoilerSelection?
@@ -62,13 +54,7 @@ public final class DocumentCanvasSession: DocumentEditor {
     var spoilerOverlay: LoomPresentationHost {
         if let _spoilerOverlay { return _spoilerOverlay }
         let overlay = makeOverlay()
-        if let lower = _emojiOverlay {
-            view.addSubview(overlay, positioned: .above, relativeTo: lower)
-        } else if let upper = _mediaBlockHost {
-            view.addSubview(overlay, positioned: .below, relativeTo: upper)
-        } else {
-            view.addSubview(overlay)
-        }
+        view.addSubview(overlay, positioned: _mediaBlockHost == nil ? .above : .below, relativeTo: _mediaBlockHost)
         _spoilerOverlay = overlay
         return overlay
     }
@@ -103,11 +89,7 @@ public final class DocumentCanvasSession: DocumentEditor {
         let host = surface.view
         host.wantsLayer = true
         host.frame = bounds
-        if let lower = _spoilerOverlay ?? _emojiOverlay {
-            view.addSubview(host, positioned: .above, relativeTo: lower)
-        } else {
-            view.addSubview(host)
-        }
+        view.addSubview(host, positioned: .above, relativeTo: _spoilerOverlay)
         mediaSelectionSurface = surface
         return surface
     }
@@ -170,7 +152,7 @@ public final class DocumentCanvasSession: DocumentEditor {
     private(set) var scrolledRect: CGRect? {
         didSet {
             guard scrolledRect != oldValue else { return }
-            cullEmojiLayers()
+            cullEmojiFrames()
             cullMediaBlockViews()
             if !projectedViewport.contains(visibleRect) { refreshContextualPaint() }
         }
@@ -179,7 +161,7 @@ public final class DocumentCanvasSession: DocumentEditor {
     var visibleRect: CGRect { scrolledRect ?? (view.visibleRect.isEmpty ? bounds : view.visibleRect) }
 
     override init(mapper: AttributedStringMapper = AttributedStringMapper()) {
-        view = LoomView(document: LoomCore.Document(nodes: [Node(kind: .spacer)]), trust: .app, usesContextInk: true)
+        view = LoomView(document: Self.canvasDocument, trust: .app, usesContextInk: true)
         super.init(mapper: mapper)
         view.backgroundToken = "clear"
         view.usesAppKitAccessibility = true
@@ -192,38 +174,18 @@ public final class DocumentCanvasSession: DocumentEditor {
         view.onVisibleRectChange = { [weak self] in self?.scrolledRect = $0.isEmpty ? nil : $0 }
         view.onWindowChange = { [weak self] change in
             guard case .attachment = change else { return }
-            self?.updateEmojiWindowObservers()
+            self?.cullEmojiFrames()
             self?.refreshContextualPaint()
         }
-        view.onHostHide = { [weak self] in self?.cullEmojiLayers() }
+        view.onHostHide = { [weak self] in self?.cullEmojiFrames() }
         view.onHostUnhide = { [weak self] in
-            self?.cullEmojiLayers()
+            self?.cullEmojiFrames()
             self?.refreshContextualPaint()
         }
         view.onHostAppearanceChange = { [weak self] in self?.refreshContextualPaint() }
     }
 
-    private var emojiWindowObservers: [NSObjectProtocol] = []
-    private weak var observedEmojiWindow: LoomHostWindow?
-
-    private func updateEmojiWindowObservers() {
-        let target = emojiLayerProvider == nil ? nil : window
-        if target !== observedEmojiWindow {
-            let center = NotificationCenter.default
-            emojiWindowObservers.forEach { center.removeObserver($0) }
-            emojiWindowObservers = []
-            observedEmojiWindow = target
-            if let target {
-                emojiWindowObservers = [Platform.current.application.notification(.windowDidBecomeKey), Platform.current.application.notification(.windowDidResignKey), Platform.current.application.notification(.windowDidResize)].map { name in
-                    center.addObserver(forName: name, object: target, queue: nil) { [weak self] _ in self?.cullEmojiLayers() }
-                }
-            }
-        }
-        cullEmojiLayers()
-    }
-
     deinit {
-        emojiWindowObservers.forEach { NotificationCenter.default.removeObserver($0) }
         for hosted in mediaBlockViews.values { mediaBlockViewWillRemove?(hosted) }
         for hosted in mediaGroupTileViews.values { mediaBlockViewWillRemove?(hosted) }
         for hosted in mediaControlsViews.values { hosted.view.removeFromSuperview() }
@@ -232,7 +194,6 @@ public final class DocumentCanvasSession: DocumentEditor {
 
     func layout() {
         let contentHeight = layoutBlocks()
-        if let overlay = _emojiOverlay, overlay.frame != bounds { overlay.frame = bounds }
         syncEmojiViews()
         if let overlay = _spoilerOverlay, overlay.frame != bounds { overlay.frame = bounds }
         syncSpoilers()
@@ -277,7 +238,11 @@ public final class DocumentCanvasSession: DocumentEditor {
     }
 
     override func dropHostedMedia(_ block: String, tile: Int?, controls: Bool) {
-        if let tile { invalidateGroupTile("\(block)#\(tile)") } else { invalidateSingleMedia(block) }
+        if let tile {
+            detachHostedMedia(mediaGroupTileViews.removeValue(forKey: "\(block)#\(tile)"))
+        } else {
+            detachHostedMedia(mediaBlockViews.removeValue(forKey: block))
+        }
         if controls { invalidateMediaControls(block) }
     }
 

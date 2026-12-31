@@ -38,15 +38,17 @@ state renamedHere = false
 state updating = ""
 state locating = false
 state terminating = false
+state terminations = 0
 state closed = false
 state titleState = shared.emptyTitleScramble
 state titleTimer = nil
 
 func deviceName(details) = details.renamedDevice == nil ? details.device : details.renamedDevice
 func sessionIcon(details) = shared.deviceIcon(details.platform, details.device, details.system, details.monochrome ?? false)
+func rgbHex(rgb) = padStart(hex(rgb), 6, "0")
 func stickerSource(icon) = icon.sticker == nil ? "" :
-    join(["lottie", icon.sticker, "recolor", str(icon.rgb)] + icon.keyPaths, ":")
-func stickerBackground(rgb) = "#" + padStart(hex(rgb), 6, "0")
+    "frames:app." + icon.sticker + (icon.keyPaths == [] ? "" : "[" + join(map(icon.keyPaths, path => path + "=" + rgbHex(icon.rgb)), ",") + "]") + ":once"
+func stickerBackground(rgb) = "#" + rgbHex(rgb)
 func primaryState() = ["title": current ? "Modal.OK" : "SessionPreview.TerminateSession", "destructive": !current, "loading": terminating]
 
 on appear() {
@@ -121,16 +123,26 @@ on terminate() {
     if !closed && !current && !terminating {
         terminating = true
         primaryButton = primaryState()
-        var reply = nil
-        try { reply = await race(session.terminate(sessionId), time.sleep(saveReplyTimeout)) } catch err { reply = err }
-        if !closed && terminating {
-            terminating = false
-            if reply == nil {
-                emit("close")
-            } else {
+        terminations = terminations + 1
+        let own = terminations
+        let limit = after(saveReplyTimeout / 1000) {
+            if !closed && terminating && own == terminations {
+                terminating = false
                 primaryButton = primaryState()
-                if shared.sessionFailure(reply) != "" { ui.info(shared.sessionFailure(reply)) }
+                ui.info(refusal("timeout"))
             }
+        }
+        var failure = nil
+        try { await session.terminate(sessionId) } catch err { failure = err }
+        limit.cancel()
+        let waited = terminating && own == terminations
+        if !closed && failure == nil {
+            terminating = false
+            emit("close")
+        } else if !closed && waited {
+            terminating = false
+            primaryButton = primaryState()
+            if shared.sessionFailure(failure) != "" { ui.info(shared.sessionFailure(failure)) }
         }
     }
 }
@@ -251,7 +263,7 @@ FormPage(ready: details != nil, sections: [
             VStack(spacing: 0, alignment: .center) {
                 ZStack {
                     RowIcon(name: "icon.device." + device, tile: sticker == nil ? "deviceFallback" : "deviceCover")
-                    if sticker != nil { Media("lottie:" + sticker + ":once").frame(width: 52, height: 52).accessibility(role: "none") }
+                    if sticker != nil { Media("frames:app." + sticker + ":once").frame(width: 52, height: 52).accessibility(role: "none") }
                 }.margin(bottom: 7)
                 if current {
                     RenameableDeviceName()

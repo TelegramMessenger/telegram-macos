@@ -7,7 +7,7 @@ let recognition: [Target] = [
     .testTarget(name: "GalleryRecognitionModelTests", dependencies: ["GalleryRecognitionModel"]),
 ]
 let recognitionLibraries = ["InputDataUI", "OnDeviceSpeech", "PlatformServices", "SharedCore", "TelegramTheme"].map { Target.Dependency.product(name: $0, package: $0) }
-    + ["LoomCore", "LoomUI"].map { .product(name: $0, package: "Loom") }
+    + ["LoomApp", "LoomUI"].map { .product(name: $0, package: "Loom") }
 #if os(macOS)
 let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 #else
@@ -18,7 +18,7 @@ let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
 let recognitionScreen: [Target] = [
     .target(name: "GalleryRecognition", dependencies: ["GalleryRecognitionModel"] + recognitionLibraries,
             exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
-    .testTarget(name: "GalleryRecognitionTests", dependencies: ["GalleryRecognition", .product(name: "AccountTestSupport", package: "TelegramContext"), .product(name: "DocumentXPC", package: "DocumentXPC"), .product(name: "UITestSupport", package: "TelegramUtils")] + recognitionLibraries
+    .testTarget(name: "GalleryRecognitionTests", dependencies: ["GalleryRecognition", .product(name: "AccountTestSupport", package: "TelegramContext"), .product(name: "DocumentXPC", package: "DocumentXPC"), .product(name: "LoomTelegram", package: "LoomTelegram"), .product(name: "UITestSupport", package: "TelegramUtils")] + recognitionLibraries
         + (portableOnly ? [] : [.product(name: "MacPixels", package: "PlatformMac")])),
 ]
 
@@ -57,7 +57,6 @@ let deps: [(String, String)] = [
     ("LottiePlayer", "../LottiePlayer"),
     ("HLSPlayback", "../HLSPlayback"),
     ("MediaDecodeXPC", "../MediaDecodeXPC"),
-    ("LocalAnimations", "../LocalAnimations"),
     ("ChatModeTypes", "../ChatModeTypes"),
     ("ChatHistoryModel", "../ChatHistoryModel"),
     ("OnDeviceSpeech", "../OnDeviceSpeech"),
@@ -89,6 +88,7 @@ let screens: [Target] = [
             .product(name: "CaptureExclusion", package: "ChatHeaderPanels"), .product(name: "ChatPermissions", package: "ChatModeTypes"),
             .product(name: "LockdownDialogs", package: "LockdownMode"),
             .product(name: "LockdownMode", package: "LockdownMode"),
+            .product(name: "LoomApp", package: "Loom"),
             .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomGeometry", package: "Loom"),
             .product(name: "LoomTelegram", package: "LoomTelegram"),
@@ -103,7 +103,7 @@ let screens: [Target] = [
             "GalleryPlayer",
             "GalleryUI", "GalleryRecognition", .product(name: "AccountTestSupport", package: "TelegramContext"), .product(name: "FeatureNavigation", package: "FeatureNavigation"), .product(name: "TelegramContext", package: "TelegramContext"),
             .product(name: "SharedCore", package: "SharedCore"), .product(name: "TelegramTheme", package: "TelegramTheme"),
-            .product(name: "UITestSupport", package: "TelegramUtils"),
+            .product(name: "UITestSupport", package: "TelegramUtils"), .product(name: "TelegramMedia", package: "TelegramMedia"),
             .product(name: "AppAnalytics", package: "AppAnalytics"), .product(name: "LockdownMode", package: "LockdownMode"),
             .product(name: "ChatModeTypes", package: "ChatModeTypes"),
             .product(name: "MediaPlayerCore", package: "MediaPlayerCore"),

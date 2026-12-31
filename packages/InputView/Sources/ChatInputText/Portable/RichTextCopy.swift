@@ -29,13 +29,12 @@ public struct RichTextCopy {
         self.text = text
         var input: [UInt8] = []
         input.reserveCapacity(16 + text.utf8.count + styles.count * 20)
-        Self.appendString(text, to: &input)
-        Self.appendUInt64(UInt64(styles.count), to: &input)
+        draftEditsPut(text, &input)
+        draftEditsPut(UInt64(styles.count), &input)
         for mark in styles {
             input.append(mark.style.code)
-            Self.appendUInt64(UInt64(bitPattern: Int64(mark.range.lowerBound)), to: &input)
-            Self.appendUInt64(UInt64(bitPattern: Int64(mark.range.upperBound)), to: &input)
-            if case let .link(url) = mark.style { Self.appendString(url, to: &input) }
+            draftEditsPut(mark.range, &input)
+            if case let .link(url) = mark.style { draftEditsPut(url, &input) }
         }
         if let output = telegram_rich_text_copy(0, input, input.count).bytes,
            let decoded = Self.decode(output) {
@@ -52,30 +51,9 @@ public struct RichTextCopy {
         pasteboard.write(contents)
     }
 
-    private static func appendUInt64(_ value: UInt64, to out: inout [UInt8]) {
-        for shift in stride(from: 0, to: 64, by: 8) { out.append(UInt8(truncatingIfNeeded: value >> shift)) }
-    }
-
-    private static func appendString(_ string: String, to out: inout [UInt8]) {
-        let utf8 = string.utf8
-        appendUInt64(UInt64(utf8.count), to: &out)
-        out.append(contentsOf: utf8)
-    }
-
     private static func decode(_ bytes: [UInt8]) -> (Bool, String, String)? {
-        guard !bytes.isEmpty else { return nil }
-        var index = 1
-        func readString() -> String? {
-            guard bytes.count - index >= 8 else { return nil }
-            var length: UInt64 = 0
-            for i in 0 ..< 8 { length |= UInt64(bytes[index + i]) << (i * 8) }
-            index += 8
-            guard length <= UInt64(bytes.count - index) else { return nil }
-            let end = index + Int(length)
-            defer { index = end }
-            return String(decoding: bytes[index ..< end], as: UTF8.self)
-        }
-        guard let html = readString(), let rtf = readString(), index == bytes.count else { return nil }
-        return (bytes[0] != 0, html, rtf)
+        var reader = DraftReader(bytes: bytes[...], wordSize: 8)
+        guard let styled = reader.bytes.popFirst(), let html = reader.text(), let rtf = reader.text(), reader.bytes.isEmpty else { return nil }
+        return (styled != 0, html, rtf)
     }
 }

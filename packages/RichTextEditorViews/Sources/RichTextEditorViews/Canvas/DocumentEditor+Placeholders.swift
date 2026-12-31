@@ -1,4 +1,4 @@
-import Foundation; import LoomCore; import LoomTelegram
+import Foundation; import LoomApp; import LoomTelegram
 import RichTextEditorCore
 
 @available(macOS 12, *)

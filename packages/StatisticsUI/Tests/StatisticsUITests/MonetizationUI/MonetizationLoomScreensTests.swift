@@ -1,7 +1,6 @@
 import XCTest
 import ChatModeTypes
 import InputDataUI
-import LoomCore
 import LoomUI
 import SwiftSignalKit
 import Colors

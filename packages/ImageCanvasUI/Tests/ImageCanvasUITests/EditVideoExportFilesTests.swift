@@ -59,7 +59,6 @@ final class EditVideoExportFilesTests: XCTestCase {
         let writer = EditVideoStreamingWriter(expectedDuration: 2) { _ in Encoder() }
         let configuration = EditVideoStreamingConfiguration(videoBitRate: 100_000, audioBitRate: 64000, audioChannels: 2, dimensions: CGSize(width: 64, height: 64), frameRate: 30)
         writer.setup(configuration: configuration, outputPath: output.path)
-        writer.setupVideoInput(configuration: configuration)
         writer.onFileGrowth = { _, _ in opened.fulfill() }
         XCTAssertTrue(writer.startWriting())
         writer.startSession(at: 0)

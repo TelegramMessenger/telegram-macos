@@ -104,11 +104,16 @@ struct NewPollState: Equatable {
         guard let option = options.first else {
             return nil
         }
-        let input = pollTextInputForSending(option.textState.textInputState(), isPremium: isPremium).textInputState().trimmed.textInputState()
-        guard let opaqueIdentifier = PollDraftOptionRules.optionIdentifier(forPreparedText: input.inputText, index: existingOptionCount) else {
+        let input = pollTextInputForSending(option.textState.textInputState(), isPremium: isPremium).textInputState()
+        return preparedOption(option, input: input, index: existingOptionCount, date: timestamp, addedBy: accountPeerId)
+    }
+
+    private func preparedOption(_ option: NewPollOption, input: Updated_ChatTextInputState, index: Int, date: Int32?, addedBy: EnginePeer.Id) -> TelegramMediaPollOption? {
+        let prepared = input.trimmed.textInputState()
+        guard let identifier = PollDraftOptionRules.optionIdentifier(forPreparedText: prepared.inputText, index: index) else {
             return nil
         }
-        return TelegramMediaPollOption(text: input.inputText, entities: input.messageTextEntities(), opaqueIdentifier: opaqueIdentifier, media: option.media?.media, date: timestamp, addedBy: accountPeerId)
+        return TelegramMediaPollOption(text: prepared.inputText, entities: prepared.messageTextEntities(), opaqueIdentifier: identifier, media: option.media?.media, date: date, addedBy: addedBy)
     }
 
     var agentPayload: PollAgentPayload? {
@@ -126,11 +131,10 @@ struct NewPollState: Equatable {
         var pollOptions: [TelegramMediaPollOption] = []
         var answers: [Data]?
         for (i, option) in self.options.enumerated() {
-            let input = option.textState.trimmed.textInputState()
-            guard let identifier = PollDraftOptionRules.optionIdentifier(forPreparedText: input.inputText, index: i) else { continue }
-            pollOptions.append(TelegramMediaPollOption(text: input.inputText, entities: input.messageTextEntities(), opaqueIdentifier: identifier, media: option.media?.media, date: nil, addedBy: accountPeerId))
+            guard let prepared = preparedOption(option, input: option.textState, index: i, date: nil, addedBy: accountPeerId) else { continue }
+            pollOptions.append(prepared)
             if option.selected {
-                answers = [identifier]
+                answers = [prepared.opaqueIdentifier]
             }
         }
 

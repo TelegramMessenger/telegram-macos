@@ -39,7 +39,7 @@ final class PortableVideoMessageCapture: PlatformVideoMessageCapture {
         guard session == nil, !state.isStopped else { return }
         guard source.permissions.status(of: .video) != .denied, source.permissions.status(of: .audio) != .denied else { return fail(.permissionDenied) }
         let cameras = source.devices.cameras(includingMuxed: false).filter { $0.isConnected && !$0.isSuspended }, usual = source.devices.defaultCamera?.uniqueID
-        guard let camera = cameras.first(where: { $0.uniqueID == usual }) ?? cameras.first, let session = source.makeSession(camera.uniqueID) else { return fail(.unavailable) }
+        guard let camera = cameras.first(where: { $0.uniqueID == usual }) ?? cameras.first, let session = source.makeSession(camera.uniqueID) else { return fail(cameras.isEmpty ? .noCamera : .unavailable) }
         feed.connect(on: queue, hearsSound: true) { [weak self] event in self?.receive(event) }
         feed.addSound()
         feed.start()
@@ -47,7 +47,7 @@ final class PortableVideoMessageCapture: PlatformVideoMessageCapture {
             feed.connect(on: queue, hearsSound: false) { _ in }
             feed.stop()
             session.stop()
-            return fail(.unavailable)
+            return fail(source.devices.microphones.isEmpty ? .noMicrophone : .unavailable)
         }
         self.session = session
         session.start(preview: mirror) { [feed] event in
@@ -132,7 +132,7 @@ final class PortableVideoMessageCapture: PlatformVideoMessageCapture {
             guard state.isWriting, let take else { return getReady() }
             if !take.append(sound: bytes, at: time, limit: .max) { return lose(take) }
             notify(.level(Self.level(bytes), seconds: take.soundSeconds))
-        case .silent, .ended: notify(.failed(.deviceRemoved))
+        case .silent, .ended: notify(.failed(renderer == nil ? .unavailable : .deviceRemoved))
         }
     }
 

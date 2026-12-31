@@ -501,7 +501,7 @@ component SearchStart() {
     let saved = row == nil ? nil : first(row.tiles ?? [], t => t.saved ?? false)
     VStack(spacing: 0, alignment: .center) {
         Spacer()
-        Media("lottie:duck_empty").frame(width: 120, height: 120).disabled(true).accessibility(role: "none")
+        Media("frames:app.duck_empty:loop").frame(width: 120, height: 120).disabled(true).accessibility(role: "none")
         Label(text: l10n("ChatList.Search.Start.Title"), role: .leadBold).textAlign(.center).margin(top: 14)
         Label(text: l10n("ChatList.Search.Start.Text"), role: .secondary).textAlign(.center).padding(h: 32).margin(top: 6)
         if saved != nil {

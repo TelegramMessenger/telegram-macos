@@ -9,7 +9,6 @@ import InputDataUI
 import TelegramMedia
 import AppAnalytics
 import LoomCore
-import LoomUI
 
 public final class StarReceipt: LoomBoundLibrary, LoomPageBackend {
     public func bind(_ screen: inout LoomScreenConfiguration) {
@@ -61,7 +60,7 @@ public final class StarReceipt: LoomBoundLibrary, LoomPageBackend {
         transaction = tx
         self.peer = peer
         avatars.replacePeers(peers.map { $0._asPeer() })
-        let content = tx.starGift.flatMap(UniqueGiftBackgroundContent.init(gift:))
+        let content = tx.starGift?.unique.flatMap(UniqueGiftBackgroundContent.init(gift:))
         currentGiftFile = giftFile()
 
         var items: [String: LoomMediaImages.Item] = [:]

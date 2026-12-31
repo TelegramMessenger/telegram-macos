@@ -15,6 +15,7 @@ struct ChatHistoryWindow: Equatable {
     var isLoading = false
     var isAnchorOnly = false
     var readIndex: EngineMessage.Index?
+    var endsLater: Bool { !hasLater && !holeLater }
 }
 
 struct ChatHistoryChange {
@@ -144,6 +145,11 @@ struct ChatHistoryMachine {
 
     private var isAnswered: Bool { answer != nil && answer?.input.id == request?.id }
 
+    var canCoalesce: Bool {
+        guard landing == nil, let update = change?.value, let applied else { return false }
+        return applied == answer?.input.id && update.scroll == nil && update.type == .Generic(type: .Generic)
+    }
+
     mutating func frame(timeDifference: Double) -> ChatHistoryFrame? {
         guard isWaitingForFrame, let answer else { return nil }
         let change = self.change?.value ?? ChatHistoryChange()
@@ -180,14 +186,10 @@ struct ChatHistoryMachine {
         case let .answered(answer, place):
             if answer.input.id == preload?.input.id { return preloaded(answer) }
             return answer.input.id == request?.id ? answered(answer, landing ?? place) : []
-        case let .liveEdge(entries, id, place):
-            return id == request?.id ? readEdge(entries, landing ?? place) : []
-        case let .scrolled(place, edge):
-            return scrolled(place, toward: edge)
-        case let .jump(jump):
-            return start(jump)
-        case .cancelJump:
-            return cancelJump()
+        case let .liveEdge(entries, id, place): return id == request?.id ? readEdge(entries, landing ?? place) : []
+        case let .scrolled(place, edge): return scrolled(place, toward: edge)
+        case let .jump(jump): return start(jump)
+        case .cancelJump: return cancelJump()
         case let .unreadAnchor(index):
             unread = .at(index)
             reviseInputs()
@@ -223,12 +225,12 @@ struct ChatHistoryMachine {
         return cancelled + (leaves ? [.leaveMessage] : []) + (leaves && entersTopic ? [.leaveTopic] : []) + load(input)
     }
 
-    private mutating func load(_ input: ChatHistoryLocationInput) -> [Effect] {
+    private mutating func load(_ input: ChatHistoryLocationInput, promotingPreload: Bool = false) -> [Effect] {
         request = input
         seen = 0
         readsEdgeBeforeRefill = false
         if landing != nil { change = change.map { (input.id, $0.value) } }
-        return [.load(input)]
+        return [promotingPreload ? .promotePreload : .load(input)]
     }
 
     private mutating func reload(around place: Place) -> [Effect] {
@@ -314,7 +316,7 @@ struct ChatHistoryMachine {
             (anchor, side) = (.message(oldest), .upper)
         } else if window.hasLater, edge == .newer || place.showsNewestRow, let newest = place.visible.last {
             (anchor, side) = (.message(newest), .lower)
-        } else if edge == .newer, !window.hasLater, !window.holeLater, !window.endsAtNewest, !request.content.isAtUpperBound {
+        } else if edge == .newer, window.endsLater, !window.endsAtNewest, !request.content.isAtUpperBound {
             (anchor, side) = (.upperBound, .lower)
         } else {
             return []
@@ -336,16 +338,16 @@ struct ChatHistoryMachine {
 
     private func loadedPlace(_ jump: Jump) -> (ChatHistoryViewScrollPosition, Place)? {
         guard let window = answer?.window, !window.isLoading else { return nil }
-        let endsEarlier = !window.hasEarlier && !window.holeEarlier, endsLater = !window.hasLater && !window.holeLater
+        let endsEarlier = !window.hasEarlier && !window.holeEarlier
         switch jump.target {
         case .newest:
-            return endsLater ? (.scroll(jump.scroll), Place(visible: window.messages.suffix(1), followsNewest: true)) : nil
+            return window.endsLater ? (.scroll(jump.scroll), Place(visible: window.messages.suffix(1), followsNewest: true)) : nil
         case .oldest:
             return endsEarlier || rules.hidesHistory ? (.scroll(jump.scroll), Place(visible: Array(window.messages.prefix(1)))) : nil
         case let .message(id):
             guard !rules.hidesHistory, let position = window.messages.lastIndex(where: { $0.id == id }) else { return nil }
             let margin = rules.windowCount / 2
-            guard rules.isCustom || (endsEarlier || position >= margin) && (endsLater || window.messages.count - position > margin) else { return nil }
+            guard rules.isCustom || (endsEarlier || position >= margin) && (window.endsLater || window.messages.count - position > margin) else { return nil }
             return (scroll(to: window.messages[position], jump), Place(visible: [window.messages[position]]))
         }
     }
@@ -379,7 +381,7 @@ struct ChatHistoryMachine {
         guard let jump = preload?.jump, var input = preload?.input else { return [] }
         if next.fillsHole { return startPreload(jump) }
         guard let window = next.window, !window.isLoading else { return [] }
-        if jump.target == .newest, window.holeEarlier || window.hasLater { return [] }
+        if jump.target == .newest, !window.endsLater { return [] }
         var next = next
         if case .message = jump.target {
             guard let target = next.target else { return cancelJump() + [.finishJump(landed: false)] }
@@ -388,9 +390,6 @@ struct ChatHistoryMachine {
                                     count: rules.windowCount, animated: jump.scroll.animated)
         }
         (preload, landing) = (nil, nil)
-        request = input
-        seen = 0
-        readsEdgeBeforeRefill = false
-        return [.promotePreload] + answered(next, Place()) + [.finishJump(landed: true)]
+        return load(input, promotingPreload: true) + answered(next, Place()) + [.finishJump(landed: true)]
     }
 }

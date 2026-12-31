@@ -155,15 +155,10 @@ final class MacStatusItem: NSObject, PlatformStatusItem, NSMenuDelegate {
 }
 
 public extension PlatformApplication {
-    func registerNativeImage(named name: String, size: CGSize, draw: @escaping (Int) -> CGImage?) {
-        let image = NSImage(size: size, flipped: false) { rect in
-            guard let context = NSGraphicsContext.current?.cgContext else { return false }
-            let transform = context.userSpaceToDeviceSpaceTransform
-            let scale = max(1, min(3, Int(hypot(transform.a, transform.b).rounded())))
-            guard let bitmap = draw(scale) else { return false }
-            context.draw(bitmap, in: rect)
-            return true
-        }
+    func registerNativeImage(named name: String, size: CGSize, bitmap: CGImage?) {
+        guard let bitmap else { return }
+        let image = NSImage(cgImage: bitmap, size: size)
+        image.isTemplate = true
         image.setName(name)
     }
 

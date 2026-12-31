@@ -852,3 +852,16 @@ test "the reminder about missing Stars writes their number with a thousands sepa
     expect(contains(balanceCaption(1500, ["Design Club"]).title, "1,500 Stars"))
     expect(contains(balanceCaption(12500, ["Design Club", "News"]).title, "12,500 Stars"))
 }
+
+test "a folder tag with ß keeps its emoji in place" {
+    handle("folderTag", args: ["Spaß 🎯", [["offset": 5, "length": 2, "emoji": "42"]], 2, false, false])
+    expect(decision.text == "SPASS 🎯")
+    expect(count(decision.spans) == 2)
+    expect(decision.spans[0].text == "SPASS " && decision.spans[0].weight == "bold")
+    expect(decision.spans[1].text == "🎯" && decision.spans[1].emoji == "42:still")
+    expect(decision.selectedSpans[1].text == "🎯" && decision.selectedSpans[1].emoji == "42")
+    handle("folderTag", args: ["🎯 Fußball", [["offset": 0, "length": 2, "emoji": "42"]], 2, false, true])
+    expect(decision.spans[0].emoji == "42" && decision.spans[1].text == " FUSSBALL")
+    handle("folderTag", args: ["Grüße 🎯", [["offset": 6, "length": 2, "emoji": "42"]], 2, false, true])
+    expect(decision.spans[0].text == "GRÜSSE " && decision.spans[1].text == "🎯" && decision.spans[1].emoji == "42")
+}

@@ -104,17 +104,22 @@ public enum LoomSuggestion {
     case emoji([String], [Value], Bool)
     case grid([Value], Double, Int?, Double)
 
-    public static func emoji(file: String, custom: String?, sticker: String?, premium: Bool) -> Value {
-        ["file": .string(file), "customText": custom.map(Value.string) ?? .null,
-         "stickerText": sticker.map(Value.string) ?? .null, "requiresPremium": .bool(premium)]
+    public static func emoji(media: String? = nil, tint: String? = nil, custom: String?, sticker: String?, premium: Bool) -> Value {
+        var fields: [String: Value] = ["customText": custom.map(Value.string) ?? .null,
+                                       "stickerText": sticker.map(Value.string) ?? .null, "requiresPremium": .bool(premium)]
+        if let media { fields["media"] = .string(media) } else { fields["text"] = (custom ?? sticker).map(Value.string) ?? .null }
+        if let tint { fields["tint"] = .string(tint) }
+        return .record(fields)
     }
 
     public static func cell(revision: Int, width: Double, height: Double, gif: Bool = false, text: String? = nil,
-                            set: Bool = false, animated: Bool? = nil) -> Value {
+                            set: Bool = false, animated: Bool? = nil, media: String? = nil) -> Value {
         let sticker = text.map(Value.string) ?? .null
-        return ["revision": .string(String(revision)), "width": .double(width), "height": .double(height),
-                "gif": .bool(gif), "stickerText": sticker, "hasSet": .bool(set),
-                "sticker": animated.map { ["text": sticker, "animated": .bool($0)] } ?? .null]
+        var fields: [String: Value] = ["revision": .string(String(revision)), "width": .double(width), "height": .double(height),
+                                       "gif": .bool(gif), "stickerText": sticker, "hasSet": .bool(set),
+                                       "sticker": animated.map { ["text": sticker, "animated": .bool($0)] } ?? .null]
+        if let media { fields["media"] = .string(media) }
+        return .record(fields)
     }
 
     public func record(_ id: String, avatar: String? = nil) -> Value {

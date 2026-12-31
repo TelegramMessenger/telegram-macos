@@ -1,9 +1,7 @@
 import Foundation
 import TelegramCore
-import LoomCore; import LoomUI; import PlatformServices
 import SwiftSignalKit
 import TelegramMediaResources
-import TelegramTheme
 
 public enum LocalAnimatedSticker : String, CaseIterable {
     case brilliant_static
@@ -365,61 +363,26 @@ public enum LocalAnimatedSticker : String, CaseIterable {
     
     case birthday_cake
     
-    public var file: TelegramMediaFile {
-        let resource:LocalBundleResource = LocalBundleResource(name: self.rawValue, ext: "tgs")
-        return TelegramMediaFile(fileId: EngineMedia.Id(namespace: 0, id: EngineMedia.Id.Id(resource.name.hashValue)), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: nil, attributes: [.Sticker(displayText: "", packReference: nil, maskData: nil), .Animated, .FileName(fileName: "telegram-animoji.tgs")], alternativeRepresentations: [])
-    }
-    
-    public var monochromeFile: TelegramMediaFile {
-        let resource:LocalBundleResource = LocalBundleResource(name: self.rawValue, ext: "tgs")
-        return TelegramMediaFile(fileId: EngineMedia.Id(namespace: 0, id: EngineMedia.Id.Id(resource.name.hashValue)), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: nil, attributes: [.Sticker(displayText: "", packReference: nil, maskData: nil), .Animated, .FileName(fileName: "telegram-animoji.tgs"), .CustomEmoji(isPremium: false, isSingleColor: true, alt: "", packReference: nil)], alternativeRepresentations: [])
-    }
-    
-    public var skinMenuIcon: LoomImage? {
-        TelegramVectorIcons.skinImage(named: self.rawValue)
+    public var file: TelegramMediaFile { file([]) }
+    public var monochromeFile: TelegramMediaFile { file([.CustomEmoji(isPremium: false, isSingleColor: true, alt: "", packReference: nil)]) }
+
+    private func file(_ attributes: [TelegramMediaFileAttribute]) -> TelegramMediaFile {
+        TelegramMediaFile(fileId: EngineMedia.Id(namespace: 0, id: EngineMedia.Id.Id(rawValue.hashValue)), partialReference: nil, resource: LocalBundleResource(name: rawValue, ext: "tgs"), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: nil, attributes: [.Sticker(displayText: "", packReference: nil, maskData: nil), .Animated, .FileName(fileName: "telegram-animoji.tgs")] + attributes, alternativeRepresentations: [])
     }
 
-    public func menuIcon(_ color: PlatformColor, scale: Int = System.backingScale.animationScale) -> LoomPixelImage? {
-        if let skinMenuIcon { return skinMenuIcon.precomposed(color.cgColor) }
-        return MenuIconFrames.cached(self, color: color, scale: scale)
-    }
-    
-    
     private static let cachedData = Atomic<[String: Data]>(value: [:])
     public var data: Data? {
-        let name = self.rawValue
-        if let data = LocalAnimatedSticker.cachedData.with({ $0[name] }) {
-            return data
-        }
-        if let data = LocalBundleResources.bytes(name: name, ext: "tgs") {
-            _ = LocalAnimatedSticker.cachedData.modify { current in
-                var current = current
-                current[name] = data
-                return current
-            }
-            return data
-        }
-        return nil
+        if let data = Self.cachedData.with({ $0[rawValue] }) { return data }
+        guard let data = LocalBundleResources.bytes(name: rawValue, ext: "tgs") else { return nil }
+        _ = Self.cachedData.modify { $0.merging([rawValue: data]) { $1 } }
+        return data
     }
-    
+
     public static func bestForStarsGift(_ amount: Int64) -> LocalAnimatedSticker {
-        if amount < 1000 {
-            return LocalAnimatedSticker.premium_gift_3
-        } else if amount < 2500 {
-            return LocalAnimatedSticker.premium_gift_6
-        } else {
-            return LocalAnimatedSticker.premium_gift_12
-        }
+        amount < 1000 ? .premium_gift_3 : amount < 2500 ? .premium_gift_6 : .premium_gift_12
     }
-    
+
     public static func bestForTonGift(_ amount: Int64) -> LocalAnimatedSticker {
-        if amount <= 10 * 1_000_000_000 {
-            return LocalAnimatedSticker.ton_gift_green
-        } else if amount <= 50 * 1_000_000_000 {
-            return LocalAnimatedSticker.ton_gift_blue
-        } else {
-            return LocalAnimatedSticker.ton_gift_red
-        }
+        amount <= 10 * 1_000_000_000 ? .ton_gift_green : amount <= 50 * 1_000_000_000 ? .ton_gift_blue : .ton_gift_red
     }
-    
 }

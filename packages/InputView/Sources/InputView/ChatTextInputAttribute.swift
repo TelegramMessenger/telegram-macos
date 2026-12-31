@@ -52,51 +52,41 @@ public func textAttributedStringForStateText(_ stateText: NSAttributedString, fo
         var hidesText = false
         
         for (key, value) in attributes {
-            if key == chatInputAnalyticsExcludedAttribute {
-                result.addAttribute(key, value: true as NSNumber, range: range)
-            } else if key == TextInputAttributes.textMention || key == TextInputAttributes.textUrl {
-                result.addAttribute(key, value: value, range: range)
-                result.addAttribute(NSAttributedString.Key.foregroundColor, value: accentTextColor.ink, range: range)
+            switch key {
+            case TextInputAttributes.textMention, TextInputAttributes.textUrl, TextInputAttributes.formattedDate:
+                result.addAttribute(.foregroundColor, value: accentTextColor.ink, range: range)
                 if accentTextColor == textColor {
-                    result.addAttribute(NSAttributedString.Key.underlineStyle, value: PlatformText.singleLine, range: range)
+                    result.addAttribute(.underlineStyle, value: PlatformText.singleLine, range: range)
                 }
-            } else if key == TextInputAttributes.bold {
-                result.addAttribute(key, value: value, range: range)
+            case TextInputAttributes.bold:
                 fontAttributes.insert(.bold)
-            } else if key == TextInputAttributes.italic {
-                result.addAttribute(key, value: value, range: range)
+            case TextInputAttributes.italic:
                 fontAttributes.insert(.italic)
-            } else if key == TextInputAttributes.code {
-                result.addAttribute(key, value: value, range: range)
+            case TextInputAttributes.code, TextInputAttributes.monospace:
                 fontAttributes.insert(.monospace)
-            } else if key == TextInputAttributes.monospace {
-                result.addAttribute(key, value: value, range: range)
-                fontAttributes.insert(.monospace)
-            } else if key == TextInputAttributes.strikethrough {
-                result.addAttribute(key, value: value, range: range)
-                result.addAttribute(NSAttributedString.Key.strikethroughStyle, value: PlatformText.singleLine, range: range)
-            } else if key == TextInputAttributes.underline {
-                result.addAttribute(key, value: value, range: range)
-                result.addAttribute(NSAttributedString.Key.underlineStyle, value: PlatformText.singleLine, range: range)
-            } else if key == TextInputAttributes.spoiler {
+            case TextInputAttributes.strikethrough:
+                result.addAttribute(.strikethroughStyle, value: PlatformText.singleLine, range: range)
+            case TextInputAttributes.underline:
+                result.addAttribute(.underlineStyle, value: PlatformText.singleLine, range: range)
+            case TextInputAttributes.customEmoji:
+                hidesText = true
+            case TextInputAttributes.quote:
+                break
+            case TextInputAttributes.spoiler:
                 result.addAttribute(key, value: (spoilersRevealed ? 0 : 1) as NSNumber, range: range)
                 if spoilersRevealed {
-                    result.addAttribute(NSAttributedString.Key.backgroundColor, value: textColor.withAlphaComponent(0.15).ink, range: range)
+                    result.addAttribute(.backgroundColor, value: textColor.withAlphaComponent(0.15).ink, range: range)
                 } else {
                     hidesText = true
                 }
-            } else if key == TextInputAttributes.customEmoji {
-                result.addAttribute(key, value: value, range: range)
-                hidesText = true
-            } else if key == TextInputAttributes.quote {
-                result.addAttribute(key, value: value, range: range)
-            } else if key == TextInputAttributes.formattedDate {
-                result.addAttribute(key, value: value, range: range)
-                result.addAttribute(NSAttributedString.Key.foregroundColor, value: accentTextColor.ink, range: range)
-                if accentTextColor == textColor {
-                    result.addAttribute(NSAttributedString.Key.underlineStyle, value: PlatformText.singleLine, range: range)
-                }
+                continue
+            case chatInputAnalyticsExcludedAttribute:
+                result.addAttribute(key, value: true as NSNumber, range: range)
+                continue
+            default:
+                continue
             }
+            result.addAttribute(key, value: value, range: range)
         }
 
         if hidesText {
@@ -332,61 +322,33 @@ func continueBulletListIfNeeded(text: NSAttributedString, insertionPoint: Int, b
     guard numbered || (bulletEnabled && (first == 0x2022 || first == 0x2d)) else { return nil }
     let lineContent = string.substring(with: lineRange)
 
-    let insideCode = {
-        hasCodeAttribute(text, in: NSMakeRange(lineRange.location, 1))
-            || draftTypingInCode(string, length: insertionPoint, listStart: lineRange.location)
+    let marker: String
+    let number: Int?
+    if numbered {
+        guard let match = numberedListRegex?.firstMatch(in: lineContent, options: [], range: NSMakeRange(0, caret)) else { return nil }
+        let digits = (lineContent as NSString).substring(with: match.range(at: 1))
+        guard let value = Int(digits) else { return nil }
+        marker = digits + "."
+        number = value
+    } else {
+        marker = first == 0x2022 ? "•" : "-"
+        guard lineContent.hasPrefix(marker + " ") else { return nil }
+        number = nil
     }
+    guard !hasCodeAttribute(text, in: NSMakeRange(lineRange.location, 1)),
+          !draftTypingInCode(string, length: insertionPoint, listStart: lineRange.location) else { return nil }
 
-    func endList() -> (NSAttributedString, Int) {
+    if lineContent.trimmingCharacters(in: .whitespacesAndNewlines) == marker {
         let result = NSMutableAttributedString(attributedString: text)
-        let marker = lineContent.trimmingCharacters(in: .newlines)
-        result.deleteCharacters(in: NSRange(location: lineRange.location, length: marker.utf16.count))
+        let item = lineContent.trimmingCharacters(in: .newlines)
+        result.deleteCharacters(in: NSRange(location: lineRange.location, length: item.utf16.count))
         return (result, lineRange.location)
     }
-
-    if bulletEnabled, lineContent.hasPrefix("• "), !insideCode() {
-        let trimmed = lineContent.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed == "•" {
-            return endList()
-        } else {
-            let result = NSMutableAttributedString(attributedString: text)
-            let attrs = listContinuationAttributes(result, at: max(0, insertionPoint - 1))
-            result.insert(NSAttributedString(string: "\n• ", attributes: attrs), at: insertionPoint)
-            return (result, insertionPoint + 3)
-        }
-    }
-
-    if bulletEnabled, lineContent.hasPrefix("- "), !insideCode() {
-        let trimmed = lineContent.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed == "-" {
-            return endList()
-        } else {
-            let result = NSMutableAttributedString(attributedString: text)
-            let attrs = listContinuationAttributes(result, at: max(0, insertionPoint - 1))
-            result.insert(NSAttributedString(string: "\n- ", attributes: attrs), at: insertionPoint)
-            return (result, insertionPoint + 3)
-        }
-    }
-
-    if numbered, let regex = numberedListRegex,
-       let match = regex.firstMatch(in: lineContent, options: [], range: NSMakeRange(0, caret)), !insideCode() {
-        let numberRange = match.range(at: 1)
-        let numberStr = (lineContent as NSString).substring(with: numberRange)
-        if let currentNumber = Int(numberStr) {
-            let trimmed = lineContent.trimmingCharacters(in: .whitespacesAndNewlines)
-            if trimmed == "\(numberStr)." {
-                return endList()
-            } else {
-                guard currentNumber < Int.max else { return nil }
-                let nextNumber = currentNumber + 1
-                let nextPrefix = "\n\(nextNumber). "
-                let result = NSMutableAttributedString(attributedString: text)
-                let attrs = listContinuationAttributes(result, at: max(0, insertionPoint - 1))
-                result.insert(NSAttributedString(string: nextPrefix, attributes: attrs), at: insertionPoint)
-                return (result, insertionPoint + nextPrefix.count)
-            }
-        }
-    }
-
-    return nil
+    guard number != Int.max else { return nil }
+    let next = number.map { "\($0 + 1)." } ?? marker
+    let attrs = listContinuationAttributes(text, at: insertionPoint - 1)
+    let prefix = NSAttributedString(string: "\n\(next) ", attributes: attrs)
+    let result = NSMutableAttributedString(attributedString: text)
+    result.insert(prefix, at: insertionPoint)
+    return (result, insertionPoint + prefix.length)
 }

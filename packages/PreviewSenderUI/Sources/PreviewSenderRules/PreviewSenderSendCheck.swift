@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 
 public enum PreviewSenderArchiveState { case waiting, packing, ready, failed, tooLarge }
 

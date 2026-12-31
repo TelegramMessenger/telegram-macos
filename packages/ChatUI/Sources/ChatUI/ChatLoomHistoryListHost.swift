@@ -23,6 +23,7 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
     private var quiet = 0
     private var documentFrame: NSRect = .zero
     private var lastViewportSize: NSSize
+    var motionChanged: ((Bool) -> Void)?
     private var appliedScrollObserver: Int?
     private let metricsDisposable = MetaDisposable()
 
@@ -38,6 +39,7 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
         model.attachViewport(viewport)
         viewport.addLiveScrollObserver { [weak self] _, started in
             self?.model.surfaceLiveScroll(started: started)
+            self?.motionChanged?(started)
         }
         list.onScroll = { [weak self] in
             guard let self, self.quiet == 0 else { return }

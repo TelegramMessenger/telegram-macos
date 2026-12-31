@@ -226,7 +226,7 @@ def declarations(endpoints):
 
 
 def host(endpoints):
-    lines = ["import LoomCore", "import LoomTelegramAPI", "import SwiftSignalKit", "import TelegramCore",
+    lines = ["import LoomApp", "import LoomTelegramAPI", "import SwiftSignalKit", "import TelegramCore",
              "", "extension LoomTelegramEngineReadBackend {",
              "    func startEngine(_ source: TelegramReadSource, arguments: TelegramReadArguments, visibility: LoomTelegramReadVisibility,",
              "                     emit: @escaping (Value) -> Void, complete: @escaping () -> Void) -> () -> Void {",
@@ -256,7 +256,7 @@ def model_projections():
         return (f"projectOptional({access}) {{ {inner} }}" if optional else
                 f"projectList({access}, project)" if array else f"project({access})")
 
-    lines = ["import LoomCore", "import TelegramCore", ""]
+    lines = ["import LoomApp", "import TelegramCore", ""]
     for name, fields in MODELS.items():
         signature = f"func project(_ value: {name}) -> Value {{"
         rows = []
@@ -374,18 +374,37 @@ def inventory(methods, bound, endpoints, introduction, writes=()):
     return "\n".join([*lines, ""])
 
 
+def fail(message):
+    sys.stderr.write(f"generate.py: {message}\n")
+    sys.exit(2)
+
+
+def read_input(path, name):
+    try:
+        return path.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        fail(f"{name} is not UTF-8")
+    except OSError as error:
+        fail(f"{name}: {error.strerror}")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("methods", type=pathlib.Path)
     parser.add_argument("root", type=pathlib.Path)
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
-    methods = json.loads(args.methods.read_text(encoding="utf-8"))
+    try:
+        methods = json.loads(read_input(args.methods, args.methods))
+    except ValueError:
+        fail(f"{args.methods} is not valid JSON")
+    if not isinstance(methods, list) or not all(isinstance(method, dict) for method in methods):
+        fail(f"{args.methods} must hold a list of methods")
     bound, endpoints = scan_bindings(methods)
     writes = bind_writes(methods)
     target = "packages/LoomTelegramAPI/Sources/LoomTelegramAPI"
     engine_reads = "packages/TelegramCoreBackend/Sources/TelegramEngineBackend"
-    introduction = (args.root / "tools/loom-telegram-gen/api-intro.md").read_text(encoding="utf-8")
+    introduction = read_input(args.root / "tools/loom-telegram-gen/api-intro.md", "tools/loom-telegram-gen/api-intro.md")
     introduction = introduction.replace("](../../docs/loom/screens/", "](../screens/").replace("](../loom-plugins/", "](../../../tools/loom-plugins/")
     outputs = {
         f"{target}/TelegramReadSource.generated.swift": declarations(endpoints),

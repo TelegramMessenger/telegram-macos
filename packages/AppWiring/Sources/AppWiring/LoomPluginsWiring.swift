@@ -57,16 +57,13 @@ public enum TelegramLoomPlugins {
     private static let arrowKeys: [KeyboardKey] = [.UpArrow, .DownArrow, .LeftArrow, .RightArrow]
 
     public static func activate(_ context: (any AppAccountContext)?, passcode: Signal<Bool, NoError>, host: TelegramLoomPluginHost) {
-        self.context = nil
-        passcodeSignal = nil
         resetService()
         self.context = context
         self.host = host
         installHooks()
-        guard let context else { refreshHooks(); return }
-        passcodeSignal = passcode
+        passcodeSignal = context.map { _ in passcode }
         refreshHooks()
-        if host.loadsAtStart || LoomPluginRegistry.hasInstallations(at: storage(for: context)) {
+        if let context, host.loadsAtStart || LoomPluginRegistry.hasInstallations(at: storage(for: context)) {
             surfacesPending = LoomPlatform.supportsUntrustedContent
             load(for: context) { service in
                 if service == nil { surfacesReady() }
@@ -100,13 +97,13 @@ public enum TelegramLoomPlugins {
     }
 
     public static func shutdown() {
-        context = nil
-        passcodeSignal = nil
         resetService()
         refreshHooks()
     }
 
     private static func resetService() {
+        context = nil
+        passcodeSignal = nil
         surfacesReady()
         service?.shutdown()
         service = nil
@@ -152,8 +149,7 @@ public enum TelegramLoomPlugins {
     }
 
     public static func existing(_ context: any AccountContextProtocol) -> TelegramLoomPluginAccount? {
-        guard let service, service.context === context else { return nil }
-        return service
+        service.flatMap { $0.context === context ? $0 : nil }
     }
 
     public static func isActive(_ context: any AccountContextProtocol) -> Bool { self.context === context && passcodeSignal != nil }
@@ -361,6 +357,17 @@ public enum TelegramLoomPlugins {
         case let .success(payloadData): return payloadData
         case .failure(.unavailable), .failure(.busy), .failure(.timeout), .failure(.connection): throw LoomPluginError.unavailable("3D model import service failed")
         case .failure: throw LoomPluginError.invalid("3D model asset could not be imported")
+        }
+    }
+
+    public static func decodeSounds(in helper: @escaping (Data, String) throws -> Data) {
+        LoomPluginPackage.isolatedAudioDecoder = { data, fileExtension, _ in
+            try Result { try helper(data, fileExtension) }.mapError { error -> LoomPluginError in
+                switch error as? IsolatedServiceError {
+                case .rejected, .invalidRequest: .invalid("Sound could not be decoded")
+                default: .unavailable("Audio decode service failed")
+                }
+            }.get()
         }
     }
 

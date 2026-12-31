@@ -217,7 +217,7 @@ final class PluginInstallationTests: PluginArchiveTestCase {
         XCTAssertThrowsError(try local(withCMS(otherSignature)))
         XCTAssertThrowsError(try local(signed(files, key: rogue)))
         XCTAssertThrowsError(try local(files))
-        XCTAssertFalse(LoomCMSVerifier.verifySignature(goodSignature, digest: Data(repeating: 2, count: 32), certificate: appCertificate))
+        XCTAssertFalse(LoomCMSSignature.verify(goodSignature, digest: Data(repeating: 2, count: 32), certificate: appCertificate))
         var tampered = try withCMS(goodSignature)
         tampered["documents/main.loom"]?.append(Data("\n".utf8))
         XCTAssertThrowsError(try local(tampered))

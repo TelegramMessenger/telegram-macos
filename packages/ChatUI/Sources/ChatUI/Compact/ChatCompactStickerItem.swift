@@ -2,7 +2,7 @@ import LoomCore; import InputDataUI
 import ChatCore; import FeatureNavigation
 import ChatHistoryModel
 import ChatMessageContent
-import InlineStickerLayer
+import InlineText
 import Foundation; import InputTextView
 import PlatformServices
 import ChatModeTypes

@@ -181,13 +181,18 @@ func shortTitle(title, limit) = substring(title, limit) != "" ? substring(title,
 
 func readAllMenu(m) = m.unread > (m.excluded ?? 0) ? [chatMenuEntry(l10n("ChatList.Popover.ReadAll"), "readAll", "menu_folder_read")] : []
 
-func accountRow(account, id) = ["title": shortTitle(account.title, 20), "image": "mainMenuAccount:13:" + account.id, "badge": account.unread, "badgeSpace": true, "id": id]
+func accountRow(account, id, titles) {
+    let duplicate = count(titles[shortTitle(account.title, 20)]) > 1
+    let row = ["title": duplicate ? account.title : shortTitle(account.title, 20), "image": "mainMenuAccount:13:" + account.id, "badge": account.unread, "badgeSpace": true, "id": id]
+    return duplicate ? [...row, "full": true] : row
+}
 
 func accountRows(m) {
     let current = filter(m.accounts, account => account.id == m.current)
     let others = filter(m.accounts, account => account.id != m.current)
-    let leave = m.privateSpace == true && count(current) > 0 ? [accountRow(current[0], "leave")] : []
-    return leave + map(others, account => accountRow(account, ["account", account.id]))
+    let titles = groupBy(m.accounts, account => shortTitle(account.title, 20))
+    let leave = m.privateSpace == true && count(current) > 0 ? [accountRow(current[0], "leave", titles)] : []
+    return leave + map(others, account => accountRow(account, ["account", account.id], titles))
 }
 
 func settingsActions(m) = [
@@ -254,7 +259,6 @@ ZStack(alignment: .top) {
                         }
                     }.id("tabs.item." + tabs[i].key)
                         .tooltip(tabs[i].title)
-                        .onHover { emit("hoverTab", tabs[i].key, hovering) }
                         .onMenu { emit("longHoverTab", tabs[i].key) }
                         .accessibility(tabs[i].title, role: "radioButton", value: i == group.selected)
                         .onAccessibilityPress {

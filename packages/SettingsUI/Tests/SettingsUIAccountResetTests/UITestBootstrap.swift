@@ -7,8 +7,8 @@ typealias Window = PortableWindow
 #endif
 import UITestSupport
 @_exported import Colors
+import Foundation
 @_exported import FoundationUtils
-import LoomUI
 import PlatformServices
 import Strings
 import InAppSettings

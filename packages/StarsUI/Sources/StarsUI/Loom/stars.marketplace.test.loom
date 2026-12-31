@@ -150,6 +150,34 @@ test "clearing an empty owned section leaves suitable gifts filtered" {
     expectCall("gifts.resaleAttributes", count: 0)
 }
 
+test "Close returns from unlisted gifts before dismissing the market" {
+    fixture("unlisted")
+    tap("viewUnlisted")
+    expect(offMarket)
+    tap("close")
+    expect(!offMarket)
+    expectCall("ui.done", count: 0)
+    tap("close")
+    expectCall("ui.done", count: 1)
+}
+
+test "Close keeps keyboard focus when glass changes" {
+    fixture("market")
+    focus("close")
+    set(data: [...data, "glass": true])
+    key("return")
+    expectCall("ui.done", count: 1)
+}
+
+test "Tab moves from Close to search in one step" {
+    fixture("market-glass")
+    focus("close")
+    key("tab")
+    key("space")
+    expect(searchFocused)
+    expectCall("ui.done", count: 0)
+}
+
 test "Resale locks dismissal while a payment is in flight and releases on error" {
     handle("resaleState", args: ["paying", nil])
     expect(!state("closable") && state("resalePending"))
@@ -178,6 +206,44 @@ test "completed counts follow server then collection availability then the catal
     set(data: [...data, "loading": false])
     handle("change", args: ["data"])
     expect(marketCountText == "45")
+}
+
+test "Model link retains the thirty third choice" {
+    expect(count(linkIds("model", [
+        ["name": "Model1", "id": "model:1"],
+        ["name": "Model2", "id": "model:2"],
+        ["name": "Model3", "id": "model:3"],
+        ["name": "Model4", "id": "model:4"],
+        ["name": "Model5", "id": "model:5"],
+        ["name": "Model6", "id": "model:6"],
+        ["name": "Model7", "id": "model:7"],
+        ["name": "Model8", "id": "model:8"],
+        ["name": "Model9", "id": "model:9"],
+        ["name": "Model10", "id": "model:10"],
+        ["name": "Model11", "id": "model:11"],
+        ["name": "Model12", "id": "model:12"],
+        ["name": "Model13", "id": "model:13"],
+        ["name": "Model14", "id": "model:14"],
+        ["name": "Model15", "id": "model:15"],
+        ["name": "Model16", "id": "model:16"],
+        ["name": "Model17", "id": "model:17"],
+        ["name": "Model18", "id": "model:18"],
+        ["name": "Model19", "id": "model:19"],
+        ["name": "Model20", "id": "model:20"],
+        ["name": "Model21", "id": "model:21"],
+        ["name": "Model22", "id": "model:22"],
+        ["name": "Model23", "id": "model:23"],
+        ["name": "Model24", "id": "model:24"],
+        ["name": "Model25", "id": "model:25"],
+        ["name": "Model26", "id": "model:26"],
+        ["name": "Model27", "id": "model:27"],
+        ["name": "Model28", "id": "model:28"],
+        ["name": "Model29", "id": "model:29"],
+        ["name": "Model30", "id": "model:30"],
+        ["name": "Model31", "id": "model:31"],
+        ["name": "Model32", "id": "model:32"],
+        ["name": "Model33", "id": "model:33"]
+    ], "Model1,Model2,Model3,Model4,Model5,Model6,Model7,Model8,Model9,Model10,Model11,Model12,Model13,Model14,Model15,Model16,Model17,Model18,Model19,Model20,Model21,Model22,Model23,Model24,Model25,Model26,Model27,Model28,Model29,Model30,Model31,Model32,Model33")) == 33)
 }
 
 test "balance menu receives localized Stars and very small Grams from raw balances" {
@@ -327,4 +393,27 @@ test "the gifts for resale and the gifts that are not for sale are written with 
     expect(element("marketSubtitle").text == formatNumber(12456) + " for resale")
     set(offMarket: true)
     expect(element("marketSubtitle").text == formatNumber(1171) + " gifts")
+}
+
+test "buying a gift without an answer can be closed after its own 30 seconds" {
+    handle("resaleState", args: ["paying", nil])
+    advance(20000)
+    handle("resaleState", args: ["failed", "Failed"])
+    handle("resaleState", args: ["paying", nil])
+    advance(29999)
+    handle("close")
+    expectCall("ui.done", count: 0)
+    advance(1)
+    expect(resalePending)
+    handle("close")
+    expectCall("ui.done", count: 1)
+}
+
+test "the search icon in the gift market says its name and activates search" {
+    fixture("header")
+    set(data: [...data, "market": true])
+    expect(element("searchIcon").exists)
+    expect(searchIconName() == "Search collectibles")
+    tap("searchIcon")
+    expect(searchFocused)
 }

@@ -1,7 +1,7 @@
 import Foundation
 import PlatformMac
 import PlatformServices
-import LoomAssetServer
+import LoomAssetCore
 import LoomAssetWire
 import LiteHTML
 import TwidgetRenderer

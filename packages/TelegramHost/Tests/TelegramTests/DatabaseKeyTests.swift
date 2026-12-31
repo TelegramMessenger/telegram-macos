@@ -12,7 +12,7 @@ import XCTest
 import WinSDK
 #endif
 
-final class DatabaseKeyTests: XCTestCase {
+final class DatabaseKeyTests: FolderTestCase {
     final class Keyring: PlatformSecrets {
         var kept: [String: Data] = [:], failure: PlatformSecretsError?
 
@@ -29,10 +29,8 @@ final class DatabaseKeyTests: XCTestCase {
         }
     }
 
-    private var folder: URL!, keyring = Keyring()
+    private var keyring = Keyring()
     private var nameFile: URL { folder.appendingPathComponent("device-key.id") }
-
-    override func setUpWithError() throws { folder = try newFolder() }
 
     override func tearDown() { AppEncryptionParameters.setDeviceKeyProvider(nil, owner: false) }
 

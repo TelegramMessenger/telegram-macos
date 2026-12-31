@@ -85,3 +85,42 @@ test "ending another session gives the button back after 30 seconds without an a
     expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
     expectCall("app.closeModal", count: 0)
 }
+
+test "a session ended after 30 seconds still closes the window" {
+    scenario("noAnswer")
+    set(sessionId: "17", current: false, closed: false, terminating: false)
+    handle("terminate")
+    advance(30000)
+    expectCall("app.closeModal", count: 0)
+    advance(15000)
+    expectCall("app.closeModal", count: 1)
+}
+
+test "a late refusal of the first try leaves the second one waiting" {
+    scenario("twoAnswers")
+    set(sessionId: "17", current: false, closed: false, terminating: false)
+    handle("terminate")
+    advance(30000)
+    handle("terminate")
+    advance(15000)
+    expect(terminating)
+    expectCall("ui.info", count: 1)
+    advance(15000)
+    expect(!terminating && !closed)
+    expectCall("ui.info", count: 2)
+    advance(15000)
+    expectCall("app.closeModal", count: 1)
+}
+
+test "a second try says nothing once the first one has ended the session" {
+    scenario("sameTwice")
+    set(sessionId: "17", current: false, closed: false, terminating: false)
+    handle("terminate")
+    advance(30000)
+    handle("terminate")
+    advance(15000)
+    expectCall("app.closeModal", count: 1)
+    advance(45000)
+    expectCall("session.terminate", count: 2)
+    expectCall("ui.info", count: 1)
+}

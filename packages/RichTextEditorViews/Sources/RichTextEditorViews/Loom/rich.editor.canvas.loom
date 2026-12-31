@@ -1,0 +1,27 @@
+state emojis = []
+state loaded = [:]
+state area = [0, 0, 0, 0]
+
+on frameEvent(key, event) {
+    if frameSourceSettled(event) { loaded[key] = true }
+}
+
+ZStack(alignment: .topLeading) {
+    Spacer()
+    for e in emojis key e.id {
+        if e.p && !loaded[e.k] {
+            ShimmerDisc(size: min(e.w, e.h), area: area, at: [e.x, e.y])
+                .offset(x: e.x, y: e.y)
+                .hitThrough()
+                .accessibility(role: "none")
+                .id("\(e.id)-p")
+        }
+        TintedMedia(name: "frames:\(e.k):\(e.m)", ink: nil, tint: e.c)
+            .frame(width: e.w, height: e.h)
+            .offset(x: e.x, y: e.y)
+            .hitThrough()
+            .accessibility(role: "none")
+            .id(e.id)
+            .onChange { if e.p { emit("frameEvent", e.k, newValue.event) } }
+    }
+}

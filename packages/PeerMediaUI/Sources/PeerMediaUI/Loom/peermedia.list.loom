@@ -254,10 +254,11 @@ func sharedLink(raw, previous) {
     let email = page == nil && row.host == nil && link.webURL == nil && !contains(address, "://") && contains(address, "@")
     let host = email ? "" : sharedLinkDomain(address)
     let title = row.hasPage && row.title != "" || host == "" ? row.title : host
-    let day = formatDate(row.postedAt, "MMMMd", appLocale.language)
+    let offset = data.timeDifference ?? 0
+    let day = mediaDate(row, "MMMMd")
     return [...row, "directory": true, "headline": title, "snippet": sharedLinkBody(row),
         "letter": linkInitial(host == "" ? row.initial : substring(host, 0, 1)),
-        "day": previous != nil && formatDate(previous, ["pattern": "yyyyMMdd"]) == formatDate(row.postedAt, ["pattern": "yyyyMMdd"]) ? "" : day]
+        "day": previous != nil && formatDate(previous - offset, ["pattern": "yyyyMMdd"]) == formatDate(row.postedAt - offset, ["pattern": "yyyyMMdd"]) ? "" : day]
 }
 
 func listPosition(i, size, top) = i == 0 && !top ? (size == 1 ? "single" : "first")

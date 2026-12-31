@@ -109,6 +109,23 @@ test "legacy group saves new username and skips confirmation when staying privat
     expectCall("peers.setVisibility", args: ["100", ["address": "fresh_group", "forwarding": nil, "joinToSend": nil, "approve": nil]], count: 1)
 }
 
+test "the type, the name and the switches stay as sent while the page is being saved" {
+    set(peerId: "100", data: [
+        "ready": true, "kind": "supergroup", "addressName": "old_group", "prefix": "https://t.me/", "displayPrefix": "t.me/",
+        "isNew": false, "link": nil, "joined": [], "canOpenLink": true,
+        "admined": [], "adminedCount": 0, "isPremium": false, "premiumIsBlocked": false, "freeLimit": 10, "premiumLimit": 20,
+        "usernames": [], "discussion": false, "joinToSend": false, "requestToJoin": false, "copyProtected": false
+    ])
+    set(busy: "save")
+    handle("typed", args: ["other_name"])
+    expect(username != "other_name" && !edited)
+    expect(element("username").disabled)
+    handle("toggle", args: ["forwarding"])
+    expect(allowed())
+    tap("private")
+    expect(effective() == "public")
+}
+
 test "the title names a channel or a group from the host's flag" {
     handle("appear")
     expect(state("titleKey") == (typeOptions() ? "PeerInfo.ChannelType" : "Telegram.ChannelVisibilityController.Channel"))
@@ -466,4 +483,97 @@ test "making a channel private with a Fragment name alone leaves no own name to 
     advance(100)
     expectCall("peers.setUsernameActive", args: ["100", "gold", false], count: 1)
     expectCall("peers.setVisibility", args: ["100", ["address": nil, "forwarding": nil, "joinToSend": nil, "approve": nil]], count: 1)
+}
+
+test "a save that gets no answer ends with the words and keeps the choice" {
+    scenario("silentSave")
+    set(peerId: "100")
+    tap("private")
+    tap("public")
+    tap("forwarding")
+    handle("done")
+    expect(busy == "save")
+    advance(31000)
+    expect(busy == "" && !bar["loading"] && !saved && !allowed())
+    expectCall("ui.info", count: 1)
+}
+
+test "a save answered after the limit is still a success" {
+    scenario("silentSave")
+    set(peerId: "100")
+    tap("private")
+    tap("public")
+    tap("forwarding")
+    handle("done")
+    advance(31000)
+    advance(20000)
+    expect(saved)
+    expectCall("ui.request", args: [["saved", "", "public"]], count: 1)
+    expectCall("ui.info", count: 1)
+}
+
+test "a late success is left alone once a newer save has begun" {
+    scenario("silentSave")
+    set(peerId: "100")
+    tap("private")
+    tap("public")
+    tap("forwarding")
+    handle("done")
+    advance(31000)
+    tap("forwarding")
+    handle("done")
+    advance(20000)
+    expect(busy == "save" && !saved)
+}
+
+test "a late success leaves a newer unsaved choice open" {
+    scenario("silentSave")
+    set(peerId: "100")
+    tap("private")
+    tap("public")
+    tap("forwarding")
+    handle("done")
+    advance(31000)
+    tap("forwarding")
+    advance(20000)
+    expect(allowed() && !saved)
+    expectCall("ui.request", args: [["saved", "", "public"]], count: 0)
+}
+
+test "a refusal after the limit is silent" {
+    scenario("silentRefusal")
+    set(peerId: "100")
+    tap("private")
+    tap("public")
+    tap("forwarding")
+    handle("done")
+    advance(31000)
+    advance(20000)
+    expect(busy == "")
+    expectCall("ui.info", count: 1)
+}
+
+test "the answer to the first save does not unlock the second" {
+    scenario("silentSave")
+    set(peerId: "100")
+    tap("private")
+    tap("public")
+    tap("forwarding")
+    handle("done")
+    advance(31000)
+    handle("done")
+    expect(busy == "save")
+    advance(20000)
+    expect(busy == "save")
+}
+
+test "a link that gets no answer can be released again" {
+    scenario("silentRevoke")
+    handle("remove", args: ["10"])
+    handle("revokePeerConfirmed")
+    advance(31000)
+    expect(revoking == "")
+    expectCall("ui.info", count: 1)
+    advance(20000)
+    expect(revoked)
 }

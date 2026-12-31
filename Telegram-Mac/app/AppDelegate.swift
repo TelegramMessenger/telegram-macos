@@ -180,6 +180,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         }
         LottieRemoteHooks.install()
         AppHooks.prepareMenuIcons()
+        LoomMediaControl.menuIcons.registerNames(Platform.current.application.registerNativeImage)
         DispatchQueue.global(qos: .utility).async {
             mirrorEnglishCatalog(into: containerUrl)
         }
@@ -809,7 +810,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         window.deminiaturize(self)
         Platform.current.application.activate(ignoringOtherApps: true)
         TelegramLoomPlugins.whenSurfacesReady(within: 0.15) { [weak self] in self?.revealLaunchWindow() }
-        ChatOpenWarmup.start(context: context.context)
         LaunchTimeline.mark("context.applied")
     }
 

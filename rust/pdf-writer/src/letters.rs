@@ -1,6 +1,5 @@
+use crate::Host;
 use crate::typeface::Typeface;
-use crate::{FontFile, Host};
-use open_type::Face;
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::ops::RangeInclusive;
@@ -112,10 +111,7 @@ impl<'t, 'a> Fonts<'t, 'a> {
         if let Some(&known) = self.loaded.get(&file) {
             return known;
         }
-        let typeface = host.open(file).and_then(|FontFile { bytes, face, is_slanted }| {
-            Face::faces(bytes).into_iter().nth(face).and_then(|face| Typeface::new(face, is_slanted))
-        });
-        let index = typeface.map(|typeface| {
+        let index = host.open(file).and_then(|font| Typeface::new(file, font)).map(|typeface| {
             self.typefaces.push(typeface);
             self.letters.push(Letters::default());
             self.typefaces.len() - 1
@@ -261,8 +257,8 @@ mod tests {
             Some(PLAIN - 1)
         }
 
-        fn open(&mut self, file: usize) -> Option<FontFile<'a>> {
-            self.0.get(PLAIN - file).map(|bytes| FontFile { bytes, face: 0, is_slanted: false })
+        fn open(&mut self, file: usize) -> Option<&'a [u8]> {
+            self.0.get(PLAIN - file).map(Vec::as_slice)
         }
 
         fn composed(&mut self, letter: &str) -> String {

@@ -1855,7 +1855,7 @@ public enum StoryViewerLoomLibrary {
                     case .block:
                         _ = context.setBlocked(authorId, window: context.hostWindow).startStandalone()
                     case let .channel(peerId):
-                        _ = context.setRights(TelegramChatBannedRights(flags: [.banReadMessages], untilDate: Int32.max), of: [authorId], in: peerId).startStandalone()
+                        _ = context.setRights([authorId: .init(flags: [.banReadMessages], untilDate: Int32.max)], in: peerId).startStandalone()
                     case nil:
                         break
                     }

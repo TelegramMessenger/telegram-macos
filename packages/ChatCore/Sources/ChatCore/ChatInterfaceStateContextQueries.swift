@@ -7,6 +7,7 @@ import SwiftSignalKit
 import TelegramCore
 import InAppSettings
 import TelegramEngineBackend
+import TelegramLinks
 import TelegramTheme
 import TelegramContext
 import TelegramMedia
@@ -311,11 +312,6 @@ private func detectedPreviewUrl(_ input: ChatTextInputState) -> String? {
     return (text as NSString).substring(with: NSRange(location: link.lowerBound, length: link.count))
 }
 
-private func editedPageWithTheSameLink(_ presentation: ChatPresentationInterfaceState) -> TelegramMediaWebpage? {
-    guard presentation.state == .editing, let message = presentation.interfaceState.editState?.message, let page = message.anyMedia as? TelegramMediaWebpage else { return nil }
-    return detectedPreviewUrl(presentation.effectiveInput) == detectedPreviewUrl(ChatEditState(message: message).inputState) ? page : nil
-}
-
 private func previewLink(_ url: String, context: any AccountContextProtocol) -> (url: String, canPrompt: Bool)? {
     let link = inApp(for: url as NSString, context: context, openInfo: { _, _, _, _ in }, hashtag: { _ in }, command: { _ in }, applyProxy: { _ in })
     switch link {
@@ -326,24 +322,116 @@ private func previewLink(_ url: String, context: any AccountContextProtocol) -> 
     }
 }
 
-public func urlPreviewMatchesInput(_ chatPresentationInterfaceState: ChatPresentationInterfaceState, context: any AccountContextProtocol) -> Bool {
-    guard let urlPreview = chatPresentationInterfaceState.urlPreview else { return false }
-    if let page = editedPageWithTheSameLink(chatPresentationInterfaceState) { return urlPreview.1.webpageId == page.webpageId }
-    return detectedPreviewUrl(chatPresentationInterfaceState.effectiveInput).map { urlPreview.0 == (previewLink($0, context: context)?.url ?? $0) } == true
+public func samePreviewURL(_ url: String, _ other: String?) -> Bool {
+    guard let other else { return false }
+    if url == other { return true }
+    func webURL(_ text: String, like other: String) -> String {
+        var address = text
+        if TextDetector.webAddress(text) != text, let scheme = URLComponents(string: other)?.scheme,
+           URLComponents(string: "https://" + text)?.user == nil {
+            address = scheme + "://" + text
+        }
+        guard var parts = URLComponents(string: address), let scheme = parts.scheme?.lowercased(),
+              scheme == "https" || scheme == "http", let host = parts.host, !host.isEmpty else { return text }
+        parts.scheme = scheme
+        parts.host = host.lowercased()
+        if parts.port == (scheme == "https" ? 443 : 80) { parts.port = nil }
+        if isTelegramWebHost(host) {
+            parts.host = "t.me"
+        } else if host.lowercased().hasSuffix(".t.me"), parts.port == nil, parts.user == nil,
+                  let address = parts.string, var target = URLComponents(string: parseInAppLink(address as NSString).link), target.host == "t.me" {
+            target.scheme = scheme
+            parts = target
+        }
+        if parts.host == "t.me" {
+            var path = parts.percentEncodedPath
+            if path.hasSuffix("/") { path.removeLast() }
+            let name = path.dropFirst().prefix { $0 != "/" }
+            if !name.isEmpty, name.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") }) {
+                path.replaceSubrange(name.startIndex ..< name.endIndex, with: name.lowercased())
+            }
+            parts.percentEncodedPath = path
+        }
+        if parts.percentEncodedPath.isEmpty { parts.path = "/" }
+        return parts.string ?? text
+    }
+    return webURL(url, like: other) == webURL(other, like: url)
 }
 
-public func urlPreviewStateForChatInterfacePresentationState(_ chatPresentationInterfaceState: ChatPresentationInterfaceState, context: any AccountContextProtocol, currentQuery: String?, disableEditingPreview: ((String) -> Void)? = nil) -> Signal<(String?, Signal<(TelegramMediaWebpage?) -> TelegramMediaWebpage?, NoError>)?, NoError> {
+private func previewAddress(_ link: String, for page: String) -> String {
+    page.contains("#") ? link : String(link.prefix { $0 != "#" })
+}
+
+public func matchesPreviewURL(_ url: String?, input: ChatTextInputState, context: any AccountContextProtocol) -> Bool {
+    guard let url else { return false }
+    func matches(_ link: String, detected: String? = nil) -> Bool {
+        let address = previewAddress(link, for: url)
+        if samePreviewURL(url, address) { return true }
+        if let detected, samePreviewURL(url, detected) { return true }
+        if detected?.lowercased().hasPrefix("mailto:") == true { return false }
+        return !address.contains("://") && samePreviewURL(url, previewLink(address, context: context)?.url)
+    }
+    var labels: [Range<Int>] = []
+    for case let .url(range, link) in input.textInputState().attributes where range.lowerBound < 4096 {
+        if matches(link) { return true }
+        labels.append(range)
+    }
+    let text = input.inputText.prefix(4096)
+    return TextDetector.links(in: text).contains { link in
+        guard !labels.contains(where: { $0.contains(link.range.lowerBound) }) else { return false }
+        return matches((text as NSString).substring(with: NSRange(link.range)), detected: link.url)
+    }
+}
+
+public func urlPreviewMatchesInput(_ chatPresentationInterfaceState: ChatPresentationInterfaceState, context: any AccountContextProtocol) -> Bool {
+    guard let urlPreview = chatPresentationInterfaceState.urlPreview else { return false }
+    if let edit = chatPresentationInterfaceState.interfaceState.editState { return matchesPreviewURL(urlPreview.0, input: edit.inputState, context: context) }
+    return detectedPreviewUrl(chatPresentationInterfaceState.effectiveInput).map { samePreviewURL(urlPreview.0, previewLink($0, context: context)?.url ?? $0) } == true
+}
+
+private func allowsLinkPreview(_ state: ChatPresentationInterfaceState) -> Bool {
+    let media = state.interfaceState.editState?.message.anyMedia
+    return !(media is TelegramMediaImage || media is TelegramMediaFile || state.peer?.webUrlRestricted == true)
+}
+
+extension ChatPresentationInterfaceState {
+    func startingLinkPreview(account: EnginePeer.Id) -> ChatPresentationInterfaceState {
+        let reset = urlPreview == nil ? self : updatedUrlPreview(nil)
+        guard let edit = interfaceState.editState, edit.message.media.isEmpty, edit.preview == nil, edit.disableUrlPreview == nil,
+              let url = detectedPreviewUrl(edit.inputState), !RefusedEdits.shared.awaitsPreview(edit.message, account: account) else { return reset }
+        let original = ChatEditState(message: edit.message).inputState
+        guard edit.inputState.inputText == original.inputText, detectedPreviewUrl(original) == url else { return reset }
+        return reset.updatedInterfaceState { $0.withUpdatedEffectiveComposeDisableUrlPreview(url) }
+    }
+}
+
+public func previewForEdit(_ state: ChatPresentationInterfaceState, context: any AccountContextProtocol) -> (page: (String, TelegramMediaWebpage)?, hidden: Bool) {
+    guard let edit = state.interfaceState.editState else { return (nil, false) }
+    func matches(_ url: String?) -> Bool { matchesPreviewURL(url, input: edit.inputState, context: context) }
+    guard edit.addedMedia || allowsLinkPreview(state) else { return (nil, matches(edit.disableUrlPreview)) }
+    if !edit.usesArticleEditor, let current = state.urlPreview, matches(current.0) {
+        return current.0 == edit.disableUrlPreview ? (nil, true) : (current, false)
+    }
+    if let saved = edit.preview, matches(saved.0) { return (saved, false) }
+    if matches(edit.disableUrlPreview) { return (nil, true) }
+    guard let page = edit.message.anyMedia as? TelegramMediaWebpage, let url = page.content.url, matches(url) else { return (nil, false) }
+    if let hidden = edit.disableUrlPreview, samePreviewURL(url, previewAddress(hidden, for: url)) { return (nil, true) }
+    return ((url, page), false)
+}
+
+public func urlPreviewStateForChatInterfacePresentationState(_ chatPresentationInterfaceState: ChatPresentationInterfaceState, context: any AccountContextProtocol, currentQuery: String?) -> Signal<(String?, Signal<(TelegramMediaWebpage?) -> TelegramMediaWebpage?, NoError>)?, NoError> {
     Signal { subscriber in
         func finishWithoutPreview() { subscriber.putNext((nil, .single({ _ in nil }))); subscriber.putCompletion() }
-        let editState = chatPresentationInterfaceState.interfaceState.editState
-        let editedMedia = chatPresentationInterfaceState.state == .editing ? editState?.message.anyMedia : nil
-        if editedMedia is TelegramMediaFile || editedMedia is TelegramMediaImage || chatPresentationInterfaceState.peer?.webUrlRestricted == true { finishWithoutPreview(); return EmptyDisposable }
-        if let media = editedPageWithTheSameLink(chatPresentationInterfaceState) {
-            let url: String? = switch media.content { case let .Loaded(c): c.url; case let .Pending(_, u): u }
-            subscriber.putNext((url, .single({ _ in media }))); subscriber.putCompletion(); return EmptyDisposable
+        guard allowsLinkPreview(chatPresentationInterfaceState) else { finishWithoutPreview(); return EmptyDisposable }
+        let preview = previewForEdit(chatPresentationInterfaceState, context: context)
+        if preview.hidden { finishWithoutPreview(); return EmptyDisposable }
+        if let (url, page) = preview.page {
+            if url == currentQuery, chatPresentationInterfaceState.urlPreview?.1 == page { subscriber.putNext(nil) }
+            else { subscriber.putNext((url, .single({ _ in page }))) }
+            subscriber.putCompletion()
+            return EmptyDisposable
         }
         let detectedUrl = detectedPreviewUrl(chatPresentationInterfaceState.effectiveInput)
-        if let disableEditingPreview, let editState, editState.message.media.isEmpty, let detectedUrl { disableEditingPreview(detectedUrl); finishWithoutPreview(); return EmptyDisposable }
         guard detectedUrl != currentQuery else { subscriber.putNext(nil); subscriber.putCompletion(); return EmptyDisposable }
         guard let detectedUrl else { finishWithoutPreview(); return EmptyDisposable }
         let link = previewLink(detectedUrl, context: context)

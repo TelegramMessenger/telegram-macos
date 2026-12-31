@@ -31,8 +31,7 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
     private let attachments = ValuePromise<Value>(.record([:]))
     private weak var screen: LoomScreenController?
     private var loomView: LoomView? { screen?.loomView }
-    private var stickersController: LoomScreenHost?
-    private var stickerCallback: ((TelegramMediaFile) -> Void)?
+    private var stickersController: LoomScreenController?
     private var agentPending: (token: Int, disposable: MetaDisposable, finish: (() -> Void)?)?
     private var agentToken = 0
 
@@ -223,18 +222,15 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
         case "sticker":
             guard let view = loomView else { return }
             if stickersController == nil {
-                let picker = LoomScreens.controller("entertainment.stickers", context: context, state: ["mode": "intro", "peerId": .int(Int(chatInteraction.peerId.toInt64()))], native: ["chatInteraction": chatInteraction]) as? LoomScreenController
-                picker?.onResult = { [weak self, weak picker] result in
-                    if case let .record(record) = result, let file = picker?.stickerFiles.file(record["file"]?.text ?? "") { self?.stickerCallback?(file) }
+                stickersController = LoomScreens.controller("entertainment.stickers", context: context, state: ["mode": "intro", "peerId": .int(Int(chatInteraction.peerId.toInt64()))], native: ["chatInteraction": chatInteraction]) as? LoomScreenController
+            }
+            guard let picker = stickersController else { return }
+            picker.onResult = { [weak self, weak picker] result in
+                if case let .record(record) = result, let file = picker?.stickerFiles.file(record["file"]?.text ?? "") {
+                    self?.replaceMedia(slot, with: .sticker(file))
                 }
-                stickersController = picker
             }
-            stickerCallback = { [weak self] file in
-                self?.replaceMedia(slot, with: .sticker(file))
-            }
-            if let stickersController {
-                LoomPopovers.show(stickersController, in: view, element: anchorId, edge: .maxY, isStatic: true)
-            }
+            LoomPopovers.show(picker, in: view, element: anchorId, edge: .maxY, isStatic: true)
         case "location":
             let select: (TelegramMediaMap) -> Void = { [weak self] map in
                 guard let self else { return }

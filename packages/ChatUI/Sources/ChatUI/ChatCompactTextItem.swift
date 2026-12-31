@@ -20,6 +20,7 @@ import InputDataUI
 final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, ChatFloatingAvatarRow, ChatCompactVerifiedRow, ChatReactionsRow, ChatLoomWebpageHost {
     enum Preview {
         case message
+        case sender
         case news
     }
 
@@ -98,7 +99,8 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
     private var richShowsMore: Bool = false
     private var richStreaming: Bool = false
     private var richDraftGroups: [TypingDraftBlockGroup] = []
-    private(set) var richCostMap: InstantPageV2RevealCostMap?
+    private(set) var richCostMap: InstantPageV2RevealCostMap? { didSet { plannedBounds = nil } }
+    private var plannedBounds: (progress: RichDraftRevealProgress, bounds: (size: CGSize, itemsMaxY: CGFloat))?
     private var revealProgress: RichDraftRevealProgress?
     private struct ShowMore {
         let text: ChatHostSelectableText
@@ -107,7 +109,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         let mask: LoomPixelImage?
     }
     private var showMoreText: ShowMore?
-    private(set) var richLayout: InstantPageV2Layout?
+    private(set) var richLayout: InstantPageV2Layout? { didSet { plannedBounds = nil } }
     private(set) var richTheme: InstantPageTheme?
     private var richLayoutWidth: CGFloat?
     private(set) var richTrailingTextTop: CGFloat?
@@ -141,8 +143,8 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
             guard isList, ChatCompactTextEntry.newsPreviewEligible(message, contentSettings: context.contentSettings) else { return nil }
             chatKind = nil
         } else if isPreview {
-            guard ChatCompactTextEntry.previewEligible(entry, message: message, context: context) else { return nil }
-            if interaction.isMemberTagPreview {
+            guard ChatCompactTextEntry.previewEligible(entry, message: message, context: context, linkCard: preview == .sender) else { return nil }
+            if interaction.isMemberTagPreview || preview == .sender {
                 chatKind = .group
             } else if isList || message.peers[message.id.peerId] is TelegramUser {
                 chatKind = .user
@@ -671,12 +673,9 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
             streamHeightDelta = 0
             var richContent: ChatCompactRowGeometry.Body
             if richStreaming {
-                let revealed = loomRevealedRichContentSize
-                var bottomInset: CGFloat = 0
-                if let progress = resolvedRevealProgress, let costMap = richCostMap, let first = layout.items.first,
-                   costMap.revealedItemsMaxY(revealedCount: progress.cursor, layout: layout, draftCursors: progress.draftCursors) > first.frame.maxY {
-                    bottomInset = 6
-                }
+                let bounds = currentRevealBounds
+                let revealed = bounds.size
+                let bottomInset: CGFloat = layout.items.first.map { bounds.itemsMaxY > $0.frame.maxY ? 6 : 0 } ?? 0
                 richContent = .init(size: CGSize(width: min(layout.contentSize.width, revealed.width), height: layout.contentSize.height),
                                     lastLine: nil, forcesLine: false)
                 streamHeightDelta = revealed.height - layout.contentSize.height - 4 + bottomInset
@@ -733,17 +732,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
                     return
                 }
                 host = built
-                if !rich, built.lines.count == 1, let line = built.lines.first {
-                    let range = line.stringRange
-                    if range.location == 0 && range.length == built.string.length {
-                        let typographic = line.width
-                        singleLineBodyMinWidth = ceil(max(built.size.width, typographic)) + 1
-                    } else {
-                        singleLineBodyMinWidth = nil
-                    }
-                } else {
-                    singleLineBodyMinWidth = nil
-                }
+                singleLineBodyMinWidth = rich ? nil : built.singleLineMinWidth(of: built.string.length)
             }
             content = .init(host)
         }
@@ -1638,21 +1627,22 @@ extension ChatCompactTextItem {
     }
 
     fileprivate var resolvedRevealProgress: RichDraftRevealProgress? {
-        if let progress = revealProgress ?? instantPageStreamRevealCursors.with({ $0[stableId] }) {
-            return progress
-        }
-        return richStreaming ? RichDraftRevealProgress() : nil
+        revealProgress ?? instantPageStreamRevealCursors.with { $0[stableId] } ?? (richStreaming ? RichDraftRevealProgress() : nil)
     }
 
-    var loomRevealedRichContentSize: CGSize {
-        guard let richLayout else { return .zero }
-        guard isRevealAnimationActive, let progress = resolvedRevealProgress, let costMap = richCostMap else { return richLayout.contentSize }
-        let revealed = costMap.revealedContentSize(revealedCount: progress.cursor, layout: richLayout, draftCursors: progress.draftCursors)
-        return CGSize(width: min(richLayout.contentSize.width, revealed.width), height: min(richLayout.contentSize.height, revealed.height))
+    private var currentRevealBounds: (size: CGSize, itemsMaxY: CGFloat) {
+        guard let richLayout else { return (.zero, 0) }
+        guard isRevealAnimationActive, let progress = resolvedRevealProgress, let costMap = richCostMap else { return (richLayout.contentSize, 0) }
+        let bounds = plannedBounds.flatMap { $0.progress == progress ? $0.bounds : nil }
+            ?? costMap.revealBounds(revealedCount: progress.cursor, layout: richLayout, draftCursors: progress.draftCursors)
+        plannedBounds = (progress, bounds)
+        let size = CGSize(width: min(richLayout.contentSize.width, bounds.size.width), height: min(richLayout.contentSize.height, bounds.size.height))
+        return (size, bounds.itemsMaxY)
     }
 
     private func setRevealProgress(_ progress: RichDraftRevealProgress?) {
         revealProgress = progress
+        plannedBounds = nil
         measuredLayoutCache = nil
         _ = instantPageStreamRevealCursors.modify { values in
             var updated = values
@@ -1661,15 +1651,19 @@ extension ChatCompactTextItem {
         }
     }
 
-    func loomApplyRevealProgress(cursor: Int, draftCursors: [InstantPageV2RevealCostMap.DraftSegmentKey: Int]) {
-        let previous = loomRevealedRichContentSize
-        setRevealProgress(RichDraftRevealProgress(cursor: cursor, draftCursors: draftCursors))
-        if richStreaming, previous != loomRevealedRichContentSize {
+    func loomApplyRevealProgress(cursor: Int, draftCursors: [InstantPageV2RevealCostMap.DraftSegmentKey: Int], plan: InstantPageV2RevealPlan?) {
+        let previous = currentRevealBounds.size
+        let progress = RichDraftRevealProgress(cursor: cursor, draftCursors: draftCursors)
+        setRevealProgress(progress)
+        if let plan { plannedBounds = (progress, (plan.size, plan.itemsMaxY)) }
+        guard previous != currentRevealBounds.size else { return }
+        if richStreaming {
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.measuredWidth > 0 else { return }
                 self.measure(self.measuredWidth)
             }
         }
+        DispatchQueue.main.async { [weak self] in self?.noteHeightOfRow(animated: false) }
     }
 
     func loomFinishReveal() {
@@ -1692,5 +1686,14 @@ extension ChatCompactTextItem: HostedRowPreviewItem {
     func mountPreview(in frame: CGRect) -> (any HostedRowPreviewMount)? {
         guard mountsOrdinaryPreviewDirectly else { return nil }
         return ChatDirectPreviewMount(item: self, frame: frame)
+    }
+}
+
+extension LoomHostTextLayout {
+    func singleLineMinWidth(of length: Int) -> CGFloat? {
+        guard lines.count == 1, let line = lines.first else { return nil }
+        let range = line.stringRange
+        guard range.location == 0 && range.length == length else { return nil }
+        return ceil(max(size.width, line.width)) + 1
     }
 }

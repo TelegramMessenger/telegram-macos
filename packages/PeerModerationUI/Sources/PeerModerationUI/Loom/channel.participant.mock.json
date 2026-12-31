@@ -7,6 +7,8 @@
     "peers.setMemberRank": {"value": null}
   },
   "scenarios": {
+    "lateRefusal": {"libraries": {"peers.setMemberRank": {"error": "failed", "delayMs": 45000}}},
+    "silentSave": {"libraries": {"peers.setMemberRank": {"value": null, "delayMs": 45000}}},
     "self": {"state": {"isSelf": true, "initialTag": "", "tagInput": ""}},
     "loading": {"libraries": {"peers.peer": {"value": null}}},
     "pending": {"state": {"tagInput": "Lead", "saving": true, "button": {"title": "ChannelParticipant.EditTag", "enabled": true, "loading": true}}},

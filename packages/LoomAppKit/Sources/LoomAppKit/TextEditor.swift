@@ -23,7 +23,7 @@ final class MacTextEditors: NSObject, PlatformTextEditors {
 }
 
 final class RuledTextContainer: NSTextContainer {
-    fileprivate weak var rules: PlatformTextLineRules?
+    fileprivate let rules: PlatformTextLineRules
 
     override var isSimpleRectangularTextContainer: Bool { false }
 
@@ -38,7 +38,9 @@ final class RuledTextContainer: NSTextContainer {
 
     override func lineFragmentRect(forProposedRect proposedRect: CGRect, at characterIndex: Int, writingDirection baseWritingDirection: NSWritingDirection, remaining remainingRect: UnsafeMutablePointer<CGRect>?) -> CGRect {
         var result = super.lineFragmentRect(forProposedRect: proposedRect, at: characterIndex, writingDirection: baseWritingDirection, remaining: remainingRect)
-        if let text = layoutManager?.textStorage { rules?.adjustLine(&result, at: characterIndex, in: text) }
+        let room = layoutManager?.textStorage.map { rules.room(at: characterIndex, opening: true, in: $0) } ?? rules.plain
+        result.origin.x += room.x
+        result.size.width += room.width
         return result
     }
 }
@@ -139,16 +141,16 @@ public final class MacTextLayout: NSObject, PlatformTextLayout, NSLayoutManagerD
 
     public func draw(_ range: NSRange, at origin: CGPoint) { manager.drawGlyphs(forGlyphRange: glyphs(range), at: origin) }
 
-    private func spacing(at index: Int, before: Bool, _ manager: NSLayoutManager) -> CGFloat {
-        manager.textStorage.flatMap { (container as? RuledTextContainer)?.rules?.spacing(at: index, before: before, in: $0) } ?? 0
+    private func room(at index: Int, opening: Bool, _ manager: NSLayoutManager) -> PlatformTextLineRules.Room? {
+        manager.textStorage.flatMap { (container as? RuledTextContainer)?.rules.room(at: index, opening: opening, in: $0) }
     }
 
     public func layoutManager(_ manager: NSLayoutManager, paragraphSpacingBeforeGlyphAt glyph: Int, withProposedLineFragmentRect _: NSRect) -> CGFloat {
-        spacing(at: manager.characterIndexForGlyph(at: glyph), before: true, manager)
+        room(at: manager.characterIndexForGlyph(at: glyph), opening: true, manager)?.before ?? 0
     }
 
     public func layoutManager(_ manager: NSLayoutManager, paragraphSpacingAfterGlyphAt glyph: Int, withProposedLineFragmentRect _: NSRect) -> CGFloat {
-        spacing(at: max(0, manager.characterIndexForGlyph(at: glyph) - 1), before: false, manager)
+        room(at: max(0, manager.characterIndexForGlyph(at: glyph) - 1), opening: false, manager)?.after ?? 0
     }
 
     public func layoutManagerDidInvalidateLayout(_: NSLayoutManager) { editor?.host?.editorLayoutInvalidated() }

@@ -123,7 +123,7 @@ SettingsPage(sections: [
 ]) {
     slot section(s) {
         if s.id == "header" {
-            StickerHeader(source: "lottie:business_quick_reply", text: l10n("Business.QuickReply.Header"))
+            StickerHeader(source: "frames:app.business_quick_reply:once", text: l10n("Business.QuickReply.Header"))
         } else {
             let items = replies.items
             Card(trailing: 0) {

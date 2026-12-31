@@ -6,23 +6,18 @@ import Foundation
 import ColorPalette
 import TelegramCore
 import SwiftSignalKit
-import OnDeviceSpeech
 import LoomCore
 import LoomTelegramAPI
 import LoomUI
-import MediaRecorder
 import InAppSettings
-import ThemeSettings
 import SceneEffects
 import TelegramMedia
-import FoundationUtils
 import ChatHeaderPanels
 import ChatHistoryModel
 import ChatModeTypes
 import InputDataUI
 import InputTextView
 
-import TelegramCallsCore
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
@@ -100,17 +95,19 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
 
     let queue: Queue = .init(name: "messagesViewQueue", qos: .userInitiated)
     private(set) var loader: ChatHistoryLoader?
-    var commentsOpeningView: ChatHistoryViewSignal?
+    var openingView: ChatHistoryViewSignal?
+    var openingTransition = false
+    var remainingHistory: (() -> Void)?
 
     static var initialHistoryCount: Int { 50 }
 
-    func hiddenChatsAllowCommentsPreload(_ location: ChatLocation) -> Bool {
+    func canReadOpeningHistory(_ location: ChatLocation) -> Bool {
         chatInteraction.hiddenChatsFloor == nil && !HiddenChatsContext.context(for: context.account).current.opensWithoutHistory(location.peerId)
     }
 
     public func applyHiddenChatsCommentsFloor() {
-        guard !hiddenChatsAllowCommentsPreload(chatLocation) else { return }
-        commentsOpeningView = nil
+        guard !canReadOpeningHistory(chatLocation) else { return }
+        openingView = nil
         chatInteraction.hiddenChatsFloor = HiddenChatsContext.context(for: context.account).historyFloor(for: chatLocation.peerId, now: context.timestamp)
     }
 
@@ -121,7 +118,6 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     var interactiveReadEnabled = false
     var swipeRevealItem: HostedRowItem?
     private var lockdownObservers: [NSObjectProtocol] = []
-    var editingSessionId: Int = 0
     var codeSyntaxHighlightDisposables: [CodeSyntaxKey: Disposable] = [:]
     private var captureExclusionToken: CaptureExclusionManager.Token?
     private weak var captureExclusionWindow: PlatformWindow?
@@ -250,15 +246,9 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     var newsRecommendationVisit: NewsRecommendationVisit?
     public var isAdditionalChat = false
     var feedEventSurface: EngineFeedSurface {
-        if self.chatInteraction.peerId == self.context.account.peerId {
-            return .saved
-        }
-        if self.mode.isThreadMode {
-            return .discussion
-        }
-        if let channel = self.chatInteraction.peer as? TelegramChannel, case .broadcast = channel.info {
-            return .channel
-        }
+        if chatInteraction.peerId == context.account.peerId { return .saved }
+        if mode.isThreadMode { return .discussion }
+        if let channel = chatInteraction.peer as? TelegramChannel, case .broadcast = channel.info { return .channel }
         return .chat
     }
 
@@ -283,13 +273,8 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
 
     var sentPromptKeepsPlace: Bool {
         let model = genericView.history
-        guard model.liftsSentPrompts, historyState.reply() == nil else {
-            return false
-        }
-        guard historyView?.originalView?.laterId == nil else {
-            return false
-        }
-        return model.positionBridge.keepsSentPromptPlace
+        return model.liftsSentPrompts && historyState.reply() == nil && historyView?.originalView?.laterId == nil
+            && model.positionBridge.keepsSentPromptPlace
     }
 
     public func scrollup(force: Bool = false) -> Void {
@@ -358,6 +343,8 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
 
     public func pageLoaded() {
         guard let page, chatView == nil else { return }
+        if case .peer = chatLocation, mode == .history, focusTarget == nil, chatInteraction.presentation.initialAction == nil,
+           openingView == nil, canReadOpeningHistory(chatLocation) { _ = startOpeningHistory(chatLocation) }
         Platform.current.glass.beginRecording()
         let surface = ChatControllerView(frame: page.bounds, chatInteraction: chatInteraction, page: page)
         chatView = surface
@@ -472,11 +459,18 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
             NotificationCenter.default.addObserver(forName: LockdownContentPolicy.trustChanged, object: nil, queue: .main, using: refreshLockdown),
         ]
 
-        let chatLocationContextHolder = self.chatLocationContextHolder
         let loader = ChatHistoryLoader(context: context, interaction: chatInteraction, holder: chatLocationContextHolder, queue: queue, size: page.atomicSize,
-                                       plainLayout: plainLayout, openingView: chatInteraction.hiddenChatsFloor == nil ? commentsOpeningView : nil, host: self)
-        commentsOpeningView = nil
+                                       plainLayout: plainLayout, openingView: chatInteraction.hiddenChatsFloor == nil ? openingView : nil, host: self)
+        openingView = nil
         self.loader = loader
+        page.hostedTransitionLock = { [weak self] moving in
+            guard let self else { return }
+            self.openingTransition = moving
+            if !moving, let resume = self.remainingHistory {
+                self.remainingHistory = nil
+                resume()
+            }
+        }
 
         followAppearance(plainContent: plainContent)
         followTranslation()
@@ -509,17 +503,11 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         } else {
             location = .Initial(count: count, scrollPosition: nil)
         }
-        let initialChatLocation: ChatLocation
-        if case let .openTopic(thread) = self.chatInteraction.presentation.initialAction {
-            initialChatLocation = .thread(thread)
-        } else {
-            initialChatLocation = self.chatLocation
-        }
+        var initialChatLocation = chatLocation
+        if case let .openTopic(thread) = chatInteraction.presentation.initialAction { initialChatLocation = .thread(thread) }
         appliedPresentation = ChatPresentationInterfaceState(chatLocation: self.chatLocation, chatMode: mode)
         showHistory(location, chatLocation: initialChatLocation, tag: mode.tagMask.flatMap { .tag($0) })
-        self.chatInteraction.update({
-            $0.withUpdatedChatLocation(initialChatLocation)
-        })
+        chatInteraction.update { $0.withUpdatedChatLocation(initialChatLocation) }
 
         followHeader(page)
         followAds()
@@ -597,6 +585,20 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         followActivity()
         installScrollHandling()
         installScheduledModeInteractions()
+        if mode == .history, case .peer = initialChatLocation {
+            let initial = uiState.header.peer.map { Signal<EngineRawPeerView, NoError>.single($0) } ?? peerView.get()
+            page.presentWhen(initial |> take(1) |> deliverOnMainQueue |> map { [weak self] view in
+                guard let self, !self.appliedInitialHistory else { return true }
+                if self.currentPeerView == nil { self.mutateState { $0.header.peer = view } }
+                self.updateBackgroundColor(self.uiState.history.presentation.controllerBackgroundMode)
+                self.genericView.layoutOnce {
+                    self.applyHeader(animated: false)
+                    self.genericView.inputView.updateInterface(with: self.chatInteraction)
+                }
+                ChatHistoryTrace.mark("Loom chat ready for navigation")
+                return true
+            })
+        }
     }
 
     public func pageLayout(_ frame: NSRect, previous: NSRect?, inset: CGFloat, curve: LoomCurve?) {
@@ -673,6 +675,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
 
     var historyView: ChatHistoryView?
 
+    var unreadAfterScroll: ChatUnreadCounts?
     var pendingUnreadScroll = false
 
     public func showInlineAudioPlayer(_ controller: APController) {
@@ -888,9 +891,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         if !takesFocus, LoomModals.has(in: context.window) { run(.composerFocus, (chatCoveringModalSignal(context) |> filter { !$0 } |> take(1)).start(next: { [weak self] _ in if let self, !LoomModals.has(in: context.window) { self.endOpening(nil, acts: false) } })) }
     }
 
-    public func firstResponder() -> LoomFocusTarget? {
-        mode == .preview ? genericView.view : genericView.responder
-    }
+    public func firstResponder() -> LoomFocusTarget? { mode == .preview ? genericView.view : genericView.responder }
 
     private func prepareChat() {
         focusBeforeOpening = context.window.focusTarget
@@ -908,8 +909,12 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.applyCaptureExclusionIfNeeded()
-            self.endOpening(self.typingHold, acts: self.opensWithAction)
-            self.typingHold = nil
+            guard let page = self.page else { return }
+            let focus = self.mode == .history && !self.appliedInitialHistory ? page.ready.get() : .single(true)
+            self.show(focus |> filter { $0 } |> take(1)) { chat, _ in
+                chat.endOpening(chat.typingHold, acts: chat.opensWithAction)
+                chat.typingHold = nil
+            }
         }
 
         let context = self.context
@@ -997,6 +1002,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
             }
         }
         page.afterDisappear = { [weak self] in
+            self?.chatInteraction.leaveUnfinishedEdit()
             self?.cancel(.comments)
             self?.presentationUpdatesDisposable.dispose()
         }
@@ -1168,33 +1174,25 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
             ChatHistoryTrace.log("ui.apply state=\(transition.state) +\(transition.inserted.count) -\(transition.deleted.count) ~\(transition.updated.count) animated=\(transition.animated) loading=\(isLoading) opening=\(openingPosition.map { "\($0)" } ?? "-") window=\(genericView.window != nil) rows=\(genericView.history.count) inserted=\(transition.inserted.prefix(4).map { "\($0.1.stableId)" }) deleted=\(transition.deleted.prefix(4))")
         }
         #endif
-        defer {
-            scrollToPendingUnread()
-        }
+        defer { scrollToPendingUnread() }
 
-        let wasEmpty = genericView.history.isEmpty
+        let history = genericView.history, wasEmpty = history.isEmpty, previousWindow = history.positionWindow
         genericView.chatTheme = processedView.theme
-        self.updateBackgroundColor(processedView.theme.controllerBackgroundMode)
+        updateBackgroundColor(processedView.theme.controllerBackgroundMode)
         if !appliedInitialHistory { openPresentation(initialData) }
 
         historyState = historyState.withUpdatedStateOfHistory(processedView.originalView?.laterId == nil)
         if let original = processedView.originalView {
-            genericView.history.positionWindow = ChatHistoryPositionWindow(containsOldest: original.earlierId == nil, containsNewest: original.laterId == nil)
+            history.positionWindow = ChatHistoryPositionWindow(containsOldest: original.earlierId == nil, containsNewest: original.laterId == nil)
         }
 
-        var appearAnimated: Bool = false
-        if nextTransaction.with({ $0 == nil }), !transition.isPartOfTransition, !transition.inserted.isEmpty, transition.inserted.allSatisfy({ $0.1.ignoreAtInitialization }) {
-            switch transition.state {
-            case .none, .saveVisible:
-                appearAnimated = genericView.history.documentOffset == .zero
-            default:
-                break
-            }
+        let passive: Bool = switch transition.state {
+        case .none, .saveVisible(.lower, _), .saveVisible(.upper, _): true
+        default: false
         }
-
-        if case .none = transition.state {
-            dissolveRemovedRows(transition.deleted, keeping: processedView)
-        }
+        let appearAnimated = passive && (appliedInitialHistory || mode != .history) && nextTransaction.with({ $0 == nil }) && !transition.isPartOfTransition && !transition.inserted.isEmpty
+            && history.documentOffset == .zero && transition.inserted.allSatisfy(\.1.ignoreAtInitialization)
+        if case .none = transition.state { dissolveRemovedRows(transition.deleted, keeping: processedView) }
 
         updateFloatingAvatars(processedView.theme)
 
@@ -1206,8 +1204,10 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         let reactionLandings = ChatDrawnReactionLanding.candidates(updated: transition.updated + transition.inserted, previous: { self.genericView.history.item(stableId: $0) })
         if let openingPosition {
             genericView.mergeOpeningHistory(transition, position: openingPosition, appearAnimated: appearAnimated)
-        } else {
-            genericView.history.merge(with: transition, appearAnimated: appearAnimated)
+        } else if !passive || !transition.isEmpty || transition.isPartOfTransition || wasEmpty || step.applied.frame.change.scroll != nil
+                    || previousWindow != history.positionWindow || historyView?.locationInput.chatLocation != processedView.locationInput.chatLocation
+                    || historyView?.locationInput.tag != processedView.locationInput.tag || historyView?.theme !== processedView.theme {
+            history.merge(with: transition, appearAnimated: appearAnimated)
         }
         self.glowAgentLandingAfterUpdate()
         reactionLanding.note(reactionLandings)
@@ -1221,13 +1221,9 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         self.genericView.history.notifyScrollHandlers()
         if case .remainder? = openingPosition, sameView, wasEmpty == genericView.history.isEmpty, !mode.isThreadMode { return }
 
-        let originalView = processedView.originalView
-        let presented = chatInteraction.presentation
-        let floor = chatInteraction.hiddenChatsFloor
+        let originalView = processedView.originalView, presented = chatInteraction.presentation, floor = chatInteraction.hiddenChatsFloor
         let count = isLoading ? nil : floor == nil ? originalView?.entries.count : processedView.filteredEntries.lazy.filter { $0.entry.message != nil }.count
-        let keyboard = initialData.buttonKeyboardMessage
-        let previous = presented.keyboardButtonsMessage
-        let namespace = presented.peer?.id.namespace
+        let keyboard = initialData.buttonKeyboardMessage, previous = presented.keyboardButtonsMessage, namespace = presented.peer?.id.namespace
         let opening: EngineMessage.Id?
         if case let .InitialSearch(.id(id, _, _), _, _) = loader?.machine.request?.content { opening = id } else { opening = nil }
         let loading = genericView.screenLayout?.request("historyUpdate", [.record([
@@ -1253,8 +1249,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         let closePinned = genericView.updateHistorySearch(chatInteraction.presentation, animated: transition.animated)
 
         updateInteractiveReading()
-
-        self.chatInteraction.invokeInitialAction(includeAuto: true, animated: false)
+        chatInteraction.invokeInitialAction(includeAuto: true, animated: false)
 
         if closePinned { navigationController?.back() }
         if let opening, let seconds = loading?["checkDelay"]?.asFiniteDouble {
@@ -1314,7 +1309,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
             appliedInitialHistory = true
             chatInteraction.takeDraft()
             if let page { followRefusedEdits(page) }
-            show(genericView.inputView.ready.get() |> filter { $0 } |> take(1)) { chat, _ in chat.page?.readyOnce() }
+            show(genericView.inputView.ready.get() |> filter { $0 } |> take(1)) { chat, _ in ChatHistoryTrace.mark("Loom chat ready"); chat.page?.readyOnce() }
         }
     }
 }

@@ -18,6 +18,7 @@ requires account
 
 import counts from "telegram:counts"
 import "./calls.clock.loom"
+import waitClock from "telegram:countdown"
 import app
 import nameMark from "telegram:peerStatus"
 import calls
@@ -59,12 +60,14 @@ func defaultScheduleDate() {
     return date <= scheduleCutoff(timestamp) ? nextScheduleMinute(timestamp) : date
 }
 
+func scheduledWait(seconds) = seconds > 86400 && seconds % 86400 != 0 ? waitClock.hms(seconds) : countdown(seconds)
+
 func ofGroup() = data.isGroup || data.isSupergroup
 func headerText() = isAlone()
     ? l10n("DisplayMeAs.Alone")
     : (ofGroup() ? l10n("DisplayMeAs.Text.Group") : l10n("DisplayMeAs.Text"))
 
-func peerStatus(p) = p.subscribers == nil ? l10n("Chat.ChannelBadge")
+func peerStatus(p) = p.subscribers == nil ? (p.isGroup || p.isSupergroup ? l10n("Peer.Status.group") : l10n("Chat.ChannelBadge"))
     : p.isChannel ? counts.grouped(l10n("VoiceChat.JoinAs.Channel_other", p.subscribers), p.subscribers)
     : p.isGroup || p.isSupergroup ? counts.grouped(l10n("VoiceChat.JoinAs.Group_other", p.subscribers), p.subscribers) : ""
 
@@ -229,7 +232,7 @@ Screen {
                     TextButton(title: l10n(next.today ? "Time.TodayAt" : "Time.TomorrowAt", next.time), height: 40)
                         .fillWidth().id("suggested-time").onTap { scheduleDate = nextScheduleMinute(app.now()) }
                 } else {
-                    Footer(text: l10n(ofGroup() ? "DisplayMeAs.Scheduled.Desc.Group" : "DisplayMeAs.Scheduled.Desc", countdown(floor(scheduleDate) - floor(now)))).id("schedule-desc")
+                    Footer(text: l10n(ofGroup() ? "DisplayMeAs.Scheduled.Desc.Group" : "DisplayMeAs.Scheduled.Desc", scheduledWait(floor(scheduleDate) - floor(now)))).id("schedule-desc")
                 }
             }
         }

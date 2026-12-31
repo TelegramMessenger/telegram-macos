@@ -9,7 +9,7 @@ component GiftBuilderTraitCard(id, title, subtitle, rarity, tint, target, rarity
                     TintedLabel(text: subtitle, font: 11, ink: "white@0.75").lineLimit(1).counter().frame(maxWidth: 100)
                 }.justify(.center).pixelCenter().fillWidth().margin(top: 31)
             }.fillWidth().frame(height: 56)
-        }.fillWidth().frame(height: 56).background("#00000028|#00000038").hover(background: "#0000003C|#0000004C").border("#FFFFFF24", 1).cornerRadius(8).ripple("#00000048|#0000005C").onTap { emit("selectSection", target) }.accessibility("\(subtitle): \(title), \(label)", role: "button").id(id)
+        }.fillWidth().frame(height: 56).background("#00000028|#00000038").hoverColor("#0000003C|#0000004C").border("#FFFFFF24", 1).cornerRadius(8).ripple("#00000048|#0000005C").onTap { emit("selectSection", target) }.accessibility("\(subtitle): \(title), \(label)", role: "button").id(id)
         if label != "" {
             HStack(spacing: 0) {
                 Spacer()

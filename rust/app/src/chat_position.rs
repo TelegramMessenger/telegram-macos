@@ -1,16 +1,17 @@
 use loom_bridge::{LoomBridgeAnswer, find, keep};
 use std::sync::Mutex;
+use telegram_chat_position::row_plan::{RowChanges, RowWindow, WindowRow, plan};
 use telegram_chat_position::{
     AdapterRequest, Anchor, ChangeLocation, Decision, DecisionAnchor, FocusRect, HighlightCommand,
     HighlightKind, HighlightRequest, HighlightStart, HistoryOrder, HistoryRef, HoldKind,
-    HoldRelease, InsertPoint, InstantReason, Intent, IntentId, IntentKind, Jump, JumpPlacement,
-    JumpTarget, Lines, ModeKind, ModeSummary, Motion, MotionCurve, MotionPolicy, NavigationCommand,
+    HoldRelease, InstantReason, Intent, IntentId, IntentKind, Jump, JumpPlacement, JumpTarget,
+    Lines, ModeKind, ModeSummary, Motion, MotionCurve, MotionPolicy, NavigationCommand,
     NavigationEnd, NavigationEndReason, NavigationRetarget, NavigationStart, NavigationStyle,
     Opening, OpeningPlacement, PageDirection, PinFollow, PixelScale, Placement,
     PositionConfiguration, PositionEngine, PositionEvent, PositionTime, PositionTransaction,
-    PresentedPoint, RowFlags, RowHit, RowKey, RowOp, RowSpec, ScreenAnchor, Snapshot,
-    TargetResolution, TimerKind, TimerRequest, ToNewest, ToNewestReason, TransactionAnimation,
-    TransactionCause, UserInputKind, WindowEdges, WindowTarget,
+    PresentedPoint, RowFlags, RowHit, RowKey, ScreenAnchor, Snapshot, TargetResolution, TimerKind,
+    TimerRequest, ToNewest, ToNewestReason, TransactionAnimation, TransactionCause, UserInputKind,
+    WindowEdges, WindowTarget,
 };
 
 const MAX_ITEMS: usize = 1 << 22;
@@ -99,39 +100,55 @@ impl<'a> Reader<'a> {
         }
     }
 
-    fn row_spec(&mut self) -> Option<RowSpec> {
-        let key = RowKey::new(self.i64()?);
+    fn window_row(&mut self) -> Option<WindowRow> {
+        let key = RowKey(self.i64()?);
         let height_px = self.i64()?;
         let major = self.i64()?;
         let packed = self.u64()?;
-        let minor = (packed as u32) as i32;
-        let flags = RowFlags::from_raw((packed >> 32) as u8);
-        let is_arrival = ((packed >> 40) & 1) != 0;
-        Some(RowSpec::new(
+        if packed >> 41 != 0 {
+            return None;
+        }
+        let order = (packed & (1 << 40) != 0).then_some(HistoryOrder::new(major, packed as i32));
+        Some(WindowRow {
             key,
             height_px,
-            flags,
-            HistoryOrder::new(major, minor),
-            is_arrival,
-        ))
+            flags: RowFlags::from_raw((packed >> 32) as u8),
+            order,
+            location: self.location()?,
+        })
     }
 
-    fn row_specs(&mut self) -> Option<Vec<RowSpec>> {
-        let count = self.count(4)?;
-        let mut rows = Vec::with_capacity(count);
-        for _ in 0..count {
-            rows.push(self.row_spec()?);
+    fn rows(&mut self, incremental: bool) -> Option<RowWindow> {
+        if !incremental {
+            let count = self.count(5)?;
+            let mut rows = Vec::with_capacity(count);
+            for _ in 0..count {
+                rows.push(self.window_row()?);
+            }
+            return Some(RowWindow::Full(rows));
         }
-        Some(rows)
-    }
-
-    fn keys(&mut self) -> Option<Vec<RowKey>> {
-        let count = self.count(1)?;
-        let mut keys = Vec::with_capacity(count);
-        for _ in 0..count {
-            keys.push(RowKey::new(self.i64()?));
+        let count = self.count(0)?;
+        let n = self.count(1)?;
+        let mut removed = Vec::with_capacity(n);
+        for _ in 0..n {
+            removed.push(RowKey(self.i64()?));
         }
-        Some(keys)
+        let n = self.count(6)?;
+        let mut inserted = Vec::with_capacity(n);
+        for _ in 0..n {
+            inserted.push((usize::try_from(self.u64()?).ok()?, self.window_row()?));
+        }
+        let n = self.count(3)?;
+        let mut updated = Vec::with_capacity(n);
+        for _ in 0..n {
+            updated.push((RowKey(self.i64()?), self.i64()?, self.location()?));
+        }
+        Some(RowWindow::Changes(RowChanges {
+            count,
+            removed,
+            inserted,
+            updated,
+        }))
     }
 
     fn location(&mut self) -> Option<ChangeLocation> {
@@ -141,22 +158,6 @@ impl<'a> Reader<'a> {
             2 => Some(ChangeLocation::At(self.i64()?)),
             3 => Some(ChangeLocation::Whole),
             4 => Some(ChangeLocation::Reflow),
-            _ => None,
-        }
-    }
-
-    fn insert_point(&mut self) -> Option<InsertPoint> {
-        match self.u64()? {
-            0 => Some(InsertPoint::Start),
-            1 => Some(InsertPoint::End),
-            2 => {
-                let raw = self.i64()?;
-                let index =
-                    isize::try_from(raw).unwrap_or(if raw < 0 { isize::MIN } else { isize::MAX });
-                Some(InsertPoint::Index(index))
-            }
-            3 => Some(InsertPoint::After(RowKey::new(self.i64()?))),
-            4 => Some(InsertPoint::Before(RowKey::new(self.i64()?))),
             _ => None,
         }
     }
@@ -197,64 +198,6 @@ impl<'a> Reader<'a> {
             top,
             is_visible,
         ))
-    }
-
-    fn op(&mut self) -> Option<RowOp> {
-        let tag = self.u64()?;
-        match tag & 0xFF {
-            0 => {
-                let at = self.insert_point()?;
-                let rows = self.row_specs()?;
-                Some(RowOp::Insert { rows, at })
-            }
-            1 => Some(RowOp::Delete(self.keys()?)),
-            2 => {
-                let by_user = ((tag >> 8) & 1) != 0;
-                let key = RowKey::new(self.i64()?);
-                let height_px = self.i64()?;
-                let location = self.location()?;
-                Some(RowOp::Update {
-                    key,
-                    height_px,
-                    location,
-                    by_user,
-                })
-            }
-            3 => Some(RowOp::Rename {
-                key: RowKey::new(self.i64()?),
-                to: RowKey::new(self.i64()?),
-            }),
-            4 => {
-                let members = self.keys()?;
-                let into = self.row_spec()?;
-                let location = self.location()?;
-                Some(RowOp::Regroup {
-                    members,
-                    into,
-                    location,
-                })
-            }
-            5 => Some(RowOp::ReplaceWindow(self.row_specs()?)),
-            6 => {
-                let key = RowKey::new(self.i64()?);
-                let flags = u8::try_from(self.u64()?).ok()?;
-                Some(RowOp::SetFlags(key, RowFlags::from_raw(flags)))
-            }
-            7 => {
-                let has_order = ((tag >> 8) & 1) != 0;
-                let key = RowKey::new(self.i64()?);
-                let to = self.insert_point()?;
-                let order = if has_order {
-                    let major = self.i64()?;
-                    let minor = i32::try_from(self.i64()?).ok()?;
-                    Some(HistoryOrder::new(major, minor))
-                } else {
-                    None
-                };
-                Some(RowOp::Move { key, to, order })
-            }
-            _ => None,
-        }
     }
 
     fn intent(&mut self) -> Option<Intent> {
@@ -386,9 +329,11 @@ impl<'a> Reader<'a> {
         }
     }
 
-    fn transaction_into(&mut self, tx: &mut PositionTransaction) -> Option<()> {
+    fn transaction_into(&mut self, tx: &mut PositionTransaction) -> Option<(RowWindow, bool)> {
         let header = self.u64()?;
-        let ops_count = self.count(1)?;
+        if header >> 14 != 0 {
+            return None;
+        }
         let intents_count = self.count(2)?;
         let resolutions_count = self.count(2)?;
         let cause = match header & 0xFF {
@@ -405,35 +350,19 @@ impl<'a> Reader<'a> {
             10 => TransactionCause::Send,
             _ => return None,
         };
-        let animation = match (header >> 8) & 3 {
-            0 => TransactionAnimation::Structural,
-            1 => TransactionAnimation::Instant,
-            2 => TransactionAnimation::Curve(self.curve()?),
-            _ => return None,
-        };
-        let window = if ((header >> 10) & 1) != 0 {
-            Some(WindowEdges::new(
-                ((header >> 11) & 1) != 0,
-                ((header >> 12) & 1) != 0,
-            ))
+        let animation = if header & (1 << 8) == 0 {
+            TransactionAnimation::Structural
         } else {
-            None
+            TransactionAnimation::Instant
         };
-        let lines = if ((header >> 13) & 1) != 0 {
+        let window = WindowEdges::new(header & (1 << 9) != 0, header & (1 << 10) != 0);
+        let lines = if header & (1 << 11) != 0 {
             Some(self.lines()?)
         } else {
             None
         };
-        let lines_curve = if ((header >> 14) & 1) != 0 {
-            Some(self.curve()?)
-        } else {
-            None
-        };
-        tx.ops.clear();
-        tx.ops.reserve(ops_count);
-        for _ in 0..ops_count {
-            tx.ops.push(self.op()?);
-        }
+        let rows = self.rows(header & (1 << 12) != 0)?;
+        let allow_arrivals = header & (1 << 13) != 0;
         tx.intents.clear();
         tx.intents.reserve(intents_count);
         for _ in 0..intents_count {
@@ -444,12 +373,11 @@ impl<'a> Reader<'a> {
         for _ in 0..resolutions_count {
             tx.resolutions.push(self.resolution()?);
         }
-        tx.window = window;
+        tx.window = Some(window);
         tx.lines = lines;
-        tx.lines_curve = lines_curve;
         tx.animation = animation;
         tx.cause = cause;
-        Some(())
+        Some((rows, allow_arrivals))
     }
 
     fn input_kind(&mut self) -> Option<UserInputKind> {
@@ -995,7 +923,10 @@ fn apply(id: u64, input: &[u8], output: &mut [u8]) -> bool {
     let Ok(mut state) = kept.lock() else {
         return false;
     };
-    if reader.transaction_into(&mut state.tx).is_none() || !reader.is_empty() {
+    let Some((rows, allow_arrivals)) = reader.transaction_into(&mut state.tx) else {
+        return false;
+    };
+    if !reader.is_empty() || output.len() < 8 || !output.len().is_multiple_of(8) {
         return false;
     }
     let EngineBox {
@@ -1003,9 +934,14 @@ fn apply(id: u64, input: &[u8], output: &mut [u8]) -> bool {
         tx,
         overflow,
     } = &mut *state;
+    let Some(removed) = plan(engine, tx, rows, allow_arrivals) else {
+        return false;
+    };
     let include_lines = tx.lines.is_some();
     let decision = engine.apply(tx, snapshot);
+    tx.ops.clear();
     encode_decision(overflow, engine, &decision, include_lines);
+    overflow.extend(removed.into_iter().map(|key| key.raw() as u64));
     flush_overflow(overflow, output)
 }
 
@@ -1030,9 +966,7 @@ fn handle(id: u64, input: &[u8], output: &mut [u8]) -> bool {
     };
     let decision = state.engine.handle(event, snapshot);
     let EngineBox {
-        engine,
-        tx: _,
-        overflow,
+        engine, overflow, ..
     } = &mut *state;
     encode_decision(overflow, engine, &decision, false);
     flush_overflow(overflow, output)
@@ -1177,24 +1111,6 @@ fn engine_query(id: u64, input: &[u8], output: &mut [u8]) -> bool {
     }
 }
 
-fn map_location(_: u64, input: &[u8], output: &mut [u8]) -> bool {
-    let Some(mut reader) = Reader::new(input) else {
-        return false;
-    };
-    let (Some(location), Some(point), Some(old_height), Some(new_height)) =
-        (reader.location(), reader.i64(), reader.i64(), reader.i64())
-    else {
-        return false;
-    };
-    if !reader.is_empty() {
-        return false;
-    }
-    write_words(
-        output,
-        &[location.map(point, old_height, new_height) as u64],
-    )
-}
-
 loom_bridge::border! {
     answer telegram_chat_position_open = open;
 }
@@ -1204,7 +1120,6 @@ loom_bridge::border! {
     fill telegram_chat_position_handle = handle;
     fill telegram_chat_position_take = take;
     fill telegram_chat_position_engine_query = engine_query;
-    fill telegram_chat_position_map_location = map_location;
 }
 
 #[cfg(test)]
@@ -1269,10 +1184,24 @@ mod tests {
         assert!(take(id, &[], &mut vec![0u8; needed * 8]));
         assert!(!take(id, &[], &mut vec![0u8; needed * 8]));
 
-        assert!(!map_location(0, &bytes(&[99, 0, 0, 0]), &mut out[..8]));
-        assert!(!map_location(0, &bytes(&[0, 0, 0]), &mut out[..8]));
-        assert!(!map_location(0, &bytes(&[0, 0, 0, 0, 0]), &mut out[..8]));
-        assert!(!map_location(0, &bytes(&[0, 0, 0, 0]), &mut out[..16]));
+        let mut row = vec![0, 0, 0, 0, 0, 0, 0, 1, 10, 100, 10, 1 << 40, 99];
+        assert!(!apply(id, &bytes(&row), &mut out));
+        row.pop();
+        assert!(!apply(id, &bytes(&row), &mut out));
+        row.extend([0, 0]);
+        assert!(!apply(id, &bytes(&row), &mut out));
+        row.pop();
+        assert!(!apply(id, &bytes(&row), &mut out[..7]));
+        assert!(!apply(id, &bytes(&row), &mut out[..9]));
+        row[7] = u64::MAX;
+        assert!(!apply(id, &bytes(&row), &mut out));
+        row[7] = 1;
+        row[12] = 2;
+        assert!(!apply(id, &bytes(&row), &mut out));
+        let stale = [0, 0, 0, 0, 1 << 12, 0, 0, 0, 0, 0, 1, 11, 150, 0];
+        assert!(!apply(id, &bytes(&stale), &mut out));
+        assert!(engine_query(id, &bytes(&[1, 10]), &mut out[..16]));
+        assert_eq!(&out[..8], &0u64.to_ne_bytes());
     }
 
     #[test]
@@ -1287,19 +1216,19 @@ mod tests {
             0,
             0,
             1,
-            1 | (1 << 10) | (1 << 11) | (1 << 12),
-            1,
+            1 | (1 << 9) | (1 << 10),
             1,
             0,
-            5,
             2,
             10,
             100,
             10,
+            1 << 40,
             0,
             20,
             120,
             20,
+            1 << 40,
             0,
             1,
             0,
@@ -1314,7 +1243,8 @@ mod tests {
         assert!(words[0] > 0 && (words[0] as usize) < 64);
         assert_eq!(words[1], 2);
 
-        tx.clear();
+        tx[10] = 77;
+        assert!(!apply(id, &bytes(&tx), &mut out[..7]));
         let mut top = vec![0u8; 16];
         assert!(engine_query(id, &bytes(&[1, 20]), &mut top));
         assert_eq!(u64::from_ne_bytes(top[..8].try_into().unwrap()), 1);

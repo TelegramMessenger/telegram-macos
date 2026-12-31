@@ -32,7 +32,7 @@ extension LoomCaptionSpans {
 
     public init(text: String, entities: [MessageTextEntity], fontSize: CGFloat, colors: Colors, associatedMedia: [EngineMedia.Id: EngineRawMedia] = [:],
                 emojiPlayPolicy: LottiePlayPolicy? = nil, link resolve: (MessageTextEntityType, String) -> Any?) {
-        let resolved = resolveFormattedDateEntities(text.normalizedMarkOrder, entities: entities)
+        let resolved = resolveFormattedDateEntities(text.sortedMarks, entities: entities)
         let source = resolved.text as NSString
         let items = concatMessageAttributes(resolved.entities).sorted { $0.range.lowerBound > $1.range.lowerBound }
         var formats: [(range: NSRange, format: Format)] = []

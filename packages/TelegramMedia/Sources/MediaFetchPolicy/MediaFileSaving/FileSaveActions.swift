@@ -56,7 +56,7 @@ public struct MediaExport {
 
     public static func temporaryCopy(path: String, fileName: String) -> String? { EngineMediaBoxContent.temporaryCopy(path: path, fileName: fileName) }
 
-    private var noticeWindow: PlatformWindow {
+    fileprivate var noticeWindow: PlatformWindow {
         Platform.current.application.windowState(window).isOrderedIn ? window : InputDataUIHooks.mainWindow()
     }
 
@@ -194,14 +194,27 @@ public struct MediaExport {
     }
 }
 
-public func downloadToShow(_ file: TelegramMediaFile, from message: EngineRawMessage, context: any AccountContextProtocol, in window: @escaping () -> PlatformWindow?,
+public func downloadToShow(_ file: TelegramMediaFile, from message: EngineRawMessage, context: any AccountContextProtocol, in window: @escaping () -> PlatformWindow?, ended: @escaping () -> Void = {},
                            _ notice: @escaping (_ window: PlatformWindow, _ isLocal: Bool, _ show: @escaping () -> Void) -> Void) {
-    let status = chatMessageFileStatus(context: context, messageId: message.id, file: file) |> take(1) |> deliverOnMainQueue
-    _ = status.startStandalone(next: { status in
-        guard let window = window() else { return }
-        guard status != .Local else { return notice(window, true) { showInFinder(file, account: context.account) } }
-        _ = messageMediaFileInteractiveFetched(context: context, messageId: message.id, messageReference: MessageReference(message), file: file, userInitiated: true).startStandalone()
-        notice(window, false) { context.mainShell?.makeDownloadSearch() }
+    let status = chatMessageFileStatus(context: context, messageId: message.id, file: file) |> deliverOnMainQueue
+    _ = (status |> take(1)).startStandalone(next: { first in
+        guard let window = window() else { return ended() }
+        let export = MediaExport(.message(message: MessageReference(message), media: file), from: context.engine, for: window)
+        if first != .Local {
+            _ = messageMediaFileInteractiveFetched(context: context, messageId: message.id, messageReference: MessageReference(message), file: file, userInitiated: true).startStandalone()
+            notice(window, false) { context.mainShell?.makeDownloadSearch() }
+        }
+        var isLoading = false
+        let loaded = status |> take(until: { status in
+            if case .Fetching = status { isLoading = true }
+            if case .Remote = status { return SignalTakeAction(passthrough: false, complete: isLoading) }
+            return SignalTakeAction(passthrough: status == .Local, complete: status == .Local)
+        })
+        let saved = loaded |> mapToSignal(export.unlessForbidden) |> mapToSignal { _ in copyToDownloads(file, engine: context.engine, saveAnyway: true) |> take(1) }
+        _ = (saved |> deliverOnMainQueue |> afterDisposed(ended)).startStandalone(next: { path in
+            guard path != nil else { return explainUnsavedFile(file, for: export.noticeWindow) }
+            if first == .Local { notice(window, true) { showInFinder(file, account: context.account) } }
+        })
     })
 }
 

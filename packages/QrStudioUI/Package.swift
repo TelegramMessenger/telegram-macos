@@ -54,6 +54,7 @@ package = Package(
             name: "QrStudioUI",
             dependencies: [
                 "QrStudioModel",
+                .product(name: "LoomApp", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),

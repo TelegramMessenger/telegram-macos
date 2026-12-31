@@ -10,6 +10,19 @@ import TelegramUtils
 import HiddenChats
 import ChatHistoryModel
 
+final class ChatListDelivery {
+    private enum State: Equatable {
+        case visible, covered, moving(ChatListQuery)
+    }
+    private let state = ValuePromise<State>(.visible, ignoreRepeated: true)
+    var covered = false { didSet { if covered != oldValue { moving = nil } } }
+    var moving: ChatListQuery? { didSet { state.set(covered ? .covered : moving.map(State.moving) ?? .visible) } }
+
+    func latest<T>(_ input: T, for query: ChatListQuery) -> Signal<T, NoError> {
+        state.get() |> filter { $0 != .covered && $0 != .moving(query) } |> take(1) |> map { _ in input }
+    }
+}
+
 struct ChatListFeed {
     private let context: any AccountContextProtocol
     private let mode: PeerListMode
@@ -109,13 +122,17 @@ struct ChatListFeed {
         }
     }
 
-    func entries(for filters: Signal<FilterData, NoError>, preview: Bool = false) -> Signal<(ListUpdate, [AppearanceWrapperEntry<UIChatListEntry>], ChatListStateProjection), NoError> {
+    func entries(for filters: Signal<FilterData, NoError>, delivery: ChatListDelivery? = nil, preview: Bool = false) -> Signal<(ListUpdate, [AppearanceWrapperEntry<UIChatListEntry>], ChatListStateProjection), NoError> {
         let updates = listUpdates(for: filters)
         let context = self.context
         let mode = self.mode
         let animateGroupNextTransition = self.animateGroupNextTransition
         let shell = ChatListShell()
-        return combineLatest(queue: prepareQueue, updates, rowInputs.get()) |> mapToQueue { value, inputs in
+        let inputs = combineLatest(queue: prepareQueue, updates, rowInputs.get())
+        let changes = delivery.map { delivery in
+            inputs |> mapToSignal { pair in delivery.latest(pair, for: pair.0.1.query) } |> deliverOn(prepareQueue)
+        } ?? inputs
+        return changes |> mapToQueue { value, inputs in
             let (update, filterData, folderUpdates) = value
             let state = inputs.state
             guard preview || filterData.filter == state.filterData.filter else { return .complete() }

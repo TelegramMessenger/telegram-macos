@@ -1,10 +1,7 @@
 import FeatureNavigation
-import AppAnalytics
-import ChatCore
 import TelegramMedia
 import ChatHistoryModel
 import ChatModeTypes
-import Foundation
 import InAppSettings
 import InputDataUI
 import LoomCore
@@ -12,11 +9,9 @@ import LoomTelegramAPI
 import LoomUI
 import SharedMediaRows
 import SwiftSignalKit
-import FoundationUtils; import Colors
 import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
-import TelegramMediaImages
 import TelegramTheme
 import TelegramUtils
 
@@ -139,7 +134,8 @@ final class PeerMediaListSource: PeerMediaScope, LoomPageBackend {
     private func subscribe(update: @escaping (Value) -> Void) -> () -> Void {
         let detach = attach(update)
         let disposables = DisposableSet()
-        if let view, let screen = LoomScreenController.owner(of: view) {
+        let screen = self.screen
+        if let screen {
             screen.analyticsContext = analyticsContext
             screen.analyticsScreen = presentation.analytics
             if tags == .voiceOrInstantVideo {
@@ -174,8 +170,8 @@ final class PeerMediaListSource: PeerMediaScope, LoomPageBackend {
                 return history(state, location: chatLocationInput) |> deliverOnMainQueue
             }
         disposables.add(updates.start(next: { [weak self] in self?.receive($0) }))
-        return { [weak self, weak view] in
-            if let view, let screen = LoomScreenController.owner(of: view), self?.tags == .voiceOrInstantVideo {
+        return { [weak self, weak screen] in
+            if let screen, self?.tags == .voiceOrInstantVideo {
                 screen.onScroll = nil
                 screen.onStateUpdate = nil
             }

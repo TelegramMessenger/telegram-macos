@@ -280,13 +280,13 @@ test "the reel changes all three traits and ends with the crafted gift" {
     expect(reel[count(reel) - 1] == result)
 }
 
-test "craft wait message floors to the original time unit at month boundaries" {
+test "craft wait message changes its unit at the month boundary" {
     handle("crafted", args: [["outcome": "error", "kind": "tooEarly", "value": 59]])
     expectCall("ui.toast", args: ["Crafting from selected gifts will be available in 59 seconds."], count: 1)
     handle("crafted", args: [["outcome": "error", "kind": "tooEarly", "value": 60]])
     expectCall("ui.toast", args: ["Crafting from selected gifts will be available in 1 minute."], count: 1)
     handle("crafted", args: [["outcome": "error", "kind": "tooEarly", "value": 2419199]])
-    expectCall("ui.toast", args: ["Crafting from selected gifts will be available in 3 weeks."], count: 1)
+    expectCall("ui.toast", args: ["Crafting from selected gifts will be available in 27 days."], count: 1)
     handle("crafted", args: [["outcome": "error", "kind": "tooEarly", "value": 2419200]])
     expectCall("ui.toast", args: ["Crafting from selected gifts will be available in 1 month."], count: 1)
 }
@@ -310,4 +310,35 @@ test "craft backdrop names preserve the pattern file id, colors and item center"
     expect(backdropNames(["backdrop": ["center": 255, "edge": 16711680, "pattern": 65535], "symbol": ["id": "9007199254740993"]]).tile == "uniqueGiftBackdrop:ff,ff0000,ffff,9007199254740993,,i,50,0,0")
     expect(backdropNames(["backdrop": ["center": 255, "edge": 16711680, "pattern": 65535]]).face == "uniqueGiftBackdrop:ff,ff0000,ffff,0,,i,90,0,0")
     expect(backdropNames([:]).dust == "")
+}
+
+test "crafting without an answer can be closed after its own 30 seconds and is not asked twice" {
+    tap("craft.button")
+    advance(20000)
+    handle("crafted", args: [["outcome": "error", "kind": "generic"]])
+    tap("craft.button")
+    advance(29999)
+    handle("tick", args: [0.016])
+    tap("craft.close")
+    handle("close")
+    expect(!canClose)
+    expectCall("ui.done", count: 0)
+    advance(1)
+    handle("tick", args: [0.016])
+    expect(canClose && requesting)
+    tap("craft.button")
+    expectCall("ui.info", args: ["Pending"], count: 1)
+    expectCall("gifts.craft", count: 2)
+    tap("craft.close")
+    expectCall("ui.done", count: 1)
+}
+
+test "a craft answered after 30 seconds plays to its end before the window can be closed" {
+    tap("craft.button")
+    advance(30000)
+    handle("crafted", args: [["outcome": "fail"]])
+    handle("tick", args: [0.016])
+    handle("close")
+    expect(!canClose && phase != "idle")
+    expectCall("ui.done", count: 0)
 }

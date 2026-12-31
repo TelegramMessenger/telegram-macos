@@ -12,6 +12,7 @@ import newsSettings
 import time
 import ui
 import "./news.settings.parts.loom"
+import "telegram:refusals"
 
 state settings = ["excludeArchive": false, "filterIds": [], "openAdded": false, "translateTo": nil, "doNotTranslate": []] from newsSettings.state()
 state folders = [] from chats.folders()
@@ -20,6 +21,8 @@ state startedInterests = false
 state interestAttemptsExhausted = false
 state picked = nil
 state saving = nil
+state closing = false
+state attempt = 0
 state mode = -1 from newsSettings.view()
 state hiddenRequest = ["query": "", "offset": "", "attempt": 0]
 state hiddenPage = nil from newsSettings.hiddenChannels(hiddenRequest)
@@ -54,7 +57,8 @@ on key(name) {
 }
 
 on primary() {
-    ui.done(true)
+    if saving == nil { ui.done(true) }
+    else { closing = true }
 }
 
 on toggle(id) {
@@ -103,15 +107,34 @@ on translateTo(codes) {
 on save(key, value) {
     if saving != nil { return }
     saving = ["key": key, "value": value]
+    attempt += 1
+    let asked = attempt
+    after(saveReplyTimeout / 1000) { emit("overdue", asked) }
+    var failure = nil
     try {
         if key == "archive" { await newsSettings.setArchive(!value) }
         else { await newsSettings.setTranslation(value.translateTo, value.doNotTranslate) }
-    } catch err { emit("refused", err) }
+    } catch err { failure = err }
+    if asked != attempt {
+        if failure != nil || saving == nil || saving.key != key || saving.value != value { return }
+        attempt += 1
+    }
     saving = nil
+    if failure == nil {
+        if closing { ui.done(true) }
+    } else if failure != "cancelled" {
+        ui.info(l10n("UnknownError"))
+    }
+    closing = false
 }
 
-on refused(err) {
-    if err != "cancelled" { ui.info(l10n("UnknownError")) }
+on overdue(asked) {
+    if saving != nil && asked == attempt {
+        attempt += 1
+        saving = nil
+        closing = false
+        ui.info(refusal("timeout"))
+    }
 }
 
 FormPage(sections: [

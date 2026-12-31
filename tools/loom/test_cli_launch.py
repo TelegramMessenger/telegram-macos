@@ -14,6 +14,56 @@ import layout_gate as gate
 
 
 class NativeCliLaunchTests(unittest.TestCase):
+    def test_mac_uses_one_desktop_build_for_the_measured_commands_only(self):
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {}, clear=True), patch.object(sys, "platform", "darwin"):
+            build = Path(folder).resolve()
+            def cargo(args):
+                manifest = args[args.index("--manifest-path") + 1]
+                target = args[args.index("--target-dir") + 1]
+                desktop = manifest.parent.name == "gpui"
+                for flag in ("--release", "--locked", "--offline"):
+                    self.assertIn(flag, args)
+                if desktop:
+                    self.assertEqual(args[args.index("--features") + 1], "desktop-tools")
+                    self.assertEqual(args[args.index("--bin") + 1], "loom-tools")
+                name = "loom-tools" if desktop else "loomc"
+                program = target / "release" / (name + (".exe" if os.name == "nt" else ""))
+                program.parent.mkdir(parents=True, exist_ok=True)
+                program.write_bytes(b"fixture")
+                program.chmod(0o755)
+                return compiler.json.dumps(dict(reason="compiler-artifact", manifest_path=str(manifest), executable=str(program))).encode()
+
+            with (patch.object(subprocess, "check_output", side_effect=cargo) as builds,
+                  patch.object(subprocess, "run", return_value=SimpleNamespace(returncode=0)) as run,
+                  patch.object(compiler, "export", side_effect=lambda _, folder, modules: folder.mkdir())):
+                for name in ("check", "docs", "build", "page.loom"):
+                    self.assertEqual(compiler.main("swift", build, "key", name), 0)
+                    self.assertEqual(run.call_args.args[0][0].stem, "loomc")
+                self.assertEqual(builds.call_count, 1)
+                for name in ("test", "tree", "run", "budget", "profile", "validate", "query", "record"):
+                    self.assertEqual(compiler.main("swift", build, "key", name), 0)
+                    command = run.call_args.args[0]
+                    self.assertEqual((command[0].stem, command[1]), ("loom-tools", name))
+                    self.assertEqual(command.count("--profile"), 1)
+                    self.assertEqual(command.count("--repo"), 1)
+                    self.assertEqual(command[command.index("--repo") + 1], Path(compiler.__file__).resolve().parents[2])
+                compiler.main("swift", build, "key", "tree", "--profile", "skin", "--repo", "custom")
+                self.assertEqual(run.call_args.args[0][1:], ["tree", "--profile", "skin", "--repo", "custom"])
+                run.call_args.args[0][0].unlink()
+                with patch.dict(os.environ, LOOM_CLI_NO_BUILD="1"):
+                    self.assertEqual(compiler.main("swift", build, "key", "tree"), 3)
+                    self.assertEqual(compiler.main("swift", build, "key", "check"), 0)
+                self.assertEqual(run.call_args.args[0][0].stem, "loomc")
+                self.assertEqual(builds.call_count, 2)
+
+    def test_mac_desktop_build_failure_never_launches_the_compiler(self):
+        with (tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {}, clear=True),
+              patch.object(sys, "platform", "darwin"), patch.object(subprocess, "run") as run,
+              patch.object(subprocess, "check_output", side_effect=subprocess.CalledProcessError(1, "cargo"))):
+            with self.assertRaisesRegex(SystemExit, "cargo fetch .*Devkit/gpui/Cargo.toml"):
+                compiler.main("swift", folder, "key", "tree", "page.loom")
+            run.assert_not_called()
+
     def test_partial_compiler_cache_is_repaired_even_if_cargo_reuses_its_output(self):
         for host in ("", "x86_64-unknown-linux-gnu"):
             env = {"CARGO_BUILD_TARGET": host} if host else {}
@@ -71,8 +121,11 @@ class NativeCliLaunchTests(unittest.TestCase):
                          (["docs", "--host-prelude", "--repo", "root"], True))
 
     def test_standalone_commands_and_compilation_keep_their_own_options(self):
-        for name in ("new", "diff", "fuzz", "fuzz-run", "fuzz-input", "help", "--help", "-h", "record", "task", "previews"):
-            self.assertEqual(compiler.arguments([name], "root", "modules"), ([name], False))
+        with patch.object(compiler.sys, "platform", "linux"):
+            for name in ("new", "diff", "fuzz", "fuzz-run", "fuzz-input", "help", "--help", "-h", "record", "task", "previews"):
+                self.assertEqual(compiler.arguments([name], "root", "modules"), ([name], False))
+        with patch.object(compiler.sys, "platform", "darwin"):
+            self.assertEqual(compiler.arguments(["record"], "root", "modules"), (["record", "--repo", "root"], True))
         self.assertEqual(compiler.arguments(["page.loom"], "root", "modules"),
                          (["page.loom", "--modules", "modules"], False))
         supplied = ["page.loom", "--host-prelude", "--modules", "custom"]

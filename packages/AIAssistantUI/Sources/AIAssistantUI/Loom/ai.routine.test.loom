@@ -46,9 +46,9 @@ test "the repeat menu keeps a custom interval in order and updates the selector"
     tap("repeat")
     expectCall("ui.menu", count: 1)
     expectCall("ui.menu", args: ["every", [
-        ["title": "Once", "id": 0], ["title": "Every hour", "id": 60], ["title": "Every 90 minutes", "id": 90],
-        ["title": "Every 2 hours", "id": 120], ["title": "Every 6 hours", "id": 360], ["title": "Every 12 hours", "id": 720],
-        ["title": "Every day", "id": 1440], ["title": "Every week", "id": 10080],
+        ["title": "Once", "id": 0, "checked": false], ["title": "Every hour", "id": 60, "checked": false], ["title": "Every 90 minutes", "id": 90, "checked": true],
+        ["title": "Every 2 hours", "id": 120, "checked": false], ["title": "Every 6 hours", "id": 360, "checked": false], ["title": "Every 12 hours", "id": 720, "checked": false],
+        ["title": "Every day", "id": 1440, "checked": false], ["title": "Every week", "id": 10080, "checked": false],
     ]])
     tap("next_run")
     expectCall("ui.pickDate", args: ["nextPicked", 1765861200, "Next Run", "Done", 60], count: 1)
@@ -62,9 +62,9 @@ test "watch intervals keep the minute option and do not duplicate the current ch
     scenario("watch")
     menu("repeat")
     expectCall("ui.menu", args: ["every", [
-        ["title": "Every minute", "id": 1], ["title": "Every 5 minutes", "id": 5], ["title": "Every 15 minutes", "id": 15],
-        ["title": "Every 30 minutes", "id": 30], ["title": "Every hour", "id": 60],
-        ["title": "Every 3 hours", "id": 180], ["title": "Every day", "id": 1440],
+        ["title": "Every minute", "id": 1, "checked": false], ["title": "Every 5 minutes", "id": 5, "checked": false], ["title": "Every 15 minutes", "id": 15, "checked": true],
+        ["title": "Every 30 minutes", "id": 30, "checked": false], ["title": "Every hour", "id": 60, "checked": false],
+        ["title": "Every 3 hours", "id": 180, "checked": false], ["title": "Every day", "id": 1440, "checked": false],
     ]])
     handle("every", args: [1])
     expect(element("repeat").text == "Check Every minute")
@@ -91,7 +91,7 @@ test "a repeat change survives a reply for the earlier schedule" {
 test "the menu, selector and profile use the same localized week labels" {
     scenario("fortnight")
     expect(element("repeat").text == "Wiederholen Alle 2 Wochen")
-    expect(intervalMenu("schedule", everyMinutes)[7] == ["title": "Alle 2 Wochen", "id": 20160])
+    expect(intervalMenu("schedule", everyMinutes)[7] == ["title": "Alle 2 Wochen", "id": 20160, "checked": true])
     expect(routineDescription(["kind": "schedule", "everyMinutes": 20160, "nextRunText": "09:00"]) == "Alle 2 Wochen gegen 09:00")
     handle("every", args: [10080])
     expect(element("repeat").text == "Wiederholen Jede Woche")

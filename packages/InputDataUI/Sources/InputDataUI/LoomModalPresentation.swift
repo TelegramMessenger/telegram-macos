@@ -78,9 +78,9 @@ public extension AccountContextProtocol {
             engine.peers.updateDefaultChannelMemberBannedRights(peerId: peerId, rights: rights) |> castError(Void.self) |> then(missing |> mapToSignal { $0.isDisjoint(with: switched) ? .complete() : .fail(()) })
         }
     }
-    func setRights(_ rights: TelegramChatBannedRights, of members: [EnginePeer.Id], in peerId: EnginePeer.Id) -> Signal<Void, NoError> {
-        let requests = members.map { peerChannelMemberCategoriesContextsManager.updateMemberBannedRights(peerId: peerId, memberId: $0, bannedRights: rights) |> map { _ -> Bool in true } |> then(.single(true)) |> `catch` { _ -> Signal<Bool, NoError> in .single(false) } }
-        let title = translate(key: rights.flags.contains(.banReadMessages) ? "Supergroup.DeleteRestriction.BanUser" : "Supergroup.DeleteRestriction.RestrictUser", [])
+    func setRights(_ members: [EnginePeer.Id: TelegramChatBannedRights], in peerId: EnginePeer.Id) -> Signal<Void, NoError> {
+        let requests = members.map { peerChannelMemberCategoriesContextsManager.updateMemberBannedRights(peerId: peerId, memberId: $0.key, bannedRights: $0.value) |> map { _ -> Bool in true } |> then(.single(true)) |> `catch` { _ -> Signal<Bool, NoError> in .single(false) } }
+        let title = translate(key: members.values.allSatisfy({ $0.flags.contains(.banReadMessages) }) ? "Supergroup.DeleteRestriction.BanUser" : "Supergroup.DeleteRestriction.RestrictUser", [])
         return combineLatest(queue: .mainQueue(), requests) |> map { if $0.contains(false) { LoomAppUI.info(translate(key: "UnknownError", []), title: title, for: self.window) } }
     }
 }
@@ -146,6 +146,11 @@ public extension LoomScreens {
 public enum LoomModals {
     public static var makeContext: (() -> LoomUIContext)?
     public static var skinned: ((Document, String?) -> Document)?
+    public static func readOpening(_ pages: [LoomScreenSource], additional: [LoomScreenSource], prepare: (Document) -> Void) {
+        let menus = ["ui.menu", "ui.menu.motion", "ui.modal.footer"].map { LoomScreenSource.bundled(id: $0, bundle: .module) }
+        if let document { prepare(document) }
+        LoomScreenSource.readOpening(pages + menus, additional: additional, prepare: prepare)
+    }
     private static let document = LoomScreenSource.ownBinary(id: "modal.chrome", bundle: .module).flatMap { try? Document(data: $0, limits: .bundled) }
     #if DEBUG
     private static var liveDocument: Document?

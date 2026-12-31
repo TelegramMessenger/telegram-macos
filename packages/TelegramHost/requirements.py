@@ -105,7 +105,9 @@ def swift_linker_problem():
                        "--cache-path", probe / ".cache", "--config-path", probe / ".config",
                        "--security-path", probe / ".security", "--jobs", "1",
                        "--configuration", "release", "-Xswiftc", "-use-ld=lld"]
-            result = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+            result = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
+    except subprocess.TimeoutExpired:
+        return "Swift linker check timed out after 120 seconds: check the Swift toolchain and linker"
     except OSError as error:
         return f"Swift linker check could not run: {error}"
     if result.returncode:

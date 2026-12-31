@@ -21,21 +21,9 @@ fn deflate(flags: u64, input: &[u8]) -> LoomBridgeAnswer {
     })
 }
 
-fn code_lengths(limit: u64, input: &[u8]) -> LoomBridgeAnswer {
-    bytes(|| {
-        let (words, tail) = input.as_chunks::<4>();
-        if !tail.is_empty() || words.len() > 286 {
-            return None;
-        }
-        let frequencies: Vec<_> = words.iter().copied().map(u32::from_le_bytes).collect();
-        telegram_png_writer::code_lengths(&frequencies, usize::try_from(limit).ok()?)
-    })
-}
-
 loom_bridge::border! {
     answer telegram_png_encode = encode;
     answer telegram_deflate = deflate;
-    answer telegram_deflate_code_lengths = code_lengths;
 }
 
 #[cfg(test)]
@@ -59,11 +47,5 @@ mod tests {
     #[test]
     fn rejects_invalid_deflate_arguments() {
         assert!(!is_done(deflate(4, &[])));
-        assert!(!is_done(code_lengths(7, &[1, 2, 3])));
-        assert!(!is_done(code_lengths(7, &[0; 287 * 4])));
-        assert!(!is_done(code_lengths(7, &[0; 8])));
-        assert!(!is_done(code_lengths(1, &[1; 12])));
-        assert!(!is_done(code_lengths(16, &[1; 8])));
-        assert!(!is_done(code_lengths(15, &[255; 8])));
     }
 }

@@ -2,21 +2,34 @@ import Foundation
 import RichTextEditorCore
 
 @available(macOS 12, *)
-protocol CaptionedMediaBlock: CanvasBlock {
-    var caption: BlockLayout { get }
-    var mediaAreaHeight: CGFloat { get }
-    var layoutWidth: CGFloat { get set }
-    static var measuredCaptionLineHeight: CGFloat? { get set }
-}
+class CaptionedMediaBlock: CanvasBlock {
+    static let verticalInset: CGFloat = 8
+    static let captionGap: CGFloat = 4
+    private static var measuredCaptionLineHeight: CGFloat?
 
-@available(macOS 12, *)
-extension CaptionedMediaBlock {
-    static var verticalInset: CGFloat { 8 }
-    static var captionGap: CGFloat { 4 }
+    let id: BlockID
+    let caption: BlockLayout
+    let mapper: AttributedStringMapper
+    var frame: CGRect = .zero
+    var nodeStart: Int = 0
+    var layoutWidth: CGFloat
+    var hostHeight: CGFloat?
+    var contentMargin: CGFloat = CanvasMetrics.pageMargin
 
-    static func makeCaptionLayout(id: BlockID, runs: [TextRun], mapper: AttributedStringMapper, width: CGFloat) -> BlockLayout {
+    init(id: BlockID, caption runs: [TextRun], mapper: AttributedStringMapper, width: CGFloat) {
         let paragraph = ParagraphBlock(id: id, style: .caption, paragraph: ParagraphAttributes(alignment: .left), runs: runs)
-        return BlockLayout(attributedString: mapper.attributedString(for: paragraph), width: max(width, 1))
+        caption = BlockLayout(attributedString: mapper.attributedString(for: paragraph), width: max(width, 1))
+        self.id = id
+        self.mapper = mapper
+        layoutWidth = max(width, 1)
+    }
+
+    var mediaAreaHeight: CGFloat { 0 }
+
+    func updateHostHeight(_ height: CGFloat) -> Bool {
+        if let hostHeight, abs(hostHeight - height) <= 0.5 { return false }
+        hostHeight = height
+        return true
     }
 
     private func captionLineHeight() -> CGFloat {
@@ -28,7 +41,6 @@ extension CaptionedMediaBlock {
     }
 
     var textLayout: BlockLayout { caption }
-    var textLength: Int { caption.length }
     var nodeSize: Int { caption.length + 5 }
     var textStart: Int { nodeStart + 2 }
 
@@ -53,6 +65,7 @@ extension CaptionedMediaBlock {
     }
 
     func currentBlock() -> Block { .paragraph(ParagraphBlock(id: id, runs: [])) }
+    func currentModelBlock() -> CanvasModelBlock { .core(currentBlock()) }
 
     func leafRegions() -> [LeafTextRegion] {
         [LeafTextRegion(layout: caption, globalStart: textStart, length: caption.length,

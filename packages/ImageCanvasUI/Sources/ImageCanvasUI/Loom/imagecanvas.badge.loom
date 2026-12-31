@@ -79,6 +79,8 @@ func wrapped(value, lines) = count(lines) < 2 ? [value] : [lines[0].text, steer(
 
 func flattened(value) = join(splitWhitespace(replace(value, fromCodepoints([8203]), " ")), " ")
 
+func cardDark(plan, style) = plan.previewDark == nil ? style == "black" : plan.previewDark
+
 func cardLines(source, size, weight, accent, width, limit) {
     let value = flattened(source)
     let font = ["size": size, "weight": weight]
@@ -111,11 +113,14 @@ on weather(temperature, emoji, colored, reference) { plan = weatherPlan(temperat
 on location(name, length, flag, reference) { plan = locationPlan(name, length, flag, reference) }
 on link(name, length, reference) { plan = [...locationPlan(name, length, nil, reference), "link": true] }
 on card(label, page, picture, reference) { plan = cardPlan(label, page, picture, reference) }
+on preview(label, page, picture, width, dark) {
+    plan = [...cardPlan(label, page, picture, [width * 1080 / 620, width * 1920 / 620]), "previewDark": dark]
+}
 
 if plan != nil {
     ZStack {
         if plan.lines != nil {
-            CanvasLinkCard(plan: plan, fill: style == "black" ? "#1c2630" : "#ffffff", accent: style == "black" ? "#63d1ff" : "#0a85ff", ink: style == "black" ? "#ffffff" : "#222222", image: image).id("card")
+            CanvasLinkCard(plan: plan, fill: cardDark(plan, style) ? "#1c2630" : "#ffffff", accent: cardDark(plan, style) ? "#63d1ff" : "#0a85ff", ink: cardDark(plan, style) ? "#ffffff" : "#222222", image: image).id("card")
         } else {
             CanvasBadge(plan: plan, fill: badgeFill(), ink: badgeInk(), image: image, tints: plan.emoji == nil ? iconTints() : []).id("badge")
         }

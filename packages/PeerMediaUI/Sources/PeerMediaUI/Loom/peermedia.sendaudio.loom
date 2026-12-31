@@ -87,13 +87,15 @@ on loadMore(id) {
         messages.loadAudio(source, searching())
     }
 }
+async func confirmMusicDiscard() {
+    let discard = await ui.confirm(l10n("ChatList.Filter.Discard.Header"), l10n("ChatList.Filter.Discard.Text"), l10n("ChatList.Filter.Discard.OK"))
+    if !discard && comment != "" { ui.focus("caption") }
+    return discard
+}
 on dismiss(result) {
     if hasDraft() {
-        let discard = await ui.confirm(l10n("ChatList.Filter.Discard.Header"), l10n("ChatList.Filter.Discard.Text"), l10n("ChatList.Filter.Discard.OK"))
-        if !discard {
-            if comment != "" { ui.focus("caption") }
-            return
-        }
+        let discard = await confirmMusicDiscard()
+        if !discard { return }
     }
     ui.done(result)
 }
@@ -115,8 +117,13 @@ on toggleMusic(id) {
         ui.toast(l10n("GlobalSearch.Empty.Title.LimitReached"))
         return
     }
+    let next = toggled(picks, same ?? id)
+    if count(next) == 0 && trim(comment) != "" {
+        let discard = await confirmMusicDiscard()
+        if !discard { return }
+    }
     if same == nil { pickedTracks = pickedTracks + [track] }
-    picks = toggled(picks, same ?? id)
+    picks = next
     if count(picks) == 0 {
         comment = ""
         if focusedField == "caption" { ui.focus("search") }
@@ -129,7 +136,7 @@ on submitMusic(silent) {
     if count(picks) > 0 {
         let extra = captionExcess()
         if extra > 0 {
-            ui.info(counts.grouped(l10n("Chat.Input.Error.MessageTooLong_other", extra), extra))
+            ui.info(counts.grouped(l10nPlural("Chat.Input.Error.MessageTooLong", extra), extra))
         } else {
             ui.publish(["tracks": picks, "caption": trim(comment), "silent": silent])
         }
@@ -329,7 +336,7 @@ ZStack {
     } else {
         if empty() {
             VStack(spacing: 8, alignment: .center) {
-                Media("lottie:duck_empty").frame(width: 100, height: 100).accessibility(role: "none").id("empty")
+                Media("frames:app.duck_empty:loop").frame(width: 100, height: 100).accessibility(role: "none").id("empty")
                 if searching() {
                     SearchEmptyWords(query: query).id("empty_label")
                 } else {

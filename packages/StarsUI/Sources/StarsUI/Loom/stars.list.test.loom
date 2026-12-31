@@ -153,3 +153,10 @@ test "a commission in the history has the decimal mark of the region" {
     expect(transactionDescription(["commissionPermille": 25], false) == formatNumber(2.5) + "% commission")
     expect(transactionDescription(["commissionPermille": 200], false) == "20% commission")
 }
+
+test "a balance with a part of a Star is written like in Settings" {
+    scenario("half")
+    expect(element("balance-amount").text == "0.50")
+    set(data: ["source": "buy", "currency": "stars", "balance": 1234, "options": []])
+    expect(contains(element("header-balance").text, "1,234.50"))
+}

@@ -4,6 +4,14 @@ import XCTest
 @testable import ChatModeTypes
 
 final class ChatListTextTests: XCTestCase {
+    func testTopicIconDoesNotReplaceAnIdenticalAuthorName() {
+        MessageTextTestFixtures.applyStrings([.string(key: "Chat.Service.Group.TopicEdited.Icon", value: "%1$@ 👋 %2$@ / %2$@")])
+        defer { MessageTextTestFixtures.applyStrings([]) }
+        let preview = forumTopicServiceText(.topicEdited(components: [.iconFileId(7)]), authorName: "~~7~~", authoredByAccount: false)
+        XCTAssertEqual(preview.text, "~~7~~ 👋 ~~7~~ / ~~7~~")
+        XCTAssertEqual(preview.entities, [.init(range: 9..<14, type: .CustomEmoji(stickerPack: nil, fileId: 7))])
+    }
+
     func testMediaLabelIsTheTextBeforeTheCaption() {
         XCTAssertEqual(chatListMediaLabelLength("Photo", caption: ""), 5)
         XCTAssertEqual(chatListMediaLabelLength("GIF, a\u{1F3B2}b", caption: "a\u{1F3B2}b"), 5)
@@ -174,6 +182,31 @@ final class ChatListTextTests: XCTestCase {
         XCTAssertEqual(prefix.text, "a" + String(repeating: "\u{301}", count: 4) + "b🤡" + String(repeating: "c", count: 397))
         XCTAssertEqual(prefix.marks, [.init(location: 0, length: 405, style: .italic),
                                      .init(location: 6, length: 2, style: emoji)])
+    }
+
+    func testPreviewPrefixDropsLooseMarksInAnyText() {
+        func units(_ text: String) -> [UInt16] {
+            Array(ChatListPreviewText(text).previewPrefix(lines: 1).text.utf16)
+        }
+        XCTAssertEqual(units("\n\u{300}\u{200D}a"), [0x0A, 0x200D, 0x61])
+        XCTAssertEqual(units("\u{300}\u{94D}\u{200D}🏽"), [0x200D, 0xD83C, 0xDFFD])
+        let pieces = ["\n", "\u{1}", " ", "a", "\u{300}", "\u{33D}", "\u{200D}", "👍", "🏽", "\u{FE0F}", "\u{20E3}", "क", "\u{94D}", "\r\n", "🇫"]
+        for _ in 0 ..< 3_000 {
+            let text = (0 ..< 8).map { _ in pieces.randomElement() ?? "" }.joined()
+            let source = Array(text.utf16)
+            let (end, removals) = text.previewCut(lines: 1, emojis: [])
+            XCTAssertTrue(zip(removals, removals.dropFirst()).allSatisfy { NSMaxRange($0) <= $1.location }, "\(removals)")
+            XCTAssertEqual(units(text), (0 ..< end).filter { unit in !removals.contains { $0.contains(unit) } }.map { source[$0] }, "\(source)")
+        }
+    }
+
+    func testLongRunsOfMarksAreSortedAndOtherTextStays() {
+        let high = String(repeating: "\u{301}", count: 40)
+        let low = String(repeating: "\u{323}", count: 40)
+        XCTAssertEqual(Array("x\(high)\(low)z".sortedMarks.unicodeScalars), Array("x\(low)\(high)z".unicodeScalars))
+        for text in ["", "plain", "Привет, 你好 👩🏽‍💻", "e\u{301}\u{323}", "x\(low)\(high)z"] {
+            XCTAssertEqual(Array(text.sortedMarks.utf16), Array(text.utf16))
+        }
     }
 
     func testDeletingAnyPartOfACustomEmojiDropsItsMark() {

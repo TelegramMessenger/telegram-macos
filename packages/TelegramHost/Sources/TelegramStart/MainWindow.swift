@@ -48,7 +48,7 @@ final class MainWindow {
         BrowserStateContext.focus([context.account.id])
         appearance.applyTheme()
         title.set(mainWindowTitle(context).start(next: { [weak window] in window?.setTitle($0) }))
-        DispatchQueue.main.async { shell.preloadNews() }
+        DispatchQueue.main.async { shell.prepareControllers() }
     }
 
     func showEmptyPage(isPrivate: Bool) {

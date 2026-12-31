@@ -13,20 +13,24 @@ let hasPages = !portableOnly || !engine.isEmpty
 let values: [Target.Dependency] = [
     .product(name: "InstantPageCore", package: "InstantPageRendering"),
     .product(name: "LockdownMode", package: "LockdownMode"),
-    .product(name: "LoomCore", package: "Loom"),
 ] + (portableOnly ? [
     .product(name: "TelegramCore", package: "TelegramEngine"),
     .product(name: "TelegramMediaResources", package: "TelegramMediaResources"),
 ] : [.product(name: "SharedCore", package: "SharedCore")])
 let document: [Target] = portableOnly && engine.isEmpty ? [] : [
-    .target(name: "InstantPageDocument", dependencies: values + [.product(name: "MessageTypes", package: "ChatModeTypes")]),
-    .testTarget(name: "InstantPageDocumentTests", dependencies: ["InstantPageDocument"] + values),
+    .target(name: "InstantPageDocument", dependencies: values + [
+        .product(name: "LoomCore", package: "Loom"),
+        .product(name: "MessageTypes", package: "ChatModeTypes"),
+        .product(name: "TelegramRust", package: "TelegramRust"),
+    ]),
+    .testTarget(name: "InstantPageDocumentTests", dependencies: ["InstantPageDocument", .product(name: "LoomApp", package: "Loom")] + values),
 ]
 
 let documentPackages: [Package.Dependency] = document.isEmpty ? [] : [
     .package(name: "InstantPageRendering", path: "../InstantPageRendering"),
     .package(name: "LockdownMode", path: "../LockdownMode"),
     .package(name: "Loom", path: "../Loom"),
+    .package(name: "TelegramRust", path: "../TelegramRust"),
 ]
 let systemPackages: [Package.Dependency] = !portableOnly ? [.package(name: "PlatformMac", path: "../PlatformMac")] : engine.isEmpty ? [] : [
     .package(name: "TelegramEngine", path: engine),
@@ -37,6 +41,7 @@ let pagePackages: [Package.Dependency] = !hasPages ? [] : ["SharedCore", "Platfo
 let noTargets: [Target] = []
 let pageUses: [Target.Dependency] = [
     "InstantPageDocument", "InstantPageState",
+    .product(name: "LoomApp", package: "Loom"),
     .product(name: "LoomCore", package: "Loom"),
     .product(name: "LoomUI", package: "Loom"),
     .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
@@ -53,7 +58,7 @@ let testUses: [Target.Dependency] = [
     .product(name: "LoomCore", package: "Loom"),
     .product(name: "LoomUI", package: "Loom"),
     .product(name: "SharedCore", package: "SharedCore"), .product(name: "UITestSupport", package: "TelegramUtils"),
-] + ["PlatformServices", "InputDataUI", "LoomTelegram", "LockdownMode", "InstantPageRendering", "TelegramContext", "ChatModeTypes", "TelegramMedia"].map { .product(name: $0, package: $0) } + (portableOnly ? [.product(name: "LoomSignalBridge", package: "SharedCore")] : [.product(name: "PlatformMac", package: "PlatformMac")])
+] + ["PlatformServices", "InputDataUI", "LoomTelegram", "LockdownMode", "InstantPageRendering", "TelegramContext", "TelegramMedia"].map { .product(name: $0, package: $0) } + (portableOnly ? [.product(name: "LoomSignalBridge", package: "SharedCore")] : [.product(name: "PlatformMac", package: "PlatformMac")])
 let package = Package(
     name: "InstantPageUI",
     platforms: [.macOS(.v10_13)],

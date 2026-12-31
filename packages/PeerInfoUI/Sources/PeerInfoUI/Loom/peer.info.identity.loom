@@ -49,11 +49,10 @@ func identityNameSize(t) = t.nameSize ?? identityHugeFont
 
 func identityTitleSize(t, progress) = identityNameSize(t) + ((t.pinnedSize ?? identityTitleFont) - identityNameSize(t)) * progress
 
-func identityTitleWidth(d, size) = max(1, min(ceil(d.inlineNameW),
-    floor((d.availableWidth ?? 1000000000) - identityBadgeWidth(d.facts, size / identityNameSize(d.text)))))
+func identityTitleRoom(d, size) = max(1, floor((d.availableWidth ?? 1000000000) - identityBadgeWidth(d.facts, size / identityNameSize(d.text))))
 
 func identityTitleStyle(d, progress, pinned) = !d.hasName || progress <= 0 ? nil
-    : ["size": identityTitleSize(d.text, progress), "width": identityTitleWidth(d, identityTitleSize(d.text, progress)),
+    : ["size": identityTitleSize(d.text, progress), "width": identityTitleRoom(d, identityTitleSize(d.text, progress)),
        "color": pinned ? (d.colored ? (d.text.pinnedInk ?? "white") : "text") : nil]
 
 func identityStatusColor(pinned, colored, ink) = pinned ? (colored ? (ink ?? "text") : "secondary") : nil
@@ -205,7 +204,7 @@ func identityRecord(d, m, centers, inlineTop, inlineStatusH, navTitleH, placemen
     return [
         "top": placement.pinned ? placement.top - inlineTop : d.top, "cx": d.cx, "nameY": centers.name, "statusY": centers.status,
         "scale": d.scale, "inlineNameW": d.inlineNameW, "inlineNameH": d.inlineNameH, "inlineStatusH": inlineStatusH,
-        "navY": d.nav.y ?? 0, "navH": d.nav.h ?? 0, "navTitleH": navTitleH,
+        "navY": d.nav.y ?? 0, "navH": d.nav.h ?? 0, "navTitleH": navTitleH, "titleX": d.titleX,
         "hugeFont": identityNameSize(d.text), "titleFont": d.text.pinnedSize ?? identityTitleFont,
         "leftW": left.w ?? 0, "leftH": left.h ?? 0, "rightW": right.w ?? 0, "rightH": right.h ?? 0,
         "rightArt": identityRightArt(f), "left": identityLeft(f), "right": identityRight(f),
@@ -235,7 +234,7 @@ func identityPlaceStep(memory, d) {
     return ["memory": m, "result": [
         "record": identityRecord(d, m, centers, inlineTop, inlineStatusH, navTitleH, placement, show, name, style.key == nil ? nil : style.content),
         "pinned": placement.pinned, "backdrop": d.nav == nil ? nil : placement.backdrop,
-        "title": title,
+        "title": title == nil ? nil : [...title, "width": min(title.width, ceil(max(d.inlineNameW, name.w ?? 0)))],
         "status": style.key == nil ? nil : ["key": style.key, "source": style.kind, "color": style.color],
         "slideKey": m.slide.oldKey, "fadeKey": m.fade.oldKey, "capture": step.capture,
     ]]

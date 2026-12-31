@@ -13,28 +13,21 @@ import TelegramCore
 import TelegramTheme
 
 func connectPeerMedia() {
-    PeerMediaUIHooks.makeChatRowsHost = { PeerMediaChatRowsHostAdapter(context: $0, chatLocation: $1, mode: $2, isPeerSavedMessages: $3, origin: $4) }
+    PeerMediaUIHooks.makeChatRowsHost = { PeerMediaChatRowsHostAdapter(context: $0, chatLocation: $1, mode: $2, isPeerSavedMessages: $3, origin: $4, profile: $5) }
 }
 
-private final class PeerMediaChatRowsHostAdapter: PeerMediaChatRowsHost {
-    private let context: any AccountContextProtocol
-    private let interaction: ChatInteraction
+final class PeerMediaChatRowsHostAdapter: PeerMediaChatRowsHost {
+    let interaction: ChatInteraction
     private let rows: LoomChatRows
     private var endSelecting: (() -> Void)?
 
-    init(context: any AccountContextProtocol, chatLocation: ChatLocation, mode: ChatMode, isPeerSavedMessages: Bool, origin: AnalyticsContext) {
-        self.context = context
-        let interaction = ChatInteraction(chatLocation: chatLocation, context: context, mode: mode, isPeerSavedMessages: isPeerSavedMessages)
+    init(context: any AccountContextProtocol, chatLocation: ChatLocation, mode: ChatMode, isPeerSavedMessages: Bool, origin: AnalyticsContext, profile: ChatInteraction) {
+        let interaction = ChatInteraction(chatLocation: chatLocation, context: context, mode: mode, disableSelectAbility: true, isPeerSavedMessages: isPeerSavedMessages)
         interaction.inheritedAnalyticsContext = origin
-        let openInfo: (EnginePeer.Id, Bool, EngineMessage.Id?, ChatInitialAction?, AnalyticsContext) -> Void = { peerId, toChat, postId, action, analyticsContext in
-            if toChat {
-                context.openChat(.peer(peerId), focus: .init(messageId: postId), action: action, additional: true, analyticsContext: analyticsContext)
-            } else {
-                ChatUIHooks.pushPeerInfoObserved(nil, context, peerId, nil, nil, nil, nil, analyticsContext: analyticsContext)
-            }
-        }
-        interaction.openInfoWithAnalytics = openInfo
-        interaction.openInfo = { id, toChat, postId, action in openInfo(id, toChat, postId, action, Analytics.shared.unresolvedContext()) }
+        interaction.openInfoWithAnalytics = profile.openInfoWithAnalytics
+        interaction.openInfo = profile.openInfo
+        interaction.deleteMessages = profile.deleteMessages
+        interaction.forwardMessages = profile.forwardMessages
         interaction.focusMessageId = { _, target, _ in
             let targetOrigin = origin.restricting(peerId: target.messageId.peerId)
             let presentation = targetOrigin.beginPresentation()
@@ -47,7 +40,7 @@ private final class PeerMediaChatRowsHostAdapter: PeerMediaChatRowsHost {
         self.rows = LoomChatRows(interaction: interaction)
     }
 
-    var configuration: LoomScreenConfiguration? { rows.configuration }
+    var configuration: LoomScreenConfiguration { rows.configuration }
 
     var referencePresentation: TelegramPresentationTheme? {
         get { rows.referencePresentation }

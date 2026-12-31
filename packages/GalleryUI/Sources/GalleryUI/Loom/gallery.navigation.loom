@@ -1,9 +1,24 @@
+import text
+import "./gallery.geometry.loom"
+
 meta background = "clear"
 meta acceptsFocus = false
 meta structuralAnimation = 0
 
-state arrows = ["prev": false, "next": false, "showPrev": false, "showNext": false, "animated": false, "prevWidth": 0, "prevHeight": 0, "nextWidth": 0, "nextHeight": 0]
+state arrows = ["prev": false, "next": false, "showPrev": false, "showNext": false, "animated": false]
 state controls = nil
+state controlsHeight = nil
+state publicPhoto = nil
+state sponsored = nil
+state media = nil
+state live = false
+state playing = false
+state zoomed = false
+state press = nil
+state holdTimer = nil
+
+func titleSpans() = (sponsored ?? "") == "" ? [] : [["text": sponsored, "size": 13, "weight": "medium", "color": "#ffffff"]]
+func titleSize() = text.measure(titleSpans(), ["size": 13, "weight": "medium", "rendered": true], nil, 1)
 
 func showArrows(prev, next, showPrev, showNext, animated) {
     if prev != arrows.prev || next != arrows.next || showPrev != arrows.showPrev || showNext != arrows.showNext {
@@ -11,8 +26,38 @@ func showArrows(prev, next, showPrev, showNext, animated) {
     }
 }
 
-on imageSizes(prevWidth, prevHeight, nextWidth, nextHeight) {
-    arrows = [...arrows, "prevWidth": prevWidth, "prevHeight": prevHeight, "nextWidth": nextWidth, "nextHeight": nextHeight]
+on overlays(value) {
+    controlsHeight = value.controls
+    publicPhoto = value.publicPhoto
+    sponsored = value.sponsored
+    live = value.media != nil
+    if live { media = value.media }
+}
+func endPress() {
+    holdTimer.cancel()
+    press = nil
+}
+
+on pressed(x, y, width, photo) {
+    endPress()
+    if live && x > 80 && x < width - 80 {
+        press = ["x": x, "y": y]
+        holdTimer = after(0.3) {
+            press = nil
+            if live { emit("hold", photo) }
+        }
+    }
+}
+on dragged(x, y) {
+    if press != nil && (abs(press.x - x) >= 10 || abs(press.y - y) >= 10) { endPress() }
+}
+on released() { endPress() }
+on playback(value) { playing = value }
+on zoom(value) { zoomed = value }
+on leave() {
+    publicPhoto = nil
+    sponsored = nil
+    live = false
 }
 on pointer(x, width, prev, next, animated) { showArrows(prev, next, prev && x <= 80, next && x >= width - 80, animated) }
 on availability(prev, next) { showArrows(prev, next, prev && arrows.showPrev, next && arrows.showNext, false) }
@@ -23,7 +68,7 @@ ZStack(alignment: .topTrailing) {
     HStack(spacing: 0, alignment: .top) {
         ZStack {
             if arrows.prev {
-                Icon(name: "galleryNavigation:prev").frame(width: arrows.prevWidth, height: arrows.prevHeight)
+                Icon(name: "theme:Icon_GalleryPrev:white").frame(width: 60, height: 60)
                     .opacity(arrows.showPrev ? 1 : 0)
                     .animation(duration: arrows.animated ? 0.25 : 0, curve: "cubic-bezier(0.25, 0.1, 0.25, 1)")
                     .id("navigationPrevImage")
@@ -37,7 +82,7 @@ ZStack(alignment: .topTrailing) {
         Spacer()
         ZStack {
             if arrows.next {
-                Icon(name: "galleryNavigation:next").frame(width: arrows.nextWidth, height: arrows.nextHeight)
+                Icon(name: "theme:Icon_GalleryNext:white").frame(width: 60, height: 60)
                     .opacity(arrows.showNext ? 1 : 0)
                     .animation(duration: arrows.animated ? 0.25 : 0, curve: "cubic-bezier(0.25, 0.1, 0.25, 1)")
                     .id("navigationNextImage")
@@ -51,6 +96,82 @@ ZStack(alignment: .topTrailing) {
     }
     .fillWidth().fillHeight()
     .id("navigation")
+    ZStack(alignment: .bottom) {
+        if publicPhoto != nil {
+            ZStack {
+                MediaPlate(kind: "strong", radius: 15) {
+                    HStack(spacing: 0, alignment: .center) {
+                        Avatar(image: publicPhoto, size: 20).margin(leading: 5)
+                            .accessibility("", role: "none")
+                            .id("publicPhotoAvatar")
+                        Label(text: l10n("Gallery.PublicPhoto"), role: "text", tone: "onColor")
+                            .lineLimit(1).margin(leading: 10, trailing: 15)
+                            .accessibility("", role: "none")
+                            .id("publicPhotoTitle")
+                    }
+                    .frame(height: 30)
+                    .pixelCenter("round")
+                }
+                .pressScale(1.03)
+                .pressOpacity(1)
+                .onTap { emit("publicPhoto") }
+                .keyframes(opacity: [0, 1], duration: 0.2, curve: "easeOut")
+                .accessibility(l10n("Gallery.PublicPhoto"), role: "button")
+                .id("publicPhotoBadge")
+            }
+            .margin(bottom: galleryOverlayPositions(controlsHeight, 30).badge)
+            .transition("|fade").animation(duration: 0.2, curve: "easeOut")
+        }
+        if (sponsored ?? "") != "" {
+            ZStack {
+                MediaPlate(fill: "grayBackground", radius: 10, continuous: true) {
+                    MeasuredText(spans: titleSpans())
+                        .frame(width: titleSize()[0], height: titleSize()[1])
+                        .margin(leading: round((300 - min(300, titleSize()[0])) / 2), top: floor((40 - titleSize()[1]) / 2))
+                        .accessibility("", role: "none")
+                        .id("sponsoredTitle")
+                }
+                .frame(width: 300, height: 40)
+                .clip()
+                .pressScale(1.03)
+                .pressOpacity(1)
+                .tapOnPress()
+                .onTap { emit("sponsored") }
+                .accessibility(sponsored, role: "button")
+                .id("sponsoredButton")
+            }
+            .margin(bottom: galleryOverlayPositions(controlsHeight, nil).sponsored)
+            .transition("|fade").animation(duration: 0.2, curve: "easeOut")
+        }
+    }
+    .fillWidth().fillHeight()
+    .pixelCenter("round")
+    ZStack(alignment: .bottomLeading) {
+        ZStack {
+            if live {
+                ZStack {
+                    GalleryLivePhotoPlate {
+                        Icon(name: playing ? "theme:Icon_GalleryLivePhotoPlaying:white" : "theme:Icon_GalleryLivePhotoPlay:white", size: 16)
+                            .margin(leading: 8, trailing: 4)
+                            .id("livePhotoIcon")
+                        Label(text: l10n("Gallery.PageController.Live"), role: .callout, tone: .onColor)
+                            .lineLimit(1).padding(trailing: 11)
+                            .id("livePhotoTitle")
+                    }
+                    .pressScale(1.03)
+                    .pressOpacity(1)
+                    .onTap { emit("livePhoto") }
+                    .keyframes(opacity: [0, 1], duration: 0.25, curve: "easeOut")
+                    .accessibility(l10n("Gallery.PageController.Live"), role: "button", value: l10n(playing ? "VoiceOver.Common.On" : "VoiceOver.Common.Off"))
+                    .hidden(zoomed)
+                    .id("livePhotoBadge")
+                }
+                .transition("|fade").animation(duration: 0.2, curve: "easeOut")
+            }
+        }
+        .margin(leading: (media.x ?? 0) + 16, bottom: (media.y ?? 0) + (media.h ?? 0) - 40)
+    }
+    .fillWidth().fillHeight()
     GalleryCloseButton()
         .opacity(controls.opacity ?? 0)
         .animation(duration: controls.duration ?? 0, curve: "easeInOut")

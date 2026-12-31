@@ -1,6 +1,7 @@
 title "Communities.NewCommunity"
 meta presentation = "modal"
 meta button = "Communities.Create"
+meta buttonState = "button"
 meta closeButton = true
 meta width = 360
 meta height = 400
@@ -13,6 +14,8 @@ import typedName from "telegram:typedName"
 import "./feature.shared.loom"
 import peers
 import ui
+import time
+import "telegram:refusals"
 
 state peerId = ""
 state chats = [] from peers.get([peerId])
@@ -20,6 +23,7 @@ state memberCount = nil from peers.memberCount(peerId)
 state title = ""
 state visible = true
 state phase = "idle"
+state button = ["loading": false]
 state unsaved = false from ui.unsaved(hasDraft())
 
 func hasDraft() = phase != "finished" && (!visible || trim(title) != "")
@@ -39,12 +43,20 @@ on primary() {
             ui.shake("title")
         } else {
             phase = "creating"
+            button = ["loading": true]
             try {
-                await peers.createCommunity(peerId, name, visible)
-                phase = "finished"
-                ui.done()
+                let late = await race(peers.createCommunity(peerId, name, visible), time.sleep(saveReplyTimeout))
+                if late == true {
+                    phase = "idle"
+                    button = ["loading": false]
+                    ui.info(refusal("timeout"))
+                } else {
+                    phase = "finished"
+                    ui.done()
+                }
             } catch error {
                 phase = "idle"
+                button = ["loading": false]
                 ui.info(l10n(error == "adminRequired" ? "Communities.AdminRequired" : "Communities.SomethingWentWrong"))
             }
         }
@@ -54,10 +66,13 @@ on primary() {
 func memberStatus() = (memberCount ?? 0) > 0 ? counts.grouped(l10n("Communities.Members_other", memberCount), memberCount) : ""
 
 FormPage(sections: [
-    ["gap": sectionGap, "rows": [["kind": "input", "id": "title", "value": $title, "placeholder": l10n("Communities.CommunityName"), "limit": typedName.titleLimit()]]],
+    ["gap": sectionGap, "rows": [["kind": "title", "id": "title"]]],
     ["id": "chat", "hidden": count(chats) == 0],
     ["id": "visibility", "header": l10n("Communities.ChatVisibility"), "footer": l10n("Communities.CantChangeLater")]
 ]) {
+    slot row(r) {
+        InputRow(text: $title, id: "title", placeholder: l10n("Communities.CommunityName"), limit: typedName.titleLimit(), disabled: phase != "idle")
+    }
     slot section(s) {
         if s.id == "chat" {
             Card { PeerRow(id: "source_peer", avatar: first(chats).avatar, title: first(chats).title, status: memberStatus(), height: 62, photo: 50) }

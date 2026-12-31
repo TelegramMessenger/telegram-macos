@@ -6,7 +6,6 @@ import LoomTelegramAPI
 import ChatModeTypes
 import Strings
 import TelegramMedia
-import InlineStickerLayer
 import Localization
 import LoomCore
 import LoomUI
@@ -22,6 +21,7 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
     private static let document = try? LoomScreenSource.bundled(id: "chat.inputcontext.placement", bundle: ChatInputPanelBundle.bundle).bundledDocument()
     private let viewport = InputContextLoomMedia.document.map(LoomSuggestionViewport.init)
     private var rows = InputContextLoomRows(value: .null, kind: "", entries: [:], peers: [])
+    private var flightRequest: EmojiFirstFrameRequest?
     private var offset: Value { view?.firstScroll().map { loomD($0.scrollOffset.y) } ?? .null }
     weak var view: LoomView?
     weak var helper: InputContextHelper?
@@ -39,7 +39,10 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
         self.widgetHeights = widgetHeights
     }
 
-    deinit { transfers.close() }
+    deinit {
+        flightRequest?.cancel()
+        transfers.close()
+    }
 
     func prepare(_ next: InputContextLoomRows, result: ChatPresentationInputQueryResult?, loadInlinePage: (() -> Void)? = nil, inlinePage: Bool = false) -> Bool {
         var more = loadInlinePage
@@ -55,6 +58,8 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
     func finishPlacement() { viewport?.finish(offset: offset, heights: view?.value(of: "paginationHeights") ?? .null) }
 
     func clear() {
+        flightRequest?.cancel()
+        flightRequest = nil
         viewport?.clear()
         rows = .init(value: .null, kind: "", entries: [:], peers: [])
         widgetHeights.clear()
@@ -85,10 +90,30 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
 
     func mediaArtwork(_ key: String, forFlight: Bool = false) -> (view: LoomView, rect: CGRect, layer: LoomHostLayer?)? {
         guard let view, let artwork = view.element(id: key + ".artwork") ?? view.element(id: key),
-              artwork.kind == .media, InputContextLoomMedia.key(artwork.style.image) == key, LoomElementBacking(artwork, in: view).isAttached else { return nil }
+              artwork.kind == .media,
+              Self.key(artwork.style.image) == key || Self.frameArtworkKey(artwork) == key else { return nil }
+        let frameKey = Self.frameSourceKey(artwork.style.image)
+        if frameKey == nil, !LoomElementBacking(artwork, in: view).isAttached { return nil }
         let rect = view.rect(of: artwork)
         guard !rect.isEmpty, mediaViewport?.intersects(rect) == true else { return nil }
-        return (view, rect, forFlight ? view.attachmentLayer(for: artwork) : nil)
+        var layer: LoomHostLayer?
+        if forFlight {
+            if let attached = view.attachmentLayer(for: artwork) {
+                layer = attached
+            } else if let frameKey {
+                let scale = System.backingScale
+                let flightLayer = SimpleLayer()
+                flightLayer.frame = CGRect(origin: .zero, size: rect.size)
+                flightLayer.contentsScale = scale
+                flightRequest?.cancel()
+                flightRequest = EmojiFrames.firstFrame(key: frameKey, size: rect.size, scale: scale) { [weak flightLayer] image in
+                    guard let image else { return }
+                    DispatchQueue.main.async { flightLayer?.contents = image }
+                }
+                layer = flightLayer
+            }
+        }
+        return (view, rect, layer)
     }
 
     func widget(for id: String, result: ChatContextResult) -> TelegramMediaWidget? {
@@ -142,11 +167,6 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
         return files[index]
     }
 
-    func animatedClue(_ key: String, file name: String) -> TelegramMediaFile? {
-        guard let (_, entry, index) = entryAndCell(key), let index, let file = animatedFile(entry, index), Self.clueFile(file) == name else { return nil }
-        return file
-    }
-
     private func replaceQuery(_ interaction: ChatInteraction, entry: InputContextEntry, cell: Int?, text: String) {
         let input = interaction.presentation.effectiveInput
         guard let range = textInputStateContextQueryRangeAndType(input, includeContext: false)?.0 else { return }
@@ -159,7 +179,7 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
             if let file = animatedFile(entry, cell) {
                 _ = interaction.appendText(.animated(file, text: (file.customEmojiText ?? file.stickerText ?? clown).fixed), selectedRange: selection)
             } else if clues.indices.contains(cell - files.count) { _ = interaction.appendText(clues[cell - files.count], selectedRange: selection) }
-        } else if start > 0 { _ = interaction.appendText(text, selectedRange: start - 1 ..< input.selectionRange.upperBound) }
+        } else if start > 0 { _ = interaction.appendText(text, selectedRange: start - 1 ..< input.selectionRange.upperBound + (text.isEmpty && string[range.upperBound...].hasPrefix(" ") ? 1 : 0)) }
     }
 
     func inlineAudio(_ key: String) -> APSingleWrapper? {
@@ -212,7 +232,7 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
         case let .webView(botId, _, url): if id.hasSuffix(":open") { chatInteraction.loadAndOpenInlineWebview(botId: botId, url: url) }
         case let .shortcut(shortcut):
             chatInteraction.sendMessageShortcut(shortcut)
-            chatInteraction.clearInput()
+            replaceQuery(chatInteraction, entry: entry, cell: cell, text: "")
         case .setupQuickReplies: if id.hasSuffix(":open") { chatInteraction.openEditReplies() }
         case let .command(command):
             if let slowMode = chatInteraction.presentation.slowMode, slowMode.hasLocked { return showSlowModeTooltip(rowID, slowMode: slowMode) }
@@ -255,41 +275,31 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
         return name.dropFirst(prefix.count).split(separator: "@", maxSplits: 1).first.map(String.init)
     }
 
-    static let cluePrefix = "inputContextClue:"
 
-    static func clueFile(_ file: TelegramMediaFile) -> String { String(file.fileId.namespace) + "_" + String(file.fileId.id) }
-
-    static func clueName(_ key: String, file: TelegramMediaFile) -> String { cluePrefix + key + "@" + clueFile(file) }
-
-    static func clue(_ name: String) -> (key: String, file: String)? {
-        guard name.hasPrefix(cluePrefix) else { return nil }
-        let parts = name.dropFirst(cluePrefix.count).split(separator: "@", maxSplits: 1, omittingEmptySubsequences: false)
-        guard parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty else { return nil }
-        return (String(parts[0]), String(parts[1]))
+    static func frameSourceKey(_ source: String) -> String? {
+        guard source.hasPrefix("frames:") else { return nil }
+        let rest = source.dropFirst("frames:".count)
+        guard let colon = rest.firstIndex(of: ":"), colon > rest.startIndex else { return nil }
+        return String(rest[..<colon])
     }
 
-    static let stickerShimmer = InlineStickerItemLayer.Shimmer(blankCornerRadius: 10)
+    static func frameArtworkKey(_ element: Element) -> String? {
+        guard frameSourceKey(element.style.image) != nil else { return nil }
+        let id = element.style.id
+        return id.hasSuffix(".artwork") ? String(id.dropLast(".artwork".count)) : (id.isEmpty ? nil : id)
+    }
 
     static func layers(session: InputContextLoomMedia, context: any AccountContextProtocol) -> LoomHostedLayerFactory {
         { [weak session] element in
-            guard let session else { return nil }
-            if let clue = InputContextLoomMedia.clue(element.style.image), let file = session.animatedClue(clue.key, file: clue.file) {
-                return LoomAnimatedEmoji(InlineStickerItemLayer(account: context.account, file: file, size: element.frame.size))
-            }
-            guard let key = Self.key(element.style.image), let (id, entry, cell) = session.entryAndCell(key) else { return nil }
+            guard let session, let key = Self.key(element.style.image), let (id, entry, cell) = session.entryAndCell(key) else { return nil }
             switch entry {
-            case let .sticker(row):
-                guard let cell, row.results.indices.contains(cell), element.style.id == key + ".artwork" else { return nil }
-                return InputContextLoomStickerLayer(context: context, file: row.results[cell].file,
-                                                    animatesInLiteMode: session.helper?.isHostedByChatComposer == true, shimmer: Self.stickerShimmer)
             case let .contextMediaResult(_, _, row):
                 guard let cell, row.entries.indices.contains(cell) else { return nil }
                 switch row.entries[cell] {
                 case let .gif(_, file):
                     return GifPreviewPlaybackLayer(account: context.account, reference: file, playbackVisibleAncestorID: key)
                 case let .photo(image): return InputContextThumbnailLayer(account: context.account, photo: image)
-                case let .sticker(_, file):
-                    return InputContextLoomStickerLayer(context: context, file: file, animatesInLiteMode: false, shimmer: .init())
+                case .sticker: return nil
                 }
             case let .contextResult(_, result, _) where session.widget(for: id, result: result) == nil:
                 switch InlineResultItem(result) {
@@ -320,52 +330,6 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
         let reference = file.stickerReference.map { FileMediaReference.stickerPack(stickerPack: $0, media: file) } ?? FileMediaReference.standalone(media: file)
         if !inline, file.isVideoSticker, !file.isWebm { return .file(reference, .gif) }
         return .file(reference, file.isAnimatedSticker || file.isWebm ? .animatedSticker : .sticker)
-    }
-}
-
-final class InputContextLoomStickerLayer: LoomSlotArtwork {
-    private let context: any AccountContextProtocol
-    private let file: TelegramMediaFile
-    private let animatesInLiteMode: Bool
-    private let shimmer: InlineStickerItemLayer.Shimmer
-    private weak var slot: (any LoomMediaSlot)?
-    private var sticker: InlineStickerItemLayer?
-    private var size: CGSize = .zero
-
-    init(context: any AccountContextProtocol, file: TelegramMediaFile, animatesInLiteMode: Bool,
-         shimmer: InlineStickerItemLayer.Shimmer) {
-        self.context = context
-        self.file = file
-        self.animatesInLiteMode = animatesInLiteMode
-        self.shimmer = shimmer
-        super.init(visibleAncestor: "suggestions-scroll")
-    }
-
-    override func hostChanged() { sticker?.superview = host }
-
-    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
-        self.slot = slot
-        layer.contentsScale = scale
-        guard size != self.size, size.width > 0, size.height > 0 else { return }
-        self.size = size
-        sticker?.removeFromSuperlayer()
-        let sticker = InlineStickerItemLayer(account: context.account, file: file, size: size, shimmerColor: shimmer)
-        sticker.frame = size.bounds
-        sticker.superview = host
-        layer.addSublayer(sticker)
-        self.sticker = sticker
-        playbackChanged()
-    }
-
-    override func playbackChanged() {
-        guard isPlayable, let view = host as? LoomView, let window = view.window else { sticker?.isPlayable = false; return }
-        guard context.isLite(.stickers) else { sticker?.isPlayable = true; return }
-        guard animatesInLiteMode, window.isKeyWindow || view.handlerWindow == nil, let slot else {
-            sticker?.isPlayable = false
-            return
-        }
-        let viewport = view.firstScroll().map { view.visibleRect.intersection(view.rect(of: $0)) } ?? view.visibleRect
-        sticker?.isPlayable = viewport.intersects(slot.rect(in: view))
     }
 }
 
@@ -428,7 +392,7 @@ private struct InputContextLoomPressPreview: QuickPreviewSource {
         let location = view.convert(point, from: nil)
         guard let viewport = session.mediaViewport, viewport.contains(location) else { return nil }
 
-        return view.elements(where: { $0.kind == .media && InputContextLoomMedia.key($0.style.image) != nil && view.rect(of: $0).contains(location) }, limit: 1)
-            .first.flatMap { InputContextLoomMedia.key($0.style.image) }.flatMap(session.preview)
+        return view.elements(where: { $0.kind == .media && (InputContextLoomMedia.key($0.style.image) != nil || InputContextLoomMedia.frameArtworkKey($0) != nil) && view.rect(of: $0).contains(location) }, limit: 1)
+            .first.flatMap { InputContextLoomMedia.key($0.style.image) ?? InputContextLoomMedia.frameArtworkKey($0) }.flatMap(session.preview)
     }
 }

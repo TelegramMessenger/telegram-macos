@@ -805,6 +805,39 @@ let normal = Localization.translate(key: "App.Present", [])
                         find_targets(root)
                     self.assertEqual(str(raised.exception), f"Telegram.xcodeproj/project.pbxproj: no object {missing}")
 
+    def test_xcode_group_cycles_are_reported(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            project = root / "Telegram.xcodeproj/project.pbxproj"
+            project.parent.mkdir()
+            file_ref = "AA0000000000000000000004"
+            group_a = "AA0000000000000000000005"
+            group_b = "AA0000000000000000000006"
+            sources = f'''
+		AA0000000000000000000001 = {{
+			isa = PBXNativeTarget;
+			name = Telegram;
+			buildPhases = (AA0000000000000000000002,);
+		}};
+		AA0000000000000000000002 = {{ isa = PBXSourcesBuildPhase; files = (AA0000000000000000000003,); }};
+		AA0000000000000000000003 = {{ isa = PBXBuildFile; fileRef = {file_ref}; }};
+		{file_ref} = {{ isa = PBXFileReference; path = Title.swift; sourceTree = "<group>"; }};
+'''
+
+            def group(identifier, *children):
+                entries = ",\n".join(children)
+                return f'\t\t{identifier} = {{ isa = PBXGroup; children = ({entries},); sourceTree = "<group>"; }};\n'
+
+            for name, groups in (
+                ("self", group(group_a, file_ref, group_a)),
+                ("pair", group(group_a, file_ref, group_b) + group(group_b, group_a)),
+            ):
+                with self.subTest(cycle=name):
+                    project.write_text(sources + groups, encoding="utf-8")
+                    with self.assertRaises(ValueError) as raised:
+                        find_targets(root)
+                    self.assertEqual(str(raised.exception), f"Telegram.xcodeproj/project.pbxproj: group cycle at {group_a}")
+
     def test_swift_multiline_key(self):
         source = 'translate(key: """\n    A.B\n    """)'
         self.assertEqual(

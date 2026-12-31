@@ -171,8 +171,12 @@ public enum AppLibrary {
         }
         accountAction("app.pickQuickReaction") { context, args, call in
             guard let id = args.first?.text, let view = call.origin as? LoomView, let location = view.popoverLocation(id), let frame = location() else { return }
-            let picked: (TelegramMediaFile) -> Void = { if location() != nil { call.send("reactionPicked", [$0.stickerText.map(Value.string) ?? .null, .int(Int($0.fileId.id))]) } }
-            LoomScreens.popover("premium.status", for: view.popoverAnchor(frame: frame, slot: ""), context: context, state: ["mode": .string("reaction")], native: ["reactionCallback": picked], tracking: location)
+            let screen = LoomScreens.popover("premium.status", for: view.popoverAnchor(frame: frame, slot: ""), context: context, state: ["mode": .string("reaction")], tracking: location)
+            let finish = screen?.onResult
+            screen?.onResult = { result in
+                finish?(result)
+                if location() != nil, case let .record(choice) = result { call.send("reactionPicked", [choice["emoticon"] ?? .null, choice["file"] ?? .null]) }
+            }
         }
         accountAction("ui.pickCalendarDay") { context, args, call in
             guard args.count == 3, let view = call.origin as? LoomView, let location = view.popoverLocation(args[1].text), let frame = location() else { return }

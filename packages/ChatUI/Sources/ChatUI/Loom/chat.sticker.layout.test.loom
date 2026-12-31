@@ -6,7 +6,7 @@ test "The measured reply sits above a full width map and reactions sit below it"
     expect(plan.height == 209 && plan.reactions.y == 183 && plan.bubble.w == 308)
 }
 test "A list venue reserves the author gap before the map and keeps the stamp at the top" {
-    handle("measure", args: [["map": true, "venue": true, "bubbled": false, "incoming": true, "m": ["historyWideWidth": 0],
+    handle("measure", args: [["map": true, "venue": [170, 32], "bubbled": false, "incoming": true, "m": ["historyWideWidth": 0],
         "width": 460, "size": [240, 80], "stamp": [50, 16], "inset": 8, "left": 60, "shift": 0, "top": 6,
         "author": 18, "header": 18, "reply": 45, "name": 0, "comments": 24]])
     expect(plan.content.y == 74 && plan.stamp.x == 398 && plan.stamp.y == 6 && plan.height == 184)
@@ -106,4 +106,52 @@ test "Live location expires at the deadline unless sharing is indefinite" {
     handle("live", args: [["timestamp": 0, "updated": 2147483647, "now": 2147483647, "offset": 0, "timeout": 2147483647]])
     expect(plan != nil && plan.timer == nil && liveProgress(plan.timer, 2147483647, 1) == 1)
     expect(plan.refresh == 2147483707)
+}
+
+test "The time goes below a long address whose last line reaches it" {
+    handle("measure", args: [["map": true, "venue": [340, 48], "bubbled": true, "incoming": false,
+        "m": ["historyInset": 12, "historyWideWidth": 0, "timestampBottomInset": 4], "width": 700, "size": [425, 60], "stamp": [46, 16],
+        "inset": 11, "left": 12, "shift": 0, "top": 8, "header": 0, "replyWidth": 0, "name": 0, "forward": 0, "comments": 0]])
+    expect(plan.height == 92 && plan.stamp.y == 70 && plan.stamp.y + 2 >= plan.content.y + (60 + 48) / 2)
+    handle("measure", args: [["map": true, "venue": [340, 64], "bubbled": true, "incoming": false,
+        "m": ["historyInset": 12, "historyWideWidth": 0, "timestampBottomInset": 4], "width": 700, "size": [425, 60], "stamp": [46, 16],
+        "inset": 11, "left": 12, "shift": 0, "top": 8, "header": 0, "replyWidth": 0, "name": 0, "forward": 0, "comments": 0]])
+    expect(plan.height == 92 && plan.stamp.y == 70 && plan.stamp.y + 2 >= plan.content.y + (60 + 64) / 2)
+}
+
+test "The time stays beside an address that leaves room for it" {
+    handle("measure", args: [["map": true, "venue": [355, 32], "bubbled": true, "incoming": false,
+        "m": ["historyInset": 12, "historyWideWidth": 0, "timestampBottomInset": 4], "width": 700, "size": [425, 60], "stamp": [46, 16],
+        "inset": 11, "left": 12, "shift": 0, "top": 8, "header": 0, "replyWidth": 0, "name": 0, "forward": 0, "comments": 0]])
+    expect(plan.height == 76 && plan.stamp.y == 54)
+    handle("measure", args: [["map": true, "venue": [355, 36], "bubbled": true, "incoming": false,
+        "m": ["historyInset": 12, "historyWideWidth": 0, "timestampBottomInset": 4], "width": 700, "size": [425, 60], "stamp": [46, 16],
+        "inset": 11, "left": 12, "shift": 0, "top": 8, "header": 0, "replyWidth": 0, "name": 0, "forward": 0, "comments": 0]])
+    expect(plan.height == 76 && plan.stamp.y == 54)
+    handle("measure", args: [["map": true, "venue": [305, 48], "bubbled": true, "incoming": false,
+        "m": ["historyInset": 12, "historyWideWidth": 0, "timestampBottomInset": 4], "width": 700, "size": [425, 60], "stamp": [46, 16],
+        "inset": 11, "left": 12, "shift": 0, "top": 8, "header": 0, "replyWidth": 0, "name": 0, "forward": 0, "comments": 0]])
+    expect(plan.height == 76 && plan.stamp.y == 54)
+    handle("measure", args: [["map": true, "venue": [305, 64], "bubbled": true, "incoming": false,
+        "m": ["historyInset": 12, "historyWideWidth": 0, "timestampBottomInset": 4], "width": 700, "size": [425, 60], "stamp": [46, 16],
+        "inset": 11, "left": 12, "shift": 0, "top": 8, "header": 0, "replyWidth": 0, "name": 0, "forward": 0, "comments": 0]])
+    expect(plan.height == 76 && plan.stamp.y == 54)
+    handle("measure", args: [["map": true, "venue": [340, 64], "bubbled": true, "incoming": false,
+        "m": ["historyInset": 12, "historyWideWidth": 0, "timestampBottomInset": 4], "width": 700, "size": [425, 60], "stamp": [46, 16],
+        "inset": 11, "left": 12, "shift": 0, "top": 8, "header": 0, "replyWidth": 0, "name": 480, "forward": 0, "comments": 0]])
+    expect(plan.height == 76)
+}
+
+test "Reactions below a long address already keep the time off it" {
+    handle("measure", args: [["map": true, "venue": [340, 64], "bubbled": true, "incoming": false,
+        "m": ["historyInset": 12, "historyWideWidth": 0, "timestampBottomInset": 4], "width": 700, "size": [425, 60], "stamp": [46, 16],
+        "inset": 11, "left": 12, "shift": 0, "top": 8, "header": 0, "replyWidth": 0, "name": 0, "forward": 0, "comments": 0, "reactions": [100, 24]]])
+    expect(plan.height == 107 && plan.stamp.y == 85)
+}
+
+test "The time goes below an address that is narrower than it" {
+    handle("measure", args: [["map": true, "venue": [30, 32], "bubbled": true, "incoming": false,
+        "m": ["historyInset": 12, "historyWideWidth": 0, "timestampBottomInset": 4], "width": 700, "size": [100, 60], "stamp": [46, 16],
+        "inset": 11, "left": 12, "shift": 0, "top": 8, "header": 0, "replyWidth": 0, "name": 0, "forward": 0, "comments": 0]])
+    expect(plan.height == 92)
 }

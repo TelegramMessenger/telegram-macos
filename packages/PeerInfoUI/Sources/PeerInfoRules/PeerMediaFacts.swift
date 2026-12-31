@@ -17,7 +17,7 @@ public struct PeerMediaTabsFacts: Equatable {
     public var tint: String?
     public var inContent = true
     public var maxWidth: CGFloat = 0
-    public var main: [Bool] = []
+    public var mainIds: [Int32?] = []
     public var own = false
     public var canEdit = false
     public var edge: Value = .null
@@ -35,7 +35,7 @@ public struct PeerMediaTabsFacts: Equatable {
             "tint": tint.map(Value.string) ?? .null,
             "inContent": .bool(inContent),
             "maxWidth": .double(Double(maxWidth)),
-            "main": .list(main.map { .bool($0) }),
+            "mainIds": .list(mainIds.map { $0.map { .int(Int($0)) } ?? .null }),
             "own": .bool(own), "canEdit": .bool(canEdit), "edge": edge, "accountCounts": accountCounts,
         ])
     }

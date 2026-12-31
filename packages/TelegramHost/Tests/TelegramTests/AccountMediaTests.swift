@@ -34,10 +34,10 @@ import LoomUI
 import MediaRecorder
 import ModelPreviewGLTF
 import PlatformServices
-import SettingsUI
 import SwiftSignalKit
 import TelegramContext
 @_spi(Testing) import TelegramCore
+import TelegramEngineBackend
 import TelegramHelpers
 import TelegramMedia
 import TelegramMediaImages
@@ -56,17 +56,6 @@ final class RequestedSendWindow: LoomBoundLibrary {
         Self.chat = arguments.native("interaction")
         return nil
     }
-}
-
-extension XCTestCase {
-    static func settles(_ isReady: () -> Bool) -> Bool {
-        wait {
-            LoomHostMotion.advance(to: LoomHostMotion.now() + 1)
-            return isReady()
-        }
-    }
-
-    func settles(_ isReady: () -> Bool) -> Bool { Self.settles(isReady) }
 }
 
 final class HiddenSpace: HiddenChatsSpaceSlot {
@@ -121,6 +110,12 @@ final class AccountMediaTests: XCTestCase {
 
     private var contexts: [StartContext] = []
     private var box: EngineRawMediaBox { Self.account.postbox.mediaBox }
+
+    func testQRStudioOpensWithTemporaryContactWhenPrivacyDoesNotArrive() {
+        let engine = TelegramEngine(account: Self.account)
+        let targets = [Signal<AccountPrivacySettings?, NoError>.never(), .single(nil)].map { LoomShareArtwork.target(engine, Self.account.peerId, $0) }
+        XCTAssertEqual(Self.outcome(combineLatest(targets) |> map { $0.map { $0?.1 ?? false } }, 8).value, [true, true])
+    }
 
     override class func setUp() {
         usual = Platform.current
@@ -1418,9 +1413,10 @@ final class AccountMediaTests: XCTestCase {
     }
 
     func testPluginsPauseBehindAPasscodeInLockdownModeAndInTheHiddenSpace() throws {
-        let context = pluginContext().context, chats = HiddenChatsContext.context(for: Self.account), isLocked = Promise<Bool>()
+        let (context, pages) = pluginContext(), chats = HiddenChatsContext.context(for: Self.account), isLocked = Promise<Bool>()
         TelegramLoomPlugins.activate(context, passcode: isLocked.get(), host: TelegramLoomPluginHost(publisherKey: nil, repositoryURL: nil))
-        let runtime = try plugins(of: context).runtime
+        let account = try plugins(of: context), runtime = account.runtime
+        var notes: [Int] = []
         XCTAssertTrue(Self.wait { chats.isLoaded })
         NotificationCenter.default.post(name: LockdownMode.changed, object: nil)
         XCTAssertFalse(runtime.available)
@@ -1433,11 +1429,17 @@ final class AccountMediaTests: XCTestCase {
             ({ chats.enterPrivate(slot: HiddenSpace()) }, { chats.leavePrivate() }),
         ]
         for (index, change) in changes.enumerated() {
+            account.interface.showToast = { _ in notes.append(index) }
             change.pause()
             XCTAssertTrue(Self.wait { !runtime.available }, "\(index)")
+            LockdownMode.isEnabled = true
+            TelegramLoomPlugins.openSettings(context)
+            LockdownMode.isEnabled = false
             change.resume()
             XCTAssertTrue(Self.wait { runtime.available }, "\(index)")
         }
+        XCTAssertEqual(notes, [1])
+        XCTAssertNotEqual((pages.controller as? LoomScreenController)?.screenId, "plugin.settings")
     }
 
     func testAPluginHearsNothingOfProtectedMessages() throws {

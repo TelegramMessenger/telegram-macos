@@ -583,7 +583,6 @@
 		30DECBEE8AA74A1A56AEF60F /* HTMLBubbles in Frameworks */ = {isa = PBXBuildFile; productRef = 589657F73B10CCEC8FF11AAC /* HTMLBubbles */; };
 		3BB55391663A45FAB170C65D /* LockdownMode in Frameworks */ = {isa = PBXBuildFile; productRef = 470AC9EF2F8640D086DF4818 /* LockdownMode */; };
 		341A9B85F159A5C4199FEC2E /* UniqueGiftBackground in Frameworks */ = {isa = PBXBuildFile; productRef = B761798CA4CFE188189A6AB9 /* UniqueGiftBackground */; };
-		3B2F0A0B83362EF95967966A /* UniqueGiftRenderer in Frameworks */ = {isa = PBXBuildFile; productRef = 0DEAB1872DFD395632341A0A /* UniqueGiftRenderer */; };
 		5F6604A291A6471A8206E92E /* StatisticsUI in Frameworks */ = {isa = PBXBuildFile; productRef = A9BD06A78BF848C1B2CE8817 /* StatisticsUI */; };
 		071E416ECED049CF990D59DF /* DataUsageUI in Frameworks */ = {isa = PBXBuildFile; productRef = AD2C957E6CB64CD39B36AF2B /* DataUsageUI */; };
 		A991A1B1000000000000A001 /* AppWiring in Frameworks */ = {isa = PBXBuildFile; productRef = A991A1B1000000000000A002 /* AppWiring */; };
@@ -1723,7 +1722,6 @@
 		CDDA54A8CE97AA908186682D /* twidget */ = {isa = PBXFileReference; lastKnownFileType = folder; name = twidget; path = "third-party/twidget"; sourceTree = "<group>"; };
 		1E4D056E09844276BC565047 /* LockdownMode */ = {isa = PBXFileReference; lastKnownFileType = folder; name = LockdownMode; path = packages/LockdownMode; sourceTree = "<group>"; };
 		04850EEC74576A5B5C55CF1F /* UniqueGiftBackground */ = {isa = PBXFileReference; lastKnownFileType = folder; name = UniqueGiftBackground; path = packages/UniqueGiftBackground; sourceTree = "<group>"; };
-		2FF937DA37A90C3D60A05B22 /* UniqueGiftRenderer */ = {isa = PBXFileReference; lastKnownFileType = folder; name = UniqueGiftRenderer; path = packages/UniqueGiftRenderer; sourceTree = "<group>"; };
 		46560A49C12C4555A5CA1C7B /* StatisticsUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = StatisticsUI; path = packages/StatisticsUI; sourceTree = "<group>"; };
 		A827B6990192459DB25F6F99 /* DataUsageUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = DataUsageUI; path = packages/DataUsageUI; sourceTree = "<group>"; };
 		A991A1B1000000000000A003 /* AppWiring */ = {isa = PBXFileReference; lastKnownFileType = folder; name = AppWiring; path = packages/AppWiring; sourceTree = "<group>"; };
@@ -1942,7 +1940,6 @@
 				30DECBEE8AA74A1A56AEF60F /* HTMLBubbles in Frameworks */,
 				3BB55391663A45FAB170C65D /* LockdownMode in Frameworks */,
 				341A9B85F159A5C4199FEC2E /* UniqueGiftBackground in Frameworks */,
-				3B2F0A0B83362EF95967966A /* UniqueGiftRenderer in Frameworks */,
 				B92F28BEED97D98B060CB88F /* FeatureScreensUI in Frameworks */,
 				2CFC888AEE36872623B05DE4 /* PeerInfoUI in Frameworks */,
 				97F0ADA7266F789C49FB6B30 /* ChannelSettingsUI in Frameworks */,
@@ -2600,7 +2597,6 @@
 				CDDA54A8CE97AA908186682D /* twidget */,
 				1E4D056E09844276BC565047 /* LockdownMode */,
 				04850EEC74576A5B5C55CF1F /* UniqueGiftBackground */,
-				2FF937DA37A90C3D60A05B22 /* UniqueGiftRenderer */,
 				797F34EC29B82055D2B6F617 /* FeatureScreensUI */,
 				A263D41C9F235BA361B7B08E /* PeerInfoUI */,
 				54EE75FD336140938D292DB6 /* ChannelSettingsUI */,
@@ -3615,7 +3611,6 @@
 				589657F73B10CCEC8FF11AAC /* HTMLBubbles */,
 				470AC9EF2F8640D086DF4818 /* LockdownMode */,
 				B761798CA4CFE188189A6AB9 /* UniqueGiftBackground */,
-				0DEAB1872DFD395632341A0A /* UniqueGiftRenderer */,
 				101CAA86EA90095BE297D0B6 /* FeatureScreensUI */,
 				3FE08FE664D024C64E217001 /* PeerInfoUI */,
 				844E2D23302974E6AD2C1B2D /* ChannelSettingsUI */,
@@ -7450,10 +7445,6 @@
 		B761798CA4CFE188189A6AB9 /* UniqueGiftBackground */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = UniqueGiftBackground;
-		};
-		0DEAB1872DFD395632341A0A /* UniqueGiftRenderer */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = UniqueGiftRenderer;
 		};
 		A9BD06A78BF848C1B2CE8817 /* StatisticsUI */ = {
 			isa = XCSwiftPackageProductDependency;

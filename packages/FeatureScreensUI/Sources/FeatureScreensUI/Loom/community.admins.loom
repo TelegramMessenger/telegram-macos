@@ -29,7 +29,7 @@ on open(id) {
 
 on editAdmin(id, admin) {
     let role = admin?.creator ? "creator" : admin?.rights == nil ? "member" : "admin"
-    let rights = admin?.rights ?? ["changeInfo": true, "manageLinkedPeers": true, "banUsers": true, "addAdmins": true]
+    let rights = admin?.rights ?? ["changeInfo": true, "manageLinkedPeers": true, "banUsers": true, "addAdmins": false]
     let editor = ["id": id, "role": role, "rights": rights]
     let button = ["title": role == "member" ? "CommunityAdmin.AddAdmin" : "CommunityAdmin.Save"]
     ui.open("community.admins.rights", ["communityId": communityId, "editor": editor, "button": button], "modal")

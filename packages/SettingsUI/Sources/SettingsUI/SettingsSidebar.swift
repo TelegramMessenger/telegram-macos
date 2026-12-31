@@ -355,8 +355,8 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
     }
 
     func showStatusPopover() {
-        guard let peer = source?.user, peer.isPremium, let anchor = loomView?.popoverAnchor(id: "info-status") else { return }
-        LoomScreens.popover("premium.status", for: anchor, context: context, state: ["mode": .string("status")], native: ["peer": peer])
+        guard source?.user?.isPremium == true, let anchor = loomView?.popoverAnchor(id: "info-status") else { return }
+        LoomScreens.popover("premium.status", for: anchor, context: context, state: ["mode": .string("status")])
     }
 
     func open(_ id: String, focus: String) {

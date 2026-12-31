@@ -174,3 +174,21 @@ test "An answered post suggestion is a text card without a picture or buttons" {
     handle("place", args: [["kind": "suggestPost", "width": 240, "side": 0, "info": [:], "buttons": [], "buttonHeight": 30]])
     expect(layout == nil)
 }
+
+test "A gift worth $4.68 against an offer of $2.60 is 80% higher, not 79%" {
+    handle("question", args: [["kind": "offer", "title": "Plush Pepe", "number": 7, "peer": "Alice", "value": 200, "incoming": true, "now": 1000,
+                            "expires": 4600, "rate": 0.013, "commission": 800, "worth": 468], true])
+    expect(contains(layout.text, "The value of this gift is **80%** higher than the offer."))
+    handle("question", args: [["kind": "offer", "title": "Plush Pepe", "number": 7, "peer": "Alice", "value": 100, "incoming": true, "now": 1000,
+                            "expires": 4600, "rate": 0.013, "commission": 800, "worth": 169], true])
+    expect(contains(layout.text, "The value of this gift is **30%** higher than the offer."))
+    handle("question", args: [["kind": "offer", "title": "Plush Pepe", "number": 7, "peer": "Alice", "value": 1000, "incoming": true, "now": 1000,
+                            "expires": 4600, "rate": 0.015, "commission": 800, "worth": 3300], true])
+    expect(contains(layout.text, "The value of this gift is **120%** higher than the offer."))
+    handle("question", args: [["kind": "offer", "title": "Plush Pepe", "number": 7, "peer": "Alice", "value": 1500, "incoming": true, "now": 1000,
+                            "expires": 4600, "rate": 0.013, "commission": 800, "worth": 3900], true])
+    expect(contains(layout.text, "The value of this gift is **100%** higher than the offer."))
+    handle("question", args: [["kind": "offer", "title": "Plush Pepe", "number": 7, "peer": "Alice", "value": 1500, "incoming": true, "now": 1000,
+                            "expires": 4600, "rate": 0.013, "commission": 800, "worth": 2340], true])
+    expect(!contains(layout.text, "higher than the offer"))
+}

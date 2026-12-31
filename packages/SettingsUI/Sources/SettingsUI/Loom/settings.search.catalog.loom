@@ -31,7 +31,7 @@ func profileEntries(canAddAccount) {
 func stickerEntries() {
     let root = ["AccountSettings.Stickers"]
     return [
-        entry("stickers", 0, "AccountSettings.Stickers", "Stickers.Title", [], spot("stickers.installed", "")),
+        foundBy(entry("stickers", 0, "AccountSettings.Stickers", "Stickers.Title", [], spot("stickers.installed", "")), ["Reaction.Settings.Quick.Title", "InstalledStickers.LoopAnimated", "InstalledStickers.DynamicPackOrder", "InstalledStickers.CustomEmoji"]),
         entry("stickers", 1, "Stickers.SuggestStickers", "Stickers.SuggestStickers", root, spot("stickers.installed", "suggest")),
         entry("stickers", 3, "InstalledStickers.Tranding", "Stickers.FeaturedPacks", root, page("stickers.featured")),
         entry("stickers", 4, "InstalledStickers.Archived", "Stickers.ArchivedPacks", root, page("stickers.archived"))
@@ -73,7 +73,7 @@ func notificationEntries(accountCount) {
             ["title": "NotificationSettings.Category.Sound", "focus": "sound"]
         ], page("settings.reactionnotifications"))
         + [
-            entry("notifications", 0, section, "Notifications.Title", [], spot(screen, "")),
+            foundBy(entry("notifications", 0, section, "Notifications.Title", [], spot(screen, "")), ["NotificationSettings.SnoofHeader"]),
             entry("notifications", 2, "NotificationSettings.ThisDevice.ShowMessageText", "Notifications.MessageNotificationsPreview", device, spot(screen, "messagePreviews")),
             entry("notifications", 18, "NotificationSettings.IncludeGroups", "Notifications.BadgeIncludeMutedPublicGroups", badge, spot(screen, "includeGroups")),
             entry("notifications", 19, "NotificationSettings.IncludeChannels", "Notifications.BadgeIncludeMutedChannels", badge, spot(screen, "includeChannels")),
@@ -111,7 +111,7 @@ func privacyEntries() {
         entry("privacy", 20, "PrivacySettings.SavedMusic", nil, root, ["kind": "selective", "rule": "savedMusic"]),
         entry("privacy", 21, "PrivacySettings.VoiceMessages", nil, root, ["kind": "selective", "rule": "voiceMessages"]),
         entry("privacy", 22, "PrivacySettings.Messages", nil, root, spot("settings.privacy", "messages")),
-        entry("privacy", 23, "PrivacySettings.GlobalTimer", nil, root, page("settings.autoremove")),
+        foundBy(entry("privacy", 23, "PrivacySettings.GlobalTimer", nil, root, page("settings.autoremove")), ["GlobalTimer.SetCustomTime"]),
         entry("privacy", 24, "PrivacyAndSecurity.ViewController.LockdownMode", nil, root, page("settings.lockdown"))
     ]
 }
@@ -123,11 +123,11 @@ func dataEntries() {
     let screen = "settings.data_storage"
     return [
         entry("data", 0, section, "Data.Title", [], spot(screen, "")),
-        entry("data", 1, "DataAndStorage.StorageUsage", "Data.Storage.Title", [section], page("storage.usage")),
+        foundBy(entry("data", 1, "DataAndStorage.StorageUsage", "Data.Storage.Title", [section], page("storage.usage")), ["StorageUsage.Limit.Header"]),
         entry("data", 2, "StorageUsage.KeepMedia", "Data.Storage.KeepMedia", storage, page("storage.usage")),
         entry("data", 3, "LogoutOptions.ClearCacheTitle", "Data.Storage.ClearCache", storage, page("storage.usage")),
-        entry("data", 4, "DataAndStorage.NetworkUsage", "Data.NetworkUsage", [section], page("settings.network_usage")),
-        entry("data", 11, "DataAndStorage.AutomaticDownload", nil, [section, "DataAndStorage.AutomaticDownload.Header"], spot(screen, "autoDownload")),
+        foundBy(entry("data", 4, "DataAndStorage.NetworkUsage", "Data.NetworkUsage", [section], page("settings.network_usage")), ["NetworkUsage.Reset"]),
+        foundBy(entry("data", 11, "DataAndStorage.AutomaticDownload", nil, [section, "DataAndStorage.AutomaticDownload.Header"], spot(screen, "autoDownload")), ["DataAndStorage.AutomaticDownload.Files", "DataAndStorage.AutomaticDownload.Photo", "DataAndStorage.AutomaticDownload.Video"]),
         entry("data", 7, "DataAndStorage.AutomaticDownload.Reset", "Data.AutoDownloadReset", [section], spot(screen, "reset")),
         entry("data", 8, "DataAndStorage.Autoplay.GIFs", "Data.AutoplayGifs", autoplay, spot(screen, "autoplayGifs")),
         entry("data", 9, "DataAndStorage.Autoplay.Videos", "Data.AutoplayVideos", autoplay, spot(screen, "autoplayVideos")),
@@ -149,14 +149,15 @@ func appearanceEntries() {
     let root = ["AccountSettings.Theme"]
     let screen = "settings.appearance"
     return [
-        foundBy(entry("appearance", 0, "AccountSettings.Theme", "Appearance.Title", [], page(screen)), ["AccountSettings.ChatSettings"]),
+        foundBy(entry("appearance", 0, "AccountSettings.Theme", "Appearance.Title", [], page(screen)), ["AccountSettings.ChatSettings", "Appearance.Settings.Monochrome"]),
         entry("appearance", 1, "AppearanceSettings.TextSize.Header", "Appearance.TextSize", root, spot(screen, "theme_text_size")),
         entry("appearance", 2, "GeneralSettings.ChatBackground", "Appearance.ChatBackground", root, ["kind": "chatBackground"]),
-        entry("appearance", 5, "Appearance.Settings.AutoNight", "Appearance.AutoNightTheme", root, page("settings.autonight")),
+        foundBy(entry("appearance", 5, "Appearance.Settings.AutoNight", "Appearance.AutoNightTheme", root, page("settings.autonight")), ["AutoNight.Settings.SunsetAndSunrise"]),
         entry("appearance", 8, "AppearanceSettings.ColorTheme.Header", "Appearance.ColorTheme", root, spot(screen, "theme_accent_list")),
-        entry("appearance", 7, "AppearanceSettings.ChatView.Header", "Appearance.ChatMode", root, spot(screen, "theme_chat_mode")),
+        foundBy(entry("appearance", 7, "AppearanceSettings.ChatView.Header", "Appearance.ChatMode", root, spot(screen, "theme_chat_mode")), ["Appearance.Settings.BubblesMode"]),
         entry("appearance", 9, "Appearance.Settings.DarkMode", nil, root, spot(screen, "theme_night_mode")),
-        entry("appearance", 10, "Appearance.Settings.InterfaceScale.Default", nil, root, spot(screen, "scale"))
+        entry("appearance", 10, "Appearance.Settings.InterfaceScale.Default", nil, root, spot(screen, "scale")),
+        entry("appearance", 11, "Appearance.Settings.Font", nil, root, spot(screen, "theme_font_family"))
     ]
 }
 
@@ -168,16 +169,22 @@ let generalRows = [
     ["largePhotos", "GeneralSettings.SendLargePhotos"], ["sendEnter", "GeneralSettings.SendByEnter"], ["profileId", "GeneralSettings.ShowProfileId.Text"]
 ]
 
+let powerSavingRows = [
+    [22, "video"], [23, "gif"], [2, "stickers"], [3, "emoji"],
+    [24, "emoji_effects"], [1, "animations"], [25, "blur"], [4, "menu_animations"]
+]
+
 func generalEntries() {
     let root = ["AccountSettings.General"]
     return [
-        foundBy(entry("general", 5, "AccountSettings.General", nil, [], page("settings.general")), ["AccountSettings.Advanced"]),
+        foundBy(entry("general", 5, "AccountSettings.General", nil, [], page("settings.general")), ["AccountSettings.Advanced", "GeneralSettings.EmojiPrediction"]),
         foundBy(entry("general", 0, "LiteMode.Title", "PowerSaving", root, page("settings.litemode")), ["AccountSettings.BatteryAndAnimations"])
-    ] + map(["animations", "stickers", "emoji", "menu_animations"], (name, i) =>
-        entry("general", i + 1, "LiteMode.Key." + name + ".Title", nil, root + ["LiteMode.Title"], page("settings.litemode"))) + [
+    ] + map(powerSavingRows, row =>
+        entry("general", row[0], "LiteMode.Key." + row[1] + ".Title", nil, root + ["LiteMode.Title"], page("settings.litemode"))) + [
         entry("general", 6, "GeneralSettings.Shortcuts", nil, root, page("settings.shortcuts")),
-        foundBy(entry("general", 7, "GeneralSettings.CallSettings.Text", nil, root, page("calls.settings")), ["AccountSettings.SpeakersAndCamera", "CallSettings.Input.Title"]),
-        [...entry("general", 8, "AccountSettings.Filters", nil, [], page("settings.folders")), "icon": "filters"]
+        foundBy(entry("general", 7, "GeneralSettings.CallSettings.Text", nil, root, page("calls.settings")), ["AccountSettings.SpeakersAndCamera", "CallSettings.Input.Title", "VoiceChat.Settings.Output.Device", "CallSettings.Input.Text"]),
+        [...entry("general", 8, "AccountSettings.Filters", nil, [], page("settings.folders")), "icon": "filters"],
+        [...entry("general", 26, "ChatList.Folder.Tags", nil, ["AccountSettings.Filters"], spot("settings.folders", "tags")), "icon": "filters"]
     ] + map(generalRows, (row, i) => entry("general", 9 + i, row[1], nil, root, spot("settings.general", row[0])))
 }
 

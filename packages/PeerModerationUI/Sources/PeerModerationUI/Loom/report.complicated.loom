@@ -9,10 +9,13 @@ meta analytics = "report.reason"
 meta returnKey = "primary"
 meta priority = "medium"
 
+import "telegram:refusals"
 import app
 import navigate
 import ui
 
+state attempt = 0
+state started = 0
 state page = nil
 state title = ""
 state nested = false
@@ -61,14 +64,25 @@ on choose(option) {
         emit("open", ["kind": "comment", "title": option.text, "id": option.id, "optional": true])
     } else if choice == nil && !finished {
         choice = option
+        attempt += 1
+        let mine = attempt
+        started = mine
+        let limit = after(saveReplyTimeout / 1000) {
+            attempt += 1
+            choice = nil
+            ui.toast(refusal("timeout"))
+        }
         var response = nil
-        try { response = await ui.request(["choose", option]) } catch _ {}
-        choice = nil
-        if !finished && response != nil && response.received {
+        try {
+            response = await ui.request(["choose", option])
+        } catch _ {}
+        limit.cancel()
+        if mine == attempt { choice = nil }
+        if !finished && started == mine && response != nil && response.received {
             let nextPage = response.page
             if nextPage == nil {
                 emit("finish", nil)
-            } else if nextPage.kind == "list" || nextPage.kind == "comment" {
+            } else if mine == attempt && (nextPage.kind == "list" || nextPage.kind == "comment") {
                 emit("open", nextPage)
             }
         }
@@ -97,7 +111,7 @@ component PlainHeader(text) {
 on button(id) { emit("primary") }
 
 InfoColumn(bottom: 20, blocks: [
-    ["kind": "lottie", "source": "lottie:police", "text": l10n("Report.AdditionText"), "color": "text", "hidden": page.kind != "comment"],
+    ["kind": "lottie", "source": "frames:app.police:loop", "text": l10n("Report.AdditionText"), "color": "text", "hidden": page.kind != "comment"],
     ["kind": "section", "gap": sectionGap, "hidden": page.kind != "comment", "section": ["rows": [
         ["kind": "input", "id": "comment", "value": $comment, "placeholder": l10n("Report.AdditionText.Placeholder"), "limit": 128, "counter": true, "multiline": true]]]],
     ["kind": "send", "gap": sectionGap, "hidden": page.kind != "comment"],

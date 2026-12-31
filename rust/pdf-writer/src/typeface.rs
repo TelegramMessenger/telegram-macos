@@ -1,4 +1,4 @@
-use crate::subset;
+use crate::{Host, subset};
 use open_type::{Face, Font, is_default_ignorable};
 use path_raster::uint;
 use std::collections::HashMap;
@@ -24,6 +24,7 @@ pub struct Typeface<'a> {
     pub italic_angle: f64,
     pub is_slanted: bool,
     pub codes: Vec<Code>,
+    file: usize,
     face: Face<'a>,
     glyph_count: usize,
     texts: String,
@@ -31,7 +32,8 @@ pub struct Typeface<'a> {
 }
 
 impl<'a> Typeface<'a> {
-    pub fn new(face: Face<'a>, is_slanted: bool) -> Option<Self> {
+    pub fn new(file: usize, font: &'a [u8]) -> Option<Self> {
+        let face = Face::faces(font).into_iter().next()?;
         if !face.has(b"glyf") || !face.has(b"loca") {
             return None;
         }
@@ -56,6 +58,7 @@ impl<'a> Typeface<'a> {
         let allowed = |letter: &char| letter.is_ascii_alphanumeric() || *letter == '-';
         let italic_angle =
             post.and_then(|post| uint(post, 4, 4)).map_or(0.0, |angle| f64::from(angle as u32 as i32) / 65_536.0);
+        let is_slanted = |style: &String| style.contains("Italic") || style.contains("Oblique");
         Some(Self {
             name: full_name.chars().filter(allowed).take(63).collect(),
             font,
@@ -68,8 +71,9 @@ impl<'a> Typeface<'a> {
             cap_height: bounded(em(extended, 88), 0.7),
             bounds: [36, 38, 40, 42].map(|at| em(Some(head), at).unwrap_or(0.0) * 1000.0),
             italic_angle,
-            is_slanted: italic_angle != 0.0 || is_slanted,
+            is_slanted: italic_angle != 0.0 || names.style.iter().any(is_slanted),
             codes: vec![Code { glyph: 0, text: 0..0 }],
+            file,
             face,
             glyph_count,
             texts: String::new(),
@@ -130,7 +134,8 @@ impl<'a> Typeface<'a> {
         &self.texts[code.text.clone()]
     }
 
-    pub fn program(&self) -> Option<Vec<u8>> {
-        subset::program(&self.face, self.glyph_count, self.codes.iter().map(|code| code.glyph))
+    pub fn program(&self, host: &mut impl Host<'a>) -> Option<Vec<u8>> {
+        let used = self.codes.iter().map(|code| code.glyph);
+        subset::program(&self.face, self.glyph_count, used, |start, count| host.outline(self.file, start, count))
     }
 }

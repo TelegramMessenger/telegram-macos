@@ -24,10 +24,10 @@ final class CanvasCaretPresentationTests: DrawnEditorTestCase {
         let caret = canvas.currentCaretRect()
         XCTAssertTrue(canvas.view.hitTest(CGPoint(x: caret.midX, y: caret.midY)) === canvas.view)
 
-        let overlay = canvas.emojiOverlay
         canvas.needsLayout = true
         canvas.layoutSubtreeIfNeeded()
-        XCTAssertTrue(overlay.superview === canvas.view)
+        XCTAssertTrue(canvas.view.subviews.isEmpty)
+        XCTAssertTrue(hasInk(canvas))
 
         canvas.selectedGlobalRange = (start, canvas.lastRenderableGlobal())
         XCTAssertFalse(hasInk(canvas))

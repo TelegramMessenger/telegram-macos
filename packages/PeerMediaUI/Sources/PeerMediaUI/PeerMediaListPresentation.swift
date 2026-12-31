@@ -2,22 +2,16 @@ import FeatureNavigation
 import AppAnalytics
 import ChatCore
 import TelegramMedia
-import Foundation
 import InputDataUI
 import LoomCore
-import LoomTelegram
 import LoomUI
 import ChatModeTypes
-import PlatformServices
 import SharedMediaRows
-import SwiftSignalKit
 import Colors
 import TelegramContext
 import TelegramCore
-import TelegramMediaImages
 
 import TelegramTheme
-import TelegramUtils
 
 final class PeerMediaListPresentation {
     let images: LoomMediaImages
@@ -85,9 +79,9 @@ final class PeerMediaListPresentation {
         }
     }
 
-    func record(_ data: PeerMediaUpdate, resource: (String) -> PeerMediaRowResourceState?, onStage: Bool, interface: ChatInteraction, theme: TelegramPresentationTheme, profile: ProfileColors?, query: String) -> Value {
+    func record(_ data: PeerMediaUpdate, resource: (String) -> PeerMediaRowResourceState?, onStage: Bool, interface: ChatInteraction, theme presentationTheme: TelegramPresentationTheme, profile: ProfileColors?, query: String) -> Value {
         artwork.begin()
-        let chrome = chromeCache.prepare(theme: theme, profile: profile, tags: tags, artwork: &artwork)
+        let chrome = chromeCache.prepare(theme: presentationTheme, profile: profile, tags: tags, artwork: &artwork)
         let peer = interface.presentation.peer
         let cachedData = interface.presentation.cachedData
         if chrome.changed || !PeerMediaHistorySupport.samePeer(lastPeer, peer) || !PeerMediaHistorySupport.sameCachedData(lastCachedData, cachedData) {
@@ -107,7 +101,7 @@ final class PeerMediaListPresentation {
                 return cached.value
             }
             let value: Value = .record(row(message, id: id, status: signature.status, complete: signature.complete, hasVideo: signature.hasVideo,
-                                           interface: interface, theme: theme, profile: profile))
+                                           interface: interface, theme: presentationTheme, profile: profile))
             let artworkKey = artworkKey(id)
             nextCache[id] = CachedRow(signature: signature, value: value, artworkKey: artwork.updates[artworkKey] == nil ? nil : artworkKey)
             return value
@@ -122,7 +116,7 @@ final class PeerMediaListPresentation {
         fields["rows"] = .list(rows)
         fields["selected"] = interface.presentation.selectionState.map { PeerMediaScope.selected($0.selectedIds, indexed: data.messages).loomValue }
         fields["onStage"] = .bool(onStage)
-        fields["plain"] = .bool(PeerMediaRowPosition.isPlainMode)
+        fields["plain"] = .bool(theme.colors.listBackground == theme.colors.background)
         rowCache = nextCache
         let removed = artwork.finish()
         if !removed.isEmpty {

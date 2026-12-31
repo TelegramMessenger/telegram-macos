@@ -299,7 +299,13 @@ impl ScenarioRunner {
                 let h = self.sim.geometry.row_of(k)?.height_px();
                 let loc = self.location(*at);
                 Some(self.edit(
-                    vec![RowOp::Update { key: k, height_px: h + scale.px(*by_pt), location: loc, by_user: *by_user }],
+                    vec![RowOp::Update {
+                        key: k,
+                        height_px: h + scale.px(*by_pt),
+                        location: loc,
+                        order: None,
+                        by_user: *by_user,
+                    }],
                     TransactionCause::History,
                 ))
             }
@@ -307,7 +313,13 @@ impl ScenarioRunner {
                 let k = self.key(*target)?;
                 let loc = self.location(*at);
                 Some(self.edit(
-                    vec![RowOp::Update { key: k, height_px: scale.height_px(*pt), location: loc, by_user: false }],
+                    vec![RowOp::Update {
+                        key: k,
+                        height_px: scale.height_px(*pt),
+                        location: loc,
+                        order: None,
+                        by_user: false,
+                    }],
                     TransactionCause::History,
                 ))
             }
@@ -352,7 +364,13 @@ impl ScenarioRunner {
                 for k in keys {
                     if let Some(row) = self.sim.geometry.row_of(k) {
                         let new_h = ((row.height_px() as f64) * factor).round() as Px;
-                        ops.push(RowOp::Update { key: k, height_px: new_h, location: ChangeLocation::Reflow, by_user: false });
+                        ops.push(RowOp::Update {
+                            key: k,
+                            height_px: new_h,
+                            location: ChangeLocation::Reflow,
+                            order: None,
+                            by_user: false,
+                        });
                     }
                 }
                 Some(self.edit(ops, TransactionCause::Width))

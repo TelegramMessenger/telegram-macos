@@ -7,6 +7,11 @@ test "link tooltips disclose decoded destinations except addresses" {
     expect(!isHiddenLink(["url": "#part", "shown": "here"]) && !isHiddenLink(["url": "tg://user?id=42", "shown": "Ada"]) && !isHiddenLink(["url": "tel:42", "shown": "call"]))
 }
 
+test "an email address written in full is not a hidden link" {
+    expect(!isHiddenLink(["url": "mailto:press@example.com", "shown": "press@example.com"]))
+    expect(isHiddenLink(["url": "mailto:other@example.org", "shown": "press@example.com"]) && isHiddenLink(["url": "mailto:press@example.com", "shown": "write to us"]))
+}
+
 test "a spoiler reveals once and its dust leaves after the fade" {
     set(paragraphs: [["id": "p", "kind": "paragraph", "x": 10, "y": 20, "w": 200, "h": 40, "spans": [["text": "Read the guide"]], "lines": [["index": 0, "x": 0, "y": 0, "w": 180, "h": 18, "links": [["id": "p/link.0.0", "x": 40, "w": 60, "url": "https://example.com/a%20b", "decoded": "https://example.com/a b", "shown": "the guide"]]]], "spoilers": [["x": 4, "y": 16, "w": 80, "h": 18]]]])
     expect(articleDust()[0].x == 14 && articleDust()[0].y == 36 && element("p/spoiler.0").exists)
@@ -124,4 +129,12 @@ test "thinking text and its emoji use one inset canvas across media rebinds" {
     expect(emojiSession == 4 && element("articleEmoji:sample").visible)
     set(thinkingAttached: false, paragraphs: [])
     expect(!element("thought/shimmer").exists && !element("articleEmoji:sample").exists)
+}
+
+test "a spoiler cover over article media says Spoiler and reveals the media on tap" {
+    set(mediaReady: true, attachments: [["key": "photo.0", "index": 0, "x": 10, "y": 20, "w": 120, "h": 80, "radius": 8, "spoiler": true]])
+    expect(element("photo.0/spoiler").exists)
+    expect(mediaSpoilerName() == "Spoiler")
+    tap("photo.0/spoiler")
+    expect(!element("photo.0/spoiler").exists && revealedMedia["photo.0"] == true)
 }

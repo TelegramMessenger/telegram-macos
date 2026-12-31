@@ -206,7 +206,7 @@ impl<'c, 't, 'a, H: Host<'a>> Composer<'c, 't, 'a, H> {
         if self.pages >= self.layout.maximum_pages {
             return None;
         }
-        let page = self.host.compressed(&self.commands);
+        let page = self.host.compressed(&self.commands)?;
         self.total += page.len();
         let number = self.file.next();
         self.file.object(&format!("<< /Type /Page /Parent 2 0 R /Contents {} 0 R >>", number + 1));

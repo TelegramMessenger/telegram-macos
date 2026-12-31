@@ -161,7 +161,11 @@ on cropPointer(pointer) {
                 let anchorX = start.x + (left ? start.side : 0)
                 let anchorY = start.y + (top ? start.side : 0)
                 let limit = min(left ? anchorX : videoWidth() - anchorX, top ? anchorY : videoHeight() - anchorY)
-                let side = bound(left ? anchorX - ceil(pointer.x) : ceil(pointer.x) - anchorX, min(150, limit), limit)
+                let dx = (ceil(pointer.x) - cropDrag.x) * (left ? -1 : 1)
+                let dy = (ceil(pointer.y) - cropDrag.y) * (top ? -1 : 1)
+                let outward = max(0, max(dx, dy))
+                let inward = min(0, min(dx, dy))
+                let side = bound(start.side + outward + inward, min(150, limit), limit)
                 next = square(anchorX - (left ? side : 0), anchorY - (top ? side : 0), side)
             }
             if next != c {
@@ -179,7 +183,7 @@ on timelinePointer(pointer) {
             emit("timelinePointer", ["phase": "down", "x": middle])
             emit("timelinePointer", ["phase": "up", "x": middle])
         } else if pointer.phase == "down" {
-            trimDrag = ["kind": trimKind(pointer.x), "x": pointer.x, "moved": false, "holding": false]
+            trimDrag = ["kind": trimKind(pointer.x), "x": pointer.x, "moved": false, "holding": false, "cover": still]
         } else if trimDrag != nil {
             if pointer.phase == "hold" && trimDrag.kind == "range" && !paused {
                 trimDrag["holding"] = true
@@ -211,15 +215,19 @@ on timelinePointer(pointer) {
                         if still != keptFrame(left, right) { emit("clearStill") }
                         seeking = false
                         resumeAfterPreview = false
-                        emit("seek", rangeStart)
+                        emit("seek", kind == "right" ? right : rangeStart)
                     }
                 }
             } else if pointer.phase == "up" {
                 let position = frameAt(pointer.x)
+                if trimDrag.moved && still == nil && trimDrag.cover != nil && trimDrag.cover >= rangeStart && trimDrag.cover <= currentRangeEnd() {
+                    still = trimDrag.cover
+                    emit("requestPreview", false)
+                }
                 if trimDrag.kind == "left" || trimDrag.kind == "right" || trimDrag.moved {
                     emit("play", rangeStart)
                 } else if trimDrag.kind == "range" {
-                    if (!paused || trimDrag.holding) && position != still {
+                    if position != still {
                         still = position
                         seeking = true
                         resumeAfterPreview = true
@@ -345,6 +353,8 @@ component Timeline(w, left, right, marker) {
     }
 }
 
+func coverButtonName() = l10n("VoiceOver.Common.ProfilePhoto")
+
 component Cover(c, marker, y) {
     if preview == "flying" || preview == "settled" {
         PlayheadDot().offset(x: marker - 3, y: y - 10)
@@ -354,6 +364,7 @@ component Cover(c, marker, y) {
             .offset(x: preview == "flash" ? round((editorWidth() - videoWidth()) / 2) + c.x : marker - 15, y: preview == "flash" ? playerTop() + c.y : y - 44)
             .animation(duration: 0.3, curve: "easeInOut")
             .id("cover").onTap { emit("jumpToStill") }
+            .accessibility(coverButtonName(), role: "button")
         if preview == "flash" {
             PlayheadDot(size: c.side)
                 .offset(x: round((editorWidth() - videoWidth()) / 2) + c.x, y: playerTop() + c.y)

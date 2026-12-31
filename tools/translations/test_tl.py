@@ -245,5 +245,33 @@ class TranslationResultTests(unittest.TestCase):
             self.assertEqual(len(reads), 1)
 
 
+class UnreadableStateTests(unittest.TestCase):
+    def test_a_broken_state_file_is_named_in_one_line(self):
+        cases = ((b'[1,2', 'is not valid JSON; delete it or run tl pull again'), (b'\xff\xfe', 'is not UTF-8'))
+        for data, reason in cases:
+            with self.subTest(data=data), tempfile.TemporaryDirectory() as folder:
+                file = os.path.join(folder, 'pull', 'langs-ios.json')
+                os.makedirs(os.path.dirname(file))
+                with open(file, 'wb') as handle:
+                    handle.write(data)
+                result = subprocess.run([sys.executable, '-B', str(HERE / 'tl'), 'status'], env=dict(os.environ, TL_WORK=folder),
+                                        stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stderr.decode('utf-8'), 'tl: {} {}\n'.format(file, reason))
+
+class WorkerInputTests(unittest.TestCase):
+    def test_an_unusable_job_is_named_in_one_line(self):
+        cases = ((b'[1,2', 'the job on stdin is not valid JSON'), (b'\xff\xfe', 'the job on stdin is not UTF-8'),
+                 (b'[]', 'the job on stdin must be an object with id, lang, language, pluralForms, items'),
+                 (b'{"id": "1"}', 'the job on stdin must be an object with id, lang, language, pluralForms, items'))
+        for data, reason in cases:
+            with self.subTest(data=data):
+                result = subprocess.run([sys.executable, '-B', str(HERE / 'tl_worker.py')], input=data,
+                                        stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stdout, b'')
+                self.assertEqual(result.stderr.decode('utf-8'), 'tl_worker.py: {}\n'.format(reason))
+
+
 if __name__ == '__main__':
     unittest.main()

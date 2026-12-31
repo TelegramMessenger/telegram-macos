@@ -4,7 +4,7 @@ import PlatformServices
 import TelegramTheme
 import TelegramContext
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomUI
 import Colors
 

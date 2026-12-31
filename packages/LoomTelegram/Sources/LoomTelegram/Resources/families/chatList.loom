@@ -467,7 +467,7 @@ component FolderEdgeFadeLabel(title, leading) {
     }
 }
 component ChatListStateArt(sticker) {
-    Media("lottie:" + sticker).frame(width: 112, height: 112).margin(top: -132, bottom: 20)
+    Media("frames:app." + sticker + ":loop").frame(width: 112, height: 112).margin(top: -132, bottom: 20)
 }
 component ChatListStateButton(kind = "primary") {
     Button { content }.background(kind == "plain" ? "card" : "accent").cornerRadius(kind == "plain" ? 0 : 4, curve: "continuous").clip()

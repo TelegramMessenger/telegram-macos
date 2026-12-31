@@ -4,7 +4,6 @@ import markdown from "telegram:markdown"
 meta background = "clear"
 meta acceptsFocus = false
 
-state animation = "success_saved"
 state kind = ""
 state dismissed = false
 
@@ -21,19 +20,17 @@ on link(url) {
     if !dismissed && first(captionSpans(noticeText(kind)), span => span.link == url && url != nil) != nil { ui.publish(url) }
 }
 
-on dismiss() {
-    if !dismissed {
-        dismissed = true
-        ui.done()
-    }
-}
-
 MediaPlate(kind: "strong", radius: 10, continuous: true) {
     ZStack(alignment: .top) {
-        Media("lottie:" + animation).frame(width: 200, height: 150).id("animation")
+        Media("frames:app.success_saved:once").frame(width: 200, height: 150).id("animation")
         if kind != "" {
             RichLabel(spans: captionSpans(noticeText(kind)), role: "leadBold", tone: "onColor", links: true).textAlign(.center)
                 .frame(maxWidth: 160).margin(top: 135).id("caption")
         }
     }.frame(width: 200, height: 200).pixelCenter("round")
-}.id("notice")
+}.id("notice").onAppear {
+    after(3) {
+        dismissed = true
+        ui.done()
+    }
+}

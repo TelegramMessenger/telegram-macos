@@ -177,7 +177,7 @@ def optional(value, render):
 
 
 def write_declarations(bound):
-    lines = ["import LoomCore", "", "public enum TelegramWriteOperation: String, CaseIterable, Equatable, Hashable {"]
+    lines = ["public enum TelegramWriteOperation: String, CaseIterable, Equatable, Hashable {"]
     lines += [f"    case {item.write.case} = {json.dumps(item.write.name)}" for item in bound]
 
     def accepted(item):
@@ -247,7 +247,7 @@ def bindings(item, template):
 
 def write_host(bound):
     generated = [item for item in bound if not item.write.hand]
-    lines = ["import LoomCore", "import LoomTelegramAPI", "import SwiftSignalKit", "import TelegramCore",
+    lines = ["import LoomApp", "import LoomTelegramAPI", "import SwiftSignalKit", "import TelegramCore",
              "", "extension LoomTelegramEngineWriteBackend {",
              "    func executeGeneratedWrite(_ operation: TelegramWriteOperation, arguments: TelegramReadArguments,",
              "                               completion: @escaping (Result<TelegramWriteExecutionResult, TelegramAPIError>) -> Void) {",

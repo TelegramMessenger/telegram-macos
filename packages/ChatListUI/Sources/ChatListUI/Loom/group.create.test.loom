@@ -75,6 +75,7 @@ test "a new group without auto-delete says so" {
 test "a refused group stays open and says why" {
     scenario("refused")
     handle("done")
+    advance(25)
     expectCall("ui.info", args: ["Sorry, you can't create a group with these users due to their privacy settings."], count: 1)
     expect(!creating && !bar.loading)
 }
@@ -82,6 +83,7 @@ test "a refused group stays open and says why" {
 test "a person in too many groups gets the list of inactive ones, and the page keeps the name" {
     scenario("tooManyGroups")
     handle("done")
+    advance(25)
     expectCall("ui.publish", args: ["inactiveChannels"], count: 1)
     expectCall("ui.info", count: 0)
     expect(!creating && !created && !bar.loading && name == "Weekend trip")
@@ -466,4 +468,59 @@ test "a time outside the list is offered with its mark, and Off marks nothing" {
     expect(count(where(timerMenu(2592000), "title", "1 month")) == 1)
     expect(count(where(timerMenu(0), "checked", true)) == 0)
     expect(count(where(timerMenu(0), "id", 0)) == 0)
+}
+
+test "a new group that gets no answer can be created again after 30 seconds" {
+    scenario("silent")
+    handle("appear")
+    handle("done")
+    advance(29999)
+    expect(creating && bar.loading)
+    advance(1)
+    expect(!creating && !bar.loading && name == "Weekend trip")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("done")
+    expectCall("peers.createGroup", count: 2)
+    advance(15000)
+    expectCall("ui.publish", count: 0)
+}
+
+test "a public link check that never finishes stops saying Checking" {
+    scenario("usernameEmpty")
+    type("username", "ada_news")
+    expectCall("peers.checkPublicName", args: ["ada_news"], count: 1)
+    set(validation: ["username": "ada_news", "kind": "checking"])
+    advance(29999)
+    expect(hasValidation() && validation.kind == "checking")
+    advance(1)
+    expect(username == "ada_news" && !hasValidation() && element("retryUsername").exists)
+    expect(element("retryUsername").frame.height >= 40)
+    expect(element("retryUsername").frame.width >= element("username").frame.width)
+    tap("retryUsername")
+    expectCall("peers.checkPublicName", args: ["ada_news"], count: 2)
+    expectCall("peers.createGroup", count: 0)
+    set(validation: ["username": "ada_news", "kind": "availability", "availability": "taken"])
+    advance(30000)
+    expect(hasValidation() && !element("retryUsername").exists)
+}
+
+test "an old public link check cannot time out the next group link" {
+    scenario("usernameEmpty")
+    type("username", "ada_news")
+    set(validation: ["username": "ada_news", "kind": "checking"])
+    advance(20000)
+    set(username: "")
+    type("username", "ada_next")
+    set(validation: ["username": "ada_next", "kind": "checking"])
+    advance(10000)
+    expect(hasValidation() && !element("retryUsername").exists)
+    set(username: "")
+    type("username", "ada")
+    advance(30000)
+    expect(!hasValidation() && !element("retryUsername").exists)
+}
+
+test "the switch of the forum row has an id to carry its name" {
+    scenario("forum")
+    expect(element("forum.switch").exists)
 }

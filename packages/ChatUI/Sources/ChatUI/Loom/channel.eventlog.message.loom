@@ -193,6 +193,13 @@ func detailSpans(e, kind, events) = kind == "deleted" ? linkedNames(eventTargets
 func summarySpans(events, group, expanded, account, id) {
     let e = last(events)
     let kind = serviceKind(e, group)
+    let main = summaryForKind(events, group, expanded, account, id, kind)
+    return e.actor != nil && kind == "linkActivated" && count(missingLinks(e.prevLinks, e.links)) > 0
+        ? main + [plainSpan("\n")] + summaryForKind(events, group, expanded, account, id, "linkDeactivated") : main
+}
+
+func summaryForKind(events, group, expanded, account, id, kind) {
+    let e = last(events)
     let empty = kind == "subscription" ? e.until == nil : kind == "nameColor" ? e.prevIcon == e.icon : (kind == "historyTTL" || kind == "slowMode") && (e.seconds ?? 0) <= 0
     let sentence = serviceMessage(["kind": kind, "actor": "§actor§", "group": group, "detail": empty ? "" : "§detail§", "extra": "§extra§",
         "count": count(events), "iconChanged": e.prevIcon != e.icon, "enabled": serviceEnabled(e, kind, expanded, account), "same": e.equalMedia])
@@ -202,13 +209,16 @@ func summarySpans(events, group, expanded, account, id) {
 
 func mentionStep(text, a, token) {
     let pos = indexOf(text, token, a.end)
+    let keycap = startsWith(token, "@") && regexMatches(token, "[0-9]️?⃣$")
+    let mention = keycap ? substring(token, 0, count(token) - 1) : token
+    let mentionEnd = pos + count(mention)
     let gap = substring(text, a.end, pos)
     let link = pos == 0 || !regexMatches(substring(text, pos - 1, pos), "[\\p{L}\\p{N}_]")
-    return ["end": pos + count(token), "runs": a.runs + (gap == "" ? [] : [plainSpan(gap)]) + [link ? ["text": token, "link": token] : plainSpan(token)]]
+    return mention == "@" ? a : ["end": mentionEnd, "runs": a.runs + (gap == "" ? [] : [plainSpan(gap)]) + [link ? ["text": mention, "link": mention] : plainSpan(mention)]]
 }
 
 func infoSpans(text) {
-    let matches = regexFindAll(text, "(@[a-zA-Z0-9_]+|#[\\p{L}\\p{M}\\p{N}_]+)", 128) ?? []
+    let matches = regexFindAll(text, "(@[a-zA-Z0-9_]*[0-9]️?⃣|@[a-zA-Z0-9_]+|#[\\p{M}\\p{N}_]*\\p{L}[\\p{L}\\p{M}\\p{N}_]*)", 128) ?? []
     let result = reduce(matches, ["end": 0, "runs": []], (a, token) => mentionStep(text, a, token))
     return result.runs + (result.end < count(text) ? [plainSpan(substring(text, result.end))] : [])
 }

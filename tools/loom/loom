@@ -21,7 +21,9 @@ run_loom_binary() {
             exec "$swift" "$@" ;;
         docs)
             if [[ $# == 2 && $2 == loom-dev-mcp ]]; then exec "$swift" "$@"; fi ;;
-        test|validate|tree|run|profile|budget|record|bench|task|shot|query|previews|tool|tools|help|--help|-h|lsp|fuzz|fuzz-run|fuzz-input)
+        test|tree|run|budget|profile|validate|query|record)
+            if [[ "$OSTYPE" == darwin* ]]; then key="$(desktop_key)"; fi ;;
+        shot|bench|task|previews|tool|tools|help|--help|-h|lsp|fuzz|fuzz-run|fuzz-input)
             if [[ "$OSTYPE" == darwin* ]]; then exec "$swift" "$@"; fi ;;
         compile)
             shift
@@ -32,17 +34,13 @@ run_loom_binary() {
     esac
     exec python3 -B "$root/tools/loom/compiler.py" "$swift" "$build" "${key:-}" "$@"
 }
-if [ -n "${LOOM_BIN:-}" ]; then run_loom_binary "$LOOM_BIN" "$@"; fi
 usable_cli() {
     [[ -f "$1" && -s "$1" && -x "$1" ]]
 }
-sh "$root/tools/loom/require-engine.sh" "$root"
-mkdir -p "$build/module-cache" "$build/cache" "$build/config" "$build/security"
 stamp="$build/loomc-telegram.stamp"
 packages=(Loom TelegramRust LoomStore LoomTelegram LoomTelegramCLI LoomCompilerXPC LoomTelegramAPI BoundedInflate PlatformServices Strings)
 inputs=(Sources Plugins Package.swift Package.resolved)
 rust="$root/rust/app"
-export LOOM_RUST_LIBRARY="$build/bridge"
 case "$(uname -s)" in
     Darwin) bridge=libloom_bridge.dylib ;;
     Linux) bridge=libloom_bridge.a ;;
@@ -156,17 +154,29 @@ source_key() {
         tree_key "$root/packages/Loom" "${inputs[@]}" rust && tree_key "$root" "${paths[@]}" && cat "$root/tools/loom/loom"
     } 2>/dev/null | git hash-object --stdin
 }
-sources="$(source_key standalone)"
-key="$(standalone_key cached)" || key=
-full=
+load_keys() {
+    sources="$(source_key standalone)" || return 1
+    key="$(standalone_key cached)" || key=
+    full=
+    if [ -z "$key" ] || [ ! -f "$stamp.key" ] || [ "$(<"$stamp.key")" != "$key" ]; then
+        full="$(source_key full)" || return 1
+        key="$full"
+    fi
+}
+desktop_key() {
+    local mode=full
+    if [ -n "${LOOM_BIN:-}" ]; then load_keys || return 1; fi
+    { printf '%s\0' "$key"; tree_key "$root/packages/Loom" Devkit/gpui Devkit/media; } | git hash-object --stdin
+}
+if [ -n "${LOOM_BIN:-}" ]; then run_loom_binary "$LOOM_BIN" "$@"; fi
+sh "$root/tools/loom/require-engine.sh" "$root"
+mkdir -p "$build/module-cache" "$build/cache" "$build/config" "$build/security"
+export LOOM_RUST_LIBRARY="$build/bridge"
+load_keys
 bridge_file="$LOOM_RUST_LIBRARY/$bridge"
 if [ -f "$stamp" ] && [ -f "$stamp.key" ] && [ -f "$bridge_file" ] && [ -s "$bridge_file" ] && [ "${LOOM_FORCE_BUILD:-0}" != 1 ]; then
     stamped_bin="$(<"$stamp")"
     saved="$(<"$stamp.key")"
-    if [ "$saved" != "$key" ]; then
-        full="$(source_key full)"
-        if [ "$saved" = "$full" ]; then key="$full"; fi
-    fi
     if usable_cli "$stamped_bin" && [ -n "$key" ] && [ "$saved" = "$key" ]; then
         run_loom_binary "$stamped_bin" "$@"
     fi

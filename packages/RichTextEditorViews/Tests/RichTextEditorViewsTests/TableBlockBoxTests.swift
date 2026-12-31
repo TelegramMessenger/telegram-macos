@@ -71,12 +71,14 @@ final class TableBlockBoxTests: AppKitTestCase {
         ])
         let quote = BlockQuote(id: BlockID.generate(), children: [para("qb", "Quoted body text")], collapsed: false)
         let v = DocumentCanvasSession()
-        v.emojiLayerProvider = { _, _ in EditorEmojiLayer(SimpleLayer()) }
+        v.emojiFrameProvider = { id, _ in EditorEmojiFrame(key: "k\(id)", mode: "loop") }
         v.setBlocks([para("lead", "Lead"), .table(table), .blockQuote(quote)], width: 320)
         v.frame = CGRect(x: 0, y: 0, width: 320, height: 600); v.layoutSubtreeIfNeeded()
 
-        let t = try XCTUnwrap(v.boxes[1] as? TableBlockBox), bq = try XCTUnwrap(v.boxes[2] as? BlockQuoteBox)
-        XCTAssertTrue(v.documentHasSpoilers); XCTAssertEqual(v.emojiLayers.count, 1)
+        let t = try XCTUnwrap(v.boxes[1] as? TableBlockBox)
+        let bq = try XCTUnwrap(v.boxes[2] as? BlockQuoteBox)
+        XCTAssertTrue(v.documentHasSpoilers)
+        XCTAssertEqual(v.emojiFrames.count, 1)
         let t0 = t.nodeStart, q0 = bq.nodeStart, c0 = t.cellTextStart(row: 1, column: 0), qc0 = bq.children.boxes[0].nodeStart
 
         v.setCaret(global: 5)
@@ -85,7 +87,7 @@ final class TableBlockBoxTests: AppKitTestCase {
         XCTAssertEqual(t.nodeStart, t0 + 5); XCTAssertEqual(bq.nodeStart, q0 + 5)
         XCTAssertEqual(t.cellTextStart(row: 1, column: 0), c0.map { $0 + 5 })
         XCTAssertEqual(bq.children.boxes[0].nodeStart, qc0 + 5)
-        XCTAssertEqual(v.emojiLayers.count, 1)
+        XCTAssertEqual(v.emojiFrames.count, 1)
 
         let h0 = t.height, s0 = t.nodeSize
         v.setCaret(global: try XCTUnwrap(t.cellTextStart(row: 1, column: 0)))

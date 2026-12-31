@@ -6,6 +6,8 @@ meta priority = "medium"
 
 import navigate
 import peers
+import time
+import "telegram:refusals"
 import ui
 
 state peerId = nil
@@ -43,7 +45,11 @@ on toggleConfirmed() {
         let attempted = orderedActiveFirst(map(items, u => u.username == change.name ? [...u, "active": change.active] : u))
         items = attempted
         try {
-            await peers.setUsernameActive(peerId, change.name, change.active)
+            let late = await race(peers.setUsernameActive(peerId, change.name, change.active), time.sleep(saveReplyTimeout))
+            if late == true {
+                if items == attempted { items = previous }
+                ui.info(refusal("timeout"))
+            }
         } catch err {
             if items == attempted { items = previous }
             if err != "cancelled" { ui.info(l10n(err == "limit" ? "UsernamesActions.TooManyUsernamesAreShownAlreadyHideOneFirst" : "UnknownError")) }
@@ -60,7 +66,11 @@ on reordered(from, to) {
         let attempted = moved(items, from, to)
         items = attempted
         try {
-            await peers.reorderUsernames(peerId, map(attempted, "username"))
+            let late = await race(peers.reorderUsernames(peerId, map(attempted, "username")), time.sleep(saveReplyTimeout))
+            if late == true {
+                if items == attempted { items = previous }
+                ui.info(refusal("timeout"))
+            }
         } catch err {
             if items == attempted { items = previous }
             if err != "cancelled" { ui.info(l10n("UnknownError")) }

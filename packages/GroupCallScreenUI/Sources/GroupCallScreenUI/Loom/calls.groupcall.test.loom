@@ -858,11 +858,22 @@ test "somebody who left before the answer is not removed" {
     expectCall("calls.removeFromCall", count: 0)
 }
 
-test "somebody who is not in the call yet is removed without a question" {
+test "stop calling in an open menu asks before it removes somebody who has joined" {
     fixture("remove-from-call")
     handle("peerMenuPicked", args: ["stopCalling", "101"])
+    expectCall("ui.ask", args: [["title": nil, "text": "Remove Ada?", "ok": "Remove", "cancel": "Cancel", "destructive": true, "palette": "call"]], count: 1)
+    advance(200)
+    expectCall("calls.removeFromCall", count: 0)
+    handle("peerMenuPicked", args: ["stopCalling", "101"])
+    advance(200)
     expectCall("calls.removeFromCall", args: ["101"], count: 1)
+}
+
+test "somebody who is not in the call yet is removed without a question" {
+    fixture("remove-from-call")
     set(data: mergeRecord(state("data"), ["callMembers": [["peerId": "101", "title": "Ada", "hasState": false, "invite": "connecting"]]]))
+    handle("peerMenuPicked", args: ["stopCalling", "101"])
+    expectCall("calls.removeFromCall", args: ["101"], count: 1)
     handle("peerMenuPicked", args: ["removeFromCall", "101"])
     expectCall("calls.removeFromCall", args: ["101"], count: 2)
     expectCall("ui.ask", count: 0)
@@ -3325,6 +3336,21 @@ test "scrubbing the volume row keeps the change local until the slider is let go
     expectCall("calls.setVolume", args: ["101", 5000, true], count: 1)
 }
 
+test "dragging the volume through zero mutes nobody until the slider is let go there" {
+    fixture("live-facts")
+    handle("peerMenuPicked", args: [["volume", "sliderStart", nil], "101"])
+    handle("peerMenuPicked", args: [["volume", "slider", 0], "101"])
+    expect(state("data").members[0].volume == 0)
+    handle("peerMenuPicked", args: [["volume", "slider", 0.5], "101"])
+    handle("peerMenuPicked", args: [["volume", "sliderEnd", nil], "101"])
+    expectCall("calls.setVolume", args: ["101", 5000, true], count: 1)
+    expectCall("calls.mutePeer", count: 0)
+    handle("peerMenuPicked", args: [["volume", "sliderStart", nil], "101"])
+    handle("peerMenuPicked", args: [["volume", "slider", 0], "101"])
+    handle("peerMenuPicked", args: [["volume", "sliderEnd", nil], "101"])
+    expectCall("calls.mutePeer", args: ["101", true], count: 1)
+}
+
 test "muting with the volume slider drops the dragged volume and restores the audio for a manager" {
     fixture("live-facts")
     handle("peerVolume", args: ["101", 0.03, false])
@@ -3433,6 +3459,22 @@ test "scrolling the people asks for the next page, opening the call does not" {
     expectCall("calls.loadMore", count: 1)
     scroll(-10, id: "participants-scroll")
     expectCall("calls.loadMore", count: 1)
+}
+
+test "the people of a narrow conference stay in reach below five cameras" {
+    fixture("conference")
+    set(data: mergeRecord(state("data"), ["mode": "video", "hasActiveVideos": true, "hasMainVideo": true, "videoAreaHeight": tileLayout(5, 380, 600, ["conference": true], nil).height, "mainVideoMembers": state("data").members]))
+    scroll(1000, id: "participants-scroll")
+    expect(element("participants-scroll").frame.height == 380)
+    expect(element("peer-dina").frame.y + 48 <= element("participants-scroll").frame.y + 380)
+}
+
+test "a paused camera says so in the side column too" {
+    fixture("wide-video")
+    expect(!element("row-paused-ada").exists)
+    set(data: mergeRecord(state("data"), ["members": [mergeRecord(state("data").members[0], ["cameraPaused": true]), state("data").members[1]]]))
+    expect(element("row-paused-ada").visible)
+    expect(!element("row-paused-ben").exists)
 }
 
 test "only the tile whose own camera view reports it is mirrored" {
@@ -3560,4 +3602,45 @@ test "the words under the buttons of a call keep the capitals of German nouns" {
     fixture("narrow-video")
     set(appLocale: ["language": "de", "baseLanguage": "", "decimalSeparator": ",", "groupingSeparator": "."])
     expect(element("message-btn-label").text == "Settings")
+}
+
+test "a removal that gets no answer lets the next one start after 30 seconds" {
+    scenario("silent")
+    handle("removeParticipant", args: ["101"])
+    advance(29999)
+    expect(removingPeer == "101")
+    advance(1)
+    expect(removingPeer == "")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("removeParticipant", args: ["101"])
+    expectCall("calls.removeParticipant", count: 2)
+}
+
+test "a late removal finishes without a word and leaves the next one alone" {
+    scenario("silent")
+    handle("removeParticipant", args: ["101"])
+    advance(30000)
+    handle("removeParticipant", args: ["102"])
+    advance(15000)
+    expect(removingPeer == "102")
+    expectCall("ui.info", count: 1)
+}
+
+test "a late success ends a second try to remove the same participant" {
+    scenario("silent")
+    handle("removeParticipant", args: ["101"])
+    advance(30000)
+    handle("removeParticipant", args: ["101"])
+    advance(15000)
+    expect(removingPeer == "")
+    advance(30000)
+    expectCall("ui.info", count: 1)
+}
+
+test "the backdrop behind the call message composer says Close and closes it" {
+    fixture("message-composer")
+    expect(element("message-overlay-backdrop").exists)
+    expect(messageOverlayBackdropName() == "Close")
+    tap("message-overlay-backdrop")
+    expect(!element("message-composer").exists)
 }

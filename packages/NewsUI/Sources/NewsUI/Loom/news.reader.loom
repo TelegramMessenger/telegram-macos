@@ -58,11 +58,24 @@ state refresh1 = newsEmptyRefresh from newsList.refresh(1)
 
 on readerQuery(text) {
     let term = trim(text)
-    if term != requestedQuery {
+    if term != "" && term == requestedQuery && searchStatus == "failed" {
+        restartSearch()
+    } else if term != requestedQuery || (term == "" && searchStatus == "loading") {
         requestedQuery = term
         searchStatus = term == "" ? "idle" : "loading"
         newsHome.search(term)
     }
+}
+
+on retry() {
+    if searchStatus == "failed" { restartSearch() }
+}
+
+func restartSearch() {
+    let term = requestedQuery
+    requestedQuery = ""
+    searchStatus = "loading"
+    after(0.05) { if requestedQuery == "" && searchStatus == "loading" { requestedQuery = term } }
 }
 
 on clearReaderQuery() {
@@ -300,7 +313,7 @@ ZStack(alignment: .top) {
                 .id("readerPages")
             if trim(query) != "" && (searchStatus == "empty" || searchStatus == "failed") {
                 VStack(spacing: 0, alignment: .center) {
-                    NewsSearchEmptyState(status: searchStatus, query: trim(query), duckId: "readerSearchDuck", statusId: "readerSearchStatus", descId: "readerSearchDescription", showRetry: false)
+                    NewsSearchEmptyState(status: searchStatus, query: trim(query), duckId: "readerSearchDuck", statusId: "readerSearchStatus", descId: "readerSearchDescription", showRetry: true)
                 }.padding(horizontal: 32, top: 80).fillWidth().id("readerSearchEmpty")
             }
         }.fillWidth().fillHeight().margin(leading: -sideBleed(), trailing: -sideBleed(), bottom: pageInset)

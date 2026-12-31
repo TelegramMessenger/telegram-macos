@@ -33,6 +33,7 @@ import navigate
 import giftrarity from "telegram:giftrarity"
 import "./stars.gift.message.loom"
 import "./stars.shared.loom"
+import "telegram:refusals"
 
 state giftStarsRate = nil from account.config("stars_usd_sell_rate_x1000")
 state giftTonRate = nil from account.config("ton_usd_rate")
@@ -96,6 +97,7 @@ state bodyScroll = ["fromBottom": 0]
 state button = ["title": "Modal.OK", "enabled": false, "destructive": false]
 state working = ""
 state canClose = true
+state answerLimit = nil
 state previewTick = 0 from time.tick(2500, 0, data.header.assets.revision ?? 0, cyclesPreview(data))
 state priceAge = 0 from time.tick(1000, 0, data.upgradePricing.now ?? 0, count(data.upgradePricing.next ?? []) > 1)
 
@@ -243,6 +245,8 @@ func explorerLink(address) = address == nil || address == "" ? "" : (explorerBas
 
 func measuredGiftMessage(message, integrated) = [...giftMessageBubble(giftMessageSpans(message.text, message.entities, ["size": 13, "weight": "regular", "color": "#ffffff"]),
     message.text, integrated ? detailPanelWidth() - 100 : 340 - 80 - 52, integrated ? 32 : 20, false), "integrated": integrated, "avatar": message.avatar ?? ""]
+
+func messageAvatarName(h) = (h.giftSender ?? h.senderName ?? "") != "" ? l10n("VoiceOver.Common.PhotoOf", h.giftSender ?? h.senderName) : l10n("VoiceOver.Common.ProfilePhoto")
 
 func giftHeader(d) {
     let h = d.header.assets == nil ? d.header : [...d.header, ...previewArt(d.header.assets, cyclesPreview(d) ? previewTick : 0)]
@@ -428,8 +432,21 @@ on change(name) {
     }
 }
 
+func awaitAnswer() {
+    canClose = false
+    answerLimit = after(saveReplyTimeout / 1000) { canClose = true }
+}
+
+func answered() {
+    answerLimit.cancel()
+    answerLimit = nil
+    canClose = true
+}
+
 on primary() {
-    if canClose && !resalePending && !loadingNext && working == "" && data.ready && !okHidden(data) && !data.isConfirmingOnchainSale {
+    if canClose && answerLimit != nil {
+        ui.info(l10n("Monetization.Transaction.Pending"))
+    } else if canClose && !resalePending && !loadingNext && working == "" && data.ready && !okHidden(data) && !data.isConfirmingOnchainSale {
         if !data.acceptsOnchainGift && (data.mode == "upgrade" || data.mode == "giftUpgrade") {
             emit("upgrade")
         } else if !data.acceptsOnchainGift && data.mode == "previewWear" {
@@ -458,11 +475,11 @@ on upgrade() {
         navigate.buyStars(cost)
     } else if working == "" && starFunds.available {
         working = "upgrade"
-        canClose = false
+        awaitAnswer()
         button = buttonFor(data)
         try {
             let outcome = await gifts.upgrade(keepOriginalInfo)
-            canClose = true
+            answered()
             if outcome == "upgraded" || outcome == "prepaid" { ui.confetti() }
             if outcome == "prepaid" {
                 ui.done()
@@ -472,7 +489,7 @@ on upgrade() {
             }
         } catch err {
             working = ""
-            canClose = true
+            answered()
             button = buttonFor(data)
             if err != "cancelled" { ui.toast(l10n("UnknownError")) }
         }
@@ -515,7 +532,7 @@ on close() {
 
 on resaleState(phase, error) {
     resalePending = phase == "lookup" || phase == "paying"
-    canClose = phase != "paying"
+    if phase == "paying" { awaitAnswer() } else { answered() }
     if phase == "failed" { ui.toast(error ?? l10n("UnknownError")) }
     button = buttonFor(data)
 }
@@ -544,7 +561,8 @@ on confirmUnlist() {
 
 on unlistConfirmed() {
     if canClose && working == "" {
-        canClose = false
+        awaitAnswer()
+        working = "unlist"
         unlisting = true
         try {
             await gifts.unlist()
@@ -552,7 +570,8 @@ on unlistConfirmed() {
             if err != "cancelled" { ui.info(l10n("UnknownError")) }
         }
         unlisting = false
-        canClose = true
+        working = ""
+        answered()
     }
 }
 
@@ -840,6 +859,7 @@ component GiftDetailBody(metrics) {
                                                 ButtonFrame {
                                                     Avatar(image: body.avatar, size: 20, shape: .circle)
                                                 }.spacing(0).pressOpacity(1).onTap { navigate.giftSender() }.id("messageAvatar")
+                                                    .accessibility(messageAvatarName(h), role: "button")
                                             } else {
                                                 Spacer().frame(width: 20, height: 20)
                                             }

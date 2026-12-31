@@ -8,7 +8,6 @@ import LoomTelegram
 import TelegramTheme
 import ColorPalette
 import TelegramUtils
-import InlineStickerLayer
 import InputDataUI
 import ChatModeTypes
 @testable import ChatListUI
@@ -19,7 +18,24 @@ final class ChatListLoomRowsTests: ChatListTestCase {
         installChatListActions()
     }
 
+    func testPageTurnPublishesOnlyNewRows() throws {
+        let rows = ChatListLoomBench.entries(ChatListLoomBench.sampleItems(ChatListLoomBench.sampleUsers(350), base: 1_700_000_000))
+        let cache = ChatListLoomRows.Cache(), context = SearchCaptionTestContext(peerId: EnginePeer.Id(1))
+        _ = ChatListLoomRows.prepareOps([], cache: cache, width: 380, groupId: .root, context: context) { _ in fatalError() }
+        for (turn, start) in [4, 102, 4].enumerated() {
+            let page = Array(rows[start ..< start + 199])
+            let result = ChatListLoomRows.prepareOps(page, cache: cache, width: 380, groupId: .root, context: context) { _ in fatalError() }
+            if let delta = result.delta {
+                XCTAssertEqual(delta.upsertedEntries.count, 98)
+                XCTAssertEqual(delta.removedKeys.count, 98)
+                XCTAssertLessThanOrEqual(delta.restOps.count, 197)
+            } else { XCTAssertEqual(turn, 0) }
+            XCTAssertEqual(cache.lastKeys, page.map { ChatListLoomRows.key($0.entry.stableId) })
+        }
+    }
+
     func testPreviewFitsTheScaledChatWindow() {
+        XCTAssert(ChatListRowItem.namedImages(icons: theme.icons)["icon.chatListMutedActive"]?() === theme.icons[.dialogMuteImageSelected])
         XCTAssertEqual(ChatListRowItem.previewFrame(in: CGSize(width: 625, height: 418)).size, CGSize(width: 400, height: 418))
         XCTAssertEqual(ChatListRowItem.previewFrame(in: CGSize(width: 900, height: 700)).size, CGSize(width: 400, height: 500))
     }
@@ -255,6 +271,11 @@ final class ChatListLoomRowsTests: ChatListTestCase {
         let strings = macEnglishStrings(); applyMacEnglishStrings(strings)
         let message = try XCTUnwrap(ChatListLoomBench.sampleItems(ChatListLoomBench.sampleUsers(1), base: 1_700_000_000)[0].messages.first?._asMessage())
         let limit = ChatListPreviewText.previewCharactersPerLine * 2
+        let icon = TelegramMediaAction(action: .topicCreated(title: "Topic ~~42~~", iconColor: 0, iconFileId: 42))
+        let topic = message.withUpdatedText("").withUpdatedMedia([icon])
+        let preview = ChatListLoomRows.previewSpans(chatListPreviewText(accountPeerId: message.id.peerId, for: topic))
+        XCTAssertEqual(ChatListLoomRows.spoken(preview, for: topic), .string("… \"Topic ~~42~~\" was created"))
+        XCTAssertEqual(LoomSpans.plainText(preview), "~~42~~ \"Topic ~~42~~\" was created")
         for sample in ChatListLoomBench.sampleTexts + ["早上好", "Привет", "👩🏽‍🔬", String(repeating: "a", count: limit)] {
             XCTAssertEqual(try XCTUnwrap(ChatListLoomRows.directPreview(message.withUpdatedText(sample))), ChatListLoomRows.previewSpans(ChatListLoomRows.previewText(ChatListPreviewText(sample))))
         }

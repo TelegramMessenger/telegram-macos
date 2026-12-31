@@ -15,6 +15,8 @@
     ]}
   },
   "scenarios": {
+    "lateRefusal": {"state": {"selected": ["102"]}, "libraries": {"peers.leaveChannels": {"error": "failed", "delayMs": 45000}}},
+    "silentLeave": {"state": {"selected": ["102"]}, "libraries": {"peers.leaveChannels": {"value": null, "delayMs": 45000}}},
     "selected": {"state": {"selected": ["102", "103"]}},
     "pending": {"state": {"selected": ["102"], "submitted": true, "leaving": true, "button": {"title": "InactiveChannels.OK", "enabled": true, "loading": true}}},
     "declined": {"state": {"selected": ["102"]}, "libraries": {"ui.confirmDestructive": {"value": false}}},

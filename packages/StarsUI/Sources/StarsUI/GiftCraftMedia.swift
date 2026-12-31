@@ -119,15 +119,13 @@ public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
     }
 
     public func models(_ call: LoomCall) {
-        guard let modal = LoomScreens.modal("stars.gift_model_builder", context: context, state: ["onlyCrafted": true], native: ["gift": StarGift.unique(gift)]) else { return }
-        let source = (call.origin as? LoomView).map { LoomModalSource.element("craft.viewModels", in: $0) }
-        LoomScreens.present(modal, for: call.window(in: context), source: source ?? .automatic)
+        LoomScreens.present("stars.gift_model_builder", context: context, state: ["onlyCrafted": true], native: ["gift": StarGift.unique(gift)],
+                            source: call.ownerScreen?.loomView.map { .element("craft.viewModels", in: $0) } ?? .automatic, window: call.window(in: context))
     }
 
     public func pick(_ slot: Int, _ ids: [String], _ demo: Bool, _ call: LoomCall) {
         guard (0 ... 3).contains(slot), let collection else { return }
         let excluded = Set(ids.map { StarGiftReference.slug(slug: $0) } + ids.compactMap { gifts[$0]?.reference })
-        let view = call.origin as? LoomView
         let window = call.window(in: context)
         let validate: (OwnedGift) -> Bool = { [weak window, weak self] candidate in
             guard window != nil, let self, let unique = candidate.gift.unique else { return false }
@@ -147,7 +145,7 @@ public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
             "gift": collection, "craftContext": craft, "excluded": excluded,
             "validate": validate, "select": select,
         ]) else { return }
-        LoomScreens.present(marketplace, for: window, source: view.map { .element("craft.slot\(slot)", in: $0) } ?? .automatic)
+        LoomScreens.present(marketplace, for: window, source: call.ownerScreen?.loomView.map { .element("craft.slot\(slot)", in: $0) } ?? .automatic)
     }
 
     private func state(_ owned: CraftGiftsContext.State?, _ attributes: [StarGift.UniqueGift.Attribute]?, _ collection: StarGift.Gift?) -> Value {

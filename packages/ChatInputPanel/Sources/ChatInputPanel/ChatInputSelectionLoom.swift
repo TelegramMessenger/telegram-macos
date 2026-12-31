@@ -2,8 +2,7 @@ import Foundation
 import ChatCore
 import TelegramTheme
 import InputDataUI
-import LoomCore
-import LoomUI
+import LoomApp
 import SwiftSignalKit
 
 final class ChatInputSelectionProvider {

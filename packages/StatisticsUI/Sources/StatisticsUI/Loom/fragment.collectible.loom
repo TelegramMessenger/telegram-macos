@@ -43,7 +43,10 @@ func iconSpans(span) = reduce(split(span.text, "🤡"), [], (spans, part, i) => 
     + (part == "" ? [] : [[...span, "text": part]]))
 func infoSpans(t) = reduce(markdown.spans(t, ["bold": ["weight": "medium"], "link": ["size": 14, "weight": "medium"]]), [],
     (spans, span) => spans + (span.link == nil ? iconSpans(span) : [[...span, "link": "copy"]]))
-func prettyAmount(amount, currency) = amounts.fourPlaces(format.currency(amount, currency))
+func prettyAmount(amount, currency) {
+    let value = format.currency(amount, currency, true)
+    return upper(currency ?? "") == "TON" ? amounts.fourPlaces(value) : value
+}
 func subjectText(item) = item.kind == "phoneNumber" ? app.formatPhone(item.subject) : item.subject
 func titleSubject(item) = item.kind == "username" ? "@" + item.subject : subjectText(item)
 func peerTitle(peer) = people.readyTitle(peer)
@@ -69,7 +72,7 @@ ScrollPage(role: .card) { VStack(spacing: 0, alignment: .leading) {
         ZStack(alignment: .topLeading) {
             VStack(spacing: 20, alignment: .center) {
                 Surface(role: .accent, shape: .capsule) { ZStack(alignment: .topLeading) {
-                    TintedMedia(name: "lottie:fragment:tint", ink: "accentText").frame(width: 60, height: 60)
+                    TintedMedia(name: "frames:app.fragment:once:tint", ink: "accentText").frame(width: 60, height: 60)
                 }.padding(leading: 5, top: 7).frame(width: 70, height: 70) }.accessibility("", role: "none")
                 Label(text: headerText, role: .textMedium).markdown("bold").textAlign(.center).margin(top: -3)
                     .onLink { emit("link", url) }.id("header")

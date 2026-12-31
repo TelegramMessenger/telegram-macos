@@ -133,8 +133,24 @@ desktop_try_exec() {
         END { if (groups == 1 && keys == 1) print value }
     ' "$1" 2>/dev/null
 }
+desktop_managed() {
+    LC_ALL=C awk '
+        { sub(/\r$/, "") }
+        /^\[/ { desktop = ($0 == "[Desktop Entry]") }
+        desktop && $0 == "X-Telegram-Managed=true" { found++ }
+        END { exit !(found == 1) }
+    ' "$1" 2>/dev/null
+}
+desktop_name() {
+    LC_ALL=C awk '
+        { sub(/\r$/, "") }
+        /^\[/ { desktop = ($0 == "[Desktop Entry]") }
+        desktop && sub(/^Name[[:blank:]]*=[[:blank:]]*/, "") { print; exit }
+    ' "$1" 2>/dev/null
+}
 forget() {
     [ "$(started_by "$1")" = "$icon/Telegram" ] || return 0
+    [ -e "$applications/$1" ] && [ ! -w "$applications" ] && return 1
     # Ярлык нужен, чтобы определить владельца при повторной попытке.
     for list in "$config/mimeapps.list" "$applications/mimeapps.list"; do
         forget_links "$1" "$list" || return $?
@@ -259,11 +275,20 @@ case ${1-} in
         cr=$(printf '\r')
         updated=$(
             section=
+            found_managed=
             while IFS= read -r line || [ -n "$line" ]; do
                 key=${line%"$cr"}
                 ending=${line#"$key"}
-                case $key in '['*) section=$key ;; esac
+                case $key in
+                    '['*)
+                        if [ "$key" != '[Desktop Entry]' ] && [ "$section" = '[Desktop Entry]' ] && [ -z "$found_managed" ]; then
+                            printf '%s\n' 'X-Telegram-Managed=true'
+                            found_managed=yes
+                        fi
+                        section=$key ;;
+                esac
                 if [ "$section" = '[Desktop Entry]' ]; then
+                    [ "$key" = 'X-Telegram-Managed=true' ] && found_managed=yes
                     case $key in
                         Exec*=*|TryExec*=*|Icon*=*) name=$(printf '%s\n' "$key" | LC_ALL=C sed 's/[[:blank:]]*=.*//') ;;
                         *) name= ;;
@@ -276,15 +301,44 @@ case ${1-} in
                 fi
                 printf '%s%s\n' "$key" "$ending"
             done < "$entry"
+            if [ "$section" = '[Desktop Entry]' ] && [ -z "$found_managed" ]; then
+                printf '%s\n' 'X-Telegram-Managed=true'
+            fi
         )
+        if ! : >> "$entry"; then exit 1; fi
         move_autostart
         printf '%s\n' "$updated" > "$entry"
         echo "Added $entry"
         exit 0 ;;
 esac
+if [ -e "$entry" ] || [ -L "$entry" ]; then
+    existing_try=$(desktop_try_exec "$entry")
+    if [ "$existing_try" != "$icon/Telegram" ] && ! desktop_managed "$entry"; then
+        existing_name=$(desktop_name "$entry")
+        case "$existing_name:$existing_try" in
+            Telegram:/*/Telegram)
+                if [ -e "$existing_try" ]; then
+                    echo "Kept the existing Telegram desktop entry at $entry" >&2
+                    exit 0
+                fi
+                old_folder=${existing_try%/*}
+                if [ -e "$old_folder" ] || [ -L "$old_folder" ]; then
+                    if [ ! -f "$old_folder/add-to-menu" ] || [ ! -f "$old_folder/uninstall" ]; then
+                        echo "Kept the existing Telegram desktop entry at $entry" >&2
+                        exit 0
+                    fi
+                fi
+                ;;
+            *)
+                echo "Kept the existing desktop entry at $entry" >&2
+                exit 0
+                ;;
+        esac
+    fi
+fi
 template=$(grep -v -e '^Exec=' -e '^TryExec=' -e '^Icon=' "$here/@ENTRY@")
 mkdir -p "$applications"
-printf '%s\nExec=%s"%s/Telegram" %%u\nTryExec=%s/Telegram\nIcon=%s/@ICON@\n' "$template" "$prefix" "$argument" "$icon" "$icon" > "$entry"
+printf '%s\nX-Telegram-Managed=true\nExec=%s"%s/Telegram" %%u\nTryExec=%s/Telegram\nIcon=%s/@ICON@\n' "$template" "$prefix" "$argument" "$icon" "$icon" > "$entry"
 echo "Added $entry"
 """
 OWN_ENTRIES = ("org.telegram.LinkHandler.tg.desktop", "org.telegram.ShareFiles.desktop")
@@ -1235,7 +1289,7 @@ def smoke(package, program, arguments):
 
 
 class App:
-    def __init__(self, tree, jobs=None):
+    def __init__(self, tree, jobs=None, *, check_tools=False):
         manifest = tree / "package.json"
         try:
             description = json.loads(manifest.read_text("utf-8"))
@@ -1249,6 +1303,13 @@ class App:
         required |= {"engine"} if "script" in description else {"assembled", "crates", "prebuilt", "resources", "rust", "window"}
         if missing := sorted(required - description.keys()):
             sys.exit(f"cannot read package manifest {manifest}: missing required fields {', '.join(missing)}")
+        programs = description["programs"]
+        if not isinstance(programs, list) or not all(isinstance(name, str) and name for name in programs):
+            sys.exit(f"cannot read package manifest {manifest}: programs must be a list of non-empty strings")
+        if check_tools:
+            for tool, hint in TOOLS.items():
+                if shutil.which(tool) is None:
+                    sys.exit(f"{tool} is not on PATH: {hint}")
         self.tree = tree
         self.jobs = jobs
         self.script = tree / description["script"] if "script" in description else None
@@ -1262,7 +1323,7 @@ class App:
         self.desktop = description.get("desktop")
         self.oldest = description.get("oldest")
         self.setup = description.get("setup")
-        self.programs = [PROGRAM(name) for name in description["programs"]]
+        self.programs = [PROGRAM(name) for name in programs]
         self.prebuilt, self.files = [], []
         if self.script:
             self.engine = tree / description["engine"]
@@ -1481,10 +1542,7 @@ def main():
     options = parser.parse_args()
     if options.jobs is not None and options.jobs < 1:
         parser.error("--jobs must be a positive integer")
-    for tool, hint in TOOLS.items():
-        if shutil.which(tool) is None:
-            sys.exit(f"{tool} is not on PATH: {hint}")
-    app = App(options.tree.resolve(), jobs=options.jobs)
+    app = App(options.tree.resolve(), jobs=options.jobs, check_tools=True)
     if app.script and SYSTEM == "Darwin":
         sys.exit(f"{app.script.name} builds packages for Linux and Windows only")
     if options.oldest_system and (SYSTEM != "Linux" or not app.oldest):

@@ -49,7 +49,7 @@ MEDIA_LIBRARIES = (
     ("tinyasr/build.sh", "tinyasr", "submodules/tinyasr", SYSTEM.lower()),
 )
 HELPER_LIBRARIES = (*MEDIA_LIBRARIES, (*BRIDGE, ""))
-HELPERS = {"CallsMediaIsolation": ["CallAudioService", "CallPartsService", "CallVideoService"], "DocumentXPC": ["DocumentService", "DocumentFastService", "DocumentRecognitionService"], "ImageDecodeXPC": ["ImageDecodeService"], "LiveCaptions": ["LiveCaptionsService"], "LoomApps": ["loom-app-host"], "LoomCompilerXPC": ["LoomAssetService", "LoomCompileService"], "MediaDecodeXPC": ["MediaDecodeService", "MediaDecodeStandbyService"], "ModelPreviewUI": ["ModelPreviewService"], "TelegramXPC": ["LottieRenderService", "CodeHighlightService"]}
+HELPERS = {"CallsMediaIsolation": ["CallAudioService", "CallPartsService", "CallVideoService"], "DocumentXPC": ["DocumentService", "DocumentFastService", "DocumentRecognitionService"], "ImageDecodeXPC": ["ImageDecodeService"], "LiveCaptions": ["LiveCaptionsService"], "LoomApps": ["loom-app-host"], "LoomCompilerXPC": ["LoomAssetService", "LoomCompileService"], "MediaDecodeXPC": ["MediaDecodeService", "MediaDecodeStandbyService"], "ModelPreviewUI": ["ModelPreviewService"], "TelegramXPC": ["AudioDecodeService", "LottieRenderService", "CodeHighlightService"]}
 OFFICIAL_SKINS = ROOT / "skins/OfficialSkins"
 UNRECORDED = set()
 GRAMMARS = ROOT / "submodules/libprisma/libprisma/grammars.dat"
@@ -383,6 +383,8 @@ def fingerprint(sources, version, name, linked, ready=None, observations=None, p
             if bridge is False:
                 raise LookupError("unverified external loom_bridge")
             options += (bridge,)
+        if SYSTEM == "Windows" and name == "loom-app-host" and "LOOM_HOST_LIBRARY" in environment:
+            options += (window_link_input(environment["LOOM_HOST_LIBRARY"]),)
         raw = stamp.digest(paths, *options, read=read_raw)
         if not raw or ready is None:
             return raw
@@ -514,6 +516,8 @@ def is_ready(folder, name, known):
 def helpers_can_run(ready, output):
     if SYSTEM == "Darwin":
         return True
+    if SYSTEM == "Windows" and "LoomApps" in HELPERS and not current_window_library(ready):
+        return False
     return all(executable(folder / PROGRAM(name)) for names in HELPERS.values() for name in names
                for folder in (ready / name, output))
 
@@ -634,15 +638,27 @@ def helper_window_library(library):
             os.environ["LOOM_HOST_LIBRARY"] = previous
 
 
+def window_link_input(library):
+    return [library, hashlib.sha256((Path(library) / "loom_gpui.lib").read_bytes()).hexdigest()]
+
+
+def current_window_library(ready):
+    try:
+        record = json.loads((ready / "loom-app-host/window-library.json").read_text(encoding="utf-8"))
+        if isinstance(record, list) and len(record) == 2 and isinstance(record[0], str):
+            folder = Path(record[0])
+            if folder.is_absolute() and record == window_link_input(record[0]) and (
+                    hashlib.sha256((folder / "loom_gpui.dll.lib").read_bytes()).hexdigest() == record[1]):
+                return record[0]
+    except (OSError, ValueError):
+        pass
+
+
 def saved_window_library(ready):
     if SYSTEM != "Windows" or "LoomApps" not in HELPERS:
         return None
-    try:
-        library = json.loads((ready / "loom-app-host/window-library.json").read_text(encoding="utf-8"))
-        if isinstance(library, str) and Path(library).is_absolute() and (Path(library) / "loom_gpui.lib").is_file():
-            return library
-    except (OSError, ValueError):
-        pass
+    if library := current_window_library(ready):
+        return library
     sys.exit("--only-app needs the window library used by loom-app-host. Run build.py once without --only-app")
 
 
@@ -651,8 +667,9 @@ def build_helpers(output, jobs, ready=PACKAGE / ".build/helpers", *, libraries=H
         built = build_helpers_locked(output, jobs, ready, libraries)
         if window is not None and "LoomApps" in HELPERS:
             record = ready / "loom-app-host/window-library.json"
-            if override_changed(record, window):
-                record_override(record, window)
+            linked = window_link_input(window)
+            if override_changed(record, linked):
+                record_override(record, linked)
         return built
 
 
@@ -680,6 +697,8 @@ def build_helpers_fingerprinted(output, jobs, ready, declared, anyway, deferred)
         if not folders:
             stamp.begin(bundles)
         bridge = bridges.get(name)
+        if SYSTEM == "Windows" and name == "loom-app-host" and "LOOM_HOST_LIBRARY" in os.environ:
+            bridge = [bridge, window_link_input(os.environ["LOOM_HOST_LIBRARY"])] if bridge is not False else False
         if not one and "LOOM_RUST_LIBRARY" in os.environ:
             bridge = False
         folders.add(build_helper(package, name, ready / name, jobs, bridge, paths))
@@ -782,7 +801,8 @@ def place_helper_file(source, target):
         old, new = target.stat(), source.stat()
         if (old.st_size, old.st_mode, old.st_mtime_ns) == (new.st_size, new.st_mode, new.st_mtime_ns):
             with source.open("rb") as ready, target.open("rb") as placed:
-                a, b = bytearray(256 * 1024), bytearray(256 * 1024)
+                chunk = min(new.st_size, 256 * 1024) or 1
+                a, b = bytearray(chunk), bytearray(chunk)
                 while size := ready.readinto(a):
                     if placed.readinto(b) != size or a != b:
                         break
@@ -1056,11 +1076,10 @@ def place(file, output):
     elif file == OFFICIAL_SKINS:
         place_windows_skins(file, output)
     elif file.is_dir():
-        shutil.copytree(file, output / file.name, dirs_exist_ok=True)
-    elif file.suffix.lower() == ".dll":
-        place_helper_file(file, output / file.name)
+        shutil.copytree(file, output / file.name, dirs_exist_ok=True,
+                        copy_function=lambda src, dst: place_helper_file(Path(src), Path(dst)))
     else:
-        shutil.copy2(file, output / file.name)
+        place_helper_file(file, output / file.name)
 
 
 def copy_plane(output):
@@ -1142,6 +1161,12 @@ def native_link_inputs(cargo_folder=None, *, library="client_native", value=None
         except OSError:
             return False
     return [str(folder), files] if files else False
+
+
+def app_link_inputs(native, window):
+    if SYSTEM == "Windows" and native is not False:
+        return [native, window_link_input(window.as_posix())]
+    return native
 
 
 def override_changed(record, current):
@@ -1255,7 +1280,8 @@ def build_client(options, engine, scratch):
         speech_library()
     folders, information = variables(engine, library, native_library), app_information(PACKAGE, options.configuration.capitalize())
     if options.only_app and SYSTEM != "Darwin":
-        if checked_window is not None and checked_window != folders["LOOM_HOST_LIBRARY"]:
+        if checked_window is not None and (checked_window != folders["LOOM_HOST_LIBRARY"]
+                                           or current_window_library(helpers) != checked_window):
             sys.exit("--only-app cannot reuse loom-app-host because the window library moved. Run build.py once without --only-app")
         current, unfinished = stamp.saved(calls), (calls / stamp.UNFINISHED).is_file()
         if current != checked or unfinished:
@@ -1277,7 +1303,7 @@ def build_client(options, engine, scratch):
         flags += ["-Xswiftc", "-DSAMPLE_ACCOUNT"]
     native_record = scratch / f"client-native-{options.configuration}.json"
     test_record = scratch / f"client-native-tests-{options.configuration}.json"
-    linked = native_link_inputs(native_library) if override is None else override
+    linked = app_link_inputs(native_link_inputs(native_library) if override is None else override, library)
     relink = override_changed(native_record, linked)
     relink_tests = options.test and override_changed(test_record, linked)
     with short_folder(scratch) as short:
@@ -1296,7 +1322,7 @@ def build_client(options, engine, scratch):
                     (target / "TelegramHostPackageTests.xctest.exe").unlink(missing_ok=True)
         build_app("swift", "build", *(["--build-tests"] if options.test else ["--product", "Telegram"]), *short, *flags, **folders)
     output = products(options.configuration, "--scratch-path", scratch, **folders)
-    if linked is False or native_link_inputs(native_library) != linked:
+    if linked is False or app_link_inputs(native_link_inputs(native_library), library) != linked:
         # A concurrent replacement must not certify this build's link inputs.
         linked = False
         before = None
@@ -1319,11 +1345,14 @@ def build_client(options, engine, scratch):
         copy_zoneinfo(output)
     copy_plane(output)
     (output / "Info.plist").write_bytes(plistlib.dumps(information))
-    if options.test:
+    program = mac.bundle(ROOT, output, library, resources(), "tests" if options.test else options.configuration, options.services) if SYSTEM == "Darwin" else output / PROGRAM("Telegram")
+    if options.test and SYSTEM == "Darwin":
+        for command in mac.tests(program, output):
+            run(*command, **folders)
+    elif options.test:
         with short_folder(scratch) as short:
             run("swift", "test", "--skip-build", *short, *flags, **folders)
-    program = mac.bundle(ROOT, output, library, resources(), options.configuration, options.services) if SYSTEM == "Darwin" else output / PROGRAM("Telegram")
-    if not options.test:
+    else:
         outputs = [output, *native_builds(engine), OFFICIAL_SKINS]
         if SYSTEM != "Darwin":
             outputs.append(helpers)

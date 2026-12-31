@@ -12,7 +12,7 @@ component GiftNftOnSalePill(caption, pillWidth, h) {
     }.spacing(0).justify(.center).pixelCenter("round")
         .frame(width: pillWidth, height: h.onSalePillHeight)
         .background("#00000044|#00000059")
-        .hover(background: "#00000059|#00000070")
+        .hoverColor("#00000059|#00000070")
         .border("#FFFFFF26", 1)
         .cornerRadius(h.onSalePillHeight / 2)
         .ripple("#0000006E|#00000084")

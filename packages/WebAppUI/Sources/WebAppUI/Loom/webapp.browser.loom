@@ -237,7 +237,12 @@ on key(name) {
     }
 }
 
-func siteInitial(host, failed) = failed || (host ?? "") == "" ? "!" : upper(substring(host, 0, 1))
+func siteName(host) {
+    let labels = split(host, ".")
+    let labelCount = count(labels) - (last(labels) == "" ? 1 : 0)
+    return startsWith(lower(host), "www.") && labelCount > 2 && labels[1] != "" ? substring(host, 4) : host
+}
+func siteInitial(host, failed) = failed || (host ?? "") == "" ? "!" : upper(substring(siteName(host), 0, 1))
 
 component BrowserTabItem(tab) {
     let title = originTitle(tab.origin) ?? tab.pageTitle ?? tab.origin.host ?? tab.origin.url
@@ -308,7 +313,7 @@ BrowserFrame(framed: data.framed == true) {
             if current != nil {
                 if current.loadingState == "error" || current.pageError {
                     VStack(spacing: 10, alignment: .center) {
-                        Media("lottie:duck_webapp_error").frame(width: 150, height: 150).accessibility(role: "none")
+                        Media("frames:app.duck_webapp_error:loop").frame(width: 150, height: 150).accessibility(role: "none")
                         Label(text: l10n(!data.blocksPages ? "WebBrowser.Error" : current.origin.kind == "tonsite" ? "Lockdown.Blocked.Links" : "Lockdown.Blocked.MiniApps"), role: .rowValue).markdown("medium").textAlign(.center).padding(h: infoInset).fillWidth()
                         if !data.blocksPages { TextButton(title: l10n("WebApp.Reload")).id("reload").onTap { emit("reload") } }
                     }.offset(y: -30).id("error")

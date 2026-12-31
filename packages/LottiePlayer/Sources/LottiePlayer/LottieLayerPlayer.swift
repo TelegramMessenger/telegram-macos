@@ -125,12 +125,8 @@ public final class LottieLoomLayer: LoomSlotLayer {
 
     public var nativeContent: LoomHostLayer { player.layer }
 
-    public convenience init(name: String, data: Data, loops: Bool, colors: @escaping () -> [LottieColor]) {
-        self.init(name: name, data: data, playPolicy: loops ? .loop : .onceEnd, colors: colors)
-    }
-
-    public init(name: String, data: Data, playPolicy: LottiePlayPolicy, colors: @escaping () -> [LottieColor]) {
-        (self.name, self.data, self.policy, self.colors) = (name, data, playPolicy, colors)
+    public init(name: String, data: Data, loops: Bool, colors: @escaping () -> [LottieColor]) {
+        (self.name, self.data, self.policy, self.colors) = (name, data, loops ? .loop : .onceEnd, colors)
     }
 
     public func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {

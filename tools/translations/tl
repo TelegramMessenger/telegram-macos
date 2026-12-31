@@ -31,11 +31,23 @@ def path(*parts):
     return os.path.join(WORK, *parts)
 
 
+def fail(message):
+    sys.stderr.write('tl: {}\n'.format(message))
+    sys.exit(2)
+
+
 def read_json(file, default=None):
     if not os.path.exists(file):
         return default
-    with open(file, encoding='utf-8') as f:
-        return json.load(f)
+    try:
+        with open(file, encoding='utf-8') as f:
+            return json.load(f)
+    except UnicodeDecodeError:
+        fail('{} is not UTF-8'.format(file))
+    except ValueError:
+        fail('{} is not valid JSON; delete it or run tl pull again'.format(file))
+    except OSError as error:
+        fail('{}: {}'.format(file, error.strerror))
 
 
 def write_json(file, value, indent=None):
@@ -128,8 +140,13 @@ def command_pull(options):
 def read_text(file):
     if not os.path.exists(file):
         return ''
-    with open(file, encoding='utf-8') as f:
-        return f.read()
+    try:
+        with open(file, encoding='utf-8') as f:
+            return f.read()
+    except UnicodeDecodeError:
+        fail('{} is not UTF-8'.format(file))
+    except OSError as error:
+        fail('{}: {}'.format(file, error.strerror))
 
 
 def english():

@@ -177,6 +177,14 @@ test "Raw tools, selectedText fontId, and selectedKind drive chrome and delete/c
     expect(element("text-font").exists && !element("tools-row").exists)
 }
 
+test "The checked opaque shape color leaves Redo intact" {
+    set(data: ["selectedKind": "shape", "currentColor": "#FFFFFF", "currentColorAlpha": 1, "currentRGBA": [1, 1, 1, 1], "canRedo": true])
+    handle("selectPresetColor", args: ["#FFFFFF"])
+    expectCall("ui.publish", count: 0)
+    handle("selectPresetColor", args: ["#FF453A"])
+    expectCall("ui.publish", args: [["selectColor", "#FF453A", true]], count: 1)
+}
+
 test "canvasState fixtures 1" {
     expect(toolHasBand("pen") == true)
     expect(toolHasTip("pen") == true)
@@ -762,6 +770,15 @@ test "Accessibility steps stop at the ends like the native sliders" {
     expect(abs(pickerSpectrumPos[0] - 0.041666666666666664) < 0.000000001 && pickerSpectrumPos[1] == 0)
 }
 
+test "Opacity uses the complete color still in the field" {
+    set(data: ["colorPickerOpen": true, "pickerSegment": 2, "currentColor": "#336699", "currentColorAlpha": 1, "currentRGBA": [0.2, 0.4, 0.6, 1]])
+    handle("showColorPicker")
+    set(pickerHex: "FF0000")
+    handle("pickChannel", args: [3, 0.5])
+    expectCall("ui.publish", args: [["setColor", 1, 0, 0, 0.5]], count: 1)
+    expect(pickerHex == "FF0000")
+}
+
 test "The hex field applies valid input and restores invalid input" {
     set(data: ["colorPickerOpen": true, "pickerSegment": 2, "currentColor": "#336699", "currentColorAlpha": 0.7, "currentRGBA": [0.2, 0.4, 0.6, 0.7]])
     handle("showColorPicker")
@@ -811,6 +828,16 @@ test "Closing the color panel after an undo does not bring the undone color back
     set(data: ["colorPickerOpen": true, "pickerSegment": 2, "currentColor": "#FF0000", "currentColorAlpha": 1, "currentRGBA": [1, 0, 0, 1]])
     handle("hideColorPicker")
     expectCall("ui.publish", count: 2)
+}
+
+test "Undo updates both the spectrum and the unedited color field" {
+    set(data: ["selectedKind": "shape", "colorPickerOpen": true, "pickerSegment": 1, "currentColor": "#336699", "currentColorAlpha": 1, "currentRGBA": [0.2, 0.4, 0.6, 1]])
+    handle("showColorPicker")
+    handle("pickSpectrum", args: [0.5, 0.75])
+    handle("canvasChanged", args: [["colorPickerOpen": true, "currentColor": "#008C8C", "currentRGBA": [0, 0.55, 0.55, 1], "canUndo": true]])
+    handle("undo")
+    handle("canvasChanged", args: [["colorPickerOpen": true, "currentColor": "#336699", "currentRGBA": [0.2, 0.4, 0.6, 1]]])
+    expect(pickerHex == "336699" && pickerSpectrumKnob() == spectrumPosition(pickerRGBA()))
 }
 
 test "The color button speaks the current hue" {
@@ -887,6 +914,14 @@ test "Size slider accessibility step from 0.333" {
     expect(percentText(0.43300000000000005) == "43%")
 }
 
+test "Scrolling beyond maximum shape size does not consume Redo" {
+    set(data: ["selectedKind": "shape", "size": 1, "canRedo": true])
+    handle("sizeScroll", args: [3, false])
+    expectCall("ui.publish", args: [["updateSize", 1, true]], count: 0)
+    handle("sizeScroll", args: [-3, false])
+    expectCall("ui.publish", args: [["updateSize", 0.9, true]], count: 1)
+}
+
 test "Scrolling over the size slider commits like the native slider" {
     set(data: ["selectedKind": "none", "size": 0.5])
     handle("sizeScroll", args: [3, false])
@@ -901,6 +936,14 @@ test "a library notice shows its toast" {
     expectCall("ui.toast", args: ["No subject found in this photo."])
     expect(noticeKey("linkLimit") == "EditImage.CanvasController.LinkStickerLimit")
     expect(noticeKey("reactionLimit") == "EditImage.CanvasController.ReactionStickerLimit")
+}
+
+test "Picking the current text face does not consume Redo" {
+    set(data: ["selectedKind": "text", "selectedText": ["fontId": 3, "fonts": [0, 3]], "canRedo": true, "isEditingText": false])
+    handle("fontPicked", args: [3])
+    expectCall("ui.publish", count: 0)
+    handle("fontPicked", args: [0])
+    expectCall("ui.publish", args: [["setTextFont", 0]], count: 1)
 }
 
 test "Window shortcuts pick tools and delete only when no text is being edited" {
@@ -950,12 +993,12 @@ test "the shapes menu lists the five shapes with their icons and adds the picked
 }
 
 test "the fonts menu opens from the font button and lists every font in white" {
-    set(data: ["selectedKind": "text", "selectedText": ["style": "filled", "alignment": "center", "fontId": 0, "fonts": [0, 1, 2, 3, 4, 5, 6, 7]]])
+    set(data: ["selectedKind": "text", "selectedText": ["style": "filled", "alignment": "center", "fontId": 5, "fonts": [0, 1, 2, 3, 4, 5, 6, 7]]])
     handle("openFontsMenu")
     expectCall("ui.publish", args: [["menu", "fontsMenu", "text-font"]], count: 1)
     handle("fontsMenu")
-    expect(fontMenuItem(["Typewriter", ""], 1) == ["title": "Typewriter", "id": 1, "spans": [["text": "Typewriter", "color": "#ffffff"]]])
-    expect(fontMenuItem(["Georgia", "bold"], 5) == ["title": "Georgia", "id": 5, "spans": [["text": "Georgia", "color": "#ffffff", "weight": "bold"]]])
+    expect(fontMenuItem(["Typewriter", ""], 1) == ["title": "Typewriter", "id": 1, "checked": false, "spans": [["text": "Typewriter", "color": "#ffffff"]]])
+    expect(fontMenuItem(["Georgia", "bold"], 5) == ["title": "Georgia", "id": 5, "checked": true, "spans": [["text": "Georgia", "color": "#ffffff", "weight": "bold"]]])
     expectCall("ui.menu", count: 1)
     handle("fontPicked", args: [3])
     expectCall("ui.publish", args: [["setTextFont", 3]], count: 1)
@@ -1090,4 +1133,13 @@ test "The tool the editor opens with starts when the page is on display" {
     expectCall("ui.publish", args: [["didAppear"]], count: 0)
     handle("appeared")
     expectCall("ui.publish", args: [["didAppear"]], count: 1)
+}
+
+test "The colors stay inside the picture of a story, not across its lower edge" {
+    set(data: ["viewportWidth": 400, "viewportHeight": 560, "embeddedInStory": true, "storyCanvasX": 0, "storyCanvasY": 0, "storyCanvasWidth": 400, "storyCanvasHeight": 500])
+    expect(colorRowY() + 44 == 496)
+    set(data: ["viewportWidth": 400, "viewportHeight": 560, "embeddedInStory": true, "storyCanvasX": 0, "storyCanvasY": 0, "storyCanvasWidth": 400, "storyCanvasHeight": 300])
+    expect(colorRowY() == modeRowY() - rowSpacing() - 44)
+    set(data: ["viewportWidth": 400, "viewportHeight": 560, "embeddedInStory": false, "storyCanvasX": 0, "storyCanvasY": 0, "storyCanvasWidth": 400, "storyCanvasHeight": 500])
+    expect(colorRowY() == modeRowY() - rowSpacing() - 44)
 }

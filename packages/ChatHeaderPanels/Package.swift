@@ -1,7 +1,6 @@
 // swift-tools-version:5.9
 
 import PackageDescription
-import Foundation
 
 let platformServices: Package.Dependency = .package(name: "PlatformServices", path: "../PlatformServices")
 let loom: Package.Dependency = .package(name: "Loom", path: "../Loom")
@@ -56,6 +55,7 @@ package = Package(
                 "CaptureExclusion",
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "ChatPermissions", package: "ChatModeTypes"),
+                .product(name: "LoomApp", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomUI", package: "Loom"),

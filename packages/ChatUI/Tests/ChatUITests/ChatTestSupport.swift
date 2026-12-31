@@ -4,7 +4,6 @@ import InputDataUI
 import LoomCompiler
 import LoomCore
 import LoomNavigation
-import LoomSignalBridge
 import LoomTelegram
 @_spi(LoomTools) import LoomUI
 import SwiftSignalKit
@@ -81,6 +80,7 @@ final class AssistantContents: ChatCustomContentsProtocol {
     let kind: ChatCustomContentsKind
     let messageLimit: Int? = nil
     var streaming = false
+    var hasStagedFiles = false
     private(set) var enqueued: [EnqueueMessage] = []
     var tokenize: ((String) -> String?)?
     func pasteToken(for text: String) -> String? { tokenize?(text) }
@@ -99,6 +99,8 @@ final class LoomMediaTestContext: MediaModeTestContext, LoomUIContextProviding, 
     let mediaContentSettings = ValuePromise(ContentSettingsConfiguration.default)
     private(set) lazy var loomAppData = LoomAppDataAccountBackend(engine: engine, hooks: LoomAppDataAccountHooks(visibility: .complete()))
     var storiesBlockedPeersContext: BlockedPeersContext { blockedPeersContext }
+    var hasPremium = false
+    override var isPremium: Bool { hasPremium }
 }
 
 extension ChatHistoryMediaModeTests {

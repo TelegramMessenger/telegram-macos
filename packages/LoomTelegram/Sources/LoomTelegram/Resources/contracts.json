@@ -224,9 +224,9 @@
     "TintedMedia": {
       "family": "data", "version": 1, "protected": false,
       "summary": "Host media (a custom emoji, a pack thumbnail, a Lottie icon) tinted with a data ink: a theme key, a colour or a key with an alpha such as grayIcon@0.8. The caller sizes it.",
-      "parameters": ["name", "ink = \"text\""],
+      "parameters": ["name", "ink = \"text\"", "tint = nil"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "name: \"lottie:premium_unlock\", ink: \"grayIcon@0.8\""
+      "sample": "name: \"frames:app.premium_unlock:loop\", ink: \"grayIcon@0.8\""
     },
     "TintedIcon": {
       "family": "data", "version": 1, "protected": false,
@@ -3163,10 +3163,10 @@
     },
     "StoryVolumeTrack": {
       "family": "stories", "version": 1, "protected": false,
-      "summary": "The story viewer's volume control: the speaker (hovered plays its hover animation), the muted speaker at zero, the stepped track and the thumb at volume from 0 to 1. The caller handles the pointer.",
-      "parameters": ["volume", "hovered = false"],
-      "events": {}, "ids": ["track", "thumb"], "roles": [], "sizes": {},
-      "sample": "volume: 0.6, hovered: false"
+      "summary": "The story viewer's volume control: the speaker (playback supplies a play number and skin templates, or hovered starts it), the muted speaker at zero, the stepped track and the thumb at volume from 0 to 1. The caller handles the pointer.",
+      "parameters": ["volume", "hovered = false", "playback = nil"],
+      "events": {"menuIconEnded": [2]}, "ids": ["track", "thumb"], "roles": [], "sizes": {},
+      "sample": "volume: 0.6, playback: [\"row\": \"speaker\", \"play\": 1]"
     },
     "MediaCaptionQuote": {
       "family": "media", "version": 1, "protected": false,
@@ -5443,7 +5443,7 @@
       "family": "chat", "version": 1, "protected": false,
       "summary": "A sticker cell in the composer suggestions popup with its selection fill.",
       "parameters": ["item", "selected"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "events": {"stickerReady": [2]}, "ids": [], "roles": [], "sizes": {},
       "sample": "item: nil, selected: nil"
     },
     "InlineAudioButton": {
@@ -6208,7 +6208,7 @@
       "family": "control", "version": 1, "protected": false, "component": "ActionButton",
       "summary": "Text action with compact, full-width and fitted editor treatments.",
       "parameters": ["title = \"\"", "width = 0", "height = 0", "inset = 0", "labelWidth = 0", "labelHeight = 0", "enabled = true", "loading = false", "ink = \"accentText\"", "image = \"\"", "next = false", "variant = \"primary\""],
-      "allowedValues": {"variant": ["primary", "emphasized", "cta", "action", "solid", "glass", "glassFilled", "video", "videoPrimary", "sheet", "sheetPrimary", "dialog", "nav", "requirement", "inline", "add", "panel", "prominent", "compact", "launch", "info", "editor", "pinned"]},
+      "allowedValues": {"variant": ["primary", "emphasized", "cta", "action", "solid", "filled", "filledRect", "glass", "glassFilled", "video", "videoPrimary", "sheet", "sheetPrimary", "dialog", "nav", "requirement", "inline", "add", "panel", "prominent", "compact", "launch", "info", "editor", "pinned"]},
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "title: \"Continue\""
     },
@@ -7952,7 +7952,7 @@
       "summary": "The Premium limit upgrade button: the Premium gradient frame with a moving shimmer, the white tinted lottie after the on-colour headline title, and the press response. The caller supplies the id and the tap.",
       "parameters": ["title", "media", "width"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "title: \"Increase Limit\", media: \"lottie:premium_double:tint\", width: 250"
+      "sample": "title: \"Increase Limit\", media: \"frames:app.premium_double:loop:tint\", width: 250"
     },
     "ToolPairHeading": {
       "family": "modal", "version": 1, "protected": false,
@@ -10064,10 +10064,10 @@
     },
     "AvatarEditorChoice": {
       "family": "media", "version": 1, "protected": false,
-      "summary": "The animated glyph and title of an avatar editing mode.",
-      "parameters": ["image", "title", "selected"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "image: \"lottie:star_currency_new:still\", title: \"Emoji\", selected: true"
+      "summary": "The glyph and title of an avatar editing mode. With playback, image is a menu icon name.",
+      "parameters": ["image", "title", "selected", "playback = nil"],
+      "events": {"menuIconEnded": [2]}, "ids": [], "roles": [], "sizes": {},
+      "sample": "image: \"menu_smile\", title: \"Emoji\", selected: true, playback: [\"row\": \"e\", \"play\": 1]"
     },
     "AvatarBackground": {
       "family": "media", "version": 1, "protected": false,
@@ -10095,7 +10095,7 @@
       "summary": "The sticker or emoji shown as the avatar foreground, fitted to its size; still draws one decoded frame for the export.",
       "parameters": ["source", "width", "height", "still = false"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "source: \"lottie:star_currency_new:still\", width: 120, height: 120"
+      "sample": "source: \"frames:app.star_currency_new:still\", width: 120, height: 120"
     },
     "AvatarZoom": {
       "family": "media", "version": 1, "protected": false,
@@ -10974,7 +10974,7 @@
       "summary": "Animated archive avatar during the brush reveal, size points wide; dense rows pass their avatar size.",
       "parameters": ["source", "animate", "hidden", "reveal", "size = 50"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "source: \"lottie:duck_empty:still\", animate: false, hidden: false, reveal: \"\""
+      "sample": "source: \"frames:app.duck_empty:still\", animate: false, hidden: false, reveal: \"\""
     },
     "ChatRowSummary": {
       "family": "chatList", "version": 1, "protected": false,

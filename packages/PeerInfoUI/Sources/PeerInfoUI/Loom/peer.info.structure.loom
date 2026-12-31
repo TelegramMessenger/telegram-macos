@@ -514,7 +514,7 @@ func managedEditorRoles(d, p, channel) {
     let discussion = d.linkedAddress == nil ? d.linkedTitle : "@" + d.linkedAddress
     let compact = d.fieldLayout == 1 && d.editing
     let welcome = trim(replace(d.welcomeText ?? "", "\n", " "))
-    let preview = count(welcome) > 8 ? substring(welcome, 0, 8) + "..." : welcome
+    let preview = count(welcome) > 11 ? substring(welcome, 0, 8) + "..." : welcome
     let shared = [
         "affiliate": ["title": l10n("PeerInfo.Manage.Affiliate")],
         "inviteLinks": ["title": l10n(compact ? "PeerInfo.Manage.Links" : "PeerInfo.InviteLinks"), "detail": editorCount(d.inviteCount)],

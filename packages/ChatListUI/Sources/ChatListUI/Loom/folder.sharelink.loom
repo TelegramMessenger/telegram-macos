@@ -12,7 +12,9 @@ requires account
 
 import "./chatlist.shared.loom"
 import folders
+import time
 import ui
+import "telegram:refusals"
 
 state folderName = ""
 state includedIds = [:]
@@ -24,6 +26,7 @@ state modalTitle = ""
 state button = ["enabled": false]
 state pending = false
 state deleting = false
+state deletions = 0
 state seenEligible = []
 state unsaved = false from ui.unsaved(hasDraft())
 
@@ -147,9 +150,13 @@ on primary() {
             pending = true
             emit("refreshButton")
             try {
-                let status = await folders.editLink(draftTitle, selected)
-                ui.done(status)
-                ui.success(2)
+                let status = await race(folders.editLink(draftTitle, selected), time.sleep(saveReplyTimeout))
+                if status == true {
+                    emit("requestFailed", "timeout")
+                } else {
+                    ui.done(status)
+                    ui.success(2)
+                }
             } catch error {
                 emit("requestFailed", error)
             }
@@ -172,11 +179,20 @@ on deleteConfirmed() {
         deleting = true
         pending = true
         emit("refreshButton")
-        try {
-            let status = await folders.deleteLink()
+        deletions = deletions + 1
+        let own = deletions
+        let limit = after(saveReplyTimeout / 1000) {
+            if own == deletions && deleting { emit("requestFailed", "timeout") }
+        }
+        var status = nil
+        var failure = nil
+        try { status = await folders.deleteLink() } catch error { failure = error }
+        limit.cancel()
+        if failure == nil {
+            deletions = deletions + 1
             ui.done(status)
-        } catch error {
-            emit("requestFailed", error)
+        } else if own == deletions && deleting {
+            emit("requestFailed", failure)
         }
     }
 }
@@ -186,7 +202,7 @@ on requestFailed(error) {
         pending = false
         deleting = false
         emit("refreshButton")
-        ui.info(l10n(error == "unresolved" ? "ShareFolder.UnresolvedPeers" : "UnknownError"))
+        ui.info(error == "timeout" ? refusal(error) : l10n(error == "unresolved" ? "ShareFolder.UnresolvedPeers" : "UnknownError"))
     }
 }
 
@@ -221,7 +237,7 @@ InfoColumn(ready: data.ready, bottom: 20, blocks: [
 ]) {
     slot custom(b) {
         let heading = hasEligible() ? l10n("ShareFolder.Title.Text_other", folderName ?? l10n("ChatList.Filter.AllChats"), count(selectedIds())) : l10n("ShareFolder.Title.Text.Empty")
-        StickerHeaderContent(source: "lottie:share_folder", size: 80, bottom: 10) {
+        StickerHeaderContent(source: "frames:app.share_folder:loop", size: 80, bottom: 10) {
             Label(text: heading, role: .primary, tone: .muted).textAlign(.center).markdown("medium")
                 .padding(top: 10).fillWidth()
         }

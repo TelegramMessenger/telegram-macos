@@ -14,14 +14,18 @@ state last = ""
 state photo = ""
 state photoPreview = ""
 state lastError = nil
+state submitted = nil
+state wasLocked = false
 
 on willAppear() {
     ui.focus(first == "" ? "first" : "last")
 }
 
 on change(name) {
-    if name == "data" && data.error != nil {
-        lastError = data.error
+    if name == "data" {
+        if data.error != nil { lastError = data.error }
+        if wasLocked && !data.locked && data.error != nil { ui.focus(data.error == "invalidFirstName" ? submitted.firstFrom ?? "first" : "last") }
+        wasLocked = data.locked
     }
 }
 
@@ -50,10 +54,20 @@ on photoPicked(path, preview) {
     }
 }
 
+on nameEdited() {
+    if data.locked && submitted != nil {
+        first = submitted.first
+        last = submitted.last
+    } else {
+        auth.clearError("signup")
+    }
+}
+
 on submit() {
     if !data.locked {
         let name = typedName.person(first, last)
         if name.first != "" {
+            submitted = ["first": first, "last": last, "firstFrom": typedName.person(first, "").first == "" ? "last" : "first"]
             auth.submitSignup(name.first, name.last, photo)
         } else {
             ui.shake("first")
@@ -83,12 +97,12 @@ VStack(spacing: 0) {
         AuthField(lines: 2) {
             TextInput(text: $first, placeholder: l10n("Contacts.FirstName.Placeholder"))
                 .allow("[^\\n\\r]").frame(width: 260, height: 16).margin(leading: 10, top: 15)
-                .limit(typedName.personLimit()).id("first").accessibility(l10n("Contacts.FirstName.Placeholder"))
-                .onChange { auth.clearError("signup") }
+                .limit(typedName.personLimit()).disabled(data.locked).id("first").accessibility(l10n("Contacts.FirstName.Placeholder"))
+                .onChange { emit("nameEdited") }
             TextInput(text: $last, placeholder: l10n("Contacts.LastName.Placeholder"))
                 .allow("[^\\n\\r]").frame(width: 260, height: 16).margin(leading: 10, top: 49)
-                .limit(typedName.personLimit()).id("last").accessibility(l10n("Contacts.LastName.Placeholder"))
-                .onChange { auth.clearError("signup") }
+                .limit(typedName.personLimit()).disabled(data.locked).id("last").accessibility(l10n("Contacts.LastName.Placeholder"))
+                .onChange { emit("nameEdited") }
         }.margin(top: 20)
         ZStack(alignment: .top) {
             ErrorLabel(text: errorText(lastError), shown: data.error != nil).id("error")

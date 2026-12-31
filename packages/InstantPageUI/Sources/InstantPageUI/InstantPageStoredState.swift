@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 
 struct InstantPageStoredState: Codable {
     struct Details: Codable {

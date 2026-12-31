@@ -155,7 +155,7 @@ final class EditImageCanvasTextLayout {
 
     func placement(in size: CGSize, scale: CGFloat, locked: CGFloat?) -> LoomRecord {
         planner.evaluate("place", [.double(size.width), .double(size.height), .double(boxSize.width),
-            .double(boxSize.height), .double(scale), locked.map { .double($0) } ?? .null])
+            .double(boxSize.height), .double(scale), locked.map { .double($0) } ?? .null, .record(metrics)])
     }
 
     static func lineFragments(_ lines: [(frame: CGRect, text: String)]) -> [Value] {

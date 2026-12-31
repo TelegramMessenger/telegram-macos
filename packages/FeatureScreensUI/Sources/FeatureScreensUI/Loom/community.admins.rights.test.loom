@@ -1,5 +1,5 @@
 test "changing one permission preserves the rest" {
-    handle("toggle", args: ["addAdmins"])
+    handle("toggle", args: ["deleteMessages"])
     handle("toggle", args: ["changeInfo"])
     handle("primary")
     expectCall("peers.setCommunityAdmin", args: ["42", "7", ["changeInfo": false, "manageLinkedPeers": nil, "banUsers": nil, "addAdmins": nil], true], count: 1)
@@ -81,4 +81,25 @@ test "the rights of a community admin that get no answer can be saved again afte
     handle("primary")
     expectCall("peers.setCommunityAdmin", count: 2)
     expectCall("ui.done", count: 1)
+}
+
+test "the button waits while the administrator is being saved" {
+    handle("toggle", args: ["changeInfo"])
+    handle("primary")
+    expect(button["loading"])
+}
+
+test "a new community admin can add admins only when that is switched on" {
+    set(editor: ["id": "7", "role": "member", "rights": ["changeInfo": true, "manageLinkedPeers": true, "banUsers": true, "addAdmins": false]])
+    tap("addAdmins")
+    handle("primary")
+    expectCall("peers.setCommunityAdmin", args: ["42", "7", ["changeInfo": true, "manageLinkedPeers": true, "banUsers": true, "addAdmins": true], false], count: 1)
+}
+
+test "a community admin can lose the right to add admins" {
+    set(editor: ["id": "7", "role": "admin", "rights": ["changeInfo": true, "manageLinkedPeers": true, "banUsers": true, "addAdmins": true]])
+    tap("addAdmins")
+    expect(hasDraft())
+    handle("primary")
+    expectCall("peers.setCommunityAdmin", args: ["42", "7", ["changeInfo": nil, "manageLinkedPeers": nil, "banUsers": nil, "addAdmins": false], true], count: 1)
 }

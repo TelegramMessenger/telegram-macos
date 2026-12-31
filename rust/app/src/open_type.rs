@@ -73,41 +73,6 @@ pub fn font_coverage(_: u64, input: &[u8]) -> LoomBridgeAnswer {
     })
 }
 
-pub fn font_glyph(id: u64, input: &[u8], out: &mut [u8]) -> bool {
-    let Ok(raw) = <[u8; 4]>::try_from(input) else {
-        return false;
-    };
-    let Some(ch) = char::from_u32(u32::from_le_bytes(raw)) else {
-        return false;
-    };
-    if out.len() < 2 {
-        return false;
-    }
-    let Some(font) = find::<Font<'static>>(id) else {
-        return false;
-    };
-    let Some(glyph) = font.glyph(ch) else {
-        return false;
-    };
-    out[..2].copy_from_slice(&glyph.to_le_bytes());
-    true
-}
-
-pub fn font_advance(id: u64, input: &[u8], out: &mut [u8]) -> bool {
-    let Ok(raw) = <[u8; 2]>::try_from(input) else {
-        return false;
-    };
-    if out.len() < 8 {
-        return false;
-    }
-    let Some(font) = find::<Font<'static>>(id) else {
-        return false;
-    };
-    let value = font.advance(u16::from_le_bytes(raw));
-    out[..8].copy_from_slice(&value.to_le_bytes());
-    true
-}
-
 pub fn font_shape(id: u64, input: &[u8], out: &mut [u8]) -> bool {
     let Ok(text) = std::str::from_utf8(input) else {
         return false;
@@ -385,8 +350,6 @@ mod tests {
 
     #[test]
     fn invalid_inputs_and_handles_are_refused() {
-        assert!(!font_glyph(0, &[0, 0], &mut [0; 2]));
-        assert!(!font_advance(0, &[0], &mut [0; 8]));
         assert!(!font_shape(0, &[0xFF], &mut [0; 16]));
         assert!(!formula_glyph_named(0, &[0xFF], &mut [0; 2]));
         assert!(!formula_metrics(0, &[0; 4], &mut [0; 40]));

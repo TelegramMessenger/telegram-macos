@@ -74,7 +74,7 @@ on primary() { ui.done() }
 FillScreen(bottom: 30) {
     SectionGap()
     VStack(spacing: 20, alignment: .center) {
-        Media("lottie:duck_empty:once").frame(width: 100, height: 100).accessibility(role: "none")
+        Media("frames:app.duck_empty:once").frame(width: 100, height: 100).accessibility(role: "none")
         Text {
             Span("Gift Auctions")
             Span("\n")
@@ -98,7 +98,7 @@ state items = []
 FillScreen(bottom: 0) {
     VStack(spacing: 0, alignment: .center) {
         Spacer()
-        Media("lottie:duck_empty:once").frame(width: 120, height: 120).accessibility(role: "none")
+        Media("frames:app.duck_empty:once").frame(width: 120, height: 120).accessibility(role: "none")
         Text("No saved replies").font(size: 15, weight: .medium).color(.text).textAlign(.center).margin(top: 14)
         Text("Save a message to reuse it in any chat.").font(.body).color(.secondary).textAlign(.center).frame(maxWidth: 300).margin(top: 6)
         HStack(spacing: 0) {
@@ -129,7 +129,7 @@ VStack(spacing: 0) {
         } else if count(shown()) == 0 {
             VStack(spacing: 0, alignment: .center) {
                 Spacer()
-                Media("lottie:duck_empty:once").frame(width: 100, height: 100).accessibility(role: "none")
+                Media("frames:app.duck_empty:once").frame(width: 100, height: 100).accessibility(role: "none")
                 Text("Nothing found").font(size: 15, weight: .medium).color(.text).margin(top: 12)
                 Text("Try another word.").font(.body).color(.secondary).margin(top: 6)
                 Spacer()
@@ -648,7 +648,7 @@ on picked(id) {
 
 func openMenu() {
     ui.menu("picked", [
-        ["title": "Reactions", "strip": [["media": "lottie:menu_reactions:menu", "id": "react.like", "label": "Like"]]],
+        ["title": "Reactions", "strip": [["media": "frames:menu.menu_reactions:still:tint", "id": "react.like", "label": "Like"]]],
         ["separator": true],
         ["title": "Message", "header": true],
         ["title": "Copy", "id": "copy", "icon": "menu_copy", "key": "⌘C"],

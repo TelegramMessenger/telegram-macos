@@ -21,14 +21,14 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
 
     private func surface(_ image: LoomPixelImage, _ data: EditedImageData) throws -> ImageCanvasHost {
         let host = try XCTUnwrap(ImageCanvasHost(environment, account: nil, image: image, data: data))
-        host.view.setFrameSize(CGSize(width: 400, height: 400))
+        host.surface.view.setFrameSize(CGSize(width: 400, height: 400))
         return host
     }
 
     func testCropCanvasRestoresSavedSelectionOnFirstLayout() throws {
         let data = EditedImageData(originalUrl: URL(fileURLWithPath: "/unused"), selectedRect: CGRect(x: 40, y: 50, width: 120, height: 90))
         let host = try surface(canvasBitmap(600, 400), data)
-        XCTAssertEqual(["w", "h", "rx", "ry", "rw", "rh"].map { host.view.runtime.value(of: $0)?.asInt }, [392, 262, 40, 50, 120, 90])
+        XCTAssertEqual(["w", "h", "rx", "ry", "rw", "rh"].map { host.surface.view.value(of: $0)?.asInt }, [392, 262, 40, 50, 120, 90])
     }
 
     func testCropCanvasScalesTheSavedPixelCropToItsSize() throws {
@@ -36,7 +36,7 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
         data.selectedPixelRect = CGRect(x: 300, y: 200, width: 300, height: 200)
         let host = try surface(canvasBitmap(600, 400), data)
         for (name, expected) in [("rx", 196.0), ("ry", 131), ("rw", 196), ("rh", 131)] {
-            XCTAssertEqual(try XCTUnwrap(host.view.runtime.value(of: name)?.asFiniteDouble), expected, accuracy: 0.001, name)
+            XCTAssertEqual(try XCTUnwrap(host.surface.view.value(of: name)?.asFiniteDouble), expected, accuracy: 0.001, name)
         }
     }
 
@@ -527,32 +527,38 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
 
     func testCropCanvasShowsThePhotoAndTracksItemDrags() throws {
         let pasted = try canvasBitmap(20, 20)
-        let stableId = AnyHashable(Int64(7))
         var data = EditedImageData(originalUrl: URL(fileURLWithPath: "/unused"), selectedRect: .zero)
-        data.images = [.init(url: URL(fileURLWithPath: "/pasted"), image: pasted, stableId: stableId, rect: CGRect(x: 30, y: 40, width: 50, height: 60), multiplier: CGSize(width: 600.0 / 392, height: 400.0 / 262), rotation: 0)]
-        data.selectedImage = stableId
+        data.layers = ["7": .init(url: URL(fileURLWithPath: "/pasted"), image: pasted)]
+        data.history = ["items": [["id": "7", "image": "canvas:item:7", "x": 30, "y": 40, "w": 50, "h": 60, "mx": .double(600.0 / 392), "my": .double(400.0 / 262)]], "selectedItem": "7"]
         let canvas = try surface(canvasBitmap(600, 400), data)
-        let photo = try XCTUnwrap(canvas.view.element(id: "photo"))
-        XCTAssertEqual(canvas.view.rect(of: photo), CGRect(x: 4, y: 69, width: 392, height: 262))
+        let photo = try XCTUnwrap(canvas.surface.view.element(id: "photo"))
+        XCTAssertEqual(canvas.surface.view.rect(of: photo), CGRect(x: 4, y: 69, width: 392, height: 262))
         #if os(macOS)
         func bitmaps(_ layer: CALayer?) -> Int {
             guard let layer else { return 0 }
             let own = CFGetTypeID(layer.contents as CFTypeRef) == CGImage.typeID ? 1 : 0
             return own + (layer.sublayers ?? []).reduce(0) { $0 + bitmaps($1) }
         }
-        XCTAssertGreaterThanOrEqual(bitmaps(canvas.view.layer), 2)
+        XCTAssertGreaterThanOrEqual(bitmaps(canvas.surface.view.layer), 2)
         #endif
-        let item = try XCTUnwrap(canvas.view.element(id: "item-7"))
-        XCTAssertEqual(canvas.view.rect(of: item), CGRect(x: 34, y: 109, width: 50, height: 60))
-        XCTAssertNotNil(canvas.view.element(id: "item-7-br"))
-        _ = canvas.view.runtime.handle("itemMovePress", [.string("7"), .bool(true)])
-        _ = canvas.view.runtime.handle("itemMoveDrag", [.string("7"), .double(5), .double(-3)])
-        _ = canvas.view.runtime.handle("pickItem", [.string("7"), .bool(false)])
-        canvas.view.updateNow()
-        XCTAssertEqual(canvas.view.rect(of: try XCTUnwrap(canvas.view.element(id: "item-7"))).origin, CGPoint(x: 39, y: 106))
-        canvas.view.runtime.set("hidden", .bool(true))
-        canvas.view.updateNow()
-        XCTAssertNil(canvas.view.element(id: "photo"))
+        let item = try XCTUnwrap(canvas.surface.view.element(id: "item-7"))
+        XCTAssertEqual(canvas.surface.view.rect(of: item), CGRect(x: 34, y: 109, width: 50, height: 60))
+        XCTAssertNotNil(canvas.surface.view.element(id: "item-7-br"))
+        canvas.surface.view.dispatch("itemMovePress", [.string("7"), .bool(true)])
+        canvas.surface.view.dispatch("itemMoveDrag", [.string("7"), .double(5), .double(-3)])
+        canvas.surface.view.dispatch("pickItem", [.string("7"), .bool(false)])
+        canvas.surface.view.updateNow()
+        XCTAssertEqual(canvas.surface.view.rect(of: try XCTUnwrap(canvas.surface.view.element(id: "item-7"))).origin, CGPoint(x: 39, y: 106))
+        try canvas.attach(LoomScreenController(XCTUnwrap(LoomScreenRegistry.entry("avatar.editimage")).source, environment: environment))
+        canvas.surface.handle("canvasCommand", ["flip"])
+        let reopened = try surface(canvasBitmap(600, 400), canvas.data)
+        XCTAssertEqual(reopened.surface.view.rect(of: try XCTUnwrap(reopened.surface.view.element(id: "item-7"))).origin, CGPoint(x: 39, y: 106))
+        reopened.surface.handle("canvasCommand", ["undo"])
+        reopened.surface.view.updateNow()
+        XCTAssertEqual(reopened.surface.view.rect(of: try XCTUnwrap(reopened.surface.view.element(id: "item-7"))).origin, CGPoint(x: 34, y: 109))
+        canvas.surface.view.set("hidden", .bool(true))
+        canvas.surface.view.updateNow()
+        XCTAssertNil(canvas.surface.view.element(id: "photo"))
     }
 
     #if !os(macOS)
@@ -564,7 +570,7 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
         modal.screen.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 760, height: 560))
         host.attach(modal.screen)
         window.copyhandler = { passedOn += 1 }
-        host.view.onWindowChange?(.attachment(window))
+        host.surface.view.onWindowChange?(.attachment(window))
         for hidden in [true, false] {
             modal.screen.loomView?.isHidden = hidden
             window.copyhandler?()

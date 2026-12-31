@@ -116,7 +116,7 @@ final class PortableDeliveryTests: XCTestCase {
     }
 
     private func makeEditor(_ host: MenuHost, in window: PortableWindow) -> PortableTextEditor {
-        let editor = PortableTextEditor(size: window.root.bounds.size, attributes: [:], rules: host)
+        let editor = PortableTextEditor(size: window.root.bounds.size, attributes: [:], rules: .none)
         editor.host = host
         editor.view.frame = window.root.bounds
         window.root.addSubview(editor.view)

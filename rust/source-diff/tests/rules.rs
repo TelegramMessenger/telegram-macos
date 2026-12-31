@@ -19,6 +19,11 @@ fn hunks_with_context_and_files_that_come_and_go() {
 }
 
 #[test]
+fn reordering_two_lines_produces_a_hunk() {
+    assert!(!telegram_source_diff::hunks(&["a", "b"], &["b", "a"]).is_empty());
+}
+
+#[test]
 fn a_removed_line_comes_before_an_added_line() {
     assert_eq!(marked("a\nb", "b\na"), "-a; b;+a;");
     assert_eq!(marked("a", "b"), "-a;+b;");

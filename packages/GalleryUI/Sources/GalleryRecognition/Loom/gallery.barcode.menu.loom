@@ -1,12 +1,19 @@
-state items = []
+import ui
 
-on menu(hasLink) {
-    items = hasLink ? [
+state code = nil
+
+on menu(value) {
+    code = value
+    ui.menu("picked", code.link != nil ? [
         ["title": l10n("Chat.Message.OpenLink"), "icon": "menu_open_with", "id": "openLink"],
-        ["title": l10n("Text.Context.Copy.Link"), "icon": "menu_copy_link", "id": "copyLink"]
+        ["title": l10n("Text.Context.Copy.Link"), "icon": "menu_copy_link", "id": "copy"]
     ] : [
-        ["title": l10n("Context.Copy"), "icon": "menu_copy", "id": "copyPayload"]
-    ]
+        ["title": l10n("Context.Copy"), "icon": "menu_copy", "id": "copy"]
+    ])
+}
+
+on picked(id) {
+    if id == "openLink" { emit("openLink", code.link) } else { ui.copy(code.link ?? code.payload, l10n("Context.Alert.Copied")) }
 }
 
 VStack {}

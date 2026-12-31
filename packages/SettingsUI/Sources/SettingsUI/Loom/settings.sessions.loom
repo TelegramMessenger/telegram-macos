@@ -14,6 +14,7 @@ import "telegram:refusals"
 
 state focus = ""
 state busy = ""
+state terminations = 0
 state pendingReveal = ""
 let groupedDevices = accountInfoLayout == 1
 state data = ["loading": true, "sessions": [], "deviceModel": nil, "ttlDays": 0, "monochrome": false] from sessions.list()
@@ -79,11 +80,25 @@ on revoke(id) {
 on terminate(id) {
     if busy == "" && any(data.sessions, s => !s.current && s.id == id) {
         busy = "revoke." + id
-        var reply = nil
-        try { reply = await race(session.terminate(id), time.sleep(saveReplyTimeout)) } catch err { reply = err }
-        let key = shared.sessionErrorKey(reply == true ? "error" : reply)
-        if key != "" { ui.info(l10n(key)) }
-        busy = ""
+        terminations = terminations + 1
+        let own = terminations
+        let limit = after(saveReplyTimeout / 1000) {
+            if own == terminations && busy == "revoke." + id {
+                busy = ""
+                ui.info(refusal("timeout"))
+            }
+        }
+        var failure = nil
+        try { await session.terminate(id) } catch err { failure = err }
+        limit.cancel()
+        let waited = own == terminations && busy == "revoke." + id
+        if failure == nil && !waited { sessions.loadMore() }
+        if waited || (failure == nil && busy == "revoke." + id) {
+            busy = ""
+            terminations = terminations + 1
+            let key = shared.sessionErrorKey(failure)
+            if key != "" { ui.info(l10n(key)) }
+        }
     }
 }
 on select(id) {
@@ -107,10 +122,24 @@ on open(id) { if isLoaded() && id == "terminateOthers" && busy == "" && hasOther
 on terminateOthersConfirmed() {
     if busy == "" && hasOtherSessions() {
         busy = "terminateOthers"
-        var reply = nil
-        try { reply = await race(sessions.terminateOthers(), time.sleep(saveReplyTimeout)) } catch err { reply = err }
-        if shared.sessionFailure(reply) != "" { ui.info(shared.sessionFailure(reply)) }
-        busy = ""
+        terminations = terminations + 1
+        let own = terminations
+        let limit = after(saveReplyTimeout / 1000) {
+            if own == terminations && busy == "terminateOthers" {
+                busy = ""
+                ui.info(refusal("timeout"))
+            }
+        }
+        var failure = nil
+        try { await sessions.terminateOthers() } catch err { failure = err }
+        limit.cancel()
+        let waited = own == terminations && busy == "terminateOthers"
+        if failure == nil && !waited { sessions.loadMore() }
+        if waited || (failure == nil && busy == "terminateOthers") {
+            busy = ""
+            terminations = terminations + 1
+            if shared.sessionFailure(failure) != "" { ui.info(shared.sessionFailure(failure)) }
+        }
     }
 }
 

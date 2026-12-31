@@ -2,6 +2,7 @@ import hashlib
 import json
 import os
 from contextlib import suppress
+from pathlib import Path
 
 LEFT_OUT = (".git", ".build")
 OF_THE_TERMINAL = ("_", "PWD", "OLDPWD", "SHLVL", "SSH_AUTH_SOCK", "SSH_CLIENT", "SSH_CONNECTION", "SSH_TTY", "TERM_SESSION_ID", "WINDOWID", "XDG_SESSION_ID", "CODEX_TOOL_CALL_ID")
@@ -57,6 +58,10 @@ def program(record, before):
         if not isinstance(folders, list) or not all(isinstance(folder, str) for folder in folders):
             return None
         if not isinstance(made, str):
+            return None
+        program = Path(made)
+        binary = program / "Contents/MacOS/Telegram" if program.suffix == ".app" else program
+        if not binary.is_file() or binary.stat().st_size == 0 or (os.name != "nt" and not os.access(binary, os.X_OK)):
             return None
         if last["inputs"] == before and last["outputs"] == footprint(folders):
             return made

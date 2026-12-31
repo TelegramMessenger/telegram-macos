@@ -312,8 +312,8 @@ extension WalletCollectibleArtwork {
         if kind == "art" { return artInset == argument ? art : WalletCollectibleArtworks.shared.art(address, inset: argument) }
         guard let styleSource, size.width > 0, size.height > 0, argument > 0, kind == "backdrop" || art != nil else { return nil }
         return UniqueGiftBackgroundKey(
-            geometry: kind == "backdrop" ? .header(size: size, patternCenterY: argument)
-                : .item(size: CGSize(width: argument, height: argument), giftCenterY: argument / 2, cornerRadius: 0, patternOnly: kind == "pattern"),
+            style: kind == "backdrop" ? .header(patternCenterY: argument) : .item(giftCenterY: argument / 2, cornerRadius: 0, patternOnly: kind == "pattern"),
+            size: kind == "backdrop" ? size : CGSize(width: argument, height: argument),
             colors: UniqueGiftColors(center: styleSource.inner, edge: styleSource.outer, pattern: styleSource.pattern).mapped { theme.contentFilter.apply(rgb: $0) },
             glyphId: nil, scale: scale, renderSpace: LoomRasterSpace.sRGB).render(glyph: pattern.flatMap { UniqueGiftGlyph(image: $0) })
     }

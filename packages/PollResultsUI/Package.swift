@@ -48,18 +48,19 @@ package = Package(
             name: "PollResultsUI",
             dependencies: [
                 "PollDraftRules",
-                .product(name: "LoomCore", package: "Loom"),
-                .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"),
+                .product(name: "InputView", package: "InputView"),
                 .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
                 .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
                 .product(name: "ChatPermissions", package: "ChatModeTypes"),
-            ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
+            ] + ["LoomApp", "LoomCore", "LoomUI"].map { .product(name: $0, package: "Loom") }
+              + deps.map { .product(name: $0.0, package: $0.0) },
             path: "Sources/PollResultsUI",
             exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(
             name: "PollResultsUITests",
             dependencies: [
                 "PollResultsUI",
+                .product(name: "LoomApp", package: "Loom"),
                 .product(name: "TelegramContext", package: "TelegramContext"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "InputDataUI", package: "InputDataUI"),

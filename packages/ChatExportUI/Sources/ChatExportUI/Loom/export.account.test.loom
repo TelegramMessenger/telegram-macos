@@ -53,3 +53,20 @@ test "the last section disables Export until a section is selected again" {
     handle("primary")
     expectCall("ui.done", count: 1)
 }
+
+test "Export sends the sections and media as the numbers the exporter reads" {
+    expect(exportMask(where(allSections(), "id", "personal")) == 1)
+    expect(exportMask(where(allSections(), "id", "contacts")) == 2)
+    expect(exportMask(where(allSections(), "id", "stories")) == 512)
+    expect(exportMask(where(allSections(), "id", "personal_chats")) == 8)
+    expect(exportMask(where(allSections(), "id", "bot_chats")) == 16)
+    expect(exportMask(where(allSections(), "id", "private_groups")) == 32)
+    expect(exportMask(where(allSections(), "id", "private_channels")) == 64)
+    expect(exportMask(where(allSections(), "id", "public_groups")) == 128)
+    expect(exportMask(where(allSections(), "id", "public_channels")) == 256)
+    expect(exportMask(where(allSections(), "id", "sessions")) == 4)
+    expect(exportMask(where(allSections(), "id", "other")) == 1024)
+    set(folder: ["path": "/Downloads"], sections: ["other", "contacts", "public_groups", "sessions"], excluded: ["_id_export_photos"], size: 10, format: 2, encrypted: false)
+    handle("primary")
+    expectCall("ui.done", args: [["sections": 1158, "media": 126, "size": 10, "path": "/Downloads", "format": 2, "encrypted": false]], count: 1)
+}

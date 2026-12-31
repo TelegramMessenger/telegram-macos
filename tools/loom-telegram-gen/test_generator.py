@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 import pathlib
 import subprocess
@@ -216,6 +218,41 @@ class GeneratorEncodingTests(unittest.TestCase):
                     with patch("sys.argv", ["generate.py", str(root / "methods.json"), folder, *check]):
                         generate.main()
             self.assertEqual((root / "docs/loom/engine/telegram-api.md").read_text(encoding="utf-8"), introduction)
+
+
+class GeneratorInputTests(unittest.TestCase):
+    def run_main(self, methods, root):
+        errors = io.StringIO()
+        with patch("sys.argv", ["generate.py", str(methods), str(root)]), contextlib.redirect_stderr(errors), \
+                self.assertRaises(SystemExit) as stop:
+            generate.main()
+        self.assertEqual(stop.exception.code, 2)
+        return errors.getvalue()
+
+    def test_an_unusable_methods_file_is_named_in_one_line(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            cases = (
+                (b"[1,2", "is not valid JSON"),
+                (b"\xff\xfe", "is not UTF-8"),
+                (b"{}", "must hold a list of methods"),
+                (b"[1]", "must hold a list of methods"),
+            )
+            for data, reason in cases:
+                with self.subTest(data=data):
+                    methods = root / "methods.json"
+                    methods.write_bytes(data)
+                    self.assertEqual(self.run_main(methods, root), f"generate.py: {methods} {reason}\n")
+            missing = root / "missing.json"
+            self.assertRegex(self.run_main(missing, root), f"^generate.py: {missing}: ")
+
+    def test_a_missing_introduction_is_named_in_one_line(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            methods = root / "methods.json"
+            methods.write_text("[]", encoding="utf-8")
+            with patch.multiple(generate, scan_bindings=lambda _: ({}, []), bind_writes=lambda _: []):
+                self.assertRegex(self.run_main(methods, root), "^generate.py: tools/loom-telegram-gen/api-intro.md: ")
 
 
 class WriteEmissionTests(unittest.TestCase):

@@ -1,6 +1,5 @@
 import Colors
 import XCTest
-import PlatformServices
 import TelegramTheme
 @testable import StarsUI
 

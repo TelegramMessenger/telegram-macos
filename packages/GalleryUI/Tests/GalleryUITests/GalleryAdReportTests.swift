@@ -43,7 +43,7 @@ final class GalleryAdReportTests: XCTestCase {
             }
         }
         defer { AppActions.unregister(.featureReportAd) }
-        playback.setAd(message: ad, arguments: SVideoAdsArguments(removeAd: { message, _, _ in removed.append(message) }, markAsSeen: { _ in }, invoke: { _ in }))
+        playback.setAd(message: ad, arguments: SVideoAdsArguments(removeAd: { removed.append($0) }, markAsSeen: { _ in }, invoke: { _ in }))
         playback.perform(["reportAd"])
         XCTAssertEqual(view.runtime.value(of: "reportingAd"), true)
         finished[0]()

@@ -10,6 +10,7 @@
     }
   },
   "scenarios": {
+    "silent": {"libraries": {"terms.accept": {"sequence": [{"error": "generic", "delayMs": 20000}, {"value": null, "delayMs": 45000}, {"error": "generic", "delayMs": 20000}, {"value": null}]}}},
     "deleting": {
       "state": {
         "deleting": true

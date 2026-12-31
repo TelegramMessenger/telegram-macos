@@ -4,9 +4,13 @@ component MediaDuration(text, live = false, smooth = false, kind = "tile", varia
         .cornerRadius(live ? 8 : (kind == "search" ? 10 : 9.5), curve: kind == "search" ? "continuous" : nil)
         .margin(leading: variant == "grid" ? 5 : 0, top: variant == "grid" ? 5 : 0)
 }
-component AvatarEditorChoice(image, title, selected) {
+component AvatarEditorChoice(image, title, selected, playback = nil) {
     HStack(spacing: 0) {
-        Media(image).frame(width: 20, height: 20).color(.accent).accessibility(role: "none")
+        if playback != nil {
+            MenuGlyph(name: image, ink: .accent, playback: playback, size: 20).accessibility(role: "none")
+        } else {
+            Media(image).frame(width: 20, height: 20).color(.accent).accessibility(role: "none")
+        }
         Spacer().frame(width: 10)
         Label(text: title).lineLimit(1)
         Spacer()

@@ -517,7 +517,7 @@ component PremiumPreview(file) {
             let unlockTitle = l10n("Stickers.Premium.Unlock")
             ButtonSurface(variant: .premium, title: unlockTitle) {
                 Label(text: unlockTitle, role: .headline, tone: .onColor)
-                TintedMedia(name: "lottie:premium_unlock", ink: "white").frame(width: 24, height: 24)
+                TintedMedia(name: "frames:app.premium_unlock:loop", ink: "white").frame(width: 24, height: 24)
             }.spacing(10).padding(h: infoInset).frame(height: 40)
                 .pressScale(1.03).id("unlockPremium").onTap { navigate.premium("premiumStickers"); emit("closePremium") }
         }.padding(top: 50, bottom: 20).fillWidth().fillHeight()

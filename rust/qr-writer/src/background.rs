@@ -68,6 +68,14 @@ fn axis(i: usize, size: usize, steps: usize) -> (usize, f64) {
     (j, u - j as f64)
 }
 
+pub fn mesh_points(time: f64) -> [[f64; 2]; 9] {
+    let at = |swing: f64, rate: f64, phase: f64| f64::from((0.5 + swing * (time * 0.6 * rate + phase).sin()) as f32);
+    let middle = [at(0.24, 0.41, 0.6), at(0.22, 0.6, 2.1)];
+    let [top, bottom] = [at(0.22, 0.55, 0.), at(0.22, 0.45, 2.)];
+    let [left, right] = [at(0.2, 0.47, 1.), at(0.2, 0.52, 3.)];
+    [[0., 0.], [top, 0.], [1., 0.], [0., left], middle, [1., right], [0., 1.], [bottom, 1.], [1., 1.]]
+}
+
 pub fn mesh_background(colors: &[[f64; 3]; 9], points: &[[f64; 2]; 9], height: usize) -> Option<Vec<u8>> {
     if !(2..=320).contains(&height)
         || !points.iter().flatten().all(|p| (0.0..=1.0).contains(p))

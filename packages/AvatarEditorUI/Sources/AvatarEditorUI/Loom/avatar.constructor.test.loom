@@ -98,6 +98,16 @@ test "Dragging the sticker moves it by the fitted inset and double click resets 
     expect(ox == 0 && oy == 0)
 }
 
+test "Picking the same avatar sticker keeps its framing" {
+    handle("picker", args: [["file": ["key": "star", "width": 512, "height": 512]]])
+    handle("setZoom", args: [0.5])
+    handle("drag", args: [["x": 1, "y": -1]])
+    handle("picker", args: [["file": ["key": "star", "width": 512, "height": 512]]])
+    expect(zoom == 0.5 && ox == 1 && oy == -1)
+    handle("picker", args: [["file": ["key": "moon"]]])
+    expect(zoom == 1 && ox == 0 && oy == 0)
+}
+
 test "the exported foreground scale maps the zoom onto 0.5 to 0.8" {
     set(zoom: 0.0)
     expect(exportScale() == 0.5)
@@ -142,6 +152,16 @@ test "A narrow modal gives both pickers the full width and leaves Close clear of
     expect(element("emojis").frame.x == 0 && element("emojis").frame.width == 380)
     tap("close")
     expectCall("ui.done")
+}
+
+test "Returning to a sticker restores its own framing" {
+    handle("picker", args: [["file": ["key": "star", "width": 512, "height": 512]]])
+    handle("setZoom", args: [0.5])
+    handle("drag", args: [["x": 1, "y": -1]])
+    handle("selectItem", args: ["e"])
+    handle("picker", args: [["file": ["key": "smile"]]])
+    handle("selectItem", args: ["s"])
+    expect(still().file == "star" && zoom == 0.5 && ox == 1 && oy == -1)
 }
 
 test "Resizing with a chosen foreground preserves its export and restores the regular preview" {
@@ -224,4 +244,25 @@ test "the preview draws letters and stickers in the size of the finished photo" 
     expect(abs(monogramSize() * foregroundScale(nil) / previewSide() - still().textSize / 640) < 0.0001 && abs(0.8 * foregroundScale(["key": "sticker"]) - still().scale) < 0.0001)
     handle("setZoom", args: [1])
     expect(abs(monogramSize() * foregroundScale(nil) / previewSide() - still().textSize / 640) < 0.0001 && abs(0.8 * foregroundScale(["key": "sticker"]) - still().scale) < 0.0001)
+}
+
+test "Each avatar mode plays on entry without restarting a running icon" {
+    handle("enterMode", args: ["e"])
+    handle("enterMode", args: ["s"])
+    handle("enterMode", args: ["e"])
+    expect(state("iconPlays") == ["e": 1, "s": 1])
+    handle("menuIconEnded", args: ["e", 1])
+    handle("enterMode", args: ["e"])
+    expect(state("iconPlays")["e"] == 2)
+    set(menuIcons: ["still": true])
+    handle("enterMode", args: ["m"])
+    expect(state("iconPlays")["m"] == nil)
+}
+
+test "A static mode icon of a skin is not played" {
+    set(menuIcons: ["still": false, "templates": ["menu_smile"]])
+    handle("enterMode", args: ["e"])
+    handle("enterMode", args: ["s"])
+    expect(state("iconPlays") == ["s": 1])
+    expect(state("iconPlaying") == ["s": true])
 }

@@ -36,7 +36,9 @@ state ox = 0.0
 state oy = 0.0
 state premium = nil
 state premiumCard = nil
-state hovered = ""
+state iconPlays = [:]
+state iconPlaying = [:]
+state menuIcons = [:]
 state resolved = false
 state dragFrom = nil
 state unsaved = false from ui.unsaved(hasDraft())
@@ -143,7 +145,7 @@ on request(args) {
     try { await ui.request(args) } catch _ {}
 }
 
-func hasDraft() = !resolved && (color != "g1" || optionE != "e" || optionS != "s" || optionM != "t" || emojiFile != nil || stickerFile != nil
+func hasDraft() = !resolved && (any(keys(framing), mode => mode != item && framing[mode] != [1.0, 0.0, 0.0]) || color != "g1" || optionE != "e" || optionS != "s" || optionM != "t" || emojiFile != nil || stickerFile != nil
     || monogram != (seeded ? initials(data.names) : "") || zoom != 1.0 || ox != 0.0 || oy != 0.0)
 
 on change(name) {
@@ -160,7 +162,19 @@ on change(name) {
     }
 }
 
-on selectItem(key) { item = key }
+state framing = [:]
+
+on selectItem(key) {
+    if item != key {
+        framing[item] = [zoom, ox, oy]
+        item = key
+        let saved = framing[key] ?? [1.0, 0.0, 0.0]
+        zoom = saved[0]
+        ox = saved[1]
+        oy = saved[2]
+        dragFrom = nil
+    }
+}
 
 on select(id, index) {
     if id == "options" {
@@ -178,6 +192,7 @@ on picker(event) {
         premium = event.file
         premiumCard = event.preview
     } else {
+        if currentFile()?.key == event.file.key { return }
         if item == "e" { emojiFile = event.file }
         if item == "s" { stickerFile = event.file }
         zoom = 1.0
@@ -244,10 +259,21 @@ on key(name) {
     }
 }
 
-component ItemRow(entry, selected, hot) {
-    AvatarEditorChoice(image: "lottie:" + entry.lottie + (hot ? ":menu:hot" : ":menu"), title: l10n(entry.title), selected: selected)
+on enterMode(key) {
+    if !iconPlaying[key] && menuIconPlays(first(items(), entry => entry.key == key).lottie, menuIcons) {
+        iconPlays[key] = (iconPlays[key] ?? 0) + 1
+        iconPlaying[key] = true
+    }
+}
+
+on menuIconEnded(key, play) {
+    if iconPlays[key] == play { iconPlaying[key] = false }
+}
+
+component ItemRow(entry, selected) {
+    AvatarEditorChoice(image: entry.lottie, title: l10n(entry.title), selected: selected, playback: menuIconPlayback(entry.key, iconPlays, menuIcons))
         .pressScale(1.03).pressOpacity(1)
-        .onHover { hovered = hovering ? entry.key : (hovered == entry.key ? "" : hovered) }
+        .onHover { if hovering { emit("enterMode", entry.key) } }
         .onTap { emit("selectItem", entry.key) }
         .accessibility(l10n(entry.title), role: "radioButton", value: selected ? "1" : "0")
         .id("item." + entry.key)
@@ -351,7 +377,7 @@ component Monogram() {
 component ModeChoices() {
     VStack(spacing: 0) {
         for entry in items() key entry.key {
-            ItemRow(entry: entry, selected: entry.key == item, hot: hovered == entry.key)
+            ItemRow(entry: entry, selected: entry.key == item)
         }
     }.padding(10).fillWidth()
 }
@@ -459,7 +485,7 @@ component PremiumPreview(card) {
             PickerPremiumFill(radius: 20, shimmer: true) {
                 HStack(spacing: 10) {
                     Label(text: l10n("Stickers.Premium.Unlock"), role: .headline, tone: .onColor)
-                    TintedMedia(name: "lottie:premium_unlock:tint", ink: "white").frame(width: 24, height: 24).accessibility(role: "none")
+                    TintedMedia(name: "frames:app.premium_unlock:loop:tint", ink: "white").frame(width: 24, height: 24).accessibility(role: "none")
                 }.padding(h: infoInset).frame(height: 40)
             }.frame(height: 40)
                 .pressScale(1.03).accessibility(l10n("Stickers.Premium.Unlock"), role: "button")

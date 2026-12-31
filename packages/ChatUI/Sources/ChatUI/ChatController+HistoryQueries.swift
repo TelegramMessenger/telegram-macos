@@ -6,30 +6,28 @@ import ChatModeTypes
 import TelegramContext
 
 extension ChatController {
-    public func preloadOpeningComments() -> Signal<Bool, NoError>? {
-        let location = chatLocation
-        guard hiddenChatsAllowCommentsPreload(location), case let .thread(thread) = location,
-              case .automatic = thread.initialAnchor, openingFocusTarget == nil else { return nil }
-        let context = self.context
-        let locationInput = context.chatLocationInput(for: location, contextHolder: chatLocationContextHolder)
+    func startOpeningHistory(_ location: ChatLocation) -> EngineChatLocationInput {
+        let input = context.chatLocationInput(for: location, contextHolder: chatLocationContextHolder)
         let history = Promise<ChatHistoryViewResult>()
         history.set(context.account.viewTracker.aroundMessageOfInterestHistoryViewForLocation(
-            locationInput, count: Self.initialHistoryCount, tag: nil, orderStatistics: [],
-            additionalData: chatHistoryAdditionalData(location, mode: mode)
+            input, count: Self.initialHistoryCount, tag: nil, orderStatistics: [], additionalData: chatHistoryAdditionalData(location, mode: mode)
         ) |> deliverOn(queue))
-        commentsOpeningView = history.get()
+        openingView = history.get()
+        return input
+    }
+
+    public func preloadOpeningComments() -> Signal<Bool, NoError>? {
+        let location = chatLocation
+        guard canReadOpeningHistory(location), case let .thread(thread) = location,
+              case .automatic = thread.initialAnchor, openingFocusTarget == nil else { return nil }
+        let locationInput = startOpeningHistory(location)
         return chatHistoryViewForLocation(
             .Initial(count: Self.initialHistoryCount, scrollPosition: nil), context: context, chatLocation: location,
             fixedCombinedReadStates: { nil }, tag: nil, mode: mode, chatLocationContextHolder: chatLocationContextHolder,
-            chatLocationInput: locationInput, initialThreadView: history.get()
+            chatLocationInput: locationInput, initialThreadView: openingView
         )
-        |> filter {
-            if case .HistoryView = $0 { return true }
-            return false
-        }
-        |> take(1)
-        |> map { _ in true }
-        |> runOn(queue)
+        |> filter { if case .HistoryView = $0 { return true }; return false }
+        |> take(1) |> map { _ in true } |> runOn(queue)
     }
 
     func immediateScrollState() -> ChatInterfaceHistoryScrollState? {

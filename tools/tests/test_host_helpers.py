@@ -34,6 +34,11 @@ class HostHelpersTests(unittest.TestCase):
         self.assertIn(name, build.HELPERS["TelegramXPC"])
         self.assertEqual(build.GRAMMARS.name, file)
 
+    def test_the_sound_helper_of_plugins_is_built_under_the_name_the_app_asks_for(self):
+        source = (ROOT / "packages/TelegramXPC/Sources/AudioDecodeCore/AudioDecodeRequest.swift").read_text()
+        name = re.search(r'audioDecode = IsolatedHelper\(name: "(\w+)"', source).group(1)
+        self.assertIn(name, build.HELPERS["TelegramXPC"])
+
     def test_a_library_is_found_in_the_folder_that_its_script_was_given_until_a_source_changes(self):
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(build, "ROOT", Path(folder)), mock.patch.object(build, "SYSTEM", "Linux"), \
                 mock.patch.object(build.stamp, "digest") as digest, mock.patch.object(build, "bash") as bash:
