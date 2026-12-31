@@ -151,7 +151,6 @@ final class AudioPlaylistPage: LoomAppDataHost, LoomBoundLibrary {
 
     func perform(_ request: LoomActionRequest, call: LoomCall) {
         switch request.fields {
-        case .audioPlaylistScrollToTrack(let top, let id, let rowHeight): scroll(call.origin as? LoomView, to: id, top: top, rowHeight: rowHeight)
         case .audioPlaylistPlay(let id):
             if let row = messages[id], player.account === context.account, APController.current(context) === player {
                 player.playFromPlaylist(row.message, original: row.original)
@@ -175,13 +174,4 @@ final class AudioPlaylistPage: LoomAppDataHost, LoomBoundLibrary {
         }
     }
 
-    private func scroll(_ view: LoomView?, to id: String, top: Double, rowHeight: Double) {
-        DispatchQueue.main.async { [weak view] in
-            guard let view else { return }
-            view.updateNow()
-            guard !view.reveal(id: id, flash: false), let scroll = view.firstScroll() else { return }
-            let geometry = LoomRevealGeometry(viewport: scroll.frame.height, insetTop: scroll.contentInsetTop, insetBottom: scroll.contentInsetBottom, contentHeight: scroll.contentSize.height, scale: view.window?.backingScaleFactor ?? 2)
-            if let target = geometry.centeredOffset(rowY: CGFloat(top), rowHeight: CGFloat(rowHeight)) { view.scroll(scroll, toOffset: target, animated: true) }
-        }
-    }
 }

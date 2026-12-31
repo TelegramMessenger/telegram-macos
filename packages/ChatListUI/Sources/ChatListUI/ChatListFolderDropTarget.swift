@@ -1,12 +1,14 @@
 import TelegramCore; import Foundation; import LoomApp; import PlatformServices
 import TelegramContext
 import LoomUI
+import InputDataUI
 
 public final class ChatListFolderDropTarget: PlatformDropHandler {
     public let dropTypes = [ChatListFolderDrop.pasteboardType]
     private let surface: ChatListFolderDropSurface
 
-    public init(context: any AccountContextProtocol, view: LoomView, scrollId: String, horizontal: Bool, targets: @escaping () -> [(ChatListFilter, String, [String])], appearance: @escaping (String, () -> [LoomPixelImage?]) -> ChatListFolderDropAppearance? = { _, _ in nil }, selectionFrame: @escaping () -> (ChatListFilter, NSRect)? = { nil }) {
+    public init?(context: any AccountContextProtocol, screen: LoomScreenController, scrollId: String, horizontal: Bool, targets: @escaping () -> [(ChatListFilter, String, [String])], appearance: @escaping (String, () -> [LoomPixelImage?]) -> ChatListFolderDropAppearance? = { _, _ in nil }, selectionFrame: @escaping () -> (ChatListFilter, NSRect)? = { nil }) {
+        guard let view = screen.loomView else { return nil }
         let filter: (Int32) -> ChatListFilter? = { id in
             targets().first(where: { $0.0.folderId == id })?.0
         }
@@ -28,10 +30,10 @@ public final class ChatListFolderDropTarget: PlatformDropHandler {
         })
     }
 
-    static func stripTargets(_ tabs: [ChatListFilter], in view: LoomView) -> [(ChatListFilter, String, [String])] {
+    static func stripTargets(_ tabs: [ChatListFilter], in page: any LoomPageView) -> [(ChatListFilter, String, [String])] {
         return tabs.map { filter in
             let id = String(filter.folderId)
-            return (filter, "folder." + id, ["folder.title." + id, "folder.badge." + id].filter { view.pageRect(id: $0) != nil })
+            return (filter, "folder." + id, ["folder.title." + id, "folder.badge." + id].filter { page.pageRect(id: $0) != nil })
         }
     }
 

@@ -918,7 +918,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         let context = self.context
 
         self.genericView.history.notifyScrollHandlers()
-        if let controller = APController.current(context), let navigation = navigationController, navigation.hasHeader(.audio) {
+        if let controller = APController.current(context), let navigation = navigationController, navigation.hasBar(.audio) {
             ChatUIHooks.restoreInlineAudioPlayer(navigation, controller, context, audioAttach)
             attachVisibleAudioListeners(controller)
         }

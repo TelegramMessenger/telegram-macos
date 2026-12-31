@@ -52,7 +52,7 @@ package = Package(
                 .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
                 .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
                 .product(name: "ChatPermissions", package: "ChatModeTypes"),
-            ] + ["LoomApp", "LoomCore", "LoomUI"].map { .product(name: $0, package: "Loom") }
+            ] + ["LoomApp", "LoomUI"].map { .product(name: $0, package: "Loom") }
               + deps.map { .product(name: $0.0, package: $0.0) },
             path: "Sources/PollResultsUI",
             exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),

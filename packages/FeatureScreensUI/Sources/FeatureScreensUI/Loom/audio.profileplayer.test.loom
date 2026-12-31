@@ -333,14 +333,14 @@ test "a step reveals the track it lands on and a natural change does not" {
     handle("key", args: ["left"])
     set(playbackData: ["track": ["trackId": "t3", "title": "Song", "previous": true, "next": true], "timeline": ["phase": "playing"]])
     handle("change", args: ["playbackData"])
-    expectCall("audioPlaylist.scrollToTrack", count: 0)
+    expectCall("scroll.to", count: 0)
     handle("key", args: ["right"])
     set(playbackData: ["track": ["trackId": "t4", "title": "Song", "previous": true, "next": true], "timeline": ["phase": "playing"]])
     handle("change", args: ["playbackData"])
-    expectCall("audioPlaylist.scrollToTrack", args: [196, "t4", 49], count: 1)
+    expectCall("scroll.to", args: ["t4", "center"], count: 1)
     set(playbackData: ["track": ["trackId": "t5", "title": "Song", "previous": true, "next": true], "timeline": ["phase": "playing"]])
     handle("change", args: ["playbackData"])
-    expectCall("audioPlaylist.scrollToTrack", count: 1)
+    expectCall("scroll.to", count: 1)
 }
 
 test "the window closes when its queue has played to the end" {

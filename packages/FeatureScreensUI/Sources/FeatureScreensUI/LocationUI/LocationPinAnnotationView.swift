@@ -1,17 +1,13 @@
 import LoomApp
 import Foundation
-import LoomUI
+import InputDataUI
 import SwiftSignalKit
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
 import PlatformServices
 
-extension PlatformCoordinate {
-    var loomValue: Value { .record(["latitude": .double(latitude), "longitude": .double(longitude)]) }
-}
-
-final class LocationMapView: LoomSlotView {
+final class LocationMapView {
     static let prefix = "location-preview:"
     private let map: PlatformPreviewMap, changed: (Value) -> Void, initialPeer: EnginePeer?
     private let author: (EnginePeer.Id) -> Signal<EnginePeer?, NoError>, avatar: (EnginePeer, CGFloat) -> Signal<LoomPixelImage?, NoError>
@@ -23,14 +19,14 @@ final class LocationMapView: LoomSlotView {
     init?(peer: EnginePeer? = nil, map: PlatformPreviewMap?,
           author: @escaping (EnginePeer.Id) -> Signal<EnginePeer?, NoError> = { _ in .never() },
           avatar: @escaping (EnginePeer, CGFloat) -> Signal<LoomPixelImage?, NoError> = { _, _ in .never() }, changed: @escaping (Value) -> Void) {
-        guard let map, let host = map.host as? LoomHost else { return nil }
+        guard let map else { return nil }
         (self.map, initialPeer, self.author, self.avatar, self.changed) = (map, peer, author, avatar, changed)
-        super.init(host)
         map.onEvent = { [weak self] in self?.handle($0) }
         layout = map.host.observeLayout { [weak self] in self?.layoutMap() }
     }
 
     deinit { authorDisposable.dispose() }
+    var view: PlatformHost { map.host }
 
     private func handle(_ event: PlatformMapEvent) {
         switch event {
@@ -52,8 +48,8 @@ final class LocationMapView: LoomSlotView {
         isSettingRegion = false
     }
 
-    override func updateSlot(_ element: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
-        let source = element.image
+    func update(_ slot: LoomScreenSlot) {
+        let source = slot.name
         guard source.hasPrefix(Self.prefix) else { return }
         let parts = source.dropFirst(Self.prefix.count).split(separator: ":", omittingEmptySubsequences: false)
         guard parts.count <= 2, let pin = parts.first?.split(separator: ",", omittingEmptySubsequences: false),
@@ -69,12 +65,11 @@ final class LocationMapView: LoomSlotView {
             span = delta
         }
         updatePin(coordinate, Int64(pin[2]).map(EnginePeer.Id.init))
-        map.setAccessibilityLabel(element.accessibilityLabel)
-        map.setAppearance(isDark: theme.isDark)
-        let radius = theme.colors["background"] == theme.colors["card"] ? 0 : element.cornerRadius
-        if self.radius != radius { self.radius = radius; map.roundCorners(radius) }
+        map.setAccessibilityLabel(slot.label)
+        map.setAppearance(isDark: slot.isDark)
+        if radius != slot.radius { radius = slot.radius; map.roundCorners(radius) }
         guard request?.center != center || request?.span != span || request?.revision != revision else { return }
-        pending = (center, span, request != nil && (animated || request?.revision != revision))
+        pending = (center, span, request != nil && (slot.isAnimated || request?.revision != revision))
         request = (center, span, revision)
         layoutMap()
     }
