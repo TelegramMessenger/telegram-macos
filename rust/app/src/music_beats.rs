@@ -113,23 +113,6 @@ fn beats_reset(handle: u64, input: &[u8], output: &mut [u8]) -> bool {
     true
 }
 
-fn beats_tempo(handle: u64, input: &[u8], output: &mut [u8]) -> bool {
-    if !input.is_empty() || output.len() != 8 {
-        return false;
-    }
-    let Some(state) = find::<Mutex<Beats>>(handle) else {
-        return false;
-    };
-    let Ok(beats) = state.lock() else {
-        return false;
-    };
-    let Some(tempo) = beats.tempo() else {
-        return false;
-    };
-    write_f64(output, 0, tempo);
-    true
-}
-
 fn beats_append(handle: u64, input: &[u8], output: &mut [u8]) -> bool {
     if input.len() % 32 != 0 || !output.is_empty() {
         return false;
@@ -194,7 +177,6 @@ loom_bridge::border! {
     fill telegram_music_features_reset = features_reset;
     fill telegram_music_features_status = features_status;
     fill telegram_music_beats_reset = beats_reset;
-    fill telegram_music_beats_tempo = beats_tempo;
     fill telegram_music_beats_append = beats_append;
     fill telegram_music_beats_sample = beats_sample;
 }
@@ -224,8 +206,6 @@ mod tests {
 
         let fps = rate / 512.0;
         let beats = id(beats_open(0, &fps.to_ne_bytes())).unwrap();
-        let mut tempo = [0u8; 8];
-        assert!(!beats_tempo(beats, &[], &mut tempo));
         assert!(beats_reset(beats, &[], &mut []));
     }
 }
