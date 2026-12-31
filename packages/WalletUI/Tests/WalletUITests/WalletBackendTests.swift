@@ -71,7 +71,7 @@ final class WalletBackendTests: WalletUITestCase {
         let modal = try XCTUnwrap(LoomScreens.modal("wallet.recipient", context: context, state: ["initialAddress": .string(query)], native: native.merging(["wallet": wallet!]) { $1 }))
         held.append(modal)
         _ = modal.view
-        call = LoomCall(origin: try XCTUnwrap(modal.screen.loomView), send: { _, _ in })
+        call = LoomCall(origin: try XCTUnwrap(modal.screen.platformView), send: { _, _ in })
         stops.append(try XCTUnwrap(features.observe(try XCTUnwrap(LoomReadRequest(.walletRecipients, [])), call, backend) { [unowned self] in show($0) }))
         return modal
     }

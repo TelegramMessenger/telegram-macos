@@ -12,7 +12,7 @@ import LoomCore
 private final class WalletPeerBalanceSource {
     weak var view: PlatformHost?
     let frame: CGRect
-    private weak var slotHost: LoomView?
+    private weak var slotHost: (any LoomPageView)?
 
     init?(view: PlatformHost?) {
         guard let view, view.hostWindow != nil, !view.bounds.isEmpty else { return nil }
@@ -21,8 +21,8 @@ private final class WalletPeerBalanceSource {
     }
 
     func lift(_ active: Bool) {
-        if active { slotHost = view?.parentHost as? LoomView }
-        slotHost?.handle("balanceSlot", [.bool(active)])
+        if active { slotHost = view?.parentHost as? any LoomPageView }
+        _ = slotHost?.handleTaking("balanceSlot", [.bool(active)])
         if !active { slotHost = nil }
     }
 }
