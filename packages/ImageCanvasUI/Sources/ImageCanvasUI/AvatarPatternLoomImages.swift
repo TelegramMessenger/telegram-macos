@@ -10,77 +10,64 @@ import TelegramUtils
 import Colors; import FoundationUtils
 import ThemeSettings
 
-final class AvatarPatternLoomImages: LoomLayeredImageSource {
-    static let prefix = "avatarPattern:"
+let avatarPatternPrefix = "avatarPattern:"
 
-    private let account: Account
-    let fallback: LoomImageSource?
-    var patterns: [String: Wallpaper] = [:]
+func loadAvatarPattern(_ name: String, patterns: [String: Wallpaper], account: Account, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
+    let parts = name.dropFirst(avatarPatternPrefix.count).split(separator: ":", maxSplits: 2)
+    guard parts.count == 3, let cell = Int(parts[1]), cell > 0, let wallpaper = patterns[String(parts[2])], case let .file(_, file, _, _, _) = wallpaper, size.width > 0, size.height > 0 else {
+        update(nil, false)
+        return nil
+    }
+    let palette = avatarPatternPalette(dark: parts[0] == "n")
+    let scale = max(1, scale)
+    let arguments = avatarPatternWallpaperArguments(wallpaper: wallpaper, targetSize: NSMakeSize(CGFloat(cell), CGFloat(cell)), boundingSize: size, someObject: palette.isDark ? 3 : 2)
 
-    init(account: Account, fallback: LoomImageSource? = nil) {
-        self.account = account
-        self.fallback = fallback
+    var delivered = false
+    var fullyLoaded = false
+    _ = cachedMedia(media: file, arguments: arguments, scale: scale).start(next: { cached in
+        if let image = cached?.image {
+            update(image, false)
+            delivered = true
+        }
+        fullyLoaded = cached?.highQuality == true
+    })
+    if fullyLoaded {
+        return nil
     }
 
-    func owns(_ name: String) -> Bool { name.hasPrefix(Self.prefix) }
-
-    func loadOwn(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        let parts = name.dropFirst(Self.prefix.count).split(separator: ":", maxSplits: 2)
-        guard parts.count == 3, let cell = Int(parts[1]), cell > 0, let wallpaper = patterns[String(parts[2])], case let .file(_, file, _, _, _) = wallpaper, size.width > 0, size.height > 0 else {
-            update(nil, false)
-            return nil
-        }
-        let palette = avatarPatternPalette(dark: parts[0] == "n")
-        let scale = max(1, scale)
-        let arguments = avatarPatternWallpaperArguments(wallpaper: wallpaper, targetSize: NSMakeSize(CGFloat(cell), CGFloat(cell)), boundingSize: size, someObject: palette.isDark ? 3 : 2)
-
-        var delivered = false
-        var fullyLoaded = false
-        _ = cachedMedia(media: file, arguments: arguments, scale: scale).start(next: { cached in
-            if let image = cached?.image {
-                update(image, false)
-                delivered = true
-            }
-            fullyLoaded = cached?.highQuality == true
-        })
-        if fullyLoaded {
-            return nil
-        }
-
-        let rendered = avatarPatternWallpaperSignal(account: account, file: file, fallbackSize: size, scale: scale, palette: palette)
-            |> mapToSignal { data -> Signal<(TransformImageResult, Bool)?, NoError> in
-                Signal { subscriber in
-                    let render = {
-                        subscriber.putNext(data)
-                        subscriber.putCompletion()
-                    }
-                    if let prepare = data.prepare {
-                        prepare(arguments, data.data, render)
-                    } else {
-                        render()
-                    }
-                    return EmptyDisposable
+    let rendered = avatarPatternWallpaperSignal(account: account, file: file, fallbackSize: size, scale: scale, palette: palette)
+        |> mapToSignal { data -> Signal<(TransformImageResult, Bool)?, NoError> in
+            Signal { subscriber in
+                let render = {
+                    subscriber.putNext(data)
+                    subscriber.putCompletion()
                 }
-                |> deliverOn(graphicsThreadPool)
-                |> map { data in
-                    guard let context = data.execute(arguments, data.data), let image = context.makeImage() else {
-                        return nil
-                    }
-                    return (TransformImageResult(image, context.isHighQuality), data.data.fullSizeComplete)
+                if let prepare = data.prepare {
+                    prepare(arguments, data.data, render)
+                } else {
+                    render()
                 }
+                return EmptyDisposable
             }
-            |> deliverOnMainQueue
-        let disposable = rendered.start(next: { rendered in
-            guard let (result, complete) = rendered, let image = result.image else { return }
-            update(image, delivered)
-            delivered = true
-            if complete {
-                cacheMedia(result, media: file, arguments: arguments, scale: scale)
+            |> deliverOn(graphicsThreadPool)
+            |> map { data in
+                guard let context = data.execute(arguments, data.data), let image = context.makeImage() else {
+                    return nil
+                }
+                return (TransformImageResult(image, context.isHighQuality), data.data.fullSizeComplete)
             }
-        })
-        return LoomImageRequest {
-            disposable.dispose()
         }
+        |> deliverOnMainQueue
+    let disposable = rendered.start(next: { rendered in
+        guard let (result, complete) = rendered, let image = result.image else { return }
+        update(image, delivered)
+        delivered = true
+        if complete {
+            cacheMedia(result, media: file, arguments: arguments, scale: scale)
+        }
+    })
+    return LoomImageRequest {
+        disposable.dispose()
     }
 }
 
