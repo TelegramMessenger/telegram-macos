@@ -1,6 +1,7 @@
 use crate::math::{Vec3, cross, dot};
 
 const MAX_EAR_CORNERS: usize = 128;
+const EAR_MARGIN: f32 = 1e-4;
 
 fn sub(a: Vec3, b: Vec3) -> Vec3 {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
@@ -40,13 +41,15 @@ fn ears(points: &[Vec3]) -> Option<Vec<(usize, usize, usize)>> {
     {
         return None;
     }
+    let margin = dot(normal, normal).sqrt() * EAR_MARGIN;
     let mut remaining: Vec<usize> = (0..count).collect();
     let mut start = 0;
     let mut result = Vec::with_capacity(count - 2);
     while remaining.len() > 3 {
         let mut clipped = false;
-        for step in 0..remaining.len() {
+        for step in 0..remaining.len() * 2 {
             let length = remaining.len();
+            let margin = if step < length { margin } else { 0.0 };
             let index = (start + step) % length;
             let previous = remaining[(index + length - 1) % length];
             let current = remaining[index];
@@ -57,13 +60,15 @@ fn ears(points: &[Vec3]) -> Option<Vec<(usize, usize, usize)>> {
                 continue;
             }
             let blocked = remaining.iter().any(|&other| {
-                if other == previous || other == current || other == next {
+                let p = points[other];
+                if p == a || p == b || p == c {
                     return false;
                 }
-                let p = points[other];
-                dot(cross(sub(b, a), sub(p, a)), normal) > 0.0
-                    && dot(cross(sub(c, b), sub(p, b)), normal) > 0.0
-                    && dot(cross(sub(a, c), sub(p, c)), normal) > 0.0
+                let inside = |from: Vec3, to: Vec3| {
+                    let edge = sub(to, from);
+                    dot(cross(edge, sub(p, from)), normal) > -margin * dot(edge, edge)
+                };
+                inside(a, b) && inside(b, c) && inside(c, a)
             });
             if !blocked {
                 result.push((previous, current, next));

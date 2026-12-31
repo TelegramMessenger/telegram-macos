@@ -1,237 +1,43 @@
 import Foundation; import PlatformServices; import Colors; import FoundationUtils
-import SwiftSignalKit
 import TelegramCore
 import TelegramMedia
-import TelegramMediaResources
 import InputDataUI
 import TelegramContext
-import InlineStickerLayer
 import TelegramTheme
 import TelegramUtils
 import LoomApp
 import LoomUI
 
 public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
-    private final class PreviewInk {
-        let layer: SimpleLayer
-        let sticker: InlineStickerItemLayer
-        let fileId: EngineMedia.Id
-
-        init(context: any AccountContextProtocol, reaction: ContextReaction, frame: CGRect, radius: CGFloat) {
-            layer = SimpleLayer()
-            layer.anchorPoint = .zero
-            layer.frame = frame
-            if let file = reaction.selectedAnimation {
-                sticker = InlineStickerItemLayer(account: context.account, file: file, size: frame.size)
-                fileId = file.fileId
-            } else {
-                sticker = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext,
-                                                 emoji: .init(fileId: reaction.fileId, file: nil, emoji: clown), size: frame.size)
-                fileId = EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: reaction.fileId)
-            }
-            sticker.isPlayable = false
-            sticker.frame = frame.size.bounds
-            layer.cornerRadius = radius
-            layer.addSublayer(sticker)
-        }
-
-        func collect() -> StickerFrame? {
-            guard layer.superlayer != nil, sticker.contents != nil else { return nil }
-            return StickerFrame(fileId: fileId, layer: sticker)
-        }
-    }
-
-    fileprivate final class ReactionInk: LoomSlotArtwork {
-        private let preview: PreviewInk
-        private let player: LottieLayerPlayer?
-        private let context: any AccountContextProtocol
-        private let reaction: ContextReaction
-        private let event: (String, [Value]) -> Void
-        private let downloads = DisposableSet()
-        private let selectData = MetaDisposable()
-        private let appearData = MetaDisposable()
-        private var artworkReady = false
-        private let createdAt = Date().timeIntervalSince1970
-        private var data: Data?
-        private var key: String?
-        private let itemKey: String
-
-        init(context: any AccountContextProtocol, reaction: ContextReaction, itemKey: String, style: LoomRecord,
-             event: @escaping (String, [Value]) -> Void) {
-            self.itemKey = itemKey
-            let rect = ContextAddReactionsListView.rect(style["frame"])
-            let clip = style["clip"]?.asDouble ?? 0
-            preview = PreviewInk(context: context, reaction: reaction, frame: rect, radius: clip)
-            player = style["lottie"]?.isTruthy == true ? LottieLayerPlayer(frame: rect) : nil
-            self.context = context
-            self.reaction = reaction
-            self.event = event
-            super.init(playsMedia: false)
-
-            layer.anchorPoint = .zero
-            layer.masksToBounds = false
-            layer.cornerRadius = style["radius"]?.asDouble ?? 0
-            preview.layer.zPosition = 1
-            layer.addSublayer(preview.layer)
-            if let player {
-                player.layer.zPosition = 2
-                player.layer.cornerRadius = clip
-                layer.addSublayer(player.layer)
-            }
-
-            for file in [reaction.selectedAnimation, reaction.appearAnimation].compactMap({ $0 }) {
-                downloads.add(context.engine.resources.fetch(reference: .standalone(resource: file.resource),
-                                                             userLocation: .other, userContentType: .sticker).start())
-            }
-        }
-
-        func beginPreload() {
-            preview.sticker.contentDidUpdate = { [weak self] _ in self?.showArtwork() }
-            if preview.sticker.contents != nil { showArtwork() }
-            guard let player else { return }
-            player.onFirstFrame = { [weak self] in
-                self?.preview.layer.removeFromSuperlayer()
-                self?.showArtwork()
-            }
-            let signal = reaction.selectAnimation |> mapToSignal { [context] file in
-                if let resource = file.resource as? LocalBundleResource, let path = resource.path {
-                    return .single(EngineMediaResource.ResourceData(path: path, availableSize: 0, isComplete: true))
-                }
-                return context.engine.resources.data(resource: EngineMediaResource(file.resource), attemptSynchronously: true)
-            } |> filter { $0.isComplete } |> deliverOnMainQueue
-
-            selectData.set(signal.start(next: { [weak self] resource in
-                guard let self, let data = resource.read() else { return }
-                self.data = data
-                self.event("selectReady", [])
-            }))
-        }
-
-        func requestAppearance() {
-            guard let file = reaction.selectedAnimation else { return }
-            let signal = context.engine.resources.data(resource: EngineMediaResource(file.resource), attemptSynchronously: true)
-                |> filter { $0.isComplete } |> take(1) |> deliverOnMainQueue
-            appearData.set(signal.start(next: { [weak self] resource in
-                guard let self, let data = resource.read() else { return }
-                let age = Date().timeIntervalSince1970 - self.createdAt
-                self.pendingAppearance = data
-                self.event("appearReady", [.double(age)])
-                self.pendingAppearance = nil
-            }))
-        }
-
-        private var pendingAppearance: Data?
-
-        func startAppearance() {
-            if let pendingAppearance { apply(pendingAppearance, key: "appear", policy: .toEnd(from: 0)) }
-        }
-
-        func loadSelection() {
-            if let data { apply(data, key: "select", policy: .framesCount(1)) }
-        }
-
-        func animateFromFirstFrame() {
-            guard let animation = player?.animation else { return }
-            player?.set(animation.withUpdatedPolicy(.once))
-        }
-
-        func replay() { player?.playAgain() }
-        func spring() {
-            guard let host = hostLoomView, host.handle("previewSpring", [.string(itemKey)]) else { return }
-            host.mirrorKeyframes(of: "preview-spring-" + itemKey, onto: preview.layer)
-        }
-
-        private var hostLoomView: LoomView? {
-            #if os(macOS) && !LOOM_PORTABLE
-            var current = Optional(layer)
-            while let candidate = current {
-                if let view = (candidate.delegate as AnyObject?) as? LoomView { return view }
-                current = candidate.superlayer
-            }
-            return nil
-            #else
-            return host as? LoomView
-            #endif
-        }
-        private func showArtwork() {
-            guard !artworkReady else { return }
-            artworkReady = true
-            DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
-                self.hostLoomView?.handle("artworkLoaded", [.string(self.itemKey)])
-            }
-        }
-
-        var playback: Value {
-            .record(["playing": .bool(player?.currentState == .playing),
-                     "single": .bool(player?.animation?.playPolicy == .framesCount(1)),
-                     "loaded": .bool(data != nil), "key": .string(key ?? "")])
-        }
-
-        private func apply(_ data: Data, key: String, policy: LottiePlayPolicy) {
-            guard let player else { return }
-            let animation = LottieAnimation(compressed: data,
-                                            key: LottieAnimationEntryKey(key: .bundle("reaction_\(reaction.value)_\(key)"), size: player.layer.bounds.size),
-                                            type: .lottie, cachePurpose: .none, playPolicy: policy, maximumFps: 60,
-                                            runOnQueue: Queue())
-            player.set(animation, reset: true, saveContext: true)
-            self.key = key
-        }
-
-        func carryFrames() -> (lottie: StickerFrame?, preview: StickerFrame?) {
-            guard let player, let frame = player.frameLayer, frame.superlayer === player.layer, frame.contents != nil else { return (nil, preview.collect()) }
-            return (StickerFrame(fileId: preview.fileId, layer: frame, playback: player), preview.collect())
-        }
-
-        func mount(in panel: LoomView?) { preview.sticker.superview = panel }
-
-        override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
-            player?.updateBackingScale(scale.animationScale)
-        }
-
-        deinit {
-            downloads.dispose()
-            selectData.dispose()
-            appearData.dispose()
-        }
-    }
-
     fileprivate final class Cells {
-        let session: Rules
-        var styles: [Value] = []
-        var values: [Int: ReactionInk] = [:]
-        var pendingAppear: Set<Int> = []
-
         let context: any AccountContextProtocol
         let list: [ContextReaction]
         let keys: [String]
         let state: [String: Value]
+        private let frames: [EmojiFrameRegistration?]
         weak var panel: LoomView?
 
         init(context: any AccountContextProtocol, list: [ContextReaction], compact: Bool = false) {
             self.context = context
             self.list = list
             keys = list.map { ContextAddReactionsListView.key($0.value) }
-            let items: [Value] = list.map { reaction in
-                var emoji = ""
-                var alt = ""
-                switch reaction {
-                case let .builtin(value, _, _, _, _):
-                    if case let .builtin(text) = value { emoji = text }
-                case let .custom(_, _, file, _):
-                    alt = file?.customEmojiText ?? ""
-                case .stars:
-                    break
-                }
+            let frames = list.map { reaction in
+                let file = reaction.selectedAnimation
+                return EmojiFrames.register(fileId: file?.fileId.id ?? reaction.fileId, file: file,
+                                            context: context, textColor: theme.colors.accent)
+            }
+            self.frames = frames
+            let items: [Value] = zip(list, frames).map { reaction, frame in
                 let custom = if case .custom = reaction { true } else { false }
+                let emoji = if case let .builtin(value) = reaction.value { value } else { "" }
                 return .record([
-                    "custom": .bool(custom), "animated": .bool(reaction.selectedAnimation?.isAnimatedSticker == true),
-                    "appearance": .bool(reaction.selectedAnimation != nil),
+                    "custom": .bool(custom), "animated": .bool(frame?.kind == .lottie),
                     "key": .string(ContextAddReactionsListView.key(reaction.value)),
                     "selected": .bool(reaction.isSelected),
                     "stars": .bool(reaction.value == .stars),
-                    "emoji": .string(emoji),
-                    "alt": .string(alt),
+                    "emoji": .string(emoji), "alt": .string(custom ? reaction.file?.customEmojiText ?? "" : ""),
+                    "frameKey": frame.map { .string($0.themedKey) } ?? .null,
+                    "ink": frame?.tint.map { .string($0.loomSRGBHex) } ?? .null,
                 ])
             }
             let glass = if #available(macOS 26.0, *) { System.liquidGlass && System.liquidGlassAvailable } else { false }
@@ -239,112 +45,34 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
                 "items": .list(items),
                 "glass": .bool(glass && !compact), "compact": .bool(compact),
                 "plain": .bool(!System.blurEnabled),
-                "lite": .bool(isLite(.blur)),
+                "lite": .bool(isLite(.blur)), "liteEmoji": .bool(context.isLite(.emoji)),
                 "canAddLarge": .bool(false),
             ]
-            session = Rules(document: ContextAddReactionsListView.stripDocument, initialState: ["items": .list(items), "compact": .bool(compact), "liteEmoji": .bool(context.isLite(.emoji))], trust: .app)
-            session.onEmit = { [weak self] in self?.receive($0, $1) }
-            session.handle("preparePlayers")
         }
 
         func configure(_ view: LoomView) {
-            view.hostedLayerFilter = { $0.style.image.hasPrefix("reactions:item:") }
             view.backgroundToken = "clear"
             view.passesThroughUnpainted = true
             view.nativesFollowPaintOrder = true
             view.setAccessibilityElement(false)
         }
 
-        func appearVisible(in view: LoomView) {
-            for key in view.value(of: "seen")?.asList ?? [] {
-                if let key = key.asString, let index = keys.firstIndex(of: key) { appear(index, lite: context.isLite(.emoji)) }
-            }
-        }
-
-        func handle(_ name: String, key: String) {
-            guard let index = keys.firstIndex(of: key) else { return }
-            switch name {
-            case "hover":
-                if let ink = values[index] { session.handle("hoverPlayback", [.int(index), ink.playback, .bool(context.isLite(.emoji))]) }
-            case "play": appear(index, lite: context.isLite(.emoji))
-            case "quick": context.reactions.updateQuick(list[index].value)
-            default: break
-            }
-        }
-
-        var layers: LoomHostedLayerFactory {
-            { [weak self] element in
-                guard let self else { return nil }
-                let name = element.style.image
-                let cells = self
-                guard name.hasPrefix("reactions:item:"),
-                      let index = self.keys.firstIndex(of: String(name.dropFirst("reactions:item:".count))),
-                      cells.styles.indices.contains(index), case let .record(style) = cells.styles[index] else { return nil }
-                if let ink = cells.values[index] { return ink }
-                let context = self.context
-                let ink = ReactionInk(context: context, reaction: self.list[index], itemKey: self.keys[index], style: style) { [weak cells] name, arguments in
-                    cells?.session.handle(name, [.int(index)] + arguments)
-                }
-                ink.mount(in: self.panel)
-                cells.values[index] = ink
-                ink.beginPreload()
-                if cells.pendingAppear.remove(index) != nil {
-                    DispatchQueue.main.async { [weak cells] in cells?.appear(index, lite: context.isLite(.emoji)) }
-                }
-                return ink
-            }
+        func setQuick(_ key: String) {
+            if let index = keys.firstIndex(of: key) { context.reactions.updateQuick(list[index].value) }
         }
 
         func collect(in view: LoomView) -> [StickerFrame] {
-            let available = list.indices.compactMap { index -> (index: Int, frames: (lottie: StickerFrame?, preview: StickerFrame?))? in
-                guard let ink = values[index], let element = view.element(id: "reaction-" + keys[index]),
-                      view.visibleRect.intersects(view.rect(of: element)) else { return nil }
-                return (index, ink.carryFrames())
+            guard let window = view.window, view.handle("collectFrames"), let keys = view.value(of: "carryKeys")?.asList else { return [] }
+            return keys.compactMap { value in
+                guard let key = value.asString, let index = self.keys.firstIndex(of: key),
+                      let element = view.element(id: "reaction-frame-" + key) else { return nil }
+                let rect = view.rect(of: element)
+                guard view.visibleRect.intersects(rect),
+                      let displayed = LoomElementBacking(element, in: view, withHosted: true).displayed(in: rect) else { return nil }
+                let fileId = list[index].selectedAnimation?.fileId ?? EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: list[index].fileId)
+                return StickerFrame(fileId: fileId, image: displayed.image,
+                                    screenFrame: window.convertToScreen(view.convert(displayed.frame, to: nil)))
             }
-            let candidates: [Value] = available.map { item in
-                .record(["index": .int(item.index), "lottie": .bool(item.frames.lottie != nil), "preview": .bool(item.frames.preview != nil)])
-            }
-            session.handle("collectFrames", [.list(candidates)])
-            guard let choices = session.value(of: "carryChoices")?.asList else { return [] }
-            return zip(available, choices).compactMap { item, choice in
-                switch choice.asString {
-                case "lottie": return item.frames.lottie
-                case "preview": return item.frames.preview
-                default: return nil
-                }
-            }
-        }
-
-        private func receive(_ name: String, _ args: [Value]) {
-            if name == "players" {
-                styles = args.first?.asList ?? []
-                return
-            }
-            guard let index = args.first?.asInt, let ink = values[index] else { return }
-            switch name {
-            case "preloadSelection":
-                ink.loadSelection()
-            case "requestAppearance":
-                ink.requestAppearance()
-            case "startAppearance":
-                ink.startAppearance()
-            case "continueSelection":
-                ink.animateFromFirstFrame()
-            case "replaySelection":
-                ink.replay()
-            case "previewSpring":
-                ink.spring()
-            default:
-                break
-            }
-        }
-
-        func appear(_ index: Int, lite: Bool) {
-            guard values[index] != nil else {
-                pendingAppear.insert(index)
-                return
-            }
-            session.handle("visibleAppearance", [.int(index), .bool(lite)])
         }
     }
 
@@ -433,7 +161,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
         }
         let environment = (context as? LoomUIContextProviding)?.loomUI
         self.screen = environment.flatMap {
-            LoomEmbeddedScreen(.bundled(id: "chat.reactions.bar", bundle: .module), environment: $0, account: context, frame: frameRect.size.bounds, state: state, media: factory, layers: cells.layers, automaticallyUpdatesAppearance: false, rendersInitially: false)
+            LoomEmbeddedScreen(.bundled(id: "chat.reactions.bar", bundle: .module), environment: $0, account: context, frame: frameRect.size.bounds, state: state, media: factory, automaticallyUpdatesAppearance: false, rendersInitially: false)
         }
         guard let screen else { return }
         if presentation !== theme { screen.presentationOverride = presentation }
@@ -473,8 +201,8 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
                     addLarge?(list[index].value, windowRect(key))
                     LoomMenuPresenter.closeAll()
                 }
-            case "hover", "play", "quick":
-                cells.handle(event, key: key)
+            case "quick":
+                cells.setQuick(key)
             case "stars":
                 guard let message else { return }
                 if canSendReactions(), let controller = LoomScreens.modal("stars.reaction", context: context, native: ["message": message]) {
@@ -494,7 +222,6 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
                 break
             }
         }
-        cells.appearVisible(in: view)
     }
 
     fileprivate static func palette(_ presentation: TelegramPresentationTheme) -> [String: Value] {
@@ -576,11 +303,6 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
         sizing.run("widthFor", [.int(count), maxCount == .max ? .null : .int(maxCount), .bool(allowToAll)], reading: "outputWidth")?.asDouble ?? 0
     }
 
-    private static func rect(_ value: Value?) -> CGRect {
-        guard let parts = value?.asList, parts.count == 4 else { return .zero }
-        return CGRect(x: parts[0].asDouble ?? 0, y: parts[1].asDouble ?? 0, width: parts[2].asDouble ?? 0, height: parts[3].asDouble ?? 0)
-    }
-
     public var canAppearFromCursor: Bool {
         return usesGlass && screen?.view.value(of: "bubble")?.isTruthy == true && !isLite(.animations)
     }
@@ -609,14 +331,12 @@ final class HostedReactionStrip: LoomBoundLibrary {
 
     func bind(_ screen: inout LoomScreenConfiguration) {
         screen.state.merge(cells.state) { current, _ in current }
-        screen.layers = cells.layers
         screen.configureView = attach
     }
 
     private func attach(_ view: LoomView) {
         self.view = view
         cells.panel = view
-        for ink in cells.values.values { ink.mount(in: view) }
         let presentation = view.value(of: "dark")?.isTruthy == true ? darkAppearance : theme
         for (key, value) in ContextAddReactionsListView.palette(presentation) { view.set(key, value) }
         cells.configure(view)
@@ -630,7 +350,6 @@ final class HostedReactionStrip: LoomBoundLibrary {
         }
         view.onEmit = { [weak self] name, arguments in self?.event(name, arguments) }
         view.handle("appear")
-        cells.appearVisible(in: view)
     }
 
     private func windowRect(_ key: String) -> Value {
@@ -652,8 +371,8 @@ final class HostedReactionStrip: LoomBoundLibrary {
         switch name {
         case "add":
             if let index = cells.keys.firstIndex(of: key) { report("add", [raw(cells.list[index].value), windowRect(key)]) }
-        case "hover", "play", "quick":
-            cells.handle(name, key: key)
+        case "quick":
+            cells.setQuick(key)
         case "expand":
             if let view, let source = stickerFrameSource(view) { reveal?(source) }
             report("expand", [])
