@@ -83,6 +83,7 @@ struct Font {
     name: Option<usize>,
     page: Option<CodePage>,
     fixed: bool,
+    variable: bool,
     bold: bool,
     italic: bool,
 }
@@ -601,7 +602,8 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
             b"f" => self.state.style.font = v,
             b"fmodern" | b"fprq" => {
                 if let Some((_, f)) = &mut self.font {
-                    f.fixed |= word == b"fmodern" || value == Some(1)
+                    f.fixed |= word == b"fmodern" || value == Some(1);
+                    f.variable |= word == b"fprq" && value == Some(2)
                 }
             }
             b"fcharset" | b"cpg" => {
@@ -677,6 +679,7 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
         }
         let name = raw.trim_matches(|c: char| c.is_whitespace() || c == '\u{200b}');
         let family = name.to_lowercase();
+        font.fixed &= !font.variable && !font.page.is_some_and(CodePage::is_wide);
         font.fixed |= [
             "andale mono",
             "cascadia",
