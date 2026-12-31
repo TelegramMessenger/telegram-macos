@@ -26,7 +26,7 @@ final class ModelPreviewImportServiceTests: XCTestCase {
         let triangle = "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"
         for trust in ModelPreviewTrust.allCases {
             let data = try XCTUnwrap(outcome(remote, triangle, trust: trust)).get()
-            XCTAssertEqual(try ModelPreviewPayload.decode(data, limits: trust.limits).meshes.count, 1)
+            XCTAssertEqual(try ModelPreviewSummary(data, limits: trust.limits).meshes, 1)
         }
         guard case .failure(.service)? = try outcome(remote, "not a model") else { return XCTFail() }
     }

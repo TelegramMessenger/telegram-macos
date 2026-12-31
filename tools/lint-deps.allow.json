@@ -347,7 +347,7 @@
   "TelegramHelpers -> TelegramRust": "Emoji shortcut scanning runs on draft-edits and emoji glyph name conversion runs on emoji-glyphs in the one Rust library of the app",
   "CanvasMetrics -> TelegramRust": "Arrow heads and marker stamp sampling run on the crate canvas-strokes in the one Rust library of the app",
   "LocalAnimations -> TelegramRust": "Menu icon alpha plane capture and mask expansion run on the crate menu-icons in the one Rust library of the app",
-  "ModelPreviewScene -> TelegramRust": "3D model wireframe expansion runs on the crate model-wireframe in the one Rust library of the app",
+  "ModelPreviewScene -> TelegramRust": "The bytes a 3D model page shows and their wireframe come from the models crate in the one Rust library of the app",
   "InstantPageRendering -> TelegramRust": "Rich message text reveal character counts and extents run on the crate text-reveal in the one Rust library of the app",
   "TelegramEngineBackend -> TelegramRust": "Statistics chart JSON column parsing runs on the crate chart-columns in the one Rust library of the app",
   "UniqueGiftBackground -> TelegramRust": "Unique gift background gradients, corners and glyph patterns render on the crate gift-background in the one Rust library of the app",

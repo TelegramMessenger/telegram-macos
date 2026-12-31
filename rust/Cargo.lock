@@ -872,6 +872,11 @@ version = "0.1.0"
 [[package]]
 name = "telegram-models"
 version = "0.1.0"
+dependencies = [
+ "loom-gltf",
+ "loom-model-payload",
+ "telegram-model-wireframe",
+]
 
 [[package]]
 name = "telegram-morph-plan"
@@ -1076,6 +1081,7 @@ dependencies = [
  "loom-bridge",
  "loom-compiler",
  "loom-mini-app-rules",
+ "loom-model-payload",
  "loom-motion",
  "loom-runtime",
  "loom-wire-bytes",

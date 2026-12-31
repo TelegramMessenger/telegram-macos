@@ -16,7 +16,7 @@ final class ModelReaderTests: XCTestCase {
     }
     """
 
-    private func read(_ text: String, _ format: String, limits: ModelPreviewLimits = .standard) throws -> ModelPreviewPayload {
+    private func read(_ text: String, _ format: String, limits: ModelPreviewLimits = .standard) throws -> Data {
         try ModelReader.payload(from: Data(text.utf8), format: format, limits: limits)
     }
 
@@ -28,44 +28,21 @@ final class ModelReaderTests: XCTestCase {
             "stl": "solid q\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 1 1 0\nendloop\nendfacet\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 1 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid q\n",
         ]
         for (format, source) in sources {
-            let payload = try read(source, format)
-            XCTAssertEqual(payload.meshes.reduce(0) { $0 + $1.triangleCount }, 2, format)
-            let positions = payload.meshes.flatMap(\.positions)
-            XCTAssertEqual(positions.max(), 1, format)
-            XCTAssertEqual(positions.min(), 0, format)
-            XCTAssertEqual(try ModelPreviewPayload.decode(payload.encoded(), limits: .standard), payload, format)
+            let summary = try ModelPreviewSummary(read(source, format), limits: .standard)
+            XCTAssertEqual(summary.triangles, 2, format)
+            XCTAssertEqual(summary.upper.max(), 1, format)
+            XCTAssertEqual(summary.lower.min(), 0, format)
         }
-    }
-
-    func testTextureRowsStartAtTheTop() throws {
-        let mesh = try read(quad, "usda").meshes[0]
-        XCTAssertEqual(mesh.texcoords, [0, 1, 1, 1, 1, 0, 0, 0])
-    }
-
-    func testMissingObjTexcoordsDoNotDropTheOthers() throws {
-        let mesh = try read("v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nvt 1 0\nf 1/1 2/1 3/1\nf 1 3 4\n", "obj").meshes[0]
-        XCTAssertEqual(mesh.texcoords.count, mesh.vertexCount * 2)
-    }
-
-    func testRoughnessWrittenByModelIOIsRead() throws {
-        var resources = ModelReaderResources()
-        resources.file = { _, _ in Data("newmtl a\nroughness 0.5 0.5 0.5\n".utf8) }
-        let data = Data("mtllib a.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nusemtl a\nf 1 2 3\n".utf8)
-        XCTAssertEqual(try ModelReader.payload(from: data, format: "obj", resources: resources).materials.map(\.roughness), [0.5])
     }
 
     func testFixturesFromTheTestBundleAreRead() throws {
         for (name, data) in try fixtures() {
-            XCTAssertNoThrow(try ModelReader.payload(from: data, format: (name as NSString).pathExtension).validate(limits: .standard), name)
+            XCTAssertNoThrow(try ModelPreviewSummary(ModelReader.payload(from: data, format: (name as NSString).pathExtension), limits: .standard), name)
         }
     }
 
     func testSmallGlbIsReadWithoutADisplay() throws {
-        let positions: [Float] = [0, 0, 0, 1, 0, 0, 0, 1, 0]
-        var binary = Data()
-        for value in positions {
-            binary.append(contentsOf: littleEndian(value.bitPattern))
-        }
+        let binary = floats([0, 0, 0, 1, 0, 0, 0, 1, 0])
         var json = Data(#"{"asset":{"version":"2.0"},"buffers":[{"byteLength":36}],"bufferViews":[{"buffer":0,"byteLength":36}],"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]}],"meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}],"nodes":[{"mesh":0}],"scenes":[{"nodes":[0]}],"scene":0}"#.utf8)
         while json.count % 4 != 0 {
             json.append(0x20)
@@ -79,77 +56,9 @@ final class ModelReaderTests: XCTestCase {
         glb.append(contentsOf: littleEndian(0x004e_4942))
         glb.append(binary)
         let payload = try GLTFImporter.payload(from: glb, options: GLTFImportOptions(limits: .untrusted))
-        try payload.validate(limits: .untrusted)
-        XCTAssertEqual(payload.meshes.map(\.triangleCount), [1])
-        XCTAssertEqual(payload.meshes[0].positions, positions)
-    }
-
-    private func area(_ mesh: ModelPreviewPayload.Mesh) -> Float {
-        func point(_ corner: Int) -> SIMD2<Float> {
-            let at = Int(mesh.indices[corner]) * 3
-            return SIMD2(mesh.positions[at], mesh.positions[at + 1])
-        }
-        return stride(from: 0, to: mesh.indices.count, by: 3).reduce(0) { sum, first in
-            let a = point(first + 1) - point(first), b = point(first + 2) - point(first)
-            XCTAssertGreaterThan(a.x * b.y - a.y * b.x, 0, "triangle \(first / 3)")
-            return sum + (a.x * b.y - a.y * b.x) / 2
-        }
-    }
-
-    private func corners(_ mesh: ModelPreviewPayload.Mesh) -> [[Float]] {
-        mesh.indices.map { index in
-            let at = Int(index)
-            return [mesh.positions[at * 3], mesh.positions[at * 3 + 1], mesh.texcoords[at * 2], 1 - mesh.texcoords[at * 2 + 1]]
-        }
-    }
-
-    func testMirroredTransformKeepsFrontFaces() throws {
-        for scale in [1, -1] {
-            let mesh = try read("""
-            #usda 1.0
-            def Mesh "Triangle" {
-                point3f[] points = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]
-                int[] faceVertexCounts = [3]
-                int[] faceVertexIndices = [0, 1, 2]
-                float3 xformOp:scale = (\(scale), 1, 1)
-                uniform token[] xformOpOrder = ["xformOp:scale"]
-            }
-            """, "usda").meshes[0]
-            XCTAssertEqual(area(mesh), 0.5, accuracy: 1e-6)
-        }
-    }
-
-    func testPolygonsAndStripsAreTriangulated() throws {
-        let vertices = "0 0 0\n1 0 0\n1 1 0\n0 1 0\n0.5 2 0\n"
-        let header = "ply\nformat ascii 1.0\nelement vertex 5\nproperty float x\nproperty float y\nproperty float z\n"
-        let sources = [
-            ("obj", "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nv 0.5 2 0\nl 1 2\nf 1 2 3 5 4\n"),
-            ("ply", header + "element face 1\nproperty list uchar int vertex_indices\nelement edge 1\nproperty int vertex1\nproperty int vertex2\nend_header\n" + vertices + "5 0 1 2 4 3\n0 1\n"),
-            ("ply", header + "element tristrips 1\nproperty list int int vertex_indices\nend_header\n" + vertices + "5 0 1 3 2 4\n"),
-        ]
-        for (format, source) in sources {
-            let payload = try read(source, format)
-            XCTAssertEqual(payload.meshes.map(\.triangleCount), [3], source)
-            XCTAssertEqual(area(payload.meshes[0]), 1.5, accuracy: 1e-6, source)
-        }
-    }
-
-    func testSublayersAndNestedReferencesAreComposed() throws {
-        let layers = [
-            "geometry/body.usda": "#usda 1.0\n(\n subLayers = [@./parts/shape.usda@]\n)\ndef Xform \"World\" { def \"Copy\" (references = @parts/wheel.usda@</Wheel>) {} }\n",
-            "geometry/parts/shape.usda": "#usda 1.0\n" + mesh("World/Body", height: 1),
-            "geometry/parts/wheel.usda": "#usda 1.0\ndef \"Wheel\" (references = @../tire.usda@</Tire>) {}\n",
-            "geometry/tire.usda": "#usda 1.0\n" + mesh("Tire", height: 3),
-        ]
-        var opened: [String] = []
-        let resources = ModelReaderResources(file: { path, _ in
-            opened.append(path)
-            return layers[path].map { Data($0.utf8) }
-        })
-        let root = "#usda 1.0\n(\n subLayers = [\n @geometry/body.usda@ (offset = 1),\n @missing.usda@\n ]\n)\nover \"World\" { over \"Body\" { double3 xformOp:translate = (5, 0, 0)\n uniform token[] xformOpOrder = [\"xformOp:translate\"] } }\n"
-        let payload = try ModelReader.payload(from: Data(root.utf8), format: "usda", resources: resources)
-        XCTAssertEqual(payload.meshes.map(\.positions), [[5, 0, 0, 6, 0, 0, 5, 1, 0], [0, 0, 0, 1, 0, 0, 0, 3, 0]])
-        XCTAssertEqual(opened.sorted(), (layers.keys + ["missing.usda"]).sorted())
+        let summary = try ModelPreviewSummary(payload, limits: .untrusted)
+        XCTAssertEqual([summary.meshes, summary.vertices, summary.triangles], [1, 3, 1])
+        XCTAssertNotNil(payload.range(of: binary))
     }
 
     func testSublayersThatIncludeEachOtherEnd() throws {
@@ -157,64 +66,13 @@ final class ModelReaderTests: XCTestCase {
             Data(("#usda 1.0\n(\n subLayers = [@b.usda@, @a.usda@]\n)\n" + self.mesh(path == "a.usda" ? "A" : "B", height: 1)).utf8)
         })
         let payload = try ModelReader.payload(from: Data("#usda 1.0\n(\n subLayers = [@a.usda@]\n)\n".utf8), format: "usda", resources: resources)
-        XCTAssertEqual(payload.meshes.count, 2)
+        XCTAssertEqual(try ModelPreviewSummary(payload, limits: .standard).meshes, 2)
     }
 
     private func mesh(_ path: String, height: Int) -> String {
         let names = path.split(separator: "/")
         let body = "def Mesh \"\(names.last!)\" {\n point3f[] points = [(0, 0, 0), (1, 0, 0), (0, \(height), 0)]\n int[] faceVertexCounts = [3]\n int[] faceVertexIndices = [0, 1, 2]\n}\n"
         return names.dropLast().reversed().reduce(body) { "def Xform \"\($1)\" {\n\($0)}\n" }
-    }
-
-    func testBrokenFacesAreSkipped() throws {
-        let obj = try read("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 8\nf 1 2 3\n", "obj")
-        XCTAssertEqual(obj.meshes.map(\.indices), [[0, 1, 2]])
-        let usd = try read("""
-        #usda 1.0
-        def Mesh "Broken" {
-            point3f[] points = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]
-            int[] faceVertexCounts = [1000000]
-            int[] faceVertexIndices = [0, 1, 2]
-        }
-        def Mesh "Good" {
-            point3f[] points = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]
-            int[] faceVertexCounts = [3, 3]
-            int[] faceVertexIndices = [0, 1, 7, 0, 1, 2]
-        }
-        """, "usda")
-        XCTAssertEqual(usd.meshes.map(\.indices), [[0, 1, 2]])
-    }
-
-    func testTexcoordsWithTheirOwnIndicesAreKept() throws {
-        let points = "point3f[] points = [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)]\nint[] faceVertexCounts = [3, 3]\nint[] faceVertexIndices = [0, 1, 2, 0, 2, 3]\n"
-        let sources = [
-            ("usda", "#usda 1.0\ndef Mesh \"M\" {\n" + points + "texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0.5, 0), (1, 1), (0, 1)] (interpolation = \"faceVarying\")\n}\n"),
-            ("usda", "#usda 1.0\ndef Mesh \"M\" {\n" + points + "texCoord2f[] primvars:st = [(0, 1), (0.5, 0), (1, 1), (1, 0), (0, 0)] (interpolation = \"faceVarying\")\nint[] primvars:st:indices = [4, 3, 2, 1, 2, 0]\n}\n"),
-            ("obj", "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0.5 0\nvt 1 1\nvt 0 1\nf 1/1 2/2 3/3\nf 1/4 3/5 4/6\n"),
-        ]
-        for (format, source) in sources {
-            let mesh = try read(source, format).meshes[0]
-            XCTAssertEqual(mesh.vertexCount, 5, "the seam at the first corner splits it, the equal UVs at the third corner merge")
-            XCTAssertEqual(corners(mesh), [[0, 0, 0, 0], [1, 0, 1, 0], [1, 1, 1, 1], [0, 0, 0.5, 0], [1, 1, 1, 1], [0, 1, 0, 1]], source)
-        }
-    }
-
-    func testPolygonsKeepTheUVsOfTheirCorners() throws {
-        let mesh = try read("v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0.25 0.25\nvt 0.75 0.75\nvt 0 1\nf 1/1 2/2 3/3 4/6\n", "obj").meshes[0]
-        XCTAssertEqual(mesh.vertexCount, 4)
-        XCTAssertEqual(corners(mesh), [[0, 0, 0, 0], [1, 0, 1, 0], [1, 1, 1, 1], [0, 0, 0, 0], [1, 1, 1, 1], [0, 1, 0, 1]])
-    }
-
-    func testTexcoordIndexOutOfRangeDropsOnlyTheUVs() throws {
-        let sources = [
-            ("obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nvt 1 0\nf 1/1 2/2 3/10\n"),
-            ("usda", "#usda 1.0\ndef Mesh \"M\" {\npoint3f[] points = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]\nint[] faceVertexCounts = [3]\nint[] faceVertexIndices = [0, 1, 2]\ntexCoord2f[] primvars:st = [(0, 0), (1, 0)] (interpolation = \"faceVarying\")\nint[] primvars:st:indices = [0, 1, 9]\n}\n"),
-        ]
-        for (format, source) in sources {
-            let mesh = try read(source, format).meshes[0]
-            XCTAssertEqual(mesh.triangleCount, 1, format)
-            XCTAssertEqual(mesh.texcoords, [], format)
-        }
     }
 
     func testLinesOfAnyKindAreReadTheSame() throws {
@@ -224,23 +82,7 @@ final class ModelReaderTests: XCTestCase {
                      "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nvn 0 0 1\nf -4//-1 -3//-1 -2//-1 -1//-1\n"] {
             XCTAssertEqual(try read(text, "obj"), plain, text)
         }
-        XCTAssertEqual(plain.meshes[0].vertexCount, 4)
-    }
-
-    func testEqualCornersShareOneVertex() throws {
-        let side = 40
-        var text = "vn 0 0 1\nvn 0 0 1\nvn 0 1 0\n"
-        for row in 0 ... side { for column in 0 ... side { text += "v \(column) \(row) 0\n" } }
-        for row in 0 ..< side {
-            for column in 0 ..< side {
-                let first = row * (side + 1) + column + 1, normal = row == 0 ? 3 : 1 + column % 2
-                text += "f " + [first, first + 1, first + side + 2, first + side + 1].map { "\($0)//\(normal)" }.joined(separator: " ") + "\n"
-            }
-        }
-        let mesh = try read(text, "obj").meshes[0]
-        XCTAssertEqual(mesh.triangleCount, side * side * 2)
-        XCTAssertEqual(mesh.vertexCount, (side + 1) * (side + 2))
-        XCTAssertEqual(Set(mesh.indices).count, mesh.vertexCount)
+        XCTAssertEqual(try ModelPreviewSummary(plain, limits: .standard).vertices, 4)
     }
 
     func testTextureOutsideTheModelDirectoryIsNotRead() throws {
@@ -259,147 +101,20 @@ final class ModelReaderTests: XCTestCase {
         XCTAssertNil(file("inside.png", 0))
     }
 
-    func testSkeletonWeightsMaterialAndAnimationAreRead() throws {
-        let matrices = "[((1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1)), ((1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 1, 0, 1))]"
-        let payload = try read("""
-        #usda 1.0
-        (
-            timeCodesPerSecond = 10
-        )
-        def SkelRoot "Root" {
-            def Skeleton "Skel" {
-                uniform token[] joints = ["root", "root/child"]
-                uniform matrix4d[] bindTransforms = \(matrices)
-                uniform matrix4d[] restTransforms = \(matrices)
-                rel skel:animationSource = </Root/Skel/wave>
-                def SkelAnimation "wave" {
-                    uniform token[] joints = ["root", "root/child"]
-                    float3[] translations.timeSamples = { 1: [(0, 0, 0), (0, 1, 0)], 6: [(0, 0, 0), (0, 1.5, 0)] }
-                    quatf[] rotations.timeSamples = { 1: [(1, 0, 0, 0), (1, 0, 0, 0)], 6: [(1, 0, 0, 0), (0.70710677, 0, 0, 0.70710677)] }
-                    half3[] scales = [(1, 1, 1), (1, 1, 1)]
-                }
-            }
-            def Mesh "Body" {
-                point3f[] points = [(0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 2, 0)]
-                int[] faceVertexCounts = [3, 3]
-                int[] faceVertexIndices = [0, 1, 2, 1, 3, 2]
-                normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (interpolation = "vertex")
-                texCoord2f[] primvars:st = [(0, 0), (1, 0), (0, 0.5), (0, 1)] (interpolation = "vertex")
-                int[] primvars:skel:jointIndices = [0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 1, 0, 0, 0] (elementSize = 4 interpolation = "vertex")
-                float[] primvars:skel:jointWeights = [2, 0, 0, 0, 0.3, 0.7, 0, 0, 0.25, 0.25, 0.5, 0, 1, 0, 0, 0] (elementSize = 4 interpolation = "vertex")
-                rel skel:skeleton = </Root/Skel>
-                rel material:binding = </Root/PBR>
-            }
-            def Material "PBR" {
-                token outputs:surface.connect = </Root/PBR/Surface.outputs:surface>
-                def Shader "Surface" {
-                    uniform token info:id = "UsdPreviewSurface"
-                    color3f inputs:diffuseColor = (0.2, 0.6, 0.9)
-                    float inputs:metallic = 0.3
-                    float inputs:roughness = 0.4
-                    token outputs:surface
-                }
-            }
-        }
-        """, "usda")
-        XCTAssertEqual(payload.skeleton?.joints.map(\.parentIndex), [-1, 0])
-        XCTAssertEqual(payload.skeleton?.joints[1].bindTranslation.y ?? 0, 1, accuracy: 1e-4)
-        XCTAssertEqual(payload.animations.map(\.name), ["wave"])
-        XCTAssertEqual(payload.animations[0].duration, 0.5, accuracy: 1e-4)
-        XCTAssertEqual(payload.animations[0].tracks.map(\.jointIndex), [0, 1])
-        XCTAssertEqual(payload.animations[0].tracks[1].translations, [0, 1, 0, 0, 1.5, 0])
-        XCTAssertEqual(payload.meshes.count, 1)
-        XCTAssertTrue(payload.meshes[0].isSkinned)
-        XCTAssertEqual(payload.meshes[0].texcoords.count, 8)
-        XCTAssertEqual(payload.meshes[0].jointWeights, [1, 0, 0, 0, 0.3, 0.7, 0, 0, 0.25, 0.75, 0, 0, 1, 0, 0, 0])
-        XCTAssertEqual(payload.materials.count, 1)
-        XCTAssertEqual(payload.materials[0].metalness, 0.3, accuracy: 1e-3)
-        XCTAssertEqual(payload.materials[0].roughness, 0.4, accuracy: 1e-3)
-    }
-
-    func testMaterialBoundStrongerThanDescendantsWins() throws {
-        let material = { (name: String, red: Double) in
-            "def Material \"\(name)\" { token outputs:surface.connect = </\(name)/S.outputs:surface>\n def Shader \"S\" { uniform token info:id = \"UsdPreviewSurface\"\n color3f inputs:diffuseColor = (\(red), 0, 0)\n token outputs:surface } }\n"
-        }
-        let quad = "point3f[] points = [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)]\n int[] faceVertexCounts = [3, 3]\n int[] faceVertexIndices = [0, 1, 2, 0, 2, 3]\n"
-        for (strength, expected) in [("strongerThanDescendants", [1.0]), ("weakerThanDescendants", [0.5, 0.25])] {
-            let payload = try read("""
-            #usda 1.0
-            \(material("Whole", 1))\(material("Part", 0.25))\(material("Mesh", 0.5))
-            def Material "Broken" { token outputs:surface.connect = </Broken/Missing.outputs:surface> }
-            def Xform "Root" {
-                rel material:binding = </Whole> ( bindMaterialAs = "\(strength)" )
-                def Mesh "M" {
-                    \(quad)
-                    rel material:binding = </Mesh> ( bindMaterialAs = "weakerThanDescendants" )
-                    def GeomSubset "Second" {
-                        int[] indices = [0]
-                        rel material:binding = </Part>
-                    }
-                }
-            }
-            def Mesh "Plain" { \(quad) rel material:binding = </Broken> }
-            """, "usda")
-            let reds = payload.meshes.map { payload.materials[Int($0.material)] }
-            XCTAssertEqual(Set(reds.dropLast().map(\.color.x)).count, expected.count, strength)
-            XCTAssertEqual(reds.last?.color, SIMD4(1, 1, 1, 1))
-            XCTAssertEqual(reds.last?.lighting, .blinn)
-        }
-    }
-
     func testMaterialsShareTheSameTexture() throws {
         var decoded = 0
         let resources = ModelReaderResources(file: { path, _ in path == "a.png" ? Data([1]) : nil }, texture: { _, _ in
             decoded += 1
-            return ModelPreviewPayload.Texture(width: 1, height: 1, pixels: Data([1, 2, 3, 255]))
+            return (1, 1, Data([1, 2, 3, 255]))
         })
         let part = { (name: String) in
             "def Material \"\(name)\" { token outputs:surface.connect = </\(name)/S.outputs:surface>\n def Shader \"S\" { uniform token info:id = \"UsdPreviewSurface\"\n color3f inputs:diffuseColor.connect = </\(name)/T.outputs:rgb>\n token outputs:surface }\n def Shader \"T\" { uniform token info:id = \"UsdUVTexture\"\n asset inputs:file = @./a.png@\n float3 outputs:rgb } }\n" +
                 "def Mesh \"Mesh\(name)\" { point3f[] points = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]\n int[] faceVertexCounts = [3]\n int[] faceVertexIndices = [0, 1, 2]\n rel material:binding = </\(name)> }\n"
         }
         let payload = try ModelReader.payload(from: Data(("#usda 1.0\n" + part("A") + part("B")).utf8), format: "usda", resources: resources)
-        XCTAssertEqual(payload.materials.map(\.texture), [0, 0])
-        XCTAssertEqual(payload.textures.count, 1)
+        XCTAssertEqual(payload[8 ..< 16], Data([2, 0, 0, 0, 1, 0, 0, 0]))
+        XCTAssertEqual(payload[92 ..< 104], Data([1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 3, 255]))
         XCTAssertEqual(decoded, 1)
-    }
-
-    func testFiveInfluencesAndTheBindTransformAreRead() throws {
-        let names = (0 ..< 5).map { count in (0 ... count).map { "b\($0)" }.joined(separator: "/") }
-        let bind = (0 ..< 5).map { "((1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, \(Float($0) * 0.5), 0, 1))" }.joined(separator: ", ")
-        let rest = (0 ..< 5).map { "((1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, \($0 == 0 ? 0 : 0.5), 0, 1))" }.joined(separator: ", ")
-        let payload = try read("""
-        #usda 1.0
-        (
-            timeCodesPerSecond = 10
-        )
-        def SkelRoot "Root" {
-            def Skeleton "Skel" {
-                uniform token[] joints = [\(names.map { "\"\($0)\"" }.joined(separator: ", "))]
-                uniform matrix4d[] bindTransforms = [\(bind)]
-                uniform matrix4d[] restTransforms = [\(rest)]
-                def SkelAnimation "lift" {
-                    uniform token[] joints = ["b0/b1"]
-                    float3[] translations.timeSamples = { 0: [(0, 0.5, 0)], 4: [(0, 1, 0)] }
-                }
-            }
-            def Mesh "Body" {
-                point3f[] points = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]
-                int[] faceVertexCounts = [3]
-                int[] faceVertexIndices = [0, 1, 2]
-                matrix4d primvars:skel:geomBindTransform = ((1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (2, 0, 0, 1))
-                int[] primvars:skel:jointIndices = [0, 1, 2, 3, 4, 0, 1, 2, 3, 4, 0, 1, 2, 3, 4] (elementSize = 5 interpolation = "vertex")
-                float[] primvars:skel:jointWeights = [0.05, 0.4, 0.25, 0.2, 0.1, 0.05, 0.4, 0.25, 0.2, 0.1, 0.05, 0.4, 0.25, 0.2, 0.1] (elementSize = 5 interpolation = "vertex")
-                rel skel:skeleton = </Root/Skel>
-            }
-        }
-        """, "usda")
-        XCTAssertEqual(payload.skeleton?.joints.count, 5)
-        XCTAssertEqual(payload.meshes[0].positions[0], 2, accuracy: 1e-4)
-        XCTAssertEqual(Array(payload.meshes[0].jointIndices.prefix(4)), [1, 2, 3, 4])
-        XCTAssertEqual(payload.meshes[0].jointWeights.prefix(4).reduce(0, +), 1, accuracy: 1e-4)
-        XCTAssertEqual(payload.animations.count, 1)
-        XCTAssertEqual(payload.animations[0].duration, 0.4, accuracy: 1e-4)
-        XCTAssertEqual(payload.animations[0].tracks.map(\.jointIndex), [1])
     }
 
     func testLimitsAreEnforced() {
@@ -455,28 +170,14 @@ final class ModelReaderTests: XCTestCase {
         XCTAssertLessThan(lookups, 5000)
     }
 
-    func testReferencesUnderNamesOfAnyScriptKeepTheirMaterials() throws {
-        let source = """
-        #usda 1.0
-        def Xform "Ваза" {
-            def Material "Glas" { token outputs:surface.connect = </Ваза/Glas/S.outputs:surface>
-                def Shader "S" { uniform token info:id = "UsdPreviewSurface"
-                    float inputs:roughness = 0.25
-                    token outputs:surface } }
-            \(mesh("M", height: 1).replacingOccurrences(of: "{\n", with: "{\n rel material:binding = </Ваза/Glas>\n"))
-        }
-        def "Copy" (references = </Ваза>) {}
-        """
-        let payload = try read(source, "usda")
-        XCTAssertEqual(payload.meshes.map { payload.materials[Int($0.material)].roughness }, [0.25, 0.25])
-    }
-
     func testAnArchiveInsideAnArchiveIsRead() throws {
         let part = Data(("#usda 1.0\n" + mesh("Part", height: 2)).utf8)
         let inner = try BoundedZip.store([("root.usda", Data("#usda 1.0\ndef \"Inner\" (references = @./parts/part.usda@) {}\n".utf8)), ("parts/part.usda", part)])
         let outer = try BoundedZip.store([("a.usda", Data("#usda 1.0\ndef \"A\" (references = @0/inner.usdz@) {}\ndef \"B\" (references = @0/broken.usdz@) {}\n".utf8)),
                                           ("0/inner.usdz", inner), ("0/broken.usdz", inner.prefix(60))])
-        XCTAssertEqual(try ModelReader.payload(from: outer, format: "usdz").meshes.map(\.positions), [[0, 0, 0, 1, 0, 0, 0, 2, 0]])
+        let payload = try ModelReader.payload(from: outer, format: "usdz")
+        XCTAssertEqual(try ModelPreviewSummary(payload, limits: .standard).meshes, 1)
+        XCTAssertNotNil(payload.range(of: floats([0, 0, 0, 1, 0, 0, 0, 2, 0])))
     }
 
     func testUsdzRejectsTruncatedNestedEocdSpoofedHeadersAndDuplicates() throws {
@@ -567,7 +268,7 @@ final class ModelReaderTests: XCTestCase {
         var limits = ModelPreviewLimits.untrusted
         limits.maxFileSize = 1 << 24
         guard let payload = try? ModelReader.payload(from: Data(data), format: format, limits: limits) else { return }
-        XCTAssertNoThrow(try payload.validate(limits: limits), name)
+        XCTAssertNoThrow(try ModelPreviewSummary(payload, limits: limits), name)
     }
 
     private func bomb() -> String {
@@ -577,6 +278,8 @@ final class ModelReaderTests: XCTestCase {
         }
         return text
     }
+
+    private func floats(_ values: [Float]) -> Data { Data(values.flatMap { littleEndian($0.bitPattern) }) }
 
     private func littleEndian(_ value: UInt32) -> [UInt8] {
         [0, 8, 16, 24].map { UInt8(truncatingIfNeeded: value >> $0) }

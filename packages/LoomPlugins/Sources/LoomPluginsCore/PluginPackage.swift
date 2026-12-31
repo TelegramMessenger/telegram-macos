@@ -49,7 +49,7 @@ public struct LoomPluginPackage {
         check(files.values.reduce(0) { $0 + $1.count }, limits.packageBytes, "bytes in the package")
         check(files.keys.filter(Self.isModelAsset).count, limits.modelAssets, "3D models")
         for (name, payload) in importedModels.sorted(by: { $0.key < $1.key }) {
-            if let clips = try? ModelPreviewPayload.decode(payload, limits: .plugin).animations.count {
+            if let clips = try? ModelPreviewSummary(payload, limits: .plugin).clips {
                 check(clips, limits.modelClips, "animation clips in \(name)")
             }
         }
@@ -421,7 +421,7 @@ public struct LoomPluginPackage {
             totalBytes += payloadData.count
             guard totalBytes <= maxTotalImportedModelPayloadBytes else { throw LoomPluginError.budget("Total imported 3D payloads exceed size limit") }
             let clips: Int
-            do { clips = try ModelPreviewPayload.decode(payloadData, limits: .plugin).animations.count }
+            do { clips = try ModelPreviewSummary(payloadData, limits: .plugin).clips }
             catch ModelPreviewPayloadError.limitExceeded { throw LoomPluginError.budget("Imported 3D model \(asset.path) exceeds complexity limits") }
             catch { throw LoomPluginError.invalid("Imported 3D payload for \(asset.path) is invalid") }
             guard clips <= budget.modelClips else {

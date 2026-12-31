@@ -7,3 +7,8 @@ publish = false
 
 [lib]
 doctest = false
+
+[dependencies]
+loom-gltf = { path = "../../packages/Loom/rust/gltf" }
+loom-model-payload = { path = "../../packages/Loom/rust/model-payload" }
+telegram-model-wireframe = { path = "../model-wireframe" }

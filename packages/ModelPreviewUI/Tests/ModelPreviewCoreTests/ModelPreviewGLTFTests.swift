@@ -22,9 +22,8 @@ final class ModelPreviewGLTFTests: XCTestCase {
         let a = try ModelPreviewImporter.importPayload(url: glbURL, limits: .plugin)
         let b = try ModelPreviewImporter.importPayload(url: gltfURL, limits: .plugin)
         XCTAssertEqual(a, b)
-        XCTAssertEqual(a.skeleton?.joints.count, 19)
-        XCTAssertEqual(a.animations.count, 6)
-        XCTAssertNoThrow(try ModelPreviewPayload.decode(a.encoded(), limits: .plugin))
+        XCTAssertEqual(a.subdata(in: 20 ..< 24), Data([19, 0, 0, 0]))
+        XCTAssertEqual(try ModelPreviewSummary(a, limits: .plugin).clips, 6)
     }
 
     func testMapsGLTFErrorsToImportErrors() throws {

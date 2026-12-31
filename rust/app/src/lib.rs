@@ -107,7 +107,6 @@ mod currency_format;
 mod duck_wire;
 mod emoji_glyphs;
 mod menu_icons;
-mod model_wireframe;
 mod news_avatars;
 mod news_changes;
 mod news_reader_plan;
@@ -180,6 +179,9 @@ loom_bridge::border! {
     answer telegram_models_read = models::read_sync;
     answer telegram_models_start = models::start;
     answer telegram_models_step = models::step;
+    answer telegram_model_picture = models::picture;
+    answer telegram_model_shown = models::shown;
+    answer telegram_model_wireframe = models::wireframe;
     answer telegram_svg_prepare = svg::prepare_svg;
     answer telegram_svg_monochrome_render = svg::monochrome_render;
     answer telegram_svg_slots_layout = svg::slots_layout;

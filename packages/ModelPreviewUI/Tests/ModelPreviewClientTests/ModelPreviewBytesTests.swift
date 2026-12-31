@@ -10,6 +10,14 @@ func littleEndianBytes(_ value: UInt32) -> [UInt8] {
     return (0 ..< 4).map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) }
 }
 
+func modelBytes(_ meshes: [(positions: [Float], normals: [Float], texcoords: [Float], indices: [UInt32])]) -> Data {
+    meshes.reduce(packedBytes([0x334D_4754, 1, 0, 0, UInt32(meshes.count)] as [UInt32])) { bytes, mesh in
+        let flags: UInt32 = (mesh.normals.isEmpty ? 0 : 1) | (mesh.texcoords.isEmpty ? 0 : 2)
+        return bytes + packedBytes([UInt32(mesh.positions.count / 3), UInt32(mesh.indices.count / 3), flags, .max])
+            + packedBytes(mesh.positions + mesh.normals + mesh.texcoords) + packedBytes(mesh.indices)
+    }
+}
+
 final class ModelPreviewBytesTests: XCTestCase {
     private var directory: URL!
 
@@ -106,17 +114,13 @@ final class ModelPreviewBytesTests: XCTestCase {
         let normals: [Float] = [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]
         let texcoords: [Float] = [0, 0, 1, 0, 0.5, 1, 0.25, 0.75]
         let indices: [UInt32] = [0, 1, 2, 2, 1, 3]
-        let mesh = ModelPreviewPayload.Mesh(positions: positions, normals: normals, texcoords: texcoords, indices: indices, material: -1)
+        let data = modelBytes([(positions, normals, texcoords, indices)])
         let preview = Preview()
-        let model = try ModelPreviewModel(payload: ModelPreviewPayload(meshes: [mesh], materials: [], textures: []), preview: preview)
-        let data = try XCTUnwrap(preview.data)
-        XCTAssertEqual(data.meshes.first?.positions, positions)
-        XCTAssertEqual(data.meshes.first?.normals, normals)
-        XCTAssertEqual(data.meshes.first?.texcoords, texcoords)
-        XCTAssertEqual(data.meshes.first?.indices, indices)
+        let model = try ModelPreviewModel(data: data, preview: preview)
+        XCTAssertEqual(preview.data, data)
         XCTAssertEqual(packedBytes(indices), littleEndianData(indices))
         XCTAssertEqual(packedBytes([UInt32]()), Data())
-        XCTAssertEqual(model.byteCost, (positions.count * 2 + texcoords.count + indices.count) * 4)
+        XCTAssertEqual(model.byteCost, data.count)
         let size = CGSize(width: 300, height: 200)
         let snapshot = try XCTUnwrap(ModelPreviewSnapshotRenderer().render(model: model, size: size, scale: 2, isDark: false))
         XCTAssertEqual(snapshot.size, size)
@@ -126,9 +130,9 @@ final class ModelPreviewBytesTests: XCTestCase {
     }
 
     private final class Preview: PlatformModelPreview {
-        var data: PlatformModelSceneData?
-        func makeModel(_ data: PlatformModelSceneData) -> AnyObject {
-            self.data = data
+        var data: Data?
+        func makeModel(_ payload: Data) -> AnyObject? {
+            data = payload
             return self
         }
         func renderSnapshot(model: AnyObject, orbit: PlatformModelCameraState, size: CGSize, scale: CGFloat, isDark: Bool) -> PlatformModelSnapshot? {
@@ -140,14 +144,10 @@ final class ModelPreviewBytesTests: XCTestCase {
         func makeInteractiveView() -> PlatformModelPreviewView { fatalError() }
     }
 
-    func testStatisticsIgnoreATrailingPartialVertexAndRejectEmptyMeshes() throws {
-        let truncated = ModelPreviewPayload.Mesh(positions: [1, 2, 3, -4, 5, -6, 100, 200], normals: [], texcoords: [], indices: [], material: -1)
-        let statistics = try XCTUnwrap(ModelPreviewStatistics(payload: ModelPreviewPayload(meshes: [truncated], materials: [], textures: [])))
-        XCTAssertEqual(statistics.boundsMin, SIMD3<Float>(-4, 2, -6))
-        XCTAssertEqual(statistics.boundsMax, SIMD3<Float>(1, 5, 3))
-        XCTAssertEqual(statistics.vertexCount, 2)
-        XCTAssertNil(ModelPreviewStatistics(payload: ModelPreviewPayload(meshes: [], materials: [], textures: [])))
-        let tooShort = ModelPreviewPayload.Mesh(positions: [1, 2], normals: [], texcoords: [], indices: [], material: -1)
-        XCTAssertNil(ModelPreviewStatistics(payload: ModelPreviewPayload(meshes: [tooShort], materials: [], textures: [])))
+    func testModelsWithoutMeshesOrWithAPartialVertexAreRefused() {
+        XCTAssertThrowsError(try ModelPreviewModel(data: modelBytes([]))) { XCTAssertEqual($0 as? ModelPreviewPayloadError, .empty) }
+        for positions in [[1, 2, 3, -4, 5, -6, 100, 200], [1, 2]] as [[Float]] {
+            XCTAssertThrowsError(try ModelPreviewModel(data: modelBytes([(positions, [], [], [0, 0, 0])])))
+        }
     }
 }

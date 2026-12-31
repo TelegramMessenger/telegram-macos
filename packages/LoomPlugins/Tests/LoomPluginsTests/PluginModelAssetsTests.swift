@@ -41,7 +41,7 @@ final class PluginModelAssetsTests: PluginArchiveTestCase {
         return assets.merging(["plugin.json": manifest, "documents/main.loom": Data((source ?? sceneSource).utf8)]) { asset, _ in asset }
     }
 
-    private func validSkinnedPayloadData() -> Data { DemoCharacter3D.payload().encoded() }
+    private func validSkinnedPayloadData() -> Data { DemoCharacter3D.payload() }
     private func fakeUsdzBytes() -> Data { Data([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00]) + Data("hero-usdz-bytes".utf8) }
     private func fakeObjBytes() -> Data { Data("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n".utf8) }
 
@@ -153,12 +153,20 @@ final class PluginModelAssetsTests: PluginArchiveTestCase {
     }
 
     func testEngineOneEightDoublesModelsAndClips() throws {
-        let base = DemoCharacter3D.payload()
-        let clip = base.animations[0]
         func payload(clips: Int) -> Data {
-            var model = base
-            model.animations = (0..<clips).map { ModelPreviewPayload.AnimationClip(name: "clip\($0)", duration: clip.duration, tracks: [clip.tracks[0]]) }
-            return model.encoded()
+            let one = Float(1).bitPattern
+            var bytes = [UInt8]()
+            func add(_ words: UInt32...) { for word in words { for shift in [0, 8, 16, 24] { bytes.append(UInt8(truncatingIfNeeded: word >> UInt32(shift))) } } }
+            func add(_ name: String) { add(UInt32(name.utf8.count)); bytes += Array(name.utf8) }
+            add(0x334D_4754, 2, 0, 0, 1, 1, UInt32(clips), 0)
+            add(3, 1, 0, .max, 0, 0, 0, one, 0, 0, 0, one, 0, 0, 1, 2)
+            add("root")
+            add(.max, 0, 0, 0, 0, 0, 0, one, one, one, one, one, 0, 0, 0, 0, one, 0, 0, 0, 0, one, 0, 0, 0, 0, one)
+            for index in 0..<clips {
+                add("clip\(index)")
+                add(one, 1, 0, 0, 1, 1, 0, 0, 0, 0)
+            }
+            return Data(bytes)
         }
         func package(engine: String, models: Int, clips: Int) throws -> LoomPluginPackage {
             var hashes: [String: String] = [:]

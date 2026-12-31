@@ -1,9 +1,9 @@
 import Foundation
 import Loom3D
 import LoomCore
-import LoomModelPayload
 import LoomUI
 import PlatformServices
+import TelegramRust
 
 public final class ModelPreviewAssets: LoomModelAssetSource {
     public let modelAssetScope = "model.preview"
@@ -32,32 +32,12 @@ public final class ModelPreviewScene {
     private let solid: Data
     fileprivate let isPhysical: Bool, isClear: Bool
 
-    public init(_ data: PlatformModelSceneData) {
-        let limits = ModelPreviewLimits.standard
-        var reach: Float = 0
-        for mesh in data.meshes {
-            for (offset, value) in mesh.positions.enumerated() { reach = max(reach, abs(value - data.center[offset % 3])) }
-        }
-        let unit = reach.isNormal && (1 / reach).isFinite ? 1 / reach : 1
-        self.unit = unit
-        let clear = data.textures.map { texture in stride(from: 3, to: texture.pixels.count, by: 4).contains { texture.pixels[texture.pixels.startIndex + $0] < 250 } }
-        var materials = data.materials.map { material in
-            let hasTexture = data.textures.indices.contains(Int(material.texture)), isPhysical = material.lighting == .physicallyBased
-            let isClear = material.color.w < 1 || hasTexture && clear[Int(material.texture)]
-            return ModelPreviewPayload.Material(color: hasTexture ? SIMD4(1, 1, 1, material.color.w) : material.color, metalness: isPhysical ? material.metalness : 0,
-                                                roughness: isPhysical ? material.roughness : 1, texture: material.texture, lighting: .init(rawValue: material.lighting.rawValue) ?? .blinn,
-                                                isDoubleSided: material.isDoubleSided, coverage: isClear ? .blend : .opaque)
-        }
-        let isClear = materials.contains { $0.coverage == .blend }
-        (self.isClear, isPhysical) = (isClear, materials.contains { $0.lighting == .physicallyBased })
-        if isClear { for index in materials.indices where materials[index].lighting == .physicallyBased { materials[index].lighting = .lambert } }
-        let plain = materials.count < limits.maxMaterials ? Int32(materials.count) : -1
-        if plain >= 0 { materials.append(.init(color: .one, metalness: 0, roughness: 1, texture: -1, lighting: .blinn, isDoubleSided: false)) }
-        solid = ModelPreviewPayload(meshes: data.meshes.map { mesh in
-            .init(positions: mesh.positions.enumerated().map { ($0.element - data.center[$0.offset % 3]) * unit }, normals: mesh.normals,
-                  texcoords: mesh.texcoords.enumerated().map { $0.offset % 2 == 0 ? $0.element : 1 - $0.element },
-                  indices: mesh.indices, material: mesh.material < 0 ? plain : mesh.material)
-        }, materials: materials, textures: data.textures.map { .init(width: $0.width, height: $0.height, pixels: $0.pixels) }).encoded()
+    public init?(_ payload: Data) {
+        let input = [UInt8](payload)
+        guard let answer = telegram_model_shown(0, input, input.count).bytes, answer.count > 6 else { return nil }
+        solid = Data(answer.dropLast(6))
+        unit = Float(bitPattern: answer.suffix(6).prefix(4).reversed().reduce(0) { $0 << 8 | UInt32($1) })
+        (isPhysical, isClear) = (answer[answer.count - 2] != 0, answer[answer.count - 1] != 0)
     }
 
     fileprivate func wireLevel(_ orbit: PlatformModelCameraState, pixelsHigh: CGFloat) -> Int {
@@ -67,7 +47,8 @@ public final class ModelPreviewScene {
 
     fileprivate func payload(wireLevel: Int?) -> Data? {
         guard let wireLevel else { return solid }
-        return (try? ModelPreviewPayload.decode(solid, limits: .standard))?.wireframe(halfWidth: Float(sign: .plus, exponent: wireLevel, significand: 1)).encoded()
+        let input = [UInt8](solid), halfWidth = Float(sign: .plus, exponent: wireLevel, significand: 1)
+        return telegram_model_wireframe(UInt64(halfWidth.bitPattern), input, input.count).bytes.map { Data($0) }
     }
 
     public func camera(_ orbit: PlatformModelCameraState) -> Value {
