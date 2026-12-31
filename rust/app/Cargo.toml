@@ -32,7 +32,6 @@ telegram-neural-motion = { path = "../neural-motion" }
 telegram-picture-filters = { path = "../picture-filters" }
 telegram-headless-pictures = { path = "../headless-pictures" }
 telegram-qr-reader = { path = "../qr-reader" }
-telegram-encodings = { path = "../encodings" }
 telegram-plain-pictures = { path = "../plain-pictures" }
 code-highlight = { path = "../code-highlight" }
 telegram-sound = { path = "../sound" }

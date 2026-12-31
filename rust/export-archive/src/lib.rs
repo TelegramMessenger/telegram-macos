@@ -21,10 +21,7 @@ pub use export::{
     SPACE_CHECK_INTERVAL, Settings, SyncFile, VIEWER_FILE_NAME, chunk_count, remove_leftover_partials,
     remove_partial_if_stale, required_space, write, write_noting,
 };
-pub use files::{
-    code as error_code, create as create_file, make_folder, open as open_file, regular_size, remove_folder,
-    rename_to_a_new_name,
-};
+pub use files::{remove_folder, rename_to_a_new_name};
 pub use job::{Outcome, create_staging, run, sweep_staging};
 pub use password::new_password;
 pub use seal::{EXPORT_ID, FILE_ID, NONCE, header, hexadecimal};
