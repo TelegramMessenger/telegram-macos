@@ -62,9 +62,8 @@ final class EditVideoEditorSession: LoomScreenLibrary {
     private var videoSize: CGSize = .zero
     weak var modal: LoomScreenModal?
 
-    init(context: (any AccountContextProtocol)?, url: URL, edited: EditedVideoData?, analytics: AnalyticsContext = Analytics.shared.unresolvedContext(), onCancelled: (() -> Void)?, completion: @escaping (URL, EditedVideoData?) -> Void) {
+    init(context: (any AccountContextProtocol)?, url: URL, edited: EditedVideoData?, info: PlatformMediaInfo?, analytics: AnalyticsContext = Analytics.shared.unresolvedContext(), onCancelled: (() -> Void)?, completion: @escaping (URL, EditedVideoData?) -> Void) {
         let originalUrl = edited?.originalUrl ?? url
-        let info = Platform.current.mediaEditing?.inspect(url: originalUrl)
         let duration = info?.duration ?? 0
         self.context = context
         self.editorAnalytics = analytics
@@ -441,7 +440,10 @@ final class EditVideoEditorSession: LoomScreenLibrary {
     func close() { detach() }
 }
 
-public func makeVideoEditor(context: any AccountContextProtocol, url: URL, edited: EditedVideoData?, analytics: AnalyticsContext, onCancelled: @escaping () -> Void, completion: @escaping (URL, EditedVideoData?) -> Void) -> LoomScreenModal? {
-    let session = EditVideoEditorSession(context: context, url: url, edited: edited, analytics: analytics, onCancelled: onCancelled, completion: completion)
-    return makeMediaEditor("media.video_editor", state: editorSize(EditVideoWindowAttachment.size(for: context.window) ?? NSMakeSize(720, 600)), host: session, analytics: analytics) as? LoomScreenModal
+public func makeVideoEditor(context: any AccountContextProtocol, url: URL, edited: EditedVideoData?, analytics: AnalyticsContext, onCancelled: @escaping () -> Void, completion: @escaping (URL, EditedVideoData?) -> Void) -> Signal<LoomScreenModal?, NoError> {
+    let inspected = deferred { Signal<_, NoError>.single(Platform.current.mediaEditing?.inspect(url: edited?.originalUrl ?? url)) } |> runOn(.concurrentDefaultQueue())
+    return inspected |> deliverOnMainQueue |> map { info in
+        let session = EditVideoEditorSession(context: context, url: url, edited: edited, info: info, analytics: analytics, onCancelled: onCancelled, completion: completion)
+        return makeMediaEditor("media.video_editor", state: editorSize(EditVideoWindowAttachment.size(for: context.window) ?? NSMakeSize(720, 600)), host: session, analytics: analytics) as? LoomScreenModal
+    }
 }

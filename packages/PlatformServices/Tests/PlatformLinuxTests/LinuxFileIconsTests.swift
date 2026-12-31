@@ -177,8 +177,7 @@ final class LinuxFileIconsTests: XCTestCase {
 
     #if !os(Windows)
     func testTypesWithoutTheirOwnIconUseTheGenericIconOfTheMIMEDatabase() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-        defer { try? FileManager.default.removeItem(atPath: root) }
+        let root = temporaryFolder().path
         for (name, icons) in [(".local/share", "application/pdf:x-office-drawing\n"),
                               ("system", "application/pdf:x-office-document\nApplication/Zip:package-x-generic\napplication/x-bad:../icon\nbroken\n")] {
             try FileManager.default.createDirectory(atPath: "\(root)/\(name)/mime", withIntermediateDirectories: true)
