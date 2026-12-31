@@ -109,7 +109,8 @@ on queryChanged(text) {
     }
 }
 
-on key(name, modifiers) {
+on key(name, modifiers, repeated) {
+    if name == "return" && repeated { return }
     let digit = findIndex(digits(), d => d == name)
     returned = name == "return" && forum == "" && (!listed() || (query != "" && !list.complete && highlighted == "")) ? query : nil
     if name == "return" {
