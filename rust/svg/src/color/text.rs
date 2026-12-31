@@ -454,7 +454,9 @@ impl<'a> Painter<'a> {
                 let text = self.tree.text_of(child);
                 self.add_text(text, outer_look, line);
             } else if matches!(kind, Kind::Tspan | Kind::Anchor) {
-                let Some(declarations) = self.tree.declarations(child, |cost| self.canvas.budget.allows(cost)) else {
+                let budget = &mut self.canvas.budget;
+                let Some(declarations) = self.tree.declarations_below(spot.top, child, |cost| budget.allows(cost))
+                else {
                     return;
                 };
                 let mut look = line.looks[outer_look].clone();
