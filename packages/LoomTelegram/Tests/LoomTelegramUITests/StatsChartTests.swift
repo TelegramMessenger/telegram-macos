@@ -72,13 +72,13 @@ final class StatsChartTests: WindowTestCase {
         ]
         let view = try makeView([rawChart])
         let plot = try XCTUnwrap(view.element(id: "revenue#1"))
-        let options = ChartOptions.parse(plot.style.chartOptions)
+        guard case let .record(options) = plot.style.chartOptions else { return XCTFail() }
         XCTAssertEqual(plot.style.chartType, "stackedBars")
-        XCTAssertEqual(options.currency, "TON")
-        XCTAssertEqual(options.rate, 5.25)
-        XCTAssertEqual(options.xFormat, .day)
-        XCTAssertFalse(options.dualAxis)
-        XCTAssertFalse(options.zoomToPie)
-        XCTAssertEqual(options.minRange, 0.05)
+        XCTAssertEqual(options["currency"]?.asString, "TON")
+        XCTAssertEqual(options["rate"]?.asDouble, 5.25)
+        XCTAssertEqual(options["xFormat"]?.asString, "day")
+        XCTAssertEqual(options["dualAxis"], .bool(false))
+        XCTAssertEqual(options["zoomToPie"], .bool(false))
+        XCTAssertEqual(options["minRange"]?.asDouble, 0.05)
     }
 }
