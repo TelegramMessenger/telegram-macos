@@ -34,7 +34,7 @@ Swift counted the shift of an exponent or index twice when no letter stood befor
 
 ## Greek letters
 
-Swift dropped a Greek letter that was typed or pasted as itself, so `A=πr^2` lost its `π`. The crate reads `Α` to `Ω` and `α` to `ω` as variables, like `\pi`, and `compare.py` makes the same change in the old Swift. This changes 3077 of the 42,515 entries in `tests/layout.hashes` and 3 of `tests/reading.hashes`, all with such a letter.
+Swift dropped a Greek letter that was typed or pasted as itself, so `A=πr^2` lost its `π`. The crate reads `Α` to `Ω` and `α` to `ω` as variables, like `\pi`, and `compare.py` makes the same change in the old Swift. This changes 491 of the 42,515 entries in `tests/layout.hashes` and 1 of `tests/reading.hashes`, all with such a letter.
 
 ## Words in other letters
 
