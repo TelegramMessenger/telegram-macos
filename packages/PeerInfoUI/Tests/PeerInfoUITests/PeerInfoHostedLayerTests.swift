@@ -14,8 +14,8 @@ final class PeerInfoHostedLayerTests: XCTestCase {
         func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {}
     }
 
-    private func avatarPage(move: Bool = false) throws -> (page: PeerInfoLoomPage, screen: LoomScreenController, view: LoomView) {
-        let page = testPage(), screen = try XCTUnwrap(page.screen), view = try XCTUnwrap(screen.loomView)
+    private func avatarPage(move: Bool = false) throws -> (page: PeerInfoLoomPage, screen: LoomScreenController, view: any LoomPageView) {
+        let page = testPage(), screen = try XCTUnwrap(page.screen), view = try XCTUnwrap(screen.platformView)
         screen.view.setFrameSize(CGSize(width: 400, height: 600))
         let row: [String: Value] = ["media": .string("peerinfo-row:1"), "height": .double(320)]
         screen.set("rows", .list([record(row.merging(["id": .double(1)]) { $1 })]))

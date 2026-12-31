@@ -48,7 +48,7 @@ final class PeerMediaLoomProfileBlock<Context: AccountContextProtocol>: PeerMedi
     var ready: Promise<Bool> { library.profileReady }
     func setAccessibilityHost(_ host: AnyObject?) {
         accessibilityHost = host
-        screen.loomView?.setAccessibilityRole(host == nil ? nil : .group)
+        screen.platformView?.setAccessibilityRole(host == nil ? nil : .group)
     }
 
     var isProfileBlockVisible: Bool { library.isProfileBlockVisible }
