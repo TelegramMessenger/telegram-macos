@@ -704,8 +704,8 @@ component CodeInput(count) {
 component SearchInput(text, placeholder = "", loading = false) {
     SearchField(placeholder == "" ? l10n("SearchField.Search") : placeholder, text: text).loading(loading)
 }
-component BareSearchInput(text, insets, placeholder = "", loading = false) {
-    SearchField("", text: text, chrome: false).accessibility(placeholder == "" ? l10n("SearchField.Search") : placeholder).loading(loading).padding(leading: insets[0], trailing: insets[1])
+component BareSearchInput(text, insets, placeholder = "", loading = false, color = nil, tint = nil) {
+    SearchField("", text: text, chrome: false).accessibility(placeholder == "" ? l10n("SearchField.Search") : placeholder).loading(loading).padding(leading: insets[0], trailing: insets[1]).color(color).tint(tint)
 }
 component BorderedSearchInput(text, placeholder = "", loading = false) {
     let name = placeholder == "" ? l10n("SearchField.Search") : placeholder
@@ -741,10 +741,6 @@ component ValidatedAmountInput(placeholder, text, options, invalid) {
 }
 component FilledSearchInput(text, fill) {
     SearchField(l10n("SearchField.Search"), text: text).background(fill)
-}
-component BandSearchInput(text, loading = false, fill = "", ink = "", tint = "") {
-    SearchField(l10n("SearchField.Search"), text: text).loading(loading)
-        .background(fill != "" ? fill : "surface").color(ink != "" ? ink : "text").tint(tint != "" ? tint : nil).cornerRadius(15)
 }
 component RichInputRow(text, id, entities = [], placeholder = "", limit = 0, counter = false, transforms = true, linkHosts = [], placeholderLines = 1, emoji = false, play = "loop", inline = false, padded = true) {
     let inset = padded ? rowInset : 0

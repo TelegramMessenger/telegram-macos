@@ -27,6 +27,13 @@ final class ChatSearchViewTests: XCTestCase {
         XCTAssertEqual(search.query, "query")
     }
 
+    func testTheCrossNeedsAPressAndAReleaseOnIt() {
+        let search = ChatSearchView(frame: CGRect(x: 0, y: 0, width: 200, height: 30)), window = TestWindow.hosting(search.presentationView)
+        defer { window.close() }
+        XCTAssertEqual(window.wrongPressesOnSearchCross(in: search.presentationView), [])
+        XCTAssertTrue(window.firstResponder === search.input)
+    }
+
     func testSearchIsNotRetainedByItsField() {
         weak var released: ChatSearchView?
         autoreleasepool {

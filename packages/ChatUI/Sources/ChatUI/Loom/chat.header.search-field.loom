@@ -6,6 +6,7 @@ meta heightState = "height"
 
 import text
 import ui
+import searchField from "telegram:searchfield"
 
 state width = 200
 state height = 30
@@ -32,23 +33,14 @@ func searchFieldPlan(w, h, f) {
     let holderHeight = 21
     let holderX = f.leftOriented || !plate || f.focused || f.hasText ? (f.leftInset ?? 10) : searchCenter((f.placeholderW ?? 0) + textInset, w)
     let y = searchCenter(holderHeight, h)
-    let spinner = f.loading && f.focused
-    let clear = f.focused && f.hasText && !spinner
-    let trailing = spinner ? [w - inset - 16, searchCenter(18, h), 18, 18]
-        : [w - inset - (f.clearW ?? 0), searchCenter(f.clearH ?? 0, h), f.clearW ?? 0, f.clearH ?? 0]
+    let end = searchField.trailing(w, h, f)
     return ["icon": [holderX + searchCenter(f.iconW ?? 0, 20), y + searchCenter(20, holderHeight) - 1 + searchCenter(f.iconH ?? 0, 20), f.iconW ?? 0, f.iconH ?? 0],
             "placeholder": [holderX + textInset, y + searchCenter(f.placeholderH ?? 0, holderHeight) - 1, f.placeholderW ?? 0, f.placeholderH ?? 0],
             "editor": [holderX + textInset - 2, y + 2, max(0, w - inset * 3 - (f.clearW ?? 0) * 2 - 5 - (f.tokensWidth ?? 0)), holderHeight],
-            "holderX": holderX, "clear": clear, "spinner": spinner, "trailing": trailing]
+            "holderX": holderX, "clear": f.focused && f.hasText && !end.spinner, "spinner": end.spinner, "trailing": end.rect]
 }
 
-func searchFacts() {
-    let hint = text.measure(l10n("SearchField.Search"), 13, 0, 1)
-    let icon = imageSize("icon.searchField") ?? [20, 20]
-    let clear = imageSize("icon.searchClear") ?? [16, 16]
-    return ["focused": open, "hasText": query != "", "loading": loading, "tokensWidth": tokensWidth, "placeholderW": ceil(hint[0]) + 4, "placeholderH": ceil(hint[1]),
-            "iconW": icon[0], "iconH": icon[1], "clearW": clear[0], "clearH": clear[1]]
-}
+func searchFacts() = [...searchField.facts(l10n("SearchField.Search"), query, open, loading), "tokensWidth": tokensWidth]
 
 func searchFieldToken(kind, text, size, x, height, scale) {
     let y = floor((height - size[1]) / 2 * scale) / scale
@@ -174,7 +166,7 @@ ZStack(alignment: .topLeading) {
                     .transition("fade|").animation(stiffness: 1000, damping: 500, mass: 3, springDuration: 0.5, duration: motion > 0 ? 0.3 : 0)
             }
         }.frame(width: trailing[2] + pad * 2, height: trailing[3] + pad * 2).offset(x: trailing[0] - pad, y: trailing[1] - pad)
-            .accessibility(l10n("VoiceOver.Search.Clear"), role: "button").cursor("pointingHand").onTap { cancelSearch() }.id("search-clear")
+            .accessibility(l10n("VoiceOver.Search.Clear"), role: "button").cursor("pointingHand").takesFocus(false).onDrag { }.dragThreshold(100).onTap { cancelSearch() }.id("search-clear")
             .animation(duration: resizeMotion, curve: "easeOut").aboveNatives()
     }
-}.frame(width: width, height: height).cursor("iBeam").onTap { emit("searchFocus") }
+}.frame(width: width, height: height).cursor("iBeam").takesFocus(false).onTap { emit("searchFocus") }
