@@ -19,31 +19,42 @@ public final class WindowsCallSound: PlatformCallSound {
     private static let ofThisProcess = makeSound(host: defaultHost)
 
     private let sound: DesktopCallSound
-    private let microphone: WindowsMicrophoneHost?
+    private let openMicrophone: DesktopCallMicrophoneOpener?
 
     public init(host: WindowsCallSoundHost, microphone: WindowsMicrophoneHost?) {
         sound = Self.makeSound(host: host)
-        self.microphone = microphone
+        openMicrophone = Self.opener(microphone)
     }
 
     public init(microphone: WindowsMicrophoneHost? = nil) {
         sound = Self.ofThisProcess
-        self.microphone = microphone
+        openMicrophone = Self.opener(microphone)
+    }
+
+    public init(host: WindowsCallSoundHost? = nil, devices: PlatformCaptureDevices?) {
+        sound = host.map(Self.makeSound) ?? Self.ofThisProcess
+        openMicrophone = devices.map { devices in Self.opener { try devices.startMicrophone(uniqueID: nil, on: $0, $1) } }
     }
 
     public var isSupported: Bool { sound.isSupported }
 
     public func makeTap(queue: DispatchQueue, includesMicrophone: @escaping () -> Bool, handler: @escaping ([PlatformCallStream]) -> Void) throws -> PlatformCallTap {
-        try sound.makeTap(openMicrophone: microphone.map { host in
-            { queue, sampleRates, handler in
-                guard let opened = try? WindowsMicrophone.start(host, uniqueID: nil, on: queue, handler) else { return nil }
-                guard sampleRates.contains(opened.sampleRate) else {
-                    opened.stop()
-                    return nil
-                }
-                return (opened.sampleRate, opened.stop)
+        try sound.makeTap(openMicrophone: openMicrophone, queue: queue, includesMicrophone: includesMicrophone, handler: handler)
+    }
+
+    private static func opener(_ host: WindowsMicrophoneHost?) -> DesktopCallMicrophoneOpener? {
+        host.map { host in opener { try WindowsMicrophone.start(host, uniqueID: nil, on: $0, $1) } }
+    }
+
+    private static func opener(_ start: @escaping (DispatchQueue, @escaping (PlatformMicrophoneEvent) -> Void) throws -> PlatformMicrophone) -> DesktopCallMicrophoneOpener {
+        { queue, sampleRates, handler in
+            guard let opened = try? start(queue, handler) else { return nil }
+            guard sampleRates.contains(opened.sampleRate) else {
+                opened.stop()
+                return nil
             }
-        }, queue: queue, includesMicrophone: includesMicrophone, handler: handler)
+            return (opened.sampleRate, opened.stop)
+        }
     }
 
     private static func makeSound(host: WindowsCallSoundHost) -> DesktopCallSound {

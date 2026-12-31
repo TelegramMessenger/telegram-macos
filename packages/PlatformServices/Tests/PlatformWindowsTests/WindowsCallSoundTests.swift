@@ -100,6 +100,32 @@ final class WindowsCallSoundTests: XCTestCase, CallSoundChecks {
         XCTAssertEqual(host.attempts.value, 0)
     }
 
+    func testACallRecordsThroughTheCaptureDevicesAndALostOrRefusedMicrophoneEndsAsBefore() throws {
+        let input = HeadlessMicrophoneInput(uniqueID: "built-in"), devices = HeadlessCaptureDevices(microphones: [input])
+        sound = WindowsCallSound(host: host, devices: devices)
+        includesMicrophone.change { $0 = true }
+        let (tap, source) = try started()
+        func streams(_ count: Int) -> [PlatformCallStream] {
+            for _ in 0 ..< 5_000 {
+                let streams = hear(source)
+                if streams.count == count { return streams }
+                Thread.sleep(forTimeInterval: 0.001)
+            }
+            return []
+        }
+        XCTAssertEqual(streams(2).map(\.isRemote), [false, true])
+        devices.opened.first?.playTone(seconds: 0.01)
+        XCTAssertEqual(hear(source).first?.samples.contains { $0 != 0 }, true)
+        devices.unplug("built-in")
+        XCTAssertEqual(streams(1).map(\.isRemote), [true])
+        (devices.isMicrophoneDenied, devices.microphones) = (true, [input])
+        for _ in 0 ..< 100 { XCTAssertEqual(hear(source).map(\.isRemote), [true]) }
+        devices.isMicrophoneDenied = false
+        XCTAssertEqual(streams(2).map(\.isRemote), [false, true])
+        XCTAssertEqual(devices.opened.map(\.isStopped), [true, false])
+        tap.stop()
+    }
+
     func testThePlatformHandsOutTheCallSoundItWasGiven() {
         let sound = WindowsCallSound(host: host, microphone: nil)
         XCTAssertTrue(Platform.headless(callSound: sound).callSound === sound)
