@@ -143,6 +143,43 @@ fn spans_fit_the_widest_row_and_remaining_rows() {
 }
 
 #[test]
+fn a_wide_cell_covers_the_table_when_no_row_has_a_cell_for_each_column() {
+    let one = cell(1, 1);
+    for (rows, cells, count, expected) in [
+        (&[1, 2, 2][..], &[cell(3, 1), cell(1, 2), cell(2, 1), one, one][..], 3, &[0..3, 0..1, 1..3, 1..2, 2..3][..]),
+        (&[1, 2, 2], &[cell(100, 1), cell(1, 2), cell(2, 1), one, one], 3, &[0..3, 0..1, 1..3, 1..2, 2..3]),
+        (&[2, 2], &[cell(3, 1), cell(1, 2), one, cell(2, 1)], 3, &[0..2, 2..3, 0..1, 1..2]),
+        (&[1, 2, 1], &[cell(3, 1), one, cell(2, 1), one], 2, &[0..2, 0..1, 1..2, 0..1]),
+        (&[2, 1], &[cell(2, 1), cell(1, 2), cell(3, 1)], 3, &[0..2, 2..3, 0..2]),
+        (&[1, 3, 3], &[cell(5, 1), one, cell(3, 1), cell(1, 2), one, cell(4, 1), one], 6, &[0..3, 0..1, 1..4, 4..5, 0..1, 1..4, 5..6]),
+        (
+            &[2, 2],
+            &[cell(i32::MAX, 1), cell(i32::MAX, i32::MAX), cell(2_000_000_000, 1), cell(1, 2_000_000_000)],
+            5,
+            &[0..2, 2..4, 0..2, 4..5],
+        ),
+        (
+            &[1, 2, 3],
+            &[cell(12, 1), cell(6, 1), cell(6, 1), cell(4, 1), cell(4, 1), cell(4, 1)],
+            4,
+            &[0..4, 0..2, 2..4, 0..1, 1..3, 3..4],
+        ),
+    ] {
+        let table = Table::place(rows, cells).unwrap();
+        let columns: Vec<_> = table.cells().iter().map(|p| p.columns.clone()).collect();
+        assert_eq!((table.column_count(), &columns[..]), (count, expected));
+    }
+
+    let table = Table::place(&[1, 2, 2], &[cell(3, 1), cell(1, 2), cell(2, 1), one, one]).unwrap();
+    for mode in [Mode::Reader, Mode::RichMessage] {
+        let mut layout = table.layout(&[30.0, 40.0, 50.0], &[Some(20.0); 5], 2.0, mode).unwrap();
+        layout.frames.sort_by_key(|frame| frame.cell);
+        let frames: Vec<_> = layout.frames.iter().map(|f| (f.x, f.y, f.width, f.height)).collect();
+        assert_eq!(frames, [(1., 1., 120., 20.), (1., 21., 30., 40.), (31., 21., 90., 20.), (31., 41., 40., 20.), (71., 41., 50., 20.)], "{mode:?}");
+    }
+}
+
+#[test]
 fn covered_columns_clear_when_their_span_ends() {
     let cells = [
         cell(2, 3),
