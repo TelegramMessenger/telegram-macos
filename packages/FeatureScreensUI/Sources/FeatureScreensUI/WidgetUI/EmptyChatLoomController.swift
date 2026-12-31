@@ -1,5 +1,5 @@
 import InputDataUI
-import LoomUI
+import LoomApp
 import SwiftSignalKit
 import TelegramContext
 
@@ -15,8 +15,8 @@ final class EmptyChatPage: LoomBoundLibrary {
     deinit { work.dispose() }
 
     func bind(_ screen: inout LoomScreenConfiguration) {
-        let control = LoomDocumentModalView.HostedControl(view: carousel.view)
-        screen.media = { element, _ in element.style.image == "widgetEmptyChat:carousel" ? control : nil }
+        let control = LoomScreenView(carousel.view)
+        screen.views = { name, _, _ in name == "widgetEmptyChat:carousel" ? control : nil }
     }
 
     func attach(_ screen: LoomScreenController) {
