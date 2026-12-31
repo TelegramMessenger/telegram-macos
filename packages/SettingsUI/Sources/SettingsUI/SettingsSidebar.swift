@@ -1,4 +1,5 @@
 import ChatModeTypes
+import InlineStickerLayer
 import Foundation
 import PlatformServices
 import AppAnalytics
@@ -398,10 +399,9 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
     }
 
     private func peerFields(_ peer: EnginePeer, account: Account) -> LoomRecord {
-        let id = account.id.int64
         images.avatars(for: account).update([peer._asPeer()])
         var fields = LoomPeerRecord.marks(peer._asPeer())
-        fields["avatar"] = .string(SettingsRootImages.avatarName(account: id, peerId: peer.id))
+        fields["avatar"] = .string(SettingsRootImages.avatarName(account: account.id.int64, peerId: peer.id))
         fields["premium"] = .bool(peer.isPremium)
         if case let .user(user) = peer {
             fields["user"] = .record(LoomPeerRecord.user(user))

@@ -267,7 +267,10 @@ on statusLanded() {
 }
 
 on peerBadgeLoaded(id, image) {
-    if shownNameBadges[id] != image { shownNameBadges[id] = image }
+    let header = id == "info-status"
+    let peer = header ? data.header : first(accountRows(), a => "account-status:" + a.id == id)
+    let current = settingsNameBadge(peer, header, header && selected == "info")
+    if current.frameId == image.frameId && shownNameBadges[id] != image { shownNameBadges[id] = image }
 }
 
 func headerActions() {
