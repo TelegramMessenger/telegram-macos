@@ -24,6 +24,8 @@ These were refused before, so a formula with one of them was shown as its source
 - `dcases`, `rcases` and `drcases`.
 - `gathered` centers successive equations in one column. Rows use display style even inside an inline formula and get the same extra spacing as `gather`. `compare.py` gives the old Swift reference the same rule.
 - `\argmin`, `\argmax`, `\injlim` and `\projlim` use upright words separated by one sixth of an em. `\mathop` keeps the formula in its argument, and `\operatornamewithlimits` reads like `\operatorname*`. Named operators such as `\lim` stack their default limits in display style. An explicit `\limits` stacks scripts in inline style too. `\plim` has explicit limits by default, and `\varlimsup` and `\varliminf` draw the bar above or below `lim`.
+- Text commands such as `\textsterling`, `\textdegree`, `\textbackslash` and `\textemdash` and letter accents such as `\'{e}` are read inside `\text`. A control word consumes its following separator space. `\(...\)` inside text switches back to inline math for the delimited part.
+- Size declarations from `\tiny` to `\Huge` use the KaTeX multipliers, from 0.5 to 2.488 of the formula size. A group restores the preceding size and font after its closing brace. The old font declarations `\it`, `\sf` and `\tt` also apply to the remainder of their group.
 - `\cancel`, `\bcancel` and `\xcancel`.
 - `\phantom`, `\hphantom` and `\vphantom`.
 - `\hspace`, `\mspace`, `\hskip`, `\mskip`, `\kern` and `\mkern` in `em`, `ex`, `mu`, `pt`, `bp`, `pc`, `mm`, `cm` and `in`. A point is a tenth of the size of the text, 100 em are the longest space.

@@ -91,6 +91,39 @@ fn mathop_preserves_its_body_and_obeys_explicit_limits() {
 }
 
 #[test]
+fn text_commands_keep_units_escapes_and_accented_letters() {
+    assert_eq!(words(r"\text{\textsterling 12 \textemdash{} 20\textdegree C}"), "\u{A3}12 \u{2014} 20\u{B0}C");
+    assert_eq!(words(r"\text{\textbackslash{}\textbraceleft{}x\textbraceright{}}"), r"\{x}");
+    assert_eq!(words(r"\text{caf\'{e}}"), "cafe");
+    assert!(!signs(r"\text{caf\'{e}}").is_empty());
+    assert_eq!(lines(r"\text{a \(\frac a b\) c}").len(), 1);
+    assert_eq!(lines(r"\fbox{Hi there!}").len(), 4);
+    assert_eq!(words(r"\emph{\emph{one} ok}"), "one \u{1D45C}\u{1D458}");
+    assert_eq!(refused(r"\text{\textunknown}"), ErrorCode::InvalidCommand);
+}
+
+#[test]
+fn size_declarations_end_at_their_group_and_keep_separate_runs() {
+    let layout = laid_out(r"1{\small 2{\Large 3}4}5{\tiny 6}\Huge 7");
+    let sizes: Vec<_> = layout
+        .drawing
+        .unwrap()
+        .shapes
+        .into_iter()
+        .filter_map(|shape| match shape {
+            Shape::Text { size, .. } => Some(size),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(sizes.len(), 7);
+    for (actual, expected) in sizes.into_iter().zip([20.0, 18.0, 28.8, 18.0, 20.0, 10.0, 49.76]) {
+        assert!(is_near(actual, expected), "{actual} {expected}");
+    }
+    assert_same(r"{\it AaBb}", r"\mathit{AaBb}");
+    assert_same(r"{\tt AaBb123}", r"\mathtt{AaBb123}");
+}
+
+#[test]
 fn a_script_without_a_base_is_drawn_whole() {
     let alone = drawn("7");
     for latex in ["_7", "{}_7", "\\,_7", "^7", "{}^7", "{}^7_7"] {

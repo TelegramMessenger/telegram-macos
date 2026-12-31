@@ -34,7 +34,7 @@ fn an_accent_at_zero_is_not_a_missing_one() {
     font.glyphs[usize::from(plus)].top_accent = Some(0);
     font.glyphs[usize::from(letter)].top_accent = Some(500);
     let typesetter = typesetter(&font);
-    let script = typesetter.style_size(Line { size: 20.0, style: LineStyle::Script, is_final: true });
+    let script = typesetter.style_size(Line { size: 20.0, nominal: 20.0, style: LineStyle::Script, is_final: true });
     assert_eq!([20.0, script].map(|size| typesetter.top_accent(plus, size)), [0.0, 0.0]);
     assert_eq!(typesetter.top_accent(letter, script), 7.0);
 }
