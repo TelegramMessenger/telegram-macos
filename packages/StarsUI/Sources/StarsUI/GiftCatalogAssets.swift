@@ -41,10 +41,6 @@ public final class GiftCatalogAssets: LoomBoundLibrary, LoomPageBackend {
 
     public func attach(_ screen: LoomScreenController) {
         stickers = screen.stickerFiles
-        screen.hostModal?.onAppear = { modal in
-            GiftCardsLoom.prepareGrid(modal)
-            modal.screen.loomView?.claimsHitBeforeSubviews = { _ in true }
-        }
     }
 
     public func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {

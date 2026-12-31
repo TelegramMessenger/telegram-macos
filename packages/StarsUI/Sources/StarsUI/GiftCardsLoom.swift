@@ -174,11 +174,5 @@ public final class GiftCardsLoom: LoomScreenLibrary, LoomPageBackend {
         return value
     }
 
-    static func prepareGrid(_ modal: LoomScreenModal) {
-        guard let view = modal.screen.loomView else { return }
-        view.pacesHostedStartsWhileScrolling = true
-        view.prioritizesScrollFrames = true
-    }
-
     public var images: LoomImageSource { backdrops }
 }

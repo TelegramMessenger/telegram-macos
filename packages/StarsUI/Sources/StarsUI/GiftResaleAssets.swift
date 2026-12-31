@@ -51,7 +51,6 @@ public final class GiftResaleAssets: LoomBoundLibrary, LoomPageBackend {
         screen.state["craft"] = .bool(craftGiftsContext != nil)
         screen.images = images.source(fallback: cards.images)
     }
-    public func attach(_ screen: LoomScreenController) { screen.hostModal?.onAppear = GiftCardsLoom.prepareGrid }
 
     public func finish(_ result: Value) {
         guard let accepted, accepted.id == result.asString else { return }
