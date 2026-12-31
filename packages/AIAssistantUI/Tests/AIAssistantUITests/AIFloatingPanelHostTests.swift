@@ -3,7 +3,7 @@ import AppKit
 import LoomCore
 import FoundationUtils; import Colors; import PlatformServices
 import LoomUI
-import InputDataUI; import SharedCore
+import InputDataUI
 import UITestSupport
 @testable import AIAssistantUI
 
@@ -161,7 +161,7 @@ final class AIFloatingPanelHostTests: XCTestCase {
         let (panel, host) = try makePanel()
         let chat = NSView(frame: panel.sheets.bounds), incoming = NSView(frame: panel.sheets.bounds), badge = NSView(frame: NSRect(x: 8, y: 8, width: 20, height: 20))
         [chat, incoming, badge].forEach { panel.sheets.addSubview($0) }
-        let window = Window(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: true)
+        let window = TestWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: true)
         window.contentView = host
         let pages = try (0 ..< 2).map { _ in LoomScreenModal(try LoomScreenController(.binary(Document(nodes: [Node(kind: .rect)]).encoded()), environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }), size: NSSize(width: 200, height: 100)) }
         let modals = pages.map { LoomDocumentModal(content: $0, window: window, animated: false, parentView: panel.sheets) }
