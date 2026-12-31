@@ -1198,7 +1198,6 @@ dependencies = [
  "telegram-wav-pcm",
  "telegram-webp-writer",
  "telegram-widget-render-wire",
- "telegram-windows-capture-devices",
  "telegram-windows-sound",
  "telegram-zip-archive",
  "update-delta",
@@ -1426,13 +1425,6 @@ name = "telegram-widget-wire"
 version = "0.1.0"
 dependencies = [
  "telegram-isolated-payload",
-]
-
-[[package]]
-name = "telegram-windows-capture-devices"
-version = "0.1.0"
-dependencies = [
- "telegram-characters",
 ]
 
 [[package]]

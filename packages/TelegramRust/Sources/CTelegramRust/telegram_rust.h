@@ -216,9 +216,6 @@ TELEGRAM_RUST_ANSWER(telegram_jpeg_photo_start);
 TELEGRAM_RUST_FILL(telegram_jpeg_photo_add);
 TELEGRAM_RUST_ANSWER(telegram_jpeg_photo_finish);
 
-TELEGRAM_RUST_ANSWER(telegram_windows_capture_audio);
-TELEGRAM_RUST_ANSWER(telegram_windows_capture_cameras);
-TELEGRAM_RUST_ANSWER(telegram_windows_capture_sample_rate);
 TelegramRustAnswer telegram_assistant_bubble_open(uint64_t id, const void *_Nonnull input, size_t count);
 uint32_t telegram_assistant_bubble_step(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 uint32_t telegram_assistant_bubble_members(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
