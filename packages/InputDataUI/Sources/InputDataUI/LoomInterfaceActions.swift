@@ -24,7 +24,7 @@ public struct LoomInterfaceHost {
     }
 
     @discardableResult
-    fileprivate func show(_ items: [LoomMenuItem], in view: LoomView, _ call: LoomCall, placement: Value = .null, hover: ((Value) -> Void)? = nil, slide: @escaping (LoomMenuItem, Double, Bool) -> Void,
+    fileprivate func show(_ items: [LoomMenuItem], in view: any LoomPageView, _ call: LoomCall, placement: Value = .null, hover: ((Value) -> Void)? = nil, slide: @escaping (LoomMenuItem, Double, Bool) -> Void,
                           open: (() -> Void)? = nil, close: (() -> Void)? = nil, more: ((Value) -> Void)? = nil, send: @escaping (Value) -> Void) -> LoomMenuPresenter? {
         let (context, media) = menu(call)
         return view.showMenu(items, context: context, media: media, hasIcon: LoomAppMenuHooks.hasIcon, placement: placement, hover: hover.map { hover in { hover($0.reply) } }, slide: slide, open: open, close: close, more: more) { send($0.reply) }
@@ -283,7 +283,8 @@ public enum LoomInterfaceActions {
         libraries.implementAction("ui.closeModals") { args, call in
             if args.first?.isTruthy == true { if let win = host.window(call) { LoomModals.closeAll(in: win) } } else { LoomModals.closeAll() }
         }
-        viewAction("ui.menu", count: 2) { view, args, call in
+        libraries.implementAction("ui.menu") { args, call in
+            guard args.count >= 2, let view = call.origin as? any LoomPageView else { return }
             let placement = args.count > 3 ? args[3] : .null, events = LoomMenuEvents(placement)
             host.show(LoomMenuItem.parse(args[1]), in: view, call, placement: placement, hover: text(args, 2).map { name in { call.send(name, [$0]) } },
                          slide: events.slide.map { name in { item, value, final in call.send(name, [item.reply, .double(value), .bool(final)]) } } ?? slider(call),
@@ -291,9 +292,11 @@ public enum LoomInterfaceActions {
                          close: events.close.map { name in { call.send(name, []) } },
                          more: events.more.map { name in { call.send(name, [$0]) } }) { call.send(args[0].text, [$0]) }
         }
-        viewAction("ui.menuUpdate", count: 1) { view, args, _ in view.updateMenu(LoomMenuItem.parse(args[0]), hasIcon: LoomAppMenuHooks.hasIcon) }
+        libraries.implementAction("ui.menuUpdate") { args, call in
+            if let items = args.first { (call.origin as? any LoomPageView)?.updateMenu(LoomMenuItem.parse(items), hasIcon: LoomAppMenuHooks.hasIcon) }
+        }
         libraries.implementAsync("ui.menu") { args, call in
-            guard let items = args.first, let view = call.origin as? LoomView else { call.reply(.null); return }
+            guard let items = args.first, let view = call.origin as? any LoomPageView else { call.reply(.null); return }
             call.waiveTimeout()
             if host.show(LoomMenuItem.parse(items), in: view, call, slide: slider(call), close: { call.reply() }, send: call.reply) == nil { call.reply() }
         }
