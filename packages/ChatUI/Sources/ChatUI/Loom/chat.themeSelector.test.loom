@@ -26,6 +26,16 @@ test "An empty collectible page still offers the next page" {
     expectCall("themes.moreChatThemes", args: [])
 }
 
+test "Russian load more stays readable in its tile" {
+    scenario("pagingRussian")
+    expect(element("loadMore").visible)
+    expect(element("loadMoreLabel").text == "Показать больше")
+    expect(element("loadMoreLabel").frame.height > 20)
+    expect(element("loadMoreLabel").frame.width <= element("loadMore").frame.width)
+    tap("loadMore")
+    expectCall("themes.moreChatThemes", args: [])
+}
+
 test "A unique gift keeps the wallpaper check and transfer arguments" {
     scenario("one")
     expect(element("removeWallpaper").visible)
