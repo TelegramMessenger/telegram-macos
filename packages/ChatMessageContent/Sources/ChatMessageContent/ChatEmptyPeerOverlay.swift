@@ -31,7 +31,7 @@ final class ChatEmptyPeerOverlay {
     private let registry = LoomHostText.shared
     private var images: [String: Asset] = [:]
     private var stickers: [String: () -> LoomHostedLayer] = [:]
-    private var greeting: EmojiFrameRegistration?
+    private var greeting: (file: TelegramMediaFile, frames: EmojiFrameRegistration?)?
     private var labels: [String: TelegramTextLayout] = [:]
     private var links: [String: (TelegramTextLayout, Any, NSRange)] = [:]
     private let linkHover = ChatTextLinkHover()
@@ -98,11 +98,13 @@ final class ChatEmptyPeerOverlay {
             let size = CGSize(width: side, height: image.backingSize.aspectFitted(CGSize(width: side, height: side)).height)
             return assetRecord(.image(image), key: "art:\(ObjectIdentifier(image))", size: size)
         } ?? .null
-        greeting = item.sticker.flatMap { EmojiFrames.register(file: $0, context: context) }
+        if greeting?.file !== item.sticker || greeting?.frames == nil {
+            greeting = item.sticker.map { ($0, EmojiFrames.register(file: $0, context: context)) }
+        }
         let sticker = item.sticker.map { file -> Value in
             let target = CGSize(width: Metrics.stickerSide, height: Metrics.stickerSide)
             let size = file.dimensions?.size.aspectFitted(target) ?? target
-            return dimensions(size, ["key": .optionalString(greeting?.key), "still": .bool(context.isLite(.emoji) || greeting?.kind == .stillImage)])
+            return dimensions(size, ["key": greeting?.frames.map { .string($0.key) } ?? .null, "still": .bool(context.isLite(.emoji) || greeting?.frames?.kind == .stillImage)])
         } ?? .null
         return .record([
             "scale": .double(System.backingScale),

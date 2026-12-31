@@ -82,7 +82,6 @@ private final class ArticleDust: LoomSlotLayer {
 }
 
 public final class ArticlePreview {
-    static let emojiPrefix = "articleEmoji:"
     private static let dustPrefix = "articleInk:"
 
     public var mediaContentConfig: ArticleSlides.Configuration?
@@ -103,6 +102,7 @@ public final class ArticlePreview {
             guard context !== oldValue else { return }
             guard let current else { return }
             emoji.removeAll(keepingCapacity: true)
+            paragraphs.keys.forEach(registry.unregister)
             paragraphs.removeAll(keepingCapacity: true)
             publishButtons(current.layout, theme: current.theme)
             refreshText()
@@ -530,7 +530,7 @@ private extension ArticlePreview {
             }
             emoji[source] = frame
             let tint = ink.emoji.color != nil || ink.emoji.file?.isCustomTemplateEmoji != false
-            return ink.rect.offsetBy(dx: shift.x, dy: shift.y).articleFrame(["source": .string(source), "key": .optionalString(frame?.key), "ink": tint ? ink.color.articleColor : .null])
+            return ink.rect.offsetBy(dx: shift.x, dy: shift.y).articleFrame(["source": .string(source), "key": frame.map { .string($0.key) } ?? .null, "ink": tint ? ink.color.articleColor : .null])
         })
     }
 
