@@ -33,6 +33,7 @@ test "loading keeps the preview skeleton and ignores input" {
     handle("select", args: ["theme_text_size", 3])
     handle("rightButton")
     expectCall("ui.publish", count: 0)
+    expectCall("app.presentModal", count: 0)
     expectCall("themes.toggleDark", count: 0)
     expectCall("themes.fontSize", count: 0)
     expectCall("ui.menu", count: 0)
@@ -65,6 +66,13 @@ test "a long theme name widens only its own place in the strip" {
 test "a typed theme name of any length stops at 130 points" {
     scenario("single")
     expect(element("theme.c7").frame.width > 110 && element("theme.c7").frame.width <= 130 && element("theme.c7").frame.height == 74)
+}
+
+test "the chat background picker opens from the wallpaper row" {
+    set(data: [...data, "bubbled": true])
+    tap("theme_wallpaper")
+    expectCall("app.presentModal", args: ["wallpaper.picker", [:], "theme_wallpaper"], count: 1)
+    expectCall("ui.publish", args: ["theme_wallpaper"], count: 0)
 }
 
 test "name color opens the account color editor directly" {

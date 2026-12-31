@@ -25,8 +25,12 @@ package = Package(
     ]
 )
 } else {
-let rules: [Target.Dependency] = [.product(name: "LoomCore", package: "Loom"), .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"), .product(name: "SharedCore", package: "SharedCore")]
-    + (portableOnly ? ["ClientNative", "NetworkPrimitives", "WebProxyTransport"].map { .product(name: $0, package: "TelegramEngine") } : [])
+let rules: [Target.Dependency] = [
+    .product(name: "LoomApp", package: "Loom"),
+    .product(name: "LoomCore", package: "Loom"),
+    .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
+    .product(name: "SharedCore", package: "SharedCore")
+] + (portableOnly ? ["ClientNative", "NetworkPrimitives", "WebProxyTransport"].map { .product(name: $0, package: "TelegramEngine") } : [])
 let otherPlatforms = portableOnly ? [] : ["Portable"]
 let enginePackage: [Package.Dependency] = portableOnly ? [.package(name: "TelegramEngine", path: engine)] : []
 let macOnly = portableOnly ? [] : ["InputTextView", "LoomAppKit"]
@@ -81,6 +85,7 @@ package = Package(
                 "AccountResetSupport", "SettingsRules", "SettingsState",
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
+                .product(name: "LoomApp", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomCompiler", package: "Loom"),
                 .product(name: "LoomTools", package: "Loom"), .product(name: "LoomUpdates", package: "LoomStore"),
@@ -116,7 +121,10 @@ package = Package(
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "ThemeTestSupport", package: "TelegramTheme"), .product(name: "UITestSupport", package: "TelegramUtils"),
-                .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"), .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
+                .product(name: "LoomApp", package: "Loom"),
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
+                .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomCompilerXPC", package: "LoomCompilerXPC"),
                 .product(name: "LoomCompilerServer", package: "LoomCompilerXPC"),

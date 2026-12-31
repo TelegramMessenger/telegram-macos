@@ -10,7 +10,6 @@ import TelegramUtils
 import InputDataUI
 import TelegramMedia
 import LoomCore
-import LoomUI
 import LoomTelegram
 import LoomTelegramAPI
 import PlatformServices
@@ -35,13 +34,11 @@ public final class AppearanceAssets: LoomBoundLibrary, LoomPageBackend {
 
     public func attach(_ screen: LoomScreenController) {
         guard id != "widget.appearance" else { return }
-        screen.onPublish = { [weak self, weak screen] value in
-            guard let self else { return }
-            if let names = value.asList {
-                if visibleDockIcons == nil { return prepareAccents(names) }
-                visibleDockIcons = Set(names.map(\.text))
-                send?()
-            } else if value == "theme_wallpaper" { openChatBackground(value.text, view: screen?.loomView) }
+        screen.onPublish = { [weak self] value in
+            guard let self, let names = value.asList else { return }
+            if visibleDockIcons == nil { return prepareAccents(names) }
+            visibleDockIcons = Set(names.map(\.text))
+            send?()
         }
     }
 
@@ -275,11 +272,6 @@ public final class AppearanceAssets: LoomBoundLibrary, LoomPageBackend {
               let index = Int(id.dropFirst("local:".count)), colors.indices.contains(index) else { return call.reply() }
         updateTheme { $0.withUpdatedAccentColor(colors[index]) }
         call.reply()
-    }
-
-    func openChatBackground(_ id: String, view: LoomView?) {
-        guard let modal = LoomScreens.modal("wallpaper.picker", context: context) else { return }
-        LoomScreens.present(modal, for: context.window, source: view.map { .element(id, in: $0) } ?? .automatic)
     }
 
     func removeTheme(_ cloudTheme: TelegramTheme) {
