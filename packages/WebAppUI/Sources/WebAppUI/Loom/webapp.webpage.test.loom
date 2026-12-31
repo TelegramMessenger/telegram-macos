@@ -77,12 +77,11 @@ test "the back button is measured from the host caption and anchored on device p
     expect(headerView(["title": "A", "isBackButton": true, "headerColor": [0, 0, 0, 1], "backCaption": ["width": 36, "height": 17, "generations": ["black": 3, "white": 4]], "backingScale": 2], [[1, 1, 1, 1], [1, 1, 1, 1]]).backCaptionGeneration == 4)
 }
 
-test "the header shows the badges the host measured for the bot" {
-    expect(headerView(["title": "A", "badgePeerId": "7", "verificationSize": [16, 16], "statusSize": nil], [[1, 1, 1, 1], [1, 1, 1, 1]]).hasVerification)
-    expect(headerView(["title": "A", "badgePeerId": "7", "verificationSize": [16, 16], "statusSize": nil], [[1, 1, 1, 1], [1, 1, 1, 1]]).verificationMedia == "peerStatus:7:left")
-    expect(!headerView(["title": "A", "badgePeerId": "7", "verificationSize": [16, 16], "statusSize": nil], [[1, 1, 1, 1], [1, 1, 1, 1]]).hasStatus)
-    expect(headerView(["title": "A", "badgePeerId": "7", "verificationSize": nil, "statusSize": [20, 16]], [[1, 1, 1, 1], [1, 1, 1, 1]]).statusWidth == 20)
-    expect(headerView(["title": "A", "badgePeerId": "7", "verificationSize": nil, "statusSize": [20, 16]], [[1, 1, 1, 1], [1, 1, 1, 1]]).statusMedia == "peerStatus:7")
+test "the header uses the bot verification file and preserves the title reservation" {
+
+
+    expect((headerView(["title": "A", "nameMarks": ["verificationIconId": "70"]], ([[1, 1, 1, 1], [1, 1, 1, 1]])).nameMarks).left.file == "70" && (headerView(["title": "A", "nameMarks": ["verificationIconId": "70"]], ([[1, 1, 1, 1], [1, 1, 1, 1]])).nameMarks).left.width == 16 && (headerView(["title": "A", "nameMarks": ["verificationIconId": "70"]], ([[1, 1, 1, 1], [1, 1, 1, 1]])).nameMarks).right.width == 0)
+    expect((headerView(["title": "A", "nameMarks": ["isVerified": true, "emojiStatusId": "81", "liteEmoji": true]], ([[1, 1, 1, 1], [1, 1, 1, 1]])).nameMarks).left.width == 0 && (headerView(["title": "A", "nameMarks": ["isVerified": true, "emojiStatusId": "81", "liteEmoji": true]], ([[1, 1, 1, 1], [1, 1, 1, 1]])).nameMarks).right.width == 34 && (headerView(["title": "A", "nameMarks": ["isVerified": true, "emojiStatusId": "81", "liteEmoji": true]], ([[1, 1, 1, 1], [1, 1, 1, 1]])).nameMarks).right.source == "frames:status.81:still:tint")
 }
 
 test "bottom buttons show only with visible text and keep the mini app's colours or the accent" {

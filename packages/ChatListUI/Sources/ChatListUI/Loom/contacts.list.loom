@@ -187,10 +187,10 @@ func shownStatus(p) = p.kind == "bot" ? ["text": l10n("Presence.bot"), "online":
 
 component ContactRow(peer, divider) {
     let status = shownStatus(peer)
-    let mark = nameMark.row(peer, peer.id)
+    let selected = peer.id == (cursor == "" ? selection : cursor)
     ContactListRow(id: peer.id, avatar: peer.avatar, title: contactName(peer), status: status.text,
-                   statusColor: status.online || (count(colors) == 2 && colors[0] == colors[1]) ? "accent" : "secondary", selected: peer.id == (cursor == "" ? selection : cursor), divider: divider,
-                   leftMark: mark.leftMark, mark: mark.status, markWidth: mark.statusWidth, trust: mark.trust, pressOpens: openOnPress)
+                   statusColor: status.online || (count(colors) == 2 && colors[0] == colors[1]) ? "accent" : "secondary", selected: selected, divider: divider,
+                   nameMarks: nameMark.rowBadges(peer, selected, env.reduceMotion || peer.liteEmoji == true, false), pressOpens: openOnPress)
 }
 
 func emptyText() = (query ?? "") == "" ? (data.ready && count(data.items) == 0 ? l10n("Contacts.Empty") : "") :

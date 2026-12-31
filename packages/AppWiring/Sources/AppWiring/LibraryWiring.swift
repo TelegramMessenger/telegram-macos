@@ -13,7 +13,6 @@ import FeatureScreensUI
 import Foundation
 import HiddenChats
 import InAppSettings
-import InlineStickerLayer
 import InputDataUI
 import InputTextView
 import LockdownDialogs
@@ -664,14 +663,6 @@ public enum AppLibrary {
 }
 
 public enum LoomPeerRecords {
-    public static func marks(_ peer: EngineRawPeer) -> (badge: Value, mark: Value, markWidth: Value, leftMark: Value, trust: Value) {
-        let id = String(peer.id.toInt64()), emoji = peer.emojiStatus != nil && !peer.isScam && !peer.isFake
-        return (.string(emoji ? "" : PremiumStatusControl.badge(peer)?.icon ?? ""), .string(emoji ? "peerStatus:\(id)" : ""),
-                .int(emoji ? Int(PremiumStatusControl.controlSize(peer, false, left: false)?.width ?? 16) : 16),
-                .string(PremiumStatusControl.hasControl(peer, left: true) ? "peerStatus:\(id):left" : ""),
-                .string(PremiumStatusControl.accessibilityTrustLabel(peer) ?? ""))
-    }
-
     public static func avatars(_ call: LoomCall, _ context: any AppAccountContext) -> (any LoomPeerAvatarSource)? {
         if let screen = call.ownerScreen, screen.media == nil { screen.media = context.loomMedia }
         return LoomPeerAvatars.source(call, account: context.account)
@@ -683,11 +674,9 @@ public enum LoomPeerRecords {
         if let user = peer as? TelegramUser, user.botInfo == nil, let presence = view.peerPresences[peer.id] as? TelegramUserPresence {
             online = userPresenceText(presence, timeDifference: context.timeDifference, relativeTo: Int32(Date().timeIntervalSince1970)).1
         }
-        let m = marks(peer)
         let monoforumMain = (peer as? TelegramChannel)?.linkedMonoforumId.flatMap { view.peers[$0] }
         return shape.make([
             .string(LoomPeerAvatars.name(peer.id)),
-            m.badge,
             .bool(peer.isBot),
             .bool(peer.isChannel),
             .bool(peer.isCommunity),
@@ -695,24 +684,21 @@ public enum LoomPeerRecords {
             .bool(peer.isGroup || peer.isSupergroup),
             .bool(peer.debugDisplayTitle.isEmpty == false),
             .string(String(peer.id.toInt64())),
-            m.leftMark,
-            m.mark,
-            m.markWidth,
             .bool(peer.isMonoForum),
+            .record(LoomPeerRecord.marks(peer, includeLiteMode: true)),
             .int(Int(peer.sendPaidMessageStars?.value ?? 0)),
             .bool(peer.isPremium),
             .bool(peer.isScam),
             .string(stringStatus(for: view, context: context).status),
             .string(online ? "accent" : "secondary"),
             .string(peer.isMonoForum ? (monoforumMain?.displayTitle ?? peer.displayTitle) : peer.displayTitle),
-            m.trust,
             .bool(peer is TelegramUser),
             .string(peer.addressName ?? ""),
             .bool(peer.isVerified),
         ])
     }
 
-    private static let shape = LoomShape.builder(["avatar", "badge", "bot", "channel", "community", "fake", "group", "hasTitle", "id", "leftMark", "mark", "markWidth", "monoforum", "paidStars", "premium", "scam", "status", "statusColor", "title", "trust", "user", "username", "verified"])
+    private static let shape = LoomShape.builder(["avatar", "bot", "channel", "community", "fake", "group", "hasTitle", "id", "monoforum", "nameMarks", "paidStars", "premium", "scam", "status", "statusColor", "title", "user", "username", "verified"])
 }
 
 private func communityPeer(_ args: [Value]) -> EnginePeer.Id? {

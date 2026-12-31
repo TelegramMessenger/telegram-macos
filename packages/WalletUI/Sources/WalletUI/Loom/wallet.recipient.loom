@@ -303,7 +303,7 @@ component UsernamePicker() {
         }
         for section in ["", "Channels", "Groups", "Bots"] key section {
             let items = map(filter(results, c => c.section == section), item => usernameRecipient(item))
-            RecipientSection(title: section == "" ? "" : l10n("Wallet.Username." + section), items: items, prefix: "usernameTarget_", resolving: assigning ? usernameChoice.id : nil)
+            RecipientSection(reduced: env.reduceMotion, title: section == "" ? "" : l10n("Wallet.Username." + section), items: items, prefix: "usernameTarget_", resolving: assigning ? usernameChoice.id : nil)
         }
     }.fillWidth().fillHeight().id("usernamePicker")
 }
@@ -343,9 +343,9 @@ if usernameMode {
                 Header(text: l10n("Wallet.RecipientController.RecipientHeader"))
                 Card {
                     if data.recipient.peer != nil {
-                        let mark = recipientMark(data.recipient.peer)
+                        let mark = recipientMark(data.recipient.peer, env.reduceMotion)
                         PeerRow(id: "recipient", avatar: data.recipient.peer.avatar, title: data.recipient.peer.title, status: peerStatus(data.recipient.peer),
-                            badge: mark.badge, mark: mark.mark, markWidth: mark.markWidth, leftMark: mark.leftMark, trust: mark.trust, height: 44, photo: 30)
+                            nameMarks: mark, height: 44, photo: 30)
                     } else if data.recipient.displayName != nil {
                         Row(id: "recipient", height: 48) {
                             Icon(name: "icon.Wallet_Ton", size: 30).margin(top: 2, trailing: 10)
@@ -363,7 +363,7 @@ if usernameMode {
                     }
                 }
             }
-            RecipientSection(title: l10n(query == "" || refused ? "Wallet.RecipientController.RecentHeader" : "Wallet.RecipientController.PeopleHeader"), items: peers, resolving: data.resolvingPeerId, limited: collapsed())
+            RecipientSection(reduced: env.reduceMotion, title: l10n(query == "" || refused ? "Wallet.RecipientController.RecentHeader" : "Wallet.RecipientController.PeopleHeader"), items: peers, resolving: data.resolvingPeerId, limited: collapsed())
             Spacer().frame(height: 18)
         }
     }

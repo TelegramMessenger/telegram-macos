@@ -117,3 +117,12 @@ test "the loaded badge stays over the pending frame until the new source loads" 
     expect(nameBadge(["emojiStatusId": "2", "emojiStatusGiftColor": 3162192], false, true, false, true, false).gift == "listSelectionText")
     expect(nameBadge(["emojiStatusId": "2"], false, true, false, true, false).source == "frames:status.2:loop:tint")
 }
+
+test "paired row badges reserve their sides and pause collectible stars with the emoji" {
+
+
+    expect((rowBadges((["isVerified": true, "emojiStatusId": "81", "verificationIconId": "70", "emojiStatusGiftColor": 16711680]), false, false, true)).left.width == 16 && (rowBadges((["isVerified": true, "emojiStatusId": "81", "verificationIconId": "70", "emojiStatusGiftColor": 16711680]), false, false, true)).left.file == "70" && (rowBadges((["isVerified": true, "emojiStatusId": "81", "verificationIconId": "70", "emojiStatusGiftColor": 16711680]), false, false, true)).trust == "Verified")
+    expect((rowBadges((["isVerified": true, "emojiStatusId": "81", "verificationIconId": "70", "emojiStatusGiftColor": 16711680]), false, false, true)).right.width == 34 && (rowBadges((["isVerified": true, "emojiStatusId": "81", "verificationIconId": "70", "emojiStatusGiftColor": 16711680]), false, false, true)).right.file == "81" && (rowBadges((["isVerified": true, "emojiStatusId": "81", "verificationIconId": "70", "emojiStatusGiftColor": 16711680]), false, false, true)).right.playing && (rowBadges((["isVerified": true, "emojiStatusId": "81", "verificationIconId": "70", "emojiStatusGiftColor": 16711680]), false, false, true)).right.gift == "#ff0000")
+    expect(!(rowBadges((["isVerified": true, "emojiStatusId": "81", "verificationIconId": "70", "emojiStatusGiftColor": 16711680]), true, true, true)).right.playing && (rowBadges((["isVerified": true, "emojiStatusId": "81", "verificationIconId": "70", "emojiStatusGiftColor": 16711680]), true, true, true)).right.source == "frames:status.81:still:tint" && (rowBadges((["isVerified": true, "emojiStatusId": "81", "verificationIconId": "70", "emojiStatusGiftColor": 16711680]), true, true, true)).right.gift == "listSelectionText")
+    expect(tintedBadge((rowBadges((["isVerified": true, "emojiStatusId": "81", "verificationIconId": "70", "emojiStatusGiftColor": 16711680]), false, false, true)).right, "81").opacity == 0.4 && tintedBadge((rowBadges((["isVerified": true, "emojiStatusId": "81", "verificationIconId": "70", "emojiStatusGiftColor": 16711680]), false, false, true)).right, "70").opacity == 1)
+}

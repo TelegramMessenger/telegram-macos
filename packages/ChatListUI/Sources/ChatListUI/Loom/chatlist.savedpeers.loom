@@ -6,6 +6,7 @@ meta title = " "
 meta host = "ChatListUI.DialogAvatars"
 requires account
 
+import nameMark from "telegram:peerStatus"
 import peers
 import account
 import savedMessages
@@ -135,11 +136,12 @@ component SavedChat(chat) {
 }
 
 component SearchPeer(peer, mark) {
+    let badges = nameMark.rowBadges(mark?.nameMarks, false, env.reduceMotion || mark?.nameMarks.liteEmoji == true, true)
     VStack(spacing: 0) {
-        PeerRow(id: "search-" + peer.id, avatar: peer.renamed == true ? peer.avatar : "peer:" + peer.id, title: searchTitle(peer), badge: mark.badge ?? "", mark: mark.mark ?? "", markWidth: mark.markWidth ?? 16, leftMark: mark.leftMark ?? "", trust: mark.trust ?? "", height: 40, photo: 30, inset: 10)
+        PeerRow(id: "search-" + peer.id, avatar: peer.renamed == true ? peer.avatar : "peer:" + peer.id, title: searchTitle(peer), nameMarks: badges, height: 40, photo: 30, inset: 10)
             .onTap { navigate.savedChat(peer.id) }
         Spacer()
-        Separator().padding(leading: (mark.leftMark ?? "") == "" ? 50 : 68)
+        Separator().padding(leading: badges?.left.width > 0 ? 68 : 50)
     }.frame(height: 40).fillWidth()
 }
 

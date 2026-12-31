@@ -1,0 +1,5 @@
+test "a recommended bot reads its verification and status from the peer record" {
+    set(apps: [["id": "42", "avatar": "peer:42", "title": "Lab", "nameMarks": ["verificationIconId": "70", "emojiStatusId": "81"]]])
+    expect(element("42.verification.frames").exists && element("42.status.frames").exists)
+    expect(element("42.verification.frames").frame.x < element("42.status.frames").frame.x)
+}

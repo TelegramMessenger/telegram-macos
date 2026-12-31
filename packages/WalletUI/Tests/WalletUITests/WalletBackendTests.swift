@@ -305,7 +305,7 @@ final class WalletBackendTests: WalletUITestCase {
             let user = TelegramUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(5)), accessHash: nil, firstName: "Erin", lastName: nil, username: "erin", phone: nil, photo: [], botInfo: nil, restrictionInfo: nil,
                                     flags: flags, emojiStatus: index == 4 ? PeerEmojiStatus(content: .emoji(fileId: 9), expirationDate: nil) : nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: index == 5 ? 3 : nil)
             guard case let .record(record) = WalletLookup.record(EnginePeer(user), "EQ") else { return XCTFail("no record") }
-            XCTAssertEqual(["scam", "fake", "verified", "premium", "emojiStatus", "verificationIcon"].map { record[$0] }, (0 ..< 6).map { .bool($0 == index) })
+            XCTAssertEqual(["isScam", "isFake", "isVerified", "isPremium", "hasEmojiStatus", "hasVerificationIcon"].map { record[$0] }, (0 ..< 6).map { .bool($0 == index) })
         }
     }
 
