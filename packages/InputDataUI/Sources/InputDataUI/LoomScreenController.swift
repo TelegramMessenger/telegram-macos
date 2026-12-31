@@ -904,11 +904,11 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         return slots
     }
     private static let pagesOnLoomView: Set<String> = [
-        "alerts.lockdown_confirm", "audio.playerbar", "audio.profileplayer", "avatar.editimage", "call.peer", "calls.groupinvitelink", "calls.navigationbar", "calls.recent",
+        "alerts.lockdown_confirm", "audio.playerbar", "avatar.editimage", "call.peer", "calls.groupinvitelink", "calls.navigationbar", "calls.recent",
         "channel.eventlog", "chat.dice.stake", "chat.input.actionchips", "chat.input.recording.overlay", "chat.inputcontext", "chat.media.preview",
         "chat.richtext.mediacontrols", "chat.screen", "chat.settings.preview", "chat.view_once", "chat.wallet.transfer.presentation",
         "chatlist.folders", "chatlist.list", "chatlist.search", "compose.createbot", "entertainment.emojies",
-        "entertainment.gifs", "entertainment.panel", "entertainment.sidebar", "entertainment.stickers", "forum.topic", "gallery.caption", "gallery.video", "instantPage.article", "instantPage.instantView", "location.picker",
+        "entertainment.gifs", "entertainment.panel", "entertainment.sidebar", "entertainment.stickers", "forum.topic", "gallery.caption", "gallery.video", "instantPage.article", "instantPage.instantView",
         "media.image_canvas", "media.preview_album", "media.preview_sender", "media.video_crop", "media.video_editor", "monetization.fragment_ads_info", "news.home", "news.reader",
         "peermedia.polls", "peermedia.savedmessages",
         "plugin.details", "plugin.settings", "qr.studio", "recovery.window",
