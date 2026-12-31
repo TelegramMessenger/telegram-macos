@@ -4,6 +4,7 @@ import InputDataUI
 import LoomCore
 import TelegramCore
 import TelegramTheme
+import TelegramUtils
 import LoomUI
 import NewsRules
 import PlatformServices; import FoundationUtils
@@ -107,8 +108,7 @@ final class NewsFeedRows {
     private var refreshes = 0
     private var releaseAt: Double?
     private var scrollObserver: Int?
-    private var reactionIconNames: [MessageReaction.Reaction: String] = [:]
-    private var reactionIconFiles: ObjectIdentifier?
+    private var reactionFrames: [MessageReaction.Reaction: EmojiFrameRegistration] = [:]
     private let slots = NSHashTable<NewsPostSlotControl>.weakObjects()
     private let lock = NSLock()
     private lazy var landingTimer = NewsDeadlineTimer { [weak self] in self?.checkLandings() }
@@ -138,9 +138,6 @@ final class NewsFeedRows {
             if let id = scrollObserver { oldValue?.removeScrollObserver(id) }
             scrollObserver = nil
             attachScrollObserver()
-            if let view, let files = LoomScreenController.owner(of: view)?.stickerFiles {
-                NewsReactionAccessCache.iconFiles.values.forEach { _ = files.register($0) }
-            }
         }
     }
 
@@ -758,21 +755,14 @@ final class NewsFeedRows {
     }
 
     private func reactionIcons(_ item: NewsPostRowItem) -> [String: String] {
-        guard let chips = item.expandedLayout?.reactions?.chips, let view, let files = LoomScreenController.owner(of: view)?.stickerFiles else { return [:] }
-        let filesId = ObjectIdentifier(files)
-        if reactionIconFiles != filesId {
-            reactionIconFiles = filesId
-            reactionIconNames.removeAll()
-        }
         var icons: [String: String] = [:]
-        for chip in chips {
-            if let name = reactionIconNames[chip.reaction] {
-                icons[chip.id] = name
-            } else if let file = reactionAccess.iconFile(chip.reaction, message: item.post.message, engine: item.context.engine) {
-                let name = files.register(file) + ":still"
-                reactionIconNames[chip.reaction] = name
-                icons[chip.id] = name
+        for chip in item.expandedLayout?.reactions?.chips ?? [] {
+            if reactionFrames[chip.reaction] == nil {
+                let file = reactionAccess.iconFile(chip.reaction, message: item.post.message, engine: item.context.engine)
+                if case let .custom(fileId) = chip.reaction { reactionFrames[chip.reaction] = EmojiFrames.register(fileId: fileId, file: file, context: item.context) }
+                else if let file { reactionFrames[chip.reaction] = EmojiFrames.register(file: file, context: item.context) }
             }
+            icons[chip.id] = reactionFrames[chip.reaction]?.source(mode: "still:tint")
         }
         return icons
     }
@@ -1122,7 +1112,7 @@ final class NewsFeedRows {
         { [weak self] element, changed in
             guard let self else { return nil }
             let source = element.style.image
-            if source.hasPrefix("peerStatus:") || source.hasPrefix("emoji:") || source.hasPrefix(LoomStickerFiles.prefix) {
+            if source.hasPrefix("peerStatus:") || source.hasPrefix("emoji:") {
                 return self.accountMedia?(element, changed).map(NewsFollowingControl.init)
             }
             guard let content = self.slotContent(source), let makeView = content.makeView else { return nil }
