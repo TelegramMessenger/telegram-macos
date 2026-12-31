@@ -1,6 +1,5 @@
 import Foundation
 import LoomApp; import LoomCore
-import LoomUI
 import SwiftSignalKit
 import TelegramTheme
 
@@ -29,18 +28,11 @@ extension EditImageCanvasBadgeAppearance {
 }
 
 final class EditImageCanvasBadgePlan {
-    private struct Artwork {
-        let ink: LoomContextInk
-        let state: [String: Value]
-        let icon: LoomPixelImage?
-    }
-
     private static let recent = Atomic<[(key: [Value], plan: EditImageCanvasBadgePlan)]>(value: [])
     let size: CGSize
     let radius: CGFloat
     let unit: CGFloat
     private let plan: LoomRecord
-    private let artwork = Atomic<Artwork?>(value: nil)
 
     private static var document: Document {
         guard let document = LoomArtwork.document("imagecanvas.badge", bundle: .module) else { preconditionFailure("Missing badge document") }
@@ -72,10 +64,6 @@ final class EditImageCanvasBadgePlan {
         let state: [String: Value] = ["plan": .record(plan), "style": .string(String(describing: appearance.style)), "image": .string(icon == nil ? "" : "icon"),
             "ink": .string("#" + appearance.color.hexString), "alpha": .double(appearance.color.alpha), "lightness": .double(appearance.color.lightness),
             "box": [.double(box.width), .double(box.height)]]
-        if let known = artwork.with({ $0 }), known.state == state, known.icon === icon { return known.ink.renderedImage(scale: scale, colorSpace: colorSpace) }
-        let ink = LoomContextInk(document: Self.document, trust: .app)
-        ink.prepare(state: state, size: box, theme: .light, images: icon.map { ["icon": $0] } ?? [:])
-        _ = artwork.swap(Artwork(ink: ink, state: state, icon: icon))
-        return ink.renderedImage(scale: scale, colorSpace: colorSpace)
+        return LoomArtwork.drawing("imagecanvas.badge", bundle: .module, state: state, size: box, images: icon.map { ["icon": $0] } ?? [:], scale: scale, space: colorSpace)
     }
 }
