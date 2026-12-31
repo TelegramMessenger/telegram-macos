@@ -79,7 +79,7 @@ func boxSide(side, full) = side > 0 ? side : full
 func burstStickerSource(key) = key == "" ? "" : "frames:" + key + ":loop:tint"
 
 component BurstCopy(copy, unit, side, direction, duration, key) {
-    Media(burstStickerSource(key)).color(.accent)
+    TintedMedia(name: burstStickerSource(key), ink: .accent)
         .frame(width: side, height: side)
         .opacity(patternReady ? 0 : 1)
         .keyframes(

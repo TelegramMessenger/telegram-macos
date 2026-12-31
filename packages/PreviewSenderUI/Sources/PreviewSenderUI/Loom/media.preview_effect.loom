@@ -9,7 +9,6 @@ state flight = nil
 state target = nil
 state flying = false
 state artwork = false
-state hasArtwork = false
 let duration = 0.2
 let effectSide = 200
 let samples = map(range(10), i => i / 9)
@@ -32,12 +31,17 @@ on play(fromX, fromY, x, y, width, height, withArtwork) {
         emit("landed")
         emit("finished")
     } else {
-        hasArtwork = withArtwork
+        artwork = withArtwork
         if stickerKey == "" {
             land()
         } else {
             flight = path(fromX, fromY, x, y, width, height)
-            debounce("expiry", 6) { if flight != nil && !flying { land() } }
+        }
+        if artwork || flight != nil {
+            debounce("expiry", 6) {
+                if flight != nil && !flying { land() }
+                finishArtwork()
+            }
         }
     }
 }
@@ -46,17 +50,7 @@ func land() {
     flight = nil
     flying = false
     emit("landed")
-    if !hasArtwork {
-        emit("finished")
-        return
-    }
-    artwork = true
-    debounce("expiry", 6) {
-        if artwork {
-            artwork = false
-            emit("finished")
-        }
-    }
+    if !artwork { emit("finished") }
 }
 
 on flightFrame(event) {
@@ -69,12 +63,14 @@ on flightFrame(event) {
     }
 }
 
-on artworkEnded() {
+func finishArtwork() {
     if artwork {
         artwork = false
-        emit("finished")
+        if flight == nil { emit("finished") }
     }
 }
+
+on artworkEnded() { finishArtwork() }
 
 ZStack(alignment: .topLeading) {
     if flight != nil {
