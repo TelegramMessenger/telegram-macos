@@ -48,7 +48,7 @@ test "a covered page survives until removed, transient pages close" {
     expectEvent("dismiss", count: 1)
 }
 test "a page backs its header, other hosts stay clear" {
-    expect(backing() == "background")
+    expect(backing() == "listBackground")
     set(kind: "tab")
     expect(backing() == "clear")
     set(kind: "widget")
