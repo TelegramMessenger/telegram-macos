@@ -29,7 +29,6 @@ public struct DesktopMediaState {
 }
 
 public final class DesktopMediaControls<Snapshot>: PlatformMediaControls {
-    public typealias Schedule = (_ delay: TimeInterval, _ action: @escaping () -> Void) -> PlatformObservation
     public typealias Shown = (snapshot: Snapshot, position: DesktopMediaPosition)
 
     public enum Action {
@@ -38,26 +37,22 @@ public final class DesktopMediaControls<Snapshot>: PlatformMediaControls {
     }
 
     private let now: () -> Double
-    private let schedule: Schedule?
     private let plan: (DesktopMediaState, Shown?) -> Action?
-    private let refreshDeadline: ((Snapshot, DesktopMediaPosition) -> Double?)?
     private let clearOutput: () -> Void
     private let handlers = PlatformMediaCommandHandlers()
     private let lock = NSLock()
     private var item: PlatformNowPlaying?, shown: Shown?, observation: PlatformObservation?
-    private var publishedAt = 0.0, track = 0, rate = 1.0, generation = 0, refreshID = 0
+    private var publishedAt = 0.0, track = 0, rate = 1.0, generation = 0
     private var available: PlatformMediaCommands = []
     private var isPresent = true, isApplying = false, needsSync = false
-    private var pendingGeneration: Int?, refresh: PlatformObservation?, nextRefresh: Double?
+    private var pendingGeneration: Int?
 
-    public init(now: @escaping () -> Double, schedule: Schedule? = nil, plan: @escaping (DesktopMediaState, Shown?) -> Action?,
-                refreshDeadline: ((Snapshot, DesktopMediaPosition) -> Double?)? = nil, clear: @escaping () -> Void) {
-        (self.now, self.schedule, self.plan, self.refreshDeadline, self.clearOutput) = (now, schedule, plan, refreshDeadline, clear)
+    public init(now: @escaping () -> Double, plan: @escaping (DesktopMediaState, Shown?) -> Action?, clear: @escaping () -> Void) {
+        (self.now, self.plan, self.clearOutput) = (now, plan, clear)
     }
 
     deinit {
         observation?.cancel()
-        refresh?.cancel()
         if pendingGeneration != nil || shown != nil { clearOutput() }
     }
 
@@ -133,15 +128,7 @@ public final class DesktopMediaControls<Snapshot>: PlatformMediaControls {
             }
         }
         isApplying = false
-        let deadline = shown.flatMap { refreshDeadline?($0.snapshot, $0.position) }
-        guard nextRefresh != deadline else { lock.unlock(); return }
-        let previous = refresh
-        refresh = nil; refreshID &+= 1; let id = refreshID; nextRefresh = deadline
         lock.unlock()
-        previous?.cancel()
-        guard let deadline, let schedule else { return }
-        let next = schedule(max(0.1, deadline - now())) { [weak self] in self?.fired(id) }
-        if lock.withLock({ guard refreshID == id else { return true }; refresh = next; return false }) { next.cancel() }
     }
 
     private func finishExport(_ attempt: Int, _ exported: Shown, accepted: Bool) {
@@ -151,15 +138,6 @@ public final class DesktopMediaControls<Snapshot>: PlatformMediaControls {
             return accepted
         }
         if shouldSync { sync() }
-    }
-
-    private func fired(_ id: Int) {
-        guard let completed = lock.withLock({ () -> PlatformObservation?? in
-            guard refreshID == id else { return nil }
-            defer { refresh = nil; nextRefresh = nil; refreshID &+= 1 }
-            return .some(refresh)
-        }) else { return }
-        withExtendedLifetime(completed) { sync() }
     }
 
     private static func isNewTrack(_ next: PlatformNowPlaying, from previous: PlatformNowPlaying?) -> Bool {

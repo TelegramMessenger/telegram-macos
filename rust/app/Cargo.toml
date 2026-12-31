@@ -95,6 +95,7 @@ telegram-message-search = { path = "../message-search" }
 telegram-text-runs = { path = "../text-runs" }
 telegram-emoji-glyphs = { path = "../emoji-glyphs" }
 telegram-canvas-strokes = { path = "../canvas-strokes" }
+telegram-canvas-editing = { path = "../canvas-editing" }
 telegram-model-wireframe = { path = "../model-wireframe" }
 telegram-agent-markup = { path = "../agent-markup" }
 telegram-quote-slices = { path = "../quote-slices" }

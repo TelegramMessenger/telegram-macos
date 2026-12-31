@@ -19,6 +19,6 @@ extension WindowsWorkspace {
         guard !url.hasDirectoryPath, !url.absoluteString.contains("%00"),
               let path = WindowsFilePath.windowsPath(from: url),
               path.count > 3, WindowsFilePath.isLocalItem(path) else { return nil }
-        return WindowsFilePath.fileURL(from: path, isDirectory: false)?.absoluteString
+        return WindowsFilePath.fileURL(from: path)?.absoluteString
     }
 }

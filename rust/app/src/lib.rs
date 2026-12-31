@@ -101,6 +101,7 @@ mod linux_mime;
 mod xkb_rules;
 mod widget_transport;
 mod canvas_strokes;
+mod canvas_session;
 mod currency_format;
 mod duck_wire;
 mod emoji_glyphs;

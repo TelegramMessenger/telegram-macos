@@ -137,6 +137,16 @@ final class WindowsWorkspaceTests: XCTestCase {
         XCTAssertTrue(shell.files.isEmpty)
     }
 
+    func testRunningProgramsAndIconsComeFromTheBaseWorkspace() {
+        let base = NamedBaseWorkspace(), workspace = WindowsWorkspace(shell: shell, base: base)
+        XCTAssertTrue(workspace.runningApplication(processIdentifier: 42) === base.app)
+        XCTAssertTrue(workspace.frontmostApplication === base.app)
+        _ = workspace.iconImage(forFile: "file", pixelSize: CGSize(width: 24, height: 20))
+        _ = workspace.iconImage(forFileExtension: ".TXT", pixelSize: CGSize(width: 24, height: 20))
+        XCTAssertEqual(base.lookups, [42, nil])
+        XCTAssertEqual(base.iconRequests, ["file", ".TXT"])
+    }
+
     func testDownloadedFilesWithoutAMarkGoToTheBaseWorkspace() {
         let file = URL(fileURLWithPath: "/tmp/report #1.pdf")
         WindowsWorkspace(shell: shell, base: base, downloadMark: nil).markDownloaded(file)
@@ -157,6 +167,27 @@ final class WindowsWorkspaceTests: XCTestCase {
         let withoutEvents = WindowsWorkspace(shell: shell, events: nil, base: base, deliver: { $0() })
         _ = withoutEvents.observe(.didWake) {}
         XCTAssertEqual(base.observedEvents, [.didWake])
+    }
+}
+
+private final class NamedBaseWorkspace: FakeBaseWorkspace {
+    final class Application: PlatformRunningApplication {
+        let localizedName: String? = "base", bundleIdentifier: String? = "base"
+        let isCurrent = false, isTerminated = false, canActivate = false
+        func activate() {}
+    }
+
+    let app = Application()
+    var lookups: [Int32?] = []
+
+    override func runningApplication(processIdentifier: Int32) -> PlatformRunningApplication? {
+        lookups.append(processIdentifier)
+        return app
+    }
+
+    override var frontmostApplication: PlatformRunningApplication? {
+        lookups.append(nil)
+        return app
     }
 }
 

@@ -713,7 +713,7 @@ final class StoryCreationSession: LoomPageBackend {
     private var blurGuideSize = CGSize(width: 1, height: 1)
     private var blurGuideTransform = CGAffineTransform.identity
     private lazy var gestures = (try? LoomScreenSource.bundled(id: "stories.creation.scroll", bundle: .module).bundledDocument()).map {
-        let runtime = LoomRule(document: $0, trust: .app)
+        let runtime = Rules(document: $0, trust: .app)
         runtime.onEmit = { [weak self] in self?.receive($0, $1) }
         return runtime
     }

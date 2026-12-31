@@ -65,27 +65,6 @@ public struct PlatformWindowInfo: Equatable {
         lhs.processIdentifier == rhs.processIdentifier && lhs.layer == rhs.layer && lhs.ownerName == rhs.ownerName
             && lhs.title == rhs.title && NSEqualRects(lhs.frame.normalized, rhs.frame.normalized)
     }
-
-    public static func matches(handle: UInt, number: Int) -> Bool {
-        number > 0 && handle == UInt(number)
-    }
-
-    package static func lookup<Details>(number: Int, read: (UInt) -> Details?, handle: (Details) -> UInt, info: (Details) -> PlatformWindowInfo?) -> PlatformWindowInfo? {
-        guard let details = number > 0 ? read(UInt(number)) : nil, matches(handle: handle(details), number: number) else { return nil }
-        return info(details)
-    }
-
-    public static func make(processIdentifier: Int32, isTopLevel: Bool, isVisible: Bool, isObscured: Bool,
-                            isMinimized: Bool, isFloating: Bool, boundsEmpty: Bool,
-                            ownerName: String?, title: String?, frame: CGRect?) -> PlatformWindowInfo? {
-        guard processIdentifier > 0, isTopLevel, isVisible, !isObscured, !isMinimized, !boundsEmpty, let frame else { return nil }
-        return PlatformWindowInfo(processIdentifier: processIdentifier, layer: isFloating ? 3 : 0,
-                                  ownerName: nonEmpty(ownerName), title: nonEmpty(title), frame: frame)
-    }
-
-    private static func nonEmpty(_ value: String?) -> String? {
-        value.flatMap { $0.isEmpty ? nil : $0 }
-    }
 }
 
 public protocol PlatformWindowInspecting: AnyObject {
