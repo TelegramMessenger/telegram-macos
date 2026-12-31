@@ -9,6 +9,7 @@ import Strings
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramUtils
 import ThemeSettings
 
 public typealias AppDataSignal = Signal<LoomAppDataUpdate, NoError>
@@ -554,9 +555,12 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                     ]), native: LoomAppDataNatives(items: [nativeFiles, bindWallpapers]))
                 })
             }
-        case .inlineEmoji(let inputFileId):
+        case let .inlineEmoji(inputFileId, defaultStatusOnly):
             guard let id = Int64(inputFileId) else { return .single(.emptyUpdate) }
-            return engine.stickers.resolveInlineStickers(fileIds: [id]) |> map { files in LoomAppDataUpdate(files[id].map { .string(String($0.fileId.id)) } ?? .null) }
+            return engine.stickers.resolveInlineStickers(fileIds: [id]) |> map { files in
+                guard let file = files[id], defaultStatusOnly != true || isDefaultStatusesPackId(file.emojiReference) else { return .emptyUpdate }
+                return LoomAppDataUpdate(.string(String(file.fileId.id)))
+            }
         case .statusEmoji, .topicEmoji:
             let reference: StickerPackReference = read == .topicEmoji ? .iconTopicEmoji : .iconStatusEmoji
             return stickerPackContents(reference, engine: engine) |> map { pack in LoomAppDataUpdate(.list((pack?.items ?? []).map { .string(String($0.file._parse().fileId.id)) })) }

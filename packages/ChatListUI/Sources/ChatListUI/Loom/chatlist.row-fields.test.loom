@@ -10,7 +10,8 @@ test "only eligible statuses carry the frame key and selection leaves topic fram
 test "a chat shows the mark of its account" {
     expect(statusBadge(["isScam": true, "isFake": true, "isPremium": true], false, false).icon == "icon.peerScam")
     expect(statusBadge(["isFake": true, "emojiStatusId": "5"], false, false).icon == "icon.peerFake")
-    expect(statusBadge(["isPremium": true], false, false).icon == "icon.statusPremium")
+    expect(statusBadge(["isPremium": true], false, false).icon == "icon.peerPremium")
+    expect(statusBadge(["isPremium": true], true, false).icon == "icon.peerPremiumActive")
     expect(statusBadge(["isVerified": true, "emojiStatusId": "5"], true, false).icon == "icon.peerVerifiedActive")
     expect(statusBadge(["emojiStatusId": "5", "emojiStatusGiftColor": 1122867], true, true).gift == "listSelectionText")
     expect(statusBadge(nil, false, false) == nil)

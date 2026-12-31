@@ -1,5 +1,6 @@
 import ui
 import app
+import stickers
 import "./peer.info.card.loom"
 
 meta analytics = "peer_info"
@@ -12,6 +13,7 @@ state pressedValue = nil
 state phoneVisible = false
 state appLocale = nil from app.locale()
 state data = ["rows": [], "width": 0, "resizeDuration": 0]
+state defaultChannelStatus = nil from stickers.inlineEmoji(personalChannelStatusFile(data.rows), true)
 state rowPending = nil
 
 on togglePhone() { phoneVisible = !phoneVisible }
@@ -28,5 +30,5 @@ on rowPress(index, kind, card) {
 
 VStack(spacing: 0, justify: .start) {
     let rows = infoRows([...data, "language": appLocale.language])
-    InfoCardRows(pressedValue: $pressedValue, data: [...data, "phoneVisible": phoneVisible, "reduceStatusMotion": env.reduceMotion], rows: rows, agentIcons: agentIcons, pending: rowPending)
+    InfoCardRows(pressedValue: $pressedValue, data: [...data, "phoneVisible": phoneVisible, "reduceStatusMotion": env.reduceMotion, "defaultChannelStatus": defaultChannelStatus], rows: rows, agentIcons: agentIcons, pending: rowPending)
 }.fillWidth()

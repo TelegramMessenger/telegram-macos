@@ -4,6 +4,7 @@ import removals from "telegram:removals"
 import ui
 import app
 import peers
+import stickers
 import "./peer.info.media-labels.loom"
 import navigate
 import motion
@@ -141,6 +142,9 @@ state pinnedSubtitleJob = nil
 state headerIdentityMemory = identityMemory
 state headerIdentityPlaced = nil
 state headerIdentitySource = nil
+state defaultLeftStatus = nil from stickers.inlineEmoji(profileIdentityStatusFile(headerIdentitySource.facts, true), true)
+state defaultRightStatus = nil from stickers.inlineEmoji(profileIdentityStatusFile(headerIdentitySource.facts, false), true)
+state defaultChannelStatus = nil from stickers.inlineEmoji(pageChannelStatusFile(rows), true)
 state reduceMotion = false from motion.reduced()
 state firstName = ""
 state lastName = ""
@@ -206,7 +210,7 @@ func editCardAccessibility(edit) {
 }
 
 func channelAccessibility(row) {
-    let parts = filter([personalChannelBadge(row, true).label, row.spoken ?? "", trim(row.timestamp ?? "")], part => part != "")
+    let parts = filter([personalChannelBadge(row, true, nil).label, row.spoken ?? "", trim(row.timestamp ?? "")], part => part != "")
     return ["label": row.name, "role": "button", "value": count(parts) == 0 ? nil : join(parts, ", ")]
 }
 
@@ -880,6 +884,10 @@ on headerRun(index, id) {
     }
 }
 
+func profileIdentityStatusFile(f, left) = (f.accent ?? "") == "" ? "" : identityPeerBadge(f, left, true).file ?? ""
+
+func pageChannelStatusFile(rows) = first(map(rows, row => personalChannelStatusFile(row.card.rows ?? [])), id => id != "") ?? ""
+
 func headerIdentityBadges(f, reduced) {
     let slots = identityBadgeSlots(f)
     let right = f.emojiLayer ?? (slots.right && f.control != nil ? [...f.control, "art": identityPeerBadge(f, false, reduced)] : nil)
@@ -960,7 +968,7 @@ component InfoCard(row, colored) {
         VStack(spacing: 0, justify: .start) {
             let animation = card.resizeAnimation
             let data = animation.requested ? [...card, "resizeDuration": animation.duration] : card
-            InfoCardRows(pressedValue: $pressedValue, data: [...data, "phoneVisible": phoneVisible, "reduceStatusMotion": reduceMotion || env.reduceMotion], rows: rows, agentIcons: agentIcons, pending: rowPending)
+            InfoCardRows(pressedValue: $pressedValue, data: [...data, "phoneVisible": phoneVisible, "reduceStatusMotion": reduceMotion || env.reduceMotion, "defaultChannelStatus": defaultChannelStatus], rows: rows, agentIcons: agentIcons, pending: rowPending)
         }.frame(width: row.card.width).margin(leading: pageCardInset(row, row.card.width)).id(row.media + "/card")
     }.frame(height: height).fillWidth().id(row.media)
 }
@@ -1077,7 +1085,8 @@ ZStack(alignment: .topLeading) {
         if header != nil && (hasPinned ? pinnedHeaderIdentity != nil && pinnedHeaderVisible : inlineHeaderIdentity != nil) {
             let identity = hasPinned ? pinnedHeaderIdentity : [...inlineHeaderIdentity, "top": inlineHeaderIdentity.top - pageScroll]
             HeaderIdentity(record: identity, width: header.width, height: header.viewportH ?? header.height,
-                           visible: hasPinned || headerOverlays, scroll: pageScroll, home: header.top, anchor: hasPinned ? pinnedHeaderIdentity : inlineHeaderIdentity)
+                           visible: hasPinned || headerOverlays, scroll: pageScroll, home: header.top, anchor: hasPinned ? pinnedHeaderIdentity : inlineHeaderIdentity,
+                           defaultLeft: defaultLeftStatus, defaultRight: defaultRightStatus)
         }
     }.fillWidth().fillHeight().aboveNatives()
     if giftOrbit && header != nil {

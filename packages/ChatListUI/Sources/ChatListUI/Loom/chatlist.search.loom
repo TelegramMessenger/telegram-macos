@@ -419,7 +419,7 @@ component DialogMessageResult(row, active) {
 component ResultRow(source, active, lit) {
     let row = source.messageFacts == true ? searchMessage(source) : source
     let hasStory = (row.ring ?? "") != ""
-    let nudgesBadge = row.nameMarks == nil && row.verification == "icon.peerVerified"
+    let nudgesBadge = row.verification == "icon.peerVerified" && (row.nameMarks == nil || row.nameMarks.emojiStatusId == nil || row.nameMarks.isScam || row.nameMarks.isFake)
     let controlLabel = (row.miniApp ?? "") == "" ? (row.controlLabel ?? "") : ""
     let divider = (row.divider ?? false) && !active && !lit ? (row.kind == "topic" || (row.grossing ?? false) ? 50 : row.kind == "message" ? (row.inset ?? 70) : 56) : -1
     SearchRowSurface(active, lit, row.kind == "peer" ? 1 : 0, divider) {

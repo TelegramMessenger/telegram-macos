@@ -76,6 +76,13 @@ test "Profile status badge sizes and tint follow raw identity facts" {
     expect(identityPeerBadge(["nameMarks": ["verificationIconId": "7"], "accent": "#3390ecff"], true, false).tint == "#3390ecff")
 }
 
+test "Explicit profile tint dims only the matching default status file" {
+    expect(identityBadgeTint(identityPeerBadge(["nameMarks": ["emojiStatusId": "8"], "accent": "#3390ecff"], false, false), "8").opacity == 0.4)
+    expect(identityBadgeTint(identityPeerBadge(["nameMarks": ["verificationIconId": "7"], "accent": "#3390ecff"], true, false), "7").opacity == 0.4)
+    expect(identityBadgeTint(identityPeerBadge(["nameMarks": ["emojiStatusId": "8"], "accent": "#3390ecff"], false, false), "7").opacity == 1)
+    expect((identityBadgeTint(identityPeerBadge(["nameMarks": ["emojiStatusId": "8"]], false, false), "8").opacity ?? 1) == 1)
+}
+
 test "Accessibility labels match the status presentation" {
     expect(identityLabel([...["accent": "#3390ecff", "profileLayout": true], "scam": true, "verified": true], false) == "Scam")
     expect(identityLabel([...["accent": "#3390ecff", "profileLayout": true], "verificationIcon": true, "emoji": true], true) == "Verified")

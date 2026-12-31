@@ -112,7 +112,14 @@ func sender(chat, tokens, rtl) = !senderShown(chat, tokens) ? []
 func iconWidth(name) = (imageSize(name) ?? [0, 0])[0]
 
 func statusBadge(peer, selected, reduced) = peer == nil || (peer.topic == true && peer.hasEmojiStatus && !peer.isScam && !peer.isFake) ? nil
-    : nameMark.nameBadge(peer, false, false, true, selected, reduced || peer.liteEmoji == true)
+    : rowNameBadge(peer, selected, reduced)
+
+func rowNameBadge(peer, selected, reduced) {
+    let badge = nameMark.nameBadge(peer, false, false, true, selected, reduced || peer.liteEmoji == true)
+    let icon = nameMark.badge(peer)
+    return badge.source != "" || badge.width == 0 ? badge
+        : [...badge, "icon": icon + (selected ? "Active" : ""), "stockIcon": icon, "premium": false, "gift": nil]
+}
 
 func topicSource(chat, active) = startsWith(chat.topicIcon, ":") ? "chatlist-topic:" + (active ? "1" : "0") + chat.topicIcon : chat.topicIcon
 
@@ -120,7 +127,8 @@ func delivery(chat) = chat.closed ? "" : chat.dateContext != nil && chat.dateCon
     : chat.failed == true ? "icon.chatListFailed" : chat.sending == true ? "icon.chatListSending"
     : chat.outgoingRead == nil ? "" : chat.outgoingRead ? "icon.chatListRead" : "icon.chatListSent"
 
-func statusReserve(chat, badge) = (chat.statusReserve ?? 0) - (badge.width > 0 ? badge.width + 3 : 0)
+func statusReserve(chat, badge) = (chat.statusReserve ?? 0) - (badge.stockIcon == "icon.peerPremium" ? 19
+    : badge.stockIcon != nil ? iconWidth(badge.stockIcon) + 3 : badge.width > 0 ? badge.width + 3 : 0)
 
 func deliveryReserve(chat, state) {
     return (chat.closedTopic == true ? 10 : 0)

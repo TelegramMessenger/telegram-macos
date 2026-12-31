@@ -3629,7 +3629,8 @@ component PeerNameBadge(badge, images = nil, id = "", rate = 0) {
                 }
             }
         }
-    }.frame(width: badge.width, height: badge.height).layoutDirection(.leftToRight)
+    }.frame(width: badge.stockIcon == nil ? badge.width : nil, height: badge.stockIcon == nil ? badge.height : nil)
+        .opacity(badge.opacity ?? 1).layoutDirection(.leftToRight)
         .accessibility(badge.label, role: badge.label == "" ? "none" : "image")
 }
 component ActionButton(title = "", width = 0, height = 0, inset = 0, labelWidth = 0, labelHeight = 0, enabled = true, loading = false, ink = "accentText", image = "", next = false, variant = "primary") {

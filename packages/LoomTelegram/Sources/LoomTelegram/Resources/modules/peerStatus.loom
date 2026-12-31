@@ -57,10 +57,15 @@ func nameBadge(peer, left, big, twice, selected, still) {
     let source = file == nil ? "" : "frames:status." + file + ":" + mode + ":tint"
     return ["width": width, "height": height,
         "icon": icon, "premium": p.badge == "premium", "tint": selected ? "listSelectionText" : "accent",
-        "source": source, "frameId": "\(source)@\(width)x\(height)",
+        "source": source, "file": file, "frameId": "\(source)@\(width)x\(height)", "tintedOpacity": p.tintedOpacity,
         "gift": p.stars && peer.emojiStatusGiftColor != nil ? (selected ? "listSelectionText" : "#" + padStart(hex(peer.emojiStatusGiftColor % 16777216), 6, "0")) : nil,
         "playing": !still, "overlap": p.emojiOverlap, "starsSide": p.starsSide, "starsOffset": (p.starsArea - p.starsSide) / 2,
         "label": spoken(p.label)]
+}
+
+func tintedBadge(badge, defaultStatus) {
+    let opacity = badge.file == nil ? badge.tintedOpacity : badge.file == defaultStatus ? 0.4 : 1
+    return [...badge, "opacity": opacity]
 }
 
 func nameBadgeImages(badge, shown) = badge.source == "" ? []

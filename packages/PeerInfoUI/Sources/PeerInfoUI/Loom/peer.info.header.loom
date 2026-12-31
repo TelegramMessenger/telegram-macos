@@ -326,10 +326,10 @@ component HeaderIdentityText(t, x, y, id, selectable, alpha = 1, scale = 1, movi
         .selectable(selectable).opacity(alpha).accessibility(t.text).id(id)
 }
 
-component HeaderBadge(id, badge, x, y, w, h, scale, moving = false) {
+component HeaderBadge(id, badge, x, y, w, h, scale, moving = false, defaultStatus = nil) {
     ZStack(alignment: .topLeading) {
         if badge.art != nil {
-            PeerNameBadge(badge: badge.art, id: "peerHeader:identity:status:" + id)
+            PeerNameBadge(badge: identityBadgeTint(badge.art, defaultStatus), id: "peerHeader:identity:status:" + id)
                 .frame(width: w, height: h).anchor(.topLeading).scale(scale)
         } else {
             Media(badge.media).frame(width: w, height: h).anchor(.topLeading).scale(scale)
@@ -458,7 +458,7 @@ func headerSubtitleFadeSince(fade, previous) {
 func headerTitleAlignment(alignment, titleX) = alignment.inset == nil || titleX == nil ? alignment
     : [...alignment, "inset": max(alignment.inset, titleX)]
 
-component HeaderIdentity(record, width, height, visible = true, scroll = 0, home = 0, anchor = nil) {
+component HeaderIdentity(record, width, height, visible = true, scroll = 0, home = 0, anchor = nil, defaultLeft = nil, defaultRight = nil) {
     let d = record
     ProfileIdentityAlignment {
         slot align(skin) {
@@ -467,7 +467,7 @@ component HeaderIdentity(record, width, height, visible = true, scroll = 0, home
             let path = anchor == nil ? nil : headerIdentityPath(anchor, leading, headerIdentityGeometryAligned(anchor, leading), home)
             ZStack(alignment: .topLeading) {
                 if d.leftW > 0 && d.left != nil {
-                    HeaderBadge(id: "left", badge: d.left, x: g.leftX, y: g.leftY, w: d.leftW, h: d.leftH, scale: g.badgeScale, moving: g.moving)
+                    HeaderBadge(id: "left", badge: d.left, x: g.leftX, y: g.leftY, w: d.leftW, h: d.leftH, scale: g.badgeScale, moving: g.moving, defaultStatus: defaultLeft)
                         .scrollPath(offset: scroll, at: path.at, x: path.leftX, y: path.leftY, scale: path.badgeScale)
                 }
                 if d.name != nil {
@@ -490,10 +490,10 @@ component HeaderIdentity(record, width, height, visible = true, scroll = 0, home
                         }
                     } else if d.right != nil {
                         if d.right.route != nil {
-                            HeaderBadge(id: "right", badge: d.right, x: g.rightX, y: g.rightY, w: d.rightW, h: d.rightH, scale: g.badgeScale, moving: g.moving).scrollPath(offset: scroll, at: path.at, x: path.rightX, y: path.rightY, scale: path.badgeScale)
+                            HeaderBadge(id: "right", badge: d.right, x: g.rightX, y: g.rightY, w: d.rightW, h: d.rightH, scale: g.badgeScale, moving: g.moving, defaultStatus: defaultRight).scrollPath(offset: scroll, at: path.at, x: path.rightX, y: path.rightY, scale: path.badgeScale)
                                 .pressScale(1.03).onTap { if d.right.route == "badgeTooltip" { ui.tooltip("peerHeader:identity:right", d.right.tooltip, ["link": "identityBadgeLink"]) } else if d.right.route != "" { ui.publish(["identity", d.right.route]) } }
                         } else {
-                            HeaderBadge(id: "right", badge: d.right, x: g.rightX, y: g.rightY, w: d.rightW, h: d.rightH, scale: g.badgeScale, moving: g.moving).scrollPath(offset: scroll, at: path.at, x: path.rightX, y: path.rightY, scale: path.badgeScale)
+                            HeaderBadge(id: "right", badge: d.right, x: g.rightX, y: g.rightY, w: d.rightW, h: d.rightH, scale: g.badgeScale, moving: g.moving, defaultStatus: defaultRight).scrollPath(offset: scroll, at: path.at, x: path.rightX, y: path.rightY, scale: path.badgeScale)
                         }
                     }
                 }

@@ -68,8 +68,10 @@ func identityBadgeSize(peer, left) {
 
 func identityPeerBadge(f, left, reduced) {
     let badge = nameMark.nameBadge(f.nameMarks, left, true, false, false, reduced || f.liteEmoji == true)
-    return [...badge, "tint": f.accent ?? badge.tint]
+    return [...badge, "tint": f.accent ?? badge.tint, "customTint": (f.accent ?? "") != ""]
 }
+
+func identityBadgeTint(art, defaultStatus) = art.customTint ? nameMark.tintedBadge(art, defaultStatus) : art
 
 func identityBadgeRoute(f) = f == nil || f.peer != true || f.state != true || f.scam || f.fake ? nil
     : f.giftSlug != nil ? "badgeNft" : f.emoji ? "badgePremium" : f.premiumBlocked ? "" : "badgeTooltip"
