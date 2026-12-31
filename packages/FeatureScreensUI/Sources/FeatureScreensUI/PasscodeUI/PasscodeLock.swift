@@ -3,7 +3,6 @@ import TelegramCore
 import SwiftSignalKit
 import BuildConfig
 import InputDataUI
-import LoomUI
 import PlatformServices
 
 public final class PasscodeLock: PasscodeLockSession {
