@@ -74,9 +74,7 @@ final class PollVotersPage: LoomBoundLibrary, LoomPageBackend {
             let voters = page.peers.compactMap { voter -> Value? in
                 guard let raw = voter.peer.peer else { return nil }
                 peers.append(raw)
-                let peer = EnginePeer(raw)
-                return ["id": .peerKey(peer.id), "name": .string(raw.displayTitle), "date": .integer(voter.date), "scam": .bool(peer.isScam), "fake": .bool(peer.isFake),
-                        "verified": .bool(peer.isVerified), "premium": .bool(peer.isPremium), "emojiStatus": .bool(peer.emojiStatus != nil), "verificationIcon": .bool(peer.verificationIconFileId != nil)]
+                return .record(LoomPeerRecord.marks(raw, includeLiteMode: true).merging(["id": .peerKey(raw.id), "name": .string(raw.displayTitle), "date": .integer(voter.date)] as [String: Value]))
             }
             records[option.base64EncodedString()] = ["count": .optionalInt(page.count), "loaded": .bool(page.hasLoadedOnce), "loading": .bool(page.isLoadingMore), "canLoadMore": .bool(page.canLoadMore), "voters": .list(voters)]
         }

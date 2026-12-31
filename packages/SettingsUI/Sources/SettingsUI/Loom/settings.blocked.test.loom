@@ -152,3 +152,11 @@ test "empty picks, empty edit toggle, and open or menu on unavailable or editing
     handle("barButton", args: ["edit"])
     expect(!editing)
 }
+
+test "blocked rows use the loaded warning and verification marks" {
+    set(data: ["ids": ["42"], "loading": false, "peers": [["id": "42", "title": "Maya"]]],
+        list: [["id": "42", "title": "Maya", "nameMarks": ["isScam": true, "verificationIconId": "70"]]])
+    expect(element("42.verification.frames").exists && element("42.status.icon").exists)
+    set(list: [])
+    expect(!element("42.verification.frames").exists && !element("42.status.icon").exists)
+}

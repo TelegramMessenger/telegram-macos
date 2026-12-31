@@ -57,13 +57,14 @@ final class WiredAccount: AppContext<WiredShared>, AppAccountContext, LoomUICont
 final class OpenedScreen: LoomBoundLibrary {
     static var opened: [LoomScreenArguments] = []
     static var answer: Value?
+    static weak var screen: LoomScreenController? { didSet { answer.map { screen?.onResult?($0) } } }
 
     init?(_ arguments: LoomScreenArguments) {
         Self.opened.append(arguments)
         if Self.answer == nil { return nil }
     }
 
-    func attach(_ screen: LoomScreenController) { Self.answer.map { screen.onResult?($0) } }
+    func attach(_ screen: LoomScreenController) { Self.screen = screen }
 }
 
 final class PictureSource: LoomImageSource {
@@ -108,7 +109,7 @@ class WiringTestCase: XCTestCase {
     private(set) var toasts: [String] = [], notices = 0
     private var context: WiredAccount?
     private var platform: PlatformServicing?
-    private let presentAsk = LoomAsk.presentProvider, presentToast = LoomToast.presentProvider, compile = LoomCompilation.compile
+    private let presentAsk = LoomAsk.presentProvider, presentToast = LoomToast.presentProvider, compile = LoomCompilation.compile, makeAlert = AlertsLoomScreens.makeAlert, openLink = LinkHooks.openExternalLink
 
     override func setUp() {
         super.setUp()
@@ -139,7 +140,7 @@ class WiringTestCase: XCTestCase {
         context?.cleanup()
         (context, screens) = (nil, [])
         platform.map(Platform.install)
-        (LoomAsk.presentProvider, LoomToast.presentProvider, LoomCompilation.compile) = (presentAsk, presentToast, compile)
+        (LoomAsk.presentProvider, LoomToast.presentProvider, LoomCompilation.compile, AlertsLoomScreens.makeAlert, LinkHooks.openExternalLink) = (presentAsk, presentToast, compile, makeAlert, openLink)
         super.tearDown()
     }
 

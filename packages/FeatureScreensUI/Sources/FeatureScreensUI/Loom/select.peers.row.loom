@@ -62,7 +62,7 @@ func pickerAction(name) = name == "inviteViaLink" ? ["title": l10n("PeerSelect.I
 
 func peerSaved(item) = item.lookSaved == true && item.account == true
 
-func peerMarks(item) = peerSaved(item) ? [:] : nameMark.row(item, item.peerId)
+func peerMarks(item, reduced) = nameMark.rowBadges(peerSaved(item) ? nil : (item.nameMarks ?? item), false, reduced || item.nameMarks.liteEmoji == true, true)
 
 func peerSavedStatus(item) = item.account ? item.savedStatus : nil
 
@@ -113,20 +113,16 @@ func requirementSpans(req, includeTitle) {
 
 func botRequestButtonTitle(kind) = kind == "group" ? pickerAction("createGroup").title : kind == "channel" ? pickerAction("createChannel").title : ""
 
-component PickerPeerRow(item, clock, selectSide, picked, passLeft = false) {
+component PickerPeerRow(item, clock, selectSide, picked, passLeft = false, reduced = false) {
     let seen = pickerStatus(item, clock)
-    let mark = peerMarks(item)
+    let mark = peerMarks(item, reduced)
     PeerRow(
         id: item.peerId,
         avatar: item.avatar,
         title: peerSaved(item) ? l10n("Peer.SavedMessages") : item.title,
         status: seen.text,
         statusColor: seen.online ? "accent" : "secondary",
-        badge: mark.badge ?? "",
-        mark: mark.mark ?? "",
-        markWidth: mark.markWidth ?? 16,
-        leftMark: mark.leftMark ?? "",
-        trust: mark.trust ?? "",
+        nameMarks: mark,
         height: pickerRowHeight,
         photo: pickerRowPhoto,
         enabled: item.enabled,
@@ -137,16 +133,16 @@ component PickerPeerRow(item, clock, selectSide, picked, passLeft = false) {
     )
 }
 
-component PeerEntryRow(item, clock, selectedMap, single) {
+component PeerEntryRow(item, clock, selectedMap, single, reduced) {
     let selectSide = single ? "" : (item.selectLeft == true ? "left" : "right")
     let picked = selectedMap[item.peerId] == true
     let passLeft = item.passLeft == true
     VStack(spacing: 0) {
         if count(item.actions ?? []) == 0 {
-            PickerPeerRow(item: item, clock: clock, selectSide: selectSide, picked: picked, passLeft: passLeft)
+            PickerPeerRow(item: item, clock: clock, selectSide: selectSide, picked: picked, passLeft: passLeft, reduced: reduced)
         } else {
             HStack(spacing: 0) {
-                ZStack { PickerPeerRow(item: item, clock: clock, selectSide: selectSide, picked: picked, passLeft: passLeft) }.grow()
+                ZStack { PickerPeerRow(item: item, clock: clock, selectSide: selectSide, picked: picked, passLeft: passLeft, reduced: reduced) }.grow()
                 for a in slice(item.actions, 0, 4) key a.id {
                     HStack(spacing: 0) {
                         IconButtonFrame(image: a.icon) {
@@ -185,7 +181,7 @@ component BotRequestEmpty(item) {
     }.padding(top: 20).fillWidth().id(item.id)
 }
 
-component PickerEntryList(items, clock, selectedMap, single = false, query = "", highlighted = "") {
+component PickerEntryList(items, clock, selectedMap, single = false, query = "", highlighted = "", reduced = false) {
     let emptySize = imageSize(emptySearchIcon) ?? [0, 0]
     List(spacing: 0) {
         if count(items) == 0 && trim(query ?? "") != "" {
@@ -194,7 +190,7 @@ component PickerEntryList(items, clock, selectedMap, single = false, query = "",
         for item in items key item.id {
             if item.kind == "peer" {
                 Surface(role: item.peerId == highlighted && item.enabled ? "selection" : "plain") {
-                    PeerEntryRow(item: item, clock: clock, selectedMap: selectedMap, single: single)
+                    PeerEntryRow(item: item, clock: clock, selectedMap: selectedMap, single: single, reduced: reduced)
                 }
             } else if item.kind == "requirements" {
                 VStack(spacing: 0, alignment: .leading) {

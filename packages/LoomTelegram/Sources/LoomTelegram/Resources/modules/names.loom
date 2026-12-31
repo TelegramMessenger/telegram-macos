@@ -6,10 +6,11 @@ let plainLetters = "loaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbccccccddddddeeeeeeeeeeeeee
 
 func plainLetter(letter) {
     let at = indexOf(accentedLetters, letter)
-    return at < 0 ? letter : substring(plainLetters, at, at + 1)
+    let point = codepoints(letter)[0]
+    return at >= 0 ? substring(plainLetters, at, at + 1) : ((point >= 1611 && point <= 1618) || point == 1648 ? "" : letter)
 }
 
-func accents(text) = regexFindAll(text, "[à-ɏḁ-ỹё̀-ͯ]", 4096) ?? []
+func accents(text) = regexFindAll(text, "[à-ɏḁ-ỹё̀-ًͯ-ْٰ]", 4096) ?? []
 
 func combiningMark(letter) {
     let point = codepoints(letter)[0]
@@ -28,15 +29,16 @@ func plainAccent(letter) {
 }
 
 func plainClusters(text) {
-    let letters = regexFindAll(text, "[à-ɏḁ-ỹё][̀-ͯ]*|[a-zе][̀-ͯ]+|й", 4096) ?? []
+    let letters = regexFindAll(text, "[à-ɏḁ-ỹё][̀-ͯ]*|[a-zе][̀-ͯ]+|й|[ً-ْٰ]", 4096) ?? []
     let longestFirst = sortBy(unique(letters), letter => -count(codepoints(letter)))
     return reduce(longestFirst, text, (plain, letter) => replace(plain, letter, plainAccent(letter)))
 }
 
 func plain(text, accents) {
     let letters = unique(accents)
-    return any(letters, letter => combiningMark(letter)) ? plainClusters(text) :
+    let folded = any(letters, letter => combiningMark(letter)) ? plainClusters(text) :
         reduce(letters, text, (plain, letter) => replace(plain, letter, plainLetter(letter)))
+    return folded != text && trim(folded) == "" ? text : folded
 }
 
 func latinKey(key) {

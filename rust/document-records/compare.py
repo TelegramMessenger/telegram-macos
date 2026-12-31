@@ -4,27 +4,26 @@ import json
 import os
 from pathlib import Path
 import random
-import shutil
+import re
 import struct
 import subprocess
 import sys
+import tempfile
 
 crate = Path(__file__).resolve().parent
 repository = crate.parents[1]
+revision_before_switch = "a12b576316b31f77e4b8670e3c0385fdd161de5f"
 sources = "packages/DocumentXPC/Sources/"
 modules = ["DocumentRecords", "DocumentMessages", "DocumentContactCore"]
 suffix = ".exe" if os.name == "nt" else ""
 
-package = f"""// swift-tools-version:5.5
+package = """// swift-tools-version:5.5
 import PackageDescription
 
-let rust = Target.Dependency.product(name: "TelegramRust", package: "TelegramRust")
-let package = Package(name: "Reference", platforms: [.macOS("15.0")], dependencies: [
-    .package(name: "TelegramRust", path: "{(repository / "packages/TelegramRust").as_posix()}")
-], targets: [
-    .target(name: "DocumentRecords", dependencies: [rust]),
+let package = Package(name: "Reference", platforms: [.macOS("15.0")], targets: [
+    .target(name: "DocumentRecords"),
     .target(name: "DocumentMessages", dependencies: ["DocumentRecords"]),
-    .target(name: "DocumentContactCore", dependencies: ["DocumentRecords", rust]),
+    .target(name: "DocumentContactCore", dependencies: ["DocumentRecords"]),
     .executableTarget(name: "Reference", dependencies: ["DocumentRecords", "DocumentMessages", "DocumentContactCore"])
 ])
 """
@@ -505,23 +504,40 @@ def timed_cases():
     ]
 
 
+def contact_source(text):
+    split_url = 'if let index = trimmed.firstIndex(of: ";") { return String(trimmed[..<index]) }'
+    if text.count(split_url) != 1:
+        raise SystemExit("Expected the original Swift URL rule in DocumentVCardParser.swift")
+    return text.replace(split_url, 'if trimmed.first == ";" { return "" }')
+
+
 def build_swift(out, revision):
-    subprocess.run(["bash", "rust/app/build.sh"], executable=shutil.which("bash"), cwd=repository, check=True)
-    folder = out / "swift"
-    for module in modules:
-        (folder / "Sources" / module).mkdir(exist_ok=True, parents=True)
-        for name, text in swift_sources(sources + module, revision):
-            (folder / "Sources" / module / name).write_text(text, encoding="utf-8")
-    (folder / "Sources/Reference").mkdir(exist_ok=True)
-    (folder / "Sources/Reference/main.swift").write_text(reference, encoding="utf-8")
-    (folder / "Package.swift").write_text(package, encoding="utf-8")
-    subprocess.run(["swift", "build", "-c", "release", "--scratch-path", str(out / "build")], cwd=folder, check=True)
+    with tempfile.TemporaryDirectory(dir=out) as temporary:
+        folder = Path(temporary)
+        for module in modules:
+            target = folder / "Sources" / module
+            target.mkdir(parents=True)
+            for name, text in swift_sources(sources + module, revision):
+                if re.search(r"(?m)^[ \t]*(?:[@\w()]+[ \t]+)*import[ \t]+(?:\w+[ \t]+)?C?TelegramRust\b", text):
+                    raise SystemExit(f"{revision}:{name} uses TelegramRust. Choose a revision before the Rust switch.")
+                if name == "DocumentVCardParser.swift":
+                    text = contact_source(text)
+                (target / name).write_text(text, encoding="utf-8")
+        (folder / "Sources/Reference").mkdir()
+        (folder / "Sources/Reference/main.swift").write_text(reference, encoding="utf-8")
+        (folder / "Package.swift").write_text(package, encoding="utf-8")
+        subprocess.run(["swift", "build", "-c", "release", "--scratch-path", str(out / "build")], cwd=folder, check=True)
     return out / "build/release" / ("Reference" + suffix)
 
 
 def swift_sources(folder, revision):
     git = lambda *command: subprocess.run(["git", *command], cwd=repository, check=True, stdout=subprocess.PIPE).stdout.decode()
-    paths = git("ls-tree", "--name-only", revision, folder + "/").split()
+    try:
+        paths = git("ls-tree", "--name-only", revision, folder + "/").splitlines()
+    except subprocess.CalledProcessError:
+        raise SystemExit(f"Cannot read {revision}. Fetch the full loom history or choose --revision.") from None
+    if not paths:
+        raise SystemExit(f"{revision} has no Swift sources for {folder}")
     return [(Path(path).name, git("show", f"{revision}:{path}")) for path in paths]
 
 
@@ -598,7 +614,8 @@ def print_times(swift, rust, out):
 def main():
     parser = argparse.ArgumentParser(description="Compare the Swift records of documents with the Rust ones")
     parser.add_argument("out", type=Path, help="folder for the programs and the examples")
-    parser.add_argument("--revision", default="26e9ceb69", help="commit that still has the Swift records (default: %(default)s)")
+    parser.add_argument("--revision", default=revision_before_switch,
+                        help="commit with independent Swift records (default: %(default)s)")
     parser.add_argument("--seed", type=int, default=2)
     parser.add_argument("--share", type=int, default=2, help="how many times 56,500 examples")
     parser.add_argument("--time", action="store_true", help="measure both")

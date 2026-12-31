@@ -88,9 +88,8 @@ extension BusinessPage {
             return .list(categories.map { id, peer, title in
                 ["id": .string(id), "title": .string(title), "avatar": .string(LoomPeerAvatars.name(peer.id)), "category": true, "isContact": .null]
             } + shown.map { peer in
-                ["id": .string("\(peer.id.toInt64())"), "title": .string(peer.displayTitle), "avatar": .string(LoomPeerAvatars.name(peer.id)), "category": false, "isContact": .bool(contactIds.contains(peer.id)),
-                 "verified": .bool(peer.isVerified), "scam": .bool(peer.isScam), "fake": .bool(peer.isFake), "premium": .bool(peer.isPremium),
-                 "emojiStatus": .bool(peer.emojiStatus != nil), "verificationIcon": .bool(peer.verificationIconFileId != nil)]
+                .record(LoomPeerRecord.marks(peer, includeLiteMode: true).merging(["id": .string("\(peer.id.toInt64())"), "title": .string(peer.displayTitle),
+                    "avatar": .string(LoomPeerAvatars.name(peer.id)), "category": false, "isContact": .bool(contactIds.contains(peer.id))] as [String: Value]))
             })
         }
     }

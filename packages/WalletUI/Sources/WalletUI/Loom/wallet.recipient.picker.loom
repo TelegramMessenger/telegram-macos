@@ -25,9 +25,9 @@ component RecipientInitial(title, side) {
     }.frame(width: side, height: side)
 }
 
-func recipientMark(peer) = nameMark.row(peer, peer.id)
+func recipientMark(peer, reduced) = nameMark.rowBadges(peer, false, reduced || peer.liteEmoji == true, true)
 
-component RecipientSection(title, items, prefix = "peer.", resolving = nil, limited = false) {
+component RecipientSection(title, items, prefix = "peer.", resolving = nil, limited = false, reduced = false) {
     if count(items) > 0 {
         SectionGap().frame(height: 12)
         if title != "" { Header(text: title) }
@@ -35,10 +35,10 @@ component RecipientSection(title, items, prefix = "peer.", resolving = nil, limi
             List(spacing: 0) {
                 for p, i in limited ? slice(items, 0, 5) : items key p.id {
                     if i > 0 { RowSeparator(inset: 40) }
-                    let mark = recipientMark(p)
+                    let mark = recipientMark(p, reduced)
                     ZStack(alignment: .leading) {
                         PeerRow(id: prefix + p.id, avatar: p.avatar, title: p.title, status: p.status ?? peerStatus(p), statusColor: p.active ? "accent" : "secondary",
-                                badge: mark.badge, mark: mark.mark, markWidth: mark.markWidth, leftMark: mark.leftMark, trust: mark.trust, height: 44, photo: 30).onTap { emit("pick", p.id) }
+                                nameMarks: mark, height: 44, photo: 30).onTap { emit("pick", p.id) }
                         if p.avatar == "" {
                             RecipientInitial(title: p.title, side: 30).padding(leading: 14).onTap { emit("pick", p.id) }
                         }

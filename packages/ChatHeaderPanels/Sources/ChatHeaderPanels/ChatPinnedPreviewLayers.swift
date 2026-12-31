@@ -33,7 +33,6 @@ final class ReplyLayerBinding {
     private(set) var node: ReplyModel
     private let ready = MetaDisposable(), fetch = MetaDisposable()
     private var fields = LoomRecord()
-    private var emojis: [String: TextInputTextCustomEmojiAttribute] = [:]
     private var thumbnail: String?
     private weak var images: ChatHeaderPanelContentImages?
 
@@ -63,7 +62,7 @@ final class ReplyLayerBinding {
     }
 
     private func refresh() {
-        emojis.removeAll()
+        var emojis: [String: TextInputTextCustomEmojiAttribute] = [:]
         let heading = node.headerSpans?.displayRecords(emojis: &emojis) ?? .list([])
         let body = node.messageSpans?.displayRecords(emojis: &emojis) ?? .list([])
         let media = node.updatedMedia
@@ -89,7 +88,7 @@ final class ReplyLayerBinding {
         ]
     }
 
-    func measure(_ width: CGFloat, images: ChatHeaderPanelContentImages) -> Value {
+    func measure(_ width: CGFloat) -> Value {
         if node.width != width || fields["height"] == nil {
             node.measureSize(width)
             let title = node.measuredHistoryHeader?.layout.size ?? .zero, body = node.measuredHistoryMessage?.layout.size ?? .zero
@@ -97,7 +96,6 @@ final class ReplyLayerBinding {
                 "headerWidth": .double(title.width), "headerHeight": .double(title.height),
                 "messageWidth": .double(body.width), "messageHeight": .double(body.height)])
         }
-        images.emojis.merge(emojis) { _, new in new }
         return .record(fields)
     }
 }

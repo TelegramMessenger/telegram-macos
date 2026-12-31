@@ -12,14 +12,10 @@ package func parseRequestedPaymentMethod(paymentForm: BotPaymentForm?) -> (Strin
 
 package func requestedPaymentMethod(provider: String, params: String) -> (String, PaymentsPaymentMethodAdditionalFields, PaymentProvider)? {
     guard provider == "stripe" || provider == "smartglocal",
-          let nativeParams = (try? JSONSerialization.jsonObject(with: Data(params.utf8))) as? [String: Any] else {
-        return nil
-    }
+          let nativeParams = (try? JSONSerialization.jsonObject(with: Data(params.utf8))) as? [String: Any] else { return nil }
 
     if provider == "stripe" {
-        guard let publishableKey = nativeParams["publishable_key"] as? String else {
-            return nil
-        }
+        guard let publishableKey = nativeParams["publishable_key"] as? String else { return nil }
         
         var additionalFields: PaymentsPaymentMethodAdditionalFields = []
         for (key, field) in [
@@ -32,9 +28,7 @@ package func requestedPaymentMethod(provider: String, params: String) -> (String
         
         return (publishableKey, additionalFields, .stripe)
     } else {
-        guard let publishableKey = nativeParams["public_token"] as? String else {
-            return nil
-        }
+        guard let publishableKey = nativeParams["public_token"] as? String else { return nil }
         
         var customTokenizeUrl: String?
         if let url = URL(string: publishableKey), url.scheme?.lowercased() == "https",

@@ -3,6 +3,7 @@ import LoomTelegramAPI
 import PeerDisplayName
 import TelegramContext
 import TelegramCore
+import TelegramUtils
 
 extension LoomAppDataAccountBackend {
     public static func topicId(_ item: EngineChatList.Item) -> Int64 {
@@ -94,8 +95,13 @@ public struct LoomAppDataRecords {
                                   "usernames": .list(usernames), "verificationIcon": .bool(peer.verificationIconFileId != nil), "verified": .bool(peer.isVerified)]
         enrich(&fields)
         if contact {
-            fields["hasEmojiStatus"] = .bool(peer._asPeer().emojiStatus != nil)
-            fields["hasVerificationIcon"] = .bool(peer._asPeer().verificationIconFileId != nil)
+            let raw = peer._asPeer(), status = raw.emojiStatus
+            fields["hasEmojiStatus"] = .bool(status != nil)
+            fields["hasVerificationIcon"] = .bool(raw.verificationIconFileId != nil)
+            fields["emojiStatusId"] = status.map { .string(String($0.fileId)) } ?? .null
+            fields["verificationIconId"] = raw.verificationIconFileId.map { .string(String($0)) } ?? .null
+            if status != nil || raw.verificationIconFileId != nil { fields["liteEmoji"] = .bool(isLite(.emoji)) }
+            if case let .starGift(_, _, _, _, _, innerColor, _, _, _)? = status?.content { fields["emojiStatusGiftColor"] = .int(Int(innerColor)) }
             if presence == nil { fields["presence"] = .null }
         }
         return .record(fields)

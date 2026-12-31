@@ -14,6 +14,12 @@ test "the dark fixture replays the logs action" {
     expectCall("developer.set", args: ["logs", true])
 }
 
+test "the developer Plugins row opens the shared plugin manager" {
+    scenario("debug")
+    tap("plugins")
+    expectCall("navigate.plugins", args: [], count: 1)
+}
+
 test "sample updates read like the update message" {
     expect(updateNotes(["v": "12.4", "n": "Faster chats."]) == "Telegram was updated to 12.4\n\nFaster chats.")
 }

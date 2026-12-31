@@ -1,5 +1,5 @@
 #[rustfmt::skip]
-pub(super) const ENTITIES: &[(&str, &str)] = &[
+pub(crate) const ENTITIES: &[(&str, &str)] = &[
     ("Abreve", "Ă"), ("Acy", "А"), ("Afr", "𝔄"), ("Amacr", "Ā"), ("And", "⩓"), ("Aogon", "Ą"), ("Aopf", "𝔸"),
     ("ApplyFunction", "\u{2061}"), ("Ascr", "𝒜"), ("Assign", "≔"), ("Backslash", "∖"), ("Barv", "⫧"), ("Barwed", "⌆"),
     ("Bcy", "Б"), ("Because", "∵"), ("Bernoullis", "ℬ"), ("Bfr", "𝔅"), ("Bopf", "𝔹"), ("Breve", "˘"), ("Bscr", "ℬ"),

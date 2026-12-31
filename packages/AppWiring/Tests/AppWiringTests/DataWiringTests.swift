@@ -48,13 +48,15 @@ final class DataWiringTests: WiringTestCase {
         XCTAssertEqual(record["id"], .string(String(friend.toInt64())))
         XCTAssertEqual(record["title"], .string("Anna Lee"))
         XCTAssertEqual(record["username"], .string("anna"))
-        XCTAssertEqual(record["badge"], .string("icon.peerVerified"))
+        guard case let .record(marks)? = record["nameMarks"] else { return XCTFail("Expected raw name marks") }
+        XCTAssertEqual(marks["isVerified"], .bool(true))
         XCTAssertEqual(["user", "verified"].map { record[$0] }, [.bool(true), .bool(true)])
         XCTAssertEqual(["bot", "channel", "community", "fake", "group", "monoforum", "premium", "scam"].map { record[$0] }, Array(repeating: .bool(false), count: 8))
         XCTAssertEqual(record["paidStars"], .int(0))
         XCTAssertEqual(record["statusColor"], .string("secondary"))
         let scam = try store(.isScam, in: context)
-        XCTAssertEqual(scam["badge"], .string("icon.peerScam"))
+        guard case let .record(scamMarks)? = scam["nameMarks"] else { return XCTFail("Expected raw name marks") }
+        XCTAssertEqual(scamMarks["isScam"], .bool(true))
         XCTAssertEqual(["scam", "verified"].map { scam[$0] }, [.bool(true), .bool(false)])
     }
 

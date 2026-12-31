@@ -1,5 +1,4 @@
 import ChatModeTypes
-import Foundation
 import HiddenChats
 import InputDataUI
 import LoomApp; import LoomCore
@@ -142,28 +141,22 @@ public final class GiftAlbumAssets: LoomBoundLibrary, LoomPageBackend {
         })
     }
 
-    private func presentGiftModal(_ controller: ModalPresentable, source: LoomModalSource) {
-        presentedGiftModal = controller
-        LoomScreens.present(controller, for: context.hostWindow, source: source)
-    }
-
     func openGift(_ option: Gift, _ giftKey: String, _ toPeer: EnginePeer, _ folder: ProfileGiftsContext, _ call: LoomCall) {
         guard presentedGiftModal?.modal == nil else { return }
         let hiddenChats = HiddenChatsContext.context(for: context.account).current
         let fromPeer = option.fromPeer.flatMap { hiddenChats.allowsActivity(from: $0.id) ? $0 : nil }
-        let source = call.ownerScreen?.platformView.map { LoomModalSource.element("gift." + giftKey, in: $0) } ?? .automatic
 
         let transaction = StarsContext.State.Transaction.giftPlaceholder(option.gift, amount: option.gift.generic?.price ?? 0, date: option.date, peer: .peer(toPeer))
 
-        switch option.gift {
+        let modal = switch option.gift {
         case let .unique(gift):
-            if let controller = LoomScreens.modal("stars.gift.nft", context: context, native: ["gift": option.gift, "source": StarGiftNftSource.quickLook(toPeer, gift), "transaction": transaction, "purpose": profileGiftPurpose(option, sender: fromPeer, refunded: false), "giftsContext": folder as Any, "pinnedInfo": (album == -1 ? option.reference : nil).map { GiftPinnedInfo(pinnedInfo: option.pinnedToTop, reference: $0) } as Any]) {
-                presentGiftModal(controller, source: source)
-            }
+            LoomScreens.modal("stars.gift.nft", context: context, native: ["gift": option.gift, "source": StarGiftNftSource.quickLook(toPeer, gift), "transaction": transaction, "purpose": profileGiftPurpose(option, sender: fromPeer, refunded: false), "giftsContext": folder as Any, "pinnedInfo": (album == -1 ? option.reference : nil).map { GiftPinnedInfo(pinnedInfo: option.pinnedToTop, reference: $0) } as Any])
         default:
-            if let modal = LoomScreens.modal("stars.transaction", context: context, state: ["fromPeerId": .string(String(peerId.toInt64()))], native: ["peer": fromPeer as Any, "transaction": transaction, "purpose": profileGiftPurpose(option, sender: nil, refunded: option.isRefunded), "reference": option.reference as Any, "profileContext": folder as Any]) {
-                presentGiftModal(modal, source: source)
-            }
+            LoomScreens.modal("stars.transaction", context: context, state: ["fromPeerId": .string(String(peerId.toInt64()))], native: ["peer": fromPeer as Any, "transaction": transaction, "purpose": profileGiftPurpose(option, sender: nil, refunded: option.isRefunded), "reference": option.reference as Any, "profileContext": folder as Any])
+        }
+        if let modal {
+            presentedGiftModal = modal
+            LoomScreens.present(modal, for: context.hostWindow, source: call.ownerScreen?.platformView.map { .element("gift." + giftKey, in: $0) } ?? .automatic)
         }
     }
 

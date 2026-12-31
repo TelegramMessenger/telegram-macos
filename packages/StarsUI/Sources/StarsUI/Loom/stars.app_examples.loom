@@ -4,6 +4,7 @@ meta closeButton = true
 meta width = 340
 meta height = 300
 
+import nameMark from "telegram:peerStatus"
 import navigate
 import peers
 import ui
@@ -17,7 +18,7 @@ FillScreen(bottom: 0) {
     List(spacing: 0) {
         StarsAppExamplesHeader()
         for app, i in apps key app.id {
-            StarsAppExampleRow(app: app, i: i, apps: apps)
+            StarsAppExampleRow(app: app, i: i, apps: apps, nameMarks: nameMark.rowBadges(app.nameMarks, false, env.reduceMotion || app.nameMarks.liteEmoji == true, true))
         }
     }
 }

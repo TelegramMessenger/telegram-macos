@@ -14,6 +14,9 @@
     }
   },
   "scenarios": {
+    "badgeRows": {"height": 820, "state": {"peerIds": ["100"]}, "libraries": {"peers.get": {"value": [
+      {"id": "100", "title": "A long participant name", "avatar": "peer:100", "nameMarks": {"isVerified": true, "emojiStatusId": "81", "verificationIconId": "70"}}
+    ]}}},
     "silent": {"state": {"name": "Weekend trip"}, "libraries": {"peers.createGroup": {"value": "55", "delayMs": 45000}}},
     "short": {"height": 260},
     "pending": {"state": {"creating": true, "bar": {"loading": true}}},

@@ -56,7 +56,7 @@ final class DialogAvatars: LoomBoundLibrary, LoomPageBackend {
         let blocked = accounts && context.premiumIsBlocked, saved = LoomPeerAvatars.savedLookName(account.peerId, accountPeerId: account.peerId)
         func row(_ peer: EngineRawPeer, target: EnginePeer.Id? = nil, owner: Account? = nil, primary: Bool = false) -> Value {
             let owner = owner ?? account, isSelf = owner.peerId == peer.id
-            return .record(LoomPeerRecord.marks(peer).merging(["id": .string(String((target ?? peer.id).toInt64())), "peerId": .peerKey(peer.id), "account": .string(String(owner.id.int64)),
+            return .record(LoomPeerRecord.marks(peer, includeLiteMode: true).merging(["id": .string(String((target ?? peer.id).toInt64())), "peerId": .peerKey(peer.id), "account": .string(String(owner.id.int64)),
                     "primary": .bool(primary), "secret": .bool(target != nil), "title": .string(peer.displayTitle),
                     "forum": .bool((peer as? TelegramChannel)?.flags.contains(.isForum) == true), "isSelf": .bool(isSelf),
                     "avatar": .string(peer.id.avatarName), "savedAvatar": .string(isSelf ? saved : ""), "premium": .bool(peer.isPremium)]))

@@ -240,3 +240,10 @@ test "reverting edits after a refused save disables Done in doneState" {
     handle("toggle", args: ["enabled"])
     expect(!changed && saving.enabled == false)
 }
+
+test "recipient names render both marks beside a long title" {
+    scenario("recipientBadges")
+    set(draft: ["enabled": true, "recipientMode": "selected", "include": ["42"], "exclude": []])
+    advance(20)
+    expect(element("42.verification.frames").exists && element("42.status.frames").exists)
+}

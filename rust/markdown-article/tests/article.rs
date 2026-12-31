@@ -151,6 +151,28 @@ fn allowed_tags_style_the_text_and_a_break_swallows_the_soft_one() {
 }
 
 #[test]
+fn adjacent_html_breaks_keep_each_line_break() {
+    let table = Part { columns: &[0, 0], ..part(1, TABLE) };
+    let left = [part(3, CELL), part(2, ROW), table];
+    let right = [Part { value: 1, ..part(4, CELL) }, part(2, ROW), table];
+    let runs = [
+        ("Удалить свойство", 0, &left[..]),
+        ("Cmd+Backspace", INLINE_CODE, &right[..]),
+        ("<br><br>", HTML, &right[..]),
+        ("если выделены какие-либо свойства, будет удалено выделение.", 0, &right[..]),
+    ];
+    assert_eq!(
+        blocks(&runs),
+        "table[Left Удалить свойство / Left {fixed: Cmd+Backspace}|\n\nесли выделены какие-либо свойства, будет удалено выделение.]"
+    );
+    assert_eq!(
+        blocks(&[("a", 0, TEXT), ("<BR/><br /><br>", HTML, TEXT), (" ", SOFT_BREAK, TEXT), ("b", 0, TEXT)]),
+        "p a\n\n\nb"
+    );
+    assert_eq!(blocks(&[("<br><br>", INLINE_CODE, TEXT)]), "p {fixed: <br><br>}");
+}
+
+#[test]
 fn the_last_newline_of_code_goes_even_when_two_runs_hold_it() {
     let code = [part(1, CODE)];
     let shown = |texts: [&str; 2]| {

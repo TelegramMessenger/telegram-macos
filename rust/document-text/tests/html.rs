@@ -413,3 +413,14 @@ fn font_resets_must_stand_alone() {
         assert_eq!(runs, [(0, 1, style::BOLD), (1, 1, style::ITALIC)]);
     }
 }
+
+#[test]
+fn every_named_entity_is_read_in_text_and_links() {
+    let source = "<p>a&vert;b &lbrace;x&rbrace; &ast; &NotEqualTilde; &notinva;&Tab; &NewLine;c</p>";
+    let page = html::read(source.as_bytes(), false, |_| false).unwrap();
+    assert_eq!(String::from_utf8(page.text).unwrap(), "a|b {x} * \u{2242}\u{338} \u{2209} c\n");
+    let page = html::read(b"<p>&vert &nope; &notit; &copyx</p>", false, |_| false).unwrap();
+    assert_eq!(String::from_utf8(page.text).unwrap(), "&vert &nope; &notit; \u{a9}x\n");
+    let link = html::read(b"<a href='https://e.org/&lowbar;?a&vert=1'>x</a>", false, |_| true).unwrap();
+    assert_eq!(link.links, b"https://e.org/_?a&vert=1");
+}

@@ -675,7 +675,7 @@ impl<'a> Reader<'a> {
         if let Some(atom) = self.atom(previous)
             && let Content::Operator { limits, .. } | Content::Stack { limits, .. } = &mut atom.content
         {
-            *limits = value;
+            *limits = if value { Limits::AboveBelow } else { Limits::Side };
             return Ok(());
         }
         let message = if value {
@@ -761,6 +761,7 @@ impl<'a> Reader<'a> {
                         Some(Command::Sign(kind, sign)) => return Some(self.sign(kind, sign)),
                         Some(Command::Operator { name, limits }) => {
                             let name = self.added_text(name);
+                            let limits = if limits { Limits::Display } else { Limits::Side };
                             return Some(Atom::new(Kind::LargeOperator, Content::Operator { name, limits }));
                         }
                         _ => {}
@@ -798,7 +799,7 @@ impl<'a> Reader<'a> {
             }
             self.prepend(&mut base, Atom::new(Kind::Space, Content::Space(spacing.into())));
         }
-        Atom::new(Kind::LargeOperator, Content::Stack { base: base.first, spacing, limits: true })
+        Atom::new(Kind::LargeOperator, Content::Stack { base: base.first, spacing, limits: Limits::AboveBelow })
     }
 
     fn read_continued_alignment(&mut self) -> Fallible<Alignment> {
@@ -831,6 +832,7 @@ impl<'a> Reader<'a> {
         self.formula.cells.truncate(mark.2);
         self.formula.text.truncate(before);
         let name = self.added_text(&name);
+        let limits = if limits { Limits::Display } else { Limits::Side };
         Ok(Atom::new(Kind::LargeOperator, Content::Operator { name, limits }))
     }
 
@@ -867,7 +869,23 @@ impl<'a> Reader<'a> {
         Ok(match command {
             Command::Operator { name, limits } => {
                 let name = self.added_text(name);
+                let limits = if limits { Limits::Display } else { Limits::Side };
                 Atom::new(Kind::LargeOperator, Content::Operator { name, limits })
+            }
+            Command::MathOperator => {
+                let base = self.read()?;
+                Atom::new(Kind::LargeOperator, Content::Stack { base, spacing: 0, limits: Limits::Side })
+            }
+            Command::ProbabilityLimit => {
+                let name = self.added_text("plim");
+                Atom::new(Kind::LargeOperator, Content::Operator { name, limits: Limits::AboveBelow })
+            }
+            Command::LimitWithLine { above } => {
+                let text = self.added_text("lim");
+                let letters = self.single(Atom::new(Kind::Ordinary, Content::Text(text)));
+                let content = if above { Content::Overline(letters.first) } else { Content::Underline(letters.first) };
+                let base = self.single(Atom::new(if above { Kind::Overline } else { Kind::Underline }, content));
+                Atom::new(Kind::LargeOperator, Content::Stack { base: base.first, spacing: 0, limits: Limits::Display })
             }
             Command::Space(space) => Atom::new(Kind::Space, Content::Space(space.into())),
             Command::Length { in_braces } => self.read_space(name, in_braces)?,
@@ -977,7 +995,7 @@ impl<'a> Reader<'a> {
 
     fn read_mod(&mut self) -> Draft {
         let name = self.added_text("mod");
-        self.single(Atom::new(Kind::LargeOperator, Content::Operator { name, limits: false }))
+        self.single(Atom::new(Kind::LargeOperator, Content::Operator { name, limits: Limits::Side }))
     }
 
     fn read_begin(&mut self) -> Fallible<Atom> {

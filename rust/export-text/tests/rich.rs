@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-use telegram_export_text::rich_bodies;
+use telegram_export_text::{rich_bodies, single_rich_body};
 
 fn decode(hex: &str) -> Vec<u8> {
     if hex == "-" {
@@ -18,6 +18,9 @@ fn swift_rich_messages() {
         let ranges = page.messages[0].as_ref().unwrap();
         assert_eq!(&page.bytes[ranges.html.clone()], fields.next().unwrap(), "HTML line {}", i + 1);
         assert_eq!(&page.bytes[ranges.text.clone()], fields.next().unwrap(), "text line {}", i + 1);
+        let (html, text) = single_rich_body(&input[4..]).unwrap();
+        assert_eq!(html.as_bytes(), &page.bytes[ranges.html.clone()], "single HTML line {}", i + 1);
+        assert_eq!(text.as_bytes(), &page.bytes[ranges.text.clone()], "single text line {}", i + 1);
         for caption in &page.captions[ranges.media.clone()] {
             let text = fields.next().unwrap();
             let credit = fields.next().unwrap();
@@ -37,6 +40,76 @@ fn record(data: &[u8]) -> Vec<u8> {
     let mut bytes = (data.len() as u32).to_le_bytes().to_vec();
     bytes.extend_from_slice(data);
     bytes
+}
+
+#[test]
+fn adjacent_spans_expire_independently_and_only_declared_cells_get_tabs() {
+    let body = table(&[
+        &[("A", 1, 1), ("B", 2, 3), ("C", 1, 2), ("D", 1, 1)],
+        &[("E", 1, 1), ("F", 3, 1)],
+        &[("G", 1, 1), ("", 1, 1)],
+        &[("H", 0, 0), ("I", 4, 1)],
+    ]);
+    let (html, text) = single_rich_body(&body).unwrap();
+    assert_eq!(text, "A\tB\t\tC\tD\nE\t\t\t\tF\nG\t\t\t\nH\tI");
+    assert!(html.contains("<td colspan=\"2\" rowspan=\"3\">B</td>"));
+    assert!(html.contains("<td>H</td>\n<td colspan=\"4\">I</td>"));
+}
+
+#[test]
+fn large_spans_use_bounded_space_and_keep_the_html_attributes() {
+    let body = table(&[&[("A", i32::MAX, i32::MAX)], &[("B", 1, 1)]]);
+    let (html, text) = single_rich_body(&body).unwrap();
+    assert_eq!(text, format!("A\n{}B", "\t".repeat(1000)));
+    assert!(html.contains("<td colspan=\"2147483647\" rowspan=\"2147483647\">A</td>"));
+    let page = rich_bodies(&record(&body)).unwrap();
+    let ranges = page.messages[0].as_ref().unwrap();
+    assert_eq!(&page.bytes[ranges.html.clone()], html.as_bytes());
+    assert_eq!(&page.bytes[ranges.text.clone()], text.as_bytes());
+}
+
+#[test]
+fn merged_columns_cannot_grow_past_the_message_budget() {
+    let merged = [("A", 1000, 300); 256];
+    let mut rows = vec![merged.as_slice()];
+    rows.extend(std::iter::repeat_n([("B", 1, 1)].as_slice(), 32));
+    let body = table(&rows);
+    assert!(single_rich_body(&body).is_some());
+    assert!(rich_bodies(&record(&body)).unwrap().messages[0].is_none());
+    rows.extend(std::iter::repeat_n([("B", 1, 1)].as_slice(), 230));
+    assert!(single_rich_body(&table(&rows)).is_none());
+}
+
+#[test]
+fn merged_cells_keep_the_next_value_in_its_column() {
+    let body = table(&[
+        &[("Day", 1, 1), ("Name", 1, 1), ("Score", 1, 1)],
+        &[("Monday", 1, 2), ("Alice", 1, 1), ("10", 1, 1)],
+        &[("Bob", 1, 1), ("20", 1, 1)],
+        &[("Total", 2, 1), ("30", 1, 1)],
+    ]);
+    let (html, text) = single_rich_body(&body).unwrap();
+    let page = rich_bodies(&record(&body)).unwrap();
+    let ranges = page.messages[0].as_ref().unwrap();
+    assert_eq!(&page.bytes[ranges.html.clone()], html.as_bytes());
+    let expected = b"Day\tName\tScore\nMonday\tAlice\t10\n\tBob\t20\nTotal\t\t30";
+    assert_eq!([text.as_bytes(), &page.bytes[ranges.text.clone()]], [expected.as_slice(); 2]);
+}
+
+fn table(rows: &[&[(&str, i32, i32)]]) -> Vec<u8> {
+    let mut body = vec![1, 1, 0, 0, 0, b'T', b'0'];
+    body.extend((rows.len() as u32).to_le_bytes());
+    for row in rows {
+        body.extend((row.len() as u32).to_le_bytes());
+        for &(text, width, height) in *row {
+            body.push(0);
+            body.extend(width.to_le_bytes());
+            body.extend(height.to_le_bytes());
+            body.push(b't');
+            body.extend(record(text.as_bytes()));
+        }
+    }
+    body
 }
 
 #[test]

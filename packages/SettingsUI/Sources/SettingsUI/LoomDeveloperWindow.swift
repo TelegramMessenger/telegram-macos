@@ -1,6 +1,6 @@
 import Foundation
 import PlatformServices
-import LoomCore; import LoomUI
+import LoomUI
 import TelegramContext
 import InputDataUI
 import AssistantStudio

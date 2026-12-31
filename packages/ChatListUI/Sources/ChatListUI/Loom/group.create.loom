@@ -7,6 +7,7 @@ meta ready = "options"
 meta host = "ChatListUI.CreationPhoto"
 requires account
 
+import nameMark from "telegram:peerStatus"
 import "./compose.username_status.loom"
 import account
 import navigate
@@ -261,7 +262,7 @@ SettingsPage(ready: options.ready, sections: [
                 List(spacing: 0) {
                     for m, i in shownMembers() key m.id {
                         if i > 0 || remainingMembers() > 0 { RowSeparator(inset: 46) }
-                        PeerRow(id: m.id, avatar: m.avatar, title: m.title, status: m.bot ? l10n("Presence.bot") : m.status, statusColor: m.statusColor, value: "")
+                        PeerRow(id: m.id, avatar: m.avatar, title: m.title, status: m.bot ? l10n("Presence.bot") : m.status, statusColor: m.statusColor, nameMarks: nameMark.rowBadges(m.nameMarks, false, env.reduceMotion || m.nameMarks.liteEmoji == true, true))
                     }
                 }
             }

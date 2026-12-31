@@ -481,6 +481,7 @@ final class WebpageModalSession: BrowserPage, MiniAppAgentPage, LoomPageBackend 
         }
         updateLoomState(.record([
             "title": .string(title),
+            "nameMarks": bot.map { .record(LoomPeerRecord.marks($0._asPeer(), includeLiteMode: true)) } ?? .null,
             "backgroundColor": hex(state.backgroundColor),
             "headerColor": hex(state.headerColor),
             "headerColorKey": state.headerColorKey.map(Value.string) ?? .null,
