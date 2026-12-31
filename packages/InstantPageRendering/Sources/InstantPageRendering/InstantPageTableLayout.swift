@@ -1,4 +1,4 @@
-import LoomCore; import Foundation; import PlatformServices
+import LoomApp; import Foundation; import PlatformServices
 import TelegramCore
 
 public struct InstantPageTableCellLayout {

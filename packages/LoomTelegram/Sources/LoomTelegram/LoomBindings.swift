@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 
 public protocol LoomArgument {
     init?(loomArgument value: Value)
@@ -70,15 +70,14 @@ extension LoomRecord: LoomArgument, LoomValueConvertible {
 }
 
 extension Array: LoomArgument where Element: LoomArgument {
-    public init?(loomArgument value: LoomCore.Value) {
-        guard let list = value.asList else { return nil }
-        guard let decoded = try? list.map(Element.decodeArgument) else { return nil }
+    public init?(loomArgument value: LoomApp.Value) {
+        guard let list = value.asList, let decoded = try? list.map(Element.decodeArgument) else { return nil }
         self = decoded
     }
 }
 
 extension Optional: LoomArgument where Wrapped: LoomArgument {
-    public init?(loomArgument value: LoomCore.Value) {
+    public init?(loomArgument value: LoomApp.Value) {
         self = value.isNull ? nil : Wrapped(loomArgument: value)
     }
 
@@ -90,15 +89,15 @@ public protocol LoomValueConvertible {
 }
 
 extension Array: LoomValueConvertible where Element: LoomValueConvertible {
-    public var loomValue: LoomCore.Value { .list(map(\.loomValue)) }
+    public var loomValue: LoomApp.Value { .list(map(\.loomValue)) }
 }
 
 extension Dictionary: LoomValueConvertible where Key == String, Value: LoomValueConvertible {
-    public var loomValue: LoomCore.Value { .record(mapValues(\.loomValue)) }
+    public var loomValue: LoomApp.Value { .record(mapValues(\.loomValue)) }
 }
 
 extension Optional: LoomValueConvertible where Wrapped: LoomValueConvertible {
-    public var loomValue: LoomCore.Value { self?.loomValue ?? .null }
+    public var loomValue: LoomApp.Value { self?.loomValue ?? .null }
 }
 
 public protocol LoomEncodableRecord: Encodable, LoomValueConvertible {}
@@ -174,7 +173,5 @@ extension LoomLibraries {
 public struct LoomBind {
     public let libraries: LoomLibraries
 
-    public init(_ libraries: LoomLibraries) {
-        self.libraries = libraries
-    }
+    public init(_ libraries: LoomLibraries) { self.libraries = libraries }
 }

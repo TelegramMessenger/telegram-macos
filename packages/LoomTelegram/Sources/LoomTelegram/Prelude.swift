@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 
 public enum LoomPrelude {
     public static let telegram: String = {
