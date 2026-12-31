@@ -683,7 +683,7 @@ component AccountHeader(header) {
 component ProfileActions(showExtras) {
     if data.header != nil {
         if data.isPremium {
-            if data.header.emojiStatus {
+            if statusSet() {
                 SectionRow(id: "setStatus", title: l10n("AccountSettings.ChangeStatus"), image: "account_change_status", next: false, color: "accentIcon", imageColumn: 35, selectable: false)
             } else {
                 SectionRow(id: "setStatus", title: l10n("AccountSettings.UpdateStatus"), image: "account_set_status", next: false, color: "accentIcon", imageColumn: 35, selectable: false)

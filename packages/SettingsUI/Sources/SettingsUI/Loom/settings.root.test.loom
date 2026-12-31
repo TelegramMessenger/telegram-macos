@@ -816,6 +816,13 @@ test "bot icons fall back to the cap and status frames share their emoji key" {
     expect(settingsNameBadge(["premium": true, "emojiStatusId": "501"], true, false).source == "frames:status.501:still:tint")
 }
 
+test "the status row offers a change when the account already has a status" {
+    set(data: ["ready": true, "isPremium": true, "header": ["user": ["firstName": "Ada"], "premium": true, "emojiStatusId": "501"]])
+    expect(element("setStatus").text == "Change Emoji Status")
+    set(data: [...data, "header": ["user": ["firstName": "Ada"], "premium": true]])
+    expect(element("setStatus").text == "Update Status")
+}
+
 test "gifts that share an emoji share its frames and keep their backdrop colours" {
     set(data: ["header": ["premium": true, "emojiStatusId": "501"]])
     set(data: [...data, "gift": [...data.header, "emojiStatusGiftColor": 42]])
