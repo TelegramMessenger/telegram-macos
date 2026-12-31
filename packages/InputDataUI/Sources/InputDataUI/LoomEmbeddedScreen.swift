@@ -24,7 +24,7 @@ public final class LoomEmbeddedScreen {
     public var presentationOverride: TelegramPresentationTheme? {
         didSet {
             guard presentationOverride !== oldValue else { return }
-            applyPreparedAppearance((styled(overridden(appliedAppearance) ?? environment.currentContext), false))
+            application.update(context: styled(overridden(appliedAppearance) ?? environment.currentContext), themeOnly: true)
             Self.releaseUnusedOverrideContext()
         }
     }
@@ -85,7 +85,7 @@ public final class LoomEmbeddedScreen {
         }
 
         appearanceDisposable.set((appearance |> deliverOnMainQueue).start(next: { [weak self] appearance in
-            if let self, let refresh = self.prepareAppearance(appearance) { self.applyPreparedAppearance(refresh) }
+            if let self, let refresh = self.prepareAppearance(appearance) { self.application.update(context: refresh.context, themeOnly: !refresh.refreshesContext) }
         }))
         if let watched = resolved.watched, let directory = resolver.directory {
             overrideSubscription = source.observeOverrides(id: watched.id, bundled: watched.bundled, resolver: resolver, directory: directory) { [weak self] document, origin in
@@ -99,7 +99,7 @@ public final class LoomEmbeddedScreen {
         }
         #endif
         hosted.startSources()
-        if !hosted.handle("appear"), rendersInitially { view?.updateNow() }
+        if !hosted.handle("appear"), rendersInitially { platformView.updateNow() }
     }
 
     deinit {
@@ -113,15 +113,11 @@ public final class LoomEmbeddedScreen {
 
     public func performPresentationUpdate(appearance: Appearance, _ changes: (LoomTheme) -> Void) {
         let refresh = prepareAppearance(appearance)
-        if let view = legacyView {
-            view.performPresentationUpdate {
-                changes(refresh?.context.theme ?? view.theme)
-                if let refresh { applyPreparedAppearance(refresh) }
-            }
-        } else {
-            changes(refresh?.context.theme ?? environment.currentContext.theme)
-            if let refresh { applyPreparedAppearance(refresh) }
+        func apply() {
+            changes(refresh?.context.theme ?? legacyView?.theme ?? environment.currentContext.theme)
+            if let refresh { application.update(context: refresh.context, themeOnly: !refresh.refreshesContext) }
         }
+        if let legacyView { legacyView.performPresentationUpdate(apply) } else { apply() }
     }
 
     private func prepareAppearance(_ appearance: Appearance) -> (context: LoomUIContext, refreshesContext: Bool)? {
@@ -157,10 +153,6 @@ public final class LoomEmbeddedScreen {
         guard let context = InputDataUIHooks.loomEnvironment(presentation)?.context else { return nil }
         (overridePresentation, overrideLanguage, overrideCache) = (presentation, language, context)
         return context
-    }
-
-    private func applyPreparedAppearance(_ refresh: (context: LoomUIContext, refreshesContext: Bool)) {
-        application.update(context: refresh.context, themeOnly: !refresh.refreshesContext)
     }
 
     static func reloadDownloadedScreens(_ ids: Set<String>) {

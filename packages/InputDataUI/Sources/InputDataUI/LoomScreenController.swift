@@ -789,12 +789,9 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         return view.deepestElement(at: point) { $0.kind == .hscroll && !$0.style.pager && $0.contentSize.width > $0.frame.width + 1 } != nil
     }
     private var mouseInsideNoSwipe: Bool {
-        guard let ids = meta["noSwipe"]?.asString, let view = loomView, let window = view.window else { return false }
+        guard let ids = meta["noSwipe"]?.asString, let view = platformView, let window = view.window else { return false }
         let point = view.convert(window.mouseLocationOutsideOfEventStream, from: nil)
-        return ids.split(separator: ",").contains { id in
-            guard let element = view.element(id: String(id)), !element.style.hidden else { return false }
-            return view.rect(of: element).contains(point)
-        }
+        return ids.split(separator: ",").contains { view.pageRect(id: String($0), skipHidden: true)?.contains(point) == true }
     }
     private func openedMeta() -> LoomRecord {
         document.openingMeta(state: openingState, environment: environment.context.makeEnvironment()).reduce(into: document.meta) { $0[$1.key] = $1.value.isNull ? nil : $1.value }
@@ -1137,10 +1134,9 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     public weak var sizingSection: LoomScreenController? { didSet { sizingSection?.onContentHeight = { [weak self] height in self?.onContentHeight?(height) } } }
     public var listHeight: CGFloat {
         if let height = (sizingSection ?? sizingTab)?.listHeight { return height > 0 ? height + max(0, (contentBarFrame(.zero)?.maxY ?? 0) - LoomModals.metric("headerHeight", screen: screenId)) : 0 }
-        let measure = meta["measureOutsideScrollState"]?.asString.flatMap { loomView?.value(of: $0) }
-        guard let loomView, let scroll = measure?.asString.flatMap({ loomView.element(id: $0) }).flatMap({ $0.kind == .scroll ? $0 : nil }) ?? loomView.firstScroll() else { return 0 }
-        let outside = measure?.isTruthy == true ? loomView.heightOutside(scroll) : 0
-        return outside + scroll.contentSize.height - scroll.contentInsetTop - scroll.contentInsetBottom
+        let measure = meta["measureOutsideScrollState"]?.asString.flatMap { application?.value(of: $0) }
+        guard let loomView, let scroll = measure?.asString.flatMap({ loomView.element(id: $0) }).flatMap({ $0.kind == .scroll ? $0 : nil }) ?? loomView.firstScroll() else { return application?.listHeight(measureOutside: measure) ?? 0 }
+        return (measure?.isTruthy == true ? loomView.heightOutside(scroll) : 0) + scroll.contentSize.height - scroll.contentInsetTop - scroll.contentInsetBottom
     }
     open override func viewDidResized(_ size: NSSize) {
         super.viewDidResized(size)
@@ -1153,7 +1149,6 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     }
     public var onContentHeight: ((CGFloat) -> Void)?
     public var onScroll: ((CGFloat, CGFloat) -> Void)?
-
     var boxHeaderHeight: CGFloat? {
         guard let height = meta["boxHeaderHeight"]?.asDouble, height.isFinite, height > 0, navigationController?.hidesBarChrome(of: self) == true else { return nil }
         return CGFloat(height)
@@ -1307,7 +1302,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     private var focusesOnOpen: Bool { document.meta["autoFocus"]?.isTruthy ?? true }
     open override func becomeFirstResponder() -> Bool? {
         if navigationOptions["focus"]?.isTruthy == false { return false }
-        if focusesOnOpen, loomView?.hasTextInput == true || hostedTextInputResponder?() != nil { return true }
+        if focusesOnOpen, application?.platformView?.hasTextInput == true || hostedTextInputResponder?() != nil { return true }
         return isPopoverScreen ? nil : super.becomeFirstResponder()
     }
     public var isPopoverScreen = false, popoverAutoclose = true
@@ -1326,8 +1321,8 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         }
         if let target = typeFocusResponder() ?? hostedTextInputResponder?() { return target }
         let kept = focusesOnOpen ? keptField : nil
-        guard let loomView, let first = kept ?? loomView.firstTextInputResponder() else { return super.firstResponder() }
-        if let current = window?.focusTarget, current !== loomView, window?.hasFocus(in: loomView) == true, kept == nil || (current as? LoomView).map({ $0.focusedFieldId == nil }) != true { return current }
+        guard let mount = application?.platformView, focusesOnOpen || loomView != nil, let first = kept ?? mount.firstTextInputResponder() else { return super.firstResponder() }
+        if let current = window?.focusTarget, current !== mount, window?.hasFocus(in: mount) == true, kept == nil || (current as? LoomView).map({ $0.focusedFieldId == nil }) != true { return current }
         return focusesOnOpen ? first : super.firstResponder()
     }
     private func typeFocusResponder() -> LoomFocusTarget? {
@@ -1360,23 +1355,25 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
             LoomEmbeddedScreen.releaseUnusedOverrideContext()
         }
     }
-    private func styled(_ base: LoomUIContext) -> LoomUIContext {
-        LoomSkinHost.apply(overridden(base), id: source.id, document: document, origin: origin)
-    }
+    private func styled(_ base: LoomUIContext) -> LoomUIContext { LoomSkinHost.apply(overridden(base), id: source.id, document: document, origin: origin) }
     func overridden(_ base: LoomUIContext) -> LoomUIContext {
         guard let presentationOverride, presentationOverride !== appAppearance.presentation else { return base }
         return LoomEmbeddedScreen.overrideContext(presentationOverride, language: appAppearance.language) ?? base
     }
+    private static let directSettings: Set<String> = ["settings.general", "settings.notifications", "settings.data_storage", "settings.sessions", "settings.privacy", "settings.language", "settings.archive", "settings.blocked",
+        "settings.autonight", "settings.network_usage", "settings.notificationsound", "settings.reactionnotifications", "settings.shortcuts", "settings.litemode", "settings.skins", "settings.auto_download",
+        "settings.autoremove", "settings.notificationcategory", "settings.transcription", "settings.developer", "settings.lockdown", "settings.appupdate", "settings.twostep", "settings.about", "settings.folders.icon",
+        "settings.aitools", "settings.aitools.pair", "settings.archive.guide", "settings.languagepreview", "settings.lockdown.intro", "settings.logout", "settings.personalchannel", "settings.phone.intro",
+        "settings.privacy.passkeys", "settings.transcription.info", "settings.privacy.payment", "settings.appearance", "settings.folders", "settings.selectcolor", "settings.username", "settings.newtheme", "settings.privacy.messages.price", "settings.accent_color", "settings.developer.facts"]
     private func viewContext(_ base: LoomUIContext) -> LoomUIContext {
         let store = document.functions.contains { $0.hasPrefix("store.") } ? LoomScreenController.storeLibraries?(self) : nil
         var context = source.viewContext(overridden(base), document: document, origin: origin, libraries: libraries, store: store, resolver: environment.resolver)
         #if os(macOS) && !LOOM_PORTABLE
-        if context.platform.directPage == nil, let screenId, ["settings.root", "settings.general", "settings.notifications", "settings.data_storage", "settings.sessions"].contains(screenId) { context.platform.directPage = screenId }
+        if context.platform.directPage == nil, let screenId, Self.directSettings.contains(screenId) { context.platform.directPage = screenId }
         #endif
         return context
     }
-    @discardableResult
-    public func handle(_ name: String, _ arguments: [Value] = [], directInput: Bool = false) -> Bool { loomView?.handle(name, arguments, directInput: directInput) ?? application?.handle(name, arguments) ?? false }
+    @discardableResult public func handle(_ name: String, _ arguments: [Value] = [], directInput: Bool = false) -> Bool { loomView?.handle(name, arguments, directInput: directInput) ?? application?.handle(name, arguments) ?? false }
     open override func applyAppearance(_ theme: AnyObject) {
         guard let theme = (theme as? PresentationTheme).map({ navigationSession?.pageTheme ?? $0 }) else { return }
         defer { navigationSession?.pageThemeChanged() }

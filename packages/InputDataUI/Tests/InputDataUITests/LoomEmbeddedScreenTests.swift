@@ -15,8 +15,7 @@ func assertOwnLibraryOnly(_ document: Document, allowed: [String], file: StaticS
 final class LoomEmbeddedScreenTests: XCTestCase {
     private let frame = NSRect(x: 7, y: 9, width: 320, height: 180)
     private let root = FileManager.default.temporaryDirectory.appendingPathComponent("loom-embedded-\(UUID().uuidString)")
-    private let id = "test.embedded"
-    private let bundledSource = "Screen { Text(\"Embedded\") }"
+    private let id = "test.embedded", bundledSource = "Screen { Text(\"Embedded\") }"
     private let textNode = Node(kind: .text, props: [Prop(.text, .constant(.string("Embedded")))])
     private lazy var plainSource = LoomScreenSource.binary(Document(nodes: [textNode]).encoded())
     override func setUp() { UITestBootstrap.install() }
@@ -503,12 +502,13 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         XCTAssertTrue(LoomCall(origin: controller.platformView, send: { _, _ in }).ownerScreen === controller)
         if #available(macOS 14, *), ProcessInfo.processInfo.environment["LOOM_MAC_PAGE"] == id { XCTAssertNil(controller.loomView ?? screen.application.view) }
         let window = UITestBootstrap.window(frame.width, frame.height); defer { window.close() }
-        var attached = false
+        var attached = false, seen: [[Value]] = []
         screen.platformView.onWindowChange = { if case let .attachment(host) = $0 { attached = host === window } }
         window.contentView?.addSubview(screen.platformView)
         XCTAssertTrue(attached)
-        XCTAssertTrue(try XCTUnwrap(screen.platformView.popoverAnchor(id: "label")).superview === screen.platformView)
-        var seen: [[Value]] = []
+        let anchor = try XCTUnwrap(screen.platformView.popoverAnchor(id: "label"))
+        XCTAssertTrue(anchor.superview === screen.platformView)
+        XCTAssertEqual(screen.platformView.pageRect(id: "label", skipHidden: true)?.intersection(screen.platformView.visibleRect), anchor.frame)
         screen.onEvent = { if $0 == "seen" { seen.append($1) } }
         controller.onEvent = screen.onEvent
         try XCTUnwrap(screen.appPage).set(["input": .int(2)])

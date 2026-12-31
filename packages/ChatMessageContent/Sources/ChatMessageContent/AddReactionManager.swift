@@ -394,7 +394,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
 
     private func stickerFrameSource() -> StickerFrameSource? {
         guard let panelView = cells.panel else { return nil }
-        let rowY = screen.flatMap { screen in screen.view.pageRect(id: "showMore")?.minY }
+        let rowY = screen?.platformView.pageRect(id: "showMore")?.minY
         return StickerFrameSource(view: panelView, rowY: rowY, collect: { [weak self] in self?.collect() ?? [] },
                                   revealDidStart: { [weak self] in self?.revealDidStart() })
     }

@@ -46,8 +46,8 @@ public final class ChatDictationEnhanceLoom {
     }
 
     private func windowRect() -> NSRect? {
-        if let presenter = screen.presenter, presenter.view.window != nil, let element = presenter.view.element(id: presenter.prefix + "enhance.root") {
-            return presenter.view.convert(presenter.view.rect(of: element), to: nil)
+        if let presenter = screen.presenter, presenter.view.window != nil, let rect = presenter.view.pageRect(id: presenter.prefix + "enhance.root") {
+            return presenter.view.convert(rect, to: nil)
         }
         return nil
     }
