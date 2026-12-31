@@ -1,12 +1,11 @@
 import ChatCore
 import Foundation
 import TelegramCore
-import LoomUI
 import SwiftSignalKit
 import InAppSettings
 import HiddenChats
 import InputDataUI
-import LoomCore
+import LoomApp
 import TelegramContext
 import AppAnalytics
 
