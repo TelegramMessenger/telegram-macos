@@ -98,6 +98,6 @@ final class ChatHistoryPins {
     }
 
     func protect(_ enabled: Bool) {
-        if let view { for id in ["screen.pins", "screen.empty"] { Hosts.current.protectFromCapture(view, element: id, enabled) } }
+        view?.set("protected", .bool(enabled))
     }
 }

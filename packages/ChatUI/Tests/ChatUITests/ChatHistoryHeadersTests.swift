@@ -105,6 +105,14 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(try frame().midX - before.midX, 70, accuracy: 1)
     }
 
+    func testAProtectedChatKeepsWhatFloatsOverItOutOfCaptures() throws {
+        let headers = try headers()
+        for isProtected in [true, false] {
+            headers.host.pins.protect(isProtected)
+            for id in ["screen.pins", "screen.empty"] { XCTAssertEqual(headers.overlay.visualStyle(ofElement: id)?.preventsCapture, isProtected, id) }
+        }
+    }
+
     func testSenderPhotosStayAndAppearAtOnceWhenOlderMessagesLoad() throws {
         let headers = try headers(photos: true)
         let overlay = headers.overlay

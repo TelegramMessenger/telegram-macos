@@ -168,11 +168,6 @@ extension LoomHostedSpritePipeline: SpriteProgram {
 
     func pressRegions(_ regions: [LoomHostedSubviewPressRegion], in view: LoomView) { view.hostedSubviewPressRegions = regions }
 
-    func protectFromCapture(_ view: LoomView, element id: String, _ enabled: Bool) {
-        guard let layer = view.attachmentLayer(id: id) else { return }
-        Platform.current.captureProtection.setProtected(enabled, for: .layer(layer, width: Double(layer.bounds.width), height: Double(layer.bounds.height)))
-    }
-
     func onAccessibility(_ view: LoomView, press: @escaping () -> Bool, showMenu: @escaping () -> Bool) {
         view.hostAccessibilityActions = [
             #selector(NSAccessibilityProtocol.accessibilityPerformPress): press,
