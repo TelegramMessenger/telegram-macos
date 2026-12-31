@@ -387,3 +387,21 @@ test "a refused edit of a topic says so in plain words" {
     advance(500)
     expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
 }
+
+test "forum emoji loop with a conditional tint or hold the first frame" {
+    expect(emojiFrames("topic87", false) == "frames:topic87:loop:tint")
+    expect(emojiFrames("topic87", true) == "frames:topic87:still:tint")
+}
+
+test "changing the topic emoji releases its old frame source after the flight" {
+    set(icon: ["kind": "emoji", "fileId": "87"], iconFrame: "topic87",
+        iconBox: ["rootX": 25, "rootY": 65, "width": 30, "height": 30])
+    handle("pick", args: [["kind": "emoji", "fileId": "88", "from": [130, 260], "effectId": "88"]])
+    expect(state("previousIcon").frame == "topic87")
+    expect(iconFrame != "topic87")
+    expect(element("topicIcon").frame.width == 30 && element("flyingIcon").frame.width == 26)
+    expectCall("ui.request", args: [["releaseIcon", "topic87"]], count: 0)
+    advance(201)
+    expect(state("previousIcon") == nil)
+    expectCall("ui.request", args: [["releaseIcon", "topic87"]], count: 1)
+}

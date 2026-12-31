@@ -19,6 +19,7 @@ import navigate
 import peers
 import stickers
 import motion
+import text
 
 state purpose = "create"
 state peer = ""
@@ -47,6 +48,8 @@ state iconAppearRun = 0
 state previousIcon = nil
 state flight = nil
 state iconBox = [:]
+state iconFrame = nil
+state stillEmoji = false
 
 let iconDuration = 0.2
 let flightSize = 26
@@ -55,8 +58,8 @@ let letterColors = [7322096, 16766590, 13338331, 9367192, 16749490, 16478047]
 let letterColorNames = ["VoiceOver.Color.Blue", "VoiceOver.Color.Yellow", "VoiceOver.Color.Violet", "VoiceOver.Color.Green", "VoiceOver.Color.Pink", "VoiceOver.Color.Red"]
 
 func canManage() = forumInfo?.channel?.canManageTopics == true
-func iconInk(kind) = kind == "general" ? "chatBadgeMuted" : kind == "emoji" ? "accent" : ""
-func outgoingIcon() = ["spec": iconSpec(), "ink": iconInk(icon.kind)]
+func emojiFrames(key, still) = "frames:" + key + (still ? ":still" : ":loop") + ":tint"
+func outgoingIcon() = [...icon, "spec": iconSpec(), "frame": iconFrame]
 func flightPath(from, box) {
     let dx = from[0] - box.rootX - box.width / 2
     let dy = from[1] - box.rootY - box.height / 2
@@ -87,7 +90,17 @@ func originalIconRecord() = general ? ["kind": "general", "fileId": "", "color":
 func pickerSpec() = icon.kind == "letter" ? "letter:" + str(icon.color) + ":" + name : "emoji:" + icon.fileId
 
 on syncPicker() {
-    if !general { try { await ui.request(["syncPicker", pickerSpec()]) } catch _ {} }
+    if !general {
+        let spec = pickerSpec()
+        try {
+            let key = await ui.request(["syncPicker", spec])
+            if spec == pickerSpec() { iconFrame = key }
+        } catch _ {}
+    }
+}
+
+on releaseIcon(key) {
+    try { await ui.request(["releaseIcon", key]) } catch _ {}
 }
 
 on landed(file) {
@@ -141,11 +154,13 @@ on pick(p) {
             icon = ["kind": "emoji", "fileId": p.fileId, "color": 0, "title": ""]
         }
         if before.spec != iconSpec() {
+            iconFrame = nil
             previousIcon = before
             iconAppearRun += 1
             flight = p.from != nil && iconBox.rootX != nil ? ["path": flightPath(p.from, iconBox), "file": p.effectId] : nil
             debounce("iconChange", iconDuration) {
                 if flight != nil { emit("landed", flight.file) }
+                if previousIcon.frame != nil { emit("releaseIcon", previousIcon.frame) }
                 flight = nil
                 previousIcon = nil
             }
@@ -215,6 +230,25 @@ on done() {
     }
 }
 
+component TopicArtwork(item, key, side) {
+    ZStack {
+        if item.kind == "emoji" && key != nil && key != "" {
+            TintedMedia(name: emojiFrames(key, stillEmoji || env.reduceMotion), ink: "accent")
+                .frame(width: side, height: side)
+        } else if item.kind == "general" {
+            Picture(name: "theme:Icon_Topic_General:chatBadgeMuted").frame(width: side, height: side)
+        } else if item.kind == "letter" {
+            let letter = item.title == "" ? "A" : upper(substring(item.title, 0, 1))
+            let font = ["size": round(15 * side / 32), "weight": "bold", "design": "rounded"]
+            let ink = text.ink(letter, font) ?? [0, 0, 0, 0]
+            let rise = round(ink[1] + ink[3] + (side - ink[3]) / 2) + floor(side * 0.05)
+            let baseline = first(text.lines(letter, font)).baseline ?? 0
+            TopicLetterBadge(letter: letter, color: item.color, font: font, side: side,
+                             spot: ["x": round((side - ink[2]) / 2 - ink[0]), "y": side - rise - baseline])
+        }
+    }.frame(width: side, height: side)
+}
+
 ZStack(alignment: .topLeading) {
     FillScreen(bottom: 0) {
         SettingsColumn {
@@ -228,14 +262,13 @@ ZStack(alignment: .topLeading) {
                     }.padding(leading: 32).fillWidth()
                     ZStack {
                         if previousIcon != nil {
-                            TintedMedia(name: "forumTopic:out:" + previousIcon.spec, ink: previousIcon.ink)
-                                .frame(width: 30, height: 30)
+                            TopicArtwork(previousIcon, previousIcon.frame, 30)
                                 .opacity(0)
                                 .keyframes(opacity: [1, 0], duration: iconDuration, curve: "easeOut", restart: iconAppearRun)
                                 .accessibility(role: "none")
                         }
-                        TintedMedia(name: "forumTopic:icon:" + iconSpec(), ink: iconInk(icon.kind))
-                            .frame(width: 30, height: 30).geometry($iconBox).id("topicIcon")
+                        TopicArtwork(icon, iconFrame, 30)
+                            .geometry($iconBox).id("topicIcon")
                             .opacity(flight == nil ? 1 : 0)
                             .keyframes(opacity: previousIcon != nil && flight == nil ? [0, 1] : [],
                                 scale: previousIcon != nil && flight == nil ? motion.springSamples(0.1, 1, 13.416407864998739, 0.6559, 121, 0.8560375970676437) : [],
@@ -268,8 +301,7 @@ ZStack(alignment: .topLeading) {
     }
     if flight != nil {
         ZStack(alignment: .topLeading) {
-            TintedMedia(name: "forumTopic:fly:" + iconSpec(), ink: iconInk(icon.kind))
-                .frame(width: flightSize, height: flightSize)
+            TopicArtwork(icon, iconFrame, flightSize)
                 .keyframes(x: flight.path.x, y: flight.path.y, scale: [1, 2, 1], duration: iconDuration, curve: "linear", restart: iconAppearRun)
                 .margin(leading: iconBox.rootX + (iconBox.width - flightSize) / 2, top: iconBox.rootY + (iconBox.height - flightSize) / 2)
                 .accessibility(role: "none").hitThrough().id("flyingIcon")
