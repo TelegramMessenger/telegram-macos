@@ -4,6 +4,7 @@ meta barHeight = 0
 meta assistantTitle = "PeerMedia.Gifs"
 meta typeFocus = "search"
 meta background = "clear"
+meta keepsTimers = true
 meta acceptsFocus = false
 meta autoFocus = false
 meta analytics = "chat.input.gifs"
@@ -41,6 +42,31 @@ state limits = nil from account.limits()
 state purchaseBlocked = nil from account.config("premium_purchase_blocked")
 state emojiTexts = [] from account.config("gif_search_emojies")
 state emojiCatalog = ["requested": [], "candidates": []] from stickers.animatedEmoji(live ? (emojiTexts ?? []) : [])
+state releaseDelay = 300
+state shown = false
+state hosted = false
+state dataReleased = false
+state releaseJob = nil
+
+func dropDataLater() {
+    releaseJob.cancel()
+    if !hosted && !dataReleased { releaseJob = after(releaseDelay) { dropData() } }
+}
+
+func dropData() {
+    if !shown && !hosted && !dataReleased {
+        dataReleased = true
+        emit("release")
+    }
+}
+
+func rebuildData() {
+    if dataReleased {
+        dataReleased = false
+        emit("rebuild")
+    }
+}
+
 state groups = []
 state restriction = nil from gifs.restriction(revision)
 
@@ -247,12 +273,14 @@ on scrollEnd() {
 on willAppear() {
     visible = true
     revision += 1
-    emit("visibility", "willAppear")
+    shown = true
+    releaseJob.cancel()
+    rebuildData()
 }
-
 on willDisappear() {
     visible = false
-    emit("visibility", "willDisappear")
+    shown = false
+    dropDataLater()
 }
 
 on disappear() {
@@ -264,9 +292,20 @@ on disappear() {
     }
 }
 
-on hostWillAppear() { emit("visibility", "hostWillAppear") }
-on hostWillDisappear() { emit("visibility", "hostWillDisappear") }
-on prepare() { emit("visibility", "prepare") }
+on hostWillAppear() {
+    hosted = true
+    releaseJob.cancel()
+}
+on hostWillDisappear() {
+    hosted = false
+    if !shown { dropDataLater() }
+}
+on prepare() {
+    if !shown && dataReleased {
+        rebuildData()
+        dropDataLater()
+    }
+}
 on chatUpdated() { revision += 1 }
 
 on send(id, silent, schedule) {

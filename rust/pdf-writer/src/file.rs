@@ -31,8 +31,8 @@ impl File {
         self.bytes.extend_from_slice(b"\nendstream\nendobj\n");
     }
 
-    pub fn typeface<'a>(&mut self, typeface: &Typeface, host: &mut impl Host<'a>) -> Option<()> {
-        let program = typeface.program()?;
+    pub fn typeface<'a>(&mut self, typeface: &Typeface<'a>, host: &mut impl Host<'a>) -> Option<()> {
+        let program = typeface.program(host)?;
         let first = self.next();
         let codes = &typeface.codes;
         let hash =
@@ -64,10 +64,10 @@ impl File {
             listed([typeface.cap_height * 1000.0]),
             first + 3
         ));
-        self.stream(&format!(" /Length1 {}", program.len()), &host.compressed(&program));
+        self.stream(&format!(" /Length1 {}", program.len()), &host.compressed(&program)?);
         let glyphs: Vec<u8> = codes.iter().flat_map(|code| code.glyph.to_be_bytes()).collect();
-        self.stream("", &host.compressed(&glyphs));
-        self.stream("", &host.compressed(&unicode_map(typeface)));
+        self.stream("", &host.compressed(&glyphs)?);
+        self.stream("", &host.compressed(&unicode_map(typeface))?);
         Some(())
     }
 

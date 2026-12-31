@@ -29,7 +29,26 @@ public struct LoomScreenArguments {
     public func peer(_ slot: String = "peerId") -> EnginePeer.Id? { native(slot) ?? state[slot].flatMap(EnginePeer.Id.init(loomArgument:)) }
 }
 
+public struct LoomScreenSlot { public let name, label: String, width, radius: CGFloat, isDark, isSelectable, isLimited, isAnimated: Bool }
+
+public final class LoomScreenView: LoomSlotView {
+    private let changed: ((LoomScreenSlot) -> Void)?
+
+    public init?(_ view: PlatformHost, changed: ((LoomScreenSlot) -> Void)? = nil) {
+        guard let host = view as? LoomHost else { return nil }
+        self.changed = changed
+        super.init(host)
+    }
+
+    public override func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
+        changed?(LoomScreenSlot(name: slot.image, label: slot.accessibilityLabel, width: slot.frame.width, radius: slot.cornerRadius, isDark: theme.isDark, isSelectable: slot.isSelectable, isLimited: slot.hasHeightLimit, isAnimated: animated))
+    }
+}
+
 public struct LoomScreenConfiguration {
+    public var views: ((_ name: String, _ label: String, _ changed: @escaping (Value) -> Void) -> LoomScreenView?)? {
+        didSet { media = views.map { views in { views($0.style.image, $0.style.accessibilityLabel, $1) } } }
+    }
     public var environment: LoomUIEnvironment?, account: AnyObject?
     public var title: String?, buttonTitle: String?
     public var buttonTheme: (() -> ModalTheme)?
@@ -74,6 +93,7 @@ public struct LoomScreenEntry {
 }
 
 public enum LoomScreenRegistry {
+    public static func bundledSource(_ id: String) -> LoomScreenSource? { LoomScreenIndex.bundledEntry(id)?.source }
     public static func entry(_ id: String) -> LoomScreenEntry? { LoomScreenIndex.entry(id) ?? LoomDownloadedScreens.addedEntry(id) }
     public static func entry(_ id: String, trust: LoomTrust) -> LoomScreenEntry? { entry(id).flatMap { trust.allows($0.access) ? $0 : nil } }
 }
@@ -152,12 +172,7 @@ public extension LoomScreens {
     }
 
     @discardableResult
-    static func open(_ id: String, context: any AccountContextProtocol, state: [String: Value] = [:], native: [String: Any] = [:], presentation: LoomScreenPresentation = .automatic, trust: LoomTrust = .app, navigation: LoomNavigationHost? = nil, window: PlatformWindow? = nil, style: LoomModalStyle = .sheet, source: LoomModalSource = .automatic, onResult: ((Value) -> Void)? = nil) -> LoomPresentable? {
-        open(id, context: context, state: state, native: native, presentation: presentation, trust: trust, navigation: navigation, window: window, style: style, source: source, onClose: nil, onResult: onResult)
-    }
-
-    @discardableResult
-    static func open(_ id: String, context: any AccountContextProtocol, state: [String: Value] = [:], native: [String: Any] = [:], presentation: LoomScreenPresentation = .automatic, trust: LoomTrust = .app, navigation: LoomNavigationHost? = nil, window: PlatformWindow? = nil, style: LoomModalStyle = .sheet, source: LoomModalSource = .automatic, onClose: (() -> Void)?, onResult: ((Value) -> Void)? = nil) -> LoomPresentable? {
+    static func open(_ id: String, context: any AccountContextProtocol, state: [String: Value] = [:], native: [String: Any] = [:], presentation: LoomScreenPresentation = .automatic, trust: LoomTrust = .app, navigation: LoomNavigationHost? = nil, window: PlatformWindow? = nil, style: LoomModalStyle = .sheet, source: LoomModalSource = .automatic, onClose: (() -> Void)? = nil, onResult: ((Value) -> Void)? = nil) -> LoomPresentable? {
         guard let controller = controller(id, context: context, state: state, native: native, trust: trust, onResult: onResult, onClose: onClose) else { return nil }
         if presentation == .automatic, navigation == nil || navigation?.chromePlacement != nil, !(controller is ModalPresentable), let host = controller as? LoomScreenHost,
            LoomSkinHost.present(id, controller: host, in: context.window) { return controller }

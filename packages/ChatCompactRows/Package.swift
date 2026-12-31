@@ -6,7 +6,7 @@ let loom: Package.Dependency = .package(name: "Loom", path: "../Loom")
 let platformServices: Target.Dependency = .product(name: "PlatformServices", package: "PlatformServices")
 let textLayout: [Target.Dependency] = [.product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), platformServices]
 let rules: [Target] = [
-    .target(name: "RichMessageLayout", dependencies: [.product(name: "LoomUI", package: "Loom"), platformServices, .product(name: "TelegramRust", package: "TelegramRust")]),
+    .target(name: "RichMessageLayout", dependencies: [.product(name: "LoomApp", package: "Loom"), platformServices, .product(name: "TelegramRust", package: "TelegramRust")]),
     .testTarget(name: "RichMessageLayoutTests", dependencies: ["RichMessageLayout"] + textLayout),
     .target(name: "BubbleText", dependencies: textLayout),
     .testTarget(name: "BubbleTextTests", dependencies: ["BubbleText"] + textLayout),
@@ -17,7 +17,7 @@ let rules: [Target] = [
     .target(name: "ChatCompactRules", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
     .testTarget(name: "ChatCompactRulesTests", dependencies: ["ChatCompactRules"]),
     .target(name: "ReactionsLayout", dependencies: [
-        .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"),
+        .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"),
     ]),
     .testTarget(name: "ReactionsLayoutTests", dependencies: [
         "ReactionsLayout", .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomCore", package: "Loom"),

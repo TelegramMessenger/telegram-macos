@@ -16,7 +16,7 @@ component GifSearchStatus(search, width) {
     } else {
         VStack(spacing: 0) {
             Spacer()
-            Media("lottie:duck_empty:once").frame(width: 120, height: 120)
+            Media("frames:app.duck_empty:once").frame(width: 120, height: 120)
             Label(text: l10n("RequestJoin.List.SearchEmpty.Header"), role: .heading).textAlign(.center).lineLimit(2).padding(h: 24, top: 16)
             if search.query != "" {
                 Label(l10n("RequestJoin.List.SearchEmpty", substring(search.query, 0, 80)), role: "secondary").textAlign(.center).lineLimit(3).padding(h: 24, top: 8)

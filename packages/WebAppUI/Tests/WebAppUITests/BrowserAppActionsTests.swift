@@ -5,7 +5,6 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 @testable import WebAppUI
-import InputDataUI
 
 #if canImport(LoomAppKit)
 import Cocoa

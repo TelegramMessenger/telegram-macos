@@ -1,7 +1,7 @@
 import Foundation
 import InputDataUI
 import Localization
-import LoomCore
+import LoomApp
 @_spi(LoomTools) import LoomUI
 import PlatformServices
 import TelegramContext
@@ -35,13 +35,13 @@ final class GroupCallStatusBar {
     }()
 
     private let sharedContext: any SharedAccountContextProtocol
-    private let runtime: LoomRule
+    private let runtime: Rules
     private let pick: (String) -> Void
 
     init(sharedContext: any SharedAccountContextProtocol, pick: @escaping (String) -> Void) {
         self.sharedContext = sharedContext
         self.pick = pick
-        runtime = LoomRule(document: Self.document, environment: LoomStrings.shared, initialState: ["steady": .bool(PlatformTray.isUsed)], trust: .app)
+        runtime = Rules(document: Self.document, environment: LoomStrings.shared, initialState: ["steady": .bool(PlatformTray.isUsed)], trust: .app)
         runtime.onEmit = { [weak self] in self?.receive($0, $1) }
     }
 

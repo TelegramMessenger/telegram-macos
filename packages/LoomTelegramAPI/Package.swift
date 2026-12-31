@@ -16,7 +16,7 @@ let package = Package(
     targets: [
         .target(
             name: "LoomTelegramAPI",
-            dependencies: [.product(name: "LoomCore", package: "Loom"), "TelegramRust"],
+            dependencies: [.product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"), "TelegramRust"],
             plugins: [.plugin(name: "AppDataPlugin")]
         ),
         .plugin(name: "AppDataPlugin", capability: .buildTool()),
@@ -26,6 +26,7 @@ let package = Package(
             name: "LoomTelegramAPITests",
             dependencies: [
                 "LoomTelegramAPI",
+                .product(name: "LoomApp", package: "Loom"),
                 .product(name: "LoomCompiler", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
             ], exclude: ["Fixtures"]

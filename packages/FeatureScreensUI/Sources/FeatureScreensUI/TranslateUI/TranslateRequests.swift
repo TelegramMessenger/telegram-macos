@@ -4,7 +4,7 @@ import Foundation
 import InAppSettings
 import InputDataUI
 import InstantPageRendering
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import OnDeviceSpeech
 import SwiftSignalKit

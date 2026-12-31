@@ -19,15 +19,6 @@ enum OpenTypeCodec {
         [UInt8(truncatingIfNeeded: value), UInt8(truncatingIfNeeded: value >> 8), UInt8(truncatingIfNeeded: value >> 16), UInt8(truncatingIfNeeded: value >> 24)]
     }
 
-    static func u64(_ value: UInt64) -> [UInt8] {
-        [
-            UInt8(truncatingIfNeeded: value), UInt8(truncatingIfNeeded: value >> 8),
-            UInt8(truncatingIfNeeded: value >> 16), UInt8(truncatingIfNeeded: value >> 24),
-            UInt8(truncatingIfNeeded: value >> 32), UInt8(truncatingIfNeeded: value >> 40),
-            UInt8(truncatingIfNeeded: value >> 48), UInt8(truncatingIfNeeded: value >> 56),
-        ]
-    }
-
     static func readU16(_ bytes: [UInt8], _ at: Int) -> UInt16 {
         UInt16(bytes[at]) | UInt16(bytes[at + 1]) << 8
     }
@@ -69,7 +60,7 @@ enum OpenTypeCodec {
 public struct OpenTypeFace {
     public typealias Reader = (_ offset: Int, _ count: Int) -> [UInt8]?
 
-    private static let maximumTableBytes = 1 << 22, maximumFaces = 64, maximumTables = 256, maximumReadBytes = 1 << 24, maximumLargeTableBytes = 1 << 26
+    private static let maximumTableBytes = 1 << 22, maximumFaces = 64, maximumTables = 256, maximumLargeTableBytes = 1 << 26
     private let read: Reader
     private let tables: [String: (offset: Int, count: Int)]
 
@@ -92,43 +83,26 @@ public struct OpenTypeFace {
 
     func has(_ tag: String) -> Bool { tables[tag] != nil }
 
-    func bytes(of tag: String, at start: Int, count: Int) -> [UInt8]? {
-        guard let (offset, length) = tables[tag], start >= 0, count > 0, count <= Self.maximumReadBytes, start <= length - count else { return nil }
-        return read(offset + start, count)
-    }
-
     func table(_ tag: String) -> FontBytes? {
         guard let (offset, count) = tables[tag], (1...Self.maximumTableBytes).contains(count) else { return nil }
         return read(offset, count).map(FontBytes.init)
     }
 
-    func part(_ tag: String, at start: Int, count: Int) -> FontBytes? {
-        guard let table = tables[tag], start >= 0, count > 0, start <= table.count - count else { return nil }
-        return read(table.offset + start, count).map(FontBytes.init)
+    func pack(_ tags: [String], large: String? = nil) -> [UInt8] {
+        var parts = tags.compactMap { tag in table(tag).map { (tag: tag, data: Array($0.bytes), count: $0.bytes.count) } }
+        if let large, let count = tables[large]?.count { parts.append((large, [], count)) }
+        var header: [UInt8] = [0, 1, 0, 0, UInt8(parts.count >> 8), UInt8(parts.count & 0xFF), 0, 0, 0, 0, 0, 0], offset = 12 + parts.count * 16
+        for (tag, _, count) in parts {
+            header += Array(tag.utf8) + [0, 0, 0, 0]
+            for word in [offset, count] { header.append(bigEndian: UInt32(word)) }
+            offset += count
+        }
+        return header + parts.flatMap(\.data)
     }
 
-    func pack(_ tags: [String], large: String? = nil) -> [UInt8] {
-        var parts: [([UInt8], [UInt8])] = []
-        for tag in tags {
-            guard let data = table(tag)?.bytes, !data.isEmpty else { continue }
-            parts.append((Array(tag.utf8), Array(data)))
-        }
-        if let large, let (offset, count) = tables[large], (1...Self.maximumLargeTableBytes).contains(count), let data = read(offset, count), !data.isEmpty {
-            parts.append((Array(large.utf8), data))
-        }
-        var header: [UInt8] = [0, 1, 0, 0, UInt8(parts.count >> 8), UInt8(parts.count & 0xFF), 0, 0, 0, 0, 0, 0]
-        var offset = 12 + parts.count * 16
-        var body: [UInt8] = []
-        body.reserveCapacity(parts.reduce(0) { $0 + $1.1.count })
-        for (tag, data) in parts {
-            header += tag + [0, 0, 0, 0]
-            header += [UInt8((offset >> 24) & 0xFF), UInt8((offset >> 16) & 0xFF), UInt8((offset >> 8) & 0xFF), UInt8(offset & 0xFF)]
-            let length = data.count
-            header += [UInt8((length >> 24) & 0xFF), UInt8((length >> 16) & 0xFF), UInt8((length >> 8) & 0xFF), UInt8(length & 0xFF)]
-            body += data
-            offset += length
-        }
-        return header + body
+    func part(_ tag: String, at start: Int = 0, count: Int? = nil) -> [UInt8]? {
+        guard let (offset, length) = tables[tag], case let count = count ?? length, (1...Self.maximumLargeTableBytes).contains(count), start >= 0, start <= length - count else { return nil }
+        return read(offset + start, count)
     }
 
     public var names: (family: [String], style: [String], postScript: [String]) {
@@ -168,13 +142,6 @@ public struct OpenTypeFont {
         (self.handle, self.glyphNames) = (handle, names)
     }
 
-    func glyph(of scalar: Unicode.Scalar) -> UInt16? {
-        let input = OpenTypeCodec.u32(scalar.value)
-        var out = [UInt8](repeating: 0, count: 2)
-        guard telegram_open_type_font_glyph(handle.id, input, 4, &out, 2) == TELEGRAM_RUST_DONE else { return nil }
-        return OpenTypeCodec.readU16(out, 0)
-    }
-
     static func coverage(of face: OpenTypeFace) -> [UInt32: UInt16] {
         let bytes = face.pack(["maxp", "cmap"])
         guard let raw = telegram_open_type_font_coverage(0, bytes, bytes.count).bytes else { return [:] }
@@ -186,13 +153,6 @@ public struct OpenTypeFont {
             at += 6
         }
         return map
-    }
-
-    func advance(of glyph: UInt16) -> CGFloat {
-        let input = OpenTypeCodec.u16(glyph)
-        var out = [UInt8](repeating: 0, count: 8)
-        guard telegram_open_type_font_advance(handle.id, input, 2, &out, 8) == TELEGRAM_RUST_DONE else { return 0 }
-        return CGFloat(OpenTypeCodec.readF64(out, 0))
     }
 
     public func shape(_ character: Character) -> (glyphs: [UInt16], width: CGFloat)? {

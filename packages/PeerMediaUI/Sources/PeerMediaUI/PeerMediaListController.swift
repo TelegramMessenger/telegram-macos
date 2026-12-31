@@ -1,20 +1,10 @@
-import Foundation
-import LoomCore
+import Foundation; import LoomApp
 import LoomTelegram
 import TelegramMediaImages
-import LoomUI
-import PlatformServices
 import TelegramCore
 import InAppSettings
 import ChatHistoryModel
 import ChatModeTypes
-import TelegramTheme
-
-public enum PeerMediaRowPosition {
-    static var isPlainMode: Bool {
-        theme.colors.listBackground == theme.colors.background
-    }
-}
 
 func peerMediaDateId(_ timestamp: Int32, timeDifference: TimeInterval) -> Int32 {
     let adjusted = TimeInterval(timestamp) - timeDifference

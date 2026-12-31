@@ -1,4 +1,4 @@
-import PlatformServices; import Foundation; import LoomCore
+import PlatformServices; import Foundation; import LoomApp
 import LoomUI
 import SwiftSignalKit
 import TelegramContext
@@ -15,7 +15,6 @@ public final class TabAnimatedItem {
     public let controller: LoomScreenHost
     private(set) var unreadCount: Int32?
     var onChange: (() -> Void)?
-    public var hoverChanged: ((Bool) -> Void)?
     let menuHandler: ((PlatformInputEvent) -> Void)?
     public var accessibilityTitle: String? { didSet { if oldValue != accessibilityTitle { onChange?() } } }
     private let subscriptions = DisposableSet()

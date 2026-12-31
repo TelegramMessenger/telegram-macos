@@ -1,6 +1,6 @@
 import HiddenChats
 import InputDataUI
-import LoomCore; import PlatformServices; import Colors; import FoundationUtils
+import LoomApp; import LoomCore; import PlatformServices; import Colors; import FoundationUtils
 import LoomUI
 import SwiftSignalKit
 import TelegramCore

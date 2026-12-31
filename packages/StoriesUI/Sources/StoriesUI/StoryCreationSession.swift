@@ -5,7 +5,7 @@ import ImageDecodeXPC
 import InputDataUI
 import InputTextView
 import InputView
-import LoomCore
+import LoomApp; import LoomCore
 import LoomTelegram
 import LoomTelegramAPI
 import LoomUI
@@ -713,7 +713,7 @@ final class StoryCreationSession: LoomPageBackend {
     private var blurGuideSize = CGSize(width: 1, height: 1)
     private var blurGuideTransform = CGAffineTransform.identity
     private lazy var gestures = (try? LoomScreenSource.bundled(id: "stories.creation.scroll", bundle: .module).bundledDocument()).map {
-        let runtime = LoomRule(document: $0, trust: .app)
+        let runtime = Rules(document: $0, trust: .app)
         runtime.onEmit = { [weak self] in self?.receive($0, $1) }
         return runtime
     }
@@ -1378,11 +1378,7 @@ final class StoryCreationSession: LoomPageBackend {
     }
 
     private func asyncOn<T>(_ queue: Queue, _ work: @escaping () -> T) -> Signal<T, NoError> {
-        Signal<T, NoError> { subscriber in
-            subscriber.putNext(work())
-            subscriber.putCompletion()
-            return EmptyDisposable
-        } |> runOn(queue) |> deliverOnMainQueue
+        deferred { Signal<T, NoError>.single(work()) } |> runOn(queue) |> deliverOnMainQueue
     }
 
     private func showAlert(_ kind: String) {
@@ -2328,7 +2324,7 @@ final class StoryCreationSession: LoomPageBackend {
                     self.finishSaving(resuming: playback)
                     switch result {
                     case .success:
-                        FeatureFilePanelsHooks.showSavedPathSuccess(url.path)
+                        FeatureFilePanelsHooks.showSavedPathSuccess(url.path, window)
                     case .failure:
                         self.showAlert("saveFailed")
                     }
@@ -2772,11 +2768,7 @@ final class StoryCreationSession: LoomPageBackend {
 
     private func render(_ clip: Clip, forPosting: Bool) -> Signal<StoryCreationMedia?, NoError> {
         let canvas = forPosting ? clip.canvas?.forPosting() : clip.canvas
-        return Signal<PlatformImage?, NoError> { subscriber in
-            subscriber.putNext(clip.collage == nil ? StoryCreationRendering.readPhoto(clip.file.url) : nil)
-            subscriber.putCompletion()
-            return EmptyDisposable
-        }
+        return deferred { Signal<PlatformImage?, NoError>.single(clip.collage == nil ? StoryCreationRendering.readPhoto(clip.file.url) : nil) }
         |> runOn(renderQueue)
         |> mapToSignal { photo in
             let adjustments = clip.preparedAdjustments(photo: photo)

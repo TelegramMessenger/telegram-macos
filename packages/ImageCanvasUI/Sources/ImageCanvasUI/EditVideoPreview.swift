@@ -1,8 +1,7 @@
 import Foundation; import PlatformServices
 import AppAnalytics
 import InputDataUI
-import LoomCore
-import LoomUI
+import LoomApp
 import TelegramContext
 import TelegramTheme
 
@@ -30,9 +29,8 @@ enum EditVideoCropImages {
     }
 
     static func crop(_ value: Value?) -> CGRect? {
-        guard case let .record(r)? = value, let x = r["x"]?.asDouble, let y = r["y"]?.asDouble, let w = r["w"]?.asDouble, let h = r["h"]?.asDouble else {
-            return nil
-        }
+        guard case let .record(r)? = value, let x = r["x"]?.asFiniteDouble, let y = r["y"]?.asFiniteDouble,
+              let w = r["w"]?.asFiniteDouble, let h = r["h"]?.asFiniteDouble, w > 0, h > 0 else { return nil }
         return CGRect(x: x, y: y, width: w, height: h)
     }
 
@@ -71,8 +69,7 @@ final class EditVideoWindowAttachment {
     func attach(
         _ window: HandlerWindow?,
         modal: @escaping () -> LoomScreenModal?,
-        onResize: (() -> Void)? = nil,
-        onAttach: ((HandlerWindow, AnyObject) -> Void)? = nil
+        onResize: (() -> Void)? = nil
     ) {
         if self.window === window { return }
         detach()
@@ -88,7 +85,6 @@ final class EditVideoWindowAttachment {
             applyResize(window)
             onResize?()
         }
-        onAttach?(window, self)
     }
 
     func detach() {
@@ -115,14 +111,8 @@ final class EditVideoPreview: LoomScreenLibrary {
 
     func attach(_ screen: LoomScreenController) {
         screen.onPublish = render
-        screen.hostModal?.onAppear = { [weak self, weak screen] modal in
-            self?.attachment.attach(modal.window, modal: { [weak modal] in modal }) { window, owner in
-                guard self?.render == nil else { return }
-                window.set(.R, [.command], with: owner, priority: .modal) { [weak screen] _ in
-                    guard let screen, screen.loomView?.isHiddenOrHasHiddenAncestor == false else { return .invokeNext }
-                    return screen.handle("rotate") == true ? .invoked : .rejected
-                }
-            }
+        screen.hostModal?.onAppear = { [weak self] modal in
+            self?.attachment.attach(modal.window, modal: { [weak modal] in modal })
         }
     }
 

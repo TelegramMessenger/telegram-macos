@@ -82,7 +82,7 @@ on save(control, isForum, mode) {
 }
 
 InfoColumn(ready: data.ready, blocks: [
-    ["kind": "lottie", "source": "lottie:topics", "text": l10n("ForumSettings.TopicInfo"), "gap": sectionGap],
+    ["kind": "lottie", "source": "frames:app.topics:once", "text": l10n("ForumSettings.TopicInfo"), "gap": sectionGap],
     ["kind": "sections", "gap": sectionGap],
     ["kind": "gap", "gap": sectionGap]
 ]) {

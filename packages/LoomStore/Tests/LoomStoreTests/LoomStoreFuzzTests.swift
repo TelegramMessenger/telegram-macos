@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-import LoomCore
+import LoomApp
 @testable import LoomStore
 
 private struct Rng {

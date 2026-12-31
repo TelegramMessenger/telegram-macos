@@ -4,7 +4,7 @@ import DataUsageUI
 import FeatureNavigation
 import Foundation
 import InputDataUI; import InputTextView
-import LoomCore
+import LoomApp; import LoomCore
 import LoomSignalBridge
 import LoomTelegram
 import LoomUI
@@ -173,7 +173,7 @@ public enum AppTheme {
                     let current = palette.isDark ? settings.defaultDark : settings.defaultDay
                     let wallpaper = associated ?? current.cloud?.wallpaper ?? AssociatedWallpaper(cloud: nil, wallpaper: palette.wallpaper.wallpaper)
                     let updated = current.with(\.cloud, DefaultCloudTheme(cloud: cloudTheme, palette: palette, wallpaper: wallpaper))
-                    settings = palette.isDark ? settings.withUpdatedDefaultDark(updated) : settings.withUpdatedDefaultDay(updated)
+                    settings = settings.updatingDefaultTheme(updated, isDark: palette.isDark)
                     if let associated {
                         let active = cached.map { AssociatedWallpaper(cloud: associated.cloud, wallpaper: $0) } ?? associated
                         settings = settings.withUpdatedDefaultIsDark(palette.isDark).updateWallpaper { _ in

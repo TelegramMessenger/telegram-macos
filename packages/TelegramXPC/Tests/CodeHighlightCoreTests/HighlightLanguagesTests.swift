@@ -56,7 +56,7 @@ final class HighlightLanguagesTests: XCTestCase {
     func testSnippetsKeepTheSpansOfTheEarlierTokenizer() throws {
         for (language, code, expected) in Self.snippets {
             let found = try XCTUnwrap(spans(language, code), language)
-            XCTAssertEqual(found.map { "\($0.range.location) \($0.range.length) \($0.kind.rawValue)" }.joined(separator: " "), expected, language)
+            XCTAssertEqual(found.map { "\($0.range.location) \($0.range.length) \(CodeHighlightTokenKind.allCases.firstIndex(of: $0.kind)! + 1)" }.joined(separator: " "), expected, language)
         }
     }
 

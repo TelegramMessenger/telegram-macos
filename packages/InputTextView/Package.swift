@@ -17,7 +17,7 @@ let layoutTargets: [Target] = [
     .testTarget(name: "RichTextPasteCoreTests", dependencies: ["RichTextPasteCore"]),
     .target(name: "CaptionText", dependencies: loomText + [rust] + (standalone ? [.product(name: "FoundationUtils", package: "FoundationUtils")] : [.product(name: "SharedCore", package: "SharedCore")])),
     .testTarget(name: "CaptionTextTests", dependencies: ["CaptionText"] + loomText),
-    .target(name: "MessageSelection", dependencies: [platformServices, .product(name: "LoomUI", package: "Loom")]),
+    .target(name: "MessageSelection", dependencies: [platformServices, .product(name: "LoomApp", package: "Loom")]),
     .testTarget(name: "MessageSelectionTests", dependencies: ["MessageSelection", platformServices] + loomText),
 ]
 
@@ -72,7 +72,7 @@ package = Package(
                 .product(name: "TelegramUtils", package: "TelegramUtils", condition: nil),
                 .product(name: "FeatureNavigation", package: "FeatureNavigation"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"),
             ],
             path: "Sources/InputTextView",

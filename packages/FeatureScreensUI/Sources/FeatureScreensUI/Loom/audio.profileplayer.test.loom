@@ -175,6 +175,33 @@ test "compact queue keeps the panel shadow in its hover area" {
     expect(compact ? panelHover.margin == 10 && panelHover.delay == 0.3 : panelHover == nil)
 }
 
+test "a waiting track of a day or longer shows its length in hours" {
+    set(compact: false, playback: nil, tracks: ["mode": "chat", "anchor": "a", "items": [["id": "a", "title": "Tides", "artist": "June Park", "duration": 93784]]])
+    expect(element("remaining").text == "26:03:04")
+}
+
+test "a length of ten hours or more stays on one line of its row" {
+    set(compact: false, playback: nil, tracks: ["mode": "chat", "anchor": "a", "items": [
+        ["id": "a", "title": "Tides", "artist": "June Park", "duration": 93784],
+        ["id": "b", "title": "A very long title that needs all the room that the row can give to it", "artist": "June Park", "duration": 36000],
+        ["id": "c", "title": "Short", "artist": "June Park", "duration": 65]
+    ]])
+    expect(element("length.a").text == "26:03:04" && element("length.b").text == "10:00:00")
+    expect(element("length.c").frame.width == 39)
+    expect(element("length.a").frame.width > 39 && element("length.a").frame.height == element("length.c").frame.height)
+    expect(element("length.b").frame.width == element("length.a").frame.width && element("length.b").frame.x == element("length.a").frame.x)
+}
+
+test "elapsed and remaining times past a day keep counting seconds" {
+    set(compact: false)
+    set(playbackData: ["track": ["trackId": "x", "title": "Tides", "artist": "June Park", "stopped": false], "timeline": ["phase": "paused", "position": 90005.9, "length": 180010.9]])
+    handle("change", args: ["playbackData"])
+    expect(playback.played == "25:00:05" && playback.remaining == "25:00:05")
+    set(playbackData: ["track": ["trackId": "x", "title": "Tides", "artist": "June Park", "stopped": false], "timeline": ["phase": "paused", "position": 90006.9, "length": 180010.9]])
+    handle("change", args: ["playbackData"])
+    expect(playback.played == "25:00:06" && playback.remaining == "25:00:04")
+}
+
 test "track facts become labels, cover sources and times in the document" {
     set(compact: false)
     set(playbackData: ["track": ["trackId": "x", "title": "", "artist": "M83", "cover": "9", "profileCover": true, "stopped": false], "timeline": ["phase": "paused", "position": 65.9, "length": 3790.9]])
@@ -244,8 +271,8 @@ test "queue controls send the next order, clamped values and one player call eac
 }
 
 test "a song added to the profile or removed from it in the menu of a row is confirmed once the profile has changed" {
-    set(tracks: ["mode": "chat", "title": "", "anchor": "", "movable": false, "hasLater": false, "items": [["id": "t1"]]], saved: ["7"])
-    handle("trackMenu", args: ["t1", "9"])
+    set(tracks: ["mode": "chat", "title": "", "anchor": "", "movable": false, "hasLater": false, "items": [["id": "t1", "saveId": "9"]]], saved: ["7"])
+    menu("t1")
     handle("trackPicked", args: ["add"])
     expectCall("audioPlaylist.setSaved", args: ["t1", true, true], count: 1)
     expectCall("ui.toast", count: 0)
@@ -257,12 +284,44 @@ test "a song added to the profile or removed from it in the menu of a row is con
     expectCall("ui.toast", args: ["Audio added to your profile"], count: 1)
     handle("change", args: ["saved"])
     expectCall("ui.toast", count: 1)
-    handle("trackMenu", args: ["t1", "9"])
+    menu("t1")
     handle("trackPicked", args: ["remove"])
     expectCall("audioPlaylist.setSaved", args: ["t1", false, true], count: 1)
     set(saved: ["7", "8"])
     handle("change", args: ["saved"])
     expectCall("ui.toast", args: ["Audio removed from your profile"], count: 1)
+}
+
+test "a song menu cannot save a replacement file at the same message" {
+    set(saved: [], queueData: ["mode": "chat", "items": [["id": "t1", "saveId": "101", "title": "Song"]]])
+    handle("change", args: ["queueData"])
+    menu("t1")
+    set(queueData: ["mode": "chat", "items": [["id": "t1", "saveId": "102", "title": "Another song"]]])
+    handle("change", args: ["queueData"])
+    handle("trackPicked", args: ["add"])
+    expectCall("audioPlaylist.setSaved", count: 0)
+    expect(profileChange == nil)
+}
+
+test "a song menu does not repeat a save or removal that has already finished" {
+    set(saved: [])
+    menu("t1")
+    set(saved: ["101"])
+    handle("trackPicked", args: ["add"])
+    menu("t1")
+    set(saved: [])
+    handle("trackPicked", args: ["remove"])
+    expectCall("audioPlaylist.setSaved", count: 0)
+    expect(profileChange == nil)
+}
+
+test "a change to the profile does not prevent sending the song to Saved Messages" {
+    set(saved: [])
+    menu("t1")
+    set(saved: ["101"])
+    handle("trackPicked", args: ["send"])
+    expectCall("audioPlaylist.sendToSelf", args: ["t1"], count: 1)
+    expectCall("audioPlaylist.setSaved", count: 0)
 }
 
 test "a step reveals the track it lands on and a natural change does not" {
@@ -274,14 +333,14 @@ test "a step reveals the track it lands on and a natural change does not" {
     handle("key", args: ["left"])
     set(playbackData: ["track": ["trackId": "t3", "title": "Song", "previous": true, "next": true], "timeline": ["phase": "playing"]])
     handle("change", args: ["playbackData"])
-    expectCall("audioPlaylist.scrollToTrack", count: 0)
+    expectCall("scroll.to", count: 0)
     handle("key", args: ["right"])
     set(playbackData: ["track": ["trackId": "t4", "title": "Song", "previous": true, "next": true], "timeline": ["phase": "playing"]])
     handle("change", args: ["playbackData"])
-    expectCall("audioPlaylist.scrollToTrack", args: [196, "t4", 49], count: 1)
+    expectCall("scroll.to", args: ["t4", "center"], count: 1)
     set(playbackData: ["track": ["trackId": "t5", "title": "Song", "previous": true, "next": true], "timeline": ["phase": "playing"]])
     handle("change", args: ["playbackData"])
-    expectCall("audioPlaylist.scrollToTrack", count: 1)
+    expectCall("scroll.to", count: 1)
 }
 
 test "the window closes when its queue has played to the end" {

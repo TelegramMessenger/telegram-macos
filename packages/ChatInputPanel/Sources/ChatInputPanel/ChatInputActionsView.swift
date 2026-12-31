@@ -8,7 +8,7 @@ import TelegramUtils
 import InAppSettings
 import InputDataUI
 import Localization
-import LoomCore
+import LoomApp
 import LoomUI
 import LoomTelegram
 
@@ -143,11 +143,6 @@ final class ChatInputActionsModel {
         inputMonitor?.cancel()
         hover.dispose()
         closeEntertainment()
-    }
-
-    func attach(to document: ChatInputDocumentHost) {
-        screen.attach(to: document, role: "fieldbuttons")
-        refresh()
     }
 
     func applyPresentation(_ value: ChatPresentationInterfaceState, oldValue: ChatPresentationInterfaceState, animated: Bool) {

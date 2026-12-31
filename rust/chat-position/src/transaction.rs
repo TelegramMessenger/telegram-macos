@@ -56,7 +56,7 @@ impl WindowEdges {
 pub enum RowOp {
     Insert { rows: Vec<RowSpec>, at: InsertPoint },
     Delete(Vec<RowKey>),
-    Update { key: RowKey, height_px: Px, location: ChangeLocation, by_user: bool },
+    Update { key: RowKey, height_px: Px, order: Option<HistoryOrder>, location: ChangeLocation, by_user: bool },
     Rename { key: RowKey, to: RowKey },
     Regroup { members: Vec<RowKey>, into: RowSpec, location: ChangeLocation },
     ReplaceWindow(Vec<RowSpec>),

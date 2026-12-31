@@ -1,6 +1,7 @@
 import Foundation
 import InputDataUI
 import LoomUI
+import LoomApp
 import TelegramContext
 
 private final class EntertainmentSidebarPicker: LoomScreenLibrary {
@@ -16,48 +17,39 @@ private final class EntertainmentSidebarPicker: LoomScreenLibrary {
     }
 
     func attach(_ screen: LoomScreenController) {
-        screen.onEvent = { [weak self, weak screen] event, args in
-            if let host = screen?.loomView { self?.receive(event, animated: args.first?.isTruthy ?? false, host: host) }
+        screen.onEvent = { [weak screen, weak entertainment] event, args in
+            guard let screen, let entertainment else { return }
+            let animated = args.first?.isTruthy ?? false
+            switch event {
+            case "prepare":
+                entertainment.popover?.close(animated: false)
+                EntertainmentPanel.binding(entertainment)?.setDocked(willFloat: { [weak screen] in screen?.handle("pickerWillFloat") })
+            case "willAppear": entertainment.viewWillAppear(animated)
+            case "didAppear": entertainment.viewDidAppear(animated)
+            case "willDisappear": entertainment.viewWillDisappear(animated)
+            case "didDisappear":
+                EntertainmentPanel.binding(entertainment)?.setDocked(willFloat: nil)
+                entertainment.viewDidDisappear(animated)
+                screen.platformView?.releaseNative(id: "picker")?.removeFromSuperview()
+            default: break
+            }
         }
-    }
-
-    private func receive(_ event: String, animated: Bool, host: LoomView) {
-        switch event {
-        case "prepare": prepare(for: host)
-        case "willAppear": entertainment.viewWillAppear(animated)
-        case "didAppear": entertainment.viewDidAppear(animated)
-        case "willDisappear": entertainment.viewWillDisappear(animated)
-        case "didDisappear": didDisappear(animated, from: host)
-        default: break
-        }
-    }
-
-    private func prepare(for host: LoomView) {
-        entertainment.popover?.close(animated: false)
-        EntertainmentPanel.binding(entertainment)?.setDocked(willFloat: { [weak host] in
-            host?.handle("pickerWillFloat")
-        })
-    }
-
-    private func didDisappear(_ animated: Bool, from host: LoomView) {
-        EntertainmentPanel.binding(entertainment)?.setDocked(willFloat: nil)
-        entertainment.viewDidDisappear(animated)
-        host.releaseNative(id: "picker")?.removeFromSuperview()
     }
 }
 
 public final class EntertainmentSidebarPane: LoomSplitPane {
     private static let geometry = EntertainmentPanel.geometry()
     public static let paneWidth: CGFloat = geometry?.sidebarWidth ?? 0
-    public let screen: LoomScreenController
+    private let screen: LoomScreenController
 
-    public init?(context: any AccountContextProtocol) {
+    public init?(context: any AccountContextProtocol, availabilityChanged: @escaping (Value) -> Void) {
         guard let entertainment = context.bindings.entertainment() as? LoomScreenHost,
               let screen = LoomScreens.controller("entertainment.sidebar", context: context, native: ["picker": EntertainmentSidebarPicker(entertainment: entertainment)]) as? LoomScreenController else { return nil }
         self.screen = screen
+        screen.observe("canSendMessages", availabilityChanged)
     }
 
-    public var splitPaneSlot: LoomSplitSlot { LoomSplitSlot(screen.view) }
+    public var splitPaneView: LoomPlatformView { screen.view }
     public var splitPaneIsLoaded: Bool { screen.isLoaded() }
     public var splitPaneInsets: NSEdgeInsets {
         guard let value = LoomSkinHost.token("emojiSidebarInset", screen: "entertainment.sidebar") else { return Self.geometry?.sidebarInsets ?? NSEdgeInsets() }
@@ -69,8 +61,7 @@ public final class EntertainmentSidebarPane: LoomSplitPane {
 
     public func canShow(inChat chatEligible: Bool) -> Bool {
         screen.loadViewIfNeeded()
-        guard let pageClient = screen.loomView, pageClient.dispatch("checkAvailability", [.bool(chatEligible)]) else { return false }
-        return pageClient.value(of: "canShow")?.isTruthy == true
+        return screen.handle("checkAvailability", [.bool(chatEligible)]) && screen.slotValue("canShow")?.isTruthy == true
     }
 
     public func splitPaneWillAppear(_ animated: Bool) {

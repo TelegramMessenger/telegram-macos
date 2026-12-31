@@ -1,0 +1,5 @@
+import audio
+
+Scene3D(camera: .perspective(fov: 50, position: [0, 0, 10], target: [0, 0, 0])) {
+    Mesh(.box).position([4, 0, 0]).sound("builtin:hum", loop: true).id("box")
+}.frame(width: 400, height: 300).audio(range: 40, spatial: .hrtf).id("scene")

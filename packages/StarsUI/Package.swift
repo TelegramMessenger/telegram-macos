@@ -10,7 +10,7 @@ let portableOnly = true
 let hasEngine = Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
 
 let starsRules: [Target] = [
-    .target(name: "StarsRules", dependencies: ["SharedCore", .product(name: "LoomCore", package: "Loom")]),
+    .target(name: "StarsRules", dependencies: ["SharedCore", .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom")]),
     .testTarget(name: "StarsRulesTests", dependencies: ["StarsRules", "SharedCore", .product(name: "LoomCore", package: "Loom")]),
 ]
 
@@ -25,7 +25,6 @@ package = Package(
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
     ("ChatModeTypes", "../ChatModeTypes"),
-    ("InlineStickerLayer", "../InlineStickerLayer"),
     ("UniqueGiftBackground", "../UniqueGiftBackground"),
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramContext", "../TelegramContext"),
@@ -61,6 +60,7 @@ package = Package(
                 .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"), .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
                 "StarsRules",
                 .product(name: "LockdownDialogs", package: "LockdownMode"),
+                .product(name: "LoomApp", package: "Loom"),
                 .product(name: "LoomAssetClient", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),

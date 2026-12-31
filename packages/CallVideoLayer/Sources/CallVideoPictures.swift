@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 import SwiftSignalKit
 import CallParts
 import class CallVideoCore.CallVideo

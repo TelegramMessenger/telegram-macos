@@ -2,9 +2,8 @@ import ChatModeTypes
 import Foundation
 import InputDataUI
 import LoomCompiler
-import LoomCore
+import LoomApp; import LoomCore
 import LoomNavigation
-import LoomSignalBridge
 import LoomTelegram
 @_spi(LoomTools) import LoomUI
 import SwiftSignalKit
@@ -100,6 +99,8 @@ final class LoomMediaTestContext: MediaModeTestContext, LoomUIContextProviding, 
     let mediaContentSettings = ValuePromise(ContentSettingsConfiguration.default)
     private(set) lazy var loomAppData = LoomAppDataAccountBackend(engine: engine, hooks: LoomAppDataAccountHooks(visibility: .complete()))
     var storiesBlockedPeersContext: BlockedPeersContext { blockedPeersContext }
+    var hasPremium = false
+    override var isPremium: Bool { hasPremium }
 }
 
 extension ChatHistoryMediaModeTests {

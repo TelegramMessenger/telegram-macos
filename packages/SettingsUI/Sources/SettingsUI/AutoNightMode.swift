@@ -1,7 +1,7 @@
 import FeatureNavigation
 import Foundation
 import FoundationUtils
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import SwiftSignalKit
 import TelegramCore

@@ -16,12 +16,15 @@ telegram-app-manifest = { path = "../app-manifest" }
 telegram-avatar-video = { path = "../avatar-video" }
 loom-compiler = { path = "../../packages/Loom/rust/compiler" }
 loom-runtime = { path = "../../packages/Loom/rust/runtime" }
-loom-bridge = { path = "../../packages/Loom/rust/bridge", default-features = false }
+loom-audio-payload = { path = "../../packages/Loom/rust/audio-payload" }
+loom-bridge = { path = "../../packages/Loom/rust/bridge", default-features = false, features = ["page-tests"] }
+loom-model-payload = { path = "../../packages/Loom/rust/model-payload" }
 loom-wire-bytes = { path = "../../packages/Loom/rust/wire-bytes" }
 movie-file = { path = "../movie-file" }
 telegram-file-rules = { path = "../file-rules" }
 telegram-linux-mime = { path = "../linux-mime" }
 xkb-rules = { path = "../xkb-rules" }
+telegram-broadcast-timeline = { path = "../broadcast-timeline" }
 telegram-call-parts = { path = "../call-parts" }
 telegram-call-pixels = { path = "../call-pixels" }
 telegram-frame-pixels = { path = "../frame-pixels" }
@@ -31,12 +34,11 @@ telegram-neural-motion = { path = "../neural-motion" }
 telegram-picture-filters = { path = "../picture-filters" }
 telegram-headless-pictures = { path = "../headless-pictures" }
 telegram-qr-reader = { path = "../qr-reader" }
-telegram-encodings = { path = "../encodings" }
 telegram-plain-pictures = { path = "../plain-pictures" }
 code-highlight = { path = "../code-highlight" }
 telegram-sound = { path = "../sound" }
 telegram-voice-pcm = { path = "../voice-pcm" }
-telegram-sound-speed = { path = "../sound-speed" }
+telegram-windows-sound = { path = "../windows-sound" }
 telegram-images = { path = "../images" }
 telegram-image-wire = { path = "../image-wire" }
 telegram-models = { path = "../models" }
@@ -53,8 +55,6 @@ telegram-plugin-rules = { path = "../plugin-rules" }
 telegram-document-text = { path = "../document-text" }
 telegram-speech-features = { path = "../speech-features" }
 telegram-jpeg-writer = { path = "../jpeg-writer" }
-telegram-clipboard-pictures = { path = "../clipboard-pictures" }
-telegram-windows-clipboard = { path = "../windows-clipboard" }
 telegram-windows-capture-devices = { path = "../windows-capture-devices" }
 telegram-assistant-motion = { path = "../assistant-motion" }
 telegram-sticker-colors = { path = "../sticker-colors" }
@@ -64,17 +64,19 @@ telegram-media-checks = { path = "../media-checks" }
 telegram-video-thumbnail = { path = "../video-thumbnail" }
 telegram-media-mix = { path = "../media-mix" }
 telegram-pdf = { path = "../pdf" }
+telegram-pdf-writer = { path = "../pdf-writer" }
 telegram-html-preview = { path = "../html-preview" }
+telegram-html-widgets = { path = "../html-widgets" }
 
 telegram-pixel-buffer = { path = "../pixel-buffer" }
 telegram-particles = { path = "../particles" }
 telegram-drawn-effects = { path = "../drawn-effects" }
-telegram-sticker-frames = { path = "../sticker-frames" }
 open-type = { path = "../open-type" }
 
 telegram-rich-text-copy = { path = "../rich-text-copy" }
 telegram-tiff-pictures = { path = "../tiff-pictures" }
 telegram-theme-filter = { path = "../theme-filter" }
+telegram-qr-placement = { path = "../qr-placement" }
 telegram-qr-writer = { path = "../qr-writer" }
 telegram-zip-archive = { path = "../zip-archive" }
 telegram-export-archive = { path = "../export-archive" }
@@ -93,6 +95,7 @@ telegram-message-search = { path = "../message-search" }
 telegram-text-runs = { path = "../text-runs" }
 telegram-emoji-glyphs = { path = "../emoji-glyphs" }
 telegram-canvas-strokes = { path = "../canvas-strokes" }
+telegram-canvas-editing = { path = "../canvas-editing" }
 telegram-model-wireframe = { path = "../model-wireframe" }
 telegram-agent-markup = { path = "../agent-markup" }
 telegram-quote-slices = { path = "../quote-slices" }
@@ -141,7 +144,6 @@ telegram-poll-rules = { path = "../poll-rules" }
 telegram-proxy-rules = { path = "../proxy-rules" }
 telegram-localized-format = { path = "../localized-format" }
 telegram-drop-target = { path = "../drop-target" }
-telegram-notification-store = { path = "../notification-store" }
 telegram-language-model = { path = "../language-model" }
 telegram-update-feed = { path = "../update-feed" }
 telegram-news-reader-plan = { path = "../news-reader-plan" }
@@ -159,8 +161,6 @@ telegram-caption-offsets = { path = "../caption-offsets" }
 telegram-caption-wire = { path = "../caption-wire" }
 telegram-installed-fonts = { path = "../installed-fonts" }
 telegram-wav-pcm = { path = "../wav-pcm" }
-telegram-clipboard-links = { path = "../clipboard-links" }
-telegram-clipboard-format = { path = "../clipboard-format" }
 telegram-plugin-composer = { path = "../plugin-composer" }
 
 telegram-mention-order = { path = "../mention-order" }
@@ -169,6 +169,7 @@ telegram-input-context = { path = "../input-context" }
 telegram-isolated-frame = { path = "../isolated-frame" }
 telegram-isolated-session = { path = "../isolated-session" }
 telegram-link-parts = { path = "../link-parts" }
+telegram-instant-page-source = { path = "../instant-page-source" }
 
 [dev-dependencies]
 loom-motion = { path = "../../packages/Loom/rust/motion" }

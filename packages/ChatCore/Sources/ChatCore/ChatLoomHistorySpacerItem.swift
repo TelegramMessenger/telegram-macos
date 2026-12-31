@@ -1,7 +1,7 @@
 import Foundation; import Colors
 import ChatHistoryModel
 import SwiftSignalKit
-import LoomCore
+import LoomApp
 import HostedRows
 
 public final class ChatLoomHistorySpacerItem: HostedRowItem {

@@ -32,12 +32,11 @@ final class SelectionShapeTests: WindowTestCase {
 
     func testConsecutiveLinesTouchWithoutGaps() {
         let rects = [CGRect(x: 0, y: 0, width: 200, height: 14), CGRect(x: 0, y: 17, width: 120, height: 14), CGRect(x: 0, y: 34, width: 200, height: 14)]
-        let groups = LoomSelectionShape.groups(rects)
-        XCTAssertEqual(groups.count, 1)
-        let g = groups[0]
-        XCTAssertEqual(g[0].maxY, g[1].minY, accuracy: 0.001)
-        XCTAssertEqual(g[1].maxY, g[2].minY, accuracy: 0.001)
         let path = LoomSelectionShape.path(rects, radius: 4)
+        for gap in [15.5, 32.5] {
+            XCTAssertTrue(path.contains(CGPoint(x: 110, y: gap)))
+            XCTAssertFalse(path.contains(CGPoint(x: 210, y: gap)))
+        }
         XCTAssertEqual(elements(path).moves, 1)
         for y in stride(from: CGFloat(1), through: 47, by: 0.5) {
             XCTAssertTrue(path.contains(CGPoint(x: 60, y: y)), "gap at \(y)")

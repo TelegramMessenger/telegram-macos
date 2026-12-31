@@ -55,8 +55,7 @@ test "community edit renders avatars and titles from raw peer ids" {
             ]
         ],
         "upload": nil,
-        "limit": 100,
-        "localizationRevision": 1
+        "limit": 100
     ])
     expect(element("photo_stack").exists)
     expect(element("1").exists)
@@ -73,8 +72,7 @@ test "community edit renders avatars and titles from raw peer ids" {
         "community": nil,
         "cached": nil,
         "upload": nil,
-        "limit": 100,
-        "localizationRevision": 1
+        "limit": 100
     ])
     expect(!element("photo_stack").exists)
     expect(!element("delete").exists)

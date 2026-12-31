@@ -14,7 +14,7 @@ import TelegramUtils
 import CurrencyFormat
 import FeatureNavigation
 import InputDataUI
-import LoomCore
+import LoomApp; import LoomCore
 import LoomTelegramAPI
 import LoomUI
 import LoomTelegram
@@ -138,7 +138,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         case .openSection(let id, let focus): open(id, focus: focus ?? "")
         case .openSectionScreen(let id): if let id { presentScreen(id, state: id == "settings.general" ? ["tabsHidden": .bool(LoomSkinHost.split?["navigationTabHeight"]?.asInt == 0)] : [:]) }
         case .searchSettings(let focused, _, _): search(focused: focused)
-        case .settingsResponder: updateSearchKeyboard()
+        case .settingsResponder(let responder): updateSearchKeyboard(responder: responder)
         case .clearRecentSettings: context.engine.clearRecentSettingsSearchItems()
         default: break
         }
@@ -208,25 +208,26 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         }
     }
 
-    var searchField: LoomSearchField? {
-        guard let view = loomView, let element = view.element(id: "search") else { return nil }
-        return view.searchField(for: element)
-    }
-
     func focusSearch(text: String? = nil) {
-        guard let field = searchField else { return }
-        field.change(state: .focus, animated: true)
-        if let text { field.setString(text) }
+        _ = loomView?.focusField(id: "search")
+        if let text { setQuery(text) }
     }
 
-    func handleEscape() -> KeyHandlerResult {
-        guard let field = searchField else { return .rejected }
-        return handleSearchEscape(field, editor: false) ? .invoked : .rejected
+    private func setQuery(_ text: String) {
+        data.searchRequest.set(nil)
+        screen?.set("query", .string(text))
     }
 
-    private func handleSearchEscape(_ field: LoomSearchField, editor: Bool) -> Bool {
-        guard let view = loomView, view.handle("searchEscape", [
-            .bool(field.state == .focus), .bool(!field.query.isEmpty), .bool(editor), .bool(Platform.hasBackButton),
+    private func closeSearch() {
+        setQuery("")
+        if let view = loomView, view.focusedFieldId == "search" { _ = view.window?.makeFirstResponder(nil) }
+    }
+
+    func handleEscape() -> KeyHandlerResult { handleSearchEscape(editor: false) ? .invoked : .rejected }
+
+    private func handleSearchEscape(editor: Bool) -> Bool {
+        guard let view = loomView, view.element(id: "search") != nil, view.handle("searchEscape", [
+            view.value(of: "searching") ?? .null, .bool(view.value(of: "query")?.asString?.isEmpty == false), .bool(editor), .bool(Platform.hasBackButton),
         ], directInput: true) else { return false }
         return view.value(of: "searchEscapeHandled")?.isTruthy == true
     }
@@ -251,13 +252,14 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         }
     }
 
-    func updateSearchKeyboard() {
-        guard let window = loomView?.handlerWindow, let field = searchField, field.isResponder else {
+    func updateSearchKeyboard(responder: Bool) {
+        weak var view = loomView
+        guard responder, let window = view?.handlerWindow else {
             searchKeyboard.deactivate()
             return
         }
-        searchKeyboard.activate(in: window, input: field.textInput, submit: { [weak self] in self?.screen?.returnKeyAction() ?? .rejected }) { [weak self, weak field] in
-            field.map { _ = self?.handleSearchEscape($0, editor: true) }
+        searchKeyboard.activate(in: window, input: view?.textInputResponder(id: "search"), submit: { [weak self] in self?.screen?.returnKeyAction() ?? .rejected }) { [weak self] in
+            _ = self?.handleSearchEscape(editor: true)
         }
     }
 
@@ -369,12 +371,8 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
             LoomScreens.open("settings.developer", context: context, presentation: .push)
         case "searchFocus":
             focusSearch()
-        case "searchDismiss":
-            searchField?.cancel(true)
-        case "searchClearAndDismiss":
-            guard let field = searchField else { return }
-            field.setString("")
-            field.cancel(true)
+        case "searchDismiss", "searchClearAndDismiss":
+            closeSearch()
         case "skin":
             LoomSkinHost.slot?("settings", context)
         case "info-status":

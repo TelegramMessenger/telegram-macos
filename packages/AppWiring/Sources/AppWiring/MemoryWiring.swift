@@ -3,7 +3,7 @@ import Foundation
 import FoundationNetworking
 #endif
 import ImageDecodeXPC
-import LoomUI
+import InputDataUI
 import LottiePlayer
 import PlatformServices
 import SwiftSignalKit

@@ -1,7 +1,6 @@
 @testable import ChatListRules
 import InputDataUI
 import LoomCore
-import LoomTelegramAPI
 import ThemeTestSupport
 import PlatformServices
 import PlatformMac
@@ -33,7 +32,8 @@ final class ChatListLoomSelectionMacTests: XCTestCase {
 
     func testARowFollowsTheTrackpadAndStaysOpen() throws {
         let swipeList = try KeyboardList(selected: 2, height: 700, swipeable: true), sview = swipeList.view
-        sview.revealScrollInverted = { true }
+        var sample = 0.0, translation: CGFloat = 0, content: CALayer?
+        sview.revealScrollInverted = { true }; sview.revealSampleClock = { sample += 0.012; return sample }
         let row = try XCTUnwrap(sview.element(id: "chat-1")), frame = sview.rect(of: row), point = CGPoint(x: frame.midX, y: frame.midY)
         func wheel(_ phase: Int64, x: Int32 = 0, y: Int32 = 0, momentum: Int64 = 0) throws -> NSEvent {
             let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: y, wheel2: x, wheel3: 0))
@@ -43,12 +43,11 @@ final class ChatListLoomSelectionMacTests: XCTestCase {
             return try XCTUnwrap(NSEvent(cgEvent: event))
         }
         sview.scrollWheel(with: try wheel(1), at: point)
-        var translation: CGFloat = 0, layer: CALayer?
         for (x, y) in [(Int32(-17), Int32(3)), (-24, -30), (-8, 4), (-12, -2), (9, 3)] {
             let event = try wheel(2, x: x, y: y); translation += event.scrollingDeltaX
             sview.scrollWheel(with: event, at: point)
-            if layer == nil { layer = sview.rustPage?.heldLayer(of: row) }
-            XCTAssertEqual(try XCTUnwrap(layer).transform.m41, translation, accuracy: 0.01); XCTAssertEqual(swipeList.scroll.scrollOffset.y, 0)
+            let layers = sview.attachmentLayers(id: "chat-1"); content = content ?? layers.last
+            XCTAssertEqual(try XCTUnwrap(content).convert(CGPoint.zero, to: sview.layer).x, frame.minX + translation, accuracy: 0.01); XCTAssertEqual(swipeList.scroll.scrollOffset.y, 0)
         }
         sview.scrollWheel(with: try wheel(4), at: point)
         for phase in [Int64(1), 2, 3] { sview.scrollWheel(with: try wheel(0, x: -4, y: -20, momentum: phase), at: point) }
@@ -87,13 +86,13 @@ final class ChatListLoomSelectionMacTests: XCTestCase {
         let entries = ChatListLoomBench.entries(ChatListLoomBench.sampleItems(users, base: 1_700_000_000), leadingEntry: .space)
         let actions = ChatListRowActions(context: context, openFilterSettings: { _ in }, createTopic: {}, applySharedFolderUpdates: { _ in }, openStory: { _, _, _ in })
         body.preparation.prepare(entries, width: frame.width, animated: false) { makeChatListEntryItem($0, arguments: actions, initialSize: frame.size, groupId: .root, listMode: .plain) }
-        let dialogs: LoomDialogWindow = try XCTUnwrap(body.screen.hostObject("dialogs"))
-        let cancel = dialogs.observe { view.set("rows", $0) }
-        defer { cancel() }
         body.flush()
         pane.updateNow()
         pages.view.updateNow()
         view.updateNow()
+        guard case let .record(rows)? = view.value(of: "rows") else { return XCTFail("Missing chat list rows") }
+        XCTAssertEqual(rows["pinned"]?.asList?.count, 3)
+        XCTAssertEqual(rows["rest"]?.asList?.count, users.count - 3)
         let id = body.order[1], field = host.searchView.searchView
         let bar = try XCTUnwrap(field.layer)
         window.orderFront(nil)
@@ -105,7 +104,7 @@ final class ChatListLoomSelectionMacTests: XCTestCase {
         pane.updateNow()
         driver.didChange = { [frame] _, _ in withoutLayerActions { host.updateLayout(frame.size) } }
         body.onScrollEvent = { driver.handle(StoryRevealModel.input($0, time: time)) }
-        body.onScrolled = { driver.tableDidScroll() }
+        body.onScrolled = { driver.tableDidScroll(to: $0) }
         let origin = field.convert(field.bounds, to: pane).minY
         func check() throws {
             pane.layoutSubtreeIfNeeded()
@@ -147,7 +146,7 @@ final class ChatListLoomSelectionMacTests: XCTestCase {
         let list = LoomSections(frame: frame, count: 1, selected: 0)
         window.orderFront(nil)
         host.listOverlay = LoomHostedControl(list.view, opacity: true)
-        root.handle("metrics", [90, 520, 380, 50, 90])
+        root.handle("metrics", [90, 520, 90])
         let results = LoomSections(frame: frame, count: 1, selected: 0)
         let tabs = try XCTUnwrap(makePeerSearchTabs(context: context, section: results, frame: frame))
         var time = Date().timeIntervalSince1970

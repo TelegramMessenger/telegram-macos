@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 import XCTest
 @testable import QrStudioUI
 
@@ -22,10 +22,10 @@ final class QrStudioGiftGradientTests: QrStudioPictureTestCase {
         for size in [CGSize(width: 600, height: 600), CGSize(width: 960, height: 540)] {
             for scale: CGFloat in [1, 2] {
                 let card = try XCTUnwrap(qrStudioDrawing(width: 2, height: 2).image())
-                let scene = QrStudioExportScene(background: .gift(inner: inner, outer: outer, symbol: nil, model: nil, items: []), card: card,
+                let scene = QrStudioExportScene(background: .gift(inner: inner, outer: outer, symbol: nil, model: nil), card: card,
                     screenSize: size, screenCard: CGRect(x: size.width / 2 - 1, y: size.height / 2 - 1, width: 2, height: 2))
                 let image = try XCTUnwrap(qrStudioExportImage(scene, canvas: .screen(size: size, scale: scale)))
-                let k = QrStudioExportLayout.cardRect(canvas: size, cardSize: scene.screenCard.size, screenSize: size, screenCard: scene.screenCard).width / 2
+                let k = try XCTUnwrap(QrStudioExport(scene, on: size)).card.scale
                 for point in [CGPoint(x: size.width / 2 + 8, y: size.height / 2), CGPoint(x: size.width / 2, y: 4), CGPoint(x: 4, y: 4), CGPoint(x: size.width - 4, y: size.height - 4)] {
                     let sample = try pixel(image, Int(point.x * scale), Int(point.y * scale))
                     let target = expected(hypot(point.x - size.width / 2, point.y - size.height / 2) / k)

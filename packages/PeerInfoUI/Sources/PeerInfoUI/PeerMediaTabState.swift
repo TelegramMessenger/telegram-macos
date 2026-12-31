@@ -1,10 +1,7 @@
 import Foundation
 import InlineStickerLayer
-import SwiftSignalKit
-import LoomCore
-import LoomTelegram
+import LoomApp
 import LoomUI
-import PeerInfoRules
 import TelegramCore
 
 struct PeerMediaTabsGift: Equatable {
@@ -13,32 +10,6 @@ struct PeerMediaTabsGift: Equatable {
 
     static func == (lhs: PeerMediaTabsGift, rhs: PeerMediaTabsGift) -> Bool {
         lhs.id == rhs.id && lhs.file.fileId == rhs.file.fileId
-    }
-}
-
-final class PeerMediaTabState {
-    private let tabs: ValuePromise<Value>
-    private let position = ValuePromise<Value>(.null)
-    let images: PeerMediaTabsImages
-    var select: ((Int) -> Void)?
-    var setMain: ((Int) -> Void)?
-
-    init(account: Account?, facts: PeerMediaTabsFacts) {
-        tabs = ValuePromise(facts.value, ignoreRepeated: true)
-        images = PeerMediaTabsImages(account: account)
-    }
-
-    lazy var libraries = LoomTelegramLibraries.sectionControls(
-        tabs: { [tabs] in tabs.get().start(next: $0).dispose },
-        position: { [position] in position.get().start(next: $0).dispose },
-        select: { [weak self] in self?.select?($0) },
-        setMain: { [weak self] in self?.setMain?($0) }
-    )
-
-    func publish(_ facts: PeerMediaTabsFacts) { tabs.set(facts.value) }
-
-    func publish(position: CGFloat?, animated: Bool) {
-        position.map { self.position.set(.record(["value": .double(Double($0)), "animated": .bool(animated)])) } ?? self.position.set(.null)
     }
 }
 

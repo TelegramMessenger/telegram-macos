@@ -22,7 +22,7 @@ final class PortableCutTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        editor = PortableTextEditors().makeEditor(size: CGSize(width: 300, height: 80), attributes: [:], rules: field)
+        editor = PortableTextEditors().makeEditor(size: CGSize(width: 300, height: 80), attributes: [:], rules: .none)
         editor.host = field
         field.editor = editor
         LoomTypesetEditor.copiesText = { [weak self] in self?.plain.append($0); return true }

@@ -4,60 +4,64 @@ use telegram_instant_page_source::*;
 
 const WORDS: [&str; 11] =
     ["", "é", "e\u{301}", "سطر", "👩‍💻", "a\r\nb", "א", "a\u{200d}", "☕️", "www.site.org", "other.org"];
-const SIZE: Size = (32., 18.);
-const TOKENS: &[Token] = &[Token { offset: 0, length: 1, kind: "word" }];
+const SIZE: Size = (32, 18);
+const ROLES: [&str; 5] = ["photo", "video", "map", "cover", "thumbnail"];
 
 fn rich(n: usize) -> Text<'static> {
     use Style::*;
     let styles = [Bold, Italic, Underline, Strike, Fixed, Marked, Spoiler, Script, Script];
     let s = WORDS[n % 11];
+    let link = Link { target: "target", webpage_id: "", misnamed: false, contact: false, partial: false };
     let part = || {
-        let t = vec![Part::Text(s)];
+        let t = Box::new(Text::Plain(s));
         match n / 11 % 13 {
             2 => {
-                let labels: &[Option<&str>] = match s {
-                    "www.site.org" => &[Some("site.org")],
-                    "other.org" => &[Some("other.org")],
-                    _ => &[],
-                };
-                Part::Link(
-                    Link::Url { target: "https://site.org", webpage: Some("9:1"), site: Some("site.org"), labels },
-                    t,
-                )
+                let misnamed = s == "other.org";
+                Text::Link(Link { target: "https://site.org", webpage_id: "9:1", misnamed, ..link }, t)
             }
-            3 => Part::Link(Link::Contact("mailto:mail"), t),
-            4 => Part::Link(Link::Ton("ton"), t),
-            5 => Part::Styled(Card, t),
-            6 => Part::Anchor { name: s, empty: n.is_multiple_of(2), parts: t },
-            7 => Part::Emoji(7, "🙂"),
-            8 => Part::Formula(s),
-            9 => Part::Button(t),
-            10 => Part::Image(Some("x")),
-            11 => Part::Link(Link::Target("target"), t),
-            _ => Part::Styled(Script, t),
+            3 => Text::Link(Link { target: "mailto:mail", contact: true, ..link }, t),
+            4 => Text::Link(Link { target: "ton", partial: true, ..link }, t),
+            5 => Text::Styled(Card, t),
+            6 => Text::Anchor(s, if n.is_multiple_of(2) { Box::default() } else { t }),
+            7 => Text::Emoji(7, "🙂"),
+            8 => Text::Formula(s),
+            9 => Text::Button(t),
+            10 => Text::Image("x"),
+            11 => Text::Link(link, t),
+            _ => Text::Styled(Script, t),
         }
     };
-    let styled = || Part::Styled(styles[n / 143 % 9], vec![part()]);
+    let styled = || Text::Styled(styles[n / 143 % 9], Box::new(part()));
     match n / 11 % 13 {
         0 => Text::Empty,
         1 => Text::Plain(s),
-        _ => Text::Rich { plain: s, parts: vec![styled(), styled(), Part::Text(s)] },
+        _ => Text::Parts(vec![styled(), styled(), Text::Plain(s)]),
     }
 }
 
-pub fn make(seed: usize) -> Block<'static> {
+fn caption(n: usize) -> Caption<'static> {
+    Caption { text: rich(n), credit: rich(n / 7 + 31) }
+}
+
+pub fn make(seed: usize, page: usize) -> Block<'static> {
     use Block::*;
     let n = seed / 32;
     let flag = n & 1 != 0;
     let alt = n & 2 != 0;
     let t = || rich(n);
     let u = || rich(n / 7 + 31);
-    let c = || Caption { text: t(), credit: u() };
+    let c = || caption(n);
     let p = || Text(Paragraph::Body, t());
-    let photo = if flag { "1:1" } else { "missing" };
-    let file = if alt { "2:2" } else { "missing" };
-    let img = || Image { id: photo, caption: c(), url: Some("url"), webpage: Some("9:1") };
-    let video = || Video { id: file, caption: c(), autoplay: flag };
+    let picture = (n * 3) as u32;
+    let photo = |drawing| match flag {
+        true => Image { drawing, picture, size: SIZE, url: Some("url"), webpage_id: "9:1", caption: c() },
+        false => Unsupported,
+    };
+    let size = (page & 8 != 0).then_some(SIZE);
+    let video = || match alt {
+        true => Video { drawing: 1, picture: picture + 1, size, file: 2, autoplay: flag, caption: c() },
+        false => Unsupported,
+    };
     let item = |number, checked, body| Item { number, checked, body };
     match seed % 32 {
         0 => Text(Paragraph::Title, t()),
@@ -69,14 +73,18 @@ pub fn make(seed: usize) -> Block<'static> {
         6 => p(),
         7 => Text(Paragraph::Footer, t()),
         8 => Author(t(), (n % 11) as i32),
-        9 => Code { text: t(), language: ["", "RS", "other"][n % 3], tokens: (n % 3 == 1).then_some(TOKENS) },
+        9 => Code {
+            text: t(),
+            language: ["", "RS", "other"][n % 3],
+            tokens: (n % 3 == 1).then(|| vec![Token { offset: 0, length: 1, kind: "word" }]),
+        },
         10 => Divider,
         11 => Anchor(WORDS[n % 11]),
         12 => List {
             items: vec![
-                item(Some("1."), Some(flag), ItemBody::Text(t())),
-                item(Some(""), None, ItemBody::Blocks(if alt { vec![p(), Divider] } else { vec![Anchor("n")] })),
-                item(None, None, ItemBody::Unknown),
+                item("1.", Some(flag), ItemBody::Text(t())),
+                item("", None, ItemBody::Blocks(if alt { vec![p(), Divider] } else { vec![Anchor("n")] })),
+                item("", None, ItemBody::Unknown),
             ],
             ordered: flag,
         },
@@ -94,9 +102,9 @@ pub fn make(seed: usize) -> Block<'static> {
         16 => Related(
             t(),
             vec![Article {
-                photo: Some(photo),
-                title: Some("title"),
-                description: None,
+                photo: flag.then_some(4),
+                title: "title",
+                description: "",
                 author: flag.then_some("a"),
                 date: alt.then_some(1),
                 url: "url",
@@ -104,42 +112,49 @@ pub fn make(seed: usize) -> Block<'static> {
             }],
         ),
         17 => Post {
-            avatar: Some(photo),
+            avatar: flag.then_some(4),
             author: if alt { "user" } else { "" },
             date: 1,
             children: vec![p()],
             caption: c(),
         },
-        18 => img(),
+        18 => photo(0),
         19 => video(),
-        20 => Collage(vec![img(), video(), Divider], c()),
-        21 => Slideshow(vec![img(), video()], c()),
-        22 => Audio(file, c()),
+        20 => Collage(vec![photo(0), video(), Divider], c()),
+        21 => Slideshow(vec![photo(4), video()], c()),
+        22 if alt => Audio {
+            picture: picture + 2,
+            file: file(page),
+            music: page & 16 != 0,
+            title: if page & 16 != 0 { "song" } else { "" },
+            performer: if page & 16 != 0 { "artist" } else { "" },
+            caption: c(),
+        },
         23 => Map {
+            drawing: 2,
             latitude: [0., -0., f64::INFINITY, f64::NEG_INFINITY, f64::NAN][n % 5],
             longitude: (n % 87) as f64,
-            zoom: 4,
             size: SIZE,
             caption: c(),
         },
         24 => Embed {
+            embed: 0,
+            cover: flag.then_some(3),
             url: flag.then_some("url"),
-            html: Some("html"),
             size: alt.then_some(SIZE),
-            caption: c(),
             stretch: flag,
-            scrolling: alt,
-            cover: Some(photo),
+            blocked: page & 128 != 0,
+            caption: c(),
         },
-        25 => Table { title: t(), cells: vec![vec![Some(u()), None]], bordered: flag, striped: alt },
-        26 => Cover(Box::new(if alt { p() } else { img() })),
+        25 => Table { table: 0, title: t(), cells: vec![u(), Default::default()] },
+        26 => Cover(Box::new(if alt { p() } else { photo(0) })),
         27 => List { items: vec![], ordered: flag },
         28 => Quote { children: vec![p(), Text(Paragraph::Body, u())], caption: t(), collapsed: flag },
         29 => List {
             items: vec![item(
+                "",
                 None,
-                None,
-                ItemBody::Blocks(vec![List { items: vec![item(None, None, ItemBody::Text(u()))], ordered: false }]),
+                ItemBody::Blocks(vec![List { items: vec![item("", None, ItemBody::Text(u()))], ordered: false }]),
             )],
             ordered: true,
         },
@@ -148,19 +163,8 @@ pub fn make(seed: usize) -> Block<'static> {
     }
 }
 
-pub fn media(seed: usize) -> BTreeMap<&'static str, Media<'static>> {
-    BTreeMap::from([
-        ("1:1", Media::Photo(Some(SIZE))),
-        (
-            "2:2",
-            Media::File {
-                namespace: if seed & 32 == 0 { 2 } else { -1 },
-                id: 2,
-                dimensions: (seed & 8 != 0).then_some(SIZE),
-                music: (seed & 16 != 0).then_some(("song", "artist")),
-            },
-        ),
-    ])
+fn file(page: usize) -> &'static str {
+    if page & 32 == 0 { "2:2" } else { "-1:2" }
 }
 
 fn wire(v: &Value, out: &mut String) {
@@ -180,10 +184,14 @@ fn wire(v: &Value, out: &mut String) {
             }
             out.push(']');
         }
-        Value::Record(r) => record(r.iter().map(|(key, v)| (*key, v)), out),
+        Value::Record(r) => {
+            let fields: BTreeMap<_, _> = r.0.iter().map(|(key, v)| (*key, v)).collect();
+            assert_eq!(fields.len(), r.0.len());
+            record(fields.into_iter(), out)
+        }
     }
 }
-fn record<'a>(fields: impl Iterator<Item = (&'a str, &'a Value)>, out: &mut String) {
+fn record<'a>(fields: impl Iterator<Item = (&'a str, &'a Value<'a>)>, out: &mut String) {
     out.push('{');
     for (i, (key, v)) in fields.enumerate() {
         if i > 0 {
@@ -195,83 +203,75 @@ fn record<'a>(fields: impl Iterator<Item = (&'a str, &'a Value)>, out: &mut Stri
     }
     out.push('}');
 }
-fn fields(pairs: impl Iterator<Item = (String, Value)>) -> String {
-    let pairs: BTreeMap<_, _> = pairs.collect();
-    let mut out = String::new();
-    record(pairs.iter().map(|(k, v)| (k.as_str(), v)), &mut out);
-    out
+
+fn s<'a>(value: impl Into<std::borrow::Cow<'a, str>>) -> Value<'a> {
+    Value::String(value.into())
 }
-fn serialized(v: Value) -> String {
-    let mut out = String::new();
-    wire(&v, &mut out);
-    out
-}
-fn s(value: &str) -> Value {
-    Value::String(value.to_owned())
+
+fn picture(value: Value<'static>, page: usize) -> Value<'static> {
+    let Value::Int(number) = value else { panic!() };
+    let caption = caption(number as usize / 3);
+    let (text, credit) = (s(caption.text.plain()), s(caption.credit.plain()));
+    Value::List(match number % 3 {
+        0 => vec![s("1:1"), s("url"), s("9:1"), text, credit],
+        1 => vec![s(file(page)), s(""), s(""), text, credit],
+        _ => vec![s(file(page)), s(""), s(""), Value::Null, Value::Null],
+    })
 }
 
 pub fn answer(seed: usize) -> String {
     let mut blocks = match seed {
         0 => vec![],
-        1 => (0..1000).map(|i| make(i * 129)).collect(),
-        _ => vec![make(seed), make(seed / 17 + 6), make(seed / 347 + 8)],
+        1 => (0..1000).map(|i| make(i * 129, seed)).collect(),
+        _ => vec![make(seed, seed), make(seed / 17 + 6, seed), make(seed / 347 + 8, seed)],
     };
     if seed == 2 {
         for _ in 0..40 {
             blocks = vec![Block::Details { title: Text::Empty, children: blocks, expanded: true }];
         }
     }
-    let media = media(seed);
-    let page = document(&blocks, &media, seed & 4 != 0).unwrap();
-    let anchors = fields(page.anchors.into_iter().map(|(key, (id, empty))| {
-        (key, Value::Record(Fields::from([("block", s(&format!("block_{id}"))), ("empty", Value::Bool(empty))])))
-    }));
-    let audio = fields(page.audio.into_iter().map(|(k, i)| (k, Value::Int(i as i64))));
-    let drawn = fields(page.drawn.into_iter().map(|(k, d)| {
-        (
-            k,
-            s(match d {
-                Drawing::Photo(_) => "photo",
-                Drawing::Thumbnail(_) => "thumbnail",
-                Drawing::Video(..) => "video",
-                Drawing::Map(_) => "map",
-                Drawing::Cover(_) => "cover",
-            }),
-        )
-    }));
-    let links = fields(page.links.into_iter().map(|(k, v)| (k, s(&v))));
-    let list = |values| serialized(Value::List(values));
-    let blocks = list(page.blocks);
-    let embeds = list(page.embeds.into_keys().map(Value::String).collect());
-    let gallery = list(
-        page.gallery
-            .iter()
-            .map(|b| {
-                let file = if seed & 32 == 0 { "2:2" } else { "-1:2" };
-                match b {
-                    Block::Image { id, url, webpage, caption } => Value::List(vec![
-                        s(id),
-                        s(url.unwrap_or_default()),
-                        s(webpage.unwrap_or_default()),
-                        s(caption.text.plain()),
-                        s(caption.credit.plain()),
-                    ]),
-                    Block::Video { caption, .. } => {
-                        Value::List(vec![s(file), s(""), s(""), s(caption.text.plain()), s(caption.credit.plain())])
-                    }
-                    Block::Audio(..) => Value::List(vec![s(file), s(""), s(""), Value::Null, Value::Null]),
-                    _ => unreachable!(),
-                }
-            })
-            .collect(),
+    let Value::Record(page) = document(&blocks).unwrap() else { panic!() };
+    let mut page: BTreeMap<_, _> = page.0.into_iter().collect();
+    let mut list = |key| {
+        let Some(Value::List(items)) = page.remove(key) else { panic!() };
+        items
+    };
+    let mut pairs = |key| {
+        let pair = |item| match item {
+            Value::List(pair) => match <[Value; 2]>::try_from(pair) {
+                Ok([Value::String(key), Value::Int(number)]) => (key.into_owned(), number),
+                _ => panic!(),
+            },
+            _ => panic!(),
+        };
+        list(key).into_iter().map(pair).collect::<BTreeMap<_, _>>()
+    };
+    let (audio, drawn, embeds) = (pairs("audio"), pairs("drawn"), pairs("embeds"));
+    let tables = list("tables").into_iter().map(|item| match item {
+        Value::List(table) => match <[Value; 3]>::try_from(table) {
+            Ok([Value::String(id), Value::Int(0), Value::List(cells)]) => (id.into_owned(), Value::List(cells)),
+            _ => panic!(),
+        },
+        _ => panic!(),
+    });
+    let tables: BTreeMap<_, _> = tables.collect();
+    let gallery = list("gallery").into_iter().map(|item| match item {
+        Value::Int(number) => picture(Value::Int(number), seed),
+        _ => panic!(),
+    });
+    let gallery = Value::List(gallery.collect());
+    page.insert("gallery", gallery);
+    page.insert(
+        "audio",
+        Value::Record(Fields(audio.iter().map(|(key, index)| (&**key, Value::Int(*index))).collect())),
     );
-    let highlights =
-        list(page.highlights.into_iter().map(|(code, language)| Value::List(vec![s(code), s(language)])).collect());
-    let lists = list(page.lists);
-    let misnamed = list(page.misnamed_links.into_iter().map(Value::String).collect());
-    let partial = serialized(Value::Bool(page.partial));
-    let mut keys: Vec<_> = page.tables.keys().map(|id| format!("block_{id}")).collect();
-    keys.sort();
-    let tables = list(keys.into_iter().map(Value::String).collect());
-    format!("{{anchors={anchors},audio={audio},blocks={blocks},drawn={drawn},embeds={embeds},gallery={gallery},highlights={highlights},links={links},lists={lists},misnamed={misnamed},partial={partial},tables={tables}}}").replace('\r',"\\r").replace('\n',"\\n")
+    page.insert(
+        "drawn",
+        Value::Record(Fields(drawn.iter().map(|(key, role)| (&**key, s(ROLES[*role as usize]))).collect())),
+    );
+    page.insert("embeds", Value::List(embeds.keys().map(|key| s(&**key)).collect()));
+    page.insert("tables", Value::Record(Fields(tables.iter().map(|(id, cells)| (&**id, cells.clone())).collect())));
+    let mut out = String::new();
+    record(page.iter().map(|(key, v)| (*key, v)), &mut out);
+    out.replace('\r', "\\r").replace('\n', "\\n")
 }

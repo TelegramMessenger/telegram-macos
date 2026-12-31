@@ -1,6 +1,6 @@
 import Foundation
 import HostedRows
-import LoomUI
+import LoomApp
 
 extension PeerInfoLoomPage {
     func peerInfoScroll(to state: TableScrollState) {

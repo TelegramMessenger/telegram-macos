@@ -1,8 +1,7 @@
 import AppAnalytics
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
-import LoomUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -116,7 +115,7 @@ final class ChannelAdminsPage: LoomBoundLibrary, LoomPageBackend {
         let upgraded: (EnginePeer.Id, @escaping () -> Void) -> Void = { [context, weak screen] upgraded, completion in
             guard let navigation = screen?.navigationController,
                   let chat = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(upgraded.toInt64()))]) as? LoomScreenController,
-                  let admins = LoomScreens.controller("channel.admins", context: context, native: ["peerId": upgraded]) as? LoomScreenHost else { return }
+                  let admins = LoomScreens.controller("channel.admins", context: context, native: ["peerId": upgraded]) as? LoomScreenController else { return }
             for page in [chat, admins] { page.navigationController = navigation; page.loadViewIfNeeded(navigation.bounds) }
             _ = (combineLatest(queue: .mainQueue(), chat.ready.get(), admins.ready.get()) |> filter { $0 && $1 } |> take(1)).start(next: { [weak navigation] _ in
                 guard let navigation else { return }
@@ -305,7 +304,7 @@ final class ChannelAdminPage: LoomBoundLibrary, ChannelAdminInfoPage, AnalyticsO
             }, error: { if !event.isEmpty { call.send(event, [.string($0.code), .null]) } }))
         case .channelAdminTwoStep:
             let navigation = context.bindings.rootNavigation()
-            let reset: () -> Void = { [weak navigation] in navigation?.removeUntil(LoomScreenHost.self) }
+            let reset: () -> Void = { [weak navigation] in navigation?.removeUntil { _ in false } }
             reset()
             LoomScreens.open("settings.twostep", context: context, presentation: .push, navigation: navigation, onResult: { if $0.asString == "resetStack" { reset() } })
         default: return false

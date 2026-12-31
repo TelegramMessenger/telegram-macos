@@ -5,9 +5,9 @@ import Foundation
 import HiddenChats
 import InAppSettings
 import InputDataUI
-import LoomUI; import PlatformServices
+import PlatformServices
 import MediaRecorder
-import LoomCore
+import LoomApp
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -25,7 +25,7 @@ struct ChatTopicSource: Equatable {
     var keepsEmpty = true
     var startsEmpty = false
 
-    init(peer: EngineRawPeer?, parent: EngineRawPeer?, mode: ChatMode, isOwnChat: Bool, hidesHistory: Bool, layout: SplitViewState) {
+    init(peer: EngineRawPeer?, parent: EngineRawPeer?, mode: ChatMode, isOwnChat: Bool, hidesHistory: Bool, layout: LoomSplitState) {
         if isOwnChat, mode == .history || mode.isSavedMessagesThread {
             (list, keepsEmpty) = (.savedChats, mode != .history)
             return
@@ -73,15 +73,15 @@ extension ChatController {
         follow(\.header.account, engine.data.subscribe(Items.Peer.Peer(id: context.peerId)))
         if mode != .scheduled && mode != .pinned {
             follow(\.header.notifications, engine.data.subscribe(Items.NotificationSettings.Global()) |> map { .init(toBeSynchronized: nil, remote: $0._asGlobalNotificationSettings()) })
-            follow(\.header.attachItems, engine.messages.attachMenuBotsUpdates())
+            follow(\.header.attachItems, awaited: false, engine.messages.attachMenuBotsUpdates())
             follow(\.header.playedEffects, ApplicationSpecificNotice.playedMessageEffects(accountManager: context.sharedContext.accountManager))
-            follow(\.header.stars, context.starsContext.state)
+            follow(\.header.stars, awaited: false, context.starsContext.state)
             if mode == .history || mode.threadMode != nil {
                 follow(\.header.groupCall, ChatUIHooks.getGroupCallPanelData(context, peerId))
                 if chatInteraction.hiddenChatsFloor == nil { follow(\.header.hasScheduled, awaited: false, hasScheduled) }
             }
             if peerId.namespace == Namespaces.Peer.CloudUser {
-                follow(\.header.shortcuts, engine.accountData.shortcutMessageList(onlyRemote: true) |> map(Optional.init))
+                follow(\.header.shortcuts, awaited: false, engine.accountData.shortcutMessageList(onlyRemote: true) |> map(Optional.init))
             }
         }
         if mode == .history, peerId.namespace == Namespaces.Peer.CloudUser {
@@ -152,7 +152,7 @@ extension ChatController {
         guard let stored = data.initialData else { return }
         let context = self.context, mode = self.mode
         let state = chatInteraction.hiddenChatsFloor == nil ? stored.storedInterfaceState.flatMap(_internal_decodeStoredChatInterfaceState) : nil
-        let interface = mode.customChatContents is ChatCustomComposer ? nil : ChatInterfaceState.parse(state, in: chatInteraction.hiddenChatsFloor == nil ? chatInteraction.editPlace : nil, of: context.engine)
+        let interface = mode.customChatContents is ChatCustomComposer || chatInteraction.hasUnsavedDraft ? nil : ChatInterfaceState.parse(state, in: chatInteraction.hiddenChatsFloor == nil ? chatInteraction.editPlace : nil, of: context.engine)
         chatInteraction.update(animated: false) { current in
             let present = current.updatedInterfaceState { mode == .pinned ? $0 : interface ?? $0 }.withUpdatedContentSettings(context.contentSettings)
             guard mode == .history || mode == .preview || mode.threadMode != nil else { return present }

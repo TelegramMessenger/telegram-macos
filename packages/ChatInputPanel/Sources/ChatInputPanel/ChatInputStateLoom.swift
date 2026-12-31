@@ -6,8 +6,7 @@ import TelegramContext
 import TelegramTheme
 import InputDataUI
 import ColorPalette
-import LoomCore
-import LoomUI
+import LoomApp
 
 final class ChatInputStateProvider {
     private var facts = LoomRecord()

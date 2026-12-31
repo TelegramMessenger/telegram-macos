@@ -64,6 +64,7 @@ let viewsTarget: Target = .target(
         .product(name: "PlatformServices", package: "PlatformServices"),
         .product(name: "SwiftMath", package: "SwiftMath"),
         .product(name: "ThemeInk", package: "TelegramTheme"),
+        .product(name: "LoomApp", package: "Loom"),
         .product(name: "LoomCore", package: "Loom"),
         .product(name: "LoomUI", package: "Loom"),
         .product(name: "LoomTelegram", package: "LoomTelegram"),
@@ -79,7 +80,7 @@ let testDependencies: [Target.Dependency] = [
     .product(name: "LoomUI", package: "Loom"),
     .product(name: "LoomCore", package: "Loom"),
     core,
-] + (portableOnly ? [] : nativeTests) + (drawsPictures ? [.product(name: "LoomDesktopHost", package: "LoomDesktop"), .product(name: "LoomRenderer", package: "Loom")] : [])
+] + (portableOnly ? [.product(name: "LoomApp", package: "Loom")] : nativeTests) + (drawsPictures ? [.product(name: "LoomDesktopHost", package: "LoomDesktop"), .product(name: "LoomRenderer", package: "Loom")] : [])
 
 let viewsTestTarget: Target = .testTarget(
     name: "RichTextEditorViewsTests",

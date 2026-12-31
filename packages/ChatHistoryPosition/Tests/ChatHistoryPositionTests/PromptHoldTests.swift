@@ -85,27 +85,12 @@ final class PromptHoldTests: XCTestCase {
         XCTAssertEqual(run2.result.mode(at: 119)?.hold, .prompt)
     }
 
-    func testComposerRenameRegroupAndVisibilityDuringStream() {
+    func testComposerAndVisibilityDuringStream() {
         let composer = EngineHarness.runChecked(streaming(lifted(frames: 160), from: 60, to: 110, everyFrames: 2, byPt: 6)
             .at(75, .insets(topPt: nil, bottomPt: 660, curve: .easeOut(duration: 0.25)))
             .at(95, .insets(topPt: nil, bottomPt: 720, curve: .easeOut(duration: 0.25))), label: "composer")
         composer.assertStill([prompt], frames: 55...159, tolerance: 1e-6)
         XCTAssertEqual(composer.decisions.last { $0.frame == 75 }!.decision.mode.bottomSlackPx - composer.decisions.last { $0.frame <= 74 }!.decision.mode.bottomSlackPx, -132)
-
-        let renamed = EngineHarness.runChecked(streaming(lifted(frames: 120), from: 60, to: 100, everyFrames: 2, byPt: 6)
-            .at(70, .rename(.key(prompt.raw), toKey: 900_001)), label: "rename", evaluates: [.instant, .anchor, .presence, .rest])
-        renamed.assertStill([RowKey(900_001)], frames: 70...119, tolerance: 1e-6)
-        XCTAssertEqual(renamed.result.mode(at: 119)?.anchor?.key, RowKey(900_001))
-        XCTAssertEqual(renamed.result.mode(at: 119)?.hold, .prompt)
-
-        var rg = Scenario(name: "regroup", start: .pinned, frames: 140)
-            .at(2, .incoming(heightPt: 60), .incoming(heightPt: 80), .promptHold(.key(prompt.raw), gapPt: 0))
-            .at(60, .incoming(heightPt: 40))
-            .at(70, .regroup([.key(prompt.raw), .key(800_002)], intoKey: 900_002, heightPt: 140))
-        for frame in stride(from: 61, through: 110, by: 2) { rg = rg.at(frame, .grow(.key(800_003), byPt: 6, at: .end, byUser: false)) }
-        let regrouped = EngineHarness.runChecked(rg, label: "regroup", evaluates: [.instant, .anchor, .presence, .rest])
-        regrouped.assertStill([RowKey(900_002)], frames: 70...139, tolerance: 1e-6)
-        XCTAssertEqual(regrouped.result.mode(at: 139)?.hold, .prompt)
 
         let hidden = EngineHarness.runChecked(streaming(lifted(frames: 160), from: 60, to: 130, everyFrames: 2, byPt: 6).at(80, .hide).at(110, .show), label: "hide")
         XCTAssertTrue(hidden.decisions.filter { $0.frame > 80 && $0.frame < 110 }.allSatisfy { $0.decision.motion == .instant })

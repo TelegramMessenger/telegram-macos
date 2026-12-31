@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 import TelegramCore
 
 func project(_ value: EngineGroupCallDescription) -> Value {

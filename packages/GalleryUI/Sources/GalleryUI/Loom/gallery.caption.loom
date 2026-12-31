@@ -1,15 +1,27 @@
 import scroll
 import ui
+import "./gallery.geometry.loom"
 
 meta background = "clear"
 meta acceptsFocus = false
 meta structuralAnimation = 0
 meta keepsTimers = true
+meta widthState = "viewWidth"
+meta heightState = "viewHeight"
 
-state caption = ["sections": [], "photo": [], "photoWidth": 0, "photoHeight": 0, "spoken": ""]
+state viewWidth = 640
+state viewHeight = 480
+state caption = []
+state place = ["controls": nil, "badge": false, "photo": false, "strip": 0]
 state protected = false
-state box = ["top": 0, "bottom": 0]
+state grown = nil
+state lift = 0
+state folding = false
+state foldJob = nil
+state fades = []
+state fadeJob = nil
 state offset = 0
+state menuOpen = false
 
 state idleTimer = nil
 state controls = nil
@@ -35,8 +47,38 @@ on controlsChanged(value) {
         shown = controls.opacity
     }
 }
-on hover(value) { if controls == nil { fade(value) } }
-on captionIdle(pointerOnCaption) { if controls == nil { fade(pointerOnCaption ? 1 : 0) } }
+func contentHeight() = sum(caption, "height")
+func documentHeight() = contentHeight() + inset.y * 2
+func boxHeight() = grown ?? min(120, contentHeight()) + inset.y * 2
+func boxFrame() {
+    let y = galleryOverlayPositions(place.controls, place.badge ? 30 : nil)
+    let size = ["w": max(0, max(map(caption, "width"))) + inset.x * 2, "h": boxHeight()]
+    let bottom = lift + (place.photo || place.strip > 1 ? y.photoCaption : y.messageCaption)
+    return overlayFrame(viewWidth, size, viewHeight - bottom - size.h)
+}
+func captionDistance(x, y, anchorX, anchorY) {
+    let dx = x - anchorX
+    let dy = y - anchorY
+    return sqrt(dx * dx + dy * dy)
+}
+func captionHover(x, y, left, top, width, height, locked) {
+    let right = left + width
+    let bottom = top + height
+    let distance = min(
+        min(captionDistance(x, y, left, top), captionDistance(x, y, right, top)),
+        min(min(captionDistance(x, y, right, bottom), captionDistance(x, y, left, bottom)),
+            captionDistance(x, y, left + width / 2, top + height / 2))
+    )
+    return locked ? nil : distance < max(150, height) ? 1 : 0
+}
+on hover(x, y, locked) {
+    if controls == nil && !menuOpen && count(caption) > 0 {
+        let box = boxFrame()
+        let near = captionHover(x, y, box[0], box[1], box[2], box[3], locked)
+        if near != nil { fade(near) }
+    }
+}
+on captionIdle(pointerOnCaption) { if controls == nil && !menuOpen { fade(pointerOnCaption ? 1 : 0) } }
 
 func fade(to) {
     if to != shown {
@@ -53,21 +95,60 @@ on settle(hidden) {
     if blank && !hidden { blankJob = after(0.02) { blank = false } }
 }
 
-on scrollTo(y) { scroll.toOffset("captionScroll", y, false) }
+func collapsedSections() = map(filter(caption, "collapsed"), "index")
+func stopFolding() {
+    foldJob.cancel()
+    fadeJob.cancel()
+    folding = false
+}
+on present(sections, placing) {
+    stopFolding()
+    caption = sections
+    place = placing ?? place
+    grown = nil
+    lift = 0
+    menuOpen = false
+    fades = collapsedSections()
+    if offset != 0 { scroll.toOffset("captionScroll", 0, false) }
+}
+on fold(sections) {
+    let height = boxHeight()
+    let content = contentHeight()
+    stopFolding()
+    folding = true
+    withAnimation(0.2) {
+        caption = sections
+        grown = height + contentHeight() - content
+        lift += contentHeight() - content
+        fades = filter(fades, i => contains(collapsedSections(), i))
+    }
+    fadeJob = after(0.2) { fades = collapsedSections() }
+    foldJob = after(0.2 + 1 / 60) { folding = false }
+}
 
-on textMenu(title) { ui.menu("textMenuPick", [["title": title, "id": "copy", "icon": "menu_copy"]]) }
+on textMenu(title) {
+    ui.menu("textMenuPick", [["title": title, "id": "copy", "icon": "menu_copy"]], "", ["open": "textMenuOpen", "close": "textMenuClose"])
+}
 
 on textMenuPick(id) { if id == "copy" { emit("captionCopy") } }
+on textMenuOpen() { menuOpen = true }
+on textMenuClose() {
+    menuOpen = false
+    if controls == nil {
+        idleTimer.cancel()
+        idleTimer = after(1.5) { emit("captionRested") }
+    }
+}
 
-on wheel(delta, height, documentHeight, scrollOffset, folding) {
-    if !folding {
-        if scrollOffset == 0 {
-            let nextHeight = max(min(height - delta, min(documentHeight, 400)), min(100, documentHeight))
-            let nextOffset = nextHeight == 400 && documentHeight > 400 ? max(0, min(-delta, documentHeight - nextHeight)) : nil
-            emit("captionWheel", nextHeight, nextOffset)
-        } else {
-            emit("captionWheel", nil, max(0, min(scrollOffset - delta, documentHeight - height)))
-        }
+on wheel(delta) {
+    let height = boxHeight()
+    let content = documentHeight()
+    if !folding && offset == 0 {
+        let next = max(min(height - delta, min(content, 400)), min(100, content))
+        if next != height { grown = next }
+        if next == 400 && content > 400 { scroll.toOffset("captionScroll", max(0, min(-delta, content - next)), false) }
+    } else if !folding {
+        scroll.toOffset("captionScroll", max(0, min(offset - delta, content - height)), false)
     }
 }
 
@@ -85,63 +166,63 @@ component CaptionText(section) {
 }
 
 ZStack(alignment: .topLeading) {
-    MediaPlate(kind: "caption", radius: 5) {}.opacity(0.9).fillWidth().fillHeight()
-        .margin(top: box.top, bottom: box.bottom).id("captionBox")
+    let box = boxFrame()
+    let motion = folding ? ["duration": 0.2, "curve": "easeOut"] : nil
+    MediaPlate(kind: "caption", radius: 5) {}.opacity(0.9).frame(width: box[2], height: box[3])
+        .margin(leading: box[0], top: box[1]).animation(motion).onChange(of: box) { emit("captionBox", box[0], box[1], box[2], box[3]) }.id("captionBox")
     ScrollView(offset: $offset) {
-        VStack(spacing: 0, alignment: .leading) {
-            for section in slice(caption.sections, 0, 512) key section.key {
-                let blocks = section.disclosureBlocks ?? []
-                MediaPlate(kind: "none", radius: count(blocks) > 0 ? 4 : 0) {
-                    if count(blocks) > 0 {
-                        for block, i in blocks key i {
-                            MediaCaptionQuote(block: block, id: "\(section.id).block.\(i)")
-                                .offset(x: block.x, y: block.y).accessibility(role: "none").id("\(section.id).block.\(i)")
-                        }
-                        FadingMediaCaption(width: section.width, height: section.height, fadeFrom: section.fadeLineBottom, id: "\(section.id).fade") { CaptionText(section: section) }
-                    } else {
-                        CaptionText(section: section)
-                    }
-                    for header in slice(section.headers, 0, 64) key header.index {
-                        Surface(role: "plain") {}.frame(width: header.width, height: header.height)
-                            .offset(x: header.x, y: header.y)
-                            .cursor("pointingHand")
-                            .onTap {
-                                if protected {
-                                    emit("captionCopyRefused")
-                                } else {
-                                    emit("captionCopyCode", section.index, header.index)
-                                    ui.toast(l10n("Share.Link.Copied"))
-                                }
+        ZStack(alignment: .topLeading) {
+            VStack(spacing: 0, alignment: .leading) {
+                for section in slice(caption, 0, 512) key section.key {
+                    let blocks = section.disclosureBlocks ?? []
+                    MediaPlate(kind: "none", radius: count(blocks) > 0 ? 4 : 0) {
+                        if count(blocks) > 0 {
+                            for block, i in blocks key i {
+                                MediaCaptionQuote(block: block, id: "\(section.id).block.\(i)")
+                                    .offset(x: block.x, y: block.y).accessibility(role: "none").id("\(section.id).block.\(i)")
                             }
-                            .id("\(section.id).code.\(header.index)")
+                            FadingMediaCaption(width: section.width, height: section.height, fadeFrom: contains(fades, section.index) ? section.fadeLineBottom : nil, id: "\(section.id).fade") { CaptionText(section: section) }
+                        } else {
+                            CaptionText(section: section)
+                        }
+                        for header in slice(section.headers, 0, 64) key header.index {
+                            Surface(role: "plain") {}.frame(width: header.width, height: header.height)
+                                .offset(x: header.x, y: header.y)
+                                .cursor("pointingHand")
+                                .onTap {
+                                    if protected {
+                                        emit("captionCopyRefused")
+                                    } else {
+                                        emit("captionCopyCode", section.index, header.index)
+                                        ui.toast(l10n("Share.Link.Copied"))
+                                    }
+                                }
+                                .id("\(section.id).code.\(header.index)")
+                        }
+                        if count(blocks) > 0 {
+                            MediaCaptionArrow(collapsed: section.collapsed, ink: blocks[0].main)
+                                .offset(x: section.width - 15, y: section.height - 13)
+                                .accessibility(role: "none").id(section.id + ".arrow")
+                        }
                     }
-                    if count(blocks) > 0 {
-                        MediaCaptionArrow(collapsed: section.collapsed, ink: blocks[0].main)
-                            .offset(x: section.width - 15, y: section.height - 13)
-                            .accessibility(role: "none").id(section.id + ".arrow")
-                    }
+                    .layoutDirection(.leftToRight)
+                    .frame(width: section.width, height: section.height)
+                    .clip(section.quote)
+                    .onTap { emit("captionTap", section.index) }
+                    .id(section.id)
                 }
-                .layoutDirection(.leftToRight)
-                .frame(width: section.width, height: section.height)
-                .clip(section.quote)
-                .onTap { emit("captionTap", section.index) }
-                .id(section.id)
             }
-            if count(caption.photo) > 0 {
-                MeasuredText(spans: caption.photo).frame(width: caption.photoWidth, height: caption.photoHeight)
-                    .accessibility("", role: "staticText", value: caption.spoken)
-                    .onLink {}
-                    .id("captionPhoto")
-            }
+            .id("captionContent")
         }
-        .padding(leading: inset.x, top: inset.y + box.top, trailing: inset.x, bottom: inset.y)
+        .padding(h: inset.x, v: inset.y)
     }
-    .elastic("none").scrollIndicators(false).fillWidth().fillHeight()
-    .hidden(count(caption.sections) == 0 && count(caption.photo) == 0 && offset == 0)
+    .elastic("none").scrollIndicators(false).frame(width: box[2], height: box[3])
+    .margin(leading: box[0], top: box[1]).animation(motion)
+    .hidden(count(caption) == 0 && offset == 0)
     .id("captionScroll")
 }
 .fillWidth().fillHeight()
-.hidden(blank)
+.hidden(blank || count(caption) == 0)
 .opacity(shown)
 .animation(controls == nil ? nil : ["duration": controls.duration, "curve": "easeInOut"])
 .id("caption")

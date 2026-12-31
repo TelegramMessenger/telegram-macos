@@ -1,3 +1,4 @@
+import app
 import messages
 import ui
 import motion
@@ -48,28 +49,38 @@ state data = [
     "premiumIsBlocked": false,
 ]
 state menuOptions = ["rate": 1, "quality": nil]
-state menuAd = nil
 state lastVolume = 0.8 from store.watch("lastVolume", 0.8)
 
 state controlsHidden = true
 state idleTimer = nil
+state idleDeferredByMenu = false
 state optionsMenuOpened = false
-state adMenuOpened = false
+state adMenus = []
+state adMenuNumber = 0
+state adGeneration = 0
+state adTimer = nil
+state adLimit = nil
+state adEndsAt = nil
 
 func pointerHidesControls(pointer) {
     let outside = !pointer.insideVideo && !pointer.insideControls && !pointer.rootHidden
     let fullscreenClick = data.isFullscreen && pointer.click == true && !pointer.insideControls
     return pointer.rootHidden != nil && !pointer.menu && ((pointer.leftDown ? data.isPip : outside) || fullscreenClick)
 }
-func idleHidesControls(pointer) = !optionsMenuOpened && !adMenuOpened && !pointer.insideControls && !pointer.menu
+func menuOpened() = optionsMenuOpened || count(adMenus) > 0
+func idleHidesControls(pointer) = !menuOpened() && !pointer.insideControls && !pointer.menu
 
 func setControlsHidden(hidden) {
     if hidden && !controlsHidden { ui.publish(["hidePreview"]) }
     controlsHidden = hidden
 }
 func restartIdle() {
+    idleDeferredByMenu = false
     idleTimer.cancel()
-    idleTimer = after(1) { ui.publish(["controlsIdle"]) }
+    idleTimer = after(1) {
+        idleTimer = nil
+        ui.publish(["controlsIdle"])
+    }
 }
 
 on controlsAttached(pointerOnMedia) {
@@ -88,11 +99,19 @@ on controlsIdle(pointer) {
     if pointer.leftDown {
         restartIdle()
     } else {
+        idleDeferredByMenu = menuOpened()
         setControlsHidden(idleHidesControls(pointer))
         if controlsHidden { ui.publish(["hideCursor"]) }
     }
 }
-on controlsSuspended() { idleTimer.cancel() }
+on controlsSuspended() {
+    idleDeferredByMenu = false
+    idleTimer.cancel()
+    idleTimer = nil
+}
+func resumeIdleAfterMenu() {
+    if idleDeferredByMenu && !menuOpened() { restartIdle() }
+}
 
 on playbackChanged(value) { data = [...data, ...value] }
 
@@ -207,19 +226,98 @@ on rewindForward() {
 
 on adMenu() {
     if hasAd() {
-        menuAd = data.ad.generation
-        ui.menu("adMenuPick", adMenuItems(), "", ["open": "adMenuOpen", "close": "adMenuClose"])
+        adMenuNumber = adMenuNumber + 1
+        let menu = adMenuNumber
+        let ad = data.ad.generation
+        emit("adMenuOpen", menu, ad, app.now())
+        let picked = await ui.menu(adMenuItems())
+        if picked != nil { emit("adMenuPick", picked, ad) }
+        emit("adMenuClose", menu, app.now())
     }
 }
 
-on adMenuOpen() {
-    adMenuOpened = true
-    ui.publish(["adMenuShown", true])
+func adTickDelay(now) {
+    let remaining = data.adDeadline - now
+    let shown = floor(min(remaining, data.adMinDuration * 0.99))
+    return data.ad == nil || data.adPausedAt != nil || data.adMinDuration <= 0 || remaining <= 0 ? nil
+        : shown == 0 ? remaining : remaining - shown + 0.001
 }
 
-on adMenuClose() {
-    adMenuOpened = false
-    ui.publish(["adMenuShown", false])
+on adTick(now) {
+    adTimer.cancel()
+    data = [...data, "adClock": now]
+    let delay = adTickDelay(now)
+    if delay != nil { adTimer = after(delay) { emit("adTick", app.now()) } }
+}
+
+func limitAd(now) {
+    adLimit.cancel()
+    if adEndsAt != nil {
+        adLimit = after(max(0, adEndsAt - now)) {
+            adEndsAt = nil
+            ui.publish(["nextAd"])
+        }
+    }
+}
+
+func resumeAd(now) {
+    if data.adPausedAt != nil {
+        data = [...data, "adDeadline": data.adDeadline + max(0, now - data.adPausedAt), "adPausedAt": nil]
+        emit("adTick", now)
+    }
+}
+
+on adChanged(ad, now, shortest, longest) {
+    adTimer.cancel()
+    adGeneration = adGeneration + 1
+    data = [...data, "ad": ad == nil ? nil : [...ad, "generation": adGeneration], "adPausedAt": nil]
+    if ad != nil {
+        data = [...data, "adDeadline": now + shortest, "adMinDuration": shortest]
+        emit("adTick", now)
+    }
+    adEndsAt = ad == nil ? nil : now + longest
+    limitAd(now)
+}
+
+func isCurrentAd(ad) = hasAd() && data.ad.generation == ad
+
+on adMenuOpen(menu, ad, now) {
+    if isCurrentAd(ad) && !contains(map(adMenus, "menu"), menu) {
+        adMenus = adMenus + [["menu": menu, "ad": ad]]
+        if data.adPausedAt == nil && data.adDeadline > now {
+            data = [...data, "adPausedAt": now]
+            emit("adTick", now)
+        }
+    }
+}
+
+on adMenuClose(menu, now) {
+    if contains(map(adMenus, "menu"), menu) {
+        adMenus = filter(adMenus, item => item.menu != menu)
+        if count(filter(adMenus, item => isCurrentAd(item.ad))) == 0 { resumeAd(now) }
+        resumeIdleAfterMenu()
+    }
+}
+
+on pageAppeared(now) {
+    let idling = idleTimer != nil || idleDeferredByMenu
+    idleTimer.cancel()
+    seekTimer.cancel()
+    adTimer.cancel()
+    adLimit.cancel()
+    idleTimer = nil
+    seekTimer = nil
+    adTimer = nil
+    adLimit = nil
+    adMenus = []
+    optionsMenuOpened = false
+    disablingAds = false
+    settleSeek()
+    if idling { restartIdle() }
+    if now != nil {
+        limitAd(now)
+        if data.adPausedAt != nil { resumeAd(now) } else { emit("adTick", now) }
+    }
 }
 
 on optionsMenu(options) {
@@ -229,7 +327,10 @@ on optionsMenu(options) {
 
 on optionsMenuOpen() { optionsMenuOpened = true }
 
-on optionsMenuClose() { optionsMenuOpened = false }
+on optionsMenuClose() {
+    optionsMenuOpened = false
+    resumeIdleAfterMenu()
+}
 
 func videoRateSlider(rate) = ["min": 0.2, "max": 2.5, "mid": 1, "value": rate, "icon": "menu_speed"]
 
@@ -258,8 +359,8 @@ on optionPicked(id) {
     }
 }
 
-on adMenuPick(id) {
-    if data.ad != nil && menuAd == data.ad.generation {
+on adMenuPick(id, ad) {
+    if isCurrentAd(ad) {
         if id == "sponsorInfo" || id == "additionalInfo" {
             ui.copy(id == "sponsorInfo" ? data.ad.sponsorInfo ?? "" : data.ad.additionalInfo ?? "", l10n("Context.Alert.Copied"))
         } else if id == "about" {
@@ -311,12 +412,17 @@ func previewSize(frame) {
         : (frame.quarterTurn ? ["w": h, "h": w] : ["w": w, "h": h])
 }
 func previewX(trackX, trackWidth, width) = max(10, min(viewWidth - width - 10, panelX() + trackX + trackWidth * data.previewFraction - width / 2))
-func captionBottom() {
-    let bottom = viewHeight - 14 - (hasAd() ? adHeight() + 8 : 0)
-    let controls = controlsHidden ? bottom : min(bottom, (data.previewFrame != nil ? previewY(previewSize(data.previewFrame).h) : panelY()) - 2)
-    return min(controls, viewHeight - (data.captionInset ?? 0) - 2)
+func captionBottom(lineHeight) {
+    let bottom = min(viewHeight - 14 - (hasAd() ? adHeight() + 8 : 0), viewHeight - (data.captionInset ?? 0) - 2)
+    let panel = panelY()
+    let preview = controlsHidden || data.previewFrame == nil ? 0 : previewSize(data.previewFrame).h
+    let previewTop = preview > 0 ? previewY(preview) : panel
+    let above = min(bottom, min(panel, previewTop) - 2)
+    let below = max(panel + controlsHeight(), previewTop + preview)
+    return controlsHidden || (above < lineHeight + 6 && bottom >= below + lineHeight + 6) ? bottom : above
 }
-func previewY(height) = max(0, panelY() - height - 10)
+func previewY(height) = panelY() < height + 10 && panelY() + controlsHeight() + 10 + height <= viewHeight
+    ? panelY() + controlsHeight() + 10 : max(0, panelY() - height - 10)
 func speedBadge(rate) {
     let hundredths = round(rate * 100)
     return hundredths == 100 ? "" : (hundredths % 100 == 0 ? str(round(rate)) : hundredths % 10 == 0 ? fixed(rate, 1) : fixed(rate, 2)) + "x"
@@ -460,7 +566,7 @@ ZStack(alignment: .topLeading) {
             let cue = data.captionFrame
             let lineHeight = round(cue.size * 1.32)
             VideoCaptionLine(cue: cue, lineHeight: lineHeight, reduceMotion: reduceMotion)
-            .margin(leading: floor((viewWidth - cue.width - 2) / 2), top: max(0, captionBottom() - lineHeight - 6))
+            .margin(leading: floor((viewWidth - cue.width - 2) / 2), top: max(0, captionBottom(lineHeight) - lineHeight - 6))
             .keyframes(opacity: reduceMotion ? [] : [0, 1], duration: 0.15, restart: cue.text)
             .id("videoCaption")
         }
@@ -771,3 +877,4 @@ ZStack(alignment: .topLeading) {
     }
 }
 .fillWidth().fillHeight()
+.onAppear { emit("pageAppeared", adEndsAt == nil ? nil : app.now()) }

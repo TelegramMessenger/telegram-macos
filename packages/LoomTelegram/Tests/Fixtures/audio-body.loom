@@ -1,0 +1,11 @@
+import audio
+
+state paused = false
+on key(code) {
+    if code == "p" { paused = !paused }
+    if code == "s" { audio.start("test", "builtin:engine") }
+    if code == "f" { audio.stop("test", 2) }
+}
+Physics(gravity: [0, 0], paused: paused) {
+    Circle().frame(width: 20, height: 20).offset(x: 360, y: 190).body(.kinematic).sound("builtin:hum", loop: true).id("ball")
+}.frame(width: 400, height: 400).audio(range: 400)

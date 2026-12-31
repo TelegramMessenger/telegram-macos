@@ -48,7 +48,32 @@ func communityAvailable() = community.canBan && (count(community.creatorIds) > 0
 func rights() = groupRights(options.forum == true)
 func defaults() = options.defaultBanMask ?? addBits(0, map(singleRights(options.forum == true), "bit"))
 func closedRights() = filter(map(rights(), "bit"), bit => bit != banSendText && bit != banSendMedia && !hasBit(defaults(), bit))
-func flags() = editedFlags ?? (options.defaultBanMask == nil ? defaults() : addBits(0, closedRights()))
+func flags() = editedFlags ?? initialFlags()
+func stickersToo(flags) = any(gifRelatedBits(), bit => hasBit(flags, bit)) ? addBit(flags, banSendGifs) : flags ?? 0
+func visibleBits() = map(singleRights(options.forum == true), "bit")
+func original(id) = options.bans[id].flags
+func fullyBanned(id) = hasBit(original(id), banReadMessages)
+func suggestedFlags() = addBits(0, closedRights())
+func memberBan(id) = fullyBanned(id) ? addBits(removeBit(original(id), banReadMessages), visibleBits()) : stickersToo(original(id) ?? suggestedFlags())
+func selectedMembers() = count(banned) == 0 ? options.bannable ?? [] : banned
+func initialFlags() = options.defaultBanMask == nil ? defaults() : reduce(selectedMembers(), 0, (all, id) => unionFlags(all, memberBan(id)))
+func edits() = filter(visibleBits(), bit => hasBit(initialFlags(), bit) != hasBit(flags(), bit))
+func updatedFlags(id, shownFlags, parts) {
+    let base = original(id) ?? suggestedFlags()
+    let affected = contains(parts, banSendGifs) ? unique(parts + gifRelatedBits()) : parts
+    return fullyBanned(id) && count(parts) == 0 ? base : reduce(affected, fullyBanned(id) ? completeRights(memberBan(id)) : base, (mask, bit) =>
+        hasBit(shownFlags, contains(gifRelatedBits(), bit) ? banSendGifs : bit) ? addBit(mask, bit) : removeBit(mask, bit))
+}
+func newlyBanned() {
+    let permitted = filter(banned, id => contains(options.bannable, id))
+    let shown = flags()
+    let changes = edits()
+    return banFully ? filter(permitted, id => !fullyBanned(id)) : (restrictable() ? filter(permitted, id => updatedFlags(id, shown, changes) != (original(id) ?? 0)) : [])
+}
+func restrictable() {
+    let known = keys(options.bans ?? [:])
+    return options.bans != nil && options.defaultBanMask != nil && !any(selectedMembers(), id => !contains(known, id))
+}
 func permissionEnabled(right) = isRightOpen(right.bit, defaults())
 func permissionOn(right) = isRightOn(flags(), right.bit, defaults())
 func mediaCount() = rightCount(flags(), mediaSubRights(), defaults())
@@ -58,7 +83,7 @@ func chevron(open) = open ? "theme:Icon_Small_Chevron_Up:text" : "theme:Icon_Sma
 func deletes() = deleteSelected || count(history) > 0 || count(reactions) > 0
 func historyCovers() = options.reactionAuthor == nil && count(history) > 0 && count(filter(options.peerIds, id => !contains(history, id))) == 0
 func deleteTicked() = deleteSelected || historyCovers()
-func hasSelection() = deletes() || spam || count(banned) > 0 || communityBan
+func hasSelection() = deletes() || spam || count(newlyBanned()) > 0 || communityBan
 func buttonKey() = spam && count(banned) == 0 && !deletes() ? "Supergroup.DeleteRestriction.Report" : (count(banned) > 0 && !spam && !deletes() ? (banFully ? "Supergroup.DeleteRestriction.Ban" : "Supergroup.DeleteRestriction.Restrict") : (deletes() && !spam && count(banned) == 0 ? "Supergroup.DeleteRestriction.Delete" : "Supergroup.DeleteRestriction.Proceed"))
 func deleteLabel() = options.reactionAuthor != nil ? l10n("DeleteGroupMessages.DeleteReaction") : (options.messageCount == 1 ? l10n("Supergroup.DeleteRestriction.DeleteMessage") : l10n("Supergroup.DeleteRestriction.DeleteMessage.Multi"))
 func historyLabel() = subOptions() && authorName() != nil ? l10n("DeleteGroupMessages.DeleteAllFromPeer", authorName()) : (singlePeer() ? l10n("Supergroup.DeleteRestriction.DeleteAllMessages") : l10n("Supergroup.DeleteRestriction.DeleteAllMessages.Multi"))
@@ -75,6 +100,7 @@ func warningRoster() {
 on change(name) {
     if name == "options" {
         modalTitle = options.reactionAuthor != nil ? l10n("DeleteGroupMessages.ReactionTitle") : l10n("Supergroup.DeleteRestriction.MultiTitle_other", options.messageCount)
+        banned = filter(banned, id => contains(options.bannable, id))
     }
     if name == "community" && !communityAvailable() { communityBan = false }
     emit("edited")
@@ -87,7 +113,7 @@ on edited() {
 on pickOption(id) {
     if id == "delete" && !historyCovers() { deleteSelected.toggle() }
     if id == "spam" { spam.toggle() }
-    if id == "ban" { banned = count(banned) > 0 ? [] : options.bannable }
+    if id == "ban" { banned = count(banned) > 0 ? [] : options.bannable; editedFlags = nil }
     if id == "history" {
         if subOptions() {
             let selected = count(history) + count(reactions) > 0
@@ -103,7 +129,7 @@ on pickOption(id) {
 }
 
 on pickPeer(section, id) {
-    if section == "ban" { banned = flip(banned, id) } else { history = flip(history, id) }
+    if section == "ban" { banned = flip(banned, id); editedFlags = nil } else { history = flip(history, id) }
     emit("edited")
 }
 
@@ -111,10 +137,11 @@ on expand(id) { expanded[id] = !expanded[id] }
 
 on changePermission(right) {
     if permissionEnabled(right) { editedFlags = switchRight(flags(), right.bit, !permissionOn(right)) }
+    emit("edited")
 }
 
 on link(url) {
-    if url == "full" || url == "part" {
+    if url == "full" || (url == "part" && restrictable()) {
         banFully = url == "full"
         emit("edited")
     }
@@ -129,9 +156,12 @@ on toggle(id) {
 
 on primary() {
     if options.ready && hasSelection() && !authorizing && !submitting {
+        let members = newlyBanned()
+        let shown = flags()
+        let changes = edits()
         pending = [
             "delete": deleteSelected, "spam": spam, "history": history, "reactions": reactions,
-            "ban": banned, "banFully": banFully, "bans": completeRights(flags()),
+            "ban": members, "banFully": banFully, "bans": banFully ? completeRights(shown) : map(members, id => ["id": id, "flags": updatedFlags(id, shown, changes), "until": options.bans[id].until ?? 2147483647]),
             "community": communityBan, "creatorIds": community.creatorIds
         ]
         authorizing = true
@@ -266,7 +296,7 @@ ModerationPage(layout: pageLayout) {
                     let historySubRows = expanded.history && subOptions()
                     let historyPeerRows = expanded.history && !subOptions() && count(authors) > 0
                     let banPeerRows = expanded.ban && !singlePeer() && count(authors) > 0
-                    let showsRights = options.defaultBanMask != nil && count(banned) > 0
+                    let showsRights = restrictable() && count(banned) > 0
                     Spacer().frame(height: 4)
                     BoxOption(id: "delete", title: deleteLabel(), selected: deleteTicked())
                     BoxOption(id: "spam", title: l10n("Supergroup.DeleteRestriction.ReportSpam"), selected: spam)
@@ -302,7 +332,7 @@ ModerationPage(layout: pageLayout) {
             ["id": "moderation"],
             ["hidden": !communityAvailable(), "footer": l10n("DeleteGroupMessages.RemovedFromChatsCount_other", chatCount()), "rows": [
                 ["kind": "switch", "id": "community", "title": l10n("DeleteGroupMessages.BanFromCommunity"), "on": communityBan]]],
-            ["id": "rights", "hidden": options.defaultBanMask == nil || count(banned) == 0, "gap": banFully ? 0 : sectionGap,
+            ["id": "rights", "hidden": !restrictable() || count(banned) == 0, "gap": banFully ? 0 : sectionGap,
                 "header": banFully ? nil : l10n("Chat.ManageMessages.What_other", count(banned)),
                 "footer": l10n(banFully ? "Chat.ManageMessages.RestrictPartially_other" : "Chat.ManageMessages.RestrictFully_other", count(banned))]
         ]) {

@@ -6,6 +6,19 @@ import XCTest
 @testable import ImageCanvasUI
 
 final class EditVideoStreamingWriterTests: XCTestCase {
+    private let fixtures = URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../../tools/tests/video-playback/fixtures").standardizedFileURL
+
+    private func exportedAsset(_ export: Signal<URL?, NoError>, _ name: String) throws -> AVURLAsset {
+        let done = expectation(description: name)
+        var output: URL?
+        let disposable = export.start(next: { output = $0; done.fulfill() })
+        wait(for: [done], timeout: 60)
+        disposable.dispose()
+        let url = try XCTUnwrap(output, name)
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        return AVURLAsset(url: url)
+    }
+
     private func writePicture(to url: URL, pixelAspect: Int = 1) throws {
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
@@ -94,20 +107,12 @@ final class EditVideoStreamingWriterTests: XCTestCase {
     }
 
     func testCompleteFileExportsKeepTrimAndMute() throws {
-        let fixtures = URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../../tools/tests/video-playback/fixtures").standardizedFileURL
         for render in [false, true] {
             for muted in [false, true] {
                 let spec = EditVideoRenderSpec(url: fixtures.appendingPathComponent("h264.mp4"), trimStart: 0.5, trimEnd: 2.5,
                                                isMuted: muted, tools: render ? [.contrast: 20] : [:])
-                let done = expectation(description: "complete file")
-                var output: URL?
                 let export = render ? EditVideoExport.reencode(spec) : EditVideoExport.passthrough(spec)
-                let disposable = export.start(next: { output = $0; done.fulfill() })
-                wait(for: [done], timeout: 60)
-                disposable.dispose()
-                let url = try XCTUnwrap(output)
-                defer { try? FileManager.default.removeItem(at: url) }
-                let asset = AVURLAsset(url: url)
+                let asset = try exportedAsset(export, "complete file")
                 XCTAssertEqual(asset.duration.seconds, 2, accuracy: 0.1)
                 XCTAssertEqual(asset.tracks(withMediaType: .audio).count, muted ? 0 : 1)
                 let video = try XCTUnwrap(asset.tracks(withMediaType: .video).first)
@@ -123,35 +128,19 @@ final class EditVideoStreamingWriterTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: movie) }
         let spec = EditVideoRenderSpec(url: movie, trimStart: 0, trimEnd: 2, isMuted: false, tools: [.contrast: 20])
         for export in [EditVideoExport.reencode(spec), EditVideoExport.streamingReencode(spec, fileGrowth: { _, _, _ in })] {
-            let done = expectation(description: "exported")
-            var output: URL?
-            let disposable = export.start(next: { output = $0; done.fulfill() })
-            wait(for: [done], timeout: 60)
-            disposable.dispose()
-            let url = try XCTUnwrap(output)
-            defer { try? FileManager.default.removeItem(at: url) }
-            XCTAssertEqual(try XCTUnwrap(AVURLAsset(url: url).tracks(withMediaType: .video).first).naturalSize, CGSize(width: 128, height: 64))
+            let asset = try exportedAsset(export, "exported")
+            XCTAssertEqual(try XCTUnwrap(asset.tracks(withMediaType: .video).first).naturalSize, CGSize(width: 128, height: 64))
         }
     }
 
     func testStreamingReencodeWritesTheTrimmedRangeAsH264() throws {
-        let fixtures = URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../../tools/tests/video-playback/fixtures").standardizedFileURL
         for (name, muted) in [("h264.mp4", false), ("hevc.mp4", false), ("h264.mp4", true)] {
             let spec = EditVideoRenderSpec(url: fixtures.appendingPathComponent(name), trimStart: 0.5, trimEnd: 2.5, isMuted: muted, tools: [.contrast: 20])
             let growth = Atomic<[(size: Int64, header: Int64)]>(value: [])
-            var output: URL?
-            let done = expectation(description: name)
-            let disposable = EditVideoExport.streamingReencode(spec, fileGrowth: { _, size, header in
+            let export = EditVideoExport.streamingReencode(spec, fileGrowth: { _, size, header in
                 _ = growth.modify { $0 + [(size, header)] }
-            }).start(next: {
-                output = $0
-                done.fulfill()
             })
-            wait(for: [done], timeout: 60)
-            disposable.dispose()
-            let url = try XCTUnwrap(output, name)
-            defer { try? FileManager.default.removeItem(at: url) }
-            let asset = AVURLAsset(url: url)
+            let asset = try exportedAsset(export, name)
             let video = try XCTUnwrap(asset.tracks(withMediaType: .video).first, name)
             let reader = try AVAssetReader(asset: asset)
             let samples = AVAssetReaderTrackOutput(track: video, outputSettings: nil)

@@ -16,7 +16,7 @@ let deps: [(String, String)] = [
     ("TelegramTheme", "../TelegramTheme"),
 ]
 
-let scene: [Target.Dependency] = ["Loom3D", "LoomCore", "LoomModelPayload", "LoomUI"].map { .product(name: $0, package: "Loom") }
+let scene: [Target.Dependency] = ["Loom3D", "LoomCore", "LoomUI"].map { .product(name: $0, package: "Loom") }
 let services = Target.Dependency.product(name: "PlatformServices", package: "PlatformServices")
 #if os(Linux) || os(Windows)
 let isolation: [Target.Dependency] = [.product(name: "IsolatedProcess", package: "PlatformIsolation")]
@@ -37,7 +37,7 @@ let targets: [Target] = [
         "ModelPreviewMessages", "ModelPreviewReaders", services, .product(name: "LoomGLTF", package: "Loom"),
     ]),
     .testTarget(name: "ModelPreviewMessagesTests", dependencies: [
-        "ModelPreviewMessages", "ModelPreviewGLTF", "ModelPreviewPolicy", "ModelPreviewReaders", services, .product(name: "Loom3D", package: "Loom"),
+        "ModelPreviewMessages", "ModelPreviewGLTF", "ModelPreviewPolicy", "ModelPreviewReaders", services,
     ] + isolation + checks),
     .testTarget(name: "ModelPreviewPolicyTests", dependencies: ["ModelPreviewPolicy"]),
     .target(name: "ModelPreviewReaders", dependencies: [
@@ -60,12 +60,12 @@ let targets: [Target] = [
     ] + bulk),
     .target(name: "ModelPreviewScene", dependencies: [services, .product(name: "TelegramRust", package: "TelegramRust")] + scene),
     .testTarget(name: "ModelPreviewSceneTests", dependencies: [
-        "ModelPreviewCore", "ModelPreviewGLTF", "ModelPreviewScene", services, .product(name: "LoomCompiler", package: "Loom"),
+        .product(name: "LoomApp", package: "Loom"), "ModelPreviewCore", "ModelPreviewGLTF", "ModelPreviewScene", services, .product(name: "LoomCompiler", package: "Loom"),
     ] + scene),
 ]
 
-let view: [Target.Dependency] = ["LoomCore", "LoomUI"].map { .product(name: $0, package: "Loom") }
-let ui: [Target.Dependency] = view + deps.map { .product(name: $0.0, package: $0.0, condition: nil) } + (portableOnly ? [.product(name: "LoomSignalBridge", package: "SharedCore")] : [])
+let view: [Target.Dependency] = ["LoomApp", "LoomUI"].map { .product(name: $0, package: "Loom") }
+let ui: [Target.Dependency] = view + [.product(name: "LoomCore", package: "Loom")] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) } + (portableOnly ? [.product(name: "LoomSignalBridge", package: "SharedCore")] : [])
 let uiProducts: [Product] = hasUI ? [.library(name: "ModelPreviewUI", targets: ["ModelPreviewUI", "ModelPreviewCore"])] : []
 let uiPackages: [Package.Dependency] = hasUI ? [.package(name: "LoomTelegram", path: "../LoomTelegram")] + deps.map { .package(name: $0.0, path: $0.1) } : []
 let uiTargets: [Target] = hasUI ? [

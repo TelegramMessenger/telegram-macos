@@ -1,15 +1,14 @@
 import ChatCore
 import TelegramMedia
 import Foundation
-import InlineStickerLayer
 import LoomTelegram
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomUI
 import TelegramContext
 
 final class InputContextLoomHost {
-    private let screen: LoomEmbeddedScreen
+    let screen: LoomEmbeddedScreen
     private let session: InputContextLoomMedia
     private let images: any LoomPeerAvatarSource
 
@@ -19,10 +18,6 @@ final class InputContextLoomHost {
         let session = InputContextLoomMedia(chatInteraction: chatInteraction, widgetHeights: widgetHeights)
         session.transfers = context.bindLoomTransfers(resource: { [weak session] in session?.inlineAudio($0)?.resource }, play: { [weak session] in session?.playAudio($0) })
         let images = LoomPeerAvatars.make(account: context.account)
-        images.inlineEmoji = { [weak context, weak session] id, size, tint in
-            guard let emoji = session?.emojis[id], let context else { return nil }
-            return LoomAnimatedEmoji.make(InlineStickerItem(source: .attribute(emoji)), size: size, tint: tint, context: context)
-        }
         let libraries = LoomTelegramLibraries.mediaPicker(peek: { [weak session] _ in session?.peek() }) { [weak session] key, _, silent, schedule, _ in
             session?.commitMedia(key, silent: silent, schedule: schedule) ?? false
         }
@@ -50,13 +45,12 @@ final class InputContextLoomHost {
         session.onWidgetHeight = { [weak screen] id, height in screen?.handle("widgetHeight", [.string(id), .double(Double(height))]) }
     }
 
-    var view: LoomView { screen.view }
-    var resultKind: String? { view.value(of: "kind")?.asString }
+    var resultKind: String? { screen.view.value(of: "kind")?.asString }
 
     func place(in viewport: CGRect, field: CGRect, height: CGFloat?, inset: CGFloat?, above: Bool, motion: Value) {
-        view.dispatch("place", [ChatInputRootPlanner.rectValue(viewport), ChatInputRootPlanner.rectValue(field), height.map(loomD) ?? .null,
+        screen.handle("place", [ChatInputRootPlanner.rectValue(viewport), ChatInputRootPlanner.rectValue(field), height.map(loomD) ?? .null,
                                       inset.map(loomD) ?? .null, .bool(above), motion])
-        if let stage = ChatInputRootPlanner.rect(view.value(of: "stage")), view.frame != stage { view.frame = stage }
+        if let stage = ChatInputRootPlanner.rect(screen.view.value(of: "stage")), screen.platformView.frame != stage { screen.platformView.frame = stage }
     }
 
     func leave() { screen.handle("leave") }
@@ -75,13 +69,13 @@ final class InputContextLoomHost {
     }
 
     func placed() {
-        if view.value(of: "pendingTop")?.isTruthy == true || view.value(of: "pendingCenter")?.asString?.isEmpty == false {
+        if screen.view.value(of: "pendingTop")?.isTruthy == true || screen.view.value(of: "pendingCenter")?.asString?.isEmpty == false {
             screen.handle("placed")
         }
         session.finishPlacement()
     }
 
-    func navKey(_ name: String) -> Bool { view.handleTaking("navKey", [.string(name), .string(name == "escape" ? session.inputText : "")]) }
+    func navKey(_ name: String) -> Bool { screen.view.handleTaking("navKey", [.string(name), .string(name == "escape" ? session.inputText : "")]) }
 
     func clear() {
         session.clear()

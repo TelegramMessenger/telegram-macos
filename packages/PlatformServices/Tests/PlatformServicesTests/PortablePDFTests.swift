@@ -13,7 +13,7 @@ final class PortablePDFTests: FolderTestCase {
     private func make(_ text: NSAttributedString, _ fonts: PDFTestFonts, width: CGFloat = 612, height: CGFloat = 792,
                       pages: Int = 100, bytes: Int = 1 << 24) -> [UInt8]? {
         let layout = PlatformPDFLayout(page: CGSize(width: width, height: height), margin: 36, maximumPages: pages, maximumBytes: bytes)
-        return PortablePDF.document(of: text, layout: layout, fonts: fonts, files: PlatformRegularFiles(), stores: true).map { [UInt8]($0) }
+        return PortablePDF.document(of: text, layout: layout, fonts: fonts, files: PlatformRegularFiles()).map { [UInt8]($0) }
     }
 
     private func make(_ text: String, _ characters: String) throws -> [UInt8] {
@@ -21,25 +21,14 @@ final class PortablePDFTests: FolderTestCase {
         return try XCTUnwrap(make(NSAttributedString(string: text), fonts))
     }
 
-    private func streams(_ pdf: [UInt8]) -> [[UInt8]] {
+    private func streams(_ pdf: [UInt8]) throws -> [[UInt8]] {
         var streams: [[UInt8]] = [], at = 0
         while let start = find("stream\n", in: pdf, from: at), let end = find("\nendstream", in: pdf, from: start) {
-            streams.append(inflated(Array(pdf[start + 7 ..< end])))
+            var stream = Inflate(bytes: Array(pdf[start + 9 ..< end]))
+            streams.append(try stream.read())
             at = end + 10
         }
         return streams
-    }
-
-    private func inflated(_ data: [UInt8]) -> [UInt8] {
-        var at = 2, output: [UInt8] = []
-        while at + 5 <= data.count {
-            let isLast = data[at] & 1 == 1, count = Int(data[at + 1]) | Int(data[at + 2]) << 8
-            guard at + 5 + count <= data.count else { break }
-            output += data[at + 5 ..< at + 5 + count]
-            at += 5 + count
-            if isLast { break }
-        }
-        return output
     }
 
     private func find(_ needle: String, in bytes: [UInt8], from start: Int) -> Int? {
@@ -48,7 +37,7 @@ final class PortablePDFTests: FolderTestCase {
         return (start ... bytes.count - needle.count).first { bytes[$0 ..< $0 + needle.count].elementsEqual(needle) }
     }
 
-    private func text(_ pdf: [UInt8]) -> String { String(decoding: streams(pdf).flatMap { $0 }, as: UTF8.self) }
+    private func text(_ pdf: [UInt8]) throws -> String { String(decoding: try streams(pdf).flatMap { $0 }, as: UTF8.self) }
 
     private func count(_ needle: String, in pdf: [UInt8]) -> Int {
         String(decoding: pdf, as: UTF8.self).components(separatedBy: needle).count - 1
@@ -56,7 +45,7 @@ final class PortablePDFTests: FolderTestCase {
 
     func testTextIsWrittenWithTheLettersToCopy() throws {
         let pdf = try make("Ab я", "Abя ")
-        let content = text(pdf)
+        let content = try text(pdf)
         XCTAssertTrue(content.contains("Tm <0001000200030004> Tj"))
         for entry in ["<0001> <0041>", "<0002> <0062>", "<0003> <0020>", "<0004> <044F>"] { XCTAssertTrue(content.contains(entry), entry) }
         XCTAssertEqual(Array(pdf.prefix(8)), Array("%PDF-1.7".utf8))
@@ -94,12 +83,6 @@ final class PortablePDFTests: FolderTestCase {
         XCTAssertNotNil(make(long, fonts, bytes: Int.max))
     }
 
-    func testAWordWiderThanTheLineIsBrokenBetweenLetters() throws {
-        let fonts = PDFTestFonts(regular: try file(PDFTestFont(characters: "a")))
-        let pdf = try XCTUnwrap(make(NSAttributedString(string: String(repeating: "a", count: 100)), fonts, width: 172))
-        XCTAssertEqual(text(pdf).components(separatedBy: " Tj ET").count - 1, 7)
-    }
-
     func testAnEmptyTextIsOneBlankPage() throws {
         let pdf = try XCTUnwrap(make(NSAttributedString(string: ""), PDFTestFonts()))
         XCTAssertEqual(count("/Type /Page /", in: pdf), 1)
@@ -116,20 +99,14 @@ final class PortablePDFTests: FolderTestCase {
     func testAMissingLetterComesFromAnotherFont() throws {
         var fonts = PDFTestFonts(regular: try file(PDFTestFont(characters: "a")))
         fonts.others["я"] = try file(PDFTestFont(characters: "я"), "other.ttf")
-        let content = text(try XCTUnwrap(make(NSAttributedString(string: "aя"), fonts)))
+        let content = try text(try XCTUnwrap(make(NSAttributedString(string: "aя"), fonts)))
         XCTAssertTrue(content.contains("/F1 12 Tf"))
         XCTAssertTrue(content.contains("/F2 12 Tf"))
         XCTAssertTrue(content.contains("<0001> <044F>"))
     }
 
-    func testALetterThatNormalisesToAnotherIsCopiedAsWritten() throws {
-        let content = text(try make("\u{212B}e\u{301}", "\u{C5}\u{E9}"))
-        XCTAssertTrue(content.contains("<0001> <212B>"))
-        XCTAssertTrue(content.contains("<0002> <00650301>"))
-    }
-
     func testALetterNoFontHasIsABoxThatCanBeCopied() throws {
-        let content = text(try make("a漢", "a"))
+        let content = try text(try make("a漢", "a"))
         XCTAssertTrue(content.contains("<00010002> Tj"))
         XCTAssertTrue(content.contains("<0002> <6F22>"))
     }
@@ -145,22 +122,18 @@ final class PortablePDFTests: FolderTestCase {
         }
     }
 
+    func testTheChosenFaceOfACollectionIsWritten() throws {
+        let faces = ["a", "b"].map { PDFTestFont(characters: $0).bytes() }, size = faces[0].count, path = root.path + "/faces.ttc"
+        let collection = TestFont.collectionHeader(count: 2, size: size) + TestFont.moved(faces[0], by: 20) + TestFont.moved(faces[1], by: 20 + size)
+        try Data(collection).write(to: URL(fileURLWithPath: path))
+        let pdf = make(NSAttributedString(string: "b"), PDFTestFonts(regular: path, face: 1))
+        XCTAssertEqual(try XCTUnwrap(pdf), try make("b", "b"))
+    }
+
     func testAFontReachedThroughALinkIsRead() throws {
         let link = root.appendingPathComponent("link.ttf").path, font = try file(PDFTestFont(characters: "a"))
         guard (try? FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: font)) != nil else { throw XCTSkip("Creating symbolic links is unavailable on this host") }
         XCTAssertNotNil(make(NSAttributedString(string: "a"), PDFTestFonts(regular: link)))
-    }
-
-    func testOnlyTheUsedOutlinesAndTheirPartsAreEmbedded() throws {
-        var font = PDFTestFont(characters: "abcd")
-        font.composite = [1, 2]
-        let fonts = PDFTestFonts(regular: try file(font))
-        let pdf = try XCTUnwrap(make(NSAttributedString(string: "d"), fonts))
-        let program = try XCTUnwrap(streams(pdf).first { $0.starts(with: [0, 1, 0, 0]) })
-        func number(_ at: Int, _ size: Int) -> Int { program[at ..< at + size].reduce(0) { $0 << 8 | Int($1) } }
-        let record = try XCTUnwrap((0 ..< number(4, 2)).map { 12 + $0 * 16 }.first { program[$0 ..< $0 + 4].elementsEqual(Array("loca".utf8)) })
-        let places = (0 ... 5).map { number(number(record + 8, 4) + $0 * 4, 4) }
-        XCTAssertEqual(zip(places, places.dropFirst()).map { $0 < $1 }, [true, true, true, false, true])
     }
 
     func testStylesAreDrawn() throws {
@@ -170,7 +143,7 @@ final class PortablePDFTests: FolderTestCase {
         text.addAttributes([key("NSUnderline"): 1, key("NSBackgroundColor"): PlatformColor(red: 0, green: 1, blue: 0), key("NSKern"): 2.0,
                             key("NSFont"): PlatformPDFFont(size: 20, isBold: true), key("Alignment"): PlatformPDFAlignment.trailing],
                            range: NSRange(location: 3, length: 2))
-        let content = self.text(try XCTUnwrap(make(text, fonts)))
+        let content = try self.text(try XCTUnwrap(make(text, fonts)))
         XCTAssertTrue(content.contains("/F1 12 Tf 1 0 0 rg 0 Tc 1 0 0 1 36 "))
         XCTAssertTrue(content.contains("/F2 20 Tf 1 0 0 rg 2 Tc 1 0 0 1 544 "))
         XCTAssertTrue(content.contains("0 1 0 rg 544 "))
@@ -181,7 +154,7 @@ final class PortablePDFTests: FolderTestCase {
         let fonts = PDFTestFonts(regular: try file(PDFTestFont(characters: "ab")))
         let text = NSMutableAttributedString(string: "a\nb")
         text.addAttribute(NSAttributedString.Key("NSFont"), value: PlatformPDFFont(size: 12, isItalic: true), range: NSRange(location: 2, length: 1))
-        let content = self.text(try XCTUnwrap(make(text, fonts)))
+        let content = try self.text(try XCTUnwrap(make(text, fonts)))
         XCTAssertTrue(content.contains("1 0 0 1 36 "))
         XCTAssertTrue(content.contains("1 0 0.2 1 36 "))
     }
@@ -245,13 +218,6 @@ final class PortablePDFTests: FolderTestCase {
         }
     }
 
-    func testAGlyphThatContainsItselfNeverCrashes() throws {
-        var bytes = whole()
-        let glyf = table("glyf", in: bytes).offset, own = 3
-        bytes.replaceSubrange(glyf + own * 34 + 12 ..< glyf + own * 34 + 14, with: [0, UInt8(own)])
-        try survives(bytes)
-    }
-
     func testFontsCutAtEveryTableNeverCrash() throws {
         let bytes = whole()
         for tag in ["OS/2", "cmap", "glyf", "head", "hhea", "hmtx", "loca", "maxp", "name"] {
@@ -294,11 +260,12 @@ private struct PDFTestFonts: PlatformFonts {
     var regular: String?
     var bold: String?
     var others: [Unicode.Scalar: String] = [:]
+    var face = 0
 
     func typeface(named name: String?, size: CGFloat) -> PlatformTypeface { Platform.headless().fonts.typeface(named: name, size: size) }
 
     func fontFile(for font: PlatformPDFFont) -> PlatformFontFile? {
-        (font.isBold ? bold ?? regular : regular).map { PlatformFontFile(path: $0, face: 0) }
+        (font.isBold ? bold ?? regular : regular).map { PlatformFontFile(path: $0, face: face) }
     }
 
     func fontFile(containing scalar: Unicode.Scalar, for font: PlatformPDFFont) -> PlatformFontFile? {

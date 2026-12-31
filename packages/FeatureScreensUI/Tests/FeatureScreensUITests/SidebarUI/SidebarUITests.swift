@@ -1,9 +1,9 @@
 @_spi(Testing) import AccountTestSupport
-import InAppSettings
+import PlatformServices
 import InputDataUI
 import LocalAnimations
 import LoomCompiler
-import LoomCore
+import LoomApp; import LoomCore
 import LoomTelegram
 import LoomUI
 import SwiftSignalKit
@@ -18,7 +18,7 @@ private final class SidebarTestEnvironment: SidebarUIEnvironment {
     var communityCategories: Signal<[EnginePeer.Id: ChatListFilterPeerCategories], NoError> { .never() }
     func navigateToFilter(_ id: Int32) { opened.append(id) }
     func showComposeMenu() {}; func openPeerInfo(_ id: EnginePeer.Id) {}; func shareFolder(_ filter: ChatListFilter) {}; func deleteSharedFolder(_ filter: ChatListFilter) {}; func showFolderTagsPremium() {}
-    func makeFolderDropTarget(view: LoomView, targets: @escaping () -> [(ChatListFilter, String, [String])], appearance: @escaping (String, () -> [LoomPixelImage?]) -> SidebarFolderDropAppearance?, selectionFrame: @escaping () -> (ChatListFilter, NSRect)?) -> any SidebarFolderDropTarget { fatalError() }
+    func makeFolderDropTarget(screen: LoomScreenController, targets: @escaping () -> [(ChatListFilter, String, [String])], appearance: @escaping (String, () -> [LoomPixelImage?]) -> SidebarFolderDropAppearance?, selectionFrame: @escaping () -> (ChatListFilter, NSRect)?) -> (any PlatformDropHandler)? { nil }
     func openSharedFolderLink(filter: ChatListFilter, link: ExportedChatFolderLink?, updated: @escaping (ExportedChatFolderLink, ExportedChatFolderLink?) -> Void) {}
     func peerCanBeSharedInFolder(_ peer: EnginePeer) -> Bool { false }
     func selectPeers(defaultSelectedIds: Set<EnginePeer.Id>, categories: [TelegramFilterCategory], limit: Int, limitReachedText: String, callback: @escaping ([EnginePeer.Id]) -> Signal<Never, NoError>) { picker = (defaultSelectedIds, callback) }
@@ -76,11 +76,11 @@ final class SidebarUITests: XCTestCase {
 
     func testFolderSelectionFrameAndDropArtwork() throws {
         drawSidebarPictures()
-        let url = try XCTUnwrap(Bundle.module.url(forResource: "sidebar.folders", withExtension: "loomb", subdirectory: "Loom"))
-        let document = try Document(data: LoomScreenBuild.binary(at: url, profile: .telegram))
         var context = LoomUIContext(theme: .light, localize: { $0 })
         context.libraries = LoomTelegramLibraries.registry()
-        let view = LoomView(document: document, context: context, frame: CGRect(x: 0, y: 0, width: 80, height: 700), trust: .app, startsSources: false)
+        let screen = try LoomScreenController(.bundled(id: "sidebar.folders", bundle: .module), environment: LoomUIEnvironment { context })
+        screen._frameRect = CGRect(x: 0, y: 0, width: 80, height: 700); screen.loadViewIfNeeded()
+        let view = try XCTUnwrap(screen.loomView)
         let session = LeftSidebarSession(), work = filter(2), shared = filter(3, shared: true)
         func check(_ tabs: [ChatListFilter], _ selected: String, _ expected: ChatListFilter?) throws {
             session.state = SidebarState(tabs: tabs, selectedFilterId: -1)
@@ -100,7 +100,7 @@ final class SidebarUITests: XCTestCase {
             for (tab, id, parts) in targets {
                 let icon = try XCTUnwrap(view.renderedImage(ofElement: parts[0], scale: 2)?.image)
                 let title = try XCTUnwrap(view.renderedImage(ofElement: parts[2], scale: 2)?.image)
-                let art = try XCTUnwrap(SidebarFolderDropArtwork(id: id, view: view) { [icon, nil, title] })
+                let art = try XCTUnwrap(SidebarFolderDropArtwork(id: id, screen: screen) { [icon, nil, title] })
                 XCTAssertEqual(art.selected, tab == expected)
                 XCTAssertNotNil(art.images[0].0)
                 XCTAssertNotNil(art.images[0].2)
@@ -115,7 +115,7 @@ final class SidebarUITests: XCTestCase {
         try check([.allChats, shared, work], "2", work)
         try check([.allChats, shared], "2", nil)
         let snapshot = try XCTUnwrap(view.renderedImage(ofElement: "folder.icon.-1", scale: 2)?.image)
-        XCTAssertNil(SidebarFolderDropArtwork(id: "folder.2", view: view) { [snapshot, nil, snapshot] })
+        XCTAssertNil(SidebarFolderDropArtwork(id: "folder.2", screen: screen) { [snapshot, nil, snapshot] })
         try check([.allChats, shared], "3", shared)
     }
 

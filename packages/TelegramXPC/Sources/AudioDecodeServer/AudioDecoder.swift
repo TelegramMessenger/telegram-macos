@@ -1,6 +1,5 @@
 import AudioDecodeHelperCore
 import Foundation
-import LoomAudioPayload
 #if os(macOS)
 import PlatformAudioMac
 #endif
@@ -9,40 +8,32 @@ public enum AudioDecoder {
     #if os(macOS)
     static let chunkFrames = 4096
 
-    static func kind(_ container: LoomAudioContainer) -> MacAudioFile.Kind {
-        switch container {
-        case .wav: return .wav
-        case .caf: return .caf
-        case .m4a: return .m4a
-        case .aac: return .aac
-        }
-    }
+    static let maxSeconds = 60.0
+    static let kinds: [UInt8: MacAudioFile.Kind] = [5: .wav, 6: .caf, 7: .m4a, 8: .aac]
 
-    public static func decode(_ data: Data, fileExtension: String, limits: LoomAudioLimits = .plugin) throws -> LoomAudioPayload {
-        let kind = Self.kind(try AudioDecodePolicy.container(data, fileExtension: fileExtension, limits: limits))
+    public static func decode(_ data: Data, fileExtension: String) throws -> Data {
+        guard let kind = kinds[try PortableAudioDecoder.container(data, fileExtension: fileExtension)] else { throw AudioDecodeFailure.noAnswer }
         guard let file = MacAudioFile(data, kind: kind) else { throw AudioDecodeFailure.malformed }
         guard file.kind == kind else { throw AudioDecodeFailure.unsupported }
         guard let format = file.format else { throw AudioDecodeFailure.malformed }
         guard let codec = format.codec else { throw AudioDecodeFailure.unsupported }
-        try AudioDecodePolicy.checkInput(sampleRate: format.sampleRate, channels: format.channels)
+        guard format.sampleRate.isFinite, (8000...192_000).contains(format.sampleRate), (1...8).contains(format.channels) else { throw AudioDecodeFailure.malformed }
         if codec == .linearPCM {
-            try AudioDecodePolicy.checkPCM(bits: format.bitsPerChannel)
-            guard format.framesPerPacket == 1 else { throw AudioDecodeFailure.unsupported }
+            guard [8, 16, 24, 32, 64].contains(format.bitsPerChannel), format.framesPerPacket == 1 else { throw AudioDecodeFailure.unsupported }
         }
         var estimatedSeconds: Double?
         if let packets = file.packetCount, format.framesPerPacket > 0 {
             let seconds = Double(packets) * Double(format.framesPerPacket) / format.sampleRate
-            guard seconds <= limits.maxSeconds + 1 else { throw AudioDecodeFailure.tooLong }
+            guard seconds <= maxSeconds + 1 else { throw AudioDecodeFailure.tooLong }
             estimatedSeconds = seconds
         } else if let estimate = file.estimatedDuration, estimate.isFinite {
-            guard estimate <= limits.maxSeconds + 1 else { throw AudioDecodeFailure.tooLong }
+            guard estimate <= maxSeconds + 1 else { throw AudioDecodeFailure.tooLong }
             estimatedSeconds = estimate
         }
-        let outRate = min(Double(limits.maxSampleRate), max(Double(limits.minSampleRate), format.sampleRate.rounded()))
-        let channels = Int(min(UInt32(limits.maxChannels), format.channels))
+        let outRate = min(48000, format.sampleRate.rounded()), channels = Int(min(2, format.channels))
         guard let reader = MacAudioReader(file) else { throw AudioDecodeFailure.malformed }
         guard reader.setOutput(sampleRate: outRate, channels: channels) else { throw AudioDecodeFailure.unsupported }
-        let maxFrames = AudioDecodePolicy.maxFrames(sampleRate: Int(outRate), channels: channels, limits: limits)
+        let maxFrames = Int(maxSeconds * outRate)
         let initialCapacity: Int
         if let seconds = estimatedSeconds, seconds > 0 {
             initialCapacity = min(maxFrames, Int((seconds * outRate).rounded(.up)))
@@ -69,11 +60,11 @@ public enum AudioDecoder {
                 planes[c].append(contentsOf: chunk[start ..< start + frames])
             }
         }
-        return try AudioDecodePolicy.payload(sampleRate: Int(outRate), frames: total, planes: &planes, limits: limits)
+        return try PortableAudioDecoder.join(&planes, sampleRate: outRate)
     }
     #else
-    public static func decode(_ data: Data, fileExtension: String, limits: LoomAudioLimits = .plugin) throws -> LoomAudioPayload {
-        try PortableAudioDecoder.decode(data, fileExtension: fileExtension, limits: limits)
+    public static func decode(_ data: Data, fileExtension: String) throws -> Data {
+        try PortableAudioDecoder.decode(data, fileExtension: fileExtension)
     }
     #endif
 }

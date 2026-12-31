@@ -539,12 +539,12 @@ final class PeerInfoView<Context: AccountContextProtocol> {
         let animated = window != nil && !Platform.current.accessibility.reduceMotion
         guard let pageClient = page?.loomView, pageClient.dispatch("placeIdentity", [
             .double(listFrame.midX), .double(navigation.minX), navigationBar.frame(ofElement: "navigation.back").map { .double($0.maxX) } ?? .null,
-            .double(navigationBar.actionsLeadingEdge ?? navigation.width), paneTop.map { .double($0) } ?? .null, .bool(animated)
+            .double(navigationBar.actionsLeadingEdge ?? navigation.width), paneTop.map { .double($0) } ?? .null, .bool(animated), .double(listFrame.minX)
         ]), case let .record(identity)? = pageClient.value(of: "identity") else { return false }
         return list.placePinnedHeaderIdentity(
             item, top: rowTop,
             navigation: navigation.offsetBy(dx: -listFrame.minX, dy: -listFrame.minY),
-            availableWidth: identity.dimension("available"), colored: profileCardAppearance != nil, visible: profileOwnsNavigationTitle,
+            availableWidth: identity.dimension("available"), titleX: identity["titleX"]?.asDouble.map { CGFloat($0) }, colored: profileCardAppearance != nil, visible: profileOwnsNavigationTitle,
             mediaSubtitle: identity["media"]?.isTruthy == true ? pane?.controller.profileSubtitle : nil,
             fadeSubtitle: identity["fade"]?.isTruthy == true, animateSubtitle: animated
         )

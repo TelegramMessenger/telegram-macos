@@ -6,7 +6,7 @@ import FoundationUtils
 import TelegramCore
 import SwiftSignalKit
 import RangeSet
-import LoomCore
+import LoomApp
 import LoomGeometry
 import MediaPlayerCore
 import TelegramMedia
@@ -345,17 +345,7 @@ public final class SVideoController {
         guard let first = messages.first else { return }
         let context = self.context
         var advance: ((EngineRawMessage) -> Void)?
-        let arguments = SVideoAdsArguments(removeAd: { [weak self] current, all, intime in
-            guard intime else { advance?(current); return }
-            guard let window = self?.window else { return }
-            if context.isPremium {
-                let request = all ? context.engine.accountData.updateAdMessagesEnabled(enabled: false) : .complete()
-                _ = (request |> deliverOnMainQueue).startStandalone(error: { _ in LoomAppUI.info(L.unscoped.unknownError, for: window) }, completed: { LoomAppUI.toast(L.chat.disableAdTooltip, for: window) })
-                if all { self?.view.set(adMessage: nil, arguments: nil) }
-            } else {
-                context.showPremium(.no_ads, features: true, in: window)
-            }
-        }, markAsSeen: { [weak self] current in
+        let arguments = SVideoAdsArguments(removeAd: { advance?($0) }, markAsSeen: { [weak self] current in
             if let adAttribute = current.adAttribute { self?.adContext?.markAsSeen(opaqueId: adAttribute.opaqueId) }
         }, invoke: { [weak self] current in
             if let adAttribute = current.adAttribute {

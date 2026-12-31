@@ -1,11 +1,11 @@
-import InlineStickerLayer; import InputDataUI
+import InlineText; import InputDataUI
 import PlatformServices
 import ChatCore
 import TelegramHelpers
 import TelegramMedia; import OnDeviceSpeech
 import InputTextView
 import LocalAnimations
-import LoomCore
+import LoomApp
 import LoomUI
 import SwiftSignalKit
 import TelegramContext
@@ -59,9 +59,11 @@ final class ChatLoomDrawnAudioLive: APDelegate {
         let file: TelegramMediaFile
         let status = MetaDisposable(), fetch = MetaDisposable(), open = MetaDisposable()
         var roundDownloadProgress = RoundDownloadProgress.absent
+        var value: Value?
+        var images: [String] = []
         var eventIndex = 0
         #if DEBUG || SAMPLE_ACCOUNT
-        var previewState: APState?
+        var previewStart: (wall: Double, media: Double)?
         #endif
 
         init(id: String, key: Int, prefix: String, kind: ChatLoomDrawnAudio.Kind, item: ChatHistoryMessageRow, parameters: ChatMediaLayoutParameters, message: EngineRawMessage, file: TelegramMediaFile) {
@@ -111,9 +113,6 @@ final class ChatLoomDrawnAudioLive: APDelegate {
     private var transcriptHighlight: TranscriptHighlight?
     private var barPhases = ChatLoomDrawnBarPhases<UInt32>()
 
-    private var values: [String: Value] = [:]
-    private var admitted: [String: [String]] = [:]
-    private var scheduled = false
     private weak var player: APController?
     private var scrubbing: (id: String, resume: Bool)?
     private var transcribeTransitions: [UInt32: TranscribeTransition] = [:]
@@ -131,7 +130,7 @@ final class ChatLoomDrawnAudioLive: APDelegate {
     deinit {
         player?.remove(listener: self)
         if let images = owner?.images {
-            for names in admitted.values { images.release(names) }
+            for entry in tracked.values { images.release(entry.images) }
         }
     }
 
@@ -168,13 +167,11 @@ final class ChatLoomDrawnAudioLive: APDelegate {
     }
 
     private func forget(_ id: String) {
-        if let stableId = tracked[id]?.message.stableId {
-            transcribeStates[stableId] = nil
-            transcribeTransitions[stableId] = nil
-        }
-        tracked[id] = nil
-        values[id] = nil
-        if let names = admitted.removeValue(forKey: id) { owner?.images.release(names) }
+        guard let entry = tracked.removeValue(forKey: id) else { return }
+        if entry.kind == .voice, songState(entry.message, file: entry.file) != nil { player?.add(listener: self, progressFrom: .infinity) }
+        transcribeStates[entry.message.stableId] = nil
+        transcribeTransitions[entry.message.stableId] = nil
+        owner?.images.release(entry.images)
     }
 
     private func isCurrent(_ entry: Tracked) -> Bool {
@@ -184,20 +181,18 @@ final class ChatLoomDrawnAudioLive: APDelegate {
         return audio["g"]?.asString == entry.prefix
     }
 
-    private func sweep() {
-        for (id, entry) in tracked where !isCurrent(entry) {
-            forget(id)
-        }
+    func forget(key: Int) {
+        for (id, entry) in tracked where entry.key == key { forget(id) }
     }
 
-    func track(key: Int, slot: String, prefix: String, kind: ChatLoomDrawnAudio.Kind, item: ChatHistoryMessageRow, parameters: ChatMediaLayoutParameters, message: EngineRawMessage, file: TelegramMediaFile) {
-        let id = slot.isEmpty ? "\(key)" : "\(key)/\(slot)"
-        let entry = Tracked(id: id, key: key, prefix: prefix, kind: kind, item: item, parameters: parameters, message: message, file: file)
+    func track(_ track: ChatLoomDrawnAudio.Track, key: Int, prefix: String, item: ChatHistoryMessageRow) -> Value? {
+        let id = track.slot.isEmpty ? "\(key)" : "\(key)/\(track.slot)"
+        let entry = Tracked(id: id, key: key, prefix: prefix, kind: track.kind, item: item, parameters: track.parameters, message: track.message, file: track.file)
         tracked[id] = entry
         attachPlayer()
         subscribeStatus(entry)
         autoDownload(entry)
-        refresh(entry)
+        return resolved(entry, item)
     }
 
     private func subscribeStatus(_ entry: Tracked) {
@@ -223,9 +218,13 @@ final class ChatLoomDrawnAudioLive: APDelegate {
             if self.resourceStates.count >= 2048, self.resourceStates[key] == nil {
                 self.resourceStates.removeAll(keepingCapacity: true)
             }
-            self.resourceStates[key] = ChatLoomDrawnRichSnapshot(status, archive: snapshot.archive)
+            let next = ChatLoomDrawnRichSnapshot(status, archive: snapshot.archive)
+            let previous = self.resourceStates.updateValue(next, forKey: key)
             #if DEBUG || SAMPLE_ACCOUNT
             if kind == .voice, status == .Local, OfflineAccountSeed.startStressVoice(message.id) { self.open(entry) }
+            if kind == .round, OfflineAccountSeed.stressPlaying(message.id) {
+                entry.previewStart = status == .Local ? entry.previewStart ?? (Date().timeIntervalSince1970, PlatformClock.now) : nil
+            }
             #endif
             if kind == .round, !Self.hasRoundVideoSpoiler(message) {
                 let time = PlatformClock.now
@@ -236,7 +235,7 @@ final class ChatLoomDrawnAudioLive: APDelegate {
                     }
                 }
             }
-            self.refresh(entry)
+            if previous != next, entry.value != nil { self.refresh(entry) }
         }))
     }
 
@@ -272,8 +271,11 @@ final class ChatLoomDrawnAudioLive: APDelegate {
         let outgoingSong = player?.currentSong
         player?.remove(listener: self)
         player = current
-        current?.add(listener: self)
-        if let outgoingSong { refreshRoundPlayback(for: outgoingSong) }
+        current?.add(listener: self, progressFrom: .infinity)
+        if let outgoingSong {
+            refreshRoundPlayback(for: outgoingSong)
+            refresh(outgoingSong)
+        }
     }
 
     private func songState(_ message: EngineRawMessage, file: TelegramMediaFile) -> APState? {
@@ -281,59 +283,41 @@ final class ChatLoomDrawnAudioLive: APDelegate {
         return song.state
     }
 
-    private func refreshAll() {
-        attachPlayer()
-        for entry in tracked.values { refresh(entry) }
+    private func refresh(_ song: APSongItem) {
+        for entry in tracked.values where song.resource.id == entry.file.resource.id && song.entry.isEqual(to: entry.message) { refresh(entry) }
     }
 
     private func refresh(_ entry: Tracked) {
-        guard tracked[entry.id] === entry, let item = entry.item else {
-            schedule()
-            return
-        }
+        guard tracked[entry.id] === entry, isCurrent(entry), let item = entry.item, let root, let value = resolved(entry, item) else { return }
+        root.runtime.applyListOps("rows", [.patch(key: .int(entry.key), fields: [entry.id: value])])
+    }
+
+    private func resolved(_ entry: Tracked, _ item: ChatHistoryMessageRow) -> Value? {
         var fields = record(kind: entry.kind, parameters: entry.parameters, item: item, message: entry.message, file: entry.file,
                             roundCompletionTime: entry.roundDownloadProgress.completionTime)
         fields["g"] = .string(entry.prefix)
         #if DEBUG || SAMPLE_ACCOUNT
-        if let preview = entry.previewState, songState(entry.message, file: entry.file) == nil {
-            fields["playback"] = .value(Self.playbackFacts(preview).map(Value.record) ?? .null)
+        if let start = entry.previewStart, songState(entry.message, file: entry.file) == nil {
+            fields["playback"] = .value(.record(["state": .string("playing"), "time": .int(0), "progress": .int(0),
+                                                  "duration": .double(Double(entry.file.videoDuration)), "at": .double(start.wall), "since": .double(start.media), "loop": .bool(true)]))
         }
         #endif
         if entry.eventIndex > 0 { fields["eventIndex"] = .number(CGFloat(entry.eventIndex)) }
         if scrubbing?.id == entry.id { fields["sc"] = .bool(true) }
-        guard let owner else { return }
+        guard let owner else { return nil }
         owner.images.beginScope()
         let resolved = ChatLoomDrawnAudio.resolve(fields, images: owner.images)
         let names = owner.images.endScope()
         guard let resolved else {
             owner.images.release(names)
-            return
+            return nil
         }
         let value = Value.record(LoomRecord(resolved.fields))
-        let previous = admitted[entry.id]
-        admitted[entry.id] = names
-        if let previous { owner.images.release(previous) }
-        let name = entry.id
-        guard values[name] != value else { return }
-        values[name] = value
-        schedule()
-    }
-
-    private func schedule() {
-        guard !scheduled else { return }
-        scheduled = true
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            self.scheduled = false
-            self.sweep()
-            guard let root = self.root else { return }
-            ChatLoomLiveRows.publish(self.values, name: Self.stateName, on: root, continues: ChatLoomLiveRows.sameGeneration)
-        }
-    }
-
-    func initial(kind: ChatLoomDrawnAudio.Kind, parameters: ChatMediaLayoutParameters, item: ChatHistoryMessageRow, message: EngineRawMessage, file: TelegramMediaFile) -> [String: ChatLoomDrawnAudio.Field] {
-        attachPlayer()
-        return record(kind: kind, parameters: parameters, item: item, message: message, file: file)
+        owner.images.release(entry.images)
+        entry.images = names
+        guard entry.value != value else { return nil }
+        entry.value = value
+        return value
     }
 
     private func transferFacts(_ status: EngineMediaResourceStatus?, message: EngineRawMessage) -> ChatLoomDrawnAudio.Field {
@@ -351,10 +335,11 @@ final class ChatLoomDrawnAudioLive: APDelegate {
         }
     }
 
-    private static func playbackFacts(_ song: APState?) -> LoomRecord? {
+    private static func playbackFacts(_ song: APState?, rate: Double) -> LoomRecord? {
         switch song {
-        case let .playing(current, _, progress)?:
-            return ["state": .string("playing"), "time": .double(current), "progress": .double(progress)]
+        case let .playing(current, duration, progress)?:
+            return ["state": .string("playing"), "time": .double(current), "progress": .double(progress), "duration": .double(duration),
+                    "at": .double(Date().timeIntervalSince1970), "since": .double(PlatformClock.now), "rate": .double(rate)]
         case let .paused(current, _, progress)?:
             return ["state": .string("paused"), "time": .double(current), "progress": .double(progress)]
         default:
@@ -377,8 +362,8 @@ final class ChatLoomDrawnAudioLive: APDelegate {
         ])
     }
 
-    static func voiceFacts(_ song: APState?, width: CGFloat, scale: CGFloat, message: EngineRawMessage) -> LoomRecord {
-        var facts = playbackFacts(song) ?? LoomRecord()
+    static func voiceFacts(_ song: APState?, width: CGFloat, scale: CGFloat, message: EngineRawMessage, rate: Double = 1) -> LoomRecord {
+        var facts = playbackFacts(song, rate: rate) ?? LoomRecord()
         facts["width"] = .double(width)
         facts["scale"] = .double(scale)
         facts["consumed"] = .bool(message.consumableContent?.consumed == true)
@@ -392,7 +377,10 @@ final class ChatLoomDrawnAudioLive: APDelegate {
     private func highlight(at time: TimeInterval, for source: ChatMediaLayoutParameters) -> TranscriptHighlight? {
         let data = (source as? ChatMediaVoiceLayoutParameters)?.transcribeData
             ?? (source as? ChatCompactAttachmentParameters)?.voice?.transcription
-        guard let data, let highlight = Self.highlight(at: time, in: data, replacing: transcriptHighlight) else { return nil }
+        guard let data, data.text != nil, !data.timedWords.isEmpty else { return nil }
+        let next = data.timedWords.first { $0.end > time }
+        player?.add(listener: self, progressFrom: next.map { $0.start > time ? $0.start : $0.end } ?? .infinity)
+        guard let highlight = Self.highlight(at: time, in: data, replacing: transcriptHighlight) else { return nil }
         transcriptHighlight = highlight
         return highlight
     }
@@ -442,7 +430,7 @@ final class ChatLoomDrawnAudioLive: APDelegate {
             guard let width = (source as? ChatMediaVoiceLayoutParameters)?.waveformWidth
                 ?? (source as? ChatCompactAttachmentParameters)?.waveformWidth else { return [:] }
             fields["transfer"] = transferFacts(known, message: message)
-            fields["playback"] = .value(.record(Self.voiceFacts(song, width: width, scale: item.presentation.scaleFactor, message: message)))
+            fields["playback"] = .value(.record(Self.voiceFacts(song, width: width, scale: item.presentation.scaleFactor, message: message, rate: player?.currentSong?.status.baseRate ?? 1)))
             if case let .playing(time, _, _)? = song, let highlight = highlight(at: time, for: source) {
                 fields["hi"] = .image(highlight.image)
                 fields["hx"] = .number(highlight.origin.x)
@@ -473,7 +461,7 @@ final class ChatLoomDrawnAudioLive: APDelegate {
         case .round:
             guard let parameters = source as? ChatMediaVideoMessageLayoutParameters else { return [:] }
             fields["transfer"] = transferFacts(known, message: message)
-            fields["playback"] = .value(Self.playbackFacts(song).map(Value.record) ?? .null)
+            fields["playback"] = .value(Self.playbackFacts(song, rate: player?.currentSong?.status.baseRate ?? 1).map(Value.record) ?? .null)
             fields["duration"] = .number(CGFloat(parameters.duration))
             fields["spoiler"] = .bool(Self.hasRoundVideoSpoiler(message))
             fields["cloud"] = .bool(message.id.namespace == Namespaces.Message.Cloud)
@@ -613,11 +601,12 @@ final class ChatLoomDrawnAudioLive: APDelegate {
         }
     }
 
-    func songDidChanged(song: APSongItem, for controller: APController, animated: Bool) { refreshAll() }
-    func songDidChangedState(song: APSongItem, for controller: APController, animated: Bool) { refreshAll() }
+    func songDidChanged(song: APSongItem, for controller: APController, animated: Bool) { refresh(song) }
+    func songDidChangedState(song: APSongItem, for controller: APController, animated: Bool) { refresh(song) }
     func songDidStopPlaying(song: APSongItem, for controller: APController, animated: Bool) {
+        if player === controller { controller.add(listener: self, progressFrom: .infinity) }
         refreshRoundPlayback(for: song)
-        refreshAll()
+        refresh(song)
     }
     func playerDidChangedTimebase(song: APSongItem, for controller: APController, animated: Bool) {
         guard controller === APController.current(context) else { return }
@@ -629,8 +618,11 @@ final class ChatLoomDrawnAudioLive: APDelegate {
         }
     }
     func audioDidCompleteQueue(for controller: APController, animated: Bool) {
-        refreshAll()
-        if let song = controller.currentSong { refreshRoundPlayback(for: song) }
+        attachPlayer()
+        if let song = controller.currentSong {
+            refreshRoundPlayback(for: song)
+            refresh(song)
+        }
     }
 
     func transcribeGlyph(stableId: UInt32, state: String, color: PlatformColor) -> (image: String, animation: String) {
@@ -725,21 +717,6 @@ final class ChatLoomDrawnAudioLive: APDelegate {
             entry.eventIndex = index
             self.refresh(entry)
         }
-        #if DEBUG || SAMPLE_ACCOUNT
-        if OfflineAccountSeed.stressPlaying(entry.message.id) {
-            layer.previewLink = LoomScreenFrames.shared.link(maxFps: 12) { [weak self, weak layer] _ in
-                guard let self, let entry = self.entry(stableId: id), let layer, layer.isPlayable,
-                      let ticks = layer.player.controlTimebase?.ticks(timescale: 1000) else { return }
-                let duration = Double(entry.file.videoDuration)
-                guard duration > 0 else { return }
-                let time = max(0, Double(ticks) / 1000).truncatingRemainder(dividingBy: duration)
-                let state = APState.playing(current: time, duration: duration, progress: time / duration)
-                guard entry.previewState != state else { return }
-                entry.previewState = state
-                self.refresh(entry)
-            }
-        }
-        #endif
         return layer
     }
 
@@ -969,9 +946,6 @@ final class ChatLoomRoundVideoLayer: LoomSlotArtwork {
 
     private let thumb = LoomImageLoad()
     fileprivate let player: GIFPlayerSurface
-    #if DEBUG || SAMPLE_ACCOUNT
-    fileprivate var previewLink: LoomFrameLink?
-    #endif
     private let mirror: GIFPlayerMirror?
     private let context: any AccountContextProtocol
     private let message: EngineRawMessage
@@ -1022,9 +996,6 @@ final class ChatLoomRoundVideoLayer: LoomSlotArtwork {
     }
 
     fileprivate func stop() {
-        #if DEBUG || SAMPLE_ACCOUNT
-        previewLink?.invalidate()
-        #endif
         statusDisposable.dispose()
         player.set(data: nil)
         if controlled { thumb.clear() }

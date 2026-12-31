@@ -1,6 +1,6 @@
 import PlatformServices
 import Colors
-import InlineStickerLayer
+import InlineText
 import LoomUI
 import Foundation; import InputTextView
 import LoomCore

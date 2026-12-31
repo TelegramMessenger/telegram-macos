@@ -615,10 +615,10 @@ final class NewsFeedRows {
         images.retain(rows: live.subtracting(evicted), scope: scope)
         if !peers.isEmpty { avatars?.update(peers) }
         if let nextRelease { scheduleRelease(at: nextRelease) }
-        if startedMorph, animatesMorph() {
-            view?.animateNextUpdate(NewsMorphMotion.duration, curve: NewsMorphMotion.curve)
-        } else if swapsPanel || !remainingPanels.isEmpty, !NewsMorphMotion.reducesMotion {
-            view?.animateNextUpdate(NewsMorphMotion.panelDuration, curve: NewsMorphMotion.panelCurve)
+        let morph = startedMorph && animatesMorph()
+        if morph || ((swapsPanel || !remainingPanels.isEmpty) && !NewsMorphMotion.reducesMotion) {
+            let duration = morph ? NewsMorphMotion.duration : NewsMorphMotion.panelDuration
+            view?.animateNextUpdate(duration, curve: .init(kind: .spring(mass: 1, stiffness: 555.027, damping: 47.118, springDuration: duration), duration: duration, delay: 0))
         }
         return ids
     }
@@ -1122,7 +1122,7 @@ final class NewsFeedRows {
         { [weak self] element, changed in
             guard let self else { return nil }
             let source = element.style.image
-            if source.hasPrefix("peerStatus:") || source.hasPrefix("emoji:") || source.hasPrefix(LoomStickerFiles.prefix) || source.hasPrefix("lottie:") {
+            if source.hasPrefix("peerStatus:") || source.hasPrefix("emoji:") || source.hasPrefix(LoomStickerFiles.prefix) {
                 return self.accountMedia?(element, changed).map(NewsFollowingControl.init)
             }
             guard let content = self.slotContent(source), let makeView = content.makeView else { return nil }

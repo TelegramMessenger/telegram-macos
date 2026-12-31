@@ -712,7 +712,7 @@ component NewsStickyAvatars(avatars, inset = 0) {
 
 component NewsSearchEmptyState(status, query, duckId, statusId, descId, showRetry = false) {
     if status == "empty" {
-        Media("lottie:duck_empty:once").frame(width: 120, height: 120).id(duckId)
+        Media("frames:app.duck_empty:once").frame(width: 120, height: 120).id(duckId)
         TintedLabel(text: l10n("News.SearchController.NoResults"), font: 17, weight: "semibold").textAlign(.center).margin(top: 8).id(statusId)
         Label(text: l10n("RequestJoin.List.SearchEmpty", query), role: .secondary).textAlign(.center).margin(top: 6).id(descId)
     } else {

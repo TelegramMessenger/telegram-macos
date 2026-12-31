@@ -1,7 +1,7 @@
 #if os(macOS)
 import AppKit
 import LoomAppKit
-import LoomCore
+import LoomApp; import LoomCore
 import LoomUI
 import PlatformServices
 @testable import InputView
@@ -109,7 +109,7 @@ func hiddenTexts(in input: ChatInputTextView) -> [HiddenText] {
 #else
 import Foundation
 import FoundationUtils
-import LoomCore
+import LoomApp; import LoomCore
 import LoomSignalBridge
 @testable import LoomUI
 import PlatformServices
@@ -148,15 +148,10 @@ func hosted(_ input: ChatInputTextView, size: CGSize = CGSize(width: 300, height
 
 func focus(_ input: ChatInputTextView, in window: AnyObject) { (window as? PortableWindow)?.makeFirstResponder(input.editorResponder) }
 
-private final class PlainLines: PlatformTextLineRules {
-    func adjustLine(_ rect: inout CGRect, at index: Int, in text: NSAttributedString) {}
-    func spacing(at index: Int, before: Bool, in text: NSAttributedString) -> CGFloat { 0 }
-}
-
 func detachedEditor(_ size: CGSize = CGSize(width: 300, height: 80)) -> PlatformTextEditor {
     prepareEditors()
     guard let editors = Platform.textEditors else { preconditionFailure("Missing platform text editor") }
-    return editors.makeEditor(size: size, attributes: [:], rules: PlainLines())
+    return editors.makeEditor(size: size, attributes: [:], rules: .none)
 }
 
 extension PlatformTextEditor {

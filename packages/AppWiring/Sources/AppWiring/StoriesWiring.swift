@@ -15,7 +15,7 @@ import PlatformServices
 import TelegramMedia
 import ChatUI
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomUI
 
 private final class StoryEntertainmentHostImpl: StoryEntertainmentHost {
@@ -130,7 +130,7 @@ private final class RetainedStoryCanvasEdits: StoryCameraInsetEdits {
     }
 
     func cameraInset(at point: CGPoint) -> StoryCameraInsetTransform? {
-        guard let entity = entities.last(where: { $0.containsStoryPoint(point) }),
+        guard let entity = EditImageCanvasEntity.storyHit(point, in: entities),
               case let .sticker(sticker) = entity.content, sticker.isCameraInset else { return nil }
         let size = entity.referenceSize
         guard size.width > 0, size.height > 0 else { return nil }

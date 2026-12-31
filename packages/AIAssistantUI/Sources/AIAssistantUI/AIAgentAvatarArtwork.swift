@@ -1,6 +1,6 @@
 import PlatformServices
 import Foundation
-import LoomCore
+import LoomApp; import LoomCore
 import LoomUI
 
 enum AIAgentAvatarArtwork {

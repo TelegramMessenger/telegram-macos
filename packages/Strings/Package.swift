@@ -51,12 +51,12 @@ let package = Package(
             path: "Sources/Strings"),
         .target(
             name: "Colors",
-            dependencies: ["Strings", .product(name: "LoomCore", package: "Loom", condition: .when(platforms: [.linux, .windows, .android])), .product(name: "PlatformServices", package: "PlatformServices")] + nativeColors,
+            dependencies: ["Strings", .product(name: "LoomApp", package: "Loom", condition: .when(platforms: [.linux, .windows, .android])), .product(name: "LoomCore", package: "Loom", condition: .when(platforms: [.linux, .windows, .android])), .product(name: "PlatformServices", package: "PlatformServices")] + nativeColors,
             path: "Sources/Colors",
             exclude: portableOnly || ProcessInfo.processInfo.environment["LOOM_ANDROID_HOST"] != nil ? [] : ["Portable"]),
         .target(name: "ColorLiterals"),
         .target(name: "PhoneNumbers", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")], exclude: ["LICENSE"]),
-        .testTarget(name: "ColorLiteralsTests", dependencies: ["ColorLiterals", "Colors"]),
+        .testTarget(name: "ColorLiteralsTests", dependencies: [.product(name: "LoomApp", package: "Loom"), "ColorLiterals", "Colors"]),
         .testTarget(name: "PhoneNumbersTests", dependencies: ["PhoneNumbers"]),
         .testTarget(name: "StringsTests", dependencies: ["Strings", .product(name: "PlatformServices", package: "PlatformServices")], exclude: ["Fixtures"]),
     ]

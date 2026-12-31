@@ -8,20 +8,10 @@ import WidgetRenderXPC
 import LockdownMode
 import LoomAssetClient
 import LoomAssetWire
-import LoomCore
+import LoomApp
 
 public protocol HTMLBubbleVisibility: AnyObject {
     var isHTMLBubbleVisible: Bool { get }
-}
-
-struct HTMLBubbleSummary {
-    let plainText: String
-    let isWidget: Bool
-
-    init(_ html: String) {
-        plainText = HTMLBubbleState.plainText(from: html)
-        isWidget = HTMLBubbleState.isWidget(html)
-    }
 }
 
 public enum HTMLWidgetAction {
@@ -33,14 +23,13 @@ public final class HTMLBubbleState {
     public var source: String {
         lock.lock()
         defer { lock.unlock() }
-        return currentSource
+        return summary.source
     }
-    private var currentSource: String
     private var lockdownObserver: NSObjectProtocol?
     public let outgoing: Bool
     public var isWidget: Bool { lock.lock(); defer { lock.unlock() }; return summary.isWidget }
     public var plainText: String { lock.lock(); defer { lock.unlock() }; return summary.plainText }
-    private var summary: HTMLBubbleSummary
+    private var summary: HTMLPreview
     public let conversationId: String?
     public let engine: HTMLRenderEngine
     public let selfContained: Bool
@@ -251,14 +240,12 @@ public final class HTMLBubbleState {
         self.init(html: html, outgoing: outgoing, activeKeys: activeKeys, conversationId: conversationId, engine: engine, selfContained: selfContained, summary: nil)
     }
 
-    init(html: String, outgoing: Bool, activeKeys: [String], conversationId: String?, engine: HTMLRenderEngine, selfContained: Bool, summary: HTMLBubbleSummary?) {
+    init(html: String, outgoing: Bool, activeKeys: [String], conversationId: String?, engine: HTMLRenderEngine, selfContained: Bool, summary: HTMLPreview?) {
         _ = HTMLBubbleState.sandboxLibraries
-        self.currentSource = html
         self.engine = engine
         self.selfContained = selfContained
         self.outgoing = outgoing
-        let summary = summary ?? HTMLBubbleSummary(html)
-        self.summary = summary
+        self.summary = summary ?? HTMLPreview(html)
         self.keys = activeKeys
         self.conversationId = conversationId
         lockdownObserver = NotificationCenter.default.addObserver(forName: LockdownMode.changed, object: nil, queue: .main) { [weak self] _ in
@@ -299,14 +286,13 @@ public final class HTMLBubbleState {
         lock.unlock()
         load { [weak self] page in
             let html = page ?? "<p>\(L.htmlWidget.storeWidgetUnavailable)</p>"
-            let summary = HTMLBubbleSummary(html)
+            let summary = HTMLPreview(html)
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.lock.lock()
                 guard self.payloadGeneration == generation else { self.lock.unlock(); return }
                 self.loadingPayload = false
                 self.failed = page == nil && !self.isWidgetMessage
-                self.currentSource = html
                 self.summary = summary
                 self.version += 1
                 self.twidgetHeights.forget()
@@ -434,7 +420,7 @@ public final class HTMLBubbleState {
         }
         lock.lock()
         defer { lock.unlock() }
-        return "<style>\(appearance.css)</style>" + HTMLBubbleMarkup.wrap(currentSource, dark: appearance.dark, outgoing: outgoing, activeKeys: keys)
+        return "<style>\(appearance.css)</style>" + summary.wrap(dark: appearance.dark, outgoing: outgoing, activeKeys: keys)
     }
 
     static let sandboxFeatures: Set<String> = ["binaryOps", "canvasWords", "webAnimations", "morphUpdates"]
@@ -507,19 +493,25 @@ public final class HTMLBubbleState {
         return twidgetRenderer != nil && twidgetHost != nil
     }
 
-    public func agentState(completion: @escaping (Result<[String: Any], AgentFailure>) -> Void) {
+    private func askAgent<T>(_ completion: @escaping (Result<T, AgentFailure>) -> Void, _ ask: @escaping (RemoteWidgetRenderer) -> Void) {
         guard twidgetRenderer != nil else {
             completion(.failure(.notRunning))
             return
         }
         onTwidgetRenderer { renderer in
             if let remote = renderer as? RemoteWidgetRenderer {
-                remote.agentState { state in
-                    completion(state.map { .success($0) } ?? .failure(.notRunning))
-                }
+                ask(remote)
                 return
             }
             DispatchQueue.main.async { completion(.failure(.notRunning)) }
+        }
+    }
+
+    public func agentState(completion: @escaping (Result<[String: Any], AgentFailure>) -> Void) {
+        askAgent(completion) { remote in
+            remote.agentState { state in
+                completion(state.map { .success($0) } ?? .failure(.notRunning))
+            }
         }
     }
 
@@ -546,18 +538,10 @@ public final class HTMLBubbleState {
     }
 
     public func agentClick(element: Int?, point: CGPoint?, completion: @escaping (Result<CGPoint, AgentFailure>) -> Void) {
-        guard twidgetRenderer != nil else {
-            completion(.failure(.notRunning))
-            return
-        }
-        onTwidgetRenderer { renderer in
-            if let remote = renderer as? RemoteWidgetRenderer {
-                remote.agentClick(element: element, point: point) { clicked in
-                    completion(clicked.map { .success($0) } ?? .failure(element == nil ? .notRunning : .notFound))
-                }
-                return
+        askAgent(completion) { remote in
+            remote.agentClick(element: element, point: point) { clicked in
+                completion(clicked.map { .success($0) } ?? .failure(element == nil ? .notRunning : .notFound))
             }
-            DispatchQueue.main.async { completion(.failure(.notRunning)) }
         }
     }
 
@@ -568,18 +552,10 @@ public final class HTMLBubbleState {
             completion(.failure(.unsupportedKey))
             return
         }
-        guard twidgetRenderer != nil else {
-            completion(.failure(.notRunning))
-            return
-        }
-        onTwidgetRenderer { renderer in
-            if let remote = renderer as? RemoteWidgetRenderer {
-                remote.agentPress(keys: keys) { sent in
-                    completion(sent == events.count ? .success(sent) : .failure(.notRunning))
-                }
-                return
+        askAgent(completion) { remote in
+            remote.agentPress(keys: keys) { sent in
+                completion(sent == events.count ? .success(sent) : .failure(.notRunning))
             }
-            DispatchQueue.main.async { completion(.failure(.notRunning)) }
         }
     }
 
@@ -1313,16 +1289,8 @@ public final class HTMLBubbleState {
         return HTMLBubbleMarkup.escape(text)
     }
 
-    public static func plainText(from html: String) -> String {
-        HTMLPreview(html).plainText
-    }
-
-    public static func isWidget(_ html: String) -> Bool {
-        HTMLPreview(html).isWidget
-    }
-
     public static func looksLikeHTML(_ text: String) -> Bool {
-        HTMLPreview(text).hasMarkup
+        HTMLPreview.hasMarkup(text)
     }
 }
 

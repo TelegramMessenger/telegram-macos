@@ -23,12 +23,4 @@ enum ProfileDocument {
         })
         return LoomRustSession(document: document, initialState: state, libraries: libraries, trust: .app)
     }
-
-    static func navigation() throws -> PeerMediaNavigation<Tab> {
-        let runtime = try runtime("peer.info.media-navigation.loom")
-        return PeerMediaNavigation { event, facts in
-            XCTAssertTrue(runtime.handle(event, [facts]), event)
-            return runtime.value(of: "result") ?? .null
-        }
-    }
 }

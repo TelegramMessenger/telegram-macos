@@ -484,3 +484,43 @@ test "a new group that gets no answer can be created again after 30 seconds" {
     advance(15000)
     expectCall("ui.publish", count: 0)
 }
+
+test "a public link check that never finishes stops saying Checking" {
+    scenario("usernameEmpty")
+    type("username", "ada_news")
+    expectCall("peers.checkPublicName", args: ["ada_news"], count: 1)
+    set(validation: ["username": "ada_news", "kind": "checking"])
+    advance(29999)
+    expect(hasValidation() && validation.kind == "checking")
+    advance(1)
+    expect(username == "ada_news" && !hasValidation() && element("retryUsername").exists)
+    expect(element("retryUsername").frame.height >= 40)
+    expect(element("retryUsername").frame.width >= element("username").frame.width)
+    tap("retryUsername")
+    expectCall("peers.checkPublicName", args: ["ada_news"], count: 2)
+    expectCall("peers.createGroup", count: 0)
+    set(validation: ["username": "ada_news", "kind": "availability", "availability": "taken"])
+    advance(30000)
+    expect(hasValidation() && !element("retryUsername").exists)
+}
+
+test "an old public link check cannot time out the next group link" {
+    scenario("usernameEmpty")
+    type("username", "ada_news")
+    set(validation: ["username": "ada_news", "kind": "checking"])
+    advance(20000)
+    set(username: "")
+    type("username", "ada_next")
+    set(validation: ["username": "ada_next", "kind": "checking"])
+    advance(10000)
+    expect(hasValidation() && !element("retryUsername").exists)
+    set(username: "")
+    type("username", "ada")
+    advance(30000)
+    expect(!hasValidation() && !element("retryUsername").exists)
+}
+
+test "the switch of the forum row has an id to carry its name" {
+    scenario("forum")
+    expect(element("forum.switch").exists)
+}

@@ -83,20 +83,21 @@ public final class LoomMediaBatch<Group: Hashable, Key: Hashable, Item> {
     public var load: Load?
     private let cache: LoomMediaCache<Key, Item>
     private var pending: [Group: Set<Key>] = [:]
-    private var callbacks: [Key: [Int: (Item) -> Void]] = [:]
+    private var callbacks: [Key: [Int: (Item?) -> Void]] = [:]
     private var active: [Int: () -> Void] = [:]
     private var serial = 0
 
     public init(capacity: Int) { cache = LoomMediaCache(capacity: capacity) }
     deinit { reset() }
 
-    public func reset() {
+    public func reset(completing: Bool = false) {
+        let waiting = callbacks.values, jobs = active.values
         cache.reset()
         pending.removeAll()
         callbacks.removeAll()
-        let jobs = active.values
         active.removeAll()
         for cancel in jobs { cancel() }
+        if completing { for group in waiting { for callback in group.values { callback(nil) } } }
     }
 
     public func item(_ key: Key) -> Item? { cache.item(key) }
@@ -108,7 +109,7 @@ public final class LoomMediaBatch<Group: Hashable, Key: Hashable, Item> {
         pending[group, default: []].insert(key)
     }
 
-    public func resolve(_ key: Key, in group: Group, completion: @escaping (Item) -> Void) -> (() -> Void)? {
+    public func resolve(_ key: Key, in group: Group, completion: @escaping (Item?) -> Void) -> (() -> Void)? {
         if let hit = cache.item(key) { completion(hit); return nil }
         prefetch(key, in: group)
         serial &+= 1
@@ -126,14 +127,11 @@ public final class LoomMediaBatch<Group: Hashable, Key: Hashable, Item> {
         active[job] = {}
         let receive: ([Key: Item]) -> Void = { [weak self] result in
             guard let self, active.removeValue(forKey: job) != nil else { return }
-            var ready: [((Item) -> Void, Item)] = []
-            for keys in batch.values {
-                for key in keys {
-                    let waiting = callbacks.removeValue(forKey: key)
-                    guard let item = result[key] else { continue }
-                    cache.store(item, for: key)
-                    if let waiting { ready += waiting.values.map { ($0, item) } }
-                }
+            var ready: [((Item?) -> Void, Item?)] = []
+            for key in batch.values.joined() {
+                let item = result[key]
+                if let item { cache.store(item, for: key) }
+                if let waiting = callbacks.removeValue(forKey: key) { ready += waiting.values.map { ($0, item) } }
             }
             for (callback, item) in ready { callback(item) }
         }

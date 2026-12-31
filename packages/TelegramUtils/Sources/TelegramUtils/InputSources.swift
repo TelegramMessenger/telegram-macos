@@ -11,11 +11,7 @@ public final class InputSources {
     private var selectionObserver: NSObjectProtocol?
 
     public var value: Signal<[String], NoError> {
-        _inputSource.set(Signal { subscriber in
-            subscriber.putNext([Platform.current.input.keyboardLocale])
-            subscriber.putCompletion()
-            return EmptyDisposable
-        } |> runOn(.mainQueue()))
+        _inputSource.set(deferred { .single([Platform.current.input.keyboardLocale]) } |> runOn(.mainQueue()))
         return _inputSource.get() |> distinctUntilChanged
     }
 

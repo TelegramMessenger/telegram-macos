@@ -14,7 +14,7 @@ import TelegramMedia
 import ChatModeTypes
 import InlineStickerLayer
 import InputDataUI
-import LoomCore
+import LoomApp; import LoomCore
 import LoomTelegram
 import LoomUI
 
@@ -84,7 +84,7 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
     private let sections: [PanelSection]
     public var pages: [LoomScreenController?] { sections.map(\.controller) }
     private let plan: EntertainmentPanel.TabPlan
-    private let lifecycle: EntertainmentSectionsLifecycle
+    private var selectedIndex: Int
     private var pageControls: [Int: EntertainmentHostedPageControl] = [:]
     private var pendingIndex: Int?
     private let pendingDisposable = MetaDisposable()
@@ -102,12 +102,12 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
     private let mediaChat = StickersPanelChat()
     
     private var selectedController: LoomScreenController {
-        return sections[lifecycle.selectedIndex].controller
+        return sections[selectedIndex].controller
     }
 
     private var selectedTab: EntertainmentState? {
-        guard sections.indices.contains(lifecycle.selectedIndex) else { return nil }
-        return sections[lifecycle.selectedIndex].state
+        guard sections.indices.contains(selectedIndex) else { return nil }
+        return sections[selectedIndex].state
     }
 
     private func index(of state: EntertainmentState) -> Int? {
@@ -219,7 +219,7 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
         let index = built.firstIndex { $0.state == plan.initial } ?? 0
         self.sections = built
         self.plan = plan
-        self.lifecycle = EntertainmentSectionsLifecycle(controllers: built.map { $0.controller }, selected: index)
+        self.selectedIndex = index
     }
 
     func setDocked(willFloat: (() -> Void)?) {
@@ -249,13 +249,23 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
         case "show", "scrollUp":
             guard let state = Self.state(args.first?.asString), let index = index(of: state) else { return }
             if event == "show" { show(state) } else { sections[index].controller.handle("scrollup") }
+        case "appearance":
+            guard args.count == 3, let index = args[1].asInt, sections.indices.contains(index) else { return }
+            let controller = sections[index].controller, moves = args[2].isTruthy
+            switch args[0].asString {
+            case "willAppear": controller.viewWillAppear(moves)
+            case "didAppear": controller.viewDidAppear(moves)
+            case "willDisappear": controller.viewWillDisappear(moves)
+            case "didDisappear": controller.viewDidDisappear(moves)
+            default: break
+            }
         case "selected":
             if let index = args.first?.asInt { didSelect(index) }
         case "paging":
             if args.count == 2, let position = args[0].asFiniteDouble { didPage(position: position, animated: args[1].isTruthy) }
         case "attach":
             prepare(selectedController)
-            lifecycle.attachSelected()
+            tabs("tabsAttach")
             pageReady.set((selectedController.ready.get() |> filter { $0 } |> take(1)).start(next: { [weak screen] _ in
                 screen?.set("pageReady", .bool(true))
             }))
@@ -263,24 +273,28 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
         case "showPages":
             if screen.popover != nil { willAppearFloating?() }
             for section in sections { section.controller.handle("hostWillAppear") }
-            lifecycle.willAppear(animated)
+            tabs("tabsWillAppear", .bool(animated))
             updateTabsState()
         case "hidePages":
             cancelPendingSelect()
-            lifecycle.willDisappear(animated)
+            tabs("tabsWillDisappear", .bool(animated))
             for section in sections { section.controller.handle("hostWillDisappear") }
             window?.removeAllHandlers(for: self)
         case "activate":
-            lifecycle.didAppear(animated)
+            tabs("tabsDidAppear", .bool(animated))
             installPagingHandlers()
             for section in sections where section.controller !== selectedController {
                 section.controller.handle("prepare")
             }
         case "deactivate":
-            lifecycle.didDisappear(animated)
+            tabs("tabsDidDisappear", .bool(animated))
             LoomCaches.relieveAllocatorSoon()
         default: break
         }
+    }
+
+    private func tabs(_ event: String, _ value: Value? = nil) {
+        panelScreen?.handle(event, value.map { [$0] } ?? [])
     }
 
     private func prepare(_ controller: LoomScreenController) {
@@ -318,13 +332,13 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
             return
         }
         cancelPendingSelect()
-        guard index != lifecycle.selectedIndex else {
+        guard index != selectedIndex else {
             return
         }
         let controller = sections[index].controller
         prepare(controller)
         pendingIndex = index
-        lifecycle.prepareAppearing(index)
+        tabs("tabPrepare", .int(index))
         pendingDisposable.set((controller.ready.get() |> filter { $0 } |> take(1)).start(next: { [weak self] _ in
             guard let self, self.pendingIndex == index else {
                 return
@@ -338,18 +352,19 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
         guard let index = pendingIndex else { return }
         pendingIndex = nil
         pendingDisposable.set(nil)
-        lifecycle.cancelAppearing(index)
+        tabs("tabCancel", .int(index))
     }
 
     private func didSelect(_ index: Int) {
-        guard sections.indices.contains(index), index != lifecycle.selectedIndex else { return }
+        guard sections.indices.contains(index), index != selectedIndex else { return }
         if pendingIndex == index {
             pendingIndex = nil
             pendingDisposable.set(nil)
         } else {
             cancelPendingSelect()
         }
-        lifecycle.commit(index)
+        selectedIndex = index
+        tabs("tabCommit", .int(index))
         let state = sections[index].state
         DeviceSettings.changeEntertainmentState(state)
         chatInteraction?.setIsEmojiSection(state == plan.emojiSection)
@@ -357,11 +372,11 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
 
     private func didPage(position: Double, animated: Bool) {
         if animated {
-            lifecycle.settled()
+            tabs("tabsSettled")
             return
         }
         cancelPendingSelect()
-        lifecycle.track(position: CGFloat(position))
+        tabs("tabTrack", .double(position))
     }
 
     private func installPagingHandlers() {
@@ -402,7 +417,7 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
               let contentView = loomView.window?.contentView,
               loomView.bounds.contains(loomView.convert(event.locationInWindow, from: nil)),
               let hit = contentView.hitTest(contentView.convert(event.locationInWindow, from: nil)),
-              let page = pageControls[lifecycle.selectedIndex]?.view,
+              let page = pageControls[selectedIndex]?.view,
               hit.isDescendant(of: page) else {
             return false
         }
@@ -451,7 +466,7 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
         glassSettingObserver = NotificationCenter.default.addObserver(forName: systemLiquidGlassDidChange, object: nil, queue: .main) { [weak self] _ in
             self?.updateShellState()
         }
-        screen.state["page"] = .int(lifecycle.selectedIndex)
+        screen.state["page"] = .int(selectedIndex)
         screen.media = { [weak self] element, _ in
             let name = element.style.image
             guard name.hasPrefix(Self.pagePrefix) else { return nil }

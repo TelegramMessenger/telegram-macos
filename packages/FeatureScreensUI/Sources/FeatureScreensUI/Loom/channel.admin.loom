@@ -226,7 +226,7 @@ on open(id) {
             updating = true
             try {
                 let late = info.kind == "group" ? await race(channelAdmin.removeGroupAdmin(peerId, adminId), time.sleep(saveReplyTimeout))
-                    : await race(channelAdmin.update(peerId, adminId, nil, rank, false), time.sleep(saveReplyTimeout))
+                    : await race(channelAdmin.update(peerId, adminId, nil, initialRank, false), time.sleep(saveReplyTimeout))
                 emit("dismissed", late == nil ? "" : "failed")
             } catch e { if e != "cancelled" { emit("dismissed", e) } }
         }

@@ -278,7 +278,7 @@ func participantWidth() = min(width - 40, 600)
 func participantBottom() = 126
 func narrowParticipantBottom(captionsVisible) = captionsVisible ? max(participantBottom(), height - captionExclusionTop()) : participantBottom()
 func participantRowsHeight() = (data.hasVerticalPeers ? sum(data.members, p => p.isVertical ? 120 : 48) : count(data.members) * 48) + (canInvite(data) ? (data.isConference ? 84 : 42) : 0)
-func scrollsNarrowVideo() = !data.isConference && hasMultipleUnpinnedVideos(data) && data.videoAreaHeight > 280 && participantRowsHeight() + data.videoAreaHeight >= height - 180
+func scrollsNarrowVideo() = hasMultipleUnpinnedVideos(data) && data.videoAreaHeight > 280 && participantRowsHeight() + data.videoAreaHeight >= height - (data.isConference ? 220 : 180)
 func fullWidthVideo() = isFullScreenView() && data.hasMainVideo && !isScheduled()
 func captionTop() = fullWidthVideo() && data.tooltipSpeaker != nil ? 114 : 66
 func captionBottom() = min(height - (fullWidthVideo() ? 135 : 110), data.controlsTooltip != "" && tooltipBox != nil ? tooltipBox.rootY - 10 : height)
@@ -766,7 +766,7 @@ on peerMenuPicked(id, peerId) {
         calls.mutePeer(peerId, false)
     } else if id == "removeFromCall" || id == "stopCalling" {
         let inCall = () => any(data.callMembers, m => m.peerId == peerId && m.hasState)
-        let asks = id == "removeFromCall" && inCall()
+        let asks = inCall()
         if !asks || (await ui.ask([...removals.question(nil, l10n("AIConversation.ProfileController.RemoveAgent", member.title), l10n("VoiceChat.RemovePeer.Confirm.OK")), "palette": "call"])).ok && inCall() {
             calls.removeFromCall(peerId)
         }
@@ -1190,6 +1190,17 @@ func videoMirror(endpoint, mode) = any(call.activeVideos, v => v.endpoint == end
 func videoNative(endpoint, mode) = any(call.activeVideos, v => v.endpoint == endpoint && v.mode == mode && v.native == true)
 func videoBackdrop(endpoint, mode) = videoNative(endpoint, mode) ? "clear" : "background"
 
+component PausedVideo(isScreencast) {
+    Surface() {
+        VStack(spacing: 8, alignment: .center) {
+            Spacer()
+            Icon("theme:Icon_VoiceChat_PausedVideo:white")
+            Label(l10n(isScreencast ? "VoiceChat.Screencast.Paused" : "VoiceChat.Video.Paused"), role: "textMedium", tone: "onColor")
+            Spacer()
+        }.fillWidth().fillHeight()
+    }.fillWidth().fillHeight()
+}
+
 component VideoTile(t) {
     let showPinControls = (tileFocused(t) && count(data.videoTiles) != 1) || tilePinned(t)
     let hovered = hoveredTile == t.endpoint
@@ -1213,13 +1224,7 @@ component VideoTile(t) {
                 }.frame(height: t.h / 2).offset(y: t.h / 4).fillWidth()
             }.fillWidth().fillHeight() }.fillWidth().fillHeight()
         } else if tilePaused(t) {
-            Surface() {}.fillWidth().fillHeight()
-            VStack(spacing: 8, alignment: .center) {
-                Spacer()
-                Icon("theme:Icon_VoiceChat_PausedVideo:white")
-                Label(l10n(t.isScreencast ? "VoiceChat.Screencast.Paused" : "VoiceChat.Video.Paused"), role: "textMedium", tone: "onColor")
-                Spacer()
-            }.fillWidth().fillHeight().id("video-paused-" + t.endpoint)
+            PausedVideo(isScreencast: t.isScreencast).id("video-paused-" + t.endpoint)
         } else {
             CallVideoMedia(source: "gcVideo:main:" + t.endpoint, fill: videoBackdrop(t.endpoint, "main")).scaleX(videoMirror(t.endpoint, "main")).accessibility(role: "none").id("video-media-" + t.endpoint)
         }
@@ -1326,7 +1331,9 @@ component InviteRow(id, icon, title, drawLine = true) {
 component VerticalParticipantRow(p) {
     let active = memberActive(p)
     CallClip(shape: "tile") { ZStack(alignment: .topLeading) {
-        if p.endpoint != "" {
+        if p.endpoint != "" && (p.endpoint == p.videoEndpoint ? p.cameraPaused : p.screenPaused) == true {
+            PausedVideo(isScreencast: p.endpoint != p.videoEndpoint).id("row-paused-" + p.key)
+        } else if p.endpoint != "" {
             CallVideoMedia(source: "gcVideo:list:" + p.endpoint, fill: videoBackdrop(p.endpoint, "list")).scaleX(videoMirror(p.endpoint, "list")).accessibility(role: "none")
         } else {
             Surface() {}.fillWidth().fillHeight()
@@ -1684,11 +1691,14 @@ component MessagesList(maxHeight) {
     }
 }
 
+func messageOverlayBackdropName() = l10n("VoiceOver.Common.Close")
+
 component SendMessageOverlay(sidebar = false) {
     let leading = round((width - 350) / 2) - (sidebar ? 100 : 0)
     let bottom = isFullScreenView() && data.hasMainVideo ? 129 : 104
     ZStack(alignment: .bottomLeading) {
         CallBackdrop(kind: "scrim").fillWidth().fillHeight()
+            .accessibility(messageOverlayBackdropName(), role: "button")
             .onTap { emit("closeMessageInput") }
             .id("message-overlay-backdrop")
         VStack(spacing: 10, alignment: .center) {
@@ -1779,19 +1789,19 @@ ZStack(alignment: .topLeading) {
                 }.padding(leading: 5, trailing: 5, bottom: 5).fillWidth().grow()
             } else if !data.isStream {
                 let listBottom = narrowParticipantBottom(caption != nil)
+                let viewportHeight = max(0, height - 54 - listBottom - (data.isConference ? 40 : 0))
                 VStack(spacing: 0, alignment: .center) {
                     if data.isConference {
                         Spacer().frame(height: 40)
                     }
                     if scrollsNarrowVideo() {
-                        ScrollingVideoParticipants(viewportHeight: max(0, height - 54 - listBottom)).grow()
+                        ScrollingVideoParticipants(viewportHeight: viewportHeight).grow()
                     } else {
                         if data.hasMainVideo {
                             VideoArea().frame(height: data.videoAreaHeight).fillWidth()
                             Spacer().frame(height: 5)
                         }
-                        let extra = (data.isConference ? 40 : 0) + (data.hasMainVideo ? data.videoAreaHeight + 5 : 0)
-                        ParticipantsList(viewportHeight: max(0, height - 54 - listBottom - extra)).grow()
+                        ParticipantsList(viewportHeight: max(0, viewportHeight - (data.hasMainVideo ? data.videoAreaHeight + 5 : 0))).grow()
                     }
                 }.frame(width: participantWidth()).padding(bottom: listBottom).grow()
             } else {

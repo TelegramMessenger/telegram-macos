@@ -1,5 +1,6 @@
 import importlib.machinery
 import importlib.util
+import io
 import json
 import os
 import shlex
@@ -327,9 +328,41 @@ class SuiteTests(unittest.TestCase):
     def test_listed_suites_and_submodules_exist(self):
         modules = (tool.ROOT / ".gitmodules").read_text()
         for entry in tool.SUITES:
-            self.assertIn(f'"{entry["suite"]}"', (tool.ROOT / "packages" / entry["package"] / "Package.swift").read_text())
-            for path in entry["submodules"]:
-                self.assertIn(f"path = {path}\n", modules)
+            with self.subTest(suite=entry["suite"]):
+                manifest = Path("rust", entry["crate"], "Cargo.toml") if "crate" in entry else Path("packages", entry["package"], "Package.swift")
+                self.assertIn(f'"{entry["suite"]}"', (tool.ROOT / manifest).read_text())
+                for path in entry["submodules"]:
+                    self.assertIn(f"path = {path}\n", modules)
+
+    def test_a_crate_runs_with_cargo_and_needs_executed_tests(self):
+        def result(passed, failed):
+            return f"test result: {'FAILED' if failed else 'ok'}. {passed} passed; {failed} failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s\n"
+
+        entry = {"crate": "demo", "suite": "telegram-demo"}
+        cases = [(result(2, 0) + result(0, 0) + result(3, 0), 0, 5, "passed"), ("left: \u2192\n" + result(1, 2), 101, 3, "failed"),
+                 (result(0, 0), 0, 0, "failed: no tests ran"), ("", 101, 0, "failed")]
+        bash = tool.bridge_bash()
+        with tempfile.TemporaryDirectory(prefix="crate tests ") as folder:
+            root = Path(folder)
+            cargo = root / "home/.cargo/bin/cargo"
+            for path in (cargo.parent, root / "rust/demo", root / "core-xprojects"):
+                path.mkdir(parents=True)
+            (root / "core-xprojects/windows-msvc-path.sh").write_bytes(b"export LINKER=msvc\n")
+            environment = {"PATH": str(root), "HOME": (root / "home").as_posix()}
+            with mock.patch.object(tool, "ROOT", root), mock.patch.dict(os.environ, environment), mock.patch.object(tool, "bridge_bash", return_value=bash):
+                for output, code, count, expected in cases:
+                    cargo.write_bytes(f"""#!/bin/bash
+[ "$LINKER ${{PWD##*/}} $*" = "msvc demo test --release --locked --offline" ] || exit 1
+printf %s '{output}'
+exit {code}
+""".encode())
+                    cargo.chmod(0o755)
+                    console = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+                    with self.subTest(output=output, code=code), mock.patch.object(sys, "stdout", console):
+                        self.assertEqual(tool.run(entry, root, ["container"]), (["demo"], count, expected))
+                        self.assertEqual(console.buffer.getvalue(), output.encode())
+                tool.bridge_bash.return_value = None
+                self.assertEqual(tool.run(entry, root, []), (["demo"], 0, "failed: " + tool.missing_bash()))
 
     def test_suite_names_are_unique(self):
         self.assertEqual(len({entry["suite"] for entry in tool.SUITES}), len(tool.SUITES))

@@ -333,3 +333,27 @@ test "a tall phone page needs no scrolling" {
     scroll(to: 600, id: "phone-scroll")
     expect(element("phone-scroll").scrollOffset == 0)
 }
+
+test "the country waits with the phone fields while Next is spinning" {
+    set(code: "+49", number: "123", data: ["ready": true, "locked": true, "error": "", "countries": [
+        ["id": "FR", "name": "France", "hidden": false, "codes": [["code": "33", "patterns": [], "prefixes": []]]]]])
+    expect(element("phoneCode").disabled)
+    tap("country")
+    expectCall("ui.menu", count: 0)
+    handle("countryPicked", args: ["FR"])
+    expect(code == "+49")
+    set(data: ["ready": true, "locked": false, "error": "", "countries": [
+        ["id": "FR", "name": "France", "hidden": false, "codes": [["code": "33", "patterns": [], "prefixes": []]]]]])
+    tap("country")
+    expectCall("ui.menu", count: 1)
+    handle("countryPicked", args: ["FR"])
+    expect(code == "+33")
+}
+
+test "a full number pasted in the country code cannot replace a pending number" {
+    set(data: ["ready": true, "locked": true, "countries": [], "error": "", "external": ""], code: "+49", number: "123")
+    handle("change", args: ["data"])
+    handle("paste", args: ["phoneCode", "+33 612345678"])
+    expect(code == "+49" && number == "123")
+    expectCall("auth.clearError", count: 0)
+}

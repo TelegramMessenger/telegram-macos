@@ -24,7 +24,7 @@ public struct LoomInterfaceHost {
     }
 
     @discardableResult
-    fileprivate func show(_ items: [LoomMenuItem], in view: LoomView, _ call: LoomCall, placement: Value = .null, hover: ((Value) -> Void)? = nil, slide: @escaping (LoomMenuItem, Double, Bool) -> Void,
+    fileprivate func show(_ items: [LoomMenuItem], in view: any LoomPageView, _ call: LoomCall, placement: Value = .null, hover: ((Value) -> Void)? = nil, slide: @escaping (LoomMenuItem, Double, Bool) -> Void,
                           open: (() -> Void)? = nil, close: (() -> Void)? = nil, more: ((Value) -> Void)? = nil, send: @escaping (Value) -> Void) -> LoomMenuPresenter? {
         let (context, media) = menu(call)
         return view.showMenu(items, context: context, media: media, hasIcon: LoomAppMenuHooks.hasIcon, placement: placement, hover: hover.map { hover in { hover($0.reply) } }, slide: slide, open: open, close: close, more: more) { send($0.reply) }
@@ -115,20 +115,20 @@ public enum LoomInterfaceActions {
         libraries.implementAsync("ui.ask") { args, call in
             guard let window = host.window(call), let spec = args.first else { call.reply(LoomAsk.answer(button: "cancel", checked: false)); return }
             call.waiveTimeout()
-            let origin = call.origin as? LoomView
-            let screen = origin.flatMap(LoomScreenController.owner(of:))
-            let host = LoomAskHost(owner: screen ?? origin, images: screen?.images, layers: screen?.layers, account: screen?.account,
-                                   trust: screen?.trust ?? origin?.trust ?? .untrusted, send: { call.send($0, $1) })
+            let screen = call.ownerScreen
+            let host = LoomAskHost(owner: screen ?? call.origin, images: screen?.images, layers: screen?.layers, account: screen?.account,
+                                   trust: screen?.trust ?? call.trust, send: call.send)
             LoomAsk.present(for: window, spec: spec, appName: appName, images: screen?.images, host: host) { call.reply($0) }
         }
-        viewAction("ui.askUpdate", count: 1) { view, args, _ in
-            LoomAsk.update(owner: LoomScreenController.owner(of: view) ?? view, spec: args[0])
+        libraries.implementAction("ui.askUpdate") { args, call in
+            if let spec = args.first, let owner = call.ownerScreen ?? call.origin { LoomAsk.update(owner: owner, spec: spec) }
         }
-        viewAction("ui.tooltip", count: 2) { view, args, call in
+        libraries.implementAction("ui.tooltip") { args, call in
+            guard args.count >= 2, let view = call.origin as? any LoomPageView else { return }
             let id = args[0].text, options = args.count > 2 ? args[2] : .null
             func show(_ anchor: LoomPresentationHost) { LoomTooltipCall.show(at: .init(view: anchor, rect: anchor.bounds), text: args[1].text, options: options, call: call) }
             if let anchor = view.popoverAnchor(id: id) { show(anchor) }
-            else if let asked = LoomAsk.anchor(id, owner: LoomScreenController.owner(of: view) ?? view) {
+            else if let asked = LoomAsk.anchor(id, owner: call.ownerScreen ?? view) {
                 LoomTooltipCall.show(at: .init(view: asked.view, rect: asked.rect), text: args[1].text, options: options, call: call)
             } else { DispatchQueue.main.async { [weak view] in if let anchor = view?.popoverAnchor(id: id) { show(anchor) } } }
         }
@@ -144,12 +144,10 @@ public enum LoomInterfaceActions {
             if modal.screen.images == nil { modal.screen.images = screen.images }
             var options: LoomRecord = [:]
             if args.count > 3, case let .record(record) = args[3] { options = record }
-            if let names = options["stickers"]?.asList {
-                for name in names.prefix(100) {
-                    if let file = screen.stickerFiles.file(name.text) { modal.screen.stickerFiles.register(file) }
-                }
+            for name in (options["stickers"]?.asList ?? []).prefix(100) {
+                if let file = screen.stickerFiles.file(name.text) { modal.screen.stickerFiles.register(file) }
             }
-            let origin = call.origin as? LoomView
+            let origin = call.origin as? any LoomPageView
             let source = options["source"]?.asString.flatMap { id in origin.map { LoomModalSource.element(id, in: $0) } } ?? .automatic
             LoomScreens.present(modal, for: window, style: options["style"]?.asString.flatMap(LoomModalStyle.init(name:)) ?? .sheet, source: source)
         }
@@ -164,15 +162,15 @@ public enum LoomInterfaceActions {
             if let page = args.first.flatMap({ PlatformSettingsPage(rawValue: $0.text) }) { Platform.current.workspace.openSettings(page) }
         }
         libraries.implementAction("ui.dragPoint") { args, call in
-            guard args.count == 2, let view = call.origin as? LoomView, let target = view.element(id: args[0].text), let window = view.hostWindow else { return }
-            let frame = view.rect(of: target), point = view.convert(window.pointerLocation, from: nil)
+            guard args.count == 2, let view = call.origin as? any LoomPageView, let frame = view.pageRect(id: args[0].text), let window = view.hostWindow else { return }
+            let point = view.convert(window.pointerLocation, from: nil)
             if frame.contains(point), view.bounds.contains(point) { call.send(args[1].text, [.record(["x": .double(point.x - frame.minX), "y": .double(point.y - frame.minY)])]) }
         }
         libraries.implementAction("ui.publish") { args, call in
             guard let screen = call.ownerScreen else { return }
-            if let publish = screen.onPublish { publish(args.first ?? .null) } else { screen.onResult?(args.first ?? .null) }
+            (screen.onPublish ?? screen.onResult)?(args.first ?? .null)
         }
-        libraries.implementAction("ui.done") { args, call in (call.origin as? PlatformHost).flatMap(LoomScreenController.owner(of:))?.finish(args.first ?? .null) }
+        libraries.implementAction("ui.done") { args, call in call.ownerScreen?.finish(args.first ?? .null) }
         libraries.implementAction("ui.push") { args, call in
             guard let (screen, id, state) = call.page(args), !host.opens(id, state) else { return }
             screen.pushPage(id, state: state, event: args.count > 2 ? args[2].text : "")
@@ -189,7 +187,7 @@ public enum LoomInterfaceActions {
                 guard case let .record(row) = $0, let title = row["title"]?.asString, let id = row["id"]?.asString else { return nil }
                 return (title, id)
             }
-            LoomScreens.present("input.values", context: context, state: ["promptTitle": .record(["text": .string(args[1].text)]), "values": .list(values.map { .record(["title": .string($0.0)]) })], window: call.ownerScreen?.loomView?.window as? HandlerWindow ?? context.window) {
+            LoomScreens.present("input.values", context: context, state: ["promptTitle": .record(["text": .string(args[1].text)]), "values": .list(values.map { .record(["title": .string($0.0)]) })], window: call.ownerScreen?.platformView?.window as? HandlerWindow ?? context.window) {
                 if let index = $0.asInt, values.indices.contains(index) { call.send(args[0].text, [.string(values[index].1)]) }
             }
         }
@@ -206,7 +204,7 @@ public enum LoomInterfaceActions {
         }
         libraries.implementAction("app.presentModal") { args, call in
             guard let (screen, id, state) = call.page(args) else { return }
-            let source: LoomModalSource = args.count > 2 && !args[2].text.isEmpty ? (call.origin as? LoomView).map { .element(args[2].text, in: $0) } ?? .automatic : .automatic
+            let source: LoomModalSource = text(args, 2).flatMap { id in (call.origin as? any LoomPageView).map { .element(id, in: $0) } } ?? .automatic
             var result = Value.null
             let closed: (() -> Void)? = args.count > 3 ? { call.send(args[3].text, [result]) } : nil, onResult: ((Value) -> Void)? = closed == nil ? nil : { result = $0 }
             guard !host.opens(id, state) else { closed?(); return }
@@ -234,11 +232,11 @@ public enum LoomInterfaceActions {
         viewAction("ui.structuralAnimation") { view, args, _ in
             if let seconds = args.first?.asDouble, seconds.isFinite { view.structuralAnimation = min(max(seconds, 0), 2) }
         }
-        viewAction("ui.focus", count: 1) { view, args, _ in
-            view.focusField(id: args[0].text, selectAll: args.count > 1 && args[1].isTruthy)
+        libraries.implementAction("ui.focus") { args, call in
+            if let id = text(args, 0) { (call.origin as? any LoomPageView)?.focusField(id: id, selectAll: args.count > 1 && args[1].isTruthy) }
         }
-        viewAction("ui.unfocus") { view, _, _ in
-            DispatchQueue.main.async { [weak view] in if let view, view.focusedFieldId != nil { _ = view.window?.makeFirstResponder(nil) } }
+        libraries.implementAction("ui.unfocus") { _, call in
+            DispatchQueue.main.async { [weak view = call.origin as? any LoomPageView] in if let view, view.focusedFieldId != nil { _ = view.window?.makeFirstResponder(nil) } }
         }
         libraries.implementSource("ui.recordKeys") { args, call, update in
             guard args.first?.isTruthy == true else { return {} }
@@ -271,9 +269,9 @@ public enum LoomInterfaceActions {
             view.scroll(scroll, toOffset: 0, animated: animated)
         }
         libraries.bindAction("ui.reveal") { (id: String, flash: Bool?, animated: Bool?, call: LoomCall) in
-            guard let view = call.origin as? LoomView, !id.isEmpty else { return }
-            if animated == false { _ = view.reveal(id: id, animated: false, flash: flash ?? true) }
-            else { view.revealWhenReady(id: id, flash: flash ?? true) }
+            guard let view = call.origin as? any LoomPageView, !id.isEmpty else { return }
+            if animated != false, let view = view as? LoomView { view.revealWhenReady(id: id, flash: flash ?? true) }
+            else { view.reveal(id: id, animated: animated ?? true, flash: flash ?? true) }
         }
         viewAction("ui.revealMinimal", count: 2) { view, args, _ in
             if let id = text(args, 0) { view.revealMinimalWhenReady(id: id, edge: args[1].text, previous: args.count > 2 ? args[2].text : nil) }
@@ -285,7 +283,8 @@ public enum LoomInterfaceActions {
         libraries.implementAction("ui.closeModals") { args, call in
             if args.first?.isTruthy == true { if let win = host.window(call) { LoomModals.closeAll(in: win) } } else { LoomModals.closeAll() }
         }
-        viewAction("ui.menu", count: 2) { view, args, call in
+        libraries.implementAction("ui.menu") { args, call in
+            guard args.count >= 2, let view = call.origin as? any LoomPageView else { return }
             let placement = args.count > 3 ? args[3] : .null, events = LoomMenuEvents(placement)
             host.show(LoomMenuItem.parse(args[1]), in: view, call, placement: placement, hover: text(args, 2).map { name in { call.send(name, [$0]) } },
                          slide: events.slide.map { name in { item, value, final in call.send(name, [item.reply, .double(value), .bool(final)]) } } ?? slider(call),
@@ -293,9 +292,11 @@ public enum LoomInterfaceActions {
                          close: events.close.map { name in { call.send(name, []) } },
                          more: events.more.map { name in { call.send(name, [$0]) } }) { call.send(args[0].text, [$0]) }
         }
-        viewAction("ui.menuUpdate", count: 1) { view, args, _ in view.updateMenu(LoomMenuItem.parse(args[0]), hasIcon: LoomAppMenuHooks.hasIcon) }
+        libraries.implementAction("ui.menuUpdate") { args, call in
+            if let items = args.first { (call.origin as? any LoomPageView)?.updateMenu(LoomMenuItem.parse(items), hasIcon: LoomAppMenuHooks.hasIcon) }
+        }
         libraries.implementAsync("ui.menu") { args, call in
-            guard let items = args.first, let view = call.origin as? LoomView else { call.reply(.null); return }
+            guard let items = args.first, let view = call.origin as? any LoomPageView else { call.reply(.null); return }
             call.waiveTimeout()
             if host.show(LoomMenuItem.parse(items), in: view, call, slide: slider(call), close: { call.reply() }, send: call.reply) == nil { call.reply() }
         }

@@ -4,9 +4,8 @@ import ChatCore
 import ChatHistoryModel
 import Foundation
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
-import LoomUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -405,7 +404,7 @@ final class ProfileMemberList<Context: AccountContextProtocol>: LoomScreenLibrar
             native[promote ? "adminId" : "memberId"] = id
             if !promote {
                 native["updated"] = { [context, peerId] (rights: TelegramChatBannedRights) in
-                    _ = target.preservingPresentation(context.setRights(rights, of: [id], in: peerId)).start()
+                    _ = target.preservingPresentation(context.setRights([id: rights], in: peerId)).start()
                 }
             }
             if let controller = LoomScreens.modal(promote ? "channel.admin" : "peer.restricted", context: context, native: native) {

@@ -6,6 +6,11 @@ func titleMaxWidth(width, titleX, rightInset) = max(0, width - titleX - 14 - rig
 func titleStatusMaxWidth(width, baseX) = max(0, width - baseX - 14)
 func titleFloor(scale, v) = floor(v * scale) / scale
 
+func titleTopicSource(frameKey, reduceMotion) {
+    let playback = reduceMotion ? ":still" : ":once:count=2:end=first:rate=30"
+    return "frames:" + frameKey + playback + ":tint"
+}
+
 func titleStatusSpans(status, color, dots) {
     let text = [["text": status, "color": color]]
     let visibleDots = dots > 0 ? [["text": padEnd("", dots, "."), "color": color]] : []
@@ -52,7 +57,8 @@ component HeaderTitle(p, width, ns, rtl, dots = 0, desktop = false, textX = nil,
             ChatTitleTopicIcon(t: p.topicIcon).margin(leading: 5, top: 5).id(ns + "topic")
         }
         for step in p.topic == true && (p.topicIcon.emoji ?? "") != "" ? [p.topicIcon.fades ?? 0] : [] key step {
-            Media("title:topic:" + p.topicIcon.emoji).frame(width: 30, height: 30).margin(leading: 5, top: 5).hitThrough()
+            TintedMedia(name: titleTopicSource(p.topicIcon.emoji, p.topicIcon.reduceMotion), ink: .accent)
+                .frame(width: 30, height: 30).margin(leading: 5, top: 5).hitThrough()
                 .zIndex(step).transition("|fade/0.2/easeOut").id(ns + "topic-" + step)
         }
         if p.lock != "" {
@@ -76,7 +82,7 @@ component HeaderTitle(p, width, ns, rtl, dots = 0, desktop = false, textX = nil,
             }
         }.margin(leading: titleX, top: titleY)
         if statusShown {
-            HeaderStatusText(spans: titleStatusSpans(p.status, p.statusColor, p.dots ?? dots), size: desktop ? 13 : 11, maxWidth: titleStatusMaxWidth(width, baseX), shimmer: p.shimmer).contentTransition("textMorph").margin(leading: baseX, top: measured ? textBottom + 1 : p.statusY).id(ns + "status")
+            HeaderStatusText(spans: titleStatusSpans(p.status, p.statusColor, p.dots ?? dots), size: desktop ? 13 : 11, maxWidth: titleStatusMaxWidth(width, baseX), shimmer: p.shimmer).contentTransition("fade").margin(leading: baseX, top: measured ? textBottom + 1 : p.statusY).id(ns + "status")
         }
         if p.act.on == true {
             ChatTitleActivity(a: p.act, available: titleStatusMaxWidth(width, baseX)).margin(leading: baseX, top: measured ? textBottom - 1 : p.activitiesY).id(ns + "activities")

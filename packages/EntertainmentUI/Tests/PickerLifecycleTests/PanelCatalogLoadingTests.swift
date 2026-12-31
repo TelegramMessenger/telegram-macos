@@ -1,8 +1,9 @@
+import LoomCore
 import PickerLifecycle
 import XCTest
 
 final class PanelCatalogLoadingTests: XCTestCase {
-    private func loading() throws -> PanelCatalogLoading { PanelCatalogLoading(document: try PickerDocument.compiled("picker.loading")) }
+    private func loading() throws -> PanelCatalogLoading { PanelCatalogLoading(run: try PickerDocument.runner("picker.loading")) }
 
     func testEachPickerReadsItsOwnCatalog() throws {
         let loading = try loading()
@@ -54,7 +55,7 @@ final class PanelCatalogLoadingTests: XCTestCase {
     }
 
     func testWithoutItsDocumentNothingIsLoaded() {
-        let loading = PanelCatalogLoading(document: nil), plan = loading.load(mode: "emoji", defersFullSet: true, hasLists: false)
+        let loading = PanelCatalogLoading(run: { _, _ in LoomRecord() }), plan = loading.load(mode: "emoji", defersFullSet: true, hasLists: false)
         XCTAssertEqual(plan.fullLimit, 0)
         XCTAssertNil(plan.initialLimit)
         let next = plan.featuredStage(active: true, warm: true, linked: false)

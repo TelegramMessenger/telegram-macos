@@ -158,7 +158,7 @@ Screen {
                         Icon(name: "theme:Icon_InviteLink_Subscription", size: 36)
                         VStack(spacing: 0, alignment: .leading) {
                             HStack(spacing: 2) {
-                                Media("lottie:star_currency_new").frame(width: 16, height: 16).accessibility(role: "none")
+                                Media("frames:app.star_currency_new:loop").frame(width: 16, height: 16).accessibility(role: "none")
                                 Label(text: subscribersText(monthlyPrice(details.invite.price), details.joinedCount), role: .headline).lineLimit(1)
                             }
                             Spacer()

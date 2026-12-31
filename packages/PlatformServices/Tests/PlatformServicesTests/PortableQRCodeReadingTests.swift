@@ -1,93 +1,16 @@
 import XCTest
-@_spi(QRCode) @testable import PlatformServices
+@testable import PlatformServices
 
 final class PortableQRCodeReadingTests: XCTestCase {
     private let reader = HeadlessPlatform().qrCodes
     private let link = "https://t.me/telegram"
 
     private func code(_ text: String, _ version: Int = 3, level: Int = 0, mask: Int = 2) throws -> QRCodeDrawing {
-        try QRCodeDrawing([.bytes(Array(text.utf8))], version: XCTUnwrap(QRCodeVersion(version)), level: level, mask: mask)
+        try XCTUnwrap(QRCodeDrawing(Array(text.utf8), version: version, level: level, mask: mask))
     }
 
     private func texts(_ painting: QRCodePainting, noise: Int = 0) throws -> [String] {
         try reader.codes(in: XCTUnwrap(painting.image(noise: noise))).map(\.text)
-    }
-
-    private func digest(_ codes: [QRCodeDrawing]) -> UInt32 {
-        codes.reduce(0x811C_9DC5) { $1.modules.reduce($0) { ($0 ^ ($1 ? 1 : 0)) &* 0x0100_0193 } }
-    }
-
-    func testCorrectsTheExampleOfTheStandard() {
-        let data: [UInt8] = [0x10, 0x20, 0x0C, 0x56, 0x61, 0x80, 0xEC, 0x11, 0xEC, 0x11, 0xEC, 0x11, 0xEC, 0x11, 0xEC, 0x11]
-        let block = data + [0xA5, 0x24, 0xD4, 0xC1, 0xED, 0x36, 0xC7, 0x87, 0x2C, 0x55]
-        XCTAssertEqual(QRCodeDrawing.codewords(QRCodeDrawing.content([.digits("01234567")], version: 1), count: 16), data)
-        XCTAssertEqual(data + QRCodeDrawing.check(data, length: 10), block)
-        XCTAssertEqual(QRCodeMessage(data, version: 1)?.text, "01234567")
-        var damaged = block
-        for (errors, place) in [25, 0, 7, 16, 11].enumerated() {
-            XCTAssertEqual(QRCodeCorrection.corrected(damaged, checkLength: 10, maximumErrors: 4), block, "\(errors)")
-            damaged[place] ^= UInt8(0x55 + errors)
-        }
-        XCTAssertNil(QRCodeCorrection.corrected(damaged, checkLength: 10, maximumErrors: 4))
-    }
-
-    func testReadsEveryVersionAndLevelAsAnotherEncoderDrawsThem() throws {
-        for (level, expected) in ([0x416C_F7B9, 0xF4FB_C377, 0x3BB3_8F25, 0x7BA7_93F1] as [UInt32]).enumerated() {
-            var codes: [QRCodeDrawing] = []
-            for number in 1 ... 40 {
-                let version = try XCTUnwrap(QRCodeVersion(number)), blocks = version.blocks(level), across = version.centers.count
-                let free = (16 * number + 128) * number + 64 - (number == 1 ? 0 : (25 * across - 10) * across - 55) - (number < 7 ? 0 : 36)
-                let count = (free / 8 - blocks.count * blocks.checkLength - (number < 10 ? 2 : 3)) * 3 / 4
-                let bytes = (0 ..< count).map { UInt8(truncatingIfNeeded: $0 * 7 + number) }
-                let code = QRCodeDrawing([.bytes(bytes)], version: version, level: level, mask: number % 8)
-                XCTAssertEqual(version.message(in: code.modules)?.bytes, bytes, "\(number) \(level)")
-                codes.append(code)
-            }
-            XCTAssertEqual(digest(codes), expected, "\(level)")
-        }
-    }
-
-    func testReadsMixedContentWithEveryMask() throws {
-        let parts: [QRCodeDrawing.Part] = [
-            .digits("31415926535"), .letters("LOOM: $%*+-./9"), .letters("QR7"), .characters([0x0D9F, 0x1AAA]), .bits(0x71A, count: 12), .bytes(Array("Щ€😀".utf8)), .digits("7"),
-        ]
-        var codes: [QRCodeDrawing] = []
-        for number in [9, 10, 26, 27] {
-            let version = try XCTUnwrap(QRCodeVersion(number))
-            for mask in 0 ..< 8 {
-                let code = QRCodeDrawing(parts, version: version, level: 3, mask: mask)
-                XCTAssertEqual(version.message(in: code.modules)?.text, "31415926535LOOM: $%*+-./9QR7点茗Щ€😀7", "\(number) \(mask)")
-                codes.append(code)
-            }
-        }
-        XCTAssertEqual(digest(codes), 0x27F7_2673)
-    }
-
-    func testReadsEncodingsAndMarks() {
-        let cases: [([QRCodeDrawing.Part], String?)] = [
-            ([], ""), ([.digits("0"), .digits("00"), .digits("007")], "000007"),
-            ([.bytes([0x63, 0x61, 0x66, 0xE9])], "café"), ([.bytes(Array("café".utf8))], "café"),
-            ([.bytes([0xC3]), .digits("1"), .bytes([0xA9])], "Ã1©"), ([.bytes([0xC3]), .bytes([0xA9])], "é"),
-            ([.bits(0x703, count: 12), .bytes(Array("é".utf8))], "Ã©"), ([.bits(0x704, count: 12), .bytes([0xB1])], "ą"),
-            ([.bits(0x714, count: 12), .bytes([0x93, 0x5F])], "点"), ([.bits(0x715, count: 12), .bytes([0xB9])], "ą"),
-            ([.bits(0x716, count: 12), .bytes([0xCF, 0xF0])], "Пр"), ([.bits(0x717, count: 12), .bytes([0x80])], "€"),
-            ([.bits(0x71B, count: 12), .bytes([0x41])], "A"), ([.bits(0x7801A, count: 20), .bytes(Array("é".utf8))], "é"),
-            ([.bits(0x7C0001A, count: 28), .bytes(Array("é".utf8))], "é"),
-            ([.bits(0x716, count: 12), .bytes([0xCF]), .bits(0x71A, count: 12), .bytes(Array("é".utf8)), .characters([0x0D9F])], "Пé点"),
-            ([.bits(5, count: 4), .letters("10%%5%"), .bytes([0x25])], "10%5\u{1D}%"), ([.bits(0x925, count: 12), .letters("A%B")], "A\u{1D}B"),
-            ([.letters("A%%B")], "A%%B"), ([.bits(0x31234, count: 20), .digits("12")], "12"),
-            ([.bits(0x71A, count: 12), .bytes([0xE9])], nil), ([.bits(0x71B, count: 12), .bytes([0xE9])], nil),
-            ([.bits(0x71E, count: 12), .bytes([0x41])], nil), ([.bits(0x7E0, count: 12)], nil),
-            ([.bits(0b1_0000_0000_1111_1110_1000, count: 24)], nil), ([.bits(0b10_0000_0001_0111_1110_1001, count: 24)], nil),
-            ([.bits(0b10_0000_0000_1101_101, count: 19)], nil), ([.bits(0x7034FF, count: 24)], nil), ([.bits(0x7038FF, count: 24)], nil),
-            ([.bits(13, count: 4)], nil), ([.digits("5"), .bits(6, count: 4)], nil),
-        ]
-        for (index, (parts, text)) in cases.enumerated() {
-            let data = QRCodeDrawing.codewords(QRCodeDrawing.content(parts, version: 5), count: 40)
-            XCTAssertEqual(QRCodeMessage(data, version: 5)?.text, text, "\(index)")
-        }
-        XCTAssertNil(QRCodeMessage([0x40], version: 1))
-        XCTAssertEqual(QRCodeMessage([], version: 1)?.text, "")
     }
 
     func testFollowsTurnedTiltedAndMirroredCodes() throws {
@@ -159,28 +82,6 @@ final class PortableQRCodeReadingTests: XCTestCase {
         }
     }
 
-    func testRefusesRepairsThatSmallCodesCannotProve() throws {
-        let version = try XCTUnwrap(QRCodeVersion(1))
-        var damaged = QRCodeDrawing([.digits("12345")], version: version, level: 1, mask: 3).modules
-        for (count, row) in [20, 16, 12].enumerated() {
-            XCTAssertEqual(version.message(in: damaged)?.text, "12345", "\(count)")
-            damaged[row * version.size + 20].toggle()
-        }
-        XCTAssertNil(version.message(in: damaged))
-    }
-
-    func testAcceptsThreeWrongBitsInTheFormat() throws {
-        let version = try XCTUnwrap(QRCodeVersion(7)), size = version.size
-        var damaged = try code(link, 7, mask: 5).modules
-        for (count, x) in [0, 2, 4, 5].enumerated() {
-            XCTAssertEqual(version.message(in: damaged)?.text, link, "\(count)")
-            for place in [8 * size + x, 8 * size + size - 1 - count] { damaged[place].toggle() }
-        }
-        XCTAssertNil(version.message(in: damaged))
-        XCTAssertNil(QRCodeVersion(0))
-        XCTAssertNil(QRCodeVersion(41))
-    }
-
     func testReadsEveryCodeOfAPictureOnceAndStopsAt64() throws {
         for (columns, rows, count) in [(3, 2, 6), (10, 7, 64)] {
             var painting = QRCodePainting(width: columns * 84, height: rows * 84), expected: Set<String> = []
@@ -205,7 +106,6 @@ final class PortableQRCodeReadingTests: XCTestCase {
             }
         }
         let image = try XCTUnwrap(QRCodePainting.image(width, height, pixels))
-        XCTAssertLessThan(QRCodePicture.levels(of: image).reduce(0) { $0 + $1.gray.count }, width * height / 16)
         let found = reader.codes(in: image), corner = try XCTUnwrap(found.first).bottomRight
         XCTAssertEqual(found.map(\.text), [link])
         XCTAssertEqual(Double(corner.x) * Double(width), Double(left + drawing.size * module), accuracy: 3)
@@ -218,17 +118,12 @@ final class PortableQRCodeReadingTests: XCTestCase {
                 XCTAssertEqual(try reader.codes(in: XCTUnwrap(QRCodePainting.image(width, height, [UInt8](repeating: value, count: width * height * 4)))), [], "\(width) \(height)")
             }
         }
-        var board = QRCodePainting(width: 300, height: 300), random = QRCodeRandom()
+        var board = QRCodePainting(width: 300, height: 300)
         for index in board.gray.indices { board.gray[index] = (index % 300 / 7 + index / 2100) % 2 == 0 ? 0 : 255 }
         XCTAssertEqual(try texts(board), [])
         var empty = QRCodePainting()
         try empty.add(code("", 1))
         XCTAssertEqual(try texts(empty), [])
         XCTAssertEqual(try texts(QRCodePainting(ground: 128), noise: 120), [])
-        for _ in 0 ..< 3000 {
-            let version = try XCTUnwrap(QRCodeVersion(random.next(8) == 0 ? random.next(40) + 1 : random.next(6) + 1))
-            XCTAssertNil(version.message(in: (0 ..< version.size * version.size).map { _ in random.next(2) == 0 }))
-            _ = QRCodeMessage((0 ..< random.next(60)).map { _ in UInt8(random.next(256)) }, version: version.number)
-        }
     }
 }

@@ -1,6 +1,8 @@
+import AppAnalytics
 import Foundation
+import PeerInfoHeaderActions
 import HostedRows
-import LoomCore
+import LoomApp; import LoomCore
 import LoomSignalBridge
 import LoomUI
 import InputDataUI
@@ -8,7 +10,6 @@ import TelegramContext
 import TelegramCore
 import LoomTelegram
 import LoomTelegramAPI
-import SwiftSignalKit
 import TelegramTheme
 import TelegramUtils
 import InlineStickerLayer
@@ -40,7 +41,6 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
     private var cardResize: [Int: (hours: Bool, resize: Value)] = [:]
     private var cardTextValues: [Int: [String: String]] = [:]
     private var staleCards: Set<Int> = []
-    private let cardText = LoomHostText(limit: .max, costLimit: .max, keepsTextForRegistration: true)
     static let headerIdentityNameID = "peerHeader:identity:name"
     static let headerIdentityStatusID = "peerHeader:identity:status"
     private var headerSubtitleImages: [String: LoomPixelImage] = [:]
@@ -62,12 +62,18 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
     private var avatarLight: Value = .null, cardRadius: Value = .double(0)
     private var headerUpload: (image: LoomPixelImage, key: String)?
     private var headerUploadSerial = 0
-    private lazy var headerActions = PeerInfoPageHeaderActions()
+    private var headerAnalytics: AnalyticsScreen = .peerInfo
+    private lazy var headerWorks = PeerInfoWorks()
+    private lazy var headerActions = PeerInfoHeaderActionState(perform: headerWorks.perform, wait: headerWorks.wait, cancel: headerWorks.cancelAll, opened: { [weak self] in
+        let via: AnalyticsValues.Via = Platform.current.input.currentEvent?.kind == .rightMouseDown ? .rightClick : .click
+        Analytics.shared.send(AnalyticsEvents.menuOpen(menu: .peerInfoMore, screen: self?.headerAnalytics ?? .peerInfo, via: via))
+    }, selected: { [weak self] name in
+        if let event = AnalyticsMenuItems.PeerInfoMore(rawValue: name) { Analytics.shared.send(AnalyticsEvents.menuSelect(peerInfoMore: event, screen: self?.headerAnalytics ?? .peerInfo)) }
+    })
     private let cardImages = PeerInfoLoomRowsImages()
     private var cardAvatars: (any LoomPeerAvatarSource)?
     private var cardAppearance: PeerInfoCardAppearance?
     private var cardColor: ((CGFloat) -> LoomColor)?
-    private let cardMenu = MetaDisposable()
     private let rowWorks = PeerInfoWorks()
     fileprivate var editRecords: [Int: (width: CGFloat, look: Value, record: Value)] = [:]
     private var editLook = Value.null
@@ -82,8 +88,6 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
     private var measuringInfo = false
     fileprivate let noteSuggestions = PeerInfoNoteSuggestions()
     private let initialFrame: NSRect
-    private var claimedPointer: (kind: PlatformEventKind, timestamp: TimeInterval)?
-    private var swallowsPress = false
 
     var frame: NSRect { screen?.view.frame ?? initialFrame }
     var bounds: NSRect { NSRect(origin: .zero, size: frame.size) }
@@ -92,13 +96,8 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
     var backingScaleFactor: CGFloat { screen?.view.window?.backingScaleFactor ?? System.backingScale }
     var isDynamicContentLocked = false
 
-    func convert(_ rect: NSRect, from view: LoomView?) -> NSRect {
-        screen?.view.convert(rect, from: view) ?? rect
-    }
-
-    func convert(_ point: NSPoint, from view: LoomView?) -> NSPoint {
-        screen?.view.convert(point, from: view) ?? point
-    }
+    func convert(_ rect: NSRect, from view: LoomPlatformView?) -> NSRect { screen?.view.convert(rect, from: view) ?? rect }
+    func convert(_ point: NSPoint, from view: LoomPlatformView?) -> NSPoint { screen?.view.convert(point, from: view) ?? point }
 
     init(frame frameRect: NSRect) {
         initialFrame = frameRect
@@ -114,7 +113,6 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
     deinit {
         rowWorks.cancelAll()
         headerActions.cancelPending()
-        cardMenu.dispose()
         cardTexts.values.forEach { $0.reset() }
         noteSuggestions.reset()
         headerBinding?.detach()
@@ -166,7 +164,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
                                                    "pinnedHeaderVisible": .bool(pinnedHeaderIdentityVisible),
                                                    "giftOrbit": giftOrbitShown, "avatarLight": avatarLight, "cardRadius": cardRadius, "profileBackdrop": headerCover, "navigationBackdrop": headerNavigationCover,
                                                    "navigationEdge": headerNavigationEdge, "navigationBackground": headerNavigationBackground, "navigationShade": headerNavigationShade], libraries: cardLibraries(), media: media,
-                                            layers: layers, images: images, hostTextRegistry: cardText, aboveNativesInScrolls: true) as? LoomScreenController else {
+                                            layers: layers, images: images, aboveNativesInScrolls: true) as? LoomScreenController else {
             NSLog("PeerInfoLoomPage: failed to make peer.info.page")
             return
         }
@@ -285,6 +283,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
             return .null
         }
         let scale = window?.backingScaleFactor ?? System.backingScale
+        headerAnalytics = header.layout["analytics"]?.asString.flatMap(AnalyticsScreen.init(rawValue:)) ?? .peerInfo
         return .record([
             "media": .string(Self.media(key(for: row.stableId))),
             "height": .double(Double(row.height)),
@@ -293,7 +292,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
             "scale": .double(Double(scale)),
             "editing": .bool(header.editing),
             "layout": .record(header.layout),
-            "actions": headerActions.record(header),
+            "actions": headerActions.record(header.headerActions, layout: header.layout, profile: header.headerProfile),
         ])
     }
 
@@ -369,7 +368,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
     }
 
     func setHeaderDropFacts(_ facts: Value) {
-        _ = screen?.loomView?.handle("headerDropFacts", [facts])
+        screen?.handle("headerDropFacts", [facts])
     }
 
     var headerAvatarEditable: Bool {
@@ -407,13 +406,13 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         window?.backingScaleFactor ?? System.backingScale
     }
 
-    private func placeHeaderIdentity(top: CGFloat, centerX: CGFloat, nameTop: CGFloat? = nil, nav: CGRect? = nil, availableWidth: CGFloat? = nil, colored: Bool = false, media: ProfileMediaSubtitle? = nil, fadeSubtitle: Bool = false, animateSubtitle: Bool = false, captureSelection: () -> LoomPixelImage? = { nil }) -> (record: Value, pinned: Bool) {
+    private func placeHeaderIdentity(top: CGFloat, centerX: CGFloat, nameTop: CGFloat? = nil, nav: CGRect? = nil, availableWidth: CGFloat? = nil, titleX: CGFloat? = nil, colored: Bool = false, media: ProfileMediaSubtitle? = nil, fadeSubtitle: Bool = false, animateSubtitle: Bool = false, captureSelection: () -> LoomPixelImage? = { nil }) -> (record: Value, pinned: Bool) {
         guard let pageClient = screen?.loomView else { return (.null, false) }
         func num(_ x: CGFloat?) -> Value { x.map { .double(Double($0)) } ?? .null }
         let input: LoomRecord = [
             "top": num(top), "cx": num(centerX), "nameTop": num(nameTop), "scale": num(headerBackingScale),
             "nav": nav.map { .record(["y": num($0.minY), "w": num($0.width), "h": num($0.height)]) } ?? .null,
-            "availableWidth": num(availableWidth), "colored": .bool(colored),
+            "availableWidth": num(availableWidth), "titleX": num(titleX), "colored": .bool(colored),
             "media": media.map { .record(["text": .string($0.text), "size": num($0.size), "tab": $0.tabId.map { .int(Int($0)) } ?? .null, "index": $0.tabIndex.map { .int($0) } ?? .null]) } ?? .null,
             "animate": .bool(animateSubtitle), "fades": .bool(fadeSubtitle), "now": .double(PlatformClock.now),
         ]
@@ -440,28 +439,27 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         publishState("inlineHeaderIdentity", value, retaining: \.inlineHeaderIdentityRow)
     }
 
-    func placePinnedHeaderIdentity(_ item: HostedRowItem, top: CGFloat, navigation: CGRect, availableWidth: CGFloat,
+    func placePinnedHeaderIdentity(_ item: HostedRowItem, top: CGFloat, navigation: CGRect, availableWidth: CGFloat, titleX: CGFloat?,
                                    colored: Bool, visible: Bool, mediaSubtitle: ProfileMediaSubtitle?, fadeSubtitle: Bool, animateSubtitle: Bool) -> Bool {
         guard items.first === item else { return false }
         setInlineHeaderIdentity(.null)
         let result = placeHeaderIdentity(top: top, centerX: bounds.midX, nav: navigation,
-                                         availableWidth: availableWidth, colored: colored, media: mediaSubtitle,
+                                         availableWidth: availableWidth, titleX: titleX, colored: colored, media: mediaSubtitle,
                                          fadeSubtitle: fadeSubtitle, animateSubtitle: animateSubtitle) { [weak self] in
             self?.selectedHeaderSubtitleSnapshot()
         }
         pendingPinnedHeaderIdentity = result.record
-        screen?.loomView?.dispatch("updatePinnedHeader", [result.record])
+        screen?.handle("updatePinnedHeader", [result.record])
         setPinnedHeaderIdentityVisible(visible)
         return result.pinned
     }
 
     private func selectedHeaderSubtitleSnapshot() -> LoomPixelImage? {
-        guard let view = screen?.loomView,
-              let element = view.element(id: Self.headerIdentityStatusID), view.hasTextSelection(in: element) else { return nil }
         let id = Self.headerIdentityStatusID
-        let snapshot = (view.interactionView(id: id) as? LoomInteractionView)?.elementSnapshot
-        view.clearTextSelection(in: element)
-        view.setInteractionHidden(false, id: id)
+        guard let view = screen?.platformView, view.selectedPageText?.id == id else { return nil }
+        let snapshot = view.snapshot(id: id, scale: nil)
+        view.clearTextSelection(inID: id)
+        screen?.loomView?.setInteractionHidden(false, id: id)
         return snapshot
     }
 
@@ -684,29 +682,6 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
             guard previous != current else { return }
             self?.frameSizeChanged(current)
         }
-        view.hostHitTest = { [weak self, weak view] _, resolve in
-            let hit = resolve()
-            guard let self, let view, let event = Platform.current.input.currentEvent, let hit, hit.isDescendant(of: view), self.claimsPointer(event, onRoot: hit === view) else { return hit }
-            self.claimedPointer = (event.kind, event.timestamp)
-            return view
-        }
-        view.onHostSecondaryPointer = { [weak self] event, _ in
-            guard let self, let event = event.platformEvent, self.takesClaim(event) else { return false }
-            _ = self.showCardMenu(event, control: false)
-            return true
-        }
-        view.onHostPrimaryPointer = { [weak self] event, _ in
-            guard let self, let event = event.platformEvent else { return false }
-            if event.kind == .mouseDown {
-                guard self.takesClaim(event) else { return false }
-                self.swallowsPress = true
-                _ = self.showCardMenu(event, control: true)
-                return true
-            }
-            guard self.swallowsPress else { return false }
-            if event.kind == .mouseUp { self.swallowsPress = false }
-            return true
-        }
         view.onUnconsumedScrollWheel = { [weak self] event in
             guard let screen = self?.screen, let event = event.platformEvent else { return false }
             screen.pageScrollWheel(with: event)
@@ -724,25 +699,6 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
                 self.backingPropertiesChanged()
             }
         }
-    }
-
-    private func takesClaim(_ event: PlatformInputEvent) -> Bool {
-        guard let claim = claimedPointer, claim.kind == event.kind, claim.timestamp == event.timestamp else { return false }
-        claimedPointer = nil
-        return true
-    }
-
-    private func claimsPointer(_ event: PlatformInputEvent, onRoot: Bool) -> Bool {
-        guard event.kind == .mouseDown || event.kind == .rightMouseDown else { return false }
-        if onRoot, hitsEditFooterPadding(event.locationInWindow) { return true }
-        guard let target = cardHit(at: event.locationInWindow) else { return false }
-        let item = target.item
-        let controlClick = event.kind == .mouseDown && event.clickCount == 1 && event.modifiers.contains(.control)
-        guard event.kind == .rightMouseDown || controlClick else { return false }
-        if item.isBirthdayRow(atY: target.local.y) {
-            return !hasBirthdaySelectionMenu(at: event.locationInWindow)
-        }
-        return (event.kind == .rightMouseDown || item.warningRow != nil) && !item.usesInlineMenu(atY: target.local.y)
     }
 
     private func backingPropertiesChanged() {
@@ -882,21 +838,6 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
 
     var rowOwnerWidth: CGFloat { bounds.width }
 
-    func rowOwnerVisibleRows() -> NSRange {
-        let top = liveDocumentOffset.y
-        let bottom = top + bounds.height
-        var first = NSNotFound
-        var last = -1
-        for (index, rowTop) in tops.enumerated() where index < items.count {
-            let rowBottom = rowTop + items[index].height
-            if rowBottom > top, rowTop < bottom {
-                if first == NSNotFound { first = index }
-                last = index
-            }
-        }
-        return first == NSNotFound ? NSMakeRange(NSNotFound, 0) : NSMakeRange(first, last - first + 1)
-    }
-
     func rowOwnerReload(_ item: HostedRowItem, animated: Bool, presentAsNew: Bool) {
         guard let key = keys[item.stableId] else { return }
         if item is PeerInfoLoomRowsItem || item is PeerInfoLoomEditItem {
@@ -951,7 +892,7 @@ extension PeerInfoLoomPage {
 
     private func rowText(for key: Int) -> PeerInfoProfileRowText {
         cardTexts[key] ?? {
-            let text = PeerInfoProfileRowText(registry: cardText, prefix: Self.cardNS(key))
+            let text = PeerInfoProfileRowText()
             cardTexts[key] = text
             return text
         }()
@@ -1003,12 +944,10 @@ extension PeerInfoLoomPage {
 
     private func refreshCards() -> Bool {
         let scale = window?.backingScaleFactor ?? System.backingScale
-        let view = screen?.loomView
         var refreshed = false
         let all = orderedCards
         for card in all where staleCards.contains(card.key) || cardRecords[card.key]?.width != card.item.blockWidth {
-            let text = rowText(for: card.key)
-            var value = card.item.record(profileText: text, scale: scale)
+            var value = card.item.record(scale: scale)
             if case var .record(fields) = value {
                 let meta = cardResize[card.key]
                 if card.item.containsHours { fields["animateHours"] = .bool(meta?.hours == true) }
@@ -1021,11 +960,7 @@ extension PeerInfoLoomPage {
                 guard let row = m as? TextAndLabelItem else { return nil }
                 return (card.item.textID(row, index: i), "\(row.stableId.hashValue)|\(row.displayedValue.string)|\(row.isTextSelectable && row.canCopy)")
             }, uniquingKeysWith: { first, _ in first })
-            if let view {
-                for (id, old) in cardTextValues[card.key] ?? [:] where next[id] != old {
-                    if let element = view.element(id: id) { view.clearTextSelection(in: element) }
-                }
-            }
+            for (id, old) in cardTextValues[card.key] ?? [:] where next[id] != old { screen?.platformView?.clearTextSelection(inID: id) }
             cardTextValues[card.key] = next
             refreshed = true
         }
@@ -1111,25 +1046,24 @@ extension PeerInfoLoomPage {
             language = currentLanguage
             let textMenu = context.textMenu
             context.textMenu = { [weak self] view, request in
-                if self?.openHeaderIdentityMenu(request, in: view) != true, self?.openSectionMenu(request, in: view) != true, self?.openEditFooterMenu(request, in: view) != true {
+                if self?.openHeaderIdentityMenu(request, in: view) == true { return }
+                guard let event = request.event.platformEvent, let items = self?.selectionItems(request, in: view) else {
                     textMenu?(view, request)
+                    return
                 }
+                guard !items.isEmpty, view.window != nil, !LoomMenuPresenter.isShown else { return }
+                LoomMenuHost.present(items, event: event, for: view)
             }
             self?.editEnvironment(&context)
             context.copyAttributedText = nil
             context.copyText = { [weak self] text in
-                if let self, let view = self.screen?.loomView, let range = view.selectedTextRange {
-                    for card in self.orderedCards {
-                        if card.item.copySelection(in: view, range: range, text: text) { return true }
-                    }
-                    for card in self.orderedEditCards {
-                        for (index, footer) in card.item.footers {
-                            if let element = view.element(id: card.ns + Self.editFooterTextID + "\(index)"), view.hasTextSelection(in: element),
-                               let copy = footer.selectionText(range), copy.text == text {
-                                copyToClipboard(copy.state)
-                                return true
-                            }
-                        }
+                if let self, let part = screen?.platformView?.selectedPageText, part.text == text {
+                    if orderedCards.contains(where: { $0.item.copySelection(in: part.id, range: part.range, text: text) }) { return true }
+                    for card in orderedEditCards {
+                        guard let footer = card.item.footers.first(where: { card.ns + Self.editFooterTextID + String($0.key) == part.id })?.value,
+                              let copy = footer.selectionText(part.range), copy.text == text else { continue }
+                        copyToClipboard(copy.state)
+                        return true
                     }
                 }
                 Platform.current.pasteboard.copy(text)
@@ -1156,26 +1090,13 @@ extension PeerInfoLoomPage {
         }
     }
 
-    private func cardHit(at windowPoint: NSPoint) -> (key: Int, item: PeerInfoLoomRowsItem, local: NSPoint)? {
-        guard let view = screen?.loomView else { return nil }
-        let point = view.convert(windowPoint, from: nil)
-        for card in orderedCards {
-            guard let element = view.element(id: Self.media(card.key)), let body = view.element(id: Self.media(card.key) + "/card") else { continue }
-            let frame = view.absoluteFrame(element)
-            guard frame.contains(point) else { continue }
-            return (card.key, card.item, NSPoint(x: point.x - view.absoluteFrame(body).minX, y: point.y - frame.minY))
-        }
-        return nil
-    }
-
     private func openHeaderIdentityMenu(_ request: LoomTextMenu, in view: LoomView) -> Bool {
         let point = view.convert(request.event.locationInWindow, from: nil)
-        let name = view.element(id: Self.headerIdentityNameID)
-        let onName = name.map { view.rect(of: $0).contains(point) } == true
+        let onName = view.pageRect(id: Self.headerIdentityNameID)?.contains(point) == true
         let onStatus = view.pageRect(id: Self.headerIdentityStatusID)?.contains(point) == true
         guard onName || onStatus else { return false }
         let interactions = onName ? headerBinding?.nameInteractions : nil
-        let selected = view.selectedText
+        let selected = view.selectedPageText.flatMap { $0.id == (onName ? Self.headerIdentityNameID : Self.headerIdentityStatusID) ? $0.text : nil }
         guard onName || selected != nil else { return false }
         let text = selected ?? {
             guard case let .record(source)? = view.value(of: "headerIdentitySource"),
@@ -1193,49 +1114,40 @@ extension PeerInfoLoomPage {
         return true
     }
 
-    private func openSectionMenu(_ request: LoomTextMenu, in view: LoomView) -> Bool {
-        guard let hit = cardHit(at: request.event.locationInWindow), let index = hit.item.rowIndex(atY: hit.local.y) else { return false }
-        let item = hit.item
-        if let row = item.rows[index] as? TextAndLabelItem { return row.openSelectionMenu(request, in: view) }
-        guard request.selectionOnly, let row = item.rows[index] as? PeerInfoSectionTextItem else { return false }
-        showSelectionMenu(request, in: view, linkValue: request.link.flatMap(item.linkValue).flatMap { $0 is TextViewFormattedDateData ? nil : $0 },
-                          selection: rowText(for: hit.key).selectedText(row, index: index, proposed: request.selectionRange), sourceText: row.text.string)
-        return true
-    }
-
-    private func showSelectionMenu(_ request: LoomTextMenu, in view: LoomView, linkValue: Any?,
-                                   selection: ChatTextCopy?, sourceText: String) {
-        let executor: TextViewInteractions = LinkHooks.globalLinkExecutor()
-        let resolved = linkValue.flatMap(executor.resolveLink)
-        let title = linkValue.map { executor.localizeLinkCopy(executor.makeLinkType(($0, request.linkText ?? ""))) }
-        let translation = resolved == nil ? view.hostWindow.flatMap { executor.translate?(selection?.text ?? sourceText, $0) } : nil
-        let items = LoomMenuHost.copyItems(linkTitle: title, resolved: resolved != nil, translation: translation) {
-            if let resolved { Platform.current.pasteboard.copy(resolved) }
-            else if let selection { copyToClipboard(selection.state) }
+    private func selectionItems(_ request: LoomTextMenu, in view: LoomView) -> [ContextMenuItem]? {
+        func items(linkValue: Any?, selection: ChatTextCopy?, sourceText: String) -> [ContextMenuItem] {
+            let executor: TextViewInteractions = LinkHooks.globalLinkExecutor()
+            let resolved = linkValue.flatMap(executor.resolveLink)
+            let title = linkValue.map { executor.localizeLinkCopy(executor.makeLinkType(($0, request.linkText ?? ""))) }
+            let translation = resolved == nil ? view.hostWindow.flatMap { executor.translate?(selection?.text ?? sourceText, $0) } : nil
+            return LoomMenuHost.copyItems(linkTitle: title, resolved: resolved != nil, translation: translation) {
+                if let resolved { Platform.current.pasteboard.copy(resolved) }
+                else if let selection { copyToClipboard(selection.state) }
+            }
         }
-        view.showMenu(items)
-    }
-
-    private func hasBirthdaySelectionMenu(at windowPoint: NSPoint) -> Bool {
-        guard let loom = screen?.loomView, let element = loom.element(id: Self.birthdayTextID),
-              loom.hasTextSelection(in: element) else { return false }
-        return loom.rect(of: element).contains(loom.convert(windowPoint, from: nil))
-    }
-
-    fileprivate func showCardMenu(_ event: PlatformInputEvent, control: Bool) -> Bool {
-        guard !control || (event.clickCount == 1 && event.modifiers.contains(.control)),
-              let target = cardHit(at: event.locationInWindow) else { return false }
-        peerInfoShowMenu(for: target.item, event: event)
-        return true
-    }
-
-    func peerInfoShowMenu(for item: HostedRowItem, event: PlatformInputEvent) {
-        guard let target = cardHit(at: event.locationInWindow), target.item === item else { return }
-        cardMenu.set((item.menuItems(in: target.local) |> deliverOnMainQueue |> take(1)).start(next: { [weak self, weak item] items in
-            guard let self, let item, !items.isEmpty else { return }
-            guard let view = self.screen?.loomView else { return }
-            LoomMenuHost.present(items, event: event, for: view, presentation: item.menuPresentation)
-        }))
+        let point = view.convert(request.event.locationInWindow, from: nil)
+        for card in orderedCards {
+            guard let index = card.item.rows.indices.first(where: { view.placement(id: card.item.elementId(at: $0))?.frame.contains(point) == true }) else { continue }
+            if let row = card.item.rows[index] as? TextAndLabelItem {
+                if request.text == request.linkText { return row.menu(in: view.hostWindow) }
+                if let part = view.selectedPageText, part.id == card.item.textID(row, index: index), part.text == request.text {
+                    return row.selectionItems(part.range, text: request.text, window: view.hostWindow)
+                }
+            } else if request.selectionOnly, let row = card.item.rows[index] as? PeerInfoSectionTextItem {
+                return items(linkValue: request.link.flatMap(card.item.linkValue).flatMap { $0 is TextViewFormattedDateData ? nil : $0 },
+                             selection: rowText(for: card.key).selectedText(row, index: index, proposed: request.selectionRange), sourceText: row.text.string)
+            }
+        }
+        guard request.selectionOnly else { return nil }
+        for card in orderedEditCards where !card.item.footers.isEmpty {
+            let ids = Dictionary(uniqueKeysWithValues: card.item.footers.keys.map { (card.ns + Self.editFooterTextID + "\($0)", $0) })
+            let found = view.placements(Set(ids.keys))
+            guard let entry = found.first(where: { $0.value.frame.contains(point) }), let index = ids[entry.key],
+                  let footer = card.item.footers[index] else { continue }
+            return items(linkValue: request.link.flatMap(card.item.linkValue),
+                         selection: rowText(for: card.key).selectedText(footer, proposed: request.selectionRange), sourceText: footer.text.string)
+        }
+        return nil
     }
 }
 
@@ -1281,7 +1193,7 @@ extension PeerInfoLoomPage {
             records.append(editRecords[card.key]?.record ?? .null)
         }
         let session = cards.lazy.compactMap(\.item.editSession).first
-        screen.loomView?.dispatch("updateEdit", [cards.isEmpty ? .null : .record([
+        screen.handle("updateEdit", [cards.isEmpty ? .null : .record([
             "session": session.map { .int($0.id) } ?? .null, "saving": .bool(session?.hasPendingLoomSubmission == true),
             "themeChanged": .bool(themeChanged), "cards": .list(records)
         ])])
@@ -1297,17 +1209,16 @@ extension PeerInfoLoomPage {
     }
 
     private func configureEditInput(_ control: LoomNativeControl?, id: String) {
-        guard let card = fieldEditCard, let editSession = card.item.editSession else { return }
+        guard control is LoomMutableTextInput || control is LoomRichInputControl,
+              let card = orderedEditCards.first(where: { id.hasPrefix($0.ns) }), let editSession = card.item.editSession,
+              let field = PeerInfoEditFieldId(rawValue: String(id.dropFirst(card.ns.count))), card.item.expectedFields.contains(field) else { return }
         if let input = control as? LoomMutableTextInput {
-            input.allowsTextMutation = { [weak editSession] in
-                editSession?.acceptsInput(savingData: false) == true
-            }
-        } else if id == card.ns + PeerInfoEditFieldId.note.rawValue, let input = control as? LoomRichInputControl {
+            input.allowsTextMutation = { [weak editSession] in editSession?.acceptsInput(savingData: false) == true }
+        } else if field == .note, let input = control as? LoomRichInputControl {
             let editing = card.item.editing
             input.allowsContentMutation = { [weak self, weak input] in
-                guard let self, let input, let window = self.window,
-                      input.view.window === window, let loomView = self.screen?.loomView,
-                      input.view.isDescendant(of: loomView) else { return false }
+                guard let input, let window = self?.window, input.view.window === window,
+                      let page = self?.screen?.platformView, input.view.isDescendant(of: page) else { return false }
                 return editing?.draft() != nil
             }
             input.onInputStateChange = { [weak self] editor, state in
@@ -1323,7 +1234,7 @@ extension PeerInfoLoomPage {
     }
 
     private func noteSuggestionContext(for editor: InputEditingSession) -> PeerInfoNoteSuggestions.Context? {
-        guard let card = fieldEditCard, let window, let loomView = screen?.loomView, editor.scrollView.isDescendant(of: loomView),
+        guard let card = fieldEditCard, let window, let page = screen?.platformView, editor.scrollView.isDescendant(of: page),
               editor.scrollView.window === window, let content = screen?.view.superview?.superview, content.window === window else { return nil }
         return .init(account: card.item.context, viewport: self, content: content)
     }
@@ -1473,33 +1384,6 @@ extension PeerInfoLoomPage {
         editSpaces = live
     }
 
-    fileprivate func openEditFooterMenu(_ request: LoomTextMenu, in view: LoomView) -> Bool {
-        guard request.selectionOnly else { return false }
-        let point = view.convert(request.event.locationInWindow, from: nil)
-        for card in orderedEditCards where !card.item.footers.isEmpty {
-            let ids = Dictionary(uniqueKeysWithValues: card.item.footers.keys.map { (card.ns + Self.editFooterTextID + "\($0)", $0) })
-            let found = view.placements(Set(ids.keys))
-            guard let entry = found.first(where: { $0.value.frame.contains(point) }), let index = ids[entry.key],
-                  let footer = card.item.footers[index] else { continue }
-            showSelectionMenu(request, in: view, linkValue: request.link.flatMap(card.item.linkValue),
-                              selection: rowText(for: card.key).selectedText(footer, proposed: request.selectionRange), sourceText: footer.text.string)
-            return true
-        }
-        return false
-    }
-
-    fileprivate func hitsEditFooterPadding(_ windowPoint: NSPoint) -> Bool {
-        guard let view = screen?.loomView else { return false }
-        let footers = orderedEditCards.flatMap { card in card.item.footers.keys.map { (card.ns + "a\($0)", card.ns + Self.editFooterTextID + "\($0)") } }
-        guard !footers.isEmpty else { return false }
-        let point = view.convert(windowPoint, from: nil)
-        let found = view.placements(Set(footers.flatMap { [$0.0, $0.1] }))
-        return footers.contains { row, label in
-            guard let row = found[row], let label = found[label] else { return false }
-            return row.frame.contains(point) && !label.frame.contains(point)
-        }
-    }
-
     fileprivate func keepsFocus(at point: CGPoint, in view: LoomView) -> Bool {
         orderedCards.contains { card in
             guard !card.item.acceptsLoomFocus, let element = view.element(id: Self.media(card.key)) else { return false }
@@ -1508,41 +1392,36 @@ extension PeerInfoLoomPage {
     }
 
     var peerInfoFocusedEditField: PeerInfoEditFieldId? {
-        guard let id = screen?.loomView?.focusedFieldId, let card = orderedEditCards.first(where: { id.hasPrefix($0.ns) }) else { return nil }
+        guard let id = screen?.platformView?.focusedFieldId, let card = orderedEditCards.first(where: { id.hasPrefix($0.ns) }) else { return nil }
         return PeerInfoEditFieldId(rawValue: String(id.dropFirst(card.ns.count)))
     }
 
     func peerInfoFocusEditField(_ field: PeerInfoEditFieldId, in item: PeerInfoLoomEditItem) -> Bool {
-        guard let view = screen?.loomView, let card = orderedEditCards.first(where: { $0.item === item }), let id = editFieldID(field, in: card) else { return false }
-        if view.hasPendingUpdate {
-            view.updateNow()
-        }
-        guard let element = view.element(id: id) else { return false }
-        var rect = convert(view.absoluteFrame(element), from: view)
+        guard let view = screen?.platformView, let card = orderedEditCards.first(where: { $0.item === item }), let id = editFieldID(field, in: card) else { return false }
+        if view.hasPendingUpdate { view.updateNow() }
+        guard let frame = view.pageRect(id: id) else { return false }
+        var rect = convert(frame, from: view)
         if !bounds.contains(rect) {
             peerInfoReveal(rect)
-            if view.hasPendingUpdate {
-                view.updateNow()
-            }
-            rect = convert(view.absoluteFrame(element), from: view)
+            if view.hasPendingUpdate { view.updateNow() }
+            guard let frame = view.pageRect(id: id) else { return false }
+            rect = convert(frame, from: view)
         }
-        return bounds.intersects(rect) && view.focusField(id: id)
+        return bounds.intersects(rect) && view.focusField(id: id, selectAll: false)
     }
 
     func peerInfoApplyValidationShake() {
-        guard let screen, let view = screen.loomView, window != nil,
+        guard let screen, let view = screen.platformView, window != nil,
               let card = fieldEditCard, editValidated[card.key] == ObjectIdentifier(card.item),
               let editSession = card.item.editSession, let field = editSession.refusedField,
-              let id = editFieldID(field, in: card), let element = view.element(id: id) else { return }
-        guard bounds.intersects(convert(view.absoluteFrame(element), from: view)) else { return }
+              let id = editFieldID(field, in: card), let rect = view.pageRect(id: id), bounds.intersects(convert(rect, from: view)) else { return }
         editSession.refusedField = nil
-        if !screen.handle("shake", [.string(id)]) {
-            editSession.refusedField = field
-        }
+        if !screen.handle("shake", [.string(id)]) { editSession.refusedField = field }
     }
 
     var peerInfoEditInputViews: [PlatformHost] {
-        guard let view = screen?.loomView else { return [] }
+        guard let page = screen?.platformView else { return [] }
+        guard let view = page as? LoomView else { return peerInfoFocusedEditField == nil ? [] : [page] }
         let ids = Set(orderedEditCards.filter { !$0.item.isStandaloneFooter }.flatMap { card in card.item.expectedFields.map { card.ns + $0.rawValue } })
         return ids.compactMap { view.placement(id: $0)?.nativeView }
     }

@@ -174,9 +174,9 @@ public final class InputContextHelper {
     }
 
     public func updateLayout(motion: Value) {
-        guard isPresented, let host = loomHost, host.view.superview === container else { return }
+        guard isPresented, let host = loomHost, host.screen.platformView.superview === container else { return }
         place(host, motion: motion)
-        host.view.updateNow()
+        host.screen.platformView.updateNow()
     }
 
     func popupEvent(_ name: String, _ values: [Value]) {
@@ -185,14 +185,14 @@ public final class InputContextHelper {
     }
 
     private func remove(_ host: InputContextLoomHost) {
-        host.view.removeFromSuperview()
+        host.screen.platformView.removeFromSuperview()
         host.clear()
     }
 
     public func dismiss() {
         disposable.set(nil)
         loadMoreDisposable.set(nil)
-        guard let host = loomHost, host.view.superview != nil else { return }
+        guard let host = loomHost, host.screen.platformView.superview != nil else { return }
         stopPresentation()
         remove(host)
     }
@@ -204,9 +204,9 @@ public final class InputContextHelper {
     }
 
     public func context(with result: ChatPresentationInputQueryResult?, for view: PlatformHost, relativeView: PlatformHost, position: InputContextPosition = .above, selectIndex: Int? = nil, animated: Bool,
-                        viewport: (() -> NSRect)? = nil, anchor: (() -> NSRect)? = nil, mount: ((LoomView) -> Void)? = nil) {
+                        viewport: (() -> NSRect)? = nil, anchor: (() -> NSRect)? = nil, mount: ((any LoomPageView) -> Void)? = nil) {
         if result == nil, loomHost == nil { return }
-        if case .previous? = result { disposable.set(nil); loomHost?.view.runtime.handle("typed"); return }
+        if case .previous? = result { disposable.set(nil); loomHost?.screen.handle("typed"); return }
         container = view
         self.relativeView = relativeView
         self.position = position
@@ -248,7 +248,7 @@ public final class InputContextHelper {
 
         disposable.set(makeSignal.start(next: { [weak self, weak view, weak relativeView] rows in
             guard let self, relativeView != nil, let view else { return }
-            let popup = host.view
+            let popup = host.screen.platformView
             self.place(host, motion: animated ? "popup" : .null)
             if let rows, !rows.entries.isEmpty {
                 if popup.superview !== view {
@@ -317,7 +317,7 @@ public final class InputContextHelper {
         disposable.dispose()
         loadMoreDisposable.dispose()
         viewWillRemove()
-        loomHost?.view.removeFromSuperview()
+        loomHost?.screen.platformView.removeFromSuperview()
     }
 }
 
@@ -326,7 +326,6 @@ struct InputContextLoomRows {
     let kind: String
     var entries: [String: InputContextEntry]
     var peers: [EngineRawPeer]
-    var emojis: [String: TextInputTextCustomEmojiAttribute] = [:]
     var widgetIds: Set<String> = []
     var frameRegistrations: [FrameSourceRegistration] = []
 }
@@ -345,7 +344,6 @@ final class InputContextLoomRecordCache {
     struct Record {
         let value: Value
         let peer: EngineRawPeer?
-        var emojis: [String: TextInputTextCustomEmojiAttribute] = [:]
         var widget = false
         var frameRegistrations: [FrameSourceRegistration] = []
     }
@@ -395,7 +393,6 @@ final class InputContextLoomRecordCache {
             rows.entries[id] = entry
             if record.widget { rows.widgetIds.insert(id) }
             if let peer = record.peer { rows.peers.append(peer) }
-            if !record.emojis.isEmpty { rows.emojis.merge(record.emojis) { _, new in new } }
             if !record.frameRegistrations.isEmpty { rows.frameRegistrations.append(contentsOf: record.frameRegistrations) }
         })
         rows.value = .list(values)
@@ -407,7 +404,6 @@ final class InputContextLoomRecordCache {
                                     timeDifference: TimeInterval, allowsWidgets: Bool, widgetHeight: CGFloat?, inlineRevision: Int64?,
                                     animatesInLiteMode: Bool, reduceMotion: Bool) -> Record? {
         var peer: EngineRawPeer?
-        var emojis: [String: TextInputTextCustomEmojiAttribute] = [:]
         var frameRegistrations: [FrameSourceRegistration] = []
         let suggestion: LoomSuggestion
         var widget = false
@@ -423,8 +419,18 @@ final class InputContextLoomRecordCache {
         case .setupQuickReplies: suggestion = .replies
         case let .shortcut(item):
             let preview = chatListPreviewText(context: context, for: item.topMessage._asMessage())
-            peer = context.myPeer
-            suggestion = .shortcut(item.shortcut, preview.text, ChatTextSpans(preview: preview).displayRecords(emojis: &emojis), Int(item.totalCount))
+            var emojis: [String: TextInputTextCustomEmojiAttribute] = [:]
+            let spans = ChatTextSpans(preview: preview).displayRecords(emojis: &emojis)
+            let frames = emojis.compactMapValues { emoji -> Value? in
+                guard let frame = EmojiFrames.register(fileId: emoji.fileId, file: emoji.file, context: context, explicitColor: emoji.color) else { return nil }
+                frameRegistrations.append(frame.registration)
+                return ["key": .string(frame.key), "ink": frame.tint.map { .string(ChatTextSpans.loomColor($0)) } ?? .null]
+            }
+            let peer = context.myPeer
+            let value = LoomSuggestion.shortcut(item.shortcut, preview.text, spans, Int(item.totalCount)).record(id, avatar: peer.map { LoomPeerAvatars.name($0.id) })
+            guard case let .record(fields) = value else { return nil }
+            return Record(value: .record(fields.merging(LoomRecord(["emojiFrames": .record(LoomRecord(frames)), "liteEmoji": .bool(context.isLite(.emoji))]))),
+                          peer: peer, frameRegistrations: frameRegistrations)
         case let .sticker(row):
             guard !row.sizes.isEmpty else { return nil }
             let still = (context.isLite(.stickers) && !animatesInLiteMode) || reduceMotion
@@ -484,10 +490,10 @@ final class InputContextLoomRecordCache {
             if let channel = main as? TelegramChannel, case .broadcast = channel.info { peer = channel }
             else if main is TelegramChannel || main is TelegramGroup, context.peerId != author.id { color = Int(author.id.id._internalGetInt64Value()) }
             let text = message.restrictedText(context.contentSettings) ?? pullText(from: message).string as String
-            let detail = (text.isEmpty ? serviceMessageText(message, context: context).0 : text).previewPrefix(lines: 1)
+            let detail = ChatListPreviewText(text.isEmpty ? serviceMessageText(message, context: context).0 : text).previewPrefix(lines: 1).text
             suggestion = .message(peer?.displayTitle ?? "", detail, color, Int(message.timestamp), timeDifference, LoomDateSettings.value)
         }
         return Record(value: suggestion.record(id, avatar: peer.map { LoomPeerAvatars.name($0.id) }), peer: peer,
-                      emojis: emojis, widget: widget, frameRegistrations: frameRegistrations)
+                      widget: widget, frameRegistrations: frameRegistrations)
     }
 }

@@ -1,5 +1,5 @@
 import DocumentXPC
-import ImageDecodeXPC; import LoomCore
+import ImageDecodeXPC; import LoomApp
 import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
@@ -7,7 +7,6 @@ import FoundationNetworking
 import PlatformServices
 import SwiftSignalKit
 import TelegramContext
-import Strings
 
 private let faviconCache = MemoryCache<String, LoomPixelImage>(maximumCount: 256)
 

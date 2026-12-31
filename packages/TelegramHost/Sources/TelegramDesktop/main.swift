@@ -107,9 +107,8 @@ do {
     }
     #endif
     let program = try LoomHostProgram(TelegramStart.windowArguments(arguments, keptIn: folder), size: TelegramStart.size, identity: HostIdentity(id: StartIdentity.id, name: StartIdentity.name, program: Bundle.main.executablePath ?? CommandLine.arguments[0], earlierID: StartIdentity.earlierID, icon: Bundle.main.path(forResource: "Logo_64", ofType: "png")))
-    #if os(Windows)
-    WindowsTimeZone.repairCurrent()
-    #elseif os(Linux)
+    #if os(Linux)
+    LinuxPlatform.makeSharePreview = StartFilms.shareSurface
     LinuxPlatform.install(searchProvider: (busName: StartSearch.busName, objectPath: StartSearch.objectPath))
     LoomHostProgram.filmEncoders = StartServices.filmEncoders()
     #endif

@@ -1,7 +1,7 @@
 import ImageDecodeXPC
 import Foundation
 import PlatformServices
-import LoomUI; import LoomCore
+import LoomApp; import LoomUI; import LoomCore
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
@@ -12,12 +12,12 @@ func qrStudioTintKey(_ color: PlatformColor?) -> String {
 }
 
 private let qrStudioPhasedFrames = NSMapTable<NSString, QrStudioExportSticker>.strongToWeakObjects()
-private let qrStudioPhasedEpoch = LoomHostClock.now
+private let qrStudioPhasedEpoch = QrStudioClock.uptime
 
 private extension QrStudioExportSticker {
     func play(on layer: SimpleLayer, key: String, group: Int, epoch: Double, paused: Bool, first: Bool) {
         let plan = qrStudioMotion("frames", .int(frames.count), .double(period), .int(group), .int(qrStudioPhaseGroupCount),
-            .double(epoch), .double(LoomHostClock.now), .bool(paused), .bool(first))
+            .double(epoch), .double(QrStudioClock.uptime), .bool(paused), .bool(first))
         LoomHostedKeyframes.sequence(plan, frames: frames, on: layer, key: key)
     }
 }
@@ -149,11 +149,7 @@ final class QrStudioPlaneLayer: SimpleLayer {
             return
         }
         self.disposable?.dispose()
-        self.disposable = (Signal<QrStudioExportSticker?, NoError> { subscriber in
-            subscriber.putNext(qrStudioDecodeExportPlane(pixelSide: pixelSide))
-            subscriber.putCompletion()
-            return EmptyDisposable
-        } |> runOn(Queue.concurrentDefaultQueue()) |> deliverOnMainQueue).start(next: { [weak self] sticker in
+        self.disposable = (deferred { Signal<QrStudioExportSticker?, NoError>.single(qrStudioDecodeExportPlane(pixelSide: pixelSide)) } |> runOn(Queue.concurrentDefaultQueue()) |> deliverOnMainQueue).start(next: { [weak self] sticker in
             guard let self, let sticker, self.pixelSide == pixelSide else { return }
             qrStudioPlaneFrames.setObject(sticker, forKey: NSNumber(value: pixelSide))
             self.apply(sticker)
@@ -163,7 +159,7 @@ final class QrStudioPlaneLayer: SimpleLayer {
     private func apply(_ sticker: QrStudioExportSticker) {
         self.sticker = sticker
         qrStudioNoActions {
-            sticker.play(on: self, key: Self.animationKey, group: 0, epoch: LoomHostClock.now, paused: false, first: false)
+            sticker.play(on: self, key: Self.animationKey, group: 0, epoch: QrStudioClock.uptime, paused: false, first: false)
         }
     }
 }

@@ -10,9 +10,6 @@ public enum WindowsTaskbarFlash: Equatable {
 
 public protocol WindowsApplicationHost: DesktopApplicationHost {
     func run(_ application: WindowsApplication)
-    @discardableResult func setEnabled(_ enabled: Bool, for window: AnyObject) -> Bool
-    func focus(_ window: AnyObject)
-    func lastUsed(of windows: [AnyObject]) -> AnyObject?
     func activate(force: Bool) -> Bool
     func flashTaskbar(_ flash: WindowsTaskbarFlash)
 }
@@ -24,7 +21,7 @@ public final class WindowsApplication: DesktopApplication, PlatformApplication {
     private let displayAwake: WindowsDisplayAwake?
     private var attentionRequests = 0
 
-    public init(host: WindowsApplicationHost, center: NotificationCenter = .default, displayAwake: WindowsDisplayAwake? = .system) {
+    public init(host: WindowsApplicationHost, center: NotificationCenter = .default, displayAwake: WindowsDisplayAwake? = nil) {
         self.program = WindowsRestart.currentProgram()
         self.host = host
         self.displayAwake = displayAwake
@@ -33,36 +30,6 @@ public final class WindowsApplication: DesktopApplication, PlatformApplication {
 
     public override func runLoop() { host.run(self) }
     public func sessionWillEnd() { terminate() }
-
-    public override func modalSession(for window: AnyObject) -> (step: () -> Void, end: () -> Void) {
-        let wasDisabled = host.setEnabled(true, for: window)
-        host.focus(window)
-        var disabled: [AnyObject] = []
-        var wasInFront = host.windowState(window).isKey
-        let observation = host.observeWindow(window, events: [.focus]) { [host] _ in
-            let state = host.windowState(window)
-            if state.isOrderedIn { wasInFront = state.isKey }
-        }
-        return ({ [self] in
-            disabled += host.windows.filter { $0 !== window && host.setEnabled(false, for: $0) }
-            if let key = nativeKeyWindow, key !== window { host.focus(window) }
-        }, { [self] in
-            observation.cancel()
-            disabled.forEach { host.setEnabled(true, for: $0) }
-            if wasDisabled { host.setEnabled(false, for: window) }
-            let state = host.windowState(window)
-            let lostFocus = wasInFront && !state.isOrderedIn && nativeKeyWindow == nil
-            if !isTerminating, state.isKey || lostFocus { returnFocus(to: disabled) }
-        })
-    }
-
-    private func returnFocus(to windows: [AnyObject]) {
-        let visible = windows.filter {
-            let state = host.windowState($0)
-            return state.isOrderedIn && !state.isMinimized
-        }
-        if let window = host.lastUsed(of: visible) { host.focus(window) }
-    }
 
     public func activate(ignoringOtherApps: Bool) { bringToFront(force: ignoringOtherApps) }
     public func activateCooperatively() { bringToFront(force: false) }

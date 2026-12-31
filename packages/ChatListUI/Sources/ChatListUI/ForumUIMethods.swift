@@ -12,11 +12,7 @@ import HiddenChats
 
 
 public struct ForumUI {
-    public static func open(_ peerId: EnginePeer.Id, addition: Bool, context: any AccountContextProtocol, threadId: Int64? = nil, fullWidth: Bool = false, initialAction: ChatInitialAction? = nil, navigationStyle: ViewControllerStyle? = nil) {
-        open(peerId, addition: addition, context: context, threadId: threadId, fullWidth: fullWidth, initialAction: initialAction, analyticsContext: nil, navigationStyle: navigationStyle)
-    }
-
-    public static func open(_ peerId: EnginePeer.Id, addition: Bool, context: any AccountContextProtocol, threadId: Int64? = nil, fullWidth: Bool = false, initialAction: ChatInitialAction? = nil, analyticsContext: AnalyticsContext?, navigationStyle: ViewControllerStyle? = nil) {
+    public static func open(_ peerId: EnginePeer.Id, addition: Bool, context: any AccountContextProtocol, threadId: Int64? = nil, fullWidth: Bool = false, initialAction: ChatInitialAction? = nil, analyticsContext: AnalyticsContext? = nil, navigationStyle: ViewControllerStyle? = nil) {
         let origin = ForumNavigationOrigin(context: context, peerId: peerId, inherited: analyticsContext)
         let presentation = origin.context?.beginPresentation()
         defer { presentation?.end() }
@@ -69,11 +65,7 @@ public struct ForumUI {
             if context.layout == .single { context.bindings.rootNavigation().gotoEmpty(navigationStyle != ViewControllerStyle.none) }
         })
     }
-    public static func openTopic(_ threadId: Int64, peerId: EnginePeer.Id, context: any AccountContextProtocol, messageId: EngineMessage.Id? = nil, animated: Bool = false, addition: Bool = false, initialAction: ChatInitialAction? = nil, isMonoforum: Bool = false, navigationStyle: ViewControllerStyle? = nil) -> Signal<Bool, NoError> {
-        return openTopic(threadId, peerId: peerId, context: context, messageId: messageId, animated: animated, addition: addition, initialAction: initialAction, isMonoforum: isMonoforum, analyticsContext: nil, navigationStyle: navigationStyle)
-    }
-
-    public static func openTopic(_ threadId: Int64, peerId: EnginePeer.Id, context: any AccountContextProtocol, messageId: EngineMessage.Id? = nil, animated: Bool = false, addition: Bool = false, initialAction: ChatInitialAction? = nil, isMonoforum: Bool = false, analyticsContext: AnalyticsContext?, navigationStyle: ViewControllerStyle? = nil, cancelled: @escaping () -> Void = {}) -> Signal<Bool, NoError> {
+    public static func openTopic(_ threadId: Int64, peerId: EnginePeer.Id, context: any AccountContextProtocol, messageId: EngineMessage.Id? = nil, animated: Bool = false, addition: Bool = false, initialAction: ChatInitialAction? = nil, isMonoforum: Bool = false, analyticsContext: AnalyticsContext? = nil, navigationStyle: ViewControllerStyle? = nil, cancelled: @escaping () -> Void = {}) -> Signal<Bool, NoError> {
         let origin = ForumNavigationOrigin(context: context, peerId: peerId, inherited: analyticsContext)
         let presentation = origin.context?.beginPresentation()
         defer { presentation?.end() }
@@ -86,15 +78,8 @@ public struct ForumUI {
         }
         
         let threadMessageId = makeThreadIdMessageId(peerId: peerId, threadId: threadId)
-        let signal: Signal<ThreadInfo?, FetchChannelReplyThreadMessageError>
-        
-        if isMonoforum {
-            signal = .single(nil)
-        } else {
-            signal = fetchAndPreloadReplyThreadInfo(context: context, subject: .groupMessage(threadMessageId), preload: false) |> map(Optional.init)
-            |> deliverOnMainQueue
-            
-        }
+        let signal: Signal<ThreadInfo?, FetchChannelReplyThreadMessageError> = isMonoforum ? .single(nil)
+            : fetchAndPreloadReplyThreadInfo(context: context, messageId: threadMessageId, preload: false) |> map(Optional.init) |> deliverOnMainQueue
         
         _ = context.engine.peers.updateForumViewAsMessages(peerId: peerId, value: false).start()
         
@@ -134,12 +119,11 @@ public struct ForumUI {
             return controller.ready.get()
         }
         
-        let threadMessage = ChatReplyThreadMessage(peerId: context.peerId, threadId: threadId, channelMessageId: nil, isChannelPost: false, isForumPost: false, isMonoforumPost: false, maxMessage: nil, maxReadIncomingMessageId: nil, maxReadOutgoingMessageId: nil, unreadCount: 0, initialFilledHoles: IndexSet(), initialAnchor: .automatic, isNotAvailable: false)
         let threadMessageId = makeThreadIdMessageId(peerId: context.peerId, threadId: threadId)
         
         let ready: Promise<Bool> = Promise()
         
-        context.openChat(.thread(threadMessage), mode: .thread(mode: .savedMessages(origin: threadMessageId)), focus: .init(messageId: messageId), additional: addition, style: navigationStyle ?? (animated ? .push : nil)) { controller in
+        context.openChat(.makeSaved(context.peerId, threadId: threadId), mode: .thread(mode: .savedMessages(origin: threadMessageId)), focus: .init(messageId: messageId), additional: addition, style: navigationStyle ?? (animated ? .push : nil)) { controller in
             ready.set(controller.ready.get())
         }
         

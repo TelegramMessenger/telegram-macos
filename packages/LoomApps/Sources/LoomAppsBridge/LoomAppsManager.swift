@@ -1,6 +1,6 @@
 import Foundation
 import LoomAppsCore
-import LoomCore
+import LoomApp
 
 public final class LoomAppsManager {
     public static let helperName = "Telegram Apps"

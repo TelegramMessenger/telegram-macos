@@ -2,7 +2,7 @@ import PlatformServices
 import ChatCore
 import ChatHistoryModel
 import Foundation; import InputDataUI; import InputTextView
-import LoomCore
+import LoomApp
 import LoomTelegram
 import TelegramContext
 import TelegramCore
@@ -141,7 +141,7 @@ final class ChatCompactLocationItem: ChatCompactStickerLocationRow, ChatReaction
             let forwardWidth = headerForward.map { $0.text.layoutSize.width + ($0.source.psa ? ChatCompactForward.psaInset : 0) } ?? 0
             geometry = ChatCompactStickerGeometry(self, width: width, size: size, inset: layout.bubbleInset, block: available,
                 author: authorHeaderHeight + forwardHeight + visibilityBadgeInset, reactions: reactionsLayout,
-                details: ["map": true, "full": .bool(fullFilled), "venue": .bool(parameters.isVenue), "corner": .double(cornerInset),
+                details: ["map": true, "full": .bool(fullFilled), "venue": ChatHistoryStatus.size(parameters.venueText.map { CGSize(width: ($0.drawnOrigins.last?.x ?? 0) + ($0.lines.last?.frame.width ?? 0), height: $0.layoutSize.height) }), "corner": .double(cornerInset),
                           "name": .double(Double(mediaHeader?.nameWidth ?? 0)), "forward": .double(forwardWidth), "live": .bool(live != nil),
                           "title": ChatHistoryStatus.size(live?.title.size), "updated": ChatHistoryStatus.size(live?.updated.size),
                           "timer": .double(ChatLoomVisualBubble.liveTimerSize)])

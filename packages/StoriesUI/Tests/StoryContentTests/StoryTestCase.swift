@@ -1,7 +1,7 @@
 import AccountTestSupport
 import Foundation
 import LoomCompiler
-import LoomCore
+import LoomApp
 import NetworkPrimitives
 import SwiftSignalKit
 import TelegramCore
@@ -20,7 +20,7 @@ func author(_ id: Int64, username: String? = nil) -> EnginePeer {
 
 func story(id: Int32 = 1, timestamp: Int32 = 0, isPublic: Bool = true, protected: Bool = false, username: String? = "storyowner", isMy: Bool = false) -> StoryContentItem {
     let media = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: Int64(id)), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
-    let item = EngineStoryItem(id: id, timestamp: timestamp, expirationTimestamp: Int32.max, media: EngineMedia(media), alternativeMediaList: [], mediaAreas: [], text: "", entities: [], views: nil, privacy: nil, isPinned: false, isExpired: false, isPublic: isPublic, isPending: false, isCloseFriends: !isPublic, isContacts: false, isSelectedContacts: false, isForwardingDisabled: protected, isEdited: false, isMy: isMy, myReaction: nil, forwardInfo: nil, music: nil, author: nil, folderIds: [])
+    let item = EngineStoryItem(id: id, timestamp: timestamp, expirationTimestamp: Int32.max, media: EngineMedia(media), alternativeMediaList: [], mediaAreas: [], text: "", entities: [], views: nil, privacy: nil, isPinned: false, isExpired: false, isPublic: isPublic, isPending: false, isCloseFriends: !isPublic, isContacts: false, isSelectedContacts: false, isForwardingDisabled: protected, isEdited: false, isMy: isMy, myReaction: nil, paid: nil, myPaidReactionCount: 0, myPaidReactionPrivacy: nil, forwardInfo: nil, music: nil, author: nil, folderIds: [])
     return StoryContentItem(position: nil, dayCounters: nil, peer: author(100, username: username), storyItem: item, itemPeer: nil)
 }
 

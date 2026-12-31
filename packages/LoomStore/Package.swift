@@ -22,26 +22,25 @@ let package = Package(
             name: "LoomStore",
             dependencies: [
                 .product(name: "ContentDigest", package: "BoundedInflate"),
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"),
                 .product(name: "LoomAssetClient", package: "Loom"),
                 .product(name: "LoomAssetWire", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
-            ],
-            path: "Sources/LoomStore"),
+            ]),
         .testTarget(
             name: "LoomStoreTests",
             dependencies: [
                 "LoomStore",
+                .product(name: "LoomApp", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomCompiler", package: "Loom"),
-            ],
-            path: "Tests/LoomStoreTests"),
+            ]),
         .target(
             name: "LoomUpdates",
             dependencies: [
                 .product(name: "PlatformServices", package: "PlatformServices"),
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"),
                 .product(name: "ContentDigest", package: "BoundedInflate"),
                 .product(name: "TelegramRust", package: "TelegramRust"),
             ],

@@ -80,7 +80,7 @@ func mediaTarget(anchors, rows, lineHeight) {
     let matches = filter(rows, row => grid ? any(row.items, item => available[item.id] != nil) : available[row.id] != nil)
     let chosen = first(anchors, anchor => any(matches, row => grid ? any(row.items, item => item.id == anchor.id) : row.id == anchor.id))
     let line = grid ? first(matches, row => any(row.items, item => item.id == chosen.id)) : chosen
-    return chosen == nil ? nil : ["id": line.id, "offset": min(-chosen.y, (lineHeight ?? chosen.height) - chosen.top - 1)]
+    return chosen == nil ? nil : ["id": line.id, "offset": min(chosen.top - chosen.y, (lineHeight ?? chosen.height) - 1)]
 }
 
 func mediaWindow(previous, query, loading, viewport, rows, lineHeight) {

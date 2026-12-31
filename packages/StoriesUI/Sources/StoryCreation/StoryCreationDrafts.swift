@@ -1,6 +1,6 @@
 import Foundation
 import InputView
-import LoomCore
+import LoomApp
 
 package struct StoryCreationDrafts {
     package struct Adjustments: Codable {

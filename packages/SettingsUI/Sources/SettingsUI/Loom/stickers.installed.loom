@@ -122,7 +122,7 @@ SettingsPage(sections: [
             }.onTap { ui.menu("suggestPicked", suggestMenu()) }
         } else if r.kind == "loop" {
             IconRow(id: "loopAnimatedStickers", icon: "icon.installedStickersLoop", title: l10n("InstalledStickers.LoopAnimated")) {
-                RowSwitch(on: data.loop == true)
+                RowSwitch(on: data.loop == true).accessibility(l10n("InstalledStickers.LoopAnimated"), role: "switch", value: data.loop == true).id("loopAnimatedStickers.switch")
             }.onTap { stickers.setLoop(!(data.loop == true)) }
         } else if r.kind == "trending" {
             IconRow(id: "trending", icon: "icon.installedStickersTrending", title: l10n("InstalledStickers.Tranding")) {
@@ -155,7 +155,7 @@ SettingsPage(sections: [
             }.onTap { if quickMedia() != "" { app.pickQuickReaction("quickReactionIcon") } }
         } else {
             IconRow(id: "dynamicPackOrder", icon: "icon.installedStickersDynamicOrder", title: l10n("InstalledStickers.DynamicPackOrder")) {
-                RowSwitch(on: data.dynamicOrder == true)
+                RowSwitch(on: data.dynamicOrder == true).accessibility(l10n("InstalledStickers.DynamicPackOrder"), role: "switch", value: data.dynamicOrder == true).id("dynamicPackOrder.switch")
             }.onTap { stickers.toggleDynamicOrder() }
         }
     }

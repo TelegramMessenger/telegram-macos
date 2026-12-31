@@ -1,6 +1,6 @@
 # Voice speed and gain
 
-This crate ports the PCM processor from Windows for step 1 of [#4627](https://github.com/TelegramMessenger/telegram-macos/issues/4627). Windows and Linux playback can share it when they switch to the Rust bridge.
+This crate ported the PCM processor from Windows for step 1 of [#4627](https://github.com/TelegramMessenger/telegram-macos/issues/4627). The player's sound output of Windows uses it through `rust/windows-sound`.
 
 ## Streaming
 
@@ -9,21 +9,13 @@ This crate ports the PCM processor from Windows for step 1 of [#4627](https://gi
 - `render` returns the numbers of bytes consumed and produced. With short input it renders as many whole frames as it can and clears the remainder of the output. A grain waits for all its input. A caller with a queue retains input after `taken` and sends only the first `made` bytes. It can ask for a new input length if speed or output demand changes.
 - `reset` discards pending samples and overlap state. Unity playback drains pending samples before passing through source PCM. `apply_gain` also works on a PCM buffer on its own.
 
-## Swift comparison
+## Tests
 
-The comparison builds the repository's `WindowsPCMProcessor.swift` in Release and feeds both implementations the same scripts. It checks PCM, padding and how many bytes the Swift source was asked to provide for each call. The scripts include mono and stereo, short and odd lengths, speed and gain changes, resets, and invalid floating-point controls. Cargo tests also check the pitch, gain, playback rate and streaming behaviors without Swift installed.
+`tests/swift.txt` holds what the removed Swift processor of Windows answered for a set of scripts. `tests/swift.rs` checks the crate against it, and `tests/rules.rs` checks pitch, gain, playback rate and streaming.
 
 ```sh
 cargo test --locked -p telegram-sound-speed
-python sound-speed/compare.py --count 4000
-python sound-speed/compare.py --seed 4637 --count 1024 --record sound-speed/tests/swift.txt
-python sound-speed/compare.py --time --sample-rate 44100
-python sound-speed/compare.py --time --sample-rate 48000
 ```
-
-Run these commands from `rust/`. The recorded file contains a fingerprint of each input script and its Swift answer, plus the first four answers in full. `compare.py` builds in a temporary directory. Use `--folder` to retain the executables, input and answer files.
-
-The benchmark alternates implementations and uses ten minutes of synthetic speech-like PCM, in 20 ms stereo buffers. The total is the median of summed call durations. The longest call is the largest raw duration observed and includes scheduler interruptions. Rust includes `input_len` and `render`. Swift includes `render` and its read from the PCM source. The audio fingerprint is checked on every run.
 
 ## Signal processing
 

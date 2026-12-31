@@ -191,6 +191,9 @@ test "a prewarmed home builds the pages, the tabs and the search field in later 
     expect(element("pager").exists)
     expect(element("tabs").exists)
     expect(element("search").exists)
+    handle("warm", args: [2])
+    expect(state("deferred") == 0)
+    expect(element("tabs").exists && element("search").exists)
 }
 
 test "a snapped reading and a tab pick place the pill without animation" {
@@ -567,7 +570,7 @@ test "sidebar search keeps retry and regular News keeps the illustrated empty st
 
 test "Added centers the sidebar illustration one third down the empty band" {
     set(standalone: true, width: 328, height: 480, headerHeight: 102, deferred: 0, page: 1, pos: 1, chrome1: ["top": 102, "bottom": 0],
-        rows1: [["key": 1, "kind": "empty", "height": 220, "textHeight": 18, "message": ["text": "Empty", "minimum": 220, "inset": 10, "illustration": "lottie:duck_empty:once:plain"]]])
+        rows1: [["key": 1, "kind": "empty", "height": 220, "textHeight": 18, "message": ["text": "Empty", "minimum": 220, "inset": 10, "illustration": "frames:app.duck_empty:once"]]])
     expect(element("news_row_1").frame.height == 220)
     expect(element("news_empty_animation").frame.y - element("news_row_1").frame.y == 43)
     expect(element("news_row_text_1").frame.y - element("news_row_1").frame.y == 163)

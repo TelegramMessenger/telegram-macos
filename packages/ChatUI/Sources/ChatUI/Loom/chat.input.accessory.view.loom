@@ -108,10 +108,25 @@ func accessoryProgress(value) = value == nil || value == "" ? nil
     : value == "loading" ? ["kind": "loading", "color": "text", "value": 0]
     : ["kind": "radial", "color": "accent", "value": value]
 
-component ChatInputAccessoryPart(key, st) {
+func accessoryProgressDismissName() = l10n("VoiceOver.DiscardPreparedContent")
+
+func accessoryEmojiSpan(span, frames, still) {
+    let frame = span.emoji == nil ? nil : frames[span.emoji]
+    return frame.key == nil ? span : [...span, "emoji": "frames:" + frame.key + (still ? ":still" : ":loop") + ":rate=30:tint",
+        "color": frame.ink ?? (span.color == "#00000000" ? "text" : span.color)]
+}
+
+func accessoryPreviewContent(acc, right, reduced) {
+    let content = accessoryContent(acc.content, right)
+    let still = acc.liteEmoji || reduced
+    return [...content, "header": map(content.header ?? [], s => accessoryEmojiSpan(s, acc.emojiFrames, still)),
+        "message": map(content.message ?? [], s => accessoryEmojiSpan(s, acc.emojiFrames, still))]
+}
+
+component ChatInputAccessoryPart(key, st, reduced = false) {
     let idp = key == "" ? "" : key + "."
     let size = imageSize("icon.chatHeaderDismiss") ?? [20, 20]
-    let acc = [...st.acc, "thumbX": 18, "thumbY": 4, "content": st.acc.content == "" ? "" : accessoryContent(st.acc.content, st.acc.width - size[0] - 12), "progress": accessoryProgress(st.acc.progress)]
+    let acc = [...st.acc, "thumbX": 18, "thumbY": 4, "content": st.acc.content == "" ? "" : accessoryPreviewContent(st.acc, st.acc.width - size[0] - 12, reduced), "progress": accessoryProgress(st.acc.progress)]
     let left = acc.bar ? (acc.menu.kind == "reply" && acc.menu.another ? 49 : 0) : 10
     ZStack(alignment: .topLeading) {
         if !acc.bar && acc.content.main != nil { ComposerPreviewStripe(m: acc.content) }
@@ -153,6 +168,7 @@ component ChatInputAccessoryPart(key, st) {
         }
         if acc.progress {
             ComposerAccessoryProgress(p: acc.progress, idp: idp)
+                .accessibility(accessoryProgressDismissName(), role: "button")
                 .onTap { emit("partDismiss", key) }
                 .id(idp + "progress")
         }

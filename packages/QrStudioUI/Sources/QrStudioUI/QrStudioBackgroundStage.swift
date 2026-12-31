@@ -1,6 +1,29 @@
 import Foundation
-import LoomCore
 import PlatformServices
+import TelegramCore
+
+enum QrStudioBackdrop: Equatable {
+    case color(QrStudioPalette)
+    case emoji([TelegramMediaFile], palette: QrStudioPalette)
+    case gift(QrStudioGift)
+
+    var key: String {
+        switch self {
+        case let .color(palette): return "color-\(palette.name)"
+        case let .emoji(_, palette): return "emoji-\(palette.name)"
+        case let .gift(gift): return "gift-\(gift.id)"
+        }
+    }
+
+    var signature: String {
+        if case let .emoji(files, palette) = self {
+            return "emoji-\(palette.name)-" + files.map { "\($0.fileId.id)" }.joined(separator: ",")
+        }
+        return self.key
+    }
+
+    static func ==(lhs: QrStudioBackdrop, rhs: QrStudioBackdrop) -> Bool { lhs.signature == rhs.signature }
+}
 
 let qrStudioRevealDiscImage = qrStudioInkImage("qr.reveal-disc", state: [:], size: CGSize(width: 128, height: 128))
 
@@ -15,6 +38,7 @@ final class QrStudioBackgroundStage {
     private var currentBackdrop: QrStudioBackdrop?
     private(set) var activeReveals = 0
     private var isVisible = true
+    private var size = CGSize.zero
 
     var isRevealing: Bool { self.activeReveals > 0 }
     var wantsFullFrameRate: Bool { self.stack.layers.last?.item.wantsFullFrameRate ?? false }
@@ -24,6 +48,7 @@ final class QrStudioBackgroundStage {
     }
 
     func update(backdrop: QrStudioBackdrop, size: CGSize, revealCenter: CGPoint, animated: Bool) {
+        self.size = size
         let compositor = self.compositor()
         let frame = CGRect(origin: CGPoint(x: 0, y: 0), size: size)
         compositor.batch(animated: false) {
@@ -56,13 +81,14 @@ final class QrStudioBackgroundStage {
             self.revealCompleted(id: id)
             return
         }
-        let reveal = QrStudioAppearanceReveal(center: revealCenter, size: size, startTime: LoomTraceClock.uptime())
+        let reveal = QrStudioAppearanceReveal(center: revealCenter, size: size, startTime: QrStudioClock.uptime)
         content.beginReveal(at: QrStudioClock.now)
         self.runReveal(on: content, id: id, reveal: reveal, using: compositor)
     }
 
-    func tick(time: Double, pan: QrStudioPan, drift: QrStudioDrift, tilt: SIMD2<Double>) {
-        for entry in self.stack.layers { entry.item.tick(time: time, pan: pan, drift: drift, tilt: tilt) }
+    func tick(time: Double, page: QrStudioPage) {
+        page.frame(at: time, in: self.size)
+        for entry in self.stack.layers { entry.item.tick(time: time, page: page) }
     }
 
     func forEachContent(_ f: (QrStudioBackgroundContent) -> Void) {

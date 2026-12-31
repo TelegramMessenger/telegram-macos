@@ -1,7 +1,7 @@
 import Foundation
 import ImageDecodeXPC
 import Strings
-import LoomCore; import LoomUI; import PlatformServices; import Colors; import FoundationUtils
+import LoomApp; import LoomCore; import LoomUI; import PlatformServices; import Colors; import FoundationUtils
 import TelegramCore
 import InAppSettings
 import SwiftSignalKit
@@ -15,7 +15,7 @@ public var presentationThemeSignal: Signal<PresentationTheme, NoError> { present
 func defaultPresentationImage(_ image: LoomImage?) -> LoomImage {
     image ?? LoomImage(LoomImage(size: CGSize(width: 1, height: 1)).precomposed(scale: 1))
 }
-private let defaultPresentation = PresentationTheme(colors: whitePalette, search: SearchTheme(.grayBackground, nil, { localizedString("SearchField.Search") }, .text, .grayText), inputTheme: .init(quote: .init(foreground: .init(main: PlatformColor.accent), icon: TelegramThemeHooks.platformImage(defaultPresentationImage(LoomImageNames.named("Icon_Quote"))), collapse: TelegramThemeHooks.platformImage(defaultPresentationImage(LoomImageNames.named("Icon_Quote_Collapse"))), expand: TelegramThemeHooks.platformImage(defaultPresentationImage(LoomImageNames.named("Icon_Quote_Expand")))), indicatorColor: PlatformColor.accent, backgroundColor: PlatformColor.grayBackground, selectingColor: PlatformColor.selectText, textColor: PlatformColor.text, accentColor: PlatformColor.accent, grayTextColor: PlatformColor.grayText, fontSize: 13))
+private let defaultPresentation = PresentationTheme(colors: whitePalette, inputTheme: .init(quote: .init(foreground: .init(main: PlatformColor.accent), icon: TelegramThemeHooks.platformImage(defaultPresentationImage(LoomImageNames.named("Icon_Quote"))), collapse: TelegramThemeHooks.platformImage(defaultPresentationImage(LoomImageNames.named("Icon_Quote_Collapse"))), expand: TelegramThemeHooks.platformImage(defaultPresentationImage(LoomImageNames.named("Icon_Quote_Expand")))), indicatorColor: PlatformColor.accent, backgroundColor: PlatformColor.grayBackground, selectingColor: PlatformColor.selectText, textColor: PlatformColor.text, accentColor: PlatformColor.accent, grayTextColor: PlatformColor.grayText, fontSize: 13))
 public var presentation: PresentationTheme { _presentationTheme.with { $0 } }
 public func updateTheme(_ theme: PresentationTheme) {
     assert(Thread.isMainThread)
@@ -27,20 +27,13 @@ public func updateTheme(_ theme: PresentationTheme) {
     LoomAppearance.listBackgroundColor = { presentation.colors.listBackground.cgColor }
     presentationThemeUpdates.putNext(theme)
 }
-public extension SearchTheme {
-    func image(_ name: TelegramThemeImage, scale: CGFloat = System.backingScale) -> LoomPixelImage {
-        guard let iconColor else { return defaultPresentationImage(LoomImageNames.named(name.rawValue)).precomposed(scale: scale) }
-        return themeImage(name).precomposed(iconColor.cgColor, scale: scale)
-    }
-}
 open class PresentationTheme: ValueEquatable {
     public let colors: ColorPalette
-    public let search: SearchTheme
     public let inputTheme: InputViewTheme
     public let contentFilter: ContentFilter
     public let fonts: LoomFontFamily
-    public init(colors: ColorPalette, search: SearchTheme, inputTheme: InputViewTheme, contentFilter: ContentFilter = .none, fonts: LoomFontFamily = .system) {
-        self.colors = colors; self.search = search; self.inputTheme = inputTheme; self.contentFilter = contentFilter; self.fonts = fonts
+    public init(colors: ColorPalette, inputTheme: InputViewTheme, contentFilter: ContentFilter = .none, fonts: LoomFontFamily = .system) {
+        self.colors = colors; self.inputTheme = inputTheme; self.contentFilter = contentFilter; self.fonts = fonts
     }
     public static var current: PresentationTheme { presentation }
     public var hostTextContentFilter: LoomHostTextContentFilter? { contentFilter.isIdentity ? nil : .init(id: contentFilter, applyBGRA: contentFilter.applyBGRA) }
@@ -466,7 +459,7 @@ open class TelegramPresentationTheme : PresentationTheme {
         backgroundModeLock.unlock()
         return computed
     }
-    public init(colors: ColorPalette, cloudTheme: TelegramTheme?, search: SearchTheme, chatList: TelegramChatListTheme, tabBar: TelegramTabBarTheme, icons: TelegramIconsTheme, bubbled: Bool, fontSize: CGFloat, wallpaper: ThemeWallpaper, generated: Bool = false, emoticonThemes: [(ChatTheme, TelegramPresentationTheme)] = [], backgroundSize: NSSize = NSMakeSize(1040, 1580), liquidGlass: Bool = Platform.current.glass.available, liteMode: LiteMode = LiteMode.current().mode, scaleFactor: CGFloat = System.backingScale, contentFilter: ContentFilter = .none, fonts: LoomFontFamily = .system) {
+    public init(colors: ColorPalette, cloudTheme: TelegramTheme?, chatList: TelegramChatListTheme, tabBar: TelegramTabBarTheme, icons: TelegramIconsTheme, bubbled: Bool, fontSize: CGFloat, wallpaper: ThemeWallpaper, generated: Bool = false, emoticonThemes: [(ChatTheme, TelegramPresentationTheme)] = [], backgroundSize: NSSize = NSMakeSize(1040, 1580), liquidGlass: Bool = Platform.current.glass.available, liteMode: LiteMode = LiteMode.current().mode, scaleFactor: CGFloat = System.backingScale, contentFilter: ContentFilter = .none, fonts: LoomFontFamily = .system) {
         self.chatList = chatList
         #if !SHARE
             self.chat = TelegramChatColors(colors, bubbled)
@@ -484,7 +477,7 @@ open class TelegramPresentationTheme : PresentationTheme {
         self.scaleFactor = scaleFactor
         let inputSelectingColor = colors.parent.isMonochrome ? colors.selectText
             : colors.isDark ? colors.accentSelect : colors.accentSelect.withAlphaComponent(0.65)
-        super.init(colors: colors, search: search, inputTheme: .init(quote: .init(foreground: .init(main: colors.accent), icon: TelegramThemeHooks.platformImage(themeImage(.iconQuote)), collapse: TelegramThemeHooks.platformImage(themeImage(.iconQuoteCollapse)), expand: TelegramThemeHooks.platformImage(themeImage(.iconQuoteExpand))), indicatorColor: colors.accent, backgroundColor: colors.background, selectingColor: inputSelectingColor, textColor: colors.text, accentColor: colors.accent, grayTextColor: colors.grayText, fontSize: fontSize), contentFilter: contentFilter, fonts: fonts)
+        super.init(colors: colors, inputTheme: .init(quote: .init(foreground: .init(main: colors.accent), icon: TelegramThemeHooks.platformImage(themeImage(.iconQuote)), collapse: TelegramThemeHooks.platformImage(themeImage(.iconQuoteCollapse)), expand: TelegramThemeHooks.platformImage(themeImage(.iconQuoteExpand))), indicatorColor: colors.accent, backgroundColor: colors.background, selectingColor: inputSelectingColor, textColor: colors.text, accentColor: colors.accent, grayTextColor: colors.grayText, fontSize: fontSize), contentFilter: contentFilter, fonts: fonts)
         if !Thread.isMainThread && generated {
             _ = self.backgroundMode
         }
@@ -537,7 +530,7 @@ open class TelegramPresentationTheme : PresentationTheme {
         let chatMode = bubbled ?? self.bubbled
         let icons = replaced ?? (colors != nil || bubbled != nil ? generateIcons(from: palette) : self.icons)
         let result = TelegramPresentationTheme(
-            colors: palette, cloudTheme: cloudTheme, search: search, chatList: chatList, tabBar: tabBar,
+            colors: palette, cloudTheme: cloudTheme, chatList: chatList, tabBar: tabBar,
             icons: icons, bubbled: chatMode, fontSize: fontSize ?? self.fontSize,
             wallpaper: wallpaper ?? self.wallpaper, emoticonThemes: emoticonThemes ?? self.emoticonThemes,
             backgroundSize: backgroundSize ?? self.backgroundSize,

@@ -7,8 +7,7 @@ import TelegramCore
 import TelegramTheme
 import TelegramContext
 import InputDataUI
-import LoomCore
-import LoomUI
+import LoomApp
 import TelegramUtils
 
 func sizeLimitBytes(_ mb: Int32) -> Int64 { mb == -1 ? .max : Int64(mb) * 1024 * 1024 }
@@ -157,12 +156,12 @@ public func showExportBanner(in context: any AccountContextProtocol) {
     }
     session.banners.add((session.changes |> deliverOnMainQueue).start(next: { [weak navigation, weak screen, weak session] in
         guard let session else { return }
-        if session.hidesBanner { navigation?.hideHeader(.additional) }
+        if session.hidesBanner { navigation?.hideBar(.additional, animated: true) }
         screen?.view.set("data", session.state.value())
     }))
     let height = screen.view.measurePage(in: CGSize(width: navigation.view.bounds.width, height: .infinity)).height
-    navigation.headerOwners[.additional] = screen
-    navigation.showHeader(.additional, view: screen.view, height: height)
+    navigation[bar: .additional] = screen
+    navigation.showBar(.additional, screen, height: height, realHeight: nil)
 }
 
 // MARK: - Start / banner presentation

@@ -1,9 +1,8 @@
 import Foundation
-import LoomCore
+import LoomApp
 import SwiftSignalKit
 import TelegramCore
 import ImageDecodeXPC
-import LoomUI
 
 public final class LoomDockIcons {
     public static let prefix = "appearance.dock:"
@@ -73,15 +72,13 @@ public final class LoomDockIcons {
             return nil
         }
         var cancelled = false
-        let disposable = (Signal<LoomPixelImage?, NoError> { subscriber in
+        let disposable = (deferred { () -> Signal<LoomPixelImage?, NoError> in
             let data = EngineMediaBoxContent.read(path: path)
             let pixels = Int(ceil(60 * max(scale, 1)))
             let image = data.flatMap { data in
                 isolatedIcnsRaster(data, identity: isolatedFileIdentity(URL(fileURLWithPath: path), count: data.count), pixels: pixels)?.cgImage
             }
-            subscriber.putNext(image)
-            subscriber.putCompletion()
-            return EmptyDisposable
+            return .single(image)
         } |> runOn(Queue(queue: ImageDecodeClient.synchronousQueue)) |> deliverOnMainQueue).start(next: { [weak self] image in
             guard !cancelled else { return }
             if let image { self?.images[id] = image }

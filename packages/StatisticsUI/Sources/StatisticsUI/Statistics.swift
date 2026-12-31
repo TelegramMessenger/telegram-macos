@@ -1,6 +1,6 @@
 import ChatModeTypes
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import PeerDisplayName
 import SwiftSignalKit

@@ -89,7 +89,7 @@ def _prelogin_error(name, remote):
 
 def used_before_login(name):
     swift_pattern = re.compile(r'\.' + re.escape(name) + r'\s*[,.)]')
-    loom_pattern = re.compile(r'"lottie:' + re.escape(name) + r'(?::[^"\r\n]*)?"')
+    loom_pattern = re.compile(r'"(?:lottie:(?:app\.)?|frames:app\.)' + re.escape(name) + r'(?:[:\[][^"\r\n]*)?"')
     for package in NEVER_REMOTE_PACKAGES:
         for dirpath, dirnames, filenames in os.walk(os.path.join(ROOT, package)):
             dirnames[:] = [d for d in dirnames if d not in ('.build', 'Tests')]

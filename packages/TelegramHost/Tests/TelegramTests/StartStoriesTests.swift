@@ -1,36 +1,25 @@
 import Foundation
-import LoomCore
+import LoomApp
 import TelegramUtils
 import XCTest
 
-final class StartStoriesTests: XCTestCase {
-    private var folder = URL(fileURLWithPath: "/")
-
+final class StartStoriesTests: FolderTestCase {
     override func setUpWithError() throws {
-        folder = try newFolder()
+        try super.setUpWithError()
         let picture = try XCTUnwrap(compressImageToJPEG(LoomPixelImage(width: 64, height: 36, bytesPerRow: 256, pixels: .init(repeating: 200, count: 256 * 36))!, quality: 0.9))
         for name in ["photo.jpg", "photo.png"] { try picture.write(to: folder.appendingPathComponent(name)) }
     }
 
-    private func run(_ arguments: [String]) throws -> (status: Int32, texts: Set<String>, log: String) {
-        let tree = folder.appendingPathComponent("tree.json"), files = ["--shot", folder.appendingPathComponent("shot.png").path, "--tree", tree.path]
-        let process = telegram(["--root", folder.appendingPathComponent("root").path, "--day", "--size", "900x700", "--sample", folder.path, "--wait", "9"] + arguments + files, home: folder, ["TG_OFFLINE_SEED_STORIES": "1"])
-        try? FileManager.default.removeItem(at: tree)
-        let log = try finish(process)
-        let elements = (try? JSONSerialization.jsonObject(with: Data(contentsOf: tree)) as? [[String: Any]]) ?? []
-        return (process.terminationStatus, Set(elements.compactMap { $0["text"] as? String }), log)
-    }
-
-    private func texts(_ arguments: [String]) throws -> Set<String> {
-        let result = try run(arguments)
+    private func texts(_ arguments: [String] = []) throws -> Set<String> {
+        let result = try run(["--day", "--size", "900x700", "--sample", folder.path, "--wait", "9"] + arguments, environment: ["TG_OFFLINE_SEED_STORIES": "1"])
         XCTAssertEqual(result.status, 0, result.log)
-        return result.texts
+        return texts(result.elements)
     }
 
     private let anna = ["--story", "7770100", "--wait", "6"]
 
     func testTheChatListShowsThePeopleWithStoriesAndNoViewer() throws {
-        let page = try texts([])
+        let page = try texts()
         XCTAssertTrue(page.contains { $0.hasPrefix("Anna") } && page.contains { $0.hasPrefix("Boris") }, "\(page)")
         XCTAssertFalse(page.contains("A story from the lab"), "the viewer is not open before somebody asks for it")
     }

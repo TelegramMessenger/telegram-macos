@@ -21,7 +21,7 @@ import LocalAnimations
 import Localization
 @testable import LockdownDialogs
 import LoomCompiler
-import LoomCore
+import LoomApp; import LoomCore
 import LoomTelegramAPI
 import LoomUI
 import LottiePlayer
@@ -48,6 +48,7 @@ final class PageWiringTests: WiringTestCase {
     override func setUp() {
         super.setUp()
         AppHooks.install { nil }
+        AppData.install(libraries, backend: AppData.backend { nil })
     }
 
     private func load(_ screen: (any LoomPresentable)?, _ size: CGSize = CGSize(width: 380, height: 520)) throws -> LoomScreenController {
@@ -117,8 +118,7 @@ final class PageWiringTests: WiringTestCase {
         backend.perform(try XCTUnwrap(LoomActionRequest(.setArchiveField, ["keepArchivedUnmuted", false])), LoomCall(trust: .app) { _, _ in })
         backend.privacyChanges.edit("presence") { $0.hideReadTime = true }
         waitUntil("Both are shown, and the server is asked") { sending == ["keepArchivedUnmuted", "presence"] && archive?["keepArchivedUnmuted"] == false && server.requestCount > 30 }
-        answerPrivacy(server, [], messages: 0b1100011)
-        waitUntil("One request has both and what another device changed") { server.pending.with { $0.map(\.payload) } == [globalSettings(0b1101001)] }
+        answerPrivacy(server, [], messages: 0b1100011, sends: ("One request has both and what another device changed", [globalSettings(0b1101001)]))
         answerPrivacy(server, [], messages: 0b1101001)
         waitUntil("The server has both") { sending == [] }
     }
@@ -127,7 +127,7 @@ final class PageWiringTests: WiringTestCase {
 
     private func globalSettings(_ flags: Int32) -> Data { Api.functions.account.setGlobalPrivacySettings(settings: globalPrivacy(flags)).1.makeData() }
 
-    private func answerPrivacy(_ server: PendingPageServer, _ rules: [Api.PrivacyRule], messages flags: Int32 = 0, after step: String? = nil, file: StaticString = #filePath, line: UInt = #line) {
+    private func answerPrivacy(_ server: PendingPageServer, _ rules: [Api.PrivacyRule], messages flags: Int32 = 0, after step: String? = nil, sends: (step: String, requests: [Data])? = nil, file: StaticString = #filePath, line: UInt = #line) {
         if let step { waitUntil(step, file: file, line: line) { server.requestCount > 15 } }
         let users = [72, 73].map { id in Api.User.user(.init(flags: 3, flags2: 0, id: id, accessHash: 1, firstName: "Ada", lastName: nil, username: nil, phone: nil, photo: nil, status: nil, botInfoVersion: nil, restrictionReason: nil,
             botInlinePlaceholder: nil, langCode: nil, emojiStatus: nil, usernames: nil, storiesMaxId: nil, color: nil, profileColor: nil, botActiveUsers: nil, botVerificationIcon: nil, sendPaidMessagesStars: nil, linkedCommunityId: nil)) }
@@ -138,6 +138,7 @@ final class PageWiringTests: WiringTestCase {
                 : [Api.account.PrivacyRules.privacyRules(.init(rules: rules, chats: [], users: users))]
             request.completed(.success(NetworkEngineResponse(result: BoxedMessage(result[0]), info: NetworkEngineResponseInfo(timestamp: 0, networkType: 0, duration: 0))))
         }
+        if let sends { waitUntil(sends.step, file: file, line: line) { NSCountedSet(array: server.pending.with { $0.map(\.payload) }) == NSCountedSet(array: sends.requests) } }
     }
 
     private func setPremium(_ on: Bool, _ context: WiredAccount) {
@@ -146,23 +147,19 @@ final class PageWiringTests: WiringTestCase {
 
     func testWithoutPremiumTheContactsSwitchLeavesMessagesAlone() throws {
         let server = PendingPageServer("rivacy", "TTL"), context = try channelAccount(EnginePeer.Id(2), server: server)
-        defer {
-            LockdownPreviousPrivacy.clear(account: context.peerId)
-            context.cleanup()
-        }
+        defer { LockdownPreviousPrivacy.clear(account: context.peerId) }
         let page = LockdownPage(LoomScreenArguments(account: context)), read = try XCTUnwrap(LoomReadRequest(.lockdownPrivacy, [true]))
         var shown = Value.null, replies = 0
         func record(_ open: Bool, needPremium: Bool) -> Value { ["voiceCallsEveryone": .bool(open), "groupInvitationsEveryone": .bool(open), "nonContactChatsEverybody": true, "nonContactChatsNeedPremium": .bool(needPremium)] }
         func set(_ on: Bool) throws {
             page?.write(try XCTUnwrap(LoomWriteRequest(.setContactsOnly, [.bool(on)])), call: LoomCall(trust: .app, token: LoomCallToken { if case .success = $0 { replies += 1 } }, send: { _, _ in }))
-            waitUntil("The current settings are asked for") { server.requestCount > 15 }
         }
         let stop = page?.observe(read, call: LoomCall(trust: .app) { _, _ in }) { shown = $0 }
         defer { stop?() }
         answerPrivacy(server, [.privacyValueAllowAll], after: "The page asks")
         waitUntil("Everything is open") { shown == record(true, needPremium: true) }
         try set(true)
-        answerPrivacy(server, [.privacyValueAllowAll])
+        answerPrivacy(server, [.privacyValueAllowAll], after: "The current settings are asked for")
         waitUntil("Calls and invites are limited, messages aren't") { server.pending.with { $0.map { $0.shortMetadata.description } } == ["account.setPrivacy", "account.setPrivacy"] }
         answerPrivacy(server, [.privacyValueAllowContacts])
         answerPrivacy(server, [.privacyValueAllowContacts], after: "The settings are read again")
@@ -170,17 +167,14 @@ final class PageWiringTests: WiringTestCase {
         setPremium(true, context)
         waitUntil("Now messages can be limited, too") { shown == record(false, needPremium: false) }
         try set(false)
-        answerPrivacy(server, [.privacyValueDisallowAll])
+        answerPrivacy(server, [.privacyValueDisallowAll], after: "The current settings are asked for again")
         waitUntil("Nothing is left to take back, and that's forgotten") { replies == 2 && LockdownPreviousPrivacy.load(account: context.peerId) == nil }
         XCTAssertEqual(server.requestCount, 0)
     }
 
     func testTheContactsSwitchOfLockdownModeAsksFirstAndFinishesInTurn() throws {
         let server = PendingPageServer("rivacy", "TTL"), context = try channelAccount(EnginePeer.Id(2), server: server), nobody: [Api.PrivacyRule] = [.privacyValueDisallowAll]
-        defer {
-            LockdownPreviousPrivacy.clear(account: context.peerId)
-            context.cleanup()
-        }
+        defer { LockdownPreviousPrivacy.clear(account: context.peerId) }
         var allowed = AppConfiguration.defaultValue
         allowed.data = .dictionary(["new_noncontact_peers_require_premium_without_ownpremium": .bool(true)])
         _ = context.engine.messages.debugApplySampleUpdates { [allowed] in $0.setPreferencesEntry(key: PreferencesKeys.appConfiguration, value: EnginePreferencesEntry(allowed)) }.start()
@@ -201,8 +195,7 @@ final class PageWiringTests: WiringTestCase {
             waitUntil("The current settings are asked for") { server.requestCount > 15 }
             settle()
             XCTAssertLessThan(server.requestCount, 20)
-            answerPrivacy(server, nobody, messages: on ? 0 : 0b10000)
-            waitUntil("Only the messages are changed") { server.pending.with { $0.map(\.payload) } == [globalSettings(0b1000000 | limited)] }
+            answerPrivacy(server, nobody, messages: on ? 0 : 0b10000, sends: ("Only the messages are changed", [globalSettings(0b1000000 | limited)]))
             XCTAssertEqual(LockdownPreviousPrivacy.load(account: context.peerId)?.nonContactChats, .everybody)
             answerPrivacy(server, nobody, messages: limited)
             answerPrivacy(server, nobody, messages: limited, after: "The settings are read again")
@@ -234,7 +227,6 @@ final class PageWiringTests: WiringTestCase {
     }
 
     func testAPrivacyChoiceIsSentWhileItsPageIsOpen() throws {
-        AppData.install(libraries, backend: AppData.backend { nil })
         let server = PendingPageServer("rivacy", "TTL"), context = try channelAccount(EnginePeer.Id(2), server: server)
         let rule = PrivacyRuleInput(kind: .presence, current: .enableEveryone(disableFor: [:]))
         let page = try load(LoomScreens.controller("settings.privacy.selective", context: context, native: ["rule": rule]))
@@ -245,12 +237,37 @@ final class PageWiringTests: WiringTestCase {
             waitUntil("\(choice) is sent") { server.pending.with { $0.map(\.payload) } == lastSeen([sent]) }
             answerPrivacy(server, [now])
         }
+        setPremium(true, context)
+        let messages = try load(LoomScreens.controller("settings.privacy.messages", context: context, native: ["noPaidMessages": rule.current, "globalSettings": GlobalPrivacySettings.default]))
+        waitUntil("The page shows who can write") { messages.slotValue("premium") == true && messages.slotValue("selection") != .null }
+        messages.handle("open", ["contacts"])
+        answerPrivacy(server, [.privacyValueAllowAll], after: "The server is asked for the messages")
+        waitUntil("My Contacts is sent") { server.pending.with { $0.map(\.payload) } == [globalSettings(0b1010000)] }
+        answerPrivacy(server, [], messages: 0b1010000)
+        let timer = try load(LoomScreens.controller("settings.autoremove", context: context))
+        let enable = Api.functions.messages.setDefaultHistoryTTL(period: 86400).1.makeData(), off = Api.functions.messages.setDefaultHistoryTTL(period: 0).1.makeData()
+        for refused in [false, true] {
+            waitUntil("The timer starts off") { timer.slotValue("current") == ["seconds": 0, "saving": false] }
+            timer.handle("customPicked", ["86400"])
+            XCTAssertEqual(server.requestCount, 0, "The question whether to turn it on comes first")
+            timer.handle("confirmSelect")
+            waitUntil("Enable was sent") { server.pending.with { $0.map(\.payload) } == [enable] }
+            timer.handle("open", ["0"])
+            settle()
+            XCTAssertEqual(server.pending.with { $0.map(\.payload) }, [enable], "Off waits for the in-flight write")
+            if refused { server.refuse("TTL_PERIOD_INVALID") } else { try server.reply { Api.Bool.boolTrue.serialize($0, true) } }
+            waitUntil("Off was sent after the earlier reply") { server.pending.with { $0.map(\.payload) } == [off] }
+            XCTAssertEqual(timer.slotValue("selectedSeconds"), 0)
+            try server.reply { Api.Bool.boolTrue.serialize($0, true) }
+            answerPrivacy(server, [], after: "The saved timer is read back")
+            waitUntil("Off remains selected") { timer.slotValue("current") == ["seconds": 0, "saving": false] && timer.slotValue("selectedSeconds") == .null }
+        }
     }
 
     func testALaterPrivacyChangeInAnotherWindowTakesThePlaceOfOneThatIsNotSaved() throws {
         let server = PendingPageServer("rivacy", "TTL"), context = try channelAccount(EnginePeer.Id(2), server: server)
         let other = WiredAccount(context.account, shared: context.sharedContext, window: window, environment: environment, isExternal: true)
-        defer { [context, other].forEach { $0.cleanup() } }
+        defer { other.cleanup() }
         let contacts: [Api.PrivacyRule] = [.privacyValueAllowContacts]
         for (account, change, rule) in [(other, SelectivePrivacySettings.enableEveryone(disableFor: [:]), Api.InputPrivacyRule.inputPrivacyValueAllowAll), (context, .disableEveryone(enableFor: [:], enableForCloseFriends: false, enableForPremium: false, enableForBots: false), .inputPrivacyValueDisallowAll)] {
             account.loomAppData.privacyChanges.change("presence", [(\.presence, .presence)]) { $0.presence = change }
@@ -258,31 +275,57 @@ final class PageWiringTests: WiringTestCase {
                 settle()
                 XCTAssertEqual(server.pending.with { $0.map(\.payload) }, lastSeen([.inputPrivacyValueAllowAll]))
             }
-            answerPrivacy(server, contacts, after: "The server is asked for the rule")
-            waitUntil("Only the last change is sent") { server.pending.with { $0.map(\.payload) } == lastSeen([rule]) }
+            answerPrivacy(server, contacts, after: "The server is asked for the rule", sends: ("Only the last change is sent", lastSeen([rule])))
         }
         context.loomAppData.privacyChanges.change("presence", [(\.presence, .presence)]) { $0.globalSettings.hideReadTime = true }
-        answerPrivacy(server, contacts, after: "The server is asked once more")
-        waitUntil("The change before it is sent with it") { server.pending.with { Set($0.map(\.payload)) } == Set(lastSeen([.inputPrivacyValueDisallowAll]) + [globalSettings(0b1101000)]) }
+        answerPrivacy(server, contacts, after: "The server is asked once more", sends: ("The change before it is sent with it", lastSeen([.inputPrivacyValueDisallowAll]) + [globalSettings(0b1101000)]))
     }
 
     func testALaterPrivacyChangeIsSentAfterTheAnswerToTheEarlierOne() throws {
         let server = PendingPageServer("rivacy", "TTL"), context = try channelAccount(EnginePeer.Id(2), server: server), contacts: [Api.PrivacyRule] = [.privacyValueAllowContacts]
-        func sent(_ rule: Api.InputPrivacyRule, _ flags: Int32) -> Set<Data> {
-            Set(lastSeen([rule]) + [globalSettings(flags)])
-        }
         func change(_ rule: SelectivePrivacySettings, _ hidden: Bool) {
             context.loomAppData.privacyChanges.change("presence", [(\.presence, .presence)]) { ($0.presence, $0.globalSettings.hideReadTime) = (rule, hidden) }
         }
         change(.enableEveryone(disableFor: [:]), true)
-        answerPrivacy(server, contacts, after: "The server is asked for the rule")
-        waitUntil("The first change is sent") { server.pending.with { Set($0.map(\.payload)) } == sent(.inputPrivacyValueAllowAll, 0b1101000) }
+        answerPrivacy(server, contacts, after: "The server is asked for the rule", sends: ("The first change is sent", lastSeen([.inputPrivacyValueAllowAll]) + [globalSettings(0b1101000)]))
         change(.enableContacts(enableFor: [:], disableFor: [:], enableForPremium: false, enableForBots: false), false)
         settle()
-        XCTAssertEqual(server.pending.with { Set($0.map(\.payload)) }, sent(.inputPrivacyValueAllowAll, 0b1101000))
+        XCTAssertEqual(server.pending.with { Set($0.map(\.payload)) }, Set(lastSeen([.inputPrivacyValueAllowAll]) + [globalSettings(0b1101000)]))
         answerPrivacy(server, contacts)
-        answerPrivacy(server, contacts, after: "The server is asked again after its answer")
-        waitUntil("The later change is sent, also over an old answer") { server.pending.with { Set($0.map(\.payload)) } == sent(.inputPrivacyValueAllowContacts, 0b1100000) }
+        answerPrivacy(server, contacts, after: "The server is asked again after its answer", sends: ("The later change is sent, also over an old answer", lastSeen([.inputPrivacyValueAllowContacts]) + [globalSettings(0b1100000)]))
+    }
+
+    func testTheSettingsWindowAndThePrivacyListAskOnceAfterAChange() throws {
+        let server = PendingPageServer("rivacy", "TTL"), context = try channelAccount(EnginePeer.Id(2), server: server), open: [Api.PrivacyRule] = [.privacyValueAllowAll]
+        let everybody = SelectivePrivacySettings.enableEveryone(disableFor: [:]), nobody = SelectivePrivacySettings.disableEveryone(enableFor: [:], enableForCloseFriends: false, enableForPremium: false, enableForBots: false)
+        var settings = try (0 ... 1).map { _ in try XCTUnwrap(LoomScreens.controller("settings.root", context: context) as? LoomScreenController) }
+        var shown: [[SelectivePrivacySettings]] = [[], []]
+        func change(_ step: String) {
+            context.loomAppData.privacyChanges.change("presence", [(\.presence, .presence)]) { $0.presence = nobody }
+            answerPrivacy(server, open, after: "\(step): the server is asked for the rule", sends: ("\(step): the change is sent", lastSeen([.inputPrivacyValueDisallowAll])))
+            answerPrivacy(server, open)
+            waitUntil("\(step): the server is asked what it has now") { server.requestCount > 15 }
+            settle()
+            XCTAssertEqual(server.pending.with { $0.filter { $0.shortMetadata.description.contains("getPrivacy") }.count }, 14, "\(step): one request is enough")
+        }
+        for (index, page) in ["The list", "The window"].enumerated() {
+            let store = try XCTUnwrap(settings[index].hostObject("settings.root") as AnyObject? as? any AccountPrivacyStore)
+            _ = store.privacySettings.startStandalone(next: { if let settings = $0 { shown[index].append(settings.presence) } })
+            store.refreshPrivacy()
+            answerPrivacy(server, open, after: "\(page) asks for the settings")
+            waitUntil("\(page) shows them") { shown[index] == [everybody] }
+            change(page)
+            XCTAssertEqual(shown[0 ... index].map(\.last), Array(repeating: nobody, count: index + 1), "The choice is shown until the server answers")
+            answerPrivacy(server, [.privacyValueAllowContacts])
+            waitUntil("What the server has is shown everywhere") { shown[0 ... index].allSatisfy { $0.last == .enableContacts(enableFor: [:], disableFor: [:], enableForPremium: false, enableForBots: false) } }
+            store.refreshPrivacy()
+            refuse(server, "PRIVACY_KEY_INVALID", after: "\(page) is opened again, and the server refuses", when: { $0 > 15 })
+            settle()
+        }
+        change("Both")
+        settings.removeLast()
+        answerPrivacy(server, open)
+        waitUntil("The list has its answer without the window, too") { shown[0].last == everybody }
     }
 
     private func channelAccount(_ id: EnginePeer.Id, server: OfflineServer, defaults: TelegramChatBannedRights? = nil) throws -> WiredAccount {
@@ -356,7 +399,6 @@ final class PageWiringTests: WiringTestCase {
     }
 
     func testANewGroupNamesThePeopleTheServerLeftOut() throws {
-        AppData.install(libraries, backend: AppData.backend { nil })
         LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { [window] _ in window }, account: { _ in nil }, menu: { [environment] _ in (environment.context, nil) }))
         watch("invite.privacyLimited", asModal: true)
         let server = PendingPageServer("create", "getParticipant", "inviteToChannel"), channel = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2)), context = try channelAccount(channel, server: server)
@@ -393,8 +435,6 @@ final class PageWiringTests: WiringTestCase {
 
     func testARefusedPublicLinkOpensThePageWhereItIsChosen() throws {
         watch("channel.visibility")
-        let provider = LoomAsk.presentProvider
-        defer { LoomAsk.presentProvider = provider }
         var said = 0
         LoomAsk.presentProvider = { _, _, _, _, _, _, _, reply in
             said += 1
@@ -419,8 +459,6 @@ final class PageWiringTests: WiringTestCase {
         let context = try account(), group = EnginePeer.Id(5), limited = TelegramForbiddenInvitePeer(peer: EnginePeer(sam), canInviteWithPremium: true, premiumRequiredToContact: false)
         watch("invite.privacyLimited", asModal: true)
         let bot: (EnginePeer.Id, AddChannelMemberError) = (EnginePeer.Id(1), .bot(EnginePeer.Id(11))), ignored: (EnginePeer.Id, AddChannelMemberError) = (EnginePeer.Id(2), .botDoesntSupportGroups)
-        let provider = LoomAsk.presentProvider
-        defer { LoomAsk.presentProvider = provider }
         var said: [String] = []
         LoomAsk.presentProvider = { _, spec, _, _, _, _, _, _ in said.append("\(spec)") }
         XCTAssertNil(context.openPrivacyLimited(group, []))
@@ -443,7 +481,6 @@ final class PageWiringTests: WiringTestCase {
         let server = PendingPageServer("premium.getBoostsStatus")
         let id = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2))
         let context = try channelAccount(id, server: server), peer = Value.peerKey(id)
-        AppData.install(libraries, backend: AppData.backend { nil })
         XCTAssertNil(LoomScreens.controller("channel.reactions", context: context))
         let profile = try load(LoomScreens.controller("peerinfo.reactions", context: context, state: ["peer": peer]))
         defer { profile.didRemovedFromStack() }
@@ -662,7 +699,6 @@ final class PageWiringTests: WiringTestCase {
     private struct SavedSongs: Codable { let files: [TelegramMediaFile], count: Int32 }
 
     func testAPollAChecklistSongsAndAStakeAskForTheirPriceWhileTheirWindowStays() throws {
-        AppHooks.install { nil }
         let context = try account(), group = EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(5)), chat = ChatInteraction(chatLocation: .peer(group), context: context), key = EngineDataBuffer(length: 8)
         let songs = (1 ... 2).map { TelegramMediaFile(fileId: EngineMedia.Id(namespace: 1, id: $0), partialReference: nil, resource: LocalFileMediaResource(fileId: $0), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "audio/mpeg", size: 1, attributes: [], alternativeRepresentations: []) }
         key.setInt64(0, value: context.peerId.toInt64())
@@ -712,7 +748,6 @@ final class PageWiringTests: WiringTestCase {
         var sent: [EngineMedia.Id] = []
         interactions.sendGIF = { file, _, _ in sent.append(file.fileId) }
         picker.update(interactions: interactions, chatInteraction: chat)
-        AppData.install(libraries, backend: AppData.backend { nil })
         let page = try load(LoomScreens.controller("entertainment.gifs", context: context, native: ["chat": picker, "releaseDelay": 0.01]), CGSize(width: 350, height: 350))
         waitUntil("Trending GIFs are shown as long as none is saved") { page.slotValue("tab") == "trending" }
         _ = context.engine.messages.debugApplySampleUpdates { $0.replaceOrderedItemListItems(collectionId: Namespaces.OrderedItemList.CloudRecentGifs, items: [saved]) }.start()
@@ -729,7 +764,6 @@ final class PageWiringTests: WiringTestCase {
     func testAGroupIsGivenOnlyAPackOfTheKindItsPageIsFor() throws {
         let kinds = [(Namespaces.ItemCollection.CloudStickerPacks, "stickers"), (Namespaces.ItemCollection.CloudMaskPacks, "masks"), (Namespaces.ItemCollection.CloudEmojiPacks, "emoji")]
         let id = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2)), server = PendingPageServer("channels.setStickers"), context = try channelAccount(id, server: server)
-        defer { context.cleanup() }
         _ = context.engine.messages.debugApplySampleUpdates { [file = makeMediaFile(id: 7, resource: LocalFileMediaResource(fileId: 7))] transaction in
             for (namespace, name) in kinds {
                 let pack = EngineItemCollectionId(namespace: namespace, id: Int64(namespace) + 10)
@@ -780,7 +814,6 @@ final class PageWiringTests: WiringTestCase {
         let article = webPage(url, [.details(title: .plain("More"), blocks: Array(lines[..<9]), expanded: false)] + lines)
         var asked: [[Value]] = [], articles: [InstantPageArticle] = []
         defer { articles = [] }
-        AppData.install(libraries, backend: AppData.backend { nil })
         LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { [window] _ in window }, account: { _ in nil }, menu: { [environment] _ in (environment.context, nil) }))
         libraries.implementAction("scroll.to") { args, _ in asked.append(args) }
         func open() throws -> (page: LoomScreenController, view: LoomView) {
@@ -887,12 +920,12 @@ final class PageWiringTests: WiringTestCase {
     }
 
     func testAnimatedPicturesOfAPageAreDrawnAgainWhenTheScaleChanges() throws {
-        bundle([.menu_lock: Data([1])]) { _ in RecordingLottieBridge() }
-        let (control, update) = try icon("lottie:menu_lock:once")
+        bundle([.bot_close_menu: Data([1])]) { _ in RecordingLottieBridge() }
+        let (control, update) = try icon("lottie:data:bot_close_menu:last")
         for scale in [1, 2] {
             System.updateScaleFactor(CGFloat(scale))
-            update("lottie:menu_lock:once")
-            waitUntil("a picture at \(scale)") { control.view.layer?.sublayers?.last?.contents.map { ($0 as! LoomPixelImage).width } == 40 * scale }
+            update("lottie:data:bot_close_menu:last")
+            waitUntil("a picture at \(scale)") { control.view.layer?.sublayers?.last?.sublayers?.last?.contents.map { ($0 as! LoomPixelImage).width } == 40 * scale }
         }
     }
 
@@ -904,6 +937,27 @@ final class PageWiringTests: WiringTestCase {
             update("lottie:data:\(name):last:tint")
             waitUntil(name) { played.with { $0 } == data }
         }
+    }
+
+    func testAPageFindsAnAnimationOfTheAppByItsName() throws {
+        let source = StubFrameSource(), previous = (FrameSource.shared, LoomFrames.source)
+        FrameSource.install(source)
+        LoomFrames.source = nil
+        defer { FrameSource.install(previous.0); LoomFrames.source = previous.1 }
+        bundle([.menu_lock: Data([1])])
+        AppHooks.prepareMenuIcons()
+        XCTAssertNotNil(LoomFrames.source)
+        let names = try XCTUnwrap(source.resolvers["app"])
+        XCTAssertNotNil(names("menu_lock"))
+        XCTAssertNil(names("no_such_animation"))
+        let answered = expectation(description: "frames"), gray = ContentFilter.monochrome.marking("app.menu_lock")
+        answered.expectedFulfillmentCount = 4
+        for (name, shown) in [("app.menu_lock", [0, 0, 255, 255]), (gray, [76, 76, 76, 255])] as [(String, [UInt8])] {
+            LoomFrames.source?.open(name) { XCTAssertEqual($0?.frames, 2); answered.fulfill() }
+            LoomFrames.source?.frames(name, first: 0, count: 1, step: 1, width: 1, height: 1) { XCTAssertEqual($0?.data, shown); answered.fulfill() }
+        }
+        source.sink?.opened("app.menu_lock", info: FrameSourceInfo(width: 1, height: 1, frames: 2, rate: 60, tintable: false))
+        wait(for: [answered], timeout: 1)
     }
 
     private func bundle(_ animations: [LocalAnimatedSticker: Data], renderer make: @escaping (Data) -> LottieRendererBridge? = { _ in nil }) {
@@ -1126,11 +1180,23 @@ private final class ReactionTestContext: AccountContextCore<WiredShared>, Accoun
     }
 }
 
+private final class StubFrameSource: FrameSourceProviding {
+    var resolvers: [String: (String) -> FrameSourceResolved?] = [:]
+    weak var sink: FrameSourceSink?
+
+    func resolve(_ prefix: String, _ resolver: @escaping (String) -> FrameSourceResolved?) { resolvers[prefix] = resolver }
+    func register(_ descriptor: FrameSourceDescriptor, load: @escaping FrameSourceLoader) -> FrameSourceRegistration? { nil }
+    func open(_ key: String) {}
+    func frames(_ request: UInt64, key: String, first: Int, count: Int, step: Int, width: Int32, height: Int32) { sink?.frames(request, pixels: FrameSourcePixels(rowBytes: 4, bytes: Data([0, 0, 255, 255]))) }
+    func close(_ key: String) {}
+    func attach(_ sink: FrameSourceSink?) { self.sink = sink }
+}
+
 private final class StubBundleResources: LocalBundleRemoteSource {
     private let values: [String: Data]
     init(_ values: [String: Data]) { self.values = values }
     func verifiedData(name: String, ext: String) -> Data? { ext == "tgs" ? values[name] : nil }
-    func availableData(name: String, ext: String) -> Signal<Data, NoError> { verifiedData(name: name, ext: ext).map(Signal.single) ?? .complete() }
+    func availableData(name: String, ext: String) -> Signal<Data, NoError>? { verifiedData(name: name, ext: ext).map(Signal.single) }
 }
 
 private final class RecordingLottieBridge: LottieRendererBridge {

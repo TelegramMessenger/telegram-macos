@@ -61,7 +61,7 @@ public class APController: Equatable {
     private let players = Promise<MediaPlayer?>(nil)
     private let ranges = Promise<(RangeSet<Int64>, Int64)?>()
     private let moved = ValuePipe<EngineMessage.Index>()
-    private var listeners: [Weak<AnyObject>] = []
+    private var listeners: [(target: Weak<AnyObject>, progressFrom: TimeInterval)] = []
     private var items: [APSongItem] = []
     private var song: APSongItem?
     private var adapter: APPlayerAdapter?
@@ -209,9 +209,9 @@ public class APController: Equatable {
             guard let song else { return }
             let subscription = MetaDisposable()
             observation.set(subscription)
-            subscription.set((song.stateValue |> distinctUntilChanged).start(next: { [weak self] _ in
+            subscription.set((song.stateValue |> distinctUntilChanged(isEqual: { $0.state == $1.state })).start(next: { [weak self] change in
                 guard let self, self.model.session == session else { return }
-                self.notifyGlobalStateChanged(animated: true)
+                self.notify(.state, interpolatedTime: change.interpolatedTime)
             }))
             if case let .song(message) = song.entry { moved.putNext(EngineMessage.Index(message)) }
         case let .authorize(token):
@@ -268,11 +268,12 @@ public class APController: Equatable {
         }
     }
 
-    private func notify(_ event: APPlayback.Notice) {
+    private func notify(_ event: APPlayback.Notice, interpolatedTime: TimeInterval? = nil) {
         let session = model.session
         if event == .completed { onCompletion?() }
-        for listener in listeners {
+        for (listener, from) in listeners {
             guard model.session == session else { return }
+            if let interpolatedTime, interpolatedTime < from { continue }
             guard let delegate = listener.value as? APDelegate else { continue }
             if event == .completed {
                 delegate.audioDidCompleteQueue(for: self, animated: true)
@@ -297,11 +298,12 @@ public class APController: Equatable {
         return true
     }
     public func notifyGlobalStateChanged(animated: Bool) { notify(animated ? .state : .refresh) }
-    public func add(listener: AnyObject) {
-        listeners.removeAll { $0.value == nil }
-        if !listeners.contains(where: { $0.value === listener }) { listeners.append(Weak(listener)) }
+    public func add(listener: AnyObject, progressFrom: TimeInterval = 0) {
+        listeners.removeAll { $0.target.value == nil }
+        if let index = listeners.firstIndex(where: { $0.target.value === listener }) { listeners[index].progressFrom = progressFrom }
+        else { listeners.append((Weak(listener), progressFrom)) }
     }
-    public func remove(listener: AnyObject) { listeners.removeAll { $0.value == nil || $0.value === listener } }
+    public func remove(listener: AnyObject) { listeners.removeAll { $0.target.value == nil || $0.target.value === listener } }
     public func setOrder(_ mode: State.OrderState) { send(.order(mode)) }
     public func nextRepeatState(oneFirst: Bool = false) { send(.cycleRepeat(oneFirst: oneFirst)) }
     public func play() -> Bool { send(.play) }

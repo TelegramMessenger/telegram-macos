@@ -2,9 +2,8 @@ import ContentDigest
 import Foundation
 import LoomAssetClient
 import LoomAssetWire
-import LoomCore
+import LoomApp
 import LoomCompilerXPC
-import LoomUI
 
 public enum LoomWidgetPayload {
     public static let supportedVersion = 1
@@ -128,12 +127,12 @@ public struct LoomWidgetPackage: Equatable {
 
     public func module(_ path: String, importer: String?) throws -> LoomModuleSource {
         guard !path.hasPrefix("/"), path.utf8.count <= 200, !path.contains("\\") else {
-            throw LoomCompilation.Failure(message: "Invalid module path \(path)")
+            throw LoomCompilationFailure(message: "Invalid module path \(path)")
         }
         let base = (importer ?? entry).split(separator: "/").dropLast().joined(separator: "/")
         let member = String((("/" + base + "/" + path) as NSString).standardizingPath.dropFirst())
         guard LoomWidgetPackage.validPath(member), let text = files[member] else {
-            throw LoomCompilation.Failure(message: "Module \(path) is not in the package documents")
+            throw LoomCompilationFailure(message: "Module \(path) is not in the package documents")
         }
         return LoomModuleSource(id: member, text: text)
     }

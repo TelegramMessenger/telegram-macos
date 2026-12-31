@@ -51,10 +51,7 @@ extension ChatController {
         }, pick: { id in
             actions[id.asList.map { $0.map { $0.text }.joined(separator: ":") } ?? id.text]?()
         })
-        guard !items.isEmpty else {
-            return nil
-        }
-        return LoomMenuHost.menu(items, betterInside: true)
+        return items.isEmpty ? nil : LoomMenuHost.menu(items, betterInside: true)
     }
 
     private func buildChatActionsFacts(_ facts: inout [String: Value], actions: inout [String: () -> Void], customRows: inout [String: [ContextMenuItem]], peerView: EngineRawPeerView) {
@@ -293,7 +290,7 @@ extension ChatController {
                 if data.isMonoforumPost || data.peerId == context.peerId {
                     peerId = EnginePeer.Id(data.threadId)
                 } else {
-                    threadInfo = ThreadInfo(message: data, isChannelPost: false, isMonoforumPost: data.isMonoforumPost, contextHolder: chatLocationContextHolder)
+                    threadInfo = ThreadInfo(message: data, contextHolder: chatLocationContextHolder)
                 }
             }
             navigationController?.modal?.close()

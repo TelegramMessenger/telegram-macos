@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 import XCTest
 @testable import QrStudioUI
 
@@ -17,7 +17,9 @@ extension QrStudioExportSceneTests {
         for size in [CGSize(width: 600, height: 600), CGSize(width: 960, height: 540)] {
             let preview = QrStudioMeshBackgroundView(palette: palette)
             preview.update(size: size, revealCenter: .zero)
-            preview.tick(time: 0, pan: QrStudioPan(), drift: QrStudioDrift(), tilt: .zero)
+            let page = QrStudioPage()
+            page.frame(at: 0, in: size)
+            preview.tick(time: 0, page: page)
             qrStudioEnsureTopDown(preview.layer)
             preview.layer.frame = CGRect(origin: .zero, size: size)
             for scale: CGFloat in [1, 2] {

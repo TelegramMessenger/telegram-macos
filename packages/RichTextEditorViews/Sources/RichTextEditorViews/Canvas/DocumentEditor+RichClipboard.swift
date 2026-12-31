@@ -27,9 +27,7 @@ extension DocumentEditor {
                 return .paragraph(copy)
             }
             if let table = box as? TableBlockBox {
-                let overlaps = table.leafRegions().contains {
-                    max(lo, $0.globalStart) < min(hi, $0.globalStart + $0.length)
-                }
+                let overlaps = table.leafRegions().contains { $0.localRange(from: lo, to: hi) != nil }
                 return overlaps ? table.currentBlock() : nil
             }
             if let code = box as? CodeBlockBox, lower < upper {
@@ -68,19 +66,24 @@ extension DocumentEditor {
         guard let sel = tableSelection, let a = activeTable(), a.box.id == sel.table,
               case .table(let table) = a.box.currentBlock(), table.rowCount > 0, table.columnCount > 0 else { return nil }
         var selected = table
-        switch sel.kind {
-        case .rows(let range):
-            selected.rows = Array(table.rows[range.clamped(to: 0...(table.rowCount - 1))])
-        case .columns(let range):
-            let columns = range.filter { table.columns.indices.contains($0) }
+        if sel.kind.isColumn {
+            let columns = sel.kind.range.filter { table.columns.indices.contains($0) }
             guard !columns.isEmpty else { return nil }
             selected.columns = columns.map { table.columns[$0] }
             selected.rows = table.rows.map { row in
                 Row(id: row.id, height: row.height, isHeader: row.isHeader,
                     cells: columns.compactMap { row.cells.indices.contains($0) ? row.cells[$0] : nil })
             }
+        } else {
+            selected.rows = Array(table.rows[sel.kind.range.clamped(to: 0...(table.rowCount - 1))])
         }
         return Self.reid(.table(selected))
+    }
+
+    private static func reidButton(_ button: ButtonRef) -> ButtonRef {
+        var copy = button
+        copy.label = reidRuns(button.label)
+        return copy
     }
 
     private static func reidRuns(_ runs: [TextRun]) -> [TextRun] {
@@ -90,10 +93,7 @@ extension DocumentEditor {
             if let emoji = copy.attributes.emoji {
                 copy.attributes.emoji = EmojiRef(id: emoji.id, instanceID: BlockID.generate().rawValue, altText: emoji.altText)
             }
-            if var button = copy.attributes.button {
-                button.label = reidRuns(button.label)
-                copy.attributes.button = button
-            }
+            copy.attributes.button = run.attributes.button.map(reidButton)
             return copy
         }
     }
@@ -104,8 +104,18 @@ extension DocumentEditor {
             p.id = BlockID.generate()
             p.runs = reidRuns(p.runs)
             return .paragraph(p)
-        case .table(let t):
-            return .table(reidTable(t))
+        case .table(var table):
+            table.id = .generate()
+            table.rows = table.rows.map { row in
+                let cells = row.cells.map { cell in
+                    var cell = cell
+                    cell.id = .generate()
+                    cell.blocks = cell.blocks.map(reid)
+                    return cell
+                }
+                return Row(id: .generate(), height: row.height, isHeader: row.isHeader, cells: cells)
+            }
+            return .table(table)
         case .code(var c):
             c.id = BlockID.generate()
             return .code(c)
@@ -116,33 +126,15 @@ extension DocumentEditor {
             return .pullQuote(pq)
         case .blockQuote(var bq):
             bq.id = BlockID.generate()
-            bq.children = bq.children.map { reid($0) }
+            bq.children = bq.children.map(reid)
             return .blockQuote(bq)
         case .buttonRow(var r):
             r.id = BlockID.generate()
-            r.buttons = r.buttons.map { button in
-                var b = button
-                b.label = reidRuns(b.label)
-                return b
-            }
+            r.buttons = r.buttons.map(reidButton)
             return .buttonRow(r)
         default:
             return block
         }
-    }
-
-    private static func reidTable(_ t: TableBlock) -> TableBlock {
-        let rows = t.rows.map { row -> Row in
-            let cells = row.cells.map { cell in
-                var cell = cell
-                cell.id = BlockID.generate()
-                cell.blocks = cell.blocks.map { reid($0) }
-                return cell
-            }
-            return Row(id: BlockID.generate(), height: row.height, isHeader: row.isHeader, cells: cells)
-        }
-        return TableBlock(id: BlockID.generate(), columns: t.columns, rows: rows,
-                          compact: t.compact, bordered: t.bordered)
     }
 
     public func insertFragment(_ fragment: [Block], downgradeUnsupportedActions: Bool = false) {
@@ -153,8 +145,8 @@ extension DocumentEditor {
         let blocks: [Block] = fragment.compactMap { block -> Block? in
             switch block {
             case .paragraph, .table, .code, .pullQuote, .blockQuote, .buttonRow: return Self.reid(block)
-            case .media: return nil
-            case .details: return nil
+            case .media, .details:
+                return nil
             }
         }
         func unquoted(_ blocks: [Block]) -> [Block] {
@@ -163,9 +155,7 @@ extension DocumentEditor {
         let flat = unquoted(blocks)
         guard !flat.isEmpty else { return }
 
-        editing {
-            if selFrom != selTo { applySelectionReplace(globalFrom: selFrom, globalTo: selTo, text: "") }
-
+        editing(replacingSelection: true) {
             if blocks.count == 1, case let .table(fragTable) = blocks[0],
                let a = activeTable(), case let .table(existing) = a.box.currentBlock(),
                mergeTableFragment(fragTable, into: existing, at: a) {
@@ -182,70 +172,56 @@ extension DocumentEditor {
                 applySelectionReplace(globalFrom: head, globalTo: head, text: text)
                 return
             }
-            let (prefix, suffix) = blockBox.currentParagraph().split(at: pos.local, newID: BlockID.generate())
+            var (prefix, suffix) = blockBox.currentParagraph().split(at: pos.local, newID: BlockID.generate())
             var spliced = quoted ? flat : blocks
+            let single = spliced.count == 1
+            if case .paragraph(let first) = spliced[0] {
+                if single || !prefix.runs.isEmpty {
+                    prefix.runs += first.runs
+                    spliced[0] = .paragraph(prefix)
+                }
+            } else if !prefix.runs.isEmpty {
+                spliced.insert(.paragraph(prefix), at: 0)
+            }
             let caretOffset: Int
-            if spliced.count == 1, case .paragraph(let inserted) = spliced[0] {
-                var merged = prefix
-                merged.runs += inserted.runs + suffix.runs
-                spliced[0] = .paragraph(merged)
-                caretOffset = prefix.utf16Count + inserted.utf16Count
+            if case .paragraph(let last) = spliced.last {
+                caretOffset = last.utf16Count
+                if !suffix.runs.isEmpty {
+                    var merged = single ? last : suffix
+                    merged.runs = last.runs + suffix.runs
+                    spliced[spliced.count - 1] = .paragraph(merged)
+                }
             } else {
-                if !prefix.runs.isEmpty {
-                    if case .paragraph(let first) = spliced[0] {
-                        var merged = prefix
-                        merged.runs += first.runs
-                        spliced[0] = .paragraph(merged)
-                    } else {
-                        spliced.insert(.paragraph(prefix), at: 0)
-                    }
-                }
-                if case .paragraph(let last) = spliced[spliced.count - 1] {
-                    if !suffix.runs.isEmpty {
-                        var merged = suffix
-                        merged.runs = last.runs + suffix.runs
-                        spliced[spliced.count - 1] = .paragraph(merged)
-                    }
-                    caretOffset = last.utf16Count
-                } else {
-                    if blocks.count == 1 || !suffix.runs.isEmpty { spliced.append(.paragraph(suffix)) }
-                    caretOffset = 0
-                }
+                if blocks.count == 1 || !suffix.runs.isEmpty { spliced.append(.paragraph(suffix)) }
+                caretOffset = 0
             }
             let inserted = spliced.map { block in
                 makeBox(for: block, mapper: blockBox.mapper, width: effectiveWidth) ?? makeBodyParagraph()
             }
             pos.stack.boxes.replaceSubrange(pos.index...pos.index, with: inserted)
             recomputeSpans()
-            let caret = inserted[inserted.count - 1].textStart + caretOffset
-            anchor = caret; head = caret
+            placeCaret(inserted[inserted.count - 1].textStart + caretOffset)
         }
     }
 
     private func mergeTableFragment(_ frag: TableBlock, into existing: TableBlock,
                                     at a: (box: TableBlockBox, index: Int, row: Int, col: Int)) -> Bool {
-        if frag.columnCount == existing.columnCount, !frag.rows.isEmpty {
-            var rows = existing.rows
-            rows.insert(contentsOf: frag.rows, at: min(a.row + 1, rows.count))
-            replaceTable(at: a.index, with: TableBlock(id: existing.id, columns: existing.columns, rows: rows,
-                                                       compact: existing.compact, bordered: existing.bordered),
-                         caretRow: a.row + 1, caretCol: a.col)
-            return true
-        }
-        if frag.rowCount == existing.rowCount, !frag.columns.isEmpty {
-            var columns = existing.columns
-            columns.insert(contentsOf: frag.columns, at: min(a.col + 1, columns.count))
-            let rows = zip(existing.rows, frag.rows).map { row, fragRow -> Row in
+        var table = existing
+        if frag.columnCount == table.columnCount, !frag.rows.isEmpty {
+            table.rows.insert(contentsOf: frag.rows, at: min(a.row + 1, table.rowCount))
+            replaceTable(at: a.index, with: table, caretRow: a.row + 1, caretCol: a.col)
+        } else if frag.rowCount == table.rowCount, !frag.columns.isEmpty {
+            table.columns.insert(contentsOf: frag.columns, at: min(a.col + 1, table.columnCount))
+            table.rows = zip(existing.rows, frag.rows).map { row, addition in
                 var cells = row.cells
-                cells.insert(contentsOf: fragRow.cells, at: min(a.col + 1, cells.count))
+                cells.insert(contentsOf: addition.cells, at: min(a.col + 1, cells.count))
                 return Row(id: row.id, height: row.height, isHeader: row.isHeader, cells: cells)
             }
-            replaceTable(at: a.index, with: TableBlock(id: existing.id, columns: columns, rows: rows,
-                                                       compact: existing.compact, bordered: existing.bordered),
-                         caretRow: a.row, caretCol: a.col + 1)
-            return true
+            replaceTable(at: a.index, with: table, caretRow: a.row, caretCol: a.col + 1)
+        } else {
+            return false
         }
-        return false
+        return true
     }
 
     static func plainText(of blocks: [Block]) -> String {

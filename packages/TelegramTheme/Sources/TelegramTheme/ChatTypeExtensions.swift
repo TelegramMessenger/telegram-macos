@@ -14,22 +14,12 @@ public extension EngineRawMessage {
 }
 
 public extension TelegramMediaFile {
-    var stickerReference:StickerPackReference? {
-        for attr in attributes {
-            if case let .Sticker(_, reference, _) = attr {
-                return reference
-            }
-        }
+    private var stickerAttribute: (text: String, reference: StickerPackReference?)? {
+        for case let .Sticker(text, reference, _) in attributes { return (text, reference) }
         return nil
     }
-    var stickerText:String? {
-        for attr in attributes {
-            if case let .Sticker(displayText, _, _) = attr {
-                return displayText
-            }
-        }
-        return nil
-    }
+    var stickerReference: StickerPackReference? { stickerAttribute?.reference }
+    var stickerText: String? { stickerAttribute?.text }
     var isEmojiAnimatedSticker: Bool {
         guard let fileName else { return false }
         return fileName.hasPrefix("telegram-animoji") && fileName.hasSuffix("tgs") && isSticker

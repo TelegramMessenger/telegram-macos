@@ -1,6 +1,6 @@
 import ChatPermissions
 import Foundation
-import LoomCore
+import LoomApp
 import RangeSet
 import Strings
 import SwiftSignalKit
@@ -322,10 +322,10 @@ public extension StoryContentContext {
 }
 
 public final class StorySubscriptionOrder {
-    private let runtime: LoomRule?
+    private let runtime: Rules?
 
     public init(document: Document?, fixedSubscriptionOrder: [EnginePeer.Id]) {
-        runtime = document.map { LoomRule(document: $0, trust: .app) }
+        runtime = document.map { Rules(document: $0, trust: .app) }
         runtime?.set("previousPeers", .list(fixedSubscriptionOrder.map { .string(String($0.toInt64())) }))
     }
 
@@ -522,7 +522,7 @@ public final class StoryContentContextImpl: StoryContentContext {
                         privacy: item.privacy, isPinned: item.pin, isExpired: false, isPublic: item.privacy.base == .everyone,
                         isPending: true, isCloseFriends: item.privacy.base == .closeFriends, isContacts: item.privacy.base == .contacts,
                         isSelectedContacts: item.privacy.base == .nobody, isForwardingDisabled: false, isEdited: false, isMy: true,
-                        myReaction: nil, forwardInfo: update.pendingForwardsInfo[item.randomId], music: item.music.flatMap(EngineMedia.init),
+                        myReaction: nil, paid: nil, myPaidReactionCount: 0, myPaidReactionPrivacy: nil, forwardInfo: update.pendingForwardsInfo[item.randomId], music: item.music.flatMap(EngineMedia.init),
                         author: nil, folderIds: nil
                     ))
                     totalCount += 1
@@ -856,14 +856,14 @@ private func projectStoredStory(from item: Stories.Item, media: EngineRawMedia, 
             EngineStoryItem.Views(
                 seenCount: views.seenCount, reactedCount: views.reactedCount, forwardCount: views.forwardCount,
                 seenPeers: views.seenPeerIds.compactMap { peer($0).flatMap(EnginePeer.init) },
-                reactions: views.reactions, hasList: views.hasList
+                reactions: views.reactions, topReactors: views.topReactors, paidUnlocksCount: views.paidUnlocksCount, hasList: views.hasList
             )
         },
         privacy: item.privacy.flatMap(EngineStoryPrivacy.init),
         isPinned: item.isPinned, isExpired: item.isExpired, isPublic: item.isPublic, isPending: false,
         isCloseFriends: item.isCloseFriends, isContacts: item.isContacts, isSelectedContacts: item.isSelectedContacts,
         isForwardingDisabled: item.isForwardingDisabled, isEdited: item.isEdited, isMy: item.isMy,
-        myReaction: item.myReaction, forwardInfo: resolveForward(),
+        myReaction: item.myReaction, paid: item.paid, myPaidReactionCount: item.myPaidReactionCount, myPaidReactionPrivacy: item.myPaidReactionPrivacy, forwardInfo: resolveForward(),
         music: item.music.flatMap(EngineMedia.init),
         author: item.authorId.flatMap { peer($0).flatMap(EnginePeer.init) }, folderIds: item.folderIds
     )

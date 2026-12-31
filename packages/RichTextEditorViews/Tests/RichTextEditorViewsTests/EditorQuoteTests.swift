@@ -34,6 +34,25 @@ struct EditorQuoteTests {
         #expect(runs(canvas, "a").map(\.text) == ["One"])
     }
 
+    @Test(arguments: [false, true])
+    func blockQuoteLeavesASelectionWithMediaAlone(group: Bool) throws {
+        guard #available(macOS 12, *) else { return }
+        let caption = [TextRun(text: "Caption")]
+        let media: CanvasModelBlock = group
+            ? .mediaGroup(MediaGroupBlock(id: BlockID("m"), mediaIDs: ["one", "two"], caption: caption))
+            : .media(MediaBlock(id: BlockID("m"), kind: .image, mediaID: "one", caption: caption))
+        let canvas = makeCanvas([.core(para("a", "Above")), media, .core(para("z", "Below"))])
+        let above = canvas.boxes[0].textStart, inCaption = canvas.boxes[1].textStart, below = canvas.boxes[2].textStart
+        let before = canvas.currentModelBlocks()
+        for selection in [(inCaption, inCaption), (above, below), (below, above)] {
+            canvas.selectedGlobalRange = selection
+            let undo = withUndo(canvas) { canvas.wrapInBlockQuote() }
+            #expect(canvas.currentModelBlocks() == before)
+            #expect(canvas.selectedGlobalRange == selection)
+            #expect(!undo.canUndo)
+        }
+    }
+
     @Test(arguments: [["first 😀 line\nsecond line"], ["first 😀 line", "second line"]], [(3, 3), (13, 13), (20, 20), (25, 25), (6, 20), (20, 6)])
     func blockChangesKeepTheCaretAndTheSelectionInTheText(blocks: [String], selection: (Int, Int)) {
         guard #available(macOS 12, *) else { return }
@@ -55,6 +74,22 @@ struct EditorQuoteTests {
             var expected = "first 😀 line\nsecond line\nNext"
             expected.insert("|", at: String.Index(utf16Offset: selection.0, in: expected))
             #expect(canvas.allLeafRegions().map(\.layout.attributedString.string).filter { !$0.isEmpty }.joined(separator: "\n") == expected)
+        }
+    }
+
+    @Test func typingLaysAQuoteOutOnceAndOnlyForItsOwnText() throws {
+        guard #available(macOS 12, *) else { return }
+        let content = BlockQuote(id: BlockID("q"), children: [para("b", "Two"), para("c", "Three")], collapsed: false)
+        let canvas = makeCanvas([para("a", "One"), .blockQuote(content), para("d", "Next")])
+        let quote = try #require(canvas.boxes[1] as? BlockQuoteBox), marked = quote.children.boxes[1], place = marked.frame
+        for (edited, isInQuote) in [(canvas.boxes[0], false), (canvas.boxes[2], false), (quote.children.boxes[0], true), (marked, true)] {
+            marked.frame = .zero
+            canvas.setCaret(global: edited.textStart)
+            canvas.commitText("x")
+            #expect(marked.frame == (isInQuote ? place : .zero))
+            marked.frame = .zero
+            canvas.layoutSubtreeIfNeeded()
+            #expect(marked.frame == .zero)
         }
     }
 

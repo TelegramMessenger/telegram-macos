@@ -4,6 +4,7 @@ import TelegramCore
 import TelegramHelpers
 import TelegramMediaResources
 import TelegramRust
+import TelegramUtils
 import LocalAnimationsCore
 
 public typealias RemoteAnimationManifest = LocalAnimationsCore.RemoteAnimationManifest
@@ -143,10 +144,10 @@ public final class RemoteAnimations: LocalBundleRemoteSource {
         }
     }
 
-    public func availableData(name: String, ext: String) -> Signal<Data, NoError> {
+    public func availableData(name: String, ext: String) -> Signal<Data, NoError>? {
         let name = remoteResourceKey(name: name, ext: ext)
         guard self.entries[name] != nil else {
-            return .never()
+            return nil
         }
         return Signal { [weak self] subscriber in
             guard let self = self else {
@@ -243,12 +244,8 @@ public final class RemoteAnimations: LocalBundleRemoteSource {
         let installed = EmojiPanelStore.shared.installedVersion
         let engine = TelegramEngine(account: account)
         return engine.peers.resolvePeerByName(name: self.username, referrer: nil)
-        |> mapToSignal { result -> Signal<EnginePeer?, NoError> in
-            if case let .result(peer) = result {
-                return .single(peer)
-            }
-            return .complete()
-        }
+        |> filter { $0 != .progress }
+        |> map { $0.result }
         |> take(1)
         |> mapToSignal { peer -> Signal<[EngineRawMessage], NoError> in
             guard let peer = peer, peer.id == channelPeerId else {
@@ -360,12 +357,8 @@ public final class RemoteAnimations: LocalBundleRemoteSource {
             self.channel = .resolving
             let username = self.username
             self.resolveDisposable.set((TelegramEngine(account: account).peers.resolvePeerByName(name: username, referrer: nil)
-            |> mapToSignal { result -> Signal<EnginePeer?, NoError> in
-                if case let .result(peer) = result {
-                    return .single(peer)
-                }
-                return .complete()
-            }
+            |> filter { $0 != .progress }
+            |> map { $0.result }
             |> take(1)
             |> deliverOn(self.queue)).start(next: { [weak self] peer in
                 guard let self = self else {

@@ -1,8 +1,8 @@
 import Foundation; import PlatformServices
 import ChatCore
-import InlineStickerLayer
+import InlineText
 import InstantPageRendering
-import LoomCore
+import LoomApp; import LoomCore
 import Colors; import FoundationUtils
 import InputView
 import LoomUI
@@ -1064,7 +1064,7 @@ extension ChatLoomDrawnRichText {
     }
 }
 
-struct RichDraftRevealProgress {
+struct RichDraftRevealProgress: Equatable {
     var cursor: Int = 0
     var draftCursors: [InstantPageV2RevealCostMap.DraftSegmentKey: Int] = [:]
 }

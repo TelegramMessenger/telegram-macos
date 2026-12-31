@@ -81,6 +81,9 @@ enum LoomScreenIndex {
 
     static func entry(_ id: String) -> LoomScreenEntry? {
         if let entry = added[id] { return entry }
+        return bundledEntry(id)
+    }
+    static func bundledEntry(_ id: String) -> LoomScreenEntry? {
         guard let found = bundled[id], let bundle = Bundle(url: found.bundle) else { return nil }
         return LoomScreenEntry(source: .bundled(id: id, bundle: bundle), header: found.header)
     }

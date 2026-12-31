@@ -93,8 +93,7 @@ extension DocumentEditor {
             boxes = newBoxes
             recomputeSpans()
             if let last = lastCreated {
-                anchor = last.textStart + last.textLength
-                head = anchor
+                placeCaret(last.textStart + last.textLength)
             }
         }
     }

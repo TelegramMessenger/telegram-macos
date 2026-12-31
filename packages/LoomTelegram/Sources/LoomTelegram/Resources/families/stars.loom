@@ -99,14 +99,14 @@ component AvailabilityBar(leftText, rightText, width, fill, track) {
 component StarsAmount(text, currency = "stars", ink = "text", kind = "trailing") {
     HStack(spacing: kind == "leading" ? 2 : 3) {
         if kind == "leading" {
-            Media("lottie:star_currency_new:once").frame(width: 16, height: 16).accessibility(role: "none")
+            Media("frames:app.star_currency_new:once").frame(width: 16, height: 16).accessibility(role: "none")
         }
         TintedLabel(text: text, font: kind == "leading" ? 14 : 13, ink: ink, weight: "medium").lineLimit(1)
         if kind != "leading" {
             if currency == "ton" {
-                Media("lottie:ton_logo:once").color(ink).frame(width: 15, height: 15).accessibility(role: "none")
+                Media("frames:app.ton_logo:once:tint").color(ink).frame(width: 15, height: 15).accessibility(role: "none")
             } else {
-                Media("lottie:star_currency_new:once").frame(width: 15, height: 15).accessibility(role: "none")
+                Media("frames:app.star_currency_new:once").frame(width: 15, height: 15).accessibility(role: "none")
             }
         }
     }.pixelCenter()
@@ -117,7 +117,7 @@ component PurchaseOption(id, title, price, stars, pending = false) {
         HStack(spacing: 0) {
             ZStack(alignment: .leading) {
                 for i in range(countStars) key i {
-                    Media(i == 0 ? "lottie:star_currency_new" : "lottie:star_currency_part_new")
+                    Media(i == 0 ? "frames:app.star_currency_new:loop" : "frames:app.star_currency_part_new:loop")
                         .frame(width: 20, height: 20)
                         .offset(x: i * 3)
                         .accessibility(role: "none")
@@ -396,7 +396,7 @@ component GiftBuilderTileFrame(width, height, radius) {
     ZStack(alignment: .topLeading) { content }.frame(width: width, height: height).background(.card).cornerRadius(radius, curve: "continuous").clip()
 }
 component StarsTonLogo() {
-    Media("lottie:ton_logo:once").color(.accent).frame(width: 15, height: 15).accessibility(role: "none")
+    Media("frames:app.ton_logo:once:tint").color(.accent).frame(width: 15, height: 15).accessibility(role: "none")
 }
 component GiftSellFiatLabel(text) {
     Text(text).font(.subheadline).color(.secondary)
@@ -590,7 +590,7 @@ component StarsTxRowBadge(row, leading) {
 }
 component StarsOverviewRow(item, label, id, overviewSpans) {
     ZStack(alignment: .topLeading) {
-        Media("lottie:ton_logo:tint:loop").color(.accent).frame(width: 20, height: 20).margin(leading: 14, top: 9).accessibility(role: "none")
+        Media("frames:app.ton_logo:loop:tint").color(.accent).frame(width: 20, height: 20).margin(leading: 14, top: 9).accessibility(role: "none")
         VStack(spacing: 2, alignment: .leading) {
             Text(spans: overviewSpans).padding(leading: 22)
             Label(text: label, role: .secondary)
@@ -902,13 +902,13 @@ component GiftCraftDemoTip() {
     TintedLabel(text: l10n("StarGift.Craft.DemoInfo"), font: 13, ink: "#FFFFFF").textAlign(.center).frame(maxWidth: 260)
         .padding(h: 14, v: 10).glass(radius: 14, appearance: "dark").onTap { emit("demoTipTap") }.id("craft.demoTip")
 }
-component GiftCraftResultCard(cardW, cardH, cardR, tint, result, backdropOf, data, ribbonK, exp) {
+component GiftCraftResultCard(cardW, cardH, cardR, tint, result, data, ribbonK, exp) {
     ZStack(alignment: .topLeading) {
         Rect().frame(width: cardW, height: cardH).glass(radius: cardR, tint: tint.gl, appearance: "dark")
         ZStack {
             Picture(name: result.bg.card).frame(width: 198, height: 148)
         }.frame(width: cardW - 2, height: cardH - 2).cornerRadius(max(0, cardR - 1)).clip().offset(x: 1, y: 1)
-        GiftRibbon(text: "#\(result.number)", colors: backdropOf.ribbonColors ?? data.defaultRibbon ?? [], glass: data.glass ?? false, glassBacking: false)
+        GiftRibbon(text: "#\(result.number)", colors: result.ribbon, glass: data.glass ?? false, glassBacking: false)
             .offset(x: cardW - 56 - (1 - ribbonK) * 5, y: -2 + (1 - ribbonK) * 5).opacity(ribbonK)
         Rect().fill("#FFFFFF").opacity(exp).cornerRadius(cardR).frame(width: cardW, height: cardH)
     }.frame(width: cardW, height: cardH).accessibility(result != nil ? result.name : "", role: "image").id("craft.result")
@@ -1120,9 +1120,9 @@ component StarsListTransactionRow(tx, starsUnit, negative, title, description, d
         }
         VStack(spacing: 0, alignment: .leading) {
             Label(text: title, role: .title).lineLimit(1)
-            if tx.previewFile != nil {
+            if tx.preview != nil {
                 HStack(spacing: 4, alignment: .center) {
-                    Media("starsList:txPreview:" + tx.previewFile).frame(width: 18, height: 18).accessibility(role: "none")
+                    Media(tx.preview).frame(width: 18, height: 18).accessibility(role: "none")
                     if description != "" {
                         Label(text: description, role: .primary)
                     }
@@ -1488,7 +1488,7 @@ component GiftPreviewButtonCapsule(width, dark, animated) {
 }
 component AffiliateLinkHero(participants) {
     ZStack(alignment: .top) {
-        Media("lottie:affiliate_link").frame(width: 80, height: 80)
+        Media("frames:app.affiliate_link:once").frame(width: 80, height: 80)
             .background(.accent).cornerRadius(40, curve: "continuous").clip()
         if participants > 0 {
             HStack(spacing: 4) {
@@ -1523,7 +1523,7 @@ component AffiliateStatsTable(monthlyLabel, revenueLabel, users, revenue, spoken
                 }
                 HStack(spacing: 4) {
                     Label(text: revenue).lineLimit(1).padding(bottom: 1)
-                    Media("lottie:star_currency_new").frame(width: 20, height: 20).accessibility(role: "none")
+                    Media("frames:app.star_currency_new:loop").frame(width: 20, height: 20).accessibility(role: "none")
                 }.justify(.start).padding(h: 10).frame(height: 48).fillWidth()
                     .accessibility(spoken, role: "staticText")
             }.grow()
@@ -1668,13 +1668,13 @@ component LimitedProgressBadge(badge, shape) {
 component GiftPreviewUpgradeSweep(spans, active) {
     GiftPreviewUpgradeNote(spans: spans).mask(active ? "pending" : "")
 }
-component AuctionMetric(icon, value) {
+component AuctionMetric(icon, value, gift = "") {
     ZStack {
         if icon == "time" {
             Text(value).font(size: 15, weight: .bold, design: .rounded).lineLimit(1).textAlign(.center).accessibility(role: "none")
         } else {
             Text {
-                Span("🤡").emoji(icon == "gift" ? "auctionBidGift" : "auctionBidStars")
+                Span("🤡").emoji(icon == "gift" ? gift : "frames:app.star_currency_new:loop")
                 Span("  " + value)
             }.font(size: 15, weight: .bold, design: .rounded).lineLimit(1).textAlign(.center).accessibility(role: "none")
         }
@@ -1682,13 +1682,13 @@ component AuctionMetric(icon, value) {
 }
 component AuctionBidAmount(amount) {
     Text {
-        Span("🤡").emoji("auctionBidStars").fontSize(13)
+        Span("🤡").emoji("frames:app.star_currency_new:loop").fontSize(13)
         Span("  " + amount)
     }.font(.footnote).color(.secondary).lineLimit(1)
 }
-component AuctionAcquiredLink(title, pending) {
+component AuctionAcquiredLink(title, pending, gift = "") {
     Text {
-        Span("🤡").emoji("auctionBidGift").link("acquired").color(.accent)
+        Span("🤡").emoji(gift).link("acquired").color(.accent)
         Span("  " + title + " >").weight("medium").link("acquired").color(.accent)
     }.font(.body).color(.accent).textAlign(.center).fillWidth().padding(horizontal: 34, vertical: 15)
         .mask(pending ? "pending" : "")
@@ -1696,7 +1696,7 @@ component AuctionAcquiredLink(title, pending) {
 component AuctionBalance(caption, amount) {
     Text {
         Span(caption)
-        Span("🤡").emoji("auctionBidBalance")
+        Span("🤡").emoji("frames:app.star_currency_new:once:end=last")
         Span("  " + amount)
     }.font(.body).textAlign(.trailing)
 }
@@ -1810,7 +1810,7 @@ component GiftBackdropMotion(width, height, centerY, run, reveal, pulse, frames)
                         Picture(name: frame.pattern).frame(width: width, height: height)
                     }
                 }
-            }.frame(width: width, height: height).opacity(frame.pending ? 0 : 1)
+            }.frame(width: width, height: height).opacity(frame.pending ? 0.01 : 1)
                 .keyframes(opacity: entering && !radial ? [0, 1] : [], duration: 0.25, curve: "easeOut", restart: run)
                 .mask {
                     if radial {

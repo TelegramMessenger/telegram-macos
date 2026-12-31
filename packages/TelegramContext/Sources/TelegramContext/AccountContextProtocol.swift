@@ -1,7 +1,7 @@
 import Foundation
 import SwiftSignalKit
 import TelegramCore
-import LoomUI; import PlatformServices
+import LoomApp; import PlatformServices
 import ColorPalette
 import InAppSettings
 
@@ -31,7 +31,7 @@ public protocol AccountContextProtocol: AnyObject {
     var meUrlDisplayPrefix: String { get }
     var meUrlHost: String { get }
 
-    var layout: SplitViewState { get }
+    var layout: LoomSplitState { get }
     var timestamp: Int32 { get }
     var contentSettings: ContentSettings { get }
     var recentlyUserPeerIds: Signal<[EnginePeer.Id], NoError> { get }
@@ -45,7 +45,7 @@ public protocol AccountContextProtocol: AnyObject {
     var premiumOrder: PremiumPromoOrder { get }
     var cloudThemeList: Signal<[TelegramTheme], NoError> { get }
     var autoplayMedia: AutoplayMediaPreferences { get }
-    var layoutValue: Signal<SplitViewState, NoError> { get }
+    var layoutValue: Signal<LoomSplitState, NoError> { get }
     var isInGlobalSearch: Bool { get set }
     var stickerSettings: StickerSettings { get }
     var emojiGameInfo: EmojiGameInfo { get }

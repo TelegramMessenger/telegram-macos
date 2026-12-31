@@ -114,16 +114,7 @@ final class OpenTypeFormulaFont: PlatformFormulaFont {
     }
 
     func metrics(of glyph: UInt16, size: CGFloat) -> PlatformGlyphMetrics {
-        let bits = Double(size).bitPattern
-        let input: [UInt8] = [
-            0,
-            UInt8(truncatingIfNeeded: bits), UInt8(truncatingIfNeeded: bits >> 8),
-            UInt8(truncatingIfNeeded: bits >> 16), UInt8(truncatingIfNeeded: bits >> 24),
-            UInt8(truncatingIfNeeded: bits >> 32), UInt8(truncatingIfNeeded: bits >> 40),
-            UInt8(truncatingIfNeeded: bits >> 48), UInt8(truncatingIfNeeded: bits >> 56),
-            UInt8(truncatingIfNeeded: glyph), UInt8(truncatingIfNeeded: glyph >> 8),
-        ]
-        return readMetrics(input)
+        readMetrics(0, size, OpenTypeCodec.u16(glyph))
     }
 
     func metrics(of text: String, size: CGFloat) -> PlatformGlyphMetrics {
@@ -132,23 +123,13 @@ final class OpenTypeFormulaFont: PlatformFormulaFont {
     }
 
     func ownMetrics(of text: String, size: CGFloat) -> PlatformGlyphMetrics {
-        let bits = Double(size).bitPattern
-        var input: [UInt8] = [
-            1,
-            UInt8(truncatingIfNeeded: bits), UInt8(truncatingIfNeeded: bits >> 8),
-            UInt8(truncatingIfNeeded: bits >> 16), UInt8(truncatingIfNeeded: bits >> 24),
-            UInt8(truncatingIfNeeded: bits >> 32), UInt8(truncatingIfNeeded: bits >> 40),
-            UInt8(truncatingIfNeeded: bits >> 48), UInt8(truncatingIfNeeded: bits >> 56),
-        ]
-        input.append(contentsOf: text.utf8)
-        return readMetrics(input)
+        readMetrics(1, size, Array(text.utf8))
     }
 
-    private func readMetrics(_ input: [UInt8]) -> PlatformGlyphMetrics {
-        var out: [UInt8] = [
-            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        ]
+    private func readMetrics(_ kind: UInt8, _ size: CGFloat, _ rest: [UInt8]) -> PlatformGlyphMetrics {
+        let bits = Double(size).bitPattern
+        let input = [kind] + OpenTypeCodec.u32(UInt32(truncatingIfNeeded: bits)) + OpenTypeCodec.u32(UInt32(truncatingIfNeeded: bits >> 32)) + rest
+        var out = [UInt8](repeating: 0, count: 40)
         guard telegram_open_type_formula_metrics(handle, input, input.count, &out, 40) == TELEGRAM_RUST_DONE else {
             return PlatformGlyphMetrics(advance: 0, bounds: CGRect())
         }

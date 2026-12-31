@@ -302,6 +302,8 @@ fn testEverythingSeed1015InsertsBesideAnUnloadedRowAreNotSentAndDuplicateKeysAre
     );
     assert_eq!(engine.row_count(), 300);
     assert_eq!(engine.geometry().total_px(), specs.iter().map(|r| r.height_px()).sum::<Px>());
+    let hits = super::support::harness::row_hits(&engine);
+    assert_eq!(hits.last().map(RowHit::bottom_px), Some(specs.iter().map(|r| r.height_px()).sum::<Px>()));
 }
 
 #[test]

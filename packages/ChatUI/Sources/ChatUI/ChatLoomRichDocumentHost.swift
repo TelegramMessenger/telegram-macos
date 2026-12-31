@@ -1,7 +1,7 @@
 import PlatformServices
 import Foundation
 import InstantPageRendering
-import LoomCore
+import LoomApp
 import LoomUI
 import ChatModeTypes
 import SwiftSignalKit
@@ -179,11 +179,7 @@ extension ChatLoomDrawnRichTextReveal {
         }
         var draft: [InstantPageV2RevealCostMap.DraftSegmentKey: Int] = [:]
         for group in costMap.draftSegments { draft[group.key] = count(.segment(group.key), whole: group.cost) }
-        let previousSize = item.loomRevealedRichContentSize
-        item.loomApplyRevealProgress(cursor: count(.main, whole: costMap.total), draftCursors: draft)
-        if previousSize != item.loomRevealedRichContentSize {
-            DispatchQueue.main.async { [weak item] in item?.noteHeightOfRow(animated: false) }
-        }
+        item.loomApplyRevealProgress(cursor: count(.main, whole: costMap.total), draftCursors: draft, plan: answer)
         schedule(item, after: answer?.delay)
         guard let keptIndices = answer?.kept else { return nil }
         var keyframes: [String: [Keyframe]] = [:]

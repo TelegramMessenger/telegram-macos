@@ -38,7 +38,7 @@ public func remoteImageSourceCopyPropertiesAtIndex(_ source: RemoteImageSource, 
 
 #else
 import Colors
-import LoomCore
+import LoomApp; import LoomCore
 
 public typealias ImageDecodeImage = LoomPixelImage
 

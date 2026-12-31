@@ -11,6 +11,9 @@ component Button(title = "", width = 0, height = 0, inset = 0, labelWidth = 0, l
     } else if variant == "solid" {
         TextButton(title: title, size: 13, weight: "semibold", color: "filledButtonText", background: "filledButton", hover: "filledButtonHover", radius: 6, height: 36, scale: 1, enabled: enabled)
             .fillWidth().grow().ripple("accentHighlight")
+    } else if variant == "filled" || variant == "filledRect" {
+        TextButton(title: title, size: 13, weight: "semibold", color: "filledButtonText", background: "filledButton", hover: "filledButtonHover", radius: 6, height: height > 0 ? height : 42, scale: 1, enabled: enabled, loading: loading)
+            .fillWidth().ripple("accentHighlight")
     } else if variant == "glass" || variant == "glassFilled" {
         TextButton(title: title, weight: "medium", color: ink, height: 36, padH: 20, scale: 1.03)
             .glass(radius: 999, tint: variant == "glassFilled" ? "accent" : nil, interactive: true)

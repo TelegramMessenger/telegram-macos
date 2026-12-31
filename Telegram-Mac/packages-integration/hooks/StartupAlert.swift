@@ -1,7 +1,6 @@
 import AppKit
 import ColorPalette
 import InputDataUI
-import LoomUI
 import PlatformServices
 import TelegramTheme
 import ThemeSettings

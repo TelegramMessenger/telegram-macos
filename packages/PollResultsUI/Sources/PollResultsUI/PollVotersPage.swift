@@ -3,7 +3,7 @@ import ChatPermissions
 import Foundation
 import InputDataUI
 import InputView
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import SwiftSignalKit
 import TelegramContext

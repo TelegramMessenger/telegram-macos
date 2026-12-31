@@ -30,7 +30,7 @@ InfoSheet(bottom: 0, blocks: intro.blocks(l10n("HiddenChats.About.Description"))
         if b.kind == "band" {
             ZStack(alignment: .topLeading) {
                 FeatureIntroHeader(fill: "clear") {
-                    Media("lottie:monkey_unsee").frame(width: 100, height: 100).id("sticker")
+                    Media("frames:app.monkey_unsee:once:end=first").frame(width: 100, height: 100).id("sticker")
                 }
                 SheetIconButton(image: "icon.glassClose")
                     .margin(top: 10, leading: 10)

@@ -1,7 +1,7 @@
 import Foundation
 import PlatformServices
 import LoomCompilerXPC
-import LoomCore
+import LoomApp; import LoomCore
 import LoomStore
 import LoomTelegramAddons
 import LoomTelegramAPI
@@ -1099,10 +1099,6 @@ public final class LoomPluginRuntime {
         return sandboxed
     }
 
-    public static func validate(_ doc: Document, manifest: LoomPluginManifest, documentID: String, trust: LoomTrust = .user) throws {
-        try LoomPluginDocumentRules.validate(doc, manifest: manifest, documentID: documentID, trust: trust)
-    }
-
     public static func validate(_ doc: Document, manifest: LoomPluginManifest, background: Bool = false, overlay: Bool = false, trust: LoomTrust = .user) throws {
         try LoomPluginDocumentRules.validate(doc, manifest: manifest, background: background, overlay: overlay, trust: trust)
     }
@@ -1178,7 +1174,7 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
         document.functions.contains { $0.hasPrefix("telegram.") }
     }
 
-    fileprivate var usesImages: Bool { document.nodes.contains { $0.kind == .image } }
+    fileprivate var usesImages: Bool { document.has(.image) }
 
     public var liveView: LoomView? { view }
 

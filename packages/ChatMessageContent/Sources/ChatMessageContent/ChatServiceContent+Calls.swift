@@ -1,6 +1,6 @@
 import ChatCore; import Foundation
 import TelegramCore
-import LoomCore
+import LoomApp
 import Strings
 import TelegramTheme
 import TelegramUtils
@@ -8,7 +8,6 @@ import ChatModeTypes
 
 extension ChatServiceContent {
     mutating func callText(_ action: TelegramMediaActionType) {
-        let font = LoomFont.normal(theme.fontSize)
         switch action {
         case let .groupPhoneCall(callId, accessHash, scheduleDate, duration):
             let values = LoomMarkdownTemplate()
@@ -28,7 +27,7 @@ extension ChatServiceContent {
                     chatInteraction.joinGroupCall(call, nil)
                 }
             } else {
-                composer.append(string: text, color: grayTextColor, font: font)
+                composer.append(string: text, color: grayTextColor, font: .normal(theme.fontSize))
             }
             linkAuthorName()
         case let .inviteToGroupPhoneCall(callId, accessHash, peerIds):

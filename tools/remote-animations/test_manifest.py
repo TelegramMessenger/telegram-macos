@@ -26,6 +26,8 @@ class ManifestTests(unittest.TestCase):
         for content, expected in (
             ('AuthHeader(animation: "lottie:gift")\n', True),
             ('AuthHeader(animation: "lottie:gift:once")\n', True),
+            ('AuthHeader(animation: "frames:app.gift:once")\n', True),
+            ('AuthHeader(animation: "frames:app.gift_box:once")\n', False),
             ('AuthHeader(animation: "lottie:gift_box:once")\n', False),
         ):
             with self.subTest(content=content):

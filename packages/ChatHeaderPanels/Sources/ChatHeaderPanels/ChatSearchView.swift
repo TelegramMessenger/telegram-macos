@@ -1,10 +1,9 @@
 import Foundation
-import ColorPalette
 import Strings
 import ChatCore
 import FoundationUtils
 import InputDataUI
-import LoomCore
+import LoomApp; import LoomCore
 import LoomUI
 import TelegramTheme
 import TelegramUtils
@@ -16,93 +15,81 @@ enum TokenSearchState : Equatable {
 }
 
 final class ChatSearchView {
-    private static let editorPolicy = (try? LoomScreenSource.bundled(id: "chat.header.search-editor-policy", bundle: ChatCoreBundle.bundle).bundledDocument()) ?? Document(nodes: [Node(kind: .spacer)])
-
-    let field: LoomSearchField
-    let startTextInset: CGFloat = 25
+    let presentationView: LoomView
     var searchInteractions: SearchInteractions?
     private weak var handlersWindow: HandlerWindow?
-    private var policyRuntime: LoomRule?
-    private(set) var tokens = Value.list([])
-    private var tokensWidth: CGFloat = 0
-    private var pendingWords: String?
-    private(set) var tokenState: TokenSearchState = .none { didSet { updateTokens() } }
-
-    var searchTheme: SearchTheme? {
-        didSet { field.style = .init(searchTheme ?? presentation.search); field.clearAccessibilityLabel = localizedString("VoiceOver.Search.Clear") }
-    }
-    var state: SearchFieldState { field.state == .focus ? .Focus : .None }
-    var query: String { field.query }
-    var isLoading: Bool { get { field.isLoading } set { field.isLoading = newValue } }
-    var placeholderTextInset: CGFloat { startTextInset + tokensWidth }
-
-    lazy var presentationView: LoomView = {
-        let document = (try? LoomScreenSource.bundled(id: "chat.header.search-field", bundle: ChatCoreBundle.bundle).bundledDocument()) ?? Document(nodes: [Node(kind: .spacer)])
-        return field.makeLoomPresentation(document: document)
-    }()
+    private var policyRuntime: Rules?
+    private var emojiTag: EmojiTag?
 
     init(frame: CGRect) {
-        field = LoomSearchField(frame: frame, style: .init(presentation.search), editorOnly: true)
-        field.installEditorPolicy(Self.editorPolicy)
-        field.clearAccessibilityLabel = localizedString("VoiceOver.Search.Clear")
-        field.onWindowDeparture = { [weak self] in self?.removeHandlers() }
-        field.onState = { [weak self] _, request, animated in
-            guard let self else { return }
-            let value = SearchState(state: self.state, request: request, responder: self.field.isResponder)
-            if value.state == .None { self.removeHandlers() }
-            self.searchInteractions?.stateModified(value, animated)
-            self.updateClearButton()
-        }
-        field.onText = { [weak self] text in
-            guard let self else { return }
-            if self.searchPolicy("fieldTracksSender", [.string(self.tokenMode), .bool(self.fromToken.complete)])?.isTruthy == true {
-                self.tokenState = .from(query: self.query, complete: false)
-            }
-            self.searchInteractions?.textModified(SearchState(state: self.state, request: text, responder: self.field.isResponder))
-            if self.state == .Focus, self.query.isEmpty, let window = self.field.window as? HandlerWindow, window.focusTarget !== self.field.textInput {
-                window.makeFirstResponder(self.field.textInput)
-            }
-            self.updateClearButton()
-        }
-        field.onResponder = { [weak self] responder in
-            guard let self else { return }
-            self.searchInteractions?.responderModified(SearchState(state: self.state, request: self.query, responder: responder))
-            if responder { self.installHandlers() } else { self.removeHandlers() }
-        }
-        field.onEditCommand = { [weak self] edit in
-            guard let self else { return false }
-            if edit == .cancel { return self.escape() }
-            guard edit == .deleteBackward else { return false }
-            let command = self.searchPolicy("fieldCommand", [.bool(true), .string(self.query), .string(self.tokenMode)])?.asString
-            if command == "cancel" { self.cancelSearch() }
-            return command == "cancel" || command == "swallow"
-        }
-        field.onCancel = { [weak self] in self?.cancelSearch() }
+        let document = (try? LoomScreenSource.bundled(id: "chat.header.search-field", bundle: ChatCoreBundle.bundle).bundledDocument()) ?? Document(nodes: [Node(kind: .spacer)])
+        presentationView = LoomView(document: document, context: InputDataUIHooks.loomEnvironment(theme)?.context ?? LoomUIContext(theme: .light, localize: localizedString),
+                                    initialState: ["width": .double(frame.width), "height": .double(frame.height), "scale": .double(System.backingScale)],
+                                    frame: frame, trust: .app, rendersInitially: false)
+        presentationView.backgroundToken = "clear"
+        presentationView.onWindowWillChange = { [weak self] _ in self?.removeHandlers() }
+        presentationView.onWindowChange = { [weak self] _ in if let self, state == .Focus, presentationView.window != nil { takeKeyboard() } }
+        presentationView.onEmit = { [weak self] event, values in self?.report(event, animated: values.first?.isTruthy == true) }
     }
 
     deinit { removeHandlers() }
 
-    func change(state: SearchFieldState, _ animated: Bool) { field.change(state: state == .Focus ? .focus : .none, animated: animated) }
-    func setString(_ string: String) { _ = field.textInput; field.setString(string) }
+    var state: SearchFieldState { value("open")?.isTruthy == true ? .Focus : .None }
+    var query: String { value("query")?.asString ?? "" }
+    var tokens: Value { value("tokens") ?? .list([]) }
+    var input: LoomFocusTarget? { presentationView.textInputResponder(id: "search") }
+    var isLoading: Bool { get { value("loading")?.isTruthy == true } set { presentationView.set("loading", .bool(newValue)) } }
+    var tokenState: TokenSearchState {
+        switch value("mode")?.asString {
+        case "from": .from(query: value("member")?.asString ?? "", complete: value("complete")?.isTruthy == true)
+        case "tag": emojiTag.map { .emojiTag(tag: $0) } ?? .none
+        default: .none
+        }
+    }
+    private var isResponder: Bool { value("typing")?.isTruthy == true }
 
-    private func escape() -> Bool {
-        if pendingWords != nil { cancelSearch(); return true }
-        setString("")
-        if state == .Focus { cancelSearch() } else { change(state: .Focus, true) }
-        return true
+    private func value(_ name: String) -> Value? { presentationView.value(of: name) }
+    private func takeKeyboard() { _ = presentationView.focusField(id: "search") }
+
+    private func report(_ event: String, animated: Bool) {
+        let value = SearchState(state: state, request: event == "searchState" && state == .None ? nil : query, responder: isResponder)
+        switch event {
+        case "searchFocus": takeKeyboard()
+        case "searchState":
+            if state == .None { removeHandlers() }
+            searchInteractions?.stateModified(value, animated)
+            if state == .None, isResponder { _ = presentationView.window?.makeFirstResponder(nil) }
+        case "searchText":
+            searchInteractions?.textModified(value)
+            if state == .Focus, query.isEmpty, !isResponder { takeKeyboard() }
+        default:
+            searchInteractions?.responderModified(value)
+            if isResponder { installHandlers() } else { removeHandlers() }
+        }
     }
 
+    func change(state: SearchFieldState, _ animated: Bool) {
+        _ = presentationView.handle("searchOpen", [.bool(state == .Focus), .bool(animated)])
+        if state == .Focus, !isResponder { takeKeyboard() }
+    }
+    func setWidth(_ width: CGFloat, animated: Bool) {
+        guard presentationView.frame.width != width else { return }
+        _ = presentationView.handle("searchResize", [.bool(animated)])
+        presentationView.setFrameSize(NSSize(width: width, height: presentationView.frame.height))
+    }
+    func setString(_ string: String) { _ = presentationView.handle("searchQuery", [.string(string)]) }
+
     private func installHandlers() {
-        guard let window = field.window as? HandlerWindow else { return }
+        guard let window = presentationView.window as? HandlerWindow else { return }
         removeHandlers()
         handlersWindow = window
-        window.set(.Escape, nil, with: field, priority: .modal) { [weak self] _ in self?.escape() == true ? .invoked : .rejected }
-        for key in [KeyboardKey.RightArrow, .LeftArrow, .Tab] { window.set(key, nil, with: field, priority: .modal) { [weak self] _ in self?.state != .Focus ? .rejected : key == .Tab ? .invoked : .invokeNext } }
-        window.set(responder: { [weak self] in self?.field.textInput }, with: field, priority: .modal, ignoreKeys: [])
+        window.set(.Escape, nil, with: self, priority: .modal) { [weak self] _ in self?.presentationView.handle("searchEscape", []) == true ? .invoked : .rejected }
+        for key in [KeyboardKey.RightArrow, .LeftArrow, .Tab] { window.set(key, nil, with: self, priority: .modal) { [weak self] _ in self?.state != .Focus ? .rejected : key == .Tab ? .invoked : .invokeNext } }
+        window.set(responder: { [weak self] in self?.input }, with: self, priority: .modal, ignoreKeys: [])
     }
 
     private func removeHandlers() {
-        handlersWindow?.removeAllHandlers(for: field)
+        handlersWindow?.removeAllHandlers(for: self)
         handlersWindow = nil
     }
 
@@ -113,65 +100,22 @@ final class ChatSearchView {
         let shouldReload = policyRuntime == nil
         #endif
         if shouldReload, let document = try? LoomScreenSource.bundled(id: "chat.header.search-policy", bundle: ChatCoreBundle.bundle).bundledDocument(), policyRuntime?.document != document {
-            policyRuntime = LoomRule(document: document, libraries: .standard, trust: .app)
+            policyRuntime = Rules(document: document, libraries: .standard, trust: .app)
         }
         return policyRuntime?.run(event, arguments, reading: "output")
     }
 
-    private var tokenMode: String {
-        switch tokenState { case .none: "none"; case .from: "from"; case .emojiTag: "tag" }
-    }
-    private var fromToken: (name: String, complete: Bool) {
-        if case let .from(name, complete) = tokenState { return (name, complete) }
-        return ("", false)
-    }
-
-    private func updateTokens() {
-        let (member, complete) = fromToken
-        if case let .record(layout)? = searchPolicy("fieldTokens", [.record([
-            "mode": .string(tokenMode), "complete": .bool(complete), "from": .string("\(L.chat.searchFrom) "), "member": .string(member),
-            "start": .double(startTextInset + 10), "height": .double(presentationView.frame.height), "scale": .double(System.backingScale),
-        ])]) {
-            tokensWidth = layout["inset"]?.asFiniteDouble ?? 0
-            tokens = layout["tokens"] ?? .list([])
-        }
-        field.hasTokens = tokenState != .none
-        field.tokensWidth = tokensWidth
-        updateClearButton()
-    }
-
-    private func updateClearButton() {
-        field.isClearHidden = !(searchPolicy("fieldClear", [.bool(state == .Focus), .bool(field.isEmpty)])?.isTruthy == true)
-    }
-
-    func cancelSearch() {
-        switch searchPolicy("fieldCancel", [.string(tokenMode), .string(query)])?.asString {
-        case "clear": setString("")
-        case "remove": editSender(.none)
-        default: field.cancelSearch()
-        }
-    }
-
-    private func editSender(_ token: TokenSearchState) {
-        tokenState = token
-        let text = pendingWords ?? query
-        pendingWords = nil
-        if query == text { field.onText?(text) } else { setString(text) }
-        #if canImport(AppKit) && !LOOM_PORTABLE
-        field.textInput.setSelectedRange(NSRange(location: text.utf16.count, length: 0))
-        #else
-        (field.textInput as? LoomViewInput)?.view?.surface.fieldSelection = text.utf16.count..<text.utf16.count
-        #endif
-    }
-
     func initToken(words: String? = nil) {
-        pendingWords = words ?? query
-        tokenState = .from(query: "", complete: false)
-        change(state: .Focus, false)
-        if query.isEmpty { field.onText?("") } else { setString("") }
+        _ = presentationView.handle("searchSender", [words.map { .string($0) } ?? .null])
+        if !isResponder { takeKeyboard() }
     }
 
-    func completeToken(_ name: String) { editSender(.from(query: name, complete: true)) }
-    func completeEmojiToken(_ tag: EmojiTag) { tokenState = .emojiTag(tag: tag); change(state: .Focus, true); searchInteractions?.textModified(.init(state: state, request: query, responder: true)) }
-    func cancelEmojiToken(animated: Bool) { tokenState = .none; change(state: .Focus, animated); searchInteractions?.textModified(.init(state: state, request: query, responder: true)) }
+    func completeToken(_ name: String) { _ = presentationView.handle("searchMember", [.string(name)]) }
+    func completeEmojiToken(_ tag: EmojiTag) { emojiTag = tag; showToken("tag", animated: true) }
+    func cancelEmojiToken(animated: Bool) { showToken("none", animated: animated) }
+    private func showToken(_ kind: String, animated: Bool) {
+        _ = presentationView.handle("searchToken", [.string(kind)])
+        change(state: .Focus, animated)
+        searchInteractions?.textModified(.init(state: state, request: query, responder: true))
+    }
 }

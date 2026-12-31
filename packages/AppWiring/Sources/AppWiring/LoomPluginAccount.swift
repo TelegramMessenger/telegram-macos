@@ -5,7 +5,7 @@ import ImageDecodeXPC
 import InputDataUI
 import Localization
 import LockdownMode
-import LoomCore
+import LoomApp; import LoomCore
 import LoomPlugins
 import LoomTelegramAPI
 import LoomUI
@@ -25,10 +25,7 @@ public final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
     public var companion: AnyObject?
     private let host: TelegramLoomPluginHost
     private let visibility: HiddenChatsContext
-    private let privacyDisposable = MetaDisposable()
-    private let passcodeDisposable = MetaDisposable()
-    private let themeDisposable = MetaDisposable()
-    private let languageDisposable = MetaDisposable()
+    private let disposables = DisposableSet()
     private let messagesDisposable = MetaDisposable()
     private let callsDisposable = MetaDisposable()
     private var observingMessages = false
@@ -95,22 +92,22 @@ public final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
         }
         connect(self)
         runtime.setAvailable(false)
-        privacyDisposable.set((visibility.visibility |> deliverOnMainQueue).start(next: { [weak self] current in
+        disposables.add((visibility.visibility |> deliverOnMainQueue).start(next: { [weak self] current in
             self?.updateAvailability()
             self?.runtime.privacyDidChange(visibility: TelegramReadVisibility(
                 hiddenPeerIds: Set(current.hiddenPeerIds.map(telegramReadPeerKey)), isPrivate: current.isPrivate
             ))
             self?.host.refreshSurfaces()
         }))
-        passcodeDisposable.set((passcode |> deliverOnMainQueue).start(next: { [weak self] locked in
+        disposables.add((passcode |> deliverOnMainQueue).start(next: { [weak self] locked in
             self?.passcodeLocked = locked
             self?.updateAvailability()
         }))
-        themeDisposable.set(themeSignal.start(next: { [weak self] _ in
+        disposables.add(themeSignal.start(next: { [weak self] _ in
             self?.interface.updateTheme()
             self?.host.refreshSurfaces()
         }))
-        languageDisposable.set(languageSignal.start(next: { [weak self] _ in
+        disposables.add(languageSignal.start(next: { [weak self] _ in
             self?.host.refreshSurfaces()
         }))
         let notifications = NotificationCenter.default
@@ -123,10 +120,7 @@ public final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
 
     deinit {
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
-        privacyDisposable.dispose()
-        passcodeDisposable.dispose()
-        themeDisposable.dispose()
-        languageDisposable.dispose()
+        disposables.dispose()
         messagesDisposable.dispose()
         callsDisposable.dispose()
     }
@@ -142,8 +136,7 @@ public final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
                 update(nil)
                 return nil
             }
-            let peerId = EnginePeer.Id(namespace: ._internalFromInt32Value(peer.namespace), id: ._internalFromInt64Value(peer.id))
-            signal = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
+            signal = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerID(peer)))
                 |> mapToSignal { peer -> Signal<LoomPixelImage?, NoError> in
                     guard let peer else { return .single(nil) }
                     let raw = peer._asPeer(), size = CGSize(width: maxPixelSize, height: maxPixelSize)
@@ -157,9 +150,7 @@ public final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
                 update(nil)
                 return nil
             }
-            let peerId = EnginePeer.Id(namespace: ._internalFromInt32Value(message.peer.namespace), id: ._internalFromInt64Value(message.peer.id))
-            let messageId = EngineMessage.Id(peerId: peerId, namespace: message.namespace, id: message.id)
-            signal = context.engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: messageId)) |> map { $0.map { [$0._asMessage()] } ?? [] }
+            signal = context.engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: messageID(message))) |> map { $0.map { [$0._asMessage()] } ?? [] }
                 |> mapToSignal(context.engine.markingCopyProtected)
                 |> mapToSignal { messages -> Signal<LoomPixelImage?, NoError> in
                     guard let message = messages.first, !message.containsSecretMedia, !message.isCopyProtected(),
@@ -222,8 +213,9 @@ public final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
             }
             settingsScreen = screen
             navigation.push(screen)
-        } else if passcodeLocked != true, !LockdownMode.isEnabled, !visibility.current.isPrivate {
-            settingsRequested = true
+        } else if passcodeLocked != true, !visibility.current.isPrivate {
+            if LockdownMode.isEnabled { interface.showToast?(_NSLocalizedString("Plugins.Unavailable")) }
+            else { settingsRequested = true }
         }
     }
 

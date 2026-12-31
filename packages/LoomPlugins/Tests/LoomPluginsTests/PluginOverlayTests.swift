@@ -2,7 +2,6 @@
 import AppKit
 #endif
 import Foundation
-import LoomCore
 @_spi(LoomTools) import LoomUI
 import XCTest
 @testable import LoomPlugins

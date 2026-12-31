@@ -21,10 +21,11 @@ test "Only the current caption link reveals the saved file" {
     expectCall("ui.publish", args: ["12"], count: 1)
 }
 
-test "dismissed save notices ignore subsequent link taps" {
+test "the notice leaves after three seconds and ignores later link taps" {
     set(kind: "image")
-    handle("dismiss")
-    handle("dismiss")
+    advance(2999)
+    expectCall("ui.done", count: 0)
+    advance(1)
     handle("link", args: ["12"])
     expectCall("ui.done", count: 1)
     expectCall("ui.publish", count: 0)

@@ -4,6 +4,7 @@ import SwiftSignalKit
 
 private final class ControllerSignalBox {
     let ready = Promise<Bool>()
+    var presentation: Signal<Bool, NoError>?
     let isKeyWindow = Promise<Bool>(false)
     let viewOnStage = ValuePromise<Bool>(false, ignoreRepeated: true)
     let atomicSize = Atomic<NSSize>(value: .zero)
@@ -19,10 +20,6 @@ private extension LoomController {
         if let box = signalBox as? ControllerSignalBox { return box }
         controllerSignalLock.lock()
         defer { controllerSignalLock.unlock() }
-        return signalBoxLocked()
-    }
-
-    func signalBoxLocked() -> ControllerSignalBox {
         if let box = signalBox as? ControllerSignalBox { return box }
         let box = ControllerSignalBox()
         _ = box.atomicSize.swap(currentSize)
@@ -33,6 +30,7 @@ private extension LoomController {
 }
 
 public extension LoomController {
+    func presentWhen(_ available: Signal<Bool, NoError>) { signals.presentation = available }
     var ready: Promise<Bool> { signals.ready }
     var isKeyWindow: Promise<Bool> { signals.isKeyWindow }
     var viewOnStage: Signal<Bool, NoError> { signals.viewOnStage.get() }
@@ -64,7 +62,9 @@ public enum ControllerSignals {
         LoomController.onKeyWindowChange = { controller, isKey in (controller.signalBox as? ControllerSignalBox)?.isKeyWindow.set(.single(isKey)) }
         LoomController.onNavigationChange = { ($0.signalBox as? ControllerSignalBox)?.changes.putNext(()) }
         LoomController.waitUntilReady = { controller, action in
-            let disposable = (controller.ready.get() |> take(1) |> deliverOnMainQueue).start(next: { _ in action() })
+            let available = controller.signals.presentation ?? controller.ready.get()
+            controller.signals.presentation = nil
+            let disposable = (available |> take(1) |> deliverOnMainQueue).start(next: { _ in action() })
             return { disposable.dispose() }
         }
     }()

@@ -56,7 +56,7 @@ final class CodeHighlightTokenizerTests: XCTestCase {
         ]
         for (lang, sample, kind) in palette {
             let spans = try XCTUnwrap(tokenizer.tokenize(language: lang, code: sample).flatMap { CodeHighlightLimits.decode($0, code: sample) })
-            XCTAssertTrue(spans.contains { $0.kind == kind }, "Missing \(kind.themeKey) in \(lang)")
+            XCTAssertTrue(spans.contains { $0.kind == kind }, "Missing \(kind.rawValue) in \(lang)")
         }
         XCTAssertNil(tokenizer.tokenize(language: "../../swift", code: "let x = 1"))
         XCTAssertNil(tokenizer.tokenize(language: "swift", code: String(repeating: "x", count: 65537)))

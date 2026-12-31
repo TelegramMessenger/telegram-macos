@@ -1,19 +1,28 @@
 import InputDataUI
-import LoomCore
+import LoomApp; import LoomCore
 import LoomTelegram
 import LoomUI
-import PhotoEditing
 import TelegramTheme
 import XCTest
 @testable import ImageCanvasUI
 
 func canvasFixture(_ image: LoomPixelImage, _ entities: [EditImageCanvasEntity], options: EditImageCanvasOptions = EditImageCanvasOptions()) -> EditImageCanvasSession {
     EditImageCanvasSession(image: image, actions: [], entities: entities, context: nil, updatedImage: { _, _ in },
-        closeHandler: {}, options: options, initialToolSettings: .init(),
+        closeHandler: {}, options: options, savedTools: ([:], 0),
         persistToolSettings: false)
 }
 
 extension EditImageCanvasSession {
+    var undoDepth: Int {
+        var depth = 0
+        while state.page.canUndo {
+            send(.undo)
+            depth += 1
+        }
+        for _ in 0 ..< depth { send(.redo) }
+        return depth
+    }
+
     var configuration: LoomScreenConfiguration {
         var screen = LoomScreenConfiguration()
         bind(&screen)
@@ -54,14 +63,14 @@ final class ImageCanvasCompactionTests: XCTestCase {
             _ = runtime.flush()
         }
 
-        for (name, expected) in zip(["arrow", "marker", "neon", "blur", "eraser", "pen"], [.arrow, .marker, .neon, .blur, .eraser, .pen] as [CanvasTool]) {
+        for (name, expected) in zip(["arrow", "marker", "neon", "blur", "eraser", "pen"], [1, 2, 3, 4, 5, 0]) {
             send("selectTool", [.string(name)])
-            XCTAssertEqual(screen.state.tool, expected)
+            XCTAssertEqual(screen.state.page.tool, expected)
         }
         send("selectTool", [.string("invalid")])
-        XCTAssertEqual(screen.state.tool, .pen)
+        XCTAssertEqual(screen.state.page.tool, 0)
         send("selectPresetColor", [.string(" #12345680 ")])
-        XCTAssertEqual(screen.state.currentColor, EditImageCanvasColor(rgb: 0x123456, alpha: 128 / 255))
+        XCTAssertEqual(screen.state.page.color, EditImageCanvasColor(rgb: 0x123456, alpha: 128 / 255))
 
         for kind in ["rectangle", "ellipse", "star", "bubble", "arrow"] {
             send("shapePicked", [.string(kind)])

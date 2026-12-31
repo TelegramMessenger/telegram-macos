@@ -1,5 +1,5 @@
 import PlatformServices
-import LoomCore
+import LoomApp
 import InputDataUI
 import TelegramContext
 import CurrencyFormat

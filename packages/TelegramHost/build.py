@@ -801,7 +801,8 @@ def place_helper_file(source, target):
         old, new = target.stat(), source.stat()
         if (old.st_size, old.st_mode, old.st_mtime_ns) == (new.st_size, new.st_mode, new.st_mtime_ns):
             with source.open("rb") as ready, target.open("rb") as placed:
-                a, b = bytearray(256 * 1024), bytearray(256 * 1024)
+                chunk = min(new.st_size, 256 * 1024) or 1
+                a, b = bytearray(chunk), bytearray(chunk)
                 while size := ready.readinto(a):
                     if placed.readinto(b) != size or a != b:
                         break
@@ -1075,11 +1076,10 @@ def place(file, output):
     elif file == OFFICIAL_SKINS:
         place_windows_skins(file, output)
     elif file.is_dir():
-        shutil.copytree(file, output / file.name, dirs_exist_ok=True)
-    elif file.suffix.lower() == ".dll":
-        place_helper_file(file, output / file.name)
+        shutil.copytree(file, output / file.name, dirs_exist_ok=True,
+                        copy_function=lambda src, dst: place_helper_file(Path(src), Path(dst)))
     else:
-        shutil.copy2(file, output / file.name)
+        place_helper_file(file, output / file.name)
 
 
 def copy_plane(output):
@@ -1242,6 +1242,7 @@ def main():
     elif not options.engine:
         sys.exit("Stage the engine first: python3 -B tools/engine/stage.py <folder>, then pass --engine <folder>")
     target = os.environ.pop("CARGO_BUILD_TARGET", "")
+    os.environ.pop("TELEGRAM_RUST_STANDALONE", None)
     if target and target != "host-tuple":
         host = cargo_host(WINDOW)
         if target != host:
@@ -1345,11 +1346,14 @@ def build_client(options, engine, scratch):
         copy_zoneinfo(output)
     copy_plane(output)
     (output / "Info.plist").write_bytes(plistlib.dumps(information))
-    if options.test:
+    program = mac.bundle(ROOT, output, library, resources(), "tests" if options.test else options.configuration, options.services) if SYSTEM == "Darwin" else output / PROGRAM("Telegram")
+    if options.test and SYSTEM == "Darwin":
+        for command in mac.tests(program, output):
+            run(*command, **folders)
+    elif options.test:
         with short_folder(scratch) as short:
             run("swift", "test", "--skip-build", *short, *flags, **folders)
-    program = mac.bundle(ROOT, output, library, resources(), options.configuration, options.services) if SYSTEM == "Darwin" else output / PROGRAM("Telegram")
-    if not options.test:
+    else:
         outputs = [output, *native_builds(engine), OFFICIAL_SKINS]
         if SYSTEM != "Darwin":
             outputs.append(helpers)

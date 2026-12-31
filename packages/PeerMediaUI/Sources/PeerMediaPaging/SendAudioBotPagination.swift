@@ -32,3 +32,25 @@ public func sendAudioBotSearchResults(loadMore: Signal<Void, NoError>, request: 
         apply: { state, collection in state.apply(collection) }
     )
 }
+
+public func sendAudioSearchResults<Track, ID: Hashable>(
+    chats: Signal<[Track]?, NoError>,
+    global: Signal<[Track], NoError>,
+    id: KeyPath<Track, ID>
+) -> Signal<(tracks: [Track], chatCount: Int)?, NoError> {
+    combineLatest(global |> map(Optional.some), nil, chats, nil)
+    |> deliverOnMainQueue
+    |> map { global, chats -> (tracks: [Track], chatCount: Int)? in
+        guard let chats, !chats.isEmpty || global != nil else {
+            return nil
+        }
+        var seen = Set<ID>()
+        var tracks = chats.filter { seen.insert($0[keyPath: id]).inserted }
+        let chatCount = tracks.count
+        for track in global ?? [] where seen.insert(track[keyPath: id]).inserted {
+            tracks.append(track)
+        }
+        return (tracks, chatCount)
+    }
+    |> distinctUntilChanged(isEqual: { $0 == nil && $1 == nil })
+}

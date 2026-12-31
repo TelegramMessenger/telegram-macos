@@ -3,7 +3,7 @@ import TelegramUtils
 import SwiftSignalKit
 import TelegramCore
 import InputDataUI
-import LoomCore
+import LoomApp; import LoomCore
 import LoomUI
 import TelegramContext
 import TelegramTheme
@@ -45,7 +45,7 @@ public final class MainTabBarMenus {
     }
 
     public func show(_ kind: String, facts: [String: Value], accounts: [AccountWithInfo] = [], event: PlatformInputEvent, context: (any AccountContextProtocol)? = nil, pick: @escaping (Value) -> Void) -> Bool {
-        guard let screen, let view = screen.loomView else { return false }
+        guard let screen, let view = screen.platformView else { return false }
         if avatars == nil, let context {
             avatars = MainTabBarImages(fallback: (context as? LoomUIContextProviding)?.loomImages)
         }
@@ -69,25 +69,25 @@ final class MainTabBarChrome {
         self.screen = screen
         self.model = model
         backdrop = LoomModals.backdropDismissals.start(next: { [weak model, weak screen] window, point in
-            guard let view = screen?.loomView, view.window === window, let model, let container = model.container, !container.tabBarHidden else { return }
+            guard let view = screen?.platformView, view.window === window, let model, let container = model.container, !container.tabBarHidden else { return }
             let local = view.convert(point, from: nil)
             guard view.allowsHitTest?(local) == true else { return }
             for index in 0 ..< container.count {
                 let key = model.key(at: index)
-                if let item = view.element(id: "tabs.item." + key), view.rect(of: item).contains(local) {
+                if view.pageRect(id: "tabs.item." + key)?.contains(local) == true {
                     screen?.handle("backdropTab", [.string(key)])
                     return
                 }
             }
         })
         (screen.view as? LoomHostView)?.isEventLess = true
-        screen.loomView?.allowsHitTest = { [weak screen] local in
-            guard let view = screen?.loomView, let bounds = view.pageRect(id: "tabs") else { return false }
+        screen.platformView?.allowsHitTest = { [weak screen] local in
+            guard let view = screen?.platformView, let bounds = view.pageRect(id: "tabs") else { return false }
             let radius = min(bounds.width, bounds.height) / 2
             let core = bounds.insetBy(dx: radius, dy: radius)
             return hypot(local.x - min(max(local.x, core.minX), core.maxX), local.y - min(max(local.y, core.minY), core.maxY)) <= radius
         }
-        screen.loomView?.onWindowChange = { [weak model] change in
+        screen.platformView?.onWindowChange = { [weak model] change in
             if case .attachment(nil) = change { return }
             model?.schedulePush()
         }
@@ -111,12 +111,12 @@ final class MainTabBarChrome {
 
     func fade(_ page: LoomScreenHost, out: Bool, completion: (() -> Void)?) -> Bool {
         let key = MainTabBarModel.key(page)
-        guard let loomView = screen.loomView, screen.handle("pageFade", [.string(key), .bool(out)]) else { return false }
-        return loomView.mirrorKeyframes(of: "tabs.page." + key, onto: page.view, holdsLastFrame: out, completion: completion)
+        guard let view = screen.platformView, screen.handle("pageFade", [.string(key), .bool(out)]) else { return false }
+        return view.playKeyframes(of: "tabs.page." + key, onto: page.view, holdsLastFrame: out, completion: completion)
     }
 
     func stopFade(_ page: LoomScreenHost) {
-        screen.loomView?.stopMirroringKeyframes(onto: page.view)
+        page.view.removeKeyframes()
     }
 }
 
@@ -200,8 +200,6 @@ final class MainTabBarModel {
             guard let from = index(of: args.first), let to = index(of: args.count > 1 ? args[1] : nil) else { return }
             container.moveTab(from: from, to: to)
             schedulePush()
-        case "hoverTab":
-            tab(at: index(of: args.first))?.hoverChanged?(args.count > 1 && args[1].isTruthy)
         case "longHoverTab":
             if let event = Platform.current.input.currentEvent { tab(at: index(of: args.first))?.menuHandler?(event) }
         default:

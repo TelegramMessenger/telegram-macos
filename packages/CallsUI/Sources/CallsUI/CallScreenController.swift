@@ -35,7 +35,7 @@ private func presentCallScreen(_ session: PCallSession, source: WindowSource?) {
         endcall: { [weak session] state in
             if case .ringing = state.state { Analytics.shared.send(AnalyticsEvents.callDecline()) }
             if case let .terminated(reason) = state.state {
-                if reason?.recall == true { session?.setToRemovableState() }
+                if reason == .ended(.busy) || reason == .error(.disconnected) { session?.setToRemovableState() }
             } else {
                 session?.setToRemovableState()
                 _ = session?.hangUpCurrentCall().start()

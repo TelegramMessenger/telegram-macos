@@ -6,8 +6,7 @@ import TelegramContext
 import TelegramTheme
 import Strings
 import InputDataUI
-import LoomCore
-import LoomUI
+import LoomApp
 import TelegramUtils
 
 extension ChatInputPartScreen {

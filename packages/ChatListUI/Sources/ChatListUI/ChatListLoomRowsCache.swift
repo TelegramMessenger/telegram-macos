@@ -3,6 +3,7 @@ import InputDataUI
 import Foundation
 import Localization
 import LoomCore
+import LoomApp
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -42,9 +43,9 @@ extension ChatListLoomRows {
     }
 
     struct Delta {
-        var headOps: [LoomListOp]
-        var pinnedOps: [LoomListOp]
-        var restOps: [LoomListOp]
+        var headOps: [Row]
+        var pinnedOps: [Row]
+        var restOps: [Row]
         var removedKeys: [String]
         var upsertedEntries: [(String, AppearanceWrapperEntry<UIChatListEntry>)]
         var upsertedLegacy: [(String, ChatListRow)]
@@ -101,7 +102,7 @@ extension ChatListLoomRows {
         let pinnedKeys: [String]
         let entries: [String: AppearanceWrapperEntry<UIChatListEntry>]
         let legacy: [String: ChatListRow]
-        let peers: [EngineRawPeer]
+        var peers: [EngineRawPeer]
         let keys: [String]
         let preload: [ChatHistoryPreloadItem]
         let refreshAt: Double
@@ -109,6 +110,7 @@ extension ChatListLoomRows {
         let hideContent: Bool
         let autohide: Autohide?
         var delta: Delta?
+        var unchanged = false
     }
 
     struct Autohide: Equatable {
@@ -726,11 +728,11 @@ extension ChatListLoomRows {
 
         if totalChanges == 0 && hideContent == cache.lastHideContent {
             let empty = Delta(headOps: [], pinnedOps: [], restOps: [], removedKeys: [], upsertedEntries: [], upsertedLegacy: [], removedLegacy: [], orderOps: [], pinnedKeys: nil, preload: nil)
-            return Prepared(head: [], pinned: [], rest: [], pinnedKeys: [], entries: [:], legacy: [:], peers: [], keys: [], preload: [], refreshAt: cache.lastRefreshAt, pending: false, hideContent: hideContent, autohide: autohide, delta: empty)
+            return Prepared(head: [], pinned: [], rest: [], pinnedKeys: [], entries: [:], legacy: [:], peers: [], keys: [], preload: [], refreshAt: cache.lastRefreshAt, pending: false, hideContent: hideContent, autohide: autohide, delta: empty, unchanged: true)
         }
 
         struct SectionPlan {
-            var ops: [LoomListOp] = []
+            var ops: [Row] = []
             var pendingInserts: [(opIndex: Int, finalIdx: Int, key: String, entry: AppearanceWrapperEntry<UIChatListEntry>)] = []
             var pendingUpdates: [(finalIdx: Int, key: String, entry: AppearanceWrapperEntry<UIChatListEntry>)] = []
             var linkChecks: [(key: String, idx: Int)] = []

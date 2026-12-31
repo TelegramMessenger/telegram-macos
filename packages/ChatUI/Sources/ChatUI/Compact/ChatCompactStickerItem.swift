@@ -1,8 +1,8 @@
-import LoomCore; import InputDataUI
+import InputDataUI
 import ChatCore; import FeatureNavigation
 import ChatHistoryModel
 import ChatMessageContent
-import InlineStickerLayer
+import InlineText
 import Foundation; import InputTextView
 import PlatformServices
 import ChatModeTypes
@@ -74,8 +74,8 @@ final class ChatCompactStickerItem: ChatCompactStickerLocationRow, ChatReactions
         let bubbled = data.render == .bubble
         if kind == .bigEmoji {
             let incoming = data.message.isIncoming(interaction.interactionContext.account, bubbled)
-            let font = LoomFont.normal(presentation.fontSize * CGFloat(max(2, 9 - data.message.text.count)))
-            emojiText = Self.bigEmojiText(data.message, color: presentation.chat.bubble(incoming, bubbled).text, font: font)
+            let fontSize = presentation.fontSize * CGFloat(max(2, 9 - data.message.text.count))
+            emojiText = Self.bigEmojiText(data.message, color: presentation.chat.bubble(incoming, bubbled).text, fontSize: fontSize)
         } else {
             emojiText = nil
         }
@@ -91,11 +91,11 @@ final class ChatCompactStickerItem: ChatCompactStickerLocationRow, ChatReactions
                    overlay: bubbled, interactiveMedia: media?.isInteractiveMedia == true)
     }
 
-    static func bigEmojiText(_ message: EngineRawMessage, color: PlatformColor, font: LoomFont) -> ChatTextSpans.Paragraph {
+    static func bigEmojiText(_ message: EngineRawMessage, color: PlatformColor, fontSize: CGFloat) -> ChatTextSpans.Paragraph {
         let emoji = message.entities.filter { if case .CustomEmoji = $0.type { return true } else { return false } }
-        let spans = emoji.isEmpty ? nil : ChatTextSpans(message: message.text, entities: emoji, fontSize: font.pointSize, color: color,
+        let spans = emoji.isEmpty ? nil : ChatTextSpans(message: message.text, entities: emoji, fontSize: fontSize, color: color,
                                                         emoji: .embedded(message.associatedMedia))
-        return (spans ?? ChatTextSpans(message.text, color: color, font: font)).paragraph
+        return (spans ?? ChatTextSpans(message.text, color: color, font: .normal(fontSize))).paragraph
     }
 
     private var sideForwardReplyInset: CGFloat {
@@ -189,10 +189,9 @@ final class ChatCompactStickerItem: ChatCompactStickerLocationRow, ChatReactions
     private func measureLockdownPlaceholder(_ size: CGSize) {
         guard isLockdownPlaceholder else { return }
         let emoji = (media as? TelegramMediaFile)?.stickerText.flatMap { $0.isEmpty ? nil : $0 } ?? "🖼"
-        let font = LoomFont.normal(min(48, max(18, size.height * 0.3)))
         let subtitle = LockdownContentPolicy.canRevealMedia ? L.lockdown.stickerPlaceholderViewTapToShow : L.lockdown.stickerPlaceholderViewBlocked
         let text = ChatTextSpans(segments: [.init(emoji), .init("\n" + subtitle, color: presentation.colors.grayText, font: .normal(.short))],
-                                 color: presentation.colors.text, font: font)
+                                 color: presentation.colors.text, font: .normal(min(48, max(18, size.height * 0.3))))
         lockdownPlaceholder = ChatHostSelectableText(text, width: max(10, size.width - 12), alignment: .center, mode: .textView, mayItems: true, alwaysStaticItems: true)
     }
 

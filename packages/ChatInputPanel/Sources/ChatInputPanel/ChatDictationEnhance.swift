@@ -11,8 +11,7 @@ import InputDataUI
 import AppAnalytics
 import TelegramContext
 import TelegramTheme
-import LoomCore
-import LoomUI
+import LoomApp
 
 struct ChatDictationEnhanceStyle {
     static let fixId = "fix"

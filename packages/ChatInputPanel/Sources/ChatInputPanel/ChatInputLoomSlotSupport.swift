@@ -1,6 +1,6 @@
 import Foundation; import PlatformServices
-import LoomCore
-import LoomUI
+import LoomApp
+import InputDataUI
 import TelegramTheme
 
 final class ChatInputLoomImageMap: LoomImageSource {

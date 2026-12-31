@@ -1,7 +1,7 @@
 import Foundation
 import InlineText
 import PlatformServices; import FoundationUtils; import Colors
-import LoomCore
+import LoomApp; import LoomCore
 import LoomUI
 #if canImport(PlatformTextMac)
 import PlatformTextMac
@@ -106,11 +106,11 @@ public struct ChatTextSpans {
         self.init(LoomParsedSpans(LoomRichText(string: rich.string, runs: [])), color: color, font: font)
     }
 
-    public init?(message text: String, entities: [MessageTextEntity], fontSize: CGFloat, color: PlatformColor, linkColor: PlatformColor? = nil,
+    public init?(message text: String, marksSorted: Bool = false, entities: [MessageTextEntity], fontSize: CGFloat, color: PlatformColor, linkColor: PlatformColor? = nil,
                  codeColor: PlatformColor? = nil, spoilers: Bool = false, emoji: EmojiSource? = nil, blocks: Blocks? = nil,
                  dates: ((MessageTextEntityType.DateTimeFormat?, Int32) -> TextViewFormattedDateData)? = nil,
                  underlineLinks: Bool = false, link: ((MessageTextEntityType, String) -> Any?)? = nil) {
-        let normalized = text.normalizedMarkOrder
+        let normalized = marksSorted ? text : text.sortedMarks
         guard !entities.isEmpty else {
             self.init(normalized, color: color, font: .normal(fontSize))
             return
@@ -531,8 +531,8 @@ public struct ChatTextSpans {
     }
 
     public func decorated(_ host: LoomHostTextLayout, strokesLink: ((Any, String) -> Bool)? = nil,
-                          highlight: (range: NSRange, color: LoomColor)? = nil) -> LoomHostTextLayout {
-        var strokes = highlight.map { ChatCompactTextLayout.highlights($0.range, color: $0.color, lines: host.lines, origins: host.origins, lineHeight: host.lineHeight) } ?? []
+                          highlight: (range: NSRange, color: PlatformColor)? = nil) -> LoomHostTextLayout {
+        var strokes = highlight.map { ChatCompactTextLayout.highlights($0.range, color: $0.color.cgColor, lines: host.lines, origins: host.origins, lineHeight: host.lineHeight) } ?? []
         guard faces != nil, !spans.isPlain else { return strokes.isEmpty ? host : host.withFills(host.fills, backgroundFills: host.backgroundFills + strokes) }
         let decorated = spans.rich.runs.filter { ($0.strike || $0.underline) && $0.emoji == nil }
         if let strokesLink {

@@ -2,7 +2,7 @@ import InputView
 import FoundationUtils
 import Foundation
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import SwiftSignalKit
 import TelegramCallsCore
@@ -92,8 +92,7 @@ public class GroupCallRoom: LoomPageBackend {
         case let .roomInvitePeer(id): peer(id).map { _ = session.invitePeer($0) }
         case let .roomMutePeer(id, muted): peer(id).map { _ = session.updateMuteState(peerId: $0, isMuted: muted) }
         case let .roomSetVolume(id, volume, final): peer(id).map { session.setVolume(peerId: $0, volume: Int32(volume), sync: final) }
-        case let .roomRemoveFromCall(id): peer(id).map(session.removedPeer)
-        case let .roomDiscardInvite(id): peer(id).map(session.kickPeer)
+        case let .roomRemoveFromCall(id), let .roomDiscardInvite(id): peer(id).map(session.kickPeer)
         case let .roomSendMessage(text, entities): session.sendMessage(text: text, entities: ChatTextRecords.messageEntities(text, .list(entities)), paidStars: nil)
         case .roomLoadMore: session.loadMore()
         case let .roomSendStripReaction(reaction, from):

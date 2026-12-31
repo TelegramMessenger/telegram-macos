@@ -2,12 +2,9 @@ import Foundation
 @testable import TelegramStart
 import XCTest
 
-final class AccountListCopyTests: XCTestCase {
-    private var folder: URL!
+final class AccountListCopyTests: FolderTestCase {
     private let accounts = Data(#"{"accessChallengeData":{},"currentRecordId":"-6461134564982119328","records":[{"attributes":[{"environment":{"environment":1}},{"sortOrder":{"order":1}}],"id":"-6461134564982119328"}]}"#.utf8)
     private var list: URL { folder.appendingPathComponent("atomic-state") }
-
-    override func setUpWithError() throws { folder = try newFolder() }
 
     func testADamagedListComesBackFromItsCopy() throws {
         try accounts.write(to: list)

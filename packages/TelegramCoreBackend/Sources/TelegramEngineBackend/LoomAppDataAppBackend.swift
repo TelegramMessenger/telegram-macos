@@ -1,7 +1,7 @@
 import Foundation
 import InAppSettings
 import FoundationUtils; import Colors
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import PlatformServices
 import SwiftSignalKit

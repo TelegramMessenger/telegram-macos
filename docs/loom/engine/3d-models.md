@@ -25,14 +25,14 @@ Model3DAsset (shared in ModelLibrary) ──▶ AnimationPlayer3D (per node) ─
 
 ## Versioned Binary Payload (`LoomModelPayload`)
 
-`ModelPreviewPayload` uses the little-endian magic `0x334D4754` (`TGM3`) for both versions. The next 32-bit field contains the version.
+A payload stays bytes (`Data`) from the importer to the page. It uses the little-endian magic `0x334D4754` (`TGM3`) for every version. The next 32-bit field contains the version.
 
 | Version | Contents |
 |---|---|
 | v1 | Meshes (positions, normals, optional UVs, triangle indices, material index), PBR/Phong/constant materials, RGBA8 textures. Backward-compatible with existing static previews. |
 | v2 | All v1 data plus optional per-mesh skinning (`4 × UInt16` joint indices + `4 × Float` normalized weights per vertex), optional `Skeleton` (joint names, parent indices, local bind transforms, inverse bind matrices), and `AnimationClip` list (name, duration, per-joint T/R/S keyframe tracks, keyframe event markers). |
 
-`ModelPreviewPayload.encoded()` automatically selects v1 when a model has no skeleton, skin weights, or animation clips, and v2 otherwise.
+The importer writes v1 when a model has no skeleton, skin weights, or animation clips, and a later version otherwise. `ModelPreviewSummary(_:limits:)` checks a payload and gives its number of clips, meshes, vertices and triangles and the bounds of its positions, or throws `ModelPreviewPayloadError`.
 
 ### Limits (`ModelPreviewLimits`)
 
@@ -81,12 +81,12 @@ The preview of a model in a chat and in the viewer is the document `model.scene.
 
 - **Picture in the bubble:** `ModelPreviewScene.picture` draws it with `SceneDriver3D` on the CPU, on any queue and without a window.
 - **Live view:** `LoomModelPreview` gives `ModelPreviewUI` a `LoomView` with the same document, so camera and lights are the same.
-- **Payload:** positions are scaled to one unit around the center. Models with a transparent material are drawn in a scene without linear light, because only that one blends.
-- **Wireframe:** `ModelPreviewPayload.wireframe` turns triangles into frames of one to two pixels, at most 100,000 of them.
+- **Payload:** `rust/models/src/viewer.rs` writes the bytes the page shows: positions are scaled to one unit around the center. Models with a transparent material are drawn in a scene without linear light, because only that one blends.
+- **Wireframe:** `rust/model-wireframe` turns triangles into frames of one to two pixels, at most 100,000 of them.
 
 ## glTF 2.0 (`LoomGLTF`)
 
-`LoomGLTF` is a pure-Swift importer (`GLTFImporter.payload(from:options:)`) that turns a `.glb` or `.gltf` into the same `ModelPreviewPayload` as the USDZ path, so everything after the XPC boundary (validation, `Model3DAsset`, GPU skinning, instancing, culling, attachments, events) is shared. It depends only on `LoomModelPayload` plus ImageIO for textures, and runs inside `ModelPreviewService` (`ModelPreviewImporter.importGLTF`). `ModelPreviewFormat.importExtensions` (what the service and the app-bundle loader accept) includes `glb`/`gltf`; chat file previews (`supportedExtensions`) are unchanged.
+`LoomGLTF` is a pure-Swift importer (`GLTFImporter.payload(from:options:)`) that turns a `.glb` or `.gltf` into the bytes of the same payload as the USDZ path, so everything after the XPC boundary (validation, `Model3DAsset`, GPU skinning, instancing, culling, attachments, events) is shared. It depends only on `LoomModelPayload` plus ImageIO for textures, and runs inside `ModelPreviewService` (`ModelPreviewImporter.importGLTF`). `ModelPreviewFormat.importExtensions` (what the service and the app-bundle loader accept) includes `glb`/`gltf`; chat file previews (`supportedExtensions`) are unchanged.
 
 | glTF | Payload / engine |
 |---|---|

@@ -42,19 +42,6 @@ public enum LoomPluginOverlayTarget: Hashable, CustomStringConvertible {
 public enum LoomPluginOverlayProfile {
     static let particleSymbols = LoomSandboxEffects.particleSymbols
 
-    static let particleStrings = LoomSandboxEffects.particleStrings
-
-    static let particleNumbers = LoomSandboxEffects.particleNumbers.subtracting(["duration"])
-
-    static let maximums: [String: Double] = [
-        "birthRate": LoomPluginLimits.overlayParticleBirthRate,
-        "lifetime": LoomPluginLimits.overlayParticleLifetime,
-        "lifetimeRange": LoomPluginLimits.overlayParticleLifetimeRange,
-        "size": LoomPluginLimits.overlayParticleSize,
-        "scale": LoomPluginLimits.overlayParticleScale,
-        "scaleRange": LoomPluginLimits.overlayParticleScale
-    ]
-
     static let clearedProps: Set<PropKey> = [.background, .gradient, .backdrop, .shadow, .borderColor, .borderWidth]
 
     package static func clearingRoot(_ document: Document) -> Document {
@@ -78,82 +65,7 @@ public enum LoomPluginOverlayProfile {
     }
 
     static func validate(_ document: Document) throws {
-        var emitters: [Int] = []
-        var live = 0.0
-        var shaders = 0
-        var scenes = 0
-        for (index, node) in document.nodes.enumerated() {
-            if node.kind == .scene3D { scenes += 1 }
-            if node.prop(.shader) != nil { shaders += 1 }
-            let spec = node.prop(.particles)
-            guard node.kind == .particles || spec != nil else { continue }
-            emitters.append(index)
-            var fields = LoomRecord()
-            if let spec {
-                guard case let .constant(.record(record)) = spec else {
-                    throw LoomPluginError.denied("Overlay particles take literal options such as Particles(birthRate: 12, lifetime: 10, color: \"#ffffff\"); switch emitters on and off with if")
-                }
-                fields = record
-            }
-            if node.kind == .particles, let image = node.prop(.image) {
-                guard case let .constant(.string(name)) = image, name.isEmpty || particleSymbols.contains(name) else {
-                    throw LoomPluginError.denied("Overlay particles draw a soft dot or one of the SF Symbols \(particleSymbols.sorted().joined(separator: ", "))")
-                }
-            }
-            live += try load(fields, inherited: nil)
-        }
-        guard emitters.count <= LoomPluginLimits.overlayEmitters else {
-            throw LoomPluginError.budget("Overlays use at most \(LoomPluginLimits.overlayEmitters) particle emitters")
-        }
-        guard live <= Double(LoomPluginLimits.overlayParticles) else {
-            throw LoomPluginError.budget("Overlay particles would keep about \(Int(live.rounded())) alive at once; the limit is \(LoomPluginLimits.overlayParticles). Lower birthRate or lifetime")
-        }
-        guard shaders <= LoomPluginLimits.overlayShaders else {
-            throw LoomPluginError.budget("Overlays use at most \(LoomPluginLimits.overlayShaders) views with .shader")
-        }
-        guard scenes <= LoomPluginLimits.overlayScenes else {
-            throw LoomPluginError.budget("Overlays use at most \(LoomPluginLimits.overlayScenes) Scene3D")
-        }
-        guard !emitters.isEmpty else { return }
-        guard LoomSandboxEffects.repeated(document).isDisjoint(with: emitters) else {
-            throw LoomPluginError.budget("Overlay particle emitters can't repeat inside for loops or lists; use cells for several kinds of particles")
-        }
-    }
-
-    private static func load(_ fields: LoomRecord, inherited: LoomRecord?) throws -> Double {
-        for (key, value) in fields {
-            if key == "cells" {
-                guard inherited == nil, case let .list(cells) = value, (1...LoomPluginLimits.overlayEmitterCells).contains(cells.count) else {
-                    throw LoomPluginError.denied("Overlay particles take 1–\(LoomPluginLimits.overlayEmitterCells) cells, each a record of particle options without cells")
-                }
-            } else if key == "image" {
-                guard let name = value.asString, particleSymbols.contains(name) else {
-                    throw LoomPluginError.denied("Overlay particle image must be one of the SF Symbols \(particleSymbols.sorted().joined(separator: ", "))")
-                }
-            } else if particleStrings.contains(key) {
-                switch value {
-                case .string, .record: break
-                default: throw LoomPluginError.denied("Overlay particle option \(key) takes a string")
-                }
-            } else if particleNumbers.contains(key) {
-                guard let number = value.asDouble, number.isFinite, abs(number) <= (maximums[key] ?? 1000) else {
-                    throw LoomPluginError.budget("Overlay particle option \(key) must be a number of at most \(Int(maximums[key] ?? 1000))")
-                }
-            } else {
-                throw LoomPluginError.denied("Overlay particles don't support \(key)")
-            }
-        }
-        if case let .list(cells)? = fields["cells"] {
-            return try cells.reduce(0) { total, cell in
-                guard case let .record(record) = cell else {
-                    throw LoomPluginError.denied("Each overlay particle cell is a record of particle options")
-                }
-                return total + (try load(record, inherited: fields))
-            }
-        }
-        func number(_ key: String, _ fallback: Double) -> Double {
-            fields[key]?.asDouble ?? inherited?[key]?.asDouble ?? fallback
-        }
-        return max(0, number("birthRate", 10)) * max(0.01, number("lifetime", 2) + max(0, number("lifetimeRange", 0)))
+        guard let found = LoomPageRules.violation(document.encoded(), set: "overlay") else { return }
+        throw found.overBudget ? LoomPluginError.budget(found.reason) : LoomPluginError.denied(found.reason)
     }
 }

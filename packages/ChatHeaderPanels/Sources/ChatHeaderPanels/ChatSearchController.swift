@@ -1,8 +1,7 @@
 import Foundation
 import ChatCore
-import InlineStickerLayer
 import LoomUI
-import LoomCore
+import LoomApp
 import TelegramCore
 import SwiftSignalKit
 import ChatHistoryModel
@@ -36,6 +35,8 @@ final class ChatSearchController {
     private var rowLoom: HeaderInputSlot?
     private var savedTags: [EmojiTag]?
     private var tagRecords: Value = .null
+    private var tagFrames: [EmojiFrameRegistration?] = []
+    private var tokenFrame: EmojiFrameRegistration?
     private var selectedReaction: Value = .null
     private var width: CGFloat = 0
 
@@ -80,7 +81,7 @@ final class ChatSearchController {
             let results = self.inputInteraction.state.messages.0, index = results.firstIndex { $0.id == messageId.messageId }
             if let index { self.interactions.jump(EngineMessage(results[index]), state) } else { self.parentInteractions.focusMessageId(fromId, messageId, state) }
             self.inputInteraction.update { $0.selectedIndex = index ?? -1 }
-            _ = self.searchView.field.window?.makeFirstResponder(nil)
+            _ = self.searchView.presentationView.window?.makeFirstResponder(nil)
         }
 
         initialize(state, document: document)
@@ -205,12 +206,6 @@ final class ChatSearchController {
             default: break
             }
         }
-        rowLoom?.layer = { [weak self] name in
-            guard name.hasPrefix("searchtag:"), let self, let tag = self.tag(String(name.dropFirst("searchtag:".count))) else { return nil }
-            return LoomAnimatedEmoji(InlineStickerItemLayer(account: self.chatInteraction.interactionContext.account, file: tag.file,
-                                                            size: NSMakeSize(16, 16), playPolicy: .framesCount(1)))
-        }
-
         updateTheme(theme)
         update(with: state, animated: false)
     }
@@ -222,13 +217,21 @@ final class ChatSearchController {
             from.hidden = controls["from"]?.isTruthy != true
         }
         let hadTags = savedTags != nil
-        savedTags = tags
+        let context = chatInteraction.interactionContext
+        if savedTags != tags {
+            savedTags = tags
+            tagFrames = (tags ?? []).map { EmojiFrames.register(file: $0.file, context: context) }
+            tagRecords = .list(zip(tags ?? [], tagFrames).map { item, frame in
+                .record(["reaction": ChatNavigationHooks.savedTagReaction(item.tag.reaction), "key": .string(String(item.file.fileId.id)),
+                         "title": item.tag.title.map(Value.string) ?? .null, "count": .int(Int(item.tag.count)),
+                         "emojiLabel": .string(item.emoji), "fileEmojiLabel": .string(item.file.customEmojiText ?? ""),
+                         "frameKey": .string(frame?.key ?? "")])
+            })
+        }
         selectedReaction = tag.map { ChatNavigationHooks.savedTagReaction($0.tag.reaction) } ?? .null
-        tagRecords = .list((tags ?? []).map { item in
-            .record(["reaction": ChatNavigationHooks.savedTagReaction(item.tag.reaction), "key": .string(String(item.file.fileId.id)),
-                     "title": item.tag.title.map(Value.string) ?? .null, "count": .int(Int(item.tag.count)),
-                     "emojiLabel": .string(item.emoji), "fileEmojiLabel": .string(item.file.customEmojiText ?? "")])
-        })
+        if searchView.tokenState != (tag.map(TokenSearchState.emojiTag) ?? .none) {
+            tokenFrame = tags == nil ? nil : tag.flatMap { EmojiFrames.register(file: $0.file, context: context) }
+        }
         if tags != nil {
             if let tag { searchView.completeEmojiToken(tag) }
             else {
@@ -245,7 +248,7 @@ final class ChatSearchController {
         calendar.image = theme.icons[.chat_search_calendar]
         cancel.image = theme.icons[.chat_search_cancel]
         from.image = theme.icons[.chat_search_from]
-        searchView.searchTheme = SearchTheme(theme.colors.grayBackground.withAlphaComponent(0.5), theme.search.iconColor, theme.search.placeholder, theme.search.textColor, theme.search.placeholderColor)
+        if let context = InputDataUIHooks.loomEnvironment(theme)?.context { searchView.presentationView.update(theme: context) }
         updateSearchState(refreshCounter: true)
     }
 
@@ -269,7 +272,7 @@ final class ChatSearchController {
     private func placeRow(animated: Bool, counts: Bool = false) {
         let plan = planRow(animated: counts)
         _ = searchView.presentationView.handle("searchPlate", [plan?["plate"] ?? .null])
-        searchView.field.setSize(NSMakeSize(CGFloat(plan?["field"]?.asDouble ?? 0), 30), animated: animated)
+        searchView.setWidth(CGFloat(plan?["field"]?.asDouble ?? 0), animated: animated)
         pushRow(layout: plan)
     }
 
@@ -292,9 +295,6 @@ final class ChatSearchController {
 
     func applySearchResponder(_ animated: Bool) {
         searchView.presentationView.layoutSubtreeIfNeeded()
-        if searchView.state == .Focus, let window = searchView.field.window as? HandlerWindow, window.focusTarget !== searchView.field.textInput {
-            window.makeFirstResponder(searchView.field.textInput)
-        }
         searchView.change(state: .Focus, animated)
     }
 
@@ -323,7 +323,7 @@ final class ChatSearchController {
             parentInteractions.loadingMessage.set(.single(true))
             query.set(SearchStateQuery(searchView.query, page))
         }
-        _ = searchView.field.window?.makeFirstResponder(nil)
+        _ = searchView.presentationView.window?.makeFirstResponder(nil)
         if let currentMessage = inputInteraction.currentMessage { interactions.jump(currentMessage, nil) }
     }
 
@@ -349,17 +349,11 @@ final class ChatSearchController {
             guard case let .record(asset) = rowLoom.asset(item.id, item.image) else { return .null }
             return .record(asset.merging(["id": .string(item.id), "enabled": .bool(item.enabled)]))
         }
-        let images = rowLoom.images as? ChatHeaderClusterImages
         let context = chatInteraction.interactionContext
-        if case let .emojiTag(tag) = searchView.tokenState {
-            images?.deferred = (ChatHeaderClusterImages.prefix + "tag.\(tag.file.fileId.id)", { [account = context.account] size, scale in
-                customEmojiImage(tag.file, account: account, size: size, scale: scale, textColor: theme.colors.accent)
-            })
-        } else { images?.deferred = nil }
         var fields: LoomRecord = [
             "searchWidth": .double(field), "scale": .double(System.backingScale), "count": layout["counter"] ?? .null,
             "leading": .list([button(prev)]), "trailing": .list(trailing.map(button)), "tokens": searchView.tokens,
-            "tokenEmoji": .string(images?.deferred?.name ?? "")
+            "tokenEmoji": .string(tokenFrame?.key ?? "")
         ]
         if savedTags != nil {
             fields["isPremium"] = .bool(context.isPremium)
@@ -404,7 +398,7 @@ final class ChatSearchController {
             calendar.hidden = controls["calendar"]?.isTruthy != true
         }
         let field = pushRow()
-        searchView.field.setSize(NSMakeSize(field, searchView.presentationView.frame.height), animated: animated)
+        searchView.setWidth(field, animated: animated)
 
         let context = chatInteraction.interactionContext
         switch value.tokenState {

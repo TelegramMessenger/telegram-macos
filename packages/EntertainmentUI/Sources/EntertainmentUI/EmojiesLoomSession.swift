@@ -9,6 +9,7 @@ import InlineStickerLayer
 import FeatureNavigation
 import InputDataUI
 import InputView
+import LoomApp
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -65,6 +66,12 @@ public final class EmojiesPanel {
         externalTopic = (title, iconColor)
         setSelectedItem(selectedItem)
     }
+}
+
+struct ReactionCarry {
+    let layer: SimpleLayer
+    let start: CGRect
+    let end: CGRect
 }
 
 extension EmojiesLoomSession {
@@ -153,7 +160,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
     private let isGlass: Bool
     private let glassSurface: Bool
     private let bottomInset: CGFloat
-    private let dataLifecycle: EmojiesDataLifecycle
+    private var releaseData: (() -> Void)?, rebuildData: (() -> Void)?, awaitsRebuild = false
     private let collectionsCache = Atomic(value: [EngineItemCollectionId: PickerEmojiData.CachedPack]())
     private var statusTask: MetaDisposable?
     private weak var searchResults: EmojiSearchContext?
@@ -175,7 +182,6 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
     private var segments: Value?
     private let pickerFrames = PickerFrames()
     private let fileResolver = EmojiesFileResolver(capacity: 384)
-    private var cachedTheme: TelegramPresentationTheme { presentation ?? theme }
     private var loadsReactionPacksFirst: Bool { rules.reactionsFirst }
     var analyticsScreen: AnalyticsScreen? { rules.analytics.flatMap(AnalyticsScreen.init(rawValue:)) }
 
@@ -250,7 +256,6 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
         self.isGlass = options.glass || options.glassSurface
         self.glassSurface = options.glassSurface
         self.bottomInset = options.bottomInset
-        self.dataLifecycle = EmojiesDataLifecycle(timeout: 8)
         self.selectionPromise = ValuePromise(panel.selectedItems, ignoreRepeated: true)
         self.host = Host(isDark: (options.presentation ?? theme).colors.isDark)
         self.hostPromise = ValuePromise(host, ignoreRepeated: true)
@@ -263,11 +268,11 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
     }
 
     deinit {
+        fileResolver.reset(completing: true)
         dataDisposable.dispose()
         publishDisposable.dispose()
         selectionDisposable.dispose()
         themeDisposable.dispose()
-        dataLifecycle.invalidate()
     }
 
     private func panelChanged(_ change: EmojiesPanel.Change) {
@@ -302,8 +307,18 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
         case "hostWillDisappear": isHostVisible = false
         default: break
         }
-        dataLifecycle.visibility(event, onStage: onStage.set)
-        if event == "willAppear" { dataLifecycle.whenRebuilt { [linkedPack] in _ = linkedPack.swap(false) } }
+        switch event {
+        case "willAppear", "willDisappear": onStage.set(isAppearing)
+        case "offstage": onStage.set(false)
+        case "release":
+            awaitsRebuild = true
+            releaseData?()
+        case "rebuild":
+            onStage.set(true)
+            rebuildData?()
+        default: break
+        }
+        if event == "willAppear", !awaitsRebuild { _ = linkedPack.swap(false) }
         if isAppearing, isHostVisible || !defersFullSetUntilShown { didShow.set(true) }
     }
 
@@ -341,13 +356,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
 
     private func withItemFile(_ itemId: String, _ f: @escaping (EmojiesItem, TelegramMediaFile) -> Void) {
         guard let item = lookupItem(itemId) else { return }
-        if let file = fileResolver.file(for: item) {
-            f(item, file)
-        } else {
-            _ = fileResolver.resolve(item) { file in
-                f(item, file)
-            }
-        }
+        _ = fileResolver.resolve(item) { file in if let file { f(item, file) } }
     }
 
     func sendAnimated(itemId: String, packId: String, timeout: Int32?, elementId: String, call: LoomCall) {
@@ -722,7 +731,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
         startPipeline()
         themeDisposable.set((appearanceSignal |> deliverOnMainQueue).start(next: { [weak self] _ in
             guard let self else { return }
-            host.isDark = cachedTheme.colors.isDark
+            host.isDark = (presentation ?? theme).colors.isDark
         }))
         let disposable = combineLatest(queue: .mainQueue(), frames.get(), hostPromise.get()).start(next: { [weak self] frame, host in
             guard let self else { return }
@@ -730,10 +739,15 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
             if loadsReactionPacksFirst, frame.ready {
                 reactionPackPreviewPublished.set(true)
             }
-            dataLifecycle.didApplyTransition()
+            if awaitsRebuild, frame.ready {
+                awaitsRebuild = false
+                _ = linkedPack.swap(false)
+            }
         })
         publishDisposable.set(disposable)
         return { [weak self] in
+            self?.releaseData = nil
+            self?.rebuildData = nil
             self?.publishDisposable.set(nil)
             self?.dataDisposable.set(nil)
             self?.themeDisposable.set(nil)
@@ -902,12 +916,12 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
                 packs = .single((view: EmojiesInstalledView(packs: [], lists: ([:], [:], [])), featured: [], isPreview: false))
             } else if let previewLimit = loading.reactionPreviewLimit {
                 let complete = reactionPackPreviewPublished.get() |> filter { $0 } |> take(1) |> mapToSignal { _ in
-                    EmojiesDataLifecycle.installedBeforeFeatured(local, featured: engine.account.viewTracker.featuredEmojiPacks(), emptyFeatured: [], onStage: onStage.get())
+                    PanelCatalogLoading.installedBeforeFeatured(local, featured: engine.account.viewTracker.featuredEmojiPacks(), emptyFeatured: [], onStage: onStage.get())
                         |> map { (view: $0.0, featured: $0.1, isPreview: false) }
                 }
                 packs = installed(previewLimit) |> take(1) |> map { (view: $0, featured: [], isPreview: true) } |> then(complete)
             } else {
-                let featured = EmojiesDataLifecycle.whileOnStage(onStage.get(), full: engine.account.viewTracker.featuredEmojiPacks(), loading: loading, queue: prepareQueue,
+                let featured = PanelCatalogLoading.whileOnStage(onStage.get(), full: engine.account.viewTracker.featuredEmojiPacks(), loading: loading, queue: prepareQueue,
                                                                  needsFullAtOnce: { linkedPack.with { $0 } })
                 packs = combineLatest(local, featured) |> map { (view: $0.0, featured: $0.1, isPreview: false) }
             }
@@ -924,15 +938,14 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
             })
         }
 
-        dataLifecycle.attach(release: { [weak self] in
+        releaseData = { [weak self] in
             self?.didShow.set(false)
             self?.dataDisposable.set(nil)
             reactionPackPreviewPublished.set(false)
             self?.dropLookups()
             self?.frames.set(.single(EmojiesFrame()))
-        }, rebuild: { [weak self] in
-            self?.dataDisposable.set(makeData())
-        })
+        }
+        rebuildData = { [weak self] in self?.dataDisposable.set(makeData()) }
         dataDisposable.set(makeData())
     }
 
@@ -992,7 +1005,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
         foundFrame = EmojiesFrame()
         hostItems = [:]
         pickerFrames.reset()
-        fileResolver.reset()
+        fileResolver.reset(completing: true)
         hostedPool = [:]
         hostedPoolOrder = []
         hostedEvictionCursor = 0
@@ -1088,7 +1101,7 @@ private struct EmojiesPlayback {
     static func load(mode: String) -> [Self] {
         let fallback = Array(repeating: paused, count: 2)
         guard let document else { return fallback }
-        let runtime = LoomRule(document: document, trust: .app)
+        let runtime = Rules(document: document, trust: .app)
         guard let variants = runtime.run("loadEmojiPlayback", [.string(mode)], reading: "emojiPlaybackVariants")?.asList, variants.count == 2 else { return fallback }
         return variants.map { decode($0) ?? paused }
     }
@@ -1248,7 +1261,7 @@ private final class EmojiesHostedLayer: LoomSlotLayer {
             install(file: file, tint: color, collectible: collectible, size: size)
         } else {
             fetchDisposable.set(resolver.resolve(item) { [weak self] file in
-                guard let self, self.lastSize == size, self.installedTint == color, self.sticker == nil else { return }
+                guard let self, let file, self.lastSize == size, self.installedTint == color, self.sticker == nil else { return }
                 withoutLayerActions { self.install(file: file, tint: color, collectible: collectible, size: size) }
             })
         }

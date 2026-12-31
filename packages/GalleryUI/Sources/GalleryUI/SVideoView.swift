@@ -1,6 +1,6 @@
 import Foundation
 import PlatformServices; import FoundationUtils; import Colors
-import LoomCore; import LoomUI
+import LoomApp; import LoomUI
 import RangeSet
 import MediaPlayerCore
 import TelegramCore
@@ -9,10 +9,10 @@ import TelegramContext
 import InputDataUI
 
 final class SVideoAdsArguments {
-    let removeAd: (EngineRawMessage, Bool, Bool) -> Void
+    let removeAd: (EngineRawMessage) -> Void
     let markAsSeen: (EngineRawMessage) -> Void
     let invoke: (EngineRawMessage) -> Void
-    init(removeAd: @escaping (EngineRawMessage, Bool, Bool) -> Void, markAsSeen: @escaping (EngineRawMessage) -> Void, invoke: @escaping (EngineRawMessage) -> Void) {
+    init(removeAd: @escaping (EngineRawMessage) -> Void, markAsSeen: @escaping (EngineRawMessage) -> Void, invoke: @escaping (EngineRawMessage) -> Void) {
         self.removeAd = removeAd
         self.markAsSeen = markAsSeen
         self.invoke = invoke
@@ -57,7 +57,7 @@ public class SVideoView: LoomHostView {
     private var frameStepOverlay: LoomPresentationHost?
     weak var messageCaption: GalleryCaptionPanel? {
         didSet {
-            messageCaption?.view.onFrameSizeChange = { [weak self] _, _ in self?.refreshCaptions() }
+            messageCaption?.onResize = { [weak self] in self?.refreshCaptions() }
             refreshCaptions()
         }
     }
@@ -125,8 +125,8 @@ public class SVideoView: LoomHostView {
 
         if let context, let playback {
             playback.captionInset = { [weak self] in
-                guard let self, let panel = self.captionOnTop?.view, !panel.isHidden, panel.alphaValue > 0.01 else { return 0 }
-                let rect = self.convert(panel.bounds, from: panel)
+                guard let self, let panel = self.captionOnTop, !panel.view.isHidden, panel.view.alphaValue > 0.01 else { return 0 }
+                let rect = self.convert(panel.layoutFrame, from: panel.view)
                 return self.bounds.intersects(rect) ? max(0, self.bounds.maxY - rect.minY) : 0
             }
             playback.mediaPlayer = mediaPlayer

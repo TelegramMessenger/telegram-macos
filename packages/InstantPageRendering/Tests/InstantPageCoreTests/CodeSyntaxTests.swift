@@ -61,7 +61,7 @@ final class CodeSyntaxTests: XCTestCase {
         XCTAssertEqual(highlighted.spans.count, tokens.count)
         for (token, (range, color)) in zip(tokens, highlighted.spans) {
             XCTAssertEqual(range, NSRange(location: token.offset, length: token.length))
-            XCTAssertEqual(color, theme.color(for: CodeHighlightTokenKind.allCases.first { $0.themeKey == token.key }!))
+            XCTAssertEqual(color, theme.color(for: CodeHighlightTokenKind.allCases.first { $0.rawValue == token.key }!))
         }
         XCTAssertTrue(CodeSyntax.tokens(code: code, spans: [spans[1], spans[0]]).isEmpty)
         let split = CodeHighlightSpan(range: NSRange(3..<4), kind: .string)

@@ -87,12 +87,15 @@ func deviceMenu(kind) {
     return [["title": l10n("CallSettings.Device.Default"), "id": "", "checked": selected == ""]] + map(choices, d => ["title": d.title, "id": d.id, "checked": d.id == selected])
 }
 
+func hasTitleEdit() = titleBase != nil && trim(title) != trim(titleBase) && trim(title) != trim(call.title ?? "")
+
 on change(name) {
     if name == "call" {
-        if call.ready && (!titleLoaded || titleBase == nil || title == (call.title ?? "")) {
+        let current = call.title ?? ""
+        if call.ready && (!titleLoaded || titleBase == nil || (current != titleBase && !hasTitleEdit())) {
             titleLoaded = true
             titleBase = nil
-            title = call.title ?? ""
+            title = current
         }
         if editingShortcut && (call.isStream || call.mode == "none") { emit("stopShortcut") }
         if presented && visible && !didFocus { emit("focusEmptyField") }
@@ -130,7 +133,7 @@ on willAppear() { visible = true }
 on willDisappear() {
     visible = false
     if editingShortcut { emit("stopShortcut") }
-    if titleBase != nil && call.canManage && trim(title) != trim(call.title ?? "") { calls.setGroupTitle(trim(title), true) }
+    if call.canManage && hasTitleEdit() { calls.setGroupTitle(trim(title), true) }
 }
 
 on primary() { ui.done() }

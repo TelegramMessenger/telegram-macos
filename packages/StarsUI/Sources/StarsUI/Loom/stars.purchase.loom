@@ -33,6 +33,8 @@ func badgeSize(count) {
     return ["width": max(measured[0] + 16, height), "height": height]
 }
 
+func balanceSpans(p) = inlineStarSpans(l10n("Star.Purchase.Balance", "🤡  " + amounts.stars(p.balance, p.balanceNanos)), "🤡", ["text": "🤡", "emoji": "frames:app.star_currency_new:once:end=last"])
+
 func inlineStarSpans(text, marker, star) {
     let at = indexOf(text, marker)
     return at < 0 ? [["text": text]] : [
@@ -218,7 +220,7 @@ ScrollPage(role: .card) {
                 PurchaseClose().offset(x: 10, y: -3)
                 HStack(spacing: 0) {
                     Spacer()
-                    BodySpans(variant: .body, spans: inlineStarSpans(l10n("Star.Purchase.Balance", "🤡  " + amounts.stars(p.balance, p.balanceNanos)), "🤡", ["text": "🤡", "emoji": "starsPurchaseBalance:" + (p.themeKey ?? "")]))
+                    BodySpans(variant: .body, spans: balanceSpans(p))
                         .textAlign(.trailing).id("balance")
                 }.frame(height: 50).padding(trailing: 12).fillWidth().pixelCenter().offsetY(-10)
             }.frame(height: 100).fillWidth()

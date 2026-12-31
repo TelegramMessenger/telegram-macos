@@ -152,16 +152,21 @@ extension ChatHistoryMediaModeTests {
         var requests: [String] = []
         search.searchInteractions = SearchInteractions({ _, _ in }, { requests.append($0.request) })
         search.initToken()
-        XCTAssertTrue(search.field.onEditCommand?(.deleteBackward) == true)
+        func press(_ key: String) { XCTAssertTrue(search.presentationView.handleTaking("fieldKey", [.string(key)]), key) }
+        func inset() -> Double? { search.presentationView.value(of: "tokensWidth")?.asFiniteDouble }
+        press("delete")
         XCTAssertEqual(search.tokenState, .none)
         search.setString("lab report"); search.initToken(); search.setString("Ali"); requests.removeAll()
         search.completeToken("Alice")
-        XCTAssertGreaterThan(search.placeholderTextInset, search.startTextInset)
+        XCTAssertGreaterThan(try XCTUnwrap(inset()), 0)
         XCTAssertEqual(requests, ["lab report"])
-        search.field.onCancel?()
-        XCTAssertTrue(search.tokenState == .none && search.query == "lab report" && search.placeholderTextInset == search.startTextInset)
+        search.presentationView.updateNow()
+        let clear = try XCTUnwrap(search.presentationView.element(id: "search-clear"))
+        search.presentationView.runtime.perform(action: try XCTUnwrap(clear.style.onTap), on: clear, arguments: [])
+        XCTAssertTrue(search.tokenState == .none && search.query == "lab report" && inset() == 0)
         search.initToken(); search.setString("Bo")
-        XCTAssertTrue(search.field.onEditCommand?(.cancel) == true && search.tokenState == .none && search.query == "lab report")
+        press("escape")
+        XCTAssertTrue(search.tokenState == .none && search.query == "lab report")
 
         let context = try makeLoomContext(), bounds = NSRect(x: 0, y: 0, width: 600, height: 480)
         let window = UITestBootstrap.window(size: bounds.size, deferred: false)

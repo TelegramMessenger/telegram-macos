@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp; import LoomCore
 import LoomCoreAnimation
 import LoomNavigation
 import LoomUI
@@ -628,11 +628,6 @@ final class PortableHosts: HostProvider {
     }
 
     func modalOverlay(for window: HandlerWindow) -> ModalOverlay? { nil }
-    func notice(_ content: LoomScreenHost, size: CGSize, key: String?, closable: Bool, fades: Bool, in window: PlatformWindow, disappeared: (() -> Void)?) -> (() -> Void)? {
-        guard let window = window as? PortableWindow, let notice = LoomModalView.present(content.view, size: size, for: window, style: .init(dim: nil, closable: closable, shadow: false), appear: fades ? .alpha : .scaleCenter, key: key, options: [.contentBelowBackground, .redirectMouseAfterClosing]) else { return nil }
-        notice.onDisappear = disappeared
-        return { [weak notice] in notice?.close() }
-    }
 
     func focusAnchor(copied: @escaping () -> Void, selected: @escaping () -> String?, resigned: @escaping () -> Void) -> LoomFocusTarget { FocusAnchor(copied: copied, selected: selected, resigned: resigned) }
     var controlsInset: CGFloat { 0 }

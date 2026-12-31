@@ -7,7 +7,7 @@ import TelegramThemeShare
 import LoomUI; import FoundationUtils; import Colors
 import XCTest
 import ThemeTestSupport
-import LoomCore
+import LoomApp
 
 final class MediaCacheTests: BlankInkTestCase {
     func testAvatarKeysUseTheExistingResourceAndPeerComparisons() {

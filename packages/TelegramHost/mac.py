@@ -59,3 +59,9 @@ def bundle(root, output, window, resources, configuration, services):
         own_service(root, service, f"{identifier}.{service.stem}")
     run("codesign", "--force", "--sign", "-", app)
     return app
+
+
+def tests(app, output):
+    runner = app / "Contents/MacOS/xctest"
+    runner.symlink_to(subprocess.check_output(["xcrun", "--find", "xctest"], text=True).strip())
+    return [(runner, bundle) for bundle in sorted(output.glob("*.xctest"))]

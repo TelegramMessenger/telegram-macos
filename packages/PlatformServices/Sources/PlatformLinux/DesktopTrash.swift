@@ -12,8 +12,7 @@ public final class DesktopTrash {
     private let allowedPathCharacters = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()/")
 
     public convenience init() {
-        let configured = ProcessInfo.processInfo.environment["XDG_DATA_HOME"] ?? ""
-        self.init(dataDirectory: configured.hasPrefix("/") ? configured : NSHomeDirectory() + "/.local/share", userID: UInt32(geteuid()))
+        self.init(dataDirectory: DesktopEntryText.directory("XDG_DATA_HOME", fallback: "/.local/share", environment: ProcessInfo.processInfo.environment, home: NSHomeDirectory()), userID: UInt32(geteuid()))
     }
 
     init(dataDirectory: String, userID: UInt32) {
@@ -169,3 +168,9 @@ public final class DesktopTrash {
     }
 }
 #endif
+
+enum DesktopEntryText {
+    static func directory(_ variable: String, fallback: String, environment: [String: String], home: String) -> String {
+        environment[variable].flatMap { $0.hasPrefix("/") ? $0 : nil } ?? home + fallback
+    }
+}

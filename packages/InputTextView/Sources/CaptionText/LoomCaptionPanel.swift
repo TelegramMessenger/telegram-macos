@@ -2,73 +2,6 @@ import Foundation
 import LoomCore
 import LoomUI
 
-public struct LoomCaptionPanelFold {
-    public private(set) var target: CGRect?
-    public private(set) var boxTop: CGFloat = 0
-    private var generation = 0
-
-    public var isActive: Bool { target != nil }
-
-    public init() {}
-
-    public mutating func begin() -> Int {
-        generation += 1
-        return generation
-    }
-
-    public mutating func move(to final: CGRect) {
-        target = final
-    }
-
-    public func isCurrent(_ generation: Int) -> Bool {
-        self.generation == generation
-    }
-
-    public mutating func cancel() -> Bool {
-        generation += 1
-        guard isActive else { return false }
-        target = nil
-        return true
-    }
-
-    public mutating func box(_ insets: (top: CGFloat, bottom: CGFloat)) -> Value {
-        boxTop = insets.top
-        return .record([
-            "top": .double(Double(insets.top)),
-            "bottom": .double(Double(insets.bottom)),
-        ])
-    }
-}
-
-public struct LoomCaptionPanelFades {
-    public private(set) var shown = Set<Int>()
-    private var generation = 0
-
-    public init() {}
-
-    public mutating func reset() {
-        shown.removeAll()
-        generation += 1
-    }
-
-    public mutating func refresh(collapsed: Set<Int>?, animated: Bool) -> Int? {
-        generation += 1
-        guard let collapsed else { return nil }
-        guard animated else {
-            shown = collapsed
-            return nil
-        }
-        shown.formIntersection(collapsed)
-        return shown == collapsed ? nil : generation
-    }
-
-    public mutating func settle(_ generation: Int, collapsed: Set<Int>) -> Bool {
-        guard self.generation == generation else { return false }
-        shown = collapsed
-        return true
-    }
-}
-
 public struct LoomCaptionPanelKeys {
     public static let sectionLimit = 512
 
@@ -102,10 +35,6 @@ public struct LoomCaptionPanelKeys {
 }
 
 extension Array where Element: LoomCaptionSection {
-    public var collapsedIndices: Set<Int> {
-        Set(indices.filter { self[$0].collapsed })
-    }
-
     public var hasMenuSelection: Bool {
         contains { ($0.menuSelection?.length ?? 0) > 0 }
     }
@@ -143,9 +72,9 @@ extension LoomCaptionSection {
         }
     }
 
-    public func panelRecord(serial: Int, index: Int, text: [Value], headers: [(rect: CGRect, firstLine: NSRange)], fades: Bool, spoken: String,
+    public func panelRecord(serial: Int, index: Int, text: [Value], headers: [(rect: CGRect, firstLine: NSRange)], spoken: String,
                             inks: (TextViewBlockQuoteData) -> LoomRecord) -> Value {
-        let fadeLineBottom = fades ? shape.lines.first?.frame.maxY : nil
+        let fadeLineBottom = collapsed ? shape.lines.first?.frame.maxY : nil
         let headers: [Value] = headers.enumerated().map { headerIndex, header in
             var fields = Self.frameFields(header.rect)
             fields["index"] = .int(headerIndex)

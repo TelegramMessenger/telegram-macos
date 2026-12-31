@@ -7,16 +7,15 @@ import TelegramContext
 import TelegramEngineBackend
 import InputDataUI
 import TelegramMedia
+import TelegramUtils
 import AppAnalytics
-import LoomCore
-import LoomUI
+import LoomApp
 
 public final class StarReceipt: LoomBoundLibrary, LoomPageBackend {
     public func bind(_ screen: inout LoomScreenConfiguration) {
         let images = UniqueGiftLoomImages(context: context, fallback: avatars)
         backdropImages = images
         screen.images = images
-        screen.layers = GiftStickerHost.layers(context) { [weak self] in $0 == "receipt" ? self?.currentGiftFile : nil }
         let analytics: AnalyticsScreen = switch purpose {
         case .starGift: .giftsGift
         case .unavailableGift: .giftsSoldOut
@@ -38,7 +37,7 @@ public final class StarReceipt: LoomBoundLibrary, LoomPageBackend {
     let currency: CurrencyAmount.Currency
     let mediaImages: LoomMediaImages
     let avatars: any LoomPeerAvatarSource
-    var currentGiftFile: TelegramMediaFile?
+    var giftFrame: EmojiFrameRegistration?
     var currentUniqueContent: UniqueGiftBackgroundContent?
     weak var backdropImages: UniqueGiftLoomImages?
     static let backdropStyle: UniqueGiftBackgroundStyle = .header(patternCenterY: 91)
@@ -67,7 +66,7 @@ public final class StarReceipt: LoomBoundLibrary, LoomPageBackend {
         } else {
             currentUniqueContent = nil
         }
-        currentGiftFile = giftFile()
+        giftFrame = EmojiFrames.register(file: giftFile(), context: context)
 
         var items: [String: LoomMediaImages.Item] = [:]
         items["paid"] = starsTransactionMediaItem(account: context.account, transaction: tx, side: 80)

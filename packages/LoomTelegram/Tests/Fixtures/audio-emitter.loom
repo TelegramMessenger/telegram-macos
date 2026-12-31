@@ -1,0 +1,18 @@
+import audio
+
+state show = true
+state hits = 0
+
+on key(code) {
+    if code == "remove" { show = false }
+    else {
+        hits += 1
+        audio.play(code)
+    }
+}
+
+VStack {
+    if show {
+        Text("\(hits)").sound("builtin:hum", loop: true, fade: 0).id("motor")
+    }
+}.audio(paused: true)

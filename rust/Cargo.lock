@@ -42,24 +42,20 @@ name = "loom-bridge"
 version = "0.1.0"
 dependencies = [
  "loom-animation-clock",
- "loom-ascii-3d",
  "loom-asset-values",
  "loom-audio-mixer",
  "loom-audio-payload",
  "loom-charts",
  "loom-code-editor",
  "loom-compiler",
- "loom-game",
  "loom-glass",
  "loom-gltf",
  "loom-model-payload",
- "loom-model-poses",
  "loom-motion",
  "loom-page-rules",
+ "loom-physics",
  "loom-physics-2d",
- "loom-physics-ffi",
  "loom-pixels",
- "loom-raster-3d",
  "loom-render",
  "loom-runtime",
  "loom-shader-program",
@@ -184,13 +180,6 @@ name = "loom-physics-2d"
 version = "0.1.0"
 
 [[package]]
-name = "loom-physics-ffi"
-version = "0.1.0"
-dependencies = [
- "loom-physics",
-]
-
-[[package]]
 name = "loom-pixels"
 version = "0.1.0"
 
@@ -214,6 +203,7 @@ dependencies = [
  "loom-raster-3d",
  "loom-runtime",
  "loom-scene-3d",
+ "loom-strings",
  "loom-text-tools",
  "loom-vectors",
 ]
@@ -286,6 +276,9 @@ version = "0.1.0"
 [[package]]
 name = "loom-spelling"
 version = "0.1.0"
+dependencies = [
+ "loom-strings",
+]
 
 [[package]]
 name = "loom-strings"
@@ -327,6 +320,7 @@ dependencies = [
  "loom-gltf",
  "loom-mockups",
  "loom-model-payload",
+ "loom-motion",
  "loom-numbers",
  "loom-regex",
  "loom-render",
@@ -444,6 +438,9 @@ version = "0.1.0"
 [[package]]
 name = "telegram-canvas-editing"
 version = "0.1.0"
+dependencies = [
+ "telegram-canvas-strokes",
+]
 
 [[package]]
 name = "telegram-canvas-strokes"
@@ -481,25 +478,6 @@ version = "0.1.0"
 
 [[package]]
 name = "telegram-chunk-playback"
-version = "0.1.0"
-
-[[package]]
-name = "telegram-clipboard-format"
-version = "0.1.0"
-dependencies = [
- "telegram-characters",
-]
-
-[[package]]
-name = "telegram-clipboard-links"
-version = "0.1.0"
-dependencies = [
- "telegram-characters",
- "telegram-host-names",
-]
-
-[[package]]
-name = "telegram-clipboard-pictures"
 version = "0.1.0"
 
 [[package]]
@@ -879,6 +857,11 @@ version = "0.1.0"
 [[package]]
 name = "telegram-models"
 version = "0.1.0"
+dependencies = [
+ "loom-gltf",
+ "loom-model-payload",
+ "telegram-model-wireframe",
+]
 
 [[package]]
 name = "telegram-morph-plan"
@@ -918,13 +901,6 @@ version = "0.1.0"
 [[package]]
 name = "telegram-news-reader-plan"
 version = "0.1.0"
-
-[[package]]
-name = "telegram-notification-store"
-version = "0.1.0"
-dependencies = [
- "telegram-characters",
-]
 
 [[package]]
 name = "telegram-page-tables"
@@ -1037,6 +1013,9 @@ version = "0.1.0"
 [[package]]
 name = "telegram-qr-placement"
 version = "0.1.0"
+dependencies = [
+ "telegram-particles",
+]
 
 [[package]]
 name = "telegram-qr-reader"
@@ -1077,9 +1056,11 @@ name = "telegram-rust"
 version = "0.1.0"
 dependencies = [
  "code-highlight",
+ "loom-audio-payload",
  "loom-bridge",
  "loom-compiler",
  "loom-mini-app-rules",
+ "loom-model-payload",
  "loom-motion",
  "loom-runtime",
  "loom-wire-bytes",
@@ -1092,17 +1073,16 @@ dependencies = [
  "telegram-app-manifest",
  "telegram-assistant-motion",
  "telegram-avatar-video",
+ "telegram-broadcast-timeline",
  "telegram-call-parts",
  "telegram-call-pixels",
+ "telegram-canvas-editing",
  "telegram-canvas-strokes",
  "telegram-caption-offsets",
  "telegram-caption-wire",
  "telegram-chart-columns",
  "telegram-chat-changes",
  "telegram-chat-position",
- "telegram-clipboard-format",
- "telegram-clipboard-links",
- "telegram-clipboard-pictures",
  "telegram-compact-rows",
  "telegram-currency-format",
  "telegram-design-review",
@@ -1117,7 +1097,6 @@ dependencies = [
  "telegram-drop-target",
  "telegram-duck-wire",
  "telegram-emoji-glyphs",
- "telegram-encodings",
  "telegram-export-archive",
  "telegram-export-text",
  "telegram-file-rules",
@@ -1132,11 +1111,13 @@ dependencies = [
  "telegram-headless-pictures",
  "telegram-host-names",
  "telegram-html-preview",
+ "telegram-html-widgets",
  "telegram-image-blur",
  "telegram-image-wire",
  "telegram-images",
  "telegram-input-context",
  "telegram-installed-fonts",
+ "telegram-instant-page-source",
  "telegram-isolated-frame",
  "telegram-isolated-session",
  "telegram-jpeg-writer",
@@ -1161,13 +1142,13 @@ dependencies = [
  "telegram-news-avatars",
  "telegram-news-changes",
  "telegram-news-reader-plan",
- "telegram-notification-store",
  "telegram-page-tables",
  "telegram-palette-file",
  "telegram-particles",
  "telegram-passcode-strength",
  "telegram-password-key",
  "telegram-pdf",
+ "telegram-pdf-writer",
  "telegram-photo-editing",
  "telegram-picture-compression",
  "telegram-picture-filters",
@@ -1179,6 +1160,7 @@ dependencies = [
  "telegram-png-writer",
  "telegram-poll-rules",
  "telegram-proxy-rules",
+ "telegram-qr-placement",
  "telegram-qr-reader",
  "telegram-qr-writer",
  "telegram-quote-slices",
@@ -1192,12 +1174,10 @@ dependencies = [
  "telegram-selection-copy",
  "telegram-skin-folder",
  "telegram-sound",
- "telegram-sound-speed",
  "telegram-source-diff",
  "telegram-speech-features",
  "telegram-speech-routing",
  "telegram-sticker-colors",
- "telegram-sticker-frames",
  "telegram-sticker-outline",
  "telegram-storage-usage",
  "telegram-story-reveal",
@@ -1219,7 +1199,7 @@ dependencies = [
  "telegram-webp-writer",
  "telegram-widget-render-wire",
  "telegram-windows-capture-devices",
- "telegram-windows-clipboard",
+ "telegram-windows-sound",
  "telegram-zip-archive",
  "update-delta",
  "video-captions",
@@ -1453,11 +1433,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "telegram-windows-clipboard"
+name = "telegram-windows-sound"
 version = "0.1.0"
 dependencies = [
- "telegram-characters",
- "telegram-export-text",
+ "loom-bridge",
+ "telegram-sound-speed",
 ]
 
 [[package]]

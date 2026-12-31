@@ -31,7 +31,7 @@ let compilerDependencies: [Target.Dependency] = [
     .product(name: "LoomCore", package: "Loom"),
     .product(name: "LoomCompiler", package: "Loom"),
 ]
-let sharedUITestDependencies = compilerDependencies + [
+let sharedUITestDependencies = compilerDependencies + [.product(name: "LoomApp", package: "Loom"),
     .product(name: "LoomUI", package: "Loom"),
     .product(name: "LoomTools", package: "Loom"),
 ]
@@ -48,7 +48,6 @@ let uiTests: Target = portableOnly
             .product(name: "LoomAudio", package: "Loom"),
             .product(name: "LoomCoreAnimation", package: "Loom"),
             .product(name: "LoomGeometry", package: "Loom"),
-            .product(name: "LoomAudioPayload", package: "Loom"),
             .product(name: "Loom2D", package: "Loom"),
             .product(name: "Loom3D", package: "Loom"),
         ],
@@ -73,7 +72,7 @@ let package = Package(
             name: "LoomTelegram",
             dependencies: [
                 .product(name: "Colors", package: "Strings"),
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
                 "PlatformServices",
                 "TelegramRust",
             ],
@@ -91,7 +90,7 @@ let package = Package(
             dependencies: ["loom-screens"]),
         .testTarget(
             name: "LoomTelegramTests",
-            dependencies: compilerDependencies + platformTestDependencies,
+            dependencies: compilerDependencies + platformTestDependencies + [.product(name: "LoomApp", package: "Loom")],
             swiftSettings: portableOnly ? [.define("LOOM_PORTABLE")] : [],
             linkerSettings: [windowsStack]),
         uiTests,

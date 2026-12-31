@@ -458,7 +458,7 @@ The QR renderer combines cutout size, marker locations and per-cell corner decis
 
 The gift renderer already consumes geometry and colors but assembles masks and gradient ellipses inside the CoreGraphics renderer. Other renderers need the same layer order and clipping.
 
-**Files** [`packages/UniqueGiftRenderer/Sources/UniqueGiftRenderer/UniqueGiftBackgroundRenderer.swift`](../packages/UniqueGiftRenderer/Sources/UniqueGiftRenderer/UniqueGiftBackgroundRenderer.swift)
+**Files** [`rust/gift-background/src/style.rs`](../rust/gift-background/src/style.rs)
 
 **Acceptance criteria**
 
@@ -2137,7 +2137,7 @@ AudioDecodeService uses AudioToolbox. Task 17 ([#639](https://github.com/Telegra
 **Acceptance criteria**
 
 - [ ] Extract the container and sample policy into a portable helper core. Add a portable decode path for allowed input, starting with WAV. Keep AudioToolbox in the Mac adapter and reject unsupported formats explicitly.
-- [ ] Encode the extension, bounded bytes and request ID. Reuse `LoomAudioPayload` checks for sample rate, channels, frame count, finite samples and total PCM size. Bound errors separately.
+- [ ] Encode the extension, bounded bytes and request ID. Reuse the TGA1 checks of the crate `loom-audio-payload` for sample rate, channels, frame count, finite samples and total PCM size. Bound errors separately.
 - [ ] Compare a known waveform across adapters. Reject mismatched headers, truncated samples and an inconsistent reply frame count. Show that a valid request still succeeds.
 
 <a id="task-128"></a>
@@ -4077,10 +4077,8 @@ The scan excludes symlinks, tests, manifests, generated bindings and string acce
 | TelegramMediaResources | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 | 1 |
 | TelegramUtils | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 8 | 8 | 12 |
 | ThemeSettings | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 | 1 |
-| UniqueGiftRenderer | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 2 | 6 | 6 |
 | ApiCredentials | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | AppAnalytics | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| BroadcastPlayback | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | CallsMediaIsolation | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | ChatHistoryPosition | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | CurrencyFormat | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |

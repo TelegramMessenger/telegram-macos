@@ -52,17 +52,11 @@ final class GalleryWiringTests: OfflineWindowTests {
     private static let video = TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: 1), partialReference: nil, resource: LocalFileReferenceMediaResource(localFilePath: film.path, randomId: 1), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: nil,
                                                  attributes: [.Video(duration: 1, size: PixelDimensions(width: 96, height: 64), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)], alternativeRepresentations: [])
     private static let windows = HeadlessWindows()
-    private static var usual: PlatformServicing!
 
-    override class func setUp() {
-        usual = Platform.current
-        Platform.install(Platform.headless(windows: windows, isolatedHelpers: ProcessIsolatedBackend(directory: programs)))
-        super.setUp()
-    }
+    override class var platform: PlatformServicing { Platform.headless(windows: windows, isolatedHelpers: ProcessIsolatedBackend(directory: programs)) }
 
     override class func tearDown() {
         super.tearDown()
-        if let usual { Platform.install(usual) }
         temporaryMediaFolder = NSTemporaryDirectory()
     }
 
@@ -186,7 +180,7 @@ final class GalleryWiringTests: OfflineWindowTests {
             XCTAssertTrue(Self.wait(10) { !pager.lockedTransition })
             func item(_ id: Int, _ text: String) -> MGalleryItem { MGalleryPhotoItem(context, .media(Self.photo(Int64(id)), id, message(Self.photo(Int64(id)), context, text)), pager.contentFrame.size) }
             func shows(_ text: String, line: UInt = #line) {
-                guard case let .record(caption)? = pager.captionPanel?.view.value(of: "caption"), let sections = caption["sections"]?.asList else { return XCTFail("no caption", line: line) }
+                guard let sections = pager.captionPanel?.view.value(of: "caption")?.asList else { return XCTFail("no caption", line: line) }
                 XCTAssertEqual(pager.selectedItem?.entry.message?.text, text, line: line)
                 let spoken: [String?] = sections.map { if case let .record(section) = $0 { return section["spoken"]?.asString } else { return nil } }
                 XCTAssertEqual(spoken, text.isEmpty ? [] : [text], line: line)
@@ -433,7 +427,7 @@ final class GalleryWiringTests: OfflineWindowTests {
     func testAShownCaptionGetsThePressWhereTheEmptyBarLiesOverItAndTheThumbnailsOfTheBarKeepTheirs() throws {
         try withScreens { screens, context in
             let window = try open(Self.photo(1), context, "A caption that is wider than the two thumbnails which stand under its lower edge", with: [Self.photo(2)], on: screens), pager = try XCTUnwrap(viewer).pager
-            let bar = try XCTUnwrap(pager.controlsDocument), caption = try XCTUnwrap(pager.captionPanel).view, box = caption.convert(caption.bounds, to: nil)
+            let bar = try XCTUnwrap(pager.controlsDocument), panel = try XCTUnwrap(pager.captionPanel), caption = panel.view, box = caption.convert(panel.layoutFrame, to: nil)
             let thumbnail = box.intersection(bar.convert(bar.rect(of: try XCTUnwrap(bar.element(id: "1"))), to: nil)), point = CGPoint(x: box.minX + 12, y: thumbnail.midY), center = CGPoint(x: thumbnail.midX, y: thumbnail.midY), beside = CGPoint(x: 20, y: point.y)
             for (place, shown) in [(point, 1.0), (beside, 0)] {
                 send([.mouseMoved], to: window, at: point)
@@ -459,15 +453,15 @@ final class GalleryWiringTests: OfflineWindowTests {
         try withScreens { screens, context in
             let window = try open(Self.video, context, String(repeating: "Line\n", count: 40), on: screens), pager = try XCTUnwrap(viewer).pager
             let panel = try XCTUnwrap(pager.captionPanel), film = try XCTUnwrap(pager.selectedMagnifyView?.contentView as? SVideoView), place = film.convert(film.bounds, to: nil), controls = CGPoint(x: place.midX, y: place.maxY - 60)
-            let height = panel.view.frame.height, bottom = pager.view.measuredFromBottom(panel.view.frame).minY
+            let height = panel.layoutFrame.height, bottom = panel.layoutFrame.maxY
             var received: [LoomEventKind] = []
             panel.view.onHostPrimaryPointer = { event, _ in received.append(event.eventKind); return true }
             film.layoutSubtreeIfNeeded()
             send([.mouseMoved], to: window, at: controls)
             for grown in [height + 50, height, 400] {
-                panel.view.dispatch("wheel", [.double(panel.view.frame.height - grown), .double(panel.view.frame.height), .double(panel.contentSize.height + panel.inset.height * 2), .double(0), .bool(false)])
-                XCTAssertEqual(panel.view.frame.height, grown)
-                XCTAssertEqual(pager.view.measuredFromBottom(panel.view.frame).minY, bottom)
+                panel.view.dispatch("wheel", [.double(panel.layoutFrame.height - grown)])
+                XCTAssertEqual(panel.layoutFrame.height, grown)
+                XCTAssertEqual(panel.layoutFrame.maxY, bottom)
                 XCTAssertEqual(film.containsControls(at: controls), grown == height)
             }
             send([.mouseDown, .mouseUp], to: window, at: controls)

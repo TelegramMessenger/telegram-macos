@@ -121,7 +121,7 @@ final class PasskeysFlowTests: XCTestCase {
         let original = passkey("mac", emojiId: 123)
         calls.creations[1]?(creation(1, "created", passkey: original))
         let media = elements(runtime) { $0.kind == .media }
-        XCTAssertEqual(media.map { $0.style.image }, ["lottie:keychain", "emoji:123"])
+        XCTAssertEqual(media.map { $0.style.image }, ["frames:app.keychain:once:end=first", "emoji:123"])
         XCTAssertEqual(media.map { $0.style.height }, [80, 30])
         XCTAssertEqual(elements(runtime) { $0.style.background == .token("card") }.count, 1)
         XCTAssertEqual(runtime.value(of: "items"), .list([original]))

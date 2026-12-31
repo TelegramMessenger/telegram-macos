@@ -8,7 +8,6 @@ final class LinuxAudioTests: XCTestCase {
         var served = true
         var answer: Int32 = 0
         var watchAnswer: Int32 = 0
-        var list = ""
         var calls: [String] = []
         var wants: [UInt32: LinuxNativeSound.Wants] = [:]
         var asked: [UInt32: Int] = [:]
@@ -57,7 +56,7 @@ final class LinuxAudioTests: XCTestCase {
                 self.lock.withLock { self.speeds[id, default: []].append(speed) }
             }, state: { id in
                 self.lock.withLock { self.states[id, default: 0] }
-            }, played: { _ in 0 }, close: { id in
+            }, close: { id in
                 self.lock.withLock {
                     self.calls.append("close")
                     self.closed.append(id)
@@ -71,10 +70,6 @@ final class LinuxAudioTests: XCTestCase {
                 }
             }, unwatch: { id in
                 self.lock.withLock { self.unwatched.append(id) }
-            }, devices: { names in
-                let bytes = Array(self.list.utf8)
-                names.replaceSubrange(0 ..< bytes.count, with: bytes)
-                return bytes.count
             })
         }
 
@@ -447,16 +442,6 @@ final class LinuxAudioTests: XCTestCase {
         XCTAssertEqual(Set(engine.unwatched), Set(engine.changed.keys))
         engine.changed.forEach { $1($0) }
         XCTAssertEqual(told, [3, 3])
-    }
-
-    func testTheListOfDevicesIsReadWithTheDefaultMarked() {
-        engine.list = "-\talsa_output.a\tBuilt-in Audio\n*\tbluez_sink.b\tHeadset\t1\n-\tbroken\n"
-        XCTAssertEqual(audio().devices(), [
-            LinuxOutputDevice(name: "alsa_output.a", description: "Built-in Audio", isDefault: false),
-            LinuxOutputDevice(name: "bluez_sink.b", description: "Headset\t1", isDefault: true),
-        ])
-        engine.list = ""
-        XCTAssertEqual(audio().devices(), [])
     }
 
     func testTheClocksFollowTheHostAndStandStillUntilSet() {

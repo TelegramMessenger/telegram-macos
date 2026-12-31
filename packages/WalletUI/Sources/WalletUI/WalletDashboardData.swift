@@ -1,6 +1,6 @@
 import FeatureNavigation
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import SwiftSignalKit
 import TelegramCore

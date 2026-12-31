@@ -2,8 +2,15 @@ import ColorPalette; import PlatformServices
 import Foundation
 import Colors
 import TelegramTheme
-import LoomCore
+import LoomApp; import LoomCore
 import LoomUI
+@_exported import class LoomUI.LoomMenuPanel
+@_exported import class LoomUI.SimpleLayer
+@_exported import struct LoomUI.System
+@_exported import class LoomUI.LoomMenuShadowLayer
+@_exported import class LoomUI.LoomScreenFrames
+@_exported import class LoomUI.LoomFrameLink
+@_exported import class LoomUI.LoomMenuPresenter
 import LoomTelegram
 import TelegramUtils
 

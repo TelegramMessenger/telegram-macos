@@ -99,7 +99,7 @@ public final class StickerGridMedia: LoomBoundLibrary, LoomAppDataHost {
 
     let context: any AccountContextProtocol
     let chat: StickersPanelChat
-    let lifecycle = EmojiesDataLifecycle()
+    private var releaseData: (() -> Void)?, rebuildData: (() -> Void)?, isShown = false, releases = 0
     let featuredPacks = PanelFeaturedPacks()
     let onStage = ValuePromise<Bool>(true, ignoreRepeated: true)
     let peerId = ValuePromise<EnginePeer.Id>(EnginePeer.Id(0), ignoreRepeated: true)
@@ -186,17 +186,12 @@ public final class StickerGridMedia: LoomBoundLibrary, LoomAppDataHost {
         dragDisposable.dispose()
         menuDisposable.dispose()
         featuredPacks.stop()
-        lifecycle.invalidate()
     }
 
     public func observe(_ request: LoomReadRequest, call: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
         switch request.fields {
         case .stickerGrid(let inputLive):
             guard inputLive else {
-                loaded.reset()
-                installedPacks.removeAll()
-                files.removeAll()
-                searchFiles.removeAll()
                 return {}
             }
             return catalog(update)
@@ -261,12 +256,16 @@ public final class StickerGridMedia: LoomBoundLibrary, LoomAppDataHost {
     }
 
     private func observeRelease(_ emit: @escaping (Value) -> Void) -> () -> Void {
-        lifecycle.attach(release: { [weak self] in
+        releaseData = { [weak self] in
             let position = self?.view?.scrollPosition()
             self?.release()
             emit(["active": true, "position": position.map { ["key": $0.key, "offset": .double(Double($0.offset))] } ?? .null])
-        }, rebuild: { emit(["active": false]) })
-        return { [weak self] in self?.lifecycle.invalidate() }
+        }
+        rebuildData = { emit(["active": false]) }
+        return { [weak self] in
+            self?.releaseData = nil
+            self?.rebuildData = nil
+        }
     }
 
     private func viewport(_ call: LoomCall, scrolled: Bool, _ includeOffset: Bool) -> Value {
@@ -353,6 +352,7 @@ public final class StickerGridMedia: LoomBoundLibrary, LoomAppDataHost {
     }
 
     func release() {
+        releases += 1
         loaded.reset()
         installedPacks.removeAll()
         files.removeAll()
@@ -370,11 +370,24 @@ public final class StickerGridMedia: LoomBoundLibrary, LoomAppDataHost {
         if let position {
             view?.setScrollPosition(position)
         }
-        lifecycle.didApplyTransition()
     }
 
     func visibility(_ event: String) {
-        lifecycle.visibility(event, onStage: onStage.set, beforeDisappearing: { activity(false) })
+        switch event {
+        case "willAppear":
+            isShown = true
+            onStage.set(true)
+        case "willDisappear":
+            isShown = false
+            activity(false)
+            onStage.set(false)
+        case "offstage": onStage.set(false)
+        case "release": releaseData?()
+        case "rebuild":
+            onStage.set(true)
+            rebuildData?()
+        default: break
+        }
     }
 
     func observeChat() {
@@ -394,7 +407,7 @@ public final class StickerGridMedia: LoomBoundLibrary, LoomAppDataHost {
     }
 
     func scrolled() {
-        guard viewport.reportsChoosing(visible: lifecycle.isVisible) else { return }
+        guard viewport.reportsChoosing(visible: isShown) else { return }
         activity(true)
     }
 
@@ -557,6 +570,7 @@ public final class StickerGridMedia: LoomBoundLibrary, LoomAppDataHost {
         let lists = engine.data.subscribe(
             TelegramEngine.EngineData.Item.OrderedLists.ListItems(collectionId: Namespaces.OrderedItemList.CloudSavedStickers),
             TelegramEngine.EngineData.Item.OrderedLists.ListItems(collectionId: Namespaces.OrderedItemList.CloudRecentStickers))
+        let epoch = releases
         let stream = combineLatest(queue: prepareQueue, lists, installed(), group)
         |> map { [weak self] lists, packs, group -> (Value, () -> Void) in
             let (saved, recent) = lists
@@ -580,7 +594,7 @@ public final class StickerGridMedia: LoomBoundLibrary, LoomAppDataHost {
             }
             for pack in packs { remember(pack.info) }
             let value: Value = ["saved": saved.isEmpty ? .null : .list(favorites), "recent": recent.isEmpty ? .null : .list(recents),
-                                "group": specific, "installed": .list(packs.map(\.value)), "premiumBlocked": .bool(blocked)]
+                                "group": specific, "installed": .list(packs.map(\.value)), "premiumBlocked": .bool(blocked), "epoch": .int(epoch)]
             return (value, { [weak self] in
                 guard let self else { return }
                 self.installedPacks = Dictionary(packs.map { ("pack." + Self.key($0.id), $0) }, uniquingKeysWith: { _, last in last })

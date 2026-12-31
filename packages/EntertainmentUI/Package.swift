@@ -5,8 +5,8 @@ import PackageDescription
 let pickerTargets: [Target] = [
     .target(name: "PickerHitTest"), .testTarget(name: "PickerHitTestTests", dependencies: ["PickerHitTest"]),
     .target(name: "GifPickerState"), .testTarget(name: "GifPickerStateTests", dependencies: ["GifPickerState"]),
-    .target(name: "PickerLifecycle", dependencies: [.product(name: "LoomCore", package: "Loom")]),
-    .testTarget(name: "PickerLifecycleTests", dependencies: ["PickerLifecycle", .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomCore", package: "Loom")],
+    .target(name: "PickerLifecycle", dependencies: [.product(name: "LoomApp", package: "Loom")]),
+    .testTarget(name: "PickerLifecycleTests", dependencies: ["PickerLifecycle", .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomCore", package: "Loom")],
                 linkerSettings: [.unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))]),
 ]
 
@@ -37,7 +37,7 @@ package = Package(
             .product(name: "EmojiCatalog", package: "EmojiCatalog"), "GifPickerState", "PickerHitTest", "PickerLifecycle", "LoomTelegram", "LoomTelegramAPI", "AppAnalytics", "SharedCore", "TelegramTheme",
             "TelegramContext", "TelegramUtils", "LottiePlayer", "TelegramMedia", "InlineStickerLayer", "InputDataUI",
             "FeatureNavigation", "ChatModeTypes", "TelegramHelpers", .product(name: "ChatPermissions", package: "ChatModeTypes"),
-            .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "PlatformServices", package: "PlatformServices"),
+            .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "PlatformServices", package: "PlatformServices"),
         ], exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(name: "EntertainmentUITests", dependencies: [
             "EntertainmentUI", .product(name: "EmojiCatalog", package: "EmojiCatalog"), "SharedCore", "TelegramContext", "TelegramHelpers", "TelegramUtils", "AppAnalytics", "ChatModeTypes", "TelegramMedia",

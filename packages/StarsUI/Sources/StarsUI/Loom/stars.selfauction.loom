@@ -41,7 +41,7 @@ func upgradePreview() {
     let pattern = pickTrait("pattern", 3)
     let key = backdrop == nil ? nil : "uniqueGiftBackdrop:" + hex(backdrop.center) + "," + hex(backdrop.edge) + "," + hex(backdrop.pattern) + "," + (pattern.id ?? "0")
     let header = key == nil ? "" : key + "," + (rotation > 0 ? "f" : "") + ",h,96.0"
-    let raw = ["asset": "upgraded", "id": "gift.upgraded-" + str(rotation), "title": title, "number": 0, "media": true,
+    let raw = ["asset": "upgraded", "id": "gift.upgraded-" + str(rotation), "title": title, "number": 0,
         "preview": true, "palette": limited.palette, "liquid": limited.liquid, "backdropKey": key,
         "collectibleOuter": backdrop.edge, "glassTint": backdrop == nil ? nil : "#" + hex(backdrop.edge)]
     let card = model == nil ? nil : [...displayGift(raw, false, false), "sticker": model.sticker]

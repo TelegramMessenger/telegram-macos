@@ -1,0 +1,7 @@
+import audio
+
+state seconds = 0.0
+on key(code) { audio.play(code) }
+on stop(name) { audio.stop(name, 0) }
+on measure(name) { seconds = audio.duration(name) ?? -1 }
+Text("x").audio(paused: true)

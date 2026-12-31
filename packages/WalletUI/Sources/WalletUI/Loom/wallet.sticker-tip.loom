@@ -26,8 +26,8 @@ func tipPoint(box, card, flipped) = [box[0] + box[2] / 2, card && !flipped ? box
 
 func tipTarget(carrying, cardBox, tileBox) = carrying && cardBox != nil ? cardBox : tileBox
 
-on target(carrying, cardBox, tileBox, parentWidth, parentHeight, flipped, backingScale) {
-    let box = tipTarget(carrying, cardBox, tileBox)
+on target(cardBox, tileBox, parentWidth, parentHeight, flipped, backingScale) {
+    let box = tipTarget(phase == "card", cardBox, tileBox)
     if box != nil {
         let point = tipPoint(box, phase == "card", flipped)
         anchor = ["x": point[0], "y": point[1], "parentWidth": parentWidth, "parentHeight": parentHeight, "flipped": flipped, "backingScale": backingScale]

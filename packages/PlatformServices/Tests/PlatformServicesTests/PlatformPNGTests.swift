@@ -130,19 +130,6 @@ final class PlatformPNGTests: XCTestCase {
         }
     }
 
-    func testCodeLengthsStayWithinTheLimit() throws {
-        var frequencies = [1, 1]
-        while frequencies.count < 40 { frequencies.append(frequencies[frequencies.count - 1] + frequencies[frequencies.count - 2]) }
-        for (limit, count) in [(7, 19), (15, 40), (15, 2)] {
-            let counts = frequencies.prefix(count).map { UInt32($0).littleEndian }
-            let lengths = try XCTUnwrap(telegram_deflate_code_lengths(UInt64(limit), counts, counts.count * MemoryLayout<UInt32>.stride).bytes)
-            XCTAssertEqual(lengths.count, count)
-            XCTAssertEqual(lengths.map { 1 << (limit - Int($0)) }.reduce(0, +), 1 << limit)
-            XCTAssertTrue(lengths.allSatisfy { 1 ... limit ~= Int($0) })
-            XCTAssertEqual(lengths, lengths.sorted(by: >))
-        }
-    }
-
     func testRejectsInvalidDimensionsAndByteCounts() {
         let pixels = PlatformPixels(premultipliedRGBA: Data(count: 4))
         for (width, height) in [(0, 1), (1, -1), (Int.max, 2), (1, Int.max), (2, 1)] {
@@ -196,7 +183,7 @@ private func decoded(_ png: Data, width: Int, height: Int) throws -> [UInt8] {
     return pixels
 }
 
-private struct Inflate {
+struct Inflate {
     let bytes: [UInt8]
     var position = 0
 

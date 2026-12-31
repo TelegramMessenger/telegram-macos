@@ -42,7 +42,7 @@ public final class SignIn {
     }
 
     public static func data(for call: LoomCall) -> (any LoomAppDataBackend)? {
-        (call.origin as? LoomView).flatMap { LoomScreenController.account(of: $0) as? SignInRequests ?? LoomScreenController.owner(of: $0)?.host() }
+        (call.origin as? PlatformHost).flatMap { LoomScreenController.account(of: $0) as? SignInRequests } ?? call.ownerScreen?.host()
     }
 
     public func applyExternalLoginCode(_ code: String) { requests.applyExternalLoginCode(code) }

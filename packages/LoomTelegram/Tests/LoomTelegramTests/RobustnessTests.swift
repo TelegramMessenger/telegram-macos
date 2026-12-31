@@ -133,8 +133,7 @@ final class RobustnessTests: TelegramLoomTestCase {
             for _ in 0..<(1 + rng.below(60)) { source += pieces[rng.below(pieces.count)] }
             if let (v, _) = try? LoomSVG.compile(source, limits: .untrusted) {
                 compiled += 1
-                XCTAssertNil(v.content.validate(.untrusted))
-                XCTAssertNoThrow(try LoomVector.decode(v.encoded(), limits: .untrusted))
+                XCTAssertEqual(try LoomVector.decode(v.encoded(), limits: .untrusted), v)
             }
         }
         XCTAssertGreaterThan(compiled, 0)
@@ -166,7 +165,7 @@ final class RobustnessTests: TelegramLoomTestCase {
                 for a in doc.actions.indices { runtime.perform(action: Int32(a), on: nil, arguments: [1, 2, 3]) }
                 _ = runtime.flush()
 
-                for v in doc.vectors { XCTAssertNil(v.content.validate(.app)) }
+                for v in doc.vectors { XCTAssertEqual(try LoomVector.decode(v.encoded(), limits: .app), v) }
                 _ = LoomRustSession(document: doc).root
             }
         }

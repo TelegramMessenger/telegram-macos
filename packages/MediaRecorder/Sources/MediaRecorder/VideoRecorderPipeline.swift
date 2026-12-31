@@ -1,6 +1,5 @@
-import FeatureNavigation
 import Foundation
-import LoomCore
+import LoomApp
 import LoomUI
 import LottiePlayer
 import OnDeviceSpeech
@@ -138,7 +137,7 @@ public final class VideoRecorderPipeline {
         case .ready: handle(.ready)
         case .prepared: handle(.prepared)
         case let .ended(seconds): handle(.ended(seconds: seconds))
-        case let .failed(reason): handle(reason == .deviceRemoved ? .deviceLost : .failure)
+        case let .failed(reason): handle(reason == .deviceRemoved ? .deviceLost : .failure, reason)
         case let .thumbnail(image):
             thumbnail = image.cgImage
             if let thumbnail { statePromise.set(.madeThumbnail(thumbnail)) }
@@ -156,7 +155,7 @@ public final class VideoRecorderPipeline {
         reply?(applied)
     }
 
-    private func handle(_ event: VideoMessageMachine.Event) {
+    private func handle(_ event: VideoMessageMachine.Event, _ failure: PlatformCameraFailure = .unavailable) {
         let effects = machine.handle(event)
         for effect in effects {
             switch effect {
@@ -175,7 +174,7 @@ public final class VideoRecorderPipeline {
                 joining.set(nil)
                 finishTrim(false)
             case let .remove(paths): paths.forEach(removeFile(at:))
-            case let .publish(phase): publish(phase)
+            case let .publish(phase): publish(phase, failure)
             case let .notStored(seconds, isSent): notStored(seconds, isSent)
             }
         }
@@ -188,7 +187,7 @@ public final class VideoRecorderPipeline {
         machine.files.forEach(removeFile(at:))
     }
 
-    private func publish(_ phase: VideoMessageMachine.Phase) {
+    private func publish(_ phase: VideoMessageMachine.Phase, _ failure: PlatformCameraFailure) {
         switch phase {
         case .idle, .pausing: break
         case .starting: statePromise.set(.startingRecording)
@@ -203,7 +202,7 @@ public final class VideoRecorderPipeline {
             if machine.isOriginalTake { liveUploading?.fileDidChangedSize(true) }
             statePromise.set(.finishRecording(path: take.path, duration: Int(take.seconds.rounded(.up)), id: machine.isOriginalTake ? liveUploading?.id : nil, thumb: thumbnail))
         case .stopped: statePromise.set(.stopped(thumb: thumbnail))
-        case .failed: statePromise.set(.failed)
+        case .failed: statePromise.set(.failed(failure))
         }
         if phase == .paused || phase == .finished || phase == .stopped { restored?(); restored = nil }
     }

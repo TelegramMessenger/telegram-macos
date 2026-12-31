@@ -15,6 +15,11 @@ let macTests: [Target.Dependency] = portableOnly ? [] : [
 ]
 let macTestFiles = ["EditImageCanvasWebmTests.swift", "EditVideoMediaTests.swift", "EditVideoStreamingWriterTests.swift", "VideoEditorSpaceKeyTests.swift"]
 
+let rules: [Target] = [
+    .target(name: "PhotoEditing", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
+    .testTarget(name: "PhotoEditingTests", dependencies: ["PhotoEditing"]),
+]
+
 let package: Package
 if !portableOnly || hasEngine {
 package = Package(
@@ -33,19 +38,16 @@ package = Package(
         .package(name: "Loom", path: "../Loom"), .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "TelegramRust", path: "../TelegramRust"),
     ] + macPackages,
-    targets: [
-        .target(name: "CanvasMetrics", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
-        .testTarget(name: "CanvasMetricsTests", dependencies: ["CanvasMetrics"]),
-        .target(name: "PhotoEditing", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
-        .testTarget(name: "PhotoEditingTests", dependencies: ["PhotoEditing"]),
+    targets: rules + [
         .target(
             name: "ImageCanvasUI",
             dependencies: [
-                "CanvasMetrics", "PhotoEditing", "AppAnalytics", "SharedCore", "TelegramTheme", "TelegramMediaImages",
+                "PhotoEditing", "AppAnalytics", "SharedCore", "TelegramTheme", "TelegramMediaImages",
                 "TelegramMedia", "LottiePlayer", "MediaDecodeXPC", "TelegramContext", "OnDeviceSpeech", "InputDataUI",
                 "LoomTelegram",
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "TelegramRust", package: "TelegramRust"),
             ],
             path: "Sources/ImageCanvasUI",
             exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
@@ -54,16 +56,11 @@ package = Package(
             dependencies: [
                 "DocumentXPC", "ImageCanvasUI", "LottiePlayer", "PhotoEditing", "TelegramMedia", "SharedCore", "TelegramTheme", "TelegramContext", "InputDataUI", "LoomTelegram",
                 .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "PlatformTestSupport", package: "PlatformServices"),
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
             ] + macTests, exclude: portableOnly ? macTestFiles : []),
     ]
 )
 } else {
-package = Package(name: "ImageCanvasUI", dependencies: [.package(name: "TelegramRust", path: "../TelegramRust")], targets: [
-    .target(name: "CanvasMetrics", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
-    .testTarget(name: "CanvasMetricsTests", dependencies: ["CanvasMetrics"]),
-    .target(name: "PhotoEditing", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
-    .testTarget(name: "PhotoEditingTests", dependencies: ["PhotoEditing"]),
-])
+package = Package(name: "ImageCanvasUI", dependencies: [.package(name: "TelegramRust", path: "../TelegramRust")], targets: rules)
 }

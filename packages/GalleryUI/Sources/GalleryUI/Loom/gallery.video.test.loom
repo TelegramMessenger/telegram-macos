@@ -197,10 +197,11 @@ test "an open options menu keeps the controls up until it closes" {
     handle("controlsIdle", args: [[:]])
     expect(!state("controlsHidden"))
     handle("optionsMenuClose")
-    handle("adMenuOpen")
+    handle("adChanged", args: [["title": "Lab"], 100, 15, 60])
+    handle("adMenuOpen", args: [1, 1, 105])
     handle("controlsIdle", args: [[:]])
     expect(!state("controlsHidden"))
-    handle("adMenuClose")
+    handle("adMenuClose", args: [1, 106])
     handle("controlsIdle", args: [[:]])
     expect(state("controlsHidden"))
 }
@@ -278,6 +279,57 @@ test "controls reopened during their fade wait a full idle second again" {
     expectCall("ui.publish", args: [["controlsIdle"]], count: 2)
 }
 
+test "closing options after idle gives a stationary pointer a new second" {
+    handle("controlsAttached", args: [true])
+    handle("optionsMenuOpen")
+    advance(1010)
+    expectCall("ui.publish", args: [["controlsIdle"]], count: 1)
+    handle("controlsIdle", args: [["menu": true]])
+    expect(element("controlsPanel").exists)
+    handle("optionsMenuClose")
+    advance(950)
+    expectCall("ui.publish", args: [["controlsIdle"]], count: 1)
+    advance(60)
+    expectCall("ui.publish", args: [["controlsIdle"]], count: 2)
+    handle("controlsIdle", args: [["insideVideo": true]])
+    expect(!element("controlsPanel").exists)
+}
+
+test "after the ad menu closes the fresh pointer check still protects the controls" {
+    handle("controlsAttached", args: [true])
+    handle("adChanged", args: [["title": "Lab"], 100, 15, 60])
+    handle("adMenuOpen", args: [1, 1, 105])
+    advance(1010)
+    handle("controlsIdle", args: [["menu": true]])
+    handle("adMenuClose", args: [1, 106])
+    advance(1010)
+    expectCall("ui.publish", args: [["controlsIdle"]], count: 2)
+    handle("controlsIdle", args: [["insideControls": true]])
+    expect(element("controlsPanel").exists)
+    expectCall("ui.publish", args: [["hideCursor"]], count: 0)
+}
+
+test "an early menu close keeps the original pointer deadline" {
+    handle("controlsAttached", args: [true])
+    handle("optionsMenuOpen")
+    advance(500)
+    handle("optionsMenuClose")
+    advance(510)
+    expectCall("ui.publish", args: [["controlsIdle"]], count: 1)
+}
+
+test "closing a menu after focus loss cannot restart idle" {
+    handle("controlsAttached", args: [true])
+    handle("adChanged", args: [["title": "Lab"], 100, 15, 60])
+    handle("adMenuOpen", args: [1, 1, 105])
+    advance(1010)
+    handle("controlsIdle", args: [["menu": true]])
+    handle("controlsSuspended")
+    handle("adMenuClose", args: [1, 106])
+    advance(1010)
+    expectCall("ui.publish", args: [["controlsIdle"]], count: 1)
+}
+
 test "losing focus cancels the idle deadline" {
     handle("controlsAttached", args: [true])
     advance(500)
@@ -296,27 +348,223 @@ test "reduced motion shows and hides the controls without a fade" {
     expect(element("controlsPanel").exists)
 }
 
-test "the ad pill opens the sponsored menu, which reports when it opens and closes" {
+test "the ad pill opens the sponsored menu" {
     scenario("error")
     tap("adPill")
     expectCall("ui.publish", args: [["menu", "adMenu", "adPill"]])
     handle("adMenu")
-    expectCall("ui.menu", args: ["adMenuPick", [
+    expectCall("ui.menu", args: [[
         ["id": "about", "title": "About This Ad", "icon": "menu_show_info"],
         ["id": "report", "title": "Report Ad", "icon": "menu_restrict"],
         ["separator": true],
         ["id": "remove", "title": "Remove Ad", "icon": "menu_clear_history"],
-    ], "", ["open": "adMenuOpen", "close": "adMenuClose"]])
-    handle("adMenuOpen")
-    expectCall("ui.publish", args: [["adMenuShown", true]])
-    handle("adMenuClose")
-    expectCall("ui.publish", args: [["adMenuShown", false]])
+    ]])
+}
+
+test "closing the ad menu gives back the time held at opening" {
+    handle("adChanged", args: [["title": "Lab"], 100, 15, 60])
+    expect(state("data").adDeadline == 115 && state("data").ad.generation == 1)
+    handle("adMenuOpen", args: [1, 1, 105])
+    handle("adMenuOpen", args: [1, 1, 106])
+    expect(state("data").adPausedAt == 105 && count(state("adMenus")) == 1)
+    handle("adMenuClose", args: [1, 120])
+    expect(state("data").adDeadline == 130 && state("data").adPausedAt == nil && !menuOpened())
+    handle("adMenuClose", args: [1, 121])
+    expect(state("data").adDeadline == 130)
+}
+
+test "a stale menu cannot touch a replacement ad or its pause" {
+    handle("adChanged", args: [["title": "Lab"], 100, 15, 60])
+    handle("adMenuOpen", args: [1, 1, 105])
+    handle("adChanged", args: [["title": "Lab 2"], 110, 15, 60])
+    expect(state("data").adPausedAt == nil && state("data").ad.generation == 2)
+    handle("adMenuClose", args: [1, 111])
+    expect(state("data").adDeadline == 125 && !menuOpened())
+    handle("adMenuOpen", args: [2, 2, 112])
+    handle("adMenuOpen", args: [1, 1, 113])
+    handle("adMenuClose", args: [1, 114])
+    expect(menuOpened() && state("data").adPausedAt == 112 && state("data").adDeadline == 125)
+    handle("adMenuClose", args: [2, 116])
+    expect(!menuOpened() && state("data").adPausedAt == nil && state("data").adDeadline == 129)
+}
+
+test "the menu of a replaced ad that closes late leaves the menu of the new ad alone" {
+    scenario("staleMenu")
+    handle("controlsAttached", args: [true])
+    handle("adChanged", args: [["title": "Lab"], 100, 15, 60])
+    handle("adMenu")
+    expect(state("data").adPausedAt == 105)
+    handle("adChanged", args: [["title": "Lab 2"], 110, 15, 60])
+    handle("adMenu")
+    expect(state("data").adPausedAt == 112)
+    set(idleDeferredByMenu: true)
+    advance(300)
+    expect(menuOpened() && state("idleDeferredByMenu") && state("data").adPausedAt == 112 && state("data").adDeadline == 125)
+    expectCall("ui.publish", args: [["nextAd"]], count: 0)
+    advance(200)
+    expect(!menuOpened() && !state("idleDeferredByMenu") && state("data").adPausedAt == nil && state("data").adDeadline == 129)
+    expectCall("ui.publish", args: [["showAdAbout"]], count: 1)
+}
+
+test "two menus of one ad hold its clock until the last one closes" {
+    scenario("staleMenu")
+    handle("adChanged", args: [["title": "Lab"], 100, 15, 60])
+    handle("adMenu")
+    handle("adMenu")
+    expect(state("data").adPausedAt == 105 && count(state("adMenus")) == 2)
+    advance(300)
+    expect(menuOpened() && state("data").adPausedAt == 105 && state("data").adDeadline == 115)
+    advance(200)
+    expect(!menuOpened() && state("data").adPausedAt == nil && state("data").adDeadline == 126)
+}
+
+test "a menu that cannot open over another one leaves the clock held" {
+    handle("adChanged", args: [["title": "Lab"], 100, 15, 60])
+    handle("adMenuOpen", args: [7, 1, 105])
+    handle("adMenu")
+    expect(menuOpened() && state("data").adPausedAt == 105 && state("data").adDeadline == 115)
+    handle("adMenuClose", args: [7, 109])
+    expect(!menuOpened() && state("data").adPausedAt == nil && state("data").adDeadline == 119)
+}
+
+test "a menu that never opened leaves the next menu of the same ad its own time" {
+    scenario("unopenedMenu")
+    handle("adChanged", args: [["title": "Lab"], 100, 15, 60])
+    handle("adMenu")
+    advance(1)
+    expect(!menuOpened() && state("data").adPausedAt == nil && state("data").adDeadline == 116)
+    handle("adMenu")
+    expect(menuOpened() && state("data").adPausedAt == 112)
+    advance(300)
+    expect(!menuOpened() && state("data").adPausedAt == nil && state("data").adDeadline == 120)
+}
+
+test "a menu that never opened leaves the menu of a replacement ad its own time" {
+    scenario("unopenedMenu")
+    handle("adChanged", args: [["title": "Lab"], 100, 15, 60])
+    handle("adMenu")
+    advance(1)
+    handle("adChanged", args: [["title": "Lab 2"], 110, 15, 60])
+    handle("adMenu")
+    expect(menuOpened() && state("data").adPausedAt == 112 && state("data").adDeadline == 125)
+    advance(300)
+    expect(!menuOpened() && state("data").adPausedAt == nil && state("data").adDeadline == 129)
+}
+
+test "the menu of the new ad gives its time back even when it closes before the older one" {
+    scenario("reversedMenus")
+    handle("adChanged", args: [["title": "Lab"], 100, 15, 60])
+    handle("adMenu")
+    handle("adChanged", args: [["title": "Lab 2"], 110, 15, 60])
+    handle("adMenu")
+    expect(state("data").adPausedAt == 112.5)
+    advance(300)
+    expect(state("data").adPausedAt == nil && state("data").adDeadline == 129)
+    advance(200)
+    expect(!menuOpened() && state("data").adPausedAt == nil && state("data").adDeadline == 129)
+}
+
+test "the ad clock wakes only for the next number and stands still under the menu" {
+    handle("adChanged", args: [["title": "Lab"], 100, 15, 60])
+    expect(abs(adTickDelay(100) - 1.001) < 0.0001)
+    expect(abs(adTickDelay(104.75) - 0.251) < 0.0001)
+    expect(abs(adTickDelay(114.75) - 0.25) < 0.0001)
+    expect(adTickDelay(115) == nil)
+    handle("adMenuOpen", args: [1, 1, 104.75])
+    expect(adTickDelay(120) == nil)
+    advance(10000)
+    expect(state("data").adClock == 104.75)
+    handle("adMenuClose", args: [1, 120])
+    expect(abs(adTickDelay(120) - 0.251) < 0.0001)
+    advance(250)
+    expect(state("data").adClock == 120)
+    advance(1)
+    expect(state("data").adClock != 120)
+    handle("adChanged", args: [nil])
+    expect(adTickDelay(121) == nil)
+}
+
+test "the ad number follows the system clock through a sleep, like the deadline of the ring" {
+    scenario("slept")
+    handle("adChanged", args: [["title": "Lab"], 100, 15, 60])
+    expect(adRemaining() == 14)
+    advance(1000)
+    expect(adRemaining() == 14)
+    advance(1)
+    expect(state("data").adClock == 108 && state("data").adDeadline == 115 && adRemaining() == 7)
+    handle("adMenu")
+    expect(state("data").adPausedAt == 109 && adRemaining() == 6)
+    advance(5000)
+    expect(state("data").adClock == 130 && state("data").adDeadline == 136 && adRemaining() == 6)
+}
+
+test "a menu over an ad that ran out or was removed starts nothing again" {
+    handle("adChanged", args: [["title": "Lab"], 100, 15, 60])
+    handle("adTick", args: [115])
+    expect(!adCountdownActive())
+    handle("adMenuOpen", args: [1, 1, 115])
+    expect(menuOpened() && state("data").adPausedAt == nil)
+    handle("adMenuClose", args: [1, 121])
+    expect(!menuOpened())
+    advance(6000)
+    expect(state("data").adDeadline == 115 && state("data").adClock == 115)
+
+    handle("adChanged", args: [["title": "Lab"], 120, 15, 60])
+    handle("adMenuOpen", args: [2, 2, 125])
+    handle("adChanged", args: [nil])
+    handle("adMenuClose", args: [2, 140])
+    advance(15000)
+    expect(!hasAd() && state("data").adPausedAt == nil && state("data").adClock == 125)
+}
+
+test "an ad gives way after its longest time, counted from the last one shown" {
+    handle("adChanged", args: [["title": "Lab"], 100, 10, 20])
+    advance(15000)
+    handle("adChanged", args: [["title": "Lab 2"], 115, 10, 20])
+    advance(19999)
+    expectCall("ui.publish", args: [["nextAd"]], count: 0)
+    advance(1)
+    expectCall("ui.publish", args: [["nextAd"]], count: 1)
+    handle("adChanged", args: [["title": "Lab 3"], 135, 10, 20])
+    handle("adChanged", args: [nil])
+    advance(30000)
+    expectCall("ui.publish", args: [["nextAd"]], count: 1)
+}
+
+test "a page that appears again keeps the last moment of its ad and lets go of its menus" {
+    handle("adChanged", args: [["title": "Lab"], 100, 15, 30])
+    handle("adMenuOpen", args: [1, 1, 105])
+    handle("optionsMenuOpen")
+    set(controlsHidden: false, idleDeferredByMenu: true, disablingAds: true)
+    handle("pageAppeared", args: [108])
+    expect(!menuOpened() && !disablingAds && state("data").adPausedAt == nil && state("data").adDeadline == 118)
+    advance(1000)
+    expectCall("ui.publish", args: [["controlsIdle"]], count: 1)
+    handle("pageAppeared", args: [110])
+    expect(state("data").adDeadline == 118 && adRemaining() == 8)
+    advance(19999)
+    expectCall("ui.publish", args: [["nextAd"]], count: 0)
+    advance(1)
+    expectCall("ui.publish", args: [["nextAd"]], count: 1)
+    handle("pageAppeared", args: [131])
+    advance(60000)
+    expectCall("ui.publish", args: [["nextAd"]], count: 1)
+    expectCall("ui.publish", args: [["controlsIdle"]], count: 1)
+}
+
+test "a page that appears again after the last moment of its ad leaves it at once" {
+    handle("adChanged", args: [["title": "Lab"], 100, 15, 30])
+    handle("pageAppeared", args: [140])
+    advance(1)
+    expectCall("ui.publish", args: [["nextAd"]], count: 1)
+    advance(60000)
+    expectCall("ui.publish", args: [["nextAd"]], count: 1)
 }
 
 test "sponsor info opens a wrapped submenu that copies it" {
     scenario("sponsor")
     handle("adMenu")
-    expectCall("ui.menu", args: ["adMenuPick", [
+    expectCall("ui.menu", args: [[
         ["title": "Sponsor Info", "icon": "menu_show_info", "items": [
             ["id": "sponsorInfo", "title": "Advertiser: Lab", "wrap": 300],
             ["separator": true],
@@ -326,17 +574,17 @@ test "sponsor info opens a wrapped submenu that copies it" {
         ["id": "report", "title": "Report Ad", "icon": "menu_restrict"],
         ["separator": true],
         ["id": "remove", "title": "Remove Ad", "icon": "menu_clear_history"],
-    ], "", ["open": "adMenuOpen", "close": "adMenuClose"]])
-    handle("adMenuPick", args: ["sponsorInfo"])
+    ]])
+    handle("adMenuPick", args: ["sponsorInfo", nil])
     expectCall("ui.copy", args: ["Advertiser: Lab", "Copied to Clipboard"])
-    handle("adMenuPick", args: ["additionalInfo"])
+    handle("adMenuPick", args: ["additionalInfo", nil])
     expectCall("ui.copy", args: ["Lab LLC", "Copied to Clipboard"])
 }
 
 test "a pick from the menu of an ad that was replaced does nothing" {
     scenario("replaced")
-    handle("adMenuPick", args: ["remove"])
-    handle("adMenuPick", args: ["about"])
+    handle("adMenuPick", args: ["remove", 1])
+    handle("adMenuPick", args: ["about", 1])
     expectCall("ui.publish", args: [["nextAd"]], count: 0)
     expectCall("ui.publish", args: [["showAdAbout"]], count: 0)
 }
@@ -344,13 +592,13 @@ test "a pick from the menu of an ad that was replaced does nothing" {
 test "Report hands the ad to the app" {
     scenario("sponsor")
     handle("adMenu")
-    handle("adMenuPick", args: ["report"])
+    handle("adMenuPick", args: ["report", nil])
     expectCall("ui.publish", args: [["reportAd"]], count: 1)
 }
 
 test "Report waits for a single response" {
     scenario("pending")
-    handle("adMenuPick", args: ["report"])
+    handle("adMenuPick", args: ["report", nil])
     expectCall("ui.publish", args: [["reportAd"]], count: 0)
 }
 
@@ -439,6 +687,12 @@ test "Additional ad details can stand alone" {
     expect(adMenuItems()[0].items == [["id": "additionalInfo", "title": "Lab LLC", "wrap": 300]])
 }
 
+test "The preview clears a bar dragged to the top" {
+    set(viewWidth: 640, viewHeight: 360, controlsHidden: false)
+    handle("dragControls", args: [0, -500, true])
+    expect(previewY(84) >= panelY() + controlsHeight())
+}
+
 test "scrub preview fits the source and swaps axes on quarter turns" {
     set(data: ["previewFrame": ["sequence": 0, "width": 100, "height": 56]])
     expect(element("previewCard").frame.width == 100 && element("previewCard").frame.height == 56)
@@ -460,6 +714,22 @@ test "live captions keep the highlighted word, undo and picture-in-picture behav
     expect(!element("videoCaption").exists)
     set(data: mergeRecord(data, ["captionInset": 0, "isPipMode": true]))
     expect(!element("videoCaption").exists && !element("undoVideoCaptions").exists)
+}
+
+test "Live captions clear controls dragged to the top" {
+    set(viewWidth: 640, viewHeight: 360, controlsHidden: false)
+    handle("dragControls", args: [0, -500, true])
+    handle("playbackChanged", args: [["captionFrame": ["width": 300, "size": 22, "text": "Live captions", "x": 35, "wordWidth": 42]]])
+    expect(element("videoCaption").frame.y >= panelY() + controlsHeight())
+}
+
+test "Live captions clear the preview when it moves under the controls" {
+    set(viewWidth: 640, viewHeight: 360, controlsHidden: false)
+    handle("dragControls", args: [0, -500, true])
+    handle("playbackChanged", args: [["captionFrame": ["width": 300, "size": 22, "text": "Live captions", "x": 35, "wordWidth": 42],
+        "previewFrame": ["sequence": 0, "width": 150, "height": 84]]])
+    expect(element("previewCard").exists)
+    expect(element("videoCaption").frame.y >= previewY(84) + 84)
 }
 
 test "the bar's buttons drive the player in every look" {

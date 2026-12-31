@@ -90,6 +90,7 @@ final class InstantPageTableSpanTests: XCTestCase {
         let reader = layoutInstantPageTable(rtl: false, rows: rows, styleStack: InstantPageTextStyleStack(),
                                            bordered: true, striped: true, boundingWidth: 320, media: [:], webpage: webpage)
         XCTAssertEqual(reader.cells.map { $0.text?.plainText }, ["first", "spanning", "last"])
+        XCTAssertEqual(reader.cells.map(\.index), [1, 0, 2])
         let rich = try XCTUnwrap(richMessageLayout(rows).items.compactMap { item -> InstantPageV2TableItem? in
             guard case let .table(table) = item else { return nil }
             return table
@@ -144,8 +145,8 @@ final class InstantPageTableSpanTests: XCTestCase {
         XCTAssertEqual(try plan(0).kept, [])
         XCTAssertNil(try plan(1).kept, "A table that is shown in part needs a new drawing")
         XCTAssertEqual(try plan(map.total).kept, [0])
-        let partial = map.revealedContentSize(revealedCount: 1, layout: layout)
+        let partial = try plan(1).size
         XCTAssertGreaterThan(partial.height, 0)
-        XCTAssertLessThan(partial.height, map.revealedContentSize(revealedCount: map.total, layout: layout).height)
+        XCTAssertLessThan(partial.height, try plan(map.total).size.height)
     }
 }

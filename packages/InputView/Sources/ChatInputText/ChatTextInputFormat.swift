@@ -1,46 +1,12 @@
 import Foundation
 import TelegramRust
 
-private func styleKind(_ style: ChatTextInputStyle) -> UInt8 {
-    switch style {
-    case .bold: return 0
-    case .italic: return 1
-    case .pre: return 2
-    case .code: return 3
-    case .strikethrough: return 4
-    case .mention: return 5
-    case .url: return 6
-    case .spoiler: return 7
-    case .underline: return 8
-    case .date: return 10
-    case .quote: return 11
-    }
-}
-
 private func runDraftFormat(_ state: Updated_ChatTextInputState, op: [UInt8]) -> Updated_ChatTextInputState {
     var input = op
     input.reserveCapacity(op.count + 32 + state.string.utf8.count + state.attributes.count * 25)
-    draftEditsPut(UInt64(bitPattern: Int64(state.selectionRange.lowerBound)), &input)
-    draftEditsPut(UInt64(bitPattern: Int64(state.selectionRange.upperBound)), &input)
+    draftEditsPut(state.selectionRange, &input)
     draftEditsPut(state.string, &input)
-    var pres: [String: Int] = [:], uids: [Int64: Int] = [:], urls: [[UInt8]: Int] = [:], dates: [Int64: Int] = [:]
-    draftEditsPut(UInt64(state.attributes.count), &input)
-    for (i, attr) in state.attributes.enumerated() {
-        let payload: Int
-        switch attr {
-        case let .pre(_, lang): let k = lang ?? ""; payload = pres[k] ?? { pres[k] = i; return i }()
-        case let .uid(_, uid): payload = uids[uid] ?? { uids[uid] = i; return i }()
-        case let .url(_, url): let k = Array(url.utf8); payload = urls[k] ?? { urls[k] = i; return i }()
-        case let .date(_, d, f): let k = Int64(d) << 32 | Int64(UInt32(bitPattern: f?.rawValue ?? -1)); payload = dates[k] ?? { dates[k] = i; return i }()
-        case let .quote(_, collapsed): payload = collapsed ? 1 : 0
-        case .animated: payload = i
-        default: payload = 0
-        }
-        input.append(UInt8(attr.weight))
-        draftEditsPut(UInt64(bitPattern: Int64(attr.range.lowerBound)), &input)
-        draftEditsPut(UInt64(bitPattern: Int64(attr.range.upperBound)), &input)
-        draftEditsPut(UInt64(payload), &input)
-    }
+    draftEditsPutMarks(state.attributes, for: .format, &input)
     guard let bytes = telegram_draft_format(0, input, input.count).bytes,
           let decoded = draftEditsDecode(bytes, attributes: state.attributes, reply: .format) else { return state }
     return Updated_ChatTextInputState(normalized: decoded.text, attributes: decoded.attributes, selectionRange: decoded.selection)
@@ -48,12 +14,12 @@ private func runDraftFormat(_ state: Updated_ChatTextInputState, op: [UInt8]) ->
 
 public func chatTextInputAddFormattingAttribute(_ state: Updated_ChatTextInputState, style: ChatTextInputStyle) -> Updated_ChatTextInputState {
     guard !state.selectionRange.isEmpty else { return state }
-    return runDraftFormat(state, op: [0, styleKind(style)])
+    return runDraftFormat(state, op: [0, style.rawValue])
 }
 
 public func chatTextInputClearFormattingAttributes(_ state: Updated_ChatTextInputState, style: ChatTextInputStyle? = nil) -> Updated_ChatTextInputState {
     guard !state.selectionRange.isEmpty else { return state }
-    return runDraftFormat(state, op: [1, style.map(styleKind) ?? 255])
+    return runDraftFormat(state, op: [1, style?.rawValue ?? 255])
 }
 
 public func chatTextInputAddLinkAttribute(_ state: Updated_ChatTextInputState, selectionRange: Range<Int>, url: String, text: String, inheritedAnalyticsExclusion: Bool = false) -> Updated_ChatTextInputState {
@@ -69,21 +35,14 @@ public func chatTextInputAddLinkAttribute(_ state: Updated_ChatTextInputState, s
 public func chatTextInputAddQuoteAttribute(_ state: Updated_ChatTextInputState, selectionRange: Range<Int>, collapsed: Bool = false, doNotUpdateSelection: Bool = false) -> Updated_ChatTextInputState {
     guard !selectionRange.isEmpty else { return state }
     var op: [UInt8] = [2]
-    draftEditsPut(UInt64(bitPattern: Int64(selectionRange.lowerBound)), &op)
-    draftEditsPut(UInt64(bitPattern: Int64(selectionRange.upperBound)), &op)
+    draftEditsPut(selectionRange, &op)
     op.append((collapsed ? 1 : 0) | (doNotUpdateSelection ? 2 : 0))
     return runDraftFormat(state, op: op)
 }
 
 public func chatTextInputReplaceSelectedText(_ state: Updated_ChatTextInputState, selectionRange: Range<Int>, text: Updated_ChatTextInputState, inheritedAnalyticsExclusion: Bool = false) -> Updated_ChatTextInputState {
     guard selectionRange.lowerBound >= 0, selectionRange.upperBound <= state.length else { return state }
-    var hasExcludedAnalytics = inheritedAnalyticsExclusion
-    if !hasExcludedAnalytics && !selectionRange.isEmpty {
-        hasExcludedAnalytics = state.attributes.contains { attribute in
-            if case let .analyticsExcluded(range) = attribute { return range.overlaps(selectionRange) }
-            return false
-        }
-    }
+    let hasExcludedAnalytics = inheritedAnalyticsExclusion || state.attributes.contains { $0.isExcluded && $0.range.overlaps(selectionRange) }
     let replacement = hasExcludedAnalytics ? text.excludingAnalytics : text
     return state.replacing(selectionRange, with: replacement)
 }

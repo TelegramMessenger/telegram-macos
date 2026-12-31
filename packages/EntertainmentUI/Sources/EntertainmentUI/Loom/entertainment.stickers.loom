@@ -4,6 +4,7 @@ meta barHeight = 0
 meta assistantTitle = "Entertainment.Stickers.New"
 meta typeFocus = "search"
 meta background = "clear"
+meta keepsTimers = true
 meta acceptsFocus = false
 meta autoFocus = false
 meta noSwipe = "tabs,searchBand"
@@ -232,6 +233,48 @@ func cellMenu(section, item) = mode != "common" || (item.premium && !isPremium) 
         ? [["id": "removeRecent", "title": l10n("Search.RemoveFromRecent"), "icon": "menu_delete", "destructive": true]]
         : (section.kind == "saved" ? [["id": "unfavorite", "title": l10n("Chat.Context.RemoveFavoriteSticker"), "icon": "menu_remove_from_favorites", "destructive": true]] : []))
 
+state shown = false
+state hosted = false
+state dataReleased = false
+state releaseJob = nil
+state rebuilding = false
+state preparing = false
+
+func dropDataLater() {
+    releaseJob.cancel()
+    if !hosted && !dataReleased { releaseJob = after(300) { dropData() } }
+}
+
+func dropData() {
+    if !shown && !hosted && !dataReleased {
+        dataReleased = true
+        rebuilding = false
+        preparing = false
+        stickerPanel.mediaVisibility("release")
+    }
+}
+
+func rebuildData() {
+    if dataReleased {
+        dataReleased = false
+        rebuilding = true
+        stickerPanel.mediaVisibility("rebuild")
+    }
+}
+
+func rebuilt() {
+    if rebuilding {
+        rebuilding = false
+        if preparing {
+            preparing = false
+            if !shown && !dataReleased {
+                stickerPanel.mediaVisibility("offstage")
+                dropDataLater()
+            }
+        }
+    }
+}
+
 on change(name) {
     if name == "packs" && search.found != nil {
         search = mergeRecord(search, ["found": withInstallation(search.found)])
@@ -248,6 +291,7 @@ on change(name) {
         } else if !live {
             live = true
             stickerPanel.restoreMedia(savedPosition)
+            rebuilt()
             savedPosition = nil
             if search != nil {
                 let route = searchRoute(search.request)
@@ -510,15 +554,36 @@ on removePack(packId) {
     }
 }
 
-on willAppear() { stickerPanel.mediaVisibility("willAppear") }
-on willDisappear() { stickerPanel.mediaVisibility("willDisappear") }
-on hostWillAppear() { stickerPanel.mediaVisibility("hostWillAppear") }
-on hostWillDisappear() { stickerPanel.mediaVisibility("hostWillDisappear") }
-on prepare() { stickerPanel.mediaVisibility("prepare") }
+on willAppear() {
+    stickerPanel.mediaVisibility("willAppear")
+    shown = true
+    releaseJob.cancel()
+    rebuildData()
+}
+on willDisappear() {
+    stickerPanel.mediaVisibility("willDisappear")
+    shown = false
+    dropDataLater()
+}
+on hostWillAppear() {
+    hosted = true
+    releaseJob.cancel()
+}
+on hostWillDisappear() {
+    hosted = false
+    if !shown { dropDataLater() }
+}
+on prepare() {
+    if !shown && dataReleased {
+        preparing = true
+        rebuildData()
+        dropDataLater()
+    }
+}
 
 component StickerCell(section, item, column) {
     let media = cellMedia(section, item)
-    TintedMedia(name: app.rowContent(media, 0, cellSide()) ?? media, ink: "text")
+    TintedMedia(name: app.rowContent(media, packs.epoch ?? 0, cellSide()) ?? media, ink: "text")
         .frame(width: cellSide(), height: cellSide())
         .margin(leading: 5 + floor(max(width, 300) * column / gridColumns()) + (item.w >= 1 && item.w >= item.h ? 0 : floor((cellSide() - cellFitted(item).w) / 2)),
                 top: item.h >= 1 && item.h >= item.w ? 0 : floor((cellSide() - cellFitted(item).h) / 2))
@@ -560,7 +625,7 @@ component GridRow(row) {
 }
 
 component TabItem(tab, active) {
-    let source = tab.kind == "pack" ? app.rowContent(tab.media, 0, 26) : nil
+    let source = tab.kind == "pack" ? app.rowContent(tab.media, packs.epoch ?? 0, 26) : nil
     StickerPanelTab(tab: source == nil ? tab : [...tab, "media": source], active: active, selectionFill: selectionFill(), tabIcon: tabIcon(tab, active), tabLabel: tabLabel(tab))
 }
 

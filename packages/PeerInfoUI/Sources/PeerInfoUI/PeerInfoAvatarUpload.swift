@@ -1,4 +1,4 @@
-import LoomCore; import FeatureNavigation; import PlatformServices
+import LoomApp; import FeatureNavigation; import PlatformServices
 import Foundation
 import ImageDecodeXPC
 import InputDataUI

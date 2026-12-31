@@ -41,29 +41,25 @@ public struct AttributedStringMapper {
     }
 
     public func attributes(for ca: CharacterAttributes, style: ParagraphStyleName) -> [NSAttributedString.Key: Any] {
+        let font = styleSheet.font(for: style, attributes: ca)
         if let button = ca.button {
-            return [.font: styleSheet.font(for: style, attributes: ca),
+            return [.font: font,
                     .attachment: buttonAttachment(button: button, isBlockPill: false, maxWidth: nil).attribute]
         }
         if let emoji = ca.emoji {
-            let font = styleSheet.font(for: style, attributes: ca)
             return [.font: font, .rtSpoiler: ca.spoiler,
                     .attachment: EmojiTextAttachment(ref: emoji, scale: emojiScale,
                                                      renderBoost: emojiRenderBoost(forFont: font)).attribute]
         }
+        let color = ca.foreground?.platformColor ?? (style == .caption ? appearance.secondaryForeground : appearance.defaultForeground)
         if let latex = ca.formula {
-            let font = styleSheet.font(for: style, attributes: ca)
-            let color = ca.foreground?.platformColor ?? (style == .caption ? appearance.secondaryForeground : appearance.defaultForeground)
             var dict: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color.ink, .rtFormula: latex, .rtSpoiler: ca.spoiler]
             if let att = FormulaTextAttachment(latex: latex, fontSize: font.pointSize, color: color) {
                 dict[.attachment] = att.attribute
             }
             return dict
         }
-        var dict: [NSAttributedString.Key: Any] = [:]
-        let font = styleSheet.font(for: style, attributes: ca)
-        dict[.font] = font
-        dict[.foregroundColor] = (ca.foreground?.platformColor ?? (style == .caption ? appearance.secondaryForeground : appearance.defaultForeground)).ink
+        var dict: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color.ink]
         if let hl = ca.highlight { dict[.backgroundColor] = hl.platformColor.ink }
         if ca.underline { dict[.underlineStyle] = PendingFormatToggle.underline.enabledValue }
         if ca.strikethrough { dict[.strikethroughStyle] = PendingFormatToggle.strikethrough.enabledValue }
@@ -81,7 +77,7 @@ public struct AttributedStringMapper {
         return dict
     }
 
-    private static let systemFont = LoomFont.systemFont(ofSize: LoomFont.systemFontSize)
+    static let systemFont = LoomFont.systemFont(ofSize: LoomFont.systemFontSize)
     private static let systemFamilies = [systemFont.familyName ?? "", systemFont.designed("serif", size: LoomFont.systemFontSize).familyName]
 
     public func characterAttributes(from dict: [NSAttributedString.Key: Any]) -> CharacterAttributes {
@@ -243,12 +239,16 @@ extension PendingFormatToggle {
 
     func selectionValue(_ value: Any?) -> Bool? {
         guard key == .font else { return isEnabled(value) }
-        let font = editorFont(value)
+        let font = editorFont(value) ?? .editorDefault
         return font.hasColorGlyphs ? nil : isEnabled(font)
     }
 }
 
-private func editorFont(_ value: Any?) -> LoomFont { LoomFont.attribute(value) ?? .editorDefault }
+@available(macOS 12, *)
+func editorFont(_ value: Any?, asBoldOverride: Bool = false) -> LoomFont? {
+    guard let font = LoomFont.attribute(value), !asBoldOverride || !font.isBold else { return nil }
+    return asBoldOverride ? font.styled(bold: true) : font
+}
 
 @available(macOS 12, *)
 private extension LoomFont {
@@ -267,7 +267,7 @@ extension AttributedStringMapper {
         switch format {
         case .bold, .italic, .inlineCode:
             storage.enumerateAttribute(.font, in: range, options: []) { value, subrange, _ in
-                let font = editorFont(value)
+                let font = editorFont(value) ?? .editorDefault
                 if format == .inlineCode {
                     if enabled {
                         storage.addAttribute(key, value: true, range: subrange)
@@ -289,7 +289,7 @@ extension AttributedStringMapper {
 
     func applying(_ formats: Set<PendingFormatToggle>, to attributes: [NSAttributedString.Key: Any]) -> [NSAttributedString.Key: Any] {
         var result = attributes
-        var font = editorFont(result[.font])
+        var font = editorFont(result[.font]) ?? .editorDefault
         for format in [PendingFormatToggle.bold, .italic] where formats.contains(format) {
             if font.hasColorGlyphs { font = .systemFont(ofSize: font.pointSize) }
             font = font.setting(format, enabled: !format.isEnabled(font))

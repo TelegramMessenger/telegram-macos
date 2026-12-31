@@ -323,6 +323,8 @@ fn testIgnoredDuplicateDoesNotMoveTheFocusedRowOnWindowReplacement() {
     );
     assert_eq!(engine.row_count(), rows.len() - 1);
     assert_eq!(engine.geometry().height_px(target.key), Some(target.height_px()));
+    let hits = super::support::harness::row_hits(&engine);
+    assert_eq!(hits.iter().find(|h| h.key() == target.key).map(RowHit::height_px), Some(target.height_px()));
     assert_eq!(after.mode.anchor, before.mode.anchor);
     assert_eq!(after.offset_px, before.offset_px);
     rows.remove(151);

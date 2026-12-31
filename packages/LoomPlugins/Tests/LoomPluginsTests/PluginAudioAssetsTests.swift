@@ -1,9 +1,7 @@
 import Foundation
 import LoomAudio
-import LoomAudioPayload
 import LoomCompiler
 import LoomCompilerXPC
-import LoomCore
 import LoomUI
 import XCTest
 @testable import LoomPlugins
@@ -45,10 +43,7 @@ final class PluginAudioAssetsTests: XCTestCase {
     static func m4aLike() -> Data { Data([0, 0, 0, 0x18]) + Data("ftypM4A ".utf8) + Data(count: 64) }
     static func cafLike() -> Data { Data("caff".utf8) + Data([0, 1, 0, 0]) + Data(count: 64) }
 
-    private func payload(seconds: Double = 0.1) -> Data {
-        let frames = Int(seconds * 48000)
-        return LoomAudioPayload(sampleRate: 48000, channels: 1, frames: frames, samples: (0..<frames).map { Float(sin(Double($0) * 0.05)) * 0.3 }).encoded()
-    }
+    private func payload(seconds: Double = 0.1) -> Data { pluginSoundPayload(seconds: seconds, rate: 48000, channels: 1, seed: 0) }
 
     private func files(permissions: [JSON]? = nil, sounds: [String: Data]? = nil, hashed: Bool = true, source: String? = nil) throws -> [String: Data] {
         let sounds = sounds ?? ["assets/jump.wav": Self.wav(), "assets/loop.caf": Self.cafLike(), "assets/theme.m4a": Self.m4aLike()]
@@ -149,7 +144,7 @@ final class PluginAudioAssetsTests: XCTestCase {
         var nan = good
         let nanBits = Float.nan.bitPattern
         nan.replaceSubrange(20..<24, with: (0 ..< 4).map { UInt8(truncatingIfNeeded: nanBits >> ($0 * 8)) })
-        let long = LoomAudioPayload(sampleRate: 8000, channels: 1, frames: 8000 * 61, samples: [Float](repeating: 0, count: 8000 * 61)).encoded()
+        let long = pluginSoundPayload(seconds: 61, rate: 8000, channels: 1, seed: 0)
         for (reply, expectBudget) in [(Data([1, 2, 3]), false), (good.prefix(good.count - 1), false), (good + Data([0]), false), (nan, false), (long, true)] {
             XCTAssertThrowsError(try LoomPluginPackage(files: files(), compile: compile, decodeAudio: { _, _, _ in reply })) { error in
                 switch error {
@@ -208,17 +203,14 @@ final class PluginAudioAssetsTests: XCTestCase {
 
     func testRuntimeViewPlaysPackageSoundsOnlyWhileGranted() throws {
         #if canImport(AppKit)
-        let previous = LoomAudioEngine.shared
-        let engine = LoomAudioEngine(offline: true)
-        LoomAudioEngine.shared = engine
-        defer { LoomAudioEngine.shared = previous }
         LoomAudio.install()
         #endif
         let p = payload()
         let saved = LoomPluginPackage.isolatedAudioDecoder
         LoomPluginPackage.isolatedAudioDecoder = { _, _, _ in p }
         defer { LoomPluginPackage.isolatedAudioDecoder = saved }
-        let src = "import audio\nstate n = 0\non invoke(input) {}\nButton(\"a\") { audio.play(\"jump\") }.id(\"b\")"
+        let page = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../Fixtures/audio-grant.loom")
+        let src = try String(contentsOf: page, encoding: .utf8)
         let package = try LoomPluginPackage(files: files(sounds: ["assets/jump.wav": Self.wav()], source: src), compile: compile)
         let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-plugin-audio-"), compile: compile)
         try registry.install(registry.prepare(package), consent: [])
@@ -229,17 +221,20 @@ final class PluginAudioAssetsTests: XCTestCase {
         XCTAssertNotNil(view.sounds)
         XCTAssertFalse(view.sounds?.audioAllowed ?? true)
         #if canImport(AppKit)
-        let audio = try XCTUnwrap(view.plugin(LoomAudioPlugin.self))
-        audio.perform("audio.play", [.string("jump")])
-        XCTAssertEqual(audio.session.stats.plays, 0)
+        func hears(_ name: String) -> Bool {
+            for handler in ["hear", "listen"] {
+                XCTAssertTrue(view.runtime.handle(handler, [.string(name)]))
+                view.updateNow()
+            }
+            return view.runtime.value(of: "isHeard") == .bool(true)
+        }
+        XCTAssertFalse(hears("jump"))
         #endif
         try runtime.grantFromSettings("audio", record: XCTUnwrap(registry.record(package.manifest.id)))
         XCTAssertTrue(view.sounds?.audioAllowed ?? false)
         #if canImport(AppKit)
-        audio.perform("audio.play", [.string("jump")])
-        XCTAssertEqual(audio.session.stats.plays, 1)
-        audio.perform("audio.play", [.string("builtin:coin")])
-        XCTAssertEqual(audio.session.stats.plays, 2)
+        XCTAssertTrue(hears("jump"))
+        XCTAssertTrue(hears("builtin:coin"))
         #endif
     }
 }

@@ -40,6 +40,24 @@ test "A fast drag of the start handle stops at the start and at the shortest cli
     expect(state("rangeEnd") == 0.7)
 }
 
+test "A vertical corner drag resizes the profile crop" {
+    set(windowWidth: 980, windowHeight: 760)
+    handle("cropPointer", args: [["phase": "down", "x": 740, "y": 530]])
+    handle("cropPointer", args: [["phase": "drag", "x": 739, "y": 530]])
+    expect(selection().side == 539)
+    handle("cropPointer", args: [["phase": "drag", "x": 740, "y": 480]])
+    expect(selection() == ["x": 210, "y": 0, "side": 490])
+}
+
+test "Opposing corner movements cancel without jumping" {
+    set(windowWidth: 980, windowHeight: 760, crop: ["x": 210, "y": 0, "side": 440])
+    handle("cropPointer", args: [["phase": "down", "x": 640, "y": 430]])
+    handle("cropPointer", args: [["phase": "drag", "x": 689, "y": 380]])
+    expect(selection().side == 439)
+    handle("cropPointer", args: [["phase": "drag", "x": 691, "y": 380]])
+    expect(selection().side == 441)
+}
+
 test "A small drag moves the handle by the same distance" {
     handle("timelinePointer", args: [["phase": "down", "x": 258]])
     handle("timelinePointer", args: [["phase": "drag", "x": 293.4]])
@@ -55,6 +73,18 @@ test "The end handle waits for the pointer to come back from a long overshoot" {
     expect(abs(state("rangeEnd") - 0.7) < 0.001)
 }
 
+test "Returning the trim handle restores the chosen cover" {
+    set(still: 0.5, preview: "settled")
+    handle("timelinePointer", args: [["phase": "down", "x": 258]])
+    handle("timelinePointer", args: [["phase": "drag", "x": 140]])
+    expect(rangeEnd < 0.5)
+    handle("timelinePointer", args: [["phase": "drag", "x": 258]])
+    handle("timelinePointer", args: [["phase": "up", "x": 258]])
+    expect(still == 0.5)
+    handle("submit")
+    expectCall("ui.request", args: [["export", exportRequest, selection(), cropSize(), rangeStart, rangeEnd, 0.5]])
+}
+
 test "The start handle waits for the pointer to come back from a long overshoot" {
     handle("timelinePointer", args: [["phase": "down", "x": 40]])
     handle("timelinePointer", args: [["phase": "drag", "x": 1200]])
@@ -62,6 +92,12 @@ test "The start handle waits for the pointer to come back from a long overshoot"
     expect(abs(state("rangeStart") - 37 / 60) < 0.001)
     handle("timelinePointer", args: [["phase": "drag", "x": 40]])
     expect(abs(state("rangeStart") - 0.1) < 0.001)
+}
+
+test "The end handle previews the cut end" {
+    handle("timelinePointer", args: [["phase": "down", "x": 258]])
+    handle("timelinePointer", args: [["phase": "drag", "x": 222.6]])
+    expectCall("ui.request", args: [["playback", rangeStart, rangeEnd, rangeEnd, false]])
 }
 
 test "The whole range waits for the pointer to come back from past the end" {
@@ -78,6 +114,18 @@ test "Cancel closes a video that was not changed without a question" {
     tap("cancel")
     expectCall("ui.confirm", count: 0)
     expectCall("ui.done", args: [nil], count: 1)
+}
+
+test "A second cover tap replaces the paused choice" {
+    handle("timelinePointer", args: [["phase": "down", "x": 100]])
+    handle("timelinePointer", args: [["phase": "up", "x": 100]])
+    handle("previewReady", args: [previewRequest, true])
+    handle("jumpToStill")
+    advance(1200)
+    expect(paused)
+    handle("timelinePointer", args: [["phase": "down", "x": 180]])
+    handle("timelinePointer", args: [["phase": "up", "x": 180]])
+    expect(still == frameAt(180))
 }
 
 test "Cancel asks before a drawn crop is dropped" {
@@ -163,4 +211,12 @@ test "A late playback end cannot reopen a discarded clip" {
     handle("playbackEnded")
     expectCall("ui.request", args: [["stop"]], count: 1)
     expectCall("ui.request", count: 1)
+}
+
+test "the chosen cover thumbnail says Profile Photo and jumps playback to the still frame" {
+    set(videoDuration: 10, rangeStart: 0.1, rangeEnd: 0.9, playhead: 0.2, still: 0.5, preview: "settled")
+    expect(element("cover").exists)
+    expect(coverButtonName() == "Profile Photo")
+    tap("cover")
+    expectCall("ui.request", args: [["playback", 0.1, 0.9, 0.5, true]], count: 1)
 }

@@ -172,6 +172,4 @@ extension WebGameSession: LoomPageBackend {
         }
         return true
     }
-
-    func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { false }
 }

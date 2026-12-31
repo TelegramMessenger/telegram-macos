@@ -96,6 +96,9 @@ final class CaptionTextTests: XCTestCase {
     func testSectionsSplitAtQuotesAndDropOneNewline() {
         let sections = caption("before\nquoted text\nafter", [("quoted text", .quote(quote(1))), ("text", .spoiler)]).sections
         XCTAssertEqual(sections.map(\.text), ["before\n", "quoted text", "after"])
+        for (text, expected) in [("\nA photo", ["A photo"]), ("\n\nA photo", ["\nA photo"]), ("A\nphoto", ["A\nphoto"]), ("\n", []), ("", [])] {
+            XCTAssertEqual(caption(text, []).sections.map(\.text), expected)
+        }
         XCTAssertEqual(sections.map(\.blocks.count), [0, 1, 0])
         XCTAssertEqual(sections[1].spoilers, [NSRange(location: 7, length: 4)])
     }

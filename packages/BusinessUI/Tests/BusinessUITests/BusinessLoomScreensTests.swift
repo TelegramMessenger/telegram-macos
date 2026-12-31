@@ -2,7 +2,7 @@ import XCTest
 import ChatModeTypes
 import InputDataUI
 import InputView
-import LoomCore
+import LoomApp
 import LoomUI
 import SwiftSignalKit
 import TelegramContext

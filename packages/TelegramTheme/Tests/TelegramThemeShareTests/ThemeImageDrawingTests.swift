@@ -1,5 +1,5 @@
 import XCTest
-import LoomCore
+import LoomApp
 #if canImport(AppKit)
 import AppKit
 #endif

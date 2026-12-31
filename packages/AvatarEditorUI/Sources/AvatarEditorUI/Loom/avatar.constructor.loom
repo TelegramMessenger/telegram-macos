@@ -145,7 +145,7 @@ on request(args) {
     try { await ui.request(args) } catch _ {}
 }
 
-func hasDraft() = !resolved && (color != "g1" || optionE != "e" || optionS != "s" || optionM != "t" || emojiFile != nil || stickerFile != nil
+func hasDraft() = !resolved && (any(keys(framing), mode => mode != item && framing[mode] != [1.0, 0.0, 0.0]) || color != "g1" || optionE != "e" || optionS != "s" || optionM != "t" || emojiFile != nil || stickerFile != nil
     || monogram != (seeded ? initials(data.names) : "") || zoom != 1.0 || ox != 0.0 || oy != 0.0)
 
 on change(name) {
@@ -162,7 +162,19 @@ on change(name) {
     }
 }
 
-on selectItem(key) { item = key }
+state framing = [:]
+
+on selectItem(key) {
+    if item != key {
+        framing[item] = [zoom, ox, oy]
+        item = key
+        let saved = framing[key] ?? [1.0, 0.0, 0.0]
+        zoom = saved[0]
+        ox = saved[1]
+        oy = saved[2]
+        dragFrom = nil
+    }
+}
 
 on select(id, index) {
     if id == "options" {
@@ -180,6 +192,7 @@ on picker(event) {
         premium = event.file
         premiumCard = event.preview
     } else {
+        if currentFile()?.key == event.file.key { return }
         if item == "e" { emojiFile = event.file }
         if item == "s" { stickerFile = event.file }
         zoom = 1.0
@@ -472,7 +485,7 @@ component PremiumPreview(card) {
             PickerPremiumFill(radius: 20, shimmer: true) {
                 HStack(spacing: 10) {
                     Label(text: l10n("Stickers.Premium.Unlock"), role: .headline, tone: .onColor)
-                    TintedMedia(name: "lottie:premium_unlock:tint", ink: "white").frame(width: 24, height: 24).accessibility(role: "none")
+                    TintedMedia(name: "frames:app.premium_unlock:loop:tint", ink: "white").frame(width: 24, height: 24).accessibility(role: "none")
                 }.padding(h: infoInset).frame(height: 40)
             }.frame(height: 40)
                 .pressScale(1.03).accessibility(l10n("Stickers.Premium.Unlock"), role: "button")

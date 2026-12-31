@@ -3,7 +3,7 @@ import ColorPalette
 import ImageDecodeXPC
 import InputDataUI
 import Strings
-import LoomCore
+import LoomApp; import LoomCore
 import LoomUI
 import SwiftSignalKit
 import TelegramContext
@@ -13,6 +13,7 @@ import TelegramTheme
 import OnDeviceSpeech
 import PhotoEditing
 import Colors; import FoundationUtils
+import TelegramRust
 
 private protocol EditImageCanvasLoomNamed: RawRepresentable where RawValue == Int {
     static var loomNames: [String] { get }
@@ -27,24 +28,15 @@ private extension EditImageCanvasLoomNamed {
     var loomName: String { Self.loomNames[rawValue] }
 }
 
-extension CanvasTool: EditImageCanvasLoomNamed { fileprivate static var loomNames: [String] { ["pen", "arrow", "marker", "neon", "blur", "eraser"] } }
 extension EditImageCanvasEntity.TextStyle: EditImageCanvasLoomNamed { fileprivate static var loomNames: [String] { ["regular", "filled", "semi"] } }
 extension EditImageCanvasEntity.TextAlignment: EditImageCanvasLoomNamed { fileprivate static var loomNames: [String] { ["left", "center", "right"] } }
 extension EditImageCanvasEntity.DrawType: EditImageCanvasLoomNamed { fileprivate static var loomNames: [String] { ["fill", "stroke"] } }
 extension EditImageCanvasEntity.VectorType: EditImageCanvasLoomNamed { fileprivate static var loomNames: [String] { ["oneSidedArrow", "twoSidedArrow", "line"] } }
 
-private extension EditImageCanvasHandle {
-    var loomKind: String {
-        switch self {
-        case .scaleRotate: return "scale"
-        case .resize: return "resize"
-        case .tail: return "tail"
-        case .vectorStart: return "start"
-        case .vectorEnd: return "end"
-        case .vectorMid: return "mid"
-        }
-    }
-}
+private let toolNames = ["pen", "arrow", "marker", "neon", "blur", "eraser"]
+private let handleNames = ["scale", "resize", "tail", "start", "end", "mid"]
+private let toolsKey = "editImageCanvasTools"
+private let selectedToolKey = "editImageCanvasSelectedTool"
 
 private extension EditImageCanvasEntity.Content {
     var loomKind: String {
@@ -62,68 +54,31 @@ private extension EditImageCanvasEntity.Content {
     }
 }
 
-private func parseCanvasHexColor(_ hex: String) -> EditImageCanvasColor? {
-    let cleaned = hex.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "#", with: "")
-    guard cleaned.count == 6 || cleaned.count == 8, let value = UInt64(cleaned, radix: 16) else {
-        return nil
-    }
-    if cleaned.count == 6 {
-        return EditImageCanvasColor(rgb: UInt32(value))
-    }
-    let rgb = UInt32((value >> 8) & 0xffffff)
-    let alpha = CGFloat(value & 0xff) / 255.0
-    return EditImageCanvasColor(rgb: rgb, alpha: alpha)
-}
-
-private final class EditImageCanvasImageCache {
-    static let shared = EditImageCanvasImageCache()
-
-    private var snapshots: [String: LoomPixelImage] = [:]
-    private var snapshotGeneration = 0
-
-    func register(snapshot: LoomPixelImage) -> String {
-        snapshotGeneration += 1
-        let name = "canvas:snapshot:\(snapshotGeneration)"
-        snapshots[name] = snapshot
-        return name
-    }
-
-    func unregister(snapshot name: String) {
-        snapshots.removeValue(forKey: name)
-    }
-
-    func image(named name: String) -> LoomPixelImage? {
-        snapshots[name]
-    }
-}
-
 final class EditImageCanvasSession: LoomScreenLibrary {
     let image: LoomPixelImage
     let canvas: EditImageCanvasArea
     let options: EditImageCanvasOptions
     private let context: (any AccountContextProtocol)?
-    private let initialTouches: [EditImageDrawTouch]
-    private let initialEntities: [EditImageCanvasEntity]
     private let updatedImage: ([EditImageDrawTouch], [EditImageCanvasEntity]) -> Void
     private let closeHandler: () -> Void
     private let persistToolSettings: Bool
 
-    var state: EditImageCanvasState
+    private(set) var state: EditImageCanvasState
+    private var handle: UInt64 = 0
+    private(set) var strokes: [UInt64: EditImageDrawTouch] = [:]
+    private var payloads: [UInt64: EditImageCanvasEntity.Content] = [:]
+    private var numbers: UInt64 = 0
     private var isStickerPickerShown = false
     private var saves = PhotoEditSession<EditImageCanvasSnapshot>()
     private var colorPickerOpen = false
     private var eyedropperOpen = false
-    private var sizePreviewDiameter: CGFloat = 0
     private var eyedropper: EditImageCanvasEyedropperSampler? {
         didSet {
-            if let name = eyedropperSnapshotName {
-                EditImageCanvasImageCache.shared.unregister(snapshot: name)
-            }
-            eyedropperSnapshotName = eyedropper.map { EditImageCanvasImageCache.shared.register(snapshot: $0.snapshot) }
+            eyedropperSnapshotName = "canvas:snapshot:" + UUID().uuidString
             eyedropperHover = nil
         }
     }
-    private var eyedropperSnapshotName: String?
+    private var eyedropperSnapshotName = ""
     private var eyedropperHover: EditImageCanvasEyedropperHover?
 
     private let exportDisposable = MetaDisposable()
@@ -155,7 +110,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
                 self?.cancelStickerDrag()
             }
             self?.isStickerPickerShown = isShown
-            self?.didChangeState()
+            self?.publishState()
         }
         return picker
     }()
@@ -168,24 +123,24 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         updatedImage: @escaping ([EditImageDrawTouch], [EditImageCanvasEntity]) -> Void,
         closeHandler: @escaping () -> Void,
         options: EditImageCanvasOptions,
-        initialToolSettings: CanvasToolSettings? = nil,
+        savedTools: (states: [String: Any], tool: Int)? = nil,
         persistToolSettings: Bool = true,
         initialViewportSize: CGSize = CGSize(width: 720, height: 600)
     ) {
         self.image = image
-        self.state = EditImageCanvasState(settings: initialToolSettings ?? .load(), touches: actions, entities: entities)
+        self.state = EditImageCanvasState(touches: actions, entities: entities)
         self.context = context
-        self.initialTouches = actions
-        self.initialEntities = entities
         self.updatedImage = updatedImage
         self.closeHandler = closeHandler
         self.options = options
         self.persistToolSettings = persistToolSettings
         self.viewportSize = initialViewportSize
-        self.canvas = EditImageCanvasArea(size: initialViewportSize, image: image)
+        self.canvas = EditImageCanvasArea(image: image)
 
         canvas.session = self
-        if state.tool == .blur || state.touches.contains(where: { $0.action == .blur || $0.action == .blurAll }) {
+        open(savedTools ?? (UserDefaults.settings.dictionary(forKey: toolsKey) ?? [:], UserDefaults.settings.integer(forKey: selectedToolKey)))
+        canvas.resize(initialViewportSize)
+        if state.page.tool == toolNames.firstIndex(of: "blur") || actions.contains(where: { $0.action == .blur || $0.action == .blurAll }) {
             ensureBlurImage()
         }
         canvas.update(state: state)
@@ -193,24 +148,154 @@ final class EditImageCanvasSession: LoomScreenLibrary {
 
     deinit {
         cleanup()
+        _ = loom_bridge_free(handle)
     }
 
-    func beginGestureEdit() {
-        state.beginStep()
-        publishState()
-    }
-
-    func commitStroke(_ touch: EditImageDrawTouch) {
-        updateState(true) { $0.touches.append(touch) }
-    }
-
-    func updateEditorText(_ string: String) {
-        guard let id = state.editingEntityId else { return }
-        updateState(false) { state in
-            state.updateEntity(id) { entity in
-                entity.updateText { $0.string = string }
-            }
+    private func open(_ saved: (states: [String: Any], tool: Int)) {
+        var input = EditImageCanvasWords()
+        input.add(viewportSize)
+        input.add(image.size)
+        input.words.append(UInt64(bitPattern: Int64(saved.tool)))
+        for tool in toolNames.indices {
+            let values = saved.states["\(tool)"] as? [Double]
+            input.add(values?.count == 5)
+            if let values, values.count == 5 { input.words += values.map { $0.bitPattern } }
         }
+        input.add(options.maximumStoryLinks)
+        input.add(options.maximumStoryReactions)
+        input.add(state.touches.count)
+        for touch in state.touches {
+            input.words.append(keep(stroke: touch))
+            input.add(EditImageDrawTouch.Action.allCases.firstIndex(of: touch.action) ?? 0)
+        }
+        input.add(state.entities.count)
+        for entity in state.entities {
+            var payload: UInt64 = 0
+            switch entity.content {
+            case .sticker, .location, .link, .reaction, .weather: payload = keep(payload: entity.content)
+            case .text, .shape, .bubble, .vector: break
+            }
+            input.add(entity, payload: payload, measured: measured(entity))
+        }
+        handle = telegram_canvas_session_open(0, input.words, input.words.count * 8).object ?? 0
+    }
+
+    private func keep(stroke: EditImageDrawTouch) -> UInt64 {
+        numbers += 1
+        strokes[numbers] = stroke
+        return numbers
+    }
+
+    private func keep(payload: EditImageCanvasEntity.Content) -> UInt64 {
+        numbers += 1
+        payloads[numbers] = payload
+        return numbers
+    }
+
+    private func measured(_ entity: EditImageCanvasEntity) -> CGSize {
+        entity.localSize { canvas.drawView.cache.boxSize(for: $0, referenceSize: $1) }
+    }
+
+    @discardableResult
+    func send(_ command: EditImageCanvasCommand, _ arguments: EditImageCanvasWords = EditImageCanvasWords(),
+              event: PlatformInputEvent? = nil, publish: Bool = true) -> EditImageCanvasFlags {
+        let input = [command.rawValue] + arguments.words
+        var output = [UInt64](repeating: 0, count: 256 + strokes.count + payloads.count)
+        guard telegram_canvas_session_step(handle, input, input.count * 8, &output, output.count * 8) == TELEGRAM_RUST_DONE else { return [] }
+        var answer = EditImageCanvasAnswer(words: output)
+        let flags = EditImageCanvasFlags(rawValue: answer.word())
+        if flags.contains(.unchanged) { return flags }
+        if flags.contains(.pointOnly) {
+            canvas.addPoint(answer.point())
+            return flags
+        }
+        guard !flags.contains(.closed) else { return flags }
+        let previous = state.page
+        answer.page(&state.page)
+        switch answer.int() {
+        case 1:
+            canvas.drawView.activeTouch = stroke(&answer)
+        case 2:
+            canvas.addPoint(answer.point())
+        case 3, 4:
+            canvas.drawView.activeTouch = nil
+        case 5:
+            _ = stroke(&answer)
+            canvas.drawView.activeTouch = nil
+        default:
+            break
+        }
+        let ask = answer.int(), asked = answer.id()
+        let changed = answer.int() != 0
+        if changed {
+            let entity = answer.entity(withString: false, payloads: payloads, current: state.entity)
+            if let index = state.entities.firstIndex(where: { $0.id == entity.id }) { state.entities[index] = entity }
+        }
+        let released = (0 ..< answer.int()).map { _ in answer.word() }
+        let listChanged = flags.contains(.listChanged) || command == .typed
+        if listChanged { list() }
+        for number in released {
+            strokes[number] = nil
+            payloads[number] = nil
+        }
+
+        if previous.frame != state.page.frame { canvas.layoutContent() }
+        if previous.editingEntityId != nil, state.page.editingEntityId == nil { currentWindow?.makeFirstResponder(nil) }
+        if flags.contains(.beep) { Platform.current.sounds.beep() }
+        if flags.contains(.haptic) { Platform.current.haptics.perform(.alignment, performanceTime: .now) }
+        if flags.contains(.needsBlur) { ensureBlurImage() }
+        if flags.contains(.saveTools) { saveToolSettings() }
+        if flags.contains(.linkLimit) { notify("linkLimit") }
+        if flags.contains(.reactionLimit) { notify("reactionLimit") }
+        if publish, listChanged || changed || previous != state.page {
+            if let id = reactionPickerEntityId, state.selectedEntityId != id { closeStoryReactionPicker() }
+            publishState()
+        }
+        switch ask {
+        case 1: if let event { showEntityMenu(asked, event: event) }
+        case 2: openStoryReactionPicker(asked)
+        case 3:
+            if let entity = state.entity(asked) {
+                var size = EditImageCanvasWords()
+                size.add(id: asked)
+                size.add(measured(entity))
+                send(.measured, size)
+            }
+        default: break
+        }
+        return flags
+    }
+
+    private func stroke(_ answer: inout EditImageCanvasAnswer) -> EditImageDrawTouch {
+        let number = answer.word(), action = answer.int(), point = answer.point(), canvasSize = answer.size()
+        let width = answer.number(), color = answer.color()
+        let touch = EditImageDrawTouch(action: EditImageDrawTouch.Action.allCases[action], point: point, canvasSize: canvasSize, color: color.platformColor, width: width)
+        strokes[number] = touch
+        return touch
+    }
+
+    func list() {
+        var output = [UInt64](repeating: 0, count: 256)
+        let none: [UInt64] = []
+        while telegram_canvas_session_list(handle, none, 0, &output, output.count * 8) == TELEGRAM_RUST_DONE {
+            guard output[0] <= UInt64(output.count) else {
+                output = [UInt64](repeating: 0, count: Int(output[0]))
+                continue
+            }
+            var answer = EditImageCanvasAnswer(words: output)
+            state.touches = (0 ..< answer.int()).compactMap { _ -> EditImageDrawTouch? in
+                let number = answer.word()
+                _ = answer.word()
+                return strokes[number]
+            }
+            state.entities = (0 ..< answer.int()).map { _ in answer.entity(withString: true, payloads: payloads, current: state.entity) }
+            return
+        }
+    }
+
+    func nextNumber() -> UInt64 {
+        numbers += 1
+        return numbers
     }
 
     func perform(_ command: Value) {
@@ -227,7 +312,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         case "pan":
             if args.count == 2, let x = args[0].asDouble, let y = args[1].asDouble { canvas.scroll(CGFloat(x), CGFloat(y)) }
         case "dropImage":
-            if let board = args.first?.asString { canvas.drop(pasteboard: board) }
+            if let board = args.first?.asString { addImage(from: Platform.current.pasteboard(named: board)) }
         case "resized":
             guard let size = loomView?.bounds.size, size.width > 1, size.height > 1, size != viewportSize else { return }
             viewportSize = size
@@ -239,12 +324,12 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         case "openEyedropper": openEyedropperFromPicker()
         case "modeDraw": modeDraw()
         case "addText": addText()
-        case "clearAll": clearAll()
-        case "flip": flipSelected()
-        case "zoomOut": zoomOut()
-        case "deselectEntity": deselectEntity()
-        case "deleteSelected": deleteSelected()
-        case "pasteImage": pasteImage()
+        case "clearAll": send(.clear)
+        case "flip": send(.flipSelected)
+        case "zoomOut": send(.zoomOut)
+        case "deselectEntity": send(.deselect)
+        case "deleteSelected": send(.deleteSelected)
+        case "pasteImage": addImage(from: Platform.current.pasteboard)
         case "finishCancel": finishCancel()
         case "hoverEyedropper":
             guard args.count >= 3, let x = args[1].asDouble, let y = args[2].asDouble else { return }
@@ -253,7 +338,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
             guard args.count >= 2, let x = args[0].asDouble, let y = args[1].asDouble else { return }
             self.pickEyedropper(at: CGPoint(x: x, y: y))
         case "selectTool":
-            guard let tool = CanvasTool(loomName: args.first) else { return }
+            guard let tool = args.first?.asString.flatMap(toolNames.firstIndex(of:)) else { return }
             self.modeDraw(selecting: tool)
         case "updateSize":
             guard let value = args.first?.asDouble else { return }
@@ -262,14 +347,10 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         case "previewSize":
             let value = args.first?.asDouble.map { CGFloat($0) }
             self.previewSize(value)
-        case "selectColor":
-            guard let hex = args.first?.asString, let color = parseCanvasHexColor(hex) else { return }
-            let final = args.count > 1 && args[1].isTruthy
-            self.selectColor(color, final: final)
         case "setColor":
             let components = args.prefix(4).compactMap { $0.asDouble.map { CGFloat($0) } }
             guard components.count == 4 else { return }
-            self.selectColor(EditImageCanvasColor(red: components[0], green: components[1], blue: components[2], alpha: components[3]), final: false)
+            self.selectColor(EditImageCanvasColor(red: components[0], green: components[1], blue: components[2], alpha: components[3]), final: args.count > 4 && args[4].isTruthy)
         case "setPickerSegment":
             UserDefaults.settings.set(max(0, min(2, args.first?.asInt ?? 0)), forKey: "editImageCanvasColorPickerSegment")
             self.publishState()
@@ -287,25 +368,19 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         case "endTextEditing":
             self.finishTextEditing(commit: args.first?.isTruthy ?? true)
         case "setDrawType":
-            guard let drawType = EditImageCanvasEntity.DrawType(loomName: args.first) else { return }
-            self.updateSelectedContent { content in
-                if case var .shape(shape) = content { shape.drawType = drawType; content = .shape(shape) }
-                if case var .bubble(bubble) = content { bubble.drawType = drawType; content = .bubble(bubble) }
-            }
+            if let drawType = EditImageCanvasEntity.DrawType(loomName: args.first) { send(.drawType, drawType.rawValue) }
         case "setVectorType":
-            guard let type = EditImageCanvasEntity.VectorType(loomName: args.first), case var .vector(vector)? = self.state.selectedEntity?.content else { return }
-            vector.type = type
-            self.updateSelectedContent { $0 = .vector(vector) }
+            if let type = EditImageCanvasEntity.VectorType(loomName: args.first) { send(.vectorType, type.rawValue) }
         case "setTextStyle":
-            if let style = EditImageCanvasEntity.TextStyle(loomName: args.first) { self.updateSelectedText { $0.style = style } }
+            if let style = EditImageCanvasEntity.TextStyle(loomName: args.first) { send(.textStyle, style.rawValue) }
         case "setTextAlignment":
-            if let alignment = EditImageCanvasEntity.TextAlignment(loomName: args.first) { self.updateSelectedText { $0.alignment = alignment } }
+            if let alignment = EditImageCanvasEntity.TextAlignment(loomName: args.first) { send(.textAlignment, alignment.rawValue) }
         case "setTextFont":
-            if let font = args.first?.asInt.flatMap(EditImageCanvasEntity.TextFont.init) { self.updateSelectedText { $0.font = font } }
+            if let font = args.first?.asInt.flatMap(EditImageCanvasEntity.TextFont.init) { send(.textFont, font.rawValue) }
         case "undo":
-            self.restoreHistory(.undo)
+            send(.undo)
         case "redo":
-            self.restoreHistory(.redo)
+            send(.redo)
         case "commitDone", "prepareCancel":
             let event = args.first?.text ?? ""
             (name == "commitDone" ? commitDone : prepareCancel) { [weak self] answer in
@@ -320,6 +395,9 @@ final class EditImageCanvasSession: LoomScreenLibrary {
     func bind(_ screen: inout LoomScreenConfiguration) {
         screen.state["data"] = stateValue()
         screen.layers = { [canvas] in canvas.layer(for: $0.style.image) }
+        screen.images = LoomClosureImageSource(prefix: "canvas:snapshot:") { [weak self] name in
+            name == self?.eyedropperSnapshotName ? self?.eyedropper?.snapshot : nil
+        }
     }
 
     func attach(_ screen: LoomScreenController) {
@@ -395,11 +473,6 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         attachedWindow ?? (canvas.window as? HandlerWindow) ?? (loomView?.window as? HandlerWindow) ?? context?.window
     }
 
-    private var hasChanges: Bool {
-        let sameTouches = state.touches.count == initialTouches.count && zip(state.touches, initialTouches).allSatisfy { $0 === $1 }
-        return !sameTouches || state.entities != initialEntities
-    }
-
     func handleAppear() {
         if let point = options.storyPreviewPoint {
             openStoryPreview(at: point)
@@ -433,9 +506,6 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         closeStoryReactionPicker()
         exportDisposable.set(nil)
         cutoutDisposable.set(nil)
-        stickerDragPlayerDisposable.set(nil)
-        stickerDragView?.removeFromSuperview()
-        stickerDragView = nil
         eyedropper = nil
         if eyedropperOpen {
             eyedropperOpen = false
@@ -446,25 +516,19 @@ final class EditImageCanvasSession: LoomScreenLibrary {
     func stateValue() -> Value {
         let state = self.state
         let storyPreviewFrame = options.storyPreviewFrame?(viewportSize) ?? .zero
-        let toolsList: [Value] = CanvasTool.allCases.map { tool in
-            let toolState = state.settings[tool]
-            return .record([
-                "id": .string(tool.loomName),
-                "color": .string("#" + toolState.color.withAlpha(1.0).hexString),
-                "size": .double(Double(toolState.size)),
+        let page = state.page
+        let toolsList: [Value] = zip(toolNames, page.tools).map { name, tool in
+            .record([
+                "id": .string(name),
+                "color": .string("#" + tool.color.withAlpha(1.0).hexString),
+                "size": .double(Double(tool.size)),
             ])
         }
 
         let selected = state.selectedEntity
-        let currentColor = state.currentColor
-        var drawType = "stroke"
-        var vectorType = "oneSidedArrow"
-        switch selected?.content {
-        case let .shape(value): drawType = value.drawType.loomName
-        case let .bubble(value): drawType = value.drawType.loomName
-        case let .vector(value): vectorType = value.type.loomName
-        default: break
-        }
+        let currentColor = page.color
+        let drawType = EditImageCanvasEntity.DrawType(rawValue: page.drawType) ?? .stroke
+        let vectorType = EditImageCanvasEntity.VectorType(rawValue: page.vectorType) ?? .oneSidedArrow
 
         let selectedTextValue: Value = selected?.text.map { text in
             .record([
@@ -477,27 +541,27 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         } ?? .null
 
         return .record([
-            "tool": .string(state.tool.loomName),
+            "tool": .string(toolNames[page.tool]),
             "tools": .list(toolsList),
             "selectedKind": .string(selected?.content.loomKind ?? "none"),
             "isStickerPickerShown": .bool(isStickerPickerShown),
-            "canUndo": .bool(state.canUndo),
-            "canRedo": .bool(state.canRedo),
-            "canClear": .bool(state.canClear),
+            "canUndo": .bool(page.canUndo),
+            "canRedo": .bool(page.canRedo),
+            "canClear": .bool(page.canClear),
             "isEditingText": .bool(state.editingEntityId != nil),
             "isExporting": .bool(saves.isSaving),
             "stickersAvailable": .bool(stickerPicker != nil),
-            "isZoomed": .bool(canvas.zoom > 1),
-            "zoom": .double(Double(canvas.zoom)),
+            "isZoomed": .bool(page.zoom > 1),
+            "zoom": .double(Double(page.zoom)),
             "imageWidth": .double(Double(image.size.width)),
-            "drawType": .string(drawType),
-            "vectorType": .string(vectorType),
+            "drawType": .string(drawType.loomName),
+            "vectorType": .string(vectorType.loomName),
             "currentColor": .string("#" + currentColor.hexString),
             "currentColorAlpha": .double(Double(currentColor.alpha)),
             "currentRGBA": .list([currentColor.red, currentColor.green, currentColor.blue, currentColor.alpha].map { .double(Double($0)) }),
             "pickerSegment": .int(UserDefaults.settings.integer(forKey: "editImageCanvasColorPickerSegment")),
-            "size": state.currentSizeValue.map { .double(Double($0)) } ?? .null,
-            "sizePreviewDiameter": .double(Double(sizePreviewDiameter)),
+            "size": page.size.map { .double(Double($0)) } ?? .null,
+            "sizePreviewDiameter": .double(Double(page.sizePreview)),
             "selectedText": selectedTextValue,
             "colorPickerOpen": .bool(colorPickerOpen),
             "eyedropperOpen": .bool(eyedropperOpen),
@@ -514,7 +578,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
     }
 
     private func eyedropperValue() -> Value {
-        guard eyedropperOpen, let hover = eyedropperHover, let snapshot = eyedropper?.snapshot, let name = eyedropperSnapshotName else {
+        guard eyedropperOpen, let hover = eyedropperHover, let snapshot = eyedropper?.snapshot else {
             return .null
         }
         return .record([
@@ -523,7 +587,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
             "cellX": .int(hover.x),
             "cellY": .int(hover.y),
             "color": .string("#" + hover.color.hexString),
-            "image": .string(name),
+            "image": .string(eyedropperSnapshotName),
             "w": .int(snapshot.width),
             "h": .int(snapshot.height),
         ])
@@ -543,30 +607,29 @@ final class EditImageCanvasSession: LoomScreenLibrary {
     }
 
     private func selectionValue() -> Value {
-        guard let selection = canvas.selection else {
+        guard let selection = state.page.selection else {
             return .null
         }
-        let frame = canvas.contentFrame
+        let frame = state.page.frame
         var record: [String: Value] = [
             "frame": .list([frame.minX, frame.minY, frame.width, frame.height].map { .double(Double($0)) }),
-            "snapX": .bool(canvas.snapX),
-            "snapY": .bool(canvas.snapY),
-            "handles": .list(selection.handles().map { handle, point in
-                .list([.double(Double(point.x)), .double(Double(point.y)), .string(handle.loomKind)])
+            "snapX": .bool(state.page.snapX),
+            "snapY": .bool(state.page.snapY),
+            "handles": .list(selection.handles.map { handle in
+                .list([.double(Double(handle.point.x)), .double(Double(handle.point.y)), .string(handleNames[handle.kind])])
             }),
-            "guide": canvas.rotationGuide.map { angle in
-                let center = selection.toCanvas(selection.entity.position)
-                return .list([.double(Double(center.x)), .double(Double(center.y)), .double(Double(angle))])
+            "guide": state.page.guide.map { angle in
+                .list([.double(Double(selection.center.x)), .double(Double(selection.center.y)), .double(Double(angle))])
             } ?? .null,
         ]
         if let outline = selection.outline {
             record["outline"] = .record([
-                "shape": .string(outline.shape),
+                "shape": .string(outline.isEllipse ? "ellipse" : "rounded"),
                 "x": .double(Double(outline.center.x)),
                 "y": .double(Double(outline.center.y)),
                 "w": .double(Double(outline.size.width)),
                 "h": .double(Double(outline.size.height)),
-                "rotation": .double(Double(selection.entity.rotation)),
+                "rotation": .double(Double(outline.rotation)),
             ])
         }
         return .record(record)
@@ -577,24 +640,12 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         stateUpdater?(stateValue())
     }
 
-    func updateState(_ undoable: Bool, _ f: (inout EditImageCanvasState) -> Void) {
-        state.update(undoable: undoable, f)
-        didChangeState()
-    }
-
-    private func didChangeState() {
-        if let id = reactionPickerEntityId, state.selectedEntityId != id { closeStoryReactionPicker() }
-        publishState()
-    }
-
-    private func didChangeSetting(of target: EditImageCanvasState.SettingTarget, final: Bool) {
-        didChangeState()
-        if target == .tool, final { saveToolSettings() }
-    }
-
     private func saveToolSettings() {
-        guard persistToolSettings else { return }
-        state.settings.save()
+        guard persistToolSettings, state.page.tools.count == toolNames.count else { return }
+        UserDefaults.settings.set(Dictionary(uniqueKeysWithValues: state.page.tools.enumerated().map { index, tool in
+            ("\(index)", [tool.color.red, tool.color.green, tool.color.blue, tool.color.alpha, tool.size].map { Double($0) })
+        }), forKey: toolsKey)
+        UserDefaults.settings.set(state.page.tool, forKey: selectedToolKey)
     }
 
     private func ensureBlurImage() {
@@ -607,38 +658,46 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         _ = loomView?.handle("notice", [.string(key)])
     }
 
-    func modeDraw(selecting tool: CanvasTool? = nil) {
+    private func send(_ command: EditImageCanvasCommand, _ value: Int) {
+        var words = EditImageCanvasWords()
+        words.add(value)
+        send(command, words)
+    }
+
+    private func send(_ command: EditImageCanvasCommand, id: Int64) {
+        var words = EditImageCanvasWords()
+        words.add(id: id)
+        send(command, words)
+    }
+
+    func modeDraw(selecting tool: Int? = nil) {
         stickerPicker?.close()
-        finishTextEditing(commit: true)
-        if tool == .blur { ensureBlurImage() }
-        state.startDrawing(with: tool)
-        didChangeState()
-        if tool != nil { saveToolSettings() }
+        send(.tool, tool ?? toolNames.count)
     }
 
     func updateSize(_ value: CGFloat, final: Bool) {
-        didChangeSetting(of: state.setSize(value, final: final), final: final)
+        var words = EditImageCanvasWords()
+        words.add(value)
+        words.add(final)
+        send(.size, words)
     }
 
     func previewSize(_ value: CGFloat?) {
-        let next: CGFloat
-        if let value, state.selectedEntity == nil {
-            let diameter = EditImageCanvasMetrics.strokeWidth(tool: state.tool, size: value / canvas.zoom, canvasSize: image.size) * canvas.viewScale
-            next = max(4, diameter)
-        } else {
-            next = 0
-        }
-        guard next != sizePreviewDiameter else { return }
-        sizePreviewDiameter = next
-        publishState()
+        var words = EditImageCanvasWords()
+        words.add(value != nil)
+        words.add(value ?? 0)
+        send(.previewSize, words)
     }
 
     func selectColor(_ color: EditImageCanvasColor, final: Bool) {
-        didChangeSetting(of: state.setColor(color, final: final), final: final)
+        var words = EditImageCanvasWords()
+        words.add(color)
+        words.add(final)
+        send(.color, words)
     }
 
     func showColorPicker() {
-        state.endContinuousChange()
+        send(.endContinuous)
         colorPickerOpen = true
         publishState()
     }
@@ -646,24 +705,24 @@ final class EditImageCanvasSession: LoomScreenLibrary {
     func hideColorPicker() {
         guard colorPickerOpen else { return }
         colorPickerOpen = false
-        state.endContinuousChange()
+        send(.endContinuous)
         publishState()
     }
 
     func openEyedropperFromPicker() {
         colorPickerOpen = false
-        state.endContinuousChange()
+        send(.endContinuous)
         guard let snapshot = canvas.makeSnapshot(image: image, state: state) else {
             publishState()
             return
         }
-        eyedropper = EditImageCanvasEyedropperSampler(snapshot: snapshot, contentRect: canvas.contentFrame)
+        eyedropper = EditImageCanvasEyedropperSampler(snapshot: snapshot, contentRect: state.page.frame)
         eyedropperOpen = true
         publishState()
     }
 
     func finishEyedropper(color: EditImageCanvasColor?) {
-        let alpha = state.currentColor.alpha
+        let alpha = state.page.color.alpha
         hideEyedropper()
         if let color {
             selectColor(color.withAlpha(alpha), final: true)
@@ -678,65 +737,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         publishState()
     }
 
-    func restoreHistory(_ direction: EditImageCanvasState.HistoryDirection) {
-        guard state.restore(direction) else {
-            Platform.current.sounds.beep()
-            return
-        }
-        if state.touches.contains(where: { $0.action == .blur || $0.action == .blurAll }) {
-            ensureBlurImage()
-        }
-        didChangeState()
-    }
-
-    func clearAll() {
-        if state.clear() { didChangeState() }
-    }
-
-    func updateSelectedContent(_ f: (inout EditImageCanvasEntity.Content) -> Void) {
-        if state.changeSelected({ f(&$0.content) }) { didChangeState() }
-    }
-
-    func flipSelected() {
-        guard let entity = state.selectedEntity else { return }
-        flipEntity(entity.id)
-    }
-
-    func flipEntity(_ id: Int64) {
-        updateState(true, { state in
-            state.updateEntity(id, { entity in
-                switch entity.content {
-                case .sticker, .reaction:
-                    entity.mirrored.toggle()
-                case var .bubble(bubble):
-                    bubble.tailPosition.x = 1.0 - bubble.tailPosition.x
-                    entity.content = .bubble(bubble)
-                default:
-                    break
-                }
-            })
-        })
-    }
-
-    func zoomOut() {
-        canvas.setZoom(1, anchor: nil)
-    }
-
-    func deselectEntity() {
-        if state.selectedEntityId != nil { updateState(false) { $0.selectedEntityId = nil } }
-    }
-
-    func deleteSelected() {
-        if state.deleteSelected() { didChangeState() }
-    }
-
-    func deleteEntity(_ id: Int64) {
-        state.delete(id)
-        didChangeState()
-    }
-
-    func pasteImage() {
-        let pasteboard = Platform.current.pasteboard
+    private func addImage(from pasteboard: PlatformPasteboard) {
         guard isolatedImagePasteboardHasImage(pasteboard) else { return }
         isolatedImage(pasteboard: pasteboard) { [weak self] image in
             guard let self, !self.saves.isClosed, self.currentWindow != nil,
@@ -745,30 +746,37 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         }
     }
 
-    private func newEntityPosition(verticalOnly: Bool) -> CGPoint {
-        let reference = image.size
-        var position = canvas.visibleReferenceCenter
-        if state.entities.contains(where: { hypot($0.position.x - position.x, $0.position.y - position.y) < reference.width * 0.05 }) {
-            position.y += reference.width * 0.1
-            if !verticalOnly {
-                position.x += reference.width * 0.1
-            }
-        }
-        return position
-    }
-
-    private func addEntity(_ entity: EditImageCanvasEntity) {
-        finishTextEditing(commit: true)
-        state.add(entity)
-        didChangeState()
-    }
-
     func addSticker(_ image: LoomPixelImage, fileId: Int64? = nil, animation: EditImageCanvasStickerAnimation? = nil, position: CGPoint? = nil) {
-        let reference = self.image.size
-        let baseSize = image.size.aspectFitted(EditImageCanvasReaction.size(in: reference))
-        let sticker = EditImageCanvasEntity.Sticker(image: image, baseSize: baseSize, fileId: fileId, animation: animation)
-        let entity = EditImageCanvasEntity(content: .sticker(sticker), position: position ?? newEntityPosition(verticalOnly: false), scale: 1.0 / canvas.zoom, referenceSize: reference)
-        addEntity(entity)
+        var words = EditImageCanvasWords()
+        words.add(id: Int64.random(in: Int64.min ... Int64.max))
+        words.words.append(keep(payload: .sticker(.init(image: image, baseSize: image.size, fileId: fileId, animation: animation))))
+        words.add(image.size)
+        words.add(position != nil)
+        words.add(position ?? .zero)
+        send(.addSticker, words)
+    }
+
+    private func addBadge(_ content: EditImageCanvasEntity.Content) {
+        var words = EditImageCanvasWords()
+        words.add(id: Int64.random(in: Int64.min ... Int64.max))
+        words.words.append(keep(payload: content))
+        words.add(content.kind)
+        words.add(content)
+        words.add(measured(EditImageCanvasEntity(content: content, position: .zero, referenceSize: image.size)))
+        send(.addBadge, words)
+    }
+
+    private func replacePayload(_ id: Int64, _ content: EditImageCanvasEntity.Content, preview: Bool = false, select: Bool = false) {
+        guard let entity = state.entity(id) else { return }
+        var replaced = entity
+        replaced.content = content
+        var words = EditImageCanvasWords()
+        words.add(id: id)
+        words.words.append(keep(payload: content))
+        words.add(preview)
+        words.add(measured(replaced))
+        words.add(select)
+        send(.payload, words)
     }
 
     private func cancelStickerDrag() {
@@ -778,8 +786,8 @@ final class EditImageCanvasSession: LoomScreenLibrary {
     }
 
     private func stickerDropPosition(_ point: CGPoint) -> CGPoint? {
-        guard let local = canvas.localPoint(fromWindow: point), let view = loomView, !chromeClaimsHit(at: view.convert(point, from: nil)), canvas.contentFrame.contains(local) else { return nil }
-        return canvas.toReference(local)
+        guard let local = canvas.localPoint(fromWindow: point), let view = loomView, !chromeClaimsHit(at: view.convert(point, from: nil)), state.page.frame.contains(local) else { return nil }
+        return local
     }
 
     private func updateStickerDrag(_ drag: EditImageCanvasStickerDrag) {
@@ -799,7 +807,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
                 view.layer?.contents = image
                 stickerDragImageSize = image.size
             }
-            let side = EditImageCanvasReaction.size(in: self.image.size).width * canvas.viewScale / canvas.zoom
+            let side = EditImageCanvasReaction.size(in: self.image.size).width * state.page.scale / state.page.zoom
             let size = (stickerDragImageSize ?? CGSize(width: side, height: side)).aspectFitted(CGSize(width: side, height: side))
             let location = content.point(point, fromHost: nil)
             view.frame = CGRect(x: location.x - size.width / 2.0, y: location.y - size.height / 2.0, width: size.width, height: size.height)
@@ -817,7 +825,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
             if animation.kind != .video {
                 let data = animation.kind == .webm ? animation.path.data(using: .utf8) : animation.contents
                 guard let data else { return }
-                let side = EditImageCanvasReaction.size(in: self.image.size).width * canvas.viewScale / canvas.zoom
+                let side = EditImageCanvasReaction.size(in: self.image.size).width * state.page.scale / state.page.zoom
                 let size = pick.image.size.aspectFitted(CGSize(width: side, height: side))
                 let player = LottieLayerPlayer(frame: view.bounds)
                 view.layer?.addSublayer(player.layer)
@@ -867,20 +875,14 @@ final class EditImageCanvasSession: LoomScreenLibrary {
     }
 
     func addShape(_ spec: LoomRecord) {
-        let number = { (key: String) in CGFloat(spec[key]?.asDouble ?? 0) }
-        let color = state.drawingColor
-        let position = newEntityPosition(verticalOnly: false)
-        let size = CGSize(width: number("width"), height: number("height"))
-        let content: EditImageCanvasEntity.Content
-        switch spec["kind"]?.asString {
-        case "rectangle": content = .shape(.init(type: .rectangle, drawType: .stroke, color: color, lineWidth: number("lineWidth"), size: size))
-        case "ellipse": content = .shape(.init(type: .ellipse, drawType: .stroke, color: color, lineWidth: number("lineWidth"), size: size))
-        case "star": content = .shape(.init(type: .star, drawType: .stroke, color: color, lineWidth: number("lineWidth"), size: size))
-        case "bubble": content = .bubble(.init(drawType: .stroke, color: color, lineWidth: number("lineWidth"), size: size, tailPosition: CGPoint(x: number("tailX"), y: number("tailY"))))
-        case "arrow": content = .vector(.init(type: .oneSidedArrow, color: color, lineWidth: number("lineWidth"), start: CGPoint(x: position.x - number("half"), y: position.y), end: CGPoint(x: position.x + number("half"), y: position.y), mid: CGPoint(x: 0.5, y: 0)))
-        default: return
+        guard let kind = spec["kind"]?.asString.flatMap(["rectangle", "ellipse", "star", "bubble", "arrow"].firstIndex(of:)) else { return }
+        var words = EditImageCanvasWords()
+        words.add(id: Int64.random(in: Int64.min ... Int64.max))
+        words.add(kind)
+        for key in ["width", "height", "lineWidth", "tailX", "tailY", "half"] {
+            words.add(CGFloat(spec[key]?.asDouble ?? 0))
         }
-        addEntity(EditImageCanvasEntity(content: content, position: position, referenceSize: image.size))
+        send(.addShape, words)
     }
 
     private func menuEvent(for anchor: PlatformHost) -> PlatformInputEvent? {
@@ -910,39 +912,33 @@ final class EditImageCanvasSession: LoomScreenLibrary {
     }
 
     private func openStoryPreview(at point: CGPoint) {
-        let reference = CGPoint(x: point.x * canvas.imageSize.width, y: point.y * canvas.imageSize.height)
-        if let entity = canvas.hitEntity(at: canvas.toCanvas(reference), state: state) {
-            updateState(false, { $0.selectedEntityId = entity.id })
-            if entity.isStoryReaction {
-                openStoryReactionPicker(entity.id)
-            }
-        } else {
-            addText()
-        }
+        var words = EditImageCanvasWords()
+        words.add(point)
+        words.add(id: Int64.random(in: Int64.min ... Int64.max))
+        send(.preview, words)
     }
 
     func addText() {
         stickerPicker?.close()
-        finishTextEditing(commit: true)
-        let reference = image.size
-        let text = EditImageCanvasEntity.Text(string: "", style: .filled, font: .sanFrancisco, alignment: .center, color: .white, fontSize: 0.08, width: floor(reference.width * 0.9))
-        let entity = EditImageCanvasEntity(content: .text(text), position: newEntityPosition(verticalOnly: true), scale: 1.0 / canvas.zoom, referenceSize: reference)
-        state.startText(entity)
-        didChangeState()
+        send(.addText, id: Int64.random(in: Int64.min ... Int64.max))
     }
 
     func beginTextEditing(_ id: Int64) {
-        if state.editText(id) { didChangeState() }
+        send(.editText, id: id)
+    }
+
+    func updateEditorText(_ string: String) {
+        guard let entity = state.editingEntityId.flatMap(state.entity), var text = entity.text else { return }
+        text.string = string
+        var words = EditImageCanvasWords()
+        words.add(canvas.drawView.cache.boxSize(for: text, referenceSize: entity.referenceSize))
+        words.add(string)
+        send(.typed, words)
     }
 
     func finishTextEditing(commit: Bool) {
-        guard state.finishText(commit: commit) else { return }
-        didChangeState()
-        currentWindow?.makeFirstResponder(nil)
-    }
-
-    func updateSelectedText(_ f: (inout EditImageCanvasEntity.Text) -> Void) {
-        if state.changeSelectedText({ $0.updateText(f) }) { didChangeState() }
+        guard state.editingEntityId != nil else { return }
+        send(.finishText, commit ? 1 : 0)
     }
 
     private func editStoryLocation(_ id: Int64? = nil) {
@@ -954,80 +950,53 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         pickStoryLocation(window, current) { [weak self] location in
             guard let self, self.canvas.window != nil else { return }
             if let id {
-                self.updateState(true, { state in
-                    state.updateEntity(id) { entity in
-                        var updated = location
-                        if case let .location(previous) = entity.content {
-                            updated.style = previous.style
-                            updated.customColor = previous.customColor
-                        }
-                        entity.content = .location(updated)
-                    }
-                })
+                self.replacePayload(id, .location(location))
             } else {
-                self.addEntity(EditImageCanvasEntity(content: .location(location), position: self.newEntityPosition(verticalOnly: true), scale: 1 / self.canvas.zoom, referenceSize: self.image.size))
+                self.addBadge(.location(location))
             }
         }
     }
 
-    private func canAddStoryLink() -> Bool {
-        let linkCount = state.entities.filter { $0.storyLink != nil }.count
-        guard linkCount >= options.maximumStoryLinks else { return true }
-        notify("linkLimit")
-        return false
+    private func canAdd(reaction: Bool) -> Bool {
+        var words = EditImageCanvasWords()
+        words.add(reaction)
+        return send(.askAdd, words).isDisjoint(with: [.linkLimit, .reactionLimit])
     }
 
     private func editStoryLink(_ id: Int64? = nil) {
         guard let window = currentWindow, let pickStoryLink = options.pickStoryLink else { return }
         let existing = id.flatMap { state.entity($0)?.storyLink }
-        guard id != nil ? existing != nil : canAddStoryLink() else { return }
+        guard id != nil ? existing != nil : canAdd(reaction: false) else { return }
         pickStoryLink(window, existing) { [weak self] link in
             guard let self, self.canvas.window != nil else { return }
-            if let id, let existing {
-                var updated = link
-                updated.preserveAppearance(of: existing)
-                self.updateState(true, { state in
-                    state.updateEntity(id) { $0.content = .link(updated) }
-                    state.selectedEntityId = state.entity(id)?.id
-                })
+            if let id, existing != nil {
+                self.replacePayload(id, .link(link), preview: link.visiblePreview != nil, select: true)
             } else {
-                self.addEntity(EditImageCanvasEntity(content: .link(link), position: self.newEntityPosition(verticalOnly: true), scale: 1 / self.canvas.zoom, referenceSize: self.image.size))
+                self.addBadge(.link(link))
             }
         }
     }
 
-    private func canAddStoryReaction() -> Bool {
-        let count = state.entities.filter(\.isStoryReaction).count
-        guard count >= options.maximumStoryReactions else { return true }
-        notify("reactionLimit")
-        return false
-    }
-
     private func addStoryReaction() {
-        guard canAddStoryReaction(), let heart = editImageCanvasEmojiImage("\u{2764}\u{FE0F}") else { return }
-        let reaction = EditImageCanvasReaction(reaction: .builtin("\u{2764}"), image: heart)
-        let entity = EditImageCanvasEntity(content: .reaction(reaction), position: newEntityPosition(verticalOnly: false), scale: 1.175 / canvas.zoom, referenceSize: image.size)
-        addEntity(entity)
-        openStoryReactionPicker(entity.id)
+        guard canAdd(reaction: true), let heart = editImageCanvasEmojiImage("\u{2764}\u{FE0F}") else { return }
+        addBadge(.reaction(EditImageCanvasReaction(reaction: .builtin("\u{2764}"), image: heart)))
     }
 
     func openStoryReactionPicker(_ id: Int64) {
         guard options.embeddedInStory, let loomView, canvas.window != nil,
               state.selectedEntityId == id, let entity = state.entity(id), let reaction = entity.storyReaction else { return }
-        if reactionPickerEntityId == id, reactionPicker?.isShown == true, let content = entity.nextBadgeStyle() {
-            updateState(true, { state in state.updateEntity(id) { $0.content = content } })
+        if reactionPickerEntityId == id, reactionPicker?.isShown == true {
+            send(.nextStyle, id: id)
             return
         }
         closeStoryReactionPicker()
         let center = canvas.toCanvas(entity.position)
-        let side = EditImageCanvasReaction.size(in: entity.referenceSize).width * entity.scale * canvas.viewScale
+        let side = EditImageCanvasReaction.size(in: entity.referenceSize).width * entity.scale * state.page.scale
         let rect = canvas.hostRect(CGRect(x: center.x - side / 2, y: center.y - side / 2, width: side, height: side))
         guard let picker = options.makeStoryReactionPicker?(reaction, { [weak self] selected in
-            guard let self, self.state.selectedEntityId == id, let previous = self.state.entity(id)?.storyReaction else { return }
-            var updated = selected
-            updated.isDark = previous.isDark
+            guard let self, self.state.selectedEntityId == id, self.state.entity(id)?.storyReaction != nil else { return }
             self.closeStoryReactionPicker()
-            self.updateState(true, { state in state.updateEntity(id) { $0.content = .reaction(updated) } })
+            self.replacePayload(id, .reaction(selected))
         }) else { return }
         reactionPickerEntityId = id
         reactionPicker = LoomPopovers.show(picker, in: loomView, rect: { rect }, isStatic: true)
@@ -1059,7 +1028,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         guard let entity = state.entity(id) else { return }
         switch action {
         case "delete":
-            deleteEntity(id)
+            send(.delete, id: id)
         case "edit":
             switch entity.content {
             case .text: beginTextEditing(id)
@@ -1069,20 +1038,18 @@ final class EditImageCanvasSession: LoomScreenLibrary {
             default: break
             }
         case "flip":
-            flipEntity(id)
+            send(.flip, id: id)
         case "changeStyle":
-            guard let content = entity.nextBadgeStyle() else { return }
-            updateState(true) { state in state.updateEntity(id) { $0.content = content } }
+            send(.nextStyle, id: id)
         case "cutOut":
             if #available(macOS 14.0, *) { cutOutEntity(id) }
         case "moveForward":
-            state.moveToFront(id)
-            didChangeState()
+            send(.front, id: id)
         case "duplicate":
-            if entity.storyLink != nil, !canAddStoryLink() { return }
-            if entity.isStoryReaction, !canAddStoryReaction() { return }
-            state.add(entity.duplicate())
-            didChangeState()
+            var words = EditImageCanvasWords()
+            words.add(id: id)
+            words.add(id: Int64.random(in: Int64.min ... Int64.max))
+            send(.duplicate, words)
         default:
             break
         }
@@ -1102,14 +1069,9 @@ final class EditImageCanvasSession: LoomScreenLibrary {
                 self.notify("subjectNotFound")
                 return
             }
-            self.updateState(true, { state in
-                state.updateEntity(id, { entity in
-                    if case var .sticker(sticker) = entity.content {
-                        sticker.image = image
-                        entity.content = .sticker(sticker)
-                    }
-                })
-            })
+            guard case var .sticker(cut)? = self.state.entity(id)?.content else { return }
+            cut.image = image
+            self.replacePayload(id, .sticker(cut))
         }))
     }
 
@@ -1117,7 +1079,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         guard saves.isEditing else { return }
         finishTextEditing(commit: true)
         saveToolSettings()
-        let edit = EditImageCanvasSnapshot(touches: state.touches.map { $0.copy() }, entities: state.entities)
+        let edit = state.snapshot
         guard let exportImage = options.exportImage else { return apply(edit, completion) }
         let save = saves.save(edit)
         publishState()
@@ -1146,7 +1108,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
     func prepareCancel(completion: @escaping (Bool) -> Void) {
         guard !saves.isClosed else { return }
         saveToolSettings()
-        completion(hasChanges)
+        completion(send(.prepareCancel).contains(.hasChanges))
     }
 
     func finishCancel() {
@@ -1162,13 +1124,6 @@ enum EditImageCanvasLoomLibrary {
             var context = base.refresh()
             context.theme.colors["accent"] = nightAccentPalette.accent.cgColor
             context.theme.colors["background"] = LoomColor.clear
-            let fallback = context.theme.images
-            context.theme.images = { name in
-                if let image = EditImageCanvasImageCache.shared.image(named: name) {
-                    return image
-                }
-                return fallback?(name)
-            }
             return context
         }
     }

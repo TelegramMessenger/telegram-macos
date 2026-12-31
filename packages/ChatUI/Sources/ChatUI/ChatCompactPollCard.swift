@@ -1,7 +1,7 @@
 import ChatPollRules
 import Foundation; import PlatformServices
 import ChatCore
-import LoomCore
+import LoomApp
 import ChatHistoryModel
 import ChatModeTypes
 import ColorPalette
@@ -14,7 +14,7 @@ import TelegramTheme
 import TelegramUtils
 import Colors
 import InputView
-import InputDataUI; import LoomUI
+import InputDataUI
 
 struct ChatCompactPollCard {
     struct OptionSource {
@@ -159,7 +159,7 @@ struct ChatCompactPollCard {
         let state = entry.additionalData.pollStateData
         let rules = ChatPollRules(poll, vote: .init(picked: state.identifiers, isSending: state.isLoading), isPending: ChatPollActions.isPending(scheduled: message.isScheduledMessage, flags: message.flags), isBotQuiz: isBotQuiz)
         let options = rules.options.map { option in
-            OptionSource(option: option.source, name: ChatCardText(option.text, color: textColor, font: .normal(.text), entities: option.source.entities,
+            OptionSource(option: option.source, name: ChatCardText(option.text, color: textColor, entities: option.source.entities,
                                                                    associatedMedia: message.associatedMedia),
                          percent: option.share, realPercent: Float(option.percent ?? 0), voteCount: option.voteCount, isSelected: option.isSelected, isCorrect: option.isCorrect,
                          isMultipleSelected: option.isPicked, isLoading: state.isLoading && option.isPicked,
@@ -186,7 +186,7 @@ struct ChatCompactPollCard {
             explanation = explanationSource(solution, message: message, entry: entry, context: context, interaction: interaction, presentation: presentation,
                                             isIncoming: isIncoming, isBubbled: isBubbled)
         }
-        let title = ChatCardText(poll.text, color: textColor, font: .medium(.text), entities: poll.textEntities,
+        let title = ChatCardText(poll.text, color: textColor, isTitle: true, entities: poll.textEntities,
                                                    associatedMedia: message.associatedMedia)
         var description: ChatCompactCaption.Text?
         if !message.text.isEmpty {

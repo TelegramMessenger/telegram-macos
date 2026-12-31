@@ -1,6 +1,5 @@
 import Foundation
-import LoomCore
-import LoomUI
+import LoomApp
 import MediaDecodeXPC
 @testable import MediaPlayerVideo
 import PlatformServices

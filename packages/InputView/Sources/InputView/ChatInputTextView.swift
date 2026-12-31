@@ -1,4 +1,5 @@
 import Colors; import FoundationUtils; import PlatformServices
+import LoomApp
 import LoomCore
 import LoomUI
 import ColorPalette
@@ -6,7 +7,7 @@ import Localization
 
 public extension ChatInputTextView {
     static func rawTextHeight(for text: String, width: CGFloat) -> CGFloat {
-        let layout = Self.editors.makeLayout(size: CGSize(width: width, height: 1000000.0), rules: rawTextRules)
+        let layout = Self.editors.makeLayout(size: CGSize(width: width, height: 1000000.0), rules: EditableQuoteGeometry.cached?.rules ?? .none)
         layout.text.setAttributedString(NSAttributedString(string: text, attributes: [.font: LoomFont.normal(.text)]))
         layout.complete()
         return ceil(layout.usedRect.height + (text.isEmpty ? 2 : 0))
@@ -16,7 +17,6 @@ public extension ChatInputTextView {
         guard let editors = Platform.textEditors else { preconditionFailure("Missing platform text editor") }
         return editors
     }()
-    private static let rawTextRules = EditableQuoteRules()
 }
 
 public enum InputViewTransformReason {
@@ -102,7 +102,6 @@ public final class ChatInputTextView: PlatformTextEditorHost {
 
 
 
-    private let rules = EditableQuoteRules()
     private var layout: PlatformTextLayout { textView.layout }
     private var customTextStorage: NSMutableAttributedString { textView.textStorage }
     private let measurement: PlatformTextLayout
@@ -189,11 +188,17 @@ public final class ChatInputTextView: PlatformTextEditorHost {
             return self.textView.attributedString()
         } set(value) {
             if self.textView.attributedString() != value {
+                var sanitized: NSMutableAttributedString?
+                value.enumerateAttribute(TextInputAttributes.quote, in: NSRange(location: 0, length: value.length), options: []) { quote, range, _ in
+                    guard quote != nil, !(originalValue(quote) is TextInputTextQuoteAttribute) else { return }
+                    if sanitized == nil { sanitized = NSMutableAttributedString(attributedString: value) }
+                    sanitized?.removeAttribute(TextInputAttributes.quote, range: range)
+                }
                 
                 let selectedRange = self.textView.selectedRange()
                 let preserveSelectedRange = selectedRange.location != self.customTextStorage.length
                 
-                customTextStorage.setAttributedString(value)
+                customTextStorage.setAttributedString(sanitized ?? value)
                 
                 if preserveSelectedRange {
                     let clampedLocation = min(selectedRange.location, value.length)
@@ -211,8 +216,8 @@ public final class ChatInputTextView: PlatformTextEditorHost {
 
     public init(frame: CGRect) {
         let size = CGSize(width: 340, height: 100000.0)
-        self.measurement = Self.editors.makeLayout(size: size, rules: rules)
-        self.textView = Self.editors.makeEditor(size: size, attributes: [.font: LoomFont.normal(.text)], rules: rules)
+        self.measurement = Self.editors.makeLayout(size: size, rules: EditableQuoteGeometry.cached?.rules ?? .none)
+        self.textView = Self.editors.makeEditor(size: size, attributes: [.font: LoomFont.normal(.text)], rules: EditableQuoteGeometry.cached?.rules ?? .none)
         self.editorView = textView.surface as! LoomView
         let mount = EditableEditorNativeMount(editorView)
         self.editorMount = mount
@@ -402,68 +407,28 @@ public final class ChatInputTextView: PlatformTextEditorHost {
 
 
 struct EditableQuoteGeometry {
-    enum Relation: Int {
-        case plain
-        case continuing
-        case boundary
-    }
-
-    struct Fragment {
-        let xOffsets: [CGFloat]
-        let widthOffsets: [CGFloat]
-        let paragraphSpacing: CGFloat
-    }
-
-    let fragments: [Fragment]
+    let rules: PlatformTextLineRules
     let bottomInsets: [[CGFloat]]
 
     static let cached: EditableQuoteGeometry? = {
         guard let runtime = EditableLoom.runtime("input.editable.quote-geometry"),
               runtime.handle("prepare"), let rows = runtime.value(of: "fragments")?.asList,
               let edges = runtime.value(of: "bottomInsets")?.asList else { return nil }
-        let fragments = rows.compactMap { value -> Fragment? in
+        let rooms = rows.compactMap { value -> PlatformTextLineRules.Room? in
             guard case let .record(fields) = value, let x = offsets(fields["x"]), let width = offsets(fields["width"]),
                   let spacing = fields["spacing"]?.asFiniteDouble else { return nil }
-            return Fragment(xOffsets: x, widthOffsets: width, paragraphSpacing: CGFloat(spacing))
+            return (x.reduce(0, +), width.reduce(0, +), CGFloat(spacing), CGFloat(spacing))
         }
         let bottomInsets = edges.compactMap { offsets($0) }
-        guard fragments.count == 3, bottomInsets.count == 4 else { return nil }
-        return EditableQuoteGeometry(fragments: fragments, bottomInsets: bottomInsets)
+        guard rooms.count == 3, bottomInsets.count == 4 else { return nil }
+        let rules = PlatformTextLineRules(block: TextInputAttributes.quote, plain: rooms[0], first: rooms[2], following: rooms[1])
+        return EditableQuoteGeometry(rules: rules, bottomInsets: bottomInsets)
     }()
 
     private static func offsets(_ value: Value?) -> [CGFloat]? {
         guard let items = value?.asList else { return nil }
         let numbers = items.compactMap(\.asFiniteDouble)
         return numbers.count == items.count ? numbers.map { CGFloat($0) } : nil
-    }
-}
-
-private extension NSAttributedString {
-    func quoteRelation(at index: Int, neighborOffset: Int) -> EditableQuoteGeometry.Relation {
-        guard index >= 0, index < length,
-              let quote = originalValue(attribute(TextInputAttributes.quote, at: index, effectiveRange: nil)) as? TextInputTextQuoteAttribute else { return .plain }
-        let neighbor = index + neighborOffset
-        if neighbor >= 0, neighbor < length,
-           let other = originalValue(attribute(TextInputAttributes.quote, at: neighbor, effectiveRange: nil)) as? TextInputTextQuoteAttribute,
-           quote === other {
-            return .continuing
-        }
-        return .boundary
-    }
-}
-
-final class EditableQuoteRules: PlatformTextLineRules {
-    let geometry = EditableQuoteGeometry.cached
-
-    func adjustLine(_ rect: inout CGRect, at index: Int, in text: NSAttributedString) {
-        guard let geometry else { return }
-        let fragment = geometry.fragments[text.quoteRelation(at: index, neighborOffset: -1).rawValue]
-        for offset in fragment.xOffsets { rect.origin.x += offset }
-        for offset in fragment.widthOffsets { rect.size.width += offset }
-    }
-
-    func spacing(at index: Int, before: Bool, in text: NSAttributedString) -> CGFloat {
-        geometry?.fragments[text.quoteRelation(at: index, neighborOffset: before ? -1 : 1).rawValue].paragraphSpacing ?? 0
     }
 }
 
@@ -643,7 +608,7 @@ extension ChatInputTextView {
 
     var insets: NSEdgeInsets {
         var result = defaultTextContainerInset
-        guard let geometry = rules.geometry, customTextStorage.length > 0 else { return result }
+        guard let geometry = EditableQuoteGeometry.cached, customTextStorage.length > 0 else { return result }
         let first = customTextStorage.attribute(TextInputAttributes.quote, at: 0, effectiveRange: nil) != nil
         let last = customTextStorage.attribute(TextInputAttributes.quote, at: customTextStorage.length - 1, effectiveRange: nil) != nil
         let edges = (first ? 2 : 0) + (last ? 1 : 0)
@@ -878,7 +843,7 @@ extension ChatInputTextView {
         guard let document = Self.editableMenuDocument else { return nil }
         let translateTitle = _NSLocalizedString("TextView.Transform.Translate")
         let selection = self.textView.selectedRange().length
-        let runtime = LoomRule(document: document, trust: .app)
+        let runtime = Rules(document: document, trust: .app)
         runtime.handle("configure", [
             .list(items.map { item in
                 .record(["action": item.action.map(Value.string) ?? .null, "title": .string(item.title),
@@ -967,7 +932,7 @@ extension ChatInputTextView {
         switch runtime.run("routeKey", keys, reading: "route")?.asString {
         case "enter":
             guard !delegate.inputViewProcessEnter(event), !handleBulletListContinuation() else { return true }
-            let quote = quoteToContinueOnNewLine()
+            let quote = EditableQuoteContinuationPresentation.continuingQuote(in: customTextStorage, selection: textView.selectedRange())
             quoteContinuation = nil
             insertNewline()
             quoteContinuation = quote.map { (location: self.textView.selectedRange().location, quote: $0) }
@@ -992,10 +957,6 @@ extension ChatInputTextView {
         let paragraph = text.paragraphRange(for: before)
         guard let target = runtime.run("normalizeCaret", [.int(before.location), .int(after.location), .int(paragraph.location), .int(NSMaxRange(paragraph))], reading: "caret")?.asInt, target >= 0, target <= text.length else { return }
         self.textView.setSelectedRange(NSRange(location: target, length: 0))
-    }
-
-    private func quoteToContinueOnNewLine() -> TextInputTextQuoteAttribute? {
-        EditableQuoteContinuationPresentation.continuingQuote(in: customTextStorage, selection: self.textView.selectedRange())
     }
 
     public var allowsInputContextChanges: Bool { !isReplacingContent }
@@ -1117,8 +1078,6 @@ extension ChatInputTextView {
     }
 
     public var acceptsPastedImages: Bool { delegate?.acceptsPastedImages == true }
-    public func adjustLine(_ rect: inout CGRect, at index: Int, in text: NSAttributedString) { rules.adjustLine(&rect, at: index, in: text) }
-    public func spacing(at index: Int, before: Bool, in text: NSAttributedString) -> CGFloat { rules.spacing(at: index, before: before, in: text) }
 
     public func editorWillChangeResponder() {
         DispatchQueue.main.async { [weak self] in

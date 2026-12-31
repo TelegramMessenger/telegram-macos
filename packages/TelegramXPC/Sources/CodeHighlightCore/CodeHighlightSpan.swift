@@ -1,44 +1,8 @@
 import Foundation
 import TelegramRust
 
-public enum CodeHighlightTokenKind: UInt32, CaseIterable {
-    case comment = 1, blockComment, prolog, doctype, cdata, punctuation, property, tag, boolean, number, constant, symbol, deleted, selector, attributeName, string, char, builtin, inserted, `operator`, entity, url, atrule, attributeValue, keyword, functionDefinition, className, function, regex, important, variable
-
-    public var themeKey: String {
-        switch self {
-        case .comment: return "comment"
-        case .blockComment: return "block-comment"
-        case .prolog: return "prolog"
-        case .doctype: return "doctype"
-        case .cdata: return "cdata"
-        case .punctuation: return "punctuation"
-        case .property: return "property"
-        case .tag: return "tag"
-        case .boolean: return "boolean"
-        case .number: return "number"
-        case .constant: return "constant"
-        case .symbol: return "symbol"
-        case .deleted: return "deleted"
-        case .selector: return "selector"
-        case .attributeName: return "attr-name"
-        case .string: return "string"
-        case .char: return "char"
-        case .builtin: return "builtin"
-        case .inserted: return "inserted"
-        case .operator: return "operator"
-        case .entity: return "entity"
-        case .url: return "url"
-        case .atrule: return "atrule"
-        case .attributeValue: return "attr-value"
-        case .keyword: return "keyword"
-        case .functionDefinition: return "function-definition"
-        case .className: return "class-name"
-        case .function: return "function"
-        case .regex: return "regex"
-        case .important: return "important"
-        case .variable: return "variable"
-        }
-    }
+public enum CodeHighlightTokenKind: String, CaseIterable {
+    case comment, blockComment = "block-comment", prolog, doctype, cdata, punctuation, property, tag, boolean, number, constant, symbol, deleted, selector, attributeName = "attr-name", string, char, builtin, inserted, `operator`, entity, url, atrule, attributeValue = "attr-value", keyword, functionDefinition = "function-definition", className = "class-name", function, regex, important, variable
 }
 
 public struct CodeHighlightSpan: Equatable {
@@ -75,14 +39,14 @@ public enum CodeHighlightLimits {
         func word(_ i: Int) -> UInt32 {
             UInt32(bytes[i]) | UInt32(bytes[i + 1]) << 8 | UInt32(bytes[i + 2]) << 16 | UInt32(bytes[i + 3]) << 24
         }
-        let count = bytes.count / 12
+        let count = bytes.count / 12, kinds = CodeHighlightTokenKind.allCases
         var spans: [CodeHighlightSpan] = []
         spans.reserveCapacity(count)
         let valid = validateRanges(in: code, count: count) { index in
-            let offset = index * 12
-            guard let kind = CodeHighlightTokenKind(rawValue: word(offset + 8)) else { return nil }
+            let offset = index * 12, number = Int(word(offset + 8))
+            guard number > 0, number <= kinds.count else { return nil }
             let range = NSRange(location: Int(word(offset)), length: Int(word(offset + 4)))
-            spans.append(CodeHighlightSpan(range: range, kind: kind))
+            spans.append(CodeHighlightSpan(range: range, kind: kinds[number - 1]))
             return range
         }
         return valid ? spans : nil

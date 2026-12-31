@@ -1,7 +1,7 @@
 import Colors
 import Foundation
 import FoundationUtils
-import LoomCore
+import LoomApp
 import LoomUI
 import PlatformServices
 import SwiftSignalKit
@@ -16,6 +16,11 @@ final class EmojiFramesTests: XCTestCase {
         var openedKeys: [String] = [], closedKeys: [String] = [], sinks: [FrameSourceSink] = []
         var frameCalls: [(request: UInt64, key: String, first: Int, count: Int, step: Int, width: Int32, height: Int32, cache: Bool)] = []
         var syncPixels: FrameSourcePixels?
+        var thumbnail: FrameSourceOutline?
+        func register(_ source: FrameSourceResolved) -> FrameSourceRegistration? {
+            thumbnail = source.outline
+            return register(source.descriptor, load: source.load)
+        }
         private var keys: [FrameSourceDescriptor: String] = [:]
 
         func register(_ descriptor: FrameSourceDescriptor, load: @escaping FrameSourceLoader) -> FrameSourceRegistration? {
@@ -46,7 +51,7 @@ final class EmojiFramesTests: XCTestCase {
 
     private func makeFile(id: Int64, mime: String = "application/x-tgsticker", name: String = "e.tgs",
                           dimensions: PixelDimensions? = nil, singleColor: Bool = false,
-                          pack: StickerPackReference? = nil) -> TelegramMediaFile {
+                          pack: StickerPackReference? = nil, thumbnail: Data? = nil) -> TelegramMediaFile {
         var attributes: [TelegramMediaFileAttribute] = [
             .FileName(fileName: name),
             .CustomEmoji(isPremium: false, isSingleColor: singleColor, alt: "😀", packReference: pack),
@@ -55,8 +60,21 @@ final class EmojiFramesTests: XCTestCase {
         let resource = CloudDocumentMediaResource(datacenterId: 1, fileId: id, accessHash: 1, size: 1, fileReference: nil, fileName: name)
         return TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil,
                                  resource: resource, previewRepresentations: [], videoThumbnails: [],
-                                 immediateThumbnailData: nil, mimeType: mime, size: 1, attributes: attributes,
+                                 immediateThumbnailData: thumbnail, mimeType: mime, size: 1, attributes: attributes,
                                  alternativeRepresentations: [])
+    }
+
+    func testOutlineUsesRegisteredFileWithoutLoadingFrames() throws {
+        let source = StubSource(), thumbnail = Data([1, 2, 3])
+        let file = makeFile(id: 900, dimensions: PixelDimensions(width: 512, height: 256), thumbnail: thumbnail)
+        let registration = try XCTUnwrap(EmojiFrames.register(file: file, engine: nil, source: source))
+        defer { registration.cancel() }
+        var received: (Data?, CGSize)?
+        let outline = try XCTUnwrap(source.thumbnail)
+        _ = outline { received = ($0, $1) }
+        XCTAssertEqual(received?.0, thumbnail)
+        XCTAssertEqual(received?.1, CGSize(width: 512, height: 256))
+        XCTAssertTrue(source.openedKeys.isEmpty)
     }
 
     func testSameFileFromTwoPlacesSharesKeyAndDescriptor() throws {
@@ -168,13 +186,20 @@ final class EmojiFramesTests: XCTestCase {
             cancel()
             return out.with { $0 }
         }
-        let file = makeFile(id: 930, singleColor: true)
+        let file = makeFile(id: 930, singleColor: true, thumbnail: Data([4, 5, 6]))
+        let pending = Promise<(Data?, CGSize)>(), outline = expectation(description: "outline")
+        let subscription = (pending.get() |> take(1)).start(next: {
+            XCTAssertEqual($0.0, file.immediateThumbnailData)
+            outline.fulfill()
+        })
+        defer { subscription.dispose() }
         let bytes = Data([0x1f, 0x8b, 0x08, 0x00])
         let started = expectation(description: "started")
         let delivered = expectation(description: "delivered")
         let emit = Atomic<(() -> Void)?>(value: nil)
         let delayed = Atomic<[FrameSourceLoaded?]>(value: [])
         let cancelDelayed = EmojiFrames.loadResolved(
+            pending: pending,
             resolve: { .single(file) },
             fetch: { _, _ in Signal { sub in
                 _ = emit.swap { sub.putNext(bytes) }
@@ -184,7 +209,7 @@ final class EmojiFramesTests: XCTestCase {
             decode: { FrameSourceLoaded(data: $1, tintable: EmojiFrames.isTintable($0)) },
             deliver: { item in if delayed.modify({ $0 + [item] }).count == 1 { delivered.fulfill() } }
         )
-        wait(for: [started], timeout: 2.0)
+        wait(for: [outline, started], timeout: 2.0)
         drain()
         emit.with({ $0 })?()
         wait(for: [delivered], timeout: 2.0)

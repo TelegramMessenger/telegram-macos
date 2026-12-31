@@ -1,6 +1,6 @@
 import Foundation
 import InAppSettings
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import PeerDisplayName
 import TelegramContext

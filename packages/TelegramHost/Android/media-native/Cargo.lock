@@ -972,10 +972,6 @@ name = "telegram-chat-position"
 version = "0.1.0"
 
 [[package]]
-name = "telegram-clipboard-pictures"
-version = "0.1.0"
-
-[[package]]
 name = "telegram-currency-format"
 version = "0.1.0"
 
@@ -1222,13 +1218,6 @@ name = "telegram-news-reader-plan"
 version = "0.1.0"
 
 [[package]]
-name = "telegram-notification-store"
-version = "0.1.0"
-dependencies = [
- "telegram-characters",
-]
-
-[[package]]
 name = "telegram-page-tables"
 version = "0.1.0"
 
@@ -1360,7 +1349,6 @@ dependencies = [
  "telegram-chart-columns",
  "telegram-chat-changes",
  "telegram-chat-position",
- "telegram-clipboard-pictures",
  "telegram-currency-format",
  "telegram-design-review",
  "telegram-document-records",
@@ -1372,7 +1360,6 @@ dependencies = [
  "telegram-drop-target",
  "telegram-duck-wire",
  "telegram-emoji-glyphs",
- "telegram-encodings",
  "telegram-export-archive",
  "telegram-export-text",
  "telegram-folder-badges",
@@ -1403,7 +1390,6 @@ dependencies = [
  "telegram-news-avatars",
  "telegram-news-changes",
  "telegram-news-reader-plan",
- "telegram-notification-store",
  "telegram-page-tables",
  "telegram-palette-file",
  "telegram-particles",
@@ -1452,7 +1438,6 @@ dependencies = [
  "telegram-video-thumbnail",
  "telegram-video-trim",
  "telegram-webp-writer",
- "telegram-windows-clipboard",
  "telegram-zip-archive",
  "update-delta",
  "video-captions",
@@ -1608,14 +1593,6 @@ version = "0.1.0"
 [[package]]
 name = "telegram-webp-writer"
 version = "0.1.0"
-
-[[package]]
-name = "telegram-windows-clipboard"
-version = "0.1.0"
-dependencies = [
- "telegram-characters",
- "telegram-export-text",
-]
 
 [[package]]
 name = "telegram-zip-archive"

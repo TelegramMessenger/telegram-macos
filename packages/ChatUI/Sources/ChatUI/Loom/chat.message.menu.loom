@@ -22,7 +22,9 @@ func translatable(m, candidate) = candidate != nil && !service(m) && m.translate
 
 func translateItem(source) = entry(l10n("Chat.Context.Translate"), "menu_translate", ["translate", source])
 
-func replyItem(m, id) = m.canReply && !m.log && !m.ephemeralNoReply
+func replies(m) = m.canReply && !m.outsideChat && !m.log && !m.ephemeralNoReply
+
+func replyItem(m, id) = replies(m)
     ? keyed(m.pollOption ? l10n("ChatMenu.ReplyToOption") : l10n("Message.Context.Reply1"), "menu_reply", id, "⌘R") : nil
 
 func copyLinkItem(m) = m.linkKind != nil && published(m)
@@ -45,7 +47,7 @@ func selectedActions(m, s) = present([
         ? entry(s.count == 1 ? l10n("Housekeeping.Actions.Reschedule") : l10n("Chat.Context.Selection.Reschedule"), "menu_schedule_message", "selectionReschedule") : nil
 ])
 
-export func selectionMenu(m, s) = s.disabled ? [] : m.messageMenuLayout ? selectedActions(m, s) : present([
+export func selectionMenu(m, s) = m.outsideChat ? [] : m.messageMenuLayout ? selectedActions(m, s) : present([
     replyItem(m, "selectionReply"),
     s.copyText ? entry(l10n("Chat.CopySelectedText"), "menu_copy", "selectionCopy") : nil,
     copyLinkItem(m),
@@ -122,8 +124,8 @@ func ratingBlock(m) = m.transcription != nil && m.transcription.id != 0 && !m.tr
     ]
 ]] : []
 
-func quotes(m) = m.canReply && !m.ephemeralNoReply && m.textSelected && m.mode != "pinned" && m.mode != "scheduled" && !m.saved && m.customContents == nil
-    && !m.translating && !m.summarizing && !m.log
+func quotes(m) = replies(m) && m.textSelected && m.mode != "pinned" && m.mode != "scheduled" && !m.saved && m.customContents == nil
+    && !m.translating && !m.summarizing
 
 func scheduledActions(m) = m.scheduledCloud && m.hasPeer && !service(m)
 
@@ -213,7 +215,7 @@ func editItem(m) {
     return count(m.editFiles) > 0 ? [...edit, "items": map(range(count(m.editFiles)), index => ["title": m.editFiles[index], "id": ["editGroup", index]])] : edit
 }
 
-func pinAllowed(m) = m.peerAlive && published(m) && m.sameChat && !service(m) && m.customContents == nil && !m.ephemeralNoReply
+func pinAllowed(m) = !m.outsideChat && m.peerAlive && published(m) && m.sameChat && !service(m) && m.customContents == nil && !m.ephemeralNoReply
 
 func pinShown(m) = m.pinRule == "self" ? true
     : m.pinRule == "channel" ? !m.threadMode && (m.pinned || m.chatMode != "pinned")
@@ -247,7 +249,7 @@ func secondBlock(m) = present([
     m.addTask && !m.scheduled ? [...entry(l10n("Chat.ContextMenu.AddTask"), "menu_add", "addTask"), "lock": !m.premium] : nil,
     pinItem(m),
     m.forward != nil && !service(m) ? forwardItem(m) : nil,
-    !m.threadRoot && !service(m) && !m.processing && !m.ephemeral ? entry(l10n("Message.Context.Select"), "menu_select_messages", "select") : nil
+    !m.threadRoot && !m.outsideChat && !service(m) && !m.processing && !m.ephemeral ? entry(l10n("Message.Context.Select"), "menu_select_messages", "select") : nil
 ])
 
 func fourthBlock(m) = m.readStats && m.isRead && !m.log ? [["custom": "read"]] : []

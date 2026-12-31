@@ -23,7 +23,7 @@ extension LoomScreenController {
     private var pressFocusSlot: String? { meta["pressFocusState"]?.asString }
 
     private func writeHostState(_ slot: String, _ value: Value) {
-        if let pageClient = loomView, pageClient.value(of: slot) != value { pageClient.set(slot, value) }
+        if isLoaded(), slotValue(slot) != value { set(slot, value) }
     }
 
     func syncScrollElasticity() {
@@ -62,7 +62,7 @@ extension LoomScreenController {
         guard let slot = openingSlot else { return }
         hostState.opening = (started, ends)
         writeHostState(slot, .record(["pending": .bool(false), "started": .double(started), "ends": .double(ends), "remaining": .double(ends - started)]))
-        if let loomView, loomView.hasPendingUpdate { loomView.updateNow() }
+        if let platformView, platformView.hasPendingUpdate { platformView.updateNow() }
     }
 
     private func transitionEnd(from now: CFTimeInterval) -> CFTimeInterval {
@@ -72,9 +72,7 @@ extension LoomScreenController {
     func followFocus() {
         guard let window = view.window as? HandlerWindow else { return }
         if focusSlot != nil {
-            hostState.focus = window.observeFocus { [weak self] in
-                DispatchQueue.main.async { self?.syncFocusState() }
-            }
+            hostState.focus = window.observeFocus { [weak self] in DispatchQueue.main.async { self?.syncFocusState() } }
             syncFocusState()
         }
         hostState.pressWindow?.removeAllHandlers(for: hostState)
@@ -84,10 +82,8 @@ extension LoomScreenController {
     }
 
     func pressFocus(in window: PlatformWindow?) {
-        guard let loomView else { return }
-        let focused = window === loomView.window ? loomView.focusedFieldId : nil
-        if window === loomView.window, let page = Self.typingPage(in: loomView) { (hostState.page, hostState.field) = (page, page.focusedFieldId) }
-        if let slot = pressFocusSlot { writeHostState(slot, .string(focused ?? "")) }
+        if let loomView, window === loomView.window, let page = Self.typingPage(in: loomView) { (hostState.page, hostState.field) = (page, page.focusedFieldId) }
+        if let slot = pressFocusSlot, let platformView { writeHostState(slot, .string(window === platformView.window ? platformView.focusedFieldId ?? "" : "")) }
     }
 
     private static func typingPage(in host: LoomPlatformView) -> LoomView? {
@@ -100,7 +96,7 @@ extension LoomScreenController {
     }
 
     func releaseFocus() {
-        guard let slot = pressFocusSlot, loomView != nil else { return }
+        guard let slot = pressFocusSlot, platformView != nil else { return }
         DispatchQueue.main.async { [weak self] in self?.writeHostState(slot, .string("")) }
     }
 
@@ -113,6 +109,6 @@ extension LoomScreenController {
     }
 
     private func syncFocusState() {
-        if let slot = focusSlot, hostState.focus != nil, let loomView { writeHostState(slot, .string(loomView.focusedFieldId ?? "")) }
+        if let slot = focusSlot, hostState.focus != nil, let platformView { writeHostState(slot, .string(platformView.focusedFieldId ?? "")) }
     }
 }

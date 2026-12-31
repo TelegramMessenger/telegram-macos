@@ -1,6 +1,7 @@
 component AudioDurationPill(a, v) {
     HStack(spacing: 5, alignment: .center) {
-        Text(v.d).contentTransition("textMorph").font(size: 13).color("serviceText").offset(y: -2)
+        Text(v.d).contentTransition("textMorph").monospaced(v.timeline ? "digits" : false).lineLimit(1).font(size: 13).color("serviceText").offset(y: -2)
+            .keyframes(text: v.timeline.labels ?? [], times: v.timeline.times, duration: v.timeline.duration, since: v.timeline.since, repeat: v.timeline.loop)
         if v.unread {
             Circle().fill("serviceText").frame(width: 7, height: 7)
         }

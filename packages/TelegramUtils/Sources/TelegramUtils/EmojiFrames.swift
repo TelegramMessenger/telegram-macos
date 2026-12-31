@@ -1,7 +1,7 @@
 import Colors
 import Foundation
 import FoundationUtils
-import LoomCore
+import LoomApp
 import LoomUI
 import PlatformServices
 import SwiftSignalKit
@@ -57,6 +57,8 @@ public struct EmojiFrameRegistration {
     public func source(_ playback: EmojiFramePlayback, still: Bool = false) -> String {
         source(mode: playback.mode(still: still || kind == .stillImage))
     }
+    public var themedKey: String { theme.contentFilter.marking(key) }
+    public func themedSource(_ playback: EmojiFramePlayback) -> String { "frames:\(themedKey):\(playback.mode(still: kind == .stillImage))" }
     public func cancel() { registration.cancel() }
 }
 
@@ -68,15 +70,10 @@ public final class EmojiFirstFrameRequest: FrameSourceSink {
     private let requestId: UInt64
     private let width, height: Int32
     private var completion: ((LoomPixelImage?) -> Void)?
-    private var finished = false
 
     fileprivate init(provider: FrameSourceProviding, key: String, width: Int32, height: Int32, completion: @escaping (LoomPixelImage?) -> Void) {
-        self.provider = provider
-        self.key = key
-        self.requestId = Self.nextId.modify { $0 &+ 1 }
-        self.width = width
-        self.height = height
-        self.completion = completion
+        (self.provider, self.key, self.width, self.height, self.completion) = (provider, key, width, height, completion)
+        requestId = Self.nextId.modify { $0 &+ 1 }
     }
 
     deinit { cancel() }
@@ -84,15 +81,11 @@ public final class EmojiFirstFrameRequest: FrameSourceSink {
     fileprivate func start() {
         provider.attach(self)
         provider.open(key)
-        guard !lock.withLock({ finished }) else { return }
+        guard lock.withLock({ completion != nil }) else { return }
         provider.frames(requestId, key: key, first: 0, count: 1, step: 1, width: width, height: height, cache: true)
     }
 
-    public func cancel() {
-        guard finish() != nil else { return }
-        provider.detach(self)
-        provider.close(key)
-    }
+    public func cancel() { _ = finish() }
 
     public func opened(_ key: String, info: FrameSourceInfo) {}
 
@@ -114,21 +107,17 @@ public final class EmojiFirstFrameRequest: FrameSourceSink {
         deliver(nil)
     }
 
-    private func deliver(_ image: LoomPixelImage?) {
-        guard let callback = finish() else { return }
-        provider.detach(self)
-        provider.close(key)
-        callback(image)
-    }
+    private func deliver(_ image: LoomPixelImage?) { finish()?(image) }
 
     private func finish() -> ((LoomPixelImage?) -> Void)? {
-        lock.withLock {
-            guard !finished else { return nil }
-            finished = true
-            let callback = completion
-            completion = nil
-            return callback
+        let callback = lock.withLock {
+            defer { completion = nil }
+            return completion
         }
+        guard let callback else { return nil }
+        provider.detach(self)
+        provider.close(key)
+        return callback
     }
 }
 
@@ -265,14 +254,39 @@ public enum EmojiFrames {
     private static func registerToken(_ descriptor: FrameSourceDescriptor, fileId: Int64, file: TelegramMediaFile?,
                                       forcedTint: Bool, engine: TelegramEngine?, provider: FrameSourceProviding,
                                       resolveFile: ((Int64) -> Signal<TelegramMediaFile?, NoError>)?) -> FrameSourceRegistration? {
-        guard let token = provider.register(descriptor, load: {
-            loadFrames(fileId: fileId, file: file, forcedTint: forcedTint, engine: engine, resolveFile: resolveFile, deliver: $0)
-        }), !token.key.isEmpty, token.key.utf8.count <= 4096, !token.key.contains(":") else { return nil }
+        let known = file.map { ($0.immediateThumbnailData, $0.dimensions?.size ?? .zero) }
+        let pending = file == nil ? Promise<(Data?, CGSize)>() : nil
+        let source = FrameSourceResolved(descriptor: descriptor, outline: { reply in
+            if let known { reply(known.0, known.1); return nil }
+            guard let pending else { return nil }
+            return (pending.get() |> take(1) |> deliverOnMainQueue).start(next: { reply($0.0, $0.1) }).dispose
+        }) { deliver in
+            guard let engine else { deliver(nil); return nil }
+            return loadResolved(file: file, pending: pending, resolve: {
+                resolveFile?(fileId) ?? (engine.stickers.resolveInlineStickers(fileIds: [fileId]) |> map { $0[fileId] })
+            }, fetch: { file, group -> Signal<EngineMediaResource.ResourceData, NoError> in
+                if let bundle = file.resource as? LocalBundleResource {
+                    return LocalBundleResources.data(name: bundle.name, ext: bundle.ext) |> map { EngineMediaResource.ResourceData($0) } |> runOn(resourcesQueue) |> filter(\.isComplete)
+                }
+                let reference = file.packFileReference
+                group.add(engine.resources.fetch(reference: reference.stickerResourceReference(file.resource),
+                                                 userLocation: reference.userLocation, userContentType: reference.userContentType).start())
+                return engine.resources.data(resource: EngineMediaResource(file.resource)) |> filter(\.isComplete)
+            },
+            decode: { file, data in
+                let kind = kind(for: file)
+                let path = kind == .videoWebm && !data.storagePath.isEmpty ? data.storagePath : nil
+                return data.read().map { FrameSourceLoaded(data: $0, tintable: forcedTint || isTintable(file), kind: kind, path: path) }
+            },
+            deliver: deliver)
+        }
+        guard let token = provider.register(source), !token.key.isEmpty, token.key.utf8.count <= 4096, !token.key.contains(":") else { return nil }
         return token
     }
 
     static func loadResolved<T>(
         file: TelegramMediaFile? = nil,
+        pending: Promise<(Data?, CGSize)>? = nil,
         resolve: () -> Signal<TelegramMediaFile?, NoError>,
         fetch: @escaping (TelegramMediaFile, DisposableSet) -> Signal<T, NoError>,
         decode: @escaping (TelegramMediaFile, T) -> FrameSourceLoaded?,
@@ -284,6 +298,7 @@ public enum EmojiFrames {
         }
         let group = DisposableSet()
         func startFetch(_ resolved: TelegramMediaFile) {
+            pending?.set(.single((resolved.immediateThumbnailData, resolved.dimensions?.size ?? .zero)))
             group.add((fetch(resolved, group) |> take(1) |> deliverOn(resourcesQueue)).start(next: {
                 reply(decode(resolved, $0))
             }, completed: {
@@ -306,33 +321,5 @@ public enum EmojiFrames {
             _ = finished.swap(true)
             group.dispose()
         }
-    }
-
-    private static func loadFrames(fileId: Int64, file: TelegramMediaFile?, forcedTint: Bool, engine: TelegramEngine?,
-                                   resolveFile: ((Int64) -> Signal<TelegramMediaFile?, NoError>)?,
-                                   deliver: @escaping (FrameSourceLoaded?) -> Void) -> (() -> Void)? {
-        guard let engine else {
-            deliver(nil)
-            return nil
-        }
-        return loadResolved(
-            file: file,
-            resolve: { resolveFile?(fileId) ?? (engine.stickers.resolveInlineStickers(fileIds: [fileId]) |> map { $0[fileId] }) },
-            fetch: { file, group -> Signal<EngineMediaResource.ResourceData, NoError> in
-                if let bundle = file.resource as? LocalBundleResource {
-                    return LocalBundleResources.data(name: bundle.name, ext: bundle.ext) |> map { EngineMediaResource.ResourceData($0) } |> runOn(resourcesQueue) |> filter(\.isComplete)
-                }
-                let reference = file.packFileReference
-                group.add(engine.resources.fetch(reference: reference.stickerResourceReference(file.resource),
-                                                 userLocation: reference.userLocation, userContentType: reference.userContentType).start())
-                return engine.resources.data(resource: EngineMediaResource(file.resource)) |> filter(\.isComplete)
-            },
-            decode: { file, data in
-                let kind = kind(for: file)
-                let path = kind == .videoWebm && !data.storagePath.isEmpty ? data.storagePath : nil
-                return data.read().map { FrameSourceLoaded(data: $0, tintable: forcedTint || isTintable(file), kind: kind, path: path) }
-            },
-            deliver: deliver
-        )
     }
 }

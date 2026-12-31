@@ -1,8 +1,5 @@
 #![forbid(unsafe_code)]
 
-const TILE: usize = 32;
-const MICRO: usize = 8;
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Turn {
     Right,
@@ -193,83 +190,6 @@ impl PhotoCut {
         )
     }
 
-    pub fn pixels(&self, source: &[u8]) -> Option<Vec<u8>> {
-        let cols = usize::try_from(self.columns).ok()?;
-        let rows = usize::try_from(self.rows).ok()?;
-        let out_len = cols.checked_mul(rows)?.checked_mul(4)?;
-        let mut out = vec![0_u8; out_len];
-        self.write_pixels(source, &mut out)?;
-        Some(out)
-    }
-
-    pub fn write_pixels(&self, source: &[u8], out: &mut [u8]) -> Option<()> {
-        let w = usize::try_from(self.width).ok()?;
-        let h = usize::try_from(self.height).ok()?;
-        let expected = w.checked_mul(h)?.checked_mul(4)?;
-        if source.len() != expected {
-            return None;
-        }
-        let x = self.x as usize;
-        let y = self.y as usize;
-        let cols = self.columns as usize;
-        let rows = self.rows as usize;
-        let out_len = cols.checked_mul(rows)?.checked_mul(4)?;
-        if out.len() != out_len {
-            return None;
-        }
-        let src_px = source.as_chunks::<4>().0;
-        let dst_px = out.as_chunks_mut::<4>().0;
-        match (self.turn, self.is_mirrored) {
-            (None, false) => {
-                for r in 0..rows {
-                    let s = (y + r) * w + x;
-                    let d = r * cols;
-                    dst_px[d..d + cols].copy_from_slice(&src_px[s..s + cols]);
-                }
-            }
-            (None, true) => {
-                let sx_start = w - x - cols;
-                for r in 0..rows {
-                    let s = (y + r) * w + sx_start;
-                    let d = r * cols;
-                    for (dst, &src) in dst_px[d..d + cols].iter_mut().zip(src_px[s..s + cols].iter().rev()) {
-                        *dst = src;
-                    }
-                }
-            }
-            (Some(Turn::Down), false) => {
-                let sx_start = w - x - cols;
-                for r in 0..rows {
-                    let s = (h - 1 - y - r) * w + sx_start;
-                    let d = r * cols;
-                    for (dst, &src) in dst_px[d..d + cols].iter_mut().zip(src_px[s..s + cols].iter().rev()) {
-                        *dst = src;
-                    }
-                }
-            }
-            (Some(Turn::Down), true) => {
-                for r in 0..rows {
-                    let s = (h - 1 - y - r) * w + x;
-                    let d = r * cols;
-                    dst_px[d..d + cols].copy_from_slice(&src_px[s..s + cols]);
-                }
-            }
-            (Some(Turn::Right), false) => {
-                transpose_tiled::<false, true>(src_px, dst_px, w, h, x, y, cols, rows);
-            }
-            (Some(Turn::Right), true) => {
-                transpose_tiled::<true, true>(src_px, dst_px, w, h, x, y, cols, rows);
-            }
-            (Some(Turn::Left), false) => {
-                transpose_tiled::<true, false>(src_px, dst_px, w, h, x, y, cols, rows);
-            }
-            (Some(Turn::Left), true) => {
-                transpose_tiled::<false, false>(src_px, dst_px, w, h, x, y, cols, rows);
-            }
-        }
-        Some(())
-    }
-
     pub fn size(size: Size, turn: Option<Turn>) -> Size {
         match turn {
             Some(Turn::Right | Turn::Left) => Size::new(size.height, size.width),
@@ -316,87 +236,5 @@ impl PhotoCut {
             return None;
         }
         Some(Rect::new(ix0, iy0, ix1 - ix0, iy1 - iy0))
-    }
-}
-
-#[inline(always)]
-fn transpose_8x8<const FLIP_C: bool, const FLIP_R: bool>(
-    src_px: &[[u8; 4]],
-    dst_px: &mut [[u8; 4]],
-    w: usize,
-    h: usize,
-    x: usize,
-    y: usize,
-    cols: usize,
-    r_base: usize,
-    c_base: usize,
-) {
-    let sx_base = if FLIP_R { w - (y + r_base + MICRO) } else { y + r_base };
-    let mut src_block = [[[0_u8; 4]; MICRO]; MICRO];
-    for j in 0..MICRO {
-        let sy = if FLIP_C { h - 1 - (x + c_base + j) } else { x + c_base + j };
-        let start = sy * w + sx_base;
-        src_block[j].copy_from_slice(&src_px[start..start + MICRO]);
-    }
-    let mut dst_block = [[[0_u8; 4]; MICRO]; MICRO];
-    for i in 0..MICRO {
-        let k = if FLIP_R { MICRO - 1 - i } else { i };
-        for j in 0..MICRO {
-            dst_block[i][j] = src_block[j][k];
-        }
-    }
-    for i in 0..MICRO {
-        let dst_start = (r_base + i) * cols + c_base;
-        dst_px[dst_start..dst_start + MICRO].copy_from_slice(&dst_block[i]);
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn transpose_tiled<const FLIP_C: bool, const FLIP_R: bool>(
-    src_px: &[[u8; 4]],
-    dst_px: &mut [[u8; 4]],
-    w: usize,
-    h: usize,
-    x: usize,
-    y: usize,
-    cols: usize,
-    rows: usize,
-) {
-    let rows_full = rows & !(MICRO - 1);
-    let cols_full = cols & !(MICRO - 1);
-    let mut r0 = 0;
-    while r0 < rows_full {
-        let r_end = rows_full.min(r0 + TILE);
-        let mut c0 = 0;
-        while c0 < cols_full {
-            let c_end = cols_full.min(c0 + TILE);
-            let mut cb = c0;
-            while cb < c_end {
-                let mut rb = r0;
-                while rb < r_end {
-                    transpose_8x8::<FLIP_C, FLIP_R>(src_px, dst_px, w, h, x, y, cols, rb, cb);
-                    rb += MICRO;
-                }
-                cb += MICRO;
-            }
-            c0 += TILE;
-        }
-        r0 += TILE;
-    }
-    for r in 0..rows_full {
-        let sx = if FLIP_R { w - 1 - (y + r) } else { y + r };
-        let dst_row = &mut dst_px[r * cols..r * cols + cols];
-        for c in cols_full..cols {
-            let sy = if FLIP_C { h - 1 - (x + c) } else { x + c };
-            dst_row[c] = src_px[sy * w + sx];
-        }
-    }
-    for r in rows_full..rows {
-        let sx = if FLIP_R { w - 1 - (y + r) } else { y + r };
-        let dst_row = &mut dst_px[r * cols..r * cols + cols];
-        for c in 0..cols {
-            let sy = if FLIP_C { h - 1 - (x + c) } else { x + c };
-            dst_row[c] = src_px[sy * w + sx];
-        }
     }
 }

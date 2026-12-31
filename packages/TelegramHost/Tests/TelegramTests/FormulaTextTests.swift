@@ -1,7 +1,7 @@
 import AppWiring
 import Foundation
 import InstantPageRendering
-import LoomCore
+import LoomApp; import LoomCore
 import LoomDesktop
 import LoomUI
 import PlatformServices

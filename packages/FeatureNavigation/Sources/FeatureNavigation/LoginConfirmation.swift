@@ -1,9 +1,7 @@
 import Foundation
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
-import LoomUI
-import PlatformServices
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -66,7 +64,7 @@ final class LoginWidgetPage: LoomScreenLibrary, LoomAppDataHost {
                         "id": .string(String($0.account.id.int64)),
                         "name": .string($0.peer.displayTitle),
                         "phone": .string(($0.peer as? TelegramUser)?.phone ?? ""),
-                        "avatar": .string(LoomPeerAvatars.name($0.peer.id) + ":letters:14"),
+                        "avatar": .string(LoomPeerAvatars.name($0.peer.id)),
                     ])
                 }),
             ]))
@@ -78,20 +76,8 @@ final class LoginWidgetPage: LoomScreenLibrary, LoomAppDataHost {
     }
 
     func perform(_ request: LoomActionRequest, call: LoomCall) {
-        switch request.fields {
-        case let .loginWidgetChooseAccount(event, selected):
-            guard !accounts.isEmpty, let view = call.origin as? LoomView else { return }
-            let items = accounts.map { account -> ContextMenuItem in
-                let id = String(account.account.id.int64), item = Self.menuItem(account)
-                (item.handler, item.state) = ({ call.send(event, [.string(id)]) }, id == selected ? .on : .off)
-                return item
-            }
-            view.showMenu(items, event: Platform.current.input.currentEvent.flatMap { $0.hostWindow === view.hostWindow && $0.kind == .mouseUp ? $0 : nil })
-        case let .loginWidgetDecline(id):
-            guard case let .url(url, _) = data.subject else { return }
-            _ = engine(id).messages.declineUrlAuth(url: url).startStandalone()
-        default: break
-        }
+        guard case let .loginWidgetDecline(id) = request.fields, case let .url(url, _) = data.subject else { return }
+        _ = engine(id).messages.declineUrlAuth(url: url).startStandalone()
     }
 
     func write(_ request: LoomWriteRequest, call: LoomCall) {
@@ -150,23 +136,12 @@ final class LoginWidgetPage: LoomScreenLibrary, LoomAppDataHost {
         TelegramEngine(account: accounts.first { String($0.account.id.int64) == id }?.account ?? context.account)
     }
 
-    private static func menuItem(_ account: AccountWithInfo) -> ContextMenuItem {
-        let size = NSMakeSize(18, 18)
-        let item = ContextMenuItem(account.peer.displayTitle.prefixWithDots(20), image: LoomImage(size: size))
-        let photo = PeerPhoto.peer(account.peer, account.peer.smallProfileImage, EnginePeer(account.peer).namePeerColor, peerDisplayLetters(account.peer), nil, nil)
-        let avatar = peerAvatarImage(account: account.account, photo: photo, displayDimensions: NSMakeSize(size.width * System.backingScale, size.height * System.backingScale), font: .avatar(13), genCap: true, synchronousLoad: false)
-        item.contextObject = (avatar |> deliverOnMainQueue).start(next: { [weak item] image, _ in
-            if let image { item?.image = LoomImage(image, size: size) }
-        })
-        return item
-    }
-
     static func prompt(_ data: LoginWidgetData) -> Value {
         let bot = data.bot._asPeer()
         return .record([
             "domain": .string(data.domain),
             "bot": .string(bot.displayTitle),
-            "avatar": .string(LoomPeerAvatars.name(bot.id) + ":letters:24"),
+            "avatar": .string(LoomPeerAvatars.name(bot.id)),
             "client": data.clientData.map {
                 .record([
                     "isApp": .bool($0.isApp), "appName": $0.appName.map(Value.string) ?? .null,

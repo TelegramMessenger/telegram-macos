@@ -64,7 +64,18 @@ state data = [
 
 on hostResized() { ui.publish(["resized"]) }
 
-on canvasChanged(snapshot) { data = snapshot }
+on canvasChanged(snapshot) {
+    let changed = snapshot.colorPickerOpen && data.currentColor != snapshot.currentColor
+    data = snapshot
+    if changed {
+        let color = rgbHex(pickerRGBA())
+        if color != pickerHexShown {
+            if pickerHex == pickerHexShown { pickerHex = color }
+            pickerHexShown = color
+            pickerSpectrumPos = nil
+        }
+    }
+}
 
 let presetColors = ["#FF453A", "#FF8A00", "#FFD60A", "#34C759", "#63E6E2", "#0A84FF", "#BF5AF2", "#FFFFFF"]
 let fontTitles = ["San Francisco", "Typewriter", "Avenir Next", "Courier New", "Noteworthy", "Georgia", "Papyrus", "Snell Roundhand"]
@@ -336,7 +347,7 @@ on fontsMenu() {
 }
 
 on fontPicked(fontId) {
-    ui.publish(["setTextFont", fontId])
+    if fontId != data.selectedText.fontId { ui.publish(["setTextFont", fontId]) }
 }
 
 func shortcutTool(key) = ["L": "pen", "A": "arrow", "E": "eraser"][key]
@@ -390,12 +401,15 @@ on sizeStep(delta) {
 }
 
 on sizeScroll(dy, precise) {
-    ui.publish(["updateSize", clamp(sliderValue() + dy / (precise ? 300 : 30), 0, 1), true])
-    ui.publish(["previewSize", nil])
+    emit("sizeStep", dy / (precise ? 300 : 30))
 }
 
 on selectPresetColor(hex) {
-    ui.publish(["selectColor", hex, true])
+    if !contains(["shape", "text", "bubble", "vector", "location", "weather"], data.selectedKind) || data.currentRGBA != hexRGB(hex) + [1] {
+        let s = trim(hex)
+        let o = startsWith(s, "#") ? 1 : 0
+        ui.publish(["setColor"] + hexRGB(s) + [count(s) == o + 8 ? hexByte(s, o + 6) / 255 : 1, true])
+    }
 }
 
 on showColorPicker() {
@@ -451,8 +465,13 @@ on adjustSpectrum(dx, dy) {
 }
 
 on pickChannel(channel, value) {
-    let c = pickerRGBA()
-    emit("pickerColor", channel == 0 ? value : c[0], channel == 1 ? value : c[1], channel == 2 ? value : c[2], channel == 3 ? value : c[3], false)
+    let pending = channel == 3 && pickerHex != pickerHexShown ? pickerHexInput(pickerHex) : nil
+    let c = pending == nil ? pickerRGBA() : hexRGB(pending)
+    if channel == 3 && pending == nil {
+        ui.publish(["setColor", c[0], c[1], c[2], value])
+    } else {
+        emit("pickerColor", channel == 0 ? value : c[0], channel == 1 ? value : c[1], channel == 2 ? value : c[2], channel == 3 ? value : c[3], false)
+    }
 }
 
 on adjustChannel(channel, delta) {

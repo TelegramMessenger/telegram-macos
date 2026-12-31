@@ -5,7 +5,7 @@ import InlineStickerLayer
 import InputDataUI
 import InputTextView
 import Localization
-import LoomCore
+import LoomApp
 import LoomTelegram
 import LoomUI
 import SwiftSignalKit
@@ -13,6 +13,7 @@ import TelegramContext
 import TelegramCore
 import TelegramMedia
 import TelegramTheme
+import TelegramUtils
 import PlatformServices; import Colors; import FoundationUtils
 
 final class ChatEmptyPeerOverlay {
@@ -30,6 +31,7 @@ final class ChatEmptyPeerOverlay {
     private let registry = LoomHostText.shared
     private var images: [String: Asset] = [:]
     private var stickers: [String: () -> LoomHostedLayer] = [:]
+    private var greeting: (file: TelegramMediaFile, frames: EmojiFrameRegistration?)?
     private var labels: [String: TelegramTextLayout] = [:]
     private var links: [String: (TelegramTextLayout, Any, NSRange)] = [:]
     private let linkHover = ChatTextLinkHover()
@@ -96,14 +98,13 @@ final class ChatEmptyPeerOverlay {
             let size = CGSize(width: side, height: image.backingSize.aspectFitted(CGSize(width: side, height: side)).height)
             return assetRecord(.image(image), key: "art:\(ObjectIdentifier(image))", size: size)
         } ?? .null
+        if greeting?.file !== item.sticker || greeting?.frames == nil {
+            greeting = item.sticker.map { ($0, EmojiFrames.register(file: $0, context: context)) }
+        }
         let sticker = item.sticker.map { file -> Value in
             let target = CGSize(width: Metrics.stickerSide, height: Metrics.stickerSide)
             let size = file.dimensions?.size.aspectFitted(target) ?? target
-            let token = ChatEmptyPeerItem.stickerPrefix + "greeting:\(context.account.id):\(file.fileId)"
-            stickers[token] = { [context] in
-                EmptyPeerStickerLayer(InlineStickerItemLayer(account: context.account, file: file, size: size), context: context)
-            }
-            return dimensions(size, ["source": .string(token)])
+            return dimensions(size, ["key": greeting?.frames.map { .string($0.key) } ?? .null, "still": .bool(context.isLite(.emoji) || greeting?.frames?.kind == .stillImage)])
         } ?? .null
         return .record([
             "scale": .double(System.backingScale),

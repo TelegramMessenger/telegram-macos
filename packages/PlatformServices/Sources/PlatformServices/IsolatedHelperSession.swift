@@ -109,7 +109,7 @@ public struct IsolatedHelperSession {
     public mutating func reply(_ message: IsolatedMessage, to id: UInt64) -> IsolatedMessage? {
         guard let request = active[id] else { return nil }
         guard helper.accepts(reply: message, to: request) else { return fail(.internalError, to: id) }
-        return answer(request, .reply, message: message)
+        return frame(request, .reply, message: message).encodedMessage
     }
 
     mutating func uncheckedReply(_ message: IsolatedMessage, to id: UInt64) -> IsolatedFrame? {
@@ -123,16 +123,11 @@ public struct IsolatedHelperSession {
     }
 
     public mutating func fail(_ code: IsolatedFailureCode, to id: UInt64) -> IsolatedMessage? {
-        guard let request = active[id] else { return nil }
-        return answer(request, .failure, detail: code.rawValue)
+        active[id].map { frame($0, .failure, detail: code.rawValue).encodedMessage }
     }
 
-    private mutating func answer(_ request: IsolatedHelperRequest, _ kind: IsolatedFrame.Kind, detail: UInt32 = 0,
-                                 message: IsolatedMessage = IsolatedMessage(Data())) -> IsolatedMessage {
-        frame(request, kind, detail: detail, message: message).encodedMessage
-    }
-
-    private mutating func frame(_ request: IsolatedHelperRequest, _ kind: IsolatedFrame.Kind, detail: UInt32 = 0, message: IsolatedMessage) -> IsolatedFrame {
+    private mutating func frame(_ request: IsolatedHelperRequest, _ kind: IsolatedFrame.Kind, detail: UInt32 = 0,
+                                message: IsolatedMessage = IsolatedMessage(Data())) -> IsolatedFrame {
         active[request.id] = nil
         var frame = IsolatedFrame(IsolatedFrame.Header(kind: kind, generation: generation, requestID: request.id, operation: request.operation, detail: detail), payload: message.data)
         frame.attachments = message.attachments

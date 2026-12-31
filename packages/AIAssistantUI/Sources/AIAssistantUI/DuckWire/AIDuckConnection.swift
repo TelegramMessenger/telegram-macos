@@ -3,7 +3,9 @@ import Foundation
 final class AIDuckConnection {
     static let helloWait = 2
     static let pathCapacity = MemoryLayout.size(ofValue: sockaddr_un().sun_path)
-    #if os(Linux) || os(Android)
+    #if canImport(Musl)
+    private static let streamSocket = SOCK_STREAM | SOCK_CLOEXEC
+    #elseif os(Linux) || os(Android)
     private static let streamSocket = Int32(SOCK_STREAM.rawValue | SOCK_CLOEXEC.rawValue)
     #else
     private static let streamSocket = SOCK_STREAM
@@ -31,9 +33,7 @@ final class AIDuckConnection {
             close(fd)
             return
         }
-        source.setCancelHandler { [fd] in
-            close(fd)
-        }
+        source.setCancelHandler { [fd] in close(fd) }
         source.cancel()
     }
 

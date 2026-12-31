@@ -49,7 +49,7 @@ let chatExportUITests: Target = .testTarget(
         .product(name: "PlatformTestSupport", package: "PlatformServices"),
         .product(name: "UITestSupport", package: "TelegramUtils"),
         .product(name: "SharedCore", package: "SharedCore"),
-        .product(name: "LoomCore", package: "Loom"),
+        .product(name: "LoomApp", package: "Loom"),
     ],
     path: "Tests/ChatExportUITests")
 
@@ -58,8 +58,7 @@ let chatExportUI: Target = .target(
     dependencies: [
         "ChatExport",
         "ExportArchive",
-        .product(name: "LoomCore", package: "Loom"),
-        .product(name: "LoomUI", package: "Loom")
+        .product(name: "LoomApp", package: "Loom")
     ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
     path: "Sources/ChatExportUI",
     exclude: ["Loom"],

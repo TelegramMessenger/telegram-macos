@@ -1,6 +1,5 @@
 @_exported import AppKit
 import CoreText
-import LoomUI
 import PlatformMac
 
 @objc(TGPlatformInputFields)

@@ -1,6 +1,5 @@
 import Foundation
-import LoomCore
-import LoomUI
+import LoomApp
 import LoomCompilerXPC
 
 public final class LoomWidgetCompiler {
@@ -12,7 +11,7 @@ public final class LoomWidgetCompiler {
     public static let sourceID = "widget"
     public static let shared = LoomWidgetCompiler(compilePackage: { package in
         guard LoomCompilerClient.isServiceBundled else {
-            throw LoomCompilation.Failure(message: "the Loom compiler service is unavailable")
+            throw LoomCompilationFailure(message: "the Loom compiler service is unavailable")
         }
         return try LoomWidgetCompiler.compile(package, client: .shared)
     })
@@ -23,10 +22,6 @@ public final class LoomWidgetCompiler {
     }
 
     public static let cacheLimit = 32
-
-    public static func validate(_ document: Document) throws {
-        try LoomWidgetProfile.validate(document)
-    }
 
     private let compile: (LoomWidgetPackage) throws -> Document
     private let queue = DispatchQueue(label: "loom-widget-compiler", qos: .userInitiated)
@@ -40,7 +35,7 @@ public final class LoomWidgetCompiler {
 
     public convenience init(compile: @escaping (String) throws -> Document) {
         self.init(compilePackage: { package in
-            guard package.isSingleFile else { throw LoomCompilation.Failure(message: "this compiler takes single-file widgets") }
+            guard package.isSingleFile else { throw LoomCompilationFailure(message: "this compiler takes single-file widgets") }
             return try compile(package.source)
         })
     }
@@ -79,9 +74,9 @@ public final class LoomWidgetCompiler {
             let outcome: Outcome
             do {
                 let document = try compile(package)
-                try LoomWidgetCompiler.validate(document)
+                try LoomWidgetProfile.validate(document)
                 outcome = .ready(document)
-            } catch let failure as LoomCompilation.Failure {
+            } catch let failure as LoomCompilationFailure {
                 outcome = .failed(failure.message)
                 transient = failure.transient
             } catch {

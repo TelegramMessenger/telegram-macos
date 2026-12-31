@@ -1,7 +1,6 @@
 import Foundation
 import Postbox
 import SwiftSignalKit
-import TelegramCore
 import XCTest
 
 final class PostboxReleaseTests: FolderTests {
@@ -25,8 +24,7 @@ final class PostboxReleaseTests: FolderTests {
     func testAThreadClosedAfterItsPostboxLeavesTheReleaseToTheQueue() throws {
         let thread = Promise<MessageHistoryViewExternalInput>()
         try stop {
-            $0.aroundMessageHistoryViewForLocation(.thread(peerId: PeerId(1), threadId: 1, data: thread.get()), anchor: .upperBound, ignoreMessagesInTimestampRange: nil, ignoreMessageIds: [], count: 10,
-                                                   fixedCombinedReadStates: nil, topTaggedMessageIdNamespaces: [], tag: nil, appendMessagesFromTheSameGroup: false, namespaces: .all, orderStatistics: []).start()
+            history(of: .thread(peerId: PeerId(1), threadId: 1, data: thread.get()), in: $0).start()
         }
     }
 }

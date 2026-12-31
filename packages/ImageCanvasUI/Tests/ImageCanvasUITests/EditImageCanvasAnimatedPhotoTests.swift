@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 import LoomUI
 import LottiePlayer
 import SwiftSignalKit
@@ -88,6 +88,25 @@ final class EditImageCanvasAnimatedPhotoTests: XCTestCase {
             func pixels(_ image: LoomPixelImage?) throws -> Data { try XCTUnwrap(PlatformImage(XCTUnwrap(image)).pixels(width: old.width, height: old.height, colorSpace: .sRGB)).premultipliedRGBA }
             XCTAssertTrue(try pixels(picture.cropping(to: place)) == pixels(old), name)
         }
+    }
+
+    func testTheMainThreadAndAQueueAskOneFilmForItsFramesAtOnce() throws {
+        makeLottieRenderer = { _, _, _ in Corners(moves: true) }
+        let edit = try edit(), photo = try photo(1), stuck = DispatchWorkItem { fatalError("The film stands still") }, lock = NSLock()
+        let made = expectation(description: "made"), done = expectation(description: "done")
+        var film: ((Double) -> LoomPixelImage?)?, drawn: [Int: Set<Data?>] = [:]
+        DispatchQueue.global().async { film = edit.videoOverlay(base: photo); made.fulfill() }
+        wait(for: [made], timeout: 5)
+        func ask(_ steps: [Int]) {
+            for step in steps { let pixels = film?(Double(step) / 30 + 0.01).flatMap { PlatformImage($0).pixels?.premultipliedRGBA }; lock.withLock { _ = drawn[step, default: []].insert(pixels) } }
+        }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 20, execute: stuck)
+        DispatchQueue.global().async { ask(Array(0 ..< 40)); done.fulfill() }
+        ask((0 ..< 40).reversed())
+        wait(for: [done], timeout: 20)
+        stuck.cancel()
+        XCTAssertEqual(drawn.values.map(\.count), Array(repeating: 1, count: 40))
+        XCTAssertEqual(Set(drawn.values.flatMap { $0 }.compactMap { $0 }).count, 40)
     }
 
     func testOnlyTheStickersAreDrawnAgain() throws {

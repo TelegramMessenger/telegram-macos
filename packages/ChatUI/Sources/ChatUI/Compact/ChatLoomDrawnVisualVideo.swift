@@ -4,7 +4,7 @@ import PlatformServices
 import Foundation
 import InputDataUI
 import InputTextView
-import LoomCore
+import LoomApp; import LoomCore
 import LoomUI
 import SwiftSignalKit
 import TelegramCore
@@ -107,7 +107,7 @@ extension ChatLoomVisualBubble {
         let frame = ChatLoomDrawnSeparatorLayout.frame
         let caption = m["counter"]?.isTruthy == true
             ? downloadCounter(layout: label, string: string, font: font, width: width, origin: point, multiline: multiline)
-            : (layout: label, digits: [Value]())
+            : (layout: label, digits: [LoomApp.Value]())
         let blur = theme.shouldBlurService && !isLite(.blur)
         return Accessory(frame: plan.frame("frame"), radius: plan.dimension("radius"), blur: blur, color: blur ? theme.blurServiceColor : .blackTransparent,
                          text: caption.layout, textOrigin: point, download: image.map { .init(image: $0, frame: plan.frame("icon")) },

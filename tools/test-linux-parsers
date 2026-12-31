@@ -74,7 +74,7 @@ SUITES = [
     {"package": "ApiCredentials", "suite": "ApiCredentialsTests", "submodules": []},
     {"package": "PlatformServices", "suite": "PlatformServicesTests", "rust_bridge": True, "submodules": []},
     {"package": "PlatformServices", "suite": "PlatformLinuxTests", "rust_bridge": True, "submodules": [], "platform": "linux"},
-    {"package": "PlatformServices", "suite": "PlatformWindowsTests", "rust_bridge": True, "submodules": []},
+    {"package": "PlatformServices", "suite": "PlatformWindowsTests", "rust_bridge": True, "submodules": [], "optimized": PLATFORM != "windows"},
     {"package": "LockdownMode", "suite": "LockdownModeTests", "rust_bridge": True, "submodules": []},
     {"package": "ChatHistoryPosition", "suite": "ChatHistoryPositionTests", "rust_bridge": True, "submodules": []},
     {"package": "QrStudioUI", "suite": "QrStudioModelTests", "submodules": ["packages/Loom"]},
@@ -87,7 +87,6 @@ SUITES = [
     {"package": "ModelPreviewUI", "suite": "ModelPreviewReadersTests", "rust_bridge": True, "submodules": ["packages/Loom"]},
     {"package": "ModelPreviewUI", "suite": "ModelPreviewMessagesTests", "rust_bridge": True, "submodules": ["packages/Loom"], "optimized": False},
     {"package": "Strings", "suite": "ColorLiteralsTests", "rust_bridge": True, "submodules": ["packages/Loom"]},
-    {"package": "ImageCanvasUI", "suite": "CanvasMetricsTests", "rust_bridge": True, "submodules": []},
     {"package": "ImageCanvasUI", "suite": "PhotoEditingTests", "rust_bridge": True, "submodules": []},
     {"package": "ChatHeaderPanels", "suite": "CaptureRegionsTests", "submodules": []},
     {"package": "ChatHeaderPanels", "suite": "CaptureExclusionTests", "rust_bridge": True, "submodules": ["packages/Loom"]},
@@ -98,7 +97,6 @@ SUITES = [
     {"package": "EntertainmentUI", "suite": "PickerLifecycleTests", "submodules": ["packages/Loom"], "optimized": False},
     {"package": "SettingsUI", "suite": "SettingsUIAccountResetTests", "rust_bridge": True, "submodules": ["packages/Loom"]},
     {"package": "SettingsUI", "suite": "SettingsStateTests", "rust_bridge": True, "submodules": []},
-    {"package": "UniqueGiftRenderer", "suite": "UniqueGiftRendererTests", "rust_bridge": True, "submodules": []},
     {"package": "TelegramCallsCore", "suite": "CallDeviceRoutingTests", "submodules": [], "optimized": False},
     {"package": "CallVideoLayer", "suite": "CallVideoCoreTests", "rust_bridge": True, "submodules": []},
     {"package": "TelegramCallsCore", "suite": "CallRulesTests", "rust_bridge": True, "submodules": []},
@@ -128,7 +126,7 @@ SUITES = [
     {"package": "InstantPageRendering", "suite": "InstantPageCoreTests", "rust_bridge": True, "submodules": ["packages/Loom"], "optimized": False},
     {"package": "SwiftMath", "suite": "SwiftMathTests", "rust_bridge": True, "submodules": [], "optimized": False},
     {"package": "HLSPlayback", "suite": "HLSPlaybackTests", "submodules": []},
-    {"package": "BroadcastPlayback", "suite": "BroadcastPlaybackTests", "submodules": []},
+    {"package": "TelegramCallsCore", "suite": "BroadcastPlaybackTests", "rust_bridge": True, "submodules": []},
     {"package": "Svg", "suite": "SvgTests", "rust_bridge": True, "submodules": []},
     {"package": "Svg", "suite": "SvgPlaybackTests", "rust_bridge": True, "submodules": []},
     {"package": "AIAssistantUI", "suite": "AIAssistantUITests", "rust_bridge": True, "submodules": ["packages/Loom"], "platform": "linux"},
@@ -190,6 +188,7 @@ SUITES = [
     {"package": "FoundationUtils", "suite": "FastBlurTests", "submodules": []},
     {"package": "BoundedInflate", "suite": "UpdateDeltaTests", "rust_bridge": True, "submodules": []},
     {"package": "BoundedInflate", "suite": "WalletBackupEnvelopesTests", "rust_bridge": True, "submodules": []},
+    {"crate": "gift-background", "suite": "telegram-gift-background", "submodules": ["packages/Loom"]},
 ]
 
 OPTIMIZED = ["-c", "release", "-Xswiftc", "-enable-testing"]
@@ -450,7 +449,20 @@ def build_rust_library(project):
     subprocess.run([bash, str(ROOT / project / "build.sh")], check=True)
 
 
+def run_crate(crate):
+    bash = bridge_bash()
+    if not bash:
+        return [crate], 0, "failed: " + missing_bash()
+    command = ". ../../core-xprojects/windows-msvc-path.sh && PATH=$PATH:$HOME/.cargo/bin && cargo test --release --locked --offline"
+    tests = subprocess.run([bash, "-c", command], cwd=ROOT / "rust" / crate, stdout=subprocess.PIPE)
+    sys.stdout.buffer.write(tests.stdout)
+    count = sum(int(passed) + int(failed) for passed, failed in re.findall(rb"^test result: .+?\. (\d+) passed; (\d+) failed;", tests.stdout, re.M))
+    return [crate], count, "failed" if tests.returncode else "passed" if count else "failed: no tests ran"
+
+
 def run(entry, scratch, prefix):
+    if "crate" in entry:
+        return run_crate(entry["crate"])
     os.environ.pop("LOOM_PORTABLE_WEBP", None)
     if entry.get("webp"):
         os.environ["LOOM_PORTABLE_WEBP"] = "1"

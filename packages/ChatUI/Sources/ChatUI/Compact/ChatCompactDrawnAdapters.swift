@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 import TelegramMedia; import PlatformServices
 import ChatCore
 import SwiftSignalKit
@@ -108,9 +108,6 @@ extension ChatLoomDrawnAudio {
 
     internal mutating func addSingleTrack(_ item: ChatHistoryMessageRow, message: EngineRawMessage, file: TelegramMediaFile, parameters: ChatMediaLayoutParameters) {
         tracks = [(slot: "", kind: kind, message: message, file: file, parameters: parameters)]
-        if let live {
-            body["l"] = .record(live.initial(kind: kind, parameters: parameters, item: item, message: message, file: file))
-        }
     }
 
     mutating func addCaption(_ suffix: String, host: ChatHostSelectableText?, layout: ChatCompactCaption.Layout, frame: CGRect) -> Bool {

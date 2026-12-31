@@ -1,8 +1,9 @@
+import LoomCore
 import PickerLifecycle
 import XCTest
 
 final class StickerViewportTests: XCTestCase {
-    private func viewport() throws -> StickerViewport { StickerViewport(document: try PickerDocument.compiled("stickers.viewport")) }
+    private func viewport() throws -> StickerViewport { StickerViewport(run: try PickerDocument.runner("stickers.viewport")) }
 
     func testATappedTabScrollsToItsHeaderOrAnchorsIt() throws {
         let viewport = try viewport()
@@ -40,7 +41,7 @@ final class StickerViewportTests: XCTestCase {
     }
 
     func testWithoutItsDocumentTheTabNeitherScrollsNorReports() {
-        let viewport = StickerViewport(document: nil)
+        let viewport = StickerViewport(run: { _, _ in LoomRecord() })
         XCTAssertNil(viewport.tabPlacement(measured: 4))
         XCTAssertFalse(viewport.reportsChoosing(visible: true))
         XCTAssertNil(viewport.analyticsScreen(mode: "common"))

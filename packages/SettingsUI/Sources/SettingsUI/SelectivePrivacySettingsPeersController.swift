@@ -7,7 +7,7 @@ import LoomUI; import PlatformServices; import TelegramTheme
 import TelegramCore
 import TelegramContext
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import TelegramEngineBackend
 
@@ -46,10 +46,8 @@ struct PrivacyExceptions {
         screen.onPublish = { [weak screen] value in
             if let keys = value.asList {
                 let ids = Set(keys.compactMap { Int64($0.text).map(EnginePeer.Id.init) })
-                current = current.filter { ids.contains($0.peer.id) }
-                var result = hidden
-                for entry in current { result[entry.peer.id] = entry }
-                updated(result)
+                current.removeAll { !ids.contains($0.peer.id) }
+                updated(current.reduce(into: hidden) { $0[$1.peer.id] = $1 })
             } else if value.asString == "add" {
                 let selected = LoomPeerPicker.present(window: context.window, context: context, title: title, source: .chats(settings: [.groups, .contacts, .remote, .bots], premiumBlock: premiumUsers != nil, miniappsBlock: enableForBots != nil), limit: 0, selectedPeerIds: Set(current.map { $0.peer.id }))
                 let peers = selected |> deliverOnMainQueue |> mapToSignal { context.engine.mergePrivacyExceptionPeers(current, picked: $0) |> deliverOnMainQueue }
@@ -94,6 +92,7 @@ public final class MessageFeeExceptions: LoomBoundLibrary, LoomPageBackend {
                 if let selection { $0.globalSettings.nonContactChatsPrivacy = selection }
                 if let changed = exceptions.settings(over: $0.noPaidMessages) { $0.noPaidMessages = changed }
             }
+            exceptions.keep()
         default: return false
         }
         return true

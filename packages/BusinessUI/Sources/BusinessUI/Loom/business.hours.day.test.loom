@@ -70,6 +70,14 @@ test "saving a long shift preserves its next-day close when only the opening tim
     expect(day.hours[0].to == 1080)
 }
 
+test "Add hours skips gaps already covered by a longer set" {
+    set(day: ["open": true, "hours": [["id": 0, "from": 0, "to": 540], ["id": 1, "from": 600, "to": 720], ["id": 2, "from": 1080, "to": 1440]]])
+    handle("edit", args: [0])
+    handle("picked", args: [0, 900])
+    handle("add")
+    expect(count(day.hours) == 4 && day.hours[2].from == 900 && day.hours[2].to == 1080)
+}
+
 test "Moving the start of a whole day keeps tomorrow's close" {
     set(day: ["open": true, "hours": [["id": 0, "from": 540, "to": 1980]]])
     handle("edit", args: [0])

@@ -32,18 +32,15 @@ final class ChatLiveRowsScene: LoomListHost {
     }
 
     static func open(_ keys: [Int]) throws -> LoomView {
-        let document = try document()
-        let libraries = LoomLibraries([LoomTelegramLibraries.app])
-        let rows = Dictionary(uniqueKeysWithValues: keys.map { ($0, fileRow($0)) })
-        libraries.implement("app.rowData") { args in args.first?.asInt.flatMap { rows[$0] } ?? .null }
+        let document = try document(), libraries = LoomLibraries([LoomTelegramLibraries.app])
+        libraries.implement("app.rowData") { args in args.first?.asInt.map(fileRow) ?? .null }
         var context = LoomUIContext(theme: .light, localize: { $0 })
         context.libraries = libraries
         let view = LoomView(document: document, context: context, frame: NSRect(x: 0, y: 0, width: 400, height: 180), trust: .app, startsSources: false)
-        let structural = document.meta["structuralAnimation"]?.asDouble ?? 0.2
         view.structuralAnimation = 0
         view.runtime.set("rows", .list(keys.map { .record(["h": .int(60), "k": .int($0), "r": .int(1)]) }))
         view.updateNow()
-        view.structuralAnimation = structural
+        view.structuralAnimation = document.meta["structuralAnimation"]?.asDouble ?? 0.2
         return view
     }
 
@@ -84,5 +81,8 @@ final class ChatLoomLiveRowsTests: XCTestCase {
         ChatLiveRowsScene.publish(live, on: view)
         XCTAssertEqual(Set(ChatLiveRowsScene.circles(view).keys), [3, 4, 5])
         XCTAssertEqual(view.runtime.value(of: ChatLoomDrawnAudioLive.stateName), .record(live))
+        XCTAssertTrue(view.runtime.applyListOps("rows", [.patch(key: .int(4), fields: ["4": .record(["g": .string("scope/4.1")])])]))
+        view.updateNow()
+        XCTAssertEqual(Set(ChatLiveRowsScene.circles(view).keys), [3, 5])
     }
 }

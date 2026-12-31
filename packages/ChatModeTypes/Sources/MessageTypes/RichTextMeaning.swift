@@ -2,7 +2,7 @@ import Foundation
 import TelegramCore
 
 public enum RichTextMeaning: Equatable {
-    public enum Style: Equatable {
+    public enum Style: UInt8 {
         case bold, italic, underline, strikethrough, fixed, marked, `subscript`, superscript, spoiler
     }
 

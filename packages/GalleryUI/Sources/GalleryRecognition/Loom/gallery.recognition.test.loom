@@ -10,9 +10,9 @@ test "The chip sits under the code, centred on it, and both open the code" {
     expect(element("codeChip-0").text == "t.me/durov")
     tap("codeArea-0")
     tap("codeChip-0")
-    expectEvent("openBarcode", args: [0], count: 2)
+    expectEvent("openLink", args: ["https://t.me/durov"], count: 2)
     menu("codeChip-0")
-    expectEvent("barcodeMenu", args: [0], count: 1)
+    expectEvent("barcodeMenu", args: [state("recognition").barcodes[0]], count: 1)
 }
 
 test "The chip moves above a code that touches the bottom" {

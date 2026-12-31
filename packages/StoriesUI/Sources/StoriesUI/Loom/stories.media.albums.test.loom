@@ -15,6 +15,28 @@ test "an idle album chip opens its menu" {
     expectCall("ui.menu", count: 1)
 }
 
+test "the album stays the same while stories are being selected" {
+    tap("chip.1")
+    expectCall("ui.publish", args: [["action": "selectAlbum", "id": 1]], count: 1)
+    set(data: [...data, "selected": 1, "selecting": true])
+    expect(element("chip.-1").disabled && element("chip.1").disabled && element("chip.2").disabled && element("chip.-2").disabled)
+    tap("chip.2")
+    tap("chip.-2")
+    handle("open", args: [-1, "all"])
+    handle("open", args: [-2, "add"])
+    handle("menu", args: [1, "album"])
+    handle("albumMenu", args: [["delete", 1]])
+    expectCall("ui.publish", count: 1)
+    expectCall("ui.menu", count: 0)
+    expectCall("stories.mediaPrepareDelete", count: 0)
+    set(data: [...data, "selecting": false])
+    expect(!element("chip.2").disabled)
+    tap("chip.2")
+    expectCall("ui.publish", args: [["action": "selectAlbum", "id": 2]], count: 1)
+    move("chip.1", to: 2)
+    expectCall("stories.mediaReorderAlbums", args: [1, 2], count: 1)
+}
+
 test "the album being deleted waits in its chip and blocks the album menu" {
     scenario("deleting")
     expect(chipPending(2) == true)

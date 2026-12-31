@@ -161,8 +161,11 @@ final class AIFloatingPanelHostTests: XCTestCase {
         let (panel, host) = try makePanel()
         let chat = NSView(frame: panel.sheets.bounds), incoming = NSView(frame: panel.sheets.bounds), badge = NSView(frame: NSRect(x: 8, y: 8, width: 20, height: 20))
         [chat, incoming, badge].forEach { panel.sheets.addSubview($0) }
-        let pages = [NSView(), NSView()]
-        let modals = try pages.map { try XCTUnwrap(LoomModalView.present($0, size: NSSize(width: 200, height: 100), in: panel.sheets, animated: false)) }
+        let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: true)
+        window.contentView = host
+        let pages = try (0 ..< 2).map { _ in LoomScreenModal(try LoomScreenController(.source("Rect()"), environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }), size: NSSize(width: 200, height: 100)) }
+        let modals = pages.map { LoomDocumentModal(content: $0, window: window, animated: false, parentView: panel.sheets) }
+        modals.forEach { $0.show() }
         defer { modals.forEach { $0.close() } }
         for size in [NSSize(width: 520, height: 640), NSSize(width: 340, height: 420)] {
             panel.frame.size = size
@@ -170,15 +173,14 @@ final class AIFloatingPanelHostTests: XCTestCase {
             let bounds = NSRect(origin: .zero, size: size)
             for view in [chat, incoming] { XCTAssertEqual(view.frame, bounds) }
             XCTAssertEqual(badge.frame.size, NSSize(width: 20, height: 20))
-            for page in pages {
-                page.window?.layoutIfNeeded()
+            window.layoutIfNeeded()
+            for page in pages.map(\.view) {
                 let shown = page.convert(page.bounds, to: panel.sheets)
                 XCTAssertEqual(shown.midX, bounds.midX, accuracy: 1)
                 XCTAssertEqual(shown.midY, bounds.midY, accuracy: 1)
             }
             let hit = try XCTUnwrap(host.hitTest(NSPoint(x: panel.frame.midX, y: panel.frame.midY)))
-            XCTAssertTrue(hit.isDescendant(of: pages[1]) || pages[1].isDescendant(of: hit))
-            XCTAssertFalse(hit.isDescendant(of: pages[0]))
+            XCTAssertTrue(hit.isDescendant(of: modals[1].rootView.view))
         }
     }
 

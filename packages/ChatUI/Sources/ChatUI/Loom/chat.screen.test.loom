@@ -496,6 +496,19 @@ test "toast text wraps inside a narrow chat" {
     expect(toastPanel(["id": 1, "text": "Copied"], ["w": 700, "top": 62, "overflow": 0]).h == 36)
 }
 
+test "a full bot answer is shown to its last word in a narrow chat" {
+    handle("chrome", args: [["w": 380, "h": 640, "windowHeight": 640, "shadowX": 0, "shadowWidth": 380, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], [:], nil])
+    handle("toast", args: ["Your order 4815 is ready. Pick it up at the north entrance of the Lab Building, 1 Sample Street, before 18:00 today. Bring your ID and the code 20 47 16: without the code we can't hand the order over."])
+    expect(count(toast.text) > 190 && count(toast.text) <= 200)
+    expect(element("toast.text").frame.height == overlayText(toast.text, 13, "regular", "text", 0, 320).th)
+    expect(element("toast").frame.height == element("toast.text").frame.height + 16 && element("toast").frame.width <= 356)
+}
+
+test "the widest bot answer fits and one made of line breaks stays bounded" {
+    expect(toastPanel(["id": 1, "text": padStart("", 200, "W")], ["w": 380, "top": 62, "overflow": 0]).text.th == overlayText(padStart("", 200, "W"), 13, "regular", "text", 0, 320).th)
+    expect(toastPanel(["id": 1, "text": join(range(100), "\n")], ["w": 380, "top": 62, "overflow": 0]).h < 230)
+}
+
 test "bold marks of a translation are neither shown nor measured in the stars notice" {
     scenario("stars-german")
     expect(element("star.info").text == "Du hast mit 2 Sternen reagiert.")
@@ -969,6 +982,20 @@ test "the subject's presence, kind and members name the default status" {
     expect(headerTitlePlan(["mode": "history", "connection": "", "subject": ["kind": "channel", "title": "Chat", "broadcast": false, "members": 10, "online": 3]]).status == "10 members, 3 online")
     expect(headerTitlePlan(["mode": "history", "connection": "", "subject": ["kind": "channel", "title": "Chat", "broadcast": false, "members": 10, "online": 1]]).status == "10 members")
     expect(headerTitlePlan(["mode": "topic", "connection": "", "name": "Topic", "peer": "Forum", "replies": 4, "subject": ["kind": "channel", "title": "Forum", "broadcast": false, "members": 10]]) == ["title": "Topic", "status": "4 Messages", "plain": false, "ink": "secondary"])
+}
+
+test "connection changes replace the group status in its own line" {
+    set(width: 380, doc: ["on": true, "height": 62, "pill": ["shown": true, "x": 12, "y": 12, "w": 258, "h": 40]],
+        title: ["title": "Group", "baseX": 44, "avatar": 32, "layoutScale": 2, "lock": "", "statusColor": "secondary", "status": "42 members"])
+    expect(element("title|status").text == "42 members")
+    set(title: [...title, "status": headerTitlePlan(["mode": "history", "connection": "connecting", "subject": ["kind": "group", "members": 42]]).status])
+    expect(element("title|status").text == "connecting")
+    advance(50)
+    set(title: [...title, "status": headerTitlePlan(["mode": "history", "connection": "updating", "subject": ["kind": "group", "members": 42]]).status])
+    expect(element("title|status").text == "updating")
+    advance(50)
+    set(title: [...title, "status": headerTitlePlan(["mode": "history", "connection": "", "subject": ["kind": "group", "members": 42]]).status])
+    expect(element("title|status").text == "42 members" && !element("title|activities").exists)
 }
 
 test "working dots start, cycle and stop" {
@@ -4470,7 +4497,7 @@ test "empty chat: the greeting sticker and the intro take their taps" {
     set(s: ["w": 600, "h": 400])
     handle("historyEmpty", args: ["profile", ["background": "card",
          "body": ["id": "empty-peer-text", "w": 180, "h": 48, "lines": 3, "spans": ["Welcome"]],
-         "sticker": ["source": "emptyPeerSticker:greeting:sample", "w": 150, "h": 150],
+         "sticker": ["key": "sample", "w": 150, "h": 150],
          "intro": ["shape": ["contours": [["path": "M0 0L200 0L200 29L0 29Z", "x": 0, "y": 0, "w": 200, "h": 29]], "w": 212, "h": 31, "textX": 10, "textY": 2],
              "label": ["id": "empty-peer-intro-text", "w": 192, "h": 27, "spoken": "About this intro", "spans": ["About this intro"]]]], false, 0])
     expect(profilePlacement(emptyPage()).x == 200 && profilePlacement(emptyPage()).y == 86 && profilePlacement(emptyPage()).bodyBottom == 58)
@@ -4479,6 +4506,14 @@ test "empty chat: the greeting sticker and the intro take their taps" {
     expectEvent("emptySticker", count: 1)
     tap("empty-peer-intro")
     expectEvent("emptyPremium", args: ["empty-peer-intro"])
+}
+
+test "empty chat: the greeting follows its registered frame source and motion setting" {
+    expect(emptyGreetingSource([:], false) == "")
+    expect(emptyGreetingSource(["key": "first"], false) == "frames:first:loop:rate=30")
+    expect(emptyGreetingSource(["key": "next"], false) == "frames:next:loop:rate=30")
+    expect(emptyGreetingSource(["key": "next"], true) == "frames:next:still:rate=30")
+    expect(emptyGreetingSource(["key": "next", "still": true], false) == "frames:next:still:rate=30")
 }
 
 test "empty chat: the premium button keeps its frame and asks for the offer" {
@@ -4567,6 +4602,20 @@ test "the first nonempty history shows the scroll button immediately" {
     handle("scroll", args: [0, nil, false, false])
     handle("scroll", args: [300, nil, false, false])
     expect(!scroller.hidden && scroller.duration == 0.2 && scroller.fadesIn)
+}
+
+test "a chat that is still loading has no button to the newest message" {
+    handle("scroll", args: [0, true, true, false, false])
+    handle("historyUpdate", args: [["waiting": true, "loading": true, "messages": false, "inaccessible": false, "animated": false]])
+    handle("scroll", args: [0, nil, false, false, false])
+    expect(scroller.hidden)
+    handle("scroll", args: [300, nil, false, false, false])
+    expect(!scroller.hidden)
+    handle("historyUpdate", args: [["waiting": false, "loading": false, "messages": true, "inaccessible": false, "animated": false]])
+    handle("scroll", args: [50, nil, false, false, false])
+    expect(!scroller.hidden)
+    handle("scroll", args: [50, nil, false, false, true])
+    expect(scroller.hidden)
 }
 
 test "a partial opening batch has not reached the newest message" {

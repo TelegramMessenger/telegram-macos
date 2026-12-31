@@ -18,6 +18,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build
+import mac
 import requirements
 import stamp
 from linked import LinkedSources
@@ -1184,10 +1185,15 @@ class BuildTests(unittest.TestCase):
             if command[0] == "cargo" and not self.built:
                 self.built.append("cargo")
 
+        def build_app(*_, **__):
+            program = self.output / build.PROGRAM("Telegram")
+            self.write(program, "app")
+            program.chmod(0o755)
+
         with patch.dict(os.environ), patch.object(sys, "argv", arguments), contextlib.redirect_stdout(io.StringIO()), \
                 patch.multiple(build, run=cargo_outputs(self.ready.parent, run), call_engine=lambda *_: self.root / "calls", LIBRARY=self.root / "lib",
                                app_information=lambda *_: {"SOURCE": "DEBUG"}, windows_resource=lambda *_: "resource",
-                               build_app=lambda *_, **__: self.write(self.output / build.PROGRAM("Telegram"), "app"),
+                               build_app=build_app,
                                build_webkit=Mock(), copy_plane=Mock(), copy_data=Mock(), files=lambda *_: [],
                                inputs=lambda *_: "same", native_builds=lambda _: []):
             build.main()
@@ -2230,6 +2236,32 @@ class ResourceStagingTests(unittest.TestCase):
                 copy.assert_called_once_with(engine, target)
             self.assertEqual(target.read_bytes(), b"edit")
 
+    def test_windows_only_recopies_changed_resource_files(self):
+        source = self.checkout("checkout", "original") / "Resources/data"
+        flat = source / "PhoneCountries.txt"
+        folder = source / "countries"
+        nested = folder / "flag.png"
+        extra = self.output / folder.name / "custom.png"
+        with patch.multiple(build, SYSTEM="Windows", files=lambda *_: [flat, folder]):
+            build.place_resources(None, None, self.output)
+            extra.write_bytes(b"keep")
+            with patch.object(shutil, "copy2", wraps=shutil.copy2) as copy:
+                build.place_resources(None, None, self.output)
+                copy.assert_not_called()
+                for file in (flat, nested):
+                    target = self.output / file.relative_to(source)
+                    before = file.stat()
+                    file.write_bytes(b"modified")
+                    os.utime(file, ns=(before.st_atime_ns, before.st_mtime_ns))
+                    build.place_resources(None, None, self.output)
+                    copy.assert_called_once_with(file, target)
+                    self.assertEqual(target.read_bytes(), b"modified")
+                    copy.reset_mock()
+                (self.output / folder.name / nested.name).unlink()
+                build.place_resources(None, None, self.output)
+                copy.assert_called_once_with(nested, self.output / folder.name / nested.name)
+            self.assertEqual(extra.read_bytes(), b"keep")
+
     def test_windows_resource_copies_keep_their_existing_behavior(self):
         current = self.checkout("checkout", "source")
         with patch.object(build, "SYSTEM", "Windows"):
@@ -2351,6 +2383,21 @@ WINDOWS_FFMPEG_FILES = (
     *(f"include/lib{name}/{name}.h" for name in ("avformat", "avcodec", "swresample", "avutil")),
     *(f"lib/{name}.lib" for name in ("avformat", "avcodec", "swresample", "avutil", "vpx", "dav1d", "opus", "openh264")),
 )
+
+
+@unittest.skipIf(build.SYSTEM == "Windows", "the app of a Mac has links")
+class MacTests(unittest.TestCase):
+    def test_the_tests_run_beside_the_program_in_its_app(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(mac.subprocess, "check_output", return_value="/xcode/xctest\n"):
+            output = Path(folder)
+            programs = output / "Telegram gpui.app/Contents/MacOS"
+            programs.mkdir(parents=True)
+            bundles = [output / "DeviceNameTests.xctest", output / "TelegramTests.xctest"]
+            for bundle in bundles:
+                bundle.mkdir()
+            commands = mac.tests(output / "Telegram gpui.app", output)
+            self.assertEqual(commands, [(programs / "xctest", bundle) for bundle in bundles])
+            self.assertEqual((programs / "xctest").readlink(), Path("/xcode/xctest"))
 
 
 class CallPreflightTests(unittest.TestCase):
@@ -2639,7 +2686,7 @@ class FfmpegPreflightTests(unittest.TestCase):
     def preflight_probe(self, command, *, capture_output, **options):
         if command[:2] == [self.which("swift"), "build"]:
             self.assertEqual(command[-2:], ["-Xswiftc", "-use-ld=lld"])
-            self.assertEqual(options, {"stdin": subprocess.DEVNULL, "text": True})
+            self.assertEqual(options, {"stdin": subprocess.DEVNULL, "text": True, "timeout": 120})
         else:
             self.assertEqual(command[:2], ["pkg-config", "--exists"])
         return subprocess.CompletedProcess(command, 0, "", "")
@@ -3091,6 +3138,7 @@ class RecordTests(unittest.TestCase):
             source.write_text("one")
             for file in (source, product):
                 product.write_text("made")
+                product.chmod(0o755)
                 build.unchanged.finish(record, build.unchanged.inputs([source.parent], [product.parent]), [product.parent], product)
                 self.assertEqual(build.unchanged.program(record, build.unchanged.inputs([source.parent], [product.parent])), str(product))
                 file.write_text("another")
@@ -3202,7 +3250,7 @@ class UnchangedTests(unittest.TestCase):
         if command[:2] == ("swift", "build"):
             self.builds += 1
             self.during()
-            self.write(self.output / "Telegram", self.source.read_text())
+            self.write(self.output / "Telegram", self.source.read_text()).chmod(0o755)
             for made in ("core-xprojects/ffmpeg/build/libavcodec.a", "packages/Loom/target/release/libloom_gpui.so", "skins/OfficialSkins/default.tgskin"):
                 self.write(self.tree / made)
 
@@ -3219,6 +3267,12 @@ class UnchangedTests(unittest.TestCase):
         date = self.source.stat().st_mtime_ns
         self.source.write_text(self.source.read_text()[::-1])
         os.utime(self.source, ns=(date, date))
+
+    def test_window_build_ignores_standalone_package_mode(self):
+        with patch.dict(os.environ, TELEGRAM_RUST_STANDALONE="1"):
+            self.during = lambda: self.assertIsNone(os.environ.get("TELEGRAM_RUST_STANDALONE"))
+            self.source.write_text("changed")
+            self.check_builds_once()
 
     def test_packing_the_first_skin_does_not_make_the_next_build_stale(self):
         skins = self.tree / "skins/OfficialSkins"

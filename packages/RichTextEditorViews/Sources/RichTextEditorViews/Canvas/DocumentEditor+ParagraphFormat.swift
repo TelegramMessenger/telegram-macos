@@ -51,7 +51,7 @@ extension DocumentEditor {
         state.style = shared(paragraphs.map { $0.style })
         state.list = lists.isEmpty ? ParagraphListSelection.none : shared(lists) ?? .mixed
         state.alignment = shared(paragraphs.map { $0.paragraphAttributes.alignment }) ?? nil
-        state.blockQuoteDepth = blockQuoteDepth(at: head)
+        state.blockQuoteDepth = enclosingBlockQuote(at: head)?.depth ?? 0
         state.isPullQuote = resolveBox(at: selFrom)?.box is PullQuoteBox
         return state
     }
@@ -152,45 +152,33 @@ extension DocumentEditor {
         guard !isInsideTable(lo), !isInsideTable(hi) else { return }
         let stack = (sameOwningStack(lo, hi) ? activeStack(at: lo)?.stack : nil) ?? root
         guard let range = selectedBoxRange(in: stack.boxes) else { return }
+        guard !stack.boxes[range].contains(where: { $0 is CaptionedMediaBlock }) else { return }
         let model = BlockQuote(id: .generate(), children: stack.boxes[range].map { $0.currentBlock() }, collapsed: false)
         let quote = BlockQuoteBox(blockQuote: model, mapper: mapper, width: effectiveWidth)
         editing { replaceBoxes(range, in: stack, with: [quote]) }
     }
 
-    func enclosingBlockQuote(at pos: Int) -> (box: BlockQuoteBox, parentStack: BlockStack, index: Int)? {
-        var result: (BlockQuoteBox, BlockStack, Int)?
-        forEachEnclosingQuote(at: pos) { result = ($0, $1, $2) }
+    func enclosingBlockQuote(at position: Int) -> (box: BlockQuoteBox, parentStack: BlockStack, index: Int, depth: Int)? {
+        var result: (BlockQuoteBox, BlockStack, Int, Int)?
+        func walk(_ stack: BlockStack, depth: Int) {
+            guard let index = stack.lastNodeIndex(startingAtOrBefore: position) else { return }
+            let box = stack.boxes[index]
+            guard position > box.nodeStart, position < box.nodeStart + box.nodeSize else { return }
+            if let quote = box as? BlockQuoteBox {
+                result = (quote, stack, index, depth + 1)
+                walk(quote.children, depth: depth + 1)
+            } else if let table = box as? TableBlockBox {
+                for cell in table.cells.joined() { walk(cell, depth: depth) }
+            }
+        }
+        walk(root, depth: 0)
         return result
     }
 
-    private func forEachEnclosingQuote(at position: Int, _ visit: (BlockQuoteBox, BlockStack, Int) -> Void) {
-        func walk(_ stack: BlockStack, indices: Range<Int>) {
-            for index in indices {
-                let box = stack.boxes[index]
-                if let quote = box as? BlockQuoteBox, position > box.nodeStart, position < box.nodeStart + box.nodeSize {
-                    visit(quote, stack, index)
-                    walk(quote.children, indices: quote.children.boxes.indices)
-                } else if let table = box as? TableBlockBox, position > box.nodeStart, position < box.nodeStart + box.nodeSize {
-                    for row in table.cells {
-                        for cell in row { walk(cell, indices: cell.boxes.indices) }
-                    }
-                }
-            }
-        }
-        guard let index = root.lastNodeIndex(startingAtOrBefore: position) else { return }
-        walk(root, indices: index..<(index + 1))
-    }
-
     func unwrapBlockQuoteLevel() {
-        guard let (bqBox, parentStack, index) = enclosingBlockQuote(at: min(anchor, head)), case .blockQuote(let model) = bqBox.currentBlock() else { return }
+        guard let (bqBox, parentStack, index, _) = enclosingBlockQuote(at: selFrom), case .blockQuote(let model) = bqBox.currentBlock() else { return }
         let childBoxes = model.children.compactMap { makeBox(for: $0, mapper: mapper, width: effectiveWidth) }
         editing { replaceBoxes(index...index, in: parentStack, with: childBoxes) }
-    }
-
-    func blockQuoteDepth(at pos: Int) -> Int {
-        var depth = 0
-        forEachEnclosingQuote(at: pos) { _, _, _ in depth += 1 }
-        return depth
     }
 
     public func makePullQuote() {

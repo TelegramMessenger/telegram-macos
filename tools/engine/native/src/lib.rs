@@ -21,5 +21,3 @@ mod qr;
 #[cfg(target_os = "linux")]
 mod retime;
 mod sound;
-#[cfg(windows)]
-mod windows_microphone;

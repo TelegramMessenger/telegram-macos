@@ -1,6 +1,6 @@
 import InputDataUI
 import LockdownMode
-import LoomCore
+import LoomApp
 import PlatformServices
 import TelegramCore
 

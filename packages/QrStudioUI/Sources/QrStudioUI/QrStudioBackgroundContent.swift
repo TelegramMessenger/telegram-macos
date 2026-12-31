@@ -1,29 +1,38 @@
+import Dispatch
+import Foundation
 import ImageDecodeXPC
 import InputDataUI
-import LoomCore
+import LoomApp; import LoomCore
 import LoomUI
 import TelegramTheme
 import TelegramCore
-import PlatformServices; import FoundationUtils
+import PlatformServices; import Colors; import FoundationUtils
+
+enum QrStudioClock {
+    private static let epoch = ProcessInfo.processInfo.systemUptime
+    static var now: Double { ProcessInfo.processInfo.systemUptime - self.epoch }
+    static var uptime: Double { Double(DispatchTime.now().uptimeNanoseconds) / 1_000_000_000 }
+}
 
 protocol QrStudioBackgroundContent: AnyObject {
     var layer: SimpleLayer { get }
     var wantsFullFrameRate: Bool { get }
 
     func update(size: CGSize, revealCenter: CGPoint)
-    func tick(time: Double, pan: QrStudioPan, drift: QrStudioDrift, tilt: SIMD2<Double>)
+    func tick(time: Double, page: QrStudioPage)
     func beginReveal(at time: Double)
     func setVisible(_ isVisible: Bool)
 }
 
 extension QrStudioBackgroundContent {
-    func tick(time: Double, pan: QrStudioPan, drift: QrStudioDrift, tilt: SIMD2<Double>) {}
+    func tick(time: Double, page: QrStudioPage) {}
     func beginReveal(at time: Double) {}
     func setVisible(_ isVisible: Bool) {}
 }
 
 extension QrStudioColor {
     var cgColor: LoomColor { LoomColor.loomSRGB(red: self.r, green: self.g, blue: self.b, alpha: 1.0) }
+    var platformColor: PlatformColor { PlatformColor(red: self.r, green: self.g, blue: self.b, alpha: 1.0) }
 }
 
 let qrStudioSRGB: LoomColorSpace = LoomRasterSpace.sRGB

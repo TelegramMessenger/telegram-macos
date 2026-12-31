@@ -1,16 +1,11 @@
-import FeatureNavigation
 import ChatHistoryModel
-import Foundation
 import InputDataUI
 import LoomCore
 import LoomUI
-import PeerMediaPaging
 import SwiftSignalKit
-import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
 import TelegramTheme
-import TelegramUtils
 
 final class SavedMessagesHistory {
     static func voteRestriction(poll: TelegramMediaPoll, chatPeer: EngineRawPeer?) -> Value {
@@ -70,7 +65,7 @@ final class SavedMessagesHistory {
     private func updateWallpaper(_ driver: PeerMediaChatRowsDriver) {
         guard !driver.isEmbeddedInProfile, let view = driver.historyView else { return }
         guard peerWallpaper != nil else {
-            if appliedWallpaper != nil, let screen = LoomScreenController.owner(of: view) {
+            if appliedWallpaper != nil, let screen = driver.screen {
                 var theme = view.theme
                 theme.wallpaper = screen.environment.context.theme.wallpaper
                 theme.wallpaperProvider = screen.environment.context.theme.wallpaperProvider
@@ -83,7 +78,7 @@ final class SavedMessagesHistory {
         guard appliedWallpaper != background || view.theme.wallpaperProvider != nil else { return }
         var theme = view.theme
         theme.wallpaper = LoomWallpaperMode(background)
-        theme.wallpaperPhase = LoomScreenController.owner(of: view)?.environment.context.theme.wallpaperProvider?().phase ?? theme.wallpaperPhase
+        theme.wallpaperPhase = driver.screen?.environment.context.theme.wallpaperProvider?().phase ?? theme.wallpaperPhase
         theme.wallpaperProvider = nil
         appliedWallpaper = background
         view.theme = theme

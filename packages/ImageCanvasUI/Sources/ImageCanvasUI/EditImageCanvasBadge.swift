@@ -1,23 +1,14 @@
 import Foundation
-import LoomCore
-import LoomUI
+import LoomApp; import LoomCore
 import SwiftSignalKit
 import TelegramTheme
 
-enum EditImageCanvasBadgeStyle: Codable {
+enum EditImageCanvasBadgeStyle: Codable, CaseIterable {
     case white
     case black
     case transparent
     case custom
 
-    func next(customColor: EditImageCanvasColor?) -> Self {
-        switch self {
-        case .white: return .black
-        case .black: return .transparent
-        case .transparent: return customColor == nil ? .white : .custom
-        case .custom: return .white
-        }
-    }
 }
 
 protocol EditImageCanvasBadgeAppearance {
@@ -34,24 +25,14 @@ extension EditImageCanvasBadgeAppearance {
         }
     }
 
-    mutating func cycleStyle() {
-        style = style.next(customColor: customColor)
-    }
 }
 
 final class EditImageCanvasBadgePlan {
-    private struct Artwork {
-        let ink: LoomContextInk
-        let state: [String: Value]
-        let icon: LoomPixelImage?
-    }
-
-    private static let recent = Atomic(value: [(key: [Value], plan: EditImageCanvasBadgePlan)]())
+    private static let recent = Atomic<[(key: [Value], plan: EditImageCanvasBadgePlan)]>(value: [])
     let size: CGSize
     let radius: CGFloat
     let unit: CGFloat
     private let plan: LoomRecord
-    private let artwork = Atomic<Artwork?>(value: nil)
 
     private static var document: Document {
         guard let document = LoomArtwork.document("imagecanvas.badge", bundle: .module) else { preconditionFailure("Missing badge document") }
@@ -62,7 +43,7 @@ final class EditImageCanvasBadgePlan {
         let inputs = arguments + (referenceSize.map { [Value.list([.double($0.width), .double($0.height)])] } ?? [])
         let key = [.string(handler)] + inputs
         if let known = recent.with({ $0.first(where: { $0.key == key })?.plan }) { return known }
-        let runtime = LoomRule(document: document, libraries: .standard, trust: .app)
+        let runtime = Rules(document: document, libraries: .standard, trust: .app)
         guard case let .record(record)? = runtime.run(handler, inputs, reading: "plan") else { preconditionFailure("Missing badge plan") }
         let plan = EditImageCanvasBadgePlan(record)
         _ = recent.modify { Array($0.suffix(15)) + [(key, plan)] }
@@ -83,10 +64,6 @@ final class EditImageCanvasBadgePlan {
         let state: [String: Value] = ["plan": .record(plan), "style": .string(String(describing: appearance.style)), "image": .string(icon == nil ? "" : "icon"),
             "ink": .string("#" + appearance.color.hexString), "alpha": .double(appearance.color.alpha), "lightness": .double(appearance.color.lightness),
             "box": [.double(box.width), .double(box.height)]]
-        if let known = artwork.with({ $0 }), known.state == state, known.icon === icon { return known.ink.renderedImage(scale: scale, colorSpace: colorSpace) }
-        let ink = LoomContextInk(document: Self.document, trust: .app)
-        ink.prepare(state: state, size: box, theme: .light, images: icon.map { ["icon": $0] } ?? [:])
-        _ = artwork.swap(Artwork(ink: ink, state: state, icon: icon))
-        return ink.renderedImage(scale: scale, colorSpace: colorSpace)
+        return LoomArtwork.drawing("imagecanvas.badge", bundle: .module, state: state, size: box, images: icon.map { ["icon": $0] } ?? [:], scale: scale, space: colorSpace)
     }
 }

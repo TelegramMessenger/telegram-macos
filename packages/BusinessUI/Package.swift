@@ -27,7 +27,7 @@ let package = Package(
                 .product(name: "InputDataUI", package: "InputDataUI", condition: nil),
                 .product(name: "ChatModeTypes", package: "ChatModeTypes", condition: nil),
                 .product(name: "InputView", package: "InputView"), .product(name: "HiddenChats", package: "HiddenChats"), .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
-                .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
             ],
             path: "Sources/BusinessUI",
             exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
@@ -40,7 +40,7 @@ let package = Package(
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "InputView", package: "InputView"),
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
             ]),
     ]

@@ -5,6 +5,7 @@ let navSize = 64
 let panelPressScale = 1.03
 let settle = 0.2
 let toastTimeout = 3
+let toastLines = 12
 let noticeTimeout = 5
 
 func region(r) = [r.x, r.y, r.w, r.h]
@@ -22,7 +23,7 @@ func placed(panel, w, h, area, gap) =
 
 func toastPanel(t, area) {
     let width = max(80, area.w - 24)
-    let copy = [...overlayText(t.text, 13, "regular", "toastText", 3, max(40, width - 36)), "center": true]
+    let copy = [...overlayText(t.text, 13, "regular", "toastText", toastLines, max(40, width - 36)), "center": true]
     return placed(["id": t.id, "text": copy], min(width, copy.tw + 36), max(36, copy.th + 16), area, 8)
 }
 
@@ -152,12 +153,12 @@ component ScreenToast(t, motion) {
 
 component StarNotice(s, motion) {
     ScreenOverlayPanel(width: s.w, height: s.h) {
-        Media("lottie:star_currency_new").frame(width: 30, height: 30).margin(leading: 10, top: 7)
+        Media("frames:app.star_currency_new:loop").frame(width: 30, height: 30).margin(leading: 10, top: 7)
         ScreenText(r: s.title, x: 50, y: 5, id: "star.title")
         ScreenText(r: s.info, x: 50, y: s.h - s.info.th - 5, id: "star.info")
         ScreenText(r: s.undo, x: s.w - 45 - s.undo.tw, y: centeredOffset(s.h, s.undo.th), id: "star.undo")
         for c in [s.countdown] key c {
-            TintedMedia(name: "lottie:countdown5s:once", ink: s.accent).frame(width: 30, height: 30).margin(leading: s.w - 40, top: 7)
+            TintedMedia(name: "frames:app.countdown5s:once:tint", ink: s.accent).frame(width: 30, height: 30).margin(leading: s.w - 40, top: 7)
         }
     }
         .pressScale(panelPressScale)
@@ -176,7 +177,7 @@ component VideoNotice(v, motion) {
         if v.published {
             RoundedPicture(name: "media:videoThumb", radius: 4).frame(width: 30, height: 30).margin(leading: 10, top: round((v.h - 30) / 2))
         } else {
-            TintedMedia(name: "lottie:improving_video:tint", ink: "#FFFFFFFF").frame(width: 30, height: 30).margin(leading: 10, top: round((v.h - 30) / 2))
+            TintedMedia(name: "frames:app.improving_video:loop:tint", ink: "#FFFFFFFF").frame(width: 30, height: 30).margin(leading: 10, top: round((v.h - 30) / 2))
         }
         ScreenText(r: v.title, x: 50, y: v.info == nil ? centeredOffset(v.h, v.title.th) : 7, id: "video.title")
         if v.info != nil {

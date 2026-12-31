@@ -28,13 +28,6 @@ test "release after a ten point drag forwards to recognized text or consumes the
     expect(releasedDrag(0, 10, false) == "consume")
 }
 
-test "caption proximity uses its center and corners and respects page transitions" {
-    expect(captionHover(400, 199, 0, 0, 800, 100, false) == 1)
-    expect(captionHover(400, 200, 0, 0, 800, 100, false) == 0)
-    expect(captionHover(-75, -75, 0, 0, 800, 100, true) == nil)
-    expect(captionHover(-200, 0, 0, 0, 800, 220, false) == 1)
-}
-
 test "fit and focus keep the original rounding with asymmetric pager insets" {
     handle("pagerLayout", args: [
         ["x": 11, "y": 17, "w": 900, "h": 600],
@@ -61,23 +54,12 @@ test "pager chrome places photo badges and captions above controls" {
     expect(galleryOverlayPositions(160.5, nil) == ["badge": 170.5, "photoCaption": 170.5, "messageCaption": 100, "sponsored": 30])
     expect(galleryOverlayPositions(nil, 30) == ["badge": 100, "photoCaption": 140, "messageCaption": 100, "sponsored": 30])
     expect(galleryOverlayPositions(nil, nil) == ["badge": 100, "photoCaption": 100, "messageCaption": 100, "sponsored": 30])
-    handle("pagerOverlays", args: [901, 160.5, ["w": 120, "h": 30], ["w": 600, "h": 50], true, nil, 0])
-    expect(decision.badge == [391, 170.5, 120, 30])
-    expect(decision.caption == [151, 210.5, 600, 50])
-    expect(decision.sponsored == nil)
-    handle("pagerOverlays", args: [320, nil, nil, ["w": 301, "h": 80], false, ["w": 220, "h": 40], 1])
-    expect(decision.badge == nil && decision.caption == [10, 100, 301, 80])
-    expect(decision.sponsored == [50, 30, 220, 40])
-    handle("pagerOverlays", args: [901, 150, nil, ["w": 600, "h": 50], false, nil, 4])
-    expect(decision.caption == [151, 160, 600, 50])
     handle("pagerProgress", args: [901, 601])
     expect(decision.progress == [431, 281, 40, 40])
     handle("pagerCaptionWidth", args: [320, 640])
     expect(decision == 440)
     handle("pagerCaptionWidth", args: [1920, 1200])
     expect(decision == 600)
-    handle("pagerLiveBadge", args: [["x": 29, "y": 95, "w": 863, "h": 485], 30])
-    expect(decision == ["x": 45, "y": 540])
 }
 
 test "sponsored text uses the compact, capped, and picture-in-picture card widths" {
@@ -100,4 +82,38 @@ test "GIF playback stays centered across quarter turns and resizes" {
     expect(decision == ["x": -71, "y": 70, "w": 320, "h": 179.5])
     handle("gifPlayerFrame", args: [["w": 179.5, "h": 320], false])
     expect(decision == ["x": 0, "y": 0, "w": 179.5, "h": 320])
+}
+
+test "deleting the last profile photo selects the new last photo" {
+    handle("thumbnails", args: [[["kind": "photo"], ["kind": "photo"]], 2])
+    expect(state("decision") == ["index": 1, "start": 0, "end": 2])
+    expect(thumbnailSelection([["kind": "photo"]], 1) == ["index": 0, "start": 0, "end": 0])
+    expect(thumbnailSelection([["kind": "media"]], 1) == ["index": 1, "start": 0, "end": 0])
+    expect(thumbnailSelection([], -1) == ["index": -1, "start": 0, "end": 0])
+}
+
+test "instant pages show their whole strip and other entries require a valid selection" {
+    expect(thumbnailSelection([["kind": "photo"], ["kind": "instantMedia"], ["kind": "media"]], -1) == ["index": -1, "start": 0, "end": 3])
+    expect(thumbnailSelection([["kind": "photo"], ["kind": "media"]], 0) == ["index": 0, "start": 0, "end": 2])
+    expect(thumbnailSelection([["kind": "photo"], ["kind": "media"]], -1) == ["index": -1, "start": 0, "end": 0])
+    expect(thumbnailSelection([["kind": "message"], ["kind": "photo"]], 0) == ["index": 0, "start": 0, "end": 0])
+}
+
+test "albums stop at the first different group on either side" {
+    handle("thumbnails", args: [[["kind": "message", "group": 7], ["kind": "message", "group": 3],
+        ["kind": "media", "group": 7], ["kind": "message", "group": 7],
+        ["kind": "message", "group": 7], ["kind": "message", "group": 3], ["kind": "message", "group": 7]], 3])
+    expect(state("decision") == ["index": 3, "start": 2, "end": 5])
+    expect(thumbnailSelection([["kind": "message", "group": 7], ["kind": "message", "group": 3]], 0) == ["index": 0, "start": 0, "end": 0])
+}
+
+test "rich text fragments require the same message id and peer" {
+    handle("thumbnails", args: [[["kind": "message", "rich": true, "peer": 4294967338, "messageId": 9],
+        ["kind": "media", "rich": true, "peer": 4294967338, "messageId": 9],
+        ["kind": "message", "rich": true, "peer": 8589934634, "messageId": 9],
+        ["kind": "message", "rich": true, "peer": 4294967338, "messageId": 9]], 0])
+    expect(state("decision") == ["index": 0, "start": 0, "end": 2])
+    expect(thumbnailSelection([["kind": "message", "rich": true, "peer": 1, "messageId": 9, "group": 7],
+        ["kind": "message", "rich": false, "peer": 1, "messageId": 9, "group": 7],
+        ["kind": "message", "rich": true, "peer": 1, "messageId": 8, "group": 7]], 0) == ["index": 0, "start": 0, "end": 0])
 }

@@ -1,6 +1,6 @@
 import ColorPalette
 import ImageDecodeXPC
-import LoomCore
+import LoomApp
 import LoomUI
 import PlatformServices; import Colors
 import SwiftSignalKit

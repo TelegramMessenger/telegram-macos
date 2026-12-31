@@ -250,10 +250,12 @@ on openAcquired(id) {
 }
 
 
+func auctionGift(d) = (d.giftKey ?? "") == "" ? (d.sticker ?? "auctionBidGift") : "frames:" + d.giftKey + (d.still || env.reduceMotion ? ":still" : ":loop")
+
 component Stat(icon, value, label) {
     Surface(role: .page, shape: .button) {
         VStack(spacing: 0) {
-            AuctionMetric(icon: icon, value: value).frame(height: 19).fillWidth().margin(top: 8)
+            AuctionMetric(icon: icon, value: value, gift: icon == "gift" ? auctionGift(data) : "").frame(height: 19).fillWidth().margin(top: 8)
             Spacer()
             Label(text: label, role: .small).padding(bottom: 8)
         }.fillWidth().frame(height: 50)
@@ -322,7 +324,7 @@ component AuctionContent() {
         StarsAmountBubble(width: badgeWidth, tail: tail, tint: tier, inset: badge.inset ?? 0, badgeId: "bidBadgeArt") {
             if count(badge.spans ?? []) > 0 {
                 ZStack(alignment: .topLeading) {
-                    TintedMedia(name: "lottie:star_currency_new:still:tint", ink: "white").frame(width: 30, height: 30)
+                    TintedMedia(name: "frames:app.star_currency_new:still:tint", ink: "white").frame(width: 30, height: 30)
                         .margin(leading: badge.inset, top: badge.starTop)
                     MeasuredText(spans: badge.spans).frame(width: badge.textWidth, height: badge.textHeight)
                         .margin(leading: badge.inset + 32, top: badge.textTop)
@@ -353,7 +355,7 @@ component AuctionContent() {
         }
     }.fillWidth().frame(height: 165).id("bidControls")
     if data.acquired > 0 {
-        AuctionAcquiredLink(title: l10n("Star.Auction.ItemsBought_other", data.acquired), pending: sweeping("acquired")).busy(opening == "acquired")
+        AuctionAcquiredLink(title: l10n("Star.Auction.ItemsBought_other", data.acquired), pending: sweeping("acquired"), gift: auctionGift(data)).busy(opening == "acquired")
             .id("acquired").onTap { emit("openAcquired", "acquired") }.onLink { emit("openAcquired", "acquired") }
     } else {
         Spacer().frame(height: myRow() == nil && count(rankedBidders) == 0 ? 10 : 20)

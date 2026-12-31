@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 @_spi(LoomTools) import LoomUI
 import PlatformServices; import TelegramRust

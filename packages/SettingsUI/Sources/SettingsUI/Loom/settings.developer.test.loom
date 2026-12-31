@@ -62,3 +62,7 @@ test "Fresh Login that could not save the login can be tried again" {
     handle("toggle", args: ["freshLogin"])
     expectCall("developer.freshLogin", count: 2)
 }
+
+test "the switch of a developer setting has an id to carry its name" {
+    expect(element("logs.switch").exists && element("showPeerId.switch").exists)
+}

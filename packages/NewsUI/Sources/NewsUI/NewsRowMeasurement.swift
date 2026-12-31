@@ -1,6 +1,6 @@
 import Foundation
 import InputDataUI
-import LoomCore
+import LoomApp
 
 enum NewsRowMeasurement {
     private static let compact = LoomShapeBuilder(["header", "body", "file", "thumbnail", "layout"])

@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 import LoomUI
 import PlatformServices
 import XCTest
@@ -51,10 +51,4 @@ final class FilmLayerTests: XCTestCase {
         settle()
         XCTAssertEqual((film.contents as? LoomPixelImage)?.width, 4)
     }
-
-    #if os(Linux)
-    func testTheLinuxAppShowsThePreviewsOfItsScreensAndWindowsInThisView() {
-        XCTAssertTrue(StartServices.options().shareSurface()?.frames is FilmLayer)
-    }
-    #endif
 }

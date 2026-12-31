@@ -81,3 +81,11 @@ test "the comment counter counts internal spaces and UTF-16 units" {
     expectCall("ui.shake", args: ["comment"], count: 1)
     expectCall("calls.rate", count: 0)
 }
+
+test "each reason switch can toggle its own row" {
+    expect(element("echo.switch").exists && element("dropped.switch").exists)
+    tap("echo.switch")
+    expect(hasDraft())
+    tap("echo")
+    expect(!hasDraft())
+}

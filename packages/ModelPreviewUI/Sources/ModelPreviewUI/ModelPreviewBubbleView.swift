@@ -1,7 +1,7 @@
 import Foundation
 import FoundationUtils
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomUI
 import ModelPreviewCore
 import PlatformServices

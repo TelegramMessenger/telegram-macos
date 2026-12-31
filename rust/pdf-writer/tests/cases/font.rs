@@ -2,6 +2,7 @@
 pub struct TestFont {
     pub characters: String,
     pub name: &'static str,
+    pub style: &'static str,
     pub advance: u16,
     pub descent: i16,
     pub embedding: u16,
@@ -22,6 +23,7 @@ impl TestFont {
         Self {
             characters: characters.to_owned(),
             name: "Test",
+            style: "",
             advance: 500,
             descent: -200,
             embedding: 0,
@@ -66,14 +68,14 @@ impl TestFont {
             &groups,
         ]
         .concat();
-        let family: Vec<u8> = self.name.encode_utf16().flat_map(u16::to_be_bytes).collect();
-        let names = [
-            words(&[0, 2, 30]),
-            words(&[3, 1, 0x409, 1, family.len(), 0]),
-            words(&[3, 1, 0x409, 6, family.len(), 0]),
-            family,
-        ]
-        .concat();
+        let [family, style] =
+            [self.name, self.style].map(|name| name.encode_utf16().flat_map(u16::to_be_bytes).collect::<Vec<u8>>());
+        let mut records = vec![[3, 1, 0x409, 1, family.len(), 0], [3, 1, 0x409, 6, family.len(), 0]];
+        if !style.is_empty() {
+            records.push([3, 1, 0x409, 2, style.len(), family.len()]);
+        }
+        let start = words(&[0, records.len(), 6 + records.len() * 12]);
+        let names = [start, words(records.as_flattened()), family, style].concat();
         let widths = (0..count).flat_map(|glyph| words(&[usize::from(self.advance) + glyph % 5 * 37, 0])).collect();
         let mut tables = vec![
             (b"OS/2", metrics),

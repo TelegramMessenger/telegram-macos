@@ -1,5 +1,5 @@
 import InputDataUI
-import LoomCore
+import LoomApp
 import Foundation
 import LoomUI
 import TelegramCore
@@ -77,14 +77,14 @@ final class ChatListPluginBadges {
     }
 
     func update(in body: ChatListLoomBody, context: any AccountContextProtocol) {
-        guard let view = body.screen.loomView else { return }
+        guard let view = body.screen.platformView else { return }
         update(in: view) { key in
             guard case let .chat(item, _, _, _, _, _, _, _, _, _, _, _)? = body.entries[key]?.entry else { return nil }
             return ChatListPluginHooks.badge?(context, item.renderedPeer.peerId)
         }
     }
 
-    func update(in view: LoomView, badge: (String) -> LoomView?) {
+    func update(in view: any LoomPageView, badge: (String) -> LoomView?) {
         var visible = Set<String>()
         for row in view.renderedRows(presentation: true) {
             if visible.count == 22 { break }

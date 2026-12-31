@@ -1,9 +1,8 @@
 import ChatModeTypes
 import Foundation
-import InlineStickerLayer
 import HiddenChats
 import InputDataUI
-import LoomCore
+import LoomApp; import LoomCore
 import LoomTelegram
 import LoomTelegramAPI
 import LoomUI
@@ -18,9 +17,6 @@ private final class PeerMediaGiftsChipImages {
     private weak var context: (any AccountContextProtocol)?
     private var files: [Int32: TelegramMediaFile] = [:]
 
-    static let collectionPrefix = "giftColl."
-    static let addPrefix = "giftCollAdd."
-
     init(context: any AccountContextProtocol) {
         self.context = context
     }
@@ -32,39 +28,19 @@ private final class PeerMediaGiftsChipImages {
     }
 
     func source(fallback: LoomImageSource?) -> LoomImageSource {
-        let names: LoomChainedImageSource.Names = .matching {
-            $0.hasPrefix("emoji:" + Self.collectionPrefix) || $0.hasPrefix("emoji:" + Self.addPrefix)
-        }
-        return LoomChainedImageSource(names, fallback: fallback, forwardsInlineMedia: false) { [self] name, size, _, _, update in
-            loadChip(name, size: size, update: update)
-        }
-    }
-
-    private func loadChip(_ name: String, size: CGSize, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        if name.hasPrefix("emoji:" + Self.collectionPrefix) {
-            guard let context, let id = Int32(name.dropFirst(("emoji:" + Self.collectionPrefix).count)), let file = files[id] else {
+        let prefix = "emoji:giftColl."
+        return LoomChainedImageSource(.prefix(prefix), fallback: fallback, forwardsInlineMedia: false) { [self] name, size, scale, _, update in
+            guard let context, let id = Int32(name.dropFirst(prefix.count)), let file = files[id],
+                  let frame = EmojiFrames.register(file: file, context: context),
+                  let request = EmojiFrames.firstFrame(key: frame.key, size: size, scale: scale, completion: { update($0, false) }) else {
                 update(nil, false)
                 return nil
             }
-            let holder: InlineStickerItemLayer
-            holder = InlineStickerItemLayer(account: context.account, file: file, size: size, playPolicy: .framesCount(1), contentDidUpdate: { image in
-                update(image, false)
-            })
-            return playingStickerRequest(holder)
-        }
-        if name.hasPrefix("emoji:" + Self.addPrefix) {
-            guard let context, let tint = GiftCardsLoom.hexColor(name.dropFirst(("emoji:" + Self.addPrefix).count)) else {
-                update(nil, false)
-                return nil
+            return LoomImageRequest {
+                request.cancel()
+                frame.cancel()
             }
-            let file = starsBundleStickerFile("menu_add")
-            let holder: InlineStickerItemLayer
-            holder = InlineStickerItemLayer(account: context.account, inlinePacksContext: nil, tintedEmoji: file, size: size, playPolicy: .framesCount(1), tint: tint, contentDidUpdate: { image in
-                update(image, false)
-            })
-            return playingStickerRequest(holder)
         }
-        return nil
     }
 }
 
@@ -73,8 +49,8 @@ extension GiftAlbumAssets {
         guard let context = arguments.context, let peerId = arguments.peer("peerId") else { return nil }
         self.init(context: context, peerId: peerId, profile: arguments.native("profile"), embedded: arguments.state["embedded"] == true)
     }
-    public func bind(_ screen: inout LoomScreenConfiguration) { (screen.layers, screen.images) = (giftCards.layers, giftCards.images) }
-    public func attach(_ screen: LoomScreenController) { screen.isEmbeddedPage = true }
+    public func bind(_ screen: inout LoomScreenConfiguration) { screen.images = giftCards.images }
+    public func attach(_ screen: LoomScreenController) { (screen.isEmbeddedPage, self.screen) = (true, screen) }
 }
 
 public final class GiftAlbumAssets: LoomBoundLibrary, LoomPageBackend {
@@ -87,7 +63,7 @@ public final class GiftAlbumAssets: LoomBoundLibrary, LoomPageBackend {
     private let chipImages: PeerMediaGiftsChipImages
     let giftCards: GiftCardsLoom
     private weak var presentedGiftModal: ModalPresentable?
-    weak var view: LoomView?
+    private weak var screen: LoomScreenController?
     private var surface: LoomColor?
     private var label: LoomColor?
     private var menu: Value = .null
@@ -116,7 +92,7 @@ public final class GiftAlbumAssets: LoomBoundLibrary, LoomPageBackend {
 
     public func menuItems() -> [ContextMenuItem] {
         LoomMenuHost.items("stars.peer_gifts.menu", bundle: .module, data: menu) { [weak self] item in
-            _ = self?.view?.handle("inventoryMenu", [item])
+            _ = self?.screen?.handle("inventoryMenu", [item])
         }
     }
 
@@ -129,14 +105,12 @@ public final class GiftAlbumAssets: LoomBoundLibrary, LoomPageBackend {
         return ["linkPrefix": .string(context.meUrlPrefix), "boostLevel": .optionalInt((model as? TelegramChannel)?.approximateBoostLevel), "inProfile": .bool(embedded), "liquidGlass": .bool(Platform.current.glass.enabled),
                 "profileCardColor": surface.map { LoomColorComponents.rgbaRecord(PlatformColor($0).sRGB) } ?? .null,
                 "profileLabelColor": label.map { LoomColorComponents.rgbaRecord(PlatformColor($0).sRGB) } ?? .null,
-                "cardInk": LoomColorComponents.rgbaRecord((surface.map { PlatformColor($0) } ?? theme.colors.accent).readableInk),
-                "themeTextColor": LoomColorComponents.rgbaRecord(theme.colors.text.sRGB)]
+                "cardInk": LoomColorComponents.rgbaRecord((surface.map { PlatformColor($0) } ?? theme.colors.accent).readableInk)]
     }
 
     public func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
         guard case let .inventory(peer) = read.fields else { return nil }
         guard Int64(peer) == peerId.toInt64() else { emit(LoomAppDataUpdate(.null)); return {} }
-        view = call.origin as? LoomView
         let session = GiftAlbums(self, emit)
         self.session = session
         session.start()
@@ -162,12 +136,10 @@ public final class GiftAlbumAssets: LoomBoundLibrary, LoomPageBackend {
 
     func edit(_ id: Int32, _ apply: @escaping ([Gift], [Gift]) -> Void) {
         let cards = GiftCardsLoom(context: context, fallback: (context as? LoomUIContextProviding)?.loomImages)
-        guard let modal = LoomScreens.modal("stars.select_gifts", context: context, state: ["peerId": .string(String(peerId.toInt64())), "collectionId": .int(Int(id))], native: ["layers": cards.layers, "images": cards.images], onResult: { result in
+        LoomScreens.present("stars.select_gifts", context: context, state: ["peerId": .string(String(peerId.toInt64())), "collectionId": .int(Int(id))], native: ["cards": cards], onResult: { result in
             guard let lists = result.asList, lists.count == 2, let added = lists[0].asList, let removed = lists[1].asList else { return }
             apply(added.compactMap { cards.profileGifts[$0.text] }, removed.compactMap { cards.profileGifts[$0.text] })
-        }) else { return }
-        _ = modal.screen.hostObject("page") { cards }
-        LoomScreens.present(modal, for: context.hostWindow)
+        })
     }
 
     private func presentGiftModal(_ controller: ModalPresentable, source: LoomModalSource) {
@@ -179,9 +151,7 @@ public final class GiftAlbumAssets: LoomBoundLibrary, LoomPageBackend {
         guard presentedGiftModal?.modal == nil else { return }
         let hiddenChats = HiddenChatsContext.context(for: context.account).current
         let fromPeer = option.fromPeer.flatMap { hiddenChats.allowsActivity(from: $0.id) ? $0 : nil }
-        let view = call.origin as? LoomView
-        let elementId = "gift." + giftKey
-        let source = view.map { LoomModalSource.element(elementId, in: $0) } ?? .automatic
+        let source = call.ownerScreen?.platformView.map { LoomModalSource.element("gift." + giftKey, in: $0) } ?? .automatic
 
         let transaction = StarsContext.State.Transaction.giftPlaceholder(option.gift, amount: option.gift.generic?.price ?? 0, date: option.date, peer: .peer(toPeer))
 

@@ -1,6 +1,6 @@
 import AppAnalytics
 import InputDataUI
-import Foundation; import LoomCore; import PlatformServices
+import Foundation; import LoomApp; import PlatformServices
 import TelegramContext
 
 public extension AppAction {

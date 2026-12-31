@@ -1,6 +1,6 @@
 import ContentDigest
 import Foundation
-import LoomCore
+import LoomApp
 import SwiftSignalKit
 import TelegramCore
 #if canImport(MacPixels) && !LOOM_PORTABLE

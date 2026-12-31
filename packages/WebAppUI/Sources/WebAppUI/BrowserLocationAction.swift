@@ -18,17 +18,20 @@ final class BrowserLocationAction {
             if !cancelled, canPresent(), window != nil { completion(data, error) }
         }
 
-        func start() {
-            startStep(.permissions, signal: {
+        private func readPermission(_ phase: Phase, _ next: @escaping (Request, _ isAllowed: Bool?) -> Void) {
+            startStep(phase, signal: {
                 webAppPermissionsState(engine: self.context.engine, peerId: self.bot.id) |> take(1) |> deliverOnMainQueue
             }, next: { [weak self] state in
                 guard let self else { return }
-                if let permission = state?.location, permission.isRequested {
-                    if permission.isAllowed { self.locate() } else { self.finish(["available": false]) }
-                } else {
-                    self.askPermission()
-                }
+                next(self, state?.location.flatMap { $0.isRequested ? $0.isAllowed : nil })
             }, empty: { [weak self] in self?.finish(["available": false]) })
+        }
+
+        func start() {
+            readPermission(.permissions) { request, isAllowed in
+                guard let isAllowed else { return request.askPermission() }
+                if isAllowed { request.locate() } else { request.finish(["available": false]) }
+            }
         }
 
         private func askPermission() {
@@ -75,16 +78,9 @@ final class BrowserLocationAction {
         }
 
         private func validatePermission(_ location: PlatformLocationFix) {
-            startStep(.validating, signal: {
-                webAppPermissionsState(engine: self.context.engine, peerId: self.bot.id) |> take(1) |> deliverOnMainQueue
-            }, next: { [weak self] state in
-                guard let self else { return }
-                if let permission = state?.location, permission.isRequested && permission.isAllowed {
-                    self.finish(BrowserLocationAction.locationData(location))
-                } else {
-                    self.finish(["available": false])
-                }
-            }, empty: { [weak self] in self?.finish(["available": false]) })
+            readPermission(.validating) { request, isAllowed in
+                request.finish(isAllowed == true ? BrowserLocationAction.locationData(location) : ["available": false])
+            }
         }
     }
 

@@ -2,7 +2,7 @@ import ContentDigest
 import Foundation
 import LoomAssetCore
 import LoomAssetWire
-import LoomCore
+import LoomApp
 import LoomPluginsTestSupport
 import XCTest
 @testable import LoomPluginsCore

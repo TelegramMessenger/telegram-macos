@@ -5,9 +5,8 @@ import TelegramTheme
 import TelegramContext
 import TelegramMedia
 import UniqueGiftBackground
-import InlineStickerLayer
 import InputDataUI
-import LoomCore
+import LoomApp; import LoomCore
 import LoomTelegramAPI
 import LoomUI; import PlatformServices
 import TelegramEngineBackend
@@ -119,15 +118,13 @@ public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
     }
 
     public func models(_ call: LoomCall) {
-        guard let modal = LoomScreens.modal("stars.gift_model_builder", context: context, state: ["onlyCrafted": true], native: ["gift": StarGift.unique(gift)]) else { return }
-        let source = (call.origin as? LoomView).map { LoomModalSource.element("craft.viewModels", in: $0) }
-        LoomScreens.present(modal, for: call.window(in: context), source: source ?? .automatic)
+        LoomScreens.present("stars.gift_model_builder", context: context, state: ["onlyCrafted": true], native: ["gift": StarGift.unique(gift)],
+                            source: call.ownerScreen?.platformView.map { .element("craft.viewModels", in: $0) } ?? .automatic, window: call.window(in: context))
     }
 
     public func pick(_ slot: Int, _ ids: [String], _ demo: Bool, _ call: LoomCall) {
         guard (0 ... 3).contains(slot), let collection else { return }
         let excluded = Set(ids.map { StarGiftReference.slug(slug: $0) } + ids.compactMap { gifts[$0]?.reference })
-        let view = call.origin as? LoomView
         let window = call.window(in: context)
         let validate: (OwnedGift) -> Bool = { [weak window, weak self] candidate in
             guard window != nil, let self, let unique = candidate.gift.unique else { return false }
@@ -147,7 +144,7 @@ public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
             "gift": collection, "craftContext": craft, "excluded": excluded,
             "validate": validate, "select": select,
         ]) else { return }
-        LoomScreens.present(marketplace, for: window, source: view.map { .element("craft.slot\(slot)", in: $0) } ?? .automatic)
+        LoomScreens.present(marketplace, for: window, source: call.ownerScreen?.platformView.map { .element("craft.slot\(slot)", in: $0) } ?? .automatic)
     }
 
     private func state(_ owned: CraftGiftsContext.State?, _ attributes: [StarGift.UniqueGift.Attribute]?, _ collection: StarGift.Gift?) -> Value {
@@ -186,7 +183,7 @@ public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
             "pickFirst": .bool(pickFirst),
             "timeOffset": .int(Int(context.timestamp) - Int(Date().timeIntervalSince1970)),
             "glass": .bool(Platform.current.glass.enabled),
-            "defaultRibbon": ribbonColors(5924480),
+            "filter": giftColorFilter(),
         ])
     }
 
@@ -236,10 +233,6 @@ public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
         ])
     }
 
-    private func ribbonColors(_ edge: Int32) -> Value {
-        .list(collectibleRibbonHex(edge: edge).map(Value.string))
-    }
-
     private func backdropRecord(_ attribute: StarGift.UniqueGift.Attribute) -> Value? {
         guard case let .backdrop(name, id, innerColor, outerColor, patternColor, textColor, rarity) = attribute else { return nil }
         return .record([
@@ -248,9 +241,6 @@ public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
             "rarity": LoomAppDataAccountBackend.rarity(rarity),
             "center": colorValue(innerColor),
             "edge": colorValue(outerColor),
-            "shownCenter": shownColorValue(innerColor),
-            "shownEdge": shownColorValue(outerColor),
-            "ribbonColors": ribbonColors(outerColor),
             "pattern": colorValue(patternColor),
             "text": colorValue(textColor),
         ])
@@ -273,10 +263,6 @@ public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
         .int(Int(UInt32(bitPattern: color) & 0xffffff))
     }
 
-    private func shownColorValue(_ color: Int32) -> Value {
-        .int(Int(theme.contentFilter.apply(rgb: UInt32(bitPattern: color) & 0xffffff)))
-    }
-
     var images: LoomImageSource {
         let pipeline = LoomImagePipeline(), prefix = "giftCraft:model:"
         LoomMessageImages.register(pipeline, prefix: prefix) { [weak self] name, scale in
@@ -287,12 +273,9 @@ public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
         let models = LoomChainedImageSource(.prefix(prefix), fallback: backdrops, localTransforms: pipeline.appliesTransforms) { name, size, scale, options, update in
             pipeline.loadImage(name, size: size, scale: scale, options: options, update: update)
         }
-        return GiftLoomImages(owner: self, fallback: models, handles: { _, name in name.hasPrefix("giftCraft:symbol:") }, load: { media, name, _, update in
-            media.symbol(name, update: update)
-        }, inlineMedia: { media, id, size in
-            guard let id = LoomStickerFiles.fileId(id), let file = media.stickers[id] else { return nil }
-            return LoomAnimatedEmoji(InlineStickerItemLayer(account: media.context.account, file: file, size: size))
-        })
+        return LoomChainedImageSource(.prefix("giftCraft:symbol:"), fallback: models) { [weak self] name, _, _, _, update in
+            self?.symbol(name, update: update)
+        }
     }
 
     private func symbol(_ name: String, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {

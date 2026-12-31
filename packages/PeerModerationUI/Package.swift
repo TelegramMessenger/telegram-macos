@@ -52,6 +52,7 @@ package = Package(
                 .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
                 .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"),
                 "ModerationRules",
+                .product(name: "LoomApp", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices")

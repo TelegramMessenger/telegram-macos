@@ -17,7 +17,7 @@ public struct PeerMediaTabsFacts: Equatable {
     public var tint: String?
     public var inContent = true
     public var maxWidth: CGFloat = 0
-    public var main: [Bool] = []
+    public var mainIds: [Int32?] = []
     public var own = false
     public var canEdit = false
     public var edge: Value = .null
@@ -35,21 +35,18 @@ public struct PeerMediaTabsFacts: Equatable {
             "tint": tint.map(Value.string) ?? .null,
             "inContent": .bool(inContent),
             "maxWidth": .double(Double(maxWidth)),
-            "main": .list(main.map { .bool($0) }),
+            "mainIds": .list(mainIds.map { $0.map { .int(Int($0)) } ?? .null }),
             "own": .bool(own), "canEdit": .bool(canEdit), "edge": edge, "accountCounts": accountCounts,
         ])
     }
 }
 
-public func peerMediaPageFacts<Tab: PeerMediaTab>(_ tabs: [PeerMediaTabEntry<Tab>], bot: Bool, channel: Bool, opening: PeerMediaPendingTab<Tab>?,
-                                                  observedAt: Double, requested: Tab?) -> [String: Value] {
+public func peerMediaPageFacts<Tab: PeerMediaTab>(_ tabs: [PeerMediaTabEntry<Tab>], bot: Bool, channel: Bool, observedAt: Double) -> [String: Value] {
     [
-        "tabCandidates": .list(tabs.map { .record(["id": $0.tag.loomMode, "exists": .bool($0.exists), "loaded": .bool($0.hasLoaded)]) }),
+        "tabCandidates": .list(tabs.map { .record(["id": .int(Int($0.tag.rawValue)), "exists": .bool($0.exists), "loaded": .bool($0.hasLoaded)]) }),
         "bot": .bool(bot),
         "channel": .bool(channel),
-        "openingTab": opening?.facts ?? .null,
-        "observedAt": opening == nil ? .null : .double(observedAt),
-        "requestedTab": requested?.loomMode ?? .null,
+        "observedAt": .double(observedAt),
     ]
 }
 
@@ -67,7 +64,7 @@ public func peerMediaCountFacts(_ counts: [Int32: Int32]) -> Value {
 
 public func peerMediaDirectoryFacts<Tab: PeerMediaTab>(_ tabs: [Tab], counts: [Int32: Int32], visible: Bool, bot: Bool) -> LoomRecord {
     [
-        "ids": .list(tabs.map(\.loomMode)), "counts": .record(Dictionary(uniqueKeysWithValues: counts.map { (String($0.key), Value.int(Int($0.value))) })),
+        "ids": .list(tabs.map { .int(Int($0.rawValue)) }), "counts": .record(Dictionary(uniqueKeysWithValues: counts.map { (String($0.key), Value.int(Int($0.value))) })),
         "visible": .bool(visible), "bot": .bool(bot),
     ]
 }

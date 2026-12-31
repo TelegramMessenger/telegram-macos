@@ -1,4 +1,4 @@
-import Colors; import Foundation; import LoomCore; import PlatformServices
+import Colors; import Foundation; import PlatformServices
 import RichTextEditorCore
 
 @available(macOS 12, *)
@@ -10,20 +10,18 @@ final class CodeBlockBox {
 
     var frame: CGRect = .zero
     var nodeStart: Int = 0
-    private static var codeFont: LoomFont { .monospacedSystemFont(ofSize: 14, weight: .regular) }
-    static var languageFont: LoomFont { .boldSystemFont(ofSize: 12) }
     static let languageSpacing = BlockMetrics.shared["codeLanguage"]
     private static let leftInset = BlockMetrics.shared["codeLeading"]
     private static let rightInset = BlockMetrics.shared["codeTrailing"]
 
     static func codeAttributes(appearance: EditorAppearance) -> [NSAttributedString.Key: Any] {
-        [.font: Self.codeFont,
+        [.font: StyleSheet.codeFont,
                 .paragraphStyle: PlatformParagraph().attribute,
                 .foregroundColor: appearance.defaultForeground.ink]
     }
 
     static func languageAttributes(appearance: EditorAppearance) -> [NSAttributedString.Key: Any] {
-        [.font: languageFont,
+        [.font: StyleSheet.codeLanguageFont,
          .foregroundColor: (appearance.codeLanguageText ?? appearance.codeAccent ?? appearance.linkColor).ink]
     }
 
@@ -44,7 +42,7 @@ final class CodeBlockBox {
 
     private var languageEmptyLineHeight: CGFloat {
         guard languageLayout.length == 0 else { return 0 }
-        return ceil(Self.languageFont.editorLineHeight)
+        return ceil(StyleSheet.codeLanguageFont.editorLineHeight)
     }
 
     var languageLineExtent: CGFloat {
@@ -55,7 +53,7 @@ final class CodeBlockBox {
 
     private var emptyLineHeight: CGFloat {
         guard layout.length == 0 else { return 0 }
-        return Self.codeFont.editorLineHeight
+        return StyleSheet.codeFont.editorLineHeight
     }
 
     private(set) var syntaxHighlight: [RichTextSyntaxToken] = []
@@ -89,7 +87,6 @@ extension CodeBlockBox: CanvasBlock {
     var nodeSize: Int { textLength + languageLength + 6 }
     var textLayout: BlockLayout { layout }
     var textStart: Int { nodeStart + languageLength + 3 }
-    var textLength: Int { layout.length }
     var height: CGFloat {
         languageLineExtent + max(layout.boundingHeight, emptyLineHeight) + BlockBox.defaultVerticalInset * 2
     }

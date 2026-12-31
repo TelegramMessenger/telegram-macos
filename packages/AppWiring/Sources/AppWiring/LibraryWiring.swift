@@ -17,7 +17,7 @@ import InlineStickerLayer
 import InputDataUI
 import InputTextView
 import LockdownDialogs
-import LoomCore
+import LoomApp; import LoomCore
 import LoomSignalBridge
 import LoomTelegram
 import LoomTelegramAPI
@@ -170,8 +170,8 @@ public enum AppLibrary {
             }
         }
         accountAction("app.pickQuickReaction") { context, args, call in
-            guard let id = args.first?.text, let view = call.origin as? LoomView, let location = view.popoverLocation(id), let frame = location() else { return }
-            let screen = LoomScreens.popover("premium.status", for: view.popoverAnchor(frame: frame, slot: ""), context: context, state: ["mode": .string("reaction")], tracking: location)
+            guard let id = args.first?.text, let view = call.origin as? any LoomPageView, let location = view.popoverLocation(id), let frame = location() else { return }
+            let screen = LoomScreens.popover("premium.status", for: view.popoverAnchor(frame: frame), context: context, state: ["mode": .string("reaction")], tracking: location)
             let finish = screen?.onResult
             screen?.onResult = { result in
                 finish?(result)
@@ -179,7 +179,7 @@ public enum AppLibrary {
             }
         }
         accountAction("ui.pickCalendarDay") { context, args, call in
-            guard args.count == 3, let view = call.origin as? LoomView, let location = view.popoverLocation(args[1].text), let frame = location() else { return }
+            guard args.count == 3, let view = call.origin as? any LoomPageView, let location = view.popoverLocation(args[1].text), let frame = location() else { return }
             let state = args[2].asInt.map { ["initialDate": Value.int($0)] } ?? [:]
             guard let controller = LoomScreens.controller("calendar.picker", context: context, state: state, onResult: { result in
                 guard location() != nil, let seconds = result.asFiniteDouble, abs(seconds) < 9e18 else { return }
@@ -192,9 +192,9 @@ public enum AppLibrary {
         libraries.implementAction("ui.focusVisible") { args, call in
             guard let id = args.first?.asString else { return }
             DispatchQueue.main.async { [weak screen = call.ownerScreen] in
-                guard let view = screen?.loomView, view.window != nil else { return }
+                guard let view = screen?.platformView, view.window != nil else { return }
                 view.reveal(id: id, animated: false, flash: false)
-                view.focusField(id: id)
+                view.focusField(id: id, selectAll: false)
             }
         }
         accountAction("ui.pickPeers") { context, args, call in
@@ -222,10 +222,10 @@ public enum AppLibrary {
             })
         }
         libraries.implementAction("ui.pickDay") { args, call in
-            guard args.count >= 3, let context = account(call), let view = call.origin as? LoomView, let win = view.window as? HandlerWindow, !LoomPopovers.has(in: win), let location = view.popoverLocation(args[1].text) else { return }
+            guard args.count >= 3, let context = account(call), let view = call.origin as? any LoomPageView, let win = call.hostWindow as? HandlerWindow, !LoomPopovers.has(in: win), let location = view.popoverLocation(args[1].text) else { return }
             let now = Date().timeIntervalSince1970, limit = args.count > 3 ? args[3].asFiniteDouble.flatMap { Value.double(now + $0 * 86400).asInt }.map(Value.int) : nil
             guard let controller = LoomScreens.controller("calendar.picker", context: context, state: ["initialDate": .int(args[2].asInt ?? Int(now)), "onlyFuture": true, "limitDate": limit ?? .null], onResult: { if location() != nil { call.send(args[0].text, [$0]) } }) as? LoomScreenHost else { return }
-            controller.analyticsContext = LoomScreenController.owner(of: view)?.hostModal?.analyticsContext ?? Analytics.shared.unresolvedContext()
+            controller.analyticsContext = call.ownerScreen?.hostModal?.analyticsContext ?? Analytics.shared.unresolvedContext()
             LoomPopovers.show(controller, in: view, rect: location, edge: .maxY, inset: NSMakePoint(-8, -60))
         }
         libraries.implementAction("ui.pickTimeRange") { args, call in
@@ -388,7 +388,7 @@ public enum AppLibrary {
             call.onCancel((saved |> deliverOnMainQueue).start(next: { $0 ? call.reply(.null) : call.fail("failed") }).dispose)
         }
         libraries.implementAction("navigate.back") { _, call in
-            guard let view = call.origin as? PlatformHost, let screen = LoomScreenController.owner(of: view) else { return }
+            guard let screen = call.ownerScreen else { return }
             if let modal = screen.modal, screen.popFromStack == nil { modal.close() } else { screen.leave() }
         }
         libraries.implementAsync("ui.checkSecret") { args, call in call.ownerScreen?.checkSecret(args.first?.text ?? "", call: call) ?? call.fail(.string("unsupported")) }
@@ -421,7 +421,7 @@ public enum AppLibrary {
         accountAction("widgetHiddenSpace.hideChats") { context, _, _ in HiddenChatsEntry.shared.addChats?(context.account) }
         accountAction("widgetHiddenSpace.leave") { context, _, _ in HiddenChatsEntry.shared.leave?(context.account) }
         libraries.implementAction("ui.popover") { args, call in
-            guard args.count == 3, args[1].text == "sticker", let view = call.origin as? LoomView, let context = account(call), let screen = LoomScreenController.owner(of: view), let location = view.popoverLocation(args[0].text) else { return }
+            guard args.count == 3, args[1].text == "sticker", let view = call.origin as? any LoomPageView, let context = account(call), let screen = call.ownerScreen, let location = view.popoverLocation(args[0].text) else { return }
             let key = "ui.popover.sticker"
             guard let picker = screen.hostObject(key) ?? (LoomScreens.controller("entertainment.stickers", context: context, state: ["mode": "intro"]) as? LoomScreenController), picker.popover?.isActive != true else { return }
             _ = screen.hostObject(key) { picker }
@@ -576,8 +576,8 @@ public enum AppLibrary {
             call.send("audioNotQueued", [.string(key)])
         }
         accountAction("ui.pickStatusEmoji") { context, args, call in
-            guard args.count == 2, let view = call.origin as? LoomView, let location = view.popoverLocation(args[1].text) else { return }
-            let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: LoomScreenController.owner(of: view)?.analyticsContext ?? Analytics.shared.unresolvedContext())
+            guard args.count == 2, let view = call.origin as? any LoomPageView, let location = view.popoverLocation(args[1].text) else { return }
+            let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: call.ownerScreen?.analyticsContext ?? Analytics.shared.unresolvedContext())
             let presentation = origin.beginPresentation()
             defer { presentation.end() }
             guard let picker = AppEmojiPicker(context, mode: .status, ignorePremium: true, glassSurface: true, analyticsScreen: .appEmojiPicker, analyticsContext: origin, sendAnimatedEmoji: { sticker, _, _, _, _ in
@@ -590,7 +590,7 @@ public enum AppLibrary {
             LoomPopovers.show(picker.controller, in: view, rect: location)
         }
         accountAction("ui.insertEmoji") { context, args, call in
-            guard args.count == 2, let view = call.origin as? LoomView, let location = view.popoverLocation(args[1].text),
+            guard args.count == 2, let view = call.origin as? any LoomPageView, let location = view.popoverLocation(args[1].text),
                   let input = LoomRichInputControl.find(in: view, id: args[0].text) else { return }
             guard let picker = AppEmojiPicker(context, ignorePremium: true, analyticsScreen: .appEmojiPicker, sendEmoji: { [weak input] text, _ in
                 if location() != nil { input?.insert(.init(string: text)) }

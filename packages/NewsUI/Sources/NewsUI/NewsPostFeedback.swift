@@ -1,5 +1,5 @@
 import InputDataUI
-import LoomCore
+import LoomApp
 import NewsRules
 import TelegramCore
 
@@ -49,25 +49,24 @@ struct NewsPostFeedbackState: Equatable {
     }
 
     func others(of post: String, channel: EnginePeer.Id, in posts: [(post: String, channel: EnginePeer.Id)], visible: Set<String>) -> [String] {
-        let records: [Value] = posts.map { item in
+        return NewsFeedRowsPresentation.related(posts.map { item in
             var facts = presentationFacts(post: item.post, channel: item.channel, panelTime: nil, appearTime: nil, morphRestored: false)
             facts["id"] = .string(item.post)
             facts["channel"] = .int(Int(item.channel.toInt64()))
             facts["visible"] = .bool(visible.contains(item.post))
             return .record(facts)
-        }
-        return NewsFeedRowsPresentation.related(records, post: post, channel: channel)
+        }, post: post, channel: channel)
     }
 }
 
 final class NewsFeedInteractionDriver {
-    private let runtime: LoomRule
+    private let runtime: Rules
     private weak var model: NewsFeedModel?
 
     init?(model: NewsFeedModel) {
         guard let document = NewsPostFeedbackState.document else { return nil }
         self.model = model
-        runtime = LoomRule(document: document, trust: .app)
+        runtime = Rules(document: document, trust: .app)
         runtime.onEmit = { [weak self] in self?.receive($0, $1) }
     }
 

@@ -1,4 +1,4 @@
-import Foundation; import LoomCore; import PlatformServices
+import Foundation; import LoomApp; import PlatformServices
 import FeatureNavigation
 import AppAnalytics
 import LoomUI

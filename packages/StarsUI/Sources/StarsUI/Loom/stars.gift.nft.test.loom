@@ -810,6 +810,10 @@ test "owner and blockchain owner links are built in the document with middle-dot
     expect(ownerSpans(nil, "#3366ccff") == nil)
     expect(giftTableRows(["blockchainOwner": ["address": "123456789012345678901234567890", "link": "https://tonviewer.com/1"], "owner": ["title": "Alice"]])[0].spans == [["text": "12345678...234567890", "size": 13, "weight": "medium", "color": "accentIcon", "link": "https://tonviewer.com/1"]])
     expect(giftTableRows(["owner": ["title": "Alice"]])[0].spans[0].color == "accentIcon")
+    expect(giftTableRows(["owner": ["title": "Alice", "id": "5"]])[0].rightStatus == "")
+    expect(giftTableRows(["owner": ["title": "Alice", "id": "5", "isPremium": true]])[0].rightStatus == "peerStatus:5")
+    expect(giftTableRows(["owner": ["title": "Alice", "id": "5", "isVerified": true, "hasEmojiStatus": true]])[0].rightStatusWidth == 34)
+    expect(giftTableRows([:])[0].rightStatus == "")
     expect(giftTableRows(["blockchainOwner": ["address": "1", "link": "https://tonviewer.com/1"], "owner": ["title": "Alice"]])[1].left == "Telegram")
 }
 
@@ -1084,4 +1088,14 @@ test "buying a gift without an answer can be closed after its own 30 seconds" {
     expectCall("app.acceptGiftDetail", count: 0)
     handle("close")
     expectCall("ui.done", count: 1)
+}
+
+test "the sender avatar beside a gift message says whose photo it is and opens the sender" {
+    fixture("owned")
+    set(data: [...data, "header": [...data.header, "giftSender": "Alice", "giftMessage": ["text": "Happy Birthday!", "entities": [], "avatar": "peer:1"]]])
+    expect(element("messageAvatar").exists)
+    expect(messageAvatarName(["giftSender": "Alice"]) == "Photo of Alice")
+    expect(messageAvatarName([:]) == "Profile Photo")
+    tap("messageAvatar")
+    expectCall("navigate.giftSender", count: 1)
 }

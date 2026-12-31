@@ -4,7 +4,9 @@ import TelegramCore
 import TelegramTheme
 import InputDataUI
 import LoomCore
+import LoomTelegram
 import LoomUI
+import SwiftSignalKit
 import PeerInfoRules
 
 final class PeerMediaLoomTabsBar: LoomSectionsBarContent {
@@ -14,11 +16,13 @@ final class PeerMediaLoomTabsBar: LoomSectionsBarContent {
     static let tabsHeight: CGFloat = 40
     static var contentCornerRadius: CGFloat { CGFloat(LoomSkinHost.tokens["profileCardRadius"] ?? 20) }
     private let showsTabs: Bool
-    private let library: PeerMediaTabState
+    private let tabs: ValuePromise<Value>
+    private let swipe = ValuePromise<Value>(.null)
+    private let images: PeerMediaTabsImages
     private weak var host: LoomSectionsBar?
     private(set) var facts = PeerMediaTabsFacts()
     var selectProfileTab: ((Int) -> Void)?
-    var setMainTab: ((Int) -> Void)?
+    var setMainTab: ((Int32) -> Void)?
     var positionChanged: (() -> Void)?
     var scrollPage: ((PlatformInputEvent) -> Bool)?
     var profileAppearance: PeerInfoCardAppearance? {
@@ -58,36 +62,33 @@ final class PeerMediaLoomTabsBar: LoomSectionsBarContent {
 
     var searchBandStyle: LoomSearchBandStyle? {
         guard facts.inContent, showsTabs else { return nil }
-        let search = theme.search
-        let customSearch = profileAppearance.map { appearance in
-            let ink = appearance.mediaInk
-            return type(of: search).init(appearance.fill, ink.accent.withAlphaComponent(ink.accent.alpha * (search.iconColor?.alpha ?? 1)), search.placeholder, ink.text, ink.accent)
-        }
-        return LoomSearchBandStyle(
-            background: profileAppearance?.fill,
-            search: customSearch,
-            ink: profileAppearance?.mediaInk.accent
-        )
+        let ink = profileAppearance?.mediaInk
+        return LoomSearchBandStyle(background: profileAppearance?.fill, text: ink?.text, ink: ink?.accent)
     }
 
     init(account: Account? = nil, inContent: Bool = false, isProfileIntended: Bool = false) {
         showsTabs = account != nil
         self.isProfileIntended = isProfileIntended
         facts.inContent = inContent
-        library = PeerMediaTabState(account: account, facts: facts)
-        library.select = { [weak self] index in
-            guard let self else { return }
-            if index < 0 { self.selectProfileTab?(index); return }
-            self.appliedPosition = CGFloat(index)
-            self.facts.selected = index
-            (self.selectProfileTab ?? self.host?.select)?(index)
-        }
-        library.setMain = { [weak self] index in self?.setMainTab?(index) }
+        tabs = ValuePromise(facts.value, ignoreRepeated: true)
+        images = PeerMediaTabsImages(account: account)
     }
 
     func mount(in controller: LoomScreenController) -> LoomSectionsBar {
         let visible = showsTabs && directoryHeader == nil
-        let bar = controller.makeSectionsBar(source: visible ? Self.source : nil, libraries: library.libraries, images: library.images, content: self, height: facts.accountCounts == .null ? Self.contentTabsInset * 2 + Self.tabsHeight : 100)
+        let libraries = LoomTelegramLibraries.sectionControls(
+            tabs: { [tabs] in tabs.get().start(next: $0).dispose },
+            position: { [swipe] in swipe.get().start(next: $0).dispose },
+            select: { [weak self] index in
+                guard let self else { return }
+                if index < 0 { self.selectProfileTab?(index); return }
+                self.appliedPosition = CGFloat(index)
+                self.facts.selected = index
+                (self.selectProfileTab ?? self.host?.select)?(index)
+            },
+            setMain: { [weak self] in self?.setMainTab?($0) }
+        )
+        let bar = controller.makeSectionsBar(source: visible ? Self.source : nil, libraries: libraries, images: images, content: self, height: facts.accountCounts == .null ? Self.contentTabsInset * 2 + Self.tabsHeight : 100)
         bar.view.isHidden = !visible
         host = bar
         return bar
@@ -99,14 +100,14 @@ final class PeerMediaLoomTabsBar: LoomSectionsBarContent {
     }
 
     func set(gifts: [PeerMediaTabsGift], at index: Int?) {
-        library.images.files = Dictionary(gifts.map { ($0.file.fileId.id, $0.file) }, uniquingKeysWith: { first, _ in first })
+        images.files = Dictionary(gifts.map { ($0.file.fileId.id, $0.file) }, uniquingKeysWith: { first, _ in first })
         facts.gifts = gifts.map { .init(id: $0.id, file: $0.file.fileId.id) }
         facts.giftTab = index
         publish()
     }
 
-    func set(mainTabs: [Bool], own: Bool, canEdit: Bool) {
-        facts.main = mainTabs
+    func set(mainIds: [Int32?], own: Bool, canEdit: Bool) {
+        facts.mainIds = mainIds
         facts.own = own
         facts.canEdit = canEdit
         publish()
@@ -115,14 +116,14 @@ final class PeerMediaLoomTabsBar: LoomSectionsBarContent {
     func set(selected: Int, animated _: Bool) {
         facts.selected = selected
         appliedPosition = CGFloat(selected)
-        library.publish(position: nil, animated: false)
+        swipe.set(.null)
         publish()
     }
 
     func set(position: CGFloat, animated: Bool) {
         if !animated || appliedPosition != position {
             appliedPosition = position
-            library.publish(position: position, animated: animated)
+            swipe.set(.record(["value": .double(Double(position)), "animated": .bool(animated)]))
         }
         positionChanged?()
     }
@@ -132,7 +133,7 @@ final class PeerMediaLoomTabsBar: LoomSectionsBarContent {
         publish()
     }
 
-    private func publish() { library.publish(facts) }
+    private func publish() { tabs.set(facts.value) }
 
     func barScrollWheel(_ event: PlatformInputEvent) -> Bool { scrollPage?(event) == true }
 

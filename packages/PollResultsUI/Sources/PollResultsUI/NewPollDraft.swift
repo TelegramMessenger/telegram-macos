@@ -1,6 +1,6 @@
 import Foundation
 import InputView
-import LoomCore
+import LoomApp
 import TelegramCore
 
 func pollTextInputForSending(_ state: ChatTextInputState, isPremium: Bool) -> ChatTextInputState {

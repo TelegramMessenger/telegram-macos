@@ -1,10 +1,15 @@
 import Foundation
-import LoomCore
-import LoomUI
+import LoomApp
 import ModelPreviewScene
 import PlatformServices
 import XCTest
 @testable import ModelPreviewUI
+
+func modelBytes(_ positions: [Float], normals: [Float] = [], indices: [UInt32]) -> Data {
+    let header: [UInt32] = [0x334D_4754, 1, 0, 0, 1, UInt32(positions.count / 3), UInt32(indices.count / 3), normals.isEmpty ? 0 : 1, .max]
+    let words = header + (positions + normals).map(\.bitPattern) + indices
+    return Data(words.flatMap { word in [0, 8, 16, 24].map { UInt8(truncatingIfNeeded: word >> $0) } })
+}
 
 final class LoomModelPreviewTests: XCTestCase {
     private final class Host: DesktopInputHost {
@@ -26,14 +31,14 @@ final class LoomModelPreviewTests: XCTestCase {
     override func setUp() { Platform.install(Platform.headless(input: input)) }
     override func tearDown() { Platform.install(platform) }
 
-    private func cube(_ preview: LoomModelPreview) -> AnyObject {
+    private func cube(_ preview: LoomModelPreview) throws -> AnyObject {
         let positions: [Float] = [0,0,0, 2,0,0, 2,4,0, 0,4,0, 0,0,6, 2,0,6, 2,4,6, 0,4,6]
         let indices: [UInt32] = [0,2,1, 0,3,2, 4,5,6, 4,6,7, 0,1,5, 0,5,4, 3,6,2, 3,7,6, 0,4,7, 0,7,3, 1,2,6, 1,6,5]
-        return preview.makeModel(([(positions, positions.map { $0 == 0 ? -0.577 : 0.577 }, [], indices, -1)], [], [], SIMD3(1,2,3)))
+        return try XCTUnwrap(preview.makeModel(modelBytes(positions, normals: positions.map { $0 == 0 ? -0.577 : 0.577 }, indices: indices)))
     }
 
     private func liveView(isViewer: Bool = true) throws -> (view: LoomModelPreviewView, model: AnyObject) {
-        let preview = try XCTUnwrap(LoomModelPreview()), model = cube(preview)
+        let preview = try XCTUnwrap(LoomModelPreview()), model = try cube(preview)
         let view = try XCTUnwrap(preview.makeInteractiveView() as? LoomModelPreviewView)
         view.host.frame = CGRect(x: 0, y: 0, width: 200, height: 100)
         view.isViewer = isViewer

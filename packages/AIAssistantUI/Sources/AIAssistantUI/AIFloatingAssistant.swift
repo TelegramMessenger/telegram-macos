@@ -8,7 +8,7 @@ import TelegramCore
 import TelegramUtils
 import ChatModeTypes
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomTelegram
 import LoomUI
 
@@ -2197,10 +2197,10 @@ public final class AIFloatingAssistant {
 
     private func installMonitor() {
         removeMonitor()
-        LoomModalView.windowRedirect = { [weak self] window in
-            (window as? AssistantWindow).flatMap { sameKind(self?.modalWindow(for: $0), as: window) } ?? window
+        LoomDocumentModal.windowRedirect = { [weak self] window in
+            (window as? AssistantWindow).flatMap { self?.modalWindow(for: $0) } ?? window
         }
-        LoomModalView.parentViewRedirect = { [weak self] window in
+        LoomDocumentModal.parentViewRedirect = { [weak self] window in
             guard let self, let panel = self.panel, panel.isAttached, window === self.overlay else { return nil }
             return panel.sheets
         }
@@ -2631,8 +2631,4 @@ public final class AIFloatingAssistant {
         }
         if animated { morph(panel, opening: false) } else { finishClose() }
     }
-}
-
-private func sameKind<T>(_ value: AnyObject?, as sample: T?) -> T? {
-    value as? T
 }

@@ -1,7 +1,7 @@
 import Foundation
 import PlatformServices
 import GIFTiming
-import LoomCore
+import LoomApp; import LoomCore
 import FoundationUtils; import Colors
 import LoomUI
 import LoomSignalBridge

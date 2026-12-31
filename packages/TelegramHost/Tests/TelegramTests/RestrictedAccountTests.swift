@@ -21,7 +21,7 @@ final class RestrictedAccountTests: OfflineAccountsTestCase {
     }
 
     override func setUpWithError() throws {
-        install(Platform.headless())
+        try super.setUpWithError()
         LoomPictureBackends.current = BlankInkBackend()
         let opened = try StartFolder(folder, warn: { _ in })
         Self.start = StartApp(opened, encryption: try XCTUnwrap(opened.encryption), window: PortableWindow(size: TelegramStart.size), scale: .single(1),
@@ -33,8 +33,6 @@ final class RestrictedAccountTests: OfflineAccountsTestCase {
         _ = value(shared.accountManager.accountRecords()) { $0.currentAuthAccount != nil }
         Self.start.start(first: "settings.litemode")
     }
-
-    override func tearDown() { try? FileManager.default.removeItem(at: folder) }
 
     private func saved(isRestricted: Bool, warning: Bool = false) -> EnginePreferencesEntry? {
         struct Saved: Codable {

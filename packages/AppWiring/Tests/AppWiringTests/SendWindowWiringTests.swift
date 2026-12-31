@@ -1,15 +1,18 @@
+import AppAnalytics
 import AppWiring
 import ChatCore
 import ChatHistoryModel
 import ChatModeTypes
 import EntertainmentUI
 import Foundation
-import ImageCanvasUI
-import LoomCore
+@testable import ImageCanvasUI
+import ImageDecodeXPC
+import LoomApp; import LoomCore
 import InputDataUI
 import LoomNavigation
 import LoomUI
-import PreviewSenderUI
+import PlatformServices
+@testable import PreviewSenderUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -94,6 +97,111 @@ final class SendWindowWiringTests: WiringTestCase {
         (loading.screen.host() as AttachmentComposer?)?.close()
         try XCTUnwrap(AttachmentComposer(LoomScreenArguments(account: context, native: ["interaction": chat, "urls": [pasted[2]]]))).close()
         waitUntil("the two others are gone") { pasted.map { FileManager.default.fileExists(atPath: $0.path) } == [true, false, false] }
+    }
+
+    private final class Film: PlatformVideoMedia, PlatformVideoFrameReader, PlatformVideoFrameWriter {
+        let frameCount = 1
+        var frame: PlatformImage?
+        func previewImage(path _: String, pathExtension _: String, maximumSize _: CGSize, seconds _: Double, openByteSource _: (() -> PlatformVideoByteSource?)?) -> PlatformImage? { nil }
+        func makeFrameReader(path _: String, pathExtension _: String, targetFps _: Int, openByteSource _: (() -> PlatformVideoByteSource?)?) -> PlatformVideoFrameReader? { self }
+        func makeFrameWriter(url: URL, size _: CGSize, fps _: Int) -> PlatformVideoFrameWriter? { FileManager.default.createFile(atPath: url.path, contents: Data([1])) ? self : nil }
+        func image(fromSampleBuffer _: AnyObject) -> PlatformImage? { nil }
+        func image(at _: Int) -> PlatformImage? { frame }
+        func append(_ image: PlatformImage, atFrame _: Int) -> Bool {
+            frame = image
+            return true
+        }
+        func finish(frameCount _: Int) -> Bool { true }
+        func cancel() {}
+    }
+
+    private final class Dots: LoomInkBackend {
+        func image(of picture: LoomVectorPicture) -> LoomPixelImage? { nil }
+        func draw(_ scene: LoomInkScene, in context: LoomDrawingContext, dirtyRect: CGRect) -> Bool { false }
+        func image(of scene: LoomInkScene, width: Int, height: Int, space: LoomColorSpace?, over _: LoomPixelImage?) -> LoomPixelImage? {
+            var drawing = LoomPictureDrawing(size: CGSize(width: width, height: height), space: space), elements = [scene.root]
+            while let element = elements.popLast() {
+                let start = element.style.pathData.split { "ML ".contains($0) }.compactMap { Double($0) }
+                if start.count > 1 {
+                    drawing.fill(CGRect(x: start[0] - 2, y: Double(height) - start[1] - 2, width: 4, height: 4), .init(red: 1, green: 0, blue: 0, alpha: 1))
+                }
+                elements += element.children
+            }
+            return drawing.image()
+        }
+    }
+
+    private final class Clear: LoomViewSurface {
+        let session: LoomLayoutSession
+        var inputCaptureHint: String?
+        init(_ request: LoomViewSurfaceRequest) {
+            session = LoomLayoutSession(document: request.document, state: request.state, measurer: TextSystem(theme: .light), environment: request.environment, libraries: request.context.libraries, trust: request.trust)
+        }
+
+        func wear(_: LoomTheme) {}
+        func snapshot(scale _: CGFloat) -> LoomPixelImage? { LoomPictureDrawing(size: session.runtime.root?.frame.size ?? .zero).image() }
+    }
+
+    func testADrawingOnACroppedAndTurnedPhotoIsSavedInItsPlaceAsAPictureAndAsAFilm() throws {
+        let context = try start(), film = Film(), helpers = HeadlessIsolatedHelpers()
+        let decoder = ImageDecodeClient.shared, hooks = PreviewSenderImageEditorHooks.shared
+        defer {
+            ImageDecodeClient.install(decoder)
+            PreviewSenderImageEditorHooks.install(hooks)
+            LoomView.makeSurface = nil
+        }
+        let service = IsolatedTransport(helper: .imageDecode, backend: helpers, limits: IsolatedHelper.imageDecodeLimits)
+        let reply = ImageDecodeReply(width: 80, height: 40).withPixels(Data(repeating: 255, count: 12_800), width: 80, height: 40, preserveSourceColorSpace: true)
+        helpers.handle("ImageDecodeService") { _, answer in answer(.message(reply.message)) }
+        ImageDecodeClient.install(ImageDecodeClient { service })
+        Platform.install(Platform.headless(pasteboard: pasteboard, filePanels: panels, videoMedia: film))
+        LoomPictureBackends.current = Dots()
+        LoomView.makeSurface = { Clear($0) }
+        let photo = try file("photo.png"), size = CGSize(width: 80, height: 40)
+        let chat = ChatInteraction(chatLocation: .peer(context.peerId), context: context)
+        var scripted = hooks, requests: [PreviewSenderPaintRequest] = [], sent: TelegramMediaFile?
+        scripted.paint = {
+            requests.append($0)
+            return nil
+        }
+        PreviewSenderImageEditorHooks.install(scripted)
+        let original = try XCTUnwrap(LoomPictureDrawing(size: size).image())
+        let stroke = EditImageDrawTouch(action: .draw, point: CGPoint(x: 25, y: 30), canvasSize: size, color: PlatformColor(red: 1, green: 0, blue: 0), width: 3)
+        let sticker = EditImageCanvasEntity.Content.sticker(.init(image: original, baseSize: size, animation: .init(kind: .video, path: photo.path)))
+        for entities in [[EditImageCanvasEntity(id: 1, content: sticker, position: .zero, referenceSize: size)], []] {
+            let modal = try open(chat, ["urls": [photo]])
+            chat.sendMedias = { media, _, _, _, _, _, _, _, _ in sent = media.first as? TelegramMediaFile }
+            func draw() throws -> PreviewSenderPaintRequest {
+                let earlier = requests.count
+                modal.screen.loomView?.handle("paint", [fields(session("rows", modal)?.asList?.first)["key"] ?? .null])
+                waitUntil("the photo is asked for") { requests.count > earlier }
+                return try XCTUnwrap(requests.last)
+            }
+            var edited = EditedImageData(originalUrl: photo, orientation: .right, paintings: [stroke], entities: entities)
+            edited.selectedPixelRect = CGRect(x: 4, y: 8, width: 30, height: 60)
+            let cropped = try draw()
+            XCTAssertTrue(cropped.beginExport() && cropped.applyResult(photo, OpaqueEditedImageData(edited)))
+            let canvas = try XCTUnwrap(hooks.paint(draw())?.screen.host() as EditImageCanvasSession?)
+            XCTAssertEqual(canvas.image.size, CGSize(width: 40, height: 80))
+            XCTAssertEqual(canvas.state.touches.first?.lines.map { [$0.x.rounded(), $0.y.rounded()] }, [[30, 55]])
+            var isDone = false
+            canvas.commitDone { isDone = $0 }
+            waitUntil("the picture is ready") { isDone }
+            settle()
+            let kept: EditedImageData? = try draw().existingData?.unwrap()
+            XCTAssertEqual(kept?.paintings.first?.lines.map { [$0.x.rounded(), $0.y.rounded()] }, [[25, 30]])
+            XCTAssertEqual(kept?.selectedPixelRect, edited.selectedPixelRect)
+            XCTAssertEqual(kept?.makeImage(original, interface: false).size, CGSize(width: 30, height: 60))
+            modal.screen.loomView?.handle("send", [false, "", .null, "enter"])
+            waitUntil("the photo is sent") { sent != nil }
+            let saved = try Data(contentsOf: URL(fileURLWithPath: XCTUnwrap((sent?.resource as? LocalFileReferenceMediaResource)?.localFilePath)))
+            let frame = try XCTUnwrap(film.frame)
+            let pixels = try [UInt8](XCTUnwrap(frame.pixels).premultipliedRGBA)
+            let red = (0 ..< frame.width * frame.height).filter { pixels[$0 * 4 + 1] < 128 }.map { [$0 % frame.width, $0 / frame.width] }
+            XCTAssertEqual([[frame.width, frame.height], red.first, red.last], [[30, 60], [24, 45], [27, 48]])
+            XCTAssertEqual(saved, entities.isEmpty ? Platform.current.jpegData(try XCTUnwrap(frame.cgImage), quality: 0.83) : Data([1]))
+            sent = nil
+        }
     }
 
     func testAGifFromThePanelKeepsItsBytesBesideAnotherFile() throws {

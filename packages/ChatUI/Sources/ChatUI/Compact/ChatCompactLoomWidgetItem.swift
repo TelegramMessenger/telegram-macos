@@ -168,7 +168,7 @@ final class ChatCompactLoomWidgetItem: HostedRowItem, ChatSurfaceRow {
             }
         )
         self.session = session
-        if document.nodes.contains(where: { $0.kind == .scene3D || $0.kind == .particles || $0.prop(.physics) != nil || $0.prop(.particles) != nil }) {
+        if document.has(.scene3D) || document.has(.particles) || document.uses(.physics, .particles) {
             Self.recentGames.setObject(session, forKey: session)
         } else {
             cardSession = session

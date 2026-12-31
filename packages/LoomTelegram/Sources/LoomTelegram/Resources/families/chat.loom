@@ -1442,6 +1442,7 @@ component VoiceWaveform(a, v) {
         ZStack(alignment: .topLeading) {
             VoiceWaveformInk(a: a, bars: bars, color: v.cur ? a.wfc : base)
         }.frame(width: v.w != nil ? v.w : a.ww, height: a.wh).clip().animation(duration: v.sc ? 0 : 0.2, curve: "easeOut")
+            .keyframes(width: v.timeline ? [0, a.ww] : [], duration: v.timeline.duration, curve: "linear", since: v.timeline.since)
     }.frame(width: a.ww, height: a.wh).layoutDirection(.leftToRight)
 }
 component LevelAudioBarInk(i) {
@@ -1501,7 +1502,8 @@ component TranscribeButton(a, m = null) {
 }
 component AudioDurationPill(a, v) {
     HStack(spacing: 2, alignment: .center) {
-        Text(v.d).contentTransition("textMorph").font(size: 10).color("emptyChatServiceText").offset(y: a.pty)
+        Text(v.d).contentTransition("textMorph").monospaced(v.timeline ? "digits" : false).lineLimit(1).font(size: 10).color("emptyChatServiceText").offset(y: a.pty)
+            .keyframes(text: v.timeline.labels ?? [], times: v.timeline.times, duration: v.timeline.duration, since: v.timeline.since, repeat: v.timeline.loop)
         if v.unread {
             Circle().fill("emptyChatServiceText").frame(width: 6, height: 6)
         }
@@ -1562,11 +1564,18 @@ component RoundVideoPlayer(a, v, ins = 0, m = null) {
             }.frame(width: side, height: side).offset(x: a.mx, y: a.my).aboveNatives()
         }
         if v.ring != nil {
-            if shape == 0 {
+            if shape == 0 && v.timeline {
+                let half = a.cw / 2
+                let r = half - 3
+                Path("M\(half) 3A\(r) \(r) 0 1 1 \(half) \(a.cw - 3)A\(r) \(r) 0 1 1 \(half) 3")
+                    .contentMode("original").border(a.rc, 3).lineCap("round").stroke(start: 0, end: v.ring)
+                    .frame(width: a.cw, height: a.ch).aboveNatives().hitThrough()
+                    .keyframes(strokeEnd: [0, 1], duration: v.timeline.duration, curve: "linear", since: v.timeline.since, repeat: v.timeline.loop)
+            } else if shape == 0 {
                 RadialProgress("impossible", progress: v.ring, lineWidth: 3, twist: false, animated: false, force: v.ringForce == true).background("clear").color(a.rc)
                     .frame(width: a.cw - 3, height: a.ch - 3).offset(x: 1.5, y: 1.5).aboveNatives()
             } else {
-                VideoMessageFrame(shape: shape, side: a.cw, progress: v.ring, tint: a.rc).aboveNatives().hitThrough()
+                VideoMessageFrame(shape: shape, side: a.cw, progress: v.timeline ? ["value": v.ring, "timeline": v.timeline] : v.ring, tint: a.rc).aboveNatives().hitThrough()
             }
         }
         if v.st {
@@ -2216,9 +2225,9 @@ component ChatScreenBadge(count) {
 }
 component CurrencyLogo(ton, shift = 0) {
     if ton {
-        Media("lottie:ton_logo:once").color(.accent).frame(width: 20, height: 20).offset(x: shift, y: 0).accessibility(role: "none")
+        Media("frames:app.ton_logo:once:tint").color(.accent).frame(width: 20, height: 20).offset(x: shift, y: 0).accessibility(role: "none")
     } else {
-        Media("lottie:star_currency_new:once").frame(width: 20, height: 20).offset(x: shift, y: 0).accessibility(role: "none")
+        Media("frames:app.star_currency_new:once").frame(width: 20, height: 20).offset(x: shift, y: 0).accessibility(role: "none")
     }
 }
 component RecordingRoundButton(s, idp = "", namePrefix = "round.") {
@@ -2308,7 +2317,7 @@ component HashtagIcon(inset) {
     }.frame(width: 28, height: 28).margin(leading: inset)
 }
 component StickerPreviewArtwork(layer, revision) {
-    Media(layer.source ?? layer.name).color("text").frame(width: layer.frame.width, height: layer.frame.height)
+    Media(layer.source ?? layer.name).color(layer.ink ?? "text").frame(width: layer.frame.width, height: layer.frame.height)
         .offset(x: layer.frame.x, y: layer.frame.y).value(revision).id(layer.name)
         .cornerRadius(layer.radius ?? 0, curve: "continuous")
 }
@@ -2360,7 +2369,8 @@ component VoiceMessage(a, m = null, v) {
         }
         HStack(spacing: 3, alignment: .top) {
             if v.d {
-                Text(v.d).contentTransition("textMorph").font(size: 13).color(a.gc)
+                Text(v.d).contentTransition("textMorph").monospaced(v.timeline ? "digits" : false).lineLimit(1).font(size: 13).color(a.gc)
+                    .keyframes(text: v.timeline.labels ?? [], times: v.timeline.times, duration: v.timeline.duration, since: v.timeline.since, repeat: v.timeline.loop)
             } else {
                 Text(spans: a.du)
             }
@@ -2592,7 +2602,7 @@ component PinnedMessageIndicator(animated, ns, flat = false, layout) {
 }
 component PaidChatPriceChip(p, amount, narrow, gold) {
     HStack(spacing: 6, alignment: .center) {
-        Media("lottie:star_currency_new:still").frame(width: 20, height: 20).accessibility(role: "none")
+        Media("frames:app.star_currency_new:still").frame(width: 20, height: 20).accessibility(role: "none")
         Text(amount).font(size: 17, weight: .bold, design: .rounded).monospaced("digits").color(.text).lineLimit(1).id("paid-price")
         if !narrow {
             Label(l10n("Chat.EmptyPaid.PerMessage")).color("text@0.7").lineLimit(1)
@@ -2608,7 +2618,7 @@ component PaidChatBalanceLine(before, amount, after, balanceText, coverage, shor
             if before != "" {
                 Label(before, role: .callout).color("text@0.7").lineLimit(1)
             }
-            Media("lottie:star_currency_new:still").frame(width: 14, height: 14).accessibility(role: "none")
+            Media("frames:app.star_currency_new:still").frame(width: 14, height: 14).accessibility(role: "none")
             Label(amount, role: .callout).fontWeight(.semibold).monospaced("digits").lineLimit(1).counter()
             if after != "" {
                 Label(after, role: .callout).color("text@0.7").lineLimit(1)
@@ -3006,7 +3016,7 @@ component EmojiSearchStatus(data, searchShimmerCols, reduceMotion, query) {
     } else {
         VStack(spacing: 8) {
             Spacer()
-            Media(reduceMotion ? "lottie:duck_empty:still" : "lottie:duck_empty:once").frame(width: 120, height: 120)
+            Media(reduceMotion ? "frames:app.duck_empty:still" : "frames:app.duck_empty:once").frame(width: 120, height: 120)
             SearchEmptyWords(query: query)
             Spacer()
         }.fillWidth().fillHeight().padding(bottom: 56).id("searchEmpty")
@@ -3103,7 +3113,7 @@ component GifSearchStatus(search, width) {
     } else {
         VStack(spacing: 8) {
             Spacer()
-            Media("lottie:duck_empty:once").frame(width: 120, height: 120)
+            Media("frames:app.duck_empty:once").frame(width: 120, height: 120)
             SearchEmptyWords(query: search.query)
             Spacer()
         }.fillWidth().fillHeight().id("searchEmpty")
@@ -3159,7 +3169,7 @@ component StickerSearchStatus(searchLoading, search, category, columns = 5, side
     } else {
         VStack(spacing: 8) {
             Spacer()
-            Media("lottie:duck_empty:once").frame(width: 120, height: 120)
+            Media("frames:app.duck_empty:once").frame(width: 120, height: 120)
             SearchEmptyWords(query: category == nil ? search.request : "")
             Spacer()
         }.fillWidth().fillHeight().id("searchEmpty")
@@ -3251,7 +3261,7 @@ component PaidChatHero(size, reduced, gold) {
             Spacer().frame(width: size, height: size)
                 .particles(birthRate: 90, lifetime: 0.9, lifetimeRange: 0.3, velocity: 70, velocityRange: 30, emissionRange: 360, scale: 0.6, scaleRange: 0.3, scaleSpeed: -0.4, alphaSpeed: -1, color: gold, size: 5, shape: "circle", mode: "outline", width: 0.6, height: 0.6, x: 0.5, y: 0.5, duration: 0.25)
         }
-        Media("lottie:star_currency_new:once").frame(width: size, height: size)
+        Media("frames:app.star_currency_new:once").frame(width: size, height: size)
             .keyframes(opacity: reduced ? [] : [0, 0, 1, 1], scale: reduced ? [] : [0.3, 0.3, 1.12, 1], times: [0, 0.2, 0.7, 1], duration: 0.75, curve: "easeOut")
     }.frame(width: size * 1.5, height: size + 16).accessibility(role: "none").id("paid-hero")
 }
@@ -3346,12 +3356,17 @@ component ChatInputRecordingThumbs(key, r) {
         .clip()
         .id(idp + "rec.thumbs")
 }
-component MessageEffectPreview(key, width, height) {
+component MessageEffectPreview(key, width, height, ink = nil, backing = true) {
     ZStack {
-        Rect().frame(width: 20, height: 20)
-            .gradient(colors: [color(.background), color(.background, 0)], type: "radial")
-            .accessibility(role: "none")
-        Media(key).frame(width: width, height: height).accessibility(role: "none").id("effect-artwork")
+        if backing {
+            Rect().frame(width: 20, height: 20)
+                .gradient(colors: [color(.background), color(.background, 0)], type: "radial")
+                .accessibility(role: "none")
+        }
+        if key != nil {
+            Media(key).color(ink).frame(width: width, height: height).accessibility(role: "none").id("effect-artwork")
+        }
+        content
     }
 }
 component InkPreviewText(value, frame, id, smooth) {

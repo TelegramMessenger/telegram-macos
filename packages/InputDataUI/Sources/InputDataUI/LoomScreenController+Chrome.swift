@@ -6,69 +6,41 @@ import TelegramTheme
 import LoomCore
 import LoomTelegram
 import LoomUI
-public extension LoomSearchField.Style {
-    init(_ theme: SearchTheme) {
-        self.init(background: theme.backgroundColor.cgColor, searchImage: theme.image(.iconSearchField), clearImage: theme.image(.iconSearchClear),
-                  placeholder: theme.placeholder(), textColor: theme.textColor.cgColor, placeholderColor: theme.placeholderColor.cgColor,
-                  font: .normal(.text), cornerRadius: 15, imageScale: System.backingScale)
-    }
-}
 public struct LoomSearchBandStyle {
-    let background: PlatformColor?, search: SearchTheme?, ink: PlatformColor?
-    public init(background: PlatformColor?, search: SearchTheme?, ink: PlatformColor?) { (self.background, self.search, self.ink) = (background, search, ink) }
+    let background: PlatformColor?, text: PlatformColor?, ink: PlatformColor?
+    public init(background: PlatformColor?, text: PlatformColor?, ink: PlatformColor?) { (self.background, self.text, self.ink) = (background, text, ink) }
 }
 final class LoomSearchBand {
     private let screen: LoomEmbeddedScreen
-    private let environment: LoomUIEnvironment
-    private let editor: LoomView
-    private let editorDocument: Document
-    private var resolved: Document?
-    private static let editorID = "ui.search-editor"
-    let field: LoomSearchField
     var view: LoomView { screen.view }
     var height: CGFloat { screen.document.meta["height"]?.asDouble ?? 0 }
+    var input: LoomFocusTarget? { view.textInputResponder(id: "editor") }
     var onCancel: (() -> Void)?
     var onQuery: ((String) -> Void)?
     var onHidden: (() -> Void)?
     init?(environment: LoomUIEnvironment) {
-        guard let document = try? LoomScreenSource.bundled(id: Self.editorID, bundle: .module).bundledDocument() else { return nil }
-        field = LoomSearchField(frame: .zero, style: .init(presentation.search), editorOnly: true)
-        editor = field.makeLoomPresentation(document: document)
-        let slot = LoomHostedControl(editor, opacity: true, motion: true)
-        guard let screen = LoomEmbeddedScreen(.bundled(id: "ui.search-band", bundle: .module), environment: environment, account: nil, frame: .zero, media: { element, _ in element.style.image == "search.field" ? slot : nil }) else { return nil }
-        (self.screen, self.environment, editorDocument) = (screen, environment, document)
+        guard let screen = LoomEmbeddedScreen(.bundled(id: "ui.search-band", bundle: .module), environment: environment, account: nil, frame: .zero) else { return nil }
+        self.screen = screen
         screen.view.clipsContent(false)
-        screen.onEvent = { [weak self] event, _ in if event == "cancel" { self?.onCancel?() } else { self?.onHidden?() } }
-        field.onState = { [weak self] _, request, _ in self?.onQuery?(request ?? "") }
-        field.onText = { [weak self] text in
-            guard let self else { return }
-            self.onQuery?(text)
-            if self.field.state == .focus, self.field.query.isEmpty, let window = self.field.window, window.firstResponder !== self.field.textInput {
-                window.makeFirstResponder(self.field.textInput)
+        screen.onEvent = { [weak self] event, values in
+            switch event {
+            case "cancel": self?.onCancel?()
+            case "query": self?.onQuery?(values.first?.asString ?? "")
+            default: self?.onHidden?()
             }
         }
-        field.onEditCommand = { [weak self] in
-            guard $0 == .cancel else { return false }
-            self?.onCancel?()
-            return true
-        }
-        field.onCancel = { [weak self] in self?.field.cancelSearch() }
     }
     func applyTheme(_ style: LoomSearchBandStyle? = nil) {
-        let (document, origin) = environment.resolver.resolve(id: Self.editorID, bundled: editorDocument)
-        editor.update(context: LoomSkinHost.style?(Self.editorID, environment.context, origin) ?? environment.context, document: resolved == document ? nil : document)
-        resolved = document
-        field.style = .init(style?.search ?? presentation.search)
-        field.clearAccessibilityLabel = localizedString("VoiceOver.Search.Clear")
+        func hex(_ color: PlatformColor?) -> Value { .string(color.flatMap { LoomColorHex.clampedSRGB($0.cgColor) } ?? "") }
         view.set("embedded", .bool(style != nil))
-        view.set("fill", .string(style?.background.flatMap { LoomColorHex.clampedSRGB($0.cgColor) } ?? ""))
-        view.set("ink", .string(style?.ink.flatMap { LoomColorHex.clampedSRGB($0.cgColor) } ?? ""))
+        view.set("fill", hex(style?.background))
+        view.set("words", hex(style?.text))
+        view.set("ink", hex(style?.ink))
         view.updateNow()
     }
     func focus() {
         view.updateNow()
-        field.change(state: .focus, animated: false)
-        _ = view.window?.makeFirstResponder(field.textInput)
+        _ = view.focusField(id: "editor")
     }
 }
 final class LoomPasteHandlerNode {
@@ -96,14 +68,13 @@ private struct LoomMenuAnchor {
     var glassID: String?
 }
 private var loomMenuAnchor: LoomMenuAnchor?
-extension LoomView {
+extension LoomPageView {
     public func performHeaderAction(_ side: String, navigation: Bool = false, _ action: () -> Void) {
         let id = (navigation ? "navigation.action." : "modal.") + side
-        guard let button = element(id: id) else { return action() }
-        let frame = rect(of: button)
+        guard let frame = pageRect(id: id, skipHidden: true) else { return action() }
         let previous = loomMenuAnchor
         defer { loomMenuAnchor = previous }
-        if let event = (activationEvent as LoomInputEvent?)?.platformEvent ?? Platform.current.input.currentEvent,
+        if let event = ((self as? LoomView)?.activationEvent as LoomInputEvent?)?.platformEvent ?? Platform.current.input.currentEvent,
            event.hostWindow === window, event.kind == .mouseDown || event.kind == .mouseUp, frame.contains(convert(event.locationInWindow, from: nil)) {
             loomMenuAnchor = LoomMenuAnchor(view: self, event: event)
         } else if let center = centeredMenuEvent(in: frame) {
@@ -146,7 +117,7 @@ extension LoomScreenController {
         if shown {
             search.focus()
         } else {
-            search.field.change(state: .none, animated: animated)
+            if let window, window.focusTarget === search.input { window.makeFirstResponder(nil) }
             reportQuery("")
         }
     }
@@ -155,7 +126,7 @@ extension LoomScreenController {
         searchBand = band
         layoutSearchBand()
         band.applyTheme(contentSectionsBar?.searchBandStyle)
-        band.field.isLoading = searchIsLoading
+        band.view.set("loading", .bool(searchIsLoading))
         band.view.isHidden = true
         band.onQuery = { [weak self] query in if self?.searchShown == true { self?.reportQuery(query) } }
         band.onCancel = { [weak self] in

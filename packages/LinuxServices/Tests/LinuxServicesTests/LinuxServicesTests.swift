@@ -86,35 +86,6 @@ final class LinuxServicesTests: XCTestCase {
         if let value { setenv(name, value, 1) } else { unsetenv(name) }
     }
 
-    func testTheScreensAndWindowsAreListedInALocalX11SessionOnly() {
-        for name in ["DISPLAY", "XDG_SESSION_TYPE", "WAYLAND_DISPLAY"] { setEnvironment(name) }
-        XCTAssertNil(LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers()).screenSharing)
-        setenv("DISPLAY", ":0", 1)
-        XCTAssertTrue(LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers()).screenSharing is LinuxX11ScreenSharing)
-        let view = NSObject(), settings = PlatformSharePreviewSettings(maximumWidth: 270, maximumHeight: 180, framesPerSecond: 0.5, showsCursor: true)
-        let shown = LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers(), options: LinuxServices.Options(shareSurface: { (view, StandInScreen()) })).screenSharing
-        XCTAssertTrue(shown?.preview(of: "desktop_capturer_screen_0", settings)?.content === view)
-    }
-
-    private final class ScreenCast: PortalScreenCastBus {
-        var asked = 0
-        func availableSourceTypes(reply: @escaping (UInt32?) -> Void) { asked += 1; reply(1) }
-    }
-
-    func testAWaylandSessionSharesThroughThePortalOnlyWhenTheHostGivesItsBus() {
-        setEnvironment("DISPLAY")
-        setEnvironment("XDG_SESSION_TYPE", "wayland")
-        setEnvironment("WAYLAND_DISPLAY", "wayland-0")
-        let bus = ScreenCast()
-        XCTAssertNil(LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers()).screenSharing)
-        XCTAssertTrue(LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers(), options: LinuxServices.Options(screenCast: bus)).screenSharing is LinuxWaylandScreenSharing)
-        XCTAssertEqual(bus.asked, 1)
-        setenv("XDG_SESSION_TYPE", "x11", 1)
-        unsetenv("WAYLAND_DISPLAY")
-        XCTAssertNil(LinuxServices.base(isolatedHelpers: HeadlessIsolatedHelpers(), options: LinuxServices.Options(screenCast: bus)).screenSharing)
-        XCTAssertEqual(bus.asked, 1)
-    }
-
     func testDesktopScaleDoesNotRunOnTheLaunchThread() throws {
         let root = temporaryFolder(), caller = Thread.current, read = expectation(description: "scale")
         try FileManager.default.createSymbolicLink(atPath: root.path + "/gsettings", withDestinationPath: "/bin/false")
@@ -170,7 +141,7 @@ final class LinuxServicesTests: XCTestCase {
 
     func testTheSoundOutputStaysWhenAWindowPutsItsPlatformInFront() {
         let native = LinuxNativeSound(served: { false }, open: { _, _, _, _ in 2 }, need: { _ in 0 }, put: { _, _, _ in 0 }, run: { _, _ in }, flush: { _ in }, gain: { _, _ in }, speed: { _, _ in },
-                                      state: { _ in 0 }, played: { _ in 0 }, close: { _ in }, watch: { _, _ in 2 }, unwatch: { _ in }, devices: { _ in 0 })
+                                      state: { _ in 0 }, close: { _ in }, watch: { _, _ in 2 }, unwatch: { _ in })
         defer { Platform.installAudio(nil) }
         for window in [{ Elsewhere($0) }, { PassingOn($0) }] as [(PlatformServicing) -> PlatformServicing] {
             Platform.installAudio(nil)

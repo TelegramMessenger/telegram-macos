@@ -364,3 +364,9 @@ test "Premium whose payment is still on its way stays busy and is not bought twi
     handle("close")
     expectCall("ui.done", count: 1)
 }
+
+test "the preview plays the chosen gift once" {
+    expect(previewSticker(["kind": "star", "model": "gift"]) == "frames:gift:once:end=last")
+    expect(previewSticker(["kind": "star"]) == "")
+    expect(previewSticker(["kind": "premium", "premiumMonths": 6]) == "frames:app.premium_gift_6:once")
+}

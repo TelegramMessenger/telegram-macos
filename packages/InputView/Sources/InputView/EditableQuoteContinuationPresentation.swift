@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 
 enum EditableQuoteContinuationPresentation {
     private static let runtime = EditableLoom.runtime("input.editable.quote-continuation")

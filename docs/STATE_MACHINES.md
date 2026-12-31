@@ -795,7 +795,7 @@ Tests: `CallPartsTests` (contract, damaged parts, a dying helper) and the broadc
 
 ## Media playback and recording
 
-Scope: `packages/TelegramMedia/Sources/AudioPlayerCore`, `AudioPlayerUI`, `MediaRecorderUI`, `HLSPlayback`, `BroadcastPlayback`, `TelegramMedia`, `PlatformMac` (video messages), and video playback in `GalleryUI` and `StoriesUI`.
+Scope: `packages/TelegramMedia/Sources/AudioPlayerCore`, `AudioPlayerUI`, `MediaRecorderUI`, `HLSPlayback`, `BroadcastPlayback` (a target of `packages/TelegramCallsCore`), `TelegramMedia`, `PlatformMac` (video messages), and video playback in `GalleryUI` and `StoriesUI`.
 
 **Confidence labels:**
 - **CONFIRMED**: every step was followed in the code.
@@ -1105,9 +1105,9 @@ Tests: `VideoMessageMachineTests`, `VideoMessageLossTests`, `VideoRecorderPipeli
 **Findings:** none here; [recording-send](https://github.com/TelegramMessenger/telegram-macos/tree/9a404110bc87975a38ad11dca176aff56005938f/tools/tests/recording-send) and [recording-resume](https://github.com/TelegramMessenger/telegram-macos/tree/a6ab30fdccb9dd88a64a322d0909c1e82b7c95bc/tools/tests/recording-resume) cover this machine. It forwards `stop()` to MEDIA-M6/M7, which is where MEDIA-B5 and MEDIA-B6 surface.
 
 #### MEDIA-M9. `BroadcastPlaybackController` (skimmed only; calls code uses it)
-**File:** `packages/BroadcastPlayback/Sources/BroadcastPlaybackController.swift`.
+**File:** `packages/TelegramCallsCore/Sources/BroadcastPlayback/BroadcastPlaybackController.swift`. When a part plays and when the sound stalls is decided in [`rust/broadcast-timeline`](../rust/broadcast-timeline/README.md).
 
-**States:** `State = .idle | .starting | .playing | .stalled | .stopped` (41-47). Sub-flags: `isRejoining` (190), `isAwaitingResyncEdge` (200), `pendingUnifiedPosition` (198), `isHoldingAfterStall` (199), `hasStartedPlaying` (192).
+**States:** `State = .idle | .starting | .playing | .stalled | .stopped` (41-47). Sub-flags: `isRejoining` (190), `isAwaitingResyncEdge` (200), `pendingUnified` (198), `isHoldingAfterStall` (199), `hasStartedPlaying` (192).
 
 **Transitions**
 - `start` (278-284): idle → starting.
@@ -1315,7 +1315,7 @@ Archived [avatar-clip-cache tests](https://github.com/TelegramMessenger/telegram
 
 ### Memory shortages (`PlatformMemoryPressure`)
 
-`Platform.current.memoryPressure` reports a warning or critical level to `MemoryPressureMonitor`, `DocumentMemoryPressure` and the widget feeds. `MacMemoryPressure` passes on every event of a `DispatchSource`. `LinuxMemoryPressure` listens to the `LowMemoryWarning` signal of the `MemoryMonitor` portal (50–254 warning, 255 critical) and reads the `avg10` stalls of `/proc/pressure/memory` and of the app's control group every 10 s (`some` at 5 % warning, `full` at 5 % critical). Stalls of the whole system count only while at most half of the memory is available. `WindowsMemoryPressure` reads the status at the low-memory notification and every 10 s: low physical memory or less than 10 % of the commit limit left is a warning, less than 5 % is critical. On Linux and Windows each observer has a `PlatformMemoryShortages`, so that one long shortage does not empty the caches again and again:
+`Platform.current.memoryPressure` reports a warning or critical level to `MemoryPressureMonitor`, `DocumentMemoryPressure` and the widget feeds. `MacMemoryPressure` passes on every event of a `DispatchSource`. `LinuxMemoryPressure` listens to the `LowMemoryWarning` signal of the `MemoryMonitor` portal (50–254 warning, 255 critical) and reads the `avg10` stalls of `/proc/pressure/memory` and of the app's control group every 10 s (`some` at 5 % warning, `full` at 5 % critical). Stalls of the whole system count only while at most half of the memory is available. On Windows the Rust host of Loom reads the status at the low-memory notification and every 10 s: low physical memory or less than 10 % of the commit limit left is a warning, less than 5 % is critical. On Linux and Windows each observer has a `PlatformMemoryShortages`, so that one long shortage does not empty the caches again and again:
 
 | State | Event | Guard | Transition |
 |---|---|---|---|
@@ -1328,7 +1328,7 @@ Archived [avatar-clip-cache tests](https://github.com/TelegramMessenger/telegram
 | Any | Another level while a report waits for the observer's queue | — | Deliver one report with the worse level |
 | Any | Observation cancelled or released | — | Stop the sources; a report on its way is dropped |
 
-The app on Linux and Windows gets its D-Bus and Win32 hosts from Loom's desktop shell. Regression: `PlatformMemoryPressureTests`, `LinuxMemoryPressureTests`, `WindowsMemoryPressureTests`, `MacMemoryPressureTests`.
+The app on Linux and Windows gets its D-Bus and Win32 hosts from Loom's desktop shell. Regression: `PlatformMemoryPressureTests`, `LinuxMemoryPressureTests`, `MacMemoryPressureTests`.
 
 ### Time zone while the app runs (`LinuxTimeZone`)
 
@@ -1356,15 +1356,14 @@ Regression: `LinuxTimeZoneTests`.
 | Any | Memory pressure warning or critical | — | Release idle AI chat contents; purge every image cache, the clip, gift and 3D caches, `URLCache`, Postbox table caches; trim the allocator |
 | Any | Monitor deinit | — | Invalidate both timers; a pending trim log is skipped |
 
-Regression: `MemoryPressureMonitorTests` (TelegramContext, with a clock of its own). Release actions: `ScopedImageCacheTests` (Loom, LoomUITests), `ModelPreviewSnapshotCacheTests` (ModelPreviewUI), `UniqueGiftCacheTests` (UniqueGiftRenderer).
+Regression: `MemoryPressureMonitorTests` (TelegramContext, with a clock of its own). Release actions: `ScopedImageCacheTests` (Loom, LoomUITests), `ModelPreviewSnapshotCacheTests` (ModelPreviewUI), `ImageDecodeCacheTests` (ImageDecodeXPC).
 
 ### 3D preview and gift glyph caches
 
-`ModelPreviewStore` keeps at most 32 decoded models within 256 MiB and at most 48 snapshots within 24 MiB, each snapshot charged its backing bytes (`bytesPerRow * height` of the rendered `CGImage`; a 300×200 bubble at 2× is 0.94 MiB). `purge()` empties both. `UniqueGiftGlyph` keeps only the 8-bit mask; the BGRA template is built from the mask on first access (under a lock, once) and kept with the glyph. `UniqueGiftGlyphCache` holds at most 64 glyphs, least recently used first out, and drops glyphs unused for 10 minutes with a 60-second sweep that runs only while the cache is populated.
+`ModelPreviewStore` keeps at most 32 decoded models within 256 MiB and at most 48 snapshots within 24 MiB, each snapshot charged its backing bytes (`bytesPerRow * height` of the rendered `CGImage`; a 300×200 bubble at 2× is 0.94 MiB). `purge()` empties both. `UniqueGiftGlyph` keeps the 8-bit mask and the BGRA template, both made from the picture when the glyph is created. `UniqueGiftPatternGlyphs` holds at most 64 glyphs, least recently used first out, and drops glyphs unused for 10 minutes with a 60-second sweep that runs only while the cache is populated.
 
 | State | Event | Transition |
 |---|---|---|
-| Glyph mask only | Live pattern or QR studio asks for `template` | Build the template from the mask once and keep it |
 | Glyph cached | Read | Refresh last use and LRU order |
 | Glyph cached | Unused 10 min / 65th glyph inserted / memory pressure or unused release | Drop the cache's reference; views keep theirs |
 | Snapshot cached | Snapshot bytes exceed 24 MiB | `NSCache` evicts older snapshots |
@@ -1382,9 +1381,9 @@ Regression: `MemoryPressureMonitorTests` (TelegramContext, with a clock of its o
 | Mask pair cached | Over 8 images or 24 MiB / idle 2 min / unused release | Evict; cards keep the masks they installed |
 | Extension icon cached | 65th distinct suffix | Clear the icon cache, then cache the new icon |
 
-### Emoji, sticker and GIF panels: data release while hidden (`EmojiesDataLifecycle`)
+### Emoji, sticker and GIF panels: data release while hidden
 
-An `EntertainmentViewController` lives as long as its host: one per account (built on the first chat open and preloaded on every chat open), the image editor's cached one, one per story viewer. Each of its panels, `EmojiesController`, `StickersPanelController` and `GifKeyboardController` (`packages/EntertainmentUI`), owns an `EmojiesDataLifecycle` driven by its own `viewWillAppear`/`viewWillDisappear` and by its host's: while the `EntertainmentViewController` is on screen (popover or the persistent trailing sidebar, across chat switches) no panel of it is released, the hidden tabs included, so a tab switch never finds an empty panel; the timers start when the host hides (`hostWillAppear`/`hostWillDisappear`; hosts that never call them, such as the standalone pickers, behave as before). 5 minutes after the panel was hidden it disposes its data subscriptions and clears its state and table rows; it rebuilds offscreen on the next chat open or when shown. Row views drop their sticker layers and GIF cells before the rows are removed, because `NSTableView` keeps removed row views in its reuse queue (7 of 7 stayed alive in an AppKit check). `ready` is never set back to false: `EntertainmentViewController` binds `ready` once to the selected section's `ready` at load and popovers wait on it; a tab switch waits for the target section's `ready` before the panel's pager slides to it (`on pick`), so a released panel presents at once and fills when its data arrives. Hosts that never forward appearance (the avatar constructor's embedded pickers) never arm the timer.
+An `EntertainmentViewController` lives as long as its host: one per account (built on the first chat open and preloaded on every chat open), the image editor's cached one, one per story viewer. Each of its panels, `EmojiesController`, `StickersPanelController` and `GifKeyboardController` (`packages/EntertainmentUI`), keeps the release state in its page, driven by its own `viewWillAppear`/`viewWillDisappear` and by its host's: while the `EntertainmentViewController` is on screen (popover or the persistent trailing sidebar, across chat switches) no panel of it is released, the hidden tabs included, so a tab switch never finds an empty panel; the timers start when the host hides (`hostWillAppear`/`hostWillDisappear`; hosts that never call them, such as the standalone pickers, behave as before). 5 minutes (emoji: 8 s) after the panel was hidden it disposes its data subscriptions and clears its state and table rows; it rebuilds offscreen on the next chat open or when shown. Row views drop their sticker layers and GIF cells before the rows are removed, because `NSTableView` keeps removed row views in its reuse queue (7 of 7 stayed alive in an AppKit check). `ready` is never set back to false: `EntertainmentViewController` binds `ready` once to the selected section's `ready` at load and popovers wait on it; a tab switch waits for the target section's `ready` before the panel's pager slides to it (`on pick`), so a released panel presents at once and fills when its data arrives. Hosts that never forward appearance (the avatar constructor's embedded pickers) never arm the timer.
 
 - **Emoji**: releases the installed custom-emoji Postbox view, featured emoji packs (subscribed only while on stage), sections and row layers; keeps search, selection and the last-used pack, which is scrolled to after a rebuild.
 - **Stickers**: releases the windowed `itemCollectionsView` of installed packs (100 items at the top, up to about 900 after scrolling), the featured sticker packs, entries, search results and both tables' rows. One `featuredStickerPacks()` subscription (`PanelFeaturedPacks` in `PanelDataRelease.swift`) feeds both the pipeline and `hasUnreadFeatured` (the Featured tab's unread dot). The pipeline starts it and the release stops it, so nothing observes featured packs while released, and a rebuild reads the current unread state before its first transition. Keeps the search query and category, and the scroll position: the top visible pack and the offset into it become `StickerPacksScrollState.restore`, which rebuilds the Postbox view around that pack (as a click in the packs bar does), scrolls there without animation and centres the packs bar on it. At the top it rebuilds like the initial load, without the insert animation. A rebuild clears the previous entries on `prepareQueue` before it starts, so a transition computed for the old pipeline cannot become the diff base. The "choosing a sticker" activity is sent only while the panel itself is visible, and never for a scroll a transition caused (the rebuild restore, merges): clip-view scrolls report one main-queue turn later, so each transition counts as suppressing until a block it queues after its merge runs. Before, an offscreen rebuild on chat open could send the activity to the chat just opened.
@@ -1402,11 +1401,11 @@ Chat open (`EntertainmentViewController.prepareForPresentation`) prepares only t
 | Released | `viewWillAppear` (popover, sidebar, tab switch) | — | Restart the pipeline; restore the anchor with the first transition that has content |
 | Released | Chat open (selected section) or host shown (other sections) | Panel hidden | Rebuild offscreen; re-arm the release unless the host is on screen |
 | Rebuilding | Timer fires before the first transition | Hidden | Release again; work queued for after the rebuild is dropped |
-| Any | Deinit | — | Invalidate the lifecycle, dispose subscriptions |
+| Any | Page closed | — | The timer goes with the page; dispose subscriptions |
 
-Code: `packages/EntertainmentUI/Sources/PickerLifecycle` needs only LoomCore and builds on Linux and Windows. It holds `EmojiesDataLifecycle`, the callbacks of the panel's tabs during a swipe (`EntertainmentSectionsLifecycle`), the loading plan of the emoji catalog (`PanelCatalogLoading`), and where a pack tab scrolls and when a scroll sends the activity (`StickerViewport`). The documents `entertainment.picker.data-lifecycle`, `entertainment.pager.lifecycle`, `entertainment.picker.loading` and `entertainment.stickers.viewport` decide; `PickerLifecycleHost.swift` hands them over on the Mac.
+Code: the release rules are in `entertainment.emojies.loom`, `entertainment.gifs.loom` and `entertainment.stickers.loom`; the callbacks of the panel's tabs during a swipe are in `entertainment.panel.loom`. All four keep their timers off screen (`meta keepsTimers`). `packages/EntertainmentUI/Sources/PickerLifecycle` holds the loading plan of the emoji catalog (`PanelCatalogLoading`) and where a pack tab scrolls and when a scroll sends the activity (`StickerViewport`).
 
-Tests: `LOOM_PORTABLE=1 swift test --package-path packages/EntertainmentUI --filter PickerLifecycleTests` on a Mac, `tools/test-linux-parsers PickerLifecycleTests` on Linux and Windows. They run these four documents: release after 5 minutes hidden, none while the panel or its host is on screen, callbacks after the first transition of a rebuild, no activity offscreen or from transition scrolls, and the tab callbacks of finished, interrupted and hidden swipes.
+Tests: the `.test.loom` files beside these pages (release after the delay, none while the panel or its tab is on screen, rebuild, the tab callbacks of finished, interrupted and hidden swipes) and `PickerLifecycleTests` for the two types above.
 
 ### Story viewer image cache
 
@@ -1531,21 +1530,38 @@ snapshot that was sent (window of one runloop turn, not worth a fix on its own).
 
 #### CHAT-M3. Edit submission lifecycle
 
-Files: `CIS:182-260` (`EditStateLoading: none | loading | progress(Float)`), `CC:4857-4985`, `CI:159-243`, `CI:1169-1201`,
-`CC:12635-12640`.
+Files: `ChatInterfaceState.swift` (`EditStateLoading: none | loading | progress(Float)`), `ChatController+SendingActions.swift`
+(`editMessage`, `submitEdit`), `RichTextEditorSession.swift` (`deliver`), `RefusedEdits.swift`, `ChatInterfaceInteraction.swift`
+(`beginEditingMessage`, `cancelEditing`).
 
-States: NotEditing → Editing(none) → [scheduled edit] Editing(loading/progress) → NotEditing (completed) or Editing(none)
-(error/cancel).
+States: NotEditing → Editing(none) → NotEditing (submitted or cancelled) → Editing again (refused). [scheduled edit] Editing(none)
+→ Editing(loading/progress) → NotEditing (completed) or Editing(none) (error/cancel).
 
-Invariants: async completions apply only if `isCurrentMediaEditSubmission(id)` and the edited message id is unchanged
-(`CC:4950`, `4964`, `4973`); a change of edited message id bumps `editingSessionId` and disposes all media/edit
-disposables (`CC:12635-12640`, `CI:402-408`).
+Invariants: a change without a date goes through `submitEdit`, from the message field and from the article editor. Until the server
+has answered, the message shows the change and `RefusedEdits` keeps it on disk, with its article if it has one. Starting an edit,
+even on the same message, assigns a fresh UUID to `editSessionId`. Changing the edit session resets the link preview request,
+media replacement and deferred actions. A scheduled edit's callbacks apply only while `isCurrentMediaEditSubmission(id)`
+and the edited message id is unchanged.
 
-Transitions: send in Editing → immediate (`pendingUpdateMessageManager.add`, then `beginEditingMessage(nil)`)
-`CC:4914-4936`, or scheduled (`requestEditMessage` with progress) `CC:4936-4983`; Cancel in loading → disposes and goes
-back to Editing(none) (`CI:1180-1186`); Cancel in none → Normal (with confirm if text changed, `CI:1187-1196`).
+Transitions: send in Editing → `submitEdit` (`pendingUpdateMessageManager.add`) if anything differs from the message, then
+`beginEditingMessage(nil)`; refused → reopen the field or editor that sent the change. A plain paragraph from the article
+editor goes back to that editor so that retrying keeps literal Markdown. A field edit still goes through the field's Markdown
+parser if the stored message has since become an article. A paste that needs to load a message checks the chat and the
+original field edit before opening the editor. A preview is reused only while its link still matches and the chat allows previews.
 
-Gap: nothing observes the edited message itself; if it is deleted the machine stays in Editing (CHAT-B7).
+Recovery offers a submitted change before any unfinished drafts for the same message. If two windows share the same text,
+moving the caret does not create a second draft. A change in either window splits the drafts. Cancelling or sending a shared
+draft in one window removes its saved copy. A loaded link preview neither splits a draft nor saves it again. Continuing a
+refused article and closing it without submitting also creates a separate draft, so a later submission in another window
+cannot overwrite it.
+
+Scheduled field edit → `requestEditMessage` with progress; Cancel in loading → disposes and goes back to Editing(none); Cancel in none →
+Normal (ask before discarding a media replacement or a nonempty draft with changes, including a different link preview).
+An article that the engine leaves out because the message has a link preview
+counts as refused. A refused change is compared with the message as it is stored, and an article editor that closes without an
+answer puts it back. A refused article whose message is gone is dropped; an article editor that was opened for an ordinary edit
+stays open when its message is deleted. A scheduled message goes from the article editor to the server directly, with its time and
+repeat period.
 
 #### CHAT-M4. Slow-mode lock
 

@@ -41,6 +41,11 @@ extension DocumentEditor {
         return allOn && found
     }
 
+    func editCharacters(_ targets: [CharacterFormatTarget], _ apply: (CharacterFormatTarget) -> Void) {
+        guard !targets.isEmpty else { return }
+        editing { targets.forEach(apply) }
+    }
+
     private func toggle(_ format: PendingFormatToggle) {
         if isCollapsedTextCaret, caretIsInCodeRegion() { return }
         if isCollapsedTextCaret {
@@ -50,12 +55,9 @@ extension DocumentEditor {
             return
         }
         let targets = characterFormatTargets()
-        guard !targets.isEmpty else { return }
         let enabled = !selectionHas(format, in: targets)
-        editing {
-            for target in targets {
-                mapper.set(format, enabled: enabled, in: target.storage, range: target.range)
-            }
+        editCharacters(targets) { target in
+            mapper.set(format, enabled: enabled, in: target.storage, range: target.range)
         }
     }
 

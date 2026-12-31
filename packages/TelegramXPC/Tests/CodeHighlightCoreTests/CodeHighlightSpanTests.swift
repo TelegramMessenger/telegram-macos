@@ -11,7 +11,7 @@ final class CodeHighlightSpanTests: XCTestCase {
             "keyword", "function-definition", "class-name", "function", "regex", "important", "variable",
         ]
         XCTAssertEqual(CodeHighlightTokenKind.allCases.count, names.count)
-        for (i, name) in names.enumerated() { XCTAssertEqual(try XCTUnwrap(CodeHighlightTokenKind(rawValue: UInt32(i + 1))).themeKey, name) }
+        for (i, name) in names.enumerated() { XCTAssertEqual(CodeHighlightTokenKind.allCases[i].rawValue, name) }
 
         XCTAssertEqual(CodeHighlightLimits.decode(packet([0, 3, 25, 4, 2, 16]), code: "let 🐻 = 1")?.map(\.kind), [.keyword, .string])
         XCTAssertEqual(CodeHighlightLimits.decode(Data(), code: "plain")?.count, 0)

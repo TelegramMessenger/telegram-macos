@@ -2,7 +2,7 @@ import ChatPermissions
 import Foundation
 import HiddenChats
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomTelegram
 import SwiftSignalKit
 import PlatformServices

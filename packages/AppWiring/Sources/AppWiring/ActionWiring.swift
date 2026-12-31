@@ -89,7 +89,7 @@ public enum AppHooks {
         installMedia(account)
         connectHistory()
         connectModeration()
-        AppActions.register(.featureShowSavedToDownloads) { _ = showSaveModal(for: $1.0, context: $0, animation: .success_saved, kind: $1.1, onReveal: $1.2, delay: 3.0).start() }
+        AppActions.register(.featureShowSavedToDownloads) { showSaveModal(for: $1.0, context: $0, kind: $1.1, onReveal: $1.2) }
         AppActions.register(.chatInterfaceNewsFeedEnabled) { context, _ in newsFeedEnabled(context: context) }
         register(.linkPreview, or: nil) { context, preview in
             context.loomAppData.linkPreview(existing: preview.existingURL) { [weak preview] url, webpage in
@@ -126,11 +126,12 @@ public enum AppHooks {
         AppActions.register(.featureOpenQrStudio) { showQrStudio(context: $0, peerId: $1.0, morphSource: $1.1, analyticsContext: $1.2) }
         AppActions.register(.dataUsageClearWidgetStorage) { HTMLWidgetStorage.shared.removeAll(basePath: $0.account.basePath, peerId: $1) }
         installPortableActions()
-        FeatureFilePanelsHooks.showSavedPathSuccess = { path in
+        FeatureFilePanelsHooks.showSavedPathSuccess = { path, window in
             guard let context = account() else { return }
-            _ = showSaveModal(for: context.window, context: context, animation: .success_saved, kind: "file", onReveal: {
+            let target = window.flatMap { Platform.current.application.windowState($0).isOrderedIn ? $0 : nil } ?? context.window
+            showSaveModal(for: target, context: context, kind: "file", onReveal: {
                 Platform.current.workspace.activateFileViewerSelecting([URL(fileURLWithPath: path)])
-            }, delay: 3.0).start()
+            })
         }
     }
 

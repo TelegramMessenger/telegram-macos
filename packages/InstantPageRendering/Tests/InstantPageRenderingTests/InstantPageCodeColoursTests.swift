@@ -9,7 +9,7 @@ import XCTest
 final class InstantPageCodeColoursTests: XCTestCase {
     func testCodeInAnArticleGetsItsColours() throws {
         let helpers = HeadlessIsolatedHelpers(), platform = Platform.current, code = "let answer = \(Int.random(in: 1 ... .max))"
-        let keyword = [0, 3, CodeHighlightTokenKind.keyword.rawValue].flatMap { value in (0 ..< 4).map { UInt8(truncatingIfNeeded: UInt32(value) >> ($0 * 8)) } }
+        let keyword = [0, 3, UInt32(CodeHighlightTokenKind.allCases.firstIndex(of: .keyword)! + 1)].flatMap { value in (0 ..< 4).map { UInt8(truncatingIfNeeded: UInt32(value) >> ($0 * 8)) } }
         helpers.handle(IsolatedHelper.codeHighlight.name) { _, answer in answer(.reply(Data(keyword))) }
         Platform.install(Platform.headless(isolatedHelpers: helpers))
         defer { Platform.install(platform) }

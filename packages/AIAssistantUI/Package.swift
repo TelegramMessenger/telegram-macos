@@ -24,10 +24,10 @@ package = Package(
     name: "AIAssistantUI",
     dependencies: [.package(path: "../Loom"), .package(path: "../PlatformServices"), .package(path: "../TelegramRust")],
     targets: sharedTargets + [
-        .target(name: "AIAssistantUI", dependencies: ["AssistantMotion", .product(name: "LoomCore", package: "Loom"), "PlatformServices", .product(name: "TelegramRust", package: "TelegramRust")],
+        .target(name: "AIAssistantUI", dependencies: ["AssistantMotion", .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"), "PlatformServices", .product(name: "TelegramRust", package: "TelegramRust")],
                 path: "Sources/AIAssistantUI/DuckWire"),
         .target(name: "DuckMemory", path: "Tests/DuckMemory"),
-        .testTarget(name: "AIAssistantUITests", dependencies: ["AIAssistantUI", "DuckMemory", "PlatformServices"], path: "Tests/AIAssistantUITests/DuckWire"),
+        .testTarget(name: "AIAssistantUITests", dependencies: [.product(name: "LoomApp", package: "Loom"), "AIAssistantUI", "DuckMemory", "PlatformServices"], path: "Tests/AIAssistantUITests/DuckWire"),
     ]
 )
 } else {
@@ -76,7 +76,7 @@ package = Package(
                 .product(name: "ChatHistoryModel", package: "ChatHistoryModel"),
                 .product(name: "ChatTranslation", package: "ChatHistoryModel"),
                 .product(name: "LoomAssetClient", package: "Loom"),
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "TelegramRust", package: "TelegramRust"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
@@ -93,7 +93,7 @@ package = Package(
                 .product(name: "LocalAgent", package: "LocalAgent"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"),
                 .product(name: "UITestSupport", package: "TelegramUtils"),

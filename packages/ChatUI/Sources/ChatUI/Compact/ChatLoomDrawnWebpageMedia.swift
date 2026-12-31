@@ -1,7 +1,7 @@
 import PlatformServices
 import TelegramMedia; import OnDeviceSpeech
 import FoundationUtils
-import LoomCore
+import LoomApp
 import LoomUI
 import SwiftSignalKit
 import TelegramContext

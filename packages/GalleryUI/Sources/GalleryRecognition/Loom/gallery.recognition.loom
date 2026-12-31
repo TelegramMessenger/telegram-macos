@@ -3,6 +3,7 @@ meta acceptsFocus = false
 meta structuralAnimation = 0
 
 import text
+import ui
 
 state size = ["width": 0, "height": 0]
 state recognition = nil
@@ -180,6 +181,10 @@ func publishSelection() {
     }
 }
 
+func openCode(code) {
+    if code.link != nil { emit("openLink", code.link) } else { ui.copy(code.payload, l10n("Context.Alert.Copied")) }
+}
+
 func interactive() = recognition != nil && translation == nil
 
 on result(value, translated) {
@@ -298,8 +303,8 @@ ZStack(alignment: .topLeading) {
         Spacer().frame(width: zone[2], height: zone[3]).offset(x: zone[0], y: zone[1])
             .cursor("pointingHand")
             .onHover { hover = hovering ? "area-\(i)" : nil }
-            .onTap { emit("openBarcode", i) }
-            .onMenu { emit("barcodeMenu", i) }
+            .onTap { openCode(recognition.barcodes[i]) }
+            .onMenu { emit("barcodeMenu", recognition.barcodes[i]) }
             .disabled(!interactive())
             .accessibility("", role: "none")
             .id("codeArea-\(i)")
@@ -313,8 +318,8 @@ ZStack(alignment: .topLeading) {
                 .offset(x: chip.frame[0], y: chip.frame[1])
                 .cursor("pointingHand")
                 .onHover { hover = hovering ? "chip-\(i)" : nil }
-                .onTap { emit("openBarcode", i) }
-                .onMenu { emit("barcodeMenu", i) }
+                .onTap { openCode(recognition.barcodes[i]) }
+                .onMenu { emit("barcodeMenu", recognition.barcodes[i]) }
                 .transition("fade/0.15/easeOut|fade/0.15/easeOut")
                 .accessibility(chip.label, role: "button")
                 .id("codeChip-\(i)")

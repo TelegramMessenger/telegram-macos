@@ -3,10 +3,9 @@ import FeatureNavigation
 import PlatformServices
 import Foundation; import PeerInfoLayout
 import HostedRows
-import LoomCore
+import LoomApp
 import LoomUI
 import Colors; import FoundationUtils
-import SwiftSignalKit
 import TelegramTheme
 
 typealias PeerInfoRowPosition = PeerInfoLayout.PeerInfoRowPosition
@@ -102,6 +101,8 @@ class PeerInfoRowItem: HostedRowItem {
         _ = self.makeSize(initialSize.width)
     }
 
+    func menu(in _: PlatformWindow?) -> [ContextMenuItem] { [] }
+
     func record(id: String, index: Int, kind: String) -> LoomRecord {
         ["id": .string(id), "index": .int(index), "kind": .string(kind), "enabled": .bool(enabled), "height": .double(height), "position": viewType.documentPosition]
     }
@@ -163,12 +164,7 @@ final class PeerInfoActionRowItem: PeerInfoRowItem {
         return PeerInfoRowMetrics.actionRowHeight(baseHeight: super.height, isLegacy: viewType == .legacy, verticalInsets: insets.top + insets.bottom, titleHeight: titleHeight)
     }
 
-    override func menuItems(in location: CGPoint) -> Signal<[ContextMenuItem], NoError> {
-        if let menuItems {
-            return .single(menuItems())
-        }
-        return super.menuItems(in: location)
-    }
+    override func menu(in _: PlatformWindow?) -> [ContextMenuItem] { menuItems?() ?? [] }
 }
 
 enum PeerInfoRowTextType {

@@ -1,6 +1,6 @@
-import InlineStickerLayer
+import InlineText
 import Foundation; import InputTextView
-import LoomCore
+import LoomApp
 import LoomUI
 import SwiftSignalKit
 import TelegramContext

@@ -176,8 +176,12 @@ func skinError() = skinCatalog.refused == nil ? nil : skinRefusal(skinCatalog.re
 func skinFooter() = (skinCatalog.skipped > 0 ? l10n("Appearance.Skin.Partial") + " " : "") + (ownSkins() ? l10n("Appearance.Skin.Help") + "\n" + l10n("Appearance.Skin.Connect") : "")
 func skinItem(id) = first(skinCatalog.items, item => item.id == id)
 func userSkin(id) = skinItem(id)?.official == false
-func skinNames() = [l10n("Appearance.Skin.Default")] + map(skinCatalog.items, item => skinTitle(item))
-    + map(filter(skinCatalog.items, item => item.name != skinTitle(item)), item => item.name)
+func skinNamesExcept(id) {
+    let others = filter(skinCatalog.items, item => item.id != id)
+    return [l10n("Appearance.Skin.Default")] + map(others, item => skinTitle(item))
+        + map(filter(others, item => item.name != skinTitle(item)), item => item.name)
+}
+func skinNames() = skinNamesExcept("")
 func skinActions(id) {
     let duplicate = ["id": "create", "title": l10n("LoomDeveloper.Duplicate"), "icon": "menu_copy"]
     return userSkin(id) ? [
@@ -201,7 +205,7 @@ on skinAction(action) {
             let rename = action == "rename"
             ui.modal("input.text", ["promptTitle": rename ? "Appearance.Skin.Rename" : "Appearance.Skin.Create",
                 "button": ["title": rename ? "LoomDeveloper.Rename" : "Modal.Create"], "placeholder": l10n("Appearance.Skin.Name"),
-                "text": rename ? name : "", "limit": 48, "unavailable": skinNames()], "skinNamed")
+                "text": rename ? name : "", "limit": 48, "unavailable": rename ? skinNamesExcept(skinTarget) : skinNames()], "skinNamed")
         } else if action == "delete" {
             let target = skinTarget
             let answer = await ui.ask(["title": l10n("Appearance.Skin.Delete"), "text": l10n("Appearance.Skin.Confirm", name),
@@ -214,7 +218,9 @@ on skinAction(action) {
     }
 }
 on skinNamed(name) {
-    if !skinCatalog.busy && trim(name) != "" && !any(skinNames(), item => lower(trim(item)) == lower(trim(name))) {
+    let rename = skinOperation == "rename"
+    let others = rename ? skinNamesExcept(skinTarget) : skinNames()
+    if !skinCatalog.busy && trim(name) != "" && !any(others, item => lower(trim(item)) == lower(trim(name))) && !(rename && trim(name) == skinItem(skinTarget)?.name) {
         skinPending = skinOperation == "create" ? "createSkin" : skinTarget
         app.manageSkin(skinOperation, skinTarget, trim(name))
     }
@@ -289,7 +295,7 @@ on open(id) {
         }
     } else if data.ready {
         if id == "theme_wallpaper" {
-            ui.publish(id)
+            app.presentModal("wallpaper.picker", [:], id)
         } else if id == "stickers" {
             ui.open("stickers.installed")
         } else if id == "name_color" {

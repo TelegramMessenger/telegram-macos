@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 import TelegramCore
 import XCTest
 @testable import SettingsRules
@@ -190,5 +190,8 @@ final class PrivacyRulesTests: XCTestCase {
         XCTAssertNil(fees.settings(over: contacts(listed(1, 3))))
         fees.peers = listed(1, 4)
         XCTAssertEqual([listed(1, 2, 3), listed(1, 4), listed(2)].map { fees.settings(over: contacts($0)) }, [contacts(listed(1, 3, 4)), nil, contacts(listed(4))])
+        fees.keep()
+        fees.peers = listed(1)
+        XCTAssertEqual(fees.settings(over: contacts(listed(1, 4))), contacts(listed(1)))
     }
 }

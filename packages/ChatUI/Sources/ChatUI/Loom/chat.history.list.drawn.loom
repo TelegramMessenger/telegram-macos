@@ -26,6 +26,8 @@ state chromeHover = -1
 state senderLoading = nil
 state ix = [:]
 state live = [:]
+state audioPlaying = 0
+state audioFrame = 0 from time.now(1000, audioPlaying > 0)
 state ticks = [:]
 state stickerPlays = [:]
 state pend = [:]
@@ -166,8 +168,15 @@ ScrollView(anchor: .bottom) {
                                     }
                                 }
                             } else if b.audio {
-                                AudioRow(b: b, s: live["\(row.k)"], all: live, x: x, hovered: hovered, ins: row.ins, upd: m, fl: flights["\(row.k)"], ft: true)
-                                    .frame(height: row.h).fillWidth()
+                                if audioProgressing(b.audio, row, live, reducedMotion) {
+                                    AudioRow(now: audioFrame, b: b, row: row, s: live["\(row.k)"], all: live, x: x, hovered: hovered, ins: row.ins, upd: m, fl: flights["\(row.k)"], ft: true)
+                                        .frame(height: row.h).fillWidth()
+                                        .onAppear { audioPlaying += 1 }
+                                        .onDisappear { audioPlaying = max(0, audioPlaying - 1) }
+                                } else {
+                                    AudioRow(b: b, row: row, s: live["\(row.k)"], all: live, x: x, hovered: hovered, ins: row.ins, upd: m, fl: flights["\(row.k)"], ft: true)
+                                        .frame(height: row.h).fillWidth()
+                                }
                             } else {
                                 let play = stickerPlays["\(row.k ?? row % 4294967296)"]
                                 DrawnSticker(b: play ? mergeRecord(b, ["play": play]) : b, x: x, ins: row.ins, hovered: hovered).frame(height: row.h).fillWidth()

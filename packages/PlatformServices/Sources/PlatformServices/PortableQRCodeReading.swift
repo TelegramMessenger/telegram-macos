@@ -5,25 +5,22 @@ final class PortableQRCodeReading: PlatformQRCodeReading {
     static let shared = PortableQRCodeReading()
 
     func codes(in image: PlatformImage) -> [PlatformQRCode] {
-        var answer = QRCodeAnswer(Self.withPicture(of: image) { telegram_qr_codes($0, [], 0) }), codes: [PlatformQRCode] = []
-        while let code = answer.code() { codes.append(code) }
-        return codes
-    }
-
-    static func withPicture(of image: PlatformImage, _ ask: (UInt64) -> TelegramRustAnswer) -> TelegramRustAnswer? {
         guard let width = UInt32(exactly: image.width), let height = UInt32(exactly: image.height),
-              let picture = telegram_qr_open(UInt64(height) << 32 | UInt64(width), [], 0).object else { return nil }
+              let picture = telegram_qr_open(UInt64(height) << 32 | UInt64(width), [], 0).object else { return [] }
         defer { _ = loom_bridge_free(picture) }
         var none: [UInt8] = []
         image.pixels?.forEachRGBABatch { _ = telegram_qr_add(picture, $0, $0.count, &none, 0) }
-        return ask(picture)
+        var answer = QRCodeAnswer(telegram_qr_codes(picture, [], 0))
+        var codes: [PlatformQRCode] = []
+        while let code = answer.code() { codes.append(code) }
+        return codes
     }
 }
 
-struct QRCodeAnswer {
+private struct QRCodeAnswer {
     private var rest: ArraySlice<UInt8>
 
-    init(_ answer: TelegramRustAnswer?) { rest = (answer?.bytes ?? [])[...] }
+    init(_ answer: TelegramRustAnswer) { rest = (answer.bytes ?? [])[...] }
 
     private mutating func part(_ length: UInt64) -> ArraySlice<UInt8>? {
         guard length <= UInt64(rest.count) else { return nil }
@@ -31,7 +28,7 @@ struct QRCodeAnswer {
         return rest.prefix(Int(length))
     }
 
-    mutating func number() -> UInt64? {
+    private mutating func number() -> UInt64? {
         part(8)?.reversed().reduce(0) { $0 << 8 | UInt64($1) }
     }
 

@@ -43,11 +43,6 @@ pub fn client_output_state(_id: u32) -> i32 {
 }
 
 #[ffi_export]
-pub fn client_output_played(_id: u32) -> f64 {
-    0.
-}
-
-#[ffi_export]
 pub fn client_output_close(_id: u32) {}
 
 #[ffi_export]
@@ -57,11 +52,6 @@ pub fn client_output_watch(_id: u32, _changed: Changed) -> i32 {
 
 #[ffi_export]
 pub fn client_output_unwatch(_id: u32) {}
-
-#[ffi_export]
-pub fn client_output_devices(_names: slice::Mut<'_, u8>) -> isize {
-    -1
-}
 
 #[ffi_export]
 pub fn client_call_sound_served() -> bool {

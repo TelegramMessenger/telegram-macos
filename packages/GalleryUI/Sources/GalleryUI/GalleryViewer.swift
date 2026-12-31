@@ -16,7 +16,6 @@ import TelegramUtils
 import ChatModeTypes
 import ChatPermissions
 import ChatHistoryModel
-import LocalAnimations
 import TelegramMediaImages
 import InputDataUI; import LoomUI; import LoomGeometry
 
@@ -26,7 +25,7 @@ import HiddenChats
 import AppAnalytics
 import Strings
 import LoomTelegram
-import LoomCore
+import LoomApp
 
 public final class GalleryInteractions {
     public var dismiss: (PlatformInputEvent) -> KeyHandlerResult = { _ in .rejected }
@@ -308,16 +307,15 @@ public class GalleryViewer {
         window.copyhandler = { [weak self] in self?.copy(nil) }
 
         self.controls = GalleryControls(viewer: self, context: context, chrome: chrome)
-        let controller = (context as? LoomUIContextProviding).flatMap {
-            LoomScreens.make(.bundled(id: "gallery.controls", bundle: .module), environment: $0.loomUI, account: context, images: controls.avatars) as? LoomScreenController
-        }
+        let controller = LoomScreens.controller("gallery.controls", context: context) as? LoomScreenController
+        controller?.images = controls.avatars
         self.controlsController = controller
         controller?.onEvent = { [weak pager] name, args in
-            if name == "captionBar" { [pager?.captionPanel?.view, pager?.navigation?.view].forEach { _ = $0?.handle("controlsChanged", args) } }
+            if name == "captionBar" { _ = (pager?.captionPanel?.view.handle("controlsChanged", args), pager?.navigation?.handle("controlsChanged", args)) }
         }
         controller?.loadViewIfNeeded(NSMakeRect(0, 0, window.frame.width, chrome.height))
         if let controller { controls.attach(controller) }
-        pager.controlsDocument = controller?.loomView
+        pager.controlsDocument = controller
         (controller?.view as? LoomHostView)?.isEventLess = true
 
         chrome.install(in: pager.view)
@@ -913,13 +911,9 @@ public class GalleryViewer {
             if let original = item.entry.file, lockdownFileRule(original, scope: .extended) == .never { return }
             let kind = item is MGalleryVideoItem ? "video" : (item is MGalleryGIFItem ? "gif" : "image")
             let (context, window) = (self.context, self.window)
-            let reveal: () -> Void = { [weak self] in
-                showInFinder(file, account: context.account)
-                self?.close(false)
-            }
-            _ = saveNotice(after: copyToDownloads(file, engine: context.engine, saveAnyway: true), success: showSaveModal(for: window, context: context, animation: LocalAnimatedSticker.success_saved, kind: kind, onReveal: reveal, delay: 3.0), failure: {
-                LoomAppUI.toast(L.unscoped.unknownError, for: window)
-            }).start()
+            let reveal = { showInFinder(file, account: context.account) }
+            saveNotice(after: copyToDownloads(file, engine: context.engine, saveAnyway: true), success: { showSaveModal(for: window, context: context, kind: kind, onReveal: reveal) },
+                       failure: { LoomAppUI.toast(L.unscoped.unknownError, for: window) })
         }
         guard let file = item.entry.file ?? (item as? MGalleryGIFItem)?.media else {
             operationDisposable.set(item.export(for: window)?.fetchPhoto { resource in

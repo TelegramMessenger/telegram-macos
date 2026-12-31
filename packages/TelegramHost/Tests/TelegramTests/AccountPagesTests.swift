@@ -9,7 +9,7 @@ import HiddenChats
 @testable import InAppSettings
 import InputDataUI
 import LockdownMode
-import LoomCore
+import LoomApp; import LoomCore
 import LoomNavigation
 import LoomTelegramAPI
 import LoomUI
@@ -25,6 +25,35 @@ import TelegramTheme
 import ThemeSettings
 import ThemeTestSupport
 import XCTest
+
+class ShownWindows: LoomWindowPresenter {
+    private(set) var shown: [LoomPresentedWindow] = [], carried: [LoomPresentedWindow] = [], frame = CGRect.zero
+    private(set) weak var raised: LoomPresentedWindow?
+    var opened: [LoomPresentedWindow] = []
+    func present(_ window: LoomPresentedWindow) {
+        if !opened.contains(where: { $0 === window }) { opened.append(window) }
+        if !shown.contains(where: { $0 === window }) { shown.append(window) }
+        frame = window.frame
+    }
+
+    func withdraw(_ window: LoomPresentedWindow) { shown.removeAll { $0 === window } }
+    func activate(_ window: LoomPresentedWindow) { raised = window }
+    func place(_: LoomPresentedWindow, _: CGRect) {}
+    func setFullScreen(_: LoomPresentedWindow, _: Bool) {}
+    func hidesInTray(_ window: LoomPresentedWindow) -> Bool { !shown.contains { $0 === window } }
+    func drag(_ window: LoomPresentedWindow) { carried.append(window) }
+}
+
+extension XCTestCase {
+    static func settles(_ isReady: () -> Bool) -> Bool {
+        wait {
+            LoomHostMotion.advance(to: LoomHostMotion.now() + 1)
+            return isReady()
+        }
+    }
+
+    func settles(_ isReady: () -> Bool) -> Bool { Self.settles(isReady) }
+}
 
 func openOfflineAccount(in folder: URL, window: PortableWindow, prepare: (LoomUIEnvironment) -> Void = { _ in }) throws -> (context: StartContext?, libraries: StartLibraries, account: Disposable) {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -145,6 +174,13 @@ final class AccountPagesTests: AccountPageTestCase {
         }
     }
 
+    func testTheFormForTheNameOfThisDeviceKnowsIt() throws {
+        install(Self.usual)
+        let name = Platform.current.application.deviceModelName
+        XCTAssertFalse(name.isEmpty)
+        XCTAssertEqual(try value("systemName", in: page("sessions.renamedevice"))?.asString, name)
+    }
+
     private func opened(_ id: String) throws -> LoomScreenController {
         var page: LoomScreenController?
         _ = Self.wait {
@@ -195,9 +231,13 @@ final class AccountPagesTests: AccountPageTestCase {
         query.set("")
         XCTAssertTrue(Self.wait { page.loomView?.element(id: notes) != nil })
 
+        let ask = LoomAsk.presentProvider
+        var questions = 0
+        defer { LoomAsk.presentProvider = ask }
+        LoomAsk.presentProvider = { _, _, _, _, _, _, _, reply in questions += 1; reply(["ok": true]) }
         page.set("menuFor", .string(notes))
         XCTAssertTrue(page.handle("rowMenu", ["delete"]))
-        XCTAssertTrue(Self.wait { texts("recent", "id", in: page) == [plan] })
+        XCTAssertTrue(Self.wait { texts("recent", "id", in: page) == [plan] } && questions == 1)
         XCTAssertNil(resources.completedResourceStoragePath(id: EngineMediaResource.Id(files[1].resource.id)))
         XCTAssertNotNil(resources.completedResourceStoragePath(id: EngineMediaResource.Id(files[0].resource.id)))
 
@@ -248,8 +288,8 @@ final class AccountPagesTests: AccountPageTestCase {
         XCTAssertTrue(shows("title", ["Alice Cooper", "Bob Marley"]))
     }
 
-    private func storeTown() throws {
-        let community = TelegramCommunity(id: Self.town, accessHash: nil, title: "Lab town", photo: [], creationDate: 0, participationStatus: .member, flags: [.isCreator], collapsedInDialogs: nil, adminRights: nil, defaultBannedRights: nil)
+    private func storeTown(_ rights: TelegramChatAdminRightsFlags? = nil) throws {
+        let community = TelegramCommunity(id: Self.town, accessHash: nil, title: "Lab town", photo: [], creationDate: 0, participationStatus: .member, flags: rights == nil ? [.isCreator] : [], collapsedInDialogs: nil, adminRights: rights.map { .init(rights: $0) }, defaultBannedRights: nil)
         let links = CachedCommunityData(about: nil, photo: nil, linkedPeers: [Self.alice, Self.bob].map { .init(peerId: $0, visible: true, canViewHistory: true) }, adminsCount: nil, pendingRequests: nil, peerStatusSettings: nil)
         try edit {
             $0.updatePeersInternal([community]) { $1 }
@@ -262,6 +302,7 @@ final class AccountPagesTests: AccountPageTestCase {
         AppActions.perform(.featureShowCommunityView, try context, Self.town)
         let profile = try opened("community.view")
         XCTAssertTrue(Self.wait { (field("chats", value("community", in: profile))?.asList ?? []).map { field("title", $0)?.text ?? "" }.sorted() == ["Alice Cooper", "Bob Marley"] })
+        XCTAssertEqual(value("canAddChats", in: profile), true)
 
         let page = try page("chatlist.community", state: ["communityId": .string(text(Self.town))])
         XCTAssertTrue(Self.wait { texts("items", "title", in: page).sorted() == ["Alice Cooper", "Bob Marley"] })
@@ -289,6 +330,10 @@ final class AccountPagesTests: AccountPageTestCase {
         XCTAssertTrue(Self.wait { value("data", in: page) == .null })
         try hide([])
         XCTAssertTrue(Self.wait { links().count == 2 })
+        let admins = try self.page("community.admins", state: ["communityId": .string(text(Self.town))])
+        XCTAssertTrue(Self.wait { field("canAdd", value("info", in: admins)) == true })
+        try storeTown(.canChangeInfo)
+        XCTAssertTrue(Self.wait { field("canAdd", value("info", in: admins)) == false })
     }
 
     func testThePageOfASharedFolderListsItsLinksAndStopsAtTheLimit() throws {
@@ -376,7 +421,7 @@ final class AccountPagesTests: AccountPageTestCase {
         }
         defer { DeviceSettings.store.set(Double?.none, for: "kLeftColumnWidth"); wear(split); window.setFrame(CGRect(origin: .zero, size: TelegramStart.size), display: true) }
         wear(LoomRecord(["sidebarWidth": .int(328)]))
-        for (width, layout, list) in [(TelegramStart.size.width, .dual, 328), (500, .single, nil), (TelegramStart.size.width, .dual, 460)] as [(CGFloat, SplitViewState, CGFloat?)] {
+        for (width, layout, list) in [(TelegramStart.size.width, .dual, 328), (500, .single, nil), (TelegramStart.size.width, .dual, 460)] as [(CGFloat, LoomSplitState, CGFloat?)] {
             window.setFrame(CGRect(x: 0, y: 0, width: width, height: 600), display: true)
             XCTAssertTrue(Self.wait { window.root.layoutSubtreeIfNeeded(); return context.layout == layout && (list == nil || shell.bounds.width == list) }, "\(context.layout) \(shell.bounds.width)")
             DeviceSettings.updateLeftColumnWidth(460)
@@ -527,7 +572,7 @@ final class AccountPagesTests: AccountPageTestCase {
         defer { window.setFrame(CGRect(origin: .zero, size: TelegramStart.size), display: true) }
         finish(context.engine.peers.updateChatListFiltersInteractively { _ in [.allChats, Self.lab] })
         XCTAssertTrue(Self.wait { list.filterValue.tabs.contains(Self.lab) })
-        for (width, layout, kept) in [(TelegramStart.size.width, SplitViewState.dual, true), (380, .single, false)] {
+        for (width, layout, kept) in [(TelegramStart.size.width, LoomSplitState.dual, true), (380, .single, false)] {
             window.setFrame(CGRect(x: 0, y: 0, width: width, height: 600), display: true)
             XCTAssertTrue(Self.wait { window.root.layoutSubtreeIfNeeded(); return context.layout == layout })
             XCTAssertTrue(Self.start.open("chat.screen", state: ["peerId": .string(text(Self.alice))]))

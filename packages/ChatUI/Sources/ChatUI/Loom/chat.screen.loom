@@ -293,7 +293,7 @@ on scroll(distance, end, empty, dragging, hasBottom) {
     let moved = end == nil
     atEnd = end ?? atEnd
     if atEnd != nil && (!empty || scroller != nil) {
-        let next = scrollPlan(scroller, distance, atEnd && hasBottom != false, empty, dragging)
+        let next = scrollPlan(scroller, distance, atEnd && (hasBottom != false || historyLoading), empty, dragging)
         if !moved || scroller.hidden != next.hidden {
             scroller = next
             repaintChrome(next.duration)
@@ -690,11 +690,17 @@ func repaintChrome(d) {
     }
 }
 
-on resolve(f, bar) {
+on resolve(f, bar, refreshBar) {
     let facts = panelFacts(f)
     measureBar(facts, bar)
-    let plan = screenPlacement(resolved(facts))
-    emit("screenResult", [...plan, "drawn": drawn == plan.chrome])
+    let g = resolved(facts)
+    let plan = screenPlacement(g)
+    if refreshBar && drawn == plan.chrome {
+        placeBar(g, plan, 0, "easeOut")
+        emit("screenResult", [...plan, "drawn": true, "head": barPlaced.plan])
+    } else {
+        emit("screenResult", [...plan, "drawn": drawn == plan.chrome])
+    }
 }
 
 on chrome(f, bar, move) {
@@ -984,7 +990,7 @@ component EmptyHistory() {
                 } else if empty.kind == "compact" {
                     EmptyCompactCard(p: compactBody(page))
                 } else {
-                    EmptyProfileCard(p: page)
+                    EmptyProfileCard(p: page, reduced: reducedMotion)
                 }
             }.fillWidth().fillHeight()
         }
@@ -3433,7 +3439,7 @@ component ChatInputDocumentPart(p) {
         }
         if p.kind == "accessory" {
             let resting = composerAccessoryState(p.st, accessoryFold)
-            ChatInputAccessoryPart(key: p.key, st: composerBar(stripMetrics) ? [...resting, "acc": [...resting.acc, "bar": true, "width": p.w, "height": p.h]] : resting)
+            ChatInputAccessoryPart(key: p.key, st: composerBar(stripMetrics) ? [...resting, "acc": [...resting.acc, "bar": true, "width": p.w, "height": p.h]] : resting, reduced: reducedMotion)
         }
         if p.kind == "fieldbuttons" {
             ChatInputFieldButtonsPart(key: p.key, st: ["s": fieldButtons])

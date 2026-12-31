@@ -77,16 +77,18 @@ public enum PeerMuteRules {
         return nil
     }
 
-    public static func toggle(_ engine: TelegramEngine, peerId: EnginePeer.Id, threadId: Int64?) -> Signal<Void, NoError> {
+    public static func toggle(_ engine: TelegramEngine, peerId: EnginePeer.Id, threadId: Int64?, shownMuted: Bool? = nil) -> Signal<Void, NoError> {
         let difference = engine.account.network.globalTimeDifference
-        return engine.withStoredData { data -> Change? in
+        return engine.withStoredData { data -> (muted: Bool, change: Change?) in
             let peer = data.peer(peerId)
             let topic = threadId.flatMap { data.threadInfo(peerId: peerId, threadId: $0)?.data.get(MessageHistoryThreadData.self)?.notificationSettings.muteState }
             let chat = (data.notificationSettings(peer?.notificationSettingsPeerId ?? peerId) as? TelegramPeerNotificationSettings)?.muteState
             let byDefault = peer.map { !data.globalNotificationSettings().defaultIncludePeer($0) } ?? false
-            return toggleChange(topic: topic, chat: chat, isTopic: threadId != nil, byDefault: byDefault, serverNow: serverNow(timeDifference: difference))
-        } |> mapToSignal { change -> Signal<Void, NoError> in
-            guard let change else { return engine.peers.togglePeerMuted(peerId: peerId, threadId: threadId) }
+            let now = serverNow(timeDifference: difference)
+            return (isMuted(topic: topic, chat: chat, byDefault: byDefault, serverNow: now), toggleChange(topic: topic, chat: chat, isTopic: threadId != nil, byDefault: byDefault, serverNow: now))
+        } |> mapToSignal { muted, change -> Signal<Void, NoError> in
+            if let shownMuted, muted != shownMuted { return .single(Void()) }
+            guard let change = shownMuted.map(Change.toggle(isMuted:)) ?? change else { return engine.peers.togglePeerMuted(peerId: peerId, threadId: threadId) }
             return engine.peers.updatePeerMuteSetting(peerId: peerId, threadId: threadId, muteInterval: change.muteInterval)
         }
     }

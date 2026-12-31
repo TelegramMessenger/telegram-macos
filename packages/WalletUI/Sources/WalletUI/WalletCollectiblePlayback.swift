@@ -4,7 +4,7 @@ import TelegramCore
 import TelegramContext
 import WalletContext
 import InlineStickerLayer
-import LoomCore
+import LoomApp; import LoomCore
 import LoomTelegram
 import LoomUI
 import LoomTelegramAPI

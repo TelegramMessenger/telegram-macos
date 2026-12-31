@@ -415,7 +415,7 @@ final class LoomAppDataTests: XCTestCase {
     func testVisibleTransfersAndPlayback() throws {
         try exercise([(.transferStatus, #""slot", ["track"]"#, ["track": ["kind": "remote", "progress": 0, "changedAt": .null]])],
                      actions: [#"app.playMedia("slot", "track")"#, #"media.fetch("slot", "track")"#, #"media.cancel("slot", "track", false)"#])
-        XCTAssertNotNil(LoomAppDataRead.transferStatus.normalized(["slot", .list([])]))
+        for session in ["", "slot"] { XCTAssertNotNil(LoomAppDataRead.transferStatus.normalized([.string(session), .list(["track"])])) }
         XCTAssertNil(LoomAppDataRead.transferStatus.normalized(["slot", .list(["a", "a"])]))
         XCTAssertNil(LoomAppDataRead.transferStatus.normalized(["slot", .list([1])]))
         XCTAssertNil(LoomAppDataRead.transferStatus.normalized(["slot", .list((0...256).map { .string(String($0)) })]))
@@ -867,7 +867,6 @@ final class LoomAppDataTests: XCTestCase {
             XCTAssertEqual(read.normalized([]), [])
             XCTAssertNil(read.normalized(["extra"]))
         }
-        XCTAssertEqual(LoomAppDataAction.audioPlaylistScrollToTrack.normalized([377, "t1", 54]), [.double(377), "t1", .double(54)])
         XCTAssertEqual(LoomAppDataAction.audioPlaylistPlay.normalized(["t9"]), ["t9"])
         XCTAssertNil(LoomAppDataAction.audioPlaylistPlay.normalized([""]))
         XCTAssertEqual(LoomAppDataAction.audioPlaylistSearchArtist.normalized(["M83"]), ["M83"])
@@ -1149,9 +1148,9 @@ final class LoomAppDataTests: XCTestCase {
         drainMainQueue(flushing: widgetRuntime)
         XCTAssertEqual(widgetRuntime.value(of: "accounts"), widgetBackend.values[.loginWidgetAccounts])
         XCTAssertEqual(widgetRuntime.value(of: "emoji"), widgetBackend.values[.loginWidgetEmoji])
-        for action in ["choose", "decline", "refresh", "verify", "accept"] { XCTAssertTrue(widgetRuntime.handle(action)) }
+        for action in ["decline", "refresh", "verify", "accept"] { XCTAssertTrue(widgetRuntime.handle(action)) }
         drainMainQueue(flushing: widgetRuntime)
-        XCTAssertEqual(widgetBackend.performed, ["loginWidget.chooseAccount|picked|1", "loginWidget.decline|1"])
+        XCTAssertEqual(widgetBackend.performed, ["loginWidget.decline|1"])
         XCTAssertEqual(widgetRuntime.value(of: "refreshed"), ["domain": "example.com", "bot": "Bot"])
         XCTAssertEqual(widgetRuntime.value(of: "verified"), .bool(true))
         XCTAssertEqual(widgetRuntime.value(of: "accepted"), ["status": "accepted", "url": "https://example.com/ok"])
@@ -1211,10 +1210,8 @@ final class LoomAppDataTests: XCTestCase {
 
         XCTAssertNil(LoomListCommand.decode("app.activateRow", ["one", "bad"]))
         guard case .activate("one", .story) = LoomListCommand.decode("app.activateRow", ["one", "story"]) else { return XCTFail() }
-        var cancelled = 0
-        var window: LoomDialogWindow? = LoomDialogWindow()
-        window?.cancel = { cancelled += 1 }
-        window?.cancel = { cancelled += 1 }
+        var cancelled = 0, window: LoomDialogWindow? = .init()
+        for _ in 0..<2 { window?.cancel = { cancelled += 1 } }
         XCTAssertEqual(cancelled, 1)
         window = nil
         XCTAssertEqual(cancelled, 2)
@@ -1344,6 +1341,8 @@ final class LoomAppDataTests: XCTestCase {
                 XCTAssertNil(decode(op, valid + [.null]), op.rawValue)
             }
         }
+        XCTAssertNil(LoomAppDataRead(rawValue: "chats.dialogRows"))
+        XCTAssertNil(LoomAppDataAction(rawValue: "chats.pageDialogs"))
         sweep(LoomAppDataRead.allCases, LoomReadRequest.init)
         sweep(LoomAppDataAction.allCases, LoomActionRequest.init)
         sweep(LoomAppDataWrite.allCases, LoomWriteRequest.init)
@@ -1555,7 +1554,7 @@ final class LoomAppDataTests: XCTestCase {
             (.saveShareStyle, [true]), (.prepareAttachments, [""]),
             (.sendAttachments, ["sent", true, "invalid", false, "enter"]), (.sendAttachments, ["sent", true, "", "yes", "enter"]),
             (.forgetAnimatedEmoji, ["abc_12"]), (.setSkinTone, ["", .null, ""]),
-            (.pageDialogs, ["left"]), (.movePinned, [0, -1]), (.movePinned, [1, 1]),
+            (.movePinned, [0, -1]), (.movePinned, [1, 1]),
             (.searchGifs, ["page", "recent", "", "", 0, 0]), (.searchGifs, ["page", "search", "", "", 0, 6]),
             (.setGifSaved, ["", true]), (.cancelGifSearch, []),
             (.setStickerSuggestion, ["other"]), (.setQuickReaction, [["stars": true]]), (.setQuickReaction, [["custom": 0]]),
@@ -1642,7 +1641,7 @@ final class LoomAppDataTests: XCTestCase {
             (.createDiscussionGroup, ["", "Chat"]), (.setMembersHidden, ["100"]), (.clipboardURL, [""]), (.clipboardURL, []),
             (.folderEditorEdit, [9]), (.wallpaperPreviewSetColors, [[], 0]), (.wallpaperPreviewSetIntensity, [120]),
             (.previewWallpaper, [""]), (.cancelWallpaperImport, ["x"]), (.installUpdateWithNotes, [true]),
-            (.loginWidgetChooseAccount, ["", "1"]), (.loginWidgetDecline, [""]),
+            (.loginWidgetDecline, [""]),
             (.authSendCode, [""]), (.authClearError, ["qr"]), (.authSubmitSecret, ["phone"]), (.authClearSecret, ["password"]),
             (.authSubmitSignup, ["", "Lee", ""]),
             (.videoRecorderSeekPreview, [[0.5, 2.0], .double(.nan), true]), (.videoRecorderSubmitAtLimit, [""]),

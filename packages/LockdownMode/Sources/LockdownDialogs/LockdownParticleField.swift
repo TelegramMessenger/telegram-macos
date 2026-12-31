@@ -1,7 +1,7 @@
 import Colors
 import Foundation
 import InputDataUI
-import LoomCore
+import LoomApp; import LoomCore
 import LoomUI
 
 final class ConfirmationParticleField {

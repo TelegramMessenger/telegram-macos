@@ -3,18 +3,12 @@ import ChatCore
 import ChatHistoryModel
 import Foundation
 import InputDataUI
-import InputView
-import InputTextView
-import PreviewSenderRules
-import TelegramMedia
 import SwiftSignalKit
-import LoomCore; import PlatformServices
+import LoomApp; import PlatformServices
 import LoomUI
 import TelegramContext
 import TelegramCore
-import TelegramMediaResources
 import TelegramTheme
-import TelegramUtils
 
 public struct PreviewSenderPaintRequest {
     public let context: any AccountContextProtocol
@@ -34,6 +28,7 @@ public struct PreviewSenderPaintRequest {
 
 public struct PreviewSenderImageEditorHooks {
     public var originalUrl: (OpaqueEditedImageData) -> URL? = { _ in nil }
+    public var turned: (OpaqueEditedImageData?, LoomPixelImage) -> LoomPixelImage = { $1 }
     public var paint: (PreviewSenderPaintRequest) -> LoomScreenModal? = { _ in nil }
     public var editVideo: (any AccountContextProtocol, URL, Any?, AnalyticsContext, @escaping () -> Void, @escaping (URL, Any?) -> Void) -> LoomScreenModal? = { _, _, _, _, _, _ in nil }
 

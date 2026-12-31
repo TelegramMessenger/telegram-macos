@@ -1,7 +1,6 @@
 import XCTest
 import TelegramTheme
-import LoomCore
-import LoomUI
+import LoomApp
 @testable import SettingsUI
 
 final class SettingsRootImagesTests: XCTestCase {

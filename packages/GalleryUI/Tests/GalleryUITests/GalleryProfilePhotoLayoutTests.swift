@@ -273,10 +273,10 @@ final class GalleryProfilePhotoLayoutTests: XCTestCase, PageStripSource {
         func raised(_ frame: CGRect) -> CGRect { pager.measuredFromBottom(frame) }
         gallery.addSubview(pager)
         let controls = LoomHostView(frame: raised(CGRect(x: 0, y: 0, width: 900, height: GalleryChrome().height)))
-        let badge = LoomHostView(frame: .zero)
-        let caption = LoomHostView(frame: CGRect(origin: .zero, size: GalleryCaptionScroll.panelSize(content: CGSize(width: 140, height: 20))))
-        pager.addSubview(badge)
+        let navigation = LoomHostView(frame: pager.bounds)
+        let caption = LoomHostView(frame: pager.bounds)
         gallery.addSubview(controls)
+        gallery.addSubview(navigation)
 
         let photos: [Value] = ["private", "public"].map { .record(["id": .string($0), "hasImage": .bool(true), "protected": .bool(false)]) }
         let controlsPage = try makePage("gallery.controls", state: [
@@ -287,33 +287,26 @@ final class GalleryProfilePhotoLayoutTests: XCTestCase, PageStripSource {
         XCTAssertEqual(stripFrame.height, 80)
         XCTAssertGreaterThan(stripFrame.width, 0)
 
-        let badgePage = try makePage("gallery.public-photo", state: ["avatar": .string("peer:1")])
-        let badgeSize = badgePage.fittingSize()
-        badge.setFrameSize(badgeSize)
-        GalleryControlsOverlayLayout.place(badge: badge, caption: nil, in: slot, above: controls)
-        let badgeFrame = try frame("publicPhotoBadge", in: badgePage, hostedBy: badge, relativeTo: pager)
+        let badgePage = try makePage("gallery.navigation", state: ["controlsHeight": .double(Double(controls.frame.height)), "publicPhoto": .string("peer:1")])
+        let badgeFrame = try frame("publicPhotoBadge", in: badgePage, hostedBy: navigation, relativeTo: pager)
         XCTAssertGreaterThan(raised(badgeFrame).minY, stripFrame.maxY)
         XCTAssertEqual(badgeFrame.midX, stripFrame.midX, accuracy: 1)
-        XCTAssertTrue(gallery.hitTest(CGPoint(x: badgeFrame.midX, y: badgeFrame.midY)) === badge)
+        XCTAssertTrue(gallery.hitTest(CGPoint(x: badgeFrame.midX, y: badgeFrame.midY)) === navigation)
 
         pager.addSubview(caption)
-        GalleryControlsOverlayLayout.place(badge: badge, caption: caption, in: slot, above: controls)
-        XCTAssertGreaterThan(raised(caption.frame).minY, raised(badge.frame).maxY)
-
-        badge.removeFromSuperview()
-        GalleryControlsOverlayLayout.place(badge: nil, caption: caption, in: slot, above: controls)
-        let captionPage = try makePage("gallery.caption", state: ["caption": .record([
-            "blocks": .list([]), "photo": .list([.record(["text": .string(publicPhotoTitle)])]),
-            "photoWidth": .double(140), "photoHeight": .double(20), "spoken": .string(publicPhotoTitle),
-        ])])
-        let captionFrame = raised(try frame("captionPhoto", in: captionPage, hostedBy: caption, relativeTo: pager))
-        XCTAssertGreaterThan(captionFrame.minY, stripFrame.maxY)
+        let captionPage = try makePage("gallery.caption", state: [:])
+        for (hasBadge, below) in [(true, raised(badgeFrame).maxY), (false, stripFrame.maxY)] {
+            _ = captionPage.runtime.handle("present", [.list([.record([
+                "key": .string("photo"), "id": .string("captionSection.photo"), "index": .int(0), "textId": .string("caption.photo"), "text": .list([.record(["text": .string(publicPhotoTitle)])]),
+                "width": .double(140), "height": .double(20), "textWidth": .double(140), "textHeight": .double(20), "spoken": .string(publicPhotoTitle),
+            ])]), .record(["controls": .double(Double(raised(controls.frame).maxY)), "badge": .bool(hasBadge), "photo": .bool(true), "strip": .int(2)])])
+            let box = try frame("captionBox", in: captionPage, hostedBy: caption, relativeTo: pager)
+            XCTAssertEqual(box.size, CGSize(width: 150, height: 30))
+            XCTAssertGreaterThan(raised(box).minY, below)
+        }
 
         controlsPage.runtime.set("strip", .record(["items": .list([]), "selectedKey": .null, "revision": .int(2), "animated": .bool(false)]))
         XCTAssertEqual(try frame("thumbs", in: controlsPage, hostedBy: controls, relativeTo: pager).width, 0)
-        caption.removeFromSuperview()
-        pager.addSubview(badge)
-        GalleryControlsOverlayLayout.place(badge: badge, caption: nil, in: slot, above: controls)
-        XCTAssertGreaterThan(raised(badge.frame).minY, raised(controls.convert(controls.bounds, to: pager)).maxY)
+        XCTAssertGreaterThan(raised(badgeFrame).minY, raised(controls.convert(controls.bounds, to: pager)).maxY)
     }
 }

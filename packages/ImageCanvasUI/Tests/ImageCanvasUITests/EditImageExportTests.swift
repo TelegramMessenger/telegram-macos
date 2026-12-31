@@ -1,4 +1,4 @@
-import PhotoEditing
+import LoomApp; import PhotoEditing
 @testable import ImageCanvasUI
 import XCTest
 
@@ -47,7 +47,15 @@ final class EditImageExportTests: XCTestCase {
                     let edit = EditedImageData(originalUrl: URL(fileURLWithPath: "/unused"), orientation: turn, isHorizontalFlipped: isMirrored)
                     let drawn = PlatformImage(try XCTUnwrap(edit.composed(photo, crop: crop), name))
                     XCTAssertEqual([drawn.width, drawn.height], [cut.columns, cut.rows], name)
-                    let pixels = [UInt8](try XCTUnwrap(drawn.pixels, name).premultipliedRGBA), expected = try XCTUnwrap(cut.pixels(source), name)
+                    let pixels = [UInt8](try XCTUnwrap(drawn.pixels, name).premultipliedRGBA), left = Int(crop?.minX ?? 0), top = Int(crop?.minY ?? 0)
+                    var expected: [UInt8] = []
+                    for row in top ..< top + cut.rows {
+                        for shown in left ..< left + cut.columns {
+                            let column = isMirrored ? Int(cut.fullSize.width) - 1 - shown : shown
+                            let (x, y) = switch turn { case nil: (column, row); case .right?: (width - 1 - row, column); case .down?: (width - 1 - column, height - 1 - row); case .left?: (row, height - 1 - column) }
+                            expected += source[(y * width + x) * 4 ..< (y * width + x + 1) * 4]
+                        }
+                    }
                     XCTAssertEqual(pixels.count, expected.count, name)
                     for (value, wanted) in zip(pixels, expected) { XCTAssertEqual(Int(value), Int(wanted), accuracy: 1, name) }
                 }
@@ -55,16 +63,19 @@ final class EditImageExportTests: XCTestCase {
         }
     }
 
+    private func pixels(_ contents: [EditImageCanvasEntity.Content], on photo: LoomPixelImage) -> Data? {
+        let entities = contents.enumerated().map { EditImageCanvasEntity(id: Int64($0), content: $1, position: CGPoint(x: 90, y: 60 + 100 * $0), referenceSize: photo.size) }
+        return EditedImageData(originalUrl: URL(fileURLWithPath: "/unused"), entities: entities).composed(photo).flatMap { PlatformImage($0).pixels?.premultipliedRGBA }
+    }
+
+    private func text(_ string: String) -> EditImageCanvasEntity.Content {
+        .text(.init(string: string, style: .filled, font: .sanFrancisco, alignment: .center, color: .white, fontSize: 0.1, width: 0.5))
+    }
+
     func testAPhotoWithATextIsTheSameOnTwoQueuesAtOnce() throws {
         try skipWithoutCanvasPainter()
         let photo = try canvasBitmap(180, 320, opaque: true, [([0.2, 0.5, 0.8], CGRect(x: 0, y: 0, width: 180, height: 320))])
-        func draw(_ step: Int) -> Data? {
-            let text = EditImageCanvasEntity.Text(string: "Text \(step)", style: .filled, font: .sanFrancisco, alignment: .center, color: .white, fontSize: 0.1, width: 0.5)
-            let entity = EditImageCanvasEntity(id: 7, content: .text(text), position: CGPoint(x: 90, y: 160), referenceSize: CGSize(width: 180, height: 320))
-            let edit = EditedImageData(originalUrl: URL(fileURLWithPath: "/unused"), entities: step < 0 ? [] : [entity])
-            return edit.composed(photo).flatMap { PlatformImage($0).pixels?.premultipliedRGBA }
-        }
-        let lock = NSLock(), done = expectation(description: "both queues are done")
+        let lock = NSLock(), done = expectation(description: "both queues are done"), draw = { (step: Int) in self.pixels([self.text("Text \(step)")], on: photo) }
         var drawn: [(step: Int, picture: Data?)] = []
         done.expectedFulfillmentCount = 2
         for name in ["moving", "resting"] {
@@ -74,10 +85,24 @@ final class EditImageExportTests: XCTestCase {
             }
         }
         wait(for: [done], timeout: 60)
-        let expected = (0 ..< 20).map(draw), plain = draw(-1)
+        let expected = (0 ..< 20).map(draw), plain = pixels([], on: photo)
         XCTAssertFalse(expected.contains(nil) || expected.contains(plain))
         XCTAssertEqual(drawn.count, 40)
         for (step, picture) in drawn { XCTAssertEqual(picture, expected[step], "\(step)") }
+    }
+
+    func testATextAShapeAndAStickerAreInAPhotoExportedInTheBackground() throws {
+        try skipWithoutCanvasPainter()
+        let photo = try canvasBitmap(180, 320, opaque: true), green = try canvasBitmap(20, 20, [([0, 1, 0], CGRect(x: 0, y: 0, width: 20, height: 20))]), side = CGSize(width: 60, height: 60)
+        let shape = EditImageCanvasEntity.Content.shape(.init(type: .star, drawType: .fill, color: .white, lineWidth: 0.1, size: side))
+        let sticker = EditImageCanvasEntity.Content.sticker(.init(image: green, baseSize: side)), shown = [[], [text("Text")], [shape], [sticker], [text("Text"), shape, sticker]]
+        let done = expectation(description: "drawn in the background")
+        var background: [Data?] = []
+        DispatchQueue.global().async { background = shown.map { self.pixels($0, on: photo) }; done.fulfill() }
+        wait(for: [done], timeout: 60)
+        let expected = shown.map { pixels($0, on: photo) }
+        XCTAssertEqual(Set(expected.compactMap { $0 }).count, 5)
+        XCTAssertEqual(background, expected)
     }
 
     #if !os(macOS)

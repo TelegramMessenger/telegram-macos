@@ -102,14 +102,6 @@ final class ContentFilterTests: XCTestCase {
         XCTAssertFalse(ContentFilter.monochrome.apply(toNative: bitmap))
     }
 
-    func testSearchThemeCarriesTheIconColorInsteadOfRenderedImages() {
-        let palette = darkPalette
-        let theme = SearchTheme(palette.grayBackground, palette.grayIcon, { "Search" }, palette.text, palette.grayText)
-        XCTAssertEqual(theme.iconColor?.argb, 0xFF8699A3)
-        XCTAssertEqual(theme.placeholder(), "Search")
-        XCTAssertNil(SearchTheme(.grayBackground, nil, theme.placeholder, .text, .grayText).iconColor)
-    }
-
     func testAlignedPaddedAndUnalignedWidthsMatchRoundedMatrixAndPreservePadding() {
         let filters = [
             ContentFilter.monochrome,
@@ -204,6 +196,15 @@ final class ContentFilterTests: XCTestCase {
                     XCTAssertEqual(pixels[baseCount + tail], UInt8(0xE1 + tail), "trailing byte \(tail) extra=\(extra)")
                 }
             }
+        }
+    }
+
+    func testAFrameNameCarriesItsFilter() {
+        XCTAssertEqual(ContentFilter.none.marking("fs_1"), "fs_1")
+        for filter in [ContentFilter.none, .monochrome, ContentFilter(saturation: 0.8, tint: 0xffdcaa)] {
+            let marked = ContentFilter.marked(filter.marking("fs_1"))
+            XCTAssertEqual(marked.frames, "fs_1")
+            XCTAssertEqual(marked.filter, filter)
         }
     }
 }

@@ -4,26 +4,32 @@ import TelegramContext
 import TelegramUtils
 import InputDataUI
 import AppAnalytics
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import TelegramEngineBackend
 
 public final class PrivacyRuleDraft: LoomBoundLibrary, LoomPageBackend {
-    private let images: any LoomPeerAvatarSource, media: ProfileMedia, kind: SelectivePrivacySettingsKind
-    private let observe: (@escaping (Value) -> Void) -> () -> Void
-    private let select: (String) -> Void
-    private let exceptions: (LoomCall, String, String) -> Void
-    private let save: (LoomRecord, LoomPrivacyChanges) -> Void
+    private static let steps: [String: AnalyticsFlows.SettingsPrivacyRule.Step] = ["everybody": .selectEverybody, "contacts": .selectContacts, "nobody": .selectNobody]
+    private let context: any AccountContextProtocol
+    private let images: any LoomPeerAvatarSource, media: ProfileMedia
+    private let flow: AnalyticsFlow<AnalyticsFlows.SettingsPrivacyRule>, disposables = DisposableSet()
+    private var edit: PrivacyRuleEdit
+    private var hasBirthday = true, uploading = false
+    private var fallbackPhoto: TelegramMediaImage?
+    private var push: ((LoomAppDataUpdate) -> Void)?
 
     public func observe(_ read: LoomReadRequest, _: LoomCall, _: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
         guard read.operation == .privacyRule else { return nil }
-        return observe { emit(LoomAppDataUpdate($0)) }
+        push = emit
+        publish()
+        return { self.push = nil }
     }
 
     public func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
         switch action.fields {
-        case let .selectPrivacyMode(mode): select(mode)
-        case let .privacyExceptions(list, title): exceptions(call, list, title)
+        case let .selectPrivacyMode(mode):
+            if let step = Self.steps[mode] { flow.step(step) }
+        case let .privacyExceptions(list, title): openExceptions(list, title: title, from: call)
         case let .savePrivacyRule(selection): save(selection, backend.privacyChanges)
         default: return media.perform(action, call, backend)
         }
@@ -33,25 +39,6 @@ public final class PrivacyRuleDraft: LoomBoundLibrary, LoomPageBackend {
     public func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
         if case .removeFallbackPhoto = write.fields { backend.complete(call, backend.engine.accountData.removeFallbackPhoto(reference: nil)); return true }
         return media.write(write, call, backend)
-    }
-
-    private final class Store {
-        var edit: PrivacyRuleEdit
-        var hasBirthday = true
-        var fallbackPhoto: TelegramMediaImage?
-        var uploading = false
-        var push: ((Value) -> Void)?
-        let flow: AnalyticsFlow<AnalyticsFlows.SettingsPrivacyRule>
-        let disposables = DisposableSet()
-
-        init(_ edit: PrivacyRuleEdit, flow: AnalyticsFlow<AnalyticsFlows.SettingsPrivacyRule>) {
-            (self.edit, self.flow) = (edit, flow)
-        }
-
-        deinit {
-            disposables.dispose()
-            flow.finish(.abandoned)
-        }
     }
 
     typealias Descriptor = (screen: AnalyticsScreen, rule: AnalyticsFlows.SettingsPrivacyRule.Rule?)
@@ -70,11 +57,6 @@ public final class PrivacyRuleDraft: LoomBoundLibrary, LoomPageBackend {
         case .savedMusic: return (.settingsPrivacySavedMusic, nil)
         case .gifts: return (.settingsPrivacyGifts, .gifts)
         }
-    }
-
-    private static func recordExceptionSteps(_ flow: AnalyticsFlow<AnalyticsFlows.SettingsPrivacyRule>, before: Set<EnginePeer.Id>, after: Set<EnginePeer.Id>) {
-        if !after.isSubset(of: before) { flow.step(.addException) }
-        if !before.isSubset(of: after) { flow.step(.removeException) }
     }
 
     static func analyticsSettingChange(kind: SelectivePrivacySettingsKind, mode: PrivacyRule.Mode) -> AnalyticsSettingChange? {
@@ -96,70 +78,69 @@ public final class PrivacyRuleDraft: LoomBoundLibrary, LoomPageBackend {
 
     public func bind(_ screen: inout LoomScreenConfiguration) {
         screen.images = images
-        screen.meta["analytics"] = .string(Self.descriptor(kind).screen.rawValue)
+        screen.meta["analytics"] = .string(Self.descriptor(edit.input.kind).screen.rawValue)
     }
 
     public init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context, let input: PrivacyRuleInput = arguments.native("rule") else { return nil }
-        let images = LoomPeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
-        let media = ProfileMedia(context: context)
-        let kind = input.kind
-        (self.images, self.media, self.kind) = (images, media, kind)
-        let flow = AnalyticsFlow<AnalyticsFlows.SettingsPrivacyRule>(engine: context.engine)
-        if let rule = Self.descriptor(kind).rule {
-            flow.set(rule: rule)
-        }
-        let store = Store(PrivacyRuleEdit(input), flow: flow)
-
-        let publish: () -> Void = { [weak store] in
-            guard let store else { return }
-            var fallbackAvatar: String?
-            if kind == .profilePhoto, let photo = store.fallbackPhoto, let user = context.myPeer as? TelegramUser {
-                images.update([user.withUpdatedPhoto(photo.representations)])
-                fallbackAvatar = LoomPeerAvatars.name(user.id)
-            }
-            store.push?(store.edit.record(premium: context.isPremium, phone: (context.myPeer as? TelegramUser)?.phone, hasBirthday: store.hasBirthday,
-                                          hasFallbackPhoto: store.fallbackPhoto != nil, fallbackAvatar: fallbackAvatar, uploading: store.uploading))
-        }
-
+        self.context = context
+        images = LoomPeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
+        media = ProfileMedia(context: context)
+        flow = AnalyticsFlow<AnalyticsFlows.SettingsPrivacyRule>(engine: context.engine)
+        edit = PrivacyRuleEdit(input)
+        if let rule = Self.descriptor(input.kind).rule { flow.set(rule: rule) }
         let id = context.peerId
         let details = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Birthday(id: id), TelegramEngine.EngineData.Item.Peer.CachedData(id: id))
-        store.disposables.add((details |> deliverOnMainQueue).start(next: { [weak store] birthday, cachedData in
-            store?.hasBirthday = birthday != nil
-            store?.fallbackPhoto = (cachedData as? CachedUserData)?.fallbackPhoto
-            publish()
+        disposables.add((details |> deliverOnMainQueue).start(next: { [weak self] birthday, cachedData in
+            self?.hasBirthday = birthday != nil
+            self?.fallbackPhoto = (cachedData as? CachedUserData)?.fallbackPhoto
+            self?.publish()
         }))
-        media.fallbackUpload = { [weak store] active in
-            store?.uploading = active
+        media.fallbackUpload = { [weak self] active in
+            self?.uploading = active
+            self?.publish()
+        }
+    }
+
+    deinit {
+        disposables.dispose()
+        flow.finish(.abandoned)
+    }
+
+    private func publish() {
+        var avatar: String?
+        if edit.input.kind == .profilePhoto, let photo = fallbackPhoto, let user = context.myPeer as? TelegramUser {
+            images.update([user.withUpdatedPhoto(photo.representations)])
+            avatar = LoomPeerAvatars.name(user.id)
+        }
+        push?(LoomAppDataUpdate(edit.record(premium: context.isPremium, phone: (context.myPeer as? TelegramUser)?.phone, hasBirthday: hasBirthday,
+                                           hasFallbackPhoto: fallbackPhoto != nil, fallbackAvatar: avatar, uploading: uploading)))
+    }
+
+    private func openExceptions(_ list: String, title: String, from call: LoomCall) {
+        guard let peers = edit.peers(list) else { return }
+        flow.step(list.hasSuffix("enable") ? .openAlwaysAllow : .openNeverAllow)
+        PrivacyExceptions(title: title, initialPeers: peers, premiumUsers: edit.premium(list), enableForBots: edit.bots(list)) { [weak self] updated in
+            guard let self else { return }
+            let result = updated.filter { $0.key.namespace._internalGetInt32Value() != ChatListFilterPeerCategories.Namespace }
+            let before = Set(peers.keys), after = Set(result.keys)
+            if !after.isSubset(of: before) { flow.step(.addException) }
+            if !before.isSubset(of: after) { flow.step(.removeException) }
+            edit.set(list, result, chosen: result.count != updated.count)
             publish()
+        }.open(context, from: call)
+    }
+
+    private func save(_ selection: LoomRecord, _ sending: LoomPrivacyChanges) {
+        let chosen = edit.changes(selection), kind = edit.input.kind
+        guard !chosen.isEmpty else { return }
+        sending.change(kind.rawValue, [(kind.path, kind.update), (\.voiceCallsP2P, .voiceCallsP2P)]) { [edit, kind] in
+            $0.apply(edit.changes(selection, now: $0), to: kind)
         }
-        observe = { update in
-            store.push = update
-            publish()
-            return { store.push = nil }
+        if chosen.settings != nil, let mode = selection["setting"].flatMap({ PrivacyRule.Mode(rawValue: $0.text) }), let change = Self.analyticsSettingChange(kind: kind, mode: mode) {
+            Analytics.shared.send(AnalyticsEvents.settingsChange(change))
         }
-        let steps: [String: AnalyticsFlows.SettingsPrivacyRule.Step] = ["everybody": .selectEverybody, "contacts": .selectContacts, "nobody": .selectNobody]
-        select = { steps[$0].map(store.flow.step) }
-        exceptions = { [store] call, list, title in
-            guard let peers = store.edit.peers(list) else { return }
-            store.flow.step(list.hasSuffix("enable") ? .openAlwaysAllow : .openNeverAllow)
-            PrivacyExceptions(title: title, initialPeers: peers, premiumUsers: store.edit.premium(list), enableForBots: store.edit.bots(list)) { [weak store] updated in
-                guard let store else { return }
-                let result = updated.filter { $0.key.namespace._internalGetInt32Value() != ChatListFilterPeerCategories.Namespace }
-                Self.recordExceptionSteps(store.flow, before: Set(peers.keys), after: Set(result.keys))
-                store.edit.set(list, result, chosen: result.count != updated.count)
-                publish()
-            }.open(context, from: call)
-        }
-        save = { selection, sending in
-            let edit = store.edit, chosen = edit.changes(selection)
-            if chosen.isEmpty { return }
-            sending.change(kind.rawValue, [(kind.path, kind.update), (\.voiceCallsP2P, .voiceCallsP2P)]) { $0.apply(edit.changes(selection, now: $0), to: kind) }
-            if chosen.settings != nil, let mode = selection["setting"].flatMap({ PrivacyRule.Mode(rawValue: $0.text) }), let change = Self.analyticsSettingChange(kind: kind, mode: mode) {
-                Analytics.shared.send(AnalyticsEvents.settingsChange(change))
-            }
-            store.edit.keep(chosen)
-            store.flow.finish(.success)
-        }
+        edit.keep(chosen)
+        flow.finish(.success)
     }
 }

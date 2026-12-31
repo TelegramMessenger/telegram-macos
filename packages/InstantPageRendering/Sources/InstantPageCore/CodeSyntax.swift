@@ -9,7 +9,7 @@ public final class SyntaxterTheme {
     }
 
     func color(for kind: CodeHighlightTokenKind) -> PlatformColor? {
-        if let color = colors[kind.themeKey] {
+        if let color = colors[kind.rawValue] {
             return color
         }
         switch kind {
@@ -60,7 +60,7 @@ public final class CodeSyntax {
 
     static func tokens(code: String, spans: [CodeHighlightSpan]) -> [CodeSyntaxToken] {
         guard CodeHighlightLimits.validateRanges(in: code, count: spans.count, rangeAt: { spans[$0].range }) else { return [] }
-        return spans.map { CodeSyntaxToken(offset: $0.range.location, length: $0.range.length, key: $0.kind.themeKey) }
+        return spans.map { CodeSyntaxToken(offset: $0.range.location, length: $0.range.length, key: $0.kind.rawValue) }
     }
 
     private static func cachedSpans(code: String, language: String) -> [CodeHighlightSpan]? {

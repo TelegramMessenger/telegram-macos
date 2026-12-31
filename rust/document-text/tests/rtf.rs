@@ -183,6 +183,50 @@ fn plain_text_stops_at_controls_and_groups() {
 }
 
 #[test]
+fn default_font_decodes_text_before_any_font_selection() {
+    let data = br"{\rtf1\ansi\ansicpg1252\deff1{\fonttbl{\f1\fcharset204 Arial;}}{\b \'cf\'f0\'e8\'e2\'e5\'f2}}";
+    for sanitized in [false, true] {
+        let text = rtf::read(data, sanitized, |_| false).unwrap();
+        assert_eq!(text.text, "Привет");
+        assert_eq!(text.font_names, ["Arial"]);
+        assert_eq!(text.runs.len(), 1);
+        let run = &text.runs[0];
+        assert_eq!((run.location, run.length, run.font, run.bold), (0, 6, Some(0), true));
+    }
+}
+
+#[test]
+fn default_font_returns_after_a_group_or_plain() {
+    let data = document(concat!(
+        r"\ansicpg1252\deff1{\fonttbl{\f0\fcharset161 Greek;}{\f1\fcharset204 Cyrillic;}}",
+        r"\'e1{\f0\b \'e1}\'e1\f0\b \'e1\plain \'e1",
+    ));
+    for sanitized in [false, true] {
+        let text = rtf::read(&data, sanitized, |_| false).unwrap();
+        assert_eq!(text.text, "бαбαб");
+        let runs: Vec<_> = text.runs.iter().map(|r| (r.font, r.bold)).collect();
+        assert_eq!(runs, [(Some(1), false), (Some(0), true), (Some(1), false), (Some(0), true), (Some(1), false)]);
+    }
+}
+
+#[test]
+fn default_font_zero_and_ansi_fallback() {
+    let fonts = r"{\fonttbl{\f0\cpg932 A;}{\f1 B;}}";
+    for (default, body, expected) in [
+        ("", r"\'93\'fa", "日"),
+        (r"\deff0", r"\'93\'fa{\f1 \'c0}{\f2 \'c0}\'96\'7b", "日АА本"),
+        (r"\deff1", r"\'c0", "А"),
+        (r"\deff2", r"\'c0", "А"),
+    ] {
+        let data = document(&format!(r"\ansicpg1251{default}{fonts}{body}"));
+        for sanitized in [false, true] {
+            let text = rtf::read(&data, sanitized, |_| false).unwrap();
+            assert_eq!(text.text, expected, "{default}{body}");
+        }
+    }
+}
+
+#[test]
 fn single_byte_text_tracks_fonts_fallbacks_and_groups() {
     let mut data = br"{\rtf1\ansicpg1251{\fonttbl{\f0\fcharset204 \'c0;}{\f1\fcharset161 B;}}\f0 \'c0 ".to_vec();
     data.push(0xe1);

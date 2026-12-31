@@ -1,7 +1,6 @@
 import Foundation
 import Postbox
 import SwiftSignalKit
-import TelegramCore
 import XCTest
 
 final class CachedPictureNameTests: FolderTests {

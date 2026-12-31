@@ -2,7 +2,7 @@ import Foundation
 import HiddenChats
 import InAppSettings
 import InputView
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import SwiftSignalKit
 import TelegramContext
@@ -74,16 +74,12 @@ extension ShareHost {
 
     private func loadPresencesAndSelf(_ peerIds: [EnginePeer.Id]) -> Signal<([EnginePeer.Id: PeerStatusStringResult], EngineRawPeer, [EnginePeer.Id: EngineCachedPeerData]), NoError> {
         let engine = context.engine, statusTheme = PeerStatusStringTheme(activeTheme.colors), unique = Array(Set(peerIds))
-        let facts = engine.data.get(EngineDataMap(unique.map { Item.Peer.RenderedPeer(id: $0) }), EngineDataMap(unique.map { Item.Peer.Presence(id: $0) }), EngineDataMap(unique.map { Item.Peer.CachedData(id: $0) }))
-        return combineLatest(facts, engine.loadedPeer(context.peerId) |> map { $0._asPeer() }) |> take(1) |> map { [context] values, selfPeer in
+        let views = engine.combinedView(keys: unique.map { EngineRawPostboxViewKey.peer(peerId: $0, components: .all) })
+        return combineLatest(views, engine.loadedPeer(context.peerId) |> map { $0._asPeer() }) |> take(1) |> map { [context] values, selfPeer in
             var presences: [EnginePeer.Id: PeerStatusStringResult] = [:], cachedData: [EnginePeer.Id: EngineCachedPeerData] = [:]
-            for id in unique {
-                let cached = values.2[id] ?? nil
-                cachedData[id] = cached
-                if let rendered = values.0[id] ?? nil {
-                    let main = rendered.chatMainPeer, peer = (main?._asPeer() as? TelegramChannel)?.isMonoForum == true ? rendered.chatOrMonoforumMainPeer : main
-                    presences[id] = stringStatus(peer: peer, presence: values.1[id] ?? nil, memberCount: (cached as? CachedChannelData)?.participantsSummary.memberCount, timeDifference: context.timeDifference, theme: statusTheme)
-                }
+            for case let view as EngineRawPeerView in values.views.values {
+                cachedData[view.peerId] = view.cachedData
+                presences[view.peerId] = stringStatus(for: view, context: context, theme: statusTheme)
             }
             return (presences, selfPeer, cachedData)
         }

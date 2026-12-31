@@ -7,7 +7,7 @@ import Foundation
 import InAppSettings
 import InputDataUI
 import LockdownMode
-import LoomUI
+import LoomApp; import LoomUI
 import PeerInfoUI
 import PlatformServices
 import Strings
@@ -55,7 +55,7 @@ func switchAccount(number index: Int, of context: any AppAccountContext) {
 
 public final class MainPanes<Context: AppAccountContext>: WindowPanes {
     public let columns: WindowColumns
-    public var layoutWillChange: ((SplitViewState) -> Void)?
+    public var layoutWillChange: ((LoomSplitState) -> Void)?
     public var placesBar = true
     public var isFullScreen: () -> Bool = { false }
     public var foldersMoved: ((CGFloat, Bool) -> Void)?
@@ -246,8 +246,8 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
     public var hasFolders: Bool { folders.map { !$0.isEmpty && $0.sidebar } ?? false }
     public var foldersWidth: CGFloat { hasFolders ? foldersWidth(for: .single) : 0 }
     private var foldersOnRight: Bool { (layout.foldersSide == .trailing) != (split.userInterfaceLayoutDirection == .rightToLeft) }
-    private func isListOnRight(in state: SplitViewState) -> Bool { state != .single && layout.sidebarSide == .trailing }
-    private func foldersWidth(for state: SplitViewState) -> CGFloat { state == .minimisize ? layout.foldersCollapsedWidth : layout.foldersWidth }
+    private func isListOnRight(in state: LoomSplitState) -> Bool { state != .single && layout.sidebarSide == .trailing }
+    private func foldersWidth(for state: LoomSplitState) -> CGFloat { state == .minimisize ? layout.foldersCollapsedWidth : layout.foldersWidth }
 
     private func apply(_ layout: MainSplitLoomLayout) {
         split.layoutTokens = LoomSkinHost.tokens
@@ -269,7 +269,7 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
         split.setSidebarAccessory(pane: column, side: layout.foldersSide, width: layout.foldersWidth, collapsedWidth: layout.foldersCollapsedWidth)
     }
 
-    public func updateChrome(for state: SplitViewState, animated: Bool = false) {
+    public func updateChrome(for state: LoomSplitState, animated: Bool = false) {
         let listOnRight = isListOnRight(in: state), fullScreen = isFullScreen(), titlebar = LoomSkinHost.titlebar != nil
         shell.root.insets = NSEdgeInsets()
         let foldersAtEdge = hasFolders && !listOnRight && !foldersOnRight
@@ -297,7 +297,7 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
         split.needsLayout = true
     }
 
-    public func show(_ folders: ChatListFolders, layout state: SplitViewState) {
+    public func show(_ folders: ChatListFolders, layout state: LoomSplitState) {
         let previous = self.folders.map { !$0.isEmpty && $0.sidebar }
         self.folders = folders
         let shown = hasFolders
@@ -377,10 +377,9 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
         if sideWidth == nil { infoRequested = false }
         infoPane = nil
         if showsDock?(animated, replacementIsPop) == true { return }
-        if DeviceSettings.sidebarShown, hasSelectedChat, emojiPane == nil, let pane = EntertainmentSidebarPane(context: context) {
-            pane.screen.observe("canSendMessages") { [weak self] _ in self?.updateTrailing(animated: true, replacementIsPop: true) }
-            emojiPane = pane
-            shell.entertainmentSidebarNavigationChanged = { [weak self] in self?.updateTrailing(animated: true, replacementIsPop: true) }
+        if DeviceSettings.sidebarShown, hasSelectedChat, emojiPane == nil {
+            emojiPane = EntertainmentSidebarPane(context: context) { [weak self] _ in self?.updateTrailing(animated: true, replacementIsPop: true) }
+            if emojiPane != nil { shell.entertainmentSidebarNavigationChanged = { [weak self] in self?.updateTrailing(animated: true, replacementIsPop: true) } }
         }
         let selected = selected, isTopics = selected != nil && selected === topics
         let width = isTopics ? sideWidth.map { CGFloat($0) } : nil

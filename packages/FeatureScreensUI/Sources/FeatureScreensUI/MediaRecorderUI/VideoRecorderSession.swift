@@ -117,7 +117,7 @@ final class VideoRecorderSession: LoomAppDataHost, LoomBoundLibrary {
         case .stoppingRecording: "stoppingRecording"
         case .finishRecording: "finishRecording"
         case .stopped: "stopped"
-        case .failed: "failed"
+        case let .failed(reason): reason == .unavailable || reason == .deviceRemoved ? "failed" : reason.rawValue
         }
     }
 }

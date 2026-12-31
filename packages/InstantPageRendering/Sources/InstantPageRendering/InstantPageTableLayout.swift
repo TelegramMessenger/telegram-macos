@@ -1,7 +1,8 @@
-import LoomCore; import Foundation; import PlatformServices
+import LoomApp; import Foundation; import PlatformServices
 import TelegramCore
 
 public struct InstantPageTableCellLayout {
+    public let index: Int
     public let frame: CGRect
     public let filled: Bool
     public let sides: InstantPageTableSides
@@ -155,6 +156,7 @@ public func layoutInstantPageTable(rtl: Bool, rows unclampedRows: [InstantPageTa
         }
         let filled = cell.header || (striped && p.rows.lowerBound.isMultiple(of: 2))
         finalizedCells.append(InstantPageTableCellLayout(
+            index: i,
             frame: entry.frame,
             filled: filled,
             sides: sides,

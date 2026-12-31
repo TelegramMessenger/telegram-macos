@@ -6,7 +6,7 @@ import SwiftSignalKit
 import TelegramMedia
 import ChatModeTypes; import ChatHistoryModel
 import LoomUI
-import LoomCore
+import LoomApp; import LoomCore
 import ChatHistoryPosition
 import ChatHistoryChanges
 
@@ -1123,7 +1123,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         let arrivalsAnimate = animatesRows && !instantRowGeometry && following && arrivals
         let engineAnimates = rowsAnimate || arrivalsAnimate
         let changes = ChatHistoryPositionBridge.RowChanges(removed: removed.map { $0.stableId }, inserted: insertedItems, updated: replacements.map { $0.1 })
-        let decision = bridge.transact(intents: intents, cause: cause, animated: engineAnimates, locations: locations, allowArrivals: !opensHistory && !remainder, snapshot: preSnapshot, changes: changes)
+        let decision = bridge.transact(intents: intents, cause: cause, animated: engineAnimates, locations: locations, allowArrivals: !opensHistory && !remainder, snapshot: preSnapshot, changes: hasPendingMeasurement || isLiveResizing ? nil : changes)
         let navigates = ChatLoomHistoryModel.movesContent(decision)
         if navigates {
             instantFades.removeAll()

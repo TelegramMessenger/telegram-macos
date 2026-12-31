@@ -33,20 +33,20 @@ let package = Package(
         .target(
             name: "TelegramEngineBackend",
             dependencies: [
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"),
                 .product(name: "TextDetection", package: "LoomTelegramAPI"),
                 .product(name: "CallDeviceRouting", package: "TelegramCallsCore"),
                 .product(name: "ChatPermissions", package: "ChatModeTypes"),
                 .product(name: "PeerDisplayName", package: "TelegramUtils"),
             ] + ["LoomTelegramAPI", "EmojiCatalog", "HiddenChats", "PlatformServices", "SharedCore", "TelegramContext", "TelegramLinks", "TelegramRust"].map { .product(name: $0, package: $0) }
         ),
-        .target(name: "TelegramScreenBackend", dependencies: ["TelegramEngineBackend", .product(name: "HiddenChats", package: "HiddenChats")] + screenDependencies),
+        .target(name: "TelegramScreenBackend", dependencies: [.product(name: "LoomApp", package: "Loom"), "TelegramEngineBackend", .product(name: "HiddenChats", package: "HiddenChats")] + screenDependencies),
         .target(
             name: "TelegramCoreBackend",
             dependencies: [
                 "TelegramEngineBackend",
                 "TelegramScreenBackend",
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
             ] + ["DocumentXPC", "LocalAgent", "LoomTelegramAPI", "PlatformServices", "SharedCore", "TelegramContext"].map { .product(name: $0, package: $0) }
         ),
         .testTarget(
@@ -65,20 +65,18 @@ let package = Package(
 )
 
 let engineModules = ["NetworkPrimitives", "Postbox", "SwiftSignalKit", "TelegramCore"]
-let portableModules = ["FoundationUtils", "InAppSettings", "Localization", "PlatformServices", "Strings", "TelegramLinks", "TelegramMediaResources", "ThemeSettings"]
+let portableModules = ["EmojiCatalog", "FoundationUtils", "InAppSettings", "Localization", "PlatformServices", "Strings", "TelegramLinks", "TelegramMediaResources", "TelegramRust", "ThemeSettings"]
 let portableDependencies: [Target.Dependency] = engineModules.map { .product(name: $0, package: "TelegramEngine") }
     + portableModules.map { .product(name: $0, package: $0) }
     + [
         .product(name: "CallDeviceRouting", package: "TelegramCallsCore"),
         .product(name: "ChatPermissions", package: "ChatModeTypes"),
         .product(name: "Colors", package: "Strings"),
-        .product(name: "EmojiCatalog", package: "EmojiCatalog"),
-        .product(name: "LoomCore", package: "Loom"),
+        .product(name: "LoomApp", package: "Loom"),
         .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
         .product(name: "TelegramContext", package: "TelegramContext"),
         .product(name: "PeerDisplayName", package: "TelegramUtils"),
         .product(name: "TextDetection", package: "LoomTelegramAPI"),
-        .product(name: "TelegramRust", package: "TelegramRust"),
     ]
 #if os(Linux)
 let securityKeys: [Target.Dependency] = ["PlatformLinux", "SecurityKeyFixtures"].map { .product(name: $0, package: "PlatformServices") }
@@ -89,13 +87,13 @@ let securityKeys: [Target.Dependency] = []
 #endif
 let screenPackages = screenModules.filter { !portableModules.contains($0) && $0 != "LoomTelegramAPI" }
 let linuxPackages: [Package.Dependency] = [.package(name: "TelegramEngine", path: engine)]
-    + (portableModules + screenPackages + ["ChatModeTypes", "EmojiCatalog", "HiddenChats", "Loom", "LoomTelegramAPI", "TelegramCallsCore", "TelegramRust"]).map { .package(name: $0, path: "../" + $0) }
+    + (portableModules + screenPackages + ["ChatModeTypes", "HiddenChats", "Loom", "LoomTelegramAPI", "TelegramCallsCore"]).map { .package(name: $0, path: "../" + $0) }
 if portableOnly {
     package.products = ["TelegramEngineBackend", "TelegramScreenBackend"].map { .library(name: $0, targets: [$0]) }
     package.dependencies = linuxPackages
     package.targets = [
         .target(name: "TelegramEngineBackend", dependencies: portableDependencies + [.product(name: "HiddenChats", package: "HiddenChats")]),
-        .target(name: "TelegramScreenBackend", dependencies: ["TelegramEngineBackend", .product(name: "HiddenChats", package: "HiddenChats")] + screenDependencies),
+        .target(name: "TelegramScreenBackend", dependencies: [.product(name: "LoomApp", package: "Loom"), "TelegramEngineBackend", .product(name: "HiddenChats", package: "HiddenChats")] + screenDependencies),
         .testTarget(name: "TelegramEngineBackendTests", dependencies: [
             "TelegramEngineBackend", .product(name: "AccountTestSupport", package: "TelegramContext"),
             .product(name: "HiddenChats", package: "HiddenChats"),

@@ -5,8 +5,7 @@ import XCTest
 @testable import MediaPlayerAudio
 
 final class WindowsSoundDeviceTests: XCTestCase {
-    private final class Device: WindowsAudioOutputDevice {
-        let bufferFrames = 882
+    private final class Device {
         private let lock = NSLock()
         private var written = 0
         private var isBroken = false
@@ -33,29 +32,33 @@ final class WindowsSoundDeviceTests: XCTestCase {
         func close() { interrupt() }
     }
 
-    private final class SameDefaultOutput: WindowsAudioDefaultSource {
-        func defaultOutputIdentifier() -> String? { "speakers" }
-        func observeChanges(_ handler: @escaping () -> Void) -> PlatformObservation? { PlatformBlockObservation {} }
-    }
-
-    private final class Host: WindowsAudioHost {
+    private final class Host: WindowsNativeSound {
         private let lock = NSLock()
         private var opened: [Device] = []
-        let defaultOutputSource: WindowsAudioDefaultSource? = SameDefaultOutput()
         var devices: [Device] { lock.withLock { opened } }
 
-        func openOutput(_ format: PlatformPCMFormat) -> WindowsAudioOutputDevice? {
-            let device = Device()
-            lock.withLock { opened.append(device) }
-            return device
+        func open(_ rate: Int, _ channels: Int) -> UInt32 {
+            lock.withLock {
+                opened.append(Device())
+                return UInt32(opened.count)
+            }
         }
 
-        func monotonicTime() -> Double { ProcessInfo.processInfo.systemUptime }
+        private func device(_ stream: UInt32) -> Device { devices[Int(stream) - 1] }
+
+        func prepare(_ stream: UInt32) -> Bool { device(stream).prepareToStart() }
+        func need(_ stream: UInt32, _ speed: Double, _ gain: Float) -> Int { 3528 }
+        func write(_ stream: UInt32, _ bytes: [UInt8], _ count: Int) -> Bool { device(stream).write(bytes, count: count) }
+        func reset(_ stream: UInt32) {}
+        func interrupt(_ stream: UInt32) { device(stream).interrupt() }
+        func close(_ stream: UInt32) { device(stream).close() }
+        func watch(_ id: UInt32, _ changed: SoundWants) -> Bool { true }
+        func unwatch(_ id: UInt32) {}
     }
 
     func testTheSoundComesBackWhenTheDeviceFailsAndStaysTheDefaultOne() throws {
         let host = Host(), previous = Platform.current
-        Platform.install(Platform.headless(audio: WindowsAudio(host: host)))
+        Platform.install(Platform.headless(audio: WindowsAudio(native: host)))
         defer { Platform.install(previous) }
         let renderer = MediaPlayerAudioRenderer(baseRate: 1, volume: 1, updatedRate: {})
         defer { renderer.stop() }

@@ -7,7 +7,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramUtils
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomUI
 
 enum SettingsRootAction {

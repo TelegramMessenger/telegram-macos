@@ -1,5 +1,6 @@
 import AccountTestSupport; import Foundation; import InputDataUI; import LoomCore; import LoomTelegram; import LoomTelegramAPI; import SwiftSignalKit; @_spi(Testing) import TelegramCore; import TelegramEngineBackend; import TelegramMedia; import TelegramMediaResources; import UITestSupport
 import ChatModeTypes; import LoomUI; import TelegramContext; import TelegramUtils; import XCTest
+import InAppSettings
 @testable import ChatListUI
 
 final class DownloadsContext: TestAccountContext, FetchManagerContextProviding, LoomUIContextProviding {
@@ -219,7 +220,7 @@ final class ChatListMediaPreviewNameTests: XCTestCase {
         let chats = try PrivateChats()
         defer { chats.close() }
         let ids = [chats.open.id.peerId, chats.locked.id.peerId]
-        for muted in [true, false] {
+        for muted in [false, true] {
             var global = GlobalNotificationSettingsSet.defaultSettings
             global.privateChats.enabled = !muted
             _ = try chats.value(chats.engine.account.postbox.transaction { transaction in
@@ -231,6 +232,20 @@ final class ChatListMediaPreviewNameTests: XCTestCase {
             })
             let badges = try chats.value(chats.engine.searchUnreadBadges(ids.map { ($0, nil) }, requiresMembership: false))
             XCTAssertEqual(badges, [ids[0]: muted ? .muted(4) : .unmuted(4), ids[1]: .unmuted(4)], "muted by default: \(muted)")
+            _ = try chats.value(PeerMuteRules.toggle(chats.engine, peerId: ids[0], threadId: nil, shownMuted: true))
+            let after = try chats.value(chats.engine.account.postbox.transaction { ($0.getPeerNotificationSettings(id: ids[0]) as? TelegramPeerNotificationSettings)?.muteState })
+            XCTAssertEqual(after, muted ? .unmuted : nil, "Unmute, muted by default: \(muted)")
         }
+    }
+
+    func testPinningAPinnedChatLeavesItPinnedAndTheLimitStillAnswers() throws {
+        let chats = try PrivateChats()
+        defer { chats.close() }
+        let id = chats.open.id.peerId, pin = ChatListRowItem.togglePinned(chats.engine, location: .group(.root), peerId: chats.open.id.peerId, shownPinned: false)
+        for _ in 1 ... 2 { _ = try chats.value(pin) }
+        XCTAssertEqual(try chats.value(chats.engine.peers.getPinnedItemIds(location: .group(.root))), [.peer(id)])
+        let others = (10 ... 14).map { EngineChatList.PinnedItem.Id.peer(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value($0))) }
+        _ = try chats.value(chats.engine.account.postbox.transaction { $0.setPinnedItemIds(groupId: .root, itemIds: others) })
+        guard case .limitExceeded = try chats.value(pin) else { return XCTFail("the limit still answers") }
     }
 }

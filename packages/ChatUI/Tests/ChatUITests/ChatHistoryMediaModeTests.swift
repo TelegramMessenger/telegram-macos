@@ -16,7 +16,7 @@ import InputDataUI
 import InputTextView
 import InstantPageRendering
 import Localization
-import LoomCore; import LoomUI
+import LoomApp; import LoomUI
 import NetworkPrimitives
 import SwiftSignalKit
 import TelegramContext; import TelegramCore; import TelegramTheme; import TelegramUtils
@@ -81,7 +81,7 @@ final class ChatHistoryMediaModeTests: ChatHistoryHooksTestCase {
         XCTAssertEqual(records.map { $0["kind"] }, [.string("hashtag"), .string("restricted"), .string("webView"), .string("mediaRow")])
         XCTAssertEqual(records.dropFirst().map { $0["title"] }, [.string("Restricted"), .string("Open"), .string("")])
         for r in records { XCTAssertTrue(r["detail"] == .string("") && r["height"] == nil && r["label"] == nil && r["accessibilityValue"] == nil) }
-        XCTAssertTrue(records.first?["hashtag"] == .string("news") && rows.peers.isEmpty && rows.emojis.isEmpty)
+        XCTAssertTrue(records.first?["hashtag"] == .string("news") && rows.peers.isEmpty && rows.frameRegistrations.isEmpty)
     }
 
     func testCopyRequestExpiresByTheConfigurationOfItsAccount() throws {
@@ -407,8 +407,8 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     var meUrlPrefix: String { "https://t.me/" }
     var meUrlDisplayPrefix: String { "t.me/" }
     var meUrlHost: String { "t.me" }
-    var layout = SplitViewState.dual { didSet { layoutHandler.set(layout) } }
-    private let layoutHandler = ValuePromise<SplitViewState>(ignoreRepeated: true)
+    var layout = LoomSplitState.dual { didSet { layoutHandler.set(layout) } }
+    private let layoutHandler = ValuePromise<LoomSplitState>(ignoreRepeated: true)
     var timestamp: Int32 { Int32(Date().timeIntervalSince1970) }
     var contentSettings = ContentSettings.default
     var isCurrent: Bool { true }
@@ -420,11 +420,11 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     lazy var peerChannelMemberCategoriesContextsManager = PeerChannelMemberCategoriesContextsManager(engine, account: account)
     var premiumLimits: PremiumLimitConfig { PremiumLimitConfig(appConfiguration: appConfiguration) }
     var premiumOrder: PremiumPromoOrder { fatalError() }
-    lazy var diceCache = DiceCache(postbox: account.postbox, engine: engine)
+    lazy var diceCache = DiceCache(engine: engine)
     let captureExclusionManager = CaptureExclusionManager()
     var autoplayMedia = AutoplayMediaPreferences.defaultSettings
     var chatThemes: Signal<[(ChatTheme, TelegramPresentationTheme)], NoError> { .single([]) }
-    var layoutValue: Signal<SplitViewState, NoError> { layoutHandler.get() }
+    var layoutValue: Signal<LoomSplitState, NoError> { layoutHandler.get() }
     var isInGlobalSearch = false
     var stickerSettings: StickerSettings { .defaultSettings }
     var emojiGameInfo: EmojiGameInfo { fatalError() }

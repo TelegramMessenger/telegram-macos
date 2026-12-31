@@ -2,7 +2,7 @@ import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
-import LoomCore
+import LoomApp
 import PlatformServices
 
 package enum LoomPluginNetwork {

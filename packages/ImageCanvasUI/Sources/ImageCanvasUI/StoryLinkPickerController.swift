@@ -1,8 +1,7 @@
 import Foundation
 import ImageDecodeXPC
 import InputDataUI
-import LoomCore
-import LoomUI
+import LoomApp
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -32,12 +31,7 @@ public final class StoryLinkPreview: LoomScreenLibrary {
         guard let source = AppActions.perform(.linkPreview, context, self) ?? nil else { return }
         release = source.close
         screen.state["source"] = .string(source.key)
-        let images = LoomImagePipeline()
-        images.register("storylink:") { [weak self] name, _, _, deliver in
-            deliver(self?.image?.0 == name ? self?.image?.1 : nil, true)
-            return nil
-        }
-        screen.images = images
+        screen.images = LoomClosureImageSource(prefix: "storylink:") { [weak self] name in self?.image?.0 == name ? self?.image?.1 : nil }
     }
 
     public func attach(_ screen: LoomScreenController) {

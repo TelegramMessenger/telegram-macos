@@ -700,7 +700,7 @@ Surface(role: .card) { VStack(spacing: 0) {
                 if items.ready && paneScope() == destinationScope() && (inDestination() || items.query == nil || items.query == usernames.searched(query)) && count(listRows()) == 0 {
                     VStack(spacing: 8) {
                         Spacer()
-                        Media("lottie:duck_empty:once").frame(width: 120, height: 120)
+                        Media("frames:app.duck_empty:once").frame(width: 120, height: 120)
                         SearchEmptyWords(query: query)
                         Spacer()
                     }.fillWidth().frame(height: max(240, 400 - headerHeight() - (showCaption() ? 50 : 0))).id("empty")

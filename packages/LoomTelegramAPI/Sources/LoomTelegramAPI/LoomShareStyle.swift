@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 
 public struct LoomShareStyle: Equatable {
     public enum Symbol: Equatable {

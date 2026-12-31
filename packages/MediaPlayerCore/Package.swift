@@ -28,14 +28,14 @@ let platform: [Package.Dependency] = [.package(name: "PlatformMac", path: "../Pl
 let native: [Target.Dependency] = [.product(name: "PlatformMac", package: "PlatformMac", condition: .when(platforms: [.macOS]))]
 let nativeTests: [String] = []
 let nativeExclusions = isPortable ? [] : ["Portable"]
-let portableDependencies: [Target.Dependency] = isPortable ? [.product(name: "LoomCore", package: "Loom")] : []
+let portableDependencies: [Target.Dependency] = isPortable ? [.product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom")] : []
 #else
 let portableOnly = (Context.environment["TELEGRAM_ENGINE"] ?? "").isEmpty
 let platform: [Package.Dependency] = []
 let native: [Target.Dependency] = []
 let nativeTests = ["MediaPlayerAudioRendererTests.swift", "MediaPlayerSurfaceTests.swift", "NativeTypesSupport.swift"]
 let nativeExclusions: [String] = []
-let portableDependencies: [Target.Dependency] = [.product(name: "LoomCore", package: "Loom")]
+let portableDependencies: [Target.Dependency] = [.product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom")]
 #endif
 
 let package: Package

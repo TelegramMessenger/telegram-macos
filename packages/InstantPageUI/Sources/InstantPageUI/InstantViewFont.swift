@@ -1,6 +1,6 @@
 import InAppSettings
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import SwiftSignalKit
 import TelegramEngineBackend
@@ -18,6 +18,4 @@ final class InstantViewFont: LoomBoundLibrary, LoomPageBackend {
         _ = updateInstantViewAppearanceSettingsInteractively(engine: backend.engine) { $0.with(\.fontSerif, serif) }.startStandalone()
         return true
     }
-
-    func write(_: LoomWriteRequest, _: LoomCall, _: LoomAppDataAccountBackend) -> Bool { false }
 }

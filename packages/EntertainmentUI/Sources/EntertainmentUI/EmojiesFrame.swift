@@ -16,9 +16,9 @@ extension LoomMediaBatch where Group == EngineItemCollectionId, Key == EngineMed
         item.attached?.file._parse() ?? self.item(item.fileId)
     }
 
-    func resolve(_ item: EmojiesItem, _ completion: @escaping (TelegramMediaFile) -> Void) -> Disposable? {
-        if let attached = item.attached { completion(attached.file._parse()); return nil }
-        guard let pack = item.collectionId, let cancel = resolve(item.fileId, in: pack, completion: completion) else { return nil }
+    func resolve(_ item: EmojiesItem, _ completion: @escaping (TelegramMediaFile?) -> Void) -> Disposable? {
+        guard let pack = item.collectionId else { completion(file(for: item)); return nil }
+        guard let cancel = resolve(item.fileId, in: pack, completion: completion) else { return nil }
         return ActionDisposable { Queue.mainQueue().justDispatch(cancel) }
     }
 

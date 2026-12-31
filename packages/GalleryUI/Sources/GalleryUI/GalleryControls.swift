@@ -5,9 +5,8 @@ import TelegramMedia
 
 import TelegramContext
 import TelegramUtils
-import LoomCore
+import LoomApp
 import InputDataUI
-import LoomUI
 
 final class GalleryControls {
 
@@ -52,7 +51,7 @@ final class GalleryControls {
         case "openInfo":
             if let peerId { viewer.openInfo(peerId) }
         case "share", "more":
-            guard let view = screen?.loomView, let anchor = view.popoverAnchor(id: value.text, slot: value.text) else { return }
+            guard let anchor = screen?.platformView?.popoverAnchor(id: value.text, slot: value.text) else { return }
             if value.text == "share" { viewer.share(anchor) } else { viewer.showControlsPopover(anchor) }
         case "openMessage": viewer.showMessage()
         case "zoomIn": viewer.pager.zoomIn()
@@ -65,14 +64,14 @@ final class GalleryControls {
     }
 
     func notice(_ kind: String) {
-        _ = screen?.loomView?.handle("notice", [.string(kind)])
+        _ = screen?.handle("notice", [.string(kind)])
     }
 
     func showMenu(_ handler: String, facts: Value, actions: [String: () -> Void], options: LoomMenuOptions) {
-        guard let view = screen?.loomView else { return }
+        guard let screen, let view = screen.platformView else { return }
         menuActions = actions
         GalleryMenuPresentation.run(in: view, options: options) {
-            _ = view.handle(handler, [facts])
+            _ = screen.handle(handler, [facts])
         }
     }
 

@@ -1,7 +1,7 @@
 import AccountTestSupport
 import Foundation
 import XCTest
-import LoomCore
+import LoomApp
 import LoomUI
 import SwiftSignalKit
 import LoomSignalBridge; import PlatformServices; import Colors

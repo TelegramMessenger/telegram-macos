@@ -9,9 +9,9 @@ Dev Inspector is a local developer channel into a running **Debug** Telegram bui
 
 ## Screen driver
 
-Run this first for screen behaviour. It opens a fresh mock in LoomDesktop, runs all steps on that instance and exits. No Telegram account, running app, foreground window or pairing is needed. A mock action reports the call it would make. It cannot send a real message or change a wallet.
+Run this first for screen behaviour. It opens a fresh mock without a window, runs all steps on that instance and exits. No Telegram account, running app, foreground window or pairing is needed. A mock action reports the call it would make. It cannot send a real message or change a wallet.
 
-Use the [LoomDesktop build instructions](../../../packages/Loom/Devkit/desktop/README.md) with capture enabled (the default). From the checkout root after `git submodule update --init -- packages/Loom`, run `(cd packages/Loom/Devkit/desktop && bash package.sh)` once in Terminal on macOS, a Linux shell or Git Bash in the Windows developer environment. The driver finds the packaged executable or a local Swift debug or release build. Set `LOOM_DESKTOP` to use a different executable.
+The driver runs `loom-tools`. From the checkout root run `git submodule update --init -- packages/Loom`, then `cargo build --release --locked --manifest-path packages/Loom/Devkit/gpui/Cargo.toml --features desktop-tools --bin loom-tools` once on any system. The driver finds that build or a debug one. Set `LOOM_TOOLS` to use a different executable. The [build instructions](../../../packages/Loom/Devkit/desktop/README.md) list what Linux and Windows need.
 
 On macOS, Linux and Git Bash on Windows, try these commands from the checkout root.
 

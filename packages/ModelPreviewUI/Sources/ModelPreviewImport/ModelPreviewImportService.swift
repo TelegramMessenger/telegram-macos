@@ -33,11 +33,10 @@ public enum ModelPreviewImportService {
         }
 
         do {
-            let payload = try autoreleasepool {
+            let data = try autoreleasepool {
                 try ModelPreviewImporter.importPayload(url: url, limits: limits)
             }
-            try payload.validate(limits: limits)
-            let data = payload.encoded()
+            _ = try ModelPreviewSummary(data, limits: limits)
             guard data.count <= limits.maximumReplyBytes else { return .failure(.tooComplex) }
             return .success(data)
         } catch let error as ModelPreviewImportError {

@@ -1,4 +1,4 @@
-import Foundation; import LoomCore; import LoomTelegramAPI
+import Foundation; import LoomApp; import LoomTelegramAPI
 import SwiftSignalKit
 import TelegramCore
 
@@ -27,18 +27,6 @@ extension TelegramEngine.EngineData {
             let ratings = bots.map { $0.contents.get(RecentPeerItem.self)?.rating ?? 0 }
             return subscribe(EngineDataList(items)) |> distinctUntilChanged |> map { peers in zip(peers, ratings).compactMap { peer, rating in peer.map { ($0, rating) } } }
         }
-    }
-    func loomReadIsHiddenByCollapsedCommunity(_ peerId: EnginePeer.Id) -> Signal<Bool, NoError> {
-        subscribe(Item.Peer.Peer(id: peerId)) |> map { peer -> EnginePeer.Id? in
-            guard case let .channel(channel)? = peer else { return nil }
-            return channel.linkedCommunityId
-        } |> distinctUntilChanged |> mapToSignal { [self] id -> Signal<Bool, NoError> in
-            guard let id else { return .single(false) }
-            return subscribe(Item.Peer.Peer(id: id)) |> map { peer in
-                guard case let .community(community)? = peer else { return false }
-                return community.collapsedInDialogs == true
-            }
-        } |> distinctUntilChanged
     }
 }
 
@@ -234,7 +222,7 @@ extension TelegramEngine {
                 let peers = found.compactMapValues { $0?._asPeer() }
                 let items = stored.compactMap { raw -> EngineStoryItem? in
                     guard let media = raw.media else { return nil }
-                    return EngineStoryItem(id: raw.id, timestamp: raw.timestamp, expirationTimestamp: raw.expirationTimestamp, media: EngineMedia(media), alternativeMediaList: raw.alternativeMediaList.map(EngineMedia.init), mediaAreas: raw.mediaAreas, text: raw.text, entities: raw.entities, views: nil, privacy: nil, isPinned: raw.isPinned, isExpired: raw.isExpired, isPublic: raw.isPublic, isPending: false, isCloseFriends: raw.isCloseFriends, isContacts: raw.isContacts, isSelectedContacts: raw.isSelectedContacts, isForwardingDisabled: raw.isForwardingDisabled, isEdited: raw.isEdited, isMy: raw.isMy, myReaction: raw.myReaction, forwardInfo: raw.forwardInfo.flatMap { EngineStoryItem.ForwardInfo($0, peers: peers) }, music: raw.music.flatMap(EngineMedia.init), author: raw.authorId.flatMap { found[$0] ?? nil }, folderIds: raw.folderIds)
+                    return EngineStoryItem(id: raw.id, timestamp: raw.timestamp, expirationTimestamp: raw.expirationTimestamp, media: EngineMedia(media), alternativeMediaList: raw.alternativeMediaList.map(EngineMedia.init), mediaAreas: raw.mediaAreas, text: raw.text, entities: raw.entities, views: nil, privacy: nil, isPinned: raw.isPinned, isExpired: raw.isExpired, isPublic: raw.isPublic, isPending: false, isCloseFriends: raw.isCloseFriends, isContacts: raw.isContacts, isSelectedContacts: raw.isSelectedContacts, isForwardingDisabled: raw.isForwardingDisabled, isEdited: raw.isEdited, isMy: raw.isMy, myReaction: raw.myReaction, paid: raw.paid, myPaidReactionCount: raw.myPaidReactionCount, myPaidReactionPrivacy: raw.myPaidReactionPrivacy, forwardInfo: raw.forwardInfo.flatMap { EngineStoryItem.ForwardInfo($0, peers: peers) }, music: raw.music.flatMap(EngineMedia.init), author: raw.authorId.flatMap { found[$0] ?? nil }, folderIds: raw.folderIds)
                 }
                 return (items, maxReadId)
             }

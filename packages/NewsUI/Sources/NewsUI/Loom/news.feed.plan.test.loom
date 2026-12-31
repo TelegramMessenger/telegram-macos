@@ -51,7 +51,7 @@ test "sidebar messages distinguish an exhausted feed from retrying a failed requ
     set(feed: ["loaded": true, "sidebar": true, "resolved": true, "added": true])
     expect(newsFeedPlan(state("feed")).text == "No posts from your channels yet.")
     expect(newsFeedPlan(state("feed")).minimum == 220)
-    expect(newsFeedPlan(state("feed")).illustration == "lottie:duck_empty:once:plain")
+    expect(newsFeedPlan(state("feed")).illustration == "frames:app.duck_empty:once")
     expect(newsFeedPlan(["loaded": true, "sidebar": true, "failed": true, "exhausted": true]).action == "retryForYou")
     expect(newsFeedPlan(["loaded": true, "sidebar": true, "resolved": true, "added": true, "failed": true]).action == "retryAdded")
 }

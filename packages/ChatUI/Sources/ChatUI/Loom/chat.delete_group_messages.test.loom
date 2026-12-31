@@ -118,7 +118,7 @@ test "Default bans disable their rows and links go off without the text" {
     expectCall("ui.confirmDestructive", args: ["Delete 1 Messages", "مجموعة طويلة جدًا لاختبار اتجاه الكتابة\n\nDone", "Done"])
     expectCall("messages.moderate", args: [[
         "delete": true, "spam": false, "history": [], "reactions": [], "ban": ["90"], "banFully": false,
-        "bans": 67142784,
+        "bans": [["id": "90", "flags": 67142784, "until": 2147483647]],
         "community": false, "creatorIds": []
     ]])
 }
@@ -180,7 +180,7 @@ test "Turning off stickers and GIFs bans stickers, games and the results of bots
     handle("primary")
     expectCall("messages.moderate", args: [[
         "delete": true, "spam": false, "history": [], "reactions": [], "ban": ["90"], "banFully": false,
-        "bans": 67142776,
+        "bans": [["id": "90", "flags": 67142776, "until": 2147483647]],
         "community": false, "creatorIds": []
     ]])
 }
@@ -221,4 +221,80 @@ test "the switch of Send Media says its name and how many kinds are allowed" {
     scenario("restrict")
     expect(element("permission.media.switch").exists)
     expect(mediaSwitchName("Send Media", "9/10") == "Send Media, 9/10")
+}
+
+test "Restricting starts with what the member may not do already" {
+    set(options: ["ready": true, "canBan": true, "peerIds": ["90"], "bannable": ["90"], "defaultBanMask": 0, "bans": ["90": ["flags": 167248376, "until": 1800000000]]])
+    tap("ban")
+    handle("link", args: ["part"])
+    expect(mediaCount() == "0/10" && permissionOn(["bit": 33554432]))
+    handle("changePermission", args: [["bit": 524288]])
+    expect(mediaCount() == "1/10")
+    handle("primary")
+    expectCall("messages.moderate", args: [[
+        "delete": true, "spam": false, "history": [], "reactions": [], "ban": ["90"], "banFully": false,
+        "bans": [["id": "90", "flags": 166724088, "until": 1800000000]], "community": false, "creatorIds": []
+    ]])
+}
+
+test "A ban of stickers alone counts as the ban of stickers and GIFs" {
+    set(options: ["ready": true, "canBan": true, "peerIds": ["90"], "bannable": ["90"], "defaultBanMask": 0, "bans": ["90": ["flags": 8, "until": 1800000000]]])
+    expect(!permissionOn(["bit": 16]) && mediaCount() == "9/10")
+}
+
+test "Several members share only what each of them may do" {
+    set(options: ["ready": true, "canBan": true, "peerIds": ["90", "91"], "bannable": ["90", "91"], "defaultBanMask": 0, "bans": ["90": ["flags": 524288], "91": ["flags": 8388608]]])
+    expect(mediaCount() == "8/10")
+}
+
+test "A member who has exactly these restrictions already is left as they are" {
+    set(options: ["ready": true, "canBan": true, "peerIds": ["90", "91"], "bannable": ["90", "91"], "defaultBanMask": 0, "bans": ["90": ["flags": 67798016, "until": 1800000000], "91": [:]]])
+    tap("ban")
+    handle("link", args: ["part"])
+    expect(newlyBanned() == ["91"])
+    handle("link", args: ["full"])
+    expect(newlyBanned() == ["90", "91"])
+}
+
+test "Restricting is offered once the restrictions of the members are known" {
+    set(options: ["ready": true, "canBan": true, "peerIds": ["90"], "bannable": ["90"], "defaultBanMask": 0], pageLayout: "checklist")
+    tap("ban")
+    expect(!element("restrictMode").exists)
+    set(options: ["ready": true, "canBan": true, "peerIds": ["90"], "bannable": ["90"], "defaultBanMask": 0, "bans": ["90": [:]]])
+    expect(element("restrictMode").exists)
+}
+
+test "A member who is banned already stays banned until a switch is turned on" {
+    set(options: ["ready": true, "canBan": true, "peerIds": ["90"], "bannable": ["90"], "defaultBanMask": 0, "bans": ["90": ["flags": 1, "until": 1800000000]]], deleteSelected: false)
+    tap("ban")
+    handle("link", args: ["part"])
+    expect(mediaCount() == "0/10" && newlyBanned() == [] && !button.enabled)
+    handle("changePermission", args: [["bit": 33554432]])
+    expect(newlyBanned() == ["90"] && button.enabled)
+}
+
+test "Each member keeps their own expiry and rights outside the edited switches" {
+    set(options: ["ready": true, "canBan": true, "peerIds": ["90", "91"], "bannable": ["90", "91"], "defaultBanMask": 0,
+        "bans": ["90": ["flags": 269221888, "until": 1800000000], "91": ["flags": 8388608, "until": 2147483647]]])
+    tap("ban")
+    handle("link", args: ["part"])
+    expect(newlyBanned() == [])
+    handle("changePermission", args: [["bit": 33554432]])
+    handle("primary")
+    expectCall("messages.moderate", args: [[
+        "delete": true, "spam": false, "history": [], "reactions": [], "ban": ["90", "91"], "banFully": false,
+        "bans": [["id": "90", "flags": 302776448, "until": 1800000000], ["id": "91", "flags": 41943168, "until": 2147483647]],
+        "community": false, "creatorIds": []
+    ]], count: 1)
+}
+
+test "An unanswered member lookup allows deletion but cannot lift a restriction" {
+    set(options: ["ready": true, "canBan": true, "peerIds": ["90", "91"], "bannable": ["90", "91"], "defaultBanMask": 0, "bans": ["90": [:]]])
+    tap("ban")
+    expect(!restrictable())
+    handle("link", args: ["part"])
+    expect(banFully)
+    tap("ban")
+    handle("primary")
+    expectCall("messages.moderate", count: 1)
 }

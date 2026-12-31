@@ -1,11 +1,23 @@
 import ImageDecodeXPC
 import Foundation
-import LoomCore
+import LoomApp
 import LoomUI; import Colors
 import SwiftSignalKit
 import TelegramContext
-import TelegramRust
+import TelegramCore
+import TelegramUtils
 import UniqueGiftBackground
+
+struct QrStudioGift: Equatable {
+    let id: Int64
+    let gift: StarGift.UniqueGift
+    let model: TelegramMediaFile
+    let frame: EmojiFrameRegistration?
+    let pattern: TelegramMediaFile
+    let inner, outer, patternColor, text, ink: QrStudioColor
+
+    static func ==(lhs: QrStudioGift, rhs: QrStudioGift) -> Bool { lhs.id == rhs.id }
+}
 
 func qrStudioGiftDisc(inner: QrStudioColor, outer: QrStudioColor) -> LoomPixelImage? {
     qrStudioInkImage("qr.gift", state: ["inner": .string(inner.hex), "outer": .string(outer.hex)])
@@ -48,26 +60,6 @@ final class QrStudioGiftPatternView: QrStudioBackgroundContent {
     private var bornAt: Double = -10.0
     private var shownAt: Double?
     private var isVisible = true
-
-    private static func places(_ numbers: [Double]) -> [Double]? {
-        guard let bytes = telegram_particles_gifts(0, numbers, numbers.count * 8).bytes.map(Array.init) else { return nil }
-        return stride(from: 0, to: bytes.count - bytes.count % 8, by: 8).map { at in Double(bitPattern: (0 ..< 8).reduce(0) { $0 | UInt64(bytes[at + $1]) << UInt64($1 * 8) }) }
-    }
-
-    static func canonicalExportItems(size: CGSize) -> [QrStudioExportPatternItem] {
-        let places = self.places([size.width, size.height]) ?? []
-        return stride(from: 0, to: places.count, by: 8).map { (i: Int) -> QrStudioExportPatternItem in
-            let isSymbol = places[i] == 0.0, point = CGPoint(x: places[i + 2], y: places[i + 3])
-            return QrStudioExportPatternItem(
-                content: isSymbol ? .symbol : .model,
-                point: point,
-                side: places[i + 4],
-                degrees: places[i + 5],
-                hash: places[i + 7],
-                opacity: places[i + 6]
-            )
-        }
-    }
 
     init(context: any AccountContextProtocol, gift: QrStudioGift) {
         self.gift = gift
@@ -151,58 +143,42 @@ final class QrStudioGiftPatternView: QrStudioBackgroundContent {
         return shine
     }
 
-    func tick(time: Double, pan: QrStudioPan, drift: QrStudioDrift, tilt: SIMD2<Double>) {
-        guard self.isVisible, self.size.width > 0.0, self.size.height > 0.0 else { return }
-        let size = self.size, center = self.revealCenter, offset = pan.offset(at: time)
-        let way = drift.path(at: time), flow = drift.flow(at: time, tilt: tilt)
-        drift.record(time, way, flow)
-        var numbers: [Double] = [
-            size.width, size.height, center.x, center.y, time, self.bornAt, self.shownAt ?? .nan,
-            offset.width, offset.height, tilt.x, tilt.y, way.x, way.y, flow.x, flow.y,
-        ]
-        for (shortest, longest) in [(0.03, 0.16), (0.06, 0.2)] {
-            for i in 0 ..< 8 {
-                let past = drift.sample(at: time - (shortest + (longest - shortest) * Double(i) / 7.0))
-                numbers += [past.w.x, past.w.y, past.flow.x, past.flow.y]
-            }
-        }
-        guard let places = Self.places(numbers) else { return }
+    func tick(time: Double, page: QrStudioPage) {
+        guard self.isVisible, self.size.width > 0.0, self.size.height > 0.0,
+              let sprites = page.sprites(size: self.size, revealCenter: self.revealCenter, time: time, bornAt: self.bornAt, shownAt: self.shownAt) else { return }
 
         qrStudioNoActions {
             for node in self.symbolNodes.values { node.isUsed = false }
 
             var usedKeys = Set<Int64>()
-            for i in stride(from: 0, to: places.count, by: 8) {
-                let key = Int64(bitPattern: places[i + 1].bitPattern)
-                let point = CGPoint(x: places[i + 2], y: places[i + 3])
-                let transform = qrStudioSpriteTransform(scale: places[i + 4], degrees: places[i + 5])
-                let opacity = Float(places[i + 6]), light = places[i + 7]
-                guard places[i] == 0.0 else {
-                    usedKeys.insert(key)
-                    let modelLayer = self.modelLayers[key] ?? {
+            for sprite in sprites {
+                let point = CGPoint(x: sprite.x, y: sprite.y), transform = qrStudioSpriteTransform(scale: sprite.scale, degrees: sprite.degrees)
+                guard sprite.kind == 0 else {
+                    usedKeys.insert(sprite.key)
+                    let modelLayer = self.modelLayers[sprite.key] ?? {
                         let l = qrStudioSpriteLayer(side: Self.modelSide)
                         self.modelsLayer.addSublayer(l)
-                        self.modelLayers[key] = l
-                        self.modelAnimation?.attach(l, group: Int(places[i + 7]))
+                        self.modelLayers[sprite.key] = l
+                        self.modelAnimation?.attach(l, group: Int(sprite.group))
                         return l
                     }()
                     modelLayer.position = point
-                    modelLayer.opacity = opacity
+                    modelLayer.opacity = sprite.opacity
                     modelLayer.setAffineTransform(transform)
                     continue
                 }
 
-                let node = self.symbolNode(for: key)
+                let node = self.symbolNode(for: sprite.key)
                 node.isUsed = true
                 node.layer.position = point
-                node.layer.opacity = opacity
+                node.layer.opacity = sprite.opacity
                 node.layer.setAffineTransform(transform)
 
-                if light > 0.0 {
+                if sprite.light > 0.0 {
                     let shineLayer = self.shineLayer(for: node)
                     shineLayer.isHidden = false
                     shineLayer.position = point
-                    shineLayer.opacity = Float(light)
+                    shineLayer.opacity = sprite.light
                     shineLayer.setAffineTransform(transform)
                 } else if let shineLayer = node.shine, !shineLayer.isHidden {
                     shineLayer.isHidden = true

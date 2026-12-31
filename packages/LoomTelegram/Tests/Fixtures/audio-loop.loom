@@ -1,0 +1,6 @@
+import audio
+
+state running = true
+state speed = 1.0
+on key(code) { if code == "a" { running = !running } else { speed = 2 } }
+Rect().frame(width: 40, height: 40).sound("builtin:engine", loop: true, playing: running, pitch: speed, fade: 0).id("car")

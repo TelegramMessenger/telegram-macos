@@ -3,7 +3,7 @@ import ChatCore
 import TelegramContext
 import InAppSettings
 import Foundation; import InputTextView
-import LoomCore
+import LoomApp
 import LoomUI
 import SwiftSignalKit
 import TelegramCore
@@ -12,7 +12,7 @@ import TelegramMedia
 import TelegramTheme
 import TelegramUtils
 import HostedRows
-import InlineStickerLayer
+import InlineText
 import Colors; import FoundationUtils
 
 struct ChatLoomVisualBubble {

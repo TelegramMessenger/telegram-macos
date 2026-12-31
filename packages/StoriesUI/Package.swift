@@ -13,17 +13,17 @@ let creationPackages = ["InputView", "SharedCore", "TelegramRust", "TelegramThem
 let rules: [Target] = [
     .target(name: "StoryViewerPolicy"),
     .testTarget(name: "StoryViewerPolicyTests", dependencies: ["StoryViewerPolicy"]),
-    .target(name: "StoryRules", dependencies: [.product(name: "LoomCore", package: "Loom"), "PlatformServices", .product(name: "TelegramRust", package: "TelegramRust")]),
-    .testTarget(name: "StoryRulesTests", dependencies: ["StoryRules", .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomCore", package: "Loom")],
+    .target(name: "StoryRules", dependencies: [.product(name: "LoomApp", package: "Loom"), "PlatformServices", .product(name: "TelegramRust", package: "TelegramRust")]),
+    .testTarget(name: "StoryRulesTests", dependencies: ["StoryRules", .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomCore", package: "Loom")],
                 linkerSettings: [.unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))]),
 ]
 let macOnlyTests = ["StoryExportDrawingTests.swift", "StoryStillVideoMacTests.swift"]
 let creation: [Target] = [
     .target(name: "StoryCreation", dependencies: [
-        "StoryRules", .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
+        "StoryRules", .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
     ] + creationPackages.map { .product(name: $0, package: $0) }),
     .testTarget(name: "StoryCreationTests", dependencies: [
-        "StoryCreation", .product(name: "LoomCore", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
+        "StoryCreation", .product(name: "LoomApp", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
     ] + (["InputView", "SharedCore", "TelegramUtils"] + (portableOnly ? [] : ["LoomAppKit"])).map { .product(name: $0, package: $0) }, exclude: portableOnly ? macOnlyTests : []),
 ]
 let shared: [Package.Dependency] = [.package(name: "Loom", path: "../Loom"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramRust", path: "../TelegramRust")]
@@ -46,16 +46,16 @@ let systemPackages: [Package.Dependency] = portableOnly
     ? [.package(name: "TelegramEngine", path: engine), .package(name: "Strings", path: "../Strings"), .package(name: "FoundationUtils", path: "../FoundationUtils")]
     : [.package(name: "LoomAppKit", path: "../LoomAppKit")]
 let screens: [Target] = [
-    .target(name: "StoryContent", dependencies: [.product(name: "ChatPermissions", package: "ChatModeTypes"), .product(name: "LoomCore", package: "Loom")] + content),
+    .target(name: "StoryContent", dependencies: [.product(name: "ChatPermissions", package: "ChatModeTypes"), .product(name: "LoomApp", package: "Loom")] + content),
     .testTarget(name: "StoryContentTests", dependencies: [
-        "StoryContent", .product(name: "AccountTestSupport", package: "TelegramContext"), .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
+        "StoryContent", .product(name: "AccountTestSupport", package: "TelegramContext"), .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCompiler", package: "Loom"),
     ] + content + (portableOnly ? engineTests : [])),
     .target(
         name: "StoriesUI",
         dependencies: [
             .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"), .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"),
             "StoryContent", "StoryCreation", "StoryRules", "StoryViewerPolicy", .product(name: "ChatPermissions", package: "ChatModeTypes"),
-            .product(name: "LoomCore", package: "Loom"),
+            .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomUI", package: "Loom"),
             .product(name: "LoomTelegram", package: "LoomTelegram"), .product(name: "InputView", package: "InputView"), .product(name: "PlatformServices", package: "PlatformServices"),
         ] + screenPackages.map { .product(name: $0, package: $0) },
@@ -65,7 +65,7 @@ let screens: [Target] = [
         name: "StoriesUITests",
         dependencies: [
             "StoriesUI", "StoryContent", .product(name: "AccountTestSupport", package: "TelegramContext"), .product(name: "UITestSupport", package: "TelegramUtils"), .product(name: "InputView", package: "InputView"), .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "PlatformTestSupport", package: "PlatformServices"),
-            .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "LoomTelegram", package: "LoomTelegram"), .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
+            .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "LoomTelegram", package: "LoomTelegram"), .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
         ] + (["LoomTelegramAPI", "FeatureNavigation", "ChatCore", "SharedCore", "TelegramContext", "ChatModeTypes", "InputDataUI", "TelegramTheme", "InputTextView", "InstantPageRendering", "MediaRecorder"] + (portableOnly ? [] : ["LoomAppKit"]))
             .map { .product(name: $0, package: $0) },
         path: "Tests/StoriesUITests",

@@ -1,4 +1,4 @@
-import ColorPalette
+import LoomApp; import ColorPalette
 import HostedRows
 import InputTextView
 import LottiePlayer

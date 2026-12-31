@@ -1,11 +1,11 @@
 import XCTest
-import LoomUI; import Colors
+import LoomApp; import Colors
 import TelegramTheme
 import TelegramCore
 @testable import ChatListUI
 
 final class ChatListControllerPipelineTests: ChatListTestCase {
-    private func projection(mode: PeerListMode = .plain, split: SplitViewState = .dual) -> ChatListStateProjection {
+    private func projection(mode: PeerListMode = .plain, split: LoomSplitState = .dual) -> ChatListStateProjection {
         ChatListStateProjection(PeerListState(proxySettings: .defaultSettings, connectionStatus: .online(proxyAddress: nil), splitState: split, searchState: .None, peer: nil, forumPeer: nil, mode: mode, activities: .init(activities: [:]), appear: .normal, controllerAppear: .normal, hiddenItems: .init(archive: .normal, generalTopic: nil, promo: []), selectedForum: nil, stories: nil, isContacts: false, filterData: FilterData(requestTimestamp: 10), presentation: theme))
     }
 

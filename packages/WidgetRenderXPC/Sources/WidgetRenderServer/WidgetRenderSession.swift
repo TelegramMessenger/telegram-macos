@@ -1,7 +1,7 @@
 import Foundation
 import PlatformMac
 import PlatformServices
-import LoomAssetServer
+import LoomAssetCore
 import LoomAssetWire
 import LiteHTML
 import TwidgetRenderer
@@ -567,32 +567,27 @@ final class WidgetRenderSession: WidgetRenderServiceXPC {
         }
     }
 
+    private func changeCanvas(_ change: @escaping (WidgetRenderStage) -> Bool) {
+        onMain { session in
+            guard let stage = session.stage, let ring = session.ring, change(stage) else {
+                return
+            }
+            session.canvasChanged(stage, ring: ring)
+        }
+    }
+
     func setSize(width: Double, height: Double, scale: Double) {
         guard WidgetRenderLimits.acceptsSize(width: width, height: height, scale: scale) else {
             return
         }
-        onMain { session in
-            guard let stage = session.stage, let ring = session.ring else {
-                return
-            }
-            if stage.resize(CGSize(width: width, height: height), scale: CGFloat(scale)) {
-                session.canvasChanged(stage, ring: ring)
-            }
-        }
+        changeCanvas { $0.resize(CGSize(width: width, height: height), scale: CGFloat(scale)) }
     }
 
     func setViewport(top: Double, height: Double) {
         guard WidgetRenderLimits.acceptsViewport(top: top, height: height) else {
             return
         }
-        onMain { session in
-            guard let stage = session.stage, let ring = session.ring else {
-                return
-            }
-            if stage.setViewport(top: CGFloat(top), height: CGFloat(height)) {
-                session.canvasChanged(stage, ring: ring)
-            }
-        }
+        changeCanvas { $0.setViewport(top: CGFloat(top), height: CGFloat(height)) }
     }
 
     private func canvasChanged(_ stage: WidgetRenderStage, ring: WidgetFrameRing) {

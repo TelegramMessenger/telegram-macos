@@ -3,7 +3,7 @@ import AppKit
 import ImageIO
 #endif
 import Foundation
-import LoomCore
+import LoomApp
 import LoomUI
 import XCTest
 @testable import LoomPlugins

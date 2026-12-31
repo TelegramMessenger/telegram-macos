@@ -24,18 +24,17 @@ final class AccountQuestionsTests: OfflineWindowTests {
     }
 
     func testPlaybackAndMediaHistoryFollowThePageThatOwnsThem() throws {
-        let context = try XCTUnwrap(Self.context, Self.problem), sources = context.loomUI.context.libraries
+        let context = try XCTUnwrap(Self.context, Self.problem), sources = context.loomUI.context.libraries, compile = LoomCompilation.compile
+        LoomCompilation.compile = { (try LoomCompiler.compile($0, prelude: $1, libraries: $2, trust: $3), [:]) }
+        defer { LoomCompilation.compile = compile }
         func page<Backend: LoomPageBackend>(_ library: String, _ source: String, backend: Backend, playback: LoomResourcePlayback? = nil) throws -> LoomView {
-            let document = try LoomCompiler.compile("import \(library)\nstate data = nil from \(library).\(source)\nRect()", libraries: sources)
-            let screen = try LoomScreenController(.binary(document.encoded()), environment: context.loomUI)
+            let screen = try LoomScreenController(.screen(id: library, bundled: "import \(library)\nstate data = nil from \(library).\(source)\nRect()"), environment: context.loomUI)
             screen.account = context
             _ = screen.hostObject("page") { backend }
             if let playback { _ = screen.hostObject("playback.media") { playback } }
             addTeardownBlock { _ = screen }
             _ = screen.view
-            let view = try XCTUnwrap(screen.loomView)
-            view.trust = .app
-            return view
+            return try XCTUnwrap(screen.loomView)
         }
         func call(_ page: LoomView) -> LoomCall { LoomCall(origin: page, trust: .app, send: { _, _ in }) }
         let id = EngineMessage.Id(peerId: OfflineAccountSeed.groupId, namespace: Namespaces.Message.Cloud, id: 6)
@@ -167,17 +166,13 @@ final class AccountQuestionsTests: OfflineWindowTests {
     func testTheNoticeOfAConfirmedLoginOpensActiveSessionsInTheMainPartOfTheWindow() throws {
         let context = try XCTUnwrap(Self.context, Self.problem), navigation = context.bindings.rootNavigation()
         let list = try XCTUnwrap(LoomScreens.controller("chatlist.list", context: context) as? LoomScreenController)
-        let pictures = LoomPictureBackends.current
         LoomPictureBackends.current = BlankInkBackend()
         var opened: [String?] = []
         navigation.pushInterceptor = {
             opened.append(($0 as? LoomScreenController)?.screenId)
             return true
         }
-        defer {
-            navigation.pushInterceptor = nil
-            LoomPictureBackends.current = pictures
-        }
+        defer { navigation.pushInterceptor = nil }
         _ = list.view
         XCTAssertNil(list.navigationController)
         XCTAssertTrue(list.handle("openSessions"))

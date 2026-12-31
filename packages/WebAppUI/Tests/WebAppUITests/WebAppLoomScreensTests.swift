@@ -1,9 +1,6 @@
 import XCTest
 import FeatureNavigation
-import InputDataUI
-import SwiftSignalKit
 import TelegramContext
-import TelegramCore
 @testable import WebAppUI
 
 final class WebAppLoomScreensTests: XCTestCase {

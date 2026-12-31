@@ -1,7 +1,7 @@
 import Foundation
 import LoomCompiler
 @_spi(CompilerService) import LoomCompilerContract
-import LoomCore
+import LoomApp
 import LoomTelegram
 import PlatformServices
 
@@ -268,8 +268,8 @@ private struct SkinSource: Decodable {
                 do {
                     guard !LoomSkinPolicy.isProtected(id) else { throw LoomCompileRefusal("Protected screen. Remove this target and choose an unlocked id.") }
                     let document = try LoomCompiler.compile(source, prelude: prepared, libraries: replacing ? LoomLibraries() : libraries, trust: .user)
-                    guard LoomSkinPackage.permits(document, replacing: replacing) else { throw LoomCompileRefusal("Use only passive layout or import skin for an added screen. Remove inputs, host events, app libraries and unsupported media.") }
                     let bytes = document.encoded()
+                    guard LoomPageRules.violation(bytes, set: replacing ? "skinReplacement" : "skin") == nil else { throw LoomCompileRefusal("Use only passive layout or import skin for an added screen. Remove inputs, host events, app libraries and unsupported media.") }
                     guard bytes.count <= 512 << 10 else { throw LoomCompileRefusal("Skin screen too large") }
                     size += bytes.count
                     compiled[id] = bytes

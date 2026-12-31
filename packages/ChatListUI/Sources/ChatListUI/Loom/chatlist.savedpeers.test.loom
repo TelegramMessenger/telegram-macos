@@ -136,3 +136,55 @@ test "a saved chat that can't be pinned for another reason says so" {
     handle("picked", args: ["pin"])
     expectCall("ui.info", args: [l10n("UnknownError")], count: 1)
 }
+
+test "Pin leaves a saved chat pinned when another device pinned it first" {
+    set(data: [...data, "items": [["id": "7", "title": "Alice", "pinned": false]]])
+    handle("menu", args: ["7"])
+    set(data: [...data, "items": [["id": "7", "title": "Alice", "pinned": true]]])
+    handle("picked", args: ["pin"])
+    expectCall("savedMessages.togglePin", count: 0)
+    expectCall("app.chatListMenu", args: ["chat.saved_chats", "pin"], count: 0)
+}
+
+test "Unpin leaves a saved chat unpinned when another device unpinned it first" {
+    set(data: [...data, "items": [["id": "7", "title": "Alice", "pinned": true]]])
+    handle("menu", args: ["7"])
+    set(data: [...data, "items": [["id": "7", "title": "Alice", "pinned": false]]])
+    handle("picked", args: ["unpin"])
+    expectCall("savedMessages.togglePin", count: 0)
+    expectCall("app.chatListMenu", args: ["chat.saved_chats", "unpin"], count: 0)
+}
+
+test "Pin still pins a saved chat that did not change" {
+    set(data: [...data, "items": [["id": "7", "title": "Alice", "pinned": false]]])
+    handle("menu", args: ["7"])
+    handle("picked", args: ["pin"])
+    expectCall("savedMessages.togglePin", args: ["7"], count: 1)
+    expectCall("app.chatListMenu", args: ["chat.saved_chats", "pin"], count: 1)
+}
+
+test "Unpin still unpins a saved chat that did not change" {
+    set(data: [...data, "items": [["id": "7", "title": "Alice", "pinned": true]]])
+    handle("menu", args: ["7"])
+    handle("picked", args: ["unpin"])
+    expectCall("savedMessages.togglePin", args: ["7"], count: 1)
+    expectCall("app.chatListMenu", args: ["chat.saved_chats", "unpin"], count: 1)
+}
+
+test "Pin does nothing for a saved chat that has left" {
+    set(data: [...data, "items": [["id": "7", "title": "Alice", "pinned": false]]])
+    handle("menu", args: ["7"])
+    set(data: [...data, "items": []])
+    handle("picked", args: ["pin"])
+    expectCall("savedMessages.togglePin", count: 0)
+    expectCall("app.chatListMenu", args: ["chat.saved_chats", "pin"], count: 0)
+}
+
+test "Unpin does nothing for a saved chat that has left" {
+    set(data: [...data, "items": [["id": "7", "title": "Alice", "pinned": true]]])
+    handle("menu", args: ["7"])
+    set(data: [...data, "items": []])
+    handle("picked", args: ["unpin"])
+    expectCall("savedMessages.togglePin", count: 0)
+    expectCall("app.chatListMenu", args: ["chat.saved_chats", "unpin"], count: 0)
+}

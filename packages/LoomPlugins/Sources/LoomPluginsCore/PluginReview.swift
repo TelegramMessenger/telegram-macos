@@ -49,7 +49,7 @@ package struct LoomPluginReview {
         })
         let calls = documents.flatMap(Self.scopedCalls)
         let destinations = calls.filter { $0.operation != "plugin.request" }
-        let usesModels = !package.importedModels.isEmpty || documents.contains(where: Self.usesModelAssets)
+        let usesModels = !package.importedModels.isEmpty || documents.contains(where: \.usesModelAssets)
         referenced = usesModels ? functions.union(["Model"]) : functions
         observed = simulation.operations
         targets = Set(destinations.compactMap(\.scope)).union(simulation.targets)
@@ -138,27 +138,7 @@ package struct LoomPluginReview {
     }
 
     static func usesAudio(_ document: Document) -> Bool {
-        document.functions.contains { $0.hasPrefix("audio.") } || document.nodes.contains { node in
-            node.props.contains { $0.key == .sound || $0.key == .audio }
-        }
-    }
-
-    static func usesModelAssets(_ document: Document) -> Bool {
-        document.nodes.contains { node in
-            node.props.contains { prop in
-                guard prop.key == .node3d else { return false }
-                switch prop.value {
-                case let .constant(.record(fields)):
-                    return fields["kind"]?.asString == "model"
-                case let .expr(index):
-                    guard document.exprs.indices.contains(Int(index)),
-                          case let .makeRecord(record) = document.exprs[Int(index)].code.last else { return false }
-                    return record.keys.contains("asset")
-                default:
-                    return false
-                }
-            }
-        }
+        document.functions.contains { $0.hasPrefix("audio.") } || document.uses(.sound, .audio)
     }
 
     static func destinations(_ selected: Set<String>) -> [String] {

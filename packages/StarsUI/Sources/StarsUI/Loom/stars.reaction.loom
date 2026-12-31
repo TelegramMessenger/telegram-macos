@@ -164,14 +164,15 @@ on openSender(id) {
 on reactionHeaderTap() { ui.done() }
 
 component ReactionHeader(peer, hasChoices) {
-    StarReactionReactionHeader(peer: peer, hasChoices: hasChoices, inlineStar: inlineStar(l10n("Star.Purchase.Balance", "🤡  " + format.number(balance())), "lottie:star_currency_new:once:plain"), balance: balance())
+    let funds = amounts.stars(balance(), stars.nanos ?? 0)
+    StarReactionReactionHeader(peer: peer, hasChoices: hasChoices, inlineStar: inlineStar(l10n("Star.Purchase.Balance", "🤡  " + funds), "lottie:star_currency_new:once:plain"), balance: funds)
 }
 
 component AmountControl(value) {
     let ratio = sliderRatio()
     let tail = maximum > 1 ? position() / maximum : (live ? 0 : 1)
     let label = format.number(value)
-    let star = live ? "lottie:star_currency_new:still:tint" : "lottie:star_currency_new:once"
+    let star = live ? "frames:app.star_currency_new:still:tint" : "frames:app.star_currency_new:once:tint"
     let colors = colorsFor(value)
     StarReactionAmountControl(value: value, ratio: ratio, tail: tail, label: label, star: star, text: amountText(label), colors: colors, maximum: maximum, live: live)
 }

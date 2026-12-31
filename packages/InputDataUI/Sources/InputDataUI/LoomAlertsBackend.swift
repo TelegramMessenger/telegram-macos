@@ -2,7 +2,7 @@ import ColorPalette
 import Colors
 import Foundation
 import FoundationUtils
-import LoomCore
+import LoomApp; import LoomCore
 import LoomSignalBridge
 import LoomTelegram
 import LoomUI
@@ -87,23 +87,23 @@ enum LoomAlertsBackend {
         override func viewDidLoad() {
             super.viewDidLoad()
             view.autoresizingMask = [.minXMargin, .maxXMargin, .minYMargin, .maxYMargin]
-            for host in [view, screen.view, screen.loomView].compactMap({ $0 }) { host.layer?.masksToBounds = false }
-            if !clickable { screen.loomView?.hostHitTest = { _, _ in nil }; (view as? LoomHostView)?.isEventLess = true }
+            for host: LoomPlatformView? in [view, screen.view, screen.platformView] { host?.layer?.masksToBounds = false }
+            if !clickable { screen.platformView?.allowsHitTest = { _ in false }; (view as? LoomHostView)?.isEventLess = true }
         }
     }
 
-    private static func presentNotice(_ controller: LoomScreenController, size: CGSize, for window: HandlerWindow, closable: Bool, fades: Bool = false) -> (() -> Void)? {
-        controller.loadViewIfNeeded(CGRect(origin: .zero, size: size))
-        controller.view.autoresizingMask = []; controller.view.layer?.masksToBounds = false; controller.loomView?.layer?.masksToBounds = false
-        var held: LoomScreenController? = controller
-        return Hosts.current.notice(controller, size: size, key: nil, closable: closable, fades: fades, in: window) { let c = held; held = nil; c?.didRemovedFromStack() }
+    static func presentNotice(_ controller: LoomScreenController, size: CGSize, for window: PlatformWindow, fades: Bool = false) -> (() -> Void)? {
+        let notice = NoticeModal(controller, size: size, clickable: true)
+        notice.isNotice = true
+        guard LoomScreens.present(notice, for: window, style: (fades ? LoomModalStyle.fade : .alert).overlaid, replacesSameClass: false, ordersFront: false) else { return nil }
+        return { [weak notice] in notice?.close() }
     }
 
     static func presentToast(_ request: ToastRequest, for window: PlatformWindow) -> (() -> Void)? {
         guard let window = window as? HandlerWindow else { return nil }
-        let target = LoomModalView.windowRedirect?(window.native()) as? HandlerWindow ?? window
+        let target = LoomDocumentModal.windowRedirect?(window) ?? window
         let sizeInWindow = LoomSkinHost.token("toastMeasureInWindow", screen: "alerts.toast") == 1
-        let maxSize = sizeInWindow ? target.frame.size : (LoomModalView.parentViewRedirect?(target.native())?.frame.size ?? target.frame.size)
+        let maxSize = sizeInWindow ? target.frame.size : (LoomDocumentModal.parentViewRedirect?(target)?.frame.size ?? target.frame.size)
         var state: [String: Value] = [
             "timing": LoomSkinHost.toast(screen: "alerts.toast").record, "kind": .string("text"), "text": .string(request.text),
             "title": .string(request.title ?? ""), "button": .string(request.button ?? ""), "seconds": .double(request.seconds ?? 0),
@@ -119,10 +119,9 @@ enum LoomAlertsBackend {
             request.closed?(); return nil
         }
         controller.loadViewIfNeeded(CGRect(origin: .zero, size: maxSize))
-        guard let view = controller.loomView else { request.closed?(); return nil }
+        guard let view = controller.platformView else { request.closed?(); return nil }
         controller.viewDidResized(maxSize); view.updateNow()
-        let bounds = view.pageRect(id: "toast") ?? .zero
-        let measured = bounds.isEmpty ? view.measurePage(in: maxSize) : bounds.size
+        guard let measured = view.pageRect(id: "toast").flatMap({ $0.isEmpty ? nil : $0.size }) ?? controller.loomView?.measurePage(in: maxSize) else { request.closed?(); return nil }
         let size = CGSize(width: ceil(measured.width), height: ceil(measured.height))
         controller.view.setFrameSize(size)
         let notice = NoticeModal(controller, size: size, clickable: request.button != nil || request.callback != nil); modal = notice
@@ -138,7 +137,7 @@ enum LoomAlertsBackend {
         var close: (() -> Void)?
         guard let env = InputDataUIHooks.loomEnvironment(theme),
               let controller = LoomScreens.controller("alerts.toast", environment: env, state: state, native: ["libraries": toastLibraries(), "images": FixedImages(["toast:icon": icon])], onResult: { _ in close?() }) as? LoomScreenController,
-              let notice = presentNotice(controller, size: CGSize(width: 80, height: 80), for: window, closable: true, fades: timing.fadeIn > 0) else { return nil }
+              let notice = presentNotice(controller, size: CGSize(width: 80, height: 80), for: window, fades: timing.fadeIn > 0) else { return nil }
         close = notice
         return notice
     }
@@ -169,7 +168,7 @@ enum LoomAlertsBackend {
         guard let env = InputDataUIHooks.loomEnvironment(theme),
               let controller = LoomScreens.controller("alerts.progress_modal", environment: env, state: ["data": data], onResult: { r in if r == .string("cancel") { cancelOnce() }; closed = true; closeModal() }) as? LoomScreenController else { return nil }
         controller.onClose = { if cancelOnDismiss && !closed { closed = true; cancelOnce() } }
-        guard let notice = presentNotice(controller, size: CGSize(width: 44, height: 44), for: window, closable: false) else { return nil }
+        guard let notice = presentNotice(controller, size: CGSize(width: 44, height: 44), for: window) else { return nil }
         closeModal = notice
         return { [weak controller] in closed = true; if let controller, controller.handle("dismiss") { return }; notice() }
     }
@@ -181,7 +180,7 @@ public enum LoomToastCall {
         let event = nonEmpty(opts["event"]), tap = nonEmpty(opts["tap"]), link = nonEmpty(opts["link"]), button = nonEmpty(opts["button"])
         let arguments = opts["value"].map { [$0] } ?? []
         let answer: ((Value) -> Void)? = {
-            guard opts["answer"]?.isTruthy == true, let owner = (call.origin as? LoomView).flatMap(LoomScreenController.owner(of:)) else { return nil }
+            guard opts["answer"]?.isTruthy == true, let owner = call.ownerScreen else { return nil }
             weak var screen = owner; var answered = false
             return { v in guard !answered else { return }; answered = true; guard let screen, screen.view.window != nil else { return }; screen.finish(v) }
         }()
@@ -256,28 +255,27 @@ enum ModalAlertHostBackend {
         }
         func apply(_ region: ModalAlertData.LoomRegion) {
             var dirty = false; let ctx = region.account as? LoomUIContextProviding, imgs = region.images ?? ctx?.loomImages
-            if screen.view.images !== imgs { screen.view.images = imgs; dirty = true }
-            if let m = region.media { let am = ctx?.loomMedia; screen.view.media = { m($0, $1) ?? am?($0, $1) }; hadMedia = true; dirty = true }
-            else if hadMedia { screen.view.media = ctx?.loomMedia; hadMedia = false; dirty = true }
-            if region.mediaMeasure != nil || hadMediaMeasure { screen.view.mediaMeasure = region.mediaMeasure; hadMediaMeasure = region.mediaMeasure != nil; dirty = true }
-            if region.layers != nil || hadLayers { screen.view.hostedLayers = region.layers; hadLayers = region.layers != nil; dirty = true }
+            if screen.platformView.images !== imgs { screen.platformView.images = imgs; dirty = true }
+            if region.media != nil || hadMedia { screen.platformView.media = LoomScreens.media(region.media, fallback: ctx?.loomMedia); hadMedia = region.media != nil; dirty = true }
+            if region.mediaMeasure != nil || hadMediaMeasure { screen.platformView.mediaMeasure = region.mediaMeasure; hadMediaMeasure = region.mediaMeasure != nil; dirty = true }
+            if region.layers != nil || hadLayers { screen.platformView.hostedLayers = region.layers; hadLayers = region.layers != nil; dirty = true }
             for k in appliedState.keys where region.state[k] == nil { screen.view.set(k, .null); dirty = true }
             for (k, v) in region.state where appliedState[k] != v { screen.view.set(k, v); dirty = true }
-            appliedState = region.state; screen.onEvent = region.onEvent; if dirty { screen.view.updateNow() }
+            appliedState = region.state; screen.onEvent = region.onEvent; if dirty { screen.platformView.updateNow() }
         }
     }
 
     final class Regions {
         private var mounted: [Slot: RegionHost] = [:], pending: [Slot: RegionHost] = [:]
-        func measure(_ session: Session, slot: Slot, width: CGFloat) -> CGSize? {
-            guard width > 0, width < CGFloat(Int.max), let region = session.region(for: slot) else { return nil }
+        func measure(_ session: Session, name: String, width: CGFloat) -> CGSize? {
+            guard width > 0, width < CGFloat(Int.max), let slot = session.parseSlot(name), let region = session.region(for: slot) else { return nil }
             if let h = region.height { return CGSize(width: width, height: h(width)) }
             let host = mounted[slot] ?? pending[slot] ?? { guard let c = RegionHost(session: session, region: region, size: CGSize(width: width, height: 0)) else { return nil }; pending[slot] = c; return c }()
             return host.map { CGSize(width: width, height: $0.fittingHeight(width: width)) }
         }
-        func mount(_ session: Session, slot: Slot, size: CGSize) -> LoomNativeControl? {
-            guard let region = session.region(for: slot), let host = pending.removeValue(forKey: slot) ?? RegionHost(session: session, region: region, size: size) else { return nil }
-            mounted[slot] = host; host.screen.view.updateNow(); return host.control
+        func mount(_ session: Session, name: String, size: CGSize) -> LoomNativeControl? {
+            guard let slot = session.parseSlot(name), let region = session.region(for: slot), let host = pending.removeValue(forKey: slot) ?? RegionHost(session: session, region: region, size: size) else { return nil }
+            mounted[slot] = host; host.screen.platformView.updateNow(); return host.control
         }
         func update(_ slot: Slot, region: ModalAlertData.LoomRegion?) {
             if let region { (mounted[slot] ?? pending[slot])?.apply(region) } else { mounted[slot] = nil; pending[slot] = nil }
@@ -309,14 +307,8 @@ enum ModalAlertHostBackend {
             libraries.linkValue = { [weak self] in self?.resolveLink($0) }
             request.takeNewData? { [weak self] u in if Thread.isMainThread { self?.apply(u) } else { DispatchQueue.main.async { self?.apply(u) } } }
             (screen.account, screen.title, screen.libraries, screen.images) = (shownField?.context, data.title ?? "", libraries, ownershipTransfer)
-            screen.media = { [weak self] el, _ in
-                guard let self, let slot = parseSlot(el.style.image) else { return nil }
-                return regions.mount(self, slot: slot, size: el.frame.size)
-            }
-            screen.mediaMeasure = { [weak self] el, width in
-                guard let self, let slot = parseSlot(el.style.image) else { return nil }
-                return regions.measure(self, slot: slot, width: width)
-            }
+            screen.media = { [weak self] el, _ in self.flatMap { $0.regions.mount($0, name: el.style.image, size: el.frame.size) } }
+            screen.mediaMeasure = { [weak self] el, width in self.flatMap { $0.regions.measure($0, name: el.style.image, width: width) } }
             screen.presentation = fixedPresentation
             screen.state["data"] = makeRecord()
             if data.fullHeader { screen.meta["horizontalInset"] = 0 }
@@ -352,32 +344,28 @@ enum ModalAlertHostBackend {
         }
         func apply(_ updated: ModalAlertData) {
             guard !isClosed else { return }
-            var prev: [Slot: String] = [:]
-            for slot in [Slot.header, .footer] where region(for: slot) != nil { prev[slot] = rowKey(for: slot) }
-            if updated.header != data.header { headerRevision += 1 }
-            if updated.footer != data.footer { footerRevision += 1 }
+            let sameHeader = updated.header == data.header, sameFooter = updated.footer == data.footer
+            let keepHeader = sameHeader && region(for: .header) != nil
+            if !sameHeader { headerRevision += 1 }
+            if !sameFooter { footerRevision += 1 }
             if updated.footerField != data.footerField || updated.footer1Field != data.footer1Field { fieldRevision += 1 }
             data = updated; revision += 1
-            var keys: Set<String> = []
-            for slot in [Slot.header, .footer] {
-                let k = rowKey(for: slot), cur = prev[slot] == k ? region(for: slot) : nil
-                regions.update(slot, region: cur); if cur != nil { keys.insert(k) }
-            }
+            let header = keepHeader ? region(for: .header) : nil, footer = sameFooter ? region(for: .footer) : nil
+            regions.update(.header, region: header)
+            regions.update(.footer, region: footer)
             controller?.set("data", makeRecord())
-            if !keys.isEmpty { controller?.loomView?.invalidateMedia { keys.contains($0) } }
+            guard header != nil || footer != nil else { return }
+            let top = header == nil ? nil : rowKey(for: .header), bottom = footer == nil ? nil : rowKey(for: .footer)
+            controller?.platformView?.invalidateMedia { $0 == top || $0 == bottom }
         }
         func refreshTheme() { guard !isClosed else { return }; controller?.set("data", makeRecord()) }
         func rowKey(for slot: Slot) -> String {
-            switch slot {
-            case .header: if case .loom? = data.header?.content { return "modalAlert:header:\(headerRevision)" }; return ""
-            case .footer: return data.footer == nil ? "" : "modalAlert:footer:\(footerRevision)"
-            }
+            guard region(for: slot) != nil else { return "" }
+            return "modalAlert:\(slot.rawValue):\(slot == .header ? headerRevision : footerRevision)"
         }
         func parseSlot(_ name: String) -> Slot? {
             guard name.hasPrefix("modalAlert:") else { return nil }
-            let parts = name.split(separator: ":")
-            guard parts.count == 3, let slot = Slot(rawValue: String(parts[1])), name == rowKey(for: slot) else { return nil }
-            return slot
+            return name == rowKey(for: .header) ? .header : name == rowKey(for: .footer) ? .footer : nil
         }
         func resolveLink(_ target: String) -> Any? {
             if target.hasPrefix("md:") { return LinkHooks.makeLink(String(target.dropFirst(3)), true) }

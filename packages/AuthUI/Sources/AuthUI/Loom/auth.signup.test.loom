@@ -8,6 +8,12 @@ test "sign-up takes a last name alone as the first name" {
     set(first: " ", last: "Kovalenko", photo: "")
     handle("submit")
     expectCall("auth.submitSignup", args: ["Kovalenko", "", ""], count: 1)
+    set(data: ["ready": true, "locked": true, "error": nil])
+    handle("change", args: ["data"])
+    set(data: ["ready": true, "locked": false, "error": "invalidFirstName"])
+    handle("change", args: ["data"])
+    expectCall("ui.focus", args: ["last"], count: 1)
+    expectCall("ui.focus", args: ["first"], count: 0)
 }
 
 test "sign-up refuses a name of spaces" {
@@ -41,4 +47,39 @@ test "a refused name says what the server said" {
     set(data: ["ready": true, "locked": false, "error": "generic"])
     handle("change", args: ["data"])
     expect(element("error").text == "An error occurred, please try again later.")
+}
+
+test "sign-up keeps the submitted names until an error allows corrections" {
+    type("first", "Ann")
+    type("last", "Lee")
+    tap("next")
+    expectCall("auth.submitSignup", args: ["Ann", "Lee", ""])
+    set(data: ["ready": true, "locked": true, "error": nil])
+    expect(element("first").disabled)
+    expect(element("last").disabled)
+    set(first: "Anna")
+    handle("nameEdited")
+    expect(first == "Ann")
+    set(last: "Lees")
+    handle("nameEdited")
+    expect(last == "Lee")
+    expectCall("auth.clearError", args: ["signup"], count: 2)
+    set(data: ["ready": true, "locked": false, "error": "invalidFirstName"])
+    type("first", "a")
+    type("last", "s")
+    tap("next")
+    expectCall("auth.submitSignup", args: ["Anna", "Lees", ""])
+}
+
+test "a refused sign-up gives the keyboard back to the name that was refused" {
+    set(data: ["ready": true, "locked": true, "error": nil])
+    handle("change", args: ["data"])
+    set(data: ["ready": true, "locked": false, "error": "invalidFirstName"])
+    handle("change", args: ["data"])
+    expectCall("ui.focus", args: ["first"], count: 1)
+    set(data: ["ready": true, "locked": true, "error": nil])
+    handle("change", args: ["data"])
+    set(data: ["ready": true, "locked": false, "error": "invalidLastName"])
+    handle("change", args: ["data"])
+    expectCall("ui.focus", args: ["last"], count: 1)
 }

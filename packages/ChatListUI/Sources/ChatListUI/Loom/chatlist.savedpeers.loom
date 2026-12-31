@@ -48,12 +48,14 @@ func found() {
 
 func searchTitle(peer) = peer.user == nil ? titleOrSpace(peer.title) : people.longName(peer.user)
 
+func pinAction(chat) = chat.pinned ? "unpin" : "pin"
+
 func menuItems(chat) = filter([
     data.privateSpace ? chatMenuEntry(l10n("HiddenChats.ShowInMainList"), "unhide", "menu_show") : nil,
     data.privateSpace ? chatMenuSep() : nil,
     isMyNotes(chat) ? chatMenuEntry(l10n("Account.OpenInWindow"), "window", "menu_open_with") : nil,
     isMyNotes(chat) ? chatMenuSep() : nil,
-    chatMenuEntry(l10n(chat.pinned ? "ChatList.Context.Unpin" : "ChatList.Context.Pin"), "pin", chat.pinned ? "menu_unpin" : "menu_pin"),
+    chatMenuEntry(l10n(chat.pinned ? "ChatList.Context.Unpin" : "ChatList.Context.Pin"), pinAction(chat), chat.pinned ? "menu_unpin" : "menu_pin"),
     chatMenuEntry(l10n("ChatList.Context.Preview"), "preview", "menu_eye"),
     chatMenuSep(),
     chatMenuDanger(l10n("ChatList.Context.Delete"), "delete", "menu_delete")
@@ -74,8 +76,8 @@ on picked(action) {
     if chat != nil && (freezeSince ?? 0) == 0 {
         if action == "preview" { navigate.savedPreview(chat.id) }
         if action == "window" && isMyNotes(chat) { navigate.savedWindow() }
-        if action == "pin" {
-            app.chatListMenu("chat.saved_chats", chat.pinned ? "unpin" : "pin")
+        if action == pinAction(chat) {
+            app.chatListMenu("chat.saved_chats", action)
             try { await savedMessages.togglePin(chat.id) } catch err {
                 emit("pinRefused", err)
             }

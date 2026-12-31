@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 
 public enum LoomMediaCommand {
     case visibility(String), scroll(String, String, Value, String), top, restore(Value?, Double)

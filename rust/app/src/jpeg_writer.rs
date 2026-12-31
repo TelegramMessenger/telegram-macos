@@ -1,7 +1,7 @@
 use loom_bridge::{LoomBridgeAnswer, bytes, find, keep};
 use std::sync::Mutex;
 use telegram_jpeg_writer::{
-    Writer, empty_scan, encode as encode_baseline, huffman_table,
+    encode as encode_baseline,
     photo::{Encoder, Layout, fits},
 };
 
@@ -73,101 +73,6 @@ pub fn photo_finish(id: u64, _input: &[u8]) -> LoomBridgeAnswer {
         let mut slot = kept.lock().ok()?;
         let encoder = slot.take()?;
         encoder.finish()
-    })
-}
-
-pub fn huffman(id: u64, input: &[u8]) -> LoomBridgeAnswer {
-    bytes(|| {
-        if id > 255 || !input.len().is_multiple_of(8) || input.len() / 8 > 256 {
-            return None;
-        }
-        let mut counts = Vec::with_capacity(input.len() / 8);
-        for chunk in input.chunks_exact(8) {
-            counts.push(u64::from_le_bytes(chunk.try_into().ok()?));
-        }
-        Some(huffman_table(&counts, id as u8))
-    })
-}
-
-pub fn scan_empty(_id: u64, input: &[u8]) -> LoomBridgeAnswer {
-    bytes(|| {
-        if input.len() != 24 {
-            return None;
-        }
-        let blocks = u32::from_le_bytes(input[0..4].try_into().ok()?) as usize;
-        let is_refinement = u32::from_le_bytes(input[4..8].try_into().ok()?) != 0;
-        let first = u32::from_le_bytes(input[8..12].try_into().ok()?) as usize;
-        let last = u32::from_le_bytes(input[12..16].try_into().ok()?) as usize;
-        let shift = u32::from_le_bytes(input[16..20].try_into().ok()?) as usize;
-        let id = u8::try_from(u32::from_le_bytes(input[20..24].try_into().ok()?)).ok()?;
-        let (definition, payload) = empty_scan(blocks, is_refinement, first, last, shift, id)?;
-        let mut out = Vec::with_capacity(4 + definition.len() + payload.len());
-        out.extend_from_slice(&u32::try_from(definition.len()).ok()?.to_le_bytes());
-        out.extend_from_slice(&definition);
-        out.extend_from_slice(&payload);
-        Some(out)
-    })
-}
-
-struct WriterSession {
-    writer: Option<Writer>,
-    buffer: Vec<u8>,
-    capacity: usize,
-}
-
-pub fn writer_open(capacity: u64, _input: &[u8]) -> LoomBridgeAnswer {
-    keep(
-        |_| 0,
-        || {
-            let cap = usize::try_from(capacity).ok()?.min(1 << 24);
-            Some(Mutex::new(WriterSession {
-                writer: Some(Writer::default()),
-                buffer: Vec::with_capacity(cap),
-                capacity: cap,
-            }))
-        },
-    )
-}
-
-pub fn writer_put(id: u64, input: &[u8], output: &mut [u8]) -> bool {
-    if input.len() != 12 || output.len() != 1 {
-        return false;
-    }
-    let Some(kept) = find::<Mutex<WriterSession>>(id) else {
-        return false;
-    };
-    let Ok(mut session) = kept.lock() else {
-        return false;
-    };
-    let code = u32::from_le_bytes(input[0..4].try_into().unwrap());
-    let bits = u32::from_le_bytes(input[4..8].try_into().unwrap());
-    let len = u32::from_le_bytes(input[8..12].try_into().unwrap());
-    if (code & 255) + len > 32 || len > 31 {
-        return false;
-    }
-    let WriterSession { writer, buffer, capacity } = &mut *session;
-    let Some(writer) = writer.as_mut() else {
-        return false;
-    };
-    writer.put(buffer, code, bits, len);
-    output[0] = u8::from(buffer.len() >= *capacity);
-    true
-}
-
-pub fn writer_take(mode: u64, input: &[u8]) -> LoomBridgeAnswer {
-    bytes(|| {
-        if input.len() != 8 {
-            return None;
-        }
-        let id = u64::from_le_bytes(input.try_into().ok()?);
-        let kept = find::<Mutex<WriterSession>>(id)?;
-        let mut session = kept.lock().ok()?;
-        let WriterSession { writer, buffer, .. } = &mut *session;
-        if mode == 1 {
-            let writer = writer.take()?;
-            writer.finish(buffer);
-        }
-        Some(std::mem::take(buffer))
     })
 }
 

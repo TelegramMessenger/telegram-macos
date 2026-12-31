@@ -665,8 +665,6 @@ final class SignInRequests: LoomAppDataBackend, LoomScreenLibrary {
             } else {
                 stage = "requestToken"
                 updateTokenStep(nil, state: state)
-            }
-            if state.tokenResult == nil {
                 refreshToken()
             }
         } else {

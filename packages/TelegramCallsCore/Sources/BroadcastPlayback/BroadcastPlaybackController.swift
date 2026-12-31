@@ -1,0 +1,1013 @@
+// Live position and quality ported from hls.js v1.7.3 (src/controller/latency-controller.ts, src/controller/stream-controller.ts, src/controller/abr-controller.ts), Copyright (c) Dailymotion and hls.js contributors, Apache License 2.0.
+
+import CallRules
+import Foundation
+import HLSPlayback
+
+// Decides what a broadcast listener or stream viewer fetches and when it plays, replacing tgcalls'
+// `StreamingMediaContext`. In listener format it owns the playback clock (the host's) and tells the environment when
+// each segment starts; in unified format the player is the clock and reports its position (`updatePlayback`).
+//
+// Every call happens on the environment's thread.
+public final class BroadcastPlaybackController {
+    public struct Configuration: Equatable {
+        // hls.js `liveSyncDurationCount` (× the 1 s target duration) and `liveSyncOnStallIncrease`.
+        public var liveSyncDurationCount: Double = 3.0
+        public var liveSyncOnStallIncrease: Double = 1.0
+        // What the server keeps: the earliest a re-anchor may start.
+        public var windowMs: Int64 = 30_000
+        // Listener format: buffered ahead before the first play, and after an underrun. Today's engine waits 3000 ms; the
+        // lab's sweep lowered it to 2000, where no cell stalls more and every stall is shorter (1000 adds a stall on
+        // step-down).
+        public var startBufferMs: Int = 1000
+        public var resumeBufferMs: Int = 2000
+        // Unified: loaded before the player gets its first parts (today's `ChunkMediaPlayerV2` stops whenever less than 1 s
+        // is ahead), and loaded ahead of it before parts flow again after it stalled. With the real ladder (medium and
+        // full; the server refuses thumbnail) no value wins every cell: on step-down 1000 stalls 6-7 times (3.4 s), 2000
+        // 2-3 times (3.9 s), 3000 1-2 times (3.8 s; the engine stalls 4-5 times, 13.8 s); with events 2000 costs at most
+        // 0.16 s against 1000 and 3000 up to 0.5 s more. 2000 (the sweep, 2026-11-03).
+        public var unifiedStartBufferMs: Int = 2000
+        public var unifiedResumeBufferMs: Int = 2000
+        public var maxSegmentLoadsInFlight: Int = 2
+        // hls.js `maxBufferLength`.
+        public var maxBufferAheadMs: Int = 30_000
+        public var notReadyRetryDelay: Double = 0.1
+        public var edgeRetryDelay: Double = 1.0
+        public var abandonPollInterval: Double = 0.1
+
+        public init() {
+        }
+    }
+
+    public enum State: Equatable {
+        case idle
+        case starting
+        case playing
+        case stalled
+        case stopped
+    }
+
+    // hls.js `abrEwmaDefaultEstimate`: only seeds the estimator object a first sample creates.
+    private static let defaultEstimate = 500_000.0
+    private static let partDurationMs = BroadcastLivePosition.partDurationMs
+
+    class PartLoad {
+        let request: BroadcastPartRequest
+        var info: BroadcastPartInfo?
+        var bytes: Int64 = 0
+        var progressBytes: Int64 = 0
+        var task: BroadcastCancellable?
+        var retry: BroadcastCancellable?
+        var issueTime: Double = 0.0
+        // Issued with no other load of this controller in flight: its answer's time holds a round trip.
+        var issuedWhileIdle = false
+        var token: HLSLinkLoadToken?
+        var tokenClass: HLSNetworkClass?
+        // Seconds of link busy time the store charged its data response.
+        var charged: Double = 0.0
+
+        init(_ request: BroadcastPartRequest) {
+            self.request = request
+        }
+
+        var isDone: Bool {
+            return self.info != nil
+        }
+
+        var isInFlight: Bool {
+            return self.task != nil
+        }
+
+        var quality: BroadcastQuality? {
+            switch self.request.kind {
+            case .audio:
+                return nil
+            case let .video(_, quality), let .unified(quality):
+                return quality
+            }
+        }
+    }
+
+    final class Segment {
+        var timestampMs: Int64 { primary.request.timestampMs }
+        var primary: PartLoad
+        // Endpoint → video part.
+        var video: [String: PartLoad] = [:]
+        // The channels the segment was requested for.
+        var channels: [BroadcastVideoChannelRequest]
+        // Requested once a mapping was known: its own audio part's mapping then corrects its video.
+        let isRequestedWithMapping: Bool
+        var isDropped = false
+        var isSampled = false
+
+        init(primary: PartLoad, channels: [BroadcastVideoChannelRequest], isRequestedWithMapping: Bool) {
+            self.primary = primary
+            self.channels = channels
+            self.isRequestedWithMapping = isRequestedWithMapping
+        }
+
+        var isComplete: Bool {
+            return self.primary.isDone && self.video.values.allSatisfy(\.isDone)
+        }
+
+        var allLoads: [PartLoad] {
+            return [self.primary] + self.video.keys.sorted().compactMap { self.video[$0] }
+        }
+
+        var value: BroadcastSegment {
+            BroadcastSegment(timestampMs: timestampMs, primary: primary.request, video: video.mapValues(\.request), info: primary.info ?? BroadcastPartInfo())
+        }
+    }
+
+    // A delivered, not yet playing segment's video part fetched again at a raised ceiling.
+    final class Refetch: PartLoad {
+        let endpointId: String
+        var isDropped = false
+
+        init(_ request: BroadcastPartRequest, endpointId: String) {
+            self.endpointId = endpointId
+            super.init(request)
+        }
+    }
+
+    private let format: BroadcastFormat
+    private let environment: BroadcastPlaybackEnvironment
+    let bandwidthStore: HLSBandwidthStore
+    let configuration: Configuration
+
+    public private(set) var state: State = .idle {
+        didSet {
+            if self.state != oldValue {
+                self.onStateChanged?(self.state)
+            }
+        }
+    }
+    public var onStateChanged: ((State) -> Void)?
+    public private(set) var stallCount = 0
+
+    // The live edge (ms) as last reported, and when.
+    private var edgeMs: Int64?
+    private var edgeHostTime: Double = 0.0
+    private var edgeRequest: BroadcastCancellable?
+    private var edgeRetry: BroadcastCancellable?
+
+    private var nextSegmentTimestamp: Int64?
+    // Requested segments not yet delivered, in timestamp order.
+    private(set) var loading: [Segment] = []
+    // Delivered segments the timeline still holds, by timestamp.
+    private var delivered: [Int64: BroadcastSegment] = [:]
+    private var loadedEndMs: Int64?
+    // When each recent segment's last part landed (the abandon rule watches a load from its predecessor's).
+    private var completionTimes: [Int64: Double] = [:]
+    private let timeline: BroadcastListenerTimeline
+    // The newest audio part's mapping, and its segment.
+    private var newestMapping: [String: Int32]?
+    private var newestMappingTimestamp: Int64 = Int64.min
+    private(set) var requestedChannels: [BroadcastVideoChannelRequest] = []
+    private var refetches: [Refetch] = []
+
+    private var networkClass: HLSNetworkClass = .unknown
+    private var ttfb = BroadcastTTFBEstimator()
+    private var lastChosen: [String: BroadcastQuality] = [:]
+
+    private var requestWake: BroadcastCancellable?
+    private var requestWakeTime: Double?
+    private var timelineWake: BroadcastCancellable?
+    private var abandonTimer: BroadcastCancellable?
+    private var isRejoining = false
+    // The first play has happened (listener: the clock's; unified: the player's).
+    private var hasStartedPlaying = false
+
+    // Unified: the player's position as it last reported it, the position (start or jump) waiting for its start
+    // buffer, segments complete but not yet handed to the player, and those it holds.
+    private var playerPositionMs: Int64?
+    private var playerIsPlaying = false
+    private var pendingUnified: BroadcastLivePosition?
+    private var isHoldingAfterStall = false
+    private var isAwaitingResyncEdge = false
+    private var held: [BroadcastSegment] = []
+    private var unifiedDelivered: [BroadcastSegment] = []
+    private static let unifiedEndpointId = "unified"
+
+    public init(format: BroadcastFormat, environment: BroadcastPlaybackEnvironment, bandwidthStore: HLSBandwidthStore = .shared, configuration: Configuration = Configuration()) {
+        self.format = format
+        self.environment = environment
+        self.bandwidthStore = bandwidthStore
+        self.configuration = configuration
+        self.timeline = BroadcastListenerTimeline(startBufferMs: configuration.startBufferMs, resumeBufferMs: configuration.resumeBufferMs)
+    }
+
+    // MARK: Public
+
+    // Media time at the playhead: the clock's (listener) or the player's (unified).
+    public var positionMs: Int64? {
+        switch self.format {
+        case .listener:
+            return self.timeline.positionMs(now: self.environment.now)
+        case .unified:
+            return self.playerPositionMs
+        }
+    }
+
+    // Unified: the player's position in part time, and whether it is moving while asked to play (false: buffering).
+    public func updatePlayback(positionMs: Int64, isPlaying: Bool) {
+        guard self.format == .unified, self.state != .idle, self.state != .stopped else {
+            return
+        }
+        self.playerPositionMs = positionMs
+        self.unifiedDelivered.removeAll(where: { $0.timestampMs + BroadcastPlaybackController.partDurationMs <= positionMs })
+        if isPlaying {
+            if !self.hasStartedPlaying {
+                self.hasStartedPlaying = true
+            }
+            self.isHoldingAfterStall = false
+            self.state = .playing
+            self.startAbandonTimerIfNeeded()
+        } else if self.hasStartedPlaying && self.playerIsPlaying {
+            self.stallCount += 1
+            self.isHoldingAfterStall = true
+            self.state = .stalled
+        }
+        self.playerIsPlaying = isPlaying
+        self.releaseUnified()
+        self.requestSegmentsIfNeeded()
+    }
+
+    // The live edge now: the last report plus the time since.
+    public var liveEdgeMs: Int64? {
+        guard let edgeMs = self.edgeMs else {
+            return nil
+        }
+        // The microsecond keeps a wake scheduled for an exact millisecond from reading the one before it.
+        return edgeMs + Int64(((self.environment.now - self.edgeHostTime) * 1000.0 + 1e-3).rounded(.down))
+    }
+
+    // The level last chosen for an endpoint's video (`"unified"` for a stream).
+    public func quality(endpointId: String) -> BroadcastQuality? {
+        return self.lastChosen[endpointId]
+    }
+
+    public func setNetworkClass(_ networkClass: HLSNetworkClass) {
+        if networkClass == self.networkClass {
+            return
+        }
+        self.networkClass = networkClass
+    }
+
+    public func start() {
+        guard self.state == .idle else {
+            return
+        }
+        self.state = .starting
+        self.requestEdge()
+    }
+
+    public func stop() {
+        if self.state == .stopped {
+            return
+        }
+        self.state = .stopped
+        self.edgeRequest?.cancel()
+        self.edgeRequest = nil
+        self.edgeRetry?.cancel()
+        self.edgeRetry = nil
+        self.requestWake?.cancel()
+        self.requestWake = nil
+        self.timelineWake?.cancel()
+        self.timelineWake = nil
+        self.abandonTimer?.cancel()
+        self.abandonTimer = nil
+        self.dropLoading()
+        self.dropRefetches(where: { _ in true })
+        var discarded: [BroadcastPartRequest] = (self.unifiedDelivered + self.held).map(\.primary)
+        self.unifiedDelivered.removeAll()
+        self.held.removeAll()
+        for timestamp in self.timeline.removeAll() {
+            if let segment = self.delivered.removeValue(forKey: timestamp) {
+                discarded.append(segment.primary)
+                discarded.append(contentsOf: segment.video.keys.sorted().compactMap { segment.video[$0] })
+            }
+        }
+        if !discarded.isEmpty {
+            self.environment.discard(discarded)
+        }
+    }
+
+    // The channels the views ask for. A raised ceiling re-fetches the endpoint's part, at the new choice, in every segment
+    // after the playing one where it is lower; a lowered one keeps what is buffered; a removed endpoint's loads stop.
+    public func setRequestedVideoChannels(_ channels: [BroadcastVideoChannelRequest]) {
+        let previous = self.requestedChannels
+        self.requestedChannels = channels
+        if self.state == .idle || self.state == .stopped {
+            return
+        }
+        let current = Set(channels.map(\.endpointId))
+        for removed in previous.map(\.endpointId) where !current.contains(removed) {
+            for segment in self.loading {
+                self.replaceVideo(in: segment, endpointId: removed, with: nil)
+                segment.channels.removeAll(where: { $0.endpointId == removed })
+            }
+            self.dropRefetches(where: { $0.endpointId == removed })
+            self.lastChosen[removed] = nil
+        }
+        for channel in channels {
+            guard let old = previous.first(where: { $0.endpointId == channel.endpointId }), channel.maxQuality.isHigher(than: old.maxQuality) else {
+                continue
+            }
+            for segment in self.loading {
+                if let index = segment.channels.firstIndex(where: { $0.endpointId == channel.endpointId }) {
+                    segment.channels[index] = channel
+                }
+            }
+            self.raise(channel)
+        }
+        self.deliverCompletedSegments()
+    }
+
+    // The call joined again after `requestRejoin`.
+    public func rejoined() {
+        guard self.isRejoining, self.state != .stopped else {
+            return
+        }
+        self.isRejoining = false
+        if let next = self.nextSegmentTimestamp, let edge = self.liveEdgeMs, next < edge - self.configuration.windowMs {
+            self.reanchor(self.livePosition(edge))
+        }
+        self.requestSegmentsIfNeeded()
+    }
+
+    // MARK: Live edge
+
+    private func requestEdge() {
+        // An answer inside the call (it may come synchronously) has already cleared `edgeRequest`.
+        var isAnswered = false
+        let request = self.environment.requestLiveEdge(completion: { [weak self] outcome in
+            isAnswered = true
+            self?.handleEdge(outcome)
+        })
+        if !isAnswered {
+            self.edgeRequest = request
+        }
+    }
+
+    private func handleEdge(_ outcome: BroadcastEdgeOutcome) {
+        if self.state == .stopped {
+            return
+        }
+        self.edgeRequest = nil
+        guard case let .edge(reportedMs) = outcome else {
+            self.scheduleEdgeRetry()
+            return
+        }
+        let live = self.livePosition(reportedMs, in: self.format)
+        if live.positionMs <= 0 {
+            self.scheduleEdgeRetry()
+            return
+        }
+        self.isAwaitingResyncEdge = false
+        self.reanchor(live)
+        self.requestSegmentsIfNeeded()
+    }
+
+    private func scheduleEdgeRetry() {
+        self.edgeRetry = self.environment.schedule(after: self.configuration.edgeRetryDelay, { [weak self] in
+            guard let self, self.state != .stopped else {
+                return
+            }
+            self.edgeRetry = nil
+            self.requestEdge()
+        })
+    }
+
+    private func livePosition(_ reportedMs: Int64, in format: BroadcastFormat = .listener) -> BroadcastLivePosition {
+        return BroadcastLivePosition(reportedMs: reportedMs, isStream: format == .unified, stallCount: self.stallCount, windowMs: self.configuration.windowMs, liveSyncDurationCount: self.configuration.liveSyncDurationCount, liveSyncOnStallIncrease: self.configuration.liveSyncOnStallIncrease)
+    }
+
+    private func reanchor(_ live: BroadcastLivePosition) {
+        self.edgeMs = live.edgeMs
+        self.edgeHostTime = self.environment.now
+        if let end = self.loadedEndMs, live.partMs <= end {
+            self.nextSegmentTimestamp = end
+            return
+        }
+        self.nextSegmentTimestamp = live.partMs
+        switch self.format {
+        case .listener:
+            if self.loadedEndMs == nil {
+                self.timeline.begin(offsetMs: live.positionMs - live.partMs)
+            }
+        case .unified:
+            self.pendingUnified = live
+        }
+    }
+
+    // MARK: Requests
+
+    private var segmentsInFlight: Int {
+        return self.loading.filter({ !$0.isComplete }).count
+    }
+
+    private var bufferedAheadMs: Int {
+        switch self.format {
+        case .listener:
+            return self.timeline.bufferedAheadMs(now: self.environment.now)
+        case .unified:
+            guard !self.held.isEmpty || !self.unifiedDelivered.isEmpty,
+                  let position = self.pendingUnified?.positionMs ?? self.playerPositionMs, let loadedEnd = self.loadedEndMs else {
+                return 0
+            }
+            return max(0, Int(loadedEnd - position))
+        }
+    }
+
+    private var videoBitsPerSecond: [Double] {
+        return BroadcastQuality.allCases.map { quality in
+            self.timeline.bitsPerSecond(level: (self.format == .listener ? BroadcastPartKind.video(channelId: 0, quality: quality) : .unified(quality: quality)).level)
+        }
+    }
+
+    private var bufferedAheadSeconds: Double {
+        return Double(self.bufferedAheadMs) / 1000.0
+    }
+
+    private func requestSegmentsIfNeeded() {
+        // A stream waiting for its edge after a resync requests nothing, as the old engine does while it has no anchor.
+        guard self.state == .starting || self.state == .playing || self.state == .stalled, !self.isRejoining, !self.isAwaitingResyncEdge else {
+            return
+        }
+        // Read afresh every round and advanced before a segment's loads are issued: an answer that comes inside
+        // `loadPart` runs this again from within.
+        while let next = self.nextSegmentTimestamp, let edge = self.liveEdgeMs, !self.isAwaitingResyncEdge, !self.isRejoining {
+            if self.segmentsInFlight >= self.configuration.maxSegmentLoadsInFlight {
+                break
+            }
+            let ahead = self.bufferedAheadMs + self.loading.count * Int(BroadcastPlaybackController.partDurationMs)
+            if ahead >= self.configuration.maxBufferAheadMs {
+                break
+            }
+            if next + BroadcastPlaybackController.partDurationMs > edge {
+                self.scheduleRequestWake(afterMs: next + BroadcastPlaybackController.partDurationMs - edge)
+                break
+            }
+            self.nextSegmentTimestamp = next + BroadcastPlaybackController.partDurationMs
+            self.requestSegment(at: next)
+            if self.state == .stopped {
+                break
+            }
+        }
+    }
+
+    private func scheduleRequestWake(afterMs: Int64) {
+        let time = self.environment.now + Double(afterMs) / 1000.0
+        if let current = self.requestWakeTime, self.requestWake != nil, abs(current - time) < 1e-9 {
+            return
+        }
+        self.requestWake?.cancel()
+        self.requestWakeTime = time
+        self.requestWake = self.environment.schedule(after: Double(afterMs) / 1000.0, { [weak self] in
+            guard let self else {
+                return
+            }
+            self.requestWake = nil
+            self.requestWakeTime = nil
+            self.requestSegmentsIfNeeded()
+        })
+    }
+
+    private func requestSegment(at timestampMs: Int64) {
+        if self.format == .unified {
+            // Medium and full only: a stream's server refuses thumbnail (FLOOD_WAIT, read as NotReady, so a stream that
+            // abandoned down to it stalled until it re-anchored; @bbcpersian on the simulator, 2026-11-03). The engine
+            // fetched full only.
+            let stream = BroadcastVideoChannelRequest(endpointId: BroadcastPlaybackController.unifiedEndpointId, minQuality: .medium, maxQuality: .full)
+            let quality = self.chooseQualities([stream])[stream.endpointId] ?? .full
+            let segment = Segment(primary: PartLoad(.init(timestampMs: timestampMs, kind: .unified(quality: quality))), channels: [stream], isRequestedWithMapping: false)
+            self.loading.append(segment)
+            self.issue(segment.primary, in: segment)
+            return
+        }
+        let primary = PartLoad(.init(timestampMs: timestampMs, kind: .audio))
+        let segment = Segment(primary: primary, channels: self.requestedChannels, isRequestedWithMapping: self.newestMapping != nil)
+        if let mapping = self.newestMapping {
+            let present = self.requestedChannels.filter({ mapping[$0.endpointId] != nil })
+            let qualities = self.chooseQualities(present)
+            for channel in present {
+                if let channelId = mapping[channel.endpointId], let quality = qualities[channel.endpointId] {
+                    segment.video[channel.endpointId] = PartLoad(.init(timestampMs: timestampMs, kind: .video(channelId: channelId, quality: quality)))
+                }
+            }
+        }
+        self.loading.append(segment)
+        self.issue(segment.primary, in: segment)
+        for channel in self.requestedChannels {
+            if let load = segment.video[channel.endpointId] {
+                self.issue(load, in: segment)
+            }
+        }
+    }
+
+    // The levels for a segment's channels: their ceilings while the class has no estimator at all, else the chooser's,
+    // which steps down the smallest tiles first (ordered by ceiling, then endpoint). An estimator without weight (an
+    // abandon's reset, a seeded prior) is an estimate: its default is what hls.js chooses from.
+    private func chooseQualities(_ channels: [BroadcastVideoChannelRequest]) -> [String: BroadcastQuality] {
+        var result: [String: BroadcastQuality] = [:]
+        guard let estimator = self.bandwidthStore.estimator(for: self.networkClass) else {
+            for channel in channels {
+                result[channel.endpointId] = channel.maxQuality
+                self.lastChosen[channel.endpointId] = channel.maxQuality
+            }
+            return result
+        }
+        let ordered = channels.sorted(by: { lhs, rhs in
+            if lhs.maxQuality != rhs.maxQuality {
+                return lhs.maxQuality.isLower(than: rhs.maxQuality)
+            }
+            return lhs.endpointId < rhs.endpointId
+        })
+        let bitsPerSecond = self.videoBitsPerSecond
+        let inputs = ordered.map { channel in
+            BroadcastChannelLevelInput(floor: BroadcastQuality.lower(channel.minQuality, channel.maxQuality), ceiling: channel.maxQuality, lastChosen: self.lastChosen[channel.endpointId], bitsPerSecond: bitsPerSecond)
+        }
+        let fixed = self.format == .listener ? self.timeline.bitsPerSecond(level: BroadcastPartKind.audio.level) : 0.0
+        let chosen = BroadcastQualityChooser.choose(inputs, fixedBitsPerSecond: fixed, estimate: estimator.estimate, bufferStarvationDelay: self.bufferedAheadSeconds, ttfbSeconds: self.ttfb.estimateMs / 1000.0)
+        for (channel, quality) in zip(ordered, chosen) {
+            result[channel.endpointId] = quality
+            self.lastChosen[channel.endpointId] = quality
+        }
+        return result
+    }
+
+    private func currentQuality(for channel: BroadcastVideoChannelRequest) -> BroadcastQuality {
+        let quality = self.lastChosen[channel.endpointId] ?? channel.maxQuality
+        return BroadcastQuality.lower(BroadcastQuality.higher(quality, BroadcastQuality.lower(channel.minQuality, channel.maxQuality)), channel.maxQuality)
+    }
+
+    private var loadsInFlight: Int {
+        loading.reduce(refetches.lazy.filter(\.isInFlight).count) { count, segment in
+            count + (segment.primary.isInFlight ? 1 : 0) + segment.video.values.lazy.filter(\.isInFlight).count
+        }
+    }
+
+    private func issue(_ load: PartLoad, in segment: Segment) {
+        self.start(load, completion: { [weak self, weak segment, weak load] outcome in
+            guard let self, let segment, let load else {
+                return
+            }
+            self.handle(outcome, load: load, segment: segment)
+        })
+    }
+
+    private func start(_ load: PartLoad, completion: @escaping (BroadcastPartOutcome) -> Void) {
+        let now = self.environment.now
+        load.retry = nil
+        load.issueTime = now
+        load.progressBytes = 0
+        load.issuedWhileIdle = self.loadsInFlight == 0
+        load.token = self.bandwidthStore.beginLoad(networkClass: self.networkClass, now: now)
+        load.tokenClass = self.networkClass
+        // An answer inside the call (SwiftSignalKit failures often come synchronously) has already been handled: the
+        // task returned after it must not mark the load in flight again.
+        var isAnswered = false
+        let task = self.environment.loadPart(load.request, progress: { [weak load] bytes in
+            load?.progressBytes = bytes
+        }, completion: { outcome in
+            isAnswered = true
+            completion(outcome)
+        })
+        if !isAnswered {
+            load.task = task
+        }
+        self.startAbandonTimerIfNeeded()
+    }
+
+    private func cancel(_ load: PartLoad) {
+        load.task?.cancel()
+        load.task = nil
+        load.retry?.cancel()
+        load.retry = nil
+        if let token = load.token {
+            self.bandwidthStore.cancelLoad(token, now: self.environment.now)
+            load.token = nil
+        }
+    }
+
+    // The link-side bookkeeping of an answer: a data response is charged and observed; any other answer is not charged,
+    // and, sent with nothing else in flight (100 bytes: a round trip), samples the TTFB.
+    private func account(_ outcome: BroadcastPartOutcome, load: PartLoad) {
+        let now = self.environment.now
+        load.task = nil
+        guard let token = load.token else {
+            return
+        }
+        load.token = nil
+        if case let .data(bytes, _, _) = outcome {
+            load.charged = self.bandwidthStore.endLoad(token, now: now)
+            self.timeline.observe(level: load.request.kind.level, bytes: bytes)
+        } else {
+            self.bandwidthStore.cancelLoad(token, now: now)
+            if load.issuedWhileIdle {
+                self.ttfb.sample(ttfbMs: (now - load.issueTime) * 1000.0)
+            }
+        }
+    }
+
+    private func handle(_ outcome: BroadcastPartOutcome, load: PartLoad, segment: Segment) {
+        if segment.isDropped || self.state == .stopped {
+            return
+        }
+        self.account(outcome, load: load)
+        switch outcome {
+        case let .data(bytes, _, info):
+            load.info = info
+            load.bytes = bytes
+            if load === segment.primary && self.format == .listener {
+                self.applyMapping(info.videoChannels, of: segment)
+            }
+            if segment.isComplete && !segment.isSampled {
+                self.sample(segment)
+            }
+            self.deliverCompletedSegments()
+        case .notReady:
+            load.retry = self.environment.schedule(after: self.configuration.notReadyRetryDelay, { [weak self, weak segment, weak load] in
+                guard let self, let segment, let load, !segment.isDropped, self.state != .stopped else {
+                    return
+                }
+                self.issue(load, in: segment)
+            })
+        case let .resyncNeeded(responseTimestamp):
+            self.dropLoading()
+            switch self.format {
+            case .listener:
+                self.reanchor(self.livePosition(Int64((responseTimestamp * 1000.0).rounded(.down))))
+                self.requestSegmentsIfNeeded()
+            case .unified:
+                // A stream asks its edge again (`last_timestamp_ms`), as today.
+                if !self.isAwaitingResyncEdge {
+                    self.isAwaitingResyncEdge = true
+                    self.edgeRequest?.cancel()
+                    self.requestEdge()
+                }
+            }
+        case .rejoinNeeded:
+            self.dropLoading()
+            if !self.isRejoining {
+                self.isRejoining = true
+                self.environment.requestRejoin()
+            }
+        }
+    }
+
+    // One sample per segment: its data responses' bytes over the busy time they were charged, less one round trip when
+    // the segment opened the link's busy period (hls.js subtracts min(first byte, estimated TTFB); a whole response shows
+    // no first byte, so the estimate stands in).
+    private func sample(_ segment: Segment) {
+        segment.isSampled = true
+        self.completionTimes[segment.timestampMs] = self.environment.now
+        self.completionTimes = self.completionTimes.filter({ $0.key >= segment.timestampMs - 10 * BroadcastPlaybackController.partDurationMs })
+        let loads = segment.allLoads
+        guard loads.allSatisfy({ $0.tokenClass == self.networkClass }) else {
+            return
+        }
+        self.takeSample(bytes: loads.reduce(Int64(0), { $0 + $1.bytes }), chargedSeconds: loads.reduce(0.0, { $0 + $1.charged }), openedBusyPeriod: segment.primary.issuedWhileIdle)
+    }
+
+    // hls.js floors every sample's duration at 50 ms (`minDelayMs`), so a small fragment still carries weight;
+    // `HLSBandwidthEstimator` floors it lower for small parts, which would leave a 12 KB part answered within its round
+    // trip (after the TTFB comes off) without weight, and the estimate at the default.
+    private static let minimumSampleMs = 50.0
+
+    private func takeSample(bytes: Int64, chargedSeconds: Double, openedBusyPeriod: Bool) {
+        var durationMs = chargedSeconds * 1000.0
+        if openedBusyPeriod {
+            durationMs -= min(self.ttfb.estimateMs, durationMs)
+        }
+        durationMs = max(durationMs, BroadcastPlaybackController.minimumSampleMs)
+        let _ = self.bandwidthStore.sample(durationMs: durationMs, bytes: bytes, networkClass: self.networkClass, defaultEstimate: BroadcastPlaybackController.defaultEstimate, now: self.environment.now)
+    }
+
+    // A segment's own audio part names its video channels: correct what was requested with an older mapping.
+    private func applyMapping(_ mapping: [String: Int32], of segment: Segment) {
+        if segment.timestampMs >= self.newestMappingTimestamp {
+            self.newestMapping = mapping
+            self.newestMappingTimestamp = segment.timestampMs
+        }
+        guard segment.isRequestedWithMapping else {
+            return
+        }
+        for channel in segment.channels {
+            let endpointId = channel.endpointId
+            let wanted = mapping[endpointId]
+            let old = segment.video[endpointId]?.request.kind
+            let quality = segment.video[endpointId]?.quality ?? self.currentQuality(for: channel)
+            let next = wanted.map { BroadcastPartKind.video(channelId: $0, quality: quality) }
+            if next != old { self.replaceVideo(in: segment, endpointId: endpointId, with: next) }
+        }
+    }
+
+    private func dropLoading() {
+        let first = self.loading.first?.timestampMs
+        var loaded: [BroadcastPartRequest] = []
+        for segment in self.loading {
+            segment.isDropped = true
+            for load in segment.allLoads {
+                self.cancel(load)
+                if load.isDone {
+                    loaded.append(load.request)
+                }
+            }
+        }
+        self.loading.removeAll()
+        // The environment holds what it loaded until it is delivered or discarded.
+        if !loaded.isEmpty {
+            self.environment.discard(loaded)
+        }
+        self.nextSegmentTimestamp = first ?? self.nextSegmentTimestamp
+    }
+
+    private func replaceVideo(in segment: Segment, endpointId: String, with kind: BroadcastPartKind?) {
+        if let old = segment.video.removeValue(forKey: endpointId) {
+            self.cancel(old)
+            if old.isDone && !segment.video.values.contains(where: { $0.isDone && $0.request == old.request }) {
+                self.environment.discard([old.request])
+            }
+        }
+        guard let kind else { return }
+        let load = PartLoad(.init(timestampMs: segment.timestampMs, kind: kind))
+        segment.video[endpointId] = load
+        self.issue(load, in: segment)
+    }
+
+    // MARK: The in-place update
+
+    private func raise(_ channel: BroadcastVideoChannelRequest) {
+        let endpointId = channel.endpointId
+        let choice: BroadcastQuality
+        if self.bandwidthStore.estimator(for: self.networkClass) != nil {
+            let present = self.requestedChannels.filter({ self.newestMapping?[$0.endpointId] != nil || $0.endpointId == endpointId })
+            choice = self.chooseQualities(present)[endpointId] ?? channel.maxQuality
+        } else {
+            choice = channel.maxQuality
+            self.lastChosen[endpointId] = choice
+        }
+        // Segments still loading: replace the part in place.
+        for segment in self.loading {
+            guard let existing = segment.video[endpointId], case let .video(channelId, quality) = existing.request.kind, quality.isLower(than: choice) else {
+                continue
+            }
+            segment.isSampled = false
+            self.replaceVideo(in: segment, endpointId: endpointId, with: .video(channelId: channelId, quality: choice))
+        }
+        // Delivered segments not yet playing: fetch again, and deliver again when it lands.
+        for timestampMs in self.timeline.queue {
+            guard let segment = self.delivered[timestampMs], let existing = segment.video[endpointId], case let .video(channelId, quality) = existing.kind, quality.isLower(than: choice) else {
+                continue
+            }
+            if self.refetches.contains(where: { $0.request.timestampMs == timestampMs && $0.endpointId == endpointId && !($0.quality ?? .thumbnail).isLower(than: choice) }) {
+                continue
+            }
+            self.dropRefetches(where: { $0.request.timestampMs == timestampMs && $0.endpointId == endpointId })
+            let refetch = Refetch(.init(timestampMs: timestampMs, kind: .video(channelId: channelId, quality: choice)), endpointId: endpointId)
+            self.refetches.append(refetch)
+            self.issueRefetch(refetch)
+        }
+    }
+
+    private func issueRefetch(_ refetch: Refetch) {
+        self.start(refetch, completion: { [weak self, weak refetch] outcome in
+            guard let self, let refetch else {
+                return
+            }
+            self.handleRefetch(outcome, refetch: refetch)
+        })
+    }
+
+    private func handleRefetch(_ outcome: BroadcastPartOutcome, refetch: Refetch) {
+        if refetch.isDropped || self.state == .stopped {
+            return
+        }
+        self.account(outcome, load: refetch)
+        switch outcome {
+        case let .data(bytes, _, _):
+            self.refetches.removeAll(where: { $0 === refetch })
+            if refetch.tokenClass == self.networkClass {
+                self.takeSample(bytes: bytes, chargedSeconds: refetch.charged, openedBusyPeriod: refetch.issuedWhileIdle)
+            }
+            if self.timeline.queue.contains(refetch.request.timestampMs), var segment = self.delivered[refetch.request.timestampMs], let old = segment.video[refetch.endpointId] {
+                segment.video[refetch.endpointId] = refetch.request
+                self.delivered[refetch.request.timestampMs] = segment
+                self.environment.deliver(segment)
+                self.environment.discard([old])
+            } else {
+                // It started playing meanwhile: the part is not needed.
+                self.environment.discard([refetch.request])
+            }
+        case .notReady:
+            refetch.retry = self.environment.schedule(after: self.configuration.notReadyRetryDelay, { [weak self, weak refetch] in
+                guard let self, let refetch, !refetch.isDropped, self.state != .stopped else {
+                    return
+                }
+                self.issueRefetch(refetch)
+            })
+        case .resyncNeeded, .rejoinNeeded:
+            self.refetches.removeAll(where: { $0 === refetch })
+        }
+    }
+
+    private func dropRefetches(where predicate: (Refetch) -> Bool) {
+        for refetch in self.refetches where predicate(refetch) {
+            refetch.isDropped = true
+            self.cancel(refetch)
+        }
+        self.refetches.removeAll(where: { $0.isDropped })
+    }
+
+    // MARK: Abandon
+
+    private func startAbandonTimerIfNeeded() {
+        if self.abandonTimer != nil || !self.hasStartedPlaying || self.state == .stopped {
+            return
+        }
+        self.abandonTimer = self.environment.schedule(after: self.configuration.abandonPollInterval, { [weak self] in
+            guard let self else {
+                return
+            }
+            self.abandonTimer = nil
+            self.checkAbandon()
+            if self.loadsInFlight > 0 {
+                self.startAbandonTimerIfNeeded()
+            }
+        })
+    }
+
+    // hls.js's `_abandonRulesCheck` for every in-flight video (or unified) part above its floor, once playback has started.
+    // A load is watched from when the segment before it landed (until then it waits behind that segment's bytes). Audio
+    // is never abandoned.
+    private func checkAbandon() {
+        guard self.hasStartedPlaying, self.state != .stopped, self.bandwidthStore.estimator(for: self.networkClass) != nil else {
+            return
+        }
+        let now = self.environment.now
+        for segment in self.loading {
+            if let previous = self.loading.first(where: { $0.timestampMs == segment.timestampMs - BroadcastPlaybackController.partDurationMs }), !previous.isComplete {
+                continue
+            }
+            let watchedSince = self.completionTimes[segment.timestampMs - BroadcastPlaybackController.partDurationMs]
+            var candidates: [(endpointId: String, load: PartLoad)] = []
+            if case .unified = segment.primary.request.kind {
+                candidates.append((BroadcastPlaybackController.unifiedEndpointId, segment.primary))
+            }
+            for endpointId in segment.video.keys.sorted() {
+                if let load = segment.video[endpointId] {
+                    candidates.append((endpointId, load))
+                }
+            }
+            for (endpointId, load) in candidates {
+                guard load.isInFlight, let quality = load.quality, let channel = segment.channels.first(where: { $0.endpointId == endpointId }), let current = self.bandwidthStore.estimator(for: self.networkClass) else {
+                    continue
+                }
+                let floor = BroadcastQuality.lower(channel.minQuality, channel.maxQuality)
+                if !quality.isHigher(than: floor) {
+                    continue
+                }
+                let start = max(load.issueTime, watchedSince ?? load.issueTime)
+                let levels = zip([180, 360, 720], self.videoBitsPerSecond).map { HLSLevel(key: $0, width: $0 * 16 / 9, height: $0, bandwidth: Int($1.rounded())) }
+                let context = HLSAbrContext(levels: levels, averageSegmentDuration: [1.0, 1.0, 1.0], levelErrors: [0, 0, 0], minAutoLevel: floor.rawValue, maxAutoLevel: channel.maxQuality.rawValue, lastLoadedLevel: self.lastChosen[endpointId]?.rawValue, currentSegmentDuration: 1.0, bufferStarvationDelay: self.bufferedAheadSeconds, ttfbSeconds: self.ttfb.estimateMs / 1000.0, lastLevelLoadSeconds: 0.0)
+                let expectedBytes = Int64(self.timeline.bitsPerSecond(level: load.request.kind.level) / 8.0)
+                let input = HLSAbandonInput(fragmentLevel: quality.rawValue, fragmentDuration: 1.0, expectedBytes: expectedBytes, loadedBytes: load.progressBytes, elapsedMs: (now - start) * 1000.0, estimator: current, playbackRate: 1.0, isPaused: false, context: context)
+                guard let decision = HLSAbr.abandonDecision(input), let level = BroadcastQuality(rawValue: min(max(decision.level, floor.rawValue), channel.maxQuality.rawValue)), level.isLower(than: quality) else {
+                    continue
+                }
+                self.cancel(load)
+                self.bandwidthStore.replace(decision.estimator, networkClass: self.networkClass, now: now)
+                self.lastChosen[endpointId] = level
+                let kind: BroadcastPartKind
+                switch load.request.kind {
+                case let .video(channelId, _):
+                    kind = .video(channelId: channelId, quality: level)
+                case .unified, .audio:
+                    kind = .unified(quality: level)
+                }
+                let replacement = PartLoad(.init(timestampMs: segment.timestampMs, kind: kind))
+                if load === segment.primary {
+                    segment.primary = replacement
+                } else {
+                    segment.video[endpointId] = replacement
+                }
+                self.issue(replacement, in: segment)
+            }
+        }
+    }
+
+    // MARK: Delivery and the clock
+
+    private func deliverCompletedSegments() {
+        let now = self.environment.now
+        while let first = self.loading.first, first.isComplete {
+            self.loading.removeFirst()
+            if !first.isSampled {
+                self.sample(first)
+            }
+            let value = first.value
+            self.loadedEndMs = first.timestampMs + BroadcastPlaybackController.partDurationMs
+            switch self.format {
+            case .listener:
+                self.delivered[first.timestampMs] = value
+                self.environment.deliver(value)
+                self.timeline.append(timestampMs: first.timestampMs, audioDurationMs: value.info.audioDurationMs, hasVideo: !value.video.isEmpty, readyTime: now)
+            case .unified:
+                self.held.append(value)
+            }
+        }
+        switch self.format {
+        case .listener:
+            self.updateTimeline()
+        case .unified:
+            self.releaseUnified()
+        }
+        self.requestSegmentsIfNeeded()
+    }
+
+    // Unified: hands held segments to the player. A start (or jump) waits until `unifiedStartBufferMs` is loaded from its
+    // position, a player stall until `unifiedResumeBufferMs` is loaded ahead of the player; otherwise segments go as they
+    // come.
+    private func releaseUnified() {
+        guard self.format == .unified, self.state != .stopped, !self.held.isEmpty else {
+            return
+        }
+        self.held.sort(by: { $0.timestampMs < $1.timestampMs })
+        if let live = self.pendingUnified {
+            let target = live.positionMs, anchor = live.partMs
+            var end = anchor
+            for segment in self.held where segment.timestampMs == end {
+                end += BroadcastPlaybackController.partDurationMs
+            }
+            if end - target < Int64(self.configuration.unifiedStartBufferMs) {
+                return
+            }
+            let stale = self.unifiedDelivered + self.held.filter({ $0.timestampMs < anchor })
+            if !stale.isEmpty {
+                self.environment.discard(stale.map(\.primary))
+            }
+            self.unifiedDelivered.removeAll()
+            self.held.removeAll(where: { $0.timestampMs < anchor })
+            self.pendingUnified = nil
+            // Where the player is until it reports otherwise.
+            self.playerPositionMs = target
+            self.environment.setUnifiedPosition(target)
+        } else if self.isHoldingAfterStall {
+            guard let position = self.playerPositionMs, let loadedEnd = self.loadedEndMs, loadedEnd - position >= Int64(self.configuration.unifiedResumeBufferMs) else {
+                return
+            }
+            self.isHoldingAfterStall = false
+        }
+        for segment in self.held {
+            self.environment.deliver(segment)
+            self.unifiedDelivered.append(segment)
+        }
+        self.held.removeAll()
+    }
+
+    private func updateTimeline() {
+        if self.state == .stopped {
+            return
+        }
+        let now = self.environment.now
+        for event in self.timeline.advance(now: now) {
+            switch event {
+            case let .announce(timestampMs, hostTime):
+                self.environment.play(segmentTimestampMs: timestampMs, at: hostTime, offsetMs: 0)
+            case let .play(timestampMs, hostTime, offsetMs, announced):
+                if !announced {
+                    self.environment.play(segmentTimestampMs: timestampMs, at: hostTime, offsetMs: offsetMs)
+                }
+                self.hasStartedPlaying = true
+                self.forgetPlayedSegments(before: timestampMs)
+                self.dropRefetches(where: { $0.request.timestampMs <= timestampMs })
+                self.state = .playing
+                self.startAbandonTimerIfNeeded()
+            case .stall:
+                self.forgetPlayedSegments(before: Int64.max)
+                self.stallCount += 1
+                self.state = .stalled
+            }
+        }
+        self.timelineWake?.cancel()
+        self.timelineWake = nil
+        if let wake = self.timeline.nextWakeTime {
+            self.timelineWake = self.environment.schedule(after: max(0.0, wake - now), { [weak self] in
+                guard let self else {
+                    return
+                }
+                self.timelineWake = nil
+                self.updateTimeline()
+                self.requestSegmentsIfNeeded()
+            })
+        }
+    }
+
+    private func forgetPlayedSegments(before timestampMs: Int64) {
+        for key in self.delivered.keys where key < timestampMs {
+            self.delivered[key] = nil
+        }
+    }
+}

@@ -1,7 +1,7 @@
 import Foundation
 import LocalAnimations
 import LoomCompiler
-import LoomCore
+import LoomApp; import LoomCore
 import LoomUI
 import LottiePlayer
 import PlatformServices
@@ -30,7 +30,7 @@ private final class OneFrame: LottieRendererBridge {
 
 private final class AnyAnimation: LocalBundleRemoteSource {
     func verifiedData(name: String, ext: String) -> Data? { ext == "tgs" ? Data(name.utf8) : nil }
-    func availableData(name: String, ext: String) -> Signal<Data, NoError> { .complete() }
+    func availableData(name: String, ext: String) -> Signal<Data, NoError>? { .complete() }
 }
 
 final class MainTabStillIconTests: ChatListTestCase {

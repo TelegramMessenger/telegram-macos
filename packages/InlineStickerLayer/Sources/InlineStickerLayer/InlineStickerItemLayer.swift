@@ -5,7 +5,7 @@ import TelegramUtils
 import Foundation
 import SwiftSignalKit
 import TelegramCore
-import LoomUI; import PlatformServices; import Colors
+import LoomApp; import LoomUI; import PlatformServices; import Colors
 import LoomCore
 import LottiePlayer
 import TelegramMediaResources
@@ -15,27 +15,16 @@ import InlineStickersShare
 #endif
 
 public enum InlineStickerResourceState {
-    private final class Store {
-        let lock = NSLock()
-        var complete: [EngineRawMediaResourceId: Bool] = [:]
-    }
+    private static let lock = NSLock()
+    private static var states: [EngineRawMediaResourceId: Bool] = [:]
 
-    private static let store = Store()
-    private static let capacity = 4096
-
-    public static func isComplete(_ id: EngineRawMediaResourceId) -> Bool? {
-        store.lock.lock()
-        defer { store.lock.unlock() }
-        return store.complete[id]
-    }
+    public static func isComplete(_ id: EngineRawMediaResourceId) -> Bool? { lock.withLock { states[id] } }
 
     public static func note(_ id: EngineRawMediaResourceId, complete: Bool) {
-        store.lock.lock()
-        defer { store.lock.unlock() }
-        if store.complete[id] == nil, store.complete.count >= capacity {
-            store.complete.removeAll(keepingCapacity: true)
+        lock.withLock {
+            if states[id] == nil, states.count >= 4096 { states.removeAll(keepingCapacity: true) }
+            states[id] = complete
         }
-        store.complete[id] = complete
     }
 
     private static let queue = DispatchQueue(label: "InlineStickerResourceState", qos: .utility)
@@ -235,33 +224,21 @@ public final class InlineStickerItemLayer : SimpleLayer {
 
     private func showPlaceholder(file: TelegramMediaFile, size: CGSize, shimmerSize: CGSize, dimensionSize: CGSize) {
         let data = !isLite(.animations) ? file.immediateThumbnailData : nil
-        let blankCornerRadius = data == nil ? shimmerColor.blankCornerRadius : nil
-        let foregroundColor = shimmerColor.color.withAlphaComponent(0.2)
-        let shimmeringColor = shimmerColor.color.withAlphaComponent(0.35)
-
-        let origin = size.bounds.focus(shimmerSize).origin
-        func reuse<T: StickerPlaceholder>(_ make: () -> T) -> T {
-            if let current = self.shimmer as? T { return current }
-            self.shimmer?.remove()
-            let current = make()
-            self.shimmer = current
-            return current
+        let small = shimmerSize.width <= 48
+        if let shimmer, shimmer.silhouette != small {
+            shimmer.remove()
+            self.shimmer = nil
         }
-        if shimmerSize.width <= StickerSilhouetteShimmer.maxWidth {
-            reuse(StickerSilhouetteShimmer.init).update(foregroundColor: foregroundColor, shimmeringColor: shimmeringColor, data: data, size: shimmerSize, imageSize: dimensionSize, blankCornerRadius: blankCornerRadius)
-        } else {
-            let current = reuse(StickerShimmer.init)
-            current.update(backgroundColor: nil, foregroundColor: foregroundColor, shimmeringColor: shimmeringColor, data: data, size: shimmerSize, imageSize: dimensionSize, cornerRadius: blankCornerRadius)
-            current.updateAbsoluteRect(size.bounds, within: shimmerSize)
-        }
-        self.shimmer?.place(in: self, at: origin)
+        let current = shimmer ?? StickerShimmer(silhouette: small)
+        shimmer = current
+        current.update(foregroundColor: shimmerColor.color.withAlphaComponent(0.2), shimmeringColor: shimmerColor.color.withAlphaComponent(0.35),
+                       data: data, size: shimmerSize, imageSize: dimensionSize, cornerRadius: data == nil ? shimmerColor.blankCornerRadius : nil)
+        if !small { current.updateAbsoluteRect(size.bounds, within: shimmerSize) }
+        current.place(in: self, at: size.bounds.focus(shimmerSize).origin)
     }
 
-    private var shimmer: StickerPlaceholder?
-
-    public var showsPlaceholder: Bool {
-        return self.shimmer != nil
-    }
+    private var shimmer: StickerShimmer?
+    public var showsPlaceholder: Bool { shimmer != nil }
 
     private func removePlaceholder() {
         shimmer?.fadeOut()
@@ -601,39 +578,21 @@ public final class InlineStickerItemLayer : SimpleLayer {
                     preview = image
                 }
 
-                let ignore: Bool = file.mimeType.hasPrefix("bundle") || file.resource is LocalBundleResource
-
-                if self.preview == nil, self.playerState != .playing, !ignore {
-                    let resourceId = mediaResource.resource.id
-                    let known = InlineStickerResourceState.isComplete(resourceId)
-                    let shownSynchronously = known == false
-                    if shownSynchronously {
-                        self.showPlaceholder(file: file, size: size, shimmerSize: aspectSize, dimensionSize: dimensionSize)
-                    }
-                    if known == true {
-                        self.removePlaceholder()
-                    } else {
-                        let dataSignal = engine.resources.data(resource: EngineMediaResource(mediaResource.resource))
-                        |> map(\.isComplete)
-                        |> take(1)
-                        |> deliverOnMainQueue
-
-                        shimmerDataDisposable.set(dataSignal.start(next: { [weak self] completed in
-                            InlineStickerResourceState.note(resourceId, complete: completed)
-                            guard let self else {
-                                return
-                            }
-                            if !completed, self.preview == nil, self.playerState != .playing {
-                                if !shownSynchronously {
-                                    self.showPlaceholder(file: file, size: size, shimmerSize: aspectSize, dimensionSize: dimensionSize)
-                                }
-                            } else {
-                                self.removePlaceholder()
-                            }
-                        }))
-                    }
+                let resourceId = mediaResource.resource.id
+                let needsPreview = preview == nil && playerState != .playing && !file.mimeType.hasPrefix("bundle") && !(file.resource is LocalBundleResource)
+                let complete = needsPreview ? InlineStickerResourceState.isComplete(resourceId) : true
+                if complete != true {
+                    let shown = complete == false
+                    if shown { showPlaceholder(file: file, size: size, shimmerSize: aspectSize, dimensionSize: dimensionSize) }
+                    let data = engine.resources.data(resource: EngineMediaResource(mediaResource.resource)) |> take(1) |> deliverOnMainQueue
+                    shimmerDataDisposable.set(data.start(next: { [weak self] resource in
+                        InlineStickerResourceState.note(resourceId, complete: resource.isComplete)
+                        guard let self else { return }
+                        guard !resource.isComplete, self.preview == nil, self.playerState != .playing else { return self.removePlaceholder() }
+                        if !shown { self.showPlaceholder(file: file, size: size, shimmerSize: aspectSize, dimensionSize: dimensionSize) }
+                    }))
                 } else {
-                    self.removePlaceholder()
+                    removePlaceholder()
                 }
 
                 previewDisposable?.dispose()

@@ -9,7 +9,6 @@ import TelegramUtils
 import TelegramMedia
 import AppAnalytics
 import InputDataUI
-import LoomUI
 
 private var reactions: ReactionsWindowController?
 
@@ -56,18 +55,15 @@ public final class ReactionsWindowController {
         self.moveTop = moveTop
         let emojiPanel = EmojiesPanel(selectedItems: selectedItems)
         self.emojiPanel = emojiPanel
-        let configuration = ReactionPickerReveal.makeRuntime()?.run("configure", [.string(mode.rawValue), .bool(context.peerId == peerId), .bool(ReactionsPopup.systemSupportsGlass), .bool(System.blurEnabled)], reading: "configuration").flatMap {
-            if case let .record(fields) = $0 { return fields }
-            return nil
-        }
-        let material = configuration?["material"]?.asString ?? ""
+        let configuration = ReactionPickerReveal.makePlan()("configure", .string(mode.rawValue), .bool(context.peerId == peerId), .bool(ReactionsPopup.systemSupportsGlass), .bool(System.blurEnabled))
+        let material = configuration["material"]?.asString ?? ""
         self.material = material
-        if let pickerMode = configuration?["mode"]?.asString.flatMap(EmojiesControllerMode.init(rawValue:)) {
+        if let pickerMode = configuration["mode"]?.asString.flatMap(EmojiesControllerMode.init(rawValue:)) {
             self.emojies = LoomScreens.controller("entertainment.emojies", context: context, state: ["mode": .string(pickerMode.rawValue), "popupMaterial": .string(material)], native: ["panel": emojiPanel, "presentation": presentation as Any, "orderedTags": orderedTags as Any]) as? LoomScreenController
         } else {
             self.emojies = nil
         }
-        self.analyticsScreen = configuration?["analytics"]?.asString.flatMap(AnalyticsScreen.init(rawValue:))
+        self.analyticsScreen = configuration["analytics"]?.asString.flatMap(AnalyticsScreen.init(rawValue:))
         self.emojies?.loadViewIfNeeded()
         
         let interactions = EntertainmentInteractions(.emoji, peerId: peerId)
@@ -91,15 +87,15 @@ public final class ReactionsWindowController {
     }
 
     public func show(_ source: StickerFrameSource, animated _: Bool = true) {
-        guard let initialView = source.view.appKitView, let emojies, let initialWindow = initialView.window,
-              let geometry = ReactionPickerReveal.makeRuntime() else { return }
+        guard let initialView = source.view.appKitView, let emojies, let initialWindow = initialView.window else { return }
 
         let initialScreenRect = initialWindow.convertToScreen(initialView.convert(initialView.bounds, to: nil))
         let work = ReactionPickerReveal.rectValue((initialWindow as? PlatformWindow)?.visibleScreenFrame ?? initialWindow.frame)
         let sourceSize = initialView.frame.size
-        guard case let .record(placement)? = geometry.run("place", [ReactionPickerReveal.rectValue(initialScreenRect), .double(sourceSize.width),
-                                        .double(sourceSize.height), source.rowY.map { .double($0) } ?? .null, .bool(moveTop), work, .bool(Hosts.current.flipsScreenY)], reading: "placement"),
-              let frame = ReactionPickerReveal.rect(placement["window"]), let barInInitial = ReactionPickerReveal.rect(placement["bar"]),
+        let geometry = ReactionPickerReveal.makePlan()
+        let placement = geometry("place", ReactionPickerReveal.rectValue(initialScreenRect), .double(sourceSize.width),
+                                        .double(sourceSize.height), source.rowY.map { .double($0) } ?? .null, .bool(moveTop), work, .bool(Hosts.current.flipsScreenY))
+        guard let frame = ReactionPickerReveal.rect(placement["window"]), let barInInitial = ReactionPickerReveal.rect(placement["bar"]),
               let inset = placement["inset"]?.asFiniteDouble, case let .bool(animateNew)? = placement["animateNew"] else { return }
 
         if let previous = reactions {
@@ -145,7 +141,7 @@ public final class ReactionsWindowController {
         for type: PlatformEventKind in [.mouseDown, .rightMouseDown, .mouseUp, .rightMouseUp] {
             parentWindow.set(type, with: self, priority: .supreme) { [weak self] event in
                 let pressed = event.kind == .mouseDown || event.kind == .rightMouseDown
-                guard case .bool(true)? = geometry.run("parentPointer", [.bool(pressed)], reading: "dismissFromParent") else { return .rejected }
+                guard geometry("parentPointer", .bool(pressed))["value"] == .bool(true) else { return .rejected }
                 self?.close(animated: true)
                 return .invoked
             }
@@ -171,7 +167,7 @@ public final class ReactionsWindowController {
         let barInScreen = initialWindow.convertToScreen(initialView.convert(barInInitial, to: nil))
         popup.initFake(popup.panel.view.convert(panel.convertFromScreen(barInScreen), from: nil))
 
-        if let host = context.window.contentHost, let shield = motion?.view {
+        if let host = context.window.contentHost, let shield = motion?.platformView {
             shield.frame = host.bounds
             shield.firstMouse = { _ in false }
             host.attachSlot(shield, below: nil)
@@ -194,7 +190,7 @@ public final class ReactionsWindowController {
                 reveal()
                 popup.appearAnimated(from: popup.panel.view.convert(panel.convertFromScreen(barInScreen), from: nil))
                 emojies.view.layoutSubtreeIfNeeded()
-                emojies.loomView?.updateNow()
+                emojies.platformView?.updateNow()
                 let carried = self.emojiPanel.carryReactions?(sources) ?? [:]
                 popup.carry(carried)
                 initialView.removeFromSuperview()
@@ -213,7 +209,7 @@ public final class ReactionsWindowController {
         keyDisposable?.dispose()
         panelKeyDisposable = nil
         keyDisposable = nil
-        motion?.view.removeFromSuperview()
+        motion?.platformView.removeFromSuperview()
         context.window.removeAllHandlers(for: self)
         if parentWindow !== context.window {
             parentWindow.removeAllHandlers(for: self)
@@ -239,18 +235,13 @@ public final class ReactionsWindowController {
                 popup.panel.layer?.shouldRasterize = true
             }
             #endif
-            if panel != nil, let content = popup?.panel.view, let motion, motion.handle("close"),
-               motion.view.mirrorKeyframes(of: "dismiss", onto: content, holdsLastFrame: true, completion: {
+            if let content = popup?.panel.view, let motion, panel != nil, motion.handle("close"),
+               motion.platformView.playKeyframes(of: "dismiss", onto: content, holdsLastFrame: true, completion: {
                    panel?.leave(restoring: parentWindow)
                    panel = nil
-               }) {
-                motion.view.forgetKeyframeMirrors()
-            } else {
-                panel?.leave(restoring: parentWindow)
-            }
-        } else {
-            panel?.leave(restoring: parentWindow)
+               }) { popup = nil; return }
         }
+        panel?.leave(restoring: parentWindow)
         popup = nil
     }
 }
@@ -260,10 +251,8 @@ private final class ReactionsPopup {
     static let cornerRadius: CGFloat = 20
 
     static var systemSupportsGlass: Bool {
-        if #available(macOS 26.0, *) {
-            return System.liquidGlass && System.liquidGlassAvailable && LoomMenuPanel.supportsGlass
-        }
-        return false
+        guard #available(macOS 26.0, *) else { return false }
+        return System.liquidGlass && System.liquidGlassAvailable && LoomMenuPanel.supportsGlass
     }
 
     let panel: LoomMenuPanel
@@ -276,16 +265,8 @@ private final class ReactionsPopup {
     }
 
     init(_ controller: LoomScreenController, theme: TelegramPresentationTheme, material: String) {
-        let content = controller.view, renderer = controller.loomView
-        let backdrop: LoomMenuPanel.Backdrop
-        switch material {
-        case "glass":
-            backdrop = .glass
-        case "blur":
-            backdrop = .blur
-        default:
-            backdrop = .veil
-        }
+        let content = controller.view, renderer = controller.platformView
+        let backdrop: LoomMenuPanel.Backdrop = material == "glass" ? .glass : material == "blur" ? .blur : .veil
         let presentation = theme.colors
         self.tint = backdrop == .glass ? nil : SimpleLayer()
         if let tint {
@@ -321,9 +302,7 @@ private final class ReactionsPopup {
         content.layer?.opacity = 0
     }
 
-    var usesGlass: Bool {
-        return panel.backdrop == .glass
-    }
+    var usesGlass: Bool { panel.backdrop == .glass }
 
     var containsMouse: Bool {
         guard let window = panel.window, let body = panel.bodyRect else { return false }
@@ -351,10 +330,7 @@ private final class ReactionsPopup {
             ["id": .string(id), "start": ReactionPickerReveal.rectValue(carry.start), "end": ReactionPickerReveal.rectValue(carry.end)]
         })]) else { return }
         for (id, carry) in carried {
-            motion.view.mirrorKeyframes(of: "carry." + id, onto: carry.layer) { [weak motion, weak layer = carry.layer] in
-                guard let motion, let layer else { return }
-                motion.view.stopMirroringKeyframes(onto: layer)
-            }
+            motion.platformView.playKeyframes(of: "carry." + id, onto: carry.layer) { [weak layer = carry.layer] in layer?.removeKeyframes() }
         }
     }
 
@@ -389,10 +365,7 @@ private final class ReactionsPopup {
         let start = [ReactionPickerReveal.rectValue(contentBar), ReactionPickerReveal.rectValue(contentView.bounds), .bool(true), .double(Double(Self.cornerRadius))]
         if let motion, motion.handle("startReveal", start) {
             for case let target? in [contentView, panel.materialView] {
-                _ = motion.view.mirrorKeyframes(of: "reveal", onto: target) { [weak motion, weak target] in
-                    guard let motion, let target else { return }
-                    motion.view.stopMirroringKeyframes(onto: target)
-                }
+                motion.platformView.playKeyframes(of: "reveal", onto: target) { [weak target] in target?.removeKeyframes() }
             }
         } else {
             panel.view.alphaValue = 1

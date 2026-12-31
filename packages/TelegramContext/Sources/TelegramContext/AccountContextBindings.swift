@@ -1,7 +1,7 @@
 import Foundation
 import TelegramCore
 #if !SHARE
-import LoomUI
+import LoomApp; import LoomUI
 #endif
 
 public struct CachedSearchMessages : Equatable {
@@ -28,11 +28,11 @@ public final class AccountContextBindings {
     public let mainController: () -> LoomController
     public let entertainment: () -> LoomController?
     public let globalSearch:(String, EnginePeer.Id?, CachedSearchMessages?)->Void
-    public let switchSplitLayout:(SplitViewState)->Void
+    public let switchSplitLayout:(LoomSplitState)->Void
     public let needFullsize:()->Void
     public var doGlobalBackgroundAction: () -> Void = { }
     public weak var panes: (any WindowPanes)?
-    public init(rootNavigation: @escaping() -> LoomNavigationHost = { fatalError() }, mainController: @escaping() -> LoomController = { fatalError() }, globalSearch: @escaping(String, EnginePeer.Id?, CachedSearchMessages?) -> Void = { _, _, _ in fatalError() }, entertainment: @escaping () -> LoomController? = { nil }, switchSplitLayout: @escaping(SplitViewState)->Void = { _ in fatalError() }, needFullsize: @escaping() -> Void = { fatalError() }) {
+    public init(rootNavigation: @escaping() -> LoomNavigationHost = { fatalError() }, mainController: @escaping() -> LoomController = { fatalError() }, globalSearch: @escaping(String, EnginePeer.Id?, CachedSearchMessages?) -> Void = { _, _, _ in fatalError() }, entertainment: @escaping () -> LoomController? = { nil }, switchSplitLayout: @escaping(LoomSplitState)->Void = { _ in fatalError() }, needFullsize: @escaping() -> Void = { fatalError() }) {
         self.rootNavigation = rootNavigation
         self.mainController = mainController
         self.globalSearch = globalSearch

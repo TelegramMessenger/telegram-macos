@@ -6,7 +6,6 @@ import PlatformServices
 import SwiftSignalKit
 import TelegramCore
 import TelegramMedia
-import TelegramTheme
 final class InstantPageGifLayer: LoomSlotLayer {
     let nativeContent: LoomHostLayer = SimpleLayer()
     let playsMedia = true

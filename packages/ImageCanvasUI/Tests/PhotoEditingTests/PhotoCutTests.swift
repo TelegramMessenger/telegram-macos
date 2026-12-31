@@ -11,8 +11,33 @@ final class PhotoCutTests: XCTestCase {
         (0 ..< UInt8(width * height)).flatMap(channels)
     }
 
+    private func drawn(_ cut: PhotoCut, _ source: [UInt8], _ width: Int, _ height: Int) -> [UInt8]? {
+        guard let back = cut.transform.inverted() else { return nil }
+        var pixels: [UInt8] = []
+        for row in 0 ..< cut.rows {
+            for column in 0 ..< cut.columns {
+                let point = back.transform(CGPoint(x: cut.frame.minX + CGFloat(column) + 0.5, y: cut.frame.maxY - CGFloat(row) - 0.5))
+                guard let x = Int(exactly: point.x - 0.5), let y = Int(exactly: CGFloat(height) - 0.5 - point.y), (0 ..< width).contains(x), (0 ..< height).contains(y) else { return nil }
+                pixels += source[(y * width + x) * 4 ..< (y * width + x + 1) * 4]
+            }
+        }
+        return pixels
+    }
+
+    private func expected(_ source: [UInt8], _ width: Int, _ height: Int, _ turn: PhotoCut.Turn?, _ isMirrored: Bool, _ part: CGRect) -> [UInt8] {
+        var pixels: [UInt8] = []
+        for row in Int(part.minY) ..< Int(part.maxY) {
+            for shown in Int(part.minX) ..< Int(part.maxX) {
+                let column = isMirrored ? (turn == .right || turn == .left ? height : width) - 1 - shown : shown
+                let (x, y) = switch turn { case nil: (column, row); case .right?: (width - 1 - row, column); case .down?: (width - 1 - column, height - 1 - row); case .left?: (row, height - 1 - column) }
+                pixels += source[(y * width + x) * 4 ..< (y * width + x + 1) * 4]
+            }
+        }
+        return pixels
+    }
+
     private func shown(_ turn: PhotoCut.Turn?, _ isMirrored: Bool, _ crop: CGRect? = nil) -> [UInt8]? {
-        guard let cut = PhotoCut(width: 3, height: 2, turn: turn, isMirrored: isMirrored, crop: crop), let part = cut.pixels(picture(3, 2)) else { return nil }
+        guard let cut = PhotoCut(width: 3, height: 2, turn: turn, isMirrored: isMirrored, crop: crop), let part = drawn(cut, picture(3, 2), 3, 2) else { return nil }
         XCTAssertEqual(part.count, cut.columns * cut.rows * 4)
         let first = stride(from: 0, to: part.count, by: 4).map { part[$0] }
         XCTAssertEqual(part, first.flatMap(channels))
@@ -50,35 +75,22 @@ final class PhotoCutTests: XCTestCase {
         XCTAssertNotNil(PhotoCut(width: 3, height: 2, turn: .right, crop: CGRect(x: 0, y: 0, width: 2, height: 3)))
     }
 
-    func testAPictureWithoutPixelsOrWithTheWrongSizeIsRefused() throws {
+    func testAPictureWithoutPixelsOrWithTheWrongSizeIsRefused() {
         for (width, height) in [(0, 1), (1, 0), (-1, -1), (Int.max, 1), (Int.max / 4, 2)] { XCTAssertNil(PhotoCut(width: width, height: height)) }
-        let cut = try XCTUnwrap(PhotoCut(width: 3, height: 2))
-        XCTAssertNil(cut.pixels([]))
-        XCTAssertNil(cut.pixels(picture(3, 1)))
-        XCTAssertNil(cut.pixels(picture(3, 3)))
     }
 
     func testDrawingWithTheTransformShowsTheSamePixels() throws {
         let width = 5, height = 3, source = picture(width, height)
         for turn in turns {
             for isMirrored in [false, true] {
-                let full = PhotoCut.size(CGSize(width: width, height: height), turned: turn)
+                let isTurned = turn == .right || turn == .left, full = isTurned ? CGSize(width: height, height: width) : CGSize(width: width, height: height)
                 for crop in [nil, CGRect(x: 1, y: 2, width: 2, height: 1), CGRect(x: 0, y: 1, width: full.width, height: 2)] {
-                    let name = "\(String(describing: turn)) \(isMirrored) \(String(describing: crop))"
+                    let name = "\(String(describing: turn)) \(isMirrored) \(String(describing: crop))", part = crop ?? CGRect(origin: .zero, size: full)
                     let cut = try XCTUnwrap(PhotoCut(width: width, height: height, turn: turn, isMirrored: isMirrored, crop: crop), name)
-                    let back = try XCTUnwrap(cut.transform.inverted(), name)
                     XCTAssertEqual(cut.fullSize, full, name)
+                    XCTAssertEqual(cut.frame, CGRect(x: part.minX, y: full.height - part.maxY, width: part.width, height: part.height), name)
                     XCTAssertEqual(cut.frame.size, CGSize(width: cut.columns, height: cut.rows), name)
-                    var drawn: [UInt8] = []
-                    for row in 0 ..< cut.rows {
-                        for column in 0 ..< cut.columns {
-                            let point = back.transform(CGPoint(x: cut.frame.minX + CGFloat(column) + 0.5, y: cut.frame.maxY - CGFloat(row) - 0.5))
-                            let x = point.x - 0.5, y = CGFloat(height) - 0.5 - point.y
-                            guard let x = Int(exactly: x), let y = Int(exactly: y), (0 ..< width).contains(x), (0 ..< height).contains(y) else { return XCTFail("\(name) \(point)") }
-                            drawn += source[(y * width + x) * 4 ..< (y * width + x + 1) * 4]
-                        }
-                    }
-                    XCTAssertEqual(drawn, cut.pixels(source), name)
+                    XCTAssertEqual(drawn(cut, source, width, height), expected(source, width, height, turn, isMirrored, part), name)
                 }
             }
         }

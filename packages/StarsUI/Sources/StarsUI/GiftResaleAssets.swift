@@ -6,9 +6,9 @@ import TelegramContext
 import TelegramEngineBackend
 import InputDataUI
 import CurrencyFormat
-import LoomCore
+import LoomApp
 import LoomTelegram
-import LoomUI; import PlatformServices
+import PlatformServices
 
 public final class GiftResaleAssets: LoomBoundLibrary, LoomPageBackend {
     typealias OwnedGift = ProfileGiftsContext.State.StarGift
@@ -49,9 +49,8 @@ public final class GiftResaleAssets: LoomBoundLibrary, LoomPageBackend {
 
     public func bind(_ screen: inout LoomScreenConfiguration) {
         screen.state["craft"] = .bool(craftGiftsContext != nil)
-        (screen.layers, screen.images) = (cards.gridLayers, images.source(fallback: cards.images))
+        screen.images = images.source(fallback: cards.images)
     }
-    public func attach(_ screen: LoomScreenController) { screen.hostModal?.onAppear = GiftCardsLoom.prepareGrid }
 
     public func finish(_ result: Value) {
         guard let accepted, accepted.id == result.asString else { return }
@@ -81,7 +80,7 @@ public final class GiftResaleAssets: LoomBoundLibrary, LoomPageBackend {
         if currency == "ton" { AppActions.perform(.starsOpenMarketplaceWallet, context, window) }
     }
     func menu(_ event: String, _ menu: Value, _ call: LoomCall) {
-        guard let view = call.origin as? LoomView, let provider = context as? LoomUIContextProviding else { return }
+        guard let view = call.ownerScreen?.loomView, let provider = context as? LoomUIContextProviding else { return }
         let images = MarketplaceAttributeImages(context: context)
         let items = LoomMenuItem.parse(menu).map { item -> LoomMenuItem in
             if !item.separator, let file = self.collectionFiles[item.reply.text] {
@@ -135,10 +134,8 @@ public final class GiftResaleAssets: LoomBoundLibrary, LoomPageBackend {
     }
     func openListing(_ event: String, _ id: String, _ call: LoomCall) {
         guard craftPickerMode.isEmpty, let listedGift = self.listings[id] ?? unlisted[id], let resale = self.resale else { return }
-        let tileID = "gift." + id
-        let view = call.origin as? LoomView
         guard let preview = LoomScreens.modal("stars.gift.nft", context: context, state: ["toPeerId": .string(String(peerId.toInt64()))], native: ["gift": StarGift.unique(listedGift), "source": StarGiftNftSource.quickLook(nil, listedGift), "purpose": Star_TransactionPurpose.starGift(.init(gift: .unique(listedGift), upgraded: true)), "resaleContext": resale, "onPurchase": purchaseHandler(event, call)]) else { return }
-        LoomScreens.present(preview, for: call.window(in: context), source: view.map { .element(tileID, in: $0) } ?? .automatic)
+        LoomScreens.present(preview, for: call.window(in: context), source: call.ownerScreen?.platformView.map { .element("gift." + id, in: $0) } ?? .automatic)
     }
     func buy(_ event: String, _ id: String, _ call: LoomCall) {
         guard craftPickerMode.isEmpty, let listedGift = self.listings[id], let resale = self.resale else { return }
@@ -155,7 +152,7 @@ public final class GiftResaleAssets: LoomBoundLibrary, LoomPageBackend {
             openListing(event, id, call)
             return
         }
-        let view = call.origin as? LoomView
+        let view = call.ownerScreen?.loomView
         GiftResalePurchase.start(context: context, gift: listedGift, toPeerId: peerId, window: call.window(in: context), morphSource: { [weak view] in
             view?.interactionView(id: "craftBuy")
         }, giftsContext: nil, resaleContext: resale, disposables: self.purchases, call: call, onPurchase: purchaseHandler(event, call), onFinish: {})

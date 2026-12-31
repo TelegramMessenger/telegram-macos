@@ -23,15 +23,9 @@ public extension IsolatedService {
     }
 
     @discardableResult
-    func submit(_ operation: IsolatedOperationID, payload: Data, timeout: TimeInterval, priority: IsolatedRequestPriority,
+    func submit(_ operation: IsolatedOperationID, payload: Data, timeout: TimeInterval, priority: IsolatedRequestPriority = .current,
                 completion: @escaping (Result<Data, IsolatedServiceError>) -> Void) -> IsolatedRequestHandle {
         submit(operation, message: IsolatedMessage(payload), timeout: timeout, priority: priority) { completion($0.map(\.data)) }
-    }
-
-    @discardableResult
-    func submit(_ operation: IsolatedOperationID, payload: Data, timeout: TimeInterval,
-                completion: @escaping (Result<Data, IsolatedServiceError>) -> Void) -> IsolatedRequestHandle {
-        submit(operation, payload: payload, timeout: timeout, priority: .current, completion: completion)
     }
 
     func submitAndWait(_ operation: IsolatedOperationID, payload: Data, timeout: TimeInterval, priority: IsolatedRequestPriority = .current) throws -> Data {

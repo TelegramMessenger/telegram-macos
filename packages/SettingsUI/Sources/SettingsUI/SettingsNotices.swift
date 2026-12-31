@@ -1,5 +1,5 @@
 import InputDataUI
-import LoomCore
+import LoomApp
 import TelegramContext
 
 public enum SettingsNotices {

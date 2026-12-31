@@ -202,10 +202,8 @@ final class BackgroundsTests: WindowTestCase {
         XCTAssertEqual(linear.colors?.count, 9)
         XCTAssertEqual(linear.locations?.first?.doubleValue, 0)
         XCTAssertEqual(linear.locations?.last?.doubleValue, 1)
-        let (a, b) = LoomWallpaperLayout.points(size: CGSize(width: 200, height: 100), rotation: 90)
-        XCTAssertEqual(linear.startPoint, a)
-        XCTAssertEqual(linear.endPoint, b)
-        XCTAssertEqual(a.x, 0.5 - 0.25, accuracy: 1e-9)
+        XCTAssertEqual(linear.startPoint, CGPoint(x: 0.25, y: 0.5))
+        XCTAssertEqual(linear.endPoint, CGPoint(x: 0.75, y: 0.5))
         view.setAndUpdate("colors", .list(["#7FA381", "#FFF5C5", "#336F55", "#FBE37D"].map { .string($0) }))
         XCTAssertFalse(paper().contains { $0 is CAGradientLayer })
         XCTAssertNotNil(paper().compactMap(\.contents).first)
@@ -238,10 +236,10 @@ final class BackgroundsTests: WindowTestCase {
         let view = try mountTestView(testView(source, 400, 600, context: plainContext(patternTheme(.light))), windows: &windows)
         let wp = try wallpaper(view, "w")
         XCTAssertTrue(wp.masksToBounds)
-        XCTAssertTrue(wp.tiles.allSatisfy { $0.animation(forKey: "bounds") == nil })
+        XCTAssertTrue(try paperTiles(view).allSatisfy { $0.animation(forKey: "bounds") == nil })
         view.runtime.set("w", .int(360))
         view.setAndUpdate("h", .int(600))
-        let tiles = wp.tiles
+        let tiles = try paperTiles(view)
         XCTAssertFalse(tiles.isEmpty)
         for tile in tiles {
             let bounds = try XCTUnwrap(tile.animation(forKey: "bounds") as? CABasicAnimation)
@@ -273,20 +271,21 @@ final class BackgroundsTests: WindowTestCase {
     func testThemeWallpaperFollowsTheThemesBackgroundMode() throws {
         let four = hex(["#7FA381", "#FFF5C5", "#336F55", "#FBE37D"])
         let view = try makeView("VStack { Wallpaper().frame(width: 200, height: 100).id(\"w\") }", theme: themed(.light, nil))
-        var w = try wallpaper(view, "w")
-        XCTAssertEqual(w.backgroundColor, LoomTheme.light.colors["card"])
+        func paper() -> [CALayer] { paintLayers(view, "w") }
+        XCTAssertEqual(paper().compactMap(\.backgroundColor).first, LoomTheme.light.colors["card"])
         apply(themed(.light, .color(LoomTheme.rgb(0x336F55, 0.5))), to: view)
-        w = try wallpaper(view, "w")
-        XCTAssertEqual(w.backgroundColor?.alpha, 1)
+        XCTAssertEqual(paper().compactMap(\.backgroundColor).first?.alpha, 1)
         apply(themed(.light, .gradient(Array(four.prefix(2)), rotation: 90)), to: view)
-        w = try wallpaper(view, "w")
-        XCTAssertNil(w.backgroundColor)
-        XCTAssertEqual(w.linear?.startPoint, LoomWallpaperLayout.points(size: CGSize(width: 200, height: 100), rotation: 90).0)
+        let linear = try renderedGradient(view, "w")
+        XCTAssertTrue(paper().compactMap(\.backgroundColor).isEmpty)
+        XCTAssertEqual(linear.startPoint, CGPoint(x: 0.25, y: 0.5))
+        XCTAssertEqual(linear.endPoint, CGPoint(x: 0.75, y: 0.5))
         apply(themed(.light, .gradient(four, rotation: 0), phase: 3), to: view)
-        w = try wallpaper(view, "w")
-        XCTAssertNil(w.linear)
-        XCTAssertEqual(w.phase, 3)
-        XCTAssertTrue((w.contents as AnyObject?) === LoomWallpaperGradient.still(size: LoomWallpaperGradient.imageSize(CGSize(width: 200, height: 100)), colors: four.map(LoomWallpaperGradient.rgb), phase: 3))
+        XCTAssertFalse(paper().contains { $0 is CAGradientLayer })
+        XCTAssertEqual(try phase(view, "w"), 3)
+        func picture(_ view: LoomView) throws -> Data { try XCTUnwrap((XCTUnwrap(paintLayers(view, "w").compactMap(\.contents).first) as! CGImage).dataProvider?.data) as Data }
+        let explicit = try makeView("VStack { Wallpaper(colors: [\"#7FA381\", \"#FFF5C5\", \"#336F55\", \"#FBE37D\"], phase: 3).frame(width: 200, height: 100).id(\"w\") }")
+        XCTAssertEqual(try picture(view), try picture(explicit))
     }
 
     func testThemeWallpaperPatternAndImageModes() throws {

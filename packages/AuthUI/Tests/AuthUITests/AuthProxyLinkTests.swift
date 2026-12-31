@@ -1,7 +1,7 @@
 import XCTest
 import InputDataUI
 import Foundation
-import LoomCore
+import LoomApp
 import PlatformServices
 import TelegramCore
 @testable import AuthUI

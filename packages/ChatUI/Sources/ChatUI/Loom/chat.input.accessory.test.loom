@@ -14,6 +14,19 @@ test "A link preview's menu offers position, size and removal" {
     expectEvent("partPick", args: ["", "link.large"], count: 1)
 }
 
+test "Reply header and body use their registered emoji frames" {
+    set(acc: ["content": ["header": [["text": "x", "emoji": "head", "color": "#00000000"]],
+        "message": [["text": "y", "emoji": "body", "color": "accent"]]],
+        "emojiFrames": ["head": ["key": "first"], "body": ["key": "second", "ink": "#aa33ccff"]]])
+    expect(accessoryPreviewContent(acc, 100, false).header[0].emoji == "frames:first:loop:rate=30:tint")
+    expect(accessoryPreviewContent(acc, 100, false).header[0].color == "text")
+    expect(accessoryPreviewContent(acc, 100, false).message[0].emoji == "frames:second:loop:rate=30:tint")
+    expect(accessoryPreviewContent(acc, 100, false).message[0].color == "#aa33ccff")
+    expect(accessoryPreviewContent(acc, 100, true).header[0].emoji == "frames:first:still:rate=30:tint")
+    expect(accessoryPreviewContent([...acc, "liteEmoji": true], 100, false).message[0].emoji == "frames:second:still:rate=30:tint")
+    expect(accessoryEmojiSpan(acc.content.header[0], [:], false) == acc.content.header[0])
+}
+
 test "A link preview without a size choice offers only position and removal" {
     scenario("linkPlain")
     menu("panel")
@@ -121,4 +134,12 @@ test "The preview stripe keeps the quote palette and dash phase" {
     expect(accessoryStripe(["main": "accent", "second": "text", "secondaryAlpha": 0.2]).offset == -4)
     expect(accessoryStripe([...acc.content, "secondaryAlpha": 0.2]).offset == -2)
     expect(accessoryStripe([...acc.content, "secondaryAlpha": 0.2]).second == "accent")
+}
+
+test "the progress indicator of a composer accessory says Discard and dismisses on tap" {
+    set(acc: ["width": 320, "height": 42, "canDismiss": false, "hasTap": false, "content": "", "thumb": "", "thumbX": 0, "thumbY": 0, "progress": "loading"])
+    expect(element("progress").exists)
+    expect(accessoryProgressDismissName() == "Discard")
+    tap("progress")
+    expectEvent("partDismiss", args: [""], count: 1)
 }

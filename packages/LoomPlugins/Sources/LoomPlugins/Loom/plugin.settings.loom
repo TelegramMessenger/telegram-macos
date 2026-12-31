@@ -20,7 +20,7 @@ state updatable = false
 
 component PluginEmptyState() {
     VStack(spacing: 0, alignment: .center) {
-        Media("lottie:duck_empty").frame(width: 120, height: 120).accessibility(role: "none")
+        Media("frames:app.duck_empty:loop").frame(width: 120, height: 120).accessibility(role: "none")
         Label(text: l10n("Plugins.EmptyTitle"), role: .heading).textAlign(.center).padding(top: 16).fillWidth()
         Label(text: l10n("Plugins.EmptyDescription"), role: .primary, tone: .muted).textAlign(.center).padding(top: 6).frame(maxWidth: 340)
     }.padding(h: 40, top: 30, bottom: 24).frame(minHeight: 250).fillWidth().id("empty")
@@ -80,13 +80,11 @@ component PluginCard(plugin) {
                 PluginTitleLines(plugin: plugin).grow(1)
                 HStack(spacing: 12, alignment: .center) {
                     Switch(on: plugin.enabled).onChange { emit("enable", plugin.id) }.onTap { emit("enable", plugin.id) }.id("enable:\(plugin.id)").accessibility(l10n("Plugins.Enabled"))
-                    ZStack {
-                        if copying {
-                            RowSpinner(size: 18)
-                        } else {
-                            MoreActionsButton(press: 0.8)
-                        }
-                    }.frame(width: 20, height: 20).busy(copying).accessibility(l10n("VoiceOver.Common.More")).tapOnPress().onTap { emit("more", plugin.id) }.id("more:\(plugin.id)")
+                    if copying {
+                        ZStack { RowSpinner(size: 18) }.frame(width: 20, height: 20).busy(true).accessibility(l10n("VoiceOver.Common.More")).id("more:\(plugin.id)")
+                    } else {
+                        MoreActionsButton(press: 0.8).accessibility(l10n("VoiceOver.Common.More")).tapOnPress().onTap { emit("more", plugin.id) }.id("more:\(plugin.id)")
+                    }
                 }
             }.fillWidth()
             if plugin.notice != "" && plugin.enabled { Label(text: plugin.notice, role: .callout, tone: .secondary).fillWidth() }

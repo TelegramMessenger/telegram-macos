@@ -22,7 +22,6 @@ let deps: [(String, String)] = [
     ("OnDeviceSpeech", "../OnDeviceSpeech"),
     ("PlatformServices", "../PlatformServices"),
     ("ChatModeTypes", "../ChatModeTypes"),
-    ("FeatureNavigation", "../FeatureNavigation"),
     ("InputDataUI", "../InputDataUI"),
     ("LottiePlayer", "../LottiePlayer"),
 ]
@@ -37,7 +36,7 @@ let package = Package(
     targets: [
         .target(
             name: "MediaRecorder",
-            dependencies: ["VideoMessageRules", "VoiceRecording", .product(name: "LoomCore", package: "Loom")] + opus + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
+            dependencies: ["VideoMessageRules", "VoiceRecording", .product(name: "LoomApp", package: "Loom")] + opus + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             swiftSettings: nativeOpus ? [.define("MEDIA_RECORDER_OPUS_PACKETS")] : nil),
         .target(name: "VideoMessageRules"),
         .testTarget(name: "VideoMessageRulesTests", dependencies: ["VideoMessageRules"]),

@@ -17,60 +17,47 @@ extension ChatController {
         let mode = self.mode
         let customChatContents = chatInteraction.mode.customChatContents
         chatInteraction.deleteMessages = { [weak self] messageIds, morphRegion in
-            if let strongSelf = self, strongSelf.chatInteraction.peer != nil {
-                let analyticsOrigin = messageIds.reduce(strongSelf.chatInteraction.captureAnalyticsContext()) { $0.restricting(peerId: $1.peerId) }
-                let analyticsPresentation = analyticsOrigin.beginPresentation()
-                defer { analyticsPresentation.end() }
-
-                
-                if let customChatContents {
-                    LoomAppUI.ask(L.chat.confirmDeleteMessages1(messageIds.count), title: L.chat.confirmActionUndonable, ok: L.confirm.delete, destructive: true, for: context.window) { [weak strongSelf] answer in
-                        guard answer.ok, let strongSelf else { return }
-                        if let editState = strongSelf.chatInteraction.presentation.interfaceState.editState, messageIds.contains(editState.message.id) {
-                            strongSelf.chatInteraction.cancelEditing(true)
-                        }
-                        customChatContents.deleteMessages(ids: messageIds)
-                        strongSelf.chatInteraction.update({$0.withoutSelectionState()})
-                    }
-                    return
+            guard let self, self.chatInteraction.peer != nil else { return }
+            let interaction = self.chatInteraction
+            let (analyticsOrigin, analyticsPresentation) = messageIds.reduce(interaction.captureAnalyticsContext()) { $0.restricting(peerId: $1.peerId) }.presenting()
+            defer { analyticsPresentation.end() }
+            func finish(_ perform: () -> Void) {
+                if let editState = interaction.presentation.interfaceState.editState, messageIds.contains(editState.message.id) {
+                    interaction.cancelEditing(true)
                 }
-                
-                strongSelf.run(.messagesToDelete, analyticsOrigin.preservingPresentation(context.engine.chatMessages(messageIds) |> deliverOnMainQueue).start(next: { [weak strongSelf] messages in
-                    if let strongSelf = strongSelf, let peer = strongSelf.chatInteraction.peer {
-                        let deliveredOrigin = messages.contains(where: { $0.containsSecretMedia }) ? Analytics.shared.unresolvedContext() : messages.reduce(analyticsOrigin) { $0.restricting(peerId: $1.id.peerId) }
-                        if deliveredOrigin.isExcluded {
-                            analyticsOrigin.scope?.exclude()
-                        }
-                        let deliveredPresentation = deliveredOrigin.beginPresentation()
-                        defer { deliveredPresentation.end() }
-                        if messages.isEmpty {
-                            strongSelf.chatInteraction.update({$0.withoutSelectionState()})
-                            return
-                        }
-                        
-                        if messages.allSatisfy({ canDeleteMessage($0, account: context.account, chatLocation: strongSelf.chatLocation, mode: mode) }) {
-                            let deletion = MessageDeletion(messages, context: context)
-                            if !deletion.members.isEmpty {
-                                _ = GroupMessageSelection.present(messages.map(EngineMessage.init), context: context, for: context.window, analyticsContext: deliveredOrigin, source: morphRegion.map { .region($0) } ?? .automatic) { [weak strongSelf] in
-                                    strongSelf?.chatInteraction.update({ $0.withoutSelectionState() })
-                                }
-                            } else {
-                                confirmMessageDeletion(deletion.question(count: messages.count, in: peer), scope: .baseline, for: context.window, type: deletion.type) { [weak strongSelf] type in
-                                    guard let strongSelf else { return }
-                                    if let editingState = strongSelf.chatInteraction.presentation.interfaceState.editState {
-                                        if messageIds.contains(editingState.message.id) {
-                                            strongSelf.chatInteraction.cancelEditing(true)
-                                        }
-                                    }
-                                    Analytics.shared.send(AnalyticsEvents.chatMessageDelete(count: AnalyticsValues.Count(bucketing: messageIds.count), forEveryone: type == .forEveryone))
-                                    _ = context.engine.messages.deleteMessagesInteractively(messageIds: messageIds, type: type).start()
-                                    strongSelf.chatInteraction.update({$0.withoutSelectionState()})
-                                }
-                            }
+                perform()
+                interaction.update { $0.withoutSelectionState() }
+            }
+            if let customChatContents {
+                LoomAppUI.ask(L.chat.confirmDeleteMessages1(messageIds.count), title: L.chat.confirmActionUndonable, ok: L.confirm.delete, destructive: true, for: context.window) { [weak self] answer in
+                    guard answer.ok, self != nil else { return }
+                    finish { customChatContents.deleteMessages(ids: messageIds) }
+                }
+                return
+            }
+            run(.messagesToDelete, analyticsOrigin.preservingPresentation(context.engine.chatMessages(messageIds) |> deliverOnMainQueue).start(next: { [weak self] messages in
+                guard let self, let peer = interaction.peer else { return }
+                let origin = messages.contains(where: { $0.containsSecretMedia }) ? Analytics.shared.unresolvedContext() : messages.reduce(analyticsOrigin) { $0.restricting(peerId: $1.id.peerId) }
+                if origin.isExcluded { analyticsOrigin.scope?.exclude() }
+                let presentation = origin.beginPresentation()
+                defer { presentation.end() }
+                if messages.isEmpty { interaction.update { $0.withoutSelectionState() }; return }
+                guard messages.allSatisfy({ canDeleteMessage($0, account: context.account, chatLocation: self.chatLocation, mode: mode) }) else { return }
+                let deletion = MessageDeletion(messages, context: context)
+                if !deletion.members.isEmpty {
+                    _ = GroupMessageSelection.present(messages.map(EngineMessage.init), members: deletion.members, context: context, for: context.window, analyticsContext: origin, source: morphRegion.map { .region($0) } ?? .automatic) { [weak self] in
+                        self?.chatInteraction.update { $0.withoutSelectionState() }
+                    }
+                } else {
+                    confirmMessageDeletion(deletion.question(count: messages.count, in: peer), scope: .baseline, for: context.window, type: deletion.type) { [weak self] type in
+                        guard self != nil else { return }
+                        finish {
+                            Analytics.shared.send(AnalyticsEvents.chatMessageDelete(count: AnalyticsValues.Count(bucketing: messageIds.count), forEveryone: type == .forEveryone))
+                            _ = context.engine.messages.deleteMessagesInteractively(messageIds: messageIds, type: type).start()
                         }
                     }
-                }))
-            }
+                }
+            }))
         }
     }
 }

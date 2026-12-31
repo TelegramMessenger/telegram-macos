@@ -6,7 +6,7 @@ import tempfile
 from pathlib import Path
 
 crate = Path(__file__).resolve().parent
-source = crate.parents[1] / "packages/InstantPageUI/Sources/InstantPageDocument/InstantPageSource.swift"
+REFERENCE = "a7a91febcca5"
 
 models = r"""
 import Foundation
@@ -122,16 +122,16 @@ func rich(_ seed:Int)->RichText {
     case 3:part=wrap(.linked(.email,t))
     case 4:part=wrap(.linked(.tonAddress,t))
     case 5:part=wrap(.linked(.bankCard,t))
-    case 6:part=wrap(.anchored(s,t,seed%2==0))
-    case 7:part=wrap(.atom(.customEmoji(7,"🙂")))
+    case 6:part=RichText(meaning:.anchored(s,seed%2==0 ? .empty:t,seed%2==0),plainText:seed%2==0 ? "":s)
+    case 7:part=RichText(meaning:.atom(.customEmoji(7,"🙂")),plainText:"🙂")
     case 8:part=wrap(.atom(.formula(s)))
     case 9:part=wrap(.atom(.button(Button(text:t))))
-    case 10:part=wrap(.atom(.image("1:1",0)))
+    case 10:part=RichText(meaning:.atom(.image("1:1",0)),plainText:"")
     case 11:part=wrap(.linked(.detectedURL,t))
     default:part=wrap(.styled(.superscript,t))
     }
-    let styled=wrap(.styled(styles[(seed/143)%9],part))
-    return wrap(.parts([styled,styled,t]))
+    let styled=RichText(meaning:.styled(styles[(seed/143)%9],part),plainText:part.plainText)
+    return .concat([styled,styled,t])
 }
 func make(_ seed:Int)->InstantPageBlock {
     let n=seed/32, flag=n&1==1, alt=n&2==2, t=rich(n), u=rich(n/7+31)
@@ -174,7 +174,7 @@ func make(_ seed:Int)->InstantPageBlock {
     }
 }
 func page(_ seed:Int,_ blocks:[InstantPageBlock])->InstantPage {
-    LockdownMode.blocksWebPages=seed&4==4
+    LockdownMode.blocksWebPages=seed&128==128
     let file=TelegramMediaFile(fileId:seed&32==0 ? "2:2":"-1:2",dimensions:seed&8==8 ? dims:nil,isMusic:seed&16==16,musicText:("song","artist"))
     return InstantPage(blocks:blocks,media:["2:2":.file(file)])
 }
@@ -186,7 +186,7 @@ func answer(_ seed:Int)->String{
     var d=s.document(scale:2,ring:"",colors:.null,fonts:.null)
     for k in ["colors","fonts","ring","scale","pageUrl","isComplete","rtl"]{d.removeValue(forKey:k)}
     d["misnamed"] = .list(s.misnamedLinks.sorted().map(Value.string))
-    d["tables"] = .list(s.tables.keys.sorted().map(Value.string))
+    d["tables"] = .record(s.tables.mapValues { .list($0.rows.flatMap(\.cells).map { $0.text.map { InstantPageRuns($0,media:s.media).value } ?? .list([]) }) })
     d["embeds"] = .list(s.embeds.keys.sorted().map(Value.string))
     d["drawn"] = .record(s.drawn.mapValues{.string($0.role.rawValue)})
     d["audio"] = .record(s.audio.mapValues{.int($0.index)})
@@ -217,9 +217,13 @@ if CommandLine.arguments.last=="bench" {
 
 
 def swift_source():
-    helpers = source.parents[3] / "InstantPageRendering/Sources/InstantPageCore/Article/InstantPageRichTextHelpers.swift"
-    embed = source.with_name("InstantPageHostedEmbed.swift")
-    body = "\n".join(path.read_text() for path in (helpers, embed, source))
+    paths = (
+        "InstantPageRendering/Sources/InstantPageCore/Article/InstantPageRichTextHelpers.swift",
+        "InstantPageUI/Sources/InstantPageDocument/InstantPageHostedEmbed.swift",
+        "InstantPageUI/Sources/InstantPageDocument/InstantPageSource.swift",
+    )
+    show = lambda path: subprocess.check_output(["git", "show", f"{REFERENCE}:packages/{path}"], cwd=crate, encoding="utf-8")
+    body = "\n".join(map(show, paths))
     body = "\n".join(line for line in body.splitlines() if not line.startswith("import "))
     return models + body.replace("package ", "").replace("public func ", "func ") + driver
 
@@ -271,7 +275,7 @@ if __name__ == "__main__":
         swift, rust = build(Path(directory))
         if args.bench:
             for exe in (swift, rust):
-                print(exe.name, "blocks, total rows, median us", flush=True)
+                print(exe.name, "blocks, total, median us", flush=True)
                 subprocess.run([exe, "bench"], check=True)
         else:
             compare(swift, rust, args.count, args.record)

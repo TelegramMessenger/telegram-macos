@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 
 extension ChatPresentationDocument {
     init(_ id: String) {

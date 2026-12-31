@@ -4,6 +4,7 @@ import Foundation
 import SwiftSignalKit
 import TelegramCore
 import TelegramHelpers
+import TelegramUtils
 import LocalAnimationsCore
 
 public enum RemoteAnimationsUploader {
@@ -305,12 +306,8 @@ private final class RemoteAnimationsUploadJob {
 
     private func resolveChannel() -> TelegramChannel? {
         let resolved = self.wait(self.engine.peers.resolvePeerByName(name: self.username, referrer: nil, ageLimit: 0)
-        |> mapToSignal { result -> Signal<EnginePeer?, NoError> in
-            if case let .result(peer) = result {
-                return .single(peer)
-            }
-            return .complete()
-        }, timeout: 60)
+        |> filter { $0 != .progress }
+        |> map { $0.result }, timeout: 60)
         guard let peer = resolved.flatMap({ $0 }), case let .channel(channel) = peer, case .broadcast = channel.info else {
             self.write("@\(self.username) is not a channel this account can see")
             return nil

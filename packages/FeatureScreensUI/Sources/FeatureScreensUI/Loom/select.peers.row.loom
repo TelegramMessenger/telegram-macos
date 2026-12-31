@@ -164,7 +164,7 @@ component BotRequestEmpty(item) {
     let reqText = requirementText(item.requirements)
     let buttonTitle = botRequestButtonTitle(item.requirements?.kind)
     VStack(spacing: 0, alignment: .center) {
-        Media("lottie:duck_empty").frame(width: 120, height: 120).accessibility(role: "none").id("botRequestEmptyAnimation")
+        Media("frames:app.duck_empty:loop").frame(width: 120, height: 120).accessibility(role: "none").id("botRequestEmptyAnimation")
         let title = l10n("ChoosePeer.Requirements.Title")
         VStack(spacing: 0, alignment: .center) {
             Label(title, role: .title).textAlign(.center)

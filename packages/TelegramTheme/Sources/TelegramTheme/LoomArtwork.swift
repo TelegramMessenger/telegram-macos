@@ -1,7 +1,8 @@
 import Foundation
-import LoomCore
+import LoomApp; import LoomCore
 import LoomUI
 import PlatformServices
+import SwiftSignalKit
 
 public enum LoomArtwork {
     private struct Prepared {
@@ -64,16 +65,33 @@ public enum LoomArtwork {
     private static let documents = PlatformCache<NSString, DocumentBox>()
     private final class DocumentBox {
         let document: Document
+        let idle = Atomic<[LoomContextInk]>(value: [])
         init(_ document: Document) { self.document = document }
     }
 
-    public static func document(_ id: String, bundle: Bundle) -> Document? {
+    public static func document(_ id: String, bundle: Bundle) -> Document? { box(id, bundle: bundle)?.document }
+
+    private static func box(_ id: String, bundle: Bundle) -> DocumentBox? {
         let key = (bundle.bundlePath + "/" + id) as NSString
-        if let cached = documents.object(forKey: key) { return cached.document }
+        if let cached = documents.object(forKey: key) { return cached }
         guard let url = bundle.url(forResource: id, withExtension: "loomb", subdirectory: "Loom"),
               let data = try? Data(contentsOf: url), let document = try? Document(data: data, limits: .bundled) else { return nil }
-        documents.setObject(DocumentBox(document), forKey: key)
-        return document
+        let box = DocumentBox(document)
+        documents.setObject(box, forKey: key)
+        return box
+    }
+
+    public static func drawing(_ id: String, bundle: Bundle, state: [String: Value], size: CGSize, images: [String: LoomPixelImage] = [:], scale: CGFloat, space: LoomColorSpace, over previous: LoomPixelImage? = nil, clearing: [String: Value] = [:]) -> LoomPixelImage? {
+        guard let box = box(id, bundle: bundle) else { return nil }
+        var known: LoomContextInk?
+        _ = box.idle.modify { known = $0.last; return Array($0.dropLast()) }
+        let ink = known ?? LoomContextInk(document: box.document, trust: .app)
+        ink.prepare(state: state, size: size, theme: .light, images: images)
+        defer {
+            if !images.isEmpty { ink.prepare(state: clearing, size: size, theme: .light) }
+            _ = box.idle.modify { Array($0.prefix(1)) + [ink] }
+        }
+        return ink.renderedImage(scale: scale, colorSpace: space, over: previous)
     }
 
     public static func image(of host: LoomLayerHost, space: LoomColorSpace) -> LoomPixelImage? {

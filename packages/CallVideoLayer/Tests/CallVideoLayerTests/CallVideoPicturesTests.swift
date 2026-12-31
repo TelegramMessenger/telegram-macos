@@ -1,6 +1,6 @@
 import XCTest
 import SwiftSignalKit
-import LoomCore
+import LoomApp
 import CallParts
 import CallVideoCore
 @testable import CallVideoLayer

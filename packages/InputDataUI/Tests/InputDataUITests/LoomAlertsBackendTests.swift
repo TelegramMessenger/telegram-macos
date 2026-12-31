@@ -74,6 +74,18 @@ final class LoomAlertsBackendTests: XCTestCase {
             close(); RunLoop.current.run(until: Date(timeIntervalSinceNow: 1))
         }
         XCTAssertEqual(reader.spoken, ["Link copied", "Chat. Link copied. Undo"])
+        let closing = UITestBootstrap.window(420, 420)
+        var cancels = 0
+        weak var notice: LoomDocumentModal?
+        try autoreleasepool {
+            let close = try XCTUnwrap(LoomAlertsBackend.presentProgress(closing, cancellable: true, cancelOnDismiss: true) { cancels += 1 })
+            notice = LoomDocumentModal.presented.last
+            XCTAssertNotNil(notice)
+            closing.close(); RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.5))
+            close(); RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.5))
+        }
+        XCTAssertNil(notice)
+        XCTAssertEqual(cancels, 1)
         defer { LoomSkinHost.official = false; LoomModals.closeAll(in: window) }
         (LoomSkinHost.official, _, _) = (true, LoomModals.darkStages.add(window), LoomAlertsBackend.presentToast(ToastRequest(text: "Copied to Clipboard"), for: window))
         LoomAppUI.ask("Delete this story?", for: window)

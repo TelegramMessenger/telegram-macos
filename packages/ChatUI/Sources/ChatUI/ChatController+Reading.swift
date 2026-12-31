@@ -61,6 +61,7 @@ extension ChatController {
         let location = chatLocation
         guard let view = uiState.header.peer, historyView?.locationInput.chatLocation == location else { return }
         readMark.visible = newest ?? readMark.visible
+        guard !genericView.history.liveScrolling else { return }
         let keepsReadState = chatHistoryKeepsReadState(peer: view.peers[location.peerId], chatLocation: location)
         guard let index = readMark.next(canRead: interactiveReadEnabled && !chatHasCoveringModal(context), keepsReadState: keepsReadState) else { return }
         context.applyMaxReadIndex(for: location, contextHolder: chatLocationContextHolder, messageIndex: index)
@@ -89,28 +90,20 @@ extension ChatController {
     }
 
     func updateInteractiveReading() {
-        guard historyView?.locationInput.chatLocation == chatLocation,
+        guard !genericView.history.liveScrolling, historyView?.locationInput.chatLocation == chatLocation,
               let key = ChatReadingHelpers.interactiveReadingKey(mode: mode, location: chatLocation),
-              self.canInteractiveRead() else {
-            self.stopInteractiveReading()
-            return
-        }
+              canInteractiveRead() else { return stopInteractiveReading() }
         guard installedInteractiveReadingKey != key else { return }
         self.installedInteractiveReadingKey = key
         self.run(.reading, context.engine.messages.installInteractiveReadMessagesAction(peerId: key.peerId, threadId: key.threadId))
-        guard key.threadId == nil else {
-            self.cancel(.readingReactions)
-            return
-        }
+        guard key.threadId == nil else { return cancel(.readingReactions) }
 
         let visibleMessageRange = self.visibleMessageRange
-        self.run(.readingReactions, context.engine.messages.installInteractiveReadReactionsAction(peerId: key.peerId, getVisibleRange: {
-            return visibleMessageRange.with { $0 }
-        }, didReadReactionsInMessages: { [weak self] idsAndReactions in
-            Queue.mainQueue().after(0.1, {
-                self?.playUnseenReactions(Set(idsAndReactions.keys))
-            })
-        }))
+        run(.readingReactions, context.engine.messages.installInteractiveReadReactionsAction(
+            peerId: key.peerId, getVisibleRange: { visibleMessageRange.with { $0 } },
+            didReadReactionsInMessages: { [weak self] updates in
+                Queue.mainQueue().after(0.1) { self?.playUnseenReactions(Set(updates.keys)) }
+            }))
     }
 
     func dissolveRemovedRows(_ indices: [Int], keeping view: ChatHistoryView) {
@@ -142,17 +135,12 @@ extension ChatController {
         }
     }
 
-    func updateVisibleRange(_ range: NSRange) -> Void {
-        var lowerBound: EngineMessage.Index?
-        var upperBound: EngineMessage.Index?
-        for i in range.lowerBound ..< range.upperBound {
-            let item = genericView.history.item(at: i) as? ChatHistoryMessageRow
-            if let message = item?.firstMessage {
-                upperBound = EngineMessage.Index(message)
-                lowerBound = lowerBound ?? upperBound
-            }
-        }
-        _ = self.visibleMessageRange.swap(upperBound.map { VisibleMessageRange(lowerBound: $0, upperBound: lowerBound) })
+    func updateVisibleRange(_ range: NSRange) {
+        let history = genericView.history
+        guard !history.liveScrolling else { return }
+        let messages = history.list[range.lowerBound ..< range.upperBound].lazy.compactMap { ($0 as? ChatHistoryMessageRow)?.firstMessage }
+        let indices = messages.map { EngineMessage.Index($0) }
+        _ = visibleMessageRange.swap(indices.last.map { VisibleMessageRange(lowerBound: $0, upperBound: indices.first) })
     }
 
     func visibleMessageIdsForReading(_ messageIds: Set<EngineMessage.Id>) -> Set<EngineMessage.Id> {

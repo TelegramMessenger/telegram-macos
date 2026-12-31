@@ -73,7 +73,6 @@ package final class StoryRevealModel {
     package private(set) var spring: StoryRevealSpring?
     package private(set) var glide: StoryRevealGlide?
     private(set) var axis: Axis = .undecided
-    private(set) var gestureDrivesHeader: Bool = false
     package private(set) var isAnimating: Bool = false
     private(set) var isTracking: Bool = false
     private(set) var isSettledRevealed: Bool
@@ -104,7 +103,6 @@ package final class StoryRevealModel {
         isAnimating = (flags & 4) != 0
         isTracking = (flags & 8) != 0
         isSettledRevealed = (flags & 16) != 0
-        gestureDrivesHeader = (flags & 32) != 0
         let axisBits = (flags >> 6) & 3
         axis = axisBits == 1 ? .vertical : (axisBits == 2 ? .horizontal : .undecided)
         if op != 7 {

@@ -7,7 +7,7 @@ import Foundation; import InputTextView
 import MediaRecorder
 import ChatModeTypes
 import TelegramUtils
-import LoomCore; import LoomUI
+import LoomApp; import LoomUI
 
 extension ChatController {
     func applyPresentation(_ value: ChatPresentationInterfaceState, previous oldValue: ChatPresentationInterfaceState, animated: Bool) {
@@ -31,16 +31,17 @@ extension ChatController {
             }
         }
 
-        if value.interfaceState.editState?.message.id != oldValue.interfaceState.editState?.message.id {
+        let changesEdit = value.editSessionId != oldValue.editSessionId
+        if changesEdit {
             applyEditMessageChange(value.interfaceState.editState?.message.id)
         }
 
-        let selection = ChatScreenLoomLayout.presentation("selectionPresentation", [
+        let selection = genericView.screenLayout?.request("selectionPresentation", [.record([
             "selecting": .bool(value.selectionState != nil), "wasSelecting": .bool(oldValue.selectionState != nil),
             "selectionChanged": .bool(value.selectionState != oldValue.selectionState),
             "tagChanged": .bool(value.searchMode.tag != oldValue.searchMode.tag), "showAll": .bool(value.searchMode.showAll),
             "wasShowingAll": .bool(oldValue.searchMode.showAll)
-        ])
+        ])])
         if selection?["presenceChanged"]?.isTruthy == true {
             genericView.loomHistoryList.selectionPresenceChanged()
             if chatInteraction.assistantLayout { relayoutForSelectionColumn(animated: animated) }
@@ -59,7 +60,7 @@ extension ChatController {
 
         if value.inputQueryResult != oldValue.inputQueryResult || value.state != oldValue.state {
             genericView.inputContextHelper.context(with: value.inputQueryResult, for: genericView.view, relativeView: genericView.inputView.textFieldContainer, animated: true,
-                                                   anchor: { [weak input = genericView.inputView] in input?.popupAnchor ?? .zero }, mount: { [weak self] in self?.genericView.screenHost.slots.mount(LoomSplitSlot($0), slot: .input) })
+                                                   anchor: { [weak input = genericView.inputView] in input?.popupAnchor ?? .zero }, mount: { [weak self] in self?.genericView.screenHost.slots.mount($0, slot: .input) })
         }
 
         if value.interfaceState.inputState != oldValue.interfaceState.inputState, appliedInitialHistory {
@@ -86,8 +87,16 @@ extension ChatController {
             genericView.bubblesView.setMenuMode(menu == "done" ? .done : .menu)
         }
 
-        if value.effectiveInput != oldValue.effectiveInput || value.botMenu != oldValue.botMenu {
-            applyInputQueries(value, previous: oldValue, animated: animated)
+        let changesTarget = changesEdit || value.chatLocation != oldValue.chatLocation || value.chatMode != oldValue.chatMode
+        if changesTarget {
+            cancel(.linkPreview)
+            urlPreviewQueryState?.1.dispose()
+            urlPreviewQueryState = nil
+        }
+        if changesTarget || value.effectiveInput != oldValue.effectiveInput || value.botMenu != oldValue.botMenu ||
+            value.interfaceState.effectiveComposeDisableUrlPreview != oldValue.interfaceState.effectiveComposeDisableUrlPreview ||
+            value.interfaceState.editState?.addedMedia != oldValue.interfaceState.editState?.addedMedia {
+            applyInputQueries(value, animated: animated)
         }
 
         if appliedInitialHistory, value.pinnedMessageId != oldValue.pinnedMessageId || value.translateState != oldValue.translateState {
@@ -163,7 +172,6 @@ extension ChatController {
     }
 
     private func applyEditMessageChange(_ messageId: EngineMessage.Id?) {
-        editingSessionId += 1
         cancel(.editedPhoto)
         cancel(.editedMedia)
         chatInteraction.editDisposable.set(nil)
@@ -217,25 +225,15 @@ extension ChatController {
 
     private func bindMainQueryState<Key, Result>(_ storage: ReferenceWritableKeyPath<ChatController, (Key, Disposable)?>, key: Key, signal: Signal<Result, NoError>, apply: @escaping (ChatController, Result) -> Void) {
         self[keyPath: storage]?.1.dispose()
-        var inScope = true
-        var inScopeResult: Result?
-        let disposable = (signal |> deliverOnMainQueue).start(next: { [weak self] result in
-            guard let self else { return }
-            if Thread.isMainThread && inScope {
-                inScope = false
-                inScopeResult = result
-            } else {
-                apply(self, result)
-            }
-        })
+        let disposable = MetaDisposable()
         self[keyPath: storage] = (key, disposable)
-        inScope = false
-        if let inScopeResult {
-            apply(self, inScopeResult)
-        }
+        disposable.set((signal |> deliverOnMainQueue).start(next: { [weak self, weak disposable] result in
+            guard let self, let disposable, self[keyPath: storage]?.1 === disposable else { return }
+            apply(self, result)
+        }))
     }
 
-    private func applyInputQueries(_ value: ChatPresentationInterfaceState, previous oldValue: ChatPresentationInterfaceState, animated: Bool) {
+    private func applyInputQueries(_ value: ChatPresentationInterfaceState, animated: Bool) {
         let input = value.effectiveInput
         if let (stringRange, types, _) = textInputStateContextQueryRangeAndType(input, includeContext: false), types.contains(.swapEmoji),
            case let range = NSRange(string: input.inputText, range: stringRange), !input.isAnimatedEmoji(at: range) {
@@ -248,20 +246,13 @@ extension ChatController {
             cancel(.suggestions)
         }
 
-        guard let (updatedContextQueryState, updatedContextQuerySignal) = contextQueryResultStateForChatInterfacePresentationState(value, context: context, currentQuery: contextQueryState?.0) else { return }
-        bindMainQueryState(\.contextQueryState, key: updatedContextQueryState, signal: updatedContextQuerySignal) { controller, result in
-            controller.chatInteraction.update(animated: animated) { $0.updatedInputQueryResult(result) }
-        }
-
-        var disableEditingPreview: ((String) -> Void)?
-        if let editState = value.interfaceState.editState, oldValue.interfaceState.editState?.message.id != editState.message.id,
-           editState.inputState.inputText == ChatEditState(message: editState.message).inputState.inputText {
-            disableEditingPreview = { [weak self] url in
-                self?.chatInteraction.update { $0.updatedInterfaceState { $0.updatedEditState { $0?.withUpdatedDisableUrlPreview(url) } } }
+        if let (query, signal) = contextQueryResultStateForChatInterfacePresentationState(value, context: context, currentQuery: contextQueryState?.0) {
+            bindMainQueryState(\.contextQueryState, key: query, signal: signal) { controller, result in
+                controller.chatInteraction.update(animated: animated) { $0.updatedInputQueryResult(result) }
             }
         }
 
-        let updateUrl = urlPreviewStateForChatInterfacePresentationState(chatInteraction.presentation, context: context, currentQuery: urlPreviewQueryState?.0, disableEditingPreview: disableEditingPreview)
+        let updateUrl = urlPreviewStateForChatInterfacePresentationState(chatInteraction.presentation, context: context, currentQuery: urlPreviewQueryState?.0)
             |> delay(input.inputText.isEmpty ? 0.0 : 0.1, queue: .mainQueue())
             |> deliverOnMainQueue
         run(.linkPreview, updateUrl.start(next: { [weak self] result in
@@ -291,7 +282,7 @@ extension ChatController {
             case nil: return .null
             }
         }
-        return ChatScreenLoomLayout.presentation("chromePresentation", [
+        return genericView.screenLayout?.request("chromePresentation", [.record([
             "sidebar": sidebarKind(chatSidebarKind(value)), "oldSidebar": sidebarKind(chatSidebarKind(oldValue)),
             "createTopics": ((value.mainPeer as? TelegramChannel)?.hasPermission(.createTopics)).map(Value.bool) ?? .null,
             "oldCreateTopics": ((oldValue.mainPeer as? TelegramChannel)?.hasPermission(.createTopics)).map(Value.bool) ?? .null,
@@ -315,7 +306,7 @@ extension ChatController {
                 value.connectedBot != oldValue.connectedBot, value.adMessage != oldValue.adMessage,
                 value.removePaidMessageFeeData != oldValue.removePaidMessageFeeData, value.managedBotNeedsPhoto != oldValue.managedBotNeedsPhoto
             ].map(Value.bool))
-        ])
+        ])])
     }
 
     private func applyRecordingActivityChange(from oldState: ChatRecordingState?, to newState: ChatRecordingState?, threadId: Int64?) {

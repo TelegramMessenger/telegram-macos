@@ -122,6 +122,8 @@ extension SegmentsTests {
         XCTAssertTrue(try interaction(v).tracking)
         try mouse(v, .leftMouseDragged, e, CGPoint(x: slots[0].midX + 60, y: 20), window: window)
         XCTAssertEqual(try selectionFrame(v, e).minX, slots[0].minX + 60, accuracy: 0.5)
+        try mouse(v, .leftMouseDragged, e, CGPoint(x: (slots[1].midX + slots[2].midX) / 2, y: 20), window: window)
+        XCTAssertEqual(try selectionFrame(v, e), CGRect(x: 150, y: 3, width: 98, height: 34))
         try mouse(v, .leftMouseDragged, e, CGPoint(x: slots[2].midX + 10, y: 20), window: window)
         try mouse(v, .leftMouseUp, e, CGPoint(x: slots[2].midX + 10, y: 60), window: window)
         v.updateNow()
@@ -160,12 +162,16 @@ extension SegmentsTests {
         VStack { Segments(titles: ["Photos", "Videos", "Files", "Music", "Voice", "Links", "GIFs"], selected: picked).frame(width: 260).onChange { picked = newValue }.id("s") }
         """)
         let e = try XCTUnwrap(v.element(id: "s")), page = try XCTUnwrap(v.rustPage)
-        let l = try XCTUnwrap(page.segments(at: CGPoint(x: v.rect(of: e).midX, y: v.rect(of: e).midY)))
-        XCTAssertGreaterThan(l.maximumScrollOffset, 0)
-        XCTAssertTrue(l.scrollWheel(deltaX: -40, deltaY: 0, shift: false))
+        let limit = try interaction(v).limit
+        XCTAssertGreaterThan(limit, 0)
+        let point = CGPoint(x: v.rect(of: e).midX, y: v.rect(of: e).midY)
+        let horizontal = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: 0, wheel2: -40, wheel3: 0))
+        XCTAssertTrue(page.segmentsWheel(try XCTUnwrap(NSEvent(cgEvent: horizontal)), at: point).consumed)
         XCTAssertEqual(try interaction(v).offset, 40)
-        XCTAssertFalse(l.scrollWheel(deltaX: 0, deltaY: -10, shift: false))
-        XCTAssertTrue(l.scrollWheel(deltaX: 0, deltaY: -10, shift: true))
+        let vertical = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: -10, wheel2: 0, wheel3: 0))
+        XCTAssertFalse(page.segmentsWheel(try XCTUnwrap(NSEvent(cgEvent: vertical)), at: point).consumed)
+        vertical.flags = .maskShift
+        XCTAssertTrue(page.segmentsWheel(try XCTUnwrap(NSEvent(cgEvent: vertical)), at: point).consumed)
         XCTAssertEqual(try interaction(v).offset, 50)
         try mouse(v, .leftMouseDown, e, CGPoint(x: 100, y: 20), window: window)
         try mouse(v, .leftMouseDragged, e, CGPoint(x: 70, y: 20), window: window)
@@ -174,51 +180,33 @@ extension SegmentsTests {
         v.updateNow()
         XCTAssertEqual(v.value(of: "picked"), .int(0))
         v.setAndUpdate("picked", .int(6))
-        XCTAssertEqual(try interaction(v).offset, l.maximumScrollOffset)
+        XCTAssertEqual(try interaction(v).offset, limit)
     }
 
     func testLensLiftTravelAndDropFollowGlassSelectionLens() throws {
-        try XCTSkipIf(LoomLensRuntime.shared == nil, "no liquid glass lens on this system")
-        LoomSegmentsLens.enabled = { true }
         let (v, window) = try hosted(Self.three)
-        let e = try XCTUnwrap(v.element(id: "s")), l = try XCTUnwrap(v.attachmentLayer(for: e) as? SegmentsLayer)
-        var clock: CFTimeInterval = 100
-        var pending: [(TimeInterval, DispatchWorkItem)] = []
-        l.lens.now = { clock }
-        l.lens.schedule = { pending.append(($0, $1)) }
-        let layers = try XCTUnwrap(l.lens.layers)
-        XCTAssertEqual(layers.currentProgress, 0)
-        try mouse(v, .leftMouseDown, e, CGPoint(x: l.slotFrames[2].midX, y: 20), window: window)
-        XCTAssertTrue(l.lens.isLifted)
-        XCTAssertEqual(layers.currentProgress, 1)
-        XCTAssertEqual(layers.currentFrame?.midX ?? 0, l.slotFrames[0].midX, accuracy: 0.01)
-        XCTAssertEqual(pending.map { $0.0 }, [LoomSelectionLensPlan.travelDelay])
-        pending.removeFirst().1.perform()
-        XCTAssertEqual(layers.currentFrame?.midX ?? 0, l.slotFrames[2].midX, accuracy: 0.01)
-        clock += 0.1
-        try mouse(v, .leftMouseUp, e, CGPoint(x: l.slotFrames[2].midX, y: 20), window: window)
-        XCTAssertEqual(pending.count, 1)
-        XCTAssertEqual(pending[0].0, LoomSelectionLensPlan.minimumLift - 0.1, accuracy: 0.0001)
-        XCTAssertEqual(layers.currentProgress, 1)
-        pending.removeFirst().1.perform()
-        XCTAssertFalse(l.lens.isLifted)
-        XCTAssertEqual(layers.currentProgress, 0)
-        XCTAssertNotNil(layers.surface)
+        let e = try XCTUnwrap(v.element(id: "s")), slots = v.segmentFrames(id: "s")
+        XCTAssertFalse(try interaction(v).lifted)
+        let target = CGPoint(x: slots[2].midX, y: 20)
+        try mouse(v, .leftMouseDown, e, target, window: window)
+        XCTAssertTrue(try interaction(v).lifted)
+        XCTAssertEqual(try selectionFrame(v, e).midX, slots[0].midX, accuracy: 0.01)
+        try mouse(v, .leftMouseUp, e, target, window: window)
         v.updateNow()
         XCTAssertEqual(v.value(of: "picked"), .int(2))
-        l.reset()
-        XCTAssertNil(layers.surface)
-        XCTAssertFalse(l.lens.hasPending)
+        XCTAssertEqual(try selection(v).index, 2)
+        XCTAssertFalse(try interaction(v).tracking)
     }
 
     func testSegmentsAreARadioGroupWithAnActionPerTitle() throws {
         let (v, _) = try hosted(Self.three)
-        let e = try XCTUnwrap(v.element(id: "s"))
-        XCTAssertEqual(v.accessibilityRole(for: e), .radioGroup)
-        XCTAssertEqual(v.accessibilityInfo(for: e, prefix: "").value, .text("Overview"))
-        let actions = v.segmentActions(for: e)
-        XCTAssertEqual(actions.map { $0.name }, ["Overview", "Members", "Messages"])
-        XCTAssertTrue(actions[1].handler())
+        let elements = v.accessibilityChildrenThroughScrollAreas().compactMap { $0 as? NSAccessibilityElement }
+        let group = try XCTUnwrap(elements.first { $0.accessibilityRole() == .radioGroup })
+        XCTAssertEqual(group.accessibilityValue() as? String, "Overview")
+        let buttons = (group.accessibilityChildren() ?? []).compactMap { $0 as? NSAccessibilityElement }
+        XCTAssertEqual(buttons.map { $0.accessibilityLabel() }, ["Overview", "Members", "Messages"])
+        XCTAssertEqual(buttons.filter { $0.isAccessibilitySelected() }.map { $0.accessibilityLabel() }, ["Overview"])
+        XCTAssertTrue(try XCTUnwrap(buttons.dropFirst().first).accessibilityPerformPress())
         v.updateNow()
         XCTAssertEqual(v.value(of: "picked"), .int(1))
     }

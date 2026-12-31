@@ -133,6 +133,14 @@ desktop_try_exec() {
         END { if (groups == 1 && keys == 1) print value }
     ' "$1" 2>/dev/null
 }
+desktop_managed() {
+    LC_ALL=C awk '
+        { sub(/\r$/, "") }
+        /^\[/ { desktop = ($0 == "[Desktop Entry]") }
+        desktop && $0 == "X-Telegram-Managed=true" { found++ }
+        END { exit !(found == 1) }
+    ' "$1" 2>/dev/null
+}
 desktop_name() {
     LC_ALL=C awk '
         { sub(/\r$/, "") }
@@ -267,11 +275,20 @@ case ${1-} in
         cr=$(printf '\r')
         updated=$(
             section=
+            found_managed=
             while IFS= read -r line || [ -n "$line" ]; do
                 key=${line%"$cr"}
                 ending=${line#"$key"}
-                case $key in '['*) section=$key ;; esac
+                case $key in
+                    '['*)
+                        if [ "$key" != '[Desktop Entry]' ] && [ "$section" = '[Desktop Entry]' ] && [ -z "$found_managed" ]; then
+                            printf '%s\n' 'X-Telegram-Managed=true'
+                            found_managed=yes
+                        fi
+                        section=$key ;;
+                esac
                 if [ "$section" = '[Desktop Entry]' ]; then
+                    [ "$key" = 'X-Telegram-Managed=true' ] && found_managed=yes
                     case $key in
                         Exec*=*|TryExec*=*|Icon*=*) name=$(printf '%s\n' "$key" | LC_ALL=C sed 's/[[:blank:]]*=.*//') ;;
                         *) name= ;;
@@ -284,6 +301,9 @@ case ${1-} in
                 fi
                 printf '%s%s\n' "$key" "$ending"
             done < "$entry"
+            if [ "$section" = '[Desktop Entry]' ] && [ -z "$found_managed" ]; then
+                printf '%s\n' 'X-Telegram-Managed=true'
+            fi
         )
         if ! : >> "$entry"; then exit 1; fi
         move_autostart
@@ -293,17 +313,32 @@ case ${1-} in
 esac
 if [ -e "$entry" ] || [ -L "$entry" ]; then
     existing_try=$(desktop_try_exec "$entry")
-    existing_name=$(desktop_name "$entry")
-    if [ "$existing_try" != "$icon/Telegram" ]; then
+    if [ "$existing_try" != "$icon/Telegram" ] && ! desktop_managed "$entry"; then
+        existing_name=$(desktop_name "$entry")
         case "$existing_name:$existing_try" in
-            Telegram:*|:*/Telegram) ;;
-            *) exit 0 ;;
+            Telegram:/*/Telegram)
+                if [ -e "$existing_try" ]; then
+                    echo "Kept the existing Telegram desktop entry at $entry" >&2
+                    exit 0
+                fi
+                old_folder=${existing_try%/*}
+                if [ -e "$old_folder" ] || [ -L "$old_folder" ]; then
+                    if [ ! -f "$old_folder/add-to-menu" ] || [ ! -f "$old_folder/uninstall" ]; then
+                        echo "Kept the existing Telegram desktop entry at $entry" >&2
+                        exit 0
+                    fi
+                fi
+                ;;
+            *)
+                echo "Kept the existing desktop entry at $entry" >&2
+                exit 0
+                ;;
         esac
     fi
 fi
 template=$(grep -v -e '^Exec=' -e '^TryExec=' -e '^Icon=' "$here/@ENTRY@")
 mkdir -p "$applications"
-printf '%s\nExec=%s"%s/Telegram" %%u\nTryExec=%s/Telegram\nIcon=%s/@ICON@\n' "$template" "$prefix" "$argument" "$icon" "$icon" > "$entry"
+printf '%s\nX-Telegram-Managed=true\nExec=%s"%s/Telegram" %%u\nTryExec=%s/Telegram\nIcon=%s/@ICON@\n' "$template" "$prefix" "$argument" "$icon" "$icon" > "$entry"
 echo "Added $entry"
 """
 OWN_ENTRIES = ("org.telegram.LinkHandler.tg.desktop", "org.telegram.ShareFiles.desktop")
@@ -1254,7 +1289,7 @@ def smoke(package, program, arguments):
 
 
 class App:
-    def __init__(self, tree, jobs=None):
+    def __init__(self, tree, jobs=None, *, check_tools=False):
         manifest = tree / "package.json"
         try:
             description = json.loads(manifest.read_text("utf-8"))
@@ -1268,6 +1303,13 @@ class App:
         required |= {"engine"} if "script" in description else {"assembled", "crates", "prebuilt", "resources", "rust", "window"}
         if missing := sorted(required - description.keys()):
             sys.exit(f"cannot read package manifest {manifest}: missing required fields {', '.join(missing)}")
+        programs = description["programs"]
+        if not isinstance(programs, list) or not all(isinstance(name, str) and name for name in programs):
+            sys.exit(f"cannot read package manifest {manifest}: programs must be a list of non-empty strings")
+        if check_tools:
+            for tool, hint in TOOLS.items():
+                if shutil.which(tool) is None:
+                    sys.exit(f"{tool} is not on PATH: {hint}")
         self.tree = tree
         self.jobs = jobs
         self.script = tree / description["script"] if "script" in description else None
@@ -1281,7 +1323,7 @@ class App:
         self.desktop = description.get("desktop")
         self.oldest = description.get("oldest")
         self.setup = description.get("setup")
-        self.programs = [PROGRAM(name) for name in description["programs"]]
+        self.programs = [PROGRAM(name) for name in programs]
         self.prebuilt, self.files = [], []
         if self.script:
             self.engine = tree / description["engine"]
@@ -1322,7 +1364,23 @@ class App:
         engine = Path(os.environ.get("TELEGRAM_ENGINE") or self.tree / ".build/engine").resolve()
         jobs = ["--jobs", self.jobs] if self.jobs is not None else []
         run(sys.executable, "-B", self.engine, engine, *jobs)
-        run(sys.executable, "-B", self.script, "--configuration", configuration, "--engine", engine, *jobs)
+        command = [sys.executable, "-B", self.script, "--configuration", configuration, "--engine", engine, *jobs]
+        if SYSTEM == "Linux" and self.script.parts[-3:] == ("packages", "TelegramHost", "build.py"):
+            environment = os.environ.copy()
+            environment.pop("PYTHONIOENCODING", None)
+            last = b""
+            with subprocess.Popen(list(map(str, command)), stdout=subprocess.PIPE, env=environment) as process:
+                for line in process.stdout:
+                    sys.stdout.buffer.write(line)
+                    sys.stdout.buffer.flush()
+                    last = line
+                if status := process.wait():
+                    raise subprocess.CalledProcessError(status, command)
+            program = Path(os.fsdecode(last.removesuffix(b"\n")))
+            if not program.is_absolute() or program.name != "Telegram" or not program.is_file():
+                sys.exit(f"{self.script} did not report the Telegram executable")
+            return program.parent, None
+        run(*command)
         if SYSTEM == "Windows":
             script = load(self.script)
             products = script.products(configuration, **script.variables(engine))
@@ -1500,10 +1558,7 @@ def main():
     options = parser.parse_args()
     if options.jobs is not None and options.jobs < 1:
         parser.error("--jobs must be a positive integer")
-    for tool, hint in TOOLS.items():
-        if shutil.which(tool) is None:
-            sys.exit(f"{tool} is not on PATH: {hint}")
-    app = App(options.tree.resolve(), jobs=options.jobs)
+    app = App(options.tree.resolve(), jobs=options.jobs, check_tools=True)
     if app.script and SYSTEM == "Darwin":
         sys.exit(f"{app.script.name} builds packages for Linux and Windows only")
     if options.oldest_system and (SYSTEM != "Linux" or not app.oldest):

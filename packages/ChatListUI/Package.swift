@@ -23,7 +23,6 @@ let chatListRulesTests: Target = .testTarget(
     name: "ChatListRulesTests",
     dependencies: [
         "ChatListRules",
-        .product(name: "LoomCore", package: "Loom"),
         .product(name: "PlatformServices", package: "PlatformServices"),
         .product(name: "SharedCore", package: "SharedCore"),
     ])
@@ -76,7 +75,7 @@ package = Package(
                 "ChatListRules",
                 .product(name: "LockdownDialogs", package: "LockdownMode"),
                 .product(name: "LoomAssetClient", package: "Loom"),
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
                 .product(name: "LoomNavigation", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
@@ -88,7 +87,7 @@ package = Package(
             dependencies: [.product(name: "PlatformMac", package: "PlatformMac"),
                 "ChatListUI", "ChatListRules", .product(name: "AccountTestSupport", package: "TelegramContext"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "SharedCore", package: "SharedCore"),

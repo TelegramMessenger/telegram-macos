@@ -14,13 +14,11 @@ public struct IODevices {
 }
 
 private func devicesList(queue: Queue) -> Signal<IODevices, NoError> {
-    Signal { subscriber in
+    deferred { () -> Signal<IODevices, NoError> in
         let source = Platform.current.captureDevices
         let cameras = CallDeviceSelection.defaultFirst(source.cameras(includingMuxed: true), defaultDevice: source.defaultCamera, id: { $0.uniqueID })
         let microphones = CallDeviceSelection.defaultFirst(source.microphones, defaultDevice: source.defaultMicrophone, id: { $0.uniqueID })
-        subscriber.putNext(IODevices(camera: cameras, audioInput: microphones, audioOutput: source.audioOutputs))
-        subscriber.putCompletion()
-        return EmptyDisposable
+        return .single(IODevices(camera: cameras, audioInput: microphones, audioOutput: source.audioOutputs))
     } |> runOn(queue)
 }
 

@@ -1,28 +1,13 @@
 import Colors; import Foundation
 import InputDataUI
-import LoomCore
-import LoomTelegram
-
-struct QrStudioExportPatternItem {
-    enum Content: Equatable {
-        case sticker(Int)
-        case symbol
-        case model
-    }
-
-    var content: Content
-    var point: CGPoint
-    var side: CGFloat
-    var degrees: Double
-    var hash: Double
-    var opacity: Double = 1.0
-}
+import LoomApp
+import TelegramRust
 
 struct QrStudioExportScene {
     enum Background {
         case mesh([QrStudioColor])
-        case emoji(colors: [QrStudioColor], stickers: [QrStudioExportSticker], items: [QrStudioExportPatternItem])
-        case gift(inner: QrStudioColor, outer: QrStudioColor, symbol: LoomPixelImage?, model: QrStudioExportSticker?, items: [QrStudioExportPatternItem])
+        case emoji(colors: [QrStudioColor], stickers: [QrStudioExportSticker])
+        case gift(inner: QrStudioColor, outer: QrStudioColor, symbol: LoomPixelImage?, model: QrStudioExportSticker?)
     }
 
     var background: Background
@@ -38,66 +23,49 @@ func qrStudioTinted(_ image: LoomPixelImage, color: PlatformColor) -> LoomPixelI
     return drawing.image()
 }
 
-private struct QrStudioExportSprite: LoomEncodableRecord {
-    let id: Int
-    let image: String
-    let x: Double
-    let y: Double
-    let side: Double
-    let angle: Double
-    let veil: String
-}
-
 func qrStudioExportImage(_ scene: QrStudioExportScene, canvas: QrStudioExportCanvas) -> LoomPixelImage? {
     let size = canvas.size
     let pixel = canvas.pixelSize
-    let card = QrStudioExportLayout.cardRect(canvas: size, cardSize: scene.screenCard.size, screenSize: scene.screenSize, screenCard: scene.screenCard)
-    let k = card.width / max(1.0, scene.screenCard.width)
-    let squeeze = QrStudioEdgeSqueeze(size: size)
+    guard let export = QrStudioExport(scene, on: size) else { return nil }
+    let card = export.card, k = card.scale
     let motion = LoomMotionPlan("qr.motion", bundle: .module)
 
     var images: [String: LoomPixelImage] = ["card": scene.card]
-    var sprites: [QrStudioExportSprite] = []
+    var sprites: [LoomApp.Value] = []
     var fill = "#000000"
     var backdrop = CGRect(origin: .zero, size: size)
 
-    func place(_ item: QrStudioExportPatternItem, key: String, image: @autoclosure () -> LoomPixelImage?) {
-        let (point, scale) = squeeze.apply(QrStudioExportLayout.map(item.point, screenCard: scene.screenCard, card: card))
-        let alpha = squeeze.alpha(scale)
-        guard alpha > 0.0, let picture = images[key] ?? image() else { return }
+    func place(_ sprite: TelegramQrSprite, key: String, image: @autoclosure () -> LoomPixelImage?) {
+        guard let picture = images[key] ?? image() else { return }
         images[key] = picture
-        let side = item.side * k * scale
-        sprites.append(QrStudioExportSprite(id: sprites.count, image: key, x: point.x - side * 0.5, y: point.y - side * 0.5, side: side, angle: item.degrees,
-                                            veil: String(format: "#FFFFFF%02X", Int((min(1.0, alpha * item.opacity) * 255.0).rounded()))))
+        let side = sprite.scale
+        sprites.append(.record([
+            "id": .int(sprites.count), "image": .string(key),
+            "x": .double(sprite.x - side * 0.5), "y": .double(sprite.y - side * 0.5),
+            "side": .double(side), "angle": .double(sprite.degrees),
+            "veil": .string(String(format: "#FFFFFF%02X", Int((Double(sprite.opacity) * 255.0).rounded()))),
+        ]))
     }
 
     func mesh(_ colors: [QrStudioColor]) {
         images["backdrop"] = qrStudioMeshImage(colors: colors, size: size)
-        backdrop = qrStudioMeshFrame(size, at: 0.0)
+        backdrop = QrStudioPage().frame(at: 0.0, in: size)
     }
 
     switch scene.background {
     case let .mesh(colors):
         mesh(colors)
-    case let .emoji(colors, stickers, items):
+    case let .emoji(colors, stickers):
         mesh(colors)
-        for item in items {
-            guard case let .sticker(index) = item.content, stickers.indices.contains(index) else { continue }
-            let group = qrStudioPhaseGroup(hash: item.hash)
-            place(item, key: "sticker-\(index)-\(group)", image: stickers[index].image(group: group, at: 0.0, motion: motion))
+        for sprite in export.sprites {
+            place(sprite, key: "sticker-\(sprite.index)-\(sprite.group)", image: stickers[Int(sprite.index)].image(group: Int(sprite.group), at: 0.0, motion: motion))
         }
-    case let .gift(inner, outer, symbol, model, items):
+    case let .gift(inner, outer, symbol, model):
         fill = outer.hex
         images["backdrop"] = qrStudioGiftDisc(inner: inner, outer: outer)
-        backdrop = qrStudioGiftDiscRect(center: QrStudioExportLayout.map(CGPoint(x: scene.screenSize.width * 0.5, y: scene.screenSize.height * 0.5), screenCard: scene.screenCard, card: card), scale: k)
-        if let symbol {
-            for item in items where item.content == .symbol { place(item, key: "symbol", image: symbol) }
-        }
-        if let model {
-            for item in items where item.content == .model {
-                let group = qrStudioPhaseGroup(hash: item.hash)
-                place(item, key: "model-\(group)", image: model.image(group: group, at: 0.0, motion: motion))
-            }
+        backdrop = qrStudioGiftDiscRect(center: CGPoint(x: card.center_x, y: card.center_y), scale: k)
+        for sprite in export.sprites {
+            if sprite.kind == 0 { place(sprite, key: "symbol", image: symbol) } else { place(sprite, key: "model-\(sprite.group)", image: model?.image(group: Int(sprite.group), at: 0.0, motion: motion)) }
         }
     }
 
@@ -106,9 +74,9 @@ func qrStudioExportImage(_ scene: QrStudioExportScene, canvas: QrStudioExportCan
         "backdrop": .string(images["backdrop"] == nil ? "" : "backdrop"),
         "backdropX": .double(Double(backdrop.minX)), "backdropY": .double(Double(backdrop.minY)),
         "backdropWidth": .double(Double(backdrop.width)), "backdropHeight": .double(Double(backdrop.height)),
-        "sprites": sprites.loomValue,
-        "cardX": .double(Double(card.minX)), "cardY": .double(Double(card.minY)),
-        "cardWidth": .double(Double(card.width)), "cardHeight": .double(Double(card.height)),
-        "shadowRadius": .double(Double(11.0 * k)), "shadowOpacity": .double(0.08),
+        "sprites": .list(sprites),
+        "cardX": .double(card.x), "cardY": .double(card.y),
+        "cardWidth": .double(card.width), "cardHeight": .double(card.height),
+        "shadowRadius": .double(11.0 * k), "shadowOpacity": .double(0.08),
     ], size: size, images: images, pixelSize: pixel)
 }

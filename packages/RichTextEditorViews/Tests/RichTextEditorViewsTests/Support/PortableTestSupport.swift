@@ -1,5 +1,5 @@
 import Colors; import Foundation; import PlatformServices
-import LoomCore; import LoomNavigation; import LoomSignalBridge
+import LoomApp; import LoomCore; import LoomNavigation; import LoomSignalBridge
 @testable import LoomUI
 import RichTextEditorCore
 import XCTest

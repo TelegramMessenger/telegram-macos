@@ -15,7 +15,7 @@ import LockdownDialogs
 import ChatHistoryModel
 import AppAnalytics
 import HiddenChats
-import LoomCore
+import LoomApp
 import LoomUI
 
 
@@ -157,6 +157,7 @@ func chatListGramBadgeHidesUnreadCounter(hasGramBadge: Bool, unreadCount: Int32?
     return hasGramBadge && unreadCount == 1
 }
 
+protocol ChatListCustomMenuRow {}
 public class ChatListRowItem: ChatListRow {
     
 
@@ -204,18 +205,13 @@ public class ChatListRowItem: ChatListRow {
     private var savedMessagesParentPeerId: EnginePeer.Id?
     
     public var isForum: Bool {
-        if let peer = peer, peerIsChannelForum(peer) && !peer.displayForumAsTabs(splitState: context.layout) {
-            return true
-        }
-        return false
+        guard let peer else { return false }
+        return peerIsChannelForum(peer) && !peer.displayForumAsTabs(splitState: context.layout)
     }
     public var isTopic: Bool { mode.threadData != nil }
 
     public var chatLocation: ChatLocation? {
-        if let index = chatListIndex {
-            return ChatLocation.peer(index.messageIndex.id.peerId)
-        }
-        return nil
+        chatListIndex.map { .peer($0.messageIndex.id.peerId) }
     }
 
     public let mentionsCount: Int32?
@@ -254,7 +250,7 @@ public class ChatListRowItem: ChatListRow {
     }
     
     public let filter: ChatListFilter
-    public let splitState: SplitViewState
+    public let splitState: LoomSplitState
     
     public var isCollapsed: Bool { hideStatus == .collapsed && !usesCompactLayout }
     
@@ -282,56 +278,26 @@ public class ChatListRowItem: ChatListRow {
     public let isMuted:Bool
     
     public var isOutMessage: Bool { message.map { !$0.flags.contains(.Incoming) && $0.id.peerId != context.peerId } ?? false }
-    public var isRead:Bool {
-        switch mode {
-        case let .topic(_, data):
-            if let message = message {
-                if data.maxOutgoingReadId >= message.id.id {
-                    return true
-                }
-            }
-        default:
-            if let peer = peer as? TelegramUser {
-                if let _ = peer.botInfo {
-                    return !peer.flags.contains(.isSupport)
-                }
-                if peer.id == context.peerId {
-                    return true
-                }
-            }
-            if let peer = peer as? TelegramChannel {
-                if case .broadcast = peer.info {
-                    return true
-                }
-            }
-            if isForum, let message = message {
-                for topic in forumTopicItems.prefix(1) {
-                    if topic.maxOutgoingReadMessageId <= message.id {
-                        return true
-                    }
-                }
-                
-            }
-            if let readState = readState {
-                if let message = message {
-                    return readState.isOutgoingMessageIndexRead(EngineMessage.Index(message))
-                }
-            }
+    public var isRead: Bool {
+        if case let .topic(_, data) = mode {
+            guard let message else { return false }
+            return data.maxOutgoingReadId >= message.id.id
         }
-        
-        
-        return false
+        if let user = peer as? TelegramUser {
+            if user.botInfo != nil { return !user.flags.contains(.isSupport) }
+            if user.id == context.peerId { return true }
+        }
+        if let channel = peer as? TelegramChannel, case .broadcast = channel.info { return true }
+        if isForum, let message, let topic = forumTopicItems.first, topic.maxOutgoingReadMessageId <= message.id { return true }
+        guard let readState, let message else { return false }
+        return readState.isOutgoingMessageIndexRead(EngineMessage.Index(message))
     }
-    
-    
+
     public var isUnreadMarked: Bool { readState?.markedUnread == true }
     
-    public var isSecret:Bool {
-        if let renderedPeer = renderedPeer {
-            return renderedPeer.peers[renderedPeer.peerId]?._asPeer() is TelegramSecretChat
-        } else {
-            return false
-        }
+    public var isSecret: Bool {
+        guard let renderedPeer else { return false }
+        return renderedPeer.peers[renderedPeer.peerId]?._asPeer() is TelegramSecretChat
     }
     
     public var isSending: Bool { message?.flags.contains(.Unsent) == true }
@@ -730,7 +696,7 @@ public class ChatListRowItem: ChatListRow {
     
     public static func toggleMuted(context: any AccountContextProtocol, peerId: EnginePeer.Id, isMuted: Bool, threadId: Int64?, threadData: MessageHistoryThreadData?) {
         if isMuted {
-            _ = PeerMuteRules.toggle(context.engine, peerId: peerId, threadId: threadId).start()
+            _ = PeerMuteRules.toggle(context.engine, peerId: peerId, threadId: threadId, shownMuted: true).start()
             return
         }
         let entries: [(String, PeerMuteRules.Change, Bool)] = [
@@ -750,20 +716,20 @@ public class ChatListRowItem: ChatListRow {
 
     public func togglePinned() {
         guard let peerId else { return }
-        ChatListRowItem.togglePinned(context: context, peerId: peerId, mode: self.mode, filter: filter, associatedGroupId: associatedGroupId)
+        ChatListRowItem.togglePinned(context: context, peerId: peerId, shownPinned: isPinned, mode: self.mode, filter: filter, associatedGroupId: associatedGroupId)
     }
 
-    public static func togglePinned(context: any AccountContextProtocol, peerId: EnginePeer.Id, mode: ChatListRowItem.Mode, filter: ChatListFilter, associatedGroupId: EngineChatList.Group) {
+    public static func togglePinned(context: any AccountContextProtocol, peerId: EnginePeer.Id, shownPinned: Bool, mode: ChatListRowItem.Mode, filter: ChatListFilter, associatedGroupId: EngineChatList.Group) {
         switch mode {
         case let .topic(threadId, _), let .savedMessages(threadId):
-            toggleTopicPinned(context: context, peerId: peerId, threadId: threadId)
+            toggleTopicPinned(context: context, peerId: peerId, threadId: threadId, shownPinned: shownPinned)
         case .chat:
             let location: TogglePeerChatPinnedLocation = if case .filter = filter {
                 .filter(filter.folderId)
             } else {
                 .group(associatedGroupId._asGroup())
             }
-            _ = (context.engine.peers.toggleItemPinned(location: location, itemId: .peer(peerId)) |> deliverOnMainQueue).start(next: { result in
+            _ = (togglePinned(context.engine, location: location, peerId: peerId, shownPinned: shownPinned) |> deliverOnMainQueue).start(next: { result in
                 guard case .limitExceeded = result else { return }
                 let limit = chatListPinLimit(filter: filter, group: associatedGroupId)
                 if context.isPremium, case .pin = limit {
@@ -779,6 +745,13 @@ public class ChatListRowItem: ChatListRow {
         }
     }
     
+    static func togglePinned(_ engine: TelegramEngine, location: TogglePeerChatPinnedLocation, peerId: EnginePeer.Id, shownPinned: Bool) -> Signal<TogglePeerChatPinnedResult, NoError> {
+        return engine.peers.getPinnedItemIds(location: location) |> mapToSignal { pinned -> Signal<TogglePeerChatPinnedResult, NoError> in
+            guard pinned.contains(.peer(peerId)) == shownPinned else { return .single(.done) }
+            return engine.peers.toggleItemPinned(location: location, itemId: .peer(peerId))
+        }
+    }
+
     public func toggleArchive() {
         guard let peerId else { return }
         Self.move(context: context, peerIds: [peerId], to: associatedGroupId == .root ? .archive : .root)
@@ -812,10 +785,6 @@ public class ChatListRowItem: ChatListRow {
         }
     }
     
-    var hasCustomMenu: Bool {
-        return false
-    }
-
     func loomMenu() -> Signal<ChatListRowMenu?, NoError> {
         let context = self.context
         let screen = self.analyticsMenuScreen
@@ -879,7 +848,7 @@ public class ChatListRowItem: ChatListRow {
                 if let peerId, let signal = AppActions.perform(.chatRemoveThreadInteractively, context, (peerId, threadId, peer?.id)) { _ = signal.start() }
             case "pin":
                 select(isPinned ? .unpin : .pin)
-                if let peerId { ChatListRowItem.togglePinned(context: context, peerId: peerId, mode: mode, filter: filter, associatedGroupId: associatedGroupId) }
+                if let peerId { ChatListRowItem.togglePinned(context: context, peerId: peerId, shownPinned: isPinned, mode: mode, filter: filter, associatedGroupId: associatedGroupId) }
             case "mute":
                 select(isMuted ? .unmute : .mute)
                 if let effectivePeerId { ChatListRowItem.toggleMuted(context: context, peerId: effectivePeerId, isMuted: isMuted, threadId: threadId, threadData: mode.threadData) }
@@ -1088,7 +1057,7 @@ public class ChatListRowItem: ChatListRow {
 
     public static func previewTopic(peerId: EnginePeer.Id, threadId: Int64, context: any AccountContextProtocol) {
         let threadMessageId = makeThreadIdMessageId(peerId: peerId, threadId: threadId)
-        _ = (fetchAndPreloadReplyThreadInfo(context: context, subject: .groupMessage(threadMessageId), preload: false) |> take(1)).saying(.topic, in: context.window).start(next: { result in
+        _ = (fetchAndPreloadReplyThreadInfo(context: context, messageId: threadMessageId, preload: false) |> take(1)).saying(.topic, in: context.window).start(next: { result in
             showPreview(context: context, chatLocation: .thread(result.message), holder: result.contextHolder)
         })
     }

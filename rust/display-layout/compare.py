@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-SOURCES = HERE.parents[1] / "packages/PlatformServices/Sources"
+REFERENCE = "77624f6cfd96e4339bb328ab43dcdcb565fb7b64:packages/PlatformServices/Sources/"
 
 DRIVER = r'''
 import Foundation
@@ -55,7 +55,7 @@ def cut(text, start, end=None):
 
 def swift_program(work):
     def read(path):
-        return (SOURCES / path).read_text(encoding="utf-8")
+        return subprocess.check_output(["git", "show", REFERENCE + path], cwd=HERE, encoding="utf-8")
 
     screens = read("PlatformServices/PlatformScreens.swift")
     info = read("PlatformServices/PlatformWindowInfo.swift")

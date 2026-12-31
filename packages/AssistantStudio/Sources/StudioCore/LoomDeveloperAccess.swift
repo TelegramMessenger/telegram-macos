@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 
 public enum LoomDeveloperAccess: String, CaseIterable {
     case full

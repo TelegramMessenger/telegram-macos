@@ -1,7 +1,7 @@
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
-import LoomCore
+import LoomApp
 
 func searchPeerReadFacts(context: any AccountContextProtocol, peerId: EnginePeer.Id, target: SearchControllerTarget = .common(.root)) -> Signal<[String: Value], NoError> {
     let unreadable: [String: Value] = ["readable": .bool(false)]

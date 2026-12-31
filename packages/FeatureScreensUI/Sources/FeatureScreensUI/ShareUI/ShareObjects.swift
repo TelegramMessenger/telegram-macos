@@ -5,9 +5,9 @@ import AppAnalytics
 import ChatModeTypes
 import Foundation
 import InAppSettings
-import LoomCore
+import LoomApp
 import SwiftSignalKit
-import LoomUI; import PlatformServices
+import PlatformServices
 import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
@@ -462,7 +462,7 @@ public final class ForwardMessagesObject: ShareObject, ChatHistoryForwardMessage
                         clearChatSelection(navigation)
                         return self.forwardBatch(resolvedIds, with: allowedComment, to: [peerId], threadId: threadId, sendPaidMessageStars: sendPaidMessageStars, options: options, origin: origin)
                         |> deliverOnMainQueue |> map(Self.forwardResult)
-                        |> afterNext { if $0 == .accepted && peerId == context.peerId { delay(0.2) { origin.withPresentation { LoomAppUI.success(for: context.window, seconds: 1.0) } } } }
+                        |> afterNext { if $0 == .accepted && peerId == context.peerId { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { origin.withPresentation { LoomAppUI.success(for: context.window, seconds: 1.0) } } } }
                     }
                     if threadId == nil, let chat, chat.chatInteraction.mode == .history {
                         chat.inheritAnalyticsContext(origin)

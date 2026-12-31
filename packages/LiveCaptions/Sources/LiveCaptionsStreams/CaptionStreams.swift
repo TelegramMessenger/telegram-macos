@@ -87,11 +87,12 @@ public final class CaptionStreams {
         }
     }
 
+    private func take(_ stream: Int64) -> Stream? {
+        lock.withLock { streams.removeValue(forKey: stream) }
+    }
+
     public func finishOrdered(_ stream: Int64, reply: @escaping (Data?) -> Void) {
-        lock.lock()
-        let current = streams.removeValue(forKey: stream)
-        lock.unlock()
-        guard let current else {
+        guard let current = take(stream) else {
             reply(nil)
             return
         }
@@ -101,10 +102,7 @@ public final class CaptionStreams {
     }
 
     public func close(_ stream: Int64, reply: @escaping () -> Void) {
-        lock.lock()
-        let current = streams.removeValue(forKey: stream)
-        lock.unlock()
-        guard let current else {
+        guard let current = take(stream) else {
             reply()
             return
         }

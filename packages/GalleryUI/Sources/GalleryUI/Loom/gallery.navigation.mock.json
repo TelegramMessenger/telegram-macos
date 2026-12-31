@@ -1,0 +1,8 @@
+{
+  "scenarios": {
+    "live": {"state": {"live": true, "media": {"x": 0, "y": 0, "w": 300, "h": 200}}},
+    "odd": {"width": 401},
+    "publicPhoto": {"state": {"controlsHeight": 160, "publicPhoto": "peer:1"}},
+    "sponsored": {"state": {"controlsHeight": 160, "sponsored": "Open Channel"}}
+  }
+}

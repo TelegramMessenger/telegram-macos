@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 import LoomUI
 import LoomTelegram
 import InputDataUI
@@ -36,26 +36,12 @@ final class ChatScreenLoomLayout {
     }
 
     private weak var view: LoomView?
-    private let standalone: LoomRule?
+    private let standalone: Rules?
     private var result: LoomRecord?
 
     static let presentationDocument = try? LoomScreenSource.bundled(id: "chat.screen", bundle: .module).bundledDocument()
 
-    static func presentation(_ name: String, _ facts: [String: Value]) -> LoomRecord? {
-        let storage = Thread.current.threadDictionary
-        let key = "ChatUI.ScreenPresentation"
-        let planner: ChatScreenLoomLayout
-        if let existing = storage[key] as? ChatScreenLoomLayout {
-            planner = existing
-        } else {
-            guard let document = presentationDocument, let layout = ChatScreenLoomLayout(standaloneDocument: document) else { return nil }
-            planner = layout
-            storage[key] = planner
-        }
-        return planner.request(name, [.record(LoomRecord(facts))])
-    }
-
-    init?(view: LoomView? = nil, standaloneDocument: Document? = nil) {
+    init?(view: LoomView? = nil) {
         self.view = view
         if let view {
             standalone = nil
@@ -64,8 +50,8 @@ final class ChatScreenLoomLayout {
                 if name == "screenResult" { self?.receive(name, args) } else { forward?(name, args) }
             }
         } else {
-            guard let document = standaloneDocument ?? (try? LoomScreenSource.bundled(id: "chat.screen", bundle: .module).bundledDocument()) else { return nil }
-            standalone = LoomRule(document: document, trust: .app)
+            guard let document = Self.presentationDocument else { return nil }
+            standalone = Rules(document: document, trust: .app)
             standalone?.onEmit = { [weak self] in self?.receive($0, $1) }
         }
     }

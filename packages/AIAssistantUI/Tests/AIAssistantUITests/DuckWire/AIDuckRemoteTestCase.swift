@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 import XCTest
 @testable import AIAssistantUI
 
@@ -23,7 +23,7 @@ class AIDuckRemoteTestCase: XCTestCase {
     }
 
     final class FakeServer {
-        #if os(Linux)
+        #if os(Linux) && !canImport(Musl)
         private static let stream = Int32(SOCK_STREAM.rawValue)
         #else
         private static let stream = SOCK_STREAM
@@ -211,7 +211,7 @@ class AIDuckRemoteTestCase: XCTestCase {
     }
 
     static func temporaryFile(size: Int) -> Int32 {
-        var template = Array("/tmp/dkr-XXXXXX".utf8CString)
+        var template = Array(FileManager.default.temporaryDirectory.appendingPathComponent("dkr-XXXXXX").path.utf8CString)
         let file = mkstemp(&template)
         unlink(String(cString: template))
         ftruncate(file, off_t(size))
@@ -219,7 +219,7 @@ class AIDuckRemoteTestCase: XCTestCase {
     }
 
     func socketPath() -> String {
-        return "/tmp/dkr-\(UInt32.random(in: 0 ... UInt32.max)).sock"
+        return FileManager.default.temporaryDirectory.appendingPathComponent("dkr-\(UInt32.random(in: 0 ... UInt32.max)).sock").path
     }
 
     func settle(_ remote: AIDuckRemote, until done: (AIDuckRemote) -> Bool, timeout: TimeInterval = 3) -> Bool {

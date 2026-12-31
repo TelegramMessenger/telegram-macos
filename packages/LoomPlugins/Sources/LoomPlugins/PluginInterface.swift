@@ -16,8 +16,6 @@ public struct LoomPluginModalRequest {
 public final class LoomPluginModalPresentation {
     public let view: LoomView
     fileprivate let dismiss: () -> Void
-    fileprivate var retheme: ((LoomUIContext) -> Void)?
-    fileprivate var detach: (() -> Void)?
 
     public init(view: LoomView, close: @escaping () -> Void) {
         self.view = view
@@ -540,7 +538,6 @@ public final class LoomPluginInterface {
     public func updateTheme() {
         let context = LoomUIContext(theme: theme(), localize: localize)
         managerView?.update(theme: context)
-        interaction?.retheme?(context)
         panels.updateTheme()
         overlays.updateTheme()
         modal?.surface.retheme(context)
@@ -802,7 +799,7 @@ public final class LoomPluginInterface {
             self.presentDocument("plugin.copyUpdate", state: [
                 "heading": .string(self.format("CopyUpdateTitle", record.manifest.name)),
                 "detail": .string(self.format("CopyUpdateBody", update.version.description))
-            ], size: CGSize(width: 400, height: 300), requiresDirectInput: true) { [weak self] action, _ in
+            ], requiresDirectInput: true) { [weak self] action, _ in
                 guard let self, self.runtime.registry.record(id)?.origin?.update?.digest == update.digest else { return }
                 DispatchQueue.main.async { [weak self] in
                     switch action {
@@ -912,7 +909,7 @@ public final class LoomPluginInterface {
                 toast(self.errorText(error))
             }
         }
-        shown = presentDocument("plugin.url", state: [:], size: CGSize(width: 420, height: 520), source: source, update: { action, args in
+        shown = presentDocument("plugin.url", state: [:], source: source, update: { action, args in
             switch action {
             case "search":
                 query = args.first?.asString ?? ""
@@ -1057,8 +1054,7 @@ public final class LoomPluginInterface {
             shown?.dismiss()
         }
         let request = LoomPluginModalRequest(id: "plugin.progress", state: state, media: nil, source: nil)
-        progress = launchModal(request, size: CGSize(width: 360, height: 330),
-                               event: { action, _ in if action == "cancel" { cancel(true) } }, closed: { cancel(false) })
+        progress = presentModal?(request, { action, _ in if action == "cancel" { cancel(true) } }, { cancel(false) })
     }
 
     private func showProgress(_ package: LoomPluginPackage, stage: String) {
@@ -1070,7 +1066,6 @@ public final class LoomPluginInterface {
     private func closeProgress() {
         guard let shown = progress else { return }
         progress = nil
-        shown.detach?()
         shown.dismiss()
     }
 
@@ -1205,7 +1200,7 @@ public final class LoomPluginInterface {
         let reopened = panels.openEntries(for: plan.package.manifest.id)
         var state = presentation.state
         state["icon"] = .string(runtime.registry.showReviewIcon(plan.package))
-        let shown = presentDocument("plugin.install", state: state, size: CGSize(width: 480, height: 600), media: presentation.media,
+        let shown = presentDocument("plugin.install", state: state, media: presentation.media,
                                     requiresDirectInput: true, update: presentation.update) { [weak self] action, _ in
             self?.runtime.registry.hideReviewIcon(plan.package)
             guard action == "accept", let grants = presentation.acceptedGrants(), let self, self.runtime.available else {
@@ -1240,10 +1235,10 @@ public final class LoomPluginInterface {
                                              preview: String? = nil, done: @escaping (Bool) -> Void) {
         var state: [String: Value] = ["primary": .string(primary)]
         if let preview { state["preview"] = .string(preview) }
-        presentWriteSheet(plugin: plugin, title: title, fields: fields, height: 420, state: state, done: done)
+        presentWriteSheet(plugin: plugin, title: title, fields: fields, state: state, done: done)
     }
 
-    private func presentWriteSheet(plugin: String, title: String, fields: [TelegramWritePreviewField], height: CGFloat,
+    private func presentWriteSheet(plugin: String, title: String, fields: [TelegramWritePreviewField],
                                    state: [String: Value], done: @escaping (Bool) -> Void) {
         var state = state
         state["heading"] = .string(title)
@@ -1251,8 +1246,7 @@ public final class LoomPluginInterface {
         state["fields"] = .list(fields.enumerated().map { index, field in
             .record(["id": .string("f-\(index)"), "label": .string(field.label), "value": .string(field.value)])
         })
-        presentDocument("plugin.writeConfirm", state: state, size: CGSize(width: 400, height: height),
-                        requiresDirectInput: true) { action, _ in done(action == "confirm") }
+        presentDocument("plugin.writeConfirm", state: state, requiresDirectInput: true) { action, _ in done(action == "confirm") }
     }
 
     private func presentWriteConfirmation(
@@ -1262,7 +1256,7 @@ public final class LoomPluginInterface {
     ) {
         guard interaction == nil else { done(nil); return }
         writeProposalId = proposal.id
-        presentWriteSheet(plugin: proposal.pluginName, title: proposal.title, fields: proposal.fields, height: 480, state: [
+        presentWriteSheet(plugin: proposal.pluginName, title: proposal.title, fields: proposal.fields, state: [
             "permission": .string(proposal.permission.rawValue),
             "target": .string(proposal.targetTitle),
             "preview": .string(proposal.exactPreviewText ?? ""),
@@ -1278,10 +1272,7 @@ public final class LoomPluginInterface {
     private func confirm(heading: String, detail: String, grant: (id: String, reason: String)? = nil, primary: String, destructive: Bool = false,
                          source: (() -> AnyObject?)? = nil, requiresDirectInput: Bool = false, bot: LoomPluginManifest.Bot? = nil,
                          complete: @escaping (Bool) -> Void) {
-        func lines(_ text: String) -> CGFloat { CGFloat(max(1, (text.count + 51) / 52)) }
         let labels = grant.map { permission($0.id, bot: bot) }
-        var height: CGFloat = 130 + lines(detail) * 17
-        if let grant, let labels { height += 51 + lines(labels.explanation) * 15 + lines(grant.reason) * 15 }
         var allowed = false
         func grants() -> Value {
             guard let grant, let labels else { return .list([]) }
@@ -1292,8 +1283,7 @@ public final class LoomPluginInterface {
         shown = presentDocument("plugin.consent", state: [
             "heading": .string(heading), "detail": .string(detail), "primary": .string(primary),
             "destructive": .bool(destructive), "grants": grants()
-        ], size: CGSize(width: 400, height: min(640, height)), source: source,
-           requiresDirectInput: requiresDirectInput, update: { action, args in
+        ], source: source, requiresDirectInput: requiresDirectInput, update: { action, args in
             guard action == "toggle", let grant, args.first?.asString == grant.id else { return false }
             allowed.toggle()
             shown?.view.publish("grants", grants())
@@ -1302,7 +1292,7 @@ public final class LoomPluginInterface {
     }
 
     @discardableResult
-    private func presentDocument(_ id: String, state: [String: Value], size: CGSize, media: LoomNativeControlFactory? = nil,
+    private func presentDocument(_ id: String, state: [String: Value], media: LoomNativeControlFactory? = nil,
                                  source: (() -> AnyObject?)? = nil, requiresDirectInput: Bool = false,
                                  update: ((String, [Value]) -> Bool)? = nil,
                                  done: @escaping (String, [Value]) -> Void) -> LoomPluginModalPresentation? {
@@ -1319,7 +1309,6 @@ public final class LoomPluginInterface {
                 self.interaction = nil
                 self.cancelInteraction = nil
             }
-            shown?.detach?()
             if dismiss { shown?.dismiss() }
             let available = self?.runtime.available == true
             done(available ? action : "cancel", available ? args : [])
@@ -1331,7 +1320,7 @@ public final class LoomPluginInterface {
             finish(action, args, true)
         }
         let request = LoomPluginModalRequest(id: id, state: state, media: media, source: source)
-        guard let shown = launchModal(request, size: size, event: event, closed: { finish("cancel", [], false) }) else {
+        guard let shown = presentModal?(request, event, { finish("cancel", [], false) }) else {
             finished = true
             done("unavailable", [])
             return nil
@@ -1341,35 +1330,6 @@ public final class LoomPluginInterface {
         cancelInteraction = { finish("cancel", [], true) }
         return shown
     }
-
-    private func launchModal(_ request: LoomPluginModalRequest, size: CGSize, event: @escaping (String, [Value]) -> Void,
-                             closed: @escaping () -> Void) -> LoomPluginModalPresentation? {
-        if let presentModal { return presentModal(request, event, closed) }
-        #if canImport(AppKit) && !LOOM_PORTABLE
-        return fallbackModal(request, size: size, event: event, closed: closed)
-        #else
-        return nil
-        #endif
-    }
-
-    #if canImport(AppKit) && !LOOM_PORTABLE
-    private func fallbackModal(_ request: LoomPluginModalRequest, size: CGSize, event: @escaping (String, [Value]) -> Void,
-                               closed: @escaping () -> Void) -> LoomPluginModalPresentation? {
-        let host = managerWindow?.isVisible == true ? managerWindow?.contentHost : parent?.contentHost
-        guard let content = (host as? LoomHost)?.appKitView else { return nil }
-        let view = Self.view(request.id, theme: theme(), state: request.state, size: size, localize: localize,
-                             images: settingsImages, media: request.media ?? settingsMedia)
-        view.onEmit = event
-        view.handle("appear")
-        let present = { LoomModalView.present(view, size: size, in: content) }
-        let modal = request.source.map { LoomModalMorphContext.withSource($0, perform: present) } ?? present()
-        modal.onDisappear = closed
-        let presentation = LoomPluginModalPresentation(view: view) { [weak modal] in modal?.close() }
-        presentation.retheme = { [weak view] context in view?.update(theme: context) }
-        presentation.detach = { [weak view] in view?.onEmit = nil }
-        return presentation
-    }
-    #endif
 
     public static func morphSource(of view: LoomView?) -> (() -> AnyObject?)? {
         guard let view, view.isHandlingDirectInput, let id = view.activeElement?.style.id, !id.isEmpty else { return nil }

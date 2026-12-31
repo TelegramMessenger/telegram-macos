@@ -27,6 +27,7 @@ state usedRegions = []
 state usedEntry = nil
 state usedExternal = ""
 state wasLocked = false
+state lockedFields = nil
 
 func errorText(error) = error == "invalidPhoneNumber" ? l10n("PHONE_NUMBER_INVALID") : error == "phoneBanned" ? l10n("Login.New.PhoneBannedError") : error == "appOutdated" ? l10n("Login.Error.AppOutdated") : refusals.refusal(error)
 func digits(value) = text.digits(amounts.latinDigits(value))
@@ -196,6 +197,7 @@ on change(name) {
     if name == "data" && data.ready {
         if data.error != "" { lastError = data.error }
         if wasLocked && !data.locked { ui.focus("phoneNumber") }
+        if data.locked != wasLocked { lockedFields = data.locked ? [code, number] : nil }
         wasLocked = data.locked
         let regions = [data.region, data.formatRegion]
         let countriesChanged = data.countries != usedCountries || (!edited && regions != usedRegions)
@@ -215,6 +217,7 @@ on change(name) {
 }
 
 on paste(id, text) {
+    if data.locked { return }
     if id == "phoneCode" && startsWith(trim(text), "+") && count(digits(text)) > 4 {
         editNumber(text)
     } else {
@@ -231,6 +234,7 @@ on fieldKey(name, id) {
 }
 
 on country() {
+    if data.locked { return }
     let choices = countryMenu(data.countries)
     if count(choices) > 0 {
         ui.menu("countryPicked", choices, "", ["glassAnchor": "country"])
@@ -238,6 +242,7 @@ on country() {
 }
 
 on countryPicked(id) {
+    if data.locked { return }
     let picked = first(data.countries, item => item.id == id && !item.hidden)
     if picked != nil {
         startEdit()
@@ -265,7 +270,7 @@ ScrollView {
                     TextInput(text: $code, placeholder: l10n("Login.codePlaceholder"), mono: true, fill: "#00000000", weight: "medium").frame(width: codeWidth(), height: 28)
                         .margin(leading: 10, top: 4).disabled(data.locked).id("phoneCode")
                         .accessibility(l10n("VoiceOver.Login.PhoneCountryCode"))
-                        .onChange { editCode(newValue) }
+                        .onChange { if !data.locked { editCode(newValue) } else if lockedFields != nil { code = lockedFields[0] } }
                         .onTap { ui.focus("phoneNumber", true) }
                     ZStack(alignment: .topLeading) {
                         CodeLabel(text: phoneHint(), size: 14, ink: "secondary", weight: "medium").lineLimit(1)
@@ -275,11 +280,11 @@ ScrollView {
                     TextInput(text: $number, mono: true, fill: "#00000000", weight: "medium").frame(width: 250 - codeWidth(), height: 28)
                         .margin(leading: 20 + codeWidth(), top: 4).contentType("username").disabled(data.locked).id("phoneNumber")
                         .accessibility(l10n("VoiceOver.Login.PhoneNumber"))
-                        .onChange { editNumber(newValue) }
+                        .onChange { if !data.locked { editNumber(newValue) } else if lockedFields != nil { number = lockedFields[1] } }
                         .onRemove { ui.focus("phoneCode") }
                         .onTap { submit() }
                 }.frame(width: 280, height: 40).layoutDirection(.leftToRight)
-            }.margin(top: 20).id("phone-card")
+            }.margin(top: 20).disabled(data.locked).id("phone-card")
             ZStack(alignment: .top) {
                 for error in [lastError] key error {
                     ErrorLabel(text: errorText(error), shown: data.error != "").id("error").transition(.fade)

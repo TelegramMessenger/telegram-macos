@@ -73,23 +73,24 @@ final class MacFilePanels: PlatformFilePanels {
         return response == .cancel ? .cancelled : .failed
     }
 
+    private static func show<Value>(_ panel: NSSavePanel, canCreateDirectories: Bool?, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?,
+                                    value: @escaping () -> Value?, completion: @escaping (PlatformPanelResult<Value>) -> Void) -> PlatformPanel {
+        if let canCreateDirectories { panel.canCreateDirectories = canCreateDirectories }
+        let handle = MacPanel(panel)
+        willPresent?(handle)
+        present(panel, host: host) { completion(result($0, value)) }
+        return handle
+    }
+
     func open(_ request: PlatformOpenPanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?,
               completion: @escaping (PlatformPanelResult<[URL]>) -> Void) -> PlatformPanel {
         let panel = NSOpenPanel()
         panel.canChooseFiles = request.canChooseFiles
         panel.canChooseDirectories = request.canChooseDirectories
-        if let canCreateDirectories = request.canCreateDirectories {
-            panel.canCreateDirectories = canCreateDirectories
-        }
         panel.allowsMultipleSelection = request.allowsMultipleSelection
         MacFilePanels.apply(extensions: request.allowedFileExtensions, contentTypes: request.allowedContentTypeIdentifiers, to: panel)
         MacFilePanels.configure(panel, directoryURL: request.directoryURL, message: request.message, prompt: request.prompt, appearanceName: request.appearance?.nsAppearance.name.rawValue)
-        let handle = MacPanel(panel)
-        willPresent?(handle)
-        MacFilePanels.present(panel, host: host) { response in
-            completion(MacFilePanels.result(response, { panel.urls }))
-        }
-        return handle
+        return MacFilePanels.show(panel, canCreateDirectories: request.canCreateDirectories, host: host, willPresent: willPresent, value: { panel.urls }, completion: completion)
     }
 
     func choosePhotos(limit: Int, in window: AnyObject, completion: @escaping ([PlatformPhoto]) -> Void) -> PlatformPanel? {
@@ -104,17 +105,9 @@ final class MacFilePanels: PlatformFilePanels {
               completion: @escaping (PlatformPanelResult<URL>) -> Void) -> PlatformPanel {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = request.nameFieldStringValue
-        if let canCreateDirectories = request.canCreateDirectories {
-            panel.canCreateDirectories = canCreateDirectories
-        }
         MacFilePanels.apply(extensions: request.allowedFileExtensions, contentTypes: nil, to: panel)
         MacFilePanels.configure(panel, directoryURL: request.directoryURL, message: request.message, prompt: request.prompt, appearanceName: request.appearanceName)
-        let handle = MacPanel(panel)
-        willPresent?(handle)
-        MacFilePanels.present(panel, host: host) { response in
-            completion(MacFilePanels.result(response, { panel.url }))
-        }
-        return handle
+        return MacFilePanels.show(panel, canCreateDirectories: request.canCreateDirectories, host: host, willPresent: willPresent, value: { panel.url }, completion: completion)
     }
 }
 

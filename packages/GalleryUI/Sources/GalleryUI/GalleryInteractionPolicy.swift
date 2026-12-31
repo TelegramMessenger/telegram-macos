@@ -1,6 +1,6 @@
 import Foundation; import PlatformServices
 import InputDataUI
-import LoomCore
+import LoomApp
 
 extension PlatformHost {
     func measuredFromBottom(_ frame: CGRect) -> CGRect {
@@ -17,7 +17,7 @@ final class GalleryInteractionPolicy {
         return document
     }()
 
-    private lazy var runtime = LoomRule(document: Self.document, trust: .app)
+    private lazy var runtime = Rules(document: Self.document, trust: .app)
 
     func decide(_ name: String, _ arguments: Value...) -> Value {
         runtime.run(name, arguments, reading: "decision") ?? .null
@@ -36,11 +36,6 @@ final class GalleryInteractionPolicy {
         guard case let .record(layout) = result, case let .record(media)? = layout["media"] else { return (.zero, .zero, .zero) }
         let mediaSize = CGSize(width: media["w"]?.asDouble ?? 0, height: media["h"]?.asDouble ?? 0)
         return (Self.frame(layout["available"]), host.measuredFromBottom(Self.frame(layout["presentation"])), mediaSize)
-    }
-
-    func liveBadgeOrigin(frame: CGRect, size: CGSize, in host: PlatformHost) -> CGPoint {
-        guard case let .record(origin) = decide("pagerLiveBadge", Self.frameValue(host.measuredFromBottom(frame)), .double(size.height)) else { return .zero }
-        return host.measuredFromBottom(CGRect(origin: CGPoint(x: origin["x"]?.asDouble ?? 0, y: origin["y"]?.asDouble ?? 0), size: size)).origin
     }
 
     static func sizeValue(_ size: CGSize) -> Value {

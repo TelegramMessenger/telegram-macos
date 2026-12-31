@@ -1,6 +1,6 @@
 import XCTest
 import CallParts
-import LoomCore
+import LoomApp
 import LoomNavigation
 import LoomSignalBridge
 import LoomUI

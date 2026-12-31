@@ -1,11 +1,14 @@
-test "global message expiry preserves selection and applies when returning" {
+test "global message expiry is sent once for every choice" {
     set(current: ["seconds": 86400])
     handle("customPicked", args: ["172800"])
     expect(timeout() == 172800)
+    expectCall("globalAutoremove.commit", args: [172800])
     handle("open", args: ["0"])
     expect(timeout() == 0)
-    handle("back")
     expectCall("globalAutoremove.commit", args: [0])
+    handle("open", args: ["0"])
+    handle("back")
+    expectCall("globalAutoremove.commit", count: 2)
     expectCall("navigate.back", count: 1)
 }
 
@@ -14,14 +17,17 @@ test "enabling from off asks for confirmation with the formatted duration before
     handle("open", args: ["172800"])
     expect(selectedSeconds == nil)
     expectCall("ui.confirm", args: ["confirmSelect", "Self-Destruct Timer", "Are you sure you want all messages in your new private chats and in new groups you create to be automatically deleted for everyone  2 days after they are sent?", "Enable Auto-Deletion"])
+    expectCall("globalAutoremove.commit", count: 0)
     handle("confirmSelect")
     expect(timeout() == 172800)
+    expectCall("globalAutoremove.commit", args: [172800], count: 1)
 }
 
 test "enabling from nil asks for confirmation and picking off skips confirmation" {
     set(current: ["seconds": nil])
     handle("open", args: ["0"])
     expectCall("ui.confirm", count: 0)
+    expectCall("globalAutoremove.commit", count: 0)
     expect(timeout() == 0)
     handle("customPicked", args: ["604800"])
     expectCall("ui.confirm", count: 1)
@@ -29,13 +35,36 @@ test "enabling from nil asks for confirmation and picking off skips confirmation
     expect(timeout() == 604800)
 }
 
-test "swiping back saves the local choice once despite a concurrent refresh" {
+test "a choice is sent once, and a time set on another device is shown" {
     set(current: ["seconds": 86400])
     handle("open", args: ["604800"])
-    set(current: ["seconds": 172800])
-    handle("removed")
-    handle("removed")
     expectCall("globalAutoremove.commit", args: [604800], count: 1)
+    set(current: ["seconds": 172800])
+    expect(timeout() == 172800)
+    handle("open", args: ["604800"])
+    expectCall("globalAutoremove.commit", args: [604800], count: 2)
+}
+
+test "an older timer appears in the source while Off is saving" {
+    set(current: ["seconds": 0, "saving": false])
+    handle("open", args: ["86400"])
+    handle("confirmSelect")
+    set(current: ["seconds": 0, "saving": true])
+    handle("open", args: ["0"])
+    set(current: ["seconds": 86400, "saving": true])
+    expect(timeout() == 0)
+    set(current: ["seconds": 0, "saving": false])
+    expect(timeout() == 0)
+    expect(selectedSeconds == nil)
+}
+
+test "the server value returns when the last write was refused" {
+    set(current: ["seconds": 86400, "saving": false])
+    handle("open", args: ["0"])
+    set(current: ["seconds": 0, "saving": true])
+    expect(timeout() == 0)
+    set(current: ["seconds": 86400, "saving": false])
+    expect(timeout() == 86400)
 }
 
 test "a month set on another device is the month of the list, once" {
@@ -48,12 +77,13 @@ test "a month set on another device is the month of the list, once" {
     expect(customTimers()[9] == ["title": "1 month", "id": "2678400"])
 }
 
-test "reverting to the current timer skips commit and apply link ignores off timer" {
+test "reverting to the current timer is sent, too, and apply link ignores off timer" {
     set(current: ["seconds": 86400])
     handle("open", args: ["604800"])
     handle("open", args: ["86400"])
     handle("back")
-    expectCall("globalAutoremove.commit", count: 0)
+    expectCall("globalAutoremove.commit", args: [604800], count: 1)
+    expectCall("globalAutoremove.commit", args: [86400], count: 1)
     expectCall("navigate.back", count: 1)
     set(current: ["seconds": 0])
     handle("link", args: ["apply"])

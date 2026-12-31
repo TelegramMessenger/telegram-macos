@@ -1,8 +1,7 @@
 import Foundation
 import InputDataUI
 import ChatCore
-import LoomCore
-import LoomUI
+import LoomApp
 import TelegramTheme
 
 public final class ChatInputSendProvider {
@@ -28,11 +27,6 @@ public final class ChatInputSendProvider {
     }
 
     func setGlassPress(_ press: @escaping ChatInputGlassPress) { glassDrag.press = press }
-
-    func attach(to document: ChatInputDocumentHost) {
-        screen.attach(to: document, role: "send")
-        prepare()
-    }
 
     private func perform(_ name: String, _ args: [Value]) {
         let part = args.first?.asString.flatMap(Part.init(rawValue:))

@@ -16,7 +16,7 @@ state panels = ["navigation": 50, "underButtons": 50, "status": 50]
 state metrics = ["width": 0, "height": 0, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2]
 state stories = ["shown": false, "count": -1, "progress": 1, "height": 0, "offset": 0]
 state title = ["text": "", "status": false, "statusKey": "", "statusWidth": 0, "statusHeight": 0]
-state swipe = -1
+state swipe = nil
 state forum = ["title": "", "status": "", "controlsInset": 0]
 state facts = ["connecting": false, "proxy": false, "retina": false, "forum": false, "folders": false, "passcode": false]
 state bottom = [:]
@@ -48,7 +48,10 @@ func lowered(r, dy) = [r[0], r[1] + dy, r[2], r[3]]
 
 func searchHint() = names.searchHint(shortcuts)
 
-func fadeProgress(p, swipe) = p.topicBar || p.full ? 0 : swipe >= 0 ? swipe : 1
+func fadeProgress(p, swipe, width) {
+    let delta = swipe == nil ? nil : forumDelta(swipe.phase, swipe.value, width, swipe.keep)
+    return p.topicBar || p.full ? 0 : (forumProgress(delta, width, p.short, p.railWidth) ?? 1)
+}
 
 component Slot(name, r, alpha = 1, value = 0, info = nil) {
     Media(name, state: info).value(value).frame(width: r[2], height: r[3]).margin(leading: r[0], top: r[1]).opacity(alpha)
@@ -155,10 +158,11 @@ component HeaderContent(fold) {
         let m = metrics
         let w = foldedSpan(m.width, fold)
         let f = headerFrames(p, w, m.buttons, m.sidebar, m.header, 0, m.scale)
+        let drag = [0, 0, f.width, p.status]
         let offset = stories.shown ? stories.offset : 0
         let shift = p.storiesBelow ? 0 : offset
         let height = headerExtent(p, m.sidebar, offset, fold)
-        let progress = fadeProgress(p, swipe)
+        let progress = fadeProgress(p, swipe, m.width)
         let fraction = stories.shown ? stories.progress : 1
         let size = headingSize(title.text, f.maxTitle)
         let withStatus = size[0] + (title.status ? 24 : 0)
@@ -251,6 +255,8 @@ component HeaderContent(fold) {
                 Separator().frame(width: 1, height: m.height).hitThrough().id("header-separator")
             }
         }.frame(width: w, height: m.height).aboveNatives()
+            .onAppear { if f.width > 0 { emit("dragRegion", ["bounds": drag]) } }
+            .onChange(of: drag) { emit("dragRegion", ["bounds": newValue]) }
     }.frame(width: metrics.width, height: metrics.height).opacity(foldFade(fold))
 }
 

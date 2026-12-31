@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 import TelegramCallsCore
 import Colors
 import TelegramCore
@@ -23,15 +24,15 @@ final class StoryStreamRow {
     let position: Int32?
     let copyText: ChatTextSpans
     let value: Value
-    fileprivate let stickerNames: [String]
+    private let registrations: [FrameSourceRegistration]
 
-    fileprivate init(id: String, message: GroupCallMessagesContext.Message, position: Int32?, copyText: ChatTextSpans, fields: [String: Value], stickerNames: [String]) {
+    fileprivate init(id: String, message: GroupCallMessagesContext.Message, position: Int32?, copyText: ChatTextSpans, fields: [String: Value], registrations: [FrameSourceRegistration]) {
         self.id = id
         self.message = message
         self.position = position
         self.copyText = copyText
         self.value = .record(LoomRecord(fields))
-        self.stickerNames = stickerNames
+        self.registrations = registrations
     }
 }
 
@@ -40,12 +41,10 @@ final class StoryStreamRowFactory {
 
     private let context: any AccountContextProtocol
     private let registry: LoomHostText
-    private let images: StoryStreamImages
 
-    init(context: any AccountContextProtocol, registry: LoomHostText, images: StoryStreamImages) {
+    init(context: any AccountContextProtocol, registry: LoomHostText) {
         self.context = context
         self.registry = registry
-        self.images = images
     }
 
     private func avatar(_ message: GroupCallMessagesContext.Message) -> Value {
@@ -72,22 +71,13 @@ final class StoryStreamRowFactory {
         let (text, entities) = fixingUndefinedEmojies(message.text.isEmpty ? " " : message.text.fullTrimmed.replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "\r", with: " "), entities: message.entities)
         let value = ChatMessageEntities.caption(text, entities: entities, context: context, fontSize: 13,
                                                 look: darkAppearance, linkColor: darkAppearance.colors.accent)
-        let content = LoomCaptionContent(value.captionSpans(playOnce: true))
+        let content = LoomCaptionContent(value.captionSpans())
 
         let title = peerName(message).prefixWithDots(20, mode: .middle)
         let lead = LoomCoreTextBackend.Label((position != nil ? "     " : "") + title, font: .medium(.text), color: darkAppearance.colors.text.cgColor)
         let cutout = CGSize(width: (lead.layout(width: .greatestFiniteMagnitude)?.size.width ?? 0) + 5, height: 20)
 
-        var stickerNames: [String] = []
-        let images = self.images
-        let body = StoryStreamBodyText(content: content, width: Self.bodyWidth, cutout: isAdmin ? nil : cutout, emojiIdentifier: { index, item, color in
-            guard case let .attribute(emoji) = item.source else {
-                return nil
-            }
-            let identifier = images.putSticker("\(rowId):\(index):\(emoji.fileId):\(StoryStreamHex.argb(color))", item: item, color: color)
-            stickerNames.append(identifier)
-            return identifier
-        })
+        let body = StoryStreamBodyText(content: content, width: Self.bodyWidth, cutout: isAdmin ? nil : cutout, context: context)
 
         func icon(_ id: String, _ name: String, _ size: CGSize) -> Value {
             .record(["id": .string(id), "n": .string(name), "w": .double(size.width), "h": .double(size.height)])
@@ -98,9 +88,11 @@ final class StoryStreamRowFactory {
             "av": avatar(message), "label": .string(peerName(message)), "message": .string(message.text),
             "title": .string(title), "ink": .string(StoryStreamHex.rgba(darkAppearance.colors.text)), "dim": .string(StoryStreamHex.rgba(darkAppearance.colors.grayText)),
         ]
-        if let layout = body?.layout {
+        if let body {
+            let layout = body.layout
             let generation = registry.register(rowId, layout.withFixedColors())
             fields["body"] = .record(["id": "body", "s": LoomHostText.spans(id: rowId, generation: generation, text: layout.string as String),
+                                      "ink": body.ink.map { .string(StoryStreamHex.rgba($0)) } ?? .null,
                                       "w": .double(layout.size.width), "h": .double(layout.size.height), "lines": .int(layout.lines.count)])
         }
         if let paidStars {
@@ -116,7 +108,7 @@ final class StoryStreamRowFactory {
             fields["crown"] = icon("crown", StoryStreamImages.crownName, storyStreamCrownSize)
             fields["rank"] = .string(String(position))
         }
-        return StoryStreamRow(id: rowId, message: message, position: position, copyText: value, fields: fields, stickerNames: stickerNames)
+        return StoryStreamRow(id: rowId, message: message, position: position, copyText: value, fields: fields, registrations: body?.registrations ?? [])
     }
 
     func pinned(_ message: GroupCallMessagesContext.Message, id: String, now: Int32) -> Value? {
@@ -135,6 +127,5 @@ final class StoryStreamRowFactory {
 
     func release(_ row: StoryStreamRow) {
         registry.unregister(row.id)
-        images.removeStickers(row.stickerNames)
     }
 }

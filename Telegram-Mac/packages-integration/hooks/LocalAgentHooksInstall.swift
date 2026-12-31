@@ -316,7 +316,7 @@ private func localAgentConfirm(_ context: any AccountContextProtocol, confirmati
         var data = ModalAlertData(title: confirmation.title, info: info, ok: confirmation.actionTitle, mode: .confirm(text: L.alert.cancel, isThird: false))
         if confirmation.reset != nil { data.richInfo = localAgentResetInfo(info) }
         if let always = confirmation.always { data.options = [ModalAlertData.Option(string: always.label, isSelected: false)] }
-        let window = LoomModalView.windowRedirect?(context.window.native()) as? HandlerWindow ?? context.window
+        let window = LoomDocumentModal.windowRedirect?(context.window) ?? context.window
         if confirmation.draft != nil { window.makeKeyAndOrderFront(nil) }
         return showDismissableModalAlert(for: window, data: data, completion: { result in
             decide(true, confirmation.always != nil && result.selected[0] == true)
@@ -1715,14 +1715,14 @@ enum LoomAgentScreens {
     private static func shownDocuments(in window: NSWindow) -> [ShownDocument] {
         var shown: [ShownDocument] = []
         for controller in LoomScreenController.visible {
-            guard let id = controller.screenId, let view = controller.loomView, view.window === window, !view.isHiddenOrHasHiddenAncestor else { continue }
+            guard let id = controller.screenId, let view = controller.platformView, view.window === window, !view.isHiddenOrHasHiddenAncestor else { continue }
             var overridden = false
             if case .override = controller.origin { overridden = true }
             shown.append(ShownDocument(id: id, view: view, controller: controller, chrome: controller.document.meta["chrome"]?.isTruthy == true, sensitive: controller.document.meta["sensitive"]?.isTruthy == true, title: controller.titleText ?? controller.defaultBarTitle, overridden: overridden))
         }
-        for embedded in LoomEmbeddedScreen.visible where embedded.view.window === window {
-            guard let id = embedded.source.id, !shown.contains(where: { $0.view === embedded.view }) else { continue }
-            shown.append(ShownDocument(id: id, view: embedded.view, controller: nil, chrome: embedded.document.meta["chrome"]?.isTruthy == true, sensitive: embedded.document.meta["sensitive"]?.isTruthy == true, title: "", overridden: embedded.isOverridden))
+        for embedded in LoomEmbeddedScreen.visible where embedded.platformView.window === window {
+            guard let id = embedded.source.id, !shown.contains(where: { $0.view === embedded.platformView }) else { continue }
+            shown.append(ShownDocument(id: id, view: embedded.platformView, controller: nil, chrome: embedded.document.meta["chrome"]?.isTruthy == true, sensitive: embedded.document.meta["sensitive"]?.isTruthy == true, title: "", overridden: embedded.isOverridden))
         }
         return shown
     }

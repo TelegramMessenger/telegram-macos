@@ -94,15 +94,7 @@ final class MainShellSession: AppShell<AccountContext> {
     }
 
     func prepareControllers() {
-        preloadNews()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.625) { [weak self] in self?.prewarmSettings() }
-    }
-
-    private func prewarmSettings() {
-        NewsIdlePasses.run("settings", [{ [weak self] in
-            guard let self else { return }
-            self.settings.loadViewIfNeeded(self.bounds)
-        }, { [weak self] in
+        super.prepareControllers(afterSettings: [{ [weak self] in
             guard let self else { return }
             PeerCallChromePrewarm.warmOnce(dark: theme.colors.isDark, environment: self.context.loomUI)
         }])

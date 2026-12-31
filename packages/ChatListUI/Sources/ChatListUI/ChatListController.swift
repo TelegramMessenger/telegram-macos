@@ -13,7 +13,7 @@ import Strings
 import ChatHistoryModel
 import ChatModeTypes
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomNavigation; import LoomUI
 import AppAnalytics
 import TelegramMediaImages
@@ -74,7 +74,6 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
 
         if changedFolder {
             self.loomRows?.closeIdleReveal()
-            loomRows?.cancelPendingLoadMore()
             if !changedPage { loomRows?.scrollToTop() }
             self.pane.searchView.change(state: .None,  true)
         }
@@ -107,6 +106,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
     private let subContext: StarsSubscriptionsContext?
 
     private(set) var loomRows: ChatListLoomBody?
+    private let listDelivery = ChatListDelivery()
     private let activeLoomPreparation = Atomic<(folderId: Int32, preparation: ChatListLoomBody.Preparation)?>(value: nil)
     private lazy var rowActions = makeListArguments()
     private var makeLoomItem: ((AppearanceWrapperEntry<UIChatListEntry>) -> ChatListRow)?
@@ -122,42 +122,28 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
 
         let feed = ChatListFeed(context: context, mode: mode, state: stateUpdater,
                                 subscriptions: subContext, nextGroup: animateGroupNextTransition)
-        let initialSize = self.atomicSize
-        let context = self.context
-        let scrollUp = self.first
-        let animated = self.animated
-        let activeLoomPreparation = self.activeLoomPreparation
-        let makeLoomItem = self.makeLoomItem!
-        let previousLayout = Atomic<SplitViewState>(value: context.layout)
-        var scroll: TableScrollState? = nil
+        guard let makeLoomItem else { return }
+        let previousLayout = Atomic<LoomSplitState>(value: context.layout)
+        var scroll: TableScrollState?
         var appliedLoomTopRequest: ChatListIndexRequest?
 
-        let list = feed.entries(for: filterSignal) |> mapToQueue { value, entries, state -> Signal<Void, NoError> in
-            let filterData = value.1
+        let list = feed.entries(for: filterSignal, delivery: listDelivery) |> mapToQueue {
+            [activeLoomPreparation, context, first, animated, atomicSize] value, entries, state -> Signal<Void, NoError> in
+            let (update, filterData, _) = value
             let folderId = filterData.filter.folderId
             guard let active = activeLoomPreparation.with({ $0 }), active.folderId == folderId else { return .complete() }
-            let update = value.0
             let transition = resolveChatListScrollTransition(
-                ignoreFlags: scrollUp.swap(false),
-                layoutUpdated: previousLayout.swap(context.layout) != context.layout,
-                requestTimestamp: state.filterData.requestTimestamp,
-                now: PlatformClock.now,
-                initialAnimated: animated.swap(true),
-                updateScroll: update.scroll,
-                hasLater: update.list.hasLater,
-                isLoading: update.list.isLoading,
-                filterRequest: filterData.request,
-                currentScroll: &scroll,
-                appliedTopRequest: &appliedLoomTopRequest
-            )
+                ignoreFlags: first.swap(false), layoutUpdated: previousLayout.swap(context.layout) != context.layout,
+                requestTimestamp: state.filterData.requestTimestamp, now: PlatformClock.now,
+                initialAnimated: animated.swap(true), updateScroll: update.scroll, hasLater: update.list.hasLater,
+                isLoading: update.list.isLoading, filterRequest: filterData.request,
+                currentScroll: &scroll, appliedTopRequest: &appliedLoomTopRequest)
             let pagingSnapshot = ChatListPagingSnapshot(query: filterData.query, list: update.list)
-            active.preparation.prepare(entries.reversed(), width: initialSize.with { $0 }.width, folderId: folderId, pagingSnapshot: pagingSnapshot, animated: transition.animated, scrollToTop: transition.scrollToTop, makeItem: makeLoomItem)
+            active.preparation.prepare(entries.reversed(), width: atomicSize.with { $0 }.width, folderId: folderId, pagingSnapshot: pagingSnapshot, animated: transition.animated, scrollToTop: transition.scrollToTop, makeItem: makeLoomItem)
             return .single(Void())
         }
 
-        subscriptions.add((list |> deliverOnMainQueue).start(next: { [weak self] in
-            self?.applyPreparedRows()
-        }))
+        subscriptions.add((list |> deliverOnMainQueue).start(next: { [weak self] in self?.applyPreparedRows() }))
 
         setupFolderPager(feed: feed)
         setupFilterSubscription()
@@ -232,8 +218,9 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
             }
         }
         pane.forwardLoomListScroll = { [weak self] event in
-            guard let view = self?.loomRows?.screen.loomView, let scroll = view.firstScroll() else { return false }
-            view.scroll(event, in: scroll)
+            guard let view = self?.loomRows?.screen.platformView, let input = event.loomEvent as? LoomPlatformEvent else { return false }
+            if let view = view as? LoomView, let scroll = view.firstScroll() { view.scroll(event, in: scroll) }
+            else { view.scrollWheel(with: input) }
             return true
         }
         moveListSelection = { [weak self] direction, wraps in self?.moveLoomSelection(direction, wraps: wraps) ?? false }
@@ -279,14 +266,6 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
                 self.pane.listOverlay = LoomHostedControl(overlay, opacity: true)
             }
         }))
-    }
-
-    private func handleRequestMore(direction: ScrollDirection, view: EngineChatList) {
-        let (index, isTop) = nextChatListPageRequest(direction: direction, view: view)
-        guard let index, filterValue.request != .Index(index, nil) else { return }
-        loomRows?.closeIdleReveal()
-        _ = animated.swap(false)
-        updateFilter { $0.withUpdatedRequest(.Index(index, nil), removeAnimation: true).withUpdatedIsTop(isTop) }
     }
 
     private func setupFilterSubscription() {
@@ -423,7 +402,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
     private func moveLoomSelection(_ direction: Int, wraps: Bool) -> Bool {
         guard let rows = loomRows, makeLoomItem != nil else { return false }
         ChatListKeyboardSelection.move(rows: rows.order.filter(rows.isChatRow), selected: rows.selectedKey, direction: direction, wraps: wraps,
-                                       in: rows.screen.loomView, topInset: pane.navigationHeight) { selectRow($0, byClick: false) }?()
+                                       in: rows.screen.platformView, topInset: pane.navigationHeight) { selectRow($0, byClick: false) }?()
         return true
     }
 
@@ -443,7 +422,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         }
     }
 
-    private func menuOptions(_ rows: ChatListLoomBody, view: LoomView, key: String, event: PlatformInputEvent, peers: [EnginePeer] = []) -> LoomMenuOptions {
+    private func menuOptions(_ rows: ChatListLoomBody, view: any LoomPageView, key: String, event: PlatformInputEvent, peers: [EnginePeer] = []) -> LoomMenuOptions {
         var options = LoomMenuOptions(event: event, anchor: view.popoverAnchor(id: key))
         options.style = LoomMenuDocument.style(presentation.colors)
         ChatListRowLoomMenu.configureMedia(in: &options, for: peers, context: context)
@@ -456,9 +435,9 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         guard let loomRows, let makeLoomItem, let item = loomRows.item(for: key, makeItem: makeLoomItem), let event = event ?? Platform.current.input.currentEvent else {
             return
         }
-        if let row = item as? ChatListRowItem, !row.hasCustomMenu {
+        if let row = item as? ChatListRowItem, !(row is ChatListCustomMenuRow) {
             loomMenuDisposable.set((row.loomMenu() |> deliverOnMainQueue |> take(1)).start(next: { [weak self, weak loomRows] menu in
-                guard let self, let loomRows, let menu, let loomView = loomRows.screen.loomView else { return }
+                guard let self, let loomRows, let menu, let loomView = loomRows.screen.platformView else { return }
                 let options = self.menuOptions(loomRows, view: loomView, key: key, event: event)
                 loomRows.rowMenu.present(menu, in: loomView, options: options) { record in
                     _ = loomRows.screen.handle("rowMenu", [record, .string(key)])
@@ -466,7 +445,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
             }))
             return
         }
-        if case let .birthdays(birthdays)? = loomRows.entries[key]?.entry, !birthdays.isEmpty, let view = loomRows.screen.loomView {
+        if case let .birthdays(birthdays)? = loomRows.entries[key]?.entry, !birthdays.isEmpty, let view = loomRows.screen.platformView {
             loomMenuDisposable.set(nil)
             let peers = birthdays.map(\.peer)
             let menu = ChatListRowMenu.birthdays(peers, accountId: context.peerId) { [weak self] id in
@@ -483,7 +462,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         }
         let menus = item.menuItems()
         loomMenuDisposable.set((menus |> deliverOnMainQueue |> take(1)).start(next: { [weak self, weak loomRows] items in
-            guard let self, let loomRows, let loomView = loomRows.screen.loomView else { return }
+            guard let self, let loomRows, let loomView = loomRows.screen.platformView else { return }
             let options = self.menuOptions(loomRows, view: loomView, key: key, event: event)
             loomRows.rowMenu.present(items, in: loomView, options: options) { records in
                 _ = loomRows.screen.handle("rowMenuItems", [records])
@@ -493,7 +472,9 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
 
     private func activateList(_ loomRows: ChatListLoomBody, filter: ChatListFilter) {
         if let previous = self.loomRows, previous !== loomRows {
-            previous.cancelPendingLoadMore()
+            previous.delivery = nil
+            listDelivery.covered = false
+            listDelivery.moving = nil
             previous.closeIdleReveal()
             previous.onAutohide = nil
             previous.onScrollEvent = nil
@@ -503,15 +484,16 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
             previous.onLoadMore = nil
             previous.onMissedPage = nil
             previous.makeItem = nil
-            loomRows.copyNavigationSelection(from: previous)
+            loomRows.selectNavigationEntry(previous.navigationEntryId)
         }
 
         self.loomRows = loomRows
+        loomRows.delivery = listDelivery
         self.storyRevealBody = loomRows
         loomRows.rowActions = rowActions
         loomRows.makeItem = makeLoomItem
         _ = activeLoomPreparation.swap((filter.folderId, loomRows.preparation))
-        loomRows.screen.loomView?.allowsRevealDirection = { [weak self] direction in
+        loomRows.screen.platformView?.allowsRevealDirection = { [weak self] direction in
             guard let self, self.context.layout != .minimisize else { return false }
             return direction < 0 || self.mode.isPlain && self.mode.groupId != .archive && !self.mode.isForum
         }
@@ -536,6 +518,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
             return .chat(folder: folder, archived: self.mode.groupId == .archive, peer: entry.index.messageIndex.id.peerId.toInt64(), anchor: anchor, after: down)
         }
         loomRows.onAutohide = { [weak self] autohide, hidden in
+            if !hidden { self?.listDelivery.moving = nil }
             self?.updateHiddenItemsState { current in
                 var current = current
                 if autohide.archive {
@@ -548,20 +531,20 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         }
         loomRows.onDrop = { [weak self] in self?.dropOnLoomRow($0, files: $1, pasteboard: $2) }
         loomRows.onScrollEvent = { [weak self] in self?.processScroll($0) ?? false }
-        loomRows.onScrolled = { [weak self] in self?.processScroll() }
+        loomRows.onScrolled = { [weak self] in self?.processScroll(to: $0) }
         loomRows.onScrolledAway = { [weak self] in self?.pane.scrolledAway = $0 }
         loomRows.onLiveScrollEnd = { [weak self] in self?.storyRevealDriver.finishIfPartial() }
         loomRows.onMissedPage = { [weak self] missed, shown in
             guard let self, self.filterValue.query == missed else { return }
             self.updateFilter { $0.withUpdatedRequest(shown.request, removeAnimation: true) }
         }
-        loomRows.onLoadMore = { [weak self] direction in
-            guard let self,
-                  let snapshot = self.loomRows?.shownPagingSnapshot,
-                  snapshot.query == self.filterValue.query else {
-                return
-            }
-            self.handleRequestMore(direction: direction, view: snapshot.list)
+        loomRows.onLoadMore = { [weak self] after in
+            guard let self, let snapshot = self.loomRows?.shownPagingSnapshot, snapshot.query == self.filterValue.query else { return }
+            let (index, isTop) = nextChatListPageRequest(after: after, last: self.loomRows?.order.last, view: snapshot.list)
+            guard let index, self.filterValue.request != .Index(index, nil) else { return }
+            self.loomRows?.closeIdleReveal()
+            _ = self.animated.swap(false)
+            self.updateFilter { $0.withUpdatedRequest(.Index(index, nil), removeAnimation: true).withUpdatedIsTop(isTop) }
         }
     }
 
@@ -579,16 +562,14 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
 
     public override func updateSwipingState(_ state: LoomSwipeTracker, controller: LoomScreenHost, isPrevious: Bool) {
         super.updateSwipingState(state, controller: controller, isPrevious: isPrevious)
-        guard isPrevious, controller.stake.keepLeft > 0, let loomRows else {
-            return
-        }
+        guard isPrevious, controller.stake.keepLeft > 0, let loomRows else { return }
         switch state.phase {
         case .began, .changed:
-            loomRows.setHideProgress(getSwipeProgress() ?? 0, settle: false)
+            loomRows.setHideProgress(.record(["distance": .double(state.distance), "width": .double(frame.width)]), settle: false)
         case .committed:
-            loomRows.setHideProgress(1, settle: true)
+            loomRows.setHideProgress(.record(["progress": .int(1)]), settle: true)
         case .cancelled:
-            loomRows.setHideProgress(0, settle: true)
+            loomRows.setHideProgress(.record(["progress": .int(0)]), settle: true)
         }
     }
 
@@ -662,7 +643,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
     }
 
     private func handleChatListWheel(_ event: PlatformInputEvent) -> Bool {
-        guard let loomView = loomRows?.screen.loomView else { return false }
+        guard let loomView = loomRows?.screen.platformView else { return false }
         var point: CGPoint?
         var startsInCenter = false
         if event.scrollPhase == .began || event.scrollPhase == .mayBegin {
@@ -678,7 +659,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
             _ = processScroll(event)
             return true
         }
-        return loomView.handlesReveal(event, at: point)
+        return (loomView as? LoomView)?.handlesReveal(event, at: point) == true
     }
 
     private func selectFolderBySwipe(_ folder: ChatListFilter) -> Bool {
@@ -690,15 +671,15 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
 
     private func setHighlightEvents() {
         removeHighlightEvents()
-        guard loomRows != nil, let makeLoomItem else { return }
+        guard loomRows != nil, makeLoomItem != nil else { return }
         for (key, name) in chatListHighlightKeys {
             context.window.set(key, nil, with: self, priority: .low) { [weak self] event in
-                guard let self, let rows = self.loomRows, let view = rows.screen.loomView else { return .rejected }
+                guard let self, let rows = self.loomRows, let makeLoomItem = self.makeLoomItem, let view = rows.screen.platformView else { return .rejected }
                 guard event.modifiers.isDisjoint(with: [.option, .command, .control, .shift]),
                       !self.context.window.hasTextResponder, !LoomModals.has(in: self.context.window),
                       !self.hasSearchSection, view.window != nil, !view.isHiddenOrHasHiddenAncestor else { return .rejected }
                 let page = key == .PageUp || key == .PageDown ? rows.visiblePage(in: view) : 0
-                guard let step = self.commands.decide("highlightStep", .string(name), .int(rows.order.count), .int(page), .bool(rows.highlightedKey != nil), .bool(view.firstScroll()?.scrollOffset.y ?? 0 <= 0)).asInt else { return .rejected }
+                guard let step = self.commands.decide("highlightStep", .string(name), .int(rows.order.count), .int(page), .bool(rows.highlightedKey != nil), .bool(rows.revealOffset <= 0)).asInt else { return .rejected }
                 rows.moveHighlight(step, in: view) { rows.item(for: $0, makeItem: makeLoomItem).map(self.canHighlight) ?? false }
                 return .invoked
             }
@@ -718,7 +699,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         let key = keys[i]
         guard !rows.consumeShortcutForReveal(on: key) else { return }
         openLoomRow(key)
-        if let view = rows.screen.loomView { ChatListKeyboardSelection.reveal(key, in: view, topInset: pane.navigationHeight) }
+        if let view = rows.screen.platformView { ChatListKeyboardSelection.reveal(key, in: view, topInset: pane.navigationHeight) }
     }
 
     public func openChat(_ index: Int, force: Bool = false) {
@@ -740,7 +721,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         super.viewWillDisappear(animated)
         folderSwipe = ChatListFolderSwipe()
 
-        loomRows?.screen.loomView?.closeReveal()
+        loomRows?.screen.platformView?.closeReveal(animated: true)
 
         suggestAutoarchiveDisposable.set(nil)
     }

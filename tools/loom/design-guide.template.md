@@ -166,7 +166,7 @@ Screen {
 state query = ""
 VStack(spacing: 0, alignment: .center) {
     Spacer()
-    Media("lottie:duck_empty:once").frame(width: 120, height: 120)
+    Media("frames:app.duck_empty:once").frame(width: 120, height: 120)
     Text("No results").font(size: 15, weight: .medium).color(.text).textAlign(.center).padding(top: 16).fillWidth()
     Text("Try another word.").font(.body).color(.secondary).textAlign(.center).padding(top: 6).frame(maxWidth: 340)
     Spacer()

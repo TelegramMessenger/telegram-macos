@@ -77,16 +77,12 @@ struct ChatCompactInvoiceCard {
                       photoSize: media.photo.flatMap(photoSize))
     }
 
-    static func make(_ source: Source, blockWidth: CGFloat, corners: LoomImageOptions) -> Self? {
-        make(source, blockWidth: blockWidth, corners: corners, isList: false)
-    }
-
     static func makeList(_ source: Source, blockWidth: CGFloat) -> Self? {
         let corners = LoomImageOptions.chatMedia([], bubble: messageBubbleCorners(incoming: true, neighbors: .extracted, inset: 1))
         return make(source, blockWidth: blockWidth, corners: corners, isList: true)
     }
 
-    private static func make(_ source: Source, blockWidth: CGFloat, corners: LoomImageOptions, isList: Bool) -> Self? {
+    static func make(_ source: Source, blockWidth: CGFloat, corners: LoomImageOptions, isList: Bool = false) -> Self? {
         guard blockWidth.isFinite, blockWidth > 0 else { return nil }
         var contentSize = CGSize(width: blockWidth, height: 0)
         let arguments = source.photoSize.map { size in

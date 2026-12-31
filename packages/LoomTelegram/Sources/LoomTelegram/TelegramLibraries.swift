@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 import TelegramRust
 
 public enum LoomTelegramLibraries {
@@ -23,12 +23,15 @@ public enum LoomTelegramLibraries {
 
     public static func sectionControls(tabs: @escaping (@escaping (Value) -> Void) -> () -> Void,
                                        position: @escaping (@escaping (Value) -> Void) -> () -> Void,
-                                       select: @escaping (Int) -> Void, setMain: @escaping (Int) -> Void) -> LoomLibraries {
+                                       select: @escaping (Int) -> Void, setMain: @escaping (Int32) -> Void) -> LoomLibraries {
         let libraries = LoomLibraries([sectionsBar])
         libraries.implementSource("sectionsBar.tabs") { _, _, update in tabs(update) }
         libraries.implementSource("sectionsBar.position") { _, _, update in position(update) }
         libraries.implementAction("sectionsBar.select") { args, _ in args.first?.asInt.map(select) }
-        libraries.implementAction("sectionsBar.setMain") { args, _ in args.first?.asInt.map(setMain) }
+        libraries.implementAction("sectionsBar.setMain") { args, _ in
+            guard case let .int(raw)? = args.first, let id = Int32(exactly: raw) else { return }
+            setMain(id)
+        }
         return libraries
     }
 

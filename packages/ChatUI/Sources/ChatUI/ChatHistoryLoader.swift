@@ -5,7 +5,7 @@ import ChatModeTypes
 import Foundation
 import HiddenChats
 import InAppSettings
-import LoomUI
+import LoomApp
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -69,7 +69,15 @@ final class ChatHistoryLoader {
     private let customAnswers: ((ChatHistoryLocationInput) -> Signal<ChatHistoryAnswer, NoError>)?
     private var landing: Subscriber<Void, NoError>?
     private var isProjecting = false
-    private var appliedAt: Double?
+    private var afterScroll: (() -> Void)?
+    var scrolling = false {
+        didSet {
+            guard !scrolling else { return }
+            guard let afterScroll else { return schedule() }
+            self.afterScroll = nil
+            DispatchQueue.main.async(execute: afterScroll)
+        }
+    }
     private var applied: ChatHistoryProjector.Applied?
     private var pendingRemainder: (() -> Void)?
     private let projectionToken = Atomic(value: 0)
@@ -77,15 +85,9 @@ final class ChatHistoryLoader {
 
     init(context: any AccountContextProtocol, interaction: ChatInteraction, holder: Atomic<ChatLocationContextHolder?>, queue: Queue, size: Atomic<CGSize>,
          plainLayout: Bool, openingView: ChatHistoryViewSignal?, answers: ((ChatHistoryLocationInput) -> Signal<ChatHistoryAnswer, NoError>)? = nil, host: ChatHistoryHost) {
-        self.context = context
-        self.holder = holder
-        self.queue = queue
-        self.openingView = openingView
-        self.customAnswers = answers
-        self.host = host
-        mode = interaction.mode
-        peerId = interaction.peerId
-        floor = interaction.hiddenChatsFloor
+        (self.context, self.holder, self.queue) = (context, holder, queue)
+        (self.openingView, customAnswers, self.host) = (openingView, answers, host)
+        (mode, peerId, floor) = (interaction.mode, interaction.peerId, interaction.hiddenChatsFloor)
         let contents = mode.customChatContents
         projector = ChatHistoryProjector(context: context, interaction: interaction, plainContent: plainLayout || contents?.kind.isAIAssistant == true, size: size)
         machine = ChatHistoryMachine(rules: .init(isCustom: contents != nil, hidesHistory: floor != nil, readsLiveEdge: floor == nil && mode == .history,
@@ -113,6 +115,7 @@ final class ChatHistoryLoader {
         follow(\.effects, .single(context.reactions.availableMessageEffects) |> then(context.reactions.messageEffectsValue))
         follow(\.reactions, context.reactions.stateValue)
         follow(\.updatingMedia, context.account.pendingUpdateMessageManager.updatingMessageMedia |> map { $0.filter { $0.key.peerId == peerId } })
+        follow(\.pendingPreviews, RefusedEdits.shared.previews(account: context.peerId, peer: peerId))
         follow(\.threadRead, chatLocation |> mapToSignal { location in
             guard case .thread = location else { return .single(nil) }
             return context.chatLocationOutgoingReadState(for: location, contextHolder: holder)
@@ -199,6 +202,7 @@ final class ChatHistoryLoader {
     private func start(_ input: ChatHistoryLocationInput) -> Disposable {
         ((customAnswers?(input) ?? answers(to: input)) |> deliverOnMainQueue).start(next: { [weak self] answer in
             guard let self, let host = self.host else { return }
+            if answer.window != nil, self.machine.answer?.window == nil { ChatHistoryTrace.mark("Loom chat history delivered") }
             self.send(.answered(answer, host.historyPlace))
         })
     }
@@ -210,7 +214,7 @@ final class ChatHistoryLoader {
         let account = context.account, count = input.content.count, tag = input.tag
         let data = chatHistoryAdditionalData(input.chatLocation, mode: mode)
         let reads: ChatHistoryReads = (
-            interest: { account.viewTracker.aroundMessageOfInterestHistoryViewForLocation($0, count: count, tag: tag, additionalData: data) },
+            interest: { [openingView] in openingView ?? account.viewTracker.aroundMessageOfInterestHistoryViewForLocation($0, count: count, tag: tag, additionalData: data) },
             message: { location, id, ignore, cached in
                 account.viewTracker.aroundIdMessageHistoryViewForLocation(location, count: count, ignoreRelatedChats: ignore, messageId: id, tag: tag, additionalData: data, includeAnchorWhileLoading: cached)
             },
@@ -263,6 +267,7 @@ final class ChatHistoryLoader {
         guard isProjecting else { return }
         _ = projectionToken.modify { $0 + 1 }
         isProjecting = false
+        afterScroll = nil
         if let cancel = pendingRemainder {
             pendingRemainder = nil
             if Thread.isMainThread { cancel() } else { DispatchQueue.main.async(execute: cancel) }
@@ -271,37 +276,38 @@ final class ChatHistoryLoader {
 
     private func schedule() {
         guard !isClosed.with({ $0 }), machine.isWaitingForFrame else { return }
-        if pendingRemainder != nil { cancelProjection() }
-        guard !isProjecting else { return }
+        if afterScroll != nil || (pendingRemainder != nil && applied?.isPartial == true) { cancelProjection() }
+        let coalesce = machine.canCoalesce
+        guard !isProjecting, !(coalesce && scrolling), let visible = host?.visibleHistoryRows,
+              let frame = machine.frame(timeDifference: context.timeDifference) else { return }
         isProjecting = true
         let token = projectionToken.modify { $0 + 1 }
-        guard let appliedAt else { return project(token) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, appliedAt + 1 / 60 - ProcessInfo.processInfo.systemUptime)) { [weak self] in self?.project(token) }
-    }
-
-    private func project(_ token: Int) {
-        guard token == projectionToken.with({ $0 }) else { return }
-        guard let visible = host?.visibleHistoryRows, let frame = machine.frame(timeDifference: context.timeDifference) else {
-            isProjecting = false
-            return
-        }
         let previous = applied
         queue.async { [weak self, projector, isClosed, projectionToken] in
             let step = projector.project(frame, after: previous, visible: visible, isCancelled: { isClosed.with { $0 } || projectionToken.with { $0 } != token })
-            DispatchQueue.main.async { self?.apply(step, token: token) }
+            DispatchQueue.main.async { self?.apply(step, token: token, coalesce: coalesce) }
         }
     }
 
-    private func apply(_ step: ChatHistoryStep, token: Int) {
+    private func apply(_ step: ChatHistoryStep, token: Int, coalesce: Bool = false) {
         guard !isClosed.with({ $0 }), token == projectionToken.with({ $0 }) else { return }
+        if coalesce, scrolling {
+            afterScroll = { [weak self] in self?.apply(step, token: token, coalesce: true) }
+            return schedule()
+        }
         pendingRemainder = nil
         if step.isLast { _ = machine.handle(.applied(request: step.view.locationInput.id)) }
         applied = step.applied
         if !step.isUnchanged { host?.applyHistory(step) }
         guard token == projectionToken.with({ $0 }) else { return }
-        if let next = step.next, let host {
-            pendingRemainder = host.afterHistoryFrame { [weak self] in
+        let presentsLiveEdge = !step.transition.inserted.isEmpty && !step.applied.frame.heldBack.isEmpty && step.view.locationInput.id != machine.request?.id
+        if let host, step.next != nil || presentsLiveEdge {
+            pendingRemainder = host.afterHistoryFrame { [weak self, next = step.next] in
                 guard let self, !self.isClosed.with({ $0 }), self.projectionToken.with({ $0 }) == token else { return }
+                guard let next else {
+                    self.cancelProjection()
+                    return self.schedule()
+                }
                 self.queue.async { [weak self, isClosed, projectionToken] in
                     guard !isClosed.with({ $0 }), projectionToken.with({ $0 }) == token, let continuation = next() else { return }
                     DispatchQueue.main.async { self?.apply(continuation, token: token) }
@@ -309,7 +315,6 @@ final class ChatHistoryLoader {
             }
             return
         }
-        appliedAt = ProcessInfo.processInfo.systemUptime
         isProjecting = false
         schedule()
     }

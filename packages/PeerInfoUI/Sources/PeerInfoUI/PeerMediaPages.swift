@@ -6,7 +6,7 @@ import ChatCore
 import ChatHistoryModel
 import ChatModeTypes
 import InputDataUI
-import LoomCore
+import LoomApp; import LoomCore
 import LoomTelegramAPI
 import LoomUI
 import PeerInfoRules
@@ -50,7 +50,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
         : PeerStoryListContext(account: context.account, peerId: peerId, isArchived: false, folderId: nil)
     private let archiveStoryListContext: StoryListContext?
     private var snapshot: LoomRecord = [
-        "tabCandidates": .list([]), "openingTab": .null, "requestedTab": .null,
+        "tabCandidates": .list([]), "openingTab": .null, "request": .null,
         "bot": .bool(false), "channel": .bool(false), "profile": .bool(false),
         "mode": .null, "hasSearchablePage": .bool(false), "searching": .bool(false),
         "storySelecting": .bool(false), "hasMessageSelection": .bool(false), "selected": .null,
@@ -76,10 +76,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
             updateGiftIcons()
         }
     }
-    private var tabListLoaded = false
     let directory: (id: Int32, tabs: Signal<PeerMediaTabsData, NoError>)?
-    private var tabRequest: PeerMediaTabRequest<PeerMediaCollectionMode>
-    private var appliedProfileTabIds: [String]?
     private var controllers: [PeerMediaCollectionMode: LoomScreenHost] = [:]
     private let gridTags: EngineMessage.Tags
     private let savedMessagesSearch = PeerMediaSavedSearch()
@@ -139,7 +136,6 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
         self.starGiftsProfile = directory?.profile?.starGiftsProfile ?? starGiftsProfile
         self.gridTags = directory?.id == 10 ? .photo : directory?.id == 11 ? .video : .photoOrVideo
         self.usesMediaDirectory = owner.hasMediaDirectory && mode == nil && (LoomSkinHost.token("profileMediaList", screen: "peerinfo.root") ?? 0) != 0
-        self.tabRequest = PeerMediaTabRequest(opening: mode.map { PeerMediaPendingTab(mode: $0, until: ProcessInfo.processInfo.systemUptime + 3) })
         self.origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext ?? Analytics.shared.unresolvedContext())
         self.interactions = ChatInteraction(chatLocation: .peer(peerId), context: context)
         self.interactions.inheritedAnalyticsContext = origin
@@ -156,6 +152,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
         snapshot["own"] = .bool(peerId == context.peerId)
         snapshot["myStoriesOnly"] = .bool(false)
         snapshot["opening"] = mode.map { .int(Int($0.rawValue)) } ?? .null
+        snapshot["openingTab"] = mode.map { .record(["id": .int(Int($0.rawValue)), "deadline": .double(ProcessInfo.processInfo.systemUptime + 3)]) } ?? .null
         if !myStoriesOnly { configureInteractions() }
     }
 
@@ -196,11 +193,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
         switch name {
         case "select":
             guard let raw = argument?.asInt, let id = Int32(exactly: raw), let mode = PeerMediaCollectionMode(rawValue: id) else { return }
-            if isProfileIntended {
-                if declaredSectionIds == appliedProfileTabIds { tabRequest.clear() }
-            } else {
-                didSelect(mode)
-            }
+            if !isProfileIntended { didSelect(mode) }
         case "toggleSelection": toggleSelection()
         case "forwardSelected":
             if interactions.presentation.canInvokeBasicActions.forward {
@@ -269,7 +262,6 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
         }
         let peer = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.MainPeer(id: peerId)) |> map { $0?._asPeer() }
         countersDisposable.set(counters.start(next: { [weak self] in self?.set(["counts": peerMediaCountFacts($0)]) }))
-        let initialMode = tabRequest.opening?.mode
         tabsDisposable.set((combineLatest(queue: .mainQueue(), tabs, peer)).start(next: { [weak self] tabs, peer in
             guard let self else { return }
             let loaded = tabs.first?.hasLoaded ?? false
@@ -280,16 +272,8 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
                 self.tabIds = modes
             }
             self.notifySubtitleChanged(from: previousSubtitle)
-            let openingTab = self.tabRequest.opening
-            let observedAt = ProcessInfo.processInfo.systemUptime
-            let requested = self.tabRequest.tab ?? self.mode
-            let navigation = self.isProfileIntended || openingTab != nil
-                ? peerMediaNavigation.observe(opening: openingTab, observedAt: observedAt, loaded: loaded, modes: modes, requested: requested, initial: initialMode)
-                : nil
-            self.tabRequest.opening = navigation?.opening
-            self.tabListLoaded = loaded
             self.set(peerMediaPageFacts(displayed, bot: peer?.isBot == true, channel: peer is TelegramChannel && peer?.isChannel == true,
-                                        opening: openingTab, observedAt: observedAt, requested: requested))
+                                        observedAt: self.snapshot["openingTab"] == .null ? 0 : ProcessInfo.processInfo.systemUptime))
             if loaded, modes.isEmpty, !self.isProfileIntended {
                 self.clearVisibleMode()
             }
@@ -299,7 +283,6 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
                     self.prepareAttachedProfilePages()
                     self.syncProfilePage()
                 }
-                self.profileReadyPageMode.set(navigation?.ready)
                 if !self.accountDirectory { self.profileTabs.set(.single(PeerMediaTabsData(collections: modes, loaded: loaded))) }
                 if loaded, modes.isEmpty {
                     self.setProfileBlockVisible(false)
@@ -421,7 +404,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
             bar.setAccountCounts(snapshot["counts"] ?? .list([]))
             if let height = bar.contentHeight { profileScroll.tabsHeight = height }
         }
-        bar.setMainTab = { [weak self] index in self?.setMainTab(index) }
+        bar.setMainTab = { [weak self] id in self?.setMainTab(id) }
         updateTabStripFacts()
         if !myStoriesOnly && directoryId == nil && isProfileIntended {
             bar.positionChanged = { [weak self] in
@@ -439,9 +422,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
                     self.openDirectory(id) { LoomScreens.open($0, in: self.navigationProvider() ?? self.context.bindings.rootNavigation()) }
                     return
                 }
-                guard let self, self.tabIds.indices.contains(index) else { return }
-                self.tabRequest.clear()
-                self.requestProfileMode(self.tabIds[index], clickedTab: true)
+                _ = self?.screenProvider()?.handle("profileTab", [.int(index)])
             }
             bar.scrollPage = { [weak self] event in
                 guard let table = self?.mainTable else { return false }
@@ -457,7 +438,8 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
     private func updateGiftIcons() { tabsBar?.set(gifts: giftIcons, at: tabIds.firstIndex(of: .gifts)) }
 
     private func updateTabStripFacts() {
-        stripBar?.set(mainTabs: tabIds.map { $0.profileTab != nil }, own: context.peerId == peerId, canEdit: peerId.namespace == Namespaces.Peer.CloudChannel && peer?.groupAccess.canEditGroupInfo == true)
+        stripBar?.set(mainIds: tabIds.map { $0.profileTab == nil ? nil : $0.rawValue }, own: context.peerId == peerId,
+                      canEdit: peerId.namespace == Namespaces.Peer.CloudChannel && peer?.groupAccess.canEditGroupInfo == true)
     }
 
     func attachProfileScreen(_ screen: LoomScreenController) {
@@ -470,7 +452,6 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
         screen.clipsContent = headerOverflow == nil
         screen.onStateUpdate = { [weak self] in
             guard let self else { return }
-            self.appliedProfileTabIds = self.declaredSectionIds
             self.updateProfileBarButtons()
             self.prepareAttachedProfilePages()
             self.scheduleProfileSync()
@@ -487,11 +468,6 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
               let raw = Int32(id), let mode = PeerMediaCollectionMode(rawValue: raw),
               let controller = controllers[mode], controller.isLoaded(), controller.view.superview != nil else { return nil }
         return mode
-    }
-
-    private var declaredSectionIds: [String]? {
-        guard case let .record(tabs)? = screenProvider()?.loomView?.value(of: "tabs") else { return nil }
-        return tabs["ids"]?.asList?.compactMap(\.asString)
     }
 
     var mainTable: LoomScreenController? {
@@ -534,15 +510,11 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
     private func syncProfilePage() {
         profileSyncScheduled = false
         updateGiftIcons()
-        applyPendingProfileMode()
         let next = shownProfileMode
-        let previous = mode
-        guard previous != next else { return }
-        if let previous, let page = controllers[previous], page.isLoaded() {
+        guard mode != next else { return }
+        if let mode, let page = controllers[mode], page.isLoaded() {
             (page as? LoomScreenController)?.pageExternalScroll = nil
         }
-        let change = peerMediaNavigation.changePage(from: previous, to: next, tabs: tabIds)
-        currentMainPage?(mainTable, change.animated, change.updated)
         if let next {
             didSelect(next)
         } else {
@@ -551,29 +523,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
     }
 
     func setMode(_ mode: PeerMediaCollectionMode) {
-        tabRequest.replace(with: mode)
-        applyPendingProfileMode()
-    }
-
-    private func applyPendingProfileMode() {
-        guard let selected = tabRequest.next(peerMediaNavigation, loaded: tabListLoaded, available: tabIds, declared: declaredSectionIds) else { return }
-        requestProfileMode(selected, clickedTab: false)
-    }
-
-    private func requestProfileMode(_ mode: PeerMediaCollectionMode, clickedTab: Bool) {
-        guard tabIds.contains(mode) else { return }
-        if mode == shownProfileMode {
-            let table = mainTable
-            if let reselect = peerMediaNavigation.reselect(mode, shown: mode, clickedTab: clickedTab, hasTable: table != nil) {
-                currentMainPage?(table, reselect.animated, reselect.updated)
-            }
-        }
-        guard let screen = screenProvider() else { return }
-        if let selected = screen.selectedSectionId, selected != "\(mode.rawValue)", tabRequest.tab == nil {
-            screen.selectSection(id: "\(mode.rawValue)")
-        } else {
-            _ = screen.handle("profileMode", [.int(Int(mode.rawValue))])
-        }
+        set(["request": .record(["id": .int(Int(mode.rawValue)), "at": .double(ProcessInfo.processInfo.systemUptime)])])
     }
 
     func selectStoryAlbum(_ album: Int32) {
@@ -587,19 +537,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
     }
 
     func escapeSelection() -> KeyHandlerResult {
-        let stories = PeerMediaMyStories.binding(shownProfileMode.flatMap { controllers[$0] })
-        switch peerMediaNavigation.escape(selecting: interactions.presentation.isSelecting, showingStoryPage: stories != nil, searching: snapshot["searching"]?.isTruthy == true) {
-        case .closeSearch:
-            closeSearch()
-            return .invoked
-        case .clearSelection:
-            interactions.update { $0.withoutSelectionState() }
-            return .invoked
-        case .storyPage:
-            return stories?.escapeKeyAction() ?? .rejected
-        case .pass:
-            return .rejected
-        }
+        screenProvider()?.loomView?.handleTaking("escape") == true ? .invoked : .rejected
     }
 
     var unableToHide: Bool {
@@ -783,9 +721,10 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
         interactions.update { $0.withSelectionState() }
     }
 
-    private func setMainTab(_ index: Int) {
-        guard tabIds.indices.contains(index) else { return }
-        screenProvider()?.handle("setMainTab", [.int(Int(tabIds[index].rawValue))])
+    private func setMainTab(_ id: Int32) {
+        guard context.peerId == peerId || (peerId.namespace == Namespaces.Peer.CloudChannel && peer?.groupAccess.canEditGroupInfo == true),
+              tabIds.dropFirst().contains(where: { $0.rawValue == id && $0.profileTab != nil }) else { return }
+        screenProvider()?.handle("setMainTab", [.int(Int(id))])
     }
 
     private func showMore() {
@@ -830,6 +769,16 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
                 if self.myStoriesController?.escapeKeyAction() != .invoked {
                     screen.passKey()
                 }
+            case "storyEscape":
+                if PeerMediaMyStories.binding(self.shownProfileMode.flatMap { self.controllers[$0] })?.escapeKeyAction() != .invoked {
+                    screen.passKey()
+                }
+            case "ready":
+                self.profileReadyPageMode.set(args.first?.asInt.flatMap(Int32.init(exactly:)).flatMap(PeerMediaCollectionMode.init(rawValue:)))
+            case "page":
+                self.currentMainPage?(self.mainTable, args.first == true, args.last == true)
+            case "reselect":
+                if let table = self.mainTable { self.currentMainPage?(table, true, args.first == true) }
             default:
                 break
             }
@@ -863,9 +812,6 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
             closeSearch()
         }
         self.mode = mode
-        if isProfileIntended, tabRequest.tab == nil {
-            profileReadyPageMode.set(mode)
-        }
         let searchable = self.searchable(for: mode)
         screenProvider()?.searchIsLoading = false
         set([
@@ -1085,7 +1031,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
             let location: ChatLocation, mode: ChatMode
             if let threadInfo = threadInfo, peerId == id {
                 location = .thread(threadInfo.message)
-                if threadInfo.isMonoforumPost {
+                if threadInfo.message.isMonoforumPost {
                     mode = .history
                 } else {
                     mode = .thread(mode: .topic(origin: threadInfo.message.effectiveTopId))

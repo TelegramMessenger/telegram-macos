@@ -31,6 +31,100 @@ test "Group checks follow the media corner or the file thumbnail" {
     expect(checkInset(22, 19, nil, 1.5) == 1.5)
 }
 
+test "Audio status is local to one lease, including grouped files" {
+    expect(audioRowStatus(["id": "3", "l": ["st": "remote"]], "a", ["3": ["g": "a", "st": "fetching"], "3/0": ["g": "a", "st": "paused"]], nil, nil).st == "fetching")
+    expect(audioRowStatus(["id": "3/0", "l": ["st": "icon"]], "a", ["3": ["g": "a", "st": "fetching"], "3/0": ["g": "a", "st": "paused"]], nil, nil).st == "paused")
+    expect(audioRowStatus(["id": "3", "l": ["st": "remote"]], "b", ["3": ["g": "a", "st": "fetching"], "3/0": ["g": "a", "st": "paused"]], nil, nil).st == "remote")
+    expect(audioRowStatus(["id": "3/0", "l": ["st": "icon"]], "b", ["3": ["g": "a", "st": "fetching"], "3/0": ["g": "a", "st": "paused"]], nil, nil).st == "icon")
+    expect(audioRowStatus(["id": "3", "l": ["st": "remote"]], "b", ["3": ["g": "a", "st": "fetching"], "3/0": ["g": "a", "st": "paused"]], ["g": "b", "st": "icon"], nil).st == "icon")
+}
+
+test "The page advances playback from the player anchor and holds pauses and seeks" {
+    expect(audioPosition(["state": "playing", "time": 1, "duration": 8, "at": 5, "rate": 2], 6).time == 3)
+    expect(audioPosition(["state": "playing", "time": 1, "duration": 8, "at": 5, "rate": 2], 6).progress == 0.375)
+    expect(audioPosition(["state": "playing", "time": 1, "duration": 8, "at": 5, "rate": 2], 4).time == 1)
+    expect(audioPosition(["state": "playing", "time": 1, "duration": 8, "at": 5, "rate": 2], 10).time == 8)
+    expect(audioPosition(["state": "paused", "time": 1, "duration": 8, "at": 5, "rate": 2], 10).time == 1)
+    expect(audioPosition(["state": "playing", "time": 1, "duration": 8, "at": 5, "loop": true], 14).time == 2)
+    expect(audioPosition(["state": "playing", "time": 1, "duration": 0, "at": 5], 14).time == 1)
+}
+
+test "An anchored voice runs without a page deadline and keeps its speed and rounded label" {
+    scenario("voice")
+    set(rows: [["k": 1, "h": 180, "r": 0, "7": ["g": 1, "transfer": ["state": "local"], "playback": ["state": "playing", "time": 2, "duration": 5, "rate": 2, "progress": 0.4, "width": 120, "scale": 2, "at": 5, "since": 9]]]])
+    advance(100)
+    expect(state("audioPlaying") == 0)
+    expect(audioTimeline(rows[0]["7"].playback, true).since == 8)
+    expect(audioTimeline(rows[0]["7"].playback, true).duration == 2.5)
+    expect(audioTimeline(rows[0]["7"].playback, true).times == [0, 0.1, 0.3, 0.5, 0.7, 0.9])
+    expect(audioTimeline(rows[0]["7"].playback, true).labels[2] == "00:02")
+    expect(audioTimeline(["state": "paused", "time": 2, "at": 3, "duration": 4, "since": 7], true) == nil)
+    expect(audioTimeline(["state": "playing", "time": 2, "at": 3, "duration": 600, "since": 7], true).labels == [])
+    set(reducedMotion: true)
+    advance(100)
+    expect(state("audioPlaying") == 1)
+    expectCall("time.frame", count: 0)
+    expectCall("time.media", count: 0)
+}
+
+test "A round preview repeats its ring and whole seconds from the same anchor" {
+    scenario("round-playback")
+    set(rows: [["k": 1, "h": 180, "r": 0, "7": ["g": 1, "duration": 4, "transfer": ["state": "local"], "playback": ["state": "playing", "time": 0, "duration": 4, "progress": 0, "at": 5, "since": 9, "loop": true]]]])
+    advance(100)
+    expect(state("audioPlaying") == 0)
+    expect(audioRoundPresentation(rows[0]["7"]).timeline.times == [0, 0.25, 0.5, 0.75])
+    expect(audioRoundPresentation(rows[0]["7"]).timeline.labels == ["00:00", "00:01", "00:02", "00:03"])
+    expect(audioRoundPresentation(rows[0]["7"]).timeline.loop)
+    expectCall("time.frame", count: 0)
+    expectCall("time.media", count: 0)
+}
+
+test "A playing voice needs no Swift frame subscription or media queries" {
+    scenario("voice")
+    set(rows: [["k": 1, "h": 180, "r": 0, "7": ["g": 1, "transfer": ["state": "local"], "playback": ["state": "playing", "time": 0, "duration": 5, "width": 120, "scale": 2, "at": 5]]]])
+    advance(100)
+    expect(state("audioPlaying") == 1)
+    expectCall("app.rowData", count: 2)
+    set(audioFrame: 6)
+    expect(audioVoicePresentation([], audioRowStatus(["id": "7"], 1, rows[0], nil, audioFrame)).w == 24)
+    set(audioFrame: 7)
+    expect(audioVoicePresentation([], audioRowStatus(["id": "7"], 1, rows[0], nil, audioFrame)).w == 48)
+    expectCall("time.media", count: 0)
+    expectCall("time.frame", count: 0)
+    expectCall("app.rowData", count: 2)
+}
+
+test "A round preview loops without a Swift frame subscription or media queries" {
+    scenario("round-playback")
+    advance(100)
+    expect(state("audioPlaying") == 1)
+    expectCall("app.rowData", count: 1)
+    set(audioFrame: 12)
+    expect(audioRoundPresentation(audioRowStatus(["id": "7"], 1, rows[0], nil, audioFrame)).ring == 0.875)
+    set(audioFrame: 14)
+    expect(audioRoundPresentation(audioRowStatus(["id": "7"], 1, rows[0], nil, audioFrame)).ring == 0.125)
+    expectCall("time.media", count: 0)
+    expectCall("time.frame", count: 0)
+    expectCall("app.rowData", count: 1)
+}
+
+test "Only a visible playing row runs the page clock" {
+    scenario("voice")
+    expect(state("audioPlaying") == 0)
+    set(rows: [["k": 1, "h": 180, "r": 0, "7": ["g": 1, "transfer": ["state": "local"], "playback": ["state": "playing", "time": 0, "duration": 5, "width": 120, "scale": 2, "at": 0]]]])
+    advance(100)
+    expect(state("audioPlaying") == 1)
+    set(rows: [["k": 1, "h": 180, "r": 0, "7": ["g": 1, "playback": ["state": "paused", "time": 1, "duration": 5, "at": 0]]]])
+    advance(100)
+    expect(state("audioPlaying") == 0)
+    set(rows: [["k": 1, "h": 180, "r": 0, "7": ["g": 1, "transfer": ["state": "local"], "playback": ["state": "playing", "time": 0, "duration": 5, "width": 120, "scale": 2, "at": 0]]]])
+    advance(100)
+    expect(state("audioPlaying") == 1)
+    set(rows: [])
+    advance(100)
+    expect(state("audioPlaying") == 0)
+}
+
 test "Voice playback derives its icon, pixel-aligned progress and elapsed text" {
     expect(audioVoicePresentation(["play": "play", "pause": "pause"], ["transfer": ["state": "local"], "playback": ["state": "playing", "time": 7.2, "progress": 0.3375, "width": 120, "scale": 2]]).w == 40.5)
     expect(audioVoicePresentation(["play": "play", "pause": "pause"], ["transfer": ["state": "local"], "playback": ["state": "playing", "time": 7.2, "progress": 0.3375, "width": 120, "scale": 2]]).ic == "pause")

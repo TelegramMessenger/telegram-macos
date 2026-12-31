@@ -4,7 +4,7 @@ import InAppSettings
 import InputDataUI
 import InlineStickerLayer
 import Localization
-import LoomCore
+import LoomApp
 import PlatformServices; import Colors
 import LoomTelegram
 import LoomUI
@@ -120,11 +120,8 @@ class ChatHeaderLoomPanelView {
     var tappedElementId: String?
 
     var menuAnchor: PlatformHost? {
-        guard let document else { return nil }
-        if let tappedElementId, let anchor = document.view.popoverAnchor(id: tappedElementId, slot: "menu") {
-            return anchor
-        }
-        return document.view
+        guard let view = document?.view else { return nil }
+        return tappedElementId.flatMap { view.popoverAnchor(id: $0, slot: "menu") } ?? view
     }
 
     deinit {
@@ -494,19 +491,16 @@ final class HeaderInputSlot: ChatHeaderLoomPanelView {
     weak var input: LoomView?
     var source = ""
     var action: ((LoomChatHeaderAction, [Value]) -> Void)?
-    var layer: ((String) -> LoomHostedLayer?)?
 
     override func media(_ element: any LoomMediaSlot) -> LoomNativeControl? {
         guard element.image == source, let input else { return nil }
         return LoomDocumentModalView.HostedControl(view: input)
     }
 
-    override func hostedLayer(_ element: any LoomMediaSlot) -> LoomHostedLayer? { layer?(element.image) }
     override func perform(_ event: LoomChatHeaderAction, arguments: [Value]) { action?(event, arguments) }
 }
 
 public final class ChatHeaderClusterImages: LoomImageSource {
-    var deferred: (name: String, load: (CGSize, CGFloat) -> Signal<LoomPixelImage?, NoError>)?
     public static let prefix = "chatHeaderCluster:"
     private var images: [String: LoomPixelImage] = [:]
     private var current: [String: (image: LoomPixelImage, name: String)] = [:]
@@ -530,10 +524,6 @@ public final class ChatHeaderClusterImages: LoomImageSource {
     public func handles(_ name: String) -> Bool { name.hasPrefix(ChatHeaderClusterImages.prefix) }
 
     public func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        if let deferred, name == deferred.name {
-            let request = (deferred.load(size, scale) |> deliverOnMainQueue).start(next: { update($0, false) })
-            return LoomImageRequest { request.dispose() }
-        }
         update(images[name], false)
         return nil
     }

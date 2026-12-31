@@ -1,9 +1,11 @@
 """Plays GNOME Shell for the Telegram program: asks its search provider for a chat and chooses the result.
 
-Run by TelegramTests as `dbus-run-session -- python3 -B check.py <activate|control> <tree file> <program> <arguments...>`.
+Run by TelegramTests as `dbus-run-session -- python3 -B check.py <activate|control> <marker> <test executable> <arguments...>`.
 The program runs offline with the made-up account of `--sample`. In `activate` the result is chosen, in `control` it is only asked for.
 """
-import json
+import atexit
+import os
+from pathlib import Path
 import subprocess
 import sys
 import time
@@ -21,10 +23,11 @@ def fail(message, program):
     sys.exit(message)
 
 
-mode, tree, command = sys.argv[1], sys.argv[2], sys.argv[3:]
+mode, marker, command = sys.argv[1], sys.argv[2], sys.argv[3:]
 bus = dbus.SessionBus()
 assert bus.request_name(SHELL, dbus.bus.NAME_FLAG_DO_NOT_QUEUE) == dbus.bus.REQUEST_NAME_REPLY_PRIMARY_OWNER
-program = subprocess.Popen(command)
+program = subprocess.Popen(command, env=dict(os.environ, TG_SEARCH_TEST_MARKER=marker))
+atexit.register(program.kill)
 deadline = time.monotonic() + 120
 while not bus.name_has_owner(NAME):
     if time.monotonic() > deadline or program.poll() is not None:
@@ -43,8 +46,7 @@ assert len(found) == 1 and "Alice Cooper" in names[0], (found, names)
 assert search.GetInitialResultSet(["nobody-has-this-name"]) == []
 if mode == "activate":
     search.ActivateResult(found[0], ["alice"], 0)
-status = program.wait()
-with open(tree) as file:
-    elements = json.load(file)
-print(json.dumps({"status": status, "result": names[0], "texts": sorted({e["text"] for e in elements if isinstance(e.get("text"), str)})}))
+Path(marker).touch()
+status = program.wait(timeout=30)
+print(names[0])
 sys.exit(0 if status == 0 else 1)

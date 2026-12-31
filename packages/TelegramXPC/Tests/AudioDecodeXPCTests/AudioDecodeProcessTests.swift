@@ -6,7 +6,6 @@ import Foundation
 import IsolatedProcess
 import IsolatedServiceChecks
 import IsolatedServiceProbes
-import LoomAudioPayload
 import PlatformServices
 import XCTest
 
@@ -28,7 +27,7 @@ final class AudioDecodeProcessTests: XCTestCase {
     }
 
     func testTheProgramDecodesWAVAndAnswersAfterEveryRefusedFile() throws {
-        let client = client(in: try Self.programs.get()), expected = try PortableAudioDecoder.decode(Fixtures.wav, fileExtension: "wav").encoded()
+        let client = client(in: try Self.programs.get()), expected = try PortableAudioDecoder.decode(Fixtures.wav, fileExtension: "wav")
         XCTAssertEqual(try client.decodeSync(Fixtures.wav, fileExtension: "wav"), expected)
         let refused: [(Data, String, IsolatedFailureCode)] = [
             (Fixtures.wav.prefix(1000), "wav", .malformedInput),
@@ -49,14 +48,14 @@ final class AudioDecodeProcessTests: XCTestCase {
             (CompressedFiles.pcmMonoCAF, "caf"), (CompressedFiles.alacStereoCAF, "caf"),
         ]
         for (data, ext) in sounds {
-            XCTAssertEqual(try client.decodeSync(data, fileExtension: ext), try LoomAudioPayload.decodeFile(data, limits: .plugin).encoded(), ext)
+            XCTAssertEqual(try client.decodeSync(data, fileExtension: ext), try PortableAudioDecoder.decode(data, fileExtension: ext), ext)
             let refused: [(Data, String, IsolatedFailureCode)] = [
                 (data.prefix(data.count / 2), ext, .malformedInput), (data.dropLast(), ext, .malformedInput),
                 (data, ext == "caf" ? "m4a" : "caf", .unsupportedInput), (data, "wav", .unsupportedInput),
             ]
             for (broken, brokenExt, code) in refused {
                 XCTAssertThrowsError(try client.decodeSync(broken, fileExtension: brokenExt), ext) { XCTAssertEqual($0 as? IsolatedServiceError, .rejected(code), ext) }
-                XCTAssertEqual(try client.decodeSync(data, fileExtension: ext), try LoomAudioPayload.decodeFile(data, limits: .plugin).encoded(), ext)
+                XCTAssertEqual(try client.decodeSync(data, fileExtension: ext), try PortableAudioDecoder.decode(data, fileExtension: ext), ext)
             }
         }
         XCTAssertThrowsError(try client.decodeSync(CompressedFiles.longStream, fileExtension: "aac")) { XCTAssertEqual($0 as? IsolatedServiceError, .rejected(.resourceLimit)) }
@@ -64,10 +63,10 @@ final class AudioDecodeProcessTests: XCTestCase {
     }
 
     func testTheProgramAnswersTheLargestFileInOneReply() throws {
-        let frames = LoomAudioLimits.plugin.maxFileBytes - 44
+        let frames = AudioDecodeRequest.maximumFileBytes - 44
         let largest = Fixtures.wavHeader(rate: 48000, bits: 8, dataBytes: UInt32(frames)) + Data(repeating: 0xc0, count: frames)
         let reply = try client(in: try Self.programs.get()).decodeSync(largest, fileExtension: "wav")
-        XCTAssertEqual(try LoomAudioPayload.decode(reply, limits: .plugin), LoomAudioPayload(sampleRate: 48000, channels: 1, frames: frames, samples: [Float](repeating: 0.5, count: frames)))
+        XCTAssertEqual(reply, SoundBytes.payload(rate: 48000, [Float](repeating: 0.5, count: frames)))
     }
 
     func testAProgramThatDiesIsStartedAgain() throws {

@@ -1,6 +1,6 @@
 import Foundation
 import InlineText
-import LoomCore
+import LoomApp; import LoomCore
 import PlatformServices
 import LoomUI
 import TelegramCore

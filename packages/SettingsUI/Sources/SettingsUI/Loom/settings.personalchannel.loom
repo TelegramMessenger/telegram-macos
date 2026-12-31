@@ -93,7 +93,7 @@ Screen {
         }
         if count(channels) == 0 {
             VStack(spacing: 0, alignment: .center) {
-                Media("lottie:duck_empty").frame(width: 150, height: 150)
+                Media("frames:app.duck_empty:loop").frame(width: 150, height: 150)
                 Label(text: l10n("PersonalChannel.Empty"), role: .primary, tone: .muted).markdown().onLink { emit("create") }.textAlign(.center).padding(top: 20)
             }.padding(h: 40, top: 30, bottom: 50).fillWidth()
         }

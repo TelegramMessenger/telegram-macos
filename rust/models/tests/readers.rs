@@ -1,0 +1,556 @@
+use loom_model_payload::Limits as ViewerLimits;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use telegram_models::{Error, Lighting, Limits, Mesh, NoResources, Payload, Resources, Texture, picture, read};
+
+struct Given<F, T>(F, T);
+
+impl<F: Fn(&str) -> Option<Vec<u8>>, T: Fn(&[u8]) -> Option<Texture>> Resources for Given<F, T> {
+    fn file(&self, path: &str, maximum: usize) -> Option<Vec<u8>> {
+        (self.0)(path).filter(|data| data.len() <= maximum)
+    }
+
+    fn texture(&self, data: &[u8], _: usize) -> Option<Texture> {
+        (self.1)(data)
+    }
+}
+
+fn files<F: Fn(&str) -> Option<Vec<u8>>>(file: F) -> impl Resources {
+    Given(file, |_: &[u8]| None)
+}
+
+fn model(text: &str, format: &str) -> Payload {
+    read(text.as_bytes(), format, Limits::STANDARD, &NoResources).expect("model")
+}
+
+fn usda(text: &str) -> Payload {
+    model(&format!("#usda 1.0\n{text}"), "usda")
+}
+
+fn vertices(mesh: &Mesh) -> usize {
+    mesh.positions.len() / 3
+}
+
+fn close(value: f32, expected: f32, accuracy: f32) {
+    assert!((value - expected).abs() <= accuracy, "{value} is not {expected}");
+}
+
+fn area(mesh: &Mesh) -> f32 {
+    let point = |corner: u32| [mesh.positions[corner as usize * 3], mesh.positions[corner as usize * 3 + 1]];
+    mesh.indices
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|face| {
+            let [a, b, c] = face.map(point);
+            let turn = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+            assert!(turn > 0.0, "{face:?}");
+            turn / 2.0
+        })
+        .sum()
+}
+
+fn corners(mesh: &Mesh) -> Vec<[f32; 4]> {
+    mesh.indices
+        .iter()
+        .map(|index| {
+            let at = *index as usize;
+            [
+                mesh.positions[at * 3],
+                mesh.positions[at * 3 + 1],
+                mesh.texcoords[at * 2],
+                1.0 - mesh.texcoords[at * 2 + 1],
+            ]
+        })
+        .collect()
+}
+
+fn triangle(name: &str, height: u32, inside: &str) -> String {
+    format!(
+        "def Mesh \"{name}\" {{\n{inside} point3f[] points = [(0, 0, 0), (1, 0, 0), (0, {height}, 0)]\n int[] faceVertexCounts = [3]\n int[] faceVertexIndices = [0, 1, 2]\n}}\n"
+    )
+}
+
+const SQUARE: &str = "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\n";
+const QUAD: &str = "point3f[] points = [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)]\nint[] faceVertexCounts = [3, 3]\nint[] faceVertexIndices = [0, 1, 2, 0, 2, 3]\n";
+
+#[test]
+fn texture_rows_start_at_the_top() {
+    let payload = usda(
+        "def Mesh \"Quad\" {\npoint3f[] points = [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)]\nint[] faceVertexCounts = [4]\nint[] faceVertexIndices = [0, 1, 2, 3]\ntexCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (interpolation = \"vertex\")\n}\n",
+    );
+    assert_eq!(payload.meshes[0].texcoords, [0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0]);
+}
+
+#[test]
+fn missing_obj_texcoords_do_not_drop_the_others() {
+    let payload = model(&format!("{SQUARE}vt 1 0\nf 1/1 2/1 3/1\nf 1 3 4\n"), "obj");
+    assert_eq!(payload.meshes[0].texcoords.len(), vertices(&payload.meshes[0]) * 2);
+}
+
+#[test]
+fn roughness_written_by_model_io_is_read() {
+    let resources = files(|_| Some(b"newmtl a\nroughness 0.5 0.5 0.5\n".to_vec()));
+    let text = b"mtllib a.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nusemtl a\nf 1 2 3\n";
+    let payload = read(text, "obj", Limits::STANDARD, &resources).expect("model");
+    assert_eq!(payload.materials.iter().map(|material| material.roughness).collect::<Vec<_>>(), [0.5]);
+}
+
+#[test]
+fn a_mirrored_transform_keeps_front_faces() {
+    for scale in [1, -1] {
+        let inside =
+            format!(" float3 xformOp:scale = ({scale}, 1, 1)\n uniform token[] xformOpOrder = [\"xformOp:scale\"]\n");
+        close(area(&usda(&triangle("Triangle", 1, &inside)).meshes[0]), 0.5, 1e-6);
+    }
+}
+
+#[test]
+fn polygons_and_strips_are_triangulated() {
+    let points = "0 0 0\n1 0 0\n1 1 0\n0 1 0\n0.5 2 0\n";
+    let header =
+        "ply\nformat ascii 1.0\nelement vertex 5\nproperty float x\nproperty float y\nproperty float z\n";
+    let sources = [
+        ("obj", format!("{SQUARE}v 0.5 2 0\nl 1 2\nf 1 2 3 5 4\n")),
+        (
+            "ply",
+            format!(
+                "{header}element face 1\nproperty list uchar int vertex_indices\nelement edge 1\nproperty int vertex1\nproperty int vertex2\nend_header\n{points}5 0 1 2 4 3\n0 1\n"
+            ),
+        ),
+        (
+            "ply",
+            format!(
+                "{header}element tristrips 1\nproperty list int int vertex_indices\nend_header\n{points}5 0 1 3 2 4\n"
+            ),
+        ),
+    ];
+    for (format, source) in sources {
+        let payload = model(&source, format);
+        assert_eq!(payload.meshes.iter().map(|mesh| mesh.indices.len()).collect::<Vec<_>>(), [9], "{source}");
+        close(area(&payload.meshes[0]), 1.5, 1e-6);
+    }
+}
+
+#[test]
+fn sublayers_and_nested_references_are_composed() {
+    let body = format!("#usda 1.0\ndef Xform \"World\" {{\n{}}}\n", triangle("Body", 1, ""));
+    let tire = format!("#usda 1.0\n{}", triangle("Tire", 3, ""));
+    let layers = HashMap::from([
+        ("geometry/body.usda", "#usda 1.0\n(\n subLayers = [@./parts/shape.usda@]\n)\ndef Xform \"World\" { def \"Copy\" (references = @parts/wheel.usda@</Wheel>) {} }\n"),
+        ("geometry/parts/shape.usda", &body),
+        ("geometry/parts/wheel.usda", "#usda 1.0\ndef \"Wheel\" (references = @../tire.usda@</Tire>) {}\n"),
+        ("geometry/tire.usda", &tire),
+    ]);
+    let opened = RefCell::new(Vec::new());
+    let resources = files(|path| {
+        opened.borrow_mut().push(path.to_owned());
+        layers.get(path).map(|text| text.as_bytes().to_vec())
+    });
+    let root = "#usda 1.0\n(\n subLayers = [\n @geometry/body.usda@ (offset = 1),\n @missing.usda@\n ]\n)\nover \"World\" { over \"Body\" { double3 xformOp:translate = (5, 0, 0)\n uniform token[] xformOpOrder = [\"xformOp:translate\"] } }\n";
+    let payload = read(root.as_bytes(), "usda", Limits::STANDARD, &resources).expect("model");
+    drop(resources);
+    assert_eq!(
+        payload.meshes.iter().map(|mesh| mesh.positions.as_slice()).collect::<Vec<_>>(),
+        [[5.0, 0.0, 0.0, 6.0, 0.0, 0.0, 5.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 3.0, 0.0]]
+    );
+    let mut opened = opened.into_inner();
+    opened.sort();
+    let mut expected: Vec<&str> = layers.keys().copied().chain(["missing.usda"]).collect();
+    expected.sort_unstable();
+    assert_eq!(opened, expected);
+}
+
+#[test]
+fn broken_faces_are_skipped() {
+    let obj = model("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 8\nf 1 2 3\n", "obj");
+    let points = "point3f[] points = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]\n";
+    let usd = usda(&format!(
+        "def Mesh \"Broken\" {{\n{points}int[] faceVertexCounts = [1000000]\nint[] faceVertexIndices = [0, 1, 2]\n}}\ndef Mesh \"Good\" {{\n{points}int[] faceVertexCounts = [3, 3]\nint[] faceVertexIndices = [0, 1, 7, 0, 1, 2]\n}}\n"
+    ));
+    for payload in [obj, usd] {
+        assert_eq!(payload.meshes.iter().map(|mesh| mesh.indices.as_slice()).collect::<Vec<_>>(), [[0, 1, 2]]);
+    }
+}
+
+#[test]
+fn texcoords_with_their_own_indices_are_kept() {
+    let sources = [
+        ("usda", format!("#usda 1.0\ndef Mesh \"M\" {{\n{QUAD}texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0.5, 0), (1, 1), (0, 1)] (interpolation = \"faceVarying\")\n}}\n")),
+        ("usda", format!("#usda 1.0\ndef Mesh \"M\" {{\n{QUAD}texCoord2f[] primvars:st = [(0, 1), (0.5, 0), (1, 1), (1, 0), (0, 0)] (interpolation = \"faceVarying\")\nint[] primvars:st:indices = [4, 3, 2, 1, 2, 0]\n}}\n")),
+        ("obj", format!("{SQUARE}vt 0 0\nvt 1 0\nvt 1 1\nvt 0.5 0\nvt 1 1\nvt 0 1\nf 1/1 2/2 3/3\nf 1/4 3/5 4/6\n")),
+    ];
+    for (format, source) in sources {
+        let payload = model(&source, format);
+        assert_eq!(vertices(&payload.meshes[0]), 5, "{source}");
+        assert_eq!(
+            corners(&payload.meshes[0]),
+            [
+                [0.0, 0.0, 0.0, 0.0],
+                [1.0, 0.0, 1.0, 0.0],
+                [1.0, 1.0, 1.0, 1.0],
+                [0.0, 0.0, 0.5, 0.0],
+                [1.0, 1.0, 1.0, 1.0],
+                [0.0, 1.0, 0.0, 1.0]
+            ],
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn polygons_keep_the_uvs_of_their_corners() {
+    let payload = model(
+        &format!("{SQUARE}vt 0 0\nvt 1 0\nvt 1 1\nvt 0.25 0.25\nvt 0.75 0.75\nvt 0 1\nf 1/1 2/2 3/3 4/6\n"),
+        "obj",
+    );
+    assert_eq!(vertices(&payload.meshes[0]), 4);
+    assert_eq!(
+        corners(&payload.meshes[0]),
+        [
+            [0.0, 0.0, 0.0, 0.0],
+            [1.0, 0.0, 1.0, 0.0],
+            [1.0, 1.0, 1.0, 1.0],
+            [0.0, 0.0, 0.0, 0.0],
+            [1.0, 1.0, 1.0, 1.0],
+            [0.0, 1.0, 0.0, 1.0]
+        ]
+    );
+}
+
+#[test]
+fn a_texcoord_index_out_of_range_drops_only_the_uvs() {
+    let inside = " texCoord2f[] primvars:st = [(0, 0), (1, 0)] (interpolation = \"faceVarying\")\n int[] primvars:st:indices = [0, 1, 9]\n";
+    for payload in [
+        model("v 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nvt 1 0\nf 1/1 2/2 3/10\n", "obj"),
+        usda(&triangle("M", 1, inside)),
+    ] {
+        assert_eq!(payload.meshes[0].indices.len(), 3);
+        assert!(payload.meshes[0].texcoords.is_empty());
+    }
+}
+
+#[test]
+fn equal_corners_share_one_vertex() {
+    let side = 40;
+    let mut text = String::from("vn 0 0 1\nvn 0 0 1\nvn 0 1 0\n");
+    for row in 0..=side {
+        for column in 0..=side {
+            text += &format!("v {column} {row} 0\n");
+        }
+    }
+    for row in 0..side {
+        for column in 0..side {
+            let first = row * (side + 1) + column + 1;
+            let normal = if row == 0 { 3 } else { 1 + column % 2 };
+            let face = [first, first + 1, first + side + 2, first + side + 1];
+            text += &format!("f {}\n", face.map(|corner| format!("{corner}//{normal}")).join(" "));
+        }
+    }
+    let payload = model(&text, "obj");
+    let mesh = &payload.meshes[0];
+    assert_eq!(mesh.indices.len(), side * side * 6);
+    assert_eq!(vertices(mesh), (side + 1) * (side + 2));
+    assert_eq!(mesh.indices.iter().collect::<std::collections::HashSet<_>>().len(), vertices(mesh));
+}
+
+#[test]
+fn a_skeleton_with_weights_a_material_and_an_animation_is_read() {
+    let matrices = "[((1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1)), ((1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 1, 0, 1))]";
+    let payload = usda(&format!(
+        r#"(
+    timeCodesPerSecond = 10
+)
+def SkelRoot "Root" {{
+    def Skeleton "Skel" {{
+        uniform token[] joints = ["root", "root/child"]
+        uniform matrix4d[] bindTransforms = {matrices}
+        uniform matrix4d[] restTransforms = {matrices}
+        rel skel:animationSource = </Root/Skel/wave>
+        def SkelAnimation "wave" {{
+            uniform token[] joints = ["root", "root/child"]
+            float3[] translations.timeSamples = {{ 1: [(0, 0, 0), (0, 1, 0)], 6: [(0, 0, 0), (0, 1.5, 0)] }}
+            quatf[] rotations.timeSamples = {{ 1: [(1, 0, 0, 0), (1, 0, 0, 0)], 6: [(1, 0, 0, 0), (0.70710677, 0, 0, 0.70710677)] }}
+            half3[] scales = [(1, 1, 1), (1, 1, 1)]
+        }}
+    }}
+    def Mesh "Body" {{
+        point3f[] points = [(0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 2, 0)]
+        int[] faceVertexCounts = [3, 3]
+        int[] faceVertexIndices = [0, 1, 2, 1, 3, 2]
+        normal3f[] normals = [(0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (interpolation = "vertex")
+        texCoord2f[] primvars:st = [(0, 0), (1, 0), (0, 0.5), (0, 1)] (interpolation = "vertex")
+        int[] primvars:skel:jointIndices = [0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 1, 0, 0, 0] (elementSize = 4 interpolation = "vertex")
+        float[] primvars:skel:jointWeights = [2, 0, 0, 0, 0.3, 0.7, 0, 0, 0.25, 0.25, 0.5, 0, 1, 0, 0, 0] (elementSize = 4 interpolation = "vertex")
+        rel skel:skeleton = </Root/Skel>
+        rel material:binding = </Root/PBR>
+    }}
+    def Material "PBR" {{
+        token outputs:surface.connect = </Root/PBR/Surface.outputs:surface>
+        def Shader "Surface" {{
+            uniform token info:id = "UsdPreviewSurface"
+            color3f inputs:diffuseColor = (0.2, 0.6, 0.9)
+            float inputs:metallic = 0.3
+            float inputs:roughness = 0.4
+            token outputs:surface
+        }}
+    }}
+}}
+"#
+    ));
+    let joints = payload.skeleton.as_ref().expect("skeleton");
+    assert_eq!(joints.iter().map(|joint| joint.parent).collect::<Vec<_>>(), [-1, 0]);
+    close(joints[1].translation[1], 1.0, 1e-4);
+    assert_eq!(payload.animations.len(), 1);
+    let clip = &payload.animations[0];
+    assert_eq!(clip.name, "wave");
+    close(clip.duration, 0.5, 1e-4);
+    assert_eq!(clip.tracks.iter().map(|track| track.joint).collect::<Vec<_>>(), [0, 1]);
+    assert_eq!(clip.tracks[1].translations, [0.0, 1.0, 0.0, 0.0, 1.5, 0.0]);
+    assert_eq!(payload.meshes.len(), 1);
+    assert_eq!(payload.meshes[0].joint_indices.len(), 16);
+    assert_eq!(payload.meshes[0].texcoords.len(), 8);
+    assert_eq!(
+        payload.meshes[0].joint_weights,
+        [1.0, 0.0, 0.0, 0.0, 0.3, 0.7, 0.0, 0.0, 0.25, 0.75, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0]
+    );
+    assert_eq!(payload.materials.len(), 1);
+    close(payload.materials[0].metalness, 0.3, 1e-3);
+    close(payload.materials[0].roughness, 0.4, 1e-3);
+}
+
+#[test]
+fn a_material_bound_stronger_than_descendants_wins() {
+    let material = |name: &str, red: f32| {
+        format!(
+            "def Material \"{name}\" {{ token outputs:surface.connect = </{name}/S.outputs:surface>\n def Shader \"S\" {{ uniform token info:id = \"UsdPreviewSurface\"\n color3f inputs:diffuseColor = ({red}, 0, 0)\n token outputs:surface }} }}\n"
+        )
+    };
+    for (strength, expected) in [("strongerThanDescendants", 1), ("weakerThanDescendants", 2)] {
+        let payload = usda(&format!(
+            r#"{}{}{}
+def Material "Broken" {{ token outputs:surface.connect = </Broken/Missing.outputs:surface> }}
+def Xform "Root" {{
+    rel material:binding = </Whole> ( bindMaterialAs = "{strength}" )
+    def Mesh "M" {{
+        {QUAD}
+        rel material:binding = </Mesh> ( bindMaterialAs = "weakerThanDescendants" )
+        def GeomSubset "Second" {{
+            int[] indices = [0]
+            rel material:binding = </Part>
+        }}
+    }}
+}}
+def Mesh "Plain" {{ {QUAD} rel material:binding = </Broken> }}
+"#,
+            material("Whole", 1.0),
+            material("Part", 0.25),
+            material("Mesh", 0.5)
+        ));
+        let mut used: Vec<_> =
+            payload.meshes.iter().map(|mesh| &payload.materials[mesh.material as usize]).collect();
+        let last = used.pop().expect("plain mesh");
+        assert_eq!((last.color, last.lighting), ([1.0; 4], Lighting::Blinn));
+        let reds: std::collections::HashSet<u32> = used.iter().map(|material| material.color[0].to_bits()).collect();
+        assert_eq!(reds.len(), expected, "{strength}");
+    }
+}
+
+#[test]
+fn materials_share_the_same_texture() {
+    let decoded = Cell::new(0);
+    let resources = Given(
+        |path: &str| (path == "a.png").then(|| vec![1]),
+        |_: &[u8]| {
+            decoded.set(decoded.get() + 1);
+            Some(Texture { width: 1, height: 1, pixels: vec![1, 2, 3, 255] })
+        },
+    );
+    let part = |name: &str| {
+        format!(
+            "def Material \"{name}\" {{ token outputs:surface.connect = </{name}/S.outputs:surface>\n def Shader \"S\" {{ uniform token info:id = \"UsdPreviewSurface\"\n color3f inputs:diffuseColor.connect = </{name}/T.outputs:rgb>\n token outputs:surface }}\n def Shader \"T\" {{ uniform token info:id = \"UsdUVTexture\"\n asset inputs:file = @./a.png@\n float3 outputs:rgb }} }}\n{}",
+            triangle(&format!("Mesh{name}"), 1, &format!(" rel material:binding = </{name}>\n"))
+        )
+    };
+    let source = format!("#usda 1.0\n{}{}", part("A"), part("B"));
+    let payload = read(source.as_bytes(), "usda", Limits::STANDARD, &resources).expect("model");
+    assert_eq!(payload.materials.iter().map(|material| material.texture).collect::<Vec<_>>(), [0, 0]);
+    assert_eq!(payload.textures.len(), 1);
+    assert_eq!(decoded.get(), 1);
+}
+
+#[test]
+fn five_influences_and_the_bind_transform_are_read() {
+    let names = ["b0", "b0/b1", "b0/b1/b2", "b0/b1/b2/b3", "b0/b1/b2/b3/b4"].map(|name| format!("\"{name}\""));
+    let lifted = |height: f32| format!("((1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, {height}, 0, 1))");
+    let bind = [0.0, 0.5, 1.0, 1.5, 2.0].map(lifted).join(", ");
+    let rest = [0.0, 0.5, 0.5, 0.5, 0.5].map(lifted).join(", ");
+    let weights = ["0.05, 0.4, 0.25, 0.2, 0.1"; 3].join(", ");
+    let payload = usda(&format!(
+        r#"(
+    timeCodesPerSecond = 10
+)
+def SkelRoot "Root" {{
+    def Skeleton "Skel" {{
+        uniform token[] joints = [{}]
+        uniform matrix4d[] bindTransforms = [{bind}]
+        uniform matrix4d[] restTransforms = [{rest}]
+        def SkelAnimation "lift" {{
+            uniform token[] joints = ["b0/b1"]
+            float3[] translations.timeSamples = {{ 0: [(0, 0.5, 0)], 4: [(0, 1, 0)] }}
+        }}
+    }}
+    def Mesh "Body" {{
+        point3f[] points = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]
+        int[] faceVertexCounts = [3]
+        int[] faceVertexIndices = [0, 1, 2]
+        matrix4d primvars:skel:geomBindTransform = ((1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (2, 0, 0, 1))
+        int[] primvars:skel:jointIndices = [0, 1, 2, 3, 4, 0, 1, 2, 3, 4, 0, 1, 2, 3, 4] (elementSize = 5 interpolation = "vertex")
+        float[] primvars:skel:jointWeights = [{weights}] (elementSize = 5 interpolation = "vertex")
+        rel skel:skeleton = </Root/Skel>
+    }}
+}}
+"#,
+        names.join(", ")
+    ));
+    assert_eq!(payload.skeleton.as_ref().map(Vec::len), Some(5));
+    close(payload.meshes[0].positions[0], 2.0, 1e-4);
+    assert_eq!(payload.meshes[0].joint_indices[..4], [1, 2, 3, 4]);
+    close(payload.meshes[0].joint_weights[..4].iter().sum(), 1.0, 1e-4);
+    assert_eq!(payload.animations.len(), 1);
+    close(payload.animations[0].duration, 0.4, 1e-4);
+    assert_eq!(payload.animations[0].tracks.iter().map(|track| track.joint).collect::<Vec<_>>(), [1]);
+}
+
+#[test]
+fn references_under_names_of_any_script_keep_their_materials() {
+    let mesh = triangle("M", 1, " rel material:binding = </Ваза/Glas>\n");
+    let payload = usda(&format!(
+        r#"def Xform "Ваза" {{
+    def Material "Glas" {{ token outputs:surface.connect = </Ваза/Glas/S.outputs:surface>
+        def Shader "S" {{ uniform token info:id = "UsdPreviewSurface"
+            float inputs:roughness = 0.25
+            token outputs:surface }} }}
+    {mesh}
+}}
+def "Copy" (references = </Ваза>) {{}}
+"#
+    ));
+    let rough: Vec<f32> =
+        payload.meshes.iter().map(|mesh| payload.materials[mesh.material as usize].roughness).collect();
+    assert_eq!(rough, [0.25, 0.25]);
+}
+
+#[test]
+fn usda_dictionaries_and_ply_properties_nobody_needs_are_skipped() {
+    let usd = usda(
+        "(\n customLayerData = { string label = \"hi\\tthere\"\n int[] counts = [1, 2]\n dictionary nested = { token mode: \"fast\" } }\n)\ndef Mesh \"Box\" (variants = { string look = \"a\" }) {\n point3f[] points = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]\n int[] faceVertexCounts = [3]\n int[] faceVertexIndices = [0, 1, 2]\n variantSet \"look\" = { \"a\" { bool doubleSided = true } }\n}\n",
+    );
+    assert_eq!(usd.meshes.len(), 1);
+    assert!(usd.materials[0].double_sided);
+    let ply = model(
+        "ply\nformat ascii 1.0\nelement vertex 3\nproperty list uchar int tags\nproperty float x\nproperty float y\nproperty float z\nelement face 1\nproperty float ignored_scalar\nproperty list uchar int extra_list\nproperty list uchar int vertex_indices\nelement trailing 1\nproperty list uchar int trailing_list\nproperty float trailing_scalar\nend_header\n2 9 8 0 0 0\n1 7 1 0 0\n0 0 1 0\n1.5 2 4 5 3 0 1 2\n1 3 9.0\n",
+        "ply",
+    );
+    assert_eq!(ply.meshes.iter().map(|mesh| mesh.indices.len()).collect::<Vec<_>>(), [3]);
+}
+
+const FIXTURES: &str = "../../packages/ModelPreviewUI/Tests/ModelPreviewCoreTests/Fixtures/";
+
+fn fixture(name: &str) -> Payload {
+    let data = std::fs::read(format!("{}/{FIXTURES}{name}", env!("CARGO_MANIFEST_DIR"))).expect("fixture");
+    let resources = Given(|_: &str| None, |image: &[u8]| picture(image, ViewerLimits::STANDARD));
+    read(&data, "usdz", Limits::STANDARD, &resources).expect("model")
+}
+
+type Matrix = [[f32; 4]; 4];
+
+fn times(a: &Matrix, b: &Matrix) -> Matrix {
+    b.map(|column| std::array::from_fn(|row| (0..4).map(|k| a[k][row] * column[k]).sum()))
+}
+
+#[test]
+fn the_skeleton_clips_and_texture_of_hero_are_read() {
+    let payload = fixture("hero.usdz");
+    let joints = payload.skeleton.as_ref().expect("skeleton");
+    assert_eq!(joints.len(), 13);
+    assert_eq!((joints[0].name.as_str(), joints[0].parent), ("root", -1));
+    for name in ["root", "hips", "torso", "head", "leftArm", "rightHand", "leftLeg", "rightShin"] {
+        assert!(joints.iter().any(|joint| joint.name == name), "{name}");
+    }
+    let mut world: Vec<Matrix> = Vec::new();
+    for joint in joints {
+        let [x, y, z, w] = joint.rotation;
+        let turn = [
+            [1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y + z * w), 2.0 * (x * z - y * w)],
+            [2.0 * (x * y - z * w), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z + x * w)],
+            [2.0 * (x * z + y * w), 2.0 * (y * z - x * w), 1.0 - 2.0 * (x * x + y * y)],
+        ];
+        let mut local = [[0.0; 4]; 4];
+        for axis in 0..3 {
+            for row in 0..3 {
+                local[axis][row] = turn[axis][row] * joint.scale[axis];
+            }
+        }
+        local[3] = [joint.translation[0], joint.translation[1], joint.translation[2], 1.0];
+        let placed = usize::try_from(joint.parent).map_or(local, |parent| times(&world[parent], &local));
+        let inverse: Matrix = joint.inverse_bind.as_chunks::<4>().0.try_into().expect("matrix");
+        for (column, values) in times(&placed, &inverse).iter().enumerate() {
+            for (row, value) in values.iter().enumerate() {
+                close(*value, f32::from(u8::from(column == row)), 1e-3);
+            }
+        }
+        world.push(placed);
+    }
+    assert!(!payload.meshes.is_empty());
+    for mesh in &payload.meshes {
+        assert_eq!(mesh.joint_indices.len(), vertices(mesh) * 4);
+        assert_eq!(mesh.joint_weights.len(), vertices(mesh) * 4);
+        for weights in mesh.joint_weights.as_chunks::<4>().0 {
+            close(weights.iter().sum(), 1.0, 1e-3);
+        }
+    }
+    let mut names: Vec<&str> = payload.animations.iter().map(|clip| clip.name.as_str()).collect();
+    names.sort_unstable();
+    assert_eq!(names, ["idle", "jump", "run", "walk"]);
+    let clip = |name: &str| payload.animations.iter().find(|clip| clip.name == name).expect("clip");
+    close(clip("walk").duration, 1.0, 0.05);
+    assert!(clip("walk").tracks.len() >= 8);
+    close(clip("run").duration, 0.5, 0.05);
+    close(clip("jump").duration, 0.75, 0.05);
+    assert_eq!(payload.textures.iter().map(|texture| (texture.width, texture.height)).collect::<Vec<_>>(), [(64, 64)]);
+    assert_eq!(payload.materials.len(), 1);
+    assert_eq!((payload.materials[0].texture, payload.materials[0].lighting), (0, Lighting::PhysicallyBased));
+    for limits in [ViewerLimits::STANDARD, ViewerLimits::PLUGIN] {
+        let bytes = payload.encode();
+        assert_eq!(loom_model_payload::decode(&bytes, limits).expect("payload").encoded(), bytes);
+    }
+}
+
+#[test]
+fn the_two_bones_bend_by_a_right_angle() {
+    let payload = fixture("two_bone.usdz");
+    let joints = payload.skeleton.as_ref().expect("skeleton");
+    let named: Vec<_> = joints.iter().map(|joint| (joint.name.as_str(), joint.parent)).collect();
+    assert_eq!(named, [("base", -1), ("tip", 0)]);
+    close(joints[1].translation[1], 1.0, 1e-3);
+    close(joints[1].inverse_bind[13], -1.0, 1e-3);
+    let clip = payload.animations.iter().find(|clip| clip.name == "bend").expect("clip");
+    close(clip.duration, 1.0, 0.05);
+    let tip = clip.tracks.iter().find(|track| track.joint == 1).expect("track");
+    assert!(tip.times.len() >= 2);
+    let end = tip.rotations.as_chunks::<4>().0[tip.times.len() - 1];
+    close(((end[2] + end[3]) * std::f32::consts::FRAC_1_SQRT_2).abs(), 1.0, 1e-3);
+}
+
+#[test]
+fn clips_whose_names_are_canonically_equal_are_refused() {
+    let mut payload = fixture("two_bone.usdz");
+    let mut copy = payload.animations[0].clone();
+    payload.animations[0].name = "\u{e9}".to_owned();
+    copy.name = "e\u{301}".to_owned();
+    payload.animations.push(copy);
+    assert_eq!(telegram_models::validate(&payload, &Limits::STANDARD), Err(Error::Malformed));
+    payload.animations[1].name = "e".to_owned();
+    assert_eq!(telegram_models::validate(&payload, &Limits::STANDARD), Ok(()));
+}

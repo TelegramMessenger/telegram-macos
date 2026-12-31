@@ -13,7 +13,7 @@ let package = Package(
         .target(
             name: "PremiumUI",
             dependencies: [
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "AppAnalytics", package: "AppAnalytics", condition: nil),
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
