@@ -1,5 +1,4 @@
 import Foundation
-import Loom3D
 #if os(Linux) || os(Windows)
 import IsolatedProcess
 import IsolatedServiceChecks
@@ -35,15 +34,19 @@ final class ModelPreviewMessagesTests: XCTestCase {
         }
     }
 
-    private func triangle(_ count: Int = 1) -> GLTFWriter {
-        var model = GLTFWriter()
-        let positions: [Float] = [0, 0, 0, 1, 0, 0, 0, 1, 0]
-        let vertices = model.floats(Array(repeating: positions, count: count).flatMap { $0 }, type: "VEC3", minMax: true)
-        let indices = model.uint32(Array(0 ..< UInt32(count * 3)), type: "SCALAR")
-        model.meshes = [["primitives": [["attributes": ["POSITION": vertices], "indices": indices]]]]
-        model.nodes = [["mesh": 0]]
-        model.sceneNodes = [0]
-        return model
+    private func words(_ values: [UInt32]) -> Data { Data(values.flatMap { word in [0, 8, 16, 24].map { UInt8(truncatingIfNeeded: word >> $0) } }) }
+    private func gltf(_ count: Int = 1, uri: String? = nil) -> Data {
+        Data((#"{"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],"meshes":[{"primitives":[{"attributes":{"POSITION":0},"indices":1}]}],"accessors":"#
+            + #"[{"bufferView":0,"componentType":5126,"count":\#(count * 3),"type":"VEC3","min":[0,0,0],"max":[1,1,0]},{"bufferView":1,"componentType":5125,"count":\#(count * 3),"type":"SCALAR"}],"#
+            + #""bufferViews":[{"buffer":0,"byteLength":\#(count * 36)},{"buffer":0,"byteOffset":\#(count * 36),"byteLength":\#(count * 12)}],"#
+            + #""buffers":[{"byteLength":\#(count * 48)\#(uri.map { #","uri":"\#($0)""# } ?? "")}]}"#).utf8)
+    }
+
+    private func triangle(_ count: Int = 1) -> (glb: Data, gltf: Data) {
+        let bin = words((0 ..< count * 9).map { [3, 7].contains($0 % 9) ? Float(1).bitPattern : 0 } + Array(0 ..< UInt32(count * 3)))
+        let text = gltf(count), json = text + Data(repeating: 32, count: -text.count & 3), sizes = [json.count, bin.count].map(UInt32.init)
+        let glb = words([0x4654_6C67, 2, 28 + sizes[0] + sizes[1], sizes[0], 0x4E4F_534A]) + json + words([sizes[1], 0x004E_4942]) + bin
+        return (glb, gltf(count, uri: "data:application/octet-stream;base64," + bin.base64EncodedString()))
     }
 
     private func load(_ data: Data, as format: String, trust: ModelPreviewTrust = .plugin,
@@ -69,17 +72,16 @@ final class ModelPreviewMessagesTests: XCTestCase {
         let name = ModelPreviewRequest.helper.name
         backend.handleChannels(name, ModelPreviewGLTF.host)
         let model = triangle()
-        XCTAssertNil(try load(model.glb(), as: "ply", using: backend))
+        XCTAssertNil(try load(model.glb, as: "ply", using: backend))
         XCTAssertNil(try load(Data(repeating: 0, count: (4 << 20) + 1), as: "glb", using: backend))
         XCTAssertEqual(backend.launchCount(of: name), 0)
-        let payload = try XCTUnwrap(load(model.glb(), as: "GLB", using: backend))
+        let payload = try XCTUnwrap(load(model.glb, as: "GLB", using: backend))
         XCTAssertEqual(payload.meshes.first?.indices, [0, 1, 2])
-        XCTAssertEqual(try load(model.gltf(), as: "gltf", trust: .standard, using: backend), payload)
-        XCTAssertNil(try load(model.glb().dropLast(), as: "glb", using: backend))
-        XCTAssertNil(try load(model.gltf(), as: "glb", using: backend))
-        XCTAssertNil(try load(model.glb(), as: "gltf", using: backend))
-        let reference = try JSONSerialization.data(withJSONObject: model.document(bufferURI: "sidecar.bin"))
-        XCTAssertNil(try load(reference, as: "gltf", using: backend))
+        XCTAssertEqual(try load(model.gltf, as: "gltf", trust: .standard, using: backend), payload)
+        XCTAssertNil(try load(model.glb.dropLast(), as: "glb", using: backend))
+        XCTAssertNil(try load(model.gltf, as: "glb", using: backend))
+        XCTAssertNil(try load(model.glb, as: "gltf", using: backend))
+        XCTAssertNil(try load(gltf(uri: "sidecar.bin"), as: "gltf", using: backend))
     }
 
     private func samples() throws -> [(format: String, data: Data)] {
@@ -94,7 +96,6 @@ final class ModelPreviewMessagesTests: XCTestCase {
                 + "property list uchar int vertex_indices\nend_header\n0 0 0\n1 0 0\n1 1 0\n3 0 1 2\n"),
             ("usda", mesh),
         ]
-        func words(_ values: [UInt32]) -> Data { Data(values.flatMap { word in [0, 8, 16, 24].map { UInt8(truncatingIfNeeded: word >> $0) } }) }
         let corners = [0, 0, 0, 1, 0, 0, 1, 1, 0].map { Float($0).bitPattern }
         let stl = Data(count: 80) + words([1, 0, 0, Float(1).bitPattern] + corners) + Data(count: 2)
         let ply = Data(("ply\nformat binary_little_endian 1.0\nelement vertex 3\nproperty float x\nproperty float y\nproperty float z\n"
@@ -140,7 +141,7 @@ final class ModelPreviewMessagesTests: XCTestCase {
     }
 
     private func checkMultiplePages(_ backend: IsolatedBackend) throws {
-        let data = triangle(23_000).glb()
+        let data = triangle(23_000).glb
         XCTAssertGreaterThan(data.count, ModelPreviewPages.size)
         let payload = try XCTUnwrap(load(data, as: "glb", using: backend))
         XCTAssertEqual(payload.meshes.first?.triangleCount, 23_000)
@@ -161,14 +162,14 @@ final class ModelPreviewMessagesTests: XCTestCase {
         let backend = ProcessIsolatedBackend(directory: directory)
         try checkMultiplePages(backend)
         try checkReaderFormats(backend)
-        XCTAssertNil(try load(triangle().glb().dropLast(), as: "glb", using: backend))
+        XCTAssertNil(try load(triangle().glb.dropLast(), as: "glb", using: backend))
     }
 
     func testAMissingHelperIsNoReasonToGiveUpOnAModel() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), file = directory.appendingPathComponent("model")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        try triangle().glb().write(to: file)
+        try triangle().glb.write(to: file)
         let platform = Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: directory))
         let client = ModelPreviewClient(timeout: 8) { platform.isolatedService(ModelPreviewRequest.helper) }
         let done = expectation(description: "The load ended")
@@ -200,7 +201,7 @@ final class ModelPreviewMessagesTests: XCTestCase {
     }
 
     func testClientRevalidatesMeshesAndTextures() throws {
-        let glb = triangle().glb()
+        let glb = triangle().glb
         let valid = try ModelPreviewGLTF.payload(data: glb, limits: .plugin)
         func result(_ payload: ModelPreviewPayload) throws -> ModelPreviewPayload? {
             try load(glb, as: "glb", using: responding([ModelPreviewPages.page(payload.encoded(), at: 0)]))
@@ -220,7 +221,7 @@ final class ModelPreviewMessagesTests: XCTestCase {
     }
 
     func testMissingRepeatedReorderedOrTruncatedPageNeverDeliversAMesh() throws {
-        let glb = triangle().glb()
+        let glb = triangle().glb
         var payload = try ModelPreviewGLTF.payload(data: glb, limits: .plugin)
         payload.textures = [.init(width: 512, height: 512, pixels: Data(count: 512 * 512 * 4))]
         let data = payload.encoded()
@@ -267,7 +268,7 @@ final class ModelPreviewMessagesTests: XCTestCase {
 
     func testCancellingDuringDownloadClosesTheChannelWithoutDelivering() throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("glb")
-        try triangle().glb().write(to: file)
+        try triangle().glb.write(to: file)
         defer { try? FileManager.default.removeItem(at: file) }
         let backend = HeadlessIsolatedHelpers()
         let waiting = expectation(description: "Requested the second page")

@@ -37,7 +37,7 @@ let targets: [Target] = [
         "ModelPreviewMessages", "ModelPreviewReaders", services, .product(name: "LoomGLTF", package: "Loom"),
     ]),
     .testTarget(name: "ModelPreviewMessagesTests", dependencies: [
-        "ModelPreviewMessages", "ModelPreviewGLTF", "ModelPreviewPolicy", "ModelPreviewReaders", services, .product(name: "Loom3D", package: "Loom"),
+        "ModelPreviewMessages", "ModelPreviewGLTF", "ModelPreviewPolicy", "ModelPreviewReaders", services,
     ] + isolation + checks),
     .testTarget(name: "ModelPreviewPolicyTests", dependencies: ["ModelPreviewPolicy"]),
     .target(name: "ModelPreviewReaders", dependencies: [
