@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 
 public struct LoomProtectedWordState {
     public enum Mode: String { case importWallet, enterRecoveryPhrase, enableBackup, verify }
