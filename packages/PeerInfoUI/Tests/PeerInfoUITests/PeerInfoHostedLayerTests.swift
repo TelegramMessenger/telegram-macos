@@ -8,12 +8,6 @@ import XCTest
 @testable import PeerInfoUI
 
 final class PeerInfoHostedLayerTests: XCTestCase {
-    private final class Plate: LoomLayerProvider {
-        let content = SimpleLayer()
-        var nativeContent: LoomHostLayer { content }
-        func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {}
-    }
-
     private func avatarPage(move: Bool = false) throws -> (page: PeerInfoLoomPage, screen: LoomScreenController, view: any LoomPageView) {
         let page = testPage(), screen = try XCTUnwrap(page.screen), view = try XCTUnwrap(screen.platformView)
         screen.view.setFrameSize(CGSize(width: 400, height: 600))
@@ -48,36 +42,48 @@ final class PeerInfoHostedLayerTests: XCTestCase {
         }
     }
 
+    private func box(_ x: Double, _ y: Double, _ w: Double, _ h: Double) -> Value { record(["x": .double(x), "y": .double(y), "w": .double(w), "h": .double(h)]) }
+
+    private func gift(_ name: String) -> Value {
+        record(["id": .string("1"), "slug": .string(name), "pinned": .bool(true), "source": .string("frames:" + name), "icon": .int(0), "tint": .string("#5588bb"), "light": .list([0.3, 0.5, 0.7].map { .double($0) })])
+    }
+
+    private func place(_ host: LoomLayerHost, shown: Bool = true) {
+        XCTAssertTrue(host.handle("place", [record(["shown": .bool(shown), "scheduled": .bool(false), "awake": .bool(true), "page": record(["span": .double(140)]), "scrolled": .bool(false), "scrolling": .bool(false),
+                                                    "avatar": box(160, 40, 120, 120), "area": box(0, -40, 440, 600), "width": .double(440), "colored": .bool(false), "plain": .bool(false), "glass": .bool(true)])]))
+        host.updateNow()
+    }
+
     func testAvatarRimIsShownByLightsOnly() throws {
         let (page, _, view) = try avatarPage(), planes = page.giftOrbitPlanes
-        func light(_ driver: ProfileGiftOrbitDriver, on: Bool) -> CALayer? {
-            driver.lightAvatar(beat: 1.02, lights: .list(on ? [60, 0, 20, 1, 1, 1, 1].map { .double($0) } : []),
-                               rim: ["x": .double(-7), "y": .double(-7), "w": .double(134), "h": .double(134), "radius": .double(60), "opacity": .double(0.75)])
+        func shown(_ driver: ProfileGiftOrbitDriver) -> Bool {
             view.updateNow()
-            return view.attachmentLayer(id: "peerHeader:avatar:rim")
-        }
-        func shown(_ layer: CALayer?, _ driver: ProfileGiftOrbitDriver) -> Bool {
-            guard let layer, let rim = driver.avatarRim?.layer else { return false }
+            guard let layer = view.attachmentLayer(id: "peerHeader:avatar:rim"), let rim = driver.avatarRim?.layer else { return false }
             return sequence(first: rim, next: { $0.superlayer }).contains { $0 === layer }
+        }
+        func light(_ driver: ProfileGiftOrbitDriver, _ gifts: [Value]) throws {
+            let host = try XCTUnwrap(driver.host)
+            host.handle("select", [.list(gifts), .null])
+            place(host)
         }
 
         let first = ProfileGiftOrbitDriver()
         first.updateViewport(planes)
-        first.resetGifts(); first.lightAvatar()
-        XCTAssertNil(light(first, on: false))
+        XCTAssertFalse(shown(first))
         XCTAssertNil(planes.rim.host)
-
-        XCTAssertTrue(shown(light(first, on: true), first))
-        let rim = try XCTUnwrap(first.avatarRim?.element(id: "giftRim"))
-        XCTAssertEqual(rim.frame.size, CGSize(width: 134, height: 134))
-        XCTAssertEqual(rim.style.opacity, 0.75, accuracy: 0.001)
-        XCTAssertNil(light(first, on: false))
-        XCTAssertTrue(shown(light(first, on: true), first))
+        try light(first, [gift("a")])
+        XCTAssertTrue(shown(first))
+        XCTAssertEqual(try XCTUnwrap(first.avatarRim?.element(id: "giftRim")).frame.size, CGSize(width: 134, height: 134))
+        place(try XCTUnwrap(first.host), shown: false)
+        XCTAssertFalse(shown(first))
+        try light(first, [gift("a")])
+        XCTAssertTrue(shown(first))
 
         let second = ProfileGiftOrbitDriver()
         second.updateViewport(planes)
         XCTAssertNil(planes.rim.host)
-        XCTAssertTrue(shown(light(second, on: true), second))
+        try light(second, [gift("b")])
+        XCTAssertTrue(shown(second))
         XCTAssertNil(first.avatarRim?.layer.superlayer)
     }
 
@@ -95,35 +101,19 @@ final class PeerInfoHostedLayerTests: XCTestCase {
         XCTAssertEqual(screen.view.layer?.masksToBounds, false)
     }
 
-    func testGlassGiftKeepsTheNativeStickerPose() throws {
-        var plates: [String: Plate] = [:]
-        let host = LoomLayerHost(document: try ProfileGiftOrbitDriver.source.bundledDocument(), size: CGSize(width: 440, height: 600), layers: { element in
-            let name = element.style.image
-            guard name.hasPrefix("giftOrbit:") else { return nil }
-            if plates[name] == nil { plates[name] = Plate() }
-            return plates[name]
-        }, trust: .app, scale: 2, startsSources: false)
-        func rect(_ x: Double, _ y: Double, _ w: Double, _ h: Double) -> Value { .record(["x": .double(x), "y": .double(y), "w": .double(w), "h": .double(h)]) }
-        XCTAssertTrue(host.handle("prepare", [.double(440), rect(160, 40, 120, 120), rect(0, -40, 440, 600), .double(0), .double(0), .double(0), .bool(false), .double(2)]))
-        XCTAssertTrue(host.handle("frame", [.double(2), .list([.record(["id": .string("a"), "x": .double(100), "y": .double(0), "z": .double(40), "radius": .double(30),
-                                                                        "pullX": .double(20), "pullY": .double(-30), "squashX": .double(0), "squashY": .double(0),
-                                                                        "glow": .double(0), "grow": .double(0.3), "glass": .bool(true)])]), .list([]), .bool(false)]))
-        XCTAssertTrue(host.handle("sparkle", [.list([.string("a")]), .list([.list([1, 2, 8, 1, 0, 0.5, 0.2, 1].map { .double($0) })])]))
-        host.updateNow()
-        guard case let .record(gift)? = host.value(of: "placements")?.asList?.first, case let .record(pose)? = gift["sticker"] else { return XCTFail("placement") }
-        let group = try XCTUnwrap(host.element(id: "giftOrbit:a")?.renderObject as? CALayer)
-        let sticker = try XCTUnwrap(plates["giftOrbit:sticker:a"]?.content)
-        XCTAssertNil(host.element(id: "giftOrbit:lens:a"))
-        let size = pose.dimension("size"), radius = gift.dimension("radius"), angle = pose.dimension("angle")
-        XCTAssertEqual(sticker.bounds.width, size, accuracy: 0.01)
-        XCTAssertEqual(group.bounds.size.width, radius * 2, accuracy: 0.01)
-        let native = CGAffineTransform(translationX: pose.dimension("x"), y: pose.dimension("y")).rotated(by: angle).translatedBy(x: -size / 2, y: -size / 2)
-        for corner in [CGPoint.zero, CGPoint(x: size, y: 0), CGPoint(x: size / 2, y: size / 2)] {
-            let shown = sticker.convert(corner, to: group), expected = corner.applying(native)
-            XCTAssertEqual(shown.x, expected.x, accuracy: 0.05)
-            XCTAssertEqual(shown.y, expected.y, accuracy: 0.05)
-        }
-        XCTAssertEqual(group.opacity, Float(gift.dimension("opacity")), accuracy: 0.001)
-        XCTAssertTrue(group.allowsGroupOpacity)
+    func testGiftsMoveInCoreAnimationWithoutUpdates() throws {
+        let host = LoomLayerHost(document: try ProfileGiftOrbitDriver.source.bundledDocument(), size: CGSize(width: 440, height: 600), trust: .app, scale: 2, startsSources: false)
+        host.handle("select", [.list([gift("a"), gift("b")]), .null])
+        place(host)
+        let group = try XCTUnwrap(host.element(id: "giftOrbit:a")?.renderObject as? CALayer), sticker = try XCTUnwrap(host.element(id: "giftOrbit:sticker:a")?.renderObject as? CALayer)
+        func tracks(_ layer: CALayer) -> [CAKeyframeAnimation] { (layer.animationKeys() ?? []).compactMap { layer.animation(forKey: $0) as? CAKeyframeAnimation } }
+        XCTAssertGreaterThanOrEqual(tracks(group).count, 2)
+        XCTAssertTrue(tracks(group).allSatisfy { abs($0.duration - 2.2) < 0.001 && $0.values?.count == 133 })
+        guard case let .record(track)? = host.value(of: "track"), case let .record(first)? = track["gifts"]?.asList?.first else { return XCTFail("track") }
+        XCTAssertEqual(group.bounds.width, first.dimension("side") * 2, accuracy: 0.01)
+        XCTAssertEqual(sticker.bounds.width, first.dimension("side") * 0.95, accuracy: 0.51)
+        let passes = host.renderPasses
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
+        XCTAssertLessThanOrEqual(host.renderPasses - passes, 1)
     }
 }

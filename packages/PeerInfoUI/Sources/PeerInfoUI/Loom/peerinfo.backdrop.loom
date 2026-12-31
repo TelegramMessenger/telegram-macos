@@ -19,31 +19,41 @@ state dimming = 0
 state club = nil
 
 shader profileClub """
-float clubDrop(LoomShaderInputs inputs, int i, int k, int count) {
-    return inputs.sample0(float2((float(k) + 0.5) / 7.0, (float(i) + 0.5) / float(count))).r;
+float clubValue(LoomShaderInputs inputs, float column, float row, float columns, float rows) {
+    return inputs.sample0(float2((column + 0.5) / columns, (row + 0.5) / rows)).r;
+}
+
+float clubNow(LoomShaderInputs inputs, float column, float at, float columns, float rows) {
+    float row = min(floor(at), max(rows - 2.0, 0.0));
+    return mix(clubValue(inputs, column, row, columns, rows), clubValue(inputs, column, min(row + 1.0, rows - 1.0), columns, rows), min(at - row, 1.0));
 }
 
 LOOM_FILL(profileClub) {
-    float zoom = u.args[1].w;
+    float zoom = u.args[1].y;
     float2 screen = position * zoom - u.args[3].xy;
-    float night = u.args[0].w;
-    float beat = u.args[1].x;
-    float bass = u.args[1].y;
-    int count = int(u.args[1].z);
+    int count = int(u.args[1].x);
+    float columns = float(count) * 4.0 + 3.0;
+    float rows = u.args[1].z;
+    float at = min(u.time * u.args[1].w, rows - 1.0);
+    float night = clubNow(inputs, columns - 3.0, at, columns, rows);
+    float beat = clubNow(inputs, columns - 2.0, at, columns, rows);
+    float bass = clubNow(inputs, columns - 1.0, at, columns, rows);
     float3 light = float3(0.0);
     float3 mixed = float3(0.0);
     float total = 0.0;
-    for (int i = 0; i < count; i++) {
-        float radius = clubDrop(inputs, i, 2, count);
+    for (int i = 0; i < min(count, 24); i++) {
+        float first = float(i) * 4.0;
+        float radius = clubNow(inputs, first + 2.0, at, columns, rows);
         if (radius < 0.5) { continue; }
-        float3 tint = float3(clubDrop(inputs, i, 3, count), clubDrop(inputs, i, 4, count), clubDrop(inputs, i, 5, count));
+        float tone = (float(i) + 0.5) / float(count);
+        float3 tint = float3(inputs.sample1(float2(0.5 / 3.0, tone)).r, inputs.sample1(float2(0.5, tone)).r, inputs.sample1(float2(2.5 / 3.0, tone)).r);
         mixed += tint;
         total += 1.0;
-        float2 to = screen - float2(clubDrop(inputs, i, 0, count), clubDrop(inputs, i, 1, count));
+        float2 to = screen - float2(clubNow(inputs, first, at, columns, rows), clubNow(inputs, first + 1.0, at, columns, rows));
         float reach = radius * 2.6;
         float far = dot(to, to);
         if (far > 9.0 * reach * reach) { continue; }
-        light += tint * exp(-far / (reach * reach)) * (0.1 + 0.32 * clubDrop(inputs, i, 6, count));
+        light += tint * exp(-far / (reach * reach)) * (0.1 + 0.32 * clubNow(inputs, first + 3.0, at, columns, rows));
     }
     mixed = total > 0.0 ? mixed / total : u.args[2].rgb;
     float r = length(screen - u.args[0].xy) / max(u.args[0].z, 1.0);
@@ -104,7 +114,7 @@ on cardMaterial(color) {
     sample = cardFill(color, tone)
 }
 on club(scene, amount, dx, dy) {
-    club = scene == nil || amount <= 0 ? nil : [...scene, "night": amount, "x": scene.x + dx, "y": scene.y + dy, "count": floor(count(scene.lights) / 7),
+    club = scene == nil || amount <= 0 ? nil : [...scene, "night": amount, "x": scene.x + dx, "y": scene.y + dy,
         "flash": count(stops) == 3 ? headerLerp(headerSampleStops(stops, scene.avatar.y + scene.avatar.h / 2 + scene.y), white, 0.3) : white]
 }
 
@@ -119,8 +129,9 @@ on sampleColor(y) {
 
 component ProfileClub(c) {
     let half = c.avatar.w / 2
-    MetalView("profileClub", [c.avatar.x + half, c.avatar.y + c.avatar.h / 2, half, c.night], [c.beat, c.bass, c.count, c.zoom], [c.flash[0], c.flash[1], c.flash[2]], [c.x, c.y],
-              textures: [["values": c.count > 0 ? c.lights : [0], "width": c.count > 0 ? 7 : 1, "height": max(1, c.count)]])
+    MetalView("profileClub", [c.avatar.x + half, c.avatar.y + c.avatar.h / 2, half], [c.count, c.zoom, c.rows, c.rate], [c.flash[0], c.flash[1], c.flash[2]], [c.x, c.y],
+              textures: [["values": c.lights, "width": c.count * 4 + 3, "height": c.rows, "filter": "nearest"], ["values": c.count > 0 ? c.tints : [0, 0, 0], "width": 3, "height": max(1, c.count), "filter": "nearest"]],
+              animated: true, clock: ["since": c.since])
         .frame(width: width / c.zoom, height: height / c.zoom).anchor(.topLeading).scale(c.zoom).id("profile-club")
 }
 
