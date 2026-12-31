@@ -109,16 +109,16 @@ final class ImageCanvasCompactionTests: XCTestCase {
     func testCanvasLayersComeFromTheArea() throws {
         let image = try canvasBitmap(80, 60)
         let screen = canvasFixture(image, [])
-        func element(_ name: String) -> Element {
-            LoomRustSession(document: try! LoomCompiler.compile("state name = \"\"\nMedia(name)"), initialState: ["name": .string(name)], trust: .app).root
-        }
+        let document = try LoomScreenSource.bundled(id: "media.image_canvas", bundle: .module).document()
+        var element: Element?
+        LoomRustSession(document: document, libraries: LoomLibraries([LoomTelegramLibraries.ui]), trust: .app).root.forEachDescendant { if $0.style.image == "canvas:area" { element = $0 } }
 
         XCTAssertNil(screen.configuration.media)
         let layers = try XCTUnwrap(screen.configuration.layers)
-        let area = try XCTUnwrap(layers(element("canvas:area")))
+        let area = try XCTUnwrap(layers(XCTUnwrap(element)))
         XCTAssertTrue(area.layer.masksToBounds)
-        XCTAssertNotNil(layers(element("canvas:caption")))
-        XCTAssertNil(layers(element("canvas:eyedropper")))
+        XCTAssertNotNil(screen.canvas.layer(for: "canvas:caption"))
+        XCTAssertNil(screen.canvas.layer(for: "canvas:eyedropper"))
         XCTAssertTrue(area.playsMedia)
         for plays in [true, false] {
             area.setPlayable(plays)
