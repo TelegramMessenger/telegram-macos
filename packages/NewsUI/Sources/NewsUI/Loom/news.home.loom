@@ -6,6 +6,7 @@ import newsList
 import newsSearch
 import ui
 import motion
+import scroll
 import "./news.list.loom"
 import "./news.list.skeleton.loom"
 import "./news.post.loom"
@@ -47,6 +48,9 @@ state revealSeq = 0
 state revealDir = -1
 state tabDir = 1
 state readingEdge = nil from newsHome.readingEdge()
+state readingSeen = nil
+state readingGoal = nil
+state channelsShift = 0
 state readingRow = -1
 state channelsSignature = []
 state channelPages = [nil, nil]
@@ -176,6 +180,7 @@ func refreshChannels() {
         applyReading()
         return
     }
+    let keptTop = count(channelsSignature) > 0 && channelsSignature[0] == page ? readingRowTop() : nil
     channelsSignature = signature
     let posts = currentPosts()
     let channels = runsOf(posts)
@@ -199,7 +204,10 @@ func refreshChannels() {
     let picked = filter(items, c => c.kind == "channel" && c.hasSelected)
     selectedChannel = count(picked) > 0 ? picked[0].avatar : nil
     applyReading()
-    newsHome.channelsReplaced()
+    let newTop = readingRowTop()
+    if keptTop != nil && newTop != nil {
+        channelsShift = channelsShift + newTop - keptTop
+    }
 }
 
 func refreshUnread() {
@@ -219,7 +227,37 @@ func runRowAt(r, o) = r >= 0 && r < count(channelList) && channelList[r].kind ==
 
 func runRow(o) = o < 0 || count(rowFirsts) != count(channelList) ? -1 : runRowAt(upperBound(rowFirsts, o, 0, count(rowFirsts)) - 1, o)
 
+func readingRowTop() {
+    let row = reading == nil || reading.identity == nil || (reading.page != nil && reading.page != page) ? -1 : runRow(indexOf(postIdentities, reading.identity))
+    return row < 0 ? nil : rowTop(row)
+}
+
+func hasReadingPlace() = reading != nil && reading.identity != nil && (reading.page == nil || reading.page == page) && postCount > 0 && readingOrdinal >= 0 && readingRow >= 0
+
+func readingPlace() {
+    let next = readingRow + 1 < count(channelList) && channelList[readingRow + 1].kind == "header" ? readingRow + 2 : readingRow + 1
+    let isLast = next >= count(channelList)
+    let first = channelList[readingRow].first
+    let end = isLast ? postCount : channelList[next].first
+    let step = isLast ? 50 : rowTop(next) - rowTop(readingRow)
+    return pillTop() + (end > first ? clamp((readingOrdinal + readingFraction - first) / (end - first), 0, 1) : 0) * step
+}
+
+func channelsShown() = height - searchTop - bottomInset
+
+func channelsRange() = max(0, listHeight + 12 - channelsShown())
+
+func updateReadingPlace() {
+    readingGoal = hasReadingPlace() && channelsShown() > 0 ? clamp(readingPlace() + 23 - channelsShown() * 0.4, 0, channelsRange()) : nil
+    readingSeen = readingGoal == nil ? nil : [pillTop() + 23 - channelsShown(), pillTop() + 23]
+}
+
 func applyReading() {
+    findReading()
+    updateReadingPlace()
+}
+
+func findReading() {
     if jumpLock && (reading == nil || reading.jump != true) {
         return
     }
@@ -368,6 +406,7 @@ on pinchReset() {
 
 on insets(bottom) {
     bottomInset = bottom
+    updateReadingPlace()
 }
 
 func pageRows() = page == 1 ? rows1 : rows0
@@ -622,12 +661,16 @@ on retry() {
     }
 }
 
-on hostResized() { emit("resized") }
+on hostResized() {
+    updateReadingPlace()
+    emit("resized")
+}
 
 on appear() {
     pos = page
     searchTop = standalone ? 54 : 90
     headerHeight = standalone ? 102 : 136
+    updateReadingPlace()
 }
 
 on change(slot) {

@@ -4,7 +4,7 @@ import Foundation
 import InputDataUI
 import InputTextView
 import Localization
-import LoomCore
+import LoomApp
 import LoomTelegram
 import LoomTelegramAPI
 import LoomUI

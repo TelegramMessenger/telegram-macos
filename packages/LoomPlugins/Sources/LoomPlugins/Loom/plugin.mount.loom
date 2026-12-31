@@ -1,5 +1,6 @@
 requires account
 meta background = "clear"
+meta containerBackground = backing()
 meta column = true
 meta escapePassThrough = true
 meta priority = "medium"
@@ -17,6 +18,7 @@ state controlsInset = nil
 state fullHeightTab = false
 state active = false
 
+func backing() = kind == "page" ? "listBackground" : "clear"
 func paneHeight() = max(0, height - (kind == "tab" && !fullHeightTab ? tabInset : 0))
 func leading() = kind == "tab" ? controlsInset ?? 70 : 0
 

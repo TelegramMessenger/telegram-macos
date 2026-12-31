@@ -83,10 +83,6 @@ final class ChatListRowLoomMenu {
         let avatars = LoomPeerAvatars.make(account: context.account, fallback: images)
         avatars.replacePeers(peers.map { $0._asPeer() })
         options.images = avatars
-        options.layers = { [weak context, weak avatars] element in
-            guard let context else { return nil }
-            return LoomEmojiStatusLayer.make(element, avatars: avatars as? any LoomPeerLookup, context: context)
-        }
     }
 }
 
@@ -99,12 +95,8 @@ struct ChatListRowMenu {
     static func birthdays(_ peers: [EnginePeer], accountId: EnginePeer.Id, open: @escaping (EnginePeer.Id) -> Void) -> ChatListRowMenu {
         let records: [Value] = peers.map { $0._asPeer() }.enumerated().map { index, peer in
             var fields: LoomRecord = ["id": .int(index), "title": .string(peer.displayTitle), "image": .string(LoomPeerAvatars.name(peer.id))]
-            if peer.id != accountId, let size = PremiumStatusControl.controlSize(peer, false, left: false) {
-                fields["nameMark"] = .record([
-                    "source": .string(LoomEmojiStatusLayer.prefix + String(peer.id.toInt64())),
-                    "width": .double(size.width), "height": .double(size.height),
-                    "label": .string(PremiumStatusControl.accessibilityLabel(peer, left: false) ?? "")
-                ])
+            if peer.id != accountId, peer.isVerified || peer.isScam || peer.isFake || peer.isPremium || peer.emojiStatus != nil {
+                fields["nameMarks"] = .record(LoomPeerRecord.marks(peer))
             }
             return .record(fields)
         }

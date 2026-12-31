@@ -1,12 +1,26 @@
 test "the info link reserves a second line under the title" {
-    handle("measure", args: [["title": "Bot", "markWidth": nil, "info": []], 340])
+    handle("measure", args: [["title": "Bot", "peer": nil, "info": []], 340])
     expect(measuredHeight > 80)
     expect(measuredHeight < 110)
-    handle("measure", args: [["title": "Bot", "markWidth": 14, "info": [["text": "More about this bot", "link": "info"]]], 340])
+    handle("measure", args: [["title": "Bot", "peer": ["premium": true], "info": [["text": "More about this bot", "link": "info"]]], 340])
     expect(measuredHeight > 110)
 }
 
 test "a status badge leaves space beside a wrapped title" {
-    handle("measure", args: [["title": "A long title for this web app", "markWidth": 22, "info": []], 130])
+    handle("measure", args: [["title": "A long title for this web app", "peer": ["verified": true, "emojiStatusId": "9"], "info": []], 130])
     expect(measuredHeight > 110)
+}
+
+test "the terms header reserves a status badge from the peer's facts" {
+    expect(termsBadge(["verified": true, "emojiStatusId": "9"]).width == 34)
+    expect(termsBadge(["verified": true, "scam": true, "emojiStatusId": "9"]).source == "")
+    expect(termsBadge(["scam": true, "fake": true]).label == "Scam")
+}
+
+test "the terms header keeps the loaded badge and uses a still frame in Lite mode" {
+    expect(termsBadge(["emojiStatusId": "9"]).source == "frames:status.9:once:count=2:end=first:tint")
+    handle("peerBadgeLoaded", args: ["mark", termsBadge(["emojiStatusId": "9"])])
+    expect(shownBadge.source == "frames:status.9:once:count=2:end=first:tint")
+    set(liteEmoji: true)
+    expect(termsBadge(["emojiStatusId": "10"]).source == "frames:status.10:still:tint")
 }

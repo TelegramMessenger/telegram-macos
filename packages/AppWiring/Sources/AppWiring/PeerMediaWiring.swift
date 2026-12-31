@@ -5,7 +5,7 @@ import ChatModeTypes
 import ChatUI
 import Foundation
 import InputDataUI
-import LoomCore
+import LoomApp
 import PeerMediaUI
 import PlatformServices
 import TelegramContext

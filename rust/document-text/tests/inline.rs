@@ -276,3 +276,39 @@ fn marks_and_scheme_prefixes_need_whole_characters() {
     let Kind::Pre(Some(language)) = doc.entities[1].kind else { panic!() };
     assert_eq!(&doc.strings[language.range()], "a \u{301}");
 }
+
+#[test]
+fn lockdown_marks_only_links_that_cannot_close() {
+    let many = "[a](".repeat(1000);
+    let marked = |text: &str| {
+        let masked = inline::mask_unclosed_links(text);
+        assert_eq!(masked.len(), text.len());
+        text.bytes()
+            .zip(masked.bytes())
+            .enumerate()
+            .filter(|(_, (before, after))| before != after)
+            .map(|(index, pair)| {
+                assert_eq!(pair, (b'(', b'x'));
+                index
+            })
+            .collect::<Vec<_>>()
+    };
+    for (text, expected) in [
+        ("[a](b [c](d)", &[3][..]),
+        ("[a](b [c](d", &[3, 9]),
+        ("[a](b(c(d(e", &[3]),
+        ("[a](b)", &[]),
+        ("[a](\\)", &[]),
+        ("[a](b \"c\")", &[]),
+        ("[a](b \"c)", &[3]),
+        ("[a](<b>)", &[]),
+        ("[a](<b>c", &[3]),
+        ("a(b", &[]),
+        ("[a](\\(\\(\\(\\>b)", &[]),
+        ("[a](((\\>b)", &[]),
+        ("[a]((((\\>b)", &[3]),
+    ] {
+        assert_eq!(marked(text), expected, "{text}");
+    }
+    assert_eq!(marked(&many).len(), 1000);
+}

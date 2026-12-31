@@ -6,6 +6,7 @@
     {"id": "four", "colors": [16764108, 16737894, 10181046, 3447003]}
   ]},
   "scenarios": {
+    "premium": {"state": {"premium": "p", "premiumRun": 1, "premiumCard": {"dark": true, "sticker": {"key": "stickerFrames", "tintable": true}, "effect": "effectFrames", "stickerDimensions": {"width": 512, "height": 512}, "effectDimensions": {"width": 512, "height": 512}}}},
     "solid": {"state": {"optionS": "b", "color": "solid"}},
     "reversed": {"state": {"optionS": "b", "color": "reversed"}},
     "three": {"state": {"optionS": "b", "color": "three"}},

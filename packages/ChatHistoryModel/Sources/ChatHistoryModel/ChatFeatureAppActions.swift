@@ -3,7 +3,6 @@ import Foundation
 import ChatModeTypes
 import InputDataUI
 import SwiftSignalKit
-import LoomUI
 import TelegramContext
 import TelegramCore
 import TelegramUtils

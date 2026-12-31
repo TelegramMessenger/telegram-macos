@@ -125,6 +125,20 @@ test "the title sits centred between the stories and the trailing buttons" {
     expect(element("header-title").frame.width == headingSize("Chats", 200)[0] && element("header-title").frame.x == (320 - headingSize("Chats", 200)[0]) / 2)
 }
 
+test "the account badge keeps the status action while an emoji is flying" {
+    handle("configure", args: [["mode": "plain", "otherStories": true, "single": true]])
+    set(metrics: ["width": 320, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
+    set(title: ["text": "Chats", "status": true, "nameMarks": ["emojiStatusId": "40", "emojiStatusGiftColor": 1122867]])
+    expect(headerStatusBadge(title, false).source == "frames:status.40:once:count=2:end=first:tint")
+    expect(headerStatusBadge(title, false).gift == "#112233" && element("header-status-mark.frames").exists)
+    handle("statusFlight", args: [true])
+    expect(statusFlying && element("header-status").frame.width == 20)
+    tap("header-status")
+    expectEvent("status", count: 1)
+    handle("statusFlight", args: [false])
+    expect(!statusFlying && element("header-status-mark.frames").exists)
+}
+
 test "A folder menu frees the entire search row and keeps the stories clear of the editor" {
     handle("configure", args: [["mode": "plain", "sidebar": true, "folders": true, "skin": true, "tokens": ["chatListBarHeight": 59], "otherStories": true]])
     set(metrics: ["width": 328, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
@@ -269,16 +283,16 @@ test "the emoji status sits after the title, centres its badge and opens the sta
     handle("configure", args: [["mode": "plain", "otherStories": true, "single": true]])
     set(metrics: ["width": 320, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
     set(stories: ["shown": false, "count": -1, "progress": 1, "height": 0, "offset": 0])
-    set(title: ["text": "Chats", "status": true, "statusKey": "chatlist.header.status:1", "statusWidth": 16, "statusHeight": 16])
+    set(title: ["text": "Chats", "status": true, "nameMarks": ["emojiStatusId": "7"], "liteEmoji": true])
     expect(element("header-title").frame.width == headingSize("Chats", 200)[0] + 24 && element("header-title").frame.x == (320 - element("header-title").frame.width) / 2)
     expect(element("header-status").frame.x == element("header-title").frame.x + headingSize("Chats", 200)[0] + 4 && element("header-status").frame.y == 14)
     expect(element("header-status").frame.width == 20 && element("header-status").frame.height == 20)
-    expect(element("chatlist.header.status:1").frame.x == element("header-status").frame.x + 2 && element("chatlist.header.status:1").frame.width == 16)
+    expect(element("header-status-mark.frames").frame.x == element("header-status").frame.x && element("header-status-mark.frames").frame.width == 20)
     tap("header-status")
     expectEvent("status", count: 1)
     expectEvent("title", count: 0)
-    set(title: ["text": "Chats", "status": true, "statusKey": "chatlist.header.status:1", "statusWidth": 0, "statusHeight": 0])
-    expect(element("header-status").exists && !element("chatlist.header.status:1").exists)
+    set(title: ["text": "Chats", "status": true])
+    expect(element("header-status").exists && !element("header-status-mark.frames").exists)
 }
 
 test "a long heading truncates before the trailing buttons and keeps its status beside it" {

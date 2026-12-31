@@ -6,6 +6,13 @@ test "empty title hides status and centers the default avatar" {
     expect(element("avatar").frame.width == 32)
 }
 
+test "a long chat title leaves room on both sides for the name badges" {
+    scenario("nameBadges")
+    expect(element("title").frame.x == 60)
+    expect(element("title").frame.width <= 200 - 60 - 14 - 34 - 4)
+    expect(element("52|right.frames").exists && element("52|left.frames").exists)
+}
+
 test "missing-peer anchor stays 32 points during layout changes and avoids topic chrome" {
     set(panel: mergeRecord(state("panel"), ["avatar": 38]))
     expect(element("avatar").frame.x == 4)

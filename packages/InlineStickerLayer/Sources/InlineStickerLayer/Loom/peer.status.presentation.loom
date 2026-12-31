@@ -1,4 +1,3 @@
-import "./peer.status.part.stars.loom"
 import peerStatus from "telegram:peerStatus"
 
 meta background = "clear"

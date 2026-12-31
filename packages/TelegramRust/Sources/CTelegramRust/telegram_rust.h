@@ -198,7 +198,6 @@ TELEGRAM_RUST_FILL(telegram_document_text_inline_check);
 TELEGRAM_RUST_ANSWER(telegram_document_text_markdown);
 TELEGRAM_RUST_ANSWER(telegram_document_text_prepare);
 TELEGRAM_RUST_ANSWER(telegram_document_text_html_blocks);
-TELEGRAM_RUST_ANSWER(telegram_document_text_encode_link);
 TELEGRAM_RUST_ANSWER(telegram_voice_transcription_open);
 TELEGRAM_RUST_ANSWER(telegram_voice_transcription_mono);
 TELEGRAM_RUST_ANSWER(telegram_voice_transcription_stereo);
