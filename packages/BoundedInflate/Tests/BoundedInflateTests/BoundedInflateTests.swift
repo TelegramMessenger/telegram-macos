@@ -7,7 +7,6 @@ import Zlib
 #endif
 import BoundedInflate
 import BoundedInflateNative
-private func referenceCRC32(_ bytes: Data) -> UInt32 { ~bytes.reduce(UInt32.max) { crc, byte in (0 ..< 8).reduce(crc ^ UInt32(byte)) { c, _ in c & 1 == 1 ? c >> 1 ^ 0xedb8_8320 : c >> 1 } } }
 
 #if os(Windows)
 final class BoundedInflateTests: XCTestCase {
@@ -62,23 +61,20 @@ final class BoundedInflateTests: XCTestCase {
         var out = Data([0x78, 0x01])
         out.append(storedRaw(data))
         let checksum = adler32(data)
-        out.append(UInt8(truncatingIfNeeded: checksum >> 24))
-        out.append(UInt8(truncatingIfNeeded: checksum >> 16))
-        out.append(UInt8(truncatingIfNeeded: checksum >> 8))
-        out.append(UInt8(truncatingIfNeeded: checksum))
+        for shift in stride(from: 24, through: 0, by: -8) {
+            out.append(UInt8(truncatingIfNeeded: checksum >> shift))
+        }
         return out
     }
 
-    private static func storedGzip(_ data: Data) -> Data {
+    private static func storedGzip(_ data: Data, checksum: UInt32) -> Data {
         var out = Data([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 3])
         out.append(storedRaw(data))
-        let checksum = referenceCRC32(data)
         let size = UInt32(truncatingIfNeeded: data.count)
-        for shift in stride(from: 0, through: 24, by: 8) {
-            out.append(UInt8(truncatingIfNeeded: checksum >> shift))
-        }
-        for shift in stride(from: 0, through: 24, by: 8) {
-            out.append(UInt8(truncatingIfNeeded: size >> shift))
+        for trailerField in [checksum, size] {
+            for shift in stride(from: 0, through: 24, by: 8) {
+                out.append(UInt8(truncatingIfNeeded: trailerField >> shift))
+            }
         }
         return out
     }
@@ -115,7 +111,8 @@ final class BoundedInflateTests: XCTestCase {
 
     func testEveryTruncationChecksumTrailingBytesAndHeaderCRC() {
         let payload = Data("Telegram payload data".utf8)
-        for encoded in [Self.storedGzip(payload), Self.storedZlib(payload)] {
+        let gzip = Self.storedGzip(payload, checksum: 0xe72d_a5ef)
+        for encoded in [gzip, Self.storedZlib(payload)] {
             for end in 0 ..< encoded.count {
                 XCTAssertNil(BoundedInflate.decompress(encoded.prefix(end), maximumOutputSize: 4096))
                 XCTAssertNil(NativeBoundedInflate.decompress(encoded.prefix(end), maximumOutputSize: 4096))
@@ -128,10 +125,9 @@ final class BoundedInflateTests: XCTestCase {
             XCTAssertNil(BoundedInflate.decompress(encoded + encoded, maximumOutputSize: 4096))
         }
 
-        let gzip = Self.storedGzip(payload)
         var header = Data([0x1f, 0x8b, 8, 0x1e, 0, 0, 0, 0, 0, 3, 3, 0, 1, 2, 3])
         header.append(Data("name.tgs\0description\0".utf8))
-        let crc = referenceCRC32(header)
+        let crc: UInt16 = 0xecf0
         header.append(UInt8(truncatingIfNeeded: crc))
         header.append(UInt8(truncatingIfNeeded: crc >> 8))
         let encoded = header + gzip.dropFirst(10)
@@ -144,14 +140,16 @@ final class BoundedInflateTests: XCTestCase {
 
     func testMultiBlockBoundsAndBlockBudget() {
         let payload = Data((0 ..< 140_000).map { UInt8(truncatingIfNeeded: ($0 * 13) ^ ($0 / 51)) })
-        for (format, encoded) in [(NativeBoundedInflate.Format.gzip, Self.storedGzip(payload)), (.zlib, Self.storedZlib(payload)), (.raw, Self.storedRaw(payload))] {
+        let gzip = Self.storedGzip(payload, checksum: 0x0c71_3d6b)
+        for (format, encoded) in [(NativeBoundedInflate.Format.gzip, gzip), (.zlib, Self.storedZlib(payload)), (.raw, Self.storedRaw(payload))] {
             XCTAssertEqual(NativeBoundedInflate.decompress(encoded, format: format, maximumOutputSize: payload.count), payload)
             XCTAssertNil(NativeBoundedInflate.decompress(encoded, format: format, maximumOutputSize: payload.count - 1))
         }
         XCTAssertNil(NativeBoundedInflate.decompress(Data(), maximumOutputSize: 0))
         XCTAssertNil(NativeBoundedInflate.decompress(Data(count: BoundedInflate.maximumInputSize + 1), maximumOutputSize: 1))
-        XCTAssertNil(BoundedInflate.decompress(Self.storedGzip(Data([1])), maximumOutputSize: -1))
-        XCTAssertNil(BoundedInflate.decompress(Self.storedGzip(Data([1])), maximumOutputSize: BoundedInflate.maximumOutputSize + 1))
+        let singleByte = Self.storedGzip(Data([1]), checksum: 0xa505_df1b)
+        XCTAssertNil(BoundedInflate.decompress(singleByte, maximumOutputSize: -1))
+        XCTAssertNil(BoundedInflate.decompress(singleByte, maximumOutputSize: BoundedInflate.maximumOutputSize + 1))
 
         var blocks = Data()
         for _ in 0 ..< 65535 { blocks.append(contentsOf: [0, 0, 0, 255, 255]) }

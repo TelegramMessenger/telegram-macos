@@ -2,8 +2,8 @@ use loom_bridge::{LoomBridgeAnswer, bytes, find, keep};
 use std::fs::{File, OpenOptions};
 use std::sync::Mutex;
 use telegram_zip_archive::{
-    Entry, Error, Limits, Writer, directory as zip_directory,
-    payload_range_from_header, store as zip_store,
+    Entry, Error, Limits, Writer, directory as zip_directory, payload_range_from_header,
+    store as zip_store,
 };
 
 const MAXIMUM_THREADS: usize = 4;

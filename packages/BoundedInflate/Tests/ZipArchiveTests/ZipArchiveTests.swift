@@ -15,7 +15,14 @@ private let fileSizeLimit = __rlimit_resource_t(RLIMIT_FSIZE.rawValue)
 #elseif !os(Windows)
 private let fileSizeLimit = RLIMIT_FSIZE
 #endif
-private func referenceCRC32(_ bytes: Data) -> UInt32 { ~bytes.reduce(UInt32.max) { crc, byte in (0 ..< 8).reduce(crc ^ UInt32(byte)) { c, _ in c & 1 == 1 ? c >> 1 ^ 0xedb8_8320 : c >> 1 } } }
+
+private func referenceCRC32(_ bytes: Data) -> UInt32 {
+    ~bytes.reduce(UInt32.max) { checksum, byte in
+        (0 ..< 8).reduce(checksum ^ UInt32(byte)) { bits, _ in
+            (bits >> 1) ^ ((bits & 1) * 0xedb8_8320)
+        }
+    }
+}
 
 final class ZipArchiveTests: XCTestCase {
     private var root = URL(fileURLWithPath: "/")
