@@ -183,6 +183,31 @@ fn plain_text_stops_at_controls_and_groups() {
 }
 
 #[test]
+fn rich_edit_bullets_stay_in_the_pasted_text() {
+    let data = concat!(
+        r"{\rtf1\ansi\ansicpg1251\deff0\deflang1049{\fonttbl{\f0\fnil\fcharset204 Microsoft Sans Serif;}{\f1\fnil\fcharset2 Symbol;}}",
+        "\r\n",
+        r"\viewkind4\uc1\pard{\pntext\f1\'B7\tab}{\*\pn\pnlvlblt\pnf1\pnindent0{\pntxtb\'B7}}\f0\fs17 Milk\par",
+        "\r\n",
+        r"{\pntext\f1\'B7\tab}Bread\par",
+        "\r\n}\r\n",
+    );
+    for sanitized in [false, true] {
+        let text = rtf::read(data.as_bytes(), sanitized, |_| false).unwrap();
+        assert_eq!(text.text, "•\tMilk\n•\tBread\n");
+        assert!(text.runs.iter().all(|run| run.font == Some(0)));
+    }
+}
+
+#[test]
+fn list_labels_keep_numbers_and_unicode() {
+    let data = document(r"{\listtext 10.\tab}Ten\par{\listtext\uc1\u8226?\tab}Next\par");
+    for sanitized in [false, true] {
+        assert_eq!(rtf::read(&data, sanitized, |_| false).unwrap().text, "10.\tTen\n•\tNext\n");
+    }
+}
+
+#[test]
 fn default_font_decodes_text_before_any_font_selection() {
     let data = br"{\rtf1\ansi\ansicpg1252\deff1{\fonttbl{\f1\fcharset204 Arial;}}{\b \'cf\'f0\'e8\'e2\'e5\'f2}}";
     for sanitized in [false, true] {
