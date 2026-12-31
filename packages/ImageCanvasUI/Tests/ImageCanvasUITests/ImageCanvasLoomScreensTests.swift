@@ -596,7 +596,7 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
         window.copyhandler = { passedOn += 1 }
         host.surface.view.onWindowChange?(.attachment(window))
         for hidden in [true, false] {
-            modal.screen.loomView?.isHidden = hidden
+            modal.screen.platformView?.isHidden = hidden
             window.copyhandler?()
             XCTAssertEqual(window.pastehandler?(), !hidden)
             XCTAssertEqual(passedOn, 1)
