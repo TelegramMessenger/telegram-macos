@@ -8,7 +8,7 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 let portableOnly = true
 #endif
 
-let loom: [Target.Dependency] = [.product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom")]
+let loom: [Target.Dependency] = [.product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom")]
 let sharedCore: Target.Dependency = .product(name: "SharedCore", package: "SharedCore")
 let rust: Target.Dependency = .product(name: "TelegramRust", package: "TelegramRust")
 
@@ -57,7 +57,7 @@ package = Package(
             plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(
             name: "InputViewTests",
-            dependencies: ["InputView", "ChatInputText", .product(name: "TelegramHelpers", package: "TelegramHelpers"), .product(name: "LoomAppKit", package: "LoomAppKit"), .product(name: "LoomUI", package: "Loom"), .product(name: "SharedCore", package: "SharedCore")],
+            dependencies: ["InputView", "ChatInputText", .product(name: "TelegramHelpers", package: "TelegramHelpers"), .product(name: "LoomAppKit", package: "LoomAppKit"), .product(name: "LoomApp", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "SharedCore", package: "SharedCore")],
             exclude: ["Portable/DateWithTimeTests.swift"]),
     ]
 )
