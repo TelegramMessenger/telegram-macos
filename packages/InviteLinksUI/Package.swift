@@ -26,6 +26,7 @@ let package = Package(
         .target(
             name: "InviteLinksUI",
             dependencies: [
+                .product(name: "LoomApp", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/InviteLinksUI",
