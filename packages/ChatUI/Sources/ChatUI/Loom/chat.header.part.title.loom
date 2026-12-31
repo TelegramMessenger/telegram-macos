@@ -76,7 +76,7 @@ component HeaderTitle(p, width, ns, rtl, dots = 0, desktop = false, textX = nil,
             }
         }.margin(leading: titleX, top: titleY)
         if statusShown {
-            HeaderStatusText(spans: titleStatusSpans(p.status, p.statusColor, p.dots ?? dots), size: desktop ? 13 : 11, maxWidth: titleStatusMaxWidth(width, baseX), shimmer: p.shimmer).contentTransition("textMorph").margin(leading: baseX, top: measured ? textBottom + 1 : p.statusY).id(ns + "status")
+            HeaderStatusText(spans: titleStatusSpans(p.status, p.statusColor, p.dots ?? dots), size: desktop ? 13 : 11, maxWidth: titleStatusMaxWidth(width, baseX), shimmer: p.shimmer).contentTransition("fade").margin(leading: baseX, top: measured ? textBottom + 1 : p.statusY).id(ns + "status")
         }
         if p.act.on == true {
             ChatTitleActivity(a: p.act, available: titleStatusMaxWidth(width, baseX)).margin(leading: baseX, top: measured ? textBottom - 1 : p.activitiesY).id(ns + "activities")
