@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 
 extension LoomTelegramLibraries {
     public static let app = library("app")

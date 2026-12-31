@@ -1,7 +1,7 @@
 import AppAnalytics
 import ChatModeTypes
 import InputDataUI
-import LoomCore
+import LoomApp
 import SwiftSignalKit
 import TelegramContext
 
