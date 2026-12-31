@@ -384,8 +384,8 @@ component SearchFieldFrame(facts, width, height, motion = 0, resize = 0, role = 
             Icon(name: facts.icon ?? "").frame(width: iconW, height: iconH)
                 .offset(x: round((20 - iconW) / 2), y: y + round((21 - 20) / 2) - 1 + round((20 - iconH) / 2)).hitThrough().id("search-icon")
             if !facts.hasText {
-                Icon(name: facts.placeholder ?? "").frame(width: placeholderW, height: placeholderH)
-                    .offset(x: textInset, y: y + round((21 - placeholderH) / 2) - 1).hitThrough().id("search-placeholder")
+                Label(facts.hint ?? "", role: "text", tone: "secondary").lineLimit(1).padding(h: 2).frame(width: placeholderW, height: placeholderH)
+                    .offset(x: textInset, y: y + round((21 - placeholderH) / 2) - 1).accessibility(role: "none").hitThrough().id("search-placeholder")
             }
         }.frame(width: width, height: height).offset(x: holderX, y: 0).id("search-holder")
             .animation(duration: motion, curve: "easeOut").aboveNatives()

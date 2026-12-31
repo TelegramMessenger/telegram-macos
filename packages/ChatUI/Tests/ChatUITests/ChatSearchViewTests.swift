@@ -1,3 +1,5 @@
+import InputDataUI
+import LoomTelegram
 import LoomUI
 import PlatformServices
 import XCTest
@@ -8,14 +10,20 @@ final class ChatSearchViewTests: XCTestCase {
         let search = ChatSearchView(frame: CGRect(x: 0, y: 0, width: 200, height: 30))
         search.setString("query")
         XCTAssertEqual(search.query, "query")
-        XCTAssertEqual(search.field.onEditCommand?(.cancel), true)
+        XCTAssertTrue(search.presentationView.handle("fieldKey", [.string("escape")]))
         XCTAssertEqual(search.query, "")
     }
 
     func testSubmitCommandStaysWithTheField() {
+        let libraries = LoomTelegramLibraries.registry(), hooks = (InputDataUIHooks.mainWindow, InputDataUIHooks.loomEnvironment)
+        libraries.implementAction("ui.pass") { _, call in (call.origin as? LoomView)?.passEvent() }
+        var context = LoomUIContext(theme: .light, localize: { $0 }); context.libraries = libraries
+        InputDataUIHooks.install(mainWindow: hooks.0, loomEnvironment: { [context] _ in LoomUIEnvironment { context } })
+        defer { InputDataUIHooks.install(mainWindow: hooks.0, loomEnvironment: hooks.1) }
         let search = ChatSearchView(frame: CGRect(x: 0, y: 0, width: 200, height: 30))
+        XCTAssertTrue(search.presentationView.handleTaking("fieldKey", [.string("delete")]))
         search.setString("query")
-        XCTAssertEqual(search.field.onEditCommand?(.submit), false)
+        for key in ["return", "delete", "left"] { XCTAssertFalse(search.presentationView.handleTaking("fieldKey", [.string(key)]), key) }
         XCTAssertEqual(search.query, "query")
     }
 

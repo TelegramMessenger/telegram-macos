@@ -1,4 +1,5 @@
 import motion
+import ui
 
 meta background = "clear"
 meta acceptsFocus = false
@@ -12,7 +13,10 @@ state width = 380
 state height = 50
 state embedded = false
 state fill = ""
+state text = ""
 state ink = ""
+state query = ""
+state loading = false
 state shown = false
 state inside = false
 state run = 0
@@ -20,11 +24,16 @@ state run = 0
 on present(value, within, animated) {
     shown = value
     inside = within
+    if !value { query = "" }
     run = animated ? run + 1 : 0
     if !value {
         let closing = run
         if animated { after(0.2) { if run == closing && !shown { emit("hidden") } } } else { emit("hidden") }
     }
+}
+
+on fieldKey(name) {
+    if name == "escape" { emit("cancel") } else { ui.pass() }
 }
 
 func frames() = map(range(61), i => i / 60 * 0.4)
@@ -40,7 +49,10 @@ func fieldWidth() = max(0, width - 30 - cancelSize()[0])
 ZStack {
     RoundedFill(color: fill != "" ? fill : "background", radius: embedded ? height / 2 : 0) {
         ZStack(alignment: .topLeading) {
-            Media("search.field").frame(width: fieldWidth(), height: 30).margin(leading: 10, top: round((height - 30) / 2)).id("field")
+            BandSearchInput(text: $query, loading: loading, fill: fill, ink: text, tint: ink)
+                .onChange { emit("query", newValue) }
+                .onFocus { if focused { emit("query", query) } }
+                .frame(width: fieldWidth(), height: 30).margin(leading: 10, top: round((height - 30) / 2)).id("field")
             let size = cancelSize()
             let x = fieldWidth() + 20
             let y = round((height - size[1]) / 2)

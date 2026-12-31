@@ -29,11 +29,11 @@ final class LoadingStateTests: WindowTestCase {
     }
 
     func testSpinnerFramesFollowTheFinRampClockwise() throws {
-        let color = LoomTheme.rgb(0x000000)
-        let key = LoomSpinnerKey(color: ImageLayer.colorKey(color), width: 20, height: 20, scale: 2)
-        let frames = try XCTUnwrap(SpinnerLayer.frames(key, color: color))
+        let view = try makeView("VStack { Spinner().color(\"#000000\"); Spinner().color(\"#000000\") }")
+        let runs = try elements(view, .spinner).map { try XCTUnwrap((view.attachmentLayer(for: $0)?.animation(forKey: "spin") as? CAKeyframeAnimation)?.values as? [CGImage]) }
+        let frames = try XCTUnwrap(runs.first)
         XCTAssertEqual(frames.count, 12)
-        XCTAssertTrue(SpinnerLayer.frames(key, color: color)?.first === frames[0])
+        XCTAssertTrue(runs.last?.first === frames[0])
         XCTAssertEqual(frames[0].width, 40)
         XCTAssertGreaterThan(alpha(frames[0], 20, 33), 250)
         XCTAssertEqual(Double(alpha(frames[0], 20, 7)), 255 * pow(0.85, 6), accuracy: 4)

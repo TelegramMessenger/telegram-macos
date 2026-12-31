@@ -139,7 +139,7 @@ final class SystemThemeColorsTests: ChatUITestCase {
             for candidate: ColorPalette? in [nil, snapshot] {
                 let p = updateTheme(with: sysSettings, resolvedSystemPalette: candidate)
                 XCTAssertEqual(p.chatList.grayTextColor.argb, systemPalette.grayText.argb)
-                XCTAssertEqual(p.search.placeholderColor.argb, systemPalette.grayText.argb)
+                XCTAssertEqual(p.colors.documentColors["secondary"]?.argb, systemPalette.grayText.argb)
                 XCTAssertEqual(p.inputTheme.grayTextColor.argb, systemPalette.grayText.argb)
             }
         }

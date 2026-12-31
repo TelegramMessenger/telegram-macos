@@ -1,4 +1,5 @@
 import AppKit
+import LoomCore
 import LoomUI
 import Strings
 import XCTest
@@ -134,15 +135,15 @@ final class WindowEventRoutingTests: XCTestCase {
         let accepts: @convention(block) (AnyObject, NSEvent?) -> Bool = { _, _ in true }
         let original = method_setImplementation(firstMouse, imp_implementationWithBlock(accepts))
         defer { method_setImplementation(firstMouse, original) }
-        let image = try XCTUnwrap(CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage())
         for (text, focused) in [("plain latin 2026", true), ("hi و 2026", true), ("hi و 2026", false)] {
             let window = makeTitledWindow()
             defer { window.close() }
-            let field = LoomSearchField(frame: CGRect(x: 0, y: 0, width: 200, height: 30), style: .init(background: .white, searchImage: image, clearImage: image, placeholder: "", textColor: .black, placeholderColor: .black))
-            window.contentView?.addSubview(field.slot.view)
-            field.change(state: .focus, animated: false)
-            field.setString(text)
-            let input = field.textInput
+            let view = LoomView(document: Document(nodes: [Node(kind: .searchField)]), frame: CGRect(x: 0, y: 0, width: 200, height: 30))
+            window.contentView?.addSubview(view)
+            view.updateNow()
+            let input = try XCTUnwrap(view.firstTextInputResponder() as? NSTextView)
+            window.makeFirstResponder(input)
+            input.insertText(text, replacementRange: input.selectedRange())
             window.orderFront(nil)
             for (start, end) in [(0, 20), (20, 40), (40, 0), (60, 20)] {
                 window.makeFirstResponder(focused ? input : nil)

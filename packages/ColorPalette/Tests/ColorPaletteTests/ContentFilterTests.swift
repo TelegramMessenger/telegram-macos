@@ -102,14 +102,6 @@ final class ContentFilterTests: XCTestCase {
         XCTAssertFalse(ContentFilter.monochrome.apply(toNative: bitmap))
     }
 
-    func testSearchThemeCarriesTheIconColorInsteadOfRenderedImages() {
-        let palette = darkPalette
-        let theme = SearchTheme(palette.grayBackground, palette.grayIcon, { "Search" }, palette.text, palette.grayText)
-        XCTAssertEqual(theme.iconColor?.argb, 0xFF8699A3)
-        XCTAssertEqual(theme.placeholder(), "Search")
-        XCTAssertNil(SearchTheme(.grayBackground, nil, theme.placeholder, .text, .grayText).iconColor)
-    }
-
     func testAlignedPaddedAndUnalignedWidthsMatchRoundedMatrixAndPreservePadding() {
         let filters = [
             ContentFilter.monochrome,

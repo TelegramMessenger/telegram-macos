@@ -697,7 +697,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     public private(set) var isFinishing = false
     private var isDispatchingRemoval = false
     var searchBand: LoomSearchBand?
-    public var searchIsLoading = false { didSet { if oldValue != searchIsLoading { searchBand?.field.isLoading = searchIsLoading } } }
+    public var searchIsLoading = false { didSet { if oldValue != searchIsLoading { searchBand?.view.set("loading", .bool(searchIsLoading)) } } }
     var searchShown = false
     var reportedQuery = ""
     var barButtons: [LoomBarButtonSpec]?
@@ -1324,7 +1324,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     }
     open override func firstResponder() -> LoomFocusTarget? {
         if let navigationSession { return navigationSession.firstResponder() }
-        if searchShown, let input = searchBand?.field.textInput {
+        if searchShown, let input = searchBand?.input {
             if window?.focusTarget === input { return input }
             if !(ownsResponder(window?.focusTarget) && Self.editsText(in: window)), !Self.isVerticalArrowEvent { return input }
         }

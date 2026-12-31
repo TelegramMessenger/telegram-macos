@@ -634,23 +634,13 @@ final class LeakTests: XCTestCase {
         }
         XCTAssertEqual(shown, ["Some"])
 
-        var fieldRefs: [WeakBox] = []
-        autoreleasepool {
-            let w = makeWindow(NSSize(width: 400, height: 200))
-            w.contentView = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 200))
-            let image = CGContext(data: nil, width: 24, height: 24, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!.makeImage()!
-            let sStyle = LoomSearchField.Style(background: CGColor(gray: 0.9, alpha: 1), searchImage: image, clearImage: image, placeholder: "Search", textColor: .black, placeholderColor: NSColor.gray.cgColor)
-            let idle = LoomSearchField(frame: NSRect(x: 10, y: 10, width: 300, height: 30), style: sStyle)
-            let focused = LoomSearchField(frame: NSRect(x: 10, y: 50, width: 300, height: 30), style: sStyle)
-            idle.install(in: w.contentView!); focused.install(in: w.contentView!)
-            focused.onText = { [weak focused] _ in _ = focused }
-            focused.change(state: .focus, animated: true); focused.setString("query"); focused.cancel(true)
-            fieldRefs = [WeakBox(idle, "idleSearch"), WeakBox(focused, "focusedSearch"), WeakBox(focused.input, "searchInput"), WeakBox(w, "win")]
-            drainMainQueue()
-            w.contentView = nil; w.close()
+        for typed in [false, true] {
+            try assertViewFreed("state q = \"\"\nSearchField(\"Search\", text: $q).id(\"q\")", size: NSSize(width: 400, height: 200)) { v, _ in
+                let field = try XCTUnwrap(SearchFieldTests().search(v))
+                if typed { field.change(state: .focus, animated: true); field.setString("query"); field.cancel(true) }
+                return [WeakBox(field, "search"), WeakBox(field.input, "searchInput")]
+            }
         }
-        drain { fieldRefs.allSatisfy { $0.value == nil } }
-        for box in fieldRefs { XCTAssertNil(box.value, "\(box.label) leaked") }
 
         let people = (0..<20).map { Value.record(["id": .int($0), "title": .string("Peer \($0)")]) }
         try assertViewFreed("""
@@ -674,7 +664,7 @@ final class LeakTests: XCTestCase {
             let (w, view) = try SearchFieldTests().make("state q = \"\"\nSearchField(\"Find\", text: $q).id(\"q\")")
             let s = try XCTUnwrap(SearchFieldTests().search(view))
             s.change(state: .focus, animated: true); s.setString("abc"); view.updateNow()
-            refs += [WeakBox(view, "searchView"), WeakBox(s, "LoomSearchField")]
+            refs += [WeakBox(view, "searchView"), WeakBox(s, "searchField")]
             w.makeFirstResponder(nil); w.contentView = nil; w.close()
         }
         try autoreleasepool {

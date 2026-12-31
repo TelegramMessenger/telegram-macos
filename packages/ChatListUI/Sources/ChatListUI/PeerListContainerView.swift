@@ -331,7 +331,6 @@ public final class PeerListPane: LoomScreenLibrary {
 
     func appearanceChanged() {
         if state != nil { updateHeading() }
-        searchView.refreshSearchStyle()
         if let environment { searchView.attach(environment) }
         updateLayout(frame.size)
     }
