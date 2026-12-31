@@ -241,7 +241,7 @@ final class ChatCompactGiftCardItem: ChatCompactPillCardItem, ChatLoomGiftSticke
         StarsContext.State.Transaction(flags: [], id: "", count: .init(amount: .init(value: amount, nanos: 0), currency: currency), date: date, peer: peer, title: "", description: nil,
                                        photo: nil, transactionDate: nil, transactionUrl: nil, paidMessageId: nil, giveawayMessageId: nil, media: [], subscriptionPeriod: nil,
                                        starGift: starGift, floodskipNumber: nil, starrefCommissionPermille: nil, starrefPeerId: nil, starrefAmount: nil, paidMessageCount: nil,
-                                       premiumGiftMonths: nil, adsProceedsFromDate: nil, adsProceedsToDate: nil)
+                                       premiumGiftMonths: nil, adsProceedsFromDate: nil, adsProceedsToDate: nil, storyId: nil)
     }
 
     private func addMessage(_ message: ChatServicePayloads.GiftData.GiftMessage, top: CGFloat, width: CGFloat, to card: inout ChatLoomDrawnCard) -> Bool {
