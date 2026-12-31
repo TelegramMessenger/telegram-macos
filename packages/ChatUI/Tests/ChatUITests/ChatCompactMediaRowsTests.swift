@@ -78,7 +78,7 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
-    private final class StickerSource: FrameSourceProviding {
+    final class StickerSource: FrameSourceProviding {
         weak var token: FrameSourceRegistration?
         func register(_ descriptor: FrameSourceDescriptor, load: @escaping FrameSourceLoader) -> FrameSourceRegistration? {
             let next = FrameSourceRegistration(key: descriptor.contentId, onRelease: {})

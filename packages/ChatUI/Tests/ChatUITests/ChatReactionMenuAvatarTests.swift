@@ -40,9 +40,9 @@ extension ChatHistoryMediaModeTests {
         let context = try sharedCardAccount()
         let verified = makeChatTestUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(116059)), firstName: "Verified", flags: [.isVerified])
         let item = ChatPeerMenuItem(verified, context: context, message: nil) {}
-        let mark = try XCTUnwrap(item.rowFields["nameMark"] as? [String: Any])
-        XCTAssertEqual((mark["icon"] as? Value)?.text, "icon.peerVerified")
-        XCTAssertEqual((mark["label"] as? Value)?.text, "Verified")
+        guard case let .record(mark)? = item.rowFields["nameMark"] as? Value else { return XCTFail("The row has no name mark") }
+        XCTAssertEqual(mark["icon"]?.text, "icon.peerVerified")
+        XCTAssertEqual(mark["label"]?.text, "Verified")
         XCTAssertNil(mark["layer"])
         let own = ChatPeerMenuItem(makeChatTestUser(id: context.peerId, firstName: "Current Peer", flags: [.isVerified]), context: context, message: nil) {}
         XCTAssertNil(own.rowFields["nameMark"])

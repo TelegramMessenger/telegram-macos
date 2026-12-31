@@ -1,5 +1,5 @@
 import AppKit
-import ChatUI
+@testable import ChatUI
 import LoomCompiler
 import LoomCore
 import LoomUI
@@ -27,7 +27,7 @@ private final class ChatWidgetKeyboardHost: LoomNativePlaybackControl {
 
 final class ChatWidgetKeyboardTests: XCTestCase {
     func testClickRoutesGameKeysAndReturnsTheDraftOnEscape() throws {
-        _ = NSApplication.shared
+        UITestBootstrap.install(); installChatCoreHooksIfNeeded()
         let window = ChatWidgetTestWindow(contentRect: NSRect(x: 20, y: 20, width: 360, height: 160), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         defer { window.close() }
@@ -69,7 +69,8 @@ final class ChatWidgetKeyboardTests: XCTestCase {
             }
         }
         func key(_ code: UInt16, _ text: String, _ type: NSEvent.EventType = .keyDown, flags: NSEvent.ModifierFlags = []) throws -> NSEvent {
-            try XCTUnwrap(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: code))
+            let event = try XCTUnwrap(WindowBoundEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: code))
+            (event as? WindowBoundEvent)?.host = window; return event
         }
         try click(CGPoint(x: 40, y: 95))
         XCTAssertTrue(window.firstResponder === view)
