@@ -431,6 +431,9 @@ def build_swift(out, revision):
             text = replaced(text, "if mark.width < base.width {", "if mark.width < base.width || (padding == 0 && base.width > 0) {")
             text = replaced(text, "stretched(name, fitting: base.width * wideAccentMultiplier(list), padding: accentFont.fontSize / 10",
                             "stretched(accentFont.typeface.glyph(for: accent.nucleus.last!), fitting: base.width, padding: 0")
+        if path.endswith("/MTMathListDisplay.swift"):
+            text = replaced(text, "degree.appendMarks(to: &marks, origin: origin, at: degree.position)",
+                            "degree.appendMarks(to: &marks, origin: origin.offset(by: position), at: degree.position)")
         if path.endswith("/MTTypesetter+Line.swift"):
             text = replaced(text, "let first = displays[start]\n",
                             "let first = displays[start]\n        if displays.count == start + [upper, lower].compactMap({ $0 }).count { return width + spacing }\n")

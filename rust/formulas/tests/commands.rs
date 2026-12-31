@@ -99,6 +99,26 @@ fn a_note_is_below_or_above_its_brace() {
 }
 
 #[test]
+fn a_degree_stands_at_its_root() {
+    let distance = |latex: &str| {
+        let layout = laid_out(latex);
+        let degree = |shape: &Shape| match shape {
+            Shape::Text { text, at, .. } if &layout.text[text.start as usize..text.end as usize] == "3" => Some(*at),
+            _ => None,
+        };
+        let degree = layout.drawing.iter().flat_map(|drawing| &drawing.shapes).find_map(degree).unwrap();
+        let [left, top, ..] = *lines(latex).last().unwrap();
+        [left - degree.x, top - degree.y]
+    };
+    let [aside, below] = distance("\\sqrt[3]{x}");
+    assert!(aside > 0.0 && below > 0.0);
+    for latex in ["y=\\sqrt[3]{x}", "2\\sqrt[3]{x}", "\\sqrt{2}+\\sqrt[3]{x}", "\\left(a+\\sqrt[3]{x}\\right)"] {
+        let [x, y] = distance(latex);
+        assert!(is_near(x, aside) && is_near(y, below), "{latex}: {x} {y}, alone {aside} {below}");
+    }
+}
+
+#[test]
 fn a_phantom_takes_space_without_ink() {
     let inner = drawn("\\frac{1}{x}");
     let sizes = |latex: &str| drawn(latex);
