@@ -55,7 +55,7 @@ final class InstantPageStackTests: XCTestCase {
         screen.log = log
         screen.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 600, height: 400))
         screen.set("doc", .record(doc))
-        screen.loomView?.updateNow()
+        screen.platformView?.updateNow()
         return InstantPageStack.Page(webPageId: id, values: ["title": .string("Window \(number)")], controller: screen)
     }
 
@@ -80,7 +80,7 @@ final class InstantPageStackTests: XCTestCase {
     private func settle(_ screen: LoomScreenController, _ seconds: TimeInterval = 0.7) {
         let end = Date().addingTimeInterval(seconds)
         while Date() < end {
-            screen.loomView?.updateNow()
+            screen.platformView?.updateNow()
             RunLoop.current.run(until: Date().addingTimeInterval(0.01))
         }
     }
@@ -88,11 +88,11 @@ final class InstantPageStackTests: XCTestCase {
     private func topRow(_ page: InstantPageStack.Page) throws -> String {
         let view = try XCTUnwrap(page.controller.loomView)
         view.updateNow()
-        var rows: [(y: CGFloat, text: String)] = []
-        view.runtime.root.forEachDescendant { element in
-            let text = element.kind == .text ? LoomSpans.plainText(element.style.spans) : ""
-            let frame = view.absoluteFrame(element)
-            if text.hasPrefix("Row "), frame.maxY > 1 { rows.append((frame.minY, text.split(separator: " ")[1].description)) }
+        func below(_ children: [Any]?) -> [NSAccessibilityProtocol] { (children ?? []).compactMap { $0 as? NSAccessibilityProtocol }.flatMap { [$0] + below($0.accessibilityChildren()) } }
+        let top = view.window?.convertToScreen(view.convert(view.bounds, to: nil)).maxY ?? 0
+        let rows = below(view.accessibilityChildren()).compactMap { element -> (y: CGFloat, text: String)? in
+            let text = element.accessibilityValue() as? String ?? element.accessibilityLabel() ?? "", frame = element.accessibilityFrame()
+            return text.hasPrefix("Row ") && top - frame.minY > 1 ? (top - frame.maxY, text.split(separator: " ")[1].description) : nil
         }
         return try XCTUnwrap(rows.min { $0.y < $1.y }).text
     }
@@ -123,7 +123,7 @@ final class InstantPageStackTests: XCTestCase {
             XCTAssertNil(left)
             XCTAssertEqual(root.controller.view.frame.width, width)
             XCTAssertEqual(try topRow(root), row)
-            XCTAssertEqual(root.controller.loomView?.runtime.value(of: "expanded"), .record(["0": true]))
+            XCTAssertEqual(root.controller.slotValue("expanded"), .record(["0": true]))
         }
     }
 
@@ -157,7 +157,7 @@ final class InstantPageStackTests: XCTestCase {
     func testFindCountsShownBlocksKeepsItsMatchAndClosesWithItsPage() throws {
         let root = try page(1)
         let (stack, screen) = try reader(root)
-        func found() -> [Value?] { ["findIndex", "found"].map { screen.loomView?.runtime.value(of: $0) }.map { $0?.asRecord?["count"] ?? $0 } }
+        func found() -> [Value?] { ["findIndex", "found"].map { screen.slotValue($0) }.map { $0?.asRecord?["count"] ?? $0 } }
         var searches = 0
         let onResult = stack.find.onResult
         stack.find.onResult = { searches += $0["status"] == "complete" ? 1 : 0; onResult?($0) }
@@ -167,7 +167,7 @@ final class InstantPageStackTests: XCTestCase {
         settle(screen, 0.6)
         XCTAssertEqual(found(), [0, 3])
         screen.handle("findMove", [true])
-        XCTAssertGreaterThan(try XCTUnwrap(root.controller.loomView?.firstScroll()).scrollOffset.y, 0)
+        XCTAssertGreaterThan(try XCTUnwrap(root.controller.platformView?.pageScroll).scrollOffset.y, 0)
         root.controller.handle("toggleDetails", [0, false])
         root.controller.handle("toggleDetails", [1, false])
         settle(screen, 0.6)
@@ -179,6 +179,6 @@ final class InstantPageStackTests: XCTestCase {
         XCTAssertEqual(found(), [.null, 0])
         stack.push(try page(2))
         settle(screen)
-        XCTAssertEqual(screen.loomView?.runtime.value(of: "findOpen"), false)
+        XCTAssertEqual(screen.slotValue("findOpen"), false)
     }
 }
