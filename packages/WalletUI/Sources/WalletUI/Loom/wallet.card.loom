@@ -988,8 +988,8 @@ func hintPath(h) = "M0 0 L0 0 " + join(map(h.points, (p, i) => (i == 0 ? "M" : "
 
 func artSide() = 100
 func cutSide() = 160
-component StickerArt(t, side, reports = false) {
-    let player = playerOf(t)
+component StickerArt(t, side, plays = true, reports = false) {
+    let player = plays ? playerOf(t) : nil
     ZStack(alignment: .topLeading) {
         Picture(name: "walletCardStickerArt:\(stickerArtInset()):\(t.id)").contentMode("stretch").frame(width: side, height: side * t.aspect).pixelSnap(false)
             .opacity(player?.loaded == true ? 0 : 1)
@@ -1011,7 +1011,7 @@ component StickerFrames(player, t, reports) {
 component StickerCut(t, shadow = false) {
     WalletCardStickerCutFrame(width: artSide(), height: artSide() * t.aspect, shadow: shadow) {
         ZStack(alignment: .topLeading) {
-            StickerArt(t, side: cutSide())
+            StickerArt(t, side: cutSide(), plays: shadow)
         }.frame(width: cutSide(), height: cutSide() * t.aspect, alignment: .topLeading).pixelSnap(false)
             .alphaMorphology(radius: scale > 1 ? 5 : 6, blur: scale > 1 ? 0.6 : 1.8, threshold: scale > 1 ? 0.8 : 0.75, softness: 0.4, color: "#FFFFFF")
             .anchor(.topLeading).scale(artSide() / cutSide())
