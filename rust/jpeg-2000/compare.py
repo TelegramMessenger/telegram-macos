@@ -131,6 +131,8 @@ def main():
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--record", action="store_true", help="write the small samples of the tests")
     args = parser.parse_args()
+    if args.count <= 0:
+        parser.error("--count must be positive")
     rng = Random(args.seed)
     record = bytearray()
     compared = largest = 0
