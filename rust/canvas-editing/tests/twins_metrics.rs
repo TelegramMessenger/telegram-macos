@@ -52,7 +52,8 @@ fn degenerate_vector_uses_safe_minimum_distance() {
 fn arrow_head_geometry_and_edge_cases() {
     let line = |step: f64| [[0.0, 0.0], [step, 0.0], [2.0 * step, 0.0]];
     assert!(arrow_head(&[], 2.0, 100.0, 100.0).is_none());
-    assert!(arrow_head(&[[0.0, 0.0], [50.0, 0.0]], 2.0, 100.0, 100.0).is_none());
+    assert!(arrow_head(&[[0.0, 0.0], [10.0, 0.0]], 2.0, 100.0, 100.0).is_none());
+    assert_eq!(arrow_head(&[[0.0, 0.0], [50.0, 0.0]], 2.0, 100.0, 100.0).unwrap()[1], [50.0, 0.0]);
     assert!(arrow_head(&[[5.0, 5.0]; 3], 2.0, 100.0, 100.0).is_none());
     assert!(arrow_head(&line(2.0), 2.0, 100.0, 100.0).is_none());
     let [a, tip, b] = arrow_head(&line(50.0), 2.0, 200.0, 100.0).unwrap();

@@ -173,9 +173,10 @@ impl<'a> Reading<'a> {
             "TEL" => self.push_filled(FieldKind::Phone, property, trimmed_value(), labels::of_a_phone),
             "EMAIL" => self.push_filled(FieldKind::Email, property, trimmed_value(), labels::of_an_address),
             "URL" => {
-                let link =
-                    each(trimmed_value(), |value| split(value, b';', Skip::Nothing).next().unwrap_or_default().into());
-                self.push_filled(FieldKind::Link, property, link, labels::of_an_address);
+                let link = trimmed_value();
+                if split(&link, b';', Skip::Nothing).next() != Some("") {
+                    self.push_filled(FieldKind::Link, property, link, labels::of_an_address);
+                }
             }
             "ADR" => {
                 let [box_number, extension, street, city, _, _, country] = split_up(decoded());

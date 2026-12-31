@@ -117,29 +117,25 @@ impl<'c, 't, 'a, H: Host<'a>> Composer<'c, 't, 'a, H> {
 
     #[inline]
     fn place(&mut self) -> Option<()> {
-        while let Some(atom) = self.atoms.get_mut(self.placed) {
+        while let Some(atom) = self.atoms.get(self.placed) {
             let advance = match atom.kind {
                 Kind::Tab => TAB_STOP - self.position % TAB_STOP,
                 _ => atom.width,
             };
             let begins_line = self.placed == 0;
+            if !begins_line && self.atoms[self.placed - 1].kind.can_break_before(atom.kind) {
+                self.break_at = self.placed;
+            }
             if !begins_line && !atom.kind.is_space() && self.position + advance > self.width + TOLERANCE {
-                let is_split = !atom.kind.breaks_before() && self.break_at > 0;
-                let end = if is_split { self.break_at } else { self.placed };
+                let end = if self.break_at > 0 { self.break_at } else { self.placed };
                 self.line(end)?;
                 self.atoms.drain(..end);
                 (self.placed, self.break_at, self.position) = (0, 0, 0.0);
                 continue;
             }
-            if atom.kind.breaks_before() {
-                self.break_at = self.placed;
-            }
-            atom.position = self.position;
+            self.atoms[self.placed].position = self.position;
             self.position += advance;
             self.placed += 1;
-            if atom.kind.breaks_after() {
-                self.break_at = self.placed;
-            }
         }
         Some(())
     }

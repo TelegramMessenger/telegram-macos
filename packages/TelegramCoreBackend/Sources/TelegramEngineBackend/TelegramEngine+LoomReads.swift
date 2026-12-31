@@ -67,6 +67,13 @@ extension TelegramEngine {
     public func loomReadFolderCounts(_ filters: [ChatListFilter], predicate: @escaping (ChatListFilter?) -> EngineChatListFilterPredicate?) -> Signal<[(ChatListFilter, Int)], NoError> {
         messages.chatListCounts(predicates: filters.map(predicate)) |> map { Array(zip(filters, $0)) }
     }
+    public func mediaBecomesMessage(_ id: EngineMedia.Id, in peerId: EnginePeer.Id) -> Signal<Bool, NoError> {
+        messages.unsentMessageIds(peerId: peerId)
+            |> mapToQueue { [data] in data.get(EngineDataList($0.map(EngineItem.Messages.Message.init(id:)))) }
+            |> map { $0.contains { $0?.media.contains { $0.id == id } == true } }
+            |> filter { $0 }
+            |> take(1)
+    }
     public func loomReadCommunityMessages(_ peerId: EnginePeer.Id) -> Signal<[EngineMessage], NoError> {
         data.subscribe(EngineItem.Messages.TopMessage(id: peerId)) |> mapToSignal { [data] message in
             guard let message else { return .single([]) }

@@ -38,6 +38,8 @@ pub enum Kind {
     Tab,
     Hyphen,
     Ideograph,
+    Opening,
+    Closing,
 }
 
 impl Kind {
@@ -45,12 +47,13 @@ impl Kind {
         matches!(self, Self::Space | Self::WideSpace)
     }
 
-    pub fn breaks_before(self) -> bool {
-        matches!(self, Self::Ideograph | Self::WideSpace)
-    }
-
-    pub fn breaks_after(self) -> bool {
-        !matches!(self, Self::Unknown | Self::Missing | Self::Plain)
+    pub fn can_break_before(self, next: Self) -> bool {
+        self != Self::Opening
+            && next != Self::Closing
+            && (matches!(
+                self,
+                Self::Space | Self::WideSpace | Self::Tab | Self::Hyphen | Self::Ideograph | Self::Closing
+            ) || matches!(next, Self::Ideograph | Self::WideSpace | Self::Opening))
     }
 }
 
@@ -214,6 +217,11 @@ impl<'t, 'a> Fonts<'t, 'a> {
         let kind = match first {
             '\u{A0}' | '\u{202F}' | '\u{2007}' => Kind::Plain,
             '\u{3000}' => Kind::WideSpace,
+            '〈' | '《' | '「' | '『' | '【' | '〔' | '〖' | '〘' | '〚' | '〝' | '（' | '［' | '｛' | '｟' | '｢' => {
+                Kind::Opening
+            }
+            '、' | '。' | '〉' | '》' | '」' | '』' | '】' | '〕' | '〗' | '〙' | '〛' | '〞' | '〟' | '！' | '）'
+            | '，' | '．' | '：' | '；' | '？' | '］' | '｝' | '｠' | '｡' | '｣' | '､' => Kind::Closing,
             '\u{2E80}'..='\u{9FFF}'
             | '\u{AC00}'..='\u{D7AF}'
             | '\u{F900}'..='\u{FAFF}'

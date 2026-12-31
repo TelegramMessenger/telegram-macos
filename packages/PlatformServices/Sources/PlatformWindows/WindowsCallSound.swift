@@ -21,19 +21,9 @@ public final class WindowsCallSound: PlatformCallSound {
     private let sound: DesktopCallSound
     private let openMicrophone: DesktopCallMicrophoneOpener?
 
-    public init(host: WindowsCallSoundHost, microphone: WindowsMicrophoneHost?) {
-        sound = Self.makeSound(host: host)
-        openMicrophone = Self.opener(microphone)
-    }
-
-    public init(microphone: WindowsMicrophoneHost? = nil) {
-        sound = Self.ofThisProcess
-        openMicrophone = Self.opener(microphone)
-    }
-
-    public init(host: WindowsCallSoundHost? = nil, devices: PlatformCaptureDevices?) {
+    public init(host: WindowsCallSoundHost? = nil, devices: PlatformCaptureDevices? = nil) {
         sound = host.map(Self.makeSound) ?? Self.ofThisProcess
-        openMicrophone = devices.map { devices in Self.opener { try devices.startMicrophone(uniqueID: nil, on: $0, $1) } }
+        openMicrophone = devices.map(Self.opener)
     }
 
     public var isSupported: Bool { sound.isSupported }
@@ -42,13 +32,9 @@ public final class WindowsCallSound: PlatformCallSound {
         try sound.makeTap(openMicrophone: openMicrophone, queue: queue, includesMicrophone: includesMicrophone, handler: handler)
     }
 
-    private static func opener(_ host: WindowsMicrophoneHost?) -> DesktopCallMicrophoneOpener? {
-        host.map { host in opener { try WindowsMicrophone.start(host, uniqueID: nil, on: $0, $1) } }
-    }
-
-    private static func opener(_ start: @escaping (DispatchQueue, @escaping (PlatformMicrophoneEvent) -> Void) throws -> PlatformMicrophone) -> DesktopCallMicrophoneOpener {
+    private static func opener(_ devices: PlatformCaptureDevices) -> DesktopCallMicrophoneOpener {
         { queue, sampleRates, handler in
-            guard let opened = try? start(queue, handler) else { return nil }
+            guard let opened = try? devices.startMicrophone(uniqueID: nil, on: queue, handler) else { return nil }
             guard sampleRates.contains(opened.sampleRate) else {
                 opened.stop()
                 return nil

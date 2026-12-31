@@ -219,6 +219,48 @@ fn a_long_code_block_keeps_the_indentation_of_the_next_message() {
 }
 
 #[test]
+fn a_code_block_starting_at_the_split_keeps_its_first_indent() {
+    let prefix = format!("{}\n", "a".repeat(4095));
+    for (language, line) in [("python", "    print('😀')"), ("make", "\t@echo ready")] {
+        let draft = format!("{prefix}{line}");
+        let mark = Mark {
+            kind: Kind::Pre,
+            start: 4096,
+            end: draft.encode_utf16().count() as isize,
+            payload: 0,
+        };
+        let result = split(&draft, &[mark], &[language], 4096);
+        assert_eq!(result.parts.len(), 2);
+        assert_eq!(result.parts[0].source_end, 4096);
+        assert!(result.parts[0].marks.is_empty());
+        let code = &result.parts[1];
+        assert_eq!(
+            String::from_utf16(&result.text[code.text.clone()]).unwrap(),
+            line
+        );
+        assert_eq!(
+            result.marks[code.marks.clone()],
+            [Mark {
+                start: 0,
+                end: line.encode_utf16().count() as isize,
+                ..mark
+            }]
+        );
+
+        let unindented = line.trim_start();
+        let outside = Mark {
+            start: mark.end - unindented.encode_utf16().count() as isize,
+            ..mark
+        };
+        let result = split(&draft, &[outside], &[language], 4096);
+        assert_eq!(
+            String::from_utf16(&result.text[result.parts[1].text.clone()]).unwrap(),
+            unindented
+        );
+    }
+}
+
+#[test]
 fn missing_language_cannot_refer_to_a_typed_fence() {
     let mark = Mark {
         kind: Kind::Pre,

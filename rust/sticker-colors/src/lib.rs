@@ -47,7 +47,7 @@ pub fn prepare_lottie_input(
         return Some(text.to_owned());
     }
     let indented = many_spaces(text);
-    let text = compact(text, indented);
+    let text = compact(text);
     if let Some(rgb) = options.color {
         let fixed = replacement(rgb);
         replace(text, indented, limit, fixed.len(), |_| Some(&fixed))
@@ -73,48 +73,31 @@ fn many_spaces(text: &str) -> bool {
     false
 }
 
-fn compact(text: &str, indented: bool) -> String {
-    if indented && text.is_ascii() {
-        let mut bytes = text.as_bytes().to_vec();
-        let mut kept = 0;
-        let (blocks, tail) = text.as_bytes().as_chunks::<8>();
-        for block in blocks {
-            if block != b"        " {
-                for &byte in block {
-                    bytes[kept] = byte;
-                    kept += usize::from(byte != b' ');
-                }
-            }
-        }
-        for &byte in tail {
-            bytes[kept] = byte;
-            kept += usize::from(byte != b' ');
-        }
-        bytes.truncate(kept);
-        return String::from_utf8(bytes).unwrap();
-    }
+fn compact(text: &str) -> String {
+    let object = text.trim_start_matches([' ', '\t', '\r', '\n']).starts_with('{');
     let mut result = String::with_capacity(text.len());
     let mut start = 0;
-    let mut remove = |i: usize| {
-        if text.as_bytes().get(i + 1).is_some_and(|b| !b.is_ascii())
-            && text[i + 1..].chars().next().is_some_and(unicode::preserves_space)
-        {
-            return;
+    let mut quoted = false;
+    let mut escaped_at = None;
+    for (i, matched) in text.match_indices(['"', '\\', ' ', '\t', '\r', '\n']) {
+        if escaped_at == Some(i) {
+            continue;
         }
-        if i != start {
-            result.push_str(&text[start..i]);
-        }
-        start = i + 1;
-    };
-    if indented {
-        for (i, byte) in text.bytes().enumerate() {
-            if byte == b' ' {
-                remove(i);
+        match matched {
+            "\"" => quoted = !quoted,
+            "\\" if quoted => escaped_at = Some(i + 1),
+            "\\" => {}
+            _ if !quoted && (object || matched == " ") => {
+                if matched == " "
+                    && text.as_bytes().get(i + 1).is_some_and(|byte| !byte.is_ascii())
+                    && text[i + 1..].chars().next().is_some_and(unicode::preserves_space)
+                {
+                    continue;
+                }
+                result.push_str(&text[start..i]);
+                start = i + 1;
             }
-        }
-    } else {
-        for (i, _) in text.match_indices(' ') {
-            remove(i);
+            _ => {}
         }
     }
     result.push_str(&text[start..]);

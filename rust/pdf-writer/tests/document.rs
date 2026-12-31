@@ -36,6 +36,21 @@ fn a_line_ends_at_the_last_space_that_fits() {
 }
 
 #[test]
+fn chinese_punctuation_wraps_with_its_neighbor() {
+    let font = [TestFont::new("一二。（）")];
+    for (source, expected) in
+        [("一一一一。", ["000100010001", "00010002"]), ("一一一（二）", ["000100010001", "000200030004"])]
+    {
+        let mut document = Case::new(source, &font);
+        document.layout.width = 2.0 * LAYOUT.margin + 28.0;
+        let file = text_of(&document);
+        let lines: Vec<_> =
+            file.lines().filter_map(|line| Some(line.split_once(" Tm <")?.1.split_once("> Tj")?.0)).collect();
+        assert_eq!(lines, expected, "{source}");
+    }
+}
+
+#[test]
 fn a_style_changes_the_color_the_place_and_the_lines() {
     let mut styled = case("ab");
     let plain = styled.runs[0].style;

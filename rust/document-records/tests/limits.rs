@@ -106,6 +106,45 @@ fn a_contact_keeps_its_limits() {
 }
 
 #[test]
+fn each_vcard_url_keeps_its_semicolons() {
+    let home = "https://example.org/catalog;edition=2/item";
+    let work = "https://example.org/?a=1;b=2";
+    let card = card_with(&format!("URL;TYPE=HOME:{home}\r\nURL;TYPE=WORK:{work}\r\nURL:https://example.net/\r\n"));
+    let contact = read_card(card.as_bytes()).unwrap();
+    let urls: Vec<_> = contact.of_kind(FieldKind::Link).map(|field| field.value.as_ref()).collect();
+    assert_eq!(urls, [home, work, "https://example.net/"]);
+}
+
+#[test]
+fn empty_url_prefixes_do_not_displace_later_addresses() {
+    let lines = "URL:https://example.org/a;b\r\n".repeat(CONTACT_FIELDS_OF_A_KIND - 1);
+    let card = card_with(&format!("URL:;\r\n{lines}URL:;ignored\r\nURL:https://example.net/last\r\n"));
+    let contact = read_card(card.as_bytes()).unwrap();
+    assert_eq!(contact.fields.len(), CONTACT_FIELDS_OF_A_KIND);
+    let last = contact.fields.last().unwrap();
+    assert_eq!(last.value, "https://example.net/last");
+    assert_eq!(last.identifier, "url-15");
+    let extra = card_with(&format!("URL:https://example.net/first\r\n{lines}URL:https://example.net/last\r\n"));
+    assert!(read_card(extra.as_bytes()).is_none());
+}
+
+#[test]
+fn hebrew_vcard_organization_uses_its_declared_charset() {
+    for charset in ["WINDOWS-1255", "cp1255"] {
+        let card = card_with(&format!("ORG;CHARSET={charset};ENCODING=QUOTED-PRINTABLE:=F9=EC=E5=ED\r\n"));
+        assert_eq!(read_card(card.as_bytes()).unwrap().organization, "שלום", "{charset}");
+    }
+}
+
+#[test]
+fn arabic_vcard_job_title_uses_its_declared_charset() {
+    for charset in ["WINDOWS-1256", "cp1256"] {
+        let card = card_with(&format!("TITLE;CHARSET={charset};ENCODING=QUOTED-PRINTABLE:=E3=D1=CD=C8=C7\r\n"));
+        assert_eq!(read_card(card.as_bytes()).unwrap().job_title, "مرحبا", "{charset}");
+    }
+}
+
+#[test]
 fn a_run_stays_in_its_text_and_in_its_values() {
     let run = Run { length: 1, ..Run::default() };
     let at = |location, length| Run { location, length, ..run };

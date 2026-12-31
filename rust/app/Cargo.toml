@@ -55,7 +55,6 @@ telegram-plugin-rules = { path = "../plugin-rules" }
 telegram-document-text = { path = "../document-text" }
 telegram-speech-features = { path = "../speech-features" }
 telegram-jpeg-writer = { path = "../jpeg-writer" }
-telegram-windows-capture-devices = { path = "../windows-capture-devices" }
 telegram-assistant-motion = { path = "../assistant-motion" }
 telegram-sticker-colors = { path = "../sticker-colors" }
 telegram-document-records = { path = "../document-records" }

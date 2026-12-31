@@ -83,6 +83,23 @@ fn texture_rows_start_at_the_top() {
 }
 
 #[test]
+fn openusd_hole_indices_skip_faces_in_plain_triangle_meshes() {
+    let payload = model(include_str!("openusd_hole_indices.usda"), "usda");
+    let plain = payload.meshes.iter().find(|mesh| mesh.positions[1] < 10.0).unwrap();
+    assert_eq!(plain.indices.len() / 3, 2);
+    assert!(plain.positions.as_chunks::<3>().0.iter().all(|point| point[0] <= 1.0));
+}
+
+#[test]
+fn openusd_hole_indices_skip_subset_faces_and_keep_uniform_uvs() {
+    let payload = model(include_str!("openusd_hole_indices.usda"), "usda");
+    let subset = payload.meshes.iter().find(|mesh| mesh.positions[1] >= 10.0 && mesh.positions[1] <= 12.0).unwrap();
+    assert_eq!(subset.indices.len() / 3, 1);
+    assert!(subset.positions.as_chunks::<3>().0.iter().all(|point| point[1] >= 12.0));
+    assert_eq!(subset.texcoords, [0.875, 0.25].repeat(3));
+}
+
+#[test]
 fn missing_obj_texcoords_do_not_drop_the_others() {
     let payload = model(&format!("{SQUARE}vt 1 0\nf 1/1 2/1 3/1\nf 1 3 4\n"), "obj");
     assert_eq!(payload.meshes[0].texcoords.len(), vertices(&payload.meshes[0]) * 2);
@@ -102,6 +119,33 @@ fn a_mirrored_transform_keeps_front_faces() {
         let inside =
             format!(" float3 xformOp:scale = ({scale}, 1, 1)\n uniform token[] xformOpOrder = [\"xformOp:scale\"]\n");
         close(area(&usda(&triangle("Triangle", 1, &inside)).meshes[0]), 0.5, 1e-6);
+    }
+}
+
+const OPENUSD_Z_UP: &str = include_str!("openusd_z_up.usda");
+
+#[test]
+fn openusd_z_up_rotates_geometry_and_normals() {
+    let payload = model(OPENUSD_Z_UP, "usda");
+    let mesh = &payload.meshes[0];
+    assert_eq!(mesh.positions, [0.0, 10.0, -7.0, 1.0, 10.0, -7.0, 0.0, 13.0, -7.0]);
+    assert_eq!(mesh.normals, [0.0, 0.0, 1.0].repeat(3));
+    assert_eq!(mesh.indices, [0, 1, 2]);
+}
+
+#[test]
+fn openusd_z_up_applies_after_reset_xform_stack() {
+    let payload = model(OPENUSD_Z_UP, "usda");
+    let mesh = &payload.meshes[1];
+    assert_eq!(mesh.positions, [0.0, 3.0, -2.0, 1.0, 3.0, -2.0, 0.0, 6.0, -2.0]);
+    assert_eq!(mesh.indices, [0, 1, 2]);
+}
+
+#[test]
+fn openusd_y_up_and_default_keep_their_coordinates() {
+    for text in [OPENUSD_Z_UP.replace("\"Z\"", "\"Y\""), OPENUSD_Z_UP.replace("    upAxis = \"Z\"\n", "")] {
+        let payload = model(&text, "usda");
+        assert_eq!(payload.meshes[0].positions, [0.0, 7.0, 10.0, 1.0, 7.0, 10.0, 0.0, 7.0, 13.0]);
     }
 }
 

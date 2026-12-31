@@ -26,6 +26,60 @@ fn message_timecode_swift() {
 }
 
 #[test]
+fn video_timecodes_in_east_asian_brackets() {
+    let title = "🎬 紹介（0:12）／続き「0:42」".encode_utf16().collect::<Vec<_>>();
+    let chapter_list = "要約［0:08］・確認『0:15』・本編【0:25】".encode_utf16().collect::<Vec<_>>();
+    for punctuation in [Punctuation::Unicode15, Punctuation::Unicode16] {
+        assert_eq!(
+            timecodes(&title, &[], 60.0, punctuation),
+            [Timecode { range: 6..10, seconds: 12 }, Timecode { range: 15..19, seconds: 42 }],
+        );
+        assert_eq!(
+            timecodes(&chapter_list, &[], 60.0, punctuation),
+            [
+                Timecode { range: 3..7, seconds: 8 },
+                Timecode { range: 12..16, seconds: 15 },
+                Timecode { range: 21..25, seconds: 25 }
+            ],
+        );
+        assert_eq!(timecodes(&title, &[], 30.0, punctuation), [Timecode { range: 6..10, seconds: 12 }]);
+        let linked = 6..10;
+        assert_eq!(
+            timecodes(&title, std::slice::from_ref(&linked), 60.0, punctuation),
+            [Timecode { range: 15..19, seconds: 42 }],
+        );
+    }
+}
+
+#[test]
+fn emoji_separate_video_timecodes() {
+    let caption = "🎬0:12🎵0:42".encode_utf16().collect::<Vec<_>>();
+    let chapters = "0:01🎵🔥0:02🎬0:03".encode_utf16().collect::<Vec<_>>();
+    let joined = "0:12a0:42".encode_utf16().collect::<Vec<_>>();
+    for punctuation in [Punctuation::Unicode15, Punctuation::Unicode16] {
+        assert_eq!(
+            timecodes(&caption, &[], 60.0, punctuation),
+            [Timecode { range: 2..6, seconds: 12 }, Timecode { range: 8..12, seconds: 42 }],
+        );
+        assert_eq!(
+            timecodes(&chapters, &[], 60.0, punctuation),
+            [
+                Timecode { range: 0..4, seconds: 1 },
+                Timecode { range: 8..12, seconds: 2 },
+                Timecode { range: 14..18, seconds: 3 }
+            ],
+        );
+        assert_eq!(timecodes(&caption, &[], 12.0, punctuation), [Timecode { range: 2..6, seconds: 12 }]);
+        let linked = 2..6;
+        assert_eq!(
+            timecodes(&caption, std::slice::from_ref(&linked), 60.0, punctuation),
+            [Timecode { range: 8..12, seconds: 42 }],
+        );
+        assert!(timecodes(&joined, &[], 60.0, punctuation).is_empty());
+    }
+}
+
+#[test]
 fn long_components_and_unpaired_surrogates() {
     let mut text = vec![48; 100_000];
     text.extend([58, 53, 57]);

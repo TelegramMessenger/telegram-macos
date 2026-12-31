@@ -7,9 +7,11 @@ import InputDataUI
 import ChatModeTypes
 import TelegramContext
 import TelegramTheme
+import TelegramUtils
 import TelegramMediaImages
 import ChatHistoryModel
 import FoundationUtils
+import PlatformServices
 import Strings
 import LoomApp
 import LoomTelegramAPI
@@ -17,6 +19,9 @@ import LoomUI
 import TelegramEngineBackend
 
 public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
+    private static let maxKeptPolls = 8
+    private static var takenIds = Set<EngineMediaResource.Id>()
+
     private let chatInteraction: any PollChatInteraction
     private let context: any AccountContextProtocol
     private let source: ChatPollSource
@@ -31,8 +36,11 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
     private let attachments = ValuePromise<Value>(.record([:]))
     private weak var screen: LoomScreenController?
     private var stickersController: LoomScreenController?
-    private var agentPending: (token: Int, disposable: MetaDisposable, finish: (() -> Void)?)?
-    private var agentToken = 0
+    private var agentPending: (disposable: MetaDisposable, finish: (() -> Void)?)?
+    private var pickedFiles: [String: KeptPoll.PickedFile] = [:]
+    private var keptId: EngineMediaResource.Id?
+    private var restoredPoll: Data?
+    private var quitting: PlatformObservation?
 
     public init?(_ arguments: LoomScreenArguments) {
         guard let interaction: any PollChatInteraction = arguments.native("interaction"), let source: ChatPollSource = arguments.native("source") else { return nil }
@@ -40,7 +48,11 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
         images = LoomMediaImages(fallback: (context as? LoomUIContextProviding)?.loomImages)
     }
 
-    deinit { close() }
+    deinit {
+        close()
+        guard let keptId else { return }
+        forgetRestoredPoll { Self.release(keptId) }
+    }
 
     public func bind(_ screen: inout LoomScreenConfiguration) {
         screen.images = images
@@ -51,12 +63,86 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
         case let .addOption(_, existing): screen.state["existingOptions"] = .list(existing.map(Value.string))
         }
         screen.state["preset"] = ["isChannel": .bool(isChannel), "isQuiz": isQuiz]
+        keptId = takeKeptId()
+        restoredPoll = keptId.flatMap { context.engine.resources.keptPoll($0) }
+        restoredPoll.flatMap(KeptPoll.init)?.fields.forEach { screen.state[$0] = $1 }
     }
 
     public func attach(_ screen: LoomScreenController) {
         self.screen = screen
         _ = screen.hostObject("page") { self }
         screen.onPublish = { [weak self] in self?.publish($0) }
+        quitting = NotificationCenter.default.observe([Platform.current.application.notification(.willTerminate)]) { [weak self] in
+            self?.keepPoll()
+        }
+        restoreMedia()
+    }
+
+    private static func release(_ id: EngineMediaResource.Id) {
+        Queue.mainQueue().async { takenIds.remove(id) }
+    }
+
+    private func takeKeptId() -> EngineMediaResource.Id? {
+        let place = chatInteraction.chatLocation
+        guard chatInteraction.storesDraft, place.peerId.namespace != Namespaces.Peer.SecretChat else { return nil }
+        let kind: String
+        switch source {
+        case .new: kind = "new"
+        case let .setup(isQuiz): kind = isQuiz.map { $0 ? "quiz" : "poll" } ?? "any"
+        case .addOption: return nil
+        }
+        let schedule = chatInteraction.mode == .scheduled ? "_scheduled" : ""
+        let name = "poll-draft_\(context.peerId.toInt64())_\(place.peerId.toInt64())_\(place.threadId ?? 0)_\(kind)\(schedule)"
+        let free = (0 ..< Self.maxKeptPolls).map { EngineMediaResource.Id("\(name)_\($0)") }.filter { !Self.takenIds.contains($0) }
+        guard let id = free.first(where: { context.engine.resources.keptPoll($0) != nil }) ?? free.first else { return nil }
+        Self.takenIds.insert(id)
+        return id
+    }
+
+    private var unfinishedPoll: Data? {
+        guard let screen else { return nil }
+        let fields = LoomRecord(KeptPoll.fieldNames.reduce(into: [:]) { $0[$1] = screen.slotValue($1) })
+        let ready = mediaBySlot.filter { uploadProgress[$0.key] == nil }.mapValues(\.media)
+        return KeptPoll(fields: fields, media: ready, files: pickedFiles).encoded
+    }
+
+    private func keepPoll() {
+        if !AppQuit.isAgreed, screen?.hasUnsavedInput == true {
+            storePoll()
+        } else {
+            let forgotten = DispatchSemaphore(value: 0)
+            forgetRestoredPoll { forgotten.signal() }
+            _ = forgotten.wait(timeout: .now() + 1)
+        }
+    }
+
+    @discardableResult
+    private func storePoll() -> Data? {
+        guard let keptId, let poll = unfinishedPoll else { return nil }
+        restoredPoll = nil
+        context.engine.resources.storeResourceData(id: keptId, data: poll, synchronous: true)
+        return poll
+    }
+
+    private func forgetRestoredPoll(then done: @escaping () -> Void) {
+        guard let keptId, let restoredPoll else { return done() }
+        self.restoredPoll = nil
+        context.engine.resources.forgetPoll(restoredPoll, keptId, then: done)
+    }
+
+    private func restoreMedia() {
+        guard let kept = restoredPoll.flatMap(KeptPoll.init) else { return }
+        let files = kept.files.filter { FileManager.default.isReadableFile(atPath: $1.path) }
+        for (slot, media) in kept.media where files[slot] == nil {
+            if let map = media as? TelegramMediaMap {
+                showLocation(map, in: slot)
+            } else {
+                setSlotMedia(slot, .init(media: media))
+            }
+        }
+        for (slot, file) in files {
+            generateAndUpload(path: file.path, isFile: file.isFile, slotKey: slot)
+        }
     }
 
     public func close() {
@@ -93,23 +179,17 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
     }
 
     private func publishAttachments() {
-        attachments.set(attachmentsValue())
-    }
-
-    private func attachmentsValue() -> Value {
         var fields: [String: Value] = [:]
         for (slot, pollMedia) in mediaBySlot {
-            let rev = revisionBySlot[slot] ?? 0
-            let key = "\(slot)_\(rev)"
             let media = pollMedia.media
             let file = media as? TelegramMediaFile
-            let sticker = file.flatMap { $0.isSticker || $0.isAnimatedSticker || $0.isVideoSticker ? $0 : nil }
-            let image = sticker.map { screen?.stickerFiles.register($0) ?? "" } ?? LoomMediaImages.name(key)
+            let sticker = file.flatMap { isSticker($0) ? $0 : nil }
+            let image = sticker.map { screen?.stickerFiles.register($0) ?? "" } ?? LoomMediaImages.name(imageKey(slot))
             fields[slot] = .record([
                 "isSticker": .bool(sticker != nil),
                 "isVideo": .bool(file?.isVideo == true),
                 "isFile": .bool(file != nil),
-                "hasFilePreview": .bool(file.map { !$0.previewRepresentations.isEmpty || $0.immediateThumbnailData != nil } ?? false),
+                "hasFilePreview": .bool(file.map(hasPreview) ?? false),
                 "isLocation": .bool(media is TelegramMediaMap),
                 "hasThumbnail": .bool(pollMedia.hasThumbnail),
                 "image": .string(image),
@@ -117,13 +197,24 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
                 "progress": .double(Double(uploadProgress[slot] ?? 0)),
             ])
         }
-        return .record(fields)
+        attachments.set(.record(fields))
+    }
+
+    private func imageKey(_ slot: String) -> String {
+        "\(slot)_\(revisionBySlot[slot] ?? 0)"
+    }
+
+    private func isSticker(_ file: TelegramMediaFile) -> Bool {
+        file.isSticker || file.isAnimatedSticker || file.isVideoSticker
+    }
+
+    private func hasPreview(_ file: TelegramMediaFile) -> Bool {
+        !file.previewRepresentations.isEmpty || file.immediateThumbnailData != nil
     }
 
     private func setSlotMedia(_ slot: String, _ pollMedia: NewPollMedia?, visual: LoomMediaImages.Item? = nil) {
-        let rev = (revisionBySlot[slot] ?? 0) + 1
-        revisionBySlot[slot] = rev
-        let key = "\(slot)_\(rev)"
+        revisionBySlot[slot, default: 0] += 1
+        let key = imageKey(slot)
         mediaBySlot[slot] = pollMedia
         if let visual {
             images.update([key: visual])
@@ -133,45 +224,48 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
         publishAttachments()
     }
 
-    private func replaceMedia(_ slot: String, with media: NewPollMedia?) {
+    private func replaceMedia(_ slot: String, with media: NewPollMedia?, keepsFile: Bool = false) {
+        if !keepsFile {
+            pickedFiles[slot] = nil
+        }
         uploadDisposables.set(nil, forKey: slot)
         uploadProgress[slot] = nil
         setSlotMedia(slot, media)
     }
 
     private func registerVisual(key: String, pollMedia: NewPollMedia) {
-        let thumbSize = CGSize(width: 24, height: 24)
-        if let file = pollMedia.media as? TelegramMediaFile, file.isSticker || file.isAnimatedSticker || file.isVideoSticker {
-            return
-        }
         let account = context.account
-        if let file = pollMedia.media as? TelegramMediaFile, !file.previewRepresentations.isEmpty || file.immediateThumbnailData != nil || file.isVideo {
+        let media = pollMedia.media
+        var size: CGSize?
+        let signal: (CGFloat) -> Signal<ImageDataTransformation, NoError>
+        if let file = media as? TelegramMediaFile, !isSticker(file), file.isVideo || hasPreview(file) {
+            size = file.dimensions?.size
             let reference = FileMediaReference.standalone(media: file)
-            let dims = file.dimensions?.size ?? thumbSize
-            let item = LoomMediaImages.Item(media: file, dimensions: dims, signal: { scale in
+            signal = { scale in
                 file.isVideo
                     ? chatMessageVideo(account: account, fileReference: reference, scale: scale)
                     : chatMessageImageFile(account: account, fileReference: reference, scale: scale)
-            })
-            images.update([key: item])
-        } else if let image = pollMedia.media as? TelegramMediaImage {
+            }
+        } else if let image = media as? TelegramMediaImage {
+            size = largestImageRepresentation(image.representations)?.dimensions.size
             let reference = ImageMediaReference.standalone(media: image)
-            let dims = largestImageRepresentation(image.representations)?.dimensions.size ?? thumbSize
-            let item = LoomMediaImages.Item(media: image, dimensions: dims, signal: { scale in
+            signal = { scale in
                 chatMessagePhoto(account: account, imageReference: reference, scale: scale, synchronousLoad: false, autoFetchFullSize: true)
-            })
-            images.update([key: item])
+            }
+        } else {
+            return
         }
+        images.update([key: .init(media: media, dimensions: size ?? CGSize(width: 24, height: 24), signal: signal)])
     }
 
     private func upload(_ slot: String) {
-        guard case let .file(_, media) = mediaBySlot[slot] else { return replaceMedia(slot, with: nil) }
+        guard pickedFiles[slot] != nil, let media = mediaBySlot[slot]?.media else { return replaceMedia(slot, with: nil) }
         progress(slot, 0)
         let upload = context.engine.uploadPollMedia(media, peerId: chatInteraction.peerId)
         uploadDisposables.set(context.sayIfRefused(upload |> deliverOnMainQueue |> afterNext { [weak self] event in
             switch event {
             case let .progress(value): self?.progress(slot, value)
-            case let .result(.media(reference)): self?.replaceMedia(slot, with: .cloud(reference.media))
+            case let .result(.media(reference)): self?.replaceMedia(slot, with: .init(media: reference.media), keepsFile: true)
             }
         }, answered: { [weak self] accepted in if !accepted { self?.replaceMedia(slot, with: nil) } }), forKey: slot)
     }
@@ -182,28 +276,22 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
     }
 
     private func generateAndUpload(path: String, isFile: Bool, slotKey: String) {
-        let preparedPath: Signal<String, NoError>
-        if !isFile, FeatureFilePanelsHooks.photoExts.contains(path.nsstring.pathExtension.lowercased()) {
-            preparedPath = isolatedImageSignal(URL(fileURLWithPath: path)) |> mapToSignal { image -> Signal<String, NoError> in
-                guard let image else { return .single(path) }
-                return putToTemp(image: image, compress: true)
-            }
-        } else {
-            preparedPath = .single(path)
-        }
+        let isPhoto = !isFile && FeatureFilePanelsHooks.photoExts.contains(path.nsstring.pathExtension.lowercased())
+        let image: Signal<LoomPixelImage?, NoError> = isPhoto ? isolatedImageSignal(URL(fileURLWithPath: path)) : .single(nil)
         let account = context.account
-        let signal = preparedPath |> mapToSignal { path -> Signal<(EngineRawMedia, String), NoError> in
+        let signal = image |> mapToSignal { image -> Signal<String, NoError> in
+            image.map { putToTemp(image: $0, compress: true) } ?? .single(path)
+        } |> mapToSignal { path -> Signal<EngineRawMedia, NoError> in
             let container = MediaSenderContainer(path: path, isFile: isFile)
-            return Sender.generateMedia(for: container, account: account, isSecretRelated: false) |> map { media, _ in
-                return (media, path)
-            }
+            return Sender.generateMedia(for: container, account: account, isSecretRelated: false) |> map { $0.0 }
         } |> deliverOnMainQueue
 
         let preparation = MetaDisposable()
+        pickedFiles[slotKey] = .init(path: path, isFile: isFile)
         uploadDisposables.set(preparation, forKey: slotKey)
-        preparation.set(signal.start(next: { [weak self] media, path in
+        preparation.set(signal.start(next: { [weak self] media in
             guard let self else { return }
-            self.setSlotMedia(slotKey, .file(path: path, media: media))
+            self.setSlotMedia(slotKey, .init(media: media))
             self.screen?.handle("prepared", [.string(slotKey)])
         }))
     }
@@ -224,23 +312,24 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
             guard let picker = stickersController else { return }
             picker.onResult = { [weak self, weak picker] result in
                 if case let .record(record) = result, let file = picker?.stickerFiles.file(record["file"]?.text ?? "") {
-                    self?.replaceMedia(slot, with: .sticker(file))
+                    self?.replaceMedia(slot, with: .init(media: file))
                 }
             }
             LoomPopovers.show(picker, in: view, element: anchorId, edge: .maxY, isStatic: true)
         case "location":
-            let select: (TelegramMediaMap) -> Void = { [weak self] map in
-                guard let self else { return }
-                self.replaceMedia(slot, with: .location(map, hasThumbnail: false))
-                let name = "map:\(map.latitude),\(map.longitude):\(slot)_\(self.revisionBySlot[slot] ?? 0):thumbnail"
-                self.mapRequests[slot] = self.images.loadImage(name, size: CGSize(width: 48, height: 48), scale: 2) { [weak self] image, _ in
-                    guard let self, let image, case let .location(currentMap, _) = self.mediaBySlot[slot], currentMap == map else { return }
-                    self.setSlotMedia(slot, .location(map, hasThumbnail: true), visual: LoomMediaImages.Item(media: map, dimensions: CGSize(width: 24, height: 24), placeholder: image, signal: { _ in .complete() }))
-                }
-            }
+            let select: (TelegramMediaMap) -> Void = { [weak self] in self?.showLocation($0, in: slot) }
             LoomScreens.present("location.picker", context: context, state: ["destination": "select"], native: ["interaction": chatInteraction, "select": select])
         default:
             break
+        }
+    }
+
+    private func showLocation(_ map: TelegramMediaMap, in slot: String) {
+        replaceMedia(slot, with: .init(media: map))
+        let name = "map:\(map.latitude),\(map.longitude):\(imageKey(slot)):thumbnail"
+        mapRequests[slot] = images.loadImage(name, size: CGSize(width: 48, height: 48), scale: 2) { [weak self] image, _ in
+            guard let self, let image, self.mediaBySlot[slot]?.media as? TelegramMediaMap == map else { return }
+            self.setSlotMedia(slot, .init(media: map, hasThumbnail: true), visual: LoomMediaImages.Item(media: map, dimensions: CGSize(width: 24, height: 24), placeholder: image, signal: { _ in .complete() }))
         }
     }
 
@@ -265,11 +354,10 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
     }
 
     private func cancelRewrite() {
-        if let pending = agentPending {
-            agentPending = nil
-            pending.disposable.dispose()
-            pending.finish?()
-        }
+        guard let pending = agentPending else { return }
+        agentPending = nil
+        pending.disposable.dispose()
+        pending.finish?()
     }
 
     private func rewrite(_ draft: LoomRecord, reply: @escaping (Value) -> Void) {
@@ -281,21 +369,16 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
             return
         }
         cancelRewrite()
-        agentToken += 1
-        let token = agentToken
         let disposable = MetaDisposable()
         var finish: (() -> Void)?
-        if let view = screen?.loomView, let card = view.element(id: "questionCard") {
-            let rect = view.rect(of: card)
-            if rect.width > 0, view.bounds.contains(rect) {
-                finish = PollResultsHooks.agentGlow?(view, rect, 10)
-            }
+        if let view = screen?.loomView, let card = view.element(id: "questionCard"), case let rect = view.rect(of: card),
+           rect.width > 0, view.bounds.contains(rect) {
+            finish = PollResultsHooks.agentGlow?(view, rect, 10)
         }
-        agentPending = (token, disposable, finish)
+        agentPending = (disposable, finish)
         disposable.set((signal |> take(1) |> deliverOnMainQueue).start(next: { [weak self] text in
-            guard let self, let pending = self.agentPending, pending.token == token else { return }
-            self.agentPending = nil
-            pending.finish?()
+            guard let self, self.agentPending?.disposable === disposable else { return }
+            self.cancelRewrite()
             if text != encoded, let rewritten = payload.decode(text) {
                 reply(.record(["question": .string(rewritten.question), "options": .list(rewritten.options.map(Value.string))]))
             } else {
@@ -306,16 +389,24 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
 
     private func send(_ draft: LoomRecord) {
         let prepared = NewPollState(draft: draft, media: mediaBySlot).forSending(isPremium: context.isPremium)
-        chatInteraction.sendPoll(prepared.media(accountPeerId: context.peerId), caption: prepared.descriptionState.textInputState()) { [weak screen] in screen?.finish(.null) }
+        let poll = prepared.media(accountPeerId: context.peerId)
+        chatInteraction.sendPoll(poll, caption: prepared.descriptionState.textInputState()) { [weak self] in
+            guard let self else { return }
+            self.quitting = nil
+            if let keptId = self.keptId, let draft = self.storePoll() {
+                self.keptId = nil
+                let resources = self.context.engine.resources
+                _ = self.context.engine.mediaBecomesMessage(poll.pollId, in: self.chatInteraction.peerId).start(completed: {
+                    resources.forgetPoll(draft, keptId) { Self.release(keptId) }
+                })
+            }
+            self.screen?.finish(.null)
+        }
     }
 
     private func addOption(_ fields: LoomRecord) {
         guard case let .addOption(messageId, existingOptions) = source else { return }
-        let id = fields["id"]?.asString ?? ""
-        let text = fields["text"]?.asString ?? ""
-        let inputState = ChatTextRecords.state(text, fields["entities"])
-        let pollOption = NewPollOption(identifier: id, textState: inputState.textInputState(), selected: false, media: mediaBySlot[id])
-        let state = NewPollState(options: [pollOption], mode: .normal(anonymous: true), textState: .init())
+        let state = NewPollState(draft: ["options": [.record(fields)]], media: mediaBySlot)
         guard let result = state.addedOption(existingOptionCount: existingOptions.count, accountPeerId: context.peerId, timestamp: context.timestamp, isPremium: context.isPremium) else {
             _ = screen?.handle("optionRefused")
             return
@@ -323,6 +414,19 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
         chatInteraction.appendPollOption(messageId, result) { [weak screen] added in
             if added { screen?.finish(.null) } else { _ = screen?.handle("optionRefused") }
         }
+    }
+}
+
+private extension TelegramEngine.Resources {
+    func keptPoll(_ id: EngineMediaResource.Id) -> Data? {
+        completedResourceStoragePath(id: id).flatMap { path in
+            EngineMediaResource.ResourceData(path: path, availableSize: 0, isComplete: true).read()
+        }
+    }
+
+    func forgetPoll(_ poll: Data, _ id: EngineMediaResource.Id, then done: @escaping () -> Void) {
+        guard keptPoll(id) == poll else { return done() }
+        _ = removeCachedResources(ids: [id], force: true).start(completed: done)
     }
 }
 

@@ -231,6 +231,8 @@ def main():
     parser.add_argument("--seed", type=int, default=4493)
     parser.add_argument("--record", action="store_true")
     args = parser.parse_args()
+    if args.count <= 0:
+        parser.error("--count must be positive")
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     (out / "main.swift").write_text(program(), encoding="utf-8")
@@ -241,9 +243,21 @@ def main():
                     "--config", "profile.release.overflow-checks=true"], check=True, cwd=crate)
     cases = list(generated(args.seed, args.count))
     data = "".join(case + "\n" for case in cases).encode()
-    expected = subprocess.check_output([swift], input=data).decode().splitlines()
-    actual = subprocess.check_output([out / ("target/release/examples/wire" + exe)], input=data).decode().splitlines()
-    differences = [i for i, (left, right) in enumerate(zip(expected, actual, strict=True)) if left != right]
+
+    def answers(binary):
+        output = subprocess.check_output([binary], input=data).decode()
+        if not output.endswith("\n"):
+            raise SystemExit(f"{binary}: missing final newline in replies")
+        rows = output.replace("\r\n", "\n")[:-1].split("\n")
+        if len(rows) != len(cases):
+            raise SystemExit(f"{binary}: expected {len(cases)} replies, got {len(rows)}")
+        if any(not row.strip() or "\r" in row for row in rows):
+            raise SystemExit(f"{binary}: malformed reply")
+        return rows
+
+    expected = answers(swift)
+    actual = answers(out / ("target/release/examples/wire" + exe))
+    differences = [i for i in range(len(cases)) if expected[i] != actual[i]]
     for i in differences[:3]:
         print(cases[i][:700], "\nSwift", expected[i][:500], "\nRust ", actual[i][:500])
     refused = [sum(answer == "refused" for answer in expected[start::2]) for start in (0, 1)]

@@ -362,3 +362,9 @@ test "a refused reset keeps the old code and says so" {
     expectCall("account.exportMessageLink", args: [false, true], count: 1)
     expect(permanent.token == "old" && toast.kind == "somethingWentWrong")
 }
+
+test "the card of somebody else has its link from the first record of the app" {
+    set(editable: false, ownCard: false, contactOnly: false, address: "durov", price: nil, contact: nil)
+    handle("change", args: ["data"])
+    expectCall("app.setCardLink", args: ["https://t.me/durov", nil, nil, false], count: 1)
+}

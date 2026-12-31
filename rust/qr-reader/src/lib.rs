@@ -105,8 +105,7 @@ pub fn codes_in_rgba(pixels: &[u8], width: usize, height: usize) -> Vec<QrCode> 
 }
 
 pub fn codes_in_rgba_strided(pixels: &[u8], width: usize, height: usize, row_bytes: usize) -> Vec<QrCode> {
-    let levels = QrPicture::levels_from_rgba_strided(pixels, width, height, row_bytes);
-    codes_in(&levels, width, height)
+    QrPicture::pixels_from_rgba_strided(pixels, width, height, row_bytes).and_then(QrPixels::codes).unwrap_or_default()
 }
 
 fn codes_in(levels: &[QrPicture], width: usize, height: usize) -> Vec<QrCode> {

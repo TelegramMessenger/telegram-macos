@@ -418,6 +418,10 @@ def build_swift(out, revision):
         if path.endswith("/MTFont.swift"):
             text = replaced(text, "fontBundle.url(forResource:", "resource(named:")
             text = replaced(text, "Bundle.module", "Bundle.main")
+        if path.endswith("/MTMathAtomFactory.swift"):
+            text = replaced(text, 'case "\\u{0410}"..."\\u{044F}":',
+                            'case "Α"..."Ω" where ch.unicodeScalars.count == 1, "α"..."ω" where ch.unicodeScalars.count == 1:\n'
+                            '                return MTMathAtom(type: .variable, value: chStr)\n            case "\\u{0410}"..."\\u{044F}":')
         if path.endswith("/MTTypesetter.swift"):
             text = replaced(text, "if case .vector = accent.kind, metrics.advance == 0,",
                             "if needsAdvance, metrics.advance == 0,")
@@ -432,6 +436,8 @@ def build_swift(out, revision):
             text = replaced(text, "stretched(name, fitting: base.width * wideAccentMultiplier(list), padding: accentFont.fontSize / 10",
                             "stretched(accentFont.typeface.glyph(for: accent.nucleus.last!), fitting: base.width, padding: 0")
         if path.endswith("/MTTypesetter+Line.swift"):
+            text = replaced(text, "let first = displays[start]\n",
+                            "let first = displays[start]\n        if displays.count == start + [upper, lower].compactMap({ $0 }).count { return width + spacing }\n")
             text = replaced(text, "for character in atom.nucleus {", "for word in words(atom.nucleus, font.typeface) {")
             text = replaced(text, "text: String(character),", "text: word,")
         names.append(path.rpartition("/")[2])

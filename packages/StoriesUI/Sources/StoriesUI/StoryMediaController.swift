@@ -240,9 +240,8 @@ public final class StoryMediaSession: LoomAppDataHost, LoomBoundLibrary {
         weak var page = self.screen
         let stateValue = self.stateValue
         let initialId = StoryInitialIndex(peerId: item.id.peerId, id: item.storyItem.id, messageId: nil, transitionSlot: { peerId, _, storyId in
-            guard let view = page?.loomView else { return nil }
             guard let id = storyId ?? stateValue.with({ $0.state?.items.first(where: { $0.id.peerId == peerId })?.id.id }) else { return nil }
-            return StoryTiles.transitionSlot(view, peerId, id)
+            return StoryTiles.transitionSlot(page, peerId, id)
         })
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: self.screen?.analyticsContext ?? Analytics.shared.unresolvedContext())
         StoriesAppActions.showListStoryObserved(context, self.currentContext, peerId, initialId, analyticsContext: origin)

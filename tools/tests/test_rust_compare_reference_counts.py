@@ -10,8 +10,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
-CRATES = ("html-widgets", "installed-fonts", "video-message", "windows-capture-devices")
-RECORDERS = {"installed-fonts", "windows-capture-devices"}
+CRATES = ("html-widgets", "installed-fonts", "video-message")
+RECORDERS = {"installed-fonts"}
 SENTINEL = b"last verified recording\n"
 
 
@@ -26,13 +26,7 @@ class ReferenceCountComparisonTests(unittest.TestCase):
             shutil.copyfile(ROOT / "rust" / crate / "compare.py", path)
             read_text = Path.read_text
             reference_outputs = {}
-            if crate == "windows-capture-devices":
-                revision = "59170cffc1eee42ccfd388cbb81497b1f7707829"
-                reference_path = "packages/PlatformServices/Sources/PlatformWindows/WindowsRegistryCaptureSource.swift"
-                reference_outputs[f"{revision}:{reference_path}"] = subprocess.check_output(
-                    ["git", "show", f"{revision}:{reference_path}"], cwd=ROOT, text=True
-                )
-            elif crate == "installed-fonts":
+            if crate == "installed-fonts":
                 revision = "fe6ffa648fc4c6c143f9b92da7659f16a729c3c7"
                 for name in ("PlatformFonts", "PlatformPDF", "InstalledFonts", "PlatformInstalledFonts"):
                     reference_path = f"packages/PlatformServices/Sources/PlatformServices/{name}.swift"
