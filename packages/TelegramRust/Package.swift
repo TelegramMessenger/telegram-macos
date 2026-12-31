@@ -14,7 +14,7 @@ let link: [LinkerSetting] = [
     .unsafeFlags(["-L", library]),
     .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", library], .when(platforms: [.macOS], configuration: .debug)),
     .linkedLibrary("loom_bridge"),
-] + ["ntdll", "userenv", "ws2_32", "dbghelp"].map { .linkedLibrary($0, .when(platforms: [.windows])) }
+] + ["ntdll", "userenv", "ws2_32", "dbghelp", "advapi32", "winmm"].map { .linkedLibrary($0, .when(platforms: [.windows])) }
 
 let package = Package(
     name: "TelegramRust",

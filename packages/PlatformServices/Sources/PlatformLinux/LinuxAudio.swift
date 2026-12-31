@@ -2,7 +2,7 @@ import Foundation
 import PlatformServices
 
 public struct LinuxNativeSound {
-    public typealias Wants = @convention(c) (UInt32) -> Void
+    public typealias Wants = SoundWants
 
     public static let live: Int32 = 0
 
@@ -43,37 +43,12 @@ public struct LinuxOutputDevice: Equatable {
 }
 
 public final class LinuxAudio: DesktopAudio {
-    private static let registry = NSLock()
-    private static var last: UInt32 = 0
-    private static var listeners: [UInt32: () -> Void] = [:]
-
-    static let call: LinuxNativeSound.Wants = { id in LinuxAudio.registry.withLock { LinuxAudio.listeners[id] }?() }
-
-    static func register(_ listener: @escaping () -> Void) -> UInt32 {
-        registry.withLock {
-            last += 1
-            listeners[last] = listener
-            return last
-        }
-    }
-
-    static func unregister(_ id: UInt32) { registry.withLock { listeners[id] = nil } }
-
     private let native: LinuxNativeSound
 
     public init(native: LinuxNativeSound) {
         self.native = native
-        super.init(watch: { changed in
-            let id = LinuxAudio.register(changed)
-            guard native.watch(id, LinuxAudio.call) == LinuxNativeSound.live else {
-                LinuxAudio.unregister(id)
-                return nil
-            }
-            return PlatformBlockObservation {
-                native.unwatch(id)
-                LinuxAudio.unregister(id)
-            }
-        }, connect: { DispatchQueue.global().async(execute: $0) })
+        super.init(watch: SoundListeners.watch({ native.watch($0, $1) == LinuxNativeSound.live }, native.unwatch),
+                   connect: { DispatchQueue.global().async(execute: $0) })
     }
 
     @discardableResult
@@ -107,9 +82,9 @@ private final class LinuxSoundDevice: DesktopSoundDevice {
     var isLive: Bool { id.map(native.state) == LinuxNativeSound.live }
 
     func open(_ wants: @escaping () -> Bool) -> Bool {
-        let id = LinuxAudio.register { _ = wants() }
-        guard native.open(id, UInt32(format.sampleRate), UInt32(format.channels), LinuxAudio.call) == LinuxNativeSound.live else {
-            LinuxAudio.unregister(id)
+        let id = SoundListeners.register { _ = wants() }
+        guard native.open(id, UInt32(format.sampleRate), UInt32(format.channels), SoundListeners.call) == LinuxNativeSound.live else {
+            SoundListeners.unregister(id)
             return false
         }
         lock.withLock { opened = id }
@@ -151,6 +126,6 @@ private final class LinuxSoundDevice: DesktopSoundDevice {
         }
         guard let closing else { return }
         native.close(closing)
-        LinuxAudio.unregister(closing)
+        SoundListeners.unregister(closing)
     }
 }

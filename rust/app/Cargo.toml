@@ -36,7 +36,7 @@ telegram-plain-pictures = { path = "../plain-pictures" }
 code-highlight = { path = "../code-highlight" }
 telegram-sound = { path = "../sound" }
 telegram-voice-pcm = { path = "../voice-pcm" }
-telegram-sound-speed = { path = "../sound-speed" }
+telegram-windows-sound = { path = "../windows-sound" }
 telegram-images = { path = "../images" }
 telegram-image-wire = { path = "../image-wire" }
 telegram-models = { path = "../models" }
