@@ -6,7 +6,7 @@ import InAppSettings
 import InputDataUI
 import InlineStickerLayer
 import LocalAnimations
-import LoomApp; import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import LoomUI
 import SwiftSignalKit

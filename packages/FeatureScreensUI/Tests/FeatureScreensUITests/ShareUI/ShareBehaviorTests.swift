@@ -3,7 +3,7 @@ import InputView
 import SwiftSignalKit
 import TelegramCore
 import AccountTestSupport
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import NetworkPrimitives
 import PlatformServices

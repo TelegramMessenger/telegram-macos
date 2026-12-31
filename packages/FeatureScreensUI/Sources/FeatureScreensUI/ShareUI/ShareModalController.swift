@@ -7,7 +7,7 @@ import Foundation
 import InlineStickerLayer
 import InputDataUI
 import InputView
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import LoomUI
 import SwiftSignalKit

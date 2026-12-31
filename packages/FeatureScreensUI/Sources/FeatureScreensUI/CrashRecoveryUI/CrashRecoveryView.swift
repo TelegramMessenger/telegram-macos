@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 import PlatformServices; import LoomSignalBridge; import Colors; import TelegramTheme
 import LoomUI
 import ColorPalette
