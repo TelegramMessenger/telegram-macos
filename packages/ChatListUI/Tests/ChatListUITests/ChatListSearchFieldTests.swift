@@ -40,10 +40,10 @@ final class ChatListSearchFieldTests: ChatListTestCase {
     #if canImport(AppKit)
     func testTheMagnifierKeepsItsPointSizeAtEveryBackingScale() throws {
         for scale in [1, 2] as [CGFloat] {
+            defer { TestTheme.install(scale: 2) }
+            TestTheme.install(scale: scale)
             var look = LoomTheme.light
             look.images = TelegramLoomImages.resolver(theme, host: .init())
-            defer { System.updateScaleFactor(2) }
-            System.updateScaleFactor(scale)
             look.imageScale = scale
             field.attach(LoomUIEnvironment { LoomUIContext(theme: look, localize: { $0 }) })
             field.setString("a")

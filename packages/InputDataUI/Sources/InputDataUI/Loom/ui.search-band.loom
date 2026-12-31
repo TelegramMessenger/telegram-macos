@@ -53,7 +53,7 @@ func fieldFacts() = [...searchField.facts(l10n("SearchField.Search"), query, ope
 func clearQuery() {
     if query == "" { ui.unfocus() } else {
         query = ""
-        ui.focus("field")
+        ui.focus("editor")
         emit("query", "")
     }
 }
@@ -65,6 +65,7 @@ ZStack {
                 let facts = fieldFacts()
                 let trailing = searchField.trailing(fieldWidth(), 30, facts)
                 let color = words != "" ? words : "text"
+                ZStack {}.frame(width: fieldWidth(), height: 30).accessibility(role: "none").cursor("iBeam").takesFocus(false).onTap { ui.focus("editor") }.belowNatives()
                 SearchFieldFrame(facts: facts, width: fieldWidth(), height: 30, motion: slide) {
                     slot editor(r) {
                         BareSearchInput(text: $query, insets: [2, 0], color: color, tint: facts.ink)
@@ -80,7 +81,7 @@ ZStack {
                 if trailing.spinner || trailing.clear {
                     SearchFieldEnd(trailing: trailing, motion: slide, ink: facts.ink, color: color).onTap { clearQuery() }.id("search-clear")
                 }
-            }.frame(width: fieldWidth(), height: 30).margin(leading: 10, top: round((height - 30) / 2)).cursor("iBeam").takesFocus(false).onTap { ui.focus("field") }.id("field")
+            }.frame(width: fieldWidth(), height: 30).margin(leading: 10, top: round((height - 30) / 2)).id("field")
             let size = cancelSize()
             let x = fieldWidth() + 20
             let y = round((height - size[1]) / 2)

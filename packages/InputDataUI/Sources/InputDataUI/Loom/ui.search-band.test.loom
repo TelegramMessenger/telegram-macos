@@ -64,6 +64,7 @@ test "the cross clears the query, reports it once and leaves the field open" {
     expect(!element("search-clear").exists && element("search-placeholder").visible)
     focus("editor")
     expect(open && element("search-clear").exists)
+    expect(element("search-clear").frame.width == fieldFacts().clearW + 8 && element("search-clear").frame.height == fieldFacts().clearH + 8)
     type("editor", "note")
     expect(query == "note" && open && !element("search-placeholder").visible)
     expectEvent("query", count: 2)

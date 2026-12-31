@@ -68,15 +68,15 @@ final class LoomImageButtonTests: XCTestCase {
     func testTheCrossOfTheBandNeedsAPressAndAReleaseOnIt() throws {
         let band = try XCTUnwrap(LoomSearchBand(environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }))
         let window = TestWindow.make(CGSize(width: 360, height: band.height), titled: true); defer { window.close() }
-        band.view.frame = CGRect(x: 0, y: 0, width: 360, height: band.height); window.contentView?.addSubview(band.view); band.focus()
+        band.view.frame = CGRect(x: 0, y: 0, width: 360, height: band.height); window.contentView?.addSubview(band.view); band.view.handle("present", [.bool(true), .bool(false), .bool(false)]); band.focus()
         XCTAssertEqual(window.wrongPressesOnSearchCross(in: band.view), []); XCTAssertTrue(window.firstResponder === band.input)
     }
     func testTheMagnifierAndTheCrossOfTheBandTakeTheInkOfAProfile() throws {
         let band = try XCTUnwrap(LoomSearchBand(environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }))
-        band.view.set("open", true)
+        band.view.frame = CGRect(x: 0, y: 0, width: 360, height: band.height); band.view.set("open", true)
         for ink in [PlatformColor(rgb: 0x3366cc), nil] {
             band.applyTheme(LoomSearchBandStyle(background: nil, text: nil, ink: ink))
-            let marks = [band.view.element(id: "search-icon"), band.view.element(id: "search-clear")?.children.first?.children.first]
+            let marks = ["search-icon", "search-clear-icon"].map { band.view.element(id: $0) }
             XCTAssertEqual(try marks.map { try XCTUnwrap($0).style.tint }, Array(repeating: ink == nil ? nil : ColorRef(try XCTUnwrap(band.view.value(of: "ink"))), count: 2))
         }
     }
@@ -86,7 +86,7 @@ final class LoomImageButtonTests: XCTestCase {
         let environment = LoomUIEnvironment { var context = LoomUIContext(theme: .light, localize: { $0 }); context.libraries = libraries; return context }
         let band = try XCTUnwrap(LoomSearchBand(environment: environment))
         let window = UITestBootstrap.window(360, band.height); defer { window.close() }
-        band.view.frame = NSRect(x: 0, y: 0, width: 360, height: band.height); window.contentView?.addSubview(band.view); band.applyTheme()
+        band.view.frame = NSRect(x: 0, y: 0, width: 360, height: band.height); window.contentView?.addSubview(band.view); band.applyTheme(); band.view.handle("present", [.bool(true), .bool(false), .bool(false)])
         var queries: [String] = []; band.onQuery = { queries.append($0) }
         band.focus()
         XCTAssertTrue(window.firstResponder === band.input); XCTAssertTrue(window.hasFocus(in: band.view))
@@ -94,7 +94,7 @@ final class LoomImageButtonTests: XCTestCase {
         func change(to text: String) throws {
             #if os(macOS)
             let frame = band.view.rect(of: field), cross = band.view.convert(CGPoint(x: frame.maxX - 18, y: frame.midY), to: nil)
-            if text.isEmpty { for kind in [PlatformEventKind.mouseDown, .mouseUp] { window.sendEvent(UITestBootstrap.event(kind, in: window, at: cross)) } }
+            if text.isEmpty { band.view.mouseDown(with: UITestBootstrap.event(.mouseDown, in: window, at: cross).native()!); band.view.mouseUp(with: UITestBootstrap.event(.mouseUp, in: window, at: cross).native()!) }
             else { UITestBootstrap.press(.P, text, in: window) }
             #else
             let editor = try XCTUnwrap(band.view.element(id: "editor")); band.view.set("query", .string(text)); band.view.runtime.perform(action: try XCTUnwrap(editor.style.onChange), on: editor, arguments: [.string(text)])

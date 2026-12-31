@@ -145,6 +145,7 @@ ZStack(alignment: .topLeading) {
     let trailing = plan.trailing
     let pad = plan.spinner ? 0 : 4
     ChatSearchFieldChrome(kind: "plate", width: width, height: height, background: plate ? "grayBackground@0.5" : "clear", motion: resizeMotion)
+    ZStack {}.frame(width: width, height: height).accessibility(role: "none").cursor("iBeam").takesFocus(false).onTap { emit("searchFocus") }.belowNatives()
     ZStack(alignment: .topLeading) {
         Icon(name: "icon.searchField").frame(width: icon[2], height: icon[3]).offset(x: icon[0] - plan.holderX, y: icon[1]).hitThrough().id("search-icon")
         if query == "" {
@@ -169,4 +170,4 @@ ZStack(alignment: .topLeading) {
             .accessibility(l10n("VoiceOver.Search.Clear"), role: "button").cursor("pointingHand").takesFocus(false).onDrag { }.dragThreshold(100).onTap { cancelSearch() }.id("search-clear")
             .animation(duration: resizeMotion, curve: "easeOut").aboveNatives()
     }
-}.frame(width: width, height: height).cursor("iBeam").takesFocus(false).onTap { emit("searchFocus") }
+}.frame(width: width, height: height)

@@ -14,7 +14,7 @@ final class LoomSearchBand {
     private let screen: LoomEmbeddedScreen
     var view: LoomView { screen.view }
     var height: CGFloat { screen.document.meta["height"]?.asDouble ?? 0 }
-    var input: LoomFocusTarget? { view.textInputResponder(id: "field") }
+    var input: LoomFocusTarget? { view.textInputResponder(id: "editor") }
     var onCancel: (() -> Void)?
     var onQuery: ((String) -> Void)?
     var onHidden: (() -> Void)?
@@ -40,7 +40,7 @@ final class LoomSearchBand {
     }
     func focus() {
         view.updateNow()
-        _ = view.focusField(id: "field")
+        _ = view.focusField(id: "editor")
     }
 }
 final class LoomPasteHandlerNode {
