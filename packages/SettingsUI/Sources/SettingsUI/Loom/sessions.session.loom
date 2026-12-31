@@ -46,7 +46,7 @@ state titleTimer = nil
 func deviceName(details) = details.renamedDevice == nil ? details.device : details.renamedDevice
 func sessionIcon(details) = shared.deviceIcon(details.platform, details.device, details.system, details.monochrome ?? false)
 func rgbHex(rgb) = padStart(hex(rgb), 6, "0")
-func stickerSource(icon) = icon.sticker == nil ? "" :
+func stickerSource(icon) = reducedMotion || icon.sticker == nil ? "" :
     "frames:app." + icon.sticker + (icon.keyPaths == [] ? "" : "[" + join(map(icon.keyPaths, path => path + "=" + rgbHex(icon.rgb)), ",") + "]") + ":once"
 func stickerBackground(rgb) = "#" + rgbHex(rgb)
 func primaryState() = ["title": current ? "Modal.OK" : "SessionPreview.TerminateSession", "destructive": !current, "loading": terminating]

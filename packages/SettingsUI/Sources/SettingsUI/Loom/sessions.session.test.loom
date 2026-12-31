@@ -7,6 +7,14 @@ test "the current session's device sticker preserves the rename action" {
     expectCall("app.presentModal", args: ["sessions.renamedevice", ["name": "", "limit": 32], "device-name"])
 }
 
+test "the session device uses a static picture with Reduce Motion" {
+    scenario("other")
+    set(reducedMotion: true)
+    expect(stickerSource(sessionIcon(details)) == "")
+    set(reducedMotion: false)
+    expect(startsWith(stickerSource(sessionIcon(details)), "frames:app.device_iphone"))
+}
+
 test "renaming the current device inside the modal scrambles and settles" {
     set(current: true, details: ["device": "MacBook Pro", "renamedDevice": nil, "ip": "", "country": "", "region": "", "app": "Telegram", "version": "1", "platform": "macOS", "system": "15", "monochrome": false, "activityDate": 1765800000, "firstSignedAt": "Today", "lastActive": "Today", "official": true, "secret": false, "calls": true])
     expect(element("device-name").text == "MacBook Pro")
