@@ -112,7 +112,6 @@
     "InputView": ["LoomCore", "LoomUI", "SharedCore"],
     "InstantPageRendering": ["DocumentXPC", "InputView", "LoomUI", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"],
     "InstantPageUI": ["ChatModeTypes", "InputDataUI", "LockdownDialogs", "LockdownMode", "LoomAppKit", "LoomCore", "LoomTelegram", "LoomUI", "SharedCore", "TelegramContext", "TelegramMedia", "TelegramMediaImages", "TelegramTheme", "TelegramUtils"],
-    "InviteLinksUI": ["AppAnalytics", "InputDataUI", "LoomCore", "LoomUI", "SharedCore", "TelegramContext", "TelegramUtils"],
     "LocalAgent": ["AgentAccessibility", "DocumentXPC", "HiddenChats", "LockdownMode", "LoomAssetWire", "SharedCore", "TelegramContext", "TelegramLinks"],
     "LocalAnimations": ["LoomUI", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"],
     "Localization": ["Strings", "TelegramCore"],

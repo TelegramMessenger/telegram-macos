@@ -86,7 +86,7 @@ items:
   "class:InputDataUI/ValuesSelectorModalController": app.value_picker
   "class:InstantPageUI/InstantPageViewController": {ignore: embedded, note: "article content of instant_view"}
   "class:InstantPageUI/InstantViewController": {ignore: dead_code, note: "both callers are commented out; Instant View opens in the in-app browser"}
-  "class:InviteLinksUI/LinkInvationController": {ignore: dead_code, note: "its members-list row is never created"}
+  "class:PeerInfoUI/LinkInvationController": {ignore: dead_code, note: "its members-list row is never created"}
   "class:FeatureScreensUI/LocationModalController": [chat.attach.location, app.location_picker]
   "class:FeatureScreensUI/VideoRecorderModalController": chat.video_message_recorder
   "class:FeatureScreensUI/ColdStartPasslockController": passcode.lock
@@ -264,13 +264,13 @@ items:
   "inputdata:InputDataUI/ModalOptionSetController": app.option_picker
   "inputdata:InputDataUI/NumberSelectorController": app.number_input
   "inputdata:InputDataUI/TextInputController": app.text_input
-  "inputdata:InviteLinksUI/ClosureInviteLinkController": peer_info.invite_links.editor
-  "inputdata:InviteLinksUI/ExportedInvitationController": peer_info.invite_links.link
-  "inputdata:InviteLinksUI/InviteLinksController": peer_info.invite_links
-  "inputdata:InviteLinksUI/InvitePrivacyLimitedController": peer_info.invite_restricted
-  "inputdata:InviteLinksUI/JoinLinkPreviewModalController": link.invite_preview
-  "inputdata:InviteLinksUI/RequestJoinChatModalController": link.join_request
-  "inputdata:InviteLinksUI/RequestJoinMemberListController": peer_info.join_requests
+  "inputdata:PeerInfoUI/ClosureInviteLinkController": peer_info.invite_links.editor
+  "inputdata:PeerInfoUI/ExportedInvitationController": peer_info.invite_links.link
+  "inputdata:PeerInfoUI/InviteLinksController": peer_info.invite_links
+  "inputdata:PeerInfoUI/InvitePrivacyLimitedController": peer_info.invite_restricted
+  "inputdata:PeerInfoUI/JoinLinkPreviewModalController": link.invite_preview
+  "inputdata:PeerInfoUI/RequestJoinChatModalController": link.join_request
+  "inputdata:PeerInfoUI/RequestJoinMemberListController": peer_info.join_requests
   "inputdata:FeatureScreensUI/LocationModalPreview@LiveLocationViewController.swift": chat.location_preview
   "inputdata:FeatureScreensUI/LocationModalPreview@LocationPreviewController.swift": {ignore: dead_code, note: "overload without callers"}
   "inputdata:StatisticsUI/FragmentMonetizationController": {screens: [peer_info.monetization], note: "includes the TON-only mode opened from a bot profile (onlyTonContext)"}
