@@ -2,7 +2,7 @@ use crate::{Kind, Mark, whitespace};
 use std::borrow::Cow;
 use telegram_draft_marks::{Match, scan};
 
-fn accepts(found: &Match, groups: &[&[Mark]]) -> bool {
+pub(super) fn accepts(found: &Match, groups: &[&[Mark]]) -> bool {
     let start = found.full.start as isize;
     let end = found.full.end as isize;
     for group in groups {
