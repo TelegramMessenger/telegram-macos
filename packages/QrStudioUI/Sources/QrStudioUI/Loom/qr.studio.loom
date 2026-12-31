@@ -18,6 +18,7 @@ import peers
 import gifts
 import navigate
 import text
+import "./qr.username.place.loom"
 
 state modalSize = nil
 state sharePeer = ""
@@ -43,35 +44,13 @@ state throttled = false
 state appLocale = nil from app.locale()
 
 state data = [
-    "ready": false,
-    "canEdit": false,
-    "temporary": false,
-    "username": "",
     "screenHeight": 740,
-    "baseColor": "#1c1d1e",
-    "ink": "#050506",
-    "glassBase": [0.24549019607843137, 0.25019607843137254, 0.25450980392156863],
     "panelIsDark": false,
-    "cardBounce": 0,
-    "cardAnimates": false,
     "scale": 2,
-    "usernameSpans": [],
-    "usernameX": 0,
-    "usernameY": 0,
-    "usernameW": 0,
-    "usernameH": 0,
-    "usernameSlot": 0,
-    "hasPaidPrice": false,
-    "codeRemoveFee": false,
-    "codeExpires": false,
-    "lookKind": "color",
-    "paletteKind": "",
-    "paletteId": nil,
-    "backdropId": nil,
-    "giftId": "",
     "palettes": [],
-    "giftsLoaded": false,
-    "gifts": []
+    "profilePalettes": [],
+    "gifts": [],
+    "stillGifts": false
 ] from app.cardSurface()
 
 state pill = [
@@ -104,7 +83,14 @@ state appliedStyle = nil
 state appliedLocal = false
 state revealTimer = nil
 state revealed = false
-state lastFee = nil
+state giftsLoaded = false
+state codeRemoveFee = false
+state codeExpires = false
+state cardBounce = 0
+state cardAnimates = false
+state lastBounceToken = nil
+state usernameLine = nil
+state usernameLineKey = nil
 
 func defaultSymbols() = [["text": "❤"], ["text": "🔥"], ["text": "🎉"]]
 func isPlaceholder(items) = map(items, item => replace(item.text ?? "", "️", "")) == ["❤", "🔥", "🎉"]
@@ -123,7 +109,7 @@ func applyArtwork(animated) {
     let local = style?.local
     let theme = style?.theme
     let loaded = inventory?.ready == true
-    let page = loaded ? map(inventory.gifts, gift => gift.id) : map(data.gifts, gift => gift.id)
+    let page = loaded ? map(inventory.gifts, gift => gift.id) : map(data.gifts ?? [], gift => gift.id)
     let remoteGift = theme?.kind == "gift" ? theme.id : nil
     let remembered = editedArtwork ? selectedGift : remoteGift ?? local?.giftId
     if !decidedPin && loaded && remembered != nil {
@@ -132,6 +118,7 @@ func applyArtwork(animated) {
     }
     let ids = orderedGifts(page, [style?.cachedGift, remoteGift], loaded && editable && count(page) < 30, pinnedGift)
     let hasGifts = loaded || (!editable && remoteGift != nil)
+    if inventory != nil || style != nil { giftsLoaded = hasGifts }
     let restoring = !appliedLocal && style != nil
     if restoring {
         appliedLocal = true
@@ -141,6 +128,10 @@ func applyArtwork(animated) {
             backdrop = local.backdropId
             symbols = local.emoji
             selectedGift = local.giftId
+        }
+        if local != nil {
+            codeRemoveFee = local.removeFee
+            codeExpires = codeRemoveFee && (contactOnly || local.expires)
         }
     }
     if theme != nil && theme != appliedStyle && !editedArtwork {
@@ -167,22 +158,20 @@ func applyArtwork(animated) {
         if artworkKind == "gift" { artworkKind = "color" }
     }
     if artworkKind == "emoji" && count(symbols) == 0 { symbols = defaultSymbols() }
-    let removeFee = restoring && local != nil ? local.removeFee : data.codeRemoveFee
-    let expires = restoring && local != nil ? removeFee && (contactOnly || local.expires) : data.codeExpires
-    lastFee = [removeFee, expires]
     let mediaReady = artworkKind == "gift" ? contains(ids, selectedGift) : backdrop == nil || style?.backdrops != nil
     let publicReady = editable || (style?.received == true && (artworkKind != "emoji" || (style.unicodeReady && !style.pending)))
-    let feeReady = !ownCard || !removeFee || (price != nil && (price <= 0 || activeLink() != nil))
+    let feeReady = !ownCard || !codeRemoveFee || (price != nil && (price <= 0 || activeLink() != nil))
     if style != nil && mediaReady && publicReady && feeReady { revealed = true }
     if style != nil && !revealed && revealTimer == nil {
         revealTimer = after(0.5) {
             if !revealed { emit("revealArtwork") }
         }
     }
+    syncCardBounce(animated && !restoring)
     peers.stageShareStyle([
         "kind": artworkKind, "colorId": profileColor, "backdropId": backdrop,
         "giftId": selectedGift, "gifts": ids, "emoji": symbols, "placeholder": !pickedSymbol && isPlaceholder(symbols),
-        "loaded": hasGifts, "ready": revealed, "animated": animated && !restoring, "removeFee": removeFee, "expires": expires
+        "loaded": hasGifts, "ready": revealed, "animated": animated && !restoring, "removeFee": codeRemoveFee, "expires": codeExpires
     ])
 }
 
@@ -237,6 +226,43 @@ let bounceTimes = [0, 0.1463, 0.1707, 0.1951, 0.2195, 0.2439, 0.2683, 0.2927, 0.
 let starPath = "M0 0L0 0M5.72902 8.83283L3.37965 10.2721C3.13537 10.4217 2.81601 10.345 2.66636 10.1007C2.59327 9.9814 2.57148 9.83762 2.60593 9.70201L2.96961 8.27055C3.10089 7.75382 3.45449 7.32187 3.93512 7.09112L6.49815 5.86056C6.61764 5.80319 6.668 5.65982 6.61063 5.54033C6.56417 5.44356 6.45911 5.38941 6.35334 5.40772L3.50035 5.90164C2.9204 6.00205 2.32567 5.8419 1.87456 5.46386L0.973277 4.70856C0.753702 4.52455 0.724871 4.19737 0.908881 3.9778C0.998378 3.871 1.12707 3.8047 1.26599 3.79383L4.01967 3.57833C4.21421 3.56311 4.38375 3.43999 4.45843 3.25971L5.52076 0.695335C5.6304 0.430662 5.93384 0.304986 6.19851 0.414629C6.3256 0.467277 6.42657 0.568248 6.47922 0.695335L7.54154 3.25971C7.61622 3.43999 7.78576 3.56311 7.9803 3.57833L10.7491 3.79502C11.0347 3.81737 11.2481 4.06702 11.2258 4.35263C11.215 4.49003 11.1501 4.6175 11.0452 4.70691L8.93352 6.50715C8.78486 6.63388 8.72001 6.83338 8.76573 7.02329L9.41492 9.72017C9.48196 9.99869 9.31052 10.2788 9.03199 10.3459C8.89816 10.3781 8.75701 10.3558 8.63962 10.2839L6.27096 8.83283C6.10467 8.73097 5.8953 8.73097 5.72902 8.83283ZM12 12"
 let slashedStarPath = "M0 0L0 0M5.52052 0.695024C5.63025 0.430602 5.93372 0.305263 6.19826 0.41475C6.32528 0.467369 6.42684 0.568033 6.47951 0.695024L7.54201 3.25948C7.61673 3.43966 7.78601 3.56262 7.98048 3.57784L10.749 3.79463C11.0345 3.81702 11.2477 4.06682 11.2256 4.35225C11.2149 4.48955 11.1497 4.61734 11.0449 4.70674L8.93361 6.50655C8.78502 6.63322 8.72004 6.8333 8.76564 7.02315L8.77638 7.06905L11.3535 9.6462C11.5487 9.84141 11.5486 10.158 11.3535 10.3532C11.1583 10.5485 10.8418 10.5485 10.6465 10.3532L1.6465 1.35323C1.45137 1.15795 1.45128 0.841412 1.6465 0.646195C1.84173 0.451131 2.15831 0.451121 2.35353 0.646195L4.60744 2.9001L5.52052 0.695024ZM9.26955 10.2106C9.20511 10.2734 9.12597 10.3228 9.03224 10.3454C8.89844 10.3776 8.75703 10.3558 8.63966 10.2839L6.2715 8.83272C6.10536 8.73096 5.89571 8.73111 5.72951 8.83272L3.3799 10.2722C3.13562 10.4218 2.81567 10.3446 2.66603 10.1003C2.59316 9.98108 2.57206 9.8373 2.60646 9.70186L2.96974 8.27022C3.10109 7.75364 3.45504 7.32124 3.93556 7.09053L5.43068 6.37178L9.26955 10.2106ZM4.74416 5.68526L3.50002 5.90108C2.92028 6.00133 2.326 5.84141 1.87502 5.46358L0.973648 4.7087C0.754138 4.52467 0.725205 4.1968 0.909195 3.97725C0.998577 3.87085 1.12711 3.80462 1.26564 3.79366L2.73634 3.67745L4.74416 5.68526ZM12 12"
 
+let placeholderContactLink = "https://t.me/contact/aB3dE6gH9jK2mN5pQ8rS1tU4vW7xY0zC"
+
+func hexNibble(ch) = max(0, indexOf("0123456789abcdef", ch))
+func hexChannel(h, i) = (hexNibble(substring(h, i, i + 1)) * 16 + hexNibble(substring(h, i + 1, i + 2))) / 255
+func hexRgb(color) {
+    let h = lower(color ?? "#1c1d1e")
+    return count(h) >= 7 ? [hexChannel(h, 1), hexChannel(h, 3), hexChannel(h, 5)] : [0.1098, 0.1137, 0.1176]
+}
+
+func findById(items, id) = id == nil ? nil : first(filter(items, item => item.id == id))
+func paletteRecord(kind, item) = ["kind": kind, "id": item.id, "colors": item.colors, "ink": item.ink ?? "#050506"]
+func activePalette() {
+    let b = findById(data.palettes ?? [], backdrop)
+    let c = b == nil ? findById(data.profilePalettes ?? [], profileColor) : nil
+    let f = b == nil && c == nil ? findById(data.palettes ?? [], 0) : nil
+    return b != nil ? paletteRecord("b", b)
+        : c != nil ? paletteRecord("c", c)
+        : f != nil ? paletteRecord("b", f)
+        : ["kind": "b", "id": 0, "colors": ["#1c1d1e"], "ink": "#050506"]
+}
+func activeGift() = artworkKind == "gift" ? findById(data.gifts ?? [], selectedGift) : nil
+func paletteBase(p, isEmoji) = count(p.colors) > 4 ? p.colors[4] : count(p.colors) > 0 ? p.colors[0] : (isEmoji ? "#000000" : "#ffffff")
+func cardBaseColor() {
+    let g = activeGift()
+    return g != nil ? g.ringColor : paletteBase(activePalette(), artworkKind == "emoji" && count(symbols) > 0)
+}
+func cardInk() {
+    let g = activeGift()
+    return g != nil ? (g.ink ?? "#050506") : (activePalette().ink ?? "#050506")
+}
+func mixRgb(a, b, t) = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
+func cardGlassBase() {
+    let g = activeGift()
+    return g != nil ? mixRgb(hexRgb(g.ringColor), hexRgb(g.inner ?? g.ringColor), 0.1) : hexRgb(cardBaseColor())
+}
+func hasPaidPrice() = price != nil && price > 0
+
 func rgbLightness(r, g, b) = 0.2126 * r + 0.7152 * g + 0.0722 * b
 func glassOverlay(c, blend) = c + (clamp(c < 0.5 ? 2 * c * blend : 1 - 2 * (1 - c) * (1 - blend), 0, 1) - c) * 0.25
 func glassBlend(base) = rgbLightness(base[0], base[1], base[2]) > 0.8 ? 1 : 0
@@ -244,8 +270,14 @@ func glassR(base) = glassOverlay(base[0], glassBlend(base))
 func glassG(base) = glassOverlay(base[1], glassBlend(base))
 func glassB(base) = glassOverlay(base[2], glassBlend(base))
 func hexByte(v) = padStart(lower(hex(round(clamp(v, 0, 1) * 255))), 2, "0")
-func glassTint() = "#\(hexByte(glassR(data.glassBase)))\(hexByte(glassG(data.glassBase)))\(hexByte(glassB(data.glassBase)))"
-func glassIsDark() = rgbLightness(glassR(data.glassBase), glassG(data.glassBase), glassB(data.glassBase)) <= 0.8
+func glassTint() {
+    let base = cardGlassBase()
+    return "#\(hexByte(glassR(base)))\(hexByte(glassG(base)))\(hexByte(glassB(base)))"
+}
+func glassIsDark() {
+    let base = cardGlassBase()
+    return rgbLightness(glassR(base), glassG(base), glassB(base)) <= 0.8
+}
 
 func iconInk() = glassIsDark() ? "white" : "black"
 func tabInk(dark) = dark ? "#f5f5f5" : "#1a1a1a"
@@ -255,7 +287,7 @@ func panelSecondary() = data.panelIsDark ? "#8699a3" : "#999999"
 func panelAccent() = data.panelIsDark ? "#0088ff" : "#2481cc"
 func panelPillColor() = data.panelIsDark ? "#e9e9e91f" : "#00000014"
 
-func cardHeight() = data.username != "" ? 319 : 300
+func cardHeight() = address != "" ? 319 : 300
 on windowSize(width, height) {
     if modalSize == nil {
         modalSize = [400, min(760, max(560, height - 80))]
@@ -274,14 +306,17 @@ func pillRestY() = cardCenterY() + cardHeight() * 0.5 + 16
 func pillOpenY() = cardOpenCenterY() + cardHeight() * cardOpenScale() * 0.5 + 16
 
 func paletteKey(kind, id) = id == nil ? "" : (kind == "b" || kind == "c") ? "\(kind):\(id)" : ""
-func currentPaletteId() = paletteKey(data.paletteKind, data.paletteId)
-func currentBackdropKey() = paletteKey("b", data.backdropId)
+func currentPaletteId() {
+    let p = activePalette()
+    return paletteKey(p.kind, p.id)
+}
+func currentBackdropKey() = paletteKey("b", backdrop)
 func shownTab() = sheetOpen ? activeTab : ""
-func activePaletteId() = data.lookKind == "color" ? currentPaletteId()
-    : (shownTab() == "color" && data.backdropId != nil && count(filter(data.palettes, p => p.id == data.backdropId)) > 0) ? currentBackdropKey()
+func activePaletteId() = artworkKind == "color" ? currentPaletteId()
+    : (shownTab() == "color" && backdrop != nil && count(filter(data.palettes ?? [], p => p.id == backdrop)) > 0) ? currentBackdropKey()
     : shownTab() == "color" ? currentPaletteId()
     : ""
-func activeGiftId() = (data.lookKind == "gift" || shownTab() == "gift") ? data.giftId : ""
+func activeGiftId() = (artworkKind == "gift" || shownTab() == "gift") ? (selectedGift ?? "") : ""
 
 func pillSlashed() = pill.kind != 0
 func pillContentWidth() = 12 + ceil(pill.titleW) + (pillSlashed() ? 16 : 6) + ceil(pill.detailW)
@@ -293,17 +328,47 @@ func pillDotX() = pillSlashed() ? pillStartX() + 15 + pill.titleW + 5 : 0
 func pillDetailX() = pillSlashed() ? pillStartX() + 15 + pill.titleW + 13 : pillStartX() + pill.titleW + 18
 
 func baseLink() = address != "" ? "https://t.me/" + address : phone != nil ? "https://t.me/+" + phone : channelNumber != nil ? "https://t.me/c/" + channelNumber : ""
-func activeLink() = contactOnly ? expiring : data.codeExpires && expiring != nil ? expiring : permanent
+func activeLink() = contactOnly ? expiring : codeExpires && expiring != nil ? expiring : permanent
 func shareURL() {
     let token = activeLink()
     let fallback = contactOnly ? (contact != nil ? contact.url : "") : baseLink()
     let usable = !contactOnly && (address != "" || (phone != nil && phone != ""))
-    return data.codeRemoveFee && price > 0 && token != nil
+    return codeRemoveFee && price > 0 && token != nil
         ? (token.url != "" ? token.url : usable ? baseLink() + "?free=" + token.token : fallback)
         : fallback
 }
+func cardLink() = shareURL() != "" ? shareURL() : (contactOnly ? placeholderContactLink : "")
+
+func backdropToken() {
+    let g = activeGift()
+    let p = activePalette()
+    let key = "\(p.kind):\(p.id)"
+    return g != nil ? "gift-\(g.id)"
+        : artworkKind == "emoji" && count(symbols) > 0 ? "emoji-\(key)-" + join(map(symbols, s => s.id ?? s.text ?? ""), ",")
+        : "color-\(key)"
+}
+
+func syncCardBounce(animated) {
+    let anim = animated && revealed
+    cardAnimates = anim
+    let token = backdropToken() + "|" + cardLink()
+    if lastBounceToken != nil && lastBounceToken != token && anim {
+        cardBounce += 1
+    }
+    lastBounceToken = token
+}
+
+func syncUsernameLine() {
+    let scale = max(1, data.scale ?? 2)
+    let key = [address, scale]
+    if usernameLineKey != key {
+        usernameLineKey = key
+        usernameLine = address == "" ? nil : placeUsername(address, 300, 319, 200, scale)
+    }
+}
 
 func renderLink(seconds) {
+    syncCardBounce(true)
     app.setCardLink(shareURL(), price, seconds, activeLink() != nil)
 }
 
@@ -331,13 +396,17 @@ on issue(timer, revoke, restore, generation) {
         revoking = false
         restored = result
         if result == nil { emit("showToast", "somethingWentWrong") }
-        if data.codeRemoveFee { requestLink(data.codeExpires, false) }
+        if codeRemoveFee { requestLink(codeExpires, false) }
     } else if generation == tokenGeneration {
         requesting = false
         let refused = result == nil || (timer && result.expires == nil)
         if refused {
             let missing = (timer ? expiring : permanent) == nil
-            if missing { app.animateCard("restore") }
+            if missing {
+                codeRemoveFee = false
+                codeExpires = false
+                app.animateCard("restore")
+            }
             if missing || revoke { emit("showToast", "somethingWentWrong") }
         } else if timer {
             if expiring == nil || expiring.token != result.token || expiring.expires != result.expires {
@@ -353,7 +422,7 @@ on issue(timer, revoke, restore, generation) {
 }
 
 on refreshLink() {
-    if data.codeRemoveFee && data.codeExpires && price > 0 { requestLink(true, false) }
+    if codeRemoveFee && codeExpires && price > 0 { requestLink(true, false) }
 }
 
 on resumeLink() {
@@ -361,17 +430,19 @@ on resumeLink() {
 }
 
 on change(slot) {
+    if slot == "address" || slot == "data" { syncUsernameLine() }
+    if slot == "data" && lastBounceToken == nil { syncCardBounce(false) }
     if style != nil && (slot == "style" || slot == "inventory") {
         applyArtwork(slot == "style" || editedArtwork || artworkKind != "gift")
-    } else if style != nil && ((slot == "data" && lastFee != [data.codeRemoveFee, data.codeExpires])
+    } else if style != nil && (slot == "codeRemoveFee" || slot == "codeExpires"
         || (!revealed && (slot == "price" || slot == "permanent" || slot == "expiring"))) {
         applyArtwork(false)
     }
     if slot == "activeTab" || slot == "sheetOpen" { app.animateCard("picker") }
-    if slot == "price" || slot == "contact" || slot == "data" {
+    if slot == "price" || slot == "contact" || slot == "codeRemoveFee" || slot == "codeExpires" {
         renderLink(nil)
-        if data.codeRemoveFee && price > 0 && (data.codeExpires ? expiring : permanent) == nil {
-            requestLink(data.codeExpires, false)
+        if codeRemoveFee && price > 0 && (codeExpires ? expiring : permanent) == nil {
+            requestLink(codeExpires, false)
         }
     }
     if slot == "fee" && fee != nil {
@@ -427,14 +498,14 @@ func shareMenuItems() = [
     ["id": "copyImage", "title": l10n("QrStudio.Controller.CopyImage"), "icon": "menu_copy_media"]
 ]
 
-func codeMenuItems() = !data.codeRemoveFee ? [] : (
-    data.temporary ? [
+func codeMenuItems() = !codeRemoveFee ? [] : (
+    contactOnly ? [
         ["id": "renew", "title": l10n("QrStudio.Controller.MenuResetCode"), "icon": "menu_reload"],
         ["separator": true],
         ["id": "restore", "title": l10n("QrStudio.Controller.MenuRestoreFee"), "icon": "menu_paid"]
     ] : [
         ["id": "renew", "title": l10n("QrStudio.Controller.MenuResetCode"), "icon": "menu_reload"],
-        data.codeExpires
+        codeExpires
             ? ["id": "permanent", "title": l10n("QrStudio.Controller.MenuDisableTimer"), "icon": "menu_autodelete_never"]
             : ["id": "expire", "title": l10n("QrStudio.Controller.MenuExpireAfterMinute"), "icon": "menu_autodelete_1m"],
         ["separator": true],
@@ -464,12 +535,12 @@ on close() {
 }
 
 on openTab(kind) {
-    if data.canEdit {
+    if editable {
         let wasOpen = sheetOpen
         sheetOpen = true
         activeTab = kind
         kindTimer.cancel()
-        if data.lookKind != kind {
+        if artworkKind != kind {
             kindTimer = after(wasOpen ? 0.16 : 0.45) {
                 if sheetOpen && activeTab == kind {
                     emit("chooseArtwork", kind, nil)
@@ -508,8 +579,8 @@ on sharePicked(action) {
 }
 
 on tapCodePill() {
-    if data.hasPaidPrice {
-        if data.codeRemoveFee {
+    if hasPaidPrice() {
+        if codeRemoveFee {
             emit("openCodeMenu")
         } else {
             pillBump += 1
@@ -519,7 +590,7 @@ on tapCodePill() {
 }
 
 on openCodeMenu() {
-    if data.hasPaidPrice && data.codeRemoveFee {
+    if hasPaidPrice() && codeRemoveFee {
         ui.menu("codeMenuPicked", codeMenuItems())
     }
 }
@@ -532,11 +603,22 @@ on codeMenuPicked(action) {
 
 func codeActionToast(action) = action == "renew" ? "codeReset"
     : action == "restore" ? "feeRestored"
-    : action == "permanent" && !data.temporary ? "codePermanent"
-    : data.codeRemoveFee ? "codeExpiresInMinute" : "codeFree"
+    : action == "permanent" && !contactOnly ? "codePermanent"
+    : codeRemoveFee ? "codeExpiresInMinute" : "codeFree"
 
 func runCodeAction(action) {
     let toastKind = codeActionToast(action)
+    let timer = action == "expire" || (action == "permanent" && contactOnly) || (action == "renew" && codeExpires)
+    if action == "restore" {
+        codeRemoveFee = false
+        codeExpires = false
+    } else if action == "expire" || (action == "permanent" && contactOnly) {
+        codeRemoveFee = true
+        codeExpires = true
+    } else if action == "permanent" {
+        codeRemoveFee = true
+        codeExpires = false
+    }
     tokenGeneration += 1
     requesting = false
     expiring = nil
@@ -546,7 +628,6 @@ func runCodeAction(action) {
         revoking = true
         emit("issue", contactOnly, true, true, tokenGeneration)
     }
-    let timer = action == "expire" || (action == "permanent" && contactOnly) || (action == "renew" && data.codeExpires)
     app.animateCard(timer && action == "permanent" ? "expire" : action)
     if action != "restore" && !revoking {
         requestLink(timer, action == "renew")
@@ -677,12 +758,13 @@ component CodePill() {
             .frame(width: 400, height: 24)
             .contentTransition("fade")
             .animation(duration: 0.2, curve: "easeInOut")
+        let ink = cardInk()
         ZStack {
-            QrFeeInk(label: pill, star: slashed ? slashedStarPath : starPath, ink: data.ink,
+            QrFeeInk(label: pill, star: slashed ? slashedStarPath : starPath, ink: ink,
                 titleX: pillTitleX(), starX: pillStarX(), dotX: pillDotX(), detailX: pillDetailX())
                 .frame(width: w, height: 24).id("pill-burn-ink")
         }.frame(width: w, height: 24).opacity(0).accessibility(role: "none")
-        Media("qrStudio.pillEffects", state: [pill, data.ink])
+        Media("qrStudio.pillEffects", state: [pill, ink])
             .frame(width: w, height: 24)
             .accessibility(role: "none")
     }
@@ -729,25 +811,18 @@ component SheetTabButton(kind, label) {
         }
 }
 
-component CardUsername(identity) {
-    let cardH = cardHeight()
-    let smooth = data.scale == 1
-    ZStack(alignment: .topLeading) {
-        MeasuredText(spans: data.usernameSpans, smooth: smooth)
-            .lineLimit(1)
-            .frame(width: data.usernameW, height: data.usernameH)
-            .offset(x: data.usernameX, y: data.usernameY)
-            .accessibility(role: "none")
-    }
-        .frame(width: 300, height: cardH)
+component CardUsername(identity, line, ink) {
+    QrStudioCardInk(ink: ink, height: cardHeight(), shape: [], logo: 0, line: line)
         .id(identity)
         .accessibility(role: "none")
 }
 
 component QrCard() {
     let cardH = cardHeight()
+    let ink = cardInk()
+    let line = usernameLine != nil ? usernameLine : (address != "" ? placeUsername(address, 300, 319, 200, max(1, data.scale ?? 2)) : nil)
     ZStack(alignment: .topLeading) {
-        QrStudioCardPlate(height: cardH, glow: 0, animated: data.cardAnimates)
+        QrStudioCardPlate(height: cardH, glow: 0, animated: cardAnimates)
             .accessibility(role: "none")
         Media("qrStudio.code")
             .frame(width: 200, height: 200)
@@ -756,23 +831,23 @@ component QrCard() {
         ZStack {}.frame(width: 0, height: 0)
             .keyframes(scale: logoDipRun > 0 ? logoDipScale() : [], times: logoDipTimes(), curves: ["easeOut", "linear"], duration: 0.74, restart: logoDipRun)
             .accessibility(role: "none").id("code.logo-dip")
-        if data.username != "" {
+        if address != "" && line != nil && line.size != nil {
             ZStack(alignment: .topLeading) {
-                CardUsername(identity: "card-username-\(data.usernameSlot)-")
+                CardUsername(identity: "card-username-\(ink)", line: line, ink: ink)
             }
                 .frame(width: 300, height: cardH)
-                .contentTransition(data.cardAnimates ? "fadeWithDefaultTiming" : "")
-                .animation(duration: data.cardAnimates ? 0.5 : 0, curve: "easeInOut")
+                .contentTransition(cardAnimates ? "fadeWithDefaultTiming" : "")
+                .animation(duration: cardAnimates ? 0.5 : 0, curve: "easeInOut")
                 .accessibility(role: "none")
         }
     }
         .frame(width: 300, height: cardH)
-        .keyframes(scale: data.cardBounce > 0 ? bounceScales : restScales, times: bounceTimes, duration: 0.82, curves: ["easeOut", "linear"], restart: data.cardBounce)
+        .keyframes(scale: cardBounce > 0 ? bounceScales : restScales, times: bounceTimes, duration: 0.82, curves: ["easeOut", "linear"], restart: cardBounce)
         .id("card-face")
         .accessibility(role: "none")
 }
 
-QrStudioCanvas(color: data.baseColor) {
+QrStudioCanvas(color: cardBaseColor()) {
     Media("qrStudio.stage")
         .fillWidth()
         .fillHeight()
@@ -785,10 +860,10 @@ QrStudioCanvas(color: data.baseColor) {
         }
         .onDrag { app.panCard(dx, dy, ended) }
 
-    if data.ready {
+    if revealed {
         let gTint = glassTint()
         let sHeight = sheetHeight()
-        let giftCount = count(data.gifts)
+        let giftCount = count(data.gifts ?? [])
         ZStack {
             QrCard()
         }
@@ -797,7 +872,7 @@ QrStudioCanvas(color: data.baseColor) {
             .offset(x: 50, y: sheetOpen ? cardOpenY() + sheetPull * 0.6 : cardRestY())
             .animation(spring: sheetOpen ? 0.42 : 0.34, bounce: sheetOpen ? 0.1 : 0.04)
             .id("card")
-            .accessibility(l10n("VoiceOver.Common.QRCode") + (data.username == "" ? "" : ", @" + data.username), role: "image")
+            .accessibility(l10n("VoiceOver.Common.QRCode") + (address == "" ? "" : ", @" + address), role: "image")
             .onTap {
                 if sheetOpen {
                     emit("closeSheet")
@@ -805,7 +880,7 @@ QrStudioCanvas(color: data.baseColor) {
             }
             .onDrag { app.panCard(dx, dy, ended) }
 
-        if data.hasPaidPrice {
+        if hasPaidPrice() {
             let pWidth = pillWidth()
             ZStack(alignment: .topLeading) {
                 ZStack {
@@ -813,14 +888,14 @@ QrStudioCanvas(color: data.baseColor) {
                 }
                     .pixelCenter()
                     .frame(width: pWidth + 20, height: 44)
-                    .pressScale(data.codeRemoveFee ? 1 : 0.93)
+                    .pressScale(codeRemoveFee ? 1 : 0.93)
                     .offset(x: floor((400 - pWidth - 20) / 2))
                     .animation(spring: 0.5, bounce: 0)
                     .id("code-pill")
                     .accessibility(pillAccessibility(), role: "button")
                     .onTap { emit("tapCodePill") }
                     .onMenu {
-                        if data.codeRemoveFee {
+                        if codeRemoveFee {
                             emit("openCodeMenu")
                         }
                     }
@@ -852,7 +927,7 @@ QrStudioCanvas(color: data.baseColor) {
             .tapOnPress()
             .onTap { emit("openShareMenu") }
 
-        if data.canEdit && !sheetOpen {
+        if editable && !sheetOpen {
             QrStudioCapsuleBar(tint: gTint) {
                 CapsuleTabButton(kind: "color", label: l10n("VoiceOver.Common.Color"))
                 CapsuleTabButton(kind: "emoji", label: l10n("VoiceOver.Common.Emoji"))
@@ -865,7 +940,7 @@ QrStudioCanvas(color: data.baseColor) {
                 .id("capsule")
         }
 
-        if data.canEdit && sheetOpen {
+        if editable && sheetOpen {
             let selPalette = activePaletteId()
             let selGift = activeGiftId()
             QrStudioSheetPanel(tint: panelTint(), dark: data.panelIsDark) {
@@ -898,7 +973,7 @@ QrStudioCanvas(color: data.baseColor) {
                     }
 
                 if activeTab == "color" {
-                    let paletteRows = chunk(data.palettes, 6)
+                    let paletteRows = chunk(data.palettes ?? [], 6)
                     ScrollView {
                         VStack(spacing: 0, alignment: .center) {
                             Spacer().frame(height: 16)
@@ -944,7 +1019,7 @@ QrStudioCanvas(color: data.baseColor) {
                 }
 
                 if activeTab == "gift" {
-                    if giftCount == 0 && data.giftsLoaded {
+                    if giftCount == 0 && giftsLoaded {
                         ScrollView {
                             VStack(spacing: 0, alignment: .center) {
                                 Spacer().frame(height: 8)
@@ -987,7 +1062,7 @@ QrStudioCanvas(color: data.baseColor) {
                             .animation(duration: 0.2, curve: "easeInOut")
                             .id("gifts-empty")
                     } else if giftCount > 0 {
-                        let giftRows = chunk(data.gifts, 3)
+                        let giftRows = chunk(data.gifts ?? [], 3)
                         ScrollView {
                             VStack(spacing: 0, alignment: .center) {
                                 Spacer().frame(height: 16)
@@ -1038,7 +1113,7 @@ QrStudioCanvas(color: data.baseColor) {
 
         if toast != nil {
             let canSubscribe = toast.kind == "premiumEmoji"
-            QrStudioToastPill(tint: data.ink) {
+            QrStudioToastPill(tint: cardInk()) {
                 Icon(name: "theme:\(toastIcon(toast.kind)):white", size: 30)
                     .id("toast-icon")
                 TintedLabel(text: toastText(toast.kind), font: 14, ink: "#ffffff")
