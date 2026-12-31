@@ -221,4 +221,13 @@ final class WindowsLocationTests: XCTestCase {
         pending.removeFirst()()
         XCTAssertTrue(host.accessReplies.isEmpty)
     }
+
+    func testTheDefaultScheduleRunsAndCancels() {
+        let ran = expectation(description: "ran")
+        let kept = WindowsLocation.scheduleOnBackgroundQueue(0.01) { ran.fulfill() }
+        WindowsLocation.scheduleOnBackgroundQueue(0.05) { XCTFail("cancelled") }.cancel()
+        wait(for: [ran], timeout: 5)
+        Thread.sleep(forTimeInterval: 0.1)
+        kept.cancel()
+    }
 }

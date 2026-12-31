@@ -73,7 +73,7 @@ package = Package(
                 .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "LoomApp", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformMac", package: "PlatformMac"),
             ] + ["LockdownMode", "MediaDecodeXPC", "MediaPlayerCore", "PlatformServices", "SharedCore", "TelegramMediaImages"].map { .product(name: $0, package: $0) },
             path: "Tests/TelegramMediaTests",
-            exclude: ["AudioPlayerCore/WindowsPlaybackOwnerTests.swift", "TelegramMediaUtils/VideoFileScrubberTests.swift"]),
+            exclude: ["TelegramMediaUtils/VideoFileScrubberTests.swift"]),
     ]
 )
 } else {
@@ -86,10 +86,10 @@ let portableTargets: [Target] = [
             path: "Sources/AudioPlayerCore",
             exclude: ["AudioItem.swift", "AudioPlayback.swift", "AudioPlayerAdapter.swift", "AudioPlayerController.swift", "AudioPlaylist.swift", "PeerMediaMusicArtwork.swift"],
             sources: ["MediaPlaybackControlCenter.swift"], swiftSettings: [.define("MEDIA_CONTROLS_ONLY")]),
-    .testTarget(name: "MediaPlaybackControlsTests", dependencies: ["MediaPlaybackControls", platform, .product(name: "PlatformWindows", package: "PlatformServices"), .product(name: "PlatformTestSupport", package: "PlatformServices")],
+    .testTarget(name: "MediaPlaybackControlsTests", dependencies: ["MediaPlaybackControls", platform, .product(name: "PlatformTestSupport", package: "PlatformServices")],
                 path: "Tests/TelegramMediaTests/AudioPlayerCore",
                 exclude: ["AudioMetadataAndArtworkTests.swift", "ChunkPlayerIntegrationTests.swift"],
-                sources: ["MediaPlaybackControlCenterTests.swift", "WindowsPlaybackOwnerTests.swift"], swiftSettings: [.define("MEDIA_CONTROLS_ONLY")]),
+                sources: ["MediaPlaybackControlCenterTests.swift"], swiftSettings: [.define("MEDIA_CONTROLS_ONLY")]),
 ]
 let resultRules: [Target.Dependency] = engineModules + [.product(name: "IdentifiedEquatable", package: "Strings")]
 let trimming: [Target.Dependency] = [signals, .product(name: "Colors", package: "Strings")] + loom
@@ -103,7 +103,7 @@ let engineTargets: [Target] = [
     .testTarget(name: "HLSStreamingTests", dependencies: ["HLSStreaming", .product(name: "AccountTestSupport", package: "TelegramContext")] + streaming),
 ]
 let macTests = [
-    "AudioPlayerCore/ChunkPlayerIntegrationTests.swift", "AudioPlayerCore/WindowsPlaybackOwnerTests.swift", "ChunkMediaPlayer/VideoSeekTests.swift",
+    "AudioPlayerCore/ChunkPlayerIntegrationTests.swift", "ChunkMediaPlayer/VideoSeekTests.swift",
     "MediaTestSupport.swift", "PixelBufferTestBytes.swift", "TGGifConverter", "TelegramMediaUtils/MediaBoxAssetTests.swift", "TelegramMediaUtils/WallpaperEightBitTests.swift",
 ]
 let mediaTargets: [Target] = [media, .testTarget(
