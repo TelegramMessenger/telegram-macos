@@ -1,5 +1,5 @@
 use crate::letters::{Needle, words};
-use crate::text::{Body, lower, normalized, snippet};
+use crate::text::{Body, lower, normalized, ranking_key, snippet};
 use crate::{Batch, Message};
 use std::borrow::Cow;
 use std::collections::HashSet;
@@ -58,7 +58,8 @@ impl<'a> Batch<'a> {
     pub fn search(&self, search: &Search) -> Page<'a> {
         let mut page = Page::default();
         let lower_query = lower(search.query.trim_matches(|c: char| c.is_whitespace() || c == '\u{200b}'));
-        let query = normalized(&lower_query);
+        let query = ranking_key(&lower_query);
+        let has_sigma = query.contains('σ');
         let mut terms: Vec<_> = words(&query).zip(words(&lower_query)).collect();
         terms.sort_by_key(|&(key, _)| key);
         terms.dedup_by_key(|pair| pair.0);
@@ -90,7 +91,7 @@ impl<'a> Batch<'a> {
             page.scanned += 1;
             newest = newest.max(message.timestamp);
 
-            let body = Body::new(text, &mut buffer);
+            let body = Body::new(text, &mut buffer, has_sigma);
             let mut hits = needles
                 .iter()
                 .enumerate()
@@ -144,7 +145,7 @@ impl<'a> Batch<'a> {
                 score += 1.5;
             }
             if last_title != Some(message.title) {
-                title_match = Body::new(message.title, &mut buffer).position(&phrase).is_some();
+                title_match = Body::new(message.title, &mut buffer, has_sigma).position(&phrase).is_some();
                 last_title = Some(message.title);
             }
             if title_match {

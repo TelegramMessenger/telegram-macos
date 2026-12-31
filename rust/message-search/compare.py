@@ -104,6 +104,7 @@ FileHandle.standardOutput.write(output)
 
 def checking_borders(source):
     return (source.replace("hasPhrase || singleFrequency > 0", "hasPhrase")
+            .replace("if token == lowerQuery {", 'if token.replacingOccurrences(of: "ς", with: "σ") == lowerQuery.replacingOccurrences(of: "ς", with: "σ") {')
             .replace("frequency > 0 || lowerText.range", "lowerText.range")
             .replace("title.lowercased().contains(lowerQuery)", "title.lowercased().range(of: lowerQuery) != nil")
             .replace(".range(of:", ".wholeRange(of:")) + """
@@ -217,7 +218,13 @@ def compare(programs, cases, stored=False):
     swift, rust, checked = (answers(program, cases) for program in programs)
     differences = 0
     for row, (case, raw, actual, expected) in enumerate(zip(cases, swift, rust, checked, strict=True), 1):
-        if stored and row in windows_and_whole_hits:
+        sigma = stored and row == 20
+        if sigma:
+            old = "[[0,400b2b020c49ba5e,[4:σσ],"
+            new = "[[0,400b9db22d0e5604,[4:σσ],"
+            if case != "ΣΣ;all;*;;;;;;;|0;1;p;;a;A;;0;ΟΣ'Α Σ.Σ ΣΣ σσ ςς ΣΣΣ" or raw.count(old) != 1 or expected != raw.replace(old, new):
+                raise SystemExit("Unexpected Greek sigma score change in stored case 20")
+        elif stored and row in windows_and_whole_hits:
             query, windows, whole = windows_and_whole_hits[row]
             if case.partition(";")[0] != query or hits(expected) != whole or (os.name == "nt" and hits(raw) != windows):
                 raise SystemExit(f"Unexpected hits for stored case {row} ({query})")
@@ -225,7 +232,7 @@ def compare(programs, cases, stored=False):
             raise SystemExit(f"Unlisted Foundation difference in stored case {row}")
         if actual != expected:
             raise SystemExit(f"Case {row}: {case}\nSwift {raw}\nChecked {expected}\nRust {actual}")
-        differences += raw != expected
+        differences += not sigma and raw != expected
     return checked, differences
 
 
