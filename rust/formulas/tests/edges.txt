@@ -280,3 +280,5 @@ a:b
 \\[pt]x
 \\[-pt]x
 \\[ em]x
+\bold{v} = \begin{pmatrix} x \\ y \end{pmatrix}
+\|A\bold{v}\|^2 \le C^2\|\bold{v}\|^2
