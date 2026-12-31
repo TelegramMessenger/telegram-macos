@@ -251,6 +251,35 @@ test "Return and Tab choose the highlighted person in the search by sender" {
     expectCall("ui.pass", count: 1)
 }
 
+test "Refreshing mentions keeps the person chosen with Down" {
+    set(width: 400)
+    handle("update", args: [[["id": "anna", "kind": "peer", "title": "Anna"], ["id": "paul", "kind": "peer", "title": "Paul"]], "mentions", -1, false, "@"])
+    handle("navKey", args: ["down"])
+    expect(selected == "paul")
+
+    handle("update", args: [[rows[0], [...rows[1], "title": "Paul Moss"]], "mentions", -1, false, "@"])
+    expect(rows[1].title == "Paul Moss")
+    expect(selected == "paul")
+    handle("navKey", args: ["return"])
+    expectCall("ui.chooseSuggestion", args: ["paul", false, ""], count: 1)
+}
+
+test "Refreshing mentions keeps the highlighted sender until a new list opens" {
+    set(width: 400, highlightOnly: true)
+    handle("update", args: [[["id": "anna", "kind": "peer", "title": "Anna"], ["id": "paul", "kind": "peer", "title": "Paul"]], "mentions", -1, false, ""])
+    handle("navKey", args: ["down"])
+    expect(highlighted == "paul")
+
+    handle("update", args: [[rows[0], [...rows[1], "username": "paulm"]], "mentions", -1, false, ""])
+    expect(rows[1].username == "paulm")
+    expect(highlighted == "paul")
+    handle("navKey", args: ["tab"])
+    expectCall("ui.chooseSuggestion", args: ["paul", true, ""], count: 1)
+
+    handle("update", args: [rows, "mentions", -1, true, ""])
+    expect(highlighted == "anna")
+}
+
 test "Return opens the message reached with the arrows from the current match" {
     set(width: 400, highlightOnly: true)
     handle("update", args: [[
