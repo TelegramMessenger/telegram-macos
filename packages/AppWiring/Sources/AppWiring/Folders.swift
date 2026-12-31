@@ -3,14 +3,12 @@ import ChatModeTypes
 import PlatformServices
 import InAppSettings
 import InputDataUI
+import Foundation
 import LoomApp
-import LoomUI
 import FeatureScreensUI
 import SwiftSignalKit
 import TelegramCore
 import TelegramUtils
-
-extension ChatListFolderDropTarget: SidebarFolderDropTarget {}
 
 public extension LeftSidebar {
     convenience init?(_ context: any AppAccountContext, filterData: Signal<FilterData, NoError>, frame: NSRect) {
@@ -30,8 +28,8 @@ public extension AppAccountContext {
 
     var communityCategories: Signal<[EnginePeer.Id: ChatListFilterPeerCategories], NoError> { communityFilterCategories(account: account) }
     func navigateToFilter(_ id: Int32) { mainShell?.selectChatFilter(id) }
-    func makeFolderDropTarget(view: LoomView, targets: @escaping () -> [(ChatListFilter, String, [String])], appearance: @escaping (String, () -> [LoomPixelImage?]) -> SidebarFolderDropAppearance?, selectionFrame: @escaping () -> (ChatListFilter, NSRect)?) -> any SidebarFolderDropTarget {
-        ChatListFolderDropTarget(context: self, view: view, scrollId: "folders.list", horizontal: false, targets: targets, appearance: appearance, selectionFrame: selectionFrame)
+    func makeFolderDropTarget(screen: LoomScreenController, targets: @escaping () -> [(ChatListFilter, String, [String])], appearance: @escaping (String, () -> [LoomPixelImage?]) -> SidebarFolderDropAppearance?, selectionFrame: @escaping () -> (ChatListFilter, NSRect)?) -> (any PlatformDropHandler)? {
+        ChatListFolderDropTarget(context: self, screen: screen, scrollId: "folders.list", horizontal: false, targets: targets, appearance: appearance, selectionFrame: selectionFrame)
     }
     func openPeerInfo(_ id: EnginePeer.Id) { openProfile(id) }
     func shareFolder(_ filter: ChatListFilter) { ChatListUI.shareSharedFolder(context: self, environment: self, filter: filter) }
