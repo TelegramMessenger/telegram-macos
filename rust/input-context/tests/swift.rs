@@ -1,6 +1,25 @@
 mod line;
 
 #[test]
+fn an_emoji_selected_at_the_start_can_be_replaced() {
+    use telegram_input_context::{Found, SWAP_EMOJI, query_at};
+    let platform = line::Recorded::read(include_str!("classes.txt"));
+    for emoji in ["😀", "❤️", "👍🏻"] {
+        let text = format!("{emoji} привет");
+        let range = 0..emoji.len();
+        assert_eq!(
+            query_at(&text, range.clone(), false, &platform),
+            Some(Found { kinds: SWAP_EMOJI, range, query: None }),
+            "{emoji}"
+        );
+        assert!(query_at(&text, 0..0, false, &platform).is_none());
+    }
+    assert!(query_at("😀 привет", 0..1, false, &platform).is_none());
+    assert!(query_at("a 😀", 0..1, false, &platform).is_none());
+    assert!(query_at("/start", 0..1, false, &platform).is_none());
+}
+
+#[test]
 fn inline_request_keeps_the_byte_range_after_a_standalone_space() {
     use telegram_input_context::{CONTEXT_REQUEST, query_at};
     let platform = line::Recorded::read(include_str!("classes.txt"));
