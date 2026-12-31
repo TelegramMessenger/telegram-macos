@@ -1,3 +1,4 @@
+import LoomCore
 import PhotoEditing
 @testable import ImageCanvasUI
 import XCTest
