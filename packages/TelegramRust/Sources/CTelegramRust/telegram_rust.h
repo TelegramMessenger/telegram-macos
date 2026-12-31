@@ -64,10 +64,6 @@ TELEGRAM_RUST_FILL(telegram_qr_add);
 TELEGRAM_RUST_ANSWER(telegram_qr_codes);
 
 TELEGRAM_RUST_ANSWER(telegram_update_feed_read);
-TELEGRAM_RUST_ANSWER(telegram_encoding_page);
-TELEGRAM_RUST_ANSWER(telegram_encoding_decode_page);
-TELEGRAM_RUST_ANSWER(telegram_encoding_decode_charset);
-TELEGRAM_RUST_FILL(telegram_encoding_charset_page);
 TELEGRAM_RUST_FILL(telegram_plain_picture_header);
 TELEGRAM_RUST_FILL(telegram_plain_picture_probe);
 TELEGRAM_RUST_FILL(telegram_plain_picture_needed);
@@ -131,8 +127,6 @@ TELEGRAM_RUST_FILL(telegram_svg_color_size);
 TELEGRAM_RUST_ANSWER(telegram_svg_color_step);
 
 TELEGRAM_RUST_ANSWER(telegram_webp_encode);
-TELEGRAM_RUST_ANSWER(telegram_webp_alpha);
-TELEGRAM_RUST_FILL(telegram_webp_levels);
 #define TELEGRAM_RUST_RAW_ANSWER(name) TelegramRustAnswer name(uint64_t id, const void *_Nonnull input, size_t count)
 #define TELEGRAM_RUST_RAW_FILL(name) uint32_t name(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length)
 TELEGRAM_RUST_RAW_FILL(telegram_qr_mesh_background);
@@ -215,11 +209,6 @@ TELEGRAM_RUST_FILL(telegram_jpeg_photo_fits);
 TELEGRAM_RUST_ANSWER(telegram_jpeg_photo_start);
 TELEGRAM_RUST_FILL(telegram_jpeg_photo_add);
 TELEGRAM_RUST_ANSWER(telegram_jpeg_photo_finish);
-TELEGRAM_RUST_ANSWER(telegram_jpeg_huffman);
-TELEGRAM_RUST_ANSWER(telegram_jpeg_empty_scan);
-TELEGRAM_RUST_ANSWER(telegram_jpeg_writer_open);
-TELEGRAM_RUST_FILL(telegram_jpeg_writer_put);
-TELEGRAM_RUST_ANSWER(telegram_jpeg_writer_take);
 
 TELEGRAM_RUST_FILL(telegram_clipboard_bitmap_bytes);
 TELEGRAM_RUST_ANSWER(telegram_clipboard_write_bitmap);
@@ -337,8 +326,6 @@ TELEGRAM_RUST_ANSWER(telegram_export_staging_create);
 TELEGRAM_RUST_ANSWER(telegram_export_staging_info);
 TELEGRAM_RUST_FILL(telegram_export_staging_remove);
 TELEGRAM_RUST_ANSWER(telegram_export_sweep);
-TELEGRAM_RUST_ANSWER(telegram_export_write_file);
-TELEGRAM_RUST_ANSWER(telegram_export_read_file);
 TELEGRAM_RUST_ANSWER(telegram_export_session_start);
 TELEGRAM_RUST_ANSWER(telegram_export_session_step);
 

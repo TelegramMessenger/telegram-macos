@@ -88,23 +88,8 @@ fn chunk(file: &mut Vec<u8>, tag: &[u8; 4], bytes: &[u8]) {
     }
 }
 
-pub fn encode_alpha(alpha: &[u8], width: usize, height: usize) -> Option<Vec<u8>> {
-    if !(1..=16383).contains(&width) || !(1..=16383).contains(&height) {
-        return None;
-    }
-    if alpha.len() != width.checked_mul(height)? {
-        return None;
-    }
-    Some(alpha::encode(alpha, width, workers()))
-}
-
 fn workers() -> usize {
     std::thread::available_parallelism().map_or(1, usize::from).min(8)
-}
-
-pub fn levels(rows: [[i32; 4]; 4]) -> ([i16; 16], i32, bool, u32) {
-    let levels = block::Levels::new(block::Block(rows));
-    (levels.values, levels.len() as i32 - 1, levels.used != 0, levels.details())
 }
 
 #[cfg(test)]

@@ -1112,7 +1112,6 @@ dependencies = [
  "telegram-drop-target",
  "telegram-duck-wire",
  "telegram-emoji-glyphs",
- "telegram-encodings",
  "telegram-export-archive",
  "telegram-export-text",
  "telegram-file-rules",
