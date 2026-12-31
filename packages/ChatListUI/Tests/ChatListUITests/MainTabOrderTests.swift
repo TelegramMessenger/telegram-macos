@@ -1,4 +1,5 @@
 import InputDataUI
+import LoomCompiler
 import LoomCore
 import LoomUI
 import SharedCore
@@ -14,9 +15,7 @@ final class MainTabOrderTests: XCTestCase {
         TestTheme.scaledOnce
         ControllerSignals.install()
         let env = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
-        let doc = Document(state: [StateSlot(name: "data", initial: .bool(false))],
-                           nodes: [Node(kind: .text, props: [Prop(.text, .constant(.string("Ready")))])],
-                           meta: ["ready": .string("data"), "readyWithoutTimeout": .bool(true)])
+        let doc = try LoomCompiler.compile("state data = false\nmeta ready = \"data\"\nmeta readyWithoutTimeout = true\nText(\"Ready\")")
         let make = { try LoomScreenController(.binary(doc.encoded()), environment: env) }
         let first = LoomScreenHost(), second = try make(), third = try make(), tabs = MainTabContainerHost(context: nil)
         for (name, page) in [("chats", first), ("settings", second), ("calls", third)] {

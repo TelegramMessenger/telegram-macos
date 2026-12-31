@@ -18,13 +18,8 @@ import XCTest
 
 final class LoomRichInputCounterTests: InputEditorTestCase {
     private func field(_ text: String, limit: Int = 13) -> Element {
-        let document = Document(nodes: [Node(kind: .textField, props: [
-            Prop(.id, .constant(.string("rich-input"))),
-            Prop(.text, .constant(.string(text))),
-            Prop(.limit, .constant(.int(limit))),
-            Prop(.rich, .constant(.record(["counter": .bool(true)]))),
-        ])])
-        return LoomRustSession(document: document).root
+        let source = "state text = \"\"\nTextField(text: $text).id(\"rich-input\").limit(\(limit)).rich([\"counter\": true])"
+        return LoomRustSession(document: try! LoomCompiler.compile(source), initialState: ["text": .string(text)]).root
     }
 
     private func mount(_ element: Element, changed: @escaping (Value) -> Void = { _ in }) throws -> (LoomRichInputControl, EditorWindow, LoomView) {
@@ -87,15 +82,11 @@ final class LoomRichInputCounterTests: InputEditorTestCase {
     }
 
     func testFieldColorsFollowTheDocumentAcrossMountAndReuse() throws {
-        let node = Node(kind: .textField, props: [
-            Prop(.id, .constant(.string("rich-input"))),
-            Prop(.rich, .constant(.record([
-                "foreground": .string("#ffffff"), "selectionTint": .string("#17456b"),
-                "linkTint": .string("#ebf5ff"), "caret": .string("#ebf5ff"),
-                "placeholderTint": .string("#ffffff"), "surface": .string("#00000000")
-            ])))
-        ])
-        let (control, window, editor) = try mount(LoomRustSession(document: Document(nodes: [node])).root)
+        let document = try LoomCompiler.compile("""
+        TextField().id("rich-input").rich(["foreground": "#ffffff", "selectionTint": "#17456b", "linkTint": "#ebf5ff", "caret": "#ebf5ff",
+                                           "placeholderTint": "#ffffff", "surface": "#00000000"])
+        """)
+        let (control, window, editor) = try mount(LoomRustSession(document: document).root)
         defer { withExtendedLifetime(window) {} }
         let input = try XCTUnwrap(ChatInputTextView.owner(of: editor)?.delegate as? InputEditingSession)
         XCTAssertEqual(input.inputTheme.textColor.sRGB.redComponent ?? 0, 1, accuracy: 0.01)
@@ -197,8 +188,7 @@ final class LoomRichInputCounterTests: InputEditorTestCase {
 
     func testCommittedTextAndPasteFollowTheCurrentRichFieldFilter() throws {
         func filtered(_ option: String) -> Element {
-            let rich = Prop(.rich, .constant(.record([option: .bool(true)])))
-            return LoomRustSession(document: Document(nodes: [Node(kind: .textField, props: [rich])])).root
+            LoomRustSession(document: try! LoomCompiler.compile("TextField().rich([\"\(option)\": true])")).root
         }
         let reactions = filtered("reactions")
         let (control, window, editor) = try mount(reactions)
@@ -272,12 +262,8 @@ final class LoomRichInputCounterTests: InputEditorTestCase {
     }
 
     func testPlainGrowingEditsAnimateTheEditorIntoItsSurfaceSlot() throws {
-        let props = [
-            Prop(.id, .constant(.string("growing-input"))),
-            Prop(.text, .constant(.string(""))),
-            Prop(.rich, .constant(.record(["plainGrowing": .bool(true)]))),
-        ]
-        let element = try XCTUnwrap(LoomRustSession(document: Document(nodes: [Node(kind: .textField, props: props)])).root)
+        let document = try LoomCompiler.compile("state text = \"\"\nTextField(text: $text).id(\"growing-input\").rich([\"plainGrowing\": true])")
+        let element = LoomRustSession(document: document).root
         let (control, window, editor) = try mount(element)
         let surface = try XCTUnwrap(control.view as? any LoomPageView)
         let scroll = try XCTUnwrap(ChatInputTextView.owner(of: editor)).scrollView

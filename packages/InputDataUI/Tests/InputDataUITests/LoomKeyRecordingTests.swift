@@ -6,7 +6,7 @@ import LoomUI
 
 final class LoomKeyRecordingTests: XCTestCase {
     private let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
-    private let source = LoomScreenSource.binary(Document(nodes: [Node(kind: .text)]).encoded())
+    private let source = LoomScreenSource.binary(Document().encoded())
     override class func setUp() { UITestBootstrap.install() }
 
     func testKeysStayWithTheirWindowTheFieldWithTheCaretAndACoveringModal() throws {

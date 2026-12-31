@@ -201,7 +201,7 @@ final class GalleryEntryTests: XCTestCase {
     func testTheNameInTheViewerKeepsTheBoxesOfOtherWindows() throws {
         let windows = (0 ..< 2).map { _ in TestWindow.make(CGSize(width: 900, height: 600)) }, environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
         defer { windows.forEach { LoomModals.closeAll(in: $0) } }
-        try windows.forEach { XCTAssertTrue(LoomScreens.present(LoomScreenModal(try LoomScreenController(.binary(Document(nodes: [Node(kind: .group)]).encoded()), environment: environment)), for: $0, style: .overlay.animated(false))) }
+        try windows.forEach { XCTAssertTrue(LoomScreens.present(LoomScreenModal(try LoomScreenController(.binary(Document().encoded()), environment: environment)), for: $0, style: .overlay.animated(false))) }
         GalleryViewer(context: GalleryAdReportTests.Context(window: windows[0]), media: [image(1)], firstIndex: 0, parent: message(1), cachedPeerData: nil).openInfo(peerId)
         XCTAssertEqual(windows.map { LoomModals.has(in: $0) }, [false, true])
     }

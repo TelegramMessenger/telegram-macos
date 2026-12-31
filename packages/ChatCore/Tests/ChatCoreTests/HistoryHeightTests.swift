@@ -13,7 +13,7 @@ final class HistoryHeightTests: XCTestCase {
     }
 
     private final class Surface: ChatLoomHistorySurface {
-        let surfaceView = LoomView(document: Document(nodes: [Node(kind: .rect)]), frame: CGRect(x: 0, y: 0, width: 400, height: 800))
+        let surfaceView = LoomView(document: Document(), frame: CGRect(x: 0, y: 0, width: 400, height: 800))
         let surfaceDocumentCoordinates: ChatHistoryDocumentCoordinates? = nil, surfaceHasLoomScroll = true
         var surfaceDistance: CGFloat? = 0, height: CGFloat = 800
         func surfaceLoomOffsets(scale: PixelScale, rowCount: Int) -> (model: Px, presented: Px)? {

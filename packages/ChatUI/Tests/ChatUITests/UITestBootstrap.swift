@@ -108,7 +108,7 @@ enum UITestBootstrap {
 
     static func page() -> LoomScreenController {
         install()
-        return try! LoomScreenController(.binary(Document(nodes: [Node(kind: .group)]).encoded()), environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) })
+        return try! LoomScreenController(.binary(Document().encoded()), environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) })
     }
 
     static func install() { _ = installed }
