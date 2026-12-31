@@ -1,4 +1,3 @@
-import AppAnalytics
 import ChatCore
 import ChatPermissions
 import Foundation
@@ -8,34 +7,11 @@ import InAppSettings
 import InputDataUI
 import LoomApp
 import PeerInfoHeaderActions
-import PlatformServices
-import LoomUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-
-final class PeerInfoPageHeaderActions {
-    private var analytics: AnalyticsScreen = .peerInfo
-    private let works = PeerInfoWorks()
-    private lazy var state = PeerInfoHeaderActionState(perform: works.perform, wait: works.wait, cancel: works.cancelAll, opened: { [weak self] in
-        let via: AnalyticsValues.Via = Platform.current.input.currentEvent?.kind == .rightMouseDown ? .rightClick : .click
-        Analytics.shared.send(AnalyticsEvents.menuOpen(menu: .peerInfoMore, screen: self?.analytics ?? .peerInfo, via: via))
-    }, selected: { [weak self] name in
-        if let event = AnalyticsMenuItems.PeerInfoMore(rawValue: name) { Analytics.shared.send(AnalyticsEvents.menuSelect(peerInfoMore: event, screen: self?.analytics ?? .peerInfo)) }
-    })
-
-    func record(_ header: PeerInfoPageHeaderRow) -> Value {
-        analytics = header.layout["analytics"]?.asString.flatMap(AnalyticsScreen.init(rawValue:)) ?? .peerInfo
-        return state.record(header.headerActions, layout: header.layout, profile: header.headerProfile)
-    }
-    func cancelPending() { state.cancelPending() }
-    func clear() { state.clear() }
-    func sharing(_ args: [Value]) { state.sharing(args) }
-    func menuOpened(_ args: [Value]) { state.menuOpened(args) }
-    func request(_ name: String, _ args: [Value], _ call: LoomCall) { state.request(name, args, call) }
-}
 
 func peerInfoHeaderActions<Context: AccountContextProtocol>(
     arguments: PeerInfoArguments<Context>, peerId: EnginePeer.Id, cachedData: EngineCachedPeerData?, notificationSettings: TelegramPeerNotificationSettings?, isContact: Bool, isSecret: Bool, peer: EngineRawPeer?, threadId: Int64?,

@@ -1,4 +1,6 @@
+import AppAnalytics
 import Foundation
+import PeerInfoHeaderActions
 import HostedRows
 import LoomApp; import LoomCore
 import LoomSignalBridge
@@ -62,7 +64,14 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
     private var avatarLight: Value = .null, cardRadius: Value = .double(0)
     private var headerUpload: (image: LoomPixelImage, key: String)?
     private var headerUploadSerial = 0
-    private lazy var headerActions = PeerInfoPageHeaderActions()
+    private var headerAnalytics: AnalyticsScreen = .peerInfo
+    private lazy var headerWorks = PeerInfoWorks()
+    private lazy var headerActions = PeerInfoHeaderActionState(perform: headerWorks.perform, wait: headerWorks.wait, cancel: headerWorks.cancelAll, opened: { [weak self] in
+        let via: AnalyticsValues.Via = Platform.current.input.currentEvent?.kind == .rightMouseDown ? .rightClick : .click
+        Analytics.shared.send(AnalyticsEvents.menuOpen(menu: .peerInfoMore, screen: self?.headerAnalytics ?? .peerInfo, via: via))
+    }, selected: { [weak self] name in
+        if let event = AnalyticsMenuItems.PeerInfoMore(rawValue: name) { Analytics.shared.send(AnalyticsEvents.menuSelect(peerInfoMore: event, screen: self?.headerAnalytics ?? .peerInfo)) }
+    })
     private let cardImages = PeerInfoLoomRowsImages()
     private var cardAvatars: (any LoomPeerAvatarSource)?
     private var cardAppearance: PeerInfoCardAppearance?
@@ -285,6 +294,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
             return .null
         }
         let scale = window?.backingScaleFactor ?? System.backingScale
+        headerAnalytics = header.layout["analytics"]?.asString.flatMap(AnalyticsScreen.init(rawValue:)) ?? .peerInfo
         return .record([
             "media": .string(Self.media(key(for: row.stableId))),
             "height": .double(Double(row.height)),
@@ -293,7 +303,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
             "scale": .double(Double(scale)),
             "editing": .bool(header.editing),
             "layout": .record(header.layout),
-            "actions": headerActions.record(header),
+            "actions": headerActions.record(header.headerActions, layout: header.layout, profile: header.headerProfile),
         ])
     }
 
