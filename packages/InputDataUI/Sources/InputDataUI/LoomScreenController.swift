@@ -789,12 +789,9 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         return view.deepestElement(at: point) { $0.kind == .hscroll && !$0.style.pager && $0.contentSize.width > $0.frame.width + 1 } != nil
     }
     private var mouseInsideNoSwipe: Bool {
-        guard let ids = meta["noSwipe"]?.asString, let view = loomView, let window = view.window else { return false }
+        guard let ids = meta["noSwipe"]?.asString, let view = platformView, let window = view.window else { return false }
         let point = view.convert(window.mouseLocationOutsideOfEventStream, from: nil)
-        return ids.split(separator: ",").contains { id in
-            guard let element = view.element(id: String(id)), !element.style.hidden else { return false }
-            return view.rect(of: element).contains(point)
-        }
+        return ids.split(separator: ",").contains { view.pageRect(id: String($0), skipHidden: true)?.contains(point) == true }
     }
     private func openedMeta() -> LoomRecord {
         document.openingMeta(state: openingState, environment: environment.context.makeEnvironment()).reduce(into: document.meta) { $0[$1.key] = $1.value.isNull ? nil : $1.value }
