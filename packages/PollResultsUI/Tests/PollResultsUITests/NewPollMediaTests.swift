@@ -7,14 +7,13 @@ import TelegramContext
 final class NewPollMediaTests: XCTestCase {
     func testLocationChangesWhenItsThumbnailLoads() {
         let map = TelegramMediaMap(latitude: 37.79, longitude: -122.39, heading: nil, accuracyRadius: nil, venue: nil)
-        let pending = NewPollMedia.location(map, hasThumbnail: false)
-        let loaded = NewPollMedia.location(map, hasThumbnail: true)
+        let pending = NewPollMedia(media: map)
+        let loaded = NewPollMedia(media: map, hasThumbnail: true)
         XCTAssertFalse(pending.hasThumbnail)
         XCTAssertTrue(loaded.hasThumbnail)
         XCTAssertNotEqual(pending, loaded)
-        XCTAssertEqual(loaded, .location(map, hasThumbnail: true))
+        XCTAssertEqual(loaded, .init(media: map, hasThumbnail: true))
         XCTAssertTrue(loaded.media.isEqual(to: map))
-        XCTAssertFalse(NewPollMedia.cloud(map).hasThumbnail)
     }
 
     func testARefusedChecklistEditComesBackWithWhatWasTyped() throws {
