@@ -5,12 +5,7 @@ import LoomCore
 import LoomUI
 
 public final class LoomWindowSource {
-    private enum Anchor {
-        case control
-        case element(String)
-        case point(NSPoint)
-    }
-
+    private enum Anchor { case control, element(String), point(NSPoint) }
     private weak var sourceView: NSView?
     private let anchor: Anchor
 
@@ -22,42 +17,26 @@ public final class LoomWindowSource {
     public static func underCursor(fits: (CGSize) -> Bool) -> LoomWindowSource? {
         guard Platform.current.application.isActive,
               let hit = Platform.current.application.windowHit(at: Platform.current.input.mouseLocation),
-              let window = hit.window as? NSWindow, Platform.current.application.windowState(window).isOrderedIn else {
-            return nil
-        }
+              let window = hit.window as? NSWindow, Platform.current.application.windowState(window).isOrderedIn else { return nil }
         return at(hit.point, in: window, fits: fits)
     }
 
     public static func at(_ point: NSPoint, in window: NSWindow, fits: (CGSize) -> Bool) -> LoomWindowSource? {
-        guard let root = window.contentView?.superview, let hit = root.hitTest(point), hit !== root else {
-            return nil
-        }
+        guard let root = window.contentView?.superview, let hit = root.hitTest(point), hit !== root else { return nil }
         for view in sequence(first: hit, next: { $0.superview }).prefix(while: { $0 !== root }) {
-            if let source = (view as? LoomView).flatMap({ element(in: $0, at: point, fits: fits) }) {
-                return source
+            if let region = (view as? any LoomPageView)?.interactiveRegion(at: view.convert(point, from: nil)), fits(region.frame.size) {
+                return LoomWindowSource(view, .element(region.id))
             }
-            if view is LoomAttributedText || view is NSControl, fits(view.bounds.size) {
-                return LoomWindowSource(view, .control)
-            }
+            if view is LoomAttributedText || view is NSControl, fits(view.bounds.size) { return LoomWindowSource(view, .control) }
         }
         return LoomWindowSource(hit, .point(hit.convert(point, from: nil)))
     }
 
-    private static func element(in view: LoomView, at point: NSPoint, fits: (CGSize) -> Bool) -> LoomWindowSource? {
-        guard let element = view.interactiveElement(at: view.convert(point, from: nil)), !element.style.id.isEmpty, fits(view.rect(of: element).size) else {
-            return nil
-        }
-        return LoomWindowSource(view, .element(element.style.id))
-    }
-
     public var rect: NSRect? {
         switch anchor {
-        case .control:
-            return sourceView?.bounds
-        case let .element(id):
-            return (sourceView as? LoomView)?.pageRect(id: id)
-        case let .point(point):
-            return NSRect(origin: point, size: .zero)
+        case .control: return sourceView?.bounds
+        case let .element(id): return (sourceView as? any LoomPageView)?.pageRect(id: id)
+        case let .point(point): return NSRect(origin: point, size: .zero)
         }
     }
 
@@ -70,18 +49,14 @@ public final class LoomWindowSource {
         return window.convertToScreen(view.convert(rect, to: nil))
     }
 
-    fileprivate var window: NSWindow? {
-        return sourceView?.window
-    }
+    fileprivate var window: NSWindow? { sourceView?.window }
 
     public func snapshot(maximumPointSize: CGFloat) -> CGImage? {
+        guard let sourceView else { return nil }
         switch anchor {
-        case .control:
-            return sourceView.flatMap { LoomSnapshotImages.capture($0, maximumPointSize: maximumPointSize) }
-        case let .element(id):
-            return (sourceView as? LoomView)?.snapshot(id: id)
-        case .point:
-            return nil
+        case .control: return LoomSnapshotImages.capture(sourceView, maximumPointSize: maximumPointSize)
+        case let .element(id): return (sourceView as? any LoomPageView)?.snapshot(id: id, scale: nil)
+        case .point: return nil
         }
     }
 

@@ -1,5 +1,4 @@
 import Foundation
-import Colors
 import LoomUI
 
 final class LoomInteractionContent: InteractionContentViewProtocol {
@@ -11,8 +10,10 @@ final class LoomInteractionContent: InteractionContentViewProtocol {
     }
 
     func contentInteractionAnchor(for stableId: AnyHashable, animateIn: Bool) -> InteractionContentAnchor? {
-        guard let id = map(stableId), let view = controller?.loomView, let proxy = view.interactionView(id: id) else { return nil }
-        return InteractionContentAnchor(view: proxy)
+        guard let id = map(stableId), let view = controller?.platformView else { return nil }
+        if let view = view as? LoomView { return view.interactionView(id: id).map(InteractionContentAnchor.init(view:)) }
+        guard let location = view.popoverLocation(id) else { return nil }
+        return InteractionContentAnchor { [weak view] in view.flatMap { host in location().map { .init(view: host, rect: $0) } } }
     }
 
     func interactionControllerDidFinishAnimation(interactive _: Bool, for stableId: AnyHashable) {}

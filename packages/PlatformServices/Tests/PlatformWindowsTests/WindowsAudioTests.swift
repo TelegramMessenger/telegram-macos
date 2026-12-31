@@ -429,7 +429,7 @@ final class WindowsAudioTests: XCTestCase {
 
     func testASeekThatCannotStartTheDeviceAgainIsTold() throws {
         let host = FakeAudioHost(), audio = WindowsAudio(native: host), told = expectation(description: "told")
-        let watching = audio.observeDefaultOutput(told.fulfill)
+        let watching = audio.observeDefaultOutput { told.fulfill() }
         let (output, device) = try open(host: host, audio: audio)
         device.setWriteBlocks(true)
         XCTAssertTrue(output.start())

@@ -77,10 +77,8 @@ final class ChatInputSelectionProvider {
     }
 
     private func deleteMorphRegion() -> ModalMorphRegion? {
-        guard let presenter = screen.presenter,
-              let element = presenter.view.element(id: presenter.prefix + "delete"), !element.style.hidden else { return nil }
-        let rect = presenter.view.rect(of: element)
-        guard rect.intersects(presenter.view.visibleRect) else { return nil }
+        guard let presenter = screen.presenter, let rect = presenter.view.pageRect(id: presenter.prefix + "delete", skipHidden: true),
+              rect.intersects(presenter.view.visibleRect) else { return nil }
         return ModalMorphRegion(view: presenter.view, rect: rect, onHold: { [weak screen] held in
             inCATransaction { screen?.handle("hold", [.bool(held)]) }
         })
