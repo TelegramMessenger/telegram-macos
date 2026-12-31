@@ -59,7 +59,7 @@ final class ChatLoomDrawnAudioLive: APDelegate {
         let file: TelegramMediaFile
         let status = MetaDisposable(), fetch = MetaDisposable(), open = MetaDisposable()
         var roundDownloadProgress = RoundDownloadProgress.absent
-        var value: Value?
+        var value: Value?, isPatched = false
         var images: [String] = []
         var eventIndex = 0
         #if DEBUG || SAMPLE_ACCOUNT
@@ -158,12 +158,8 @@ final class ChatLoomDrawnAudioLive: APDelegate {
     }
 
     private func message(for id: String) -> Tracked? {
-        guard let entry = tracked[id] else { return nil }
-        guard isCurrent(entry) else {
-            forget(id)
-            return nil
-        }
-        return entry
+        if let entry = tracked[id], !isCurrent(entry) { forget(id) }
+        return tracked[id]
     }
 
     private func forget(_ id: String) {
@@ -289,7 +285,14 @@ final class ChatLoomDrawnAudioLive: APDelegate {
 
     private func refresh(_ entry: Tracked) {
         guard tracked[entry.id] === entry, isCurrent(entry), let item = entry.item, let root, let value = resolved(entry, item) else { return }
+        entry.isPatched = true
         root.runtime.applyListOps("rows", [.patch(key: .int(entry.key), fields: [entry.id: value])])
+    }
+
+    func restorePatches() {
+        for entry in tracked.values where entry.isPatched && isCurrent(entry) {
+            entry.value.map { root?.runtime.applyListOps("rows", [.patch(key: .int(entry.key), fields: [entry.id: $0])]) }
+        }
     }
 
     private func resolved(_ entry: Tracked, _ item: ChatHistoryMessageRow) -> Value? {
@@ -308,10 +311,7 @@ final class ChatLoomDrawnAudioLive: APDelegate {
         owner.images.beginScope()
         let resolved = ChatLoomDrawnAudio.resolve(fields, images: owner.images)
         let names = owner.images.endScope()
-        guard let resolved else {
-            owner.images.release(names)
-            return nil
-        }
+        guard let resolved else { owner.images.release(names); return nil }
         let value = Value.record(LoomRecord(resolved.fields))
         owner.images.release(entry.images)
         entry.images = names
