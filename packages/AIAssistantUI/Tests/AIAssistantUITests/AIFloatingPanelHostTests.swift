@@ -3,7 +3,7 @@ import AppKit
 import LoomCore
 import FoundationUtils; import Colors; import PlatformServices
 import LoomUI
-import InputDataUI; import LoomAppKit
+import InputDataUI; import SharedCore
 import UITestSupport
 @testable import AIAssistantUI
 
