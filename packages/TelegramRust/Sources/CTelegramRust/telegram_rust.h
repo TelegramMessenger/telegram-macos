@@ -371,7 +371,6 @@ TELEGRAM_RUST_FILL(telegram_frame_bgra);
 TELEGRAM_RUST_ANSWER(telegram_mini_app_parse);
 TELEGRAM_RUST_ANSWER(telegram_mini_app_call);
 
-TELEGRAM_RUST_ANSWER(telegram_message_search_words);
 TELEGRAM_RUST_ANSWER(telegram_message_search_analytics);
 TELEGRAM_RUST_ANSWER(telegram_message_search_rank);
 TELEGRAM_RUST_ANSWER(telegram_message_search_thread);
