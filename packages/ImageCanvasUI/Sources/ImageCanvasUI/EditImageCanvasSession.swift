@@ -54,19 +54,6 @@ private extension EditImageCanvasEntity.Content {
     }
 }
 
-private func parseCanvasHexColor(_ hex: String) -> EditImageCanvasColor? {
-    let cleaned = hex.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "#", with: "")
-    guard cleaned.count == 6 || cleaned.count == 8, let value = UInt64(cleaned, radix: 16) else {
-        return nil
-    }
-    if cleaned.count == 6 {
-        return EditImageCanvasColor(rgb: UInt32(value))
-    }
-    let rgb = UInt32((value >> 8) & 0xffffff)
-    let alpha = CGFloat(value & 0xff) / 255.0
-    return EditImageCanvasColor(rgb: rgb, alpha: alpha)
-}
-
 final class EditImageCanvasSession: LoomScreenLibrary {
     let image: LoomPixelImage
     let canvas: EditImageCanvasArea
@@ -188,15 +175,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
             case .sticker, .location, .link, .reaction, .weather: payload = keep(payload: entity.content)
             case .text, .shape, .bubble, .vector: break
             }
-            input.add(id: entity.id)
-            input.words.append(payload)
-            input.add(entity.content.kind)
-            input.add(entity.position)
-            input.add(entity.scale, entity.rotation)
-            input.add(entity.mirrored)
-            input.add(entity.referenceSize)
-            input.add(measured(entity))
-            input.add(entity.content)
+            input.add(entity, payload: payload, measured: measured(entity))
         }
         handle = telegram_canvas_session_open(0, input.words, input.words.count * 8).object ?? 0
     }
@@ -368,14 +347,10 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         case "previewSize":
             let value = args.first?.asDouble.map { CGFloat($0) }
             self.previewSize(value)
-        case "selectColor":
-            guard let hex = args.first?.asString, let color = parseCanvasHexColor(hex) else { return }
-            let final = args.count > 1 && args[1].isTruthy
-            self.selectColor(color, final: final)
         case "setColor":
             let components = args.prefix(4).compactMap { $0.asDouble.map { CGFloat($0) } }
             guard components.count == 4 else { return }
-            self.selectColor(EditImageCanvasColor(red: components[0], green: components[1], blue: components[2], alpha: components[3]), final: false)
+            self.selectColor(EditImageCanvasColor(red: components[0], green: components[1], blue: components[2], alpha: components[3]), final: args.count > 4 && args[4].isTruthy)
         case "setPickerSegment":
             UserDefaults.settings.set(max(0, min(2, args.first?.asInt ?? 0)), forKey: "editImageCanvasColorPickerSegment")
             self.publishState()

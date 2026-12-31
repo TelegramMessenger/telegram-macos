@@ -304,6 +304,10 @@ fn contains(item: &Item, point: Point, tolerance: f64) -> bool {
     width >= 0.0 && height >= 0.0 && local[0] >= left && local[0] < left + width && local[1] >= top && local[1] < top + height
 }
 
+pub fn topmost(items: &[Item], [x, y]: Point) -> Option<usize> {
+    items.iter().rposition(|item| contains(item, [x * item.reference[0], y * item.reference[1]], 0.0))
+}
+
 impl Session {
     pub fn new(setup: Setup) -> Self {
         let live = setup

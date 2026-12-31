@@ -18,6 +18,10 @@ fn list(id: u64, _: &[u8], output: &mut [u8]) -> bool {
     wire::list(&session, output)
 }
 
+fn hit(_: u64, input: &[u8], output: &mut [u8]) -> bool {
+    wire::hit(input, output)
+}
+
 border! {
     answer telegram_canvas_session_open = open;
 }
@@ -25,4 +29,5 @@ border! {
 border! {
     fill telegram_canvas_session_step = step;
     fill telegram_canvas_session_list = list;
+    fill telegram_canvas_session_hit = hit;
 }
