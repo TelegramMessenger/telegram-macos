@@ -371,7 +371,6 @@
   "CallParts -> PlatformServices": "The part operations, their limits and validators are an IsolatedHelper",
   "CallPartsServer -> IsolatedXPC": "The helper runs in the shared XPC helper adapter",
   "AudioDecodeCore -> PlatformServices": "The audio request, reply limits and helper name are declared as an IsolatedHelper",
-  "AudioDecodeHelperCore -> LoomAudioPayload": "The portable decoder builds the TGA1 payload; it came through AudioDecodeCore before",
   "AudioDecodeHelperCore -> PlatformServices": "Decode failures map to the failure codes of the isolated service frames",
   "AudioDecodeServer -> IsolatedProcess": "On Linux and Windows the helper runs in the shared process adapter",
   "AudioDecodeServer -> IsolatedXPC": "The helper runs in the shared XPC helper adapter instead of its own listener",

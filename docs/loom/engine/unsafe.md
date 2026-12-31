@@ -104,7 +104,7 @@ Untrusted values reach these loops only through admission points that check or c
 |---|---|---|
 | `.loomb` from the host's compiler | `Document(data:)` in the host process, checked Swift | A validated document |
 | JSON, regex, dates and rich text in documents | `LoomJSON` (checked Swift: 64 KiB, 8,192 values and depth 24 by default; duplicate keys refused on request), a bounded regex automaton, fixed-width date fields | Values within the runtime limits |
-| Model, audio and GID payloads; asset replies | `ModelPreviewSummary` for models, read by `rust/model-payload`; `LoomAudioPayload.decode`, `LoomAssetValuePayload.decode`, `LoomAssetArchivePayload`, all on `LoomWireBytes`: checked `Span` loads on macOS 10.14.4 and later, checked `Data` indexing on 10.13 | Typed payloads whose counts, ranges and lengths are verified (`validate(limits:)`) |
+| Model, audio and GID payloads; asset replies | `ModelPreviewSummary` for models, read by `rust/model-payload`; `Pcm::parse` in Rust for sounds, `LoomAssetValuePayload.decode`, `LoomAssetArchivePayload`, all on `LoomWireBytes`: checked `Span` loads on macOS 10.14.4 and later, checked `Data` indexing on 10.13 | Typed payloads whose counts, ranges and lengths are verified (`validate(limits:)`) |
 | Plugin archives (ZIP, deflate, CRC), legacy plist packages, JSON and plist metadata, legacy store records, localization tables | `LoomAssetService` (`LoomAssetProcessor.answer` in Telegram, `LoomAssetServer` in other hosts), for an isolated helper | Files, or a flat value record |
 | CMS signatures | `LoomCMSVerifierServer`, for an isolated helper | Only the signer's signature, algorithm and signed attributes (`LoomCMSSignerRecord`, bounded); the host verifies the signature against its pinned leaf key itself |
 | glTF and GLB | `LoomGLTF`: a nesting-depth scan, Foundation JSON, then checked buffer reads; positions must be finite and within ±10⁹ | Payload bytes the host validates again |
@@ -112,14 +112,14 @@ Untrusted values reach these loops only through admission points that check or c
 
 The service refuses to answer unless it runs in an App Sandbox that cannot open the user's home directory (`LoomServiceSandbox.isActive`). Each operation has an input cap and a reply cap, at most two operations parse at a time, and a watchdog exits the helper when an operation overruns its deadline (2 s for values, 10 s for archives). `LoomAssetClient` refuses calls from the main thread, reserves the reply budget before sending, checks the reply's status, shape and size, every file path (at most 200 bytes, components of `A–Z a–z 0–9 - . _` that do not start with `.`, unique ignoring case), the file count (at most 128), per-file caps (128 KiB per source) and the 16 MiB total, and every value limit, and drops the connection after a malformed reply. Compile third-party source in a sandboxed process too (install the compiler through `LoomCompilation.compile`): the compiler is where Tiled JSON is parsed.
 
-`LoomAudioClip(name:payload:)` accepts a payload built in code as well as one from `LoomAudioPayload.decode`: before it copies samples into the engine's buffers it checks 1 or 2 channels, a positive frame count that fits `AVAudioFrameCount`, a positive sample rate, and exactly `channels × frames` samples (the product checked for overflow), and throws `badFormat` otherwise. Clips loaded by name or from data also go through `decode`, which checks the payload's limits and every sample value.
+`LoomAudioClip(name:payload:)` accepts a payload built in code as well as one from `Pcm::parse` in Rust for sounds: before it copies samples into the engine's buffers it checks 1 or 2 channels, a positive frame count that fits `AVAudioFrameCount`, a positive sample rate, and exactly `channels × frames` samples (the product checked for overflow), and throws `badFormat` otherwise. Clips loaded by name or from data also go through `decode`, which checks the payload's limits and every sample value.
 
 ## What a host still parses in its own process
 
 A host has inputs of its own that never reach the engine's parsers: its own JSON and property lists, network responses, media files outside Loom documents. They are outside this page's guarantee. A host that runs documents, plugins or media it did not ship should, for each such input:
 
 - read structured data that came from outside with `LoomJSON` (checked Swift, bounded) or in a sandboxed helper, rather than with Foundation's parsers in the app process;
-- decode images, models and compressed audio for plugins in a sandboxed helper and accept only the bounded payloads the engine validates again (`ModelPreviewSummary`, `LoomAudioPayload.decode`);
+- decode images, models and compressed audio for plugins in a sandboxed helper and accept only the bounded payloads the engine validates again (`ModelPreviewSummary`, `Pcm::parse` in Rust for sounds);
 - keep a list of what it still parses in its own process, with the size bound of each.
 
 ## Testing

@@ -266,6 +266,6 @@ public struct LoomPluginPublisher {
     }
 
     public static func decodeAudio(_ data: Data, _ fileExtension: String, _ sha256: String) throws -> Data {
-        try AudioDecoder.decode(data, fileExtension: fileExtension).encoded()
+        try AudioDecoder.decode(data, fileExtension: fileExtension)
     }
 }

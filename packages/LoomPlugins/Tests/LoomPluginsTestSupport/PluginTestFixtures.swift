@@ -1,6 +1,6 @@
 import Foundation
 import LoomAssetCore
-import LoomAudioPayload
+import LoomWireBytes
 import XCTest
 @_spi(LoomPluginTools) import LoomPluginsCore
 
@@ -33,7 +33,10 @@ public func pluginSoundPayload(seconds: Double, rate: Int, channels: Int, seed: 
     let frames = Int(seconds * Double(rate))
     var samples = [Float](repeating: 0, count: frames * channels)
     for i in 0..<samples.count { samples[i] = Float(sin(Double(i + seed) * 0.01)) * 0.3 }
-    return LoomAudioPayload(sampleRate: rate, channels: channels, frames: frames, samples: samples).encoded()
+    var data = Data()
+    LoomWireBytes.appendWords([0x3141_4754, 1 | UInt32(channels) << 16, UInt32(rate), UInt32(frames)], to: &data)
+    LoomWireBytes.appendWords(samples, to: &data)
+    return data
 }
 
 public typealias PluginFixtureJSON = [String: Any]

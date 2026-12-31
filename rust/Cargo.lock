@@ -1078,6 +1078,7 @@ name = "telegram-rust"
 version = "0.1.0"
 dependencies = [
  "code-highlight",
+ "loom-audio-payload",
  "loom-bridge",
  "loom-compiler",
  "loom-mini-app-rules",
