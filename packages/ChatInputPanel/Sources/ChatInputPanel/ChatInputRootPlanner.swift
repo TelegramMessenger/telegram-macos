@@ -1,14 +1,14 @@
 import Foundation
-import LoomCore
+import LoomApp
 import LoomUI
 
 final class ChatInputRootPlanner {
     static let shared = ChatInputRootPlanner()
 
     private let language = ChatInputPlannerEnvironment()
-    private lazy var standalone: LoomRule? = {
+    private lazy var standalone: Rules? = {
         guard let document = ChatInputDocumentKinds.document("chat.screen") else { return nil }
-        let runtime = LoomRule(document: document, environment: language, libraries: .standard, trust: .app)
+        let runtime = Rules(document: document, environment: language, libraries: .standard, trust: .app)
         runtime.onEmit = { [weak self] in self?.receive($0, $1) }
         return runtime
     }()

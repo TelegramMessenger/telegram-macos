@@ -1,6 +1,6 @@
 import ChatCore; import LoomUI; import ChatUI
 import PlatformServices
-import Foundation
+import Foundation; import Localization
 import TelegramCore
 import TelegramEngineBackend
 import TelegramScreenBackend
@@ -664,6 +664,7 @@ private extension LinkResolver {
                 let text: String
                 switch error {
                 case .alreadyActive: text = L.payments.invoiceAlreadyActive
+                case .alreadyPaid: text = translate(key: "Checkout.ErrorInvoiceAlreadyPaid", [])
                 case .generic: text = L.payments.invoiceNotExists
                 case .noPaymentNeeded, .starGiftResellTooEarly: text = L.unscoped.unknownError
                 case .disallowedStarGift: text = L.gift.sendDisallowError

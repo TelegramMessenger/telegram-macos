@@ -1,0 +1,28 @@
+import text
+
+func usernameFace(size, weight) = ["size": size, "weight": weight, "design": "rounded"]
+func usernameRunWidth(name, size) = text.size([[...usernameFace(size, "heavy"), "text": "@", "kern": -0.24], [...usernameFace(size, "bold"), "text": upper(name), "kern": -0.24]], usernameFace(size, "bold"))[0]
+func usernameNarrowed(size, width, room) = max(12, min(size - 0.25, floor(size * room / width * 4) / 4))
+func usernameFit(name, size, room) {
+    let width = usernameRunWidth(name, size)
+    return width > room && size > 12 ? usernameNarrowed(size, width, room) : size
+}
+func usernameBodyWidth(name, size, room) = text.size(upper(name), [...usernameFace(size, "bold"), "kern": -0.24], room, 1)[0]
+func usernameBaseline(size, weight) = text.lines("@", usernameFace(size, weight))[0].baseline
+func usernameLineHeight(font) = font.ascender - font.descender + font.leading
+
+func placeUsername(name, cardWidth, cardHeight, codeSide, scale) {
+    let room = cardWidth - 40
+    let base = text.font(usernameFace(24, "bold"))
+    let height = ceil(usernameLineHeight(base))
+    let middle = (50 + codeSide + cardHeight) * 0.5 + base.capHeight * 0.5
+    let size = reduce(range(8), 24, (size, i) => usernameFit(name, size, room))
+    let fitted = text.font(usernameFace(size, "bold"))
+    let y = round((middle - base.ascender - (height - usernameLineHeight(base)) * 0.5) * scale) / scale
+    let origin = (height - usernameLineHeight(fitted)) * 0.5 + fitted.ascender
+    let sign = text.size("@", [...usernameFace(size, "heavy"), "kern": -0.24])[0]
+    let full = usernameRunWidth(name, size)
+    let width = full > room ? sign + usernameBodyWidth(name, size, room - sign) + 0.24 : full
+    return ["y": y, "width": room, "height": height, "size": size, "origin": origin, "x": (cardWidth - width) * 0.5, "sign": sign, "body": full > room ? room - sign : ceil(full - sign) + 1, "text": upper(name),
+        "signTop": y + origin - usernameBaseline(size, "heavy"), "top": y + origin - usernameBaseline(size, "bold")]
+}

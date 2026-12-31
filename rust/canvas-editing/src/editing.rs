@@ -43,6 +43,7 @@ pub struct Editing<S, E> {
     redo: Vec<Snapshot<S, E>>,
     original_text: Option<E>,
     is_continuous: bool,
+    dropped: bool,
 }
 
 fn find<E: Element>(entities: &[E], id: i64) -> Option<&E> {
@@ -84,7 +85,16 @@ impl<S: Clone, E: Element> Editing<S, E> {
             redo: Vec::new(),
             original_text: None,
             is_continuous: false,
+            dropped: false,
         }
+    }
+
+    pub fn take_dropped(&mut self) -> bool {
+        std::mem::take(&mut self.dropped)
+    }
+
+    pub fn original_text(&self) -> Option<&E> {
+        self.original_text.as_ref()
     }
 
     pub fn settings(&self) -> &ToolSettings {
@@ -173,7 +183,9 @@ impl<S: Clone, E: Element> Editing<S, E> {
         self.undo.push_back(step);
         while self.undo.len() > MOST_STEPS {
             self.undo.pop_front();
+            self.dropped = true;
         }
+        self.dropped |= !self.redo.is_empty();
         self.redo.clear();
     }
 
@@ -334,10 +346,14 @@ impl<S: Clone, E: Element> Editing<S, E> {
                     self.begin_step();
                 }
                 if is_empty {
+                    self.dropped = true;
                     remove(&mut self.entities, id);
                 }
             }
-            None => self.entities = self.snapshot_without_typing().entities,
+            None => {
+                self.dropped = true;
+                self.entities = self.snapshot_without_typing().entities;
+            }
         }
         self.original_text = None;
         self.editing_id = None;

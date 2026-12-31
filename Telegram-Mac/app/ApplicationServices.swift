@@ -2,7 +2,6 @@ import AppWiring
 import ChatListUI
 import InputDataUI
 import NetworkPrimitives
-import LoomUI
 import Foundation
 import SettingsUI
 import SwiftSignalKit
@@ -106,10 +105,10 @@ final class ApplicationServices {
     func observeSystemAppearance(_ sharedContext: SharedAccountContext) {
         let appearance = self.appearance
         let observation = Platform.current.application.observeAppearance {
-            delay(0.1, closure: {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
                 forceUpdateStatusBarIconByDockTile(sharedContext: sharedContext)
                 appearance.set(true)
-            })
+            }
         }
         subscriptions.add(ActionDisposable { observation.cancel() })
     }

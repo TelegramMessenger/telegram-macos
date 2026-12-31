@@ -3,6 +3,7 @@ import AppAnalytics
 import Foundation
 import LoomApp; import LoomCore
 import LoomUI
+@_exported import class LoomUI.LoomSpinnerBinding
 import PlatformServices; import Colors; import FoundationUtils; import TelegramTheme
 import TelegramContext; import TelegramCore; import Localization
 
@@ -75,7 +76,7 @@ public extension AccountContextProtocol {
             return rights.flags.symmetricDifference(((peer as? TelegramChannel)?.defaultBannedRights ?? (peer as? TelegramGroup)?.defaultBannedRights ?? (peer as? TelegramCommunity)?.defaultBannedRights)?.flags ?? [])
         }
         return missing |> mapToSignal { [engine] switched in
-            engine.peers.updateDefaultChannelMemberBannedRights(peerId: peerId, rights: rights) |> castError(Void.self) |> then(missing |> mapToSignal { $0.isDisjoint(with: switched) ? .complete() : .fail(()) })
+            engine.peers.updateDefaultChannelMemberBannedRights(peerId: peerId, rights: rights) |> mapError { _ in } |> then(missing |> mapToSignal { $0.isDisjoint(with: switched) ? .complete() : .fail(()) })
         }
     }
     func setRights(_ members: [EnginePeer.Id: TelegramChatBannedRights], in peerId: EnginePeer.Id) -> Signal<Void, NoError> {

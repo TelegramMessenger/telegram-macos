@@ -2,7 +2,6 @@ import Foundation
 
 public protocol DesktopApplicationHost: AnyObject {
     func quit()
-    func dispatchModalEvent(for window: AnyObject) -> Bool
     func sendAction(named name: String, from sender: AnyObject?) -> Bool
     func hide()
     func setActivationPolicy(_ policy: PlatformActivationPolicy)
@@ -27,7 +26,6 @@ open class DesktopApplication: PlatformWindowTracking, PlatformWindowListing {
     private let center: NotificationCenter
     private let eventPrefix: String
     public private(set) var isTerminating = false
-    private var modalResults: [Int?] = []
     private lazy var appWindows = DesktopWindows { [unowned self] isAlone in
         let native = isAlone ? host.windows.map(host.windowState) : [], isShown = isRunning && !isHidden
         return DesktopWindows.Surroundings(isActive: isActive, isVisible: isShown && (native.isEmpty || native.contains(where: \.isVisible)),
@@ -47,7 +45,6 @@ open class DesktopApplication: PlatformWindowTracking, PlatformWindowListing {
     open func runLoop() {}
     open func didRun() {}
     open func badgeDidChange() {}
-    open func modalSession(for window: AnyObject) -> (step: () -> Void, end: () -> Void) { ({}, {}) }
 
     public func notification(_ event: PlatformApplicationEvent) -> Notification.Name {
         Notification.Name("\(eventPrefix).Application.\(event)")
@@ -122,32 +119,14 @@ open class DesktopApplication: PlatformWindowTracking, PlatformWindowListing {
         appWindows.refresh()
     }
 
-    @discardableResult public func runModal(for window: AnyObject) -> Int {
-        guard isRunning, !isTerminating, host.windows.contains(where: { $0 === window }) else { return -1 }
-        let index = modalResults.count
-        modalResults.append(nil)
-        let session = modalSession(for: window)
-        while !isTerminating, modalResults[index] == nil, host.windows.contains(where: { $0 === window }) {
-            session.step()
-            guard host.dispatchModalEvent(for: window) else { break }
-        }
-        let result = modalResults.removeLast() ?? -1001
-        session.end()
-        return result
-    }
-
-    public func stopModal(code: Int?) {
-        guard let index = modalResults.indices.last, modalResults[index] == nil else { return }
-        modalResults[index] = code ?? -1000
-    }
-
-    public func abortModal() { stopModal(code: -1001) }
+    @discardableResult public func runModal(for window: AnyObject) -> Int { -1001 }
+    public func stopModal(code: Int?) {}
+    public func abortModal() {}
 
     public var isVisible: Bool {
         !isHidden && host.windows.contains { host.windowState($0).isVisible }
     }
-    package var nativeKeyWindow: AnyObject? { host.windows.first { host.windowState($0).isKey } }
-    public var keyWindow: AnyObject? { appWindows.all.isEmpty ? nativeKeyWindow : appWindows.key }
+    public var keyWindow: AnyObject? { appWindows.all.isEmpty ? host.windows.first { host.windowState($0).isKey } : appWindows.key }
     public func hasWindow(named name: String) -> Bool {
         host.windows.contains { ($0 as? PlatformNamedWindow)?.name == name }
     }
@@ -168,7 +147,7 @@ open class DesktopApplication: PlatformWindowTracking, PlatformWindowListing {
     }
 
     public var windows: [AnyObject] { appWindows.all.isEmpty ? host.windows : appWindows.all.map { $0 } }
-    public var hasModalWindow: Bool { !modalResults.isEmpty }
+    public var hasModalWindow: Bool { false }
     public func window(number: Int) -> PlatformWindow? { appWindows.all.first { $0.windowNumber == number } }
     public func windowNumber(at screenPoint: CGPoint, below number: Int) -> Int { appWindows.hit(at: screenPoint, below: number)?.windowNumber ?? 0 }
     public func windows(above window: PlatformWindow) -> [PlatformWindow] { appWindows.above(window) }

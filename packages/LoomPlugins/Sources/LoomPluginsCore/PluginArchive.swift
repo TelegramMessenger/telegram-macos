@@ -2,7 +2,7 @@ import BoundedInflate
 import Foundation
 import LoomAssetClient
 import LoomAssetWire
-import LoomUI
+import LoomApp
 
 public struct LoomPluginExport {
     public let archive: Data
@@ -17,8 +17,6 @@ public enum LoomPluginArchive {
     private typealias Prepare = (Data, LoomAssetServiceInterface.Operation) throws -> [String: Data]
     private static let parserLock = NSLock()
     private static var prepare: Prepare?
-
-    static func crc32(_ data: Data) -> UInt32 { BoundedInflate.crc32(data) }
 
     public static func installAssetService() {
         setParser { try LoomAssetClient.shared.files($0, operation: $1) }
@@ -118,7 +116,7 @@ public enum LoomPluginArchive {
             }
             return files
         } catch let error as LoomAssetClient.Failure where error != .malformed {
-            throw LoomCompilation.Failure(message: "Loom asset service is temporarily unavailable", transient: true)
+            throw LoomCompilationFailure(message: "Loom asset service is temporarily unavailable", transient: true)
         } catch {
             throw LoomPluginError.invalid("Invalid or unsupported plugin package")
         }

@@ -28,16 +28,17 @@ final class LocationPreviewPage: LoomBoundLibrary {
     }
     func bind(_ screen: inout LoomScreenConfiguration) {
         guard screen.media == nil else { return }
-        screen.media = { [context, peer] element, changed in
-            guard element.style.image.hasPrefix(LocationMapView.prefix) else { return nil }
+        screen.views = { [context, peer] name, _, changed in
+            guard name.hasPrefix(LocationMapView.prefix) else { return nil }
             let mapView = Platform.current.makePreviewMap(showsPitchControl: peer != nil, showsBuildings: true)
-            return LocationMapView(peer: peer, map: mapView, author: { id in
+            guard let map = LocationMapView(peer: peer, map: mapView, author: { id in
                 context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: id))
             }, avatar: { author, scale in
                 let peer = author._asPeer()
                 let photo = PeerPhoto.peer(peer, peer.smallProfileImage, author.namePeerColor, peerDisplayLetters(peer), nil, nil)
                 return peerAvatarImage(account: context.account, photo: photo, displayDimensions: CGSize(width: 40, height: 40), scale: scale, font: .avatar(14)) |> map { $0.0 }
-            }, changed: changed)
+            }, changed: changed) else { return nil }
+            return LoomScreenView(map.view) { map.update($0) }
         }
     }
 }

@@ -1,10 +1,10 @@
 import InputDataUI
-import LoomCore
+import LoomApp
 
 enum PeerInfoStructure {
-    static func makeRuntime(document: String = "peer.info.structure", environment: LoomEnvironment? = nil, libraries: LoomLibraries = .standard) throws -> LoomRule {
+    static func makeRuntime(document: String = "peer.info.structure", environment: LoomEnvironment? = nil, libraries: LoomLibraries = .standard) throws -> Rules {
         let source = LoomScreenSource.bundled(id: document, bundle: .module)
-        return LoomRule(document: try source.bundledDocument(), environment: environment, libraries: libraries, trust: .app)
+        return Rules(document: try source.bundledDocument(), environment: environment, libraries: libraries, trust: .app)
     }
 
     static func resolve(_ handler: String, _ input: Value, document: String = "peer.info.structure", environment: LoomEnvironment? = nil, libraries: LoomLibraries = .standard) -> Value {

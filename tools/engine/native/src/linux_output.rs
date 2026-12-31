@@ -37,7 +37,6 @@ struct Stream {
     gain: f32,
     applied: f32,
     queue: Retime,
-    sent: f64,
 }
 
 struct Output {
@@ -47,7 +46,6 @@ struct Output {
     version: u16,
     rate: u32,
     channels: usize,
-    target: usize,
     stream: Mutex<Stream>,
     writer: Mutex<UnixStream>,
     hangup: UnixStream,
@@ -121,7 +119,6 @@ impl Output {
             return;
         }
         stream.asked -= count * frame;
-        stream.sent += count as f64 * stream.speed / f64::from(self.rate);
     }
 
     fn request(&self, length: u32) {
@@ -202,16 +199,9 @@ impl Output {
             return;
         }
         stream.queue.clear();
-        stream.sent = 0.;
         if !self.tell(&Command::FlushPlaybackStream(self.channel)) {
             self.lose(&mut stream);
         }
-    }
-
-    fn played(&self) -> f64 {
-        let stream = lock(&self.stream);
-        let heard = self.target.saturating_sub(stream.asked) / (self.channels * 2);
-        (stream.sent - heard as f64 * stream.speed / f64::from(self.rate)).max(0.)
     }
 
     fn state(&self) -> i32 {
@@ -261,7 +251,7 @@ fn start(id: u32, rate: u32, channels: u32, wants: Wants) -> Result<(), Protocol
     connection.set_read_timeout(None)?;
     connection.set_write_timeout(Some(ANSWER))?;
     let stream =
-        Stream { lost: false, closed: false, asked: reply.requested_bytes as usize, speed: 1., gain: 1., applied: 1., queue: Retime::new(rate, channels as usize), sent: 0. };
+        Stream { lost: false, closed: false, asked: reply.requested_bytes as usize, speed: 1., gain: 1., applied: 1., queue: Retime::new(rate, channels as usize) };
     let output = Arc::new(Output {
         id,
         wants,
@@ -269,7 +259,6 @@ fn start(id: u32, rate: u32, channels: u32, wants: Wants) -> Result<(), Protocol
         version: server.version,
         rate,
         channels: channels as usize,
-        target,
         stream: Mutex::new(stream),
         writer: Mutex::new(connection.try_clone()?),
         hangup: connection.try_clone()?,
@@ -277,19 +266,6 @@ fn start(id: u32, rate: u32, channels: u32, wants: Wants) -> Result<(), Protocol
     lock(&OUTPUTS).insert(id, output.clone());
     thread::Builder::new().name("output".into()).spawn(move || output.follow(&mut server.connection)).map(drop).inspect_err(|_| drop(lock(&OUTPUTS).remove(&id)))?;
     Ok(())
-}
-
-fn text(value: &protocol::SinkInfo) -> String {
-    let clean = |text: String| text.chars().map(|letter| if letter.is_control() { ' ' } else { letter }).collect::<String>();
-    let description = value.description.as_ref().map(|text| text.to_string_lossy().into_owned()).unwrap_or_default();
-    format!("{}\t{}", clean(value.name.to_string_lossy().into_owned()), clean(description))
-}
-
-fn list() -> Result<String, ProtocolError> {
-    let mut server = server()?;
-    let sinks: Vec<protocol::SinkInfo> = server.ask(&Command::GetSinkInfoList)?;
-    let main = server.ask::<protocol::ServerInfo>(&Command::GetServerInfo)?.default_sink_name;
-    Ok(sinks.iter().map(|sink| format!("{}\t{}\n", if Some(&sink.name) == main.as_ref() { '*' } else { '-' }, text(sink))).collect())
 }
 
 fn default_sink() -> Result<Option<CString>, ProtocolError> {
@@ -400,11 +376,6 @@ pub fn client_output_state(id: u32) -> i32 {
 }
 
 #[ffi_export]
-pub fn client_output_played(id: u32) -> f64 {
-    find(id).map_or(0., |output| output.played())
-}
-
-#[ffi_export]
 pub fn client_output_close(id: u32) {
     if let Some(output) = lock(&OUTPUTS).remove(&id) {
         output.close();
@@ -427,14 +398,6 @@ pub fn client_output_unwatch(id: u32) {
     }
 }
 
-#[ffi_export]
-pub fn client_output_devices(mut names: slice::Mut<'_, u8>) -> isize {
-    let Ok(devices) = list() else { return -1 };
-    let count = devices.len().min(names.len());
-    names.iter_mut().zip(devices.bytes()).for_each(|(to, from)| *to = from);
-    count as isize
-}
-
 #[cfg(test)]
 mod live;
 
@@ -451,7 +414,7 @@ mod tests {
 
     fn output(channels: usize) -> (Arc<Output>, UnixStream) {
         let (near, far) = UnixStream::pair().unwrap();
-        let stream = Stream { lost: false, closed: false, asked: 0, speed: 1., gain: 1., applied: 1., queue: Retime::new(48_000, channels), sent: 0. };
+        let stream = Stream { lost: false, closed: false, asked: 0, speed: 1., gain: 1., applied: 1., queue: Retime::new(48_000, channels) };
         let output = Output {
             id: 1,
             wants: nothing,
@@ -459,7 +422,6 @@ mod tests {
             version: protocol::MAX_VERSION,
             rate: 48_000,
             channels,
-            target: 48_000 * channels * 2 * AHEAD_MS / 1000,
             stream: Mutex::new(stream),
             writer: Mutex::new(near.try_clone().unwrap()),
             hangup: near,
@@ -520,7 +482,7 @@ mod tests {
         output.put(&sound(&[1, 2, 3, 4, 5, 6]));
         output.flush();
         let stream = lock(&output.stream);
-        assert_eq!((stream.asked, stream.queue.queued(), stream.sent), (0, 0, 0.));
+        assert_eq!((stream.asked, stream.queue.queued()), (0, 0));
         drop(stream);
         assert_eq!(output.put(&sound(&[7, 8])), 4);
         assert_eq!(blocks(&mut server), [(7, vec![1, 2])]);
@@ -560,7 +522,6 @@ mod tests {
             supplied += output.put(&sound(&vec![300; 960])) as usize;
         }
         assert_eq!(blocks(&mut server).iter().map(|block| block.1.len()).sum::<usize>(), 2 * 4_800);
-        assert!(output.played() > 0.);
     }
 
     #[test]

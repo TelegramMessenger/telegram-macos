@@ -1201,7 +1201,7 @@ public enum StoryViewerLoomLibrary {
                 if let slice = state.slice,
                    slice.mediaPeer.id == context.peerId || (slice.mediaPeer.id == slice.peer.id && slice.additionalPeerData.canViewStats) {
                     let peerId = slice.mediaPeer.id, story = slice.item.storyItem
-                    let views = story.views ?? .init(seenCount: 0, reactedCount: 0, forwardCount: 0, seenPeers: [], reactions: [], hasList: false)
+                    let views = story.views ?? .init(seenCount: 0, reactedCount: 0, forwardCount: 0, seenPeers: [], reactions: [], topReactors: [], paidUnlocksCount: 0, hasList: false)
                     let list = context.engine.messages.storyViewList(peerId: peerId, id: story.id, views: views, listMode: .everyone, sortMode: peerId.namespace == Namespaces.Peer.CloudChannel ? .repostsFirst : .reactionsFirst)
                     list.loadMore()
                     storyViewList = list
@@ -1400,7 +1400,7 @@ public enum StoryViewerLoomLibrary {
                 "isRecording": .bool(p.inputRecording != nil),
                 "isOwnStory": .bool(isOwnStory),
                 "hasStory": .bool(current?.id != nil && current?.story != nil),
-                "hasInput": .bool(current?.hasInput == true),
+                "hasInput": .bool(current?.textResponder != nil),
                 "ownGroup": .bool(current?.id == context.peerId),
                 "isChannel": .bool(contentState?.slice?.peer._asPeer().isChannel == true),
                 "prevPreview": previewValue(side: "prev", slice: contentState?.previousSlice),

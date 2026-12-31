@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 
 extension LoomCompletionHints {
     public static let telegram = LoomCompletionHints(

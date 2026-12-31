@@ -12,14 +12,7 @@ final class MediaDecodeVideoMediaTests: MediaDecodeHelperTestCase {
 
     private let sticker = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("media/sticker.webm").path
 
-    private func file(_ data: Data, _ type: String) throws -> String {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension(type)
-        try data.write(to: url)
-        addTeardownBlock { try FileManager.default.removeItem(at: url) }
-        return url.path
-    }
-
-    private func film() throws -> String { try file(MediaDecodeProcessTests.film, "webm") }
+    private func film() throws -> String { try file(MediaDecodeProcessTests.film, "webm").path }
 
     private func decoded(_ path: String) throws -> [[UInt8]] {
         let source = try XCTUnwrap(MediaDecodeFile(path: path))
@@ -103,7 +96,7 @@ final class MediaDecodeVideoMediaTests: MediaDecodeHelperTestCase {
     func testAnMP4StickerHasFramesAndASize() throws {
         let plain = MediaDecodeProcessTests.movie([1, 0, 0, 1], pixels: [1, 1])
         for (data, size) in [(MediaDecodeProcessTests.movie, [8, 32]), (plain, [16, 8])] {
-            let movie = try file(data, "mp4"), reader = try reader(movie, fps: 30)
+            let movie = try file(data, "mp4").path, reader = try reader(movie, fps: 30)
             let first = try XCTUnwrap(reader.image(at: 0))
             XCTAssertEqual([first.width, first.height], size)
             XCTAssertEqual(bytes(preview(movie)), bytes(first))
@@ -113,13 +106,13 @@ final class MediaDecodeVideoMediaTests: MediaDecodeHelperTestCase {
     func testATurnedOrStretchedFilmIsShownAsItIsMeantToBeSeen() throws {
         let films: [(matrix: [Double], pixels: [Int32], shown: [Int])] = [([0, 1, -1, 0], [1, 1], [8, 16]), ([1, 0, 0, 1], [2, 1], [32, 8])]
         for film in films {
-            let path = try file(MediaDecodeProcessTests.movie(film.matrix, pixels: film.pixels), "mp4")
+            let path = try file(MediaDecodeProcessTests.movie(film.matrix, pixels: film.pixels), "mp4").path
             for image in [preview(path), try reader(path, fps: 30).image(at: 0)] { XCTAssertEqual(image.map { [$0.width, $0.height] }, film.shown) }
         }
     }
 
     func testWhatCannotBeReadHasNoPictureAndNoReader() throws {
-        for path in ["/nowhere/sticker.webm", try file(Data(repeating: 7, count: 4096), "webm")] {
+        for path in ["/nowhere/sticker.webm", try file(Data(repeating: 7, count: 4096), "webm").path] {
             XCTAssertNil(preview(path))
             XCTAssertNil(media.makeFrameReader(path: path, pathExtension: "webm", targetFps: 30))
         }
@@ -139,8 +132,7 @@ final class MediaDecodeVideoMediaTests: MediaDecodeHelperTestCase {
         XCTAssertNil(Platform.headless(films: films).videoMedia)
         XCTAssertTrue(Platform.headless(isolatedHelpers: helpers, videoMedia: media, films: films).videoMedia === media)
         let installed = try XCTUnwrap(Platform.headless(isolatedHelpers: helpers, films: films).videoMedia)
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mp4"), (width, height) = (128, 96)
-        defer { try? FileManager.default.removeItem(at: url) }
+        let url = output("mp4"), (width, height) = (128, 96)
         let writer = try XCTUnwrap(installed.makeFrameWriter(url: url, size: CGSize(width: width, height: height), fps: 30))
         for index in 0 ..< 45 {
             XCTAssertTrue(writer.append(try XCTUnwrap(PlatformImage(width: width, height: height, pixels: PlatformPixels(premultipliedRGBA: Data(photo(index, width, height))))), atFrame: index))
@@ -160,7 +152,7 @@ final class MediaDecodeVideoMediaTests: MediaDecodeHelperTestCase {
 
     func testAFilmThatIsNotFinishedLeavesNoFile() throws {
         let service = Self.service(), media = MediaDecodeVideoMedia(client: decoder, encoders: MediaEncoders.movies { service })
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mp4")
+        let url = output("mp4")
         let writer = try XCTUnwrap(media.makeFrameWriter(url: url, size: CGSize(width: 64, height: 48), fps: 30))
         for index in 0 ..< 20 { XCTAssertTrue(writer.append(try XCTUnwrap(PlatformImage(width: 64, height: 48, pixels: PlatformPixels(premultipliedRGBA: Data(photo(index, 64, 48))))), atFrame: index)) }
         writer.cancel()

@@ -1,7 +1,7 @@
 import Foundation
 import InputDataUI
 import Localization
-import LoomCore
+import LoomApp
 import LoomUI
 import TelegramUtils
 
@@ -66,13 +66,13 @@ final class ChatListShell {
         return live ?? bundled
     }
 
-    private var built: (session: LoomRule, generation: Int)?
+    private var built: (session: Rules, generation: Int)?
     private var isStale: Bool { built?.generation != Self.generation }
 
-    private var session: LoomRule {
+    private var session: Rules {
         let document = Self.document
         if let built, built.generation == Self.generation { return built.session }
-        let session = LoomRule(document: document, environment: LoomStrings.shared, libraries: .standard, trust: .app)
+        let session = Rules(document: document, environment: LoomStrings.shared, libraries: .standard, trust: .app)
         built = (session, Self.generation)
         viewportLayout = Layout()
         dockLayout = Layout()
@@ -85,7 +85,7 @@ final class ChatListShell {
     #else
     private static let document = bundled
     private let isStale = false
-    private lazy var session = LoomRule(document: Self.document, environment: LoomStrings.shared, libraries: .standard, trust: .app)
+    private lazy var session = Rules(document: Self.document, environment: LoomStrings.shared, libraries: .standard, trust: .app)
     #endif
 
     private(set) lazy var panels = ChatListSlots(session.value(of: "panels"))
@@ -94,7 +94,7 @@ final class ChatListShell {
         var input: [CGFloat] = []
         var slots = ChatListSlots()
 
-        mutating func resolve(_ session: LoomRule, _ handler: String, _ output: String, _ values: [CGFloat]) -> ChatListSlots {
+        mutating func resolve(_ session: Rules, _ handler: String, _ output: String, _ values: [CGFloat]) -> ChatListSlots {
             if input != values {
                 input = values
                 slots = ChatListSlots(session.run(handler, values.map { .double(Double($0)) }, reading: output))

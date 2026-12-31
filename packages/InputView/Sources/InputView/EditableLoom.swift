@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 
 enum EditableLoom {
     static func document(_ name: String) -> Document? {
@@ -7,7 +7,7 @@ enum EditableLoom {
         return try? Document(data: Data(contentsOf: url), limits: .bundled)
     }
 
-    static func runtime(_ name: String) -> LoomRule? {
-        document(name).map { LoomRule(document: $0, trust: .app) }
+    static func runtime(_ name: String) -> Rules? {
+        document(name).map { Rules(document: $0, trust: .app) }
     }
 }

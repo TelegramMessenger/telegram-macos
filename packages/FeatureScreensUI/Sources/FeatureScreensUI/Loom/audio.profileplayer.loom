@@ -198,7 +198,7 @@ on seek(value) {
 
 on steppedToTrack(id) {
     let index = playlist.trackIndex(tracks.items, id)
-    if index >= 0 && (compact || collapse() == 1) { audioPlaylist.scrollToTrack(playlistOffset(index), id, compact ? 49 : 54) }
+    if index >= 0 && (compact || collapse() == 1) { scroll.to(id, "center") }
 }
 
 on expand() {

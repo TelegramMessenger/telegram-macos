@@ -1,6 +1,6 @@
 import Foundation
 import InputDataUI
-import LoomCore
+import LoomApp
 
 public enum ChatInputDocumentKinds {
     public static let recordingPanelID = "chat.input.recording.panel"

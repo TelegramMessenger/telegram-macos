@@ -23,7 +23,7 @@ package = Package(
             name: "FoundationUtils",
             dependencies: [.product(name: "PlatformServices", package: "PlatformServices"), .product(name: "TelegramRust", package: "TelegramRust")] + (engine.isEmpty ? [] : [.product(name: "SwiftSignalKit", package: "TelegramEngine")]),
             exclude: engine.isEmpty ? ["FileDownloadSignal.swift", "ResourcesQueue.swift"] : []),
-        .testTarget(name: "FoundationUtilsTests", dependencies: ["FoundationUtils", .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "PlatformWindows", package: "PlatformServices", condition: .when(platforms: [.windows]))]),
+        .testTarget(name: "FoundationUtilsTests", dependencies: ["FoundationUtils", .product(name: "PlatformServices", package: "PlatformServices")]),
         .executableTarget(name: "AppUpdatesProbe", dependencies: ["AppUpdates"]),
         .testTarget(name: "AppUpdatesTests", dependencies: ["AppUpdates", "AppUpdatesProbe", "FoundationUtils", .product(name: "ContentDigest", package: "BoundedInflate"), .product(name: "PlatformServices", package: "PlatformServices")]),
         .testTarget(name: "FastBlurTests", dependencies: ["FastBlur"]),

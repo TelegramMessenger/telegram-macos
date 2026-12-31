@@ -102,10 +102,8 @@ final class WindowsAccessibilityTests: XCTestCase {
         let application = HeadlessWindows()
         Platform.install(Platform.headless(windows: application))
         defer { Platform.install(previous) }
-        let bounds = WindowsRect(left: 0, top: 0, right: 2880, bottom: 1620)
-        let screen = WindowsDisplayLayout([WindowsMonitor(devicePath: "main", bounds: bounds, workArea: bounds, dpi: 144, refreshRate: 60, isPrimary: true)])
-        func frame(left: Int, top: Int, right: Int, bottom: Int) -> CGRect {
-            screen.frame(of: WindowsRect(left: left, top: top, right: right, bottom: bottom)) ?? .zero
+        func frame(left: CGFloat, top: CGFloat, right: CGFloat, bottom: CGFloat) -> CGRect {
+            PlatformScreen.logicalFrame(left: left, bottom: bottom, width: right - left, height: bottom - top, topY: 1080, scale: 1.5)
         }
         let back = Node("back", screenFrame: frame(left: 11, top: 13, right: 71, bottom: 55))
         let title = Node("title", screenFrame: frame(left: 91, top: 16, right: 451, bottom: 52))

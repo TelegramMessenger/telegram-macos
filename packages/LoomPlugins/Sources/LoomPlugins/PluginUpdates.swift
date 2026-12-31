@@ -1,6 +1,5 @@
 import Foundation
-import LoomCore
-import LoomUI
+import LoomApp
 
 public struct LoomPluginAvailableUpdate: Codable, Equatable {
     public let version: LoomPluginVersion
@@ -39,7 +38,7 @@ struct LoomPluginUpdateIndex: Codable {
         let index: LoomPluginUpdateIndex
         do {
             index = try LoomPluginMetadata.decode(LoomPluginUpdateIndex.self, from: data)
-        } catch let error as LoomCompilation.Failure where error.transient {
+        } catch let error as LoomCompilationFailure where error.transient {
             throw error
         } catch {
             throw LoomPluginError.invalid("The update feed isn't a valid index.json")

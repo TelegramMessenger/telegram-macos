@@ -1,6 +1,7 @@
-import Foundation; import LoomCore
+import Foundation; import LoomApp
 import Colors
-import LoomUI
+@_exported import enum LoomUI.LoomHostedKeyframes
+@_exported import class LoomUI.LoomKeyframePlayer
 
 public final class LoomHostMotion {
     public typealias Target = LoomKeyframePlayer.Target
@@ -23,13 +24,13 @@ public final class LoomHostMotion {
 }
 
 public final class LoomMotionPlan {
-    private let runtime: LoomRule
+    private let runtime: Rules
     private let id: String
     private let tokens: [String]
 
     public init(_ id: String, bundle: Bundle, tokens: [String] = []) {
         guard let document = try? LoomScreenSource.bundled(id: id, bundle: bundle).bundledDocument() else { preconditionFailure("Missing motion document \(id)") }
-        (self.id, self.tokens, self.runtime) = (id, tokens, LoomRule(document: document, libraries: .standard, trust: .app))
+        (self.id, self.tokens, self.runtime) = (id, tokens, Rules(document: document, libraries: .standard, trust: .app))
     }
 
     public func callAsFunction(_ event: String, _ arguments: Value...) -> LoomRecord {

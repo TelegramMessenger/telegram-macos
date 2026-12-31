@@ -1,6 +1,6 @@
 import Foundation
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomSignalBridge
 import LoomTelegram
 import TelegramCore
@@ -37,13 +37,13 @@ final class StoryViewerRulesTests: XCTestCase {
         XCTAssertEqual(facts([.file(sticker)]), none.merging(["count": .int(1), "sticker": .bool(true)]) { $1 })
         XCTAssertEqual(facts([.file(audio)]), none.merging(["count": .int(1), "music": .bool(true)]) { $1 })
 
-        let ownImageStory = EngineStoryItem(id: 1, timestamp: 1_700_000_000, expirationTimestamp: 1_700_086_400, media: EngineMedia(image), alternativeMediaList: [], mediaAreas: [], text: "", entities: [], views: nil, privacy: nil, isPinned: false, isExpired: false, isPublic: true, isPending: false, isCloseFriends: false, isContacts: false, isSelectedContacts: false, isForwardingDisabled: false, isEdited: false, isMy: true, myReaction: nil, forwardInfo: nil, music: nil, author: nil, folderIds: nil)
+        let ownImageStory = EngineStoryItem(id: 1, timestamp: 1_700_000_000, expirationTimestamp: 1_700_086_400, media: EngineMedia(image), alternativeMediaList: [], mediaAreas: [], text: "", entities: [], views: nil, privacy: nil, isPinned: false, isExpired: false, isPublic: true, isPending: false, isCloseFriends: false, isContacts: false, isSelectedContacts: false, isForwardingDisabled: false, isEdited: false, isMy: true, myReaction: nil, paid: nil, myPaidReactionCount: 0, myPaidReactionPrivacy: nil, forwardInfo: nil, music: nil, author: nil, folderIds: nil)
         let savedOwn = StoryViewerLoomLibrary.saveableMediaFile(for: ownImageStory, isOwn: true)
         let savedOther = StoryViewerLoomLibrary.saveableMediaFile(for: ownImageStory, isOwn: false)
         XCTAssertTrue(savedOwn?.fileName?.hasPrefix("My Story ") == true)
         XCTAssertTrue(savedOther?.fileName?.hasPrefix("Story ") == true)
 
-        let videoStory = EngineStoryItem(id: 2, timestamp: 1_700_000_000, expirationTimestamp: 1_700_086_400, media: EngineMedia(video), alternativeMediaList: [], mediaAreas: [], text: "", entities: [], views: nil, privacy: nil, isPinned: false, isExpired: false, isPublic: true, isPending: false, isCloseFriends: false, isContacts: false, isSelectedContacts: false, isForwardingDisabled: false, isEdited: false, isMy: false, myReaction: nil, forwardInfo: nil, music: nil, author: nil, folderIds: nil)
+        let videoStory = EngineStoryItem(id: 2, timestamp: 1_700_000_000, expirationTimestamp: 1_700_086_400, media: EngineMedia(video), alternativeMediaList: [], mediaAreas: [], text: "", entities: [], views: nil, privacy: nil, isPinned: false, isExpired: false, isPublic: true, isPending: false, isCloseFriends: false, isContacts: false, isSelectedContacts: false, isForwardingDisabled: false, isEdited: false, isMy: false, myReaction: nil, paid: nil, myPaidReactionCount: 0, myPaidReactionPrivacy: nil, forwardInfo: nil, music: nil, author: nil, folderIds: nil)
         XCTAssertEqual(StoryViewerLoomLibrary.saveableMediaFile(for: videoStory, isOwn: false)?.fileId, video.fileId)
     }
 

@@ -1,7 +1,7 @@
 import ChatCore
 import PlatformServices
 import ChatPermissions
-import LoomUI
+import Foundation
 import LoomApp
 import AppAnalytics
 import InputView

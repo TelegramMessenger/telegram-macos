@@ -32,13 +32,13 @@ final class ContextWiringTests: WiringTestCase {
         second.bindings = AccountContextBindings(rootNavigation: { next })
         addTeardownBlock { second.cleanup() }
         second.sharedContext.showRunning(in: second)
-        weak var session = runningExport.session as? ExportSession, banner = next.headerOwners[.additional] as? LoomEmbeddedScreen
+        weak var session = runningExport.session as? ExportSession, banner = next[bar: .additional] as? LoomEmbeddedScreen
         session.map(runningExport.release)
         banner?.onEvent?("showProgress", [])
         XCTAssertTrue(LoomModals.controllers(in: other).last is LoomScreenModal)
-        XCTAssertTrue(navigation.hasHeader(.additional) && next.hasHeader(.additional))
+        XCTAssertTrue(navigation.hasBar(.additional) && next.hasBar(.additional))
         session?.end()
-        XCTAssertFalse(navigation.hasHeader(.additional) || next.hasHeader(.additional))
+        XCTAssertFalse(navigation.hasBar(.additional) || next.hasBar(.additional))
         waitUntil("The banner is freed") { banner == nil }
     }
 
@@ -55,7 +55,7 @@ final class ContextWiringTests: WiringTestCase {
         XCTAssertTrue(replies.count == 2 && left.isEmpty && runningExport.session != nil, "one question at a time")
         replies[1](["button": "ok"])
         XCTAssertTrue(left == [2] && runningExport.session == nil)
-        XCTAssertFalse(navigation.hasHeader(.additional))
+        XCTAssertFalse(navigation.hasBar(.additional))
     }
 
     func testAHiddenChatLeavesTheRecentOnesUntilItIsShownAgain() throws {

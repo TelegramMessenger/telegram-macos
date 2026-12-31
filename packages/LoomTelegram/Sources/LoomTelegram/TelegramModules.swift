@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 
 public enum LoomTelegramModules {
     public static let names = ["amounts", "avatar", "boosts", "bubble", "casing", "colors", "countdown", "counts", "dates", "entities", "giftcard", "giftrarity", "markdown", "names", "peerStatus", "people", "perks", "preview", "refusals", "removals", "rights", "searchfield", "sizes", "starbadge", "table", "timer", "typedName", "usernames"]

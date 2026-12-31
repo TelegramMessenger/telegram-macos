@@ -1,5 +1,5 @@
 {
-  "total": 363,
+  "total": 361,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -149,7 +149,7 @@
     "HTMLBubbles": ["HTMLBubblePolicy", "HTMLBubbles"],
     "HiddenChats": ["HiddenChats", "HiddenSpace", "HiddenSpaceArgon2"],
     "HostedRows": ["HostedRows"],
-    "ImageCanvasUI": ["CanvasMetrics", "ImageCanvasUI", "PhotoEditing"],
+    "ImageCanvasUI": ["ImageCanvasUI", "PhotoEditing"],
     "ImageDecodeXPC": ["ImageDecodeCore", "ImageDecodeTransport", "ImageDecodeValidation", "ImageDecodeWebP", "ImageDecodeWebPNative", "ImageDecodeXPC"],
     "InAppSettings": ["InAppSettings"],
     "InlineStickerLayer": ["InlineStickerLayer", "InlineStickers", "InlineStickersShare", "InlineText"],
@@ -187,7 +187,7 @@
     "PeerMediaUI": ["PeerMediaPaging", "PeerMediaUI", "SharedMediaRows"],
     "PeerModerationUI": ["ModerationRules", "PeerModerationUI"],
     "PlatformIsolation": ["IsolatedFixtureHelper", "IsolatedProcess", "IsolatedProcessNative", "IsolatedServiceChecks", "IsolatedServiceProbes"],
-    "PlatformServices": ["CWinHTTP", "PathRaster", "PlatformLinux", "PlatformServices", "PlatformWindows", "PlatformWindowsAudioNative", "PlatformWindowsBlockCipherNative", "PlatformWindowsCodeSigningNative", "PlatformWindowsPathsNative", "PlatformWindowsTextNative"],
+    "PlatformServices": ["PathRaster", "PlatformLinux", "PlatformServices", "PlatformWindows", "PlatformWindowsAudioNative", "PlatformWindowsBlockCipherNative", "PlatformWindowsCodeSigningNative", "PlatformWindowsPathsNative", "PlatformWindowsTextNative"],
     "PollResultsUI": ["PollDraftRules", "PollResultsUI"],
     "PremiumUI": ["PremiumUI"],
     "PreviewSenderUI": ["PreviewSenderRules", "PreviewSenderUI"],

@@ -80,8 +80,8 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     let peerView = Promise<EngineRawPeerView>()
 
     let emojiEffects: EmojiScreenEffect
-    lazy var draftRule: LoomRule? = {
-        let rule = ChatScreenLoomLayout.presentationDocument.map { LoomRule(document: $0, trust: .app) }
+    lazy var draftRule: Rules? = {
+        let rule = ChatScreenLoomLayout.presentationDocument.map { Rules(document: $0, trust: .app) }
         rule?.onEmit = page?.onEvent
         return rule
     }()
@@ -918,7 +918,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         let context = self.context
 
         self.genericView.history.notifyScrollHandlers()
-        if let controller = APController.current(context), let navigation = navigationController, navigation.hasHeader(.audio) {
+        if let controller = APController.current(context), let navigation = navigationController, navigation.hasBar(.audio) {
             ChatUIHooks.restoreInlineAudioPlayer(navigation, controller, context, audioAttach)
             attachVisibleAudioListeners(controller)
         }

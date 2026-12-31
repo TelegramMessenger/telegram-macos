@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 
 public enum LoomCompilerXPCInterface {
     public static let maximumSourceBytes = 512 * 1024

@@ -34,14 +34,6 @@ public final class ProfileMusicLiveAnalysis {
         if handle != 0 { _ = loom_bridge_free(handle) }
     }
 
-    public var tempo: Double? {
-        guard handle != 0 else { return nil }
-        var empty: UInt8 = 0
-        var value = 0.0
-        guard telegram_music_beats_tempo(handle, &empty, 0, &value, 8) == TELEGRAM_RUST_DONE else { return nil }
-        return value
-    }
-
     public func reset() {
         guard handle != 0 else { return }
         var a: UInt8 = 0, b: UInt8 = 0

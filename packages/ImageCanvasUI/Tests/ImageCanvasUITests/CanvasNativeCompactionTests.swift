@@ -21,7 +21,7 @@ final class CanvasNativeCompactionTests: XCTestCase {
         XCTAssertEqual(session.state.touches.first?.action, .draw)
         XCTAssertEqual(session.state.touches.first?.lines.count, 2)
         XCTAssertEqual(session.state.touches.count, 1)
-        XCTAssertEqual(session.state.undo.count, 1)
+        XCTAssertEqual(session.undoDepth, 1)
 
         let point = CGPoint(x: 120, y: 180)
         canvas.press(at: point)
@@ -31,7 +31,7 @@ final class CanvasNativeCompactionTests: XCTestCase {
         }
         canvas.release()
         XCTAssertEqual(session.state.touches.map(\.action), [.draw, .fill])
-        XCTAssertEqual(session.state.undo.count, 2)
+        XCTAssertEqual(session.undoDepth, 2)
     }
 
     func testBubbleContextMenuOrderAndActions() throws {
@@ -92,8 +92,8 @@ final class CanvasNativeCompactionTests: XCTestCase {
 
     func testCancellingOrConfirmingUnchangedTextPreservesRedo() throws {
         let (session, id) = try sessionWithText()
-        session.deleteSelected()
-        session.restoreHistory(.undo)
+        session.send(.deleteSelected)
+        session.send(.undo)
 
         session.addText()
         session.updateEditorText("Draft")
@@ -103,8 +103,8 @@ final class CanvasNativeCompactionTests: XCTestCase {
         session.beginTextEditing(id)
         session.finishTextEditing(commit: true)
         XCTAssertEqual(session.state.entities.map(\.id), [id])
-        XCTAssertTrue(session.state.canRedo)
-        session.restoreHistory(.redo)
+        XCTAssertTrue(session.state.page.canRedo)
+        session.send(.redo)
         XCTAssertTrue(session.state.entities.isEmpty)
     }
 
@@ -114,11 +114,11 @@ final class CanvasNativeCompactionTests: XCTestCase {
         session.updateEditorText("")
         session.finishTextEditing(commit: true)
         XCTAssertTrue(session.state.entities.isEmpty)
-        session.restoreHistory(.undo)
+        session.send(.undo)
         XCTAssertEqual(session.state.entity(id)?.text?.string, "First")
-        session.restoreHistory(.undo)
+        session.send(.undo)
         XCTAssertTrue(session.state.entities.isEmpty)
-        XCTAssertFalse(session.state.canUndo)
+        XCTAssertFalse(session.state.page.canUndo)
     }
 
     func testTextHistoryKeepsIndependentCanvasEdits() throws {
@@ -133,19 +133,19 @@ final class CanvasNativeCompactionTests: XCTestCase {
 
         session.beginTextEditing(text)
         session.updateEditorText("Draft")
-        session.deleteEntity(sticker)
+        session.entityAction(sticker, action: "delete")
         session.finishTextEditing(commit: false)
         XCTAssertNil(session.state.entity(sticker))
         XCTAssertEqual(session.state.entity(text)?.text?.string, "First")
-        session.restoreHistory(.undo)
+        session.send(.undo)
         XCTAssertNotNil(session.state.entity(sticker))
         XCTAssertEqual(session.state.entity(text)?.text?.string, "First")
 
         session.beginTextEditing(text)
         session.updateEditorText("Second")
         session.finishTextEditing(commit: true)
-        XCTAssertFalse(session.state.canRedo)
-        session.restoreHistory(.undo)
+        XCTAssertFalse(session.state.page.canRedo)
+        session.send(.undo)
         XCTAssertEqual(session.state.entity(text)?.text?.string, "First")
     }
 
@@ -154,19 +154,19 @@ final class CanvasNativeCompactionTests: XCTestCase {
         let shape = EditImageCanvasEntity(id: 3, content: .shape(.init(type: .rectangle, drawType: .fill, color: .white, lineWidth: 0.1, size: CGSize(width: 100, height: 100))),
             position: CGPoint(x: 400, y: 300), referenceSize: CGSize(width: 800, height: 600))
         let session = canvasFixture(image, [shape])
-        session.updateState(false) { $0.selectedEntityId = shape.id }
+        session.canvas.secondaryPress(at: session.canvas.toCanvas(shape.position), event: nil)
         let red = EditImageCanvasColor(red: 1, green: 0, blue: 0, alpha: 1)
         session.showColorPicker()
         session.selectColor(EditImageCanvasColor(red: 0, green: 0, blue: 1, alpha: 1), final: false)
         session.selectColor(red, final: false)
         session.hideColorPicker()
-        XCTAssertEqual(session.state.undo.count, 1)
+        XCTAssertEqual(session.undoDepth, 1)
         session.selectColor(EditImageCanvasColor(red: 0, green: 1, blue: 0, alpha: 1), final: true)
-        XCTAssertEqual(session.state.undo.count, 2)
-        session.restoreHistory(.undo)
-        XCTAssertEqual(session.state.entity(shape.id)?.color, red)
-        session.restoreHistory(.undo)
-        XCTAssertEqual(session.state.entity(shape.id)?.color, .white)
+        XCTAssertEqual(session.undoDepth, 2)
+        session.send(.undo)
+        XCTAssertEqual(session.state.entity(shape.id).flatMap(shapeColor), red)
+        session.send(.undo)
+        XCTAssertEqual(session.state.entity(shape.id).flatMap(shapeColor), .white)
     }
 
     func testCanvasGesturesKeepTheirThresholdsAndUndoSteps() throws {
@@ -183,24 +183,24 @@ final class CanvasNativeCompactionTests: XCTestCase {
         canvas.drag(to: CGPoint(x: edge.x + 8.5, y: edge.y))
         canvas.release()
         XCTAssertEqual(session.state.entity(shape.id)?.position, shape.position)
-        XCTAssertEqual(session.state.undo.count, 0)
+        XCTAssertEqual(session.undoDepth, 0)
 
         canvas.press(at: center)
         canvas.drag(to: CGPoint(x: center.x + 30, y: center.y))
         canvas.release()
         XCTAssertEqual(session.state.entity(shape.id)?.position.x ?? 0, 400 + 30 / canvas.viewScale, accuracy: 0.0001)
-        XCTAssertEqual(session.state.undo.count, 1)
+        XCTAssertEqual(session.undoDepth, 1)
 
         canvas.rotate(10, ended: false)
         canvas.rotate(5, ended: false)
         canvas.rotate(0, ended: true)
         XCTAssertEqual(session.state.entity(shape.id)?.rotation ?? 0, -15 * .pi / 180, accuracy: 0.0001)
-        XCTAssertEqual(session.state.undo.count, 2)
+        XCTAssertEqual(session.undoDepth, 2)
         canvas.magnify(0.5, at: center, ended: false)
         canvas.magnify(0, at: center, ended: true)
-        XCTAssertEqual(session.state.undo.count, 3)
+        XCTAssertEqual(session.undoDepth, 3)
 
-        session.updateState(false) { $0.selectedEntityId = nil }
+        session.send(.deselect)
         canvas.scroll(40, 0)
         XCTAssertEqual(canvas.zoom, 1)
         canvas.magnify(1, at: center, ended: false)
@@ -232,6 +232,11 @@ final class CanvasNativeCompactionTests: XCTestCase {
         }
     }
 
+    private func shapeColor(_ entity: EditImageCanvasEntity) -> EditImageCanvasColor? {
+        if case let .shape(shape) = entity.content { return shape.color }
+        return nil
+    }
+
     private func record(_ value: Value?) -> LoomRecord? {
         if case let .record(record)? = value {
             return record
@@ -252,7 +257,7 @@ final class CanvasNativeCompactionTests: XCTestCase {
         let canvas = session.canvas
         XCTAssertNil(record(record(session.stateValue())?["selection"]))
 
-        session.updateState(false) { $0.selectedEntityId = bubble.id }
+        canvas.secondaryPress(at: canvas.toCanvas(bubble.position), event: nil)
         let selection = try XCTUnwrap(record(record(session.stateValue())?["selection"]))
         let frame = canvas.contentFrame
         XCTAssertEqual(selection["frame"]?.asList?.map { number($0) }, [frame.minX, frame.minY, frame.width, frame.height])
@@ -260,9 +265,9 @@ final class CanvasNativeCompactionTests: XCTestCase {
         XCTAssertEqual(selection["guide"], .null)
         XCTAssertNil(selection["outline"])
         let handles = try XCTUnwrap(selection["handles"]?.asList)
-        let expected = try XCTUnwrap(canvas.selection).handles()
+        let expected = try XCTUnwrap(session.state.page.selection).handles.map(\.point)
         XCTAssertEqual(handles.count, 9)
-        for (value, (_, point)) in zip(handles, expected) {
+        for (value, point) in zip(handles, expected) {
             let handle = try XCTUnwrap(value.asList)
             XCTAssertEqual(number(handle[0]), point.x, accuracy: 0.0001)
             XCTAssertEqual(number(handle[1]), point.y, accuracy: 0.0001)
@@ -330,7 +335,8 @@ final class CanvasNativeCompactionTests: XCTestCase {
         XCTAssertEqual(text(), "a\n\"")
         XCTAssertEqual(editor.input.string, text())
 
-        session.updateSelectedText { ($0.alignment, $0.style) = (.right, .regular) }
+        session.perform(.list(["setTextAlignment", "right"]))
+        session.perform(.list(["setTextStyle", "regular"]))
         XCTAssertEqual(editor.input.selectedRange(), NSRange(location: 3, length: 0))
         let style = editor.input.attributedString().attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
         XCTAssertEqual(style?.alignment, .right)
@@ -350,6 +356,18 @@ final class CanvasNativeCompactionTests: XCTestCase {
         XCTAssertEqual(reopened.input.selectedRange(), NSRange(location: 3, length: 0))
         session.finishTextEditing(commit: false)
         XCTAssertTrue(view.subviews.isEmpty)
+        session.addText()
+        try key(0, "a")
+        session.addText()
+        XCTAssertEqual(session.canvas.textEditor?.input.string, "")
+        XCTAssertTrue(window.firstResponder === session.canvas.textEditor?.responder)
+        try key(11, "b")
+        XCTAssertEqual(session.state.entities.map { $0.text?.string }, ["a\n\"", "a", "b"])
+        session.finishTextEditing(commit: true)
+        session.send(.undo)
+        XCTAssertEqual(session.state.entities.map { $0.text?.string }, ["a\n\"", "a"])
+        session.send(.redo)
+        XCTAssertEqual(session.state.entities.last?.text?.string, "b")
     }
     #endif
 
@@ -369,15 +387,12 @@ final class CanvasNativeCompactionTests: XCTestCase {
     }
 
     func testFontButtonDrawsEachStoryFontAsTheLegacyLabelDid() throws {
-        let (session, view) = try hostedEditor()
-        defer { withExtendedLifetime(view) {} }
         for font in EditImageCanvasEntity.TextFont.allCases {
             let text = EditImageCanvasEntity.Text(string: "Hi", style: .filled, font: font, alignment: .center, color: .white, fontSize: 0.1, width: 0.5)
             let entity = EditImageCanvasEntity(id: 7, content: .text(text), position: CGPoint(x: 40, y: 30), referenceSize: CGSize(width: 80, height: 60))
-            session.updateState(false) { state in
-                state.entities = [entity]
-                state.selectedEntityId = 7
-            }
+            let (session, view) = try hostedEditor(canvasFixture(canvasBitmap(80, 60), [entity]))
+            defer { withExtendedLifetime(view) {} }
+            session.canvas.secondaryPress(at: session.canvas.toCanvas(entity.position), event: nil)
             view.updateNow()
             let button = try XCTUnwrap(view.element(id: "text-font"), font.title)
             var label: Element?
