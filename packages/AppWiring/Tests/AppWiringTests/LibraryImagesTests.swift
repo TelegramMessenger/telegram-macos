@@ -43,7 +43,7 @@ final class LibraryImagesTests: WiringTestCase {
         let provider = LoomPeerAvatars.makeProvider, picture = try picture(), size = CGSize(width: 2, height: 2), options = LoomImageOptions()
         AppHooks.installAvatars()
         defer { LoomPeerAvatars.makeProvider = provider }
-        let page = try account().pageImages { $0.register("ready:") { _, _, _, deliver in deliver(picture, true); return nil } }
+        let page = try account().pageImages([.plain("ready:") { _, _, _, deliver in deliver(picture, true); return nil }])
         let images = LoomChainedImageSource(.prefix("own:"), fallback: page) { _, _, _, _, _ in nil }
         XCTAssertFalse(images.hasReadyImage("ready:a", size: size, scale: 1, options: options))
         var arrived = false
