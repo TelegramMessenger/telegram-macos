@@ -1,5 +1,5 @@
 import Foundation
-import LoomApp; import LoomGeometry; import PlatformServices
+import LoomApp; import LoomGeometry; import MediaDecodeXPC; import PlatformServices
 import SwiftSignalKit
 import TelegramMediaImages
 
@@ -249,195 +249,81 @@ enum EditVideoExport {
                 return EmptyDisposable
             }
             try? FileManager.default.removeItem(at: url)
-            let cancelled = Atomic<Bool>(value: false)
-            let exposedBody = Atomic<Bool>(value: false)
-            let result: Signal<URL?, NoError>
-            if useStreamingWriter, spec.needsRender {
-                result = streamingReencode(spec, isCancelled: { cancelled.with { $0 } }, fileGrowth: { path, size, headerSize in
-                    if size > PendingVideoRenderEvent.minimumStreamingSize {
-                        _ = exposedBody.swap(true)
-                    }
-                    subscriber.putNext(.progress(path: path, size: size, headerSize: headerSize))
-                }) |> mapToSignal { value -> Signal<URL?, NoError> in
-                    if value == nil && !exposedBody.with({ $0 }) {
-                        return reencode(spec)
-                    }
-                    return .single(value)
+            let exposedBody = Atomic<Bool>(value: false), isStreamed = useStreamingWriter && spec.needsRender
+            let streamed = export(spec, to: url, growth: isStreamed ? { path, size, headerSize in
+                if size > PendingVideoRenderEvent.minimumStreamingSize {
+                    _ = exposedBody.swap(true)
                 }
-            } else {
-                result = spec.needsRender ? reencode(spec) : passthrough(spec)
-            }
-            let disposable = result.start(next: { result in
-                guard !cancelled.with({ $0 }) else {
-                    if let result { try? FileManager.default.removeItem(at: result) }
-                    return
-                }
-                guard let result else {
-                    subscriber.putNext(.completed(false))
-                    subscriber.putCompletion()
-                    return
-                }
-                do {
-                    try? FileManager.default.removeItem(at: url)
-                    try FileManager.default.moveItem(at: result, to: url)
-                    if cancelled.with({ $0 }) {
-                        try? FileManager.default.removeItem(at: url)
-                        return
-                    }
-                    subscriber.putNext(.completed(true))
-                } catch {
-                    try? FileManager.default.removeItem(at: result)
-                    subscriber.putNext(.completed(false))
-                }
+                subscriber.putNext(.progress(path: path, size: size, headerSize: headerSize))
+            } : nil)
+            return (streamed |> mapToSignal { saved -> Signal<Bool, NoError> in
+                !saved && isStreamed && !exposedBody.with({ $0 }) ? export(spec, to: url) : .single(saved)
+            }).start(next: { saved in
+                subscriber.putNext(.completed(saved))
                 subscriber.putCompletion()
             })
-            return ActionDisposable {
-                _ = cancelled.swap(true)
-                disposable.dispose()
-            }
         }
     }
 
-    static func passthrough(_ spec: EditVideoRenderSpec) -> Signal<URL?, NoError> {
-        fileExport(spec, render: false)
-    }
-
-    static func reencode(_ spec: EditVideoRenderSpec) -> Signal<URL?, NoError> {
-        fileExport(spec, render: true)
-    }
-
-    private static func fileExport(_ spec: EditVideoRenderSpec, render: Bool) -> Signal<URL?, NoError> {
+    static func export(_ spec: EditVideoRenderSpec, to destination: URL, growth: ((_ path: String, _ size: Int64, _ headerSize: Int64) -> Void)? = nil) -> Signal<Bool, NoError> {
         Signal { subscriber in
             let url = FileManager.default.temporaryDirectory.appendingPathComponent("edited_video_\(UUID().uuidString).mp4")
-            let finished = Atomic<Bool>(value: false)
-            let complete: (URL?) -> Void = { result in
-                if result == nil { try? FileManager.default.removeItem(at: url) }
+            let finished = Atomic<Bool>(value: false), isCancelled = { finished.with { $0 } }, work = MetaDisposable()
+            let finish: (Bool) -> Void = { saved in
                 guard !finished.swap(true) else {
-                    if let result { try? FileManager.default.removeItem(at: result) }
+                    if saved { try? FileManager.default.removeItem(at: destination) }
                     return
                 }
-                subscriber.putNext(result)
+                subscriber.putNext(saved)
                 subscriber.putCompletion()
             }
-            guard let media = Platform.current.mediaEditing, let composition = trimmedComposition(spec) else {
-                complete(nil)
-                return EmptyDisposable
+            let deliver: (URL?) -> Void = { result in
+                let saved = !isCancelled() && result.map { (try? FileManager.default.moveItem(at: $0, to: destination)) != nil } ?? false
+                if !saved { try? FileManager.default.removeItem(at: result ?? url) }
+                finish(saved)
             }
-            let operation: PlatformCancellable
-            if render {
-                guard let format = ReencodeFormat(spec, composition: composition) else {
-                    complete(nil)
-                    return EmptyDisposable
+            DispatchQueue(label: "org.telegram.editVideo.export").async {
+                guard !isCancelled(), let media = Platform.current.mediaEditing, let composition = trimmedComposition(spec) else { return finish(false) }
+                guard spec.needsRender else {
+                    let copy = media.passthrough(composition, to: url, completion: deliver)
+                    return work.set(ActionDisposable(action: copy.cancel))
                 }
-                let quality = format.quality
-                let audio = PlatformAACEncoderConfiguration(outputSampleRate: 44100, outputChannels: quality.audioChannels, bitRate: quality.audioBitrate)
-                operation = media.transcode(format.composition, to: url, videoBitRate: quality.videoBitrate, audio: audio) { complete($0 ? url : nil) }
-            } else {
-                operation = media.passthrough(composition, to: url, completion: complete)
+                let display = displaySize(media.inspect(url: spec.url)), size = EditVideoRenderer.outputSize(display: display, spec: spec)
+                let quality = spec.quality ?? EditVideoQuality.bestAvailable(for: display)
+                guard let rendered = EditVideoRenderer.videoComposition(for: .composition(composition), spec: spec, renderSize: size) else { return finish(false) }
+                guard let growth else {
+                    let audio = PlatformAACEncoderConfiguration(outputSampleRate: 44100, outputChannels: quality.audioChannels, bitRate: quality.audioBitrate)
+                    let whole = media.transcode(rendered, to: url, videoBitRate: quality.videoBitrate, audio: audio) { deliver($0 ? url : nil) }
+                    return work.set(ActionDisposable(action: whole.cancel))
+                }
+                guard let reader = media.makeSampleReader(for: rendered, audioChannels: quality.audioChannels),
+                      let end = PlatformVideoTime(seconds: composition.duration, timescale: 90000) else { return finish(false) }
+                let format = PlatformMovieFormat(
+                    width: Int(size.width), height: Int(size.height), look: .init(), soundRate: reader.hasAudio ? 44100 : nil,
+                    videoKilobits: quality.videoBitrate / 1000, audioKilobits: quality.audioBitrate / 1000, soundChannels: quality.audioChannels,
+                    expectedSeconds: composition.duration, keyFrameInterval: 30, cancellation: PlatformMovieCancellation(isCancelled)
+                )
+                let encoders = PlatformMovieEncoders(picture: MediaEncoders.h264, sound: MediaEncoders.aac, sample: MediaEncodeSample.init)
+                guard let writer = PortableMovieWriter(url, format, encoders, frameRate: reader.frameRate, destination: destination, growth: { size, headerSize in
+                    if !isCancelled() { growth(url.path, size, headerSize) }
+                }) else { return finish(false) }
+                work.set(ActionDisposable {
+                    reader.cancel()
+                    DispatchQueue.global().async(execute: writer.cancel)
+                })
+                guard reader.start(), writer.append(from: reader) else {
+                    reader.cancel()
+                    writer.cancel()
+                    return finish(false)
+                }
+                writer.finish(at: end) { saved in
+                    work.dispose()
+                    finish(saved)
+                }
             }
             return ActionDisposable {
-                if !finished.swap(true) { operation.cancel() }
+                if !finished.swap(true) { work.dispose() }
             }
-        } |> runOn(.concurrentDefaultQueue())
-    }
-
-    private struct ReencodeFormat {
-        let composition: PlatformVideoComposition
-        let outputSize: CGSize
-        let quality: EditVideoQuality
-
-        init?(_ spec: EditVideoRenderSpec, composition: PlatformVideoComposition) {
-            let display = displaySize(Platform.current.mediaEditing?.inspect(url: spec.url))
-            let size = EditVideoRenderer.outputSize(display: display, spec: spec)
-            guard let rendered = EditVideoRenderer.videoComposition(for: .composition(composition), spec: spec, renderSize: size) else { return nil }
-            self.composition = rendered
-            outputSize = size
-            quality = spec.quality ?? EditVideoQuality.bestAvailable(for: display)
         }
-    }
-
-    static func streamingReencode(_ spec: EditVideoRenderSpec, isCancelled: @escaping () -> Bool = { false }, fileGrowth: @escaping (String, Int64, Int64) -> Void) -> Signal<URL?, NoError> {
-        return Signal { subscriber in
-            let url = URL(fileURLWithPath: NSTemporaryDirectory() + "edited_video_stream_\(Int64.random(in: 0 ... Int64.max)).mp4")
-            let stopped = Atomic<Bool>(value: false)
-            let finished = Atomic<Bool>(value: false)
-            let fail: () -> Void = {
-                guard !finished.swap(true) else { return }
-                try? FileManager.default.removeItem(at: url)
-                subscriber.putNext(nil)
-                subscriber.putCompletion()
-            }
-            guard let composition = trimmedComposition(spec), let format = ReencodeFormat(spec, composition: composition),
-                  let reader = Platform.current.mediaEditing?.makeSampleReader(for: format.composition, audioChannels: format.quality.audioChannels) else {
-                fail()
-                return EmptyDisposable
-            }
-            let configuration = EditVideoStreamingConfiguration(
-                videoBitRate: format.quality.videoBitrate, audioBitRate: format.quality.audioBitrate, audioChannels: format.quality.audioChannels,
-                dimensions: format.outputSize, frameRate: reader.frameRate, cancellation: PlatformMovieCancellation(isCancelled)
-            )
-            let writer = EditVideoStreamingWriter(expectedDuration: composition.duration)
-            writer.setup(configuration: configuration, outputPath: url.path)
-            if reader.hasAudio { writer.enableAudio() }
-            writer.onFileGrowth = { size, headerSize in
-                if !stopped.with({ $0 }), !finished.with({ $0 }) {
-                    fileGrowth(url.path, size, headerSize)
-                }
-            }
-            guard reader.start(), writer.startWriting() else {
-                reader.cancel()
-                writer.cancelWriting()
-                fail()
-                return EmptyDisposable
-            }
-            writer.startSession(at: 0)
-            let queue = DispatchQueue(label: "org.telegram.editVideo.streaming")
-            let remaining = Atomic<Int>(value: reader.hasAudio ? 2 : 1)
-            let finish: () -> Void = {
-                guard !stopped.with({ $0 }), !reader.failed else {
-                    reader.cancel()
-                    writer.cancelWriting()
-                    fail()
-                    return
-                }
-                writer.finishWriting {
-                    guard !stopped.with({ $0 }), writer.status == .completed else { fail(); return }
-                    guard !finished.swap(true) else { return }
-                    subscriber.putNext(url)
-                    subscriber.putCompletion()
-                }
-            }
-            func drain(_ track: PlatformMediaTrack, ready: () -> Bool, append: (AnyObject) -> Bool, markFinished: () -> Void) {
-                switch reader.drain(track, ready: ready, cancelled: { stopped.with { $0 } }, append: append) {
-                case .waiting: return
-                case .cancelled: markFinished()
-                case .failed:
-                    _ = stopped.swap(true)
-                    reader.cancel()
-                    writer.cancelWriting()
-                    markFinished()
-                    fail()
-                case .finished:
-                    markFinished()
-                    if remaining.modify({ $0 - 1 }) == 0 { finish() }
-                }
-            }
-            writer.requestDataWhenReady(on: queue, video: {
-                drain(.video, ready: { writer.isReadyForMoreVideoData }, append: writer.appendVideoBuffer,
-                      markFinished: writer.markVideoAsFinished)
-            }, audio: reader.hasAudio ? {
-                drain(.audio, ready: { writer.isReadyForMoreAudioData }, append: writer.appendAudioBuffer,
-                      markFinished: writer.markAudioAsFinished)
-            } : nil)
-            return ActionDisposable {
-                if !finished.swap(true) {
-                    _ = stopped.swap(true)
-                    reader.cancel()
-                    writer.cancelWriting()
-                    writer.onFileGrowth = nil
-                    try? FileManager.default.removeItem(at: url)
-                }
-            }
-        } |> runOn(.concurrentDefaultQueue())
     }
 }

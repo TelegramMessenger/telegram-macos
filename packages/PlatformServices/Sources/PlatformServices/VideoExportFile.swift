@@ -1,8 +1,9 @@
 import Foundation
 import TelegramRust
 
-#if !os(Windows)
-private let closeFile: (Int32) -> Int32 = close
+#if os(Windows)
+import PlatformWindowsPathsNative
+import WinSDK
 #endif
 
 public struct VideoExportTrackFormat {
@@ -80,8 +81,7 @@ public final class VideoExportFile {
         waiting = tracks.map { _ in [] }
         lastDecodeTimes = tracks.map { _ in nil }
         guard output.write(fileType, at: 0), output.write(mediaPrefix, at: reservedStart + reservedHeaderSize) else {
-            _ = output.close()
-            try? FileManager.default.removeItem(atPath: path)
+            output.discard()
             return nil
         }
     }
@@ -108,8 +108,12 @@ public final class VideoExportFile {
         return output.write(VideoExportBoxes.mediaPrefix(byteCount: writtenSize - headerSize), at: reservedStart + Int64(reservedSize))
             && output.write(VideoExportBoxes.freeSpace(size: reservedSize - (fits ? movie.count : 0)), at: reservedStart + Int64(fits ? movie.count : 0))
             && output.write(movie, at: fits ? reservedStart : writtenSize)
-            && output.close()
+            && output.save()
     }
+
+    func move(to destination: URL) -> Bool { output.move(to: destination.path) }
+
+    func discard() { output.discard() }
 
     private func fail() -> Bool {
         isOpen = false
@@ -169,29 +173,36 @@ private final class VideoExportOutput {
     private let handle: FileHandle
 
     init?(path: String) {
-        guard FileManager.default.createFile(atPath: path, contents: nil), let handle = FileHandle(forWritingAtPath: path) else { return nil }
-        self.handle = handle
+        guard let file = CreateFileW(nativePath(path), DWORD(GENERIC_WRITE) | DWORD(DELETE), DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE), nil,
+                                     DWORD(CREATE_ALWAYS), DWORD(FILE_ATTRIBUTE_NORMAL), nil), file != INVALID_HANDLE_VALUE else { return nil }
+        let descriptor = _open_osfhandle(Int(bitPattern: file), _O_WRONLY | _O_BINARY)
+        guard descriptor >= 0 else {
+            CloseHandle(file)
+            return nil
+        }
+        handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
     }
 
     func write(_ bytes: [UInt8], at offset: Int64) -> Bool {
         !bytes.isEmpty && (try? handle.seek(toOffset: UInt64(offset))) != nil && (try? handle.write(contentsOf: Data(bytes))) != nil
     }
 
-    func close() -> Bool {
-        let isSaved = (try? handle.synchronize()) != nil
-        return (try? handle.close()) != nil && isSaved
-    }
+    func save() -> Bool { (try? handle.synchronize()) != nil }
+
+    func move(to destination: String) -> Bool { platform_windows_rename(handle._handle, nativePath(destination)) }
+
+    func discard() { platform_windows_remove(handle._handle) }
     #else
-    private var descriptor: Int32
+    private var path: String
+    private let descriptor: Int32
 
     init?(path: String) {
+        self.path = path
         descriptor = open(path, O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC, 0o644)
         guard descriptor >= 0 else { return nil }
     }
 
-    deinit {
-        if descriptor >= 0 { _ = closeFile(descriptor) }
-    }
+    deinit { if descriptor >= 0 { close(descriptor) } }
 
     func write(_ bytes: [UInt8], at offset: Int64) -> Bool {
         guard !bytes.isEmpty else { return false }
@@ -205,11 +216,19 @@ private final class VideoExportOutput {
         return true
     }
 
-    func close() -> Bool {
-        guard fsync(descriptor) == 0 else { return false }
-        let open = descriptor
-        descriptor = -1
-        return closeFile(open) == 0
+    func save() -> Bool { fsync(descriptor) == 0 }
+
+    func move(to destination: String) -> Bool {
+        guard isInPlace, rename(path, destination) == 0 else { return false }
+        path = destination
+        return true
+    }
+
+    func discard() { if isInPlace { unlink(path) } }
+
+    private var isInPlace: Bool {
+        var file = stat(), named = stat()
+        return fstat(descriptor, &file) == 0 && lstat(path, &named) == 0 && file.st_dev == named.st_dev && file.st_ino == named.st_ino
     }
     #endif
 }
