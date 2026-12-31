@@ -10,7 +10,7 @@ import TelegramUtils
 import FoundationUtils
 
 public final class CallNavigationLoomContent {
-    private weak var navigation: LoomNavigationHost?
+    private weak var navigation: (any LoomBarHost)?
     private var session: Any?
 
     public struct Binding {
@@ -36,7 +36,7 @@ public final class CallNavigationLoomContent {
     private var cancelFrameObserver: (() -> Void)?
     private var skinObserver: NSObjectProtocol?
 
-    private init?(_ navigation: LoomNavigationHost, environment: LoomUIEnvironment) {
+    private init?(_ navigation: any LoomBarHost, environment: LoomUIEnvironment) {
         guard let screen = LoomEmbeddedScreen(.bundled(id: "calls.navigationbar", bundle: .module), environment: environment, account: nil, frame: .zero, prefetchImages: false, rendersInitially: false) else { return nil }
         self.screen = screen
         self.navigation = navigation
@@ -48,12 +48,8 @@ public final class CallNavigationLoomContent {
         screen.view.layer?.masksToBounds = false
         cancelFrameObserver = Hosts.current.observeFrame(of: screen.view) { [weak self] in self?.viewFrameChanged() }
         skinObserver = NotificationCenter.default.addObserver(forName: LoomSkinHost.changed, object: nil, queue: nil) { [weak self] _ in
-            self?.skinChanged()
+            if let facts = self?.facts { self?.apply(facts) }
         }
-    }
-
-    private func skinChanged() {
-        if let facts { apply(facts) }
     }
 
     deinit {
@@ -63,9 +59,9 @@ public final class CallNavigationLoomContent {
         if let skinObserver { NotificationCenter.default.removeObserver(skinObserver) }
     }
 
-    public static func show(in navigation: LoomNavigationHost, environment: LoomUIEnvironment, session: Any, binding: Binding) {
-        guard let content = navigation.headerOwners[.call] as? CallNavigationLoomContent ?? CallNavigationLoomContent(navigation, environment: environment) else { return }
-        navigation.headerOwners[.call] = content
+    public static func show(in navigation: any LoomBarHost, environment: LoomUIEnvironment, session: Any, binding: Binding) {
+        guard let content = navigation[bar: .call] as? CallNavigationLoomContent ?? CallNavigationLoomContent(navigation, environment: environment) else { return }
+        navigation[bar: .call] = content
         content.session = session
         content.stopObserving()
         content.binding = binding
@@ -99,7 +95,7 @@ public final class CallNavigationLoomContent {
         stopObserving()
         binding = nil
         session = nil
-        navigation?.hideHeader(.call)
+        navigation?.hideBar(.call, animated: true)
     }
 
     private func observeState(_ binding: Binding) {
@@ -119,7 +115,7 @@ public final class CallNavigationLoomContent {
             apply(facts)
             if firstState {
                 if screen.view.window != nil, let binding = self.binding { startEffects(binding) }
-                navigation?.showHeader(.call, view: screen.view, height: 47, realHeight: hostHeight)
+                navigation?.showBar(.call, screen, height: 47, realHeight: hostHeight)
             }
         }))
     }
@@ -160,8 +156,8 @@ public final class CallNavigationLoomContent {
     private func updateHostHeight() {
         guard let measured = screen.view.value(of: "hostHeight")?.asDouble, CGFloat(measured) != hostHeight else { return }
         hostHeight = CGFloat(measured)
-        if let navigation, navigation.hasHeader(.call), navigation.headerOwners[.call] === self {
-            navigation.showHeader(.call, view: screen.view, height: 47, realHeight: hostHeight)
+        if let navigation, navigation.hasBar(.call), navigation[bar: .call] === self {
+            navigation.showBar(.call, screen, height: 47, realHeight: hostHeight)
         }
     }
 
