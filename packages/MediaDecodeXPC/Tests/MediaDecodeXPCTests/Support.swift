@@ -42,7 +42,7 @@ func surface(width: Int = 2, height: Int = 2, format: OSType = kCVPixelFormatTyp
 }
 
 func infoWords(audio: Bool = false, width: Int64 = 2, height: Int64 = 2, sampleRate: Int64 = 44100, channels: Int64 = 2, duration: Int64 = 1, timescale: Int64 = 1, frameRate: Double = 0) -> [Int64] {
-    (audio ? [0, 0, sampleRate, channels] : [width, height, 0, 0]) + [duration, timescale, 0, MediaDecodeWire.word(1)] + Array(repeating: 0, count: 7) + [MediaDecodeWire.word(frameRate)]
+    (audio ? [0, 0, sampleRate, channels] : [width, height, 0, 0]) + [duration, timescale, 0, MediaDecodeWire.word(1)] + Array(repeating: 0, count: 7) + [MediaDecodeWire.word(frameRate), 8]
 }
 
 func frameWords(pts: Int64 = 0, duration: Int64 = 1, timescale: Int64 = 30, frame: Int64 = 1) -> [Int64] { [pts, duration, timescale, frame, 0, 0, 0, 0, 0] }
@@ -116,7 +116,7 @@ final class FakeMediaHelper {
     var launches: Int { helpers.launchCount(of: name) }
     var commands: [MediaDecodeCommand] { state.current.commands }
     var closed: [Int64] { commands.compactMap { if case let .close(id) = $0 { return id } else { return nil } } }
-    var opened: [Int64] { commands.compactMap { if case let .open(id, _, _, _, _) = $0 { return id } else { return nil } } }
+    var opened: [Int64] { commands.compactMap { if case let .open(id, _, _, _, _, _) = $0 { return id } else { return nil } } }
     var released: [Int64] { commands.flatMap { command -> [Int64] in if case let .release(_, frames) = command { return frames } else { return [] } } }
     var sought: [MediaTime] { commands.compactMap { if case let .seek(_, value, timescale, _) = $0 { return MediaTime(value: value, timescale: timescale) } else { return nil } } }
     func count(_ kind: MediaDecodeCommand.Kind) -> Int { commands.filter { $0.kind == kind }.count }
@@ -149,7 +149,7 @@ final class FakeMediaHelper {
         }
     }
 
-    private static func isAudioOpen(_ command: MediaDecodeCommand) -> Bool { if case .open(_, _, true, _, _) = command { return true } else { return false } }
+    private static func isAudioOpen(_ command: MediaDecodeCommand) -> Bool { if case .open(_, _, true, _, _, _) = command { return true } else { return false } }
 }
 
 extension XCTestCase {

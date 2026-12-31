@@ -1,4 +1,7 @@
 import Foundation
+#if os(Linux)
+import PlatformFileRename
+#endif
 #if os(Windows)
 import WinSDK
 #elseif canImport(Android)
@@ -318,6 +321,11 @@ public struct PlatformRegularFiles {
         #endif
     }
 
+    public func sameFile(_ first: String, _ second: String) -> Bool {
+        let a = first.split(separator: ":", maxSplits: 2), b = second.split(separator: ":", maxSplits: 2)
+        return a.count == 3 && b.count == 3 && a[0] == b[0] && a[1] == b[1]
+    }
+
     public func readChunk(_ file: FileHandle, at offset: Int64, count: Int, into buffer: inout [UInt8]) -> Int? {
         guard offset >= 0, count > 0, count <= buffer.count else { return nil }
         #if os(Windows)
@@ -362,37 +370,74 @@ public struct PlatformRegularFiles {
         return true
     }
 
-    #if os(Windows)
-    public func moveFile(_ source: String, toUnused destination: String) throws {
+    public func moveFile(_ source: String, toUnused destination: String, atomically: Bool = false) throws {
         guard !source.utf8.contains(0), !destination.utf8.contains(0) else { throw CocoaError(.fileWriteInvalidFileName) }
+        #if os(Windows)
         let (from, to) = (nativePath(source), nativePath(destination))
-        guard PlatformFiles.retrying({ MoveFileExW(from, to, DWORD(MOVEFILE_COPY_ALLOWED)) ? true : nil }) == nil else { return }
+        guard PlatformFiles.retrying({ MoveFileExW(from, to, atomically ? 0 : DWORD(MOVEFILE_COPY_ALLOWED)) ? true : nil }) == nil else { return }
         switch Int32(bitPattern: GetLastError()) {
         case ERROR_ALREADY_EXISTS, ERROR_FILE_EXISTS: throw CocoaError(.fileWriteFileExists)
         case ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION: throw CocoaError(.fileWriteNoPermission)
         default: throw CocoaError(.fileWriteUnknown)
         }
+        #else
+        #if os(Linux) || canImport(Darwin)
+        #if os(Linux)
+        if platform_rename_exclusive(source, destination) == 0 { return }
+        #else
+        if renamex_np(source, destination, UInt32(RENAME_EXCL)) == 0 { return }
+        #endif
+        guard errno == ENOSYS || errno == ENOTSUP || errno == EINVAL else { throw CocoaError(errno == EEXIST ? .fileWriteFileExists : .fileWriteUnknown) }
+        #endif
+        guard !atomically else { throw CocoaError(.fileWriteUnknown) }
+        let claim = open(destination, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
+        guard claim >= 0 else { throw CocoaError(errno == EEXIST ? .fileWriteFileExists : .fileWriteUnknown) }
+        close(claim)
+        guard rename(source, destination) == 0 else {
+            unlink(destination)
+            throw CocoaError(.fileWriteUnknown)
+        }
+        #endif
     }
 
-    public func openReadOnlyWithIdentity(_ path: String, maximumBytes: Int64) -> (handle: FileHandle, size: Int64, identity: String)? {
-        guard !path.utf8.contains(0), let file = Self.open(nativePath(path), FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE) else { return nil }
-        guard let info = file.info else {
-            CloseHandle(file.handle)
-            return nil
-        }
+    public func openReadOnlyWithIdentity(_ path: String, maximumBytes: Int64, allowingEmpty: Bool = false) -> (handle: FileHandle, size: Int64, identity: String)? {
+        guard maximumBytes > 0, !path.utf8.contains(0) else { return nil }
+        #if os(Windows)
+        guard let file = Self.open(nativePath(path), FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE) else { return nil }
+        let descriptor = _open_osfhandle(Int(bitPattern: file.handle), _O_RDONLY)
+        guard descriptor >= 0 else { CloseHandle(file.handle); return nil }
+        #else
+        let descriptor = open(path, readFlags | O_NOFOLLOW)
+        guard descriptor >= 0 else { return nil }
+        #endif
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        guard let version = version(of: handle), version.size <= maximumBytes, allowingEmpty || version.size > 0 else { return nil }
+        return (handle, version.size, version.identity)
+    }
+
+    public func version(of handle: FileHandle) -> (size: Int64, identity: String)? {
+        #if os(Windows)
+        var info = BY_HANDLE_FILE_INFORMATION(), times = FILE_BASIC_INFO()
+        guard GetFileType(handle._handle) == DWORD(FILE_TYPE_DISK), GetFileInformationByHandle(handle._handle, &info),
+              info.dwFileAttributes & DWORD(FILE_ATTRIBUTE_DIRECTORY) == 0,
+              GetFileInformationByHandleEx(handle._handle, FileBasicInfo, &times, DWORD(MemoryLayout<FILE_BASIC_INFO>.size)) else { return nil }
         let length = UInt64(info.nFileSizeHigh) << 32 | UInt64(info.nFileSizeLow)
-        var times = FILE_BASIC_INFO()
-        let isKnown = info.dwFileAttributes & DWORD(FILE_ATTRIBUTE_DIRECTORY) == 0 && length > 0 && length <= maximumBytes
-            && GetFileInformationByHandleEx(file.handle, FileBasicInfo, &times, DWORD(MemoryLayout<FILE_BASIC_INFO>.size))
-        let descriptor = isKnown ? _open_osfhandle(Int(bitPattern: file.handle), _O_RDONLY) : -1
-        guard descriptor >= 0 else {
-            CloseHandle(file.handle)
-            return nil
-        }
+        guard let size = Int64(exactly: length) else { return nil }
         let index = UInt64(info.nFileIndexHigh) << 32 | UInt64(info.nFileIndexLow)
-        return (FileHandle(fileDescriptor: descriptor, closeOnDealloc: true), Int64(length), "\(info.dwVolumeSerialNumber):\(index):\(length):\(times.LastWriteTime.QuadPart):\(times.ChangeTime.QuadPart)")
+        return (size, "\(info.dwVolumeSerialNumber):\(index):\(length):\(times.LastWriteTime.QuadPart):\(times.ChangeTime.QuadPart)")
+        #else
+        var info = stat()
+        guard fstat(handle.fileDescriptor, &info) == 0, info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG), info.st_size >= 0 else { return nil }
+        #if canImport(Darwin)
+        let modified = info.st_mtimespec, changed = info.st_ctimespec
+        #else
+        let modified = info.st_mtim, changed = info.st_ctim
+        #endif
+        return (Int64(info.st_size), "\(info.st_dev):\(info.st_ino):\(info.st_size):\(modified.tv_sec):\(modified.tv_nsec):\(changed.tv_sec):\(changed.tv_nsec)")
+        #endif
     }
 
+    #if os(Windows)
     public func openReadOnly(_ path: String, maximumBytes: Int64, followLinks: Bool = false) -> FileHandle? {
         guard !path.utf8.contains(0), let file = Self.openForReading(nativePath(path), followLinks: followLinks) else { return nil }
         let descriptor = _open_osfhandle(Int(bitPattern: file.handle), _O_RDONLY)
@@ -496,21 +541,6 @@ public struct PlatformRegularFiles {
         return (bytes, directory)
     }
 
-    public func moveFile(_ source: String, toUnused destination: String) throws {
-        guard !source.utf8.contains(0), !destination.utf8.contains(0) else { throw CocoaError(.fileWriteInvalidFileName) }
-        #if canImport(Darwin)
-        if renamex_np(source, destination, UInt32(RENAME_EXCL)) == 0 { return }
-        guard errno == ENOTSUP || errno == EINVAL else { throw CocoaError(errno == EEXIST ? .fileWriteFileExists : .fileWriteUnknown) }
-        #endif
-        let claim = open(destination, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
-        guard claim >= 0 else { throw CocoaError(errno == EEXIST ? .fileWriteFileExists : .fileWriteUnknown) }
-        close(claim)
-        guard rename(source, destination) == 0 else {
-            unlink(destination)
-            throw CocoaError(.fileWriteUnknown)
-        }
-    }
-
     private var readFlags: Int32 { O_RDONLY | O_NONBLOCK | O_CLOEXEC }
 
     private func regularSize(_ info: stat, maximumBytes: Int64) -> Int64? {
@@ -519,44 +549,18 @@ public struct PlatformRegularFiles {
     }
 
     public func openReadOnly(_ path: String, maximumBytes: Int64, followLinks: Bool = false) -> FileHandle? {
-        openRegularFile(path, maximumBytes: maximumBytes, followLinks: followLinks)?.handle
-    }
-
-    public func openReadOnlyWithIdentity(_ path: String, maximumBytes: Int64) -> (handle: FileHandle, size: Int64, identity: String)? {
-        guard let file = openRegularFile(path, maximumBytes: maximumBytes, followLinks: false) else { return nil }
-        let info = file.info
-        #if canImport(Darwin)
-        let modified = info.st_mtimespec
-        let changed = info.st_ctimespec
-        #else
-        let modified = info.st_mtim
-        let changed = info.st_ctim
-        #endif
-        let identity = "\(info.st_dev):\(info.st_ino):\(file.size):\(modified.tv_sec):\(modified.tv_nsec):\(changed.tv_sec):\(changed.tv_nsec)"
-        return (file.handle, file.size, identity)
-    }
-
-    private func openRegularFile(_ path: String, maximumBytes: Int64, followLinks: Bool) -> (handle: FileHandle, size: Int64, info: stat)? {
         guard maximumBytes > 0, !path.utf8.contains(0) else { return nil }
         let descriptor = open(path, readFlags | (followLinks ? 0 : O_NOFOLLOW))
         guard descriptor >= 0 else { return nil }
-        guard let metadata = readOnlyMetadata(descriptor, maximumBytes: maximumBytes) else {
-            close(descriptor)
-            return nil
-        }
-        return (FileHandle(fileDescriptor: descriptor, closeOnDealloc: true), metadata.size, metadata.info)
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        return readOnlySize(descriptor, maximumBytes: maximumBytes) == nil ? nil : handle
     }
 
     public func readOnlySize(_ descriptor: Int32, maximumBytes: Int64) -> Int64? {
-        readOnlyMetadata(descriptor, maximumBytes: maximumBytes)?.size
-    }
-
-    private func readOnlyMetadata(_ descriptor: Int32, maximumBytes: Int64) -> (size: Int64, info: stat)? {
         let flags = fcntl(descriptor, F_GETFL)
         var info = stat()
-        guard flags >= 0, flags & O_ACCMODE == O_RDONLY, fstat(descriptor, &info) == 0,
-              let size = regularSize(info, maximumBytes: maximumBytes) else { return nil }
-        return (size, info)
+        guard flags >= 0, flags & O_ACCMODE == O_RDONLY, fstat(descriptor, &info) == 0 else { return nil }
+        return regularSize(info, maximumBytes: maximumBytes)
     }
 
     public func readChunk(_ descriptor: Int32, at offset: Int64, count: Int, into buffer: inout [UInt8]) -> Int? {

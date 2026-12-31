@@ -55,12 +55,12 @@ public final class MediaDecodeVideoMedia: PlatformVideoMedia {
             guard let source = openByteSource() else { return nil }
             (input, size, identity) = (MediaDecodeChunkInput(size: source.size, label: "org.telegram.MediaDecode.byte-input") { source.read($0, $1) }, source.size, "bytes:\(source.size):\(path)")
         } else {
-            guard let file = MediaDecodeFile(path: path) else { return nil }
+            guard let file = try? MediaDecodeFile(path: path) else { return nil }
             (input, size, identity) = (MediaDecodeChunkInput(file), file.size, file.key)
         }
         return MediaDecodeWait.value {
             self.client.open(input: input, size: size, identity: identity, audio: false, hardware: false, prefetchVideo: true, completion: $0)
-        }.map(MediaDecodeCursor.init)
+        }.map { MediaDecodeCursor($0) }
     }
 }
 

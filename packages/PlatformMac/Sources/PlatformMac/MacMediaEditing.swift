@@ -1,7 +1,7 @@
 import AVFoundation
 import PlatformServices
 
-private extension CGAffineTransform {
+extension CGAffineTransform {
     var affineTransform: AffineTransform {
         AffineTransform(m11: a, m12: b, m21: c, m22: d, tX: tx, tY: ty)
     }
@@ -77,6 +77,14 @@ func macResolveMediaSource(_ source: PlatformMediaSource) -> (asset: AVAsset, vi
     }
 }
 
+private func filteredVideo(_ asset: AVAsset, size: CGSize?, frameDuration: (value: Int64, timescale: Int32)?, renderer: PlatformPictureRenderer?,
+                           _ render: @escaping (PlatformPicture, Double) -> PlatformPicture) -> AVMutableVideoComposition {
+    let composition = AVMutableVideoComposition.pictures(of: asset, renderer: renderer) { render($0, $1.seconds) }
+    if let size { composition.renderSize = size }
+    if let frameDuration { composition.frameDuration = CMTime(value: frameDuration.value, timescale: frameDuration.timescale) }
+    return composition
+}
+
 private final class MacVideoCompositionBuilder: PlatformVideoCompositionBuilder {
     private let asset = AVMutableComposition()
     private var videoTracks: [Int32: AVMutableCompositionTrack] = [:]
@@ -91,25 +99,35 @@ private final class MacVideoCompositionBuilder: PlatformVideoCompositionBuilder 
         return nearest.flatMap { CMTimeAbsoluteValue($0 - requested) <= tick ? $0 : nil } ?? requested
     }
 
+    private func withTracks<T>(_ source: PlatformMediaSource, _ kind: AVMediaType, _ body: ([AVAssetTrack]) -> T?) -> T? {
+        guard let source = macResolveMediaSource(source)?.asset else { return nil }
+        return withExtendedLifetime(source) { body(source.tracks(withMediaType: kind)) }
+    }
+
     func insertVideo(from source: PlatformMediaSource, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?, preserveTransform: Bool) -> PlatformMediaTrackInfo? {
-        macResolveMediaSource(source).flatMap { insertVideo(from: $0.asset, range: range, at: destination, intoTrack: trackID, preserveTransform: preserveTransform) }
+        withTracks(source, .video) { tracks in
+            guard let track = tracks.first, let (target, clip) = insert(track, range, at: time(destination), intoTrack: trackID) else { return nil }
+            if preserveTransform { target.preferredTransform = track.preferredTransform }
+            return PlatformMediaTrackInfo(trackID: target.trackID, preferredTransform: track.preferredTransform.affineTransform, naturalSize: track.naturalSize,
+                                          timeRange: PlatformMediaRange(start: clip.start.seconds, duration: clip.duration.seconds))
+        }
     }
 
     func insertAudio(from source: PlatformMediaSource, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?) -> Int32? {
-        macResolveMediaSource(source).flatMap { insertAudio(from: $0.asset, range: range, at: destination, intoTrack: trackID) }
+        withTracks(source, .audio) { tracks in
+            tracks.first.flatMap { insert($0, range, at: time(destination), intoTrack: trackID)?.target.trackID }
+        }
     }
 
     func insertAllAudio(from source: PlatformMediaSource, range: PlatformMediaRange?, at destination: Double) -> [Int32] {
-        macResolveMediaSource(source).map { insertAllAudio(from: $0.asset, range: range, at: destination) } ?? []
+        let start = time(destination)
+        return withTracks(source, .audio) { tracks in
+            tracks.compactMap { insert($0, range, at: start, intoTrack: nil, rememberOnFailure: false)?.target.trackID }
+        } ?? []
     }
 
     func applyPictureFilter(renderSize: CGSize?, frameDuration: (value: Int64, timescale: Int32)?, renderer: PlatformPictureRenderer?, _ render: @escaping (PlatformPicture, Double) -> PlatformPicture) {
-        let composition = AVMutableVideoComposition.pictures(of: asset, renderer: renderer) { picture, time in
-            render(picture, time.seconds)
-        }
-        if let renderSize { composition.renderSize = renderSize }
-        if let frameDuration { composition.frameDuration = CMTime(value: frameDuration.value, timescale: frameDuration.timescale) }
-        videoComposition = composition
+        videoComposition = filteredVideo(asset, size: renderSize, frameDuration: frameDuration, renderer: renderer, render)
     }
 
     func applyCustomCompositor(renderSize: CGSize, frameDuration: (value: Int64, timescale: Int32), instructions: [(range: PlatformMediaRange, trackIDs: [Int32], render: (Double, (Int32) -> PlatformPicture?) -> PlatformPicture?)]) {
@@ -133,55 +151,22 @@ private final class MacVideoCompositionBuilder: PlatformVideoCompositionBuilder 
         MacVideoComposition(asset: asset, videoComposition: videoComposition)
     }
 
-    private func track(_ id: Int32?, of type: AVMediaType, in tracks: inout [Int32: AVMutableCompositionTrack]) -> AVMutableCompositionTrack? {
-        if let id, let existing = tracks[id] { return existing }
-        guard let created = asset.addMutableTrack(withMediaType: type, preferredTrackID: id ?? kCMPersistentTrackID_Invalid) else { return nil }
-        tracks[created.trackID] = created
-        return created
-    }
-
-    private func insertVideo(from source: AVAsset, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?, preserveTransform: Bool) -> PlatformMediaTrackInfo? {
-        guard let sourceTrack = source.tracks(withMediaType: .video).first else { return nil }
+    private func insert(_ sourceTrack: AVAssetTrack, _ range: PlatformMediaRange?, at destination: CMTime, intoTrack trackID: Int32?,
+                        rememberOnFailure: Bool = true) -> (target: AVMutableCompositionTrack, clip: CMTimeRange)? {
         let requested = range?.cmTimeRange ?? sourceTrack.timeRange
         let clip = CMTimeRangeGetIntersection(sourceTrack.timeRange, otherRange: requested)
         guard clip.duration > .zero else { return nil }
-        guard let target = track(trackID, of: .video, in: &videoTracks) else { return nil }
-        let start = time(destination)
-        guard (try? target.insertTimeRange(clip, of: sourceTrack, at: start)) != nil else { return nil }
-        cuts += [start, start + clip.duration]
-        if preserveTransform {
-            target.preferredTransform = sourceTrack.preferredTransform
+        let video = sourceTrack.mediaType == .video
+        let existing = trackID.flatMap { video ? videoTracks[$0] : audioTracks[$0] }
+        guard let target = existing ?? asset.addMutableTrack(withMediaType: sourceTrack.mediaType, preferredTrackID: trackID ?? kCMPersistentTrackID_Invalid) else { return nil }
+        let start = video ? destination : destination + (clip.start - requested.start)
+        let inserted = (try? target.insertTimeRange(clip, of: sourceTrack, at: start)) != nil
+        if existing == nil && (inserted || rememberOnFailure) {
+            if video { videoTracks[target.trackID] = target } else { audioTracks[target.trackID] = target }
         }
-        return PlatformMediaTrackInfo(
-            trackID: target.trackID,
-            preferredTransform: sourceTrack.preferredTransform.affineTransform,
-            naturalSize: sourceTrack.naturalSize,
-            timeRange: PlatformMediaRange(start: clip.start.seconds, duration: clip.duration.seconds)
-        )
-    }
-
-    private func insertAudio(from source: AVAsset, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?) -> Int32? {
-        guard let sourceTrack = source.tracks(withMediaType: .audio).first else { return nil }
-        let requested = range?.cmTimeRange ?? sourceTrack.timeRange
-        let clip = CMTimeRangeGetIntersection(sourceTrack.timeRange, otherRange: requested)
-        guard clip.duration > .zero else { return nil }
-        guard let target = track(trackID, of: .audio, in: &audioTracks) else { return nil }
-        let targetTime = time(destination) + (clip.start - requested.start)
-        guard (try? target.insertTimeRange(clip, of: sourceTrack, at: targetTime)) != nil else { return nil }
-        return target.trackID
-    }
-
-    private func insertAllAudio(from source: AVAsset, range: PlatformMediaRange?, at destination: Double) -> [Int32] {
-        let baseDestination = time(destination)
-        return source.tracks(withMediaType: .audio).compactMap { sourceTrack in
-            let requested = range?.cmTimeRange ?? sourceTrack.timeRange
-            let clip = CMTimeRangeGetIntersection(sourceTrack.timeRange, otherRange: requested)
-            guard clip.duration > .zero,
-                  let target = asset.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid),
-                  (try? target.insertTimeRange(clip, of: sourceTrack, at: baseDestination + (clip.start - requested.start))) != nil else { return nil }
-            audioTracks[target.trackID] = target
-            return target.trackID
-        }
+        guard inserted else { return nil }
+        if video { cuts += [start, start + clip.duration] }
+        return (target, clip)
     }
 }
 
@@ -190,18 +175,20 @@ final class MacMediaEditing: PlatformMediaEditing {
 
     func makeCompositionPlayer() -> PlatformMediaPlayer? { nil }
 
-    func inspect(url: URL) -> PlatformMediaInfo? {
+    func inspect(url: URL) -> PlatformMediaInfo? { inspect(url: url, forTrimming: false) }
+
+    func inspect(url: URL, forTrimming: Bool) -> PlatformMediaInfo? {
         let asset = AVURLAsset(url: url)
         let videoTrack = asset.tracks(withMediaType: .video).first
-        let audioTrack = asset.tracks(withMediaType: .audio).first
+        let audioTrack = forTrimming ? asset.audioForTrimming : asset.tracks(withMediaType: .audio).first
         guard videoTrack != nil || audioTrack != nil else { return nil }
         let rawDuration = asset.duration.seconds
         let duration = rawDuration.isFinite && rawDuration > 0 ? rawDuration : 0
-        let videoStart = videoTrack.map { $0.timeRange.start.seconds.isFinite ? $0.timeRange.start.seconds : 0 } ?? 0
-        let videoDuration = videoTrack.map { $0.timeRange.duration.seconds.isFinite ? $0.timeRange.duration.seconds : 0 } ?? 0
+        func seconds(_ time: CMTime?) -> Double {
+            guard let time, time.isNumeric else { return 0 }
+            return time.seconds
+        }
         let orientedSize = videoTrack.map { CGRect(origin: .zero, size: $0.naturalSize).applying($0.preferredTransform).standardized.size } ?? .zero
-        let audioStart = audioTrack.map { $0.timeRange.start.seconds.isFinite ? $0.timeRange.start.seconds : 0 } ?? 0
-        let audioDuration = audioTrack.map { $0.timeRange.duration.seconds.isFinite ? $0.timeRange.duration.seconds : 0 } ?? 0
         let title = asset.commonMetadata.first { $0.commonKey == .commonKeyTitle }?.stringValue
         let metadata = asset.availableMetadataFormats.lazy.flatMap { asset.metadata(forFormat: $0) }
         let locationStrings = Array(metadata.filter {
@@ -209,13 +196,13 @@ final class MacMediaEditing: PlatformMediaEditing {
         }.compactMap(\.stringValue))
         return PlatformMediaInfo(
             duration: duration,
-            videoStart: videoStart,
-            videoDuration: videoDuration,
+            videoStart: seconds(videoTrack?.timeRange.start),
+            videoDuration: seconds(videoTrack?.timeRange.duration),
             orientedSize: orientedSize,
             hasVideo: videoTrack != nil,
             hasAudio: audioTrack != nil,
-            audioStart: audioStart,
-            audioDuration: audioDuration,
+            audioStart: seconds(audioTrack?.timeRange.start),
+            audioDuration: seconds(audioTrack?.timeRange.duration),
             title: title,
             locationStrings: locationStrings
         )
@@ -258,32 +245,15 @@ final class MacMediaEditing: PlatformMediaEditing {
     }
 
     func writeStillVideo(image: PlatformImage, size: CGSize, duration: Double, fps: Int32, to url: URL, completion: @escaping (Bool) -> Void) -> PlatformCancellable {
-        let width = Int(size.width.rounded()), height = Int(size.height.rounded())
-        guard duration.isFinite, duration > 0, width > 0, height > 0, fps > 0, image.width > 0, image.height > 0,
-              let writer = try? AVAssetWriter(outputURL: url, fileType: .mp4) else {
+        guard let width = Int(exactly: size.width.rounded()), let height = Int(exactly: size.height.rounded()),
+              duration > 0, width > 0, height > 0, fps > 0, image.width > 0, image.height > 0,
+              let frameCount = Int(exactly: (duration * Double(fps)).rounded(.up)),
+              let writer = try? AVAssetWriter(outputURL: url, fileType: .mp4),
+              let adaptor = writer.startFrames(width: width, height: height) else {
             completion(false)
             return PlatformBlockObservation {}
         }
-        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
-            AVVideoCodecKey: AVVideoCodecType.h264,
-            AVVideoWidthKey: width,
-            AVVideoHeightKey: height,
-        ])
-        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
-            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-            kCVPixelBufferWidthKey as String: width,
-            kCVPixelBufferHeightKey as String: height,
-        ])
-        guard writer.canAdd(input) else {
-            completion(false)
-            return PlatformBlockObservation {}
-        }
-        writer.add(input)
-        guard writer.startWriting() else {
-            completion(false)
-            return PlatformBlockObservation {}
-        }
-        writer.startSession(atSourceTime: .zero)
+        let input = adaptor.assetWriterInput
         var buffer: CVPixelBuffer?
         if let pool = adaptor.pixelBufferPool {
             CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
@@ -296,7 +266,7 @@ final class MacMediaEditing: PlatformMediaEditing {
         let scaled = pictures.picture(image).transformed(by: CGAffineTransform(scaleX: CGFloat(width) / CGFloat(image.width), y: CGFloat(height) / CGFloat(image.height)))
         pictures.renderer(managesColor: true).draw(scaled, into: buffer)
         let queue = DispatchQueue(label: "MacMediaEditing.StillVideo")
-        let frames = max(1, Int((duration * Double(fps)).rounded(.up)))
+        let frames = max(1, frameCount)
         var index = 0
         var finished = false
         input.requestMediaDataWhenReady(on: queue) {
@@ -339,11 +309,7 @@ final class MacMediaEditing: PlatformMediaEditing {
 
     func makePictureComposition(of source: PlatformMediaSource, renderSize: CGSize?, frameDuration: (value: Int64, timescale: Int32)?, renderer: PlatformPictureRenderer?, _ render: @escaping (PlatformPicture, Double) -> PlatformPicture) -> PlatformVideoComposition {
         let resolved = macResolveMediaSource(source) ?? (AVMutableComposition(), nil, nil)
-        let composition = AVMutableVideoComposition.pictures(of: resolved.asset, renderer: renderer) { picture, time in
-            render(picture, time.seconds)
-        }
-        if let renderSize { composition.renderSize = renderSize }
-        if let frameDuration { composition.frameDuration = CMTime(value: frameDuration.value, timescale: frameDuration.timescale) }
+        let composition = filteredVideo(resolved.asset, size: renderSize, frameDuration: frameDuration, renderer: renderer, render)
         return MacVideoComposition(asset: resolved.asset, videoComposition: composition, audioMix: resolved.audioMix)
     }
 

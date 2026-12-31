@@ -481,6 +481,7 @@
   "PlatformWindows -> PlatformWindowsAudioNative": "WindowsAudio.swift imports it inside #if os(Windows), which the lint does not read",
   "PlatformWindows -> PlatformWindowsBlockCipherNative": "AES-256-CBC of the system's cryptography (bcrypt), imported under #if os(Windows)",
   "PlatformWindows -> PlatformWindowsCodeSigningNative": "WindowsCodeSigning.swift imports it inside #if os(Windows), which the lint does not read",
+  "PlatformServices -> PlatformFileRename": "PlatformRegularFiles.swift imports it inside #if os(Linux), which the lint does not read",
   "PlatformServices -> PlatformWindowsPathsNative": "PlatformFiles.swift imports it inside #if os(Windows), which the lint does not read",
   "PlatformWindows -> PlatformWindowsPathsNative": "WindowsLongPaths.swift imports it inside #if os(Windows), which the lint does not read",
   "PlatformWindows -> PlatformWindowsTextNative": "WindowsSystemTextHost.swift imports it inside #if os(Windows), which the lint does not read",

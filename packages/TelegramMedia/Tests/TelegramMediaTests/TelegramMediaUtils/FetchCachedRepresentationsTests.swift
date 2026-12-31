@@ -18,12 +18,7 @@ final class FetchCachedRepresentationsTests: XCTestCase {
                 send(answers[min(answers.count, calls.modify { $0 + 1 }) - 1])
             }
             let service = IsolatedTransport(helper: .imageDecode, backend: helpers)
-            let done = expectation(description: "Sticker decoded or rejected")
-            var widths: [Int] = []
-            let result = staticStickerImage(Data([1]), client: ImageDecodeClient { service }) |> deliverOnMainQueue
-            let request = result.start(next: { widths.append($0.width) }, completed: { done.fulfill() })
-            wait(for: [done], timeout: 5)
-            request.dispose()
+            let widths = values(staticStickerImage(Data([1]), client: ImageDecodeClient { service }) |> deliverOnMainQueue, timeout: 5).map { $0.width }
             XCTAssertEqual(widths, expected)
             XCTAssertEqual(calls.with { $0 }, answers.count)
         }
@@ -79,14 +74,17 @@ final class FetchCachedRepresentationsTests: XCTestCase {
         try bytes.write(to: url); defer { try? FileManager.default.removeItem(at: url) }
         var state = VideoRenderUploadState(minimumSize: 64 * 1024), assembled = Data(count: totalSize), header: Data?, completedSize: Int64?
         try state.update(.progress(path: url.path, size: Int64(totalSize - 10_000), headerSize: 32_768), finalPath: url.path) {
-            if case let .data(offset, data) = $0 { assembled.replaceSubrange(Int(offset) ..< (Int(offset) + data.count), with: data) }
+            if case let .data(offset, data, false) = $0 { assembled.replaceSubrange(Int(offset) ..< (Int(offset) + data.count), with: data) }
         }
         try state.update(.completed(true), finalPath: url.path) {
             switch $0 {
-            case let .data(offset, data): assembled.replaceSubrange(Int(offset) ..< (Int(offset) + data.count), with: data)
+            case let .data(offset, data, false):
+                assembled.replaceSubrange(Int(offset) ..< (Int(offset) + data.count), with: data)
             case let .header(h): header = h
-            case let .complete(s): completedSize = s
-            case .completeFile: XCTFail("unexpected completeFile after streaming")
+            case .data(0, _, true):
+                XCTFail("unexpected completeFile after streaming")
+            case let .data(s, _, true):
+                completedSize = s
             }
         }
         XCTAssertEqual(assembled, bytes); XCTAssertEqual(header, bytes.prefix(32 * 1024)); XCTAssertEqual(completedSize, Int64(totalSize))

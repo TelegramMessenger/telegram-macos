@@ -2,16 +2,17 @@ import Foundation
 import PlatformServices
 
 final class MediaEncodeSession {
-    private static let timeLimit: TimeInterval = 20
+    static let timeLimit: TimeInterval = 20
     private let service: IsolatedService
+    private let isCancelled: (() -> Bool)?
     private let stream = Int64.random(in: 1 ... Int64.max)
     private let lock = NSLock()
     private var isLost = false
     private var lease: IsolatedLease?
     private(set) var header: Data?
 
-    init?(_ format: MediaEncodeFormat, service: IsolatedService) {
-        self.service = service
+    init?(_ format: MediaEncodeFormat, service: IsolatedService, isCancelled: (() -> Bool)? = nil) {
+        (self.service, self.isCancelled) = (service, isCancelled)
         lease = service.lease { [weak self] in self?.lose() }
         guard let packets = ask(.encode(stream: stream, format)) else { return nil }
         header = packets.first?.data
@@ -29,11 +30,18 @@ final class MediaEncodeSession {
     private func lose() { lock.withLock { isLost = true } }
 
     private func ask(_ command: MediaDecodeCommand) -> [MediaEncodePacket]? {
-        guard !lock.withLock({ isLost }), let data = try? service.submitAndWait(command.kind.id, payload: command.data, timeout: Self.timeLimit),
-              let packets = MediaDecodeFrames(IsolatedMessage(data))?.reply.packets else {
-            lose()
-            return nil
+        let payload = command.data, canWait = isCancelled != nil
+        let result: Result<[MediaEncodePacket], MediaDecodeError> = MediaDecodeWait.result(until: .now() + Self.timeLimit, unless: isCancelled) { reply in
+            guard !self.lock.withLock({ self.isLost }) else { return reply(.failure(.unavailable)) }
+            self.service.submit(command.kind.id, payload: payload, timeout: Self.timeLimit) { [self] response in
+                defer { withExtendedLifetime(self) {} }
+                let answer = (try? response.get()).flatMap { MediaDecodeFrames(IsolatedMessage($0))?.reply }
+                if answer?.status == .busy, case .encode(_, .pictures) = command { NotificationCenter.default.post(name: MediaDecodeClient.roomWanted, object: nil) }
+                if let packets = answer?.packets { reply(.success(packets)) }
+                else { reply(.failure(answer?.status == .busy && canWait ? .busy : .unavailable)) }
+            }
         }
+        guard let packets = try? result.get() else { lose(); return nil }
         return packets
     }
 }

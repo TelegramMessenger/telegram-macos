@@ -8,19 +8,14 @@ final class MacH264EncoderTests: XCTestCase {
         PlatformH264EncoderConfiguration(width: width, height: height, frameRate: 30, keyFrameInterval: 30, bitRate: 200_000, timescale: 90000)
     }
 
-    private func sample(at index: Int) throws -> CMSampleBuffer {
+    private func sample(at index: Int) throws -> PlatformMediaSample {
         var pixels: CVPixelBuffer?
         XCTAssertEqual(CVPixelBufferCreate(nil, 64, 64, kCVPixelFormatType_32BGRA, [kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any]()] as CFDictionary, &pixels), kCVReturnSuccess)
         let frame = try XCTUnwrap(pixels)
         XCTAssertEqual(CVPixelBufferLockBaseAddress(frame, []), kCVReturnSuccess)
         memset(try XCTUnwrap(CVPixelBufferGetBaseAddress(frame)), Int32(index * 5), CVPixelBufferGetBytesPerRow(frame) * 64)
         CVPixelBufferUnlockBaseAddress(frame, [])
-        var format: CMVideoFormatDescription?
-        XCTAssertEqual(CMVideoFormatDescriptionCreateForImageBuffer(allocator: nil, imageBuffer: frame, formatDescriptionOut: &format), noErr)
-        var timing = CMSampleTimingInfo(duration: .invalid, presentationTimeStamp: CMTime(value: Int64(index) * 1001, timescale: 30000), decodeTimeStamp: .invalid)
-        var result: CMSampleBuffer?
-        XCTAssertEqual(CMSampleBufferCreateReadyWithImageBuffer(allocator: nil, imageBuffer: frame, formatDescription: try XCTUnwrap(format), sampleTiming: &timing, sampleBufferOut: &result), noErr)
-        return try XCTUnwrap(result)
+        return try XCTUnwrap(MacPlatform().makeVideoSample(pixelBuffer: frame, position: PlatformSampleTime(value: Int64(index) * 1001, timescale: 30000), duration: PlatformSampleTime(value: 0, timescale: 0)))
     }
 
     func testFramesAreEncodedAsLengthPrefixedHighProfileWithTicks() throws {

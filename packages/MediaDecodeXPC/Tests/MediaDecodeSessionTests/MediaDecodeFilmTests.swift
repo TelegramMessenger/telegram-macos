@@ -180,6 +180,33 @@ final class MediaDecodeFilmTests: MediaDecodeHelperTestCase {
         XCTAssertEqual(shown, times)
     }
 
+    func testAFilmThatGaveItsPlaceTakesTheOneOfAFilmThatRests() throws {
+        let data = try Self.film("many-pictures-4k.mp4"), service = Self.service(), client = MediaDecodeClient { service }, inspector = MediaDecodeClient { service }
+        func retry<T>(_ body: () throws -> T?) throws -> T {
+            for _ in 0 ..< 30 {
+                if let result = try? body() { return result }
+                Thread.sleep(forTimeInterval: 0.1)
+            }
+            return try XCTUnwrap(try body())
+        }
+        func open(in client: MediaDecodeClient, editPixels: Int32 = 0) throws -> MediaDecodeStream {
+            try value { client.open(input: ClipInput(data), size: Int64(data.count), identity: UUID().uuidString, audio: false, hardware: false, editPixels: editPixels, completion: $0) }.get()
+        }
+        func next(_ stream: MediaDecodeStream) throws -> Int { Int((try retry { try picture(stream) }.pts.seconds * 25).rounded()) }
+        let first = try open(in: client)
+        XCTAssertEqual(try next(first), 0)
+        try retry { try open(in: inspector, editPixels: .max) }.close()
+        let other = try retry { () -> MediaDecodeStream? in
+            XCTAssertTrue(try value { first.seek(toSeconds: 0.04, preferredTimescale: 25, completion: $0) })
+            return try open(in: client)
+        }
+        XCTAssertEqual(try next(other), 0)
+        XCTAssertEqual(try [next(first), next(first)], [1, 2])
+        first.close()
+        XCTAssertEqual(try [next(other), next(other)], [1, 2])
+        other.close()
+    }
+
     func testA4KFilmWithTenBitsPlaysNextToASmallerFilm() throws {
         let client = client(), small = try open(Self.tone, in: client), large = try open(Self.film("ten-bits-4k.mp4"), in: client)
         defer { [small, large].forEach { $0.close() } }

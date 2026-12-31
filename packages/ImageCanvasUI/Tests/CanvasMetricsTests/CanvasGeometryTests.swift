@@ -9,21 +9,15 @@ final class CanvasGeometryTests: XCTestCase {
         XCTAssertEqual(identity.width, 200, accuracy: tolerance)
         XCTAssertEqual(identity.height, 100, accuracy: tolerance)
         XCTAssertEqual(identity.radians, 0, accuracy: tolerance)
-        let unchanged = identity.apply(x: 40, y: 25)
-        XCTAssertEqual(unchanged.x, 40, accuracy: tolerance)
-        XCTAssertEqual(unchanged.y, 25, accuracy: tolerance)
+        check(identity.apply(x: 40, y: 25), 40, 25)
 
         let rotated = CanvasTransform(width: 200, height: 100, angle: 90, flipped: false)
         XCTAssertEqual(rotated.width, 100, accuracy: tolerance)
         XCTAssertEqual(rotated.height, 200, accuracy: tolerance)
-        let mapped = rotated.apply(x: 0, y: 0)
-        XCTAssertEqual(mapped.x, 100, accuracy: tolerance)
-        XCTAssertEqual(mapped.y, 0, accuracy: tolerance)
+        check(rotated.apply(x: 0, y: 0), 100, 0)
 
         let flipped = CanvasTransform(width: 200, height: 100, angle: 0, flipped: true)
-        let mirrored = flipped.apply(x: 40, y: 25)
-        XCTAssertEqual(mirrored.x, 160, accuracy: tolerance)
-        XCTAssertEqual(mirrored.y, 25, accuracy: tolerance)
+        check(flipped.apply(x: 40, y: 25), 160, 25)
     }
 
     func testVectorMidPointRoundTripBothSides() {
@@ -31,24 +25,16 @@ final class CanvasGeometryTests: XCTestCase {
         let end = (x: 110.0, y: 20.0)
 
         let positiveMid = CanvasVectorGeometry.midPoint(start: start, end: end, mid: (x: 0.5, y: 0.25))
-        XCTAssertEqual(positiveMid.x, 60, accuracy: tolerance)
-        XCTAssertEqual(positiveMid.y, 45, accuracy: tolerance)
-        let positiveBack = CanvasVectorGeometry.normalizedMid(start: start, end: end, midPoint: positiveMid)
-        XCTAssertEqual(positiveBack.x, 0.5, accuracy: tolerance)
-        XCTAssertEqual(positiveBack.y, 0.25, accuracy: tolerance)
+        check(positiveMid, 60, 45)
+        check(CanvasVectorGeometry.normalizedMid(start: start, end: end, midPoint: positiveMid), 0.5, 0.25)
 
         let negativeMid = CanvasVectorGeometry.midPoint(start: start, end: end, mid: (x: 0.3, y: -0.2))
-        XCTAssertEqual(negativeMid.x, 40, accuracy: tolerance)
-        XCTAssertEqual(negativeMid.y, 0, accuracy: tolerance)
-        let negativeBack = CanvasVectorGeometry.normalizedMid(start: start, end: end, midPoint: negativeMid)
-        XCTAssertEqual(negativeBack.x, 0.3, accuracy: tolerance)
-        XCTAssertEqual(negativeBack.y, -0.2, accuracy: tolerance)
+        check(negativeMid, 40, 0)
+        check(CanvasVectorGeometry.normalizedMid(start: start, end: end, midPoint: negativeMid), 0.3, -0.2)
     }
 
     func testDegenerateVectorUsesSafeMinimumDistance() {
-        let result = CanvasVectorGeometry.normalizedMid(start: (x: 5, y: 5), end: (x: 5, y: 5), midPoint: (x: 5, y: 5))
-        XCTAssertEqual(result.x, 0, accuracy: tolerance)
-        XCTAssertEqual(result.y, 0, accuracy: tolerance)
+        check(CanvasVectorGeometry.normalizedMid(start: (x: 5, y: 5), end: (x: 5, y: 5), midPoint: (x: 5, y: 5)), 0, 0)
     }
 
     func testArrowHeadGeometryAndEdgeCases() throws {
@@ -59,14 +45,11 @@ final class CanvasGeometryTests: XCTestCase {
 
         let basic = try XCTUnwrap(CanvasVectorGeometry.arrowHead(points: [(x: 0, y: 0), (x: 50, y: 0), (x: 100, y: 0)], lineWidth: 2, canvasWidth: 200, canvasHeight: 100))
         XCTAssertEqual(basic.count, 3)
-        XCTAssertEqual(basic[1].x, 100, accuracy: tolerance)
-        XCTAssertEqual(basic[1].y, 0, accuracy: tolerance)
+        check(basic[1], 100, 0)
         XCTAssertEqual(hypot(basic[0].x - basic[1].x, basic[0].y - basic[1].y), 10, accuracy: tolerance)
         XCTAssertEqual(hypot(basic[2].x - basic[1].x, basic[2].y - basic[1].y), 10, accuracy: tolerance)
-        XCTAssertEqual(basic[0].x, 100 + 10 * cos(.pi - 0.45), accuracy: tolerance)
-        XCTAssertEqual(basic[0].y, 10 * sin(.pi - 0.45), accuracy: tolerance)
-        XCTAssertEqual(basic[2].x, 100 + 10 * cos(.pi + 0.45), accuracy: tolerance)
-        XCTAssertEqual(basic[2].y, 10 * sin(.pi + 0.45), accuracy: tolerance)
+        check(basic[0], 100 + 10 * cos(.pi - 0.45), 10 * sin(.pi - 0.45))
+        check(basic[2], 100 + 10 * cos(.pi + 0.45), 10 * sin(.pi + 0.45))
 
         let scaled = try XCTUnwrap(CanvasVectorGeometry.arrowHead(points: [(x: 0, y: 0), (x: 100, y: 0), (x: 200, y: 0)], lineWidth: 2, canvasWidth: 1000, canvasHeight: 500))
         XCTAssertEqual(hypot(scaled[0].x - scaled[1].x, scaled[0].y - scaled[1].y), 20, accuracy: tolerance)

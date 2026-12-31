@@ -57,6 +57,25 @@ final class MediaDecodeBufferingTests: XCTestCase {
         XCTAssertEqual(cancelled, 1)
     }
 
+    func testBusyBufferedReadHonorsTheExportDeadlineAndCancellation() {
+        for end in [DispatchTime.now(), .now() + 5] {
+            let value: Int? = MediaDecodeWait.wait(until: end, unless: { end > .now() }) { answer in
+                XCTFail("a cancelled or expired read was submitted")
+                answer(1)
+            }
+            XCTAssertNil(value)
+        }
+        for cancel in [false, true] {
+            let input = reader(1) { $0(.failure(.busy)) }
+            let start = DispatchTime.now(), end = start + (cancel ? 5 : 0.1)
+            let result = MediaDecodeWait.result(until: end, unless: { cancel }, input.read)
+            XCTAssertThrowsError(try result.get())
+            if !cancel { XCTAssertGreaterThanOrEqual(DispatchTime.now(), end) }
+            XCTAssertLessThan(DispatchTime.now(), start + 2)
+            input.fail(.closed)
+        }
+    }
+
     func testPrefetchCapacityWaitingAndEOFOrdering() {
         var pending: ((Result<Int?, MediaDecodeError>) -> Void)?
         let waiting = prefetch(2, read: { pending = $0 })

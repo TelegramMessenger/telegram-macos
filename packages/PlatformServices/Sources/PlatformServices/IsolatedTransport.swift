@@ -44,9 +44,9 @@ public final class IsolatedTransport: IsolatedService {
     private let connectionQueue = DispatchQueue(label: "org.telegram.IsolatedTransport", qos: .userInitiated)
     private let lock = NSLock()
     private var session: IsolatedSession
-    private var completions: [UInt64: Completion] = [:]
-    private var progresses: [UInt64: IsolatedProgress] = [:]
+    private var requests: [UInt64: (completion: Completion, progress: IsolatedProgress?)] = [:]
     private var losses: [UInt64: () -> Void] = [:]
+    private var finished: [Any] = []
     private var onMessage: ((IsolatedMessage) -> Bool)?
     private var wake: (time: TimeInterval, item: DispatchWorkItem)?
     private var steps: [Step] = []
@@ -89,8 +89,7 @@ public final class IsolatedTransport: IsolatedService {
             } else {
                 id = session.refuse(known == nil ? .unsupportedOperation : .invalidRequest)
             }
-            completions[id] = completion
-            progresses[id] = progress.map { IsolatedProgress(queue: callbackQueue, receive: $0) }
+            requests[id] = (completion, progress.map { IsolatedProgress(queue: callbackQueue, receive: $0) })
             return id
         }
         return IsolatedRequestHandle(id: id) { [weak self] onlyWaiting in
@@ -115,7 +114,7 @@ public final class IsolatedTransport: IsolatedService {
     public func endIfIdle() { update { $0.endIfIdle(now: $1) } }
 
     private func post(_ message: IsolatedMessage, under lease: UInt64) {
-        let isOwner = lock.withLock { () -> Bool in
+        let isOwner = withLock { () -> Bool in
             let mayStep = !isStepping && session.isReady
             if mayStep { isStepping = true }
             change { $0.post(message, under: lease, now: $1) }
@@ -127,7 +126,15 @@ public final class IsolatedTransport: IsolatedService {
     public func receive(_ handler: @escaping (IsolatedMessage) -> Bool) { lock.withLock { onMessage = handler } }
     public func holdPriority(_ held: Bool) { lock.withLock { enqueue(.holdPriority(held)) } }
 
-    private func update<T>(_ body: (inout IsolatedSession, TimeInterval) -> T) -> T { lock.withLock { change(body) } }
+    private func update<T>(_ body: (inout IsolatedSession, TimeInterval) -> T) -> T { withLock { change(body) } }
+
+    private func withLock<T>(_ body: () -> T) -> T {
+        let (result, releasedAfterLock) = lock.withLock {
+            defer { finished = [] }
+            return (body(), finished)
+        }
+        return withExtendedLifetime(releasedAfterLock) { result }
+    }
 
     @discardableResult
     private func change<T>(_ body: (inout IsolatedSession, TimeInterval) -> T) -> T {
@@ -180,12 +187,16 @@ public final class IsolatedTransport: IsolatedService {
         for effect in effects {
             switch effect {
             case let .message(message): isAccepted = isAccepted && onMessage?(message) == true
-            case let .progress(id, fraction): progresses[id]?.report(fraction)
+            case let .progress(id, fraction): requests[id]?.progress?.report(fraction)
             case let .complete(id, result):
-                progresses.removeValue(forKey: id)?.end()
-                if let completion = completions.removeValue(forKey: id) { callbackQueue.async { completion(result) } }
+                guard let request = requests.removeValue(forKey: id) else { continue }
+                finished.append(request)
+                request.progress?.end()
+                callbackQueue.async { [completion = request.completion] in completion(result) }
             case let .lost(lease):
-                if let onLoss = losses.removeValue(forKey: lease) { callbackQueue.async(execute: onLoss) }
+                guard let onLoss = losses.removeValue(forKey: lease) else { continue }
+                finished.append(onLoss)
+                callbackQueue.async(execute: onLoss)
             case .launch, .send, .terminate: continue
             }
         }

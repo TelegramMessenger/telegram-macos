@@ -22,10 +22,6 @@ public protocol PlatformMediaSampleReader: AnyObject {
 }
 
 public extension PlatformMediaSampleReader {
-    func drain(_ track: PlatformMediaTrack, ready: () -> Bool, cancelled: () -> Bool, append: (AnyObject) -> Bool) -> PlatformMediaDrainResult {
-        drain(ready: ready, cancelled: cancelled, next: { nextSample(track) }, append: append)
-    }
-
     func drain<Sample>(ready: () -> Bool, cancelled: () -> Bool, next: () -> Sample?, append: (Sample) -> Bool) -> PlatformMediaDrainResult {
         while !cancelled() {
             if failed { return .failed }

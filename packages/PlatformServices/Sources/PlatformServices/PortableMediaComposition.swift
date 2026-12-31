@@ -20,6 +20,7 @@ final class PortableMediaComposition: PlatformVideoComposition {
     let sounds: [MediaTimeline]
     let rule: MediaPictureRule
     let length: MediaTicks
+    var place: MediaExportPlace?
     private let muted: Bool
     private let volumes: [Int32: Float]
 
@@ -28,23 +29,32 @@ final class PortableMediaComposition: PlatformVideoComposition {
         self.length = (pictures + sounds).reduce(length) { max($0, $1.end) }
     }
 
-    static func resolve(_ source: PlatformMediaSource, decoder: PlatformMediaDecoding) -> PortableMediaComposition? {
+    static func resolve(_ source: PlatformMediaSource, decoder: @autoclosure () -> PlatformMediaDecoding) -> PortableMediaComposition? {
         switch source {
-        case let .url(url): return PortableMediaComposition(url: url, decoder: decoder)
+        case let .url(url): return PortableMediaComposition(url: url, decoder: decoder())
         case let .composition(composition): return composition as? PortableMediaComposition
         }
     }
 
     convenience init?(url: URL, decoder: PlatformMediaDecoding) {
         guard let contents = decoder.contents(of: url) else { return nil }
+        self.init(url: url, contents: contents)
+    }
+
+    convenience init(url: URL, contents: PlatformMediaContents) {
         let picture = MediaTimeline(picture: contents, of: url, id: 1)
         let first: Int32 = picture == nil ? 1 : 2
-        let sounds = contents.sounds.enumerated().map { MediaTimeline(sound: $0.offset, $0.element, of: url, id: first + Int32($0.offset)) }
+        var sounds = contents.sounds.enumerated().map { MediaTimeline(sound: $0.offset, $0.element, of: url, id: first + Int32($0.offset)) }
+        for range in contents.unreadableSounds { sounds.append(MediaTimeline(unreadable: range, of: url, id: first + Int32(sounds.count))) }
         self.init(pictures: picture.map { [$0] } ?? [], sounds: sounds, length: MediaTicks(contents.duration))
     }
 
     var duration: Double { length.seconds }
-    var hasAudio: Bool { !sounds.isEmpty }
+    var hasAudio: Bool { hasAudio(in: MediaSpan(.zero, length)) }
+
+    func hasAudio(in range: MediaSpan) -> Bool {
+        sounds.contains { volume(of: $0.id) != 0 && $0.segments.contains { $0.span.clipped(to: range).duration > .zero } }
+    }
 
     var renderSize: CGSize {
         switch rule {
@@ -117,7 +127,7 @@ final class PortableMediaCompositionBuilder: PlatformVideoCompositionBuilder {
     }
 
     private func insert(_ source: MediaTimeline, _ range: PlatformMediaRange?, at start: MediaTicks, intoTrack trackID: Int32?) -> Int32? {
-        let requested = range.map(MediaSpan.init) ?? source.span
+        let requested = range.map(MediaSpan.init(_:)) ?? source.span
         let clip = source.span.clipped(to: requested)
         guard clip.duration > .zero else { return nil }
         var sounds = sounds

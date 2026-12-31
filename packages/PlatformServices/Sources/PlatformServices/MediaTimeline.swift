@@ -12,6 +12,10 @@ struct MediaTicks: Comparable {
 
     init(value: Int64) { self.value = value }
 
+    init(seconds: Double) {
+        value = Int64((min(Self.longest, max(0, seconds)) * Double(Self.scale)).rounded())
+    }
+
     init(_ time: PlatformVideoTime) {
         let limit = Int64(Self.longest) * Int64(Self.scale)
         value = min(time.ticks(in: Self.scale) ?? limit, limit)
@@ -19,7 +23,9 @@ struct MediaTicks: Comparable {
 
     init(edit seconds: Double) {
         let bounded = seconds.isNaN ? 0 : min(max(seconds, -Self.longest), Self.longest)
-        value = Int64((bounded * Double(Self.editScale)).rounded(.towardZero)) * (Int64(Self.scale) / Self.editScale)
+        let scaled = bounded * Double(Self.editScale)
+        let ticks = abs(scaled.rounded() - scaled) <= scaled.ulp ? scaled.rounded() : scaled.rounded(.towardZero)
+        value = Int64(ticks) * (Int64(Self.scale) / Self.editScale)
     }
 
     init(index: Int64, of duration: (value: Int64, timescale: Int32)) {
@@ -48,6 +54,10 @@ struct MediaSpan: Equatable {
         self.init(start, start + MediaTicks(edit: range.duration))
     }
 
+    init(track: PlatformMediaRange) {
+        self.init(MediaTicks(seconds: track.start), MediaTicks(seconds: track.end))
+    }
+
     func contains(_ time: MediaTicks) -> Bool { start <= time && time < end }
     func clipped(to other: Self) -> Self { Self(max(start, other.start), min(end, other.end)) }
     func moved(by offset: MediaTicks) -> Self { Self(start + offset, end + offset) }
@@ -55,8 +65,9 @@ struct MediaSpan: Equatable {
 
 struct MediaSegment {
     enum Kind {
-        case picture(rate: Double, size: CGSize)
+        case picture(PlatformMediaContents.Picture)
         case sound(index: Int, rate: Int, channels: Int)
+        case unreadableSound
     }
 
     let url: URL
@@ -64,10 +75,12 @@ struct MediaSegment {
     var source: MediaTicks
     var span: MediaSpan
 
-    var size: CGSize {
-        guard case let .picture(_, size) = kind else { return CGSize(width: 0, height: 0) }
-        return size
+    var picture: PlatformMediaContents.Picture? {
+        guard case let .picture(value) = kind else { return nil }
+        return value
     }
+
+    var size: CGSize { picture?.size ?? CGSize(width: 0, height: 0) }
 
     func clipped(to range: MediaSpan) -> Self? {
         let part = span.clipped(to: range)
@@ -100,12 +113,18 @@ struct MediaTimeline {
         guard let picture = contents.picture else { return nil }
         self.init(id: id)
         transform = picture.transform
-        fill(url, .picture(rate: picture.frameRate, size: picture.size), picture.start, picture.duration)
+        fill(url, .picture(picture), picture.start, picture.duration)
     }
 
     init(sound index: Int, _ sound: PlatformMediaContents.Sound, of url: URL, id: Int32) {
         self.init(id: id)
         fill(url, .sound(index: index, rate: sound.sampleRate, channels: sound.channels), sound.start, sound.duration)
+    }
+
+    init(unreadable range: PlatformMediaRange, of url: URL, id: Int32) {
+        self.init(id: id)
+        span = MediaSpan(track: range)
+        segments = [MediaSegment(url: url, kind: .unreadableSound, source: span.start, span: span)]
     }
 
     private mutating func fill(_ url: URL, _ kind: MediaSegment.Kind, _ start: PlatformVideoTime, _ duration: PlatformVideoTime) {
@@ -119,12 +138,13 @@ struct MediaTimeline {
     var size: CGSize { segments.first?.size ?? CGSize(width: 0, height: 0) }
 
     var frameRate: Double {
-        let parts = segments.compactMap { segment -> (Double, Double)? in
-            guard case let .picture(rate, _) = segment.kind else { return nil }
-            return (rate * segment.span.duration.seconds, segment.span.duration.seconds)
+        var length = 0.0, frames = 0.0
+        for segment in segments {
+            guard let picture = segment.picture else { continue }
+            length += segment.span.duration.seconds
+            frames += picture.frameRate * segment.span.duration.seconds
         }
-        let length = parts.reduce(0) { $0 + $1.1 }
-        return length > 0 ? parts.reduce(0) { $0 + $1.0 } / length : 0
+        return length > 0 ? frames / length : 0
     }
 
     func index(at time: MediaTicks) -> Int? { segments.firstIndex { $0.span.contains(time) } }

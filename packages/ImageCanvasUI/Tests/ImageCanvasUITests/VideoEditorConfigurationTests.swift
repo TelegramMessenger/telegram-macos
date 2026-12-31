@@ -41,7 +41,7 @@ final class VideoEditorConfigurationTests: XCTestCase {
 
     func testBundledVideoEditorRoutesCancelOnlyOnce() throws {
         var cancelled = 0
-        let session = EditVideoEditorSession(context: nil, url: url, edited: nil, onCancelled: { cancelled += 1 }, completion: { _, _ in XCTFail("Unexpected export") })
+        let session = EditVideoEditorSession(context: nil, url: url, edited: nil, info: nil, onCancelled: { cancelled += 1 }, completion: { _, _ in XCTFail("Unexpected export") })
         var screen = LoomScreenConfiguration()
         session.bind(&screen)
         let document = try LoomScreenSource.bundled(id: "media.video_editor", bundle: .module).document()

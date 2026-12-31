@@ -7,12 +7,7 @@ final class MacStoryCameraRecorderTests: XCTestCase {
         var pixelBuffer: CVPixelBuffer?
         XCTAssertEqual(CVPixelBufferCreate(nil, 16, 16, kCVPixelFormatType_32BGRA, nil, &pixelBuffer), kCVReturnSuccess)
         let buffer = try XCTUnwrap(pixelBuffer)
-        var format: CMVideoFormatDescription?
-        XCTAssertEqual(CMVideoFormatDescriptionCreateForImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: buffer, formatDescriptionOut: &format), noErr)
-        var timing = CMSampleTimingInfo(duration: CMTime(value: 1, timescale: 30), presentationTimeStamp: .zero, decodeTimeStamp: .invalid)
-        var sample: CMSampleBuffer?
-        XCTAssertEqual(CMSampleBufferCreateReadyWithImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: buffer, formatDescription: try XCTUnwrap(format), sampleTiming: &timing, sampleBufferOut: &sample), noErr)
-        return try XCTUnwrap(sample)
+        return try XCTUnwrap(videoSample(buffer, at: .zero, duration: CMTime(value: 1, timescale: 30)))
     }
 
     func testAudioIsRecordedWhenTheSystemRecommendsNoSettings() throws {

@@ -21,15 +21,21 @@ final class VideoRenderUploadTests: XCTestCase {
     private func record(_ state: inout VideoRenderUploadState, event: PendingVideoRenderEvent, path: String, bytes: inout Data, completions: inout Int) throws {
         try state.update(event, finalPath: path) { chunk in
             switch chunk {
-            case let .data(offset, data): XCTAssertEqual(Int(offset), bytes.count); bytes.append(data)
+            case let .data(offset, data, complete):
+                XCTAssertEqual(Int(offset), bytes.count)
+                bytes.append(data)
+                completions += complete ? 1 : 0
             case let .header(data): bytes.replaceSubrange(0 ..< data.count, with: data)
-            case let .complete(size): XCTAssertEqual(Int(size), bytes.count); completions += 1
-            case let .completeFile(path): bytes = (try? Data(contentsOf: URL(fileURLWithPath: path))) ?? Data(); completions += 1
             }
         }
     }
 
     func testUploadStateBodyExposureThresholdChunkingAndRename() throws {
+        let reserved: Int64 = 10_487_159
+        var blank = VideoRenderUploadState()
+        let empty = try file(Data(count: Int(reserved)))
+        try blank.update(.progress(path: empty.path, size: reserved, headerSize: reserved), finalPath: empty.path) { _ in XCTFail("only the header has been written") }
+        XCTAssertEqual(blank.offset, 0)
         let header = 1024 * 1024 + 48
         var source = Data(repeating: 0x31, count: 12 * 1024 * 1024)
         let url = try file(source)
@@ -60,13 +66,29 @@ final class VideoRenderUploadTests: XCTestCase {
         let initial = try file(boundedSrc), final = try file(boundedSrc + Data([1, 2, 3]))
         var bState = VideoRenderUploadState(), chunks: [(Int64, Int)] = [], complete = false
         try bState.update(.progress(path: initial.path, size: Int64(boundedSrc.count), headerSize: 32_768), finalPath: final.path) {
-            if case let .data(offset, data) = $0 { chunks.append((offset, data.count)) }
+            if case let .data(offset, data, false) = $0 { chunks.append((offset, data.count)) }
         }
         XCTAssertGreaterThan(try XCTUnwrap(chunks.first).1, 10 * 1024 * 1024)
         XCTAssertLessThanOrEqual(try XCTUnwrap(chunks.first).1, 10 * 1024 * 1024 + 512 * 1024)
         XCTAssertTrue(chunks.dropFirst().allSatisfy { $0.1 <= 512 * 1024 })
-        try bState.update(.completed(true), finalPath: final.path) { if case .complete = $0 { complete = true } }
+        for stopAfter in 1 ... 2 {
+            var reading = bState, sent = 0
+            XCTAssertThrowsError(try reading.update(.completed(true), finalPath: final.path, accepts: { _, _ in sent < stopAfter }) { chunk in
+                if case .data(_, _, true) = chunk { XCTFail("cancelled before completion") }
+                sent += 1
+            })
+            XCTAssertEqual(sent, stopAfter)
+            XCTAssertFalse(reading.isComplete)
+        }
+        try bState.update(.completed(true), finalPath: final.path) { if case .data(_, _, true) = $0 { complete = true } }
         XCTAssertTrue(complete); XCTAssertEqual(bState.offset, Int64(boundedSrc.count + 3))
+
+        var changed = VideoRenderUploadState()
+        XCTAssertThrowsError(try changed.update(.completed(true), finalPath: final.path) { chunk in
+            guard case let .data(offset, _, false) = chunk, offset == 0 else { return XCTFail("read a changed file") }
+            XCTAssertNotNil(try? Data([1]).write(to: final))
+        })
+        XCTAssertFalse(changed.isComplete)
 
         for alreadyExposed in [false, true] {
             var data = Data(repeating: 0x21, count: 12 * 1024 * 1024)
@@ -82,16 +104,76 @@ final class VideoRenderUploadTests: XCTestCase {
         }
     }
 
+    func testAnUploadCannotFinishWithAnotherRenderAtItsPath() throws {
+        for (streaming, duringRead) in [(false, false), (true, true), (false, true)] {
+            let bytes = Data(repeating: 1, count: duringRead ? 11 * 1024 * 1024 : 32), url = try file(bytes)
+            let registry = PendingVideoRenders.shared, pipe = ValuePipe<PendingVideoRenderEvent>()
+            registry.add(path: url.path, info: info, rendering: pipe.signal())
+            defer { registry.cancel(path: url.path) }
+            let fetch = fetchMovMediaResource(resource: LocalFileVideoMediaResource(randomId: .random(in: 1 ... .max), path: url.path))
+            let done = expectation(description: "old upload stopped"), reading = DispatchSemaphore(value: 0), resume = DispatchSemaphore(value: 0)
+            func start() -> Disposable {
+                fetch.start(next: { result in
+                    switch result {
+                    case let .dataPart(offset, data, _, _) where offset == 0 && duringRead:
+                        XCTAssertEqual(data.first, 1)
+                        reading.signal()
+                        _ = resume.wait(timeout: .now() + 5)
+                    case let .moveLocalFile(path):
+                        try? FileManager.default.removeItem(atPath: path)
+                        XCTFail("copied the replacement")
+                    case .reset: break
+                    case let .dataPart(_, data, _, _) where data.first == 1: XCTFail("continued reading after cancellation")
+                    default: XCTFail("mixed two videos")
+                    }
+                }, error: { _ in done.fulfill() }, completed: { XCTFail("completed a cancelled upload"); done.fulfill() })
+            }
+            var disposable: Disposable?
+            if duringRead {
+                disposable = start()
+                pipe.putNext(streaming ? .progress(path: url.path, size: Int64(bytes.count), headerSize: 32_768) : .completed(true))
+                XCTAssertEqual(reading.wait(timeout: .now() + 5), .success)
+            }
+            if streaming || !duringRead { pipe.putNext(.completed(true)) }
+            registry.cancel(path: url.path)
+            try Data(repeating: 2, count: bytes.count + 1).write(to: url)
+            registry.add(path: url.path, info: info, rendering: .single(.completed(true)))
+            if duringRead { resume.signal() } else { disposable = start() }
+            wait(for: [done], timeout: 6)
+            disposable?.dispose()
+        }
+    }
+
+    func testMakingACoverCanAskForTheCurrentFrame() {
+        let done = expectation(description: "cover")
+        var cover: PendingVideoRenderInfo!
+        cover = PendingVideoRenderInfo(duration: 1, dimensions: .zero, hasAudio: false) {
+            XCTAssertNil(cover.frame)
+            return Data([1])
+        }
+        Queue().async { [cover] in
+            XCTAssertEqual(cover?.frame, Data([1]))
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 2)
+    }
+
     func testUploadStateRejectsErrorsTruncationHeaderGrowthAndInvalidHeaders() throws {
         let url = try file(Data(repeating: 0x22, count: 12 * 1024 * 1024))
         var state = VideoRenderUploadState(), completed = false
-        let capture: (VideoRenderUploadChunk) -> Void = { if case .complete = $0 { completed = true } }
+        let capture: (VideoRenderUploadChunk) -> Void = { if case .data(_, _, true) = $0 { completed = true } }
         XCTAssertThrowsError(try state.update(.completed(false), finalPath: url.path, emit: capture))
         XCTAssertThrowsError(try state.update(.completed(true), finalPath: url.path + ".missing", emit: capture))
         try state.update(.progress(path: url.path, size: 12_582_912, headerSize: 32_768), finalPath: url.path, emit: capture)
         XCTAssertThrowsError(try state.update(.progress(path: url.path, size: 100, headerSize: 32_768), finalPath: url.path, emit: capture))
         XCTAssertThrowsError(try state.update(.progress(path: url.path, size: 12_582_912, headerSize: 1_048_576), finalPath: url.path) { _ in })
         XCTAssertThrowsError(try state.update(.progress(path: url.path + ".other", size: 12_582_912, headerSize: 32_768), finalPath: url.path) { _ in })
+        let handle = try FileHandle(forWritingTo: url)
+        handle.seek(toFileOffset: 12_582_911)
+        handle.write(Data([1]))
+        handle.closeFile()
+        XCTAssertThrowsError(try state.update(.completed(true), finalPath: url.path, emit: capture))
+        XCTAssertFalse(state.isComplete)
         try Data([1, 2, 3]).write(to: url)
         XCTAssertThrowsError(try state.update(.completed(true), finalPath: url.path, emit: capture))
         XCTAssertFalse(completed)
@@ -130,11 +212,11 @@ final class VideoRenderUploadTests: XCTestCase {
         registry.add(path: hintPath, info: info, rendering: pipe.signal())
         XCTAssertEqual(streamingVideoHeaderSize(path: hintPath), 32 * 1024)
         var sawProgress = false
-        let dEvents = try XCTUnwrap(registry.events(for: hintPath)).start(next: { if case .progress = $0 { XCTAssertEqual(streamingVideoHeaderSize(path: hintPath), 1048624); sawProgress = true } })
+        let dEvents = try XCTUnwrap(registry.upload(for: hintPath)).events.start(next: { if case .progress = $0 { XCTAssertEqual(streamingVideoHeaderSize(path: hintPath), 1048624); sawProgress = true } })
         let queue = Queue(), gate = DispatchSemaphore(value: 0)
         queue.async { gate.wait() }
         let queued = expectation(description: "queued"); queued.expectedFulfillmentCount = 2
-        let dQueued = (try XCTUnwrap(registry.events(for: hintPath)) |> deliverOn(queue)).start(next: { _ in XCTAssertEqual(streamingVideoHeaderSize(path: hintPath), 1048624); queued.fulfill() })
+        let dQueued = (try XCTUnwrap(registry.upload(for: hintPath)).events |> deliverOn(queue)).start(next: { _ in XCTAssertEqual(streamingVideoHeaderSize(path: hintPath), 1048624); queued.fulfill() })
         pipe.putNext(.progress(path: hintPath + ".writing", size: 12_582_912, headerSize: 1048624))
         XCTAssertTrue(sawProgress)
         pipe.putNext(.completed(true))
@@ -150,7 +232,7 @@ final class VideoRenderUploadTests: XCTestCase {
         registry.add(path: cancelUrl.path, info: info, rendering: Signal { _ in ActionDisposable { disposed = true } })
         let dCancel = try XCTUnwrap(registry.result(for: cancelUrl.path)).start(next: { cancelRes = $0 })
         registry.cancel(path: cancelUrl.path)
-        XCTAssertTrue(disposed); XCTAssertEqual(cancelRes, false); XCTAssertNil(registry.events(for: cancelUrl.path)); XCTAssertFalse(FileManager.default.fileExists(atPath: cancelUrl.path))
+        XCTAssertTrue(disposed); XCTAssertEqual(cancelRes, false); XCTAssertNil(registry.upload(for: cancelUrl.path)); XCTAssertFalse(FileManager.default.fileExists(atPath: cancelUrl.path))
         dCancel.dispose()
 
         let repPath = tempPath(), newest = ValuePipe<PendingVideoRenderEvent>()

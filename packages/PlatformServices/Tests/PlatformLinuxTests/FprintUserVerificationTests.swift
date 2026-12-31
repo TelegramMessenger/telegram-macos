@@ -93,9 +93,7 @@ final class FprintUserVerificationTests: XCTestCase {
     }
 
     func testAMatchOnlyCountsWhileTheReaderIsVerifying() {
-        let request = verify()
-        bus.claims.removeFirst()(true)
-        bus.starts.removeFirst()(true)
+        let request = beginVerifying()
         bus.send("verify-no-match")
         bus.send("verify-match")
         XCTAssertEqual(results, [])

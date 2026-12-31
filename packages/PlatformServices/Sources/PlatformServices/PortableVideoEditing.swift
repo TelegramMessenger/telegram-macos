@@ -17,7 +17,7 @@ final class PortableVideoAsset {
 
     func open(_ composition: AnyObject, longestSkip: Double = MediaPictures.longestSkip, isCancelled: @escaping () -> Bool = { false }) -> MediaPictures? {
         guard let composition = composition as? PortableMediaComposition else { return nil }
-        return MediaPictures(composition, decoder, pictures, longestSkip: longestSkip, isCancelled: isCancelled)
+        return MediaPictures(composition, decoder.exporting(to: CGSize(width: 0, height: 0), isCancelled: isCancelled), pictures, longestSkip: longestSkip, isCancelled: isCancelled)
     }
 }
 
@@ -96,11 +96,9 @@ public final class PortableVideoEditSession: PlatformVideoEditSession {
 
 public final class PortableVideoFileExport: PlatformVideoFileExport {
     private final class Job {
-        private enum State { case ready, running, over }
-
         private let almost = 0.99
         private let lock = NSLock()
-        private var state = State.ready
+        private var started = false
         private var isStopped = false
         private var reached = 0.0
         private var length: Double?
@@ -111,24 +109,23 @@ public final class PortableVideoFileExport: PlatformVideoFileExport {
 
         func start() -> Bool {
             lock.withLock {
-                guard state == .ready, !isStopped else { return false }
-                state = .running
+                guard !started, !isStopped else { return false }
+                started = true
                 return true
             }
         }
 
         func reach(_ part: Double) { lock.withLock { reached = max(reached, min(almost, part)) } }
 
-        func finish(_ seconds: Double?) -> Bool {
+        func finish(_ seconds: Double, from file: PlatformMovieFile, to output: URL) -> Bool {
             lock.withLock {
-                state = .over
-                guard let seconds, !isStopped else { return false }
+                guard !isStopped, file.move(to: output) != nil else { return false }
                 (length, reached) = (seconds, 1)
                 return true
             }
         }
 
-        func cancel() { lock.withLock { if state != .over { isStopped = true } } }
+        func cancel() { lock.withLock { if length == nil { isStopped = true } } }
     }
 
     private static let longestEdge = 480.0
@@ -141,15 +138,15 @@ public final class PortableVideoFileExport: PlatformVideoFileExport {
     private let range: MediaSpan
     private let output: URL
     private let maximumBytes: Int64
-    private let openMovie: PlatformMovieOpener
+    private let openMovie: MediaMovieOpener
     private let job = Job()
 
-    public init?(_ request: PlatformVideoFileExportRequest, openMovie: @escaping PlatformMovieOpener) {
+    init?(_ request: PlatformVideoFileExportRequest, opener: @escaping MediaMovieOpener) {
         let largest = CGSize(width: Self.longestEdge, height: Self.longestEdge)
         guard let asset = request.asset as? PortableVideoAsset, let composition = (request.composition as? PortableMediaComposition)?.fitted(within: largest) else { return nil }
         range = MediaSpan(MediaTicks(request.startTime), MediaTicks(request.endTime)).clipped(to: MediaSpan(.zero, composition.length))
         guard range.duration > .zero else { return nil }
-        (self.asset, self.composition, output, maximumBytes, self.openMovie) = (asset, composition, request.output, request.maximumBytes, openMovie)
+        (self.asset, self.composition, output, maximumBytes, openMovie) = (asset, composition, request.output, request.maximumBytes, opener)
     }
 
     deinit { job.cancel() }
@@ -158,36 +155,30 @@ public final class PortableVideoFileExport: PlatformVideoFileExport {
     public var duration: Double? { job.duration }
 
     public func start(completed: @escaping (Bool) -> Void) {
-        guard job.start() else { return completed(false) }
-        guard !FileManager.default.fileExists(atPath: output.path) else {
-            _ = job.finish(nil)
-            return completed(false)
-        }
+        guard job.start(), !PlatformFiles.exists(output) else { return completed(false) }
         let (asset, composition, range, output, maximumBytes, openMovie, job) = (asset, composition, range, output, maximumBytes, openMovie, job)
         DispatchQueue(label: "PlatformServices.video.export", qos: .userInitiated).async {
-            let isWritten = Self.write(asset, composition, range, to: output, maximumBytes, openMovie, job)
-            let isFinished = job.finish(isWritten ? range.duration.seconds : nil)
-            if !isFinished { try? FileManager.default.removeItem(at: output) }
-            completed(isFinished)
+            completed(Self.write(asset, composition, range, to: output, maximumBytes, openMovie, job))
         }
     }
 
     public func cancel() { job.cancel() }
 
     private static func write(_ asset: PortableVideoAsset, _ composition: PortableMediaComposition, _ range: MediaSpan, to output: URL,
-                              _ maximumBytes: Int64, _ openMovie: @escaping PlatformMovieOpener, _ job: Job) -> Bool {
+                              _ maximumBytes: Int64, _ openMovie: @escaping MediaMovieOpener, _ job: Job) -> Bool {
         guard case let .placed(size, step, _) = composition.rule else { return false }
         let wanted = Double(size.width * size.height) * Double(step.timescale) / Double(step.value) * bitsPerPixel
         var bitRate = max(leastBitRate, min(wanted, Double(maximumBytes) * 8 / range.duration.seconds * room))
         for _ in 0 ..< attempts {
-            guard !job.isCancelled, let pictures = asset.open(composition) else { return false }
-            let export = MediaMovieExport(output, open: openMovie) { job.isCancelled }
+            guard !job.isCancelled else { return false }
+            let export = MediaMovieExport(for: output, open: openMovie) { job.isCancelled }
+            defer { export.file?.discard() }
             export.progress = job.reach
-            guard export.run(pictures, asset.decoder, range: range, settings: MediaMovieSettings(videoBitRate: Int(bitRate))),
-                  let bytes = (try? FileManager.default.attributesOfItem(atPath: output.path))?[.size] as? NSNumber, bytes.int64Value > 0 else { return false }
-            if bytes.int64Value <= maximumBytes { return true }
-            bitRate *= Double(maximumBytes) / Double(bytes.int64Value) * room
-            guard bitRate >= 1000, (try? FileManager.default.removeItem(at: output)) != nil else { return false }
+            guard export.run(composition, asset.decoder, asset.pictures, range: range, settings: MediaMovieSettings(videoBitRate: Int(bitRate))),
+                  let file = export.file else { return false }
+            if file.size <= maximumBytes { return job.finish(range.duration.seconds, from: file, to: output) }
+            bitRate *= Double(maximumBytes) / Double(file.size) * room
+            guard bitRate >= 1000 else { return false }
         }
         return false
     }

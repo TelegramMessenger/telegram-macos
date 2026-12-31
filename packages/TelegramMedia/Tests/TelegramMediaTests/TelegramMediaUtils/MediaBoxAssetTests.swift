@@ -32,11 +32,8 @@ final class MediaBoxAssetTests: XCTestCase {
     }
 
     func testTheStripOfAFilmHasAPictureForEveryPlace() throws {
-        let done = expectation(description: "strip"), path = fixtures.appendingPathComponent("h264-rotated.mp4").path
-        var strips: [[LoomPixelImage]] = []
-        let disposable = videoFileScrubberThumbs(path: path, size: CGSize(width: 32, height: 24), count: 5).start(next: { images, _ in strips.append(images) }, completed: { done.fulfill() })
-        defer { disposable.dispose() }
-        wait(for: [done], timeout: 20)
+        let path = fixtures.appendingPathComponent("h264-rotated.mp4").path
+        let strips = values(videoFileScrubberThumbs(path: path, size: CGSize(width: 32, height: 24), count: 5)).map { $0.0 }
         XCTAssertEqual(strips.map(\.count), [5, 5, 5, 5, 5])
         XCTAssertGreaterThan(Set(strips.last!.map { PlatformImage($0).pixels?.premultipliedRGBA }).count, 1)
         XCTAssertTrue(strips.last!.allSatisfy { $0.width < $0.height })

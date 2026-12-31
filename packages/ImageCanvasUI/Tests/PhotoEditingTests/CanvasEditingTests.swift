@@ -176,6 +176,7 @@ final class CanvasEditingTests: XCTestCase {
         (1 ... 3).forEach { canvas.add(Item(id: $0)) }
         canvas.moveToFront(1)
         XCTAssertEqual(canvas.entities.map(\.id), [2, 3, 1])
+        XCTAssertEqual(canvas.selectedEntityId, 3)
         XCTAssertTrue(canvas.restore(.undo))
         XCTAssertEqual(canvas.entities.map(\.id), [1, 2, 3])
     }
@@ -254,12 +255,6 @@ final class CanvasEditingTests: XCTestCase {
         XCTAssertEqual(texts, ["First"])
         write(2, "Second")
         XCTAssertEqual(canvas.undo.last?.entities.map(\.typedText), ["First"])
-    }
-
-    func testMovingAnElementToTheFrontKeepsTheSelection() {
-        (1 ... 3).forEach { canvas.add(Item(id: $0)) }
-        canvas.moveToFront(1)
-        XCTAssertEqual(canvas.selectedEntityId, 3)
     }
 
     func testAStepWhileATextIsTypedDropsTheRedoneSteps() {

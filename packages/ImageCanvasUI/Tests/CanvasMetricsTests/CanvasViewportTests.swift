@@ -2,13 +2,17 @@ import CanvasMetrics
 import Foundation
 import XCTest
 
-func check(_ point: CGPoint, _ x: Double, _ y: Double, _ message: String = "", line: UInt = #line) {
-    XCTAssertEqual(Double(point.x), x, accuracy: 1e-9, message, line: line)
-    XCTAssertEqual(Double(point.y), y, accuracy: 1e-9, message, line: line)
+func check(_ point: CGPoint, _ x: Double, _ y: Double, _ message: String = "", file: StaticString = #filePath, line: UInt = #line) {
+    XCTAssertEqual(Double(point.x), x, accuracy: 1e-9, message, file: file, line: line)
+    XCTAssertEqual(Double(point.y), y, accuracy: 1e-9, message, file: file, line: line)
 }
 
-func check(_ size: CGSize, _ width: Double, _ height: Double, line: UInt = #line) {
-    check(CGPoint(x: size.width, y: size.height), width, height, line: line)
+func check(_ point: (x: Double, y: Double), _ x: Double, _ y: Double, file: StaticString = #filePath, line: UInt = #line) {
+    check(CGPoint(x: point.x, y: point.y), x, y, file: file, line: line)
+}
+
+func check(_ size: CGSize, _ width: Double, _ height: Double, file: StaticString = #filePath, line: UInt = #line) {
+    check(CGPoint(x: size.width, y: size.height), width, height, file: file, line: line)
 }
 
 final class CanvasViewportTests: XCTestCase {

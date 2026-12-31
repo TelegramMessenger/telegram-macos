@@ -73,7 +73,8 @@ final class MediaFilm: PlatformMediaDecoding {
         let sound = MediaSoundMix(composition, decoder).flatMap { mix in
             composition.sounds.map(\.end).max()?.time.flatMap { PlatformMediaContents.Sound(start: zero, duration: $0, sampleRate: mix.rate, channels: mix.channels) }
         }
-        return PlatformMediaContents(duration: duration, picture: picture, sounds: sound.map { [$0] } ?? [])
+        let unreadable = sound == nil && composition.hasAudio ? [PlatformMediaRange(start: 0, duration: duration.seconds)] : []
+        return PlatformMediaContents(duration: duration, picture: picture, sounds: sound.map { [$0] } ?? [], unreadableSounds: unreadable)
     }
 
     func openPictures(of url: URL) -> PlatformMediaPictureReader? {

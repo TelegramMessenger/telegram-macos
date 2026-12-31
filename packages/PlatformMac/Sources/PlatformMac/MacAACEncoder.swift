@@ -27,10 +27,8 @@ final class MacAACEncoder: PlatformAACEncoder {
         self.bitRate = configuration.bitRate
     }
 
-    func prepareBuffer(from sampleBuffer: AnyObject) -> PlatformAudioBuffer? {
-        guard CFGetTypeID(sampleBuffer) == CMSampleBufferGetTypeID() else { return nil }
-        let sample = sampleBuffer as! CMSampleBuffer
-        guard let formatDescription = CMSampleBufferGetFormatDescription(sample),
+    func prepareBuffer(from sample: AnyObject) -> PlatformAudioBuffer? {
+        guard let sample = sampleBuffer(from: sample), let formatDescription = CMSampleBufferGetFormatDescription(sample),
               CMFormatDescriptionGetMediaType(formatDescription) == kCMMediaType_Audio else { return nil }
         let format = AVAudioFormat(cmAudioFormatDescription: formatDescription)
         let frameCount = CMSampleBufferGetNumSamples(sample)

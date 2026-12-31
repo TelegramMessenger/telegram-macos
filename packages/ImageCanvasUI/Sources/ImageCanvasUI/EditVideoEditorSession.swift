@@ -41,7 +41,8 @@ final class EditVideoEditorSurfaceView: LoomHostView {
 final class EditVideoEditorSession: LoomScreenLibrary {
     private let context: (any AccountContextProtocol)?
     let duration: Double
-    let hasAudio: Bool
+    private let mediaInfo: PlatformMediaInfo?
+    var hasAudio: Bool { mediaInfo?.hasAudio == true }
     private let displaySize: NSSize
     private let initialData: EditedVideoData?
     private(set) var data: EditedVideoData
@@ -62,14 +63,13 @@ final class EditVideoEditorSession: LoomScreenLibrary {
     private var videoSize: CGSize = .zero
     weak var modal: LoomScreenModal?
 
-    init(context: (any AccountContextProtocol)?, url: URL, edited: EditedVideoData?, analytics: AnalyticsContext = Analytics.shared.unresolvedContext(), onCancelled: (() -> Void)?, completion: @escaping (URL, EditedVideoData?) -> Void) {
+    init(context: (any AccountContextProtocol)?, url: URL, edited: EditedVideoData?, info: PlatformMediaInfo?, analytics: AnalyticsContext = Analytics.shared.unresolvedContext(), onCancelled: (() -> Void)?, completion: @escaping (URL, EditedVideoData?) -> Void) {
         let originalUrl = edited?.originalUrl ?? url
-        let info = Platform.current.mediaEditing?.inspect(url: originalUrl)
         let duration = info?.duration ?? 0
         self.context = context
         self.editorAnalytics = analytics
         self.duration = duration
-        self.hasAudio = info?.hasAudio == true
+        self.mediaInfo = info
         self.displaySize = EditVideoExport.displaySize(info)
         self.initialData = edited
         var data = edited ?? EditedVideoData(originalUrl: originalUrl, trimStart: 0, trimEnd: duration)
@@ -293,11 +293,18 @@ final class EditVideoEditorSession: LoomScreenLibrary {
         }
         let spec = self.spec(includeQuality: true)
         let url = URL(fileURLWithPath: NSTemporaryDirectory() + "edited_video_\(Int64.random(in: 0 ... Int64.max)).mp4")
-        let info = PendingVideoRenderInfo(duration: data.trimEnd - data.trimStart, dimensions: EditVideoExport.outputDimensions(spec, display: displaySize), hasAudio: EditVideoExport.trimmedComposition(spec)?.hasAudio == true, source: spec.url.path, frame: {
-            return EditVideoExport.frame(spec, maxSide: 800).flatMap { Platform.current.jpegData($0, quality: 0.6) }
+        let isCancelled = Atomic<Bool>(value: false)
+        let keepsAudio = !spec.isMuted && mediaInfo?.hasAudio(from: spec.trimStart, to: spec.trimEnd) != false
+        let info = PendingVideoRenderInfo(duration: data.trimEnd - data.trimStart, dimensions: EditVideoExport.outputDimensions(spec, display: displaySize), hasAudio: keepsAudio, source: spec.url.path, frame: {
+            return EditVideoExport.frame(spec, maxSide: 800, isCancelled: { isCancelled.with { $0 } }).flatMap { Platform.current.jpegData($0, quality: 0.6) }
         })
         let useStreamingWriter = context?.appConfiguration.data?["macos_killswitch_disable_chat_streaming_video_writer"] == nil
-        PendingVideoRenders.shared.add(path: url.path, info: info, rendering: EditVideoExport.exportProgressively(spec, to: url, useStreamingWriter: useStreamingWriter))
+        PendingVideoRenders.shared.add(path: url.path, info: info) { deliver in
+            deferred {
+                _ = info.frame
+                return EditVideoExport.exportProgressively(spec, to: url, useStreamingWriter: useStreamingWriter, deliver: deliver)
+            } |> runOn(Queue()) |> afterDisposed { _ = isCancelled.swap(true) }
+        }
         completion(url, data)
     }
 
@@ -442,10 +449,16 @@ final class EditVideoEditorSession: LoomScreenLibrary {
         if result == "cancelled" { cancelled() }
     }
 
-    func close() { detach() }
+    func close() {
+        detach()
+        player?.clear()
+    }
 }
 
-public func makeVideoEditor(context: any AccountContextProtocol, url: URL, edited: EditedVideoData?, analytics: AnalyticsContext, onCancelled: @escaping () -> Void, completion: @escaping (URL, EditedVideoData?) -> Void) -> LoomScreenModal? {
-    let session = EditVideoEditorSession(context: context, url: url, edited: edited, analytics: analytics, onCancelled: onCancelled, completion: completion)
-    return makeMediaEditor("media.video_editor", state: editorSize(EditVideoWindowAttachment.size(for: context.window) ?? NSMakeSize(720, 600)), host: session, analytics: analytics) as? LoomScreenModal
+public func makeVideoEditor(context: (any AccountContextProtocol)?, url: URL, edited: EditedVideoData?, analytics: AnalyticsContext, onCancelled: @escaping () -> Void, completion: @escaping (URL, EditedVideoData?) -> Void) -> Signal<LoomScreenModal?, NoError> {
+    let inspected = deferred { Signal<_, NoError>.single(Platform.current.mediaEditing?.inspect(url: edited?.originalUrl ?? url, forTrimming: true)) } |> runOn(.concurrentDefaultQueue())
+    return inspected |> deliverOnMainQueue |> map { info in
+        let session = EditVideoEditorSession(context: context, url: url, edited: edited, info: info, analytics: analytics, onCancelled: onCancelled, completion: completion)
+        return makeMediaEditor("media.video_editor", state: editorSize(EditVideoWindowAttachment.size(for: context?.window) ?? NSMakeSize(720, 600)), host: session, analytics: analytics) as? LoomScreenModal
+    }
 }

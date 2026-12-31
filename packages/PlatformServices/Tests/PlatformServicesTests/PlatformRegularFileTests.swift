@@ -13,8 +13,7 @@ final class PlatformRegularFileTests: FolderTestCase {
     private let files = Platform.headless().regularFiles
 
     func testARangeIsReadThroughALinkOnlyWhenTheCallerAsksForIt() throws {
-        let file = root.appendingPathComponent("font.ttf"), link = root.appendingPathComponent("link.ttf")
-        try Data(0 ..< 9).write(to: file)
+        let file = try writeFile("font.ttf", [UInt8](0 ..< 9)), link = root.appendingPathComponent("link.ttf")
         try makeSymbolicLink(at: link, to: file)
         XCTAssertNil(files.readFile(link.path) { _ in 2 ..< 4 })
         XCTAssertNil(files.readFile(link.path, followLinks: false) { _ in 2 ..< 4 })
@@ -61,9 +60,7 @@ final class PlatformRegularFileTests: FolderTestCase {
 
     #if !os(Windows)
     func testFailedAssetCloneKeepsTheDestinationAndReadsOnlyTheOpenFile() throws {
-        let file = root.appendingPathComponent("source"), target = root.appendingPathComponent("existing")
-        try Data([1, 2, 3]).write(to: file)
-        try Data([4]).write(to: target)
+        let file = try writeFile("source", [1, 2, 3]), target = try writeFile("existing", [4])
         let reader = try FileHandle(forReadingFrom: file)
         reader.seek(toFileOffset: 2)
         var input = PlatformRegularFiles.AssetInput(file: reader, maximumBytes: 3, snapshot: target) { _, read in read }
@@ -106,10 +103,7 @@ final class PlatformRegularFileTests: FolderTestCase {
 
     #if !canImport(Darwin)
     func testAFileNeverReplacesAFolder() throws {
-        let folder = root.appendingPathComponent("folder"), file = root.appendingPathComponent("file")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
-        try Data([1]).write(to: folder.appendingPathComponent("kept"))
-        try Data([2]).write(to: file)
+        let folder = try writeFile("folder/kept", [1]).deletingLastPathComponent(), file = try writeFile("file", [2])
         XCTAssertThrowsError(try files.replaceItem(at: folder, with: file))
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path).sorted(), ["file", "folder"])
         XCTAssertEqual(try Data(contentsOf: folder.appendingPathComponent("kept")), Data([1]))
@@ -117,14 +111,13 @@ final class PlatformRegularFileTests: FolderTestCase {
     #endif
 
     func testMovedFileNeverReplacesAnotherOne() throws {
-        let source = root.appendingPathComponent("source"), taken = root.appendingPathComponent("taken"), link = root.appendingPathComponent("link")
-        try Data([1]).write(to: source)
-        try Data([2]).write(to: taken)
+        let source = try writeFile("source", [1]), taken = try writeFile("taken", [2]), link = root.appendingPathComponent("link")
         do { try makeSymbolicLink(at: link, to: root.appendingPathComponent("missing")) } catch is XCTSkip {
             try FileManager.default.createDirectory(at: link, withIntermediateDirectories: false)
         }
         for url in [taken, link] {
             XCTAssertThrowsError(try files.moveFile(source.path, toUnused: url.path)) { XCTAssertEqual(($0 as? CocoaError)?.code, .fileWriteFileExists) }
+            XCTAssertThrowsError(try files.moveFile(source.path, toUnused: url.path, atomically: true))
         }
         for path in [root.path + "/no/folder", root.path + "/free\0"] { XCTAssertThrowsError(try files.moveFile(source.path, toUnused: path)) }
         XCTAssertEqual(try Data(contentsOf: taken), Data([2]))
@@ -133,11 +126,23 @@ final class PlatformRegularFileTests: FolderTestCase {
         XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent("free")), Data([1]))
     }
 
+    #if os(Linux) || canImport(Darwin)
+    func testAFailedMoveOutOfAReadOnlyFolderLeavesNoCopy() throws {
+        let folder = root.appendingPathComponent("staging"), target = root.appendingPathComponent("movie.mp4")
+        let source = try writeFile("staging/video", [1]), manager = FileManager.default
+        try manager.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path)
+        defer { try? manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path) }
+        try XCTSkipIf(manager.isWritableFile(atPath: folder.path))
+        XCTAssertThrowsError(try files.moveFile(source.path, toUnused: target.path))
+        XCTAssertThrowsError(try files.moveFile(source.path, toUnused: target.path, atomically: true))
+        XCTAssertFalse(manager.fileExists(atPath: target.path))
+        XCTAssertEqual(try Data(contentsOf: source), Data([1]))
+    }
+    #endif
+
     func testAReplacedItemHoldsWhatItsReplacementHeld() throws {
         let manager = FileManager.default
-        let file = root.appendingPathComponent("file"), folder = root.appendingPathComponent("folder"), next = root.appendingPathComponent("next")
-        try Data([1]).write(to: file)
-        try Data([2]).write(to: next)
+        let file = try writeFile("file", [1]), folder = root.appendingPathComponent("folder"), next = try writeFile("next", [2])
         #if !canImport(Darwin)
         XCTAssertThrowsError(try files.replaceItem(at: folder, with: next))
         XCTAssertFalse(manager.fileExists(atPath: folder.path))
@@ -217,12 +222,6 @@ final class PlatformRegularFileTests: FolderTestCase {
         try assertReadOnly(link.path, followLinks: true)
     }
 
-    private func writeFile(_ name: String, _ bytes: [UInt8] = []) throws -> URL {
-        let url = root.appendingPathComponent(name)
-        try Data(bytes).write(to: url)
-        return url
-    }
-
     private func assertReadOnly(_ path: String, followLinks: Bool = false) throws {
         let input = try XCTUnwrap(files.openReadOnly(path, maximumBytes: 1, followLinks: followLinks))
         defer { input.closeFile() }
@@ -249,9 +248,8 @@ final class PlatformRegularFileTests: FolderTestCase {
     #endif
 
     func testChunkReadsPreserveTheOffsetAndFailOnTruncation() throws {
-        let file = root.appendingPathComponent("input")
         let bytes = Data(repeating: 42, count: 65_536) + Data([1])
-        try bytes.write(to: file)
+        let file = try writeFile("input", [UInt8](bytes))
         let size = Int64(bytes.count)
         XCTAssertNil(files.openReadOnly(file.path, maximumBytes: size - 1))
         let input = try XCTUnwrap(files.openReadOnly(file.path, maximumBytes: size))
@@ -305,8 +303,7 @@ final class PlatformRegularFileTests: FolderTestCase {
         let bundle = root.appendingPathComponent("note.rtfd", isDirectory: true)
         try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: false)
         XCTAssertNil(files.readFile(bundle, member: "TXT.rtf", maximumBytes: 7))
-        let text = bundle.appendingPathComponent("TXT.rtf")
-        try Data([2, 3]).write(to: text)
+        try writeFile("note.rtfd/TXT.rtf", [2, 3])
         let result = try XCTUnwrap(files.readFile(bundle, member: "TXT.rtf", maximumBytes: 2))
         XCTAssertTrue(result.isMember)
         XCTAssertEqual(result.bytes, [2, 3])
@@ -357,8 +354,7 @@ final class PlatformRegularFileTests: FolderTestCase {
         XCTAssertFalse(files.createPrivateDirectory(root.path + "/missing/private"))
         XCTAssertFalse(files.createPrivateDirectory(root.path + "/other\0"))
         XCTAssertFalse(files.isOwnedDirectory(directory.path + "\0"))
-        let file = directory.appendingPathComponent("file")
-        try Data([1]).write(to: file)
+        let file = try writeFile("private/file", [1])
         XCTAssertFalse(files.isOwnedDirectory(file.path))
         #if !os(Windows)
         let mode = try FileManager.default.attributesOfItem(atPath: directory.path)[.posixPermissions] as? NSNumber
@@ -455,9 +451,7 @@ final class PlatformRegularFileTests: FolderTestCase {
     }
 
     func testAFileHeldForLongIsLeftAsItWas() throws {
-        let file = root.appendingPathComponent("file"), next = root.appendingPathComponent("next"), unused = root.appendingPathComponent("unused")
-        try Data([1]).write(to: file)
-        try Data([2]).write(to: next)
+        let file = try writeFile("file", [1]), next = try writeFile("next", [2]), unused = root.appendingPathComponent("unused")
         let held = try hold(next, sharing: FILE_SHARE_READ)
         defer { CloseHandle(held) }
         XCTAssertThrowsError(try files.moveFile(next.path, toUnused: unused.path)) { XCTAssertEqual(($0 as? CocoaError)?.code, .fileWriteNoPermission) }

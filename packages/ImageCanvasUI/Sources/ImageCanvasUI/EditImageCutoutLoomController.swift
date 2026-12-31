@@ -127,13 +127,9 @@ public final class ImageCutout: LoomScreenLibrary {
     @available(macOS 14.0, *)
     private func lift() {
         guard let view = screen?.loomView, let photo = view.element(id: "photo"),
-              let click = Platform.current.input.currentEvent, click.hostWindow === view.hostWindow, click.kind == .mouseUp else {
-            _ = self.screen?.handle("lifted", [.string("ignored"), .null])
-            return
-        }
-        let frame = view.rect(of: photo)
-        let point = view.point(click.locationInWindow, fromHost: nil)
-        guard frame.width > 0, frame.height > 0, frame.contains(point) else {
+              let click = Platform.current.input.currentEvent, click.hostWindow === view.hostWindow, click.kind == .mouseUp,
+              case let frame = view.rect(of: photo), case let point = view.point(click.locationInWindow, fromHost: nil),
+              frame.width > 0, frame.height > 0, frame.contains(point) else {
             _ = self.screen?.handle("lifted", [.string("ignored"), .null])
             return
         }
@@ -167,14 +163,12 @@ public final class ImageCutout: LoomScreenLibrary {
         let preview = outlined ? previews?.outlined : previews?.plain
         Queue.concurrentDefaultQueue().async { [weak self] in
             let encoded: (data: Data, size: CGSize)?
-            if cut {
-                if let preview, let data = subjectData?(outlined) {
-                    encoded = (data, preview.size)
-                } else {
-                    encoded = nil
-                }
-            } else {
+            if !cut {
                 encoded = stickerWebP(from: photo)
+            } else if let preview, let data = subjectData?(outlined) {
+                encoded = (data, preview.size)
+            } else {
+                encoded = nil
             }
             let url = FileManager.default.temporaryDirectory.appendingPathComponent("sticker_\(request.uuidString).webp")
             let output: Value

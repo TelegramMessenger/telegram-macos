@@ -1,6 +1,7 @@
 import Foundation
 import LoomAppKit
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 @testable import ImageCanvasUI
 
@@ -18,12 +19,9 @@ final class EditVideoMediaTests: XCTestCase {
             bottom: PlatformColor(red: 0.1, green: 0.2, blue: 0.4, alpha: 1),
             size: size
         )
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("canvas-video-test-\(UUID().uuidString).mp4")
-        let extensionless = FileManager.default.temporaryDirectory.appendingPathComponent("canvas-video-noext-\(UUID().uuidString)")
-        defer {
-            try? FileManager.default.removeItem(at: url)
-            try? FileManager.default.removeItem(at: extensionless)
-        }
+        let folder = temporaryFolder()
+        let url = folder.appendingPathComponent("canvas-video-test.mp4")
+        let extensionless = folder.appendingPathComponent("canvas-video-noext")
 
         let writer = try XCTUnwrap(videoMedia.makeFrameWriter(url: url, size: size, fps: 30))
         for frame in 0 ..< 6 {

@@ -5,16 +5,19 @@ import PlatformServices
 extension MacPlatform: PlatformVideoSamples {
     public func makeVideoSample(pixelBuffer: AnyObject, position: PlatformSampleTime, duration: PlatformSampleTime) -> PlatformMediaSample? {
         guard CFGetTypeID(pixelBuffer) == CVPixelBufferGetTypeID() else { return nil }
-        let image = pixelBuffer as! CVPixelBuffer
-        var format: CMVideoFormatDescription?
-        guard CMVideoFormatDescriptionCreateForImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: image, formatDescriptionOut: &format) == noErr,
-              let format else { return nil }
-        var timing = CMSampleTimingInfo(duration: CMTime(duration), presentationTimeStamp: CMTime(position), decodeTimeStamp: .invalid)
-        var sample: CMSampleBuffer?
-        guard CMSampleBufferCreateReadyWithImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: image, formatDescription: format,
-                                                       sampleTiming: &timing, sampleBufferOut: &sample) == noErr else { return nil }
-        return sample
+        return videoSample(pixelBuffer as! CVPixelBuffer, at: CMTime(position), duration: CMTime(duration))
     }
+}
+
+func videoSample(_ image: CVPixelBuffer, at position: CMTime, duration: CMTime = .invalid) -> CMSampleBuffer? {
+    var format: CMVideoFormatDescription?
+    guard CMVideoFormatDescriptionCreateForImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: image, formatDescriptionOut: &format) == noErr,
+          let format else { return nil }
+    var timing = CMSampleTimingInfo(duration: duration, presentationTimeStamp: position, decodeTimeStamp: .invalid)
+    var sample: CMSampleBuffer?
+    guard CMSampleBufferCreateReadyWithImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: image, formatDescription: format,
+                                                   sampleTiming: &timing, sampleBufferOut: &sample) == noErr else { return nil }
+    return sample
 }
 
 extension CMSampleBuffer: @retroactive PlatformMediaSample {

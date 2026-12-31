@@ -38,7 +38,8 @@ final class MediaDecodeWireTests: XCTestCase {
         XCTAssertEqual(MediaDecodeWire.decode(MediaDecodeWire.encode([.min, .max]), count: 2), [.min, .max])
         XCTAssertNil(MediaDecodeWire.decode(bytes.dropLast(), count: 2))
         XCTAssertNil(MediaDecodeWire.decode(bytes + Data([0]), count: 2))
-        XCTAssertNil(MediaDecodeWire.decode(Data(count: 17 * 8), count: 17))
+        XCTAssertEqual(MediaDecodeWire.decode(Data(count: 17 * 8), count: 17), Array(repeating: 0, count: 17))
+        XCTAssertNil(MediaDecodeWire.decode(Data(count: 18 * 8), count: 18))
     }
 
     func testAudioBootstrapAndVideoFrameRate() {
@@ -56,6 +57,44 @@ final class MediaDecodeWireTests: XCTestCase {
         for rate in [Double.nan, .infinity, -.infinity, -1, 1001] {
             XCTAssertNil(MediaDecodeInfo(wire: MediaDecodeWire.encode(video + [MediaDecodeWire.word(rate)])))
         }
+    }
+
+    func testPictureAndSoundTimesInAnEditingReply() throws {
+        let word = MediaDecodeWire.word
+        let fields: [Int64] = [6, 1, 0, word(1)] + Array(repeating: 0, count: 7)
+        let picture = [1920, 1080, 0, 0] + fields + [word(30), 123]
+        let audio = [0, 0, 44_100, 2] + fields
+        for count in [8, 15, 16, 17] {
+            let info = try XCTUnwrap(MediaDecodeInfo(values: Array(picture.prefix(count))))
+            XCTAssertNil(info.sounds.first)
+            XCTAssertEqual(info.exportBytes, count == 17 ? 123 : 0)
+        }
+        for duration in [0.0, 6.25] {
+            let times = [word(-0.25), word(duration)]
+            for track in [picture, audio] {
+                let words = track + times
+                let reply = try XCTUnwrap(MediaDecodeReply(MediaDecodeReply(.opened, info: words).data))
+                XCTAssertTrue(reply.answers(.open, surfaces: 0))
+                let info = try XCTUnwrap(MediaDecodeInfo(wire: MediaDecodeWire.encode(reply.info)))
+                XCTAssertEqual(info.sounds.first?.start, -0.25)
+                XCTAssertEqual(info.sounds.first?.duration, duration)
+                XCTAssertEqual(info.exportBytes, track == picture ? 123 : 0)
+                XCTAssertEqual(info.frameRate, track == picture ? 30 : 0)
+            }
+        }
+        let tracks = (0 ..< 32).flatMap { [word(Double($0)), word(0.25)] }
+        let full = try XCTUnwrap(MediaDecodeReply(MediaDecodeReply(.opened, info: picture + tracks).data))
+        XCTAssertTrue(full.answers(.open, surfaces: 0))
+        XCTAssertEqual(MediaDecodeInfo(values: full.info)?.sounds.map(\.start), (0 ..< 32).map(Double.init))
+        for extra in [[0], [0, 0, 0], tracks + [0, 0]] as [[Int64]] {
+            XCTAssertNil(MediaDecodeReply(MediaDecodeReply(.opened, info: picture + extra).data))
+        }
+        for bad in [picture + [0], picture + [0, 0, 0], audio + [0, 0, 0, 0], picture + [word(.nan), 0], picture + [0, 0, 0, word(-1)],
+                    picture + [0, word(.infinity)], picture + [0, word(-1)], picture + Array(repeating: word(.greatestFiniteMagnitude), count: 2)] {
+            XCTAssertNil(MediaDecodeInfo(wire: MediaDecodeWire.encode(bad)))
+            XCTAssertFalse(MediaDecodeReply(.opened, info: bad).answers(.open, surfaces: 0))
+        }
+        XCTAssertFalse(MediaDecodeReply(.opened, info: picture + [0, 0], values: [1, 0], bytes: Data([1])).answers(.open, surfaces: 0))
     }
 
     func testStreamInfoBounds() throws {
@@ -92,11 +131,13 @@ final class MediaDecodeWireTests: XCTestCase {
     func testStreamInfoFromValuesMatchesWireDecoding() throws {
         let matrix = [0.0, 1, -1, 0, 1080, 0].map(MediaDecodeWire.word)
         let base: [Int64] = [1920, 1080, 0, 0, 9009, 30000, 0, MediaDecodeWire.word(1)]
+        let audio: [Int64] = [0, 0, 48_000, 2, 1000, 1000, 0, MediaDecodeWire.word(1)] + Array(repeating: 0, count: 7)
         let samples: [[Int64]] = [
             base,
             base + matrix + [1],
             base + matrix + [1, MediaDecodeWire.word(29.97)],
-            [0, 0, 48_000, 2, 1000, 1000, 0, MediaDecodeWire.word(1)] + Array(repeating: 0, count: 8)
+            base + matrix + [1, MediaDecodeWire.word(30), 8],
+            audio + [0], audio + [-0.25, 1.5].map(MediaDecodeWire.word)
         ]
         for values in samples {
             let direct = try XCTUnwrap(MediaDecodeInfo(values: values))
@@ -108,9 +149,16 @@ final class MediaDecodeWireTests: XCTestCase {
             XCTAssertEqual(direct.durationValue, wired.durationValue)
             XCTAssertEqual(direct.durationTimescale, wired.durationTimescale)
             XCTAssertEqual(direct.frameRate, wired.frameRate)
+            let editing = values.count == 17
+            XCTAssertEqual(wired.exportBytes, editing && wired.width != 0 ? 8 : 0)
+            XCTAssertEqual(wired.sounds.first?.start, editing && wired.channels > 0 ? -0.25 : nil)
+            XCTAssertEqual(direct.sounds.first?.duration, editing && direct.channels > 0 ? 1.5 : nil)
             XCTAssertEqual(direct.displayMatrix?.tx, wired.displayMatrix?.tx)
         }
-        for count in [0, 7, 9, 14, 17] {
+        for times in [[Double.nan, 1], [.infinity, 1], [0, .infinity], [0, .nan], [0, -1]] {
+            XCTAssertNil(MediaDecodeInfo(values: audio + times.map(MediaDecodeWire.word)))
+        }
+        for count in [0, 7, 9, 14, 18] {
             XCTAssertNil(MediaDecodeInfo(values: Array(repeating: 0, count: count)))
         }
     }

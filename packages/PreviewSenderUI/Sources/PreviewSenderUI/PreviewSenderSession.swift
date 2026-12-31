@@ -1388,11 +1388,9 @@ private final class PreviewSenderSession {
 
     private func runVideoEditor(_ url: URL) {
         guard !pendingActions.isClosed, !sent, let edit = attachmentEdits.begin(for: url, urls: _urls) else { return }
-        pendingActions.invalidate()
+        let isLatest = pendingActions.capture()
         editorDisposable.set(nil)
         let chatAction = chat.captureDeferredSendAction()
-        let presentation = analyticsContext.beginPresentation()
-        defer { presentation.end() }
         let onCancelled: () -> Void = { [weak self] in
             guard edit.cancel(), chatAction.takeIfCurrent() else { return }
             self?.analyticsMediaJourney?.step(.cancelEditor)
@@ -1414,12 +1412,12 @@ private final class PreviewSenderSession {
             }
             self.analyticsMediaJourney?.step(.applyEditor)
         }
-        guard let editor = PreviewSenderImageEditorHooks.shared.editVideo(context, url, editedVideos[url], analyticsContext, onCancelled, completion) else {
-            edit.discard()
-            return
-        }
-        analyticsMediaJourney?.step(.openEditor)
-        LoomScreens.present(editor, for: context.window, style: .alert)
+        let editor = PreviewSenderImageEditorHooks.shared.editVideo(context, url, editedVideos[url], analyticsContext, onCancelled, completion)
+        editorDisposable.set(analyticsContext.preservingPresentation(editor).start(next: { [weak self] editor in
+            guard let self, !self.sent, edit.isActive, isLatest(), chatAction.isAvailable, let editor else { return edit.discard() }
+            self.analyticsMediaJourney?.step(.openEditor)
+            LoomScreens.present(editor, for: self.context.window, style: .alert)
+        }))
     }
 
     func showEmoji(anchorId: String, call: LoomCall) {
@@ -1513,8 +1511,8 @@ private final class PreviewSenderSession {
             publishStateIfReady()
             return
         }
-        if !bypassAgent, beginAgentCaption(resend: { call.send(event, [.string("resend"), .string("")]) }) { return }
         pendingActions.invalidate()
+        if !bypassAgent, beginAgentCaption(resend: { call.send(event, [.string("resend"), .string("")]) }) { return }
         analyticsMediaJourney?.retrySubmissionIfBlocked()
         call.send(event, [.string("ready"), .string("")])
     }

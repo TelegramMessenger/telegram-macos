@@ -375,6 +375,29 @@ final class PortableMediaEditingTests: XCTestCase {
         XCTAssertNil(editing.inspect(url: FixtureMovies.url("missing")))
     }
 
+    func testTheSelectedSoundDescribesOnlyThePartOfTheFilmItCovers() throws {
+        let url = film("two") { $0.sounds = [(48000, 1, 0.6, { _, _ in 0 })] }
+        let start = try XCTUnwrap(PlatformVideoTime(ticks: 1, timescale: 10))
+        let duration = try XCTUnwrap(PlatformVideoTime(ticks: 2, timescale: 10))
+        let aac = try XCTUnwrap(PlatformMediaContents.Sound(start: start, duration: duration, sampleRate: 44100, channels: 2, isAAC: true))
+        movies.described = { PlatformMediaContents(duration: $0.duration, picture: $0.picture, sounds: $0.sounds + [aac]) }
+        let media: PlatformMediaEditing = PortableMediaEditing.fixture(movies)
+        XCTAssertEqual(media.inspect(url: url)?.audioDuration, 0.6)
+        let info = try XCTUnwrap(media.inspect(url: url, forTrimming: true))
+        for (from, to, heard) in [(0.0, 0.101, false), (0, 0.102, true), (0.2, 0.4, true), (0.3, 0.6, false)] {
+            XCTAssertEqual(info.hasAudio(from: from, to: to), heard)
+            XCTAssertEqual(media.trimmedVideo(url: url, start: from, end: to, includeAudio: true)?.hasAudio, heard)
+        }
+        for end in [1.13, 1.15] {
+            let info = PlatformMediaInfo(duration: 2, hasAudio: true, audioDuration: end)
+            XCTAssertFalse(info.hasAudio(from: end, to: 2))
+            XCTAssertEqual(MediaTicks(edit: end), MediaTicks(value: Int64((end * Double(MediaTicks.scale)).rounded())))
+        }
+        movies.described = { PlatformMediaContents(duration: $0.duration, picture: $0.picture, unreadableSounds: [.init(start: 0, end: 0.301)]) }
+        XCTAssertTrue(try XCTUnwrap(media.inspect(url: url)).hasAudio(from: 0.3, to: 0.5))
+        XCTAssertNil(media.trimmedVideo(url: url, start: 0.3, end: 0.5, includeAudio: true))
+    }
+
     func testSoundMixesChannelsAndVolumes() throws {
         let stereo = film("stereo") { $0.sounds = [(48000, 2, 0.5, { _, channel in channel == 0 ? 0.5 : 0.25 })] }
         let mono = film("mono") { $0.sounds = [(48000, 1, 0.25, { _, _ in 0.125 })] }

@@ -79,7 +79,7 @@ final class MediaDecodeMetadataTests: XCTestCase {
         let url = folder.appendingPathComponent("sample.bin")
         let payload = Data([10, 20, 30, 40, 50])
         try payload.write(to: url)
-        let file = try XCTUnwrap(MediaDecodeFile(path: url.path))
+        let file = try MediaDecodeFile(path: url.path)
         XCTAssertEqual(file.readChunk(at: 1, count: 3), Data([20, 30, 40]))
         XCTAssertEqual(file.readChunk(at: 5, count: 2, allowEmpty: true), Data())
         XCTAssertNil(file.readChunk(at: 5, count: 2, allowEmpty: false))
@@ -97,6 +97,7 @@ final class MediaDecodeMetadataTests: XCTestCase {
 
         let oversized = MediaDecodeChunkInput(size: 4, label: "test.oversized") { _, length in Data(count: length + 1) }
         XCTAssertNil(read(oversized, offset: 0, count: 2))
+        XCTAssertEqual([fileInput.hasFailed, oversized.hasFailed], [false, true])
     }
 
     func testVideoEncoderUsesPlatformProviderWhenInstalled() throws {

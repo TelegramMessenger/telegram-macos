@@ -160,8 +160,8 @@ impl Interleaving {
     }
 
     pub fn raise_limit(&mut self, if_stalled_since: i64) {
-        if self.encoded_frames == if_stalled_since && self.is_encoder_full() {
-            self.pending_frame_limit = self.pending_frame_limit.saturating_add(1);
+        if self.encoded_frames == if_stalled_since && self.is_encoder_full() && self.pending_frame_limit < 64 {
+            self.pending_frame_limit += 1;
         }
     }
 }

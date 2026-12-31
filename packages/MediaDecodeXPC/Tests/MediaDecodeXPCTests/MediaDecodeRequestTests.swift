@@ -12,14 +12,14 @@ final class MediaDecodeRequestTests: XCTestCase {
         let early = MediaDecodeRequest()
         early.cancel()
         var calls = 0
-        early.onCancel { calls += 1; early.cancel() }
+        early.register { calls += 1; early.cancel() }
         early.cancel()
         XCTAssertTrue(early.isCancelled)
         XCTAssertEqual(calls, 1)
 
         let finished = MediaDecodeRequest()
-        finished.onCancel { XCTFail("completed request was cancelled") }
-        finished.finish()
+        finished.register { XCTFail("completed request was cancelled") }
+        finished.register(nil)
         finished.cancel()
     }
 
@@ -27,7 +27,7 @@ final class MediaDecodeRequestTests: XCTestCase {
         let request = MediaDecodeRequest()
         var calls = 0
         var released = false
-        request.onCancel { [owner = Owner({ released = true })] in
+        request.register { [owner = Owner({ released = true })] in
             _ = owner
             calls += 1
             request.cancel()
@@ -44,8 +44,8 @@ final class MediaDecodeRequestTests: XCTestCase {
         let replaced = expectation(description: "replaced handler")
         DispatchQueue.global().async {
             let request = MediaDecodeRequest()
-            request.onCancel { [owner = Owner({ XCTAssertFalse(request.isCancelled); finished.fulfill() })] in _ = owner }
-            request.finish()
+            request.register { [owner = Owner({ XCTAssertFalse(request.isCancelled); finished.fulfill() })] in _ = owner }
+            request.register(nil)
 
             let token = MediaDecodeOpenCancellation()
             token.register { [owner = Owner({ XCTAssertFalse(token.isCancelled); replaced.fulfill() })] in _ = owner }

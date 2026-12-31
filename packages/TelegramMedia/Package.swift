@@ -37,13 +37,14 @@ let media: Target = .target(
         "GIFTiming", "InlineResultRules", "VideoTrimCore", "WallpaperCacheCore", "HLSStreaming",
         "AudioFeatureExtraction",
         "VideoTrimming",
+        .product(name: "ContentDigest", package: "BoundedInflate"),
         .product(name: "ChatPermissions", package: "ChatModeTypes"), .product(name: "LockdownDialogs", package: "LockdownMode"),
         .product(name: "MessageTypes", package: "ChatModeTypes"),
         .product(name: "LoomCore", package: "Loom"),
         .product(name: "LoomUI", package: "Loom"),
     ] + ["ApiCredentials", "DocumentXPC", "FeatureNavigation", "InputDataUI", "LockdownMode", "LottiePlayer", "MediaDecodeXPC", "MediaPlayerCore", "PlatformServices", "SharedCore", "TelegramContext", "TelegramHelpers", "TelegramMediaImages", "TelegramTheme", "TelegramUtils"].map { .product(name: $0, package: $0) } + hostMedia,
     path: "Sources")
-let mediaPackages: [Package.Dependency] = ["ApiCredentials", "ChatModeTypes", "DocumentXPC", "FeatureNavigation", "HLSPlayback", "InputDataUI", "LockdownMode", "Loom", "LottiePlayer", "MediaDecodeXPC", "MediaPlayerCore", "PlatformServices", "SharedCore", "TelegramContext", "TelegramHelpers", "TelegramMediaImages", "TelegramRust", "TelegramTheme", "TelegramUtils"].map { .package(name: $0, path: "../" + $0) }
+let mediaPackages: [Package.Dependency] = ["ApiCredentials", "BoundedInflate", "ChatModeTypes", "DocumentXPC", "FeatureNavigation", "HLSPlayback", "InputDataUI", "LockdownMode", "Loom", "LottiePlayer", "MediaDecodeXPC", "MediaPlayerCore", "PlatformServices", "SharedCore", "TelegramContext", "TelegramHelpers", "TelegramMediaImages", "TelegramRust", "TelegramTheme", "TelegramUtils"].map { .package(name: $0, path: "../" + $0) }
 
 let inlineRules: [Target.Dependency] = [.product(name: "SharedCore", package: "SharedCore")]
 let package: Package

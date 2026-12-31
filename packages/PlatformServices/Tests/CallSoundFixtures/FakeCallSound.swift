@@ -10,12 +10,10 @@ public final class Shared<Value> {
     public var value: Value { change { $0 } }
 
     @discardableResult public func change<Result>(_ body: (inout Value) -> Result) -> Result {
-        condition.lock()
-        defer {
-            condition.broadcast()
-            condition.unlock()
+        condition.withLock {
+            defer { condition.broadcast() }
+            return body(&stored)
         }
-        return body(&stored)
     }
 
     public func wait(seconds: Double = 20, until isDone: (Value) -> Bool) -> Bool {

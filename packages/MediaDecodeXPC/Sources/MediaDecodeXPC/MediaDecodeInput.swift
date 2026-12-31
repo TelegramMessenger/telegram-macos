@@ -9,9 +9,10 @@ struct MediaDecodeFile {
     let fingerprint: String
     let key: String
 
-    init?(path: String) {
+    init(path: String) throws(MediaDecodeError) {
         guard let file = Platform.current.regularFiles.openReadOnlyWithIdentity(path, maximumBytes: MediaDecodeLimits.maximumInputBytes),
-              let fingerprint = MediaDecodeInput.fingerprint(file: file.handle, size: file.size) else { return nil }
+              MediaDecodeInput.accepts(size: file.size) else { throw .rejected }
+        guard let fingerprint = MediaDecodeInput.fingerprint(file: file.handle, size: file.size) else { throw .interrupted }
         handle = file.handle
         size = file.size
         self.fingerprint = fingerprint

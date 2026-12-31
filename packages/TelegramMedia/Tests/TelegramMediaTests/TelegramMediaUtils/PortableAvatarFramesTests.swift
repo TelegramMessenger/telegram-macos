@@ -2,66 +2,24 @@
 import Foundation
 import LoomCore
 import PlatformServices
+import PlatformTestSupport
 import SwiftSignalKit
 import XCTest
 @testable import TelegramMedia
 
 final class PortableAvatarFramesTests: XCTestCase {
-    private static let count = 20
-
-    private final class Film: PlatformMediaDecoding {
-        private final class Frames: PlatformMediaPictureReader {
-            private var next = 0
-
-            func seek(to time: PlatformVideoTime) -> Bool {
-                next = max(0, Int(time.seconds * 10) - 1)
-                return true
-            }
-
-            func read() -> PlatformMediaRead<PlatformMediaPicture> {
-                guard next < PortableAvatarFramesTests.count else { return .ended }
-                let planes = [UInt8](repeating: UInt8(40 + next * 8), count: 32 * 16) + [UInt8](repeating: 128, count: 16 * 8 * 2)
-                guard let frame = PlatformVideoFrame(width: 32, height: 16, look: PlatformVideoFrame.Look(), planes: planes),
-                      let time = PlatformVideoTime(ticks: Int64(next), timescale: 10) else { return .failed }
-                next += 1
-                return .next(PlatformMediaPicture(frame: frame, time: time))
-            }
-        }
-
-        func contents(of url: URL) -> PlatformMediaContents? {
-            guard let start = PlatformVideoTime(ticks: 0, timescale: 10), let length = PlatformVideoTime(ticks: Int64(PortableAvatarFramesTests.count), timescale: 10) else { return nil }
-            let picture = PlatformMediaContents.Picture(start: start, duration: length, size: CGSize(width: 32, height: 16), frameRate: 10)
-            return PlatformMediaContents(duration: length, picture: picture)
-        }
-
-        func openPictures(of url: URL) -> PlatformMediaPictureReader? { Frames() }
-        func openSound(of url: URL, index: Int) -> PlatformMediaSoundReader? { nil }
-    }
-
-    private final class Screen: PlatformVideoSurface {
-        func show(_ frame: PlatformVideoFrame) {}
-        func clear() {}
-        func setAspectFill(_ fill: Bool) {}
-    }
-
     private func session() throws -> (session: PortableVideoEditSession, composition: AnyObject) {
-        let session = try XCTUnwrap(PortableVideoEditSession(url: URL(fileURLWithPath: "/fixture/film.mp4"), decoder: Film(), pictures: Platform.headless().pictures,
-                                                             player: PortableMediaPlayer(surface: Screen(), open: { _, _, _, _ in nil })))
+        let films = StandInFilms()
+        films.film = { _ in StandInPictures.contents() }
+        films.onOpen = { _ in StandInPictures { index, _ in UInt8(40 + index * 8) } }
+        let session = try XCTUnwrap(PortableVideoEditSession(url: URL(fileURLWithPath: "/fixture/film.mp4"), decoder: films, pictures: Platform.headless().pictures,
+                                                             player: PortableMediaPlayer(surface: films.composed, open: { _, _, _, _ in nil })))
         return (session, try XCTUnwrap(session.composition(size: CGSize(width: 32, height: 16), transform: AffineTransform())))
     }
 
     private func light(_ image: LoomPixelImage) -> Int { Int(image.pixels[(image.height / 2) * image.bytesPerRow + (image.width / 2) * 4 + 1]) }
 
     private func shade(_ frame: Int) -> Int { Int((Double(40 + frame * 8 - 16) * 255 / 219).rounded()) }
-
-    private func values<Value>(_ signal: Signal<Value, NoError>) -> [Value] {
-        let done = expectation(description: "signal")
-        var values: [Value] = []
-        let disposable = signal.start(next: { values.append($0) }, completed: { done.fulfill() })
-        wait(for: [done], timeout: 20)
-        disposable.dispose()
-        return values
-    }
 
     func testTheStripFillsFromTheFirstFrameToTheLast() throws {
         let film = try session()

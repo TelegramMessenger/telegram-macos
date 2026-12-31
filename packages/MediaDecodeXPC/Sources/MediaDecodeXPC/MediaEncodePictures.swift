@@ -10,6 +10,7 @@ public final class MediaEncodePictures: PlatformH264Encoder {
 
     private let configuration: PlatformH264EncoderConfiguration
     private let service: IsolatedService
+    private let isCancelled: (() -> Bool)?
     private let queue = DispatchQueue(label: "MediaDecode.h264-encoder", qos: .userInitiated)
     private let queueKey = DispatchSpecificKey<Bool>()
     private let lock = NSCondition()
@@ -19,8 +20,8 @@ public final class MediaEncodePictures: PlatformH264Encoder {
     private var look = PlatformVideoFrame.Look()
     private var session: MediaEncodeSession?
 
-    public init?(_ configuration: PlatformH264EncoderConfiguration, service: IsolatedService = Platform.current.isolatedService(.mediaDecode)) {
-        (self.configuration, self.service) = (configuration, service)
+    public init?(_ configuration: PlatformH264EncoderConfiguration, service: IsolatedService = Platform.current.isolatedService(.mediaDecode), isCancelled: (() -> Bool)? = nil) {
+        (self.configuration, self.service, self.isCancelled) = (configuration, service, isCancelled)
         queue.setSpecific(key: queueKey, value: true)
         guard open(look) else { return nil }
     }
@@ -33,10 +34,14 @@ public final class MediaEncodePictures: PlatformH264Encoder {
 
     public func encode(_ buffer: PlatformVideoBuffer, completion: @escaping (PlatformH264Output) -> Void) -> Bool {
         guard let sample = prepareBuffer(from: buffer) as? MediaEncodeSample, let time = sample.time.ticks(in: configuration.timescale) else { return false }
-        return lock.withLock {
-            while pending >= Self.maximumPending, state == .open {
+        let deadline = MediaDecodeWait.deadline(unless: isCancelled)
+        while DispatchTime.now() < deadline, isCancelled?() != true {
+            lock.lock()
+            defer { lock.unlock() }
+            if pending >= Self.maximumPending, state == .open {
                 guard DispatchQueue.getSpecific(key: queueKey) == nil else { return false }
-                lock.wait()
+                _ = lock.wait(until: Date(timeIntervalSinceNow: 0.01))
+                continue
             }
             guard state == .open, lastTime.map({ time > $0 && look == sample.frame.look }) ?? true else { return false }
             if lastTime == nil, look != sample.frame.look {
@@ -55,6 +60,7 @@ public final class MediaEncodePictures: PlatformH264Encoder {
             }
             return true
         }
+        return false
     }
 
     public func finish() { end(.finished, waits: true) }
@@ -66,8 +72,12 @@ public final class MediaEncodePictures: PlatformH264Encoder {
             if state == .open || last == .invalidated { state = last }
             lock.broadcast()
         }
-        guard waits, DispatchQueue.getSpecific(key: queueKey) == nil else { return queue.async { self.session = nil } }
-        queue.sync { self.session = nil }
+        queue.async { self.session = nil }
+        if waits, DispatchQueue.getSpecific(key: queueKey) == nil {
+            _ = MediaDecodeWait.wait(until: MediaDecodeWait.deadline(unless: isCancelled), unless: isCancelled) { done in
+                self.queue.async { done(()) }
+            }
+        }
     }
 
     private func fail() {
@@ -85,7 +95,7 @@ public final class MediaEncodePictures: PlatformH264Encoder {
         session = MediaEncodeSession(.pictures(.init(
             width: width, height: height, thousandthsOfFrameRate: Int32((min(max(rate, Self.frameRates.lowerBound), Self.frameRates.upperBound) * 1000).rounded()),
             keyFrameInterval: interval, timescale: configuration.timescale, bitRate: bitRate, isBT601: look.matrix == .bt601, isFullRange: look.isFullRange
-        )), service: service)
+        )), service: service, isCancelled: isCancelled)
         return session?.header != nil
     }
 

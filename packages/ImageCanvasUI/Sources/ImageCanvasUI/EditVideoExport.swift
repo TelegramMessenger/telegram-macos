@@ -1,5 +1,6 @@
 import Foundation
 import LoomCore; import LoomGeometry; import PlatformServices
+import MediaDecodeXPC
 import SwiftSignalKit
 import TelegramMediaImages
 
@@ -93,7 +94,18 @@ struct EditVideoRenderSpec {
 }
 
 enum EditVideoRenderer {
-    static let renderer = Platform.current.pictures.renderer(managesColor: false)
+    private struct CachedRenderer {
+        weak var platform: PlatformServicing?
+        let renderer: PlatformPictureRenderer
+    }
+    private static let cached = Atomic<CachedRenderer?>(value: nil)
+    static var renderer: PlatformPictureRenderer {
+        let platform = Platform.current
+        if let value = cached.with({ $0 }), value.platform === platform { return value.renderer }
+        let renderer = platform.pictures.renderer(managesColor: false)
+        _ = cached.swap(CachedRenderer(platform: platform, renderer: renderer))
+        return renderer
+    }
 
     static func picture(_ image: LoomPixelImage) -> PlatformPicture { Platform.current.pictures.picture(PlatformImage(image)) }
 
@@ -188,18 +200,20 @@ enum EditVideoRenderer {
         return image
     }
 
-    static func enhancer(for source: PlatformMediaSource, at seconds: Double) -> PlatformPictureEnhancer? {
-        guard let frame = Platform.current.mediaEditing?.frame(of: source, at: seconds, maximumSize: CGSize(width: 512, height: 512), tolerance: .infinity) else { return nil }
-        return Platform.current.pictures.picture(frame).enhancer()
+    static func enhancing(_ source: PlatformMediaSource, at seconds: Double, for export: PlatformVideoComposition? = nil, isCancelled: @escaping () -> Bool = { false }) -> PlatformPicture? {
+        Platform.current.mediaEditing?.frame(of: source, at: seconds, maximumSize: CGSize(width: 512, height: 512), tolerance: .infinity, for: export, isCancelled: isCancelled).map(Platform.current.pictures.picture)
     }
 
-    static func videoComposition(for source: PlatformMediaSource, spec: EditVideoRenderSpec, renderSize: CGSize, preview: Bool = false) -> PlatformVideoComposition? {
+    static func videoComposition(for source: PlatformMediaSource, spec: EditVideoRenderSpec, renderSize: CGSize, preview: Bool = false, isCancelled: @escaping () -> Bool = { false }) -> PlatformVideoComposition? {
         guard let media = Platform.current.mediaEditing else { return nil }
-        let enhance = (spec.tools[.enhance] ?? 0) > 0 ? enhancer(for: source, at: preview ? spec.trimStart : 0) : nil
-        let fixedRate = !preview && (spec.hasAdjustments || spec.overlay != nil)
-        return media.makePictureComposition(of: source, renderSize: renderSize, frameDuration: fixedRate ? (1, 30) : nil, renderer: renderer) { picture, _ in
-            render(picture, spec: spec, enhance: enhance, outputSize: preview ? nil : renderSize)
+        let enhance = Atomic<PlatformPictureEnhancer?>(value: nil), fixedRate = !preview && (spec.hasAdjustments || spec.overlay != nil)
+        let composition = media.makePictureComposition(of: source, renderSize: renderSize, frameDuration: fixedRate ? (1, 30) : nil, renderer: renderer) { picture, _ in
+            render(picture, spec: spec, enhance: enhance.with { $0 }, outputSize: preview ? nil : renderSize)
         }
+        guard (spec.tools[.enhance] ?? 0) > 0 else { return composition }
+        let enhancer = enhancing(source, at: preview ? spec.trimStart : 0, for: preview ? nil : composition, isCancelled: isCancelled)?.enhancer()
+        _ = enhance.swap(enhancer)
+        return preview || enhancer != nil ? composition : nil
     }
 }
 
@@ -212,24 +226,21 @@ enum EditVideoExport {
         info.flatMap { $0.hasVideo ? $0.orientedSize : nil } ?? CGSize(width: 16, height: 9)
     }
 
-    static func trimmedComposition(_ spec: EditVideoRenderSpec) -> PlatformVideoComposition? {
-        Platform.current.mediaEditing?.trimmedVideo(url: spec.url, start: spec.trimStart, end: spec.trimEnd, includeAudio: !spec.isMuted)
-    }
-
     static func outputDimensions(_ spec: EditVideoRenderSpec, display: CGSize) -> CGSize {
         if spec.needsRender {
             return EditVideoRenderer.outputSize(display: display, spec: spec)
         }
-        return CGSize(width: floor(display.width), height: floor(display.height))
+        let size = Platform.current.mediaEditing?.passthroughSize(display) ?? display
+        return CGSize(width: floor(size.width), height: floor(size.height))
     }
 
-    static func still(_ url: URL, at seconds: Double) -> LoomPixelImage? {
-        Platform.current.mediaEditing?.frame(of: .url(url), at: seconds, maximumSize: CGSize(width: 1920, height: 1920), tolerance: 0)?.cgImage
+    static func still(_ url: URL, at seconds: Double, isCancelled: @escaping () -> Bool = { false }) -> LoomPixelImage? {
+        Platform.current.mediaEditing?.frame(of: .url(url), at: seconds, maximumSize: CGSize(width: 1920, height: 1920), tolerance: 0, for: nil, isCancelled: isCancelled)?.cgImage
     }
 
-    static func frame(_ spec: EditVideoRenderSpec, maxSide: CGFloat) -> LoomPixelImage? {
-        guard let still = still(spec.url, at: spec.trimStart) else { return nil }
-        let enhance = (spec.tools[.enhance] ?? 0) > 0 ? EditVideoRenderer.enhancer(for: .url(spec.url), at: spec.trimStart) : nil
+    static func frame(_ spec: EditVideoRenderSpec, maxSide: CGFloat, isCancelled: @escaping () -> Bool) -> LoomPixelImage? {
+        guard let still = still(spec.url, at: spec.trimStart, isCancelled: isCancelled) else { return nil }
+        let enhance = (spec.tools[.enhance] ?? 0) > 0 ? EditVideoRenderer.enhancing(.url(spec.url), at: spec.trimStart, isCancelled: isCancelled)?.enhancer() : nil
         var image = EditVideoRenderer.render(EditVideoRenderer.picture(still), spec: spec, enhance: enhance, outputSize: nil)
         let size = image.extent.size
         guard size.width > 0, size.height > 0 else {
@@ -241,54 +252,38 @@ enum EditVideoExport {
         return EditVideoRenderer.renderer.image(image, in: CGRect(origin: .zero, size: target))?.cgImage
     }
 
-    static func exportProgressively(_ spec: EditVideoRenderSpec, to url: URL, useStreamingWriter: Bool = true) -> Signal<PendingVideoRenderEvent, NoError> {
+    static func exportProgressively(_ spec: EditVideoRenderSpec, to url: URL, useStreamingWriter: Bool = true, deliver: ((PlatformMovieFile) -> Bool)? = nil) -> Signal<PendingVideoRenderEvent, NoError> {
         return Signal { subscriber in
-            guard url.standardizedFileURL != spec.url.standardizedFileURL else {
+            guard url.isFileURL, url.standardizedFileURL != spec.url.standardizedFileURL, !PlatformFiles.exists(url) else {
                 subscriber.putNext(.completed(false))
                 subscriber.putCompletion()
                 return EmptyDisposable
             }
-            try? FileManager.default.removeItem(at: url)
             let cancelled = Atomic<Bool>(value: false)
             let exposedBody = Atomic<Bool>(value: false)
-            let result: Signal<URL?, NoError>
+            let stopped = { cancelled.with { $0 } }
+            let result: Signal<PlatformMovieFile?, NoError>
             if useStreamingWriter, spec.needsRender {
-                result = streamingReencode(spec, fileGrowth: { path, size, headerSize in
-                    if size > PendingVideoRenderEvent.minimumStreamingSize {
+                result = export(spec, render: true, growth: { path, size, headerSize in
+                    if PendingVideoRenderEvent.hasBody(size: size, headerSize: headerSize) {
                         _ = exposedBody.swap(true)
                     }
                     subscriber.putNext(.progress(path: path, size: size, headerSize: headerSize))
-                }) |> mapToSignal { value -> Signal<URL?, NoError> in
+                }, cancelled: stopped) |> mapToSignal { value -> Signal<PlatformMovieFile?, NoError> in
                     if value == nil && !exposedBody.with({ $0 }) {
-                        return reencode(spec)
+                        return export(spec, render: true, growth: nil, cancelled: stopped)
                     }
                     return .single(value)
                 }
             } else {
-                result = spec.needsRender ? reencode(spec) : passthrough(spec)
+                result = export(spec, render: spec.needsRender, growth: nil, cancelled: stopped)
             }
             let disposable = result.start(next: { result in
-                guard !cancelled.with({ $0 }) else {
-                    if let result { try? FileManager.default.removeItem(at: result) }
-                    return
-                }
-                guard let result else {
-                    subscriber.putNext(.completed(false))
-                    subscriber.putCompletion()
-                    return
-                }
-                do {
-                    try? FileManager.default.removeItem(at: url)
-                    try FileManager.default.moveItem(at: result, to: url)
-                    if cancelled.with({ $0 }) {
-                        try? FileManager.default.removeItem(at: url)
-                        return
-                    }
-                    subscriber.putNext(.completed(true))
-                } catch {
-                    try? FileManager.default.removeItem(at: result)
-                    subscriber.putNext(.completed(false))
-                }
+                let saved = result.map { file in
+                    !stopped() && (deliver?(file) ?? (file.move(to: url) != nil))
+                } ?? false
+                if !saved { result?.discard() }
+                subscriber.putNext(.completed(saved))
                 subscriber.putCompletion()
             })
             return ActionDisposable {
@@ -298,146 +293,61 @@ enum EditVideoExport {
         }
     }
 
-    static func passthrough(_ spec: EditVideoRenderSpec) -> Signal<URL?, NoError> {
-        fileExport(spec, render: false)
-    }
-
-    static func reencode(_ spec: EditVideoRenderSpec) -> Signal<URL?, NoError> {
-        fileExport(spec, render: true)
-    }
-
-    private static func fileExport(_ spec: EditVideoRenderSpec, render: Bool) -> Signal<URL?, NoError> {
+    static func export(_ spec: EditVideoRenderSpec, render: Bool, growth: ((String, Int64, Int64) -> Void)? = nil, cancelled: @escaping () -> Bool = { false }) -> Signal<PlatformMovieFile?, NoError> {
         Signal { subscriber in
             let url = FileManager.default.temporaryDirectory.appendingPathComponent("edited_video_\(UUID().uuidString).mp4")
-            let finished = Atomic<Bool>(value: false)
-            let complete: (URL?) -> Void = { result in
-                if result == nil { try? FileManager.default.removeItem(at: url) }
+            let finished = Atomic(value: false), answered = Atomic(value: false), work = DisposableSet()
+            let isCancelled = { finished.with { $0 } || cancelled() }
+            let finish: (PlatformMovieFile?) -> Void = { result in
+                guard !answered.swap(true) else { return }
                 guard !finished.swap(true) else {
-                    if let result { try? FileManager.default.removeItem(at: result) }
+                    result?.discard()
                     return
                 }
+                if result == nil { work.dispose() }
                 subscriber.putNext(result)
                 subscriber.putCompletion()
             }
-            guard let media = Platform.current.mediaEditing, let composition = trimmedComposition(spec) else {
-                complete(nil)
-                return EmptyDisposable
-            }
-            let operation: PlatformCancellable
-            if render {
-                guard let format = ReencodeFormat(spec, composition: composition) else {
-                    complete(nil)
-                    return EmptyDisposable
+            DispatchQueue(label: "org.telegram.editVideo.export", qos: .userInitiated).async {
+                guard let media = Platform.current.mediaEditing,
+                      let composition = media.trimmedVideo(url: spec.url, start: spec.trimStart, end: spec.trimEnd, includeAudio: !spec.isMuted, isCancelled: isCancelled),
+                      !isCancelled() else { return finish(nil) }
+                guard render else {
+                    let operation = media.passthrough(composition, to: url) { finish($0.flatMap { PlatformMovieFile($0) }) }
+                    return work.add(ActionDisposable(action: operation.cancel))
                 }
-                let quality = format.quality
-                let audio = PlatformAACEncoderConfiguration(outputSampleRate: 44100, outputChannels: quality.audioChannels, bitRate: quality.audioBitrate)
-                operation = media.transcode(format.composition, to: url, videoBitRate: quality.videoBitrate, audio: audio) { complete($0 ? url : nil) }
-            } else {
-                operation = media.passthrough(composition, to: url, completion: complete)
+                let display = composition.renderSize, size = EditVideoRenderer.outputSize(display: display, spec: spec)
+                let quality = spec.quality ?? EditVideoQuality.bestAvailable(for: display)
+                guard let rendered = EditVideoRenderer.videoComposition(for: .composition(composition), spec: spec, renderSize: size, isCancelled: isCancelled),
+                      !isCancelled() else { return finish(nil) }
+                guard let growth else {
+                    let audio = PlatformAACEncoderConfiguration(outputSampleRate: 44100, outputChannels: quality.audioChannels, bitRate: quality.audioBitrate)
+                    let operation = media.transcode(rendered, to: url, videoBitRate: quality.videoBitrate, audio: audio) { finish($0 ? PlatformMovieFile(url) : nil) }
+                    return work.add(ActionDisposable(action: operation.cancel))
+                }
+                guard let reader = media.makeSampleReader(for: rendered, audioChannels: quality.audioChannels) else { return finish(nil) }
+                work.add(ActionDisposable(action: reader.cancel))
+                guard !isCancelled(), reader.start(), !reader.failed, !isCancelled() else { return finish(nil) }
+                guard let width = Int(exactly: size.width), let height = Int(exactly: size.height),
+                      let end = PlatformVideoTime(seconds: composition.duration, timescale: 90_000), end.ticks > 0 else { return finish(nil) }
+                let movie = PlatformMovieFormat(width: width, height: height, look: .init(), soundRate: reader.hasAudio ? 44_100 : nil,
+                                                videoKilobits: quality.videoBitrate / 1000, audioKilobits: quality.audioBitrate / 1000,
+                                                soundChannels: quality.audioChannels, expectedSeconds: composition.duration, keyFrameInterval: 30)
+                let encoders = PlatformMovieEncoders(picture: { MediaEncoders.h264($0, isCancelled: isCancelled) },
+                                                     sound: { MediaEncoders.aac($0, isCancelled: isCancelled) }, sample: MediaEncodeSample.init)
+                guard let writer = PortableMovieWriter(url, movie, encoders, frameRate: reader.frameRate, growth: { size, headerSize in
+                    if !isCancelled() { growth(url.path, size, headerSize) }
+                }) else { return finish(nil) }
+                work.add(ActionDisposable(action: writer.cancel))
+                guard writer.appendSamples(from: reader) else { return finish(nil) }
+                writer.finish(at: end) { success in
+                    reader.cancel()
+                    finish(success ? writer.result : nil)
+                }
             }
             return ActionDisposable {
-                if !finished.swap(true) { operation.cancel() }
+                if !finished.swap(true) { work.dispose() }
             }
-        } |> runOn(.concurrentDefaultQueue())
-    }
-
-    private struct ReencodeFormat {
-        let composition: PlatformVideoComposition
-        let outputSize: CGSize
-        let quality: EditVideoQuality
-
-        init?(_ spec: EditVideoRenderSpec, composition: PlatformVideoComposition) {
-            let display = displaySize(Platform.current.mediaEditing?.inspect(url: spec.url))
-            let size = EditVideoRenderer.outputSize(display: display, spec: spec)
-            guard let rendered = EditVideoRenderer.videoComposition(for: .composition(composition), spec: spec, renderSize: size) else { return nil }
-            self.composition = rendered
-            outputSize = size
-            quality = spec.quality ?? EditVideoQuality.bestAvailable(for: display)
         }
-    }
-
-    static func streamingReencode(_ spec: EditVideoRenderSpec, fileGrowth: @escaping (String, Int64, Int64) -> Void) -> Signal<URL?, NoError> {
-        return Signal { subscriber in
-            let url = URL(fileURLWithPath: NSTemporaryDirectory() + "edited_video_stream_\(Int64.random(in: 0 ... Int64.max)).mp4")
-            let stopped = Atomic<Bool>(value: false)
-            let finished = Atomic<Bool>(value: false)
-            let fail: () -> Void = {
-                guard !finished.swap(true) else { return }
-                try? FileManager.default.removeItem(at: url)
-                subscriber.putNext(nil)
-                subscriber.putCompletion()
-            }
-            guard let composition = trimmedComposition(spec), let format = ReencodeFormat(spec, composition: composition),
-                  let reader = Platform.current.mediaEditing?.makeSampleReader(for: format.composition, audioChannels: format.quality.audioChannels) else {
-                fail()
-                return EmptyDisposable
-            }
-            let configuration = EditVideoStreamingConfiguration(
-                videoBitRate: format.quality.videoBitrate, audioBitRate: format.quality.audioBitrate, audioChannels: format.quality.audioChannels,
-                dimensions: format.outputSize, frameRate: reader.frameRate
-            )
-            let writer = EditVideoStreamingWriter(expectedDuration: composition.duration)
-            writer.setup(configuration: configuration, outputPath: url.path)
-            if reader.hasAudio { writer.enableAudio() }
-            writer.onFileGrowth = { size, headerSize in
-                if !stopped.with({ $0 }), !finished.with({ $0 }) {
-                    fileGrowth(url.path, size, headerSize)
-                }
-            }
-            guard reader.start(), writer.startWriting() else {
-                reader.cancel()
-                writer.cancelWriting()
-                fail()
-                return EmptyDisposable
-            }
-            writer.startSession(at: 0)
-            let queue = DispatchQueue(label: "org.telegram.editVideo.streaming")
-            let remaining = Atomic<Int>(value: reader.hasAudio ? 2 : 1)
-            let finish: () -> Void = {
-                guard !stopped.with({ $0 }), !reader.failed else {
-                    reader.cancel()
-                    writer.cancelWriting()
-                    fail()
-                    return
-                }
-                writer.finishWriting {
-                    guard !stopped.with({ $0 }), writer.status == .completed else { fail(); return }
-                    guard !finished.swap(true) else { return }
-                    subscriber.putNext(url)
-                    subscriber.putCompletion()
-                }
-            }
-            func drain(_ track: PlatformMediaTrack, ready: () -> Bool, append: (AnyObject) -> Bool, markFinished: () -> Void) {
-                switch reader.drain(track, ready: ready, cancelled: { stopped.with { $0 } }, append: append) {
-                case .waiting: return
-                case .cancelled: markFinished()
-                case .failed:
-                    _ = stopped.swap(true)
-                    reader.cancel()
-                    writer.cancelWriting()
-                    markFinished()
-                    fail()
-                case .finished:
-                    markFinished()
-                    if remaining.modify({ $0 - 1 }) == 0 { finish() }
-                }
-            }
-            writer.requestDataWhenReady(on: queue, video: {
-                drain(.video, ready: { writer.isReadyForMoreVideoData }, append: writer.appendVideoBuffer,
-                      markFinished: writer.markVideoAsFinished)
-            }, audio: reader.hasAudio ? {
-                drain(.audio, ready: { writer.isReadyForMoreAudioData }, append: writer.appendAudioBuffer,
-                      markFinished: writer.markAudioAsFinished)
-            } : nil)
-            return ActionDisposable {
-                if !finished.swap(true) {
-                    _ = stopped.swap(true)
-                    reader.cancel()
-                    writer.cancelWriting()
-                    writer.onFileGrowth = nil
-                    try? FileManager.default.removeItem(at: url)
-                }
-            }
-        } |> runOn(.concurrentDefaultQueue())
     }
 }

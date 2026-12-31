@@ -1,5 +1,6 @@
 import Foundation
 @testable import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class FailureLedgerTests: XCTestCase {
@@ -7,10 +8,7 @@ final class FailureLedgerTests: XCTestCase {
     private func key(_ value: Int) -> Data { Data(repeating: 0, count: 28) + Data([24, 16, 8, 0].map { UInt8(truncatingIfNeeded: value >> $0) }) }
 
     private func makeFile(prefix: String) throws -> URL {
-        let directory = manager.temporaryDirectory.appendingPathComponent("\(prefix)-\(UUID().uuidString)")
-        try manager.createDirectory(at: directory, withIntermediateDirectories: true)
-        addTeardownBlock { try? self.manager.removeItem(at: directory) }
-        return directory.appendingPathComponent("poison.bin")
+        temporaryFolder("\(prefix)-").appendingPathComponent("poison.bin")
     }
 
     private func reopened(_ file: URL, build: String) throws -> FailureLedger {

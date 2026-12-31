@@ -82,24 +82,9 @@ private final class MacVideoFrames {
 }
 
 private func openFrameFile(_ url: URL, width: Int, height: Int, bitRate: Int) -> PlatformVideoFrameFile? {
-    guard let writer = try? AVAssetWriter(outputURL: url, fileType: .mp4) else { return nil }
-    let settings: [String: Any] = [
-        AVVideoCodecKey: AVVideoCodecType.h264,
-        AVVideoWidthKey: width,
-        AVVideoHeightKey: height,
-        AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: bitRate]
-    ]
-    let input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
-    input.expectsMediaDataInRealTime = false
-    let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
-        kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-        kCVPixelBufferWidthKey as String: width,
-        kCVPixelBufferHeightKey as String: height
-    ])
-    guard writer.canAdd(input) else { return nil }
-    writer.add(input)
-    guard writer.startWriting() else { return nil }
-    writer.startSession(atSourceTime: .zero)
+    guard let writer = try? AVAssetWriter(outputURL: url, fileType: .mp4),
+          let adaptor = writer.startFrames(width: width, height: height, compression: [AVVideoAverageBitRateKey: bitRate]) else { return nil }
+    let input = adaptor.assetWriterInput
     func stamp(_ time: PlatformVideoTime) -> CMTime { CMTime(value: time.ticks, timescale: time.timescale) }
     return PlatformVideoFrameFile(prepare: { image, time in
         autoreleasepool {
@@ -146,10 +131,8 @@ final class MacVideoMedia: PlatformVideoMedia {
         SteppedVideoFrameWriter(url: url, size: size, fps: fps) { openFrameFile(url, width: $0, height: $1, bitRate: $2) }
     }
 
-    func image(fromSampleBuffer sampleBuffer: AnyObject) -> PlatformImage? {
-        guard CFGetTypeID(sampleBuffer) == CMSampleBufferGetTypeID() else { return nil }
-        let sample = sampleBuffer as! CMSampleBuffer
-        guard let buffer = CMSampleBufferGetImageBuffer(sample) else { return nil }
+    func image(fromSampleBuffer sample: AnyObject) -> PlatformImage? {
+        guard let sample = sampleBuffer(from: sample), let buffer = CMSampleBufferGetImageBuffer(sample) else { return nil }
         return PlatformImage(videoFrame: buffer)
     }
 }

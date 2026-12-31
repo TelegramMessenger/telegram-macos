@@ -29,16 +29,7 @@ public final class MediaDecodeOpenCancellation: @unchecked Sendable {
     }
 }
 
-public final class MediaDecodeRequest {
-    private let cancellation = MediaDecodeOpenCancellation()
-
-    public init() {}
-
-    public var isCancelled: Bool { cancellation.isCancelled }
-    public func cancel() { cancellation.cancel() }
-    func onCancel(_ action: @escaping () -> Void) { cancellation.register(action) }
-    func finish() { cancellation.register(nil) }
-}
+public typealias MediaDecodeRequest = MediaDecodeOpenCancellation
 
 public protocol MediaDecodeInputLifecycle: AnyObject {
     func cancelPendingReads()

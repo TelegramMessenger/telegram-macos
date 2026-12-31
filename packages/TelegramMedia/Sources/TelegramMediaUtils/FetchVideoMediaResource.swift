@@ -7,25 +7,24 @@ import TelegramMediaResources
 import TelegramUtils
 
 func fetchMovMediaResource(resource: LocalFileVideoMediaResource) -> Signal<EngineMediaResourceDataFetchResult, EngineMediaResourceDataFetchError> {
-    if let events = PendingVideoRenders.shared.events(for: resource.path) {
+    if let upload = PendingVideoRenders.shared.upload(for: resource.path) {
         return Signal { subscriber in
             subscriber.putNext(.reset)
-            let queue = Queue()
+            let stopped = Atomic(value: false)
             var state = VideoRenderUploadState()
-            let fallbackDisposable = MetaDisposable()
-            let eventsDisposable = (events |> deliverOn(queue)).start(next: { event in
+            let events = (upload.events |> deliverOn(Queue())).start(next: { event in
                 do {
-                    try state.update(event, finalPath: resource.path) { chunk in
+                    try state.update(event, finalPath: resource.path, accepts: { identity, complete in
+                        !stopped.with { $0 } && upload.accepts(identity, complete)
+                    }) { chunk in
                         switch chunk {
-                        case let .data(offset, data):
-                            subscriber.putNext(.dataPart(resourceOffset: offset, data: data, range: 0 ..< Int64(data.count), complete: false))
+                        case let .data(offset, data, complete):
+                            subscriber.putNext(.dataPart(resourceOffset: offset, data: data, range: 0 ..< Int64(data.count), complete: complete))
+                            if complete {
+                                subscriber.putCompletion()
+                            }
                         case let .header(data):
                             subscriber.putNext(.replaceHeader(data: data, range: 0 ..< Int64(data.count)))
-                        case let .complete(size):
-                            subscriber.putNext(.dataPart(resourceOffset: size, data: Data(), range: 0 ..< 0, complete: true))
-                            subscriber.putCompletion()
-                        case .completeFile:
-                            fallbackDisposable.set(copyMovMediaResource(resource: resource).start(next: { subscriber.putNext($0) }, error: { subscriber.putError($0) }, completed: { subscriber.putCompletion() }))
                         }
                     }
                 } catch {
@@ -37,15 +36,11 @@ func fetchMovMediaResource(resource: LocalFileVideoMediaResource) -> Signal<Engi
                 }
             })
             return ActionDisposable {
-                eventsDisposable.dispose()
-                fallbackDisposable.dispose()
+                _ = stopped.swap(true)
+                events.dispose()
             }
         }
     }
-    return copyMovMediaResource(resource: resource)
-}
-
-private func copyMovMediaResource(resource: LocalFileVideoMediaResource) -> Signal<EngineMediaResourceDataFetchResult, EngineMediaResourceDataFetchError> {
     return writeTemporaryFilm(named: "\(resource.randomId)") { path in
         removeFile(at: path)
         try FileManager.default.copyItem(atPath: resource.path, toPath: path)

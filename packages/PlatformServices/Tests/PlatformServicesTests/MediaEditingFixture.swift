@@ -3,6 +3,33 @@ import Foundation
 import PlatformTestSupport
 import XCTest
 
+class MovieExportTestCase: FolderTestCase {
+    let movies = FixtureMovies()
+    var writers: [FixtureMovieWriter] = []
+    var prepare: (FixtureMovieWriter) -> Void = { _ in }
+    var bytes: (PlatformMovieFormat) -> Int = { _ in 1 }
+
+    func target() -> URL { root.appendingPathComponent("\(UUID().uuidString).mp4") }
+
+    func openMovie(_ url: URL, _ format: PlatformMovieFormat) -> PlatformMovieWriter? {
+        let writer = FixtureMovieWriter(format)
+        prepare(writer)
+        writers.append(writer)
+        return FileManager.default.createFile(atPath: url.path, contents: Data(count: bytes(format))) ? writer : nil
+    }
+}
+
+extension FolderTestCase {
+    func movieFinished(_ start: (@escaping (Bool) -> Void) throws -> PlatformCancellable?) rethrows -> Bool {
+        let done = expectation(description: "export")
+        var result = false
+        let work = try start { result = $0; done.fulfill() }
+        wait(for: [done], timeout: 20)
+        work?.cancel()
+        return result
+    }
+}
+
 final class FixtureMovies: PlatformMediaDecoding {
     struct Movie {
         var frames = 0
@@ -14,6 +41,7 @@ final class FixtureMovies: PlatformMediaDecoding {
         var start: Int64 = 0
         var light: ((Int, Int) -> UInt8)?
         var tint: ((Int, Int, Int) -> UInt8)?
+        var exportBytes = 0
         var failsAfter = Int.max
         var soundTime: (Int) -> PlatformVideoTime? = { _ in nil }
     }
@@ -21,6 +49,9 @@ final class FixtureMovies: PlatformMediaDecoding {
     var movies: [String: Movie] = [:]
     var described: (PlatformMediaContents) -> PlatformMediaContents = { $0 }
     var read: (Int) -> Void = { _ in }, closed: () -> Void = {}
+    var refusesSound = false
+    var stopSound: ((Int) -> PlatformMediaRead<PlatformMediaSound>?)?
+    let exports = Locked<[(size: CGSize, isCancelled: () -> Bool)]>([])
     let opened = Locked(0), pictureSeeks = Locked(0), pictureReads = Locked(0), soundSeeks = Locked(0), soundReads = Locked(0)
 
     static func url(_ name: String) -> URL { URL(fileURLWithPath: "/fixture/\(name).mp4") }
@@ -33,7 +64,7 @@ final class FixtureMovies: PlatformMediaDecoding {
         let length = PlatformVideoTime(ticks: Int64(movie.frames) * movie.step.value, timescale: movie.step.timescale) ?? zero
         let picture = movie.frames == 0 ? nil : PlatformMediaContents.Picture(
             start: PlatformVideoTime(ticks: movie.start, timescale: movie.step.timescale) ?? zero, duration: length, size: CGSize(width: movie.size.width, height: movie.size.height), transform: movie.transform,
-            frameRate: Double(movie.step.timescale) / Double(movie.step.value))
+            frameRate: Double(movie.step.timescale) / Double(movie.step.value), exportBytes: movie.exportBytes)
         let sounds = movie.sounds.compactMap { sound in
             PlatformVideoTime(ticks: Int64(sound.seconds * Double(sound.rate)), timescale: Int32(sound.rate)).flatMap {
                 PlatformMediaContents.Sound(start: zero, duration: $0, sampleRate: sound.rate, channels: sound.channels)
@@ -89,6 +120,8 @@ final class FixtureMovies: PlatformMediaDecoding {
 
         init(_ movie: Movie, _ index: Int, _ owner: FixtureMovies) { (sound, time, self.owner) = (movie.sounds[index], movie.soundTime, owner) }
 
+        deinit { owner.closed() }
+
         func seek(to time: PlatformVideoTime) -> Bool {
             owner.soundSeeks.change { $0 += 1 }
             next = Int(time.seconds * Double(sound.rate)) / 1024 * 1024
@@ -97,6 +130,7 @@ final class FixtureMovies: PlatformMediaDecoding {
 
         func read() -> PlatformMediaRead<PlatformMediaSound> {
             owner.soundReads.change { $0 += 1 }
+            if let stop = owner.stopSound?(owner.soundReads.value) { return stop }
             guard let start = next, let time = PlatformVideoTime(ticks: Int64(start), timescale: Int32(sound.rate)) else { return .failed }
             let end = min(start + 1024, Int(sound.seconds * Double(sound.rate)))
             guard end > start else { return .ended }
@@ -106,7 +140,12 @@ final class FixtureMovies: PlatformMediaDecoding {
     }
 
     func openPictures(of url: URL) -> PlatformMediaPictureReader? { movie(url).map { Pictures($0, self) } }
-    func openSound(of url: URL, index: Int) -> PlatformMediaSoundReader? { movie(url).map { Sounds($0, index, self) } }
+    func openSound(of url: URL, index: Int) -> PlatformMediaSoundReader? { refusesSound ? nil : movie(url).map { Sounds($0, index, self) } }
+
+    func exporting(to size: CGSize, isCancelled: @escaping () -> Bool) -> PlatformMediaDecoding {
+        exports.change { $0.append((size, isCancelled)) }
+        return self
+    }
 
     func firstFrame() throws -> PlatformVideoFrame {
         let reader = try XCTUnwrap(openPictures(of: Self.url("film")))

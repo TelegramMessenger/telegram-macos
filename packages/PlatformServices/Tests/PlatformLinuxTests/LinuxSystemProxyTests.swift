@@ -19,10 +19,9 @@ final class LinuxSystemProxyTests: XCTestCase {
         }
 
         func lookUpProxies(for uri: String, _ reply: @escaping Reply) {
-            let handler = lock.withLock { () -> (@Sendable (@escaping Reply) -> Void)? in
+            lock.withLock {
                 uris.append(uri)
                 replies.append(reply)
-                return self.handler
             }
             handler?(reply)
         }
@@ -68,10 +67,7 @@ final class LinuxSystemProxyTests: XCTestCase {
     private final class Token: Sendable {}
 
     private func makeURL(_ text: String) -> URL {
-        guard let url = URL(string: text) else {
-            preconditionFailure("invalid test URL")
-        }
-        return url
+        URL(string: text)!
     }
 
     private func makeProxy(

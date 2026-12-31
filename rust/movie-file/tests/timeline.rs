@@ -110,6 +110,19 @@ fn test_a_stalled_encoder_gets_one_more_frame() {
 }
 
 #[test]
+fn pending_frames_are_bounded_even_if_the_encoder_stays_stuck() {
+    let mut state = Interleaving::new();
+    for frame in 0..64 {
+        assert!(state.accepts_video());
+        state.submit_frame(f64::from(frame));
+        state.raise_limit(0);
+    }
+    assert!(!state.accepts_video());
+    state.finish_frame();
+    assert!(state.accepts_video());
+}
+
+#[test]
 fn extreme_inputs_never_panic() {
     let mut tl = Timeline::new(i32::MAX, 1e-320);
     tl.resolve(&[i64::MIN, i64::MAX], i64::MAX);

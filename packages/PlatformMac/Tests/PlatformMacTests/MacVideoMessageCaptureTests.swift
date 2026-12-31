@@ -39,11 +39,7 @@ final class MacVideoMessageCaptureTests: XCTestCase {
         CVPixelBufferCreate(nil, 500, 500, kCVPixelFormatType_32BGRA, [kCVPixelBufferIOSurfacePropertiesKey: [:], kCVPixelBufferMetalCompatibilityKey: true] as CFDictionary, &buffer)
         let picture = try XCTUnwrap(buffer)
         CIContext().render(CIImage(color: white ? .white : .black).cropped(to: CGRect(x: 0, y: 0, width: 500, height: 500)), to: picture)
-        var format: CMVideoFormatDescription?
-        CMVideoFormatDescriptionCreateForImageBuffer(allocator: nil, imageBuffer: picture, formatDescriptionOut: &format)
-        var timing = CMSampleTimingInfo(duration: .invalid, presentationTimeStamp: time, decodeTimeStamp: .invalid), sample: CMSampleBuffer?
-        CMSampleBufferCreateReadyWithImageBuffer(allocator: nil, imageBuffer: picture, formatDescription: try XCTUnwrap(format), sampleTiming: &timing, sampleBufferOut: &sample)
-        return try XCTUnwrap(sample)
+        return try XCTUnwrap(videoSample(picture, at: time))
     }
 
     private static func sound(seconds: Double, clickAt click: Double) throws -> [CMSampleBuffer] {

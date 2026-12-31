@@ -1,5 +1,6 @@
 import AVFoundation
 import LoomAppKit
+import PlatformTestSupport
 import SwiftSignalKit
 import TelegramMedia
 import XCTest
@@ -8,10 +9,10 @@ import XCTest
 final class EditVideoStreamingWriterTests: XCTestCase {
     private let fixtures = URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../../tools/tests/video-playback/fixtures").standardizedFileURL
 
-    private func exportedAsset(_ export: Signal<URL?, NoError>, _ name: String) throws -> AVURLAsset {
+    private func exportedAsset(_ export: Signal<PlatformMovieFile?, NoError>, _ name: String) throws -> AVURLAsset {
         let done = expectation(description: name)
         var output: URL?
-        let disposable = export.start(next: { output = $0; done.fulfill() })
+        let disposable = export.start(next: { output = $0?.url; done.fulfill() })
         wait(for: [done], timeout: 60)
         disposable.dispose()
         let url = try XCTUnwrap(output, name)
@@ -19,7 +20,8 @@ final class EditVideoStreamingWriterTests: XCTestCase {
         return AVURLAsset(url: url)
     }
 
-    private func writePicture(to url: URL, pixelAspect: Int = 1) throws {
+    private func stillMovie(pixelAspect: Int = 1) throws -> URL {
+        let url = temporaryFolder().appendingPathComponent("picture.mov")
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 64, AVVideoHeightKey: 64,
@@ -37,14 +39,13 @@ final class EditVideoStreamingWriterTests: XCTestCase {
         let written = expectation(description: "written")
         writer.finishWriting { written.fulfill() }
         wait(for: [written], timeout: 20)
+        return url
     }
 
     func testMovingTheStartRebuildsTheEnhancePreview() throws {
-        let movie = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).mov")
-        try writePicture(to: movie)
-        defer { try? FileManager.default.removeItem(at: movie) }
+        let movie = try stillMovie()
         let edited = EditedVideoData(originalUrl: movie, trimStart: 0, trimEnd: 2, tools: [.enhance: 50])
-        let session = EditVideoEditorSession(context: nil, url: movie, edited: edited, onCancelled: nil, completion: { _, _ in })
+        let session = EditVideoEditorSession(context: nil, url: movie, edited: edited, info: Platform.current.mediaEditing?.inspect(url: movie, forTrimming: true), onCancelled: nil, completion: { _, _ in })
         let window = Window(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         defer {
@@ -72,11 +73,8 @@ final class EditVideoStreamingWriterTests: XCTestCase {
     }
 
     func testTrimAfterTheAudioEndsKeepsTheVideo() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let picture = folder.appendingPathComponent("picture.mov"), sound = folder.appendingPathComponent("sound.caf"), movie = folder.appendingPathComponent("movie.mov")
-        try writePicture(to: picture)
+        let folder = temporaryFolder()
+        let picture = try stillMovie(), sound = folder.appendingPathComponent("sound.caf"), movie = folder.appendingPathComponent("movie.mov")
 
         let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 8000, channels: 1))
         let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 8000))
@@ -96,8 +94,11 @@ final class EditVideoStreamingWriterTests: XCTestCase {
         export.exportAsynchronously { merged.fulfill() }
         wait(for: [merged], timeout: 20)
 
+        let media = try XCTUnwrap(Platform.current.mediaEditing)
+        let info = try XCTUnwrap(media.inspect(url: movie, forTrimming: true))
         for (start, end, audio) in [(0.5, 1.5, 0.5), (1, 2, nil), (1.5, 2, nil)] as [(Double, Double, Double?)] {
-            let composition = try XCTUnwrap(EditVideoExport.trimmedComposition(EditVideoRenderSpec(url: movie, trimStart: start, trimEnd: end, isMuted: false)))
+            let composition = try XCTUnwrap(media.trimmedVideo(url: movie, start: start, end: end, includeAudio: true, isCancelled: { false }))
+            XCTAssertEqual(info.hasAudio(from: start, to: end), audio != nil)
             let player = try XCTUnwrap(Platform.current.makeMediaPlayer())
             player.load(.composition(composition))
             let result = try XCTUnwrap((player.underlyingPlayer as? AVPlayer)?.currentItem?.asset)
@@ -111,8 +112,7 @@ final class EditVideoStreamingWriterTests: XCTestCase {
             for muted in [false, true] {
                 let spec = EditVideoRenderSpec(url: fixtures.appendingPathComponent("h264.mp4"), trimStart: 0.5, trimEnd: 2.5,
                                                isMuted: muted, tools: render ? [.contrast: 20] : [:])
-                let export = render ? EditVideoExport.reencode(spec) : EditVideoExport.passthrough(spec)
-                let asset = try exportedAsset(export, "complete file")
+                let asset = try exportedAsset(EditVideoExport.export(spec, render: render), "complete file")
                 XCTAssertEqual(asset.duration.seconds, 2, accuracy: 0.1)
                 XCTAssertEqual(asset.tracks(withMediaType: .audio).count, muted ? 0 : 1)
                 let video = try XCTUnwrap(asset.tracks(withMediaType: .video).first)
@@ -123,21 +123,55 @@ final class EditVideoStreamingWriterTests: XCTestCase {
     }
 
     func testWidePixelsKeepTheShownSize() throws {
-        let movie = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).mov")
-        try writePicture(to: movie, pixelAspect: 2)
-        defer { try? FileManager.default.removeItem(at: movie) }
+        let movie = try stillMovie(pixelAspect: 2)
         let spec = EditVideoRenderSpec(url: movie, trimStart: 0, trimEnd: 2, isMuted: false, tools: [.contrast: 20])
-        for export in [EditVideoExport.reencode(spec), EditVideoExport.streamingReencode(spec, fileGrowth: { _, _, _ in })] {
+        for export in [EditVideoExport.export(spec, render: true), EditVideoExport.export(spec, render: true, growth: { _, _, _ in })] {
             let asset = try exportedAsset(export, "exported")
             XCTAssertEqual(try XCTUnwrap(asset.tracks(withMediaType: .video).first).naturalSize, CGSize(width: 128, height: 64))
         }
+    }
+
+    func testAnExportLeavesAnOccupiedDestinationAlone() throws {
+        let movie = try stillMovie()
+        let output = movie.deletingPathExtension().appendingPathExtension("mp4"), other = Data([1, 2, 3])
+        let spec = EditVideoRenderSpec(url: movie, trimStart: 0, trimEnd: 2, isMuted: true, tools: [.contrast: 20])
+        for occupied in [false, true] {
+            if occupied { try other.write(to: output) }
+            let done = expectation(description: "refused")
+            var temporary: String?
+            let export = EditVideoExport.exportProgressively(spec, to: output).start(next: { event in
+                switch event {
+                case let .progress(path, _, _):
+                    if temporary == nil, !occupied { XCTAssertNotNil(try? other.write(to: output, options: .withoutOverwriting)) }
+                    temporary = path
+                case let .completed(saved): XCTAssertFalse(saved); done.fulfill()
+                }
+            })
+            wait(for: [done], timeout: 20)
+            export.dispose()
+            if !occupied { XCTAssertFalse(FileManager.default.fileExists(atPath: try XCTUnwrap(temporary))) }
+            XCTAssertEqual(try Data(contentsOf: output), other)
+        }
+        try FileManager.default.removeItem(at: output)
+        let failed = expectation(description: "refused delivery")
+        var replaced: URL?
+        let operation = EditVideoExport.exportProgressively(spec, to: output, deliver: { file in
+            replaced = file.url
+            XCTAssertNotNil(try? other.write(to: file.url, options: .atomic))
+            return false
+        }).start(next: { if case let .completed(ok) = $0 { XCTAssertFalse(ok); failed.fulfill() } })
+        wait(for: [failed], timeout: 20)
+        operation.dispose()
+        let replacement = try XCTUnwrap(replaced)
+        defer { try? FileManager.default.removeItem(at: replacement) }
+        XCTAssertEqual(try Data(contentsOf: replacement), other)
     }
 
     func testStreamingReencodeWritesTheTrimmedRangeAsH264() throws {
         for (name, muted) in [("h264.mp4", false), ("hevc.mp4", false), ("h264.mp4", true)] {
             let spec = EditVideoRenderSpec(url: fixtures.appendingPathComponent(name), trimStart: 0.5, trimEnd: 2.5, isMuted: muted, tools: [.contrast: 20])
             let growth = Atomic<[(size: Int64, header: Int64)]>(value: [])
-            let export = EditVideoExport.streamingReencode(spec, fileGrowth: { _, size, header in
+            let export = EditVideoExport.export(spec, render: true, growth: { _, size, header in
                 _ = growth.modify { $0 + [(size, header)] }
             })
             let asset = try exportedAsset(export, name)

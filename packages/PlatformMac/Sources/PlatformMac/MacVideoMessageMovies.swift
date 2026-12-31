@@ -362,10 +362,7 @@ final class MacVideoEditSession: PlatformVideoEditSession {
 
     var duration: Double { asset.duration.seconds }
     var naturalSize: CGSize { track.naturalSize }
-    var transform: AffineTransform {
-        let t = track.preferredTransform
-        return AffineTransform(m11: t.a, m12: t.b, m21: t.c, m22: t.d, tX: t.tx, tY: t.ty)
-    }
+    var transform: AffineTransform { track.preferredTransform.affineTransform }
     var nativeAsset: AnyObject { asset }
 
     func composition(size: CGSize, transform: AffineTransform) -> AnyObject? {

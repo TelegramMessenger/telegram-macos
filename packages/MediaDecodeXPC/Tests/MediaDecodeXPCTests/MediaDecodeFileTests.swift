@@ -11,6 +11,7 @@ final class MediaDecodeFileTests: XCTestCase {
 
         private let helpers = HeadlessIsolatedHelpers(), lock = NSLock()
         private var pieces: [Data] = [], probes: [MediaDecodePortableCommand] = []
+        var onProbe: (() -> Void)?
         private(set) lazy var client: MediaDecodeClient = {
             var limits = IsolatedHelper.mediaDecode.limits
             (limits.relaunchDelay, limits.maximumRelaunchDelay) = (0.001, 0.001)
@@ -28,6 +29,7 @@ final class MediaDecodeFileTests: XCTestCase {
                 switch command {
                 case .probe:
                     lock.withLock { probes.append(command) }
+                    onProbe?()
                     if crashes { return answer(.blamedCrash) }
                 case let .session(.supply(_, offset, bytes)):
                     let index = lock.withLock { pieces.count }
@@ -102,6 +104,13 @@ final class MediaDecodeFileTests: XCTestCase {
         let paths = [empty.path, empty.deletingLastPathComponent().path, empty.path + ".missing", empty.path + "\0", ""]
         for path in paths { XCTAssertEqual(answer { helper.client.timing(path: path, completion: $0) }?.failure, .rejected, path) }
         XCTAssertEqual(helper.probeCount, 0)
+    }
+
+    func testAFailedReadIsNotAnAnswerAboutTheFile() throws {
+        let helper = Helper(needs: [MediaDecodeNeed(offset: 0, count: 3)], facts: metadata), url = try file(Data([1, 2, 3]))
+        helper.onProbe = { try? FileHandle(forWritingTo: url).truncate(atOffset: 0) }
+        XCTAssertEqual(answer { helper.client.metadata(path: url.path, completion: $0) }?.failure, .interrupted)
+        XCTAssertEqual(helper.received, [])
     }
 }
 

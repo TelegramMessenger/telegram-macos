@@ -21,7 +21,7 @@ final class VideoFileScrubberTests: XCTestCase {
             defer { lock.unlock() }
             var reply = MediaDecodeReply(.done), picture: MediaPlaneBuffer?
             switch command {
-            case .open: reply = MediaDecodeReply(.opened, info: [16, 8, 0, 0, 10, 1, 0, Int64(bitPattern: 1.0.bitPattern)] + Array(repeating: 0, count: 8))
+            case .open: reply = MediaDecodeReply(.opened, info: [16, 8, 0, 0, 10, 1, 0, Int64(bitPattern: 1.0.bitPattern)] + Array(repeating: 0, count: 9))
             case .read where second < pictures:
                 second += 1
                 reply = MediaDecodeReply(.frame, values: [second - 1, 1, 1, second, 1, 1, 1, 0, 0])
@@ -32,12 +32,7 @@ final class VideoFileScrubberTests: XCTestCase {
             }
             answer(.message(MediaDecodeFrames.message(reply, picture)))
         }
-        let done = expectation(description: "strip")
-        var strips: [[Int]] = []
-        let disposable = videoFileScrubberThumbs(path: film.path, size: CGSize(width: 16, height: 8), count: 5).start(next: { images, _ in strips.append(images.map { Int($0.pixels[0]) }) }, completed: { done.fulfill() })
-        defer { disposable.dispose() }
-        wait(for: [done], timeout: 20)
-        return strips
+        return values(videoFileScrubberThumbs(path: film.path, size: CGSize(width: 16, height: 8), count: 5)).map { images, _ in images.map { Int($0.pixels[0]) } }
     }
 
     func testEveryPlaceOfTheStripHasItsOwnPictureAndAFilmThatEndsEarlyKeepsItsPictures() throws {

@@ -13,11 +13,12 @@ public final class MediaEncodeSounds: PlatformAACEncoder {
     public let primingFrames: Int64 = 1024
     private let configuration: PlatformAACEncoderConfiguration
     private let service: IsolatedService
+    private let isCancelled: (() -> Bool)?
     private var state = State.idle
 
-    public init?(_ configuration: PlatformAACEncoderConfiguration, service: IsolatedService = Platform.current.isolatedService(.mediaDecode)) {
+    public init?(_ configuration: PlatformAACEncoderConfiguration, service: IsolatedService = Platform.current.isolatedService(.mediaDecode), isCancelled: (() -> Bool)? = nil) {
         guard Self.sampleRates.contains(configuration.outputSampleRate), (1 ... 2).contains(configuration.outputChannels), Int32(exactly: configuration.bitRate).map({ $0 > 0 }) == true else { return nil }
-        (self.configuration, self.service) = (configuration, service)
+        (self.configuration, self.service, self.isCancelled) = (configuration, service, isCancelled)
     }
 
     public func prepareBuffer(from sampleBuffer: AnyObject) -> PlatformAudioBuffer? { PlatformAudioSampleBuffer(sampleBuffer) }
@@ -57,6 +58,6 @@ public final class MediaEncodeSounds: PlatformAACEncoder {
 
     private func open(_ buffer: PlatformAudioSampleBuffer) -> MediaEncodeSession? {
         MediaEncodeSession(.sounds(.init(inputRate: Int32(buffer.rate), inputChannels: Int32(buffer.channels), rate: Int32(configuration.outputSampleRate),
-                                         channels: Int32(configuration.outputChannels), bitRate: Int32(configuration.bitRate))), service: service)
+                                         channels: Int32(configuration.outputChannels), bitRate: Int32(configuration.bitRate))), service: service, isCancelled: isCancelled)
     }
 }

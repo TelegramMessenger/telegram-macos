@@ -357,7 +357,7 @@ final class SendWindowWiringTests: WiringTestCase {
             var hooks = usual
             hooks.editVideo = { _, _, _, _, _, apply in
                 apply(film, "cut")
-                return nil
+                return .single(nil)
             }
             PreviewSenderImageEditorHooks.install(hooks)
             let chat = ChatInteraction(chatLocation: .peer(context.peerId), context: context), earlier = sentMedia
@@ -381,6 +381,41 @@ final class SendWindowWiringTests: WiringTestCase {
                 return closed == nil
             }
             XCTAssertEqual(FileManager.default.fileExists(atPath: film.path), !isZip, last ?? "sent as a ZIP")
+        }
+    }
+
+    func testAVideoEditorOpensUnlessADateIsAskedMeanwhile() throws {
+        watch("app.date_picker", asModal: true)
+        let context = try start(), video = try file("clip.mp4"), usual = PreviewSenderImageEditorHooks.shared
+        setMimeTypesFileURL(URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../../Resources/data/mime-types.txt").standardized)
+        defer { setMimeTypesFileURL(nil) }
+        defer { PreviewSenderImageEditorHooks.install(usual) }
+        for asksDate in [false, true] {
+            let isRead = Promise<Void>()
+            var hooks = usual, isAnswered = false
+            hooks.editVideo = { context, url, edited, analytics, cancelled, completion in
+                isRead.get() |> take(1) |> mapToSignal { usual.editVideo(context, url, edited, analytics, cancelled, completion) } |> afterNext { isAnswered = $0 != nil }
+            }
+            PreviewSenderImageEditorHooks.install(hooks)
+            let chat = ChatInteraction(chatLocation: .peer(context.peerId), context: context)
+            chat.update { $0.updatingHeader { $0.peer = wiringUser(context.peerId, "Me") } }
+            let modal = try open(chat, ["urls": [video]]), view = try XCTUnwrap(modal.screen.loomView)
+            waitUntil("the window shows the file") { session("ready", modal) == .bool(true) }
+            view.handle("edit", [try XCTUnwrap(fields(session("rows", modal)?.asList?.first)["key"])])
+            if asksDate {
+                view.handle("send", [false, "pick", .null, "enter"])
+                waitUntil("the date is asked") { OpenedScreen.opened.last?.id == "app.date_picker" }
+            }
+            isRead.set(.single(()))
+            waitUntil("the editor is made") { isAnswered }
+            XCTAssertEqual(LoomModals.controllers(in: window).contains { ($0 as? LoomScreenModal)?.screen.screenId == "media.video_editor" }, !asksDate)
+            if asksDate {
+                let select: (Date, Int32?) -> Void = try XCTUnwrap(OpenedScreen.opened.last?.native("selected"))
+                select(Date(timeIntervalSinceNow: 3600), nil)
+                waitUntil("the video goes at that date") { sentMedia == 1 }
+            }
+            LoomModals.closeAll(in: window)
+            settle()
         }
     }
 

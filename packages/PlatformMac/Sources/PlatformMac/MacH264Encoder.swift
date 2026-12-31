@@ -48,10 +48,8 @@ final class MacH264Encoder: PlatformH264Encoder {
 
     deinit { invalidate() }
 
-    func prepareBuffer(from sampleBuffer: AnyObject) -> PlatformVideoBuffer? {
-        guard CFGetTypeID(sampleBuffer) == CMSampleBufferGetTypeID() else { return nil }
-        let sample = sampleBuffer as! CMSampleBuffer
-        guard let pixels = CMSampleBufferGetImageBuffer(sample) else { return nil }
+    func prepareBuffer(from sample: AnyObject) -> PlatformVideoBuffer? {
+        guard let sample = sampleBuffer(from: sample), let pixels = CMSampleBufferGetImageBuffer(sample) else { return nil }
         return MacVideoBuffer(pixels: pixels, time: CMSampleBufferGetPresentationTimeStamp(sample))
     }
 

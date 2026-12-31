@@ -4,25 +4,25 @@ import MediaDecodeValidation
 import MediaDecodeXPC
 
 final class MediaEncodeHelperStreams {
-    private let admission = MediaDecodeStreamBudget(maximum: 8)
+    private let admission = MediaDecodeStreamBudget(maximum: 12)
     private let streams = MediaDecodeStreamTable<MediaEncodeHelperStream>()
 
-    func open(_ id: Int64, _ format: MediaEncodeFormat, budget: MediaDecodeSurfaceBudget) -> MediaDecodeAnswer {
+    func open(_ id: Int64, _ format: MediaEncodeFormat, budget: MediaDecodeSurfaceBudget, isCancelled: () -> Bool) -> MediaDecodeAnswer {
         guard admission.reserve() else { return MediaDecodeAnswer(.busy) }
         let stream = MediaEncodeHelperStream(format, stream: id, budget: budget)
         guard streams.insert(stream, for: id) else {
             admission.release()
             return MediaDecodeAnswer(.rejected)
         }
-        let answer = stream.open()
-        if answer.reply.status != .encoded { close(id) }
+        let answer = stream.open { !isCancelled() && self.streams.stream(id) === stream }
+        if answer.reply.status != .encoded || isCancelled() { close(id, matching: stream) }
         return answer
     }
 
     func with(_ id: Int64, _ body: (MediaEncodeHelperStream) -> MediaDecodeAnswer) -> MediaDecodeAnswer { streams.with(id, body) }
 
-    func close(_ id: Int64) {
-        guard let stream = streams.remove(id) else { return }
+    func close(_ id: Int64, matching expected: MediaEncodeHelperStream? = nil) {
+        guard let stream = streams.remove(id, matching: expected) else { return }
         stream.close()
         admission.release()
     }
@@ -40,15 +40,22 @@ final class MediaEncodeHelperStream: MediaDecodeManagedStream {
         (self.format, self.budget) = (format, budget)
     }
 
-    func open() -> MediaDecodeAnswer {
+    func open(if allowed: () -> Bool = { true }) -> MediaDecodeAnswer {
         lock.withLock {
-            guard budget.reserveWorking(owner: owner, bytes: workingBytes) else { return .init(.busy) }
+            guard allowed() else { return .init(.rejected) }
             switch format {
             case let .pictures(format):
+                let pixels = Int64(format.width) * Int64(format.height), threaded = MDEncoderThreadedBytes(pixels, Int64(budget.maximumBytes))
+                let choices = (threaded > 0 ? [(4, Int(threaded))] : []) + [(1, Int(MDEncoderLeastBytes(pixels)))]
+                guard let (threads, _) = choices.first(where: { budget.reserveWorking(owner: owner, bytes: $0.1) }) else {
+                    budget.requestRoom(forExport: true)
+                    return .init(.busy)
+                }
                 var settings = MDPictureEncoding(width: format.width, height: format.height, frameRate: format.thousandthsOfFrameRate, frameRateBase: 1000, keyFrameInterval: format.keyFrameInterval,
-                                                 timescale: format.timescale, bitRate: format.bitRate, isBT601: format.isBT601, isFullRange: format.isFullRange)
+                                                 timescale: format.timescale, bitRate: format.bitRate, threads: Int32(threads), isBT601: format.isBT601, isFullRange: format.isFullRange)
                 encoder = MDEncoderOpenPictures(&settings)
             case let .sounds(format):
+                guard budget.reserveWorking(owner: owner, bytes: 3 << 20) else { return .init(.busy) }
                 var settings = MDSoundEncoding(inputRate: format.inputRate, inputChannels: format.inputChannels, rate: format.rate, channels: format.channels, bitRate: format.bitRate)
                 encoder = MDEncoderOpenSounds(&settings)
             }
@@ -86,11 +93,6 @@ final class MediaEncodeHelperStream: MediaDecodeManagedStream {
             encoder = nil
             budget.releaseWorking(owner: owner)
         }
-    }
-
-    private var workingBytes: Int {
-        guard case let .pictures(format) = format else { return 8 << 20 }
-        return format.byteCount * 16 + (8 << 20)
     }
 
     private func bytes(_ count: Int32, _ copy: (inout [UInt8]) -> Bool) -> Data {

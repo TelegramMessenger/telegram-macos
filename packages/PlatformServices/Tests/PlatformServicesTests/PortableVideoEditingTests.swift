@@ -3,16 +3,12 @@ import Foundation
 import PlatformTestSupport
 import XCTest
 
-final class PortableVideoEditingTests: XCTestCase {
+final class PortableVideoEditingTests: MovieExportTestCase {
     private static let sides: [[CGFloat]] = [[1, 0, 0, 1], [0, 1, -1, 0], [-1, 0, 0, -1], [0, -1, 1, 0], [-1, 0, 0, 1], [1, 0, 0, -1], [0, 1, 1, 0], [0, -1, -1, 0]]
     private static let turns: [AffineTransform] = sides.map { AffineTransform(m11: $0[0], m12: $0[1], m21: $0[2], m22: $0[3], tX: 0, tY: 0) }
-    private let movies = FixtureMovies()
     private let screen = StandInScreen(), clock = StandInClock()
     private var playback: PortableMediaPlayerTests.Movie?
     private var plans: [() -> Void] = []
-    private var writers: [FixtureMovieWriter] = []
-    private var prepare: (FixtureMovieWriter) -> Void = { _ in }
-    private var bytes: (PlatformMovieFormat) -> Int = { _ in 1 }
 
     private func session(_ movie: FixtureMovies.Movie, _ name: String = "film") -> PortableVideoEditSession? {
         movies.movies["film"] = movie
@@ -48,33 +44,18 @@ final class PortableVideoEditingTests: XCTestCase {
         try XCTUnwrap((session.nativeAsset as? PortableVideoAsset)?.open(try XCTUnwrap(composition)))
     }
 
-    private func target() -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("portable-cut-\(UUID().uuidString).mp4")
-        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
-        return url
-    }
-
     private func export(_ session: PortableVideoEditSession, size: CGSize = CGSize(width: 16, height: 8), transform: AffineTransform = AffineTransform(), from start: Double = 0, to end: Double,
                         limit: Int64 = 1000, url: URL) throws -> PortableVideoFileExport? {
         let request = try XCTUnwrap(PlatformVideoFileExportRequest(asset: session.nativeAsset, composition: try XCTUnwrap(session.composition(size: size, transform: transform)), output: url,
                                                                    startTime: try time(start), endTime: try time(end), maximumBytes: limit))
-        return PortableVideoFileExport(request) { [unowned self] url, format in
-            let writer = FixtureMovieWriter(format)
-            prepare(writer)
-            writers.append(writer)
-            return FileManager.default.createFile(atPath: url.path, contents: Data(count: bytes(format))) ? writer : nil
-        }
+        return PortableVideoFileExport(request, opener: { url, format, _ in self.openMovie(url, format) })
     }
 
     private func finish(_ export: PortableVideoFileExport?) throws -> Bool {
-        let done = expectation(description: "export")
-        var result = false
-        try XCTUnwrap(export).start {
-            result = $0
-            done.fulfill()
+        try movieFinished {
+            try XCTUnwrap(export).start(completed: $0)
+            return nil
         }
-        wait(for: [done], timeout: 20)
-        return result
     }
 
     func testTheSessionDescribesTheFilm() throws {
@@ -280,6 +261,8 @@ final class PortableVideoEditingTests: XCTestCase {
         XCTAssertFalse(try finish(broken))
         XCTAssertNil(broken?.duration)
         XCTAssertFalse(FileManager.default.fileExists(atPath: failed.path))
+        XCTAssertFalse(try finish(broken))
+        XCTAssertEqual(writers.count, 1)
 
         let early = try export(session, to: 0.3, url: target())
         early?.cancel()
@@ -292,19 +275,25 @@ final class PortableVideoEditingTests: XCTestCase {
         XCTAssertFalse(try finish(try export(session, to: 0.3, url: kept)))
         XCTAssertEqual(try Data(contentsOf: kept), Data([7]))
 
+        let taken = target()
+        prepare = { writer in writer.onFrame = { XCTAssertNotNil(try? Data([8]).write(to: taken, options: .atomic)) } }
+        let late = try export(session, to: 0.3, url: taken)
+        XCTAssertFalse(try finish(late))
+        XCTAssertNil(late?.duration)
+        XCTAssertEqual(try Data(contentsOf: taken), Data([8]))
+
         for isReleased in [false, true] {
-            let started = DispatchSemaphore(value: 0), resume = DispatchSemaphore(value: 0), stopped = target(), done = expectation(description: "stopped")
+            let started = DispatchSemaphore(value: 0), resume = DispatchSemaphore(value: 0), stopped = target()
             prepare = { $0.holdFirstFrame(started, resume) }
             writers = []
             var running = try export(session, to: 0.3, url: stopped)
-            running?.start {
-                XCTAssertFalse($0)
-                done.fulfill()
-            }
-            XCTAssertEqual(started.wait(timeout: .now() + 20), .success)
-            if isReleased { running = nil } else { running?.cancel() }
-            resume.signal()
-            wait(for: [done], timeout: 20)
+            XCTAssertFalse(movieFinished { completion in
+                running?.start(completed: completion)
+                XCTAssertEqual(started.wait(timeout: .now() + 20), .success)
+                if isReleased { running = nil } else { running?.cancel() }
+                resume.signal()
+                return nil
+            })
             XCTAssertFalse(FileManager.default.fileExists(atPath: stopped.path))
             XCTAssertEqual(writers.first?.frames.count, 1)
             XCTAssertEqual(writers.first?.isCancelled, true)
@@ -317,7 +306,7 @@ final class PortableVideoEditingTests: XCTestCase {
         let source = try XCTUnwrap(PortableMediaComposition(url: FixtureMovies.url("film"), decoder: movies))
         for (asset, composition) in [(session, composition), (session.nativeAsset, session), (session.nativeAsset, source)] as [(AnyObject, AnyObject)] {
             let request = try XCTUnwrap(PlatformVideoFileExportRequest(asset: asset, composition: composition, output: target(), start: 0, end: 1, maximumBytes: 1))
-            XCTAssertNil(PortableVideoFileExport(request) { _, format in FixtureMovieWriter(format) })
+            XCTAssertNil(PortableVideoFileExport(request, opener: { _, format, _ in FixtureMovieWriter(format) }))
         }
     }
 }

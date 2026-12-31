@@ -113,6 +113,10 @@ final class WindowsRegistryCaptureSourceTests: XCTestCase {
     private let adapterProperty = "{b3f8fa53-0004-438e-9003-51a46e139bfc},6"
     private let formatProperty = "{f19f064d-082c-4e27-bc73-6882a1bb8e4c},0"
 
+    private let a = "{aaaaaaaa-1111-1111-1111-111111111111}"
+    private let b = "{bbbbbbbb-2222-2222-2222-222222222222}"
+    private let c = "{cccccccc-3333-3333-3333-333333333333}"
+
     private func addAudioEndpoint(
         to registry: FakeWindowsCaptureRegistry,
         capture: Bool,
@@ -222,8 +226,6 @@ final class WindowsRegistryCaptureSourceTests: XCTestCase {
 
     func testCommunicationsDevicesWinOverIdenticalNamesAndRoles() {
         let registry = FakeWindowsCaptureRegistry()
-        let a = "{aaaaaaaa-1111-1111-1111-111111111111}"
-        let b = "{bbbbbbbb-2222-2222-2222-222222222222}"
         let devices = WindowsCaptureDevices(source: WindowsRegistryCaptureSource(registry: registry))
         for capture in [false, true] {
             addAudioEndpoint(to: registry, capture: capture, guid: a, explicitName: "USB headset", level0: capture ? 5 : 1)
@@ -247,9 +249,6 @@ final class WindowsRegistryCaptureSourceTests: XCTestCase {
 
     func testUnavailableLookupKeepsLegacyChoiceButMissingDeviceUsesFirstActive() {
         let registry = FakeWindowsCaptureRegistry()
-        let a = "{aaaaaaaa-1111-1111-1111-111111111111}"
-        let b = "{bbbbbbbb-2222-2222-2222-222222222222}"
-        let c = "{cccccccc-3333-3333-3333-333333333333}"
         let devices = WindowsCaptureDevices(source: WindowsRegistryCaptureSource(registry: registry))
         XCTAssertEqual(devices.defaultAudioOutputID, "")
         XCTAssertNil(devices.defaultMicrophone)
@@ -280,9 +279,6 @@ final class WindowsRegistryCaptureSourceTests: XCTestCase {
 
     func testOneEndpointListPerDefaultReadDuringDeviceChanges() {
         let registry = FakeWindowsCaptureRegistry()
-        let a = "{aaaaaaaa-1111-1111-1111-111111111111}"
-        let b = "{bbbbbbbb-2222-2222-2222-222222222222}"
-        let c = "{cccccccc-3333-3333-3333-333333333333}"
         for id in [a, b, c] {
             addAudioEndpoint(to: registry, capture: false, guid: id, explicitName: "Headset")
         }
@@ -297,8 +293,6 @@ final class WindowsRegistryCaptureSourceTests: XCTestCase {
 
     func testObserverTracksCommunicationRoleWithUnchangedDeviceList() {
         let registry = FakeWindowsCaptureRegistry()
-        let a = "{aaaaaaaa-1111-1111-1111-111111111111}"
-        let b = "{bbbbbbbb-2222-2222-2222-222222222222}"
         for id in [a, b] {
             addAudioEndpoint(to: registry, capture: true, guid: id, explicitName: "Headset")
         }

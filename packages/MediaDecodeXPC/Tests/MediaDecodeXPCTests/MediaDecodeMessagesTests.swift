@@ -6,6 +6,9 @@ import XCTest
 final class MediaDecodeMessagesTests: XCTestCase {
     private let commands: [MediaDecodeCommand] = [
         .warmUp, .open(stream: 1, size: 2, audio: true, hardware: false, ignoreEditList: true), .read(stream: .max, released: [1, 2]),
+        .open(stream: 1, size: 2, audio: false, hardware: true, ignoreEditList: false, editPixels: 1920 * 1080),
+        .open(stream: 1, size: 2, audio: true, hardware: false, ignoreEditList: true, editPixels: .max),
+        .open(stream: 1, size: 2, audio: true, hardware: false, ignoreEditList: false, editPixels: 1),
         .supply(stream: 3, offset: 4, bytes: Data([5])), .supply(stream: 3, offset: 0, bytes: nil), .supply(stream: 3, offset: 0, bytes: Data()),
         .seek(stream: 1, value: 0, timescale: 600, released: []), .release(stream: 1, frames: Array(1 ... 16)), .close(stream: 9),
         .firstFrame(stream: 1, size: MediaDecodeLimits.maximumInputBytes, width: 2048, height: 1), .timing(fragment: true), .metadata(fileExtension: "mp4"), .artwork,
@@ -29,6 +32,7 @@ final class MediaDecodeMessagesTests: XCTestCase {
         let hostile: [MediaDecodeCommand] = [
             .open(stream: 0, size: 1, audio: false, hardware: false, ignoreEditList: false), .open(stream: 1, size: 0, audio: false, hardware: false, ignoreEditList: false),
             .open(stream: 1, size: MediaDecodeLimits.maximumInputBytes + 1, audio: false, hardware: false, ignoreEditList: false),
+            .open(stream: 1, size: 2, audio: false, hardware: false, ignoreEditList: false, editPixels: -1),
             .read(stream: -1, released: []), .read(stream: 1, released: [0]), .read(stream: 1, released: Array(1 ... 17)),
             .supply(stream: 1, offset: -1, bytes: nil), .supply(stream: 1, offset: 0, bytes: Data(count: MediaDecodeNeed.maximumBytes + 1)),
             .seek(stream: 1, value: -1, timescale: 1, released: []), .seek(stream: 1, value: 0, timescale: 0, released: []),
@@ -88,10 +92,12 @@ final class MediaDecodeMessagesTests: XCTestCase {
     func testEachOperationAcceptsOnlyItsOwnAnswers() {
         let info = Array(repeating: Int64(0), count: MediaDecodeReply.infoWords), frame = Array(repeating: Int64(0), count: MediaDecodeReply.frameWords), need = MediaDecodeNeed(offset: 0, count: 1)
         let accepted: [(MediaDecodeCommand.Kind, MediaDecodeReply, Int)] = [
+            (.open, MediaDecodeReply(.opened, info: Array(info.prefix(16))), 0),
             (.warmUp, MediaDecodeReply(.done), 0), (.open, MediaDecodeReply(.opened, info: info), 0), (.open, MediaDecodeReply(.opened, info: info, values: frame), 1),
             (.open, MediaDecodeReply(.opened, info: info, values: [1, 0], bytes: Data([1])), 0), (.read, MediaDecodeReply(.frame, values: frame), 1), (.supply, MediaDecodeReply(.waiting, need: need), 0),
             (.read, MediaDecodeReply(.audio, need: need, values: [1, 0], bytes: Data([1])), 0), (.seek, MediaDecodeReply(.sought), 0), (.firstFrame, MediaDecodeReply(.picture, values: [0, 0, 0]), 1),
             (.timing, MediaDecodeReply(.facts, values: Array(repeating: 0, count: 7)), 0), (.metadata, MediaDecodeReply(.facts, values: Array(repeating: 0, count: 9)), 0),
+            (.read, MediaDecodeReply(.busy), 0), (.read, MediaDecodeReply(.busy, values: [1]), 0),
             (.metadata, MediaDecodeReply(.facts, values: Array(repeating: 0, count: 9), title: "Title", performer: "Artist"), 0), (.artwork, MediaDecodeReply(.artwork, bytes: Data(count: MediaDecodeLimits.audioCapacity + 1)), 0),
         ]
         for (kind, reply, surfaces) in accepted {
@@ -110,7 +116,7 @@ final class MediaDecodeMessagesTests: XCTestCase {
             (.metadata, MediaDecodeReply(.facts, values: Array(repeating: 0, count: 9), title: oversized), 0),
             (.metadata, MediaDecodeReply(.facts, values: Array(repeating: 0, count: 9), performer: oversized), 0),
             (.warmUp, MediaDecodeReply(.done, title: "Title"), 0), (.artwork, MediaDecodeReply(.artwork), 0), (.artwork, MediaDecodeReply(.facts, values: [1]), 0), (.metadata, MediaDecodeReply(.artwork, bytes: Data([1])), 0),
-            (.read, MediaDecodeReply(.frame, values: frame, performer: "Artist"), 1),
+            (.read, MediaDecodeReply(.frame, values: frame, performer: "Artist"), 1), (.read, MediaDecodeReply(.busy, values: [2]), 0),
         ]
         for (kind, reply, surfaces) in refused { XCTAssertFalse(reply.answers(kind, surfaces: surfaces), "\(kind) \(reply)") }
     }

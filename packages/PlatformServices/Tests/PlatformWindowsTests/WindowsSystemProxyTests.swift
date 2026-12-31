@@ -12,11 +12,10 @@ private final class FakeWindowsSystemProxyHost: WindowsSystemProxyHost, @uncheck
         let autoConfigURL: String?
     }
 
-    private let lock = NSLock()
-    private var _currentUserConfig: SystemProxySettings?
-    private var _defaultConfig: WindowsWinHTTPProxyResult?
-    private var _autoProxyHandler: (@Sendable (String, Bool, String?) -> WindowsWinHTTPProxyResult?)?
-    private var _autoProxyCalls: [AutoProxyCall] = []
+    private let _currentUserConfig: SystemProxySettings?
+    private let _defaultConfig: WindowsWinHTTPProxyResult?
+    private let _autoProxyHandler: (@Sendable (String, Bool, String?) -> WindowsWinHTTPProxyResult?)?
+    private let _autoProxyCalls = Locked<[AutoProxyCall]>([])
 
     init(
         currentUserConfig: SystemProxySettings? = nil,
@@ -29,15 +28,11 @@ private final class FakeWindowsSystemProxyHost: WindowsSystemProxyHost, @uncheck
     }
 
     var autoProxyCalls: [AutoProxyCall] {
-        lock.lock()
-        defer { lock.unlock() }
-        return _autoProxyCalls
+        _autoProxyCalls.value
     }
 
     func currentUserProxyConfig() -> SystemProxySettings? {
-        lock.lock()
-        defer { lock.unlock() }
-        return _currentUserConfig
+        _currentUserConfig
     }
 
     func autoProxy(
@@ -45,19 +40,14 @@ private final class FakeWindowsSystemProxyHost: WindowsSystemProxyHost, @uncheck
         autoDetect: Bool,
         autoConfigURL: String?
     ) -> WindowsWinHTTPProxyResult? {
-        lock.lock()
-        _autoProxyCalls.append(
+        _autoProxyCalls.add(
             AutoProxyCall(url: url, autoDetect: autoDetect, autoConfigURL: autoConfigURL)
         )
-        let handler = _autoProxyHandler
-        lock.unlock()
-        return handler?(url, autoDetect, autoConfigURL)
+        return _autoProxyHandler?(url, autoDetect, autoConfigURL)
     }
 
     func defaultProxyConfig() -> WindowsWinHTTPProxyResult? {
-        lock.lock()
-        defer { lock.unlock() }
-        return _defaultConfig
+        _defaultConfig
     }
 }
 

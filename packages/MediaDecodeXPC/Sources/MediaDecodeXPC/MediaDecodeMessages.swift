@@ -24,7 +24,7 @@ public enum MediaDecodeCommand: Equatable {
     static let maximumBytes = MediaDecodeNeed.maximumBytes + 32
 
     case warmUp
-    case open(stream: Int64, size: Int64, audio: Bool, hardware: Bool, ignoreEditList: Bool)
+    case open(stream: Int64, size: Int64, audio: Bool, hardware: Bool, ignoreEditList: Bool, editPixels: Int32 = 0)
     case read(stream: Int64, released: [Int64])
     case supply(stream: Int64, offset: Int64, bytes: Data?)
     case seek(stream: Int64, value: Int64, timescale: Int32, released: [Int64])
@@ -61,10 +61,13 @@ public enum MediaDecodeCommand: Equatable {
         var writer = IsolatedWriter()
         switch self {
         case .warmUp, .artwork: break
-        case let .open(stream, size, audio, hardware, ignoreEditList):
+        case let .open(stream, size, audio, hardware, ignoreEditList, editPixels):
             writer.put(stream)
             writer.put(size)
-            for flag in [audio, hardware, ignoreEditList] { writer.put(flag) }
+            writer.put(audio)
+            writer.put(hardware)
+            writer.put(UInt8((ignoreEditList ? 1 : 0) | (editPixels == 0 ? 0 : 2)))
+            if editPixels != 0 { writer.put(editPixels) }
         case let .read(stream, frames), let .release(stream, frames):
             writer.put(stream)
             writer.put(frames) { $0.put($1) }
@@ -111,7 +114,11 @@ public enum MediaDecodeCommand: Equatable {
         }
         switch kind {
         case .warmUp: return .warmUp
-        case .open: return try .open(stream: stream(&reader), size: size(&reader), audio: reader.bool(), hardware: reader.bool(), ignoreEditList: reader.bool())
+        case .open:
+            let id = try stream(&reader), bytes = try size(&reader), audio = try reader.bool(), hardware = try reader.bool()
+            let flags = try reader.integer(UInt8.self, in: 0 ... 3)
+            return .open(stream: id, size: bytes, audio: audio, hardware: hardware, ignoreEditList: flags & 1 != 0,
+                         editPixels: flags & 2 == 0 ? 0 : try reader.integer(in: 1 ... .max))
         case .read: return try .read(stream: stream(&reader), released: frames(&reader))
         case .supply:
             return try .supply(stream: stream(&reader), offset: reader.integer(in: 0 ... MediaDecodeLimits.maximumInputBytes),
@@ -138,7 +145,11 @@ public struct MediaDecodeReply {
         case done = 0, waiting, opened, frame, audio, ended, sought, picture, facts, rejected, busy, missingTrack, unknownStream, artwork, encoded
     }
 
-    public static let infoWords = 16
+    public static let infoWords = 17
+    static let maximumInfoWords = infoWords + 2 * 32
+    static func acceptsInfoCount(_ count: Int) -> Bool {
+        count <= infoWords || count <= maximumInfoWords && (count - infoWords).isMultiple(of: 2)
+    }
     public static let frameWords = 9
     static let maximumBytes = MediaDecodeLimits.audioCapacity + 512
 
@@ -162,13 +173,13 @@ public struct MediaDecodeReply {
             }
             return try MediaDecodeReply(
                 status, need: need,
-                info: reader.array(maximum: Self.infoWords) { try $0.integer() },
-                values: reader.array(maximum: Self.infoWords) { try $0.integer() },
+                info: reader.array(maximum: Self.maximumInfoWords) { try $0.integer() },
+                values: reader.array(maximum: Self.frameWords) { try $0.integer() },
                 bytes: reader.slice(maximum: status == .artwork || status == .encoded ? MediaDecodeLimits.maximumArtworkBytes : MediaDecodeLimits.audioCapacity),
                 title: reader.optional { try $0.string(maximum: MediaDecodeLimits.maximumMetadataStringBytes) },
                 performer: reader.optional { try $0.string(maximum: MediaDecodeLimits.maximumMetadataStringBytes) }
             )
-        }) else { return nil }
+        }), Self.acceptsInfoCount(reply.info.count) else { return nil }
         self = reply
     }
 
@@ -187,6 +198,7 @@ public struct MediaDecodeReply {
         return writer.data
     }
 
+    public var needsRoom: Bool { status == .busy && !values.isEmpty }
     public var carriesSurface: Bool { status == .frame || status == .picture || (status == .opened && values.count == Self.frameWords) }
 
     private var isWellFormed: Bool {
@@ -197,7 +209,10 @@ public struct MediaDecodeReply {
         switch status {
         case .waiting: return need != nil && info.isEmpty && values.isEmpty && bytes.isEmpty
         case .opened:
-            guard info.count == Self.infoWords else { return false }
+            if info.count > Self.infoWords {
+                return bytes.isEmpty && (values.isEmpty || values.count == Self.frameWords) && MediaDecodeInfo(values: info) != nil
+            }
+            guard info.count == 16 || info.count == Self.infoWords else { return false }
             switch values.count {
             case 0, Self.frameWords: return bytes.isEmpty
             case 2: return !bytes.isEmpty
@@ -208,6 +223,7 @@ public struct MediaDecodeReply {
         case .picture: return info.isEmpty && values.count == 3 && bytes.isEmpty
         case .facts: return info.isEmpty && !values.isEmpty && bytes.isEmpty
         case .artwork, .encoded: return info.isEmpty && values.isEmpty && !bytes.isEmpty
+        case .busy: return info.isEmpty && (values.isEmpty || values == [1]) && bytes.isEmpty
         default: return info.isEmpty && values.isEmpty && bytes.isEmpty
         }
     }

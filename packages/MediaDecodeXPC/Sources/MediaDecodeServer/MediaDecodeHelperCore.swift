@@ -24,7 +24,12 @@ final class MediaDecodeStreamTable<Stream: MediaDecodeManagedStream> {
     }
     func stream(_ id: Int64) -> Stream? { lock.withLock { streams[id] } }
     func with(_ id: Int64, _ body: (Stream) -> MediaDecodeAnswer) -> MediaDecodeAnswer { stream(id).map(body) ?? MediaDecodeAnswer(.unknownStream) }
-    func remove(_ id: Int64) -> Stream? { lock.withLock { streams.removeValue(forKey: id) } }
+    func remove(_ id: Int64, matching expected: Stream? = nil) -> Stream? {
+        lock.withLock {
+            if let expected, streams[id] !== expected { return nil }
+            return streams.removeValue(forKey: id)
+        }
+    }
 }
 
 extension UUID {
@@ -60,10 +65,18 @@ struct MediaDecodeAnswer {
 }
 
 extension MDMediaInfo {
-    var words: [Int64] {
-        [Int64(width), Int64(height), Int64(sampleRate), Int64(channels), duration, Int64(durationTimescale)]
+    func words(editing: Bool) -> [Int64] {
+        let base = [Int64(width), Int64(height), Int64(sampleRate), Int64(channels), duration, Int64(durationTimescale)]
             + [rotationRadians, sampleAspectRatio, transformA, transformB, transformC, transformD, transformTX, transformTY].map(MediaDecodeWire.word)
-            + [1, MediaDecodeWire.word(frameRate)]
+            + [1]
+        if !editing { return base + [MediaDecodeWire.word(frameRate)] }
+        let picture = channels == 0 ? [MediaDecodeWire.word(frameRate), exportBytes] : []
+        var info = self, words = base + picture
+        for index in 0 ..< audioCount {
+            let track = MDAudioTime(&info, index)
+            words += [track.start, track.duration].map(MediaDecodeWire.word)
+        }
+        return words
     }
 }
 
@@ -88,14 +101,14 @@ final class MediaDecodeHelperCore {
 
     init(maximum: Int = MediaDecodeLimits.maximumStreams, reservedForAudio: Int = MediaDecodeLimits.audioReservedStreams, residentBytes: @escaping () -> Int = MediaDecodeHelperCore.residentBytes) {
         playbacks = MediaDecodeStreamBudget(maximum: maximum, reservedForAudio: reservedForAudio)
-        video = MediaDecodeSurfaceBudget(maximumBytes: 432 << 20, maximumSurfaceBytes: MediaDecodeLimits.maximumSurfaceBytes, maximumResidentBytes: 448 << 20, residentBytes: residentBytes)
+        video = MediaDecodeSurfaceBudget(maximumBytes: PlatformMediaContents.helperBytes, maximumSurfaceBytes: MediaDecodeLimits.maximumSurfaceBytes, maximumResidentBytes: 448 << 20, residentBytes: residentBytes)
     }
 
-    func perform(_ command: MediaDecodeCommand, file: FileHandle? = nil) -> MediaDecodeAnswer {
+    func perform(_ command: MediaDecodeCommand, file: FileHandle? = nil, isCancelled: () -> Bool = { false }) -> MediaDecodeAnswer {
         switch command {
         case .warmUp: return MediaDecodeAnswer(.done)
-        case let .open(id, size, sound, hardware, ignoreEditList):
-            return start(id, size: size, .playback(audio: sound), hardware: hardware, ignoreEditList: ignoreEditList)
+        case let .open(id, size, sound, hardware, ignoreEditList, editPixels):
+            return start(id, size: size, .playback(audio: sound), hardware: hardware, ignoreEditList: ignoreEditList, editPixels: editPixels)
         case let .firstFrame(id, size, width, height): return start(id, size: size, .picture(Int(width), Int(height)))
         case let .read(id, released):
             return streams.with(id) {
@@ -114,21 +127,22 @@ final class MediaDecodeHelperCore {
         case let .close(id):
             close(id)
             return MediaDecodeAnswer(.done)
-        case let .encode(id, format): return encoders.open(id, format, budget: video)
+        case let .encode(id, .sounds(format)): return encoders.open(id, .sounds(format), budget: audio, isCancelled: isCancelled)
+        case let .encode(id, format): return encoders.open(id, format, budget: video, isCancelled: isCancelled)
         case let .write(id, time, bytes): return encoders.with(id) { $0.write(bytes, time: time) }
         case let .finish(id): return encoders.with(id) { $0.finish() }
         case .artwork, .timing, .metadata: return file.flatMap { facts(command, file: $0) } ?? MediaDecodeAnswer(.rejected)
         }
     }
 
-    func start(_ id: Int64, size: Int64, _ kind: MediaDecodeStreamKind, hardware: Bool = false, ignoreEditList: Bool = false) -> MediaDecodeAnswer {
+    func start(_ id: Int64, size: Int64, _ kind: MediaDecodeStreamKind, hardware: Bool = false, ignoreEditList: Bool = false, editPixels: Int32 = 0) -> MediaDecodeAnswer {
         guard admit(kind) else { return MediaDecodeAnswer(.busy) }
         let stream = MediaDecodeHelperStream(size: size, kind: kind, budget: kind.isAudio ? audio : video)
         guard streams.insert(stream, for: id) else {
             releaseAdmission(of: kind)
             return MediaDecodeAnswer(.rejected)
         }
-        return settle(id, stream, stream.open(hardware: hardware, ignoreEditList: ignoreEditList))
+        return settle(id, stream, stream.open(hardware: hardware, ignoreEditList: ignoreEditList, editPixels: editPixels))
     }
 
     private func admit(_ kind: MediaDecodeStreamKind) -> Bool {

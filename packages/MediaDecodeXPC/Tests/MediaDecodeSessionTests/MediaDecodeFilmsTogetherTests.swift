@@ -11,9 +11,10 @@ private struct Picture: Equatable, CustomStringConvertible {
     var description: String { "\(times) \(bytes.count) bytes, sum \(bytes.reduce(0) { $0 + Int($1) })" }
 }
 
-private final class Film {
+final class Film {
     let data: Data
     let stream: MediaDecodeHelperStream
+    private(set) var refusals: [Bool] = []
 
     init(_ data: Data, _ budget: MediaDecodeSurfaceBudget, _ kind: MediaDecodeStreamKind = .playback(audio: false)) {
         self.data = data
@@ -26,18 +27,21 @@ private final class Film {
         return answer
     }
 
-    func open() -> MediaDecodeReply.Status { finish(stream.open(ignoreEditList: false)).reply.status }
+    func open(editPixels: Int32 = 0) -> MediaDecodeReply.Status { finish(stream.open(ignoreEditList: false, editPixels: editPixels)).reply.status }
 
     func seek(_ milliseconds: Int64) -> MediaDecodeReply.Status { finish(stream.seek(milliseconds, timescale: 1000)).reply.status }
 
-    func read() -> (status: MediaDecodeReply.Status, picture: Picture?) {
-        let answer = finish(stream.read())
+    func next() -> MediaDecodeAnswer { finish(stream.read()) }
+
+    fileprivate func read() -> (status: MediaDecodeReply.Status, picture: Picture?) {
+        let answer = next()
+        if answer.reply.status == .busy { refusals.append(answer.reply.needsRoom) }
         guard answer.reply.status == .frame, let surface = answer.surface else { return (answer.reply.status, nil) }
         stream.release([answer.reply.values[3]])
         return (.frame, Picture(times: Array(answer.reply.values[0 ..< 3]), bytes: surface.bytes))
     }
 
-    func rest() -> (pictures: [Picture], status: MediaDecodeReply.Status) {
+    fileprivate func rest() -> (pictures: [Picture], status: MediaDecodeReply.Status) {
         var pictures: [Picture] = []
         while true {
             let (status, picture) = read()
@@ -96,10 +100,10 @@ final class MediaDecodeFilmsTogetherTests: MediaDecodeHelperTestCase {
         return Self.budget(courses.reduce(-1) { $0 + $1.opened } + courses.map { $0.playing - $0.opened }.max()!)
     }
 
-    private func opened(_ data: [Data], _ budget: MediaDecodeSurfaceBudget) -> [Film] {
+    private func opened(_ data: [Data], _ budget: MediaDecodeSurfaceBudget, editPixels: Int32 = 0) -> [Film] {
         data.map { data in
             let film = Film(data, budget)
-            XCTAssertEqual(film.open(), .opened)
+            XCTAssertEqual(film.open(editPixels: editPixels), .opened)
             return film
         }
     }
@@ -132,6 +136,240 @@ final class MediaDecodeFilmsTogetherTests: MediaDecodeHelperTestCase {
                 return (film, course.pictures[...], course.status)
             })
             XCTAssertEqual(budget.reservedBytes, 0)
+        }
+    }
+
+    private static func encoder(_ width: Int, _ height: Int, _ budget: MediaDecodeSurfaceBudget) -> MediaEncodeHelperStream {
+        MediaEncodeHelperStream(.pictures(.init(width: Int32(width), height: Int32(height), thousandthsOfFrameRate: 30_000, keyFrameInterval: 60, timescale: 90_000, bitRate: 8_000_000, isBT601: false, isFullRange: false)),
+                                stream: 1, budget: budget)
+    }
+
+    func testARequestForRoomDuringAReadIsHonoredBeforeTheNextRead() throws {
+        let budget = Self.budget(432 << 20), data = try Self.film("large.mp4")
+        let film = opened([data], budget)[0]
+        defer { film.stream.close() }
+        XCTAssertEqual(film.read().picture, alone(data).pictures.first)
+        Thread.sleep(forTimeInterval: 0.06)
+        let lane = film.stream.lane
+        _ = lane.start {
+            budget.requestRoom(forExport: true)
+            XCTAssertGreaterThan(budget.reservedBytes, 0)
+            return MediaDecodeAnswer(.done)
+        }
+        XCTAssertEqual(budget.reservedBytes, 0)
+    }
+
+    private func retryBusy(_ read: () -> (status: MediaDecodeReply.Status, picture: Picture?)) -> (status: MediaDecodeReply.Status, picture: Picture?) {
+        let deadline = DispatchTime.now() + 2
+        var result = read()
+        while result.status == .busy, DispatchTime.now() < deadline {
+            Thread.sleep(forTimeInterval: 0.01)
+            result = read()
+        }
+        return result
+    }
+
+    func testMovieDetailsCanBeReadDuringA4KExport() throws {
+        let budget = Self.budget(432 << 20), encoder = Self.encoder(3840, 2160, budget)
+        XCTAssertEqual(encoder.open().reply.status, .encoded)
+        let film = opened([try Self.film("many-pictures-4k.mp4")], budget, editPixels: 3840 * 2160)[0]
+        defer {
+            film.stream.close()
+            encoder.close()
+            XCTAssertEqual(budget.reservedBytes, 0)
+        }
+        let other = try Self.film("large.mp4")
+        for (index, command) in [MediaDecodeCommand.timing(fragment: false), .metadata(fileExtension: "mp4")].enumerated() {
+            for _ in 0 ..< (index == 0 ? 12 : 1) { XCTAssertEqual(retryBusy(film.read).status, .frame) }
+            XCTAssertGreaterThan(budget.reservedBytes, 400 << 20)
+            XCTAssertEqual(retryBusy {
+                let probe = Film(other, budget, .probe(command))
+                defer { probe.stream.close() }
+                return (probe.open(), nil)
+            }.status, .facts)
+        }
+        XCTAssertEqual(retryBusy(film.read).status, .frame)
+    }
+
+    func testMovieDetailsCanBeReadWhileA4KFilmPlays() throws {
+        let budget = Self.budget(432 << 20), data = try Self.film("many-pictures-4k.mp4"), pictures = alone(data).pictures, film = opened([data], budget)[0]
+        XCTAssertEqual(film.read().picture, pictures[0])
+        XCTAssertEqual(retryBusy {
+            let details = Film(data, budget)
+            defer { details.stream.close() }
+            return (details.open(editPixels: .max), nil)
+        }.status, .opened)
+        for picture in pictures.dropFirst() { XCTAssertEqual(retryBusy(film.read).picture, picture) }
+        XCTAssertEqual(film.read().status, .ended)
+        film.stream.close()
+        XCTAssertEqual(budget.reservedBytes, 0)
+    }
+
+    func testMovieDetailsCanBeReadWhileAFilmTakesAllTheMemory() throws {
+        let data = try Self.film("many-pictures-4k.mp4"), course = alone(data), budget = Self.budget(course.playing + 2 << 20), film = opened([data], budget)[0]
+        for (picture, command) in zip(course.pictures, [MediaDecodeCommand.timing(fragment: false), .metadata(fileExtension: "mp4")]) {
+            XCTAssertEqual(retryBusy(film.read).picture, picture)
+            XCTAssertEqual(retryBusy {
+                let details = Film(data, budget, .probe(command))
+                defer { details.stream.close() }
+                return (details.open(), nil)
+            }.status, .facts)
+        }
+        XCTAssertEqual(retryBusy(film.read).picture, course.pictures[2])
+        film.stream.close()
+        XCTAssertEqual(budget.reservedBytes, 0)
+    }
+
+    func testSoftwarePlaybackOf4KCanResumeWithA4KEncoderOpen() throws {
+        let budget = Self.budget(432 << 20), encoder = Self.encoder(3840, 2160, budget)
+        let data = try Self.film("many-pictures-4k.mp4"), playback = opened([data], budget)[0]
+        defer {
+            playback.stream.close()
+            encoder.close()
+            XCTAssertEqual(budget.reservedBytes, 0)
+        }
+        XCTAssertEqual(playback.read().status, .frame)
+        XCTAssertEqual(retryBusy { (encoder.open().reply.status, nil) }.status, .encoded)
+        for index in 1 ..< 24 {
+            let result = retryBusy(playback.read)
+            XCTAssertEqual(result.status, .frame)
+            let times = try XCTUnwrap(result.picture).times
+            XCTAssertEqual(times[0] * 25, Int64(index) * times[2])
+        }
+        XCTAssertEqual(playback.read().status, .ended)
+    }
+
+    func testExportAndPlaybackCanResumeWhileTheOtherIsPaused() throws {
+        let budget = Self.budget(432 << 20), encoder = Self.encoder(3840, 2160, budget)
+        let data = try Self.film("large.mp4"), playback = opened([data], budget)[0]
+        let expected = alone(data).pictures
+        XCTAssertEqual(encoder.open().reply.status, .encoded)
+        let export = opened([try Self.film("many-pictures-4k.mp4")], budget, editPixels: 3840 * 2160)[0]
+        defer {
+            [playback, export].forEach { $0.stream.close() }
+            encoder.close()
+            XCTAssertEqual(budget.reservedBytes, 0)
+        }
+        func frame(_ film: Film) throws -> Picture {
+            let result = retryBusy(film.read)
+            return try XCTUnwrap(result.picture, "\(result.status)")
+        }
+        for group in 0 ..< 4 {
+            for index in group * 5 ..< group * 5 + 5 { XCTAssertEqual(try frame(playback), expected[index]) }
+            Thread.sleep(forTimeInterval: 0.1)
+            for index in group * 6 ..< group * 6 + 6 {
+                let times = try frame(export).times
+                XCTAssertEqual(times[0] * 25, Int64(index) * times[2])
+            }
+        }
+        XCTAssertEqual(export.refusals.first, false, "the helper made room itself")
+        XCTAssertEqual(export.read().status, .ended)
+        XCTAssertEqual(playback.read().status, .ended)
+    }
+
+    func testCuttingA4KFilmToHDWhileAnotherPlays() throws {
+        for (start, playing) in [(0, "upright.mp4"), (560, nil), (560, "upright.mp4"), (0, "large.mp4"), (560, "large.mp4")] as [(Int64, String?)] {
+            let budget = Self.budget(432 << 20)
+            let other = try playing.map { opened([try Self.film($0)], budget)[0] }
+            let context = "\(start), playback \(playing ?? "none")"
+            let encoder = Self.encoder(1920, 1080, budget)
+            XCTAssertEqual(encoder.open().reply.status, .encoded)
+            let film = opened([try Self.film("many-pictures-4k.mp4")], budget, editPixels: 1920 * 1080)[0]
+            if start > 0 { XCTAssertEqual(film.seek(start), .sought) }
+            var times: [Int64] = [], pauses = 0
+            while true {
+                let (status, picture) = film.read()
+                if status == .busy, pauses < 4 {
+                    pauses += 1
+                    continue
+                }
+                guard let picture else {
+                    XCTAssertEqual(status, .ended, "\(context), \(times.count) pictures")
+                    break
+                }
+                let time = picture.times[0] * 1000 / picture.times[2]
+                if time < start { continue }
+                times.append(time)
+            }
+            if let other {
+                XCTAssertEqual(other.rest().pictures.count, playing == "large.mp4" ? 20 : 2)
+                other.stream.close()
+            }
+            XCTAssertEqual(times, Array(stride(from: start, to: 960, by: 40)), context)
+            encoder.close()
+            film.stream.close()
+            XCTAssertEqual(budget.reservedBytes, 0)
+        }
+    }
+
+    func testTheEncoderOpensBeforeReadingTheFirstAV1Picture() throws {
+        for (name, width, height, count) in [("av1-4k.mp4", 3840, 2026, 12), ("av1-4096.mp4", 3840, 2160, 5), ("av1-4096.mp4", 3328, 1872, 5), ("vp9-4096.webm", 3840, 2160, 5)] {
+            let budget = Self.budget(432 << 20), encoder = Self.encoder(width, height, budget)
+            XCTAssertEqual(encoder.open().reply.status, .encoded)
+            let film = Film(try Self.film(name), budget)
+            let status = film.open(editPixels: Int32(width * height))
+            XCTAssertEqual(status, .opened, name)
+            guard status == .opened else {
+                film.stream.close()
+                encoder.close()
+                continue
+            }
+            for frame in 0 ..< count {
+                XCTAssertEqual(film.read().status, .frame, name)
+                XCTAssertEqual(encoder.write(Data(count: width * height * 3 / 2), time: Int64(frame * 3000)).reply.status, .encoded, name)
+            }
+            XCTAssertEqual(film.read().status, .ended, name)
+            film.stream.close()
+            encoder.close()
+            XCTAssertEqual(budget.reservedBytes, 0)
+        }
+    }
+
+    func testEvery4KFilmLeavesRoomForItsEncoder() throws {
+        for (name, count, playing) in [("plain-4k.mp4", 12, "upright.mp4"), ("level-six-4k.mp4", 12, nil), ("eight-pictures-4k.mp4", 16, nil), ("many-pictures-4k.mp4", 24, nil), ("hevc-4k.mp4", 12, "upright.mp4"),
+                                       ("ten-bits-4k.mp4", 6, nil), ("av1-4k.mp4", 12, nil), ("vp9-4k.webm", 12, nil)] as [(String, Int, String?)] {
+            let budget = Self.budget(432 << 20), others = opened(try [playing].compactMap { $0 }.map(Self.film), budget)
+            let film = opened([try Self.film(name)], budget, editPixels: 3840 * 2160)[0], encoder = Self.encoder(3840, 2160, budget)
+            XCTAssertNotNil(film.read().picture, name)
+            XCTAssertEqual(encoder.open().reply.status, .encoded, name)
+            let parts = [film.rest(), film.rest()]
+            XCTAssertEqual(parts.map(\.pictures.count).reduce(1, +), count, name)
+            XCTAssertEqual(parts[1].status, .ended, name)
+            (others + [film]).forEach { $0.stream.close() }
+            encoder.close()
+            XCTAssertEqual(budget.reservedBytes, 0, name)
+        }
+    }
+
+    private static let stereo = MediaEncodeFormat.sounds(.init(inputRate: 48_000, inputChannels: 2, rate: 48_000, channels: 2, bitRate: 96_000))
+
+    func testAnExpiredOpenLeavesNoEncoderOrReservation() {
+        let streams = MediaEncodeHelperStreams(), budget = Self.budget(3 << 20)
+        for expired in [true, false] {
+            for id in 1 ... Int64(13) {
+                let answer = streams.open(id, Self.stereo, budget: budget) { expired || budget.reservedBytes > 0 }
+                XCTAssertEqual(answer.reply.status, expired ? .rejected : .encoded)
+                XCTAssertEqual(streams.with(id) { $0.finish() }.reply.status, .unknownStream)
+                XCTAssertEqual(budget.reservedBytes, 0)
+            }
+        }
+    }
+
+    func testAnEncoderHasFourThreadsWhereverTheyHadRoomAndOneOtherwise() {
+        for (width, height, room, threads) in [(2880, 1800, 24, 4), (3440, 1440, 24, 4), (1920, 1080, 24, 4), (2880, 1800, 20, 1), (3840, 2160, 40, 1), (3840, 2160, 15, 1), (3840, 2160, 14, 0), (640, 480, 40, 1)] {
+            let budget = Self.budget(432 << 20), encoder = Self.encoder(width, height, budget), held = 432 << 20 - width * height * room - (room == 24 ? 8 : 16) << 20
+            XCTAssertTrue(budget.reserveWorking(owner: UUID(), bytes: held))
+            XCTAssertEqual(encoder.open().reply.status, threads == 0 ? .busy : .encoded, "\(width) \(room)")
+            let sound = MediaEncodeHelperStream(Self.stereo, stream: 2, budget: Self.budget(3 << 20))
+            XCTAssertEqual(sound.open().reply.status, .encoded)
+            var rest = encoder.write(Data(count: width * height * 3 / 2), time: 0).reply.packets?.first?.data ?? Data(), slices = 0
+            while let kind = rest.dropFirst(4).first {
+                slices += [1, 5].contains(kind & 31) ? 1 : 0
+                rest = rest.dropFirst(4 + rest.prefix(4).reduce(0) { $0 << 8 | Int($1) })
+            }
+            XCTAssertEqual(slices, threads, "\(width) \(room)")
+            [sound, encoder].forEach { $0.close() }
+            XCTAssertEqual(budget.reservedBytes, held)
         }
     }
 
@@ -192,12 +430,14 @@ final class MediaDecodeFilmsTogetherTests: MediaDecodeHelperTestCase {
         XCTAssertEqual(films[0].rest().pictures, Array(pictures.prefix(20)))
         let others = budget.reservedBytes
         for _ in 0 ..< 2 {
-            XCTAssertEqual(films[0].read().status, .busy)
+            XCTAssertTrue(films[0].next().reply.needsRoom)
             XCTAssertEqual(budget.reservedBytes, others)
         }
         films[1].stream.close()
         XCTAssertEqual(budget.reservedBytes, 0)
-        XCTAssertEqual(films[0].read().status, .busy)
+        let step = films[0].next().reply
+        XCTAssertEqual(step.status, .busy)
+        XCTAssertFalse(step.needsRoom, "the film has its memory")
         XCTAssertGreaterThan(budget.reservedBytes, 0)
         XCTAssertEqual(films[0].rest().pictures, Array(pictures.dropFirst(20)))
         films[0].stream.close()

@@ -8,12 +8,10 @@ import XCTest
 
 final class MediaEncodeTests: MediaDecodeHelperTestCase {
     private lazy var helper = Self.service()
-    private let url = FileManager.default.temporaryDirectory.appendingPathComponent("encoded-" + UUID().uuidString + ".mp4")
+    private lazy var url = output("mp4")
     private let lock = NSLock()
     private var outputs: [PlatformH264Output] = []
     private var received: [PlatformH264Output] { lock.withLock { outputs } }
-
-    override func tearDown() { try? FileManager.default.removeItem(at: url) }
 
     private static func planes(_ index: Int, _ width: Int, _ height: Int) -> [UInt8] {
         let phase = Double(index) * 2.5
@@ -118,6 +116,100 @@ final class MediaEncodeTests: MediaDecodeHelperTestCase {
         for output in received { if case .frame = output {} else { XCTFail("\(output)") } }
     }
 
+    func testOnlyTheEncoderOfAnExportWaitsForRoomAndNotWhenItIsRefused() {
+        let opened = MediaDecodeReply(packets: [MediaEncodePacket(data: Data([1]))]), busy = MediaDecodeReply(.busy), wanted = DispatchSemaphore(value: 0)
+        let observer = NotificationCenter.default.addObserver(forName: MediaDecodeClient.roomWanted, object: nil, queue: nil) { _ in wanted.signal() }
+        defer { NotificationCenter.default.removeObserver(observer) }
+        for (answers, count, opens, isCancelled) in [([busy, busy, opened], 3, true, false), ([MediaDecodeReply(.rejected), opened], 1, false, false), ([busy, opened], 0, false, true), ([busy, opened], 1, false, nil)] as [([MediaDecodeReply], Int, Bool, Bool?)] {
+            let helpers = Self.helpers(answering: answers), service = Platform.headless(isolatedHelpers: helpers).isolatedService(.mediaDecode)
+            XCTAssertEqual(MediaEncodePictures(configuration(), service: service, isCancelled: isCancelled.map { value in { value } }) != nil, opens)
+            XCTAssertEqual(helpers.receivedPayloads(of: IsolatedHelper.mediaDecode.name).filter { MediaDecodeCommand(.encode, $0) != nil }.count, count)
+            let asked = answers.prefix(count).filter { $0.status == .busy }.count
+            XCTAssertEqual((0 ..< asked).filter { _ in wanted.wait(timeout: .now() + 1) == .success }.count, asked)
+            XCTAssertEqual(wanted.wait(timeout: .now()), .timedOut)
+        }
+    }
+
+    func testCancellingDuringOpenClosesTheEncoderAfterItOpens() throws {
+        try checkCancelledOpen(.encode, reply: MediaDecodeReply(packets: [MediaEncodePacket(data: Data([1]))])) { service, cancelled in
+            XCTAssertNil(MediaEncodePictures(configuration(), service: service, isCancelled: cancelled))
+        }
+    }
+
+    func testCancellingAnExportStopsWaitingBehindAFrameCallback() throws {
+        let started = DispatchSemaphore(value: 0), resume = DispatchSemaphore(value: 0)
+        let cancelled = DispatchGroup()
+        cancelled.enter()
+        let encoder = try XCTUnwrap(MediaEncodePictures(configuration(), service: helper, isCancelled: { cancelled.wait(timeout: .now()) == .success }))
+        XCTAssertTrue(encoder.encode(try sample(0)) { _ in
+            started.signal()
+            _ = resume.wait(timeout: .now() + 5)
+        })
+        defer { resume.signal() }
+        XCTAssertEqual(started.wait(timeout: .now() + 3), .success)
+        for index in 1 ... 4 { XCTAssertTrue(encode(try sample(index), encoder)) }
+        let stopped = DispatchSemaphore(value: 0), next = try sample(5)
+        DispatchQueue.global().async {
+            XCTAssertFalse(self.encode(next, encoder))
+            stopped.signal()
+            encoder.finish()
+            stopped.signal()
+        }
+        XCTAssertEqual(stopped.wait(timeout: .now() + 0.1), .timedOut)
+        cancelled.leave()
+        for _ in 0 ..< 2 { XCTAssertEqual(stopped.wait(timeout: .now() + 1), .success) }
+    }
+
+    func testACancelledExportDoesNotSupplyMoreBytesAfterOpen() throws {
+        let url = try file(MediaDecodeProcessTests.film, "webm")
+        for kind in [MediaDecodeCommand.Kind.open, .timing, .metadata] {
+            try checkCancelledOpen(kind, reply: MediaDecodeReply(.waiting, need: MediaDecodeNeed(offset: 0, count: 1))) { service, cancelled in
+                let source = MediaDecodeEditingSource(client: MediaDecodeClient { service }).exporting(to: .zero, isCancelled: cancelled)
+                if kind == .open { XCTAssertNil(source.openPictures(of: url)) }
+                else { XCTAssertNil(source.contents(of: url)) }
+            }
+        }
+    }
+
+    private func checkCancelledOpen(_ kind: MediaDecodeCommand.Kind, reply: MediaDecodeReply, start: (IsolatedService, @escaping () -> Bool) -> Void) throws {
+        let helpers = HeadlessIsolatedHelpers(), name = IsolatedHelper.mediaDecode.name
+        let lock = NSLock(), closed = DispatchSemaphore(value: 0)
+        var respond: (() -> Void)?
+        helpers.handle(name) { request, answer in
+            let operation = MediaDecodeCommand.Kind(request.operation)
+            if operation == kind {
+                lock.withLock { respond = { answer(.message(IsolatedInlineBulk.message(head: reply.data, bulk: Data()))) } }
+            } else if operation == .timing {
+                let timing = MediaDecodeReply(.facts, values: [0, 0, 0, 1, 0, MediaDecodeWire.word(1), 2])
+                answer(.message(IsolatedInlineBulk.message(head: timing.data, bulk: Data())))
+            } else {
+                XCTAssertNotEqual(operation, .supply)
+                if operation == .close { closed.signal() }
+                answer(.failure(.cancelled))
+            }
+        }
+        let service = Platform.headless(isolatedHelpers: helpers).isolatedService(.mediaDecode)
+        start(service) { lock.withLock { respond != nil } }
+        XCTAssertEqual(closed.wait(timeout: .now() + 0.2), .timedOut)
+        let opened = try XCTUnwrap(lock.withLock { respond })
+        opened()
+        XCTAssertEqual(closed.wait(timeout: .now() + 3), .success)
+    }
+
+    func testAnExportCanWaitForSoundAndStopBetweenPackets() throws {
+        let busy = MediaDecodeReply(.busy), ok = MediaDecodeReply(packets: []), packet = Data([1, 2, 3])
+        let written = MediaDecodeReply(packets: [MediaEncodePacket(data: packet)])
+        for cancel in [false, true] {
+            let helpers = Self.helpers(answering: [busy, ok, busy, written, busy, written])
+            let service = Platform.headless(isolatedHelpers: helpers).isolatedService(.mediaDecode)
+            let encoders = MediaEncoders.movies(service: { service }, isCancelled: { cancel && helpers.receivedPayloads(of: IsolatedHelper.mediaDecode.name).count >= 3 })
+            let sound = try XCTUnwrap(encoders.sound(.init(outputSampleRate: 48_000, outputChannels: 2, bitRate: 96_000)))
+            let input = PlatformAudioSample(samples: [0, 0.5], channels: 2, sampleRate: 48_000, time: try XCTUnwrap(PlatformVideoTime(ticks: 0, timescale: 1)))
+            XCTAssertEqual(sound.encode(try XCTUnwrap(sound.prepareBuffer(from: input))), cancel ? nil : [packet])
+            XCTAssertEqual(sound.finish(), cancel ? nil : [packet])
+        }
+    }
+
     func testASoundKeepsItsLengthAndItsFormat() throws {
         for (input, output, inputChannels, channels) in [(48_000, 48_000, 2, 2), (44_100, 48_000, 1, 2), (96_000, 44_100, 2, 1), (8000, 32_000, 1, 1)] {
             let encoder = try XCTUnwrap(MediaEncodeSounds(PlatformAACEncoderConfiguration(outputSampleRate: output, outputChannels: channels, bitRate: 96_000), service: helper))
@@ -153,7 +245,7 @@ final class MediaEncodeTests: MediaDecodeHelperTestCase {
         }
     }
 
-    private func write(_ width: Int, _ height: Int, look: PlatformVideoFrame.Look, count: Int, sound: (rate: Int, channels: Int)? = nil) throws {
+    private func write(_ width: Int, _ height: Int, look: PlatformVideoFrame.Look, count: Int, sound: (rate: Int, channels: Int)? = nil) throws -> Data {
         let format = PlatformMovieFormat(width: width, height: height, look: look, soundRate: sound?.rate, soundChannels: sound?.channels ?? 1), helper = helper
         let writer = try XCTUnwrap(PortableMovieWriter(url, format, MediaEncoders.movies { helper }))
         for index in 0 ..< count {
@@ -173,12 +265,14 @@ final class MediaEncodeTests: MediaDecodeHelperTestCase {
             done.fulfill()
         }
         wait(for: [done], timeout: 60)
+        let movie = try Data(contentsOf: url)
+        try FileManager.default.removeItem(at: url)
+        return movie
     }
 
     func testAWrittenFilmIsReadBackWithItsPicturesTimesAndColors() throws {
         for (width, height, look, color) in [(322, 242, .init(matrix: .bt709), 2), (322, 242, .init(matrix: .bt601), 1), (800, 450, .init(matrix: .bt709, isFullRange: true), 2)] as [(Int, Int, PlatformVideoFrame.Look, Int64)] {
-            try write(width, height, look: look, count: 40)
-            let stream = try open(Data(contentsOf: url), in: client())
+            let stream = try open(write(width, height, look: look, count: 40), in: client())
             for index in 0 ..< 40 {
                 let frame = try XCTUnwrap(try picture(stream)), pixels = try XCTUnwrap(frame.pixels.native), expected = Self.planes(index, width, height)
                 XCTAssertEqual(frame.pts.seconds, Double(index) / 30, accuracy: 0.0001)
@@ -195,8 +289,7 @@ final class MediaEncodeTests: MediaDecodeHelperTestCase {
 
     func testAWrittenSoundIsReadBackWithItsTones() throws {
         for (rate, channels) in [(48_000, 2), (44_100, 1), (16_000, 1)] {
-            try write(180, 320, look: .init(), count: 45, sound: (rate, channels))
-            let film = try Data(contentsOf: url), stream = try open(film, audio: true, in: client())
+            let film = try write(180, 320, look: .init(), count: 45, sound: (rate, channels)), stream = try open(film, audio: true, in: client())
             var samples: [Float] = []
             while case let .audio(frame)? = try value({ stream.read(completion: $0) }).get() {
                 let bytes = Array(frame.data)

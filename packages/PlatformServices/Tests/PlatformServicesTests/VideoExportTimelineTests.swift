@@ -83,5 +83,10 @@ final class VideoExportTimelineTests: XCTestCase {
         XCTAssertTrue(state.isEncoderFull)
         state.withdrawFrame()
         XCTAssertTrue(state.acceptsVideo)
+        for time in 8 ..< 64 {
+            state.submitFrame(at: Double(time))
+            state.raiseLimit(ifStalledSince: state.encodedFrames)
+        }
+        XCTAssertTrue(state.isEncoderFull)
     }
 }

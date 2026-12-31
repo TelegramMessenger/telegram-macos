@@ -15,11 +15,11 @@ extension MediaDecodeHelperCore {
 
     func run() -> Never { ProcessIsolatedHelper.run(.mediaDecode, work: answer) }
 
-    func answer(_ request: IsolatedHelperRequest, isCancelled _: () -> Bool) -> Result<Data, IsolatedFailureCode> {
+    func answer(_ request: IsolatedHelperRequest, isCancelled: () -> Bool) -> Result<Data, IsolatedFailureCode> {
         guard let kind = MediaDecodeCommand.Kind(request.operation), let command = MediaDecodePortableCommand(kind, request.payload) else { return .failure(.malformedInput) }
         let answer: MediaDecodeAnswer
         switch command {
-        case let .session(command): answer = perform(command)
+        case let .session(command): answer = perform(command, isCancelled: isCancelled)
         case let .probe(id, size, command): answer = start(id, size: size, .probe(command))
         }
         return .success(MediaDecodeFrames.message(answer.reply, answer.surface).data)
@@ -36,6 +36,9 @@ final class PortableMediaDecoder {
     private(set) var frame = MDSessionFrame()
     private(set) var picture: (surface: MediaDecodeSurface, release: () -> Void)?
     private var session: OpaquePointer?
+    private var exporting = false
+    private var pauseAfter: DispatchTime?
+    private var retryAfter = DispatchTime(uptimeNanoseconds: 0)
     private var mayFitLater = true
     private var minimumWorking: Int64 = 0
     private var pixels: [UInt8] = []
@@ -44,12 +47,32 @@ final class PortableMediaDecoder {
 
     static func write(_ bytes: Data, to sink: OpaquePointer) -> Int32 { MDInputSinkWriteBytes(sink, Array(bytes), Int64(bytes.count), 0, Int32(bytes.count)) }
 
-    func open(_ stream: MediaDecodeHelperStream, hardware: Bool, ignoreEditList: Bool) -> Bool {
+    func open(_ stream: MediaDecodeHelperStream, hardware: Bool, ignoreEditList: Bool, editPixels: Int32) -> Bool {
         var options = self.options(stream)
         options.hardware = hardware
         options.ignoreEditList = ignoreEditList
+        options.editPixels = options.video ? editPixels : 0
+        options.sharedBudget = true
+        exporting = options.editPixels > 0 && options.editPixels != .max
         session = MDSessionOpenInput(MDSessionContext(stream.token), stream.size, MediaDecodeHelperStream.read, &options)
-        return session != nil
+        guard session != nil else {
+            if options.video, stream.isRefusedMemory { stream.budget.requestRoom(forExport: editPixels == .max ? nil : exporting) }
+            return false
+        }
+        if options.video, options.editPixels != .max {
+            stream.budget.share(owner: stream.owner) { [weak stream, exporting] forExport in
+                guard let stream, exporting != forExport else { return false }
+                return stream.lane.whenIdle { [weak stream] in stream?.decoder.pause() == true }
+            }
+        }
+        return true
+    }
+
+    private func pause() -> Bool {
+        guard let pauseAfter, DispatchTime.now() >= pauseAfter, MDSessionPause(session) else { return false }
+        self.pauseAfter = nil
+        retryAfter = .now() + 0.05
+        return true
     }
 
     private func options(_ stream: MediaDecodeHelperStream) -> MDSessionOptions {
@@ -67,16 +90,20 @@ final class PortableMediaDecoder {
         switch stream.kind {
         case .playback: return nil
         case let .picture(width, height): return firstFrame(stream, CGSize(width: width, height: height))
-        case .probe(.artwork):
-            guard reserve(min(stream.size, Int64(MediaDecodeLimits.maximumArtworkBytes)) + (32 << 20), stream) else { return MediaDecodeAnswer(.busy) }
-            return MediaDecodeServerProbe.artwork(stream)
         case let .probe(command):
+            defer {
+                if stream.isRefusedMemory { stream.budget.requestRoom(forExport: nil) }
+            }
+            if command == .artwork {
+                guard reserve(min(stream.size, Int64(MediaDecodeLimits.maximumArtworkBytes)) + (32 << 20), stream) else { return stream.refusal }
+                return MediaDecodeServerProbe.artwork(stream)
+            }
             if command == .timing(fragment: true) && stream.size <= 64 << 20 {
-                guard reserve(stream.size + (32 << 20), stream) else { return MediaDecodeAnswer(.busy) }
+                guard reserve(stream.size + (32 << 20), stream) else { return stream.refusal }
                 guard let data = Self.start(stream, Int(stream.size)) else { return MediaDecodeAnswer(.rejected) }
                 if let timing = HLSFragmentTiming.parse(data) { return MediaDecodeAnswer(facts: MediaDecodeTimingProbe.values(timing)) }
             }
-            guard reserve(32 << 20, stream) else { return MediaDecodeAnswer(.busy) }
+            guard reserve(32 << 20, stream) else { return stream.refusal }
             return command.kind == .timing ? MediaDecodeServerProbe.timing(stream) : MediaDecodeServerProbe.metadata(stream)
         }
     }
@@ -108,16 +135,22 @@ final class PortableMediaDecoder {
         stream.budget.materializeWorking(owner: stream.owner)
         let status = read(stream)
         defer { endFrame() }
-        guard status == .frame, let info = MediaDecodeInfo(values: self.info.words) else { return MediaDecodeAnswer(status == .busy ? .busy : .rejected) }
+        guard status == .frame, let info = MediaDecodeInfo(values: self.info.words(editing: false)) else { return MediaDecodeAnswer(status == .busy ? .busy : .rejected) }
         return picture?.surface.thumbnail(info, maximum: maximum) ?? MediaDecodeAnswer(.rejected)
     }
 
     func read(_ stream: MediaDecodeHelperStream) -> MediaDecodeReply.Status {
+        stream.needsRoom = false
+        guard DispatchTime.now() >= retryAfter else { return .busy }
         let status = MediaDecodeReply.Status(decoded: MDSessionRead(session, &frame), fitsLater: mayFitLater)
+        if status == .busy, !stream.kind.isAudio, stream.isRefusedMemory { stream.needsRoom = !stream.budget.requestRoom(forExport: exporting) }
         guard status == .frame else { return status }
         guard MediaDecodeLimits.acceptsTime(value: frame.pts, timescale: Int64(frame.timescale)),
               frame.duration >= 0, MediaDecodeLimits.acceptsTime(value: frame.duration, timescale: Int64(frame.timescale)) else { return .rejected }
-        if !stream.kind.isAudio { picture = surface().map { ($0, {}) } }
+        if !stream.kind.isAudio {
+            if pauseAfter == nil { pauseAfter = .now() + (exporting ? 0.3 : 0.05) }
+            picture = surface().map { ($0, {}) }
+        }
         return .frame
     }
 
@@ -147,12 +180,13 @@ final class PortableMediaDecoder {
             return true
         }
         let working = Int(max(minimumWorking, bytes)), headroom = Int(MDDecoderReservingOutputBytes())
-        guard bytes <= 432 << 20, budget.resizeWorking(owner: owner, bytes: working, outputHeadroom: headroom) || budget.reserveWorking(owner: owner, bytes: working, outputHeadroom: headroom) else {
-            (stream.isRefusedMemory, mayFitLater) = (true, bytes + MDDecoderReservingOutputBytes() <= 432 << 20)
+        guard bytes <= budget.maximumBytes, budget.resizeWorking(owner: owner, bytes: working, outputHeadroom: headroom) || budget.reserveWorking(owner: owner, bytes: working, outputHeadroom: headroom) else {
+            mayFitLater = working <= budget.maximumBytes - headroom
+            stream.isRefusedMemory = mayFitLater
             return false
         }
         budget.materializeWorking(owner: owner)
-        stream.isRefusedMemory = false
+        (stream.isRefusedMemory, mayFitLater) = (false, true)
         return true
     }
 

@@ -133,8 +133,8 @@ final class MacMediaExportTests: XCTestCase {
     }
 
     func testACancelledTranscodeAnswersOnceAndLeavesNoFile() throws {
-        for release in [false, true] {
-            let url = folder.appendingPathComponent("cancelled-\(release).mp4"), done = expectation(description: "cancelled")
+        for (release, occupied) in [(false, false), (true, false), (false, true), (true, true)] {
+            let url = folder.appendingPathComponent("cancelled-\(release)-\(occupied).mp4"), done = expectation(description: "cancelled")
             let gate = DispatchSemaphore(value: 0), entered = expectation(description: "rendering")
             entered.assertForOverFulfill = false
             let slow = try media().makePictureComposition(of: .composition(try trimmed()), renderSize: nil, frameDuration: nil, renderer: nil) { picture, _ in
@@ -145,11 +145,13 @@ final class MacMediaExportTests: XCTestCase {
             }
             var export: PlatformCancellable? = try media().transcode(slow, to: url, videoBitRate: 400_000, audio: audio) { XCTAssertFalse($0); done.fulfill() }
             wait(for: [entered], timeout: 30)
+            if occupied { try Data([9, 1]).write(to: url, options: .atomic) }
             if !release { export?.cancel() }
             export = nil
             gate.signal()
             wait(for: [done], timeout: 30)
-            XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+            if occupied { XCTAssertEqual(try Data(contentsOf: url), Data([9, 1])) }
+            else { XCTAssertFalse(FileManager.default.fileExists(atPath: url.path)) }
         }
     }
 
