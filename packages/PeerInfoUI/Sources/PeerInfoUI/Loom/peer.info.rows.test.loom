@@ -920,16 +920,16 @@ test "channel disclosure rows format positive counts and keep empty context, spa
     expectCall("ui.request", args: [["rowPress", 3, "row", nil]], count: 1)
 }
 
-test "Personal channel composes lossless status keys from peerId across reuse and themes" {
-    expect(personalChannelStatus(["peerId": "9007199254740993", "width": 20, "height": 20]) == "peerStatus:9007199254740993:big:tint=accent")
-    expect(personalChannelStatus(["peerId": "-1001234567890", "width": 20, "height": 20]) == "peerStatus:-1001234567890:big:tint=accent")
+test "Personal channel composes lossless emoji status keys across reuse and themes" {
+    expect(personalChannelBadge(["nameMarks": ["emojiStatusId": "9007199254740993"]], false).source == "frames:status.9007199254740993:loop:tint")
+    expect(personalChannelBadge(["nameMarks": ["emojiStatusId": "9007199254740999"], "liteEmoji": true], false).source == "frames:status.9007199254740999:still:tint")
     set(data: [
         "fill": "#ffffffff", "icon": "", "resizeDuration": 0, "separator": "#eaeaeaff", "width": 280, "rows": [[
             "avatar": ["image": "peer:9007199254740993"],
             "cardY": 29, "date": nil, "header": ["height": 14, "spans": [["text": "PERSONAL CHANNEL"]], "text": "PERSONAL CHANNEL", "width": 140],
             "height": 98, "id": "r0", "index": 0, "kind": "personalChannel", "layoutWidth": 280, "leftInset": 14, "rightInset": 14,
             "loading": false, "preview": nil,
-            "status": ["peerId": "9007199254740993", "width": 20, "height": 20],
+            "nameMarks": ["emojiStatusId": "9007199254740993"],
             "subscribers": nil,
             "title": ["height": 16, "spans": [["text": "Channel A"]], "text": "Channel A", "width": 90],
         ]]
@@ -942,7 +942,7 @@ test "Personal channel composes lossless status keys from peerId across reuse an
             "cardY": 29, "date": nil, "header": ["height": 14, "spans": [["text": "PERSONAL CHANNEL"]], "text": "PERSONAL CHANNEL", "width": 140],
             "height": 98, "id": "r0", "index": 0, "kind": "personalChannel", "layoutWidth": 280, "leftInset": 14, "rightInset": 14,
             "loading": false, "preview": nil,
-            "status": ["peerId": "9007199254740999", "width": 20, "height": 20],
+            "nameMarks": ["emojiStatusId": "9007199254740999"],
             "subscribers": nil,
             "title": ["height": 16, "spans": [["text": "Channel B"]], "text": "Channel B", "width": 90],
         ]]
@@ -954,7 +954,7 @@ test "Personal channel composes lossless status keys from peerId across reuse an
             "cardY": 29, "date": nil, "header": ["height": 14, "spans": [["text": "PERSONAL CHANNEL"]], "text": "PERSONAL CHANNEL", "width": 140],
             "height": 98, "id": "r0", "index": 0, "kind": "personalChannel", "layoutWidth": 280, "leftInset": 14, "rightInset": 14,
             "loading": false, "preview": nil,
-            "status": nil,
+            "nameMarks": nil,
             "subscribers": nil,
             "title": ["height": 16, "spans": [["text": "Channel B"]], "text": "Channel B", "width": 90],
         ]]

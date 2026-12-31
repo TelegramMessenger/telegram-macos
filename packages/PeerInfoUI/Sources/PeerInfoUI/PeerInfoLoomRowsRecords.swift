@@ -7,7 +7,6 @@ import InputDataUI
 import InputTextView
 import LoomCore
 import LoomUI
-import InlineStickerLayer
 
 extension PeerInfoLoomRowsItem {
     func makeRecord(profileText: PeerInfoProfileRowText? = nil, scale: CGFloat = System.backingScale) -> Value {
@@ -111,12 +110,10 @@ extension PeerInfoLoomRowsItem {
 
     private func personalChannelRecord(_ row: PersonalChannelRowItem, index: Int) -> Value {
         let peer = row.peer._asPeer()
-        let status = PremiumStatusControl.controlSize(peer, true, left: false).map { size -> Value in
-            .record(["peerId": .string(String(row.peer.id.toInt64())), "width": .double(size.width), "height": .double(size.height)])
-        }
         return .record(row.record(id: rowId(at: index), index: index, kind: "personalChannel").merging([
             "count": row.subscribers.map { .int(Int($0)) } ?? .null, "avatar": .record(["image": .string(LoomPeerAvatars.name(row.peer.id))]),
-            "name": .string(peer.displayTitle), "status": status ?? .null, "message": row.preview.isEmpty ? .null : row.preview.loomModel(icons: true),
+            "name": .string(peer.displayTitle), "nameMarks": .record(LoomPeerRecord.marks(peer)), "liteEmoji": .bool(context.isLite(.emoji)),
+            "message": row.preview.isEmpty ? .null : row.preview.loomModel(icons: true),
             "spoken": .string(row.spokenPreview), "timestamp": row.date.map(Value.string) ?? .null, "isLoading": .bool(row.isLoading),
         ]))
     }

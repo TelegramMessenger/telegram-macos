@@ -28,5 +28,5 @@ on rowPress(index, kind, card) {
 
 VStack(spacing: 0, justify: .start) {
     let rows = infoRows([...data, "language": appLocale.language])
-    InfoCardRows(pressedValue: $pressedValue, data: [...data, "phoneVisible": phoneVisible], rows: rows, agentIcons: agentIcons, pending: rowPending)
+    InfoCardRows(pressedValue: $pressedValue, data: [...data, "phoneVisible": phoneVisible, "reduceStatusMotion": env.reduceMotion], rows: rows, agentIcons: agentIcons, pending: rowPending)
 }.fillWidth()
