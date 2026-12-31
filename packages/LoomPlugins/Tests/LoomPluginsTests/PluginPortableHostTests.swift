@@ -194,7 +194,7 @@ final class PluginPortableHostTests: XCTestCase {
         for kind in [PlatformEventKind.mouseUp, .keyDown] {
             var answers: [Bool] = []
             h.interface.confirmAction(heading: "Remove?", detail: "", primary: "Remove") { answers.append($0) }
-            let view = try XCTUnwrap(h.interface.interaction?.view)
+            let view = try XCTUnwrap(h.interface.interaction?.view as? LoomView)
             h.interface.currentEvent = { nil }
             view.handle("primary", directInput: true)
             for refused in [PlatformEventKind.mouseDown, .mouseDragged, .rightMouseUp, .keyUp, .scroll, .other] {
