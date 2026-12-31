@@ -106,6 +106,22 @@ fn a_contact_keeps_its_limits() {
 }
 
 #[test]
+fn hebrew_vcard_organization_uses_its_declared_charset() {
+    for charset in ["WINDOWS-1255", "cp1255"] {
+        let card = card_with(&format!("ORG;CHARSET={charset};ENCODING=QUOTED-PRINTABLE:=F9=EC=E5=ED\r\n"));
+        assert_eq!(read_card(card.as_bytes()).unwrap().organization, "שלום", "{charset}");
+    }
+}
+
+#[test]
+fn arabic_vcard_job_title_uses_its_declared_charset() {
+    for charset in ["WINDOWS-1256", "cp1256"] {
+        let card = card_with(&format!("TITLE;CHARSET={charset};ENCODING=QUOTED-PRINTABLE:=E3=D1=CD=C8=C7\r\n"));
+        assert_eq!(read_card(card.as_bytes()).unwrap().job_title, "مرحبا", "{charset}");
+    }
+}
+
+#[test]
 fn a_run_stays_in_its_text_and_in_its_values() {
     let run = Run { length: 1, ..Run::default() };
     let at = |location, length| Run { location, length, ..run };
