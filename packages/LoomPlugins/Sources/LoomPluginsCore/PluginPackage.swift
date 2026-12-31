@@ -3,7 +3,7 @@ import Foundation
 import LoomAssetWire
 import LoomCompiler
 import LoomCompilerXPC
-import LoomCore
+import LoomApp
 import LoomTelegramAddons
 import LoomModelPayload
 @_spi(LoomTools) import LoomUI

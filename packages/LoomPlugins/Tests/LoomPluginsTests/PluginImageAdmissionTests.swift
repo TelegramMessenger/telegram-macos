@@ -1,5 +1,5 @@
 import Foundation
-import LoomApp; import LoomCore
+import LoomApp
 @testable import LoomPlugins
 import LoomUI
 import PlatformServices

@@ -205,7 +205,21 @@ fn split_parts<'a>(
         } else {
             fragment(&mut units[start..end], !marks.is_empty())
         };
-        let range = start + retained.start..start + retained.end;
+        let mut range = start + retained.start..start + retained.end;
+        if start != 0
+            && retained.start != 0
+            && !range.is_empty()
+            && let Some(code) = groups
+                .iter()
+                .find(|group| group.first().is_some_and(|m| m.kind == Kind::Pre))
+            && let Some(mark) = code.get(code.partition_point(|m| m.end <= range.start as isize))
+            && mark.start < start as isize
+        {
+            range.start = units[start..range.start]
+                .iter()
+                .rposition(|&unit| !space(unit))
+                .map_or(start, |at| start + at + 1);
+        }
         let mut excluded = false;
         local.clear();
         for group in &mut groups {

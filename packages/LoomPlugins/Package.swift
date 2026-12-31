@@ -37,7 +37,6 @@ let core: [Target] = [
         .product(name: "LoomAssetWire", package: "Loom"),
         .product(name: "LoomCompiler", package: "Loom"),
         .product(name: "LoomCompilerXPC", package: "LoomCompilerXPC"),
-        .product(name: "LoomCore", package: "Loom"),
         .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
         .product(name: "LoomUI", package: "Loom")
     ])

@@ -7,7 +7,7 @@ import LoomTelegram
 import PhotoEditing
 import SwiftSignalKit
 import TelegramContext
-import LoomApp; import LoomCore
+import LoomApp
 import LoomUI; import PlatformServices
 
 final class ImageCanvasHost: LoomBoundLibrary {

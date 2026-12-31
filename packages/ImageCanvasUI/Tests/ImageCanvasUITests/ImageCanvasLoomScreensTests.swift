@@ -5,8 +5,7 @@ import ImageDecodeServer
 import XCTest
 import ImageDecodeXPC
 import InputDataUI
-import LoomApp; import LoomCore
-import LoomUI
+import LoomApp
 import TelegramContext
 import TelegramCore
 import TelegramTheme

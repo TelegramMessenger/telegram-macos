@@ -888,6 +888,7 @@ test "member controls follow the call palette" {
 }
 
 test "message rows match the legacy author truncation and inline author spans" {
+    set(call: ["emojiFrames": ["5": "reaction"]])
     expect(dotted("", 30) == "")
     expect(dotted("Ada", 30) == "Ada")
     expect(dotted("abcdefghijklmnopqrstuvwxyz0123", 30) == "abcdefghijklmnopqrstuvwxyz0123")
@@ -898,7 +899,7 @@ test "message rows match the legacy author truncation and inline author spans" {
     expect(messageRow(["id": "1", "authorName": "Ada", "isReaction": false, "text": "hi", "entities": [["type": "italic", "offset": 0, "length": 2]]]).spans == [["text": "Ada ", "weight": "medium"], ["text": "hi", "italic": true]])
     expect(!messageRow(["id": "2", "authorName": "abcdefghijklmnopqrstuvwxyz01234", "isReaction": true, "text": "x", "entities": [["type": "customEmoji", "offset": 0, "length": 1, "fileId": "5"]]]).inlineAuthor)
     expect(messageRow(["id": "2", "authorName": "abcdefghijklmnopqrstuvwxyz01234", "isReaction": true, "text": "x", "entities": [["type": "customEmoji", "offset": 0, "length": 1, "fileId": "5"]]]).authorName == "abcdefghijklmnopqrstuvwxyz0...")
-    expect(messageRow(["id": "2", "authorName": "abcdefghijklmnopqrstuvwxyz01234", "isReaction": true, "text": "x", "entities": [["type": "customEmoji", "offset": 0, "length": 1, "fileId": "5"]]]).spans == [["text": "x", "emoji": "5"]])
+    expect(messageRow(["id": "2", "authorName": "abcdefghijklmnopqrstuvwxyz01234", "isReaction": true, "text": "x", "entities": [["type": "customEmoji", "offset": 0, "length": 1, "fileId": "5"]]]).spans == [["text": "x", "emoji": "frames:reaction:still:end=last:keep:play=2-0:rate=30:tint"]])
     expect(!messageRow(["id": "3", "authorName": "", "isReaction": false, "text": "", "entities": []]).inlineAuthor)
     expect(messageRow(["id": "3", "authorName": "", "isReaction": false, "text": "", "entities": []]).spans == [])
     expect(speakerName("abcdefghijklmnopqrstuvwxyz") == "abcdefghijklmnopqrstuvwxy")
@@ -2774,6 +2775,91 @@ test "a sent reaction flies once to the next outgoing message with its file and 
     set(call: mergeRecord(state("call"), ["messages": [["id": "5", "authorId": "101", "authorName": "Ada", "entityCount": 1, "outgoing": false, "avatar": "", "text": "x", "entities": [["type": "customEmoji", "offset": 0, "length": 1, "fileId": "77"]]], ["id": "6", "authorId": "", "authorName": "", "entityCount": 1, "outgoing": true, "avatar": "", "text": "x", "entities": [["type": "customEmoji", "offset": 0, "length": 1, "fileId": "77"]]]]]))
     handle("change", args: ["call"])
     expect(count(state("reactionFlights")) == 1)
+}
+
+test "call messages keep the reaction ID and render their registered emoji once" {
+    set(playingMessageIds: ["6"])
+    set(call: ["emojiFrames": ["77": "builtin", "78": "custom"]])
+    set(call: mergeRecord(call, ["messages": [["id": "6", "authorName": "", "entityCount": 1, "text": "x", "entities": [["type": "customEmoji", "offset": 0, "length": 1, "fileId": "77"]]]]]))
+    expect(messageFacts(call.messages[0]).reactionFileId == "77")
+    expect(messageRow(messageFacts(call.messages[0])).spans[0].emoji == "frames:builtin:once:end=last:keep:play=6-0:rate=30:tint")
+    set(call: mergeRecord(call, ["messages": [["id": "6", "authorName": "", "entityCount": 1, "text": "x", "entities": [["type": "customEmoji", "offset": 0, "length": 1, "fileId": "78"]]]]]))
+    expect(messageFacts(call.messages[0]).reactionFileId == "78")
+    expect(messageRow(messageFacts(call.messages[0])).spans[0].emoji == "frames:custom:once:end=last:keep:play=6-0:rate=30:tint")
+    expect(messageEmojiSpan(["text": "x", "weight": "bold"], "6", 0, true).weight == "bold")
+    expect(messageEmojiSpan(["text": "👍", "emoji": "missing"], "6", 0, true) == ["text": "👍", "emoji": nil])
+}
+
+test "appending a call message keeps playback separate for every copy of the same emoji" {
+    fixture("live-facts")
+    set(call: mergeRecord(call, ["emojiFrames": ["77": "builtin"], "messages": [
+        ["id": "6", "authorName": "Ada", "entityCount": 2, "text": "👍👍", "entities": [
+            ["type": "customEmoji", "offset": 0, "length": 2, "fileId": "77"],
+            ["type": "customEmoji", "offset": 2, "length": 2, "fileId": "77"]]]]]))
+    handle("change", args: ["call"])
+    expect(messageRows(data.messages)[0].spans[1].emoji == "frames:builtin:once:end=last:keep:play=6-0:rate=30:tint")
+    expect(messageRows(data.messages)[0].spans[2].emoji == "frames:builtin:once:end=last:keep:play=6-1:rate=30:tint")
+    set(call: mergeRecord(call, ["messages": call.messages + [
+        ["id": "7", "authorName": "", "entityCount": 1, "text": "👍", "entities": [
+            ["type": "customEmoji", "offset": 0, "length": 2, "fileId": "77"]]]]]))
+    handle("change", args: ["call"])
+    handle("change", args: ["call"])
+    expect(messageRows(data.messages)[0].spans[1].emoji == "frames:builtin:still:end=last:keep:play=6-0:rate=30:tint")
+    expect(messageRows(data.messages)[0].spans[2].emoji == "frames:builtin:still:end=last:keep:play=6-1:rate=30:tint")
+    expect(messageRows(data.messages)[1].spans[0].emoji == "frames:builtin:once:end=last:keep:play=7-0:rate=30:tint")
+}
+
+test "the message viewport reserves the inserted row before geometry catches up" {
+    expect(messageViewportHeight(145, nil, 2) == 145)
+    expect(messageViewportHeight(145, 80, 3) == 120)
+    expect(messageViewportHeight(145, 138, 3) == 138)
+    expect(messageViewportHeight(145, 120, 4) == 145)
+}
+
+test "call reaction flights use the first frame and builtin bursts return to it" {
+    fixture("live-facts")
+    handle("reactionSent", args: ["77", [10, 400, 26, 26], "88", false])
+    set(call: mergeRecord(call, ["emojiFrames": ["77": "flight", "88": "around"], "messages": [
+        ["id": "6", "authorId": "100", "authorName": "", "entityCount": 1, "outgoing": true, "avatar": "", "text": "x",
+         "entities": [["type": "customEmoji", "offset": 0, "length": 1, "fileId": "77"]]]]]))
+    handle("change", args: ["call"])
+    expect(count(state("reactionFlights")) == 0)
+    expect(state("loadingFlights")[0].source == "frames:flight:still:rate=30:tint")
+    expect(element("reaction-frame-6").exists)
+    expect(reactionInFlight("6"))
+    expectCall("effects.fly", count: 0)
+    handle("reactionFrameReady", args: ["6", "load"])
+    expect(reactionInFlight("6"))
+    expectCall("effects.fly", args: ["frames:flight:still:rate=30:tint", [10, 400, 26, 26], "message-text-6", ["size": 22, "then": "reactionLanded"]], count: 1)
+    handle("reactionFrameReady", args: ["6", "load"])
+    expectCall("effects.fly", count: 1)
+    handle("reactionLanded")
+    expect(!reactionInFlight("6"))
+    expectCall("effects.play", args: ["frames:around:once:end=first:rate=30:tint", "message-6", ["size": 80, "anchor": "trailing", "inset": 14, "duration": 10]], count: 1)
+    expect(reactionEffectName(["fileId": "77", "custom": true]) == "effect:77")
+    expect(reactionEffectName(["fileId": "77", "custom": false]) == nil)
+}
+
+test "two reactions with the same emoji land and play their own bursts" {
+    fixture("live-facts")
+    handle("reactionSent", args: ["77", [10, 400, 26, 26], "88", false])
+    handle("reactionSent", args: ["77", [20, 400, 26, 26], "89", false])
+    set(call: mergeRecord(call, ["emojiFrames": ["77": "flight", "88": "first", "89": "second"], "messages": [
+        ["id": "6", "outgoing": true, "entityCount": 1, "text": "x", "entities": [["type": "customEmoji", "offset": 0, "length": 1, "fileId": "77"]]],
+        ["id": "7", "outgoing": true, "entityCount": 1, "text": "x", "entities": [["type": "customEmoji", "offset": 0, "length": 1, "fileId": "77"]]]
+    ]]))
+    handle("change", args: ["call"])
+    handle("reactionFrameReady", args: ["7", "load"])
+    handle("reactionFrameReady", args: ["6", "load"])
+    expectCall("effects.fly", args: ["frames:flight:still:rate=30:tint", [20, 400, 26, 26], "message-text-7", ["size": 22, "then": "reactionLanded"]], count: 1)
+    expectCall("effects.fly", args: ["frames:flight:still:rate=30:tint", [10, 400, 26, 26], "message-text-6", ["size": 22, "then": "reactionLanded"]], count: 1)
+    handle("reactionLanded")
+    handle("reactionLanded")
+    handle("reactionLanded")
+    expect(!reactionInFlight("6"))
+    expectCall("effects.play", args: ["frames:second:once:end=first:rate=30:tint", "message-7", ["size": 80, "anchor": "trailing", "inset": 14, "duration": 10]], count: 1)
+    expectCall("effects.play", args: ["frames:first:once:end=first:rate=30:tint", "message-6", ["size": 80, "anchor": "trailing", "inset": 14, "duration": 10]], count: 1)
+    expectCall("effects.play", count: 2)
 }
 
 test "at most eight reactions wait for their messages" {

@@ -1,8 +1,6 @@
 import FoundationUtils
 import enum InputDataUI.LoomScreenSource
-import LoomCore
 import LoomTelegram
-import LoomUI
 import TelegramTheme
 import enum Strings.KeyboardKey
 import XCTest

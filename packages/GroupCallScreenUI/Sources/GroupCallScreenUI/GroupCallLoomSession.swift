@@ -5,7 +5,6 @@ import FeatureNavigation
 import OnDeviceSpeech
 import Foundation
 import InAppSettings
-import InlineStickerLayer
 import InputDataUI
 import InputView
 import Strings
@@ -25,43 +24,31 @@ import TelegramTheme
 import TelegramUtils
 
 private final class GroupCallImageSource: LoomLayeredImageSource {
-    private let avatars: any LoomPeerAvatarSource
     let fallback: LoomImageSource?
     private weak var context: (any AccountContextProtocol)?
-    private var reactions: AvailableReactions?
     private var reactionFiles: [Int64: TelegramMediaFile] = [:]
-    private var aroundFiles: [Int64: TelegramMediaFile] = [:]
+    private var frames: [Int64: EmojiFrameRegistration] = [:]
 
-    init(avatars: any LoomPeerAvatarSource, context: any AccountContextProtocol, fallback: LoomImageSource?) {
-        self.avatars = avatars
+    init(avatars: any LoomPeerAvatarSource, context: any AccountContextProtocol) {
+        fallback = avatars
         self.context = context
-        self.fallback = fallback
+    }
+
+    var frameKeys: Value {
+        .record(Dictionary(uniqueKeysWithValues: frames.map { (String($0.key), .string($0.value.key)) }))
     }
 
     func updateReactions(_ reactions: AvailableReactions?) {
-        guard self.reactions != reactions else { return }
-        self.reactions = reactions
-        reactionFiles = Dictionary((reactions?.reactions ?? []).map {
-            let file = $0.centerAnimation?._parse() ?? $0.selectAnimation._parse()
-            return (file.fileId.id, file)
-        }, uniquingKeysWith: { _, last in last })
-        aroundFiles = Dictionary((reactions?.reactions ?? []).compactMap { reaction in
-            reaction.aroundAnimation.map { file in
-                let parsed = file._parse()
-                return (parsed.fileId.id, parsed)
-            }
-        }, uniquingKeysWith: { _, last in last })
+        reactionFiles = Dictionary((reactions?.reactions ?? []).flatMap { reaction in
+            [reaction.centerAnimation?._parse() ?? reaction.selectAnimation._parse(), reaction.aroundAnimation?._parse()].compactMap { $0 }
+        }.map { ($0.fileId.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
-    func reactionFile(_ id: Int64) -> TelegramMediaFile? { reactionFiles[id] }
-    func aroundFile(_ id: Int64) -> TelegramMediaFile? { aroundFiles[id] }
-
-    func below(_ name: String) -> LoomImageSource? { avatars }
-
-    func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
-        guard let context, let fileID = Int64(id) else { return fallback?.inlineMedia(id, size: size, tint: tint) }
-        let sticker = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileID, file: reactionFiles[fileID], emoji: ""), size: size, playPolicy: .onceEnd, textColor: PlatformColor(tint))
-        return LoomAnimatedEmoji(sticker, respectsLiteMode: false)
+    func updateEmoji(_ ids: Set<Int64>) {
+        guard let context else { return }
+        frames = Dictionary(uniqueKeysWithValues: ids.union(reactionFiles.keys).compactMap { id in
+            (frames[id] ?? EmojiFrames.register(fileId: id, file: reactionFiles[id], context: context)).map { (id, $0) }
+        })
     }
 }
 
@@ -98,6 +85,7 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
     private var statusBar: GroupCallStatusBar?
     private var messageEmojiPicker: LoomScreenController?
     private var messageTexts: [Int: (text: String, entities: [MessageTextEntity])] = [:]
+    private var registeredReactions: AvailableReactions?
     private weak var sharing: (any DesktopCapturePicker)?
 
     private static let reactionStripId = "chat.reactions.bar"
@@ -116,7 +104,7 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
         self.data = data
         self.window = window
         self.avatars = LoomPeerAvatars.make(account: data.call.account, fallback: images)
-        self.imageSource = GroupCallImageSource(avatars: avatars, context: context, fallback: images)
+        self.imageSource = GroupCallImageSource(avatars: avatars, context: context)
         super.init(data.call)
         size = window.frame.size
     }
@@ -292,7 +280,6 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
         setupCaptions()
         actions.add((data.call.accountContext.reactions.stateValue |> deliverOnMainQueue).start(next: { [weak self] in
             self?.use($0)
-            self?.imageSource.updateReactions($0)
         }))
         if let window = resolvedWindow() {
             actions.add((window.unoccluded |> deliverOnMainQueue).start(next: { [weak self, weak window] _ in
@@ -322,6 +309,8 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
         messageEmojiPicker?.closePopover()
         messageEmojiPicker = nil
         messageTexts.removeAll()
+        imageSource.updateReactions(nil)
+        imageSource.updateEmoji([])
         pushToTalk = nil
         if pushToTalkIsActive { data.call.setIsMuted(action: .muted(isPushToTalkActive: false)) }
         displayAwake.hold(false)
@@ -361,7 +350,17 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
         let window = resolvedWindow()
         return ["windowPinned": .bool(window?.isPinned == true),
                 "windowShown": .bool(windowShown), "reactionsReady": .bool(reactionStripReady),
+                "emojiFrames": imageSource.frameKeys,
                 "captions": Self.captionRecords(captionsState), "captionStatus": Self.captionStatus(captionsState)]
+    }
+
+    override func use(_ reactions: AvailableReactions?) {
+        super.use(reactions)
+        guard registeredReactions != reactions else { return }
+        registeredReactions = reactions
+        imageSource.updateReactions(reactions)
+        updateMessageTexts(facts?.messages ?? [])
+        publish()
     }
 
     static func captionRecords(_ state: CallCaptionsState) -> Value {
@@ -610,6 +609,10 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
 
     private func updateMessageTexts(_ messages: [GroupCallMessagesContext.Message]) {
         messageTexts = Dictionary(messages.suffix(newestMessages).map { ($0.stableId, ($0.text, $0.entities)) }, uniquingKeysWith: { _, last in last })
+        imageSource.updateEmoji(Set(messageTexts.values.lazy.flatMap(\.entities).compactMap { entity -> Int64? in
+            if case let .CustomEmoji(_, fileId) = entity.type { return fileId }
+            return nil
+        }))
     }
 
     func openMessageLink(messageID: Int, token: String) {
@@ -634,20 +637,8 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
     override func place(_ rect: CGRect) -> CGRect { originView?.convert(rect, from: nil) ?? rect }
 
     private func makeOverlayEffect(_ name: String, size: CGSize) -> LoomOverlayEffect? {
-        let parts = name.split(separator: ":", maxSplits: 1)
-        guard parts.count == 2, let fileId = Int64(parts[1]) else { return nil }
-        let context = data.call.accountContext
-        switch parts[0] {
-        case "sticker":
-            return LoomStickerOverlay(fileId, file: imageSource.reactionFile(fileId), size: size, over: originView, context: context)
-        case "around":
-            guard let file = imageSource.aroundFile(fileId) else { return nil }
-            return LoomStickerOverlay(once: file, size: size, over: originView, context: context)
-        case "effect":
-            return originView.flatMap { FeatureSceneEffectsHooks.reactionOverlay(fileId, size: size, over: $0, context: context) }
-        default:
-            return nil
-        }
+        guard name.hasPrefix("effect:"), let fileId = Int64(name.dropFirst("effect:".count)), let originView else { return nil }
+        return FeatureSceneEffectsHooks.reactionOverlay(fileId, size: size, over: originView, context: data.call.accountContext)
     }
 }
 

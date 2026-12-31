@@ -58,6 +58,14 @@ final class PluginHeaderTests: XCTestCase {
         XCTAssertNil(interface.modal)
     }
 
+    func testTheBadgeIsAsWideAsItsNameMeasures() {
+        for name in ["Weather", "Погода за окном", "天气预报", "Cats 🐱👨‍👩‍👧", String(repeating: "Long name ", count: 9)] {
+            let chrome = LoomPluginFloatingChrome(name: name, icon: "", theme: .dark, leading: [], trailing: [], localize: { $0 }, images: nil)
+            chrome.layout(width: 2000, leadingObstruction: 0)
+            XCTAssertEqual(chrome.badge.frame.width, min(180, ceil(LoomTextMetrics.width(name, font: .init(size: 12, weight: "semibold")))) + 44, name)
+        }
+    }
+
     func testPluginChromeInsetsExposeBottomTabBarObstruction() throws {
         let runtime = try pluginTestRuntime(LoomPluginPackage(files: files(entries: [
             ["id": "tab", "point": "tab", "document": "main", "title": "Own Tab Header", "header": "plugin"]

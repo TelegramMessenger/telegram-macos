@@ -2,7 +2,6 @@ import Foundation
 import LoomAudio
 import LoomCompiler
 import LoomCompilerXPC
-import LoomUI
 import XCTest
 @testable import LoomPlugins
 @testable import LoomPluginsCore

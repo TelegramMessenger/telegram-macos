@@ -2,7 +2,7 @@ import ContentDigest
 import Foundation
 import LoomCompiler
 import LoomCompilerXPC
-import LoomCore
+import LoomApp
 import XCTest
 import LoomAssetCore
 @_spi(LoomPluginTools) @testable import LoomPluginsCore
