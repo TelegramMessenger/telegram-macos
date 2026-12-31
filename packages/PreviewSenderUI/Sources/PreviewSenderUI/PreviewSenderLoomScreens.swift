@@ -66,7 +66,7 @@ public struct PreviewSenderChatHooks {
     public var makeMediaContentView: (EngineMedia, any AccountContextProtocol) -> (any PreviewSenderMediaContentViewHost)? = { _, _ in nil }
     public var mediaContentIdentifier: (EngineMedia) -> String = { _ in "" }
     public var makeMessageEffectsPanel: (any AccountContextProtocol, EnginePeer.Id, [AvailableMessageEffects.MessageEffect], ChatInterfaceMessageEffect?, TelegramPresentationTheme, String, @escaping () -> Void, @escaping (Int64, NSRect?) -> Void) -> PlatformWindow? = { _, _, _, _, _, _, _, _ in nil }
-    public var makeAgentGlow: (LoomView, CGRect, CGFloat) -> (any PreviewSenderAgentGlowHost)? = { _, _, _ in nil }
+    public var makeAgentGlow: (any LoomPageView, CGRect, CGFloat) -> (any PreviewSenderAgentGlowHost)? = { _, _, _ in nil }
 
     public init() {}
 

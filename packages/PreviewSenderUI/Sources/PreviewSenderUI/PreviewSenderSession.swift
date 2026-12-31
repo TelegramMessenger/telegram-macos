@@ -195,7 +195,7 @@ private final class PreviewSenderRowControl: LoomSlotControl {
             screen.view.nativesFollowPaintOrder = true
             screen.onEvent = { [weak session] event, args in
                 guard ["edit", "paint", "delete", "albumMove", "attachmentMenu", "showEditMenu"].contains(event) else { return }
-                _ = session?.loomView?.handle(event, args, directInput: true)
+                _ = session?.page?.handleTaking(event, args, directInput: true)
             }
             content = nil
             album = screen
@@ -250,8 +250,8 @@ final class PreviewSenderCaptionControl: LoomSlotControl {
             guard let self, case let .attachment(window as HandlerWindow) = change else { return }
             var parent = self.view.superview
             while let current = parent {
-                if let loom = current as? LoomView {
-                    self.session?.attachLoomView(loom)
+                if let page = current as? any LoomPageView {
+                    self.session?.attachPage(page)
                     break
                 }
                 parent = current.superview
@@ -451,7 +451,7 @@ private final class PreviewSenderSession {
     private var rowControls: [String: Weak<PreviewSenderRowControl>] = [:]
     private var effectOverlay: LoomEmbeddedScreen?
     private var effectSticker: EmojiFrameRegistration?
-    private(set) weak var loomView: LoomView?
+    private(set) weak var page: (any LoomPageView)?
     private weak var registeredWindow: HandlerWindow?
     private weak var hostModal: LoomScreenModal?
     private var helperAnchor: LoomPresentationHost?
@@ -555,8 +555,8 @@ private final class PreviewSenderSession {
             LoomPopovers.closeAll(in: InputDataUIHooks.mainWindow())
             analyticsMediaJourney?.previewShown()
         }
-        if let view = modal.screen.loomView {
-            attachLoomView(view)
+        if let view = modal.screen.platformView {
+            attachPage(view)
         }
         if !focusedOnce, AttachmentComposer.isFrontmost(modal), let window = modal.window {
             focusedOnce = true
@@ -564,9 +564,9 @@ private final class PreviewSenderSession {
         }
     }
 
-    func attachLoomView(_ view: LoomView) {
-        loomView = view
-        if let window = view.handlerWindow {
+    func attachPage(_ view: any LoomPageView) {
+        page = view
+        if let window = view.window as? HandlerWindow {
             installWindowHandlers(on: window)
         }
     }
@@ -635,14 +635,13 @@ private final class PreviewSenderSession {
     }
 
     func updateHelperLayout() {
-        if let view = loomView, let box = view.element(id: "composerBox") {
-            let anchor = ensureHelperAnchor(in: view)
-            anchor.frame = view.rect(of: box)
+        if let page, let box = page.pageRect(id: "composerBox") {
+            ensureHelperAnchor(in: page).frame = box
         }
         textInputSuggestionsView?.updateRect()
     }
 
-    private func ensureHelperAnchor(in view: LoomView) -> LoomPresentationHost {
+    private func ensureHelperAnchor(in view: any LoomPageView) -> LoomPresentationHost {
         if let helperAnchor, helperAnchor.superview === view {
             return helperAnchor
         }
@@ -890,10 +889,10 @@ private final class PreviewSenderSession {
         if scrollAfterTransition {
             scrollAfterTransition = false
             DispatchQueue.main.async { [weak self] in
-                guard let self, let view = self.loomView, let scroll = view.firstScroll() else { return }
+                guard let page = self?.page, let scroll = page.pageScroll else { return }
                 let maxOffset = max(0, scroll.contentSize.height - scroll.frame.height)
                 if maxOffset > 0 {
-                    view.scroll(scroll, toOffset: maxOffset, animated: true)
+                    page.scrollPage(to: maxOffset, animated: true)
                 }
             }
         }
@@ -1003,9 +1002,7 @@ private final class PreviewSenderSession {
         var requested = sendingState
         update(&requested)
         sendingState = reconciledCollage(requested, options: cachedSenderOptions(_urls))
-        if let view = loomView, let scroll = view.firstScroll() {
-            view.scroll(scroll, toOffset: 0, animated: true)
-        }
+        page?.scrollPage(to: 0, animated: true)
         pendingActions.invalidate()
         submitMediaRequest()
     }
@@ -1130,7 +1127,7 @@ private final class PreviewSenderSession {
         if applied { flushPendingRenderSend() }
         let isRefused = !applied && renderWait.dropSend()
         publishStateIfReady()
-        if isRefused { loomView?.shake(id: "sendButton") }
+        if isRefused { page?.shake(id: "sendButton", silent: false) }
     }
 
     private func flushPendingRenderSend() {
@@ -1425,7 +1422,7 @@ private final class PreviewSenderSession {
     }
 
     func showEmoji(anchorId: String, call: LoomCall) {
-        guard let emoji, let view = call.ownerScreen?.loomView ?? loomView, view.element(id: anchorId) != nil else { return }
+        guard let emoji, let view = call.ownerScreen?.platformView ?? page, view.pageRect(id: anchorId) != nil else { return }
         LoomPopovers.show(emoji, in: view, element: anchorId)
     }
 
@@ -1440,11 +1437,11 @@ private final class PreviewSenderSession {
     }
 
     func openSendMenu(event: String, anchorId: String, entries: [Value], showEffects: Bool, effectsTitle: String, call: LoomCall) {
-        guard let view = call.ownerScreen?.loomView ?? loomView, let anchorControl = view.popoverAnchor(id: anchorId) else { return }
+        guard let view = call.ownerScreen?.platformView ?? page, let anchorControl = view.popoverAnchor(id: anchorId) else { return }
         guard chat.peer != nil, chat.presentation.slowMode?.hasLocked != true, chat.presentation.state == .normal else { return }
 
         let triggerEvent: PlatformInputEvent?
-        if let menuEvent = view.menuInput {
+        if let menuEvent = view.menuEvent?.platformEvent {
             triggerEvent = menuEvent
         } else if let current = Platform.current.input.currentEvent, current.hostWindow === view.hostWindow, current.kind == .mouseDown || current.kind == .rightMouseDown {
             triggerEvent = current
@@ -1474,16 +1471,16 @@ private final class PreviewSenderSession {
         })
     }
 
-    private func mediaSendFlightRect() -> (LoomView, CGRect)? {
-        guard let view = loomView else { return nil }
+    private func mediaSendFlightRect() -> (any LoomPageView, CGRect)? {
+        guard let view = page else { return nil }
         var rect: CGRect?
         for (key, item) in rowItemsByKey where item is MediaPreviewRowItem {
             guard let surface = rowControls[key]?.value?.view, !surface.isHidden else { continue }
             let frame = view.convert(surface.bounds, from: surface)
             rect = rect.map { $0.union(frame) } ?? frame
         }
-        guard let rect, let viewport = view.element(id: "mediaScroll") else { return nil }
-        return (view, rect.intersection(view.rect(of: viewport)))
+        guard let rect, let viewport = view.pageRect(id: "mediaScroll") else { return nil }
+        return (view, rect.intersection(viewport))
     }
 
     private func shakeRow(at index: Int) {
@@ -1604,7 +1601,7 @@ private final class PreviewSenderSession {
         }
         let effect = draft.presentation.messageEffect, submissionAction = capturePendingSendAction(), submissionContext = analyticsContext
         let invoke: (Bool?) -> Void = { [weak self] alwaysPaidMessage in
-            guard let self, !self.pendingActions.isClosed, !self.sent, (self.hostModal?.window ?? self.loomView?.window) != nil, submissionAction() else { return }
+            guard let self, !self.pendingActions.isClosed, !self.sent, (self.hostModal?.window ?? self.page?.window) != nil, submissionAction() else { return }
             self.sentMedias = medias
             self.pendingActions.invalidate()
             if let alwaysPaidMessage { self.chat.update { $0.withUpdatedAlwaysPaidMessage(alwaysPaidMessage) } }
@@ -1710,11 +1707,8 @@ private final class PreviewSenderSession {
         let token = agentCaptionToken
         let disposable = MetaDisposable()
         var glow: (any PreviewSenderAgentGlowHost)?
-        if let view = loomView, let box = view.element(id: "composerBox") {
-            let rect = view.rect(of: box)
-            if rect.width > 0, rect.height > 0 {
-                glow = PreviewSenderChatHooks.shared.makeAgentGlow(view, rect, min(18, rect.height / 2))
-            }
+        if let page, let rect = page.pageRect(id: "composerBox"), rect.width > 0, rect.height > 0 {
+            glow = PreviewSenderChatHooks.shared.makeAgentGlow(page, rect, min(18, rect.height / 2))
         }
         agentCaption = (token, disposable, glow)
         disposable.set((signal |> take(1) |> deliverOnMainQueue).start(next: { [weak self] text in
@@ -1806,7 +1800,7 @@ private final class PreviewSenderSession {
         DispatchQueue.main.async { [weak self] in
             guard let self, !self.cleanedUp, let effect = self.messageEffect,
                   String(effect.effect.effectSticker.fileId.id) == id, let origin = effect.fromRect,
-                  let view = self.loomView, let provider = self.context as? LoomUIContextProviding,
+                  let view = self.page, let provider = self.context as? LoomUIContextProviding,
                   let content = self.context.window.contentHost else {
                 call.send(event, [.string(id)])
                 return
@@ -1821,7 +1815,7 @@ private final class PreviewSenderSession {
                     DispatchQueue.main.async { [weak player] in _ = player?.handle("artworkEnded") }
                 }
             }
-            guard let anchor = view.element(id: "effectBadge"),
+            guard let anchor = view.pageRect(id: "effectBadge"),
                   let overlay = LoomEmbeddedScreen(.bundled(id: "media.preview_effect", bundle: .module), environment: provider.loomUI, account: self.context, frame: content.bounds, state: ["stickerKey": .string(self.effectSticker?.key ?? "")], layers: layers) else {
                 call.send(event, [.string(id)])
                 return
@@ -1841,7 +1835,7 @@ private final class PreviewSenderSession {
             self.effectOverlay = overlay
             content.attachSlot(overlay.view, below: nil)
             let start = overlay.view.convert(CGPoint(x: origin.midX, y: origin.midY), from: nil)
-            let target = view.convert(view.rect(of: anchor), to: overlay.view)
+            let target = view.convert(anchor, to: overlay.view)
             if !overlay.handle("play", [.double(start.x), .double(start.y), .double(target.minX), .double(target.minY), .double(target.width), .double(target.height), .bool(animation != nil || file.premiumEffect != nil)]) {
                 self.removeEffectOverlay()
                 call.send(event, [.string(id)])
@@ -1907,7 +1901,7 @@ private final class PreviewSenderSession {
         guard InterfaceRules.checkSendingAbility(for: event) else { return false }
         if !textView.hasMarkedText, isReady {
             let via = event.modifiers.contains(.command) ? "cmdEnter" : "enter"
-            _ = loomView?.handle("enterPressed", [.string(via)])
+            _ = page?.handleTaking("enterPressed", [.string(via)])
         }
         return true
     }
@@ -2011,7 +2005,7 @@ private final class PreviewSenderSession {
     }
 
     private func updateTextInputSuggestions(_ files: [TelegramMediaFile], range: NSRange, animated: Bool) {
-        if !files.isEmpty, let view = loomView {
+        if !files.isEmpty, let view = page {
             let isNew = textInputSuggestionsView == nil
             let current = textInputSuggestionsView ?? InputSwapSuggestionsPanel(inputView: textView, anchorView: textView.scrollView, relativeView: view, context: context, presentation: resolvedTheme, highlightRect: { [weak self] range in
                 self?.textView.highlight(for: range) ?? .zero
@@ -2068,7 +2062,7 @@ private final class PreviewSenderSession {
     private func applySuggestions(_ result: ChatPresentationInputQueryResult?) {
         guard result != suggestionResult else { return }
         suggestionResult = result
-        guard let view = loomView else { return }
+        guard let view = page else { return }
         updateHelperLayout()
         suggestions.context(with: result, for: view, relativeView: ensureHelperAnchor(in: view), animated: true)
     }
@@ -2134,7 +2128,7 @@ private final class PreviewSenderSession {
     }
 
     func observeDraft(_ call: LoomCall, _ emit: @escaping (Value) -> Void) -> () -> Void {
-        if let view = call.ownerScreen?.loomView { attachLoomView(view) }
+        if let view = call.ownerScreen?.platformView { attachPage(view) }
         stateUpdate = emit
         publishStateIfReady()
         return { [weak self] in self?.stateUpdate = nil }
