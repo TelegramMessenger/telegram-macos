@@ -106,6 +106,26 @@ fn a_mirrored_transform_keeps_front_faces() {
 }
 
 #[test]
+fn a_door_in_a_flat_usd_wall_stays_open() {
+    let wall = ["0, 0", "2, 0", "2, 2", "3, 2", "3, 0", "5, 0", "5, 3", "2.5, 5", "0, 3"];
+    for start in 0..wall.len() {
+        for orientation in ["rightHanded", "leftHanded"] {
+            let mut points: Vec<String> =
+                (0..wall.len()).map(|step| format!("({}, 0)", wall[(start + step) % wall.len()])).collect();
+            if orientation == "leftHanded" {
+                points.reverse();
+            }
+            let payload = usda(&format!(
+                "def Mesh \"Wall\" {{\n point3f[] points = [{}]\n int[] faceVertexCounts = [9]\n int[] faceVertexIndices = [0, 1, 2, 3, 4, 5, 6, 7, 8]\n uniform token orientation = \"{orientation}\"\n}}\n",
+                points.join(", ")
+            ));
+            assert_eq!(payload.meshes[0].indices.len(), 21);
+            close(area(&payload.meshes[0]), 18.0, 1e-5);
+        }
+    }
+}
+
+#[test]
 fn polygons_and_strips_are_triangulated() {
     let points = "0 0 0\n1 0 0\n1 1 0\n0 1 0\n0.5 2 0\n";
     let header =

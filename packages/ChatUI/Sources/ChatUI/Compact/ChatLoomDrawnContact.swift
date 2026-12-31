@@ -1,6 +1,6 @@
 import PlatformServices
 import InlineText
-import LoomUI
+import LoomApp
 import ColorPalette
 import Foundation; import InputTextView
 import TelegramContext
@@ -16,7 +16,7 @@ enum ChatLoomDrawnContact {
 
     static func actionLayout(_ text: String, color: PlatformColor, maxWidth: CGFloat = .greatestFiniteMagnitude) -> TelegramTextLayout {
         actionLayouts.value("\(text)|\(color.argb)|\(System.backingScale)|\(maxWidth)") {
-            TelegramTextLayout(LoomCoreTextBackend.Label(text, font: .medium(.text), color: color.cgColor), width: maxWidth, lineLimit: 1, alignment: .center)
+            TelegramTextLayout(text, font: .medium(.text), color: color.cgColor, width: maxWidth, lineLimit: 1, alignment: .center)
         }
     }
 
