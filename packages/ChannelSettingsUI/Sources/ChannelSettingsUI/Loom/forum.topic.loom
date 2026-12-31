@@ -45,10 +45,11 @@ state submitted = nil
 state visible = true
 state unsaved = false from ui.unsaved(hasDraft())
 state iconAppearRun = 0
+state shownIcon = nil
+state pendingIcon = nil
 state previousIcon = nil
 state flight = nil
 state iconBox = [:]
-state iconFrame = nil
 state stillEmoji = false
 
 let iconDuration = 0.2
@@ -59,7 +60,9 @@ let letterColorNames = ["VoiceOver.Color.Blue", "VoiceOver.Color.Yellow", "Voice
 
 func canManage() = forumInfo?.channel?.canManageTopics == true
 func emojiFrames(key, still) = "frames:" + key + (still ? ":still" : ":loop") + ":tint"
-func outgoingIcon() = [...icon, "spec": iconSpec(), "frame": iconFrame]
+func iconInRow() = shownIcon != nil && shownIcon.kind != "emoji" && previousIcon == nil && flight == nil
+func iconLayers() = filter([pendingIcon, previousIcon, iconInRow() ? nil : shownIcon], item => item != nil)
+func iconMotion() = visible && !stillEmoji && !env.reduceMotion
 func flightPath(from, box) {
     let dx = from[0] - box.rootX - box.width / 2
     let dy = from[1] - box.rootY - box.height / 2
@@ -92,9 +95,13 @@ func pickerSpec() = icon.kind == "letter" ? "letter:" + str(icon.color) + ":" + 
 on syncPicker() {
     if !general {
         let spec = pickerSpec()
+        let run = iconAppearRun
+        let retained = shownIcon.frame ?? previousIcon.frame
         try {
-            let key = await ui.request(["syncPicker", spec])
-            if spec == pickerSpec() { iconFrame = key }
+            let key = await ui.request(retained == nil ? ["syncPicker", spec] : ["syncPicker", spec, retained])
+            if run == iconAppearRun && pendingIcon?.run == run && key != nil && key != "" {
+                pendingIcon = [...pendingIcon, "frame": key]
+            }
         } catch _ {}
     }
 }
@@ -107,8 +114,51 @@ on landed(file) {
     try { await ui.request(["landed", file, 160, 120]) } catch _ {}
 }
 
+func finishIconChange() {
+    if previousIcon.frame != nil { emit("releaseIcon", previousIcon.frame) }
+    flight = nil
+    previousIcon = nil
+}
+
+func showPendingIcon() {
+    previousIcon = iconMotion() ? shownIcon : nil
+    if previousIcon == nil && shownIcon.frame != nil { emit("releaseIcon", shownIcon.frame) }
+    shownIcon = pendingIcon
+    pendingIcon = nil
+    if iconMotion() && shownIcon.from != nil && iconBox.rootX != nil {
+        flight = flightPath(shownIcon.from, iconBox)
+    }
+    if previousIcon != nil || flight != nil {
+        let run = shownIcon.run
+        debounce("iconChange", iconDuration) {
+            if shownIcon.run == run {
+                if visible && flight != nil { emit("landed", shownIcon.effect) }
+                finishIconChange()
+            }
+        }
+    }
+}
+
+func queueIcon(from, effect) {
+    finishIconChange()
+    iconAppearRun += 1
+    if icon.kind == "emoji" && shownIcon?.fileId == icon.fileId {
+        pendingIcon = nil
+        return
+    }
+    pendingIcon = [...icon, "run": iconAppearRun, "from": from, "effect": effect]
+    if icon.kind != "emoji" { showPendingIcon() }
+}
+
+on iconLoaded(run) {
+    if pendingIcon?.run == run && pendingIcon.frame != nil { showPendingIcon() }
+}
+
 on willAppear() { visible = true }
-on willDisappear() { visible = false }
+on willDisappear() {
+    visible = false
+    finishIconChange()
+}
 
 on appear() {
     if titleKey == "" {
@@ -120,6 +170,7 @@ on appear() {
         if purpose != "create" { icon = originalIconRecord() }
         else { icon = [...icon, "color": letterColors[random(floor(app.now() * 1000), count(letterColors))]] }
     }
+    if shownIcon == nil && pendingIcon == nil { queueIcon(nil, nil) }
     syncBar()
     emit("syncPicker")
 }
@@ -128,13 +179,9 @@ on input(id, text) {
     if creating() { name = submitted.name; return }
     name = text
     if icon.kind == "letter" {
-        if substring(icon.title, 0, 1) != substring(text, 0, 1) {
-            previousIcon = outgoingIcon()
-            iconAppearRun += 1
-            flight = nil
-            debounce("iconChange", iconDuration) { previousIcon = nil }
-        }
+        let changed = substring(icon.title, 0, 1) != substring(text, 0, 1)
         icon = ["kind": "letter", "fileId": "", "color": icon.color, "title": text]
+        if changed { queueIcon(nil, nil) }
     }
     syncBar()
     emit("syncPicker")
@@ -147,24 +194,13 @@ on pick(p) {
     if pickLocked(p) && p.fileId != originalIcon {
         ui.toast(replace(l10n("CustomEmoji.PremiumAlert"), "]()", "](premium)"), nil, ["link": "premiumLink"])
     } else {
-        let before = outgoingIcon()
+        let before = iconSpec()
         if p.kind == "letter" {
             icon = ["kind": "letter", "fileId": "", "color": p.color, "title": p.title]
         } else {
             icon = ["kind": "emoji", "fileId": p.fileId, "color": 0, "title": ""]
         }
-        if before.spec != iconSpec() {
-            iconFrame = nil
-            previousIcon = before
-            iconAppearRun += 1
-            flight = p.from != nil && iconBox.rootX != nil ? ["path": flightPath(p.from, iconBox), "file": p.effectId] : nil
-            debounce("iconChange", iconDuration) {
-                if flight != nil { emit("landed", flight.file) }
-                if previousIcon.frame != nil { emit("releaseIcon", previousIcon.frame) }
-                flight = nil
-                previousIcon = nil
-            }
-        }
+        if before != iconSpec() { queueIcon(p.from, p.effectId) }
         syncBar()
         emit("syncPicker")
     }
@@ -230,11 +266,12 @@ on done() {
     }
 }
 
-component TopicArtwork(item, key, side) {
+component TopicArtwork(item, side) {
     ZStack {
-        if item.kind == "emoji" && key != nil && key != "" {
-            TintedMedia(name: emojiFrames(key, stillEmoji || env.reduceMotion), ink: "accent")
+        if item.kind == "emoji" && item.frame != nil {
+            TintedMedia(name: emojiFrames(item.frame, stillEmoji || env.reduceMotion), ink: "accent")
                 .frame(width: side, height: side)
+                .onChange { if newValue.event == "load" { emit("iconLoaded", item.run) } }
         } else if item.kind == "general" {
             Picture(name: "theme:Icon_Topic_General:chatBadgeMuted").frame(width: side, height: side)
         } else if item.kind == "letter" {
@@ -261,18 +298,9 @@ ZStack(alignment: .topLeading) {
                             .busy(creating())
                     }.padding(leading: 32).fillWidth()
                     ZStack {
-                        if previousIcon != nil {
-                            TopicArtwork(previousIcon, previousIcon.frame, 30)
-                                .opacity(0)
-                                .keyframes(opacity: [1, 0], duration: iconDuration, curve: "easeOut", restart: iconAppearRun)
-                                .accessibility(role: "none")
-                        }
-                        TopicArtwork(icon, iconFrame, 30)
-                            .geometry($iconBox).id("topicIcon")
-                            .opacity(flight == nil ? 1 : 0)
-                            .keyframes(opacity: previousIcon != nil && flight == nil ? [0, 1] : [],
-                                scale: previousIcon != nil && flight == nil ? motion.springSamples(0.1, 1, 13.416407864998739, 0.6559, 121, 0.8560375970676437) : [],
-                                duration: iconDuration, opacityCurve: "easeOut", restart: iconAppearRun)
+                        ZStack {
+                            if iconInRow() { TopicArtwork(shownIcon, 30) }
+                        }.frame(width: 30, height: 30).geometry($iconBox).id("topicIcon")
                     }.pressScale(1.03).pressOpacity(1).disabled(!choosesColor()).onTap { emit("nextColor") }
                         .accessibility(choosesColor() ? l10n("VoiceOver.Common.Color") : "", role: choosesColor() ? "button" : "none", value: colorName())
                         .id("nextColor").padding(leading: 12)
@@ -299,12 +327,27 @@ ZStack(alignment: .topLeading) {
             }.fillWidth().pixelCenter().fillHeight()
         }
     }
-    if flight != nil {
+    if iconBox.rootX != nil {
         ZStack(alignment: .topLeading) {
-            TopicArtwork(icon, iconFrame, flightSize)
-                .keyframes(x: flight.path.x, y: flight.path.y, scale: [1, 2, 1], duration: iconDuration, curve: "linear", restart: iconAppearRun)
-                .margin(leading: iconBox.rootX + (iconBox.width - flightSize) / 2, top: iconBox.rootY + (iconBox.height - flightSize) / 2)
-                .accessibility(role: "none").hitThrough().id("flyingIcon")
+            for item in iconLayers() key item.run {
+                let outgoing = item.run == previousIcon?.run
+                let active = item.run == shownIcon?.run
+                let flying = active && flight != nil
+                let spring = active && previousIcon != nil && !flying
+                let waitingAtPicker = item.run == pendingIcon?.run && item.from != nil && iconMotion()
+                TopicArtwork(item, 30)
+                    .opacity(outgoing ? 0 : 1)
+                    .offset(x: waitingAtPicker ? item.from[0] - iconBox.rootX - 15 : 0,
+                        y: waitingAtPicker ? item.from[1] - iconBox.rootY - 15 : 0)
+                    .scale(waitingAtPicker ? flightSize / 30 : 1)
+                    .keyframes(opacity: outgoing ? (flight != nil ? [1, 1, 0] : [1, 0]) : spring ? [0, 1] : [],
+                        x: flying ? flight.x : [], y: flying ? flight.y : [],
+                        scale: flying ? [flightSize / 30, flightSize / 15, 1]
+                            : spring ? motion.springSamples(0.1, 1, 13.416407864998739, 0.6559, 121, 0.8560375970676437) : [],
+                        duration: iconDuration, curve: "linear", opacityCurve: "easeOut", restart: shownIcon?.run)
+                    .margin(leading: iconBox.rootX, top: iconBox.rootY)
+                    .accessibility(role: "none").hitThrough().id("topicArtwork-\(item.run)")
+            }
         }.fillWidth().fillHeight().layoutDirection(.leftToRight).aboveNatives().hitThrough()
     }
 }.fillWidth().fillHeight()

@@ -63,7 +63,7 @@ final class ForumTopicSession: LoomBoundLibrary, LoomPageBackend {
                let width = args[1].asDouble, let height = args[2].asDouble {
                 self?.play(fileId, size: CGSize(width: width, height: height))
             } else if command == "syncPicker", let spec = args.first?.asString {
-                call.reply(self?.syncPicker(spec) ?? .null)
+                call.reply(self?.syncPicker(spec, retaining: args.dropFirst().first?.asString) ?? .null)
                 return
             } else if command == "releaseIcon", let key = args.first?.asString, key == self?.outgoingFrame?.key {
                 self?.outgoingFrame = nil
@@ -109,11 +109,15 @@ final class ForumTopicSession: LoomBoundLibrary, LoomPageBackend {
         return true
     }
 
-    private func syncPicker(_ raw: String) -> Value {
+    private func syncPicker(_ raw: String, retaining: String?) -> Value {
         guard let picker, let spec = ForumTopicIconSpec(Substring(raw)) else { return .null }
         if spec != lastSpec {
             lastSpec = spec
-            if let iconFrame { outgoingFrame = iconFrame }
+            if let retaining, iconFrame?.key == retaining {
+                outgoingFrame = iconFrame
+            } else if outgoingFrame?.key != retaining {
+                outgoingFrame = nil
+            }
             switch spec {
             case let .letter(color, title):
                 picker.showTopic(title, color: color)
@@ -121,8 +125,6 @@ final class ForumTopicSession: LoomBoundLibrary, LoomPageBackend {
             case let .emoji(fileId):
                 picker.select([fileId])
                 iconFrame = EmojiFrames.register(fileId: fileId, file: pickedFile.flatMap { $0.fileId.id == fileId ? $0 : nil }, context: context)
-            case .general:
-                iconFrame = nil
             }
         }
         return iconFrame.map { .string($0.key) } ?? .null
@@ -139,12 +141,9 @@ final class ForumTopicSession: LoomBoundLibrary, LoomPageBackend {
 private enum ForumTopicIconSpec: Equatable {
     case emoji(Int64)
     case letter(Int32, String)
-    case general
 
     init?(_ text: Substring) {
-        if text == "general" {
-            self = .general
-        } else if text.hasPrefix("emoji:"), let fileId = Int64(text.dropFirst(6)) {
+        if text.hasPrefix("emoji:"), let fileId = Int64(text.dropFirst(6)) {
             self = .emoji(fileId)
         } else if text.hasPrefix("letter:") {
             let parts = text.dropFirst(7).split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)

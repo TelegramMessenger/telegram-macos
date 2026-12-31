@@ -97,12 +97,20 @@ test "appear after a pick keeps the picked icon" {
 test "the picker flies a sticker to the measured icon and only lands the current selection" {
     set(iconBox: ["rootX": 25, "rootY": 65, "width": 30, "height": 30])
     handle("pick", args: [["kind": "emoji", "fileId": "88", "from": [130, 260], "effectId": "88"]])
-    expect(state("flight").path.x[0] == 90 && state("flight").path.y[0] == 180)
-    expect(state("flight").path.x[9] == 0 && state("flight").path.y[9] == 0)
-    expect(element("flyingIcon").exists)
+    expect(state("flight") == nil)
+    set(pendingIcon: [...pendingIcon, "frame": "topic88"])
+    handle("iconLoaded", args: [1])
+    expect(state("flight").x[0] == 90 && state("flight").y[0] == 180)
+    expect(state("flight").x[9] == 0 && state("flight").y[9] == 0)
+    expect(element("topicArtwork-1").exists)
     handle("pick", args: [["kind": "emoji", "fileId": "89", "from": [40, 280], "effectId": "89"]])
+    set(pendingIcon: [...pendingIcon, "frame": "topic89"])
+    handle("iconLoaded", args: [1])
+    expect(state("flight") == nil && shownIcon.fileId == "88")
+    handle("iconLoaded", args: [2])
     advance(201)
-    expect(!element("flyingIcon").exists && state("previousIcon") == nil)
+    expect(state("flight") == nil && state("previousIcon") == nil && element("topicArtwork-2").exists)
+    expectCall("ui.request", args: [["landed", "88", 160, 120]], count: 0)
     expectCall("ui.request", args: [["landed", "89", 160, 120]], count: 1)
 }
 
@@ -110,12 +118,16 @@ test "right to left the picked sticker flies to the measured icon as well" {
     scenario("rtl")
     set(iconBox: ["rootX": 320, "rootY": 65, "width": 30, "height": 30])
     handle("pick", args: [["kind": "emoji", "fileId": "88", "from": [60, 260], "effectId": "88"]])
-    expect(element("flyingIcon").frame.x == 322 && element("flyingIcon").frame.y == 67)
+    set(pendingIcon: [...pendingIcon, "frame": "topic88"])
+    handle("iconLoaded", args: [1])
+    expect(element("topicArtwork-1").frame.x == 320 && element("topicArtwork-1").frame.y == 65)
+    expect(state("flight").x[9] == 0 && state("flight").y[9] == 0)
 }
 
 test "ordinary editing and refused choices never play a sticker effect" {
+    set(shownIcon: [...icon, "run": 0])
     handle("input", args: ["name", "Berlin"])
-    expect(state("previousIcon").spec == "letter:0:A")
+    expect(state("previousIcon").kind == "letter" && state("previousIcon").title == "A" && state("previousIcon").color == 0)
     advance(201)
     handle("pick", args: [["kind": "emoji", "fileId": "88", "premium": true, "from": [120, 120], "effectId": "88"]])
     expect(state("flight") == nil && iconSpec() == "letter:0:Berlin")
@@ -394,14 +406,51 @@ test "forum emoji loop with a conditional tint or hold the first frame" {
 }
 
 test "changing the topic emoji releases its old frame source after the flight" {
-    set(icon: ["kind": "emoji", "fileId": "87"], iconFrame: "topic87",
+    set(icon: ["kind": "emoji", "fileId": "87"], shownIcon: ["kind": "emoji", "fileId": "87", "frame": "topic87", "run": 0],
         iconBox: ["rootX": 25, "rootY": 65, "width": 30, "height": 30])
     handle("pick", args: [["kind": "emoji", "fileId": "88", "from": [130, 260], "effectId": "88"]])
+    advance(450)
+    expect(shownIcon.frame == "topic87" && element("topicArtwork-0").exists && state("flight") == nil)
+    expectCall("ui.request", args: [["syncPicker", "emoji:88", "topic87"]], count: 1)
+    expectCall("ui.request", args: [["releaseIcon", "topic87"]], count: 0)
+    set(pendingIcon: [...pendingIcon, "frame": "topic88"])
+    handle("iconLoaded", args: [1])
     expect(state("previousIcon").frame == "topic87")
-    expect(iconFrame != "topic87")
-    expect(element("topicIcon").frame.width == 30 && element("flyingIcon").frame.width == 26)
+    expect(shownIcon.frame == "topic88" && element("topicArtwork-1").frame.width == 30)
     expectCall("ui.request", args: [["releaseIcon", "topic87"]], count: 0)
     advance(201)
-    expect(state("previousIcon") == nil)
+    expect(state("previousIcon") == nil && element("topicArtwork-1").exists && !element("topicArtwork-0").exists)
     expectCall("ui.request", args: [["releaseIcon", "topic87"]], count: 1)
+}
+
+test "a letter selection replaces an emoji that is still loading" {
+    set(shownIcon: [...icon, "run": 0])
+    handle("pick", args: [["kind": "emoji", "fileId": "88", "from": [130, 260], "effectId": "88"]])
+    set(pendingIcon: [...pendingIcon, "frame": "topic88"])
+    handle("pick", args: [["kind": "letter", "fileId": "", "color": 3, "title": "Design"]])
+    handle("iconLoaded", args: [1])
+    expect(shownIcon.kind == "letter" && shownIcon.color == 3 && pendingIcon == nil)
+    expect(state("flight") == nil)
+}
+
+test "a first frame replaces the icon without a flight in lite mode" {
+    set(stillEmoji: true, shownIcon: [...icon, "run": 0], iconBox: ["rootX": 25, "rootY": 65, "width": 30, "height": 30])
+    handle("pick", args: [["kind": "emoji", "fileId": "88", "from": [130, 260], "effectId": "88"]])
+    set(pendingIcon: [...pendingIcon, "frame": "topic88"])
+    handle("iconLoaded", args: [1])
+    expect(shownIcon.frame == "topic88" && state("flight") == nil && state("previousIcon") == nil)
+    advance(201)
+    expectCall("ui.request", args: [["landed", "88", 160, 120]], count: 0)
+}
+
+test "closing the topic during the flight suppresses the landing effect" {
+    set(shownIcon: [...icon, "run": 0], iconBox: ["rootX": 25, "rootY": 65, "width": 30, "height": 30])
+    handle("pick", args: [["kind": "emoji", "fileId": "88", "from": [130, 260], "effectId": "88"]])
+    set(pendingIcon: [...pendingIcon, "frame": "topic88"])
+    handle("iconLoaded", args: [1])
+    expect(state("flight") != nil)
+    handle("willDisappear")
+    advance(201)
+    expect(state("flight") == nil && state("previousIcon") == nil)
+    expectCall("ui.request", args: [["landed", "88", 160, 120]], count: 0)
 }
