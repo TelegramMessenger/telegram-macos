@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 
 public enum TelegramReadRecords {
     private static let peerShape = LoomShape.builder(["avatars", "id", "kind", "title", "username"])

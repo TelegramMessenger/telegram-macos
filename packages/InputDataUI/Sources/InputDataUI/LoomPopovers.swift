@@ -124,7 +124,7 @@ public final class LoomPopoverHandle {
               !source.view.isHiddenOrHasHiddenAncestor, source.view.exposedBounds.intersects(source.rect), isShown || isStatic || (!hover && hoverOptions == nil) || overAnchor else { return close(animated: false) }
         var size = controller.frame.size
         if let screen = controller as? LoomScreenController, let slot = screen.popoverHeightSlot {
-            guard let height = screen.loomView?.value(of: slot)?.asDouble, height.isFinite, height > 0 else { return close(animated: false) }
+            guard let height = screen.slotValue(slot)?.asDouble, height.isFinite, height > 0 else { return close(animated: false) }
             if !isShown { maximumHeight = size.height }
             size.height = min(maximumHeight, CGFloat(height))
         }

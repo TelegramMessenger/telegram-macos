@@ -721,7 +721,7 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
     }
 
     func showWhatsGram(fromRow: Bool, call: LoomCall) {
-        let source: LoomModalSource = fromRow ? (call.origin as? LoomView).map { .element("whats_gram", in: $0) } ?? .automatic : .automatic
+        let source: LoomModalSource = fromRow ? (call.origin as? any LoomPageView).map { .element("whats_gram", in: $0) } ?? .automatic : .automatic
         LoomScreens.present("wallet.info", context: context, state: ["mode": "wallet"], source: source, window: window)
     }
 }

@@ -1339,6 +1339,7 @@ final class AccountMediaTests: XCTestCase {
     }
 
     private func installPlugin(_ id: String = "test.clock") throws {
+        try needs("LoomCompileService")
         let helpers = useHelpers()
         helpers.handle(IsolatedHelper.loomCompile.name) { request, answer in
             switch LoomCompileService.answer(request) {
@@ -1354,7 +1355,7 @@ final class AccountMediaTests: XCTestCase {
         }
         StartStore.install()
         LoomPluginArchive.installAssetService()
-        let manifest = #"{"format":1,"id":"\#(id)","name":"Clock","version":"1.0.0","author":"Tests","minimumEngineVersion":"1.0.0","documents":{"main":"documents/main.loom"},"permissions":[{"id":"messages.read","required":true,"reason":"Counts them"}],"extensions":[{"id":"settings","point":"settings","document":"main","title":"Clock"},{"id":"panel","point":"floatingPanel","document":"main","title":"Clock"}]}"#
+        let manifest = #"{"format":1,"id":"\#(id)","name":"Clock","version":"1.0.0","author":"Tests","minimumEngineVersion":"1.0.0","documents":{"main":"documents/main.loom"},"permissions":[{"id":"messages.read","required":true,"reason":"Counts them"}],"extensions":[{"id":"settings","point":"settings","document":"main","title":"Clock"},{"id":"tab","point":"tab","document":"main","title":"Clock"},{"id":"panel","point":"floatingPanel","document":"main","title":"Clock"}]}"#
         let files = ["plugin.json": Data(manifest.utf8), "documents/main.loom": Data("import telegram\nstate messages = [] from telegram.chats.lastMessages(\"\(TelegramLoomPlugins.pluginPeer(Self.friend).id)\", 5)\nText(\"Clock\")".utf8)]
         let folder = Self.folder.appendingPathComponent("clock"), root = URL(fileURLWithPath: Self.account.basePath).appendingPathComponent("loom-plugins"), itemCache = TelegramEngine(account: Self.account).itemCache
         try Self.files.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -1537,8 +1538,14 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertNil(account.runtime.registry.record("test.clock"))
     }
 
+    func testAPluginTabStandsInTheMainWindowAndOpens() throws {
+        try installPlugin("test.tab")
+        let context = pluginContext().context, main = MainWindow(context, window: try XCTUnwrap(context.window as? PortableWindow), first: nil), account = try plugins(context)
+        defer { main.close(); try? account.runtime.registry.remove("test.tab") }
+        XCTAssertTrue(Self.wait { account.runtime.contributions(LoomPluginContext.tab).first.map { account.interface.selectTab?($0) == true } == true })
+    }
+
     func testTheHeaderOfAPluginPanelCarriesItsWindow() throws {
-        try needs("LoomCompileService")
         try installPlugin("test.panel")
         let presenter = ShownWindows(), former = LoomPresentedWindow.presenter, runtime = try plugins(pluginContext().context).runtime
         LoomPresentedWindow.presenter = presenter
@@ -1558,7 +1565,6 @@ final class AccountMediaTests: XCTestCase {
     }
 
     func testAnInstalledPluginReadsAChatAndNothingOfItWhenItIsHidden() throws {
-        try needs("LoomCompileService")
         try installPlugin()
         let runtime = try plugins(pluginContext().context).runtime, chats = HiddenChatsContext.context(for: Self.account), space = HiddenSpace()
         XCTAssertTrue(Self.wait { !runtime.contributions(LoomPluginPoint.settings).isEmpty }, "\(runtime.registry.records.map(\.notice)) \(runtime.available)")

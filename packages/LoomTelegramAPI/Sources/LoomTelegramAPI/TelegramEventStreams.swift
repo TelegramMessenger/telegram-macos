@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 
 public enum TelegramEventKind: String, CaseIterable, Equatable, Hashable {
     case newMessage

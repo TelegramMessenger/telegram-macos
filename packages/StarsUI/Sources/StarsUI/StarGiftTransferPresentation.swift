@@ -1,5 +1,4 @@
-import LoomUI
-import PlatformServices
+import Foundation; import PlatformServices
 import InputDataUI
 import AppAnalytics
 import SwiftSignalKit
@@ -21,7 +20,7 @@ func startStarGiftTransfer(_ transfer: Signal<Never, TransferStarGiftError>, ana
         case .transferred:
             let presentation = analytics?.beginPresentation()
             LoomAppUI.success(for: window(), seconds: 1.5)
-            delay(1.5) { presentation?.end() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { presentation?.end() }
         case let .failed(error):
             presentStarGiftTransferFailure(error, window: window())
         }

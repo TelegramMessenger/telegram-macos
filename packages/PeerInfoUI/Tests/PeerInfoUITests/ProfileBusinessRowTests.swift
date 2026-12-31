@@ -1,4 +1,5 @@
 import Foundation
+import LoomCore
 import PlatformServices
 import TelegramCore
 import XCTest
@@ -77,5 +78,35 @@ final class ProfileBusinessRowTests: PeerInfoInstalledTestCase {
         _ = bot.makeSize(wide.width, oldWidth: 0)
         try checkProfileButton(bot, id: "launch:r0", press: "launch")
         XCTAssertTrue(launched && bot.isProfileLaunchButtonOnly && bot.blockWidth == 674)
+        XCTAssertEqual(about.menu(in: nil).map(\.title), ["Copy"])
+        XCTAssertTrue(bot.menu(in: nil).isEmpty && action.menu(in: nil).isEmpty)
+    }
+
+    func testCaptionsHandTheirTextToTheDocumentAndTakeItsHeight() throws {
+        let size = CGSize(width: 390, height: 50), text = "🤡 See example.com\nlet x"
+        func range(_ part: String) -> Range<Int> { let found = (text as NSString).range(of: part); return found.location ..< NSMaxRange(found) }
+        let entities = [MessageTextEntity(range: 0 ..< 2, type: .CustomEmoji(stickerPack: nil, fileId: 77)), MessageTextEntity(range: range("example.com"), type: .Url),
+                        MessageTextEntity(range: range("let x"), type: .Pre(language: "swift"))]
+        let value = PeerInfoRowText(entities, text, EntryTestContext(), fontSize: 13, openInfo: { _, _, _, _ in })
+        let rows = [PeerInfoSectionTextItem.make(size, stableId: "title", text: "Checks", viewType: .textTopItem),
+                    PeerInfoSectionTextItem.make(size, stableId: "caption", text: .text(value), viewType: .textBottomItem)]
+        let card = PeerInfoLoomRowsItem(size, stableId: "card", context: EntryTestContext(), rows: rows)
+        let records = fields(card.record())["rows"]?.asList?.map(fields) ?? []
+        XCTAssertEqual(records.map { $0["kind"] }, ["header", "footer"])
+        XCTAssertEqual(records.map { [$0["top"], $0["bottom"]] }, [[.double(0), .double(5)], [.double(9), .double(2)]])
+        let spans = try XCTUnwrap(records.last?["spans"]?.asList).map(fields)
+        XCTAssertEqual(spans.compactMap { $0["emoji"] }, ["77"])
+        XCTAssertNotNil(card.linkValue(try XCTUnwrap(spans.compactMap { $0["link"]?.asString }.first)))
+        XCTAssertEqual(spans.compactMap { $0["pre"].flatMap { fields($0)["language"] } }, ["swift"])
+        XCTAssertTrue(card.containsInfoText && card.height == 0)
+        let frames = ["r0": CGRect(x: 0, y: 0, width: 350, height: 19), "r1": CGRect(x: 0, y: 19, width: 350, height: 61)]
+        XCTAssertTrue(card.readDocumentHeights { frames[$0] })
+        XCTAssertEqual(rows.map(\.height), [19, 61])
+        XCTAssertEqual(card.height, 80)
+    }
+
+    private func fields(_ value: Value) -> LoomRecord {
+        guard case let .record(fields) = value else { return [:] }
+        return fields
     }
 }

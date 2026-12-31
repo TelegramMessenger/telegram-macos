@@ -16,7 +16,7 @@ public enum StarsLoomScreens {
 
 public final class GiftModelBuilder: LoomBoundLibrary {
     private let context: any AccountContextProtocol, gift: StarGift, images: UniqueGiftLoomImages
-    private let fetches = MetaDisposable(), models = LoomStickerFiles()
+    private let fetches = MetaDisposable()
 
     public init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context, let gift: StarGift = arguments.native("gift") else { return nil }
@@ -34,11 +34,6 @@ public final class GiftModelBuilder: LoomBoundLibrary {
         }
         screen.state.merge(["giftId": .int(Int(gift.giftId)), "options": .record(options)]) { $1 }
         screen.images = images
-        screen.layers = { [account = context.account, models] element in
-            let name = element.style.image
-            guard name.hasPrefix("giftHeroSticker:"), let id = Int64(name.dropFirst("giftHeroSticker:".count)) else { return nil }
-            return GiftStickerHost(account: account, reportsLoaded: true) { models.file(id: id) }
-        }
     }
 
     public func attach(_ screen: LoomScreenController) {
@@ -50,7 +45,6 @@ public final class GiftModelBuilder: LoomBoundLibrary {
                 for attribute in attributes {
                     guard let file = attribute.file else { continue }
                     files.register(file)
-                    if case .model = attribute { models.register(file) }
                     if case .pattern = attribute { images.registerPattern(.file(file)) }
                     jobs.add(freeMediaFileInteractiveFetched(context: context, fileReference: .standalone(media: file)).startStandalone())
                 }

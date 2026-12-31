@@ -47,7 +47,7 @@ public final class AccountPrivacySession: LoomBoundLibrary, LoomPageBackend {
         case "twoStep": openSettingsTwoStep(twoStepCurrent, context: context, navigation: { [weak screen] in screen?.navigationController })
         case "passkeys":
             if #available(macOS 12.0, *) {
-                let source = screen?.loomView.map { LoomModalSource.element("passkeys", in: $0) } ?? .automatic
+                let source = screen?.platformView.map { LoomModalSource.element("passkeys", in: $0) } ?? .automatic
                 LoomScreens.present("settings.privacy.passkeys", context: context, native: ["passkeys": passkeysCurrent], source: source, onClose: { [weak self] in self?.reloadPasskeys() })
             }
         case "hiddenChats": _ = LoomScreens.open("hiddenchats.phrase", context: context, state: ["spaceActions": .bool(HiddenChatsContext.context(for: context.account).isPrivate)])

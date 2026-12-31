@@ -57,6 +57,8 @@ public struct EmojiFrameRegistration {
     public func source(_ playback: EmojiFramePlayback, still: Bool = false) -> String {
         source(mode: playback.mode(still: still || kind == .stillImage))
     }
+    public var themedKey: String { theme.contentFilter.marking(key) }
+    public func themedSource(_ playback: EmojiFramePlayback) -> String { "frames:\(themedKey):\(playback.mode(still: kind == .stillImage))" }
     public func cancel() { registration.cancel() }
 }
 

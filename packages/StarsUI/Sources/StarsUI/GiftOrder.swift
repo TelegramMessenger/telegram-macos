@@ -9,6 +9,7 @@ import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
 import TelegramTheme
+import TelegramUtils
 
 public final class GiftOrder: LoomBoundLibrary, LoomPageBackend {
     let context: any AccountContextProtocol
@@ -20,6 +21,7 @@ public final class GiftOrder: LoomBoundLibrary, LoomPageBackend {
     let profile: ProfileGiftsContext
     var auction: GiftAuctionContext?
     let premiumOrder: PremiumGiftOrder?
+    private let frame: EmojiFrameRegistration?
     var gift: StarGift.Gift? { option.nativeStarGift }
     var starsOption: CachedPremiumGiftOption? {
         option.starProduct.map { CachedPremiumGiftOption(months: $0.months, currency: $0.giftOption.currency, amount: $0.giftOption.amount, botUrl: nil, storeProductId: $0.giftOption.storeProductId) }
@@ -32,6 +34,7 @@ public final class GiftOrder: LoomBoundLibrary, LoomPageBackend {
         (self.context, self.option, self.peer, disallowedGifts) = (context, option, peer, arguments.native("restrictions") ?? [])
         profile = arguments.native("profile") ?? ProfileGiftsContext(account: context.account, peerId: peer.id)
         myPeer = context.myPeer.map(EnginePeer.init) ?? peer
+        frame = EmojiFrames.register(file: option.nativeStarGift?.file, context: context)
         premiumOrder = option.payment.map { PremiumGiftOrder(context: context, recipient: peer.id, product: $0) }
         if let gift = option.nativeStarGift, gift.isAuction { auction = GiftAuctionContext(account: context.account, gift: .generic(gift)) }
     }
@@ -41,7 +44,6 @@ public final class GiftOrder: LoomBoundLibrary, LoomPageBackend {
         avatars.update([myPeer._asPeer()])
         screen.state["recipientIsAccount"] = .bool(peer.id == context.peerId)
         screen.stickers = gift.map { [$0.file] } ?? []
-        screen.layers = GiftStickerHost.layers(context) { [weak self] in $0 == "preview" ? self?.gift?.file : nil }
         screen.images = avatars
     }
 
@@ -74,6 +76,7 @@ public final class GiftOrder: LoomBoundLibrary, LoomPageBackend {
 
         if option.nativeStarGift != nil {
             fields["preview"] = .bool(option.preview)
+            fields["model"] = .optionalString(frame?.themedKey)
             fields["disallowsUnique"] = .bool(disallowedGifts.contains(.unique))
             fields["ribbonGlass"] = .bool(Platform.current.glass.enabled)
             fields["decimalSeparator"] = .string(SystemLanguage.formats.decimalSeparator ?? ".")

@@ -45,7 +45,7 @@ extension DocumentEditor {
 
     public func cut() {
         copySelectionToPasteboard()
-        guard selFrom < selTo else { return }
+        guard selFrom < selTo, !boxes.contains(where: { $0 is CaptionedMediaBlock && selFrom <= $0.nodeStart && selTo > $0.nodeStart }) else { return }
         replace(globalRange: (selFrom, selTo), withText: "")
     }
 
