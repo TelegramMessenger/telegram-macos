@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+use telegram_draft_format::refresh::{Span, refresh};
 use telegram_draft_format::{Command, Formatted, Kind, Mark, format};
 
 fn text(hex: &str) -> String {
@@ -58,5 +59,29 @@ fn style_ranges_end_at_the_utf16_length_of_the_draft() {
         let result = format(&text, &[], -1..isize::MAX, Command::Toggle(Kind::Bold));
         assert_eq!(result.marks, [Mark { kind: Kind::Bold, start: 0, end: len, payload: 0 }]);
         assert_eq!(result.text, text);
+    }
+}
+
+#[test]
+fn a_quote_taken_off_a_part_of_a_line_goes_and_the_rest_stays_quoted() {
+    let len = |s: &str| s.encode_utf16().count();
+    for (text, selection, want, selected, quotes) in [
+        ("hello world", 6..11, "hello \nworld", 7..12, vec![(0, 6)]),
+        ("hello world", 0..5, "hello\n world", 0..5, vec![(6, 12)]),
+        ("one two three", 4..7, "one \ntwo\n three", 5..8, vec![(0, 4), (9, 15)]),
+        ("one\ntwo three\nfour", 4..7, "one\ntwo\n three\nfour", 4..7, vec![(0, 3), (8, 19)]),
+        ("one\ntwo\nthree", 4..7, "one\ntwo\nthree", 4..7, vec![(0, 3), (8, 13)]),
+        ("hello world", 0..11, "hello world", 0..11, vec![]),
+    ] {
+        let marks = [Mark { kind: Kind::Quote, start: 0, end: len(text) as isize, payload: 1 }];
+        let got = format(text, &marks, selection, Command::Toggle(Kind::Quote));
+        assert_eq!((got.text.as_str(), got.selection), (want, selected));
+        assert!(got.marks.iter().all(|m| m.kind == Kind::Quote && m.payload == 1));
+        let spans: Vec<_> = (got.marks.iter().enumerate())
+            .map(|(identity, m)| Span { range: m.start as usize..m.end as usize, identity })
+            .collect();
+        let units: Vec<u16> = got.text.encode_utf16().collect();
+        let shown = refresh(&units, &spans, &[], &[]).unwrap().quotes;
+        assert_eq!(shown.into_iter().map(|s| (s.range.start, s.range.end)).collect::<Vec<_>>(), quotes, "{want}");
     }
 }

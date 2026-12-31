@@ -95,6 +95,22 @@ fn switches_from_stretch_to_unity_then_half_gain() {
 }
 
 #[test]
+fn going_back_to_unity_makes_no_jump_in_the_wave() {
+    for channels in [1, 2] {
+        for speed in [0.5, 1.2, 1.5, 2.0] {
+            for buffers in 1..=8 {
+                let mut player = Player::new(48_000, channels);
+                let last = (0..buffers).map(|_| player.play(960, speed, 1.0, 16_000.0)).last().unwrap()[959];
+                let mut heard = vec![last];
+                heard.extend((0..2).flat_map(|_| player.play(960, 1.0, 1.0, 16_000.0)));
+                let jump = heard.windows(2).map(|pair| pair[0].abs_diff(pair[1])).max().unwrap();
+                assert!(jump < 1_000, "speed={speed}, buffers={buffers}, jump={jump}");
+            }
+        }
+    }
+}
+
+#[test]
 fn mono_at_48_khz_keeps_pitch_and_reset_drops_old_sound() {
     let mut player = Player::new(48_000, 1);
     let heard: Vec<_> = (0..30).flat_map(|_| player.play(960, 1.5, 1.0, 18_000.0)).collect();

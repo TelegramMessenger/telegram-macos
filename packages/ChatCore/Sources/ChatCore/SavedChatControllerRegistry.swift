@@ -2,18 +2,18 @@ import Foundation
 import TelegramCore
 import TelegramContext
 import InputDataUI
-import LoomCore
 
 public final class SavedChatControllerRegistry {
     public static let shared = SavedChatControllerRegistry()
-    private var controllers = LoomWeakSet<LoomScreenController>()
+    private struct Box { weak var value: LoomScreenController? }
+    private var controllers: [Box] = []
 
     public func add(_ controller: LoomScreenController) {
-        controllers.insert(controller)
+        controllers = controllers.filter { $0.value != nil && $0.value !== controller } + [Box(value: controller)]
     }
 
     public func remove(accountId: AccountRecordId, peerId: EnginePeer.Id, threadId: Int64) {
-        let matches = controllers.live.filter { controller in
+        let matches = controllers.compactMap(\.value).filter { controller in
             guard let controller = controller.pageSession as? ChatInterfaceController else { return false }
             let interaction = controller.chatInteraction
             return interaction.interactionContext.account.id == accountId

@@ -1,3 +1,4 @@
+import Foundation
 import InstantPageRendering
 import AppAnalytics
 import PlatformServices
@@ -9,8 +10,7 @@ import TelegramTheme
 import TelegramUtils
 import TelegramLinks
 import TelegramMedia
-import LocalAnimations
-import LoomCore; import LoomUI
+import LoomApp
 import ChatHistoryModel
 import RichTextEditorCore
 import ChatModeTypes
