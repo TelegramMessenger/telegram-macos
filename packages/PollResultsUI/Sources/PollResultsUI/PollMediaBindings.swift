@@ -337,18 +337,9 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
         guard let view = screen?.loomView else { return "" }
         for optionId in optionIds {
             guard let row = view.element(id: "inputRow.\(optionId)") else { return "" }
-            let frame = view.rect(of: row)
-            var visibleFrame = frame.intersection(view.visibleRect)
-            var ancestor = row.layoutParent
-            while let parent = ancestor {
-                if parent.kind.isScroll {
-                    visibleFrame = visibleFrame.intersection(view.rect(of: parent))
-                }
-                ancestor = parent.layoutParent
-            }
+            let frame = view.rect(of: row), visibleFrame = frame.intersection(view.visibleRect)
             guard !visibleFrame.isEmpty else { return "" }
-            guard visibleFrame.height == frame.height else { continue }
-            return optionId
+            if visibleFrame.height == frame.height { return optionId }
         }
         return ""
     }
