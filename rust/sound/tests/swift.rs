@@ -478,6 +478,55 @@ fn every_answer_equals_the_one_of_swift() {
 }
 
 #[test]
+fn trimming_at_a_peak_boundary_removes_the_last_loud_peak() {
+    let mut levels = Levels::default();
+    let mut sound = vec![0; 480_000];
+    sound[98_399] = 9000;
+    levels.add(&sound, |_| {});
+    levels.trim(2.05 / 10.0, 1.0);
+    assert_eq!(waveform(levels.peaks(), 100), None);
+    assert_eq!(waveform(levels.peaks(), 400), None);
+    assert_eq!(levels.peaks().len(), 3816);
+}
+
+#[test]
+fn trimming_to_a_peak_boundary_keeps_the_last_loud_peak() {
+    let mut levels = Levels::default();
+    let mut sound = vec![0; 480_000];
+    sound[98_399] = 9000;
+    levels.add(&sound, |_| {});
+    levels.trim(0.0, 2.05 / 10.0);
+    assert_eq!(levels.peaks().len(), 984);
+    assert_eq!(levels.peaks().last(), Some(&9000));
+}
+
+#[test]
+fn dragging_the_end_back_keeps_the_peak_up_to_the_cut() {
+    let mut levels = Levels::default();
+    let mut sound = vec![0; 480_000];
+    sound[57_599] = 9000;
+    levels.add(&sound, |_| {});
+    let duration = 10.0;
+    let end = duration + (-528.0 / 600.0) * duration;
+    let mut earlier = levels.clone();
+    earlier.trim(0.0, (end - 1.0 / 48_000.0) / duration);
+    assert_eq!(earlier.peaks().len(), 575);
+    assert_eq!(earlier.peaks().last(), Some(&0));
+    levels.trim(0.0, end / duration);
+    assert_eq!(levels.peaks().len(), 576);
+    assert_eq!(levels.peaks().last(), Some(&9000));
+}
+
+#[test]
+fn trimming_inside_a_peak_still_rounds_down() {
+    let mut levels = Levels::default();
+    levels.add(&[100; 100], |_| {});
+    levels.add(&[200; 100], |_| {});
+    levels.trim(99.0 / 200.0, 199.0 / 200.0);
+    assert_eq!(levels.peaks(), [100]);
+}
+
+#[test]
 fn display_waveform_buckets_and_peak() {
     let source: Vec<_> = (0..37).map(|i| ((i * 977) % 9000) as i16).collect();
     let ten = waveform(&source, 10).unwrap();
