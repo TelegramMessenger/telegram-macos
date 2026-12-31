@@ -5,8 +5,7 @@ import TelegramCore
 import TelegramTheme
 import InputDataUI
 import InputTextView
-import LoomCore
-import LoomUI
+import LoomApp
 import InlineText
 
 extension PeerInfoLoomRowsItem {
