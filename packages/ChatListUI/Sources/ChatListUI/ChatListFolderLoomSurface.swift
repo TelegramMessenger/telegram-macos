@@ -87,7 +87,7 @@ final class ChatListFolderLoomSurface {
     func hide() {
         guard reveal == nil, isCurrent, let view else { return }
         if let backing { return backing.hide() }
-        let layers = (view as? LoomView)?.attachmentLayers(id: id) ?? [view.attachmentLayer(id: id)].compactMap { $0 }, key = "loom.elementBacking." + UUID().uuidString
+        let layers = view.attachmentLayers(id: id), key = "loom.elementBacking." + UUID().uuidString
         LoomLayerConceal.hide(layers, key: key)
         reveal = { LoomLayerConceal.show(layers, key: key) }
     }
