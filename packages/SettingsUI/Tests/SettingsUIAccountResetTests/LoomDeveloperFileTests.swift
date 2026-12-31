@@ -1,7 +1,7 @@
 import AccountTestSupport
 import InputDataUI
 import LoomCompiler
-import LoomCore
+import LoomApp
 import LoomTelegram
 import LoomTools
 import LoomUI
