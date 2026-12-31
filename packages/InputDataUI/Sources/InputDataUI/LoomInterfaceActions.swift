@@ -147,7 +147,7 @@ public enum LoomInterfaceActions {
             for name in (options["stickers"]?.asList ?? []).prefix(100) {
                 if let file = screen.stickerFiles.file(name.text) { modal.screen.stickerFiles.register(file) }
             }
-            let origin = call.origin as? LoomView
+            let origin = call.origin as? any LoomPageView
             let source = options["source"]?.asString.flatMap { id in origin.map { LoomModalSource.element(id, in: $0) } } ?? .automatic
             LoomScreens.present(modal, for: window, style: options["style"]?.asString.flatMap(LoomModalStyle.init(name:)) ?? .sheet, source: source)
         }
@@ -204,7 +204,7 @@ public enum LoomInterfaceActions {
         }
         libraries.implementAction("app.presentModal") { args, call in
             guard let (screen, id, state) = call.page(args) else { return }
-            let source: LoomModalSource = args.count > 2 && !args[2].text.isEmpty ? (call.origin as? LoomView).map { .element(args[2].text, in: $0) } ?? .automatic : .automatic
+            let source: LoomModalSource = text(args, 2).flatMap { id in (call.origin as? any LoomPageView).map { .element(id, in: $0) } } ?? .automatic
             var result = Value.null
             let closed: (() -> Void)? = args.count > 3 ? { call.send(args[3].text, [result]) } : nil, onResult: ((Value) -> Void)? = closed == nil ? nil : { result = $0 }
             guard !host.opens(id, state) else { closed?(); return }
