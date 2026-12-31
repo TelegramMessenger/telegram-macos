@@ -1,14 +1,19 @@
 test "only eligible statuses carry the frame key and selection leaves topic frames shared" {
-    expect(status(["peerStatus": ["emoji": true, "source": "frames:fs_5:still:rate=30:tint"]]) == "frames:fs_5:still:rate=30:tint")
-    expect(status(["peerStatus": ["emoji": true, "source": "frames:fs_5:still:rate=30:tint", "fake": true]]) == "")
-    expect(status(["peerStatus": ["emoji": true, "source": "frames:fs_5:still:rate=30:tint", "scam": true]]) == "")
+    expect(statusBadge(["emojiStatusId": "5"], false, false).source == "frames:status.5:once:count=2:end=first:tint")
+    expect(statusBadge(["emojiStatusId": "5", "liteEmoji": true], false, false).source == "frames:status.5:still:tint")
+    expect(statusBadge(["emojiStatusId": "5", "isFake": true], false, false).source == "")
+    expect(statusBadge(["emojiStatusId": "5", "isScam": true], false, false).source == "")
     expect(topicSource(["topicIcon": "frames:fs_5:still:rate=30:tint"], true) == "frames:fs_5:still:rate=30:tint" && topicSource(["topicIcon": "frames:fs_5:still:rate=30:tint"], false) == "frames:fs_5:still:rate=30:tint")
     expect(topicSource(["topicIcon": ":0:12:0:a:b"], true) == "chatlist-topic:1:0:12:0:a:b")
 }
 
 test "a chat shows the mark of its account" {
-    expect(mark(["peerStatus": ["scam": true, "premium": true]]) == "icon.peerScam" && mark(["peerStatus": ["fake": true, "emoji": true]]) == "icon.peerFake")
-    expect(mark(["peerStatus": ["premium": true]]) == "icon.peerPremium" && mark(["peerStatus": ["verified": true, "emoji": true]]) == "" && mark([:]) == "")
+    expect(statusBadge(["isScam": true, "isFake": true, "isPremium": true], false, false).icon == "icon.peerScam")
+    expect(statusBadge(["isFake": true, "emojiStatusId": "5"], false, false).icon == "icon.peerFake")
+    expect(statusBadge(["isPremium": true], false, false).icon == "icon.statusPremium")
+    expect(statusBadge(["isVerified": true, "emojiStatusId": "5"], true, false).icon == "icon.peerVerifiedActive")
+    expect(statusBadge(["emojiStatusId": "5", "emojiStatusGiftColor": 1122867], true, true).gift == "listSelectionText")
+    expect(statusBadge(nil, false, false) == nil)
 }
 
 test "group sender keeps LTR spans unchanged and marks RTL spans before the avatar" {

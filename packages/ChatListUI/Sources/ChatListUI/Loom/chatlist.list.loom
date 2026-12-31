@@ -224,15 +224,14 @@ on dropHover(id, on) {
     if on { dropping = id } else if dropping == id { dropping = "" }
 }
 
-func monoForumInset(chat, status, mark) = (chat.muted ? 2 : 4) - (status != "" || mark != "" ? 1 : 0)
+func monoForumInset(chat, badge) = (chat.muted ? 2 : 4) - (badge.width > 0 ? 1 : 0)
 
-func titleGap(chat, status, mark, state) = max(0, 3 + rowFields.titleReserve(chat, status, mark, state) + (chat.monoforum ? 6 - monoForumInset(chat, status, mark) : 0))
+func titleGap(chat, badge, state) = max(0, 3 + rowFields.titleReserve(chat, badge, state) + (chat.monoforum ? 6 - monoForumInset(chat, badge) : 0))
 
 component ChatTitleLine(chat, active, date, dense = false) {
-    let status = rowFields.status(chat)
-    let mark = rowFields.mark(chat)
+    let badge = rowFields.statusBadge(chat.peerStatus, active, reduceMotion || env.reduceMotion)
     let state = rowFields.delivery(chat)
-    let gap = titleGap(chat, status, mark, state)
+    let gap = titleGap(chat, badge, state)
     HStack(spacing: 0, alignment: .center) {
         if chat.secret { marks.SecretIcon(active: active).margin(trailing: 2) }
         marks.TypeGlyph(kind: chat.peerKind ?? "", active: active)
@@ -244,9 +243,9 @@ component ChatTitleLine(chat, active, date, dense = false) {
             ChatListText(text: chat.title == nil ? rowFields.selfTitle(chat.myNotes) : chat.title, role: chat.monoforum ? "titleMonoforum" : "title", active: active, smooth: chat.monoforum && smoothText, ink: chat.titleColor)
                 .lineLimit(1).alignSelf(chat.monoforum ? .top : .center)
         }
-        if status != "" || mark != "" {
-            if status != "" { TintedMedia(name: status, ink: active ? "listSelectionText" : "accent").frame(width: chat.peerStatus.width, height: 16).margin(leading: 3) }
-            else { Icon(name: active ? mark + "Active" : mark).margin(leading: 3).offset(x: mark == "icon.peerVerified" ? -1 : 0) }
+        if badge.width > 0 {
+            PeerNameBadge(badge: badge, id: "chat-status-" + chat.id, rate: 30).margin(leading: 3)
+                .offset(x: (badge.icon == "icon.peerVerified" || badge.icon == "icon.peerVerifiedActive") && badge.source == "" ? -1 : 0)
         }
         if chat.muted {
             if dense { ChatMutedGlyph(active: active).margin(leading: 4) }
@@ -257,7 +256,7 @@ component ChatTitleLine(chat, active, date, dense = false) {
             ZStack(alignment: .topLeading) {
                 MonoforumTag(text: holder.text, active: active, width: holder.width, height: holder.height, smooth: smoothText)
                     .id("mono-forum-" + chat.id).accessibility(role: "none").margin(top: 2)
-            }.frame(width: holder.width, height: 17).margin(leading: monoForumInset(chat, status, mark))
+            }.frame(width: holder.width, height: 17).margin(leading: monoForumInset(chat, badge))
         }
         Spacer()
         Spacer().frame(width: gap)

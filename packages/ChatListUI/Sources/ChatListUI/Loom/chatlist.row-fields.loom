@@ -111,23 +111,16 @@ func sender(chat, tokens, rtl) = !senderShown(chat, tokens) ? []
 
 func iconWidth(name) = (imageSize(name) ?? [0, 0])[0]
 
-func emojiStatus(peer) = peer.emoji == true && peer.scam != true && peer.fake != true
-
-func status(chat) = chat.peerStatus != nil && emojiStatus(chat.peerStatus) ? chat.peerStatus.source ?? "" : ""
+func statusBadge(peer, selected, reduced) = peer == nil || (peer.topic == true && peer.hasEmojiStatus && !peer.isScam && !peer.isFake) ? nil
+    : nameMark.nameBadge(peer, false, false, true, selected, reduced || peer.liteEmoji == true)
 
 func topicSource(chat, active) = startsWith(chat.topicIcon, ":") ? "chatlist-topic:" + (active ? "1" : "0") + chat.topicIcon : chat.topicIcon
-
-func mark(chat) {
-    let peer = chat.peerStatus
-    return peer == nil || emojiStatus(peer) ? "" : nameMark.badge(peer)
-}
 
 func delivery(chat) = chat.closed ? "" : chat.dateContext != nil && chat.dateContext.hasDraft == true ? ""
     : chat.failed == true ? "icon.chatListFailed" : chat.sending == true ? "icon.chatListSending"
     : chat.outgoingRead == nil ? "" : chat.outgoingRead ? "icon.chatListRead" : "icon.chatListSent"
 
-func statusReserve(chat, status, mark) = (chat.statusReserve ?? 0) - (status != "" ? chat.peerStatus.width + 3
-    : mark == "" ? 0 : mark == "icon.peerPremium" ? 19 : iconWidth(mark) + 3)
+func statusReserve(chat, badge) = (chat.statusReserve ?? 0) - (badge.width > 0 ? badge.width + 3 : 0)
 
 func deliveryReserve(chat, state) {
     return (chat.closedTopic == true ? 10 : 0)
@@ -142,8 +135,8 @@ func draftDateReserve(chat) {
     return context == nil || context.hasDraft != true || context.sponsored == true || context.psaType != nil ? 0 : text.measure(chat.date, 12)[0]
 }
 
-func titleReserve(chat, status, mark, state) = chat.peerless == true ? (chat.short == true ? 20 : 0)
-    : (chat.short == true ? 20 : 0) + statusReserve(chat, status, mark) + deliveryReserve(chat, state)
+func titleReserve(chat, badge, state) = chat.peerless == true ? (chat.short == true ? 20 : 0)
+    : (chat.short == true ? 20 : 0) + statusReserve(chat, badge) + deliveryReserve(chat, state)
         + (chat.dateContext == nil ? 0 : draftDateReserve(chat)) + (chat.secret ? 8 - iconWidth("icon.chatListSecret") : 0)
 
 func timerFits(label, size) = text.size(label, ["size": size, "weight": "bold"])[0] <= 11
