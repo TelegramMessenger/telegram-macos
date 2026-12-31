@@ -241,6 +241,29 @@ fn single_byte_text_tracks_fonts_fallbacks_and_groups() {
 }
 
 #[test]
+fn only_a_narrow_font_of_one_width_makes_code() {
+    for (font, is_code) in [
+        (r"\fbidi \fmodern\fcharset128\fprq1{\*\panose 02020609040205080304}MS Mincho{\*\falt \'82\'6c}", false),
+        (r"\fbidi \fmodern\fcharset134\fprq1{\*\panose 02010600030101010101}DengXian", false),
+        (r"\fbidi \fmodern\fcharset129\fprq2{\*\panose 020b0600000101010101}\'b1\'bc\'b8\'b2", false),
+        (r"\fmodern\fcharset136\fprq1 MingLiU", false),
+        (r"\froman\fcharset128\fprq1 MS Mincho", false),
+        (r"\fprq1\fmodern\fcharset129 BatangChe", false),
+        (r"\fmodern\fcharset0\fprq2 Gulim Western", false),
+        (r"\fmodern\fcharset0\fprq1 Letter Gothic", true),
+        (r"\fnil\fcharset204\fprq1 PT Mono", true),
+        (r"\fmodern Any", true),
+        (r"\fmodern\fcharset128\fprq1 Consolas", true),
+        (r"\fnil\fcharset0\fprq2 Courier New", true),
+    ] {
+        let data = document(&format!(r"{{\fonttbl{{\f0\fswiss Arial;}}{{\f1{font};}}}}\f1 text"));
+        for sanitized in [false, true] {
+            assert_eq!(rtf::read(&data, sanitized, |_| false).unwrap().runs[0].monospaced, is_code, "{font}");
+        }
+    }
+}
+
+#[test]
 fn single_byte_text_keeps_the_outer_group_and_unicode_skip_count() {
     let body = r"\ansicpg1251 \'c0\uc0\u1041?\uc1\u1042??\uc2\u1043?\'77\ansicpg932 \'93\'fa\'96\'7b";
     for sanitized in [false, true] {
