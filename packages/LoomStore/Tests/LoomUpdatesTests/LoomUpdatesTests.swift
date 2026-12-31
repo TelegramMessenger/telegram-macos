@@ -3,8 +3,8 @@ import Foundation
 #if os(Windows)
 import WinSDK
 #endif
+import LoomApp
 import LoomCompiler
-import LoomCore
 @testable import LoomUpdates
 import XCTest
 
