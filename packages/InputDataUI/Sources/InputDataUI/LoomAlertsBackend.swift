@@ -181,7 +181,7 @@ public enum LoomToastCall {
         let event = nonEmpty(opts["event"]), tap = nonEmpty(opts["tap"]), link = nonEmpty(opts["link"]), button = nonEmpty(opts["button"])
         let arguments = opts["value"].map { [$0] } ?? []
         let answer: ((Value) -> Void)? = {
-            guard opts["answer"]?.isTruthy == true, let owner = (call.origin as? LoomView).flatMap(LoomScreenController.owner(of:)) else { return nil }
+            guard opts["answer"]?.isTruthy == true, let owner = call.ownerScreen else { return nil }
             weak var screen = owner; var answered = false
             return { v in guard !answered else { return }; answered = true; guard let screen, screen.view.window != nil else { return }; screen.finish(v) }
         }()

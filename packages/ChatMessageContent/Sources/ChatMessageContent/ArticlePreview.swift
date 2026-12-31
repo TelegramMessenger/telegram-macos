@@ -152,11 +152,9 @@ public final class ArticlePreview {
             self.view.dispatch("wheelProbe", [.double(local.x), .double(local.y)])
             return self.isTrue("wheelTaken")
         }
-        view.onWindowChange = { [weak self] change in
-            if case let .attachment(window) = change {
-                self?.set("thinkingAttached", .bool(window != nil))
-            }
-            self?.publishScale(self?.view.hostWindow)
+        screen.platformView.onWindowChange = { [weak self] change in
+            if case let .attachment(window) = change { self?.set("thinkingAttached", .bool(window != nil)) }
+            self?.publishScale(self?.screen.platformView.hostWindow)
         }
         screen.onEvent = { [weak self] in self?.perform($0, $1) }
         highlightObserver = NotificationCenter.default.addObserver(forName: instantPageCodeHighlightDidUpdate, object: nil, queue: .main) { [weak self] in

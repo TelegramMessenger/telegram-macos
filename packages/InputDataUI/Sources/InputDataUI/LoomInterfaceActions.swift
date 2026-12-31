@@ -115,20 +115,20 @@ public enum LoomInterfaceActions {
         libraries.implementAsync("ui.ask") { args, call in
             guard let window = host.window(call), let spec = args.first else { call.reply(LoomAsk.answer(button: "cancel", checked: false)); return }
             call.waiveTimeout()
-            let origin = call.origin as? LoomView
-            let screen = origin.flatMap(LoomScreenController.owner(of:))
-            let host = LoomAskHost(owner: screen ?? origin, images: screen?.images, layers: screen?.layers, account: screen?.account,
-                                   trust: screen?.trust ?? origin?.trust ?? .untrusted, send: { call.send($0, $1) })
+            let screen = call.ownerScreen
+            let host = LoomAskHost(owner: screen ?? call.origin, images: screen?.images, layers: screen?.layers, account: screen?.account,
+                                   trust: screen?.trust ?? call.trust, send: call.send)
             LoomAsk.present(for: window, spec: spec, appName: appName, images: screen?.images, host: host) { call.reply($0) }
         }
-        viewAction("ui.askUpdate", count: 1) { view, args, _ in
-            LoomAsk.update(owner: LoomScreenController.owner(of: view) ?? view, spec: args[0])
+        libraries.implementAction("ui.askUpdate") { args, call in
+            if let spec = args.first, let owner = call.ownerScreen ?? call.origin { LoomAsk.update(owner: owner, spec: spec) }
         }
-        viewAction("ui.tooltip", count: 2) { view, args, call in
+        libraries.implementAction("ui.tooltip") { args, call in
+            guard args.count >= 2, let view = call.origin as? any LoomPageView else { return }
             let id = args[0].text, options = args.count > 2 ? args[2] : .null
             func show(_ anchor: LoomPresentationHost) { LoomTooltipCall.show(at: .init(view: anchor, rect: anchor.bounds), text: args[1].text, options: options, call: call) }
             if let anchor = view.popoverAnchor(id: id) { show(anchor) }
-            else if let asked = LoomAsk.anchor(id, owner: LoomScreenController.owner(of: view) ?? view) {
+            else if let asked = LoomAsk.anchor(id, owner: call.ownerScreen ?? view) {
                 LoomTooltipCall.show(at: .init(view: asked.view, rect: asked.rect), text: args[1].text, options: options, call: call)
             } else { DispatchQueue.main.async { [weak view] in if let anchor = view?.popoverAnchor(id: id) { show(anchor) } } }
         }
@@ -172,7 +172,7 @@ public enum LoomInterfaceActions {
             guard let screen = call.ownerScreen else { return }
             if let publish = screen.onPublish { publish(args.first ?? .null) } else { screen.onResult?(args.first ?? .null) }
         }
-        libraries.implementAction("ui.done") { args, call in (call.origin as? PlatformHost).flatMap(LoomScreenController.owner(of:))?.finish(args.first ?? .null) }
+        libraries.implementAction("ui.done") { args, call in call.ownerScreen?.finish(args.first ?? .null) }
         libraries.implementAction("ui.push") { args, call in
             guard let (screen, id, state) = call.page(args), !host.opens(id, state) else { return }
             screen.pushPage(id, state: state, event: args.count > 2 ? args[2].text : "")

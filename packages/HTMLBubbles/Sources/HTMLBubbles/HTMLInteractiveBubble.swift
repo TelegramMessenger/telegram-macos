@@ -54,9 +54,8 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
             copy: { [weak self] in self?.copySelection() },
             clear: { [weak self] in self?.state?.clearTwidgetSelection() }
         )
-        view.onWindowChange = { [weak self] change in
-            guard case .attachment = change else { return }
-            self?.observeWindow(self?.view.hostWindow)
+        screen.platformView.onWindowChange = { [weak self] change in
+            if case .attachment = change { self?.observeWindow(self?.screen.platformView.hostWindow) }
         }
         view.onHostUnhide = { [weak self] in self?.reclaimRenderer() }
         view.onHostLayout = { [weak self] in

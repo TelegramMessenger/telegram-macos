@@ -1,7 +1,7 @@
 import FeatureNavigation
 import Foundation
 import ImageDecodeXPC
-import PlatformServices
+import InputDataUI
 import LottiePlayer
 import TelegramUtils
 import TelegramMediaResources
@@ -65,7 +65,7 @@ final class AuthSignupPhotos {
     }
 
     func pick(event: String, call: LoomCall) {
-        guard let window = (call.origin as? PlatformHost)?.hostWindow else { return }
+        guard let window = call.hostWindow else { return }
         let previewScale = min(2, max(1, window.backingScaleFactor))
         FeatureFilePanelsHooks.filePanel(with: FeatureFilePanelsHooks.photoExts, allowMultiple: false, canChooseDirectories: false, for: window, completion: { [weak self] paths in
             guard let self, let path = paths?.first else { return }

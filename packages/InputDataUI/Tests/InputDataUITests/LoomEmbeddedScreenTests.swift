@@ -1,13 +1,9 @@
 import XCTest
 import Localization
-import LoomCompiler
-import LoomCore
-import LoomTelegram
+import LoomCompiler; import LoomTelegram
 @_spi(LoomDiagnostics) import LoomUI
 import SwiftSignalKit
-import TelegramTheme
-import ColorPalette
-import ThemeSettings
+import TelegramTheme; import ColorPalette; import ThemeSettings
 @testable import InputDataUI
 
 func assertOwnLibraryOnly(_ document: Document, allowed: [String], file: StaticString = #filePath, line: UInt = #line) {
@@ -25,9 +21,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
     private lazy var plainSource = LoomScreenSource.binary(Document(nodes: [textNode]).encoded())
     override func setUp() { UITestBootstrap.install() }
     override func tearDown() { try? FileManager.default.removeItem(at: root) }
-    private func makeEnvironment(overrides: URL? = nil) -> LoomUIEnvironment {
-        LoomUIEnvironment(overrides: overrides, overrideTrust: .untrusted) { LoomUIContext(theme: .light, localize: { $0 }) }
-    }
+    private func makeEnvironment(overrides: URL? = nil) -> LoomUIEnvironment { LoomUIEnvironment(overrides: overrides, overrideTrust: .untrusted) { LoomUIContext(theme: .light, localize: { $0 }) } }
     private func bundled(_ document: Document) throws -> LoomScreenSource {
         .bundled(id: id, bundle: try LoomTestFixtures.bundle(at: root.appendingPathComponent("Embedded.bundle"), id: id, binary: document.encoded(), source: bundledSource))
     }
@@ -485,7 +479,6 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         _ = try embed(.binary(document.encoded()), environment: environment)
         XCTAssertEqual(prefetched, [["icon.embedded"]])
     }
-
     private final class AppearanceFeed {
         let initial = appAppearance
         lazy var promise = ValuePromise<Appearance>(initial, ignoreRepeated: false)
@@ -503,11 +496,18 @@ final class LoomEmbeddedScreenTests: XCTestCase {
     }
     #if os(macOS)
     func testPageMountAndAppearance() throws {
-        let source = try bundled(LoomCompiler.compile("state count = 0\nstate input = 0\non appear() { count = count + 1 }\non report() { emit(\"seen\", count, input) }\nText(\"Page\")"))
+        let source = try bundled(LoomCompiler.compile("state count = 0\nstate input = 0\non appear() { count = count + 1 }\non report() { emit(\"seen\", count, input) }\nText(\"Page\").id(\"label\")"))
         let screen = try XCTUnwrap(LoomEmbeddedScreen(source, environment: makeEnvironment(), account: nil, frame: frame, mountsPlatformView: true))
         let controller = try LoomScreenController(source, environment: makeEnvironment())
         XCTAssertTrue(controller.view === controller.platformView?.superview)
+        XCTAssertTrue(LoomCall(origin: controller.platformView, send: { _, _ in }).ownerScreen === controller)
         if #available(macOS 14, *), ProcessInfo.processInfo.environment["LOOM_MAC_PAGE"] == id { XCTAssertNil(controller.loomView ?? screen.application.view) }
+        let window = UITestBootstrap.window(frame.width, frame.height); defer { window.close() }
+        var attached = false
+        screen.platformView.onWindowChange = { if case let .attachment(host) = $0 { attached = host === window } }
+        window.contentView?.addSubview(screen.platformView)
+        XCTAssertTrue(attached)
+        XCTAssertTrue(try XCTUnwrap(screen.platformView.popoverAnchor(id: "label")).superview === screen.platformView)
         var seen: [[Value]] = []
         screen.onEvent = { if $0 == "seen" { seen.append($1) } }
         controller.onEvent = screen.onEvent
