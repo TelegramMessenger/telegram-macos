@@ -1360,18 +1360,9 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         guard let presentationOverride, presentationOverride !== appAppearance.presentation else { return base }
         return LoomEmbeddedScreen.overrideContext(presentationOverride, language: appAppearance.language) ?? base
     }
-    private static let directSettings: Set<String> = ["settings.general", "settings.notifications", "settings.data_storage", "settings.sessions", "settings.privacy", "settings.language", "settings.archive", "settings.blocked",
-        "settings.autonight", "settings.network_usage", "settings.notificationsound", "settings.reactionnotifications", "settings.shortcuts", "settings.litemode", "settings.skins", "settings.auto_download",
-        "settings.autoremove", "settings.notificationcategory", "settings.transcription", "settings.developer", "settings.lockdown", "settings.appupdate", "settings.twostep", "settings.about", "settings.folders.icon",
-        "settings.aitools", "settings.aitools.pair", "settings.archive.guide", "settings.languagepreview", "settings.lockdown.intro", "settings.logout", "settings.personalchannel", "settings.phone.intro",
-        "settings.privacy.passkeys", "settings.transcription.info", "settings.privacy.payment", "settings.appearance", "settings.folders", "settings.selectcolor", "settings.username", "settings.newtheme", "settings.privacy.messages.price", "settings.accent_color", "settings.developer.facts"]
     private func viewContext(_ base: LoomUIContext) -> LoomUIContext {
         let store = document.functions.contains { $0.hasPrefix("store.") } ? LoomScreenController.storeLibraries?(self) : nil
-        var context = source.viewContext(overridden(base), document: document, origin: origin, libraries: libraries, store: store, resolver: environment.resolver)
-        #if os(macOS) && !LOOM_PORTABLE
-        if context.platform.directPage == nil, let screenId, Self.directSettings.contains(screenId) { context.platform.directPage = screenId }
-        #endif
-        return context
+        return source.viewContext(overridden(base), document: document, origin: origin, libraries: libraries, store: store, resolver: environment.resolver)
     }
     @discardableResult public func handle(_ name: String, _ arguments: [Value] = [], directInput: Bool = false) -> Bool { loomView?.handle(name, arguments, directInput: directInput) ?? application?.handle(name, arguments) ?? false }
     open override func applyAppearance(_ theme: AnyObject) {
