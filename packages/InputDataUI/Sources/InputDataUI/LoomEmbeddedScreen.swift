@@ -68,9 +68,9 @@ public final class LoomEmbeddedScreen {
         if let slot = resolved.document.meta["heightState"]?.asString { initialState[slot] = .int(Int(frame.height)) }
 
         let accountContext = account as? LoomUIContextProviding
-        let hosted = LoomApplicationPage(id: source.id, document: resolved.document, context: source.viewContext(base, document: resolved.document, origin: resolved.origin, libraries: libraries, resolver: resolver), initialState: initialState, frame: frame, images: images ?? accountContext?.loomImages, media: LoomScreens.media(media, fallback: accountContext?.loomMedia), layers: layers, trust: source.trust(for: resolved.origin, resolver: resolver), hostTextRegistry: hostTextRegistry)
+        let hosted = LoomApplicationPage(id: source.id, document: resolved.document, context: source.viewContext(base, document: resolved.document, origin: resolved.origin, libraries: libraries, resolver: resolver), initialState: initialState, frame: frame, images: images ?? accountContext?.loomImages, media: LoomScreens.media(media, fallback: accountContext?.loomMedia), layers: layers, trust: source.trust(for: resolved.origin, resolver: resolver), hostTextRegistry: hostTextRegistry, mountsPlatformView: mountsPlatformView)
         let view = hosted.view
-        guard hosted.platformView != nil, view != nil || (mountsPlatformView && hosted.page != nil) else { return nil }
+        guard hosted.platformView != nil, view != nil || hosted.page != nil else { return nil }
         (application, legacyView, self.account) = (hosted, view, account)
         Self.live.add(self)
         if let view {

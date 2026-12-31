@@ -1,6 +1,29 @@
 import Foundation
-import Dispatch
 import PlatformServices
+import TelegramCore
+
+enum QrStudioBackdrop: Equatable {
+    case color(QrStudioPalette)
+    case emoji([TelegramMediaFile], palette: QrStudioPalette)
+    case gift(QrStudioGift)
+
+    var key: String {
+        switch self {
+        case let .color(palette): return "color-\(palette.name)"
+        case let .emoji(_, palette): return "emoji-\(palette.name)"
+        case let .gift(gift): return "gift-\(gift.id)"
+        }
+    }
+
+    var signature: String {
+        if case let .emoji(files, palette) = self {
+            return "emoji-\(palette.name)-" + files.map { "\($0.fileId.id)" }.joined(separator: ",")
+        }
+        return self.key
+    }
+
+    static func ==(lhs: QrStudioBackdrop, rhs: QrStudioBackdrop) -> Bool { lhs.signature == rhs.signature }
+}
 
 let qrStudioRevealDiscImage = qrStudioInkImage("qr.reveal-disc", state: [:], size: CGSize(width: 128, height: 128))
 
@@ -58,7 +81,7 @@ final class QrStudioBackgroundStage {
             self.revealCompleted(id: id)
             return
         }
-        let reveal = QrStudioAppearanceReveal(center: revealCenter, size: size, startTime: Double(DispatchTime.now().uptimeNanoseconds) / 1_000_000_000)
+        let reveal = QrStudioAppearanceReveal(center: revealCenter, size: size, startTime: QrStudioClock.uptime)
         content.beginReveal(at: QrStudioClock.now)
         self.runReveal(on: content, id: id, reveal: reveal, using: compositor)
     }

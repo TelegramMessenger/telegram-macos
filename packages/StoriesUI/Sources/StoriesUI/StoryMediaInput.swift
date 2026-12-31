@@ -1,5 +1,5 @@
 import FeatureNavigation
-import LoomCore
+import LoomApp
 import LoomTelegram
 import TelegramCore
 

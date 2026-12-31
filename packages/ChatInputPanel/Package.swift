@@ -14,7 +14,6 @@ let deps: [(String, String)] = [
     ("DocumentXPC", "../DocumentXPC"),
     ("FeatureNavigation", "../FeatureNavigation"),
     ("HTMLBubbles", "../HTMLBubbles"),
-    ("InlineStickerLayer", "../InlineStickerLayer"),
     ("InputDataUI", "../InputDataUI"),
     ("InputTextView", "../InputTextView"),
     ("InstantPageRendering", "../InstantPageRendering"),

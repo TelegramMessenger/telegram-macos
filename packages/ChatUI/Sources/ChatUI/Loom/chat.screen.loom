@@ -3439,7 +3439,7 @@ component ChatInputDocumentPart(p) {
         }
         if p.kind == "accessory" {
             let resting = composerAccessoryState(p.st, accessoryFold)
-            ChatInputAccessoryPart(key: p.key, st: composerBar(stripMetrics) ? [...resting, "acc": [...resting.acc, "bar": true, "width": p.w, "height": p.h]] : resting)
+            ChatInputAccessoryPart(key: p.key, st: composerBar(stripMetrics) ? [...resting, "acc": [...resting.acc, "bar": true, "width": p.w, "height": p.h]] : resting, reduced: reducedMotion)
         }
         if p.kind == "fieldbuttons" {
             ChatInputFieldButtonsPart(key: p.key, st: ["s": fieldButtons])

@@ -78,13 +78,12 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
         return String(value.dropFirst(keyPrefix.count))
     }
 
-    func copySelection(in view: LoomView, range: NSRange, text: String) -> Bool {
+    func copySelection(in id: String, range: NSRange, text: String) -> Bool {
         for (index, model) in rows.enumerated() {
-            if let row = model as? TextAndLabelItem, let element = view.element(id: textID(row, index: index)), view.hasTextSelection(in: element) {
+            if let row = model as? TextAndLabelItem, id == textID(row, index: index) {
                 return row.copySelection(range, matching: text)
             }
-            if let section = model as? PeerInfoSectionTextItem, let element = view.element(id: "section-text:\(keyPrefix)\(index)"),
-               view.hasTextSelection(in: element), let copy = section.text.selection(range) {
+            if let section = model as? PeerInfoSectionTextItem, id == "section-text:\(keyPrefix)\(index)", let copy = section.text.selection(range) {
                 copyToClipboard(copy.state)
                 return true
             }

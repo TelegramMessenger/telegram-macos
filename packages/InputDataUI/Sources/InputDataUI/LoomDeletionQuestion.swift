@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 import PlatformServices
 
 extension LoomAppUI {

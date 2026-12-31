@@ -13,4 +13,4 @@ on update(value) {
     acc = value
 }
 
-ChatInputAccessoryPart(key: "", st: ["acc": acc])
+ChatInputAccessoryPart(key: "", st: ["acc": acc], reduced: env.reduceMotion)

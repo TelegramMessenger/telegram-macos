@@ -1,7 +1,7 @@
 import "./channel.admin.labels.loom"
 import "./channel.admin.errors.loom"
 
-state event = [:]
+state message = ""
 
 func requestedRight(e) {
     let order = ["changeInfo", "postMessages", "editMessages", "deleteMessages", "banUsers", "inviteUsers", "manageDirect", "manageWelcomeMessages",
@@ -10,7 +10,8 @@ func requestedRight(e) {
     return permissionTitle(right, e.group, e.restricted, e.bot)
 }
 
-VStack {
-    let message = event.error == nil ? requestedRight(event) : memberError(event.error)
-    Label(text: message)
+on describe(e) {
+    message = e.error == nil ? requestedRight(e) : memberError(e.error)
 }
+
+Spacer()

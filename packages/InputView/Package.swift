@@ -8,7 +8,8 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 let portableOnly = true
 #endif
 
-let loom: [Target.Dependency] = [.product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom")]
+let inputTextLoom: [Target.Dependency] = [.product(name: "LoomApp", package: "Loom"), .product(name: "LoomUI", package: "Loom")]
+let loom = inputTextLoom + [.product(name: "LoomCore", package: "Loom")]
 let sharedCore: Target.Dependency = .product(name: "SharedCore", package: "SharedCore")
 let rust: Target.Dependency = .product(name: "TelegramRust", package: "TelegramRust")
 
@@ -19,7 +20,7 @@ package = Package(
     products: ["ChatInputText", "InputView"].map { .library(name: $0, targets: [$0]) },
     dependencies: [.package(name: "TelegramHelpers", path: "../TelegramHelpers"), .package(name: "Loom", path: "../Loom"), .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "SharedCore", path: "../SharedCore"), .package(name: "Strings", path: "../Strings"), .package(name: "TelegramRust", path: "../TelegramRust")],
     targets: [
-        .target(name: "ChatInputText", dependencies: loom + [sharedCore, .product(name: "LoomSignalBridge", package: "SharedCore"), rust]),
+        .target(name: "ChatInputText", dependencies: inputTextLoom + [sharedCore, .product(name: "LoomSignalBridge", package: "SharedCore"), rust]),
         .target(name: "InputView", dependencies: ["ChatInputText"] + loom + [sharedCore], exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(name: "InputViewTests", dependencies: ["InputView", "ChatInputText", .product(name: "TelegramHelpers", package: "TelegramHelpers")] + loom + [sharedCore, .product(name: "LoomSignalBridge", package: "SharedCore"), .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "Colors", package: "Strings")], exclude: ["Portable/DateWithTimeTests.swift"]),
     ])
@@ -47,7 +48,7 @@ package = Package(
     targets: [
         .target(
             name: "ChatInputText",
-            dependencies: loom + [sharedCore, rust]),
+            dependencies: inputTextLoom + [sharedCore, rust]),
         .target(
             name: "InputView",
             dependencies: [

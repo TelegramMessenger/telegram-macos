@@ -1,6 +1,5 @@
 import LottiePlayer
 import Foundation
-import LoomUI
 import TelegramCore
 
 import SwiftSignalKit
@@ -140,19 +139,13 @@ final class SoftwareVideoLayerFrameManager {
     }
     
     private func scheduleReopen() {
-        guard !self.reopenScheduled, self.path != nil, !self.openCancelled.with({ $0 }) else {
-            return
+        guard !reopenScheduled, path != nil, !openCancelled.with({ $0 }) else { return }
+        reopenScheduled = true
+        applyQueue.queue.asyncAfter(deadline: .now() + failureBackoff.next()) { [weak self] in
+            guard let self else { return }
+            reopenScheduled = false
+            if sourceFailed, let path { open(path: path) }
         }
-        self.reopenScheduled = true
-        delay(self.failureBackoff.next(), onQueue: applyQueue.queue, closure: { [weak self] in
-            guard let strongSelf = self else {
-                return
-            }
-            strongSelf.reopenScheduled = false
-            if strongSelf.sourceFailed, let path = strongSelf.path {
-                strongSelf.open(path: path)
-            }
-        })
     }
     
     func tick(timestamp: Double) {
@@ -233,9 +226,7 @@ final class SoftwareVideoLayerFrameManager {
                             if failed {
                                 strongSelf.sourceDidFail()
                             } else if noFrame && !hadLoop {
-                                delay(strongSelf.waitBackoff.next(), onQueue: applyQueue.queue, closure: { [weak strongSelf] in
-                                    strongSelf?.poll()
-                                })
+                                applyQueue.queue.asyncAfter(deadline: .now() + strongSelf.waitBackoff.next()) { [weak strongSelf] in strongSelf?.poll() }
                             } else {
                                 strongSelf.waitBackoff.reset()
                                 strongSelf.poll()

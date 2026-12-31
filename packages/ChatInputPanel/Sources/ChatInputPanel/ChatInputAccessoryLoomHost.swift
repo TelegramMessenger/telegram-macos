@@ -3,7 +3,6 @@ import Foundation
 import TelegramCore
 import SwiftSignalKit
 import TelegramContext
-import InlineStickerLayer
 import TelegramTheme
 import Localization
 import ChatModeTypes
@@ -13,20 +12,14 @@ import LoomUI
 import LoomTelegram
 import ChatHistoryModel
 import InputView
+import TelegramUtils
 
 final class ChatInputAccessoryProvider {
     private final class Images: LoomImageSource {
         var quote, poll: LoomPixelImage?
-        var emojis: [String: TextInputTextCustomEmojiAttribute] = [:]
-        weak var context: (any AccountContextProtocol)?
         let thumbs = ChatInputAccessoryThumbs()
 
         func handles(_ name: String) -> Bool { name.hasPrefix("chatAccessory:") }
-
-        func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
-            guard let emoji = emojis[id], let context else { return nil }
-            return LoomAnimatedEmoji.make(InlineStickerItem(source: .attribute(emoji)), size: size, tint: tint, context: context)
-        }
 
         func loadImage(_ name: String, size _: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
             if name.hasPrefix("chatAccessory:thumb:") { return thumbs.load(name, scale: scale, update: update) }
@@ -38,7 +31,7 @@ final class ChatInputAccessoryProvider {
 
     private weak var chatInteraction: ChatInteraction?
     let nodeReady = Promise<Bool>()
-    private lazy var policy = ChatInputDocumentKinds.document("chat.input.accessory.policy").map { LoomRule(document: $0, trust: .app) }
+    private lazy var policy = ChatInputDocumentKinds.document("chat.input.accessory.policy").map { Rules(document: $0, trust: .app) }
     private var visibility: (mode: String, visible: Bool)?
     private var publication: ChatInputAccessoryResolution?
     private var lastMeasurementWidth: CGFloat?
@@ -56,6 +49,7 @@ final class ChatInputAccessoryProvider {
     private let screen: ChatInputPartScreen
     private var displayed: ChatInputAccessoryResolution?
     private let images = Images()
+    private var emojiFrames: [String: EmojiFrameRegistration] = [:]
     private typealias Update = (size: NSSize, publication: ChatInputAccessoryResolution, model: ChatAccessoryModel, appearance: Appearance)
     private var publishing = false
     private var pending: Update?
@@ -65,7 +59,6 @@ final class ChatInputAccessoryProvider {
     init?(chatInteraction: ChatInteraction) {
         let context = chatInteraction.context
         guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
-        images.context = context
         guard let screen = ChatInputPartScreen(.bundled(id: "chat.input.accessory", bundle: ChatInputPanelBundle.bundle), environment: environment, frame: .zero, images: images, automaticallyUpdatesAppearance: false) else { return nil }
         screen.role = "accessory"
         self.chatInteraction = chatInteraction
@@ -90,10 +83,15 @@ final class ChatInputAccessoryProvider {
             images.quote = model?.quoteIcon
             images.poll = (model as? ReplyModel)?.pollIcon
             let content = model.map { ChatInputAccessoryLoomContent.make($0, scale: backingScale) }
-            images.emojis = content?.emojis ?? [:]
+            let context = chatInteraction?.context
+            emojiFrames = content?.emojis.compactMapValues { emoji in
+                context.flatMap { EmojiFrames.register(fileId: emoji.fileId, file: emoji.file, context: $0, explicitColor: emoji.color) }
+            } ?? [:]
             let value: Value = [
                 "width": loomD(update.size.width), "height": loomD(update.size.height), "canDismiss": true,
                 "menu": publication.menu, "hasTap": .bool(publication.tap != nil), "content": content?.value ?? .string(""), "thumb": .string(images.thumbs.name),
+                "emojiFrames": .record(LoomRecord(emojiFrames.mapValues { ["key": .string($0.key), "ink": $0.tint.map { .string(ChatTextSpans.loomColor($0)) } ?? .null] })),
+                "liteEmoji": .bool(context?.isLite(.emoji) == true),
                 "progress": ChatInputAccessoryLoomContent.progress(publication.editLoading)
             ]
             if screen.value(of: "acc") != value { screen.handle("update", [value]) }

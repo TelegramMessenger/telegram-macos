@@ -2,7 +2,7 @@ import ChatMessageContent
 import Foundation
 import ColorPalette
 import InputDataUI
-import LoomApp; import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import Colors
 import LoomUI
@@ -310,7 +310,7 @@ final class WallpaperPreviewHost: LoomAppDataHost, LoomImageSource, LoomBoundLib
     init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context, let wallpaper: Wallpaper = arguments.native("wallpaper"), let source: WallpaperSource = arguments.native("source"),
               let document = try? LoomScreenSource.bundled(id: "wallpaper.preview", bundle: .module).bundledDocument() else { return nil }
-        let runtime = LoomRule(document: document, trust: .app), frame = context.window.frame
+        let runtime = Rules(document: document, trust: .app), frame = context.window.frame
         var image = CGSize.zero
         if source.keepsImageAspect, case let .image(reps, _) = wallpaper { image = largestImageRepresentation(reps)?.dimensions.size ?? .zero }
         let inputs = [context.bindings.rootNavigation().frame.width, frame.width, frame.height, WallpaperDimensions.width, WallpaperDimensions.height, image.width, image.height]

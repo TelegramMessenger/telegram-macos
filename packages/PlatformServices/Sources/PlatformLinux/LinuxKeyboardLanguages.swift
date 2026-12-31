@@ -24,7 +24,9 @@ public struct LinuxKeyboardLanguages {
         }
 
         init?(systemRules: Data) {
-            let entries = telegram_xkb_rules_parse(0, Array(systemRules), systemRules.count).lines
+            let entries = (telegram_xkb_rules_parse(0, Array(systemRules), systemRules.count).bytes ?? []).split(separator: 0xFE).map {
+                $0.split(separator: 0xFF, omittingEmptySubsequences: false).map { String(decoding: $0, as: UTF8.self) }
+            }
             guard !entries.isEmpty else { return nil }
             languages = Dictionary(entries.map { ($0[0], Array($0.dropFirst())) }, uniquingKeysWith: { _, last in last })
         }

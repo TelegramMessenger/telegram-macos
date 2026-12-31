@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 
 final class EditableClipboardRouting {
     private enum Action: String {
@@ -7,11 +7,11 @@ final class EditableClipboardRouting {
 
     private static let document = EditableLoom.document("input.editable.clipboard")
 
-    private let runtime: LoomRule
+    private let runtime: Rules
 
     init?() {
         guard let document = Self.document else { return nil }
-        runtime = LoomRule(document: document, trust: .app)
+        runtime = Rules(document: document, trust: .app)
     }
 
     func handle(pasteCommand: Bool, hasRichType: Bool, offerImport: (() -> Bool)?,

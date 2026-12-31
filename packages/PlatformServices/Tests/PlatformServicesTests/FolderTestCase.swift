@@ -16,4 +16,11 @@ class FolderTestCase: XCTestCase {
             #endif
         }
     }
+
+    @discardableResult func writeFile(_ name: String, _ bytes: [UInt8] = []) throws -> URL {
+        let url = root.appendingPathComponent(name)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(bytes).write(to: url)
+        return url
+    }
 }

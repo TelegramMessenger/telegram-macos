@@ -1,8 +1,7 @@
 import Foundation
 import LoomCompiler
-import LoomCore
+import LoomApp
 import LoomDeveloperBridge
-import LoomUI
 import PlatformServices
 
 public struct LoomDeveloperProject: Equatable {
@@ -38,8 +37,8 @@ public struct LoomDeveloperDiagnostic: Equatable, Encodable {
     }
 
     package init(error: Error, file: String, usesCompilerFile: Bool) {
-        let failure = (error as? CompileError)?.failure ?? error as? LoomCompilation.Failure
-            ?? LoomCompilation.Failure(message: (error as? LocalizedError)?.errorDescription ?? "\(error)")
+        let failure = (error as? CompileError)?.failure ?? error as? LoomCompilationFailure
+            ?? LoomCompilationFailure(message: (error as? LocalizedError)?.errorDescription ?? "\(error)")
         self.init(file: (usesCompilerFile ? failure.file : nil) ?? file, line: failure.line, column: failure.column, message: failure.message)
     }
 }
@@ -596,14 +595,14 @@ public final class LoomDeveloperProjects {
         guard let data = files["plugin.json"] else { return [LoomDeveloperDiagnostic(file: "plugin.json", line: 0, column: 0, message: "plugin.json is missing")] }
         let manifest: [String: Any]
         do { manifest = try metadata.object(data) }
-        catch { return [LoomDeveloperDiagnostic(file: "plugin.json", line: 0, column: 0, message: (error as? LoomCompilation.Failure)?.message ?? error.localizedDescription)] }
+        catch { return [LoomDeveloperDiagnostic(file: "plugin.json", line: 0, column: 0, message: (error as? LoomCompilationFailure)?.message ?? error.localizedDescription)] }
         for problem in problems(manifest) where !problem.contains("still being prepared") {
             out.append(LoomDeveloperDiagnostic(file: "plugin.json", line: 0, column: 0, message: problem))
         }
         for (path, data) in files.sorted(by: { $0.key < $1.key }) where path.hasSuffix(".json") && path.hasPrefix("l10n/") {
             do { _ = try metadata.object(data) }
             catch {
-                out.append(LoomDeveloperDiagnostic(file: path, line: 0, column: 0, message: (error as? LoomCompilation.Failure)?.message ?? error.localizedDescription))
+                out.append(LoomDeveloperDiagnostic(file: path, line: 0, column: 0, message: (error as? LoomCompilationFailure)?.message ?? error.localizedDescription))
             }
         }
         let documents = manifest["documents"] as? [String: String] ?? [:]

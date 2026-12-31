@@ -14,17 +14,14 @@ private final class FakeWindowsSystemProxyHost: WindowsSystemProxyHost, @uncheck
 
     private let lock = NSLock()
     private var _currentUserConfig: SystemProxySettings?
-    private var _defaultConfig: WindowsWinHTTPProxyResult?
     private var _autoProxyHandler: (@Sendable (String, Bool, String?) -> WindowsWinHTTPProxyResult?)?
     private var _autoProxyCalls: [AutoProxyCall] = []
 
     init(
         currentUserConfig: SystemProxySettings? = nil,
-        defaultConfig: WindowsWinHTTPProxyResult? = nil,
         autoProxy: (@Sendable (String, Bool, String?) -> WindowsWinHTTPProxyResult?)? = nil
     ) {
         _currentUserConfig = currentUserConfig
-        _defaultConfig = defaultConfig
         _autoProxyHandler = autoProxy
     }
 
@@ -52,12 +49,6 @@ private final class FakeWindowsSystemProxyHost: WindowsSystemProxyHost, @uncheck
         let handler = _autoProxyHandler
         lock.unlock()
         return handler?(url, autoDetect, autoConfigURL)
-    }
-
-    func defaultProxyConfig() -> WindowsWinHTTPProxyResult? {
-        lock.lock()
-        defer { lock.unlock() }
-        return _defaultConfig
     }
 }
 
@@ -224,28 +215,6 @@ final class WindowsSystemProxyTests: XCTestCase {
     func testPACFailureFallsBackToStaticProxy() {
         let host = pacHost(autoDetect: true, url: "https://unreachable.example.com/proxy.pac", proxy: "socks=127.0.0.1:1080", result: nil)
         XCTAssertEqual(WindowsSystemProxy(host: host).resolve(for: telegramURL), loopback)
-    }
-
-    func testFallsBackToDefaultWinHTTPConfigWhenCurrentUserConfigUnavailable() {
-        let host = FakeWindowsSystemProxyHost(
-            currentUserConfig: nil,
-            defaultConfig: WindowsWinHTTPProxyResult(
-                proxy: "socks=127.0.0.1:1080",
-                proxyBypass: "localhost;<local>"
-            )
-        )
-        let proxy = WindowsSystemProxy(host: host)
-
-        XCTAssertEqual(proxy.resolve(for: telegramURL), loopback)
-        XCTAssertEqual(
-            proxy.currentSettings(),
-            SystemProxySettings(
-                autoDetect: false,
-                autoConfigURL: nil,
-                proxy: "socks=127.0.0.1:1080",
-                proxyBypass: "localhost;<local>"
-            )
-        )
     }
 
     func testBypassRulesLocalWildcardAndIPv6() {

@@ -51,7 +51,7 @@ private func qrStudioGift(_ gift: StarGift.UniqueGift, context: any AccountConte
         }
     }
     guard let model, let pattern, let colors else { return nil }
-    return QrStudioGift(id: gift.id, gift: gift, model: model, frame: EmojiFrames.register(file: model, context: context), pattern: pattern, inner: colors.0, outer: colors.1, patternColor: colors.2, text: colors.3)
+    return QrStudioGift(id: gift.id, gift: gift, model: model, frame: EmojiFrames.register(file: model, context: context), pattern: pattern, inner: colors.0, outer: colors.1, patternColor: colors.2, text: colors.3, ink: QrStudioColor.ink(center: colors.0, edge: colors.1))
 }
 
 public struct QrStudioEmojiPicker {
@@ -118,21 +118,17 @@ public enum QrCard {
         let stage = QrStudioBackgroundStage()
         let codeView = QrStudioCodeView()
         let pillEffects = QrStudioPillEffects()
-        let hostText = LoomHostText(limit: 8, keepsTextForRegistration: true)
         private var emojiPickers: [Bool: QrStudioEmojiPickerSlot] = [:]
         private let availableEmoji = Atomic<QrStudioEmojiNames?>(value: nil)
         private weak var screen: LoomScreenController?
 
-        private var look = QrStudioLook()
+        private var profilePalettes: [QrStudioPalette] = []
+        private var backdropPalettes: [QrStudioPalette] = []
+        private var gifts: [QrStudioGift] = []
+        private var resolvedEmoji: [(file: TelegramMediaFile, unicode: String?)] = []
         private var codeState = QrStudioCodeState()
         private var paidPrice: Int64?
-
         private var didApplyCodeSettings = false
-
-        private lazy var placeholderContactLink: String = {
-            let alphabet = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")
-            return "https://t.me/contact/" + String((0 ..< 32).map { _ in alphabet.randomElement()! })
-        }()
 
         private let page = QrStudioPage()
         private var displayLink: LoomFrameLink?
@@ -140,7 +136,6 @@ public enum QrCard {
         private var isVisible = false
         private var tiltMonitor: PlatformObservation?
 
-        private var isLookLoaded = false
         private var customEmojiFiles: [Int64: TelegramMediaFile] = [:]
         private var unicodeEmojiFiles: [String: TelegramMediaFile] = [:]
         private var shareInventory: ProfileGiftsContext?
@@ -150,21 +145,36 @@ public enum QrCard {
         private var stagedStyle: LoomShareStyle?
         private var syncedShareTheme: Value = .null
         private let shareSaveTask = MetaDisposable()
-        private var areGiftsLoaded = false
-        private var isEmojiPlaceholder = false
-        private var isRevealed = false
         private var panelIsDark: Bool = theme.colors.isDark
         private var cardState: QrStudioCardState?
-        private var cardBounce = 0
-        private var lastBounceToken: String?
-        private var usernameSlot = 0
-        private var usernameCache: (identity: QrStudioUsernameHostText.Identity, spans: Value)?
 
         private let statePromise = ValuePromise<Value>(ignoreRepeated: true)
         private let pillPromise = ValuePromise<Value>(ignoreRepeated: true)
         private var sendEvent: ((String, [Value]) -> Void)?
         private var pendingToast: String?
         private var tasks: [TaskKey: Disposable] = [:]
+
+        private var isRevealed: Bool { stagedStyle?.ready == true }
+
+        private var activePalette: QrStudioPalette {
+            if let id = stagedStyle?.backdropId, let p = backdropPalettes.first(where: { $0.id == .backdrop(id) }) { return p }
+            if let id = stagedStyle?.colorId, let p = profilePalettes.first(where: { $0.id == .color(id) }) { return p }
+            return backdropPalettes.first(where: { $0.id == QrStudioPalette.fallback.id }) ?? .fallback
+        }
+
+        private var activeBackdrop: QrStudioBackdrop {
+            let palette = activePalette
+            switch stagedStyle?.kind {
+            case "emoji": return resolvedEmoji.isEmpty ? .color(palette) : .emoji(resolvedEmoji.map(\.file), palette: palette)
+            case "gift": return stagedStyle?.giftId.flatMap { id in gifts.first { $0.id == id } }.map(QrStudioBackdrop.gift) ?? .color(palette)
+            default: return .color(palette)
+            }
+        }
+
+        private var activeInk: QrStudioColor {
+            if case let .gift(gift) = activeBackdrop { return gift.ink }
+            return activePalette.ink
+        }
 
         private func setTask(_ key: TaskKey, _ disposable: Disposable?) {
             self.tasks.removeValue(forKey: key)?.dispose()
@@ -186,13 +196,13 @@ public enum QrCard {
                 guard let self else { return QrStudioMeshBackgroundView(palette: .fallback) }
                 switch backdrop {
                 case let .color(palette): return QrStudioMeshBackgroundView(palette: palette)
-                case let .emoji(items, palette): return QrStudioEmojiPatternView(context: self.context, files: items.map(\.file), palette: palette)
+                case let .emoji(files, palette): return QrStudioEmojiPatternView(context: self.context, files: files, palette: palette)
                 case let .gift(gift): return QrStudioGiftPatternView(context: self.context, gift: gift)
                 }
             }
             self.stage.updateContent = { content, backdrop in
-                if case let .emoji(items, _) = backdrop, let content = content as? QrStudioEmojiPatternView {
-                    content.updateFiles(items.map(\.file), at: QrStudioClock.now)
+                if case let .emoji(files, _) = backdrop, let content = content as? QrStudioEmojiPatternView {
+                    content.updateFiles(files, at: QrStudioClock.now)
                 }
             }
             self.pillEffects.needsNextCode = { [weak self] in self?.sendEvent?("refreshLink", []) }
@@ -206,7 +216,7 @@ public enum QrCard {
 
             let colors = context.peerNameColors
             let ids = colors.profileDisplayOrder.isEmpty ? colors.profileColors.keys.sorted() : colors.profileDisplayOrder
-            look.palettes = ids.compactMap { id in
+            profilePalettes = ids.compactMap { id in
                 colors.profileColors[id].map { .profile(id: id, center: $0.main.rgb, edge: ($0.secondary ?? $0.main).rgb) }
             }
             self.publish(animated: false)
@@ -235,7 +245,10 @@ public enum QrCard {
             inventoryGifts[id] ?? (localGift?.0.id == id ? localGift : remoteGift?.0.id == id ? remoteGift : nil)
         }
 
-        private func applyShareStyle(_ style: LoomShareStyle) {
+        private func stageShareStyle(_ style: LoomShareStyle) {
+            guard shareStyleKey != nil else { return }
+            let wasRevealed = isRevealed
+            stagedStyle = style
             if !didApplyCodeSettings {
                 didApplyCodeSettings = true
                 codeState.removeFee = style.removeFee
@@ -245,33 +258,18 @@ public enum QrCard {
                     codeState.pourFrom = 0
                 }
             }
-            if !look.gifts.elementsEqual(style.gifts, by: { $0.id == $1 }) {
-                look.gifts = style.gifts.compactMap { shareGift($0).flatMap { qrStudioGift($0.0, context: context) } }
+            if !gifts.elementsEqual(style.gifts, by: { $0.id == $1 }) {
+                gifts = style.gifts.compactMap { shareGift($0).flatMap { qrStudioGift($0.0, context: context) } }
             }
-            look.giftId = style.giftId
-            look.colorId = style.colorId
-            look.backdropId = style.backdropId
-            look.kind = .init(name: style.kind)
-            look.emoji = style.emoji.compactMap { symbol in
+            resolvedEmoji = style.emoji.compactMap { symbol in
                 switch symbol {
                 case let .text(text): return unicodeEmojiItem(text)
                 case let .custom(id):
                     guard let file = customEmojiFiles[id], !canEdit || context.isPremium || !file.isPremiumEmoji else { return nil }
-                    return QrStudioEmojiItem(file: file, unicode: nil)
+                    return (file, nil)
                 }
             }
-            isEmojiPlaceholder = style.placeholder
-            areGiftsLoaded = style.loaded
-            isLookLoaded = true
-            let animated = isRevealed && style.animated
-            isRevealed = style.ready
-            publish(animated: animated)
-        }
-
-        private func stageShareStyle(_ style: LoomShareStyle) {
-            guard shareStyleKey != nil else { return }
-            stagedStyle = style
-            applyShareStyle(style)
+            publish(animated: wasRevealed && style.animated)
             if canEdit {
                 shareSaveTask.set((Signal<Void, NoError>.single(()) |> delay(0.5, queue: .mainQueue())).start(next: { [weak self] in self?.persistShareStyle() }))
             }
@@ -404,7 +402,7 @@ public enum QrCard {
                     } else { publishStyle() }
                 }))
                 jobs.add((engine.peers.shareThemeBackdrops() |> deliverOnMainQueue).start(next: { [weak self] items in
-                    self?.look.backdrops = items.map {
+                    self?.backdropPalettes = items.map {
                         .backdrop(id: $0.id, center: qrStudioRGB($0.centerColor), edge: qrStudioRGB($0.edgeColor), pattern: qrStudioRGB($0.patternColor), text: qrStudioRGB($0.textColor))
                     }
                     colors = .list(items.map { item in
@@ -502,7 +500,7 @@ public enum QrCard {
 
         func gift(for key: String, prefix: String) -> QrStudioGift? {
             guard key.hasPrefix(prefix), let id = Int64(key.dropFirst(prefix.count).split(separator: ":").first ?? "") else { return nil }
-            return self.look.gifts.first { $0.id == id }
+            return self.gifts.first { $0.id == id }
         }
 
         func makeLayers() -> LoomHostedLayerFactory {
@@ -552,7 +550,7 @@ public enum QrCard {
 
         func palette(for key: String) -> QrStudioPalette? {
             guard let id = QrStudioPaletteId(key: key) else { return nil }
-            return self.look.backdrops.first { $0.id == id } ?? self.look.palettes.first { $0.id == id }
+            return self.backdropPalettes.first { $0.id == id } ?? self.profilePalettes.first { $0.id == id }
         }
 
         private static func emojiPresentation(isDark: Bool) -> TelegramPresentationTheme {
@@ -617,7 +615,7 @@ public enum QrCard {
         }
 
         func syncEmojiPickers() {
-            let selection = QrStudioEmojiSelection(self.isEmojiPlaceholder ? [] : self.look.emoji.map { ($0.id, $0.unicode) })
+            let selection = QrStudioEmojiSelection(stagedStyle?.placeholder == true ? [] : resolvedEmoji.map { ($0.file.fileId.id, $0.unicode) })
             guard let slot = self.emojiPickers[self.panelIsDark], slot.control != nil, slot.applied != selection else { return }
             slot.applied = selection
             slot.picker.setSelected(selection.fileIds, selection.unicode)
@@ -646,7 +644,7 @@ public enum QrCard {
             }
             libraries.implementSource("app.cardSurface") { _, call, emit in self.observe(call, emit) }
             libraries.implementSource("app.cardBadge") { _, _, emit in self.pillPromise.get().start(next: emit).dispose }
-            (screen.libraries, screen.media, screen.layers, screen.images, screen.hostTextRegistry) = (libraries, makeMedia(), makeLayers(), QrStudioImageSource(session: self), hostText)
+            (screen.libraries, screen.media, screen.layers, screen.images) = (libraries, makeMedia(), makeLayers(), QrStudioImageSource(session: self))
             let phone: String? = if case let .user(user) = peer { user.phone ?? "" } else { nil }
             let channel: String? = if case .channel = peer { String(peer.id.id._internalGetInt64Value()) } else { nil }
             screen.state.merge(["sharePeer": .string(String(peer.id.toInt64())), "ownCard": .bool(peer.id == context.peerId),
@@ -696,9 +694,9 @@ public enum QrCard {
             })
         }
 
-        private func unicodeEmojiItem(_ emoji: String) -> QrStudioEmojiItem? {
+        private func unicodeEmojiItem(_ emoji: String) -> (file: TelegramMediaFile, unicode: String?)? {
             guard let key = self.availableEmoji.with({ $0?[emoji] }), let file = self.unicodeEmojiFiles[key] else { return nil }
-            return QrStudioEmojiItem(file: file, unicode: key)
+            return (file, key)
         }
 
         private func showToast(_ kind: String) {
@@ -724,17 +722,17 @@ public enum QrCard {
                 }
                 let screenSize = self.modalSize
                 let screenCard = QrStudioPage.card(on: screenSize, showsUsername: state.username != nil)
-                let ink = self.look.ink.platformColor
+                let ink = self.activeInk.platformColor
                 func finish(_ bg: QrStudioExportScene.Background) {
                     completion(QrStudioExportScene(background: bg, card: cardImage, screenSize: screenSize, screenCard: screenCard))
                 }
-                switch self.look.backdrop {
+                switch self.activeBackdrop {
                 case let .color(palette):
                     finish(.mesh(palette.colors))
                     return EmptyDisposable
-                case let .emoji(items, palette):
+                case let .emoji(files, palette):
                     let side = Int(56.0 * canvas.scale)
-                    let signals = items.map { qrStudioDecodeExportSticker(context: self.context, file: $0.file, pixelSide: side, tint: $0.isTemplate ? ink : nil, firstFrameOnly: true) }
+                    let signals = files.map { qrStudioDecodeExportSticker(context: self.context, file: $0, pixelSide: side, tint: $0.isCustomTemplateEmoji ? ink : nil, firstFrameOnly: true) }
                     return (combineLatest(signals) |> take(1) |> deliverOnMainQueue).start(next: { stickers in
                         finish(.emoji(colors: palette.colors, stickers: stickers.map { $0 ?? QrStudioExportSticker(frames: [], period: 0.0) }))
                     })
@@ -814,109 +812,58 @@ public enum QrCard {
                 self.pillEffects.deactivate()
                 return
             }
-            struct Fee: Encodable {
-                let price: Int64
-                let removeFee, expires: Bool
-                let remaining: Double
-                let scale: CGFloat
-            }
             self.pillEffects.update(state: self.codeState)
-            let fee = Fee(price: price, removeFee: self.codeState.removeFee, expires: self.codeState.expires,
-                          remaining: self.codeState.remaining(at: QrStudioClock.now), scale: self.pillEffects.scale)
-            self.pillPromise.set((try? LoomValueEncoder.encode(fee)) ?? .null)
+            self.pillPromise.set(.record([
+                "price": .int(Int(price)),
+                "removeFee": .bool(self.codeState.removeFee),
+                "expires": .bool(self.codeState.expires),
+                "remaining": .double(self.codeState.remaining(at: QrStudioClock.now)),
+                "scale": .double(Double(self.pillEffects.scale)),
+            ]))
         }
 
-        private func registerUsername(label: QrStudioUsernameLabel?, ink: QrStudioColor) -> (spans: Value, origin: CGPoint, size: CGSize) {
-            let text = label?.hostText(color: ink.platformColor)
-            guard let text, let layout = text.layout else {
-                self.hostText.unregister("usernameA")
-                self.hostText.unregister("usernameB")
-                self.usernameCache = nil
-                return (.list([]), text?.origin ?? .zero, .zero)
+        private static func paletteRecords(_ items: [QrStudioPalette]) -> [LoomApp.Value] {
+            items.compactMap { palette in
+                guard let id = palette.id else { return nil }
+                let value: Int32 = switch id { case let .backdrop(v), let .color(v): v }
+                return .record(["id": .int(Int(value)), "colors": .list(palette.colors.map { .string($0.hex) }), "ink": .string(palette.ink.hex)])
             }
-            if let cached = self.usernameCache, cached.identity == text.identity { return (cached.spans, text.origin, layout.size) }
-            if self.usernameCache != nil { self.usernameSlot = self.usernameSlot == 0 ? 1 : 0 }
-            let targetId = self.usernameSlot == 0 ? "usernameA" : "usernameB"
-            let generation = self.hostText.register(targetId, layout.withFixedColors())
-            let spans: Value = .list([.record(["text": .string(text.string), "host": .string(targetId), "gen": .int(Int(generation))])])
-            self.usernameCache = (text.identity, spans)
-            return (spans, text.origin, layout.size)
         }
 
         private func publish(animated: Bool) {
-
             let size = self.modalSize
             let animates = animated && self.isRevealed
-            let backdrop = self.look.backdrop
-            let ink = self.look.ink
-            var resolvedLink = self.link
-            if resolvedLink.isEmpty && self.temporary { resolvedLink = self.placeholderContactLink }
+            let backdrop = self.activeBackdrop
+            let ink = self.activeInk
+            let codeLink = self.link.isEmpty && self.temporary ? "https://t.me/contact/aB3dE6gH9jK2mN5pQ8rS1tU4vW7xY0zC" : self.link
             let username = self.peer.addressName.flatMap { $0.isEmpty ? nil : $0 }
 
             let card = QrStudioPage.card(on: size, showsUsername: username != nil)
-            if self.isLookLoaded {
-                self.stage.update(backdrop: backdrop, size: size, revealCenter: CGPoint(x: card.midX, y: card.midY), animated: animated && self.isRevealed)
+            if self.stagedStyle != nil {
+                self.stage.update(backdrop: backdrop, size: size, revealCenter: CGPoint(x: card.midX, y: card.midY), animated: animates)
                 let inkColor = ink.platformColor
                 self.stage.forEachContent { ($0 as? QrStudioEmojiPatternView)?.templateTintColor = inkColor }
             }
 
-            let cardSize = card.size
-            let bounceToken = backdrop.signature + resolvedLink
-            if let lastBounceToken = self.lastBounceToken, lastBounceToken != bounceToken, animates {
-                self.cardBounce += 1
-            }
-            self.lastBounceToken = bounceToken
-            self.codeView.apply(link: resolvedLink, ink: ink, animates: animates)
-            let usernameLabel = username.map { QrStudioUsernameLabel.make(username: $0, cardSize: cardSize) }
-            self.cardState = QrStudioCardState(size: cardSize, ink: ink, username: usernameLabel)
-            let usernameText = self.registerUsername(label: usernameLabel, ink: ink)
+            self.codeView.apply(link: codeLink, ink: ink, animates: animates)
+            self.cardState = QrStudioCardState(size: card.size, ink: ink, username: username)
 
             self.publishPill()
             self.syncEmojiPickers()
 
-            let glassBase = backdrop.glassBase
-            let palettes: [Value] = self.look.backdrops.compactMap { palette in
-                guard case let .backdrop(value) = palette.id else { return nil }
-                return .record(["id": .int(Int(value)), "colors": .list(palette.colors.map { .string($0.hex) })])
+            let gifts: [LoomApp.Value] = self.gifts.map { gift in
+                .record(["id": .string(String(gift.id)), "ringColor": .string(gift.outer.hex), "inner": .string(gift.inner.hex),
+                         "ink": .string(gift.ink.hex), "label": .string(gift.gift.title), "model": .string(gift.frame?.key ?? "")])
             }
-            let gifts: [Value] = self.look.gifts.map { gift in
-                .record(["id": .string(String(gift.id)), "ringColor": .string(gift.outer.hex), "label": .string(gift.gift.title), "model": .string(gift.frame?.key ?? "")])
-            }
-
-            var state: [String: Value] = [
-                "ready": .bool(self.isRevealed),
-                "canEdit": .bool(self.canEdit),
-                "temporary": .bool(self.temporary),
-                "username": .string(username ?? ""),
+            self.statePromise.set(.record([
                 "screenHeight": .double(Double(size.height)),
-                "baseColor": .string(backdrop.baseColor.hex),
-                "ink": .string(ink.hex),
-                "glassBase": .list([.double(Double(glassBase.r)), .double(Double(glassBase.g)), .double(Double(glassBase.b))]),
                 "panelIsDark": .bool(self.panelIsDark),
-                "cardBounce": .int(self.cardBounce),
-                "cardAnimates": .bool(animates),
                 "scale": .double(Double(self.pillEffects.scale)),
-                "usernameSpans": usernameText.spans,
-                "usernameX": .double(Double(usernameText.origin.x)),
-                "usernameY": .double(Double(usernameText.origin.y)),
-                "usernameW": .double(Double(usernameText.size.width)),
-                "usernameH": .double(Double(usernameText.size.height)),
-                "usernameSlot": .int(self.usernameSlot),
-                "hasPaidPrice": .bool(self.paidPrice != nil),
-                "codeRemoveFee": .bool(self.codeState.removeFee),
-                "codeExpires": .bool(self.codeState.expires),
-            ]
-            state["lookKind"] = .string(self.look.kind.name)
-            state["paletteKind"] = .string(self.look.palette.id.map { if case .backdrop = $0 { "b" } else { "c" } } ?? "")
-            state["paletteId"] = self.look.palette.id.map { switch $0 { case let .backdrop(v), let .color(v): .int(Int(v)) } } ?? .null
-            state["backdropId"] = self.look.backdropId.map { .int(Int($0)) } ?? .null
-            state["giftId"] = .string(self.look.giftId.map(String.init) ?? "")
-            state["palettes"] = .list(palettes)
-            state["giftsLoaded"] = .bool(self.areGiftsLoaded)
-            state["gifts"] = .list(gifts)
-            state["stillGifts"] = .bool(context.isLite(.stickers))
-            self.statePromise.set(.record(state))
-
+                "palettes": .list(Self.paletteRecords(self.backdropPalettes)),
+                "profilePalettes": .list(Self.paletteRecords(self.profilePalettes)),
+                "gifts": .list(gifts),
+                "stillGifts": .bool(context.isLite(.stickers)),
+            ]))
             self.updateDisplayLink()
         }
     }

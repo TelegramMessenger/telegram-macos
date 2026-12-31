@@ -21,7 +21,7 @@ public enum StartCallSound {
             take: { id, samples in client_microphone_take(id, &samples, samples.count) },
             close: client_microphone_close
         )
-        return LinuxCallSound(native: native, microphone: LinuxCaptureDevices.hostMicrophone ?? microphone)
+        return LinuxCallSound(native: native, microphone: microphone)
         #else
         return nil
         #endif

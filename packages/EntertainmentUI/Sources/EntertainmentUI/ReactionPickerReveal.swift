@@ -39,6 +39,6 @@ struct ReactionPickerReveal {
         guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
         return LoomEmbeddedScreen(.bundled(id: "entertainment.reactions.popup", bundle: .module), environment: environment, account: nil,
                                   frame: CGRect(x: 0, y: 0, width: 1, height: 1), automaticallyUpdatesAppearance: false,
-                                  prefetchImages: false, rendersInitially: false)
+                                  prefetchImages: false, rendersInitially: false, mountsPlatformView: true)
     }
 }
