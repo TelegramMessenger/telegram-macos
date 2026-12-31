@@ -4,7 +4,7 @@ import HTMLBubblePolicy
 import SwiftSignalKit
 import TelegramCore
 import WidgetSandbox
-import LoomCore
+import LoomApp
 
 private extension HTMLWidgetKey {
     init(_ context: HTMLWidgetContext) {

@@ -37,7 +37,7 @@ private final class ImportSession {
             guard let data = input?.complete else { return Data() }
             input = nil
             guard let payload = Self.payload(data, format: request.format, limits: request.trust.limits) else { return nil }
-            output = payload.encoded()
+            output = payload
             guard output.count <= request.trust.maximumReplyBytes else { return nil }
         case ModelPreviewRequest.download:
             guard input == nil, IsolatedReader.read(body, { try $0.integer(UInt32.self) }) == UInt32(offset) else { return nil }
@@ -50,12 +50,12 @@ private final class ImportSession {
         return page
     }
 
-    private static func payload(_ data: Data, format: String, limits: ModelPreviewLimits) -> ModelPreviewPayload? {
+    private static func payload(_ data: Data, format: String, limits: ModelPreviewLimits) -> Data? {
         if ModelPreviewTrust.gltfFormats.contains(format) {
             guard GLTFImporter.isGLB(data) == (format == "glb") else { return nil }
             return try? ModelPreviewGLTF.payload(data: data, limits: limits)
         }
-        let resources = ModelReaderResources(texture: { image, _ in ModelPreviewGLTF.texture(image, limits: limits) })
+        let resources = ModelReaderResources(texture: { image, _ in ModelReader.picture(from: image, limits: limits) })
         return try? ModelReader.payload(from: data, format: format, limits: limits, resources: resources)
     }
 }

@@ -18,7 +18,6 @@ let studioValues: [Target.Dependency] = [
 let studioCore: Target = .target(name: "StudioCore", dependencies: [
     .product(name: "LoomDeveloperBridge", package: "LoomStore"),
     .product(name: "LoomAssetWire", package: "Loom"),
-    .product(name: "LoomAudioPayload", package: "Loom"),
     .product(name: "LoomCompiler", package: "Loom"),
     .product(name: "LoomModelPayload", package: "Loom"),
     .product(name: "LoomUI", package: "Loom"),

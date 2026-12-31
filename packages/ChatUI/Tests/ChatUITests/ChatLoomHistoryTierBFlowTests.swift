@@ -31,16 +31,32 @@ final class ChatLoomHistoryTierBFlowTests: XCTestCase {
         _ = runtime.flush()
 
         let atLimit = [inserted[1]] + original
-        XCTAssertEqual(ChatLoomHistoryList.publishRows(to: runtime, updates: [.insert(at: 0, record: inserted[1])], expectedCount: atLimit.count) { atLimit }, atLimit)
+        ChatLoomHistoryList.publishRows(atLimit, to: runtime, updates: [.insert(at: 0, record: inserted[1])])
         XCTAssertEqual(runtime.value(of: "rows"), .list(atLimit))
 
         runtime.set("rows", .list(original))
         _ = runtime.flush()
         let expected = inserted + original
-        XCTAssertEqual(ChatLoomHistoryList.publishRows(to: runtime, updates: [.insert(at: 0, record: inserted[0]), .insert(at: 1, record: inserted[1])], expectedCount: expected.count) { expected }, expected)
+        ChatLoomHistoryList.publishRows(expected, to: runtime, updates: [.insert(at: 0, record: inserted[0]), .insert(at: 1, record: inserted[1])])
         XCTAssertEqual(runtime.value(of: "rows"), .list(expected))
         _ = runtime.flush()
         XCTAssertEqual(runtime.lazyForEaches.first?.rowCount, expected.count)
+    }
+
+    func testRefusedOrIncompleteEditPublishesTheWholeList() throws {
+        let row: (Int) -> Value = { .record(LoomRecord(["k": .int($0), "h": .double(40)])) }
+        let edits: [(rows: [Int], updates: [LoomListOp])] = [
+            ([1, 2], [.remove(key: .int(9), at: 9)]),
+            ([1, 2, 4], [.update(key: .int(3), record: row(4), at: 2), .insert(at: 3, record: row(5))]),
+        ]
+        for (keys, updates) in edits {
+            let runtime = LoomRustSession(document: try LoomCompiler.compile("state rows = []\nList { for row in rows key row.k { Text(str(row.k)) } }"), trust: .app)
+            runtime.set("rows", .list([1, 2, 3].map(row)))
+            _ = runtime.flush()
+            let rows = keys.map(row)
+            ChatLoomHistoryList.publishRows(rows, to: runtime, updates: updates)
+            XCTAssertEqual(runtime.value(of: "rows"), .list(rows))
+        }
     }
 
     func testNewestRangeAndReportedYOverscroll() {

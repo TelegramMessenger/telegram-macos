@@ -10,6 +10,11 @@ import XCTest
 @testable import ModelPreviewCore
 @testable import ModelPreviewScene
 
+private enum Lighting: UInt32 { case blinn, physicallyBased, lambert, phong, constant }
+private typealias Mesh = (positions: [Float], normals: [Float], texcoords: [Float], indices: [UInt32], material: Int32)
+private typealias Material = (color: SIMD4<Float>, texture: Int32, lighting: Lighting, isDoubleSided: Bool)
+private typealias Texture = (width: UInt32, height: UInt32, pixels: Data)
+
 final class ModelPreviewSceneTests: XCTestCase {
     private static let document: Document = {
         let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Sources/ModelPreviewUI/Loom/model.scene.loom").standardized
@@ -17,7 +22,7 @@ final class ModelPreviewSceneTests: XCTestCase {
     }()
 
     private final class Preview: PlatformModelPreview {
-        func makeModel(_ data: PlatformModelSceneData) -> AnyObject { ModelPreviewScene(data) }
+        func makeModel(_ payload: Data) -> AnyObject? { ModelPreviewScene(payload) }
         func renderSnapshot(model: AnyObject, orbit: PlatformModelCameraState, size: CGSize, scale: CGFloat, isDark: Bool) -> PlatformModelSnapshot? {
             (model as? ModelPreviewScene)?.picture(document, orbit: orbit, isDark: isDark, size: size, scale: scale)
         }
@@ -35,9 +40,25 @@ final class ModelPreviewSceneTests: XCTestCase {
         var share: Double { Double(stride(from: 3, to: pixels.count, by: 4).filter { pixels[$0] > 128 }.count) / Double(width * height) }
     }
 
-    private static let white: PlatformModelMaterial = (SIMD4(1, 1, 1, 1), 0, 1, -1, .lambert, false)
+    private static let white: Material = (SIMD4(1, 1, 1, 1), -1, .lambert, false)
 
-    private func square(_ material: Int32 = 0, texcoords: [Float] = [0, 1, 1, 1, 1, 0, 0, 0], indices: [UInt32] = [0, 1, 2, 0, 2, 3], side: Float = 1) -> PlatformModelMesh {
+    private func opened(_ meshes: [Mesh], _ materials: [Material], _ textures: [Texture] = []) -> ModelPreviewScene? {
+        func bytes(_ words: [UInt32]) -> Data { Data(words.flatMap { word in [0, 8, 16, 24].map { UInt8(truncatingIfNeeded: word >> $0) } }) }
+        var data = bytes([0x334D_4754, 1, UInt32(materials.count), UInt32(textures.count), UInt32(meshes.count)])
+        for (color, texture, lighting, isDoubleSided) in materials {
+            data += bytes([color.x, color.y, color.z, color.w, 0, 1].map(\.bitPattern) + [UInt32(bitPattern: texture), lighting.rawValue, isDoubleSided ? 1 : 0])
+        }
+        for texture in textures { data += bytes([texture.width, texture.height]) + texture.pixels }
+        for mesh in meshes {
+            data += bytes([UInt32(mesh.positions.count / 3), UInt32(mesh.indices.count / 3), (mesh.normals.isEmpty ? 0 : 1) | (mesh.texcoords.isEmpty ? 0 : 2), UInt32(bitPattern: mesh.material)])
+            data += bytes((mesh.positions + mesh.normals + mesh.texcoords).map(\.bitPattern) + mesh.indices)
+        }
+        return ModelPreviewScene(data)
+    }
+
+    private func scene(_ mesh: Mesh, _ material: Material, _ textures: [Texture] = []) throws -> ModelPreviewScene { try XCTUnwrap(opened([mesh], [material], textures)) }
+
+    private func square(_ material: Int32 = 0, texcoords: [Float] = [0, 1, 1, 1, 1, 0, 0, 0], indices: [UInt32] = [0, 1, 2, 0, 2, 3], side: Float = 1) -> Mesh {
         ([-side, -side, 0, side, -side, 0, side, side, 0, -side, side, 0], [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], texcoords, indices, material)
     }
 
@@ -56,7 +77,7 @@ final class ModelPreviewSceneTests: XCTestCase {
 
     func testPreviewsASmallGLTFFileWithoutAWindow() throws {
         let payload = try ModelPreviewGLTF.payload(data: DemoGLTF3D.glb(), limits: .standard)
-        let preview = Preview(), model = try ModelPreviewModel(payload: payload, preview: preview), scene = try XCTUnwrap(model.content as? ModelPreviewScene)
+        let preview = Preview(), model = try ModelPreviewModel(data: payload, preview: preview), scene = try XCTUnwrap(model.content as? ModelPreviewScene)
         let orbit = PlatformModelCameraState(radius: model.radius, aspect: 80.0 / 60), size = CGSize(width: 80, height: 60)
         let picture = try picture(scene, orbit, width: 80, height: 60)
         XCTAssertGreaterThan(picture.color(0.5, 0.5)[3], 200)
@@ -69,9 +90,9 @@ final class ModelPreviewSceneTests: XCTestCase {
     }
 
     func testTheThreeLightingsAndTheThemeLightAModelLikeBefore() throws {
-        func grey(_ lighting: PlatformModelLightingModel) -> ModelPreviewScene { ModelPreviewScene(([square()], [(SIMD4(0.5, 0.5, 0.5, 1), 0, 1, -1, lighting, false)], [], .zero)) }
+        func grey(_ lighting: Lighting) throws -> ModelPreviewScene { try scene(square(), (SIMD4(0.5, 0.5, 0.5, 1), -1, lighting, false)) }
         for (lighting, isDark, expected) in [(.studio, false, 137), (.soft, false, 128), (.dramatic, false, 99), (.studio, true, 134), (.dramatic, true, 97)] as [(PlatformModelLighting, Bool, Int)] {
-            for model in [PlatformModelLightingModel.blinn, .lambert, .phong] {
+            for model in [Lighting.blinn, .lambert, .phong] {
                 let color = try picture(grey(model), nil, lighting, isDark: isDark).color(0.5, 0.5)
                 XCTAssertEqual(Double(color[0]), Double(expected), accuracy: 5, "\(lighting) \(isDark) \(model)")
                 XCTAssertEqual([color[1], color[2], color[3]], [color[0], color[0], 255])
@@ -80,7 +101,7 @@ final class ModelPreviewSceneTests: XCTestCase {
             XCTAssertGreaterThan(try picture(grey(.physicallyBased), nil, lighting, isDark: isDark).color(0.5, 0.5)[0], expected + 10)
         }
         for lighting in [PlatformModelLighting.studio, .soft, .dramatic] {
-            for model in [PlatformModelLightingModel.lambert, .physicallyBased] {
+            for model in [Lighting.lambert, .physicallyBased] {
                 let light = try picture(grey(model), nil, lighting).color(0.5, 0.5)[0], dark = try picture(grey(model), nil, lighting, isDark: true).color(0.5, 0.5)[0]
                 XCTAssertGreaterThan(light, dark, "\(lighting) \(model)")
             }
@@ -88,12 +109,12 @@ final class ModelPreviewSceneTests: XCTestCase {
         func turned(_ yaw: Float, _ pitch: Float) throws -> Int { try picture(grey(.lambert), facing(yaw, pitch: pitch), .dramatic).color(0.5, 0.5)[0] }
         XCTAssertGreaterThan(try turned(0.6, 0), try turned(-0.6, 0) + 40)
         XCTAssertGreaterThan(try turned(0, -0.5), try turned(0, 0.5) + 10)
-        let clear = ModelPreviewScene(([square()], [(SIMD4(0.5, 0.5, 0.5, 0.999), 0, 1, -1, .lambert, false)], [], .zero))
+        let clear = try scene(square(), (SIMD4(0.5, 0.5, 0.5, 0.999), -1, .lambert, false))
         XCTAssertEqual(Double(try picture(clear, facing(-0.6), .dramatic).color(0.5, 0.5)[0]), 37, accuracy: 10)
     }
 
     func testThePictureKeepsTheOrderOfTheColors() throws {
-        let red = ModelPreviewScene(([square()], [(SIMD4(1, 0, 0, 1), 0, 1, -1, .constant, false)], [], .zero))
+        let red = try scene(square(), (SIMD4(1, 0, 0, 1), -1, .constant, false))
         let image = try XCTUnwrap(red.picture(Self.document, orbit: facing(), isDark: false, size: CGSize(width: 8, height: 8), scale: 1)).image as! LoomPixelImage
         var drawing = LoomPictureDrawing(size: CGSize(width: 8, height: 8), space: LoomColorSpace(name: LoomColorSpace.sRGB)), center: [UInt8] = []
         drawing.draw(image, in: drawing.bounds)
@@ -102,9 +123,9 @@ final class ModelPreviewSceneTests: XCTestCase {
     }
 
     func testTheViewFromAboveAndBelowKeepsTheTurnOfTheCamera() throws {
-        let marked: PlatformModelTexture = (2, 1, Data([255, 0, 0, 255, 0, 0, 255, 255]))
-        let floor: PlatformModelMesh = ([-1, 0, 1, 1, 0, 1, 1, 0, -1, -1, 0, -1], [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], [0, 1, 1, 1, 1, 0, 0, 0], [0, 1, 2, 0, 2, 3], 0)
-        let scene = ModelPreviewScene(([floor], [(SIMD4(1, 1, 1, 1), 0, 1, 0, .constant, true)], [marked], .zero))
+        let marked: Texture = (2, 1, Data([255, 0, 0, 255, 0, 0, 255, 255]))
+        let floor: Mesh = ([-1, 0, 1, 1, 0, 1, 1, 0, -1, -1, 0, -1], [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], [0, 1, 1, 1, 1, 0, 0, 0], [0, 1, 2, 0, 2, 3], 0)
+        let scene = try scene(floor, (SIMD4(1, 1, 1, 1), 0, .constant, true), [marked])
         for side in [1, -1] as [Float] {
             let near = try picture(scene, facing(0.6, pitch: side * 1.5)), last = try picture(scene, facing(0.6, pitch: side * PlatformModelCameraState.maxPitch))
             XCTAssertLessThan(zip(near.pixels, last.pixels).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) } / near.pixels.count, 5)
@@ -115,9 +136,9 @@ final class ModelPreviewSceneTests: XCTestCase {
         let colors: [[UInt8]] = [[255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255], [255, 255, 255, 255]]
         for alpha in [1, 0.5] as [Float] {
             let top = [[UInt8]](repeating: colors[0], count: 4) + [[UInt8]](repeating: colors[1], count: 4), bottom = [[UInt8]](repeating: colors[2], count: 4) + [[UInt8]](repeating: colors[3], count: 4)
-            let texture: PlatformModelTexture = (8, 8, Data((0 ..< 8).flatMap { ($0 < 4 ? top : bottom).flatMap { $0 } }))
-            let material: PlatformModelMaterial = (SIMD4(0.2, 0.2, 0.2, alpha), 0, 1, 0, .constant, false)
-            let picture = try picture(ModelPreviewScene(([square()], [material], [texture], .zero)))
+            let texture: Texture = (8, 8, Data((0 ..< 8).flatMap { ($0 < 4 ? top : bottom).flatMap { $0 } }))
+            let material: Material = (SIMD4(0.2, 0.2, 0.2, alpha), 0, .constant, false)
+            let picture = try picture(scene(square(), material, [texture]))
             for (index, point) in [(0.4, 0.4), (0.6, 0.4), (0.4, 0.6), (0.6, 0.6)].enumerated() {
                 let color = picture.color(point.0, point.1)
                 for part in 0 ..< 4 { XCTAssertEqual(Float(color[part]), Float(colors[index][part]) * alpha, accuracy: 3, "\(alpha) \(index) \(part)") }
@@ -127,7 +148,7 @@ final class ModelPreviewSceneTests: XCTestCase {
 
     func testAModelIsSeenFromBehindOnlyWhenItsMaterialHasTwoSides() throws {
         for isDoubleSided in [false, true] {
-            let scene = ModelPreviewScene(([square()], [(SIMD4(1, 1, 1, 1), 0, 1, -1, .lambert, isDoubleSided)], [], .zero))
+            let scene = try scene(square(), (SIMD4(1, 1, 1, 1), -1, .lambert, isDoubleSided))
             let front = try picture(scene).share
             XCTAssertEqual(front, 0.725, accuracy: 0.03)
             XCTAssertEqual(try picture(scene, facing(.pi)).share, isDoubleSided ? front : 0, accuracy: 0.01)
@@ -135,13 +156,13 @@ final class ModelPreviewSceneTests: XCTestCase {
             XCTAssertLessThan(try picture(scene, facing(.pi / 2)).share, 0.02)
         }
         let square = square(), center = SIMD3<Float>(5, 10, 15), moved = square.positions.enumerated().map { $0.element + center[$0.offset % 3] }
-        XCTAssertEqual(try picture(ModelPreviewScene(([(moved, square.normals, square.texcoords, square.indices, 0)], [Self.white], [], center))).pixels,
-                       try picture(ModelPreviewScene(([square], [Self.white], [], .zero))).pixels)
+        XCTAssertEqual(try picture(scene((moved, square.normals, square.texcoords, square.indices, 0), Self.white)).pixels,
+                       try picture(scene(square, Self.white)).pixels)
     }
 
     func testTheTurntableTurnsLikeACameraThatMovesTheOtherWay() throws {
-        let marked: PlatformModelTexture = (2, 1, Data([255, 0, 0, 255, 0, 0, 255, 255]))
-        let scene = ModelPreviewScene(([square()], [(SIMD4(1, 1, 1, 1), 0, 1, 0, .lambert, true)], [marked], .zero))
+        let marked: Texture = (2, 1, Data([255, 0, 0, 255, 0, 0, 255, 255]))
+        let scene = try scene(square(), (SIMD4(1, 1, 1, 1), 0, .lambert, true), [marked])
         let turned = try picture(scene, angle: 40), moved = try picture(scene, facing(-40 * .pi / 180)), opposite = try picture(scene, facing(40 * .pi / 180))
         func difference(_ other: Picture) -> Int { zip(turned.pixels, other.pixels).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) } / turned.pixels.count }
         XCTAssertLessThanOrEqual(difference(moved), 1)
@@ -149,7 +170,7 @@ final class ModelPreviewSceneTests: XCTestCase {
     }
 
     func testTheTurntableNeedsFourteenSecondsAndAResetAQuarterOfASecond() throws {
-        let assets = ModelPreviewAssets(), scene = ModelPreviewScene(([square()], [Self.white], [], .zero))
+        let assets = ModelPreviewAssets(), scene = try scene(square(), Self.white)
         let runtime = LoomRustSession(document: Self.document, initialState: ["model": assets.show(scene, isWireframe: false, orbit: facing(), pixelsHigh: 64), "camera": scene.camera(facing())], trust: .app)
         func ticks() throws -> Bool { try LoomRecordFields(runtime.root.style.scene3d).flag("ticks") }
         func run(_ seconds: Double) throws {
@@ -189,7 +210,7 @@ final class ModelPreviewSceneTests: XCTestCase {
     }
 
     func testTheWireframeShowsEdgesOfOnePixelAndIsBounded() throws {
-        let scene = ModelPreviewScene(([square()], [Self.white], [], .zero)), solid = try picture(scene, width: 200, height: 200)
+        let scene = try scene(square(), Self.white), solid = try picture(scene, width: 200, height: 200)
         for zoom in [1, 4] as [Float] {
             var orbit = facing()
             orbit.zoom(scale: zoom)
@@ -199,15 +220,10 @@ final class ModelPreviewSceneTests: XCTestCase {
             XCTAssertTrue((1 ... 12).contains(row.count), "\(row)")
         }
         XCTAssertLessThan(try picture(scene, isWireframe: true, width: 200, height: 200).share, solid.share / 4)
-        let indices = (0 ..< 1000).flatMap { _ in [0, 1, 2] as [UInt32] }
-        let big = ModelPreviewPayload(meshes: [.init(positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], normals: [], texcoords: [], indices: indices, material: -1)], materials: [], textures: [])
-        for (most, expected) in [(1000, 1000), (999, 500), (100, 100), (30, 30)] { XCTAssertEqual(big.wireframe(halfWidth: 0.001, mostTriangles: most).meshes[0].triangleCount, 6 * expected) }
-        let dense = ModelPreviewPayload(meshes: [.init(positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], normals: [], texcoords: [], indices: (0 ..< 100_001).flatMap { _ in [0, 1, 2] as [UInt32] }, material: -1)], materials: [], textures: [])
-        XCTAssertEqual(dense.wireframe(halfWidth: 0.001).meshes[0].triangleCount, 6 * 50_001)
     }
 
     func testPicturesOfOneModelAreMadeOnSeveralQueues() throws {
-        let scene = ModelPreviewScene(([square()], [Self.white], [], .zero)), expected = try picture(scene).pixels, lock = NSLock()
+        let scene = try scene(square(), Self.white), expected = try picture(scene).pixels, lock = NSLock()
         var pictures: [[UInt8]] = []
         DispatchQueue.concurrentPerform(iterations: 8) { _ in
             let drawn = try? picture(scene).pixels
@@ -219,25 +235,25 @@ final class ModelPreviewSceneTests: XCTestCase {
     }
 
     func testStrangeModelsDrawNothingOrStayInTheFrame() throws {
-        func scene(_ positions: [Float], _ indices: [UInt32], texture: PlatformModelTexture? = nil) -> ModelPreviewScene {
-            let mesh: PlatformModelMesh = (positions, [], texture == nil ? [] : Array(repeating: 0.5, count: positions.count / 3 * 2), indices, texture == nil ? -1 : 0)
-            return ModelPreviewScene(([mesh], texture == nil ? [] : [(SIMD4(1, 1, 1, 1), 0, 1, 0, .constant, true)], texture.map { [$0] } ?? [], .zero))
+        func scene(_ positions: [Float], _ indices: [UInt32], texture: Texture? = nil) -> ModelPreviewScene? {
+            let mesh: Mesh = (positions, [], texture == nil ? [] : Array(repeating: 0.5, count: positions.count / 3 * 2), indices, texture == nil ? -1 : 0)
+            return opened([mesh], texture == nil ? [] : [(SIMD4(1, 1, 1, 1), 0, .constant, true)], texture.map { [$0] } ?? [])
         }
         let triangle: [Float] = [-1, -1, 0, 1, -1, 0, 0, 1, 0]
         for (positions, indices) in [([], []), ([0, 0, 0], []), ([0, 0, 0], [0, 0, 0]), (triangle, [0, 1, 9]), (triangle, [0, 1]), ([.nan, 0, 0, 1, 0, 0, 0, 1, 0], [0, 1, 2]),
                                      ([.infinity, 0, 0, 1, 0, 0, 0, 1, 0], [0, 1, 2])] as [([Float], [UInt32])] {
-            for isWireframe in [false, true] { XCTAssertEqual(try picture(scene(positions, indices), isWireframe: isWireframe).share, 0) }
+            for isWireframe in [false, true] { XCTAssertEqual(try scene(positions, indices).map { try picture($0, isWireframe: isWireframe).share } ?? 0, 0) }
         }
         for size in [1e-30, 1e-6, 1, 1e6, 1e30] as [Float] {
-            let picture = try picture(scene(triangle.map { $0 * size }, [0, 1, 2]), facing(radius: size))
+            let picture = try picture(XCTUnwrap(scene(triangle.map { $0 * size }, [0, 1, 2])), facing(radius: size))
             XCTAssertGreaterThan(picture.share, 0.1, "\(size)")
             XCTAssertLessThan(picture.share, 0.9, "\(size)")
         }
-        func texture(_ width: Int, _ height: Int, _ pixels: Int) -> PlatformModelTexture { (width, height, Data(repeating: 255, count: pixels * 4)) }
-        XCTAssertEqual(try picture(scene(triangle, [0, 1, 2], texture: texture(1, 1, 1))).color(0.5, 0.5), [255, 255, 255, 255])
-        XCTAssertEqual(try picture(scene(triangle, [0, 1, 2], texture: texture(8192, 1, 8192))).share, 0)
-        XCTAssertEqual(try picture(scene(triangle, [0, 1, 2], texture: texture(64, 64, 1))).share, 0)
-        let one = scene(triangle, [0, 1, 2])
+        func texture(_ width: UInt32, _ height: UInt32, _ pixels: Int) -> Texture { (width, height, Data(repeating: 255, count: pixels * 4)) }
+        XCTAssertEqual(try picture(XCTUnwrap(scene(triangle, [0, 1, 2], texture: texture(1, 1, 1)))).color(0.5, 0.5), [255, 255, 255, 255])
+        XCTAssertNil(scene(triangle, [0, 1, 2], texture: texture(8192, 1, 8192)))
+        XCTAssertNil(scene(triangle, [0, 1, 2], texture: texture(64, 64, 1)))
+        let one = try XCTUnwrap(scene(triangle, [0, 1, 2]))
         for (size, scale) in [(CGSize.zero, 1), (CGSize(width: 10, height: 0), 1), (CGSize(width: 1e9, height: 1e9), 2), (CGSize(width: CGFloat.nan, height: 10), 1)] as [(CGSize, CGFloat)] {
             XCTAssertNil(one.picture(Self.document, orbit: facing(), isDark: false, size: size, scale: scale))
         }

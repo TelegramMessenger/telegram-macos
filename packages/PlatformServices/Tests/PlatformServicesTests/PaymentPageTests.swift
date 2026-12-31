@@ -1,14 +1,15 @@
 import Foundation
 import PlatformServices
-import PlatformWindows
 import XCTest
 
-final class WindowsPaymentPageTests: XCTestCase {
-    private let browser = FakeWebBrowser()
-    private let form = "https://pay.test/form"
+final class PaymentPageTests: XCTestCase {
+    private let browser = HeadlessWebViews()
+    private let form = URL(string: "https://pay.test/form")!
+
+    override func setUp() { browser.host = HeadlessHost() }
 
     private func open(_ setup: PlatformPaymentPageSetup) -> PlatformPaymentPage? {
-        Platform.headless(webViews: WindowsWebViews(host: browser)).paymentPage(setup)
+        Platform.headless(webViews: browser).paymentPage(setup)
     }
 
     func testThePageAsksAboutEveryNavigation() throws {
@@ -18,27 +19,28 @@ final class WindowsPaymentPageTests: XCTestCase {
             asked.append("\(navigation.url?.absoluteString ?? "none")\(navigation.isLink ? " link" : "")")
             answer(navigation.url?.host == "pay.test")
         }
-        let page = try XCTUnwrap(open(setup)), web = try XCTUnwrap(browser.pages.first)
+        let page = try XCTUnwrap(open(setup)), web = try XCTUnwrap(browser.views.first)
         XCTAssertTrue(page.host === web.host)
-        XCTAssertTrue(web.options.isInspectable)
-        XCTAssertFalse(web.options.isPrivate)
-        page.load(try XCTUnwrap(URL(string: form)))
-        XCTAssertEqual(web.calls, ["navigate \(form)"])
-        XCTAssertTrue(web.start(form))
-        XCTAssertFalse(web.start("https://bank.test/", isUserInitiated: true))
-        XCTAssertEqual(asked, [form, "https://bank.test/ link"])
+        XCTAssertTrue(web.setup.isInspectable)
+        XCTAssertEqual(web.setup.store, .shared)
+        page.load(form)
+        XCTAssertEqual(web.actions, [.load(PlatformWebRequest(form))])
+        web.serve()
+        web.serve(URL(string: "https://bank.test/"), isLink: true)
+        XCTAssertEqual(web.url, form)
+        XCTAssertEqual(asked, [form.absoluteString, "https://bank.test/ link"])
     }
 
     func testALateAnswerOpensTheAddress() throws {
         var setup = PlatformPaymentPageSetup(), answers: [(Bool) -> Void] = []
         setup.decide = { answers.append($1) }
-        let page = try XCTUnwrap(open(setup)), web = try XCTUnwrap(browser.pages.first)
-        page.load(try XCTUnwrap(URL(string: form)))
-        XCTAssertFalse(web.start(form))
+        let page = try XCTUnwrap(open(setup)), web = try XCTUnwrap(browser.views.first)
+        let answer = web.ask(false) { .decide(PlatformWebNavigationRequest(url: form, isLink: false, isFromMainFrame: true, target: .mainFrame), $0) }
+        XCTAssertNil(answer.value)
         answers.first?(true)
-        XCTAssertEqual(web.calls, ["navigate \(form)", "navigate \(form)"])
-        XCTAssertTrue(web.start(form))
+        XCTAssertEqual(answer.value, true)
         XCTAssertEqual(answers.count, 1)
+        page.close()
     }
 
     func testMessagesArriveOnlyWhenTheyWereAskedFor() throws {
@@ -46,12 +48,11 @@ final class WindowsPaymentPageTests: XCTestCase {
             var setup = PlatformPaymentPageSetup(), received: [([String: String]?, Bool)] = []
             (setup.messageName, setup.script) = (name, "window.probe = 1;")
             setup.received = { received.append(($0 as? [String: String], $1)) }
-            let page = try XCTUnwrap(open(setup)), web = try XCTUnwrap(browser.pages.last)
-            XCTAssertEqual(web.options.scripts.count, 2)
-            XCTAssertEqual(web.options.scripts.last, "window.probe = 1;")
-            XCTAssertEqual(web.options.scripts.first?.contains("\"performAction\""), name != nil)
+            let page = try XCTUnwrap(open(setup)), web = try XCTUnwrap(browser.views.last)
+            XCTAssertEqual(web.setup.scripts.map(\.source), ["window.probe = 1;"])
+            XCTAssertEqual(web.setup.messageName, name ?? "")
             for isMainFrame in [true, false] {
-                web.client?.receive(.message(#"{"origin":"https://pay.test","fields":{"eventName":"payment_form_submit"}}"#, source: form, isMainFrame: isMainFrame))
+                web.send(.message(PlatformWebMessage(body: ["eventName": "payment_form_submit"], isMainFrame: isMainFrame, origin: nil)))
             }
             XCTAssertEqual(received.map(\.0), name == nil ? [] : [["eventName": "payment_form_submit"], ["eventName": "payment_form_submit"]])
             XCTAssertEqual(received.map(\.1), name == nil ? [] : [true, false])
@@ -60,14 +61,13 @@ final class WindowsPaymentPageTests: XCTestCase {
     }
 
     func testNothingOpensWithoutAPlaceToShowItOrInLockdown() {
-        browser.host = nil
-        XCTAssertNil(open(PlatformPaymentPageSetup()))
-        XCTAssertEqual(browser.pages.map(\.calls), [["close"]])
-        browser.host = HeadlessHost()
         var setup = PlatformPaymentPageSetup()
         setup.configure = { $0.enableLockdown(ephemeral: true) }
+        browser.opensLockedDownPages = false
         XCTAssertNil(open(setup))
-        XCTAssertEqual(browser.pages.count, 1)
+        browser.host = nil
+        XCTAssertNil(open(PlatformPaymentPageSetup()))
+        XCTAssertEqual(browser.views.map(\.actions), [[.close], [.close]])
         XCTAssertNil(Platform.headless().paymentPage(PlatformPaymentPageSetup()))
     }
 
@@ -75,13 +75,13 @@ final class WindowsPaymentPageTests: XCTestCase {
         var setup = PlatformPaymentPageSetup(), asked = 0
         setup.decide = { asked += 1; $1(true) }
         var page = open(setup)
-        let first = try XCTUnwrap(browser.pages.first)
+        let first = try XCTUnwrap(browser.views.first)
         page?.close()
-        XCTAssertFalse(first.start(form))
+        first.serve(form)
         page = open(setup)
         page = nil
-        XCTAssertEqual(browser.pages.map(\.calls), [["close"], ["close"]])
-        XCTAssertFalse(browser.pages[1].start(form))
+        XCTAssertEqual(browser.views.map(\.actions), [[.close], [.close]])
+        browser.views[1].serve(form)
         XCTAssertEqual(asked, 0)
     }
 }

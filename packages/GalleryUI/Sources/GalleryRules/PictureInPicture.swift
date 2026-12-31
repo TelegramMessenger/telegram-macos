@@ -1,4 +1,4 @@
-import Foundation
+import LoomGeometry
 
 package func pipOrigin(in screen: CGRect, size: CGSize) -> CGPoint {
     NSMakePoint(NSMaxX(screen) - size.width - 30, NSMaxY(screen) - size.height - 50)

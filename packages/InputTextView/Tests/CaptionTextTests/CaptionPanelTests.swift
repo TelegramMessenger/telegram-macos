@@ -161,9 +161,9 @@ final class CaptionPanelTests: XCTestCase {
         state.settle(fold.shape)
         let surface = LoomCaptionSurface(content: content, shape: fold.shape, includesLinks: true, ruler: clusterRuler, plain: { (self.font, self.ink) }) { _, _ in { _, _, glyphs in glyphs() } }
         func layout() throws -> LoomHostTextLayout {
-            try XCTUnwrap(state.layout(content, surface: surface, tint: ink, spoilerColor: ink, snap: { $0 }, isEmoji: { _ in true }))
+            try XCTUnwrap(state.layout(content, surface: surface, tint: ink, spoilerColor: ink, snap: { $0 }, emoji: { _ in ("frames:story:loop:rate=30:tint", NSObject()) }))
         }
-        XCTAssertEqual(try layout().emojis.map(\.id), ["storyCaption.emoji.1.0"])
+        XCTAssertEqual(try layout().emojis.map(\.id), ["frames:story:loop:rate=30:tint"])
         XCTAssertEqual(try layout().spoilers.map(\.range), [(text as NSString).range(of: "secret")])
         guard case let .link(link)? = state.target("0"), case .date? = state.target("1") else { return XCTFail("wrong targets") }
         XCTAssertEqual(link.value as? String, "a")

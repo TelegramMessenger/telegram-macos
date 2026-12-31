@@ -29,7 +29,7 @@ func giftRibbon(g, glass) {
     let outline = g.profile ? sale && !g.grid : (!g.preview && (auction || premium || (g.soldOut && g.resale)))
     return caption == nil ? nil : ["text": caption, "colors": inks, "glass": glass, "outline": outline && !glass, "textColor": "#ffffffff"]
 }
-func giftStar(ink, size, weight) = ["text": "🤡", "emoji": "giftStar." + substring(ink, 1), "size": size, "weight": weight, "color": ink]
+func giftStar(ink, size, weight) = ["text": "🤡", "emoji": "frames:app.star_currency_mono:loop:tint", "size": size, "weight": weight, "color": ink]
 func giftSpan(label, ink, size, weight) = ["text": label, "color": ink, "size": size, "weight": weight]
 func giftStarsLine(g) {
     let label = l10n("Gift.Premium.PayOrStars", "🤡 " + amounts.stars(g.alternate, 0))

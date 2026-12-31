@@ -74,7 +74,6 @@ final class StoryChromeView {
             return true
         }
         libraries.linkValue = { [weak self] in self?.captionLinkValue($0) }
-        images.inlineEmoji = { [weak self] in self?.captionEmoji($0, size: $1, tint: $2) }
         screen.view.textMenu = { [weak self] _, request in self?.showCaptionMenu(request) }
         screen.view.copyAttributedText = nil
         screen.view.copyText = { [weak self] in self?.copyCaption($0) ?? false }

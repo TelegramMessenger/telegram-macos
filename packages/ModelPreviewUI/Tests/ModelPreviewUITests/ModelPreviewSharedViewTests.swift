@@ -41,7 +41,7 @@ final class ModelPreviewSharedViewTests: XCTestCase {
 
     private final class Previews: PlatformModelPreview {
         let live = Live()
-        func makeModel(_ data: PlatformModelSceneData) -> AnyObject { NSObject() }
+        func makeModel(_ payload: Data) -> AnyObject? { NSObject() }
         func makeInteractiveView() -> PlatformModelPreviewView { live }
         func renderSnapshot(model: AnyObject, orbit: PlatformModelCameraState, size: CGSize, scale: CGFloat, isDark: Bool) -> PlatformModelSnapshot? {
             LoomPixelImage(width: 1, height: 1, bytesPerRow: 4, pixels: [255, 255, 255, 255]).map { PlatformModelSnapshot(image: $0, size: size) }
@@ -51,8 +51,7 @@ final class ModelPreviewSharedViewTests: XCTestCase {
     private static let previews = Previews()
     private static let helpers: HeadlessIsolatedHelpers = {
         let helpers = HeadlessIsolatedHelpers()
-        let mesh = ModelPreviewPayload.Mesh(positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], normals: [], texcoords: [], indices: [0, 1, 2], material: -1)
-        let payload = ModelPreviewPayload(meshes: [mesh], materials: [], textures: []).encoded()
+        let payload = modelBytes([0, 0, 0, 1, 0, 0, 0, 1, 0], indices: [0, 1, 2])
         helpers.handle(IsolatedHelper.modelPreview.name) { _, answer in answer(.reply(payload)) }
         return helpers
     }()

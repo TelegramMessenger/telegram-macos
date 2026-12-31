@@ -1,6 +1,7 @@
 use crate::error::Error;
 use crate::limits::Limits;
 use crate::payload::{Joint, Payload};
+use loom_model_payload::clip_key;
 use std::collections::HashSet;
 
 enum Fault {
@@ -274,7 +275,7 @@ fn check_animations(payload: &Payload, limits: &Limits, joint_count: usize) -> R
     let mut total_keyframes = 0usize;
     let mut names = HashSet::new();
     for clip in &payload.animations {
-        if !valid_name(&clip.name, limits.max_name_bytes) || !names.insert(clip.name.as_str()) {
+        if !valid_name(&clip.name, limits.max_name_bytes) || !names.insert(clip_key(&clip.name)) {
             return Err(Fault::Malformed);
         }
         if !clip.duration.is_finite() || clip.duration < 0.0 || clip.duration > limits.max_animation_duration {

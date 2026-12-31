@@ -1,11 +1,17 @@
 import Foundation
-import LoomAudioPayload
+import TelegramRust
 
 package final class LoomPluginSoundCache {
     let directory: URL
 
     package init(directory: URL) {
         self.directory = directory
+    }
+
+    static func check(_ mode: UInt64, _ bytes: [UInt8]) -> UInt8 {
+        var verdict: UInt8 = 1
+        _ = telegram_sound_check(mode, bytes, bytes.count, &verdict, 1)
+        return verdict
     }
 
     static func validName(_ value: String) -> Bool {
@@ -30,16 +36,16 @@ package final class LoomPluginSoundCache {
         guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
               (attributes[.type] as? FileAttributeType) == .typeRegular,
               let size = (attributes[.size] as? NSNumber)?.intValue,
-              size >= LoomAudioPayload.headerSize, size <= LoomPluginPackage.maxImportedAudioPayloadBytes,
+              size <= LoomPluginPackage.maxImportedAudioPayloadBytes,
               let data = try? Data(contentsOf: url, options: .alwaysMapped), data.count == size,
-              (try? LoomAudioPayload.validateEncoded(data, limits: .plugin)) != nil else { return nil }
+              Self.check(0, [UInt8](data)) == 0 else { return nil }
         return data
     }
 
     func matching(_ url: URL, _ payload: Data) -> Data? {
         guard let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? NSNumber, size.intValue == payload.count,
               let data = try? Data(contentsOf: url, options: .alwaysMapped), data.count == payload.count,
-              data.prefix(LoomAudioPayload.headerSize) == payload.prefix(LoomAudioPayload.headerSize) else { return nil }
+              data.prefix(16) == payload.prefix(16) else { return nil }
         return data
     }
 
@@ -66,7 +72,7 @@ package final class LoomPluginSoundCache {
                 throw LoomPluginError.unavailable("Audio decode service is unavailable")
             }
             let payload = try decode(data, fileExtension, hash)
-            try LoomAudioPayload.validateEncoded(payload, limits: .plugin)
+            guard Self.check(0, [UInt8](payload)) == 0 else { throw CocoaError(.fileReadCorruptFile) }
             return store(payload, id: id, hash: hash)
         }
     }
