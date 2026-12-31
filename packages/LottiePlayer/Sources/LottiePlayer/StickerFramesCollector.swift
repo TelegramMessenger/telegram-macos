@@ -1,26 +1,17 @@
 import Foundation
+import LoomApp
 import LoomUI
 import TelegramCore
 
 public struct StickerFrame {
     public let fileId: EngineMedia.Id
-    public let layer: SimpleLayer
-    public let playback: (any LottieFramePlayback)?
+    public let image: LoomPixelImage
+    public let screenFrame: CGRect
 
-    #if canImport(QuartzCore) && !LOOM_PORTABLE
-    public init(fileId: EngineMedia.Id, layer: SimpleLayer, player: LottiePlayerView? = nil) {
+    public init(fileId: EngineMedia.Id, image: LoomPixelImage, screenFrame: CGRect) {
         self.fileId = fileId
-        self.layer = layer
-        self.playback = player
-    }
-    #else
-    public init(fileId: EngineMedia.Id, layer: SimpleLayer) { (self.fileId, self.layer, playback) = (fileId, layer, nil) }
-    #endif
-
-    public init(fileId: EngineMedia.Id, layer: SimpleLayer, playback: LottieLayerPlayer) {
-        self.fileId = fileId
-        self.layer = layer
-        self.playback = playback
+        self.image = image
+        self.screenFrame = screenFrame
     }
 }
 
