@@ -1257,8 +1257,12 @@ component MenuRow(title, icon = "", key = "", checked = false, submenu = false, 
                     Text(title).font(.body).color(enabled ? (destructive ? "red" : ink) : "secondary@0.75").lineLimit(1).smoothFonts().padding(top: 2)
                     if nameMark != nil {
                         Spacer().frame(width: 2)
-                        Media(nameMark.source).frame(width: nameMark.width, height: nameMark.height).opacity(enabled ? 1 : 0.6)
-                            .accessibility(role: "none").disabled(true)
+                        if nameMark.frameId != nil {
+                            PeerNameBadge(badge: nameMark, id: "menu-status-" + pick).opacity(enabled ? 1 : 0.6).accessibility(role: "none").disabled(true)
+                        } else {
+                            Media(nameMark.source).frame(width: nameMark.width, height: nameMark.height).opacity(enabled ? 1 : 0.6)
+                                .accessibility(role: "none").disabled(true)
+                        }
                     }
                     if afterName != nil {
                         Spacer().frame(width: 2)
@@ -1283,8 +1287,12 @@ component MenuRow(title, icon = "", key = "", checked = false, submenu = false, 
             if custom != nil { Media(custom.source).frame(width: custom.width, height: custom.height) } else if detail != "" { Text(spans: [["text": title + "\n"], ["text": detail, "color": enabled ? detailInk : "secondary@0.75"]]).font(.body).color(enabled ? (destructive ? "red" : ink) : "secondary@0.75").lineLimit(2).padding(top: spansTop) } else if spans != nil && (wrap == 0 || contains(title, "\n")) { Text(spans: spans).font(.body).color(enabled ? (destructive ? "red" : ink) : "secondary@0.75").lineLimit(contains(title, "\n") ? 2 : 1).padding(top: spansTop) } else if wrap > 0 { Text(spans: spans ?? [["text": title]]).font(.body).color(enabled ? (destructive ? "red" : ink) : "secondary@0.75").smoothFonts().frame(maxWidth: wrap - 28).padding(top: 4, bottom: 2) } else { Text(title).font(.body).color(enabled ? (destructive ? "red" : ink) : "secondary@0.75").lineLimit(1).smoothFonts().padding(top: textTop) }
             if nameMark != nil {
                 Spacer().frame(width: 2)
-                Media(nameMark.source).frame(width: nameMark.width, height: nameMark.height).opacity(enabled ? 1 : 0.6)
-                    .accessibility(role: "none").disabled(true)
+                if nameMark.frameId != nil {
+                    PeerNameBadge(badge: nameMark, id: "menu-status-" + pick).opacity(enabled ? 1 : 0.6).accessibility(role: "none").disabled(true)
+                } else {
+                    Media(nameMark.source).frame(width: nameMark.width, height: nameMark.height).opacity(enabled ? 1 : 0.6)
+                        .accessibility(role: "none").disabled(true)
+                }
             }
             if afterName != nil {
                 Spacer().frame(width: 2)

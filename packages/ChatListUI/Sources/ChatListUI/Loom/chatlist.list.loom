@@ -89,7 +89,9 @@ on miniAppMenu(id, text) { emit("copyMiniAppText", id, text) }
 on preview(id) { app.activateRow(id, "preview") }
 on community(id) { app.activateRow(id, "community") }
 on topic(id) { app.activateRow(id, "topic") }
-on rowMenuItems(items) { ui.menu("rowMenuPick", items, "rowMenuHover") }
+on rowMenuItems(items, liteEmoji) {
+    ui.menu("rowMenuPick", rowMenus.birthdayMenu(items, liteEmoji == true || env.reduceMotion), "rowMenuHover")
+}
 func listRowMenu(m, key) = rowMenus.rowMenu([...m, "selectionKey": tokens.messageMenuLayout == 1 ? key : nil])
 on rowMenu(m, key) {
     let items = listRowMenu(m, key)
