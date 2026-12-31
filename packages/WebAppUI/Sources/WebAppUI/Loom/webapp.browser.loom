@@ -8,6 +8,7 @@ import ui
 import motion
 import webApps
 import "./webapp.peer.loom"
+import peerStatus from "telegram:peerStatus"
 
 state width = 400
 state session = ""
@@ -30,8 +31,8 @@ func findSummary() = findQuery == "" ? ""
     : found.status == "unavailable" ? l10n("PageFind.Unavailable")
     : ""
 
-func peerBadge(peer) = peer.verified ? "icon.peerVerified" : peer.scam ? "icon.peerScam"
-    : peer.fake ? "icon.peerFake" : peer.premium ? "icon.peerPremium" : ""
+func peerBadge(peer) = peer.isVerified ? "icon.peerVerified" : peer.isScam ? "icon.peerScam"
+    : peer.isFake ? "icon.peerFake" : peer.isPremium ? "icon.peerPremium" : ""
 
 let browserFrameInset = 10
 let headerButtonInset = 40
@@ -42,8 +43,11 @@ let tabIconSpacing = 10
 let unselectedTabWidth = 40
 let minTabTextWidth = 40
 
-func reservedWidth(peer) = ceil((peer.verificationWidth != nil ? peer.verificationWidth + 4 : 0)
-    + (peer.statusWidth != nil ? peer.statusWidth + 3 : 0))
+func reservedWidth(peer) {
+    let verification = peerStatus.markWidth(peer, true)
+    let status = peerStatus.markWidth(peer, false)
+    return (verification == nil ? 0 : verification + 4) + (status == nil ? 0 : status + 3)
+}
 
 func tabMaxTextWidth(windowWidth, tabCount) {
     let headerChrome = browserFrameInset * 2 + headerButtonInset * 2
@@ -149,13 +153,16 @@ on openMenu() {
 
 func closeTabItem() = ["title": l10n("WebApp.Close"), "id": "browser.close", "icon": "menu_clear_history"]
 
-func appMenuItem(app) = [
-    "title": webAppPeerTitle(app.peer),
-    "id": "browser.app:" + app.id,
-    "image": "peer:" + app.id,
-    "nameMark": app.status != nil ? ["source": "peerStatus:" + app.id, "width": app.status.width, "height": app.status.height] : nil,
-    "spans": app.subscribers != nil ? [["text": webAppPeerTitle(app.peer)], ["text": " " + formatCompactNumber(app.subscribers), "color": "secondary"]] : nil
-]
+func appMenuItem(app) {
+    let status = peerStatus.presentation(peerStatus.mask(app.marks, false))
+    return [
+        "title": webAppPeerTitle(app.peer),
+        "id": "browser.app:" + app.id,
+        "image": "peer:" + app.id,
+        "nameMark": status.shown ? ["source": "peerStatus:" + app.id, "width": status.smallWidth, "height": status.smallHeight] : nil,
+        "spans": app.subscribers != nil ? [["text": webAppPeerTitle(app.peer)], ["text": " " + formatCompactNumber(app.subscribers), "color": "secondary"]] : nil
+    ]
+}
 
 func tabMenuItems(menu) = menu.page + (menu.fullscreen ? [] : [closeTabItem()])
 

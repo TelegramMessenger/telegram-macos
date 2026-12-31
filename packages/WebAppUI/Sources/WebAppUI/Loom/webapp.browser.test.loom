@@ -25,7 +25,7 @@ test "a fullscreen tab without page items shows no menu" {
 
 test "the more menu adds popular apps and Close All" {
     expect(moreMenuItems(["page": [["title": "Copy Link", "id": "copy", "icon": "menu_copy"]], "selectedId": "t1", "hasSelected": true, "fullscreen": false,
-        "recent": [["id": "11", "peer": ["user": ["firstName": "Wallet"]], "subscribers": 10000, "status": ["width": 16, "height": 16]]],
+        "recent": [["id": "11", "peer": ["user": ["firstName": "Wallet"]], "subscribers": 10000, "marks": ["isVerified": true]]],
         "recommended": [["id": "12", "peer": ["user": ["firstName": "Games", "lastName": nil]]]], "tabCount": 2]) == [
         ["title": "Copy Link", "id": "copy", "icon": "menu_copy"],
         ["title": "Close", "id": "browser.close", "icon": "menu_clear_history"],
@@ -188,7 +188,7 @@ test "two tabs at 281 points both fit in the header, and narrow tabs stay readab
     ]])
     expect(element("tab:t1").frame.width >= 100 && element("tab:t1").frame.width <= 211 - 100)
     set(width: 281, data: ["fullscreen": false, "tabs": [
-        ["id": "t1", "selected": true, "origin": ["kind": "bot", "peer": ["user": ["firstName": "Telegram Mini App With A Very Long Title"]]], "peer": ["id": "101", "verified": true, "verificationWidth": 16, "statusWidth": 16], "pageReady": true],
+        ["id": "t1", "selected": true, "origin": ["kind": "bot", "peer": ["user": ["firstName": "Telegram Mini App With A Very Long Title"]]], "peer": ["id": "101", "isVerified": true, "hasVerificationIcon": true], "pageReady": true],
         ["id": "t2", "selected": false, "origin": ["kind": "straight", "title": "Two"], "pageReady": true],
         ["id": "t3", "selected": false, "origin": ["kind": "straight", "title": "Three"], "pageReady": true]
     ]])
@@ -197,14 +197,14 @@ test "two tabs at 281 points both fit in the header, and narrow tabs stay readab
 
 test "at 400 points the header stays unchanged with several tabs, back button, menu and verification mark" {
     set(width: 400, data: ["fullscreen": false, "tabs": [
-        ["id": "t1", "selected": true, "origin": ["kind": "bot", "peer": ["user": ["firstName": "Example Bot"]]], "subtitle": "mini app", "peer": ["id": "101", "verified": true, "verificationWidth": 16, "statusWidth": 16], "isBackButton": true, "pageReady": true]
+        ["id": "t1", "selected": true, "origin": ["kind": "bot", "peer": ["user": ["firstName": "Example Bot"]]], "subtitle": "mini app", "peer": ["id": "101", "isVerified": true, "hasVerificationIcon": true], "isBackButton": true, "pageReady": true]
     ]])
     expect(element("close").frame.x == 10 && element("close").frame.width == 50)
     expect(element("more").exists && element("more").frame.width == 50)
     expect(element("tab:t1").frame.x + 10 == element("close").frame.x + element("close").frame.width)
     expect(element("tab:t1").frame.width > 165 && element("tab:t1").frame.width < 220)
     set(width: 400, data: ["fullscreen": false, "tabs": [
-        ["id": "t1", "selected": true, "origin": ["kind": "bot", "peer": ["user": ["firstName": "Example Bot"]]], "subtitle": "mini app", "peer": ["id": "101", "verified": true, "verificationWidth": 16, "statusWidth": 16], "isBackButton": true, "pageReady": true],
+        ["id": "t1", "selected": true, "origin": ["kind": "bot", "peer": ["user": ["firstName": "Example Bot"]]], "subtitle": "mini app", "peer": ["id": "101", "isVerified": true, "hasVerificationIcon": true], "isBackButton": true, "pageReady": true],
         ["id": "t2", "selected": false, "origin": ["kind": "straight", "title": "Two"], "pageReady": true],
         ["id": "t3", "selected": false, "origin": ["kind": "straight", "title": "Three"], "pageReady": true],
         ["id": "t4", "selected": false, "origin": ["kind": "straight", "title": "Four"], "pageReady": true],
@@ -219,5 +219,17 @@ test "tab text width sums the parts of the header and keeps a readable floor" {
     expect(tabMaxTextWidth(281, 0) == 111 && tabMaxTextWidth(281, 1) == 111 && tabMaxTextWidth(281, 2) == 71 && tabMaxTextWidth(281, 3) == 40)
     expect(tabMaxTextWidth(211, 1) == 41 && tabMaxTextWidth(211, 2) == 40)
     expect(tabMaxTextWidth(400, 1) == 230 && tabMaxTextWidth(400, 2) == 190 && tabMaxTextWidth(400, 3) == 150 && tabMaxTextWidth(400, 6) == 150)
-    expect(tabMaxTitleWidth(111, ["verificationWidth": 16, "statusWidth": 16]) == 72 && tabMaxTitleWidth(40, ["verificationWidth": 16, "statusWidth": 16]) == 40)
+    expect(tabMaxTitleWidth(111, ["isVerified": true, "hasVerificationIcon": true]) == 72 && tabMaxTitleWidth(40, ["isVerified": true, "hasVerificationIcon": true]) == 40)
+}
+
+test "browser reserves room for the verification icon and a combined emoji status" {
+    expect(reservedWidth(["hasVerificationIcon": true]) == 20)
+    expect(reservedWidth(["isVerified": true, "hasEmojiStatus": true]) == 37)
+    expect(reservedWidth(nil) == 0)
+}
+
+test "app menu sizes a warning or emoji mark from peer flags" {
+    expect(appMenuItem(["id": "9", "marks": ["isScam": true]]).nameMark == ["source": "peerStatus:9", "width": 36, "height": 16])
+    expect(appMenuItem(["id": "9", "marks": ["hasEmojiStatus": true]]).nameMark.width == 16)
+    expect(appMenuItem(["id": "9", "marks": [:]]).nameMark == nil)
 }
