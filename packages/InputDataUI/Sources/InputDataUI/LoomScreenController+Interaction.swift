@@ -1,4 +1,5 @@
 import Foundation
+import LoomApp
 import LoomUI
 
 final class LoomInteractionContent: InteractionContentViewProtocol {
@@ -20,6 +21,14 @@ final class LoomInteractionContent: InteractionContentViewProtocol {
 }
 
 public extension LoomScreenController {
+    func previewPictures(_ handler: String, _ arguments: [Value], elements: [String], scale: CGFloat) -> [String: LoomPixelImage] {
+        guard let view = loomView else { return [:] }
+        let copy = LoomView(document: view.pageDocument, theme: view.theme, environment: view.pageEnvironment, initialState: currentState, frame: view.bounds, images: view.images, trust: view.trust, startsSources: false, rendersInitially: false)
+        copy.backgroundToken = view.backgroundToken
+        _ = copy.handle(handler, arguments)
+        return Dictionary(elements.compactMap { id in copy.renderedImage(ofElement: id, scale: scale).map { (id, $0.image) } }) { $1 }
+    }
+
     func interactionContent(map: @escaping (AnyHashable) -> String?) -> InteractionContentViewProtocol {
         LoomInteractionContent(controller: self, map: map)
     }
