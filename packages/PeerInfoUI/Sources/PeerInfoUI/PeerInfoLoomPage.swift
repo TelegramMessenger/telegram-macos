@@ -986,19 +986,7 @@ extension PeerInfoLoomPage {
         let space = "profileCard"
         guard let view = screen?.loomView else { return }
         guard let color = cardColor, cardAppearance != nil else { view.removeGradientSpace(space); return }
-        let visible = orderedCards.filter { view.element(id: Self.media($0.key)) != nil }
-        guard let offset = visible.lazy.compactMap({ self.gradientOffset($0.key, in: view) }).first else { return }
-        view.setGradientSpace(space, offset: offset, color: color)
-    }
-
-    private func gradientOffset(_ key: Int, in view: LoomView) -> CGFloat? {
-        guard case let .record(fields)? = cardRecords[key]?.record, let rows = fields["rows"]?.asList else { return nil }
-        for row in rows {
-            guard case let .record(values) = row, let id = values["id"]?.asString, let element = view.element(id: id),
-                  view.isRendered(element) else { continue }
-            return frame.minY + view.absoluteFrame(element).minY - view.rect(of: element).minY
-        }
-        return nil
+        if orderedCards.contains(where: { view.element(id: Self.media($0.key)) != nil }) { view.setGradientSpace(space, offset: frame.minY, color: color) }
     }
 
     private func card(link: String) -> PeerInfoLoomRowsItem? {
@@ -1332,9 +1320,7 @@ extension PeerInfoLoomPage {
     private func applyEditGradients(force: Bool = true) {
         guard let view = screen?.loomView else { return }
         guard editAppearance != nil, let fill = editFill, !orderedEditCards.isEmpty else {
-            for name in editSpaces {
-                view.removeGradientSpace(name)
-            }
+            editSpaces.forEach(view.removeGradientSpace)
             editSpaces.removeAll()
             return
         }
@@ -1347,26 +1333,16 @@ extension PeerInfoLoomPage {
             guard case let .record(row) = value, let id = row["id"]?.asString, let name = row["space"]?.asString else { return nil }
             return (id, name)
         }
-        let found = view.placements(Set(names.map(\.0)))
-        var offset = frame.minY
-        for (id, _) in names {
-            guard let element = found[id], element.isRendered else { continue }
-            offset = frame.minY + element.frame.minY - element.rect.minY
-            break
-        }
-        var live = Set<String>()
+        let live = Set(names.map(\.1))
         for (id, name) in names {
-            live.insert(name)
-            if !full, let row = view.pageRect(id: id) ?? found[id]?.frame {
+            if !full, let row = view.pageRect(id: id) {
                 let color = fill(frame.minY + row.minY)
                 view.setGradientSpace(name, offset: 0) { _ in color }
             } else {
-                view.setGradientSpace(name, offset: offset, color: fill)
+                view.setGradientSpace(name, offset: frame.minY, color: fill)
             }
         }
-        for name in editSpaces.subtracting(live) {
-            view.removeGradientSpace(name)
-        }
+        editSpaces.subtracting(live).forEach(view.removeGradientSpace)
         editSpaces = live
     }
 
