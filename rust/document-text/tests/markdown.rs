@@ -413,3 +413,23 @@ fn a_web_address_keeps_its_dollars() {
         }
     }
 }
+
+#[test]
+fn a_formula_glued_to_a_bare_address_is_read() {
+    let cases: &[(&str, &[&str])] = &[
+        ("https://e.org/=$x$", &["x"]),
+        ("https://e.org/?$x$", &["x"]),
+        ("https://e.org/?a=1&$x$", &["x"]),
+        ("https://e.org/$x$", &["x"]),
+        ("**https://e.org/**=$x$", &["x"]),
+        ("https://e.org,$a$/$b$", &["a", "b"]),
+        ("see https://e.org/=$x + y$, then $z$", &["x + y", "z"]),
+        ("| https://e.org/=$x$|", &["x"]),
+        ("来源https://e.org/=$x$。", &["x"]),
+    ];
+    for &(text, formulas) in cases {
+        let prepared = markdown::prepare(text.as_bytes()).unwrap();
+        let found: Vec<_> = prepared.formulas.iter().map(|formula| String::from_utf8_lossy(&formula.latex)).collect();
+        assert_eq!(found, formulas, "{text}");
+    }
+}
