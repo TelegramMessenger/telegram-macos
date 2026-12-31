@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 
 public struct LoomCaptionRuler {
     let offset: (LoomShapedLine, Int) -> CGFloat

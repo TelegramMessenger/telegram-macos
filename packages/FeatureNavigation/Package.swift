@@ -28,7 +28,7 @@ let package = Package(
             .product(name: "TelegramMediaImages", package: "TelegramMediaImages"),
             .product(name: "TelegramUtils", package: "TelegramUtils"),
             .product(name: "AppAnalytics", package: "AppAnalytics"), .product(name: "SceneEffects", package: "SceneEffects"), .product(name: "LottiePlayer", package: "LottiePlayer"),
-            .product(name: "LoomApp", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "LoomCore", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
+            .product(name: "LoomApp", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
         ], exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(name: "FeatureNavigationTests", dependencies: [
             "FeatureNavigation",
