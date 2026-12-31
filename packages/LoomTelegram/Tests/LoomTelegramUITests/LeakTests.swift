@@ -202,8 +202,7 @@ final class LeakTests: XCTestCase {
         }
 
         try assertViewFreed("VStack { Text(\"+12.5 GRAM\").roll(pending: true, at: 0).id(\"t\") }", prelude: nil, size: NSSize(width: 200, height: 60)) { v, _ in
-            let roll = try XCTUnwrap((v.element(id: "t")?.renderObject as? TextLayer)?.roll)
-            return [WeakBox(roll, "TextRoll")]
+            [WeakBox(try XCTUnwrap(v.rustPage), "rollPage")]
         }
 
         try assertViewFreed("VStack { ZStack {}.frame(width: 80, height: 40).backdrop(material: \"window\", tint: \"#00000040\").cornerRadius(10).id(\"m\") }", prelude: nil, size: NSSize(width: 200, height: 100)) { v, _ in
