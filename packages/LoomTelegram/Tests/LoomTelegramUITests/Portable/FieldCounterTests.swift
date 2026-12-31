@@ -38,7 +38,7 @@ final class FieldCounterTests: InputRowTestCase {
                 XCTAssertEqual(label.maxX, input.maxX + CGFloat(inset), accuracy: 0.5, "\(emoji) \(text)")
                 XCTAssertEqual(label.maxY, input.maxY, accuracy: 0.5, "\(emoji) \(text)")
                 XCTAssertEqual(element.style.accessibilityRole, "none")
-                if inset == 28 { XCTAssertFalse(v.takesClick(at: CGPoint(x: label.midX, y: label.midY))) }
+                if inset == 28 { XCTAssertNil(v.interactiveElement(at: CGPoint(x: label.midX, y: label.midY))) }
             }
             XCTAssertEqual(v.rect(of: field).width, empty.width)
         }
