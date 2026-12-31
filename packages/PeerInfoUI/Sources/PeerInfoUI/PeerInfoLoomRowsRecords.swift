@@ -7,6 +7,7 @@ import InputDataUI
 import InputTextView
 import LoomCore
 import LoomUI
+import InlineText
 
 extension PeerInfoLoomRowsItem {
     func makeRecord(profileText: PeerInfoProfileRowText? = nil, scale: CGFloat = System.backingScale) -> Value {
