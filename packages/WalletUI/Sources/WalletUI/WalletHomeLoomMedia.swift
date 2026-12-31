@@ -17,7 +17,7 @@ final class WalletHomeLoomMedia {
     init(context: any AccountContextProtocol, stage: WalletCollectablesStage, host: @escaping () -> LoomView?, transferControl: @escaping (String, any LoomMediaSlot) -> LoomNativeControl?, receive: @escaping (LoomModalSource) -> Void, openCollectible: @escaping (WalletContext.Collectible, String) -> Void) {
         self.context = context
         self.transferControl = transferControl
-        cardSession = WalletCardSession(account: context.account)
+        cardSession = WalletCardSession()
         grid = WalletCollectablesGrid(context: context, stage: stage, host: host, open: openCollectible)
         cardSession.receive = { [weak cardSession] in
             receive(.region { [weak cardSession] in cardSession?.view.map { .init(view: $0, rect: $0.bounds) } })

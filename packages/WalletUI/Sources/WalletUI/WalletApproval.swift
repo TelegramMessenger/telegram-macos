@@ -58,7 +58,7 @@ public final class WalletApproval {
         }
         changes.set(iconVersion)
         if connection != nil {
-            let card = WalletCardSession(account: context.account)
+            let card = WalletCardSession()
             card.receive = { [weak card] in
                 guard let address = wallet.stateValue.walletAddress, !address.isEmpty else { return }
                 LoomScreens.present("wallet.receive", context: context, state: ["address": .string(address)], native: ["wallet": wallet], source: .region { card?.view.map { .init(view: $0, rect: $0.bounds) } })

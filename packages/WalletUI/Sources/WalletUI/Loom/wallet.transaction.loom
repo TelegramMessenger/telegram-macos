@@ -84,6 +84,7 @@ state data = [
     "freeTransfers": 0
 ] from payments.transferReview()
 state artwork = nil from app.playbackState("collectible")
+state modelRun = 1
 state accentInk = [0, 0, 0, 1] from theme.components(.accent)
 state commentInput = ""
 state sending = false
@@ -290,7 +291,7 @@ func collectibleHeroTints(art) {
 func collectibleHeroArtwork(art) = art == nil ? nil : [...art, ...collectibleHeroTints(art),
     "styled": art.style != nil,
     "art": art.gift && art.hasArt ? "walletHero:art:\(art.rev):\(stickerArtInset())" : "",
-    "model": art.gift && art.hasModel,
+    "model": art.gift && art.model != nil ? "frames:\(art.model):once:end=last:play=\(modelRun)" : "",
     "photo": !art.gift && art.hasPhoto ? "walletHero:photo:\(art.rev)" : "",
     "lottie": !art.gift && art.hasLottie,
     "lottieId": "walletHero.lottie:\(art.rev)"
@@ -371,6 +372,7 @@ on rightButton() {
 }
 
 on replay() {
+    modelRun += 1
     app.replayMedia("collectible")
 }
 

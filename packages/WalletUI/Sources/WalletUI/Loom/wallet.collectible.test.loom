@@ -36,21 +36,21 @@ test "a non-gift collectible's animation is clickable and dispatches replay" {
 }
 
 test "gift replay is keyed to the current model and its still clears after the first frame" {
-    set(data: ["ready": true, "kind": "gift", "address": "EQone", "name": "Plush Pepe", "hasArt": true, "scale": 2])
+    set(data: ["ready": true, "kind": "gift", "address": "EQone", "name": "Plush Pepe", "hasArt": true, "model": "one", "scale": 2])
     expect(element("collectible_model_still").visible && element("collectible_model_playback").exists)
     expect(element("collectible_model").frame.width == 136 && element("collectible_model").frame.height == 136)
     tap("collectible_model")
-    expectEvent("replayCollectibleGift", args: ["EQone"], count: 1)
+    expect(state("modelRun") == 2)
 
-    set(data: ["ready": true, "kind": "gift", "address": "EQtwo", "name": "Durov's Cap", "hasArt": true, "modelAddress": "EQtwo", "hasListing": true, "scale": 2])
+    set(shownModel: "two", data: ["ready": true, "kind": "gift", "address": "EQtwo", "name": "Durov's Cap", "hasArt": true, "model": "two", "hasListing": true, "scale": 2])
     expect(!element("collectible_model_still").exists && element("collectible_model_playback").exists)
     expect(element("collectible_model").frame.width == 122 && element("collectible_model").frame.height == 122)
     tap("collectible_model")
-    expectEvent("replayCollectibleGift", args: ["EQtwo"], count: 1)
+    expect(state("modelRun") == 3)
 }
 
 test "departure removes playback and still art while keeping the flight origin slot" {
-    set(data: ["ready": true, "kind": "gift", "address": "EQone", "name": "Plush Pepe", "hasArt": true, "departedAddress": "EQone", "scale": 2])
+    set(data: ["ready": true, "kind": "gift", "address": "EQone", "name": "Plush Pepe", "hasArt": true, "model": "one", "departedAddress": "EQone", "scale": 2])
     expect(element("collectible_model").exists)
     expect(element("collectible_model").frame.width == 136 && element("collectible_model").frame.height == 136)
     expect(!element("collectible_model_still").exists && !element("collectible_model_playback").exists)
@@ -416,12 +416,11 @@ test "a wallet gift must be unlisted and eligible to start crafting" {
 }
 
 test "reduced motion shows the gift's still art until the user asks to replay it" {
-    set(reduceMotion: true, data: ["ready": true, "kind": "gift", "address": "EQone", "name": "Plush Pepe", "hasArt": true, "modelAddress": "EQone", "revision": 3, "scale": 2])
+    set(reduceMotion: true, shownModel: "one", data: ["ready": true, "kind": "gift", "address": "EQone", "name": "Plush Pepe", "hasArt": true, "model": "one", "revision": 3, "scale": 2])
     expect(element("collectible_model_still").exists && !element("collectible_model_playback").exists)
     handle("replayGift", args: ["EQone"])
-    expectEvent("replayCollectibleGift", args: ["EQone"], count: 1)
-    expect(element("collectible_model_playback").exists && !element("collectible_model_still").exists)
-    set(data: ["ready": true, "kind": "gift", "address": "EQtwo", "name": "Plush Pepe", "hasArt": true, "revision": 4, "scale": 2])
+    expect(state("modelRun") == 2 && element("collectible_model_playback").exists && !element("collectible_model_still").exists)
+    set(data: ["ready": true, "kind": "gift", "address": "EQtwo", "name": "Plush Pepe", "hasArt": true, "model": "two", "revision": 4, "scale": 2])
     expect(element("collectible_model_still").exists && !element("collectible_model_playback").exists)
 }
 

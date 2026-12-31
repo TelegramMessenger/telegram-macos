@@ -47,6 +47,7 @@ struct WalletCollectibleArtwork {
     var art: LoomPixelImage?
     var artInset: Double?
     var modelFile: Data?
+    var model: EmojiFrameRegistration?
     var styleSource: (inner: Int32, outer: Int32, pattern: Int32, patternFile: Data?)?
     var pattern: LoomPixelImage?
     fileprivate(set) var revision = 0
@@ -177,7 +178,7 @@ final class WalletCollectibleArtworks {
     private func releaseImages(_ address: String) {
         guard let entry = entries[address] else { return }
         (entry.model, entry.inset, entry.pattern) = (nil, nil, nil)
-        set(entry) { ($0.art, $0.pattern) = (nil, nil) }
+        set(entry) { ($0.art, $0.model, $0.pattern) = (nil, nil, nil) }
     }
 
     private func set(_ entry: Entry, _ change: (inout WalletCollectibleArtwork) -> Void) {
@@ -271,7 +272,7 @@ final class WalletCollectibleArtworks {
         guard let engine = entry.engine, let inset = requested ?? entry.value.artInset ?? WalletCollectibleArtworks.documentArtInset.value,
               entry.model != file.fileId || entry.inset != inset else { return }
         (entry.model, entry.inset) = (file.fileId, inset)
-        update(address) { $0.modelFile = walletEncodedMediaFile(file) }
+        update(address) { ($0.modelFile, $0.model) = (walletEncodedMediaFile(file), EmojiFrames.register(file: file, engine: engine)) }
         let side = WalletCollectibleArtworks.artSide
         entry.loads.add(frame(file, box: CGFloat(side) * (1 - CGFloat(inset) * 2), engine: engine).start(next: { [weak self] image in
             guard let canvas = TelegramThemeInk.collectible.bitmap(image, state: ["side": .int(side), "inset": .double(inset)]) else { return }
