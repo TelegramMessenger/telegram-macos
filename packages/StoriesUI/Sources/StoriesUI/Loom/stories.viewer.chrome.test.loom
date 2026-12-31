@@ -1123,7 +1123,7 @@ test "a folded caption opens no links, but the header of its code still copies" 
 
 test "a folded quote ends before Show more" {
     handle("setCaption", args: [["on": true, "revealed": false, "animated": false, "text": "Then a quote that is quite long and does not fit into two lines of this caption at all, because it goes on and on", "entities": [["type": "quote", "offset": 0, "length": 113]], "emoji": [:], "size": 14, "spoken": "quote"], 360])
-    expect(cap.overflows && cap.lines == 2 && endsWith(element("captionText").text, "…"))
+    expect(cap.overflows && cap.lines == 2 && endsWith(element("captionText").text, "…") && cap.text[0].quote.icon == "theme:Icon_Quote")
     expect(captionEnd(["text": "one two three four five six seven", "emoji": [:], "size": 14], [["offset": 0, "length": 33, "quote": ["id": "q"]]], 0, 160) < captionEnd(["text": "one two three four five six seven", "emoji": [:], "size": 14], [], 0, 160))
 }
 
@@ -1143,7 +1143,7 @@ test "links, dates and code answer with their place in the shown text" {
     expect(cap.text[3].link == "5" && cap.text[3].underline)
     expect(cap.text[5].link == "11" && cap.text[5].underline == nil)
     handle("setCaption", args: [["on": true, "revealed": true, "animated": false, "text": "say\nlet a", "entities": [["type": "pre", "language": "swift", "offset": 4, "length": 5]], "emoji": ["7": "frames:k:loop"], "size": 14, "spoken": "say\nlet a"], 360])
-    expect(cap.text[1].quote.link == "pre:4" && cap.text[1].quote.header == "swift" && cap.text[1].color == "text")
+    expect(cap.text[1].quote.link == "pre:4" && cap.text[1].quote.header == "swift" && cap.text[1].quote.icon == "theme:Icon_CopyCode" && cap.text[1].color == "text")
     expect(!cap.overflows)
 }
 

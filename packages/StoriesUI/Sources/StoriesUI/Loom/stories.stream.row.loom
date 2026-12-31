@@ -27,7 +27,7 @@ func streamPrice(price) {
 func streamStyle(c) = ["inert": true, "bold": ["weight": "bold"], "link": ["color": c.link], "custom": ["color": c.link], "quoteColor": c.link,
     "code": ["mono": true, "color": c.code], "pre": ["mono": true, "color": c.pre]]
 
-func streamSpans(r) = map(entities.spans(r.text, r.entities, streamStyle(r.colors)), s => s.emoji == nil ? s : [...s, "emoji": r.emoji[s.emoji]])
+func streamSpans(r) = map(entities.spans(r.text, r.entities, streamStyle(r.colors)), s => s.emoji == nil ? quoted(s) : [...quoted(s), "emoji": r.emoji[s.emoji]])
 
 func streamAfterName(spans, words, lead) {
     let opening = first(text.lines(spans, 13, streamBodyWidth - lead)) ?? ["length": 0, "width": 0]

@@ -9,3 +9,5 @@ func placedEntity(list, e) = [...e, "type": e.type == "date" ? "custom" : e.type
     "offset": placed(list, e.offset), "length": placed(list, e.offset + e.length) - placed(list, e.offset)]
 
 func storyWords(f) = [...f, "text": pictured(f.text, f.entities), "entities": map(f.entities, e => placedEntity(f.entities, e))]
+
+func quoted(s) = s.quote == nil || s.quote.code == true ? s : [...s, "quote": [...s.quote, "icon": "theme:Icon_Quote"]]
