@@ -35,9 +35,9 @@ struct PlayerSample: LoomEncodableRecord {
 final class GalleryVideoPlayback {
     private let context: any AccountContextProtocol
     private lazy var avatars = LoomPeerAvatars.make(account: context.account, fallback: nil, placeholderFont: { _ in .avatar(13) })
-    private var previewImage: LoomPixelImage?
-    private(set) lazy var images = LoomChainedImageSource(.prefix("galleryVideo:preview:"), fallback: avatars) { [weak self] _, _, _, _, update in
-        update(self?.previewImage, false)
+    private var pictures: [String: LoomPixelImage?] = [:]
+    private(set) lazy var images = LoomChainedImageSource(.prefix("galleryVideo:"), fallback: avatars) { [weak self] name, _, _, _, update in
+        update(self?.pictures[String(name.split(separator: ":")[1])] ?? nil, false)
         return nil
     }
     private var snapshot: [String: Value]
@@ -59,7 +59,6 @@ final class GalleryVideoPlayback {
     weak var mediaPlayer: (any UniversalVideoContentView)?
     var interactions: SVideoInteractions?
     var windowProvider: (() -> PlatformWindow?)?
-    var onHideLivePreview: (() -> Void)?
 
     private(set) var isScrubbing: Bool = false
 
@@ -86,7 +85,7 @@ final class GalleryVideoPlayback {
         switch name {
         case "playOrPause":
             interactions?.playOrPause()
-            if isPipMode { onHideLivePreview?() }
+            if isPipMode { hidePreview("scrubFrame") }
         case "seek":
             if let target = args.first?.asDouble { interactions?.rewind(target) }
         case "setVolume":
@@ -109,7 +108,7 @@ final class GalleryVideoPlayback {
             let live = args.first?.isTruthy == true
             if live {
                 isScrubbing = false
-                onHideLivePreview?()
+                hidePreview("scrubFrame")
             } else {
                 hidePreview()
             }
@@ -246,18 +245,19 @@ final class GalleryVideoPlayback {
 
     func refreshOptions() { set(optionsPatch()) }
 
-    func updatePreviewFrame(_ image: LoomPixelImage, size: NSSize, quarterTurn: Bool) {
-        previewImage = image
+    func updatePreviewFrame(_ image: LoomPixelImage?, size: NSSize, quarterTurn: Bool, place: String) {
+        let picture = image ?? pictures[place] ?? nil
+        pictures.updateValue(picture, forKey: place)
         previewSeq += 1
-        set(["previewFrame": .record([
-            "sequence": .int(previewSeq), "quarterTurn": .bool(quarterTurn),
+        set([place: .record([
+            "sequence": picture == nil ? .null : .int(previewSeq), "quarterTurn": .bool(quarterTurn),
             "width": .double(size.width), "height": .double(size.height)
         ])])
     }
 
-    func hidePreview() {
-        previewImage = nil
-        set(["previewFrame": .null])
+    func hidePreview(_ place: String = "previewFrame") {
+        guard pictures.removeValue(forKey: place) != nil else { return }
+        set([place: .null])
     }
 
     func setAd(message: EngineRawMessage?, arguments: SVideoAdsArguments?) {

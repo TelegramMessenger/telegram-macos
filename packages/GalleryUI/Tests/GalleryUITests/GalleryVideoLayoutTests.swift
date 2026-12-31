@@ -4,19 +4,13 @@ import XCTest
 @testable import GalleryUI
 
 final class GalleryVideoLayoutTests: XCTestCase {
-    func testRotationKeepsThePlayerAndPreviewCenteredInFullScreen() {
+    func testRotationKeepsThePlayerCenteredInFullScreen() {
         let video = CGSize(width: 640, height: 360), screen = CGSize(width: 1280, height: 800)
         for degrees: CGFloat in [-90, 90] {
-            let rotation = GalleryVideoRotation(degrees: degrees)
-            let frames = rotation.frames(in: screen, initial: video)
-            XCTAssertEqual(frames.player, CGRect(x: 240, y: 175, width: 800, height: 450))
-            XCTAssertEqual(frames.visual, CGRect(x: 415, y: 0, width: 450, height: 800))
-            XCTAssertEqual(rotation.frames(in: video, initial: .zero).visual, CGRect(x: 219, y: 0, width: 202, height: 360))
+            XCTAssertEqual(GalleryVideoRotation(degrees: degrees).playerFrame(in: screen, initial: video), CGRect(x: 240, y: 175, width: 800, height: 450))
         }
         for degrees: CGFloat in [0, 180] {
-            let frames = GalleryVideoRotation(degrees: degrees).frames(in: screen, initial: video)
-            XCTAssertEqual(frames.player, CGRect(origin: .zero, size: screen))
-            XCTAssertEqual(frames.visual, frames.player)
+            XCTAssertEqual(GalleryVideoRotation(degrees: degrees).playerFrame(in: screen, initial: video), CGRect(origin: .zero, size: screen))
         }
     }
 
