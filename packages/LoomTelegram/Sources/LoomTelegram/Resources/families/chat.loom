@@ -3356,12 +3356,17 @@ component ChatInputRecordingThumbs(key, r) {
         .clip()
         .id(idp + "rec.thumbs")
 }
-component MessageEffectPreview(key, width, height, ink = nil) {
+component MessageEffectPreview(key, width, height, ink = nil, backing = true) {
     ZStack {
-        Rect().frame(width: 20, height: 20)
-            .gradient(colors: [color(.background), color(.background, 0)], type: "radial")
-            .accessibility(role: "none")
-        Media(key).color(ink).frame(width: width, height: height).accessibility(role: "none").id("effect-artwork")
+        if backing {
+            Rect().frame(width: 20, height: 20)
+                .gradient(colors: [color(.background), color(.background, 0)], type: "radial")
+                .accessibility(role: "none")
+        }
+        if key != nil {
+            Media(key).color(ink).frame(width: width, height: height).accessibility(role: "none").id("effect-artwork")
+        }
+        content
     }
 }
 component InkPreviewText(value, frame, id, smooth) {

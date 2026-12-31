@@ -834,7 +834,8 @@ test "a chat where messages cost Stars isn't offered to send media later, a spoi
 }
 
 test "the badge of a message effect has a name for a screen reader" {
-    set(session: ["ready": true, "rows": [], "effectId": "42", "composerHeight": 40])
+    set(session: ["ready": true, "rows": [], "effectId": "42", "effectStickerKey": "badge-42", "composerHeight": 40])
+    handle("effectBadgeLoaded", args: ["frames:badge-42:once:end=last:tint"])
     expect(element("effectBadge").exists)
     expect(effectBadgeName() == "Add an animation effect")
 }
@@ -845,4 +846,26 @@ test "a message effect badge uses the selected registered sticker" {
     expect(effectStickerSource(session.effectStickerKey) == "frames:badge-73:once:end=last:tint")
     set(session: ["effectId": "", "effectStickerKey": ""])
     expect(effectStickerSource(session.effectStickerKey) == "")
+}
+test "the effect badge needs its own frame and waits for landing" {
+    set(session: ["effectId": "14", "effectStickerKey": "effect-14"], flyingEffect: "14")
+    expect(!badgeVisible())
+    handle("effectBadgeLoaded", args: ["frames:effect-14:once:end=last:tint"])
+    expect(!badgeVisible())
+    handle("effectLanded", args: ["14"])
+    expect(badgeVisible())
+}
+
+test "an older effect frame cannot show a replacement or cleared badge" {
+    set(session: ["effectId": "14", "effectStickerKey": "effect-14"])
+    handle("effectBadgeLoaded", args: ["frames:effect-14:once:end=last:tint"])
+    expect(badgeVisible())
+    set(session: ["effectId": "15", "effectStickerKey": "effect-15"])
+    handle("effectBadgeLoaded", args: ["frames:effect-14:once:end=last:tint"])
+    expect(loadedEffectBadge == "frames:effect-14:once:end=last:tint")
+    expect(!badgeVisible() && element("sendButton").exists)
+    handle("effectBadgeLoaded", args: ["frames:effect-15:once:end=last:tint"])
+    expect(badgeVisible())
+    set(session: ["effectId": "", "effectStickerKey": ""])
+    expect(!badgeVisible() && !element("effectBadge").exists)
 }
