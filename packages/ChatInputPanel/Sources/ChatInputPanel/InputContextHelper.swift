@@ -424,12 +424,12 @@ final class InputContextLoomRecordCache {
             let frames = emojis.compactMapValues { emoji -> Value? in
                 guard let frame = EmojiFrames.register(fileId: emoji.fileId, file: emoji.file, context: context, explicitColor: emoji.color) else { return nil }
                 frameRegistrations.append(frame.registration)
-                return ["key": .string(frame.key), "ink": .optionalString(frame.tint.map(ChatTextSpans.loomColor))]
+                return ["key": .string(frame.key), "ink": frame.tint.map { .string(ChatTextSpans.loomColor($0)) } ?? .null]
             }
             let peer = context.myPeer
             let value = LoomSuggestion.shortcut(item.shortcut, preview.text, spans, Int(item.totalCount)).record(id, avatar: peer.map { LoomPeerAvatars.name($0.id) })
             guard case let .record(fields) = value else { return nil }
-            return Record(value: .record(fields.merging(["emojiFrames": .record(LoomRecord(frames)), "liteEmoji": .bool(context.isLite(.emoji))])),
+            return Record(value: .record(fields.merging(LoomRecord(["emojiFrames": .record(LoomRecord(frames)), "liteEmoji": .bool(context.isLite(.emoji))]))),
                           peer: peer, frameRegistrations: frameRegistrations)
         case let .sticker(row):
             guard !row.sizes.isEmpty else { return nil }

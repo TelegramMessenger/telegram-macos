@@ -90,7 +90,7 @@ final class ChatInputAccessoryProvider {
             let value: Value = [
                 "width": loomD(update.size.width), "height": loomD(update.size.height), "canDismiss": true,
                 "menu": publication.menu, "hasTap": .bool(publication.tap != nil), "content": content?.value ?? .string(""), "thumb": .string(images.thumbs.name),
-                "emojiFrames": .record(LoomRecord(emojiFrames.mapValues { ["key": .string($0.key), "ink": .optionalString($0.tint.map(ChatTextSpans.loomColor))] })),
+                "emojiFrames": .record(LoomRecord(emojiFrames.mapValues { ["key": .string($0.key), "ink": $0.tint.map { .string(ChatTextSpans.loomColor($0)) } ?? .null] })),
                 "liteEmoji": .bool(context?.isLite(.emoji) == true),
                 "progress": ChatInputAccessoryLoomContent.progress(publication.editLoading)
             ]
