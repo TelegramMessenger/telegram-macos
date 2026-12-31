@@ -1,6 +1,7 @@
 import InstantPageRendering
 import TelegramCore
-import Foundation; import LoomUI; import PlatformServices
+import Foundation
+import PlatformServices
 import SwiftSignalKit
 import TelegramScreenBackend
 import TelegramEngineBackend
