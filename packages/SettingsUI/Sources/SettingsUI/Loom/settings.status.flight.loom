@@ -13,13 +13,11 @@ func land() {
     effects.play("effect:\(fileId)", "target", ["size": 160, "duration": 10, "then": "finished"])
 }
 
-func flightSource(id, still) = "frames:status." + id + (still ? ":still" : ":once:end=last")
-
-on start(id, origin, target, still) {
+on start(id, origin, target) {
     fileId = id
     destination = target
     if origin != nil {
-        effects.fly(flightSource(id, still), origin, "target", ["then": "landed"])
+        effects.fly("sticker:\(id)", origin, "target", ["then": "landed"])
     } else {
         land()
     }

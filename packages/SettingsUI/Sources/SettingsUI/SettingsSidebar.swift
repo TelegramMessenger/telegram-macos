@@ -1,4 +1,5 @@
 import ChatModeTypes
+import InlineStickerLayer
 import Foundation
 import PlatformServices
 import AppAnalytics
@@ -500,8 +501,8 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         let context = self.context
         overlay.view.overlayEffects = { [weak flight = overlay.view] name, size in
             let parts = name.split(separator: ":")
-            guard let flight, parts.count == 2, parts[0] == "effect", let fileId = Int64(parts[1]) else { return nil }
-            return FeatureSceneEffectsHooks.reactionOverlay(fileId, size: size, over: flight, context: context)
+            guard let flight, parts.count == 2, let fileId = Int64(parts[1]) else { return nil }
+            return parts[0] == "sticker" ? LoomStickerOverlay(fileId, size: size, over: flight, context: context) : FeatureSceneEffectsHooks.reactionOverlay(fileId, size: size, over: flight, context: context)
         }
         overlay.view.onEmit = { [weak self, weak overlay] (name: String, _: [Value]) in
             if name == "landed" {
@@ -512,7 +513,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
             }
         }
         statusFlightOverlay = overlay
-        _ = overlay.view.handle("start", [.string(fileId), SettingsStatusFlight.overlayRect(origin, from: view, to: overlay.view), SettingsStatusFlight.rectValue(target), .bool(context.isLite(.emoji))])
+        _ = overlay.view.handle("start", [.string(fileId), SettingsStatusFlight.overlayRect(origin, from: view, to: overlay.view), SettingsStatusFlight.rectValue(target)])
     }
 }
 

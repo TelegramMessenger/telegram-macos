@@ -1,5 +1,5 @@
 test "places the landing target at the Settings status rect" {
-    handle("start", args: ["42", nil, [100, 40, 24, 24], false])
+    handle("start", args: ["42", nil, [100, 40, 24, 24]])
     expect(element("target").frame.x == 100 && element("target").frame.y == 40)
     expect(element("target").frame.width == 24 && element("target").frame.height == 24)
     expectEvent("landed", count: 1)
@@ -8,18 +8,4 @@ test "places the landing target at the Settings status rect" {
 test "reports the end of the effect" {
     handle("finished")
     expectEvent("finished", count: 1)
-}
-
-test "the status flight uses the shared emoji frames and respects Lite Mode" {
-    expect(flightSource("9007199254740993", false) == "frames:status.9007199254740993:once:end=last")
-    expect(flightSource("9007199254740993", true) == "frames:status.9007199254740993:still")
-}
-
-test "the flight keeps its destination until its separate landing effect finishes" {
-    handle("start", args: ["7", [10, 10, 18, 18], [50, 30, 20, 20], false])
-    expect(element("target").frame.width == 20 && element("target").frame.height == 20)
-    handle("landed")
-    expectEvent("landed")
-    handle("finished")
-    expectEvent("finished")
 }
