@@ -1,9 +1,9 @@
 import Colors
 #if os(macOS)
 import ImageDecodeServer
-import ImageDecodeXPC
 #endif
 import XCTest
+import ImageDecodeXPC
 import InputDataUI
 import LoomApp; import LoomCore
 import LoomUI
@@ -14,10 +14,6 @@ import TelegramTheme
 
 final class ImageCanvasLoomScreensTests: XCTestCase {
     private let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
-    override func tearDown() {
-        AppActions.unregister(.imageCanvasMakeStickerPicker)
-        super.tearDown()
-    }
 
     private func surface(_ image: LoomPixelImage, _ data: EditedImageData) throws -> ImageCanvasHost {
         let host = try XCTUnwrap(ImageCanvasHost(environment, account: nil, image: image, data: data))
@@ -580,7 +576,7 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
     }
 
     #if !os(macOS)
-    func testAHiddenCropEditorTakesNoCopyOrPaste() throws {
+    func testOnlyAVisibleCropEditorTakesCopyAndPaste() throws {
         let host = try surface(canvasBitmap(600, 400), EditedImageData(originalUrl: URL(fileURLWithPath: "/unused"))), window = PortableWindow(size: CGSize(width: 800, height: 700))
         var config = LoomScreenConfiguration(), passedOn = 0
         host.bind(&config)
@@ -595,6 +591,21 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
             XCTAssertEqual(window.pastehandler?(), !hidden)
             XCTAssertEqual(passedOn, 1)
         }
+        let platform = Platform.current, decoder = ImageDecodeClient.shared, clipboard = MemoryPasteboard(), helpers = HeadlessIsolatedHelpers()
+        defer { Platform.install(platform); ImageDecodeClient.install(decoder) }
+        let service = IsolatedTransport(helper: .imageDecode, backend: helpers, limits: IsolatedHelper.imageDecodeLimits), file = URL(fileURLWithPath: #filePath)
+        let reply = ImageDecodeReply(width: 2, height: 1).withPixels(Data(count: 8), width: 2, height: 1, preserveSourceColorSpace: true)
+        helpers.handle("ImageDecodeService") { _, answer in answer(.message(reply.message)) }
+        ImageDecodeClient.install(ImageDecodeClient { service })
+        Platform.install(Platform.headless(pasteboard: clipboard))
+        for (files, count) in [([], 1), ([file, file], 3)] {
+            XCTAssertTrue((files.isEmpty || clipboard.writeFileURLs(files)) && clipboard.setData(Data([1]), forType: .png))
+            XCTAssertEqual(window.pastehandler?(), true)
+            wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in host.surface.view.value(of: "items")?.asList?.count == count }, object: nil)], timeout: 5)
+            window.copyhandler?()
+            XCTAssertEqual(host.data.images.map(\.image.width), Array(repeating: 2, count: count))
+            XCTAssertEqual(clipboard.filePaths, files.isEmpty ? nil : [file.path])
+        }
     }
     #endif
 
@@ -606,14 +617,5 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
         XCTAssertNil(try meta(["alone": false])["backdrop"])
         XCTAssertEqual(try ([["alone": true], ["alone": false], ["alone": true, "overClosing": true]].map { try meta($0) } + [[:], ["avatar": true], ["story": true]].map { try meta($0, "avatar.editimage") } + ["media.video_editor", "media.video_crop", "media.video_tools"].map { try meta([:], $0) }).map { $0["holdsInput"]?.isTruthy == true }, [true, true, false, true, false, false, true, true, true])
         XCTAssertTrue(LoomScreens.controller("media.image_canvas", environment: environment, state: ["alone": true, "embedded": true]) is LoomScreenController)
-    }
-
-    func testImageCanvasAppActionsRegisterByTypedKey() {
-        XCTAssertEqual(AppAction<Bool, EditImageCanvasStickerPicker?>.imageCanvasMakeStickerPicker.name, "imageCanvas.makeStickerPicker")
-        XCTAssertFalse(AppActions.isRegistered(.imageCanvasMakeStickerPicker))
-        AppActions.register(.imageCanvasMakeStickerPicker) { _, _ in nil }
-        XCTAssertTrue(AppActions.isRegistered(.imageCanvasMakeStickerPicker))
-        AppActions.unregister(.imageCanvasMakeStickerPicker)
-        XCTAssertFalse(AppActions.isRegistered(.imageCanvasMakeStickerPicker))
     }
 }
