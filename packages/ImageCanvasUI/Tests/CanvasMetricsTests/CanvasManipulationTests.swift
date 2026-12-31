@@ -3,15 +3,6 @@ import Foundation
 import XCTest
 
 final class CanvasManipulationTests: XCTestCase {
-    private func check(_ point: CGPoint, _ x: Double, _ y: Double, line: UInt = #line) {
-        XCTAssertEqual(Double(point.x), x, accuracy: 1e-9, line: line)
-        XCTAssertEqual(Double(point.y), y, accuracy: 1e-9, line: line)
-    }
-
-    private func check(_ size: CGSize, _ width: Double, _ height: Double, line: UInt = #line) {
-        check(CGPoint(x: size.width, y: size.height), width, height, line: line)
-    }
-
     private func placement(rotation: Double = 0, scale: Double = 1) -> CanvasPlacement {
         CanvasPlacement(origin: CGPoint(x: 10, y: 20), viewScale: 0.5, position: CGPoint(x: 100, y: 200), rotation: CGFloat(rotation), scale: CGFloat(scale))
     }
