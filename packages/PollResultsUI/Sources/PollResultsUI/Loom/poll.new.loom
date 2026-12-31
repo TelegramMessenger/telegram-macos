@@ -493,7 +493,7 @@ component PollInputRow(id, value, entities, placeholder, limit, counter = true, 
             HStack(spacing: 0) {
                 TextFieldFrame(focused: focusedField == id, placeholder: placeholder, filled: value != "", inline: true, rich: true) {
                     slot input(fill, hint) {
-                        CountedRichField(text: value, id: id, limit: limit, counter: counter) {
+                        CountedRichField(value: value, id: id, limit: limit, counter: counter) {
                             RichFieldInput(placeholder: hint, value: value, options: ["entities": entities, "transforms": false, "linkHosts": []], limit: limit, id: id, fill: fill)
                                 .accessibility(a11y != "" ? a11y : placeholder)
                                 .fillWidth()

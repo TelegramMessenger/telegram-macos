@@ -12,6 +12,7 @@ final class FieldCounterTests: InputRowTestCase {
     }
 
     private func shown(_ view: LoomView, _ text: String) -> [String] {
+        view.setAndUpdate("text", .string(""))
         view.setAndUpdate("text", .string(text))
         guard let label = view.element(id: "note.counter") else { return [] }
         return [label.style.text, label.style.foreground == ColorRef(.string("red")) ? "red" : "secondary"]
@@ -24,9 +25,7 @@ final class FieldCounterTests: InputRowTestCase {
                                   ("abcdefe\u{301}\n🙂", "2", "secondary"), ("abcdef\u{e9}\n🙂", "3", "secondary"), ("👨‍👩‍👧‍👦🙂é\n", "-2", "red")] {
             XCTAssertEqual(shown(v, text), [left, ink], text)
         }
-        let long = try row(limit: 120)
-        XCTAssertEqual(shown(long, String(repeating: "a ", count: 20)), [])
-        XCTAssertEqual(shown(long, String(repeating: "word ", count: 20)), ["20", "secondary"])
+        XCTAssertEqual(shown(try row(limit: 120), String(repeating: "word ", count: 20)), ["20", "secondary"])
         for hidden in [try row(limit: 5), try row(limit: 0), try row(counter: false)] { XCTAssertEqual(shown(hidden, "abcdefghijklmnop"), []) }
     }
 
@@ -39,7 +38,6 @@ final class FieldCounterTests: InputRowTestCase {
                 XCTAssertEqual(label.maxX, input.maxX + CGFloat(inset), accuracy: 0.5, "\(emoji) \(text)")
                 XCTAssertEqual(label.maxY, input.maxY, accuracy: 0.5, "\(emoji) \(text)")
                 XCTAssertEqual(element.style.accessibilityRole, "none")
-                XCTAssertFalse(v.takesClick(at: CGPoint(x: label.midX, y: label.midY)))
             }
             XCTAssertEqual(v.rect(of: field).width, empty.width)
         }

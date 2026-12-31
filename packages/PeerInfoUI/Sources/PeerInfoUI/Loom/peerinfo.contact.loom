@@ -96,7 +96,7 @@ ContactEditor(title: l10n("PeerInfo.ContactActions.Edit"), avatar: user.avatar ?
             TextInput(size: size, text: $last, fill: "#00000000").limit(typedName.personLimit()).id("lastName").fillWidth().accessibility(l10n("ContactEditor.LastName")).disabled(saving)
                 .onChange { invalid = false }.onTap { emit("primary") }
         } else {
-            CountedRichField(text: note, id: "note", limit: typedName.noteLimit(), emoji: true) {
+            CountedRichField(value: note, id: "note", limit: typedName.noteLimit(), emoji: true) {
                 PlainTextInput(text: $note, fill: "#00000000").rich(["entities": entities, "transforms": true, "emoji": true, "play": "loop"])
                     .limit(typedName.noteLimit()).lineLimit(28).id("note").fillWidth().accessibility(contactLabels().note).disabled(saving).onChange { entities = newValue.entities ?? [] }
             }
