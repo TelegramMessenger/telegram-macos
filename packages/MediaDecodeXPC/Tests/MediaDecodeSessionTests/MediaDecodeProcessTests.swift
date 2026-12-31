@@ -259,9 +259,7 @@ final class MediaDecodeProcessTests: MediaDecodeHelperTestCase {
         for index in 0 ..< 2 { try check(picture(stream)?.pixels.native?.bgra(), blueFirst: true, "frame \(index)") }
         stream.close()
         try check(firstFrame(film, 32, 32, in: client).image.pixels.map { Array($0.premultipliedRGBA) }, blueFirst: false, "first frame")
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mp4")
-        try film.write(to: url)
-        defer { try? FileManager.default.removeItem(at: url) }
+        let url = try file(film, "mp4")
         guard case let .next(edited)? = MediaDecodeEditingSource(client: client).openPictures(of: url)?.read() else { return XCTFail("no picture to edit") }
         try check(edited.frame.pixels(), blueFirst: false, "in the editor")
     }
@@ -378,19 +376,12 @@ final class MediaDecodeProcessTests: MediaDecodeHelperTestCase {
         return MediaDecodeClient(service: { process })
     }
 
-    private func file(_ data: Data, ext: String) throws -> String {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension(ext)
-        try data.write(to: url)
-        addTeardownBlock { try FileManager.default.removeItem(at: url) }
-        return url.path
-    }
-
     private func probe<T>(_ start: (@escaping (Result<T, MediaDecodeError>) -> Void) -> Void) throws -> T {
         try value(start).get()
     }
 
     func testAppProbesBothTracksThroughBothServices() throws {
-        let path = try file(Self.movie, ext: "mp4")
+        let path = try file(Self.movie, "mp4").path
         for helper in [IsolatedHelper.mediaDecode, .mediaDecodeStandby] {
             let client = appClient(helper)
             let metadata = try probe { client.metadata(path: path, completion: $0) }
@@ -412,7 +403,7 @@ final class MediaDecodeProcessTests: MediaDecodeHelperTestCase {
         let padding = Data(count: 128 * 1024)
         wave.insert(contentsOf: Data("JUNK".utf8) + little(padding.count) + padding, at: 12)
         wave.replaceSubrange(4 ..< 8, with: little(wave.count - 8))
-        let path = try file(wave, ext: "wav")
+        let path = try file(wave, "wav").path
         let client = appClient()
         let duration = Double(samples.count) / (44100 * 4)
         let timing = try probe { client.timing(path: path, fragment: true, completion: $0) }
@@ -443,7 +434,7 @@ final class MediaDecodeProcessTests: MediaDecodeHelperTestCase {
         let moof = box("moof", box("traf", tfhd + tfdt + box("trun", words(0, 3))))
         let client = appClient()
         for tracks in [audio, audio + video] {
-            let path = try file(box("moov", tracks) + moof, ext: "m4s")
+            let path = try file(box("moov", tracks) + moof, "m4s").path
             let timing = try probe { client.timing(path: path, fragment: true, completion: $0) }
             XCTAssertEqual(timing.audio?.start, 2)
             XCTAssertEqual(timing.audio?.duration, 0.064)
@@ -473,7 +464,7 @@ final class MediaDecodeProcessTests: MediaDecodeHelperTestCase {
             return .success(MediaDecodeFrames.message(MediaDecodeReply(.done)).data)
         })
         let client = MediaDecodeClient(service: { process })
-        let path = try file(Self.movie, ext: "mp4")
+        let path = try file(Self.movie, "mp4").path
         XCTAssertThrowsError(try probe { client.timing(path: path, completion: $0) }) {
             XCTAssertEqual($0 as? MediaDecodeError, .invalidReply)
         }
@@ -483,8 +474,8 @@ final class MediaDecodeProcessTests: MediaDecodeHelperTestCase {
     func testAppRejectsTruncatedMediaAndLongExtensionsThenProbesAgain() throws {
         let client = appClient()
         let data = Self.movie
-        let path = try file(data.prefix(40), ext: "mp4")
-        let longExtension = try file(data, ext: String(repeating: "a", count: 17))
+        let path = try file(data.prefix(40), "mp4").path
+        let longExtension = try file(data, String(repeating: "a", count: 17)).path
         for input in [path, longExtension] {
             XCTAssertThrowsError(try probe { client.metadata(path: input, completion: $0) }) {
                 XCTAssertEqual($0 as? MediaDecodeError, .rejected)

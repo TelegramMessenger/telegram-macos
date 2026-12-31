@@ -182,7 +182,7 @@ test "The checked opaque shape color leaves Redo intact" {
     handle("selectPresetColor", args: ["#FFFFFF"])
     expectCall("ui.publish", count: 0)
     handle("selectPresetColor", args: ["#FF453A"])
-    expectCall("ui.publish", args: [["selectColor", "#FF453A", true]], count: 1)
+    expectCall("ui.publish", args: [["setColor", 1, 0.27058823529411763, 0.22745098039215686, 1, true]], count: 1)
 }
 
 test "canvasState fixtures 1" {

@@ -18,8 +18,6 @@ public enum LoomPluginArchive {
     private static let parserLock = NSLock()
     private static var prepare: Prepare?
 
-    static func crc32(_ data: Data) -> UInt32 { BoundedInflate.crc32(data) }
-
     public static func installAssetService() {
         setParser { try LoomAssetClient.shared.files($0, operation: $1) }
         LoomPluginMetadata.installAssetService()

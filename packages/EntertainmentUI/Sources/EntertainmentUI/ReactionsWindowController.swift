@@ -9,7 +9,6 @@ import TelegramUtils
 import TelegramMedia
 import AppAnalytics
 import InputDataUI
-import LoomUI
 
 private var reactions: ReactionsWindowController?
 
@@ -191,7 +190,7 @@ public final class ReactionsWindowController {
                 reveal()
                 popup.appearAnimated(from: popup.panel.view.convert(panel.convertFromScreen(barInScreen), from: nil))
                 emojies.view.layoutSubtreeIfNeeded()
-                emojies.loomView?.updateNow()
+                emojies.platformView?.updateNow()
                 let carried = self.emojiPanel.carryReactions?(sources) ?? [:]
                 popup.carry(carried)
                 initialView.removeFromSuperview()
@@ -257,10 +256,8 @@ private final class ReactionsPopup {
     static let cornerRadius: CGFloat = 20
 
     static var systemSupportsGlass: Bool {
-        if #available(macOS 26.0, *) {
-            return System.liquidGlass && System.liquidGlassAvailable && LoomMenuPanel.supportsGlass
-        }
-        return false
+        guard #available(macOS 26.0, *) else { return false }
+        return System.liquidGlass && System.liquidGlassAvailable && LoomMenuPanel.supportsGlass
     }
 
     let panel: LoomMenuPanel
@@ -273,16 +270,8 @@ private final class ReactionsPopup {
     }
 
     init(_ controller: LoomScreenController, theme: TelegramPresentationTheme, material: String) {
-        let content = controller.view, renderer = controller.loomView
-        let backdrop: LoomMenuPanel.Backdrop
-        switch material {
-        case "glass":
-            backdrop = .glass
-        case "blur":
-            backdrop = .blur
-        default:
-            backdrop = .veil
-        }
+        let content = controller.view, renderer = controller.platformView
+        let backdrop: LoomMenuPanel.Backdrop = material == "glass" ? .glass : material == "blur" ? .blur : .veil
         let presentation = theme.colors
         self.tint = backdrop == .glass ? nil : SimpleLayer()
         if let tint {
@@ -318,9 +307,7 @@ private final class ReactionsPopup {
         content.layer?.opacity = 0
     }
 
-    var usesGlass: Bool {
-        return panel.backdrop == .glass
-    }
+    var usesGlass: Bool { panel.backdrop == .glass }
 
     var containsMouse: Bool {
         guard let window = panel.window, let body = panel.bodyRect else { return false }

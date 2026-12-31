@@ -129,6 +129,10 @@ fn a_full_disk_is_an_error() {
 
 #[test]
 fn checksum_is_the_standard_one_however_the_bytes_are_split() {
+    assert_eq!(crc32(0, b""), 0);
+    assert_eq!(crc32(0, &[b'a'; 64]), 0x89b4_6555);
+    let padded = b"\x00\x01\x02123456789\x03\x04";
+    assert_eq!(crc32(0, &padded[3..12]), 0xcbf4_3926);
     let bytes = b"123456789";
     for length in 0..=bytes.len() {
         let (head, tail) = bytes.split_at(length);

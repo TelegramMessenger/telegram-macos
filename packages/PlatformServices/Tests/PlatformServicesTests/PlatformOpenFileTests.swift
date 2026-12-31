@@ -8,13 +8,6 @@ import WinSDK
 final class PlatformOpenFileTests: FolderTestCase {
     private let files = Platform.headless().regularFiles
 
-    private func write(_ bytes: [UInt8], _ path: String) throws -> URL {
-        let url = root.appendingPathComponent(path)
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try Data(bytes).write(to: url)
-        return url
-    }
-
     private func members(_ folder: PlatformOpenFile) throws -> [String: PlatformOpenFile?] {
         var found: [String: PlatformOpenFile?] = [:]
         XCTAssertTrue(try folder.forEachMember { name, open in found[try XCTUnwrap(name)] = .some(open()) })
@@ -22,10 +15,10 @@ final class PlatformOpenFileTests: FolderTestCase {
     }
 
     func testEveryMemberIsListedOnceAndOpened() throws {
-        _ = try write([1, 2, 3], "sub/inner")
-        _ = try write([], "empty")
+        try writeFile("sub/inner", [1, 2, 3])
+        try writeFile("empty")
         let names = (0 ..< 700).map { "\($0)-" + String(repeating: "я", count: 60) }
-        for (index, name) in names.enumerated() { _ = try write([UInt8(index % 251), 7], name) }
+        for (index, name) in names.enumerated() { try writeFile(name, [UInt8(index % 251), 7]) }
         let folder = try files.openFolder(root.path)
         XCTAssertEqual(folder.kind, .folder)
         for _ in 0 ..< 2 {
@@ -54,7 +47,7 @@ final class PlatformOpenFileTests: FolderTestCase {
 
     func testReadingStopsAtTheLimitAndAtTheEnd() throws {
         let bytes = (0 ..< (2 << 20) + 5).map { UInt8(truncatingIfNeeded: $0 &* 31) }
-        let url = try write(bytes, "large")
+        let url = try writeFile("large", bytes)
         let file = try files.openFile(url.path)
         XCTAssertEqual(file.size, bytes.count)
         XCTAssertEqual(try file.read(upTo: (1 << 20) + 1), Data(bytes.prefix((1 << 20) + 1)))
@@ -63,7 +56,7 @@ final class PlatformOpenFileTests: FolderTestCase {
     }
 
     func testMissingFilesAndFilesOpenedAsFoldersAreRefused() throws {
-        let url = try write([1], "file")
+        let url = try writeFile("file", [1])
         for path in [root.path + "/missing", root.path + "/no/folder", url.path + "\0"] {
             XCTAssertThrowsError(try files.openFile(path), path) { XCTAssertEqual(($0 as? POSIXError)?.code, .ENOENT, path) }
         }
@@ -73,7 +66,7 @@ final class PlatformOpenFileTests: FolderTestCase {
     }
 
     func testHardLinksAreCountedAndSymbolicLinksAreNotOpened() throws {
-        let url = try write([1], "target/file")
+        let url = try writeFile("target/file", [1])
         XCTAssertEqual(try files.openFile(url.path).links, 1)
         #if os(Windows)
         XCTAssertTrue(CreateHardLinkW(extended(Array("second".utf16)), Array(url.path.utf16) + [0], nil))
@@ -127,7 +120,7 @@ final class PlatformOpenFileTests: FolderTestCase {
     }
 
     func testJunctionsAreNotOpened() throws {
-        let target = try write([1], "target/file").deletingLastPathComponent(), junction = root.appendingPathComponent("junction")
+        let target = try writeFile("target/file", [1]).deletingLastPathComponent(), junction = root.appendingPathComponent("junction")
         try FileManager.default.createDirectory(at: junction, withIntermediateDirectories: false)
         XCTAssertEqual(try files.openFolder(junction.path).kind, .folder)
         try makeJunction(junction, to: target)
@@ -142,26 +135,26 @@ final class PlatformOpenFileTests: FolderTestCase {
     }
 
     func testATagThatIsNotALinkIsLeftToWindows() throws {
-        let file = try write([1], "file")
+        let file = try writeFile("file", [1])
         try setReparsePoint(file, [0x0042, 0, 4, 0] + (1 ... 10))
         XCTAssertFalse(files.isLink(file.path))
         XCTAssertThrowsError(try files.openFile(file.path)) { XCTAssertEqual(($0 as? POSIXError)?.code, .EIO) }
     }
 
     func testAFileWithATagOfALinkIsNotOpenedByIdentity() throws {
-        let file = try write([1, 2, 3], "file")
+        let file = try writeFile("file", [1, 2, 3])
         XCTAssertNotNil(files.openReadOnlyWithIdentity(file.path, maximumBytes: 9))
         try setReparsePoint(file, [0x0042, 0x2000, 4, 0] + (1 ... 10))
         XCTAssertTrue(files.isLink(file.path))
         XCTAssertNil(files.openReadOnlyWithIdentity(file.path, maximumBytes: 9))
         XCTAssertNil(files.openReadOnly(file.path, maximumBytes: 9))
         let link = root.appendingPathComponent("link")
-        guard (try? FileManager.default.createSymbolicLink(at: link, withDestinationURL: try write([1], "target"))) != nil else { return }
+        guard (try? FileManager.default.createSymbolicLink(at: link, withDestinationURL: try writeFile("target", [1]))) != nil else { return }
         XCTAssertNil(files.openReadOnlyWithIdentity(link.path, maximumBytes: 9))
     }
 
     func testAFileThatWindowsKeepsCompressedIsOpenedByIdentity() throws {
-        let file = try write([UInt8](repeating: 7, count: 1 << 20), "film.mp4")
+        let file = try writeFile("film.mp4", [UInt8](repeating: 7, count: 1 << 20))
         let handle = CreateFileW(Array(file.path.utf16) + [0], DWORD(GENERIC_READ) | DWORD(GENERIC_WRITE), DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE), nil, DWORD(OPEN_EXISTING), DWORD(FILE_ATTRIBUTE_NORMAL), nil)
         guard let handle, handle != INVALID_HANDLE_VALUE else { throw XCTSkip("The file cannot be opened for writing") }
         let setExternalBacking: DWORD = 0x0009_030C
@@ -181,7 +174,7 @@ final class PlatformOpenFileTests: FolderTestCase {
     }
 
     func testAFileOpenedForDeletionElsewhereIsReadAndMayMoveMeanwhile() throws {
-        let url = try write([1, 2, 3], "package/file"), folder = url.deletingLastPathComponent(), moved = root.appendingPathComponent("moved")
+        let url = try writeFile("package/file", [1, 2, 3]), folder = url.deletingLastPathComponent(), moved = root.appendingPathComponent("moved")
         let other = try open(url, DELETE)
         defer { CloseHandle(other) }
         XCTAssertEqual(files.readFile(url, maximumBytes: 9)?.bytes, [1, 2, 3])
@@ -201,7 +194,7 @@ final class PlatformOpenFileTests: FolderTestCase {
     }
 
     func testAFolderTurnedIntoAJunctionWhileListedDoesNotLeadOutside() throws {
-        let inside = try write([1], "parent/package/file"), outside = try write([2], "outside/file")
+        let inside = try writeFile("parent/package/file", [1]), outside = try writeFile("outside/file", [2])
         let folder = try files.openFolder(inside.deletingLastPathComponent().path)
         for name in ["parent/package", "parent"] {
             XCTAssertThrowsError(try FileManager.default.moveItem(at: root.appendingPathComponent(name), to: root.appendingPathComponent("moved")), name)
@@ -219,7 +212,7 @@ final class PlatformOpenFileTests: FolderTestCase {
     }
 
     func testAMemberReplacedAfterItWasListedIsNotOpened() throws {
-        let file = try write([1], "package/file"), other = try write([2], "other")
+        let file = try writeFile("package/file", [1]), other = try writeFile("other", [2])
         let folder = try files.openFolder(file.deletingLastPathComponent().path)
         XCTAssertTrue(try folder.forEachMember { _, open in
             XCTAssertEqual(try open()?.read(upTo: 2), Data([1]))
@@ -231,7 +224,7 @@ final class PlatformOpenFileTests: FolderTestCase {
     }
 
     func testAlternateStreamsAreNotOpenedOrListed() throws {
-        let file = try write([1], "file")
+        let file = try writeFile("file", [1])
         try create(Array("file:hidden".utf16), [2, 3])
         for name in ["file:hidden", "file::$DATA", "file:hidden:$DATA"] {
             XCTAssertThrowsError(try files.openFile(root.path + "/" + name), name)

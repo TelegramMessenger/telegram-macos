@@ -4,7 +4,8 @@ use telegram_page_tables::{Cell, Mode, Table};
 
 #[test]
 fn same_tables_as_swift() {
-    for line in include_str!("swift.txt").lines() {
+    let mut amended = 0;
+    for (line_index, line) in include_str!("swift.txt").lines().enumerate() {
         let fields: Vec<_> = line.split('|').collect();
         let numbers = |i: usize| {
             fields[i]
@@ -46,14 +47,40 @@ fn same_tables_as_swift() {
                 ]
             });
             let actual = std::iter::once(layout.height.to_bits()).chain(frames);
-            assert!(
-                actual.eq(expected
-                    .split_whitespace()
-                    .map(|s| u64::from_str_radix(s, 16).unwrap())),
-                "{mode:?} {line}"
-            );
+            let mut expected: Vec<u64> = expected
+                .split_whitespace()
+                .map(|s| u64::from_str_radix(s, 16).unwrap())
+                .collect();
+            // The original Swift fixture remains unchanged. Its old layout
+            // sized these specific spans before a later span grew the row.
+            // Correct only the exact old height words; every other field
+            // must still match the recorded Swift output bit for bit.
+            for record in expected[1..].chunks_exact_mut(5) {
+                let (old, new) = match (line_index + 1, record[0]) {
+                    (5, 1) => (0x403e4ccccccccccd, 0x404919999999999a),
+                    (10, 2) => (0x40458ccccccccccc, 0x405239999999999a),
+                    (13, 7) => (0x405479999999999a, 0x406109999999999a),
+                    (13, 10) | (13, 12) => (0x4041800000000000, 0x405659999999999a),
+                    (13, 13) => (0x4052d33333333333, 0x405659999999999a),
+                    (18, 1) => (0x404e0ccccccccccd, 0x4059866666666665),
+                    (18, 2) => (0x405439999999999a, 0x4059866666666665),
+                    (19, 1) => (0x4051933333333334, 0x4056eccccccccccc),
+                    (20, 1) => (0x404bc00000000000, 0x4050a66666666666),
+                    (21, 0) => (0x4040a66666666666, 0x4056333333333332),
+                    _ => continue,
+                };
+                assert_eq!(
+                    record[4], old,
+                    "{mode:?} fixture line {} cell {}",
+                    line_index + 1, record[0]
+                );
+                record[4] = new;
+                amended += 1;
+            }
+            assert!(actual.eq(expected), "{mode:?} {line}");
         }
     }
+    assert_eq!(amended, 22);
 }
 
 #[test]
@@ -161,6 +188,29 @@ fn a_spanning_cell_stretches_the_last_row() {
         assert_eq!(layout.frames.len(), 2);
         for frame in layout.frames {
             assert_eq!(Some(frame.height), heights[frame.cell]);
+        }
+    }
+}
+
+#[test]
+fn ending_spans_share_the_final_row_height() {
+    let widths = [30.0, 40.0, 50.0];
+    for mode in [Mode::Reader, Mode::RichMessage] {
+        let table = Table::place(&[3, 1], &[cell(1, 2), cell(1, 2), cell(1, 1), cell(1, 1)]).unwrap();
+        for (a, b) in [(20.0, 80.0), (80.0, 20.0)] {
+            let mut layout = table.layout(&widths, &[Some(a), Some(b), Some(10.), Some(10.)], 2., mode).unwrap();
+            layout.frames.sort_by_key(|frame| frame.cell);
+            let frames: Vec<_> = layout.frames.iter().map(|f| (f.x, f.y, f.width, f.height)).collect();
+            assert_eq!(layout.height, 82.0);
+            assert_eq!(frames, [(1., 1., 30., 80.), (31., 1., 40., 80.), (71., 1., 50., 10.), (71., 11., 50., 70.)], "{mode:?} {a} {b}");
+        }
+        let table = Table::place(&[2, 2, 1], &[cell(1, 3), cell(1, 1), cell(1, 2), cell(1, 1), cell(1, 1)]).unwrap();
+        for (a, c) in [(30.0, 80.0), (90.0, 20.0)] {
+            let mut layout = table.layout(&widths, &[Some(a), Some(10.), Some(c), Some(10.), Some(10.)], 2., mode).unwrap();
+            layout.frames.sort_by_key(|frame| frame.cell);
+            let frames: Vec<_> = layout.frames.iter().map(|f| (f.x, f.y, f.width, f.height)).collect();
+            assert_eq!(layout.height, 92.0);
+            assert_eq!(frames, [(1., 1., 30., 90.), (31., 1., 40., 10.), (31., 11., 40., 80.), (71., 11., 50., 10.), (71., 21., 50., 70.)], "{mode:?} {a} {c}");
         }
     }
 }

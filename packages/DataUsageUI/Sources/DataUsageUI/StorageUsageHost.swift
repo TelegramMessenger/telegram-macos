@@ -75,7 +75,7 @@ public func showVideoNotStoredWarning<Context: AccountContextProtocol>(duration:
 
 private func showLowDiskWarning<Context: AccountContextProtocol>(_ kind: String, _ value: Value, isSent: Bool = false, context: Context) {
     guard let document = try? LoomScreenSource.bundled(id: "storage.notices", bundle: .module).bundledDocument(),
-          case let .record(text)? = LoomRule(document: document, environment: LoomStrings.shared, libraries: .standard, trust: .app).run("warn", [.string(kind), value, .bool(isSent)], reading: "result"),
+          case let .record(text)? = Rules(document: document, environment: LoomStrings.shared, libraries: .standard, trust: .app).run("warn", [.string(kind), value, .bool(isSent)], reading: "result"),
           let title = text["title"]?.asString, let info = text["info"]?.asString, let ok = text["ok"]?.asString, let third = text["third"]?.asString
     else { preconditionFailure("Could not evaluate storage.notices") }
     let owner = LowDiskWarningOwner()

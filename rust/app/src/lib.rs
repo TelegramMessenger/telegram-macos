@@ -92,8 +92,6 @@ mod studio_rank;
 mod compact_stream;
 mod caption_offsets;
 mod caption_wire;
-mod clipboard_latin;
-mod clipboard_links;
 mod mention_order;
 mod agent_markup;
 mod file_rules;
@@ -251,7 +249,6 @@ loom_bridge::border! {
     answer telegram_mini_app_parse = mini_app::parse;
     answer telegram_mini_app_call = mini_app::call;
 
-    answer telegram_message_search_words = message_search::words;
     answer telegram_message_search_analytics = message_search::analytics;
     answer telegram_message_search_rank = message_search::rank;
     answer telegram_message_search_thread = message_search::thread_tree;
@@ -316,7 +313,6 @@ loom_bridge::border! {
     fill telegram_open_type_outlines_glyph = open_type::outlines_glyph;
     fill telegram_open_type_outlines_advance = open_type::outlines_advance;
     fill telegram_open_type_outlines_kerning = open_type::outlines_kerning;
-    fill telegram_zip_crc32 = zip_archive::crc32;
     fill telegram_zip_payload_range = zip_archive::payload_range;
     fill telegram_zip_writer_begin = zip_archive::writer_begin;
     fill telegram_zip_writer_write = zip_archive::writer_write;
@@ -387,9 +383,6 @@ loom_bridge::border! {
     answer telegram_sticker_key_paths = sticker::key_paths;
     answer telegram_formula_font = formulas::font;
     answer telegram_formula_draw = formulas::draw;
-    answer telegram_clipboard_links = clipboard_links::read;
-    answer telegram_clipboard_latin1 = clipboard_latin::decode;
-    answer telegram_clipboard_utf16 = clipboard_latin::decode_utf16;
     answer telegram_frame_source_open = frame_source::open;
     answer telegram_frame_source_step = frame_source::step;
     answer telegram_render_policy_open = frame_source::policy_open;

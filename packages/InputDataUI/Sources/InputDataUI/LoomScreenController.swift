@@ -533,11 +533,11 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     }
     public var screenSource: LoomScreenSource { source }
     private var observers: [(slot: String, last: Value?, handler: (Value) -> Void)] = []
-    public func observe(_ slot: String, _ handler: @escaping (Value) -> Void) { observers.append((slot, loomView?.value(of: slot), handler)) }
+    public func observe(_ slot: String, _ handler: @escaping (Value) -> Void) { observers.append((slot, application?.value(of: slot), handler)) }
     private func notifyObservers() {
-        guard let view = loomView else { return }
+        guard let application else { return }
         for i in observers.indices {
-            guard let value = view.value(of: observers[i].slot), value != observers[i].last else { continue }
+            guard let value = application.value(of: observers[i].slot), value != observers[i].last else { continue }
             let first = observers[i].last == nil
             observers[i].last = value
             if !first { observers[i].handler(value) }
@@ -564,13 +564,13 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     public var appPage: Page? { application?.page }
     private let statePublisher = Atomic<((String, Value) -> Void)?>(value: nil)
     public var onEvent: ((String, [Value]) -> Void)?
-    public var images: LoomImageSource? { didSet { loomView?.images = images } }
-    public var media: LoomNativeControlFactory? { didSet { loomView?.media = viewMedia } }
-    public var sounds: LoomAudioAssetSource? { didSet { loomView?.sounds = sounds } }
-    public var mediaMeasure: LoomNativeControlMeasure? { didSet { loomView?.mediaMeasure = mediaMeasure } }
+    public var images: LoomImageSource? { didSet { application?.platformView?.images = images } }
+    public var media: LoomNativeControlFactory? { didSet { application?.platformView?.media = viewMedia } }
+    public var sounds: LoomAudioAssetSource? { didSet { application?.platformView?.sounds = sounds } }
+    public var mediaMeasure: LoomNativeControlMeasure? { didSet { application?.platformView?.mediaMeasure = mediaMeasure } }
     public var layers: LoomHostedLayerFactory? {
         didSet {
-            loomView?.hostedLayers = viewLayers
+            application?.platformView?.hostedLayers = viewLayers
             loomView?.hostedLayerFilter = viewLayerFilter
         }
     }
@@ -850,7 +850,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     }
     public var titleText: String? { didSet { if isLoaded() { barTitle = defaultBarTitle } } }
     private var appliedStateTitle: String?
-    func slotValue(_ slot: String) -> Value? { application?.value(of: slot) ?? pending[slot] ?? document.state.first { $0.name == slot }?.initial }
+    public func slotValue(_ slot: String) -> Value? { application?.value(of: slot) ?? pending[slot] ?? document.state.first { $0.name == slot }?.initial }
     private var stateTitle: String? {
         guard let key = boundState("navigationTitleState")?.asString, !key.isEmpty else { return nil }
         return localize(key)
@@ -902,10 +902,10 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
             self.applyAppearance(appearance.presentation)
         }))
         hosted.onEvent = { [weak self] in self?.onEvent?($0, $1) }
+        mount.sounds = sounds
         if let view = loomView {
             view.adoptBacking(of: (hostModal?.modal?.window ?? navigationController?.window)?.native())
             view.hostedLayerFilter = viewLayerFilter
-            if let sounds { view.sounds = sounds }
             view.assistantContextProvider = self
             _ = statePublisher.swap(view.statePublisher)
         } else if readySlot != nil { hosted.onReady = { [weak self] in self?.readyOnce() } }
@@ -1360,18 +1360,9 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         guard let presentationOverride, presentationOverride !== appAppearance.presentation else { return base }
         return LoomEmbeddedScreen.overrideContext(presentationOverride, language: appAppearance.language) ?? base
     }
-    private static let directSettings: Set<String> = ["settings.general", "settings.notifications", "settings.data_storage", "settings.sessions", "settings.privacy", "settings.language", "settings.archive", "settings.blocked",
-        "settings.autonight", "settings.network_usage", "settings.notificationsound", "settings.reactionnotifications", "settings.shortcuts", "settings.litemode", "settings.skins", "settings.auto_download",
-        "settings.autoremove", "settings.notificationcategory", "settings.transcription", "settings.developer", "settings.lockdown", "settings.appupdate", "settings.twostep", "settings.about", "settings.folders.icon",
-        "settings.aitools", "settings.aitools.pair", "settings.archive.guide", "settings.languagepreview", "settings.lockdown.intro", "settings.logout", "settings.personalchannel", "settings.phone.intro",
-        "settings.privacy.passkeys", "settings.transcription.info", "settings.privacy.payment", "settings.appearance", "settings.folders", "settings.selectcolor", "settings.username", "settings.newtheme", "settings.privacy.messages.price", "settings.accent_color", "settings.developer.facts"]
     private func viewContext(_ base: LoomUIContext) -> LoomUIContext {
         let store = document.functions.contains { $0.hasPrefix("store.") } ? LoomScreenController.storeLibraries?(self) : nil
-        var context = source.viewContext(overridden(base), document: document, origin: origin, libraries: libraries, store: store, resolver: environment.resolver)
-        #if os(macOS) && !LOOM_PORTABLE
-        if context.platform.directPage == nil, let screenId, Self.directSettings.contains(screenId) { context.platform.directPage = screenId }
-        #endif
-        return context
+        return source.viewContext(overridden(base), document: document, origin: origin, libraries: libraries, store: store, resolver: environment.resolver)
     }
     @discardableResult public func handle(_ name: String, _ arguments: [Value] = [], directInput: Bool = false) -> Bool { loomView?.handle(name, arguments, directInput: directInput) ?? application?.handle(name, arguments) ?? false }
     open override func applyAppearance(_ theme: AnyObject) {

@@ -87,8 +87,8 @@ enum LoomAlertsBackend {
         override func viewDidLoad() {
             super.viewDidLoad()
             view.autoresizingMask = [.minXMargin, .maxXMargin, .minYMargin, .maxYMargin]
-            for host in [view, screen.view, screen.loomView].compactMap({ $0 }) { host.layer?.masksToBounds = false }
-            if !clickable { screen.loomView?.hostHitTest = { _, _ in nil }; (view as? LoomHostView)?.isEventLess = true }
+            for host: LoomPlatformView? in [view, screen.view, screen.platformView] { host?.layer?.masksToBounds = false }
+            if !clickable { screen.platformView?.allowsHitTest = { _ in false }; (view as? LoomHostView)?.isEventLess = true }
         }
     }
 

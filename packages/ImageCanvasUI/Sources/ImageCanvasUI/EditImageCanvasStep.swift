@@ -1,5 +1,4 @@
 import Foundation; import PlatformServices
-import LoomCore
 import TelegramRust
 
 enum EditImageCanvasCommand: UInt64 {
@@ -114,6 +113,18 @@ struct EditImageCanvasWords {
         add(badge.customColor ?? EditImageCanvasColor(red: 0, green: 0, blue: 0, alpha: 0))
     }
 
+    mutating func add(_ entity: EditImageCanvasEntity, payload: UInt64, measured: CGSize) {
+        add(id: entity.id)
+        words.append(payload)
+        add(entity.content.kind)
+        add(entity.position)
+        add(entity.scale, entity.rotation)
+        add(entity.mirrored)
+        add(entity.referenceSize)
+        add(measured)
+        add(entity.content)
+    }
+
     mutating func add(_ content: EditImageCanvasEntity.Content) {
         switch content {
         case let .text(text):
@@ -136,6 +147,19 @@ struct EditImageCanvasWords {
         case let .vector(vector):
             add(vector.type.rawValue); add(vector.color); add(vector.lineWidth); add(vector.start); add(vector.end); add(vector.mid)
         }
+    }
+}
+
+extension EditImageCanvasEntity {
+    public static func storyHit(_ point: CGPoint, in entities: [EditImageCanvasEntity]) -> EditImageCanvasEntity? {
+        var words = EditImageCanvasWords(), topmost: UInt64 = 0
+        words.add(point)
+        words.add(entities.count)
+        for entity in entities {
+            words.add(entity, payload: 0, measured: entity.localSize { EditImageCanvasTextLayout(text: $0, referenceSize: $1).boxSize })
+        }
+        guard telegram_canvas_session_hit(0, words.words, words.words.count * 8, &topmost, 8) == TELEGRAM_RUST_DONE else { return nil }
+        return entities[Int(topmost)]
     }
 }
 

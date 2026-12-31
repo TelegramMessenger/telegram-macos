@@ -84,38 +84,6 @@ enum EditImageCanvasPaint {
     }
 }
 
-private func editImageCanvasDistance(_ point: CGPoint, _ line: [CGPoint]) -> CGFloat {
-    zip(line, line.dropFirst()).map { a, b in
-        let dx = b.x - a.x, dy = b.y - a.y, length = dx * dx + dy * dy
-        let t = length == 0 ? 0 : max(0, min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / length))
-        return hypot(point.x - a.x - dx * t, point.y - a.y - dy * t)
-    }.min() ?? .infinity
-}
-
-extension EditImageCanvasEntity.Vector {
-    func contains(_ point: CGPoint, tolerance: CGFloat, referenceSize: CGSize) -> Bool {
-        let weight = EditImageCanvasMetrics.entityLineWidth(lineWidth, referenceSize: referenceSize)
-        let mid = editImageCanvasVectorMidPoint(start: start, end: end, mid: mid), dx = (end.x - start.x) / 6, dy = (end.y - start.y) / 6
-        func arc(_ from: CGPoint, _ side: CGFloat) -> [CGPoint] {
-            let near = CGPoint(x: mid.x + dx * side, y: mid.y + dy * side), far = CGPoint(x: (from.x + near.x) / 2, y: (from.y + near.y) / 2)
-            return (0 ... 24).map {
-                let t = CGFloat($0) / 24, u = 1 - t, weights = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t]
-                return zip(weights, [from, far, near, mid]).reduce(.zero) { CGPoint(x: $0.x + $1.0 * $1.1.x, y: $0.y + $1.0 * $1.1.y) }
-            }
-        }
-        func head(_ tip: CGPoint, _ control: CGPoint) -> Bool {
-            let length = max(0.00001, hypot(control.x - tip.x, control.y - tip.y)), x = (control.x - tip.x) / length, y = (control.y - tip.y) / length
-            let along = (point.x - tip.x) * x + (point.y - tip.y) * y, across = abs((point.y - tip.y) * x - (point.x - tip.x) * y)
-            let base = CGPoint(x: tip.x + 3 * weight * x, y: tip.y + 3 * weight * y), half = 1.5 * weight
-            let corners = [tip, CGPoint(x: base.x - half * y, y: base.y + half * x), CGPoint(x: base.x + half * y, y: base.y - half * x), tip]
-            return (0 ... 3 * weight).contains(along) && across <= along / 2 || editImageCanvasDistance(point, corners) <= tolerance
-        }
-        return editImageCanvasDistance(point, arc(start, -1)) <= weight / 2 + tolerance || editImageCanvasDistance(point, arc(end, 1)) <= weight / 2 + tolerance
-            || (type != .line && head(end, CGPoint(x: mid.x + dx, y: mid.y + dy)))
-            || (type == .twoSidedArrow && head(start, CGPoint(x: (start.x + mid.x - dx) / 2, y: (start.y + mid.y - dy) / 2)))
-    }
-}
-
 final class EditImageCanvasTextLayout {
     let text: EditImageCanvasEntity.Text
     let referenceSize: CGSize
