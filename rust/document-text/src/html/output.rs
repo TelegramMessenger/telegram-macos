@@ -157,10 +157,13 @@ impl<'a> Output<'a> {
                 }
             }
         }
+        if count > self.limits.units - self.units {
+            return Err(Refused);
+        }
         self.text.resize(self.text.len() + count, b'\t');
         self.units += count;
         self.is_started = true;
-        self.check()
+        Ok(())
     }
 
     pub fn finish(mut self, style: Style, ends_line: bool) -> Result<Html, Refused> {
