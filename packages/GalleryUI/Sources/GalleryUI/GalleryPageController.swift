@@ -143,17 +143,6 @@ final class GMagnifyView: HostedPage {
     }
 }
 
-enum GalleryControlsOverlayLayout {
-    static func place(caption: PlatformHost, in pager: LoomLayerSlot, above controls: PlatformHost?, hasBadge: Bool = false,
-                      isPhotoCaption: Bool = true, stripCount: Int = 0, policy: GalleryInteractionPolicy = GalleryInteractionPolicy()) {
-        let host = pager.view
-        let controlsBottom = controls.map { Value.double(host.measuredFromBottom($0.rect($0.bounds, toHost: host)).maxY) } ?? .null
-        guard case let .record(plan) = policy.decide("pagerOverlays", .double(host.frame.width), controlsBottom, .bool(hasBadge),
-            GalleryInteractionPolicy.sizeValue(caption.frame.size), .bool(isPhotoCaption), .int(stripCount)) else { return }
-        caption.frame.origin = host.measuredFromBottom(plan.frame("caption")).origin
-    }
-}
-
 public final class GalleryPageController: PageStripSource {
     private let controller = Hosts.current.pageStrip()
     private let interactionPolicy = GalleryInteractionPolicy()
@@ -295,13 +284,9 @@ public final class GalleryPageController: PageStripSource {
                 let point = document.convert(event.locationInWindow, from: nil)
                 _ = document.handle("pointerMoved", [.bool(document.bounds.contains(point))])
             }
-            if let view = self.selectedMagnifyView, let captionView = self.captionPanel?.view {
-                let point = view.view.convert(event.locationInWindow, from: nil)
-                let frame = captionView.frame
-                let opacity = self.interactionPolicy.decide("pagerCaptionHover", .double(Double(point.x)), .double(Double(point.y)),
-                    .double(Double(frame.minX)), .double(Double(frame.minY)), .double(Double(frame.width)), .double(Double(frame.height)),
-                    .bool(self.lockedTransition))
-                if opacity != .null { _ = captionView.handle("hover", [opacity]) }
+            if let captionView = self.captionPanel?.view {
+                let point = captionView.convert(event.locationInWindow, from: nil)
+                _ = captionView.handle("hover", [.double(Double(point.x)), .double(Double(point.y)), .bool(self.lockedTransition)])
             }
             self.configureTextAutohide()
             self.selectedMagnifyView?.hideOrShowControls(hasPrev: self.hasPrev, hasNext: self.hasNext, animated: true)
@@ -505,7 +490,7 @@ public final class GalleryPageController: PageStripSource {
     private func finishTransition(force: Bool) {
         let previousView = currentPage
         let item = item(at: controller.selectedIndex)
-        let nextHasCaption = item.caption != nil || item.photoCaption != nil
+        let nextHasCaption = item.caption != nil
 
         _ = captionPanel?.view.handle("settle", [.bool(!nextHasCaption)])
 
@@ -534,21 +519,17 @@ public final class GalleryPageController: PageStripSource {
             captionPanel?.revealBlockAtIndex = { [weak self] in self?.toggleQuoteBlock($0) }
         }
         let panel = captionPanel
-        if let panel, nextHasCaption {
-            if let text = item.caption {
-                text.measure(width: captionWidth(item))
-                panel.show(message: text, animated: false)
-            } else if let caption = item.photoCaption {
-                caption.measure(width: captionWidth(item))
-                panel.show(photo: caption)
-            }
-            view.addSubview(panel.view)
+        if let panel, let caption = item.caption {
+            caption.measure(width: captionWidth(item))
+            panel.view.frame = view.bounds
             panel.view.set("protected", .bool(item.entry.isProtected(cachedData: interactions.cachedPeerData())))
             _ = panel.view.handle("controlsChanged", [controlsDocument?.value(of: "captionBar") ?? .null])
-            if case let .record(inset)? = panel.view.value(of: "inset") {
-                panel.inset = CGSize(width: inset.dimension("x"), height: inset.dimension("y"))
-            }
-            panel.view.setFrameSize(GalleryCaptionScroll.panelSize(content: panel.contentSize, inset: panel.inset))
+            panel.show(message: caption, place: [
+                "controls": controlsView.map { .double(Double(view.measuredFromBottom($0.rect($0.bounds, toHost: view)).maxY)) } ?? .null,
+                "badge": .bool(!item.isPublicPhotoDeleted && item.entry.publicPhoto != nil && item.entry.peer is TelegramUser),
+                "photo": .bool(item.entry.message == nil), "strip": .int(thumbsControl.items.count),
+            ])
+            view.addSubview(panel.view)
         } else if let panel {
             panel.view.removeFromSuperview()
             panel.clear()
@@ -564,10 +545,6 @@ public final class GalleryPageController: PageStripSource {
         if livePhoto != nil { overlays["media"] = Self.morphRect(view.measuredFromBottom(pagerLayout(for: item.sizeValue).presentation)) }
         navigation?.handle("overlays", [.record(overlays)])
         livePhotoButtonDisposable.set(livePhoto?.livePlayingValue.start(next: { [weak self] in self?.navigation?.handle("playback", [.bool($0)]) }))
-        if nextHasCaption, let panel {
-            GalleryControlsOverlayLayout.place(caption: panel.view, in: pager, above: controlsView, hasBadge: overlays["publicPhoto"] != nil,
-                                               isPhotoCaption: item.photoCaption != nil, stripCount: thumbsControl.items.count, policy: interactionPolicy)
-        }
         if let video = item as? MGalleryVideoItem, let player = video.singleView() as? SVideoView {
             player.messageCaption = nextHasCaption ? panel : nil
         }
@@ -601,11 +578,8 @@ public final class GalleryPageController: PageStripSource {
     }
 
     private func toggleQuoteBlock(_ index: Int) {
-        guard let panel = captionPanel, let caption = selectedItem?.caption else { return }
-        let prevSize = panel.contentSize
-        caption.toggle(index)
-        let target = GalleryCaptionFold.target(base: view.measuredFromBottom(panel.layoutFrame), delta: caption.size.height - prevSize.height)
-        panel.fold(to: view.measuredFromBottom(target))
+        selectedItem?.caption?.toggle(index)
+        captionPanel?.fold()
     }
 
     public func pageTransitionEnded() {

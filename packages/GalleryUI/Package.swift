@@ -143,12 +143,12 @@ package = Package(name: "GalleryUI", dependencies: [.package(name: "PlatformServ
 ])
 galleryRules.dependencies = [.product(name: "TelegramRust", package: "TelegramRust")]
 galleryRules.exclude = [
-    "FramePreviewSource.swift", "FramePreviews.swift", "GalleryPhotoCaption.swift", "GallerySaveNotice.swift",
+    "FramePreviewSource.swift", "FramePreviews.swift", "GallerySaveNotice.swift",
     "VideoCaptions/VideoCaptionsReader.swift", "VideoCaptions/VideoCaptionsSession.swift",
 ]
 galleryRulesTests.dependencies = ["GalleryRules"]
 galleryRulesTests.exclude = [
-    "FramePreviewSourceTests.swift", "GalleryPhotoCaptionTests.swift", "GallerySaveNoticeTests.swift",
+    "FramePreviewSourceTests.swift", "GallerySaveNoticeTests.swift",
     "VideoCaptions/VideoCaptionsReaderTests.swift", "VideoCaptions/VideoCaptionsSessionTests.swift",
 ]
 }
