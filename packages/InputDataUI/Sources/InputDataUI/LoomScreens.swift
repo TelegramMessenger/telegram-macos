@@ -144,7 +144,7 @@ public enum LoomScreens {
     private static func buttonFooter(_ screen: LoomScreenController, slot: String, width: CGFloat) -> LoomView? {
         screen.isModalScreen = true
         _ = screen.view
-        guard let text = screen.loomView?.value(of: slot)?.asString, !text.isEmpty else { return nil }
+        guard let text = screen.slotValue(slot)?.asString, !text.isEmpty else { return nil }
         return footerView(text: text, width: width, context: screen.environment.context) { [weak screen] url in
             screen?.handle("footerLink", [.string(url)])
         }

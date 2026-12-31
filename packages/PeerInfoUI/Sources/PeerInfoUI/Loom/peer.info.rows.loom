@@ -18,6 +18,7 @@ state rowPending = nil
 
 on togglePhone() { phoneVisible = !phoneVisible }
 on willDisappear() { phoneVisible = false }
+on link(url) { ui.publish(["openLink", url]) }
 on rowPress(index, kind, card) {
     let work = await ui.request(["rowPress", index, kind, card])
     if work != nil {

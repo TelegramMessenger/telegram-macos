@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 
 public enum TelegramWritePermission {
     public static let messagesWrite = TelegramReadPermission(rawValue: "messages.write")

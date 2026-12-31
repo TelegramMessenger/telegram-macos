@@ -187,7 +187,7 @@ public enum LoomInterfaceActions {
                 guard case let .record(row) = $0, let title = row["title"]?.asString, let id = row["id"]?.asString else { return nil }
                 return (title, id)
             }
-            LoomScreens.present("input.values", context: context, state: ["promptTitle": .record(["text": .string(args[1].text)]), "values": .list(values.map { .record(["title": .string($0.0)]) })], window: call.ownerScreen?.loomView?.window as? HandlerWindow ?? context.window) {
+            LoomScreens.present("input.values", context: context, state: ["promptTitle": .record(["text": .string(args[1].text)]), "values": .list(values.map { .record(["title": .string($0.0)]) })], window: call.ownerScreen?.platformView?.window as? HandlerWindow ?? context.window) {
                 if let index = $0.asInt, values.indices.contains(index) { call.send(args[0].text, [.string(values[index].1)]) }
             }
         }
@@ -235,8 +235,8 @@ public enum LoomInterfaceActions {
         libraries.implementAction("ui.focus") { args, call in
             if let id = text(args, 0) { (call.origin as? any LoomPageView)?.focusField(id: id, selectAll: args.count > 1 && args[1].isTruthy) }
         }
-        viewAction("ui.unfocus") { view, _, _ in
-            DispatchQueue.main.async { [weak view] in if let view, view.focusedFieldId != nil { _ = view.window?.makeFirstResponder(nil) } }
+        libraries.implementAction("ui.unfocus") { _, call in
+            DispatchQueue.main.async { [weak view = call.origin as? any LoomPageView] in if let view, view.focusedFieldId != nil { _ = view.window?.makeFirstResponder(nil) } }
         }
         libraries.implementSource("ui.recordKeys") { args, call, update in
             guard args.first?.isTruthy == true else { return {} }

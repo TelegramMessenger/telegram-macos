@@ -1,11 +1,10 @@
 import ChatModeTypes
-import PlatformServices
+import Foundation; import PlatformServices
 import AppAnalytics
 import FeatureNavigation
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomTelegram
-import LoomUI
 import SceneEffects
 import SwiftSignalKit
 import TelegramContext
@@ -21,7 +20,7 @@ public final class StarsScreenContext: LoomBoundLibrary, LoomPageBackend {
     #if APP_STORE || DEBUG
     private var storeProducts: [String: InAppPurchaseManager.Product] = [:]
     #endif
-    var previews: [String: TelegramMediaFile] = [:]
+    var previews: [Int64: EmojiFrameRegistration] = [:]
     private weak var chooser: LoomScreenModal?
     let currency: CurrencyAmount.Currency
     var starsContext: StarsContext { context.currencyContext(currency) }
@@ -60,7 +59,7 @@ public final class StarsScreenContext: LoomBoundLibrary, LoomPageBackend {
         guard active else { return }
         controller.adoptAnalyticsPresentation(analytics, onDeinit: dismissed)
         guard active else { return }
-        let source = row.flatMap { id in call.ownerScreen?.loomView.map { LoomModalSource.element(id, in: $0) } }
+        let source = row.flatMap { id in call.ownerScreen?.platformView.map { LoomModalSource.element(id, in: $0) } }
         LoomScreens.present(controller, for: call.window(in: context), source: source ?? .automatic)
     }
 
@@ -103,14 +102,6 @@ public final class StarsScreenContext: LoomBoundLibrary, LoomPageBackend {
         let name: AnalyticsScreen = currency == .ton ? .tonBalance : source == .account ? .starsBalance : intent.0 == "gift" ? .starsGift : .starsPurchase
         screen.libraries = LoomLibraries([LoomTelegramLibraries.app])
         screen.meta["analytics"] = .string(name.rawValue)
-        screen.layers = { [weak self] element in
-            guard let self else { return nil }
-            let image = element.style.image
-            if image == "scene:diamondSticker" { return GiftStickerHost(account: self.context.account, file: starsBundleStickerFile("diamond"), playPolicy: .loop) }
-            let prefix = "starsList:txPreview:"
-            guard image.hasPrefix(prefix), let file = self.previews[String(image.dropFirst(prefix.count))] else { return nil }
-            return GiftStickerHost(account: self.context.account, file: file, playPolicy: .onceEnd)
-        }
     }
 
     public func attach(_ screen: LoomScreenController) {
@@ -152,7 +143,7 @@ public final class StarsScreenContext: LoomBoundLibrary, LoomPageBackend {
             defer { presentation.end() }
             if let window { PlayConfetti(for: window, stars: true) }
         }
-        if seconds > 0 { delay(seconds, closure: celebrate) } else { celebrate() }
+        if seconds > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: celebrate) } else { celebrate() }
         onPurchased?()
     }
 

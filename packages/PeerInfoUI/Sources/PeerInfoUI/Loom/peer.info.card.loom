@@ -171,7 +171,7 @@ func infoLayout(row, data) {
     let r = indented(row.position == nil ? row : [...row, "border": profileSeparator(row.position, data.plainList),
         "roundTop": row.hasCard == nil ? nil : round && profileRoundTop(row.position),
         "roundBottom": row.hasCard == nil ? nil : round && profileRoundBottom(row.position)], infoLeading(data) - 14)
-    if r.kind == "footer" && profileFieldLayout == 1 { return [...r, "textY": 8, "height": r.textHeight + 24] }
+    if r.kind == "footer" || r.kind == "header" { return sectionMeasured(r, data) }
     if r.kind == "unofficialWarning" { return warningMeasured(r, data) }
     if r.info == true { return infoMeasured(r, data) }
     if r.kind == "hours" { return r.today == nil ? [...hoursArrow(r, data), ...r] : hoursMeasured([...hoursArrow(r, data), ...r], data) }
@@ -232,12 +232,20 @@ func codeBlockInk(data) = data.icon == "" ? "accent" : "white"
 func codeBlockSpan(s, data) = s.pre == nil ? s : [...s, "quote": ["id": "pre" + str(s.pre.index), "color": codeBlockInk(data),
     "tertiary": data.icon == "" ? "accent|#000000" : "white", "code": true, "header": codeBlockTitle(s.pre.language),
     "icon": "theme:Icon_CopyCode", "link": "code:" + str(s.pre.index)]]
-func infoSpans(r, data) = r.kind == "notes" && any(r.spans ?? [], s => s.pre != nil) ? map(r.spans, s => codeBlockSpan(s, data)) : r.spans
+func codeSpans(r, data) = any(r.spans ?? [], s => s.pre != nil) ? map(r.spans, s => codeBlockSpan(s, data)) : r.spans
+
+func sectionMeasured(r, data) {
+    let stacked = r.kind == "footer" && profileFieldLayout == 1
+    let top = stacked ? 8 : r.top
+    let spans = codeSpans(r, data)
+    let size = count(spans ?? []) == 0 ? [0, 0, 0] : text.measure(spans, ["size": r.fontSize, "rendered": true], max(1, data.width - r.textX))
+    return [...r, "spans": spans, "textWidth": size[0], "textHeight": size[1], "textY": top, "height": top + size[1] + (stacked ? 16 : r.bottom)]
+}
 
 func infoMeasured(r, data) {
     let width = infoTextWidth(r, data)
     let font = infoValueFont(r)
-    let spans = infoSpans(r, data)
+    let spans = codeSpans(r, data)
     let value = count(spans ?? []) == 0 ? [0, 0, 0] : text.measure(spans, font, width)
     let more = r.field != "description" && r.expanded != true && value[2] > 3
     let textHeight = more ? 3 * infoLineBox(font) + 2 : value[1]
@@ -575,22 +583,12 @@ component InfoTextValue(r, data) {
             RichLabel(spans: r.spans, role: "row").selectable(selectable ? "all" : "")
                 .frame(width: r.textWidth, height: r.textHeight)
                 .accessibility(rowLabel(r), value: r.plain).id("value:" + r.id)
-                .onMenu { if rowHasMenu(r) { emit("rowPress", r.index, "menu", profileRowCardKey(r, data)) } }
         } else {
-            TintedRichLabel(spans: r.spans, font: infoValueSize(r) > 0 ? infoValueSize(r) : "row", ink: r.valueTint ?? "text", strike: "legacy").selectable(selectable ? (r.selectAll ? "all" : true) : false).onLink { ui.publish(["openLink", url]) }
+            TintedRichLabel(spans: r.spans, font: infoValueSize(r) > 0 ? infoValueSize(r) : "row", ink: r.valueTint ?? "text", strike: "legacy").selectable(selectable ? (r.selectAll ? "all" : true) : false)
                 .lineLimit(r.more ? 3 : 0).lineBreak(r.more ? "clip" : "tail")
                 .frame(width: r.textWidth, height: r.textHeight)
                 .accessibility(rowLabel(r), value: r.plain).id("value:" + r.id)
         }
-    }
-}
-
-component CaptionCodeHeaders(r, x, data) {
-    for header in r.codeHeaders ?? [] key header.id {
-        Surface(role: "plain") {}.frame(width: header.width, height: header.height)
-            .margin(leading: x + header.x, top: r.textY + header.y).accessibility(role: "none")
-            .id("code:" + r.id + ":" + header.id)
-            .onTap { emit("rowPress", r.index, "code:" + header.id, profileRowCardKey(r, data)) }
     }
 }
 
@@ -610,11 +608,10 @@ component InfoTextRow(r, data) {
                 InfoTextValue(r: r, data: data)
             }
         }
-        if r.codeHeaders != nil || r.more || r.desc != "" || r.qr || button.kind != "" {
+        if r.more || r.desc != "" || r.qr || button.kind != "" {
             let right = data.width - (stackedField(r) ? 19 : 14)
             let buttonX = r.buttonX ?? (right - button.w)
             let qrX = r.qrX ?? ((button.kind == "" ? right : buttonX) - 28)
-            CaptionCodeHeaders(r: r, x: infoLeading(data), data: data)
             if r.more {
                 ProfileLabeledValue(part: "value", labelY: r.labelY, textY: r.textY, textHeight: r.textHeight, leading: 0) {
                     let moreWidth = r.moreW ?? (r.moreCaptionWidth + 10)
@@ -693,6 +690,7 @@ component InfoTextRow(r, data) {
         }
     }.frame(height: r.height).fillWidth().clip()
         .animation(duration: data.resizeDuration, curve: "easeOut").id(r.id)
+        .onMenu { if rowHasMenu(r) { emit("rowPress", r.index, "menu", profileRowCardKey(r, data)) } }
 }
 
 func actionTitleX(r) = r.titleX ?? (r.leadingInset == nil ? 14 : r.leadingInset + (r.leadingIcon == nil ? 0 : r.leadingIcon.width + 10))
@@ -819,14 +817,15 @@ component RowBody(pressedValue, r, data, agentIcons, pending = nil) {
             .animation(duration: data.resizeDuration, curve: "easeOut")
             .accessibility(plainTitle(r), role: actionAccessibilityRole(r), value: actionAccessibilityValue(r), help: r.accessibilityHelp ?? "")
             .onTap { emit("rowPress", r.index, "row", cardKey) }.id(r.id)
+            .onMenu { if r.role.connection != nil { emit("rowPress", r.index, "menu", cardKey) } }
     } else if r.kind == "footer" || r.kind == "header" {
         ZStack(alignment: .topLeading) {
             if r.kind == "footer" { ProfileSectionSurface(part: "footer", height: r.height, colored: data.icon != "") }
-            TintedRichLabel(spans: r.spans, font: r.fontSize, ink: r.tint ?? "text").onLink { ui.publish(["openLink", url]) }
+            TintedRichLabel(spans: r.spans, font: r.fontSize, ink: r.tint ?? "text", strike: "legacy")
+                .onLink { if startsWith(url, "code:") { emit("rowPress", r.index, url, profileRowCardKey(r, data)) } else { ui.publish(["openLink", url]) } }
                 .frame(width: r.textWidth, height: r.textHeight).margin(leading: r.textX, top: r.textY)
                 .accessibility(r.spoken ?? "", role: r.hosted && r.spoken == "" ? "none" : "")
                 .id(r.hosted ? "section-text:" + (profileRowCardKey(r, data) ?? "") + r.index : "")
-            CaptionCodeHeaders(r: r, x: r.textX, data: data)
         }.frame(height: r.height).fillWidth().anchor(.topLeading)
             .animation(duration: data.resizeDuration, curve: "easeOut").id(r.id)
     } else if r.kind == "unofficialWarning" {
@@ -854,21 +853,17 @@ component RowBody(pressedValue, r, data, agentIcons, pending = nil) {
         if r.kind == "about" || r.kind == "notes" {
             if rowHasMenu(r) {
                 InfoTextRow(r: r, data: data)
-                    .onMenu { emit("rowPress", r.index, "menu", profileRowCardKey(r, data)) }
                     .onLongPress { emit("rowPress", r.index, "menu", profileRowCardKey(r, data)) }
             } else {
                 InfoTextRow(r: r, data: data)
             }
         } else if r.kind == "ownPhone" && !data.phoneVisible {
             InfoTextRow(r: r, data: data).onTap { emit("togglePhone") }
-        } else if r.kind == "birthday" {
+        } else if r.kind == "birthday" || r.kind == "peerId" && rowHasMenu(r) {
             InfoTextRow(r: r, data: data)
-        } else if r.kind == "peerId" && rowHasMenu(r) {
-            InfoTextRow(r: r, data: data).onMenu { emit("rowPress", r.index, "menu", profileRowCardKey(r, data)) }
         } else if r.kind == "topicAddress" {
             InfoTextRow(r: r, data: data).pressOpacity(1)
                 .onTap { emit("rowPress", r.index, "row", profileRowCardKey(r, data)) }
-                .onMenu { emit("rowPress", r.index, "menu", profileRowCardKey(r, data)) }
         } else if !answersPress(r) {
             InfoTextRow(r: r, data: data)
         } else {

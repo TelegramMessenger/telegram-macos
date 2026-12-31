@@ -43,6 +43,7 @@ public extension AppAccountContext {
             guard let self else { return nil }
             let color = PlatformColor(tint)
             return LoomInlineImage.make(id, tint: color) ?? LoomInlineLottie.make(id, size: size, tint: color, context: self) ?? LoomInlineLottie.screenSticker(id, size: size, context: self)
+                ?? LoomAnimatedEmoji.make(id, size: size, tint: tint, context: self)
         }
         pipeline.register("qr:", loader: loomQrCode)
         configure(pipeline)

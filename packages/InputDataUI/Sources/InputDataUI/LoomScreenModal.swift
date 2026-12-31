@@ -82,7 +82,7 @@ open class LoomScreenModal: ModalPresentable {
         trackAppearance()
         currentPage.viewDidAppear(animated)
         if hasHeader || interactions != nil {
-            let state = headerIsActive(for: currentPage.loomView?.firstScroll())
+            let state = headerIsActive(for: currentPage)
             if !keepsHeaderEdgeVisible || isFixedSize || interactions != nil || state { applyScrollHeaderState(state, animated: false) }
         }
         prepareButton()
@@ -236,7 +236,7 @@ open class LoomScreenModal: ModalPresentable {
             applyStateChrome()
         }
         modal?.updateHeader(animated: animated)
-        applyScrollHeaderState(headerIsActive(for: incoming.loomView?.firstScroll()), animated: !pushing)
+        applyScrollHeaderState(headerIsActive(for: incoming), animated: !pushing)
         if pushing { previous.viewDidDisappear(animated) }
         incoming.viewDidAppear(animated)
         if let responder = incoming.firstResponder() { _ = window?.makeFirstResponder(responder) }
@@ -286,7 +286,7 @@ open class LoomScreenModal: ModalPresentable {
         (appliedHeader, appliedRight) = (nil, nil)
         modal?.updateHeader(animated: false)
         if isFixedSize { modal?.resize(to: screen._frameRect.size, animated: true) } else { updateSize(true) }
-        if hasHeader || interactions != nil { applyScrollHeaderState(headerIsActive(for: currentPage.loomView?.firstScroll()), animated: false) }
+        if hasHeader || interactions != nil { applyScrollHeaderState(headerIsActive(for: currentPage), animated: false) }
         if contentShown, screen.view.window == nil, !screen.reopenLive() {
             NSLog("Loom screen %@: the modal chrome dropped the content while applying the new header, reopen the modal", screen.screenId ?? "")
         }
@@ -408,10 +408,10 @@ open class LoomScreenModal: ModalPresentable {
     }
     private func applyButtonState(force: Bool = false) {
         guard buttonReady, let interactions else { return }
-        let meta = chromeMeta, page = chromeScreen, pageClient = page.loomView
+        let meta = chromeMeta, page = chromeScreen
         let input = ButtonInput(
-            record: meta["buttonState"]?.asString.flatMap { pageClient?.value(of: $0) },
-            enabled: meta["buttonEnabled"]?.asString.flatMap { pageClient?.value(of: $0)?.isTruthy },
+            record: meta["buttonState"]?.asString.flatMap(page.slotValue),
+            enabled: meta["buttonEnabled"]?.asString.flatMap { page.slotValue($0)?.isTruthy },
             fallbackTitle: usesActivePageChrome ? meta["button"]?.asString : nil,
             destructive: meta["buttonStyle"]?.asString == "destructive",
             morphedHidden: currentPage !== screen && Self.morphs(currentPage) && currentPage.meta["button"] == nil
@@ -543,18 +543,17 @@ open class LoomScreenModal: ModalPresentable {
         guard hasHeader else { return nil }
         return (leftModalHeader, ModalHeaderData(title: currentTitle, subtitle: currentSubtitle, badge: currentBadge), rightHeader(for: screen))
     }
-    func screenDidScroll(_ page: LoomScreenController, scroll: any LoomScrollMetrics) {
-        guard let modal, currentPage === page, page.loomView?.firstScroll() === scroll else { return }
-        let next = headerIsActive(for: scroll)
+    func screenDidScroll(_ page: LoomScreenController) {
+        guard let modal, currentPage === page else { return }
+        let next = headerIsActive(for: page)
         guard next != appliedScrollHeaderState else { return }
         appliedScrollHeaderState = next
         if modalHeader != nil || interactions != nil { modal.setHeaderActive(next, animated: true) }
     }
-    private func headerIsActive(for scroll: (any LoomScrollMetrics)?) -> Bool {
+    private func headerIsActive(for page: LoomScreenController?) -> Bool {
         if pages.isEmpty, case .bool(false)? = meta["headerEdge"] { return false }
         let usesContentMask = !contentBelowBackground && interactions?.shadowAsContentMask != false && interactions?.contentFlowsBehind != false
-        let offset = scroll.map { $0.scrollOffset.y - (usesContentMask ? $0.contentInsetTop : 0) } ?? 0
-        return offset > 0 || (pages.isEmpty && meta["headerActive"]?.isTruthy == true)
+        return page.map { $0.scrolled(pastInset: usesContentMask) > 0 } == true || (pages.isEmpty && meta["headerActive"]?.isTruthy == true)
     }
     private struct StateChrome: Equatable {
         var background: Value?, listBackground: Value?
@@ -597,7 +596,7 @@ open class LoomScreenModal: ModalPresentable {
         }
         if resizes, !isFixedSize, presented || next == StateChrome() { updateSize(presented) }
         if headerChanged, presented, modalHeader != nil || interactions != nil {
-            applyScrollHeaderState(headerIsActive(for: currentPage.loomView?.firstScroll()), animated: false)
+            applyScrollHeaderState(headerIsActive(for: currentPage), animated: false)
         }
     }
     var showsCloseButton: Bool { stateChrome.closeButton ?? (meta["closeButton"]?.isTruthy == true) }
@@ -657,9 +656,9 @@ open class LoomScreenModal: ModalPresentable {
     private var isFixedSize: Bool { meta["size"]?.asString == "fixed" }
     private var windowSizeSlot: String? { isFixedSize ? meta["sizeToWindow"]?.asString : nil }
     private func documentSize(forWindow window: NSSize, slot: String) -> NSSize? {
-        guard window.width > 0, window.height > 0, let view = screen.loomView else { return nil }
-        view.handle("windowSize", [.double(Double(window.width)), .double(Double(window.height))])
-        guard case let .list(values)? = view.value(of: slot), values.count == 2,
+        guard window.width > 0, window.height > 0, screen.isLoaded() else { return nil }
+        screen.handle("windowSize", [.double(Double(window.width)), .double(Double(window.height))])
+        guard case let .list(values)? = screen.slotValue(slot), values.count == 2,
               let width = values[0].asDouble, let height = values[1].asDouble, width > 0, height > 0 else { return nil }
         return NSMakeSize(CGFloat(width), CGFloat(height))
     }

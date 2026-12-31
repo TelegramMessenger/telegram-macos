@@ -19,9 +19,9 @@ test "Empty, single and mixed native rows keep their order and heights" {
 test "Info and edit cards use the same pixel floor at both backing scales" {
     set(rows: [
         ["id": 1, "media": "peerinfo-row:1", "height": 30, "viewportWidth": 401.5, "backingScale": 1,
-         "card": ["width": 380, "rows": [["id": "one", "kind": "header", "height": 30]]]],
+         "card": ["width": 380, "rows": [["id": "one", "kind": "header", "top": 10, "bottom": 20]]]],
         ["id": 2, "media": "peerinfo-row:2", "height": 30, "viewportWidth": 401.5, "backingScale": 2,
-         "card": ["width": 380, "rows": [["id": "two", "kind": "header", "height": 30]]]],
+         "card": ["width": 380, "rows": [["id": "two", "kind": "header", "top": 10, "bottom": 20]]]],
         ["id": 3, "media": "peerinfo-row:3", "height": 30, "viewportWidth": 399.5, "backingScale": 2,
          "edit": ["key": "three/", "width": 400, "cards": []]],
         ["id": 4, "media": "peerinfo-row:4", "height": 30, "viewportWidth": 400, "backingScale": 2,
@@ -109,6 +109,79 @@ test "Topic and secret chat cards route row taps, buttons and actions" {
     expectCall("ui.request", args: [["rowPress", 0, "row", "c3/"]])
     tap("c3/r1")
     expectCall("ui.request", args: [["rowPress", 1, "row", "c3/"]])
+}
+
+test "A right click opens the menu of the row under it, on its text and beside it" {
+    set(rows: [["id": 2, "media": "peerinfo-row:2", "height": 700, "x": 20, "card": [
+        "key": "c2/", "width": 380, "fill": "#ffffffff", "separator": "#e0e0e0ff", "icon": "", "resizeDuration": 0, "rows": [
+            ["id": "c2/r0", "index": 0, "info": true, "kind": "about", "label": "about", "spans": [["text": "Opens at nine"]], "plain": "Opens at nine", "canCopy": true, "isTextSelectable": true, "desc": ""],
+            ["id": "c2/r1", "index": 1, "info": true, "kind": "notes", "fontSize": 13, "label": "notes", "spans": [["text": "Call after lunch"]], "plain": "Call after lunch", "canCopy": true, "isTextSelectable": true, "desc": ""],
+            ["id": "c2/r2", "index": 2, "info": true, "kind": "peerId", "label": "id", "spans": [["text": "424242"]], "plain": "424242", "canCopy": true, "isTextSelectable": true, "copies": true, "desc": ""],
+            ["id": "c2/r3", "index": 3, "info": true, "kind": "ownPhone", "field": "phone", "label": "phone", "spans": [["text": "+123"]], "plain": "+123", "canCopy": true, "desc": ""],
+            ["id": "c2/r4", "index": 4, "info": true, "field": "bio", "label": "bio", "spans": [["text": "Hello"]], "plain": "Hello", "canCopy": true, "isTextSelectable": true, "acts": false, "desc": ""],
+            ["id": "c2/r5", "index": 5, "info": true, "field": "username", "label": "username", "spans": [["text": "@sample", "link": "c2/5:0"]], "plain": "@sample", "canCopy": true, "qr": true, "acts": true, "desc": ""],
+            ["id": "c2/r6", "index": 6, "info": true, "kind": "birthday", "label": "birthday", "spans": [["text": "June 5"]], "plain": "June 5", "canCopy": true, "isTextSelectable": true, "gift": true, "desc": ""],
+            ["id": "c2/r7", "index": 7, "info": true, "kind": "topicAddress", "label": "link", "spans": [["text": "t.me/sample/2"]], "plain": "t.me/sample/2", "canCopy": true, "desc": ""],
+            ["id": "c2/r8", "index": 8, "info": true, "label": "locked", "spans": [["text": "Fixed"]], "plain": "Fixed", "canCopy": false, "desc": ""],
+            ["id": "c2/r9", "index": 9, "kind": "action", "name": "Assistant", "enabled": true, "position": "single", "height": 40, "role": ["title": "Assistant", "connection": "one", "vendor": "Sample"]],
+            ["id": "c2/r10", "index": 10, "kind": "action", "name": "Block", "enabled": true, "position": "single", "height": 40, "role": ["title": "Block"]]
+        ]]]])
+    menu("c2/r0")
+    menu("c2/r1")
+    menu("c2/r2")
+    menu("c2/r3")
+    menu("c2/r4")
+    menu("c2/r5")
+    menu("c2/r6")
+    menu("c2/r7")
+    menu("c2/r9")
+    expectCall("ui.request", args: [["rowPress", 0, "menu", "c2/"]], count: 1)
+    expectCall("ui.request", args: [["rowPress", 1, "menu", "c2/"]], count: 1)
+    expectCall("ui.request", args: [["rowPress", 2, "menu", "c2/"]], count: 1)
+    expectCall("ui.request", args: [["rowPress", 3, "menu", "c2/"]], count: 1)
+    expectCall("ui.request", args: [["rowPress", 4, "menu", "c2/"]], count: 1)
+    expectCall("ui.request", args: [["rowPress", 5, "menu", "c2/"]], count: 1)
+    expectCall("ui.request", args: [["rowPress", 6, "menu", "c2/"]], count: 1)
+    expectCall("ui.request", args: [["rowPress", 7, "menu", "c2/"]], count: 1)
+    expectCall("ui.request", args: [["rowPress", 9, "menu", "c2/"]], count: 1)
+    menu("value:c2/r0")
+    menu("birthday:value")
+    expectCall("ui.request", args: [["rowPress", 0, "menu", "c2/"]], count: 2)
+    expectCall("ui.request", args: [["rowPress", 6, "menu", "c2/"]], count: 2)
+    menu("c2/r8")
+    menu("c2/r10")
+    expectCall("ui.request", args: [["rowPress", 8, "menu", "c2/"]], count: 0)
+    expectCall("ui.request", args: [["rowPress", 10, "menu", "c2/"]], count: 0)
+    handle("link", args: ["c2/5:0"])
+    expectCall("ui.publish", args: [["openLink", "c2/5:0"]], count: 1)
+}
+
+test "Captions measure their own text and keep links, emoji and code blocks" {
+    set(rows: [["id": 2, "media": "peerinfo-row:2", "height": 400, "x": 20, "card": [
+        "key": "c2/", "width": 380, "fill": "#ffffffff", "separator": "#e0e0e0ff", "icon": "", "resizeDuration": 0, "rows": [
+            ["id": "c2/r0", "index": 0, "kind": "header", "hosted": true, "spoken": "Group", "fontSize": 11.5, "textX": 14, "top": 4, "bottom": 7, "spans": [["text": "Group", "size": 11.5]]],
+            ["id": "c2/r1", "index": 1, "kind": "footer", "hosted": true, "spoken": "Checked by the store team", "fontSize": 11.5, "textX": 14, "top": 9, "bottom": 2, "spans": [
+                ["text": "🤡", "size": 13, "emoji": "77"], ["text": " Checked by the ", "size": 13], ["text": "store team", "size": 13, "link": "c2/1:0", "color": "#2481ccff"]]],
+            ["id": "c2/r2", "index": 2, "kind": "footer", "hosted": true, "spoken": "Paste let x = 1", "fontSize": 11.5, "textX": 14, "top": 9, "bottom": 2, "spans": [
+                ["text": "Paste\n", "size": 11.5], ["text": "let x = 1", "size": 11.5, "mono": true, "pre": ["index": 0, "language": "swift"]]]],
+            ["id": "c2/r3", "index": 3, "kind": "footer", "hosted": true, "spoken": "A long caption", "fontSize": 11.5, "textX": 14, "top": 5, "bottom": 0, "spans": [
+                ["text": "This caption is long enough to need a second line on a card of this width, so its height has to follow the text.", "size": 11.5]]]
+        ]]]])
+    expect(element("section-text:c2/0").text == "Group" && element("section-text:c2/0").frame.y - element("c2/r0").frame.y == 4)
+    expect(element("c2/r0").frame.height == element("section-text:c2/0").frame.height + 11)
+    expect(element("section-text:c2/0").frame.x - element("c2/r0").frame.x == 14)
+    expect(contains(element("section-text:c2/1").text, " Checked by the store team"))
+    expect(element("section-text:c2/1").frame.y - element("c2/r1").frame.y == (stackedField(["profileStyle": true]) ? 8 : 9))
+    expect(element("c2/r1").frame.height == element("section-text:c2/1").frame.height + (stackedField(["profileStyle": true]) ? 24 : 11))
+    expect(element("section-text:c2/2").frame.height > 2 * element("section-text:c2/0").frame.height)
+    expect(element("c2/r2").frame.height == element("section-text:c2/2").frame.height + (stackedField(["profileStyle": true]) ? 24 : 11))
+    expect(element("section-text:c2/3").frame.height >= 2 * element("section-text:c2/0").frame.height - 2)
+    expect(element("section-text:c2/3").frame.width <= 366)
+    expect(element("c2/r3").frame.height == element("section-text:c2/3").frame.height + (stackedField(["profileStyle": true]) ? 24 : 5))
+    expect(sectionMeasured(rows[0].card.rows[2], rows[0].card).spans[1].quote.link == "code:0")
+    expect(sectionMeasured(rows[0].card.rows[2], rows[0].card).spans[1].quote.header == "swift")
+    expect(sectionMeasured(rows[0].card.rows[1], rows[0].card).spans[2].link == "c2/1:0")
+    expect(infoCardHeight(rows[0].card) == element("c2/r3").frame.y + element("c2/r3").frame.height - element("c2/r0").frame.y)
 }
 
 test "Edit action rows preserve the Swift fixture placement and action target" {

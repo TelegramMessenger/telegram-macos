@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 
 public extension LoomAttachmentCommand {
     static func install(_ libraries: LoomLibraries, height: @escaping (String, Double) -> Value,

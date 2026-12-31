@@ -33,6 +33,11 @@ state data = ["ids": [], "loaded": false, "bot": false, "channel": false, "initi
 state tabs = ["titles": [], "ids": [], "selected": 0, "label": "PeerMedia.SharedMedia"]
 state tabInputs = nil
 state picked = false
+state request = nil
+state asked = nil
+state standIn = nil
+state moved = nil
+state readyTab = false
 state loaded = false
 state selectionMode = nil
 state searching = false
@@ -58,8 +63,8 @@ func presentation(model) {
     let loaded = directoryMode == nil ? first(candidates).loaded ?? false : model.directoryIds != nil
     return [
         "ids": stories ? [mode] : ids, "loaded": stories || loaded,
-        "initial": stories ? mode : mediaInitialTab(model.openingTab, model.observedAt, loaded, ids),
-        "fallback": mediaFallbackTab(model.requestedTab, ids),
+        "initial": stories ? mode : mediaInitialTab(request == nil ? model.openingTab : nil, model.observedAt, loaded, ids),
+        "fallback": mediaFallbackTab(asked ?? model.mode, ids),
         "bot": model.bot, "channel": model.channel, "profile": model.profile, "myStoriesOnly": stories, "opening": model.opening,
         "canSearch": mode == -3 || model.hasSearchablePage, "searching": model.searching,
         "canMore": stories || mediaHasMoreMenu(mode),
@@ -162,7 +167,7 @@ func updateChrome() {
             tabInputs = nil
             tabs = ["titles": [], "ids": [], "selected": 0, "label": "PeerMedia.SharedMedia"]
         } else {
-            let inputs = [data.ids, data.bot, data.channel, data.initial, data.fallback, data.profile]
+            let inputs = [data.ids, data.bot, data.channel, data.initial, data.profile]
             if inputs != tabInputs {
                 tabInputs = inputs
                 let wanted = initialIndex()
@@ -188,9 +193,54 @@ on setMainTab(id) {
     if tab != nil { media.setMainTab(session, tab) }
 }
 
+func show(id, clicked) {
+    let index = findIndex(data.ids, x => x == id)
+    if index >= 0 {
+        picked = true
+        if tabs.selected == index {
+            emit("reselect", clicked)
+        } else {
+            tabs = [...tabs, "selected": index]
+        }
+    }
+}
+
+func openAsked(earlier) {
+    let next = mediaRequestedTab(asked, data.loaded, data.ids)
+    asked = next.pending
+    if next.selected != nil && next.selected != standIn {
+        standIn = next.pending == nil ? nil : next.selected
+        show(next.selected, false)
+        let shown = earlier.ids[earlier.selected]
+        if earlier.selected == tabs.selected && shown != tabs.ids[tabs.selected] && contains(tabs.ids, shown) {
+            moved = ["from": shown, "to": next.selected]
+        }
+    }
+}
+
+func updatePage(earlier) {
+    let ready = mediaReadyTab(asked ?? model.mode, model.openingTab.id, data.fallback, data.ids)
+    if model.observedAt != nil && ready != readyTab {
+        readyTab = ready
+        emit("ready", ready)
+    }
+    if model.mode != selectionMode {
+        let change = mediaPageChange(["previous": selectionMode, "next": model.mode, "ids": data.ids])
+        emit("page", change.animated, change.updated)
+    }
+    if asked != nil { openAsked(earlier) }
+}
+
 on change(name) {
     if name == "model" {
+        if model.request != request {
+            request = model.request
+            asked = request.id
+            standIn = nil
+        }
         let next = presentation(model)
+        let earlier = tabs
+        moved = nil
         if next != data {
             data = next
             updateChrome()
@@ -201,6 +251,7 @@ on change(name) {
             barTitle = title
         }
         updateSubtitle(model)
+        if data.profile { updatePage(earlier) }
         if model.mode != selectionMode {
             selectionMode = model.mode
             if model.hasMessageSelection && !model.myStoriesOnly && model.mode != nil && !mediaSupportsSelection(model.mode) {
@@ -267,17 +318,34 @@ on search(query) {
 }
 
 on section(index) {
+    let back = moved
+    moved = nil
     if index >= 0 && index < count(data.ids) && "\(data.ids[index])" == tabs.ids[index] {
-        picked = true
-        ui.publish(["select", data.ids[index]])
+        if tabs.ids[index] == back.from {
+            show(back.to, false)
+        } else {
+            picked = true
+            asked = nil
+            ui.publish(["select", data.ids[index]])
+        }
     }
 }
 
-on profileMode(id) {
-    let index = findIndex(data.ids, x => x == id)
-    if data.profile && data.loaded && index >= 0 {
-        picked = true
-        tabs = ["titles": tabs.titles, "ids": tabs.ids, "selected": index, "label": tabs.label]
+on profileTab(index) {
+    asked = nil
+    show(data.ids[index], true)
+}
+
+on escape() {
+    let action = mediaEscape(["selecting": data.selecting, "searching": data.searching, "story": contains([-6, -2], model.mode)])
+    if action == "clearSelection" {
+        ui.publish(["toggleSelection"])
+    } else if action == "closeSearch" {
+        ui.publish(["toggleSearch"])
+    } else if action == "storyPage" {
+        emit("storyEscape")
+    } else {
+        ui.pass()
     }
 }
 

@@ -198,4 +198,13 @@ final class ContentFilterTests: XCTestCase {
             }
         }
     }
+
+    func testAFrameNameCarriesItsFilter() {
+        XCTAssertEqual(ContentFilter.none.marking("fs_1"), "fs_1")
+        for filter in [ContentFilter.none, .monochrome, ContentFilter(saturation: 0.8, tint: 0xffdcaa)] {
+            let marked = ContentFilter.marked(filter.marking("fs_1"))
+            XCTAssertEqual(marked.frames, "fs_1")
+            XCTAssertEqual(marked.filter, filter)
+        }
+    }
 }
