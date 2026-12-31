@@ -78,12 +78,11 @@ extension LoomPluginRegistry {
 
 #if canImport(AppKit)
 typealias PluginTestWindow = NSWindow
+final class PluginWindowEvent: NSEvent { weak var host: NSWindow?; override var window: NSWindow? { host ?? super.window } }
 
 func startPluginTestApplication() { _ = NSApplication.shared }
 
-extension XCTestCase {
-    func drawPluginTestPages() {}
-}
+extension XCTestCase { func drawPluginTestPages() {} }
 
 func pluginTestWindow(_ frame: CGRect, style: NSWindow.StyleMask = .titled) -> NSWindow {
     let window = NSWindow(contentRect: frame, styleMask: style, backing: .buffered, defer: false)
