@@ -10,6 +10,7 @@ import FeatureNavigation
 import InputDataUI
 import InputView
 import LoomApp
+import LoomCore
 import LoomTelegram
 import LoomUI
 import Strings
