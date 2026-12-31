@@ -903,7 +903,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         if images == nil { images = (account as? LoomUIContextProviding)?.loomImages }
         if let slot = widthSlot { pending[slot] = .int(Int(self.view.bounds.width)) }
         if let slot = heightSlot { pending[slot] = .int(Int(self.view.bounds.height)) }
-        let hosted = LoomApplicationPage(id: source.id, document: document, context: viewContext(environment.currentContext), initialState: pending, frame: self.view.bounds, images: images, media: viewMedia, mediaMeasure: mediaMeasure, layers: viewLayers, trust: trust, hostTextRegistry: hostTextRegistry, mountsPlatformView: !Self.pagesOnLoomView.contains(source.id ?? ""))
+        let hosted = LoomApplicationPage(id: source.id, document: document, context: viewContext(environment.currentContext), initialState: pending, frame: self.view.bounds, images: images, media: viewMedia, mediaMeasure: mediaMeasure, layers: viewLayers, trust: trust, hostTextRegistry: hostTextRegistry, mountsPlatformView: !Self.pagesOnLoomView.contains(source.id ?? "") && !document.handlers.contains { ["key", "fieldKey", "paste", "swipe", "scrollEnd"].contains($0.name) })
         guard let mount = hosted.platformView, hosted.view != nil || hosted.page != nil else { return }
         (application, loomView) = (hosted, hosted.view)
         self.view.assistantContextProvider = self
