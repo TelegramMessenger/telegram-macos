@@ -1,5 +1,5 @@
 import InputDataUI; import Foundation
-import LoomCore; import LoomUI; import PlatformServices
+import LoomApp; import PlatformServices
 
 final class SettingsSearchKeyboard {
     private weak var window: HandlerWindow?

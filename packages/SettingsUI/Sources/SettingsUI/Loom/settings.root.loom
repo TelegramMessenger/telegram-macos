@@ -292,6 +292,8 @@ on open(id) {
     if id == "headerMenu" {
         if accountInfoLayout == 1 { ui.menu("headerAction", headerActions(), "", ["trailingAnchor": "account-edit", "anchorX": 48, "anchorY": 37]) }
         else { ui.menu("headerAction", headerActions()) }
+    } else if id == "headerLogout" {
+        app.presentModal("settings.logout", [:], "account-edit")
     } else if id == "passport" {
         ui.info(l10n("Passport.NotSupported"))
     } else if id == "addAccount" && data.accountPicker != nil {
@@ -336,7 +338,7 @@ on scrollUp(clicks, support) {
         settingsRoot.open("searchDismiss")
     } else {
         if clicks == 5 && !support { settingsRoot.open("developer") }
-        settingsRoot.open("scrollToTop")
+        ui.scrollTop(true)
     }
 }
 on searchFocusChanged(focused, responder, animated) {
@@ -356,7 +358,8 @@ on searchEscape(focused, hasQuery, editor, back) {
     let action = data.modal || back ? (editor || focused || searching || hasQuery ? "searchClearAndDismiss" : nil)
         : editor ? "searchClearAndDismiss" : !focused ? "searchFocus" : hasQuery ? "searchDismiss" : nil
     searchEscapeHandled = action != nil
-    if action != nil { settingsRoot.open(action) }
+    if action == "searchFocus" { ui.focus("search") }
+    else if action != nil { settingsRoot.open(action) }
 }
 on key(name, modifiers, repeated) {
     let page = max(1, floor((searchBox.height ?? 400) / 50))

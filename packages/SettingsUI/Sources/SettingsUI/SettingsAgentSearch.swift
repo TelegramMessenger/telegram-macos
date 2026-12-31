@@ -4,7 +4,6 @@ import LoomApp
 import SwiftSignalKit
 import TelegramContext
 import InputDataUI
-import LoomUI
 import TelegramTheme
 
 public struct SettingsAgentItem: Equatable {

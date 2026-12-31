@@ -128,7 +128,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
                 update(.null)
                 return {}
             }
-            return SettingsAgentSearch.catalog(context: context, data: data, recent: mode == "recent", features: loomView?.value(of: "features") ?? .null).start(next: update).dispose
+            return SettingsAgentSearch.catalog(context: context, data: data, recent: mode == "recent", features: screen?.slotValue("features") ?? .null).start(next: update).dispose
         default: return {}
         }
     }
@@ -366,20 +366,14 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         switch id {
         case "dismissModal":
             modalNavigation?.modal?.close()
-        case "scrollToTop":
-            screen?.pageScrollToTop(animated: true, completion: { _ in })
         case "developer":
             LoomScreens.open("settings.developer", context: context, presentation: .push)
-        case "searchFocus":
-            focusSearch()
         case "searchDismiss", "searchClearAndDismiss":
             closeSearch()
         case "skin":
             LoomSkinHost.slot?("settings", context)
         case "info-status":
             showStatusPopover()
-        case "headerLogout":
-            LoomScreens.present("settings.logout", context: context, source: loomView.map { .element("account-edit", in: $0) } ?? .automatic)
         case "headerEdit":
             presentScreen("settings.editAccountInfo")
         case "headerQr":
