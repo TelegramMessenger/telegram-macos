@@ -7,7 +7,7 @@ import LoomUI; import PlatformServices; import TelegramTheme
 import TelegramCore
 import TelegramContext
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import TelegramEngineBackend
 

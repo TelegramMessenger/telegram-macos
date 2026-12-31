@@ -7,7 +7,7 @@ let core: [Target] = [
         .product(name: "BoundedInflate", package: "BoundedInflate"),
         .product(name: "ContentDigest", package: "BoundedInflate"),
         .product(name: "PlatformServices", package: "PlatformServices"),
-        .product(name: "LoomCore", package: "Loom"),
+        .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
         .product(name: "LoomAssetClient", package: "Loom"),
         .product(name: "LoomAssetWire", package: "Loom"),
         .product(name: "LoomAssetHelper", package: "LoomCompilerXPC"),

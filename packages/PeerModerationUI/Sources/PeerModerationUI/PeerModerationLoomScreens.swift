@@ -3,7 +3,7 @@ import Foundation
 import HiddenChats
 import HostedRows
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomTelegram
 import LoomTelegramAPI
 import ModerationRules

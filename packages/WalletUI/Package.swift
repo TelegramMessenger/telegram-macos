@@ -42,7 +42,7 @@ package = Package(
                 .product(name: "SceneEffects", package: "SceneEffects", condition: nil),
                 .product(name: "UniqueGiftBackground", package: "UniqueGiftBackground", condition: nil),
                 .product(name: "InlineStickerLayer", package: "InlineStickerLayer", condition: nil),
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"), .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),

@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 
 public struct PeerInfoHeaderPendingAction {
     let confirm: (@escaping (Bool) -> Void) -> Void

@@ -1,6 +1,6 @@
 import AppAnalytics
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import LoomUI
 import SwiftSignalKit
