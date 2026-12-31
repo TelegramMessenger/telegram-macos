@@ -2,7 +2,7 @@
 import AppKit
 #endif
 import Foundation
-import LoomCore
+import LoomApp
 @_spi(LoomPluginTools) import LoomPlugins
 import LoomStore
 import LoomCompiler

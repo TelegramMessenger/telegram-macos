@@ -1,6 +1,7 @@
 import Foundation
 import PlatformServices
 import ChatInputPanel
+import ChatModeTypes
 import TelegramCore
 import InputDataUI
 import Localization
@@ -11,13 +12,10 @@ import RichTextEditorViews
 import InstantPageRendering
 import TelegramTheme
 
-final class ChatReadOnlyRichDraftMount: ChatInputRichDraftPreview {
-    private static let source = LoomScreenSource.bundled(id: "chat.input.rich-draft.readonly", bundle: .module)
+class ChatRichDraftMount {
     let screen: LoomEmbeddedScreen
-    let pageView: ArticlePreview
-    private var page: InstantPage?
-    private var presentationTheme = theme
-    private weak var chatInteraction: ChatInteraction?
+    var presentationTheme = theme
+    weak var chatInteraction: ChatInteraction?
     private var publishedViewport: Value = .null
 
     var maxContentHeight: () -> CGFloat = { 180 }
@@ -25,23 +23,36 @@ final class ChatReadOnlyRichDraftMount: ChatInputRichDraftPreview {
     var onSend: (() -> Void)?
     var onEditorHeightChange: (() -> Void)?
     var onEditorContentChange: (() -> Void)?
+
+    init?(_ id: String, showing image: String, _ control: LoomHostedControl) {
+        let environment = InputDataUIHooks.loomEnvironment(theme) ?? LoomUIEnvironment {
+            LoomUIContext(theme: .light, localize: { translate(key: $0, []) })
+        }
+        guard let screen = LoomEmbeddedScreen(.bundled(id: id, bundle: .module), environment: environment, account: nil, frame: .zero, media: { element, _ in
+            element.style.image == image ? control : nil
+        }, automaticallyUpdatesAppearance: false, prefetchImages: false, rendersInitially: false) else { return nil }
+        self.screen = screen
+    }
+
+    func publish(_ viewport: Value) {
+        guard viewport != publishedViewport else { return }
+        publishedViewport = viewport
+        screen.view.updateNow()
+    }
+}
+
+final class ChatReadOnlyRichDraftMount: ChatRichDraftMount, ChatInputRichDraftPreview {
+    let pageView: ArticlePreview
+    private var page: InstantPage?
     var editorResponder: AnyObject? { nil }
     var isInlineEditing: Bool { false }
 
     init?() {
-        let environment = InputDataUIHooks.loomEnvironment(theme) ?? LoomUIEnvironment {
-            LoomUIContext(theme: .light, localize: { translate(key: $0, []) })
-        }
         guard let pageView = ArticlePreview() else { return nil }
         pageView.view.allowsHitTest = { _ in false }
-        let passivePage = LoomHostedControl(pageView.view)
-        guard let screen = LoomEmbeddedScreen(Self.source, environment: environment, account: nil, frame: .zero, media: { element, _ in
-            element.style.image == "chat.rich-draft.readonly.page" ? passivePage : nil
-        }, automaticallyUpdatesAppearance: false, prefetchImages: false, rendersInitially: false) else { return nil }
-        screen.view.usesAppKitAccessibility = true
-
-        self.screen = screen
         self.pageView = pageView
+        super.init("chat.input.rich-draft.readonly", showing: "chat.rich-draft.readonly.page", LoomHostedControl(pageView.view))
+        screen.view.usesAppKitAccessibility = true
         screen.view.updateNow()
     }
 
@@ -60,13 +71,7 @@ final class ChatReadOnlyRichDraftMount: ChatInputRichDraftPreview {
         return { [weak chatInteraction] media, size, _, _ in
             guard let interaction = chatInteraction else { return nil }
             let context = interaction.interactionContext
-            let parent = EngineRawMessage(stableId: 0, stableVersion: 0,
-                                          id: EngineMessage.Id(peerId: interaction.peerId, namespace: Namespaces.Message.Local, id: 0),
-                                          globallyUniqueId: 0, groupingKey: 0, groupInfo: nil, threadId: nil,
-                                          timestamp: 0, flags: [], tags: [], globalTags: [], localTags: [], customTags: [],
-                                          forwardInfo: nil, author: nil, text: "", attributes: [], media: [media._asMedia()],
-                                          peers: EngineSimpleDictionary(), associatedMessages: EngineSimpleDictionary(),
-                                          associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+            let parent = EngineRawMessage(media._asMedia(), stableId: 0, messageId: EngineMessage.Id(peerId: interaction.peerId, namespace: Namespaces.Message.Local, id: 0))
             let presentation = ChatMediaPresentation.make(for: parent, account: context.account, renderType: .bubble, theme: presentationTheme)
             if case let .geo(map) = media {
                 let resource = ChatLoomDrawnRichText.mapSnapshot(map, size: size)
@@ -105,10 +110,7 @@ final class ChatReadOnlyRichDraftMount: ChatInputRichDraftPreview {
         }
         guard case let .record(metrics) = viewport, let height = metrics["height"]?.asFiniteDouble else { return 0 }
         pageView.update(layout: layout, theme: ipTheme)
-        if viewport != publishedViewport {
-            publishedViewport = viewport
-            screen.view.updateNow()
-        }
+        publish(viewport)
         return CGFloat(height)
     }
 }

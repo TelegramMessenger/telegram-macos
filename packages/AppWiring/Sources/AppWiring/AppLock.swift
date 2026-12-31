@@ -72,10 +72,10 @@ public final class AppLock {
             absences = [.screenDidLock]
             update { $0.isScreenLocked = true }
         }
-        let windows = trigger.signal |> mapToSignal { show in additionalSettings(accountManager: accountManager) |> take(1) |> map { (show, $0.useTouchId) } } |> deliverOnMainQueue |> filter { [weak self] show, _ in !show || self?.screens.isEmpty == true }
+        let windows = trigger.signal |> mapToSignal { show in additionalSettings(accountManager: accountManager) |> take(1) |> map { (show, $0.useTouchId) } } |> deliverOnMainQueue |> filter { [weak self] show, _ in self.map { show ? $0.screens.isEmpty : !$0.isResolved } == true }
             |> mapToSignal { [weak self] show, useTouchId -> Signal<Bool, NoError> in
                 guard let self else { return .never() }
-                return show ? lockWindows(useTouchId: useTouchId) : isResolved ? .never() : .single(false)
+                return show ? lockWindows(useTouchId: useTouchId) : .single(false)
             }
         subscriptions.add((windows |> deliverOnMainQueue).start(next: { [weak self] isLocked in
             guard let self else { return }

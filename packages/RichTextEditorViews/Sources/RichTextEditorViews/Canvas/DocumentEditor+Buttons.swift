@@ -41,16 +41,10 @@ extension DocumentEditor {
     }
 
     func forEachButtonRow(_ visit: (ButtonRowBox) -> Void) {
-        func walk(_ stack: BlockStack) {
-            for box in stack.boxes {
-                if let row = box as? ButtonRowBox {
-                    visit(row)
-                } else if let quote = box as? BlockQuoteBox, !quote.collapsed {
-                    walk(quote.children)
-                }
-            }
+        _ = firstButtonRow { row -> Void? in
+            visit(row)
+            return nil
         }
-        walk(root)
     }
 
     func firstButtonRow<Result>(_ match: (ButtonRowBox) -> Result?) -> Result? {
@@ -59,14 +53,8 @@ extension DocumentEditor {
         }
     }
 
-    private func owningStack(ofButtonRow row: ButtonRowBox) -> (stack: BlockStack, index: Int)? {
-        root.firstResultInTree(includingTables: false, includingCollapsedQuotes: false) { stack, index, box in
-            box === row ? (stack, index) : nil
-        }
-    }
-
     func deleteButtonPill(row: ButtonRowBox, index: Int) {
-        guard let (stack, boxIndex) = owningStack(ofButtonRow: row) else { return }
+        guard let (stack, boxIndex) = parentStackAndIndex(of: row, includingHidden: false) else { return }
 
         if row.buttons.count <= 1 {
             removeButtonRow(row, from: stack, at: boxIndex)
@@ -75,8 +63,7 @@ extension DocumentEditor {
 
         row.replaceButton(at: index, with: nil)
         recomputeSpans()
-        let landing = row.nodeStart + 1 + min(index, row.buttons.count - 1)
-        anchor = landing; head = landing
+        placeCaret(row.nodeStart + 1 + min(index, row.buttons.count - 1))
     }
 
     func deleteButtonPillIfNeeded() -> Bool {
@@ -103,16 +90,14 @@ extension DocumentEditor {
 
     public func insertButtonRow(with button: ButtonRef = ButtonRef(label: [], action: .url(""))) {
         guard canInsertButtonRow else { return }
-        editing {
-            if selFrom != selTo { applySelectionReplace(globalFrom: selFrom, globalTo: selTo, text: "") }
+        editing(replacingSelection: true) {
             guard let active = activeStack(at: head), active.box is BlockBox else { return }
             let model = ButtonRowBlock(id: BlockID.generate(),
                                        buttons: [button],
                                        alignment: .justify)
             let rowBox = ButtonRowBox(row: model, mapper: mapper, width: effectiveWidth)
             insertBox(rowBox, in: active.stack, at: active.index, offset: active.local, replacingEmptyParagraph: true)
-            let caret = rowBox.nodeStart + 1
-            anchor = caret; head = caret
+            placeCaret(rowBox.nodeStart + 1)
         }
     }
 
@@ -122,43 +107,31 @@ extension DocumentEditor {
         return a.box is BlockBox
     }
 
-    private func inlineButtonSelection() -> (region: LeafTextRegion, start: Int, end: Int)? {
-        guard selFrom != selTo, let (region, start) = leafRegion(containingGlobal: selFrom) else { return nil }
+    private func inlineButtonRange() -> (region: LeafTextRegion, start: Int, end: Int)? {
+        guard let (region, start) = leafRegion(containingGlobal: selFrom) else { return nil }
         if case .code = region.ref { return nil }
-        let end = selTo - region.globalStart
+        let end = selFrom == selTo ? start : selTo - region.globalStart
         guard end <= region.layout.attributedString.length else { return nil }
         return (region, start, end)
     }
 
     var canMakeSelectionInlineButton: Bool {
-        inlineButtonSelection() != nil && !selectedText().isEmpty
+        selFrom != selTo && inlineButtonRange() != nil && !selectedText().isEmpty
     }
 
     public var canInsertInlineButton: Bool {
-        if selFrom != selTo { return canMakeSelectionInlineButton }
-        guard let region = leafRegion(containingGlobal: head)?.region else { return false }
-        if case .code = region.ref { return false }
-        return true
+        selFrom == selTo ? inlineButtonRange() != nil : canMakeSelectionInlineButton
     }
 
     public func insertInlineButton(with button: ButtonRef) {
-        guard !boxes.isEmpty else { return }
-        if selFrom != selTo {
-            makeSelectionInlineButton(with: button)
-            return
-        }
-        guard let (region, local) = leafRegion(containingGlobal: head) else { return }
-        if case .code = region.ref { return }
+        guard !boxes.isEmpty, let (region, start, end) = inlineButtonRange() else { return }
         editing {
-            replaceInlineAtom(in: region, from: local, to: local, attributes: buttonAttributes(button))
+            replaceInlineAtom(in: region, from: start, to: end, attributes: buttonAttributes(button))
         }
     }
 
     func makeSelectionInlineButton(with button: ButtonRef) {
-        guard let (region, start, end) = inlineButtonSelection() else { return }
-        editing {
-            replaceInlineAtom(in: region, from: start, to: end, attributes: buttonAttributes(button))
-        }
+        if selFrom != selTo { insertInlineButton(with: button) }
     }
 
     func replaceInlineButton(at pos: Int, matching expected: ButtonRef? = nil, with button: ButtonRef?) {
@@ -185,8 +158,7 @@ extension DocumentEditor {
             self.editing {
                 row.appendButton(updated)
                 self.recomputeSpans()
-                let caret = row.nodeStart + row.buttons.count
-                self.anchor = caret; self.head = caret
+                self.placeCaret(row.nodeStart + row.buttons.count)
             }
         }
     }
@@ -206,15 +178,14 @@ extension DocumentEditor {
 
     func deleteButtonRow(rowID: BlockID) {
         guard let row = buttonRowBox(withID: rowID),
-              let (stack, index) = owningStack(ofButtonRow: row) else { return }
+              let (stack, index) = parentStackAndIndex(of: row, includingHidden: false) else { return }
         editing { removeButtonRow(row, from: stack, at: index) }
     }
 
     private func removeButtonRow(_ row: ButtonRowBox, from stack: BlockStack, at index: Int) {
         let start = row.nodeStart
         guard removeBox(in: stack, at: index) else { return }
-        let caret = snapToRenderable(max(0, start), forward: false)
-        anchor = caret; head = caret
+        placeCaret(snapToRenderable(max(0, start), forward: false))
     }
 
     func inlineButton(atCanvasPoint point: CGPoint) -> (attachment: ButtonTextAttachment, position: Int)? {

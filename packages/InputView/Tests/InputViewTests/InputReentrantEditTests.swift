@@ -6,7 +6,7 @@ import struct LoomUI.LoomImage
 import Colors
 import Foundation
 import FoundationUtils
-import LoomUI
+import LoomApp
 import PlatformServices
 import XCTest
 @testable import InputView

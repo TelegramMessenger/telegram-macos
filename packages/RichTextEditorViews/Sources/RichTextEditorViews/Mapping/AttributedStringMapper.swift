@@ -41,29 +41,25 @@ public struct AttributedStringMapper {
     }
 
     public func attributes(for ca: CharacterAttributes, style: ParagraphStyleName) -> [NSAttributedString.Key: Any] {
+        let font = styleSheet.font(for: style, attributes: ca)
         if let button = ca.button {
-            return [.font: styleSheet.font(for: style, attributes: ca),
+            return [.font: font,
                     .attachment: buttonAttachment(button: button, isBlockPill: false, maxWidth: nil).attribute]
         }
         if let emoji = ca.emoji {
-            let font = styleSheet.font(for: style, attributes: ca)
             return [.font: font, .rtSpoiler: ca.spoiler,
                     .attachment: EmojiTextAttachment(ref: emoji, scale: emojiScale,
                                                      renderBoost: emojiRenderBoost(forFont: font)).attribute]
         }
+        let color = ca.foreground?.platformColor ?? (style == .caption ? appearance.secondaryForeground : appearance.defaultForeground)
         if let latex = ca.formula {
-            let font = styleSheet.font(for: style, attributes: ca)
-            let color = ca.foreground?.platformColor ?? (style == .caption ? appearance.secondaryForeground : appearance.defaultForeground)
             var dict: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color.ink, .rtFormula: latex, .rtSpoiler: ca.spoiler]
             if let att = FormulaTextAttachment(latex: latex, fontSize: font.pointSize, color: color) {
                 dict[.attachment] = att.attribute
             }
             return dict
         }
-        var dict: [NSAttributedString.Key: Any] = [:]
-        let font = styleSheet.font(for: style, attributes: ca)
-        dict[.font] = font
-        dict[.foregroundColor] = (ca.foreground?.platformColor ?? (style == .caption ? appearance.secondaryForeground : appearance.defaultForeground)).ink
+        var dict: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color.ink]
         if let hl = ca.highlight { dict[.backgroundColor] = hl.platformColor.ink }
         if ca.underline { dict[.underlineStyle] = PendingFormatToggle.underline.enabledValue }
         if ca.strikethrough { dict[.strikethroughStyle] = PendingFormatToggle.strikethrough.enabledValue }

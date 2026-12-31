@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 
 package final class GiftRecordCache {
     package struct Environment {

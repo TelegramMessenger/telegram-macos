@@ -1,7 +1,7 @@
 import Foundation; import PlatformServices
 import GalleryRecognition
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomUI
 import TelegramTheme; import LoomSignalBridge
 import SwiftSignalKit

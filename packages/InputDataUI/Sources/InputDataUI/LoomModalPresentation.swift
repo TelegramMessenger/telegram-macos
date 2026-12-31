@@ -146,6 +146,11 @@ public extension LoomScreens {
 public enum LoomModals {
     public static var makeContext: (() -> LoomUIContext)?
     public static var skinned: ((Document, String?) -> Document)?
+    public static func readOpening(_ pages: [LoomScreenSource], additional: [LoomScreenSource], prepare: (Document) -> Void) {
+        let menus = ["ui.menu", "ui.menu.motion", "ui.modal.footer"].map { LoomScreenSource.bundled(id: $0, bundle: .module) }
+        if let document { prepare(document) }
+        LoomScreenSource.readOpening(pages + menus, additional: additional, prepare: prepare)
+    }
     private static let document = LoomScreenSource.ownBinary(id: "modal.chrome", bundle: .module).flatMap { try? Document(data: $0, limits: .bundled) }
     #if DEBUG
     private static var liveDocument: Document?

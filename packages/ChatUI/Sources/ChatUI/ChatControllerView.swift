@@ -250,8 +250,10 @@ public final class ChatControllerView: ChatInputDelegate {
         placed = (facts, screen)
         updateHeaderInsets(screen)
         mountHeader(screen, animated: motion != .null)
-        loomHistoryList.holdContent(screen["slide"]) { screenHost.flush() }
-        mountComposer(screen)
+        loomHistoryList.holdContent(screen["slide"]) {
+            mountComposer(screen)
+            screenHost.slots.ensure(in: view)
+        }
         if isCopyProtectionEnabled { protectHistory() }
         self.textInputSuggestionsView?.updateRect(animated: motion != .null)
     }

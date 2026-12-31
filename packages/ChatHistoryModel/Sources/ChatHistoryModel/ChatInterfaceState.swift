@@ -4,8 +4,6 @@ import SwiftSignalKit
 import TelegramCore
 import ChatInputText
 import ChatModeTypes
-import TelegramUtils
-import TelegramMediaImages
 
 public struct ChatInterfaceSelectionState: Equatable {
     public let selectedIds: Set<EngineMessage.Id>
@@ -127,6 +125,10 @@ public struct OpaqueEditedImageData: ValueEquatable {
 }
 
 public final class ChatEditState: ValueEquatable {
+    public enum Origin: String { case field, editor }
+    let origin: Origin
+    var restoredDraftId: Int64?
+    public var usesArticleEditor: Bool { origin == .editor || article != nil }
     public let inputState: ChatTextInputState
     public let originalMedia: EngineRawMedia?
     public let message: EngineRawMessage
@@ -138,8 +140,12 @@ public final class ChatEditState: ValueEquatable {
     public let disableUrlPreview: String?
     public let linkBelowMessage: Bool
     public let largeMedia: Bool?
+    public let article: InstantPage?
+    public let preview: (String, TelegramMediaWebpage)?
 
-    public init(message: EngineRawMessage, originalMedia: EngineRawMedia? = nil, state: ChatTextInputState? = nil, loadingState: EditStateLoading = .none, editMedia: RequestEditMessageMedia = .keep, editedData: OpaqueEditedImageData? = nil, invertMedia: Bool? = nil, addedMedia: Bool = false, disableUrlPreview: String? = nil, linkBelowMessage: Bool? = nil, largeMedia: Bool? = nil) {
+    public init(message: EngineRawMessage, originalMedia: EngineRawMedia? = nil, state: ChatTextInputState? = nil, loadingState: EditStateLoading = .none, editMedia: RequestEditMessageMedia = .keep, editedData: OpaqueEditedImageData? = nil, invertMedia: Bool? = nil, addedMedia: Bool = false, disableUrlPreview: String? = nil, linkBelowMessage: Bool? = nil, largeMedia: Bool? = nil, article: InstantPage? = nil, origin: Origin = .field, preview: (String, TelegramMediaWebpage)? = nil) {
+        self.origin = origin
+        self.preview = article == nil && preview?.0 != disableUrlPreview ? preview : nil
         self.message = message
         self.originalMedia = originalMedia ?? message.anyMedia
         if let state {
@@ -152,7 +158,8 @@ public final class ChatEditState: ValueEquatable {
                     return range.isEmpty ? nil : value.updateRange(range)
                 }
             } ?? []
-            self.inputState = Updated_ChatTextInputState(string: message.text, attributes: attributes).fencingPreBlocks.textInputState()
+            let input = Updated_ChatTextInputState(string: message.text, attributes: attributes)
+            self.inputState = (origin == .editor ? input : input.fencingPreBlocks).textInputState()
         }
         self.invertMedia = invertMedia ?? message.invertMedia
         self.loadingState = loadingState
@@ -162,12 +169,16 @@ public final class ChatEditState: ValueEquatable {
         self.disableUrlPreview = disableUrlPreview
         self.linkBelowMessage = linkBelowMessage ?? !(message.webpagePreviewAttribute?.leadingPreview ?? false)
         self.largeMedia = largeMedia ?? message.webpagePreviewAttribute?.forceLargeMedia
+        self.article = article
     }
 
     public var hasNewText: Bool { !inputState.inputText.isEmpty && changesText }
 
+    var changesArticle: Bool { article != message.richText.map { $0.fullInstantPage ?? $0.instantPage } }
+
     var changesText: Bool {
-        let sent = ChatEditState(message: message).inputState
+        if article != nil { return changesArticle }
+        let sent = ChatEditState(message: message, origin: origin).inputState
         return sent.inputText != inputState.inputText || sent.messageTextEntities() != inputState.messageTextEntities()
     }
 
@@ -176,23 +187,28 @@ public final class ChatEditState: ValueEquatable {
     }
     public var takesNewMedia: Bool { message.pendingProcessingAttribute == nil && message.media.allSatisfy { $0 is TelegramMediaWebpage } }
 
-    private func copy(message: EngineRawMessage? = nil, originalMedia: EngineRawMedia?? = nil, state: ChatTextInputState? = nil, loadingState: EditStateLoading? = nil, editMedia: RequestEditMessageMedia? = nil, editedData: OpaqueEditedImageData?? = nil, invertMedia: Bool? = nil, addedMedia: Bool? = nil, disableUrlPreview: String?? = nil, linkBelowMessage: Bool? = nil, largeMedia: Bool?? = nil) -> ChatEditState {
+    private func copy(message: EngineRawMessage? = nil, originalMedia: EngineRawMedia?? = nil, state: ChatTextInputState? = nil, loadingState: EditStateLoading? = nil, editMedia: RequestEditMessageMedia? = nil, editedData: OpaqueEditedImageData?? = nil, invertMedia: Bool? = nil, addedMedia: Bool? = nil, disableUrlPreview: String?? = nil, linkBelowMessage: Bool? = nil, largeMedia: Bool?? = nil, article: InstantPage?? = nil, origin: Origin? = nil, preview: (String, TelegramMediaWebpage)?? = nil) -> ChatEditState {
         ChatEditState(
             message: message ?? self.message, originalMedia: originalMedia ?? self.originalMedia,
             state: state ?? self.inputState, loadingState: loadingState ?? self.loadingState,
             editMedia: editMedia ?? self.editMedia, editedData: editedData ?? self.editedData,
             invertMedia: invertMedia ?? self.invertMedia, addedMedia: addedMedia ?? self.addedMedia,
             disableUrlPreview: disableUrlPreview ?? self.disableUrlPreview,
-            linkBelowMessage: linkBelowMessage ?? self.linkBelowMessage, largeMedia: largeMedia ?? self.largeMedia
+            linkBelowMessage: linkBelowMessage ?? self.linkBelowMessage, largeMedia: largeMedia ?? self.largeMedia,
+            article: article ?? self.article, origin: origin ?? self.origin, preview: preview ?? self.preview
         )
     }
 
-    var changesDraft: Bool {
-        let preview = message.webpagePreviewAttribute
-        return changesText || linkBelowMessage == (preview?.leadingPreview ?? false) || largeMedia != preview?.forceLargeMedia
-            || (disableUrlPreview != nil && message.media.contains { $0 is TelegramMediaWebpage })
+    private var changesPreview: Bool {
+        let look = message.webpagePreviewAttribute
+        if linkBelowMessage == (look?.leadingPreview ?? false) || largeMedia != look?.forceLargeMedia { return true }
+        guard let (_, page) = preview else { return disableUrlPreview != nil && message.media.contains { $0 is TelegramMediaWebpage } }
+        let original = message.anyMedia as? TelegramMediaWebpage
+        return page.webpageId != original?.webpageId || page.content.url != original?.content.url
     }
-    public var hasUnsavedChanges: Bool { editMedia != .keep || invertMedia != message.invertMedia || changesDraft }
+    var changesDraft: Bool { changesText || changesPreview }
+    public var changesLook: Bool { editMedia != .keep || invertMedia != message.invertMedia || changesPreview }
+    public var hasUnsavedChanges: Bool { changesText || changesLook }
 
     public func withUpdatedMedia(_ media: EngineRawMedia, editedData: OpaqueEditedImageData? = nil) -> ChatEditState {
         if media === originalMedia, self.editedData == nil, editedData == nil { return self }
@@ -205,39 +221,90 @@ public final class ChatEditState: ValueEquatable {
     }
 
     public func withoutAddedMedia() -> ChatEditState {
-        ChatEditState(message: message.withUpdatedMedia(message.media.filter { $0 is TelegramMediaWebpage }), state: inputState, disableUrlPreview: disableUrlPreview, linkBelowMessage: linkBelowMessage, largeMedia: largeMedia)
+        ChatEditState(message: message.withUpdatedMedia(message.media.filter { $0 is TelegramMediaWebpage }), state: inputState, disableUrlPreview: disableUrlPreview, linkBelowMessage: linkBelowMessage, largeMedia: largeMedia, article: article, origin: origin, preview: preview)
     }
 
     public func withUpdatedLoadingState(_ loadingState: EditStateLoading) -> ChatEditState { copy(loadingState: loadingState) }
-    public func withUpdated(state: ChatTextInputState) -> ChatEditState { copy(state: state) }
-    public func withUpdatedDisableUrlPreview(_ disableUrlPreview: String?) -> ChatEditState { copy(disableUrlPreview: .some(disableUrlPreview)) }
+    public func withPreview(_ preview: (String, TelegramMediaWebpage)?) -> ChatEditState { copy(preview: .some(preview)) }
+    func replacingMedia(_ reference: AnyMediaReference) -> ChatEditState {
+        copy(message: message.withUpdatedMedia([reference.media]), originalMedia: reference.media, editMedia: .update(reference))
+    }
+    func rebased(on message: EngineRawMessage?) -> ChatEditState { editMedia == .keep ? copy(message: message) : self }
+    public func withUpdated(state: ChatTextInputState) -> ChatEditState { copy(state: state, article: .some(nil), origin: .field) }
+    public func withUpdated(state: ChatTextInputState, article: InstantPage?, preview: (String, TelegramMediaWebpage)? = nil) -> ChatEditState {
+        copy(state: state, article: .some(article), origin: .editor, preview: .some(preview))
+    }
+    public func withUpdatedDisableUrlPreview(_ disableUrlPreview: String?) -> ChatEditState { copy(disableUrlPreview: .some(disableUrlPreview), preview: disableUrlPreview == nil ? nil : .some(nil)) }
     public func withUpdatedLinkBelowMessage(_ value: Bool) -> ChatEditState { copy(linkBelowMessage: value) }
     public func withUpdatedLargeMedia(_ value: Bool?) -> ChatEditState { copy(largeMedia: .some(value)) }
     public func withUpdatedInvertMedia(_ invertMedia: Bool) -> ChatEditState { copy(invertMedia: invertMedia) }
 
     public func isValueEqual(to rhs: ChatEditState) -> Bool {
-        message.id == rhs.message.id && message.stableId == rhs.message.stableId && inputState == rhs.inputState
-            && loadingState == rhs.loadingState && editMedia == rhs.editMedia && editedData == rhs.editedData
+        inputState.selectionRange == rhs.inputState.selectionRange && hasSameDraft(as: rhs)
+            && preview?.0 == rhs.preview?.0 && preview?.1 == rhs.preview?.1
+    }
+
+    fileprivate func hasSameDraft(as rhs: ChatEditState) -> Bool {
+        origin == rhs.origin && message.id == rhs.message.id && message.stableId == rhs.message.stableId && inputState.hasSameContent(as: rhs.inputState)
+            && loadingState == rhs.loadingState && article == rhs.article && editMedia == rhs.editMedia && editedData == rhs.editedData
             && invertMedia == rhs.invertMedia && addedMedia == rhs.addedMedia && disableUrlPreview == rhs.disableUrlPreview
             && linkBelowMessage == rhs.linkBelowMessage && largeMedia == rhs.largeMedia
     }
 }
 
 public enum ChatUnfinishedEdits {
-    private struct Kept { let edit: SubmittedEdit; weak var account: Account? }
+    private struct Owner { weak var value: AnyObject? }
+    private struct Kept {
+        var edit: SubmittedEdit
+        weak var account: Account?
+        var owners: [Owner]
+    }
     private static let all = Atomic<[Kept]>(value: [])
 
-    public static func keep(_ state: ChatEditState?, in place: SubmittedEdit.Place, of engine: TelegramEngine) {
-        let kept = state.map { [Kept(edit: SubmittedEdit(number: 0, edit: $0, place: place, composer: .init()), account: engine.account)] } ?? []
-        _ = all.modify { $0.filter { $0.account != nil && ($0.edit.place != place || $0.account !== engine.account) } + kept }
+    public static func keep(_ state: ChatEditState?, in place: SubmittedEdit.Place, of engine: TelegramEngine, owner: AnyObject, onlyPreview: Bool = false) {
+        var removed: SubmittedEdit?
+        _ = all.modify { entries in
+            var shared: Kept?
+            var kept = entries.compactMap { entry -> Kept? in
+                guard let account = entry.account else { return nil }
+                guard entry.edit.place == place, account === engine.account else { return entry }
+                let isOwned = entry.owners.contains { $0.value === owner }
+                var current = entry
+                current.owners.removeAll { $0.value == nil || $0.value === owner }
+                if let state, isOwned || !onlyPreview, entry.edit.edit.hasSameDraft(as: state) {
+                    current.edit = entry.edit.with(state)
+                    shared = current
+                    return nil
+                }
+                guard state == nil || current.owners.isEmpty, isOwned else { return current }
+                removed = entry.edit
+                return nil
+            }
+            if let state, shared != nil || !onlyPreview {
+                var current = shared ?? Kept(edit: SubmittedEdit(edit: state, number: 0, place: place, composer: .init()), account: engine.account, owners: [])
+                current.owners.append(Owner(value: owner))
+                kept.append(current)
+            }
+            return kept
+        }
+        if let removed, removed.draftId != nil { RefusedEdits.shared.forget(removed, in: engine) }
     }
 
     static func state(in place: SubmittedEdit.Place?, of engine: TelegramEngine?) -> ChatEditState? {
-        all.with { $0.first { $0.edit.place == place && $0.account === engine?.account }?.edit.edit }
+        all.with { $0.last { $0.edit.place == place && $0.account === engine?.account }?.edit.edit }
     }
 
     public static func store() {
-        for kept in all.with({ $0 }) where kept.edit.edit.changesDraft { kept.account.map { RefusedEdits.shared.keep(kept.edit, in: TelegramEngine(account: $0)) } }
+        let entries = all.modify { entries in
+            var result = entries
+            for index in result.indices where result[index].edit.draftId == nil && result[index].edit.edit.changesDraft {
+                result[index].edit.draftId = .random(in: 1 ... .max)
+            }
+            return result
+        }
+        for kept in entries where kept.edit.draftId != nil {
+            if let account = kept.account { RefusedEdits.shared.keep(kept.edit, in: TelegramEngine(account: account)) }
+        }
     }
 }
 

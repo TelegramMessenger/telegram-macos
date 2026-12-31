@@ -5,16 +5,14 @@ import RichTextEditorCore
 
 @available(macOS 12, *)
 final class CanvasStructuralTests: AppKitTestCase {
-    func makeCanvas(_ paragraphs: [ParagraphBlock]) -> DocumentCanvasSession {
-        RichTextEditorViewsTests.makeCanvas(paragraphs.map { .paragraph($0) }, width: 300, height: 300)
+    private func paragraphs(_ blocks: Block..., at index: Int = 0, offset: Int = 0) -> DocumentCanvasSession {
+        let view = makeCanvas(blocks, width: 300, height: 300)
+        caret(view, view.boxes[index].textStart + offset)
+        return view
     }
 
     func test_backspaceAtBlockStart_mergesIntoPrevious() {
-        let v = makeCanvas([
-            ParagraphBlock(id: BlockID("a"), runs: [TextRun(text: "Alpha")]),
-            ParagraphBlock(id: BlockID("b"), runs: [TextRun(text: "Beta")]),
-        ])
-        caret(v, v.boxes[1].textStart)
+        let v = paragraphs(para("a", "Alpha"), para("b", "Beta"), at: 1)
         v.performDeleteBackward()
         XCTAssertEqual(v.boxes.count, 1)
         XCTAssertEqual((v.boxes[0] as! BlockBox).currentParagraph().text, "AlphaBeta")
@@ -23,19 +21,14 @@ final class CanvasStructuralTests: AppKitTestCase {
     }
 
     func test_backspaceAtVeryStart_isNoOp() {
-        let v = makeCanvas([ParagraphBlock(id: BlockID("a"), runs: [TextRun(text: "Alpha")])])
-        caret(v, v.boxes[0].textStart)
+        let v = paragraphs(para("a", "Alpha"))
         v.performDeleteBackward()
         XCTAssertEqual(v.boxes.count, 1)
         XCTAssertEqual((v.boxes[0] as! BlockBox).currentParagraph().text, "Alpha")
     }
 
     func test_backspaceMerge_undoRestoresTwoBlocks() {
-        let v = makeCanvas([
-            ParagraphBlock(id: BlockID("a"), style: .heading1, runs: [TextRun(text: "Alpha")]),
-            ParagraphBlock(id: BlockID("b"), runs: [TextRun(text: "Beta")]),
-        ])
-        caret(v, v.boxes[1].textStart)
+        let v = paragraphs(para("a", "Alpha", style: .heading1), para("b", "Beta"), at: 1)
         let um = withUndo(v) { v.performDeleteBackward() }
         XCTAssertEqual(v.boxes.count, 1)
         um.undo()
@@ -45,27 +38,17 @@ final class CanvasStructuralTests: AppKitTestCase {
     }
 
     func test_enterSplitsParagraph_intoTwoBlocks() {
-        let v = makeCanvas([
-            ParagraphBlock(id: BlockID("a"), runs: [TextRun(text: "Alpha")]),
-            ParagraphBlock(id: BlockID("b"), runs: [TextRun(text: "Beta")]),
-        ])
-        caret(v, v.boxes[0].textStart + 2)
+        let v = paragraphs(para("a", "Alpha"), para("b", "Beta"), offset: 2)
         v.insertNewline(nil)
         XCTAssertEqual(v.boxes.count, 3)
-        XCTAssertEqual((v.boxes[0] as! BlockBox).currentParagraph().text, "Al")
-        XCTAssertEqual((v.boxes[1] as! BlockBox).currentParagraph().text, "pha")
-        XCTAssertEqual((v.boxes[2] as! BlockBox).currentParagraph().text, "Beta")
+        XCTAssertEqual(v.currentParagraphs().map(\.text), ["Al", "pha", "Beta"])
         XCTAssertEqual(v.boxes[0].id, BlockID("a"))
         XCTAssertNotEqual(v.boxes[1].id, BlockID("a"))
         XCTAssertEqual(v.head, v.boxes[1].textStart)
     }
 
     func test_enterAtEnd_appendsEmptyParagraph_inheritingList() {
-        let v = makeCanvas([
-            ParagraphBlock(id: BlockID("a"), list: ListMembership(marker: .bullet),
-                           runs: [TextRun(text: "Item")]),
-        ])
-        caret(v, v.boxes[0].textStart + 4)
+        let v = paragraphs(para("a", "Item", list: ListMembership(marker: .bullet)), offset: 4)
         v.insertNewline(nil)
         XCTAssertEqual(v.boxes.count, 2)
         XCTAssertEqual((v.boxes[1] as! BlockBox).currentParagraph().text, "")
@@ -73,8 +56,7 @@ final class CanvasStructuralTests: AppKitTestCase {
     }
 
     func test_enterSplit_undoRestoresSingleBlockWithOriginalID() {
-        let v = makeCanvas([ParagraphBlock(id: BlockID("a"), runs: [TextRun(text: "Alpha")])])
-        caret(v, v.boxes[0].textStart + 2)
+        let v = paragraphs(para("a", "Alpha"), offset: 2)
         let um = withUndo(v) { v.insertNewline(nil) }
         XCTAssertEqual(v.boxes.count, 2)
         um.undo()
@@ -84,13 +66,11 @@ final class CanvasStructuralTests: AppKitTestCase {
     }
 
     func test_enterAtBlockStart_insertsEmptyParagraphAbove() {
-        let v = makeCanvas([ParagraphBlock(id: BlockID("a"), runs: [TextRun(text: "Alpha")])])
-        caret(v, v.boxes[0].textStart)
+        let v = paragraphs(para("a", "Alpha"))
         v.insertNewline(nil)
         XCTAssertEqual(v.boxes.count, 2)
-        XCTAssertEqual((v.boxes[0] as! BlockBox).currentParagraph().text, "")
+        XCTAssertEqual(v.currentParagraphs().map(\.text), ["", "Alpha"])
         XCTAssertEqual(v.boxes[0].id, BlockID("a"))
-        XCTAssertEqual((v.boxes[1] as! BlockBox).currentParagraph().text, "Alpha")
         XCTAssertEqual(v.head, v.boxes[1].textStart)
     }
 }

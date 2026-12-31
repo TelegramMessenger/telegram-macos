@@ -28,7 +28,10 @@ extension ChatController {
     static func push(_ chat: ChatOpening, in context: Context, beforePush: (() -> Void)?) {
         guard !reuse(chat) else { return }
         let peerId = chat.location.peerId
+        LoomScreenSource.prioritizeOpening("chat.screen", "chat.history.list.drawn", "chat.history.metrics", "chat.history.separator.layout")
+        ChatHistoryTrace.mark("Loom chat access")
         confirmLockdownChatNavigation(context: context, peerId: peerId) {
+            ChatHistoryTrace.mark("Loom chat allowed")
             beforePush?()
             let presentation = chat.analyticsContext?.beginPresentation()
             defer { presentation?.end() }
@@ -82,7 +85,7 @@ extension ChatController {
         context.window.makeKeyAndOrderFront(nil)
         let visit = NewsRecommendationVisit(attribution: chat.news.recommendation, translation: chat.news.translation)
         var hold: LoomTypingHold? = holdTyping()
-        let open = { [weak navigation] in
+        let present = { [weak navigation] (view: EngineRawPeerView) in
             let delivery = analyticsContext?.beginPresentation()
             defer { delivery?.end() }
             guard let navigation, chat.canPresent?() != false else { return chat.cancelled() }
@@ -94,10 +97,12 @@ extension ChatController {
                 current.endOpening(hold, acts: chat.action != nil)
                 return chat.opened(navigation.controller)
             }
+            ChatHistoryTrace.mark("Loom chat allowed")
             let page = child(analyticsContext) {
                 LoomScreens.controller("chat.screen", context: context, state: ["additional": .bool(chat.additional)], native: ["location": location, "mode": chat.mode, "focus": chat.focus as Any, "action": chat.action as Any, "holder": chat.holder as Any]) as! LoomScreenController
             }
             guard let controller = binding(page) else { return chat.cancelled() }
+            if chat.mode == .history, case .peer = location { controller.mutateState { $0.header.peer = view } }
             controller.newsRecommendationVisit = visit
             controller.typingHold = hold ?? holdTyping()
             hold = nil
@@ -105,18 +110,18 @@ extension ChatController {
             else { navigation.push(page, chat.animated, style: chat.style, while: chat.canPresent ?? { true }) }
             chat.opened(page)
         }
-        var peer = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: location.peerId)) |> take(1) |> deliverOnMainQueue
+        LoomScreenSource.prioritizeOpening("chat.screen", "chat.history.list.drawn", "chat.history.metrics", "chat.history.separator.layout")
+        ChatHistoryTrace.mark("Loom chat access")
+        var peer = context.engine.peers.peerView(id: location.peerId) |> take(1) |> deliverOnMainQueue
         if let analyticsContext { peer = analyticsContext.preservingPresentation(peer) }
-        _ = peer.start(next: { peer in
-            defer {
-                hold?.end(opened: false)
-                hold = nil
-            }
-            guard chat.canPresent?() != false, let peer = peer?._asPeer() else { return chat.cancelled() }
+        _ = peer.start(next: { view in
+            defer { hold?.end(opened: false); hold = nil }
+            guard chat.canPresent?() != false, let peer = view.peers[location.peerId] else { return chat.cancelled() }
             if peer.isCommunity {
                 guard let page = LoomScreens.controller("chatlist.community", context: context, state: ["communityId": .string(String(peer.id.toInt64()))]) as? LoomScreenHost else { return chat.cancelled() }
                 return context.mainNavigation.push(child(analyticsContext) { page }, !chat.instant)
             }
+            let open = { present(view) }
             let openIfAllowed = {
                 if binding(navigation?.controller)?.chatLocation.peerId == location.peerId { return open() }
                 confirmLockdownChat(context: context, peerId: location.peerId, cancelled: chat.cancelled, open: open)

@@ -295,7 +295,7 @@ on open(id) {
         }
     } else if data.ready {
         if id == "theme_wallpaper" {
-            ui.publish(id)
+            app.presentModal("wallpaper.picker", [:], id)
         } else if id == "stickers" {
             ui.open("stickers.installed")
         } else if id == "name_color" {

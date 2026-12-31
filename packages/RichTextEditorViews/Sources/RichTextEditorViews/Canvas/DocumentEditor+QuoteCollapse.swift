@@ -23,18 +23,17 @@ extension DocumentEditor {
                 return
             }
             if wasCollapsed {
-                let caret = newBox.children.boxes.first?.leafRegions().first?.globalStart ?? (newBox.nodeStart + 1)
-                anchor = caret; head = caret
+                placeCaret(newBox.children.boxes.first?.leafRegions().first?.globalStart ?? (newBox.nodeStart + 1))
             } else if parentStack.boxes.indices.contains(index + 1), let next = parentStack.boxes[index + 1] as? BlockBox {
-                anchor = next.textStart; head = next.textStart
+                placeCaret(next.textStart)
             } else {
                 insertBodyParagraph(in: parentStack, at: index + 1)
             }
         }
     }
 
-    func parentStackAndIndex(of box: CanvasBlock) -> (BlockStack, Int)? {
-        root.firstResultInTree { stack, index, candidate in
+    func parentStackAndIndex(of box: CanvasBlock, includingHidden: Bool = true) -> (BlockStack, Int)? {
+        root.firstResultInTree(includingTables: includingHidden, includingCollapsedQuotes: includingHidden) { stack, index, candidate in
             candidate === box ? (stack, index) : nil
         }
     }

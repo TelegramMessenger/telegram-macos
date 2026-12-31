@@ -74,6 +74,7 @@ public struct LoomScreenEntry {
 }
 
 public enum LoomScreenRegistry {
+    public static func bundledSource(_ id: String) -> LoomScreenSource? { LoomScreenIndex.bundledEntry(id)?.source }
     public static func entry(_ id: String) -> LoomScreenEntry? { LoomScreenIndex.entry(id) ?? LoomDownloadedScreens.addedEntry(id) }
     public static func entry(_ id: String, trust: LoomTrust) -> LoomScreenEntry? { entry(id).flatMap { trust.allows($0.access) ? $0 : nil } }
 }

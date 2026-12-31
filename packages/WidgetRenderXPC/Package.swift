@@ -63,7 +63,7 @@ let package = Package(
                 .product(name: "IsolatedBulk", package: "PlatformMac"),
                 .product(name: "ServiceSandbox", package: "PlatformMac"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
-                .product(name: "LoomAssetServer", package: "Loom"),
+                .product(name: "LoomAssetCore", package: "Loom"),
                 .product(name: "LoomAssetWire", package: "Loom"),
                 "WidgetRenderContract",
                 "WidgetRenderCore",

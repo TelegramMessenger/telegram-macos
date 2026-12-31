@@ -96,14 +96,14 @@ final class ChatInputDocumentComposer {
         self.document = document
         rootGlass.attach(to: document)
         attach.attach(to: document)
-        actions.attach(to: document)
+        actions.screen.attach(to: document, role: "fieldbuttons")
         botMenu.screen.attach(to: document, role: "botmenu")
         sendAs?.attach(to: document)
         actions.onPlaceholderUpdate = updatePlaceholder
         expand.onEvent = { [weak self] name, _ in if name == "partTap" { self?.openRichEditor?() } }
         expand.attach(to: document, role: "expand")
         accessory.attach(to: document)
-        sendControl.attach(to: document)
+        sendControl.screen.attach(to: document, role: "send")
         chipsProvider?.attach(to: document, role: "chips")
         stagedFilesProvider?.screen.attach(to: document, role: "staged")
     }

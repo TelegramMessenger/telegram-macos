@@ -135,12 +135,11 @@ public class DocumentEditor {
 
     func layoutBlocks() -> CGFloat {
         if hostWidth > 0 { lastLayoutWidth = hostWidth }
-        for case let media as MediaControlsProviding in boxes { media.contentMargin = contentMargin }
+        for case let media as CaptionedMediaBlock in boxes { media.contentMargin = contentMargin }
         indentTextBehindLongNumbers()
         let contentHeight = root.layout(origin: CGPoint(x: contentMargin, y: 0),
                                         width: max(hostWidth - contentMargin * 2, 1))
-        for case let t as TableBlockBox in boxes { t.recompute() }
-        for case let bq as BlockQuoteBox in boxes { bq.recompute() }
+        for box in boxes { box.recompute() }
         return contentHeight
     }
 
@@ -158,17 +157,10 @@ public class DocumentEditor {
     }
 
     private func autoScrollCaretTableIntoView() {
-        guard let index = root.lastNodeIndex(startingAtOrBefore: head),
-              let table = boxes[index] as? TableBlockBox,
-              table.maxScrollX > 0,
-              let loc = table.cellLocation(containing: head) else {
-            return
-        }
-        if table.scrollToReveal(column: loc.column) {
-            table.recompute()
-            needsLayout = true
-            needsDisplay = true
-        }
+        guard let active = activeTable(scrollable: true), active.box.scrollToReveal(column: active.col) else { return }
+        active.box.recompute()
+        needsLayout = true
+        needsDisplay = true
     }
 
     func currentCaretRect() -> CGRect { caretRect(forGlobal: head) }
@@ -191,10 +183,8 @@ public class DocumentEditor {
                 return makeBox(for: block, mapper: mapper, width: width)
             case .media(let m):
                 return MediaBlockBox(media: m, mapper: mapper, width: width)
-            case .mediaGroup(let g):
-                let box = MediaGroupBlockBox(group: g, mapper: mapper, width: width)
-                box.mosaicProvider = mediaGroupMosaic
-                return box
+            case .mediaGroup(let group):
+                return mediaGroupBox(group, width: width)
             }
         }
         recomputeSpans()
@@ -240,33 +230,12 @@ public class DocumentEditor {
         }
     }
 
-    func recomputeSpans() {
-        documentSize = root.recompute(baseOffset: 0)
-        for case let t as TableBlockBox in boxes { t.recompute() }
-        for case let bq as BlockQuoteBox in boxes { bq.recompute() }
+    func recomputeSpans(afterEditing box: CanvasBlock? = nil) {
+        let index = (box as? BlockBox).flatMap { boxIndex(of: $0) }
+        documentSize = root.recompute(baseOffset: 0, startingAt: index)
+        guard index == nil else { return }
+        for box in boxes { box.recompute() }
         stampButtonRowAffordances()
-    }
-
-    func recomputeSpans(afterEditing box: CanvasBlock) {
-        if box is BlockBox, let editedIndex = root.boxes.firstIndex(where: { $0 === box }) {
-            var pos = box.nodeStart - 1
-            for index in editedIndex ..< root.boxes.count {
-                let current = root.boxes[index]
-                let expectedStart = pos + 1
-                if current.nodeStart != expectedStart {
-                    current.nodeStart = expectedStart
-                    if let t = current as? TableBlockBox {
-                        t.recompute()
-                    } else if let bq = current as? BlockQuoteBox {
-                        bq.recompute()
-                    }
-                }
-                pos += current.nodeSize
-            }
-            documentSize = pos
-        } else {
-            recomputeSpans()
-        }
     }
 
     func stampButtonRowAffordances() {
@@ -294,12 +263,6 @@ public class DocumentEditor {
             return (r, pos - r.globalStart)
         }
         return nil
-    }
-
-    func isCodeLanguagePosition(_ pos: Int) -> Bool {
-        guard let ref = leafRegion(containingGlobal: pos)?.region.ref else { return false }
-        if case .codeLanguage = ref { return true }
-        return false
     }
 
     func boxIndex(of box: CanvasBlock) -> Int? { boxes.firstIndex { $0 === box } }
@@ -340,17 +303,20 @@ public class DocumentEditor {
         return (media, index)
     }
 
-    func setCaret(global pos: Int) {
-        clearTableSelection()
-        pendingFormatToggles.removeAll()
-        anchor = pos; head = pos
-        needsDisplay = true; notifySelectionChanged()
+    func placeCaret(_ position: Int) {
+        anchor = position
+        head = position
     }
 
-    func setSelectionHead(global pos: Int) {
+    func setCaret(global pos: Int) { setSelection(from: pos, to: pos) }
+
+    func setSelectionHead(global pos: Int) { setSelection(from: anchor, to: pos) }
+
+    func setSelection(from: Int, to: Int) {
         clearTableSelection()
         pendingFormatToggles.removeAll()
-        head = pos
+        anchor = from
+        head = to
         needsDisplay = true; notifySelectionChanged()
     }
 

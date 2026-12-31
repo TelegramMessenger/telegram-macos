@@ -7,25 +7,13 @@ extension DocumentEditor {
 
     public func insertFormula(latex: String) {
         let trimmed = latex.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !boxes.isEmpty, (trimmed as NSString).length <= Self.maxFormulaLength else { return }
-        if caretIsInCodeRegion() { return }
-        editing {
-            if let (lo, hi) = formulaTargetRange() { anchor = lo; head = hi }
-            if selFrom != selTo { applySelectionReplace(globalFrom: selFrom, globalTo: selTo, text: "") }
-            guard !trimmed.isEmpty else { return }
-            guard let (region, local) = prepareInlineInsertion() else { return }
-            if Self.regionIsCode(region.ref) { return }
-            let attributes = formulaAttributes(latex: trimmed, basedOn: typingAttributeDict(region: region, atLocal: local))
-            replaceInlineAtom(in: region, from: local, to: local, attributes: attributes)
+        guard trimmed.utf16.count <= Self.maxFormulaLength else { return }
+        insertInlineAtom(replacing: currentFormulaPosition()?.start, deleting: trimmed.isEmpty) {
+            formulaAttributes(latex: trimmed, basedOn: $0)
         }
     }
 
-    public func currentFormula() -> String? {
-        if selFrom != selTo {
-            return (selTo - selFrom == 1) ? formulaLatex(atGlobal: selFrom) : nil
-        }
-        return formulaLatex(atGlobal: head - 1) ?? formulaLatex(atGlobal: head)
-    }
+    public func currentFormula() -> String? { currentFormulaPosition()?.latex }
 
     func formulaAtomRange(atCanvasPoint p: NSPoint) -> (Int, Int)? {
         let pos = closestGlobalPosition(to: p)
@@ -46,13 +34,10 @@ extension DocumentEditor {
         return ns.attribute(.rtFormula, at: local, effectiveRange: nil) as? String
     }
 
-    private func formulaTargetRange() -> (Int, Int)? {
-        if selFrom != selTo {
-            return (selTo - selFrom == 1 && formulaLatex(atGlobal: selFrom) != nil) ? (selFrom, selTo) : nil
-        }
-        if formulaLatex(atGlobal: head - 1) != nil { return (head - 1, head) }
-        if formulaLatex(atGlobal: head) != nil { return (head, head + 1) }
-        return nil
+    private func currentFormulaPosition() -> (start: Int, latex: String)? {
+        guard selTo - selFrom <= 1 else { return nil }
+        if selFrom == selTo, let latex = formulaLatex(atGlobal: head - 1) { return (head - 1, latex) }
+        return formulaLatex(atGlobal: selFrom).map { (selFrom, $0) }
     }
 
     private func formulaAttributes(latex: String, basedOn attrs: [NSAttributedString.Key: Any]) -> [NSAttributedString.Key: Any] {

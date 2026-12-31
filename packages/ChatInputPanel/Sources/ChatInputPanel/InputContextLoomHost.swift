@@ -4,7 +4,7 @@ import Foundation
 import InlineStickerLayer
 import LoomTelegram
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomUI
 import TelegramContext
 

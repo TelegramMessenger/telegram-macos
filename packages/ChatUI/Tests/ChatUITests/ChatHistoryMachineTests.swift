@@ -109,9 +109,7 @@ private final class HistoryDriver {
         send(.jump(.init(target: target, scroll: scroll)))
     }
 
-    func reach(_ edge: ChatHistoryMachine.Edge) {
-        scroll(edge == .older ? -shown.count : shown.count)
-    }
+    func reach(_ edge: ChatHistoryMachine.Edge) { scroll(edge == .older ? -shown.count : shown.count) }
 
     func scroll(_ delta: Int) {
         guard let first = visible.first.flatMap(shown.firstIndex(of:)) else { return }
@@ -142,10 +140,8 @@ private final class HistoryDriver {
             case .cancelPreload:
                 answers.removeAll { $0.input.id == preload?.input.id }
                 preload = nil
-            case let .readLiveEdge(newest, id):
-                edge = (newest, id)
-            default:
-                break
+            case let .readLiveEdge(newest, id): edge = (newest, id)
+            default: break
             }
         }
     }
@@ -275,6 +271,7 @@ final class ChatHistoryMachineTests: ChatUITestCase {
         driver.reach(.older)
         XCTAssertEqual(driver.loads.count, 2)
         driver.deliver()
+        XCTAssertFalse(driver.machine.canCoalesce)
         driver.reach(.older)
         XCTAssertEqual(driver.loads.count, 2)
         driver.settle()
@@ -285,10 +282,10 @@ final class ChatHistoryMachineTests: ChatUITestCase {
         XCTAssertEqual(driver.loads.count, 3)
         driver.settle()
         XCTAssertEqual(driver.shown.last, 400)
-        driver.reach(.newer)
-        driver.settle()
-        driver.reach(.newer)
-        driver.settle()
+        for _ in 0 ..< 2 {
+            driver.reach(.newer)
+            driver.settle()
+        }
         let count = driver.loads.count
         driver.reach(.newer)
         XCTAssertEqual(driver.loads.count, count)
@@ -297,6 +294,7 @@ final class ChatHistoryMachineTests: ChatUITestCase {
     func testJumpWithinTheWindowNeedsNoLoad() {
         let driver = opened(StoredHistory(1 ... 400))
         driver.jump(.message(driver.stored.index(380).id))
+        XCTAssertFalse(driver.machine.canCoalesce)
         XCTAssertEqual(driver.effects.last, .finishJump(landed: true))
         driver.settle()
         XCTAssertTrue(driver.visible.contains(380))
@@ -420,6 +418,7 @@ final class ChatHistoryMachineTests: ChatUITestCase {
         driver.change { $0.threads[299] = nil }
         driver.change { $0.threads[401] = 0 }
         driver.deliver(); driver.deliver(); driver.deliver()
+        XCTAssertTrue(driver.machine.canCoalesce)
         driver.settle()
         XCTAssertEqual(driver.loads.count, loads)
         XCTAssertEqual(driver.frames.count, frames + 1)

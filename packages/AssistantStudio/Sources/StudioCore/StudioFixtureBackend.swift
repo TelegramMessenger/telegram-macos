@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 
 package final class StudioFixtureBackend: TelegramReadBackend {

@@ -2,23 +2,18 @@ import Colors; import Foundation; import LoomApp; import LoomTelegram; import Pl
 import RichTextEditorCore
 
 @available(macOS 12, *)
-enum TableStructuralSelection: Equatable {
-    case rows(ClosedRange<Int>)
-    case columns(ClosedRange<Int>)
+struct TableStructuralSelection: Equatable {
+    let isColumn: Bool
+    var range: ClosedRange<Int>
 
-    var range: ClosedRange<Int> {
-        switch self {
-        case .rows(let range), .columns(let range): return range
+    static func rows(_ range: ClosedRange<Int>) -> Self { Self(isColumn: false, range: range) }
+    static func columns(_ range: ClosedRange<Int>) -> Self { Self(isColumn: true, range: range) }
+
+    func cells(in table: TableBlockBox) -> [[BlockStack]] {
+        if isColumn {
+            return table.cells.map { row in range.compactMap { row.indices.contains($0) ? row[$0] : nil } }
         }
-    }
-
-    var isColumn: Bool {
-        if case .columns = self { return true }
-        return false
-    }
-
-    func withRange(_ range: ClosedRange<Int>) -> Self {
-        isColumn ? .columns(range) : .rows(range)
+        return range.compactMap { table.cells.indices.contains($0) ? table.cells[$0] : nil }
     }
 
     func firstCell(in table: TableBlockBox) -> Int? {
@@ -65,46 +60,34 @@ extension DocumentEditor {
     func selectTable(_ clicked: TableStructuralSelection, in box: TableBlockBox? = nil, extending: Bool = false) {
         var selection = clicked
         if let box {
-            if let position = clicked.firstCell(in: box) { anchor = position; head = position }
+            if let position = clicked.firstCell(in: box) { placeCaret(position) }
             if extending, let current = tableSelection, current.table == box.id,
                current.kind.isColumn == clicked.isColumn {
                 let existing = current.kind.range
                 let added = clicked.range
-                selection = clicked.withRange(min(existing.lowerBound, added.lowerBound)...max(existing.upperBound, added.upperBound))
+                selection.range = min(existing.lowerBound, added.lowerBound)...max(existing.upperBound, added.upperBound)
             }
         }
         guard let active = activeTable(), let position = selection.firstCell(in: active.box) else { return }
-        anchor = position; head = position
+        placeCaret(position)
         tableSelection = (active.box.id, selection)
-        notifySelectionChanged(); needsDisplay = true
+        notifySelectionChanged()
     }
 
     func tableStructuralSelectionRegions() -> [LeafTextRegion]? {
         guard let sel = tableSelection,
               let box = boxes.compactMap({ $0 as? TableBlockBox }).first(where: { $0.id == sel.table }) else { return nil }
-        switch sel.kind {
-        case .rows(let range):
-            return range.filter { box.cells.indices.contains($0) }.flatMap { box.cells[$0].flatMap { $0.leafRegions() } }
-        case .columns(let range):
-            return box.cells.flatMap { row in range.compactMap { row.indices.contains($0) ? row[$0] : nil } }
-                            .flatMap { $0.leafRegions() }
-        }
+        return sel.kind.cells(in: box).joined().flatMap { $0.leafRegions() }
     }
 
     func clearTableSelection() {
         guard tableSelection != nil else { return }
         tableSelection = nil
-        notifySelectionChanged(); needsDisplay = true
+        notifySelectionChanged()
     }
 
-    func structuralRowRange() -> ClosedRange<Int>? {
-        if let s = tableSelection, case .rows(let r) = s.kind { return r }
-        return nil
-    }
-    func structuralColumnRange() -> ClosedRange<Int>? {
-        if let s = tableSelection, case .columns(let c) = s.kind { return c }
-        return nil
-    }
+    func structuralRowRange() -> ClosedRange<Int>? { tableSelection?.kind.isColumn == false ? tableSelection?.kind.range : nil }
+    func structuralColumnRange() -> ClosedRange<Int>? { tableSelection?.kind.isColumn == true ? tableSelection?.kind.range : nil }
 
     func tableMenuFacts() -> Value? {
         guard let selection = tableSelection, let active = activeTable(), active.box.id == selection.table else { return nil }
@@ -140,12 +123,11 @@ extension DocumentEditor {
         let isColumn = sel.kind.isColumn
         let index = isColumn ? box.columnIndex(atX: point.x) : box.rowIndex(atY: point.y)
         let lastIndex = (isColumn ? box.columnCount : box.rowCount) - 1
-        let updated: ClosedRange<Int>
         switch end {
-        case .lower: updated = min(max(index, 0), range.upperBound)...range.upperBound
-        case .upper: updated = range.lowerBound...max(min(index, lastIndex), range.lowerBound)
+        case .lower:
+            tableSelection?.kind.range = min(max(index, 0), range.upperBound)...range.upperBound
+        case .upper:
+            tableSelection?.kind.range = range.lowerBound...max(min(index, lastIndex), range.lowerBound)
         }
-        tableSelection = (sel.table, sel.kind.withRange(updated))
-        needsDisplay = true
     }
 }

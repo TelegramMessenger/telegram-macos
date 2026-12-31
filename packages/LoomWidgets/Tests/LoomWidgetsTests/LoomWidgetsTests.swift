@@ -1,7 +1,7 @@
 #if os(macOS)
 import Loom2D
 @_spi(LoomTools) import Loom3D
-import LoomAssetServer
+import LoomAssetCore
 @_spi(LoomTools) @testable import LoomUI
 #endif
 import LoomAssetWire

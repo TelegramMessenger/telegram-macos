@@ -50,9 +50,20 @@ func canvas(_ texts: [String], height: CGFloat = 300) -> DocumentCanvasSession {
     makeCanvas(texts.enumerated().map { para("p\($0.offset)", $0.element) }, width: 300, height: height)
 }
 
-func tableBlock(_ rows: [Cell]..., header: Bool = false) -> Block {
-    .table(TableBlock(id: BlockID("t"), columns: rows[0].map { _ in ColumnSpec(width: 120) },
-                      rows: rows.enumerated().map { Row(id: BlockID("r\($0.offset)"), isHeader: header && $0.offset == 0, cells: $0.element) }))
+func tableBlock(_ rows: [Cell]..., header: Bool = false, id: String = "t", compact: Bool = false, bordered: Bool = true) -> Block {
+    .table(TableBlock(id: BlockID(id), columns: rows[0].map { _ in ColumnSpec(width: 120) },
+                      rows: rows.enumerated().map { Row(id: BlockID("r\($0.offset)"), isHeader: header && $0.offset == 0, cells: $0.element) },
+                      compact: compact, bordered: bordered))
+}
+
+func sampleTable(_ id: String = "t", twoRows: Bool = false) -> Block {
+    let first = [cell("a", "Alpha"), cell("b", "Beta")]
+    return twoRows ? tableBlock(first, [cell("c", "Gamma"), cell("d", "Delta")], id: id) : tableBlock(first, id: id)
+}
+
+@available(macOS 12, *)
+func canvasWithTable(_ table: Block = sampleTable(), height: CGFloat = 600) -> DocumentCanvasSession {
+    makeCanvas([para("top", "Top"), table, para("bot", "Bot")], height: height)
 }
 
 @available(macOS 12, *)
@@ -134,17 +145,27 @@ func runs(_ v: DocumentCanvasSession, _ id: String) -> [TextRun] {
 }
 
 @available(macOS 12, *)
-func cellRuns(_ v: DocumentCanvasSession, _ row: Int, _ col: Int) -> [TextRun] {
-    guard let t = v.boxes.first(where: { $0 is TableBlockBox }) as? TableBlockBox,
-          case .table(let model) = t.currentBlock() else { return [] }
-    if case .paragraph(let p) = model.rows[row].cells[col].blocks[0] { return p.runs }
-    return []
+func cellInfo(_ v: DocumentCanvasSession, _ row: Int, _ col: Int, table: Int? = nil) -> (blocks: Int, firstText: String, runs: [TextRun])? {
+    let box = table.map { v.boxes[$0] } ?? v.boxes.first { $0 is TableBlockBox }
+    guard let box = box as? TableBlockBox, case .table(let model) = box.currentBlock(),
+          model.rows.indices.contains(row), model.rows[row].cells.indices.contains(col) else { return nil }
+    let blocks = model.rows[row].cells[col].blocks
+    guard case .paragraph(let first)? = blocks.first else { return nil }
+    return (blocks.count, first.text, first.runs)
 }
 
 @available(macOS 12, *)
-func hasTable(_ v: DocumentCanvasSession) -> Bool {
-    v.currentBlocks().contains { if case .table = $0 { return true } else { return false } }
+func cellRuns(_ v: DocumentCanvasSession, _ row: Int, _ col: Int) -> [TextRun] {
+    cellInfo(v, row, col)?.runs ?? []
 }
+
+@available(macOS 12, *)
+func tables(_ v: DocumentCanvasSession) -> [TableBlock] {
+    v.currentBlocks().compactMap { if case .table(let t) = $0 { return t }; return nil }
+}
+
+@available(macOS 12, *)
+func hasTable(_ v: DocumentCanvasSession) -> Bool { !tables(v).isEmpty }
 
 @available(macOS 12, *)
 func pressReturn(_ canvas: DocumentCanvasSession, keyCode: UInt16 = 36, shift: Bool = false, in window: LoomPlatformWindow? = nil) {

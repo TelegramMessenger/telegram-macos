@@ -87,8 +87,6 @@ extension PullQuoteBox: CanvasBlock {
     var shouldShowAuthor: Bool { authorLength > 0 || textLength > 0 }
     var nodeSize: Int { textLength + 2 + (shouldShowAuthor ? authorLength + 2 : 0) }
     var textLayout: BlockLayout { layout }
-    var textStart: Int { nodeStart }
-    var textLength: Int { layout.length }
     var authorRegionStart: Int { nodeStart + textLength + 2 }
     var height: CGFloat {
         shouldShowAuthor
