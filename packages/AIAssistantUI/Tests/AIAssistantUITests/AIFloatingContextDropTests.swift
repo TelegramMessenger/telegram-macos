@@ -108,6 +108,7 @@ final class AIFloatingContextDropTests: XCTestCase {
         )
         XCTAssertEqual(attachment.chipTitle, "Working with: main.loom · L12")
         XCTAssertEqual(attachment.symbol, "doc.text")
+        XCTAssertEqual(AIAssistantAttachment(key: "", title: "", context: { nil }, commands: []).symbol, AssistantContextZone.window.defaultSymbol)
 
         let center = AIFloatingContextDropController.dockedBubbleCenter(
             for: NSRect(x: 100, y: 100, width: 1200, height: 760),
