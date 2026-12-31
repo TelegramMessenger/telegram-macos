@@ -1,4 +1,4 @@
-use crate::{QrCode, QrPoint, codes_in, swift_min_f64};
+use crate::{QrCode, QrPoint, Scan, codes_in, swift_min_f64};
 
 const MAXIMUM_PIXELS: usize = 16 << 20;
 const MINIMUM_SIDE: usize = 21;
@@ -545,14 +545,18 @@ impl QrPixels {
             return None;
         }
         let levels = QrPicture::pyramid(self.level);
-        let codes = codes_in(&levels, self.width, self.height);
-        if codes.is_empty()
-            && let Some(coverage) = self.coverage
-        {
+        let mut scan = Scan::new();
+        codes_in(&levels, self.width, self.height, &mut scan);
+        if let Some(coverage) = self.coverage {
             let mut level = levels.into_iter().next()?;
+            if scan.codes.is_empty() {
+                scan = Scan::new();
+            } else if scan.full() || level.gray.iter().zip(&coverage).all(|(&gray, &alpha)| gray <= 255 - alpha) {
+                return Some(scan.codes);
+            }
             level.gray = coverage;
-            return Some(codes_in(&QrPicture::pyramid(level), self.width, self.height));
+            codes_in(&QrPicture::pyramid(level), self.width, self.height, &mut scan);
         }
-        Some(codes)
+        Some(scan.codes)
     }
 }

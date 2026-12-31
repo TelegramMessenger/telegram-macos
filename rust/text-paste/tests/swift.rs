@@ -49,6 +49,31 @@ fn one_link_across_the_document_run_limit() {
 }
 
 #[test]
+fn emphasis_inside_one_link_stays_on_its_own_words() {
+    let url = "https://github.com/tbluemel/rtf.js";
+    let linked = Run { underline: true, link: Some(url), ..Run::default() };
+    let pasted = paste(&[
+        Run { text: "this ", ..linked },
+        Run { text: "pro", bold: true, italic: true, ..linked },
+        Run { text: "ject", ..linked },
+        Run { text: ".", ..Run::default() },
+    ]);
+    assert_eq!(pasted.text, "this project.");
+    assert_eq!(pasted.styles, [(5..8, Style::Bold), (5..8, Style::Italic), (0..12, Style::Url(url))]);
+}
+
+#[test]
+fn emphasis_survives_when_the_label_already_shows_the_address() {
+    let url = "https://telegram.org/";
+    let pasted = paste(&[
+        Run { text: "tele", link: Some(url), ..Run::default() },
+        Run { text: "gram.org", bold: true, link: Some(url), ..Run::default() },
+    ]);
+    assert_eq!(pasted.text, "telegram.org");
+    assert_eq!(pasted.styles, [(4..12, Style::Bold)]);
+}
+
+#[test]
 fn long_label_and_full_length_encoded_target() {
     let label = "a".repeat(8182);
     let url = format!("https://{}%61", &label[1..]);
@@ -71,7 +96,7 @@ fn a_space_in_the_label_keeps_the_encoded_link() {
         Run { text: " Report.pdf", bold: true, link: Some(url), ..Run::default() },
     ]);
     assert_eq!(pasted.text, "📎 https://example.org/Annual Report.pdf");
-    assert_eq!(pasted.styles, [(3..40, Style::Url(url))]);
+    assert_eq!(pasted.styles, [(29..40, Style::Bold), (3..40, Style::Url(url))]);
     assert!(paste(&[Run { text: url, link: Some(url), ..Run::default() }]).styles.is_empty());
 }
 
@@ -84,7 +109,7 @@ fn a_hash_in_a_file_name_keeps_the_encoded_link() {
         Run { text: "#1.pdf", link: Some(url), bold: true, ..Run::default() },
     ]);
     assert_eq!(pasted.text, "📎 https://example.org/Plan#1.pdf");
-    assert_eq!(pasted.styles, [(3..33, Style::Url(url))]);
+    assert_eq!(pasted.styles, [(27..33, Style::Bold), (3..33, Style::Url(url))]);
     assert!(paste(&[Run { text: url, link: Some(url), ..Run::default() }]).styles.is_empty());
     let fragment = Run { text: "example.org/Plan#1", link: Some("https://example.org/Pl%61n#1"), ..Run::default() };
     assert!(paste(&[fragment]).styles.is_empty());

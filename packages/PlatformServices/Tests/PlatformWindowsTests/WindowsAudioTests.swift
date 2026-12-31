@@ -22,37 +22,31 @@ final class WindowsAudioTests: XCTestCase {
         private var writeCallback: (([UInt8]) -> Void)?
 
         var onWrite: (([UInt8]) -> Void)? {
-            get { withLock { writeCallback } }
-            set { withLock { writeCallback = newValue } }
+            get { condition.withLock { writeCallback } }
+            set { condition.withLock { writeCallback = newValue } }
         }
 
         init(bufferFrames: Int = 441) {
             self.bufferFrames = bufferFrames
         }
 
-        private func withLock<T>(_ body: () -> T) -> T {
-            condition.lock()
-            defer { condition.unlock() }
-            return body()
-        }
-
-        func setStartSucceeds(_ value: Bool) { withLock { startSucceeds = value } }
-        func setWriteSucceeds(_ value: Bool) { withLock { writeSucceeds = value } }
-        func setWriteBlocks(_ value: Bool) { withLock { writeBlocks = value } }
+        func setStartSucceeds(_ value: Bool) { condition.withLock { startSucceeds = value } }
+        func setWriteSucceeds(_ value: Bool) { condition.withLock { writeSucceeds = value } }
+        func setWriteBlocks(_ value: Bool) { condition.withLock { writeBlocks = value } }
 
         func allowWrites(_ count: Int) {
-            withLock {
+            condition.withLock {
                 allowedWrites += count
                 condition.broadcast()
             }
         }
 
-        var chunks: [[UInt8]] { withLock { writtenChunks } }
-        var closes: Int { withLock { closeCount } }
-        var interrupts: Int { withLock { interruptCount } }
+        var chunks: [[UInt8]] { condition.withLock { writtenChunks } }
+        var closes: Int { condition.withLock { closeCount } }
+        var interrupts: Int { condition.withLock { interruptCount } }
 
         func prepareToStart() -> Bool {
-            withLock {
+            condition.withLock {
                 interrupted = false
                 allowedWrites = 0
                 return startSucceeds
@@ -60,7 +54,7 @@ final class WindowsAudioTests: XCTestCase {
         }
 
         func write(_ bytes: [UInt8], count: Int) -> Bool {
-            let (ok, callback) = withLock { () -> (Bool, (([UInt8]) -> Void)?) in
+            let (ok, callback) = condition.withLock { () -> (Bool, (([UInt8]) -> Void)?) in
                 if closeCount > 0 { lateWrites += 1 }
                 if writeBlocks {
                     while !interrupted && allowedWrites == 0 {
@@ -81,7 +75,7 @@ final class WindowsAudioTests: XCTestCase {
         }
 
         func interrupt() {
-            withLock {
+            condition.withLock {
                 interruptCount += 1
                 interrupted = true
                 condition.broadcast()
@@ -90,7 +84,7 @@ final class WindowsAudioTests: XCTestCase {
 
         func close() {
             Thread.sleep(forTimeInterval: closeTakes)
-            withLock {
+            condition.withLock {
                 closeCount += 1
                 interrupted = true
                 condition.broadcast()
@@ -174,7 +168,6 @@ final class WindowsAudioTests: XCTestCase {
             self.amplitude = amplitude
         }
 
-        var framesConsumed: Int { lock.withLock { frameIndex } }
         var calls: Int { lock.withLock { renderedCalls } }
 
         func render(into bytes: inout [UInt8], count: Int) -> Int {

@@ -74,8 +74,7 @@ final class PreviewSenderSendTests: XCTestCase {
     }
 
     func testTheAnswersAreTheOnesOfTheDocument() throws {
-        let window = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Sources/PreviewSenderUI/Loom/media.preview_sender.loom").standardizedFileURL
-        let text = try String(contentsOf: window, encoding: .utf8)
+        let text = try PreviewSenderPolicyTests.source("media.preview_sender.loom")
         let answers: [(PreviewSenderSendCheck.Refusal, [Value])] = [
             (.preparing, ["sourceInvalid", ""]), (.archive(0, .failed), ["archiveFailed", ""]), (.archive(0, .tooLarge), ["archiveTooLarge", ""]), (.captionInSlowMode, ["slowModeMultiple", ""]), (.banned("no", items: [1], boosts: nil), ["permissionError", "no"]), (.banned("no", items: [1], boosts: 7), ["boostNeeded", "7"])
         ]

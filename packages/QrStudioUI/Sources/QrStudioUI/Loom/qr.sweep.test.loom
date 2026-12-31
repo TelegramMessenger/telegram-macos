@@ -1,7 +1,13 @@
-test "the mask is installed only after the code has a sweep" {
-    expect(!element("wipe").exists)
-    set(side: 120, plan: ["duration": 0.49, "offset": -185, "motion": [194, 0], "cut": ["M0 0H120V120Z", "M0 0H120V0Z"]])
-    expect(element("wipe").exists)
-    set(part: "old")
-    expect(element("wipe").exists)
+test "a code change travels bottom to top and module birth inverts its curve" {
+    expect(sweepFront(200, 0) == 209)
+    expect(sweepFront(200, 0.49) == -65 && sweepFront(200, 5) == -65)
+    expect(abs(sweepFront(200, birth(200, 0))) < 0.01)
+    expect(abs(sweepFront(200, birth(200, 100)) - 100) < 0.01)
+    expect(abs(sweepFront(200, birth(200, 200)) - 200) < 0.01)
+    expect(sweepFront(200, 0.1) > sweepFront(200, 0.24) && sweepFront(200, 0.24) > sweepFront(200, 0.4))
+    expect(edgeY(35, 100, 0.2) > 100 && edgeY(35, 100, 0.2) < 109)
+    expect(abs(hashUnit(0, 1) * 65535 - 54134) < 0.01)
+    expect(count(sweepPlan(200, 33).stripe) == 31 && count(sweepPlan(200, 33).births) == 33)
+    expect(first(sweepPlan(200, 33).motion) == 274 && last(sweepPlan(200, 33).motion) == 0)
+    expect(sweepPlan(200, 33).offset == -265 && sweepPlan(200, 33).duration == 0.49)
 }

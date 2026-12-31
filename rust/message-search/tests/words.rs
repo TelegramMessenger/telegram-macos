@@ -72,3 +72,14 @@ fn repeated_query_counts_whole_words_in_each_message() {
     assert!(page.hits[0].score > page.hits[1].score);
     assert_eq!(page.hits[1].score, page.hits[2].score);
 }
+
+#[test]
+fn ranked_search_finds_a_turkish_dotted_capital_i_with_a_plain_i() {
+    for (query, word) in [("istanbul", "İstanbul"), ("istanbul", "İSTANBUL"), ("İstanbul", "istanbul"), ("izmir", "I\u{307}zmir")] {
+        let text = format!("{}{word}{}", "🙂".repeat(50), ".".repeat(100));
+        let messages = [Message { text: 0..text.len(), ..Message::default() }];
+        let page = Batch::new(&text, &messages).unwrap().search(&Search { query, ..Search::default() });
+        assert_eq!(page.hits.len(), 1, "{query} in {word}");
+        assert!(page.hits[0].snippet.starts_with(&format!("…{}{word}", "🙂".repeat(40))), "{}", page.hits[0].snippet);
+    }
+}

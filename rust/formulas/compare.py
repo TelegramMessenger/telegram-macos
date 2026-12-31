@@ -423,6 +423,10 @@ def build_swift(out, revision):
             text = replaced(text, 'case "\\u{0410}"..."\\u{044F}":',
                             'case _ where ["Α"..."Ρ", "Σ"..."Ω", "α"..."ω"].contains { $0.contains(ch.unicodeScalars.first!) } && ch.unicodeScalars.count == 1:\n'
                             '                return MTMathAtom(type: .variable, value: chStr)\n            case "\\u{0410}"..."\\u{044F}":')
+        if path.endswith("/MTMathListBuilder.swift"):
+            text = replaced(text, 'case "displaylines", "gather", "gather*", "equation", "equation*":',
+                            'case "displaylines", "gather", "gather*", "gathered", "equation", "equation*":\n'
+                            '            if env == "gathered" { table.cellStyle = .display }')
         if path.endswith("/MTTypesetter.swift"):
             text = replaced(text, "if case .vector = accent.kind, metrics.advance == 0,",
                             "if needsAdvance, metrics.advance == 0,")

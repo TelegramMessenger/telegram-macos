@@ -30,27 +30,15 @@ private let qrStudioExportRenderTimeout: TimeInterval = 10.0
 private let qrStudioExportDecodeQueue = Queue(name: "org.telegram.QrStudioExportDecode", qos: .userInitiated)
 private let qrStudioPreviewDecodeQueue = Queue(name: "org.telegram.QrStudioPreviewDecode", qos: .userInteractive)
 
-func qrStudioDecodeExportPlane(pixelSide: Int, firstFrameOnly: Bool = false) -> QrStudioExportSticker? {
-    assert(!Thread.isMainThread)
+private func qrStudioDecodeExportPlane(pixelSide: Int) -> LoomPixelImage? {
     guard pixelSide > 0, let data = LoomAssets.data("PlaneLogoPlain") else { return nil }
     let animation = LottieAnimation(compressed: data, key: LottieAnimationEntryKey(key: .bundle("qr_studio_plane"), size: CGSize(width: CGFloat(pixelSide), height: CGFloat(pixelSide)), backingScale: 1), type: .lottie, cachePurpose: .none)
     guard let renderer = animation.initialize() else { return nil }
-    let frameCount = Int(renderer.endFrame - renderer.startFrame)
-    guard frameCount > 0 else { return nil }
-    let frameRate = max(1, renderer.mainFps)
-    let step = QrStudioExportMotion.frameStep(frameDuration: 1.0 / Double(frameRate))
-    var frames: [LoomPixelImage] = []
-    for index in stride(from: 0, to: firstFrameOnly ? 1 : frameCount, by: step) {
-        guard let image = renderer.renderWaiting(at: renderer.startFrame + Int32(index), timeout: qrStudioExportRenderTimeout)?.image, let tinted = qrStudioTinted(image, color: .white) else {
-            return nil
-        }
-        frames.append(tinted)
-    }
-    return frames.isEmpty ? nil : QrStudioExportSticker(frames: frames, period: Double(frameCount) / Double(frameRate))
+    return renderer.renderWaiting(at: renderer.startFrame, timeout: qrStudioExportRenderTimeout)?.image.flatMap { qrStudioTinted($0, color: .white) }
 }
 
 func qrStudioDecodeExportPlaneSignal(pixelSide: Int) -> Signal<LoomPixelImage?, NoError> {
-    deferred { .single(qrStudioDecodeExportPlane(pixelSide: pixelSide, firstFrameOnly: true)?.frames.first) } |> runOn(qrStudioExportDecodeQueue)
+    deferred { .single(qrStudioDecodeExportPlane(pixelSide: pixelSide)) } |> runOn(qrStudioExportDecodeQueue)
 }
 
 private func qrStudioExportFrame(_ image: LoomPixelImage, side: Int, tint: PlatformColor?) -> LoomPixelImage? {

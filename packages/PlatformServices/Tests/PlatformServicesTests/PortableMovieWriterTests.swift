@@ -1,4 +1,5 @@
 import Foundation
+import PlatformTestSupport
 import XCTest
 @testable import PlatformServices
 
@@ -77,13 +78,10 @@ final class PortableMovieWriterTests: XCTestCase {
 
     private static let configuration = Data([1, 0x64, 0, 0x1f, 0xff, 0xe1, 0, 4, 0x67, 0x64, 0, 1, 0xac, 0xb2, 1, 0, 4, 0x68, 0xeb, 0xec, 0xb2])
     private static let standardFormat = PlatformMovieFormat(width: 64, height: 48, look: .init())
-    private var url = URL(fileURLWithPath: "")
+    private lazy var url = temporaryFolder("movie-").appendingPathComponent("movie.mp4")
     private var encoder: Encoder?
     private var asked: PlatformAACEncoderConfiguration?
     private var prepare: (Encoder) -> Void = { _ in }
-
-    override func setUp() { url = FileManager.default.temporaryDirectory.appendingPathComponent("movie-\(UUID().uuidString).mp4") }
-    override func tearDown() { try? FileManager.default.removeItem(at: url) }
 
     private func writer(_ format: PlatformMovieFormat = PortableMovieWriterTests.standardFormat, destination: URL? = nil, growth: ((Int64, Int64) -> Void)? = nil) -> PortableMovieWriter? {
         PortableMovieWriter(url, format, PlatformMovieEncoders(

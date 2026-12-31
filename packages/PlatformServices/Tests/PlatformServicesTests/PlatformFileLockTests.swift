@@ -1,11 +1,10 @@
 import Foundation
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class PlatformFileLockTests: XCTestCase {
-    private let file = FileManager.default.temporaryDirectory.appendingPathComponent("lock-" + UUID().uuidString)
-
-    override func tearDown() { try? FileManager.default.removeItem(at: file) }
+    private lazy var file = temporaryFolder().appendingPathComponent("lock")
 
     func testOnlyOneHoldsTheLockUntilItLetsGo() throws {
         var first = try PlatformFileLock.hold(file.path)

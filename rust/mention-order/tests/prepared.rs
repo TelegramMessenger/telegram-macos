@@ -21,3 +21,18 @@ fn exact_and_bounded() {
     let mut excess = input.clone(); excess.push(0); assert!(!map_prepared(&excess, &mut output));
     let mut non_ascii = sample(); *non_ascii.last_mut().unwrap() = 0xff; assert!(!map_prepared(&non_ascii, &mut output));
 }
+
+#[test]
+fn numbered_names_use_localized_sorting() {
+    let mut input: Vec<_> = [2_i64, 0, 0, 0].into_iter().flat_map(i64::to_le_bytes).collect();
+    for (id, name) in [(1_i64, "support 10"), (2, "support 2")] {
+        input.extend(id.to_le_bytes());
+        input.extend((name.len() as i64).to_le_bytes());
+        input.extend(name.as_bytes());
+    }
+    let mut output = [u8::MAX; 16];
+    let mapped = map_prepared(&input, &mut output);
+    let indices: Vec<_> = output.as_chunks::<8>().0.iter().copied().map(i64::from_le_bytes).collect();
+    assert!(!mapped, "Rust supplied indices instead of using localized sorting: {indices:?}");
+    assert_eq!(output, [u8::MAX; 16]);
+}

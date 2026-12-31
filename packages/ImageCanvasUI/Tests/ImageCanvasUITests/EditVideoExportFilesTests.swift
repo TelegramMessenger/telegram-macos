@@ -8,15 +8,8 @@ import XCTest
 @testable import TelegramMedia
 
 final class EditVideoExportFilesTests: XCTestCase {
-    private func folder(_ name: String = UUID().uuidString) throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
-        return url
-    }
-
     func testAFinishedVideoIsDeliveredWhileItsUploadStillReadsIt() throws {
-        let folder = try folder(), rendered = folder.appendingPathComponent("rendered.mp4"), output = folder.appendingPathComponent("output.mp4")
+        let folder = temporaryFolder(), rendered = folder.appendingPathComponent("rendered.mp4"), output = folder.appendingPathComponent("output.mp4")
         let video = Data(repeating: 7, count: 3 * 1024 * 1024)
         try video.write(to: rendered)
         var upload = VideoRenderUploadState(minimumSize: 0), received = Data(), move: Result<Void, Error>?
@@ -30,7 +23,7 @@ final class EditVideoExportFilesTests: XCTestCase {
     }
 
     func testARemovedVideoGoesWhileItsUploadStillReadsIt() throws {
-        let output = try folder().appendingPathComponent("output.mp4")
+        let output = temporaryFolder().appendingPathComponent("output.mp4")
         try Data(repeating: 7, count: 1024 * 1024).write(to: output)
         var upload = VideoRenderUploadState(minimumSize: 0), removal: Result<Void, Error>?
         try upload.update(.progress(path: output.path, size: 1024 * 1024, headerSize: 1024), finalPath: output.path) { _ in
@@ -43,11 +36,12 @@ final class EditVideoExportFilesTests: XCTestCase {
     func testACancelledExportStopsWaitingForItsEncoder() throws {
         let previous = Platform.current, helpers = HeadlessIsolatedHelpers(), films = StandInFilms(), times = try [0, 1].map { try XCTUnwrap(PlatformVideoTime(seconds: $0, timescale: 600)) }
         defer { Platform.install(previous) }
-        films.film = PlatformMediaContents(duration: times[1], picture: .init(start: times[0], duration: times[1], size: CGSize(width: 64, height: 64), frameRate: 30))
+        let contents = PlatformMediaContents(duration: times[1], picture: .init(start: times[0], duration: times[1], size: CGSize(width: 64, height: 64), frameRate: 30))
+        films.film = { _ in contents }
         helpers.handle(IsolatedHelper.mediaDecode.name) { $1(.message(IsolatedInlineBulk.message(head: MediaDecodeReply(.busy).data, bulk: Data()))) }
         Platform.install(Platform.headless(isolatedHelpers: helpers, films: films))
         let spec = EditVideoRenderSpec(url: URL(fileURLWithPath: "/film.mp4"), trimStart: 0, trimEnd: 1, isMuted: true, tools: [.contrast: 20])
-        let export = EditVideoExport.exportProgressively(spec, to: try folder().appendingPathComponent("output.mp4")).start()
+        let export = EditVideoExport.exportProgressively(spec, to: temporaryFolder().appendingPathComponent("output.mp4")).start()
         let asked = { helpers.receivedPayloads(of: IsolatedHelper.mediaDecode.name).count }
         wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in asked() > 2 }, object: nil)], timeout: 10)
         export.dispose()
@@ -58,7 +52,7 @@ final class EditVideoExportFilesTests: XCTestCase {
     }
 
     func testAPhotoIsSavedInAFolderWithAnyName() throws {
-        let photo = try canvasBitmap(24, 12), directory = try folder("Имя \(UUID().uuidString) 文件 100% #1")
+        let photo = try canvasBitmap(24, 12), directory = temporaryFolder("Имя 文件 100% #1 ")
         let saved = try XCTUnwrap(editImageExportToTemp(photo, directory: directory)), address = try XCTUnwrap(URL(string: saved.absoluteString))
         XCTAssertEqual(try Data(contentsOf: address).prefix(2), Data([0xff, 0xd8]))
         let standard = try XCTUnwrap(editImageExportToTemp(photo))

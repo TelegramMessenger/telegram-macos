@@ -63,10 +63,8 @@ final class PlatformDownloadNameTests: FolderTestCase {
 
     func testRealCopiesKeepExistingFileAndNumberBeforeLastExtension() throws {
         let name = try XCTUnwrap(PlatformDownloadName("a.tar.gz", fallbackExtension: nil))
-        let source = folder.appendingPathComponent("source")
-        try Data([1]).write(to: source)
-        let original = folder.appendingPathComponent(name.fileName)
-        try Data([2]).write(to: original)
+        let source = try writeFile("source", [1])
+        let original = try writeFile(name.fileName, [2])
         for index in 1...2 {
             let path = try XCTUnwrap(name.copy(in: folder.path) { try FileManager.default.copyItem(atPath: source.path, toPath: $0) })
             XCTAssertEqual(path, folder.appendingPathComponent("a.tar (\(index)).gz").path)
