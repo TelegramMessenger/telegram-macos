@@ -521,7 +521,7 @@ final class ScrollMarksTests: XCTestCase {
 
     private func scroll(_ view: LoomView, ids: [String], history: Bool) throws {
         let page = try XCTUnwrap(view.rustPage), scroll = try XCTUnwrap(view.firstScroll()), motion = view.layerScrollMotion
-        if history { motion.place(scroll, 0) }
+        if history { view.scroll(scroll, toOffset: 0, animated: false) }
         func commit() {
             page.flushPendingSync()
             view.layer?.sublayers?.forEach { $0.layoutIfNeeded() }
@@ -566,17 +566,37 @@ final class ScrollMarksTests: XCTestCase {
         }
         sample()
         for y: CGFloat in [1, 1.5, 8.8, 48.8, -24.5, 0] {
-            if y > 0 { view.scroll(scroll, toOffset: y, animated: false) } else { motion.place(scroll, y) }
+            if y <= 0 {
+                scroll.elasticOffsets = true
+                scroll.settleScroll(at: y)
+                view.applyScroll(scroll)
+            } else {
+                view.scroll(scroll, toOffset: y, animated: false)
+            }
             XCTAssertEqual(scroll.scrollPosition, y, accuracy: 0.001)
             sample()
         }
         var now = CACurrentMediaTime()
-        motion.glide.now = { now }
-        XCTAssertTrue(motion.startPhysicsGlide(scroll, velocity: 2600))
-        defer { motion.stopGlide(touching: true) }
+        motion.now = { now }
+        defer { view.releaseHeldPositionForNavigation(scroll) }
+        for phase in [128, 1] + Array(repeating: 2, count: 9) + [4] as [Int64] {
+            let dy: Int32 = phase == 1 || phase == 2 ? -26 : 0
+            let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: dy, wheel2: 0, wheel3: 0))
+            event.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
+            event.timestamp = CGEventTimestamp(now * 1e9)
+            if phase == 4 {
+                scroll.settleScroll(at: 0)
+                view.applyScroll(scroll)
+            }
+            _ = motion.wheel(try XCTUnwrap(NSEvent(cgEvent: event)), at: CGPoint(x: 100, y: 100), scrolling: scroll)
+            motion.tick(0.01)
+            now += 0.01
+        }
+        XCTAssertTrue(view.isGliding(scroll))
         for _ in 1...30 {
             now += 1.0 / 120
-            XCTAssertTrue(motion.tickGlide())
+            motion.tick(0)
+            XCTAssertTrue(view.isGliding(scroll))
             sample()
         }
         XCTAssertGreaterThan(scroll.scrollPosition, 300)

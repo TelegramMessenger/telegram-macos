@@ -58,9 +58,10 @@ private struct HiddenButtons {
             let missing = taps.union(effects(node, [.onChange])).subtracting(offered)
             if !missing.isEmpty { found.insert("\(path): \(missing.sorted().joined(separator: ", "))") }
         } else if !["groupWithChildren", "buttonWithChildren", "menu", "tabGroup"].contains(role), node.kind != .text {
-            let named = LoomAccessibilityRole(named: role)
-            guard named != .image, named != .tabGroup, taps.allSatisfy(closes) else { return }
-            if isTapped || named != nil { group = effects(node, [.onAccessibilityAction, .onAccessibilityAdjust, .onChange, .onMenu]).union(taps) }
+            guard role != "image", taps.allSatisfy(closes) else { return }
+            let named = ["button", "checkBox", "checkbox", "radioButton", "radio", "switch", "staticText", "staticTextValue", "text",
+                         "sensitive", "link", "slider", "levelIndicator", "progressIndicator", "group", "row", "menuItem"].contains(role)
+            if isTapped || named { group = effects(node, [.onAccessibilityAction, .onAccessibilityAdjust, .onChange, .onMenu]).union(taps) }
         }
         for child in node.children { visit(child, inside: group, path: path) }
     }
