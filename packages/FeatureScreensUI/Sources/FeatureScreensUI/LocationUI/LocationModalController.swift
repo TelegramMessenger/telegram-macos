@@ -1,10 +1,9 @@
 import AppAnalytics; import ChatModeTypes
 import FeatureNavigation
 import InputDataUI
-import LoomCore
+import LoomApp
 import Foundation; import FoundationUtils
 import LoomTelegramAPI
-import LoomUI
 import PlatformServices
 import SwiftSignalKit
 import TelegramContext
@@ -71,11 +70,11 @@ final class LocationPickerHost: LoomBoundLibrary, LoomPageBackend, AnalyticsOrig
         default: break
         }
         screen.meta["analytics"] = .string((destination == .chat ? AnalyticsScreen.chatAttachLocation : .appLocationPicker).rawValue)
-        screen.media = { [weak self] element, changed in
-            guard let self, element.style.image.hasPrefix(LocationMapControl.prefix), let map = Platform.current.makeMapView(accessibilityLabel: element.style.accessibilityLabel) else { return nil }
+        screen.views = { [weak self] name, label, changed in
+            guard let self, name.hasPrefix(LocationMapControl.prefix), let map = Platform.current.makeMapView(accessibilityLabel: label) else { return nil }
             let control = LocationMapControl(map, focus: pendingFocus, changed: changed)
             (mapView, pendingFocus) = (control, nil)
-            return control
+            return control.view
         }
     }
 
@@ -114,56 +113,53 @@ final class LocationPickerHost: LoomBoundLibrary, LoomPageBackend, AnalyticsOrig
     }
 }
 
-final class LocationMapControl: LoomSlotView {
+final class LocationMapControl {
     typealias Focus = (coordinate: PlatformCoordinate?, span: Double, animated: Bool)
     static let prefix = "locationPicker:"
     private let map: PlatformMapView, changed: (Value) -> Void, requestDisposable = MetaDisposable()
     private weak var handlerWindow: HandlerWindow?
-    private var mode: String?, pinY: CGFloat = 0, dragStartsOnMap = false, pendingFocus: Focus?, layout: PlatformObservation?
+    private var mode: String?, pinY: CGFloat = 0, dragStartsOnMap = false, pendingFocus: Focus?, layout, windowWatch: PlatformObservation?
 
-    init?(_ map: PlatformMapView, focus: Focus? = nil, changed: @escaping (Value) -> Void) {
-        guard let host = map.host as? LoomHost else { return nil }
+    init(_ map: PlatformMapView, focus: Focus? = nil, changed: @escaping (Value) -> Void) {
         (self.map, self.changed, pendingFocus) = (map, changed, focus)
-        super.init(host)
+        windowWatch = map.host.observeHostWindow { [weak self] in self?.installHandlers($0 as? HandlerWindow) }
         map.onEvent = { [weak self] in self?.handle($0) }
         layout = map.host.observeLayout { [weak self] in self?.mapFrameChanged() }
         requestDisposable.set((requestUserLocation() |> deliverOnMainQueue).start(next: { [weak self] result in
             if case .success = result { self?.map.showsUserLocation = true } else { self?.reportDenied(request: true) }
         }))
     }
-    deinit { layout?.cancel(); requestDisposable.dispose(); handlerWindow?.removeAllHandlers(for: self) }
+    deinit { layout?.cancel(); windowWatch?.cancel(); requestDisposable.dispose(); handlerWindow?.removeAllHandlers(for: self) }
+    var view: LoomScreenView? { LoomScreenView(map.host) { self.update($0) } }
 
     private func mapFrameChanged() {
         installHandlers(map.host.hostWindow as? HandlerWindow)
         if let pendingFocus { focus(pendingFocus) }
     }
 
-    override func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
-        let parts = slot.image.dropFirst(Self.prefix.count).split(separator: ":").map(String.init)
+    private func update(_ slot: LoomScreenSlot) {
+        let parts = slot.name.dropFirst(Self.prefix.count).split(separator: ":").map(String.init)
         guard parts.count == 6, let pinY = Double(parts[4]), let style = PlatformMapStyle(rawValue: parts[2]) else { return }
         (map.style, mode, self.pinY) = (style, parts[0], pinY)
-        map.setAppearance(isDark: theme.isDark)
+        map.setAppearance(isDark: slot.isDark)
         installHandlers(map.host.hostWindow as? HandlerWindow)
-        (map.host.parentHost as? LoomView)?.onWindowChange = { [weak self] change in
-            if case let .attachment(window) = change { self?.installHandlers(window as? HandlerWindow) }
-        }
     }
     private func installHandlers(_ window: HandlerWindow?) {
         if handlerWindow === window { return }
         handlerWindow?.removeAllHandlers(for: self); handlerWindow = window
         guard let window else { return }
-        window.set(.mouseDragged, with: self, priority: .modal) { [weak self] _ -> KeyHandlerResult in
+        window.set(.mouseDragged, with: self, priority: .modal) { [weak self] _ in
             guard let self, self.dragStartsOnMap else { return .rejected }
             self.dragStartsOnMap = false; self.report("drag"); return .rejected
         }
-        let collapse: (PlatformInputEvent) -> KeyHandlerResult = { [weak self] event in
-            guard let self else { return .rejected }
-            if event.kind == .mouseDown { self.dragStartsOnMap = self.contains(event) }
-            if self.mode == "expanded", self.contains(event) { self.report("collapse", pin: true) }
-            return .rejected
+        for kind in [PlatformEventKind.mouseDown, .scroll] {
+            window.set(kind, with: self, priority: .modal) { [weak self] event in
+                guard let self else { return .rejected }
+                if event.kind == .mouseDown { self.dragStartsOnMap = self.contains(event) }
+                if self.mode == "expanded", self.contains(event) { self.report("collapse", pin: true) }
+                return .rejected
+            }
         }
-        window.set(.mouseDown, with: self, priority: .modal, collapse)
-        window.set(.scroll, with: self, priority: .modal, collapse)
     }
     private func contains(_ event: PlatformInputEvent) -> Bool { map.host.hostWindow?.host(at: event.locationInWindow)?.isWithin(map.host) == true }
     private func report(_ event: String, _ fields: [String: Value] = [:], pin: Bool = false) {

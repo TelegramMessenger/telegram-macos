@@ -38,9 +38,8 @@ final class LocationLoomScreensTests: XCTestCase {
     }
 
     func testPickerHelpersAndPlacemark() throws {
-        let coord = try XCTUnwrap(PlatformCoordinate(latitude: 37.7955, longitude: -122.3937)), rec = coord.loomValue
-        XCTAssertEqual(rec, .record(["latitude": .double(37.7955), "longitude": .double(-122.3937)]))
-        XCTAssertEqual(locationPoint(rec), coord)
+        let coord = try XCTUnwrap(PlatformCoordinate(latitude: 37.7955, longitude: -122.3937))
+        XCTAssertEqual(locationPoint(.record(["latitude": .double(37.7955), "longitude": .double(-122.3937)])), coord)
         XCTAssertEqual(locationPoint(["latitude": 37.7955, "longitude": -122.3937, "title": "Pier", "address": .null]), coord)
         for invalid: Value in [.record(["latitude": .double(0), "longitude": .double(181)]), .record(["latitude": .double(91), "longitude": .double(0)]), .null] {
             XCTAssertNil(locationPoint(invalid))

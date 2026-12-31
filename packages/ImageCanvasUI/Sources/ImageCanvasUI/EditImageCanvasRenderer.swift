@@ -154,16 +154,12 @@ final class EditImageCanvasTextLayoutCache {
     }
 
     func boxSize(for text: EditImageCanvasEntity.Text, referenceSize: CGSize) -> CGSize {
-        for layout in layouts.values where layout.text == text && layout.referenceSize == referenceSize {
-            return layout.boxSize
-        }
-        return EditImageCanvasTextLayout(text: text, referenceSize: referenceSize).boxSize
+        let known = layouts.values.first { $0.text == text && $0.referenceSize == referenceSize }
+        return (known ?? EditImageCanvasTextLayout(text: text, referenceSize: referenceSize)).boxSize
     }
 
     func prune(_ ids: Set<Int64>) {
-        for key in layouts.keys where !ids.contains(key) {
-            layouts.removeValue(forKey: key)
-        }
+        layouts = layouts.filter { ids.contains($0.key) }
     }
 }
 

@@ -1026,7 +1026,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             complete(call, engine.peers.setForumChannelPinnedTopics(id: id, threadIds: ids))
         case .setDirectMessages(_, let enabled, let stars):
             let save = engine.peers.updateChannelPaidMessagesStars(peerId: id, stars: stars == 0 ? nil : StarsAmount(value: Int64(stars), nanos: 0), broadcastMessagesAllowed: enabled)
-            let request = save |> mapToSignal { _ -> Signal<EnginePeer?, NoError> in .complete() } |> then(engine.refreshedChannel(id)) |> mapToSignal { [engine] peer -> Signal<Bool, NoError> in
+            let request = save |> map { _ -> EnginePeer? in } |> `catch` { _ in .complete() } |> then(engine.refreshedChannel(id)) |> mapToSignal { [engine] peer -> Signal<Bool, NoError> in
                 guard case let .channel(channel)? = peer, case let .broadcast(info) = channel.info, info.flags.contains(.hasMonoforum) == enabled else { return .single(false) }
                 return enabled ? TelegramEngine.confirmedDirectPrice(channel.linkedMonoforumId, stars: stars, fetch: engine.refreshedChannel) : .single(true)
             }
@@ -1326,11 +1326,11 @@ public extension TelegramEngine {
         data.get(EngineDataMap(ids.map(EngineData.Item.Peer.Peer.init(id:))),
                  EngineDataMap(ids.map(EngineData.Item.Peer.ParticipantCount.init(id:))))
     }
-    func confirmed<T>(_ request: Signal<T, NoError>, in peerId: EnginePeer.Id, _ holds: @escaping (EngineRawPeer?, EngineCachedPeerData?) -> Bool) -> Signal<Bool, NoError> {
+    func confirmed<E>(_ request: Signal<Never, E>, in peerId: EnginePeer.Id, _ holds: @escaping (EngineRawPeer?, EngineCachedPeerData?) -> Bool) -> Signal<Bool, NoError> {
         let read = peers.fetchAndUpdateCachedPeerData(peerId: peerId) |> mapToSignal { [data] _ in
             data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId), TelegramEngine.EngineData.Item.Peer.CachedData(id: peerId))
         } |> map { peer, cached in holds(peer?._asPeer(), cached) } |> take(1)
-        return request |> mapToSignal { _ -> Signal<Bool, NoError> in .complete() } |> then(read)
+        return request |> map { _ in true } |> `catch` { _ in .complete() } |> then(read)
     }
     func setSignatures(_ enabled: Bool, profiles: Bool, in peerId: EnginePeer.Id) -> Signal<Bool, NoError> {
         confirmed(peers.toggleShouldChannelMessagesSignatures(peerId: peerId, signaturesEnabled: enabled, profilesEnabled: profiles) |> timeout(5, queue: .concurrentDefaultQueue(), alternate: .complete()), in: peerId) { peer, _ in

@@ -329,7 +329,7 @@ public enum OfflineAccountSeed {
 
     static func sampleStory(peerId: EnginePeer.Id, id: Int32, media: EngineRawMedia, text: String, timestamp: Int32, expiration: Int32) -> Stories.StoredItem {
         return .item(Stories.Item(id: id, timestamp: timestamp, expirationTimestamp: expiration, media: media, alternativeMediaList: [], mediaAreas: [], text: text, entities: [], views: nil, privacy: nil, isPinned: false, isExpired: false,
-                                  isPublic: false, isCloseFriends: false, isContacts: false, isSelectedContacts: false, isForwardingDisabled: false, isEdited: false, isMy: false, myReaction: nil, forwardInfo: nil, music: nil, authorId: peerId, folderIds: nil))
+                                  isPublic: false, isCloseFriends: false, isContacts: false, isSelectedContacts: false, isForwardingDisabled: false, isEdited: false, isMy: false, myReaction: nil, paid: nil, myPaidReactionCount: 0, myPaidReactionPrivacy: nil, forwardInfo: nil, music: nil, authorId: peerId, folderIds: nil))
     }
 
     static func representation(_ item: Item, size: PixelDimensions = PixelDimensions(width: 640, height: 360), bytes: Int? = nil, video: Bool = false) -> TelegramMediaImageRepresentation {

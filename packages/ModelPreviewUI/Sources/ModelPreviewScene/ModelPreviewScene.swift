@@ -12,14 +12,11 @@ public final class ModelPreviewAssets: LoomModelAssetSource {
 
     public init() {}
 
-    deinit { shown.map { ModelLibrary.unregister(name: $0.name) } }
-
     public func modelPayloadData(named name: String) -> Data? { shown.flatMap { $0.name == name ? $0.payload : nil } }
 
     public func show(_ next: ModelPreviewScene?, isWireframe: Bool, orbit: PlatformModelCameraState?, pixelsHigh: CGFloat) -> Value {
         let level = isWireframe ? next.flatMap { scene in orbit.map { scene.wireLevel($0, pixelsHigh: pixelsHigh) } } : nil
         if shown == nil || next !== scene || level != shown?.wireLevel {
-            shown.map { ModelLibrary.unregister(name: $0.name) }
             (scene, shown) = (next, next.map { (UUID().uuidString, level, $0.payload(wireLevel: level)) })
         }
         guard let next, let shown else { return .null }

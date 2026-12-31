@@ -25,7 +25,7 @@ extension ChatHistoryMediaModeTests {
         replyModel.measureSize(260, sizeToFit: false)
         let replacement = ReplyModel(message: parent, replyMessageId: repMsg.id, context: context, replyMessage: repMsg, presentation: presentation)
         replacement.measureSize(260)
-        let storyItem = Stories.StoredItem.item(.init(id: 42, timestamp: 100, expirationTimestamp: 2_000_000_000, media: makePhoto(id: 777), alternativeMediaList: [], mediaAreas: [], text: "Story", entities: [], views: nil, privacy: nil, isPinned: false, isExpired: false, isPublic: true, isCloseFriends: false, isContacts: false, isSelectedContacts: false, isForwardingDisabled: false, isEdited: false, isMy: false, myReaction: nil, forwardInfo: nil, music: nil, authorId: alice.id, folderIds: nil))
+        let storyItem = Stories.StoredItem.item(.init(id: 42, timestamp: 100, expirationTimestamp: 2_000_000_000, media: makePhoto(id: 777), alternativeMediaList: [], mediaAreas: [], text: "Story", entities: [], views: nil, privacy: nil, isPinned: false, isExpired: false, isPublic: true, isCloseFriends: false, isContacts: false, isSelectedContacts: false, isForwardingDisabled: false, isEdited: false, isMy: false, myReaction: nil, paid: nil, myPaidReactionCount: 0, myPaidReactionPrivacy: nil, forwardInfo: nil, music: nil, authorId: alice.id, folderIds: nil))
         let storyModel = StoryReplyModel(message: makeMsg(4, "Nice story"), storyId: EngineStoryId(peerId: alice.id, id: 42), story: storyItem, context: context, presentation: presentation)
         storyModel.measureSize(260, sizeToFit: false)
 

@@ -34,7 +34,7 @@ extension StarsContext.State.Transaction {
             paidMessageCount: nil,
             premiumGiftMonths: nil,
             adsProceedsFromDate: nil,
-            adsProceedsToDate: nil
+            adsProceedsToDate: nil, storyId: nil
         )
     }
 }

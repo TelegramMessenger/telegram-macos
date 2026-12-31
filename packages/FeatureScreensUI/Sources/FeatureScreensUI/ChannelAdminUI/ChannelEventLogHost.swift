@@ -73,7 +73,7 @@ final class ChannelEventLogHost: LoomAppDataHost, LoomBoundLibrary {
         case .recentActionsFocusMessage(let id): focusMessage(id, call)
         case .recentActionsPlayAudio: audio.take()?.show()
         case .recentActionsRestoreAudio:
-            guard let audio = APController.current(context), let navigation = call.ownerScreen?.navigationController, navigation.hasHeader(.audio) else { return }
+            guard let audio = APController.current(context), let navigation = call.ownerScreen?.navigationController, navigation.hasBar(.audio) else { return }
             InlineAudioPlayer(controller: audio, context: context).show(in: navigation)
         default: break
         }
