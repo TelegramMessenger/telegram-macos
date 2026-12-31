@@ -440,6 +440,17 @@ fn normalized(url: &str) -> Cow<'_, str> {
     }
 }
 
+fn named_link_target(href: &str) -> Cow<'_, str> {
+    let host = href.split(['/', '?', '#']).next().unwrap_or_default();
+    if host.contains('.')
+        && host.split('.').all(|label| !label.is_empty() && label.chars().all(|ch| ch.is_alphanumeric() || ch == '-'))
+    {
+        Cow::Owned(format!("https://{href}"))
+    } else {
+        Cow::Borrowed(href)
+    }
+}
+
 fn prefix(text: &str, c: char) -> bool {
     text.starts_with(c) && cluster_end(text, 0) == 1
 }
@@ -474,7 +485,7 @@ where
                 let target = match mark.kind {
                     Link(href) => {
                         *budget = budget.checked_sub(href.len())?;
-                        Cow::Borrowed(href)
+                        named_link_target(href)
                     }
                     Url => Cow::Owned(normalized(&whole(budget)?).into_owned()),
                     Email => Cow::Owned(format!("mailto:{}", whole(budget)?)),
