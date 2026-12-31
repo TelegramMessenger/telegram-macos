@@ -164,6 +164,27 @@ final class MediaPlaybackControlCenterTests: XCTestCase {
         XCTAssertNil(weakOwner); XCTAssertNil(center.item)
     }
 
+    func testAPauseQueuedForThePreviousOwnerDoesNotPauseItsReplacement() {
+        let first = owner(), second = owner()
+        var calls: [String] = []
+        let paused = expectation(description: "The current owner is paused")
+        first.pause = { calls.append("previous"); return true }
+        second.pause = { [weak self, weak second] in
+            calls.append("current")
+            if let second { self?.update(second, "Voice message", .paused) }
+            paused.fulfill()
+            return true
+        }
+        activate(first, title: "Song")
+        XCTAssertTrue(center.send(.pause))
+        activate(second, title: "Voice message")
+        XCTAssertTrue(center.send(.pause))
+        wait(for: [paused], timeout: 2)
+        XCTAssertEqual(calls, ["current"])
+        XCTAssertEqual(title, "Voice message")
+        XCTAssertEqual(center.item?.state, .paused)
+    }
+
     func testBufferingMutedClampingBackgroundDispatchAndSeekHelpers() {
         let video = owner(); activate(video)
         XCTAssertFalse(toggle(video))

@@ -33,19 +33,4 @@ public enum BoundedInflate {
         let input = range.lowerBound == 0 && range.upperBound == bytes.count ? bytes : Array(bytes[range])
         return telegram_inflate(options, input, input.count).bytes
     }
-
-    public static func crc32<Bytes: RandomAccessCollection>(_ bytes: Bytes, in range: Range<Int>) -> UInt32 where Bytes.Element == UInt8, Bytes.Index == Int {
-        precondition(range.lowerBound >= bytes.startIndex && range.upperBound <= bytes.endIndex)
-        return crc32Bytes(Array(bytes[range]))
-    }
-
-    public static func crc32(_ data: Data) -> UInt32 {
-        crc32Bytes(Array(data))
-    }
-
-    private static func crc32Bytes(_ bytes: [UInt8]) -> UInt32 {
-        var out: [UInt8] = [0, 0, 0, 0]
-        guard telegram_zip_crc32(0, bytes, bytes.count, &out, 4) == TELEGRAM_RUST_DONE else { return 0 }
-        return UInt32(out[0]) | UInt32(out[1]) << 8 | UInt32(out[2]) << 16 | UInt32(out[3]) << 24
-    }
 }

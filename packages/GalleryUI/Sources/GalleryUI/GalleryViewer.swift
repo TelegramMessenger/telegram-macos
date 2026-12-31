@@ -911,10 +911,7 @@ public class GalleryViewer {
             if let original = item.entry.file, lockdownFileRule(original, scope: .extended) == .never { return }
             let kind = item is MGalleryVideoItem ? "video" : (item is MGalleryGIFItem ? "gif" : "image")
             let (context, window) = (self.context, self.window)
-            let reveal: () -> Void = { [weak self] in
-                showInFinder(file, account: context.account)
-                self?.close(false)
-            }
+            let reveal = { showInFinder(file, account: context.account) }
             saveNotice(after: copyToDownloads(file, engine: context.engine, saveAnyway: true), success: { showSaveModal(for: window, context: context, kind: kind, onReveal: reveal) },
                        failure: { LoomAppUI.toast(L.unscoped.unknownError, for: window) })
         }

@@ -6,7 +6,7 @@ import TelegramTheme
 import TelegramContext
 import TelegramUtils
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import LoomTelegram
 import LoomUI
@@ -235,14 +235,14 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
     }
 
     private final class WorkerState {
-        let session: LoomRule
+        let session: Rules
         var payload: ChatListSearchPayload?
         var tokenSeq = 0
         var prevRows: [String: (record: LoomRecord, stamped: Value, token: Int)] = [:]
         var lastShowingPrevious = false
         var lastBuilt: [Value] = []
 
-        init(runtime: LoomRule) {
+        init(runtime: Rules) {
             session = runtime
             runtime.onEmit = { [weak self] in self?.receive($0, $1) }
         }
@@ -390,7 +390,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
     }
 
     private func connect(_ view: LoomView) {
-        let backgroundWorker = WorkerState(runtime: LoomRule(document: view.pageDocument, environment: view.pageEnvironment, trust: .app))
+        let backgroundWorker = WorkerState(runtime: Rules(document: view.pageDocument, environment: view.pageEnvironment, trust: .app))
         _ = worker.swap(backgroundWorker)
         view.onWindowChange = { [weak self] change in
             guard let self, let view = self.screen?.loomView else { return }

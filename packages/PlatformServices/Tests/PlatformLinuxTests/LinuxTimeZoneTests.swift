@@ -42,7 +42,7 @@ final class LinuxTimeZoneTests: XCTestCase {
     }
 
     private func zone(zoneFile: String? = nil, bus: LinuxTimeZoneBus? = nil, files: Files? = nil,
-                      schedule: PortalLocation.Schedule? = nil, deliver: @escaping (@escaping () -> Void) -> Void = { $0() }) -> LinuxTimeZone {
+                      schedule: LinuxTimeZone.Schedule? = nil, deliver: @escaping (@escaping () -> Void) -> Void = { $0() }) -> LinuxTimeZone {
         LinuxTimeZone(zoneFile: zoneFile ?? localtime, bus: bus, watch: files.map { $0.watch }, apply: { [recorder] in recorder.add("apply") },
                       notify: { [recorder] in recorder.add("notify") }, schedule: schedule ?? { _, action in
                           action()

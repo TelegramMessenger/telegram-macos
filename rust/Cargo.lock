@@ -438,6 +438,9 @@ version = "0.1.0"
 [[package]]
 name = "telegram-canvas-editing"
 version = "0.1.0"
+dependencies = [
+ "telegram-canvas-strokes",
+]
 
 [[package]]
 name = "telegram-canvas-strokes"
@@ -476,21 +479,6 @@ version = "0.1.0"
 [[package]]
 name = "telegram-chunk-playback"
 version = "0.1.0"
-
-[[package]]
-name = "telegram-clipboard-format"
-version = "0.1.0"
-dependencies = [
- "telegram-characters",
-]
-
-[[package]]
-name = "telegram-clipboard-links"
-version = "0.1.0"
-dependencies = [
- "telegram-characters",
- "telegram-host-names",
-]
 
 [[package]]
 name = "telegram-compact-rows"
@@ -1095,14 +1083,13 @@ dependencies = [
  "telegram-broadcast-timeline",
  "telegram-call-parts",
  "telegram-call-pixels",
+ "telegram-canvas-editing",
  "telegram-canvas-strokes",
  "telegram-caption-offsets",
  "telegram-caption-wire",
  "telegram-chart-columns",
  "telegram-chat-changes",
  "telegram-chat-position",
- "telegram-clipboard-format",
- "telegram-clipboard-links",
  "telegram-compact-rows",
  "telegram-currency-format",
  "telegram-design-review",

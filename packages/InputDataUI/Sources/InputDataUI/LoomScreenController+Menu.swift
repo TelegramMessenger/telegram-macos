@@ -17,12 +17,12 @@ final class LoomDocumentMenuLevel {
 }
 
 final class LoomDocumentMenuSession {
-    weak var view: LoomView?, presenter: LoomMenuPresenter?
+    weak var view: (any LoomPageView)?, presenter: LoomMenuPresenter?
     var leaves: [LoomMenuItem]
     private var scrubbing: Set<Int> = []
     private var levels: [Value: LoomDocumentMenuLevel] = [:]
 
-    init(view: LoomView?, leaves: [LoomMenuItem]) { (self.view, self.leaves) = (view, leaves) }
+    init(view: (any LoomPageView)?, leaves: [LoomMenuItem]) { (self.view, self.leaves) = (view, leaves) }
 
     func level(_ id: Value) -> LoomDocumentMenuLevel {
         let level = levels[id] ?? LoomDocumentMenuLevel(id: id)
@@ -108,12 +108,7 @@ public struct LoomMenuOptions {
     }
 }
 
-private struct PendingMenu {
-    weak var view: LoomView?
-    let options: LoomMenuOptions
-}
-
-private var pendingMenu: PendingMenu?
+private var pendingMenu: (view: any LoomPageView, options: LoomMenuOptions)?
 
 public final class LoomContextMenuRecords {
     private var handlers: [() -> Void] = []
@@ -323,8 +318,8 @@ public enum LoomMenuDocument {
 struct LoomMenuButton {
     let frame: CGRect, layers: [LoomKeyframeTarget]
 
-    init?(_ view: LoomView, event: PlatformInputEvent) {
-        guard Platform.current.glass.enabled, event.hostWindow === view.window, view.menuEvent == nil,
+    init?(_ page: any LoomPageView, event: PlatformInputEvent) {
+        guard Platform.current.glass.enabled, let view = page as? LoomView, event.hostWindow === view.window, view.menuEvent == nil,
               event.kind == .mouseDown || event.kind == .mouseUp, !event.modifiers.contains(.control) else { return nil }
         let point = view.convert(event.locationInWindow, from: nil)
         guard let hit = view.pressHit(at: point)?.target ?? view.interactiveElement(at: point),
@@ -342,21 +337,23 @@ struct LoomMenuButton {
     }
 }
 
-public extension LoomView {
+public extension LoomPageView {
     private var menuPresentation: (event: PlatformInputEvent, view: PlatformHost)? {
         guard let window = window else { return nil }
         if let anchor = menuAnchor { return (anchor.event, anchor.view) }
         if let pending = pendingMenu, pending.view === self, let event = pending.options.event, event.hostWindow === window {
             return (event, pending.options.anchor.flatMap { $0.hostWindow === window ? $0 : nil } ?? self)
         }
-        if let event = (menuEvent as LoomInputEvent? ?? pressTapEvent)?.platformEvent { return (event, self) }
-        if LoomSkinHost.token("menuAtPointer", screen: "ui.menu") == 1, let event = (activationEvent as LoomInputEvent?)?.platformEvent, event.hostWindow === window { return (event, self) }
-        if let current = Platform.current.input.currentEvent, current.hostWindow === window, current.kind == .mouseDown || current.kind == .rightMouseDown { return (current, self) }
-        if let element = activeElement { return centeredMenuEvent(in: rect(of: element)).map { ($0, self) } }
-        return (activationEvent as LoomInputEvent?)?.platformEvent.flatMap { $0.hostWindow === window ? ($0, self) : nil }
+        let view = self as? LoomView
+        if let event = (view?.menuEvent as LoomInputEvent? ?? view?.pressTapEvent)?.platformEvent { return (event, self) }
+        let activation = (view?.activationEvent as LoomInputEvent?)?.platformEvent.flatMap { $0.hostWindow === window ? ($0, self) : nil }
+        if let activation, LoomSkinHost.token("menuAtPointer", screen: "ui.menu") == 1 { return activation }
+        if let current = Platform.current.input.currentEvent, current.hostWindow === window, current.kind == .mouseDown || current.kind == .rightMouseDown || (view == nil && current.kind == .mouseUp) { return (current, self) }
+        if let view, let element = view.activeElement { return centeredMenuEvent(in: view.rect(of: element)).map { ($0, self) } }
+        return activation
     }
     func withMenu(_ options: LoomMenuOptions, _ body: () -> Void) {
-        let previous = pendingMenu; pendingMenu = PendingMenu(view: self, options: options)
+        let previous = pendingMenu; pendingMenu = (self, options)
         defer { pendingMenu = previous }
         body()
     }
@@ -381,25 +378,25 @@ public extension LoomView {
     func showMenu(_ items: [LoomMenuItem], context: LoomUIContext, media: LoomNativeControlFactory?, hasIcon: (String) -> Bool, event: PlatformInputEvent? = nil, placement: Value = .null, hover: ((LoomMenuItem) -> Void)? = nil, slide: ((LoomMenuItem, Double, Bool) -> Void)? = nil, open: (() -> Void)? = nil, close: (() -> Void)? = nil, more: ((Value) -> Void)? = nil, pick: @escaping (LoomMenuItem) -> Void) -> LoomMenuPresenter? {
         let options = pendingMenu.flatMap { $0.view === self ? $0.options : nil }
         let position: LoomRecord = if case let .record(fields) = placement { fields } else { LoomRecord() }
-        let glassAnchor = position["glassAnchor"]?.asString ?? menuAnchor?.glassID
-        let source = (menuAnchor?.view ?? options?.anchor ?? self).menuRoot ?? self
-        let explicit = glassAnchor.flatMap { id in source.element(id: id).map { source.rect(of: $0) } ?? source.frame(ofElement: id) }
+        let anchor = menuAnchor, glassAnchor = position["glassAnchor"]?.asString ?? anchor?.glassID
+        let host = anchor?.view ?? options?.anchor ?? self
+        let source = host as? any LoomPageView ?? host.parentHost as? any LoomPageView ?? self
+        let explicit = glassAnchor.flatMap { source.pageRect(id: $0) ?? (source as? LoomView)?.frame(ofElement: $0) }
         guard !items.isEmpty, !menuIsShown || options?.allowsNestedPresentation == true,
               let presentation = event.map({ (event: $0, view: options?.anchor ?? self) }) ?? menuPresentation ?? explicit.flatMap({ source.centeredMenuEvent(in: $0) }).map({ (event: $0, view: source as PlatformHost) }),
               let document = LoomMenuDocument.document else { return nil }
-        let button = glassAnchor == nil ? LoomMenuButton(source, event: presentation.event) : nil
-        let buttonFrame = explicit ?? button?.frame
+        let button = glassAnchor == nil ? LoomMenuButton(source, event: presentation.event) : nil, buttonFrame = explicit ?? button?.frame
         let session = LoomDocumentMenuSession(view: self, leaves: []), entries: [LoomMenuEntry]
         (entries, session.leaves) = LoomMenuDocument.entries(items, hasIcon: hasIcon, level: session.level)
-        let own = LoomScreenController.owner(of: self).map { $0.overridden($0.environment.context) } ?? context, dark = own.theme.isDark && !PresentationTheme.current.colors.isDark
+        let owner = LoomScreenController.owner(of: self), own = owner.map { $0.overridden($0.environment.context) } ?? context, dark = own.theme.isDark && !PresentationTheme.current.colors.isDark
         let style = options?.style ?? LoomMenuDocument.style(options?.presentation ?? (dark ? darkAppearance.colors : PresentationTheme.current.colors))
-        let glass = Platform.current.glass.enabled && buttonFrame != nil
+        let glass = Platform.current.glass.enabled && buttonFrame != nil && source is LoomView
         let follows = options?.context == nil && options?.presentation == nil && options?.style == nil && !dark
-        let (presenter, measuredWidth) = LoomMenuDocument.presenter(entries, document: document, context: options?.context ?? (dark ? own : context), style: style, followsTheme: follows) { [images] document, context, state in
+        let (presenter, measuredWidth) = LoomMenuDocument.presenter(entries, document: document, context: options?.context ?? (dark ? own : context), style: style, followsTheme: follows) { [images = (self as? LoomView)?.images ?? owner?.images] document, context, state in
             LoomView(document: document, context: context, initialState: state, images: options?.images ?? images, media: media, layers: options?.layers, trust: .app)
         }
         var trigger = presentation.event
-        if let frame = buttonFrame ?? position["trailingAnchor"]?.asString.flatMap({ source.element(id: $0) }).map({ source.rect(of: $0) }), let window = source.window as? HandlerWindow {
+        if let frame = buttonFrame ?? position["trailingAnchor"]?.asString.flatMap({ source.pageRect(id: $0) }), let window = source.window as? HandlerWindow {
             let inset = measuredWidth() + LoomMenuSurface.inset - 18 - (buttonFrame == nil ? CGFloat(position["anchorX"]?.asDouble ?? 0) : frame.width)
             let y = buttonFrame == nil ? frame.minY + CGFloat(position["anchorY"]?.asDouble ?? 0) : glass ? frame.minY : frame.maxY
             let point = CGPoint(x: LoomView.interfaceRightToLeft ? frame.maxX + inset : frame.minX - inset, y: y)
@@ -434,7 +431,7 @@ public extension LoomView {
             if shownMenuSession === session { shownMenuSession = nil }
         }
         let ok = presenter.bindAndShow(
-            event: trigger, entries: entries, window: presentation.event.hostWindow ?? presentation.view.hostWindow, surface: glass ? source : nil, glassAnchor: glassAnchor, button: button,
+            event: trigger, entries: entries, window: presentation.event.hostWindow ?? presentation.view.hostWindow, surface: glass ? source as? LoomView : nil, glassAnchor: glassAnchor, button: button,
             onShow: { [shown = options?.onShow] in shown?(); open?() }, onClose: { [closed = options?.onClose] in closed?(); close?() }, onCleanup: cleanup,
             shouldPick: { index in session.leaves.indices.contains(index) ? session.leaves[index].picks : true },
             onPick: { index in if session.leaves.indices.contains(index) { pick(session.leaves[index]) } },

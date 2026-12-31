@@ -1,0 +1,178 @@
+use telegram_canvas_editing::{
+    Command, Content, Item, Session, Setup, StrokeEffect, Tool, ToolSettings, Touch, action, flag, wire,
+};
+
+const IMAGE: [f64; 2] = [1000.0, 1000.0];
+
+fn open(touches: Vec<Touch>, items: Vec<Item>) -> Session {
+    Session::new(Setup {
+        view: [500.0, 500.0],
+        image: IMAGE,
+        settings: ToolSettings::default(),
+        max_links: 3,
+        max_reactions: 1,
+        touches,
+        items,
+    })
+}
+
+fn old(number: u64) -> Touch {
+    Touch { number, action: action::DRAW }
+}
+
+fn draw(session: &mut Session, number: u64, y: f64) -> Vec<u64> {
+    let mut released = Vec::new();
+    released.extend(session.step(Command::Down { point: [50.0, y], clicks: 1, number }).released);
+    released.extend(session.step(Command::Drag { point: [150.0, y] }).released);
+    released.extend(session.step(Command::Up).released);
+    released
+}
+
+fn numbers(session: &Session) -> Vec<u64> {
+    session.editing.touches.iter().map(|touch| touch.number).collect()
+}
+
+#[test]
+fn a_new_stroke_instead_of_redo_releases_the_undone_one_once() {
+    let mut s = open(vec![], vec![]);
+    assert!(draw(&mut s, 1, 40.0).is_empty());
+    assert!(draw(&mut s, 2, 60.0).is_empty());
+    assert!(s.step(Command::Undo).released.is_empty());
+    assert_eq!(draw(&mut s, 3, 80.0), [2]);
+    assert_eq!(numbers(&s), [1, 3]);
+    assert!(s.step(Command::Undo).released.is_empty());
+    assert!(s.step(Command::Redo).released.is_empty());
+    assert_eq!(s.step(Command::Close).released, [1, 3]);
+}
+
+#[test]
+fn clear_keeps_the_strokes_until_no_step_needs_them() {
+    let mut s = open(vec![old(7)], vec![]);
+    assert!(s.step(Command::Clear).released.is_empty());
+    assert!(s.step(Command::Undo).released.is_empty());
+    assert_eq!(numbers(&s), [7]);
+    assert!(s.step(Command::Redo).released.is_empty());
+    let mut released = Vec::new();
+    for number in 100..201 {
+        released.extend(draw(&mut s, number, 40.0));
+        released.extend(s.step(Command::Undo).released);
+        released.extend(s.step(Command::Redo).released);
+    }
+    assert_eq!(released, [7]);
+}
+
+#[test]
+fn a_step_after_close_does_nothing() {
+    let mut s = open(vec![old(1)], vec![]);
+    assert_eq!(s.step(Command::Close).released, [1]);
+    let after = s.step(Command::Close);
+    assert_eq!((after.flags, after.released.len()), (flag::CLOSED, 0));
+    assert!(draw(&mut s, 2, 40.0).is_empty());
+    assert!(s.step(Command::Clear).released.is_empty());
+    assert_eq!(numbers(&s), [1]);
+}
+
+#[test]
+fn an_arrow_without_a_head_is_released_at_once() {
+    let mut s = open(vec![], vec![]);
+    s.step(Command::Tool { tool: Some(Tool::Arrow) });
+    s.step(Command::Down { point: [50.0, 50.0], clicks: 1, number: 4 });
+    let up = s.step(Command::Up);
+    assert_eq!((up.stroke, up.released), (Some(StrokeEffect::Drop), vec![4]));
+    assert!(numbers(&s).is_empty());
+}
+
+#[test]
+fn a_held_pointer_fills_under_a_new_number_and_releases_the_drawn_one() {
+    let mut s = open(vec![], vec![]);
+    s.step(Command::Down { point: [50.0, 50.0], clicks: 1, number: 1 });
+    let held = s.step(Command::Hold { number: 2 });
+    assert!(matches!(held.stroke, Some(StrokeEffect::Fill(fill)) if fill.action == action::FILL && fill.number == 2));
+    assert_eq!(held.released, [1]);
+    assert_eq!(numbers(&s), [2]);
+}
+
+#[test]
+fn a_point_of_a_stroke_answers_with_the_point_alone() {
+    let mut s = open(vec![], vec![]);
+    s.step(Command::Down { point: [50.0, 50.0], clicks: 1, number: 1 });
+    let mut output = vec![0; 8 * (wire::STEP_WORDS + 1)];
+    let mut drag: Vec<u64> = vec![1];
+    drag.extend(bits(&[150.0, 60.0]));
+    assert!(wire::step(&mut s, &words(&drag), &mut output));
+    let origin = s.viewport.frame().origin;
+    let mut expected = vec![4, flag::POINT_ONLY];
+    expected.extend(bits(&[150.0 - origin[0], 60.0 - origin[1]]));
+    assert_eq!(output[..32], words(&expected));
+}
+
+fn words(values: &[u64]) -> Vec<u8> {
+    values.iter().flat_map(|word| word.to_ne_bytes()).collect()
+}
+
+fn bits(values: &[f64]) -> impl Iterator<Item = u64> {
+    values.iter().map(|value| value.to_bits())
+}
+
+#[test]
+fn the_elements_of_an_old_draft_open_and_are_listed_as_they_were() {
+    let mut input: Vec<u64> = bits(&[500.0, 500.0, 1000.0, 1000.0]).collect();
+    input.push(0);
+    for tool in Tool::ALL {
+        let state = tool.default_state();
+        input.push(1);
+        input.extend(bits(&[state.color.red, state.color.green, state.color.blue, state.color.alpha, state.size]));
+    }
+    input.extend([3, 1, 1, 9, u64::from(action::BLUR), 1]);
+    let start = input.len();
+    input.extend([(-5_i64).cast_unsigned(), 11, 1]);
+    input.extend(bits(&[10.0, 20.0, 2.0, 0.5]));
+    input.push(1);
+    input.extend(bits(&[1000.0, 1000.0, 0.0, 0.0, 250.0, 125.0]));
+    input.push(0);
+    let item = input[start..].to_vec();
+    let session = wire::open(&words(&input)).expect("a session");
+    assert!(session.needs_blur());
+    assert!(!session.has_changes());
+    assert!(matches!(session.editing.entities[0].content, Content::Sticker { base: [250.0, 125.0], .. }));
+    let mut listed = vec![0; 400];
+    assert!(wire::list(&session, &mut listed));
+    let mut expected = vec![0, 1, 9, u64::from(action::BLUR), 1];
+    expected.extend(item);
+    expected[0] = expected.len() as u64;
+    assert_eq!(listed[..expected.len() * 8], words(&expected));
+}
+
+#[test]
+fn a_damaged_input_is_refused_and_a_small_buffer_changes_nothing() {
+    assert!(wire::open(&[0; 9]).is_none());
+    assert!(wire::open(&words(&[u64::MAX; 40])).is_none());
+    assert!(wire::command(&words(&[1, 0])).is_none());
+    assert!(wire::command(&words(&[35, 0, 0, u64::MAX])).is_none());
+    let mut s = open(vec![old(1)], vec![]);
+    assert!(!wire::step(&mut s, &words(&[17]), &mut [0; 64]));
+    assert_eq!(numbers(&s), [1]);
+    assert!(wire::step(&mut s, &words(&[17]), &mut vec![0; 8 * (wire::STEP_WORDS + 1)]));
+    assert!(numbers(&s).is_empty());
+}
+
+fn answered(session: &mut Session, code: u64, values: &[f64]) -> (u64, u64) {
+    let input: Vec<u8> = [code].into_iter().chain(values.iter().map(|value| value.to_bits())).flat_map(u64::to_ne_bytes).collect();
+    let mut output = vec![0; 8 * (wire::STEP_WORDS + 4)];
+    assert!(wire::step(session, &input, &mut output));
+    let word = |index: usize| u64::from_ne_bytes(output[index * 8..][..8].try_into().unwrap());
+    (word(0), word(1))
+}
+
+#[test]
+fn a_step_that_changes_nothing_answers_with_the_flag_alone() {
+    let mut s = open(vec![], vec![]);
+    let (words, flags) = answered(&mut s, 8, &[500.0, 500.0]);
+    assert!(words > 2 && flags & flag::UNCHANGED == 0);
+    assert_eq!(answered(&mut s, 8, &[500.0, 500.0]), (2, flag::UNCHANGED));
+    assert_eq!(answered(&mut s, 1, &[10.0, 10.0]), (2, flag::UNCHANGED));
+    assert_eq!(answered(&mut s, 2, &[]), (2, flag::UNCHANGED));
+    let (words, flags) = answered(&mut s, 8, &[600.0, 500.0]);
+    assert!(words > 2 && flags & flag::UNCHANGED == 0);
+    assert_eq!(answered(&mut s, 8, &[600.0, 500.0]), (2, flag::UNCHANGED));
+}

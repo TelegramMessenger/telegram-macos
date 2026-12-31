@@ -95,6 +95,7 @@ telegram-message-search = { path = "../message-search" }
 telegram-text-runs = { path = "../text-runs" }
 telegram-emoji-glyphs = { path = "../emoji-glyphs" }
 telegram-canvas-strokes = { path = "../canvas-strokes" }
+telegram-canvas-editing = { path = "../canvas-editing" }
 telegram-model-wireframe = { path = "../model-wireframe" }
 telegram-agent-markup = { path = "../agent-markup" }
 telegram-quote-slices = { path = "../quote-slices" }
@@ -161,8 +162,6 @@ telegram-caption-offsets = { path = "../caption-offsets" }
 telegram-caption-wire = { path = "../caption-wire" }
 telegram-installed-fonts = { path = "../installed-fonts" }
 telegram-wav-pcm = { path = "../wav-pcm" }
-telegram-clipboard-links = { path = "../clipboard-links" }
-telegram-clipboard-format = { path = "../clipboard-format" }
 telegram-plugin-composer = { path = "../plugin-composer" }
 
 telegram-mention-order = { path = "../mention-order" }

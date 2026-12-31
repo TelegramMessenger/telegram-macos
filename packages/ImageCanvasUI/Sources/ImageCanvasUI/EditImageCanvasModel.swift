@@ -1,11 +1,41 @@
-import LoomApp; import LoomCore; import LoomGeometry; import Colors; import CanvasMetrics; import PhotoEditing
+import LoomApp; import LoomCore; import LoomGeometry; import Colors
 import Foundation; import PlatformServices
 import TelegramCore
 import TelegramTheme
 
-public typealias EditImageCanvasColor = CanvasColor
+public struct EditImageCanvasColor: Hashable, Codable {
+    public var red: CGFloat
+    public var green: CGFloat
+    public var blue: CGFloat
+    public var alpha: CGFloat
 
-extension CanvasColor {
+    public init(red: CGFloat, green: CGFloat, blue: CGFloat, alpha: CGFloat = 1.0) {
+        self.red = red
+        self.green = green
+        self.blue = blue
+        self.alpha = alpha
+    }
+
+    public init(rgb: UInt32, alpha: CGFloat = 1.0) {
+        self.init(red: CGFloat((rgb >> 16) & 0xff) / 255.0, green: CGFloat((rgb >> 8) & 0xff) / 255.0, blue: CGFloat(rgb & 0xff) / 255.0, alpha: alpha)
+    }
+
+    public var lightness: CGFloat { 0.2126 * red + 0.7152 * green + 0.0722 * blue }
+
+    public var hexString: String {
+        func byte(_ value: CGFloat) -> UInt32 { UInt32(max(0, min(255, (value * 255.0).rounded()))) }
+        return String(format: "%02X%02X%02X", byte(red), byte(green), byte(blue))
+    }
+
+    public func withAlpha(_ alpha: CGFloat) -> EditImageCanvasColor {
+        return EditImageCanvasColor(red: red, green: green, blue: blue, alpha: alpha)
+    }
+
+    public static let white = EditImageCanvasColor(rgb: 0xffffff)
+    public static let black = EditImageCanvasColor(rgb: 0x000000)
+}
+
+extension EditImageCanvasColor {
     init(_ color: PlatformColor) {
         let converted = color.sRGB
         self.init(red: converted.redComponent, green: converted.greenComponent, blue: converted.blueComponent, alpha: converted.alphaComponent)
@@ -15,41 +45,13 @@ extension CanvasColor {
     var cgColor: LoomColor { platformColor.cgColor }
 }
 
-extension CanvasTool {
-    private static let actions: [EditImageDrawTouch.Action] = [.draw, .drawArrow, .marker, .neon, .blur, .clear]
-    var action: EditImageDrawTouch.Action { Self.actions[rawValue] }
-}
-
-extension CanvasToolSettings {
-    private static let toolsKey = "editImageCanvasTools"
-    private static let selectedKey = "editImageCanvasSelectedTool"
-
-    static func load() -> CanvasToolSettings {
-        let defaults = UserDefaults.settings
-        return CanvasToolSettings(savedStates: defaults.dictionary(forKey: toolsKey) ?? [:], savedTool: defaults.integer(forKey: selectedKey))
-    }
-
-    func save() {
-        UserDefaults.settings.set(savedStates, forKey: Self.toolsKey)
-        UserDefaults.settings.set(tool.rawValue, forKey: Self.selectedKey)
-    }
-}
-
 enum EditImageCanvasMetrics {
-    static func strokeWidth(tool: CanvasTool, size: CGFloat, canvasSize: CGSize) -> CGFloat {
-        CanvasMetrics.strokeWidth(tool == .marker ? .marker : .pen, normalized: size, width: canvasSize.width, height: canvasSize.height)
-    }
-
-    static func entityLineWidth(_ value: CGFloat, referenceSize: CGSize) -> CGFloat {
-        CanvasMetrics.entityLineWidth(normalized: value, width: referenceSize.width, height: referenceSize.height)
-    }
-
     static func unit(_ referenceSize: CGSize) -> CGFloat {
-        CanvasMetrics.unit(width: referenceSize.width, height: referenceSize.height)
+        max(referenceSize.width, referenceSize.height) / 1920
     }
 }
 
-public struct EditImageCanvasEntity: CanvasElement, Codable {
+public struct EditImageCanvasEntity: Equatable, Codable {
     public enum TextStyle: Int, CaseIterable, Codable {
         case regular
         case filled
@@ -191,13 +193,6 @@ public struct EditImageCanvasEntity: CanvasElement, Codable {
                                      referenceSize: referenceSize)
     }
 
-    public func containsStoryPoint(_ point: CGPoint) -> Bool {
-        let location = CGPoint(x: point.x * referenceSize.width, y: point.y * referenceSize.height)
-        return contains(location, tolerance: 0, textSize: { text, size in
-            EditImageCanvasTextLayout(text: text, referenceSize: size).boxSize
-        })
-    }
-
     public func cameraInsetFitted(to size: CGSize) -> EditImageCanvasEntity {
         guard size != referenceSize, size.width > 0, size.height > 0, referenceSize.width > 0,
               case var .sticker(sticker) = content, sticker.isCameraInset else { return self }
@@ -208,19 +203,6 @@ public struct EditImageCanvasEntity: CanvasElement, Codable {
         sticker.baseSize = CGSize(width: sticker.baseSize.width * ratio, height: sticker.baseSize.height * ratio)
         entity.content = .sticker(sticker)
         return entity
-    }
-
-    public func duplicate() -> EditImageCanvasEntity {
-        var copy = EditImageCanvasEntity(content: content, position: position, scale: scale, rotation: rotation, mirrored: mirrored, referenceSize: referenceSize)
-        let offset = referenceSize.width * 0.1
-        if case var .vector(vector) = copy.content {
-            vector.start = vector.start.offsetBy(dx: offset, dy: offset)
-            vector.end = vector.end.offsetBy(dx: offset, dy: offset)
-            copy.content = .vector(vector)
-        } else {
-            copy.position = position.offsetBy(dx: offset, dy: offset)
-        }
-        return copy
     }
 
     public func transformed(angle: CGFloat, flipped: Bool) -> EditImageCanvasEntity {
@@ -243,27 +225,11 @@ public struct EditImageCanvasEntity: CanvasElement, Codable {
         return result
     }
 
-    var isVector: Bool {
-        if case .vector = content {
-            return true
-        }
-        return false
-    }
-
-    var isText: Bool { text != nil }
-    public var typedText: String? { text?.string }
-
     var text: Text? {
         if case let .text(text) = content {
             return text
         }
         return nil
-    }
-
-    mutating func updateText(_ update: (inout Text) -> Void) {
-        guard case var .text(text) = content else { return }
-        update(&text)
-        content = .text(text)
     }
 
     var sticker: Sticker? {
@@ -325,86 +291,6 @@ public struct EditImageCanvasEntity: CanvasElement, Codable {
             cornerRadius: cornerRadius)
     }
 
-    func nextBadgeStyle() -> Content? {
-        switch content {
-        case var .location(location):
-            location.cycleStyle()
-            return .location(location)
-        case var .link(link):
-            link.cycleStyle()
-            return .link(link)
-        case var .reaction(reaction):
-            reaction.isDark.toggle()
-            return .reaction(reaction)
-        case var .weather(weather):
-            weather.cycleStyle()
-            return .weather(weather)
-        default:
-            return nil
-        }
-    }
-
-    public var color: EditImageCanvasColor? {
-        switch content {
-        case let .text(value): return value.color
-        case let .location(value): return value.color
-        case let .link(value): return value.visiblePreview == nil ? value.color : nil
-        case let .weather(value): return value.color
-        case .sticker, .reaction: return nil
-        case let .shape(value): return value.color
-        case let .bubble(value): return value.color
-        case let .vector(value): return value.color
-        }
-    }
-
-    private static func replacing<Payload, Field>(_ payload: Payload, _ field: WritableKeyPath<Payload, Field>,
-                                                   with value: Field, wrap: (Payload) -> Content) -> Content {
-        var payload = payload
-        payload[keyPath: field] = value
-        return wrap(payload)
-    }
-
-    public mutating func setColor(_ color: EditImageCanvasColor) {
-        switch content {
-        case let .text(value): content = Self.replacing(value, \.color, with: color, wrap: Content.text)
-        case let .location(value): content = Self.replacing(value, \.color, with: color, wrap: Content.location)
-        case let .link(value): content = Self.replacing(value, \.color, with: color, wrap: Content.link)
-        case let .weather(value): content = Self.replacing(value, \.color, with: color, wrap: Content.weather)
-        case .sticker, .reaction: break
-        case let .shape(value): content = Self.replacing(value, \.color, with: color, wrap: Content.shape)
-        case let .bubble(value): content = Self.replacing(value, \.color, with: color, wrap: Content.bubble)
-        case let .vector(value): content = Self.replacing(value, \.color, with: color, wrap: Content.vector)
-        }
-    }
-
-    public var sizeValue: CGFloat? {
-        switch content {
-        case let .text(value): return value.fontSize
-        case let .shape(value): return value.drawType == .stroke ? value.lineWidth : nil
-        case let .bubble(value): return value.drawType == .stroke ? value.lineWidth : nil
-        case let .vector(value): return value.lineWidth
-        case .sticker, .location, .link, .reaction, .weather: return nil
-        }
-    }
-
-    public mutating func setSizeValue(_ size: CGFloat) {
-        let size = max(0, min(1, size))
-        switch content {
-        case let .text(value): content = Self.replacing(value, \.fontSize, with: size, wrap: Content.text)
-        case let .shape(value): content = Self.replacing(value, \.lineWidth, with: size, wrap: Content.shape)
-        case let .bubble(value): content = Self.replacing(value, \.lineWidth, with: size, wrap: Content.bubble)
-        case let .vector(value): content = Self.replacing(value, \.lineWidth, with: size, wrap: Content.vector)
-        case .sticker, .location, .link, .reaction, .weather: break
-        }
-    }
-
-    var localTransform: CGAffineTransform {
-        var transform = CGAffineTransform(translationX: position.x, y: position.y)
-        transform = transform.rotated(by: rotation)
-        transform = transform.scaledBy(x: scale * (mirrored ? -1.0 : 1.0), y: scale)
-        return transform
-    }
-
     func localSize(textSize: (Text, CGSize) -> CGSize) -> CGSize {
         switch content {
         case let .text(text):
@@ -428,33 +314,6 @@ public struct EditImageCanvasEntity: CanvasElement, Codable {
         }
     }
 
-    func selectionLocalRect(textSize: (Text, CGSize) -> CGSize) -> CGRect {
-        var size = localSize(textSize: textSize)
-        if case .sticker = content {
-            let side = max(size.width, size.height)
-            size = CGSize(width: side, height: side)
-        }
-        return CGRect(x: -size.width / 2.0, y: -size.height / 2.0, width: size.width, height: size.height)
-    }
-
-    func contains(_ point: CGPoint, tolerance: CGFloat, textSize: (Text, CGSize) -> CGSize) -> Bool {
-        switch content {
-        case let .vector(vector):
-            return vector.contains(point, tolerance: tolerance, referenceSize: referenceSize)
-        default:
-            let local = point.applying(localTransform.inverted())
-            let localTolerance = tolerance / max(0.01, scale)
-            var rect = selectionLocalRect(textSize: textSize)
-            if case let .bubble(bubble) = content {
-                rect.size.height += max(0, bubble.tailPosition.y)
-            }
-            let target = rect.insetBy(dx: -localTolerance, dy: -localTolerance)
-            if case let .sticker(sticker) = content, sticker.isCameraInset {
-                return hypot((local.x - target.midX) / target.width, (local.y - target.midY) / target.height) <= 0.5
-            }
-            return target.contains(local)
-        }
-    }
 }
 
 struct EditImageCanvasTransform {
@@ -470,14 +329,4 @@ struct EditImageCanvasTransform {
         let mapped = core.apply(x: point.x, y: point.y)
         return CGPoint(x: mapped.x, y: mapped.y)
     }
-}
-
-func editImageCanvasVectorMidPoint(start: CGPoint, end: CGPoint, mid: CGPoint) -> CGPoint {
-    let result = CanvasVectorGeometry.midPoint(start: (start.x, start.y), end: (end.x, end.y), mid: (mid.x, mid.y))
-    return CGPoint(x: result.x, y: result.y)
-}
-
-func editImageCanvasVectorMid(start: CGPoint, end: CGPoint, midPoint: CGPoint) -> CGPoint {
-    let result = CanvasVectorGeometry.normalizedMid(start: (start.x, start.y), end: (end.x, end.y), midPoint: (midPoint.x, midPoint.y))
-    return CGPoint(x: result.x, y: result.y)
 }

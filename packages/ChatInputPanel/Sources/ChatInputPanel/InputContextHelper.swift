@@ -174,9 +174,9 @@ public final class InputContextHelper {
     }
 
     public func updateLayout(motion: Value) {
-        guard isPresented, let host = loomHost, host.view.superview === container else { return }
+        guard isPresented, let host = loomHost, host.screen.platformView.superview === container else { return }
         place(host, motion: motion)
-        host.view.updateNow()
+        host.screen.platformView.updateNow()
     }
 
     func popupEvent(_ name: String, _ values: [Value]) {
@@ -185,14 +185,14 @@ public final class InputContextHelper {
     }
 
     private func remove(_ host: InputContextLoomHost) {
-        host.view.removeFromSuperview()
+        host.screen.platformView.removeFromSuperview()
         host.clear()
     }
 
     public func dismiss() {
         disposable.set(nil)
         loadMoreDisposable.set(nil)
-        guard let host = loomHost, host.view.superview != nil else { return }
+        guard let host = loomHost, host.screen.platformView.superview != nil else { return }
         stopPresentation()
         remove(host)
     }
@@ -204,9 +204,9 @@ public final class InputContextHelper {
     }
 
     public func context(with result: ChatPresentationInputQueryResult?, for view: PlatformHost, relativeView: PlatformHost, position: InputContextPosition = .above, selectIndex: Int? = nil, animated: Bool,
-                        viewport: (() -> NSRect)? = nil, anchor: (() -> NSRect)? = nil, mount: ((LoomView) -> Void)? = nil) {
+                        viewport: (() -> NSRect)? = nil, anchor: (() -> NSRect)? = nil, mount: ((any LoomPageView) -> Void)? = nil) {
         if result == nil, loomHost == nil { return }
-        if case .previous? = result { disposable.set(nil); loomHost?.view.runtime.handle("typed"); return }
+        if case .previous? = result { disposable.set(nil); loomHost?.screen.handle("typed"); return }
         container = view
         self.relativeView = relativeView
         self.position = position
@@ -248,7 +248,7 @@ public final class InputContextHelper {
 
         disposable.set(makeSignal.start(next: { [weak self, weak view, weak relativeView] rows in
             guard let self, relativeView != nil, let view else { return }
-            let popup = host.view
+            let popup = host.screen.platformView
             self.place(host, motion: animated ? "popup" : .null)
             if let rows, !rows.entries.isEmpty {
                 if popup.superview !== view {
@@ -317,7 +317,7 @@ public final class InputContextHelper {
         disposable.dispose()
         loadMoreDisposable.dispose()
         viewWillRemove()
-        loomHost?.view.removeFromSuperview()
+        loomHost?.screen.platformView.removeFromSuperview()
     }
 }
 

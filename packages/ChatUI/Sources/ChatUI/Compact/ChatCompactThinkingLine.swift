@@ -3,6 +3,7 @@ import ChatCore
 import Foundation
 import LoomUI; import PlatformServices
 import InputDataUI
+import LoomApp
 import LoomCore
 import SwiftSignalKit
 import ChatModeTypes
@@ -19,7 +20,7 @@ enum ChatCompactThinkingLine {
     private static var tracks: [AnyHashable: ChatCompactThinkingTrack] = [:]
     private static let scrambleDuration = 0.3
     private static let planner = (try? LoomScreenSource.bundled(id: "chat.activity.thinking", bundle: .module).bundledDocument())
-        .map { LoomRule(document: $0, trust: .app) }
+        .map { Rules(document: $0, trust: .app) }
 
     private static func makeTrack(_ key: AnyHashable, now: Double) -> ChatCompactThinkingTrack {
         if let current = tracks[key] { return current }

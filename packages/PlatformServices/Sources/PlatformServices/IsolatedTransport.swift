@@ -44,9 +44,8 @@ public final class IsolatedTransport: IsolatedService {
     private let connectionQueue = DispatchQueue(label: "org.telegram.IsolatedTransport", qos: .userInitiated)
     private let lock = NSLock()
     private var session: IsolatedSession
-    private var completions: [UInt64: Completion] = [:]
-    private var progresses: [UInt64: IsolatedProgress] = [:]
-    private var losses: [UInt64: () -> Void] = [:]
+    private var requests: [UInt64: Handoff<(completion: Completion, progress: IsolatedProgress?)>] = [:]
+    private var losses: [UInt64: Handoff<() -> Void>] = [:]
     private var onMessage: ((IsolatedMessage) -> Bool)?
     private var wake: (time: TimeInterval, item: DispatchWorkItem)?
     private var steps: [Step] = []
@@ -89,8 +88,7 @@ public final class IsolatedTransport: IsolatedService {
             } else {
                 id = session.refuse(known == nil ? .unsupportedOperation : .invalidRequest)
             }
-            completions[id] = completion
-            progresses[id] = progress.map { IsolatedProgress(queue: callbackQueue, receive: $0) }
+            requests[id] = Handoff((completion, progress.map { IsolatedProgress(queue: callbackQueue, receive: $0) }))
             return id
         }
         return IsolatedRequestHandle(id: id) { [weak self] onlyWaiting in
@@ -101,11 +99,11 @@ public final class IsolatedTransport: IsolatedService {
     public func lease(onLoss: @escaping () -> Void) -> IsolatedLease {
         let id = update { session, now -> UInt64 in
             let id = session.lease(now: now)
-            losses[id] = onLoss
+            losses[id] = Handoff(onLoss)
             return id
         }
         return IsolatedLease(onPost: { [weak self] in self?.post($0, under: id) }, onGiveUp: { [weak self] in self?.update { $0.giveUp(under: id, now: $1) } }, onEnd: { [weak self] in
-            _ = self?.update { session, now -> (() -> Void)? in
+            _ = self?.update { session, now -> Handoff<() -> Void>? in
                 session.release(id, now: now)
                 return self?.losses.removeValue(forKey: id)
             }
@@ -180,12 +178,13 @@ public final class IsolatedTransport: IsolatedService {
         for effect in effects {
             switch effect {
             case let .message(message): isAccepted = isAccepted && onMessage?(message) == true
-            case let .progress(id, fraction): progresses[id]?.report(fraction)
+            case let .progress(id, fraction): requests[id]?.value?.progress?.report(fraction)
             case let .complete(id, result):
-                progresses.removeValue(forKey: id)?.end()
-                if let completion = completions.removeValue(forKey: id) { callbackQueue.async { completion(result) } }
+                guard let request = requests.removeValue(forKey: id) else { continue }
+                request.value?.progress?.end()
+                callbackQueue.async { request.value.take()?.completion(result) }
             case let .lost(lease):
-                if let onLoss = losses.removeValue(forKey: lease) { callbackQueue.async(execute: onLoss) }
+                if let onLoss = losses.removeValue(forKey: lease) { callbackQueue.async { onLoss.value.take()?() } }
             case .launch, .send, .terminate: continue
             }
         }
@@ -248,6 +247,11 @@ public final class IsolatedTransport: IsolatedService {
             update { $0.settle(candidate, isValid: isValid, now: $1) }
         }
     }
+}
+
+private final class Handoff<Value> {
+    var value: Value?
+    init(_ value: Value) { self.value = value }
 }
 
 private final class IsolatedProgress {

@@ -26,8 +26,10 @@ public final class LinuxTimeZoneBus {
 
 public final class LinuxTimeZone {
     public typealias Watch = (_ directory: String, _ changed: @escaping () -> Void) -> PlatformObservation?
+    public typealias Schedule = (_ delay: TimeInterval, _ action: @escaping () -> Void) -> PlatformObservation
 
     public static let settleTime: TimeInterval = 0.25
+    public static let scheduleOnBackgroundQueue: Schedule = PlatformBlockObservation.scheduleOnBackgroundQueue
     public static let watch: Watch = { directory, changed in
         Platform.current.regularFiles.observeDirectory(directory, queue: DispatchQueue(label: "org.telegram.LinuxTimeZone", qos: .utility)) { _ in changed() }
     }
@@ -36,7 +38,7 @@ public final class LinuxTimeZone {
     private let zoneFile: String
     private let apply: () -> Void
     private let notify: () -> Void
-    private let schedule: PortalLocation.Schedule
+    private let schedule: Schedule
     private let deliver: (@escaping () -> Void) -> Void
     private var signature: LinuxFileSignature
     private var pending: PlatformObservation?
@@ -51,7 +53,7 @@ public final class LinuxTimeZone {
     public init(zoneFile: String = "/etc/localtime", bus: LinuxTimeZoneBus?, watch: Watch?,
                 apply: @escaping () -> Void = LinuxTimeZone.refreshSystem,
                 notify: @escaping () -> Void = { NotificationCenter.default.post(name: .NSSystemTimeZoneDidChange, object: nil) },
-                schedule: @escaping PortalLocation.Schedule = PortalLocation.scheduleOnBackgroundQueue,
+                schedule: @escaping Schedule = LinuxTimeZone.scheduleOnBackgroundQueue,
                 deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }) {
         self.zoneFile = zoneFile
         self.apply = apply
