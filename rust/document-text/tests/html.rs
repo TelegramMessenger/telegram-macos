@@ -300,3 +300,45 @@ fn emoji_that_a_web_page_draws_as_pictures_stay_in_the_text() {
         assert_eq!(String::from_utf8(html.text).unwrap(), "Hi \u{1f600} \u{1f44d}\u{1f3fd} \u{1f1eb}\u{1f1f7}\n");
     }
 }
+
+#[test]
+fn initial_resets_only_the_named_font_property() {
+    let source = concat!(
+        "<strong><em>A<span style='font-weight:initial'>😀</span>",
+        "<span style='font-style:INITIAL!important; font-style:italic'>B</span>C</em></strong>"
+    );
+    let both = style::BOLD | style::ITALIC;
+    for sanitized in [false, true] {
+        let doc = html::read(source.as_bytes(), sanitized, |_| false).unwrap();
+        assert_eq!(doc.text, "A😀BC".as_bytes());
+        let runs: Vec<_> = doc.runs.iter().map(|r| (r.location, r.length, r.style)).collect();
+        assert_eq!(runs, [(0, 1, both), (1, 2, style::ITALIC), (3, 1, style::BOLD), (4, 1, both)]);
+    }
+}
+
+#[test]
+fn inherited_font_properties_use_the_parent_instead_of_the_tag_or_an_earlier_declaration() {
+    for reset in ["inherit", "unset"] {
+        let source = format!(
+            "<strong style='font-weight:{reset}'>A</strong><em style='font-style:{reset}'>B</em>\
+             <strong><em><span style='font:normal 12px Arial; font-weight:{reset}; font-style:{reset}'>C</span></em></strong>"
+        );
+        for sanitized in [false, true] {
+            let doc = html::read(source.as_bytes(), sanitized, |_| false).unwrap();
+            assert_eq!(doc.text, b"ABC");
+            let runs: Vec<_> = doc.runs.iter().map(|r| (r.location, r.length, r.style)).collect();
+            assert_eq!(runs, [(0, 2, 0), (2, 1, style::BOLD | style::ITALIC)], "{reset}");
+        }
+    }
+}
+
+#[test]
+fn font_resets_must_stand_alone() {
+    let source = b"<b style='font-weight:initial bold'>A</b><i style='font:unset 12px Arial'>B</i>";
+    for sanitized in [false, true] {
+        let doc = html::read(source, sanitized, |_| false).unwrap();
+        assert_eq!(doc.text, b"AB");
+        let runs: Vec<_> = doc.runs.iter().map(|r| (r.location, r.length, r.style)).collect();
+        assert_eq!(runs, [(0, 1, style::BOLD), (1, 1, style::ITALIC)]);
+    }
+}
