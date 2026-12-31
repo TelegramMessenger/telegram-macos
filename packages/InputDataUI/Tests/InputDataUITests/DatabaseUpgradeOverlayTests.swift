@@ -10,35 +10,25 @@ final class DatabaseUpgradeOverlayTests: XCTestCase {
         let previous = (InputDataUIHooks.mainWindow, InputDataUIHooks.loomEnvironment)
         addTeardownBlock { InputDataUIHooks.install(mainWindow: previous.0, loomEnvironment: previous.1) }
         let libraries = LoomTelegramLibraries.registry()
-        let environment = LoomUIEnvironment {
-            var context = LoomUIContext(theme: .light, localize: { $0 })
-            context.libraries = libraries
-            return context
-        }
+        let environment = LoomUIEnvironment { var context = LoomUIContext(theme: .light, localize: { $0 }); context.libraries = libraries; return context }
         InputDataUIHooks.install(mainWindow: { [window] in window }, loomEnvironment: { _ in environment })
     }
 
     override func tearDown() {
-        window.contentHost?.subhosts.compactMap { $0 as? LoomView }.forEach { $0.removeFromSuperview() }
-        super.tearDown()
+        window.contentHost?.subhosts.compactMap { $0 as? any LoomPageView }.forEach { $0.removeFromSuperview() }
     }
 
-    private var overlays: [LoomView] { window.contentHost?.subhosts.compactMap { $0 as? LoomView } ?? [] }
-
-    private func texts(_ view: LoomView) -> [String] {
-        view.updateNow()
-        return view.elements(where: { $0.kind == .text && !$0.style.text.isEmpty }).map(\.style.text)
-    }
+    private var overlays: [any LoomPageView] { window.contentHost?.subhosts.compactMap { $0 as? any LoomPageView } ?? [] }
 
     func testTheProgressIsShownInOneOverlayUntilTheUpgradeIsDone() throws {
         DatabaseUpgradeOverlay.show(0, in: window)
         let view = try XCTUnwrap(overlays.first)
-        XCTAssertFalse(texts(view).contains { $0.hasSuffix("%") })
+        XCTAssertFalse(view.shownTexts.contains { $0.hasSuffix("%") })
         DatabaseUpgradeOverlay.show(0.4, in: window)
         XCTAssertEqual(overlays.count, 1)
         XCTAssertTrue(overlays.first === view)
         XCTAssertEqual(view.frame.size, CGSize(width: 420, height: 420))
-        XCTAssertTrue(texts(view).contains("40%"), "\(texts(view))")
+        XCTAssertTrue(view.shownTexts.contains("40%"), "\(view.shownTexts)")
 
         DatabaseUpgradeOverlay.existing(in: window)?.dismiss()
         wait { view.window == nil }
