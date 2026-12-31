@@ -9,8 +9,9 @@ use super::stage::{Binding, Stage, flag};
 use super::symbols::{Sym, Symbols};
 use super::transform;
 use super::value::Value;
-use crate::math::{self, IDENTITY, Mat4};
+use crate::math::{self, IDENTITY, Mat4, Vec3};
 use crate::payload::{Clip, Payload};
+use crate::polygon;
 use crate::source::{ABSENT, Corner, MeshSource, Resources};
 use crate::{Assembly, Error, Limits};
 use std::collections::{HashMap, HashSet};
@@ -290,6 +291,7 @@ impl Scene<'_, '_> {
             }
             _ => None,
         };
+        let mut points: Vec<Vec3> = Vec::new();
         for (binding, members) in groups {
             let mut corners: Vec<Corner> = Vec::new();
             if let Some(indices) = direct {
@@ -311,10 +313,9 @@ impl Scene<'_, '_> {
                         return;
                     }
                     let count = count as usize;
-                    for step in 1..count - 1 {
-                        for place in 0..3 {
-                            let offset = if place == 0 { 0 } else { step + place - 1 };
-                            let corner = start + if left_handed { count - 1 - offset } else { offset };
+                    let corner = |offset: usize| start + if left_handed { count - 1 - offset } else { offset };
+                    let mut triangle = |a: usize, b: usize, c: usize| {
+                        for corner in [a, b, c].map(corner) {
                             let position = faces.indices.get(corner);
                             corners.push(Corner {
                                 position: u32::try_from(position).unwrap_or(ABSENT),
@@ -322,6 +323,18 @@ impl Scene<'_, '_> {
                                 texcoord: texcoords.index(position, face, corner),
                             });
                         }
+                    };
+                    points.clear();
+                    if count > 3 {
+                        points.extend((0..count).map_while(|offset| {
+                            let index = usize::try_from(faces.indices.get(corner(offset))).ok()?;
+                            source.positions.as_chunks::<3>().0.get(index).copied()
+                        }));
+                    }
+                    if points.len() == count && polygon::is_flat_with_a_notch(&points) {
+                        polygon::triangles(&points, triangle);
+                    } else {
+                        (1..count - 1).for_each(|step| triangle(0, step, step + 1));
                     }
                 };
                 match &members {
