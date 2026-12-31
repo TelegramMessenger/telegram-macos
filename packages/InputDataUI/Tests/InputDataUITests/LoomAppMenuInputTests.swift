@@ -1,6 +1,5 @@
 import LoomCompiler
 import Foundation
-import LoomCore
 import LoomTelegram
 @_spi(LoomTools) import LoomUI
 import TelegramTheme

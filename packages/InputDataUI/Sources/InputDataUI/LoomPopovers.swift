@@ -93,6 +93,8 @@ public final class LoomPopoverHandle {
         if let view = region.view as? LoomView {
             let token = view.addScrollObserver(strips: true) { [weak self] _ in if self?.isShown == true { self?.place() } }
             observations.append(PlatformBlockObservation { [weak view] in view?.removeScrollObserver(token) })
+        } else if let stop = LoomScreenController.owner(of: region.view)?.observePageScroll({ [weak self] in if self?.isShown == true { self?.place() } }) {
+            observations.append(PlatformBlockObservation(stop))
         }
     }
 
