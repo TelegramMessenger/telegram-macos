@@ -289,3 +289,8 @@ a:b
 L = \mathop{\text{lcm}}[a,b]
 \mathop{\star}_a^b
 \operatornamewithlimits{asin}\limits_y x
+\text{\textsterling 12 \textemdash{} 20\textdegree C}
+\text{caf\'{e}}
+\textnormal{units}
+{\small a}{\large b}{\Large c}
+\small AB \normalsize C

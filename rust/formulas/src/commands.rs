@@ -9,6 +9,11 @@ pub(crate) enum Command {
     Length { in_braces: bool },
     Style(LineStyle),
     Font { style: FontStyle, keeps_spaces: bool },
+    FontDeclaration(FontStyle),
+    Size(u16),
+    InlineMath,
+    Emphasis,
+    TextBox,
     Accent(Mark),
     Colored,
     Fraction(Option<LineStyle>),
@@ -240,10 +245,49 @@ const FONTS: &[(&str, FontStyle)] = &[
     ("mathfrak", FontStyle::Fraktur), ("frak", FontStyle::Fraktur), ("mathbb", FontStyle::Blackboard),
     ("mathbfit", FontStyle::BoldItalic), ("bm", FontStyle::BoldItalic), ("boldsymbol", FontStyle::BoldItalic),
     ("text", FontStyle::Roman),
+    ("textnormal", FontStyle::Roman), ("textmd", FontStyle::Roman), ("textup", FontStyle::Roman),
 ];
 
 #[rustfmt::skip]
+const TEXT_SIGNS: &[(&str, char)] = &[
+    ("textdollar", '$'), ("textsterling", '\u{A3}'), ("textdegree", '\u{B0}'),
+    ("textasciitilde", '~'), ("textasciicircum", '^'), ("textbackslash", '\\'),
+    ("textbar", '|'), ("textbardbl", '\u{2016}'), ("textbraceleft", '{'), ("textbraceright", '}'),
+    ("textdagger", '\u{2020}'), ("textdaggerdbl", '\u{2021}'), ("textellipsis", '\u{2026}'),
+    ("textemdash", '\u{2014}'), ("textendash", '\u{2013}'), ("textgreater", '>'), ("textless", '<'),
+    ("textquotedblleft", '\u{201C}'), ("textquotedblright", '\u{201D}'),
+    ("textquoteleft", '\u{2018}'), ("textquoteright", '\u{2019}'), ("textregistered", '\u{AE}'),
+    ("textunderscore", '_'), ("sect", '\u{A7}'), ("i", '\u{131}'), ("j", '\u{237}'),
+];
+
+#[rustfmt::skip]
+const TEXT_ACCENTS: &[(&str, Mark)] = &[
+    ("'", Mark::Acute), ("\x60", Mark::Grave), ("^", Mark::Hat), ("~", Mark::Tilde),
+    ("=", Mark::Bar), (".", Mark::Dot), ("\"", Mark::DoubleDot), ("u", Mark::Breve),
+    ("v", Mark::Check), ("r", Mark::Ring), ("H", Mark::DoubleAcute),
+];
+
+pub(crate) fn text_command(name: &str) -> Option<Command> {
+    if name == "(" {
+        return Some(Command::InlineMath);
+    }
+    if let Some((_, character)) = TEXT_SIGNS.iter().find(|(command, _)| *command == name) {
+        return Some(Command::Sign(Kind::Ordinary, *character));
+    }
+    TEXT_ACCENTS.iter().find(|(command, _)| *command == name).map(|(_, mark)| Command::Accent(*mark))
+}
+
+#[rustfmt::skip]
 const OTHERS: &[(&str, Command)] = &[
+    ("tiny", Command::Size(500)), ("sixptsize", Command::Size(600)), ("scriptsize", Command::Size(700)),
+    ("footnotesize", Command::Size(800)), ("small", Command::Size(900)), ("normalsize", Command::Size(1000)),
+    ("large", Command::Size(1200)), ("Large", Command::Size(1440)), ("LARGE", Command::Size(1728)),
+    ("huge", Command::Size(2074)), ("Huge", Command::Size(2488)),
+    ("it", Command::FontDeclaration(FontStyle::Italic)), ("sf", Command::FontDeclaration(FontStyle::SansSerif)),
+    ("tt", Command::FontDeclaration(FontStyle::Typewriter)),
+    ("emph", Command::Emphasis),
+    ("fbox", Command::TextBox),
+    ("lq", Command::Sign(Kind::Ordinary, '\u{2018}')), ("rq", Command::Sign(Kind::Ordinary, '\u{2019}')),
     (",", Command::Space(3)), ("thinspace", Command::Space(3)), (">", Command::Space(4)), ("medspace", Command::Space(4)),
     (";", Command::Space(5)), ("\u{37E}", Command::Space(5)), ("thickspace", Command::Space(5)), ("!", Command::Space(-3)),
     ("negthinspace", Command::Space(-3)), ("enspace", Command::Space(9)), ("quad", Command::Space(18)),

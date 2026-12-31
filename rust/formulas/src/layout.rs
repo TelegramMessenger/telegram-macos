@@ -108,7 +108,7 @@ pub fn lay_out(formula: Formula, font: &Font, size: f64, mode: Mode, sizes: &[Te
         Mode::Display => LineStyle::Display,
         Mode::Text => LineStyle::Text,
     };
-    let line = Line { size, style, is_final: true };
+    let line = Line { size, nominal: size, style, is_final: true };
     let root = typesetter.line(root, line);
     typesetter.formula.atoms = Vec::new();
     let drawing = root.and_then(|root| typesetter.draw(root));

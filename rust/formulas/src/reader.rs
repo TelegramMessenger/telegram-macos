@@ -113,6 +113,7 @@ enum Until {
     End,
     Brace,
     Bracket,
+    InlineMath,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -149,6 +150,7 @@ struct Reader<'a> {
     at: usize,
     depth: u32,
     font: FontStyle,
+    scaled_size: u16,
     keeps_spaces: bool,
     breaks_line: bool,
     inner: Inner,
@@ -167,6 +169,7 @@ impl<'a> Reader<'a> {
             at: 0,
             depth: 0,
             font: FontStyle::Default,
+            scaled_size: 0,
             keeps_spaces: false,
             breaks_line: false,
             inner: Inner::Closed,
@@ -257,6 +260,7 @@ impl<'a> Reader<'a> {
         if name.is_empty() {
             match self.take() {
                 Some(Sign::Ascii(byte)) if b"{}$#%&_| ,>:;!\\".contains(&byte) => {}
+                Some(Sign::Ascii(byte)) if self.keeps_spaces && b"'\".^~=(".contains(&byte) => {}
                 Some(Sign::Other) if &self.source[start..self.at] == "\u{37E}" => {}
                 _ => self.at = start,
             }
@@ -409,7 +413,7 @@ impl<'a> Reader<'a> {
     }
 
     fn store(&mut self, atom: Atom) -> List {
-        self.formula.atoms.push(atom);
+        self.formula.atoms.push(Atom { scaled_size: self.scaled_size, ..atom });
         List::starting_at(self.formula.atoms.len() - 1)
     }
 
@@ -487,7 +491,9 @@ impl<'a> Reader<'a> {
             return Err(error(ErrorCode::NestingTooDeep, message));
         }
         self.depth += 1;
+        let previous = (self.font, self.scaled_size);
         let list = self.read_atoms(until)?;
+        (self.font, self.scaled_size) = previous;
         self.depth -= 1;
         Ok(list)
     }
@@ -555,15 +561,33 @@ impl<'a> Reader<'a> {
                     return Ok(self.single(table));
                 }
                 Sign::Ascii(b'\\') => {
+                    if until == Until::InlineMath && self.takes(b')') {
+                        return Ok(list);
+                    }
                     let name = self.read_command();
-                    let command = *commands::command(name)
+                    let text_command = self.keeps_spaces.then(|| commands::text_command(name)).flatten();
+                    if text_command.is_some() && name.starts_with(|c: char| c.is_ascii_alphabetic()) {
+                        self.skip_whitespace();
+                    }
+                    let command = text_command
+                        .or_else(|| commands::command(name).copied())
                         .ok_or_else(|| error(ErrorCode::InvalidCommand, format!("Invalid command \\{name}")))?;
                     match command {
+                        Command::Size(size) => {
+                            self.scaled_size = size;
+                            self.skip_whitespace();
+                            continue;
+                        }
+                        Command::FontDeclaration(style) => {
+                            self.font = style;
+                            self.skip_whitespace();
+                            continue;
+                        }
                         Command::Sign(kind, sign) => {
                             let text = self.added_sign(sign);
                             self.append_text(&mut list, kind, text);
                         }
-                        Command::Font { .. } | Command::Colored | Command::Tag => {
+                        Command::Font { .. } | Command::Emphasis | Command::Colored | Command::Tag => {
                             if command == Command::Colored {
                                 self.read_color()?;
                             }
@@ -656,6 +680,7 @@ impl<'a> Reader<'a> {
         match until {
             Until::Brace => Err(error(ErrorCode::MismatchedBraces, "Missing closing brace")),
             Until::Bracket => Err(error(ErrorCode::CharacterNotFound, "Expected character not found: ]")),
+            Until::InlineMath => Err(error(ErrorCode::CharacterNotFound, "Missing \\)")),
             Until::One | Until::End => Ok(list),
         }
     }
@@ -663,8 +688,13 @@ impl<'a> Reader<'a> {
     fn read_styled(&mut self, command: Command) -> Fallible<Draft> {
         self.skip_whitespace();
         let before = (self.font, self.keeps_spaces);
-        if let Command::Font { style, keeps_spaces } = command {
-            (self.font, self.keeps_spaces) = (style, keeps_spaces);
+        match command {
+            Command::Font { style, keeps_spaces } => (self.font, self.keeps_spaces) = (style, keeps_spaces),
+            Command::Emphasis => {
+                self.font = if self.font == FontStyle::Italic { FontStyle::Roman } else { FontStyle::Italic };
+                self.keeps_spaces = true;
+            }
+            _ => {}
         }
         let group = self.read_list(Until::One)?;
         (self.font, self.keeps_spaces) = before;
@@ -855,6 +885,18 @@ impl<'a> Reader<'a> {
             continued,
         };
         Ok(match command {
+            Command::TextBox => {
+                let list = self.read_styled(Command::Font { style: FontStyle::Roman, keeps_spaces: true })?.first;
+                Atom::new(Kind::Underline, Content::Boxed(list))
+            }
+            Command::InlineMath => {
+                let previous = (self.font, self.keeps_spaces);
+                (self.font, self.keeps_spaces) = (FontStyle::Default, false);
+                let mut list = self.read_list(Until::InlineMath)?;
+                (self.font, self.keeps_spaces) = previous;
+                self.prepend(&mut list, Atom::new(Kind::Style, Content::Style(LineStyle::Text)));
+                inner(list.first, Delimiter::INVISIBLE, Delimiter::INVISIBLE)
+            }
             Command::Operator { name, limits } => {
                 let name = self.added_text(name);
                 let limits = if limits { Limits::Display } else { Limits::Side };
