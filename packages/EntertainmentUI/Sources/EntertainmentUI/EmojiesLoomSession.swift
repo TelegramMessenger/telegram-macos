@@ -268,6 +268,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
     }
 
     deinit {
+        fileResolver.reset(completing: true)
         dataDisposable.dispose()
         publishDisposable.dispose()
         selectionDisposable.dispose()
@@ -355,13 +356,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
 
     private func withItemFile(_ itemId: String, _ f: @escaping (EmojiesItem, TelegramMediaFile) -> Void) {
         guard let item = lookupItem(itemId) else { return }
-        if let file = fileResolver.file(for: item) {
-            f(item, file)
-        } else {
-            _ = fileResolver.resolve(item) { file in
-                f(item, file)
-            }
-        }
+        _ = fileResolver.resolve(item) { file in if let file { f(item, file) } }
     }
 
     func sendAnimated(itemId: String, packId: String, timeout: Int32?, elementId: String, call: LoomCall) {
@@ -1010,7 +1005,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
         foundFrame = EmojiesFrame()
         hostItems = [:]
         pickerFrames.reset()
-        fileResolver.reset()
+        fileResolver.reset(completing: true)
         hostedPool = [:]
         hostedPoolOrder = []
         hostedEvictionCursor = 0
@@ -1266,7 +1261,7 @@ private final class EmojiesHostedLayer: LoomSlotLayer {
             install(file: file, tint: color, collectible: collectible, size: size)
         } else {
             fetchDisposable.set(resolver.resolve(item) { [weak self] file in
-                guard let self, self.lastSize == size, self.installedTint == color, self.sticker == nil else { return }
+                guard let self, let file, self.lastSize == size, self.installedTint == color, self.sticker == nil else { return }
                 withoutLayerActions { self.install(file: file, tint: color, collectible: collectible, size: size) }
             })
         }

@@ -44,26 +44,26 @@ final class LoomMediaCacheTests: XCTestCase {
 
     func testBatchDeduplicationResetAndSingleSubscriberCancellation() {
         let media = LoomMediaBatch<Int, Int, String>(capacity: 2)
-        var reply: (([Int: String]) -> Void)?
-        var cancelled = false
+        var reply: (([Int: String]) -> Void)?, cancelled = false
         let started = expectation(description: "started")
         media.load = { groups, receive in XCTAssertEqual(groups, [4: [2, 3]]); reply = receive; started.fulfill(); return { cancelled = true } }
         media.prefetch(2, in: 4)
-        _ = media.resolve(2, in: 4) { _ in XCTFail() }
-        _ = media.resolve(3, in: 4) { _ in XCTFail() }
+        for key in [2, 3] { _ = media.resolve(key, in: 4) { _ in XCTFail() } }
         wait(for: [started], timeout: 1)
         media.reset()
         XCTAssertTrue(cancelled)
         reply?([2: "late"])
         XCTAssertNil(media.item(2))
 
-        let batch = LoomMediaBatch<Int, Int, String>(capacity: 2)
-        let seen = expectation(description: "delivered")
-        batch.load = { _, receive in receive([1: "value"]); return {} }
-        let cancel = batch.resolve(1, in: 3) { _ in XCTFail() }
-        _ = batch.resolve(1, in: 3) { XCTAssertEqual($0, "value"); seen.fulfill() }
+        let seen = expectation(description: "delivered"), missed = expectation(description: "missing"), reset = expectation(description: "reset")
+        _ = media.resolve(2, in: 3) { XCTAssertNil($0); reset.fulfill() }
+        media.reset(completing: true)
+        media.load = { _, receive in receive([1: "value"]); return {} }
+        let cancel = media.resolve(1, in: 3) { _ in XCTFail() }
+        _ = media.resolve(1, in: 3) { XCTAssertEqual($0, "value"); seen.fulfill() }
+        _ = media.resolve(2, in: 3) { XCTAssertNil($0); missed.fulfill() }
         cancel?()
-        wait(for: [seen], timeout: 1)
-        XCTAssertNil(batch.resolve(1, in: 3) { XCTAssertEqual($0, "value") })
+        wait(for: [seen, missed, reset], timeout: 1)
+        XCTAssertNil(media.resolve(1, in: 3) { XCTAssertEqual($0, "value") })
     }
 }
