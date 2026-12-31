@@ -101,13 +101,8 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
     var backingScaleFactor: CGFloat { screen?.view.window?.backingScaleFactor ?? System.backingScale }
     var isDynamicContentLocked = false
 
-    func convert(_ rect: NSRect, from view: LoomView?) -> NSRect {
-        screen?.view.convert(rect, from: view) ?? rect
-    }
-
-    func convert(_ point: NSPoint, from view: LoomView?) -> NSPoint {
-        screen?.view.convert(point, from: view) ?? point
-    }
+    func convert(_ rect: NSRect, from view: LoomPlatformView?) -> NSRect { screen?.view.convert(rect, from: view) ?? rect }
+    func convert(_ point: NSPoint, from view: LoomPlatformView?) -> NSPoint { screen?.view.convert(point, from: view) ?? point }
 
     init(frame frameRect: NSRect) {
         initialFrame = frameRect
@@ -1292,7 +1287,7 @@ extension PeerInfoLoomPage {
             records.append(editRecords[card.key]?.record ?? .null)
         }
         let session = cards.lazy.compactMap(\.item.editSession).first
-        screen.loomView?.dispatch("updateEdit", [cards.isEmpty ? .null : .record([
+        screen.handle("updateEdit", [cards.isEmpty ? .null : .record([
             "session": session.map { .int($0.id) } ?? .null, "saving": .bool(session?.hasPendingLoomSubmission == true),
             "themeChanged": .bool(themeChanged), "cards": .list(records)
         ])])
@@ -1308,17 +1303,16 @@ extension PeerInfoLoomPage {
     }
 
     private func configureEditInput(_ control: LoomNativeControl?, id: String) {
-        guard let card = fieldEditCard, let editSession = card.item.editSession else { return }
+        guard control is LoomMutableTextInput || control is LoomRichInputControl,
+              let card = orderedEditCards.first(where: { id.hasPrefix($0.ns) }), let editSession = card.item.editSession,
+              let field = PeerInfoEditFieldId(rawValue: String(id.dropFirst(card.ns.count))), card.item.expectedFields.contains(field) else { return }
         if let input = control as? LoomMutableTextInput {
-            input.allowsTextMutation = { [weak editSession] in
-                editSession?.acceptsInput(savingData: false) == true
-            }
-        } else if id == card.ns + PeerInfoEditFieldId.note.rawValue, let input = control as? LoomRichInputControl {
+            input.allowsTextMutation = { [weak editSession] in editSession?.acceptsInput(savingData: false) == true }
+        } else if field == .note, let input = control as? LoomRichInputControl {
             let editing = card.item.editing
             input.allowsContentMutation = { [weak self, weak input] in
-                guard let self, let input, let window = self.window,
-                      input.view.window === window, let loomView = self.screen?.loomView,
-                      input.view.isDescendant(of: loomView) else { return false }
+                guard let input, let window = self?.window, input.view.window === window,
+                      let page = self?.screen?.platformView, input.view.isDescendant(of: page) else { return false }
                 return editing?.draft() != nil
             }
             input.onInputStateChange = { [weak self] editor, state in
@@ -1334,7 +1328,7 @@ extension PeerInfoLoomPage {
     }
 
     private func noteSuggestionContext(for editor: InputEditingSession) -> PeerInfoNoteSuggestions.Context? {
-        guard let card = fieldEditCard, let window, let loomView = screen?.loomView, editor.scrollView.isDescendant(of: loomView),
+        guard let card = fieldEditCard, let window, let page = screen?.platformView, editor.scrollView.isDescendant(of: page),
               editor.scrollView.window === window, let content = screen?.view.superview?.superview, content.window === window else { return nil }
         return .init(account: card.item.context, viewport: self, content: content)
     }
@@ -1504,41 +1498,36 @@ extension PeerInfoLoomPage {
     }
 
     var peerInfoFocusedEditField: PeerInfoEditFieldId? {
-        guard let id = screen?.loomView?.focusedFieldId, let card = orderedEditCards.first(where: { id.hasPrefix($0.ns) }) else { return nil }
+        guard let id = screen?.platformView?.focusedFieldId, let card = orderedEditCards.first(where: { id.hasPrefix($0.ns) }) else { return nil }
         return PeerInfoEditFieldId(rawValue: String(id.dropFirst(card.ns.count)))
     }
 
     func peerInfoFocusEditField(_ field: PeerInfoEditFieldId, in item: PeerInfoLoomEditItem) -> Bool {
-        guard let view = screen?.loomView, let card = orderedEditCards.first(where: { $0.item === item }), let id = editFieldID(field, in: card) else { return false }
-        if view.hasPendingUpdate {
-            view.updateNow()
-        }
-        guard let element = view.element(id: id) else { return false }
-        var rect = convert(view.absoluteFrame(element), from: view)
+        guard let view = screen?.platformView, let card = orderedEditCards.first(where: { $0.item === item }), let id = editFieldID(field, in: card) else { return false }
+        if view.hasPendingUpdate { view.updateNow() }
+        guard let frame = view.pageRect(id: id) else { return false }
+        var rect = convert(frame, from: view)
         if !bounds.contains(rect) {
             peerInfoReveal(rect)
-            if view.hasPendingUpdate {
-                view.updateNow()
-            }
-            rect = convert(view.absoluteFrame(element), from: view)
+            if view.hasPendingUpdate { view.updateNow() }
+            guard let frame = view.pageRect(id: id) else { return false }
+            rect = convert(frame, from: view)
         }
-        return bounds.intersects(rect) && view.focusField(id: id)
+        return bounds.intersects(rect) && view.focusField(id: id, selectAll: false)
     }
 
     func peerInfoApplyValidationShake() {
-        guard let screen, let view = screen.loomView, window != nil,
+        guard let screen, let view = screen.platformView, window != nil,
               let card = fieldEditCard, editValidated[card.key] == ObjectIdentifier(card.item),
               let editSession = card.item.editSession, let field = editSession.refusedField,
-              let id = editFieldID(field, in: card), let element = view.element(id: id) else { return }
-        guard bounds.intersects(convert(view.absoluteFrame(element), from: view)) else { return }
+              let id = editFieldID(field, in: card), let rect = view.pageRect(id: id), bounds.intersects(convert(rect, from: view)) else { return }
         editSession.refusedField = nil
-        if !screen.handle("shake", [.string(id)]) {
-            editSession.refusedField = field
-        }
+        if !screen.handle("shake", [.string(id)]) { editSession.refusedField = field }
     }
 
     var peerInfoEditInputViews: [PlatformHost] {
-        guard let view = screen?.loomView else { return [] }
+        guard let page = screen?.platformView else { return [] }
+        guard let view = page as? LoomView else { return peerInfoFocusedEditField == nil ? [] : [page] }
         let ids = Set(orderedEditCards.filter { !$0.item.isStandaloneFooter }.flatMap { card in card.item.expectedFields.map { card.ns + $0.rawValue } })
         return ids.compactMap { view.placement(id: $0)?.nativeView }
     }
