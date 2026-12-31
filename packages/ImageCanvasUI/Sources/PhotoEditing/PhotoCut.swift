@@ -1,77 +1,33 @@
 import Foundation
 import TelegramRust
 
-public struct PhotoCut: Equatable, Sendable {
+public struct PhotoCut: Sendable {
     public enum Turn: String, Sendable { case right, down, left }
-
-    private final class Handle: Sendable {
-        let id: UInt64
-        init(_ id: UInt64) { self.id = id }
-        deinit { _ = loom_bridge_free(id) }
-    }
 
     public let columns: Int
     public let rows: Int
     public let fullSize: CGSize
     public let transform: AffineTransform
     public let frame: CGRect
-    private let sourceBytes: Int
-    private let handle: Handle
-
-    private static func turnCode(_ turn: Turn?) -> UInt64 {
-        switch turn { case nil: 0; case .right?: 1; case .down?: 2; case .left?: 3 }
-    }
 
     public init?(width: Int, height: Int, turn: Turn? = nil, isMirrored: Bool = false, crop: CGRect? = nil) {
-        let flags = Self.turnCode(turn) | (isMirrored ? (1 << 8) : 0) | (crop != nil ? (1 << 9) : 0)
-        let input: [UInt64] = [
-            UInt64(bitPattern: Int64(width)), UInt64(bitPattern: Int64(height)), flags,
-            Double(crop?.origin.x ?? 0).bitPattern, Double(crop?.origin.y ?? 0).bitPattern,
-            Double(crop?.size.width ?? 0).bitPattern, Double(crop?.size.height ?? 0).bitPattern,
-        ]
-        guard let id = telegram_photo_cut_open(0, input, input.count * 8).object else { return nil }
-        let handle = Handle(id)
-        var out = [UInt64](repeating: 0, count: 14)
-        let none: [UInt8] = []
-        guard telegram_photo_cut_info(id, none, 0, &out, out.count * 8) == TELEGRAM_RUST_DONE else { return nil }
-        (columns, rows, sourceBytes, self.handle) = (Int(out[0]), Int(out[1]), width * height * 4, handle)
-        fullSize = NSMakeSize(Double(bitPattern: out[2]), Double(bitPattern: out[3]))
-        transform = AffineTransform(m11: Double(bitPattern: out[4]), m12: Double(bitPattern: out[5]),
-                                    m21: Double(bitPattern: out[6]), m22: Double(bitPattern: out[7]),
-                                    tX: Double(bitPattern: out[8]), tY: Double(bitPattern: out[9]))
-        frame = NSMakeRect(Double(bitPattern: out[10]), Double(bitPattern: out[11]),
-                           Double(bitPattern: out[12]), Double(bitPattern: out[13]))
-    }
-
-    public static func == (lhs: PhotoCut, rhs: PhotoCut) -> Bool {
-        var none: [UInt8] = []
-        let other: [UInt64] = [rhs.handle.id]
-        return telegram_photo_cut_equal(lhs.handle.id, other, 8, &none, 0) == TELEGRAM_RUST_DONE
-    }
-
-    public func pixels(_ source: [UInt8]) -> [UInt8]? {
-        guard source.count == sourceBytes else { return nil }
-        var out = [UInt8](repeating: 0, count: columns * rows * 4)
-        return telegram_photo_cut_pixels(handle.id, source, source.count, &out, out.count) == TELEGRAM_RUST_DONE ? out : nil
-    }
-
-    public static func size(_ size: CGSize, turned turn: Turn?) -> CGSize {
-        let input: [UInt64] = [Double(size.width).bitPattern, Double(size.height).bitPattern, turnCode(turn)]
-        var out: [UInt64] = [0, 0]
-        _ = telegram_photo_cut_size(0, input, 24, &out, 16)
-        return NSMakeSize(Double(bitPattern: out[0]), Double(bitPattern: out[1]))
+        let part = crop ?? NSZeroRect
+        let side = switch turn { case nil: TelegramPhotoTurnNone; case .right?: TelegramPhotoTurnRight; case .down?: TelegramPhotoTurnDown; case .left?: TelegramPhotoTurnLeft }
+        var ask = TelegramPhotoCutAsk(width: Int64(width), height: Int64(height), turn: side, is_mirrored: isMirrored ? 1 : 0, has_crop: crop == nil ? 0 : 1,
+            x: part.origin.x, y: part.origin.y, crop_width: part.size.width, crop_height: part.size.height)
+        var cut = TelegramPhotoCut()
+        guard telegram_photo_cut(0, &ask, MemoryLayout<TelegramPhotoCutAsk>.size, &cut, MemoryLayout<TelegramPhotoCut>.size) == TELEGRAM_RUST_DONE else { return nil }
+        (columns, rows) = (Int(cut.columns), Int(cut.rows))
+        fullSize = NSMakeSize(cut.full_width, cut.full_height)
+        transform = AffineTransform(m11: cut.m11, m12: cut.m12, m21: cut.m21, m22: cut.m22, tX: cut.tx, tY: cut.ty)
+        frame = NSMakeRect(cut.x, cut.y, cut.width, cut.height)
     }
 
     public static func crop(_ selection: CGRect, from selectedSize: CGSize, to size: CGSize) -> CGRect? {
-        let input: [UInt64] = [
-            Double(selection.origin.x).bitPattern, Double(selection.origin.y).bitPattern,
-            Double(selection.size.width).bitPattern, Double(selection.size.height).bitPattern,
-            Double(selectedSize.width).bitPattern, Double(selectedSize.height).bitPattern,
-            Double(size.width).bitPattern, Double(size.height).bitPattern,
-        ]
-        var out: [UInt64] = [0, 0, 0, 0]
-        guard telegram_photo_cut_crop(0, input, 64, &out, 32) == TELEGRAM_RUST_DONE else { return nil }
-        return NSMakeRect(Double(bitPattern: out[0]), Double(bitPattern: out[1]),
-                          Double(bitPattern: out[2]), Double(bitPattern: out[3]))
+        let input: [Double] = [selection.origin.x, selection.origin.y, selection.size.width, selection.size.height,
+                               selectedSize.width, selectedSize.height, size.width, size.height]
+        var part = [0.0, 0.0, 0.0, 0.0]
+        guard telegram_photo_cut_crop(0, input, 64, &part, 32) == TELEGRAM_RUST_DONE else { return nil }
+        return NSMakeRect(part[0], part[1], part[2], part[3])
     }
 }
