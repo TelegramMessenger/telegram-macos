@@ -1,4 +1,5 @@
 import Foundation
+import LoomApp
 import PlatformServices
 
 public struct LaidOutLines<Line: PlatformTextLine> {
