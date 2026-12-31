@@ -99,7 +99,7 @@ package = Package(
                 "RichTextPasteCore",
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "UITestSupport", package: "TelegramUtils"), .product(name: "ThemeTestSupport", package: "TelegramTheme"),
-                .product(name: "LoomCompiler", package: "Loom"),
+                .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"), .product(name: "ChatInputText", package: "InputView"), .product(name: "InputView", package: "InputView"),
             ] + (portableOnly ? [

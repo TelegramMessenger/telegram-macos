@@ -906,3 +906,9 @@ test "each setting switch can be found by id and toggled directly" {
     tap("hideResults.switch")
     expect(!hideResults)
 }
+
+test "a long question shows how many characters are left" {
+    expect(!element("question.counter").exists)
+    handle("fieldInput", args: ["question", "ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ", []])
+    expect(element("question.counter").exists)
+}
