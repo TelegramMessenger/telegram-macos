@@ -10,7 +10,7 @@ import TelegramMedia
 import TelegramTheme
 import TelegramUtils
 import HostedRows
-import LoomCore; import FoundationUtils; import Colors
+import LoomApp; import FoundationUtils; import Colors
 import InputDataUI
 
 final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, ChatCompactListRow, ChatReactionsRow, ChatCompactVerifiedRow {

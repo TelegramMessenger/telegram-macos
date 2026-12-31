@@ -2,7 +2,7 @@ import Foundation
 import TelegramCore
 import SwiftSignalKit
 import TelegramContext
-import LoomCore
+import LoomApp
 
 public enum PopularItemType: Hashable {
 

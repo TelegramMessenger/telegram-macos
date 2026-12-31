@@ -7,7 +7,7 @@ import TelegramUtils
 import FeatureNavigation
 import InputDataUI
 import InAppSettings
-import LoomCore
+import LoomApp
 
 struct SearchPeerMenuState {
     let canOpenProfile: Bool, canManageChat: Bool, canPin: Bool, isMuted: Bool, isPinned: Bool

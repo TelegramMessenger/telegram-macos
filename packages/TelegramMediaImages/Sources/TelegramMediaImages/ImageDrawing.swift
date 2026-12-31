@@ -1,9 +1,8 @@
 import ImageBoxBlur
 import ImageDecodeXPC
-import Foundation; import LoomCore; import PlatformServices
+import Foundation; import LoomApp; import PlatformServices
 import SwiftSignalKit
 import TelegramCore
-import LoomUI
 import RangeSet
 import FoundationUtils
 import TelegramUtils

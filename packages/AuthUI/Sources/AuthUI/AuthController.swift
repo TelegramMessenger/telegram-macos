@@ -85,7 +85,7 @@ final class AuthStepsHost {
 
     func openProxy(call: LoomCall, network: Network, accountManager: AccountManager<TelegramAccountManagerTypes>) {
         guard let host = call.origin as? any LoomDocumentHost,
-              let window = (host as? PlatformHost)?.hostWindow ?? presentationAnchor,
+              let window = call.hostWindow ?? presentationAnchor,
               let size = host.value(of: "proxyModalSize")?.positivePointSize,
               let environment = InputDataUIHooks.loomEnvironment(theme) else { return }
         weak var proxyScreen: LoomScreenController?

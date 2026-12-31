@@ -1,7 +1,7 @@
 import CallParts
 import CallVideoCore
 import Foundation
-import LoomCore
+import LoomApp
 
 private extension CallVideoSource {
     init?(_ picture: CallPicture) {

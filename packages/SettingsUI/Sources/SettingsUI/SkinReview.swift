@@ -3,7 +3,7 @@ import Foundation
 import AssistantStudio
 import InputDataUI
 import LoomCompilerXPC
-import LoomCore
+import LoomApp; import LoomCore
 @_spi(LoomTools) import LoomUI
 import PlatformServices
 

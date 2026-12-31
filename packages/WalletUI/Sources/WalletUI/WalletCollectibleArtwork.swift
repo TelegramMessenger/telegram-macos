@@ -11,7 +11,7 @@ import TelegramTheme
 import TelegramUtils
 import UniqueGiftBackground
 import WalletContext
-import LoomUI
+import LoomApp; import LoomUI
 import LoomCore
 import InputDataUI
 

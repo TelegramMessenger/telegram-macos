@@ -1,6 +1,6 @@
 import Foundation
 import ColorPalette
-import LoomUI
+import LoomApp
 import Strings
 import SwiftSignalKit
 import TelegramContext

@@ -12,7 +12,7 @@ import ChatHistoryModel
 import InAppSettings
 import InputDataUI; import FeatureNavigation; import TelegramHelpers
 import LocalAnimations
-import LoomCore
+import LoomApp; import LoomCore
 import LoomTelegram
 import LoomUI
 import TelegramContext

@@ -9,7 +9,7 @@ extension LoomScreenController {
     func loadBarButtons() {
         barButtons = nil
         guard let slot = barButtonsSlot ?? rightButtonSlot else { return }
-        let specs = buttonSpecs(loomView?.value(of: slot) ?? document.state.first { $0.name == slot }?.initial)
+        let specs = buttonSpecs(slotValue(slot))
         if barButtonsSlot == nil {
             guard case let .image(name)? = specs.first?.kind, environment.context.theme.images?(name) != nil else { return }
         }
@@ -23,7 +23,7 @@ extension LoomScreenController {
     }
 
     func syncBarButtons(force: Bool = false) {
-        guard barButtons != nil, let slot = barButtonsSlot ?? rightButtonSlot, let value = loomView?.value(of: slot) else { return }
+        guard barButtons != nil, let slot = barButtonsSlot ?? rightButtonSlot, let value = slotValue(slot) else { return }
         let specs = buttonSpecs(value)
         guard force || specs != barButtons else { return }
         barButtons = specs

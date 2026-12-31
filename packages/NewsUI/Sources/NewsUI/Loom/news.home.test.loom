@@ -191,6 +191,9 @@ test "a prewarmed home builds the pages, the tabs and the search field in later 
     expect(element("pager").exists)
     expect(element("tabs").exists)
     expect(element("search").exists)
+    handle("warm", args: [2])
+    expect(state("deferred") == 0)
+    expect(element("tabs").exists && element("search").exists)
 }
 
 test "a snapped reading and a tab pick place the pill without animation" {

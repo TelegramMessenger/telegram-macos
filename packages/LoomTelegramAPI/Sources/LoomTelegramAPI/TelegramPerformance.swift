@@ -560,6 +560,7 @@ public final class TelegramSharedSubscriptionHub {
         }
         for op in ops {
             switch op {
+            case let .keyed(_, record): items.append(record)
             case let .insert(at, record):
                 let idx = max(0, min(items.count, at))
                 items.insert(record, at: idx)
@@ -568,10 +569,7 @@ public final class TelegramSharedSubscriptionHub {
             case let .move(key, to, from):
                 if let src = find(key, hint: from), items.count > 1 {
                     let dst = max(0, min(items.count - 1, to))
-                    if src != dst {
-                        let moved = items.remove(at: src)
-                        items.insert(moved, at: dst)
-                    }
+                    if src != dst { items.insert(items.remove(at: src), at: dst) }
                 }
             case let .update(key, record, at):
                 if let idx = find(key, hint: at) { items[idx] = record }

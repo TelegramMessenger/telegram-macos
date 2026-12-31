@@ -5,7 +5,7 @@ import ImageDecodeXPC
 import InputDataUI
 import Localization
 import LockdownMode
-import LoomCore
+import LoomApp; import LoomCore
 import LoomPlugins
 import LoomTelegramAPI
 import LoomUI

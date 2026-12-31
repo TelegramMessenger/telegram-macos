@@ -10,7 +10,7 @@ let portableOnly = true
 
 let systemPackages: [Package.Dependency] = [portableOnly ? .package(name: "ImageDecodeXPC", path: "../ImageDecodeXPC") : .package(name: "PlatformMac", path: "../PlatformMac")]
 let images: [Target.Dependency] = portableOnly ? [.product(name: "ImageDecodeXPC", package: "ImageDecodeXPC")] : []
-let nativeTests: [Target.Dependency] = [.product(name: "LoomCompiler", package: "Loom")] + (portableOnly ? [] : [.product(name: "PlatformMac", package: "PlatformMac")])
+let nativeTests: [Target.Dependency] = [.product(name: "LoomApp", package: "Loom"), .product(name: "LoomCompiler", package: "Loom")] + (portableOnly ? [] : [.product(name: "PlatformMac", package: "PlatformMac")])
 let nativeThemeTests = ["SkinIconsMacTests.swift"]
 let nativeShareTests = ["ShareThemeConstructionMacTests.swift", "ThemeImageDrawingMacTests.swift"]
 
@@ -19,7 +19,7 @@ let loomCore: Target.Dependency = .product(name: "LoomCoreShared", package: "Loo
 let loomUI: Target.Dependency = .product(name: "LoomUI", package: "Loom")
 let loomNavigation: Target.Dependency = .product(name: "LoomNavigation", package: "Loom")
 let platformServices: Target.Dependency = .product(name: "PlatformServices", package: "PlatformServices")
-let dependencies = [sharedCore, loomCore, loomUI, loomNavigation, platformServices, "ThemeInk"] + images
+let dependencies = [sharedCore, .product(name: "LoomApp", package: "Loom"), loomCore, loomUI, loomNavigation, platformServices, "ThemeInk"] + images
 
 let package = Package(
     name: "TelegramTheme",
@@ -40,7 +40,7 @@ let package = Package(
     targets: [
         .target(
             name: "ThemeInk",
-            dependencies: [loomCore, loomUI],
+            dependencies: [.product(name: "LoomApp", package: "Loom"), loomCore, loomUI],
             exclude: ["Loom"],
             plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .target(

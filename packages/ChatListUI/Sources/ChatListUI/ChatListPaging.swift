@@ -1,5 +1,5 @@
 import Foundation
-import LoomUI
+import LoomApp
 import PlatformServices
 import TelegramCore
 import InAppSettings
@@ -19,7 +19,7 @@ struct ChatListStateProjection: Equatable {
     let hiddenItems: PeerListHiddenItems
     let mode: PeerListMode
     let selectedForum: EnginePeer.Id?
-    let splitState: SplitViewState
+    let splitState: LoomSplitState
     let filterData: Filter
 
     init(_ state: PeerListState) {

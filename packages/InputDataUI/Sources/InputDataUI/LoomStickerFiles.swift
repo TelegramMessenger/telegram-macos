@@ -27,18 +27,18 @@ public final class LoomStickerFiles {
     public func file(id: Int64) -> TelegramMediaFile? { files[id] }
 
     public static func owner(of view: PlatformHost) -> LoomStickerFiles? {
-        sequence(first: view, next: { $0.parentHost }).lazy.compactMap { host in
-            host is LoomView ? LoomScreenController.owner(of: host)?.stickerFiles : nil
+        sequence(first: view, next: { $0.parentHost }).lazy.compactMap {
+            $0 is any LoomPageView ? LoomScreenController.owner(of: $0)?.stickerFiles : nil
         }.first
     }
 }
 
-public extension LoomView {
+public extension LoomPageView {
     func popoverAnchor(id: String, slot: String = "") -> LoomPresentationHost? {
         visiblePopoverAnchor(id).map { popoverAnchor(frame: $0, slot: slot) }
     }
 
-    func popoverAnchor(frame: CGRect, slot: String) -> LoomPresentationHost {
+    func popoverAnchor(frame: CGRect, slot: String = "") -> LoomPresentationHost {
         let name = "popover:" + slot
         if let anchor = subviews.lazy.compactMap({ $0 as? LoomPresentationHost }).first(where: { $0.slotName == name }) {
             anchor.frame = frame

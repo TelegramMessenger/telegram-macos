@@ -2,7 +2,7 @@ import ColorPalette
 import Colors
 import Foundation
 import InAppSettings
-import LoomCore
+import LoomApp
 import LoomSignalBridge
 import LoomUI
 import PlatformServices

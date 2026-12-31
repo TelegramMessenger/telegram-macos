@@ -9,7 +9,7 @@ import Localization
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
-import LoomCore
+import LoomApp
 import InputDataUI
 
 public struct EmojiTag : Equatable {

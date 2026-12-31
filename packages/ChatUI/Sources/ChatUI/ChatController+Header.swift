@@ -5,9 +5,9 @@ import Foundation
 import HiddenChats
 import InAppSettings
 import InputDataUI
-import LoomUI; import PlatformServices
+import PlatformServices
 import MediaRecorder
-import LoomCore
+import LoomApp
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -25,7 +25,7 @@ struct ChatTopicSource: Equatable {
     var keepsEmpty = true
     var startsEmpty = false
 
-    init(peer: EngineRawPeer?, parent: EngineRawPeer?, mode: ChatMode, isOwnChat: Bool, hidesHistory: Bool, layout: SplitViewState) {
+    init(peer: EngineRawPeer?, parent: EngineRawPeer?, mode: ChatMode, isOwnChat: Bool, hidesHistory: Bool, layout: LoomSplitState) {
         if isOwnChat, mode == .history || mode.isSavedMessagesThread {
             (list, keepsEmpty) = (.savedChats, mode != .history)
             return

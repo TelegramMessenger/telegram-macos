@@ -6,7 +6,7 @@ import FoundationUtils
 import InlineText
 import InputDataUI
 import Foundation; import InputTextView
-import LoomCore
+import LoomApp; import LoomCore
 import LoomUI
 import Localization
 import TelegramCore

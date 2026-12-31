@@ -41,7 +41,7 @@ let package = Package(
         .target(
             name: "TelegramUtils",
             dependencies: common + [
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 "LocalizedDateFormatting",
@@ -56,21 +56,21 @@ let package = Package(
             dependencies: common + [
                 "PeerDisplayName",
                 "RepliesPeerIds",
-                .product(name: "TelegramThemeShare", package: "TelegramTheme", condition: nil), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"),
+                .product(name: "TelegramThemeShare", package: "TelegramTheme", condition: nil), .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"),
             ],
             path: "Sources/TelegramUtilsShare",
             swiftSettings: [.define("SHARE")]),
         .target(
             name: "UITestSupport",
             dependencies: common + [
-                .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "TelegramContext", package: "TelegramContext"), .product(name: "TelegramTheme", package: "TelegramTheme"),
             ] + (portableOnly ? [] : [.product(name: "PlatformMac", package: "PlatformMac")]),
             path: "Tests/UITestSupport"),
         .testTarget(
             name: "TelegramUtilsTests",
             dependencies: ["TelegramUtils", .product(name: "AccountTestSupport", package: "TelegramContext"), "LocalizedDateFormatting", "PeerDisplayName", "PeerPresenceRefresh", .product(name: "SharedCore", package: "SharedCore"),
-                           .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "TelegramTheme", package: "TelegramTheme")],
+                           .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "TelegramTheme", package: "TelegramTheme")],
             path: "Tests/TelegramUtilsTests"),
     ]
 )

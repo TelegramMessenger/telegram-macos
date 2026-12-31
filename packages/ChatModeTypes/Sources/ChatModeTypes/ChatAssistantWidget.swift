@@ -1,4 +1,4 @@
-import Foundation; import LoomCore; import LoomUI
+import Foundation; import LoomApp; import LoomUI
 import TelegramCore
 
 public struct ChatAssistantCard: Equatable {

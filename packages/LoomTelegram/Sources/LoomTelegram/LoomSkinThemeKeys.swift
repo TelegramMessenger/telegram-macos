@@ -1,5 +1,4 @@
 import Foundation
-import LoomCore
 
 public enum LoomSkinThemeKeys {
     public static let derived: [String: String] = [
@@ -18,7 +17,7 @@ public enum LoomSkinThemeKeys {
         "filledButton": "accent", "filledButtonHover": "accentHighlight", "filledButtonText": "accentText",
     ]
 
-    public static func cascade(_ colors: inout [String: LoomColor]) {
+    public static func cascade<Ink>(_ colors: inout [String: Ink]) {
         for (key, base) in derived where colors[key] == nil {
             if let color = colors[base] { colors[key] = color }
         }

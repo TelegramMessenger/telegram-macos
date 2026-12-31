@@ -16,7 +16,7 @@ import InputDataUI
 import InputTextView
 import InstantPageRendering
 import Localization
-import LoomCore; import LoomUI
+import LoomApp; import LoomUI
 import NetworkPrimitives
 import SwiftSignalKit
 import TelegramContext; import TelegramCore; import TelegramTheme; import TelegramUtils
@@ -407,8 +407,8 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     var meUrlPrefix: String { "https://t.me/" }
     var meUrlDisplayPrefix: String { "t.me/" }
     var meUrlHost: String { "t.me" }
-    var layout = SplitViewState.dual { didSet { layoutHandler.set(layout) } }
-    private let layoutHandler = ValuePromise<SplitViewState>(ignoreRepeated: true)
+    var layout = LoomSplitState.dual { didSet { layoutHandler.set(layout) } }
+    private let layoutHandler = ValuePromise<LoomSplitState>(ignoreRepeated: true)
     var timestamp: Int32 { Int32(Date().timeIntervalSince1970) }
     var contentSettings = ContentSettings.default
     var isCurrent: Bool { true }
@@ -424,7 +424,7 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     let captureExclusionManager = CaptureExclusionManager()
     var autoplayMedia = AutoplayMediaPreferences.defaultSettings
     var chatThemes: Signal<[(ChatTheme, TelegramPresentationTheme)], NoError> { .single([]) }
-    var layoutValue: Signal<SplitViewState, NoError> { layoutHandler.get() }
+    var layoutValue: Signal<LoomSplitState, NoError> { layoutHandler.get() }
     var isInGlobalSearch = false
     var stickerSettings: StickerSettings { .defaultSettings }
     var emojiGameInfo: EmojiGameInfo { fatalError() }

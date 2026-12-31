@@ -9,7 +9,6 @@ import SwiftSignalKit
 import TelegramCore
 import RichTextEditorViews
 import RichTextEditorCore
-import struct RichTextEditorCore.Document
 import Strings
 import ColorPalette
 import Localization
@@ -21,7 +20,7 @@ import InputDataUI
 import InputTextView
 import InstantPageRendering
 import InputView
-import LoomCore
+import LoomApp; import LoomCore
 import LoomUI
 
 private let _richTextEditorLocalizationSetup: Void = {
@@ -35,9 +34,7 @@ private let _richTextEditorLocalizationSetup: Void = {
                                            action: replyMarkupButtonAction(from: button.action),
                                            color: replyMarkupColor(from: button.color),
                                            isLink: button.isLink)
-        guard let cg = instantPageButtonActionIcon(InstantPageButtonUIModel(button: pageButton).icon) else { return nil }
-        return LoomImage(cg, size: NSSize(width: CGFloat(cg.width) / System.backingScale,
-                                          height: CGFloat(cg.height) / System.backingScale))
+        return instantPageButtonActionIcon(InstantPageButtonUIModel(button: pageButton).icon)
     }
 }()
 
@@ -118,7 +115,7 @@ final class EditorSession: LoomPageBackend, LoomScreenLibrary {
 
     init(
         context: any AccountContextProtocol,
-        initialDocument: Document?,
+        initialDocument: RichTextEditorCoreDocument?,
         initialDraft: (blocks: [RichTextOutgoingBlock], media: [String: EngineMedia])?,
         chat: ChatInteraction? = nil,
         editing: EngineMessage? = nil,
@@ -215,7 +212,7 @@ final class EditorSession: LoomPageBackend, LoomScreenLibrary {
             }
         }
         editor.canvas.onCodeHeaderClicked = toolbarPrompt(context, RichTextEditorCoordinator.presentCodeLanguagePrompt)
-        editor.document = Document(blocks: [])
+        editor.document = RichTextEditorCoreDocument(blocks: [])
 
         applyTheme()
         appearanceDisposable.set((appearanceSignal |> deliverOnMainQueue).start(next: { [weak self] _ in
@@ -852,7 +849,7 @@ private enum RichMediaControls {
 @available(macOS 12, *)
 func showRichTextEditor(chatInteraction chat: ChatInteraction, editing: EngineMessage? = nil, refused: SubmittedEdit? = nil, seed: ChatInputRichTextEditorSeed = .empty, morphRegion: (() -> ModalMorphRegion?)? = nil) {
     let context = chat.interactionContext
-    func present(_ origin: AnalyticsContext, fragment: Document? = nil, page: InstantPage? = nil) {
+    func present(_ origin: AnalyticsContext, fragment: RichTextEditorCoreDocument? = nil, page: InstantPage? = nil) {
         let paste = fragment != nil || page != nil
         let target = paste ? chat.presentation.interfaceState.editState.map { EngineMessage($0.message) } : editing
         if !paste, target == nil { chat.storePendingRichTextDraft?() }

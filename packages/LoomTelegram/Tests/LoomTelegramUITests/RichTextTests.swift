@@ -1,7 +1,7 @@
 import AppKit
 import XCTest
 @testable import LoomCompiler
-@testable import LoomCore
+import LoomApp; @testable import LoomCore
 @testable import LoomUI
 @testable import LoomTools
 import LoomTelegram

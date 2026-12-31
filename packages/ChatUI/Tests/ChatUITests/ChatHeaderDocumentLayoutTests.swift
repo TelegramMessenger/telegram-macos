@@ -8,7 +8,7 @@ import Foundation
 import InputDataUI
 import InputView
 import LoomCompiler
-import LoomCore
+import LoomApp; import LoomCore
 import FoundationUtils; import Colors
 import LoomSignalBridge
 import LoomTelegram

@@ -1,4 +1,4 @@
-import LoomCore; import Foundation
+import LoomApp; import Foundation
 import Colors
 import ChatHistoryModel
 import TelegramCore

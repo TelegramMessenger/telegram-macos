@@ -1,7 +1,7 @@
 import ChatModeTypes
 import Foundation
 import PlatformServices
-import LoomCore
+import LoomApp
 import LoomUI
 import TelegramCore
 import TelegramMedia

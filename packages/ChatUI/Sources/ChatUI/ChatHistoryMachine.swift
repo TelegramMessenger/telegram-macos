@@ -1,7 +1,7 @@
 import ChatCore
 import ChatHistoryModel
 import ChatModeTypes
-import LoomUI
+import LoomApp
 import TelegramContext
 import TelegramCore
 

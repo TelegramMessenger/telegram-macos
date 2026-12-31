@@ -31,7 +31,7 @@ Speech becomes text on the computer itself: a voice message, a recording before 
 
 It connects through the SOCKS5 or HTTP proxy of the system, unless the user chose a proxy (`SystemProxyFollower` in `PlatformServices`). "Use system proxy settings" on the page of the proxies turns that off. With "Use for Calls" a call takes the SOCKS5 proxy too; an HTTP proxy can't carry one. It also follows a proxy that is turned on, off or changed while the program runs.
 
-Each start on Linux without `--sample` makes the program the one that opens `tg:` links of the desktop (`DesktopLinkHandler.registerUnlessTaken`): it writes a desktop file and the default for `x-scheme-handler/tg`, or names the `telegram.desktop` of an installed package. A link scheme that another program has stays with it.
+Each start on Linux without `--sample` makes the program the one that opens `tg:` links of the desktop (`HostDesktopEntries.register`): it writes a desktop file and the default for `x-scheme-handler/tg`, or names the `telegram.desktop` of an installed package. A link scheme that another program has stays with it.
 
 The tray icon (`StartTray`) follows the switch in General Settings. A click on it brings the window back, and its menu has the accounts, show or hide, and quit. Choosing an account there, even the one that is open already, brings the window back too. The menu itself is `PlatformStatusMenu`, the same as on the Mac. Its picture is `Logo_64.png` next to the program, `build.py` links it there. General Settings says what the close button and Ctrl+W do: hide the window while the program goes on (`program.staysInTray`, the default), minimise it or end the program. Without the icon the default ends the program too. Quit in the menu and Ctrl+Q end it in each case.
 

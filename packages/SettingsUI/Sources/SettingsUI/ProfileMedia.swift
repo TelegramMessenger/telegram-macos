@@ -3,7 +3,7 @@ import FeatureNavigation
 import FoundationUtils
 import ImageDecodeXPC
 import InputDataUI
-import LoomCore
+import LoomApp; import LoomCore
 import LoomUI
 import SwiftSignalKit
 import Foundation; import PlatformServices

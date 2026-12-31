@@ -1,6 +1,6 @@
 import Foundation; import PlatformServices
 import InputDataUI
-import LoomCore
+import LoomApp
 
 final class EditVideoToolsSession {
     private let still: LoomPixelImage

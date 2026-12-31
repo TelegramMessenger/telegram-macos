@@ -2,7 +2,7 @@ import ChatModeTypes
 import Foundation
 import InputDataUI
 import LoomCompiler
-import LoomCore
+import LoomApp; import LoomCore
 import LoomNavigation
 import LoomTelegram
 @_spi(LoomTools) import LoomUI

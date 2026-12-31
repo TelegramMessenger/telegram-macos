@@ -1,6 +1,6 @@
 import Foundation
 import ColorPalette
-import LoomCore
+import LoomApp; import LoomCore
 import PlatformServices
 import LoomUI
 

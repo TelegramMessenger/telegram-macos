@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 import LoomUI
 import SceneSimulation
 import Foundation

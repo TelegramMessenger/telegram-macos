@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 
 func webAppAlertInformation(_ template: (LoomMarkdownTemplate) -> String) -> Value {
     let values = LoomMarkdownTemplate()

@@ -1,7 +1,7 @@
 import LoomCompiler
 import LoomTelegram
 @testable import InlineStickerLayer
-import LoomCore
+import LoomApp
 import LoomUI
 import XCTest
 

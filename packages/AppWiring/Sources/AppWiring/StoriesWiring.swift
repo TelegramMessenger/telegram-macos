@@ -15,7 +15,7 @@ import PlatformServices
 import TelegramMedia
 import ChatUI
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomUI
 
 private final class StoryEntertainmentHostImpl: StoryEntertainmentHost {

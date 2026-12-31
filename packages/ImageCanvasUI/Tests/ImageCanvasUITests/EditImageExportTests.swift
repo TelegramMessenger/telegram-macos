@@ -1,4 +1,4 @@
-import PhotoEditing
+import LoomApp; import PhotoEditing
 @testable import ImageCanvasUI
 import XCTest
 

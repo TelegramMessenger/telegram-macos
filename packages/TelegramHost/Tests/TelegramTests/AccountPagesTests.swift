@@ -9,7 +9,7 @@ import HiddenChats
 @testable import InAppSettings
 import InputDataUI
 import LockdownMode
-import LoomCore
+import LoomApp; import LoomCore
 import LoomNavigation
 import LoomTelegramAPI
 import LoomUI
@@ -421,7 +421,7 @@ final class AccountPagesTests: AccountPageTestCase {
         }
         defer { DeviceSettings.store.set(Double?.none, for: "kLeftColumnWidth"); wear(split); window.setFrame(CGRect(origin: .zero, size: TelegramStart.size), display: true) }
         wear(LoomRecord(["sidebarWidth": .int(328)]))
-        for (width, layout, list) in [(TelegramStart.size.width, .dual, 328), (500, .single, nil), (TelegramStart.size.width, .dual, 460)] as [(CGFloat, SplitViewState, CGFloat?)] {
+        for (width, layout, list) in [(TelegramStart.size.width, .dual, 328), (500, .single, nil), (TelegramStart.size.width, .dual, 460)] as [(CGFloat, LoomSplitState, CGFloat?)] {
             window.setFrame(CGRect(x: 0, y: 0, width: width, height: 600), display: true)
             XCTAssertTrue(Self.wait { window.root.layoutSubtreeIfNeeded(); return context.layout == layout && (list == nil || shell.bounds.width == list) }, "\(context.layout) \(shell.bounds.width)")
             DeviceSettings.updateLeftColumnWidth(460)
@@ -572,7 +572,7 @@ final class AccountPagesTests: AccountPageTestCase {
         defer { window.setFrame(CGRect(origin: .zero, size: TelegramStart.size), display: true) }
         finish(context.engine.peers.updateChatListFiltersInteractively { _ in [.allChats, Self.lab] })
         XCTAssertTrue(Self.wait { list.filterValue.tabs.contains(Self.lab) })
-        for (width, layout, kept) in [(TelegramStart.size.width, SplitViewState.dual, true), (380, .single, false)] {
+        for (width, layout, kept) in [(TelegramStart.size.width, LoomSplitState.dual, true), (380, .single, false)] {
             window.setFrame(CGRect(x: 0, y: 0, width: width, height: 600), display: true)
             XCTAssertTrue(Self.wait { window.root.layoutSubtreeIfNeeded(); return context.layout == layout })
             XCTAssertTrue(Self.start.open("chat.screen", state: ["peerId": .string(text(Self.alice))]))

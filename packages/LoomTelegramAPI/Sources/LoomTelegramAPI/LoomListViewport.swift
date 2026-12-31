@@ -6,8 +6,6 @@ public final class LoomDialogWindow {
         case chat(folder: Int32?, archived: Bool, peer: Int64, anchor: Int64?, after: Bool)
     }
 
-    public var observe: (@escaping (Value) -> Void) -> () -> Void = { _ in {} }
-    public var page: (Bool) -> Void = { _ in }
     public var move: (Int, Int) -> Move? = { _, _ in nil }
     public var cancel: (() -> Void)? { willSet { cancel?() } }
 

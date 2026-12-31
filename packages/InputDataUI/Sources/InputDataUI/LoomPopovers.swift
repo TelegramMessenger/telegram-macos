@@ -21,13 +21,13 @@ public enum LoomPopovers {
     }
 
     @discardableResult
-    public static func show(_ controller: LoomScreenHost, in loom: LoomView, element id: String, edge: NSRectEdge? = nil, inset: NSPoint = .zero, hoverDelay: Double = 0, isStatic: Bool = false, animation: Animation = .classic, closeOnMouseExit: Bool = true) -> LoomPopoverHandle? {
+    public static func show(_ controller: LoomScreenHost, in loom: any LoomPageView, element id: String, edge: NSRectEdge? = nil, inset: NSPoint = .zero, hoverDelay: Double = 0, isStatic: Bool = false, animation: Animation = .classic, closeOnMouseExit: Bool = true) -> LoomPopoverHandle? {
         guard let location = loom.popoverLocation(id) else { return nil }
         return show(controller, in: loom, rect: location, edge: edge, inset: inset, hoverDelay: hoverDelay, isStatic: isStatic, animation: animation, closeOnMouseExit: closeOnMouseExit)
     }
 
     @discardableResult
-    public static func show(_ controller: LoomScreenHost, in loom: LoomView, rect: @escaping () -> NSRect?, edge: NSRectEdge? = nil, inset: NSPoint = .zero, hoverDelay: Double = 0, isStatic: Bool = false, animation: Animation = .classic, closeOnMouseExit: Bool = true) -> LoomPopoverHandle? {
+    public static func show(_ controller: LoomScreenHost, in loom: any LoomPageView, rect: @escaping () -> NSRect?, edge: NSRectEdge? = nil, inset: NSPoint = .zero, hoverDelay: Double = 0, isStatic: Bool = false, animation: Animation = .classic, closeOnMouseExit: Bool = true) -> LoomPopoverHandle? {
         present(controller, edge, inset, hoverDelay, isStatic || !closeOnMouseExit, animation, nil) { [weak loom] in
             loom.flatMap { view in rect().map { .init(view: view, rect: $0) } }
         }

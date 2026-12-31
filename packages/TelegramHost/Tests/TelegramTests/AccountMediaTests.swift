@@ -23,7 +23,7 @@ import LoomAssetHelperServer
 import LoomCompiler
 import LoomCompilerServer
 import LoomCompilerXPC
-import LoomCore
+import LoomApp; import LoomCore
 import LoomNavigation
 import LoomPlugins
 import LoomSignalBridge

@@ -53,7 +53,7 @@ export func headerPanels(s) {
         "paging": folders && expanded && !s.forumPeer && s.multiple,
         "fadeStories": oneRow && s.tokens.searchOverlay == 1,
         "oneRow": oneRow, "storiesBelow": oneRow && (s.tokens.storiesBelowSearch ?? 0) == 1, "searching": s.search,
-        "railWidth": railWidth, "rail": rail, "topicBar": topicBar,
+        "railWidth": railWidth, "short": s.short, "rail": rail, "topicBar": topicBar,
         "contactsPlacement": boxed ? 3 : 4,
         "stake": topicBar || topicSearch ? 0 : oneRow ? bar : s.folders && !s.sidebar && !s.mini && !s.parentArchive ? 126 : boxed ? 92 : 90,
         "menu": s.mode == "saved" ? "empty" : s.forumPeer ? "forum" : s.contacts ? "contacts" : archiveMenu ? "archiveMenu" : archive ? "archive" : "chats",

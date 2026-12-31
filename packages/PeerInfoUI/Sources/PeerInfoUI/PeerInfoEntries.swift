@@ -5,7 +5,7 @@ import HostedRows
 import InputDataUI
 import TelegramContext
 import TelegramTheme
-import LoomCore
+import LoomApp
 import LoomUI
 import PlatformServices
 import PeerInfoRules

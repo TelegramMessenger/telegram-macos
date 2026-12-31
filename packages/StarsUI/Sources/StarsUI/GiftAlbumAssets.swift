@@ -2,7 +2,7 @@ import ChatModeTypes
 import Foundation
 import HiddenChats
 import InputDataUI
-import LoomCore
+import LoomApp; import LoomCore
 import LoomTelegram
 import LoomTelegramAPI
 import LoomUI

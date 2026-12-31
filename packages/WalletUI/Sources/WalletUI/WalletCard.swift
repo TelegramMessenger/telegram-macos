@@ -2,7 +2,7 @@ import Foundation
 import TelegramTheme
 import InputDataUI
 import Localization
-import LoomCore
+import LoomApp; import LoomCore
 import LoomTelegram
 import LoomTelegramAPI
 import LoomUI

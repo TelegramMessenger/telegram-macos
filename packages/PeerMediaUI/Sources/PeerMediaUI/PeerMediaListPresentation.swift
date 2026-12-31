@@ -3,7 +3,7 @@ import AppAnalytics
 import ChatCore
 import TelegramMedia
 import InputDataUI
-import LoomCore
+import LoomApp; import LoomCore
 import LoomUI
 import ChatModeTypes
 import SharedMediaRows

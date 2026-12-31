@@ -7,7 +7,7 @@ import TelegramEngineBackend
 import TelegramContext
 import TelegramUtils
 import PlatformServices; import FoundationUtils
-import LoomCore
+import LoomApp
 import HiddenChats
 import ChatHistoryModel
 

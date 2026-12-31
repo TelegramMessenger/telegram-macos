@@ -228,11 +228,11 @@ public final class NewsPaneSession<Context: AccountContextProtocol> {
             return true
         }, { [weak self] in
             guard let self, stillHidden(), let pending = self.pendingHome, pending.isLoaded() else { return true }
-            Self.traceStep("home.pages", pending) { Self.warm(pending, level: 2) }
+            Self.traceStep("home.pages", pending) { pending.handle("warm", [.int(2)]) }
             return true
         }, { [weak self] in
             guard let self, stillHidden(), let pending = self.pendingHome, pending.isLoaded() else { return true }
-            Self.traceStep("home.tabs", pending) { Self.warm(pending, level: 1) }
+            Self.traceStep("home.tabs", pending) { pending.handle("warm", [.int(1)]) }
             return true
         }, { [weak self] in
             guard let self, stillHidden() else { return true }
@@ -291,11 +291,6 @@ public final class NewsPaneSession<Context: AccountContextProtocol> {
         guard home == nil, let pending = pendingHome else { return }
         pendingHome = nil
         mountHome(pending, frame: controller.bounds)
-    }
-
-    private static func warm(_ home: LoomScreenController, level: Int) {
-        guard let current = home.loomView?.value(of: "deferred")?.asInt, current > level else { return }
-        _ = home.handle("warm", [.int(level)])
     }
 
     private func prepareHome(deferred: Int = 0) {
@@ -388,9 +383,10 @@ public final class NewsPaneSession<Context: AccountContextProtocol> {
 
     private func mountHome(_ home: LoomScreenController, frame: NSRect) {
         guard let feeds else { return }
-        if !home.isLoaded() { home.set("deferred", .int(0)) }
+        let preloaded = home.isLoaded()
+        if !preloaded { home.set("deferred", .int(0)) }
         NewsFeedTrace.section("home.load") { home.loadViewIfNeeded(frame) }
-        Self.traceStep("home.warm", home) { Self.warm(home, level: 0) }
+        if preloaded { Self.traceStep("home.warm", home) { home.handle("warm", [.int(0)]) } }
         self.home = home
         pane?.set("mounted", .bool(true))
         NewsFeedTrace.section("home.startTab") { model.resolveStartTab() }

@@ -2,7 +2,7 @@ import Colors
 #if canImport(AppKit)
 import AppKit
 #endif
-import LoomCore
+import LoomApp
 import LoomUI
 import XCTest
 @testable import TelegramTheme

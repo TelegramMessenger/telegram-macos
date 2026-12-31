@@ -1,7 +1,7 @@
 import PlatformServices
 import Foundation
 import InstantPageRendering
-import LoomCore
+import LoomApp
 import LoomUI
 import ChatModeTypes
 import SwiftSignalKit

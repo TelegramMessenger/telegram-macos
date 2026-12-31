@@ -1,7 +1,7 @@
 #if !os(macOS)
 import Colors; import Foundation
 import ColorPalette
-import LoomCore; import LoomGeometry; import LoomUI
+import LoomApp; import LoomGeometry; import LoomUI
 import SwiftSignalKit
 import TelegramCore
 import ThemeInk

@@ -3,7 +3,7 @@ import TelegramContext
 import WalletContext
 import InputDataUI
 import PlatformServices
-import LoomCore
+import LoomApp
 import LoomUI
 
 @available(macOS 10.15, *)
@@ -23,10 +23,9 @@ final class WalletStickerTutorial {
     private weak var grid: WalletCollectablesGrid?
     private var offer: Offer?
     private var sticker: WalletContext.CardSticker?
-    private var carrying = false
     private var visible = false
     private var shown = false
-    private var tip: LoomView?
+    private var tip: LoomApplicationPage?
     private var tipGeometry: [Value] = []
 
     private var noticeKey: String {
@@ -47,9 +46,19 @@ final class WalletStickerTutorial {
     }
 
     func start(card: WalletCardSession, grid: WalletCollectablesGrid, gift: WalletContext.Collectible, spot: WalletCardSession.StickerSpot, canStart: @escaping () -> Bool) {
-        guard offer == nil, sticker == nil, let view = makeTip(for: card) else { return }
+        guard offer == nil, sticker == nil, let parent = card.view?.window?.contentView, let document = Self.tipDocument,
+              let environment = (context as? LoomUIContextProviding)?.loomUI else { return }
+        let page = LoomApplicationPage(id: nil, document: document, context: environment.refreshTheme(), initialState: [:], frame: parent.bounds, trust: .app)
+        page.view.backgroundToken = "clear"
+        page.view.acceptsFocus = false
+        page.view.passesThroughUnpainted = true
+        page.view.autoresizingMask = [.width, .height]
+        page.onEvent = { [weak self] event, arguments in self?.handle(event, arguments) }
+        page.startSources()
+        parent.addSubview(page.view)
+        tip = page
         offer = Offer(card: card, grid: grid, gift: gift, spot: spot, canStart: canStart)
-        view.handle("offer")
+        page.handle("offer")
     }
 
     private func begin() {
@@ -77,7 +86,7 @@ final class WalletStickerTutorial {
 
     func picked(_ id: String) {
         guard sticker?.gift.address == id else { return }
-        carrying = true
+        tipGeometry = []
         tip?.handle("picked")
     }
 
@@ -93,31 +102,13 @@ final class WalletStickerTutorial {
         }
         card?.setStickerHint(nil, outline: nil)
         if let old = tip {
-            old.onEmit = nil
-            DispatchQueue.main.async { old.removeFromSuperview() }
+            old.onEvent = nil
+            DispatchQueue.main.async { old.view.removeFromSuperview() }
         }
         tip = nil
         tipGeometry = []
         offer = nil
         sticker = nil
-        carrying = false
-    }
-
-    private func makeTip(for card: WalletCardSession) -> LoomView? {
-        guard let parent = card.view?.window?.contentView, let document = Self.tipDocument,
-              let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
-        let view = LoomView(document: document, context: environment.refreshTheme(), frame: parent.bounds, trust: .app, rendersInitially: false)
-        view.backgroundToken = "clear"
-        view.acceptsFocus = false
-        view.passesThroughUnpainted = true
-        view.autoresizingMask = [.width, .height]
-        view.onEmit = { [weak self] event, arguments in
-            self?.handle(event, arguments)
-        }
-        parent.addSubview(view)
-        tip = view
-        tipGeometry = []
-        return view
     }
 
     private func handle(_ event: String, _ arguments: [Value]) {
@@ -136,7 +127,7 @@ final class WalletStickerTutorial {
     }
 
     private func positionTip() {
-        guard let sticker, let tip, let parent = tip.superview else { return }
+        guard let sticker, let tip, let parent = tip.view.superview else { return }
         func box(_ rect: CGRect?) -> Value {
             rect.map { .list([$0.minX, $0.minY, $0.width, $0.height].map { .double(Double($0)) }) } ?? .null
         }
@@ -147,7 +138,7 @@ final class WalletStickerTutorial {
             cardRect = parent.convert(CGRect(x: center.x - side / 2, y: center.y - side / 2, width: side, height: side), from: view)
         }
         let geometry: [Value] = [
-            .bool(carrying), box(cardRect), box(grid?.tileFrame(sticker.gift.address, in: parent)),
+            box(cardRect), box(grid?.tileFrame(sticker.gift.address, in: parent)),
             .double(Double(parent.bounds.width)), .double(Double(parent.bounds.height)),
             .bool(parent.isFlipped), .double(Double(parent.window?.backingScaleFactor ?? 2)),
         ]

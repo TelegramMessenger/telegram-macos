@@ -1904,8 +1904,6 @@
     "name": "chats",
     "summary": "The chat list and chat folders of the current account, and the common changes to a chat (mute, archive, pin, mark read, auto-delete, clear history).",
     "functions": [
-      {"name": "dialogRows","kind": "source","access": "app","summary": "Prepared rows in head, pinned and rest sections for the active list window.", "appData":"dialogRows", "route":"native"},
-      {"name": "pageDialogs","parameters": ["direction"],"kind": "action","access": "app","summary": "Request earlier or later rows at the top or bottom of this list.","appData": "pageDialogs","parameterTypes": ["string"],"rules": {"direction": ["top","bottom"]}},
       {"name": "movePinned","parameters": ["from","to"],"kind": "action","access": "app","summary": "Move a pinned dialog or topic by index within the active folder or forum.", "appData":"movePinned", "parameterTypes":["int","int"], "validation":"movePinned"},
       {"name": "removeManagingBot","parameters": ["id"],"parameterTypes": ["string"],"kind": "action","access": "app","summary": "Remove the business bot from a visible chat.","appData": "removeManagingBot","coercions": {"id": "decimalID"},"rules": {"id": "peerId"}},
       {"name": "toggleManagingBot","parameters": ["id"],"parameterTypes": ["string"],"kind": "action","access": "app","summary": "Pause or resume the business bot in a visible chat.","appData": "toggleManagingBot","coercions": {"id": "decimalID"},"rules": {"id": "peerId"}},

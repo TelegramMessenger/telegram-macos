@@ -16,7 +16,7 @@ func autoreleasepool<T>(invoking body: () throws -> T) rethrows -> T { try body(
 @_exported import LoomUI
 @_exported import PlatformServices
 @_exported import Strings
-import InAppSettings
+import InAppSettings; import LoomApp
 import TelegramTheme
 import ThemeTestSupport
 import UITestSupport

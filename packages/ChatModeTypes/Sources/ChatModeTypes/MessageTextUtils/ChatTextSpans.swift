@@ -1,7 +1,7 @@
 import Foundation
 import InlineText
 import PlatformServices; import FoundationUtils; import Colors
-import LoomCore
+import LoomApp; import LoomCore
 import LoomUI
 #if canImport(PlatformTextMac)
 import PlatformTextMac
@@ -531,8 +531,8 @@ public struct ChatTextSpans {
     }
 
     public func decorated(_ host: LoomHostTextLayout, strokesLink: ((Any, String) -> Bool)? = nil,
-                          highlight: (range: NSRange, color: LoomColor)? = nil) -> LoomHostTextLayout {
-        var strokes = highlight.map { ChatCompactTextLayout.highlights($0.range, color: $0.color, lines: host.lines, origins: host.origins, lineHeight: host.lineHeight) } ?? []
+                          highlight: (range: NSRange, color: PlatformColor)? = nil) -> LoomHostTextLayout {
+        var strokes = highlight.map { ChatCompactTextLayout.highlights($0.range, color: $0.color.cgColor, lines: host.lines, origins: host.origins, lineHeight: host.lineHeight) } ?? []
         guard faces != nil, !spans.isPlain else { return strokes.isEmpty ? host : host.withFills(host.fills, backgroundFills: host.backgroundFills + strokes) }
         let decorated = spans.rich.runs.filter { ($0.strike || $0.underline) && $0.emoji == nil }
         if let strokesLink {

@@ -7,7 +7,7 @@ import PlatformServices; import Colors
 
 public final class LoomEmbeddedScreen {
     let application: LoomApplicationPage
-    public var platformView: LoomPlatformView { application.platformView }
+    public var platformView: any LoomPageView { application.platformView }
     let legacyView: LoomView!
     public var view: LoomView { legacyView }
     public var appPage: Page? { application.page }

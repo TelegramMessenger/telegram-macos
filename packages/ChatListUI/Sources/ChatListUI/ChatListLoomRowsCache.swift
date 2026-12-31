@@ -3,6 +3,7 @@ import InputDataUI
 import Foundation
 import Localization
 import LoomCore
+import LoomApp
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -42,9 +43,9 @@ extension ChatListLoomRows {
     }
 
     struct Delta {
-        var headOps: [LoomListOp]
-        var pinnedOps: [LoomListOp]
-        var restOps: [LoomListOp]
+        var headOps: [Row]
+        var pinnedOps: [Row]
+        var restOps: [Row]
         var removedKeys: [String]
         var upsertedEntries: [(String, AppearanceWrapperEntry<UIChatListEntry>)]
         var upsertedLegacy: [(String, ChatListRow)]
@@ -731,7 +732,7 @@ extension ChatListLoomRows {
         }
 
         struct SectionPlan {
-            var ops: [LoomListOp] = []
+            var ops: [Row] = []
             var pendingInserts: [(opIndex: Int, finalIdx: Int, key: String, entry: AppearanceWrapperEntry<UIChatListEntry>)] = []
             var pendingUpdates: [(finalIdx: Int, key: String, entry: AppearanceWrapperEntry<UIChatListEntry>)] = []
             var linkChecks: [(key: String, idx: Int)] = []

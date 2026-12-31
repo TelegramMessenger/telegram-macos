@@ -1,5 +1,5 @@
 import Colors
-import LoomCore
+import LoomApp; import LoomCore
 import LoomUI
 import PlatformServices
 import XCTest

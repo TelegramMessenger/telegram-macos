@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 
 final class AIDuckRigStore {
     static let shared = AIDuckRigStore()

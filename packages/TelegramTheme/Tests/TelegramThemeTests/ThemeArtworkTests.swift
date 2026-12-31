@@ -1,6 +1,6 @@
 import Colors; import Foundation
 import ColorPalette
-import LoomCore; import LoomGeometry; import LoomUI
+import LoomApp; import LoomGeometry; import LoomUI
 import XCTest
 @testable import TelegramTheme
 

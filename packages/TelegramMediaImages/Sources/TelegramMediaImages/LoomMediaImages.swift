@@ -4,7 +4,7 @@ import TelegramCore
 import TelegramMediaResources
 import SwiftSignalKit
 import TelegramTheme
-import LoomCore
+import LoomApp
 import LoomUI
 import PlatformServices
 import TelegramUtils

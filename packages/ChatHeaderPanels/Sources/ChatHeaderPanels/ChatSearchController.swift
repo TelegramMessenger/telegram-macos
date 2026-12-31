@@ -2,7 +2,7 @@ import Foundation
 import ChatCore
 import InlineStickerLayer
 import LoomUI
-import LoomCore
+import LoomApp
 import TelegramCore
 import SwiftSignalKit
 import ChatHistoryModel

@@ -3,7 +3,7 @@ import CanvasMetrics; import InputDataUI
 import Colors; import FoundationUtils
 import LoomUI
 import ColorPalette
-import LoomCore
+import LoomApp
 import TelegramTheme
 
 final class EditImageCanvasMedia: LoomImageSource {

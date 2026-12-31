@@ -1,7 +1,7 @@
 #if !os(macOS)
 import Foundation
 import LoomCompiler
-import LoomCore
+import LoomApp; import LoomCore
 import LoomNavigation
 import LoomUI
 import PlatformServices

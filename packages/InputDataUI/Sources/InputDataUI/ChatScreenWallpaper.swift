@@ -1,6 +1,6 @@
 import Foundation
 import Colors
-import LoomCore
+import LoomApp; import LoomCore
 import LoomUI
 
 public final class ChatScreenWallpaperImages: LoomImageSource {

@@ -1,4 +1,4 @@
-import LoomCore; import LoomGeometry; import Colors; import CanvasMetrics; import PhotoEditing
+import LoomApp; import LoomCore; import LoomGeometry; import Colors; import CanvasMetrics; import PhotoEditing
 import Foundation; import PlatformServices
 import TelegramCore
 import TelegramTheme

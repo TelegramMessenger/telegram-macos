@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 import SwiftSignalKit
 import Foundation
 import LoomUI

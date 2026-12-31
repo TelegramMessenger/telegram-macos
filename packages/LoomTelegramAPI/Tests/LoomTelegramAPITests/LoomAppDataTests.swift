@@ -1211,10 +1211,8 @@ final class LoomAppDataTests: XCTestCase {
 
         XCTAssertNil(LoomListCommand.decode("app.activateRow", ["one", "bad"]))
         guard case .activate("one", .story) = LoomListCommand.decode("app.activateRow", ["one", "story"]) else { return XCTFail() }
-        var cancelled = 0
-        var window: LoomDialogWindow? = LoomDialogWindow()
-        window?.cancel = { cancelled += 1 }
-        window?.cancel = { cancelled += 1 }
+        var cancelled = 0, window: LoomDialogWindow? = .init()
+        for _ in 0..<2 { window?.cancel = { cancelled += 1 } }
         XCTAssertEqual(cancelled, 1)
         window = nil
         XCTAssertEqual(cancelled, 2)
@@ -1344,6 +1342,8 @@ final class LoomAppDataTests: XCTestCase {
                 XCTAssertNil(decode(op, valid + [.null]), op.rawValue)
             }
         }
+        XCTAssertNil(LoomAppDataRead(rawValue: "chats.dialogRows"))
+        XCTAssertNil(LoomAppDataAction(rawValue: "chats.pageDialogs"))
         sweep(LoomAppDataRead.allCases, LoomReadRequest.init)
         sweep(LoomAppDataAction.allCases, LoomActionRequest.init)
         sweep(LoomAppDataWrite.allCases, LoomWriteRequest.init)
@@ -1555,7 +1555,7 @@ final class LoomAppDataTests: XCTestCase {
             (.saveShareStyle, [true]), (.prepareAttachments, [""]),
             (.sendAttachments, ["sent", true, "invalid", false, "enter"]), (.sendAttachments, ["sent", true, "", "yes", "enter"]),
             (.forgetAnimatedEmoji, ["abc_12"]), (.setSkinTone, ["", .null, ""]),
-            (.pageDialogs, ["left"]), (.movePinned, [0, -1]), (.movePinned, [1, 1]),
+            (.movePinned, [0, -1]), (.movePinned, [1, 1]),
             (.searchGifs, ["page", "recent", "", "", 0, 0]), (.searchGifs, ["page", "search", "", "", 0, 6]),
             (.setGifSaved, ["", true]), (.cancelGifSearch, []),
             (.setStickerSuggestion, ["other"]), (.setQuickReaction, [["stars": true]]), (.setQuickReaction, [["custom": 0]]),

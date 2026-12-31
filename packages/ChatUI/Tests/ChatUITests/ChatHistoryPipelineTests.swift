@@ -6,7 +6,7 @@ import SwiftSignalKit
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import Colors
+import LoomApp; import PlatformServices; import LoomSignalBridge; import Colors
 import XCTest
 @testable import ChatUI
 

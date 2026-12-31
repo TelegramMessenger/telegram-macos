@@ -1,7 +1,7 @@
 import SwiftSignalKit
 import AppAnalytics
 import Foundation
-import LoomCore
+import LoomApp; import LoomCore
 import LoomUI
 import PlatformServices; import Colors; import FoundationUtils; import TelegramTheme
 import TelegramContext; import TelegramCore; import Localization

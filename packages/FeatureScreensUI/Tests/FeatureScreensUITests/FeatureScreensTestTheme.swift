@@ -3,7 +3,7 @@ import UITestSupport
 #if os(macOS)
 import AppKit
 #endif
-import LoomCore
+import LoomApp
 import LoomSignalBridge
 import PlatformServices
 import TelegramCore
