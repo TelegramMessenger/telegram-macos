@@ -61,7 +61,7 @@ public final class EntertainmentSidebarPane: LoomSplitPane {
 
     public func canShow(inChat chatEligible: Bool) -> Bool {
         screen.loadViewIfNeeded()
-        return screen.handle("checkAvailability", [.bool(chatEligible)]) && screen.value(of: "canShow")?.isTruthy == true
+        return screen.handle("checkAvailability", [.bool(chatEligible)]) && screen.slotValue("canShow")?.isTruthy == true
     }
 
     public func splitPaneWillAppear(_ animated: Bool) {

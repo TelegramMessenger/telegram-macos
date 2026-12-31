@@ -533,11 +533,11 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     }
     public var screenSource: LoomScreenSource { source }
     private var observers: [(slot: String, last: Value?, handler: (Value) -> Void)] = []
-    public func observe(_ slot: String, _ handler: @escaping (Value) -> Void) { observers.append((slot, loomView?.value(of: slot), handler)) }
+    public func observe(_ slot: String, _ handler: @escaping (Value) -> Void) { observers.append((slot, application?.value(of: slot), handler)) }
     private func notifyObservers() {
-        guard let view = loomView else { return }
+        guard let application else { return }
         for i in observers.indices {
-            guard let value = view.value(of: observers[i].slot), value != observers[i].last else { continue }
+            guard let value = application.value(of: observers[i].slot), value != observers[i].last else { continue }
             let first = observers[i].last == nil
             observers[i].last = value
             if !first { observers[i].handler(value) }
@@ -850,7 +850,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     }
     public var titleText: String? { didSet { if isLoaded() { barTitle = defaultBarTitle } } }
     private var appliedStateTitle: String?
-    func slotValue(_ slot: String) -> Value? { application?.value(of: slot) ?? pending[slot] ?? document.state.first { $0.name == slot }?.initial }
+    public func slotValue(_ slot: String) -> Value? { application?.value(of: slot) ?? pending[slot] ?? document.state.first { $0.name == slot }?.initial }
     private var stateTitle: String? {
         guard let key = boundState("navigationTitleState")?.asString, !key.isEmpty else { return nil }
         return localize(key)

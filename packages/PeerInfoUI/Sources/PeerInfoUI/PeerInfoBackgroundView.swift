@@ -18,16 +18,16 @@ final class PeerInfoBackdrop {
     var gradient: [PlatformColor] = [] {
         didSet {
             screen?.handle("gradient", [.list(gradient.map(PeerInfoHeaderInk.rgba))])
-            hexStops = screen?.value(of: "colors")?.asList?.compactMap(\.asString) ?? []
+            hexStops = screen?.view.value(of: "colors")?.asList?.compactMap(\.asString) ?? []
         }
     }
 
     func profileGradientColor(at y: CGFloat, sample: String = "sampleColor") -> PlatformColor {
         guard let screen, screen.handle(sample, [.double(y)]),
-              let value = screen.value(of: "sample"), let color = LoomColorComponents.materialColor(value) else { return .clear }
+              let value = screen.view.value(of: "sample"), let color = LoomColorComponents.materialColor(value) else { return .clear }
         if sample == "sampleCard", case .record = value {
             screen.handle("cardMaterial", [PeerInfoHeaderInk.rgba(color)])
-            return LoomColorComponents.materialColor(screen.value(of: "sample")) ?? .clear
+            return LoomColorComponents.materialColor(screen.view.value(of: "sample")) ?? .clear
         }
         return color
     }

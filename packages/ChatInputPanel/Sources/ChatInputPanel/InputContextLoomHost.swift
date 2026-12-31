@@ -50,12 +50,12 @@ final class InputContextLoomHost {
         session.onWidgetHeight = { [weak screen] id, height in screen?.handle("widgetHeight", [.string(id), .double(Double(height))]) }
     }
 
-    var resultKind: String? { screen.value(of: "kind")?.asString }
+    var resultKind: String? { screen.view.value(of: "kind")?.asString }
 
     func place(in viewport: CGRect, field: CGRect, height: CGFloat?, inset: CGFloat?, above: Bool, motion: Value) {
         screen.handle("place", [ChatInputRootPlanner.rectValue(viewport), ChatInputRootPlanner.rectValue(field), height.map(loomD) ?? .null,
                                       inset.map(loomD) ?? .null, .bool(above), motion])
-        if let stage = ChatInputRootPlanner.rect(screen.value(of: "stage")), screen.platformView.frame != stage { screen.platformView.frame = stage }
+        if let stage = ChatInputRootPlanner.rect(screen.view.value(of: "stage")), screen.platformView.frame != stage { screen.platformView.frame = stage }
     }
 
     func leave() { screen.handle("leave") }
@@ -74,7 +74,7 @@ final class InputContextLoomHost {
     }
 
     func placed() {
-        if screen.value(of: "pendingTop")?.isTruthy == true || screen.value(of: "pendingCenter")?.asString?.isEmpty == false {
+        if screen.view.value(of: "pendingTop")?.isTruthy == true || screen.view.value(of: "pendingCenter")?.asString?.isEmpty == false {
             screen.handle("placed")
         }
         session.finishPlacement()
