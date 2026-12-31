@@ -1,6 +1,7 @@
 import AppAnalytics
 import ChatInputText; import ChatPermissions
-import FeatureNavigation; import InputDataUI; import LoomUI
+import FeatureNavigation
+import InputDataUI
 import PlatformServices
 import SwiftSignalKit
 import TelegramCore
