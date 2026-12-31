@@ -533,7 +533,7 @@ final class PortableHosts: HostProvider {
     func lineFragments(of paragraph: LoomTextKitParagraph) -> [(frame: CGRect, text: String)] { paragraph.container.lineFragments }
     func widgetSurface(_ view: LoomView) -> LoomView & PlatformWidgetSurface { view }
     func tooltip(_ rects: [CGRect], in view: LoomView, text: @escaping () -> String) -> AnyObject { view.hostTooltips(rects, text) }
-    func dragFile(_ path: String, from view: LoomView, owner: AnyObject, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, ended: @escaping () -> Void) -> AnyObject? {
+    func dragFile(_ path: String, from view: LoomView, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, ended: @escaping () -> Void) -> AnyObject? {
         guard view.dragFiles([path], picture: (image, frame)) else { return nil }
         let completion = DispatchWorkItem(block: ended)
         DispatchQueue.main.async(execute: completion)
@@ -672,10 +672,9 @@ final class PortableHosts: HostProvider {
 
     func floatingPicture(_ image: LoomPixelImage, frame: CGRect) -> FloatingPicture? { PortableFloatingPicture(image, frame: frame, in: Platform.current.application.keyWindow as? LoomViewWindow) }
     func trackHover(_ view: LoomView, moved: ((CGPoint?) -> Void)?, exited: @escaping () -> Void) -> AnyObject { (view as LoomHostView).trackHover(moved: moved, exited: exited) as AnyObject }
-    func acceptDrops(_ handler: PlatformDropHandler, on view: LoomView) -> AnyObject? { PortableDropTarget(handler, on: view) }
-    func dragToken(_ token: String, _ type: PlatformPasteboardType, from view: LoomView, owner: AnyObject, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, size: CGSize,
+    func dragToken(_ token: String, from view: LoomView, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, size: CGSize,
                    moved: @escaping (CGPoint) -> Void, ended: @escaping (CGPoint, CGRect?) -> Void) -> AnyObject? {
-        PortableDrag(token, type, from: view, owner: owner, at: event.locationInWindow, frame: frame, image: image, size: size, moved: moved, ended: ended)
+        PortableDrag(token, from: view, at: event.locationInWindow, frame: frame, image: image, size: size, moved: moved, ended: ended)
     }
 
     private static let bridge: Void = {

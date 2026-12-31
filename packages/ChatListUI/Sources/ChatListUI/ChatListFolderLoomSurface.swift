@@ -262,37 +262,4 @@ final class ChatListFolderLoomViewport {
         guard let view, !view.isReordering, !view.isRevealActive, let frame = view.pageRect(id: scrollId) else { return .zero }
         return frame.intersection(view.bounds).intersection(view.visibleRect)
     }
-
-    private func step(at point: CGPoint, horizontal: Bool) -> (view: LoomView, scroll: Element, offset: CGFloat, next: CGFloat)? {
-        guard let view, !view.isReordering, !view.isRevealActive, let scroll = view.element(id: scrollId), scroll.kind.isScroll else { return nil }
-        let viewport = frame
-        let position = horizontal ? point.x - viewport.minX : point.y - viewport.minY
-        let length = horizontal ? viewport.width : viewport.height
-        let offset = horizontal ? scroll.scrollOffset.x : scroll.scrollOffset.y
-        let contentLength = horizontal ? scroll.contentSize.width : scroll.contentSize.height
-        let next = chatListFolderDropScrollOffset(position: position, length: length, offset: offset, contentLength: contentLength)
-        return (view, scroll, offset, next)
-    }
-
-    func wantsScroll(at point: CGPoint, horizontal: Bool) -> Bool {
-        guard let step = step(at: point, horizontal: horizontal) else { return false }
-        return step.next != step.offset
-    }
-
-    func scroll(at point: CGPoint, horizontal: Bool) -> Bool {
-        guard let step = step(at: point, horizontal: horizontal), step.next != step.offset else { return false }
-        if horizontal { step.view.scroll(step.scroll, byX: step.next - step.offset) }
-        else { step.view.scroll(step.scroll, by: step.next - step.offset) }
-        return true
-    }
-}
-
-func chatListFolderDropScrollOffset(position: CGFloat, length: CGFloat, offset: CGFloat, contentLength: CGFloat) -> CGFloat {
-    guard length > 0, position >= 0, position <= length, contentLength > length else { return offset }
-    let edge = min(36, length / 3)
-    let speed: CGFloat
-    if position < edge { speed = -8 * (1 - position / edge) }
-    else if position > length - edge { speed = 8 * (1 - (length - position) / edge) }
-    else { speed = 0 }
-    return min(max(0, offset + speed), contentLength - length)
 }

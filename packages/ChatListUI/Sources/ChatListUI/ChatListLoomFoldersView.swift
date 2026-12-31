@@ -17,7 +17,7 @@ final class ChatListLoomFolders {
     private(set) var screen: LoomScreenController?
     private var didLayout = false
     private var lastFolders: [Value] = []
-    private var folderDrop: ChatListFolderDropTarget?, folderDropHost: AnyObject?
+    private var folderDrop: ChatListFolderDropTarget?
 
     func set(item: ChatListRevealItem) {
         guard self.item !== item || screen == nil else { return }
@@ -30,6 +30,7 @@ final class ChatListLoomFolders {
             self.screen = screen
             screen.onEvent = { [weak self] event, args in
                 guard let self, let value = args.first, let item = self.item else { return }
+                self.folderDrop?.handle(event, args)
                 if event == "pickFolderAction" {
                     guard self.menuProgress?.isActive != true else { return }
                     LoomSpinnerBinding.during(self.menuProgress) { self.menus.pick(value) }
@@ -73,7 +74,6 @@ final class ChatListLoomFolders {
             guard let self, let page = screen?.platformView, let item = self.item else { return [] }
             return ChatListFolderDropTarget.stripTargets(item.tabs, in: page)
         })
-        folderDropHost = folderDrop.flatMap { Hosts.current.acceptDrops($0, on: view) }
         view.shouldScroll = { [weak self] event in
             event.platformEvent.flatMap { self?.handleStripScroll($0) } != true
         }
