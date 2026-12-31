@@ -235,7 +235,7 @@ final class WalletCardSession {
         return child
     }
 
-    func install(in parent: LoomView) {
+    func install(in parent: any LoomPageView) {
         guard parent.childDocuments[Self.documentName] == nil, let child = childDocument() else { return }
         parent.childDocuments[Self.documentName] = child
     }
@@ -468,8 +468,8 @@ final class WalletCardMedia {
     }
 
     func observe(_ call: LoomCall, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void {
-        if let view = call.origin as? LoomView {
-            card.receive = { [weak view] in view?.handle("receive") }
+        if let view = call.origin as? any LoomPageView {
+            card.receive = { [weak view] in view?.handleTaking("receive") }
             card.install(in: view)
         }
         let data = context.engine.data, own = id == context.peerId

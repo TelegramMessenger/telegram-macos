@@ -85,7 +85,7 @@ private final class WalletPeerBalanceFlight {
 
     private func animateIn() {
         modal?.view.layoutSubtreeIfNeeded()
-        modal?.screen.loomView?.layoutSubtreeIfNeeded()
+        modal?.screen.platformView?.layoutSubtreeIfNeeded()
         sourceVisible = measureSource(initial: true)
         animate(to: 1)
     }
