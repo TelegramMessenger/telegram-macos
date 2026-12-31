@@ -32,6 +32,7 @@ state measuresControls = true
 state sendDialogWidth = mediaSendDialog == 1 ? 364 : nil
 state selectedEffect = ""
 state flyingEffect = ""
+state loadedEffectBadge = ""
 state hoveredAttachment = ""
 state openEditor = false
 state sent = false
@@ -219,11 +220,19 @@ on effectLanded(id) {
     if id == flyingEffect { flyingEffect = "" }
 }
 
+func badgeSource() = effectStickerSource(session.effectStickerKey)
+func badgeVisible() = sessionEffectId() != "" && flyingEffect == "" && loadedEffectBadge != "" && loadedEffectBadge == badgeSource()
+
+on effectBadgeLoaded(source) {
+    if source == badgeSource() { loadedEffectBadge = source }
+}
+
 on change(name) {
     if name == "session" {
         let next = sessionEffectId()
         if next != selectedEffect {
             selectedEffect = next
+            loadedEffectBadge = ""
             flyingEffect = session.effectOrigin ? next : ""
             if flyingEffect != "" { app.flyMessageEffect("effectLanded", next) }
         }
@@ -756,14 +765,22 @@ ScreenFill(fill: .card) {
             .animation(duration: 0.2, curve: "easeOut")
 
         if sessionEffectId() != "" {
-            MessageEffectPreview(key: "previewSender.effect:" + session.effectId, width: 16, height: 16)
-                .opacity(flyingEffect == session.effectId ? 0 : 1)
-                .frame(width: 16, height: 16)
+            ZStack {
+                if flyingEffect == "" {
+                    let source = badgeSource()
+                    MessageEffectPreview(key: nil, width: 16, height: 16, backing: badgeVisible()) {
+                        TintedMedia(name: source, ink: "accent").frame(width: 16, height: 16)
+                            .accessibility(role: "none").id("effect-artwork")
+                            .onChange { if newValue.event == "load" { emit("effectBadgeLoaded", source) } }
+                    }
+                }
+            }.frame(width: 16, height: 16)
                 .margin(trailing: mediaSendDialog == 1 ? 10 : 18, bottom: mediaSendDialog == 1 ? 35 : 15)
                 .tapOnPress()
+                .hitThrough(!badgeVisible())
                 .takesFocus(false).onTap { emit("openEffectMenu") }
                 .onLongPress { emit("openEffectMenu") }
-                .accessibility(effectBadgeName(), role: "button")
+                .accessibility(badgeVisible() ? effectBadgeName() : "", role: badgeVisible() ? "button" : "none")
                 .transition("fade|fade")
                 .animation(duration: 0.2, curve: "easeOut")
                 .id("effectBadge")

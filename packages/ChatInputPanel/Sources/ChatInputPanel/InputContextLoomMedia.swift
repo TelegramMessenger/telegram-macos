@@ -32,7 +32,6 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
     var onScroll: (() -> Void)? { get { viewport?.changed } set { viewport?.changed = newValue } }
     var inputText: String { chatInteraction?.presentation.effectiveInput.inputText ?? "" }
     var sending: [Value] { [.bool(chatInteraction?.presentationCanSchedule == true), .bool(chatInteraction.map { $0.peerId == $0.interactionContext.peerId } == true)] }
-    var emojis: [String: TextInputTextCustomEmojiAttribute] { rows.emojis }
 
     init(chatInteraction: ChatInteraction?, widgetHeights: InputContextLoomWidgetHeights = .init()) {
         self.chatInteraction = chatInteraction

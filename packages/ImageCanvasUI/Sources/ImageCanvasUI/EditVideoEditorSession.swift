@@ -108,13 +108,9 @@ final class EditVideoEditorSession: LoomScreenLibrary {
 
     private var isActive: Bool { windowAttachment.window != nil && !isClosing }
 
-    private var isGif: Bool {
-        return data.isMuted && hasAudio
-    }
+    private var isGif: Bool { data.isMuted && hasAudio }
 
-    private var isPlaying: Bool {
-        return player?.isPlaying == true
-    }
+    private var isPlaying: Bool { player?.isPlaying == true }
 
     private var currentTime: Double {
         player?.currentTime ?? data.trimStart
