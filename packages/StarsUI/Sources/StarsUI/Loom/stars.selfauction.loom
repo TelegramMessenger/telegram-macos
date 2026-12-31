@@ -45,8 +45,9 @@ func upgradePreview() {
         "preview": true, "palette": limited.palette, "liquid": limited.liquid, "backdropKey": key,
         "collectibleOuter": backdrop.edge, "glassTint": backdrop == nil ? nil : "#" + hex(backdrop.edge)]
     let card = model == nil ? nil : [...displayGift(raw, false, false), "sticker": model.sticker]
+    let plain = limited == nil ? nil : [...displayGift(limited, false, false), "sticker": artwork + ":still"]
     return ["ready": true, "name": me.title ?? "", "avatar": me.avatar ?? "", "model": model.sticker ?? "",
-        "backdrop": header, "artworkRevision": rotation, "limited": limited, "upgraded": card]
+        "backdrop": header, "artworkRevision": rotation, "limited": plain, "upgraded": card]
 }
 
 state now = 0 from time.now(1000, clockNeeded())
@@ -125,7 +126,7 @@ component GiftPreviews() {
     if preview.limited != nil && preview.upgraded != nil {
         ZStack {
             HStack(spacing: 0) {
-                GiftCard(g: displayGift(preview.limited, false, false), width: 125, height: 125)
+                GiftCard(g: preview.limited, width: 125, height: 125)
                 Spacer()
                 GiftCard(g: preview.upgraded, width: 125, height: 125)
             }.padding(h: infoInset)
@@ -136,7 +137,7 @@ component GiftPreviews() {
         }.frame(height: 125).fillWidth().id("gifts")
     } else if preview.limited != nil {
         HStack {
-            GiftCard(g: displayGift(preview.limited, false, false), width: 125, height: 125)
+            GiftCard(g: preview.limited, width: 125, height: 125)
         }.justify(.center).frame(height: 125).fillWidth().id("gifts")
     }
 }
