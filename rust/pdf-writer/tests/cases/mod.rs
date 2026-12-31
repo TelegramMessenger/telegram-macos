@@ -1,8 +1,7 @@
 mod font;
 
 pub use font::TestFont;
-use telegram_characters::composed;
-use telegram_pdf_writer::{Alignment, FontFile, Host, Layout, Run, Style, document};
+use telegram_pdf_writer::{Alignment, Host, Layout, Run, Style, document};
 
 pub const LAYOUT: Layout =
     Layout { width: 612.0, height: 792.0, margin: 36.0, maximum_pages: 1024, maximum_bytes: 32 << 20 };
@@ -11,7 +10,6 @@ pub const LAYOUT: Layout =
 pub struct Case {
     pub layout: Layout,
     pub others: usize,
-    pub is_slanted: bool,
     pub fonts: Vec<usize>,
     pub bytes: Vec<u8>,
     pub runs: Vec<Run>,
@@ -20,7 +18,6 @@ pub struct Case {
 struct Files<'a> {
     fonts: Vec<&'a [u8]>,
     others: usize,
-    is_slanted: bool,
 }
 
 impl<'a> Host<'a> for Files<'a> {
@@ -37,12 +34,8 @@ impl<'a> Host<'a> for Files<'a> {
         (self.others > 0 && value % 7 != 6).then(|| value % 3 % self.others)
     }
 
-    fn open(&mut self, file: usize) -> Option<FontFile<'a>> {
-        self.fonts.get(file).map(|&bytes| FontFile { bytes, face: 0, is_slanted: self.is_slanted })
-    }
-
-    fn composed(&mut self, letter: &str) -> String {
-        composed(letter).into_owned()
+    fn open(&mut self, file: usize) -> Option<&'a [u8]> {
+        self.fonts.get(file).copied()
     }
 }
 
@@ -52,7 +45,6 @@ impl Case {
         Self {
             layout: LAYOUT,
             others: 0,
-            is_slanted: false,
             bytes: [fonts.concat(), text.as_bytes().to_vec()].concat(),
             fonts: fonts.iter().map(Vec::len).collect(),
             runs: vec![Run { end: text.encode_utf16().count(), style: Style { font: 8, ..Style::default() } }],
@@ -71,7 +63,7 @@ impl Case {
         if let Some(last) = runs.last_mut() {
             last.end = usize::MAX;
         }
-        document(&text, &runs, &self.layout, &mut Files { fonts, others: self.others, is_slanted: self.is_slanted })
+        document(&text, &runs, &self.layout, &mut Files { fonts, others: self.others })
     }
 }
 

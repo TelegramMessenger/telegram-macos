@@ -6,7 +6,7 @@ public struct OpenTypeOutlines {
     private let handle: OpenTypeHandle
 
     public init?(_ face: OpenTypeFace) {
-        let bytes = face.pack(["head", "maxp", "hhea", "hmtx", "cmap", "loca", "kern", "OS/2"], large: "glyf")
+        let bytes = face.pack(["head", "maxp", "hhea", "hmtx", "cmap", "loca", "kern", "OS/2"], large: "glyf") + (face.part("glyf") ?? [])
         let answer = telegram_open_type_outlines_create(0, bytes, bytes.count)
         guard answer.state == TELEGRAM_RUST_DONE else { return nil }
         let handle = OpenTypeHandle(answer.id)

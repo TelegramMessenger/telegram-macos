@@ -183,7 +183,7 @@ struct IsolatedFrameDecoder {
     }
 }
 
-private extension [UInt8] {
+extension [UInt8] {
     mutating func append<T: FixedWidthInteger & UnsignedInteger>(bigEndian value: T) {
         for shift in stride(from: T.bitWidth - 8, through: 0, by: -8) { append(UInt8(truncatingIfNeeded: value >> shift)) }
     }

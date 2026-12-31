@@ -300,8 +300,6 @@ TELEGRAM_RUST_ANSWER(telegram_open_type_names);
 TELEGRAM_RUST_ANSWER(telegram_open_type_font_create);
 TELEGRAM_RUST_ANSWER(telegram_open_type_font_names);
 TELEGRAM_RUST_ANSWER(telegram_open_type_font_coverage);
-TELEGRAM_RUST_FILL(telegram_open_type_font_glyph);
-TELEGRAM_RUST_FILL(telegram_open_type_font_advance);
 TELEGRAM_RUST_FILL(telegram_open_type_font_shape);
 TELEGRAM_RUST_ANSWER(telegram_open_type_formula_create);
 TELEGRAM_RUST_FILL(telegram_open_type_formula_glyph_named);
@@ -444,6 +442,7 @@ TELEGRAM_RUST_FILL(telegram_ico_frame_count);
 TELEGRAM_RUST_ANSWER(telegram_ico_preview);
 TELEGRAM_RUST_ANSWER(telegram_png_encode);
 TELEGRAM_RUST_ANSWER(telegram_deflate);
+TELEGRAM_RUST_ANSWER(telegram_pdf_write);
 
 TELEGRAM_RUST_ANSWER(telegram_subject_cutout_open);
 TELEGRAM_RUST_ANSWER(telegram_subject_cutout_read);

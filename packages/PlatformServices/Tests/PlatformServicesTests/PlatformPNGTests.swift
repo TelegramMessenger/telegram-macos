@@ -183,7 +183,7 @@ private func decoded(_ png: Data, width: Int, height: Int) throws -> [UInt8] {
     return pixels
 }
 
-private struct Inflate {
+struct Inflate {
     let bytes: [UInt8]
     var position = 0
 

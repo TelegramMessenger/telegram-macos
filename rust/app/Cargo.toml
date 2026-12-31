@@ -65,6 +65,7 @@ telegram-media-checks = { path = "../media-checks" }
 telegram-video-thumbnail = { path = "../video-thumbnail" }
 telegram-media-mix = { path = "../media-mix" }
 telegram-pdf = { path = "../pdf" }
+telegram-pdf-writer = { path = "../pdf-writer" }
 telegram-html-preview = { path = "../html-preview" }
 telegram-html-widgets = { path = "../html-widgets" }
 
