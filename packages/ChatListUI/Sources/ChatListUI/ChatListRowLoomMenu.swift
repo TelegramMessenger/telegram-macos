@@ -77,6 +77,7 @@ struct ChatListRowMenu {
     var opened: () -> Void = {}
     let perform: (Value) -> Void
     var hover: (Value) -> Void = { _ in }
+    var artwork: [EmojiFrameRegistration] = []
 
     static func birthdays(_ peers: [EnginePeer], accountId: EnginePeer.Id, open: @escaping (EnginePeer.Id) -> Void) -> ChatListRowMenu {
         let records: [Value] = peers.map { $0._asPeer() }.enumerated().map { index, peer in
