@@ -5,7 +5,7 @@ import InputDataUI
 @testable import LoomCore
 import LoomCompiler
 import LoomTelegram
-import LoomUI
+import LoomApp
 @testable import AuthUI
 
 final class AuthSecretFieldTests: XCTestCase {
