@@ -251,7 +251,6 @@ loom_bridge::border! {
     answer telegram_mini_app_parse = mini_app::parse;
     answer telegram_mini_app_call = mini_app::call;
 
-    answer telegram_message_search_words = message_search::words;
     answer telegram_message_search_analytics = message_search::analytics;
     answer telegram_message_search_rank = message_search::rank;
     answer telegram_message_search_thread = message_search::thread_tree;

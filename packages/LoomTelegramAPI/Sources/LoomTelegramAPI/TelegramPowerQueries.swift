@@ -348,16 +348,6 @@ public enum TelegramMessageAnalyticsEngine {
             mediaBreakdown: .record(media), totalWords: 0, avgCharsPerMessage: 0.0, computeMs: ms
         )
     }
-
-    static func tokenizeWords(_ text: String) -> [String] {
-        let input = Array(text.utf8)
-        guard let bytes = telegram_message_search_words(0, input, input.count).bytes else { return [] }
-        var r = MessageSearchReader(bytes: bytes)
-        guard let count = r.int() else { return [] }
-        var out: [String] = []; out.reserveCapacity(count)
-        for _ in 0 ..< count { guard let w = r.str() else { return [] }; out.append(w) }
-        return r.at == bytes.count ? out : []
-    }
 }
 
 public struct TelegramSearchDocument {

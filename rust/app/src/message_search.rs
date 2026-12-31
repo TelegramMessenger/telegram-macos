@@ -1,6 +1,6 @@
 use loom_bridge::{LoomBridgeAnswer, bytes};
 use std::str;
-use telegram_message_search::{Batch, MEDIA, Message, Search, lower, words as split_words};
+use telegram_message_search::{Batch, MEDIA, Message, Search};
 
 const MAX_QUERY_BYTES: usize = 1024;
 
@@ -82,20 +82,6 @@ fn push_f64(out: &mut Vec<u8>, v: f64) {
 fn push_str(out: &mut Vec<u8>, s: &str) {
     push_u64(out, s.len() as u64);
     out.extend_from_slice(s.as_bytes());
-}
-
-pub fn words(_: u64, input: &[u8]) -> LoomBridgeAnswer {
-    bytes(|| {
-        let text = str::from_utf8(input).ok()?;
-        let lowered = lower(text);
-        let list: Vec<&str> = split_words(&lowered).collect();
-        let mut out = Vec::with_capacity(8 + list.len() * 12);
-        push_u64(&mut out, list.len() as u64);
-        for w in list {
-            push_str(&mut out, w);
-        }
-        Some(out)
-    })
 }
 
 pub fn analytics(_: u64, input: &[u8]) -> LoomBridgeAnswer {
@@ -337,15 +323,7 @@ mod tests {
     }
 
     #[test]
-    fn words_analytics_search_and_limits_work() {
-        let wid = answer_id(words(0, "Café 42!".as_bytes())).unwrap();
-        let wbytes = find::<Vec<u8>>(wid).unwrap();
-        let mut r = Reader { rest: &wbytes };
-        assert_eq!(r.len(), Some(2));
-        assert_eq!(r.str(), Some("café"));
-        assert_eq!(r.str(), Some("42"));
-        assert!(answer_id(words(0, &[0xff])).is_none());
-
+    fn analytics_search_and_limits_work() {
         let mut big_q = Vec::new();
         push_str(&mut big_q, &"a".repeat(MAX_QUERY_BYTES + 1));
         assert!(answer_id(rank(0, &big_q)).is_none());
