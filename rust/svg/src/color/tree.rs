@@ -94,6 +94,8 @@ impl Declarations {
 pub struct Element {
     pub kind: Kind,
     pub is_conditional: bool,
+    pub(super) is_xhtml: bool,
+    pub(super) has_xhtml_label: bool,
     pub cost: u32,
     name: Span,
     first: u32,
@@ -193,6 +195,10 @@ impl Tree {
         let end = self.elements[index].end as usize;
         let within = move |index: usize| (index < end).then_some(index);
         std::iter::successors(within(index + 1), move |&child| within(self.elements[child].end as usize))
+    }
+
+    pub(super) fn descendants(&self, index: usize) -> std::ops::Range<usize> {
+        index + 1..self.elements[index].end as usize
     }
 
     pub fn attributes(&self, index: usize) -> &[Declaration] {
@@ -315,6 +321,8 @@ impl<'a> Builder<'a> {
         self.elements.push(Element {
             kind,
             is_conditional: false,
+            is_xhtml: false,
+            has_xhtml_label: false,
             cost: 0,
             name,
             first,
@@ -368,6 +376,7 @@ impl<'a> Visitor<'a> for Builder<'a> {
         let mut cost = cost(name.len());
         let mut style = None;
         let mut is_conditional = false;
+        let mut is_xhtml = false;
         let name = self.texts.place(name);
         self.add(kind, name);
         for attribute in attributes {
@@ -381,6 +390,7 @@ impl<'a> Visitor<'a> for Builder<'a> {
             if kind != Kind::Image || !text.starts_with(b"data:") {
                 cost += self::cost(text.len());
             }
+            is_xhtml |= attribute.name == b"xmlns" && text == b"http://www.w3.org/1999/xhtml";
             let Some(name) = known else {
                 continue;
             };
@@ -402,8 +412,18 @@ impl<'a> Visitor<'a> for Builder<'a> {
         };
         let element = &mut self.elements[index as usize];
         (element.is_conditional, element.cost, element.style) = (is_conditional, cost as u32, style);
+        element.is_xhtml = is_xhtml;
+        let mut is_html_label = false;
+        if is_xhtml
+            && kind.is_html_span()
+            && let Some(&parent) = self.open.last()
+            && self.elements[parent as usize].kind == Kind::ForeignObject
+        {
+            self.elements[parent as usize].has_xhtml_label = true;
+            is_html_label = true;
+        }
         self.open.push(index);
-        self.text_depth += usize::from(self.text_depth > 0 || kind == Kind::Text);
+        self.text_depth += usize::from(self.text_depth > 0 || kind == Kind::Text || is_html_label);
         self.check_count()
     }
 

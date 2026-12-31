@@ -249,3 +249,66 @@ fn text_intrinsic_filter_fallback_and_deep_stacks_match_swift() {
         .unwrap();
     assert!(ok);
 }
+
+#[test]
+fn mermaid_flowchart_labels_keep_both_rows_and_their_styles() {
+    struct DiagramFont;
+    impl FontFace for DiagramFont {
+        fn metrics(&self) -> FontMetrics {
+            BlockFont.metrics()
+        }
+
+        fn glyph(&self, scalar: char) -> Option<u32> {
+            scalar.is_ascii().then_some(u32::from(scalar))
+        }
+
+        fn advance(&self, _: u32) -> f32 {
+            0.5
+        }
+
+        fn kerning(&self, _: u32, _: u32) -> f32 {
+            0.0
+        }
+
+        fn outline(&self, glyph: u32) -> Vec<Vec<[f32; 2]>> {
+            let mut outline = BlockFont.outline(glyph);
+            for point in outline.iter_mut().flatten() {
+                point[0] *= 0.4;
+                point[1] *= 0.6;
+            }
+            outline
+        }
+    }
+
+    struct DiagramFonts;
+    impl FontReader for DiagramFonts {
+        fn fonts(&self, _: FontStyle) -> Vec<Box<dyn FontFace + '_>> {
+            vec![Box::new(DiagramFont)]
+        }
+    }
+
+    let svg = include_bytes!("mermaid-flowchart.svg");
+    let picture = ColorPicture::read(svg.to_vec()).unwrap();
+    let image = picture.with_font_reader(&DiagramFonts).unwrap().image(1.0).unwrap();
+    let ink = |columns: std::ops::Range<usize>, rows: std::ops::Range<usize>, rgb: [u8; 3]| {
+        let mut bounds = None::<(usize, usize, usize, usize)>;
+        for y in rows {
+            for x in columns.clone() {
+                let i = (y * image.width + x) * 4;
+                if image.pixels[i..i + 4] == [rgb[2], rgb[1], rgb[0], 255] {
+                    let (left, top, right, bottom) = bounds.unwrap_or((x, y, x, y));
+                    bounds = Some((left.min(x), top.min(y), right.max(x), bottom.max(y)));
+                }
+            }
+        }
+        bounds
+    };
+    let upper = ink(12..147, 59..79, [51; 3]);
+    let lower = ink(12..147, 79..99, [51; 3]);
+    let deploy = ink(402..500, 23..53, [0, 85, 170]);
+    let (left, top, right, bottom) = upper.expect("Open pull request is visible");
+    let (next_left, _, next_right, _) = lower.expect("Run checks is visible below the break");
+    assert!((left + right).abs_diff(next_left + next_right) <= 2, "{upper:?}, {lower:?}");
+    let (_, deploy_top, _, deploy_bottom) = deploy.expect("Deploy uses the inline HTML color");
+    assert!(deploy_bottom - deploy_top > bottom - top, "{upper:?}, {deploy:?}");
+}

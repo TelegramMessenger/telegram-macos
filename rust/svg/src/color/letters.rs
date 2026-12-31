@@ -74,6 +74,8 @@ pub struct LetterLook {
     pub is_bold: bool,
     pub is_italic: bool,
     pub anchor: f32,
+    pub align: f32,
+    pub line_height: Option<(f32, bool)>,
     pub spacing: f32,
     pub word_spacing: f32,
     pub baseline: Baseline,
@@ -90,6 +92,8 @@ impl LetterLook {
         is_bold: false,
         is_italic: false,
         anchor: 0.0,
+        align: 0.0,
+        line_height: None,
         spacing: 0.0,
         word_spacing: 0.0,
         baseline: Baseline::Alphabetic,
@@ -124,6 +128,25 @@ impl LetterLook {
                     1.0
                 } else {
                     0.0
+                }
+            }
+            Name::TextAlign => {
+                self.align = match value {
+                    b"center" => 0.5,
+                    b"right" | b"end" => 1.0,
+                    b"left" | b"start" => 0.0,
+                    _ => self.align,
+                };
+            }
+            Name::LineHeight => {
+                if is(b"normal") {
+                    self.line_height = None;
+                } else if starts_number(byte(value, 0)) {
+                    let is_factor = value.last().is_some_and(|&byte| is_digit(byte) || byte == b'.');
+                    let height = if is_factor { number(value) as f32 } else { length() };
+                    if height.is_finite() && height >= 0.0 {
+                        self.line_height = Some((height, is_factor));
+                    }
                 }
             }
             Name::LetterSpacing => self.spacing = length(),
