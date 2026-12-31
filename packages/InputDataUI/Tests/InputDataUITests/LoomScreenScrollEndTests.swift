@@ -48,13 +48,14 @@ final class LoomScreenScrollEndTests: XCTestCase {
     func testAClickMovesTheCaretBetweenFieldsAndFormattedFieldsStayOnTheLoomView() throws {
         UITestBootstrap.install()
         LoomCompilation.useInProcessCompiler()
-        func open(_ style: String) throws -> LoomScreenController {
+        func open(_ style: String, id: String = "test.fields") throws -> LoomScreenController {
             let fields = ["first", "second"].map { "TextField(\"\", text: $\($0))\(style).id(\"\($0)\").frame(width: 300, height: 40)" }.joined(separator: "\n")
-            let screen = try LoomScreenController(.screen(id: "test.fields", bundled: "state first = \"\"\nstate second = \"\"\nVStack(spacing: 0) {\n\(fields)\nSpacer()\n}.fillWidth().fillHeight()"), environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) })
+            let screen = try LoomScreenController(.screen(id: id, bundled: "state first = \"\"\nstate second = \"\"\nVStack(spacing: 0) {\n\(fields)\nSpacer()\n}.fillWidth().fillHeight()"), environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) })
             screen.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 300, height: 200))
             return screen
         }
         XCTAssertNotNil(try open(".rich([\"entities\": []])").loomView)
+        XCTAssertNotNil(try open("", id: "stories.search_results").loomView)
         let window = UITestBootstrap.window(300, 200, key: true), screen = try open(""), page = try XCTUnwrap(screen.platformView)
         defer { window.close() }
         if #available(macOS 14, *) { XCTAssertNil(screen.loomView) }
