@@ -12,6 +12,10 @@ fn trailing(u: u16) -> bool {
     space(u) || matches!(u, 46 | 44 | 58 | 63 | 33 | 59)
 }
 
+fn quote(u: u16) -> bool {
+    matches!(u, 0x22 | 0x27 | 0xab | 0xbb | 0x2018..=0x2019 | 0x201c..=0x201d)
+}
+
 fn fences(text: &[u16]) -> Vec<Match> {
     let mut matches = Vec::new();
     let mut ends = Vec::new();
@@ -132,7 +136,9 @@ impl Scanner<'_> {
                 124 => (4, Kind::Spoiler),
                 _ => continue,
             };
-            let leading = i == cursor || space(text[i - 1]) || (unit == TICK && matches!(text[i - 1], 40 | 91 | 123));
+            let leading = i == cursor
+                || space(text[i - 1])
+                || (unit == TICK && (matches!(text[i - 1], 40 | 91 | 123) || quote(text[i - 1])));
             if unit == TICK
                 && (i == cursor || text[i - 1] != TICK)
                 && text.get(i + 1..i + 3) == Some(&[TICK, TICK])
@@ -155,7 +161,7 @@ impl Scanner<'_> {
                     if text.get(*close..*close + width) == Some(&text[i..body])
                         && text
                             .get(*close + width)
-                            .is_none_or(|&u| trailing(u) || (unit == TICK && matches!(u, 41 | 93 | 125)))
+                            .is_none_or(|&u| trailing(u) || (unit == TICK && (matches!(u, 41 | 93 | 125) || quote(u))))
                     {
                         break;
                     }
