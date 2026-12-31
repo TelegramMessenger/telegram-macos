@@ -62,7 +62,7 @@ impl Parameters {
         if !(1..=0xff_ffff).contains(&self.lanes) {
             return Err(Error::Lanes);
         }
-        if self.memory_kib / 8 < self.lanes {
+        if self.memory_kib / 8 < self.lanes || self.memory_kib > 1 << 20 {
             return Err(Error::Memory);
         }
         let size = |bytes: &[u8]| u32::try_from(bytes.len()).map(u32::to_le_bytes).map_err(|_| Error::InputLength);
