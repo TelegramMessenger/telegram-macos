@@ -1810,7 +1810,7 @@ component GiftBackdropMotion(width, height, centerY, run, reveal, pulse, frames)
                         Picture(name: frame.pattern).frame(width: width, height: height)
                     }
                 }
-            }.frame(width: width, height: height).opacity(frame.pending ? 0 : 1)
+            }.frame(width: width, height: height).opacity(frame.pending ? 0.01 : 1)
                 .keyframes(opacity: entering && !radial ? [0, 1] : [], duration: 0.25, curve: "easeOut", restart: run)
                 .mask {
                     if radial {

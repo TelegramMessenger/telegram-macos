@@ -287,7 +287,7 @@ PageLayer {
                             .scale(lifted ? 0.8 : 1).offset(y: lifted ? 12 : 0).animation(duration: reduce ? 0 : 0.6, curve: .spring)
                             .onChange { if newValue.event == "load" { heroLoaded(hero.model) } }
                     }.frame(width: heroSize, height: heroSize)
-                        .opacity(hero.pending ? 0 : 1).animation(duration: 0.3, curve: .easeOut)
+                        .opacity(hero.pending ? 0.01 : 1).animation(duration: 0.3, curve: .easeOut)
                         .transition(reduce ? "|fade/0.22" : "|shrink@0.86/0.22")
                         .margin(leading: (380 - heroSize) / 2, top: heroTop).pressScale(1.03).onTap { }.accessibility(role: "none").id("heroGift.\(hero.model)")
                 }
