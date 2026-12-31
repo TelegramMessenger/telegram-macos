@@ -1242,6 +1242,7 @@ def main():
     elif not options.engine:
         sys.exit("Stage the engine first: python3 -B tools/engine/stage.py <folder>, then pass --engine <folder>")
     target = os.environ.pop("CARGO_BUILD_TARGET", "")
+    os.environ.pop("TELEGRAM_RUST_STANDALONE", None)
     if target and target != "host-tuple":
         host = cargo_host(WINDOW)
         if target != host:
