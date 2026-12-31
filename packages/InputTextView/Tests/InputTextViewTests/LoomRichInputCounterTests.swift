@@ -232,7 +232,7 @@ final class LoomRichInputCounterTests: InputEditorTestCase {
         try paste("🙂e\u{301}", into: page.editor)
         page.view.updateNow()
 
-        let pasted = try XCTUnwrap(page.view.runtime.value(of: "text").asString)
+        let pasted = try XCTUnwrap(page.view.runtime.value(of: "text")?.asString)
         XCTAssertEqual(Array(pasted.utf16), Array("abcde\nfg🙂e\u{301}".utf16))
         let label = try XCTUnwrap(page.counter)
         XCTAssertEqual(label.style.text, "1")
