@@ -88,6 +88,7 @@ final class PeerListOverlayTests: XCTestCase {
             "showDownloads": true, "showUndo": true, "downloads": [20, 208, 280, 30], "downloadsExit": [20, 300, 280, 30],
             "undo": [12, 152, 296, 44], "undoExit": [12, 300, 296, 44]
         ]), 0.2])
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5)); view.updateNow()
         XCTAssertTrue(view.takesClick(at: CGPoint(x: 125, y: 220)))
         XCTAssertTrue(view.takesClick(at: CGPoint(x: 270, y: 180)))
         XCTAssertFalse(view.takesClick(at: CGPoint(x: 30, y: 115)))
