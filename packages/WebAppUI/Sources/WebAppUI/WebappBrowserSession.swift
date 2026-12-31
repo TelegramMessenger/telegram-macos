@@ -499,7 +499,7 @@ final class WebappBrowserSession: LoomPageBackend {
                 "backgroundColor": page?.backgroundColor.map(Value.string) ?? .null,
             ])
         }
-        return .record(["fullscreen": .bool(snapshot.fullscreen), "framed": .bool(window?.modalInset == 0), "blocksPages": .bool(LockdownMode.blocksWebPages), "shakeId": .string(snapshot.shakeId), "shakeSeq": .int(snapshot.shakeSeq), "tabs": .list(tabValues)])
+        return .record(["fullscreen": .bool(snapshot.fullscreen), "framed": .bool(window?.modalInset == 0), "blocksPages": .bool(LockdownMode.blocksWebPages), "shakeId": .string(snapshot.shakeId), "shakeSeq": .int(snapshot.shakeSeq), "tabs": .list(tabValues), "liteEmoji": .bool(context.isLite(.emoji))])
     }
 
     private static func originRecord(_ data: BrowserTabData.Data) -> Value {
@@ -521,18 +521,7 @@ final class WebappBrowserSession: LoomPageBackend {
     }
 
     private static func peerRecord(_ peer: EnginePeer) -> Value {
-        let verification = PremiumStatusControl.controlSize(peer._asPeer(), false, left: true)
-        let status = PremiumStatusControl.controlSize(peer._asPeer(), false, left: false)
-        return [
-            "id": .string(String(peer.id.toInt64())),
-            "emojiStatus": .bool(peer.emojiStatus != nil),
-            "verified": .bool(peer.isVerified),
-            "scam": .bool(peer.isScam),
-            "fake": .bool(peer.isFake),
-            "premium": .bool(peer.isPremium),
-            "verificationWidth": verification.map { .double(Double($0.width)) } ?? .null,
-            "statusWidth": status.map { .double(Double($0.width)) } ?? .null,
-        ]
+        .record(LoomPeerRecord.marks(peer._asPeer()).merging(["id": .string(String(peer.id.toInt64()))] as [String: Value]))
     }
 }
 

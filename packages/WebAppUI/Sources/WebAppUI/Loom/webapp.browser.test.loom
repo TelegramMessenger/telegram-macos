@@ -188,7 +188,7 @@ test "two tabs at 281 points both fit in the header, and narrow tabs stay readab
     ]])
     expect(element("tab:t1").frame.width >= 100 && element("tab:t1").frame.width <= 211 - 100)
     set(width: 281, data: ["fullscreen": false, "tabs": [
-        ["id": "t1", "selected": true, "origin": ["kind": "bot", "peer": ["user": ["firstName": "Telegram Mini App With A Very Long Title"]]], "peer": ["id": "101", "verified": true, "verificationWidth": 16, "statusWidth": 16], "pageReady": true],
+        ["id": "t1", "selected": true, "origin": ["kind": "bot", "peer": ["user": ["firstName": "Telegram Mini App With A Very Long Title"]]], "peer": ["id": "101", "verified": true, "verificationIconId": "99"], "pageReady": true],
         ["id": "t2", "selected": false, "origin": ["kind": "straight", "title": "Two"], "pageReady": true],
         ["id": "t3", "selected": false, "origin": ["kind": "straight", "title": "Three"], "pageReady": true]
     ]])
@@ -197,14 +197,14 @@ test "two tabs at 281 points both fit in the header, and narrow tabs stay readab
 
 test "at 400 points the header stays unchanged with several tabs, back button, menu and verification mark" {
     set(width: 400, data: ["fullscreen": false, "tabs": [
-        ["id": "t1", "selected": true, "origin": ["kind": "bot", "peer": ["user": ["firstName": "Example Bot"]]], "subtitle": "mini app", "peer": ["id": "101", "verified": true, "verificationWidth": 16, "statusWidth": 16], "isBackButton": true, "pageReady": true]
+        ["id": "t1", "selected": true, "origin": ["kind": "bot", "peer": ["user": ["firstName": "Example Bot"]]], "subtitle": "mini app", "peer": ["id": "101", "verified": true, "verificationIconId": "99"], "isBackButton": true, "pageReady": true]
     ]])
     expect(element("close").frame.x == 10 && element("close").frame.width == 50)
     expect(element("more").exists && element("more").frame.width == 50)
     expect(element("tab:t1").frame.x + 10 == element("close").frame.x + element("close").frame.width)
     expect(element("tab:t1").frame.width > 165 && element("tab:t1").frame.width < 220)
     set(width: 400, data: ["fullscreen": false, "tabs": [
-        ["id": "t1", "selected": true, "origin": ["kind": "bot", "peer": ["user": ["firstName": "Example Bot"]]], "subtitle": "mini app", "peer": ["id": "101", "verified": true, "verificationWidth": 16, "statusWidth": 16], "isBackButton": true, "pageReady": true],
+        ["id": "t1", "selected": true, "origin": ["kind": "bot", "peer": ["user": ["firstName": "Example Bot"]]], "subtitle": "mini app", "peer": ["id": "101", "verified": true, "verificationIconId": "99"], "isBackButton": true, "pageReady": true],
         ["id": "t2", "selected": false, "origin": ["kind": "straight", "title": "Two"], "pageReady": true],
         ["id": "t3", "selected": false, "origin": ["kind": "straight", "title": "Three"], "pageReady": true],
         ["id": "t4", "selected": false, "origin": ["kind": "straight", "title": "Four"], "pageReady": true],
@@ -219,5 +219,15 @@ test "tab text width sums the parts of the header and keeps a readable floor" {
     expect(tabMaxTextWidth(281, 0) == 111 && tabMaxTextWidth(281, 1) == 111 && tabMaxTextWidth(281, 2) == 71 && tabMaxTextWidth(281, 3) == 40)
     expect(tabMaxTextWidth(211, 1) == 41 && tabMaxTextWidth(211, 2) == 40)
     expect(tabMaxTextWidth(400, 1) == 230 && tabMaxTextWidth(400, 2) == 190 && tabMaxTextWidth(400, 3) == 150 && tabMaxTextWidth(400, 6) == 150)
-    expect(tabMaxTitleWidth(111, ["verificationWidth": 16, "statusWidth": 16]) == 72 && tabMaxTitleWidth(40, ["verificationWidth": 16, "statusWidth": 16]) == 40)
+    expect(tabMaxTitleWidth(111, ["verificationIconId": "9", "verified": true]) == 72 && tabMaxTitleWidth(40, ["verificationIconId": "9", "verified": true]) == 40)
+}
+
+test "browser marks use two frame sources and keep the old loaded badge per tab" {
+    expect(browserBadge(["emojiStatusId": "9", "verificationIconId": "8"], true).source == "frames:status.8:once:count=2:end=first:tint")
+    expect(browserBadge(["emojiStatusId": "9", "verificationIconId": "8"], false).source == "frames:status.9:once:count=2:end=first:tint")
+    expect(tabMaxTitleWidth(111, ["verificationIconId": "8", "emojiStatusId": "9", "verified": true]) == 54)
+    handle("peerBadgeLoaded", args: ["tab:1.after", browserBadge(["emojiStatusId": "9"], false)])
+    handle("peerBadgeLoaded", args: ["tab:2.after", browserBadge(["emojiStatusId": "10"], false)])
+    expect(shownTabBadges["tab:1.after"].source == "frames:status.9:once:count=2:end=first:tint")
+    expect(shownTabBadges["tab:2.after"].source == "frames:status.10:once:count=2:end=first:tint")
 }

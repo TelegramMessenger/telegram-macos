@@ -6,7 +6,9 @@ requires account
 
 import ui
 import motion
+import peers
 import webApps
+import peerStatus from "telegram:peerStatus"
 import "./webapp.peer.loom"
 
 state width = 400
@@ -20,6 +22,8 @@ state findFocused = false
 state findTab = ""
 state found = ["status": "idle"] from webApps.findResult(session)
 state presentation = ["phase": "", "seq": 0]
+state currentPeer = nil from peers.peer(selectedTab()?.peer?.id ?? "")
+state shownTabBadges = [:]
 
 func selectedTab() = first(data.tabs, t => t.selected)
 func tabById(id) = id == "" ? selectedTab() : first(data.tabs, t => t.id == id)
@@ -30,8 +34,10 @@ func findSummary() = findQuery == "" ? ""
     : found.status == "unavailable" ? l10n("PageFind.Unavailable")
     : ""
 
-func peerBadge(peer) = peer.verified ? "icon.peerVerified" : peer.scam ? "icon.peerScam"
-    : peer.fake ? "icon.peerFake" : peer.premium ? "icon.peerPremium" : ""
+func browserBadge(peer, left) {
+    let badge = peerStatus.nameBadge(peer, left, false, true, false, env.reduceMotion || data.liteEmoji == true)
+    return badge.premium ? [...badge, "icon": peerStatus.badge(peer), "premium": false] : badge
+}
 
 let browserFrameInset = 10
 let headerButtonInset = 40
@@ -42,8 +48,11 @@ let tabIconSpacing = 10
 let unselectedTabWidth = 40
 let minTabTextWidth = 40
 
-func reservedWidth(peer) = ceil((peer.verificationWidth != nil ? peer.verificationWidth + 4 : 0)
-    + (peer.statusWidth != nil ? peer.statusWidth + 3 : 0))
+func reservedWidth(peer) {
+    let before = browserBadge(peer, true).width
+    let after = browserBadge(peer, false).width
+    return ceil((before > 0 ? before + 4 : 0) + (after > 0 ? after + 3 : 0))
+}
 
 func tabMaxTextWidth(windowWidth, tabCount) {
     let headerChrome = browserFrameInset * 2 + headerButtonInset * 2
@@ -69,6 +78,9 @@ func urlSpans(url) {
 func originTitle(origin) = origin.kind == "bot" ? webAppPeerTitle(origin.peer) : origin.title
 
 on present() { presentation = ["phase": "show", "seq": presentation.seq + 1] }
+on peerBadgeLoaded(id, image) {
+    if shownTabBadges[id] != image { shownTabBadges[id] = image }
+}
 on dismiss() {
     presentation = ["phase": "hide", "seq": presentation.seq + 1]
     after(0.2) { emit("dismissed", presentation.seq) }
@@ -251,9 +263,17 @@ component BrowserTabItem(tab) {
     if tab.selected {
         let maxTextWidth = tabMaxTextWidth(width, count(data.tabs))
         let hasURL = tab.pageURL != nil && tab.pageTitle != tab.pageURL.host
-        BrowserTab(tab: tab, title: title, initial: siteInitial(tab.pageURL.host, tab.pageError), ink: "darkGrayText",
-            badge: peerBadge(tab.peer), url: hasURL ? urlSpans(tab.pageURL) : [],
-            maxTextWidth: maxTextWidth, maxTitleWidth: tabMaxTitleWidth(maxTextWidth, tab.peer))
+        let peer = currentPeer?.id != nil && currentPeer.id == tab.peer?.id ? currentPeer : tab.peer
+        let before = browserBadge(peer, true)
+        let after = browserBadge(peer, false)
+        let beforeId = "tab:" + tab.id + ".before"
+        let afterId = "tab:" + tab.id + ".after"
+        let status = ["before": before, "after": after, "beforeId": beforeId, "afterId": afterId,
+            "beforeImages": peerStatus.nameBadgeImages(before, shownTabBadges[beforeId]),
+            "afterImages": peerStatus.nameBadgeImages(after, shownTabBadges[afterId])]
+        BrowserTab(tab: [...tab, "nameStatus": status], title: title, initial: siteInitial(tab.pageURL.host, tab.pageError), ink: "darkGrayText",
+            badge: peerStatus.badge(peer), url: hasURL ? urlSpans(tab.pageURL) : [],
+            maxTextWidth: maxTextWidth, maxTitleWidth: tabMaxTitleWidth(maxTextWidth, peer))
             .margin(top: 6)
             .id("tab:" + tab.id)
             .accessibility(title, role: "radioButton", value: true)
