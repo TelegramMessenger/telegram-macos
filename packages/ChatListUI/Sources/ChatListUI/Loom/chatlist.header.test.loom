@@ -4,6 +4,7 @@ test "plain list with folders, proxy and stories places every piece of the heade
     set(stories: ["shown": true, "count": 3, "progress": 0, "height": 30, "offset": 0])
     set(title: ["text": "Chats", "status": false])
     set(facts: ["connecting": false, "proxy": true, "retina": true, "forum": false, "folders": true])
+    expectEvent("dragRegion", args: [["bounds": [0, 0, 320, 50]]], count: 1)
     expect(element("header-compose").frame.x == 276 && element("header-compose").frame.y == 10)
     expect(element("header-proxy").frame.x == 246 && element("header-proxy").frame.y == 10)
     expect(element("header-search").frame.x == 10 && element("header-search").frame.y == 50 && element("header-search").frame.width == 300)
@@ -12,6 +13,16 @@ test "plain list with folders, proxy and stories places every piece of the heade
     expect(element("header-border").frame.width == 320 && element("header-border").frame.height == 1)
     expect(element("header-stories").exists && element("header-title").frame.y == 13)
     expect(!element("header-back").exists && !element("header-apps").exists && !element("header-skin").exists)
+}
+
+test "only changes to the window drag bounds reach the host" {
+    handle("configure", args: [["mode": "plain", "single": true, "otherStories": true]])
+    set(metrics: ["width": 165, "height": 700, "buttons": 70, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
+    set(stories: ["shown": true, "count": 3, "progress": 0.3, "height": 44, "offset": 22])
+    set(stories: ["shown": true, "count": 3, "progress": 1, "height": 66, "offset": 75])
+    expectEvent("dragRegion", args: [["bounds": [0, 0, 240.0, 50]]], count: 1)
+    handle("configure", args: [["mode": "plain", "single": true, "mini": true]])
+    expectEvent("dragRegion", args: [["bounds": [0, 0, 90, 50]]], count: 1)
 }
 
 test "revealed stories push the search row and the folders down" {
@@ -59,11 +70,11 @@ test "a swipe fades the title row out and the back button in" {
     handle("configure", args: [["mode": "forum", "full": false, "swipe": true]])
     set(metrics: ["width": 320, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
     set(facts: ["connecting": false, "proxy": false, "retina": true, "forum": true, "folders": false])
-    set(swipe: 0.25)
+    set(swipe: ["phase": "swiping", "value": 62.5, "keep": 70])
     expect(element("header-forum").exists && element("header-separator").exists)
     expect(element("header-separator").frame.width == 1 && element("header-separator").frame.height == 700)
     handle("configure", args: [["mode": "plain", "short": true]])
-    set(swipe: 0)
+    set(swipe: ["phase": "swiping", "value": 0, "keep": 70])
     expect(element("header-back").exists && element("header-back").frame.y == 50 && element("header-forum").exists)
 }
 
@@ -286,14 +297,14 @@ test "a swipe keeps the heading and its status in place" {
     handle("configure", args: [["mode": "plain", "swipe": true]])
     set(metrics: ["width": 320, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
     set(title: ["text": "Contacts", "status": true])
-    set(swipe: 0.5)
+    set(swipe: ["phase": "swiping", "value": 125, "keep": 70])
     expect(element("header-title").frame.x == (296 - headingSize("Contacts", 200)[0]) / 2)
     expect(element("header-status").frame.x == element("header-title").frame.x + headingSize("Contacts", 200)[0] + 4)
     tap("header-status")
     expectEvent("status", count: 1)
-    set(swipe: 0.01)
+    set(swipe: ["phase": "swiping", "value": 2.5, "keep": 70])
     expect(element("header-title").frame.x == (296 - headingSize("Contacts", 200)[0]) / 2 && element("header-status").exists)
-    set(swipe: 0)
+    set(swipe: ["phase": "swiping", "value": 0, "keep": 70])
     expect(!element("header-title").exists && !element("header-status").exists)
 }
 
@@ -441,11 +452,11 @@ test "a swipe takes the chat list controls away only when they are gone from vie
     set(title: ["text": "Chats", "status": false])
     set(facts: ["connecting": false, "proxy": true, "retina": true, "forum": true, "folders": false])
     set(forum: ["title": "Lab Forum", "status": "3 members", "controlsInset": 0])
-    set(swipe: 0.5)
+    set(swipe: ["phase": "swiping", "value": 125, "keep": 70])
     expect(element("header-title").exists && element("header-proxy").exists && element("header-forum").exists)
-    set(swipe: 0)
+    set(swipe: ["phase": "swiping", "value": 0, "keep": 70])
     expect(!element("header-title").exists && !element("header-proxy").exists && element("header-forum").exists)
-    set(swipe: -1)
+    set(swipe: nil)
     expect(element("header-title").exists && element("header-proxy").exists && !element("header-forum").exists)
 }
 
@@ -469,4 +480,12 @@ test "the field above the chats names the key Quick Search has now, and none aft
     expect(searchHint() == "Search (" + keyLabel("⌥⌘J") + ")")
     set(shortcuts: ["overrides": [["id": "quick_search", "key": ""]]])
     expect(searchHint() == "Search")
+}
+
+test "the header uses its own width and the forum rail for swipe progress" {
+    handle("configure", args: [["mode": "plain", "short": true, "tokens": ["forumRailWidth": 76]]])
+    expect(fadeProgress(state("panels"), nil, 346) == 0)
+    expect(fadeProgress(state("panels"), ["phase": "swiping", "value": 135, "keep": 76], 346) == 0.5)
+    expect(fadeProgress(state("panels"), ["phase": "success", "value": 0, "keep": 76], 346) == 1)
+    expect(fadeProgress(state("panels"), ["phase": "failed", "value": 0, "keep": 76], 346) == 0)
 }

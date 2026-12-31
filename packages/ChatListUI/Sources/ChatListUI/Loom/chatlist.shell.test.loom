@@ -51,20 +51,17 @@ test "archive and saved messages differ in compact and expanded modes" {
 
 test "community puts both actions beside search in a single pane" {
     handle("configure", args: [["mode": "community", "single": true]])
-    handle("arrange", args: [320, 0, 0, 0, 0, 2])
-    expect(state("frames").search == [50, 50, 216, 30])
-    expect(state("frames").compose == [276, 50, 30, 30])
-    expect(state("frames").back == [10, 50, 30, 30])
+    expect(headerFrames(state("panels"), 320, 0, 0, 0, 0, 2).search == [50, 50, 216, 30])
+    expect(headerFrames(state("panels"), 320, 0, 0, 0, 0, 2).compose == [276, 50, 30, 30])
+    expect(headerFrames(state("panels"), 320, 0, 0, 0, 0, 2).back == [10, 50, 30, 30])
 }
 
 test "apps follow the window buttons and stories" {
     handle("configure", args: [["mode": "plain", "apps": true]])
-    handle("arrange", args: [320, 0, 0, 0, 0, 2])
-    expect(state("frames").apps == [10, 10, 30, 30])
-    expect(state("frames").search == [10, 50, 300, 30])
-    handle("arrange", args: [320, 72, 0, 0, 75, 2])
-    expect(state("frames").apps == [276, 125, 30, 30])
-    expect(state("frames").search == [10, 125, 256, 30])
+    expect(headerFrames(state("panels"), 320, 0, 0, 0, 0, 2).apps == [10, 10, 30, 30])
+    expect(headerFrames(state("panels"), 320, 0, 0, 0, 0, 2).search == [10, 50, 300, 30])
+    expect(headerFrames(state("panels"), 320, 72, 0, 0, 75, 2).apps == [276, 125, 30, 30])
+    expect(headerFrames(state("panels"), 320, 72, 0, 0, 75, 2).search == [10, 125, 256, 30])
 }
 
 test "contacts and filters" {
@@ -364,15 +361,13 @@ test "The folder drawer and search share a single header height only on the main
 
 test "the skin drawer shares the search row with apps and follows stories" {
     handle("configure", args: [["mode": "plain", "apps": true, "skin": true]])
-    handle("arrange", args: [320, 72, 0, 0, 75, 2])
     expect(state("panels").skin == "skin")
-    expect(state("frames").skin == [10, 125, 30, 30])
-    expect(state("frames").search == [48, 125, 218, 30])
-    expect(state("frames").apps == [276, 125, 30, 30])
+    expect(headerFrames(state("panels"), 320, 72, 0, 0, 75, 2).skin == [10, 125, 30, 30])
+    expect(headerFrames(state("panels"), 320, 72, 0, 0, 75, 2).search == [48, 125, 218, 30])
+    expect(headerFrames(state("panels"), 320, 72, 0, 0, 75, 2).apps == [276, 125, 30, 30])
     handle("configure", args: [["mode": "plain", "search": true, "skin": true]])
-    handle("arrange", args: [320, 72, 0, 0, 0, 2])
     expect(state("panels").skin == "")
-    expect(state("frames").search == [10, 50, 300, 30])
+    expect(headerFrames(state("panels"), 320, 72, 0, 0, 0, 2).search == [10, 50, 300, 30])
 }
 
 test "the drawer is confined to the expanded main chat list" {
@@ -404,42 +399,34 @@ test "a skin's title buttons put the drawer at the left of the title row and giv
     handle("configure", args: [["mode": "plain", "skin": true, "titleActionWidth": 38, "servers": true, "otherStories": true]])
     expect(state("panels").navigation == 90 && state("panels").status == 50 && state("panels").title)
     expect(state("panels").compose == "compose" && state("panels").proxy && state("panels").skin == "skin")
-    handle("arrange", args: [320, 0, 0, 0, 40, 2])
-    expect(state("frames").skin == [10, 10, 30, 30] && state("frames").skinInTitle)
-    expect(state("frames").search == [10, 90, 300, 30])
-    expect(state("frames").titleInset == 48 && state("frames").appsReserve == 48)
+    expect(headerFrames(state("panels"), 320, 0, 0, 0, 40, 2).skin == [10, 10, 30, 30] && headerFrames(state("panels"), 320, 0, 0, 0, 40, 2).skinInTitle)
+    expect(headerFrames(state("panels"), 320, 0, 0, 0, 40, 2).search == [10, 90, 300, 30])
+    expect(headerFrames(state("panels"), 320, 0, 0, 0, 40, 2).titleInset == 48 && headerFrames(state("panels"), 320, 0, 0, 0, 40, 2).appsReserve == 48)
     handle("configure", args: [["mode": "plain", "skin": true, "titleActionWidth": 38, "apps": true]])
-    handle("arrange", args: [320, 72, 0, 72, 0, 2])
-    expect(state("frames").skin == [10, 10, 30, 30] && state("frames").apps == [48, 10, 30, 30] && state("frames").appsInTitle)
-    expect(state("frames").search == [10, 50, 300, 30] && state("frames").appsReserve == 86)
+    expect(headerFrames(state("panels"), 320, 72, 0, 72, 0, 2).skin == [10, 10, 30, 30] && headerFrames(state("panels"), 320, 72, 0, 72, 0, 2).apps == [48, 10, 30, 30] && headerFrames(state("panels"), 320, 72, 0, 72, 0, 2).appsInTitle)
+    expect(headerFrames(state("panels"), 320, 72, 0, 72, 0, 2).search == [10, 50, 300, 30] && headerFrames(state("panels"), 320, 72, 0, 72, 0, 2).appsReserve == 86)
 }
 
 test "title buttons move the back button of pushed lists to the title row" {
     handle("configure", args: [["mode": "archive", "titleActionWidth": 38]])
     expect(state("panels").back && !state("panels").inlineBack && state("panels").fixedBack && state("panels").title)
-    handle("arrange", args: [320, 0, 0, 0, 0, 2])
-    expect(state("frames").back == [10, 10, 30, 30] && state("frames").search == [10, 50, 300, 30])
-    expect(state("frames").titleInset == 48)
+    expect(headerFrames(state("panels"), 320, 0, 0, 0, 0, 2).back == [10, 10, 30, 30] && headerFrames(state("panels"), 320, 0, 0, 0, 0, 2).search == [10, 50, 300, 30])
+    expect(headerFrames(state("panels"), 320, 0, 0, 0, 0, 2).titleInset == 48)
     handle("configure", args: [["mode": "forum", "full": true, "titleActionWidth": 38]])
-    handle("arrange", args: [320, 0, 0, 0, 0, 2])
-    expect(state("frames").back == [10, 10, 30, 30] && state("frames").search == [10, 50, 300, 30])
-    expect(state("frames").forumInset == 48)
+    expect(headerFrames(state("panels"), 320, 0, 0, 0, 0, 2).back == [10, 10, 30, 30] && headerFrames(state("panels"), 320, 0, 0, 0, 0, 2).search == [10, 50, 300, 30])
+    expect(headerFrames(state("panels"), 320, 0, 0, 0, 0, 2).forumInset == 48)
     handle("configure", args: [["mode": "saved", "full": true, "titleActionWidth": 38]])
-    handle("arrange", args: [320, 0, 0, 0, 0, 2])
-    expect(state("frames").back == [10, 10, 30, 30] && state("frames").search == [10, 50, 300, 30])
+    expect(headerFrames(state("panels"), 320, 0, 0, 0, 0, 2).back == [10, 10, 30, 30] && headerFrames(state("panels"), 320, 0, 0, 0, 0, 2).search == [10, 50, 300, 30])
     handle("configure", args: [["mode": "community", "single": true, "titleActionWidth": 38]])
-    handle("arrange", args: [320, 0, 0, 0, 0, 2])
-    expect(state("frames").back == [10, 10, 30, 30] && state("frames").search == [10, 50, 256, 30])
+    expect(headerFrames(state("panels"), 320, 0, 0, 0, 0, 2).back == [10, 10, 30, 30] && headerFrames(state("panels"), 320, 0, 0, 0, 0, 2).search == [10, 50, 256, 30])
 }
 
 test "without title buttons the drawer and back stay beside the search field" {
     handle("configure", args: [["mode": "plain", "skin": true]])
-    handle("arrange", args: [320, 0, 0, 0, 0, 2])
-    expect(state("frames").skin == [10, 50, 30, 30] && !state("frames").skinInTitle)
-    expect(state("frames").search == [48, 50, 262, 30])
+    expect(headerFrames(state("panels"), 320, 0, 0, 0, 0, 2).skin == [10, 50, 30, 30] && !headerFrames(state("panels"), 320, 0, 0, 0, 0, 2).skinInTitle)
+    expect(headerFrames(state("panels"), 320, 0, 0, 0, 0, 2).search == [48, 50, 262, 30])
     handle("configure", args: [["mode": "archive"]])
-    handle("arrange", args: [320, 0, 0, 0, 0, 2])
-    expect(state("panels").inlineBack && state("frames").back == [10, 50, 30, 30] && state("frames").search == [50, 50, 260, 30])
+    expect(state("panels").inlineBack && headerFrames(state("panels"), 320, 0, 0, 0, 0, 2).back == [10, 50, 30, 30] && headerFrames(state("panels"), 320, 0, 0, 0, 0, 2).search == [50, 50, 260, 30])
 }
 
 test "outward folder swipes claim only center horizontal gestures and their momentum" {
@@ -527,14 +514,10 @@ test "an emoji without fallback text drops its run and a plain preview is one ru
 }
 
 test "swiping across the forum clamps travel" {
-    handle("swipe", args: ["swiping", 800, 320, 70])
-    expect(state("decision") == 250)
-    handle("swipe", args: ["swiping", -4, 320, 70])
-    expect(state("decision") == 0)
-    handle("swipe", args: ["success", 0, 320, 70])
-    expect(state("decision") == 250)
-    handle("swipe", args: ["start", 0, 320, 0])
-    expect(state("decision") == nil)
+    expect(forumDelta("swiping", 800, 320, 70) == 250)
+    expect(forumDelta("swiping", -4, 320, 70) == 0)
+    expect(forumDelta("success", 0, 320, 70) == 250)
+    expect(forumDelta("start", 0, 320, 0) == nil)
 }
 
 test "a pending dock restores on return from search and hides in short mode" {
@@ -565,14 +548,10 @@ test "stories push the list down without moving search and tiny panes never get 
 }
 
 test "the header and rows share the forum swipe distance even when only the rail fits" {
-    handle("swipeProgress", args: [125, 320, false])
-    expect(state("decision") == 0.5)
-    handle("swipeProgress", args: [0, 70, false])
-    expect(state("decision") == 1)
-    handle("swipeProgress", args: [nil, 320, true])
-    expect(state("decision") == 0)
-    handle("swipeProgress", args: [nil, 320, false])
-    expect(state("decision") == nil)
+    expect(forumProgress(125, 320, false, state("panels").railWidth) == 0.5)
+    expect(forumProgress(0, 70, false, state("panels").railWidth) == 1)
+    expect(forumProgress(nil, 320, true, state("panels").railWidth) == 0)
+    expect(forumProgress(nil, 320, false, state("panels").railWidth) == nil)
 }
 
 test "birthday title highlights localized emphasis and reserves avatars" {
@@ -736,10 +715,8 @@ test "custom forum rails share the swipe distance and never attach to full width
     handle("navigationOptions", args: ["forum", false, false, ["forumRailWidth": 76, "forumBarHeight": 59]])
     expect(state("decision").retainRail && state("decision").left == 76)
     handle("configure", args: [["mode": "plain", "short": true, "tokens": ["forumRailWidth": 76, "forumBarHeight": 59]]])
-    handle("swipeProgress", args: [135, 346, true])
-    expect(state("decision") == 0.5)
-    handle("swipeProgress", args: [280, 346, true])
-    expect(state("decision") == 1)
+    expect(forumProgress(135, 346, true, state("panels").railWidth) == 0.5)
+    expect(forumProgress(280, 346, true, state("panels").railWidth) == 1)
     handle("navigationOptions", args: ["forum", true, false, ["forumRailWidth": 76, "forumBarHeight": 59]])
     expect(!state("decision").retainRail && state("decision").left == 0)
 }
@@ -841,8 +818,7 @@ test "a folding column gives up the header's height in its second half and keeps
     expect(state("viewport").navigation == 78)
     handle("measureViewport", args: [90, 700, 0, 0])
     expect(state("viewport").navigation == 36)
-    handle("arrange", args: [165, 70, 0, 0, 0, 2])
-    expect(state("frames").width == 240)
+    expect(headerFrames(state("panels"), foldedSpan(165, headerFold(state("panels"), 165)), 70, 0, 0, 0, 2).width == 240)
     handle("configure", args: [["mode": "plain", "folders": true, "single": true, "mini": true]])
     handle("measureViewport", args: [90, 700, 0, 0])
     expect(state("viewport").navigation == 36)

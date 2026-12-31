@@ -4,7 +4,7 @@ import FoundationUtils
 import HiddenChats
 import InAppSettings
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomUI
 import PlatformServices
 import SwiftSignalKit

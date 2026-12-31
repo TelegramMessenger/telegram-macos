@@ -4,7 +4,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomUI
 
 final class ChatListLoomFolders {

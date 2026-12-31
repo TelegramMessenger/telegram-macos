@@ -74,7 +74,6 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
 
         if changedFolder {
             self.loomRows?.closeIdleReveal()
-            loomRows?.cancelPendingLoadMore()
             if !changedPage { loomRows?.scrollToTop() }
             self.pane.searchView.change(state: .None,  true)
         }
@@ -266,14 +265,6 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
                 self.pane.listOverlay = LoomHostedControl(overlay, opacity: true)
             }
         }))
-    }
-
-    private func handleRequestMore(direction: ScrollDirection, view: EngineChatList) {
-        let (index, isTop) = nextChatListPageRequest(direction: direction, view: view)
-        guard let index, filterValue.request != .Index(index, nil) else { return }
-        loomRows?.closeIdleReveal()
-        _ = animated.swap(false)
-        updateFilter { $0.withUpdatedRequest(.Index(index, nil), removeAnimation: true).withUpdatedIsTop(isTop) }
     }
 
     private func setupFilterSubscription() {
@@ -483,7 +474,6 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
             previous.delivery = nil
             listDelivery.covered = false
             listDelivery.moving = nil
-            previous.cancelPendingLoadMore()
             previous.closeIdleReveal()
             previous.onAutohide = nil
             previous.onScrollEvent = nil
@@ -493,7 +483,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
             previous.onLoadMore = nil
             previous.onMissedPage = nil
             previous.makeItem = nil
-            loomRows.copyNavigationSelection(from: previous)
+            loomRows.selectNavigationEntry(previous.navigationEntryId)
         }
 
         self.loomRows = loomRows
@@ -540,16 +530,20 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         }
         loomRows.onDrop = { [weak self] in self?.dropOnLoomRow($0, files: $1, pasteboard: $2) }
         loomRows.onScrollEvent = { [weak self] in self?.processScroll($0) ?? false }
-        loomRows.onScrolled = { [weak self] in self?.processScroll() }
+        loomRows.onScrolled = { [weak self] in self?.processScroll(to: $0) }
         loomRows.onScrolledAway = { [weak self] in self?.pane.scrolledAway = $0 }
         loomRows.onLiveScrollEnd = { [weak self] in self?.storyRevealDriver.finishIfPartial() }
         loomRows.onMissedPage = { [weak self] missed, shown in
             guard let self, self.filterValue.query == missed else { return }
             self.updateFilter { $0.withUpdatedRequest(shown.request, removeAnimation: true) }
         }
-        loomRows.onLoadMore = { [weak self] direction in
-            guard let self, let snapshot = self.loomRows?.shownPagingSnapshot, snapshot.query == filterValue.query else { return }
-            self.handleRequestMore(direction: direction, view: snapshot.list)
+        loomRows.onLoadMore = { [weak self] after in
+            guard let self, let snapshot = self.loomRows?.shownPagingSnapshot, snapshot.query == self.filterValue.query else { return }
+            let (index, isTop) = nextChatListPageRequest(after: after, last: self.loomRows?.order.last, view: snapshot.list)
+            guard let index, self.filterValue.request != .Index(index, nil) else { return }
+            self.loomRows?.closeIdleReveal()
+            _ = self.animated.swap(false)
+            self.updateFilter { $0.withUpdatedRequest(.Index(index, nil), removeAnimation: true).withUpdatedIsTop(isTop) }
         }
     }
 
@@ -570,11 +564,11 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         guard isPrevious, controller.stake.keepLeft > 0, let loomRows else { return }
         switch state.phase {
         case .began, .changed:
-            loomRows.setHideProgress(getSwipeProgress() ?? 0, settle: false)
+            loomRows.setHideProgress(.record(["distance": .double(state.distance), "width": .double(frame.width)]), settle: false)
         case .committed:
-            loomRows.setHideProgress(1, settle: true)
+            loomRows.setHideProgress(.record(["progress": .int(1)]), settle: true)
         case .cancelled:
-            loomRows.setHideProgress(0, settle: true)
+            loomRows.setHideProgress(.record(["progress": .int(0)]), settle: true)
         }
     }
 

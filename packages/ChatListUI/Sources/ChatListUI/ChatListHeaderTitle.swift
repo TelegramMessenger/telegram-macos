@@ -6,7 +6,7 @@ import TelegramContext
 import InlineStickerLayer
 import TelegramUtils
 import FeatureNavigation
-import LoomCore
+import LoomApp
 import LoomUI
 
 final class ChatListHeaderTitle {
