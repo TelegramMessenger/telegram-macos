@@ -51,11 +51,7 @@ fn same_tables_as_swift() {
                 .split_whitespace()
                 .map(|s| u64::from_str_radix(s, 16).unwrap())
                 .collect();
-            // The original Swift fixture remains unchanged. Its old layout
-            // sized these specific spans before a later span grew the row.
-            // Correct only the exact old height words; every other field
-            // must still match the recorded Swift output bit for bit.
-            for record in expected[1..].chunks_exact_mut(5) {
+            for record in expected[1..].as_chunks_mut::<5>().0 {
                 let (old, new) = match (line_index + 1, record[0]) {
                     (5, 1) => (0x403e4ccccccccccd, 0x404919999999999a),
                     (10, 2) => (0x40458ccccccccccc, 0x405239999999999a),
@@ -219,14 +215,61 @@ fn a_spanning_cell_stretches_the_last_row() {
     );
 
     let table = Table::place(&[2, 0], &cells[..2]).unwrap();
-    for (mode, height) in [(Mode::Reader, 22.0), (Mode::RichMessage, 102.0)] {
+    for mode in [Mode::Reader, Mode::RichMessage] {
         let layout = table.layout(&widths, &heights[..2], 2.0, mode).unwrap();
-        assert_eq!(layout.height, height);
+        assert_eq!(layout.height, 102.);
         assert_eq!(layout.frames.len(), 2);
         for frame in layout.frames {
             assert_eq!(Some(frame.height), heights[frame.cell]);
         }
     }
+}
+
+#[test]
+fn an_empty_row_finishes_the_span_before_the_next_cell() {
+    let table = Table::place(&[1, 0, 1], &[cell(1, 2), cell(1, 1)]).unwrap();
+    for mode in [Mode::Reader, Mode::RichMessage] {
+        let layout = table
+            .layout(&[120.], &[Some(100.), Some(40.)], 1., mode)
+            .unwrap();
+        assert_eq!(layout.height, 141., "{mode:?}");
+        let frames: Vec<_> = layout
+            .frames
+            .iter()
+            .map(|f| (f.cell, f.y, f.height))
+            .collect();
+        assert_eq!(frames, [(0, 0.5, 100.), (1, 100.5, 40.)], "{mode:?}");
+    }
+}
+
+#[test]
+fn an_unmeasured_span_does_not_move_the_next_reader_cell() {
+    let table = Table::place(&[1, 0, 1], &[cell(1, 2), cell(1, 1)]).unwrap();
+    let layout = table
+        .layout(&[120.], &[None, Some(40.)], 1., Mode::Reader)
+        .unwrap();
+    assert_eq!(layout.height, 41.);
+    assert_eq!(layout.frames[1].y, 0.5);
+
+    let table = Table::place(&[2, 0, 1], &[cell(1, 2), cell(1, 2), cell(1, 1)]).unwrap();
+    for height in [0., 10., 100.] {
+        for spans in [[None, Some(height)], [Some(height), None]] {
+            let heights = [spans[0], spans[1], Some(40.)];
+            let layout = table
+                .layout(&[60., 60.], &heights, 1., Mode::Reader)
+                .unwrap();
+            assert_eq!(layout.height, height + 41.);
+            assert_eq!(layout.frames[2].y, height + 0.5);
+        }
+    }
+
+    let table = Table::place(&[2, 0, 0, 1], &[cell(1, 2), cell(1, 3), cell(1, 1)]).unwrap();
+    let heights = [None, Some(100.), Some(40.)];
+    let layout = table
+        .layout(&[60., 60.], &heights, 1., Mode::Reader)
+        .unwrap();
+    assert_eq!(layout.height, 141.);
+    assert_eq!(layout.frames[2].y, 100.5);
 }
 
 #[test]
