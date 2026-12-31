@@ -1,4 +1,5 @@
 import Foundation; import LoomCore
+import class LoomApp.Page
 import LoomUI
 import SwiftSignalKit
 import TelegramTheme
@@ -6,6 +7,11 @@ import PlatformServices; import Colors
 
 public final class LoomEmbeddedScreen {
     public let view: LoomView
+    private var application: LoomApplicationPage?
+    public var appPage: Page? {
+        if application == nil { application = LoomApplicationPage(id: source.id, view: view, context: viewContext(overridden(appliedAppearance) ?? environment.currentContext)) }
+        return application?.page
+    }
     public let source: LoomScreenSource
     public private(set) var document: Document
     public weak var account: AnyObject?
@@ -16,7 +22,7 @@ public final class LoomEmbeddedScreen {
     public var presentationOverride: TelegramPresentationTheme? {
         didSet {
             guard presentationOverride !== oldValue else { return }
-            applyPresentationOverride()
+            applyPreparedAppearance((styled(overridden(appliedAppearance) ?? environment.currentContext), false))
             Self.releaseUnusedOverrideContext()
         }
     }
@@ -28,7 +34,7 @@ public final class LoomEmbeddedScreen {
     private var skinGeneration = LoomSkinHost.generation
     private var origin: LoomScreenOrigin
     private var appliedAppearance: Appearance
-    private var appliedThemeAndLanguage: (theme: ObjectIdentifier, language: ObjectIdentifier)
+    private var appliedTheme: ObjectIdentifier
     private let appearanceDisposable = MetaDisposable()
     private(set) var overrideSubscription: LoomOverrideWatcher.Subscription?
     #if DEBUG
@@ -41,8 +47,7 @@ public final class LoomEmbeddedScreen {
     }
 
     public var isOverridden: Bool {
-        if case .override = origin { return true }
-        return false
+        if case .override = origin { true } else { false }
     }
 
     public convenience init?(_ source: LoomScreenSource, environment: LoomUIEnvironment, account: AnyObject?, frame: NSRect, state: [String: Value] = [:], libraries: LoomLibraries? = nil, images: LoomImageSource? = nil, media: LoomNativeControlFactory? = nil, mediaMeasure: LoomNativeControlMeasure? = nil, layers: LoomHostedLayerFactory? = nil, automaticallyUpdatesAppearance: Bool = true, prefetchImages: Bool = true, rendersInitially: Bool = true, hostTextRegistry: LoomHostText? = nil, bundledFallback: Document? = nil) {
@@ -51,14 +56,14 @@ public final class LoomEmbeddedScreen {
 
     init?(_ source: LoomScreenSource, environment: LoomUIEnvironment, account: AnyObject?, frame: NSRect, state: [String: Value] = [:], libraries: LoomLibraries? = nil, images: LoomImageSource? = nil, media: LoomNativeControlFactory? = nil, mediaMeasure: LoomNativeControlMeasure? = nil, layers: LoomHostedLayerFactory? = nil, initialAppearance: Appearance, appearance: Signal<Appearance, NoError>, prefetchImages: Bool = true, rendersInitially: Bool = true, hostTextRegistry: LoomHostText? = nil, bundledFallback: Document? = nil) {
         let resolver = environment.resolver
-        guard let resolved = try? source.resolveInitial(with: resolver, exportAsync: false, bundledFallback: bundledFallback) else { return nil }
+        guard let resolved = try? source.resolveInitial(with: resolver, bundledFallback: bundledFallback) else { return nil }
         self.source = source
         self.document = resolved.document
         self.origin = resolved.origin
         self.environment = environment
         self.libraries = libraries
         self.appliedAppearance = initialAppearance
-        self.appliedThemeAndLanguage = Self.identities(of: initialAppearance)
+        self.appliedTheme = ObjectIdentifier(initialAppearance.presentation)
 
         let base = environment.currentContext
         if prefetchImages, let prefetch = base.theme.prefetchImages {
@@ -110,10 +115,6 @@ public final class LoomEmbeddedScreen {
     @discardableResult
     public func handle(_ name: String, _ arguments: [Value] = []) -> Bool { view.handle(name, arguments) }
 
-    private static func identities(of appearance: Appearance) -> (theme: ObjectIdentifier, language: ObjectIdentifier) {
-        (ObjectIdentifier(appearance.presentation), ObjectIdentifier(appearance.language))
-    }
-
     public func performPresentationUpdate(appearance: Appearance, _ changes: (LoomTheme) -> Void) {
         let refresh = prepareAppearance(appearance)
         view.performPresentationUpdate {
@@ -123,15 +124,12 @@ public final class LoomEmbeddedScreen {
     }
 
     private func prepareAppearance(_ appearance: Appearance) -> (context: LoomUIContext, refreshesContext: Bool)? {
-        let identities = Self.identities(of: appearance)
-        if appliedAppearance == appearance, appliedThemeAndLanguage == identities { return nil }
-        let refreshesContext = appliedThemeAndLanguage.language != identities.language || appliedAppearance.timeZone != appearance.timeZone
-        (appliedAppearance, appliedThemeAndLanguage) = (appearance, identities)
+        let presentation = ObjectIdentifier(appearance.presentation)
+        if appliedAppearance == appearance, appliedTheme == presentation { return nil }
+        let refreshesContext = appliedAppearance.language !== appearance.language || appliedAppearance.timeZone != appearance.timeZone
+        (appliedAppearance, appliedTheme) = (appearance, presentation)
         let base = overridden(appearance) ?? (refreshesContext ? environment.refresh() : environment.refreshTheme())
-        let context = refreshesContext
-            ? source.viewContext(base, document: document, origin: origin, libraries: libraries, resolver: environment.resolver)
-            : styled(base)
-        return (context, refreshesContext)
+        return (refreshesContext ? viewContext(base) : styled(base), refreshesContext)
     }
 
     private func styled(_ context: LoomUIContext) -> LoomUIContext {
@@ -141,8 +139,6 @@ public final class LoomEmbeddedScreen {
     private func overridden(_ appearance: Appearance) -> LoomUIContext? {
         presentationOverride.flatMap { $0 === appearance.presentation ? nil : Self.overrideContext($0, language: appearance.language) }
     }
-
-    private func applyPresentationOverride() { view.update(theme: styled(overridden(appliedAppearance) ?? environment.currentContext)) }
 
     private static weak var overridePresentation: TelegramPresentationTheme?
     private static weak var overrideLanguage: AnyObject?
@@ -167,7 +163,8 @@ public final class LoomEmbeddedScreen {
     }
 
     private func applyPreparedAppearance(_ refresh: (context: LoomUIContext, refreshesContext: Bool)) {
-        if refresh.refreshesContext { view.update(context: refresh.context) }
+        if let application { application.update(context: refresh.context, themeOnly: !refresh.refreshesContext) }
+        else if refresh.refreshesContext { view.update(context: refresh.context) }
         else { view.update(theme: refresh.context) }
     }
 
@@ -187,8 +184,12 @@ public final class LoomEmbeddedScreen {
         #if DEBUG
         view.applyScreenDefaults(from: document, resetBackground: true)
         #endif
-        view.reload(context: source.viewContext(environment.currentContext, document: document, origin: origin, libraries: libraries, resolver: environment.resolver), document: document, bindLazyRowResources: bindLazyRowResources)
+        let context = viewContext(environment.currentContext)
+        if let application { application.reload(context: context, document: document, bindLazyRowResources: bindLazyRowResources) }
+        else { view.reload(context: context, document: document, bindLazyRowResources: bindLazyRowResources) }
     }
+
+    private func viewContext(_ base: LoomUIContext) -> LoomUIContext { source.viewContext(base, document: document, origin: origin, libraries: libraries, resolver: environment.resolver) }
 }
 
 extension LoomScreenController {

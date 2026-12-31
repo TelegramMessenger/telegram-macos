@@ -2,6 +2,7 @@ import AppAnalytics; import PlatformServices
 import Foundation
 import ColorPalette
 import InAppSettings
+import class LoomApp.Page
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -126,7 +127,7 @@ public enum LoomScreenSource {
     }
     private static let decoded = documentCache(UInt64?.self, limit: 8 << 20), compiledSources = documentCache(Void.self, limit: 1 << 20)
     private static let exportQueue = DispatchQueue(label: "loom.screen.export-default", qos: .utility)
-    private static var exportedDefaults = Set<String>(), imageNames: [String: [String]] = [:]
+    private static var exportedDefaults: [URL: Set<String>] = [:], imageNames: [String: [String]] = [:]
     static func forgetImageNames(_ ids: Set<String>) { imageNames = imageNames.filter { !ids.contains($0.key) } }
     static func prefetchImages(_ id: String?, _ document: Document, asyncInDebug: Bool, prefetch: @escaping ([String]) -> Void) {
         #if DEBUG
@@ -140,15 +141,13 @@ public enum LoomScreenSource {
         if let id { imageNames[id] = names }
         prefetch(names)
     }
-    func resolveInitial(with resolver: LoomScreenResolver, exportAsync: Bool, bundledFallback: Document? = nil, step: (String) -> Void = { _ in }) throws -> (document: Document, origin: LoomScreenOrigin, watched: (id: String, bundled: Document)?) {
+    func resolveInitial(with resolver: LoomScreenResolver, bundledFallback: Document? = nil, step: (String) -> Void = { _ in }) throws -> (document: Document, origin: LoomScreenOrigin, watched: (id: String, bundled: Document)?) {
         guard let id else { return (try document(), .bundled, nil) }
         let bundled: Document = if let fallback = bundledFallback { (try? bundledDocument()) ?? fallback } else { try bundledDocument() }
         step("decode")
         guard bundled.meta["sensitive"]?.isTruthy != true else { return (bundled, .bundled, nil) }
-        if resolver.directory != nil {
-            if exportAsync {
-                if Self.exportedDefaults.insert(id).inserted { let source = self; Self.exportQueue.async { if let text = source.bundledSource { resolver.exportDefault(id: id, source: text) } } }
-            } else if let text = bundledSource { resolver.exportDefault(id: id, source: text) }
+        if let directory = resolver.directory, Self.exportedDefaults[directory, default: []].insert(id).inserted {
+            Self.exportQueue.async { if let text = self.bundledSource { resolver.exportDefault(id: id, source: text) } }
         }
         step("export")
         let (document, origin) = resolver.resolve(id: id, bundled: bundled, opening: true)
@@ -563,7 +562,9 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     private let titleKey: String
     private let hostTextRegistry: LoomHostText?
     var pending: [String: Value]
+    private var application: LoomApplicationPage?
     public private(set) var loomView: LoomView?
+    public var appPage: Page? { application?.page }
     private let statePublisher = Atomic<((String, Value) -> Void)?>(value: nil)
     public var onEvent: ((String, [Value]) -> Void)?
     public var images: LoomImageSource? { didSet { loomView?.images = images } }
@@ -818,7 +819,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         #else
         let traceStep: (String) -> Void = { _ in }
         #endif
-        let resolved = try source.resolveInitial(with: environment.resolver, exportAsync: true, step: traceStep)
+        let resolved = try source.resolveInitial(with: environment.resolver, step: traceStep)
         (self.document, self.meta, self.openingState) = (resolved.document, resolved.document.meta, state)
         self.origin = resolved.origin
         self.environment = environment
@@ -895,12 +896,13 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         if images == nil { images = (account as? LoomUIContextProviding)?.loomImages }
         if let slot = widthSlot { pending[slot] = .int(Int(self.view.bounds.width)) }
         if let slot = heightSlot { pending[slot] = .int(Int(self.view.bounds.height)) }
-        let view = LoomView(document: document, context: viewContext(environment.currentContext), initialState: pending, frame: self.view.bounds, images: images, media: viewMedia, layers: viewLayers, trust: trust, startsSources: false, rendersInitially: false, hostTextRegistry: hostTextRegistry)
+        let hosted = LoomApplicationPage(id: source.id, document: document, context: viewContext(environment.currentContext), initialState: pending, frame: self.view.bounds, images: images, media: viewMedia, layers: viewLayers, trust: trust, hostTextRegistry: hostTextRegistry)
+        let view = hosted.view
         view.adoptBacking(of: (hostModal?.modal?.window ?? navigationController?.window)?.native())
         view.hostedLayerFilter = viewLayerFilter
         if let mediaMeasure { view.mediaMeasure = mediaMeasure }
         if let sounds { view.sounds = sounds }
-        loomView = view
+        (loomView, application) = (view, hosted)
         self.view.assistantContextProvider = self
         view.assistantContextProvider = self
         _ = statePublisher.swap(view.statePublisher)
@@ -914,7 +916,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
             self.appliedAppearance = appearance
             self.applyAppearance(appearance.presentation)
         }))
-        view.onEmit = { [weak self] in self?.onEvent?($0, $1) }
+        hosted.onEvent = { [weak self] in self?.onEvent?($0, $1) }
         view.onUpdate = { [weak self] metrics in
             guard let self else { return }
             self.syncDoneEnabled()
@@ -1035,7 +1037,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     }
     static func relocalizeLiveScreens() {
         for screen in live.allObjects {
-            screen.loomView?.update(context: screen.viewContext(screen.environment.context))
+            screen.application?.update(context: screen.viewContext(screen.environment.context))
             screen.barTitle = screen.defaultBarTitle
         }
     }
@@ -1071,7 +1073,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         barTitle = defaultBarTitle
         #endif
         loomView.trust = trust
-        loomView.reload(context: viewContext(environment.currentContext), document: doc)
+        application?.reload(context: viewContext(environment.currentContext), document: doc)
         _ = statePublisher.swap(loomView.statePublisher)
     }
     private let appearanceDisposable = MetaDisposable()
@@ -1107,7 +1109,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         if case .userPrelude = origin { origin = .userPreludeFallback(url, reason) }
         else { origin = .rejectedOverride(url, reason) }
         loomView?.trust = trust
-        loomView?.update(context: viewContext(environment.context), document: bundled)
+        application?.reload(context: viewContext(environment.context), document: bundled, preservingInteraction: false)
         _ = statePublisher.swap(loomView?.statePublisher)
         loomView?.updateNow()
     }
@@ -1358,7 +1360,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     public var presentationOverride: TelegramPresentationTheme? {
         didSet {
             guard presentationOverride !== oldValue else { return }
-            loomView?.update(theme: styled(environment.currentContext))
+            application?.update(context: styled(environment.currentContext), themeOnly: true)
             LoomEmbeddedScreen.releaseUnusedOverrideContext()
         }
     }
@@ -1384,11 +1386,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         (appliedTheme, appliedLanguage, appliedTimeZone) = (theme, language, timeZone)
         super.applyAppearance(theme)
         if hasClearBackground { self.backgroundColor = .clear }
-        if refreshesContext {
-            loomView?.update(context: viewContext(environment.refresh()))
-        } else {
-            loomView?.update(theme: styled(environment.refreshTheme()))
-        }
+        application?.update(context: refreshesContext ? viewContext(environment.refresh()) : styled(environment.refreshTheme()), themeOnly: !refreshesContext)
         barTitle = defaultBarTitle
         doneStateTitle = nil
         applyDoneState()

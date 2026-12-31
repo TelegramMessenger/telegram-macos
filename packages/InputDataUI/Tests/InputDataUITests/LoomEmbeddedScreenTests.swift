@@ -146,14 +146,13 @@ final class LoomEmbeddedScreenTests: XCTestCase {
 
     #if os(macOS)
     func testOverrideTrustReloadRejectionAndUnsubscribe() throws {
-        let state = [StateSlot(name: "selection", initial: .int(0))]
-        let bundled = Document(title: "Bundled", state: state, nodes: [textNode])
+        let bundled = Document(title: "Bundled", state: [StateSlot(name: "selection", initial: .int(0))], nodes: [textNode])
         let source = try self.bundled(bundled)
         let environment = makeEnvironment(overrides: root)
         let resolver = environment.resolver
         let watcher = LoomOverrideWatcher.shared(root)
-        let first = Document(title: "First", state: state, nodes: [textNode])
-        let second = Document(title: "Second", state: state, nodes: [textNode])
+        let first = Document(title: "First", state: bundled.state, nodes: [textNode])
+        let second = Document(title: "Second", state: bundled.state, nodes: [textNode])
         let firstSource = "title \"First\"\nstate selection = 0\nText(\"Embedded\")"
         let secondSource = "title \"Second\"\nstate selection = 0\nText(\"Embedded\")"
         let savedCompiler = LoomCompilation.compile
@@ -176,9 +175,10 @@ final class LoomEmbeddedScreenTests: XCTestCase {
             XCTAssertEqual(screen?.trust, resolver.documentTrust)
             XCTAssertEqual(screen?.view.trust, resolver.documentTrust)
             XCTAssertEqual(watcher.subscriberCount, 1)
-            let exported = try String(contentsOf: root.appendingPathComponent("\(id).default.loom"), encoding: .utf8)
-            XCTAssertEqual(exported, bundledSource)
-            screen?.view.runtime.set("selection", .int(42))
+            let exported = root.appendingPathComponent("\(id).default.loom")
+            wait { FileManager.default.fileExists(atPath: exported.path) }
+            XCTAssertEqual(try String(contentsOf: exported, encoding: .utf8), bundledSource)
+            try XCTUnwrap(screen?.appPage).set(["selection": .int(42)])
             try resolver.writeOverride(id: id, source: secondSource)
             settle()
             XCTAssertEqual(screen?.document, second)
