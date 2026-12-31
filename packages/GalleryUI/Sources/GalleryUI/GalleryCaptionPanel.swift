@@ -35,6 +35,11 @@ final class GalleryCaptionPanel {
         self.screen = screen
         self.registry = registry
         self.images = images
+        screen.externalScroll = { [weak screen] event in
+            screen?.view.dispatch("wheel", [.double(event.scrollingDeltaY)])
+            screen?.view.updateNow()
+            return true
+        }
         screen.onEvent = { [weak self] event, args in
             self?.handle(event, args)
         }

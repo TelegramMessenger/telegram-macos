@@ -140,20 +140,17 @@ on textMenuClose() {
     }
 }
 
-func scrollBy(delta) {
+on wheel(delta) {
     let height = boxHeight()
     let content = documentHeight()
-    if folding {
-        return nil
-    } else if offset == 0 {
+    if !folding && offset == 0 {
         let next = max(min(height - delta, min(content, 400)), min(100, content))
         if next != height { grown = next }
         if next == 400 && content > 400 { scroll.toOffset("captionScroll", max(0, min(-delta, content - next)), false) }
-    } else {
+    } else if !folding {
         scroll.toOffset("captionScroll", max(0, min(offset - delta, content - height)), false)
     }
 }
-on wheel(delta) { scrollBy(delta) }
 
 component CaptionText(section) {
     ZStack(alignment: .topLeading) {
@@ -221,7 +218,6 @@ ZStack(alignment: .topLeading) {
     }
     .elastic("none").scrollIndicators(false).frame(width: box[2], height: box[3])
     .margin(leading: box[0], top: box[1]).animation(motion)
-    .onScroll { scrollBy(dy) }
     .hidden(count(caption) == 0 && offset == 0)
     .id("captionScroll")
 }
