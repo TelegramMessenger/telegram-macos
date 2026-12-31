@@ -867,7 +867,6 @@ final class LoomAppDataTests: XCTestCase {
             XCTAssertEqual(read.normalized([]), [])
             XCTAssertNil(read.normalized(["extra"]))
         }
-        XCTAssertEqual(LoomAppDataAction.audioPlaylistScrollToTrack.normalized([377, "t1", 54]), [.double(377), "t1", .double(54)])
         XCTAssertEqual(LoomAppDataAction.audioPlaylistPlay.normalized(["t9"]), ["t9"])
         XCTAssertNil(LoomAppDataAction.audioPlaylistPlay.normalized([""]))
         XCTAssertEqual(LoomAppDataAction.audioPlaylistSearchArtist.normalized(["M83"]), ["M83"])

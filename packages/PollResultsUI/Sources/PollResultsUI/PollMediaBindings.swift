@@ -11,7 +11,7 @@ import TelegramMediaImages
 import ChatHistoryModel
 import FoundationUtils
 import Strings
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import LoomUI
 import TelegramEngineBackend
@@ -30,7 +30,6 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
     private var mapRequests: [String: LoomImageRequest] = [:]
     private let attachments = ValuePromise<Value>(.record([:]))
     private weak var screen: LoomScreenController?
-    private var loomView: LoomView? { screen?.loomView }
     private var stickersController: LoomScreenController?
     private var agentPending: (token: Int, disposable: MetaDisposable, finish: (() -> Void)?)?
     private var agentToken = 0
@@ -105,9 +104,7 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
             let media = pollMedia.media
             let file = media as? TelegramMediaFile
             let sticker = file.flatMap { $0.isSticker || $0.isAnimatedSticker || $0.isVideoSticker ? $0 : nil }
-            let image = sticker.map { file in
-                loomView.flatMap { LoomStickerFiles.owner(of: $0) }?.register(file) ?? ""
-            } ?? LoomMediaImages.name(key)
+            let image = sticker.map { screen?.stickerFiles.register($0) ?? "" } ?? LoomMediaImages.name(key)
             fields[slot] = .record([
                 "isSticker": .bool(sticker != nil),
                 "isVideo": .bool(file?.isVideo == true),
@@ -220,7 +217,7 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
                 self?.generateAndUpload(path: path, isFile: isFile, slotKey: slot)
             }
         case "sticker":
-            guard let view = loomView else { return }
+            guard let view = screen?.platformView else { return }
             if stickersController == nil {
                 stickersController = LoomScreens.controller("entertainment.stickers", context: context, state: ["mode": "intro", "peerId": .int(Int(chatInteraction.peerId.toInt64()))], native: ["chatInteraction": chatInteraction]) as? LoomScreenController
             }
@@ -248,7 +245,7 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
     }
 
     private func visibleOption(_ optionIds: [String]) -> String {
-        guard let view = loomView else { return "" }
+        guard let view = screen?.loomView else { return "" }
         for optionId in optionIds {
             guard let row = view.element(id: "inputRow.\(optionId)") else { return "" }
             let frame = view.rect(of: row)
@@ -288,7 +285,7 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
         let token = agentToken
         let disposable = MetaDisposable()
         var finish: (() -> Void)?
-        if let view = loomView, let card = view.element(id: "questionCard") {
+        if let view = screen?.loomView, let card = view.element(id: "questionCard") {
             let rect = view.rect(of: card)
             if rect.width > 0, view.bounds.contains(rect) {
                 finish = PollResultsHooks.agentGlow?(view, rect, 10)
