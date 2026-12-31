@@ -19,9 +19,9 @@ final class PortableVideoMessageRendererTests: XCTestCase {
         return frame.planes[y * frame.width + x]
     }
 
-    private func decoration() throws -> PlatformVideoMessageDecoration {
+    private func decoration(_ color: [UInt8] = [255, 0, 0, 255]) throws -> PlatformVideoMessageDecoration {
         func image(_ width: Int, _ height: Int) throws -> PlatformImage {
-            let pixels = [UInt8]([255, 0, 0, 255]).repeated(width * height / 2) + [UInt8](repeating: 0, count: width * height * 2)
+            let pixels = color.repeated(width * height / 2) + [UInt8](repeating: 0, count: width * height * 2)
             return try XCTUnwrap(PlatformImage(width: width, height: height, pixels: PlatformPixels(premultipliedRGBA: Data(pixels))))
         }
         return PlatformVideoMessageDecoration(watermark: try image(60, 60), planeFrames: try image(30, 60), planeFrameCount: 2)
@@ -130,11 +130,9 @@ final class PortableVideoMessageRendererTests: XCTestCase {
 
     func testThePictureHasTheColorsOfTheFrame() throws {
         for (matrix, isFullRange) in [(PlatformVideoFrame.Matrix.bt601, false), (.bt601, true), (.bt709, false), (.bt709, true)] {
-            let look = PlatformVideoFrame.Look(matrix: matrix, isFullRange: isFullRange), colors = VideoColors(look)
-            let wanted: [UInt8] = [200, 40, 90, 255], pixels = wanted.repeated(4)
-            let values = (0 ..< 3).map { colors.channel($0, of: pixels, side: 2, frames: 1, to: $0 == 0 ? 2 : 1)[0].value }
-            let camera = try frame(4, 4, look: look, luma: { _, _ in UInt8(values[0] + colors.black) }, chroma: { _, _ in (UInt8(values[1] + 128), UInt8(values[2] + 128)) })
-            XCTAssertTrue(zip(try color(camera, 1, 2), wanted).allSatisfy { abs($0 - Int($1)) <= 2 })
+            let camera = try frame(200, 200, look: .init(matrix: matrix, isFullRange: isFullRange)) { _, _ in 124 }, wanted: [UInt8] = [200, 40, 90, 255]
+            let picture = try XCTUnwrap(PortableVideoMessageRenderer(camera, side: 200, decoration: decoration(wanted))?.render(camera, decorationFrame: 0))
+            for (column, row) in [(195, 155), (3, 190)] { XCTAssertTrue(zip(try color(picture, column, row), wanted).allSatisfy { abs($0 - Int($1)) <= 2 }) }
         }
     }
 }

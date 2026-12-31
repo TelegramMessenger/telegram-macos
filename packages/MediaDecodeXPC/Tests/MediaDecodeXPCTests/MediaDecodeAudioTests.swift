@@ -34,35 +34,35 @@ final class MediaDecodeAudioTests: XCTestCase {
     }
 
     func testBatchPreservesVoiceTailTimebaseAndSlicedInput() throws {
-        let tail = (0 ..< 50).map { MediaDecodeAudioRecord(data: Data(repeating: UInt8($0), count: 3528), pts: MediaTime(value: Int64($0 * 960), timescale: 48000), sampleCount: 882) }
-        XCTAssertEqual(MediaDecodeAudioBatch.decode(try XCTUnwrap(MediaDecodeAudioBatch.encode(tail, channels: 2)), count: tail.count, sampleRate: 44100, channels: 2)?.count, tail.count)
+        let tail = (0 ..< 50).map { packet(UInt8($0), samples: 882, pts: Int64($0 * 960)) }
+        XCTAssertEqual(MediaDecodeAudioBatch.decode(try XCTUnwrap(MediaDecodeAudioBatch.encodePackets(tail, channels: 2)), count: tail.count, sampleRate: 44100, channels: 2)?.count, tail.count)
 
-        let packets = (0 ..< 32).map { MediaDecodeAudioRecord(data: Data(repeating: UInt8($0), count: 3528), pts: MediaTime(value: Int64($0 * 960 - 312), timescale: 48000), sampleCount: 882) }
-        let frames = try XCTUnwrap(MediaDecodeAudioBatch.decode(try XCTUnwrap(MediaDecodeAudioBatch.encode(packets, channels: 2)), count: 32, sampleRate: 44100, channels: 2))
+        let packets = (0 ..< 32).map { packet(UInt8($0), samples: 882, pts: Int64($0 * 960 - 312)) }
+        let frames = try XCTUnwrap(MediaDecodeAudioBatch.decode(try XCTUnwrap(MediaDecodeAudioBatch.encodePackets(packets, channels: 2)), count: 32, sampleRate: 44100, channels: 2))
         XCTAssertEqual(frames.count, 32)
         for (frame, packet) in zip(frames, packets) {
-            XCTAssertEqual(frame.data, packet.data); XCTAssertEqual(frame.pts, packet.pts)
+            XCTAssertEqual(frame.data, packet.data); XCTAssertEqual(frame.pts, MediaTime(value: packet.ptsValue, timescale: packet.ptsTimescale))
             XCTAssertEqual(frame.sampleCount, packet.sampleCount); XCTAssertEqual(frame.duration, MediaTime(value: 882, timescale: 44100))
         }
-        let small = (0 ..< 4).map { MediaDecodeAudioRecord(data: Data(repeating: UInt8($0 + 1), count: 40), pts: MediaTime(value: Int64($0 * 100 - 50), timescale: 48000), sampleCount: 10) }
-        let sliced = (Data([0xAA, 0xBB, 0xCC]) + (try XCTUnwrap(MediaDecodeAudioBatch.encode(small, channels: 2)))).dropFirst(3)
+        let small = (0 ..< 4).map { packet(UInt8($0 + 1), samples: 10, pts: Int64($0 * 100 - 50)) }
+        let sliced = (Data([0xAA, 0xBB, 0xCC]) + (try XCTUnwrap(MediaDecodeAudioBatch.encodePackets(small, channels: 2)))).dropFirst(3)
         let decoded = try XCTUnwrap(MediaDecodeAudioBatch.decode(sliced, count: 4, sampleRate: 44100, channels: 2))
         XCTAssertEqual(decoded.count, 4)
         for (frame, packet) in zip(decoded, small) {
-            XCTAssertEqual(frame.data, packet.data); XCTAssertEqual(frame.pts, packet.pts); XCTAssertEqual(frame.sampleCount, packet.sampleCount)
+            XCTAssertEqual(frame.data, packet.data); XCTAssertEqual(frame.pts, MediaTime(value: packet.ptsValue, timescale: packet.ptsTimescale)); XCTAssertEqual(frame.sampleCount, packet.sampleCount)
         }
     }
 
     func testMalformedUnboundedAndExtremeTimeBatches() throws {
-        let packet = MediaDecodeAudioRecord(data: Data(repeating: 1, count: 40), pts: .zero, sampleCount: 10)
-        let wire = try XCTUnwrap(MediaDecodeAudioBatch.encode([packet], channels: 2))
+        let record = packet(samples: 10)
+        let wire = try XCTUnwrap(MediaDecodeAudioBatch.encodePackets([record], channels: 2))
         XCTAssertNil(MediaDecodeAudioBatch.decode(wire.dropLast(), count: 1, sampleRate: 44100, channels: 2))
         XCTAssertNil(MediaDecodeAudioBatch.decode(wire + Data([0]), count: 1, sampleRate: 44100, channels: 2))
         XCTAssertNil(MediaDecodeAudioBatch.decode(wire, count: 2, sampleRate: 44100, channels: 2))
         XCTAssertNil(MediaDecodeAudioBatch.decode(wire, count: 1, sampleRate: 0, channels: 2))
-        XCTAssertNil(MediaDecodeAudioBatch.encode(Array(repeating: packet, count: MediaDecodeAudioBatch.maximumCount + 1), channels: 2))
-        XCTAssertNil(MediaDecodeAudioBatch.encode([MediaDecodeAudioRecord(data: packet.data, pts: .invalid, sampleCount: 10)], channels: 2))
-        XCTAssertNil(MediaDecodeAudioBatch.encode([MediaDecodeAudioRecord(data: packet.data, pts: .zero, sampleCount: Int.max)], channels: 2))
+        XCTAssertNil(MediaDecodeAudioBatch.encodePackets(Array(repeating: record, count: MediaDecodeAudioBatch.maximumCount + 1), channels: 2))
+        XCTAssertNil(MediaDecodeAudioBatch.encodePackets([.init(data: record.data, sampleCount: 10, ptsValue: 0, ptsTimescale: 0)], channels: 2))
+        XCTAssertNil(MediaDecodeAudioBatch.encodePackets([.init(data: record.data, sampleCount: Int.max, ptsValue: 0, ptsTimescale: 48000)], channels: 2))
         for value in [Int64.max, Int64.min] {
             XCTAssertNil(MediaDecodeAudioBatch.decode(MediaDecodeWire.encode([value, 1, 1, 4]) + Data(repeating: 0, count: 4), count: 1, sampleRate: 44100, channels: 2))
         }

@@ -2,7 +2,7 @@ use std::thread;
 
 use crate::color::render;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Size {
     pub width: usize,
     pub height: usize,

@@ -69,10 +69,11 @@ public final class PortableMediaEditing: PlatformMediaEditing {
     }
 
     public func makeSampleReader(for composition: PlatformVideoComposition, audioChannels: Int) -> PlatformMediaSampleReader? {
-        guard let composition = composition as? PortableMediaComposition, (1 ... 2).contains(audioChannels),
-              let pictures = MediaPictures(composition, decoder, pictures) else { return nil }
+        guard let composition = composition as? PortableMediaComposition, (1 ... 2).contains(audioChannels) else { return nil }
+        let cancellation = MediaCancellation(), decoder = decoder.exporting(to: composition.renderSize) { cancellation.isCancelled }
+        guard let pictures = MediaPictures(composition, decoder, pictures) else { return nil }
         let sound = composition.hasAudio ? MediaSoundMix(composition, decoder, channels: audioChannels) : nil
-        return PortableMediaSampleReader(pictures, sound, samples)
+        return PortableMediaSampleReader(pictures, sound, samples, cancellation)
     }
 
     public func frame(of source: PlatformMediaSource, at seconds: Double, maximumSize: CGSize, tolerance: Double) -> PlatformImage? {
@@ -137,6 +138,7 @@ public final class PortableMediaEditing: PlatformMediaEditing {
     private func export(_ composition: PortableMediaComposition, to url: URL, range: PlatformMediaRange?, settings: MediaMovieSettings, completion: @escaping (Bool) -> Void) -> PlatformCancellable {
         let (decoder, output) = (decoder, pictures)
         return export(to: url, completion: completion) { job in
+            let decoder = decoder.exporting(to: composition.renderSize, isCancelled: job.isCancelled)
             guard let pictures = MediaPictures(composition, decoder, output) else { return false }
             return job.run(pictures, decoder, range: range.map(MediaSpan.init) ?? MediaSpan(.zero, composition.length), settings: settings)
         }
@@ -167,22 +169,20 @@ public final class PortableMediaEditing: PlatformMediaEditing {
         }
     }
 
-    public func writeMovie(frames count: Int, size: CGSize, to url: URL, isCancelled: () -> Bool, frame: (Int) -> PlatformMovieFrame?) -> PlatformMovieResult {
+    public func writeMovie(frames count: Int, size: CGSize, to url: URL, isCancelled: @escaping () -> Bool, frame: (Int) -> PlatformMovieFrame?) -> PlatformMovieResult {
         guard (1 ... 4096).contains(count), let width = Int(exactly: size.width), let height = Int(exactly: size.height),
               PlatformVideoFrame.bytes(width: width, height: height) > 0 else { return .failed }
         guard !isCancelled() else { return .cancelled }
         try? FileManager.default.removeItem(at: url)
         var total = 0.0
-        let written = withoutActuallyEscaping(isCancelled) { isCancelled in
-            MediaMovieExport(url, open: openMovie, isCancelled: isCancelled).run(size: (width, height), count: count, bitRate: 512_000, frame: { index in
-                guard let next = frame(index), next.image.width == width, next.image.height == height, (0 ... 655.35).contains(next.seconds),
-                      let picture = PlatformVideoFrame(next.image) else { return nil }
-                let seconds = next.seconds < 0.011 ? 0.1 : next.seconds
-                guard total + seconds <= 3600 else { return nil }
-                defer { total += seconds }
-                return PlatformVideoTime(seconds: total, timescale: Self.movieScale).map { (picture, $0) }
-            }, end: { PlatformVideoTime(seconds: total, timescale: Self.movieScale) })
-        }
+        let written = MediaMovieExport(url, open: openMovie, isCancelled: isCancelled).run(size: (width, height), count: count, bitRate: 512_000, frame: { index in
+            guard let next = frame(index), next.image.width == width, next.image.height == height, (0 ... 655.35).contains(next.seconds),
+                  let picture = PlatformVideoFrame(next.image) else { return nil }
+            let seconds = next.seconds < 0.011 ? 0.1 : next.seconds
+            guard total + seconds <= 3600 else { return nil }
+            defer { total += seconds }
+            return PlatformVideoTime(seconds: total, timescale: Self.movieScale).map { (picture, $0) }
+        }, end: { PlatformVideoTime(seconds: total, timescale: Self.movieScale) })
         guard written, !isCancelled() else {
             try? FileManager.default.removeItem(at: url)
             return isCancelled() ? .cancelled : .failed
@@ -197,14 +197,15 @@ final class PortableMediaSampleReader: PlatformMediaSampleReader {
     private let pictures: MediaPictures
     private let sound: MediaSoundMix?
     private let samples: PlatformMediaSampleMaker
+    private let cancellation: MediaCancellation
     private let state = NSLock(), pictureLock = NSLock(), soundLock = NSLock()
     private var current = State.idle
     private var time: MediaTicks?
     private var isFinished = false
     let frameRate: Double
 
-    init(_ pictures: MediaPictures, _ sound: MediaSoundMix?, _ samples: PlatformMediaSampleMaker) {
-        (self.pictures, self.sound, self.samples) = (pictures, sound, samples)
+    init(_ pictures: MediaPictures, _ sound: MediaSoundMix?, _ samples: PlatformMediaSampleMaker, _ cancellation: MediaCancellation) {
+        (self.pictures, self.sound, self.samples, self.cancellation) = (pictures, sound, samples, cancellation)
         frameRate = pictures.composition.pictures.first?.frameRate ?? 0
     }
 
@@ -219,7 +220,10 @@ final class PortableMediaSampleReader: PlatformMediaSampleReader {
         }
     }
 
-    func cancel() { state.withLock { current = .cancelled } }
+    func cancel() {
+        state.withLock { current = .cancelled }
+        cancellation.cancel()
+    }
 
     func nextSample(_ track: PlatformMediaTrack) -> AnyObject? {
         guard state.withLock({ current == .reading }) else { return nil }

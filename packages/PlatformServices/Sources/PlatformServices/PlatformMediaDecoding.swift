@@ -79,4 +79,9 @@ public protocol PlatformMediaDecoding: AnyObject {
     func contents(of url: URL) -> PlatformMediaContents?
     func openPictures(of url: URL) -> PlatformMediaPictureReader?
     func openSound(of url: URL, index: Int) -> PlatformMediaSoundReader?
+    func exporting(to size: CGSize, isCancelled: @escaping () -> Bool) -> PlatformMediaDecoding
+}
+
+public extension PlatformMediaDecoding {
+    func exporting(to _: CGSize, isCancelled _: @escaping () -> Bool) -> PlatformMediaDecoding { self }
 }

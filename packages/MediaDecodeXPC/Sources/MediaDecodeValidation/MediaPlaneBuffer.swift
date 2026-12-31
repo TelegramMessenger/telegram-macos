@@ -44,9 +44,4 @@ public final class MediaPlaneBuffer {
         _ = telegram_frame_bgra(handle, bytes, bytes.count, &result, result.count)
         return result
     }
-
-    static func bands(width: Int, height: Int, processors: Int) -> [Range<Int>] {
-        let count = max(1, min(processors, 8, width * height / 262_144)), pairs = (height + 1) / 2
-        return (0 ..< count).map { pairs * $0 / count * 2 ..< min(height, pairs * ($0 + 1) / count * 2) }
-    }
 }

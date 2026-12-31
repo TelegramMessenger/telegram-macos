@@ -74,7 +74,7 @@ pub enum Format {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Command<'a> {
     WarmUp,
-    Open { stream: i64, size: i64, audio: bool, hardware: bool, ignore_edit_list: bool },
+    Open { stream: i64, size: i64, audio: bool, hardware: bool, ignore_edit_list: bool, edit_pixels: i32 },
     Read { stream: i64, released: Vec<i64> },
     Supply { stream: i64, offset: i64, bytes: Option<&'a [u8]> },
     Seek { stream: i64, value: i64, timescale: i32, released: Vec<i64> },
@@ -99,13 +99,16 @@ pub fn command(kind: Kind, data: &[u8]) -> Option<Command<'_>> {
 fn read<'a>(kind: Kind, reader: &mut Reader<'a>) -> Option<Command<'a>> {
     Some(match kind {
         Kind::WarmUp => Command::WarmUp,
-        Kind::Open => Command::Open {
-            stream: stream(reader)?,
-            size: size(reader)?,
-            audio: reader.bool()?,
-            hardware: reader.bool()?,
-            ignore_edit_list: reader.bool()?,
-        },
+        Kind::Open => {
+            let stream = stream(reader)?;
+            let size = size(reader)?;
+            let audio = reader.bool()?;
+            let hardware = reader.bool()?;
+            let [flags @ 0..=3] = reader.array()? else { return None };
+            let ignore_edit_list = flags & 1 != 0;
+            let edit_pixels = if flags & 2 == 0 { 0 } else { reader.int(1, i32::MAX)? };
+            Command::Open { stream, size, audio, hardware, ignore_edit_list, edit_pixels }
+        }
         Kind::Read => Command::Read { stream: stream(reader)?, released: frames(reader)? },
         Kind::Supply => Command::Supply {
             stream: stream(reader)?,

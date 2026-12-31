@@ -180,10 +180,11 @@ public final class PortableVideoFileExport: PlatformVideoFileExport {
         let wanted = Double(size.width * size.height) * Double(step.timescale) / Double(step.value) * bitsPerPixel
         var bitRate = max(leastBitRate, min(wanted, Double(maximumBytes) * 8 / range.duration.seconds * room))
         for _ in 0 ..< attempts {
-            guard !job.isCancelled, let pictures = asset.open(composition) else { return false }
+            let decoder = asset.decoder.exporting(to: composition.renderSize) { job.isCancelled }
+            guard !job.isCancelled, let pictures = MediaPictures(composition, decoder, asset.pictures) else { return false }
             let export = MediaMovieExport(output, open: openMovie) { job.isCancelled }
             export.progress = job.reach
-            guard export.run(pictures, asset.decoder, range: range, settings: MediaMovieSettings(videoBitRate: Int(bitRate))),
+            guard export.run(pictures, decoder, range: range, settings: MediaMovieSettings(videoBitRate: Int(bitRate))),
                   let bytes = (try? FileManager.default.attributesOfItem(atPath: output.path))?[.size] as? NSNumber, bytes.int64Value > 0 else { return false }
             if bytes.int64Value <= maximumBytes { return true }
             bitRate *= Double(maximumBytes) / Double(bytes.int64Value) * room

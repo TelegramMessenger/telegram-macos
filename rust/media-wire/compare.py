@@ -53,7 +53,7 @@ func line(_ kind: UInt32, _ data: Data) -> String {
     guard let kind = MediaDecodeCommand.Kind(rawValue: kind), let command = MediaDecodeCommand(kind, data) else { return "-" }
     switch command {
     case .warmUp: return "warmUp"
-    case let .open(stream, size, audio, hardware, ignore): return "open \(stream) \(size) \(audio) \(hardware) \(ignore)"
+    case let .open(stream, size, audio, hardware, ignore, pixels): return "open \(stream) \(size) \(audio) \(hardware) \(ignore) \(pixels)"
     case let .read(stream, released): return "read \(stream) \(released)"
     case let .supply(stream, offset, bytes): return "supply \(stream) \(offset) \(bytes.map { borrowed($0, data) } ?? "nil")"
     case let .seek(stream, value, timescale, released): return "seek \(stream) \(value) \(timescale) \(released)"
@@ -78,7 +78,7 @@ func written(_ kind: UInt32, _ n: [Int64], _ bytes: Data?) -> Data {
     let command: MediaDecodeCommand
     switch kind {
     case 1: command = .warmUp
-    case 2: command = .open(stream: n[0], size: n[1], audio: n[2] != 0, hardware: n[3] != 0, ignoreEditList: n[4] != 0)
+    case 2: command = .open(stream: n[0], size: n[1], audio: n[2] != 0, hardware: n[3] != 0, ignoreEditList: n[4] != 0, editPixels: Int32(n[5]))
     case 3: command = .read(stream: n[0], released: Array(n.dropFirst()))
     case 4: command = .supply(stream: n[0], offset: n[1], bytes: bytes)
     case 5: command = .seek(stream: n[0], value: n[1], timescale: int(2), released: Array(n.dropFirst(3)))
@@ -205,7 +205,8 @@ def body(rng, kind):
     size = lambda: long(rng, 1, 68_719_476_736)
     return {
         1: lambda: b"", 11: lambda: b"",
-        2: lambda: stream() + size() + flag(rng) + flag(rng) + flag(rng),
+        2: lambda: stream() + size() + flag(rng) + flag(rng) + (
+            flag(rng) if rng.getrandbits(1) else bytes([rng.choice([2, 3])]) + int32(rng, 1, (1 << 31) - 1)),
         3: lambda: stream() + frames(rng), 6: lambda: stream() + frames(rng),
         4: lambda: stream() + long(rng, 0, 68_719_476_736) + rng.choice([b"\x00", b"\x01" + blob(rng, 524288), flag(rng)]),
         5: lambda: stream() + long(rng, 0, top) + int32(rng, 1, (1 << 31) - 1) + frames(rng),
@@ -263,7 +264,7 @@ def values(seed, count):
         if kind in (1, 11):
             numbers = [0]
         elif kind == 2:
-            numbers = [long_(), long_(), bit(), bit(), bit()]
+            numbers = [long_(), long_(), bit(), bit(), bit(), int_()]
         elif kind in (3, 6):
             numbers = [long_()] + many()
         elif kind == 4:

@@ -8,6 +8,7 @@ struct EditVideoStreamingConfiguration {
     var audioChannels: Int
     var dimensions: CGSize
     var frameRate: Double
+    var cancellation: PlatformMovieCancellation?
 }
 
 final class EditVideoStreamingWriter {
@@ -83,14 +84,15 @@ final class EditVideoStreamingWriter {
         self.dimensions = configuration.dimensions
         self.audioChannels = configuration.audioChannels
         self.audioBitrate = configuration.audioBitRate
-        self.audioEncoder = MediaEncoders.aac(PlatformAACEncoderConfiguration(outputSampleRate: self.audioSampleRate, outputChannels: self.audioChannels, bitRate: self.audioBitrate))
+        self.audioEncoder = MediaEncoders.aac(PlatformAACEncoderConfiguration(outputSampleRate: self.audioSampleRate, outputChannels: self.audioChannels, bitRate: self.audioBitrate, cancellation: configuration.cancellation))
         self.videoTimeline = VideoExportTimeline(timescale: EditVideoStreamingWriter.videoTimescale, frameRate: configuration.frameRate)
         let reservationFrameRate = configuration.frameRate.isFinite ? max(configuration.frameRate, 240.0) : 240.0
         self.reservedHeaderSize = VideoExportTimeline.reservedHeaderSize(duration: self.expectedDuration, frameRate: reservationFrameRate, audioSampleRate: self.audioSampleRate)
 
         self.videoEncoder = self.makeEncoder(PlatformH264EncoderConfiguration(
             width: Int(self.dimensions.width), height: Int(self.dimensions.height), frameRate: configuration.frameRate,
-            keyFrameInterval: EditVideoStreamingWriter.maxKeyFrameInterval, bitRate: configuration.videoBitRate, timescale: EditVideoStreamingWriter.videoTimescale
+            keyFrameInterval: EditVideoStreamingWriter.maxKeyFrameInterval, bitRate: configuration.videoBitRate, timescale: EditVideoStreamingWriter.videoTimescale,
+            cancellation: configuration.cancellation
         ))
         if self.videoEncoder == nil { self.fail() }
     }
