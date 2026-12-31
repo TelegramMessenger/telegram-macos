@@ -88,6 +88,7 @@ final class SidebarUITests: XCTestCase {
                          "shared": .bool(tab.data?.isShared == true), "iw": .int(36), "ih": .int(30), "unread": .int(0)])
             }
             XCTAssertTrue(view.handle("update", [["rows": .list(rows), "selectedId": .string(selected), "scale": .int(2), "premium": .bool(true)]]))
+            RunLoop.main.run(until: Date().addingTimeInterval(0.6))
             let frame = session.selectedFolderFrame(in: view)
             XCTAssertEqual(frame?.0, expected)
             if let expected {
