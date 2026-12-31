@@ -260,7 +260,7 @@ let package = Package(
             dependencies: [
                 "WidgetEngineContract",
                 "WidgetEngineCore",
-                .product(name: "LoomAssetServer", package: "Loom"),
+                .product(name: "LoomAssetCore", package: "Loom"),
                 .product(name: "LoomAssetWire", package: "Loom"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "WidgetRenderContract", package: "WidgetRenderXPC"),

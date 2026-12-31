@@ -50,7 +50,6 @@ let assistantStudio: Target = .target(name: "AssistantStudio", dependencies: [
 ] + studioStack)
 
 let macOnlyTestDeps: [Target.Dependency] = portableOnly ? [] : [
-    .product(name: "LoomAssetServer", package: "Loom"),
     .product(name: "PlatformMac", package: "PlatformMac"),
 ]
 
