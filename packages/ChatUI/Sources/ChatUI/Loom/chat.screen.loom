@@ -990,7 +990,7 @@ component EmptyHistory() {
                 } else if empty.kind == "compact" {
                     EmptyCompactCard(p: compactBody(page))
                 } else {
-                    EmptyProfileCard(p: page)
+                    EmptyProfileCard(p: page, reduced: reducedMotion)
                 }
             }.fillWidth().fillHeight()
         }
