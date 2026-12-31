@@ -20,7 +20,7 @@ import InputDataUI
 import InputTextView
 import InstantPageRendering
 import InputView
-import LoomApp; import LoomCore
+import LoomApp
 import LoomUI
 
 private let _richTextEditorLocalizationSetup: Void = {

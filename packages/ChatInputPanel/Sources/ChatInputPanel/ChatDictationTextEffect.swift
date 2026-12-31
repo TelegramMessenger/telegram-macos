@@ -1,6 +1,6 @@
 import ChatCore
 import Foundation
-import LoomApp; import LoomCore
+import LoomApp
 import LoomUI
 import InputTextView
 import PlatformServices

@@ -9,7 +9,7 @@ import TelegramTheme
 import ChatModeTypes
 import InputTextView
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomUI
 
 final class ChatInputDocumentComposer {

@@ -1,10 +1,9 @@
 import Colors
 import ChatCore
 import Foundation
-import LoomUI; import PlatformServices
+import PlatformServices
 import InputDataUI
 import LoomApp
-import LoomCore
 import SwiftSignalKit
 import ChatModeTypes
 

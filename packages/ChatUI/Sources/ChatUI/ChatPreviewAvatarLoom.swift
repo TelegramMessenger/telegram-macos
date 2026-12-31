@@ -1,6 +1,6 @@
 import InputDataUI
 import Localization
-import LoomApp; import LoomCore
+import LoomApp
 import LoomUI
 import SwiftSignalKit
 import TelegramContext

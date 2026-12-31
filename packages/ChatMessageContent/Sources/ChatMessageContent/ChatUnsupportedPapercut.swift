@@ -1,7 +1,7 @@
 import Foundation
 import PlatformServices; import FoundationUtils
 import TelegramTheme
-import LoomApp; import LoomCore
+import LoomApp
 import LoomUI
 
 private let papercutBandPanelGap: CGFloat = 4.0

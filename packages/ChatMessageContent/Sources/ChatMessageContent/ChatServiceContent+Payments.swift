@@ -2,7 +2,7 @@ import ChatCore
 import Foundation
 import TelegramCore
 import CurrencyFormat
-import LoomCore
+import LoomApp
 import ChatModeTypes
 import LoomUI
 import InputDataUI
