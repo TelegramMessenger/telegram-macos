@@ -326,7 +326,6 @@ struct InputContextLoomRows {
     let kind: String
     var entries: [String: InputContextEntry]
     var peers: [EngineRawPeer]
-    var emojis: [String: TextInputTextCustomEmojiAttribute] = [:]
     var widgetIds: Set<String> = []
     var frameRegistrations: [FrameSourceRegistration] = []
 }
@@ -345,7 +344,6 @@ final class InputContextLoomRecordCache {
     struct Record {
         let value: Value
         let peer: EngineRawPeer?
-        var emojis: [String: TextInputTextCustomEmojiAttribute] = [:]
         var widget = false
         var frameRegistrations: [FrameSourceRegistration] = []
     }
@@ -395,7 +393,6 @@ final class InputContextLoomRecordCache {
             rows.entries[id] = entry
             if record.widget { rows.widgetIds.insert(id) }
             if let peer = record.peer { rows.peers.append(peer) }
-            if !record.emojis.isEmpty { rows.emojis.merge(record.emojis) { _, new in new } }
             if !record.frameRegistrations.isEmpty { rows.frameRegistrations.append(contentsOf: record.frameRegistrations) }
         })
         rows.value = .list(values)
@@ -407,7 +404,6 @@ final class InputContextLoomRecordCache {
                                     timeDifference: TimeInterval, allowsWidgets: Bool, widgetHeight: CGFloat?, inlineRevision: Int64?,
                                     animatesInLiteMode: Bool, reduceMotion: Bool) -> Record? {
         var peer: EngineRawPeer?
-        var emojis: [String: TextInputTextCustomEmojiAttribute] = [:]
         var frameRegistrations: [FrameSourceRegistration] = []
         let suggestion: LoomSuggestion
         var widget = false
@@ -423,8 +419,18 @@ final class InputContextLoomRecordCache {
         case .setupQuickReplies: suggestion = .replies
         case let .shortcut(item):
             let preview = chatListPreviewText(context: context, for: item.topMessage._asMessage())
-            peer = context.myPeer
-            suggestion = .shortcut(item.shortcut, preview.text, ChatTextSpans(preview: preview).displayRecords(emojis: &emojis), Int(item.totalCount))
+            var emojis: [String: TextInputTextCustomEmojiAttribute] = [:]
+            let spans = ChatTextSpans(preview: preview).displayRecords(emojis: &emojis)
+            let frames = emojis.compactMapValues { emoji -> Value? in
+                guard let frame = EmojiFrames.register(fileId: emoji.fileId, file: emoji.file, context: context, explicitColor: emoji.color) else { return nil }
+                frameRegistrations.append(frame.registration)
+                return ["key": .string(frame.key), "ink": .optionalString(frame.tint.map(ChatTextSpans.loomColor))]
+            }
+            let peer = context.myPeer
+            let value = LoomSuggestion.shortcut(item.shortcut, preview.text, spans, Int(item.totalCount)).record(id, avatar: peer.map { LoomPeerAvatars.name($0.id) })
+            guard case let .record(fields) = value else { return nil }
+            return Record(value: .record(fields.merging(["emojiFrames": .record(LoomRecord(frames)), "liteEmoji": .bool(context.isLite(.emoji))])),
+                          peer: peer, frameRegistrations: frameRegistrations)
         case let .sticker(row):
             guard !row.sizes.isEmpty else { return nil }
             let still = (context.isLite(.stickers) && !animatesInLiteMode) || reduceMotion
@@ -488,6 +494,6 @@ final class InputContextLoomRecordCache {
             suggestion = .message(peer?.displayTitle ?? "", detail, color, Int(message.timestamp), timeDifference, LoomDateSettings.value)
         }
         return Record(value: suggestion.record(id, avatar: peer.map { LoomPeerAvatars.name($0.id) }), peer: peer,
-                      emojis: emojis, widget: widget, frameRegistrations: frameRegistrations)
+                      widget: widget, frameRegistrations: frameRegistrations)
     }
 }
