@@ -36,12 +36,12 @@ extension ChatController {
             applyEditMessageChange(value.interfaceState.editState?.message.id)
         }
 
-        let selection = ChatScreenLoomLayout.presentation("selectionPresentation", [
+        let selection = genericView.screenLayout?.request("selectionPresentation", [.record([
             "selecting": .bool(value.selectionState != nil), "wasSelecting": .bool(oldValue.selectionState != nil),
             "selectionChanged": .bool(value.selectionState != oldValue.selectionState),
             "tagChanged": .bool(value.searchMode.tag != oldValue.searchMode.tag), "showAll": .bool(value.searchMode.showAll),
             "wasShowingAll": .bool(oldValue.searchMode.showAll)
-        ])
+        ])])
         if selection?["presenceChanged"]?.isTruthy == true {
             genericView.loomHistoryList.selectionPresenceChanged()
             if chatInteraction.assistantLayout { relayoutForSelectionColumn(animated: animated) }
@@ -282,7 +282,7 @@ extension ChatController {
             case nil: return .null
             }
         }
-        return ChatScreenLoomLayout.presentation("chromePresentation", [
+        return genericView.screenLayout?.request("chromePresentation", [.record([
             "sidebar": sidebarKind(chatSidebarKind(value)), "oldSidebar": sidebarKind(chatSidebarKind(oldValue)),
             "createTopics": ((value.mainPeer as? TelegramChannel)?.hasPermission(.createTopics)).map(Value.bool) ?? .null,
             "oldCreateTopics": ((oldValue.mainPeer as? TelegramChannel)?.hasPermission(.createTopics)).map(Value.bool) ?? .null,
@@ -306,7 +306,7 @@ extension ChatController {
                 value.connectedBot != oldValue.connectedBot, value.adMessage != oldValue.adMessage,
                 value.removePaidMessageFeeData != oldValue.removePaidMessageFeeData, value.managedBotNeedsPhoto != oldValue.managedBotNeedsPhoto
             ].map(Value.bool))
-        ])
+        ])])
     }
 
     private func applyRecordingActivityChange(from oldState: ChatRecordingState?, to newState: ChatRecordingState?, threadId: Int64?) {
