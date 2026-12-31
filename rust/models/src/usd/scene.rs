@@ -249,6 +249,19 @@ impl Scene<'_, '_> {
             .unwrap_or(false);
         let face_count = faces.counts.len();
         let mut taken = vec![false; face_count];
+        let mut has_holes = false;
+        if let Some(holes) =
+            self.stage.symbols.find("holeIndices").and_then(|key| mesh::integers(&self.stage, node, key))
+        {
+            for at in 0..holes.len() {
+                if let Ok(face) = usize::try_from(holes.get(at))
+                    && let Some(hidden) = taken.get_mut(face)
+                {
+                    *hidden = true;
+                    has_holes = true;
+                }
+            }
+        }
         let mut groups: Vec<(Option<Binding>, Option<Vec<usize>>)> = Vec::new();
         let children = self.stage.nodes[node as usize].children.clone();
         let subset_name = "GeomSubset";
@@ -283,6 +296,7 @@ impl Scene<'_, '_> {
             Some(indices)
                 if groups.len() == 1
                     && faces.triangles_only
+                    && !has_holes
                     && !left_handed
                     && plain(&normals)
                     && plain(&texcoords) =>
