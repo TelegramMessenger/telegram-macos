@@ -6,6 +6,22 @@ use common::{Case, compare};
 use source::{Source, addresses};
 use telegram_document_text::html::{self, Html, style};
 
+#[test]
+fn chromium_editable_text_keeps_adjacent_spaces() {
+    let data = br#"<div id="edit" contenteditable="true" style="white-space: break-spaces;">SKU  42</div>"#;
+    for sanitized in [false, true] {
+        assert_eq!(html::read(data, sanitized, |_| false).unwrap().text, b"SKU  42\n");
+    }
+}
+
+#[test]
+fn break_spaces_longhand_keeps_tabs_and_line_breaks() {
+    let data = b"<span style='white-space-collapse:break-spaces'>A\tB\r\nC  D</span>";
+    for sanitized in [false, true] {
+        assert_eq!(html::read(data, sanitized, |_| false).unwrap().text, b"A\tB\nC  D");
+    }
+}
+
 const TAGS: &str = "p¦p¦p¦div¦div¦b¦b¦b¦i¦u¦s¦a¦a¦a¦span¦span¦table¦table¦tr¦tr¦td¦td¦td¦th¦tbody¦thead¦tfoot¦caption¦ul¦ol¦li¦li\
 ¦dl¦dt¦dd¦pre¦pre¦select¦option¦optgroup¦button¦h1¦h2¦nobr¦em¦strong¦code¦hr¦br¦br¦address¦menu¦center¦blockquote¦cite¦del\
 ¦ins¦strike¦font¦html¦body¦head¦title¦script¦style¦svg¦embed¦noscript¦img¦link¦meta¦frameset¦input¦col¦wbr¦basefont¦x-y¦P¦Td";

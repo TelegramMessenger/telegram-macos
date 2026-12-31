@@ -215,8 +215,8 @@ fn space(values: &[u8]) -> Option<Option<bool>> {
     }
     match first {
         b"inherit" | b"unset" => Some(None),
-        b"pre" | b"pre-wrap" | b"pre-line" | b"preserve" | b"preserve-breaks" => Some(Some(true)),
-        b"normal" | b"nowrap" | b"initial" | b"collapse" | b"break-spaces" => Some(Some(false)),
+        b"pre" | b"pre-wrap" | b"pre-line" | b"preserve" | b"preserve-breaks" | b"break-spaces" => Some(Some(true)),
+        b"normal" | b"nowrap" | b"initial" | b"collapse" => Some(Some(false)),
         _ => None,
     }
 }
