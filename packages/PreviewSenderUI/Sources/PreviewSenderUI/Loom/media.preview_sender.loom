@@ -756,7 +756,7 @@ ScreenFill(fill: .card) {
             .animation(duration: 0.2, curve: "easeOut")
 
         if sessionEffectId() != "" {
-            MessageEffectPreview(key: "previewSender.effect:" + session.effectId, width: 16, height: 16)
+            MessageEffectPreview(key: effectStickerSource(session.effectStickerKey), width: 16, height: 16, ink: .accent)
                 .opacity(flyingEffect == session.effectId ? 0 : 1)
                 .frame(width: 16, height: 16)
                 .margin(trailing: mediaSendDialog == 1 ? 10 : 18, bottom: mediaSendDialog == 1 ? 35 : 15)

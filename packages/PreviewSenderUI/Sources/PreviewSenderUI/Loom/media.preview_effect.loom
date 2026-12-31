@@ -2,6 +2,9 @@ meta background = "clear"
 meta acceptsFocus = false
 meta structuralAnimation = 0
 
+import "./media.preview_presentation.rules.loom"
+
+state stickerKey = ""
 state flight = nil
 state target = nil
 state artwork = false
@@ -45,7 +48,7 @@ on artworkEnded() {
 
 ZStack(alignment: .topLeading) {
     if flight != nil {
-        StickerPreviewArtwork(layer: ["name": "flight", "frame": ["x": 0, "y": 0, "width": target.width, "height": target.height]], revision: 1)
+        StickerPreviewArtwork(layer: ["name": "flight", "source": effectStickerSource(stickerKey), "ink": "accent", "frame": ["x": 0, "y": 0, "width": target.width, "height": target.height]], revision: 1)
             .keyframes(x: flight.x, y: flight.y, scale: [1, 2, 1], duration: duration, curve: "linear")
             .margin(leading: target.x, top: target.y).accessibility(role: "none")
     }

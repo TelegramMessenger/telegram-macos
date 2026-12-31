@@ -42,3 +42,9 @@ test "artwork can end before the badge lands" {
     advance(6000)
     expectEvent("finished", count: 1)
 }
+test "the flying sticker plays once, holds its last frame and uses the accent for tintable files" {
+    set(stickerKey: "flight-42")
+    expect(effectStickerSource(stickerKey) == "frames:flight-42:once:end=last:tint")
+    set(stickerKey: "")
+    expect(effectStickerSource(stickerKey) == "")
+}
