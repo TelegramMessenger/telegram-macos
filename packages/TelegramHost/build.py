@@ -126,7 +126,7 @@ def rust_sources(path):
         return {file.name: hashlib.sha256(file.read_bytes()).hexdigest() for file in path.iterdir() if file.suffix in (".html", ".css", ".js")}
     files = stamp.contents(path)
     if path == ROOT / "packages/Loom/rust":
-        for name in ("compiler/FEATURES.md", "tools/resources/library-intro.md"):
+        for name in ("compiler/FEATURES.md", "tools/resources/library-intro.md", "../Sources/LoomUI/Shaders/LoomShaderHeader.metal"):
             files[name] = hashlib.sha256((path / name).read_bytes()).hexdigest()
     return files
 

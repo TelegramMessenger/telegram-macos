@@ -380,7 +380,8 @@ def tree_before(folder):
     subprocess.run(["git", "archive", "--output", packed, BEFORE, *parts], cwd=ROOT, check=True)
     with tarfile.open(packed) as archive:
         archive.extractall(tree, filter="data")
-    shutil.copytree(ROOT / loom, tree / loom, ignore=shutil.ignore_patterns("target"))
+    for part in (loom, "packages/Loom/Sources/LoomUI/Shaders"):
+        shutil.copytree(ROOT / part, tree / part, ignore=shutil.ignore_patterns("target"))
     return tree
 
 

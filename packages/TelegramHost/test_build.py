@@ -861,8 +861,9 @@ class BuildTests(unittest.TestCase):
         self.write("packages/Loom/rust/compiler/build.rs", "build")
         compiler = "packages/Loom/rust/compiler/FEATURES.md"
         intro = "packages/Loom/rust/tools/resources/library-intro.md"
+        shaders = "packages/Loom/Sources/LoomUI/Shaders/LoomShaderHeader.metal"
         templates = "packages/ChatExportUI/Sources/ChatExport/Templates"
-        inputs = [compiler, intro, *(f"{templates}/{name}" for name in ("message.html", "base.css", "script.js"))]
+        inputs = [compiler, intro, shaders, *(f"{templates}/{name}" for name in ("message.html", "base.css", "script.js"))]
         for path in inputs:
             self.write(path, "one")
         self.git("add", "packages", "rust")
