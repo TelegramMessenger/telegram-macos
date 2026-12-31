@@ -66,6 +66,16 @@ final class StoryCaptionLinkHover {
     }
 }
 
+func storyEntities(_ text: String, _ entities: [MessageTextEntity]) -> Value {
+    let colors = entities.flatMap { entity -> [Value] in
+        guard case let .Pre(language) = entity.type else { return [] }
+        return codeSyntaxColors(text, NSRange(entity.range), language, look: darkAppearance).map { range, color in
+            .record(["offset": .int(range.location), "length": .int(range.length), "color": .string(StoryStreamHex.rgba(color))])
+        }
+    }
+    return .list((LoomInputRichText.displayRecords(entities).asList ?? []) + colors)
+}
+
 struct StoryCaptionRepost {
     let name: String
     let channel: Bool
@@ -145,7 +155,7 @@ extension StoryChromeView {
         state.emojis = emojis
         state.fields = [
             "on": .bool(true), "revealed": .bool(revealed), "animated": .bool(animated), "text": .string(shown.text),
-            "entities": LoomInputRichText.displayRecords(shown.entities), "emoji": .record(LoomRecord(sources)),
+            "entities": storyEntities(shown.text, shown.entities), "emoji": .record(LoomRecord(sources)),
             "size": .double(Double(darkAppearance.fontSize)), "spoken": .string(String.spokenLabel(content.spokenText)),
         ]
         state.interactions = LinkHooks.globalLinkExecutor()

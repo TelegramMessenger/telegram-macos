@@ -1144,6 +1144,8 @@ test "links, dates and code answer with their place in the shown text" {
     expect(cap.text[5].link == "11" && cap.text[5].underline == nil)
     handle("setCaption", args: [["on": true, "revealed": true, "animated": false, "text": "say\nlet a", "entities": [["type": "pre", "language": "swift", "offset": 4, "length": 5]], "emoji": ["7": "frames:k:loop"], "size": 14, "spoken": "say\nlet a"], 360])
     expect(cap.text[1].quote.link == "pre:4" && cap.text[1].quote.header == "swift" && cap.text[1].quote.icon == "theme:Icon_CopyCode" && cap.text[1].color == "text")
+    handle("setCaption", args: [["on": true, "revealed": true, "animated": false, "text": "👨‍👩‍👧 let a", "entities": [["type": "customEmoji", "fileId": "7", "offset": 0, "length": 8], ["type": "pre", "language": "swift", "offset": 9, "length": 5], ["offset": 9, "length": 3, "color": "#4F9CFFFF"]], "emoji": ["7": "frames:k:loop"], "size": 14, "spoken": "let a"], 360])
+    expect(cap.text[2].text == "let" && cap.text[2].color == "#4F9CFFFF" && cap.text[2].quote.link == "pre:3" && cap.text[3].color == "text")
     expect(!cap.overflows)
 }
 

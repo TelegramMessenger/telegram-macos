@@ -158,7 +158,7 @@ func captionStyle() = ["bold": ["weight": "bold"], "code": ["mono": true, "color
     "hashtag": captionLink(), "textUrl": captionLink(), "textMention": captionLink(), "botCommand": captionInk(), "phone": captionInk(), "bankCard": captionInk(),
     "tonAddress": captionInk(), "custom": captionInk()]
 
-func captionRuns(f, marks) = map(textRuns(f.text, marks) ?? [], s => [...quoted(s), "color": "text", "emoji": s.emoji == nil ? nil : f.emoji[s.emoji]])
+func captionRuns(f, marks) = map(textRuns(f.text, marks) ?? [], s => [...quoted(s), "color": startsWith(s.color ?? "", "#") ? s.color : "text", "emoji": s.emoji == nil ? nil : f.emoji[s.emoji]])
 func captionInset(marks, at) = count(filter(marks, m => m.quote != nil && m.offset <= at && at < m.offset + m.length)) > 0 ? 28 : 0
 func shownEnd(clusters) = count(clusters) == 0 ? 0 : max(map(clusters, c => c.index + c.length))
 func captionEnd(f, marks, start, room) = start + shownEnd(filter(text.clusters(textRuns(f.text, marks + [["offset": 0, "length": start, "replacement": ""]]) ?? [], f.size, room - captionInset(marks, start), 1), c => c.index >= 0 && !c.truncation && trim(c.text) != ""))

@@ -31,4 +31,10 @@ final class StoryCaptionTests: XCTestCase {
         XCTAssertNil(state.link("11"))
         XCTAssertNil(state.link("pre:5"))
     }
+
+    func testCodeReachesThePageWithItsLanguage() {
+        let records = storyEntities("say let a = 1", [.init(range: 4 ..< 13, type: .Pre(language: "swift"))]).asList
+        XCTAssertEqual(records?.first, .record(["type": "pre", "language": .string("swift"), "offset": .int(4), "length": .int(9)]))
+        XCTAssertEqual(storyEntities("say hi", [.init(range: 0 ..< 3, type: .Bold)]), .list([.record(["type": "bold", "offset": .int(0), "length": .int(3)])]))
+    }
 }

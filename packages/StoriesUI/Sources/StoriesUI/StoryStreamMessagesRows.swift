@@ -83,7 +83,7 @@ final class StoryStreamRowFactory {
             "id": .string(rowId), "kind": "message", "blur": .bool(isAdmin), "spark": .bool(paidStars != nil),
             "bg": .string(paidStars.map { StoryStreamHex.rgba(getStarAmountColorMapping(value: $0), alpha: preview ? 1 : 0.6) } ?? ""),
             "av": avatar(message), "label": .string(peerName(message)), "message": .string(message.text),
-            "title": .string(title), "text": .string(shown.text), "entities": LoomInputRichText.displayRecords(shown.entities), "emoji": .record(LoomRecord(emoji)),
+            "title": .string(title), "text": .string(shown.text), "entities": storyEntities(shown.text, shown.entities), "emoji": .record(LoomRecord(emoji)),
             "colors": .record(["link": .string(StoryStreamHex.rgba(colors.accent)), "code": .string(StoryStreamHex.rgba(colors.monospacedCode)), "pre": .string(StoryStreamHex.rgba(colors.monospacedPre))]),
             "ink": .string(StoryStreamHex.rgba(darkAppearance.colors.text)), "dim": .string(StoryStreamHex.rgba(darkAppearance.colors.grayText)),
         ]
