@@ -1,6 +1,7 @@
 import TelegramCore; import Foundation; import LoomApp; import PlatformServices
 import TelegramContext
-import LoomUI; import InputDataUI
+import LoomUI
+import InputDataUI
 
 public final class ChatListFolderDropTarget: PlatformDropHandler {
     public let dropTypes = [ChatListFolderDrop.pasteboardType]

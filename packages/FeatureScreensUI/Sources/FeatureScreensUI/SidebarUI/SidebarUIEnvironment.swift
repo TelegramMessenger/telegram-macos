@@ -2,14 +2,11 @@ import InputDataUI
 import PlatformServices
 import Foundation
 import LoomApp
-import LoomUI
 import SwiftSignalKit
 import TelegramCore
 import TelegramUtils
 
 public typealias SidebarFolderDropAppearance = (identity: AnyObject, selected: Bool, images: () -> [(LoomPixelImage?, LoomPixelImage?, LoomPixelImage?)])
-
-public protocol SidebarFolderDropTarget: PlatformDropHandler {}
 
 public struct SidebarState {
     public let tabs: [ChatListFilter], selectedFilterId: Int32
@@ -28,7 +25,7 @@ public protocol SidebarUIEnvironment: AnyObject {
     func showComposeMenu()
     var communityCategories: Signal<[EnginePeer.Id: ChatListFilterPeerCategories], NoError> { get }
     func navigateToFilter(_ id: Int32)
-    func makeFolderDropTarget(screen: LoomScreenController, targets: @escaping () -> [(ChatListFilter, String, [String])], appearance: @escaping (String, () -> [LoomPixelImage?]) -> SidebarFolderDropAppearance?, selectionFrame: @escaping () -> (ChatListFilter, NSRect)?) -> (any SidebarFolderDropTarget)?
+    func makeFolderDropTarget(screen: LoomScreenController, targets: @escaping () -> [(ChatListFilter, String, [String])], appearance: @escaping (String, () -> [LoomPixelImage?]) -> SidebarFolderDropAppearance?, selectionFrame: @escaping () -> (ChatListFilter, NSRect)?) -> (any PlatformDropHandler)?
     func openPeerInfo(_ id: EnginePeer.Id)
     func shareFolder(_ filter: ChatListFilter)
     func deleteSharedFolder(_ filter: ChatListFilter)

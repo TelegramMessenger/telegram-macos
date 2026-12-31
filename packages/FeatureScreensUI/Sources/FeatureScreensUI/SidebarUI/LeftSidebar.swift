@@ -128,7 +128,7 @@ public final class LeftSidebar {
     private var rows: [Value] = [], premium = false
     private var facts = SidebarWindowFacts(atLeadingEdge: true, underWindowButtons: true, fullScreen: false, skinTitlebar: false)
     private var editIconName = ""
-    private var pushed: Value?, folderDrop: (any SidebarFolderDropTarget)?, folderDropHost: AnyObject?
+    private var pushed: Value?, folderDrop: (any PlatformDropHandler)?, folderDropHost: AnyObject?
     public var ready: Signal<Bool, NoError> { firstRows.get() |> take(1) }
     static func folderImages(_ context: any AccountContextProtocol, fallback: LoomImageSource?) -> any LoomPeerAvatarSource {
         let images = LoomPeerAvatars.make(account: context.account, fallback: fallback)
@@ -164,7 +164,8 @@ public final class LeftSidebar {
             view.preferLayerBackedListRendering()
             let drop = environment.makeFolderDropTarget(
                 screen: screen, targets: { [weak self, weak view] in view.map { self?.session.folderDropTargets(in: $0) ?? [] } ?? [] },
-                appearance: { [weak self] id, snapshots in self?.folderDropAppearance(id, snapshots: snapshots) }, selectionFrame: { [weak self, weak view] in view.flatMap { self?.session.selectedFolderFrame(in: $0) } }
+                appearance: { [weak self] id, snapshots in self?.folderDropAppearance(id, snapshots: snapshots) },
+                selectionFrame: { [weak self, weak view] in view.flatMap { self?.session.selectedFolderFrame(in: $0) } }
             )
             (folderDrop, folderDropHost) = (drop, drop.flatMap { Hosts.current.acceptDrops($0, on: view) })
             view.onHostHide = { [weak drop] in drop?.exit() }

@@ -1,5 +1,6 @@
-import Foundation; import InputDataUI
-import LoomApp; import LoomUI
+import Foundation
+import LoomApp
+import InputDataUI
 
 final class SidebarFolderDropArtwork {
     let selected: Bool, images: [(LoomPixelImage?, LoomPixelImage?, LoomPixelImage?)]
