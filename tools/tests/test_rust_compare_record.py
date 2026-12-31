@@ -15,6 +15,48 @@ SENTINEL = b"last verified recording\n"
 
 
 class ComparisonRecordingTests(unittest.TestCase):
+    def test_image_and_view_patch_recordings_require_complete_replies(self):
+        good = b"one\ntwo\n"
+        for tool, source in (("image-wire/compare.py", "program"), ("chat-changes/compare_view_patch.py", "function")):
+            path = ROOT / "rust" / tool
+            main = runpy.run_path(str(path))["main"]
+            for count, swift, rust, save in (
+                (0, b"", b"", False),
+                (-1, b"", b"", False),
+                (2, b"", b"", False),
+                (2, b"one\n", b"one\n", False),
+                (2, good + b"extra\n", good + b"extra\n", False),
+                (2, good, b"one\n", False),
+                (2, b"one\n", good, False),
+                (2, b"one\n\n", b"one\n\n", False),
+                (2, b"one\rtwo\n", b"one\rtwo\n", False),
+                (2, good[:-1], good[:-1], False),
+                (2, good, b"one\nother\n", False),
+                (2, good.replace(b"\n", b"\r\n"), good, True),
+            ):
+                with self.subTest(tool=tool, count=count, swift=swift, rust=rust), tempfile.TemporaryDirectory() as directory:
+                    record = Path(directory) / "recorded.txt"
+                    record.write_bytes(SENTINEL)
+                    with (
+                        patch.object(sys, "argv", [str(path), directory, "--count", str(count), "--record"]),
+                        patch.dict(main.__globals__, {source: lambda: "", "generated": lambda _, n: ["a", "b"][:max(n, 0)]}),
+                        patch.object(subprocess, "run") as build,
+                        patch.object(subprocess, "check_output", side_effect=[swift, rust]),
+                        contextlib.redirect_stdout(io.StringIO()),
+                        contextlib.redirect_stderr(io.StringIO()),
+                        self.assertRaises(SystemExit) as result,
+                    ):
+                        main()
+                    if count <= 0:
+                        self.assertEqual(result.exception.code, 2)
+                        build.assert_not_called()
+                    if save:
+                        self.assertEqual(result.exception.code, 0)
+                        self.assertEqual(record.read_text(), "a\tone\nb\ttwo\n")
+                    else:
+                        self.assertNotEqual(result.exception.code, 0)
+                        self.assertEqual(record.read_bytes(), SENTINEL)
+
     def test_lookup_rejects_nonpositive_indexes_before_building(self):
         path = ROOT / "rust/screen-examples/compare_lookup.py"
         main = runpy.run_path(str(path))["main"]
