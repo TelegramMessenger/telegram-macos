@@ -6,9 +6,9 @@ import TelegramContext
 import TelegramEngineBackend
 import InputDataUI
 import CurrencyFormat
-import LoomCore
+import LoomApp
 import LoomTelegram
-import LoomUI; import PlatformServices
+import PlatformServices
 
 public final class GiftResaleAssets: LoomBoundLibrary, LoomPageBackend {
     typealias OwnedGift = ProfileGiftsContext.State.StarGift
@@ -153,7 +153,7 @@ public final class GiftResaleAssets: LoomBoundLibrary, LoomPageBackend {
             openListing(event, id, call)
             return
         }
-        let view = call.origin as? LoomView
+        let view = call.ownerScreen?.loomView
         GiftResalePurchase.start(context: context, gift: listedGift, toPeerId: peerId, window: call.window(in: context), morphSource: { [weak view] in
             view?.interactionView(id: "craftBuy")
         }, giftsContext: nil, resaleContext: resale, disposables: self.purchases, call: call, onPurchase: purchaseHandler(event, call), onFinish: {})

@@ -1,7 +1,6 @@
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
-import LoomUI
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
@@ -41,8 +40,7 @@ public final class PaidReactionTarget: LoomBoundLibrary, LoomPageBackend {
             react?(amount)
             return
         }
-        let view = call.origin as? LoomView
-        let rect = view.flatMap { view in view.element(id: origin).map { view.convert(view.rect(of: $0), to: nil) } }
+        let rect = call.ownerScreen?.platformView.flatMap { view in view.pageRect(id: origin).map { view.convert($0, to: nil) } }
         context.reactions.sendStarsReaction(message.id, count: amount, privacy: privacy, fromRect: rect)
     }
 
