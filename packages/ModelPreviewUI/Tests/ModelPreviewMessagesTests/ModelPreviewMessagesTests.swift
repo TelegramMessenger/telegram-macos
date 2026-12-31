@@ -3,6 +3,7 @@ import Foundation
 import IsolatedProcess
 import IsolatedServiceChecks
 #endif
+@testable import ModelPreviewCore
 import ModelPreviewGLTF
 import ModelPreviewMessages
 import ModelPreviewPolicy
@@ -57,15 +58,16 @@ final class ModelPreviewMessagesTests: XCTestCase {
         try data.write(to: file)
         defer { try? FileManager.default.removeItem(at: file) }
         let platform = Platform.headless(isolatedHelpers: backend)
-        let client = ModelPreviewClient(timeout: 8) { platform.isolatedService(ModelPreviewRequest.helper) }
+        let remote = ModelPreviewRemote(failurePolicy: ModelPreviewFailurePolicy(file: nil), service: { platform.isolatedService(ModelPreviewRequest.helper) })
         let done = expectation(description: "Received one complete model or failed")
         done.assertForOverFulfill = true
         var result: Data?
-        let observation = client.load(file, trust: trust) {
-            result = $0
+        remote.importModel(path: file.path, fileExtension: format, trust: trust) { answer, release in
+            result = (try? answer.get()).flatMap { (try? ModelPreviewModel(data: $0, limits: trust.limits, preview: nil)) == nil ? nil : $0 }
+            release()
             done.fulfill()
         }
-        withExtendedLifetime(observation) { wait(for: [done], timeout: 10) }
+        wait(for: [done], timeout: 10)
         return result
     }
 
@@ -178,17 +180,15 @@ final class ModelPreviewMessagesTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: directory) }
         try triangle().glb.write(to: file)
         let platform = Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: directory))
-        let client = ModelPreviewClient(timeout: 8) { platform.isolatedService(ModelPreviewRequest.helper) }
-        let done = expectation(description: "The load ended")
-        var failure: ModelPreviewClient.Failure?
-        let observation = client.loadEncoded(file, fileExtension: "glb") { result, release in
-            if case let .failure(error) = result { failure = error }
-            release()
-            done.fulfill()
+        let remote = ModelPreviewRemote(failurePolicy: ModelPreviewFailurePolicy(file: nil), service: { platform.isolatedService(ModelPreviewRequest.helper) })
+        for _ in 0 ..< 2 {
+            let done = expectation(description: "The load ended")
+            remote.importModel(path: file.path, fileExtension: "glb") { result in
+                XCTAssertEqual(result, .failure(.connection))
+                done.fulfill()
+            }
+            wait(for: [done], timeout: 10)
         }
-        wait(for: [done], timeout: 10)
-        observation.cancel()
-        XCTAssertEqual(failure, .lost)
     }
     #endif
 
@@ -199,6 +199,7 @@ final class ModelPreviewMessagesTests: XCTestCase {
                 var pending = pages.makeIterator()
                 return IsolatedChannel.Handlers(onMessage: { [weak channel] message in
                     guard let channel else { return }
+                    if message.kind == ModelPreviewRequest.upload { return message.reply?(Data()) ?? () }
                     guard let page = pending.next() else { return channel.close() }
                     message.reply?(page)
                 }, onEnd: {})
@@ -266,31 +267,5 @@ final class ModelPreviewMessagesTests: XCTestCase {
         XCTAssertTrue(input.append(last))
         XCTAssertEqual(input.complete, bytes)
         XCTAssertFalse(input.append(last))
-    }
-
-    func testCancellingDuringDownloadClosesTheChannelWithoutDelivering() throws {
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("glb")
-        try triangle().glb.write(to: file)
-        defer { try? FileManager.default.removeItem(at: file) }
-        let backend = HeadlessIsolatedHelpers()
-        let waiting = expectation(description: "Requested the second page")
-        let ended = expectation(description: "Import cancelled")
-        backend.handleChannels(ModelPreviewRequest.helper.name) {
-            IsolatedChannelHost(limits: ModelPreviewRequest.messages, maximumChannels: 1) { _, _, _ in
-                IsolatedChannel.Handlers(onMessage: { message in
-                    if message.kind == ModelPreviewRequest.upload {
-                        message.reply?(ModelPreviewPages.page(Data(count: ModelPreviewPages.size + 1), at: 0))
-                    } else {
-                        waiting.fulfill()
-                    }
-                }, onEnd: { ended.fulfill() })
-            }
-        }
-        let platform = Platform.headless(isolatedHelpers: backend)
-        let client = ModelPreviewClient { platform.isolatedService(ModelPreviewRequest.helper) }
-        let observation = client.load(file) { _ in XCTFail("Delivered a cancelled model") }
-        wait(for: [waiting], timeout: 3)
-        observation.cancel()
-        wait(for: [ended], timeout: 3)
     }
 }

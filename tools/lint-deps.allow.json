@@ -440,7 +440,6 @@
   "LocalAnimationsCore -> ContentDigest": "Checks downloaded animations against the SHA-256 in the manifest without CommonCrypto",
   "LocalAnimationsCore -> PlatformServices": "Reads cached animations through the shared regular file reader, without the Telegram engine",
   "LoomDeveloperBridge -> ContentDigest": "Stores pairing tokens as SHA-256 hashes without CommonCrypto",
-  "ModelPreviewCore -> IsolatedBulk": "Model payloads over 1 MiB arrive in an IOSurface",
   "ModelPreviewImport -> IsolatedXPC": "The model helper answers over XPC",
   "ModelPreviewScene -> PlatformServices": "Draws the models of PlatformModelPreview with Loom3D for every platform (#2842)",
   "ModelPreviewReaders -> LoomModelPayload": "Readers for OBJ, STL, PLY and USD build the preview payload without SceneKit and ModelIO (#2842)",

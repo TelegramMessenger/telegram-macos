@@ -21,11 +21,9 @@ let services = Target.Dependency.product(name: "PlatformServices", package: "Pla
 #if os(Linux) || os(Windows)
 let isolation: [Target.Dependency] = [.product(name: "IsolatedProcess", package: "PlatformIsolation")]
 let checks: [Target.Dependency] = [.product(name: "IsolatedServiceChecks", package: "PlatformIsolation")]
-let bulk: [Target.Dependency] = []
 #else
 let isolation: [Target.Dependency] = []
 let checks: [Target.Dependency] = []
-let bulk: [Target.Dependency] = hasUI ? [.product(name: "IsolatedBulk", package: "PlatformMac", condition: .when(platforms: [.macOS]))] : []
 #endif
 
 let targets: [Target] = [
@@ -37,7 +35,7 @@ let targets: [Target] = [
         "ModelPreviewMessages", "ModelPreviewReaders", services, .product(name: "LoomGLTF", package: "Loom"),
     ]),
     .testTarget(name: "ModelPreviewMessagesTests", dependencies: [
-        "ModelPreviewMessages", "ModelPreviewGLTF", "ModelPreviewPolicy", "ModelPreviewReaders", services,
+        "ModelPreviewCore", "ModelPreviewMessages", "ModelPreviewGLTF", "ModelPreviewPolicy", "ModelPreviewReaders", services,
     ] + isolation + checks),
     .testTarget(name: "ModelPreviewPolicyTests", dependencies: ["ModelPreviewPolicy"]),
     .target(name: "ModelPreviewReaders", dependencies: [
@@ -54,10 +52,8 @@ let targets: [Target] = [
         "ModelPreviewPolicy", "ModelPreviewMessages", services,
         .product(name: "ContentDigest", package: "BoundedInflate"),
         .product(name: "LoomModelPayload", package: "Loom"),
-    ] + bulk),
-    .testTarget(name: "ModelPreviewClientTests", dependencies: [
-        "ModelPreviewCore", services,
-    ] + bulk),
+    ]),
+    .testTarget(name: "ModelPreviewClientTests", dependencies: ["ModelPreviewCore", "ModelPreviewGLTF", services]),
     .target(name: "ModelPreviewScene", dependencies: [services, .product(name: "TelegramRust", package: "TelegramRust")] + scene),
     .testTarget(name: "ModelPreviewSceneTests", dependencies: [
         .product(name: "LoomApp", package: "Loom"), "ModelPreviewCore", "ModelPreviewGLTF", "ModelPreviewScene", services, .product(name: "LoomCompiler", package: "Loom"),
@@ -82,6 +78,7 @@ let uiTargets: [Target] = hasUI ? [
         name: "ModelPreviewUITests",
         dependencies: [
             "ModelPreviewCore",
+            "ModelPreviewGLTF",
             "ModelPreviewScene",
             "ModelPreviewUI",
             .product(name: "PlatformServices", package: "PlatformServices"),
@@ -91,7 +88,7 @@ let uiTargets: [Target] = hasUI ? [
 ] : []
 
 let macProducts: [Product] = portableOnly ? [] : [.library(name: "ModelPreviewImport", targets: ["ModelPreviewImport"])]
-let macPackages: [Package.Dependency] = bulk.isEmpty ? [] : [.package(name: "PlatformMac", path: "../PlatformMac")]
+let macPackages: [Package.Dependency] = portableOnly ? [] : [.package(name: "PlatformMac", path: "../PlatformMac")]
 let macTargets: [Target] = portableOnly ? [] : [
     .target(
         name: "ModelPreviewImport",

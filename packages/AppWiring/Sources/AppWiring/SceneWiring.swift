@@ -15,7 +15,7 @@ public enum AppScenes {
     }
 
     public static func read(_ url: URL, completion: @escaping (Data?) -> Void) {
-        ModelPreviewLoaders.system.importModel(path: url.path, fileExtension: url.pathExtension.lowercased()) { completion(try? $0.get()) }
+        ModelPreviewRemote.shared.importModel(path: url.path, fileExtension: url.pathExtension.lowercased()) { completion(try? $0.get()) }
     }
 
     static func picture(_ image: String) -> ImageDecodeImage? {
