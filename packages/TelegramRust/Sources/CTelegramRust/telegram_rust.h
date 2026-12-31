@@ -308,7 +308,6 @@ TELEGRAM_RUST_FILL(telegram_theme_filter_bgra);
 
 TELEGRAM_RUST_ANSWER(telegram_qr_write_text);
 TELEGRAM_RUST_ANSWER(telegram_qr_write_bytes);
-TELEGRAM_RUST_FILL(telegram_zip_crc32);
 TELEGRAM_RUST_ANSWER(telegram_inflate);
 TELEGRAM_RUST_ANSWER(telegram_zip_store);
 TELEGRAM_RUST_ANSWER(telegram_zip_directory);

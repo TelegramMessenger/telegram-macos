@@ -3,15 +3,6 @@ import Foundation
 import XCTest
 
 final class BoundedZipTests: XCTestCase {
-    func testCrc32MatchesStandardVectorsAndSlices() {
-        XCTAssertEqual(BoundedInflate.crc32(Data()), 0)
-        let text = Data("123456789".utf8)
-        XCTAssertEqual(BoundedInflate.crc32(text), 0xcbf4_3926)
-        let padded = Data([0, 1, 2]) + text + Data([3, 4])
-        XCTAssertEqual(BoundedInflate.crc32(padded[3 ..< 12]), 0xcbf4_3926)
-        XCTAssertEqual(BoundedInflate.crc32(Data(repeating: 0x61, count: 64)), 0x89b4_6555)
-    }
-
     func testStoreReadCommentAndSliceRoundTrip() throws {
         let a = Data("hello".utf8), b = Data(repeating: 0x42, count: 128)
         var archive = try BoundedZip.store([("a.txt", a), ("sub/b.bin", b)])

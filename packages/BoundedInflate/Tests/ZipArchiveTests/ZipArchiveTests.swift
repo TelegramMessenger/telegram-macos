@@ -15,6 +15,7 @@ private let fileSizeLimit = __rlimit_resource_t(RLIMIT_FSIZE.rawValue)
 #elseif !os(Windows)
 private let fileSizeLimit = RLIMIT_FSIZE
 #endif
+private func referenceCRC32(_ bytes: Data) -> UInt32 { ~bytes.reduce(UInt32.max) { crc, byte in (0 ..< 8).reduce(crc ^ UInt32(byte)) { c, _ in c & 1 == 1 ? c >> 1 ^ 0xedb8_8320 : c >> 1 } } }
 
 final class ZipArchiveTests: XCTestCase {
     private var root = URL(fileURLWithPath: "/")
@@ -446,7 +447,7 @@ private struct Archive {
             let length = try number(offset + 28, 2), header = try number(offset + 42, 4), compressed = try number(offset + 20, 4), original = try number(offset + 24, 4)
             let start = header + 30 + length, name = bytes[offset + 46 ..< offset + 46 + length]
             guard header == next, try number(header, 4) == 0x0403_4b50, bytes[header + 6 ..< header + 30] == bytes[offset + 8 ..< offset + 32], bytes[header + 30 ..< start] == name else { throw Malformed() }
-            guard let data = BoundedInflate.decompress(Data(bytes[start ..< start + compressed]), format: .raw, maximumOutputSize: original), data.count == original, Int(BoundedInflate.crc32(data)) == (try number(offset + 16, 4)) else { throw Malformed() }
+            guard let data = BoundedInflate.decompress(Data(bytes[start ..< start + compressed]), format: .raw, maximumOutputSize: original), data.count == original, Int(referenceCRC32(data)) == (try number(offset + 16, 4)) else { throw Malformed() }
             entries.append(try Entry(name: String(decoding: name, as: UTF8.self), flags: number(offset + 8, 2), time: number(offset + 12, 4), isText: number(offset + 36, 2) == 1, data: data))
             next = start + compressed
             offset += 46 + length

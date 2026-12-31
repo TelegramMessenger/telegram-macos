@@ -313,7 +313,6 @@ loom_bridge::border! {
     fill telegram_open_type_outlines_glyph = open_type::outlines_glyph;
     fill telegram_open_type_outlines_advance = open_type::outlines_advance;
     fill telegram_open_type_outlines_kerning = open_type::outlines_kerning;
-    fill telegram_zip_crc32 = zip_archive::crc32;
     fill telegram_zip_payload_range = zip_archive::payload_range;
     fill telegram_zip_writer_begin = zip_archive::writer_begin;
     fill telegram_zip_writer_write = zip_archive::writer_write;
