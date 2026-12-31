@@ -5203,7 +5203,7 @@
       "family": "webapp", "version": 1, "protected": false,
       "summary": "The selected tab of the in-app browser: icon, title with the peer's marks, and the subtitle or the page address as tone spans, within the host's measured widths. The caller adds the id, selection, menu and shake.",
       "parameters": ["tab", "title", "initial = \"\"", "ink = \"text\"", "badge = \"\"", "url = []", "maxTextWidth = 1", "maxTitleWidth = 1"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "events": {"peerBadgeLoaded": [2]}, "ids": [], "roles": [], "sizes": {},
       "sample": "tab: [\"selected\": true, \"subtitle\": \"mini app\", \"isSite\": false, \"siteIcon\": \"\", \"origin\": [\"kind\": \"bot\"], \"loadingState\": \"none\", \"peer\": [\"id\": \"1\", \"emojiStatus\": false, \"scam\": false, \"fake\": false]], title: \"Example\", maxTextWidth: 200, maxTitleWidth: 200"
     },
     "BrowserButton": {
