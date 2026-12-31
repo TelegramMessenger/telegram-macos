@@ -11,7 +11,7 @@ final class PlatformVideoMediaTests: XCTestCase {
             return openByteSource == nil ? .empty : nil
         }
         func makeFrameReader(path: String, pathExtension: String, targetFps: Int, openByteSource: (() -> PlatformVideoByteSource?)?) -> PlatformVideoFrameReader? { nil }
-        func makeFrameWriter(url: URL, size: CGSize, fps: Int) -> PlatformVideoFrameWriter? { nil }
+        func makeFrameWriter(url: URL, size: CGSize, fps: Int, bitRate: Int?, keyFrameInterval: Int?) -> PlatformVideoFrameWriter? { nil }
         func image(fromSampleBuffer sampleBuffer: AnyObject) -> PlatformImage? { nil }
     }
 

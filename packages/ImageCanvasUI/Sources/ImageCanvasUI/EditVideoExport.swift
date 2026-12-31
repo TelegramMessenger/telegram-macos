@@ -82,13 +82,14 @@ struct EditVideoRenderSpec {
     var crop: CGRect?
     var overlay: LoomPixelImage?
     var quality: EditVideoQuality?
+    var maximumBytes: Int64?
 
     var hasAdjustments: Bool {
         return tools.values.contains(where: { $0 != 0 }) || !tint.isDefault
     }
 
     var needsRender: Bool {
-        return hasAdjustments || orientation != .up || crop != nil || overlay != nil || quality != nil
+        return hasAdjustments || orientation != .up || crop != nil || overlay != nil || quality != nil || maximumBytes != nil
     }
 }
 
@@ -193,14 +194,25 @@ enum EditVideoRenderer {
         return Platform.current.pictures.picture(frame).enhancer()
     }
 
-    static func videoComposition(for source: PlatformMediaSource, spec: EditVideoRenderSpec, renderSize: CGSize, preview: Bool = false) -> PlatformVideoComposition? {
+    static func videoComposition(for source: PlatformMediaSource, spec: EditVideoRenderSpec, renderSize: CGSize, preview: Bool = false, progress: ((Double) -> Void)? = nil) -> PlatformVideoComposition? {
         guard let media = Platform.current.mediaEditing else { return nil }
         let enhance = (spec.tools[.enhance] ?? 0) > 0 ? enhancer(for: source, at: preview ? spec.trimStart : 0) : nil
-        let fixedRate = !preview && (spec.hasAdjustments || spec.overlay != nil)
-        return media.makePictureComposition(of: source, renderSize: renderSize, frameDuration: fixedRate ? (1, 30) : nil, renderer: renderer) { picture, _ in
-            render(picture, spec: spec, enhance: enhance, outputSize: preview ? nil : renderSize)
+        let fixedRate = !preview && (spec.hasAdjustments || spec.overlay != nil || spec.maximumBytes != nil)
+        return media.makePictureComposition(of: source, renderSize: renderSize, frameDuration: fixedRate ? (1, 30) : nil, renderer: renderer) { picture, time in
+            progress?(time)
+            return render(picture, spec: spec, enhance: enhance, outputSize: preview ? nil : renderSize)
         }
     }
+}
+
+func editImageCanvasBitRate(_ bitRate: Int, fitting maximumBytes: Int64?, seconds: Double) -> Int {
+    guard let maximumBytes else { return bitRate }
+    return Int(max(1000, min(Double(bitRate), Double(maximumBytes) * 8 * 0.9 / max(seconds, 0.001))))
+}
+
+func editImageCanvasLowerBitRate(_ bitRate: Int, of url: URL, fitting maximumBytes: Int64?) -> Int? {
+    guard let maximumBytes, let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? NSNumber, size.int64Value > maximumBytes else { return nil }
+    return Int(max(1000, Double(bitRate) * Double(maximumBytes) / Double(size.int64Value) * 0.9))
 }
 
 enum EditVideoExport {
@@ -265,7 +277,7 @@ enum EditVideoExport {
         }
     }
 
-    static func export(_ spec: EditVideoRenderSpec, to destination: URL, growth: ((_ path: String, _ size: Int64, _ headerSize: Int64) -> Void)? = nil) -> Signal<Bool, NoError> {
+    static func export(_ spec: EditVideoRenderSpec, to destination: URL, growth: ((_ path: String, _ size: Int64, _ headerSize: Int64) -> Void)? = nil, progress: ((Float) -> Void)? = nil) -> Signal<Bool, NoError> {
         Signal { subscriber in
             let url = FileManager.default.temporaryDirectory.appendingPathComponent("edited_video_\(UUID().uuidString).mp4")
             let finished = Atomic<Bool>(value: false), isCancelled = { finished.with { $0 } }, work = MetaDisposable()
@@ -282,7 +294,8 @@ enum EditVideoExport {
                 if !saved { try? FileManager.default.removeItem(at: result ?? url) }
                 finish(saved)
             }
-            DispatchQueue(label: "org.telegram.editVideo.export").async {
+            let queue = DispatchQueue(label: "org.telegram.editVideo.export")
+            queue.async {
                 guard !isCancelled(), let media = Platform.current.mediaEditing, let composition = trimmedComposition(spec) else { return finish(false) }
                 guard spec.needsRender else {
                     let copy = media.passthrough(composition, to: url, completion: deliver)
@@ -290,11 +303,22 @@ enum EditVideoExport {
                 }
                 let display = displaySize(media.inspect(url: spec.url)), size = EditVideoRenderer.outputSize(display: display, spec: spec)
                 let quality = spec.quality ?? EditVideoQuality.bestAvailable(for: display)
-                guard let rendered = EditVideoRenderer.videoComposition(for: .composition(composition), spec: spec, renderSize: size) else { return finish(false) }
+                let report = progress.map { progress in { (time: Double) in
+                    if !isCancelled(), composition.duration > 0 { progress(Float(min(1, max(0, time / composition.duration)))) }
+                } }
+                guard let rendered = EditVideoRenderer.videoComposition(for: .composition(composition), spec: spec, renderSize: size, progress: report) else { return finish(false) }
                 guard let growth else {
                     let audio = PlatformAACEncoderConfiguration(outputSampleRate: 44100, outputChannels: quality.audioChannels, bitRate: quality.audioBitrate)
-                    let whole = media.transcode(rendered, to: url, videoBitRate: quality.videoBitrate, audio: audio) { deliver($0 ? url : nil) }
-                    return work.set(ActionDisposable(action: whole.cancel))
+                    func write(_ bitRate: Int, attempts: Int) {
+                        let whole = media.transcode(rendered, to: url, videoBitRate: bitRate, audio: audio) { saved in
+                            guard saved, let lower = editImageCanvasLowerBitRate(bitRate, of: url, fitting: spec.maximumBytes) else { return deliver(saved ? url : nil) }
+                            try? FileManager.default.removeItem(at: url)
+                            guard attempts > 1 else { return deliver(nil) }
+                            queue.async { isCancelled() ? deliver(nil) : write(lower, attempts: attempts - 1) }
+                        }
+                        work.set(ActionDisposable(action: whole.cancel))
+                    }
+                    return write(editImageCanvasBitRate(quality.videoBitrate, fitting: spec.maximumBytes, seconds: composition.duration), attempts: 3)
                 }
                 guard let reader = media.makeSampleReader(for: rendered, audioChannels: quality.audioChannels),
                       let end = PlatformVideoTime(seconds: composition.duration, timescale: 90000) else { return finish(false) }
