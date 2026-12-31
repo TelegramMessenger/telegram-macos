@@ -15,7 +15,7 @@ final class ModelPreviewCoreTests: XCTestCase {
     }
 
     private func load(_ url: URL) throws -> ModelPreviewModel {
-        try ModelPreviewModel(data: ModelPreviewImporter.importPayload(url: url, limits: .standard))
+        try ModelPreviewModel(data: ModelPreviewImportService.payload(from: Data(contentsOf: url), format: url.pathExtension, limits: .standard))
     }
 
     private func write(_ text: String, name: String) throws -> URL {

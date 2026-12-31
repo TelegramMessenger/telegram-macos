@@ -1,21 +1,11 @@
+import BoundedInflate
 import XCTest
 import ImageIO
 @testable import ModelPreviewCore
 @testable import ModelPreviewImport
+import ModelPreviewReaders
 
 final class ModelPreviewPayloadTests: XCTestCase {
-
-    private var directory: URL!
-
-    override func setUpWithError() throws {
-        directory = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("ModelPreviewPayloadTests-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: nil)
-    }
-
-    override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: directory)
-    }
-
     func testTexturedUsdTravelsAsRawPixels() throws {
         let size = 16
         let context = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: size * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
@@ -23,7 +13,8 @@ final class ModelPreviewPayloadTests: XCTestCase {
         context.fill(CGRect(x: 0, y: 0, width: size, height: size))
         context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
         context.fill(CGRect(x: 0, y: size / 2, width: size, height: size / 2))
-        let destination = CGImageDestinationCreateWithURL(directory.appendingPathComponent("top-red.png") as CFURL, "public.png" as CFString, 1, nil)!
+        let image = NSMutableData()
+        let destination = CGImageDestinationCreateWithData(image, "public.png" as CFString, 1, nil)!
         CGImageDestinationAddImage(destination, context.makeImage()!, nil)
         XCTAssertTrue(CGImageDestinationFinalize(destination))
         let usda = """
@@ -49,9 +40,8 @@ final class ModelPreviewPayloadTests: XCTestCase {
             }
         }
         """
-        let url = directory.appendingPathComponent("textured.usda")
-        try usda.write(to: url, atomically: true, encoding: .utf8)
-        let payload = try ModelPreviewImporter.importPayload(url: url, limits: .standard)
+        let archive = try BoundedZip.store([("textured.usda", Data(usda.utf8)), ("top-red.png", image as Data)])
+        let payload = try ModelPreviewImportService.payload(from: archive, format: "usdz", limits: .standard)
         func word(_ offset: Int) -> Int { payload[offset ..< offset + 4].reversed().reduce(0) { $0 << 8 | Int($1) } }
         XCTAssertEqual([word(4), word(8), word(12), word(56), word(60)], [1, 1, 1, size, size])
         let pixels = payload[64 ..< 64 + size * size * 4]
@@ -66,12 +56,9 @@ final class ModelPreviewPayloadTests: XCTestCase {
     func testTooComplexModelIsRefused() throws {
         var limits = ModelPreviewLimits.standard
         limits.maxTriangles = 1
-        let url = directory.appendingPathComponent("quad.obj")
-        try "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nf 1 2 3 4\n".write(to: url, atomically: true, encoding: .utf8)
-        XCTAssertThrowsError(try ModelPreviewImporter.importPayload(url: url, limits: limits)) { error in
-            guard case ModelPreviewImportError.tooComplex = error else {
-                return XCTFail("\(error)")
-            }
+        let quad = Data("v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nf 1 2 3 4\n".utf8)
+        XCTAssertThrowsError(try ModelPreviewImportService.payload(from: quad, format: "obj", limits: limits)) {
+            XCTAssertEqual($0 as? ModelReaderError, .tooComplex)
         }
     }
 

@@ -85,22 +85,6 @@ final class ModelReaderTests: XCTestCase {
         XCTAssertEqual(try ModelPreviewSummary(plain, limits: .standard).vertices, 4)
     }
 
-    func testTextureOutsideTheModelDirectoryIsNotRead() throws {
-        let directory = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("ModelReaderTests-\(UUID().uuidString)", isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let folder = directory.appendingPathComponent("model", isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: nil)
-        try Data([1]).write(to: directory.appendingPathComponent("outside.png"))
-        try Data([2]).write(to: folder.appendingPathComponent("inside.png"))
-        try FileManager.default.createSymbolicLink(at: folder.appendingPathComponent("link.png"), withDestinationURL: directory.appendingPathComponent("outside.png"))
-        let file = ModelReaderResources.files(in: folder)
-        XCTAssertEqual(file("inside.png", 16), Data([2]))
-        for path in ["../outside.png", "link.png", directory.appendingPathComponent("outside.png").path, "file:///etc/hosts"] {
-            XCTAssertNil(file(path, 16), path)
-        }
-        XCTAssertNil(file("inside.png", 0))
-    }
-
     func testMaterialsShareTheSameTexture() throws {
         var decoded = 0
         let resources = ModelReaderResources(file: { path, _ in path == "a.png" ? Data([1]) : nil }, texture: { _, _ in
