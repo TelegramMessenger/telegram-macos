@@ -179,6 +179,46 @@ fn code_and_link_across_the_sender_limit() {
 }
 
 #[test]
+fn a_long_code_block_keeps_the_indentation_of_the_next_message() {
+    for (newline, indent, argument) in [
+        ("\r\n", "    ", "0123456789"),
+        ("\n", "\t", "012日本語6789"),
+    ] {
+        let line = format!("{indent}print('{argument}')");
+        let body = format!("{line}{newline}").repeat(220);
+        let draft = format!("def report():{newline}{body}");
+        let mark = Mark {
+            kind: Kind::Pre,
+            start: 0,
+            end: draft.encode_utf16().count() as isize,
+            payload: 0,
+        };
+        let result = split(&draft, &[mark], &["python"], 4096);
+        assert_eq!(result.parts.len(), 2);
+        let continuation = &result.parts[1];
+        let text = String::from_utf16(&result.text[continuation.text.clone()]).unwrap();
+        assert_eq!(text.lines().next(), Some(line.as_str()));
+        let marks = &result.marks[continuation.marks.clone()];
+        assert_eq!(
+            marks,
+            [Mark {
+                start: 0,
+                end: continuation.text.len() as isize,
+                ..mark
+            }]
+        );
+
+        let bold = Mark {
+            kind: Kind::Bold,
+            ..mark
+        };
+        let result = split(&draft, &[bold], &[], 4096);
+        let text = String::from_utf16(&result.text[result.parts[1].text.clone()]).unwrap();
+        assert_eq!(text.lines().next(), Some(line.trim_start()));
+    }
+}
+
+#[test]
 fn missing_language_cannot_refer_to_a_typed_fence() {
     let mark = Mark {
         kind: Kind::Pre,
