@@ -94,9 +94,13 @@ fn quote(marks: &mut Vec<Mark>, range: &Range<isize>, collapsed: bool) {
 }
 
 fn line_breaks(units: &mut Vec<u16>, marks: &mut Vec<Mark>, range: &Range<isize>, selection: &mut Range<isize>) {
-    let needs_break = |i: usize| i > 0 && i < units.len() && units[i - 1] != 10 && units[i] != 10;
-    let before = needs_break(range.start as usize);
-    let after = needs_break(range.end as usize);
+    let needs_break = |at: isize| {
+        let i = at as usize;
+        let inside_line = i > 0 && i < units.len() && units[i - 1] != 10 && units[i] != 10;
+        inside_line && marks.iter().any(|m| m.kind == Kind::Quote && (m.start == at || m.end == at))
+    };
+    let before = needs_break(range.start);
+    let after = needs_break(range.end);
     if !before && !after {
         return;
     }
@@ -153,7 +157,12 @@ pub fn format(text: &str, marks: &[Mark], mut selection: Range<isize>, command: 
             | Command::Toggle(Kind::Animated | Kind::AnalyticsExcluded) => {}
             Command::Clear(kind) => marks = remove(&marks, &range, kind),
             Command::Toggle(kind) => match should_remove(&units, &marks, &range, kind) {
-                Some(true) => marks = remove(&marks, &range, Some(kind)),
+                Some(true) => {
+                    marks = remove(&marks, &range, Some(kind));
+                    if kind == Kind::Quote {
+                        line_breaks(&mut units, &mut marks, &range, &mut selection);
+                    }
+                }
                 Some(false) if kind == Kind::Quote => {
                     quote(&mut marks, &range, false);
                     line_breaks(&mut units, &mut marks, &range, &mut selection);
