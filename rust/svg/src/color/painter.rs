@@ -149,15 +149,11 @@ impl<'a> Painter<'a> {
         leaves_out_filters: bool,
     ) -> Result<(Image, Stats), Error> {
         let canvas = Canvas::new(size.map(|side| f64::from(side) * scale), limits)?;
-        let mut painter = Self::new(tree, canvas);
+        let mut painter = Self::new(tree, Box::new(canvas));
         painter.fonts = TypeCase::new(fonts);
         painter.pictures = Pictures::new(pictures);
         painter.leaves_out_filters = leaves_out_filters;
-        let mut spot = Spot::new(Look::PLAIN, Affine::scaled(scale), size);
-        if let Some(frame) = frame {
-            painter.fit(&mut spot, frame, size, 0);
-        }
-        painter.paint(0, &spot);
+        painter.paint_viewport(frame, size, scale);
         painter.canvas.finish()
     }
 
@@ -172,16 +168,20 @@ impl<'a> Painter<'a> {
         pictures: Option<&'a dyn PictureReader>,
     ) -> Result<(), Error> {
         let canvas = Canvas::new_probe(size.map(|side| f64::from(side) * scale), limits)?;
-        let mut painter = Self::new(tree, canvas);
+        let mut painter = Self::new(tree, Box::new(canvas));
         painter.fonts = TypeCase::new(fonts);
         painter.pictures = Pictures::new(pictures);
         painter.leaves_out_filters = false;
+        painter.paint_viewport(frame, size, scale);
+        Ok(())
+    }
+
+    pub(super) fn paint_viewport(&mut self, frame: Option<&Frame>, size: [f32; 2], scale: f64) {
         let mut spot = Spot::new(Look::PLAIN, Affine::scaled(scale), size);
         if let Some(frame) = frame {
-            painter.fit(&mut spot, frame, size, 0);
+            self.fit(&mut spot, frame, size, 0);
         }
-        painter.paint(0, &spot);
-        Ok(())
+        self.paint(0, &spot);
     }
 
     pub(super) fn picture_extent(
@@ -201,7 +201,7 @@ impl<'a> Painter<'a> {
         leaves_out_filters: bool,
     ) -> Result<Option<Bounds>, Error> {
         let canvas = Canvas::new([1.0; 2], Limits::PICTURE)?;
-        let mut painter = Self::new(tree, canvas);
+        let mut painter = Self::new(tree, Box::new(canvas));
         painter.fonts = TypeCase::new(fonts);
         painter.pictures = Pictures::with_flag(pictures, has_pictures);
         painter.leaves_out_filters = leaves_out_filters;
@@ -211,10 +211,10 @@ impl<'a> Painter<'a> {
         Ok(bounds)
     }
 
-    fn new(tree: &'a Tree, canvas: Canvas) -> Self {
+    pub(super) fn new(tree: &'a Tree, canvas: Box<Canvas>) -> Self {
         Self {
             tree,
-            canvas: Box::new(canvas),
+            canvas,
             outline: line::Lines::new(Memory::of(0)),
             path: Vec::new(),
             lines: Lines::new(),
@@ -231,7 +231,7 @@ impl<'a> Painter<'a> {
 
     #[cfg(test)]
     pub(super) fn for_test(tree: &'a Tree, canvas: Canvas, fonts: &'a dyn FontReader) -> Self {
-        let mut painter = Self::new(tree, canvas);
+        let mut painter = Self::new(tree, Box::new(canvas));
         painter.fonts = TypeCase::new(Some(fonts));
         painter
     }

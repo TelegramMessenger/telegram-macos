@@ -1,3 +1,4 @@
+use super::ColorPicture;
 use super::affine::Affine;
 use super::budget::Hold;
 use super::film::allows_pixels;
@@ -8,13 +9,16 @@ use super::shade::Shade;
 use super::texture::{Texture, TexturePixels};
 use super::words::Name;
 use crate::bounds::Bounds;
-use crate::scan::starts_in_any_case;
+use crate::scan::{byte, starts_in_any_case};
 use path_raster::Point;
 use std::collections::HashMap;
 use std::rc::Rc;
 
 const MOST_PIXELS: usize = 1 << 24;
 const READER_BYTES_PER_PIXEL: usize = 16;
+const SVG_URI: &[u8] = b"data:image/svg+xml";
+const MOST_SVG_URI_BYTES: usize = 1 << 16;
+const LONGEST_SVG_SIDE: f64 = 512.0;
 
 pub struct PreparedTexture<'a> {
     size: [usize; 2],
@@ -78,6 +82,9 @@ impl<'a> Painter<'a> {
         if !starts_in_any_case(link, 0, b"data:") || !self.canvas.budget.allows(link.len() / 4) {
             return None;
         }
+        if starts_in_any_case(link, 0, SVG_URI) && matches!(byte(link, SVG_URI.len()), b';' | b',') {
+            return self.read_vector_picture(link);
+        }
         let max_pixels = self.pictures.remaining.min(self.canvas.budget.free_bytes() / READER_BYTES_PER_PIXEL);
         let mut reserved: Option<(usize, Hold)> = None;
         let mut allows = |count: usize| {
@@ -119,6 +126,35 @@ impl<'a> Painter<'a> {
             bytes
         };
         Some(TexturePixels { size: image.size, bytes, _hold: hold })
+    }
+
+    fn read_vector_picture(&mut self, link: &[u8]) -> Option<TexturePixels> {
+        if self.canvas.is_probe || link.len() > MOST_SVG_URI_BYTES {
+            return None;
+        }
+        let _markup = self.canvas.budget.hold(4_096 + link.len() * 64)?;
+        let bytes = crate::decode_data_uri(link)?;
+        if !crate::is_acceptable(&bytes, true) {
+            return None;
+        }
+        let picture = ColorPicture::read(bytes).ok()?;
+        if picture.has_resources() {
+            return None;
+        }
+        let size = picture.size?;
+        let [width, height] = size.map(f64::from);
+        let scale = (LONGEST_SVG_SIDE / width.max(height)).min(1.0);
+        let dimensions = size.map(|side| (f64::from(side) * scale).ceil() as usize);
+        let count = dimensions[0] * dimensions[1];
+        if count > self.pictures.remaining {
+            return None;
+        }
+        let canvas = self.canvas.open_tile(dimensions)?;
+        let mut nested = Painter::new(&picture.tree, canvas);
+        nested.paint_viewport(picture.frame.as_ref(), size, scale);
+        let texture = self.canvas.finish_tile(nested.canvas, true)?;
+        self.pictures.remaining -= count;
+        Some(texture)
     }
 
     fn picture_base(&mut self, index: usize) -> Option<Rc<TexturePixels>> {
