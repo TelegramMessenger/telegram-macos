@@ -422,7 +422,7 @@ final class PeerInfoView<Context: AccountContextProtocol> {
 
     func attach(to page: LoomScreenController) {
         self.page = page
-        page.loomView?.onWindowChange = { [weak self] _ in self?.updateLayout() }
+        page.platformView?.onWindowChange = { [weak self] _ in self?.updateLayout() }
         page.set("barKey", .string("profile:bar"))
         updateLayout()
     }
@@ -501,7 +501,7 @@ final class PeerInfoView<Context: AccountContextProtocol> {
         guard let page else { return }
         let reserved = ChatComponentsHooks.detachedWindowReservedWidth(window) - 12
         page.handle("layout", [cardInset, navigationHeaderHeight, navigationOverflow, reserved, Self.navigationHeight].map { .double(Double($0)) } + [.bool(page.navigationController?.hidesBarChrome(of: page) == true)])
-        guard case let .record(geometry)? = page.loomView?.value(of: "geometry"), geometry["w"] != nil else { return }
+        guard case let .record(geometry)? = page.application?.value(of: "geometry"), geometry["w"] != nil else { return }
         navigationBar.frame = NSMakeRect(geometry.dimension("x"), geometry.dimension("y"), geometry.dimension("w"), geometry.dimension("h"))
         for key in ["w", "barW"] { navigationBar.set(key, .double(navigationBar.frame.width)) }
         for key in ["h", "barH"] { navigationBar.set(key, .double(navigationBar.frame.height)) }
@@ -525,7 +525,7 @@ final class PeerInfoView<Context: AccountContextProtocol> {
     @discardableResult
     fileprivate func layoutProfileIdentity() -> Bool {
         guard let item = profileIdentityItem, item.scrollHost === list, item.canPinProfileIdentity else {
-            page?.loomView?.dispatch("clearIdentity", [])
+            page?.handle("clearIdentity")
             list.clearPinnedHeaderIdentity()
             return false
         }
@@ -537,7 +537,7 @@ final class PeerInfoView<Context: AccountContextProtocol> {
         }
         let paneTop = pane.map { list.rectOf(item: $0).minY - list.liveDocumentOffset.y }
         let animated = window != nil && !Platform.current.accessibility.reduceMotion
-        guard let pageClient = page?.loomView, pageClient.dispatch("placeIdentity", [
+        guard let pageClient = page?.application, pageClient.handle("placeIdentity", [
             .double(listFrame.midX), .double(navigation.minX), navigationBar.frame(ofElement: "navigation.back").map { .double($0.maxX) } ?? .null,
             .double(navigationBar.actionsLeadingEdge ?? navigation.width), paneTop.map { .double($0) } ?? .null, .bool(animated), .double(listFrame.minX)
         ]), case let .record(identity)? = pageClient.value(of: "identity") else { return false }
@@ -551,8 +551,8 @@ final class PeerInfoView<Context: AccountContextProtocol> {
     }
 
     private func updateNavigationBackdrop() {
-        guard let pageClient = page?.loomView, case let .record(geometry)? = pageClient.value(of: "geometry"), let cover = geometry["cover"] else { return }
-        guard cover.isTruthy, pageClient.dispatch("navigationEffect", [cover, .bool(Platform.current.glass.blurEnabled)]),
+        guard let pageClient = page?.application, case let .record(geometry)? = pageClient.value(of: "geometry"), let cover = geometry["cover"] else { return }
+        guard cover.isTruthy, pageClient.handle("navigationEffect", [cover, .bool(Platform.current.glass.blurEnabled)]),
               case let .record(edge)? = pageClient.value(of: "edge") else { return list.setNavigationCover(cover) }
         let background = Value.string(PeerInfoLoomRowsItem.hex(profileColor(at: geometry.dimension("sampleY")) ?? theme.colors.listBackground))
         list.setNavigationCover(cover, edge: edge, background: background)
@@ -603,7 +603,7 @@ final class PeerInfoView<Context: AccountContextProtocol> {
 
     fileprivate func updateScrollState(_ state: PeerInfoSession<Context>.ScrollState, expandedPhotoScroll: CGFloat = 0, animated: Bool) {
         let alpha: Value = profileIdentityItem == nil ? .null : .double(list.navigationBackdropAlpha)
-        guard let pageClient = page?.loomView, pageClient.dispatch("scrollBackdrop", [
+        guard let pageClient = page?.application, pageClient.handle("scrollBackdrop", [
             alpha, .bool(state == .pageIn), .double(expandedPhotoScroll), .bool(animated)
         ]), case let .record(shade)? = pageClient.value(of: "shade") else { return }
         if shade["refresh"]?.isTruthy == true { updateNavigationBackdrop() }
@@ -789,7 +789,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
     }
 
     func syncProfileNavigationBar() {
-        guard let page, isLoaded(), let pageClient = page.loomView else { return }
+        guard let page, isLoaded(), let pageClient = page.application else { return }
         let source = navigationBarSource
         let child = source.map { controller in
             Value.record([
@@ -802,8 +802,8 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
         let compact = LoomSkinHost.token("profileMediaList", screen: "peerinfo.root") == 1
         let chat = threadInfo == nil && ((peer as? TelegramChannel)?.isMonoForum == false || peer is TelegramGroup)
         let headerActions = compact && chat && state != .Edit && sidebarClose == nil
-        guard pageClient.dispatch("controls", [.bool(state == .Edit), .bool(editable && !headerActions), .bool(botProfileHasWidget), compact && chat ? .string(peer.isChannel ? "channel" : "group") : .null]),
-              pageClient.dispatch("navigationBar", [
+        guard pageClient.handle("controls", [.bool(state == .Edit), .bool(editable && !headerActions), .bool(botProfileHasWidget), compact && chat ? .string(peer.isChannel ? "channel" : "group") : .null]),
+              pageClient.handle("navigationBar", [
                 .string(page.navigationBackKind), .string(page.navigationBackLabel), .string(page.barTitle ?? ""), .string(page.barStatus ?? ""),
                 child ?? .null, .bool(pill != nil), .bool(mediaController?.isProfileBlockVisible == true), .bool(surface.hasProfileIdentity)
               ]), case let .record(navigation)? = pageClient.value(of: "navigation"), let bar = navigation["bar"] else { return }
@@ -1091,7 +1091,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
         let expandedPhoto = view.list.firstRow(of: PeerInfoProfileHeader<Context>.self)?.isAvatarExpanded == true
         let sample = view.profileColor(at: view.navigationBar.frame.midY)?.sRGB
         guard expandedPhoto != navigationPhoto || sample != navigationSample else { return }
-        guard page?.loomView?.dispatch("glassTint", [.bool(expandedPhoto), sample.map(PeerInfoHeaderInk.rgba) ?? .null]) == true else { return }
+        guard page?.handle("glassTint", [.bool(expandedPhoto), sample.map(PeerInfoHeaderInk.rgba) ?? .null]) == true else { return }
         navigationSample = sample
         navigationPhoto = expandedPhoto
         syncProfileNavigationBar()

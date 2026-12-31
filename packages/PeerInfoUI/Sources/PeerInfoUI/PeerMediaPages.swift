@@ -537,7 +537,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
     }
 
     func escapeSelection() -> KeyHandlerResult {
-        screenProvider()?.loomView?.handleTaking("escape") == true ? .invoked : .rejected
+        screenProvider()?.platformView?.handleTaking("escape") == true ? .invoked : .rejected
     }
 
     var unableToHide: Bool {
