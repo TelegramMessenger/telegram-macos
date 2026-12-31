@@ -26,7 +26,6 @@ public final class CustomReactionEffect {
 
     private var screen: LoomEmbeddedScreen!
     private let context: any AccountContextProtocol
-    private let fileId: Int64
     private let disposable = MetaDisposable()
     private let player = LottieLayerPlayer(frame: .zero)
     private var playback = ScenePlayback<LottieAnimation>()
@@ -36,25 +35,24 @@ public final class CustomReactionEffect {
     }
     private let strike = ParticleStage()
     private var file: TelegramMediaFile?
+    private var patternSticker: EmojiFrameRegistration?
     private var finished = false
     private var leaving: CustomReactionEffect?
     private var zoomToken = 0
     private var zoomCompletion: ((Bool) -> Void)?
 
     public convenience init?(frame: CGRect, context: any AccountContextProtocol, fileId: Int64, file: TelegramMediaFile? = nil, style: Style = .particles) {
-        self.init(frame: frame, context: context, fileId: fileId, file: file, reaction: CustomReactionEffect.reaction(style), box: nil)
-        load(size: CGSize(width: floor(frame.width / 2), height: floor(frame.height / 2)), style: style)
+        self.init(frame: frame, context: context, reaction: CustomReactionEffect.reaction(style), box: nil)
+        load(fileId: fileId, size: CGSize(width: floor(frame.width / 2), height: floor(frame.height / 2)), style: style)
     }
 
     convenience init?(frame: CGRect, context: any AccountContextProtocol, animation: LottieAnimation, box: CGRect) {
-        self.init(frame: frame, context: context, fileId: 0, file: nil, reaction: CustomReactionEffect.lottieReaction, box: box)
+        self.init(frame: frame, context: context, reaction: CustomReactionEffect.lottieReaction, box: box)
         setAnimation(animation)
     }
 
-    private init?(frame: CGRect, context: any AccountContextProtocol, fileId: Int64, file: TelegramMediaFile?, reaction: Value, box: CGRect?) {
+    private init?(frame: CGRect, context: any AccountContextProtocol, reaction: Value, box: CGRect?) {
         self.context = context
-        self.fileId = fileId
-        self.file = file
         guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
         var state: [String: Value] = ["reaction": reaction]
         if let box {
@@ -157,7 +155,7 @@ public final class CustomReactionEffect {
         }
     }
 
-    private func load(size: CGSize, style: Style) {
+    private func load(fileId: Int64, size: CGSize, style: Style) {
         let context = self.context
         let signal: Signal<LottieAnimation?, NoError> = context.engine.stickers.loadedStickerPack(reference: .emojiGenericAnimations, forceActualized: false) |> map { pack -> StickerPackItem? in
             switch pack {
@@ -189,17 +187,18 @@ public final class CustomReactionEffect {
             guard let self, let statusFile = file.0 else {
                 return
             }
-            self.file = statusFile
             let showsLottie: Bool
             if case .inlinePattern = style {
+                self.patternSticker = EmojiFrames.register(file: statusFile, context: context)
                 showsLottie = true
             } else {
+                self.file = statusFile
                 showsLottie = !isDefaultStatusesPackId(statusFile.emojiReference)
             }
             if showsLottie {
                 self.setAnimation(animation)
             }
-            self.screen.handle("start", [.bool(showsLottie), .double(PlatformClock.now)])
+            self.screen.handle("start", [.bool(showsLottie), .double(PlatformClock.now), .string(self.patternSticker?.key ?? "")])
         }))
     }
 
@@ -212,10 +211,9 @@ public final class CustomReactionEffect {
         case "reaction.lottie":
             return lottie
         case "reaction.strike":
-            strike.prepare(context: context, fileId: fileId, file: file)
+            guard let file else { return nil }
+            strike.prepare(context: context, fileId: file.fileId.id, file: file)
             return strike
-        case "reaction.emoji":
-            return Hosts.current.sizedLayer(Self.inlineStickerContent(context: context, fileId: fileId, file: file))
         default:
             return nil
         }
@@ -258,6 +256,7 @@ public final class CustomReactionEffect {
     private func release() {
         screen.view.onWindowWillChange = nil
         strike.stop()
+        patternSticker = nil
     }
 }
 

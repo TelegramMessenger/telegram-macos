@@ -20,15 +20,31 @@ state height = 0
 state reaction = ["kind": "particles", "mirrored": false, "duration": 0, "copies": []]
 state lottie = false
 state since = 0
+state stickerKey = ""
+state patternReady = false
 state box = ["x": 0, "y": 0, "width": 0, "height": 0]
 state leaving = false
 state zoom = ["scale": 1, "values": [], "duration": 0, "curve": "linear", "since": 0]
 
-on start(showsLottie, at) {
+on start(showsLottie, at, key) {
     lottie = showsLottie
     since = at
+    patternReady = patternReady && stickerKey == key
+    stickerKey = key ?? ""
     if reaction.kind == "pattern" {
-        after(reaction.duration) { emit("finished") }
+        debounce("pattern", reaction.duration) { finishPattern() }
+    }
+}
+
+func finishPattern() {
+    since = 0
+    if !leaving { emit("finished") }
+}
+
+on patternFrame(key, event) {
+    if since > 0 && key == stickerKey && key != "" && !leaving && !patternReady && event == "load" {
+        patternReady = true
+        debounce("pattern", reaction.duration) { finishPattern() }
     }
 }
 
@@ -60,18 +76,20 @@ func springProgress(t) = 1 - (springFast() * pow(euler, -springSlow() * t) - spr
 func burstUnit(w, h) = min(w, h) * 0.72 / burstCanvas
 func burstSide(w, h) = floor(burstEmoji * burstUnit(w, h) * burstBase)
 func boxSide(side, full) = side > 0 ? side : full
+func burstStickerSource(key) = key == "" ? "" : "frames:" + key + ":loop:tint"
 
-component BurstCopy(copy, unit, side, direction, duration, since) {
-    Media("reaction.emoji")
+component BurstCopy(copy, unit, side, direction, duration, key) {
+    Media(burstStickerSource(key)).color(.accent)
         .frame(width: side, height: side)
-        .opacity(0)
+        .opacity(patternReady ? 0 : 1)
         .keyframes(
-            x: map(copy.x, v => v * unit * direction),
-            y: map(copy.y, v => -v * unit),
-            scaleX: map(copy.sx, v => v / burstBase * direction),
-            scaleY: map(copy.sy, v => v / burstBase),
-            opacity: copy.opacity,
-            duration: duration, curve: "linear", since: since)
+            x: patternReady ? map(copy.x, v => v * unit * direction) : [],
+            y: patternReady ? map(copy.y, v => -v * unit) : [],
+            scaleX: patternReady ? map(copy.sx, v => v / burstBase * direction) : [],
+            scaleY: patternReady ? map(copy.sy, v => v / burstBase) : [],
+            opacity: patternReady ? copy.opacity : [],
+            duration: duration, curve: "linear", restart: since)
+        .onChange { if copy.id == reaction.copies[0].id { emit("patternFrame", key, newValue.event) } }
         .id(copy.id)
 }
 
@@ -85,8 +103,8 @@ component ReactionContent(reaction, lottie, since, w, h) {
             }
             if since > 0 {
                 if reaction.kind == "pattern" {
-                    for copy in slice(reaction.copies, 0, 7) {
-                        BurstCopy(copy: copy, unit: burstUnit(w, h), side: burstSide(w, h), direction: reaction.mirrored ? -1 : 1, duration: reaction.duration, since: since)
+                    for copy in slice(reaction.copies, 0, patternReady ? 7 : 1) key copy.id {
+                        BurstCopy(copy: copy, unit: burstUnit(w, h), side: burstSide(w, h), direction: reaction.mirrored ? -1 : 1, duration: reaction.duration, key: stickerKey)
                     }
                 } else {
                     Media("reaction.strike").frame(width: w, height: h).id("strike")
