@@ -209,9 +209,6 @@ impl Table {
                     seen += 1;
                 }
             }
-            // A later span can grow this row after an earlier span was sized.
-            // Revisit only frames before the last growth; the rest already
-            // use the final row height (including its original rounding).
             for group in frames[first..first + grown_after]
                 .chunk_by_mut(|a, b| start_row(a) == start_row(b))
             {
