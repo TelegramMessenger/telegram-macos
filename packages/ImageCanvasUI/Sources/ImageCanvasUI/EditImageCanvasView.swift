@@ -247,9 +247,7 @@ final class EditImageCanvasArea {
 
     var window: LoomHostWindow? { host?.window }
 
-    private var hostRect: CGRect? {
-        host?.pageRect(id: "canvas-area")
-    }
+    private var hostRect: CGRect? { host?.pageRect(id: "canvas-area") }
 
     func hostRect(_ rect: CGRect) -> CGRect {
         rect.offsetBy(dx: hostRect?.minX ?? 0, dy: hostRect?.minY ?? 0)
