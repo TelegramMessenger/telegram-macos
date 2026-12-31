@@ -7919,12 +7919,19 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "title: \"Required\""
     },
+    "ProfilePreviewPattern": {
+      "family": "profile", "version": 1, "protected": false,
+      "summary": "Places the shared profile pattern glyphs around the preview avatar using a single frame source. With a cover, the pattern darkens the cover. Otherwise it uses translucent text ink.",
+      "parameters": ["source", "darken", "glyphs"],
+      "events": {}, "ids": ["preview_profile_pattern"], "roles": [], "sizes": {},
+      "sample": "source: \"\", darken: false, glyphs: []"
+    },
     "ProfilePreviewIdentity": {
       "family": "profile", "version": 1, "protected": false,
-      "summary": "The identity block of the colour-picker profile preview: a 120 point avatar, the peer name in medium 18 point with optional status media beside it, and the status line in 15 point, centred, with caller-supplied text colours.",
-      "parameters": ["avatar", "title", "status", "titleColor", "statusColor", "maxWidth", "statusMedia", "statusWidth"],
+      "summary": "The identity block of the colour-picker profile preview: a 120 point avatar, the peer name in medium 18 point with an optional shared name badge beside it, and the status line in 15 point, centred, with caller-supplied text colours.",
+      "parameters": ["avatar", "title", "status", "titleColor", "statusColor", "maxWidth", "badge"],
       "events": {}, "ids": ["preview_profile_name", "preview_profile_status"], "roles": [], "sizes": {},
-      "sample": "avatar: \"\", title: \"Name\", status: \"recently\", titleColor: \"text\", statusColor: \"listGray\", maxWidth: 300, statusMedia: \"\", statusWidth: 0"
+      "sample": "avatar: \"\", title: \"Name\", status: \"recently\", titleColor: \"text\", statusColor: \"listGray\", maxWidth: 300, badge: [\"width\": 0]"
     },
     "VoiceStatusDisc": {
       "family": "media", "version": 1, "protected": false,

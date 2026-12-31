@@ -1197,6 +1197,10 @@ component TabStripItem(tab, index, selected, height, left, right, top, bottom, s
                 } else {
                     Text(title).font(size: size, weight: weight).color(selected ? active : inactive).lineLimit(1).offset(y: top - bottom)
                 }
+                if tab.frameSource != nil {
+                    Media(tab.frameSource).frame(width: 18, height: 18).offset(y: top - bottom).margin(leading: 1)
+                        .accessibility(role: "none").id("tab." + id + "." + index + ".icon")
+                }
             }.padding(leading: left, trailing: right).frame(height: height)
             if selected { HStack(spacing: 0) { Rect().background(selector).cornerRadius(2, curve: "drawn").hardEdges().fillWidth().frame(height: 6).matchedGeometry("tabsel." + id).animation(duration: 0.2, curve: "easeOut") }.padding(leading: left, trailing: right, top: height - 3) }
         }
