@@ -1,7 +1,6 @@
 import Foundation
 import LoomApp
 import LoomTelegramAPI
-import LoomUI
 import PlatformServices
 #if !canImport(CoreGraphics)
 import Colors
