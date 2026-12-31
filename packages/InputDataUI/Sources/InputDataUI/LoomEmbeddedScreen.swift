@@ -6,7 +6,7 @@ import TelegramTheme
 import PlatformServices; import Colors
 
 public final class LoomEmbeddedScreen {
-    let application: LoomApplicationPage
+    public let application: LoomApplicationPage
     public var platformView: any LoomPageView { application.platformView }
     let legacyView: LoomView!
     public var view: LoomView { legacyView }

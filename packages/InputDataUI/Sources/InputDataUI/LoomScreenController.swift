@@ -577,7 +577,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     private let titleKey: String
     private let hostTextRegistry: LoomHostText?
     var pending: [String: Value]
-    private(set) var application: LoomApplicationPage?
+    public private(set) var application: LoomApplicationPage?
     public private(set) var loomView: LoomView?
     public var platformView: (any LoomPageView)? { application?.platformView }
     public var appPage: Page? { application?.page }
@@ -965,7 +965,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         hosted.startSources()
         pending = [:]
         mount.autoresizingMask = [.width, .height]
-        if hasClearBackground { self.backgroundColor = loomView == nil ? backdorColor : .clear }
+        if hasClearBackground { self.backgroundColor = .clear }
         mount.applyScreenDefaults(from: document, defaultFocus: !isPopoverScreen)
         syncScrollElasticity()
         mount.scrollElasticity = scrollElasticity
@@ -1400,7 +1400,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         if appliedTheme === theme, !refreshesContext, application != nil { return }
         (appliedTheme, appliedLanguage, appliedTimeZone) = (theme, language, timeZone)
         super.applyAppearance(theme)
-        if hasClearBackground { self.backgroundColor = loomView == nil ? backdorColor : .clear }
+        if hasClearBackground { self.backgroundColor = .clear }
         application?.update(context: refreshesContext ? viewContext(environment.refresh()) : styled(environment.refreshTheme()), themeOnly: !refreshesContext)
         barTitle = defaultBarTitle
         doneStateTitle = nil

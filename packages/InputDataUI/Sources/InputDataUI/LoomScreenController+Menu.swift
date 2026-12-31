@@ -350,7 +350,7 @@ public extension LoomPageView {
             return (event, pending.options.anchor.flatMap { $0.hostWindow === window ? $0 : nil } ?? self)
         }
         let view = self as? LoomView
-        if let event = (view?.menuEvent as LoomInputEvent? ?? view?.pressTapEvent)?.platformEvent { return (event, self) }
+        if let event = (menuEvent as LoomInputEvent? ?? view?.pressTapEvent)?.platformEvent { return (event, self) }
         let activation = (view?.activationEvent as LoomInputEvent?)?.platformEvent.flatMap { $0.hostWindow === window ? ($0, self) : nil }
         if let activation, LoomSkinHost.token("menuAtPointer", screen: "ui.menu") == 1 { return activation }
         if let current = Platform.current.input.currentEvent, current.hostWindow === window, current.kind == .mouseDown || current.kind == .rightMouseDown || (view == nil && current.kind == .mouseUp) { return (current, self) }
