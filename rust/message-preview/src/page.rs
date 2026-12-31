@@ -163,13 +163,18 @@ enum Work<'a, N: Node> {
     Visit(&'a N),
     Join(&'a [N]),
     EndSpoiler,
-    Next(&'a [N], usize, bool),
+    Next(&'a [N], usize),
+    Alternative(&'a [N], Position, usize),
     Items(&'a [N::Item], bool, bool, usize),
     Rollback(Position, usize),
 }
 
 fn space(c: char) -> bool {
     matches!(c as u32, 9..=13 | 32 | 0x85 | 0xa0 | 0x1680 | 0x2000..=0x200b | 0x2028 | 0x2029 | 0x202f | 0x205f | 0x3000)
+}
+
+fn blank(c: char) -> bool {
+    space(c) || matches!(c, '\u{200c}' | '\u{200d}' | '\u{2060}' | '\u{feff}')
 }
 
 #[derive(Clone, Copy)]
@@ -230,6 +235,7 @@ fn run_preview<N: Node>(blocks: &[N], conceal: bool, record: bool) -> Preview {
         }
         let start = out.position();
         let first = emoji.len();
+        let mut accepted_end = 0;
         stack.push(Visit(block));
         while let Some(work) = stack.pop() {
             let at = out.position();
@@ -265,8 +271,8 @@ fn run_preview<N: Node>(blocks: &[N], conceal: bool, record: bool) -> Preview {
                         }
                         stack.push(Visit(head));
                     }
-                    View::Blocks(parts) => stack.push(Next(parts, at.units, false)),
-                    View::First(parts) => stack.push(Next(parts, at.units, true)),
+                    View::Blocks(parts) => stack.push(Next(parts, at.units)),
+                    View::First(parts) => stack.push(Alternative(parts, at, emoji.len())),
                     View::List { ordered, items } => {
                         let has_explicit = ordered && items.iter().any(|i| explicit(i.number()).is_some());
                         stack.push(Items(items, ordered, has_explicit, 0));
@@ -288,12 +294,23 @@ fn run_preview<N: Node>(blocks: &[N], conceal: bool, record: bool) -> Preview {
                     }
                     stack.push(Visit(head));
                 }
-                Next(parts, from, fallback) => {
-                    let Some((head, tail)) = parts.split_first() else { continue };
-                    if fallback && at.units > from {
-                        continue;
+                Alternative(parts, from, first_emoji) => {
+                    if at.bytes > from.bytes {
+                        if accepted_end > from.bytes || !out.text[from.bytes..].chars().all(blank) {
+                            accepted_end = at.bytes;
+                            continue;
+                        }
+                        out.truncate(from);
+                        emoji.truncate(first_emoji);
                     }
-                    stack.push(Next(tail, from, fallback));
+                    if let Some((head, tail)) = parts.split_first() {
+                        stack.push(Alternative(tail, from, first_emoji));
+                        stack.push(Visit(head));
+                    }
+                }
+                Next(parts, from) => {
+                    let Some((head, tail)) = parts.split_first() else { continue };
+                    stack.push(Next(tail, from));
                     if at.units > from {
                         out.append(" ");
                         stack.push(Rollback(at, out.units));
