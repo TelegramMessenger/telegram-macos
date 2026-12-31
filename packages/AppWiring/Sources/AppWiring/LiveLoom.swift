@@ -29,7 +29,7 @@ public enum LiveLoom {
                 NSLog("Loom checkout %@: %@", LoomTelegramLibraries.repositoryPath, String(describing: error))
                 return nil
             }
-        }, readStrings: { strings(texts) }, checkoutCompiler: LoomTelegramLibraries.compileCheckout)
+        }, readStrings: { strings(texts) })
         LoomLiveRegistry.shared = registry
         LoomScreenSource.liveDocuments = (registry.revisions, registry.register)
         LoomScreenResolver.developmentPrelude = { registry.prelude }

@@ -333,7 +333,6 @@ TELEGRAM_RUST_ANSWER(telegram_draft_shortcuts);
 TELEGRAM_RUST_ANSWER(telegram_draft_expand);
 TELEGRAM_RUST_ANSWER(telegram_draft_fence);
 TELEGRAM_RUST_ANSWER(telegram_build_screens);
-TELEGRAM_RUST_ANSWER(telegram_compile_checkout);
 TELEGRAM_RUST_ANSWER(telegram_source_diff_unified);
 TELEGRAM_RUST_ANSWER(telegram_source_diff_edits);
 TELEGRAM_RUST_FILL(telegram_plugin_update_source);

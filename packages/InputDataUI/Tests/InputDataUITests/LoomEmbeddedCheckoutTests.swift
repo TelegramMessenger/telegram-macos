@@ -15,8 +15,6 @@ final class LoomEmbeddedCheckoutTests: XCTestCase {
     """
     private var root: URL!
     private var folder: URL!
-    private var savedCompile: ((String, String?, LoomLibraries?, LoomTrust) throws -> (document: Document, sourceMap: [Int32: Range<Int>]))!
-    private var savedCompileWithModules: ((String, String?, LoomLibraries?, LoomTrust, LoomModuleResolver?, String?) throws -> (document: Document, sourceMap: [Int32: Range<Int>]))?
     private var savedLiveDocuments: (revisions: LoomLiveRevisions, register: (String, URL) -> Void)?
 
     override func setUp() {
@@ -25,21 +23,11 @@ final class LoomEmbeddedCheckoutTests: XCTestCase {
         root = caches.appendingPathComponent("loom-embedded-checkout-\(UUID().uuidString)")
         folder = root.appendingPathComponent("packages/Demo/Sources/Demo/Loom")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        savedCompile = LoomCompilation.compile
-        savedCompileWithModules = LoomCompilation.compileWithModules
         savedLiveDocuments = LoomScreenSource.liveDocuments
-        LoomCompilation.compile = { _, _, _, _ in
-            throw LoomCompilation.Failure(message: "the Loom compiler service stopped", transient: true)
-        }
-        LoomCompilation.compileWithModules = { _, _, _, _, _, _ in
-            throw LoomCompilation.Failure(message: "the Loom compiler service stopped", transient: true)
-        }
     }
 
     override func tearDown() {
         LoomScreenSource.liveDocuments = savedLiveDocuments
-        LoomCompilation.compile = savedCompile
-        LoomCompilation.compileWithModules = savedCompileWithModules
         try? FileManager.default.removeItem(at: root)
     }
 
@@ -59,7 +47,7 @@ final class LoomEmbeddedCheckoutTests: XCTestCase {
         return screen.view.element(id: "label")?.style.text
     }
 
-    func testEditOfAnImportedPartReachesABundledEmbeddedScreenWhenTheCompileServiceCannotRun() throws {
+    func testEditOfAnImportedPartReachesABundledEmbeddedScreen() throws {
         try writePart("bundled")
         try Data(stackSource.utf8).write(to: folder.appendingPathComponent("\(id).loom"))
         let bundled = try compiled()

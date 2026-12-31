@@ -395,7 +395,6 @@ A feature that needs a new library function can be built end to end in the runni
 
 Limits:
 - Debug only. `LoomLiveRegistry` watches the declarations file and the mock files. `LoomLiveStubs` serves the calls nothing implements (`LoomLibraries.stubs`), and `LoomRuntime` fills them in only for screens at `app` trust. Plugins, widgets and user documents never get stubs. Release reads the bundled declarations and compiles no stub path.
-- While the checkout declarations differ from the bundled ones, changed screens compile in-process instead of in `LoomCompileService`, because the service holds the bundled declarations.
 - A stub finds its mock through the calling screen. Pure functions, and calls from embedded screens, use the mock of any open screen that has an entry for the function.
 - The ⌘⌥L editor's overrides still compile against the bundled declarations, and a new screen still needs one build to be bundled.
 
