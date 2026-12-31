@@ -61,7 +61,7 @@ final class EditImageCutoutScreenTests: XCTestCase {
         return DocumentReply.picture(metadata, surface: surface)
     }
 
-    private func open(_ completion: @escaping (URL, CGSize) -> Void = { _, _ in }) throws -> LoomView {
+    private func open(_ completion: @escaping (URL, CGSize) -> Void = { _, _ in }) throws -> LoomScreenController {
         let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
         let cutout = ImageCutout(try canvasBitmap(80, 40), window: window, completion: completion)
         let source = try XCTUnwrap(LoomScreenRegistry.entry("imagecanvas.cutout")?.source)
@@ -76,16 +76,15 @@ final class EditImageCutoutScreenTests: XCTestCase {
         let modal = LoomDocumentModal(controller: controller, for: window, animated: false, isOverlay: false, animationType: .bottomToCenter)
         modal.show()
         self.modal = modal
-        let view = try XCTUnwrap(controller.screen.loomView)
-        view.updateNow()
-        return view
+        try XCTUnwrap(controller.screen.platformView).updateNow()
+        return controller.screen
     }
 
-    private func press(_ view: LoomView, x: CGFloat = 0.5, y: CGFloat = 0.5, _ kind: PlatformEventKind = .mouseUp) throws {
-        let photo = view.rect(of: try XCTUnwrap(view.element(id: "photo")))
+    private func press(_ screen: LoomScreenController, x: CGFloat = 0.5, y: CGFloat = 0.5, _ kind: PlatformEventKind = .mouseUp) throws {
+        let view = try XCTUnwrap(screen.platformView), photo = try XCTUnwrap(view.pageRect(id: "photo"))
         let point = view.convert(CGPoint(x: photo.minX + photo.width * x, y: photo.minY + photo.height * y), to: nil)
         mouse.currentEvent = DesktopInputEvent(typeMask: kind.mask, kind: kind, hostWindow: window, location: point)
-        _ = view.runtime.handle("photo", [])
+        screen.handle("photo")
     }
 
     private func wait(_ what: String, line: UInt = #line, until done: () -> Bool) {
@@ -97,17 +96,18 @@ final class EditImageCutoutScreenTests: XCTestCase {
     func testAPressCutsTheObjectUnderItAndDoneMakesAStickerOfIt() throws {
         _ = found.swap(CGRect(x: 0.25, y: 0.5, width: 0.5, height: 0.25))
         var sticker: (url: URL, size: CGSize)?
-        let view = try open { sticker = ($0, $1) }
-        try press(view, x: 0.25, y: 0.75)
-        XCTAssertEqual(view.runtime.value(of: "processing"), .bool(true))
-        wait("cut") { view.runtime.value(of: "subject") != .null }
+        let screen = try open { sticker = ($0, $1) }
+        try press(screen, x: 0.25, y: 0.75)
+        XCTAssertEqual(screen.slotValue("processing"), .bool(true))
+        wait("cut") { screen.slotValue("subject") != .null }
         let point = try XCTUnwrap(points.with { $0 }.first ?? nil)
         XCTAssertEqual(point.x, 0.25, accuracy: 0.02)
         XCTAssertEqual(point.y, 0.25, accuracy: 0.02)
+        let view = try XCTUnwrap(screen.platformView)
         view.updateNow()
-        XCTAssertNil(view.element(id: "photo"))
-        XCTAssertNotNil(view.element(id: "subject"))
-        _ = view.runtime.handle("done", [])
+        XCTAssertNil(view.pageRect(id: "photo"))
+        XCTAssertNotNil(view.pageRect(id: "subject"))
+        screen.handle("done")
         wait("saved") { sticker != nil }
         let file = try XCTUnwrap(sticker)
         defer { try? FileManager.default.removeItem(at: file.url) }
@@ -116,23 +116,23 @@ final class EditImageCutoutScreenTests: XCTestCase {
     }
 
     func testAPhotoWithoutAnObjectSaysSoAndCanBePressedAgain() throws {
-        let view = try open()
+        let screen = try open()
         for count in 1 ... 2 {
-            try press(view)
+            try press(screen)
             wait("answered") { self.toasts.count == count }
-            XCTAssertEqual(view.runtime.value(of: "processing"), .bool(false))
-            XCTAssertEqual(view.runtime.value(of: "subject"), .null)
+            XCTAssertEqual(screen.slotValue("processing"), .bool(false))
+            XCTAssertEqual(screen.slotValue("subject"), .null)
         }
         XCTAssertEqual(points.with { $0.count }, 2)
     }
 
     func testOnlyAReleasedPressInsideThePhotoAsksTheHelper() throws {
-        let view = try open()
-        try press(view, .mouseDown)
-        try press(view, x: 1.2)
+        let screen = try open()
+        try press(screen, .mouseDown)
+        try press(screen, x: 1.2)
         mouse.currentEvent = nil
-        _ = view.runtime.handle("photo", [])
-        XCTAssertEqual(view.runtime.value(of: "processing"), .bool(false))
+        screen.handle("photo")
+        XCTAssertEqual(screen.slotValue("processing"), .bool(false))
         XCTAssertEqual(points.with { $0.count }, 0)
         XCTAssertEqual(toasts, [])
     }

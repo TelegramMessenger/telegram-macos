@@ -88,7 +88,7 @@ final class PeerPermissionsPage: LoomBoundLibrary, LoomPageBackend {
         guard let context, context.account === backend.engine.account else { return false }
         let peers = backend.engine.peers
         let operation: (EnginePeer.Id) -> Signal<Void, ConvertGroupToSupergroupError>
-        func confirm(_ key: String, _ request: @escaping (EnginePeer.Id) -> Signal<Never, NoError>, _ holds: @escaping (TelegramChannel?, EngineCachedPeerData?) -> Bool) {
+        func confirm(_ key: String, _ request: @escaping (EnginePeer.Id) -> Signal<Never, UpdateChatSettingError>, _ holds: @escaping (TelegramChannel?, EngineCachedPeerData?) -> Bool) {
             guard let id = backend.peerId(key), id == peerId || id == upgradedPeerId else { return call.fail("failed") }
             let signal = backend.engine.confirmed(request(id), in: id) { holds($0 as? TelegramChannel, $1) } |> castError(Void.self) |> mapToSignal { matches -> Signal<Void, Void> in matches ? .complete() : .fail(Void()) }
             backend.whenVisible(id, otherwise: { call.fail("failed") }) { backend.complete(call, signal) }
@@ -112,7 +112,7 @@ final class PeerPermissionsPage: LoomBoundLibrary, LoomPageBackend {
             backend.whenVisible(id, otherwise: { call.fail("failed") }) { backend.complete(call, signal) }
             return true
         case let .setSlowMode(key, timeout) where backend.peerId(key) == peerId:
-            operation = { peers.updateChannelSlowModeInteractively(peerId: $0, timeout: Int32(clamping: timeout)) |> mapError { _ in .generic } }
+            operation = { peers.updateChannelSlowModeInteractively(peerId: $0, timeout: Int32(clamping: timeout)) |> map { _ in } |> mapError { _ in .generic } }
         case let .setMemberRights(key, user, flags, until) where backend.peerId(key) == peerId:
             guard let member = backend.peerId(user) else { call.fail("failed"); return true }
             let rights = TelegramChatBannedRights(flags: .init(rawValue: Int32(clamping: flags)), untilDate: Int32(clamping: until))

@@ -287,7 +287,7 @@ public final class StoryPostMedia: LoomAppDataHost, LoomScreenLibrary {
                 if let refusal = storyRefusal(availability, count: 1) { return refusal }
                 storyAgentCaption(context: context, target: target, textState: caption) { text in
                     _ = reportRefusal(of: engine.messages.uploadStory(target: target, media: media, mediaAreas: [], text: text, entities: caption.messageTextEntities(), pin: audiences.archive, privacy: audience,
-                                                                      isForwardingDisabled: audiences.isForwardingDisabled, period: 24 * 60 * 60, randomId: Int64.random(in: .min ... .max), forwardInfo: forward, folders: [], music: music), to: poster, context: context).startStandalone()
+                                                                      isForwardingDisabled: audiences.isForwardingDisabled, period: 24 * 60 * 60, randomId: Int64.random(in: .min ... .max), forwardInfo: forward, folders: [], music: music, price: nil), to: poster, context: context).startStandalone()
                 }
                 return ["ok"]
             }
@@ -302,7 +302,7 @@ public final class StoryPostMedia: LoomAppDataHost, LoomScreenLibrary {
                     let uploads = media.enumerated().map { index, item in
                         reportRefusal(of: engine.messages.uploadStory(target: target, media: item.0, mediaAreas: item.1, text: item.2, entities: item.3, pin: audiences.archive, privacy: audience,
                                                                       isForwardingDisabled: audiences.isForwardingDisabled, period: period * 3600, randomId: Int64.random(in: .min ... .max), forwardInfo: nil, folders: folders, music: nil,
-                                                                      uploadInfo: count > 1 ? StoryUploadInfo(groupingId: groupId, index: Int32(index), total: Int32(count)) : nil), to: poster, context: context)
+                                                                      uploadInfo: count > 1 ? StoryUploadInfo(groupingId: groupId, index: Int32(index), total: Int32(count)) : nil, price: nil), to: poster, context: context)
                     }
                     return Signal { subscriber in
                         _ = (combineLatest(uploads) |> take(1) |> deliverOnMainQueue).startStandalone(next: { _ in subscriber.putNext(["ok"]) }, completed: { subscriber.putCompletion() })
