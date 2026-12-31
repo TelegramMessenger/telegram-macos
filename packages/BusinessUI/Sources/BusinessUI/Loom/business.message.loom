@@ -228,8 +228,7 @@ let initialRecipients = 10
 
 component Recipient(peer) {
     let status = peer.isContact == nil ? (peer.status ?? "") : peer.isContact ? contactLabel : nonContactLabel
-    let mark = nameMark.row(peer, peer.id)
-    PeerRow(id: peer.id, avatar: peer.avatar, title: peer.title, status: status, mark: mark.status, markWidth: mark.statusWidth, leftMark: mark.leftMark, trust: mark.trust, height: businessRecipientHeight, photo: 30)
+    PeerRow(id: peer.id, avatar: peer.avatar, title: peer.title, status: status, nameMarks: nameMark.rowBadges(peer, false, env.reduceMotion || peer.liteEmoji == true, false), height: businessRecipientHeight, photo: 30)
 }
 
 component ShortcutPreview(reply) {

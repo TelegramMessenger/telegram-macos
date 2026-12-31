@@ -25,6 +25,7 @@
     }
   },
   "scenarios": {
+    "recipientBadges": {"libraries": {"business.recipients": {"value": [{"id": "42", "title": "A long customer name", "avatar": "peer:42", "verificationIconId": "70", "emojiStatusId": "81"}]}}},
     "saveTimeout": {
       "libraries": {
         "business.setMessage": {

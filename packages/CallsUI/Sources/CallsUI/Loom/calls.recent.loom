@@ -173,12 +173,10 @@ on callFailed(code) {
 
 component CallRow(c, separator, groupLabel, missedLabel, outgoingLabel, incomingLabel, deleteLabel) {
     let display = callDisplay(c)
-    let mark = nameMark.row(c, c.peerId)
     CallListRow(id: c.id, call: c, avatar: c.avatar, title: display.title, failed: display.failed, outgoing: c.outgoing, statusIcon: callIcon(c),
                 status: callStatus(c, display.failed, display.durationSeconds, groupLabel, missedLabel, outgoingLabel, incomingLabel),
                 date: dates.messageListDateIn(c.timestamp, now, nil, nil), when: callWhen(c.timestamp, now, nil, nil), pending: pending == c.id, divider: separator,
-                leftMark: mark.leftMark, leftMarkWidth: 16, mark: mark.status, markWidth: mark.statusWidth,
-                trust: mark.trust, deleteLabel: deleteLabel)
+                nameMarks: nameMark.rowBadges(c, false, env.reduceMotion || c.liteEmoji == true, false), deleteLabel: deleteLabel)
 }
 
 component StartCall(empty) {

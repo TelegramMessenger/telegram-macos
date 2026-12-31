@@ -79,3 +79,12 @@ func row(peer, id) {
         "status": p.shown ? status : "", "statusWidth": p.smallWidth,
         "leftMark": presentation(mask(peer, true)).shown ? status + ":left" : "", "trust": spoken(p.trust)]
 }
+
+func rowBadges(peer, selected, still, stock) {
+    let left = nameBadge(peer, true, false, true, selected, still)
+    let right = nameBadge(peer, false, false, true, selected, still)
+    let icon = badge(peer)
+    let stockIcon = stock && icon != "" && right.file == nil
+    return peer == nil ? nil : ["left": left, "right": stockIcon ? [...right, "icon": icon + (selected ? "Active" : ""), "stockIcon": icon, "premium": false, "gift": nil] : right,
+            "trust": trust(peer)]
+}

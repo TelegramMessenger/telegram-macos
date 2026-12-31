@@ -1402,7 +1402,7 @@ component VerticalParticipantRow(p) {
 
 component HorizontalParticipantRow(p) {
     let r = memberRow(p)
-    let mark = nameMark.row(p, p.peerId)
+    let mark = nameMark.rowBadges(p.nameMarks ?? p, false, env.reduceMotion || p.nameMarks.liteEmoji == true, true).right
     ZStack(alignment: .bottomLeading) {
         PressRow(kind: "onDark") { HStack(spacing: 0, alignment: .center) {
             ZStack(alignment: .topLeading) {
@@ -1415,10 +1415,10 @@ component HorizontalParticipantRow(p) {
             VStack(spacing: 2, alignment: .leading) {
                 HStack(spacing: 3, alignment: .center) {
                     Label(p.title, role: "textMedium", tone: r.active ? "onColor" : "secondary").lineLimit(1)
-                    if mark.mark != "" {
-                        Media(mark.mark).frame(width: mark.markWidth, height: 16).accessibility(role: "none")
-                    } else if mark.badge != "" {
-                        Icon(mark.badge == "icon.peerPremium" ? "theme:Icon_Peer_Premium:accent" : mark.badge)
+                    if mark.stockIcon == "icon.peerPremium" {
+                        Icon("theme:Icon_Peer_Premium:accent")
+                    } else if mark.width > 0 {
+                        PeerNameBadge(badge: mark, id: "participant." + p.peerId).accessibility(role: "none")
                     }
                 }
                 HStack(spacing: 3, alignment: .center) {

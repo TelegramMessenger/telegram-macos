@@ -5,22 +5,16 @@ component MiniAppHeader(view) {
         VStack(spacing: 2, alignment: .center) {
             VStack(spacing: 0, alignment: .center) {
                 HStack(spacing: 0) {
-                    if view.hasVerification {
-                        Media(view.verificationMedia ?? "")
-                            .frame(width: view.verificationWidth, height: view.verificationHeight)
-                            .margin(trailing: 4)
-                            .id("header-verification")
+                    if view.nameMarks?.left.width > 0 {
+                        PeerNameBadge(badge: view.nameMarks.left, id: "header-verification").margin(trailing: 4).id("header-verification")
                     }
                     Text(view.title)
                         .font(size: 14, weight: "medium")
                         .color(view.headerTextColor)
                         .lineLimit(1)
                         .id("header-title")
-                    if view.hasStatus {
-                        Media(view.statusMedia ?? "")
-                            .frame(width: view.statusWidth, height: view.statusHeight)
-                            .margin(leading: 2)
-                            .id("header-status")
+                    if view.nameMarks?.right.width > 0 {
+                        PeerNameBadge(badge: view.nameMarks.right, id: "header-status").margin(leading: 2).id("header-status")
                     }
                 }.pixelCenter()
             }.justify(.end).frame(height: 24).fillWidth()
@@ -132,14 +126,10 @@ component BrowserTabTitle(peer, title, badge, maxWidth, status = nil) {
     HStack(spacing: 0, alignment: .center) {
         if status.before.width > 0 {
             PeerNameBadgeSwap(badge: status.before, images: status.beforeImages, id: status.beforeId).margin(trailing: 4).id(status.beforeId)
-        } else if status == nil && peer.verificationWidth != nil {
-            Media("peerStatus:" + peer.id + ":left").frame(width: 16, height: 16).margin(trailing: 4)
         }
         Text(title).font(size: 13).color(light: "#000000", dark: "#ffffff").lineLimit(1).frame(maxWidth: maxWidth)
         if status.after.width > 0 {
             PeerNameBadgeSwap(badge: status.after, images: status.afterImages, id: status.afterId).margin(leading: 3).id(status.afterId)
-        } else if status == nil && peer.emojiStatus && !peer.scam && !peer.fake {
-            Media("peerStatus:" + peer.id).frame(width: peer.statusWidth ?? 16, height: 16).margin(leading: 3)
         } else if status == nil && badge != "" {
             Image(badge).margin(leading: 3)
         }

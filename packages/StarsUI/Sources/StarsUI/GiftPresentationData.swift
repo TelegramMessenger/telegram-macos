@@ -69,7 +69,7 @@ extension GiftPresentation {
         table["isTonOwner"] = .bool(state.isTonOwner)
         if let owner = state.owner {
             let text = owner._asPeer().displayTitle
-            table["owner"] = .record(LoomPeerRecord.marks(owner._asPeer()).merging(["id": .string(String(owner.id.toInt64())),
+            table["owner"] = .record(LoomPeerRecord.marks(owner._asPeer(), includeLiteMode: true).merging(["id": .string(String(owner.id.toInt64())),
                 "title": .string(String(decoding: text.utf16.prefix(400_000), as: UTF16.self)), "leftAvatar": .string(owner.id.avatarName)]))
         } else if let name = state.ownerName {
             table["ownerName"] = .string(name)

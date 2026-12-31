@@ -117,7 +117,7 @@ func isPicked(row) = count(pickedIds) == 0 ? false
         : pickedIds[row.peerId] == true
 func recipientAvatar(row) = row.isSelf ? "peerLook:saved" : row.avatar ?? ""
 func recipientTitle(peer, title) = peer.isSelf ? l10n("Peer.SavedMessages") : title
-func rowMarks(row) = row.isSelf ? [:] : nameMark.row(row, row.peerId)
+func rowMarks(row) = nameMark.rowBadges(row.isSelf ? nil : (row.nameMarks ?? row), false, env.reduceMotion || row.nameMarks.liteEmoji == true, true)
 func filtersByTitle() = query != "" && inDestination() && (last(destinations).kind == "forum" || last(destinations).kind == "community")
 func sectionHeader(section, index) = ["id": "sep:" + str(index), "kind": "separator", "section": section, "title": "", "peerId": "", "avatar": "", "isSelf": false, "isCommunity": false, "selectable": false, "separator": false]
 let popularLimit = 5
@@ -626,7 +626,7 @@ component ShareListRow(row, metrics = nil) {
     } else {
         VStack(spacing: 0) {
             let mark = rowMarks(row)
-            PeerRow(id: row.id, avatar: recipientAvatar(row), title: recipientTitle(row, row.title), status: rowStatus(row), statusColor: rowStatusColor(row), badge: mark.badge ?? "", mark: mark.mark ?? "", markWidth: mark.markWidth ?? 16, leftMark: mark.leftMark ?? "", trust: mark.trust ?? "", height: metrics.row ?? recipientHeight - 1, photo: metrics.photo ?? 36, inset: metrics.inset ?? 10, select: row.selectable && multipleSelection ? "right" : "", picked: isPicked(row), photoBadge: row.premiumRequired ? "icon.premiumRequiredForward" : row.photoBadge, paidStars: row.isSelf || messagesCount == 0 ? 0 : row.paidStars, monoforum: row.isMonoforum, pending: opening(row))
+            PeerRow(id: row.id, avatar: recipientAvatar(row), title: recipientTitle(row, row.title), status: rowStatus(row), statusColor: rowStatusColor(row), nameMarks: mark, height: metrics.row ?? recipientHeight - 1, photo: metrics.photo ?? 36, inset: metrics.inset ?? 10, select: row.selectable && multipleSelection ? "right" : "", picked: isPicked(row), photoBadge: row.premiumRequired ? "icon.premiumRequiredForward" : row.photoBadge, paidStars: row.isSelf || messagesCount == 0 ? 0 : row.paidStars, monoforum: row.isMonoforum, pending: opening(row))
             if metrics == nil { if row.separator { Separator().padding(leading: 56) } else { Spacer().frame(height: 1) } }
         }.fillWidth()
     }

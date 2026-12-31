@@ -1,13 +1,17 @@
 import LoomApp
 import TelegramCore
+import TelegramUtils
 
 public enum LoomPeerRecord {
-    public static func marks(_ peer: EngineRawPeer) -> LoomRecord {
+    public static func marks(_ peer: EngineRawPeer, includeLiteMode: Bool = false) -> LoomRecord {
         let status = peer.emojiStatus
         var facts: LoomRecord = ["isVerified": .bool(peer.isVerified), "isScam": .bool(peer.isScam), "isFake": .bool(peer.isFake), "isPremium": .bool(peer.isPremium),
                                  "hasEmojiStatus": .bool(status != nil), "hasVerificationIcon": .bool(peer.verificationIconFileId != nil),
                                  "emojiStatusId": status.map { .string(String($0.fileId)) } ?? .null,
                                  "verificationIconId": peer.verificationIconFileId.map { .string(String($0)) } ?? .null]
+        if includeLiteMode && (status != nil || peer.verificationIconFileId != nil) {
+            facts["liteEmoji"] = .bool(isLite(.emoji))
+        }
         if case let .starGift(_, _, _, _, _, innerColor, _, _, _)? = status?.content {
             facts["emojiStatusGiftColor"] = .int(Int(innerColor))
         }

@@ -198,11 +198,11 @@ test "peer rows render saved messages, bot status, member counts and action butt
 }
 
 test "peer marks, trust and presence come from raw peer flags" {
-    expect(peerMarks(["verified": true, "scam": true, "peerId": "7"]).badge == "icon.peerVerified")
-    expect(peerMarks(["verificationIcon": true, "emojiStatus": true, "peerId": "7"]).mark == "peerStatus:7")
-    expect(peerMarks(["verificationIcon": true, "peerId": "7"]).leftMark == "peerStatus:7:left")
-    expect(peerMarks(["lookSaved": true, "account": true, "verified": true, "scam": true]) == [:])
-    expect(peerMarks(["lookSaved": true, "account": false, "premium": true]).badge == "icon.peerPremium")
+    expect(peerMarks(["verified": true, "scam": true, "peerId": "7"], false).right.stockIcon == "icon.peerVerified")
+    expect(peerMarks(["verificationIconId": "70", "emojiStatusId": "81", "peerId": "7"], false).right.file == "81")
+    expect(peerMarks(["verificationIconId": "70", "peerId": "7"], false).left.file == "70")
+    expect(peerMarks(["lookSaved": true, "account": true, "verified": true, "scam": true], false) == nil)
+    expect(peerMarks(["lookSaved": true, "account": false, "premium": true], false).right.stockIcon == "icon.peerPremium")
     expect(peerPresenceShown(["presence": "online"]))
     expect(!peerPresenceShown(["presence": "online", "group": true]))
     expect(!peerPresenceShown(["presence": "online", "account": true, "savedStatus": "Forward here"]))

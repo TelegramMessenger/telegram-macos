@@ -149,14 +149,14 @@ test "searching for a new target requires confirmation before reassignment" {
 }
 
 test "a person who can receive GRAM has the mark and the spoken word of the account" {
-    expect(recipientMark(["id": "5", "title": "Erin", "scam": true]).badge == "icon.peerScam")
-    expect(recipientMark(["id": "5", "title": "Erin", "scam": true]).trust == "Scam")
-    expect(recipientMark(["id": "6", "title": "Fred", "fake": true, "emojiStatus": true]).badge == "icon.peerFake")
-    expect(recipientMark(["id": "6", "title": "Fred", "fake": true, "emojiStatus": true]).mark == "")
-    expect(recipientMark(["id": "7", "title": "Gwen", "verified": true, "emojiStatus": true]).mark == "peerStatus:7")
-    expect(recipientMark(["id": "7", "title": "Gwen", "verified": true, "emojiStatus": true]).markWidth == 34)
-    expect(recipientMark(["id": "8", "title": "Hugo", "verificationIcon": true]).leftMark == "peerStatus:8:left")
-    expect(recipientMark(["id": "9", "title": "Ivan"]).badge == "" && recipientMark(["id": "9", "title": "Ivan"]).trust == "")
+    expect(recipientMark(["id": "5", "title": "Erin", "scam": true], false).right.icon == "icon.peerScam")
+    expect(recipientMark(["id": "5", "title": "Erin", "scam": true], false).trust == "Scam")
+    expect(recipientMark(["id": "6", "title": "Fred", "fake": true, "emojiStatus": true], false).right.icon == "icon.peerFake")
+    expect(recipientMark(["id": "6", "title": "Fred", "fake": true, "emojiStatusId": "66"], false).right.source == "")
+    expect(recipientMark(["id": "7", "title": "Gwen", "verified": true, "emojiStatusId": "77"], false).right.file == "77")
+    expect(recipientMark(["id": "7", "title": "Gwen", "verified": true, "emojiStatusId": "77"], false).right.width == 34)
+    expect(recipientMark(["id": "8", "title": "Hugo", "verificationIconId": "88"], false).left.file == "88")
+    expect(recipientMark(["id": "9", "title": "Ivan"], false).right.icon == "" && recipientMark(["id": "9", "title": "Ivan"], false).trust == "")
 }
 
 test "a pasted link searches for the person in it, a domain stays a domain" {

@@ -998,8 +998,8 @@ component GiftNftGiftTableRow(row, label, leftWidth, last = true, working, integ
                 } else {
                     Label(text: row.value ?? "", role: row.valueRole ?? "primary").lineLimit(row.maxLines ?? 0).padding(v: 10)
                 }
-                if (row.rightStatus ?? "") != "" {
-                    Media(row.rightStatus).frame(width: row.rightStatusWidth, height: 20)
+                if row.rightStatus?.width > 0 {
+                    PeerNameBadge(badge: row.rightStatus, id: "gift.owner.status").frame(width: row.rightStatus.width, height: 20)
                 }
                 if row.badge != nil {
                     Spacer().frame(width: 5)
@@ -1029,8 +1029,8 @@ component GiftNftGiftTableRow(row, label, leftWidth, last = true, working, integ
                 } else {
                     Label(text: row.value ?? "", role: row.valueRole ?? "primary").lineLimit(row.maxLines ?? 0).padding(v: 12)
                 }
-                if (row.rightStatus ?? "") != "" {
-                    Media(row.rightStatus).frame(width: row.rightStatusWidth, height: 16)
+                if row.rightStatus?.width > 0 {
+                    PeerNameBadge(badge: row.rightStatus, id: "gift.owner.status").frame(width: row.rightStatus.width, height: 16)
                 }
                 if row.badge != nil {
                     Spacer().frame(width: 6)
@@ -1438,22 +1438,18 @@ component GiftTransferBlockchain(destination, now, unlockPending, unlockDays) {
     }.padding(leading: 18, trailing: 14).frame(height: 50).fillWidth().pixelCenter()
         .pressColor(.highlight).id("blockchain").onTap { emit("blockchain") }
 }
-component StarsAppExampleRow(app, i, apps) {
+component StarsAppExampleRow(app, i, apps, nameMarks = nil) {
     ZStack(alignment: .bottom) {
         PeerRow(
             id: app.id,
             avatar: app.avatar,
             title: app.title,
             status: app.bot && app.status != "" ? app.status : l10n("Presence.bot"),
-            badge: app.badge,
-            mark: app.mark,
-            markWidth: app.markWidth,
-            leftMark: app.leftMark,
-            trust: app.trust
+            nameMarks: nameMarks
         ).padding(leading: 10, top: 0, trailing: 35).frame(height: 50)
             .pixelCenter().onTap { emit("starsAppExamplesZStackTap", app) }
         if i + 1 < count(apps) {
-            Separator().padding(leading: app.leftMark == "" ? 56 : 74)
+            Separator().padding(leading: nameMarks?.left.width > 0 ? 74 : 56)
         }
     }.background(.card)
 }

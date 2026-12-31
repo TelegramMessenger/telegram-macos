@@ -551,7 +551,7 @@
     "PeerRow": {
       "family": "list", "version": 2, "protected": false,
       "summary": "Peer identity, selection, actions and pending state. Preserve the row id, trust label and accessibility actions.",
-      "parameters": ["id", "avatar", "title", "status = \"\"", "statusColor = \"secondary\"", "value = \"\"", "badge = \"\"", "mark = \"\"", "markWidth = 16", "leftMark = \"\"", "trust = \"\"", "selected = false", "selectable = false", "checked = false", "height = 50", "photo = 36", "enabled = true", "select = \"\"", "picked = false", "passLeft = false", "deleting = false", "deletable = true", "tag = \"\"", "tagColor = \"accent\"", "tagTap = false", "switchable = false", "on = false", "actions = []", "button = \"\"", "inset = 14", "photoBadge = \"\"", "paidStars = 0", "monoforum = false", "statusImage = \"\"", "pending = false"],
+      "parameters": ["id", "avatar", "title", "status = \"\"", "statusColor = \"secondary\"", "value = \"\"", "badge = \"\"", "mark = \"\"", "markWidth = 16", "leftMark = \"\"", "trust = \"\"", "selected = false", "selectable = false", "checked = false", "height = 50", "photo = 36", "enabled = true", "select = \"\"", "picked = false", "passLeft = false", "deleting = false", "deletable = true", "tag = \"\"", "tagColor = \"accent\"", "tagTap = false", "switchable = false", "on = false", "actions = []", "button = \"\"", "inset = 14", "photoBadge = \"\"", "paidStars = 0", "monoforum = false", "statusImage = \"\"", "pending = false", "nameMarks = nil"],
       "events": {"open": [1], "disabled": [1], "menu": [1], "pick": [1], "toggle": [1], "tag": [1], "remove": [1], "button": [1], "action": [2]}, "ids": ["peer"], "roles": ["radioButton"], "sizes": {"peer": {"height": "height - 1"}},
       "variants": ["id: \"peer\", avatar: \"peer:1\", title: \"Alex\", status: \"Online\", trust: \"Verified\", selectable: true, checked: true, enabled: false", "id: \"peer\", avatar: \"peer:1\", title: \"Alex\", status: \"Online\", trust: \"Verified\", selectable: false, checked: true, button: \"Open\"", "id: \"peer\", avatar: \"peer:1\", title: \"Alex\", select: \"right\"", "id: \"peer\", avatar: \"peer:1\", title: \"Alex\", switchable: true", "id: \"peer\", avatar: \"peer:1\", title: \"Alex\", deleting: true", "id: \"peer\", avatar: \"peer:1\", title: \"Alex\", tag: \"Hello\", tagTap: true, actions: [[\"id\": \"more\", \"label\": \"more\", \"icon\": \"icon.back\"]]"],
       "sample": "id: \"peer\", avatar: \"peer:1\", title: \"Alex\", status: \"Online\", trust: \"Verified\", selectable: true, checked: true"
@@ -566,7 +566,7 @@
     "ContactListRow": {
       "family": "list", "version": 1, "protected": false,
       "summary": "A row of the Contacts list: userpic, name with its trust marks (leftMark and mark are Media names; the row appends :selected while selected), the status the core worded and coloured, the keyboard selection and the divider below. Tapping opens the chat; the menu event opens the context menu.",
-      "parameters": ["id", "avatar", "title", "status = \"\"", "statusColor = \"secondary\"", "selected = false", "divider = false", "leftMark = \"\"", "mark = \"\"", "markWidth = 16", "trust = \"\"", "pressOpens = false"],
+      "parameters": ["id", "avatar", "title", "status = \"\"", "statusColor = \"secondary\"", "selected = false", "divider = false", "leftMark = \"\"", "mark = \"\"", "markWidth = 16", "trust = \"\"", "pressOpens = false", "nameMarks = nil"],
       "events": {"open": [1], "menu": [1]}, "ids": ["peer"], "roles": [], "sizes": {},
       "sample": "id: \"peer\", avatar: \"peer:1\", title: \"Alex\", status: \"online\", statusColor: \"accent\", divider: true, trust: \"Verified\""
     },
@@ -580,7 +580,7 @@
     "CallListRow": {
       "family": "list", "version": 1, "protected": false,
       "summary": "A row of Recent Calls: userpic, name with its trust marks, the call status the core worded (type and duration), the short list date and the long one the core words in when (\"12:30\", \"yesterday at 12:30\", \"Dec 18 at 12:30\"), the direction arrow (statusIcon, outgoing false for an incoming call, failed for a missed one) and the busy state while a call starts. Tapping calls again (open); menu and deleteGroup pass the call record back.",
-      "parameters": ["id", "call", "avatar", "title", "status", "date", "failed = false", "outgoing = true", "statusIcon = \"icon.callOutgoing\"", "pending = false", "divider = false", "leftMark = \"\"", "leftMarkWidth = 0", "mark = \"\"", "markWidth = 16", "trust = \"\"", "deleteLabel = \"\"", "when = \"\""],
+      "parameters": ["id", "call", "avatar", "title", "status", "date", "failed = false", "outgoing = true", "statusIcon = \"icon.callOutgoing\"", "pending = false", "divider = false", "leftMark = \"\"", "leftMarkWidth = 0", "mark = \"\"", "markWidth = 16", "trust = \"\"", "deleteLabel = \"\"", "when = \"\"", "nameMarks = nil"],
       "events": {"open": [1], "menu": [1], "deleteGroup": [1]}, "ids": ["call"], "roles": [], "sizes": {},
       "sample": "id: \"call\", call: [\"id\": \"call\", \"messageIds\": [1], \"peerName\": \"Alex\"], avatar: \"peer:1\", title: \"Alex\", status: \"Outgoing (5 min)\", date: \"12:30\", divider: true, deleteLabel: \"Delete\""
     },
@@ -3578,10 +3578,10 @@
     },
     "MiniAppHeader": {
       "family": "webapp", "version": 1, "protected": false,
-      "summary": "The header of a standalone mini app: its title with the verification and emoji status marks the host measured, the mini app subtitle, a back button with its caption or a close button (both emit leftAction) and a more button (openMenu), in the colours the mini app asked for. The web content below stays a native slot.",
+      "summary": "The header of a standalone mini app: its title with the verification and emoji status marks derived from the bot record, the mini app subtitle, a back button with its caption or a close button (both emit leftAction) and a more button (openMenu), in the colours the mini app asked for. The web content below stays a native slot.",
       "parameters": ["view"],
       "events": {"leftAction": [0], "openMenu": [0]}, "ids": ["header", "header-title", "header-subtitle", "header-close", "header-more"], "roles": [], "sizes": {},
-      "sample": "view: [\"title\": \"Example App\", \"headerBackground\": \"card\", \"headerTextColor\": \"#000000\", \"headerSubtitleColor\": \"#999999\", \"isBackButton\": false, \"backButtonWidth\": 50, \"backButtonHeight\": 18, \"backLabelWidth\": 0, \"backLabelHeight\": 0, \"backCaptionGeneration\": 0, \"backButtonAnchor\": nil, \"hasVerification\": false, \"verificationMedia\": \"\", \"verificationWidth\": 0, \"verificationHeight\": 0, \"hasStatus\": false, \"statusMedia\": \"\", \"statusWidth\": 0, \"statusHeight\": 0, \"closeIcon\": \"webpage:close:dark\", \"closeIconWidth\": 14, \"closeIconHeight\": 14, \"backIcon\": \"webpage:back:dark\", \"backIconWidth\": 10, \"backIconHeight\": 16, \"moreIcon\": \"webpage:more:dark\", \"moreIconWidth\": 20, \"moreIconHeight\": 20]"
+      "sample": "view: [\"title\": \"Example App\", \"headerBackground\": \"card\", \"headerTextColor\": \"#000000\", \"headerSubtitleColor\": \"#999999\", \"isBackButton\": false, \"backButtonWidth\": 50, \"backButtonHeight\": 18, \"backLabelWidth\": 0, \"backLabelHeight\": 0, \"backCaptionGeneration\": 0, \"backButtonAnchor\": nil, \"nameMarks\": nil, \"closeIcon\": \"webpage:close:dark\", \"closeIconWidth\": 14, \"closeIconHeight\": 14, \"backIcon\": \"webpage:back:dark\", \"backIconWidth\": 10, \"backIconHeight\": 16, \"moreIcon\": \"webpage:more:dark\", \"moreIconWidth\": 20, \"moreIconHeight\": 20]"
     },
     "CalendarPickerTitle": {
       "family": "picker", "version": 1, "protected": false,
