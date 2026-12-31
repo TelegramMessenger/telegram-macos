@@ -164,4 +164,16 @@ final class EditVideoExportTests: XCTestCase {
             XCTAssertTrue(events.allSatisfy { $0.header == first.header && $0.size >= first.header }, name)
         }
     }
+
+    func testAnExportCancelledWhileItStartsLeavesNoFile() throws {
+        let spec = EditVideoRenderSpec(url: fixtures.appendingPathComponent("h264.mp4"), trimStart: 0.5, trimEnd: 2.5, isMuted: false, tools: [.contrast: 20])
+        for round in 0 ..< 100 {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).mp4")
+            let export = EditVideoExport.export(spec, to: url, growth: { _, _, _ in }).start(next: { _ in })
+            Thread.sleep(forTimeInterval: Double(round) * 0.0002)
+            export.dispose()
+            Thread.sleep(forTimeInterval: 0.02)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        }
+    }
 }

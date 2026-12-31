@@ -306,12 +306,12 @@ enum EditVideoExport {
                 let encoders = PlatformMovieEncoders(picture: MediaEncoders.h264, sound: MediaEncoders.aac, sample: MediaEncodeSample.init)
                 guard let writer = PortableMovieWriter(url, format, encoders, frameRate: reader.frameRate, destination: destination, growth: { size, headerSize in
                     if !isCancelled() { growth(url.path, size, headerSize) }
-                }) else { return finish(false) }
+                }), reader.start() else { return finish(false) }
                 work.set(ActionDisposable {
                     reader.cancel()
                     DispatchQueue.global().async(execute: writer.cancel)
                 })
-                guard reader.start(), writer.append(from: reader) else {
+                guard writer.append(from: reader) else {
                     reader.cancel()
                     writer.cancel()
                     return finish(false)
