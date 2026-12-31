@@ -177,6 +177,7 @@
   "EntertainmentUI -> LoomTelegramAPI": "Binds media scrolling, preview and drag events to the shared media viewport",
   "LoomAppsCore -> LoomTelegramAPI": "Checks a Loom app's telegram.* calls against the read and write permission model",
   "LoomAppsHost -> LoomCompilerXPC": "Declares the same plugin library profile the compile service checked the app against",
+  "LoomCompilerXPC -> small package": "The app and Dictator share the isolated compiler service and its client. Rust now checks the sandbox profiles, leaving the XPC boundary in Swift.",
   "PeerInfoUI -> ChatCore": "Uses shared message entity spans for profile text, link actions and selection.",
   "PeerMediaUI -> ChatCore": "Resolves and executes shared media chat links through inAppLink directly instead of through hooks",
   "PeerDisplayName -> SharedCore": "Uses Telegram peer types and the localized names of hidden and deleted accounts.",

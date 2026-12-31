@@ -81,7 +81,6 @@ let package = Package(
             "LoomPluginsCore",
             .product(name: "PlatformServices", package: "PlatformServices"),
             .product(name: "LoomCore", package: "Loom"),
-            .product(name: "Loom3D", package: "Loom"),
             .product(name: "LoomAssetWire", package: "Loom"),
             .product(name: "LoomCompilerXPC", package: "LoomCompilerXPC"),
             .product(name: "LoomCompiler", package: "Loom"),
