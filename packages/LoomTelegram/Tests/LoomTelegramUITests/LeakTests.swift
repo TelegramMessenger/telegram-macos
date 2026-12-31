@@ -6,6 +6,7 @@ import XCTest
 @testable import LoomUI
 @testable import LoomTools
 import LoomTelegram
+import Loom2D
 
 private final class LeakInlineMedia: LoomInlineMedia {
     let layer = CALayer()
@@ -346,13 +347,17 @@ final class LeakTests: XCTestCase {
             return [WeakBox(v.runtime, "LoomRustSession"), WeakBox(v.runtime.root, "root")]
         }
 
-        try assertViewFreed("VStack { Text(\"Letters in a window\").color(.red).id(\"t\") }", prelude: nil) { v, _ in
-            let e = try XCTUnwrap(v.element(withId: "t"))
-            let letters = try XCTUnwrap(v.beginLetters(e))
-            letters.setTransform(0, CATransform3DMakeRotation(0.4, 0, 0, 1))
-            letters.end()
-            let again = try XCTUnwrap(v.beginLetters(e))
-            return [WeakBox(again, "LoomLetters"), WeakBox(again.layers.first, "letterLayer")]
+        Loom2D.install()
+        try assertViewFreed("""
+        import p2d
+        Physics(gravity: [0, 1500]) { Text("Letters in a window").letters().id("t") }.frame(width: 300, height: 200)
+        """, prelude: nil) { v, _ in
+            let physics = try XCTUnwrap(v.plugin(LoomPhysicsPlugin.self)), layer = try XCTUnwrap(v.attachmentLayer(id: "t"))
+            physics.perform("p2d.jump", [.string("t")])
+            physics.tick(1 / 120)
+            var letters = try XCTUnwrap(v.runtime.handle?.observe([.string("letterStats")]))
+            XCTAssertEqual(letters.count(), 1)
+            return [WeakBox(v.runtime.pageSession, "letters"), WeakBox(physics, "LoomPhysicsPlugin"), WeakBox(layer, "letterLayer")]
         }
 
         try assertViewFreed("""
