@@ -356,6 +356,18 @@ final class CanvasNativeCompactionTests: XCTestCase {
         XCTAssertEqual(reopened.input.selectedRange(), NSRange(location: 3, length: 0))
         session.finishTextEditing(commit: false)
         XCTAssertTrue(view.subviews.isEmpty)
+        session.addText()
+        try key(0, "a")
+        session.addText()
+        XCTAssertEqual(session.canvas.textEditor?.input.string, "")
+        XCTAssertTrue(window.firstResponder === session.canvas.textEditor?.responder)
+        try key(11, "b")
+        XCTAssertEqual(session.state.entities.map { $0.text?.string }, ["a\n\"", "a", "b"])
+        session.finishTextEditing(commit: true)
+        session.send(.undo)
+        XCTAssertEqual(session.state.entities.map { $0.text?.string }, ["a\n\"", "a"])
+        session.send(.redo)
+        XCTAssertEqual(session.state.entities.last?.text?.string, "b")
     }
     #endif
 

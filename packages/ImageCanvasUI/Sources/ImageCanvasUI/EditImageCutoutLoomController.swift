@@ -1,6 +1,7 @@
 import Foundation; import PlatformServices
 import InputDataUI
 import LoomApp
+import LoomUI
 import SwiftSignalKit
 import OnDeviceSpeech
 
@@ -100,7 +101,7 @@ public final class ImageCutout: LoomScreenLibrary {
 
     private func showOutputMenu(_ output: Value) {
         guard let doneMenu, let (url, size) = Self.output(output),
-              let anchor = screen?.platformView?.popoverAnchor(id: "done"), let window = anchor.hostWindow else { return }
+              let anchor = screen?.loomView?.popoverAnchor(id: "done"), let window = anchor.hostWindow else { return }
         let items = doneMenu(url, size, { [weak screen] in _ = screen?.handle("destinationFinished") })
         let bounds = (anchor as PlatformHost).bounds, point = anchor.point(CGPoint(x: bounds.midX, y: bounds.midY), toHost: nil)
         guard !items.isEmpty, let event = Platform.current.input.pointerEvent(.mouseDown, at: point, in: window) else { return }
@@ -125,11 +126,12 @@ public final class ImageCutout: LoomScreenLibrary {
 
     @available(macOS 14.0, *)
     private func lift() {
-        guard let view = screen?.platformView, let frame = view.pageRect(id: "photo"),
+        guard let view = screen?.loomView, let photo = view.element(id: "photo"),
               let click = Platform.current.input.currentEvent, click.hostWindow === view.hostWindow, click.kind == .mouseUp else {
             _ = self.screen?.handle("lifted", [.string("ignored"), .null])
             return
         }
+        let frame = view.rect(of: photo)
         let point = view.point(click.locationInWindow, fromHost: nil)
         guard frame.width > 0, frame.height > 0, frame.contains(point) else {
             _ = self.screen?.handle("lifted", [.string("ignored"), .null])
