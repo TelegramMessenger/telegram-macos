@@ -32,10 +32,6 @@ struct VideoAvatarCrop: Equatable {
 struct VideoAvatarTrim: Equatable {
     let start: Double
     let end: Double
-
-    func playhead(at seconds: Double, duration: Double) -> Double? {
-        seconds.isFinite ? min(end, max(start, seconds / duration)) : nil
-    }
 }
 
 enum VideoAvatarCommand: Equatable {
@@ -52,7 +48,7 @@ enum VideoAvatarCommand: Equatable {
         }
         switch name {
         case "playback":
-            guard args.count >= 4, let trim = trim(at: 0), let position = args[2].asDouble else { return nil }
+            guard args.count >= 4, let trim = trim(at: 0), let position = args[2].asDouble, position.isFinite else { return nil }
             self = .playback(trim, position: position, playing: args[3].isTruthy)
         case "thumbnails":
             guard args.count >= 4, let crop = VideoAvatarCrop(args[0], size: args[1]), let count = args[2].asInt, count > 0, let tile = args[3].asDouble, tile > 0 else { return nil }

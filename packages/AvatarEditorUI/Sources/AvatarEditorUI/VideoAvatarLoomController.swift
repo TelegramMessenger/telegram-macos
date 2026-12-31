@@ -99,13 +99,13 @@ private final class VideoAvatarSession: LoomScreenLibrary {
     }
 
     private func playback(_ trim: VideoAvatarTrim, position: Double, playing: Bool) {
-        guard let time = video.seek(to: position, in: trim) else { return }
+        guard let time = video.seek(to: position, in: trim), time.isFinite else { return }
         let request = requests.begin(.playback)
-        screen?.set("playhead", .double(time / video.duration))
+        screen?.set("playheadSeconds", .double(time))
         guard playing else { return }
         video.play(progress: { [weak self] seconds in
-            guard let self, self.requests.isLatest(request, .playback), let playhead = trim.playhead(at: seconds, duration: self.video.duration) else { return }
-            self.screen?.set("playhead", .double(playhead))
+            guard let self, self.requests.isLatest(request, .playback), seconds.isFinite else { return }
+            self.screen?.set("playheadSeconds", .double(seconds))
         }, ended: { [weak self] in
             guard let self, self.requests.isLatest(request, .playback) else { return }
             self.screen?.handle("playbackEnded")

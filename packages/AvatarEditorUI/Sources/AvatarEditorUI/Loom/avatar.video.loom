@@ -24,7 +24,7 @@ state caption = ""
 state crop = nil
 state rangeStart = 0.0
 state rangeEnd = nil
-state playhead = 0.0
+state playheadSeconds = 0.0
 state still = nil
 state paused = false
 state seeking = false
@@ -53,6 +53,7 @@ func playerTop() {
 func minimumTrim() = min(1.0, 1.0 / (videoDuration ?? 10.0))
 func maximumTrim() = min(1.0, 10.0 / (videoDuration ?? 10.0))
 func currentRangeEnd() = rangeEnd ?? (videoDuration != nil ? maximumTrim() : nil)
+func normalizedPlayhead() = videoDuration != nil ? bound(playheadSeconds / videoDuration, rangeStart, currentRangeEnd()) : rangeStart
 func defaultCrop() = square(round((videoWidth() - cropLimit()) / 2), round((videoHeight() - cropLimit()) / 2), cropLimit())
 func cropLimit() = min(videoWidth(), videoHeight())
 func cropSize() = ["width": videoWidth(), "height": videoHeight()]
@@ -100,7 +101,7 @@ on reappear() {
 }
 
 on startPlayback() {
-    if paused { emit("seek", seeking ? playhead : rangeStart) }
+    if paused { emit("seek", seeking ? normalizedPlayhead() : rangeStart) }
     else { emit("play", rangeStart) }
 }
 
@@ -275,7 +276,7 @@ on previewFly(request) {
 on previewDone(request, success) {
     if !closed && request == previewRequest {
         preview = success ? "settled" : "none"
-        if resumeAfterPreview && paused && seeking { emit("play", success ? still : playhead) }
+        if resumeAfterPreview && paused && seeking { emit("play", success ? still : normalizedPlayhead()) }
     }
 }
 
@@ -376,7 +377,7 @@ component Cover(c, marker, y) {
 ZStack(alignment: .topLeading) {
     ZStack(alignment: .topLeading) {
         Player(videoWidth(), videoHeight(), selection()).offset(x: round((editorWidth() - videoWidth()) / 2), y: playerTop())
-        Timeline(stripWidth(), timeline(rangeStart), timeline(currentRangeEnd()), timeline(bound(playhead, rangeStart, currentRangeEnd())))
+        Timeline(stripWidth(), timeline(rangeStart), timeline(currentRangeEnd()), timeline(normalizedPlayhead()))
             .offset(x: round((editorWidth() - stripWidth()) / 2), y: stripTop())
         Cover(selection(), round((editorWidth() - stripWidth()) / 2) + timeline(still ?? 0), stripTop())
     }.frame(width: editorWidth(), height: editorHeight()).layoutDirection(.leftToRight)
