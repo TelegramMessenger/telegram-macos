@@ -28,6 +28,10 @@ These were refused before, so a formula with one of them was shown as its source
 - `\tag` stands two quads behind the formula. `\label`, `\nonumber` and `\notag` are read and draw nothing.
 - `\mathscr` with the letters of `\mathcal`, and signs of the font such as `\varGamma`, `\coloneq`, `\oiint` and `\mapsfrom`.
 
+## Exponents and indices without a base
+
+Swift counted the shift of an exponent or index twice when no letter stood before it. So the picture of `_2`, as in `CO$_2$`, ended in the middle of the digit, and the picture of `^2` was taller than the digit needs. The crate counts it once, and `compare.py` makes the same change in the old Swift. This changes 654 of the 42,515 entries in `tests/layout.hashes`, all with such an exponent or index.
+
 ## Words in other letters
 
 Swift placed each letter of `\text` on its own. So a system that shapes text saw single letters: Arabic was not joined, and Arabic and Hebrew stood from left to right. The crate places the whole text as one piece when the font lacks one of its letters. A text with only letters of the font is placed as before. `compare.py` makes the same change in the old Swift, as it does for the wide accents below.
