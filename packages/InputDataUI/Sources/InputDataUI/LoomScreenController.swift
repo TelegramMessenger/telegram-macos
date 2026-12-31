@@ -905,7 +905,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     }
     static let pagesOnLoomView: Set<String> = [
         "alerts.lockdown_confirm", "audio.playerbar", "call.peer", "calls.navigationbar",
-        "channel.eventlog", "chat.dice.stake", "chat.input.actionchips", "chat.input.recording.overlay", "chat.inputcontext", "chat.media.preview",
+        "channel.eventlog", "chat.dice.stake", "chat.inputcontext", "chat.media.preview",
         "chat.richtext.mediacontrols", "chat.screen", "chat.settings.preview", "chat.view_once", "chat.wallet.transfer.presentation",
         "chatlist.list", "chatlist.search", "compose.createbot", "entertainment.emojies",
         "entertainment.gifs", "entertainment.panel", "entertainment.sidebar", "entertainment.stickers", "forum.topic", "gallery.caption", "gallery.video", "instantPage.article",

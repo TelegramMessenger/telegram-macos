@@ -84,6 +84,6 @@ public final class ChatInputSendAsModel {
 
     private func push(_ update: Value) {
         let args: [Value] = [update, composerNow]
-        if let document = screen.documentHost { document.drive("sendAsPanel", args) } else { inCATransaction { _ = screen.standaloneView?.handle("sendAsPanel", args) } }
+        if let document = screen.documentHost { document.drive("sendAsPanel", args) } else { inCATransaction { _ = screen.standaloneView?.handleTaking("sendAsPanel", args) } }
     }
 }

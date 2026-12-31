@@ -30,7 +30,7 @@ public final class ChatDictationEnhanceLoom {
         }
     }
 
-    var surfaceWindow: HandlerWindow? { screen.presenter?.view.handlerWindow }
+    var surfaceWindow: HandlerWindow? { screen.presenter?.view.window as? HandlerWindow }
 
     private weak var host: ChatInputView?
     var midX: CGFloat { host?.document.placement("dictation.enhance")?.inputFrame("frame").midX ?? 0 }

@@ -34,7 +34,7 @@ extension ChatInputPartScreen {
             if menu.options.topWindow == nil, menu.options.sideWindow == nil, menu.asyncItemsProvider == nil, menu.loadMore == nil,
                let records = bridge.records(menu.items) {
                 picks = bridge
-                view.handle("openChipMenu", [.string(screen.key), records])
+                view.handleTaking("openChipMenu", [.string(screen.key), records])
             } else { view.showMenu(menu.items) }
         }
         return screen
