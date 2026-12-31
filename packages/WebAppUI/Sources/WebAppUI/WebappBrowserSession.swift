@@ -1,5 +1,5 @@
 import LoomSignalBridge
-import PlatformServices
+import InlineStickerLayer; import PlatformServices
 import AppAnalytics
 import Foundation
 import InputDataUI
@@ -423,9 +423,11 @@ final class WebappBrowserSession: LoomPageBackend {
                 let id = String(user.id.toInt64())
                 apps[id] = webapp.peer
                 peers.append(webapp.peer)
-                var record: [String: Value] = ["id": .string(id), "peer": WebAppLoomPeer.model(webapp.peer),
-                                               "marks": .record(LoomPeerRecord.marks(user))]
+                var record: [String: Value] = ["id": .string(id), "peer": WebAppLoomPeer.model(webapp.peer)]
                 if let count = user.subscriberCount { record["subscribers"] = .int(Int(count)) }
+                if let size = PremiumStatusControl.controlSize(user, false, left: false) {
+                    record["status"] = .record(["width": .double(Double(size.width)), "height": .double(Double(size.height))])
+                }
                 return .record(record)
             }
             self.menuApps = apps
@@ -485,9 +487,7 @@ final class WebappBrowserSession: LoomPageBackend {
                 "pageTitle": page?.title.map(Value.string) ?? .null,
                 "subtitle": page?.subtitle.map(Value.string) ?? .null,
                 "pageURL": Self.urlRecord(page?.url),
-                "peer": tab.peer.map { peer in
-                    .record(LoomPeerRecord.marks(peer._asPeer()).merging(["id": .string(String(peer.id.toInt64()))]))
-                } ?? .null,
+                "peer": tab.peer.map(Self.peerRecord) ?? .null,
                 "siteIcon": .string(siteIcon),
                 "isSite": .bool(page?.isSite == true),
                 "loadingState": .string(loadingState),
@@ -518,6 +518,21 @@ final class WebappBrowserSession: LoomPageBackend {
     private static func urlRecord(_ raw: String?) -> Value {
         guard let raw, let url = URL(string: raw), let components = URLComponents(url: url, resolvingAgainstBaseURL: false), let host = components.host else { return .null }
         return ["host": .string(host), "path": .string(components.path), "query": .string(components.query ?? ""), "fragment": .string(components.fragment ?? "")]
+    }
+
+    private static func peerRecord(_ peer: EnginePeer) -> Value {
+        let verification = PremiumStatusControl.controlSize(peer._asPeer(), false, left: true)
+        let status = PremiumStatusControl.controlSize(peer._asPeer(), false, left: false)
+        return [
+            "id": .string(String(peer.id.toInt64())),
+            "emojiStatus": .bool(peer.emojiStatus != nil),
+            "verified": .bool(peer.isVerified),
+            "scam": .bool(peer.isScam),
+            "fake": .bool(peer.isFake),
+            "premium": .bool(peer.isPremium),
+            "verificationWidth": verification.map { .double(Double($0.width)) } ?? .null,
+            "statusWidth": status.map { .double(Double($0.width)) } ?? .null,
+        ]
     }
 }
 
