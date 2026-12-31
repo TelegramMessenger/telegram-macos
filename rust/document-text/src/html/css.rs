@@ -222,7 +222,6 @@ fn space(values: &[u8]) -> Option<Option<bool>> {
 }
 
 fn restyle(look: &mut Look, property: Property, values: &[u8]) {
-    let first = words(values).next();
     match property {
         Property::Display => {}
         Property::Font => {
@@ -231,14 +230,19 @@ fn restyle(look: &mut Look, property: Property, values: &[u8]) {
                 look.set(ITALIC, is_italic);
             }
         }
-        Property::Weight => {
-            if let Some(weight) = first.and_then(weight) {
-                look.set(BOLD, Some(weight >= HEAVY));
-            }
-        }
-        Property::Slant => {
-            if let Some(slant) = first.and_then(slant) {
-                look.set(ITALIC, Some(slant));
+        Property::Weight | Property::Slant => {
+            let mut words = words(values);
+            let Some(first) = words.next() else { return };
+            let flag = if matches!(property, Property::Weight) { BOLD } else { ITALIC };
+            match first {
+                b"initial" if words.next().is_none() => look.set(flag, Some(false)),
+                b"inherit" | b"unset" if words.next().is_none() => look.set(flag, None),
+                _ => {
+                    let value = if flag == BOLD { weight(first).map(|w| w >= HEAVY) } else { slant(first) };
+                    if value.is_some() {
+                        look.set(flag, value);
+                    }
+                }
             }
         }
         Property::Space => {
