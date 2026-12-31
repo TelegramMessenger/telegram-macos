@@ -313,7 +313,7 @@ impl<'a> Painter<'a> {
     fn apart<Result>(&mut self, index: usize, draw: impl FnOnce(&mut Self) -> Option<Result>) -> Option<Result> {
         match self.kind(index) {
             Kind::Image => self.attempt(draw),
-            Kind::Text => {
+            kind if kind.is_text() => {
                 let depth = self.canvas.depth();
                 let outer = self.canvas.budget.aside()?;
                 let result = draw(self);
@@ -337,7 +337,7 @@ impl<'a> Painter<'a> {
         if part.count > 0 {
             self.draw_part(&mut part);
         } else if !part.spot.is_clip
-            && (!part.children.is_empty() || part.spot.look.own.filter.is_some() && self.kind(index) != Kind::Text)
+            && (!part.children.is_empty() || part.spot.look.own.filter.is_some() && !self.kind(index).is_text())
         {
             self.attempt(|painter| {
                 painter.draw_part(&mut part);
@@ -393,7 +393,7 @@ impl<'a> Painter<'a> {
 
     fn add_inks(&mut self, index: usize, part: &mut Part<'a>) {
         let kind = self.kind(index);
-        if kind == Kind::Text {
+        if kind.is_text() {
             if self.fonts.has_reader() {
                 if let Some(line) = self.build_line(&part.spot) {
                     part.count = 2;
@@ -554,7 +554,7 @@ impl<'a> Painter<'a> {
     pub(super) fn filter_bounds(&mut self, spot: &Spot<'a>) -> Option<Rect> {
         let children = self.children(spot);
         if children.is_empty() {
-            if self.kind_at(spot) == Kind::Text && self.fonts.has_reader() {
+            if self.kind_at(spot).is_text() && self.fonts.has_reader() {
                 return self.text_filter_bounds(spot);
             }
             let rect: Rect = self.bounds(spot)?.into();
@@ -778,7 +778,7 @@ impl<'a> Painter<'a> {
         if kind == Kind::Image {
             return self.picture_bounds(index, spot);
         }
-        if kind == Kind::Text {
+        if kind.is_text() {
             if self.fonts.has_reader() {
                 return self.text_bounds(spot);
             }
@@ -856,6 +856,16 @@ impl<'a> Painter<'a> {
         if kind == Kind::Use {
             spot.matrix = step().followed_by(&spot.matrix);
             spot.room = sides.map(attribute);
+        } else if kind == Kind::ForeignObject {
+            let room = [0, 1].map(|axis| length(attribute(sides[axis]), parent.view[axis]).unwrap_or(0.0));
+            if spot.is_clip || !room.iter().all(|side| side.is_finite() && *side > 0.0) {
+                return None;
+            }
+            spot.matrix = step().followed_by(&spot.matrix);
+            if !spot.look.own.overflows {
+                spot.set_window(room);
+            }
+            spot.view = room;
         } else if index != 0 && matches!(kind, Kind::Svg | Kind::Symbol) {
             let room = [0, 1].map(|axis| {
                 let side = parent.room[axis].or_else(|| attribute(sides[axis]));
@@ -884,11 +894,12 @@ impl<'a> Painter<'a> {
         let kept = &mut self.kept;
         let index = path[spot.depth - 1];
         let kind_of = |index: usize| tree.elements()[index].kind;
+        let is_drawn = |child: &usize| kind_of(*child).is_drawn() || tree.elements()[*child].has_xhtml_label;
         match kind_of(index) {
             Kind::Use => {
                 let is_drawn = |&target: &usize| {
                     kept.asks(target);
-                    !path.contains(&target) && (kind_of(target).is_drawn() || kind_of(target) == Kind::Symbol)
+                    !path.contains(&target) && (is_drawn(&target) || kind_of(target) == Kind::Symbol)
                 };
                 return tree.link(index).filter(is_drawn).into_iter().collect();
             }
@@ -906,7 +917,6 @@ impl<'a> Painter<'a> {
         if !self.canvas.budget.allows(tree.children(index).count()) {
             return Vec::new();
         }
-        let is_drawn = |child: &usize| kind_of(*child).is_drawn();
         if kind_of(index) == Kind::Switch {
             let is_known =
                 |&child: &usize| !tree.elements()[child].is_conditional && kind_of(child) != Kind::ForeignObject;

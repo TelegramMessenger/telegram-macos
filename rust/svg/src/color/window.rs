@@ -35,7 +35,7 @@ impl<'a> Painter<'a> {
         let index = self.path[spot.depth - 1];
         let element = &self.tree.elements()[index];
         reach.left = reach.left.checked_sub(16 + element.cost as usize)?;
-        if spot.look.own.filter.is_some() || matches!(element.kind, Kind::Image | Kind::Text) {
+        if spot.look.own.filter.is_some() || element.kind == Kind::Image || element.kind.is_text() {
             return None;
         }
         if !element.kind.is_shape() {
