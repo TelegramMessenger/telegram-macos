@@ -65,7 +65,7 @@ scenario "many-hidden" {
         ],
         "count": ["text": "3 of 12", "width": 60, "textWidth": 33.5, "textHeight": 15.5, "shown": false, "fadeIn": true, "fadeText": true],
         "tokens": [
-            ["bg": "", "emoji": "", "h": 21, "kind": "tag", "text": "", "w": 36, "x": 35, "y": 5]
+            ["bg": "", "emoji": "sample-token", "h": 21, "kind": "tag", "text": "", "w": 36, "x": 35, "y": 5]
         ]
     ])
 }
