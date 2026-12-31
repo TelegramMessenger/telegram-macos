@@ -267,32 +267,23 @@ final class EditorSession: LoomPageBackend, LoomScreenLibrary {
         editor.canvas.withPasteContext = nil
     }
 
+    private weak var canvasSlot: RichTextEditorCanvasControl?
+
     private func revealEditorCaret(_ rect: CGRect) -> Bool {
-        guard let caretRuntime, let view = screen?.loomView, let element = view.element(withId: "editor"),
-              view.nativeView(for: element) === editor.view else { return false }
-
-        var ancestor = element.layoutParent
-        while let parent = ancestor, parent.kind != .scroll {
-            ancestor = parent.layoutParent
-        }
-        guard let scroll = ancestor else { return false }
-
-        let viewport = view.rect(of: scroll)
-        let caret = editor.view.convert(rect, to: view.appKitView)
-        let canvas = editor.view.convert(editor.view.bounds, to: view.appKitView)
-        let clipTop = RichTextEditorCanvasControl.clipTop(element.style.image)
+        guard let caretRuntime, let page = screen?.platformView, editor.view.isDescendant(of: page), let scroll = page.pageScroll else { return false }
+        let caret = editor.view.convert(rect, to: page), canvas = editor.view.convert(editor.view.bounds, to: page)
         let geometry: Value = .record([
             "caretTop": .double(Double(caret.minY)),
             "caretBottom": .double(Double(caret.maxY)),
             "canvasTop": .double(Double(canvas.minY)),
-            "viewportTop": .double(Double(viewport.minY)),
-            "viewportHeight": .double(Double(viewport.height)),
+            "viewportTop": .double(0),
+            "viewportHeight": .double(Double(scroll.frame.height)),
             "offset": .double(Double(scroll.scrollOffset.y)),
             "contentHeight": .double(Double(scroll.contentSize.height)),
-            "clipTop": clipTop.map { .double(Double($0)) } ?? .null,
+            "clipTop": canvasSlot?.clipTop.map { .double(Double($0)) } ?? .null,
         ])
         guard let target = caretRuntime.run("reveal", [geometry], reading: "target")?.asFiniteDouble else { return false }
-        view.scroll(scroll, toOffset: CGFloat(target), animated: false)
+        page.scrollPage(to: CGFloat(target), animated: false)
         return true
     }
 
@@ -339,9 +330,11 @@ final class EditorSession: LoomPageBackend, LoomScreenLibrary {
     func publishStatus() { screen?.set("status", currentStatusValue()) }
 
     func bind(_ screen: inout LoomScreenConfiguration) {
-        screen.media = { [weak editor] element, _ in
-            guard let editor, RichTextEditorCanvasControl.clipTop(element.style.image) != nil else { return nil }
-            return RichTextEditorCanvasControl(editor: editor)
+        screen.media = { [weak self] element, _ in
+            guard let self, RichTextEditorCanvasControl.clipTop(element.style.image) != nil else { return nil }
+            let slot = RichTextEditorCanvasControl(editor: editor)
+            canvasSlot = slot
+            return slot
         }
     }
 
@@ -354,7 +347,7 @@ final class EditorSession: LoomPageBackend, LoomScreenLibrary {
         modal.onAppear = { [weak self] _ in self?.handleAppear() }
         screen.hostedTextInputResponder = { [weak editor] in editor?.view.window == nil ? nil : editor?.inputResponder }
         screen.onPublish = { [weak self, weak screen] command in
-            guard let self, let screen, let view = screen.loomView else { return }
+            guard let self, let screen, let view = screen.platformView else { return }
             let selected: (Int, String) -> Void = { [weak screen] id, kind in screen?.handle("sendReady", [.int(id), .string(kind)]) }
             switch command {
             case "return": self.handleReturnKey(onSelected: selected)
@@ -512,8 +505,8 @@ final class EditorSession: LoomPageBackend, LoomScreenLibrary {
         }
     }
 
-    func openEmoji(elementId: String, in view: LoomView) {
-        guard let context, view.element(id: elementId) != nil else { return }
+    func openEmoji(elementId: String, in view: any LoomPageView) {
+        guard let context, view.pageRect(id: elementId) != nil else { return }
         if let popover = RichTextEditorCoordinator.presentEmojiPicker(editor, context: context, cache: emojiFileCache,
                                                                        in: view, element: elementId, analyticsContext: analyticsContext) {
             emojiPopover = popover
@@ -561,7 +554,7 @@ final class EditorSession: LoomPageBackend, LoomScreenLibrary {
         }
     }
 
-    func showSendMenu(elementId: String, in view: LoomView, onSelected: @escaping (Int, String) -> Void) {
+    func showSendMenu(elementId: String, in view: any LoomPageView, onSelected: @escaping (Int, String) -> Void) {
         guard let items = makeSendMenuItems(onSelected: onSelected), !items.isEmpty else { return }
         showContextMenu(items, elementId: elementId, in: view)
     }
@@ -704,7 +697,7 @@ final class EditorSession: LoomPageBackend, LoomScreenLibrary {
         modal?.modal?.close(animationType: .noMorph)
     }
 
-    func showToolbarMenu(kind: String, in view: LoomView) {
+    func showToolbarMenu(kind: String, in view: any LoomPageView) {
         guard let context else { return }
         let items: [ContextMenuItem]
         func button(_ block: Bool) -> () -> Void {
@@ -767,7 +760,7 @@ final class EditorSession: LoomPageBackend, LoomScreenLibrary {
         ])
     }
 
-    private func showContextMenu(_ items: [ContextMenuItem], elementId: String, in view: LoomView) {
+    private func showContextMenu(_ items: [ContextMenuItem], elementId: String, in view: any LoomPageView) {
         guard !items.isEmpty, let window = view.hostWindow else { return }
         let rect = view.pageRect(id: elementId) ?? NSRect(x: 0, y: 0, width: 30, height: 30)
         guard let event = Platform.current.input.pressEvent(in: window, at: view.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil)) else { return }
@@ -782,7 +775,7 @@ final class RichTextEditorCanvasControl: LoomSlotView {
         return name.hasPrefix(source) ? Double(name.dropFirst(source.count)).map { CGFloat($0) } : nil
     }
     private let editor: RichTextEditorView
-    private var legacyClipTop: CGFloat?
+    private(set) var clipTop: CGFloat?
 
     init(editor: RichTextEditorView) {
         self.editor = editor
@@ -790,11 +783,11 @@ final class RichTextEditorCanvasControl: LoomSlotView {
     }
 
     override func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
-        legacyClipTop = RichTextEditorCanvasControl.clipTop(slot.image)
+        clipTop = RichTextEditorCanvasControl.clipTop(slot.image)
     }
 
     override func frame(for rect: CGRect) -> CGRect {
-        let top = min(rect.height, max(0, (legacyClipTop ?? rect.minY) - rect.minY))
+        let top = min(rect.height, max(0, (clipTop ?? rect.minY) - rect.minY))
         editor.setHostedTopClip(top)
         return CGRect(x: rect.minX, y: rect.minY + top, width: rect.width, height: rect.height - top)
     }
