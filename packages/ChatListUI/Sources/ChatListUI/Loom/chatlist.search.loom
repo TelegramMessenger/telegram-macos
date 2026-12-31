@@ -24,6 +24,7 @@ meta readyWithoutTimeout = true
 state received = false
 state connection = nil from account.connection()
 state results = []
+state liteEmoji = false
 state searchWriting = false
 state writingIds = []
 state raw = nil
@@ -88,8 +89,9 @@ on moveResult(name, ids) {
     if name == "pageUp" || name == "pageDown" { scroll.reveal(highlighted) }
 }
 
-on setResults(list) {
+on setResults(list, stillEmoji) {
     received = true
+    liteEmoji = stillEmoji == true
     if isAllLoading(results) && count(list) > 0 && !isAllLoading(list) {
         searchWriting = true
         after(1.6) { searchWriting = false }
@@ -285,13 +287,13 @@ component ResultTitle(row, active) {
     ChatListText(text: row.title ?? "", role: row.titleSize == 14 ? "title" : "titleSmall", active: active, smooth: smoothText && row.kind != "message", ink: row.titleColor ?? "text").lineLimit(1)
 }
 
-func showsEmojiMark(row) = (row.mark ?? "") != "" && row.verification != "icon.peerScam" && row.verification != "icon.peerFake"
-func hasPeerMark(row) = showsEmojiMark(row) || (row.verification ?? "") != ""
+func hasPeerMark(row) = row.nameMarks != nil || (row.verification ?? "") != ""
 
 component PeerMark(row, active) {
     ZStack {
-        if showsEmojiMark(row) {
-            TintedMedia(name: row.mark, ink: active ? "listSelectionText" : "accent").frame(width: row.markWidth, height: 16).accessibility(role: "none")
+        if row.nameMarks != nil {
+            let badge = fields.statusBadge(row.nameMarks, active, liteEmoji || env.reduceMotion)
+            PeerNameBadge(badge: badge, id: "search-status-" + row.id, rate: 30)
         } else if (row.verification ?? "") != "" {
             Icon(name: active ? row.verification + "Active" : row.verification)
         }
@@ -417,7 +419,7 @@ component DialogMessageResult(row, active) {
 component ResultRow(source, active, lit) {
     let row = source.messageFacts == true ? searchMessage(source) : source
     let hasStory = (row.ring ?? "") != ""
-    let nudgesBadge = !showsEmojiMark(row) && row.verification == "icon.peerVerified"
+    let nudgesBadge = row.nameMarks == nil && row.verification == "icon.peerVerified"
     let controlLabel = (row.miniApp ?? "") == "" ? (row.controlLabel ?? "") : ""
     let divider = (row.divider ?? false) && !active && !lit ? (row.kind == "topic" || (row.grossing ?? false) ? 50 : row.kind == "message" ? (row.inset ?? 70) : 56) : -1
     SearchRowSurface(active, lit, row.kind == "peer" ? 1 : 0, divider) {
