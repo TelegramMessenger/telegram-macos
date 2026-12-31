@@ -2,7 +2,7 @@ import ChatModeTypes
 import Foundation
 import InputDataUI
 import InputView
-import LoomCore
+import LoomApp
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
@@ -77,7 +77,7 @@ public final class ChecklistScreen: LoomBoundLibrary {
 
     static func restored(_ draft: LoomRecord, kept: LoomRecord, opened: LoomRecord, appends: Bool) -> LoomRecord? {
         guard let document = try? LoomScreenSource.bundled(id: "poll.newtodo", bundle: .module).bundledDocument(),
-              case let .record(result)? = LoomRule(document: document, trust: .app).run("reconcile", [.record(draft), .record(kept), .record(opened), .bool(appends)], reading: "result") else { return nil }
+              case let .record(result)? = Rules(document: document, trust: .app).run("reconcile", [.record(draft), .record(kept), .record(opened), .bool(appends)], reading: "result") else { return nil }
         return result
     }
 

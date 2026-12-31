@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 
 public final class PreviewSenderPolicy {
     public struct Rows: Equatable {
@@ -16,9 +16,9 @@ public final class PreviewSenderPolicy {
         public func row(of item: Int) -> Int? { parts.firstIndex { $0.contains(item) } }
     }
 
-    private let runtime: LoomRule
+    private let runtime: Rules
 
-    public init(_ document: Document) { runtime = LoomRule(document: document, trust: .app) }
+    public init(_ document: Document) { runtime = Rules(document: document, trust: .app) }
 
     private func decide(_ name: String, _ arguments: Value...) -> Value {
         runtime.run(name, arguments, reading: "decision") ?? .null
