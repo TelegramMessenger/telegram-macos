@@ -262,7 +262,7 @@ final class MessageFieldTests: XCTestCase {
 
     func testARightClickCorrectsIgnoresAndLearnsAWrongWord() throws {
         let setting = "ContinuousSpellCheckingEnabledTGGrowingTextView", saved = UserDefaults.standard.object(forKey: setting), presenter = LoomAppMenuHooks.customPresenter
-        var rows: [ContextMenuItem] = [], menus = 0, learned: [String] = [], late: [() -> Void] = [], waits = false
+        var rows: [ContextMenuItem] = [], menus = 0, late: [() -> Void] = [], waits = false
         defer {
             UserDefaults.standard.set(saved, forKey: setting)
             LoomAppMenuHooks.customPresenter = presenter
@@ -272,8 +272,7 @@ final class MessageFieldTests: XCTestCase {
             (rows, menus) = (menu.items, menus + 1)
             return true
         }
-        let words = try XCTUnwrap(LoomSpellingDictionary(affixes: Array("SET UTF-8\n".utf8), words: Array("3\nhello\nthe\nworld\n".utf8)))
-        let speller = LoomSpellingChecker(keep: { learned.append($0) }, work: { find, done in waits ? late.append { done(find()) } : done(find()) }) { script, done in done(script == .latin ? [words] : []) }
+        let speller = try XCTUnwrap(LoomSpellingChecker(affixes: "SET UTF-8\n", words: "3\nhello\nthe\nworld\n") { find, done in waits ? late.append { done(find()) } : done(find()) })
         speller.onChange = LoomTypesetEditor.checkSpellingAgain
         func shown(_ title: String) -> String { ContextMenuItem(title).title }
         func choice(_ title: String) -> ContextMenuItem? { rows.first { $0.title == shown(title) } }
@@ -310,7 +309,7 @@ final class MessageFieldTests: XCTestCase {
         point(.rightMouseDown, before: 12)
         XCTAssertEqual(rows.first?.title, "the")
         choice(InputDataUI.L.richTextEditor.menuLearnSpelling)?.handler?()
-        XCTAssertEqual(learned, ["thx"])
+        XCTAssertEqual(speller.misspellings(in: "thx wrold"), [4 ..< 9])
         for index in [8, 12] {
             point(.rightMouseDown, before: index)
             XCTAssertEqual(rows.first?.title, InputDataUI.L.richTextEditor.menuSelectAll)
