@@ -1360,7 +1360,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         guard let presentationOverride, presentationOverride !== appAppearance.presentation else { return base }
         return LoomEmbeddedScreen.overrideContext(presentationOverride, language: appAppearance.language) ?? base
     }
-    private static let directSettings: Set<String> = ["settings.root", "settings.general", "settings.notifications", "settings.data_storage", "settings.sessions", "settings.privacy", "settings.language", "settings.archive", "settings.blocked",
+    private static let directSettings: Set<String> = ["settings.general", "settings.notifications", "settings.data_storage", "settings.sessions", "settings.privacy", "settings.language", "settings.archive", "settings.blocked",
         "settings.autonight", "settings.network_usage", "settings.notificationsound", "settings.reactionnotifications", "settings.shortcuts", "settings.litemode", "settings.skins", "settings.auto_download",
         "settings.autoremove", "settings.notificationcategory", "settings.transcription", "settings.developer", "settings.lockdown", "settings.appupdate", "settings.twostep", "settings.about", "settings.folders.icon",
         "settings.aitools", "settings.aitools.pair", "settings.archive.guide", "settings.languagepreview", "settings.lockdown.intro", "settings.logout", "settings.personalchannel", "settings.phone.intro",
