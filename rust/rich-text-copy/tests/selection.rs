@@ -1,6 +1,35 @@
 use telegram_rich_text_copy::{Style::*, copy};
 
 #[test]
+fn copy_keeps_paragraph_breaks_before_blocks() {
+    let heading = "Bookmark on table";
+    let flow = r#"<span style="white-space:pre-wrap">"#;
+    for (style, block) in [
+        (Quote, r#"<blockquote style="white-space:pre-wrap">text</blockquote>"#),
+        (Pre, "<pre><code>text</code></pre>"),
+    ] {
+        for breaks in 1..=3 {
+            let text = format!("{heading}{}text\n\n\t\n\n\u{a0}", "\n".repeat(breaks));
+            let start = (heading.len() + breaks) as isize;
+            let result = copy(&text, &[(start..start + 4, style)]);
+            let explicit = "<br>".repeat(breaks - 1);
+            assert_eq!(
+                result.html,
+                format!(
+                    "<meta charset=\"utf-8\">{flow}{heading}{explicit}</span>{block}{flow}<br>\t<br><br>\u{a0}</span>"
+                )
+            );
+        }
+    }
+    assert_eq!(
+        copy("a\n\nq\n\nb", &[(3..4, Quote)]).html,
+        format!(
+            "<meta charset=\"utf-8\">{flow}a<br></span><blockquote style=\"white-space:pre-wrap\">q</blockquote>{flow}<br>b</span>"
+        )
+    );
+}
+
+#[test]
 fn only_visible_marks_offer_rich_text() {
     let reversed = std::ops::Range { start: 2, end: 1 };
     let marks = [(0..1, Link("file:a")), (1..2, Bold), (3..4, Italic), (4..4, Pre), (reversed, Code)];
