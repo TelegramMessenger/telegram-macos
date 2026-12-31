@@ -4,7 +4,7 @@ import InputDataUI
 import XCTest
 import ChatCore
 import LoomCore
-import LoomCompiler
+import LoomCompiler; import LoomTelegram
 import LoomSignalBridge
 import LoomUI
 import PlatformServices
@@ -156,7 +156,9 @@ final class ChatScreenLoomTests: XCTestCase {
 }
 
 func chatScreenSlotRoot(_ frame: NSRect, slots: ChatScreenSlots) throws -> LoomView {
-    let root = LoomView(document: try LoomScreenSource.bundled(id: "chat.screen", bundle: ChatUIResources.bundle).bundledDocument(), frame: frame)
+    var context = LoomUIContext(theme: .light, localize: { $0 }); context.libraries = LoomTelegramLibraries.registry()
+    for name in context.libraries.unimplemented where context.libraries.function(name, kind: .source) != nil { context.libraries.implementSource(name) { _, _, _ in {} } }
+    let root = LoomView(document: try LoomScreenSource.bundled(id: "chat.screen", bundle: ChatUIResources.bundle).bundledDocument(), context: context, frame: frame, trust: .app)
     root.backgroundToken = "clear"; root.passesThroughUnpainted = true
     root.media = { [slots] element, _ in slots.control(named: element.style.image) }
     _ = root.handle("open", [.double(frame.width), .double(frame.height), .record(["colors": .list([])])])
