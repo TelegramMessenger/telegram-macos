@@ -21,7 +21,7 @@ public final class WindowsApplication: DesktopApplication, PlatformApplication {
     private let displayAwake: WindowsDisplayAwake?
     private var attentionRequests = 0
 
-    public init(host: WindowsApplicationHost, center: NotificationCenter = .default, displayAwake: WindowsDisplayAwake? = .system) {
+    public init(host: WindowsApplicationHost, center: NotificationCenter = .default, displayAwake: WindowsDisplayAwake? = nil) {
         self.program = WindowsRestart.currentProgram()
         self.host = host
         self.displayAwake = displayAwake
