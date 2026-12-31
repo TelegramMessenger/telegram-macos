@@ -141,7 +141,7 @@ final class LinuxServicesTests: XCTestCase {
 
     func testTheSoundOutputStaysWhenAWindowPutsItsPlatformInFront() {
         let native = LinuxNativeSound(served: { false }, open: { _, _, _, _ in 2 }, need: { _ in 0 }, put: { _, _, _ in 0 }, run: { _, _ in }, flush: { _ in }, gain: { _, _ in }, speed: { _, _ in },
-                                      state: { _ in 0 }, played: { _ in 0 }, close: { _ in }, watch: { _, _ in 2 }, unwatch: { _ in }, devices: { _ in 0 })
+                                      state: { _ in 0 }, close: { _ in }, watch: { _, _ in 2 }, unwatch: { _ in })
         defer { Platform.installAudio(nil) }
         for window in [{ Elsewhere($0) }, { PassingOn($0) }] as [(PlatformServicing) -> PlatformServicing] {
             Platform.installAudio(nil)
