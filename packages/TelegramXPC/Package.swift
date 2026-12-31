@@ -245,7 +245,7 @@ let package = Package(
             dependencies: [
                 "WidgetEngineContract",
                 .product(name: "ContentDigest", package: "BoundedInflate"),
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"),
                 .product(name: "LoomWireBytes", package: "Loom"),
                 .product(name: "LoomAssetWire", package: "Loom"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
