@@ -1,22 +1,20 @@
 import Foundation; import PlatformServices
-import LoomUI
+import LoomApp
 
 final class AIFloatingContextDropController {
     var onDetach: (() -> Void)?
     var onDockedWindowMoved: ((LoomHostWindow) -> Void)?
-    private var attachedTarget: AssistantDropTarget?
+    private var isAttached = false
     private var windowObservers: [NSObjectProtocol] = []
 
     deinit {
         removeWindowObservers()
     }
 
-    func attachDirectly(_ target: AssistantDropTarget) {
+    func attach(to window: LoomHostWindow) {
         removeWindowObservers()
-        attachedTarget = target
-        if let window = target.window {
-            observe(window)
-        }
+        isAttached = true
+        observe(window)
     }
 
     func undockKeepingContext() {
@@ -25,8 +23,8 @@ final class AIFloatingContextDropController {
 
     func detach() {
         removeWindowObservers()
-        guard attachedTarget != nil else { return }
-        attachedTarget = nil
+        guard isAttached else { return }
+        isAttached = false
         onDetach?()
     }
 

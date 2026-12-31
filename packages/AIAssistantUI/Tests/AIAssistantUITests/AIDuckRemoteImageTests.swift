@@ -1,5 +1,5 @@
 import Foundation
-import LoomApp; import LoomCore
+import LoomApp
 import XCTest
 @testable import AIAssistantUI
 
