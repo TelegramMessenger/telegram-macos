@@ -120,14 +120,14 @@ public final class LoomThemeThumbnails: LoomLayeredImageSource {
         let animated = cloud && !load.hasImage
         let key = cacheKey(source)
         let signal = themeAppearanceThumbAndData(context: context, bubbled: bubbled, parent: presentation.colors, source: source, thumbSource: thumbSource) |> deliverOnMainQueue
-        load.disposable.set(signal.start(next: { [weak self, weak load] result, data in
-            cacheThemeThumb(result, source: source, bubbled: bubbled, thumbSource: thumbSource)
+        load.disposable.set(signal.start(next: { [weak self, weak load] image, data in
+            cacheThemeThumb(.init(image, true), source: source, bubbled: bubbled, thumbSource: thumbSource)
             let changed = LoomThemeThumbnails.installed.object(forKey: key)?.source != data
             LoomThemeThumbnails.installed.setObject(Installed(data), forKey: key)
             guard let load = load else { return }
             let first = !load.hasImage
             load.hasImage = true
-            load.update(result.image, animated)
+            load.update(image, animated)
             if first || changed { self?.onLoad?(load.key) }
         }))
     }

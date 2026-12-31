@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 @testable import SettingsUI
 import SwiftSignalKit
