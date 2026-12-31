@@ -16,10 +16,9 @@ final class LoomEmbeddedScreenTests: XCTestCase {
     private let frame = NSRect(x: 7, y: 9, width: 320, height: 180)
     private let root = FileManager.default.temporaryDirectory.appendingPathComponent("loom-embedded-\(UUID().uuidString)")
     private let id = "test.embedded", bundledSource = "Screen { Text(\"Embedded\") }"
-    private lazy var plainSource = LoomScreenSource.binary(try! page().encoded())
+    private lazy var plainSource = LoomScreenSource.binary(try! LoomCompiler.compile("Text(\"Embedded\")").encoded())
     override func setUp() { UITestBootstrap.install() }
     override func tearDown() { try? FileManager.default.removeItem(at: root) }
-    private func page(_ head: String = "", libraries: LoomLibraries? = nil) throws -> Document { try LoomCompiler.compile(head + "\nText(\"Embedded\")", libraries: libraries) }
     private func makeEnvironment(overrides: URL? = nil, direct: Bool = false) -> LoomUIEnvironment { LoomUIEnvironment(overrides: overrides, overrideTrust: .untrusted) { let context = LoomUIContext(theme: .light, localize: { $0 }); return direct ? context : context.onLoomView } }
     private func bundled(_ document: Document, id: String = "test.embedded") throws -> LoomScreenSource {
         .bundled(id: id, bundle: try LoomTestFixtures.bundle(at: root.appendingPathComponent("Embedded.bundle"), id: id, binary: document.encoded(), source: bundledSource))
@@ -69,7 +68,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
     }
 
     func testBundledDocumentHasAppTrustAndNoOverrideSubscriptionOrControllerOwner() throws {
-        let document = try page("title \"Bundled\"")
+        let document = try LoomCompiler.compile("title \"Bundled\"\nText(\"Embedded\")")
         let screen = try embed(bundled(document))
         XCTAssertEqual(screen.source.id, id)
         XCTAssertEqual(screen.document, document)
@@ -95,8 +94,8 @@ final class LoomEmbeddedScreenTests: XCTestCase {
     #if DEBUG
 
     func testCheckoutInvalidatesTheDecodedHostCacheAndUpdatesTheOpenScreen() throws {
-        let original = try page("title \"Bundled\"\nstate selection = 0")
-        let replacement = try page("title \"Live\"\nstate selection = 0")
+        let original = try LoomCompiler.compile("title \"Bundled\"\nstate selection = 0\nText(\"Embedded\")")
+        let replacement = try LoomCompiler.compile("title \"Live\"\nstate selection = 0\nText(\"Embedded\")")
         let source = try bundled(original)
         let savedLiveDocuments = LoomScreenSource.liveDocuments
         defer { LoomScreenSource.liveDocuments = savedLiveDocuments }
@@ -122,7 +121,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
     func testInvalidBinaryReturnsNil() { XCTAssertNil(LoomEmbeddedScreen(.binary(Data()), environment: makeEnvironment(), account: nil, frame: frame)) }
 
     func testSensitiveDocumentSkipsOverrideAndExport() throws {
-        let document = try page("meta sensitive = true")
+        let document = try LoomCompiler.compile("meta sensitive = true\nText(\"Embedded\")")
         let source = try bundled(document)
         let environment = makeEnvironment(overrides: root)
         try environment.resolver.writeOverride(id: id, source: "title \"Override\"\n" + bundledSource)
@@ -135,7 +134,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
 
     #if os(macOS)
     func testOverrideTrustReloadRejectionAndUnsubscribe() throws {
-        let bundled = try page("title \"Bundled\"\nstate selection = 0")
+        let bundled = try LoomCompiler.compile("title \"Bundled\"\nstate selection = 0\nText(\"Embedded\")")
         let source = try self.bundled(bundled)
         let environment = makeEnvironment(overrides: root)
         let resolver = environment.resolver
@@ -276,11 +275,12 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         libraries.implementAction("embeddedAccount.tap") { args, call in
             actionAccounts[args[0].text, default: []].append(identity(call))
         }
-        let document = try page("""
+        let document = try LoomCompiler.compile("""
         import embeddedAccount
         state hasAccount = false from embeddedAccount.owner()
         on appear { embeddedAccount.tap("appear") }
         on tap { embeddedAccount.tap("tap") }
+        Text("Embedded")
         """, libraries: libraries)
         let source = LoomScreenSource.binary(document.encoded())
         let first = try XCTUnwrap(LoomEmbeddedScreen(source, environment: environment, account: firstAccount, frame: frame, libraries: libraries))
@@ -402,7 +402,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
             starts += 1
             return { withExtendedLifetime(account) { cancellations += 1 } }
         }
-        let document = try page("import embeddedAccount\nstate owner = nil from embeddedAccount.owner()", libraries: libraries)
+        let document = try LoomCompiler.compile("import embeddedAccount\nstate owner = nil from embeddedAccount.owner()\nText(\"Embedded\")", libraries: libraries)
         let source = LoomScreenSource.binary(document.encoded())
         weak var releasedAccount: Account?
         try autoreleasepool {
