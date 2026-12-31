@@ -172,12 +172,12 @@ func captionLayout(f, old, w) {
     let lines = overflows ? text.lines(whole, f.size, room - captionInset(marks, 0)) : []
     let label = [["text": l10n("StoryItem.Text.ShowMore"), "weight": "bold", "color": "text"]]
     let extent = overflows ? text.measure(label, ["size": f.size]) : [0, 0]
-    let shown = overflows ? captionRuns(f, captionCut(marks, captionEnd(f, marks, lines[1].index, room - extent[0]))) : whole
+    let shown = overflows ? map(captionRuns(f, captionCut(marks, captionEnd(f, marks, lines[1].index, room - extent[0]))), s => [...s, "link": nil]) : whole
     let size = text.measure(shown, ["size": f.size, "rendered": true], room)
     let same = old.on && old.source == f.text
     let changed = !same || old.lines != size[2]
     let more = overflows ? ["text": label, "w": extent[0], "h": extent[1], "rtl": last(text.frames(shown, f.size, room, 2)).rtl] : nil
-    return [...f, "source": f.text, "text": shown, "textW": size[0], "textH": size[1], "lines": size[2], "overflows": overflows, "more": more,
+    return [...f, "source": f.text, "text": shown, "textW": size[0], "textH": size[1], "lines": size[2], "overflows": overflows, "more": more, "copies": count(filter(shown, s => s.quote.link != nil)) > 0,
         "serial": (old.serial ?? 0) + (changed ? 1 : 0), "appear": f.animated && changed && !same,
         "endsLeft": overflows ? more.rtl : f.revealed && same && old.endsLeft == true, "h": min(size[1] + 20, 228)]
 }
@@ -651,7 +651,7 @@ component CaptionBody() {
             .frame(width: cap.textW + 4, height: cap.textH + 6)
             .margin(leading: captionX() - 2, top: 7)
             .selectable(!captionRevealable())
-            .disabled(captionRevealable())
+            .disabled(captionRevealable() && !cap.copies)
             .keyframes(opacity: cap.appear ? [0, 1] : [], duration: 0.2, curve: "easeOut", restart: cap.serial)
             .accessibility("", role: "staticText", value: cap.spoken)
             .onLink { emit("captionPress", url) }

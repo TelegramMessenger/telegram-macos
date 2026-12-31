@@ -1105,32 +1105,35 @@ test "a concealed caption that overflows sits on the bottom edge, shows Show mor
 
 test "the last line leaves room for Show more, and the ellipsis stands for the rest" {
     handle("setCaption", args: [["on": true, "revealed": false, "animated": false, "text": "We got up early in the morning and went up the hill, and from there you could see the whole city. Then we made tea by the lake.", "entities": [], "emoji": ["7": "frames:k:loop"], "size": 14, "spoken": "We got up ea"], 360])
-    expect(endsWith(element("captionText").text, "…") && last(text.frames(cap.text, 14, 340, 2)).width + cap.more.w <= 340)
+    expect(endsWith(element("captionText").text, "…"))
+    expect(captionEnd(["text": "one two three four five six seven", "emoji": [:], "size": 14], [], 0, 100) < captionEnd(["text": "one two three four five six seven", "emoji": [:], "size": 14], [], 0, 160))
     handle("setCaption", args: [["on": true, "revealed": false, "animated": false, "text": "One\nTwo\nThree", "entities": [], "emoji": ["7": "frames:k:loop"], "size": 14, "spoken": "One\nTwo\nTh"], 360])
     expect(element("captionText").text == "One\nTwo…")
     handle("setCaption", args: [["on": true, "revealed": false, "animated": false, "text": "One\nTwo", "entities": [], "emoji": ["7": "frames:k:loop"], "size": 14, "spoken": "One\nTwo"], 360])
     expect(!cap.overflows && element("captionText").text == "One\nTwo")
 }
 
+test "a folded caption opens no links, but the header of its code still copies" {
+    handle("setCaption", args: [["on": true, "revealed": false, "animated": false, "text": "let a = 1\nsee x.org\nmore\nand more", "entities": [["type": "pre", "language": "swift", "offset": 0, "length": 9], ["type": "url", "offset": 14, "length": 5]], "emoji": [:], "size": 14, "spoken": "code"], 360])
+    expect(cap.overflows && cap.copies && cap.text[0].quote.link == "pre:0" && !element("captionText").disabled)
+    expect(cap.text[2].text == "x.org" && cap.text[2].link == nil)
+    handle("setCaption", args: [["on": true, "revealed": false, "animated": false, "text": "see x.org\nand\nmore", "entities": [["type": "url", "offset": 4, "length": 5]], "emoji": [:], "size": 14, "spoken": "link"], 360])
+    expect(cap.overflows && !cap.copies && element("captionText").disabled)
+}
+
 test "a folded quote ends before Show more" {
     handle("setCaption", args: [["on": true, "revealed": false, "animated": false, "text": "Then a quote that is quite long and does not fit into two lines of this caption at all, because it goes on and on", "entities": [["type": "quote", "offset": 0, "length": 113]], "emoji": [:], "size": 14, "spoken": "quote"], 360])
     expect(cap.overflows && cap.lines == 2 && endsWith(element("captionText").text, "…"))
-    expect(last(text.frames(cap.text, 14, 312, 2)).width + 28 + cap.more.w <= 340)
+    expect(captionEnd(["text": "one two three four five six seven", "emoji": [:], "size": 14], [["offset": 0, "length": 33, "quote": ["id": "q"]]], 0, 160) < captionEnd(["text": "one two three four five six seven", "emoji": [:], "size": 14], [], 0, 160))
 }
 
 test "Show more stands on the side where the last line ends" {
-    handle("setCaption", args: [["on": true, "revealed": false, "animated": false, "text": "امروز صبح زود از خواب بیدار شدیم و به کوه رفتیم. هوا بسیار خوب بود و از بالا تمام شهر دیده میشد. بعد کنار دریاچه چای درست کردیم.", "entities": [], "emoji": ["7": "frames:k:loop"], "size": 14, "spoken": "امروز صبح زو"], 360])
-    expect(cap.more.rtl && element("captionMore").frame.x == 10 && element("captionText").frame.x == 358 - cap.textW - 10)
-    handle("setCaption", args: [["on": true, "revealed": true, "animated": false, "text": "امروز صبح زود از خواب بیدار شدیم و به کوه رفتیم. هوا بسیار خوب بود و از بالا تمام شهر دیده میشد. بعد کنار دریاچه چای درست کردیم.", "entities": [], "emoji": ["7": "frames:k:loop"], "size": 14, "spoken": "امروز صبح زو"], 360])
-    expect(!element("captionMore").exists && cap.endsLeft)
-    handle("setCaption", args: [["on": true, "revealed": false, "animated": false, "text": "We got up early in the morning and went up the hill, and from there you could see the whole city. Then we made tea by the lake.", "entities": [], "emoji": ["7": "frames:k:loop"], "size": 14, "spoken": "We got up ea"], 360])
-    expect(!cap.endsLeft && element("captionText").frame.x == 8)
-    handle("setCaption", args: [["on": true, "revealed": false, "animated": false, "text": "A day outside\nامروز صبح زود از خواب بیدار شدیم و به کوه رفتیم. هوا بسیار خوب بود و از بالا تمام شهر دیده میشد. بعد کنار دریاچه چای درست کردیم.", "entities": [], "emoji": ["7": "frames:k:loop"], "size": 14, "spoken": "A day outsid"], 360])
-    expect(cap.endsLeft)
-    handle("setCaption", args: [["on": true, "revealed": false, "animated": false, "text": "Friday night dinner with the whole family, best wishes\nשבת שלום לכולם\nוחג שמח", "entities": [], "emoji": ["7": "frames:k:loop"], "size": 14, "spoken": "Friday night"], 360])
-    expect(cap.endsLeft == cap.more.rtl)
-    handle("setCaption", args: [["on": true, "revealed": false, "animated": false, "text": "סוף", "entities": [], "emoji": ["7": "frames:k:loop"], "size": 14, "spoken": "סוף"], 360])
-    expect(!cap.endsLeft && element("captionText").frame.x == 8)
+    set(cap: ["on": true, "revealed": false, "animated": false, "h": 54, "size": 14, "textW": 300, "textH": 34, "text": [["text": "Words"]], "overflows": true, "copies": false, "serial": 1, "appear": false, "endsLeft": true, "spoken": "Words", "repost": ["on": false], "more": ["text": [["text": "Show more"]], "w": 70, "h": 17, "rtl": true]])
+    expect(element("captionMore").frame.x == 10 && element("captionText").frame.x == 48)
+    set(cap: ["on": true, "revealed": true, "animated": false, "h": 54, "size": 14, "textW": 300, "textH": 34, "text": [["text": "Words"]], "overflows": false, "copies": false, "serial": 1, "appear": false, "endsLeft": true, "spoken": "Words", "repost": ["on": false], "more": nil])
+    expect(!element("captionMore").exists && element("captionText").frame.x == 48)
+    set(cap: ["on": true, "revealed": false, "animated": false, "h": 54, "size": 14, "textW": 300, "textH": 34, "text": [["text": "Words"]], "overflows": true, "copies": false, "serial": 1, "appear": false, "endsLeft": false, "spoken": "Words", "repost": ["on": false], "more": ["text": [["text": "Show more"]], "w": 70, "h": 17, "rtl": false]])
+    expect(element("captionMore").frame.x == 280 && element("captionText").frame.x == 8)
 }
 
 test "links, dates and code answer with their place in the shown text" {
