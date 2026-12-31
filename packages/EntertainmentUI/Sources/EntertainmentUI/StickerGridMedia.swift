@@ -6,7 +6,7 @@ import Foundation
 import FoundationUtils
 import InAppSettings
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomTelegram
 import LoomTelegramAPI
 import LoomUI
