@@ -56,7 +56,10 @@ final class AIFloatingPanelView {
             environment: environment,
             account: account,
             frame: AIFloatingPanelResize.canvas(frame),
-            images: AIDuckImages(prefix: "panel-avatar:", image: { [weak self] in self?.avatar.name == $0 ? self?.avatar.image : nil }),
+            images: LoomChainedImageSource(.prefix("panel-avatar:")) { [weak self] name, _, _, _, update in
+                update(self?.avatar.name == name ? self?.avatar.image : nil, false)
+                return nil
+            },
             media: { [weak self] element, _ in
                 guard let self, element.image == "panel.chat" else { return nil }
                 return LoomViewSlot(self.sheets)

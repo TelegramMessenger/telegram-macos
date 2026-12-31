@@ -5,7 +5,6 @@ import TelegramUtils
 
 final class AIDuckFrost {
     static let erosion: CGFloat = 3
-    static let threshold: CGFloat = 0.12
     static let imagePrefix = "duck-frost:"
 
     private static let maskQueue = DispatchQueue(label: "telegram.ai-duck.frost-mask", qos: .userInitiated)
@@ -186,24 +185,5 @@ final class AIDuckFrost {
                 pixels = output
             }
         }
-    }
-}
-
-final class AIDuckImages: LoomLayeredImageSource {
-    private let prefix: String
-    private let image: (String) -> LoomPixelImage?
-    let fallback: LoomImageSource?
-
-    init(prefix: String, image: @escaping (String) -> LoomPixelImage?, fallback: LoomImageSource? = nil) {
-        self.prefix = prefix
-        self.image = image
-        self.fallback = fallback
-    }
-
-    func owns(_ name: String) -> Bool { name.hasPrefix(prefix) }
-
-    func loadOwn(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        update(image(name), false)
-        return nil
     }
 }
