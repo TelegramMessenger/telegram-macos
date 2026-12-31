@@ -1,7 +1,7 @@
 import LoomCore
 import InputDataUI
 import TelegramContext
-import LoomUI; import TelegramTheme
+import TelegramTheme
 
 func settingsTwoStepPresenter(
     resetRoot: @escaping (LoomNavigationHost) -> Void = removeUntilPrivacyAndSecurity,

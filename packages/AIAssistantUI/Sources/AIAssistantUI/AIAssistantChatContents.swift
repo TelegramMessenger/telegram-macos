@@ -1,3 +1,4 @@
+import Foundation
 import LoomApp
 import Localization
 import ImageDecodeXPC
@@ -12,7 +13,6 @@ import ChatModeTypes
 import InputView
 import TelegramContext
 import LocalAgent
-import LoomUI
 import LoomWidgets
 import TelegramUtils
 import InputDataUI

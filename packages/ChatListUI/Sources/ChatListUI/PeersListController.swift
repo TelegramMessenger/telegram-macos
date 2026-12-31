@@ -211,9 +211,9 @@ public class PeerListSession<Context: AccountContextProtocol> {
         list.isEmbeddedPage = true
         list.navigationController = navigationController
         list.loadViewIfNeeded()
-        if let loomView = list.loomView {
-            ChatListDropTarget.register(loomView) { [weak list] point in
-                list?.loomView?.chatListDropTarget(atWindowPoint: point) { id in
+        if let page = list.platformView {
+            ChatListDropTarget.register(page) { [weak list] point in
+                list?.platformView?.chatListDropTarget(atWindowPoint: point) { id in
                     guard let id = Int64(id), let peer = (list?.images as? any LoomPeerAvatarSource)?.peer(EnginePeer.Id(id)) else { return nil }
                     return .peer(peer)
                 }
@@ -223,7 +223,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
         contactsLayoutDisposable.set(opensOnPress.start(next: { [weak list] opensOnPress in
             guard let list else { return }
             list.set("openOnPress", .bool(opensOnPress))
-            list.loomView?.updateNow()
+            list.platformView?.updateNow()
         }))
         pane.listOverlay = LoomHostedControl(list.view, opacity: true)
         list.updateContainerContentInsets(containerContentInsets)
@@ -695,7 +695,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
         searchReady.set((searchSection.selected.ready.get() |> take(1) |> deliverOnMainQueue).start(next: { [weak searchSection, weak self] _ in
             if let searchSection, let self, self.searchSection === searchSection {
                 let tabs = makePeerSearchTabs(context: self.context, section: searchSection.pager, frame: self.pane.searchViewRect)
-                let slot = LoomHostedControl(tabs?.view ?? searchSection.pager.view, opacity: true, motion: self.searchOverlay)
+                let slot = LoomHostedControl(tabs?.platformView ?? searchSection.pager.view, opacity: true, motion: self.searchOverlay)
                 let ids = LoomApp.Value.list(tags.map { .string(String($0.rawValue)) })
                 let moveTab: ((Bool, Int) -> Void)? = tabs.map { panel in { [weak panel] back, page in _ = panel?.handle("moveTab", [.bool(back), ids, .int(page)]) } }
                 var mounted = false

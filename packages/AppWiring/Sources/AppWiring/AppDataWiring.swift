@@ -8,7 +8,6 @@ import LoomCore
 import LoomSignalBridge
 import LoomTelegram
 import LoomTelegramAPI
-import LoomUI
 import NewsUI
 import PlatformServices
 import SceneEffects
@@ -97,7 +96,7 @@ public enum AppData {
         if !toast.isEmpty, let window = AppCall.window(call) { LoomAppUI.toast(toast, for: window) }
     }
 
-    public static func liteModeChanged() { delay(0.1, closure: { telegramUpdateTheme(TelegramTheme.theme.new(), animated: false) }) }
+    public static func liteModeChanged() { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { telegramUpdateTheme(TelegramTheme.theme.new(), animated: false) } }
 }
 
 public extension AppAccountContext {

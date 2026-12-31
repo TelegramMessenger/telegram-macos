@@ -134,6 +134,9 @@ def main():
         path = directory / "cases"
         path.write_bytes(pack(rows))
         a, b = output(swift, path), output(rust, path)
+        size = len(rows) * 136
+        if not rows or len(a) != size or len(b) != size:
+            raise SystemExit(f"expected {size} bytes of replies each, got Swift {len(a)} and Rust {len(b)}")
         if a != b:
             place = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
             raise SystemExit(f"different at byte {place} of {len(a)} and {len(b)}: {rows[min(place // 136, len(rows) - 1)]}")

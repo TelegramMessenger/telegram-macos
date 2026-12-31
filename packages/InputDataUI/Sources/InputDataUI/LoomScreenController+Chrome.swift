@@ -106,8 +106,8 @@ extension LoomScreenController {
         sections?.pager.view.update(context: environment.context)
     }
     private func syncSearch(animated: Bool) {
-        guard let slot = searchSlot, let view = loomView else { return }
-        let shown = view.value(of: slot)?.isTruthy ?? false
+        guard let slot = searchSlot else { return }
+        let shown = slotValue(slot)?.isTruthy ?? false
         guard shown != searchShown, let search = searchBand ?? makeSearchBand() else { return }
         searchShown = shown
         insetSectionsForSearch(shown, animated: animated)
@@ -135,7 +135,7 @@ extension LoomScreenController {
             self.reportQuery("", force: true)
         }
         band.onHidden = { [weak self, weak band] in if self?.searchShown == false { band?.view.isHidden = true } }
-        view.addSubview(band.view, positioned: .above, relativeTo: contentSectionsBar?.view ?? sections?.pager.view ?? loomView)
+        view.addSubview(band.view, positioned: .above, relativeTo: contentSectionsBar?.view ?? sections?.pager.view ?? platformView)
         return band
     }
     func layoutSearchBand() {

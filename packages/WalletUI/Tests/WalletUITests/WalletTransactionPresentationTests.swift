@@ -1,6 +1,5 @@
 import XCTest
 import Foundation
-import LoomCore
 @testable import WalletUI
 
 @available(macOS 10.15, *)

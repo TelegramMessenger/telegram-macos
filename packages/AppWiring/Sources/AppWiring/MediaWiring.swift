@@ -332,7 +332,7 @@ private final class LoomPeerStatusMedia: LoomSlotControl {
     private func screenPeer() -> EngineRawPeer? {
         var parent = view.superview
         while let current = parent {
-            if current is LoomView { return (LoomScreenController.owner(of: current)?.images as? any LoomPeerAvatarSource)?.peer(peerId) }
+            if current is any LoomPageView { return (LoomScreenController.owner(of: current)?.images as? any LoomPeerAvatarSource)?.peer(peerId) }
             parent = current.superview
         }
         return nil

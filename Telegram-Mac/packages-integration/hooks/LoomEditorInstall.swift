@@ -5,11 +5,11 @@ import AssistantStudio
 import ColorPalette
 import ImageDecodeXPC
 import InputDataUI
+import LoomApp
 import LoomPlugins
 import LoomTelegram
 import LoomTelegramAPI
 import LoomTools
-import LoomUI
 import LoomUpdates
 import SettingsUI
 import SwiftSignalKit

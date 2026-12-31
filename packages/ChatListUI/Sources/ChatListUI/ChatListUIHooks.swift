@@ -1,7 +1,6 @@
 import Foundation; import LoomApp; import PlatformServices
 import FeatureNavigation
 import AppAnalytics
-import LoomUI
 import TelegramCore
 import SwiftSignalKit
 import TelegramContext

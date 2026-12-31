@@ -1,6 +1,6 @@
+import InputDataUI
 import Foundation
 import SwiftSignalKit
-import LoomUI
 
 open class ChatListRow {
     public let initialSize: NSSize

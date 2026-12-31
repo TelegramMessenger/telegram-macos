@@ -440,23 +440,33 @@ component GiftBoostsLine(before, after) {
         Span(after).weight(.medium)
     }.font(size: 13).color(.text).lineLimit(1).textAlign(.center).fillWidth()
 }
-component PremiumStickerCarousel(width, height, items, position, selected, label) {
-    let side = 220
+func stickerCarouselPlace(slot, position, width, height, side) {
     let turn = 6.283185307179586
+    let angle = (slot - position) * turn
+    let x = -width - side / 2 - 30 + cos(angle) * floor(width * 4) / 2
+    let y = height / 2 + sin(angle) * height * 1.1
+    let isInView = x > -side / 2 && x < width + side / 2 && y > -side / 2 && y < height + side / 2
+    return isInView ? ["x": x, "y": y, "distance": min(abs(angle), turn - abs(angle))] : nil
+}
+component PremiumStickerCarousel(width, height, stickers, effects, position, label) {
+    let side = 220
+    let effectSide = side * 1.3
     ZStack(alignment: .topLeading) {
-        for effect in [false, true] key effect {
-            let size = effect ? side * 1.3 : side
-            for i in range(items) key i {
-                let angle = (i / items - position) * turn
-                let distance = min(abs(angle), turn - abs(angle))
-                let x = -width - side / 2 - 30 + cos(angle) * floor(width * 4) / 2
-                let y = height / 2 + sin(angle) * height * 1.1
-                if x > -side / 2 && x < width + side / 2 && y > -side / 2 && y < height + side / 2 {
-                    Media((effect ? "premiumFeatures:effect:" : "premiumFeatures:sticker:") + str(i))
-                        .frame(width: size, height: size).scale(1 - distance * 0.75)
-                        .opacity(effect ? 1 : 1 - distance * 0.6).value(effect && i == selected ? 1 : 0)
-                        .offset(x: x - size / 2, y: y - size / 2).accessibility(role: "none")
-                }
+        for i in range(count(stickers)) key i {
+            let place = stickerCarouselPlace(i / count(stickers), position, width, height, side)
+            if place != nil {
+                Media(stickers[i]).frame(width: side, height: side)
+                    .scale(1 - place.distance * 0.75).opacity(1 - place.distance * 0.6)
+                    .offset(x: place.x - side / 2, y: place.y - side / 2).accessibility(role: "none")
+            }
+        }
+        for effect in effects key effect.run {
+            let place = stickerCarouselPlace(effect.sticker / count(stickers), position, width, height, side)
+            if place != nil {
+                Media(effect.source).frame(width: effectSide, height: effectSide).scale(1 - place.distance * 0.75)
+                    .offset(x: place.x - effectSide / 2, y: place.y - effectSide / 2).accessibility(role: "none")
+                    .onChange { if newValue.event == "end" || newValue.event == "failed" { emit("stickerEffectEnded", effect.run) } }
+                    .onDisappear { emit("stickerEffectEnded", effect.run) }
             }
         }
     }.frame(width: width, height: height).clip().accessibility(label, role: "image")

@@ -2,7 +2,6 @@ import PlatformServices
 import InputDataUI
 import Foundation
 import Localization
-import LoomCore
 import LoomApp
 import SwiftSignalKit
 import TelegramContext
