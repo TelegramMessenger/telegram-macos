@@ -39,6 +39,7 @@ final class ProfileGiftMusicTests: XCTestCase {
         XCTAssertEqual(music.step(dt: 1 / 60, now: 100).on, 0)
         tap.feed(pcm, sampleIndex: 0, restart: true)
         wait(for: [received], timeout: 5)
+        XCTAssertEqual(try XCTUnwrap(music.analysis.sample(at: 3)?.step) - XCTUnwrap(music.analysis.sample(at: 2.5)?.step), 1, accuracy: 0.025)
 
         let idle = ProfileOrbit(ids: ["gift"])
         let dancing = ProfileOrbit(ids: ["gift"])
@@ -85,6 +86,7 @@ final class ProfileGiftMusicTests: XCTestCase {
         music.updateStatus(status(.playing, generation: 0))
         XCTAssertEqual(music.step(dt: 1 / 60, now: 105).on, 0)
         music.updateStatus(status(.buffering(initial: false, whilePlaying: true), seek: 1))
+        XCTAssertNil(music.analysis.sample(at: 3))
         music.updateStatus(status(.playing, seek: 1, generation: 105))
         XCTAssertEqual(music.step(dt: 1 / 60, now: 105).on, 0)
     }

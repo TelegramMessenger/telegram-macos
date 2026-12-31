@@ -206,6 +206,7 @@ mod tests {
 
         let fps = rate / 512.0;
         let beats = id(beats_open(0, &fps.to_ne_bytes())).unwrap();
+        assert!(!beats_sample(beats, &0.0f64.to_ne_bytes(), &mut [0; 112]));
         assert!(beats_reset(beats, &[], &mut []));
     }
 }
