@@ -1,7 +1,7 @@
 import Foundation
 import InputDataUI
 import PlatformServices
-import LoomCore
+import LoomApp
 import LoomUI
 
 final class LoomPlainInputField: PlatformInputField, PlatformTextEditorHost {

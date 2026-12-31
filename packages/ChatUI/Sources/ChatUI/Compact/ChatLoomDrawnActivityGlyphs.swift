@@ -7,7 +7,6 @@ import ChatModeTypes
 import InputDataUI
 import InputTextView
 import LoomApp
-import LoomCore
 import TelegramCore
 
 final class ChatLoomDrawnActivityTrack {

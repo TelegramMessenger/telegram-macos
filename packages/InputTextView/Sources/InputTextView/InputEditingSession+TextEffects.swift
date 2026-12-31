@@ -1,4 +1,4 @@
-import Colors; import LoomCore; import LoomUI; import TelegramTheme
+import Colors; import LoomApp; import LoomUI; import TelegramTheme
 import Foundation
 import PlatformServices
 

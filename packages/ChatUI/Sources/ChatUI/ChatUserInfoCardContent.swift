@@ -1,6 +1,6 @@
 import ChatHistoryModel
 import HiddenChats
-import LoomCore
+import LoomApp
 import TelegramCore
 import TelegramContext
 import TelegramHelpers

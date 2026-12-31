@@ -1,7 +1,7 @@
 import PlatformServices
 import Foundation
 import ChatCore
-import LoomCore
+import LoomApp
 import LoomUI
 import FoundationUtils
 

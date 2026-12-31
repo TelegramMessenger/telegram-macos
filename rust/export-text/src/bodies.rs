@@ -144,6 +144,7 @@ fn records<T>(page: &[u8], mut render: impl FnMut(&[u8]) -> Option<T>) -> Option
 struct Text<'a> {
     text: &'a str,
     units: Vec<u16>,
+    preserve_spacing: bool,
 }
 
 fn width(byte: u8) -> usize {
@@ -188,6 +189,12 @@ fn places(text: &str, edges: &[(usize, bool, usize)]) -> Option<Vec<usize>> {
 }
 
 impl<'a> Text<'a> {
+    fn new(text: &'a str, render_html: bool) -> Self {
+        let preserve_spacing = render_html
+            && (text.contains('\t') || text.contains("  ") || text.starts_with(' ') || text.contains("\n "));
+        Self { text, units: Vec::new(), preserve_spacing }
+    }
+
     fn len(&self) -> usize {
         if self.units.is_empty() { self.text.len() } else { self.units.len() }
     }
@@ -226,7 +233,7 @@ fn segments<'a>(record: &'a [u8], format: BodyFormat, out: &mut Vec<u8>) -> Opti
     }
     let mut input = Input(record);
     let text = input.text()?;
-    let mut source = Text { text, units: Vec::new() };
+    let mut source = Text::new(text, format != BodyFormat::Json);
     let ascii = text.is_ascii();
     let length = if ascii { text.len() } else { units(text.as_bytes()) };
     let mut marks = Vec::new();
@@ -528,7 +535,15 @@ where
         out.extend_from_slice(b"<code>");
         closes.push(b"</code>");
     }
-    if pre.is_some() || code { Marks::Page } else { Marks::Lines }.write(piece, out);
+    if pre.is_some() || code {
+        Marks::Page.write(piece, out);
+    } else if source.preserve_spacing && piece.contains([' ', '\t']) {
+        out.extend_from_slice(b"<span style=\"white-space: break-spaces\">");
+        Marks::Lines.write(piece, out);
+        out.extend_from_slice(b"</span>");
+    } else {
+        Marks::Lines.write(piece, out);
+    }
     for close in closes.into_iter().rev() {
         out.extend_from_slice(close);
     }
@@ -542,10 +557,10 @@ pub fn is_allowed_href(url: &str) -> bool {
     allowed(url)
 }
 
-fn decode_marks<'a>(record: &'a [u8]) -> Option<(Text<'a>, Vec<Mark<'a>>, Vec<(usize, bool, usize)>)> {
+fn decode_marks(record: &[u8], render_html: bool) -> Option<(Text<'_>, Vec<Mark<'_>>, Vec<(usize, bool, usize)>)> {
     let mut input = Input(record);
     let text = input.text()?;
-    let mut source = Text { text, units: Vec::new() };
+    let mut source = Text::new(text, render_html);
     let ascii = text.is_ascii();
     let length = if ascii { text.len() } else { units(text.as_bytes()) };
     let mut marks = Vec::new();
@@ -588,7 +603,7 @@ fn decode_marks<'a>(record: &'a [u8]) -> Option<(Text<'a>, Vec<Mark<'a>>, Vec<(u
 }
 
 pub fn single_message_html(record: &[u8]) -> Option<Vec<u8>> {
-    let (source, marks, edges) = decode_marks(record)?;
+    let (source, marks, edges) = decode_marks(record, true)?;
     let mut out = Vec::with_capacity(source.text.len());
     let mut position = 0;
     let mut active = BTreeSet::<usize>::new();
@@ -624,7 +639,7 @@ pub fn single_message_html(record: &[u8]) -> Option<Vec<u8>> {
 }
 
 pub fn single_message_runs(record: &[u8]) -> Option<Vec<u8>> {
-    let (source, marks, edges) = decode_marks(record)?;
+    let (source, marks, edges) = decode_marks(record, false)?;
     if source.text.is_empty() {
         return Some(0u32.to_le_bytes().to_vec());
     }

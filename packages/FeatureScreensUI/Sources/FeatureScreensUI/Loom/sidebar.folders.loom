@@ -22,6 +22,7 @@ state list = ["width": 0, "height": 0, "rootX": 0, "rootY": 0]
 state titleWidth = 0
 state measuredFont = nil
 state preview = nil
+state dropFolders = []
 state selectedElementId = ""
 
 on appear() { selectedElementId = selectedFolderElementId() }
@@ -105,20 +106,24 @@ func dropFolderSelected(id) = id == selectedElementId
 
 component Folder(row, selectedText) {
     let r = drawnFolder(row)
-    SidebarFolderItem(id: r.id, icon: r.icon, spans: r.spans, selected: folderSelected(r.id),
-        badge: r.badge, unmuted: r.hasUnmutedUnread ?? false, width: pw, scale: m.scale,
-        metrics: [...folderDimensions(r), "mode": iconMenu() ? appearance : "default"], cutout: folderCutout(r))
-        .pressOpacity(1)
-        .accessibility(rowLabel(r), role: "button")
-        .accessibilityValue(folderSelected(r.id) ? selectedText : "")
-        .onTap { foldersSidebar.select(r.id, folderSelected(r.id)) }
-        .onMenu {
-            var muted = false
-            if r.plain && !iconMenu() { muted = await foldersSidebar.allMuted(r.id) }
-            let picked = await ui.menu(folderMenu(r, muted))
-            if picked != nil { foldersSidebar.perform(r.id, picked) }
-        }
-        .id("folder." + r.id)
+    ZStack {
+        SidebarFolderItem(id: r.id, icon: r.icon, spans: r.spans, selected: folderSelected(r.id),
+            badge: r.badge, unmuted: r.hasUnmutedUnread ?? false, width: pw, scale: m.scale,
+            metrics: [...folderDimensions(r), "mode": iconMenu() ? appearance : "default"], cutout: folderCutout(r))
+            .pressOpacity(1)
+            .accessibility(rowLabel(r), role: "button")
+            .accessibilityValue(folderSelected(r.id) ? selectedText : "")
+            .onTap { foldersSidebar.select(r.id, folderSelected(r.id)) }
+            .onMenu {
+                var muted = false
+                if r.plain && !iconMenu() { muted = await foldersSidebar.allMuted(r.id) }
+                let picked = await ui.menu(folderMenu(r, muted))
+                if picked != nil { foldersSidebar.perform(r.id, picked) }
+            }
+            .id("folder." + r.id)
+        ZStack {}.fillWidth().fillHeight().accessibility(role: "none")
+            .dropKinds("app").onDrop { emit("chatDrop", r.id, text) }.disabled(!contains(dropFolders, r.id))
+    }
 }
 
 if preview != nil {
@@ -162,6 +167,7 @@ if preview != nil {
             .fillWidth()
             .margin(top: t)
             .animation(duration: motion(), curve: "easeInOut")
+            .dropKinds("app").onDropHover { emit("chatDrag", hovering, text) }
             .id("folders.list")
 
         if menuHeight() == 0 {

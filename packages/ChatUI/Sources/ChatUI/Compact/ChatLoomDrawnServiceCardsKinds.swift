@@ -1,7 +1,7 @@
 import HostedRows
 import Foundation
 import ChatCore
-import LoomCore
+import LoomApp
 
 extension ChatLoomDrawnCard {
     static let tapEvent = "chatCard"

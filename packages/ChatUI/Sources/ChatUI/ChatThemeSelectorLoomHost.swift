@@ -1,6 +1,6 @@
 import FoundationUtils
 import InputDataUI
-import LoomApp; import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import LoomUI
 import Strings

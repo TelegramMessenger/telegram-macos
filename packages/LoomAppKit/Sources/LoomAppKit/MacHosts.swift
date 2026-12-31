@@ -141,23 +141,17 @@ extension LoomHostedSpritePipeline: SpriteProgram {
     func tooltip(_ rects: [CGRect], in view: LoomView, text: @escaping () -> String) -> AnyObject { HoverTooltip(rects, in: view, text: text) }
     func trackHover(_ view: LoomView, moved: ((CGPoint?) -> Void)?, exited: @escaping () -> Void) -> AnyObject { HoverTracker(view, moved: moved, exited: exited) }
 
-    func dragFile(_ path: String, from view: LoomView, owner: AnyObject, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, ended: @escaping () -> Void) -> AnyObject? {
-        let session = DragSession(owner: owner, leavesApp: true) { _, _ in ended() }
-        session.begin(.file(path), from: view, event: event, frame: frame, image: image, size: frame.size)
+    func dragFile(_ path: String, from view: LoomView, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, ended: @escaping () -> Void) -> AnyObject? {
+        let session = DragSession { _, _ in ended() }
+        session.begin(NSURL(fileURLWithPath: path), from: view, event: event, frame: frame, image: image, size: frame.size)
         return session
     }
 
-    func dragToken(_ token: String, _ type: PlatformPasteboardType, from view: LoomView, owner: AnyObject, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, size: CGSize,
+    func dragToken(_ token: String, from view: LoomView, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, size: CGSize,
                    moved: @escaping (CGPoint) -> Void, ended: @escaping (CGPoint, CGRect?) -> Void) -> AnyObject? {
-        let session = DragSession(owner: owner, leavesApp: false, moved: moved, ended: ended)
-        session.begin(.token(token, type), from: view, event: event, frame: frame, image: image, size: size)
+        let session = AppDragSession(token, moved: moved, ended: ended)
+        session.begin(token.pasteboardItem(.loomAppDrag), from: view, event: event, frame: frame, image: image, size: size)
         return session
-    }
-
-    func acceptDrops(_ handler: PlatformDropHandler, on view: LoomView) -> AnyObject? {
-        let target = HostDropTarget(handler)
-        view.hostDrop = target
-        return target
     }
 
     func protectFromCapture(_ host: LoomHost, _ enabled: Bool) {

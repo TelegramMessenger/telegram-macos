@@ -15,14 +15,14 @@ const MOST_ALIKE: usize = 3;
 struct Frame<'a> {
     tag: Tag<'a>,
     outside: Style,
-    has_cell: bool,
+    previous_cell_width: usize,
     start: usize,
     unfinished: Vec<Tag<'a>>,
 }
 
 impl<'a> Frame<'a> {
     fn new(tag: Tag<'a>) -> Self {
-        Self { tag, outside: Style::default(), has_cell: false, start: 0, unfinished: Vec::new() }
+        Self { tag, outside: Style::default(), previous_cell_width: 0, start: 0, unfinished: Vec::new() }
     }
 }
 
@@ -324,9 +324,9 @@ impl<'a, 'b> Tree<'a, 'b> {
             return Ok(());
         };
         self.output.space = None;
-        match row.has_cell {
-            true => self.output.push_tab()?,
-            false => row.has_cell = true,
+        let previous = std::mem::replace(&mut row.previous_cell_width, tag.column_span.unwrap_or(1));
+        if previous > 0 {
+            self.output.push_tabs(previous)?;
         }
         self.output.cell_start = Some(self.output.text.len());
         Ok(())

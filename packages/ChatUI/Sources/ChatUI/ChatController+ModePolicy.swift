@@ -1,6 +1,6 @@
 import ChatCore
 import TelegramCore
-import LoomCore
+import LoomApp
 import InputDataUI
 import ChatModeTypes
 import TelegramUtils

@@ -8,7 +8,6 @@ import TelegramContext
 import TelegramUtils
 import InputDataUI
 import LoomApp
-import LoomUI
 
 enum SettingsRootAction {
     case editAccount
@@ -179,14 +178,14 @@ extension SettingsRootLoom {
                     LoomScreens.open(controller, in: navigation, animated: false)
                 }
             } else {
-                context.showPremium(business ? .business : .settings, from: loomView.map { .element(business ? "business" : "premium", in: $0) } ?? .automatic)
+                context.showPremium(business ? .business : .settings, from: pageView.map { .element(business ? "business" : "premium", in: $0) } ?? .automatic)
             }
         case .gift:
-            AppActions.perform(.featureShowMultigift, context, ([], { [source = modalMorphSource("gift")] in source()?.appKitView }))
+            AppActions.perform(.featureShowMultigift, context, ([], { [source = modalMorphSource("gift")] in source() as? PlatformHost }))
         case .stars:
-            context.showStars(from: loomView.map { .element("stars", in: $0) } ?? .automatic)
+            context.showStars(from: pageView.map { .element("stars", in: $0) } ?? .automatic)
         case .ton:
-            context.showStars(currency: .ton, from: loomView.map { .element("ton", in: $0) } ?? .automatic)
+            context.showStars(currency: .ton, from: pageView.map { .element("ton", in: $0) } ?? .automatic)
         case .dictator:
             AppActions.perform(.settingsDictatorOpen, context)
         }

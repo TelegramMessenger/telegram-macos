@@ -8,7 +8,6 @@ import FeatureScreensUI
 import InputDataUI
 import TelegramMedia
 import TelegramContext
-import InlineStickerLayer
 import ChatHistoryModel
 import TelegramCallsCore
 import ChatHeaderPanels

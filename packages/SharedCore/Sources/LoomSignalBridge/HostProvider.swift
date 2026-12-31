@@ -46,12 +46,11 @@ public protocol HostProvider: AnyObject {
     func spriteSurface(_ program: SpriteProgram?, framebufferOnly: Bool, hasBackdrop: Bool, onResize: @escaping (CGSize) -> Void) -> SpriteSurface
     func widgetSurface(_ view: LoomView) -> LoomView & PlatformWidgetSurface
     func tooltip(_ rects: [CGRect], in view: LoomView, text: @escaping () -> String) -> AnyObject
-    func dragFile(_ path: String, from view: LoomView, owner: AnyObject, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, ended: @escaping () -> Void) -> AnyObject?
+    func dragFile(_ path: String, from view: LoomView, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, ended: @escaping () -> Void) -> AnyObject?
     func floatingPicture(_ image: LoomPixelImage, frame: CGRect) -> FloatingPicture?
     func trackHover(_ view: LoomView, moved: ((CGPoint?) -> Void)?, exited: @escaping () -> Void) -> AnyObject
-    func dragToken(_ token: String, _ type: PlatformPasteboardType, from view: LoomView, owner: AnyObject, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, size: CGSize,
+    func dragToken(_ token: String, from view: LoomView, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, size: CGSize,
                    moved: @escaping (CGPoint) -> Void, ended: @escaping (CGPoint, CGRect?) -> Void) -> AnyObject?
-    func acceptDrops(_ handler: PlatformDropHandler, on view: LoomView) -> AnyObject?
     func texturePainter(vertex: String, fragment: String, images: [String]) -> TexturePainter?
     func lineFragments(of paragraph: LoomTextKitParagraph) -> [(frame: CGRect, text: String)]
     func sourceUnderCursor(fits: (CGSize) -> Bool) -> WindowSource?

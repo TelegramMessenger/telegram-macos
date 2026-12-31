@@ -1,7 +1,7 @@
 import Foundation
 import ChatCore
 import LocalAnimations
-import LoomCore
+import LoomApp
 import TelegramContext
 import TelegramCore
 import TelegramTheme

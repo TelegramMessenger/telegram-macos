@@ -3,7 +3,7 @@ import Strings
 import ChatCore
 import FoundationUtils
 import InputDataUI
-import LoomApp; import LoomCore
+import LoomApp
 import LoomUI
 import TelegramTheme
 import TelegramUtils
@@ -16,7 +16,7 @@ enum TokenSearchState : Equatable {
 
 final class ChatSearchView {
     let presentationView: LoomView
-    var searchInteractions: SearchInteractions?
+    var onSearch: ((_ event: String, SearchState) -> Void)?
     private weak var handlersWindow: HandlerWindow?
     private var policyRuntime: Rules?
     private var emojiTag: EmojiTag?
@@ -29,7 +29,7 @@ final class ChatSearchView {
         presentationView.backgroundToken = "clear"
         presentationView.onWindowWillChange = { [weak self] _ in self?.removeHandlers() }
         presentationView.onWindowChange = { [weak self] _ in if let self, state == .Focus, presentationView.window != nil { takeKeyboard() } }
-        presentationView.onEmit = { [weak self] event, values in self?.report(event, animated: values.first?.isTruthy == true) }
+        presentationView.onEmit = { [weak self] event, _ in self?.report(event) }
     }
 
     deinit { removeHandlers() }
@@ -48,22 +48,23 @@ final class ChatSearchView {
     }
     private var isResponder: Bool { value("typing")?.isTruthy == true }
 
+    func updateTheme(_ theme: TelegramPresentationTheme) { if let context = InputDataUIHooks.loomEnvironment(theme)?.context { presentationView.update(theme: context) } }
     private func value(_ name: String) -> Value? { presentationView.value(of: name) }
     private func takeKeyboard() { _ = presentationView.focusField(id: "search") }
 
-    private func report(_ event: String, animated: Bool) {
+    private func report(_ event: String) {
         let value = SearchState(state: state, request: event == "searchState" && state == .None ? nil : query, responder: isResponder)
         switch event {
         case "searchFocus": takeKeyboard()
         case "searchState":
             if state == .None { removeHandlers() }
-            searchInteractions?.stateModified(value, animated)
+            onSearch?(event, value)
             if state == .None, isResponder { _ = presentationView.window?.makeFirstResponder(nil) }
         case "searchText":
-            searchInteractions?.textModified(value)
+            onSearch?(event, value)
             if state == .Focus, query.isEmpty, !isResponder { takeKeyboard() }
         default:
-            searchInteractions?.responderModified(value)
+            onSearch?(event, value)
             if isResponder { installHandlers() } else { removeHandlers() }
         }
     }
@@ -116,6 +117,6 @@ final class ChatSearchView {
     private func showToken(_ kind: String, animated: Bool) {
         _ = presentationView.handle("searchToken", [.string(kind)])
         change(state: .Focus, animated)
-        searchInteractions?.textModified(.init(state: state, request: query, responder: true))
+        onSearch?("searchText", .init(state: state, request: query, responder: true))
     }
 }

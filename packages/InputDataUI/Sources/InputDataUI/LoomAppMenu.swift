@@ -106,7 +106,7 @@ public final class LoomAppMenu {
         let root = Platform.current.glass.enabled && appearMode == .click ? host.menuRoot : nil
         let explicit = root.flatMap { view -> CGRect? in
             if let frame = menu.options.glassFrame, event.hostWindow === view.window, frame.contains(view.convert(event.locationInWindow, from: nil)) { return frame }
-            return menu.options.glassAnchor.flatMap { view.element(id: $0) }.map { view.rect(of: $0) }
+            return menu.options.glassAnchor.flatMap { view.pageRect(id: $0) }
         }
         let button = explicit == nil && menu.options.glassSource == nil ? root.flatMap { LoomMenuButton($0, event: event) } : nil
         let triggerFrame = explicit ?? button?.frame
@@ -397,7 +397,7 @@ extension LoomMenuPresenter {
         return fields["pick"]?.asInt
     }
 
-    func bindAndShow(event: PlatformInputEvent, entries: [LoomMenuEntry] = [], window: PlatformWindow?, surface: LoomView? = nil, glassAnchor: String? = nil, button: LoomMenuButton? = nil, onShow: (() -> Void)? = nil, onClose: (() -> Void)? = nil, onCleanup: (() -> Void)? = nil, shouldPick: @escaping (Int) -> Bool, onPick: @escaping (Int) -> Void, onHover: ((Int) -> Void)? = nil) -> Bool {
+    func bindAndShow(event: PlatformInputEvent, entries: [LoomMenuEntry] = [], window: PlatformWindow?, surface: (any LoomPageView)? = nil, glassAnchor: String? = nil, button: LoomMenuButton? = nil, onShow: (() -> Void)? = nil, onClose: (() -> Void)? = nil, onCleanup: (() -> Void)? = nil, shouldPick: @escaping (Int) -> Bool, onPick: @escaping (Int) -> Void, onHover: ((Int) -> Void)? = nil) -> Bool {
         guard let anchor = morphOwner else { return false }
         self.onShow = { [weak anchor] in (anchor as? LoomPresentationHost)?.setAccessibilitySelected(true); onShow?() }
         self.onClose = { [weak anchor] in
@@ -418,7 +418,7 @@ extension LoomMenuPresenter {
         }
         if let event = event.loomEvent { show(event: event, from: anchor) }
         if morph { LoomMenuPanel.motion = motion }
-        if let surface, let menuView, !isClosed { presentSurface(in: surface, anchor: glassAnchor, buttonSource: button, view: menuView, entries: entries) }
+        if let surface, let menuView, !isClosed { presentSurface(in: surface, anchor: glassAnchor, buttonSource: button, view: menuView) }
         if menuFrame == nil { LoomModalMorphContext.clearOwner(anchor) }
         return menuFrame != nil
     }

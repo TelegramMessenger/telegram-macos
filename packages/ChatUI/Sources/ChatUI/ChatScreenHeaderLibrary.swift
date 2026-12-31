@@ -2,7 +2,7 @@ import InAppSettings
 import TelegramTheme
 
 import Foundation
-import LoomCore
+import LoomApp
 import LoomTelegram
 import ChatHeaderPanels
 import ChatHistoryModel

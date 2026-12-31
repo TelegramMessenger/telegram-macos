@@ -3,7 +3,7 @@ import TelegramUtils
 import Foundation; import FoundationUtils
 import TelegramCore
 import TelegramContext
-import LoomCore
+import LoomApp
 import InputView
 import ChatModeTypes
 

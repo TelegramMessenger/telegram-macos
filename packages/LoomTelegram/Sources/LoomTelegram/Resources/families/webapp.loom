@@ -131,13 +131,13 @@ component BrowserTabIcon(tab, initial, ink) {
 component BrowserTabTitle(peer, title, badge, maxWidth, status = nil) {
     HStack(spacing: 0, alignment: .center) {
         if status.before.width > 0 {
-            PeerNameBadge(badge: status.before, images: status.beforeImages, id: status.beforeId).margin(trailing: 4).id(status.beforeId)
+            PeerNameBadgeSwap(badge: status.before, images: status.beforeImages, id: status.beforeId).margin(trailing: 4).id(status.beforeId)
         } else if status == nil && peer.verificationWidth != nil {
             Media("peerStatus:" + peer.id + ":left").frame(width: 16, height: 16).margin(trailing: 4)
         }
         Text(title).font(size: 13).color(light: "#000000", dark: "#ffffff").lineLimit(1).frame(maxWidth: maxWidth)
         if status.after.width > 0 {
-            PeerNameBadge(badge: status.after, images: status.afterImages, id: status.afterId).margin(leading: 3).id(status.afterId)
+            PeerNameBadgeSwap(badge: status.after, images: status.afterImages, id: status.afterId).margin(leading: 3).id(status.afterId)
         } else if status == nil && peer.emojiStatus && !peer.scam && !peer.fake {
             Media("peerStatus:" + peer.id).frame(width: peer.statusWidth ?? 16, height: 16).margin(leading: 3)
         } else if status == nil && badge != "" {

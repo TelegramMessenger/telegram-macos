@@ -128,7 +128,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
                 update(.null)
                 return {}
             }
-            return SettingsAgentSearch.catalog(context: context, data: data, recent: mode == "recent", features: loomView?.value(of: "features") ?? .null).start(next: update).dispose
+            return SettingsAgentSearch.catalog(context: context, data: data, recent: mode == "recent", features: screen?.slotValue("features") ?? .null).start(next: update).dispose
         default: return {}
         }
     }
@@ -161,10 +161,10 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         self.screen = screen
         updateBackingScale()
     }
-    var loomView: LoomView? { screen?.loomView }
+    var pageView: (any LoomPageView)? { screen?.platformView }
 
     func modalMorphSource(_ id: String) -> () -> LoomHost? {
-        { [weak self] in self?.loomView?.interactionView(id: id) }
+        { [weak self] in self?.pageView?.popoverAnchor(id: id) }
     }
 
     func apply(_ source: SettingsRootSource) {
@@ -209,7 +209,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
     }
 
     func focusSearch(text: String? = nil) {
-        _ = loomView?.focusField(id: "search")
+        _ = pageView?.focusField(id: "search", selectAll: false)
         if let text { setQuery(text) }
     }
 
@@ -220,21 +220,21 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
 
     private func closeSearch() {
         setQuery("")
-        if let view = loomView, view.focusedFieldId == "search" { _ = view.window?.makeFirstResponder(nil) }
+        if let view = pageView, view.focusedFieldId == "search" { _ = view.window?.makeFirstResponder(nil) }
     }
 
     func handleEscape() -> KeyHandlerResult { handleSearchEscape(editor: false) ? .invoked : .rejected }
 
     private func handleSearchEscape(editor: Bool) -> Bool {
-        guard let view = loomView, view.element(id: "search") != nil, view.handle("searchEscape", [
-            view.value(of: "searching") ?? .null, .bool(view.value(of: "query")?.asString?.isEmpty == false), .bool(editor), .bool(Platform.hasBackButton),
+        guard let screen, screen.platformView?.pageRect(id: "search") != nil, screen.handle("searchEscape", [
+            screen.slotValue("searching") ?? .null, .bool(screen.slotValue("query")?.asString?.isEmpty == false), .bool(editor), .bool(Platform.hasBackButton),
         ], directInput: true) else { return false }
-        return view.value(of: "searchEscapeHandled")?.isTruthy == true
+        return screen.slotValue("searchEscapeHandled")?.isTruthy == true
     }
 
     func viewDidAppear() {
         updateBackingScale()
-        backing.watch(loomView?.hostWindow)
+        backing.watch(pageView?.hostWindow)
     }
 
     func viewWillDisappear() {
@@ -253,8 +253,8 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
     }
 
     func updateSearchKeyboard(responder: Bool) {
-        weak var view = loomView
-        guard responder, let window = view?.handlerWindow else {
+        weak var view = pageView
+        guard responder, let window = view?.hostWindow as? HandlerWindow else {
             searchKeyboard.deactivate()
             return
         }
@@ -264,7 +264,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
     }
 
     private func updateBackingScale() {
-        screen?.set("backingScale", .double(Double(loomView?.backingScaleFactor ?? System.backingScale)))
+        screen?.set("backingScale", .double(Double(pageView?.backingScaleFactor ?? System.backingScale)))
     }
 
     deinit {
@@ -358,7 +358,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
     }
 
     func showStatusPopover() {
-        guard source?.user?.isPremium == true, let anchor = loomView?.popoverAnchor(id: "info-status") else { return }
+        guard source?.user?.isPremium == true, let anchor = pageView?.popoverAnchor(id: "info-status") else { return }
         LoomScreens.popover("premium.status", for: anchor, context: context, state: ["mode": .string("status")])
     }
 
@@ -366,20 +366,14 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         switch id {
         case "dismissModal":
             modalNavigation?.modal?.close()
-        case "scrollToTop":
-            screen?.pageScrollToTop(animated: true, completion: { _ in })
         case "developer":
             LoomScreens.open("settings.developer", context: context, presentation: .push)
-        case "searchFocus":
-            focusSearch()
         case "searchDismiss", "searchClearAndDismiss":
             closeSearch()
         case "skin":
             LoomSkinHost.slot?("settings", context)
         case "info-status":
             showStatusPopover()
-        case "headerLogout":
-            LoomScreens.present("settings.logout", context: context, source: loomView.map { .element("account-edit", in: $0) } ?? .automatic)
         case "headerEdit":
             presentScreen("settings.editAccountInfo")
         case "headerQr":
@@ -389,7 +383,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         case "info-story":
             guard let peer = source?.user else { return }
             let initial = StoryInitialIndex(peerId: peer.id, id: nil, messageId: nil, transitionSlot: { [weak self] _, _, _ in
-                self?.loomView?.interactionView(id: "info-avatar").map(ObjectIdentifier.init)
+                self?.pageView?.popoverAnchor(id: "info-avatar").map(ObjectIdentifier.init)
             })
             SettingsAppActions.showStoriesObserved(context, false, initial, true, analyticsContext: capturedAnalyticsContext())
         default:
@@ -470,14 +464,13 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
     func contentInteractionAnchor(for stableId: AnyHashable, animateIn: Bool) -> InteractionContentAnchor? {
         guard stableId == SettingsRootLoom.headerStableId else { return nil }
         if animateIn { avatarVideoLayer?.seekToStart() }
-        return loomView?.interactionView(id: "info-avatar").map { InteractionContentAnchor(host: $0) }
+        return screen?.interactionContent { _ in "info-avatar" }.contentInteractionAnchor(for: stableId, animateIn: animateIn)
     }
 
     func interactionControllerDidFinishAnimation(interactive _: Bool, for stableId: AnyHashable) {}
 
     private func playStatusEffect() {
-        guard let view = loomView, view.hostWindow != nil, let header = view.element(id: "info"),
-              view.rect(of: header).intersects(view.bounds),
+        guard let view = pageView, view.hostWindow != nil, view.pageRect(id: "info")?.intersects(view.bounds) == true,
               let status = context.reactions.interactiveStatus, let fileId = status.fileId else { return }
         statusEffectSeq += 1
         let rect = status.rect.map { view.rect($0, fromHost: nil) }
@@ -491,8 +484,8 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
     func presentStatusFlight(fileId: String, origin: Value) {
         statusFlightOverlay?.close()
         statusFlightOverlay = nil
-        let landed = { [weak self] in DispatchQueue.main.async { _ = self?.loomView?.handle("statusLanded") } }
-        guard let view = loomView, let document = SettingsStatusFlight.document,
+        let landed = { [weak self] in DispatchQueue.main.async { _ = self?.screen?.handle("statusLanded") } }
+        guard let view = pageView, let document = SettingsStatusFlight.document,
               let overlay = view.presentWindowOverlay(document, trust: .app) else { return landed() }
         guard let target = overlay.rect(ofElement: "info-status", in: view) else {
             overlay.close()
@@ -524,7 +517,7 @@ private enum SettingsStatusFlight {
         .list([.double(Double(rect.minX)), .double(Double(rect.minY)), .double(Double(rect.width)), .double(Double(rect.height))])
     }
 
-    static func overlayRect(_ value: Value, from source: LoomView, to overlay: LoomView) -> Value {
+    static func overlayRect(_ value: Value, from source: any LoomPageView, to overlay: LoomView) -> Value {
         guard let numbers = value.asList?.compactMap(\.asDouble), numbers.count == 4 else { return .null }
         return rectValue(overlay.rect(CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3]), fromHost: source))
     }

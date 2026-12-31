@@ -128,7 +128,7 @@ public final class LeftSidebar {
     private var rows: [Value] = [], premium = false
     private var facts = SidebarWindowFacts(atLeadingEdge: true, underWindowButtons: true, fullScreen: false, skinTitlebar: false)
     private var editIconName = ""
-    private var pushed: Value?, folderDrop: (any PlatformDropHandler)?, folderDropHost: AnyObject?
+    private var pushed: Value?, folderDrop: (any SidebarFolderDropTarget)?
     public var ready: Signal<Bool, NoError> { firstRows.get() |> take(1) }
     static func folderImages(_ context: any AccountContextProtocol, fallback: LoomImageSource?) -> any LoomPeerAvatarSource {
         let images = LoomPeerAvatars.make(account: context.account, fallback: fallback)
@@ -148,7 +148,7 @@ public final class LeftSidebar {
         _ = screen.hostObject("foldersSidebar") { session }
         screen._frameRect = frame
         screen.barHeight = 0
-        screen.onEvent = { [weak screen, weak environment] name, args in
+        screen.onEvent = { [weak self, weak screen, weak environment] name, args in
             switch name {
             case "compose": environment?.showComposeMenu()
             case "drawer": LoomSkinHost.slot?("chatList.leading", context)
@@ -156,7 +156,7 @@ public final class LeftSidebar {
                 guard let screen, let top = args.first?.asFiniteDouble, screen.insets.top != CGFloat(top) else { return }
                 screen.insets = NSEdgeInsets(top: CGFloat(top), left: 0, bottom: 0, right: 0)
                 screen.view.superview?.needsLayout = true
-            default: break
+            default: self?.folderDrop?.handle(name, args)
             }
         }
         screen.loadViewIfNeeded()
@@ -167,7 +167,7 @@ public final class LeftSidebar {
                 appearance: { [weak self] id, snapshots in self?.folderDropAppearance(id, snapshots: snapshots) },
                 selectionFrame: { [weak self, weak view] in view.flatMap { self?.session.selectedFolderFrame(in: $0) } }
             )
-            (folderDrop, folderDropHost) = (drop, drop.flatMap { Hosts.current.acceptDrops($0, on: view) })
+            folderDrop = drop
             view.onHostHide = { [weak drop] in drop?.exit() }
             view.onWindowChange = { [weak drop] change in if case .attachment(nil) = change { drop?.exit() } }
         }

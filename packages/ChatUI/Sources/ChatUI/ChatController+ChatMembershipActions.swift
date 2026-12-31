@@ -1,10 +1,9 @@
 import InAppSettings
 import ChatCore
-import Foundation; import LoomUI; import PlatformServices
+import Foundation; import LoomApp; import PlatformServices
 import SwiftSignalKit
 import LockdownDialogs
 import InputDataUI
-import LoomCore
 import TelegramContext
 import TelegramTheme
 import TelegramUtils

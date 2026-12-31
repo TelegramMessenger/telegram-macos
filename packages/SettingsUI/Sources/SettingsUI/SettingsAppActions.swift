@@ -5,7 +5,7 @@ import LoomUI; import PlatformServices
 import TelegramContext
 import TelegramCore
 import TelegramUtils
-import LoomCore
+import LoomApp
 import InputDataUI
 
 public extension AppAction {

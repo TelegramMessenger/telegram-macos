@@ -3,7 +3,7 @@ import Foundation
 import ChatCore
 import ChatHistoryModel
 import HostedRows
-import LoomCore
+import LoomApp
 import TelegramTheme
 import TelegramUtils
 

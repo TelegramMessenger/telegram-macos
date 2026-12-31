@@ -81,8 +81,8 @@ extension ChatHistoryMediaModeTests {
             let popup = { root.subviews.first { !prev.contains(ObjectIdentifier($0)) && ($0 as? LoomView)?.element(id: "suggestions-scroll") != nil } }
             field.setString(query)
             wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in searchResult.messages.first?.id == message.id }, object: nil)], timeout: 5)
-            field.searchInteractions?.responderModified(.init(state: .Focus, request: query, responder: false))
-            field.searchInteractions?.responderModified(.init(state: .Focus, request: query, responder: true))
+            field.onSearch?("searchResponder", .init(state: .Focus, request: query, responder: false))
+            field.onSearch?("searchResponder", .init(state: .Focus, request: query, responder: true))
             wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in popup() != nil }, object: nil)], timeout: 5)
             return try XCTUnwrap(popup(), file: file, line: line)
         }

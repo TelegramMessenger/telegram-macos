@@ -2,7 +2,7 @@ import Foundation
 import InputDataUI
 import HostedRows
 import PlatformServices
-import LoomCore
+import LoomApp
 import LoomUI
 import ChatHistoryModel
 import TelegramContext

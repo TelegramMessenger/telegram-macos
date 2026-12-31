@@ -262,6 +262,29 @@ fn a_table_with_empty_cells_or_a_table_inside_keeps_its_rows() {
     ]);
 }
 
+#[test]
+fn a_cell_after_a_merged_cell_stays_in_its_column() {
+    let wikipedia = r#"<table class="wikitable" style="text-align: center;">
+<tbody><tr><th>col1</th><th>col2</th><th>col3</th><th>col4</th></tr>
+<tr>
+<th>row1</th>
+<td colspan="2">A
+<!-- column counting: cell 'B' can not exist --></td>
+<td>C</td></tr>
+<tr>
+<th>row2</th>
+<td>AA</td>
+<td>BB</td>
+<td>CC</td></tr>
+</tbody></table>"#;
+    let headers = "<table><tr><th colspan=3><p>A</p></th><th>B</th><th colspan=2>C</th></tr>\
+<tr><td colspan=0>D</td><td>E</td></tr></table>";
+    check_tables(&[
+        (wikipedia, "col1\tcol2\tcol3\tcol4\nrow1\tA\t\tC\nrow2\tAA\tBB\tCC\n"),
+        (headers, "A\t\t\tB\tC\nD\tE\n"),
+    ]);
+}
+
 fn check_tables(tables: &[(&str, &str)]) {
     for (input, expected) in tables {
         let html = html::read(input.as_bytes(), true, |_| false).unwrap();

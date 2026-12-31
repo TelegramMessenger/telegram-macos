@@ -1,6 +1,7 @@
 import Foundation
 import TelegramCore
 import HostedRows
+import HostedRows; import LoomCore
 import ChatHistoryModel
 import TelegramTheme
 import TelegramContext

@@ -1,7 +1,7 @@
 import Foundation
 import LoomApp; import PlatformServices
 import TelegramTheme
-import LoomUI; import Colors
+import Colors
 
 extension ChatCompactTodoCard {
     private func selectionImage(_ option: Option, presentation: TelegramPresentationTheme) -> LoomPixelImage {
@@ -42,7 +42,7 @@ extension ChatCompactTodoCard {
                 guard chrome.element(.source("todoAvatar\(index)", name, avatar, mode: "stretch")) else { return nil }
             }
             let check = selectionImage(option, presentation: presentation)
-            let checkSize = check.backingSize
+            let checkSize = check.pointSize(scale: System.backingScale)
             var checkElement = ChatLoomDrawnGeneratedImages.element("todoCheck\(index)", check,
                                                            CGRect(x: frame.minX + 13, y: frame.minY + round((frame.height - checkSize.height) / 2), width: checkSize.width, height: checkSize.height),
                                                            mode: "center")

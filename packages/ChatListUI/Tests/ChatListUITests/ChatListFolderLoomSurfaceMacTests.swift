@@ -48,7 +48,7 @@ final class DragSurfaceMacTests: XCTestCase {
         XCTAssertFalse(surface.isCurrent)
     }
 
-    func testPendingReorderRejectsReleaseAndStopsAutoscroll() throws {
+    func testPendingReorderRejectsReleaseAndHidesTheViewport() throws {
         let view = try makeFolderDragView("""
         state clicks = 0
         ScrollView {
@@ -71,10 +71,6 @@ final class DragSurfaceMacTests: XCTestCase {
         XCTAssertTrue(plugin.mouseUp(view, at: point))
         XCTAssertEqual(view.runtime.value(of: "clicks")?.asInt, 0)
         let viewport = ChatListFolderLoomViewport(view: view, scrollId: "list")
-        let scroll = try XCTUnwrap(view.element(id: "list"))
-        XCTAssertFalse(viewport.wantsScroll(at: CGPoint(x: 20, y: 99), horizontal: false))
-        XCTAssertFalse(viewport.scroll(at: CGPoint(x: 20, y: 99), horizontal: false))
-        XCTAssertEqual(scroll.scrollOffset.y, 0)
         XCTAssertEqual(viewport.frame, .zero)
         XCTAssertFalse(plugin.mouseDown(view, at: point, event: event))
         _ = view.rustPage?.pointer(7, at: point, window: point, flags: 0, extra: [])

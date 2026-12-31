@@ -168,11 +168,11 @@ test "folder badges are the compact unread count measured in medium 12" {
 }
 
 test "folder title entities keep the same emoji and size through selection" {
-    handle("folders", args: [[["id": "1", "title": "Hi 🔥", "entities": [["type": "customEmoji", "offset": 3, "length": 2, "fileId": "42"]], "animatesEmoji": false, "matchesSelection": true]], true, true, 1])
-    expect(tabs[0].spans[0].text == "Hi " && tabs[0].spans[1].emoji == "42:still")
+    handle("folders", args: [[["id": "1", "title": "Hi 🔥", "entities": [["type": "customEmoji", "offset": 3, "length": 2, "fileId": "frames:fire:still:rate=30:tint"]], "matchesSelection": true]], true, true, 1])
+    expect(tabs[0].spans[0].text == "Hi " && tabs[0].spans[1].emoji == "frames:fire:still:rate=30:tint")
     expect(tabs[0].activeSpans == tabs[0].spans && tabs[0].titleWidth > 0 && tabs[0].titleHeight > 0)
     expect(folderTitle(["title": "", "entities": []]).titleWidth == 0)
-    expect(folderTitle(["title": "🔥", "entities": [["type": "customEmoji", "offset": 0, "length": 2, "fileId": "42"]], "animatesEmoji": true]).spans[0].emoji == "42")
+    expect(folderTitle(["title": "🔥", "entities": [["type": "customEmoji", "offset": 0, "length": 2, "fileId": "42"]]]).spans[0].emoji == "42")
 }
 
 test "a crowded strip reveals the selected title and large unread badge together" {

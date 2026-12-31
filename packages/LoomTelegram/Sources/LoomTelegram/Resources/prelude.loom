@@ -3597,7 +3597,7 @@ component StatusEmoji(name, tint) {
 }
 func peerBadgeFrameSource(source, rate, keep) = source + (keep ? ":keep" : "") + (rate > 0 ? ":rate=" + rate : "")
 
-component PeerNameBadge(badge, images = nil, id = "", rate = 30) {
+component PeerBadgeMark(badge, id = "") {
     ZStack(alignment: .leading) {
         if badge.gift != nil {
             HStack(spacing: 0, alignment: .top) {
@@ -3615,25 +3615,37 @@ component PeerNameBadge(badge, images = nil, id = "", rate = 30) {
                     Picture(name: badge.icon).id(id + ".icon")
                 }
             }
-            if images == nil && badge.source != "" {
-                Media(peerBadgeFrameSource(badge.source, rate, true)).tint(badge.tint).frame(width: badge.width, height: badge.height)
-                    .accessibility(role: "none").id(id + ".frames")
-            } else if count(images) > 0 {
-                ZStack {
-                    for image in images key image.frameId {
-                        Media(peerBadgeFrameSource(image.source, rate, false)).tint(badge.tint).frame(width: image.width, height: image.height)
-                            .onChange {
-                                if newValue.event == "load" && image.frameId == badge.frameId {
-                                    emit("peerBadgeLoaded", id, image)
-                                }
-                            }.accessibility(role: "none").id(id + ".frames:" + image.frameId)
-                    }
-                }
-            }
+            content
         }
     }.frame(width: badge.stockIcon == nil ? badge.width : nil, height: badge.stockIcon == nil ? badge.height : nil)
         .opacity(badge.opacity ?? 1).layoutDirection(.leftToRight)
         .accessibility(badge.label, role: badge.label == "" ? "none" : "image")
+}
+
+component PeerNameBadge(badge, id = "", rate = 30) {
+    PeerBadgeMark(badge: badge, id: id) {
+        if badge.source != "" {
+            Media(peerBadgeFrameSource(badge.source, rate, true)).tint(badge.tint).frame(width: badge.width, height: badge.height)
+                .accessibility(role: "none").id(id + ".frames")
+        }
+    }
+}
+
+component PeerNameBadgeSwap(badge, images, id = "", rate = 30) {
+    PeerBadgeMark(badge: badge, id: id) {
+        if count(images) > 0 {
+            ZStack {
+                for image in images key image.frameId {
+                    Media(peerBadgeFrameSource(image.source, rate, false)).tint(badge.tint).frame(width: image.width, height: image.height)
+                        .onChange {
+                            if newValue.event != "failed" && image.frameId == badge.frameId {
+                                emit("peerBadgeLoaded", id, image)
+                            }
+                        }.accessibility(role: "none").id(id + ".frames:" + image.frameId)
+                }
+            }
+        }
+    }
 }
 component ActionButton(title = "", width = 0, height = 0, inset = 0, labelWidth = 0, labelHeight = 0, enabled = true, loading = false, ink = "accentText", image = "", next = false, variant = "primary") {
     if variant == "pinned" {

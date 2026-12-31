@@ -534,7 +534,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
             let perform = menu.perform
             let guarded = ChatListRowMenu(record: menu.record, opened: menu.opened, perform: { id in
                 if valid() { perform(id) }
-            }, hover: menu.hover)
+            }, hover: menu.hover, artwork: menu.artwork)
             self.loomSearch.showRowMenu(guarded, event: event)
         }))
     }

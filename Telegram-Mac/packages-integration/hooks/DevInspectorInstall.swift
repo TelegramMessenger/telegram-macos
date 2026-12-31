@@ -181,7 +181,7 @@ enum DevInspector {
             out["navigation"] = ["depth": navigation.stack.count, "top": NSStringFromClass(type(of: navigation.controller))]
         }
         out["loom"] = LoomScreenController.visible.compactMap { controller -> [String: Any]? in
-            guard let view = controller.loomView, let window = view.window else { return nil }
+            guard let view = controller.platformView, let window = view.window else { return nil }
             let id = controller.screenId ?? ""
             let skin = controller.environment.resolver.skinStatus(id: id, document: controller.document, origin: controller.origin)
             return ["screen": id, "skin": skin, "window": window.windowNumber, "frame": DevInspectorTree.frameArray(DevInspectorTree.windowRect(view.bounds, in: view))]
@@ -226,7 +226,7 @@ enum DevInspector {
         for view in DevInspectorTree.loomViews(in: content).reversed() {
             if let rect = DevInspectorTree.element(id, in: view) { return DevInspectorTree.windowRect(rect, in: view) }
         }
-        return nil
+        return LoomScreenController.visible.lazy.compactMap(\.platformView).filter { $0.window === window }.compactMap { page in page.pageRect(id: id).map { DevInspectorTree.windowRect($0, in: page) } }.first
     }
 
     private static func rect(_ request: DevInspectorRequest, in window: NSWindow) throws -> CGRect? {

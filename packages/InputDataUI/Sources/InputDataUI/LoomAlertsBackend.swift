@@ -60,15 +60,12 @@ enum LoomAlertsBackend {
         update(LoomAsk.data(spec, appName: open.appName, images: open.images, host: open.host))
     }
 
-    static func anchorAsk(id: String, owner: AnyObject) -> (view: LoomView, rect: CGRect)? {
-        guard !id.isEmpty, let modal = question(of: owner), let root = modal.screen.loomView else { return nil }
-        func find(_ view: LoomView) -> (view: LoomView, rect: CGRect)? {
-            if let rect = view.frame(ofElement: id) { return (view, rect) }
-            var found: (view: LoomView, rect: CGRect)?
-            view.forEachDescendant { el in guard found == nil, let nested = view.nativeView(for: el) as? LoomView else { return }; found = find(nested) }
-            return found
+    static func anchorAsk(id: String, owner: AnyObject) -> (view: any LoomPageView, rect: CGRect)? {
+        func find(_ host: LoomPlatformView) -> (view: any LoomPageView, rect: CGRect)? {
+            if let page = host as? any LoomPageView, let rect = page.pageRect(id: id) { return (page, rect) }
+            return host.subviews.lazy.compactMap(find).first
         }
-        return find(root)
+        return id.isEmpty ? nil : question(of: owner)?.screen.platformView.flatMap(find)
     }
 
     private final class NoticeModal: LoomScreenModal {
@@ -121,7 +118,7 @@ enum LoomAlertsBackend {
         controller.loadViewIfNeeded(CGRect(origin: .zero, size: maxSize))
         guard let view = controller.platformView else { request.closed?(); return nil }
         controller.viewDidResized(maxSize); view.updateNow()
-        guard let measured = view.pageRect(id: "toast").flatMap({ $0.isEmpty ? nil : $0.size }) ?? controller.loomView?.measurePage(in: maxSize) else { request.closed?(); return nil }
+        let measured = view.pageRect(id: "toast").flatMap { $0.isEmpty ? nil : $0.size } ?? view.measurePage(in: maxSize)
         let size = CGSize(width: ceil(measured.width), height: ceil(measured.height))
         controller.view.setFrameSize(size)
         let notice = NoticeModal(controller, size: size, clickable: request.button != nil || request.callback != nil); modal = notice

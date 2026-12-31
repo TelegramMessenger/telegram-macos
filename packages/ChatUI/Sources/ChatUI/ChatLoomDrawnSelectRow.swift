@@ -8,7 +8,7 @@ import PlatformServices
 import HostedRows
 import InputTextView
 import LoomUI
-import LoomCore; import Colors
+import Colors
 import TelegramContext
 import TelegramCore
 import TelegramTheme

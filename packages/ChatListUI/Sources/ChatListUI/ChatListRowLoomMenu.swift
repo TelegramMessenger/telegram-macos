@@ -1,5 +1,4 @@
 import LocalAnimations; import Foundation; import PlatformServices; import InAppSettings; import FeatureNavigation
-import InlineStickerLayer
 import LoomCore
 import LoomUI
 import InputDataUI
@@ -65,22 +64,9 @@ final class ChatListRowLoomMenu {
         else { _ = bridge.hover(id) }
     }
 
-    static func emojiImages(context: any AccountContextProtocol, tint: LoomColor? = nil) -> LoomImageSource {
-        let images = LoomImagePipeline()
-        images.inlineMediaFactory = { [weak context] id, size, defaultTint in
-            guard let context else { return nil }
-            let animated = !id.hasSuffix(":still")
-            let fileId = animated ? id : String(id.dropLast(":still".count))
-            return LoomAnimatedEmoji.make(fileId, size: size, tint: tint ?? defaultTint, context: context, animated: animated)
-        }
-        return images
-    }
-
     static func configureMedia(in options: inout LoomMenuOptions, for peers: [EnginePeer], context: any AccountContextProtocol) {
-        let images = emojiImages(context: context)
-        options.images = images
         guard !peers.isEmpty else { return }
-        let avatars = LoomPeerAvatars.make(account: context.account, fallback: images)
+        let avatars = LoomPeerAvatars.make(account: context.account)
         avatars.replacePeers(peers.map { $0._asPeer() })
         options.images = avatars
     }
@@ -91,6 +77,7 @@ struct ChatListRowMenu {
     var opened: () -> Void = {}
     let perform: (Value) -> Void
     var hover: (Value) -> Void = { _ in }
+    var artwork: [EmojiFrameRegistration] = []
 
     static func birthdays(_ peers: [EnginePeer], accountId: EnginePeer.Id, open: @escaping (EnginePeer.Id) -> Void) -> ChatListRowMenu {
         let records: [Value] = peers.map { $0._asPeer() }.enumerated().map { index, peer in
@@ -144,7 +131,7 @@ struct ChatListRowMenu {
         }
     }
 
-    static func folderRecords(_ filters: [ChatListFilter], peer: EnginePeer, state: SearchPeerFolderState, styled: Bool = true, showTags: Bool, files: [Int64: TelegramMediaFile]) -> [Value] {
+    static func folderRecords(_ filters: [ChatListFilter], peer: EnginePeer, state: SearchPeerFolderState, styled: Bool = true, showTags: Bool, files: [Int64: TelegramMediaFile], context: any AccountContextProtocol, artwork: inout [EmojiFrameRegistration]) -> [Value] {
         filters.compactMap { item -> Value? in
             guard case let .filter(_, _, emoticon, data) = item else { return nil }
             var record: [String: Value] = [
@@ -157,12 +144,10 @@ struct ChatListRowMenu {
             if showTags, let color = data.color { record["tagColor"] = .int(Int(color.rawValue)) }
             if styled { record["icon"] = .string(icon.drawable.rawValue) }
             if !item.entities.isEmpty {
-                record[styled ? "entities" : "searchEntities"] = LoomInputRichText.displayRecords(item.entities)
-                record["animated"] = .bool(item.enableAnimations)
+                let title = item.titleEmoji(context: context, files: files, artwork: &artwork)
+                record[styled ? "entities" : "searchEntities"] = title.entities
                 record["emoticon"] = .string(emoticon ?? "")
-                if let id = item.titlePrefixFileId, let file = files[id], file.isCustomTemplateEmoji && file.isAnimatedSticker {
-                    record["templateId"] = .string(String(id))
-                }
+                record["templateId"] = title.template.map(Value.string)
             }
             return .record(LoomRecord(record))
         }

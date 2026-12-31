@@ -8,7 +8,7 @@ import Foundation; import PlatformServices; import TelegramTheme
 import TelegramContext
 import TelegramCore
 import TelegramUtils
-import LoomCore
+import LoomApp
 
 public func verifyChatSendPayment(for window: PlatformWindow, header: String, information: String, ok: String, option: String?, analyticsContext: AnalyticsContext, successHandler: @escaping (ConfirmResult) -> Void, cancelHandler: @escaping () -> Void = {}, dismissed: @escaping () -> Void = {}) {
     let decision = AnalyticsDecision(context: analyticsContext, endOnResolve: false)

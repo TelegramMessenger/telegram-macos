@@ -4,62 +4,44 @@ import PlatformServices
 import LoomCore
 import LoomUI
 
-public final class HostDropTarget: LoomHostDropTarget {
-    public private(set) var dropTypes = [PlatformPasteboardType]().map(\.nativeType)
-    private let handler: PlatformDropHandler
-
-    public init(_ handler: PlatformDropHandler) {
-        self.handler = handler
-        dropTypes = handler.dropTypes.map(\.nativeType)
-    }
-
-    private func drop(_ info: NSDraggingInfo) -> PlatformDrop {
-        PlatformDrop(source: (info.draggingSource as? DragSession)?.owner ?? info.draggingSource as AnyObject?, sequence: info.draggingSequenceNumber,
-                     location: info.draggingLocation, allowsCopy: info.draggingSourceOperationMask.contains(.copy), pasteboard: info.platformPasteboard)
-    }
-
-    public func update(_ sender: NSDraggingInfo) -> NSDragOperation { handler.accepts(drop(sender)) ? .copy : [] }
-    public func perform(_ sender: NSDraggingInfo) -> Bool { handler.receive(drop(sender)) }
-    public func exit() { handler.exit() }
-}
-
-public final class DragSession: NSObject, NSDraggingSource {
-    public enum Content {
-        case file(String)
-        case token(String, PlatformPasteboardType)
-    }
-
-    fileprivate weak var owner: AnyObject?
-    private let leavesApp: Bool
+class DragSession: NSObject, NSDraggingSource {
+    var leavesApp: Bool { true }
     private let moved: (CGPoint) -> Void
     private let ended: (CGPoint, CGRect?) -> Void
 
-    public init(owner: AnyObject, leavesApp: Bool, moved: @escaping (CGPoint) -> Void = { _ in }, ended: @escaping (CGPoint, CGRect?) -> Void) {
-        (self.owner, self.leavesApp, self.moved, self.ended) = (owner, leavesApp, moved, ended)
+    init(moved: @escaping (CGPoint) -> Void = { _ in }, ended: @escaping (CGPoint, CGRect?) -> Void) {
+        (self.moved, self.ended) = (moved, ended)
     }
 
-    public func begin(_ content: Content, from view: LoomView, event: PlatformInputEvent, frame: CGRect, image: CGImage, size: CGSize) {
+    func begin(_ content: NSPasteboardWriting, from view: LoomView, event: PlatformInputEvent, frame: CGRect, image: CGImage, size: CGSize) {
         guard let event = event as? NSEvent else { return }
-        let item: NSDraggingItem = switch content {
-        case let .file(path): NSDraggingItem(pasteboardWriter: NSURL(fileURLWithPath: path))
-        case let .token(string, type): type.draggingItem(string: string)
-        }
+        let item = NSDraggingItem(pasteboardWriter: content)
         item.setDraggingFrame(frame, contents: NSImage(cgImage: image, size: size))
         view.beginDraggingSession(with: [item], event: event, source: self).animatesToStartingPositionsOnCancelOrFail = leavesApp
     }
 
-    public func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
         (context == .outsideApplication) == leavesApp ? .copy : []
     }
 
-    public func ignoreModifierKeys(for session: NSDraggingSession) -> Bool { !leavesApp }
+    func ignoreModifierKeys(for session: NSDraggingSession) -> Bool { !leavesApp }
 
-    public func draggingSession(_ session: NSDraggingSession, movedTo screenPoint: NSPoint) { moved(session.draggingLocation) }
+    func draggingSession(_ session: NSDraggingSession, movedTo screenPoint: NSPoint) { moved(session.draggingLocation) }
 
-    public func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+    func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
         var frame: CGRect?
         session.enumeratePasteboardFrames { frame = $0 }
         ended(session.draggingLocation, frame)
+    }
+}
+
+final class AppDragSession: DragSession, LoomAppDragSource {
+    let appDragToken: String
+    override var leavesApp: Bool { false }
+
+    init(_ token: String, moved: @escaping (CGPoint) -> Void, ended: @escaping (CGPoint, CGRect?) -> Void) {
+        appDragToken = token
+        super.init(moved: moved, ended: ended)
     }
 }
 

@@ -725,7 +725,7 @@ final class PageWiringTests: WiringTestCase {
             for (button, expected, membership) in [("refused", [count], .Removed), ("cancel", [], .Member), ("ok", [count], .Member)] as [(String, [Int], TelegramGroupMembership)] {
                 chat.update { $0.updatingHeader { $0.peer = TelegramGroup(id: group, title: "Group", photo: [], participantCount: 3, role: .member, membership: membership, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0) } }
                 (sent, answer) = ([], nil)
-                try send(screen, LoomCall(origin: XCTUnwrap(screen.loomView), trust: .app) { _, _ in })
+                try send(screen, LoomCall(origin: XCTUnwrap(screen.platformView), trust: .app) { _, _ in })
                 XCTAssertEqual(answer == nil, membership == .Removed, name)
                 XCTAssertEqual(sent, membership == .Removed ? expected : [], name)
                 answer?(LoomAsk.answer(button: button, checked: false))

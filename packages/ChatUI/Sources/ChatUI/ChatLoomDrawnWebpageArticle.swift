@@ -1,6 +1,6 @@
 import Foundation
 import ChatModeTypes
-import LoomCore
+import LoomApp
 import LoomTelegram
 import SwiftSignalKit
 import TelegramCore
@@ -21,7 +21,7 @@ extension ChatLoomDrawnWebpage {
         let play = layout.isFullImageSize ? ExternalVideo.playIcon(layout.content) : nil
         return chrome.element(custom("wpProgress", id: id, frame: frame, Progress(
             st: status.map(statusName),
-            play: play.map { ChatLoomDrawnRecord.mark(ChatLoomDrawnGeneratedImages.name($0), frame: CGRect(origin: .zero, size: $0.backingSize)) }
+            play: play.map { ChatLoomDrawnRecord.mark(ChatLoomDrawnGeneratedImages.name($0), frame: CGRect(origin: .zero, size: $0.pointSize(scale: System.backingScale))) }
         )))
     }
 

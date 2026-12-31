@@ -1,5 +1,5 @@
 import AppKit
-import LoomUI
+import LoomApp
 
 extension Window: DesktopWindow {
     public var isPutAway: Bool { isMiniaturized }

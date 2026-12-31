@@ -10,7 +10,8 @@ import TelegramMedia
 import TelegramTheme
 import TelegramUtils
 import HostedRows
-import LoomCore; import LoomUI; import Colors; import FoundationUtils
+import InputDataUI
+import LoomApp; import Colors; import FoundationUtils
 import InputView
 
 final class ChatCompactMediaAudioItem: ChatCompactMediaHostedItem, ChatCompactMediaHostedRow, ChatDrawnAudioRow {
@@ -151,9 +152,9 @@ final class ChatCompactMediaAudioItem: ChatCompactMediaHostedItem, ChatCompactMe
         markupSource = ChatCompactChrome.markupSource(EngineMessage(message), entry: entry, presentation: presentation,
                                                       isIncoming: incoming, isLogInteraction: interaction.isLogInteraction).source
         let measured = Self.measure(size.width, parameters: parameters, incoming: incoming, date: stamp.layoutSize,
-                                state: stateIcon?.backingSize, read: readIcon?.backingSize, reply: reply, chrome: chrome, list: list,
+                                state: stateIcon?.pointSize(scale: System.backingScale), read: readIcon?.pointSize(scale: System.backingScale), reply: reply, chrome: chrome, list: list,
                                 caption: captionState, comments: comments,
-                                sending: delivery.sending, failed: delivery.failed ? look.icon("failedIcon")?.backingSize : nil, reactions: reactions)
+                                sending: delivery.sending, failed: delivery.failed ? look.icon("failedIcon")?.pointSize(scale: System.backingScale) : nil, reactions: reactions)
         guard captionState == nil || measured.caption != nil else { return nil }
         mediaHeader = measured.header
         super.init(size, entry: entry, interaction: interaction, presentation: presentation,
@@ -228,7 +229,7 @@ final class ChatCompactMediaAudioItem: ChatCompactMediaHostedItem, ChatCompactMe
         if width != layoutWidth {
             let (measured, bubbleForward, markup) = ChatCompactRowHelpers.prepareMedia {
                 let measured = Self.measure(width, parameters: self.parameters, incoming: self.isIncoming, date: self.date.layoutSize,
-                                            state: self.stateIcon?.backingSize, read: self.readIcon?.backingSize,
+                                            state: self.stateIcon?.pointSize(scale: System.backingScale), read: self.readIcon?.pointSize(scale: System.backingScale),
                                             reply: self.compactReply, chrome: self.mediaChrome, list: self.listChrome,
                                             caption: self.captionState, comments: self.comments,
                                             sending: self.sending, failed: self.failedIconSize, reactions: self.reactionsLayout)

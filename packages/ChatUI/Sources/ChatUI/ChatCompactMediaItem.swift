@@ -2,8 +2,8 @@ import PlatformServices
 import ChatHistoryModel
 import ChatModeTypes
 import InputTextView
-import LoomUI
-import LoomCore
+import InputDataUI
+import LoomApp
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -209,7 +209,7 @@ class ChatCompactMediaItem: ChatCompactMediaHostedItem, ChatCompactMediaHostedRo
                                                     log: interaction.isLogInteraction, read: self.isRead)
         let stateIcon = bubbled ? (stampMarks?.sent == true ? look.icon("stateIcon") : nil) : list?.state
         let readIcon = bubbled ? (stampMarks?.read == true ? look.icon("readIcon") : nil) : list?.read
-        let failedSize = delivery.failed ? look.icon("failedIcon")?.backingSize : nil
+        let failedSize = delivery.failed ? look.icon("failedIcon")?.pointSize(scale: System.backingScale) : nil
         let timecodeSink = TimecodeSink()
         let captionState = captionMessage.map {
             ChatCompactCaption.State(message: $0, entry: captionEntry, interaction: interaction, presentation: presentation, incoming: incoming, bubbled: bubbled,
@@ -221,7 +221,7 @@ class ChatCompactMediaItem: ChatCompactMediaHostedItem, ChatCompactMediaHostedRo
         let reactions = ChatCompactReactions.layout(EngineMessage(reactionsMessage), entry: entry, interaction: interaction, presentation: presentation, isIncoming: incoming, isList: !bubbled,
                                                     isOutOfBounds: overlaysReactions)
         let prepared = Self.measure(width: size.width, messages: messages, caption: captionState, incoming: incoming, scale: presentation.scaleFactor,
-                                    date: date.layoutSize, state: stateIcon?.backingSize, read: readIcon?.backingSize, sending: delivery.sending,
+                                    date: date.layoutSize, state: stateIcon?.pointSize(scale: System.backingScale), read: readIcon?.pointSize(scale: System.backingScale), sending: delivery.sending,
                                     failed: failedSize, reply: reply, chrome: chrome, list: list, reactions: reactions, paidGroup: paidGroup, comments: comments,
                                     listMarkup: list == nil ? 0 : self.markupSource.map { $0.height + ChatHistoryMetrics.defaultContentInnerInset } ?? 0,
                                     visibilityTitle: visibilityTitle, widget: widget)
@@ -323,7 +323,7 @@ class ChatCompactMediaItem: ChatCompactMediaHostedItem, ChatCompactMediaHostedRo
                     }
                     if canReuseMedia {
                         geometry = ChatCompactMediaGeometry(width: width, size: cache.mediaSize, incoming: isIncoming, hasBubble: hasBubble, blockWidth: block,
-                                                            date: date.layoutSize, state: stateIcon?.backingSize, read: readIcon?.backingSize, sending: sending,
+                                                            date: date.layoutSize, state: stateIcon?.pointSize(scale: System.backingScale), read: readIcon?.pointSize(scale: System.backingScale), sending: sending,
                                                             failed: failedIconSize, caption: captionLayout, reply: compactReply,
                                                             chrome: cache.chromeInsets, reactions: reactionsLayout?.size,
                                                             reactionsInside: captionState != nil, invert: invertsCaption,
@@ -340,7 +340,7 @@ class ChatCompactMediaItem: ChatCompactMediaHostedItem, ChatCompactMediaHostedRo
             }
             let prepared = ChatCompactRowHelpers.prepareMedia {
                 Self.measure(width: width, messages: self.messages, caption: self.captionState, incoming: self.isIncoming, scale: self.presentation.scaleFactor,
-                             date: self.date.layoutSize, state: self.stateIcon?.backingSize, read: self.readIcon?.backingSize,
+                             date: self.date.layoutSize, state: self.stateIcon?.pointSize(scale: System.backingScale), read: self.readIcon?.pointSize(scale: System.backingScale),
                              sending: self.sending, failed: self.failedIconSize,
                              reply: self.compactReply, chrome: self.mediaChrome, list: self.listChrome, reactions: self.reactionsLayout, paidGroup: self.paidGroup, comments: self.comments,
                              listMarkup: self.listChrome == nil ? 0 : self.markupSource.map { $0.height + ChatHistoryMetrics.defaultContentInnerInset } ?? 0,

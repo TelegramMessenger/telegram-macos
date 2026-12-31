@@ -3,7 +3,7 @@ import InputDataUI
 import ChatCore
 import InlineStickerLayer
 import InputView
-import LoomApp; import LoomCore
+import LoomApp
 import LoomTelegram
 import LoomUI
 import SwiftSignalKit

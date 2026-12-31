@@ -1,6 +1,5 @@
 import InputDataUI
 import Foundation
-import LoomUI
 import PlatformServices
 import TelegramCore
 import SwiftSignalKit

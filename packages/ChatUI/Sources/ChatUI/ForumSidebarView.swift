@@ -1,6 +1,5 @@
 import SwiftSignalKit
-import LoomCore
-import LoomUI
+import LoomApp
 import ChatHistoryModel
 import Foundation
 import InputDataUI
@@ -76,7 +75,7 @@ final class ForumSidebarSession<Context: AccountContextProtocol>: LoomPageConten
     }
 
     func pageLoaded() {
-        page?.loomView?.onWindowChange = { [weak self] change in
+        page?.platformView?.onWindowChange = { [weak self] change in
             switch change {
             case let .attachment(window?), let .backingProperties(window): self?.rows?.setBackingScale(window.backingScaleFactor)
             case .attachment(nil): break
@@ -87,7 +86,7 @@ final class ForumSidebarSession<Context: AccountContextProtocol>: LoomPageConten
     private var acceptsShortcut: Bool { !LoomModals.has(in: context.window) && !LoomMenuPresenter.isShown }
 
     private func key(_ name: String, hosted: Bool = false) -> KeyHandlerResult {
-        (hosted || acceptsShortcut) && page?.loomView?.handleTaking("sidebarKey", [.string(name)]) == true ? .invoked : .rejected
+        (hosted || acceptsShortcut) && page?.platformView?.handleTaking("sidebarKey", [.string(name)]) == true ? .invoked : .rejected
     }
 
     private func installShortcuts() {

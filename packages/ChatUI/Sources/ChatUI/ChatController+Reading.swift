@@ -1,6 +1,6 @@
 import Foundation
 import HostedRows
-import LoomUI; import PlatformServices
+import PlatformServices
 import TelegramCore
 import TelegramContext
 import SwiftSignalKit

@@ -1,11 +1,11 @@
 import ChatModeTypes
-import LoomUI; import FoundationUtils
+import LoomApp; import FoundationUtils
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
 import InputTextView
 import InputDataUI
-import Foundation; import PlatformServices; import LoomCore
+import Foundation; import PlatformServices
 
 extension ChatControllerView {
     func updateComposer(communityMember: Bool = false, dragging: Bool? = nil) {

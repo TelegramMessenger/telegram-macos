@@ -1,6 +1,6 @@
-test "Folder menu applies custom emoji at UTF-16 offsets and honors animation" {
+test "Folder menu applies custom emoji at UTF-16 offsets and keeps the frame source" {
     expect(foldersItem([["title": "😀 x", "id": 24, "entities": [["type": "customEmoji", "offset": 3, "length": 1, "fileId": "123"]]]])[0].items[0].spans[1].emoji == "123")
-    expect(foldersItem([["title": "😀 x", "id": 24, "animated": false, "entities": [["type": "customEmoji", "offset": 3, "length": 1, "fileId": "123"]]]])[0].items[0].spans[1].emoji == "123:still")
+    expect(foldersItem([["title": "😀 x", "id": 24, "entities": [["type": "customEmoji", "offset": 3, "length": 1, "fileId": "frames:a:still:rate=30:tint"]]]])[0].items[0].spans[1].emoji == "frames:a:still:rate=30:tint")
 }
 
 test "topics and menus without a row key cannot start selection" {

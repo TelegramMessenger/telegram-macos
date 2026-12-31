@@ -4,9 +4,9 @@ import ChatHistoryModel
 import ChatModeTypes
 import InputDataUI
 import LocalAnimations
-import LoomCore
+import LoomApp
 import SwiftSignalKit
-import Foundation; import LoomUI; import PlatformServices
+import Foundation; import PlatformServices
 import TelegramContext
 import TelegramCore
 import TelegramMedia

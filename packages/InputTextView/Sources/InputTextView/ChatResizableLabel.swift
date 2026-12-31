@@ -1,4 +1,4 @@
-import LoomCore; import Colors
+import LoomApp; import Colors
 import InlineText
 import InputView
 import LoomUI

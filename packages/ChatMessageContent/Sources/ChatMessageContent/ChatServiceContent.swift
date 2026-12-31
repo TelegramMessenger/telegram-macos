@@ -1,4 +1,4 @@
-import LoomCore; import ChatCore
+import LoomApp; import ChatCore
 import FeatureNavigation
 import Foundation
 import LoomUI; import PlatformServices

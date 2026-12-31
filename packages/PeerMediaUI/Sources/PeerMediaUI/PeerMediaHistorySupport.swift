@@ -55,19 +55,12 @@ final class PeerMediaSearch: PeerMediaSearchable {
         search.set(value |> deliverOnMainQueue |> beforeNext { [weak self] in self?.isFocused = $0.state == .Focus })
     }
 
-    func measure(_ view: LoomView?, messages: [String: EngineRawMessage]) {
+    func measure(_ screen: LoomScreenController?, messages: [String: EngineRawMessage]) {
         struct Frame: Encodable { let id: String; let x, y, height: Double }
         struct Viewport: LoomEncodableRecord { let y, top, height: Double; let items: [Frame] }
-        guard let view, !messages.isEmpty, let scroll = view.firstScroll() else { return }
-        let bounds = view.rect(of: scroll)
-        var items: [Frame] = []
-        scroll.forEachDescendant { element in
-            let key = element.style.id
-            guard messages[key] != nil else { return }
-            let rect = view.rect(of: element)
-            items.append(Frame(id: key, x: rect.minX - bounds.minX, y: rect.minY - bounds.minY, height: rect.height))
-        }
-        view.set("viewport", Viewport(y: scroll.scrollOffset.y, top: scroll.contentInsetTop, height: bounds.height - scroll.contentInsetBottom, items: items).loomValue)
+        guard let screen, let view = screen.platformView, !messages.isEmpty, let scroll = view.pageScroll else { return }
+        let items = view.visibleRows().filter { messages[$0.key.text] != nil }.map { Frame(id: $0.key.text, x: $0.rect.minX, y: $0.rect.minY, height: $0.rect.height) }
+        screen.set("viewport", Viewport(y: scroll.scrollOffset.y, top: scroll.contentInsetTop, height: scroll.frame.height - scroll.contentInsetBottom, items: items).loomValue)
     }
 
     func publish(_ state: MediaSearchState) {
@@ -98,8 +91,7 @@ class PeerMediaScope {
     var update: ((Value) -> Void)?
     var galleryContent: InteractionContentViewProtocol?
     weak var screen: LoomScreenController?
-    weak var view: LoomView?
-    var batch: Int { max(1, view?.value(of: "batch")?.asInt ?? 1) }
+    var batch: Int { max(1, screen?.slotValue("batch")?.asInt ?? 1) }
     var chatLocationInput: EngineChatLocationInput { PeerMediaHistorySupport.chatLocationInput(context: context, peerId: peerId, threadInfo: threadInfo) }
 
     init(_ context: any AccountContextProtocol, _ peerId: EnginePeer.Id, _ threadInfo: ThreadInfo?, _ tags: EngineMessage.Tags, _ interaction: ChatInteraction, _ embedded: Bool, _ profileTheme: Signal<ProfileColors?, NoError>, _ analyticsContext: AnalyticsContext) {
@@ -169,10 +161,10 @@ class PeerMediaScope {
 
     func attach(_ update: @escaping (Value) -> Void) -> () -> Void {
         self.update = update
-        view = screen?.loomView
+        let view = screen?.platformView
         let previousSizeChange = view?.onFrameSizeChange
         view?.onFrameSizeChange = { [weak self] previous, current in
-            if let self, previous.width != current.width { page.measure(view, messages: indexed) }
+            if let self, previous.width != current.width { page.measure(screen, messages: indexed) }
             previousSizeChange?(previous, current)
         }
         return { [weak view] in view?.onFrameSizeChange = previousSizeChange }

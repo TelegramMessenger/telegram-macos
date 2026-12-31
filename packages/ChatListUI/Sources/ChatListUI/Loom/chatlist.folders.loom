@@ -14,6 +14,7 @@ state smoothText = false
 state appearance = "default" from settings.get("app.folder_tabs")
 state tabs = []
 state pendingFolder = ""
+state dropFolders = []
 state selected = 0
 state pagingPosition = nil
 state indicatorDuration = 0
@@ -31,9 +32,8 @@ func withBadgeBox(tab, box) = [...tab, "badgeText": box[0], "badgeWidth": box[1]
 
 func folderTitle(tab) {
     let spans = entities.spans(tab.title, tab.entities, ["only": ["customEmoji"], "base": ["size": 13]])
-    let runs = tab.animatesEmoji == false ? map(spans, s => s.emoji == nil ? s : [...s, "emoji": s.emoji + ":still"]) : spans
-    let size = text.measure(runs, 13)
-    return [...tab, "spans": runs, "activeSpans": runs, "titleWidth": size[0], "titleHeight": size[1]]
+    let size = text.measure(spans, 13)
+    return [...tab, "spans": spans, "activeSpans": spans, "titleWidth": size[0], "titleHeight": size[1]]
 }
 
 on folders(incoming, premium, hasLayout, appearance) {
@@ -152,6 +152,8 @@ component FolderTab(tab, index, isSelected) {
             if pending {
                 ZStack { RowSpinner() }.frame(width: tabWidth(tab), height: 40).id("folder.wait." + tab.id)
             }
+            ZStack {}.frame(width: tabWidth(tab), height: 40).accessibility(role: "none")
+                .dropKinds("app").onDrop { emit("chatDrop", tab.id, text) }.disabled(!contains(dropFolders, tab.id))
         }.id("folder.center." + tab.id)
     }.onTap { emit("select", "folders", index) }.onMenu { emit("menu", "folders", index) }
 }
@@ -216,4 +218,5 @@ ZStack(alignment: .bottomLeading) {
             }
         }.frame(height: 40)
     }.frame(height: 40).fillWidth().id("folderStrip").geometry($stripGeometry)
+        .dropKinds("app").onDropHover { emit("chatDrag", hovering, text) }
 }.frame(height: 40).fillWidth().clip().accessibility(l10n("ChatList.Filter.List.Title"), role: "tabGroup", value: count(tabs) > 0 ? folderLabel(tabs[selected]) + ", " + l10n("VoiceOver.Common.Selected") : "")

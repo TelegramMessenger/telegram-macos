@@ -215,7 +215,7 @@ public enum LoomModals {
     public static func pageKey<Event>(in window: HandlerWindow, of page: LoomScreenHost? = nil, _ action: @escaping (Event) -> KeyHandlerResult) -> (Event) -> KeyHandlerResult {
         { [weak window, weak page] event in window.map { blocksContent(in: $0, of: page) } == false ? action(event) : .rejected }
     }
-    public static func recordsKey(_ event: PlatformInputEvent, for view: LoomView?) -> Bool {
+    public static func recordsKey(_ event: PlatformInputEvent, for view: (any LoomPageView)?) -> Bool {
         guard let view, let window = view.window as? HandlerWindow, event.hostWindow === window else { return false }
         guard let top = LoomDocumentModal.presented.last(where: { $0.blocksContentInteraction && $0.isPresented(in: window.native()) }) else { return true }
         return top.content.map { view.isDescendant(of: $0.view) } ?? false

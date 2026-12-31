@@ -510,8 +510,8 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         publishedWidth = bounds.width
         let refreshed = refreshCards()
         guard let screen else { return }
-        updateEdit(in: screen)
-        screen.loomView?.dispatch("updatePage", [rowsValue(), headerValue(), .double(bounds.width), .double(backingScaleFactor)])
+        let edit = refreshEditCards()
+        screen.loomView?.dispatch("updatePage", [rowsValue(), headerValue(), .double(bounds.width), .double(backingScaleFactor), edit])
         if let view = screen.loomView {
             if !changed.isEmpty {
                 view.invalidateMedia { changed.contains($0) }
@@ -1169,34 +1169,27 @@ extension PeerInfoLoomPage {
         card.item.expectedFields.contains(field) ? card.ns + field.rawValue : nil
     }
 
-    private func updateEdit(in screen: LoomScreenController) {
+    private func refreshEditCards() -> Value {
         let cards = orderedEditCards
-        let look = editLook
+        guard !cards.isEmpty else { return .null }
         let currentTheme = ObjectIdentifier(theme)
         let themeChanged = editThemeKey != nil && editThemeKey != currentTheme
-        if !cards.isEmpty { editThemeKey = currentTheme }
-        var records: [Value] = []
+        editThemeKey = currentTheme
         for card in cards {
             let width = PeerInfoCardAppearance.cardWidth(for: card.item.width)
             let cached = editRecords[card.key]
-            if staleCards.contains(card.key) || cached == nil || cached?.width != width || cached?.look != look || themeChanged {
+            if staleCards.contains(card.key) || cached?.width != width || cached?.look != editLook || themeChanged {
                 cardAvatars?.update(card.item.avatarPeers)
-                var value = card.item.record(peerText: rowText(for: card.key), seedFromDraft: editSeedKeys.remove(card.key) != nil)
-                if case var .record(fields) = value {
-                    fields["key"] = .string(card.ns); fields["width"] = .double(Double(width)); fields["coloured"] = .bool(editAppearance != nil); fields["look"] = look
-                    value = .record(fields)
-                }
-                editRecords[card.key] = (width, look, value)
+                let value = card.item.record(peerText: rowText(for: card.key), seedFromDraft: editSeedKeys.remove(card.key) != nil,
+                                             key: card.ns, width: width, look: editLook, coloured: editAppearance != nil)
+                editRecords[card.key] = (width, editLook, value)
                 staleCards.remove(card.key)
                 editNeedsMeasure.insert(card.key)
             }
-            records.append(editRecords[card.key]?.record ?? .null)
         }
         let session = cards.lazy.compactMap(\.item.editSession).first
-        screen.handle("updateEdit", [cards.isEmpty ? .null : .record([
-            "session": session.map { .int($0.id) } ?? .null, "saving": .bool(session?.hasPendingLoomSubmission == true),
-            "themeChanged": .bool(themeChanged), "cards": .list(records)
-        ])])
+        return .record(["session": session.map { .int($0.id) } ?? .null, "saving": .bool(session?.hasPendingLoomSubmission == true),
+                        "themeChanged": .bool(themeChanged)])
     }
 
     fileprivate func editEnvironment(_ context: inout LoomUIContext) {
