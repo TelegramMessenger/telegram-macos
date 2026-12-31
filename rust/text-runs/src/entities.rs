@@ -108,7 +108,7 @@ pub fn mentions(text: &[u16], punctuation: Punctuation) -> Vec<Range<usize>> {
 }
 
 fn valid_before_timecode(unit: u16) -> bool {
-    matches!(unit, 40 | 91) || surrogate(unit) || space(unit)
+    matches!(unit, 40 | 91 | 0x300c | 0x300e | 0x3010 | 0xff08 | 0xff3b) || surrogate(unit) || space(unit)
 }
 
 fn surrogate(unit: u16) -> bool {
