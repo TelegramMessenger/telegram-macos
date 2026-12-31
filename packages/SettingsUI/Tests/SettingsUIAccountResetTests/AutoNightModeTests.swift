@@ -1,6 +1,6 @@
 import AccountTestSupport
 import FoundationUtils
-import LoomCore
+import LoomApp
 import PlatformServices
 import SwiftSignalKit
 import TelegramCore
