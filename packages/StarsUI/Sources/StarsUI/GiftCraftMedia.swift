@@ -119,7 +119,7 @@ public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
 
     public func models(_ call: LoomCall) {
         LoomScreens.present("stars.gift_model_builder", context: context, state: ["onlyCrafted": true], native: ["gift": StarGift.unique(gift)],
-                            source: call.ownerScreen?.loomView.map { .element("craft.viewModels", in: $0) } ?? .automatic, window: call.window(in: context))
+                            source: call.ownerScreen?.platformView.map { .element("craft.viewModels", in: $0) } ?? .automatic, window: call.window(in: context))
     }
 
     public func pick(_ slot: Int, _ ids: [String], _ demo: Bool, _ call: LoomCall) {
@@ -144,7 +144,7 @@ public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
             "gift": collection, "craftContext": craft, "excluded": excluded,
             "validate": validate, "select": select,
         ]) else { return }
-        LoomScreens.present(marketplace, for: window, source: call.ownerScreen?.loomView.map { .element("craft.slot\(slot)", in: $0) } ?? .automatic)
+        LoomScreens.present(marketplace, for: window, source: call.ownerScreen?.platformView.map { .element("craft.slot\(slot)", in: $0) } ?? .automatic)
     }
 
     private func state(_ owned: CraftGiftsContext.State?, _ attributes: [StarGift.UniqueGift.Attribute]?, _ collection: StarGift.Gift?) -> Value {

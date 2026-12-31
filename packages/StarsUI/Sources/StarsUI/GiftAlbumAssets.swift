@@ -151,7 +151,7 @@ public final class GiftAlbumAssets: LoomBoundLibrary, LoomPageBackend {
         guard presentedGiftModal?.modal == nil else { return }
         let hiddenChats = HiddenChatsContext.context(for: context.account).current
         let fromPeer = option.fromPeer.flatMap { hiddenChats.allowsActivity(from: $0.id) ? $0 : nil }
-        let source = call.ownerScreen?.loomView.map { LoomModalSource.element("gift." + giftKey, in: $0) } ?? .automatic
+        let source = call.ownerScreen?.platformView.map { LoomModalSource.element("gift." + giftKey, in: $0) } ?? .automatic
 
         let transaction = StarsContext.State.Transaction.giftPlaceholder(option.gift, amount: option.gift.generic?.price ?? 0, date: option.date, peer: .peer(toPeer))
 

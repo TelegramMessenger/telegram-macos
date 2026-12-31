@@ -387,7 +387,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
     private func openCraftAbout(gift: StarGift.UniqueGift, window: PlatformWindow) {
         if state.craftUsesDemo(gift) {
             guard gift.craftChancePermille != nil else { return }
-            openCraftWindow(gift: gift, pickFirst: false, demo: true, window: window, source: screenRef?.loomView.map { .element("craftMorphSource", in: $0) } ?? .automatic)
+            openCraftWindow(gift: gift, pickFirst: false, demo: true, window: window, source: screenRef?.platformView.map { .element("craftMorphSource", in: $0) } ?? .automatic)
             return
         }
         if !gift.canStartCraft(context) {

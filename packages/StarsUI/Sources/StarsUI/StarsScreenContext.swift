@@ -60,7 +60,7 @@ public final class StarsScreenContext: LoomBoundLibrary, LoomPageBackend {
         guard active else { return }
         controller.adoptAnalyticsPresentation(analytics, onDeinit: dismissed)
         guard active else { return }
-        let source = row.flatMap { id in call.ownerScreen?.loomView.map { LoomModalSource.element(id, in: $0) } }
+        let source = row.flatMap { id in call.ownerScreen?.platformView.map { LoomModalSource.element(id, in: $0) } }
         LoomScreens.present(controller, for: call.window(in: context), source: source ?? .automatic)
     }
 

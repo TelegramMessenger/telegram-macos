@@ -136,7 +136,7 @@ public final class GiftResaleAssets: LoomBoundLibrary, LoomPageBackend {
     func openListing(_ event: String, _ id: String, _ call: LoomCall) {
         guard craftPickerMode.isEmpty, let listedGift = self.listings[id] ?? unlisted[id], let resale = self.resale else { return }
         guard let preview = LoomScreens.modal("stars.gift.nft", context: context, state: ["toPeerId": .string(String(peerId.toInt64()))], native: ["gift": StarGift.unique(listedGift), "source": StarGiftNftSource.quickLook(nil, listedGift), "purpose": Star_TransactionPurpose.starGift(.init(gift: .unique(listedGift), upgraded: true)), "resaleContext": resale, "onPurchase": purchaseHandler(event, call)]) else { return }
-        LoomScreens.present(preview, for: call.window(in: context), source: call.ownerScreen?.loomView.map { .element("gift." + id, in: $0) } ?? .automatic)
+        LoomScreens.present(preview, for: call.window(in: context), source: call.ownerScreen?.platformView.map { .element("gift." + id, in: $0) } ?? .automatic)
     }
     func buy(_ event: String, _ id: String, _ call: LoomCall) {
         guard craftPickerMode.isEmpty, let listedGift = self.listings[id], let resale = self.resale else { return }

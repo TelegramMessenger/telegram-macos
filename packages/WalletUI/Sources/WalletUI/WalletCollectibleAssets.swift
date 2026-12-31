@@ -224,7 +224,7 @@ public final class WalletCollectibleAssets: LoomScreenLibrary {
     private func presentTransfer(_ current: WalletContext.Collectible, call: LoomCall, event: String) {
         LoomScreens.present("wallet.recipient", context: context, native: ["wallet": walletContext, "mode": WalletRecipientMode.collectible(current), "success": {
             call.send(event, [.string(current.address)])
-        } as () -> Void], source: (call.origin as? LoomView).map { .element("action_transfer", in: $0) } ?? .automatic, window: window)
+        } as () -> Void], source: (call.origin as? any LoomPageView).map { .element("action_transfer", in: $0) } ?? .automatic, window: window)
     }
 
     func transfer(call: LoomCall, event: String) {
@@ -340,7 +340,7 @@ public final class WalletCollectibleAssets: LoomScreenLibrary {
         modal = screen.hostModal
         screen.onEvent = { [weak self, weak screen, context, walletContext] event, args in
             if event == "openUsernameRecipient", let item = self?.selected, item.kind == .username {
-                LoomScreens.present("wallet.recipient", context: context, native: ["wallet": walletContext, "collectible": item], source: screen?.loomView.map { .element(args.first?.text ?? "action_assignUsername", in: $0) } ?? .automatic, onResult: { [weak screen] result in
+                LoomScreens.present("wallet.recipient", context: context, native: ["wallet": walletContext, "collectible": item], source: screen?.platformView.map { .element(args.first?.text ?? "action_assignUsername", in: $0) } ?? .automatic, onResult: { [weak screen] result in
                     if let values = result.asList { screen?.handle("refreshAssignment", values) }
                 })
             }
