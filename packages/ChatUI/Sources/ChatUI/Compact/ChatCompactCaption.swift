@@ -297,7 +297,7 @@ enum ChatCompactCaption {
                             interactions: TextViewInteractions, searchQuery: String? = nil) -> ChatCompactTextLayout.Decorations? {
         guard let caption else { return nil }
         let highlight = searchQuery.flatMap { caption.string.range(of: $0, options: .caseInsensitive) }
-            .map { (range: NSRange($0, in: caption.string), color: presentation.colors.accentIcon.withAlphaComponent(0.5).cgColor) }
+            .map { (range: NSRange($0, in: caption.string), color: presentation.colors.accentIcon.withAlphaComponent(0.5)) }
         guard highlight != nil || !caption.isPlain else { return nil }
         return .init(strokeLinks: presentation.chat.bubble(incoming, bubbled).strokeLinks, isDomainLink: interactions.isDomainLink,
                      highlight: highlight)

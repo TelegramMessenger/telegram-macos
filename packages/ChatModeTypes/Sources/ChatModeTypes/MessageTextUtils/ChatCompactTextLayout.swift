@@ -1,14 +1,13 @@
 import Foundation
-import LoomCore
 import PlatformServices
 
 public enum ChatCompactTextLayout {
     public struct Decorations {
         public var strokeLinks: Bool
         public var isDomainLink: (Any, String?) -> Bool
-        public var highlight: (range: NSRange, color: LoomColor)?
+        public var highlight: (range: NSRange, color: PlatformColor)?
 
-        public init(strokeLinks: Bool, isDomainLink: @escaping (Any, String?) -> Bool, highlight: (range: NSRange, color: LoomColor)? = nil) {
+        public init(strokeLinks: Bool, isDomainLink: @escaping (Any, String?) -> Bool, highlight: (range: NSRange, color: PlatformColor)? = nil) {
             self.strokeLinks = strokeLinks
             self.isDomainLink = isDomainLink
             self.highlight = highlight
@@ -17,8 +16,8 @@ public enum ChatCompactTextLayout {
 }
 
 extension ChatCompactTextLayout {
-    public static func highlights<Line: PlatformTextLine>(_ range: NSRange, color: LoomColor, lines: [Line], origins: [CGPoint], lineHeight: CGFloat) -> [(rect: CGRect, color: LoomColor)] {
-        var result: [(rect: CGRect, color: LoomColor)] = []
+    public static func highlights<Line: PlatformTextLine, Ink>(_ range: NSRange, color: Ink, lines: [Line], origins: [CGPoint], lineHeight: CGFloat) -> [(rect: CGRect, color: Ink)] {
+        var result: [(rect: CGRect, color: Ink)] = []
         for (line, origin) in zip(lines, origins) {
             let found = line.spans(of: range)
             guard !found.isEmpty else { continue }

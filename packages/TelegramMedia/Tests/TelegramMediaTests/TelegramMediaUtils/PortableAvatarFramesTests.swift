@@ -1,6 +1,6 @@
 #if !canImport(AVFoundation)
 import Foundation
-import LoomCore
+import LoomApp
 import PlatformServices
 import SwiftSignalKit
 import XCTest

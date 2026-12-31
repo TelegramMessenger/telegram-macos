@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore; import LoomGeometry; import PlatformServices
+import LoomApp; import LoomGeometry; import PlatformServices
 import SwiftSignalKit
 import TelegramMediaImages
 

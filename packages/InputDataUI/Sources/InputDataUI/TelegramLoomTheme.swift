@@ -1,6 +1,6 @@
 import ColorPalette
 import Foundation
-import LoomCore
+import LoomApp
 import LoomTelegram
 import LoomUI
 

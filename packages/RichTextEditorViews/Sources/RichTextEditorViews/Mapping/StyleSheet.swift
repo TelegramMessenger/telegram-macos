@@ -8,6 +8,8 @@ public struct StyleSheet {
 
     public var bodyParagraphSpacingAfter: CGFloat = 0
 
+    static var codeFont: LoomFont { .monospacedSystemFont(ofSize: 14, weight: .regular) }
+    static var codeLanguageFont: LoomFont { .boldSystemFont(ofSize: 12) }
     public static let listIndentStep: CGFloat = 24
     public static let listMarkerSpacing: CGFloat = listIndentStep / 2
     public static let orderedListTextInset: CGFloat = 4

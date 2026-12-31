@@ -15,21 +15,23 @@ public final class WalletChatCardView: ChatWalletCardView {
     public var onArrivalInterrupted: (() -> Void)?
 
     public let view: LoomView
-    private let showsCard: Bool
+    private let page: LoomApplicationPage
     private var shimmerCompletion: (() -> Void)?
-    private var arrivalStartTime: CFTimeInterval?
 
     public init(frame: CGRect) {
         let document = LoomShaders.isAvailable ? Self.document : nil
-        showsCard = document != nil
-        view = LoomView(document: document ?? Document(nodes: [Node(kind: .group)]), context: LoomUIContext(theme: LoomTheme.light, localize: _NSLocalizedString), frame: frame, trust: .app, rendersInitially: false)
+        page = LoomApplicationPage(id: nil, document: document ?? Document(nodes: [Node(kind: .group)]),
+                                   context: .init(theme: .light, localize: _NSLocalizedString),
+                                   initialState: document == nil ? [:] : ["diamond": .bool(walletDrawsDiamond)], frame: frame, trust: .app)
+        view = page.view
+        page.startSources()
         view.backgroundToken = "clear"
         view.acceptsFocus = false
         view.passesThroughUnpainted = true
         view.setAccessibilityElement(false)
-        guard showsCard else { return }
+        guard document != nil else { return }
         view.hostedLayers = { $0.style.image == "walletGramDiamond" ? WalletLottieLayer() : nil }
-        view.onEmit = { [weak self] name, arguments in
+        page.onEvent = { [weak self] name, arguments in
             switch name {
             case "shimmerEnded":
                 let completion = self?.shimmerCompletion
@@ -42,44 +44,35 @@ public final class WalletChatCardView: ChatWalletCardView {
         }
         view.onFrameSizeChange = { [weak self] _, _ in self?.layout() }
         view.onWindowChange = { [weak self] _ in self?.layout() }
-        view.set("diamond", .bool(walletDrawsDiamond))
         layout()
         view.updateNow()
     }
 
-    private func send(_ name: String, _ arguments: [Value] = []) {
-        view.handle(name, arguments)
-    }
-
-    private var isArriving: Bool {
-        return (view.value(of: "arrival")?.asDouble ?? -1) >= 0
-    }
-
     public func update(amount: Int64, isIncoming: Bool, name: String, address: String) {
-        send("amount", [.string(String(amount)), .string(walletDecimalSeparator), .string(walletGroupingSeparator)])
-        send("party", [.bool(isIncoming), .string(name), .string(address)])
+        page.handle("amount", [.string(String(amount)), .string(walletDecimalSeparator), .string(walletGroupingSeparator)])
+        page.handle("party", [.bool(isIncoming), .string(name), .string(address)])
     }
 
     private func layout() {
         let size = view.frame.size
         guard size.width > 0, size.height > 0 else { return }
-        send("resize", [.double(size.width), .double(size.height), .double(Double(view.window?.backingScaleFactor ?? System.backingScale))])
+        page.handle("resize", [.double(size.width), .double(size.height), .double(Double(view.window?.backingScaleFactor ?? System.backingScale))])
     }
 
     public func updateTransferState(isSending: Bool, isPending: Bool, animateCompletion: Bool) {
-        send("transferState", [.bool(isSending), .bool(isPending), .bool(animateCompletion)])
+        page.handle("transferState", [.bool(isSending), .bool(isPending), .bool(animateCompletion)])
     }
 
     public func resetTransferState() {
-        send("resetTransfer")
+        page.handle("resetTransfer")
     }
 
     public func setAwaitingTransferFlight(_ awaiting: Bool, animated: Bool) {
-        send("awaitFlight", [.bool(awaiting), .bool(animated)])
+        page.handle("awaitFlight", [.bool(awaiting), .bool(animated)])
     }
 
     public func setCovered(_ covered: Bool) {
-        send("cover", [.bool(covered)])
+        page.handle("cover", [.bool(covered)])
     }
 
     public func transferDiamondTarget() -> (center: CGPoint, left: CGPoint, right: CGPoint)? {
@@ -90,7 +83,7 @@ public final class WalletChatCardView: ChatWalletCardView {
     }
 
     public func acceptTransferDiamond(_ motion: Value) {
-        send("diamondArrived", [motion])
+        page.handle("diamondArrived", [motion])
     }
 
     public var isDiamondExpanded: Bool {
@@ -103,29 +96,24 @@ public final class WalletChatCardView: ChatWalletCardView {
     }
 
     public func prepareIncomingTransferAnimation() {
-        send("prepareArrival")
+        page.handle("prepareArrival")
     }
 
     @discardableResult
     public func updateIncomingTransferAnimation(startTime: CFTimeInterval, at timestamp: CFTimeInterval) -> Double {
-        if arrivalStartTime == nil {
-            arrivalStartTime = startTime
-        }
         let time = max(0, timestamp - startTime)
-        send("arrive", [.double(time)])
+        page.handle("arrive", [.double(time)])
         return time - landingTime
     }
 
     public func finishIncomingTransferAnimation() {
-        guard isArriving else { return }
-        arrivalStartTime = nil
-        send("arrived")
+        page.handle("arrived")
     }
 
     public func updateShimmer(visible: Bool, repeating: Bool, animated: Bool, completion: (() -> Void)?) {
         if visible, !repeating {
             shimmerCompletion = completion
         }
-        send("setShimmer", [.bool(visible), .bool(repeating), .bool(animated && view.window != nil)])
+        page.handle("setShimmer", [.bool(visible), .bool(repeating), .bool(animated && view.window != nil)])
     }
 }

@@ -48,9 +48,9 @@ package final class StoryRevealDriver {
         return update { model.handle(input, tableOffset: table.revealOffset) == .consumed }
     }
 
-    package func tableDidScroll() {
-        guard let table else { return }
-        update { model.tableDidScroll(offset: table.revealOffset, time: now()) }
+    package func tableDidScroll(to offset: CGFloat) {
+        guard model.fraction > 0, model.spring?.target != 0, table != nil else { return }
+        update { model.tableDidScroll(offset: offset, time: now()) }
     }
 
     package func finishIfPartial() {
@@ -86,10 +86,10 @@ package final class StoryRevealDriver {
 
     private func scrollTable(by delta: CGFloat) {
         guard let table else { return }
-        let limit = table.revealLimit
-        let target = table.revealOffset + delta
+        let limit = table.revealLimit, offset = table.revealOffset
+        let target = offset + delta
         let y = min(max(0, target), limit)
-        if abs(table.revealOffset - y) > 0.01 { table.revealScroll(to: y) }
+        if abs(offset - y) > 0.01 { table.revealScroll(to: y) }
         if target >= limit { model.stopGlide() }
     }
 

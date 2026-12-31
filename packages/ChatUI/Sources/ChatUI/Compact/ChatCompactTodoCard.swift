@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 import Foundation
 import ChatCore
 import InputTextView
@@ -13,8 +13,9 @@ enum ChatCardText {
     case spans(ChatTextSpans)
     case emoji(ChatTextSpans)
 
-    init(_ text: String, color: PlatformColor, font: LoomFont, entities: [MessageTextEntity] = [],
+    init(_ text: String, color: PlatformColor, isTitle: Bool = false, entities: [MessageTextEntity] = [],
                 associatedMedia: [EngineMedia.Id: EngineRawMedia] = [:], strike: Bool = false) {
+        let font = isTitle ? presentation.fonts.medium(.text) : presentation.fonts.normal(.text)
         let source = text as NSString
         let emoji = entities.compactMap { entity -> (range: NSRange, fileId: Int64)? in
             guard case let .CustomEmoji(_, fileId) = entity.type else { return nil }
@@ -106,7 +107,7 @@ struct ChatCompactTodoCard {
         let emoji = !LockdownContentPolicy.restricts(message)
         let options = todo.items.map { item in
             let completion = todo.completions.first(where: { $0.id == item.id })
-            let name = ChatCardText(item.text, color: textColor, font: .normal(.text), entities: emoji ? item.entities : [],
+            let name = ChatCardText(item.text, color: textColor, entities: emoji ? item.entities : [],
                                     associatedMedia: message.associatedMedia, strike: !canFinish && completion != nil)
             let author: ChatTextSpans? = isGroup ? completion.flatMap { message.peers[$0.completedBy] }.flatMap { peer in
                 peer.displayTitle.isEmpty ? nil : ChatTextSpans(peer.displayTitle, color: grayColor, font: .normal(.small))
@@ -115,7 +116,7 @@ struct ChatCompactTodoCard {
             return (item: item, name: name, author: author, isSelected: completion != nil, peer: peer)
         }
         let type = isGroup ? L.chat.messageTodoTitleGroup : L.chat.messageTodoTitleSingle
-        let title = ChatCardText(todo.text, color: textColor, font: .medium(.text), entities: emoji ? todo.textEntities : [],
+        let title = ChatCardText(todo.text, color: textColor, isTitle: true, entities: emoji ? todo.textEntities : [],
                                  associatedMedia: message.associatedMedia)
         return Source(todo: todo, canFinish: canFinish, isIncoming: isIncoming, isBubbled: isBubbled,
                       title: title,

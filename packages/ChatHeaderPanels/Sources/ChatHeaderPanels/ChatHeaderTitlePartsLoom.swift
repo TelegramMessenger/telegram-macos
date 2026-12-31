@@ -10,7 +10,7 @@ import TelegramTheme
 import TelegramUtils
 import TelegramMediaResources
 import TelegramMedia
-import LoomCore
+import LoomApp
 import LoomUI
 
 final class ChatHeaderTitleLoomView: ChatHeaderLoomPanelView {

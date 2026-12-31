@@ -592,8 +592,10 @@ test "a chat menu aligns its opening separator with the pointer only when Open i
 }
 
 test "list paging, native file drops and menu actions retain their target" {
-    handle("scrollEnd", args: [])
-    expectCall("chats.pageDialogs", args: ["bottom"])
+    handle("loadMore", args: ["bottom"])
+    expectEvent("needRows", args: ["rows.rest", "chat-12", 100])
+    handle("loadMore", args: ["top"])
+    expectEvent("needRows", args: ["rows.rest", nil, 100])
     handle("drop", args: ["chat-2", ["file.jpg"], "paste"])
     expectCall("app.dropOnRow", args: ["chat-2", ["file.jpg"], "paste"])
     handle("rowMenuHover", args: ["mute"])
@@ -1172,4 +1174,14 @@ test "the answer to a refused login leaves the wait for an accepted one alone" {
     advance(15000)
     expect(!reviewing)
     expectCall("ui.info", count: 2)
+}
+
+test "forum rows follow the swipe distance and settle at either end" {
+    expect(rowHideProgress([:]) == -1)
+    expect(rowHideProgress(["progress": 0]) == 0 && rowHideProgress(["progress": 1]) == 1)
+    expect(rowHideProgress(["distance": 125, "width": 320]) == 0.5)
+    set(tokens: ["forumRailWidth": 76])
+    expect(rowHideProgress(["distance": 135, "width": 346]) == 0.5)
+    expect(rowHideProgress(["distance": 270, "width": 346]) == 1)
+    expect(rowHideProgress(["distance": -5, "width": 346]) == 0)
 }

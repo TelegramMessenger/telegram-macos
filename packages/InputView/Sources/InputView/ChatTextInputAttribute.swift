@@ -151,7 +151,7 @@ func refreshTextInputAttributes(textView: PlatformTextEditor, primaryTextColor: 
     let normalFont = LoomFont.normal(baseFontSize)
     let textStorage = textView.textStorage
     guard textStorage.length > 0 else {
-        textView.font = normalFont
+        textView.defaultAttributes[.font] = normalFont
         var typing = textView.typingAttributes
         for key in [TextInputAttributes.quote, TextInputAttributes.bold, TextInputAttributes.italic, TextInputAttributes.monospace, TextInputAttributes.code, TextInputAttributes.underline, TextInputAttributes.strikethrough, TextInputAttributes.spoiler, .underlineStyle, .strikethroughStyle] { typing.removeValue(forKey: key) }
         typing[.font] = normalFont; textView.typingAttributes = typing; return

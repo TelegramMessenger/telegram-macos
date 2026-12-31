@@ -1,7 +1,6 @@
 meta analytics = "chat_list"
 meta chatListFolderDrag = true
 meta background = "clear"
-meta scrollEndDistance = 1200
 meta accessibilityLinkFrames = true
 
 import app
@@ -27,7 +26,8 @@ import rowFields from "./chatlist.row-fields.loom"
 import rowMenus from "./chatlist.row-menu.loom"
 import "./chatlist.fold.loom"
 
-state rows = ["head": [], "pinned": [], "rest": []] from chats.dialogRows()
+state paging = nil
+state rows = ["head": [], "pinned": [], "rest": []]
 state smoothText = false
 state tokens = [:]
 state reduceMotion = false from motion.reduced()
@@ -72,7 +72,9 @@ state focusPulse = nil
 state contextMenuRow = nil
 state dropping = ""
 state revealing = ""
-state hideProgress = -1
+state hide = [:]
+
+func rowHideProgress(h) = h.width == nil ? (h.progress ?? -1) : forumProgress(h.distance, h.width, false, tokens.forumRailWidth)
 state hideAnimated = false
 state litFill = "highlight"
 state hideFlip = false
@@ -125,7 +127,7 @@ on chatInputSelectionTap(name) {
 }
 
 on rowMenuHover(id) { app.rowMenuChoice(id, true) }
-on scrollEnd() { chats.pageDialogs("bottom") }
+on loadMore(id) { emit("needRows", "rows.rest", id == "top" ? nil : last(rows.rest).id, 100) }
 on emptyLink(id, url) { if url == "filter" { emit("editFilter", id) } }
 on createTopic(id) { emit("newTopic", id) }
 on disableForum(peerId) {
@@ -647,7 +649,7 @@ func openedRow(row, active) {
 }
 func rowDate(chat) = chat.dateContext == nil ? chat.date : rowFields.dateOverride(chat.dateContext, chat.date)
 
-component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = true, fill = -1) {
+component ChatRow(hideProgress, chat, selectedRow, highlighted = false, edge = false, press = true, fill = -1) {
     let selecting = marked != nil
     let checked = selecting && marked[chat.id] != nil
     let swipes = selecting || tokens.forumRailWidth != nil && (chat.hidden || chat.swipe.topic) ? [[], []] : rowSwipes(chat.swipe)
@@ -934,11 +936,11 @@ func stateRowHeight(row) {
         : row.height
 }
 
-component AnyRow(row, selected, highlighted, next = "", fill = -1) {
+component AnyRow(hideProgress, row, selected, highlighted, next = "", fill = -1) {
     if row.kind == "chat" {
         let chosen = row.id == selected
         let displayed = openedRow(row, chosen)
-        ChatRow(chat: displayed, selectedRow: chosen, highlighted: row.id == highlighted, edge: lit(next, selected, highlighted), fill: fill)
+        ChatRow(hideProgress: hideProgress, chat: displayed, selectedRow: chosen, highlighted: row.id == highlighted, edge: lit(next, selected, highlighted), fill: fill)
     }
     else if isEmptyRow(row) { ChatListEmpty(row: row, height: stateRowHeight(row)) }
     else if row.kind == "loading" { ChatListLoading(row: row, height: stateRowHeight(row)) }
@@ -956,7 +958,7 @@ component AnyRow(row, selected, highlighted, next = "", fill = -1) {
         ChatListNotice(row: noticePresentation([...bidNotice(), "id": row.id]))
     }
     else if row.kind == "notice" { ChatListNotice(row: noticePresentation(row)) }
-    else if row.kind == "archive" { ArchiveRow(row: narrowForm ? minimisedRow(row) : row, highlighted: row.id == highlighted, edge: lit(next, selected, highlighted), fill: fill) }
+    else if row.kind == "archive" { ArchiveRow(hideProgress: hideProgress, row: narrowForm ? minimisedRow(row) : row, highlighted: row.id == highlighted, edge: lit(next, selected, highlighted), fill: fill) }
     else if row.kind == "space" { HStack(spacing: 0) { Spacer() }.frame(height: spaceHeight).fillWidth().id(row.id).accessibility(role: "none") }
     else if row.kind == "pending" { HStack(spacing: 0) { Spacer() }.frame(height: row.height).fillWidth().id(row.id).accessibility(role: "none") }
 }
@@ -1467,7 +1469,7 @@ func archiveText(row) {
         : [["text": l10nPlural("ChatList.ArchiveStory.Count", stories)]]
 }
 
-component ArchiveRow(row, highlighted = false, edge = false, fill = -1) {
+component ArchiveRow(hideProgress, row, highlighted = false, edge = false, fill = -1) {
     let swipes = rowSwipes(row.swipe)
     let title = row.title ?? l10n("ChatList.ArchivedChats")
     let badge = row.badge ?? (row.unreadCount > 0 ? str(row.unreadCount) : "")
@@ -1557,23 +1559,25 @@ component ChatListSelection() {
 
 ZStack(alignment: .topLeading) {
     let ink = inkOrder()
+    let hideProgress = rowHideProgress(hide)
     ScrollView {
         List(spacing: 0) {
             for row in rows.head key row.id {
-                AnyRow(row: row, selected: selected, highlighted: highlighted, next: row.next, fill: indexOf(ink, row.id))
+                AnyRow(hideProgress: hideProgress, row: row, selected: selected, highlighted: highlighted, next: row.next, fill: indexOf(ink, row.id))
             }.rowHeight(headRowHeight(row))
             for row in rows.pinned key row.id {
                 if row.kind == "pending" { HitArea(width: nil, height: row.height).fillWidth().id(row.id).moveDisabled(true).accessibility(role: "none") }
                 else {
                     let chosen = row.id == selected
                     let displayed = openedRow(row, chosen)
-                    ChatRow(chat: displayed, selectedRow: chosen, highlighted: row.id == highlighted, edge: lit(row.next, selected, highlighted), press: !row.canMove, fill: indexOf(ink, row.id)).moveDisabled(marked != nil || !row.canMove)
+                    ChatRow(hideProgress: hideProgress, chat: displayed, selectedRow: chosen, highlighted: row.id == highlighted, edge: lit(row.next, selected, highlighted), press: !row.canMove, fill: indexOf(ink, row.id)).moveDisabled(marked != nil || !row.canMove)
                 }
             }.rowHeight(row.height).onMove { emit("reorder", from, to) }
             for row in rows.rest key row.id {
-                AnyRow(row: row, selected: selected, highlighted: highlighted, next: row.next, fill: indexOf(ink, row.id))
+                AnyRow(hideProgress: hideProgress, row: row, selected: selected, highlighted: highlighted, next: row.next, fill: indexOf(ink, row.id))
             }.rowHeight(row.height)
         }
-    }.id("chatlist.rows").frame(width: foldingWidth()).fillHeight().margin(top: marked == nil ? 0 : 44).onAppear { followFold() }.onChange(of: [minimised, savedMessages, min(240, viewportWidth)]) { followFold() }
+    }.loadMore(id: "bottom", startId: paging.later == true ? "top" : nil, threshold: 1200, hasMore: paging.earlier == true, loading: paging == nil || paging.loading, token: [paging, count(rows.rest), first(rows.rest).id, last(rows.rest).id])
+    .id("chatlist.rows").frame(width: foldingWidth()).fillHeight().margin(top: marked == nil ? 0 : 44).onAppear { followFold() }.onChange(of: [minimised, savedMessages, min(240, viewportWidth)]) { followFold() }
     if marked != nil { ChatListSelection().margin(top: spaceHeight) }
 }.fillWidth().fillHeight()

@@ -56,7 +56,7 @@ let package = Package(
             dependencies: [
                 "ChatHistoryRules",
                 "ChatTranslation",
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "ChatPermissions", package: "ChatModeTypes"),
                 .product(name: "InlineText", package: "InlineStickerLayer", condition: nil),

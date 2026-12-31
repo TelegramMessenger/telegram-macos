@@ -1,5 +1,5 @@
 import Colors
-import LoomCore
+import LoomApp
 
 public struct ProfileColors: Equatable {
     public let backgroundColor: PlatformColor

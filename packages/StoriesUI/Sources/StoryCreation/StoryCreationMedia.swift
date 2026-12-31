@@ -1,6 +1,6 @@
 import Foundation
 import InputView
-import LoomCore
+import LoomApp
 import SwiftSignalKit
 import TelegramCore
 import TelegramUtils

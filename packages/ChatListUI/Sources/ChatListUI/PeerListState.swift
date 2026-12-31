@@ -1,5 +1,5 @@
 import Foundation
-import LoomUI
+import LoomApp
 import PlatformServices
 import TelegramCore
 import InAppSettings; import InputDataUI
@@ -94,7 +94,7 @@ public struct PeerListState : Equatable {
     public var proxySettings: ProxySettings
     public var connectionStatus: ConnectionStatus
     public var hasPasscode = false
-    public var splitState: SplitViewState
+    public var splitState: LoomSplitState
     public var searchState: SearchFieldState = .None
     public var searchQuery: String = ""
     public var peer: EnginePeer?
@@ -137,7 +137,7 @@ public struct PeerListState : Equatable {
     }
 }
 
-func peersListNavigationBarLeftPosition(sidebar: Bool, isFilterEmpty: Bool, mode: PeerListMode, splitState: SplitViewState) -> CGFloat {
+func peersListNavigationBarLeftPosition(sidebar: Bool, isFilterEmpty: Bool, mode: PeerListMode, splitState: LoomSplitState) -> CGFloat {
     if sidebar && !isFilterEmpty { return 0 }
     if case .forum = mode { return 0 }
     return splitState != .minimisize ? Hosts.current.controlsInset : 0

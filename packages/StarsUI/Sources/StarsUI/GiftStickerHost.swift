@@ -11,7 +11,7 @@ import TelegramUtils
 import TelegramMedia
 import CurrencyFormat
 import UniqueGiftBackground
-import LoomCore
+import LoomApp; import LoomCore
 import LoomTelegramAPI
 import LoomUI
 import LoomTelegram

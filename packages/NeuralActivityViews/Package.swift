@@ -35,7 +35,7 @@ let package = Package(
             name: "NeuralActivityViews",
             dependencies: [
                 "NeuralActivityMotion",
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ] + native,
@@ -48,7 +48,7 @@ let package = Package(
             dependencies: [
                 "NeuralActivityMotion",
                 "NeuralActivityViews",
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ]),

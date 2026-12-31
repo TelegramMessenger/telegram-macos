@@ -1,4 +1,4 @@
-import LoomCore; import Foundation
+import Foundation
 import Colors
 import ChatCore
 import ChatHistoryModel
@@ -63,7 +63,7 @@ final class ChatCompactAssistantWidgetItem: HostedRowItem {
         measuredWidth = width
         let available = max(40, min(width - 2 * Self.inset, 600))
         if !message.text.isEmpty {
-            caption = text(message.text, color: presentation.colors.text, font: .normal(.text), width: available)
+            caption = text(message.text, color: presentation.colors.text, size: .text, width: available)
         }
 
         switch content {
@@ -76,8 +76,8 @@ final class ChatCompactAssistantWidgetItem: HostedRowItem {
         return result
     }
 
-    private func text(_ value: String, color: PlatformColor, font: LoomFont, width: CGFloat, lines: Int = 0) -> ChatHostSelectableText? {
-        ChatHostSelectableText(ChatTextSpans(value, color: color, font: font), width: max(1, width), lines: lines, mode: .textView, mayItems: true)
+    private func text(_ value: String, color: PlatformColor, size: CGFloat, medium: Bool = false, width: CGFloat, lines: Int = 0) -> ChatHostSelectableText? {
+        ChatHostSelectableText(ChatTextSpans(value, color: color, font: medium ? .medium(size) : .normal(size)), width: max(1, width), lines: lines, mode: .textView, mayItems: true)
     }
 
     func clockText(_ clock: ChatAssistantCard.Clock) -> ChatHostSelectableText? {
@@ -92,7 +92,7 @@ final class ChatCompactAssistantWidgetItem: HostedRowItem {
         let value = minutes >= 60
             ? String(format: "%lld:%02lld:%02lld", minutes / 60, minutes % 60, seconds % 60)
             : String(format: "%lld:%02lld", minutes, seconds % 60)
-        let layout = text(value, color: presentation.colors.grayText, font: .normal(.short), width: 64, lines: 1)
+        let layout = text(value, color: presentation.colors.grayText, size: .short, width: 64, lines: 1)
         clockLayout = (now, layout)
         return layout
     }
@@ -106,17 +106,17 @@ final class ChatCompactAssistantWidgetItem: HostedRowItem {
         var y = padding
         texts.removeAll(keepingCapacity: true)
         buttons.removeAll(keepingCapacity: true)
-        badge = text(card.badge, color: colors.background, font: .medium(11), width: 20, lines: 1)
+        badge = text(card.badge, color: colors.background, size: 11, medium: true, width: 20, lines: 1)
 
-        func add(_ value: String, x: CGFloat, width: CGFloat, color: PlatformColor, font: LoomFont, gap: CGFloat, lines: Int = 0) {
-            guard !value.isEmpty, let layout = text(value, color: color, font: font, width: width, lines: lines) else { return }
+        func add(_ value: String, x: CGFloat, width: CGFloat, color: PlatformColor, size: CGFloat, medium: Bool = false, gap: CGFloat, lines: Int = 0) {
+            guard !value.isEmpty, let layout = text(value, color: color, size: size, medium: medium, width: width, lines: lines) else { return }
             texts.append((layout, CGPoint(x: x, y: y)))
             y += ceil(layout.layoutSize.height) + gap
         }
 
         let titleWidth = headlineWidth - (card.clock == nil ? 0 : 65)
-        add(card.title, x: headlineInset, width: titleWidth, color: colors.text, font: .medium(.text), gap: 2, lines: 2)
-        add(card.subtitle, x: headlineInset, width: headlineWidth, color: colors.grayText, font: .normal(.short), gap: 0, lines: 1)
+        add(card.title, x: headlineInset, width: titleWidth, color: colors.text, size: .text, medium: true, gap: 2, lines: 2)
+        add(card.subtitle, x: headlineInset, width: headlineWidth, color: colors.grayText, size: .short, gap: 0, lines: 1)
         y = max(y, padding + 18)
         if card.kind == .confirm, let image = message.media.first as? TelegramMediaImage,
            let representation = image.representationForDisplayAtSize(PixelDimensions(400, 200)) {
@@ -126,18 +126,18 @@ final class ChatCompactAssistantWidgetItem: HostedRowItem {
             y = frame.maxY
         } else if card.kind == .confirm, let file = message.media.first as? TelegramMediaFile, let name = file.fileName {
             y += 7
-            add(name, x: padding, width: bodyWidth, color: colors.text, font: .medium(.short), gap: 0, lines: 2)
+            add(name, x: padding, width: bodyWidth, color: colors.text, size: .short, medium: true, gap: 0, lines: 2)
         }
         if !card.body.isEmpty {
             y += 7
-            add(card.body, x: padding, width: bodyWidth, color: colors.text, font: .normal(.short), gap: 0)
+            add(card.body, x: padding, width: bodyWidth, color: colors.text, size: .short, gap: 0)
         }
         for (index, step) in card.steps.enumerated() {
             y += 5
-            if let number = text("\(index + 1).", color: colors.accent, font: .medium(.short), width: 22, lines: 1) {
+            if let number = text("\(index + 1).", color: colors.accent, size: .short, medium: true, width: 22, lines: 1) {
                 texts.append((number, CGPoint(x: padding, y: y)))
             }
-            add(step, x: headlineInset, width: headlineWidth, color: colors.text, font: .normal(.short), gap: 0)
+            add(step, x: headlineInset, width: headlineWidth, color: colors.text, size: .short, gap: 0)
         }
 
         let contents = chatInteraction.mode.customChatContents
@@ -156,7 +156,7 @@ final class ChatCompactAssistantWidgetItem: HostedRowItem {
         if !actions.isEmpty || !card.footer.isEmpty {
             y += 8
             if actions.isEmpty {
-                add(card.footer, x: padding, width: bodyWidth, color: colors.grayText, font: .normal(.short), gap: 0, lines: 1)
+                add(card.footer, x: padding, width: bodyWidth, color: colors.grayText, size: .short, gap: 0, lines: 1)
             } else {
                 let gap: CGFloat = 6
                 let shared = actions.count > 2 ? 2 : actions.count
@@ -168,7 +168,7 @@ final class ChatCompactAssistantWidgetItem: HostedRowItem {
                         x = padding
                         y += 24 + gap
                     }
-                    guard let layout = text(title, color: enabled ? colors.accent : colors.grayText, font: .medium(.short), width: (wraps ? bodyWidth : maxWidth) - 14, lines: 1) else { continue }
+                    guard let layout = text(title, color: enabled ? colors.accent : colors.grayText, size: .short, medium: true, width: (wraps ? bodyWidth : maxWidth) - 14, lines: 1) else { continue }
                     let frame = CGRect(x: x, y: y, width: ceil(layout.layoutSize.width) + 14, height: 24)
                     buttons.append((layout, frame, enabled, invoke))
                     x = frame.maxX + gap

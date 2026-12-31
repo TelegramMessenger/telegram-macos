@@ -2,7 +2,7 @@ import InputDataUI; import TelegramUtils
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import Foundation; import LoomCore; import LoomUI; import PlatformServices
+import Foundation; import LoomUI; import PlatformServices
 
 public enum JoinCloudFolderMode {
     case join(slug: String, content: ChatFolderLinkContents)

@@ -32,7 +32,7 @@ let package = Package(
             dependencies: [
                 "LocalAnimationsCore",
                 .product(name: "ContentDigest", package: "BoundedInflate"),
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "SharedCore", package: "SharedCore"),

@@ -57,7 +57,7 @@ let package = Package(
                 .product(name: "TelegramUtils", package: "TelegramUtils"),
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
                 .product(name: "InputDataUI", package: "InputDataUI", condition: nil),
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
             ],
@@ -70,7 +70,7 @@ let package = Package(
             name: "SceneEffectsTests",
             dependencies: ["SceneEffects",
                 .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "SharedCore", package: "SharedCore"),
-                .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"),
+                .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"),
             ] + (portableOnly ? [.product(name: "LoomSignalBridge", package: "SharedCore")] : [
                 .product(name: "LoomAppKit", package: "LoomAppKit"), .product(name: "PlatformMac", package: "PlatformMac"),
             ]),

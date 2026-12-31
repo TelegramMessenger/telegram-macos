@@ -61,7 +61,7 @@ final class PeerListOverlayTests: XCTestCase {
         let root = try XCTUnwrap(page.loomView)
         let list = try overlay("chatlist.header")
         host.listOverlay = LoomHostedControl(list, opacity: true)
-        root.handle("metrics", [90, 400, 320, 50, 90])
+        root.handle("metrics", [90, 400, 90])
         let search = try overlay("chatlist.header")
         host.presentSearch(LoomHostedControl(search, opacity: true), animated: true)
         root.updateNow()

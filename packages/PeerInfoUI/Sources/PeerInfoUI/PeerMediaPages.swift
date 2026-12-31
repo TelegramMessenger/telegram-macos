@@ -6,7 +6,7 @@ import ChatCore
 import ChatHistoryModel
 import ChatModeTypes
 import InputDataUI
-import LoomCore
+import LoomApp; import LoomCore
 import LoomTelegramAPI
 import LoomUI
 import PeerInfoRules

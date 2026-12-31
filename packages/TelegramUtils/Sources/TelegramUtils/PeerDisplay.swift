@@ -1,4 +1,4 @@
-import LoomCore; import Foundation
+import LoomApp; import Foundation
 import PeerDisplayName
 import SwiftSignalKit
 import TelegramCore

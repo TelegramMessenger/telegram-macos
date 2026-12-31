@@ -4,7 +4,7 @@ import ChatHistoryModel
 import TelegramCore
 import HostedRows
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomUI
 import FoundationUtils; import Colors
 #if canImport(AppKit)

@@ -6,7 +6,7 @@ import Foundation
 import ColorPalette
 import TelegramCore
 import SwiftSignalKit
-import LoomCore
+import LoomApp; import LoomCore
 import LoomTelegramAPI
 import LoomUI
 import InAppSettings

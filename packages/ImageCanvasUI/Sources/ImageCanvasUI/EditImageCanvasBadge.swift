@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp; import LoomCore
 import LoomUI
 import SwiftSignalKit
 import TelegramTheme
@@ -46,7 +46,7 @@ final class EditImageCanvasBadgePlan {
         let icon: LoomPixelImage?
     }
 
-    private static let recent = Atomic(value: [(key: [Value], plan: EditImageCanvasBadgePlan)]())
+    private static let recent = Atomic<[(key: [Value], plan: EditImageCanvasBadgePlan)]>(value: [])
     let size: CGSize
     let radius: CGFloat
     let unit: CGFloat

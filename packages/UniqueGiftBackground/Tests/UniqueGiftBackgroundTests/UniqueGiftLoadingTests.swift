@@ -1,5 +1,4 @@
-import LoomCore
-import LoomUI
+import LoomApp
 import SwiftSignalKit
 import XCTest
 @testable import UniqueGiftBackground

@@ -4,7 +4,7 @@ import InAppSettings
 import InputDataUI
 import InlineStickerLayer
 import Localization
-import LoomCore
+import LoomApp
 import PlatformServices; import Colors
 import LoomTelegram
 import LoomUI
@@ -120,11 +120,8 @@ class ChatHeaderLoomPanelView {
     var tappedElementId: String?
 
     var menuAnchor: PlatformHost? {
-        guard let document else { return nil }
-        if let tappedElementId, let anchor = document.view.popoverAnchor(id: tappedElementId, slot: "menu") {
-            return anchor
-        }
-        return document.view
+        guard let view = document?.view else { return nil }
+        return tappedElementId.flatMap { view.popoverAnchor(id: $0, slot: "menu") } ?? view
     }
 
     deinit {

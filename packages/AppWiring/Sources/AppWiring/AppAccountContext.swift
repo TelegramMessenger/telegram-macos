@@ -8,7 +8,7 @@ import FeatureScreensUI
 import Foundation
 import InputDataUI
 import LockdownDialogs
-import LoomUI
+import LoomApp; import LoomUI
 import LoomStore
 import PlatformServices
 import SwiftSignalKit
@@ -19,7 +19,7 @@ import TelegramUtils
 
 public protocol AppAccountContext: AccountContextProtocol, DiceCacheContextProviding, LoomUIContextProviding, SidebarUIEnvironment, FolderSharingUIEnvironment, LoomAppDataAccountProviding {
     var loomStore: LoomStore { get }
-    var layout: SplitViewState { get set }
+    var layout: LoomSplitState { get set }
     var bindings: AccountContextBindings { get set }
     var autologinToken: String? { get }
 }

@@ -12,7 +12,7 @@ import ChatModeTypes
 import HTMLBubbles
 import InputDataUI
 import TelegramMediaResources
-import LoomCore
+import LoomApp; import LoomCore
 import LoomTelegramAPI
 import LoomUI
 import InAppSettings

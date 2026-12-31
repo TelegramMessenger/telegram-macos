@@ -1,4 +1,4 @@
-import Foundation
+import LoomApp; import Foundation
 import LoomAppKit
 import PlatformServices
 import XCTest

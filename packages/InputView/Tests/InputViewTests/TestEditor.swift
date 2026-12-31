@@ -1,7 +1,7 @@
 #if os(macOS)
 import AppKit
 import LoomAppKit
-import LoomCore
+import LoomApp; import LoomCore
 import LoomUI
 import PlatformServices
 @testable import InputView
@@ -109,7 +109,7 @@ func hiddenTexts(in input: ChatInputTextView) -> [HiddenText] {
 #else
 import Foundation
 import FoundationUtils
-import LoomCore
+import LoomApp; import LoomCore
 import LoomSignalBridge
 @testable import LoomUI
 import PlatformServices

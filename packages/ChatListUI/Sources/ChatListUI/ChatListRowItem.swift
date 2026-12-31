@@ -15,7 +15,7 @@ import LockdownDialogs
 import ChatHistoryModel
 import AppAnalytics
 import HiddenChats
-import LoomCore
+import LoomApp
 import LoomUI
 
 
@@ -250,7 +250,7 @@ public class ChatListRowItem: ChatListRow {
     }
     
     public let filter: ChatListFilter
-    public let splitState: SplitViewState
+    public let splitState: LoomSplitState
     
     public var isCollapsed: Bool { hideStatus == .collapsed && !usesCompactLayout }
     

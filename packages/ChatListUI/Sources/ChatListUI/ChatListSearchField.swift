@@ -3,7 +3,7 @@ import FoundationUtils
 import SwiftSignalKit
 import LoomUI
 import InputDataUI
-import LoomCore
+import LoomApp; import LoomCore
 
 public final class ChatListSearchField {
     private static let documentID = "chatlist.search-field"

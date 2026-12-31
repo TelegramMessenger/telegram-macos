@@ -1,13 +1,13 @@
 import Foundation
 import TelegramCore
-import LoomUI; import Colors
+import LoomApp; import Colors
 
 extension EngineRawPeer {
     /// Effective `displayForumAsTabs` for UI decisions: forces `true` when
     /// the chat-list column is in `.minimisize`, because the narrow layout
     /// can't render the forum subview hierarchy and tabs are the only way
     /// to navigate threads.
-    public func displayForumAsTabs(splitState: SplitViewState) -> Bool {
+    public func displayForumAsTabs(splitState: LoomSplitState) -> Bool {
         return splitState == .minimisize || self.displayForumAsTabs
     }
 

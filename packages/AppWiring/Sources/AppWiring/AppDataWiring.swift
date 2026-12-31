@@ -28,15 +28,11 @@ public enum AppCall {
     }
 
     public static func window(_ call: LoomCall) -> HandlerWindow? {
-        originWindow(call) ?? account(call)?.window ?? (Platform.current.application.keyWindow as? HandlerWindow)
+        call.hostWindow as? HandlerWindow ?? account(call)?.window ?? (Platform.current.application.keyWindow as? HandlerWindow)
     }
 
     public static func stageWindow(_ call: LoomCall) -> HandlerWindow? {
         window(call) ?? Platform.current.application.openWindows.lazy.compactMap { $0 as? StageWindow }.first(where: \.isMainWindow)
-    }
-
-    public static func originWindow(_ call: LoomCall) -> HandlerWindow? {
-        (call.origin as? PlatformHost)?.hostWindow as? HandlerWindow
     }
 }
 

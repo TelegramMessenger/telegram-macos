@@ -2,7 +2,7 @@ import Foundation
 import SwiftSignalKit
 import LoomUI
 import PlatformServices
-import LoomCore
+import LoomApp
 import FoundationUtils
 import Colors
 import TelegramCore

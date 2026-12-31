@@ -1,7 +1,7 @@
 import Foundation
 import ChatCore
 import InlineStickerLayer
-import LoomCore
+import LoomApp; import LoomCore
 import LoomUI
 import SwiftSignalKit
 import TelegramContext

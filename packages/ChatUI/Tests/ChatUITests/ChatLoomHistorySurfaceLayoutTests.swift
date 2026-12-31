@@ -1,7 +1,7 @@
 import Foundation; import PlatformServices
 import ChatHistoryModel
 import InputDataUI
-@_spi(LoomTools) import LoomUI
+@_spi(LoomTools) import LoomUI; import LoomApp
 import TelegramCore
 import TelegramTheme
 import ThemeSettings

@@ -6,7 +6,7 @@ import InputDataUI
 import LoomCompiler
 import LoomTools
 import LoomCompilerXPC
-import LoomCore
+import LoomApp; import LoomCore
 import LoomDeveloperBridge
 import LoomTelegram
 import LoomUI
@@ -120,7 +120,7 @@ public final class TelegramSkins {
     private var images = [String: LoomPixelImage]()
     weak var project: SkinProject?
     private var available = [LoomSkinManifest]()
-    private var previews = [String: Value]()
+    private var previews: [String: Value] = [:]
     private var catalogLoaded = false
     public typealias AppearanceReady = (Bool, @escaping () -> Bool, @escaping () -> Void) -> Void
     public var prepareAppearance: ((RuntimeSkin?, @escaping AppearanceReady) -> Void)?
@@ -138,7 +138,7 @@ public final class TelegramSkins {
     static let revalidationDelay: TimeInterval = 8, staleRevalidationDelay: TimeInterval = 1
     public static var restoresStaleLaunchPackage = isAvailable
     static let launchCacheVersion = 1
-    private var observers = [UUID: (Value) -> Void]()
+    private var observers: [UUID: (Value) -> Void] = [:]
     let build = Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 0
     private let domain = "Telegram.Skins." + (ProcessInfo.processInfo.environment["TG_ISOLATED_PROFILE"] ?? "default")
     private let defaults = UserDefaults.settings
@@ -805,7 +805,7 @@ public final class TelegramSkins {
             guard !ticket.isCancelled else { return }
             do {
                 if id == nil && url == nil {
-                    var catalog = [LoomSkinManifest](), looks = [String: Value]()
+                    var catalog = [LoomSkinManifest](), looks: [String: Value] = [:]
                     var refused: (id: String, message: String)?
                     for key in Self.officialIDs + installed.prefix(16) {
                         do {

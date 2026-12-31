@@ -158,12 +158,10 @@ public final class ChatWalletTransferSurface {
         ) else { return nil }
         self.registry = registry
         self.screen = screen
-        view.onWindowChange = { [weak self] change in
+        screen.platformView.onWindowChange = { [weak self] change in
             switch change {
-            case .attachment:
-                self?.windowChanged()
-            case .backingProperties:
-                self?.updateScale()
+            case .attachment: self?.windowChanged()
+            case .backingProperties: self?.updateScale()
             }
         }
         view.passesThroughNonInteractive = true

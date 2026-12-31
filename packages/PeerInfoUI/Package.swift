@@ -80,7 +80,7 @@ let screens: [Target] = [
             .product(name: "InlineStickerLayer", package: "InlineStickerLayer"),
             .product(name: "HostedRows", package: "HostedRows"),
             .product(name: "InputDataUI", package: "InputDataUI"),
-            .product(name: "LoomCore", package: "Loom"),
+            .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomUI", package: "Loom"),
             .product(name: "LockdownMode", package: "LockdownMode"),
             .product(name: "TelegramMedia", package: "TelegramMedia"),

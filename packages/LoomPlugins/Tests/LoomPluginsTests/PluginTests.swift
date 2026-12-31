@@ -5,7 +5,7 @@ import Foundation
 import ContentDigest
 import LoomCompiler
 import LoomCompilerXPC
-import LoomCore
+import LoomApp
 import LoomStore
 import LoomTelegramAPI
 @_spi(LoomTools) import LoomUI

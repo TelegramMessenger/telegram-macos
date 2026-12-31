@@ -1,5 +1,4 @@
 import Foundation
-import LoomCore
 import PlatformServices
 import RichTextEditorCore
 
@@ -15,7 +14,7 @@ final class EmojiTextAttachment: PlatformTextAttachment {
     }
 
     func attachmentBounds(for attributes: [NSAttributedString.Key: Any]) -> CGRect {
-        let font = LoomFont.attribute(attributes[.font]) ?? .systemFont(ofSize: LoomFont.systemFontSize)
+        let font = editorFont(attributes[.font]) ?? AttributedStringMapper.systemFont
         let side = (font.ascender - font.descender) * scale
         return CGRect(x: 0, y: font.descender, width: side, height: side)
     }

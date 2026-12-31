@@ -1,5 +1,5 @@
 import Foundation; import PlatformServices
-import LoomCore
+import LoomApp; import LoomCore
 import InlineText
 import InputTextView
 import LoomUI
@@ -74,7 +74,7 @@ final class ChatHostSelectableText: ChatLaidOutText {
                              mode: LoomTextLineMode = .compact, truncation: LoomTextTruncation = .end,
                              interactions: TextViewInteractions = TextViewInteractions(), mayItems: Bool = false,
                              alwaysStaticItems: Bool = false, selectText: PlatformColor? = nil, strokeLinks: Bool = false, spoilerColor: PlatformColor? = nil,
-                             highlight: (range: NSRange, color: LoomColor)? = nil) {
+                             highlight: (range: NSRange, color: PlatformColor)? = nil) {
         guard let layout = source.layout(width: width, lines: lines, alignment: alignment, mode: mode, truncation: truncation) else { return nil }
         let decorated = source.decorated(layout.host, strokesLink: strokeLinks ? { interactions.isDomainLink($0, $1) } : nil,
                                          highlight: highlight)

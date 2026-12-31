@@ -18,18 +18,18 @@ let package = Package(
     ],
     targets: [
         .target(name: "WindowChrome", dependencies: [
-            .product(name: "LoomCore", package: "Loom"),
+            .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomUI", package: "Loom"),
             .product(name: "PlatformServices", package: "PlatformServices"),
         ], exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .target(name: "LoomAppKit", dependencies: [
             "WindowChrome",
             .product(name: "PlatformMac", package: "PlatformMac"), .product(name: "PlatformTextMac", package: "PlatformMac"),
-            .product(name: "LoomCore", package: "Loom"),
+            .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomUI", package: "Loom"),
             .product(name: "SharedCore", package: "SharedCore")
         ], exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
-        .testTarget(name: "WindowChromeTests", dependencies: ["WindowChrome", .product(name: "LoomUI", package: "Loom")]),
+        .testTarget(name: "WindowChromeTests", dependencies: ["WindowChrome", .product(name: "LoomApp", package: "Loom"), .product(name: "LoomUI", package: "Loom")]),
         .testTarget(name: "LoomAppKitTests", dependencies: ["LoomAppKit", .product(name: "LoomUI", package: "Loom"), .product(name: "SharedCore", package: "SharedCore")])
     ]
 )

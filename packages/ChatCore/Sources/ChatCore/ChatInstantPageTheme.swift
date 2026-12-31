@@ -1,4 +1,4 @@
-import LoomCore; import Colors; import Foundation
+import Colors; import Foundation
 import InstantPageRendering
 import TelegramTheme
 
@@ -7,8 +7,8 @@ public enum ChatInstantPageTheme {
         let isDark = theme.colors.isDark
         let palette = theme.colors
 
-        let bodyFont = LoomFont.normal(theme.fontSize)
-        let bodyLineSpacingFactor = self.chatBodyLineSpacingFactor(font: bodyFont)
+        let bodyFont = presentation.fonts.normal(theme.fontSize)
+        let bodyLineSpacingFactor = self.chatBodyLineSpacingFactor(ascent: bodyFont.ascender, descent: bodyFont.descender)
 
         let primary = theme.chat.bubble(isIncoming, isBubbled).text
         let secondary = theme.chat.bubble(isIncoming, isBubbled).grayText
@@ -86,10 +86,10 @@ public enum ChatInstantPageTheme {
         )
     }
 
-    private static func chatBodyLineSpacingFactor(font: LoomFont) -> CGFloat {
-        let chatLineHeight = floor(font.ascender - font.descender)
+    private static func chatBodyLineSpacingFactor(ascent: CGFloat, descent: CGFloat) -> CGFloat {
+        let chatLineHeight = floor(ascent - descent)
         let chatLineSpacing = floor(chatLineHeight * 0.12)
-        let richLineHeight = floor(font.ascender + font.descender)
+        let richLineHeight = floor(ascent + descent)
         guard richLineHeight > 0.0 else {
             return 1.12
         }

@@ -1,6 +1,6 @@
 import LoomUI
 import InputDataUI; import FeatureNavigation
-import LoomCore
+import LoomApp
 import ChatCore
 import AppAnalytics
 import Colors; import FoundationUtils

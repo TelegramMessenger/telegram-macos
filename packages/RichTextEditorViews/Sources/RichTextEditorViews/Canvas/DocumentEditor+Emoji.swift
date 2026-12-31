@@ -1,4 +1,4 @@
-import Foundation; import LoomCore
+import Foundation
 import RichTextEditorCore
 
 @available(macOS 12, *)
@@ -19,7 +19,7 @@ extension DocumentEditor {
         insertInlineAtom { typing in
             let ref = EmojiRef(id: id, instanceID: BlockID.generate().rawValue, altText: altText)
             var attrs = typing
-            let font = LoomFont.attribute(attrs[.font]) ?? LoomFont.systemFont(ofSize: LoomFont.systemFontSize)
+            let font = editorFont(attrs[.font]) ?? AttributedStringMapper.systemFont
             attrs[.attachment] = EmojiTextAttachment(ref: ref, scale: mapper.emojiScale,
                                                      renderBoost: mapper.emojiRenderBoost(forFont: font)).attribute
             return attrs

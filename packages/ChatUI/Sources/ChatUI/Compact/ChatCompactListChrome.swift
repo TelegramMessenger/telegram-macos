@@ -1,8 +1,7 @@
 import Foundation
 import ChatCore
 import ChatHistoryModel
-import LoomCore
-import LoomUI
+import LoomApp
 import ChatModeTypes
 import TelegramCore
 import TelegramTheme

@@ -158,7 +158,7 @@
     },
     "swipe": {
       "state": {
-        "swipe": 0.5
+        "swipe": {"phase": "swiping", "value": 125, "keep": 70}
       },
       "actions": [
         {

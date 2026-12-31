@@ -1,4 +1,4 @@
-import Colors; import Foundation; import LoomCore; import PlatformServices
+import Colors; import Foundation; import PlatformServices
 import RichTextEditorCore
 
 @available(macOS 12, *)
@@ -41,7 +41,7 @@ extension DocumentEditor {
     }
 
     private func formulaAttributes(latex: String, basedOn attrs: [NSAttributedString.Key: Any]) -> [NSAttributedString.Key: Any] {
-        let font = LoomFont.attribute(attrs[.font]) ?? mapper.styleSheet.font(for: .body, attributes: .plain)
+        let font = editorFont(attrs[.font]) ?? mapper.styleSheet.font(for: .body, attributes: .plain)
         let color = PlatformColor.attribute(attrs[.foregroundColor]) ?? editorAppearance.defaultForeground
         var fragAttrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color.ink, .rtFormula: latex]
         if let att = FormulaTextAttachment(latex: latex, fontSize: font.pointSize, color: color) { fragAttrs[.attachment] = att.attribute }

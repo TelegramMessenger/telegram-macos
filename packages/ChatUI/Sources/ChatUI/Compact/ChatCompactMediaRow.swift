@@ -5,7 +5,7 @@ import ChatModeTypes
 import HostedRows
 import InputTextView
 import InputView
-import LoomCore
+import LoomApp
 import LoomUI
 import PlatformServices
 import SwiftSignalKit

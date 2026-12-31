@@ -4,7 +4,7 @@ import SettingsUI
 #endif
 import ApiCredentials
 import LoomAppKit; import Colors; import FoundationUtils
-import LoomUI
+import LoomApp; import LoomUI
 import LoomPlugins
 import ChatListUI
 import AppAnalytics
@@ -275,7 +275,7 @@ final class AuthorizedApplicationContext: NSObject {
         }
     }
 
-    private func splitViewDidNeedSwapToLayout(state: SplitViewState) {
+    private func splitViewDidNeedSwapToLayout(state: LoomSplitState) {
         if context.layout != .none, (context.layout == .single) != (state == .single),
            let controller = rightController.controller as? LoomScreenController,
            controller.screenId == "settings.editAccountInfo",
@@ -344,7 +344,7 @@ final class AuthorizedApplicationContext: NSObject {
         }
     }
 
-    private func applyWindowChrome(forState state: SplitViewState) {
+    private func applyWindowChrome(forState state: LoomSplitState) {
         if isInFullScreenTransition {
             pendingApplyWindowChrome = true
             return

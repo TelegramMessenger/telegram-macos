@@ -5,7 +5,7 @@ import SwiftSignalKit
 import TelegramCore
 import ThemeInk
 import ThemeSettings
-import LoomCore; import LoomUI; import PlatformServices; import Colors; import FoundationUtils
+import LoomApp; import LoomUI; import PlatformServices; import Colors; import FoundationUtils
 
 public func themeThumbnailBackground(palette: ColorPalette, bubbled: Bool, wallpaper: Wallpaper, emoticonThemes: [(ChatTheme, TelegramPresentationTheme)], source: AppearanceThumbSource = .general) -> Signal<LoomPixelImage, NoError> {
     let size = source == .widget ? CGSize(width: 132, height: 86) : CGSize(width: 80, height: 55)

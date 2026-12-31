@@ -3,7 +3,7 @@ import Foundation
 import SwiftSignalKit
 import TelegramCore
 import FastBlur
-import LoomCore; import LoomUI; import Colors
+import LoomApp; import LoomCore; import LoomUI; import Colors
 import RangeSet
 import FoundationUtils
 import TelegramMediaResources

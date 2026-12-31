@@ -1,6 +1,6 @@
 import ChatCore; import Foundation
 import TelegramCore
-import LoomCore
+import LoomApp
 import Strings
 import TelegramTheme
 import TelegramUtils
@@ -91,7 +91,7 @@ extension ChatServiceContent {
         composer.add(link: inAppLink.callback("", { [weak chatInteraction] _ in
             chatInteraction?.focusMessageId(nil, .init(messageId: messageId, string: nil, pollOptionId: pollOptionId), .CenterEmpty)
         }), for: range, color: grayTextColor)
-        composer.setFont(LoomFont.medium(theme.fontSize), range: range)
+        composer.setFont(.medium(theme.fontSize), range: range)
     }
 
     private static func todoItemFacts(_ items: [TelegramMediaTodo.Item]) -> [Value] {

@@ -29,7 +29,7 @@ final class ChatCompactPollSolutionTests: ChatUITestCase {
         let gray = theme.chat.bubble(true, false).grayText
         let options = poll.options.map { opt -> ChatCompactPollCard.OptionSource in
             let vote = poll.results.voters?.first(where: { $0.opaqueIdentifier == opt.opaqueIdentifier })
-            return .init(option: opt, name: .init(opt.text, color: text, font: .normal(.text)), percent: vote == nil ? nil : 0.5, realPercent: vote == nil ? 0 : 33,
+            return .init(option: opt, name: .init(opt.text, color: text), percent: vote == nil ? nil : 0.5, realPercent: vote == nil ? 0 : 33,
                          voteCount: vote?.count ?? 0, isSelected: vote?.selected ?? false, isCorrect: vote?.isCorrect, isMultipleSelected: false,
                          isLoading: false, hideResults: false, recentVoters: [], media: nil)
         }
@@ -39,7 +39,7 @@ final class ChatCompactPollSolutionTests: ChatUITestCase {
         } : nil
         let msg = makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1, flags: [.Incoming], media: [poll])
         return .init(poll: poll, message: msg, isIncoming: true, isBubbled: false, grayColor: gray, identifiers: [], isLoading: false, isClosed: poll.isClosed,
-                     title: .init(titleOverride ?? poll.text, color: text, font: .medium(.text)), description: description,
+                     title: .init(titleOverride ?? poll.text, color: text, isTitle: true), description: description,
                      style: .init(selectText: PlatformColor(0x0000ff), strokeLinks: false, mayItems: true, spoilerColor: PlatformColor(white: 0.5, alpha: 1), spoilerRevealed: false),
                      type: .init(poll.title, color: gray, font: .normal(12)), total: action == nil ? .init("62 votes", color: gray, font: .normal(12)) : nil,
                      actionText: action, actionEnabled: false, options: options, showsSolution: showsSolutionOverride ?? (ChatPollRules(poll).solution != nil),

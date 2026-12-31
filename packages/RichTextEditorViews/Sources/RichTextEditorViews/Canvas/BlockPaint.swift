@@ -1,4 +1,4 @@
-import Colors; import Foundation; import LoomCore; import LoomUI; import PlatformServices
+import Colors; import Foundation; import LoomApp; import LoomCore; import LoomUI; import PlatformServices
 import RichTextEditorCore
 
 @available(macOS 12, *)
@@ -121,9 +121,8 @@ extension ButtonRowBox {
         return result
     }
 
-    private func badgePaint(_ image: LoomImage, forPill pill: CGRect, labelColor: LoomColor) -> LoomContextPaint? {
-        guard let mask = image.cgImage else { return nil }
-        let iconSize = image.size
+    private func badgePaint(_ mask: LoomPixelImage, forPill pill: CGRect, labelColor: LoomColor) -> LoomContextPaint? {
+        let iconSize = mask.pointSize(scale: System.backingScale)
         guard iconSize.width > 0, iconSize.height > 0 else { return nil }
         let hInset = max(5.0, (pill.height * 0.3).rounded())
         let vInset = max(4.0, (pill.height * 0.2).rounded())

@@ -1,4 +1,4 @@
-import FoundationUtils; import LoomCore
+import FoundationUtils; import LoomApp
 import Foundation
 import ImageDecodeXPC
 import SwiftSignalKit

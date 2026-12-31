@@ -1,4 +1,4 @@
-import LoomCore; import Foundation
+import LoomApp; import LoomCore; import Foundation
 import TelegramCore
 import LoomUI; import PlatformServices; import FoundationUtils
 import Colors

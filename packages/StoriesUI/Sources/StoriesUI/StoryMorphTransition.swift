@@ -3,7 +3,7 @@ import SwiftSignalKit
 import FoundationUtils; import Colors
 import InputDataUI
 import LoomUI
-import LoomCore
+import LoomApp
 
 private let storyMorphMotion = LoomHostMotion("stories.morph.motion", bundle: .module)
 

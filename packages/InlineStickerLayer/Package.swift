@@ -70,7 +70,7 @@ let package = Package(
         .target(
             name: "InlineText",
             dependencies: [
-                .product(name: "ChatInputText", package: "InputView"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"),
+                .product(name: "ChatInputText", package: "InputView"), .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"),
                 .product(name: "LottiePlayer", package: "LottiePlayer"), .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "TelegramUtils", package: "TelegramUtils"),
             ]),
@@ -79,7 +79,7 @@ let package = Package(
             dependencies: [
                 "InlineText",
                 "InlineStickers",
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"), .product(name: "ChatInputText", package: "InputView"), .product(name: "PlatformServices", package: "PlatformServices"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/InlineStickerLayer",
@@ -90,7 +90,7 @@ let package = Package(
             dependencies: [
                 "InlineStickerLayer",
                 .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "TelegramTheme", package: "TelegramTheme"),
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LottiePlayer", package: "LottiePlayer"),
                 .product(name: "SharedCore", package: "SharedCore"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
             ],

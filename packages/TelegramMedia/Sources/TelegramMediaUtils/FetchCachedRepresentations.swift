@@ -4,7 +4,7 @@ import ImageDecodeXPC
 import Foundation
 import TelegramCore
 import SwiftSignalKit
-import LoomUI; import LoomCore
+import LoomUI; import LoomApp
 import LottiePlayer
 
 import FoundationUtils

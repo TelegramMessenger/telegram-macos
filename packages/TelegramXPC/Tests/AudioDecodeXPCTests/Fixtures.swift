@@ -12,13 +12,13 @@ struct SoundBytes: Equatable {
         guard verdict == 0 else { return nil }
         let words = LoomWireBytes.words32(payload, in: 4..<16)
         (sampleRate, channels, frames) = (Int(words[1]), Int(words[0] >> 16), Int(words[2]))
-        samples = LoomWireBytes.floats(payload, in: 16..<payload.count)
+        samples = LoomWireBytes.words32(payload, in: 16..<payload.count).map(Float.init(bitPattern:))
     }
 
     static func payload(rate: UInt32, _ samples: [Float]) -> Data {
         var data = Data()
         LoomWireBytes.appendWords([0x3141_4754, 0x1_0001, rate, UInt32(samples.count)], to: &data)
-        LoomWireBytes.appendWords(samples, to: &data)
+        for sample in samples { LoomWireBytes.append(sample.bitPattern, to: &data) }
         return data
     }
 }

@@ -42,7 +42,7 @@ let package = Package(
     ] + (portableOnly ? [
         .testTarget(name: "AppWiringTests", dependencies: [
             "AppWiring", .product(name: "AccountTestSupport", package: "TelegramContext"),
-            .product(name: "ChatInputText", package: "InputView"), .product(name: "ContentDigest", package: "BoundedInflate"), .product(name: "LoomUpdates", package: "LoomStore"), .product(name: "InlineStickers", package: "InlineStickerLayer"), .product(name: "LockdownDialogs", package: "LockdownMode"), .product(name: "LockdownMode", package: "LockdownMode"), .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomNavigation", package: "Loom"),
+            .product(name: "ChatInputText", package: "InputView"), .product(name: "ContentDigest", package: "BoundedInflate"), .product(name: "LoomUpdates", package: "LoomStore"), .product(name: "InlineStickers", package: "InlineStickerLayer"), .product(name: "LockdownDialogs", package: "LockdownMode"), .product(name: "LockdownMode", package: "LockdownMode"), .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomNavigation", package: "Loom"),
             .product(name: "LoomUI", package: "Loom"), .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"), .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"), .product(name: "ThemeTestSupport", package: "TelegramTheme"),
         ] + testDependencies),
     ] : [])

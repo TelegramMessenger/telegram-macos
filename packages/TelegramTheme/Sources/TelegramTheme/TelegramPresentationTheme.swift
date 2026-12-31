@@ -1,7 +1,7 @@
 import Foundation
 import ImageDecodeXPC
 import Strings
-import LoomCore; import LoomUI; import PlatformServices; import Colors; import FoundationUtils
+import LoomApp; import LoomCore; import LoomUI; import PlatformServices; import Colors; import FoundationUtils
 import TelegramCore
 import InAppSettings
 import SwiftSignalKit

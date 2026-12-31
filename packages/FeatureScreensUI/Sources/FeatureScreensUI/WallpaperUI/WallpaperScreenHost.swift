@@ -2,7 +2,7 @@ import ChatMessageContent
 import Foundation
 import ColorPalette
 import InputDataUI
-import LoomCore
+import LoomApp; import LoomCore
 import LoomTelegramAPI
 import Colors
 import LoomUI

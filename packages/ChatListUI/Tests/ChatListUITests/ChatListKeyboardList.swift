@@ -15,10 +15,9 @@ struct KeyboardList {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "chatlist.list", withExtension: "loomb", subdirectory: "Loom"))
         let document = try Document(data: try LoomScreenBuild.binary(at: url, profile: .telegram))
         let rows: [Value] = keys.enumerated().map { i, key in .record(["id": .string(key), "kind": .string("chat"), "title": .string(key), "next": .string(i + 1 < keys.count ? keys[i + 1] : ""), "swipe": swipeable ? .record(["topic": true]) : .null]) }
-        let libraries = LoomTelegramLibraries.registry()
-        libraries.implementSource("chats.dialogRows") { _, _, update in update(.record(["head": .list([.record(["id": .string("space"), "kind": .string("space")])]), "pinned": .list(Array(rows.prefix(2))), "rest": .list(Array(rows.dropFirst(2)))])); return {} }
-        var context = LoomUIContext(theme: .telegram(theme.colors, nextIcon: nil), localize: { $0 == "ChatList.Swiping.Mute" ? "Mute" : $0 }); context.libraries = libraries
-        view = LoomView(document: document, context: context, initialState: ["selected": .string(keys[selected - 1]), "spaceHeight": .double(Double(topInset))], frame: NSRect(x: 0, y: 0, width: 380, height: height), trust: .app)
+        let sections = Value.record(["head": .list([.record(["id": .string("space"), "kind": .string("space")])]), "pinned": .list(Array(rows.prefix(2))), "rest": .list(Array(rows.dropFirst(2)))])
+        var context = LoomUIContext(theme: .telegram(theme.colors, nextIcon: nil), localize: { $0 == "ChatList.Swiping.Mute" ? "Mute" : $0 }); context.libraries = LoomTelegramLibraries.registry()
+        view = LoomView(document: document, context: context, initialState: ["rows": sections, "selected": .string(keys[selected - 1]), "spaceHeight": .double(Double(topInset))], frame: NSRect(x: 0, y: 0, width: 380, height: height), trust: .app)
         view.hostedViewsFollowScroll = true; view.updateNow()
         scroll = try XCTUnwrap(view.firstScroll()); XCTAssertEqual(scroll.contentSize.height, 30 * 70 + topInset)
     }

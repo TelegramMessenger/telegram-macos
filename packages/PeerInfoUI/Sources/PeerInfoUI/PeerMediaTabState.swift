@@ -1,6 +1,6 @@
 import Foundation
 import InlineStickerLayer
-import LoomCore
+import LoomApp
 import LoomUI
 import TelegramCore
 

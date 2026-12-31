@@ -130,9 +130,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         "limitedUpgradable": .limitedUpgradable, "unique": .unique, "displayed": .displayed, "hidden": .hidden]
     public func startScoped(_ requestRead: LoomReadRequest, for call: LoomCall, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void {
         if let stop = hooks.features?.observe(requestRead, call, self, emit) ?? hooks.page(call)?.observe(requestRead, call, self, emit) { return stop }
-        if requestRead.operation == .dialogRows {
-            return hooks.dialogs(call)?.observe { emit(LoomAppDataUpdate($0)) } ?? {}
-        }
         return start(requestRead, emit)
     }
     private let statisticsAds = DisposableDict<EnginePeer.Id>()
@@ -853,7 +850,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             _ = updateAdditionalSettingsInteractively(accountManager: accountManager, { $0.with(\.useTouchId, inputOn) }).start()
         case .togglePackOrder:
             _ = engine.updateStickerPreferences { $0.with(\.dynamicPackOrder, !$0.dynamicPackOrder) }.startStandalone()
-        case .pageDialogs(let inputDirection): hooks.dialogs(call)?.page(inputDirection == "top")
         case .movePinned(let from, let to):
             guard let window = hooks.dialogs(call), let move = window.move(from, to) else { return }
             switch move {

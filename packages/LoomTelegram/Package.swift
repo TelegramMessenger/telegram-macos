@@ -31,7 +31,7 @@ let compilerDependencies: [Target.Dependency] = [
     .product(name: "LoomCore", package: "Loom"),
     .product(name: "LoomCompiler", package: "Loom"),
 ]
-let sharedUITestDependencies = compilerDependencies + [
+let sharedUITestDependencies = compilerDependencies + [.product(name: "LoomApp", package: "Loom"),
     .product(name: "LoomUI", package: "Loom"),
     .product(name: "LoomTools", package: "Loom"),
 ]
@@ -90,7 +90,7 @@ let package = Package(
             dependencies: ["loom-screens"]),
         .testTarget(
             name: "LoomTelegramTests",
-            dependencies: compilerDependencies + platformTestDependencies,
+            dependencies: compilerDependencies + platformTestDependencies + [.product(name: "LoomApp", package: "Loom")],
             swiftSettings: portableOnly ? [.define("LOOM_PORTABLE")] : [],
             linkerSettings: [windowsStack]),
         uiTests,

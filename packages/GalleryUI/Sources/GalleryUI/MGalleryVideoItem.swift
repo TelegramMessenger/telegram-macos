@@ -2,7 +2,7 @@ import TelegramCore
 import SwiftSignalKit
 import LoomUI; import PlatformServices; import FoundationUtils
 import Foundation
-import LoomCore
+import LoomApp
 import TelegramMedia
 import LottiePlayer
 import TelegramTheme

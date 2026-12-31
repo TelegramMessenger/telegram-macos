@@ -1,5 +1,5 @@
 import Foundation
-import LoomUI
+import LoomApp; import LoomUI
 import PlatformServices
 
 public final class WindowColumns: LoomSplitDelegate {
@@ -100,10 +100,10 @@ public final class WindowColumns: LoomSplitDelegate {
     public func splitResizeCursor(at point: CGPoint) -> LoomSplitCursor? { cursor(.resizeLeftRight) }
 }
 
-extension SplitViewState {
+extension LoomSplitState {
     public var loom: LoomSplitState { LoomSplitState(rawValue: rawValue) ?? .none }
 }
 
 extension LoomSplitState {
-    public var legacy: SplitViewState { SplitViewState(rawValue: rawValue) ?? .none }
+    public var legacy: LoomSplitState { LoomSplitState(rawValue: rawValue) ?? .none }
 }
