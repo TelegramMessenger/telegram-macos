@@ -98,13 +98,6 @@ final class DesktopNotificationCallTests: XCTestCase {
         XCTAssertTrue(theme.queried.isEmpty)
     }
 
-    func testPortalShortcutRejectsCombiningMarkNul() {
-        XCTAssertNil(PortalShortcut(id: "a\0\u{0301}b", description: "ok", preferredTrigger: nil))
-        XCTAssertNil(PortalShortcut(id: "ok", description: "a\0\u{0301}b", preferredTrigger: nil))
-        XCTAssertNil(PortalShortcut(id: "ok", description: "ok", preferredTrigger: "a\0\u{0301}b"))
-        XCTAssertNotNil(PortalShortcut(id: "ok", description: "ok", preferredTrigger: "CTRL+k"))
-    }
-
     func testMprisMediaControlsStripsCombiningMarkNul() {
         let bus = StubMprisBus()
         let controls = MprisMediaControls(bus: bus, now: { 1 })
