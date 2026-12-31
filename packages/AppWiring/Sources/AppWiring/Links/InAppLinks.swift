@@ -1,6 +1,6 @@
 import ChatCore; import LoomUI; import ChatUI
 import PlatformServices
-import Foundation
+import Foundation; import Localization
 import TelegramCore
 import TelegramEngineBackend
 import TelegramScreenBackend
