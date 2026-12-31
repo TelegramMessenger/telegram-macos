@@ -429,9 +429,6 @@ open class DiceCache {
         }))
     }
 
-    public convenience init(postbox: Any, engine: TelegramEngine) {
-        self.init(engine: engine)
-    }
 
     public init(engine: TelegramEngine) {
         self.engine = engine
