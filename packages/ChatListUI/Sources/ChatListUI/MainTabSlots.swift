@@ -1,7 +1,6 @@
 import Foundation; import PlatformServices
 import InputDataUI
-import LoomUI
-import LoomCore
+import LoomApp
 
 public enum MainTab: String, CaseIterable {
     case contacts, calls, news, chats, settings

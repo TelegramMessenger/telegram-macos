@@ -1,4 +1,5 @@
 import dates from "telegram:dates"
+import peerStatus from "telegram:peerStatus"
 state items = []
 
 func clipped(name, limit) = count(name) > limit ? substring(name, 0, limit - 3) + "..." : name
@@ -45,7 +46,7 @@ func peerRow(p) {
     return [...lock(p), "title": title(p), "full": true, "wrap": p.wrap, "items": rows, "pending": p.forward?.pending,
         "id": p.moderate == true || p.forward?.community == true ? nil : p.locked == true ? premium(p) : "open",
         "drawable": ["avatar": p.look ?? avatar(p.id)],
-        "nameMark": p.mark != nil ? ["layer": "peer.mark", "label": p.mark] : nil,
+        "nameMark": p.nameMarks == nil ? nil : peerStatus.nameBadge(p.nameMarks, false, false, true, false, p.stillEmoji == true),
         "accessory": p.artwork != nil ? ["source": p.artwork, "width": 16, "height": 16, "gap": opens ? 6 : 0] : nil, "extra": p.artwork != nil ? 7 : nil,
         "reserve": time != nil ? ["texts": [time], "weight": "medium"] : nil,
         "hoverText": opens ? nil : time, "hoverLottie": opens || time == nil ? nil : p.reacted == true ? "menu_reactions" : "menu_seen"]

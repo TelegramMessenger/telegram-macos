@@ -70,7 +70,7 @@ final class ChatLoomDrawnServiceTests: ChatUITestCase {
                 let string = NSAttributedString.initialize(string: label, color: .white, font: .systemFont(ofSize: 13))
                 let expected = ChatLoomDrawnService.hostLayout(TelegramTextLayout(string, width: 400, lineLimit: 1, alignment: .center), paletteIdentity: 0, links: [])
                 #if canImport(AppKit)
-                let prepared = TextSystem.prepareSingleLine(string, maxWidth: 400)
+                let prepared = TextSystem.shapeAttributedText(string, maxWidth: 400, alignment: .center, mode: .singleLine)
                 XCTAssertEqual(prepared?.size, expected?.size)
                 XCTAssertEqual(prepared?.origins, expected?.origins)
                 #else

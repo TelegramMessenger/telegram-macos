@@ -9,6 +9,7 @@ import Strings
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramUtils
 import ThemeSettings
 
 public typealias AppDataSignal = Signal<LoomAppDataUpdate, NoError>
@@ -554,9 +555,12 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                     ]), native: LoomAppDataNatives(items: [nativeFiles, bindWallpapers]))
                 })
             }
-        case .inlineEmoji(let inputFileId):
+        case let .inlineEmoji(inputFileId, defaultStatusOnly):
             guard let id = Int64(inputFileId) else { return .single(.emptyUpdate) }
-            return engine.stickers.resolveInlineStickers(fileIds: [id]) |> map { files in LoomAppDataUpdate(files[id].map { .string(String($0.fileId.id)) } ?? .null) }
+            return engine.stickers.resolveInlineStickers(fileIds: [id]) |> map { files in
+                guard let file = files[id], defaultStatusOnly != true || isDefaultStatusesPackId(file.emojiReference) else { return .emptyUpdate }
+                return LoomAppDataUpdate(.string(String(file.fileId.id)))
+            }
         case .statusEmoji, .topicEmoji:
             let reference: StickerPackReference = read == .topicEmoji ? .iconTopicEmoji : .iconStatusEmoji
             return stickerPackContents(reference, engine: engine) |> map { pack in LoomAppDataUpdate(.list((pack?.items ?? []).map { .string(String($0.file._parse().fileId.id)) })) }
@@ -674,7 +678,14 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     private func peer(_ id: EnginePeer.Id, _ records: LoomAppDataRecords) -> AppDataSignal {
         engine.data.subscribe(EngineItem.Peer.Peer(id: id), EngineItem.Peer.Presence(id: id)) |> map { peer, presence in
             guard let peer else { return .emptyUpdate }
-            return LoomAppDataUpdate(records.peer(peer, presence: presence), native: [peer._asPeer()])
+            let raw = peer._asPeer()
+            return LoomAppDataUpdate(records.peer(peer, presence: presence) { fields in
+                fields["emojiStatusId"] = raw.emojiStatus.map { .string(String($0.fileId)) }
+                fields["verificationIconId"] = raw.verificationIconFileId.map { .string(String($0)) }
+                if case let .starGift(_, _, _, _, _, innerColor, _, _, _)? = raw.emojiStatus?.content {
+                    fields["emojiStatusGiftColor"] = .int(Int(innerColor))
+                }
+            }, native: [raw])
         }
     }
     func scoped<T: AnyObject>(_ path: ReferenceWritableKeyPath<LoomAppDataAccountBackend, T?>, _ make: @escaping (LoomAppDataAccountBackend) -> T,

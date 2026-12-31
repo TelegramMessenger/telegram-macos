@@ -6,7 +6,7 @@ import AssistantStudio
 import AudioDecodeXPC
 import InputDataUI
 import LocalAgent
-import LoomCore
+import LoomApp
 import LoomPlugins
 import PlatformServices
 import SettingsUI
@@ -22,9 +22,9 @@ extension TelegramLoomPlugins {
             repositoryURL: Bundle.main.object(forInfoDictionaryKey: "LoomPluginRepositoryURL") as? String,
             previousRunCrashed: AppDelegate.previousRunCrashed, loadsAtStart: watchesDevelopmentFolder,
             dock: { [weak application] content, peer in application?.setLoomPluginDock(content, peer: peer) ?? false },
-            refreshSurfaces: { [weak application] in application?.refreshLoomPluginSurfaces() },
-            overlayColumns: { [weak application] in application?.loomPluginOverlayColumns },
-            selectTab: { [weak application] item in application?.selectLoomPluginTab(item) ?? false },
+            refreshSurfaces: { [weak application] in application?.updatePluginEmptyChat(); application?.panes.refreshPluginSurfaces() },
+            overlayColumns: { [weak application] in application?.panes.pluginColumns },
+            selectTab: { [weak application] item in application?.panes.selectPluginTab(item) ?? false },
             telegramLinkAllowed: { url in
                 let link = url.absoluteString
                 return LocalAgentActionDispatcher.appLinkProblem(link) == nil && LocalAgentActionDispatcher.chatAppLinkProblem(link) == nil

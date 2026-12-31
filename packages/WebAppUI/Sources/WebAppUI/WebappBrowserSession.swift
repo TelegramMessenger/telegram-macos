@@ -1,5 +1,5 @@
 import LoomSignalBridge
-import InlineStickerLayer; import PlatformServices
+import PlatformServices
 import AppAnalytics
 import Foundation
 import InputDataUI
@@ -386,16 +386,16 @@ final class WebappBrowserSession: LoomPageBackend {
 
     func showTabMenu(id: String, handler: String) {
         guard let unique = uniqueById[id], let item = stateValue.with({ $0.tabs.first(where: { $0.unique == unique }) }),
-              let view = screen?.loomView else { return }
+              let screen, let view = screen.platformView else { return }
         let facts: Value = .record([
             "id": .string(id),
             "page": pageMenuItems(for: item),
             "fullscreen": .bool(window?.isFullScreen != false),
         ])
-        var options = LoomMenuOptions(event: (view.menuEvent as LoomInputEvent?)?.platformEvent)
+        var options = LoomMenuOptions()
         options.images = images
         view.withMenu(options) {
-            _ = view.handle(handler, [facts])
+            _ = screen.handle(handler, [facts])
         }
     }
 
@@ -410,9 +410,10 @@ final class WebappBrowserSession: LoomPageBackend {
     }
 
     func showMoreMenu(anchor: String, handler: String) {
-        guard let view = screen?.loomView, let window = view.hostWindow,
-              let event = moreMenuEvent(anchor: anchor, view: view, window: window) else { return }
-        let anchorView = view.interactionView(id: anchor) ?? view
+        guard let view = screen?.platformView, let window = view.hostWindow else { return }
+        let center = view.pageRect(id: anchor).map { CGPoint(x: $0.midX, y: $0.midY) } ?? CGPoint(x: view.bounds.maxX - 25, y: 25)
+        guard let event = Platform.current.input.pressEvent(in: window, at: view.convert(center, to: nil)) else { return }
+        let anchorView = view.popoverAnchor(id: anchor) ?? view
         let signal = account.stateContext().fullState() |> take(1) |> deliverOnMainQueue
         actionsDisposable.add(signal.startStrict(next: { [weak self, weak view, weak anchorView] webapps in
             guard let self, let view, let anchorView else { return }
@@ -425,8 +426,8 @@ final class WebappBrowserSession: LoomPageBackend {
                 peers.append(webapp.peer)
                 var record: [String: Value] = ["id": .string(id), "peer": WebAppLoomPeer.model(webapp.peer)]
                 if let count = user.subscriberCount { record["subscribers"] = .int(Int(count)) }
-                if let size = PremiumStatusControl.controlSize(user, false, left: false) {
-                    record["status"] = .record(["width": .double(Double(size.width)), "height": .double(Double(size.height))])
+                if user.isVerified || user.isScam || user.isFake || user.isPremium || user.emojiStatus != nil {
+                    record["nameMarks"] = .record(LoomPeerRecord.marks(user))
                 }
                 return .record(record)
             }
@@ -445,14 +446,9 @@ final class WebappBrowserSession: LoomPageBackend {
             var options = LoomMenuOptions(event: event, anchor: anchorView, betterInside: true)
             options.images = self.images
             view.withMenu(options) {
-                _ = view.handle(handler, [facts])
+                _ = self.screen?.handle(handler, [facts])
             }
         }))
-    }
-
-    private func moreMenuEvent(anchor: String, view: LoomView, window: PlatformWindow) -> PlatformInputEvent? {
-        (view.menuEvent as LoomInputEvent?)?.platformEvent ?? Platform.current.input.pressEvent(in: window, at: view.convert(view.pageRect(id: anchor).map { NSPoint(x: $0.midX, y: $0.midY) }
-            ?? NSPoint(x: view.bounds.maxX - 25, y: 25), to: nil))
     }
 
     func dismissed() { owner?.dismissed() }
@@ -499,7 +495,7 @@ final class WebappBrowserSession: LoomPageBackend {
                 "backgroundColor": page?.backgroundColor.map(Value.string) ?? .null,
             ])
         }
-        return .record(["fullscreen": .bool(snapshot.fullscreen), "framed": .bool(window?.modalInset == 0), "blocksPages": .bool(LockdownMode.blocksWebPages), "shakeId": .string(snapshot.shakeId), "shakeSeq": .int(snapshot.shakeSeq), "tabs": .list(tabValues)])
+        return .record(["fullscreen": .bool(snapshot.fullscreen), "framed": .bool(window?.modalInset == 0), "blocksPages": .bool(LockdownMode.blocksWebPages), "shakeId": .string(snapshot.shakeId), "shakeSeq": .int(snapshot.shakeSeq), "tabs": .list(tabValues), "liteEmoji": .bool(context.isLite(.emoji))])
     }
 
     private static func originRecord(_ data: BrowserTabData.Data) -> Value {
@@ -521,18 +517,7 @@ final class WebappBrowserSession: LoomPageBackend {
     }
 
     private static func peerRecord(_ peer: EnginePeer) -> Value {
-        let verification = PremiumStatusControl.controlSize(peer._asPeer(), false, left: true)
-        let status = PremiumStatusControl.controlSize(peer._asPeer(), false, left: false)
-        return [
-            "id": .string(String(peer.id.toInt64())),
-            "emojiStatus": .bool(peer.emojiStatus != nil),
-            "verified": .bool(peer.isVerified),
-            "scam": .bool(peer.isScam),
-            "fake": .bool(peer.isFake),
-            "premium": .bool(peer.isPremium),
-            "verificationWidth": verification.map { .double(Double($0.width)) } ?? .null,
-            "statusWidth": status.map { .double(Double($0.width)) } ?? .null,
-        ]
+        .record(LoomPeerRecord.marks(peer._asPeer()).merging(["id": .string(String(peer.id.toInt64()))] as [String: Value]))
     }
 }
 

@@ -22,7 +22,7 @@ public final class WalletChatCardView: ChatWalletCardView {
         let document = LoomShaders.isAvailable ? Self.document : nil
         page = LoomApplicationPage(id: nil, document: document ?? Document(nodes: [Node(kind: .group)]),
                                    context: .init(theme: .light, localize: _NSLocalizedString),
-                                   initialState: document == nil ? [:] : ["diamond": .bool(walletDrawsDiamond)], frame: frame, trust: .app)
+                                   initialState: document == nil ? [:] : ["diamond": .bool(walletDrawsDiamond)], frame: frame, trust: .app, mountsPlatformView: false)
         view = page.view
         page.startSources()
         view.backgroundToken = "clear"

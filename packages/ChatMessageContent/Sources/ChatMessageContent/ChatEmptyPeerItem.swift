@@ -202,7 +202,7 @@ public class ChatEmptyPeerItem: ChatHistoryEmptyCard {
             segments: segments,
             centersOnlyFirstLine: plan?["firstLineOnly"] != .bool(false),
             standImage: icon.map { (standImage($0, theme: theme), Metrics.standImageSmall) },
-            linkText: plan?["link"]?.asString.map { TelegramTextLayout(LoomCoreTextBackend.Label($0, font: .medium(.text), color: theme.colors.text.cgColor)) },
+            linkText: plan?["link"]?.asString.map { TelegramTextLayout($0, font: .medium(.text), color: theme.colors.text.cgColor) },
             compact: plan?["compact"]?.isTruthy == true,
             observe: plan?["observe"]?.isTruthy == true
         )

@@ -14,8 +14,8 @@ final class NewsReadingMotionTests: XCTestCase {
         return motion
     }
 
-    private func step(_ motion: inout NewsReadingMotion, _ time: TimeInterval, _ offset: CGFloat, held: Bool = false, attached: Bool = true, follow: CGFloat? = nil) -> (offset: CGFloat?, runs: Bool) {
-        motion.step(at: time, offset: offset, isHeld: held, isAttached: attached) { follow }
+    private func step(_ motion: inout NewsReadingMotion, _ time: TimeInterval, _ offset: CGFloat, attached: Bool = true, follow: CGFloat? = nil) -> (offset: CGFloat?, runs: Bool) {
+        motion.step(at: time, offset: offset, isAttached: attached) { follow }
     }
 
     private func assert(_ step: (offset: CGFloat?, runs: Bool), _ offset: CGFloat?, runs: Bool, line: UInt = #line) {
@@ -66,24 +66,18 @@ final class NewsReadingMotionTests: XCTestCase {
         assert(step(&motion, 1, 40), 90, runs: false)
     }
 
-    func testAMoveIsShiftedWithTheListAndTheRestIsReturned() {
+    func testAMoveIsShiftedWithTheList() {
         var motion = eased()
-        XCTAssertNil(motion.listMoved(by: 30, residual: 0.5, at: 30))
+        motion.listMoved(to: 30)
         XCTAssertEqual(motion.placed, 30)
         assert(step(&motion, 0.5, 30), 80, runs: true)
-        XCTAssertEqual(motion.listMoved(by: -10, residual: 0.75, at: 40), 40.75)
-        XCTAssertEqual(motion.listMoved(by: 0, residual: -8, at: 40), 32)
-        XCTAssertEqual(motion.placed, 30)
-        assert(step(&motion, 1, 30), 120, runs: false)
-        XCTAssertNil(motion.listMoved(by: 30, residual: 0, at: 50))
+        assert(step(&motion, 1, 30), 130, runs: false)
+        motion.listMoved(to: 50)
+        XCTAssertEqual(motion.placed, 50)
         assert(step(&motion, 1, 50), nil, runs: false)
-    }
-
-    func testTheListKeptWhatItMovedSinceItWasPlaced() {
-        var motion = NewsReadingMotion()
-        XCTAssertEqual(motion.kept(at: 120), 0)
-        motion.placed = 100
-        XCTAssertEqual([120, 100, 90].map(motion.kept(at:)), [20, 0, -10])
+        var idle = NewsReadingMotion()
+        idle.listMoved(to: 120)
+        XCTAssertEqual(idle.placed, 120)
     }
 
     func testOnlyMoreThanAPointIsAMoveOfTheUser() {
@@ -130,10 +124,8 @@ final class NewsReadingMotionTests: XCTestCase {
         assert(step(&shifted, 0.1, 199.75), 199.875, runs: false)
     }
 
-    func testAHeldListWaitsAndADetachedOneStops() throws {
+    func testADetachedListStops() {
         var motion = tracked(100)
-        assert(step(&motion, 0.04, 0, held: true, follow: 100), nil, runs: true)
-        XCTAssertEqual(try XCTUnwrap(step(&motion, 0.05, 0, follow: 100).offset), 100 * CGFloat(1 - exp(-0.01 / 0.07)), accuracy: 1e-9)
         assert(step(&motion, 0.06, 0, attached: false, follow: 100), nil, runs: false)
         assert(step(&motion, 0.07, 0, follow: 100), nil, runs: false)
         var move = eased()

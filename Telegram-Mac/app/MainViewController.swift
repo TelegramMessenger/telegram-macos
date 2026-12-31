@@ -10,7 +10,6 @@ import LocalAgent
 import ChatListUI
 import PrivateCallScreen
 import InputDataUI
-import LoomUI
 import TelegramContext
 import TelegramTheme
 
@@ -63,7 +62,6 @@ final class MainShellSession: AppShell<AccountContext> {
         super.willInstallTabs()
     }
 
-    override func didInstallTabs() { refreshPluginTabs() }
     override func updateContactsTab(_ isVisible: Bool) {}
     override func isChatPane(_ page: LoomScreenHost) -> Bool { super.isChatPane(page) || isEmptyChatPane(page) }
     override func controller(for tab: MainTab) -> LoomScreenHost? { tab == .contacts && showsAIAssistantTab ? aiAssistantTab ?? contacts : super.controller(for: tab) }
@@ -141,35 +139,6 @@ final class MainShellSession: AppShell<AccountContext> {
         tabSlots.setVisible(.contacts, showAssistant || showContacts)
     }
 
-    private var pluginTabs: [String: LoomScreenHost] = [:]
-
-    func refreshPluginTabs() {
-        guard tabSlots.isInstalled else { return }
-        let items = TelegramLoomPlugins.tabItems(context)
-        let keys = items.map { $0.pluginID + ":" + $0.entryID }
-        for (key, controller) in pluginTabs where !keys.contains(key) {
-            if tabController.current === controller, let chats = tabSlots.index(of: .chats) { tabController.select(index: chats) }
-            if let index = tabController.index(of: controller) { tabController.remove(at: index) }
-            PluginMount.binding(controller)?.release()
-            pluginTabs[key] = nil
-        }
-        for item in items {
-            let key = item.pluginID + ":" + item.entryID
-            guard pluginTabs[key] == nil, let controller = PluginMount.controller(context, item: item) else { continue }
-            controller._frameRect = bounds
-            let tab = TabAnimatedItem(.symbol(item.symbolName), controller: controller)
-            tab.accessibilityTitle = item.title
-            tabController.insert(tab: tab, at: tabSlots.index(of: .settings) ?? tabController.count)
-            pluginTabs[key] = controller
-        }
-    }
-
-    func selectPluginTab(_ key: String) -> Bool {
-        guard let controller = pluginTabs[key], let index = tabController.index(of: controller) else { return false }
-        tabController.select(index: index)
-        return true
-    }
-
     private func showAIAssistantTabMenu(_ event: PlatformInputEvent) {
         let chats = AIAssistantChats.shared(context: context)
         _ = tabMenus.show("ai", facts: ["unread": .int(Int(chats.totalUnread))], event: event, context: context) { id in
@@ -203,7 +172,7 @@ final class MainShellSession: AppShell<AccountContext> {
             if !isAssistantChat { AIAssistantChats.shared(context: context).tabPick = nil }
             shell?.handle("assistantLeft", [.bool(isAssistantChat)])
             defer { previousLocation = nil }
-            switch shell?.loomView?.value(of: "assistantAction")?.asString {
+            switch shell?.slotValue("assistantAction")?.asString {
             case "chat":
                 guard let location = previousLocation else { return }
                 let assistantChat = navigation.controller
@@ -221,7 +190,7 @@ final class MainShellSession: AppShell<AccountContext> {
     private func landRestoredChat(_ restored: LoomScreenHost, replacing assistantChat: LoomScreenHost, in navigation: LoomNavigationHost, isReady: Bool) {
         let index = navigation.stack.firstIndex(of: assistantChat)
         shell?.handle("restoreChat", [.bool(navigation.controller === assistantChat), .bool(index != nil), .bool(isReady)])
-        switch shell?.loomView?.value(of: "restoredChat")?.asString {
+        switch shell?.slotValue("restoredChat")?.asString {
         case "push":
             navigation.push(restored, false)
         case "wait":

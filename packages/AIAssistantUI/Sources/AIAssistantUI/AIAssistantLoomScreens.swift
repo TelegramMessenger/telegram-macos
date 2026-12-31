@@ -2,9 +2,8 @@ import PlatformServices
 import Foundation
 import InputDataUI
 import LocalAgent
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
-import LoomUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -53,7 +52,7 @@ final class AIShortcutsBox: LoomScreenLibrary, LoomPageBackend {
         case .shortcutLibraryEdit(let inputId, let inputRow):
             let s = inputId.flatMap { store.shortcut($0) }
             if inputId == nil || s != nil {
-                shortcuts.edit(s, window: contents?.floatingWindow ?? context.window, from: .shortcutAnchor((call.origin as? LoomView)?.interactionView(id: inputRow)))
+                shortcuts.edit(s, window: contents?.floatingWindow ?? context.window, from: (call.origin as? any LoomPageView).map { .element(inputRow, in: $0) } ?? .automatic)
             }
         case .shortcutLibraryRun(let inputId):
             if let contents, let s = store.shortcut(inputId), !AIShortcutScript.needsChat(s.script) || shortcuts.chat(contents) != nil {
@@ -87,7 +86,7 @@ final class AIProfileBox: LoomBoundLibrary, LoomPageBackend {
         self.agent = arguments.native("agent"); self.group = arguments.native("group")
     }
     func bind(_ screen: inout LoomScreenConfiguration) {
-        screen.images = AIAgentAvatarLoomImages()
+        screen.images = AIAgentAvatarLoomImages.images
         if agent != nil { screen.layers = { [weak self] in self?.layer(for: $0) } }
     }
     func layer(for element: any LoomMediaSlot) -> LoomHostedLayer? {

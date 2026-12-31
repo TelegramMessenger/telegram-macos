@@ -1,7 +1,6 @@
 import ColorPalette
 import InputDataUI
-import LoomCore
-import LoomUI; import Colors
+import LoomApp; import Colors
 import SwiftSignalKit
 import TelegramContext
 import TelegramTheme

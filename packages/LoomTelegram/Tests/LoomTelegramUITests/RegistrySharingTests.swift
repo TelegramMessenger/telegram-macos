@@ -1,6 +1,7 @@
 import Darwin
 import XCTest
-@testable import LoomCore
+import LoomCompiler
+import LoomApp
 import LoomTelegram
 
 extension RegistrySharingTests {

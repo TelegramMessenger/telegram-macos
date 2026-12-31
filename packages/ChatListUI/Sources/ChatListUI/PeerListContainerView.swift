@@ -44,7 +44,7 @@ public final class PeerListPane: LoomScreenLibrary {
             guard let self else { return nil }
             switch element.style.image {
             case "header": return header.map { LoomHostedControl($0.view, opacity: true) }
-            case "dock": return dockScreen.map { LoomHostedControl($0.view, opacity: true) }
+            case "dock": return dockScreen.map { LoomHostedControl($0.platformView, opacity: true) }
             default: return search[element.style.image] ?? listOverlay
             }
         }
@@ -111,9 +111,9 @@ public final class PeerListPane: LoomScreenLibrary {
     var forwardLoomListScroll: ((PlatformInputEvent) -> Bool)?
     var listOverlay: LoomHostedControl? {
         didSet {
-            if let oldValue, let root = page?.loomView, oldValue.view.superview !== root,
-               let key = root.value(of: "list")?.asString {
-                root.releaseNativeControl(id: "list." + key)
+            if let oldValue, let root = page?.platformView, oldValue.view.superview !== root,
+               let key = page?.slotValue("list")?.asString {
+                _ = root.releaseNative(id: "list." + key)
                 oldValue.view.layer?.opacity = 1
             }
             revision += 1
@@ -188,7 +188,6 @@ public final class PeerListPane: LoomScreenLibrary {
         guard let environment = (context as? LoomUIContextProviding)?.loomUI,
               let screen = LoomEmbeddedScreen(.bundled(id: "chatlist.header", bundle: .module), environment: environment, account: context,
                                               frame: bounds, media: { [weak self] element, _ in self?.slot(element.style.image) },
-                                              layers: { [weak self] element in self?.title.hostedLayer(for: element) },
                                               rendersInitially: false) else { return nil }
         screen.view.passesThroughUnpainted = true
         screen.view.pausesWhenInactive = true
@@ -196,10 +195,7 @@ public final class PeerListPane: LoomScreenLibrary {
             guard let self, !dragRegion.isEmpty, let view = screen?.view else { return false }
             return view.handlerWindow?.claimsDrag(view, at: point, within: dragRegion) == true
         }
-        title.statusPlacement = { [weak screen] in
-            guard let view = screen?.view, let window = view.hostWindow, let frame = view.frame(ofElement: "header-status") else { return nil }
-            return (window, view.convert(frame, to: nil))
-        }
+        title.screen = screen
         screen.externalScroll = { [forwardListScroll] event in
             forwardListScroll(event)
             return true
@@ -324,7 +320,7 @@ public final class PeerListPane: LoomScreenLibrary {
             self.loomFolders = nil
         }
 
-        title.updateStatus(panels["premium"] ? state.peer : nil, context: arguments.context, animated: animated)
+        title.updateStatus(panels["premium"] ? state.peer : nil, context: arguments.context)
 
         if resized { swipe = nil }
         updateLayout(frame.size, move: !animated ? "" : previous?.appear != state.appear ? "appear" : "settle")
@@ -372,7 +368,6 @@ public final class PeerListPane: LoomScreenLibrary {
             _ = header.handle("configure", [input])
         }
         let leftPosition = arguments.getController()?.navigationController?.navigationBarLeftPosition ?? windowButtonsInset
-        if let badge = title.badge, badge.visibilityView !== header.view { badge.visibilityView = header.view }
         let connecting = switch state.connectionStatus {
         case .connecting, .waitingForNetwork: true
         case .online, .updating: false
@@ -455,7 +450,7 @@ public final class PeerListPane: LoomScreenLibrary {
     }
     private var undoChanged = false
 
-    private var inSight: Bool { page?.loomView?.hostWindow != nil }
+    private var inSight: Bool { page?.platformView?.hostWindow != nil }
 
     func cameIntoSight() { matchingPanes.forEach { $0.dismissRemovalNotice() } }
     private func dismissRemovalNotice() { closeRemovalNotice?(); closeRemovalNotice = nil }
@@ -487,7 +482,7 @@ public final class PeerListPane: LoomScreenLibrary {
            let screen = LoomEmbeddedScreen(.bundled(id: "chatlist.dock", bundle: .module), environment: environment,
                                            account: context, frame: size.bounds) {
             dockScreen = screen
-            screen.view.passesThroughUnpainted = true
+            screen.platformView.allowsHitTest = { [weak screen] point in ["downloads-panel", "undo-panel"].contains { screen?.platformView.pageRect(id: $0)?.contains(point) == true } }
             screen.onEvent = { [weak self] event, arguments in
                 switch event {
                 case "undo": self?.pendingRemovalUndo?.undo()
@@ -503,7 +498,7 @@ public final class PeerListPane: LoomScreenLibrary {
             page?.set("dock", .bool(true))
         }
         guard let screen = dockScreen else { return }
-        guard downloadsChanged || undoChanged || screen.view.value(of: "dock") != dock.value || screen.view.frame.size != size else { return }
+        guard downloadsChanged || undoChanged || screen.slotValue("dock") != dock.value || screen.platformView.frame.size != size else { return }
         if dock["showDownloads"], let pending = pendingDownloads {
             if downloads == nil || downloadsChanged {
                 let source = downloads ?? DownloadsControl()
@@ -518,15 +513,14 @@ public final class PeerListPane: LoomScreenLibrary {
             visibleRemovalUndo = toast
             if let toast {
                 let accent = darkAppearance.colors.accent.loomSRGBHex(uppercase: false)
-                screen.view.dispatch("toast", [
+                screen.handle("toast", [
                     .string(toast.text), .string(accent), .double(toast.deadline), .double(toast.duration), .double(PlatformClock.now)
                 ])
             }
         }
         downloadsChanged = false
         undoChanged = false
-        screen.view.performPresentationUpdate {
-            screen.handle("place", [dock.value, .string(move)])
-        }
+        screen.handle("place", [dock.value, .string(move)])
+        screen.platformView.updateNow()
     }
 }

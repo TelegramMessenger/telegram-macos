@@ -6,7 +6,7 @@ import ChatModeTypes
 import TelegramContext
 import LocalAgent
 import InputDataUI
-import LoomCore
+import LoomApp
 
 extension LoomModalSource {
     static func shortcutAnchor(_ host: LoomHost?, rect: CGRect? = nil) -> Self {

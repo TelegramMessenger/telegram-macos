@@ -10,7 +10,6 @@ import LoomTelegram
 import LoomTelegramAPI
 import LoomUI
 import PlatformServices
-import PlatformTestSupport
 import StoryContent
 import StoryRules
 import SwiftSignalKit

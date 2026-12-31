@@ -1,5 +1,6 @@
 import text
 import ui
+import peerStatus from "telegram:peerStatus"
 import "./peer.info.widget-geometry.loom"
 import "./peer.info.pill.content.loom"
 
@@ -17,13 +18,18 @@ state height = 0
 state backEdge = nil
 state actionsEdge = nil
 state data = ["w": 0, "h": 0, "outset": 0, "texts": [], "images": [], "glass": nil, "fill": "", "label": "", "radius": 0, "media": []]
+state shownBadge = nil
 
-on widget(peerId, title, status, address, badge) {
-    data = ["widget": true, "avatar": "peer:" + peerId, "statusSource": "peerStatus:" + peerId,
-        "title": title, "status": status, "address": address, "badge": badge]
+on widget(peerId, title, status, address, peer, liteEmoji) {
+    if data.peerId != peerId || peerStatus.presentation(peerStatus.mask(peer, false)).emoji == "" { shownBadge = nil }
+    data = ["widget": true, "peerId": peerId, "avatar": "peer:" + peerId,
+        "title": title, "status": status, "address": address, "peer": peer, "liteEmoji": liteEmoji]
 }
 
+on peerBadgeLoaded(id, image) { shownBadge = image }
 on pillTap(key) { ui.publish(0) }
+
+func widgetNameBadge(peer, liteEmoji) = peerStatus.nameBadge(peer, false, false, true, false, env.reduceMotion || liteEmoji == true)
 
 func widgetLine(id, value, frame, size, weight, ink) = [
     "id": id, "x": frame[0], "y": frame[1], "w": frame[2], "h": frame[3],
@@ -33,16 +39,19 @@ func widgetLine(id, value, frame, size, weight, ink) = [
 if data.widget == true {
     let left = backEdge == nil ? 12 : backEdge + 10
     let right = actionsEdge == nil ? width - 12 : actionsEdge - 10
-    let input = [...data, "left": left, "right": max(left, right), "height": height]
+    let badge = widgetNameBadge(data.peer, data.liteEmoji)
+    let input = [...data, "left": left, "right": max(left, right), "height": height,
+        "badge": badge.width > 0 ? [badge.width, badge.height] : nil]
     let bounds = widgetPillMeasure(input)
     let title = text.measure(data.title, ["size": 13, "weight": "medium"], bounds.titleWidth, 1)
     let subtitle = data.address ?? data.status
     let status = subtitle == "" ? [0, 0] : text.measure(subtitle, 11, bounds.statusWidth, 1)
     let frames = widgetPillFrames(input, bounds, title, status)
+    let media = map(frames.content.media, item => [...item, "nameBadge": badge, "images": peerStatus.nameBadgeImages(badge, shownBadge)])
     let lines = [widgetLine(0, data.title, frames.title, 13, "medium", "text")]
     let texts = subtitle == "" ? lines : lines + [widgetLine(1, subtitle, frames.status, 11, "regular", "grayText")]
     ZStack(alignment: .topLeading) {
-        ProfilePill(data: [...frames.content, "texts": texts, "label": data.title], key: "pill")
+        ProfilePill(data: [...frames.content, "media": media, "texts": texts, "label": peerStatus.spokenName(data.title, data.peer)], key: "pill")
             .frame(width: frames.host[2], height: frames.host[3]).margin(leading: frames.host[0], top: frames.host[1])
     }.fillWidth().fillHeight()
 } else {

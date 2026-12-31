@@ -14,10 +14,10 @@ fn recorded_steps_and_orders() {
 fn an_eased_move_skips_follow_and_a_stalled_clock_stops_tracking() {
     let mut m = ReadingMotion::default();
     assert_eq!(m.move_to(50.0, 0.0, 20.0, 1.0, 0.0), Step::Run);
-    assert_eq!(m.step(0.5, 0.0, false, true, || unreachable!()), (Some(40.0), true));
-    assert_eq!(m.step(1.0, 0.0, false, true, || unreachable!()), (Some(50.0), false));
+    assert_eq!(m.step(0.5, 0.0, true, || unreachable!()), (Some(40.0), true));
+    assert_eq!(m.step(1.0, 0.0, true, || unreachable!()), (Some(50.0), false));
     assert_eq!(m.track(60.0, 50.0, 20.0, true, 1.0), Step::Run);
-    assert_eq!(m.step(1.0, 50.0, false, true, || None), (Some(50.0), false));
+    assert_eq!(m.step(1.0, 50.0, true, || None), (Some(50.0), false));
 }
 
 #[test]

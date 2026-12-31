@@ -154,7 +154,7 @@ final class IsolatedWebmFrameSession: FrameSourceMediaSession {
 
     func render(first: Int, count: Int, step: Int, width: Int32, height: Int32, bytesPerRow: Int32,
                 completion: @escaping (Result<FrameSourceMediaBatch, FrameSourceBackendError>) -> Void) -> (() -> Void)? {
-        let cancellation = MediaDecodeRequest()
+        let cancellation = MediaDecodeOpenCancellation()
         let isCancelled = { cancellation.isCancelled || self.lock.withLock { self.source == nil } }
         queue.async {
             self.decodeBatch(first: first, count: count, step: step, width: Int(width), height: Int(height),

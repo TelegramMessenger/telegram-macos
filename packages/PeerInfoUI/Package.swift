@@ -46,7 +46,7 @@ let bridge: [Target.Dependency] = portableOnly ? [.product(name: "LoomSignalBrid
 let macTests: [Target.Dependency] = portableOnly ? [] : [.product(name: "LoomAppKit", package: "LoomAppKit"), .product(name: "ImageDecodeServer", package: "ImageDecodeXPC")]
 let rules: [Target] = [
     .target(name: "PeerInfoLayout"), .testTarget(name: "PeerInfoLayoutTests", dependencies: ["PeerInfoLayout"]),
-    .target(name: "PeerInfoRules", dependencies: [.product(name: "LoomCore", package: "Loom")]),
+    .target(name: "PeerInfoRules", dependencies: [.product(name: "LoomApp", package: "Loom")]),
     .testTarget(name: "PeerInfoRulesTests", dependencies: ["PeerInfoRules", "LoomTelegram", .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomCore", package: "Loom")],
                 linkerSettings: [.unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))]),
     .target(name: "PeerInfoHeaderActions", dependencies: [.product(name: "LoomApp", package: "Loom")]),

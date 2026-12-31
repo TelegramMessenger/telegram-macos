@@ -10,6 +10,7 @@ public final class MediaEncodePictures: PlatformH264Encoder {
 
     private let configuration: PlatformH264EncoderConfiguration
     private let service: IsolatedService
+    private let client: MediaDecodeClient
     private let queue = DispatchQueue(label: "MediaDecode.h264-encoder", qos: .userInitiated)
     private let queueKey = DispatchSpecificKey<Bool>()
     private let lock = NSCondition()
@@ -19,8 +20,8 @@ public final class MediaEncodePictures: PlatformH264Encoder {
     private var look = PlatformVideoFrame.Look()
     private var session: MediaEncodeSession?
 
-    public init?(_ configuration: PlatformH264EncoderConfiguration, service: IsolatedService = Platform.current.isolatedService(.mediaDecode)) {
-        (self.configuration, self.service) = (configuration, service)
+    public init?(_ configuration: PlatformH264EncoderConfiguration, service: IsolatedService = Platform.current.isolatedService(.mediaDecode), client: MediaDecodeClient = .shared) {
+        (self.configuration, self.service, self.client) = (configuration, service, client)
         queue.setSpecific(key: queueKey, value: true)
         guard open(look) else { return nil }
     }
@@ -85,7 +86,7 @@ public final class MediaEncodePictures: PlatformH264Encoder {
         session = MediaEncodeSession(.pictures(.init(
             width: width, height: height, thousandthsOfFrameRate: Int32((min(max(rate, Self.frameRates.lowerBound), Self.frameRates.upperBound) * 1000).rounded()),
             keyFrameInterval: interval, timescale: configuration.timescale, bitRate: bitRate, isBT601: look.matrix == .bt601, isFullRange: look.isFullRange
-        )), service: service)
+        )), service: service, client: client, isCancelled: configuration.cancellation?.isCancelled)
         return session?.header != nil
     }
 

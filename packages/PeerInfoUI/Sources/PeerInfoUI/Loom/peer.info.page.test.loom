@@ -1822,3 +1822,12 @@ test "buttons of a profile keep the capitals of German nouns" {
     expect(headerActionButton(["columnWidth": 70, "h": 80, "inset": 10, "language": "de"], ["id": "call", "label": "Anruf", "icon": "", "textW": 30, "textH": 16], 0).title == "Anruf")
     expect(headerActionButton(["columnWidth": 70, "h": 80, "inset": 10, "language": "en"], ["id": "call", "label": "Anruf", "icon": "", "textW": 30, "textH": 16], 0).title == "anruf")
 }
+test "the profile header keeps both status badges and the collectible route" {
+    handle("placeHeaderIdentity", args: [["top": 10, "cx": 200, "nameY": 150, "statusY": 172, "scale": 2, "inlineNameW": 180, "inlineNameH": 22,
+        "text": ["title": "Alice", "status": "online", "nameLines": 1, "textWidth": 280],
+        "facts": ["peer": true, "peerId": "75", "emoji": true, "verified": true, "verificationIcon": true, "state": true, "giftSlug": "gift-8", "accent": "#3390ecff", "liteEmoji": true,
+            "control": ["w": 38, "h": 20], "leftBadge": ["w": 20, "h": 20], "nameMarks": ["isVerified": true, "emojiStatusId": "8", "verificationIconId": "7", "emojiStatusGiftColor": 1122867]]]])
+    expect(headerIdentityPlaced.record.rightW == 38 && headerIdentityPlaced.record.leftW == 20)
+    expect(headerIdentityPlaced.record.right.art.source == "frames:status.8:still:tint" && headerIdentityPlaced.record.right.route == "badgeNft")
+    expect(headerIdentityPlaced.record.left.art.source == "frames:status.7:still:tint" && headerIdentityPlaced.record.left.art.tint == "#3390ecff")
+}

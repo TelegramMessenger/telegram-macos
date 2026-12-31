@@ -1,10 +1,9 @@
 import Foundation
 import InputDataUI
 import LocalAgent
-import LoomCore
+import LoomApp
 import LoomTelegram
 import LoomTelegramAPI
-import LoomUI
 import PlatformServices
 import SwiftSignalKit
 import TelegramContext
@@ -223,7 +222,7 @@ final class AIAssistantSidebarState {
         case "temporary": chats.tabPick = nil; chats.newTemporaryChat()
         case "openChat": if let cid { chats.tabPick = cid; chats.open(cid) }
         case "openAgent": if let agent { chats.openAgent(agent); chats.tabPick = chats.store.current }
-        case "shortcuts": chats.shortcuts.openLibrary(contents: chats.current, from: .shortcutAnchor((call.origin as? LoomView)?.interactionView(id: item.asString ?? "shortcuts")))
+        case "shortcuts": chats.shortcuts.openLibrary(contents: chats.current, from: (call.origin as? any LoomPageView).map { .element(item.asString ?? "shortcuts", in: $0) } ?? .automatic)
         case "askName": showAssistantNameModal(context: context, title: item.text, text: value.text, window: window) { call.send("nameEntered", [.string($0)]) }
         case "addProject": call.send("projectAdded", [chats.addProject(item.text).map(Value.string) ?? .null, value])
         case "removeProject": chats.removeProject(item.text)

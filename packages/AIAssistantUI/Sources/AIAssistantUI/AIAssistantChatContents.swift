@@ -1,4 +1,5 @@
-import LoomApp; import LoomCore
+import Foundation
+import LoomApp
 import Localization
 import ImageDecodeXPC
 import InstantPageRendering
@@ -12,7 +13,6 @@ import ChatModeTypes
 import InputView
 import TelegramContext
 import LocalAgent
-import LoomUI
 import LoomWidgets
 import TelegramUtils
 import InputDataUI
@@ -1090,7 +1090,6 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     func titleChanged() { kindPipe.putNext(()) }
     public var headerActions: [ChatCustomHeaderAction] { chats?.headerActions(for: self) ?? [] }
     public var headerMenuItems: [ContextMenuItem] { chats?.headerMenuItems(for: self) ?? [] }
-    public var headerAvatarBadge: Signal<Int, NoError> { .single(0) }
     public var actionChips: Signal<[ChatCustomActionChip], NoError> { chats?.shortcuts.chips(self) ?? .single([]) }
 
     public func messageActionChips(_ message: EngineRawMessage) -> [ChatCustomActionChip] {

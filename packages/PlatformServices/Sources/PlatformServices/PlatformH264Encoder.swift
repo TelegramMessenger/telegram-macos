@@ -7,14 +7,16 @@ public struct PlatformH264EncoderConfiguration: Equatable {
     public let keyFrameInterval: Int
     public let bitRate: Int
     public let timescale: Int32
+    public let cancellation: PlatformMovieCancellation?
 
-    public init(width: Int, height: Int, frameRate: Double, keyFrameInterval: Int, bitRate: Int, timescale: Int32) {
+    public init(width: Int, height: Int, frameRate: Double, keyFrameInterval: Int, bitRate: Int, timescale: Int32, cancellation: PlatformMovieCancellation? = nil) {
         self.width = width
         self.height = height
         self.frameRate = frameRate
         self.keyFrameInterval = keyFrameInterval
         self.bitRate = bitRate
         self.timescale = timescale
+        self.cancellation = cancellation
     }
 
     public static func size(nearest width: Int, _ height: Int) -> (width: Int, height: Int) {

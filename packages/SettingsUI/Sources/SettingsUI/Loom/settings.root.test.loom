@@ -803,52 +803,66 @@ test "the developer shortcut is unavailable in support mode" {
     expectCall("settingsRoot.open", args: ["scrollToTop"], count: 3)
 }
 
-test "bot icons fall back to the cap and status images carry their key" {
+test "bot icons fall back to the cap and status frames share their emoji key" {
     set(data: ["support": true, "g": 3])
     expect(botIcon(["id": "bot:7"]) == "bot:cap")
-    expect(statusImage(["statusKey": "9:7", "premium": true, "verified": false, "scam": false, "fake": false, "emojiStatusId": "501", "emojiStatusExpiry": 1700000000], true) == "settingsRootStatus:9:7:1:3:1-0-0-0:501-1700000000")
-    expect(statusImage(["statusKey": "9:7", "premium": true, "verified": false, "scam": false, "fake": false, "emojiStatusId": "501", "emojiStatusExpiry": 1700000000], true) == statusImage(["statusKey": "9:7", "premium": true, "verified": false, "scam": false, "fake": false, "emojiStatusId": "501", "emojiStatusExpiry": 1700000000], true))
-    expect(statusImage(["statusKey": "9:7", "premium": true, "emojiStatusId": "502", "emojiStatusExpiry": 1700000000], true) != statusImage(["statusKey": "9:7", "premium": true, "verified": false, "scam": false, "fake": false, "emojiStatusId": "501", "emojiStatusExpiry": 1700000000], true))
-    expect(statusImage(["statusKey": "9:7", "premium": true, "emojiStatusId": "501", "emojiStatusExpiry": 1700000999], true) != statusImage(["statusKey": "9:7", "premium": true, "verified": false, "scam": false, "fake": false, "emojiStatusId": "501", "emojiStatusExpiry": 1700000000], true))
-    expect(statusImage(["statusKey": "9:7", "premium": true, "emojiStatusId": "501", "emojiStatusExpiry": nil], true) != statusImage(["statusKey": "9:7", "premium": true, "verified": false, "scam": false, "fake": false, "emojiStatusId": "501", "emojiStatusExpiry": 1700000000], true))
-    expect(statusImage(["statusKey": "9:7", "premium": true, "verified": true, "emojiStatusId": "501", "emojiStatusExpiry": 1700000000], true) != statusImage(["statusKey": "9:7", "premium": true, "verified": false, "scam": false, "fake": false, "emojiStatusId": "501", "emojiStatusExpiry": 1700000000], true))
-    expect(statusImage(["statusKey": "9:7", "premium": false, "emojiStatusId": "501", "emojiStatusExpiry": 1700000000], true) != statusImage(["statusKey": "9:7", "premium": true, "verified": false, "scam": false, "fake": false, "emojiStatusId": "501", "emojiStatusExpiry": 1700000000], true))
-    expect(statusImage(["statusKey": "1:23", "premium": true, "emojiStatusId": "501"], false) != statusImage(["statusKey": "12:3", "premium": true, "emojiStatusId": "501"], false))
-    expect(statusImage(["statusKey": "1:23", "premium": true, "emojiStatusId": "502"], false) != statusImage(["statusKey": "1:23", "premium": true, "emojiStatusId": "501"], false))
-    expect(statusImage(["statusKey": "12:3", "premium": true, "emojiStatusId": "501"], false) == "settingsRootStatus:12:3:0:3:1-0-0-0:501-")
+    expect(settingsNameBadge(["premium": true, "emojiStatusId": "501"], true, false).source == "frames:status.501:loop:tint")
+    expect(settingsNameBadge(["premium": true, "emojiStatusId": "501"], false, false).source == "frames:status.501:once:count=2:end=first:tint")
+    expect(settingsNameBadge(["premium": true, "emojiStatusId": "502"], true, false).source != settingsNameBadge(["premium": true, "emojiStatusId": "501"], true, false).source)
+    expect(settingsNameBadge(["premium": true, "verified": true, "emojiStatusId": "501"], true, false).icon == "icon.peerVerified")
+    expect(settingsNameBadge(["premium": false, "emojiStatusId": "501"], true, false).source == "frames:status.501:loop:tint")
+    expect(settingsNameBadge(["id": "1", "emojiStatusId": "501"], false, false).source == settingsNameBadge(["id": "12", "emojiStatusId": "501"], false, false).source)
+    set(data: ["support": true, "liteEmoji": true])
+    expect(settingsNameBadge(["premium": true, "emojiStatusId": "501"], true, false).source == "frames:status.501:still:tint")
 }
 
-test "gifts that share a model keep their full ids and backdrop colors in the status image" {
-    set(data: ["g": 3, "header": ["statusKey": "9:7", "premium": true, "emojiStatusId": "501", "emojiStatusExpiry": 1700000000]])
-    set(data: [...data, "gift": [...data.header, "emojiStatusGiftId": "9007199254740995", "emojiStatusGiftColor": 42]])
-    expect(statusImage(data.gift, true) != statusImage(data.header, true))
-    expect(statusImage(data.gift, true) == statusImage([...data.header, "emojiStatusGiftColor": 42, "emojiStatusGiftId": "9007199254740995"], true))
-    expect(statusImage(data.gift, true) != statusImage([...data.gift, "emojiStatusGiftId": "9007199254740996"], true))
-    expect(statusImage(data.gift, true) != statusImage([...data.gift, "emojiStatusGiftColor": 43], true))
-    expect(statusImage(data.gift, true) != statusImage([...data.gift, "emojiStatusId": "502"], true))
-    expect(statusImage(data.gift, true) != statusImage([...data.gift, "emojiStatusExpiry": nil], true))
+test "the status row offers a change when the account already has a status" {
+    set(data: ["ready": true, "isPremium": true, "header": ["user": ["firstName": "Ada"], "premium": true, "emojiStatusId": "501"]])
+    expect(element("setStatus").text == "Change Emoji Status")
+    set(data: [...data, "header": ["user": ["firstName": "Ada"], "premium": true]])
+    expect(element("setStatus").text == "Update Status")
 }
 
-test "only the account that switches gifts changes its status image" {
-    set(data: ["g": 3, "accounts": [
-        ["statusKey": "1:23", "premium": true, "emojiStatusId": "501", "emojiStatusGiftId": "9007199254740995", "emojiStatusGiftColor": 42],
-        ["statusKey": "12:3", "premium": true, "emojiStatusId": "501"]
-    ]])
-    set(data: [...data, "first": statusImage(data.accounts[0], false), "other": statusImage(data.accounts[1], false)])
-    set(data: [...data, "accounts": [[...data.accounts[0], "emojiStatusGiftId": "9007199254740996"], data.accounts[1]]])
-    expect(statusImage(data.accounts[0], false) != data.first)
-    expect(statusImage(data.accounts[1], false) == data.other)
-    set(data: [...data, "accounts": [[...data.accounts[0], "emojiStatusGiftId": nil, "emojiStatusGiftColor": nil], data.accounts[1]]])
-    expect(statusImage(data.accounts[0], false) == "settingsRootStatus:1:23:0:3:1-0-0-0:501-")
-    expect(statusImage(data.accounts[1], false) == data.other)
+test "gifts that share an emoji share its frames and keep their backdrop colours" {
+    set(data: ["header": ["premium": true, "emojiStatusId": "501"]])
+    set(data: [...data, "gift": [...data.header, "emojiStatusGiftColor": 42]])
+    expect(settingsNameBadge(data.gift, true, false).gift == "#00002a")
+    expect(settingsNameBadge(data.gift, true, true).gift == "listSelectionText")
+    expect(settingsNameBadge(data.header, true, false).gift == nil)
+    expect(settingsNameBadge(data.gift, true, false).source == settingsNameBadge(data.header, true, false).source)
+    expect(settingsNameBadge([...data.gift, "emojiStatusGiftColor": 43], true, false).gift == "#00002b")
+    expect(settingsNameBadge([...data.gift, "emojiStatusId": "502"], true, false).source == "frames:status.502:loop:tint")
 }
 
-test "scam and fake warnings give the same account distinct status images" {
-    set(data: ["g": 3, "peer": ["statusKey": "1:23", "premium": true]])
-    expect(statusImage([...data.peer, "scam": true], false) == "settingsRootStatus:1:23:0:3:1-0-1-0:-")
-    expect(statusImage([...data.peer, "fake": true], false) == "settingsRootStatus:1:23:0:3:1-0-0-1:-")
+test "only the account with a loaded replacement changes its displayed badge" {
+    set(data: ["accounts": [["id": "1", "emojiStatusId": "501", "emojiStatusGiftColor": 42], ["id": "12", "emojiStatusId": "501"]]])
+    handle("peerBadgeLoaded", args: ["account-status:1", settingsNameBadge(data.accounts[0], false, false)])
+    handle("peerBadgeLoaded", args: ["account-status:12", settingsNameBadge(data.accounts[1], false, false)])
+    set(data: [...data, "accounts": [[...data.accounts[0], "emojiStatusId": "502"], data.accounts[1]]])
+    expect(count(shownNameBadges) == 2)
+    expect(shownNameBadges["account-status:1"].source == "frames:status.501:once:count=2:end=first:tint")
+    handle("peerBadgeLoaded", args: ["account-status:1", settingsNameBadge(data.accounts[0], false, false)])
+    expect(shownNameBadges["account-status:1"].source == "frames:status.502:once:count=2:end=first:tint")
+    expect(shownNameBadges["account-status:12"].source == "frames:status.501:once:count=2:end=first:tint")
 }
 
+test "a late frame cannot replace the settings account badge that already loaded" {
+    set(data: ["accounts": [["id": "1", "emojiStatusId": "501"]]])
+    set(data: [...data, "old": settingsNameBadge(data.accounts[0], false, false)])
+    set(data: [...data, "accounts": [["id": "1", "emojiStatusId": "502"]]])
+    handle("peerBadgeLoaded", args: ["account-status:1", settingsNameBadge(data.accounts[0], false, false)])
+    expect(shownNameBadges["account-status:1"].source == "frames:status.502:once:count=2:end=first:tint")
+    handle("peerBadgeLoaded", args: ["account-status:1", data.old])
+    expect(shownNameBadges["account-status:1"].source == "frames:status.502:once:count=2:end=first:tint")
+}
+
+test "scam and fake warnings give the same account distinct badges" {
+    set(data: ["peer": ["premium": true, "emojiStatusId": "501"]])
+    expect(settingsNameBadge([...data.peer, "scam": true], false, false).icon == "icon.peerScam")
+    expect(settingsNameBadge([...data.peer, "fake": true], false, false).icon == "icon.peerFake")
+    expect(settingsNameBadge([...data.peer, "scam": true, "fake": true], false, false).label == "Scam")
+    expect(settingsNameBadge([...data.peer, "fake": true], false, false).source == "")
+}
 test "interface scale is not on the first page without a skin that puts preferences first" {
     expect(element("appearance").exists)
     expect(!element("default_scale").exists && !element("interface_scale").exists)
@@ -966,7 +980,7 @@ test "account badges use the same status facts for the small row and the large c
     expect(statusWidth(["verified": true, "emojiStatusId": "7"], false) == 34)
     expect(statusWidth(["verified": true, "emojiStatus": true], true) == 38)
     expect(statusWidth(["fake": true], false) == 36 && statusWidth(["scam": true], true) == 40)
-    expect(statusWidth(["markWidth": 24], true) == 24)
+    expect(statusWidth(["verified": true, "scam": true, "emojiStatusId": "7"], true) == 58)
 }
 
 test "settings search announces each focus change once and tracks the editor independently" {

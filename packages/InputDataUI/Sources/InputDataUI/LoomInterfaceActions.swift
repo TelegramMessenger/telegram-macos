@@ -61,8 +61,8 @@ public enum LoomInterfaceActions {
         func accountAction(_ name: String, _ body: @escaping (any AccountContextProtocol, [Value], LoomCall) -> Void) {
             libraries.implementAction(name) { args, call in if let context = host.account(call) { body(context, args, call) } }
         }
-        func viewAction(_ name: String, count: Int = 0, _ body: @escaping (LoomView, [Value], LoomCall) -> Void) {
-            libraries.implementAction(name) { args, call in if args.count >= count, let view = call.origin as? LoomView { body(view, args, call) } }
+        func viewAction(_ name: String, count: Int = 0, _ body: @escaping (any LoomPageView, [Value], LoomCall) -> Void) {
+            libraries.implementAction(name) { args, call in if args.count >= count, let view = call.origin as? any LoomPageView { body(view, args, call) } }
         }
         func text(_ args: [Value], _ index: Int) -> String? { args.count > index && !args[index].text.isEmpty ? args[index].text : nil }
         func runConfirm(_ call: LoomCall, _ window: PlatformWindow, _ args: [Value], offset: Int, onSuccess: @escaping () -> Void, onCancel: (() -> Void)? = nil) {

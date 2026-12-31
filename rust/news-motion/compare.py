@@ -49,10 +49,10 @@ while let line = readLine() {
         if i%2 == 0 { out.append(action(m.move(to: y, from: x, height: h, duration: d, at: 0))) }
         if i%11 != 0 { out.append(action(m.track(to: y+shift, from: x, height: h, animated: i%5 != 0, at: t))) }
         if i%4 == 1 { out.append(action(m.track(to: y, from: x, height: h, animated: true, at: t))) }
-        out += [bits(m.kept(at: x+shift)), String(m.isMoved(to: x+shift))]
-        if i%5 == 1 { out.append(bits(m.listMoved(by: shift, residual: y-x, at: x))) }
+        out.append(String(m.isMoved(to: x+shift)))
+        if i%5 == 1 { m.listMoved(to: x+shift) }
         for k in 0..<3 {
-            let (next, runs) = m.step(at: t+Double(k)/60, offset: x+shift, isHeld: k==0 && i%4==0, isAttached: i%13 != 0) { i%7==0 ? y : nil }
+            let (next, runs) = m.step(at: t+Double(k)/60, offset: x+shift, isAttached: i%13 != 0) { i%7==0 ? y : nil }
             out += [bits(next), String(runs)]
             if let next { m.placed = next }
         }

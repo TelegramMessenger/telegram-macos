@@ -827,7 +827,7 @@ enum ChatListLoomRows {
             }
         }
 
-        let peerStatus = peerStatusRecord(peer, accountPeerId: context.peerId, source: isTopic ? nil : frames?.source(peer.emojiStatus?.fileId, row: key, context: context))
+        let peerStatus = peerStatusRecord(peer, accountPeerId: context.peerId, isTopic: isTopic, liteEmoji: context.isLite(.emoji))
 
         let muted = item.isMuted
         let monoforumCaption = peer.isMonoForum ? ChatListMonoForumCaption() : nil
@@ -1093,12 +1093,9 @@ enum ChatListLoomRows {
         return .bool(isRead(peer: nil, message: message, readState: readState, context: context))
     }
 
-    private static func peerStatusRecord(_ peer: EngineRawPeer, accountPeerId: EnginePeer.Id, source: String?) -> Value {
-        guard peer.id != accountPeerId, PremiumStatusControl.hasControl(peer, left: false) else { return .null }
-        return .record([
-            "source": .string(source ?? ""), "emoji": .bool(peer.emojiStatus != nil), "verified": .bool(peer.isVerified), "scam": .bool(peer.isScam), "fake": .bool(peer.isFake),
-            "premium": .bool(peer.isPremium), "width": .int(peer.emojiStatus == nil ? 16 : Int(PremiumStatusControl.controlSize(peer, false, left: false)?.width ?? 16)),
-        ])
+    private static func peerStatusRecord(_ peer: EngineRawPeer, accountPeerId: EnginePeer.Id, isTopic: Bool, liteEmoji: @autoclosure () -> Bool) -> Value {
+        guard peer.id != accountPeerId, peer.isVerified || peer.isScam || peer.isFake || peer.isPremium || peer.emojiStatus != nil else { return .null }
+        return .record(LoomPeerRecord.marks(peer).merging(["topic": .bool(isTopic), "liteEmoji": .bool(peer.emojiStatus != nil && liteEmoji())]))
     }
 
     private static func isRead(peer: EngineRawPeer?, message: EngineRawMessage, readState: EnginePeerReadCounters?, context: any AccountContextProtocol) -> Bool {

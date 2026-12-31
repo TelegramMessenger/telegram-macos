@@ -15,7 +15,6 @@ import LocalAgent
 import InputDataUI
 import TelegramUtils
 import LoomApp
-import LoomUI
 
 extension AIAssistantConversation: AssistantListedChat {}
 extension LocalAgentGroup: AssistantListedGroup {}
@@ -1370,7 +1369,7 @@ public final class AIAssistantChats {
             return [ChatCustomHeaderAction(icon: { [isAuto = floating.isAuto] in AIAssistantChats.chatsIcon(auto: isAuto()) }, accessibilityLabel: L.aiAssistant.chatsRecentChats, showsInPlainLayout: true, handler: { [menu = floating.menu] button, _ in
                 guard let switcher = menu(), let event = Platform.current.input.nativeEvent else { return }
                 var options = LoomMenuHost.Options()
-                options.images = AIChatAvatars(account: context.account, peers: switcher.peers, fallback: (context as? LoomUIContextProviding)?.loomImages)
+                options.images = AIChatAvatars.images(context: context, peers: switcher.peers)
                 let show = { [weak button] in
                     guard let button else { return }
                     LoomMenuHost.show("ai.chats.menu", bundle: .module, data: switcher.data, event: event, for: button, account: context, options: options) { _, args in
@@ -1385,19 +1384,19 @@ public final class AIAssistantChats {
             })]
         }
         if let alternate = contents.switchHint {
-            return [ChatCustomHeaderAction(icon: { AIAssistantChats.symbol(contents.companion == nil ? "bubble.left.and.text.bubble.right" : "sparkles") }, accessibilityLabel: L.aiAssistant.chatsSwitchTo(alternate), showsInPlainLayout: true, handler: { [weak self] _, _ in
+            return [ChatCustomHeaderAction(icon: { Hosts.current.symbol(contents.companion == nil ? "bubble.left.and.text.bubble.right" : "sparkles", color: theme.colors.text, size: 17, weight: .regular) }, accessibilityLabel: L.aiAssistant.chatsSwitchTo(alternate), showsInPlainLayout: true, handler: { [weak self] _, _ in
                 self?.floating?.toggle()
             })]
         }
         return [
-            ChatCustomHeaderAction(icon: { AIAssistantChats.symbol("square.and.pencil") }, accessibilityLabel: L.voiceOver.aiAssistantStartNewChat, handler: { [weak self] _, _ in
+            ChatCustomHeaderAction(icon: { Hosts.current.symbol("square.and.pencil", color: theme.colors.text, size: 17, weight: .regular) }, accessibilityLabel: L.voiceOver.aiAssistantStartNewChat, handler: { [weak self] _, _ in
                 self?.newChat(project: self?.store.conversation(contents.conversationId)?.project)
             }),
         ]
     }
 
     static func chatsIcon(auto: Bool) -> LoomPixelImage? {
-        guard let base = AIAssistantChats.symbol("bubble.left.and.bubble.right") else { return nil }
+        guard let base = Hosts.current.symbol("bubble.left.and.bubble.right", color: theme.colors.text, size: 17, weight: .regular) else { return nil }
         guard auto else { return base }
         let scale = Platform.current.screens.main?.backingScaleFactor ?? 2
         let palette = theme.colors
@@ -1405,11 +1404,6 @@ public final class AIAssistantChats {
         let state: [String: Value] = ["kind": .string("chats"), "auto": .bool(true),
                                       "symbolWidth": .double(Double(base.width) / Double(scale)), "symbolHeight": .double(Double(base.height) / Double(scale))]
         return AIAgentAvatarArtwork.render(state, images: ["source": base], theme: colors, scale: scale)
-    }
-
-    static func symbol(_ name: String, color: PlatformColor = theme.colors.text, size: CGFloat = 17) -> LoomPixelImage? {
-        guard #available(macOS 11.0, *), let base = LoomImage(symbol: name, size: size, weight: .regular) else { return nil }
-        return base.precomposed(color.cgColor)
     }
 }
 
@@ -1443,10 +1437,10 @@ final class AIAssistantSidebarSymbols {
         let coloredKey = key + color.loomSRGBHex
         if let image = cache.value(forKey: coloredKey) { return image }
         let name = String(parts[5])
-        guard var image = AIAssistantChats.symbol(name, color: color, size: pointSize) else { return nil }
+        guard var image = Hosts.current.symbol(name, color: color, size: pointSize, weight: .regular) else { return nil }
         let width = image.backingSize.width
         if maxWidth > 0, width > maxWidth {
-            image = AIAssistantChats.symbol(name, color: color, size: floor(pointSize * maxWidth / width)) ?? image
+            image = Hosts.current.symbol(name, color: color, size: floor(pointSize * maxWidth / width), weight: .regular) ?? image
         }
         cache.insert(image, forKey: coloredKey)
         return image

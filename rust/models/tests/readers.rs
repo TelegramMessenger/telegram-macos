@@ -106,6 +106,26 @@ fn a_mirrored_transform_keeps_front_faces() {
 }
 
 #[test]
+fn a_door_in_a_flat_usd_wall_stays_open() {
+    let wall = ["0, 0", "2, 0", "2, 2", "3, 2", "3, 0", "5, 0", "5, 3", "2.5, 5", "0, 3"];
+    for start in 0..wall.len() {
+        for orientation in ["rightHanded", "leftHanded"] {
+            let mut points: Vec<String> =
+                (0..wall.len()).map(|step| format!("({}, 0)", wall[(start + step) % wall.len()])).collect();
+            if orientation == "leftHanded" {
+                points.reverse();
+            }
+            let payload = usda(&format!(
+                "def Mesh \"Wall\" {{\n point3f[] points = [{}]\n int[] faceVertexCounts = [9]\n int[] faceVertexIndices = [0, 1, 2, 3, 4, 5, 6, 7, 8]\n uniform token orientation = \"{orientation}\"\n}}\n",
+                points.join(", ")
+            ));
+            assert_eq!(payload.meshes[0].indices.len(), 21);
+            close(area(&payload.meshes[0]), 18.0, 1e-5);
+        }
+    }
+}
+
+#[test]
 fn polygons_and_strips_are_triangulated() {
     let points = "0 0 0\n1 0 0\n1 1 0\n0 1 0\n0.5 2 0\n";
     let header =
@@ -129,6 +149,39 @@ fn polygons_and_strips_are_triangulated() {
         let payload = model(&source, format);
         assert_eq!(payload.meshes.iter().map(|mesh| mesh.indices.len()).collect::<Vec<_>>(), [9], "{source}");
         close(area(&payload.meshes[0]), 1.5, 1e-6);
+    }
+}
+
+#[test]
+fn notches_and_holes_of_a_face_stay_open() {
+    let notch = [[0, 1], [0, -1], [1, -1], [1, 0], [2, 0], [2, 1]];
+    let divided = [[0, 1], [0, 0], [0, -1], [1, -1], [1, 0], [2, 0], [2, 1], [1, 1]];
+    let letter = [[0, 0], [1, 0], [1, 2], [2, 2], [2, 0], [3, 0], [3, 5], [2, 5], [2, 3], [1, 3], [1, 5], [0, 5]];
+    let hole = [[0, 0], [4, 0], [4, 4], [3, 1], [2, 1], [2, 2], [3, 2], [3, 1], [4, 4], [0, 4]];
+    let outlines = [(&notch[..], 3.0), (&divided[..], 3.0), (&letter[..], 11.0), (&hole[..], 15.0)];
+    for ((outline, expected), angle) in outlines.iter().flat_map(|outline| [(outline, 0.0f64), (outline, 0.5)]) {
+        let (sine, cosine) = angle.sin_cos();
+        let count = outline.len();
+        for start in 0..count {
+            let points: Vec<String> = (0..count)
+                .map(|step| {
+                    let [x, y] = outline[(start + step) % count].map(f64::from);
+                    format!("{:.6} {:.6} 0\n", x * cosine - y * sine, x * sine + y * cosine)
+                })
+                .collect();
+            let face = |first: usize| (first..first + count).map(|corner| format!(" {corner}")).collect::<String>();
+            let obj = format!("v {}f{}\n", points.join("v "), face(1));
+            let ply = format!(
+                "ply\nformat ascii 1.0\nelement vertex {count}\nproperty float x\nproperty float y\nproperty float z\nelement face 1\nproperty list uchar int vertex_indices\nend_header\n{}{count}{}\n",
+                points.concat(),
+                face(0)
+            );
+            for (format, source) in [("obj", obj), ("ply", ply)] {
+                let payload = model(&source, format);
+                assert_eq!(payload.meshes[0].indices.len(), (count - 2) * 3, "{source}");
+                close(area(&payload.meshes[0]), *expected, 1e-4);
+            }
+        }
     }
 }
 

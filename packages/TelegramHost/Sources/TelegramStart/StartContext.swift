@@ -1,9 +1,10 @@
+import Foundation
 import AppWiring
 import BuildConfig
 import CallsUI
+import Dispatch
 import InputDataUI
 import LoomApp
-import LoomUI
 import PlatformServices
 import SwiftSignalKit
 import TelegramContext

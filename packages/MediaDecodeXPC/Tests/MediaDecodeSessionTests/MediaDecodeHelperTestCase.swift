@@ -51,6 +51,16 @@ class MediaDecodeHelperTestCase: XCTestCase {
         Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: programs)).isolatedService(helper)
     }
 
+    static func helpers(answering answers: [MediaDecodeReply]) -> HeadlessIsolatedHelpers {
+        let helpers = HeadlessIsolatedHelpers()
+        var answers = answers
+        helpers.handle(IsolatedHelper.mediaDecode.name) { request, answer in
+            let isAsked = MediaDecodeCommand.Kind(request.operation).map([.open, .encode, .write, .finish].contains) ?? false
+            answer(isAsked && !answers.isEmpty ? .message(IsolatedInlineBulk.message(head: answers.removeFirst().data, bulk: Data())) : .failure(.cancelled))
+        }
+        return helpers
+    }
+
     func client() -> MediaDecodeClient {
         let service = Self.service(), standby = Self.service(.mediaDecodeStandby)
         return MediaDecodeClient(standby: { standby }) { service }

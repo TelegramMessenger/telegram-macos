@@ -47,12 +47,12 @@ func infoWords(audio: Bool = false, width: Int64 = 2, height: Int64 = 2, sampleR
 
 func frameWords(pts: Int64 = 0, duration: Int64 = 1, timescale: Int64 = 30, frame: Int64 = 1) -> [Int64] { [pts, duration, timescale, frame, 0, 0, 0, 0, 0] }
 
-func audioReply(_ records: [MediaDecodeAudioRecord], ended: Bool = false, need: MediaDecodeNeed? = nil, info: [Int64] = []) throws -> MediaDecodeReply {
-    MediaDecodeReply(info.isEmpty ? .audio : .opened, need: need, info: info, values: [Int64(records.count), ended ? 1 : 0], bytes: try XCTUnwrap(MediaDecodeAudioBatch.encode(records, channels: 2)))
+func audioReply(_ records: [MediaDecodeAudioBatch.Packet], ended: Bool = false, need: MediaDecodeNeed? = nil, info: [Int64] = []) throws -> MediaDecodeReply {
+    MediaDecodeReply(info.isEmpty ? .audio : .opened, need: need, info: info, values: [Int64(records.count), ended ? 1 : 0], bytes: try XCTUnwrap(MediaDecodeAudioBatch.encodePackets(records, channels: 2)))
 }
 
-func packet(_ byte: UInt8 = 1, samples: Int = 441, pts: Int64 = 0) -> MediaDecodeAudioRecord {
-    MediaDecodeAudioRecord(data: Data(repeating: byte, count: samples * 4), pts: MediaTime(value: pts, timescale: 48000), sampleCount: samples)
+func packet(_ byte: UInt8 = 1, samples: Int = 441, pts: Int64 = 0) -> MediaDecodeAudioBatch.Packet {
+    .init(data: Data(repeating: byte, count: samples * 4), sampleCount: samples, ptsValue: pts, ptsTimescale: 48000)
 }
 
 final class Locked<Value> {
@@ -116,7 +116,7 @@ final class FakeMediaHelper {
     var launches: Int { helpers.launchCount(of: name) }
     var commands: [MediaDecodeCommand] { state.current.commands }
     var closed: [Int64] { commands.compactMap { if case let .close(id) = $0 { return id } else { return nil } } }
-    var opened: [Int64] { commands.compactMap { if case let .open(id, _, _, _, _) = $0 { return id } else { return nil } } }
+    var opened: [Int64] { commands.compactMap { if case let .open(id, _, _, _, _, _) = $0 { return id } else { return nil } } }
     var released: [Int64] { commands.flatMap { command -> [Int64] in if case let .release(_, frames) = command { return frames } else { return [] } } }
     var sought: [MediaTime] { commands.compactMap { if case let .seek(_, value, timescale, _) = $0 { return MediaTime(value: value, timescale: timescale) } else { return nil } } }
     func count(_ kind: MediaDecodeCommand.Kind) -> Int { commands.filter { $0.kind == kind }.count }
@@ -149,7 +149,7 @@ final class FakeMediaHelper {
         }
     }
 
-    private static func isAudioOpen(_ command: MediaDecodeCommand) -> Bool { if case .open(_, _, true, _, _) = command { return true } else { return false } }
+    private static func isAudioOpen(_ command: MediaDecodeCommand) -> Bool { if case .open(_, _, true, _, _, _) = command { return true } else { return false } }
 }
 
 extension XCTestCase {

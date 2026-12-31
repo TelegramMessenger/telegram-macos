@@ -19,6 +19,7 @@ final class MediaDecodeParkingLane<Answer> {
     private let queue = DispatchQueue(label: "org.telegram.MediaDecode.item", qos: .userInteractive, autoreleaseFrequency: .workItem)
     private let condition = NSCondition()
     private var phase = Phase.idle
+    private var onIdle: (() -> Bool)?
     private var isAwaited = false
     private var cancelled = false
     #if os(macOS) && !LOOM_PORTABLE
@@ -28,6 +29,22 @@ final class MediaDecodeParkingLane<Answer> {
     #endif
 
     var isCancelled: Bool { condition.withLock { cancelled } }
+
+    func whenIdle(_ body: @escaping () -> Bool) -> Bool {
+        condition.withLock {
+            guard !cancelled else { return false }
+            switch phase {
+            case .idle:
+                return body()
+            case .parked:
+                return false
+            case .running, .supplied, .finished:
+                guard onIdle == nil else { return false }
+                onIdle = body
+                return true
+            }
+        }
+    }
 
     func start(_ job: @escaping () -> Answer) -> Step? {
         condition.withLock {
@@ -85,6 +102,7 @@ final class MediaDecodeParkingLane<Answer> {
     func cancel() {
         condition.withLock {
             cancelled = true
+            onIdle = nil
             if case .parked = phase { resume(with: nil) }
             while true {
                 switch phase {
@@ -114,6 +132,8 @@ final class MediaDecodeParkingLane<Answer> {
             case let .parked(need, partial): return .parked(need, partial: partial)
             case let .finished(answer):
                 phase = .idle
+                _ = onIdle?()
+                onIdle = nil
                 condition.broadcast()
                 return .finished(answer)
             default: condition.wait()

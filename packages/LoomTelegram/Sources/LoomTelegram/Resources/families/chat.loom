@@ -2904,6 +2904,12 @@ component EmojiCell(sectionId, packId, isBig, isRecent, item, order, carried, ce
             Rect().frame(width: mediaW, height: mediaH).cornerRadius(isBig ? 10 : 8, curve: "continuous")
                 .gradient(type: "shimmer", colors: [color(.grayIcon, opacity: 0.08), color(.grayIcon, opacity: 0.2), color(.grayIcon, opacity: 0.08)], band: 180, duration: 1.5)
         } else {
+            if item.giftColors != nil {
+                ZStack(alignment: .topLeading) {
+                    StatusStars(base: animatedTint, side: floor(mediaW * 1.25), playing: true).hitThrough().id(cellId + ".stars")
+                }.frame(width: mediaW, height: mediaH).margin(trailing: popupReaction ? 1 : 0)
+                    .cornerRadius(selected ? 4 : 0, curve: "continuous").clip().scale(selected && !popupReaction ? 0.8 : 1).hitThrough()
+            }
             Media(item.media).id(item.previewKey ?? "").frame(width: mediaW, height: mediaH).margin(trailing: popupReaction ? 1 : 0).color(animatedTint)
                 .cornerRadius(selected ? 4 : 0, curve: "continuous").clip(!carried).scale(selected && !popupReaction ? 0.8 : 1)
         }

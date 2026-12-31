@@ -1,6 +1,6 @@
 import Foundation
 import LocalAgent
-import LoomCore
+import LoomApp
 
 extension LocalAgentError {
     var loomValue: Value {
@@ -10,26 +10,6 @@ extension LocalAgentError {
         case let .transport(message): return .record(["kind": .string("transport"), "message": .string(message)])
         case let .agent(message): return .record(["kind": .string("agent"), "message": .string(message)])
         }
-    }
-}
-
-extension LocalAgentAvatar {
-    init?(loom value: Value) {
-        guard case let .record(fields) = value, let emoji = fields["emoji"]?.asString, !emoji.isEmpty else { return nil }
-        self.init(emoji: emoji, palette: fields["palette"]?.asInt ?? 0, shape: fields["shape"]?.asInt ?? 0)
-    }
-    var loomValue: Value { .record(["emoji": .string(emoji), "palette": .int(palette), "shape": .int(shape)]) }
-}
-
-extension LocalAgentCustomAgent {
-    init?(loom value: Value) {
-        guard case let .record(fields) = value, let id = fields["id"]?.asInt, let name = fields["name"]?.asString else { return nil }
-        self.init(id: id, name: name, instructions: fields["instructions"]?.asString ?? "", speed: fields["speed"]?.asString ?? "auto", created: fields["created"]?.asDouble.map { Date(timeIntervalSince1970: $0) }, avatar: fields["avatar"].flatMap { LocalAgentAvatar(loom: $0) }, role: fields["role"]?.asString ?? "", routines: fields["routines"]?.asInt ?? 0)
-    }
-    var loomValue: Value {
-        var fields: [String: Value] = ["id": .int(id), "name": .string(name), "instructions": .string(instructions), "speed": .string(speed), "avatar": avatar.loomValue, "role": .string(role), "routines": .int(routines)]
-        if let created { fields["created"] = .double(created.timeIntervalSince1970) }
-        return .record(fields)
     }
 }
 

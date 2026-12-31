@@ -64,12 +64,12 @@ final class LoomDownloadedScreensTests: XCTestCase {
         LoomDownloadedScreens.provider = { $0 == id ? downloaded : nil }
         LoomDownloadedScreens.didChange([id])
         XCTAssertEqual(screen.document, try document(Self.downloadedSource))
-        XCTAssertEqual(screen.loomView?.runtime.value(of: "count"), .int(7))
+        XCTAssertEqual(screen.slotValue("count"), .int(7))
 
         LoomDownloadedScreens.provider = nil
         LoomDownloadedScreens.didChange([id])
         XCTAssertEqual(screen.document, try document(Self.bundledSource))
-        XCTAssertEqual(screen.loomView?.runtime.value(of: "count"), .int(7))
+        XCTAssertEqual(screen.slotValue("count"), .int(7))
     }
 
     func testTheCatalogFindsScreensThatShipOnlyTheirBytecode() throws {

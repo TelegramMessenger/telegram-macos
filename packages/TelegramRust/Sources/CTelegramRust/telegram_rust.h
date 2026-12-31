@@ -198,7 +198,6 @@ TELEGRAM_RUST_FILL(telegram_document_text_inline_check);
 TELEGRAM_RUST_ANSWER(telegram_document_text_markdown);
 TELEGRAM_RUST_ANSWER(telegram_document_text_prepare);
 TELEGRAM_RUST_ANSWER(telegram_document_text_html_blocks);
-TELEGRAM_RUST_ANSWER(telegram_document_text_encode_link);
 TELEGRAM_RUST_ANSWER(telegram_voice_transcription_open);
 TELEGRAM_RUST_ANSWER(telegram_voice_transcription_mono);
 TELEGRAM_RUST_ANSWER(telegram_voice_transcription_stereo);
@@ -250,6 +249,12 @@ uint32_t telegram_media_mix_add(uint64_t id, const void *_Nonnull input, size_t 
 uint32_t telegram_media_mix_take(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 TelegramRustAnswer telegram_media_mix_place_open(uint64_t id, const void *_Nonnull input, size_t count);
 uint32_t telegram_media_mix_place_run(uint64_t id, const void *_Nonnull input, size_t count, uint8_t *_Nonnull output, size_t length);
+TELEGRAM_RUST_FILL(telegram_media_mix_pixels);
+TELEGRAM_RUST_FILL(telegram_media_mix_planes);
+TELEGRAM_RUST_FILL(telegram_media_mix_nv12);
+TELEGRAM_RUST_ANSWER(telegram_media_mix_circle_open);
+TELEGRAM_RUST_RAW_FILL(telegram_media_mix_circle_aim);
+TELEGRAM_RUST_FILL(telegram_media_mix_circle_draw);
 
 TELEGRAM_RUST_ANSWER(telegram_pdf_names_tables);
 TELEGRAM_RUST_ANSWER(telegram_pdf_open);

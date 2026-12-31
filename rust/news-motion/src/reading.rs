@@ -88,37 +88,25 @@ impl ReadingMotion {
         Step::Run
     }
 
-    pub fn kept(&self, offset: f64) -> f64 {
-        offset - self.placed.unwrap_or(offset)
-    }
-
-    pub fn list_moved(&mut self, shift: f64, residual: f64, offset: f64) -> Option<f64> {
+    pub fn list_moved(&mut self, offset: f64) {
+        let shift = offset - self.placed.unwrap_or(offset);
         if let Some(Course::Ease { from, to, .. }) = &mut self.course {
             *from += shift;
             *to += shift;
         }
-        if residual.abs() > 0.5 {
-            Some(offset + residual)
-        } else {
-            self.placed = Some(offset);
-            None
-        }
+        self.placed = Some(offset);
     }
 
     pub fn step(
         &mut self,
         time: f64,
         offset: f64,
-        held: bool,
         attached: bool,
         follow: impl FnOnce() -> Option<f64>,
     ) -> (Option<f64>, bool) {
         let Some(course) = &mut self.course else { return (None, false) };
         let elapsed = larger(0.0, time - self.stepped_at).min(0.05);
         self.stepped_at = time;
-        if held {
-            return (None, true);
-        }
         let shifted = self.placed.map_or(0.0, |placed| offset - placed);
         let (next, runs) = match course {
             Course::Ease { from, to, start, duration } => {

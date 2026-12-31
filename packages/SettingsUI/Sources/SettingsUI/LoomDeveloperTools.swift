@@ -1,7 +1,7 @@
 #if !APP_STORE
 import Foundation
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomDeveloperBridge
 import SwiftSignalKit
 import TelegramContext

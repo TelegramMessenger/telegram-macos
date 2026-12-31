@@ -81,18 +81,14 @@ pub fn answer(line: &str) -> String {
             if i % 4 == 1 {
                 out.push(action(m.track(y, x, h, true, t)));
             }
-            out.extend([bits(Some(m.kept(x + shift))), m.is_moved(x + shift).to_string()]);
+            out.push(m.is_moved(x + shift).to_string());
             if i % 5 == 1 {
-                out.push(bits(m.list_moved(shift, y - x, x)));
+                m.list_moved(x + shift);
             }
             for k in 0..3 {
-                let (next, runs) = m.step(
-                    t + f64::from(k) / 60.0,
-                    x + shift,
-                    k == 0 && i.is_multiple_of(4),
-                    !i.is_multiple_of(13),
-                    || i.is_multiple_of(7).then_some(y),
-                );
+                let (next, runs) = m.step(t + f64::from(k) / 60.0, x + shift, !i.is_multiple_of(13), || {
+                    i.is_multiple_of(7).then_some(y)
+                });
                 out.extend([bits(next), runs.to_string()]);
                 if next.is_some() {
                     m.placed = next;

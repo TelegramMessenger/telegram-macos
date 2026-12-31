@@ -156,6 +156,53 @@ fn a_damaged_input_is_refused_and_a_small_buffer_changes_nothing() {
     assert!(numbers(&s).is_empty());
 }
 
+#[test]
+fn a_new_object_does_not_land_on_another_one() {
+    let shape = |id| Command::AddShape {
+        id,
+        kind: 0,
+        size: [250.0, 190.0],
+        line_width: 0.15,
+        tail: [0.0, 0.0],
+        half: 0.0,
+    };
+    let sticker = |id: i64| Command::AddSticker { id, payload: id as u64, image: [512.0, 512.0], point: None };
+    let places = |s: &Session| s.editing.entities.iter().map(|item| item.position).collect::<Vec<_>>();
+    for add in [&shape as &dyn Fn(i64) -> Command, &sticker] {
+        let mut s = open(vec![], vec![]);
+        for id in 1..=7 {
+            s.step(add(id));
+        }
+        assert_eq!(places(&s), [500.0, 600.0, 700.0, 800.0, 900.0, 1000.0, 400.0].map(|side| [side, side]));
+        s.step(Command::Delete { id: 3 });
+        s.step(add(8));
+        assert_eq!(places(&s)[6], [700.0, 700.0]);
+    }
+    let mut s = open(vec![], vec![]);
+    for id in 1..=4 {
+        s.step(Command::AddText { id });
+        s.step(Command::Typed { string: "a".to_owned(), measured: [80.0, 100.0] });
+    }
+    assert_eq!(places(&s), [500.0, 600.0, 700.0, 800.0].map(|height| [500.0, height]));
+    let mut s = open(vec![], vec![]);
+    s.step(Command::Pinch { magnification: 2.0, point: [250.0, 250.0], ended: true });
+    for id in 1..=6 {
+        s.step(sticker(id));
+    }
+    assert_eq!(places(&s)[..3], [500.0, 600.0, 400.0].map(|side| [side, side]));
+    assert!(places(&s).as_flattened().iter().all(|side| (1000.0 / 3.0..=2000.0 / 3.0).contains(side)));
+    let arrow = |id| Command::AddShape { id, kind: 4, size: [0.0, 0.0], line_width: 0.3, tail: [0.0, 0.0], half: 100.0 };
+    let mut s = open(vec![], vec![]);
+    s.step(arrow(1));
+    s.step(Command::Down { point: [225.0, 250.0], clicks: 1, number: 1 });
+    s.step(Command::Drag { point: [225.0, 150.0] });
+    s.step(Command::Up);
+    s.step(Command::Deselect);
+    assert!(matches!(&s.editing.entities[0].content, Content::Vector(arrow) if arrow.start[1] < 400.0));
+    s.step(arrow(2));
+    assert_eq!(places(&s)[1], [500.0, 500.0]);
+}
+
 fn answered(session: &mut Session, code: u64, values: &[f64]) -> (u64, u64) {
     let input: Vec<u8> = [code].into_iter().chain(values.iter().map(|value| value.to_bits())).flat_map(u64::to_ne_bytes).collect();
     let mut output = vec![0; 8 * (wire::STEP_WORDS + 4)];

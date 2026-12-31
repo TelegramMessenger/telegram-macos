@@ -19,25 +19,6 @@ func bits(_ value: CGFloat) -> String { value.isNaN ? "nan" : String(Double(valu
 func answer() -> String {
     var out: [String] = []
     switch word() {
-    case "T":
-        let version = int(), posts = int(), height = float()
-        let runs = (0 ..< int()).map { _ in NewsReadingRuns.Run(first: int(), last: int(), top: CGFloat(float()), key: "") }
-        var numbered: [NewsReadingRuns.Run] = []
-        for (index, run) in runs.enumerated() { numbered.append(.init(first: run.first, last: run.last, top: run.top, key: String(index))) }
-        let identities: [String?] = (0 ..< int()).map { _ in let id = word(); return id == "-" ? nil : id }
-        guard let table = NewsReadingRuns(version: version, runs: numbered, identities: identities, postCount: posts, rowHeight: CGFloat(height)) else { return "nil" }
-        for _ in 0 ..< int() {
-            let identity = word(), fraction = float()
-            out.append(table.run(identity: identity)?.key ?? "-")
-            let placement = table.placement(NewsReading(identity: identity, fraction: fraction, page: nil, jumps: false, snaps: false))
-            out.append(placement.map { "\(bits($0.top)),\($0.ordinal),\(bits($0.follow))" } ?? "-")
-        }
-    case "V":
-        let v = (0 ..< 7).map { _ in CGFloat(float()) }
-        guard let viewport = NewsReadingViewport(offset: v[0], height: v[1], topInset: v[2], bottomInset: v[3], contentHeight: v[4]) else { return "nil" }
-        let placement = NewsReadingRuns.Placement(top: v[5], ordinal: 0, follow: v[6])
-        out.append(bits(viewport.followOffset(placement)))
-        out.append(viewport.edge(placement)?.rawValue ?? "-")
     case "S":
         var tabs = NewsReadingTabs()
         for _ in 0 ..< int() {
@@ -92,19 +73,8 @@ def identity(r):
 
 
 def case(r):
-    kind = r.choice("TTTVSR")
-    if kind == "T":
-        ids = [identity(r) if r.random() < 0.85 else "-" for _ in range(r.randrange(0, 30))]
-        runs, first = [], r.randrange(-2, 3)
-        for _ in range(r.randrange(0, 8)):
-            last = first + r.randrange(-1, 6)
-            runs.append(f"{first} {last} {number(r)}")
-            first = last + r.randrange(0, 4) if r.random() < 0.9 else r.randrange(-3, 30)
-        queries = [f"{identity(r)} {number(r)}" for _ in range(r.randrange(1, 8))]
-        words = ["T", str(r.randrange(100)), str(r.randrange(-1, 40)), number(r), str(len(runs)), *runs, str(len(ids)), *ids, str(len(queries)), *queries]
-    elif kind == "V":
-        words = ["V"] + [number(r) for _ in range(7)]
-    elif kind == "S":
+    kind = r.choice("SR")
+    if kind == "S":
         operations = []
         for _ in range(r.randrange(1, 20)):
             op, tab = r.choice(["expect", "forget", "switch", "switch", "waits", "saved", "placed", "placed"]), str(r.randrange(3))
@@ -128,11 +98,8 @@ def case(r):
 
 
 def swift_program(folder):
-    partition = (NEWS / "NewsFeedDiff.swift").read_text()
-    start = partition.index("package func newsPartitionIndex")
-    partition = partition[start:partition.index("\n}\n", start) + 3]
     source = Path(folder) / "main.swift"
-    source.write_text((NEWS / "NewsReadingRail.swift").read_text() + partition + DRIVER)
+    source.write_text((NEWS / "NewsReadingRail.swift").read_text() + DRIVER)
     program = Path(folder) / "swift-rail"
     subprocess.run(["swiftc", "-O", "-package-name", "p", str(source), "-o", str(program)], check=True)
     return program

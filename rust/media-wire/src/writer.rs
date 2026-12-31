@@ -32,9 +32,13 @@ impl Command<'_> {
         let mut out = Vec::with_capacity(large.saturating_add(64));
         match self {
             Command::WarmUp | Command::Artwork => {}
-            Command::Open { stream, size, audio, hardware, ignore_edit_list } => {
+            Command::Open { stream, size, audio, hardware, ignore_edit_list, edit_pixels } => {
                 longs(&mut out, &[*stream, *size]);
-                out.extend([*audio, *hardware, *ignore_edit_list].map(u8::from));
+                out.extend([*audio, *hardware].map(u8::from));
+                out.push(u8::from(*ignore_edit_list) | (u8::from(*edit_pixels != 0) << 1));
+                if *edit_pixels != 0 {
+                    ints(&mut out, &[*edit_pixels]);
+                }
             }
             Command::Read { stream, released: frames } | Command::Release { stream, frames } => {
                 longs(&mut out, &[*stream]);

@@ -201,14 +201,15 @@ final class PortableMovieWriterTests: XCTestCase {
     }
 
     func testStereoSoundKeepsItsChannelsBitRateAndLength() throws {
-        let format = PlatformMovieFormat(width: 64, height: 48, look: .init(), soundRate: 44_100, audioKilobits: 128, soundChannels: 2, expectedSeconds: 2)
+        let format = PlatformMovieFormat(width: 64, height: 48, look: .init(), soundRate: 44_100, audioKilobits: 128, soundChannels: 2, expectedSeconds: 2, cancellation: PlatformMovieCancellation { false })
         let writer = try XCTUnwrap(self.writer(format))
         for index in 0 ..< 60 {
             XCTAssertEqual(append { writer.append(try! frame(), at: try! time(Int64(index) * 20)) }, .written)
             XCTAssertEqual(append { writer.append(sound: tone(1470, channels: 2)) }, .written)
         }
         XCTAssertTrue(finish(writer, at: try time(1200)))
-        XCTAssertEqual(asked, PlatformAACEncoderConfiguration(outputSampleRate: 44_100, outputChannels: 2, bitRate: 128_000))
+        XCTAssertEqual(asked, PlatformAACEncoderConfiguration(outputSampleRate: 44_100, outputChannels: 2, bitRate: 128_000, cancellation: format.cancellation))
+        XCTAssertEqual(encoder?.configuration.cancellation, format.cancellation)
         let file = try movie()
         XCTAssertEqual(file.tracks.count, 2)
         XCTAssertEqual(file.names, ["ftyp", "moov", "free", "free", "mdat"])
