@@ -2,7 +2,7 @@ import Foundation
 import ChatModeTypes
 import InputDataUI
 import LocalAgent
-import LoomCore
+import LoomApp
 import LoomUI
 import TelegramContext
 

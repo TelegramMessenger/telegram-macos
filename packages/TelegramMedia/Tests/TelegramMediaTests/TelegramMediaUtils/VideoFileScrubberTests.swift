@@ -32,12 +32,7 @@ final class VideoFileScrubberTests: XCTestCase {
             }
             answer(.message(MediaDecodeFrames.message(reply, picture)))
         }
-        let done = expectation(description: "strip")
-        var strips: [[Int]] = []
-        let disposable = videoFileScrubberThumbs(path: film.path, size: CGSize(width: 16, height: 8), count: 5).start(next: { images, _ in strips.append(images.map { Int($0.pixels[0]) }) }, completed: { done.fulfill() })
-        defer { disposable.dispose() }
-        wait(for: [done], timeout: 20)
-        return strips
+        return values(videoFileScrubberThumbs(path: film.path, size: CGSize(width: 16, height: 8), count: 5)).map { images, _ in images.map { Int($0.pixels[0]) } }
     }
 
     func testEveryPlaceOfTheStripHasItsOwnPictureAndAFilmThatEndsEarlyKeepsItsPictures() throws {

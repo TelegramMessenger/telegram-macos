@@ -4,11 +4,13 @@ public struct PlatformAACEncoderConfiguration: Equatable {
     public let outputSampleRate: Int
     public let outputChannels: Int
     public let bitRate: Int
+    public let cancellation: PlatformMovieCancellation?
 
-    public init(outputSampleRate: Int, outputChannels: Int, bitRate: Int) {
+    public init(outputSampleRate: Int, outputChannels: Int, bitRate: Int, cancellation: PlatformMovieCancellation? = nil) {
         self.outputSampleRate = outputSampleRate
         self.outputChannels = outputChannels
         self.bitRate = bitRate
+        self.cancellation = cancellation
     }
 }
 

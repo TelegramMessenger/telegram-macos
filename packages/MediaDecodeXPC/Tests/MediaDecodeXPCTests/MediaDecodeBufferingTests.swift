@@ -1,3 +1,4 @@
+import PlatformServices
 import XCTest
 @testable import MediaDecodeXPC
 
@@ -55,6 +56,23 @@ final class MediaDecodeBufferingTests: XCTestCase {
         closing.start(); closing.close()
         Thread.sleep(forTimeInterval: 0.03)
         XCTAssertEqual(cancelled, 1)
+    }
+
+    func testBusyBufferedReadHonorsTheExportDeadlineAndCancellation() {
+        for end in [PlatformClock.now, PlatformClock.now + 5] {
+            let value: Int? = MediaDecodeWait.wait(until: end, unless: { end > PlatformClock.now }) { answer in
+                XCTFail("a cancelled or expired read was submitted")
+                answer(1)
+            }
+            XCTAssertNil(value)
+        }
+        for cancel in [false, true] {
+            let input = reader(1) { $0(.failure(.busy)) }, start = PlatformClock.now, end = start + (cancel ? 5 : 0.1)
+            XCTAssertThrowsError(try MediaDecodeWait.result(until: end, unless: { cancel }, input.read).get())
+            if !cancel { XCTAssertGreaterThanOrEqual(PlatformClock.now, end) }
+            XCTAssertLessThan(PlatformClock.now, start + 2)
+            input.fail(.closed)
+        }
     }
 
     func testPrefetchCapacityWaitingAndEOFOrdering() {

@@ -5,6 +5,7 @@ import text
 import previews from "telegram:preview"
 import counts from "telegram:counts"
 import casing from "telegram:casing"
+import peerStatus from "telegram:peerStatus"
 import "./secretkey.identicon.loom"
 
 let communityStackScale = 120 / 79
@@ -68,8 +69,8 @@ func channelMeasured(r, data) {
     let date = r.timestamp == nil ? nil : profileField(r.timestamp, 12, data.label, colored ? width / 2 : width, "regular", 1)
     let loading = personalChannelLoading([...r, "date": date])
     let dateInset = date != nil ? date.width + 5 : loading ? (r.loading.dateWidth ?? 50) + 5 : 0
-    let badge = r.status == nil ? 0 : r.status.width + 2
-    let title = profileField(r.name, 13, colored ? "white" : "text", max(1, width - reserve - dateInset - badge), "medium", 1)
+    let badge = personalChannelBadge(r, true, nil)
+    let title = profileField(r.name, 13, colored ? "white" : "text", max(1, width - reserve - dateInset - (badge.width > 0 ? badge.width + 2 : 0)), "medium", 1)
     let preview = r.message == nil ? nil : ["model": r.message, "plain": colored, "width": max(1, width - reserve), "tint": data.label]
     return ["cardY": 29, ...r, "header": header, "subscribers": subscribers, "title": title, "date": date, "preview": preview]
 }
@@ -284,7 +285,12 @@ func personalChannelBackground(r, data) = r.background ?? (data.icon == "" ? dat
 func personalChannelPressColor(r, data) = r.pressColor ?? (data.icon == "" ? "highlight" : "#ffffff1a")
 func personalChannelPreview(p) = p.plain ? previews.plain(p.model) : previews.spans(p.model, false)
 func personalChannelLoading(r) = r.loading != nil ? r.loading != false : (r.isLoading == true && r.date == nil)
-func personalChannelStatus(status) = status.peerId != nil && status.peerId != "" ? "peerStatus:" + status.peerId + ":big:tint=accent" : status.image
+func personalChannelBadge(row, reduced, defaultStatus) = peerStatus.tintedBadge(peerStatus.nameBadge(row.nameMarks, false, true, false, false, reduced || row.liteEmoji == true), defaultStatus)
+
+func personalChannelStatusFile(rows) {
+    let peer = first(rows, row => row.kind == "personalChannel").nameMarks
+    return peer.isScam || peer.isFake ? "" : peer.emojiStatusId ?? ""
+}
 func rowCornerRadius(explicit, rounded) = explicit ?? (rounded == true ? 26 : 0)
 func actionPressColor(r, data) = r.pressColor ?? (r.enabled == false ? "" : data.icon != "" && r.isActionRow == true ? "#ffffff1a" : "highlight")
 
@@ -325,6 +331,7 @@ component PersonalChannel(r, data) {
     let avatarH = r.avatar.height ?? 50
     let titleX = r.title.x ?? (avatarX + avatarW + 10)
     let titleY = r.title.y ?? avatarY
+    let badge = personalChannelBadge(r, data.reduceStatusMotion == true, data.defaultChannelStatus)
     let width = r.layoutWidth ?? data.width
     let rightEdge = width - max(r.rightInset ?? 14, trail)
     let cardHeight = personalChannelCardHeight(r)
@@ -345,9 +352,9 @@ component PersonalChannel(r, data) {
                 .margin(leading: avatarX, top: avatarY).id("avatar:" + r.id)
             RichLabel(spans: r.title.spans).lineLimit(1).frame(width: r.title.width, height: r.title.height)
                 .margin(leading: titleX, top: titleY).accessibility(role: "none").id("title:" + r.id)
-            if r.status != null {
-                Media(personalChannelStatus(r.status)).frame(width: r.status.width, height: r.status.height)
-                    .margin(leading: r.status.x ?? (titleX + r.title.width + 2), top: r.status.y ?? (titleY - 1)).id("status:" + r.id).accessibility(role: "none")
+            if badge.width > 0 {
+                PeerNameBadge(badge: badge, id: "status:" + r.id + ":" + r.avatar.image)
+                    .margin(leading: titleX + r.title.width + 2, top: titleY - 1).id("status:" + r.id)
             }
             if r.preview != null {
                 TintedRichLabel(spans: personalChannelPreview(r.preview), font: 13, ink: r.preview.tint ?? "text").lineLimit(2)

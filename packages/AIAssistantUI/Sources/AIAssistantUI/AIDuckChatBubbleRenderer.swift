@@ -1,6 +1,5 @@
 import Foundation
-import LoomCore
-import TelegramTheme; import Colors
+import LoomApp
 
 struct AIDuckFlightState {
     private(set) var counter = 0

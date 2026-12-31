@@ -18,13 +18,8 @@ final class FetchCachedRepresentationsTests: XCTestCase {
                 send(answers[min(answers.count, calls.modify { $0 + 1 }) - 1])
             }
             let service = IsolatedTransport(helper: .imageDecode, backend: helpers)
-            let done = expectation(description: "Sticker decoded or rejected")
-            var widths: [Int] = []
-            let result = staticStickerImage(Data([1]), client: ImageDecodeClient { service }) |> deliverOnMainQueue
-            let request = result.start(next: { widths.append($0.width) }, completed: { done.fulfill() })
-            wait(for: [done], timeout: 5)
-            request.dispose()
-            XCTAssertEqual(widths, expected)
+            let images = values(staticStickerImage(Data([1]), client: ImageDecodeClient { service }) |> deliverOnMainQueue, timeout: 5)
+            XCTAssertEqual(images.map(\.width), expected)
             XCTAssertEqual(calls.with { $0 }, answers.count)
         }
     }

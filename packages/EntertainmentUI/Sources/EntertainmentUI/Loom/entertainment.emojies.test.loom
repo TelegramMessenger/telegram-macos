@@ -891,6 +891,18 @@ test "custom emoji status writes the chosen item and reports the result" {
     expectCall("ui.toast", args: ["An error occurred, please try again later."])
 }
 
+test "collectible stars use the sticker width without decorating ordinary emoji" {
+    set(width: 350, data: ["ready": true, "mode": "status", "statusDefaults": [["id": "1_1"]],
+        "gifts": [["id": "1_9", "giftColors": ["#ff0000ff"]], ["id": "1_10"]], "packs": []])
+    expect(element("a.collectibles.1_9.stars").exists)
+    expect(element("a.collectibles.1_9.stars").frame.width == floor(min(36, animatedCellWidth(false) - 4) * 1.25))
+    expect(element("a.collectibles.1_9.stars").frame.height == element("a.collectibles.1_9.stars").frame.width)
+    expect(element("a.collectibles.1_10").exists)
+    expect(!element("a.collectibles.1_10.stars").exists)
+    tap("a.collectibles.1_9")
+    expectCall("emojiPanel.insertCustomEmoji", args: ["1_9", "", nil, "a.collectibles.1_9"])
+}
+
 test "planned section edges match the laid out rows in both header styles and in the popup" {
     set(width: 350, data: ["ready": true, "mode": "status", "statusDefaults": [["id": "1_1"]], "gifts": [["id": "1_9", "giftColors": ["#ff0000ff"]]], "packs": [
         ["id": "42", "kind": "installed", "title": "A", "items": [["id": "1_12"]]],

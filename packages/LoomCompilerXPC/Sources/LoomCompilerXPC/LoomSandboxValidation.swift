@@ -9,10 +9,7 @@ extension LoomSandboxViews {
     }
 
     public static func refusal(_ document: Document, profile: Profile) -> (reason: String, overBudget: Bool)? {
-        guard profile == .plugin || profile == .pluginBackground else {
-            return (viewViolation(document, profile: profile) ?? surfaceViolation(document, profile: profile)).map { ($0, false) }
-        }
-        return LoomPageRules.violation(document.encoded(), set: profile == .plugin ? "plugin" : "pluginBackground")
+        LoomPageRules.violation(document.encoded(), set: profile.rawValue)
     }
 }
 

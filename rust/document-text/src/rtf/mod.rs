@@ -83,6 +83,7 @@ struct Font {
     name: Option<usize>,
     page: Option<CodePage>,
     fixed: bool,
+    variable: bool,
     bold: bool,
     italic: bool,
 }
@@ -249,14 +250,14 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
         let mut words = self.instruction.as_slice();
         let (kind, _) = field_part(&mut words)?;
         let (address, switch) = field_part(&mut words)?;
-        if switch
-            || address.is_empty()
-            || kind.to_uppercase() != "HYPERLINK"
-            || address.len() > 8192
-            || self.sanitized && !is_safe(address.as_bytes(), &mut self.ask)
-        {
+        if switch || address.is_empty() || kind.to_uppercase() != "HYPERLINK" {
             return None;
         }
+        let place = place_in_page(words).filter(|_| !address.contains('#'));
+        let whole = place.map(|place| format!("{address}#{place}"));
+        let address = whole.into_iter().chain([address]).find(|address| {
+            address.len() <= 8192 && (!self.sanitized || is_safe(address.as_bytes(), &mut self.ask))
+        })?;
         self.extra_work += address.len();
         if self.links.last().is_none_or(|last| !is_same(last, &address)) {
             self.links.push(address)
@@ -601,7 +602,8 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
             b"f" => self.state.style.font = v,
             b"fmodern" | b"fprq" => {
                 if let Some((_, f)) = &mut self.font {
-                    f.fixed |= word == b"fmodern" || value == Some(1)
+                    f.fixed |= word == b"fmodern" || value == Some(1);
+                    f.variable |= word == b"fprq" && value == Some(2)
                 }
             }
             b"fcharset" | b"cpg" => {
@@ -677,6 +679,7 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
         }
         let name = raw.trim_matches(|c: char| c.is_whitespace() || c == '\u{200b}');
         let family = name.to_lowercase();
+        font.fixed &= !font.variable && !font.page.is_some_and(CodePage::is_wide);
         font.fixed |= [
             "andale mono",
             "cascadia",
@@ -753,6 +756,16 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
 fn hex_byte(a: u8, b: u8) -> Option<u8> {
     let digit = |b: u8| char::from(b).to_digit(16);
     Some((digit(a)? * 16 + digit(b)?) as u8)
+}
+
+fn place_in_page(mut rest: &[u16]) -> Option<String> {
+    loop {
+        let (word, switch) = field_part(&mut rest)?;
+        if switch && word.eq_ignore_ascii_case("\\l") {
+            let (place, switch) = field_part(&mut rest)?;
+            return (!switch && !place.is_empty()).then_some(place);
+        }
+    }
 }
 
 fn field_part(rest: &mut &[u16]) -> Option<(String, bool)> {

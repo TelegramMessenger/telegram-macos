@@ -10,7 +10,7 @@ import Foundation
 import InputDataUI
 import Localization
 import LoomCompilerXPC
-import LoomCore
+import LoomApp
 import LoomUI
 import LottiePlayer
 import MediaRecorder

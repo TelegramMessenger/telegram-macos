@@ -30,7 +30,7 @@ public final class RichTextEditorView {
 
     public init(frame: NSRect = .zero) {
         page = LoomApplicationPage(id: nil, document: Self.viewportDocument, context: .init(theme: .light, localize: { $0 }),
-                                   initialState: [:], frame: frame, trust: .app)
+                                   initialState: [:], frame: frame, trust: .app, mountsPlatformView: false)
         view = page.view
         page.startSources()
         view.backgroundToken = Self.viewportDocument.meta["background"]?.asString ?? "clear"

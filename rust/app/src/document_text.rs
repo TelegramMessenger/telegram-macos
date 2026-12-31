@@ -1,6 +1,6 @@
 use loom_bridge::{LoomBridgeAnswer, bytes};
 use std::collections::{HashMap, HashSet};
-use telegram_document_text::{Address, Span, encoded, html, inline, markdown};
+use telegram_document_text::{Address, Span, html, inline, markdown};
 
 fn put_u32(out: &mut Vec<u8>, value: usize) -> Option<()> {
     out.extend_from_slice(&u32::try_from(value).ok()?.to_le_bytes());
@@ -351,10 +351,6 @@ pub fn html_blocks(_: u64, input: &[u8]) -> LoomBridgeAnswer {
     })
 }
 
-pub fn encode_link(_: u64, input: &[u8]) -> LoomBridgeAnswer {
-    bytes(|| Some(encoded(input)))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -447,6 +443,5 @@ mod tests {
         assert!(!p.is_empty());
         let b = answer_bytes(html_blocks(0, b"<p>One</p><pre>Two</pre>")).unwrap();
         assert_eq!(&b[..4], &2u32.to_le_bytes());
-        assert_eq!(answer_bytes(encode_link(0, b"https://example.org/a b")).unwrap(), b"https://example.org/a%20b");
     }
 }

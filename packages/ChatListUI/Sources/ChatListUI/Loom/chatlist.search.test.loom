@@ -988,3 +988,13 @@ test "messages of a source stay on screen while the next search loads" {
     handle("evalRaw", args: [["mode": "active", "target": "common", "query": "ships", "accountPeerId": "1", "messagesSource": "channels", "messages": [], "loading": true], true])
     expectEvent("evalResult", args: [true, []])
 }
+
+test "search preserves the same status frame key in the selected peer row" {
+    handle("setResults", args: [[["id": "local.5", "kind": "peer", "height": 50, "title": "Ada", "nameMarks": ["emojiStatusId": "40", "emojiStatusGiftColor": 1122867]]], true])
+    expect(liteEmoji && hasPeerMark(results[0]))
+    expect(element("search-status-local.5.frames").exists)
+    set(selected: "local.5")
+    expect(element("search-status-local.5.frames").exists)
+    handle("setResults", args: [[["id": "local.5", "kind": "peer", "height": 50, "title": "Ada"]], false])
+    expect(!liteEmoji && !hasPeerMark(results[0]) && !element("search-status-local.5.frames").exists)
+}

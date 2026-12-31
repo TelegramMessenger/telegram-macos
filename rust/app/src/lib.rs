@@ -194,7 +194,6 @@ loom_bridge::border! {
     answer telegram_document_text_markdown = document_text::markdown;
     answer telegram_document_text_prepare = document_text::prepare;
     answer telegram_document_text_html_blocks = document_text::html_blocks;
-    answer telegram_document_text_encode_link = document_text::encode_link;
     answer telegram_jpeg_encode = jpeg_writer::encode;
     answer telegram_jpeg_photo_start = jpeg_writer::photo_start;
     answer telegram_jpeg_photo_finish = jpeg_writer::photo_finish;

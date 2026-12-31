@@ -169,44 +169,6 @@ test "builtin animated custom and stars share the hosted-art layout and selectio
     expectEvent("stars", args: [2])
 }
 
-test "animation policy keeps the first frame and chooses hover playback from player state" {
-    set(items: [["alt": "A"], ["custom": true]])
-    handle("selectReady", args: [0])
-    expectEvent("preloadSelection", args: [0])
-    set(liteEmoji: true)
-    handle("selectReady", args: [0])
-    expectEvent("preloadSelection", count: 1)
-    handle("hoverPlayback", args: [0, ["playing": true, "single": true], false])
-    handle("hoverPlayback", args: [0, ["playing": false, "single": true], true])
-    handle("hoverPlayback", args: [1, ["playing": false, "single": true], false])
-    expectEvent("continueSelection", count: 0)
-    handle("hoverPlayback", args: [0, ["playing": false, "single": true], false])
-    expectEvent("continueSelection", args: [0])
-    handle("hoverPlayback", args: [0, ["loaded": true, "key": "appear"], false])
-    expectEvent("preloadSelection", count: 2)
-    handle("hoverPlayback", args: [0, ["loaded": true, "key": "select"], false])
-    expectEvent("replaySelection", args: [0])
-}
-
-test "visible cells request timely appearances and carry everything except stars" {
-    set(items: [["alt": "A", "appearance": true], ["custom": true], ["stars": true, "appearance": true], ["custom": true, "animated": true]])
-    handle("visibleAppearance", args: [0, true])
-    expectEvent("requestAppearance", count: 0)
-    handle("visibleAppearance", args: [0, false])
-    expectEvent("requestAppearance", args: [0])
-    handle("visibleAppearance", args: [1, false])
-    expectEvent("previewSpring", args: [1])
-    handle("appearReady", args: [0, 0.101])
-    expectEvent("startAppearance", count: 0)
-    handle("appearReady", args: [0, 0.1])
-    expectEvent("startAppearance", args: [0])
-    handle("collectFrames", args: [[["index": 0, "lottie": true, "preview": true], ["index": 1, "preview": true],
-                                     ["index": 2, "lottie": true], ["index": 3]]])
-    expect(carryChoices == ["lottie", "preview", nil, nil])
-    handle("collectFrames", args: [[]])
-    expect(carryChoices == [])
-}
-
 test "the Stars glow paints only behind an unselected Stars cell" {
     set(items: [["stars": true], ["stars": true, "selected": true], ["alt": "A"]])
     set(availableWidth: 121)

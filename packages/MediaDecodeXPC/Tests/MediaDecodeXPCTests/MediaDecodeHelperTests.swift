@@ -161,7 +161,7 @@ final class MediaDecodeHelperTests: XCTestCase {
         let core = MediaDecodeHelperCore(), data = try fixture("h264")
         var answers = [drive(core, 1, data, open(1, size: data.count))]
         while answers.last?.surface != nil { answers.append(drive(core, 1, data, .read(stream: 1, released: []))) }
-        XCTAssertEqual(answers.last?.reply.status, .busy); XCTAssertEqual(answers.count, 17)
+        XCTAssertEqual(answers.last?.reply.status, .busy); XCTAssertEqual(answers.last?.reply.needsRoom, false); XCTAssertEqual(answers.count, 17)
         let next = drive(core, 1, data, .read(stream: 1, released: [answers[0].reply.values[3]]))
         XCTAssertEqual(next.reply.status, .frame); XCTAssertEqual(next.reply.values[3], 17)
         XCTAssertEqual(core.perform(.close(stream: 1), file: nil).reply.status, .done)

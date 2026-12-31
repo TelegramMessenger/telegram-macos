@@ -18,7 +18,7 @@ func dedupPeers(peers) {
 }
 
 func peerVerification(p) {
-    let badge = nameMark.badge(p)
+    let badge = nameMark.badge(p.nameMarks ?? p)
     return badge == "" ? nil : badge
 }
 
@@ -56,11 +56,6 @@ func peerUnreadFields(p, unread) = [
     "muted": unread > 0 && (p.muted ?? false) ? true : nil
 ]
 
-func peerMarkFields(p, id) {
-    let hasEmoji = p.hasEmojiStatus ?? false
-    return ["mark": hasEmoji ? p.statusFile : nil, "markWidth": hasEmoji ? (p.markWidth ?? 16) : nil]
-}
-
 func makeLocalPeerRow(p, accountPeerId, divider, canAdd, addLabel, miniAppLabel) {
     let id = p.id
     let isSaved = id == accountPeerId
@@ -73,7 +68,7 @@ func makeLocalPeerRow(p, accountPeerId, divider, canAdd, addLabel, miniAppLabel)
         ? [...peerBaseRow(id, "local." + id, "local", isSaved, name, "", label, "text", divider, (p.isVerified ?? false) ? "icon.peerVerified" : nil),
             ...peerUnreadFields(p, unread), ...controls]
         : [...peerBaseRow(id, isSecret ? "secret." + id : "local." + id, "local", isSaved, name, "", label, isSecret ? "accent" : "text", p.divider ?? divider, peerVerification(p)),
-            ...peerUnreadFields(p, unread), ...peerMarkFields(p, id), ...controls,
+            ...peerUnreadFields(p, unread), ...controls, "nameMarks": p.nameMarks,
             "miniApp": unread == 0 && (p.hasWebApp ?? false) ? miniAppLabel : nil,
             "ring": (p.storyTotal ?? 0) > 0 ? peerRing(p) : nil, "username": p.username]
 }
@@ -81,7 +76,7 @@ func makeLocalPeerRow(p, accountPeerId, divider, canAdd, addLabel, miniAppLabel)
 func makeSavedMessagesRow(accountPeer, accountPeerId) {
     let name = l10n("Peer.SavedMessages")
     return [...peerBaseRow(accountPeer.id, "saved", "saved", true, name, "", name, "text", true, peerVerification(accountPeer)),
-        ...peerMarkFields(accountPeer, accountPeer.id)]
+        "nameMarks": accountPeer.nameMarks]
 }
 
 func makeRecentPeerRow(p, accountPeerId, status, statusColor, canRemove, grossing, includeRing, isRecentApp) {
@@ -90,7 +85,7 @@ func makeRecentPeerRow(p, accountPeerId, status, statusColor, canRemove, grossin
     let unread = p.unread ?? 0
     let isSecret = p.isSecret ?? false
     return [...peerBaseRow(p.id, isSecret ? "secret." + p.id : "recent." + p.id, "recent", isSaved, name, status, voiceOverLabel(name, status, unread), isSecret ? "accent" : "text", true, peerVerification(p)),
-        ...peerUnreadFields(p, unread), ...peerMarkFields(p, p.id),
+        ...peerUnreadFields(p, unread), "nameMarks": p.nameMarks,
         "statusColor": (statusColor ?? "") != "" ? statusColor : nil,
         "ring": includeRing ? peerRing(p) : nil,
         "miniApp": unread == 0 && (p.hasWebApp ?? false) ? l10n("ChatList.OpenMiniApp") : nil,
@@ -104,7 +99,7 @@ func makeGlobalPeerRow(p, accountPeerId, isAd) {
     let status = isAd ? ((p.username ?? "") != "" ? "@" + p.username : "") : globalPeerStatus(p)
     let unread = isAd ? 0 : (p.unread ?? 0)
     return [...peerBaseRow(p.id, "global." + p.id, "global", isSaved, name, status, voiceOverLabel(name, status, unread), "text", true, peerVerification(p)),
-        ...peerUnreadFields(p, unread), ...peerMarkFields(p, p.id),
+        ...peerUnreadFields(p, unread), "nameMarks": p.nameMarks,
         "titleSize": 14, "ad": isAd ? l10n("Search.Ad") : nil, "adId": isAd ? (p.adId ?? "") : nil, "username": p.username]
 }
 
@@ -265,7 +260,7 @@ func moveHiddenPeers(rawLocalRows, rawRemoteLocalRows, baseGlobalRows, hiddenIds
     let hiddenLocalCandidates = count(uq) >= 4
         ? filter(concatLists(rawLocalRows, rawRemoteLocalRows), r => r.rowSource == "local" && contains(hiddenIds, r.peerId) && (r.username ?? "") != "" && startsWith(lower(r.username), uq) && !contains(existingGlobalIds, r.peerId))
         : []
-    let movedGlobalRows = count(hiddenLocalCandidates) == 0 ? [] : map(dedupPeers(map(hiddenLocalCandidates, r => ["id": r.peerId, "title": r.title, "username": r.username, "isVerified": r.verification == "icon.peerVerified", "isScam": r.verification == "icon.peerScam", "isFake": r.verification == "icon.peerFake", "isPremium": r.verification == "icon.peerPremium", "hasEmojiStatus": r.mark != nil, "statusFile": r.mark, "markWidth": r.markWidth])), p => makeGlobalPeerRow(p, accountPeerId, false))
+    let movedGlobalRows = count(hiddenLocalCandidates) == 0 ? [] : map(dedupPeers(map(hiddenLocalCandidates, r => ["id": r.peerId, "title": r.title, "username": r.username, "isVerified": r.verification == "icon.peerVerified", "isScam": r.verification == "icon.peerScam", "isFake": r.verification == "icon.peerFake", "isPremium": r.verification == "icon.peerPremium", "nameMarks": r.nameMarks])), p => makeGlobalPeerRow(p, accountPeerId, false))
     return [
         "local": filter(rawLocalRows, r => r.rowSource != "local" || !contains(hiddenIds, r.peerId)),
         "remoteLocal": filter(rawRemoteLocalRows, r => r.rowSource != "local" || !contains(hiddenIds, r.peerId)),

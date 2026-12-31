@@ -1,7 +1,6 @@
 import Foundation
 import InputDataUI
 import LoomApp
-import LoomUI
 
 final class AgentIconDelivery: LoomBoundLibrary {
     weak var screen: LoomScreenController?

@@ -5,9 +5,8 @@ import AppWiring
 import FeatureScreensUI
 import Foundation
 import ImageDecodeXPC
-import LoomCore
+import LoomApp
 import LoomSignalBridge
-import LoomUI
 import PlatformServices
 import TelegramContext
 import TelegramCore

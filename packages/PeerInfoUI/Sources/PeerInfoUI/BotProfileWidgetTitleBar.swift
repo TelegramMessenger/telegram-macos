@@ -3,7 +3,6 @@ import TelegramCore
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
-import InlineStickerLayer
 import InputDataUI
 import LoomCore
 import LoomUI
@@ -32,9 +31,8 @@ final class BotProfileWidgetTitleBar {
     func update(peerView: EngineRawPeerView, addressStatus: String?, context: any AccountContextProtocol) {
         guard let peer = peerViewMainPeer(peerView) else { return }
         avatars.update([peer])
-        let badge = PremiumStatusControl.controlSize(peer, false, left: false)
         let result = stringStatus(for: peerView, context: context)
         screen.handle("widget", [.string(String(peer.id.toInt64())), .string(result.title), .string(result.status),
-            addressStatus.map(Value.string) ?? .null, badge.map { .list([.double($0.width), .double($0.height)]) } ?? .null])
+            addressStatus.map(Value.string) ?? .null, .record(LoomPeerRecord.marks(peer)), .bool(context.isLite(.emoji))])
     }
 }

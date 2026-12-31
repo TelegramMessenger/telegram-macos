@@ -227,6 +227,33 @@ fn default_font_zero_and_ansi_fallback() {
 }
 
 #[test]
+fn a_link_keeps_the_place_in_its_page() {
+    let page = "https://example.org/a";
+    let longest = "b".repeat(8192 - page.len() - 1);
+    for (field, link) in [
+        (r#"HYPERLINK "https://example.org/a" \\l "b""#, Some("#b")),
+        (r#" hyperlink  https://example.org/a  \\n \\o "a \\l b" \\L "!/b/c" {\*\datafield 00}"#, Some("#!/b/c")),
+        (&format!(r#"HYPERLINK "https://example.org/a" \\l "{longest}""#), Some(&format!("#{longest}"))),
+        (&format!(r#"HYPERLINK "https://example.org/a" \\l "{longest}b""#), Some("")),
+        (r#"HYPERLINK "https://example.org/a#b" \\l "c""#, Some("#b")),
+        (r#"HYPERLINK "https://example.org/a" \\l """#, Some("")),
+        (r#"HYPERLINK "https://example.org/a" \\l \\o "b""#, Some("")),
+        (r#"HYPERLINK "https://example.org/a" \\o "b""#, Some("")),
+        (r#"HYPERLINK \\l "b""#, None),
+    ] {
+        let data = document(&format!(r"{{\field{{\*\fldinst {field}}}{{\fldrslt text}}}}"));
+        for sanitized in [false, true] {
+            let text = rtf::read(&data, sanitized, |_| panic!("unexpected address")).unwrap();
+            assert_eq!(text.text, "text");
+            assert_eq!(text.links, Vec::from_iter(link.map(|place| format!("{page}{place}"))), "{field}");
+            assert_eq!(text.runs[0].link, link.map(|_| 0));
+        }
+    }
+    let data = document(r#"{\field{\*\fldinst HYPERLINK "https://example.org/a" \\l "b c"}{\fldrslt text}}"#);
+    assert_eq!(rtf::read(&data, true, |_| false).unwrap().links, [page]);
+}
+
+#[test]
 fn single_byte_text_tracks_fonts_fallbacks_and_groups() {
     let mut data = br"{\rtf1\ansicpg1251{\fonttbl{\f0\fcharset204 \'c0;}{\f1\fcharset161 B;}}\f0 \'c0 ".to_vec();
     data.push(0xe1);
@@ -237,6 +264,29 @@ fn single_byte_text_tracks_fonts_fallbacks_and_groups() {
         assert_eq!(text.font_names, ["А", "B"]);
         let runs: Vec<_> = text.runs.iter().map(|r| (r.location, r.length, r.font, r.bold)).collect();
         assert_eq!(runs, [(0, 3, Some(0), false), (3, 2, Some(1), true), (5, 5, Some(0), false)]);
+    }
+}
+
+#[test]
+fn only_a_narrow_font_of_one_width_makes_code() {
+    for (font, is_code) in [
+        (r"\fbidi \fmodern\fcharset128\fprq1{\*\panose 02020609040205080304}MS Mincho{\*\falt \'82\'6c}", false),
+        (r"\fbidi \fmodern\fcharset134\fprq1{\*\panose 02010600030101010101}DengXian", false),
+        (r"\fbidi \fmodern\fcharset129\fprq2{\*\panose 020b0600000101010101}\'b1\'bc\'b8\'b2", false),
+        (r"\fmodern\fcharset136\fprq1 MingLiU", false),
+        (r"\froman\fcharset128\fprq1 MS Mincho", false),
+        (r"\fprq1\fmodern\fcharset129 BatangChe", false),
+        (r"\fmodern\fcharset0\fprq2 Gulim Western", false),
+        (r"\fmodern\fcharset0\fprq1 Letter Gothic", true),
+        (r"\fnil\fcharset204\fprq1 PT Mono", true),
+        (r"\fmodern Any", true),
+        (r"\fmodern\fcharset128\fprq1 Consolas", true),
+        (r"\fnil\fcharset0\fprq2 Courier New", true),
+    ] {
+        let data = document(&format!(r"{{\fonttbl{{\f0\fswiss Arial;}}{{\f1{font};}}}}\f1 text"));
+        for sanitized in [false, true] {
+            assert_eq!(rtf::read(&data, sanitized, |_| false).unwrap().runs[0].monospaced, is_code, "{font}");
+        }
     }
 }
 

@@ -453,15 +453,27 @@ impl Session {
 
     fn new_position(&self, vertical_only: bool) -> Point {
         let width = self.viewport.image[0];
-        let mut position = self.visible_center();
-        let taken = |item: &Item| (item.position[0] - position[0]).hypot(item.position[1] - position[1]) < width * 0.05;
-        if self.editing.entities.iter().any(taken) {
-            position[1] += width * 0.1;
-            if !vertical_only {
-                position[0] += width * 0.1;
-            }
-        }
-        position
+        let center = self.visible_center();
+        let shift = [if vertical_only { 0.0 } else { width * 0.1 }, width * 0.1];
+        let place = |step: f64| [center[0] + shift[0] * step, center[1] + shift[1] * step];
+        let Frame { origin, size } = self.viewport.frame();
+        let free = |place: &Point| {
+            let shown = |axis: usize| {
+                let (low, high) = (larger(0.0, origin[axis]), smaller(self.viewport.size[axis], origin[axis] + size[axis]));
+                (low - 1.0..=high + 1.0).contains(&self.viewport.canvas(*place)[axis])
+            };
+            let near = |item: &Item| {
+                let at = match &item.content {
+                    Content::Vector(vector) => [0, 1].map(|axis| (vector.start[axis] + vector.end[axis]) / 2.0),
+                    _ => item.position,
+                };
+                (at[0] - place[0]).hypot(at[1] - place[1]) < width * 0.05
+            };
+            shown(0) && shown(1) && !self.editing.entities.iter().any(near)
+        };
+        let count = self.editing.entities.len();
+        let steps = (0..=count).map(|step| step as f64).chain((1..=count).map(|step| -(step as f64)));
+        steps.map(place).find(free).unwrap_or(place(1.0))
     }
 
     fn item(&self, id: i64, position: Point, scale: f64, content: Content) -> Item {

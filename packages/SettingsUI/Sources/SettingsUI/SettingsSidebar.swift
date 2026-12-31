@@ -156,7 +156,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
     func attach(_ screen: LoomScreenController) {
         screen.images = images.source
         screen.layers = { [weak self] element in
-            self?.videoLayer(element) ?? self?.statusLayer(element)
+            self?.videoLayer(element)
         }
         self.screen = screen
         updateBackingScale()
@@ -315,6 +315,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
             "hasPassport": .bool(source.hasPassport),
             "premiumBlocked": .bool(picker.premiumBlocked),
             "starsBlocked": .bool(source.starsBlocked),
+            "liteEmoji": .bool(context.isLite(.emoji)),
             "liteEmojiEffects": .bool(context.isLite(.emoji_effects)),
         ]
         record["monochrome"] = .bool(theme.colors.parent.isMonochrome)
@@ -397,21 +398,11 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         }
     }
 
-    private func peerFields(_ peer: EnginePeer, account: Account) -> [String: Value] {
-        let id = account.id.int64
+    private func peerFields(_ peer: EnginePeer, account: Account) -> LoomRecord {
         images.avatars(for: account).update([peer._asPeer()])
-        let status = peer.emojiStatus
-        var fields: [String: Value] = [
-            "avatar": .string(SettingsRootImages.avatarName(account: id, peerId: peer.id)),
-            "premium": .bool(peer.isPremium), "verified": .bool(peer.isVerified), "scam": .bool(peer.isScam), "fake": .bool(peer.isFake),
-            "emojiStatusId": status.map { .string(String($0.fileId)) } ?? .null,
-            "emojiStatusExpiry": status?.expirationDate.map { .int(Int($0)) } ?? .null,
-            "statusKey": .string("\(id):\(peer.id.toInt64())"),
-        ]
-        if case let .starGift(giftId, _, _, _, _, innerColor, _, _, _)? = status?.content {
-            fields["emojiStatusGiftId"] = .string(String(giftId))
-            fields["emojiStatusGiftColor"] = .int(Int(innerColor))
-        }
+        var fields = LoomPeerRecord.marks(peer._asPeer())
+        fields["avatar"] = .string(SettingsRootImages.avatarName(account: account.id.int64, peerId: peer.id))
+        fields["premium"] = .bool(peer.isPremium)
         if case let .user(user) = peer {
             fields["user"] = .record(LoomPeerRecord.user(user))
         } else {
@@ -422,7 +413,6 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
 
     private func headerRecord(_ peer: TelegramUser) -> Value {
         var fields = peerFields(.user(peer), account: context.account)
-        fields["emojiStatus"] = .bool(peer.emojiStatus != nil)
         fields["video"] = .string(headerVideo?.resource.id.stringRepresentation ?? "")
         fields["story"] = storyRecord()
         fields["username"] = peer.username.map(Value.string) ?? .null
@@ -439,7 +429,6 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         }
         fields["id"] = .string(String(id))
         fields["testing"] = .bool(info.account.testingEnvironment)
-        fields["verificationIcon"] = .bool(info.peer.verificationIconFileId != nil)
         fields["unread"] = .int(Int(unreadCounts[id] ?? 0))
         return .record(fields)
     }
@@ -451,20 +440,6 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
             "hasUnseen": .bool(story.hasUnseen),
             "close": .bool(story.hasUnseenCloseFriends), "live": .bool(story.hasLiveItems),
         ]
-    }
-
-    private func statusLayer(_ element: any LoomMediaSlot) -> LoomHostedLayer? {
-        let parts = element.image.split(separator: ":")
-        guard parts.count >= 5, parts[0] == "settingsRootStatus", let accountId = Int64(parts[1]), let peerId = Int64(parts[2]) else { return nil }
-        let account: Account
-        if accountId == context.account.id.int64 {
-            account = context.account
-        } else {
-            guard let info = source?.accountPicker.account(id: accountId) else { return nil }
-            account = info.account
-        }
-        guard let peer = images.avatars(for: account).peer(EnginePeer.Id(peerId)) else { return nil }
-        return LoomEmojiStatusLayer(peer: peer, account: account, context: context, isBig: parts[3] == "1", selected: parts.last == "selected")
     }
 
     private func watchHeaderVideo() {

@@ -61,6 +61,18 @@ func identityMark(f, left) = nameMark.presentation(nameMark.mask([...f, "emojiSt
 
 func identityLabel(f, left) = nameMark.spoken(identityMark(f, left).label)
 
+func identityBadgeSize(peer, left) {
+    let badge = nameMark.presentation(nameMark.mask(peer, left))
+    return badge.shown ? ["w": badge.bigWidth, "h": badge.bigHeight] : nil
+}
+
+func identityPeerBadge(f, left, reduced) {
+    let badge = nameMark.nameBadge(f.nameMarks, left, true, false, false, reduced || f.liteEmoji == true)
+    return [...badge, "tint": f.accent ?? badge.tint, "customTint": (f.accent ?? "") != ""]
+}
+
+func identityBadgeTint(art, defaultStatus) = art.customTint ? nameMark.tintedBadge(art, defaultStatus) : art
+
 func identityBadgeRoute(f) = f == nil || f.peer != true || f.state != true || f.scam || f.fake ? nil
     : f.giftSlug != nil ? "badgeNft" : f.emoji ? "badgePremium" : f.premiumBlocked ? "" : "badgeTooltip"
 
@@ -73,10 +85,11 @@ func identityRightArt(f) {
 }
 
 func identityRight(f) = f == nil || identityArt(f) != nil || f.emojiLayer == nil ? nil
-    : ["media": f.emojiLayer.media, "label": identityLabel(f, false), "route": identityBadgeRoute(f), "tooltip": f.stateText]
+    : [...(f.emojiLayer.art == nil ? ["media": f.emojiLayer.media] : ["art": f.emojiLayer.art]),
+        "label": identityLabel(f, false), "route": identityBadgeRoute(f), "tooltip": f.stateText]
 
 func identityLeft(f) = f == nil || f.left == nil ? nil
-    : ["media": f.left.media, "label": identityLabel(f, true)]
+    : [...(f.left.art == nil ? ["media": f.left.media] : ["art": f.left.art]), "label": identityLabel(f, true)]
 
 func identityPill(title, accent) {
     let size = text.measure(title, ["size": 11, "weight": "medium"])

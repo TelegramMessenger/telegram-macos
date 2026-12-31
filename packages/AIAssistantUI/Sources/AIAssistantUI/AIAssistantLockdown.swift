@@ -3,7 +3,7 @@ import Foundation
 import SwiftSignalKit
 import LocalAgent
 import LockdownMode
-import LoomCore
+import LoomApp
 
 enum AIAssistantLockdown {
     static let widgetNote = L.aiAssistant.lockdownWidgetNote
