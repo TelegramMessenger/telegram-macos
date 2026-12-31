@@ -6,7 +6,7 @@ import FeatureNavigation
 import HiddenChats
 import InAppSettings
 import InputDataUI
-import LoomCore
+import LoomApp
 import PeerInfoHeaderActions
 import PlatformServices
 import LoomUI

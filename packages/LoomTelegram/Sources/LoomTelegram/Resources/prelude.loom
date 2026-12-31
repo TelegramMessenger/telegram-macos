@@ -704,8 +704,8 @@ component CodeInput(count) {
 component SearchInput(text, placeholder = "", loading = false) {
     SearchField(placeholder == "" ? l10n("SearchField.Search") : placeholder, text: text).loading(loading)
 }
-component BareSearchInput(text, insets, placeholder = "", loading = false) {
-    SearchField("", text: text, chrome: false).accessibility(placeholder == "" ? l10n("SearchField.Search") : placeholder).loading(loading).padding(leading: insets[0], trailing: insets[1])
+component BareSearchInput(text, insets, placeholder = "", loading = false, color = nil, tint = nil) {
+    SearchField("", text: text, chrome: false).accessibility(placeholder == "" ? l10n("SearchField.Search") : placeholder).loading(loading).padding(leading: insets[0], trailing: insets[1]).color(color).tint(tint)
 }
 component BorderedSearchInput(text, placeholder = "", loading = false) {
     let name = placeholder == "" ? l10n("SearchField.Search") : placeholder

@@ -1,0 +1,5 @@
+import audio
+
+state level = 1
+on key(code) { level = 2 }
+VStack { Text("x") }.audio(music: level == 1 ? "builtin:blip" : "builtin:coin", crossfade: 0.5, musicVolume: 0.7).id("mix")

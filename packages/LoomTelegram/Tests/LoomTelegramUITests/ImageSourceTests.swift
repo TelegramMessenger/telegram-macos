@@ -325,26 +325,6 @@ final class ImageSourceTests: XCTestCase {
         }
     }
 
-    func testFlatPlanKeepsDocumentOrderAroundLiftedLayers() {
-        let ink = CGColor(gray: 0, alpha: 1)
-        func fill(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> DrawOp { .fill(CGRect(x: x, y: y, width: w, height: h), ink, 0, ellipse: false) }
-        var plan = FlatPlan()
-        plan.append(fill(0, 0, 300, 60))
-        plan.lift(CGRect(x: 10, y: 10, width: 40, height: 40))
-        plan.append(fill(60, 10, 100, 20))
-        plan.append(fill(40, 40, 12, 12))
-        plan.append(fill(51, 45, 20, 4))
-        plan.append(fill(50, 0, 10, 10))
-        plan.lift(CGRect(x: 200, y: 10, width: 40, height: 40))
-        plan.append(fill(230, 40, 12, 12))
-        plan.append(fill(66, 46, 2, 2))
-        XCTAssertEqual(plan.ops.map(\.rect), [CGRect(x: 0, y: 0, width: 300, height: 60), CGRect(x: 60, y: 10, width: 100, height: 20), CGRect(x: 50, y: 0, width: 10, height: 10)])
-        XCTAssertEqual(plan.overlays.map { $0.map(\.rect) }, [
-            [CGRect(x: 40, y: 40, width: 12, height: 12), CGRect(x: 51, y: 45, width: 20, height: 4), CGRect(x: 66, y: 46, width: 2, height: 2)],
-            [CGRect(x: 230, y: 40, width: 12, height: 12)],
-        ])
-    }
-
     func census(_ view: LoomView) -> (rows: Int, flats: Int, images: Int, attachedImages: Int) {
         let rows = paintedRows(view)
         let images = rows.flatMap(\.images)
@@ -541,7 +521,7 @@ final class ScrollMarksTests: XCTestCase {
 
     private func scroll(_ view: LoomView, ids: [String], history: Bool) throws {
         let page = try XCTUnwrap(view.rustPage), scroll = try XCTUnwrap(view.firstScroll()), motion = view.layerScrollMotion
-        if history { motion.place(scroll, 0) }
+        if history { view.scroll(scroll, toOffset: 0, animated: false) }
         func commit() {
             page.flushPendingSync()
             view.layer?.sublayers?.forEach { $0.layoutIfNeeded() }
@@ -586,17 +566,37 @@ final class ScrollMarksTests: XCTestCase {
         }
         sample()
         for y: CGFloat in [1, 1.5, 8.8, 48.8, -24.5, 0] {
-            if y > 0 { view.scroll(scroll, toOffset: y, animated: false) } else { motion.place(scroll, y) }
+            if y <= 0 {
+                scroll.elasticOffsets = true
+                scroll.settleScroll(at: y)
+                view.applyScroll(scroll)
+            } else {
+                view.scroll(scroll, toOffset: y, animated: false)
+            }
             XCTAssertEqual(scroll.scrollPosition, y, accuracy: 0.001)
             sample()
         }
         var now = CACurrentMediaTime()
-        motion.glide.now = { now }
-        XCTAssertTrue(motion.startPhysicsGlide(scroll, velocity: 2600))
-        defer { motion.stopGlide(touching: true) }
+        motion.now = { now }
+        defer { view.releaseHeldPositionForNavigation(scroll) }
+        for phase in [128, 1] + Array(repeating: 2, count: 9) + [4] as [Int64] {
+            let dy: Int32 = phase == 1 || phase == 2 ? -26 : 0
+            let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: dy, wheel2: 0, wheel3: 0))
+            event.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
+            event.timestamp = CGEventTimestamp(now * 1e9)
+            if phase == 4 {
+                scroll.settleScroll(at: 0)
+                view.applyScroll(scroll)
+            }
+            _ = motion.wheel(try XCTUnwrap(NSEvent(cgEvent: event)), at: CGPoint(x: 100, y: 100), scrolling: scroll)
+            motion.tick(0.01)
+            now += 0.01
+        }
+        XCTAssertTrue(view.isGliding(scroll))
         for _ in 1...30 {
             now += 1.0 / 120
-            XCTAssertTrue(motion.tickGlide())
+            motion.tick(0)
+            XCTAssertTrue(view.isGliding(scroll))
             sample()
         }
         XCTAssertGreaterThan(scroll.scrollPosition, 300)

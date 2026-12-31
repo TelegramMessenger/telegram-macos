@@ -1,0 +1,10 @@
+import audio
+
+state hits = 0
+
+on key(code) { hits += 1 }
+
+VStack {
+    Text("a").sound("builtin:blip").sound("builtin:hit", trigger: 0)
+    Text("b").sound("builtin:hit", trigger: hits)
+}.audio(paused: true)

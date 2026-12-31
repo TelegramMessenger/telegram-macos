@@ -1,0 +1,7 @@
+import audio
+
+HStack(spacing: 0) {
+    Rect().frame(width: 20, height: 20).sound("builtin:hum", loop: true).id("left")
+    Spacer()
+    Rect().frame(width: 20, height: 20).sound("builtin:engine", loop: true).id("right")
+}.frame(width: 400, height: 400).audio(range: 400)

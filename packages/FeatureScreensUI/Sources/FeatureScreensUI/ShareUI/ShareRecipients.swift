@@ -2,7 +2,7 @@ import Foundation
 import HiddenChats
 import InAppSettings
 import InputView
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import SwiftSignalKit
 import TelegramContext

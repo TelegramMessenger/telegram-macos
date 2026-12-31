@@ -3,16 +3,16 @@ import LoomCore; import LoomUI; import PlatformServices
 
 final class SettingsSearchKeyboard {
     private weak var window: HandlerWindow?
-    private weak var input: LoomFocusTarget?
+    private var input: (() -> LoomFocusTarget?)?
     private var generation = 0
 
-    func activate(in window: HandlerWindow, input: LoomFocusTarget?, submit: @escaping () -> KeyHandlerResult = { .invokeNext }, dismiss: @escaping () -> Void) {
-        guard self.window !== window || self.input !== input else { return }
+    func activate(in window: HandlerWindow, input: @autoclosure @escaping () -> LoomFocusTarget?, submit: @escaping () -> KeyHandlerResult = { .invokeNext }, dismiss: @escaping () -> Void) {
+        guard self.window !== window || self.input?() !== input() else { return }
         deactivate()
         self.window = window
         self.input = input
         let activeInput = { [weak self, generation] () -> LoomFocusTarget? in
-            guard let self, self.generation == generation, let input = self.input else { return nil }
+            guard let self, self.generation == generation, let input = self.input?() else { return nil }
             return self.window?.focusTarget === input ? input : nil
         }
         for key in SettingsSearchKeyRoute.keys {

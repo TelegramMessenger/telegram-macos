@@ -110,7 +110,7 @@ let package = Package(
                 .product(name: "LockdownDialogs", package: "LockdownMode"),
                 .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
                 .product(name: "ChatPermissions", package: "ChatModeTypes"),
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomNavigation", package: "Loom"), .product(name: "LoomUI", package: "Loom"),
                 .product(name: "WidgetSandbox", package: "WidgetSandbox"),

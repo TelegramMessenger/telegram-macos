@@ -28,7 +28,7 @@ final class PressScaleTests: WindowTestCase {
         let cell = try XCTUnwrap(element(view) { $0.style.pressScale != 1 })
         XCTAssertEqual(cell.style.pressScale, 1.03, accuracy: 0.0001)
         XCTAssertNotNil(displayLayers(view, cell).first)
-        XCTAssertFalse(Flattener.isFlattenable(cell))
+        XCTAssertNotNil(view.attachmentLayer(for: cell))
     }
 
     func testPressSpringsToTheScaleWithoutDimmingAndBackOnRelease() throws {

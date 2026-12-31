@@ -76,7 +76,7 @@ package = Package(
                 .product(name: "ChatHistoryModel", package: "ChatHistoryModel"),
                 .product(name: "ChatTranslation", package: "ChatHistoryModel"),
                 .product(name: "LoomAssetClient", package: "Loom"),
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "TelegramRust", package: "TelegramRust"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },

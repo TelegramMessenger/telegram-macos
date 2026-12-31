@@ -1,7 +1,7 @@
 import ChatModeTypes
 import Foundation; import FeatureNavigation
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomTelegram
 import PlatformServices
 import SwiftSignalKit

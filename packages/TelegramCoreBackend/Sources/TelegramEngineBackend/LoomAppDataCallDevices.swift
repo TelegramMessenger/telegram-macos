@@ -1,7 +1,7 @@
 import CallDeviceRouting
 import Foundation
 import InAppSettings
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import PlatformServices
 import SwiftSignalKit

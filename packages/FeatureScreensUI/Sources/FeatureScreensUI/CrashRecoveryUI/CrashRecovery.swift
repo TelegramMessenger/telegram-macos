@@ -23,7 +23,7 @@ public enum CrashRecoveryResult { case continueLaunch, resetLocalData }
 
 public func runCrashRecovery(update: CrashRecoveryUpdate) -> CrashRecoveryResult {
     let previousTheme = presentation, palette = systemPalette()
-    updateTheme(PresentationTheme(colors: palette, search: previousTheme.search, inputTheme: previousTheme.inputTheme))
+    updateTheme(PresentationTheme(colors: palette, inputTheme: previousTheme.inputTheme))
     defer { updateTheme(previousTheme) }
     guard let controller = CrashRecoveryWindowController(update: update, palette: palette) else {
         assertionFailure("recovery.window.loomb is missing from the FeatureScreensUI bundle")

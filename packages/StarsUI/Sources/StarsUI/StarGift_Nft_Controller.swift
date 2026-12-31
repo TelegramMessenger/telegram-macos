@@ -4,7 +4,7 @@ import Foundation
 import InputDataUI
 import InputView
 import UniqueGiftBackground
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import SwiftSignalKit
 import TelegramCore

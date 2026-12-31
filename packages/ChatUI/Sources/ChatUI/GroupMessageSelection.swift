@@ -3,7 +3,7 @@ import ChatPermissions
 import InputDataUI
 import Localization
 import LockdownMode
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import PlatformServices
 import SwiftSignalKit

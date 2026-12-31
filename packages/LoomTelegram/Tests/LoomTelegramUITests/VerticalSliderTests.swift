@@ -193,6 +193,6 @@ final class VerticalSliderTests: WindowTestCase {
         let e = try firstElement(view, .slider)
         try wheel(view, e, 200)
         XCTAssertEqual(value(view), 0.5)
-        XCTAssertFalse(view.renderer.hasVerticalSlider)
+        XCTAssertFalse(e.style.vertical)
     }
 }

@@ -1,7 +1,6 @@
 import PlatformServices; import Foundation
-import FoundationUtils; import TelegramTheme
+import FoundationUtils
 import SwiftSignalKit
-import ColorPalette
 import LoomUI
 import InputDataUI
 import LoomCore
@@ -10,52 +9,49 @@ public final class ChatListSearchField {
     private static let documentID = "chatlist.search-field"
     private static let bundled: Document = (try? LoomScreenSource.bundled(id: documentID, bundle: .module).bundledDocument()) ?? Document(nodes: [Node(kind: .spacer)])
 
-    let loom: LoomSearchField
-    public private(set) lazy var searchView: LoomView = loom.makeLoomPresentation(document: Self.bundled)
+    public let searchView: LoomView
     private var resolved: Document?
     private var changes: LoomOverrideWatcher.Subscription?
     private let _searchValue = ValuePromise(SearchState(state: .None, request: nil), ignoreRepeated: true)
     private weak var handlersWindow: HandlerWindow?
 
     public var searchInteractions: SearchInteractions?
+    public var externalScroll: ((PlatformInputEvent) -> Void)?
 
-    public var externalScroll: ((PlatformInputEvent) -> Void)? {
-        didSet { loom.onScroll = externalScroll.map { scroll in { if let event = $0.platformEvent { scroll(event) } } } }
+    init(frame: NSRect) {
+        searchView = LoomView(document: Self.bundled, context: LoomUIContext(theme: .light, localize: localizedString),
+                              initialState: ["width": .double(frame.width), "height": .double(frame.height)], frame: frame, trust: .app, rendersInitially: false)
+        searchView.backgroundToken = "clear"
+        searchView.onHostScrollWheel = { [weak self] event in
+            guard let scroll = self?.externalScroll else { return false }
+            if let event = event.platformEvent { scroll(event) }
+            return true
+        }
+        searchView.onWindowWillChange = { [weak self] _ in self?.removeHandlers() }
+        searchView.onWindowChange = { [weak self] _ in if let self, state == .Focus, searchView.window != nil { takeKeyboard() } }
+        searchView.onEmit = { [weak self] event, values in self?.report(event, animated: values.first?.isTruthy == true) }
     }
 
-    init(frame frameRect: NSRect) {
-        self.loom = LoomSearchField(frame: frameRect, style: Self.currentStyle(), editorOnly: true)
-        loom.onWindowDeparture = { [weak self] in self?.removeHandlers() }
-        loom.onState = { [weak self] state, request, animated in
-            guard let self else { return }
-            if state == .none { removeHandlers() }
-            publish(SearchState(state: state == .focus ? .Focus : .None, request: request, responder: loom.isResponder)) { $0.stateModified($1, animated) }
+    private func report(_ event: String, animated: Bool) {
+        guard event != "searchFocus" else { return takeKeyboard() }
+        let value = SearchState(state: state, request: event == "searchState" && state == .None ? nil : query, responder: isResponder)
+        if event == "searchResponder", isResponder { installHandlers() } else if !isResponder || state == .None { removeHandlers() }
+        switch event {
+        case "searchState":
+            searchInteractions?.stateModified(value, animated)
+            if state == .None, isResponder { _ = searchView.window?.makeFirstResponder(nil) }
+        case "searchText":
+            searchInteractions?.textModified(value)
+            if state == .Focus, query.isEmpty, !isResponder { takeKeyboard() }
+        default: searchInteractions?.responderModified(value)
         }
-        loom.onText = { [weak self] text in
-            guard let self else { return }
-            publish(SearchState(state: state, request: text, responder: loom.isResponder)) { $0.textModified($1) }
-        }
-        loom.onResponder = { [weak self] responder in
-            guard let self else { return }
-            publish(SearchState(state: state, request: loom.query, responder: responder)) { $0.responderModified($1) }
-            if responder { installHandlers() } else { removeHandlers() }
-        }
-    }
-
-    private func publish(_ value: SearchState, _ report: (SearchInteractions, SearchState) -> Void) {
-        if let searchInteractions { report(searchInteractions, value) }
         _searchValue.set(value)
     }
 
     deinit { removeHandlers() }
 
     func place(_ placement: Double, hint: String) {
-        let embedded = placement == 2
-        if loom.isLeftOriented != embedded || loom.style.placeholder != hint {
-            loom.isLeftOriented = embedded
-            refreshSearchStyle(hint)
-        }
-        _ = searchView.handle("searchPlacement", [.double(placement)])
+        _ = searchView.handle("searchPlacement", [.double(placement), .string(hint)])
     }
 
     func attach(_ environment: LoomUIEnvironment) {
@@ -66,36 +62,33 @@ public final class ChatListSearchField {
         changes = changes ?? environment.resolver.directory.map(LoomOverrideWatcher.shared)?.observe(id: Self.documentID, prepare: {}) { [weak self] _ in self?.attach(environment) }
     }
 
-    public var state: SearchFieldState { loom.state == .focus ? .Focus : .None }
-    public var query: String { loom.query }
-    public var isEmpty: Bool { loom.isEmpty }
-    public var input: LoomFocusTarget? { loom.textInput }
+    public var state: SearchFieldState { searchView.value(of: "open")?.isTruthy == true ? .Focus : .None }
+    public var query: String { searchView.value(of: "query")?.asString ?? "" }
+    public var isEmpty: Bool { query.isEmpty }
+    public var input: LoomFocusTarget? { searchView.textInputResponder(id: "search") }
     public var searchValue: Signal<SearchState, NoError> { _searchValue.get() }
-    public var isLoading: Bool { get { loom.isLoading } set { loom.isLoading = newValue } }
-
-    private static func currentStyle(_ hint: String = "") -> LoomSearchField.Style {
-        style(SearchTheme(theme.colors.background, theme.search.iconColor, { hint }, theme.search.textColor, theme.search.placeholderColor),
-              imageScale: theme.scaleFactor)
+    public var isLoading: Bool {
+        get { searchView.value(of: "loading")?.isTruthy == true }
+        set { searchView.set("loading", .bool(newValue)) }
     }
+    private var isResponder: Bool { searchView.value(of: "typing")?.isTruthy == true }
 
-    func refreshSearchStyle(_ hint: String? = nil) {
-        var style = Self.currentStyle(hint ?? loom.style.placeholder)
-        if loom.isLeftOriented { style.background = PlatformColor.clear.cgColor }
-        loom.style = style
-    }
+    private func takeKeyboard() { _ = searchView.focusField(id: "search") }
 
     public func change(state: SearchFieldState, _ animated: Bool) {
-        loom.change(state: state == .Focus ? .focus : .none, animated: animated)
+        guard state != self.state else { return }
+        _ = searchView.handle("searchOpen", [.bool(state == .Focus), .bool(animated)])
+        if state == .Focus { takeKeyboard() }
     }
 
-    public func setString(_ string: String) { loom.setString(string) }
+    public func setString(_ string: String) { _ = searchView.handle("searchQuery", [.string(string)]) }
 
-    public func cancel(_ animated: Bool) { loom.cancel(animated) }
-    public func cancelSearch() { loom.cancelSearch() }
-    func toggle() { loom.focus() }
+    public func cancel(_ animated: Bool) { change(state: .None, animated) }
+    public func cancelSearch() { query.isEmpty ? cancel(true) : setString("") }
+    func toggle() { state == .Focus ? cancelSearch() : change(state: .Focus, true) }
 
     private func installHandlers() {
-        guard let window = loom.window as? HandlerWindow else { return }
+        guard let window = searchView.window as? HandlerWindow else { return }
         removeHandlers()
         handlersWindow = window
         window.set(.Escape, nil, with: self, priority: .modal) { [weak self] _ in
@@ -106,15 +99,11 @@ public final class ChatListSearchField {
         [.RightArrow, .LeftArrow].forEach {
             window.set($0, nil, with: self, priority: .modal) { [weak self] _ in self?.state == .Focus ? .invokeNext : .rejected }
         }
-        window.set(responder: { [weak loom] in loom?.textInput }, with: self, priority: .modal, ignoreKeys: [])
+        window.set(responder: { [weak self] in self?.input }, with: self, priority: .modal, ignoreKeys: [])
     }
 
     private func removeHandlers() {
         handlersWindow?.removeAllHandlers(for: self)
         handlersWindow = nil
-    }
-
-    static func style(_ theme: SearchTheme, imageScale: CGFloat = System.backingScale) -> LoomSearchField.Style {
-        return LoomSearchField.Style(background: theme.backgroundColor.cgColor, searchImage: theme.image(.iconSearchField, scale: imageScale), clearImage: theme.image(.iconSearchClear, scale: imageScale), placeholder: theme.placeholder(), textColor: theme.textColor.cgColor, placeholderColor: theme.placeholderColor.cgColor, font: .normal(LoomSkinHost.chat?.fontSize.map { CGFloat($0) } ?? .text), cornerRadius: 15, imageScale: imageScale)
     }
 }

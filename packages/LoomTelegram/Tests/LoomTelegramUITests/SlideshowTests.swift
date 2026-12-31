@@ -33,15 +33,14 @@ final class SlideshowTests: XCTestCase {
 
     func testVoiceOverReadsThePageAndOffersPreviousAndNext() throws {
         let view = try makeView()
-        var group: Element?
-        view.runtime.root.forEachDescendant { e in if e.style.accessibilityRole == "groupWithChildren", e.style.onSwipe != nil { group = e } }
-        let e = try XCTUnwrap(group)
-        let actions = view.customActions(for: e)
+        let rows = view.accessibilityChildrenThroughScrollAreas().compactMap { $0 as? LoomAccessibilityElement }
+        let group = try XCTUnwrap(rows.first { $0.element?.style.onSwipe != nil })
+        let actions = try XCTUnwrap(group.accessibilityCustomActions())
         XCTAssertEqual(actions.count, 2)
-        XCTAssertTrue(actions[1].handler())
+        XCTAssertTrue(try XCTUnwrap(actions.last?.handler)())
         view.updateNow()
         XCTAssertEqual(view.runtime.value(of: "page"), .int(2))
-        XCTAssertTrue(actions[0].handler())
+        XCTAssertTrue(try XCTUnwrap(actions.first?.handler)())
         view.updateNow()
         XCTAssertEqual(view.runtime.value(of: "page"), .int(1))
     }

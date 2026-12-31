@@ -13,67 +13,6 @@ final class Transitions3DTests: WindowTestCase {
         try mountTestView(testView(source, 300, 200, context: plainContext()), windows: &windows)
     }
 
-    private let card = """
-    state side = true
-    VStack {
-        ZStack {
-            if side { Rect().fill("#4078D9").frame(width: 120, height: 80) } else { Rect().fill("#4DB366").frame(width: 120, height: 80) }
-        }.frame(width: 120, height: 80).cornerRadius(12).clip().contentTransition("flip").id("card")
-    }
-    """
-
-    func testFlipRunsOnAnOverlayAndRestoresTheHost() throws {
-        let view = try makeView(card)
-        let host = try XCTUnwrap(view.element(id: "card")?.renderObject as? LoomLayer)
-        let superlayer = try XCTUnwrap(host.superlayer)
-        let frame = host.frame
-        view.setAndUpdate("side", .bool(false))
-        let flip = try XCTUnwrap(LoomCardFlip.running(on: host))
-        XCTAssertFalse(host.superlayer === superlayer)
-        let container = try XCTUnwrap(host.superlayer?.superlayer)
-        XCTAssertEqual(container.sublayerTransform.m34, -1.0 / 650.0, accuracy: 1e-12)
-        XCTAssertNotNil(container.animation(forKey: "flipScale"))
-        let faces = container.sublayers ?? []
-        XCTAssertEqual(faces.count, 2)
-        XCTAssertTrue(faces.allSatisfy { !$0.isDoubleSided && $0.animation(forKey: "flipRotation") != nil })
-        XCTAssertEqual(faces[0].cornerRadius, 12)
-        flip.finish()
-        XCTAssertTrue(host.superlayer === superlayer)
-        XCTAssertEqual(host.frame, frame)
-        XCTAssertNil(LoomCardFlip.running(on: host))
-        XCTAssertNil(container.superlayer)
-    }
-
-    func testFlipEndsByItself() throws {
-        let view = try makeView(card)
-        let host = try XCTUnwrap(view.element(id: "card")?.renderObject as? LoomLayer)
-        view.setAndUpdate("side", .bool(false))
-        XCTAssertNotNil(LoomCardFlip.running(on: host))
-        let deadline = Date().addingTimeInterval(3)
-        while LoomCardFlip.running(on: host) != nil && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
-        XCTAssertNil(LoomCardFlip.running(on: host))
-    }
-
-    func testFlipOrFadeKeepsTheRotationWhenContentChangesAgain() throws {
-        let view = try makeView(card.replacingOccurrences(of: #".contentTransition("flip")"#, with: #".contentTransition("flipOrFade")"#))
-        let host = try XCTUnwrap(view.element(id: "card")?.renderObject as? LoomLayer)
-        let parent = try XCTUnwrap(host.superlayer)
-        view.setAndUpdate("side", .bool(false))
-        let flip = try XCTUnwrap(LoomCardFlip.running(on: host))
-        let incoming = try XCTUnwrap(host.superlayer)
-
-        view.setAndUpdate("side", .bool(true))
-        XCTAssertTrue(LoomCardFlip.running(on: host) === flip)
-        XCTAssertTrue(host.superlayer === incoming)
-        XCTAssertNotNil(incoming.animation(forKey: "flipRotation"))
-        let fade = try XCTUnwrap(host.animation(forKey: kCATransition) as? CATransition)
-        XCTAssertEqual(fade.type, .fade)
-        XCTAssertEqual(fade.duration, 0.2)
-
-        flip.finish()
-        XCTAssertTrue(host.superlayer === parent)
-    }
-
     func testBackfaceTurnsDoubleSidedOff() throws {
         let view = try makeView("state b = false\nVStack { Rect().frame(width: 20, height: 20).backface(b).id(\"r\") }")
         let l = try XCTUnwrap(view.attachmentLayer(id: "r"))

@@ -53,6 +53,27 @@ final class SettingsSearchKeyboardTests: XCTestCase {
         press(inputs[1], expecting: navigated)
     }
 
+    func testAFieldThatTakesTheKeyboardAfterActivationKeepsEscapeFromNavigation() {
+        let window = settingsTestWindow(), handlers: HandlerWindow = window, keyboard = SettingsSearchKeyboard()
+        defer { window.close() }
+        #if os(macOS)
+        let field = NSTextView(frame: NSRect(x: 0, y: 0, width: 240, height: 30))
+        window.contentView?.addSubview(field)
+        #else
+        let field = FocusProbe()
+        #endif
+        var input: LoomFocusTarget?, log: [String] = []
+        handlers.set(.Escape, nil, with: self, priority: .low) { _ in log.append("navigation"); return .invoked }
+        keyboard.activate(in: window, input: input) { log.append("search") }
+        UITestBootstrap.press(.Escape, "\u{1B}", in: window)
+        input = field
+        XCTAssertTrue(window.makeFirstResponder(field))
+        UITestBootstrap.press(.Escape, "\u{1B}", in: window)
+        XCTAssertEqual(log, ["navigation", "search"])
+        handlers.removeAllHandlers(for: self)
+        keyboard.deactivate()
+    }
+
     #if os(macOS)
     func testFocusedSearchRoutesArrowsToEditorAndEscapeToSearchBeforeNavigation() {
         let window = settingsTestWindow()

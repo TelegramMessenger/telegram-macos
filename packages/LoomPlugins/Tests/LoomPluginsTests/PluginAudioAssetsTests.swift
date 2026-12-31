@@ -207,17 +207,14 @@ final class PluginAudioAssetsTests: XCTestCase {
 
     func testRuntimeViewPlaysPackageSoundsOnlyWhileGranted() throws {
         #if canImport(AppKit)
-        let previous = LoomAudioEngine.shared
-        let engine = LoomAudioEngine(offline: true)
-        LoomAudioEngine.shared = engine
-        defer { LoomAudioEngine.shared = previous }
         LoomAudio.install()
         #endif
         let p = payload()
         let saved = LoomPluginPackage.isolatedAudioDecoder
         LoomPluginPackage.isolatedAudioDecoder = { _, _, _ in p }
         defer { LoomPluginPackage.isolatedAudioDecoder = saved }
-        let src = "import audio\nstate n = 0\non invoke(input) {}\nButton(\"a\") { audio.play(\"jump\") }.id(\"b\")"
+        let page = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../Fixtures/audio-grant.loom")
+        let src = try String(contentsOf: page, encoding: .utf8)
         let package = try LoomPluginPackage(files: files(sounds: ["assets/jump.wav": Self.wav()], source: src), compile: compile)
         let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-plugin-audio-"), compile: compile)
         try registry.install(registry.prepare(package), consent: [])
@@ -228,17 +225,20 @@ final class PluginAudioAssetsTests: XCTestCase {
         XCTAssertNotNil(view.sounds)
         XCTAssertFalse(view.sounds?.audioAllowed ?? true)
         #if canImport(AppKit)
-        let audio = try XCTUnwrap(view.plugin(LoomAudioPlugin.self))
-        audio.perform("audio.play", [.string("jump")])
-        XCTAssertEqual(audio.session.stats.plays, 0)
+        func hears(_ name: String) -> Bool {
+            for handler in ["hear", "listen"] {
+                XCTAssertTrue(view.runtime.handle(handler, [.string(name)]))
+                view.updateNow()
+            }
+            return view.runtime.value(of: "isHeard") == .bool(true)
+        }
+        XCTAssertFalse(hears("jump"))
         #endif
         try runtime.grantFromSettings("audio", record: XCTUnwrap(registry.record(package.manifest.id)))
         XCTAssertTrue(view.sounds?.audioAllowed ?? false)
         #if canImport(AppKit)
-        audio.perform("audio.play", [.string("jump")])
-        XCTAssertEqual(audio.session.stats.plays, 1)
-        audio.perform("audio.play", [.string("builtin:coin")])
-        XCTAssertEqual(audio.session.stats.plays, 2)
+        XCTAssertTrue(hears("jump"))
+        XCTAssertTrue(hears("builtin:coin"))
         #endif
     }
 }

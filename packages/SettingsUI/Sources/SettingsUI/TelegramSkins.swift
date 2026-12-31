@@ -386,7 +386,7 @@ public final class TelegramSkins {
         let package = compiled.withoutCompileInputs
         let prelude = compiled.prelude.map(LoomPreludeText.init)
         let protectedPrelude = compiled.protectedPrelude.flatMap { $0 == compiled.prelude ? prelude : LoomPreludeText($0) }
-        let replacements = package.replacements.compactMapValues { try? Document(data: $0) }.filter { LoomSkinPackage.permits($0.value, replacing: true) }
+        let replacements = package.replacements.compactMapValues { LoomPageRules.violation($0, set: "skinReplacement") == nil ? try? Document(data: $0) : nil }
         let skin = LoomScreenResolver.Skin(preludeText: prelude, protectedPreludeText: protectedPrelude, source: source,
                                            isLocked: { LoomScreenResolver.lockedScreen?($0) == true }, isProtected: LoomSkinPolicy.isProtected,
                                            replacement: { replacements[$0] }, failed: { package.failures[$0] != nil },

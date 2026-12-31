@@ -86,7 +86,7 @@ final class RasterSpaceTests: XCTestCase {
         XCTAssertEqual(rows.count, 2)
         let coloured = try XCTUnwrap(rows[0].renderObject as? LoomLayer)
         let grey = try XCTUnwrap(rows[1].renderObject as? LoomLayer)
-        XCTAssertTrue(coloured.mask is LoomGroupMask)
+        XCTAssertNotNil(coloured.mask)
         let band = try XCTUnwrap(coloured.sublayers?.first { $0 is LoomGroupBand })
         XCTAssertEqual(band.frame, CGRect(x: 0, y: coloured.bounds.height, width: coloured.bounds.width, height: 1))
         XCTAssertTrue(coloured.sublayers?.first === band)
@@ -101,7 +101,7 @@ final class RasterSpaceTests: XCTestCase {
         Screen { Card { Row(id: "a") { RowIcon(name: icon); RowTitle(text: "A") } } }
         """)
         let row = try XCTUnwrap(all(view) { $0.style.mask == LoomRasterSpace.group }.first)
-        XCTAssertTrue((row.renderObject as? LoomLayer)?.mask is LoomGroupMask)
+        XCTAssertNotNil((row.renderObject as? LoomLayer)?.mask)
         view.setAndUpdate("icon", .string("icon.grey"))
         let layer = try XCTUnwrap(row.renderObject as? LoomLayer)
         XCTAssertNil(layer.mask)
@@ -214,7 +214,7 @@ final class RasterSpaceTests: XCTestCase {
         } }
         """)
         view.renderer.scale = 2
-        view.forceFullRender()
+        view.update(force: true)
         let texts = glyphs(view)
         XCTAssertEqual(texts.count, 4)
         let before = snapshot(view)

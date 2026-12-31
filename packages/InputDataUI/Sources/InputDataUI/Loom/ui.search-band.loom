@@ -1,4 +1,6 @@
 import motion
+import ui
+import searchField from "telegram:searchfield"
 
 meta background = "clear"
 meta acceptsFocus = false
@@ -12,7 +14,12 @@ state width = 380
 state height = 50
 state embedded = false
 state fill = ""
+state words = ""
 state ink = ""
+state query = ""
+state loading = false
+state open = false
+state slide = 0
 state shown = false
 state inside = false
 state run = 0
@@ -20,11 +27,16 @@ state run = 0
 on present(value, within, animated) {
     shown = value
     inside = within
+    if !value { query = "" }
     run = animated ? run + 1 : 0
     if !value {
         let closing = run
         if animated { after(0.2) { if run == closing && !shown { emit("hidden") } } } else { emit("hidden") }
     }
+}
+
+on fieldKey(name) {
+    if name == "escape" { emit("cancel") } else { ui.pass() }
 }
 
 func frames() = map(range(61), i => i / 60 * 0.4)
@@ -36,11 +48,39 @@ func sampled() = inside && shown
 func cancelIcon() = "icon.modalClose"
 func cancelSize() = imageSize(cancelIcon()) ?? [15, 15]
 func fieldWidth() = max(0, width - 30 - cancelSize()[0])
+func fieldFacts() = [...searchField.facts(l10n("SearchField.Search"), query, open, loading), "background": fill != "" ? fill : "surface", "ink": ink != "" ? ink : nil]
+
+func clearQuery() {
+    if query == "" { ui.unfocus() } else {
+        query = ""
+        ui.focus("field")
+        emit("query", "")
+    }
+}
 
 ZStack {
     RoundedFill(color: fill != "" ? fill : "background", radius: embedded ? height / 2 : 0) {
         ZStack(alignment: .topLeading) {
-            Media("search.field").frame(width: fieldWidth(), height: 30).margin(leading: 10, top: round((height - 30) / 2)).id("field")
+            ZStack(alignment: .topLeading) {
+                let facts = fieldFacts()
+                let trailing = searchField.trailing(fieldWidth(), 30, facts)
+                let color = words != "" ? words : "text"
+                SearchFieldFrame(facts: facts, width: fieldWidth(), height: 30, motion: slide) {
+                    slot editor(r) {
+                        BareSearchInput(text: $query, insets: [2, 0], color: color, tint: facts.ink)
+                            .frame(width: r[2], height: r[3]).offset(x: r[0], y: r[1] - 2).id("editor").animation(duration: slide, curve: "easeOut")
+                            .onChange { emit("query", newValue) }
+                            .onFocus {
+                                slide = animated ? 0.2 : 0
+                                open = focused
+                                if focused { emit("query", query) }
+                            }
+                    }
+                }
+                if trailing.spinner || trailing.clear {
+                    SearchFieldEnd(trailing: trailing, motion: slide, ink: facts.ink, color: color).onTap { clearQuery() }.id("search-clear")
+                }
+            }.frame(width: fieldWidth(), height: 30).margin(leading: 10, top: round((height - 30) / 2)).cursor("iBeam").takesFocus(false).onTap { ui.focus("field") }.id("field")
             let size = cancelSize()
             let x = fieldWidth() + 20
             let y = round((height - size[1]) / 2)

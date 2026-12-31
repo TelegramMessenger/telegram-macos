@@ -1,7 +1,7 @@
 import ApiCredentials
 import HiddenChats
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import PlatformServices
 import SwiftSignalKit

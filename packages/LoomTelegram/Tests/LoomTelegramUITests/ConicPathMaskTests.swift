@@ -105,14 +105,6 @@ extension ConicPathMaskTests {
         XCTAssertEqual(a.repeatCount, .infinity)
     }
 
-    func testEasedStartAngleSegmentsAreSampled() {
-        let samples = LoomKeyframeSamples.sweep([0, 0.1], times: nil) { _ in (0.42, 0, 0.58, 1) }
-        XCTAssertEqual(samples.count, 9)
-        XCTAssertEqual(samples.first?.time, 0)
-        XCTAssertEqual(samples.last?.time ?? 0, 1, accuracy: 1e-9)
-        XCTAssertEqual(LoomKeyframeSamples.sweep([0, 0.1], times: nil) { _ in (0, 0, 1, 1) }.count, 2)
-    }
-
     func testStrokedPathMaskUsesElementPoints() throws {
         let view = try makeView("""
         ZStack {

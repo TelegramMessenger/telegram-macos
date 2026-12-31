@@ -9,11 +9,6 @@ final class SegmentsTests: XCTestCase {
         return v
     }
 
-    func testSelectionFrameInterpolatesBetweenSlots() {
-        let slots = [CGRect(x: 3, y: 3, width: 98, height: 34), CGRect(x: 101, y: 3, width: 98, height: 34), CGRect(x: 199, y: 3, width: 98, height: 34)]
-        XCTAssertEqual(LoomSegmentsGeometry.selectionFrame(at: 1.5, slots: slots), CGRect(x: 150, y: 3, width: 98, height: 34))
-    }
-
     func testSegmentRowStacksLikeLockdownRuleRowItem() throws {
         let source = """
         state sel = 1

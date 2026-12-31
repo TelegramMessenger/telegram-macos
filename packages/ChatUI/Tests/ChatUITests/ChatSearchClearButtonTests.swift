@@ -68,10 +68,10 @@ extension ChatHistoryMediaModeTests {
             let c = try XCTUnwrap(header.searchController)
             let el = try XCTUnwrap(document.view.element(id: c.documentRowKey + "|field"))
             XCTAssertTrue(document.view.nativeView(for: el) === c.searchView.presentationView)
+            let input = try XCTUnwrap(c.searchView.input)
             #if canImport(AppKit)
-            XCTAssertTrue(c.searchView.field.textInput.isDescendant(of: c.searchView.presentationView) && c.searchView.field.textInput.delegate === c.searchView.field)
+            XCTAssertEqual((input as? NSView)?.isDescendant(of: c.searchView.presentationView), true)
             #else
-            let input = try XCTUnwrap(c.searchView.field.textInput)
             XCTAssertEqual((input as? LoomHostView ?? (input as? LoomViewInput)?.view)?.isDescendant(of: c.searchView.presentationView), true)
             #endif
             return c.searchView
@@ -95,7 +95,7 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(slots.contains(ObjectIdentifier(results)))
         setSearch(header, .init(main: .none), animated: true)
         XCTAssertTrue(header.searchController == nil && document.view.element(id: "glass.panels") == nil && searchResult.messages.isEmpty && results.superview == nil)
-        window.makeFirstResponder(try openSearch().field.textInput)
+        window.makeFirstResponder(try openSearch().input)
         window.set(.Tab, nil, with: window, priority: .low) { _ in XCTFail("Tab left the search field"); return .invoked }
         window.sendEvent(UITestBootstrap.key(48, [], characters: "\t", in: window))
         setSearch(header, .init(main: .none), animated: true)

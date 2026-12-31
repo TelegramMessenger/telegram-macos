@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 
 final class LoomStreamCredentials {
     private let lock = NSLock()

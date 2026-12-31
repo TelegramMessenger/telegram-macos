@@ -68,21 +68,6 @@ public final class InputViewTheme: ValueEquatable {
     public func withUpdatedFontSize(_ fontSize: CGFloat) -> InputViewTheme { copy(fontSize: fontSize) }
 }
 
-public struct SearchTheme {
-    public let backgroundColor: PlatformColor
-    public let iconColor: PlatformColor?
-    public let placeholder:()->String
-    public let textColor: PlatformColor
-    public let placeholderColor: PlatformColor
-    public init(_ backgroundColor: PlatformColor, _ iconColor: PlatformColor?, _ placeholder:@escaping()->String, _ textColor: PlatformColor, _ placeholderColor: PlatformColor) {
-        self.backgroundColor = backgroundColor
-        self.iconColor = iconColor
-        self.placeholder = placeholder
-        self.textColor = textColor
-        self.placeholderColor = placeholderColor
-    }
-}
-
 public enum PaletteWallpaper : Equatable {
     case none
     case url(String)
