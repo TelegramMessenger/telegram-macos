@@ -3,12 +3,11 @@ import FontFixtures
 import Foundation
 import PlatformLinux
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 
 final class LinuxFontsTests: XCTestCase {
-    private let root = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("linux-fonts-\(UUID().uuidString)").path
-
-    override func tearDownWithError() throws { try? FileManager.default.removeItem(atPath: root) }
+    private lazy var root = temporaryFolder("linux-fonts-").path
 
     private func fonts(_ files: [String: [UInt8]], dataDirectories: String? = nil) throws -> LinuxFonts {
         for (name, bytes) in files {
