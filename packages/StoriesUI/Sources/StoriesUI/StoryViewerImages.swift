@@ -79,8 +79,8 @@ final class StoryViewerImages: LoomAppDataHost, LoomScreenLibrary {
             openProgress.set(nil)
             if let opening { screen?.handle("storyOpened", [.string(opening)]) }
             opening = id
-            let initial = StoryInitialIndex(peerId: item.peer.id, id: nil, messageId: nil, transitionSlot: { [weak view = screen?.loomView] _, _, _ in
-                view?.interactionView(id: "avatar-" + id).map(ObjectIdentifier.init)
+            let initial = StoryInitialIndex(peerId: item.peer.id, id: nil, messageId: nil, transitionSlot: { [weak view = screen?.platformView] _, _, _ in
+                view?.popoverAnchor(id: "avatar-" + id).map(ObjectIdentifier.init)
             }, setProgress: { [weak self] signal in
                 self?.openProgress.set((signal |> deliverOnMainQueue).start(completed: { [weak self] in
                     self?.opening = nil
@@ -91,8 +91,8 @@ final class StoryViewerImages: LoomAppDataHost, LoomScreenLibrary {
         case "openRepost":
             guard let item = rows[id], let story = item.story else { return }
             let storyId = EngineStoryId(peerId: item.peer.id, id: story.id)
-            let initial = StoryInitialIndex(peerId: storyId.peerId, id: storyId.id, messageId: nil, transitionSlot: { [weak view = screen?.loomView] _, _, _ in
-                view?.interactionView(id: "repost-" + id).map(ObjectIdentifier.init)
+            let initial = StoryInitialIndex(peerId: storyId.peerId, id: storyId.id, messageId: nil, transitionSlot: { [weak view = screen?.platformView] _, _, _ in
+                view?.popoverAnchor(id: "repost-" + id).map(ObjectIdentifier.init)
             })
             StoryViewerLoomLibrary.showSingleStory(context: context, storyId: storyId, initialId: initial, analyticsContext: analytics)
         case "openPremium":
@@ -218,12 +218,7 @@ final class StoryViewerImages: LoomAppDataHost, LoomScreenLibrary {
     }
 
     func visible() -> [EnginePeer.Id] {
-        guard let view = screen?.loomView, let scroll = view.firstScroll() else { return [] }
-        let viewport = view.rect(of: scroll)
-        return rows.compactMap { id, item -> EnginePeer.Id? in
-            guard let element = view.element(id: id), view.rect(of: element).intersects(viewport) else { return nil }
-            return item.peer.id
-        }
+        screen?.platformView?.visibleRows().compactMap { rows[$0.key.text]?.peer.id } ?? []
     }
 
     func layer(for element: any LoomMediaSlot) -> LoomHostedLayer? {

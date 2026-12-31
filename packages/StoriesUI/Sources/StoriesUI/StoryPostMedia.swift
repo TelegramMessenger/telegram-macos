@@ -141,7 +141,7 @@ public final class StoryPostMedia: LoomAppDataHost, LoomScreenLibrary {
 
     private func publish(_ value: Value) {
         guard let screen, case let .record(value) = value else { return }
-        if value["emoji"]?.isTruthy == true, let view = screen.loomView { return showEmoji(view: view) }
+        if value["emoji"]?.isTruthy == true, let view = screen.platformView { return showEmoji(view: view) }
         guard let title = value["title"]?.asString, let ids = value["ids"]?.asList else { return }
         let pick = LoomPeerPicker.present(window: bestWindow(context, screen), context: context, title: title, source: .contacts(settings: [.contacts, .remote, .excludeBots]), selectedPeerIds: Set(peerIds(ids)), presentation: presentation)
         request.set((pick |> map(idList) |> then(.single(.null)) |> take(1) |> deliverOnMainQueue).start(next: { [weak screen] in _ = screen?.handle("peoplePicked", [$0]) }))
@@ -342,7 +342,7 @@ public final class StoryPostMedia: LoomAppDataHost, LoomScreenLibrary {
         }
     }
 
-    private func showEmoji(view: LoomView) {
+    private func showEmoji(view: any LoomPageView) {
         guard let anchor = view.popoverAnchor(id: "emoji"), let popover = emojiPopover ?? StoriesHooks.makeStoryEmojiPopover(context, presentation) else { return }
         emojiPopover = popover
         popover.show(for: anchor) { [weak view] text in
