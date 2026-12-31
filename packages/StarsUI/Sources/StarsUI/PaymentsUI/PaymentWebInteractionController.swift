@@ -88,25 +88,15 @@ final class PaymentWebPage {
         guard !isFinished, LockdownMode.effectiveRule(for: .webPayments, scope: .extended) != .never else { return }
         let presentation = (analyticsContext ?? Analytics.shared.unresolvedContext()).beginPresentation()
         defer { presentation.end() }
-        guard let body = body as? [String: Any] else {
-            return
-        }
-        guard isMainFrame else {
-            return
-        }
+        guard let body = body as? [String: Any] else { return }
+        guard isMainFrame else { return }
 
-        guard let eventName = body["eventName"] as? String else {
-            return
-        }
+        guard let eventName = body["eventName"] as? String else { return }
 
         if eventName == "payment_form_submit" {
-            guard !verification, !submitting, let eventString = body["eventData"] as? String else {
-                return
-            }
+            guard !verification, !submitting, let eventString = body["eventData"] as? String else { return }
             let eventData = Data(eventString.utf8)
-            guard !eventData.isEmpty, eventData.count <= Self.maximumEventBytes else {
-                return
-            }
+            guard !eventData.isEmpty, eventData.count <= Self.maximumEventBytes else { return }
             submitting = true
             Self.eventQueue.async { [weak self, readEvent] in
                 let event = readEvent(eventData) as? [String: Any]
@@ -124,9 +114,7 @@ final class PaymentWebPage {
               let event, let title = event["title"] as? String, let credentials = event["credentials"],
               JSONSerialization.isValidJSONObject(credentials),
               let credentialsData = try? JSONSerialization.data(withJSONObject: credentials, options: []),
-              let credentialsString = String(data: credentialsData, encoding: .utf8) else {
-            return
-        }
+              let credentialsString = String(data: credentialsData, encoding: .utf8) else { return }
         let done = changed
         finish()
         session.token = BotCheckoutPaymentWebToken(title: title, data: credentialsString, saveOnServer: false)

@@ -32,7 +32,7 @@ public final class ChatHeaderSceneSources: LoomRoutedImages {
 
     public static func claims(_ element: any LoomMediaSlot) -> Bool {
         let image = element.image
-        return image.hasPrefix("title:") || image.hasPrefix("pinned:") || image.hasPrefix("searchtag:")
+        return image.hasPrefix("title:") || image.hasPrefix("pinned:")
     }
 
     public func media(_ element: any LoomMediaSlot) -> LoomNativeControl? { document?.media(element) }
@@ -46,6 +46,7 @@ public final class ChatHeaderSceneSources: LoomRoutedImages {
 
     override public func route(_ name: String) -> (source: LoomImageSource, name: String)? {
         if let routed = panel(name) { return routed }
+        if name.hasPrefix("emoji:"), let routed = panel(String(name.dropFirst("emoji:".count))) { return routed }
         let shared = [scene, fallback].compactMap { $0 }.first { $0.handles(name) }
         return (shared ?? document?.imageSources.first { $0.handles(name) }).map { ($0, name) }
     }

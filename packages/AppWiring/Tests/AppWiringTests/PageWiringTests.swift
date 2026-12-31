@@ -6,7 +6,7 @@ import ChatListUI
 import ChatModeTypes
 import ColorPalette
 import Colors
-import EntertainmentUI
+@testable import EntertainmentUI
 import FeatureNavigation
 @testable import FeatureScreensUI
 import Foundation
@@ -22,6 +22,7 @@ import Localization
 @testable import LockdownDialogs
 import LoomCompiler
 import LoomApp; import LoomCore
+import LoomNavigation
 import LoomTelegramAPI
 import LoomUI
 import LottiePlayer
@@ -1034,6 +1035,117 @@ final class PageWiringTests: WiringTestCase {
         let cancel = LockdownDialogsHooks.startRadialDust(host, host, host, .zero, host, {}, { finished = true })
         XCTAssertTrue(finished)
         cancel()
+    }
+
+    private func showReactionMenu(_ top: PortableWindow? = nil) -> LoomMenuHost {
+        let menu = LoomMenuHost.menu([ContextMenuItem("Reply")], topWindow: top)
+        let event = DesktopInputEvent(typeMask: PlatformEventKind.rightMouseDown.mask, kind: .rightMouseDown, hostWindow: window, location: CGPoint(x: window.root.bounds.midX, y: window.root.bounds.midY))
+        LoomAppMenu(menu: menu).show(event: event, view: window.root)
+        XCTAssertTrue(menu.isShown)
+        return menu
+    }
+
+    func testPickerEscapeBeforeReadinessAndFocusAfterDismissal() throws {
+        for route in ["pending", "row", "fade", "hidden", "detached", "restore", "switch"] {
+            window.makeKeyAndOrderFront(nil)
+            let top = PortableWindow(size: CGSize(width: 240, height: 60)), pending = route != "restore" && route != "switch"
+            let strip = LoomHostView(frame: top.root.bounds)
+            top.root.addSubview(strip)
+            let menu = route == "hidden" || route == "detached" ? nil : showReactionMenu(top)
+            var point = CGPoint.zero
+            if route == "row" || route == "fade" {
+                LoomHostMotion.advance(to: LoomHostMotion.now() + 1)
+                let panel = try XCTUnwrap(window.root.subviews.last?.subviews.last?.subviews.first as? LoomMenuPanel)
+                let view = try XCTUnwrap(panel.content as? LoomView), row = try XCTUnwrap(view.pageRect(id: "menu.0"))
+                point = view.convert(CGPoint(x: row.midX, y: row.midY), to: nil)
+            }
+            let page = try load(LoomScreenController(.source("meta ready = \"loaded\"\nmeta readyWithoutTimeout = true\nstate loaded = false\nRect()"), environment: environment))
+            if pending { page.onEvent = { name, _ in XCTAssertNotEqual(name, "panelReady", route) } }
+            if route == "fade" { menu?.options.onClose = page.readyOnce }
+            XCTAssertTrue(LoomScreens.panel(page, from: strip, parent: window, named: "", document: ReactionsWindowController.motionSource))
+            let shield = try XCTUnwrap(window.root.subviews.last)
+            let popup = try XCTUnwrap(page.view.window as? PortableWindow)
+            XCTAssertTrue(popup.isVisible)
+            if !pending { page.readyOnce() }
+            window.isKeyWindow = pending
+            let target = pending ? window : popup
+            XCTAssertTrue(target.isKeyWindow)
+            if route == "detached" { strip.removeFromSuperview() }
+            else if route == "hidden" { top.orderOut(nil) } else {
+                target.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.keyDown.mask, kind: .keyDown, hostWindow: target, keyPress: 53, location: point))
+            }
+            XCTAssertFalse(menu?.isShown == true)
+            if route == "fade" { XCTAssertTrue(page.didSetReady && strip.window === window) }
+            XCTAssertEqual(page.popFromStack == nil, menu != nil, route)
+            if route == "row" { XCTAssertNil(shield.superview) }
+            let next = route == "row" ? showReactionMenu() : nil
+            page.readyOnce()
+            XCTAssertEqual(next?.isShown == true, route == "row")
+            if next != nil { LoomMenuPresenter.closeAll() }
+            XCTAssertNil(page.popFromStack, route)
+            XCTAssertEqual(popup.isVisible, !pending, route)
+            if route == "switch" { popup.isKeyWindow = false }
+            LoomHostMotion.advance(to: LoomHostMotion.now() + 1)
+            XCTAssertFalse(popup.isVisible)
+            XCTAssertEqual(window.isKeyWindow, route != "switch")
+        }
+    }
+
+    func testPickerCollectsTheStripBeforeMenuCloseAndFocus() throws {
+        let context = try account(), top = PortableWindow(size: CGSize(width: 240, height: 60))
+        let reaction = ContextReaction.custom(value: .custom(42), fileId: 42, nil, isSelected: false)
+        var expanded: StickerFrameSource?, events: [String] = []
+        let reveal: (StickerFrameSource) -> Void = { expanded = $0 }
+        let child = try XCTUnwrap(LoomScreens.childDocument("chat.reactions.bar", account: context,
+            state: ["reveal": .bool(true), "size": .list([.int(240), .int(60)])], native: ["reactions": [reaction], "revealSource": reveal]))
+        guard case var .record(item)? = child.initialState["items"]?.asList?.first else { return XCTFail("Missing reaction") }
+        item["frameKey"] = .string("test")
+        child.initialState["items"] = .list([.record(item)])
+        let bar = LoomView(document: child.document, context: try XCTUnwrap(child.context), initialState: child.initialState, frame: top.root.bounds, trust: child.trust)
+        child.configure?(bar)
+        top.root.addSubview(bar)
+        window.makeKeyAndOrderFront(nil)
+        weak var menu: LoomMenuHost? = showReactionMenu(top)
+        menu?.options.onClose = { events.append("close") }
+        LoomHostMotion.advance(to: LoomHostMotion.now() + 1)
+        XCTAssertTrue(bar.handle("artworkLoaded", [.string("c42")]))
+        bar.updateNow()
+        let more = try XCTUnwrap(bar.pageRect(id: "showMore"))
+        XCTAssertTrue(bar.click(at: CGPoint(x: more.midX, y: more.midY)))
+        let source = try XCTUnwrap(expanded)
+        let picker = ReactionsWindowController(context, peerId: context.peerId, selectedItems: [], react: { _, _ in })
+        let page = try XCTUnwrap(LoomScreenController.live.allObjects.first { $0.screenId == "entertainment.emojies" })
+        var revealing: Bool { page.view.shownMask != nil }
+        picker.show(.init(view: source.view, rowY: source.rowY, collect: {
+            let frames = source.collect()
+            XCTAssertEqual(bar.value(of: "carryKeys"), [.string("c42")])
+            events.append(revealing ? "early reveal" : "collect")
+            return frames
+        }, revealDidStart: source.revealDidStart))
+        let popup = try XCTUnwrap(page.view.window as? PortableWindow)
+        XCTAssertTrue(popup.isVisible)
+        let focus = popup.keyWindowUpdater.start(next: { if $0 { events.append(revealing ? "focus" : "missing reveal") } })
+        withExtendedLifetime(child) { page.readyOnce() }
+        focus.dispose()
+        XCTAssertEqual(events, ["collect", "close", "focus"])
+        let point = page.view.convert(CGPoint(x: page.view.bounds.maxX - 30, y: page.view.bounds.midY), to: nil)
+        XCTAssertFalse(try XCTUnwrap(popup.host(at: point)).isWithin(page.view))
+        LoomHostMotion.advance(to: LoomHostMotion.now() + 1)
+        XCTAssertTrue(try XCTUnwrap(popup.host(at: point)).isWithin(page.view))
+        waitUntil("The menu is released while the picker is open") { menu == nil && popup.isVisible && page.popFromStack != nil }
+        XCTAssertEqual(bar.value(of: "retired"), .bool(true))
+        page.leave()
+        LoomHostMotion.advance(to: LoomHostMotion.now() + 1)
+    }
+
+    func testDetachedReactionStripLeavesAnUnrelatedMenuOpen() throws {
+        let context = try account(), menu = showReactionMenu()
+        defer { LoomMenuPresenter.closeAll() }
+        var closes = 0, starts = 0
+        let picker = ReactionsWindowController(context, peerId: context.peerId, selectedItems: [], react: { _, _ in }, onClose: { closes += 1 })
+        picker.show(.init(view: LoomHostView(frame: window.root.bounds), rowY: nil, collect: { [] }, revealDidStart: { starts += 1 }))
+        XCTAssertEqual([closes, starts], [1, 1])
+        XCTAssertTrue(menu.isShown)
     }
 
     func testReactionWithoutAPanelPlaysOverTheIconAndLetsClicksThrough() throws {

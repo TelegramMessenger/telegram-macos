@@ -62,6 +62,19 @@ pub enum LineStyle {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Limits {
+    Side,
+    Display,
+    AboveBelow,
+}
+
+impl Limits {
+    pub(crate) fn stack_in(self, style: LineStyle) -> bool {
+        self == Self::AboveBelow || (self == Self::Display && style == LineStyle::Display)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Alignment {
     Left,
     Center,
@@ -221,8 +234,8 @@ pub struct TableId(pub(crate) u32);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Content {
     Text(Span),
-    Operator { name: Span, limits: bool },
-    Stack { base: List, spacing: i8, limits: bool },
+    Operator { name: Span, limits: Limits },
+    Stack { base: List, spacing: i8, limits: Limits },
     Fraction { numerator: List, denominator: List, has_rule: bool, brackets: Brackets, continued: Option<Alignment> },
     Radical { radicand: List, degree: Option<List> },
     Inner { list: List, left: Delimiter, right: Delimiter, size: DelimiterSize },

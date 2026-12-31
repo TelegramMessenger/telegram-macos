@@ -68,12 +68,12 @@ func installAppActions() {
 
 private func installStarsAppActions() {
     registerForAccount(.starsGiftTransferBlockchainOption, whenUnavailable: nil) { context, input in
-        giftTransferBlockchainOption(context: context, window: input.0, gift: input.1, reference: input.2, profileGiftsContext: input.3, analyticsContext: input.4, walletAddress: {
+        giftTransferBlockchainOption(context: context, window: input.0, gift: input.1, reference: input.2, profileGiftsContext: input.3, analyticsContext: input.4, request: input.5, walletAddress: {
             if #available(macOS 10.15, *) { return giftWalletAddress(context) }
             return nil
         }, openWallet: {
             if #available(macOS 10.15, *) { WalletUI.showWallet(context: context, walletContext: context.walletContext, for: input.0, analyticsContext: input.4, opensCollectibles: true) }
-        }, openLink: { execute(inapp: .external(link: $0, false)) })
+        })
     }
     if #available(macOS 10.15, *) {
         registerForAccount(.starsCanManageOnchainGift, whenUnavailable: false) { WalletUI.canManageOnchainGift(peerId: $0.peerId, gift: $1, walletAddress: giftWalletAddress($0)) }

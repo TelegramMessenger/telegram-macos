@@ -3,6 +3,7 @@ import AppAnalytics
 import Foundation
 import InputDataUI
 import LoomCore
+import LoomTelegram
 import LoomTelegramAPI
 import TelegramCore
 import TelegramEngineBackend
@@ -10,17 +11,9 @@ import XCTest
 @testable import StarsUI
 
 final class StarsPageBackendTests: XCTestCase {
-    private var accountFolder: URL?
-
-    override func tearDown() {
-        if let accountFolder { OfflineAccount.removeAccountDirectory(accountFolder) }
-        accountFolder = nil
-        super.tearDown()
-    }
-
     private func makeBackend() throws -> LoomAppDataAccountBackend {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        accountFolder = folder
+        addTeardownBlock { OfflineAccount.removeAccountDirectory(folder) }
         let account = try OfflineAccount.open(at: folder.path).account
         return LoomAppDataAccountBackend(engine: TelegramEngine(account: account), hooks: LoomAppDataAccountHooks(visibility: .complete()))
     }
@@ -28,11 +21,6 @@ final class StarsPageBackendTests: XCTestCase {
     private func makeCall(_ done: ((Result<Value, LoomCallError>) -> Void)? = nil) -> LoomCall {
         if let done { return LoomCall(token: .init(deliver: done)) { _, _ in } }
         return LoomCall(trust: .app) { _, _ in }
-    }
-
-    private func fields(_ value: Value?) -> LoomRecord? {
-        if case let .record(record)? = value { return record }
-        return nil
     }
 
     private func observeOnce(_ page: any LoomPageBackend, _ op: LoomAppDataRead, _ args: [Value], _ backend: LoomAppDataAccountBackend, async: Bool = false) throws -> Value? {
@@ -61,7 +49,7 @@ final class StarsPageBackendTests: XCTestCase {
         wait(for: [fulfilled], timeout: 5)
 
         let preview = GiftUpgradePreview(id: 42) { _ in false }
-        let auction = fields(try observeOnce(preview, .auction, [42], backend, async: true))
+        let auction = try observeOnce(preview, .auction, [42], backend, async: true).flatMap(LoomRecord.init(loomArgument:))
         XCTAssertEqual(auction?["ready"], true)
         XCTAssertEqual(auction?["hasGift"], false)
         let token = LoomCallToken { _ in }
@@ -95,7 +83,7 @@ final class StarsPageBackendTests: XCTestCase {
         let backend = try makeBackend()
         let provider = CheckoutCardProvider("pk_test", true, .stripe)
         XCTAssertNil(provider.observe(try XCTUnwrap(LoomReadRequest(.paymentCountries, [])), makeCall(), backend) { _ in })
-        let billing = try XCTUnwrap(fields(try observeOnce(provider, .billing, [], backend)))
+        let billing = try XCTUnwrap(try observeOnce(provider, .billing, [], backend).flatMap(LoomRecord.init(loomArgument:)))
         XCTAssertTrue((1...12).contains(billing["month"]?.asInt ?? 0))
         XCTAssertGreaterThanOrEqual(billing["year"]?.asInt ?? 0, 2024)
         XCTAssertNotNil(billing["countries"]?.asList)
@@ -108,6 +96,6 @@ final class StarsPageBackendTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: bundleDir) }
         try "+1;US;United States\n+31;NL;Netherlands\n".write(to: bundleDir.appendingPathComponent("countries"), atomically: true, encoding: .utf8)
         let bundle = try XCTUnwrap(Bundle(url: bundleDir))
-        XCTAssertEqual(CheckoutCardProvider.billingCountries(from: bundle).asList?.compactMap { fields($0)?["id"]?.text }, ["US", "NL"])
+        XCTAssertEqual(CheckoutCardProvider.billingCountries(from: bundle).asList?.compactMap { LoomRecord(loomArgument: $0)?["id"]?.text }, ["US", "NL"])
     }
 }

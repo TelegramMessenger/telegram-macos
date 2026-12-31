@@ -12,7 +12,6 @@ import TelegramTheme
 import TelegramContext
 import TelegramUtils
 import AppAnalytics
-import LoomCore
 import LoomTelegram; import LoomTelegramAPI; import PlatformServices; import TelegramEngineBackend
 
 func settingsPeerColorsLabelValue(peer: EnginePeer?, context: any AccountContextProtocol, isDark: Bool = theme.colors.isDark) -> Value {

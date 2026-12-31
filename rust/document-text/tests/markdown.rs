@@ -350,3 +350,11 @@ fn every_named_html_entity_is_read_as_text() {
     let page = markdown::read(b"[a](https://e.org/&lowbar;)", |_| None).0.unwrap();
     assert_eq!(&page.strings[page.runs[0].link.unwrap().range()], b"https://e.org/_");
 }
+
+#[test]
+fn raw_html_blocks_read_every_named_entity() {
+    let page = markdown::read(b"<p>a&vert;b &lbrace;x&rbrace; &sect; &eacute; &NotEqualTilde;</p>", |_| None).0.unwrap();
+    assert_eq!(String::from_utf8(page.text).unwrap(), "a|b {x} \u{a7} \u{e9} \u{2242}\u{338}");
+    let page = markdown::read(b"<p>&vert &nope; &amp &#0; end</p>", |_| None).0.unwrap();
+    assert_eq!(String::from_utf8(page.text).unwrap(), "&vert &nope; &amp &#0; end");
+}

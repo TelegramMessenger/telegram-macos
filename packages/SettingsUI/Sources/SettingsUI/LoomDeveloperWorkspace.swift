@@ -6,7 +6,6 @@ import AssistantStudio
 import Localization
 import LoomCompiler
 import LoomApp
-import LoomCore
 import LoomTelegramAPI
 import LoomPlugins
 import LoomTelegram

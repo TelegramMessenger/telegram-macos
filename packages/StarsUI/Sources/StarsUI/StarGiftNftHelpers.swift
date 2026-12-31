@@ -11,35 +11,20 @@ import LoomTelegram
 import SwiftSignalKit
 
 extension StarGift.UniqueGift.Attribute.Rarity {
-    public var badgeText: String {
+    fileprivate var badge: (text: String, color: PlatformColor?) {
         switch self {
         case let .permille(value):
             let isWhole = value > 0 && value % 10 == 0
             let percent = String(format: isWhole ? "%.0f%%" : "%.1f%%", locale: SystemLanguage.formats, Double(max(value, 1)) / 10)
-            return value == 0 ? "<" + percent : percent
+            return (value == 0 ? "<" + percent : percent, nil)
         case .rare:
-            return L.gift.uniqueRarityRare
+            return (L.gift.uniqueRarityRare, PlatformColor(0x25A3B9))
         case .epic:
-            return L.gift.uniqueRarityEpic
+            return (L.gift.uniqueRarityEpic, PlatformColor(0xAF52DE))
         case .legendary:
-            return L.gift.uniqueRarityLegendary
+            return (L.gift.uniqueRarityLegendary, PlatformColor(0xD57E32))
         case .uncommon:
-            return L.gift.uniqueRarityUncommon
-        }
-    }
-
-    public var badgeColor: PlatformColor? {
-        switch self {
-        case .permille:
-            return nil
-        case .rare:
-            return PlatformColor(0x25A3B9)
-        case .epic:
-            return PlatformColor(0xAF52DE)
-        case .legendary:
-            return PlatformColor(0xD57E32)
-        case .uncommon:
-            return PlatformColor(0x22B447)
+            return (L.gift.uniqueRarityUncommon, PlatformColor(0x22B447))
         }
     }
 }
@@ -51,7 +36,7 @@ extension ProfileGiftsContext.State.StarGift {
 }
 
 extension StarGift.UniqueGift.Attribute {
-    private var details: (name: String, file: TelegramMediaFile?, rarity: Rarity, heading: (id: String, title: () -> String)?) {
+    fileprivate var details: (name: String, file: TelegramMediaFile?, rarity: Rarity, heading: (id: String, title: () -> String)?) {
         switch self {
         case let .model(name, file, rarity, _): return (name, file, rarity, ("model", { L.gift.uniqueModel }))
         case let .pattern(name, file, rarity): return (name, file, rarity, ("pattern", { L.gift.uniqueSymbol }))
@@ -72,9 +57,9 @@ public func makeStarGiftAttributesFooter(gift: StarGift.UniqueGift, includeValue
 
 func transferAttributeRows(gift unique: StarGift.UniqueGift, includeValue: Bool) -> [ModalAlertData.TableRow] {
     var rows = unique.attributes.compactMap { attribute -> ModalAlertData.TableRow? in
-        guard let kind = attribute.tableHeading else { return nil }
-        let rarity = attribute.rarity
-        return .init(title: kind.title(), value: attribute.name, badge: .init(text: rarity.badgeText, color: rarity.badgeColor))
+        guard case let (name, _, rarity, kind?) = attribute.details else { return nil }
+        let badge = rarity.badge
+        return .init(title: kind.title(), value: name, badge: .init(text: badge.text, color: badge.color))
     }
 
     if let valueAmount = unique.valueAmount, let currency = unique.valueCurrency, includeValue {

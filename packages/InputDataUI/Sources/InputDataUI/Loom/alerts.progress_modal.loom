@@ -33,6 +33,13 @@ on dismiss() {
     }
 }
 
+on willDisappear() {
+    if !dismissed {
+        dismissed = true
+        ui.done("leave")
+    }
+}
+
 ZStack {
     PendingBadge(chrome: chrome(), cancellable: data.cancellable)
         .accessibility(l10n("VoiceOver.Common.Loading"), role: data.cancellable ? "button" : "progressIndicator", help: data.cancellable ? l10n("Modal.Cancel") : "")
