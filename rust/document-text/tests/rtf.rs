@@ -173,6 +173,25 @@ fn limits_match_swift() {
 }
 
 #[test]
+fn section_breaks_keep_text_on_separate_lines() {
+    for sanitized in [false, true] {
+        let data = document(r"\pard\plain{\b Page one\sect}\sectd\sbkpage \pard Page two\sect Page three\par");
+        let result = rtf::read(&data, sanitized, |_| false).unwrap();
+        assert_eq!(result.text, "Page one\nPage two\nPage three\n");
+        assert!(result.runs[0].bold);
+        assert_eq!((result.runs[0].location, result.runs[0].length), (0, 9));
+        assert_eq!(result.runs[1].location, 9);
+    }
+}
+
+#[test]
+fn section_breaks_keep_existing_line_breaks() {
+    let data = document(r"\sect One\par\sect Two\line\sect Three\page\sect Four");
+    let result = rtf::read(&data, true, |_| false).unwrap();
+    assert_eq!(result.text, "One\nTwo\u{2028}Three\u{000c}Four");
+}
+
+#[test]
 fn plain_text_stops_at_controls_and_groups() {
     let data = document(r"start {\b bold \{braces\}}\u233? more\\end");
     let result = rtf::read(&data, true, |_| false).unwrap();

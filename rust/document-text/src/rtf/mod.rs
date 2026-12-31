@@ -557,7 +557,15 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
                 return Ok(());
             }
             b"par" | b"cell" | b"nestcell" => self.newline()?,
-            b"sect" => self.end_paragraph()?,
+            b"sect" => {
+                if self.state.dest == Destination::Text
+                    && !self.text.is_empty()
+                    && !self.text.ends_with(['\n', '\u{2028}', '\u{000c}'])
+                {
+                    self.append(10)?;
+                }
+                self.end_paragraph()?;
+            }
             b"listtext" | b"pntext" if self.state.dest == Destination::Text => self.enter(Destination::ListMarker),
             b"stylesheet" | b"info" | b"pict" | b"header" | b"headerl" | b"headerr" | b"headerf" | b"footer"
             | b"footerl" | b"footerr" | b"footerf" | b"footnote" | b"listtext" | b"pntext" | b"object" | b"comment"
