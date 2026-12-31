@@ -296,7 +296,7 @@ enum EditVideoExport {
             }
             let queue = DispatchQueue(label: "org.telegram.editVideo.export")
             queue.async {
-                guard !isCancelled(), let media = Platform.current.mediaEditing, let composition = trimmedComposition(spec) else { return finish(false) }
+                guard !isCancelled(), spec.maximumBytes == nil || growth == nil, let media = Platform.current.mediaEditing, let composition = trimmedComposition(spec) else { return finish(false) }
                 guard spec.needsRender else {
                     let copy = media.passthrough(composition, to: url, completion: deliver)
                     return work.set(ActionDisposable(action: copy.cancel))

@@ -99,6 +99,19 @@ final class EditVideoExportTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
     }
 
+    func testAFileThatGrowsCannotBeKeptWithinALimit() throws {
+        var spec = EditVideoRenderSpec(url: fixtures.appendingPathComponent("h264.mp4"), trimStart: 0.5, trimEnd: 2.5, isMuted: true)
+        spec.maximumBytes = 2 * 1024 * 1024
+        let url = temporaryFolder().appendingPathComponent("movie.mp4"), done = expectation(description: "refused")
+        let export = EditVideoExport.export(spec, to: url, growth: { _, _, _ in XCTFail("a refused export wrote a file") }).start(next: { saved in
+            XCTAssertFalse(saved)
+            done.fulfill()
+        })
+        wait(for: [done], timeout: 10)
+        export.dispose()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+    }
+
     func testATrimKeepsItsMilliseconds() throws {
         let spec = EditVideoRenderSpec(url: try writeNoise(seconds: 2, side: 64), trimStart: 0.069, trimEnd: 0.955, isMuted: true)
         let player = try XCTUnwrap(Platform.current.makeMediaPlayer())
