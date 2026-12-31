@@ -143,7 +143,7 @@ impl<'a> Output<'a> {
         self.check()
     }
 
-    pub fn push_tab(&mut self) -> Result<(), Refused> {
+    pub fn push_tabs(&mut self, count: usize) -> Result<(), Refused> {
         if self.soft_end == Some(self.text.len()) && self.cell_start != self.soft_end {
             self.text.pop();
             self.units -= 1;
@@ -157,8 +157,8 @@ impl<'a> Output<'a> {
                 }
             }
         }
-        self.text.push(b'\t');
-        self.units += 1;
+        self.text.resize(self.text.len() + count, b'\t');
+        self.units += count;
         self.is_started = true;
         self.check()
     }
