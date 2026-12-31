@@ -330,12 +330,6 @@ func captionLines(call, members) = call.captionStatus == "active" ? map(call.cap
 
 func messageStyle() = ["bold": ["weight": "bold"], "code": ["code": true, "color": "accent"], "pre": ["code": true], "link": ["color": "accent"], "quote": [:]]
 func messageRuns(m) = entities.spans(m.text, m.entities, messageStyle())
-func messageEmojiKey(message, fileId) = call.reactionFrames[fileId] ?? call.messageFrames[message][fileId]
-func callEmojiSource(key, mode) = key == nil ? "" : "frames:" + key + ":" + mode + ":tint"
-func messageEmojiSpan(message, span) {
-    let key = span.emoji == nil ? nil : messageEmojiKey(message, span.emoji)
-    return key == nil ? span : mergeRecord(span, ["emoji": callEmojiSource(key, "once:end=last")])
-}
 func messageReaction(m) = m.entityCount == 1 && count(messageRuns(m)) == 1 ? messageRuns(m)[0].emoji : nil
 func messageFacts(m) = mergeRecord(m, ["reactionFileId": messageReaction(m), "isReaction": messageReaction(m) != nil])
 
@@ -900,47 +894,25 @@ on playerControlsIdle() {
     }
 }
 
-func reactionEffectName(f) = f.custom ? "effect:" + f.fileId : callEmojiSource(call.reactionFrames[f.effectFileId], "once:end=first")
-func reactionFlightSource(f) = callEmojiSource(messageEmojiKey(f.message, f.fileId), "still")
-func reactionLanding(f) = ["id": f.message, "effect": reactionEffectName(f), "size": f.custom ? 160 : 80]
+func reactionEffectName(f) = f.custom ? "effect:" + f.fileId : (f.effectFileId != nil ? "around:" + f.effectFileId : "")
 
 func flyNewReactions() {
     if count(reactionFlights) > 0 {
-        let visible = map(data.messages, m => m.id)
-        var flights = filter(reactionFlights, f => f.message == nil || indexOf(visible, f.message) >= 0)
+        var flights = reactionFlights
         for m in data.messages {
             if m.outgoing && m.reactionFileId != nil && indexOf(seenMessageIds, m.id) < 0 {
-                let i = findIndex(flights, f => f.message == nil && f.fileId == m.reactionFileId)
+                let i = indexOf(map(flights, f => f.fileId), m.reactionFileId)
                 if i >= 0 {
-                    let f = [...flights[i], "message": m.id]
+                    let f = flights[i]
                     flights = removeAt(flights, i)
-                    if env.reduceMotion {
-                        playReactionLanding(reactionLanding(f))
-                    } else {
-                        flights = flights + [f]
-                    }
+                    landingReactions = landingReactions + [["id": m.id, "effect": reactionEffectName(f), "size": f.custom ? 160 : 80]]
+                    effects.fly("sticker:" + f.fileId, f.from, "message-text-" + m.id, ["size": 26, "then": "reactionLanded"])
                 }
             }
         }
         reactionFlights = flights
     }
     seenMessageIds = map(data.messages, m => m.id)
-}
-
-on reactionFrame(message, source, event) {
-    if event != "load" && event != "failed" { return }
-    let i = findIndex(reactionFlights, f => f.message == message)
-    if i < 0 { return }
-    let f = reactionFlights[i]
-    if source != reactionFlightSource(f) { return }
-    reactionFlights = removeAt(reactionFlights, i)
-    let landing = reactionLanding(f)
-    if event == "failed" || env.reduceMotion {
-        playReactionLanding(landing)
-    } else {
-        landingReactions = landingReactions + [landing]
-        effects.fly(source, f.from, "message-text-" + message, ["size": 26, "then": "reactionLanded"])
-    }
 }
 
 let reactionStripLimit = 7
@@ -990,13 +962,9 @@ on reactionLanded() {
     if count(landingReactions) > 0 {
         let landed = landingReactions[0]
         landingReactions = removeAt(landingReactions, 0)
-        playReactionLanding(landed)
-    }
-}
-
-func playReactionLanding(landed) {
-    if landed.effect != "" {
-        effects.play(landed.effect, "message-" + landed.id, ["size": landed.size, "anchor": "trailing", "inset": 14, "duration": 10])
+        if landed.effect != "" {
+            effects.play(landed.effect, "message-" + landed.id, ["size": landed.size, "anchor": "trailing", "inset": 14, "duration": 10])
+        }
     }
 }
 
@@ -1684,7 +1652,7 @@ func messageRow(m) {
     let author = dotted(m.authorName, 30)
     let inline = author != "" && !m.isReaction
     return mergeRecord(m, ["authorName": author, "inlineAuthor": inline,
-        "spans": (inline ? [["text": author + " ", "weight": "medium"]] : []) + map(messageRuns(m), s => messageEmojiSpan(m.id, s))])
+        "spans": (inline ? [["text": author + " ", "weight": "medium"]] : []) + messageRuns(m)])
 }
 
 func messageRows(messages) = map(messages, m => messageRow(m))
@@ -1868,17 +1836,6 @@ ZStack(alignment: .topLeading) {
             }.fillWidth().margin(bottom: height - messageBottom)
             ControlsBar(viewportWidth: controlsViewportWidth)
         }.frame(width: controlsViewportWidth).fillHeight()
-
-        let waiting = filter(reactionFlights, f => f.message != nil)
-        for f in waiting key f.message {
-            let source = reactionFlightSource(f)
-            if source != "" {
-                TintedMedia(name: source, ink: "accent").frame(width: 26, height: 26)
-                    .offset(x: f.from[0] + (f.from[2] ?? 0) / 2 - 13, y: f.from[1] + (f.from[3] ?? 0) / 2 - 13)
-                    .onChange { emit("reactionFrame", f.message, source, newValue.event) }
-                    .accessibility(role: "none").aboveNatives().hitThrough()
-            }
-        }
 
         if data.messageInputOpen {
             SendMessageOverlay(sidebar: showSidebar)

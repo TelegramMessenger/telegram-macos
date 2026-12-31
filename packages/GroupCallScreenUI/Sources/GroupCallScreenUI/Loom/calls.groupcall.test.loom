@@ -2768,65 +2768,12 @@ test "a sent reaction flies once to the next outgoing message with its file and 
     expect(state("seenMessageIds") == ["5"])
     set(call: mergeRecord(state("call"), ["messages": [["id": "5", "authorId": "101", "authorName": "Ada", "entityCount": 1, "outgoing": false, "avatar": "", "text": "x", "entities": [["type": "customEmoji", "offset": 0, "length": 1, "fileId": "77"]]], ["id": "6", "authorId": "", "authorName": "", "entityCount": 1, "outgoing": true, "avatar": "", "text": "x", "entities": [["type": "customEmoji", "offset": 0, "length": 1, "fileId": "77"]]]]]))
     handle("change", args: ["call"])
-    expect(count(state("reactionFlights")) == 2)
+    expect(count(state("reactionFlights")) == 1)
     expect(state("reactionFlights")[0].fileId == "78")
-    expect(state("reactionFlights")[1].message == "6")
     expect(count(state("landingReactions")) == 0)
     set(call: mergeRecord(state("call"), ["messages": [["id": "5", "authorId": "101", "authorName": "Ada", "entityCount": 1, "outgoing": false, "avatar": "", "text": "x", "entities": [["type": "customEmoji", "offset": 0, "length": 1, "fileId": "77"]]], ["id": "6", "authorId": "", "authorName": "", "entityCount": 1, "outgoing": true, "avatar": "", "text": "x", "entities": [["type": "customEmoji", "offset": 0, "length": 1, "fileId": "77"]]]]]))
     handle("change", args: ["call"])
-    expect(count(state("reactionFlights")) == 2)
-}
-
-test "call messages keep the reaction ID and render their registered emoji once" {
-    set(call: ["reactionFrames": ["77": "builtin"], "messageFrames": ["6": ["77": "earlier", "78": "custom"]]])
-    set(call: mergeRecord(call, ["messages": [["id": "6", "authorName": "", "entityCount": 1, "text": "x", "entities": [["type": "customEmoji", "offset": 0, "length": 1, "fileId": "77"]]]]]))
-    expect(messageFacts(call.messages[0]).reactionFileId == "77")
-    expect(messageRow(messageFacts(call.messages[0])).spans[0].emoji == "frames:builtin:once:end=last:tint")
-    set(call: mergeRecord(call, ["messages": [["id": "6", "authorName": "", "entityCount": 1, "text": "x", "entities": [["type": "customEmoji", "offset": 0, "length": 1, "fileId": "78"]]]]]))
-    expect(messageFacts(call.messages[0]).reactionFileId == "78")
-    expect(messageRow(messageFacts(call.messages[0])).spans[0].emoji == "frames:custom:once:end=last:tint")
-    expect(messageEmojiSpan("6", ["text": "x", "weight": "bold"]).weight == "bold")
-}
-
-test "call reaction flights use the first frame and builtin bursts return to it" {
-    set(call: ["reactionFrames": ["88": "around"], "messageFrames": ["6": ["77": "flight"]]])
-    expect(callEmojiSource(messageEmojiKey("6", "77"), "still") == "frames:flight:still:tint")
-    expect(reactionEffectName(["fileId": "77", "effectFileId": "88", "custom": false]) == "frames:around:once:end=first:tint")
-    expect(reactionEffectName(["fileId": "77", "custom": true]) == "effect:77")
-    expect(reactionEffectName(["fileId": "77", "custom": false]) == "")
-}
-
-test "a call reaction waits for the first frame at flight size" {
-    fixture("live-facts")
-    handle("reactionSent", args: ["77", [10, 20, 26, 26], "88", false])
-    set(call: mergeRecord(call, ["messages": [["id": "6", "authorId": "", "authorName": "", "entityCount": 1, "outgoing": true, "avatar": "", "text": "x", "entities": [["type": "customEmoji", "offset": 0, "length": 1, "fileId": "77"]]]], "reactionFrames": ["88": "around"], "messageFrames": ["6": ["77": "sticker"]]]))
-    handle("change", args: ["call"])
-    expect(reactionFlights[0].message == "6")
-    expectCall("effects.fly", count: 0)
-    advance(900)
-    expectCall("effects.fly", count: 0)
-    handle("reactionFrame", args: ["6", "frames:sticker:still:tint", "load"])
-    expectCall("effects.fly", args: ["frames:sticker:still:tint", [10, 20, 26, 26], "message-text-6", ["size": 26, "then": "reactionLanded"]], count: 1)
-    handle("reactionFrame", args: ["6", "frames:sticker:still:tint", "load"])
-    expectCall("effects.fly", count: 1)
-}
-
-test "a replaced or removed call reaction cannot start from a stale frame" {
-    fixture("live-facts")
-    handle("reactionSent", args: ["77", [10, 20, 26, 26], nil, true])
-    set(call: mergeRecord(call, ["messages": [["id": "6", "authorId": "", "authorName": "", "entityCount": 1, "outgoing": true, "avatar": "", "text": "x", "entities": [["type": "customEmoji", "offset": 0, "length": 1, "fileId": "77"]]]], "messageFrames": ["6": ["77": "old"]]]))
-    handle("change", args: ["call"])
-    expect(reactionFlights[0].message == "6")
-    set(call: mergeRecord(call, ["messageFrames": ["6": ["77": "replacement"]]]))
-    handle("change", args: ["call"])
-    handle("reactionFrame", args: ["6", "frames:old:still:tint", "load"])
-    expect(count(reactionFlights) == 1)
-    expectCall("effects.fly", count: 0)
-    set(call: mergeRecord(call, ["messages": []]))
-    handle("change", args: ["call"])
-    handle("reactionFrame", args: ["6", "frames:replacement:still:tint", "load"])
-    expect(count(reactionFlights) == 0)
-    expectCall("effects.fly", count: 0)
+    expect(count(state("reactionFlights")) == 1)
 }
 
 test "at most eight reactions wait for their messages" {
