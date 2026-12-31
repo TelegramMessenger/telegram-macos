@@ -114,7 +114,7 @@ final class OpenTypeFormulaFont: PlatformFormulaFont {
     }
 
     func metrics(of glyph: UInt16, size: CGFloat) -> PlatformGlyphMetrics {
-        readMetrics([0] + OpenTypeCodec.u64(Double(size).bitPattern) + OpenTypeCodec.u16(glyph))
+        readMetrics(0, size, OpenTypeCodec.u16(glyph))
     }
 
     func metrics(of text: String, size: CGFloat) -> PlatformGlyphMetrics {
@@ -123,14 +123,13 @@ final class OpenTypeFormulaFont: PlatformFormulaFont {
     }
 
     func ownMetrics(of text: String, size: CGFloat) -> PlatformGlyphMetrics {
-        readMetrics([1] + OpenTypeCodec.u64(Double(size).bitPattern) + Array(text.utf8))
+        readMetrics(1, size, Array(text.utf8))
     }
 
-    private func readMetrics(_ input: [UInt8]) -> PlatformGlyphMetrics {
-        var out: [UInt8] = [
-            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        ]
+    private func readMetrics(_ kind: UInt8, _ size: CGFloat, _ rest: [UInt8]) -> PlatformGlyphMetrics {
+        let bits = Double(size).bitPattern
+        let input = [kind] + OpenTypeCodec.u32(UInt32(truncatingIfNeeded: bits)) + OpenTypeCodec.u32(UInt32(truncatingIfNeeded: bits >> 32)) + rest
+        var out = [UInt8](repeating: 0, count: 40)
         guard telegram_open_type_formula_metrics(handle, input, input.count, &out, 40) == TELEGRAM_RUST_DONE else {
             return PlatformGlyphMetrics(advance: 0, bounds: CGRect())
         }
