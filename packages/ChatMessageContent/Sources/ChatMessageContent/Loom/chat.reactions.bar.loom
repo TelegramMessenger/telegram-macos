@@ -309,12 +309,13 @@ component ReactionArtwork(item, index) {
             StarSparkles(width: rect[2], height: rect[3]).id("stars-sparkles-\(index)")
         }
         if source != nil {
-            TintedMedia(name: source, ink: item.ink ?? "accent").frame(width: rect[2], height: rect[3])
-                .cornerRadius(item.custom && item.selected ? 4 : 0).clip().offset(x: rect[0], y: rect[1])
-                .onChange {
-                    if newValue.event == "load" { emit("artworkLoaded", item.key) }
-                    else if newValue.event == "end" || newValue.event == "failed" { emit("artworkEnded", item.key) }
-                }.id("reaction-frame-" + item.key)
+            RoundedFrame(width: rect[2], height: rect[3], radius: item.custom && item.selected ? 4 : 0) {
+                TintedMedia(name: source, ink: item.ink ?? "accent").frame(width: rect[2], height: rect[3])
+                    .onChange {
+                        if newValue.event == "load" { emit("artworkLoaded", item.key) }
+                        else if newValue.event == "end" || newValue.event == "failed" { emit("artworkEnded", item.key) }
+                    }.id("reaction-frame-" + item.key)
+            }.clip().offset(x: rect[0], y: rect[1])
         }
         let fallback = artworkFallback(item)
         if fallback && !artworkReady[item.key] {
