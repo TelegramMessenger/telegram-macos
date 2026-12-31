@@ -595,7 +595,7 @@ component AccountRow(a, isCurrent = false) {
         HStack(spacing: 0, alignment: .top) {
             ListRowTitle(text: title).lineLimit(1)
             if badge.width > 0 {
-                PeerNameBadge(badge: badge, images: nameMark.nameBadgeImages(badge, shownNameBadges[statusId]), id: statusId)
+                PeerNameBadgeSwap(badge: badge, images: nameMark.nameBadgeImages(badge, shownNameBadges[statusId]), id: statusId)
                     .margin(leading: 2, trailing: 25 - 2 - badge.width).offsetY(1).id(statusId)
             }
         }.margin(leading: 10)
@@ -632,11 +632,11 @@ component AccountHeader(header) {
                     let bounce = statusBounce
                     let bounceScale = bounce > 0 ? [0.1, 0.183, 0.3636, 0.5662, 0.7467, 0.8854, 0.9785, 1.0318, 1.0549, 1.0581, 1.0501, 1.0375, 1.0245, 1.0135, 1.0053, 1.0001, 0.9973, 0.9962, 0.9963, 0.997, 0.9978, 0.9986, 0.9993, 0.9998, 1] : []
                     if header.premium {
-                        PeerNameBadge(badge: badge, images: images, id: "info-status").margin(leading: aligned == true ? 4 : 3, trailing: trailing, top: 3).pressOpacity(1)
+                        PeerNameBadgeSwap(badge: badge, images: images, id: "info-status").margin(leading: aligned == true ? 4 : 3, trailing: trailing, top: 3).pressOpacity(1)
                             .onTap { emit("open", "info-status") }.accessibility(statusSet() ? l10n("AccountSettings.ChangeStatus") : l10n("AccountSettings.UpdateStatus"), role: "button")
                             .keyframes(scale: bounceScale, duration: 0.3, curve: "linear", restart: bounce).opacity(statusFlying ? 0 : 1).id("info-status")
                     } else {
-                        PeerNameBadge(badge: badge, images: images, id: "info-status").margin(leading: aligned == true ? 4 : 3, trailing: trailing, top: 3)
+                        PeerNameBadgeSwap(badge: badge, images: images, id: "info-status").margin(leading: aligned == true ? 4 : 3, trailing: trailing, top: 3)
                             .keyframes(scale: bounceScale, duration: 0.3, curve: "linear", restart: bounce).opacity(statusFlying ? 0 : 1).id("info-status")
                     }
                 }
