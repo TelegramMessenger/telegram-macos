@@ -928,7 +928,21 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         if images == nil { images = (account as? LoomUIContextProviding)?.loomImages }
         if let slot = widthSlot { pending[slot] = .int(Int(self.view.bounds.width)) }
         if let slot = heightSlot { pending[slot] = .int(Int(self.view.bounds.height)) }
-        guard let hosted = source.openPage(document, context: viewContext(environment.currentContext), state: pending, frame: self.view.bounds, images: images, media: viewMedia, mediaMeasure: mediaMeasure, layers: viewLayers, trust: trust, hostText: hostTextRegistry), let mount = hosted.platformView else { return }
+        guard showPage(in: self.view.bounds) else { return }
+        if hostsSections { installSections() }
+        if sections == nil, readySlot == nil { readyOnce() } else { readyIfLoaded() }
+        if sections == nil, readySlot != nil, meta["readyWithoutTimeout"]?.isTruthy != true {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+                if let self, self.sections == nil { self.readyOnce() }
+            }
+        }
+        application?.handle("appear")
+        applyDoneState()
+        pageSession?.pageLoaded()
+    }
+    private func showPage(in frame: NSRect) -> Bool {
+        guard let hosted = source.openPage(document, context: viewContext(environment.currentContext), state: pending, frame: frame, images: images, media: viewMedia, mediaMeasure: mediaMeasure, layers: viewLayers, trust: trust, hostText: hostTextRegistry), let mount = hosted.platformView else { return false }
+        let previous = platformView
         (application, loomView) = (hosted, hosted.view)
         self.view.assistantContextProvider = self
         LoomScreenController.live.add(self)
@@ -985,23 +999,13 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
             self.checkScrollEnd(scroll)
             if self.loomView == nil { self.notifyPageScrolled() }
         }
-        self.view.addSubview(mount)
+        self.view.addSubview(mount, positioned: .above, relativeTo: previous)
+        previous?.removeFromSuperview()
         applyInsets()
         mount.updateNow()
         syncDoneEnabled()
         syncChrome(animated: false)
-        if hostsSections { installSections() }
-        if sections == nil {
-            if readySlot == nil { readyOnce() } else { readyIfLoaded() }
-            if readySlot != nil, meta["readyWithoutTimeout"]?.isTruthy != true {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
-                    if let self, self.sections == nil { self.readyOnce() }
-                }
-            }
-        }
-        hosted.handle("appear")
-        applyDoneState()
-        pageSession?.pageLoaded()
+        return true
     }
     private var appearedOnce = false, hiddenSinceAppear = false
     open override func viewWillAppear(_ animated: Bool) {
@@ -1087,12 +1091,13 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         let previousMeta = document.meta
         if doneTitleKey == previousMeta["done"]?.asString { doneTitleKey = doc.meta["done"]?.asString }
         #endif
+        let replaced = document
         document = doc
         self.origin = origin
         #if DEBUG
         defer { applyLiveMeta(from: previousMeta) }
         #endif
-        guard let loomView else { return }
+        guard let loomView else { return replacePage(of: replaced) }
         #if DEBUG
         loomView.applyScreenDefaults(from: doc, defaultFocus: !isPopoverScreen, resetBackground: true)
         barTitle = defaultBarTitle
@@ -1100,6 +1105,21 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         loomView.trust = trust
         application?.reload(context: viewContext(environment.currentContext), document: doc)
         _ = statePublisher.swap(loomView.statePublisher)
+    }
+    private func replacePage(of replaced: Document) {
+        guard let application, let mount = platformView, replaced != document else {
+            application?.update(context: viewContext(environment.currentContext), themeOnly: true)
+            return
+        }
+        let (place, field) = (pageOffset.y, mount.focusedFieldId)
+        pending = replaced.state.reduce(into: [:]) { kept, slot in
+            if let value = application.value(of: slot.name), value != slot.initial { kept[slot.name] = value }
+        }
+        mount.cancelPendingAwaits()
+        guard showPage(in: mount.frame) else { return }
+        barTitle = defaultBarTitle
+        pageScroll(toY: place)
+        if let field { platformView?.focusField(id: field, selectAll: false) }
     }
     private let appearanceDisposable = MetaDisposable()
     private var appliedAppearance: Appearance?
@@ -1222,15 +1242,12 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     private var pageWheeling = false
     private var pageScrollObservers: [Int: () -> Void] = [:]
     private var nextPageScrollObserver = 0
-    private var pageScrollObserverInstalled: (view: LoomView, id: Int)?
     public func observePageScroll(_ observer: @escaping () -> Void) -> (() -> Void)? {
         guard platformView != nil else { return nil }
-        if let view = loomView, pageScrollObserverInstalled?.view !== view {
-            if let installed = pageScrollObserverInstalled { installed.view.removeScrollObserver(installed.id) }
-            let id = view.addScrollObserver { [weak self, weak view] element in
+        if nextPageScrollObserver == 0, let view = loomView {
+            view.addScrollObserver { [weak self, weak view] element in
                 if let self, !self.pageScrollObservers.isEmpty, element === view?.firstScroll() { self.notifyPageScrolled() }
             }
-            pageScrollObserverInstalled = (view, id)
         }
         nextPageScrollObserver += 1
         let id = nextPageScrollObserver
