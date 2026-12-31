@@ -2076,7 +2076,7 @@ component TrimTimelineHandle(id, left, top, width, height) {
         .onDrag { if !ended { emit("trimPointer", id, "drag", dx) } }
         .accessibility(role: "none")
 }
-let contractsVersion = 11
+let contractsVersion = 12
 let listTitleRoles = ["text": "primary", "secondary": "secondary", "accent": "accent", "red": "destructive"]
 let listTitleInks = ["primary": "text", "secondary": "secondary", "accent": "accent", "destructive": "red"]
 component Switch(on, enabled = true) { Toggle(value: on).disabled(!enabled) }
