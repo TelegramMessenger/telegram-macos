@@ -1,4 +1,7 @@
 import AVFoundation
+import FeatureNavigation
+import LoomApp
+import SwiftSignalKit
 import PlatformServices
 import LoomAppKit
 import XCTest
@@ -82,6 +85,30 @@ final class AvatarVideoExportTests: XCTestCase {
         XCTAssertTrue(output.tracks(withMediaType: .audio).isEmpty)
         XCTAssertEqual(output.duration.seconds, 0.2, accuracy: 0.034)
     }
+
+    func testTheAvatarFilmIsSilentAndCutToItsMilliseconds() throws {
+        let fixture = URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../../tools/tests/video-playback/fixtures/h264.mp4").standardizedFileURL
+        XCTAssertFalse(AVURLAsset(url: fixture).tracks(withMediaType: .audio).isEmpty)
+        let video = try XCTUnwrap(EditedAvatarVideo(path: fixture.path))
+        let size = video.renderSize, side = min(size.width, size.height)
+        let crop = try XCTUnwrap(VideoAvatarCrop(record(["x": 0, "y": 0, "side": side]), size: record(["width": size.width, "height": size.height])))
+        let states = try XCTUnwrap(video.export(crop: crop, trim: VideoAvatarTrim(start: 0.1, end: 0.9), frame: nil))
+        let completed = expectation(description: "avatar MP4")
+        var written: String?
+        let export = states.start(next: { state in
+            if case let .complete(_, path, _) = state { written = path }
+        }, completed: { completed.fulfill() })
+        wait(for: [completed], timeout: 60)
+        export.dispose()
+        let url = URL(fileURLWithPath: try XCTUnwrap(written))
+        defer { try? FileManager.default.removeItem(at: url) }
+        let output = AVURLAsset(url: url)
+        XCTAssertTrue(output.tracks(withMediaType: .audio).isEmpty)
+        XCTAssertEqual(output.duration.seconds, 2.4, accuracy: 0.034)
+        XCTAssertLessThanOrEqual(try XCTUnwrap(url.resourceValues(forKeys: [.fileSizeKey]).fileSize), Int(avatarVideoMaximumBytes))
+    }
+
+    private func record(_ fields: [String: CGFloat]) -> Value { .record(fields.mapValues { .double(Double($0)) }) }
 
     func testCancelledWriterDoesNotRequestFrames() {
         let url = editImageCanvasWriteVideo(size: CGSize(width: 640, height: 640), frameCount: 6, isCancelled: { true }, prepare: { range -> [Int] in
