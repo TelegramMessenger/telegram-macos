@@ -617,7 +617,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
         screenProvider()?.refreshSearchBandStyle()
         PeerMediaMyStories.binding(controllers[.stories])?.setProfileTheme(rowTheme?.colors)
         PeerMediaMyStories.binding(controllers[.archiveStories])?.setProfileTheme(rowTheme?.colors)
-        giftsExternalArguments?.setProfileColors(rowTheme?.backgroundColor.cgColor, rowTheme?.grayTextColor.cgColor)
+        giftsExternalArguments?.setProfileColors(rowTheme?.backgroundColor, rowTheme?.grayTextColor)
         updateProfileBarButtons()
         if profileScreen?.view.window == nil {
             mainTable?.loomView?.updateNow()
@@ -987,7 +987,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
                 state: ["peerId": .string(String(peerId.toInt64())), "embedded": .bool(isProfileIntended)], native: ["profile": starGiftsProfile as Any]) as? LoomScreenController {
                 giftsExternalArguments = gifts.hosts.lazy.compactMap { $0 as? any PeerInfoGiftAlbums }.first
                 if let theme = profileAppearance?.mediaRowTheme {
-                    giftsExternalArguments?.setProfileColors(theme.backgroundColor.cgColor, theme.grayTextColor.cgColor)
+                    giftsExternalArguments?.setProfileColors(theme.backgroundColor, theme.grayTextColor)
                 }
                 controllers[mode] = gifts
                 return

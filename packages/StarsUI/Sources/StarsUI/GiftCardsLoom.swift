@@ -10,9 +10,8 @@ import TelegramUtils
 import TelegramMedia
 import CurrencyFormat
 import UniqueGiftBackground
-import LoomApp; import LoomCore
+import LoomApp
 import LoomTelegramAPI
-import LoomUI
 import LoomTelegram
 import TelegramEngineBackend
 
@@ -96,7 +95,7 @@ public final class GiftCardsLoom: LoomScreenLibrary, LoomPageBackend {
         record(.initialize(unique, showNumber: showNumber), key: key)
     }
 
-    public func record(_ option: GiftCardAsset, key: String, surface: LoomColor? = nil) -> Value {
+    public func record(_ option: GiftCardAsset, key: String, surface: PlatformColor? = nil) -> Value {
         let frame = context.flatMap { EmojiFrames.register(file: option.file, context: $0) }
         cards[key] = (frame, option.peer)
         var fields = CardFields(asset: key, model: frame?.themedKey ?? "", key: key, id: "gift." + key, giftId: option.gift.map { String($0.id) } ?? key,
@@ -105,7 +104,7 @@ public final class GiftCardsLoom: LoomScreenLibrary, LoomPageBackend {
                                 bare: option.nativeStarUniqueGift != nil && !option.showNumber, profile: option.nativeProfileGift != nil,
                                 preview: option.preview, transfer: option.transferable, grid: option.profileGrid,
                                 scale: Double(System.backingScale), now: Int(Date().timeIntervalSince1970))
-        fields.surface = surface.flatMap(LoomColorHex.clampedSRGB)
+        fields.surface = surface.flatMap { LoomColorHex.clampedSRGB($0.cgColor) }
         fields.toggle = option.selected
         if let generic = option.gift?.generic {
             fields.title = generic.title
