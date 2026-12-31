@@ -375,7 +375,7 @@ component PreviewForeground() {
                         }
                     }
                 }.frame(width: size.width, height: size.height)
-                    .opacity(active || shownFrame == nil ? 1 : 0).hitThrough()
+                    .hitThrough()
                     .offset(x: offset.x, y: offset.y).scale(stickerScale(frozen ? shownFraming[0] : zoom))
                     .keyframes(scale: active && !stillInterface && !stillArtwork(foreground.mode) ? previewPop() : [], duration: 0.2, restart: active)
                     .transition(previewExit()).id(foreground.id)

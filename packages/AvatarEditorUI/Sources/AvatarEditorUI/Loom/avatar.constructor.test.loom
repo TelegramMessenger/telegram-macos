@@ -279,6 +279,7 @@ test "A replacement waits for its own frame and export already points at the sel
     expect(state("shownFraming")[0] == 0.5 && state("shownFraming")[1] == 1)
     expect(state("shownFrame").file.key == "star" && still().file == "moon")
     expect(element("preview.sticker.star").exists && element("preview.sticker.moon").exists)
+    expect(element("preview.sticker.moon").visible)
     handle("previewLoaded", args: [1, "moon"])
     handle("previewLoaded", args: [2, "star"])
     expect(state("shownFrame").file.key == "star")
