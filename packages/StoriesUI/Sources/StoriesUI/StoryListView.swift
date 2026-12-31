@@ -11,7 +11,8 @@ import FeatureNavigation
 import InputDataUI
 import InputTextView
 import InAppSettings
-import LoomApp; import LoomCore
+import LoomApp
+import LoomCore
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
@@ -72,7 +73,6 @@ final class StoryListView {
     var id: EnginePeer.Id? { entry?.peer.id }
     var textResponder: LoomFocusTarget? { inputView?.input }
     var inputTextView: InputEditingSession? { inputView?.text }
-    var hasInput: Bool { textResponder != nil }
 
     private var entry: StoryContentContextState.FocusedSlice?
     private var streamMessages: StoryStreamMessages?

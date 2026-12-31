@@ -9,7 +9,8 @@ import InlineStickerLayer
 import FeatureNavigation
 import InputDataUI
 import InputView
-import LoomApp; import LoomCore
+import LoomApp
+import LoomCore
 import LoomTelegram
 import LoomUI
 import Strings
@@ -181,7 +182,6 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
     private var segments: Value?
     private let pickerFrames = PickerFrames()
     private let fileResolver = EmojiesFileResolver(capacity: 384)
-    private var cachedTheme: TelegramPresentationTheme { presentation ?? theme }
     private var loadsReactionPacksFirst: Bool { rules.reactionsFirst }
     var analyticsScreen: AnalyticsScreen? { rules.analytics.flatMap(AnalyticsScreen.init(rawValue:)) }
 
@@ -731,7 +731,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
         startPipeline()
         themeDisposable.set((appearanceSignal |> deliverOnMainQueue).start(next: { [weak self] _ in
             guard let self else { return }
-            host.isDark = cachedTheme.colors.isDark
+            host.isDark = (presentation ?? theme).colors.isDark
         }))
         let disposable = combineLatest(queue: .mainQueue(), frames.get(), hostPromise.get()).start(next: { [weak self] frame, host in
             guard let self else { return }
