@@ -57,6 +57,8 @@ func searchRowToken(t, emoji) = t.frame == nil ? t : [
     "x": t.frame[0], "y": t.frame[1], "w": t.frame[2], "h": t.frame[3]
 ]
 
+func savedTagEmojiSource(frameKey) = (frameKey ?? "") == "" ? "" : "frames:" + frameKey + ":still:tint"
+
 func searchRowButtons(p) {
     let buttons = p.leading + p.trailing
     let countAfter = last(p.leading).id
@@ -79,7 +81,8 @@ component HeaderSearchToken(t, scale, ns) {
         ZStack(alignment: .topLeading) {
             Picture(name: "icon.chatSearchToken").contentMode("nine 0 4 0 17").frame(width: t.w, height: t.h)
             if t.emoji != "" {
-                Picture(name: partImage(ns, t.emoji)).frame(width: 14, height: 14).margin(leading: 5, top: searchPixelFloor((t.h - 14) / 2, scale))
+                TintedMedia(name: savedTagEmojiSource(t.emoji), ink: .accent).frame(width: 14, height: 14)
+                    .margin(leading: 5, top: searchPixelFloor((t.h - 14) / 2, scale)).id(ns + "token.tag.emoji")
             }
         }.frame(width: t.w, height: t.h).margin(leading: t.x, top: t.y).transition("fade/0.2|fade/0.2").id(ns + "token.tag")
     } else {
@@ -229,7 +232,7 @@ func searchTagChip(p, tag) {
     let value = join(filter([t.selected ? (p.selectedLabel ?? l10n("VoiceOver.Common.Selected")) : nil, countText], label => label != nil), ", ")
     return [...t, "kind": "tag", "lock": "", "enabled": p.isPremium, "label": label, "value": value,
         "count": countText ?? "", "titleX": 26, "countX": t.titleWidth == nil ? 26 : 31 + t.titleWidth,
-        "textY": searchTagCenter(p.tagTextHeight ?? searchTagTextSize("A")[1], 26), "emoji": "searchtag:" + t.key, "emojiY": 5]
+        "textY": searchTagCenter(p.tagTextHeight ?? searchTagTextSize("A")[1], 26), "emojiY": 5]
 }
 
 func searchTagMenuItems(t) = [["title": t.titled ? l10n("Chat.Reaction.Context.EditTag") : l10n("Chat.Reaction.Context.AddLabel"), "id": "label", "icon": "menu_tag_rename"]]
@@ -241,8 +244,9 @@ component HeaderSearchTagChip(t, ns) {
         if t.lock != "" {
             Picture(name: partImage(ns, t.lock)).frame(width: t.lockW, height: t.lockH).margin(leading: 4, top: t.lockY)
         }
-        if t.emoji != "" {
-            Media(t.emoji).frame(width: 16, height: 16).margin(leading: 5, top: t.emojiY)
+        if (t.frameKey ?? "") != "" {
+            TintedMedia(name: savedTagEmojiSource(t.frameKey), ink: .accent).frame(width: 16, height: 16)
+                .margin(leading: 5, top: t.emojiY).id(ns + "tag.emoji." + t.key)
         }
         if t.title != "" {
             TintedLabel(text: t.title, font: 13, ink: unlock ? .accent : (t.selected ? "accentText" : .secondary)).lineLimit(1).margin(leading: t.titleX, top: t.textY)

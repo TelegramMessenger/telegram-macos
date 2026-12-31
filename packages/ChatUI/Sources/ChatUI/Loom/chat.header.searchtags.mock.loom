@@ -26,7 +26,7 @@ scenario "one-free" {
     state(width: 900, panel: [
         "isPremium": false,
         "tags": [
-            ["key": "44", "reaction": ["custom": 44], "title": "Work with a long title", "titled": true, "count": 12345, "selected": true, "emojiLabel": "📚", "fileEmojiLabel": ""]
+            ["key": "44", "reaction": ["custom": 44], "title": "Work with a long title", "titled": true, "count": 12345, "selected": true, "emojiLabel": "📚", "fileEmojiLabel": "", "frameKey": "sample-tag"]
         ],
         "unlock": ["lock": "chatHeaderCluster:unlock.lock:2", "lockW": 24, "lockH": 24],
         "addTags": nil
