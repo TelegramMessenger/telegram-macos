@@ -1,7 +1,8 @@
 import Foundation
 import HiddenChats
 import InputDataUI
-import LoomCore; import LoomTelegramAPI; import LoomUI
+import LoomApp
+import LoomTelegramAPI
 import PlatformServices
 import SwiftSignalKit
 import TelegramContext
@@ -21,7 +22,7 @@ final class StoryAlbumPicker: LoomAppDataHost, LoomScreenLibrary {
         (self.context, self.window, self.folderId, self.peerId, apply) = (context, window, folderId, peerId, callback)
         list = listContext ?? PeerStoryListContext(account: context.account, peerId: peerId, isArchived: false, folderId: nil)
         album = albumContext ?? PeerStoryListContext(account: context.account, peerId: peerId, isArchived: false, folderId: folderId)
-        (tiles, images) = (StoryTileImages(account: context.account, thumbnails: thumbnails), StoryTiles.TileThumbnails(thumbnails))
+        (tiles, images) = (StoryTileImages(account: context.account, thumbnails: thumbnails), StoryTiles.thumbnails(thumbnails))
     }
 
     func bind(_ screen: inout LoomScreenConfiguration) {

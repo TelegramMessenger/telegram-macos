@@ -18,7 +18,7 @@ let package = Package(
     ],
     targets: [
         .target(name: "WindowChrome", dependencies: [
-            .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
+            .product(name: "LoomApp", package: "Loom"),
             .product(name: "LoomUI", package: "Loom"),
             .product(name: "PlatformServices", package: "PlatformServices"),
         ], exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),

@@ -1,7 +1,8 @@
 import AppAnalytics
 import ChatInputText
 import ChatModeTypes
-import Foundation; import LoomCore
+import Foundation
+import LoomApp
 import TelegramContext
 import TelegramCore
 import TelegramLinks
