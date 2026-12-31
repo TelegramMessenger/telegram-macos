@@ -666,6 +666,17 @@ Text(title).onTap { emit("Separator()") }''')
                 self.assertTrue(verify.use_desktop_runner())
             self.assertEqual(verify.desktop_runner_path(), Path(executable))
 
+    def test_desktop_runner_is_found_where_package_cargo_and_swift_put_it(self):
+        kit = self.root / "packages/Loom/Devkit"
+        folders = ("desktop/dist/LoomDesktop", "gpui/target/release", "gpui/target/debug", "desktop/.build/release", "desktop/.build/debug")
+        built = [kit / folder / "LoomDesktop" for folder in folders]
+        environment = {name: value for name, value in os.environ.items() if name != "LOOM_DESKTOP_BIN"}
+        with patch.dict(os.environ, environment, clear=True), patch.object(verify, "ROOT", self.root):
+            for count in range(1, len(built) + 1):
+                present = {str(path) for path in built[-count:]}
+                with patch("shutil.which", side_effect=lambda name: name if name in present else None):
+                    self.assertEqual(verify.desktop_runner_path(), built[-count])
+
     def test_mock_scenarios_parses_mock_loom_and_keeps_default_for_both_formats(self):
         loom_screen = self.screen("peerinfo.contact", "Page()")
         loom_screen.with_suffix(".mock.loom").write_text('scenario "contact" {}\nscenario "compact" {}\n')
