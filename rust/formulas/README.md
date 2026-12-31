@@ -22,6 +22,7 @@ These were refused before, so a formula with one of them was shown as its source
 - `\middle` between `\left` and `\right`, as tall as both.
 - `\hline` at the start of a row of an environment and after its last row.
 - `dcases`, `rcases` and `drcases`.
+- `gathered` centers successive equations in one column. Rows use display style even inside an inline formula and get the same extra spacing as `gather`. `compare.py` gives the old Swift reference the same rule.
 - `\cancel`, `\bcancel` and `\xcancel`.
 - `\phantom`, `\hphantom` and `\vphantom`.
 - `\hspace`, `\mspace`, `\hskip`, `\mskip`, `\kern` and `\mkern` in `em`, `ex`, `mu`, `pt`, `bp`, `pc`, `mm`, `cm` and `in`. A point is a tenth of the size of the text, 100 em are the longest space.

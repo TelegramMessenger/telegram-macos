@@ -280,3 +280,5 @@ a:b
 \\[pt]x
 \\[-pt]x
 \\[ em]x
+\begin{gathered}a=b\\e=b+c\end{gathered}
+\begin{gathered}0.12x_1 + 0.1x_2 + 0.02x_3 = 0.05(x_1 + x_2 + x_3),\\ \implies \quad 0.07x_1 + 0.05x_2 - 0.03x_3 = 0.\end{gathered}

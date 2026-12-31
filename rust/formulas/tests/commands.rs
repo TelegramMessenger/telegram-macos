@@ -267,6 +267,30 @@ fn cases_open_to_both_sides() {
 }
 
 #[test]
+fn gathered_equations_are_centered_with_display_fractions() {
+    let sample = r"\begin{gathered}a=b\\e=b+c\end{gathered}";
+    let drawing = drawn(sample);
+    let mut rows = drawing.shapes.iter().filter_map(|shape| match shape {
+        Shape::Text { at, .. } => Some(*at),
+        _ => None,
+    });
+    let first = rows.clone().next().unwrap();
+    let second = rows.find(|at| at.y < first.y).unwrap();
+    assert!(first.x > second.x);
+    assert!(is_near(first.y - second.y, 30.0));
+    assert!(read_for_authoring(sample).is_some());
+
+    let fractions = r"\begin{gathered}\frac{1}{2}\\\frac{3}{4}\end{gathered}";
+    let font = font();
+    let sizes = |mode| {
+        let drawing = render(fractions, &font, 20.0, mode, &[]).unwrap().drawing.unwrap();
+        [drawing.width, drawing.ascent, drawing.descent]
+    };
+    assert_eq!(sizes(Mode::Text), sizes(Mode::Display));
+    assert_eq!(refused(r"\begin{gathered}a&=b\end{gathered}"), ErrorCode::InvalidColumnCount);
+}
+
+#[test]
 fn other_names_and_signs_are_known() {
     assert_same("\\mathscr{L}", "\\mathcal{L}");
     assert_same("\\left\\lbrack x \\right\\rbrack", "\\left[ x \\right]");

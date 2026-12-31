@@ -1124,9 +1124,10 @@ impl<'a> Reader<'a> {
                 limited(name != "split" || table.columns <= 2, "have at most 2 columns")?;
                 Table { row_spacing: 1, alignments: Columns::Alternating, ..table }
             }
-            "displaylines" | "gather" | "gather*" | "equation" | "equation*" => {
+            "displaylines" | "gather" | "gather*" | "gathered" | "equation" | "equation*" => {
                 limited(table.columns == 1, "only have 1 column")?;
-                Table { row_spacing: 1, ..table }
+                let cell_style = (name == "gathered").then_some(LineStyle::Display);
+                Table { row_spacing: 1, cell_style, ..table }
             }
             "eqnarray" => {
                 limited(table.columns == 3, "only have 3 columns")?;
