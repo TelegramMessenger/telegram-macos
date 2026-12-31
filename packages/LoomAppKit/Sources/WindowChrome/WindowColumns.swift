@@ -31,6 +31,7 @@ public final class WindowColumns: LoomSplitDelegate {
         split = LoomSplit(frame: frame)
         (self.list, self.content, self.settings, self.cursor) = (list, content, settings, cursor)
         split.collapseToSingle = true
+        split.columnMinimums = (Self.listMinimum, Self.minimumSize.width)
         split.setProportion(LoomSplitProportion(min: 650, max: 1250), state: .dual)
     }
 
@@ -92,16 +93,11 @@ public final class WindowColumns: LoomSplitDelegate {
     public func splitViewIsCanMinimisize() -> Bool { canFold() }
 
     public func splitViewShouldResize(at point: CGPoint) {
-        guard !settings.isNarrow() else { return }
-        let leading = split.fixedLeadingWidth, widest = split.bounds.width - Self.minimumSize.width - leading
-        settings.setWidth(min(max(point.x - leading, Self.listMinimum), widest).rounded())
+        settings.setWidth(point.x)
         resizeList()
     }
 
-    public func splitResizeCursor(at point: CGPoint) -> LoomSplitCursor? {
-        let atEnd = split.bounds.width - point.x <= Self.minimumSize.width
-        return settings.isNarrow() || atEnd ? nil : cursor(.resizeLeftRight)
-    }
+    public func splitResizeCursor(at point: CGPoint) -> LoomSplitCursor? { cursor(.resizeLeftRight) }
 }
 
 extension SplitViewState {
