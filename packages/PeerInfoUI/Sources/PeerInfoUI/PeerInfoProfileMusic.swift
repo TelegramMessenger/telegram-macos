@@ -1,5 +1,5 @@
 import TelegramMedia
-import LoomCore
+import LoomApp
 import TelegramCore
 import TelegramContext
 import SwiftSignalKit

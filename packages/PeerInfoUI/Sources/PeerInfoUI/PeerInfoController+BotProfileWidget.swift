@@ -5,7 +5,7 @@ import SwiftSignalKit
 import TelegramScreenBackend
 import TelegramTheme
 import InputDataUI
-import LoomCore
+import LoomApp
 import LockdownDialogs
 import LockdownMode
 import PlatformServices

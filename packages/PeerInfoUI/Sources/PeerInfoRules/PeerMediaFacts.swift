@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 
 public struct PeerMediaTabsFacts: Equatable {
     public struct Gift: Equatable {
