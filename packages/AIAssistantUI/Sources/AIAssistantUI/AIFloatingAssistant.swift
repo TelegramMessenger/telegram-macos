@@ -1134,7 +1134,7 @@ public final class AIFloatingAssistant {
             return overlayPlace(screenRect: value.frame, cornerRadius: value.cornerRadius)
         case let .window(value):
             guard overlay != nil, host != nil, let hovered = value.view.hostWindow, hovered !== window else { return .init(value) }
-            let screenRect = value.contextTarget != nil && !value.rect.isEmpty ? hovered.convertToScreen(value.rect) : hovered.frame
+            let screenRect = value.contextWindow != nil && !value.rect.isEmpty ? hovered.convertToScreen(value.rect) : hovered.frame
             return overlayPlace(screenRect: screenRect, cornerRadius: value.cornerRadius)
         }
     }
@@ -1159,14 +1159,13 @@ public final class AIFloatingAssistant {
             view: hostView,
             cornerRadius: dropTarget.cornerRadius,
             conversationKey: dropTarget.conversationKey ?? key,
-            contextTarget: dropTarget,
+            contextWindow: dropTarget.window,
             attach: { [weak self] contents in
                 contents.attachment = AIAssistantAttachment(
                     key: key,
                     title: dropTarget.title,
                     chipLabel: dropTarget.chipLabel,
                     symbol: dropTarget.symbol,
-                    zone: dropTarget.zone,
                     context: dropTarget.contextSummary,
                     commands: [
                         AIAssistantAttachment.Command(text: "detach", description: L.aiFloating.assistantDetachFrom(dropTarget.chipLabel), run: { [weak self, weak contents] in
@@ -1347,11 +1346,9 @@ public final class AIFloatingAssistant {
         if target.peer == nil, chats.store.conversation(contents.conversationId)?.title == AIAssistantConversations.defaultTitle {
             chats.rename(contents.conversationId, title: target.title)
         }
-        if let ctxTarget = target.contextTarget {
-            contextDropController.attachDirectly(ctxTarget)
-            if let docked = ctxTarget.window {
-                syncPositionToDockedWindow(docked)
-            }
+        if let docked = target.contextWindow {
+            contextDropController.attach(to: docked)
+            syncPositionToDockedWindow(docked)
         }
         present(contents)
         target.attach(contents)

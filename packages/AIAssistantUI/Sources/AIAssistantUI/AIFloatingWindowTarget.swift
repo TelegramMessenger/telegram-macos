@@ -1,6 +1,6 @@
 import Foundation
 import PlatformServices
-import LoomUI
+import LoomApp
 import TelegramCore
 
 public struct AIFloatingWindowTarget {
@@ -12,7 +12,7 @@ public struct AIFloatingWindowTarget {
     public let view: PlatformHost
     public let cornerRadius: CGFloat
     public let conversationKey: String?
-    public let contextTarget: AssistantDropTarget?
+    public private(set) weak var contextWindow: LoomHostWindow?
     public let attach: (AIAssistantChatContents) -> Void
 
     public init(
@@ -24,7 +24,7 @@ public struct AIFloatingWindowTarget {
         view: PlatformHost,
         cornerRadius: CGFloat,
         conversationKey: String? = nil,
-        contextTarget: AssistantDropTarget? = nil,
+        contextWindow: LoomHostWindow? = nil,
         attach: @escaping (AIAssistantChatContents) -> Void
     ) {
         self.key = key
@@ -35,7 +35,7 @@ public struct AIFloatingWindowTarget {
         self.rect = rect
         self.view = view
         self.cornerRadius = cornerRadius
-        self.contextTarget = contextTarget
+        self.contextWindow = contextWindow
         self.attach = attach
     }
 }
@@ -69,8 +69,7 @@ public final class AIAssistantAttachment {
         key: String,
         title: String,
         chipLabel: String? = nil,
-        symbol: String? = nil,
-        zone: AssistantContextZone = .window,
+        symbol: String = "macwindow",
         context: @escaping () -> String?,
         commands: [Command],
         onDetach: (() -> Void)? = nil
@@ -79,7 +78,7 @@ public final class AIAssistantAttachment {
         self.title = title
         let resolvedLabel = (chipLabel ?? title).trimmingCharacters(in: .whitespacesAndNewlines)
         self.chipLabel = resolvedLabel.isEmpty ? title : resolvedLabel
-        self.symbol = symbol ?? zone.defaultSymbol
+        self.symbol = symbol
         self.context = context
         self.commands = commands
         self.onDetach = onDetach
