@@ -164,8 +164,8 @@ public final class RichTextEditorView {
             provider(ids, spoilers, width, current?.view).map { view in current.flatMap { $0.view === view ? $0 : nil } ?? HostedMediaBlock(view: view) }
         }
     }
-    public func registerMediaControlsProvider(_ provider: @escaping (MediaControlsContext) -> LoomHost?) {
-        canvas.mediaControlsProvider = { context in provider(context).map { HostedMediaControls(view: $0, context: context) } }
+    public func registerMediaControlsProvider(_ provider: @escaping (MediaControlsContext) -> (view: LoomHost, owner: AnyObject)?) {
+        canvas.mediaControlsProvider = { context in provider(context).map { HostedMediaControls(view: $0.view, context: context, owner: $0.owner) } }
     }
     public func addMediaToGroup(groupID: String, mediaIDs: [String]) { canvas.addMediaToGroup(groupID: BlockID(groupID), mediaIDs: mediaIDs) }
     public func setMediaGroupKind(groupID: String, kind: String) {

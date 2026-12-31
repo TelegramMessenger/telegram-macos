@@ -819,7 +819,7 @@ private enum RichMediaControls {
     }
 
     static func make(context: MediaControlsContext, presentation: PresentationTheme, images: LoomClosureImageSource,
-                     onEvent: @escaping (String, [Value]) -> Void) -> LoomView? {
+                     onEvent: @escaping (String, [Value]) -> Void) -> (view: LoomHost, owner: AnyObject)? {
         guard let document else { return nil }
         let state: [String: Value] = [
             "w": .double(Double(context.areaSize.width)),
@@ -828,14 +828,16 @@ private enum RichMediaControls {
             "kind": .string(context.kind.rawValue),
             "blockID": .string(context.blockID),
         ]
-        let view = LoomView(document: document, context: LoomImageButton.makeContext(for: presentation), initialState: state,
-                            frame: CGRect(origin: .zero, size: context.areaSize), images: images, trust: .app)
-        view.backgroundToken = document.meta["background"]?.asString ?? "clear"
-        view.acceptsFocus = document.meta["acceptsFocus"]?.isTruthy ?? false
+        let page = LoomApplicationPage(id: "chat.richtext.mediacontrols", document: document, context: LoomImageButton.makeContext(for: presentation), initialState: state,
+                                       frame: CGRect(origin: .zero, size: context.areaSize), images: images, trust: .app, mountsPlatformView: false)
+        guard let view = page.platformView else { return nil }
+        (view.backgroundToken, view.acceptsFocus) = ("clear", false)
         view.passesThroughUnpainted = true
         view.layer?.masksToBounds = false
-        view.onEmit = onEvent
-        return view
+        page.onEvent = onEvent
+        page.startSources()
+        view.updateNow()
+        return (view, page)
     }
 }
 
