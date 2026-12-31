@@ -24,20 +24,23 @@ func channelMemberOrder(row) {
 func memberStatusKey(row, facts) = row.botAccess == nil ? "Peer.Status.recently"
     : row.botAccess || (facts.highlightAdmins && row.role != "member") ? "PeerInfo.BotStatus.HasAccess" : "PeerInfo.BotStatus.HasNoAccess"
 
-component SidebarMember(row, facts) {
+func memberNameMarks(row, reduced) = peerStatus.rowBadges(row.nameMarks, false, reduced || row.nameMarks.liteEmoji == true, false)
+
+component SidebarMember(row, facts, reduced) {
     let seen = row.botAccess == nil && row.presence != nil ? dates.userStatus(["status": row.presence, "timestamp": row.until ?? 0, "lastActivity": row.lastActivity ?? 0], facts.now ?? 0, facts.timeDifference ?? 0) : nil
     let status = memberStatusKey(row, facts)
     let rank = row.rank ?? (row.role == "member" ? "" : l10n(row.role == "owner" ? "Chat.OwnerBadge" : "Chat.AdminBadge"))
-    let mark = peerStatus.markWidth(row, false)
+    let marks = memberNameMarks(row, reduced)
     RowBackdrop(variant: .detail, height: memberRowHeight, press: "highlight") {
         HStack(spacing: 0, alignment: .center) {
             Picture(name: row.avatar).frame(width: memberPhoto, height: memberPhoto).margin(trailing: memberRowGap)
             VStack(spacing: 0, alignment: .leading) {
                 HStack(spacing: 2, alignment: .center) {
-                    let verification = peerStatus.markWidth(row, true)
-                    if verification { Media("peerStatus:" + row.id + ":left").frame(width: verification, height: 16).id("sidebarVerification:" + row.id) }
+                    if (marks.left.width ?? 0) > 0 {
+                        PeerNameBadge(badge: marks.left, id: "sidebarVerification:" + row.id).id("sidebarVerification:" + row.id)
+                    }
                     TintedLabel(text: row.title, font: 14, ink: facts.text, weight: "semibold").lineLimit(1)
-                    if mark { Media("peerStatus:" + row.id).frame(width: mark, height: 16) }
+                    if (marks.right.width ?? 0) > 0 { PeerNameBadge(badge: marks.right, id: "sidebarStatus:" + row.id) }
                 }.frame(height: 22)
                 TintedLabel(text: row.activity.text ?? seen.text ?? l10n(status), font: 14, ink: row.activity || seen.online ? facts.accent : facts.secondary).lineLimit(1)
             }.fillWidth().grow()

@@ -14,3 +14,11 @@ test "the Premium offer on the page of bots speaks of bots" {
     set(premium: false, premiumLimit: 80)
     expect(element("premium").text == "Subscribe to **[Telegram Premium]()** to unlock up to **80** similar bots")
 }
+
+test "a themed bot recommendation opens from a row with raw verification facts" {
+    scenario("themed")
+    set(data: ["ready": true, "bots": [[...data.bots[0], "nameMarks": ["verificationIconId": "700", "isVerified": true]]]])
+    expect(element("b1").exists)
+    tap("b1")
+    expectCall("ui.publish", args: ["b1"], count: 1)
+}
