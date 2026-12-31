@@ -135,6 +135,7 @@ state landingReactions = []
 state reactionStrip = nil
 state reactionPicked = false
 state seenMessageIds = []
+state playingMessageIds = []
 
 func timerText(remaining) = remaining == nil ? "" : abs(remaining) > 86400 && abs(remaining) % 86400 != 0 ? countdown.hms(abs(remaining)) : timer.timerText(abs(remaining))
 func captionTranscript(lines) = join(map(lines, line => line.name != nil ? line.name + ": " + line.text : line.text), "\n")
@@ -335,11 +336,14 @@ func callEmojiSource(fileId, mode) {
     let key = call.emojiFrames[fileId]
     return key == nil ? nil : "frames:" + key + ":" + mode + ":rate=30:tint"
 }
-func messageEmojiSpan(span) {
-    return span.emoji == nil ? span : mergeRecord(span, ["emoji": callEmojiSource(span.emoji, "once:end=last:keep")])
+func messageEmojiSpan(span, id, index, play) {
+    let mode = play ? "once" : "still"
+    return span.emoji == nil ? span : mergeRecord(span, ["emoji": callEmojiSource(span.emoji, mode + ":end=last:keep:play=" + id + "-" + str(index))])
 }
 func messageReaction(m) = m.entityCount == 1 && count(messageRuns(m)) == 1 ? messageRuns(m)[0].emoji : nil
 func messageFacts(m) = mergeRecord(m, ["reactionFileId": messageReaction(m), "isReaction": messageReaction(m) != nil])
+let reactionFlightSize = 22
+func reactionInFlight(id) = any(loadingFlights, f => f.id == id) || any(landingReactions, f => f.id == id)
 
 func stagedIndex(tiles, videos) = count(tiles) == 0 ? nil : count(videos) == 1 ? 0
     : any(tiles, t => t.pinMode != nil) ? findIndex(tiles, t => t.pinMode != nil) : nil
@@ -932,7 +936,12 @@ func flyNewReactions() {
         }
         reactionFlights = flights
     }
-    seenMessageIds = map(data.messages, m => m.id)
+    let messageIds = map(data.messages, m => m.id)
+    if messageIds != seenMessageIds {
+        // An insertion can remount a reel while the scroll view moves the older rows.
+        playingMessageIds = filter(messageIds, id => indexOf(seenMessageIds, id) < 0)
+        seenMessageIds = messageIds
+    }
 }
 
 let reactionStripLimit = 7
@@ -993,7 +1002,7 @@ on reactionFrameReady(id, event) {
         loadingFlights = removeAt(loadingFlights, i)
         if event == "load" && !env.reduceMotion {
             landingReactions = landingReactions + [flight]
-            effects.fly(flight.source, flight.from, "message-text-" + id, ["size": 26, "then": "reactionLanded"])
+            effects.fly(flight.source, flight.from, "message-text-" + id, ["size": reactionFlightSize, "then": "reactionLanded"])
         } else {
             playReactionEffect(flight)
         }
@@ -1683,8 +1692,10 @@ func speakerName(name) = substring(name, 0, 25)
 func messageRow(m) {
     let author = dotted(m.authorName, 30)
     let inline = author != "" && !m.isReaction
+    let runs = messageRuns(m)
+    let play = indexOf(playingMessageIds, m.id) >= 0
     return mergeRecord(m, ["authorName": author, "inlineAuthor": inline,
-        "spans": (inline ? [["text": author + " ", "weight": "medium"]] : []) + map(messageRuns(m), s => messageEmojiSpan(s))])
+        "spans": (inline ? [["text": author + " ", "weight": "medium"]] : []) + map(range(count(runs)), i => messageEmojiSpan(runs[i], m.id, i, play))])
 }
 
 func messageRows(messages) = map(messages, m => messageRow(m))
@@ -1705,6 +1716,7 @@ component MessagesList(maxHeight) {
                             }
                             if count(m.spans) > 0 {
                                 RichLabel(spans: m.spans, role: "text", tone: "onColor").accessibility(role: "").frame(maxWidth: 240)
+                                    .opacity(reactionInFlight(m.id) ? 0 : 1)
                                     .onLink { ui.publish(["openMessageLink", m.id, url]) }
                                     .onMenu { emit("peerMenu", m.authorId) }
                                     .id("message-text-" + m.id)
@@ -1858,7 +1870,9 @@ ZStack(alignment: .topLeading) {
         let messageMaximumHeight = caption != nil ? max(0, min(overlayBottom + 35, messageBottom - 54)) : overlayBottom + 35
         ZStack(alignment: .bottom) {
             for flight in loadingFlights key flight.id {
-                TintedMedia(name: flight.source).frame(width: 26, height: 26).opacity(0.001).hitThrough().accessibility(role: "none")
+                // Keep the loader inside the viewport and drawable until the first frame arrives.
+                TintedMedia(name: flight.source).frame(width: reactionFlightSize, height: reactionFlightSize)
+                    .offsetY(-30).opacity(0.01).hitThrough().accessibility(role: "none")
                     .onChange { if newValue.event == "load" || newValue.event == "failed" { emit("reactionFrameReady", flight.id, newValue.event) } }
                     .id("reaction-frame-" + flight.id)
             }
