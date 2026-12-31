@@ -46,7 +46,7 @@ let systemPackages: [Package.Dependency] = portableOnly
     ? [.package(name: "TelegramEngine", path: engine), .package(name: "Strings", path: "../Strings"), .package(name: "FoundationUtils", path: "../FoundationUtils")]
     : [.package(name: "LoomAppKit", path: "../LoomAppKit")]
 let screens: [Target] = [
-    .target(name: "StoryContent", dependencies: [.product(name: "ChatPermissions", package: "ChatModeTypes"), .product(name: "LoomCore", package: "Loom")] + content),
+    .target(name: "StoryContent", dependencies: [.product(name: "ChatPermissions", package: "ChatModeTypes"), .product(name: "LoomApp", package: "Loom")] + content),
     .testTarget(name: "StoryContentTests", dependencies: [
         "StoryContent", .product(name: "AccountTestSupport", package: "TelegramContext"), .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
     ] + content + (portableOnly ? engineTests : [])),

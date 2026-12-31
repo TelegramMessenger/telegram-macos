@@ -9,7 +9,7 @@ import InlineStickerLayer
 import FeatureNavigation
 import InputDataUI
 import InputView
-import LoomCore
+import LoomApp; import LoomCore
 import LoomTelegram
 import LoomUI
 import Strings
@@ -1101,7 +1101,7 @@ private struct EmojiesPlayback {
     static func load(mode: String) -> [Self] {
         let fallback = Array(repeating: paused, count: 2)
         guard let document else { return fallback }
-        let runtime = LoomRule(document: document, trust: .app)
+        let runtime = Rules(document: document, trust: .app)
         guard let variants = runtime.run("loadEmojiPlayback", [.string(mode)], reading: "emojiPlaybackVariants")?.asList, variants.count == 2 else { return fallback }
         return variants.map { decode($0) ?? paused }
     }
