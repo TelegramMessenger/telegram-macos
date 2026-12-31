@@ -190,7 +190,7 @@ public final class LeftSidebar {
         folderDrop?.exit()
     }
     private func folderDropAppearance(_ id: String, snapshots: () -> [LoomPixelImage?]) -> SidebarFolderDropAppearance? {
-        guard let width = controller.loomView?.bounds.width else { return nil }
+        let width = controller.view.bounds.width
         if dropWidth != width {
             dropWidth = width
             dropArtwork.removeAll()
