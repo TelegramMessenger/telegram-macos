@@ -47,7 +47,15 @@ final class EditImageExportTests: XCTestCase {
                     let edit = EditedImageData(originalUrl: URL(fileURLWithPath: "/unused"), orientation: turn, isHorizontalFlipped: isMirrored)
                     let drawn = PlatformImage(try XCTUnwrap(edit.composed(photo, crop: crop), name))
                     XCTAssertEqual([drawn.width, drawn.height], [cut.columns, cut.rows], name)
-                    let pixels = [UInt8](try XCTUnwrap(drawn.pixels, name).premultipliedRGBA), expected = try XCTUnwrap(cut.pixels(source), name)
+                    let pixels = [UInt8](try XCTUnwrap(drawn.pixels, name).premultipliedRGBA), left = Int(crop?.minX ?? 0), top = Int(crop?.minY ?? 0)
+                    var expected: [UInt8] = []
+                    for row in top ..< top + cut.rows {
+                        for shown in left ..< left + cut.columns {
+                            let column = isMirrored ? Int(cut.fullSize.width) - 1 - shown : shown
+                            let (x, y) = switch turn { case nil: (column, row); case .right?: (width - 1 - row, column); case .down?: (width - 1 - column, height - 1 - row); case .left?: (row, height - 1 - column) }
+                            expected += source[(y * width + x) * 4 ..< (y * width + x + 1) * 4]
+                        }
+                    }
                     XCTAssertEqual(pixels.count, expected.count, name)
                     for (value, wanted) in zip(pixels, expected) { XCTAssertEqual(Int(value), Int(wanted), accuracy: 1, name) }
                 }

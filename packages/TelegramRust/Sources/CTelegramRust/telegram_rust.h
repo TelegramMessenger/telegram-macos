@@ -177,12 +177,11 @@ TelegramRustAnswer telegram_chat_changes_open(uint64_t id, const void *_Nonnull 
 uint32_t telegram_chat_changes_classify(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 uint32_t telegram_chat_changes_plan(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 
-TelegramRustAnswer telegram_photo_cut_open(uint64_t id, const void *_Nonnull input, size_t count);
-uint32_t telegram_photo_cut_info(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
-uint32_t telegram_photo_cut_equal(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
-uint32_t telegram_photo_cut_pixels(uint64_t id, const uint8_t *_Nonnull input, size_t count, uint8_t *_Nonnull output, size_t length);
-uint32_t telegram_photo_cut_size(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
-uint32_t telegram_photo_cut_crop(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
+typedef enum : uint64_t { TelegramPhotoTurnNone, TelegramPhotoTurnRight, TelegramPhotoTurnDown, TelegramPhotoTurnLeft } TelegramPhotoTurn;
+typedef struct { int64_t width, height; TelegramPhotoTurn turn; uint64_t is_mirrored, has_crop; double x, y, crop_width, crop_height; } TelegramPhotoCutAsk;
+typedef struct { int64_t columns, rows; double full_width, full_height, m11, m12, m21, m22, tx, ty, x, y, width, height; } TelegramPhotoCut;
+uint32_t telegram_photo_cut(uint64_t id, const TelegramPhotoCutAsk *_Nonnull input, size_t count, TelegramPhotoCut *_Nonnull output, size_t length);
+uint32_t telegram_photo_cut_crop(uint64_t id, const double *_Nonnull input, size_t count, double *_Nonnull output, size_t length);
 
 TELEGRAM_RUST_ANSWER(telegram_document_text_rtf);
 TELEGRAM_RUST_ANSWER(telegram_document_text_html);

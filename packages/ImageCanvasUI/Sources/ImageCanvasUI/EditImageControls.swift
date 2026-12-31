@@ -263,8 +263,8 @@ public struct EditedImageData : Equatable {
                   let image = data.originalImage else {
                 return nil
             }
-            let size = PhotoCut.size(image.size, turned: data.orientation)
-            guard let crop = PhotoCut.crop(selectedRect, from: selectedImageSize, to: size) else { return nil }
+            guard let size = PhotoCut(width: image.width, height: image.height, turn: data.orientation)?.fullSize,
+                  let crop = PhotoCut.crop(selectedRect, from: selectedImageSize, to: size) else { return nil }
             return (image, data.scaled(x: size.width / selectedImageSize.width, y: size.height / selectedImageSize.height), crop)
         }
         guard allowsAnimation, data.hasAnimatedStickers, Platform.current.videoMedia != nil else {

@@ -16,7 +16,7 @@ pub(crate) fn words<const N: usize>(bytes: &[u8]) -> Option<[u64; N]> {
     Some(words.map(u64::from_ne_bytes))
 }
 
-fn floats<const N: usize>(bytes: &[u8]) -> Option<[f64; N]> {
+pub(crate) fn floats<const N: usize>(bytes: &[u8]) -> Option<[f64; N]> {
     words(bytes).map(|words| words.map(f64::from_bits))
 }
 
