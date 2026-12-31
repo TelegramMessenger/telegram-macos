@@ -152,9 +152,9 @@ public final class GiftResaleAssets: LoomBoundLibrary, LoomPageBackend {
             openListing(event, id, call)
             return
         }
-        let view = call.ownerScreen?.loomView
-        GiftResalePurchase.start(context: context, gift: listedGift, toPeerId: peerId, window: call.window(in: context), morphSource: { [weak view] in
-            view?.interactionView(id: "craftBuy")
+        let view = call.ownerScreen?.platformView
+        GiftResalePurchase.start(context: context, gift: listedGift, toPeerId: peerId, window: call.window(in: context), morphRegion: { [weak view] in
+            view.flatMap { view in view.popoverLocation("craftBuy")?().map { .init(view: view, rect: $0) } }
         }, giftsContext: nil, resaleContext: resale, disposables: self.purchases, call: call, onPurchase: purchaseHandler(event, call), onFinish: {})
     }
     func accept(_ event: String, _ id: String, _ call: LoomCall) {
