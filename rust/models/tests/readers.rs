@@ -83,6 +83,23 @@ fn texture_rows_start_at_the_top() {
 }
 
 #[test]
+fn openusd_hole_indices_skip_faces_in_plain_triangle_meshes() {
+    let payload = model(include_str!("openusd_hole_indices.usda"), "usda");
+    let plain = payload.meshes.iter().find(|mesh| mesh.positions[1] < 10.0).unwrap();
+    assert_eq!(plain.indices.len() / 3, 2);
+    assert!(plain.positions.as_chunks::<3>().0.iter().all(|point| point[0] <= 1.0));
+}
+
+#[test]
+fn openusd_hole_indices_skip_subset_faces_and_keep_uniform_uvs() {
+    let payload = model(include_str!("openusd_hole_indices.usda"), "usda");
+    let subset = payload.meshes.iter().find(|mesh| mesh.positions[1] >= 10.0 && mesh.positions[1] <= 12.0).unwrap();
+    assert_eq!(subset.indices.len() / 3, 1);
+    assert!(subset.positions.as_chunks::<3>().0.iter().all(|point| point[1] >= 12.0));
+    assert_eq!(subset.texcoords, [0.875, 0.25].repeat(3));
+}
+
+#[test]
 fn missing_obj_texcoords_do_not_drop_the_others() {
     let payload = model(&format!("{SQUARE}vt 1 0\nf 1/1 2/1 3/1\nf 1 3 4\n"), "obj");
     assert_eq!(payload.meshes[0].texcoords.len(), vertices(&payload.meshes[0]) * 2);

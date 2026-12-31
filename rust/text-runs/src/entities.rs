@@ -56,7 +56,7 @@ pub fn timecodes(text: &[u16], existing: &[Range<usize>], duration: f64, punctua
             } else if i == 0 || valid_before_timecode(text[i - 1]) {
                 active = Some(i..i);
             }
-        } else if delimiter(unit, punctuation)
+        } else if (surrogate(unit) || delimiter(unit, punctuation))
             && let Some(range) = active.take()
         {
             let Some(seconds) = parse_timecode(&text[range.clone()]) else { continue };

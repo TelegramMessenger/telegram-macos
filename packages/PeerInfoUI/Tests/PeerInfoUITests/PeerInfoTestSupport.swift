@@ -1,13 +1,10 @@
 import HostedRows
 import InputDataUI
-import LoomCore
 import FoundationUtils; import Colors
 import PlatformServices
 import LoomTelegram
 import LoomUI
-import SwiftSignalKit
 import TelegramCore
-import TelegramTheme
 @testable import PeerInfoUI
 import UITestSupport
 
@@ -25,7 +22,10 @@ func peerInfoInsert(_ rows: [HostedRowItem]) -> PeerInfoTransition {
 }
 
 func testLightEnvironment() -> LoomUIEnvironment {
-    LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
+    var context = LoomUIContext(theme: .light, localize: { $0 })
+    context.libraries = context.libraries.merged(with: .init([LoomTelegramLibraries.ui]))
+    context.libraries.implementAction("ui.publish") { values, call in call.ownerScreen?.onPublish?(values.first ?? .null) }
+    return LoomUIEnvironment { context }
 }
 
 func testPage(_ size: CGSize = CGSize(width: 400, height: 600)) -> PeerInfoLoomPage {
@@ -71,30 +71,6 @@ func testGroupArgs(context: EntryTestContext = EntryTestContext(), peerId: Engin
 
 func testChannelArgs(context: EntryTestContext = EntryTestContext(), peerId: EnginePeer.Id, state: PeerInfoManagedState = PeerInfoManagedState()) -> ChannelInfoArguments<EntryTestContext> {
     ChannelInfoArguments(context: context, peerId: peerId, state: state, pushViewController: { _ in }, pullNavigation: { nil }, mediaController: { nil })
-}
-
-enum PeerInfoEditPageRuntime {
-    static func make(_ document: Document, record: Value, editing: PeerInfoEditEditing?, environment: LoomEnvironment? = nil, width: CGFloat = 380) -> LoomRustSession {
-        guard case var .record(edit) = record else { preconditionFailure() }
-        edit["key"] = ""; edit["width"] = .double(Double(width)); edit["coloured"] = .bool(false); edit["cardFill"] = "#00000000"
-        let libraries = LoomLibraries([LoomTelegramLibraries.ui])
-        libraries.implementAction("ui.publish") { input, _ in
-            guard case let .list(command) = input.first, command.first == "editInput" else { return }
-            let args = Array(command.dropFirst())
-            guard let rawId = args.first?.asString, let id = PeerInfoEditFieldId(rawValue: rawId),
-                  let text = args.dropFirst().first?.asString else { return }
-            editing?.input(id: id, text: text, entities: args.dropFirst(2).first)
-        }
-        let rows: Value = .list([.record(["id": 1, "media": "peerinfo-row:1", "height": 2_000, "x": 0, "edit": .record(edit)])])
-        let runtime = LoomRustSession(document: document, environment: environment, initialState: ["rows": rows], libraries: libraries, trust: .app)
-        _ = runtime.handle("updateEdit", [.record(["cards": .list([.record(edit)])])])
-        runtime.activateSources()
-        _ = runtime.flush()
-        runtime.root.forEachDescendant { list in
-            if list.isLazy { for index in 0 ..< list.rowCount { _ = runtime.realize(list, row: index) } }
-        }
-        return runtime
-    }
 }
 
 class EntryTestContext: TestAccountContext {

@@ -57,6 +57,23 @@ fn is_near(first: f64, second: f64) -> bool {
 }
 
 #[test]
+fn a_script_without_a_base_is_drawn_whole() {
+    let alone = drawn("7");
+    for latex in ["_7", "{}_7", "\\,_7", "^7", "{}^7", "{}^7_7"] {
+        let drawing = drawn(latex);
+        let (mut ascent, mut descent) = (0.0_f64, 0.0_f64);
+        for shape in &drawing.shapes {
+            let Shape::Text { at, size, .. } = shape else { panic!("{latex}") };
+            let (up, scale) = (at.y - drawing.descent, size / 20.0);
+            ascent = ascent.max(alone.ascent * scale + up);
+            descent = descent.max(alone.descent * scale - up);
+        }
+        let sizes = [drawing.ascent, drawing.descent];
+        assert!(is_near(sizes[0], ascent) && is_near(sizes[1], descent), "{latex}: {sizes:?}, not {ascent} {descent}");
+    }
+}
+
+#[test]
 fn a_brace_is_as_wide_as_its_formula() {
     let long = "a+b+c+d+e+f+g+h+i+j+k+l+m+n+o+p+q+r+s+t";
     for name in ["overbrace", "underbrace"] {
@@ -79,6 +96,26 @@ fn a_note_is_below_or_above_its_brace() {
     assert!(above.ascent > drawn("\\overbrace{a+b}").ascent);
     let sum = drawn("\\underbrace{a+b}+c").width - drawn("\\underbrace{a+b}").width;
     assert!(is_near(sum, drawn("b+c").width - drawn("b").width));
+}
+
+#[test]
+fn a_degree_stands_at_its_root() {
+    let distance = |latex: &str| {
+        let layout = laid_out(latex);
+        let degree = |shape: &Shape| match shape {
+            Shape::Text { text, at, .. } if &layout.text[text.start as usize..text.end as usize] == "3" => Some(*at),
+            _ => None,
+        };
+        let degree = layout.drawing.iter().flat_map(|drawing| &drawing.shapes).find_map(degree).unwrap();
+        let [left, top, ..] = *lines(latex).last().unwrap();
+        [left - degree.x, top - degree.y]
+    };
+    let [aside, below] = distance("\\sqrt[3]{x}");
+    assert!(aside > 0.0 && below > 0.0);
+    for latex in ["y=\\sqrt[3]{x}", "2\\sqrt[3]{x}", "\\sqrt{2}+\\sqrt[3]{x}", "\\left(a+\\sqrt[3]{x}\\right)"] {
+        let [x, y] = distance(latex);
+        assert!(is_near(x, aside) && is_near(y, below), "{latex}: {x} {y}, alone {aside} {below}");
+    }
 }
 
 #[test]
