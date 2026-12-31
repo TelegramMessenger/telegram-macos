@@ -538,8 +538,7 @@ public extension TransformImageArguments {
         var drawing = LoomPictureDrawing(size: drawingSize, scale: scale.isZero ? System.backingScale : scale)
         drawing.isHighQuality = isHighQuality
         drawing.isolated(draw)
-        drawing.cutCorners(corners)
-        return drawing.render()
+        return drawing.render(corners: corners)
     }
 
     func layered(scale: CGFloat, rect: CGRect, blurred: LoomPixelImage?, image: LoomPixelImage?, isHighQuality: Bool, quality: LoomPictureDrawing.Quality = .medium, coversThumbnail: Bool = false,
