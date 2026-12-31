@@ -33,7 +33,6 @@ on act() {
     newsHome.openSettings()
     newsHome.jumpToPost("p1")
     newsHome.prepareChannel("p1")
-    newsHome.channelsReplaced()
     newsHome.revealReading()
     newsList.open(7)
     newsList.openPeer(7)
