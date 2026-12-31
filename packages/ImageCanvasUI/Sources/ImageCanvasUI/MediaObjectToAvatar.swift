@@ -21,6 +21,7 @@ private func avatarPatternBackground(_ signal: Signal<ImageDataTransformation, N
 }
 
 let avatarVideoMaximumBytes: Int64 = 2 * 1024 * 1024
+let editedAvatarMaximumSide: CGFloat = 480
 
 private final class StickerToMp4Context {
     static let queue: Queue = Queue(name: "org.telegram.sticker-to-mp4")

@@ -83,6 +83,7 @@ struct EditVideoRenderSpec {
     var overlay: LoomPixelImage?
     var quality: EditVideoQuality?
     var maximumBytes: Int64?
+    var maximumSide: CGFloat?
 
     var hasAdjustments: Bool {
         return tools.values.contains(where: { $0 != 0 }) || !tint.isDefault
@@ -164,7 +165,7 @@ enum EditVideoRenderer {
     static func outputSize(display: CGSize, spec: EditVideoRenderSpec) -> CGSize {
         let cropped = croppedSize(display: display, spec: spec)
         let quality = spec.quality ?? EditVideoQuality.bestAvailable(for: display)
-        let scale = min(1.0, quality.maxSide / max(cropped.width, cropped.height))
+        let scale = min(1.0, min(quality.maxSide, spec.maximumSide ?? quality.maxSide) / max(cropped.width, cropped.height))
         let width = max(16, floor(cropped.width * scale / 16.0) * 16.0)
         let height = max(2, (width * cropped.height / cropped.width / 2.0).rounded() * 2.0)
         return CGSize(width: width, height: height)

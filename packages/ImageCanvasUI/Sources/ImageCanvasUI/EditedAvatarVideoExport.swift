@@ -66,7 +66,7 @@ final class EditedAvatarVideo {
               let selection = geometry.selection(crop.rect, viewSize: crop.size) else { return nil }
         let scale = Double(EditedAvatarVideoRange.timescale)
         var spec = EditVideoRenderSpec(url: url, trimStart: Double(range.startTicks) / scale, trimEnd: Double(range.endTicks) / scale, isMuted: true)
-        (spec.crop, spec.quality, spec.maximumBytes) = (selection, .medium, avatarVideoMaximumBytes)
+        (spec.crop, spec.quality, spec.maximumBytes, spec.maximumSide) = (selection, .medium, avatarVideoMaximumBytes, editedAvatarMaximumSide)
         return Signal { [session] subscriber in
             let files = AvatarVideoFiles()
             guard let image = session.thumbnail(composition: composition, time: time, maximumSize: CGSize(width: 640, height: 640))?.cgImage,

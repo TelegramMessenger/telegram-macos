@@ -108,6 +108,15 @@ final class AvatarVideoExportTests: XCTestCase {
         XCTAssertLessThanOrEqual(try XCTUnwrap(url.resourceValues(forKeys: [.fileSizeKey]).fileSize), Int(avatarVideoMaximumBytes))
     }
 
+    func testAnEditedAvatarFilmIsCappedAndNeverEnlarged() {
+        var spec = EditVideoRenderSpec(url: URL(fileURLWithPath: "/film.mp4"), trimStart: 0, trimEnd: 1, isMuted: true, quality: .medium)
+        spec.maximumSide = editedAvatarMaximumSide
+        for (side, written) in [(1080, 480), (640, 480), (480, 480), (320, 320), (200, 192)] as [(CGFloat, CGFloat)] {
+            spec.crop = CGRect(x: 0, y: 0, width: side / 1920, height: side / 1080)
+            XCTAssertEqual(EditVideoRenderer.outputSize(display: CGSize(width: 1920, height: 1080), spec: spec), CGSize(width: written, height: written), "\(side)")
+        }
+    }
+
     private func record(_ fields: [String: CGFloat]) -> Value { .record(fields.mapValues { .double(Double($0)) }) }
 
     func testCancelledWriterDoesNotRequestFrames() {
