@@ -151,7 +151,10 @@ final class FilePanelsTests: XCTestCase {
         let previous = FeatureFilePanelsHooks.showSavedPathSuccess
         defer { FeatureFilePanelsHooks.showSavedPathSuccess = previous }
         var announced: [String] = []
-        FeatureFilePanelsHooks.showSavedPathSuccess = { announced.append($0) }
+        FeatureFilePanelsHooks.showSavedPathSuccess = { path, owner in
+            XCTAssertTrue(owner === self.window)
+            announced.append(path)
+        }
         let source = folder.appendingPathComponent("source"), chosen = folder.appendingPathComponent("chosen.jpg")
         try Data("picture".utf8).write(to: source)
         panels.answer = chosen

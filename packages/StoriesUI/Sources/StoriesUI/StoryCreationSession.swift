@@ -2324,7 +2324,7 @@ final class StoryCreationSession: LoomPageBackend {
                     self.finishSaving(resuming: playback)
                     switch result {
                     case .success:
-                        FeatureFilePanelsHooks.showSavedPathSuccess(url.path)
+                        FeatureFilePanelsHooks.showSavedPathSuccess(url.path, window)
                     case .failure:
                         self.showAlert("saveFailed")
                     }
