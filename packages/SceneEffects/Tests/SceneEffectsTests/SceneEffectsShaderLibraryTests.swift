@@ -1,4 +1,4 @@
-import LoomApp
+import LoomUI
 import XCTest
 @testable import SceneEffects
 
