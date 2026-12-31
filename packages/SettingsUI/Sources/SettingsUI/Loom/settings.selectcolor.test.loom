@@ -235,6 +235,12 @@ test "collections filter by peerColorAvailable on name tab and preserve order on
         "selectedCollectionId": 30, "resaleStatus": "loading", "gifts": []
     ])
     expect(element("collections").exists)
+    expect(count(filteredCollections()) == 3 && filteredCollections()[0].title == "My Gifts" && filteredCollections()[0].icon == "")
+    expect(filteredCollections()[1].title == "Plush Pepe" && filteredCollections()[1].icon == "selectColorCollectionIcon:700")
+    expect(filteredCollections()[2].title == "Toy Bear" && filteredCollections()[2].icon == "selectColorCollectionIcon:900")
+    expect(selectedCollectionIndex(filteredCollections()) == 2)
+    select("collections", 1)
+    expectCall("selectColor.selectCollection", args: [10], count: 1)
     expect(element("gifts_loading").exists)
 
     set(data: [
@@ -247,6 +253,9 @@ test "collections filter by peerColorAvailable on name tab and preserve order on
         "selectedCollectionId": 30, "resaleStatus": "loaded", "gifts": []
     ])
     expect(element("gifts_empty").exists && !element("gifts_loading").exists)
+
+    set(data: [...data, "destination": "profile"])
+    expect(count(filteredCollections()) == 4 && filteredCollections()[2].tab == 20 && filteredCollections()[3].tab == 30)
 
     set(data: [
         "ready": true, "source": "account", "destination": "all",
@@ -442,6 +451,8 @@ test "swatches are named by their colors' hues" {
 test "an icon row draws the picked emoji in the drafted color" {
     set(data: ["ready": true, "source": "account", "destination": "profile", "selection": ["profileIcon": "77"], "profileCover": ["main": "#2481cc"]])
     expect(iconMedia("", nil) == "" && iconMedia(nil, nil) == "" && iconMedia("77", nil) == "frames:status.77:still:tint:keep")
+    expect(colorIconTint("77", nil, "#2481cc") == "#2481cc")
+    expect(colorIconTint("77", "77", "#2481cc") == "accent" && colorIconTint("78", "77", "#2481cc") == "#2481cc")
     expect(element("icon_profile_image").frame.width == 25 && element("icon_profile_image").frame.height == 25)
 }
 
@@ -463,25 +474,20 @@ test "the preview uses the shared badge with two plays, the cover tint and the s
     expect(profileBadge(data.profileStatus, false).source == "frames:status.9007199254740993:once:count=2:end=first:tint")
     expect(profileBadge(data.profileStatus, false).tint == "#ffffff" && profileBadge(data.profileStatus, true).source == "frames:status.9007199254740993:still:tint")
     expect(element("preview_profile_badge.frames").frame.width == 20 && element("preview_profile_badge.frames").frame.height == 20)
+    expect(profileBadge(data.profileStatus, false).opacity == 1)
+    set(defaultProfileStatus: "9007199254740993")
+    expect(profileBadge(data.profileStatus, false).opacity == 0.4 && profileBadge(data.profileStatus, false).tint == "#ffffff")
+    set(data: [...data, "profileStatus": ["emojiStatusId": "8"]])
+    expect(profileBadge(data.profileStatus, false).opacity == 1)
     set(data: ["ready": true, "source": "account", "destination": "profile", "profileStatus": ["isPremium": true]])
     expect(profileBadge(data.profileStatus, false).tint == "accent" && element("preview_profile_badge.icon").exists)
-}
-
-test "collection tabs show an eighteen-point frame and keep the collection action" {
-    set(data: ["ready": true, "source": "account", "destination": "profile", "collections": [["tab": 20, "title": "Signet Ring", "key": "ring"]]])
-    expect(filteredCollections()[1].frameSource == "frames:ring:once:count=1:end=first:rate=30:keep")
-    expect(!element("tab.collections.0.icon").exists && element("tab.collections.1.icon").frame.width == 18 && element("tab.collections.1.icon").frame.height == 18)
-    handle("select", args: ["collections", 1])
-    expectCall("selectColor.selectCollection", args: [20], count: 1)
-    set(data: [...data, "liteEmoji": true])
-    expect(filteredCollections()[1].frameSource == "frames:ring:still:keep")
 }
 
 test "profile pattern stays centred, follows its registered frames and clears with the draft" {
     set(data: ["ready": true, "source": "account", "destination": "profile", "selection": ["profileIcon": "9"], "profilePattern": "pattern-key"])
     expect(iconMedia(picks().profileIcon, data.profilePattern) == "frames:pattern-key:still:tint:keep")
-    expect(patternMedia(data.profilePattern, false) == "frames:pattern-key:loop:rate=30:tint:keep")
-    expect(patternMedia(data.profilePattern, true) == "frames:pattern-key:still:tint:keep" && patternMedia(nil, false) == nil)
+    expect(patternMedia(data.profilePattern) == iconMedia(picks().profileIcon, data.profilePattern))
+    expect(patternMedia(nil) == nil)
     expect(element("preview_profile_pattern").frame.width == 180 && element("preview_profile_pattern").frame.height == 180)
     set(data: [...data, "selection": ["profileIcon": ""]])
     expect(!element("preview_profile_pattern").exists)

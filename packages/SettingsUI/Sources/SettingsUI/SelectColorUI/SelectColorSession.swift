@@ -2,6 +2,7 @@ import AppAnalytics
 import Foundation
 import ColorPalette
 import FeatureNavigation
+import InlineStickerLayer
 import InputDataUI
 import PlatformServices
 import LoomApp; import LoomCore
@@ -196,7 +197,6 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
     private var resaleContexts: [Int64: ResaleGiftsContext] = [:]
     private var emojiPackFrame: EmojiFrameRegistration?
     private var emojiPackLoadDisposable = MetaDisposable()
-    private var collectionFrames: [EmojiFrameRegistration?] = []
     private var profilePatternFrame: EmojiFrameRegistration?
     private var currentGifts: [StarGift.UniqueGift] = []
     private var revision = 0
@@ -247,7 +247,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
         self.avatars = LoomPeerAvatars.make(account: context.account, fallback: baseImages)
         self.avatars.update([peer._asPeer()])
         if destination == .profile {
-            self.profilePatternFrame = EmojiFrames.register(fileId: peer.profileBackgroundEmojiId, context: context, explicitColor: .black)
+            self.profilePatternFrame = EmojiFrames.register(fileId: peer.profileBackgroundEmojiId, context: context)
         }
         self.giftCards = SelectColorHooks.makeGiftCards(context, self.avatars)
         self.actionsDisposable.add(self.resaleContextDisposable)
@@ -300,7 +300,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
     }
 
     func bind(_ screen: inout LoomScreenConfiguration) {
-        screen.images = SelectColorPurchaseImages(session: self, fallback: giftCards.images)
+        screen.images = makeSelectColorImages(session: self, fallback: SelectColorPurchaseImages(session: self, fallback: giftCards.images))
         if opensPages { return }
         guard let base = loomEnvironment ?? InputDataUIHooks.loomEnvironment(theme) else { return }
         var language = ObjectIdentifier(appAppearance.language)
@@ -415,16 +415,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
         guard state != old else { return }
         avatars.update([state.peer._asPeer()])
         if destination == .profile, old.backgroundEmojiId_profile != state.backgroundEmojiId_profile, let context {
-            profilePatternFrame = EmojiFrames.register(fileId: state.backgroundEmojiId_profile, context: context, explicitColor: .black)
-        }
-        if old.collections != state.collections, let context {
-            var frames: [Int64: EmojiFrameRegistration] = [:]
-            collectionFrames = state.collections.map { gift in
-                let id = gift.file.fileId.id
-                let frame = frames[id] ?? EmojiFrames.register(file: gift.file, context: context)
-                frames[id] = frame
-                return frame
-            }
+            profilePatternFrame = EmojiFrames.register(fileId: state.backgroundEmojiId_profile, context: context)
         }
         if let context, old.emojiPack != state.emojiPack { syncEmojiPack(context.engine) }
         revision += 1
@@ -547,10 +538,8 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
             "patternScale": .double(ContainerLayout.metric("patternScale")),
             "profileColors": swatches(order: context.peerNameColors.profileDisplayOrder, type: .profile),
             "emojiPackIcon": emojiPackFrame.map { ["key": .string($0.key), "tint": .bool(state.emojiPackFile.map { $0.paintToText || isDefaultStatusesPackId($0.emojiReference) } ?? false)] } ?? .null,
-            "collections": .list(zip(state.collections, collectionFrames).map { gift, frame in
-                .record(["tab": .int(Int(gift.id)), "title": .optionalString(gift.title),
-                         "key": .optionalString(frame?.key), "still": .bool(frame?.kind == .stillImage),
-                         "peerColorAvailable": .bool(gift.flags.contains(.peerColorAvailable))])
+            "collections": .list(state.collections.map {
+                .record(["tab": .int(Int($0.id)), "title": $0.title.map(Value.string) ?? .null, "fileId": .int(Int($0.file.fileId.id)), "peerColorAvailable": .bool($0.flags.contains(.peerColorAvailable))])
             }),
             "selectedCollectionId": .int(Int(tabId)),
             "resaleStatus": .string(resaleStatus),
@@ -568,6 +557,22 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
 
     private static func price(_ amount: CurrencyAmount) -> [String: Value] {
         ["currency": amount.currency == .ton ? "ton" : "stars", "value": .int(Int(amount.amount.value))]
+    }
+
+    fileprivate func collectionIcon(fileId: Int64, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
+        guard let context, let file = state.collections.first(where: { $0.file.fileId.id == fileId })?.file else {
+            update(nil, false)
+            return nil
+        }
+        let holder = InlineStickerItemLayer(account: context.account, file: file, size: CGSize(width: 18, height: 18), playPolicy: context.isLite(.emoji) ? .framesCount(1) : .playCount(1), shimmerColor: .init(color: .clear), contentDidUpdate: { image in
+            update(image, false)
+        })
+        holder.superview = hostView
+        holder.isPlayable = true
+        return LoomImageRequest {
+            holder.superview = nil
+            holder.isPlayable = false
+        }
     }
 
     private func namePreview(sample: Value) -> (any ChatPagePreview)? {
@@ -823,5 +828,16 @@ private func SelectColorPurchaseImages(session: SelectColorSession?, fallback: L
             return nil
         }
         return images.loadImage(name, size: size, scale: scale, options: options, update: update)
+    }
+}
+
+private func makeSelectColorImages(session: SelectColorSession, fallback: LoomImageSource?) -> LoomImageSource {
+    let prefix = "selectColorCollectionIcon:"
+    return LoomChainedImageSource(.matching { $0.hasPrefix(prefix) }, fallback: fallback) { [weak session] name, _, _, _, update in
+        guard let session, let fileId = Int64(name.dropFirst(prefix.count)) else {
+            update(nil, false)
+            return nil
+        }
+        return session.collectionIcon(fileId: fileId, update: update)
     }
 }

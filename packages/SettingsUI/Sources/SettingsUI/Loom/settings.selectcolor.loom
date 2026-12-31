@@ -9,6 +9,7 @@ requires account
 import account
 import navigate
 import selectColor
+import stickers
 import text
 import ui
 import time
@@ -102,9 +103,13 @@ func profileStatusText() = data.subscribers != nil ? (data.source == "group" ? c
     : data.source == "group" ? l10n("Peer.Status.group") : data.source == "channel" ? l10n("Peer.Status.channel") : l10n("Peer.Status.recently")
 func profileTextColor() = data.profileCover == nil ? "text" : data.profileCover.ink + "ff"
 func profileSubtextColor() = data.profileCover == nil ? "listGray" : data.profileCover.ink + "66"
+state defaultProfileStatus = nil from stickers.inlineEmoji(data.profileStatus?.emojiStatusId, true)
+state defaultNameIcon = nil from stickers.inlineEmoji(picks().nameIcon, true)
+state defaultProfileIcon = nil from stickers.inlineEmoji(picks().profileIcon, true)
+
 func profileBadge(peer, still) {
     let badge = nameMark.nameBadge(peer, false, true, true, false, still)
-    return [...badge, "tint": data.profileCover?.ink ?? "accent"]
+    return nameMark.tintedBadge([...badge, "tint": data.profileCover?.ink ?? "accent"], defaultProfileStatus)
 }
 func picks() = draft != nil && draft.base == data.selection ? draft.selection : data.selection ?? [:]
 func choose(next) {
@@ -155,21 +160,20 @@ func boostForSave() {
 }
 func profileGiftName(b, width, height) = b == nil ? "" : "uniqueGiftBackdrop:" + hex(b.center) + "," + hex(b.edge) + "," + hex(b.pattern) + "," + b.patternId + ",,p," + str(width / 2) + ",90,120," + str(height) + ",0.5,0.5"
 func iconMedia(id, key) = (id ?? "") == "" ? "" : "frames:" + (key ?? "status." + id) + ":still:tint:keep"
+func colorIconTint(id, defaultIcon, tint) = id != nil && id == defaultIcon ? "accent" : tint
 func groupEmojiPackSource(icon) = (icon?.key ?? "") == "" ? "" : "frames:" + icon.key + (icon.tint ? ":still:tint:keep" : ":still:keep")
-func patternMedia(key, still) = key == nil ? nil : "frames:" + key + (still ? ":still" : ":loop:rate=30") + ":tint:keep"
+func patternMedia(key) = key == nil ? nil : "frames:" + key + ":still:tint:keep"
 func noGiftsText() = data.destination == "all" ? l10n("SelectColor.NoGifts") : (data.destination == "profile" ? l10n("SelectColor.NoGifts.Profile") : l10n("SelectColor.NoGifts.Name"))
 func successText() = data.source == "account" ? l10n("SelectColor.Success.Appearance.User") : (data.source == "group" ? l10n("SelectColor.Success.Appearance.Group") : l10n("SelectColor.Success.Appearance.Channel"))
 func edited() = data.wallpaperEdited || data.emojiPackEdited || any(["nameColor", "nameIcon", "profileColor", "profileIcon", "status"], field => pickedField(field))
 func hasDraft() = !applied && buying == "" && edited()
 func doneBar() = ["title": "SelectColor.Apply", "enabled": !saving && buying == "" && edited(), "loading": saving || buying == "done"]
 
-func collectionIcon(key, still) = key == nil ? nil : "frames:" + key + (still ? ":still" : ":once:count=1:end=first:rate=30") + ":keep"
-
 func filteredCollections() {
-    let base = [["id": "-1", "title": l10n("SelectColor.MyGifts"), "tab": -1]]
+    let base = [["id": "-1", "title": l10n("SelectColor.MyGifts"), "icon": "", "tab": -1]]
     let list = data.collections ?? []
     let visible = filter(list, c => c.title != nil && (data.destination != "name" || (c.peerColorAvailable ?? false)))
-    return base + map(visible, c => ["id": "\(c.tab)", "title": c.title, "frameSource": collectionIcon(c.key, c.still || env.reduceMotion || data.liteEmoji == true), "tab": c.tab])
+    return base + map(visible, c => ["id": "\(c.tab)", "title": c.title, "icon": "selectColorCollectionIcon:\(c.fileId)", "tab": c.tab])
 }
 
 func selectedCollectionIndex(cols) {
@@ -184,8 +188,7 @@ on change(name) {
     }
 }
 
-on select(id, index) {
-    if id != "collections" { return }
+on select(index) {
     let cols = filteredCollections()
     if cols[index] != nil { emit("openCollection", cols[index].tab) }
 }
@@ -406,7 +409,7 @@ component ProfileCover(cover, pattern) {
         }
         if pattern != nil {
             let darken = cover != nil
-            let source = patternMedia(pattern, env.reduceMotion || data.liteEmoji == true)
+            let source = patternMedia(pattern)
             ProfilePreviewPattern(source: source, darken: darken, glyphs: avatar.profileGlyphs(0, darken, nil, data.patternScale ?? 1))
         }
     }.frame(height: 240).fillWidth().clip()
@@ -473,7 +476,8 @@ ZStack(alignment: .bottom) {
                             NamePreview()
                             ColorSwatches(colors: data.nameColors ?? [], selected: picks().nameColor ?? "", scope: "name", id: "colors")
                             RowSeparator()
-                            IconRow(id: "icon_name", title: l10n("SelectColor.Icon.Select.Replies"), badge: nameIconBadge, icon: iconMedia(picks().nameIcon, nil), tint: data.nameCover?.main ?? "text", anchorId: "icon_name_anchor", scope: "name")
+                            let nameIcon = picks().nameIcon
+                            IconRow(id: "icon_name", title: l10n("SelectColor.Icon.Select.Replies"), badge: nameIconBadge, icon: iconMedia(nameIcon, nil), tint: colorIconTint(nameIcon, defaultNameIcon, data.nameCover?.main ?? "text"), anchorId: "icon_name_anchor", scope: "name")
                         }
                         Footer(text: nameIconFooter())
                         if !stackedAppearance() && (picks().nameColor ?? "") != (data.peerNameColor ?? "") {
@@ -488,6 +492,9 @@ ZStack(alignment: .bottom) {
                         WallpaperCard(title: l10n("SelectColor.ChannelWallpaper"), info: l10n("SelectColor.ChannelWallpaper.Info"), badge: wallpaperBadge)
                     }
                     if showProfile() {
+                        let profileIcon = picks().profileIcon
+                        let profileIconMedia = iconMedia(profileIcon, data.profilePattern)
+                        let profileIconTint = colorIconTint(profileIcon, defaultProfileIcon, data.profileCover?.main ?? "text")
                         if !stackedAppearance() {
                             SectionGap()
                             Header(text: l10n("SelectColor.ProfilePage.Title"))
@@ -509,14 +516,14 @@ ZStack(alignment: .bottom) {
                             Card {
                                 ColorSwatches(colors: data.profileColors ?? [], selected: selectedProfileSwatch(), scope: "profile", id: "colors_profile")
                                 RowSeparator()
-                                IconRow(id: "icon_profile", title: l10n("SelectColor.Icon.Select.Profile"), badge: profileIconBadge, icon: iconMedia(picks().profileIcon, data.profilePattern), tint: data.profileCover?.main ?? "text", anchorId: "icon_profile_anchor", scope: "profile")
+                                IconRow(id: "icon_profile", title: l10n("SelectColor.Icon.Select.Profile"), badge: profileIconBadge, icon: profileIconMedia, tint: profileIconTint, anchorId: "icon_profile_anchor", scope: "profile")
                             }
                         } else {
                             Card {
                                 ProfilePreview()
                                 ColorSwatches(colors: data.profileColors ?? [], selected: selectedProfileSwatch(), scope: "profile", id: "colors_profile")
                                 RowSeparator()
-                                IconRow(id: "icon_profile", title: l10n("SelectColor.Icon.Select.Profile"), badge: profileIconBadge, icon: iconMedia(picks().profileIcon, data.profilePattern), tint: data.profileCover?.main ?? "text", anchorId: "icon_profile_anchor", scope: "profile")
+                                IconRow(id: "icon_profile", title: l10n("SelectColor.Icon.Select.Profile"), badge: profileIconBadge, icon: profileIconMedia, tint: profileIconTint, anchorId: "icon_profile_anchor", scope: "profile")
                             }
                         }
                         if !stackedAppearance() { Footer(text: profileIconFooter()) }
@@ -570,7 +577,7 @@ ZStack(alignment: .bottom) {
                         Header(text: l10n("SelectColor.UseGift.Title"))
                         Card(trailing: 0) {
                             VStack(spacing: 0, alignment: .center) {
-                                TabStrip(tabs: cols, selected: selectedCollectionIndex(cols), height: 36, id: "collections").id("collections")
+                                SegmentPicker(titles: cols, selected: selectedCollectionIndex(cols)).id("collections")
                             }.padding(h: 12, top: 12, bottom: 11).fillWidth()
                                 .accessibility(l10n("VoiceOver.Common.Filter"), role: "tabGroup")
                             if selectedTab != -1 && count(rows) == 0 && resale == "loading" {
