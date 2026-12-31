@@ -186,6 +186,42 @@ fn lists_keep_numbers_nesting_and_tasks() {
 }
 
 #[test]
+fn task_markers_accept_whitespace_across_styled_runs() {
+    let parts = item(1, BULLETS, 2, 1);
+    for (marker, label) in [("[x]", "[x]"), ("[X]", "[x]"), ("[ ]", "[ ]")] {
+        for separator in ['\t', '\u{a0}', '\u{2003}', '\u{3000}'] {
+            let line = format!("{marker}{separator}Review");
+            assert_eq!(blocks(&[(&line, 0, &parts)]), format!("ul[{label} Review]"));
+            let prefix = format!("{marker}{separator}");
+            let styled = blocks(&[(&prefix, 0, &parts), ("Review", STRONG, &parts)]);
+            assert_eq!(styled, format!("ul[{label} {{bold: Review}}]"));
+        }
+    }
+    assert_eq!(blocks(&[("[x]", 0, &parts), ("\u{2003}Review", STRONG, &parts)]), "ul[[x] {bold: Review}]");
+    assert_eq!(blocks(&[("[X]\r", 0, &parts), ("\nReview", STRONG, &parts)]), "ul[[x] {bold: Review}]");
+    assert_eq!(blocks(&[("[x]\t\u{301}Review", 0, &parts)]), "ul[[x] \u{301}Review]");
+    assert_eq!(blocks(&[("[ ]\u{2028}\u{301}Review", 0, &parts)]), "ul[[ ] \u{301}Review]");
+    assert_eq!(blocks(&[("[x]\u{a0}\u{301}Review", 0, &parts)]), "ul[- [x]\u{a0}\u{301}Review]");
+    assert_eq!(blocks(&[("[x]Review", 0, &parts)]), "ul[- [x]Review]");
+}
+
+#[test]
+fn a_task_marker_cannot_skip_a_formula() {
+    let parts = item(1, BULLETS, 2, 1);
+    let render = |line: &str| {
+        let mut page = draft(&[(line, 0, &parts)]);
+        page.formula("TGMDMATH0TGMD", "x", false, Some((1, 1, [10.2, 5.0, 20.0, 4.0, 1.0])));
+        shown(&page.message()).unwrap()
+    };
+    assert_eq!(render("TGMDMATH0TGMD[x] label"), "ul[- $0|[x] label]");
+    assert_eq!(render("[TGMDMATH0TGMDx]\tlabel"), "ul[- [|$0|x]\tlabel]");
+    assert_eq!(render("[x]TGMDMATH0TGMD\nlabel"), "ul[- [x]|$0|\nlabel]");
+    assert_eq!(render("[x]TGMDMATH0TGMD"), "ul[- [x]|$0]");
+    assert_eq!(render("[x] TGMDMATH0TGMD"), "ul[[x] $0]");
+    assert_eq!(render("[ ]\nTGMDMATH0TGMD"), "ul[[ ] $0]");
+}
+
+#[test]
 fn tables_fill_missing_cells_and_draw_boxes() {
     let table = Part { columns: &[0, 1, 2], ..part(1, TABLE) };
     let cell = |row: u32, column| {
