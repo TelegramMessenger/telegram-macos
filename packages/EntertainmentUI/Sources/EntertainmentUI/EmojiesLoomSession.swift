@@ -1144,7 +1144,6 @@ private final class EmojiesHostedLayer: LoomSlotLayer {
     private weak var view: PlatformHost?
     var isAttached: Bool { view != nil }
     private var sticker: InlineStickerItemLayer?
-    private var stars: StarsEffectLayer?
     private var lastSize: CGSize = .zero
     private var installedTint: LoomColor?
     private var playable = false
@@ -1184,7 +1183,7 @@ private final class EmojiesHostedLayer: LoomSlotLayer {
     }
 
     func carry(_ source: StickerFrame, from start: CGRect, into slot: LoomHostLayer) -> ReactionCarry? {
-        guard let sticker, stars == nil, let slot = slot.appKitLayer, source.playback != nil || source.layer is InlineStickerItemLayer,
+        guard case .item(_, false) = spec.kind, let sticker, let slot = slot.appKitLayer, source.playback != nil || source.layer is InlineStickerItemLayer,
               source.layer.superlayer != nil,
               !source.layer.bounds.isEmpty, !slot.bounds.isEmpty else { return nil }
         let carried = Hosts.current.mountFilling(source.layer, in: slot)
@@ -1253,8 +1252,6 @@ private final class EmojiesHostedLayer: LoomSlotLayer {
         let previousFile = sticker?.file
         if sticker !== rootLayer { sticker?.removeFromSuperlayer() }
         sticker = nil
-        stars?.layer.removeFromSuperlayer()
-        stars = nil
         fetchDisposable.set(nil)
         guard case let .item(item, collectible) = spec.kind else { return }
         if let file = previousFile ?? resolver.file(for: item) {
@@ -1278,12 +1275,6 @@ private final class EmojiesHostedLayer: LoomSlotLayer {
             uniqueStarTint: collectibleColor,
             fetchMode: .whileVisible
         )
-        if let collectibleColor {
-            let side = floor(size.width * 1.25)
-            let starsLayer = StarsEffectLayer(color: collectibleColor, size: CGSize(width: side, height: side), frame: CGRect(origin: .zero, size: size))
-            layer.insertSublayer(starsLayer.layer, at: 0)
-            stars = starsLayer
-        }
         attach(current, size: size)
     }
 
@@ -1293,12 +1284,8 @@ private final class EmojiesHostedLayer: LoomSlotLayer {
         current.masksToBounds = true
         current.isVisibleForFetching = true
         current.isPlayable = playback.visibility(playable).layerPlayable()
-        if stars != nil {
-            layer.addSublayer(current)
-        } else {
-            if let rootLayer { rootLayer.superlayer?.replaceSublayer(rootLayer, with: current) }
-            rootLayer = current
-        }
+        if let rootLayer { rootLayer.superlayer?.replaceSublayer(rootLayer, with: current) }
+        rootLayer = current
         sticker = current
     }
 }

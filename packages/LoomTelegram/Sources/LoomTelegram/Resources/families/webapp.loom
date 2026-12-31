@@ -128,15 +128,19 @@ component BrowserTabIcon(tab, initial, ink) {
         }
     }.frame(width: 20, height: 20)
 }
-component BrowserTabTitle(peer, title, badge, maxWidth) {
+component BrowserTabTitle(peer, title, badge, maxWidth, status = nil) {
     HStack(spacing: 0, alignment: .center) {
-        if peer.verificationWidth != nil {
+        if status.before.width > 0 {
+            PeerNameBadge(badge: status.before, images: status.beforeImages, id: status.beforeId).margin(trailing: 4).id(status.beforeId)
+        } else if status == nil && peer.verificationWidth != nil {
             Media("peerStatus:" + peer.id + ":left").frame(width: 16, height: 16).margin(trailing: 4)
         }
         Text(title).font(size: 13).color(light: "#000000", dark: "#ffffff").lineLimit(1).frame(maxWidth: maxWidth)
-        if peer.emojiStatus && !peer.scam && !peer.fake {
+        if status.after.width > 0 {
+            PeerNameBadge(badge: status.after, images: status.afterImages, id: status.afterId).margin(leading: 3).id(status.afterId)
+        } else if status == nil && peer.emojiStatus && !peer.scam && !peer.fake {
             Media("peerStatus:" + peer.id).frame(width: peer.statusWidth ?? 16, height: 16).margin(leading: 3)
-        } else if badge != "" {
+        } else if status == nil && badge != "" {
             Image(badge).margin(leading: 3)
         }
     }
@@ -149,7 +153,7 @@ component BrowserTab(tab, title, initial = "", ink = "text", badge = "", url = [
                 BrowserTabIcon(tab: tab, initial: initial, ink: ink)
                 if hasSubtitle || count(url) > 0 {
                     VStack(spacing: 0, alignment: .leading) {
-                        BrowserTabTitle(peer: tab.peer, title: title, badge: badge, maxWidth: maxTitleWidth)
+                        BrowserTabTitle(peer: tab.peer, title: title, badge: badge, maxWidth: maxTitleWidth, status: tab.nameStatus)
                         Spacer()
                         if hasSubtitle {
                             Label(text: tab.subtitle, role: .small, tone: .secondary).lineLimit(1).frame(maxWidth: maxTextWidth)
@@ -158,7 +162,7 @@ component BrowserTab(tab, title, initial = "", ink = "text", badge = "", url = [
                         }
                     }.padding(top: 4, bottom: 4).frame(height: 38)
                 } else {
-                    BrowserTabTitle(peer: tab.peer, title: title, badge: badge, maxWidth: maxTitleWidth)
+                    BrowserTabTitle(peer: tab.peer, title: title, badge: badge, maxWidth: maxTitleWidth, status: tab.nameStatus)
                 }
             }.padding(h: 10).frame(height: 38)
         }

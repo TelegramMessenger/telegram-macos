@@ -142,7 +142,7 @@ extension ChatHistoryMediaModeTests {
         header.view.removeFromSuperview(); window.contentView?.addSubview(header.view); XCTAssertFalse(advances())
     }
 
-    func testHeaderTitleAvatarAnchorAndBadgeLayers() throws {
+    func testHeaderTitleAvatarAnchorAndBadgeSlots() throws {
         let (header, title) = try makeHeaderTitle()
         let probe: PanelImageProbe? = PanelImageProbe(), name = ChatHeaderTitlePartsImages.prefix + "x", sources = [probe, nil].map { ChatHeaderSceneSources(scene: ChatHeaderClusterImages(), fallback: $0) }
         sources.forEach { $0.document = header }; XCTAssertTrue(sources[0].route(name)?.source === probe && sources[1].route(name)?.source === title.images)
@@ -169,29 +169,24 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(title.avatarInteractionView == nil && anchor.superview == nil)
 
         let peerID = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(52))
-        let peer = TelegramUser(id: peerID, accessHash: nil, firstName: "Status", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [.isVerified], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
         let (badgeHeader, badgeTitle) = try makeHeaderTitle(peerId: peerID)
-        badgeTitle.updateStatus(.user(peer), animated: false)
-        let rightSize = try XCTUnwrap(badgeTitle.rightStatusSize)
-        var badgeState = ChatHeaderTitleParts.empty.merging(["title": .string("Status"), "av": .record(["mode": .string("none")]), "rightW": .double(rightSize.width), "rightH": .double(rightSize.height)])
+        var marks: LoomRecord = ["id": .string("52"), "isVerified": .bool(true), "emojiStatusId": .string("7")]
+        var badgeState = ChatHeaderTitleParts.empty.merging(["title": .string("Status"), "nameMarks": .record(marks)])
         badgeTitle.update(badgeState)
         badgeHeader.show(bar: ["pill": headerPill(w: 300)], height: 60, pill: [:])
-        let view = badgeHeader.view, el = try XCTUnwrap(view.element(withId: "title|right"))
-        let hosted = try XCTUnwrap(badgeTitle.hostedLayer(el) as? HeaderMediaSlot), first = try XCTUnwrap(hosted.content)
-        func isMounted() -> Bool {
-            #if canImport(AppKit)
-            return view.attachmentLayer(id: "title|right").map { hosted.layer.superlayer?.superlayer === $0 } == true
-            #else
-            return hosted.layer.superlayer != nil
-            #endif
-        }
-        XCTAssertTrue(isMounted() && first.layer.superlayer === hosted.layer && view.rect(of: el).size == rightSize && view.nativeView(for: el) == nil)
-        badgeTitle.updateStatus(nil, animated: false)
-        XCTAssertTrue(badgeTitle.rightStatusSize == nil && first.layer.superlayer == nil)
-        badgeTitle.updateStatus(.user(peer), animated: false)
-        let replacement = try XCTUnwrap(hosted.content)
-        XCTAssertTrue(replacement !== first && replacement.layer.superlayer === hosted.layer && isMounted())
-        badgeTitle.updateStatus(nil, animated: false); badgeState["rightW"] = .int(0); badgeTitle.update(badgeState); view.updateNow()
-        XCTAssertTrue(view.element(withId: "title|right") == nil && hosted.layer.superlayer == nil)
+        let view = badgeHeader.view, slot = "title|52|right.frames"
+        view.updateNow()
+        let right = try XCTUnwrap(view.element(withId: "title|right"))
+        XCTAssertEqual(view.rect(of: right).size, NSMakeSize(34, 16))
+        XCTAssertNil(view.nativeView(for: right))
+        XCTAssertEqual(view.element(withId: slot)?.style.image, "frames:status.7:once:count=2:end=first:tint:keep:rate=30")
+        marks["emojiStatusId"] = .string("8")
+        badgeState["nameMarks"] = .record(marks)
+        badgeTitle.update(badgeState); view.updateNow()
+        XCTAssertEqual(view.element(withId: slot)?.style.image, "frames:status.8:once:count=2:end=first:tint:keep:rate=30")
+        badgeState["nameMarks"] = nil
+        badgeTitle.update(badgeState); view.updateNow()
+        XCTAssertNil(view.element(withId: "title|right"))
+        XCTAssertNil(view.element(withId: slot))
     }
 }

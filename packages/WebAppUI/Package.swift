@@ -33,7 +33,6 @@ package = Package(
         .library(name: "WebAppUI", targets: ["WebAppUI"]),
     ] + (portableOnly ? [.library(name: "BrowserFind", targets: ["BrowserFind"])] : []),
     dependencies: [
-        .package(name: "InlineStickerLayer", path: "../InlineStickerLayer"),
         .package(name: "FeatureNavigation", path: "../FeatureNavigation"), .package(name: "ChatModeTypes", path: "../ChatModeTypes"),
         .package(name: "HiddenChats", path: "../HiddenChats"),
         .package(name: "Loom", path: "../Loom"),
@@ -61,7 +60,6 @@ package = Package(
                 "BrowserFind",
                 "MiniAppSecurity",
                 "WebAppState",
-                .product(name: "InlineStickerLayer", package: "InlineStickerLayer"),
                 .product(name: "FeatureNavigation", package: "FeatureNavigation"), .product(name: "ChatModeTypes", package: "ChatModeTypes"), .product(name: "TelegramMediaImages", package: "TelegramMediaImages"),
                 .product(name: "HiddenChats", package: "HiddenChats"),
                 .product(name: "LoomApp", package: "Loom"),

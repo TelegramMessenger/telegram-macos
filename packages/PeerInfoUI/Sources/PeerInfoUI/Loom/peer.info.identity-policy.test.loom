@@ -68,6 +68,21 @@ test "Badge taps route to the NFT link, Premium, the tooltip or nothing" {
     expect(identityRightArt(["peer": true, "state": true, "premium": true, "premiumBlocked": true, "control": ["w": 20, "h": 20]]).route == nil)
 }
 
+test "Profile status badge sizes and tint follow raw identity facts" {
+    expect(identityBadgeSize(["isVerified": true, "emojiStatusId": "8"], false) == ["w": 38, "h": 20])
+    expect(identityBadgeSize(["verificationIconId": "7"], true) == ["w": 20, "h": 20])
+    expect(identityBadgeSize([:], false) == nil)
+    expect(identityPeerBadge(["nameMarks": ["emojiStatusId": "8"], "accent": "#3390ecff", "liteEmoji": true], false, false).source == "frames:status.8:still:tint")
+    expect(identityPeerBadge(["nameMarks": ["verificationIconId": "7"], "accent": "#3390ecff"], true, false).tint == "#3390ecff")
+}
+
+test "Explicit profile tint dims only the matching default status file" {
+    expect(identityBadgeTint(identityPeerBadge(["nameMarks": ["emojiStatusId": "8"], "accent": "#3390ecff"], false, false), "8").opacity == 0.4)
+    expect(identityBadgeTint(identityPeerBadge(["nameMarks": ["verificationIconId": "7"], "accent": "#3390ecff"], true, false), "7").opacity == 0.4)
+    expect(identityBadgeTint(identityPeerBadge(["nameMarks": ["emojiStatusId": "8"], "accent": "#3390ecff"], false, false), "7").opacity == 1)
+    expect((identityBadgeTint(identityPeerBadge(["nameMarks": ["emojiStatusId": "8"]], false, false), "8").opacity ?? 1) == 1)
+}
+
 test "Accessibility labels match the status presentation" {
     expect(identityLabel([...["accent": "#3390ecff", "profileLayout": true], "scam": true, "verified": true], false) == "Scam")
     expect(identityLabel([...["accent": "#3390ecff", "profileLayout": true], "verificationIcon": true, "emoji": true], true) == "Verified")

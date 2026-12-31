@@ -1,4 +1,8 @@
 import entities from "telegram:entities"
+import peerStatus from "telegram:peerStatus"
+
+export func birthdayMenu(items, still) = map(items, item => item.nameMarks == nil ? item
+    : [...item, "nameMark": peerStatus.nameBadge(item.nameMarks, false, false, true, false, still)])
 
 func entry(title, icon, id) = ["title": title, "icon": icon, "id": id]
 

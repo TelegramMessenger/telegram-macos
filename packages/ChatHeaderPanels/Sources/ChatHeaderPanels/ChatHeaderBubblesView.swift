@@ -66,7 +66,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
             "topic": .bool(avatarHidden), "titled": .bool(measuredTitle != nil),
             "companions": .int(loomCompanions.count),
             "titleText": .string(measuredTitle ?? ""), "statusText": .string(measuredStatus),
-            "leftW": number(titleLoom.leftStatusSize?.width), "rightW": number(titleLoom.rightStatusSize?.width),
+            "nameMarks": loomState["nameMarks"] ?? .null,
             "lockW": number(titleLockImage?.backingSize.width), "typing": typing, "scheduled": .bool(chatInteraction.mode == .scheduled),
             "badgeCount": .int(badgeCount),
             "badgeColor": .string((currentChatTheme ?? theme).colors.redUI.loomSRGBHex),
@@ -404,7 +404,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
 
     private func updatePeerExtras(presentation: ChatPresentationInterfaceState, animated: Bool) {
         guard let peerView else {
-            titleLoom.updateStatus(nil, animated: false)
+            loomState["nameMarks"] = nil
             titleLoom.updateTopicIcon(nil, animated: animated)
             avatarHidden = false
             titleLockImage = nil
@@ -425,7 +425,12 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
             "canCall": .bool(mainPeer?.canCall == true), "deleted": .bool(mainPeer?.isDeleted == true), "monoforum": .bool(chatInteraction.isMonoforum),
         ])
         callHidden = peerPlan?["call"]?.isTruthy != true
-        titleLoom.updateStatus(peerPlan?["status"]?.isTruthy == true ? (peerViewMonoforumMainPeer(peerView) ?? mainPeer).map(EnginePeer.init) : nil, animated: animated)
+        if peerPlan?["status"]?.isTruthy == true, let peer = peerViewMonoforumMainPeer(peerView) ?? mainPeer {
+            loomState["nameMarks"] = .record(LoomPeerRecord.marks(peer).merging(["id": .string(String(peer.id.toInt64()))]))
+            loomState["liteEmoji"] = .bool(context.isLite(.emoji))
+        } else {
+            loomState["nameMarks"] = nil
+        }
 
         let topic = isTopicMode(presentation) ? presentation.threadInfo?.info : nil
         titleLoom.updateTopicIcon(topic?.icon, animated: animated)
@@ -592,12 +597,10 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
             "action": .string(avatarHandler != nil ? (avatarAccessibilityActionName?() ?? "") : ""),
         ])
 
-        let left = titleLoom.leftStatusSize ?? .zero, right = titleLoom.rightStatusSize ?? .zero
         let lock = titleLockImage?.backingSize ?? .zero
         let parts = titleLoom.images as? ChatHeaderTitlePartsImages
         var state = loomState.merging([
             "avatar": .double(plan.avatarShown ? plan.avatarSize : 0), "topic": .bool(avatarHidden),
-            "leftW": .double(left.width), "leftH": .double(left.height), "rightW": .double(right.width), "rightH": .double(right.height),
             "lock": .string(titleLockImage.flatMap { parts?.register("lock", $0) } ?? ""), "lockW": .double(lock.width), "lockH": .double(lock.height),
             "layoutScale": .double(backingScaleFactor), "activityVisible": .bool(plan.activityVisible), "act": plan.activity,
             "companions": .list(plan.avatarShown ? loomCompanions.map { .string(String($0.toInt64())) } : [])

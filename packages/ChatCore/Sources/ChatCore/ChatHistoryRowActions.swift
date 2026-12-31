@@ -1,5 +1,4 @@
 import ColorPalette
-import LoomUI
 import AppAnalytics
 import ChatHistoryModel
 import ChatModeTypes
