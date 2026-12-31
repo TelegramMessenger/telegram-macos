@@ -11,13 +11,11 @@ final class MainConnectionPillTests: ChatListTestCase {
 
     func testTheConnectionPillAsksForItsPlaceBeforeItIsDrawnAndPausesWhileAnotherWindowHasFocus() throws {
         let overlay = try XCTUnwrap(MainShellOverlay(context: Account(), id: "main.connecting", hitTarget: "connecting"))
-        let view = try XCTUnwrap(overlay.view.subviews.compactMap { $0 as? LoomView }.first)
+        let view = try XCTUnwrap(overlay.view.subviews.compactMap { $0 as? any LoomPageView }.first)
         XCTAssertTrue(view.pausesWhenInactive)
-        view.performPresentationUpdate {
-            view.publish("status", .record(["state": "connecting"]))
-            view.handle("change", ["status"])
-            XCTAssertTrue(overlay.metrics.isTruthy)
-        }
+        view.publish("status", .record(["state": "connecting"]))
+        view.handleTaking("change", ["status"])
+        XCTAssertTrue(overlay.metrics.isTruthy)
     }
 
     func testTheProgressStaysMountedWhileTheConnectionChanges() throws {

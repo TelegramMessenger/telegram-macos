@@ -17,7 +17,7 @@ public final class MainShellOverlay {
         (self.screen, self.view) = (screen, view)
         screen.isEmbeddedPage = true
         view.isEventLess = true
-        if id == "main.connecting" { screen.loomView?.pausesWhenInactive = true }
+        if id == "main.connecting" { loom.pausesWhenInactive = true }
         loom.allowsHitTest = { [weak loom] in loom?.pageRect(id: hitTarget)?.contains($0) == true }
         if id == "main.update" {
             let skin = { [weak screen] in _ = screen?.handle("skin", [LoomSkinHost.styles(screen: id) ? LoomSkinHost.chatTokens : .record(LoomRecord())]) }

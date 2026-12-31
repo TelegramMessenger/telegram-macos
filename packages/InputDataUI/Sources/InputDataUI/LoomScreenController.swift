@@ -906,10 +906,10 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     private static let pagesOnLoomView: Set<String> = [
         "alerts.lockdown_confirm", "audio.playerbar", "audio.profileplayer", "avatar.editimage", "call.peer", "calls.groupinvitelink", "calls.navigationbar", "calls.recent", "channel.booststats", "channel.discussion",
         "channel.eventlog", "channel.eventlog.header", "channel.statistics", "chat.dice.stake", "chat.input.actionchips", "chat.input.recording.overlay", "chat.inputcontext", "chat.media.preview",
-        "chat.rich_editor", "chat.richtext.mediacontrols", "chat.screen", "chat.settings.preview", "chat.view_once", "chat.wallet.transfer.presentation", "chatlist.dock",
-        "chatlist.folders", "chatlist.list", "chatlist.search", "chatlist.search-tabs", "compose.createbot", "entertainment.emojies",
+        "chat.rich_editor", "chat.richtext.mediacontrols", "chat.screen", "chat.settings.preview", "chat.view_once", "chat.wallet.transfer.presentation",
+        "chatlist.folders", "chatlist.list", "chatlist.search", "compose.createbot", "entertainment.emojies",
         "entertainment.gifs", "entertainment.panel", "entertainment.sidebar", "entertainment.stickers", "forum.topic", "gallery.caption", "gallery.video", "instantPage.article", "instantPage.instantView", "location.picker",
-        "main.connecting", "main.update", "media.image_canvas", "media.preview_album", "media.preview_sender", "media.video_crop", "media.video_editor", "media.volume", "monetization.fragment_ads_info", "news.home", "news.reader",
+        "media.image_canvas", "media.preview_album", "media.preview_sender", "media.video_crop", "media.video_editor", "media.volume", "monetization.fragment_ads_info", "news.home", "news.reader",
         "peer.blocklist", "peer.info.pill", "peerinfo.groupmembers", "peerinfo.media", "peerinfo.media.tabs", "peerinfo.rating", "peerinfo.similarbots", "peermedia.list", "peermedia.photos", "peermedia.polls", "peermedia.savedmessages",
         "peermedia.sendaudio", "plugin.consent", "plugin.copyUpdate", "plugin.details", "plugin.install", "plugin.progress", "plugin.settings", "plugin.url", "plugin.writeConfirm", "qr.studio", "quick.switcher", "recovery.window",
         "settings.privacy.messages", "settings.privacy.selective", "settings.root", "settings.selectcolor", "settings.selectcolor.parent", "sidebar.folders", "stars.auctionbid", "stars.gift.craft", "stars.gift.nft",

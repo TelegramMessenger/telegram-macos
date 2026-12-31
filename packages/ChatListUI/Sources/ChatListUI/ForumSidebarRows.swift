@@ -137,7 +137,7 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
                                            state: ["sidebar": .bool(true)], media: { [weak self] element, _ in
             guard element.style.image == "chatlist.search.results", let controller = self?.searchController else { return nil }
             return LoomHostedControl(controller.view, opacity: true)
-        })
+        }, mountsPlatformView: true)
         container?.onEvent = { [weak self] action, args in
             guard action == "selectIcon", let id = args.first?.asString, id.isEmpty || Int64(id) != nil else { return }
             self?.searchSession?.updateForumTopicIcon(Int64(id))

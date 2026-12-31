@@ -151,20 +151,18 @@ final class ChatListLoomSelectionMacTests: XCTestCase {
         let tabs = try XCTUnwrap(makePeerSearchTabs(context: context, section: results, frame: frame))
         var time = Date().timeIntervalSince1970
         root.rustPage?.clock = { time }
-        tabs.view.rustPage?.clock = { time }
         page.onEvent = { event, _ in if event == "leaveSearch" { tabs.handle("leave") } }
         tabs.handle("enter", [.null])
-        host.presentSearch(LoomHostedControl(tabs.view, opacity: true), animated: true)
+        host.presentSearch(LoomHostedControl(tabs.platformView, opacity: true), animated: true)
         func render() {
-            for view in [root, tabs.view] {
-                view.rustPage?.sync(.motion)
-                view.rustPage?.flushPendingSync()
-            }
+            root.rustPage?.sync(.motion)
+            root.rustPage?.flushPendingSync()
+            tabs.platformView.updateNow()
         }
         render()
         time += 0.5
         render()
-        let chats = try XCTUnwrap(list.view.layer), panel = try XCTUnwrap(tabs.view.layer), rows = try XCTUnwrap(results.view.layer)
+        let chats = try XCTUnwrap(list.view.layer), panel = try XCTUnwrap(tabs.platformView.layer), rows = try XCTUnwrap(results.view.layer)
         XCTAssertEqual(chats.opacity, 0)
         XCTAssertEqual(panel.opacity * rows.opacity, 1)
         host.closeSearch(animated: true)
