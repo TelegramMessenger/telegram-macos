@@ -397,7 +397,7 @@ extension LoomMenuPresenter {
         return fields["pick"]?.asInt
     }
 
-    func bindAndShow(event: PlatformInputEvent, entries: [LoomMenuEntry] = [], window: PlatformWindow?, surface: LoomView? = nil, glassAnchor: String? = nil, button: LoomMenuButton? = nil, onShow: (() -> Void)? = nil, onClose: (() -> Void)? = nil, onCleanup: (() -> Void)? = nil, shouldPick: @escaping (Int) -> Bool, onPick: @escaping (Int) -> Void, onHover: ((Int) -> Void)? = nil) -> Bool {
+    func bindAndShow(event: PlatformInputEvent, entries: [LoomMenuEntry] = [], window: PlatformWindow?, surface: (any LoomPageView)? = nil, glassAnchor: String? = nil, button: LoomMenuButton? = nil, onShow: (() -> Void)? = nil, onClose: (() -> Void)? = nil, onCleanup: (() -> Void)? = nil, shouldPick: @escaping (Int) -> Bool, onPick: @escaping (Int) -> Void, onHover: ((Int) -> Void)? = nil) -> Bool {
         guard let anchor = morphOwner else { return false }
         self.onShow = { [weak anchor] in (anchor as? LoomPresentationHost)?.setAccessibilitySelected(true); onShow?() }
         self.onClose = { [weak anchor] in

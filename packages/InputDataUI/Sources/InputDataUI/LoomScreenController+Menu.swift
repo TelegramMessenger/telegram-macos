@@ -319,9 +319,14 @@ struct LoomMenuButton {
     let frame: CGRect, layers: [LoomKeyframeTarget]
 
     init?(_ page: any LoomPageView, event: PlatformInputEvent) {
-        guard Platform.current.glass.enabled, let view = page as? LoomView, event.hostWindow === view.window, view.menuEvent == nil,
+        guard Platform.current.glass.enabled, event.hostWindow === page.window, page.menuEvent == nil,
               event.kind == .mouseDown || event.kind == .mouseUp, !event.modifiers.contains(.control) else { return nil }
-        let point = view.convert(event.locationInWindow, from: nil)
+        let point = page.convert(event.locationInWindow, from: nil)
+        guard let view = page as? LoomView else {
+            guard let button = page.interactiveRegion(at: point), let layer = page.attachmentLayer(id: button.id) else { return nil }
+            (frame, layers) = (button.frame, [layer])
+            return
+        }
         guard let hit = view.pressHit(at: point)?.target ?? view.interactiveElement(at: point),
               hit.kind == .button || hit.style.accessibilityRole == "button" || hit.style.onTap != nil else { return nil }
         let bounds = view.pageRect(id: hit.style.id) ?? view.rect(of: hit)
@@ -390,7 +395,7 @@ public extension LoomPageView {
         (entries, session.leaves) = LoomMenuDocument.entries(items, hasIcon: hasIcon, level: session.level)
         let owner = LoomScreenController.owner(of: self), own = owner.map { $0.overridden($0.environment.context) } ?? context, dark = own.theme.isDark && !PresentationTheme.current.colors.isDark
         let style = options?.style ?? LoomMenuDocument.style(options?.presentation ?? (dark ? darkAppearance.colors : PresentationTheme.current.colors))
-        let glass = Platform.current.glass.enabled && buttonFrame != nil && source is LoomView
+        let glass = Platform.current.glass.enabled && buttonFrame != nil
         let follows = options?.context == nil && options?.presentation == nil && options?.style == nil && !dark
         let (presenter, measuredWidth) = LoomMenuDocument.presenter(entries, document: document, context: options?.context ?? (dark ? own : context), style: style, followsTheme: follows) { [images = (self as? LoomView)?.images ?? owner?.images] document, context, state in
             LoomView(document: document, context: context, initialState: state, images: options?.images ?? images, media: media, layers: options?.layers, trust: .app)
@@ -431,7 +436,7 @@ public extension LoomPageView {
             if shownMenuSession === session { shownMenuSession = nil }
         }
         let ok = presenter.bindAndShow(
-            event: trigger, entries: entries, window: presentation.event.hostWindow ?? presentation.view.hostWindow, surface: glass ? source as? LoomView : nil, glassAnchor: glassAnchor, button: button,
+            event: trigger, entries: entries, window: presentation.event.hostWindow ?? presentation.view.hostWindow, surface: glass ? source : nil, glassAnchor: glassAnchor, button: button,
             onShow: { [shown = options?.onShow] in shown?(); open?() }, onClose: { [closed = options?.onClose] in closed?(); close?() }, onCleanup: cleanup,
             shouldPick: { index in session.leaves.indices.contains(index) ? session.leaves[index].picks : true },
             onPick: { index in if session.leaves.indices.contains(index) { pick(session.leaves[index]) } },
@@ -462,15 +467,15 @@ public extension PlatformHost {
 
 private weak var returningMenu: PlatformAuxiliaryWindow?
 extension LoomMenuPresenter {
-    func presentSurface(in source: LoomView, anchor: String?, buttonSource: LoomMenuButton?, view: LoomView) {
+    func presentSurface(in source: any LoomPageView, anchor: String?, buttonSource: LoomMenuButton?, view: LoomView) {
         guard let anchorRect, let menuFrame, let slot = (windows.first as? PlatformWindow)?.contentHost?.subhosts.first, let panel = slot as? LoomKeyframeTarget else { return }
         let shadow = (slot.subhosts.first as? LoomPlatformView)?.layer?.sublayers?.first { $0 is LoomMenuShadowLayer }
         let frame = menuFrame.insetBy(dx: LoomMenuSurface.inset, dy: LoomMenuSurface.inset), target = CGRect(origin: .zero, size: frame.size)
         let button = CGRect(x: anchorRect.minX - frame.minX, y: frame.maxY - anchorRect.maxY, width: anchorRect.width, height: anchorRect.height)
         guard target.width > 0, target.height > 0 else { return }
         let still = Platform.current.accessibility.reduceMotion, radius = style.cornerRadius
-        func play(_ root: LoomView, closingAfter seconds: Double? = nil, completion: (() -> Void)? = nil) {
-            guard let growth = Self.growth(from: button, to: target.size, radius: radius, still: still, closingAfter: seconds, asking: root) else { completion?(); return }
+        func play(_ root: any LoomPageView, closingAfter seconds: Double? = nil, completion: (() -> Void)? = nil) {
+            guard let growth = Self.growth(from: button, to: target.size, radius: radius, still: still, closingAfter: seconds, asking: view) else { completion?(); return }
             let opens = seconds == nil, duration = growth.panel.duration
             if let buttonSource {
                 let options = LoomKeyframeMirrorOptions(maximumDuration: duration, maximumRepeats: 1, holdsLastFrame: opens)
@@ -479,7 +484,7 @@ extension LoomMenuPresenter {
                 var state = growth.button.values.mapValues { Value.list($0.map(Value.double)) }
                 state["alpha"] = state.removeValue(forKey: "opacity")
                 (state["anchor"], state["open"], state["run"], state["duration"]) = (.string(anchor ?? ""), .bool(opens), .double(growth.start), .double(duration))
-                root.set("menuMotion", .record(state))
+                root.publish("menuMotion", .record(state))
                 root.updateNow()
             }
             let options = LoomKeyframeMirrorOptions(maximumDuration: duration, maximumRepeats: 1, maximumBlur: growth.blur, holdsLastFrame: !opens, completesWhenCut: true)
