@@ -105,6 +105,9 @@ def main():
         record = int(arguments[place + 1])
         del arguments[place : place + 2]
     count = int(arguments[0]) if arguments else 60000
+    if count <= 0:
+        print("the count of cases must be positive")
+        return 1
     subprocess.run(["cargo", "build", "-q", "--release", "-p", "telegram-map-camera", "--example", "compare"], cwd=CRATE.parent, check=True)
     metadata = subprocess.run(["cargo", "metadata", "--no-deps", "--format-version", "1"], cwd=CRATE.parent, capture_output=True, text=True, check=True)
     import json
