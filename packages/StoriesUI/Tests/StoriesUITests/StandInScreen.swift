@@ -1,0 +1,1 @@
+../../../PlatformServices/Tests/PlatformTestSupport/StandInScreen.swift

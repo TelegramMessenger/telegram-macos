@@ -30,7 +30,7 @@ final class CanvasMediaSelectionSurface {
 
     init(select: @escaping (String, Int?) -> Void) {
         page = LoomApplicationPage(id: nil, document: Self.document, context: .init(theme: .light, localize: { $0 }),
-                                   initialState: [:], frame: .zero, trust: .app)
+                                   initialState: [:], frame: .zero, trust: .app, mountsPlatformView: false)
         view = page.view
         view.usesAppKitAccessibility = true
         view.hostHitTest = { [weak self] point, _ in
