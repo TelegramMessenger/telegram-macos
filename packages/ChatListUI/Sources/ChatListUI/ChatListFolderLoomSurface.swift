@@ -3,7 +3,7 @@ import InputDataUI
 import LoomApp; import LoomUI
 
 final class ChatListFolderLoomSurface {
-    private(set) weak var view: LoomView?
+    private(set) weak var view: (any LoomPageView)?
     private(set) var targetFrame: CGRect = .zero
     private let id: String
     private let backing: LoomElementBacking?
@@ -12,9 +12,14 @@ final class ChatListFolderLoomSurface {
 
     convenience init?(view: LoomView, element: Element) { self.init(view: view, id: element.style.id, element: element) }
 
-    init?(view: LoomView, id: String, element: Element? = nil) {
-        self.view = view
+    init?(view page: any LoomPageView, id: String, element: Element? = nil) {
+        self.view = page
         self.id = id
+        guard let view = page as? LoomView else {
+            guard let held = page.popoverLocation(id) else { return nil }
+            (backing, location) = (nil, { [weak page] in held().flatMap { visible in page?.pageRect(id: id).map { ($0, visible) } } })
+            return
+        }
         if view.showsRustRows {
             guard let key = view.displayedPart(id: id)?.identity else { return nil }
             if view.attachmentLayers(id: id).isEmpty {
@@ -75,14 +80,14 @@ final class ChatListFolderLoomSurface {
 
     func snapshot(scale: CGFloat? = nil) -> LoomPixelImage? {
         guard isCurrent else { return nil }
-        if let backing, view?.showsRustRows != true { return backing.picture(scale: scale) }
+        if let backing, (view as? LoomView)?.showsRustRows != true { return backing.picture(scale: scale) }
         return view?.snapshot(id: id, scale: scale)
     }
 
     func hide() {
         guard reveal == nil, isCurrent, let view else { return }
         if let backing { return backing.hide() }
-        let layers = view.attachmentLayers(id: id), key = "loom.elementBacking." + UUID().uuidString
+        let layers = (view as? LoomView)?.attachmentLayers(id: id) ?? [view.attachmentLayer(id: id)].compactMap { $0 }, key = "loom.elementBacking." + UUID().uuidString
         LoomLayerConceal.hide(layers, key: key)
         reveal = { LoomLayerConceal.show(layers, key: key) }
     }
@@ -208,10 +213,10 @@ final class ChatListFolderLoomTargets {
         let contentIds: [String]
     }
 
-    private weak var view: LoomView?
+    private weak var view: (any LoomPageView)?
     private var entries: [String: Entry] = [:]
 
-    init(view: LoomView) { self.view = view }
+    init(view: any LoomPageView) { self.view = view }
 
     func update(_ targets: [(String, [String])]) {
         guard let view else { clear(); return }
@@ -250,16 +255,16 @@ final class ChatListFolderLoomTargets {
 }
 
 final class ChatListFolderLoomViewport {
-    private weak var view: LoomView?
+    private weak var view: (any LoomPageView)?
     private let scrollId: String
 
-    init(view: LoomView, scrollId: String) {
+    init(view: any LoomPageView, scrollId: String) {
         self.view = view
         self.scrollId = scrollId
     }
 
     var frame: CGRect {
-        guard let view, !view.isReordering, !view.isRevealActive, let frame = view.pageRect(id: scrollId) else { return .zero }
+        guard let view, (view as? LoomView)?.isReordering != true, !view.isRevealActive, let frame = view.pageRect(id: scrollId) else { return .zero }
         return frame.intersection(view.bounds).intersection(view.visibleRect)
     }
 }

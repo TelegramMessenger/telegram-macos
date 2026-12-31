@@ -42,7 +42,7 @@ final class ChatListLoomFolders {
                 let tab = item.tabs[index]
                 if event == "openFolder" { item.action?(tab) }
                 if event == "showFolderMenu" {
-                    let pointer = self.screen?.loomView?.menuInput ?? Platform.current.input.currentEvent
+                    let pointer = (self.screen?.platformView?.menuEvent as LoomInputEvent?)?.platformEvent ?? Platform.current.input.currentEvent
                     let unread = tab == .allChats ? nil : item.counters.count(for: tab)?.count
                     self.menuDisposable.set(item.menuItems(for: tab, unreadCount: unread).start(next: { [weak self] in
                         self?.showMenu($0, tab: tab, event: pointer)
@@ -52,7 +52,7 @@ final class ChatListLoomFolders {
             screen.loadViewIfNeeded()
             attach(screen, context: context)
         }
-        if let view = screen?.loomView, view.window != nil, view.bounds.width > 0 { didLayout = true }
+        if let view = screen?.platformView, view.window != nil, view.bounds.width > 0 { didLayout = true }
         let colors = item.presentation.colors
         let appearance = folderText.appearanceRevision(colors: [colors.border, colors.accent, colors.grayText, colors.text], family: LoomFontFamily.current.id)
         var artwork: [EmojiFrameRegistration] = []
@@ -72,7 +72,7 @@ final class ChatListLoomFolders {
     }
 
     private func attach(_ screen: LoomScreenController, context: any AccountContextProtocol) {
-        guard let view = screen.loomView else { return }
+        guard let view = screen.platformView else { return }
         folderDrop = ChatListFolderDropTarget(context: context, screen: screen, scrollId: "folderStrip", horizontal: true, targets: { [weak self, weak screen] in
             guard let self, let page = screen?.platformView, let item = self.item else { return [] }
             return ChatListFolderDropTarget.stripTargets(item.tabs, in: page)
@@ -105,7 +105,7 @@ final class ChatListLoomFolders {
     }
 
     func showMenu(_ items: [ContextMenuItem], tab: ChatListFilter, event: PlatformInputEvent?) {
-        guard menuProgress?.isActive != true, let screen, let view = screen.loomView else { return }
+        guard menuProgress?.isActive != true, let screen, let view = screen.platformView else { return }
         let key = String(tab.folderId)
         let id = "folder." + key
         menuProgress = LoomSpinnerBinding { [weak view] pending in
@@ -124,13 +124,8 @@ final class ChatListLoomFolders {
     private func handleStripScroll(_ event: PlatformInputEvent) -> Bool {
         if forwardStoryScrollIfTracking(event) { return true }
         let delta = event.scrollingDeltaY
-        guard delta != 0, event.hasPreciseScrollingDeltas, let loomView = screen?.loomView, let strip = loomView.element(id: "folderStrip") else {
-            return false
-        }
-        let offset = strip.scrollOffset.x
-        let target = floorToScreenPixels(loomView.backingScaleFactor, offset - delta)
-        loomView.scroll(strip, byX: target - offset)
-        return true
+        guard delta != 0, event.hasPreciseScrollingDeltas else { return false }
+        return screen?.handle("scrollStrip", [.double(Double(delta))]) == true
     }
 
     private func forwardStoryScrollIfTracking(_ event: PlatformInputEvent) -> Bool {

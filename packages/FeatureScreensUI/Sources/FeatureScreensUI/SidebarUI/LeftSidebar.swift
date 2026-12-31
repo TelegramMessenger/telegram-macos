@@ -21,16 +21,16 @@ final class LeftSidebarSession: LoomAppDataHost {
     var state = SidebarState(tabs: [], selectedFilterId: -1)
     init(environment: SidebarUIEnvironment? = nil) { self.environment = environment }
 
-    func folderDropTargets(in view: LoomView) -> [(ChatListFilter, String, [String])] {
+    func folderDropTargets(in view: any LoomPageView) -> [(ChatListFilter, String, [String])] {
         return state.tabs.map { filter in
             let id = String(filter.folderId), badge = "folder.badge." + id
             return (filter, "folder." + id, ["folder.icon." + id, view.pageRect(id: badge) != nil ? badge : "", "folder.title." + id])
         }
     }
-    func selectedFolderFrame(in view: LoomView) -> (ChatListFilter, NSRect)? {
-        guard let selectedId = view.value(of: "selectedElementId")?.text, !selectedId.isEmpty,
-              let row = view.element(id: selectedId), let filter = state.tabs.first(where: { "folder.\($0.folderId)" == selectedId }) else { return nil }
-        return (filter, view.convert(view.renderedFrame(row), to: nil))
+    func selectedFolderFrame(in screen: LoomScreenController) -> (ChatListFilter, NSRect)? {
+        guard let id = screen.slotValue("selectedElementId")?.text, let view = screen.platformView, let row = view.pageRect(id: id),
+              let filter = state.tabs.first(where: { "folder.\($0.folderId)" == id }) else { return nil }
+        return (filter, view.convert(row, to: nil))
     }
     func entry(_ id: Int32) -> ChatListFilter? { state.tabs.first { $0.folderId == id } }
     func select(_ id: Int32, alreadyOpen: Bool) {
@@ -160,12 +160,12 @@ public final class LeftSidebar {
             }
         }
         screen.loadViewIfNeeded()
-        if let view = screen.loomView {
-            view.preferLayerBackedListRendering()
+        screen.loomView?.preferLayerBackedListRendering()
+        if let view = screen.platformView {
             let drop = environment.makeFolderDropTarget(
                 screen: screen, targets: { [weak self, weak view] in view.map { self?.session.folderDropTargets(in: $0) ?? [] } ?? [] },
                 appearance: { [weak self] id, snapshots in self?.folderDropAppearance(id, snapshots: snapshots) },
-                selectionFrame: { [weak self, weak view] in view.flatMap { self?.session.selectedFolderFrame(in: $0) } }
+                selectionFrame: { [weak self, weak screen] in screen.flatMap { self?.session.selectedFolderFrame(in: $0) } }
             )
             folderDrop = drop
             view.onHostHide = { [weak drop] in drop?.exit() }
@@ -206,7 +206,7 @@ public final class LeftSidebar {
         push(animated: animated)
     }
     private func push(animated: Bool) {
-        let view = controller.loomView
+        let view = controller.platformView
         let value = Value.record(LoomRecord([
             "scale": .double(Double(System.backingScale)), "rows": .list(rows), "selectedId": .string(String(session.state.selectedFilterId)), "premium": .bool(premium), "editIcon": .string(editIconName),
             "edge": .bool(facts.atLeadingEdge), "under": .bool(facts.underWindowButtons), "full": .bool(facts.fullScreen),

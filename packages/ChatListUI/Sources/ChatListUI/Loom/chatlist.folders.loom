@@ -85,6 +85,10 @@ on page(position, animated) {
     }
 }
 
+on scrollStrip(delta) {
+    scroll.by("folderStrip", -delta, false)
+}
+
 on select(id, index) {
     emit("openFolder", index)
 }
