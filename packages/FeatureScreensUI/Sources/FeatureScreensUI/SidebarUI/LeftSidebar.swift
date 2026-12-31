@@ -6,7 +6,7 @@ import InAppSettings
 import InputDataUI
 import InlineStickerLayer
 import LocalAnimations
-import LoomCore
+import LoomApp; import LoomCore
 import LoomTelegramAPI
 import LoomUI
 import SwiftSignalKit
@@ -61,7 +61,7 @@ final class LeftSidebarSession: LoomAppDataHost {
 }
 
 private func sidebarFolderRow(_ folder: ChatListFilter, badge: ChatListFilterBadge?) -> Value {
-    let icon = FolderIcon(folder).emoticon.iconName, iconSize = sidebarFolderImage(icon).size
+    let icon = FolderIcon(folder).emoticon.iconName, iconSize = TelegramVectorIcons.named(icon)!.size
     return ["id": .string(String(folder.folderId)), "icon": .string(icon), "iw": .double(Double(iconSize.width)), "ih": .double(Double(iconSize.height)), "title": .string(folder.title),
             "entities": .list(folder.entities.compactMap(SidebarEmoji.init).map(sidebarLoomValue)), "animated": .bool(folder.enableAnimations), "all": .bool(folder.isAllChats),
             "shared": .bool(folder.data?.isShared == true), "plain": .bool(folder.hasExplicitChatsOnly), "unread": .int(badge?.count ?? 0), "hasUnmutedUnread": .bool(badge?.hasUnmutedUnread == true)]

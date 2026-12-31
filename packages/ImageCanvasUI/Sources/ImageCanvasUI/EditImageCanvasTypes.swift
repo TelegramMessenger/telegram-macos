@@ -4,10 +4,9 @@ import SwiftSignalKit
 import TelegramCore
 import Colors
 import AppAnalytics
-import PhotoEditing
 
 public final class EditImageDrawTouch: Equatable {
-    public enum Action: String, Codable {
+    public enum Action: String, Codable, CaseIterable {
         case draw
         case drawArrow
         case clear
@@ -95,6 +94,3 @@ public struct EditImageCanvasOptions {
         self.analyticsContext = analyticsContext
     }
 }
-
-typealias EditImageCanvasState = CanvasEditing<EditImageDrawTouch, EditImageCanvasEntity>
-typealias EditImageCanvasSnapshot = EditImageCanvasState.Snapshot

@@ -1,11 +1,11 @@
 import Foundation
-import LoomUI; import PlatformServices
+import PlatformServices
 import ChatCore
 import ChatModeTypes
 import Strings
 import TelegramCore
 import TelegramTheme
-import LoomCore
+import LoomApp
 import InputView
 
 extension ChatCompactChrome {

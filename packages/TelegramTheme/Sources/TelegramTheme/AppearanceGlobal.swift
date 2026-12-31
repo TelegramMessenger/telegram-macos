@@ -1,5 +1,5 @@
 import Strings
-import Foundation; import LoomCore; import LoomUI; import ThemeInk
+import Foundation; import LoomApp; import LoomUI; import ThemeInk
 import FoundationUtils
 import TelegramCore
 import Localization

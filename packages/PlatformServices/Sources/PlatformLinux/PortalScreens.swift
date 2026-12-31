@@ -73,3 +73,7 @@ public extension PlatformScreensStore where Layout == LinuxDisplayLayout {
                   readWindow: nil, observeChanges: source.observeDisplayChanges)
     }
 }
+
+public protocol PortalScreenCastBus: AnyObject {
+    func availableSourceTypes(reply: @escaping (_ types: UInt32?) -> Void)
+}

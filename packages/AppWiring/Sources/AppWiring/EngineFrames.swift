@@ -1,7 +1,7 @@
 import Foundation
 import FoundationUtils
 import ImageDecodeXPC
-import LoomCore
+import LoomApp; import LoomCore
 import LoomUI
 import PlatformServices
 import TelegramMediaResources

@@ -12,7 +12,7 @@ import InlineStickerLayer
 import FeatureNavigation
 import InputDataUI
 import InputTextView
-import LoomCore
+import LoomApp; import LoomCore
 import LoomTelegram
 import LoomTelegramAPI
 import LoomUI
@@ -217,7 +217,7 @@ private final class PreviewSenderRowControl: LoomSlotControl {
         if let content, let item = item as? MediaPreviewRowItem {
             item.update(content, size: size, thumbnail: thumbnail)
         } else if let item = item as? MediaGroupPreviewRowItem {
-            _ = album?.view.handle("configure", [item.geometry(size: size)])
+            album?.handle("configure", [item.geometry(size: size)])
         }
     }
 

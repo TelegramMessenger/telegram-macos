@@ -1,7 +1,7 @@
 import XCTest
 import SwiftSignalKit
 import TelegramCore
-import LoomUI; import FoundationUtils; import Colors
+import LoomApp; import FoundationUtils; import Colors
 @testable import TelegramUtils
 
 final class MediaDecodeIdentityTests: XCTestCase {

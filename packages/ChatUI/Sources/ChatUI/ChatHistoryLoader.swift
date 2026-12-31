@@ -5,7 +5,7 @@ import ChatModeTypes
 import Foundation
 import HiddenChats
 import InAppSettings
-import LoomUI
+import LoomApp
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore

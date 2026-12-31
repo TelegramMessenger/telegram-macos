@@ -1,4 +1,4 @@
-import LoomUI; import LoomCore
+import LoomApp; import LoomUI; import LoomCore
 import TelegramCore
 
 import SwiftSignalKit

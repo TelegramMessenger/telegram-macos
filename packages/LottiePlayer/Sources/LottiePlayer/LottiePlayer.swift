@@ -6,7 +6,7 @@ import LottieRenderXPC
 import ColorPalette
 import Strings
 import SwiftSignalKit
-import LoomCore; import LoomUI; import PlatformServices; import Colors; import FoundationUtils
+import LoomApp; import LoomCore; import LoomUI; import PlatformServices; import Colors; import FoundationUtils
 import TelegramCore
 import MediaDecodeXPC
 

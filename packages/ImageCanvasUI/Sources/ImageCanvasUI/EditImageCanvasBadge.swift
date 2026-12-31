@@ -1,23 +1,15 @@
 import Foundation
-import LoomCore
+import LoomApp; import LoomCore
 import LoomUI
 import SwiftSignalKit
 import TelegramTheme
 
-enum EditImageCanvasBadgeStyle: Codable {
+enum EditImageCanvasBadgeStyle: Codable, CaseIterable {
     case white
     case black
     case transparent
     case custom
 
-    func next(customColor: EditImageCanvasColor?) -> Self {
-        switch self {
-        case .white: return .black
-        case .black: return .transparent
-        case .transparent: return customColor == nil ? .white : .custom
-        case .custom: return .white
-        }
-    }
 }
 
 protocol EditImageCanvasBadgeAppearance {
@@ -34,9 +26,6 @@ extension EditImageCanvasBadgeAppearance {
         }
     }
 
-    mutating func cycleStyle() {
-        style = style.next(customColor: customColor)
-    }
 }
 
 final class EditImageCanvasBadgePlan {
@@ -46,7 +35,7 @@ final class EditImageCanvasBadgePlan {
         let icon: LoomPixelImage?
     }
 
-    private static let recent = Atomic(value: [(key: [Value], plan: EditImageCanvasBadgePlan)]())
+    private static let recent = Atomic<[(key: [Value], plan: EditImageCanvasBadgePlan)]>(value: [])
     let size: CGSize
     let radius: CGFloat
     let unit: CGFloat

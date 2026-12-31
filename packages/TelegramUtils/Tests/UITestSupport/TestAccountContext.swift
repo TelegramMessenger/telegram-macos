@@ -2,7 +2,7 @@ import BuildConfig
 import ColorPalette
 import Foundation
 import InAppSettings
-import LoomCore
+import LoomApp
 import LoomUI
 import PlatformServices
 import SwiftSignalKit
@@ -63,8 +63,8 @@ open class TestAccountContext: AccountContextProtocol, SharedAccountContextProto
     open var meUrlPrefix: String { answer("https://t.me/") }
     open var meUrlDisplayPrefix: String { answer("t.me/") }
     open var meUrlHost: String { answer("t.me") }
-    open var layout: SplitViewState { answer(.dual) }
-    open var layoutValue: Signal<SplitViewState, NoError> { answer(.single(.dual)) }
+    open var layout: LoomSplitState { answer(.dual) }
+    open var layoutValue: Signal<LoomSplitState, NoError> { answer(.single(.dual)) }
     open var isKeyWindow: Signal<Bool, NoError> { answer(.single(true)) }
     open var contentSettings: ContentSettings { get { answer(settings) } set { settings = answer(newValue) } }
     open var contentConfig: ContentSettingsConfiguration { get { answer(content) } set { content = answer(newValue) } }

@@ -4,6 +4,7 @@ import ChatListUI
 import ChatUI
 import HiddenChats
 import InputDataUI
+import LoomSignalBridge
 import StarsUI
 import SwiftSignalKit
 import TelegramContext
@@ -31,7 +32,7 @@ public extension LoomAppDataAccountHooks {
         let account = context.account
         setPages(present: { [weak context] peers, call in context.flatMap { LoomPeerRecords.avatars(call, $0) }?.update(peers) }, openPeer: { [weak context] peerId, call in
             if let context { pushProfile(context, peerId, from: call.ownerScreen, origin: call.ownerScreen?.analyticsContext) }
-        }, openMessage: { [weak context] id, _ in context?.openChat(.peer(id.peerId), focus: .init(messageId: id)) }, openURL: { [weak context] in context?.openLink($0, window: AppCall.originWindow($1)) })
+        }, openMessage: { [weak context] id, _ in context?.openChat(.peer(id.peerId), focus: .init(messageId: id)) }, openURL: { [weak context] in context?.openLink($0, window: $1.hostWindow as? HandlerWindow) })
         createSupergroup = { [weak context] title, call, created in
             guard let context, let screen = call.ownerScreen else { return }
             ChatListUI.createSupergroup(with: context, defaultText: title) { [weak screen, weak nav = context.bindings.rootNavigation()] id in if let screen, nav?.previousController === screen { created(id) } }

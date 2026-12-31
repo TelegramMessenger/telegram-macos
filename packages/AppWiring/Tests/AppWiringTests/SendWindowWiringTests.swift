@@ -7,7 +7,7 @@ import EntertainmentUI
 import Foundation
 @testable import ImageCanvasUI
 import ImageDecodeXPC
-import LoomCore
+import LoomApp; import LoomCore
 import InputDataUI
 import LoomNavigation
 import LoomUI

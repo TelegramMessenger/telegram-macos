@@ -1,6 +1,6 @@
 import XCTest
 @testable import LoomCompiler
-@testable import LoomCore
+import LoomApp; @testable import LoomCore
 import LoomTelegram
 #if !LOOM_PORTABLE
 @_spi(LoomTools) @testable import LoomUI

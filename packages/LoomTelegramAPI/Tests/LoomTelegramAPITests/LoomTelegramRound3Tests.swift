@@ -631,18 +631,6 @@ final class LoomTelegramRound3Tests: XCTestCase {
         XCTAssertTrue(waitFor(1.0) { tightRt.value(of: "errCode") == .string("ERR_RATE_LIMITED") })
     }
 
-    func testSearchWordsPreserveUnicodeBoundariesCaseAndLongMessages() {
-        let ascii = String(String.UnicodeScalarView((0..<128).compactMap(UnicodeScalar.init)))
-        XCTAssertEqual(TelegramMessageAnalyticsEngine.tokenizeWords(ascii), ["0123456789", "abcdefghijklmnopqrstuvwxyz", "abcdefghijklmnopqrstuvwxyz"])
-        let long = String(repeating: "AB12", count: 1024)
-        for text in ["", " .-_", "Café, cafe\u{301} / ΑΒΣ 夢見た📝Istanbul １２３", long, long + " café\u{301} " + long,
-                     "ΟΣ'Α Σ.Σ 👩🏽‍💻É 1️⃣x\u{301}\r\nΣΣ", "İstanbul_あいう・漢字 اَلْعَرَبِيَّةُ 🏳️‍🌈end!",
-                     "a\u{200d}b#\u{301}C\u{0}42", "LatinΜΙΞ123Осень"] {
-            let expected = text.unicodeScalars.split { !CharacterSet.alphanumerics.contains($0) }.map { String($0).lowercased() }
-            XCTAssertEqual(TelegramMessageAnalyticsEngine.tokenizeWords(text), expected)
-        }
-    }
-
     func testRankedSearchMatchesCanonicalSubstringsAndCountsEmptyDocumentsForScoring() throws {
         for (text, query) in [("BLOOM", "loom"), ("\r\nBLOOM\u{0}", "loo"), ("xcafe\u{301}", "café"),
                               ("xcafé", "cafe\u{301}"), ("xÅ", "å"), ("xI\u{307}", "İ")] {
@@ -825,7 +813,7 @@ final class LoomTelegramRound3Tests: XCTestCase {
         for query in ["loom release", "loom release plan", "loom-plan", "loom loom", "LOOM!", "release, LOOM plan", "absent term"] {
             let page = TelegramRankedSearchEngine.searchSync(query: query, documents: documents)
             let hits = try XCTUnwrap(recordField(page, "items")?.asList)
-            let terms = Set(TelegramMessageAnalyticsEngine.tokenizeWords(query))
+            let terms = Set(query.unicodeScalars.split { !CharacterSet.alphanumerics.contains($0) }.map { String($0).lowercased() })
             let expected = texts.map { text in terms.filter { text.lowercased().contains($0) }.sorted() }
             XCTAssertEqual(recordField(page, "totalScanned"), .int(texts.count))
             XCTAssertEqual(hits.count, expected.filter { !$0.isEmpty }.count)

@@ -1,6 +1,6 @@
 import Foundation
 import PlatformServices; import FoundationUtils; import Colors
-import LoomCore; import LoomUI
+import LoomApp; import LoomUI
 import RangeSet
 import MediaPlayerCore
 import TelegramCore

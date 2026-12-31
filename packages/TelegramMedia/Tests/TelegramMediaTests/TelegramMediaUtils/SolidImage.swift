@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 import LoomUI
 
 func makeSolidImage(width: Int = 16, height: Int = 16, red: CGFloat = 1, green: CGFloat = 0, blue: CGFloat = 0) -> LoomPixelImage {

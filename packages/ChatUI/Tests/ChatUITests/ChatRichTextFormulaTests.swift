@@ -1,7 +1,7 @@
 import Foundation
 import InputDataUI
 import InstantPageRendering
-import LoomCore
+import LoomApp
 import LoomUI
 import XCTest
 @testable import ChatUI

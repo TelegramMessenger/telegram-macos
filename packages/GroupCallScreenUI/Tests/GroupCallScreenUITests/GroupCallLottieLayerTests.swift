@@ -1,6 +1,6 @@
 import Foundation
 import LoomCompiler
-import LoomCore
+import LoomApp; import LoomCore
 import LoomUI
 import LottiePlayer
 import PlatformServices

@@ -193,6 +193,8 @@ impl Table {
                 column = p.columns.end;
             }
             let start_row = |frame: &Frame| self.cells[frame.cell].rows.start;
+            let mut seen = 0;
+            let mut grown_after = 0;
             for group in frames[first..single].chunk_by_mut(|a, b| start_row(a) == start_row(b)) {
                 let start = start_row(&group[0]);
                 let earlier = row_heights[start..].iter().fold(0.0, |h, v| h + v);
@@ -200,7 +202,24 @@ impl Table {
                     let measured = earlier + height;
                     if frame.height > measured {
                         height += frame.height - measured;
+                        grown_after = seen;
                     } else {
+                        frame.height = measured;
+                    }
+                    seen += 1;
+                }
+            }
+            // A later span can grow this row after an earlier span was sized.
+            // Revisit only frames before the last growth; the rest already
+            // use the final row height (including its original rounding).
+            for group in frames[first..first + grown_after]
+                .chunk_by_mut(|a, b| start_row(a) == start_row(b))
+            {
+                let start = start_row(&group[0]);
+                let earlier = row_heights[start..].iter().fold(0.0, |h, v| h + v);
+                let measured = earlier + height;
+                for frame in group {
+                    if frame.height < measured {
                         frame.height = measured;
                     }
                 }

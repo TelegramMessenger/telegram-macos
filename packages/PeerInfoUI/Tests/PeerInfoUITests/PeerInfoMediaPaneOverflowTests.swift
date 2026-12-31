@@ -1,6 +1,6 @@
 import HostedRows
 import InputDataUI
-import FoundationUtils; import Colors; import LoomCore
+import FoundationUtils; import Colors; import LoomApp; import LoomCore
 import LoomUI
 import XCTest
 @testable import PeerInfoUI

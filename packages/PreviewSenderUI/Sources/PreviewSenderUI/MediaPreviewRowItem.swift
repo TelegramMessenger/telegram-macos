@@ -1,5 +1,5 @@
 import ChatCore
-import LoomCore
+import LoomApp
 import Foundation
 import PreviewSenderRules
 import TelegramContext

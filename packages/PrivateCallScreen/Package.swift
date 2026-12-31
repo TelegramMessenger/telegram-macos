@@ -58,7 +58,7 @@ let package = Package(
         .target(
             name: "PrivateCallScreen",
             dependencies: [.product(name: "SharedCore", package: "SharedCore"),
-                           .product(name: "LoomCore", package: "Loom"),
+                           .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
                            .product(name: "LoomUI", package: "Loom"),
                            .product(name: "InputDataUI", package: "InputDataUI"),
                            .product(name: "LoomTelegram", package: "LoomTelegram"),
@@ -71,7 +71,7 @@ let package = Package(
             dependencies: [
                 "PrivateCallScreen",
                 .product(name: "SharedCore", package: "SharedCore"),
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "ThemeTestSupport", package: "TelegramTheme"), .product(name: "UITestSupport", package: "TelegramUtils"),
                 .product(name: "CallVideoLayer", package: "CallVideoLayer", condition: nil),

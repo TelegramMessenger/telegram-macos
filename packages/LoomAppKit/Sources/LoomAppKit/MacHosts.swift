@@ -1,5 +1,5 @@
 import AppKit
-import LoomCore
+import LoomApp; import LoomCore
 import LoomUI
 import PlatformLoom
 import PlatformMac

@@ -1,5 +1,5 @@
 import DocumentXPC
-import ImageDecodeXPC; import LoomCore
+import ImageDecodeXPC; import LoomApp
 import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking

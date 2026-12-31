@@ -10,7 +10,7 @@ import TelegramTheme
 import TelegramUtils
 import InputDataUI
 import Localization
-import LoomCore
+import LoomApp
 import LoomUI
 
 struct PeerListActions {
@@ -33,7 +33,7 @@ public final class PeerListPane: LoomScreenLibrary {
     public var frame: NSRect { page?.bounds ?? initialFrame }
     private var bounds: NSRect { frame.size.bounds }
     private var backingScaleFactor: CGFloat { page?.window?.backingScaleFactor ?? System.backingScale }
-    private var dragWidth: CGFloat = 0
+    private var dragRegion = CGRect.zero
     private var revision = 0
     private var search: [String: LoomHostedControl] = [:]
     private var lastMetrics: [Value] = []
@@ -100,7 +100,7 @@ public final class PeerListPane: LoomScreenLibrary {
     var scrolledAway: Bool = false {
         didSet {
             if oldValue != scrolledAway, let state {
-                shell.configure(state, swiping: delta != nil, scrolledAway: scrolledAway)
+                shell.configure(state, swiping: swipe != nil, scrolledAway: scrolledAway)
                 updateBottomControls(size: frame.size, move: "settle")
             }
         }
@@ -193,9 +193,8 @@ public final class PeerListPane: LoomScreenLibrary {
         screen.view.passesThroughUnpainted = true
         screen.view.pausesWhenInactive = true
         screen.view.claimsUnhandledHit = { [weak self, weak screen] point in
-            guard let pane = self?.page?.loomView, let view = screen?.view,
-                  let region = pane.frame(ofElement: "drag-region") else { return false }
-            return view.handlerWindow?.claimsDrag(view, at: point, within: view.convert(region, from: pane)) == true
+            guard let self, !dragRegion.isEmpty, let view = screen?.view else { return false }
+            return view.handlerWindow?.claimsDrag(view, at: point, within: dragRegion) == true
         }
         title.statusPlacement = { [weak screen] in
             guard let view = screen?.view, let window = view.hostWindow, let frame = view.frame(ofElement: "header-status") else { return nil }
@@ -232,6 +231,8 @@ public final class PeerListPane: LoomScreenLibrary {
 
     private func handle(_ event: String, _ values: [Value]) {
         switch (event, values.first?.asString) {
+        case ("dragRegion", _):
+            dragRegion = ChatListSlots(values.first).rect("bounds")
         case ("activate", "scrollUp"):
             arguments?.getController()?.scrollup()
         case ("activate", "back"):
@@ -286,7 +287,7 @@ public final class PeerListPane: LoomScreenLibrary {
         let resized = previous?.splitState != state.splitState || previous?.appear != state.appear
         self.state = state
         self.arguments = arguments
-        shell.configure(state, swiping: delta != nil, scrolledAway: scrolledAway)
+        shell.configure(state, swiping: swipe != nil, scrolledAway: scrolledAway)
         if previous?.mode != state.mode || previous?.isContacts != state.isContacts || previous?.forumPeer?.peer.title != state.forumPeer?.peer.title {
             updateHeading()
         }
@@ -325,7 +326,7 @@ public final class PeerListPane: LoomScreenLibrary {
 
         title.updateStatus(panels["premium"] ? state.peer : nil, context: arguments.context, animated: animated)
 
-        if resized { delta = nil }
+        if resized { swipe = nil }
         updateLayout(frame.size, move: !animated ? "" : previous?.appear != state.appear ? "appear" : "settle")
     }
 
@@ -335,7 +336,7 @@ public final class PeerListPane: LoomScreenLibrary {
         updateLayout(frame.size)
     }
 
-    public private(set) var delta: CGFloat? = nil
+    private var swipe: Value?
 
     public func updateSwipingState(_ state: LoomSwipeTracker, controller: LoomScreenHost) -> Void {
         let keep = controller.stake.keepLeft
@@ -345,7 +346,7 @@ public final class PeerListPane: LoomScreenLibrary {
         case .committed: ("success", CGFloat(0), "settle")
         case .cancelled: ("failed", CGFloat(0), "settle")
         }
-        delta = shell.decide("swipe", .string(phase), .double(value), .double(frame.width), .double(keep)).asFiniteDouble.map { CGFloat($0) }
+        swipe = .record(["phase": .string(phase), "value": .double(value), "keep": .double(keep)])
         if let arguments = arguments, let state = self.state {
             self.updateState(state, arguments: arguments, animated: !move.isEmpty)
         }
@@ -355,11 +356,10 @@ public final class PeerListPane: LoomScreenLibrary {
 
     private func present(_ fields: [String: Value], in header: LoomEmbeddedScreen) {
         let changed = fields.filter { presented[$0.key] != $0.value }
-        guard !changed.isEmpty else { return }
-        for (key, value) in changed {
-            presented[key] = value
-            header.view.set(key, value)
-        }
+        guard !changed.isEmpty, let page = header.appPage else { return }
+        do { try page.set(changed) }
+        catch { Logger.shared.log("ChatList", "Header update failed \(error)"); return }
+        for (key, value) in changed { presented[key] = value }
         header.view.updateNow()
     }
 
@@ -372,8 +372,6 @@ public final class PeerListPane: LoomScreenLibrary {
             _ = header.handle("configure", [input])
         }
         let leftPosition = arguments.getController()?.navigationController?.navigationBarLeftPosition ?? windowButtonsInset
-        dragWidth = shell.arrange(width: size.width, buttons: windowButtonsInset, sidebar: folderSidebarWindowControlsInset ?? 0,
-                                  header: leftPosition, scale: backingScaleFactor).number("width")
         if let badge = title.badge, badge.visibilityView !== header.view { badge.visibilityView = header.view }
         let connecting = switch state.connectionStatus {
         case .connecting, .waitingForNetwork: true
@@ -389,7 +387,7 @@ public final class PeerListPane: LoomScreenLibrary {
                                 "sidebar": .double(Double(folderSidebarWindowControlsInset ?? 0)), "header": .double(Double(leftPosition)),
                                 "left": .double(Double(folderSidebarWindowControlsInset ?? arguments.navigationBarLeftPosition())),
                                 "scale": .double(Double(backingScaleFactor))]),
-            "stories": stories, "title": title.facts(headingText), "swipe": .double(Double(getDeltaProgress() ?? -1)),
+            "stories": stories, "title": title.facts(headingText), "swipe": swipe ?? .null,
             "forum": forum?.caption ?? .record(["title": .string(""), "status": .string(""), "controlsInset": .double(0)]),
             "facts": .record(["connecting": .bool(connecting), "proxy": .bool(state.proxySettings.enabled), "retina": .bool(backingScaleFactor == 2),
                               "forum": .bool(forum != nil), "folders": .bool(loomFolders?.screen != nil), "passcode": .bool(state.hasPasscode)])
@@ -404,10 +402,6 @@ public final class PeerListPane: LoomScreenLibrary {
         updateScrollerInset(animated: !move.isEmpty)
     }
 
-    private func getDeltaProgress() -> CGFloat? {
-        shell.swipeProgress(delta, width: frame.width, short: state?.appear == .short)
-    }
-
     public var navigationHeight: CGFloat { viewport.number("navigation") }
 
     public var statusHeight: CGFloat { panels.number("status") }
@@ -420,8 +414,7 @@ public final class PeerListPane: LoomScreenLibrary {
     var onListInsets: ((_ top: CGFloat, _ bottom: CGFloat, _ animated: Bool) -> Void)?
 
     private func updateMetrics() {
-        let metrics: [Value] = [.double(Double(navigationHeight)), .double(Double(listFrame.height)), .double(Double(dragWidth)),
-                                .double(Double(statusHeight)), .double(Double(searchViewRect.minY))]
+        let metrics: [Value] = [.double(Double(navigationHeight)), .double(Double(listFrame.height)), .double(Double(searchViewRect.minY))]
         guard metrics != lastMetrics, let page else { return }
         lastMetrics = metrics
         page.handle("metrics", metrics)

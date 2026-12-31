@@ -1,7 +1,7 @@
 import ImageDecodeXPC
 import FoundationUtils
 import Foundation; import LoomCore
-import LoomUI
+import LoomApp; import LoomUI
 import PhotoEditing
 import PlatformServices
 import SwiftSignalKit
@@ -15,7 +15,7 @@ public struct EditedImageData : Equatable {
     public typealias Orientation = PhotoCut.Turn
 
     public struct Image : Equatable {
-        public let url: URL
+        public let url: URL?
         public let image: LoomPixelImage
         public var rect: NSRect = .zero
         public var multiplier: CGSize = NSMakeSize(1, 1)

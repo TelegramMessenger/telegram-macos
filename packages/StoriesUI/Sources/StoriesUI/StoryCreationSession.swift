@@ -5,7 +5,7 @@ import ImageDecodeXPC
 import InputDataUI
 import InputTextView
 import InputView
-import LoomCore
+import LoomApp; import LoomCore
 import LoomTelegram
 import LoomTelegramAPI
 import LoomUI
@@ -713,7 +713,7 @@ final class StoryCreationSession: LoomPageBackend {
     private var blurGuideSize = CGSize(width: 1, height: 1)
     private var blurGuideTransform = CGAffineTransform.identity
     private lazy var gestures = (try? LoomScreenSource.bundled(id: "stories.creation.scroll", bundle: .module).bundledDocument()).map {
-        let runtime = LoomRule(document: $0, trust: .app)
+        let runtime = Rules(document: $0, trust: .app)
         runtime.onEmit = { [weak self] in self?.receive($0, $1) }
         return runtime
     }
@@ -2324,7 +2324,7 @@ final class StoryCreationSession: LoomPageBackend {
                     self.finishSaving(resuming: playback)
                     switch result {
                     case .success:
-                        FeatureFilePanelsHooks.showSavedPathSuccess(url.path)
+                        FeatureFilePanelsHooks.showSavedPathSuccess(url.path, window)
                     case .failure:
                         self.showAlert("saveFailed")
                     }

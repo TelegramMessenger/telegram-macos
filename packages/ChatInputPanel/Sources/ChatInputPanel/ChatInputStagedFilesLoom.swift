@@ -3,7 +3,7 @@ import TelegramContext
 import TelegramTheme
 import ChatModeTypes
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomUI
 import LoomTelegram
 import MediaDecodeXPC

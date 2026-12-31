@@ -2,7 +2,7 @@ import OnDeviceSpeech
 import InAppSettings
 import InputDataUI
 import FeatureNavigation
-import LoomCore
+import LoomApp
 import LoomTelegram
 import LoomUI
 import RangeSet

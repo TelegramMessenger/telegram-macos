@@ -86,7 +86,7 @@ def main(swift, build, key, *args):
         checkout = hashlib.sha256(os.fsencode(root)).hexdigest()[:16]
         target = Path(shared) / f"loomc-{checkout}"
     requested = os.environ.get("CARGO_BUILD_TARGET")
-    desktop = sys.platform == "darwin" and args[0] in {"test", "tree", "run", "budget", "profile", "validate", "query", "record"}
+    desktop = sys.platform == "darwin" and args[0] in {"test", "tree", "run", "budget", "profile", "validate", "query", "record", "shot", "bench"}
     name = "loom-tools" if desktop else "loomc"
     manifest = root / "packages/Loom" / ("Devkit/gpui/Cargo.toml" if desktop else "rust/cli/Cargo.toml")
     stamp = Path(build) / ("desktop.key" if desktop else "compiler.key")

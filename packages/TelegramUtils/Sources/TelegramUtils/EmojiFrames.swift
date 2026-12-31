@@ -1,7 +1,7 @@
 import Colors
 import Foundation
 import FoundationUtils
-import LoomCore
+import LoomApp
 import LoomUI
 import PlatformServices
 import SwiftSignalKit

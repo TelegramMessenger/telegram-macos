@@ -8,7 +8,7 @@ import TelegramContext
 import TelegramUtils
 import AccountResetSupport
 import InAppSettings
-import LoomCore; import LoomTools
+import LoomApp; import LoomCore; import LoomTools
 import AssistantStudio
 import LoomUpdates; import LoomTelegramAPI
 

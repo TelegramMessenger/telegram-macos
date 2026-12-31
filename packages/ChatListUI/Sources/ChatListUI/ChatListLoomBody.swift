@@ -11,6 +11,7 @@ import InputDataUI
 import LottiePlayer
 import TelegramMedia
 
+import LoomApp
 import LoomCore
 import LoomTelegramAPI
 import LoomTelegram
@@ -121,7 +122,7 @@ final class ChatListLoomBody {
             let width = viewWidth.with { $0 > 0 ? $0 : width }
             lastInput = (entries, width, folderId, pagingSnapshot)
             let window = firstWindow.with { $0 }
-            let useOps = ChatListLoomBody.useListOps
+            let useOps = LoomListOps.enabled
             let result: ChatListLoomRows.Prepared
             if useOps && opsSynced.with({ $0 }) && !prepared.with({ $0.map { $0.rows.delta == nil } ?? false }) {
                 result = ChatListLoomRows.prepareOps(entries, cache: cache, width: width, groupId: groupId, context: context, makeItem: makeItem)
@@ -147,12 +148,9 @@ final class ChatListLoomBody {
     var rowActions: ChatListRowActions?
     var screen: LoomScreenController { screenResources.screen }
     var rowMenu: ChatListRowLoomMenu { screenResources.rowMenu }
-    private var avatars: any LoomPeerAvatarSource { screenResources.avatars }
     let preparation: Preparation
-    private var cache: ChatListLoomRows.Cache { preparation.cache }
     private let context: any AccountContextProtocol
     var makeItem: ((AppearanceWrapperEntry<UIChatListEntry>) -> ChatListRow)?
-    private var update: ((Value) -> Void)?
     private var hasPublishedChatRows = false
     private var sawLoadingRows = false
 
@@ -185,31 +183,31 @@ final class ChatListLoomBody {
         fillWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
-    private var current: Value = .record(["head": .list([]), "pinned": .list([]), "rest": .list([])])
     private(set) var pinnedKeys: [String] = []
     var onReorder: ((String, String, Bool) -> LoomDialogWindow.Move?)?
     private(set) var entries: [String: AppearanceWrapperEntry<UIChatListEntry>] = [:]
     private(set) var legacy: [String: ChatListRow] = [:]
     private(set) var selectedKey: String? { didSet { closedKey = selectedKey == nil ? oldValue : nil } }
     private var closedKey: String?
-    private var navigationEntryId: UIChatListEntryId?
+    private(set) var navigationEntryId: UIChatListEntryId?
     private(set) var shownPagingSnapshot: ChatListPagingSnapshot?
     private var shownFolderId = ChatListFilter.allChats.folderId
     private(set) var order: [String] = []
     private(set) var preload: [ChatHistoryPreloadItem] = []
     private var lastScrollY: CGFloat?
     private var preparationWindow: (height: CGFloat, nearTop: Bool)?
-    private var pageCheck: DispatchWorkItem?
 
     weak var delivery: ChatListDelivery?
     var onOpen: ((String) -> Void)?
     var onMenu: ((String, PlatformInputEvent?) -> Void)?
-    var onLoadMore: ((ScrollDirection) -> Void)?
+    var onLoadMore: ((RowID?) -> Void)? {
+        didSet { if shownPagingSnapshot != nil, (oldValue == nil) != (onLoadMore == nil) { publishPaging() } }
+    }
     var onMissedPage: ((ChatListQuery, ChatListQuery) -> Void)?
     var onDrop: ((String, [String], String) -> Void)?
     var onScrollEvent: ((PlatformInputEvent) -> Bool)?
-    var onScrolled: (() -> Void)?
-    var onScrolledAway: ((Bool) -> Void)?
+    var onScrolled: ((CGFloat) -> Void)?
+    var onScrolledAway: ((Bool) -> Void)? { didSet { lastScrollY = nil } }
     var onLiveScrollEnd: (() -> Void)?
     var onAutohide: ((ChatListLoomRows.Autohide, Bool) -> Void)?
     private(set) var autohide: ChatListLoomRows.Autohide? {
@@ -273,19 +271,12 @@ final class ChatListLoomBody {
             }
         }
         let dialogs = screen.hostObject("dialogs") { LoomDialogWindow() }
-        dialogs.observe = { [weak self] update in
-            guard let self else { return {} }
-            self.update = update
-            update(self.current == .null ? (self.screen.loomView?.value(of: "rows") ?? ["head": [], "pinned": [], "rest": []]) : self.current)
-            return { [weak self] in self?.update = nil }
-        }
-        dialogs.page = { [weak self] _ in self?.checkPage() }
         dialogs.move = { [weak self] from, to in
             guard let self, from != to, self.pinnedKeys.indices.contains(from), self.pinnedKeys.indices.contains(to) else { return nil }
             let reference = self.pinnedKeys[to]
             let moved = self.pinnedKeys.remove(at: from)
             self.pinnedKeys.insert(moved, at: to)
-            _ = self.cache.pinnedDirty.swap(true)
+            _ = self.preparation.cache.pinnedDirty.swap(true)
             return self.onReorder?(moved, reference, from < to)
         }
         let row: (String) -> ChatListRowItem? = { [weak self] key in
@@ -322,6 +313,10 @@ final class ChatListLoomBody {
         let miniAppMenu = ChatListMiniAppMenu()
         screen.onEvent = { [weak self] event, args in
             guard let self, let key = args.first?.asString else { return }
+            if event == "needRows", key == "rows.rest", args.count == 3, args[2].asInt == 100 {
+                self.onLoadMore?(args[1].asString)
+                return
+            }
             if event == "applyToChats", let ids = args.last?.asList, !context.isFrozen {
                 let peers = ids.compactMap(EnginePeer.Id.init(loomArgument:))
                 if key == "read" { ChatListRowItem.setUnread(false, context: context, peerIds: peers) }
@@ -381,7 +376,6 @@ final class ChatListLoomBody {
 
     deinit {
         liveEnd?.cancel()
-        pageCheck?.cancel()
         hideSettle?.cancel()
         if !Thread.isMainThread {
             let release = MainThreadRelease(screenResources)
@@ -397,10 +391,6 @@ final class ChatListLoomBody {
     static let deferredPreparationMinimum = 512
 
     static var nativeEmoji = ProcessInfo.processInfo.environment["TG_LOOM_NATIVE_EMOJI"] != "0"
-    static var useListOps: Bool {
-        get { LoomListOps.enabled }
-        set { LoomListOps.enabled = newValue }
-    }
 
     static func windowRows(viewport: CGFloat) -> Int {
         Int((max(viewport, 400) * 1.5 / ChatListLoomRows.rowHeight).rounded(.up)) + 2
@@ -408,19 +398,9 @@ final class ChatListLoomBody {
 
     private var completing = false
 
-    private func completeDeferred() {
-        guard !completing else { return }
-        completing = true
-        DispatchQueue.main.async { [weak self] in self?.prepareLatest { self?.completing = false } }
-    }
-
-    private func updateWindow() {
-        guard let list = screen.loomView?.scrollElement(id: Self.rowScope), list.frame.height > 0 else { return }
-        updateWindow(height: list.frame.height, nearTop: list.scrollOffset.y <= list.frame.height * 0.5)
-        checkPage()
-    }
-
-    private func updateWindow(height: CGFloat, nearTop: Bool) {
+    private func updateWindow(height: CGFloat, offset: CGFloat) {
+        guard height > 0 else { return }
+        let nearTop = offset <= height * 0.5
         guard preparationWindow?.height != height || preparationWindow?.nearTop != nearTop else { return }
         preparationWindow = (height, nearTop)
         let rows = nearTop ? Self.windowRows(viewport: height) : 0
@@ -448,21 +428,17 @@ final class ChatListLoomBody {
         let result = prepared.rows
         let scrollToTop = prepared.scrollToTop
         observeScrollIfNeeded()
-        var pageHold: LoomView.LoomScrollPosition?
-        if scrollToTop == nil, !acceptPage(prepared.pagingSnapshot, holding: &pageHold) {
+        var pageHold: LoomView.LoomScrollPosition?, after: RowID?
+        if scrollToTop == nil, !acceptPage(prepared.pagingSnapshot, holding: &pageHold, after: &after) {
             _ = preparation.opsSynced.swap(false)
             return
         }
-        if delivery?.moving != nil { delivery?.moving = prepared.pagingSnapshot?.query }
         let loomView = screen.loomView
-        if result.delta != nil, loomView == nil || !preparation.opsSynced.with({ $0 }) {
-            _ = preparation.opsSynced.swap(false)
-            return prepareLatest(scrollToTop: scrollToTop)
-        }
-        shownPagingSnapshot = prepared.pagingSnapshot
-        if result.unchanged, scrollToTop == nil, pageHold == nil, shownFolderId == prepared.folderId {
-            return checkPage()
-        }
+        let page = screen.appPage
+        if result.delta != nil, page == nil || !preparation.opsSynced.with({ $0 }) { return resyncFull(scrollToTop: scrollToTop) }
+        if delivery?.moving != nil { delivery?.moving = prepared.pagingSnapshot?.query }
+        updatePaging(prepared.pagingSnapshot)
+        if result.unchanged, scrollToTop == nil, pageHold == nil, shownFolderId == prepared.folderId { return }
         let atTop = pageHold == nil && isAtContentTop()
         if let delta = result.delta {
             ChatListLoomRows.apply(delta, entries: &entries, legacy: &legacy, order: &order)
@@ -475,49 +451,56 @@ final class ChatListLoomBody {
         updateSelection(folderId: prepared.folderId)
         publishStateRows()
         if let loomView { configureScrollPrefetch(loomView) }
-        if !result.peers.isEmpty { avatars.update(result.peers) }
+        if !result.peers.isEmpty { screenResources.avatars.update(result.peers) }
         autohide = result.autohide
         let (hold, collapse) = prepareViewportForRows(result, pageHold: pageHold, scrollToTop: scrollToTop, in: loomView)
-        var animated = prepared.animated, needsLayout = true
-        if let delta = result.delta, let loomView {
-            if !delta.headOps.isEmpty { loomView.applyListOps("rows", field: "head", delta.headOps) }
-            if !delta.pinnedOps.isEmpty { loomView.applyListOps("rows", field: "pinned", delta.pinnedOps) }
-            if !delta.restOps.isEmpty { loomView.applyListOps("rows", field: "rest", delta.restOps) }
-            needsLayout = !delta.headOps.isEmpty || !delta.pinnedOps.isEmpty || !delta.restOps.isEmpty ||
-                loomView.hasPendingUpdate || scrollToTop != nil || hold != nil || collapse != nil
-            let structural = animated && !fillActive && !fillPending &&
-                (delta.headOps.contains(where: \.changesStructure) || delta.pinnedOps.contains(where: \.changesStructure) || delta.restOps.contains(where: \.changesStructure))
-            animated = structural || delta.headOps.contains(where: Self.insertsBanner)
-        } else {
-            current = .record(["head": .list(result.head), "pinned": .list(result.pinned), "rest": .list(result.rest), "width": .double(Double(prepared.width))])
-            let mounted = loomView != nil && update != nil
-            if !hasPublishedChatRows {
-                let native = result.entries.values.contains { ChatListLoomRows.isNative($0.entry) }
-                if !native { sawLoadingRows = true }
-                if mounted && native && sawLoadingRows { startFirstFill() }
-                hasPublishedChatRows = mounted && native
-            }
-            let keyed = Self.useListOps && !result.pending && mounted
-            if keyed, preparation.opsSynced.with({ $0 }) { loomView?.setKeyedListSnapshot("rows", current) }
-            else { update?(current) }
-            if Self.useListOps { _ = preparation.opsSynced.swap(keyed && hasPublishedChatRows) }
-            if keyed && hasPublishedChatRows {
-                let old = current
-                current = .null
-                prepareQueue.async { _ = old }
+        defer {
+            scheduleRefresh(at: result.refreshAt)
+            if let list = loomView?.scrollElement(id: Self.rowScope) { updateWindow(height: list.frame.height, offset: list.scrollOffset.y) }
+            if result.pending && !completing {
+                completing = true
+                DispatchQueue.main.async { [weak self] in self?.prepareLatest { self?.completing = false } }
             }
         }
-        if needsLayout, let loomView {
-            finishRowUpdate(in: loomView, animated: animated, scrollToTop: scrollToTop, hold: hold, collapse: collapse, keepsTop: atTop)
+        if let delta = result.delta, let loomView, let page {
+            do {
+                if !delta.headOps.isEmpty { try page.replaceRows("rows.head", after: nil, removing: [], inserting: delta.headOps) }
+                if !delta.pinnedOps.isEmpty { try page.replaceRows("rows.pinned", after: nil, removing: [], inserting: delta.pinnedOps) }
+                if !delta.restOps.isEmpty { try page.replaceRows("rows.rest", after: after, removing: [], inserting: delta.restOps) }
+            } catch { return resyncFull(scrollToTop: scrollToTop) }
+            let hasRowOps = !delta.headOps.isEmpty || !delta.pinnedOps.isEmpty || !delta.restOps.isEmpty
+            if hasRowOps || loomView.hasPendingUpdate || scrollToTop != nil || hold != nil || collapse != nil {
+                let structural = prepared.animated && !fillActive && !fillPending &&
+                    (delta.headOps.contains(where: \.changesStructure) || delta.pinnedOps.contains(where: \.changesStructure) || delta.restOps.contains(where: \.changesStructure))
+                let bannerInserted = delta.headOps.contains(where: ChatListLoomBody.insertsBanner)
+                finishRowUpdate(in: loomView, animated: bannerInserted || structural, scrollToTop: scrollToTop, hold: hold, collapse: collapse, keepsTop: atTop)
+            }
+            return
         }
-        scheduleRefresh(at: result.refreshAt)
-        updateWindow()
-        if result.pending { completeDeferred() }
+        let current: Value = .record(["head": .list(result.head), "pinned": .list(result.pinned), "rest": .list(result.rest), "width": .double(Double(prepared.width))])
+        let hasChatRows = !hasPublishedChatRows && result.entries.values.contains { ChatListLoomRows.isNative($0.entry) }
+        let firstChatSnapshot = !hasPublishedChatRows && loomView != nil && hasChatRows
+        if !hasPublishedChatRows && !hasChatRows { sawLoadingRows = true }
+        if firstChatSnapshot && sawLoadingRows { startFirstFill() }
+        if let page {
+            do { try page.set(["rows": current]) }
+            catch let failure as PageFailure where failure.retry == .whenAvailable { return resyncFull(scrollToTop: scrollToTop) }
+            catch { Logger.shared.log("ChatList", "Row update failed \(error)"); return }
+        } else { screen.set("rows", current) }
+        if firstChatSnapshot { hasPublishedChatRows = true }
+        if LoomListOps.enabled {
+            let synced = hasPublishedChatRows && !result.pending && page != nil
+            _ = preparation.opsSynced.swap(synced)
+            if synced { prepareQueue.async { _ = current } }
+        }
+        if let loomView {
+            finishRowUpdate(in: loomView, animated: prepared.animated, scrollToTop: scrollToTop, hold: hold, collapse: collapse, keepsTop: atTop)
+        }
     }
 
     static let bannerKinds: Set<String> = ["birthday", "graceBanner", "banner", "deprecated", "notice"]
 
-    static func insertsBanner(_ op: LoomListOp) -> Bool {
+    static func insertsBanner(_ op: Row) -> Bool {
         guard case let .insert(_, record) = op, case let .record(fields) = record, let kind = fields["kind"]?.asString else { return false }
         return bannerKinds.contains(kind)
     }
@@ -534,7 +517,7 @@ final class ChatListLoomBody {
         }
         if hold != nil { loomView.setScrollPosition(nil) }
         if let scrollToTop { self.scrollToTop(animated: scrollToTop) }
-        else if hold == nil { restoreAutohideCollapse(collapse, in: loomView) }
+        else if hold == nil, let collapse { revealScroll(to: collapse.offset) }
     }
 
     private func prepareLatest(refresh: Bool = false, resized: Bool = false, scrollToTop: Bool? = nil, done: @escaping () -> Void = {}) {
@@ -543,6 +526,11 @@ final class ChatListLoomBody {
             preparation?.prepareLatest(refresh: refresh, resized: resized, scrollToTop: scrollToTop, makeItem: makeItem)
             Queue.mainQueue().async { done(); self?.flush() }
         }
+    }
+
+    private func resyncFull(scrollToTop: Bool?) {
+        _ = preparation.opsSynced.swap(false)
+        prepareLatest(scrollToTop: scrollToTop)
     }
 
     private func scheduleRefresh(at time: Double) {
@@ -558,10 +546,6 @@ final class ChatListLoomBody {
     func selectNavigationEntry(_ id: UIChatListEntryId?) {
         navigationEntryId = id
         select(id.map { ChatListLoomRows.selectionKey($0, folderId: shownFolderId) })
-    }
-
-    func copyNavigationSelection(from list: ChatListLoomBody) {
-        selectNavigationEntry(list.navigationEntryId)
     }
 
     private func updateSelection(folderId: Int32) {
@@ -683,7 +667,7 @@ final class ChatListLoomBody {
             return EnginePeer(peer)
         }
         guard let entry = entries[key]?.entry else { return nil }
-        return chatListFolderDragPeer(entry, savedMessages: cache.savedMessages, isFrozen: context.isFrozen)
+        return chatListFolderDragPeer(entry, savedMessages: preparation.cache.savedMessages, isFrozen: context.isFrozen)
     }
 
     func pinnedEntry(for key: String) -> UIChatListEntry? {
@@ -702,7 +686,7 @@ final class ChatListLoomBody {
     }
 
     static let rowScope = "chatlist.rows"
-    var isAtTop: Bool { (screen.loomView?.scrollElement(id: Self.rowScope)?.scrollOffset.y ?? 0) <= 0 }
+    var isAtTop: Bool { revealOffset <= 0 }
 
     func scrollToTop(animated: Bool = true) {
         guard let loomView = screen.loomView, let list = loomView.scrollElement(id: Self.rowScope) else { return }
@@ -718,9 +702,9 @@ final class ChatListLoomBody {
         guard hideSettle == nil, !hideSwiping, Date.timeIntervalSinceReferenceDate - swipeSettledAt > 1 else { return }
         screen.set("hideAnimated", .bool(false))
         screen.set("hideFlip", .bool(!collapse))
-        screen.set("hideProgress", .double(collapse ? 1 : 0))
+        screen.set("hide", .record(["progress": .int(collapse ? 1 : 0)]))
         afterRender(attempts: 10) { [weak self] in
-            self?.setHideProgress(collapse ? 0 : 1, settle: true)
+            self?.setHideProgress(.record(["progress": .int(collapse ? 0 : 1)]), settle: true)
         }
     }
 
@@ -734,19 +718,19 @@ final class ChatListLoomBody {
 
     private var litFill = ""
 
-    func setHideProgress(_ progress: CGFloat, settle: Bool) {
+    func setHideProgress(_ progress: Value, settle: Bool) {
         hideSettle?.cancel()
         hideSettle = nil
         hideSwiping = !settle
         if settle { swipeSettledAt = Date.timeIntervalSinceReferenceDate }
         screen.set("hideAnimated", .bool(settle))
-        screen.set("hideProgress", .double(Double(max(0, min(1, progress)))))
+        screen.set("hide", progress)
         guard settle else { return }
         let work = DispatchWorkItem { [weak self] in
             self?.hideSettle = nil
             self?.screen.set("hideAnimated", .bool(false))
             self?.screen.set("hideFlip", .bool(false))
-            self?.screen.set("hideProgress", .double(-1))
+            self?.screen.set("hide", .null)
         }
         hideSettle = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
@@ -837,7 +821,7 @@ final class ChatListLoomBody {
 
     private func observeScrollIfNeeded() {
         guard screenResources.scrollObserver == nil, let loomView = screen.loomView else { return }
-        if !cache.savedMessages {
+        if !preparation.cache.savedMessages {
             ChatListMessageCounters.observe(loomView, tracker: context.account.viewTracker) { [weak self] key in
                 guard let self, !self.isHiddenRow(key),
                       case let .chat(item, _, nil, _, _, _, _, _, _, _, _, _)? = self.entries[key]?.entry else { return nil }
@@ -912,7 +896,6 @@ final class ChatListLoomBody {
         screenResources.liveObserver = loomView.addLiveScrollObserver { [weak self] element, started in
             guard let self, element.style.id == Self.rowScope else { return }
             delivery?.moving = started ? shownPagingSnapshot?.query : nil
-            if !started { checkPage() }
         }
         screenResources.scrollObserver = loomView.addScrollObserver { [weak self] element in
             guard let self else { return }
@@ -922,11 +905,10 @@ final class ChatListLoomBody {
             self.lastScrollY = y
             if let previous, previous != y { self.closeIdleReveal() }
             let height = element.frame.height
-            if height > 0 { self.updateWindow(height: height, nearTop: y <= height * 0.5) }
-            if height > 0 { self.onScrolledAway?(y > height) }
-            if y > StoryRevealModel.scrolledAwayOffset { self.onScrolled?() }
+            if height > 0, self.preparationWindow?.height != height || previous.map({ $0 > height }) != (y > height) { self.onScrolledAway?(y > height) }
+            self.updateWindow(height: height, offset: y)
+            if y > StoryRevealModel.scrolledAwayOffset { self.onScrolled?(y) }
             if self.liveStart != nil { self.updateAutohide(element) }
-            self.checkPage()
         }
     }
 
@@ -941,24 +923,17 @@ final class ChatListLoomBody {
         }
     }
 
-    func cancelPendingLoadMore() {
-        pageCheck?.cancel()
-        pageCheck = nil
+    private func updatePaging(_ page: ChatListPagingSnapshot?) {
+        let old = shownPagingSnapshot
+        shownPagingSnapshot = page
+        if onLoadMore != nil, old?.list.hasEarlier != page?.list.hasEarlier || old?.list.hasLater != page?.list.hasLater || old?.list.isLoading != page?.list.isLoading || old?.query.filter.folderId != page?.query.filter.folderId {
+            publishPaging()
+        }
     }
 
-    private func checkPage() {
-        guard onLoadMore != nil, pageCheck == nil else { return }
-        let work = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            self.pageCheck = nil
-            guard let snapshot = self.shownPagingSnapshot, let list = self.screen.loomView?.scrollElement(id: Self.rowScope), list.frame.height > 0 else { return }
-            let y = list.scrollOffset.y
-            let remaining = list.contentSize.height - list.contentInsetBottom - list.frame.height - y
-            let direction = chatListPageDirection(view: snapshot.list, offset: y, remaining: remaining)
-            if direction != .none { self.onLoadMore?(direction) }
-        }
-        pageCheck = work
-        DispatchQueue.main.async(execute: work)
+    private func publishPaging() {
+        guard onLoadMore != nil, let page = shownPagingSnapshot else { return screen.set("paging", .null) }
+        screen.set("paging", ["earlier": .bool(page.list.hasEarlier), "later": .bool(page.list.hasLater), "loading": .bool(page.list.isLoading), "folder": .int(Int(page.query.filter.folderId))])
     }
 
     private func prepareViewportForRows(_ result: ChatListLoomRows.Prepared, pageHold: LoomView.LoomScrollPosition?, scrollToTop: Bool?, in loomView: LoomView?) -> (LoomView.LoomScrollPosition?, AutohideCollapse?) {
@@ -976,10 +951,11 @@ final class ChatListLoomBody {
         return (hold, collapse)
     }
 
-    private func acceptPage(_ next: ChatListPagingSnapshot?, holding position: inout LoomView.LoomScrollPosition?) -> Bool {
+    private func acceptPage(_ next: ChatListPagingSnapshot?, holding position: inout LoomView.LoomScrollPosition?, after: inout RowID?) -> Bool {
         guard let previous = shownPagingSnapshot, let next, previous.query.filter == next.query.filter,
-              case .Index = next.query.request, previous.query.request != next.query.request,
+              case let .Index(index, _) = next.query.request, previous.query.request != next.query.request,
               let onMissedPage, let view = screen.loomView, let scroll = view.scrollElement(id: Self.rowScope) else { return true }
+        if index == previous.list.items.first?.index { after = order.last }
         let top = view.absoluteFrame(scroll).minY
         var sawChat = false
         for row in view.visibleRows(within: Self.rowScope) {
@@ -1029,11 +1005,6 @@ final class ChatListLoomBody {
         guard let loomView, let list = loomView.scrollElement(id: Self.rowScope) else { return nil }
         let position = loomView.scrollPosition().flatMap { $0.key.asString == shift.key ? nil : $0 }
         return AutohideCollapse(position: position, offset: max(0, list.scrollOffset.y - shift.height))
-    }
-
-    private func restoreAutohideCollapse(_ collapse: AutohideCollapse?, in loomView: LoomView?) {
-        guard let collapse, let loomView, let list = loomView.scrollElement(id: Self.rowScope) else { return }
-        loomView.scroll(list, toOffset: collapse.offset, animated: false)
     }
 
     private func isAtContentTop() -> Bool {

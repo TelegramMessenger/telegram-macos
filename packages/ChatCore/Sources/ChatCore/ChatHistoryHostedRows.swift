@@ -1,6 +1,6 @@
 import Foundation
 import HostedRows
-import LoomUI
+import LoomApp; import LoomUI
 
 open class ChatHistoryStickItem: HostedRowItem {
     private let _stableId = Int64(UInt32.random(in: .min ... .max))

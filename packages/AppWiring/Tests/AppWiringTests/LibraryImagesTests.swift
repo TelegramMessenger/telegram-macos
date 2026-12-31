@@ -2,7 +2,7 @@ import AppWiring
 import FeatureNavigation
 import Foundation
 import InputDataUI
-import LoomCore
+import LoomApp; import LoomCore
 import LoomUI
 import PlatformServices
 import XCTest

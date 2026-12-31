@@ -22,13 +22,16 @@ struct DocumentMediaSelection: LoomEncodableRecord, Equatable {
 final class CanvasMediaSelectionSurface {
     private static let document = RichEditorLoom.requiredDocument("rich.editor.media-selection")
 
+    private let page: LoomApplicationPage
     let view: LoomView
     private var frames: [(key: String, frame: CGRect)] = []
     private var regions: [DocumentMediaSelection.Region] = []
     private var published = DocumentMediaSelection()
 
     init(select: @escaping (String, Int?) -> Void) {
-        view = LoomView(document: Self.document, trust: .app, startsSources: false, rendersInitially: false)
+        page = LoomApplicationPage(id: nil, document: Self.document, context: .init(theme: .light, localize: { $0 }),
+                                   initialState: [:], frame: .zero, trust: .app)
+        view = page.view
         view.usesAppKitAccessibility = true
         view.hostHitTest = { [weak self] point, _ in
             guard let self else { return nil }
@@ -52,7 +55,7 @@ final class CanvasMediaSelectionSurface {
                 return false
             }
         }
-        view.onEmit = { name, facts in
+        page.onEvent = { name, facts in
             guard name == "select", facts.count == 2, let block = facts[0].asString else { return }
             select(block, facts[1].asInt)
         }

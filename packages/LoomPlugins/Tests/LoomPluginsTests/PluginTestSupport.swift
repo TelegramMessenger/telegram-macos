@@ -3,7 +3,7 @@ import AppKit
 import PlatformMac
 #endif
 import Foundation
-import LoomCore
+import LoomApp; import LoomCore
 @_exported import LoomPluginsTestSupport
 import LoomStore
 import LoomTelegramAPI

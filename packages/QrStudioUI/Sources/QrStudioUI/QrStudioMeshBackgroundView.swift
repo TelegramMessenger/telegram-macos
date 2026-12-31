@@ -1,5 +1,5 @@
 import Foundation
-import LoomUI; import LoomCore
+import LoomUI; import LoomApp
 import TelegramRust
 
 private let qrStudioMeshOverscan: Double = 0.12

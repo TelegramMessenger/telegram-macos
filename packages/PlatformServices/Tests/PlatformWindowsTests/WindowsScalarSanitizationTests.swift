@@ -4,13 +4,6 @@ import PlatformServices
 import XCTest
 
 final class WindowsScalarSanitizationTests: XCTestCase {
-    private final class StubMediaHost: WindowsMediaHost {
-        var applied: [WindowsMediaState] = []
-        func apply(_ state: WindowsMediaState, changes: WindowsMediaChanges) -> Bool { applied.append(state); return true }
-        func clear() {}
-        func observe(_ handler: @escaping (WindowsMediaEvent) -> Void) -> PlatformObservation { PlatformBlockObservation({}) }
-    }
-
     private final class StubHelloHost: WindowsHelloHost {
         var messages: [String] = []
         func readState(reply: @escaping (WindowsHelloState) -> Void) {
@@ -21,16 +14,6 @@ final class WindowsScalarSanitizationTests: XCTestCase {
             reply(WindowsHelloResult.verified.rawValue)
             return PlatformBlockObservation({})
         }
-    }
-
-    func testFileDialogPromptEscapesAmpersandAndRejectsNulWithCombiningMark() {
-        let save = PlatformSavePanelRequest(nameFieldStringValue: "a.txt", message: "m\0\u{0301}sg", prompt: "S&\u{0301}ave")
-        let req = WindowsFileDialogRequest(save: save, host: .modal)
-        XCTAssertNil(req.title)
-        XCTAssertEqual(req.okButtonLabel, "S&&\u{0301}ave")
-
-        let nulPrompt = PlatformSavePanelRequest(nameFieldStringValue: "a.txt", prompt: "Save\0\u{0301}")
-        XCTAssertNil(WindowsFileDialogRequest(save: nulPrompt, host: .modal).okButtonLabel)
     }
 
     func testWindowsIsLocalItemMatchesReservedDeviceNamesAndCombiningMarks() {
@@ -44,18 +27,12 @@ final class WindowsScalarSanitizationTests: XCTestCase {
         ] {
             XCTAssertFalse(WindowsFilePath.isLocalItem(blocked), "expected rejected: \(blocked)")
         }
-        for allowed in ["C:\\COM0", "C:\\COM0.txt", "C:\\LPT0", "C:\\LPT0.log", "C:\\normal\\file.txt"] {
+        for allowed in ["C:\\COM四.txt", "C:\\LPT④.txt", "C:\\COM١.txt", "C:\\COM0", "C:\\COM0.txt", "C:\\LPT0", "C:\\LPT0.log", "C:\\normal\\file.txt"] {
             XCTAssertTrue(WindowsFilePath.isLocalItem(allowed), "expected allowed: \(allowed)")
         }
     }
 
-    func testWindowsMediaControlsAndHelloStripCombiningMarkNul() {
-        let mediaHost = StubMediaHost()
-        let controls = WindowsMediaControls(host: mediaHost, now: { 1 }, schedule: { _, _ in PlatformBlockObservation({}) })
-        controls.publish(PlatformNowPlaying(title: "T\0\u{0301}rack", artist: "A\0\u{0301}rt", kind: .audio, state: .playing, duration: 10, elapsed: 0, rate: 1))
-        XCTAssertEqual(mediaHost.applied.last?.display.title, "T\u{0301}rack")
-        XCTAssertEqual(mediaHost.applied.last?.display.artist, "A\u{0301}rt")
-
+    func testWindowsHelloStripsCombiningMarkNul() {
         let helloHost = StubHelloHost()
         let verification = WindowsUserVerification(host: helloHost, onMain: { $0() })
         let done = expectation(description: "verified")

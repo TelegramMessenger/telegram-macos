@@ -1,7 +1,7 @@
 import ColorPalette
 import Foundation
 import InAppSettings
-import LoomUI
+import LoomApp
 import PlatformServices
 import SwiftSignalKit
 import TelegramCore
@@ -68,11 +68,11 @@ open class AccountContextCore<Shared: SharedAccountContextProtocol> {
     public let cancelGlobalSearch: ValuePromise<Bool> = ValuePromise(ignoreRepeated: false)
     public var isInGlobalSearch = false
 
-    public var layout: SplitViewState = .none {
+    public var layout: LoomSplitState = .none {
         didSet { layoutHandler.set(layout) }
     }
-    private let layoutHandler: ValuePromise<SplitViewState> = ValuePromise(ignoreRepeated: true)
-    public var layoutValue: Signal<SplitViewState, NoError> { layoutHandler.get() }
+    private let layoutHandler: ValuePromise<LoomSplitState> = ValuePromise(ignoreRepeated: true)
+    public var layoutValue: Signal<LoomSplitState, NoError> { layoutHandler.get() }
 
     private let isKeyWindowValue: ValuePromise<Bool> = ValuePromise(ignoreRepeated: true)
     public var isKeyWindow: Signal<Bool, NoError> { isKeyWindowValue.get() |> deliverOnMainQueue }

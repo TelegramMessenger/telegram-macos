@@ -3,7 +3,7 @@ import Strings
 import ChatCore
 import FoundationUtils
 import InputDataUI
-import LoomCore
+import LoomApp; import LoomCore
 import LoomUI
 import TelegramTheme
 import TelegramUtils
@@ -18,7 +18,7 @@ final class ChatSearchView {
     let presentationView: LoomView
     var searchInteractions: SearchInteractions?
     private weak var handlersWindow: HandlerWindow?
-    private var policyRuntime: LoomRule?
+    private var policyRuntime: Rules?
     private var emojiTag: EmojiTag?
 
     init(frame: CGRect) {
@@ -100,7 +100,7 @@ final class ChatSearchView {
         let shouldReload = policyRuntime == nil
         #endif
         if shouldReload, let document = try? LoomScreenSource.bundled(id: "chat.header.search-policy", bundle: ChatCoreBundle.bundle).bundledDocument(), policyRuntime?.document != document {
-            policyRuntime = LoomRule(document: document, libraries: .standard, trust: .app)
+            policyRuntime = Rules(document: document, libraries: .standard, trust: .app)
         }
         return policyRuntime?.run(event, arguments, reading: "output")
     }

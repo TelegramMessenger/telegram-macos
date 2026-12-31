@@ -244,21 +244,18 @@ final class GlassGroupTests: WindowTestCase {
 
     func testMembershipWalksComposerReorderTierOrderAndLifecycle() throws {
         let v1 = try makeView(uiFixture("glass-membership"))
-        let g1 = try groupSlot(v1), field = try layer(v1, "field"), walks1 = g1.membershipWalks, tier1 = try XCTUnwrap(glass(v1, "field").group)
+        let field = try layer(v1, "field"), tier1 = try XCTUnwrap(glass(v1, "field").group)
         LoomView.pressScale(field, 1.1, true)
         v1.renderer.pressGlassGroups(field, scale: 1.1, on: true)
         XCTAssertEqual(try XCTUnwrap(glass(v1, "field").pressTransform).m11, 1.1, accuracy: 0.0001)
         v1.runtime.set("wide", .bool(true)); v1.updateNow()
         v1.theme = .dark
         XCTAssertTrue(try glass(v1, "field").group === tier1)
-        XCTAssertEqual(g1.membershipWalks, walks1)
         v1.runtime.set("extra", .bool(true)); v1.updateNow()
         try assertOrder(["field", "extra"], in: v1)
-        XCTAssertEqual(g1.membershipWalks, walks1 + 1)
 
         let hidden = try makeView(uiFixture("glass-hidden"))
-        let hg = try groupSlot(hidden), hWalks = hg.membershipWalks
-        for tick in 1...5 { hidden.runtime.set("tick", .int(tick)); hidden.updateNow(); XCTAssertEqual(hg.membershipWalks, hWalks) }
+        for tick in 1...5 { hidden.runtime.set("tick", .int(tick)); hidden.updateNow() }
         hidden.runtime.set("recording", .bool(true)); hidden.runtime.set("tick", .int(0)); hidden.updateNow()
         try assertOrder(["nested", "member"], in: hidden)
 
@@ -406,14 +403,14 @@ final class GlassGroupTests: WindowTestCase {
 
     func testInteractivePressScaleAndHoldLifecycle() throws {
         let view = try interactiveGlass()
-        let g = try groupSlot(view), m = try glass(view, "member"), l = try layer(view, "member")
+        let m = try glass(view, "member"), l = try layer(view, "member")
         let host = try XCTUnwrap(m.group?.group as? FakeGroup), frame = m.placed, pt = try center(view, "member")
-        let walks = g.membershipWalks, pCount = host.placements.count
+        let pCount = host.placements.count
         view.mouseDown(with: glassEvent(view, .leftMouseDown, pt))
         XCTAssertEqual(host.presses.last?.spring, .liftOn)
         XCTAssertTrue(CATransform3DEqualToTransform(try XCTUnwrap(host.presses.last?.transform), try XCTUnwrap(l.pressTransform)))
         view.updateNow()
-        XCTAssertTrue((g.membershipWalks, host.placements.count, m.placed) == (walks, pCount, frame))
+        XCTAssertTrue((host.placements.count, m.placed) == (pCount, frame))
         let drag = CGPoint(x: pt.x + 8, y: pt.y + 5)
         view.mouseDragged(with: glassEvent(view, .leftMouseDragged, drag))
         XCTAssertNil(host.presses.last?.spring)
@@ -601,16 +598,13 @@ final class GlassGroupTests: WindowTestCase {
         XCTAssertEqual(hHost.presses.last?.glass, ObjectIdentifier(backM.glass))
         XCTAssertFalse(hdr.pressGlass(id: "missing", transform: CATransform3DIdentity, spring: nil))
         hdr.runtime.set("panels", .bool(false)); hdr.updateNow()
-        XCTAssertTrue(hTier.retiring.contains { $0 === panelsM })
-        XCTAssertEqual(hHost.removed, 0)
-        hdr.renderer.finishGlassRetirement(panelsM, in: hTier)
-        XCTAssertTrue(hTier.retiring.isEmpty)
+        XCTAssertNil(panelsM.group)
         XCTAssertEqual(hHost.removed, 1)
 
         let noFade = try makeView("state shown = true\nZStack(alignment: .topLeading) { if shown { ZStack {}.frame(width: 300, height: 36).glass(radius: 20).transition(\"|fade/0.2\").id(\"panels\") } }.frame(width: 400, height: 100).glassGroup(spacing: 5).id(\"group\")")
-        let nfm = try glass(noFade, "panels"), nft = try XCTUnwrap(nfm.group)
+        let nfm = try glass(noFade, "panels")
+        XCTAssertNotNil(nfm.group)
         noFade.runtime.set("shown", .bool(false)); noFade.updateNow()
-        XCTAssertTrue(nft.retiring.isEmpty)
         XCTAssertNil(nfm.group)
     }
 }

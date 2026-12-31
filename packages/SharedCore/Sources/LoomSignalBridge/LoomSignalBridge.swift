@@ -1,5 +1,5 @@
 import Foundation; import IdentifiedEquatable
-import LoomCore; import LoomUI; import SwiftSignalKit
+import LoomApp; import LoomUI; import SwiftSignalKit
 
 extension HandlerPriority: ValueComparable { public func isValueLess(than rhs: HandlerPriority) -> Bool { rawValue < rhs.rawValue } }
 

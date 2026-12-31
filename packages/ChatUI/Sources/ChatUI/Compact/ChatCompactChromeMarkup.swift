@@ -1,7 +1,6 @@
 import Foundation
 import ChatCore
-import LoomCore
-import LoomUI
+import LoomApp
 import ChatHistoryModel
 import ChatModeTypes
 import FoundationUtils

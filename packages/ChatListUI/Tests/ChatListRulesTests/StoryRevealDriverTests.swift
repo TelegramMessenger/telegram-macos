@@ -4,13 +4,11 @@ import XCTest
 
 final class StoryRevealDriverTests: XCTestCase {
     private final class Table: StoryRevealScrollTarget {
-        var revealOffset: CGFloat = 0
-        var revealLimit: CGFloat = 400
+        var revealOffset: CGFloat = 0, revealLimit: CGFloat = 400
         func revealScroll(to y: CGFloat) { revealOffset = y }
     }
 
     private var time = 100.0
-
     private func driver(_ table: Table, revealed: Bool = false) -> StoryRevealDriver {
         StoryRevealDriver(table: table, model: StoryRevealModel(revealed: revealed), now: { [unowned self] in time })
     }
@@ -45,11 +43,15 @@ final class StoryRevealDriverTests: XCTestCase {
         XCTAssertEqual(steps.first?.previous, 0)
         XCTAssertEqual(steps.last?.tracking, false)
         XCTAssertEqual(table.revealOffset, 0)
+        driver.tableDidScroll(to: 40)
+        XCTAssertEqual(driver.model.spring?.target, 0)
     }
 
     func testAScrolledListKeepsItsGesture() {
-        let table = Table(), driver = driver(table)
+        let table = Table()
+        let driver = StoryRevealDriver(table: table, now: { XCTFail("Concealed stories requested a frame time"); return 100 })
         table.revealOffset = 120
+        driver.tableDidScroll(to: table.revealOffset)
         XCTAssertFalse(scroll(driver, .began, dy: 20))
         XCTAssertFalse(scroll(driver, .active, dy: 20))
         XCTAssertEqual(driver.model.fraction, 0)

@@ -2,7 +2,7 @@ import AppAnalytics
 import Foundation
 import FoundationUtils
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomUI
 import PlatformServices
 import TelegramMediaResources
@@ -14,7 +14,7 @@ public enum FeatureFilePanelsHooks {
     public static let videoExts: [String] = ["mp4", "mov", "avi", "m4v"]
 
     public static var presentFilePanel: ([String]?, Bool, Bool, PlatformWindow, PlatformAppearance?, AnalyticsContext?, (() -> Void)?, @escaping ([String]?) -> Void) -> Void = openFiles
-    public static var showSavedPathSuccess: (String) -> Void = { _ in }
+    public static var showSavedPathSuccess: (String, PlatformWindow?) -> Void = { _, _ in }
     private static var isPickingPicture = false
 
     public static func filePanel(
@@ -70,7 +70,7 @@ public enum FeatureFilePanelsHooks {
         save(contents, as: name, host: .above(window: window), for: window, analyticsContext) { saved in
             completion?(saved)
             guard let saved else { return }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { showSavedPathSuccess(saved) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { showSavedPathSuccess(saved, window) }
         }
     }
 
@@ -124,7 +124,7 @@ public enum FeatureFilePanelsHooks {
             isPickingPicture = false
             completion(picture.flatMap { picture in
                 let size = picture.size.aspectFilled(side)
-                return picture.cgImage.flatMap { LoomImage(LoomImage($0, size: size).precomposed(), size: size).cgImage }.map(PickedPicture.image)
+                return picture.cgImage.map { .image(LoomImage($0, size: size).precomposed()) }
             })
         }
     }

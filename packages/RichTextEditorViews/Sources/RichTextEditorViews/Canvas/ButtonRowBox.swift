@@ -1,9 +1,9 @@
-import Colors; import Foundation; import LoomUI; import PlatformServices
+import Colors; import Foundation; import LoomApp; import PlatformServices
 import EditorButtonLayout
 import RichTextEditorCore
 
 public enum RichTextEditorButtonBadges {
-    public static var provider: ((ButtonRef) -> LoomImage?)?
+    public static var provider: ((ButtonRef) -> LoomPixelImage?)?
 }
 
 @available(macOS 12, *)

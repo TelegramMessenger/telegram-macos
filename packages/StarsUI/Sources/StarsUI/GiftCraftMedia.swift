@@ -6,7 +6,7 @@ import TelegramContext
 import TelegramMedia
 import UniqueGiftBackground
 import InputDataUI
-import LoomCore
+import LoomApp; import LoomCore
 import LoomTelegramAPI
 import LoomUI; import PlatformServices
 import TelegramEngineBackend

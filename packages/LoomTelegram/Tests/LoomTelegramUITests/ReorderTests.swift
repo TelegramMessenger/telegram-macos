@@ -57,7 +57,7 @@ final class ReorderTests: WindowTestCase {
     }
     private func keys(_ view: LoomView) throws -> [String] { try order(view).keys }
     private func moveFirst(_ view: LoomView, to: Int) throws -> Bool {
-        try (view.runtime.pageSession as? LoomRustSession)?.accept([.string("send"), .double(ProcessInfo.processInfo.systemUptime), .list([.int(6), .int(order(view).list), .int(0), .int(to)])]) != nil
+        try view.runtime.pageSession?.accept([.string("send"), .double(ProcessInfo.processInfo.systemUptime), .list([.int(6), .int(order(view).list), .int(0), .int(to)])]) != nil
     }
     private var time: TimeInterval = 0
     private func step(_ view: LoomView, _ seconds: Double = 0) {
@@ -75,8 +75,7 @@ final class ReorderTests: WindowTestCase {
     private func finish(_ view: LoomView) {
         step(view, 1); view.rustPage?.prepareSnapshot()
         XCTAssertNil(lift(view))
-        var state = view.rustPage?.observe([.string("reordering")])
-        XCTAssertEqual(state?.byte(), 0)
+        XCTAssertFalse(view.isReordering)
     }
     private func actions(_ v: LoomView, _ id: String) throws -> [NSAccessibilityCustomAction] {
         let rows = v.accessibilityChildrenThroughScrollAreas().compactMap { $0 as? LoomAccessibilityElement }

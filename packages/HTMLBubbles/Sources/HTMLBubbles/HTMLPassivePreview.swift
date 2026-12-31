@@ -45,9 +45,8 @@ public final class HTMLPassivePreview: HTMLBubbleVisibility, HTMLBubbleRendererO
         view.hostedLayerFilter = { $0.style.image == "html.preview.snapshot" }
         view.onFrameSizeChange = { [weak self] _, _ in self?.applyViewport() }
         view.onHostLayout = { [weak self] in self?.state.twidgetNeedsUpdate() }
-        view.onWindowChange = { [weak self] change in
-            guard case .attachment = change else { return }
-            self?.observeWindow(self?.view.hostWindow)
+        screen.platformView.onWindowChange = { [weak self] change in
+            if case .attachment = change { self?.observeWindow(self?.screen.platformView.hostWindow) }
         }
         state.twidgetHostChangedOwner = self
         state.visibility = self

@@ -2,7 +2,7 @@ import ChatCore
 import SwiftSignalKit
 import TelegramCore
 import TelegramUtils
-import LoomUI
+import LoomApp
 
 struct CSearchContextState: Equatable {
     var inputQueryResult: ChatPresentationInputQueryResult?

@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp; import LoomCore
 @_spi(LoomDesktop) import LoomUI
 import PlatformServices
 

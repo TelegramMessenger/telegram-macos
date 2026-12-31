@@ -5,7 +5,7 @@ import InlineStickerLayer
 import InputDataUI
 import InputTextView
 import Localization
-import LoomCore
+import LoomApp
 import LoomTelegram
 import LoomUI
 import SwiftSignalKit

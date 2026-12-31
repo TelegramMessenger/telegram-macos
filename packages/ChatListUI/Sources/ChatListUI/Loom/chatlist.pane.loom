@@ -37,8 +37,6 @@ state dock = false
 state list = ""
 state listTop = 0
 state listHeight = nil
-state dragWidth = 0
-state dragHeight = 0
 state opacity = 1
 state duration = 0
 state searchTop = 0
@@ -89,11 +87,9 @@ on scrollToTop() { emit("scroll") }
 on focusSearch(text) { emit("focus", text) }
 on hostResized() { emit("resize") }
 on hostInsetsChanged() { emit("insets") }
-on metrics(top, h, drag, status, searchY) {
+on metrics(top, h, searchY) {
     listTop = top
     listHeight = h
-    dragWidth = drag
-    dragHeight = status
     searchTop = max(0, searchY)
 }
 on searchCover(showing, animated) {
@@ -177,9 +173,6 @@ ZStack(alignment: .topLeading) {
             .animation(duration: search == "" ? duration : 0, curve: "easeOut").id("viewport")
     }
     if dock { HostedPane(source: "dock").id("dock") }
-    if dragHeight > 0 {
-        Spacer().frame(width: dragWidth, height: dragHeight).id("drag-region")
-    }
     for key in (overlaySearch ? filter([outgoing, search], value => value != "") : []) key key {
         VStack(spacing: 0) {
             SearchTabsReveal(entering: key == search, leaving: key == outgoing, opacity: overlayTrack) {

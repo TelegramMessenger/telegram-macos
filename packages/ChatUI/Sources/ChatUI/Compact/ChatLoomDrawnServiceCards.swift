@@ -2,7 +2,7 @@ import Colors
 import InlineText
 import Foundation; import InputTextView
 import HostedRows
-import LoomCore
+import LoomApp
 import LoomUI; import PlatformServices
 import SwiftSignalKit
 

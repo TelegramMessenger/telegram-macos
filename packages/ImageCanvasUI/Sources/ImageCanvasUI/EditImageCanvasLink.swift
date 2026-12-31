@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp; import LoomCore
 import TelegramCore
 
 public struct EditImageCanvasLink: Equatable, Codable, EditImageCanvasBadgeAppearance {
@@ -45,20 +45,6 @@ public struct EditImageCanvasLink: Equatable, Codable, EditImageCanvasBadgeAppea
 
     var visiblePreview: EditImageCanvasLinkPreview? {
         return preview.flatMap { $0.isVisible ? $0 : nil }
-    }
-
-    mutating func preserveAppearance(of previous: EditImageCanvasLink) {
-        style = previous.style
-        customColor = previous.customColor
-        if visiblePreview != nil, style != .black { style = .white }
-    }
-
-    mutating func cycleStyle() {
-        if visiblePreview != nil {
-            style = style == .white ? .black : .white
-        } else {
-            style = style.next(customColor: customColor)
-        }
     }
 
     var icon: LoomPixelImage? {

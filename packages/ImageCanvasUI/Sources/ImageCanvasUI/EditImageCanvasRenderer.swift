@@ -1,6 +1,5 @@
-import CanvasMetrics
 import Colors; import FoundationUtils; import InputDataUI
-import LoomCore
+import LoomApp; import LoomCore
 import LoomUI
 import PlatformServices
 import SwiftSignalKit

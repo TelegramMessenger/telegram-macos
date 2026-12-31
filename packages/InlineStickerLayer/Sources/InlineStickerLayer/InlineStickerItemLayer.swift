@@ -5,7 +5,7 @@ import TelegramUtils
 import Foundation
 import SwiftSignalKit
 import TelegramCore
-import LoomUI; import PlatformServices; import Colors
+import LoomApp; import LoomUI; import PlatformServices; import Colors
 import LoomCore
 import LottiePlayer
 import TelegramMediaResources

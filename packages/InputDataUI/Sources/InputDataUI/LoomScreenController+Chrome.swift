@@ -68,14 +68,13 @@ private struct LoomMenuAnchor {
     var glassID: String?
 }
 private var loomMenuAnchor: LoomMenuAnchor?
-extension LoomView {
+extension LoomPageView {
     public func performHeaderAction(_ side: String, navigation: Bool = false, _ action: () -> Void) {
         let id = (navigation ? "navigation.action." : "modal.") + side
-        guard let button = element(id: id) else { return action() }
-        let frame = rect(of: button)
+        guard let frame = pageRect(id: id, skipHidden: true) else { return action() }
         let previous = loomMenuAnchor
         defer { loomMenuAnchor = previous }
-        if let event = (activationEvent as LoomInputEvent?)?.platformEvent ?? Platform.current.input.currentEvent,
+        if let event = ((self as? LoomView)?.activationEvent as LoomInputEvent?)?.platformEvent ?? Platform.current.input.currentEvent,
            event.hostWindow === window, event.kind == .mouseDown || event.kind == .mouseUp, frame.contains(convert(event.locationInWindow, from: nil)) {
             loomMenuAnchor = LoomMenuAnchor(view: self, event: event)
         } else if let center = centeredMenuEvent(in: frame) {

@@ -1,7 +1,7 @@
 import SwiftSignalKit
 import AppAnalytics
 import Foundation
-import LoomCore
+import LoomApp; import LoomCore
 import LoomUI
 import PlatformServices; import Colors; import FoundationUtils; import TelegramTheme
 import TelegramContext; import TelegramCore; import Localization
@@ -27,7 +27,7 @@ public struct LoomModalStyle: Equatable {
 }
 public enum LoomModalSource {
     case automatic
-    case element(String, in: LoomView)
+    case element(String, in: any LoomPageView)
     case region(() -> ModalMorphRegion?)
     case snapshot(LoomModalMorphContext.Snapshot)
 }
@@ -663,15 +663,14 @@ extension LoomDocumentModal {
         switch source {
         case .automatic:
             region = region ?? LoomModalMorphContext.currentRegion.map { src in { src().map { ModalMorphRegion(view: $0.view, rect: $0.rect) } } }
-            if region != nil { morphSource = nil }
-        case let .element(id, view): morphSource = { [weak view] in view?.interactionView(id: id) }
-        case let .region(resolve):
-            region = region ?? resolve
-            morphSource = nil
-        case let .snapshot(value):
-            snapshot = value
-            if region != nil { morphSource = nil }
+        case let .element(id, view as LoomView): morphSource = { [weak view] in view?.interactionView(id: id) }
+        case let .element(id, view):
+            let location = view.popoverLocation(id)
+            region = region ?? { [weak view] in view.flatMap { host in location?().map { ModalMorphRegion(view: host, rect: $0) } } }
+        case let .region(resolve): region = region ?? resolve
+        case let .snapshot(value): snapshot = value
         }
+        if region != nil { morphSource = nil }
         if morphSource == nil, snapshot == nil, region == nil, let owner = LoomModalMorphContext.consumeOwner() { morphSource = { [weak owner] in owner } }
         (controller as? LoomScreenModal)?.presentationWindow = window
         let interactions = controller.modalInteractions

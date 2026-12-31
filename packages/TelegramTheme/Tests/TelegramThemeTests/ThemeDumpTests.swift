@@ -1,7 +1,7 @@
 import ColorPalette
 import Colors
 import Foundation
-import LoomCore
+import LoomApp
 import LoomUI
 import TelegramIconsTheme
 import TelegramTheme

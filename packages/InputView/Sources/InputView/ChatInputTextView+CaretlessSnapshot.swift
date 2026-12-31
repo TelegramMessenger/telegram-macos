@@ -1,6 +1,6 @@
 import Foundation
 import FoundationUtils
-import LoomCore
+import LoomApp
 import LoomUI
 
 extension ChatInputTextView {

@@ -17,9 +17,9 @@ final class PeerInfoBackdrop {
 
     var gradient: [PlatformColor] = [] {
         didSet {
-            guard let view = screen?.view else { return }
-            view.handle("gradient", [.list(gradient.map(PeerInfoHeaderInk.rgba))])
-            hexStops = view.value(of: "colors")?.asList?.compactMap(\.asString) ?? []
+            guard let screen else { return }
+            screen.handle("gradient", [.list(gradient.map(PeerInfoHeaderInk.rgba))])
+            hexStops = screen.view.value(of: "colors")?.asList?.compactMap(\.asString) ?? []
         }
     }
 

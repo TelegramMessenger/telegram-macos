@@ -2,7 +2,7 @@ import PlatformServices
 import ChatCore
 import ChatHistoryModel
 import Foundation; import InputDataUI; import InputTextView
-import LoomCore
+import LoomApp
 import LoomTelegram
 import TelegramContext
 import TelegramCore

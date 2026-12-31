@@ -2,7 +2,7 @@ import AccountTestSupport
 import AppWiring
 import ColorPalette
 import Foundation
-import LoomCore
+import LoomApp; import LoomCore
 import LoomSignalBridge
 import LoomUI
 import PlatformServices

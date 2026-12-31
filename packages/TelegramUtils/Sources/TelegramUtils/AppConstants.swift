@@ -5,7 +5,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramTheme
-import LoomUI; import Colors; import Localization
+import LoomApp; import Colors; import Localization
 import PlatformServices
 
 public let clown: String = "🤡"

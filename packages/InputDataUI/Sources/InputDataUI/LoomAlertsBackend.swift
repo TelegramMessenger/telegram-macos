@@ -2,7 +2,7 @@ import ColorPalette
 import Colors
 import Foundation
 import FoundationUtils
-import LoomCore
+import LoomApp; import LoomCore
 import LoomSignalBridge
 import LoomTelegram
 import LoomUI
@@ -181,7 +181,7 @@ public enum LoomToastCall {
         let event = nonEmpty(opts["event"]), tap = nonEmpty(opts["tap"]), link = nonEmpty(opts["link"]), button = nonEmpty(opts["button"])
         let arguments = opts["value"].map { [$0] } ?? []
         let answer: ((Value) -> Void)? = {
-            guard opts["answer"]?.isTruthy == true, let owner = (call.origin as? LoomView).flatMap(LoomScreenController.owner(of:)) else { return nil }
+            guard opts["answer"]?.isTruthy == true, let owner = call.ownerScreen else { return nil }
             weak var screen = owner; var answered = false
             return { v in guard !answered else { return }; answered = true; guard let screen, screen.view.window != nil else { return }; screen.finish(v) }
         }()
@@ -257,27 +257,26 @@ enum ModalAlertHostBackend {
         func apply(_ region: ModalAlertData.LoomRegion) {
             var dirty = false; let ctx = region.account as? LoomUIContextProviding, imgs = region.images ?? ctx?.loomImages
             if screen.view.images !== imgs { screen.view.images = imgs; dirty = true }
-            if let m = region.media { let am = ctx?.loomMedia; screen.view.media = { m($0, $1) ?? am?($0, $1) }; hadMedia = true; dirty = true }
-            else if hadMedia { screen.view.media = ctx?.loomMedia; hadMedia = false; dirty = true }
+            if region.media != nil || hadMedia { screen.view.media = LoomScreens.media(region.media, fallback: ctx?.loomMedia); hadMedia = region.media != nil; dirty = true }
             if region.mediaMeasure != nil || hadMediaMeasure { screen.view.mediaMeasure = region.mediaMeasure; hadMediaMeasure = region.mediaMeasure != nil; dirty = true }
             if region.layers != nil || hadLayers { screen.view.hostedLayers = region.layers; hadLayers = region.layers != nil; dirty = true }
             for k in appliedState.keys where region.state[k] == nil { screen.view.set(k, .null); dirty = true }
             for (k, v) in region.state where appliedState[k] != v { screen.view.set(k, v); dirty = true }
-            appliedState = region.state; screen.onEvent = region.onEvent; if dirty { screen.view.updateNow() }
+            appliedState = region.state; screen.onEvent = region.onEvent; if dirty { screen.platformView.updateNow() }
         }
     }
 
     final class Regions {
         private var mounted: [Slot: RegionHost] = [:], pending: [Slot: RegionHost] = [:]
-        func measure(_ session: Session, slot: Slot, width: CGFloat) -> CGSize? {
-            guard width > 0, width < CGFloat(Int.max), let region = session.region(for: slot) else { return nil }
+        func measure(_ session: Session, name: String, width: CGFloat) -> CGSize? {
+            guard width > 0, width < CGFloat(Int.max), let slot = session.parseSlot(name), let region = session.region(for: slot) else { return nil }
             if let h = region.height { return CGSize(width: width, height: h(width)) }
             let host = mounted[slot] ?? pending[slot] ?? { guard let c = RegionHost(session: session, region: region, size: CGSize(width: width, height: 0)) else { return nil }; pending[slot] = c; return c }()
             return host.map { CGSize(width: width, height: $0.fittingHeight(width: width)) }
         }
-        func mount(_ session: Session, slot: Slot, size: CGSize) -> LoomNativeControl? {
-            guard let region = session.region(for: slot), let host = pending.removeValue(forKey: slot) ?? RegionHost(session: session, region: region, size: size) else { return nil }
-            mounted[slot] = host; host.screen.view.updateNow(); return host.control
+        func mount(_ session: Session, name: String, size: CGSize) -> LoomNativeControl? {
+            guard let slot = session.parseSlot(name), let region = session.region(for: slot), let host = pending.removeValue(forKey: slot) ?? RegionHost(session: session, region: region, size: size) else { return nil }
+            mounted[slot] = host; host.screen.platformView.updateNow(); return host.control
         }
         func update(_ slot: Slot, region: ModalAlertData.LoomRegion?) {
             if let region { (mounted[slot] ?? pending[slot])?.apply(region) } else { mounted[slot] = nil; pending[slot] = nil }
@@ -309,14 +308,8 @@ enum ModalAlertHostBackend {
             libraries.linkValue = { [weak self] in self?.resolveLink($0) }
             request.takeNewData? { [weak self] u in if Thread.isMainThread { self?.apply(u) } else { DispatchQueue.main.async { self?.apply(u) } } }
             (screen.account, screen.title, screen.libraries, screen.images) = (shownField?.context, data.title ?? "", libraries, ownershipTransfer)
-            screen.media = { [weak self] el, _ in
-                guard let self, let slot = parseSlot(el.style.image) else { return nil }
-                return regions.mount(self, slot: slot, size: el.frame.size)
-            }
-            screen.mediaMeasure = { [weak self] el, width in
-                guard let self, let slot = parseSlot(el.style.image) else { return nil }
-                return regions.measure(self, slot: slot, width: width)
-            }
+            screen.media = { [weak self] el, _ in self.flatMap { $0.regions.mount($0, name: el.style.image, size: el.frame.size) } }
+            screen.mediaMeasure = { [weak self] el, width in self.flatMap { $0.regions.measure($0, name: el.style.image, width: width) } }
             screen.presentation = fixedPresentation
             screen.state["data"] = makeRecord()
             if data.fullHeader { screen.meta["horizontalInset"] = 0 }
@@ -352,32 +345,28 @@ enum ModalAlertHostBackend {
         }
         func apply(_ updated: ModalAlertData) {
             guard !isClosed else { return }
-            var prev: [Slot: String] = [:]
-            for slot in [Slot.header, .footer] where region(for: slot) != nil { prev[slot] = rowKey(for: slot) }
-            if updated.header != data.header { headerRevision += 1 }
-            if updated.footer != data.footer { footerRevision += 1 }
+            let sameHeader = updated.header == data.header, sameFooter = updated.footer == data.footer
+            let keepHeader = sameHeader && region(for: .header) != nil
+            if !sameHeader { headerRevision += 1 }
+            if !sameFooter { footerRevision += 1 }
             if updated.footerField != data.footerField || updated.footer1Field != data.footer1Field { fieldRevision += 1 }
             data = updated; revision += 1
-            var keys: Set<String> = []
-            for slot in [Slot.header, .footer] {
-                let k = rowKey(for: slot), cur = prev[slot] == k ? region(for: slot) : nil
-                regions.update(slot, region: cur); if cur != nil { keys.insert(k) }
-            }
+            let header = keepHeader ? region(for: .header) : nil, footer = sameFooter ? region(for: .footer) : nil
+            regions.update(.header, region: header)
+            regions.update(.footer, region: footer)
             controller?.set("data", makeRecord())
-            if !keys.isEmpty { controller?.loomView?.invalidateMedia { keys.contains($0) } }
+            guard header != nil || footer != nil else { return }
+            let top = header == nil ? nil : rowKey(for: .header), bottom = footer == nil ? nil : rowKey(for: .footer)
+            controller?.platformView?.invalidateMedia { $0 == top || $0 == bottom }
         }
         func refreshTheme() { guard !isClosed else { return }; controller?.set("data", makeRecord()) }
         func rowKey(for slot: Slot) -> String {
-            switch slot {
-            case .header: if case .loom? = data.header?.content { return "modalAlert:header:\(headerRevision)" }; return ""
-            case .footer: return data.footer == nil ? "" : "modalAlert:footer:\(footerRevision)"
-            }
+            guard region(for: slot) != nil else { return "" }
+            return "modalAlert:\(slot.rawValue):\(slot == .header ? headerRevision : footerRevision)"
         }
         func parseSlot(_ name: String) -> Slot? {
             guard name.hasPrefix("modalAlert:") else { return nil }
-            let parts = name.split(separator: ":")
-            guard parts.count == 3, let slot = Slot(rawValue: String(parts[1])), name == rowKey(for: slot) else { return nil }
-            return slot
+            return name == rowKey(for: .header) ? .header : name == rowKey(for: .footer) ? .footer : nil
         }
         func resolveLink(_ target: String) -> Any? {
             if target.hasPrefix("md:") { return LinkHooks.makeLink(String(target.dropFirst(3)), true) }

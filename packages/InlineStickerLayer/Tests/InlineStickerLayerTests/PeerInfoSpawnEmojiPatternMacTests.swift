@@ -1,6 +1,6 @@
 import XCTest
 import AppKit
-import LoomUI
+import LoomApp
 @testable import InlineStickerLayer
 
 final class PeerInfoSpawnEmojiPatternMacTests: XCTestCase {

@@ -2,7 +2,7 @@ import Foundation
 import Glibc
 import ImageDecodeXPC
 import IsolatedProcess
-import LoomCore
+import LoomApp
 import OnDeviceSpeech
 import PlatformServices
 import SwiftSignalKit

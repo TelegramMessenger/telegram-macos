@@ -1,5 +1,5 @@
 import HiddenChats
-import LoomCore; import PlatformServices
+import LoomApp; import PlatformServices
 import TelegramCore
 
 public struct PeerPickerSettings: OptionSet {

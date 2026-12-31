@@ -4,7 +4,7 @@ import Foundation
 import FoundationUtils
 import ImageCanvasUI
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomUI
 import SwiftSignalKit
 import TelegramContext

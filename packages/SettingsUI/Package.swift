@@ -18,9 +18,9 @@ package = Package(
     targets: [
         .target(name: "SettingsState", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
         .testTarget(name: "SettingsStateTests", dependencies: ["SettingsState"]),
-        .target(name: "SettingsUI", dependencies: ["SettingsState", .product(name: "Strings", package: "Strings")],
+        .target(name: "SettingsUI", dependencies: [.product(name: "LoomApp", package: "Loom"), "SettingsState", .product(name: "Strings", package: "Strings")],
                 path: "Sources/SettingsUI", exclude: ["Loom"], sources: ["SearchRouting"]),
-        .testTarget(name: "SettingsUIAccountResetTests", dependencies: ["SettingsUI"],
+        .testTarget(name: "SettingsUIAccountResetTests", dependencies: [.product(name: "LoomApp", package: "Loom"), "SettingsUI"],
                     path: "Tests/SettingsUIAccountResetTests/SearchRouting"),
     ]
 )

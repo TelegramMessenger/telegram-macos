@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 
 enum StoryStagePlacement {
     static let mediaSize = CGSize(width: 9 * 40, height: 16 * 40)
@@ -10,7 +10,7 @@ enum StoryStagePlacement {
         return CGRect(x: x, y: y, width: w, height: h)
     }
 
-    static func content(_ layout: LoomRule, in size: CGSize, windowWidth: CGFloat, scale: CGFloat, input: String, wide: Bool, recording: Bool) -> (container: CGRect, media: CGRect, input: CGRect)? {
+    static func content(_ layout: Rules, in size: CGSize, windowWidth: CGFloat, scale: CGFloat, input: String, wide: Bool, recording: Bool) -> (container: CGRect, media: CGRect, input: CGRect)? {
         let measurements: Value = .record([
             "frameWidth": .double(Double(size.width)), "frameHeight": .double(Double(size.height)), "pixelScale": .double(Double(scale)),
             "layoutWidth": .double(Double(size.width)), "layoutHeight": .double(Double(size.height)), "input": .string(input), "windowWidth": .double(Double(windowWidth)),

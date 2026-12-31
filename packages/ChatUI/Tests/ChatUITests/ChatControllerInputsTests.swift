@@ -1,6 +1,6 @@
 import ChatModeTypes
 import Foundation
-import LoomUI
+import LoomApp
 import TelegramCore
 import XCTest
 @testable import ChatUI
@@ -12,7 +12,7 @@ final class ChatControllerInputsTests: XCTestCase {
         makeChatTestChannel(id: peerId, title: "Channel", info: .group(.init(flags: [])), flags: flags, adminRights: rights.map(TelegramChatAdminRights.init(rights:)))
     }
 
-    private func topics(_ peer: EngineRawPeer?, parent: EngineRawPeer? = nil, mode: ChatMode = .history, isOwnChat: Bool = false, hidesHistory: Bool = false, layout: SplitViewState = .dual) -> ChatTopicSource {
+    private func topics(_ peer: EngineRawPeer?, parent: EngineRawPeer? = nil, mode: ChatMode = .history, isOwnChat: Bool = false, hidesHistory: Bool = false, layout: LoomSplitState = .dual) -> ChatTopicSource {
         ChatTopicSource(peer: peer, parent: parent, mode: mode, isOwnChat: isOwnChat, hidesHistory: hidesHistory, layout: layout)
     }
 

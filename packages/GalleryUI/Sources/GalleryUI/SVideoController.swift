@@ -6,7 +6,7 @@ import FoundationUtils
 import TelegramCore
 import SwiftSignalKit
 import RangeSet
-import LoomCore
+import LoomApp
 import LoomGeometry
 import MediaPlayerCore
 import TelegramMedia

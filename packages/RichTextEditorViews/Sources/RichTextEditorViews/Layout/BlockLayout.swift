@@ -1,4 +1,4 @@
-import Colors; import EditorTextGeometry; import Foundation; import LoomCore; import PlatformServices
+import Colors; import EditorTextGeometry; import Foundation; import PlatformServices
 
 @available(macOS 12, *)
 final class BlockLayout {
@@ -51,8 +51,7 @@ final class BlockLayout {
         restyled.addAttribute(.paragraphStyle, value: style.attribute, range: full)
         if forceBold {
             restyled.enumerateAttribute(.font, in: full, options: []) { value, range, _ in
-                guard let font = LoomFont.attribute(value), !font.isBold else { return }
-                restyled.addAttribute(.font, value: font.styled(bold: true), range: range)
+                if let font = editorFont(value, asBoldOverride: true) { restyled.addAttribute(.font, value: font, range: range) }
             }
         }
         if always || !attributedString.isEqual(to: restyled) { attributedString = restyled }

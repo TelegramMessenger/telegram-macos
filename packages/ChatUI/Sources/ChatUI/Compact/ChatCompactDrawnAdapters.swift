@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 import TelegramMedia; import PlatformServices
 import ChatCore
 import SwiftSignalKit

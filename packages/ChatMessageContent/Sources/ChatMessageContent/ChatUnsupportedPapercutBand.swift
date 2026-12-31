@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 import InstantPageRendering
 
 extension ChatUnsupportedPapercutLayout: InstantPageV2UnsupportedBandLayout {

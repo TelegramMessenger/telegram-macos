@@ -7,7 +7,7 @@ import TelegramTheme
 import TelegramUtils
 import HiddenChats
 import AppAnalytics
-import LoomCore
+import LoomApp
 import LoomUI
 import FeatureNavigation
 import InputDataUI

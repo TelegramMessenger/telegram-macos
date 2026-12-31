@@ -86,7 +86,7 @@ enum ChatPhotoSaveAction {
                 }
             }
             _ = pendingToast(currentItems, for: window).startStandalone(next: { _ in
-                FeatureFilePanelsHooks.showSavedPathSuccess(directory)
+                FeatureFilePanelsHooks.showSavedPathSuccess(directory, window)
             }, error: { _ in
                 LoomAppUI.info(L.unscoped.unknownError, for: window)
             })
