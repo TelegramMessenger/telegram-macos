@@ -1214,22 +1214,42 @@ test "The avatar ring accepts an explicit size" {
     expect(headerRingSize([:]) == 120 && headerRingSize(["ring": 132]) == 132)
 }
 
+test "A field outside a complete group keeps its editor and peer kind" {
+    handle("updatePage", args: [[["id": 7, "height": 40, "edit": ["session": 5, "single": [
+        "id": "lastName", "section": 2, "text": "Bot description", "position": "last", "peer": "bot"
+    ]]]], nil])
+    expect(lastName == "Bot description" && rows[0].edit.cards[0].id == 2 && rows[0].edit.cards[0].fields[0].peerKind == "bot")
+}
+
+test "Page renders measured footers and actions at the original edit indices" {
+    handle("updatePage", args: [[["id": 8, "height": 240, "edit": ["key": "c8/", "session": 4, "width": 300, "coloured": true, "cards": [
+        ["id": 1, "fields": [["id": "about", "text": "Bio"]], "footerIndex": 1], ["id": 42, "from": 2, "to": 4]
+    ], "footerRow": ["id": "a1", "index": 1, "kind": "footer", "plain": "Help", "markdown": "Help", "height": 26, "textX": 14, "textY": 2, "textHeight": 16, "textWidth": 240],
+    "actions": [["id": "a2", "kind": "gap", "height": 16], ["id": "a3", "kind": "action", "index": 3, "name": "Reset", "height": 42]]]]], nil, 320, 2, ["session": 4]])
+    expect(aboutSession == 4 && about == "Bio" && rows[0].edit.footerRow.plain == "Help")
+    expect(rows[0].edit.actions[0].id == "a2" && rows[0].edit.actions[1].index == 3)
+    expect(element("c8/footerText:a1").frame.height > 0 && editGradientRows[1].id == "c8/row:a3")
+    tap("c8/row:a3")
+    expectCall("ui.publish", args: [["editTap", 3, "c8/"]], count: 1)
+}
+
 test "draft fields come from the first editable session and survive updates" {
-    handle("updateEdit", args: [["cards": [
-        ["session": 1, "cards": [["fields": []]]],
-        ["session": 2, "cards": [["fields": [["id": "firstName", "text": "Ada"]]]]],
-        ["session": 2, "cards": [["fields": [["id": "note", "text": "Note", "entities": []]]]]]
-    ]]])
+    handle("updatePage", args: [[
+        ["id": 1, "height": 100, "edit": ["session": 1, "cards": [["fields": []]]]],
+        ["id": 2, "height": 100, "edit": ["session": 2, "cards": [["fields": [["id": "firstName", "text": "Ada"]]]]]],
+        ["id": 3, "height": 100, "edit": ["session": 2, "noteEntities": [["type": "bold", "offset": 0, "length": 3]], "cards": [["fields": [["id": "note", "text": "Note"]]]]]]
+    ], nil])
     expect(namesSession == 2 && noteSession == 2 && firstName == "Ada" && note == "Note")
+    expect(noteEntities == [["type": "bold", "offset": 0, "length": 3]])
     set(firstName: "Grace")
-    handle("updateEdit", args: [["cards": [["session": 2, "cards": [["fields": [["id": "firstName", "text": "Ada"]]]]]]]])
+    handle("updatePage", args: [[["id": 1, "height": 100, "edit": ["session": 2, "cards": [["fields": [["id": "firstName", "text": "Ada"]]]]]]], nil])
     expect(firstName == "Grace")
-    handle("updateEdit", args: [["cards": [["session": 3, "cards": [["fields": [["id": "firstName", "text": "Lin"]]]]]]]])
+    handle("updatePage", args: [[["id": 1, "height": 100, "edit": ["session": 3, "cards": [["fields": [["id": "firstName", "text": "Lin"]]]]]]], nil])
     expect(firstName == "Lin" && note == "")
 }
 
 test "older profile hosts can still seed field groups" {
-    handle("updateEdit", args: [["cards": [["session": 5, "fieldGroups": [[["id": "title", "text": nil, "peerTitle": "Group"]]]]]]])
+    handle("updatePage", args: [[["id": 1, "height": 100, "edit": ["session": 5, "fieldGroups": [[["id": "title", "text": nil, "peerTitle": "Group"]]]]]], nil])
     expect(titleSession == 5 && title == "Group")
 }
 
@@ -1259,10 +1279,10 @@ test "Header geometry takes its dimensions and story inset from the row model" {
 }
 
 test "Contact gradient follows fields and action rows only and switches once per edit session" {
-    handle("updateEdit", args: [["session": 1, "cards": [
-        ["key": "c1/", "coloured": true, "cards": [["fields": [["id": "firstName"]]], ["rows": [["kind": "action", "id": "a2"], ["kind": "footer", "id": "a3"]]]]],
-        ["key": "c2/", "coloured": false, "cards": [["fields": [["id": "title"]]]]]
-    ]]])
+    handle("updatePage", args: [[
+        ["id": 1, "height": 100, "edit": ["key": "c1/", "coloured": true, "cards": [["fields": [["id": "firstName"]]], ["rows": [["kind": "action", "id": "a2"], ["kind": "footer", "id": "a3"]]]]]],
+        ["id": 2, "height": 100, "edit": ["key": "c2/", "coloured": false, "cards": [["fields": [["id": "title"]]]]]]
+    ], nil, nil, nil, ["session": 1]])
     expect(count(editGradientRows) == 2 && editGradientRows[0].id == "c1/row:firstName" && editGradientRows[1].space == "peerEdit:c1/row:a2")
     handle("editViewport", args: [40])
     handle("editViewport", args: [40.25])
@@ -1270,11 +1290,11 @@ test "Contact gradient follows fields and action rows only and switches once per
     handle("editViewport", args: [39.5])
     handle("editViewport", args: [40])
     expect(editGradientFull)
-    handle("updateEdit", args: [["session": 2, "cards": []]])
+    handle("updatePage", args: [[], nil, nil, nil, ["session": 2]])
     expect(!editGradientFull && editGradientOrigin == nil && count(editGradientRows) == 0)
-    handle("updateEdit", args: [["session": 2, "themeChanged": true, "cards": []]])
+    handle("updatePage", args: [[], nil, nil, nil, ["session": 2, "themeChanged": true]])
     expect(editGradientFull)
-    handle("updateEdit", args: [nil])
+    handle("updatePage", args: [[], nil])
     expect(editGradientFull && editGradientSession == nil)
 }
 
@@ -1284,11 +1304,11 @@ test "Saving locks the name and rich note across remounts and a fresh session un
         ["id": 2, "gapHeight": 16, "fields": [["id": "note", "text": "Note"]]]
     ]]]])
     expect(element("a/firstName").exists && !element("a/firstName").disabled)
-    handle("updateEdit", args: [["session": 1, "saving": true, "cards": []]])
+    handle("updatePage", args: [rows, nil, nil, nil, ["session": 1, "saving": true]])
     expect(element("a/firstName").disabled && element("a/note").disabled)
     handle("input", args: ["note", "stale", [["type": "bold"]]])
     expect(count(noteEntities) == 0)
-    handle("updateEdit", args: [["session": 2, "cards": []]])
+    handle("updatePage", args: [rows, nil, nil, nil, ["session": 2]])
     expect(!element("a/firstName").disabled && !element("a/note").disabled)
 }
 
@@ -1315,19 +1335,19 @@ test "editor avatar actions announce trust and preserve custom highlights" {
 }
 
 test "editing uses the draft once per session including cleared names and note formatting" {
-    handle("updateEdit", args: [["cards": [["session": 1, "cards": [["fields": [["id": "firstName", "text": "Saved"], ["id": "note", "text": "Saved note"]]]],
-        "draft": ["firstName": "", "note": "New", "entities": [["type": "italic", "offset": 0, "length": 3]]]]]]])
+    handle("updatePage", args: [[["id": 1, "height": 100, "edit": ["session": 1, "cards": [["fields": [["id": "firstName", "text": "Saved"], ["id": "note", "text": "Saved note"]]]],
+        "draft": ["firstName": "", "note": "New", "entities": [["type": "italic", "offset": 0, "length": 3]]]]]], nil])
     expect(firstName == "" && note == "New" && noteEntities[0].type == "italic")
-    handle("updateEdit", args: [["cards": [["session": 1, "cards": [["fields": [["id": "note", "text": "Repaint"]]]]]]]])
+    handle("updatePage", args: [[["id": 1, "height": 100, "edit": ["session": 1, "cards": [["fields": [["id": "note", "text": "Repaint"]]]]]]], nil])
     expect(note == "New")
-    handle("updateEdit", args: [["cards": [["session": 2, "cards": [["fields": [["id": "note", "text": "Saved note"]]]], "draft": ["note": nil, "entities": []]]]]])
+    handle("updatePage", args: [[["id": 1, "height": 100, "edit": ["session": 2, "cards": [["fields": [["id": "note", "text": "Saved note"]]]], "draft": ["note": nil, "entities": []]]]], nil])
     expect(note == "" && noteEntities == [])
 }
 
 test "only a missing draft title defaults to the peer display name" {
-    expect(editSeedField(["id": "title", "text": "Group"], ["title": nil]).text == "Group")
-    expect(editSeedField(["id": "title", "text": "Group"], ["title": ""]).text == "")
-    expect(editSeedField(["id": "about", "text": "Saved"], ["about": "Draft"]).text == "Draft")
+    expect(editSeedField(["id": "title", "text": "Group"], ["draft": ["title": nil]]).text == "Group")
+    expect(editSeedField(["id": "title", "text": "Group"], ["draft": ["title": ""]]).text == "")
+    expect(editSeedField(["id": "about", "text": "Saved"], ["draft": ["about": "Draft"]]).text == "Draft")
 }
 
 test "Copy protection routes premium prompts, contacts, and the third disclosure independently" {
@@ -1804,6 +1824,7 @@ test "Only single warnings, channel previews and standalone editor footers speak
     expect(infoCardAccessibility(["rows": [["kind": "personalChannel", "name": "Новости", "spoken": "Текст", "timestamp": " 10:42 "]]]) == ["role": "button", "label": "Новости", "value": "Текст, 10:42"])
     expect(infoCardAccessibility(["rows": [["kind": "personalChannel", "spoken": "", "timestamp": " 10:42 "]]]).value == "10:42")
     expect(infoCardAccessibility(["rows": [["kind": "personalChannel", "name": "قناة"]]]).value == nil)
+    expect(editCardAccessibility(["cards": [["from": 0, "to": 1]], "actions": [["kind": "footer", "plain": " Help "]]]) == ["label": "Help", "role": "staticText"])
     expect(editCardAccessibility(["cards": [["rows": [["kind": "footer", "plain": "  BotFather ", "wholeLink": true]]]]]) == ["label": "BotFather", "role": "link"])
     expect(editCardAccessibility(["cards": [["rows": [["kind": "footer", "plain": " Open settings "]]]]]) == ["label": "Open settings", "role": "staticText"])
     expect(editCardAccessibility(["cards": [["rows": [["kind": "footer", "plain": "Open BotFather", "exposesLinks": true]]]]]) == nil)
