@@ -100,8 +100,8 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
     }
 
     private var unfinishedPoll: Data? {
-        guard let view = screen?.loomView else { return nil }
-        let fields = LoomRecord(KeptPoll.fieldNames.reduce(into: [:]) { $0[$1] = view.value(of: $1) })
+        guard let screen else { return nil }
+        let fields = LoomRecord(KeptPoll.fieldNames.reduce(into: [:]) { $0[$1] = screen.slotValue($1) })
         let ready = mediaBySlot.filter { uploadProgress[$0.key] == nil }.mapValues(\.media)
         return KeptPoll(fields: fields, media: ready, files: pickedFiles).encoded
     }
