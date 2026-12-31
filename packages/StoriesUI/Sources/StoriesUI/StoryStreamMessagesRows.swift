@@ -13,7 +13,6 @@ import ChatModeTypes
 import ChatCore
 import InputDataUI
 import LoomCore
-import LoomUI
 
 private let storyStreamCrownSize: CGSize = themeImage(.iconLiveStreamTopCrown).precomposed(PlatformColor.white.withAlphaComponent(0.7)).backingSize
 private let storyStreamLiveBadgeSize: CGSize = generateLiveStreamBadge(fontSize: 7).backingSize
@@ -37,14 +36,10 @@ final class StoryStreamRow {
 }
 
 final class StoryStreamRowFactory {
-    static let bodyWidth: CGFloat = 200
-
     private let context: any AccountContextProtocol
-    private let registry: LoomHostText
 
-    init(context: any AccountContextProtocol, registry: LoomHostText) {
+    init(context: any AccountContextProtocol) {
         self.context = context
-        self.registry = registry
     }
 
     private func avatar(_ message: GroupCallMessagesContext.Message) -> Value {
@@ -71,13 +66,15 @@ final class StoryStreamRowFactory {
         let (text, entities) = fixingUndefinedEmojies(message.text.isEmpty ? " " : message.text.fullTrimmed.replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "\r", with: " "), entities: message.entities)
         let value = ChatMessageEntities.caption(text, entities: entities, context: context, fontSize: 13,
                                                 look: darkAppearance, linkColor: darkAppearance.colors.accent)
-        let content = LoomCaptionContent(value.captionSpans())
-
         let title = peerName(message).prefixWithDots(20, mode: .middle)
-        let lead = LoomCoreTextBackend.Label((position != nil ? "     " : "") + title, font: .medium(.text), color: darkAppearance.colors.text.cgColor)
-        let cutout = CGSize(width: (lead.layout(width: .greatestFiniteMagnitude)?.size.width ?? 0) + 5, height: 20)
-
-        let body = StoryStreamBodyText(content: content, width: Self.bodyWidth, cutout: isAdmin ? nil : cutout, context: context)
+        let shown = resolveFormattedDateEntities(text, entities: entities), still = context.isLite(.emoji) || Platform.current.accessibility.reduceMotion
+        var registrations: [FrameSourceRegistration] = [], emoji: [String: Value] = [:]
+        for case let .CustomEmoji(_, fileId) in shown.entities.map(\.type) where emoji[String(fileId)] == nil {
+            guard let frame = EmojiFrames.register(fileId: fileId, context: context) else { continue }
+            registrations.append(frame.registration)
+            emoji[String(fileId)] = .string(frame.source(.onceEnd, still: still) + ":rate=30:tint")
+        }
+        let colors = darkAppearance.colors
 
         func icon(_ id: String, _ name: String, _ size: CGSize) -> Value {
             .record(["id": .string(id), "n": .string(name), "w": .double(size.width), "h": .double(size.height)])
@@ -86,15 +83,10 @@ final class StoryStreamRowFactory {
             "id": .string(rowId), "kind": "message", "blur": .bool(isAdmin), "spark": .bool(paidStars != nil),
             "bg": .string(paidStars.map { StoryStreamHex.rgba(getStarAmountColorMapping(value: $0), alpha: preview ? 1 : 0.6) } ?? ""),
             "av": avatar(message), "label": .string(peerName(message)), "message": .string(message.text),
-            "title": .string(title), "ink": .string(StoryStreamHex.rgba(darkAppearance.colors.text)), "dim": .string(StoryStreamHex.rgba(darkAppearance.colors.grayText)),
+            "title": .string(title), "text": .string(shown.text), "entities": LoomInputRichText.displayRecords(shown.entities), "emoji": .record(LoomRecord(emoji)),
+            "colors": .record(["link": .string(StoryStreamHex.rgba(colors.accent)), "code": .string(StoryStreamHex.rgba(colors.monospacedCode)), "pre": .string(StoryStreamHex.rgba(colors.monospacedPre))]),
+            "ink": .string(StoryStreamHex.rgba(darkAppearance.colors.text)), "dim": .string(StoryStreamHex.rgba(darkAppearance.colors.grayText)),
         ]
-        if let body {
-            let layout = body.layout
-            let generation = registry.register(rowId, layout.withFixedColors())
-            fields["body"] = .record(["id": "body", "s": LoomHostText.spans(id: rowId, generation: generation, text: layout.string as String),
-                                      "ink": body.ink.map { .string(StoryStreamHex.rgba($0)) } ?? .null,
-                                      "w": .double(layout.size.width), "h": .double(layout.size.height), "lines": .int(layout.lines.count)])
-        }
         if let paidStars {
             fields["stars"] = stars(paidStars)
             let alone = message.text.isEmpty
@@ -108,7 +100,7 @@ final class StoryStreamRowFactory {
             fields["crown"] = icon("crown", StoryStreamImages.crownName, storyStreamCrownSize)
             fields["rank"] = .string(String(position))
         }
-        return StoryStreamRow(id: rowId, message: message, position: position, copyText: value, fields: fields, registrations: body?.registrations ?? [])
+        return StoryStreamRow(id: rowId, message: message, position: position, copyText: value, fields: fields, registrations: registrations)
     }
 
     func pinned(_ message: GroupCallMessagesContext.Message, id: String, now: Int32) -> Value? {
@@ -123,9 +115,5 @@ final class StoryStreamRowFactory {
             "members": .string(StoryStreamHex.rgba(GroupCallTheme.membersColor, alpha: 0.5)),
             "av": avatar(message), "label": .string(title), "value": stars(amount)
         ])
-    }
-
-    func release(_ row: StoryStreamRow) {
-        registry.unregister(row.id)
     }
 }

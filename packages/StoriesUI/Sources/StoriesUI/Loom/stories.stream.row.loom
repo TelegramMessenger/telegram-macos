@@ -1,4 +1,7 @@
+import entities from "telegram:entities"
 import text
+
+let streamBodyWidth = 200
 
 func streamLabel(id, value, size, weight, ink) {
     let spans = [["text": value, "size": size, "weight": weight, "color": ink]]
@@ -20,9 +23,30 @@ func streamPrice(price) {
         "icon": ["id": key + "Star", "n": price.star, "x": price.alone ? lead - 1 : 0, "y": price.alone ? 0 : 1, "w": star[0], "h": star[1]]]
 }
 
+func streamStyle(c) = ["inert": true, "bold": ["weight": "bold"], "link": ["color": c.link], "date": ["color": c.link], "quoteColor": c.link,
+    "code": ["mono": true, "color": c.code], "pre": ["mono": true, "color": c.pre]]
+
+func streamSpans(r) = map(entities.spans(r.text, r.entities, streamStyle(r.colors)), s => s.emoji == nil ? s : [...s, "emoji": r.emoji[s.emoji]])
+
+func streamAfterName(spans, words, lead) {
+    let opening = first(text.lines(spans, 13, streamBodyWidth - lead)) ?? ["length": 0, "width": 0]
+    let rest = text.measure(textRuns(words, [["offset": 0, "length": opening.length, "replacement": ""]]) ?? [], ["size": 13, "rendered": true], streamBodyWidth)
+    let line = text.measure("X", ["size": 13, "rendered": true])[1]
+    return ["w": max(lead + ceil(opening.width), rest[0]), "h": line + rest[1], "lines": 1 + rest[2]]
+}
+
+func streamBody(r, name) {
+    let spans = streamSpans(r)
+    let lead = r.blur ? 0 : name.w + 5
+    let whole = text.measure(spans, ["size": 13, "rendered": true], streamBodyWidth)
+    let box = lead == 0 ? ["w": whole[0], "h": whole[1], "lines": whole[2]] : streamAfterName(spans, r.text, lead)
+    return [...box, "id": "body", "s": spans, "ink": r.ink, "indent": lead, "limit": streamBodyWidth]
+}
+
 func streamParts(r) {
+    let name = streamLabel("name", (r.rank == nil ? "" : "     ") + r.title, 13, "medium", r.ink)
     let price = r.price == nil ? nil : streamPrice(r.price)
-    return [...r, "name": streamLabel("name", (r.rank == nil ? "" : "     ") + r.title, 13, "medium", r.ink),
+    return [...r, "name": name, "body": r.text == nil ? nil : streamBody(r, name),
         "amount": r.price.alone ? price : nil, "badge": r.price.alone ? nil : price,
         "admin": r.blur ? streamLabel("admin", l10n("Story.LiveStream.Message.Admin"), 11, "regular", r.dim) : nil,
         "rank": r.rank == nil ? nil : streamLabel("position", r.rank, 10, "regular", "#000000")]

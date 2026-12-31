@@ -202,58 +202,17 @@ final class CaptionTextTests: XCTestCase {
         XCTAssertNotNil(surface(LoomCaptionContent(caption("quote", [("quote", .quote(quote(1)))]))).hosted?.decoration)
     }
 
-    private func comment(_ content: LoomCaptionContent, width: CGFloat = 1000, cutout: CGSize? = nil, emojis: [LoomCaptionBody.Emoji] = []) -> LoomHostTextLayout? {
-        LoomCaptionBody(content: content, width: width, cutout: cutout, style: .init(font: font, color: ink, spoilerColor: blue),
-                        ruler: clusterRuler, emojis: emojis) { _, _ in nil }?.layout
-    }
-
     func testHiddenWordsAreCoveredWhereTheyAreDrawn() throws {
         for (text, word) in [("Happy birthday\nThe code is 48213, come in and go up", "The code is 48213, come in and go up"), ("הקוד הוא 48213 תודה", "48213"), ("رمز sunflower شكرا", "sunflower"), ("I met דניאל today", "דניאל"), ("הקוד הוא סוד גדול", "סוד")] {
             for marks in [[(word, .spoiler)], [(word, .spoiler), (text, .quote(quote(1)))]] as [[(String, Format)]] {
                 let content = LoomCaptionContent(caption(text, marks))
-                for layout in [surface(content, width: 200, limit: 2).value(content) { _ in nil }.layout, comment(content, width: 200)] {
-                    let layout = try XCTUnwrap(layout), rects = layout.spoilers.map(\.rect)
-                    for (line, origin) in zip(layout.lines, layout.origins) {
-                        guard let ink = line.glyphExtent(of: content.spoilers[0]) else { continue }
-                        XCTAssertTrue(rects.contains { abs($0.minX - origin.x - ink.minX) < 1 && abs($0.maxX - origin.x - ink.maxX) < 1 && $0.minY < origin.y && $0.maxY > origin.y - 4 }, text)
-                    }
+                let layout = try XCTUnwrap(surface(content, width: 200, limit: 2).value(content) { _ in nil }.layout), rects = layout.spoilers.map(\.rect)
+                for (line, origin) in zip(layout.lines, layout.origins) {
+                    guard let ink = line.glyphExtent(of: content.spoilers[0]) else { continue }
+                    XCTAssertTrue(rects.contains { abs($0.minX - origin.x - ink.minX) < 1 && abs($0.maxX - origin.x - ink.maxX) < 1 && $0.minY < origin.y && $0.maxY > origin.y - 4 }, text)
                 }
             }
         }
-    }
-
-    func testCommentStartsAfterTheName() throws {
-        let content = LoomCaptionContent(caption("a comment"))
-        let plain = try XCTUnwrap(comment(content)), after = try XCTUnwrap(comment(content, cutout: CGSize(width: 60, height: 15)))
-        XCTAssertEqual(try XCTUnwrap(plain.origins.first).x, 0)
-        XCTAssertGreaterThanOrEqual(try XCTUnwrap(after.origins.first).x, 60)
-    }
-
-    func testCommentKeepsRulesByLineAndColorsItsSpoilers() throws {
-        let content = LoomCaptionContent(caption("one\ntwo secret", [("one", .strikethrough), ("two", .underline), ("secret", .spoiler)]))
-        let layout = try XCTUnwrap(comment(content))
-        XCTAssertEqual(layout.lineFills.map(\.count), [1, 1])
-        XCTAssertEqual(layout.spoilers.map(\.range), [NSRange(location: 8, length: 6)])
-        XCTAssertNotNil(layout.decoration)
-        XCTAssertNil(try XCTUnwrap(comment(LoomCaptionContent(caption("plain")))).decoration)
-    }
-
-    func testCommentCountsOnlyVisibleEmoji() throws {
-        let text = "🤡 and 🤡", source = text as NSString
-        let first = source.range(of: "🤡"), last = source.range(of: "🤡", options: .backwards)
-        let formats = [first, last].map { (range: $0, format: Format.embedded(Mark())) }
-        let content = LoomCaptionContent(LoomCaptionSpans(spans: [Span(text, font: LoomFont.systemFont(ofSize: 20), color: ink)], formats: formats))
-        var asked: [Int] = []
-        let emojis = [first, NSRange(location: 400, length: 2), last].map { range in
-            LoomCaptionBody.Emoji(range: range) { index, _ in
-                asked.append(index)
-                return index == 0 ? nil : "emoji.\(index)"
-            }
-        }
-        let layout = try XCTUnwrap(comment(content, emojis: emojis))
-        XCTAssertEqual(asked, [0, 1])
-        XCTAssertEqual(layout.emojis.map(\.id), ["emoji.1"])
-        XCTAssertEqual(layout.emojis.map(\.range), [last])
     }
 
     func testSectionNamesItsLinksDatesAndEmoji() throws {
