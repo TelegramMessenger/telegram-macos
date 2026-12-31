@@ -160,6 +160,6 @@ if __name__ == "__main__":
             sp.run(["cargo", "run", "--release", "--example", "compare", "--", "bench"], check=True)
         else:
             answers = sp.check_output([binary])
+            sp.run(["cargo", "run", "--release", "--example", "compare"], input=answers, check=True)
             if "--record" in sys.argv:
                 Path("tests/swift.txt").write_bytes(b"".join(answers.splitlines(True)[:400]))
-            sp.run(["cargo", "run", "--release", "--example", "compare"], input=answers, check=True)
