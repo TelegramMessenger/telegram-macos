@@ -146,6 +146,33 @@ fn a_link_with_a_tooltip_or_target_before_its_address_is_imported() {
 }
 
 #[test]
+fn text_box_labels_stay_between_the_surrounding_paragraphs() {
+    let data = document(concat!(
+        r"\pard before\par ",
+        r"{\shp{\*\shpinst\shpleft0\shpright4000\shptop0\shpbottom2000{\sp{\sn shapeType}{\sv 202}}",
+        r"{\shptxt \pard\plain frame text{\super\chftn}{\footnote \pard\plain {\super\chftn} note text}\par}}}",
+        r"\pard after {\field{\*\fldinst { FORMCHECKBOX }}{\fldrslt {}}}\par",
+    ));
+    for sanitized in [false, true] {
+        let value = rtf::read(&data, sanitized, |_| false).unwrap();
+        assert_eq!(value.text, "before\nframe text\nafter \n");
+    }
+}
+
+#[test]
+fn text_box_labels_in_a_group_stay_on_separate_lines() {
+    let data = document(concat!(
+        r"{\shpgrp{\*\shpinst{\sp{\sn groupLeft}{\sv 288}}",
+        r"{\shp{\*\shpinst{\sp{\sn shapeType}{\sv 202}}{\shptxt foo}}}",
+        r"{\shp{\*\shpinst{\sp{\sn shapeType}{\sv 202}}{\shptxt baz}}}}}\par",
+    ));
+    for sanitized in [false, true] {
+        let value = rtf::read(&data, sanitized, |_| false).unwrap();
+        assert_eq!(value.text.lines().collect::<Vec<_>>(), ["foo", "baz", ""]);
+    }
+}
+
+#[test]
 fn hidden_and_tracked_deleted_text_is_not_imported() {
     let data = document(concat!(
         r"Price {\deleted\revauthdel1 100}{\revised\revauth1 120} EUR{\v  cost 60}\par ",

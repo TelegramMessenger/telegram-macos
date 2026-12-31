@@ -37,6 +37,7 @@ enum Destination {
     Exact,
     Instruction,
     ListMarker,
+    Shape,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -211,6 +212,12 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
                         self.state.owns = false;
                     } else {
                         let inner = self.state;
+                        if inner.owns
+                            && inner.dest == Destination::Text
+                            && self.stack.last().is_some_and(|parent| parent.dest == Destination::Shape)
+                        {
+                            self.separate_text_box()?;
+                        }
                         self.state = self.stack.pop().ok_or(Refused)?;
                         self.starts_run = true;
                         if inner.dest == Destination::Fonts {
@@ -226,7 +233,7 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
                     }
                 }
                 b'\\' => self.control()?,
-                _ if self.state.dest == Destination::Skip => {
+                _ if matches!(self.state.dest, Destination::Skip | Destination::Shape) => {
                     let control = |b| matches!(b, b'{' | b'}' | b'\\');
                     let head = rest.len().min(16);
                     let n = scan::find(&rest[..head], 0, control)
@@ -294,7 +301,7 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
     }
 
     fn character(&mut self, b: u8) -> Result<(), Refused> {
-        if self.state.dest == Destination::Skip {
+        if matches!(self.state.dest, Destination::Skip | Destination::Shape) {
             return Ok(());
         }
         if self.skip > 0 {
@@ -367,7 +374,7 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
 
     fn unit(&mut self, u: u16) -> Result<(), Refused> {
         match self.state.dest {
-            Destination::Skip => {}
+            Destination::Skip | Destination::Shape => {}
             Destination::Instruction => {
                 if self.instruction.len() < 16384 {
                     self.instruction.push(u)
@@ -489,6 +496,13 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
         Ok(())
     }
 
+    fn separate_text_box(&mut self) -> Result<(), Refused> {
+        if !self.text.is_empty() && !self.text.ends_with(['\n', '\u{2028}', '\u{000c}']) {
+            self.newline()?;
+        }
+        Ok(())
+    }
+
     fn control(&mut self) -> Result<(), Refused> {
         let Some((&b, rest)) = self.rest.split_first() else { return Ok(()) };
         if !b.is_ascii_alphabetic() {
@@ -548,6 +562,18 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
         self.state.owns = true
     }
     fn perform(&mut self, word: &[u8], value: Option<i32>, marked: bool) -> Result<(), Refused> {
+        if self.state.dest == Destination::Shape {
+            match word {
+                b"shptxt" => {
+                    self.enter(Destination::Text);
+                    self.separate_text_box()?;
+                }
+                b"shpinst" => {}
+                _ if marked || word == b"sp" => self.enter(Destination::Skip),
+                _ => {}
+            }
+            return Ok(());
+        }
         let v = value.unwrap_or(0);
         let on = value != Some(0);
         match word {
@@ -579,6 +605,9 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
                 self.end_paragraph()?;
             }
             b"listtext" | b"pntext" if self.state.dest == Destination::Text => self.enter(Destination::ListMarker),
+            b"shpinst" if self.state.dest == Destination::Text && !self.state.unseen() => {
+                self.enter(Destination::Shape)
+            }
             b"stylesheet" | b"info" | b"pict" | b"header" | b"headerl" | b"headerr" | b"headerf" | b"footer"
             | b"footerl" | b"footerr" | b"footerf" | b"footnote" | b"listtext" | b"pntext" | b"object" | b"comment"
             | b"nonshppict" | b"sp" | b"falt" | b"panose" | b"xe" | b"tc" | b"ftnsep" | b"ftnsepc" | b"aftnsep"
