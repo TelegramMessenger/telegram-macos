@@ -29,13 +29,13 @@ final class LinuxSoundServerTests: XCTestCase {
                     return self.isUp ? LinuxNativeSound.live : 2
                 }
             }, need: { _ in 0 }, put: { _, _, count in count }, run: { _, _ in }, flush: { _ in }, gain: { _, _ in }, speed: { _, _ in },
-            state: { id in self.lock.withLock { self.outputs[id] == nil ? 1 : LinuxNativeSound.live } }, played: { _ in 0 },
+            state: { id in self.lock.withLock { self.outputs[id] == nil ? 1 : LinuxNativeSound.live } }, 
             close: { id in self.lock.withLock { self.outputs[id] = nil } }, watch: { id, changed in
                 self.lock.withLock {
                     if self.isUp { self.watches[id] = changed }
                     return self.isUp ? LinuxNativeSound.live : 2
                 }
-            }, unwatch: { id in self.lock.withLock { self.watches[id] = nil } }, devices: { _ in 0 })
+            }, unwatch: { id in self.lock.withLock { self.watches[id] = nil } })
         }
     }
 
