@@ -1,6 +1,10 @@
 import Foundation
 import PlatformServices
 
+public enum WindowsCapabilityAccess: Int32, Sendable {
+    case deniedBySystem = 0, notDeclaredByApp = 1, deniedByUser = 2, userPromptRequired = 3, allowed = 4
+}
+
 public protocol WindowsCaptureHost: AnyObject {
     func access(to device: PlatformCaptureDevice) -> Int32?
     func requestAccess(to device: PlatformCaptureDevice, reply: @escaping (_ status: Int32?) -> Void)
