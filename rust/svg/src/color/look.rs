@@ -105,18 +105,23 @@ impl Look {
     pub fn read(&mut self, tree: &Tree, declarations: &[Declaration], view: [f32; 2]) {
         self.own = Own::PLAIN;
         (self.letters.alignment, self.letters.shift) = (None, None);
+        let mut starts = [0; Name::MarkerEnd as usize + 1];
+        let looks = declarations.iter().enumerate().filter(|(_, it)| it.name.is_of_a_look());
+        for (index, it) in looks.clone() {
+            if tree.text(it.value()).eq_ignore_ascii_case(b"inherit") {
+                starts[it.name as usize] = index + 1;
+            }
+        }
+        let looks = looks.filter(|&(index, it)| index >= starts[it.name as usize]).map(|(_, it)| it);
         let outer = self.font_size;
-        for declaration in declarations.iter().filter(|it| matches!(it.name, Name::Font | Name::FontSize)) {
+        for declaration in looks.clone().filter(|it| matches!(it.name, Name::Font | Name::FontSize)) {
             let size = font_size(declaration.name, tree.text(declaration.value()), outer);
             self.font_size = size.unwrap_or(self.font_size);
         }
         let diagonal = ((view[0] * view[0] + view[1] * view[1]) / 2.0).sqrt();
-        for declaration in declarations.iter().filter(|declaration| declaration.name.is_of_a_look()) {
+        for declaration in looks {
             let place = declaration.value();
-            let value = tree.text(place);
-            if !value.eq_ignore_ascii_case(b"inherit") {
-                self.take(tree, declaration.name, value, place, diagonal);
-            }
+            self.take(tree, declaration.name, tree.text(place), place, diagonal);
         }
     }
 
