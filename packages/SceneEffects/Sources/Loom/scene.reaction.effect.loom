@@ -20,13 +20,15 @@ state height = 0
 state reaction = ["kind": "particles", "mirrored": false, "duration": 0, "copies": []]
 state lottie = false
 state since = 0
+state stickerKey = ""
 state box = ["x": 0, "y": 0, "width": 0, "height": 0]
 state leaving = false
 state zoom = ["scale": 1, "values": [], "duration": 0, "curve": "linear", "since": 0]
 
-on start(showsLottie, at) {
+on start(showsLottie, at, key) {
     lottie = showsLottie
     since = at
+    stickerKey = key ?? ""
     if reaction.kind == "pattern" {
         after(reaction.duration) { emit("finished") }
     }
@@ -60,9 +62,10 @@ func springProgress(t) = 1 - (springFast() * pow(euler, -springSlow() * t) - spr
 func burstUnit(w, h) = min(w, h) * 0.72 / burstCanvas
 func burstSide(w, h) = floor(burstEmoji * burstUnit(w, h) * burstBase)
 func boxSide(side, full) = side > 0 ? side : full
+func burstStickerSource(key) = key == "" ? "" : "frames:" + key + ":loop:tint"
 
 component BurstCopy(copy, unit, side, direction, duration, since) {
-    Media("reaction.emoji")
+    Media(burstStickerSource(stickerKey)).color(.accent)
         .frame(width: side, height: side)
         .opacity(0)
         .keyframes(
