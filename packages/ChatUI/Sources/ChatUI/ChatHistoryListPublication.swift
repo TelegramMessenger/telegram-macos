@@ -320,7 +320,7 @@ extension ChatLoomHistoryList {
     }
 
     static func publishRows(_ rows: [Value], to page: any LoomStateSession, updates: [LoomListOp]?) {
-        if let updates, page.applyListOps("rows", updates), page.listCount(of: "rows") == rows.count { return }
+        if rows.count <= VM.collectionLimit, let updates, page.applyListOps("rows", updates), page.listCount(of: "rows") == rows.count { return }
         page.set("rows", .list(rows))
     }
 
