@@ -74,3 +74,18 @@ fn a_space_in_the_label_keeps_the_encoded_link() {
     assert_eq!(pasted.styles, [(3..40, Style::Url(url))]);
     assert!(paste(&[Run { text: url, link: Some(url), ..Run::default() }]).styles.is_empty());
 }
+
+#[test]
+fn a_hash_in_a_file_name_keeps_the_encoded_link() {
+    let url = "https://example.org/Plan%231.pdf";
+    let pasted = paste(&[
+        Run { text: "📎 ", ..Run::default() },
+        Run { text: "https://example.org/Plan", link: Some(url), ..Run::default() },
+        Run { text: "#1.pdf", link: Some(url), bold: true, ..Run::default() },
+    ]);
+    assert_eq!(pasted.text, "📎 https://example.org/Plan#1.pdf");
+    assert_eq!(pasted.styles, [(3..33, Style::Url(url))]);
+    assert!(paste(&[Run { text: url, link: Some(url), ..Run::default() }]).styles.is_empty());
+    let fragment = Run { text: "example.org/Plan#1", link: Some("https://example.org/Pl%61n#1"), ..Run::default() };
+    assert!(paste(&[fragment]).styles.is_empty());
+}

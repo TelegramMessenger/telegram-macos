@@ -141,7 +141,11 @@ fn repeats_label(label: &str, url: &str, decoded: &mut Vec<u8>) -> bool {
         if byte == b'%' {
             let mut digit = || (bytes.next()? as char).to_digit(16);
             let (Some(high), Some(low)) = (digit(), digit()) else { return false };
-            decoded.push((high * 16 + low) as u8);
+            let value = (high * 16 + low) as u8;
+            if value == b'#' {
+                return false;
+            }
+            decoded.push(value);
         } else {
             decoded.push(byte);
         }
