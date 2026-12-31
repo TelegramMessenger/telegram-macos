@@ -1,4 +1,4 @@
-import LoomUI
+import LoomGeometry
 import PlatformServices
 import Colors; import ImageDecodeXPC
 import Foundation

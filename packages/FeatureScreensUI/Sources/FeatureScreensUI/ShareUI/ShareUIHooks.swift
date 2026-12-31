@@ -8,9 +8,9 @@ import TelegramCore
 import TelegramTheme
 
 public protocol ShareCommentAssistant: AnyObject {
-    func showEmoji(in view: LoomView, field: String, anchor: String)
-    func updateMentions(state: ChatTextInputState, groupPeerIds: [EnginePeer.Id], in view: LoomView, anchor: LoomPresentationHost)
-    func clearMentions(in view: LoomView, anchor: LoomPresentationHost, animated: Bool)
+    func showEmoji(in view: any LoomPageView, field: String, anchor: String)
+    func updateMentions(state: ChatTextInputState, groupPeerIds: [EnginePeer.Id], in view: any LoomPageView, anchor: LoomPresentationHost)
+    func clearMentions(in view: any LoomPageView, anchor: LoomPresentationHost, animated: Bool)
     func close()
 }
 

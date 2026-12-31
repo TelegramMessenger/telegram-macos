@@ -206,7 +206,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
     private var wallpaperModeCache: (theme: TelegramPresentationTheme, mode: LoomWallpaperMode?)?
     private var loomEnvironment: LoomUIEnvironment?
     private var updateStateCallback: ((Value) -> Void)?
-    private weak var hostView: LoomView?
+    private weak var hostView: (any LoomPageView)?
     private var liveStarted = false
     private var pendingPurchase: SelectColorPendingPurchase?
     private var purchaseOffer: SelectColorPurchaseOffer?
@@ -261,7 +261,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
 
     func observe(_ request: LoomReadRequest, call: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
         guard request.operation == .profileColors else { return {} }
-        hostView = call.origin as? LoomView
+        hostView = call.origin as? any LoomPageView
         updateStateCallback = update
         update(record())
         startSignals()
@@ -421,9 +421,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
         revision += 1
         updateStateCallback?(record())
         if old.wallpaper != state.wallpaper || (state.wallpaper != nil && old.theme !== state.theme) {
-            if let loomEnvironment, let view = hostView {
-                view.update(theme: loomEnvironment.refreshTheme())
-            }
+            if let loomEnvironment, let view = hostView { LoomScreenController.owner(of: view)?.application?.update(context: loomEnvironment.refreshTheme(), themeOnly: true) }
         }
     }
 
@@ -603,7 +601,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
 
     func showEmojiPanel(scope: String, anchorId: String, call: LoomCall) {
         let type: SelectColorType = scope == "name" ? .name : .profile
-        guard let context, let view = call.origin as? LoomView, view.element(id: anchorId) != nil else { return }
+        guard let context, let view = call.origin as? any LoomPageView, view.pageRect(id: anchorId) != nil else { return }
         let colors = (type == .name ? state.selected : state.selected_profile).map { getColor($0, type) }
         let icon = scope == "status" ? state.emojiStatus?.fileId : (type == .name ? state.backgroundEmojiId : state.backgroundEmojiId_profile)
         guard let emojis = LoomScreens.controller("entertainment.emojies", context: context,

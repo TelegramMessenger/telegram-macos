@@ -4,7 +4,7 @@ import AppAnalytics
 import Dispatch
 import InAppSettings
 import InputDataUI
-import LoomCore
+import LoomApp
 import Foundation; import PlatformServices
 import TelegramUtils
 

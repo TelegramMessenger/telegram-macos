@@ -1,6 +1,5 @@
 import ChatModeTypes
 import Foundation
-import InlineStickerLayer
 import InputDataUI
 import LoomApp; import LoomCore; import LoomUI
 import SwiftSignalKit
@@ -37,16 +36,11 @@ extension ChatListLoomRows {
         let source = RowImages(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
         let images = LoomPeerAvatars.make(account: context.account, fallback: source)
         source.avatars = images
-        images.inlineEmoji = { [weak context] fileId, size, tint in
-            guard let context else { return nil }
-            return LoomAnimatedEmoji.make(fileId, size: size, tint: tint, context: context, animated: !context.isLite(.emoji))
-        }
         return images
     }
 
     final class RowImages: LoomLayeredImageSource {
         weak var avatars: (any LoomPeerAvatarSource)?
-        weak var stickers: LoomStickerFiles?
         var previewItem: ((String) -> PreviewItem?)?
         private let account: Account
         let fallback: LoomImageSource?
@@ -82,29 +76,10 @@ extension ChatListLoomRows {
         }
 
         func owns(_ name: String) -> Bool {
-            name.hasPrefix(Self.topicPrefix) || name.hasPrefix(ShiftedTopicInlineMedia.imagePrefix) || name.hasPrefix(Self.avatarName) || name.hasPrefix(mediaPreviewPrefix) || name.hasPrefix(bannerIconPrefix) || Self.listIcons[name] != nil
-        }
-
-        static func inlineSticker(for id: String, stickers: LoomStickerFiles? = nil) -> (file: TelegramMediaFile, playPolicy: LottiePlayPolicy)? {
-            if let file = stickers?.file(id) {
-                return (file, .loop)
-            }
-            if id.hasPrefix("topic."), let file = topicFile(for: id) {
-                return (file, .framesCount(1))
-            }
-            return nil
+            name.hasPrefix(Self.topicPrefix) || name.hasPrefix("emoji:" + Self.topicPrefix) || name.hasPrefix(Self.avatarName) || name.hasPrefix(mediaPreviewPrefix) || name.hasPrefix(bannerIconPrefix) || Self.listIcons[name] != nil
         }
 
         func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
-            if id.hasPrefix(ShiftedTopicInlineMedia.prefix) {
-                let original = String(id.dropFirst(ShiftedTopicInlineMedia.prefix.count))
-                guard let media = avatars?.inlineMedia(original, size: size, tint: tint) else { return nil }
-                return (media as? LoomHostedArtwork).map { ShiftedTopicInlineMedia($0, size: size) } ?? media
-            }
-            if let sticker = Self.inlineSticker(for: id, stickers: stickers) {
-                let textColor = id.hasPrefix(LoomStickerFiles.prefix) ? theme.colors.text : theme.colors.accent
-                return StickerInlineMedia(account: account, file: sticker.file, size: size, playPolicy: sticker.playPolicy, textColor: textColor)
-            }
             if id.hasPrefix(ChatListLoomRows.avatarEmojiPrefix) {
                 let rest = id.dropFirst(ChatListLoomRows.avatarEmojiPrefix.count).split(separator: ".")
                 guard rest.count == 2, let decrease = Int(rest[0]), let raw = Int64(rest[1]), let peer = avatars?.peer(EnginePeer.Id(raw)) else { return nil }
@@ -118,12 +93,12 @@ extension ChatListLoomRows {
         }
 
         func loadOwn(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-            if name.hasPrefix(Self.topicPrefix) {
-                let parts = name.split(separator: ":", maxSplits: 5, omittingEmptySubsequences: false)
+            if let topic = name.range(of: Self.topicPrefix), name[..<topic.lowerBound].isEmpty || name.hasPrefix("emoji:") {
+                let parts = name[topic.lowerBound...].split(separator: ":", maxSplits: 5, omittingEmptySubsequences: false)
                 guard parts.count == 6, let color = Int32(parts[3]) else { return nil }
                 let file = TopicIcon.file(title: String(parts[5]), iconColor: color, isGeneral: parts[4] == "1")
                 let signal = (file.resource as? LocalBundleResource).map { makeGeneralTopicIcon($0, scale: scale) } ?? makeTopicIcon(String(parts[5].prefix(1)), color)
-                let args = TransformImageArguments(corners: options, imageSize: size, boundingSize: size, scale: scale)
+                let args = TransformImageArguments(corners: options, imageSize: CGSize(width: min(size.width, size.height), height: min(size.width, size.height)), boundingSize: size, scale: scale)
                 let load = (signal |> map { $0.execute(args, $0.data)?.makeImage() } |> deliverOnMainQueue).start(next: { update($0, false) })
                 return LoomImageRequest { load.dispose() }
             }
@@ -146,10 +121,6 @@ extension ChatListLoomRows {
                         if let preview, preview.updates.isEmpty, self?.previews[id] === preview { self?.previews[id] = nil }
                     }
                 }
-            }
-            if name.hasPrefix(ShiftedTopicInlineMedia.imagePrefix) {
-                let original = "emoji:" + name.dropFirst(ShiftedTopicInlineMedia.imagePrefix.count)
-                return fallback?.loadImage(original, size: size, scale: scale, update: update)
             }
             if name.hasPrefix(bannerIconPrefix) {
                 update(bannerIcons.with { $0[name] }, false)
@@ -200,43 +171,6 @@ extension ChatListLoomRows {
             var drawing = LoomPictureDrawing(size: CGSize(width: ceil(canvas.width * scale) / scale, height: ceil(canvas.height * scale) / scale), scale: scale, space: deviceColorSpace)
             drawing.draw(image, in: CGRect(x: 0, y: canvas.height - 3 - side, width: side, height: side))
             return drawing.image()
-        }
-    }
-
-    final class ShiftedTopicInlineMedia: LoomHostedArtwork {
-        static let prefix = "leading-topic:"
-        static let imagePrefix = "emoji:" + prefix
-
-        private let media: LoomHostedArtwork
-
-        init(_ media: LoomHostedArtwork, size: CGSize) {
-            self.media = media
-            super.init()
-            media.layer.frame = CGRect(origin: CGPoint(x: -CGFloat(LoomSkinHost.tokens["chatRowTopicIconShift"] ?? 5), y: 0), size: size)
-            layer.addSublayer(media.layer)
-        }
-
-        override func playbackChanged() { media.setPlayable(isPlayable) }
-        override func hostChanged() { media.attached(to: attachedHost) }
-    }
-
-    final class StickerInlineMedia: LoomHostedArtwork {
-        private let sticker: InlineStickerItemLayer
-        private let loops: Bool
-
-        init(account: Account, file: TelegramMediaFile, size: CGSize, playPolicy: LottiePlayPolicy, textColor: PlatformColor) {
-            loops = playPolicy == .loop
-            sticker = InlineStickerItemLayer(account: account, file: file, size: size, playPolicy: playPolicy, textColor: textColor)
-            super.init(sticker)
-        }
-
-        override func playbackChanged() {
-            sticker.isPlayable = isPlayable && sticker.superview != nil && (!loops || !isLite(.emoji))
-        }
-
-        override func hostChanged() {
-            sticker.superview = host
-            if host == nil { sticker.isPlayable = false }
         }
     }
 

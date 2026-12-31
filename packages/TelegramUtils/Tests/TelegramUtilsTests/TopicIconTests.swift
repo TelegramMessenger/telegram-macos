@@ -18,8 +18,8 @@ final class TopicIconTests: XCTestCase {
     }
 
     func testAnUnknownColorHasTheColorsOfTheFirstTopic() throws {
-        let unknown = try XCTUnwrap(TopicIcon.letterFile(title: "A", iconColor: 0x123456).file.resource as? ForumTopicIconResource)
-        let first = try XCTUnwrap(TopicIcon.letterFile(title: "A", iconColor: 0x6FB9F0).file.resource as? ForumTopicIconResource)
+        let unknown = try XCTUnwrap(TopicIcon.letterFile(title: "A", iconColor: 0x123456).resource as? ForumTopicIconResource)
+        let first = try XCTUnwrap(TopicIcon.letterFile(title: "A", iconColor: 0x6FB9F0).resource as? ForumTopicIconResource)
         XCTAssertEqual(unknown.bgColors, first.bgColors)
         XCTAssertEqual(unknown.strokeColors, first.strokeColors)
     }

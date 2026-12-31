@@ -2,7 +2,7 @@ import Foundation
 import PlatformServices
 import LoomCompiler
 import LoomCompilerXPC
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import LoomUI
 

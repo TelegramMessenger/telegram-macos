@@ -18,7 +18,7 @@ func makePeerSearchTabs(context: any AccountContextProtocol, section: LoomSectio
                               frame: frame, state: ["hostsResults": .bool(true)], media: { [results = section.view] element, _ in
         guard element.style.image == "chatlist.search.results" else { return nil }
         return LoomHostedControl(results, opacity: true, motion: true)
-    })
+    }, mountsPlatformView: true)
 }
 
 func configurePeerSearchTabs(_ tabs: LoomEmbeddedScreen?, state: PeerListState, pages: [PeerListState.SelectedSearchTag]?) {

@@ -329,6 +329,15 @@ component ChatPreviewMessage(chat, active, lines) {
 func topicRole(chat, active) =
     active && chat.chipsSelectedTruncation ? "topicsCompact" : "topics"
 
+func topicLead(chat) = (chat.chipsBlock ?? false) && count(chat.chips) > 0 && chat.chips[0].emoji != nil ? tokens.chatRowTopicIconShift ?? 5 : 0
+
+func topicSpans(chat, active) {
+    let spans = active ? chat.chipsActive ?? chat.chips : chat.chips
+    let lead = topicLead(chat)
+    return lead == 0 ? spans : reduce(spans, [], (line, span) =>
+        line + (count(line) == 0 || span.text == "\n" ? [span, ["text": " ", "size": 1, "kern": lead - 0.28]] : [span]))
+}
+
 component MeasuredTopicPreview(chat, active, fade, animated, reveal) {
     let block = chat.chipsBlockPlate
     let top = 27 + chat.chipsTop
@@ -337,8 +346,8 @@ component MeasuredTopicPreview(chat, active, fade, animated, reveal) {
             if !active {
                 ChatListTopicChip(lines: block.lines, width: block.width, height: block.height).flipsForRightToLeft().id("topic-plate-" + chat.id)
             }
-            ChatListRichText(spans: active ? chat.chipsActive : chat.chips, role: topicRole(chat, active), active: active, smooth: smoothText).lineLimit(2)
-                .frame(maxWidth: chat.chipsWidth).margin(leading: 5).accessibility(role: "none")
+            ChatListRichText(spans: topicSpans(chat, active), role: topicRole(chat, active), active: active, smooth: smoothText).lineLimit(2)
+                .frame(maxWidth: chat.chipsWidth + topicLead(chat)).margin(leading: 5 - topicLead(chat)).accessibility(role: "none")
         }.frame(width: block.width, height: block.hitHeight).margin(leading: chat.inset - 5, top: top)
             .id("topic-preview-" + chat.id).pressScale(1.03).pressOpacity(1)
             .onTap { emit("topic", chat.id) }.onLongPress {}.accessibility(role: "none")
@@ -355,7 +364,7 @@ component DenseTopicLine(chat, active, spans, index) {
     let above = index == 0 ? 3 : 0
     ZStack(alignment: .topLeading) {
         ChatListRichText(spans: spans, role: topicRole(chat, active), active: active, smooth: smoothText).lineLimit(2)
-            .frame(maxWidth: chat.chipsWidth).offset(y: above - index * height).accessibility(role: "none")
+            .frame(maxWidth: chat.chipsWidth + topicLead(chat)).margin(leading: -topicLead(chat)).offset(y: above - index * height).accessibility(role: "none")
     }.frame(height: height + above, alignment: .topLeading).clip().margin(top: index * tokens.chatRowTopicPitch - above)
 }
 
@@ -368,8 +377,8 @@ component DenseTopics(chat, active) {
             ChatListTopicChip(lines: lines, width: block.width, height: last[0] + last[2]).flipsForRightToLeft()
                 .margin(leading: -5, top: -3).id("topic-plate-" + chat.id)
         }
-        DenseTopicLine(chat: chat, active: active, spans: active || !(chat.chipsBlock ?? false) ? chat.chipsActive ?? chat.chips : chat.chips, index: 0)
-        DenseTopicLine(chat: chat, active: active, spans: active ? chat.chipsActive ?? chat.chips : chat.chips, index: 1)
+        DenseTopicLine(chat: chat, active: active, spans: topicSpans(chat, active || !(chat.chipsBlock ?? false)), index: 0)
+        DenseTopicLine(chat: chat, active: active, spans: topicSpans(chat, active), index: 1)
         if count(chat.chipsMore) > 0 {
             ChatListRichText(spans: active ? chat.chipsMoreActive : chat.chipsMore, role: .topicsCompact, active: active, smooth: smoothText)
                 .lineLimit(1).textAlign(.natural).frame(maxWidth: chat.chipsMoreWidth).margin(leading: chat.chipsMoreX).accessibility(role: "none")
@@ -397,11 +406,11 @@ component ChatPreview(chat, active, topicsActive, hasTags, sender, hasSender = f
         if chat.chipsBlockPlate == nil {
             ZStack(alignment: .topLeading) {
                 if chat.chipsBlock {
-                    ChatListRichText(spans: topicsActive ? chat.chipsActive : chat.chips, role: topicRole(chat, topicsActive), active: topicsActive, smooth: smoothText).lineLimit(2)
-                        .padding(h: 5, v: 4).margin(leading: -5, top: -4)
+                    ChatListRichText(spans: topicSpans(chat, topicsActive), role: topicRole(chat, topicsActive), active: topicsActive, smooth: smoothText).lineLimit(2)
+                        .padding(h: 5, v: 4).margin(leading: -5 - topicLead(chat), top: -4)
                         .onTap { emit("topic", chat.id) }.accessibility(role: "button")
                 } else {
-                    ChatListRichText(spans: topicsActive ? chat.chipsActive : chat.chips, role: topicRole(chat, topicsActive), active: topicsActive, smooth: smoothText).lineLimit(2)
+                    ChatListRichText(spans: topicSpans(chat, topicsActive), role: topicRole(chat, topicsActive), active: topicsActive, smooth: smoothText).lineLimit(2)
                         .frame(maxWidth: chat.chipsWidth).disabled(true).accessibility(role: "none")
                 }
                 if count(chat.chipsMore) > 0 {

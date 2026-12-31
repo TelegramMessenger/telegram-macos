@@ -2,7 +2,7 @@ import ChatHistoryModel
 import Colors
 import Foundation
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import LoomUI
 import SwiftSignalKit

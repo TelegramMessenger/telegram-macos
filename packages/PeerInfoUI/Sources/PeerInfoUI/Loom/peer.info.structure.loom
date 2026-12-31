@@ -30,25 +30,28 @@ on editorFieldHeight(field) {
     result = max(16, size[1]) + field.vertical
 }
 
-func editorNameBlock(rows, notes) {
-    let indices = range(count(rows))
-    let first = find(indices, i => rows[i].id == "firstName" && rows[i + 1].id == "lastName" && rows[i].section == rows[i + 1].section)
+func editorField(row) = [
+    "id": row.id, "text": row.text, "position": row.position, "peerKind": row.peer
+]
+
+func editorNameBlock(rows, notes, first) {
     let section = rows[first].section
     let include = notes && rows[first + 2].height != nil && rows[first + 2].section == section && rows[first + 3].id == "note"
             && rows[first + 3].section == section + 1 && rows[first + 4].notesFooter && rows[first + 4].section == section + 1
-    let names = ["section": section, "fields": [first, first + 1]]
-    let note = ["section": section + 1, "fields": [first + 3], "gap": rows[first + 2].height, "footer": 4]
-    return first == nil ? nil : ["start": first, "end": first + (include ? 5 : 2), "cards": include ? [names, note] : [names]]
+    let names = ["id": section, "fields": [editorField(rows[first]), editorField(rows[first + 1])]]
+    if !include { return ["start": first, "end": first + 2, "cards": [names]] }
+    return ["start": first, "end": first + 5, "cards": [names,
+        ["id": section + 1, "fields": [editorField(rows[first + 3])], "gapHeight": rows[first + 2].height, "footerIndex": 4]]]
 }
 
-func editorInfoBlock(rows) {
-    let start = find(range(count(rows)), i => rows[i].id == "title" || rows[i].id == "about")
+func editorInfoBlock(rows, start) {
     let pair = rows[start].id == "title" && rows[start + 1].id == "about"
     let footer = start + (pair ? 2 : 1)
     let section = rows[start].section
-    let valid = start != nil && rows[footer].infoFooter != nil && rows[footer].section == section && (!pair || rows[start + 1].section == section)
-    let card = ["section": section, "fields": pair ? [start, start + 1] : [start], "peer": rows[footer].infoFooter, "footer": footer - start]
-    return valid ? ["start": start, "end": footer + 1, "cards": [card]] : nil
+    if rows[footer].infoFooter == nil || rows[footer].section != section || (pair && rows[start + 1].section != section) { return nil }
+    return ["start": start, "end": footer + 1, "cards": [
+        ["id": section, "fields": map(slice(rows, start, footer), row => editorField(row)),
+         "peerKind": rows[footer].infoFooter, "footerIndex": footer - start]]]
 }
 
 func editorBlock(blocks, rows, fields, i) {
@@ -60,14 +63,17 @@ func editorBlock(blocks, rows, fields, i) {
     let indices = range(count(rows))
     let stop = find(indices, j => j > action && rows[j].kind != "row" && rows[j].kind != "gap") ?? count(rows)
     let end = standalone ? i + 1 : reduce(slice(indices, action, stop), action + 1, (last, j) => rows[j].kind == "row" ? j + 1 : last)
-    let card = ["section": rows[action].key, "from": start - i, "to": end - i]
+    let card = ["id": rows[action].key, "from": start - i, "to": end - i]
     return standalone || rows[action].kind == "row" ? blocks + [["start": i, "end": end, "cards": block.cards + [card]]] : blocks + [[...block, "end": max(i + 1, start)]]
 }
 
 on editorBlocks(data) {
     let rows = data.rows
-    let fields = editorNameBlock(rows, data.notes) ?? editorInfoBlock(rows)
-    result = reduce(range(count(rows)), [], (blocks, i) => i < (blocks[count(blocks) - 1].end ?? 0) ? blocks : editorBlock(blocks, rows, fields, i))
+    let indices = range(count(rows))
+    let first = find(indices, i => rows[i].id == "firstName" && rows[i + 1].id == "lastName" && rows[i].section == rows[i + 1].section)
+    let info = first == nil ? find(indices, i => rows[i].id == "title" || rows[i].id == "about") : nil
+    let fields = first != nil ? editorNameBlock(rows, data.notes, first) : info != nil ? editorInfoBlock(rows, info) : nil
+    result = reduce(indices, [], (blocks, i) => i < (blocks[count(blocks) - 1].end ?? 0) ? blocks : editorBlock(blocks, rows, fields, i))
 }
 
 func profileInfo(d) {

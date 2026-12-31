@@ -173,6 +173,25 @@ fn limits_match_swift() {
 }
 
 #[test]
+fn section_breaks_keep_text_on_separate_lines() {
+    for sanitized in [false, true] {
+        let data = document(r"\pard\plain{\b Page one\sect}\sectd\sbkpage \pard Page two\sect Page three\par");
+        let result = rtf::read(&data, sanitized, |_| false).unwrap();
+        assert_eq!(result.text, "Page one\nPage two\nPage three\n");
+        assert!(result.runs[0].bold);
+        assert_eq!((result.runs[0].location, result.runs[0].length), (0, 9));
+        assert_eq!(result.runs[1].location, 9);
+    }
+}
+
+#[test]
+fn section_breaks_keep_existing_line_breaks() {
+    let data = document(r"\sect One\par\sect Two\line\sect Three\page\sect Four");
+    let result = rtf::read(&data, true, |_| false).unwrap();
+    assert_eq!(result.text, "One\nTwo\u{2028}Three\u{000c}Four");
+}
+
+#[test]
 fn plain_text_stops_at_controls_and_groups() {
     let data = document(r"start {\b bold \{braces\}}\u233? more\\end");
     let result = rtf::read(&data, true, |_| false).unwrap();
@@ -180,6 +199,31 @@ fn plain_text_stops_at_controls_and_groups() {
     let bold = &result.runs[1];
     assert!(bold.bold);
     assert_eq!((bold.location, bold.length), (6, 13));
+}
+
+#[test]
+fn rich_edit_bullets_stay_in_the_pasted_text() {
+    let data = concat!(
+        r"{\rtf1\ansi\ansicpg1251\deff0\deflang1049{\fonttbl{\f0\fnil\fcharset204 Microsoft Sans Serif;}{\f1\fnil\fcharset2 Symbol;}}",
+        "\r\n",
+        r"\viewkind4\uc1\pard{\pntext\f1\'B7\tab}{\*\pn\pnlvlblt\pnf1\pnindent0{\pntxtb\'B7}}\f0\fs17 Milk\par",
+        "\r\n",
+        r"{\pntext\f1\'B7\tab}Bread\par",
+        "\r\n}\r\n",
+    );
+    for sanitized in [false, true] {
+        let text = rtf::read(data.as_bytes(), sanitized, |_| false).unwrap();
+        assert_eq!(text.text, "•\tMilk\n•\tBread\n");
+        assert!(text.runs.iter().all(|run| run.font == Some(0)));
+    }
+}
+
+#[test]
+fn list_labels_keep_numbers_and_unicode() {
+    let data = document(r"{\listtext 10.\tab}Ten\par{\listtext\uc1\u8226?\tab}Next\par");
+    for sanitized in [false, true] {
+        assert_eq!(rtf::read(&data, sanitized, |_| false).unwrap().text, "10.\tTen\n•\tNext\n");
+    }
 }
 
 #[test]

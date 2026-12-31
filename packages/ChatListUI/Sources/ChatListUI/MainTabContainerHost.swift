@@ -47,7 +47,7 @@ public final class MainTabContainerHost {
         }
         surface.onInstall = { [weak screen] in
             screen?.set("chrome", .bool(true))
-            screen?.loomView?.updateNow()
+            screen?.platformView?.updateNow()
         }
         screen.set("chrome", .bool(surface.chrome != nil))
         return screen
@@ -236,7 +236,7 @@ public final class MainTabContainerHost {
 
     private func unmount(_ page: LoomScreenHost) {
         screen?.handle("remove", [.string(MainTabBarModel.key(page))])
-        screen?.loomView?.updateNow()
+        screen?.platformView?.updateNow()
     }
 
     private func show(_ item: TabAnimatedItem, index: Int) {
@@ -259,7 +259,7 @@ public final class MainTabContainerHost {
             controller.updateContainerContentInsets(self.contentInsets)
             self.pages(of: controller).forEach { $0.viewWillAppear(false) }
             self.screen?.handle("show", [.string(MainTabBarModel.key(item))])
-            self.screen?.loomView?.updateNow()
+            self.screen?.platformView?.updateNow()
             if animated { _ = self.surface.chrome?.fade(controller, out: false, completion: nil) }
             self.pages(of: controller).forEach { $0.viewDidAppear(false) }
             (controller as? LoomNavigationHost)?.applyAppearOnLoad = false

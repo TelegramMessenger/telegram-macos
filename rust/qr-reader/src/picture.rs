@@ -71,24 +71,32 @@ impl QrPicture {
         orig_height: usize,
         row_bytes: usize,
     ) -> Vec<Self> {
+        Self::pixels_from_rgba_strided(pixels, orig_width, orig_height, row_bytes)
+            .and_then(QrPixels::levels)
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn pixels_from_rgba_strided(
+        pixels: &[u8],
+        orig_width: usize,
+        orig_height: usize,
+        row_bytes: usize,
+    ) -> Option<QrPixels> {
         if orig_width.min(orig_height) < MINIMUM_SIDE {
-            return Vec::new();
+            return None;
         }
-        let Some(active_row) = orig_width.checked_mul(4) else {
-            return Vec::new();
-        };
-        if row_bytes < active_row || row_bytes.checked_mul(orig_height).is_none_or(|need| pixels.len() < need) {
-            return Vec::new();
+        let active_row = orig_width.checked_mul(4)?;
+        let need = row_bytes.checked_mul(orig_height)?;
+        if row_bytes < active_row || pixels.len() < need {
+            return None;
         }
-        let Some(mut rows) = QrPixels::new(orig_width, orig_height) else {
-            return Vec::new();
-        };
+        let mut rows = QrPixels::new(orig_width, orig_height)?;
         let is_added = if row_bytes == active_row {
-            rows.add(&pixels[..row_bytes * orig_height])
+            rows.add(&pixels[..need])
         } else {
             pixels.chunks_exact(row_bytes).take(orig_height).all(|row| rows.add(&row[..active_row]))
         };
-        if is_added { rows.levels().unwrap_or_default() } else { Vec::new() }
+        is_added.then_some(rows)
     }
 
     fn pyramid(mut level: Self) -> Vec<Self> {
@@ -387,6 +395,7 @@ pub struct QrPixels {
     left: usize,
     rows: usize,
     level: QrPicture,
+    coverage: Option<Vec<u8>>,
     sums: Vec<u64>,
     previous: Vec<u8>,
     rest: Vec<u8>,
@@ -411,7 +420,18 @@ impl QrPixels {
             thresholds: Vec::new(),
         };
         let sums = vec![0; if step > 1 { columns } else { 0 }];
-        Some(Self { width, height, step, left, rows, level, sums, previous: Vec::new(), rest: Vec::new() })
+        Some(Self {
+            width,
+            height,
+            step,
+            left,
+            rows,
+            level,
+            coverage: None,
+            sums,
+            previous: Vec::new(),
+            rest: Vec::new(),
+        })
     }
 
     pub fn add(&mut self, mut pixels: &[u8]) -> bool {
@@ -461,28 +481,51 @@ impl QrPixels {
 
     fn draw(&mut self, block: &[u8], start: usize) {
         let out_row = &mut self.level.gray[start..];
-        if self.step == 1 {
+        let mut opacity = 255;
+        Self::draw_row(block, out_row, self.width, self.step, &mut self.sums, |pixel| {
+            opacity &= pixel[3];
+            Self::gray(pixel)
+        });
+        if opacity == 255 && self.coverage.is_none() {
+            return;
+        }
+        let coverage = self.coverage.get_or_insert_with(|| vec![255; start]);
+        coverage.resize(start + out_row.len(), 255);
+        if opacity != 255 {
+            Self::draw_row(block, &mut coverage[start..], self.width, self.step, &mut self.sums, |pixel| pixel[3]);
+        }
+    }
+
+    fn draw_row(
+        block: &[u8],
+        out_row: &mut [u8],
+        width: usize,
+        step: usize,
+        sums: &mut [u64],
+        mut sample: impl FnMut(&[u8]) -> u8,
+    ) {
+        if step == 1 {
             let mut out_chunks = out_row.chunks_exact_mut(8);
             let mut src_chunks = block.chunks_exact(32);
             for (dst, src) in (&mut out_chunks).zip(&mut src_chunks) {
                 for k in 0..8 {
                     let i = k * 4;
-                    dst[k] = Self::gray(&src[i..i + 4]);
+                    dst[k] = sample(&src[i..i + 4]);
                 }
             }
             for (dst, px) in out_chunks.into_remainder().iter_mut().zip(src_chunks.remainder().chunks_exact(4)) {
-                *dst = Self::gray(px);
+                *dst = sample(px);
             }
             return;
         }
-        self.sums.fill(0);
-        for row in block.chunks_exact(self.width * 4) {
-            for (sum, group) in self.sums.iter_mut().zip(row.chunks_exact(self.step * 4)) {
-                *sum += group.chunks_exact(4).map(|px| u64::from(Self::gray(px))).sum::<u64>();
+        sums.fill(0);
+        for row in block.chunks_exact(width * 4) {
+            for (sum, group) in sums.iter_mut().zip(row.chunks_exact(step * 4)) {
+                *sum += group.chunks_exact(4).map(|px| u64::from(sample(px))).sum::<u64>();
             }
         }
-        let count = (self.step * self.step) as u64;
-        for (dst, &sum) in out_row.iter_mut().zip(&self.sums) {
+        let count = (step * step) as u64;
+        for (dst, &sum) in out_row.iter_mut().zip(sums.iter()) {
             *dst = (sum / count) as u8;
         }
     }
@@ -498,7 +541,18 @@ impl QrPixels {
     }
 
     pub fn codes(self) -> Option<Vec<QrCode>> {
-        let (width, height) = (self.width, self.height);
-        self.levels().map(|levels| codes_in(&levels, width, height))
+        if self.left != 0 {
+            return None;
+        }
+        let levels = QrPicture::pyramid(self.level);
+        let codes = codes_in(&levels, self.width, self.height);
+        if codes.is_empty()
+            && let Some(coverage) = self.coverage
+        {
+            let mut level = levels.into_iter().next()?;
+            level.gray = coverage;
+            return Some(codes_in(&QrPicture::pyramid(level), self.width, self.height));
+        }
+        Some(codes)
     }
 }

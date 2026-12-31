@@ -3,7 +3,7 @@ import Foundation
 import FoundationNetworking
 #endif
 import LoomAssetCore
-import LoomCore
+import LoomApp
 import PlatformServices
 import XCTest
 @testable import LoomPluginsCore

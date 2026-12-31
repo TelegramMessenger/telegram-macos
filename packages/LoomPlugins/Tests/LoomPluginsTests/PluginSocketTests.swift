@@ -1,7 +1,7 @@
 import Foundation
 import LoomAssetCore
 import LoomAssetWire
-import LoomCore
+import LoomApp
 @_spi(LoomTools) import LoomUI
 import XCTest
 @testable import LoomPlugins

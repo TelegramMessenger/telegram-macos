@@ -71,7 +71,7 @@ final class WalletPendingTransferAnimation {
     }
 
     private func land(_ id: String) {
-        guard let overlay = flights[id], let home = overlay.presenter, home.element(id: "transfer:" + id) != nil else {
+        guard let overlay = flights[id], let home, home.element(id: "transfer:" + id) != nil else {
             cancel(id)
             return
         }

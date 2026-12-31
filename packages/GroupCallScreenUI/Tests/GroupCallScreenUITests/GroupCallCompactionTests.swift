@@ -7,8 +7,7 @@ import ColorPalette
 import InAppSettings
 import InputDataUI
 import Colors
-import LoomCore
-import LoomUI
+import LoomApp
 import SwiftSignalKit
 import FoundationUtils
 @testable import TelegramCallsCore

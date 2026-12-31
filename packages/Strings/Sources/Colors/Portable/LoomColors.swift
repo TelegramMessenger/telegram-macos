@@ -1,6 +1,6 @@
 #if !os(macOS)
 import Foundation
-import LoomApp; import LoomCore
+import LoomApp
 import PlatformServices
 
 public extension PlatformColor {

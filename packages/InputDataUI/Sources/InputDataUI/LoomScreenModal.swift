@@ -132,7 +132,7 @@ open class LoomScreenModal: ModalPresentable {
             if edited.asksBeforeLeaving(then: { [weak self] in self?.close(animationType: animationType) }) { return }
             if page.handle("close") { return }
         }
-        page.loomView?.cancelScheduledActions()
+        page.platformView?.cancelScheduledActions()
         modal?.close(animationType: animationType)
     }
     public func closeDirectly(animationType: ModalAnimationCloseBehaviour = .common) {
@@ -553,7 +553,7 @@ open class LoomScreenModal: ModalPresentable {
     private func headerIsActive(for page: LoomScreenController?) -> Bool {
         if pages.isEmpty, case .bool(false)? = meta["headerEdge"] { return false }
         let usesContentMask = !contentBelowBackground && interactions?.shadowAsContentMask != false && interactions?.contentFlowsBehind != false
-        let offset = page?.scrolled.map { $0.offset - (usesContentMask ? $0.inset : 0) } ?? 0
+        let offset = page?.platformView?.pageScroll.map { $0.scrollOffset.y - (usesContentMask ? $0.contentInsetTop : 0) } ?? 0
         return offset > 0 || (pages.isEmpty && meta["headerActive"]?.isTruthy == true)
     }
     private struct StateChrome: Equatable {

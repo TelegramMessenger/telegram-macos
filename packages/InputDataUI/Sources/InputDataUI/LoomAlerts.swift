@@ -251,7 +251,7 @@ public enum LoomAsk {
         presentProvider?(window, spec, appName, images, header, host, closed, reply)
     }
     public static func update(owner: AnyObject, spec: Value) { LoomAlertsBackend.updateAsk(owner: owner, spec: spec) }
-    public static func anchor(_ id: String, owner: AnyObject) -> (view: LoomView, rect: NSRect)? { LoomAlertsBackend.anchorAsk(id: id, owner: owner) }
+    public static func anchor(_ id: String, owner: AnyObject) -> (view: any LoomPageView, rect: NSRect)? { LoomAlertsBackend.anchorAsk(id: id, owner: owner) }
 }
 
 public enum LoomAppUI {

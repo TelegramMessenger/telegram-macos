@@ -4,7 +4,7 @@ import TelegramCore
 import ChatHistoryModel
 import TelegramTheme
 import InputDataUI
-import LoomCore
+import LoomApp
 
 enum ChatLoomHistoryItems {
     enum Surface {

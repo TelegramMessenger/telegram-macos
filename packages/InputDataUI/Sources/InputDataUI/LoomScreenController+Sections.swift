@@ -31,7 +31,7 @@ public final class LoomSectionsBar {
     private let state = ValuePromise<Value>(ignoreRepeated: true)
     private let position = ValuePromise<Value>(.double(0), ignoreRepeated: true)
     private var screen: LoomEmbeddedScreen?
-    public private(set) lazy var view = screen?.view ?? LoomView(document: Document(nodes: [Node(kind: .spacer)]), trust: .app)
+    public private(set) lazy var view: any LoomPageView = screen?.platformView ?? LoomView(document: Document(nodes: [Node(kind: .spacer)]), trust: .app)
 
     public var titles: [String] { content?.titles ?? ownTitles }
     public var contentHeight: CGFloat? { content?.contentHeight }
@@ -41,7 +41,7 @@ public final class LoomSectionsBar {
         self.content = content
         let frame = NSRect(x: 0, y: 0, width: 320, height: height)
         if let source {
-            screen = LoomEmbeddedScreen(source, environment: controller.environment, account: controller.account, frame: frame, libraries: libraries ?? ownLibraries(), images: images)
+            screen = LoomEmbeddedScreen(source, environment: controller.environment, account: controller.account, frame: frame, libraries: libraries ?? ownLibraries(), images: images, mountsPlatformView: true)
         }
         view.frame = frame
         view.passesThroughUnpainted = true
@@ -291,7 +291,7 @@ extension LoomScreenController {
         LoomSectionsBar(controller: self, source: source, libraries: libraries, images: images, content: content, height: height)
     }
 
-    func makeSectionsBar() -> LoomView? {
+    func makeSectionsBar() -> (any LoomPageView)? {
         guard sectionsSlot != nil else { return nil }
         let bar = sectionsBarFactory?(self) ?? makeSectionsBar(source: .bundled(id: "ui.sections", bundle: .module))
         bar.select = { [weak self] in self?.userSelectedSection($0) }
@@ -365,7 +365,7 @@ extension LoomScreenController {
 
     func insetSectionsForSearch(_ shown: Bool, animated: Bool = true) {
         guard let state = sections else { return }
-        if let bar = contentSectionsBar { bar.view.handle("search", [.bool(shown), .bool(animated)]); return }
+        if let bar = contentSectionsBar { _ = bar.view.handleTaking("search", [.bool(shown), .bool(animated)]); return }
         var insets = containerContentInsets
         if shown { insets.top += searchBand?.height ?? 0 }
         state.updateInsets(insets)

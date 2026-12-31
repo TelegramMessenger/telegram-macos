@@ -1,7 +1,7 @@
 import Foundation
 import ChatCore
 import LinkProgressHit
-import LoomCore
+import LoomApp
 import TelegramTheme
 import PlatformServices
 

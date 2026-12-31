@@ -215,7 +215,7 @@ public enum LoomModals {
     public static func pageKey<Event>(in window: HandlerWindow, of page: LoomScreenHost? = nil, _ action: @escaping (Event) -> KeyHandlerResult) -> (Event) -> KeyHandlerResult {
         { [weak window, weak page] event in window.map { blocksContent(in: $0, of: page) } == false ? action(event) : .rejected }
     }
-    public static func recordsKey(_ event: PlatformInputEvent, for view: LoomView?) -> Bool {
+    public static func recordsKey(_ event: PlatformInputEvent, for view: (any LoomPageView)?) -> Bool {
         guard let view, let window = view.window as? HandlerWindow, event.hostWindow === window else { return false }
         guard let top = LoomDocumentModal.presented.last(where: { $0.blocksContentInteraction && $0.isPresented(in: window.native()) }) else { return true }
         return top.content.map { view.isDescendant(of: $0.view) } ?? false
@@ -556,7 +556,7 @@ public extension ModalPresentable {
         case "cancel", "footerCancel": modal.interactions?.cancel?() ?? close(animationType: .common)
         case "extra": modal.interactions?.extraAction?()
         case "background":
-            if (Platform.current.input.currentEvent?.clickCount ?? 1) > 1 { break }
+            if let event = Platform.current.input.currentEvent, [.mouseDown, .mouseUp].contains(event.kind), event.clickCount > 1 { break }
             let point = arguments.count == 2 ? modal.rootView.view.convert(NSPoint(x: arguments[0].asDouble ?? 0, y: arguments[1].asDouble ?? 0), to: nil) : nil
             modalBackgroundClick()
             if let point, modal.isClosing, !LoomModals.has(in: modal.window) { LoomModals.backdrop.putNext((modal.window, point)) }

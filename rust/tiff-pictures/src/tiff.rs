@@ -237,7 +237,7 @@ impl<'a> TiffPicture<'a> {
             has_alpha: blend != Blend::Opaque,
             file,
             model,
-            blend: if is_planar { Blend::Opaque } else { blend },
+            blend,
             kind: Kind::new(bits, is_float, file.is_little_endian),
             bits,
             samples: if is_jpeg { 4 } else { samples },
@@ -285,7 +285,7 @@ impl<'a> TiffPicture<'a> {
     }
 
     fn planes(&self) -> usize {
-        if self.is_planar && self.ycbcr.is_none() { self.model.channels() } else { 1 }
+        if self.is_planar && self.ycbcr.is_none() { self.model.channels() + usize::from(self.has_alpha) } else { 1 }
     }
 
     fn cell_count(&self) -> usize {
@@ -341,7 +341,8 @@ impl<'a> TiffPicture<'a> {
         };
         let columns = self.columns();
         let spare = if self.compression == Compression::Deflate {
-            2 * SPARE_BYTES * if self.is_planar { self.model.channels() } else { 1 } * columns
+            let planes = if self.is_planar && self.ycbcr.is_some() { self.samples } else { self.planes() };
+            2 * SPARE_BYTES * planes * columns
         } else {
             0
         };
@@ -507,7 +508,7 @@ impl<'a> TiffPicture<'a> {
             Model::CieLab => Colors::Lab(Lab::new(levels, LabEncoding::Cie)),
             Model::IccLab => Colors::Lab(Lab::new(levels, LabEncoding::Icc)),
         };
-        let samples = if self.is_planar { channels } else { self.samples };
+        let samples = if self.is_planar && self.ycbcr.is_none() { self.planes() } else { self.samples };
         Some(Painter { colors, blend: self.blend, samples, channels, levels, is_managed })
     }
 }
@@ -705,7 +706,7 @@ impl<'a> Worker<'a> {
         for (plane, cell) in self.cells.iter_mut().enumerate() {
             let filled = cell.fill(&mut self.line);
             is_blank &= filled == 0;
-            if picture.blend != Blend::Opaque && all_zero(&self.line[..filled]) {
+            if !picture.is_planar && picture.blend != Blend::Opaque && all_zero(&self.line[..filled]) {
                 return self.paint_blank(part, places, y);
             }
             self.line[filled..].fill(0);

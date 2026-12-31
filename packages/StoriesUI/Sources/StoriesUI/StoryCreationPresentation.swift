@@ -4,7 +4,6 @@ import InputDataUI
 import TelegramContext
 import TelegramCore
 import TelegramTheme
-import LoomUI
 
 func showStoryCreator(context: any AccountContextProtocol, window: PlatformWindow, source: PlatformHost? = nil, sender: EnginePeer.Id? = nil) {
     let existing = LoomModals.controllers(in: window).contains {

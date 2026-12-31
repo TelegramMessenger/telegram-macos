@@ -48,6 +48,22 @@ fn samples_are_laid_out_as_recorded() {
 }
 
 #[test]
+fn a_pasted_pi_is_drawn_like_the_latex_command() {
+    let actual = laid_out("A=πr^2", 20.0);
+    let expected = laid_out(r"A=\pi r^2", 20.0);
+    assert_eq!(actual.letters, expected.letters);
+    assert_eq!(actual.drawing.unwrap().width, expected.drawing.unwrap().width);
+}
+
+#[test]
+fn a_pasted_capital_omega_keeps_its_formula_glyph() {
+    let actual = laid_out("Ω=2x", 20.0);
+    let expected = laid_out(r"\Omega=2x", 20.0);
+    assert_eq!(actual.letters, expected.letters);
+    assert_eq!(actual.drawing.unwrap().width, expected.drawing.unwrap().width);
+}
+
+#[test]
 fn a_fraction_is_two_texts_and_a_line() {
     let layout = laid_out("\\frac{1}{x}", 20.0);
     let drawing = layout.drawing.unwrap();

@@ -1,4 +1,4 @@
-import Foundation; import LoomUI; import PlatformServices
+import Foundation; import PlatformServices
 import TelegramCore
 import ChatModeTypes
 import SwiftSignalKit

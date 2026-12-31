@@ -82,34 +82,18 @@ final class PeerInfoEditFooterItem: PeerInfoRowItem {
     }
 }
 
-enum PeerInfoEditActionRecords {
-    static func cards(_ cards: [PeerInfoEditCard], models: [PeerInfoRowItem], peerText: PeerInfoProfileRowText) -> [Int: [Value]] {
-        var result: [Int: [Value]] = [:]
-        for (index, card) in cards.enumerated() {
-            guard let range = card.rowRange else { continue }
-            result[index] = records(models, range: range, peerText: peerText)
-        }
-        return result
-    }
-
-    static func records(_ models: [PeerInfoRowItem], range: Range<Int>, peerText: PeerInfoProfileRowText) -> [Value] {
-        range.compactMap { index -> Value? in
-            guard models.indices.contains(index) else { return nil }
-            let model = models[index]
-            if let footer = model as? PeerInfoEditFooterItem {
-                return footer.record(index: index, text: peerText)
+extension PeerInfoRowItem {
+    func editRecord(index: Int) -> Value {
+        if let row = self as? PeerInfoActionRowItem {
+            var values = row.record(id: "a\(index)", index: index, kind: "action")
+            values["editor"] = row.profileRole["editor"]
+            values["peerStyle"] = row.profileRole["peerStyle"]
+            if let peer = row.avatarPeer?._asPeer() {
+                values = values.merging(["peerId": .string(String(peer.id.toInt64())), "tableWidth": .double(row.width),
+                                         "scam": .bool(peer.isScam), "fake": .bool(peer.isFake), "verified": .bool(peer.isVerified || peer.verificationIconFileId != nil)] as LoomRecord)
             }
-            if let row = model as? PeerInfoActionRowItem {
-                var values = row.record(id: "a\(index)", index: index, kind: "action")
-                values["editor"] = row.profileRole["editor"]
-                values["peerStyle"] = row.profileRole["peerStyle"]
-                if let peer = row.avatarPeer?._asPeer() {
-                    values = values.merging(["peerId": .string(String(peer.id.toInt64())), "tableWidth": .double(row.width),
-                                             "scam": .bool(peer.isScam), "fake": .bool(peer.isFake), "verified": .bool(peer.isVerified || peer.verificationIconFileId != nil)] as LoomRecord)
-                }
-                return .record(values)
-            }
-            return .record(model.record(id: "a\(index)", index: index, kind: "gap"))
+            return .record(values)
         }
+        return .record(record(id: "a\(index)", index: index, kind: "gap"))
     }
 }

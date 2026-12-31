@@ -181,6 +181,15 @@ test "a custom deadline survives the switch and never falls back to a preset" {
     expect(pollDraft().hideResults)
 }
 
+test "a poll that opens with its text can be sent and asks for another date when its own has passed" {
+    set(question: "Where?", options: [["id": "opt_1", "text": "Rome", "entities": [], "selected": false]], limitDuration: true, deadlineDate: -1, deadlineTimeout: nil)
+    handle("appear")
+    expect(state("button").enabled && pollDraft().deadlineDate == -1)
+    handle("primary")
+    expectCall("messages.rewritePoll", count: 0)
+    expectCall("ui.pickDate", count: 1)
+}
+
 test "a disabled country limit sends no country codes and keeps the selection" {
     scenario("channelQuiz")
     handle("toggleLimitByCountry")

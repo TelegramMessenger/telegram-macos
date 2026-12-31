@@ -10,6 +10,8 @@ import SwiftSignalKit
 import TelegramCore
 import TelegramUtils
 
+extension ChatListFolderDropTarget: SidebarFolderDropTarget {}
+
 public extension LeftSidebar {
     convenience init?(_ context: any AppAccountContext, filterData: Signal<FilterData, NoError>, frame: NSRect) {
         self.init(
@@ -28,7 +30,7 @@ public extension AppAccountContext {
 
     var communityCategories: Signal<[EnginePeer.Id: ChatListFilterPeerCategories], NoError> { communityFilterCategories(account: account) }
     func navigateToFilter(_ id: Int32) { mainShell?.selectChatFilter(id) }
-    func makeFolderDropTarget(screen: LoomScreenController, targets: @escaping () -> [(ChatListFilter, String, [String])], appearance: @escaping (String, () -> [LoomPixelImage?]) -> SidebarFolderDropAppearance?, selectionFrame: @escaping () -> (ChatListFilter, NSRect)?) -> (any PlatformDropHandler)? {
+    func makeFolderDropTarget(screen: LoomScreenController, targets: @escaping () -> [(ChatListFilter, String, [String])], appearance: @escaping (String, () -> [LoomPixelImage?]) -> SidebarFolderDropAppearance?, selectionFrame: @escaping () -> (ChatListFilter, NSRect)?) -> (any SidebarFolderDropTarget)? {
         ChatListFolderDropTarget(context: self, screen: screen, scrollId: "folders.list", horizontal: false, targets: targets, appearance: appearance, selectionFrame: selectionFrame)
     }
     func openPeerInfo(_ id: EnginePeer.Id) { openProfile(id) }

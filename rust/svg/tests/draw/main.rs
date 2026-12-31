@@ -19,6 +19,37 @@ const ANSWERS: &str = include_str!("answers.txt");
 const WORK: [usize; 5] = [8943, 3409, 6046, 2993, 14092];
 
 #[test]
+fn a_progress_ring_uses_its_declared_path_length() {
+    let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="120" height="120">
+      <circle cx="50" cy="50" r="40" fill="none" stroke="#e0e0e0" stroke-width="8" />
+      <circle cx="50" cy="50" r="40" fill="none" stroke="#16839b" stroke-width="8" pathLength="100" stroke-dasharray="100" stroke-dashoffset="35" transform="rotate(-90 50 50)" />
+    </svg>"##;
+    let image = ColorPicture::read(svg.to_vec()).unwrap().image(1.0).unwrap();
+    let pixel = |x, y| image.pixels.as_chunks::<4>().0[y * image.width + x];
+    let filled = [155, 131, 22, 255];
+    let track = [224, 224, 224, 255];
+    assert_eq!([pixel(108, 60), pixel(60, 108), pixel(12, 60), pixel(26, 26)], [filled, filled, track, track]);
+}
+
+#[test]
+fn a_declared_length_covers_all_subpaths_and_stays_on_its_shape() {
+    let draw = |attributes| {
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="70" height="40">
+                <g fill="none" stroke="black" stroke-width="4" stroke-dasharray="10 15" stroke-dashoffset="-3">
+                    <path d="M5 10H65 M5 22H45" {attributes}/>
+                    <path d="M5 34H65"/>
+                </g>
+            </svg>"#
+        );
+        ColorPicture::read(svg.into_bytes()).unwrap().image(1.0).unwrap().pixels
+    };
+    assert_eq!(draw(r#"pathLength="50""#), draw(r#"stroke-dasharray="20 30" stroke-dashoffset="-6""#));
+    assert_eq!(draw(r#"pathLength="0""#), draw(r#"stroke-dasharray="none""#));
+    assert_eq!(draw(r#"pathLength="-50""#), draw(""));
+}
+
+#[test]
 fn pictures_are_those_of_the_swift_version() {
     let compared = compare(ANSWERS, recorded(), |_| false, |case| answer(&image(case)));
     assert_eq!(compared, 4644);

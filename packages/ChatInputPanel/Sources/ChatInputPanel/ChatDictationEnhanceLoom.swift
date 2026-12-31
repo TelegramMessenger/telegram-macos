@@ -5,7 +5,6 @@ import TelegramTheme
 import TelegramContext
 import InputDataUI
 import LoomApp
-import LoomUI
 
 public final class ChatDictationEnhanceLoom {
     public let screen: ChatInputPartScreen
@@ -36,7 +35,7 @@ public final class ChatDictationEnhanceLoom {
     private weak var host: ChatInputView?
     var midX: CGFloat { host?.document.placement("dictation.enhance")?.inputFrame("frame").midX ?? 0 }
 
-    var container: LoomView? { screen.isAttached ? host?.view : nil }
+    var container: (any PlatformHost)? { screen.isAttached ? host?.view : nil }
 
     public var isShown: Bool { screen.isAttached }
 

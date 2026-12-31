@@ -1,7 +1,7 @@
 import ChatCore
 import PlatformServices
 import ChatHistoryModel
-import LoomUI; import FoundationUtils
+import Foundation; import FoundationUtils
 import SwiftSignalKit
 import TelegramCore
 import OnDeviceSpeech

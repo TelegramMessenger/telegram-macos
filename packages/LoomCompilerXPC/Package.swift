@@ -111,9 +111,8 @@ let package = Package(
             dependencies: [
                 "LoomCompilerContract",
                 "LoomCompilerCore",
-                "LoomCompilerXPC",
+                .product(name: "LoomApp", package: "Loom"),
                 .product(name: "LoomCompiler", package: "Loom"),
-                .product(name: "LoomCore", package: "Loom"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Tests/LoomCompilerCoreTests",

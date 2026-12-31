@@ -1,6 +1,6 @@
 import Foundation; import PlatformServices
 import ChatHistoryModel
-import LoomUI
+import InputDataUI; import LoomApp
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -8,7 +8,7 @@ import TelegramMedia
 import TelegramTheme
 import TelegramUtils
 import HostedRows
-import LoomCore; import FoundationUtils; import Colors
+import FoundationUtils; import Colors
 import InputView
 import ChatModeTypes
 
@@ -123,8 +123,8 @@ final class ChatCompactGroupedAudioItem: ChatCompactMediaHostedItem, ChatCompact
             tracks.append((slot: String(index), kind: kind, message: message, file: file, parameters: parameters))
         }
         let group = GroupedLayout(messages, type: .files)
-        let failedSize = delivery.failed ? statusLook.icon("failedIcon")?.backingSize : nil
-        let right = ChatCompactRowGeometry.Right(date: stamp.layoutSize, state: stateIcon?.backingSize, read: readIcon?.backingSize, sending: delivery.sending, failed: failedSize)
+        let failedSize = delivery.failed ? statusLook.icon("failedIcon")?.pointSize(scale: System.backingScale) : nil
+        let right = ChatCompactRowGeometry.Right(date: stamp.layoutSize, state: stateIcon?.pointSize(scale: System.backingScale), read: readIcon?.pointSize(scale: System.backingScale), sending: delivery.sending, failed: failedSize)
         let reactionsMessage = messages.first(where: ChatCompactMediaItem.hasReactions) ?? parent
         let reactions = ChatCompactReactions.layout(EngineMessage(reactionsMessage), entry: first, interaction: interaction, presentation: presentation, isIncoming: isIncoming, isList: !bubbled)
         guard let layout = Self.measure(size.width, incoming: isIncoming, right: right, chrome: chrome, list: list, group: group, tracks: tracks, reactions: reactions,

@@ -2,7 +2,7 @@ import PlatformServices; import Foundation
 import Colors
 import ChatCore
 import LoomTelegramAPI
-import LoomCore
+import LoomApp
 import InputDataUI
 import InputView
 import LockdownMode

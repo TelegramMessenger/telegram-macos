@@ -3,8 +3,7 @@ import FeatureNavigation
 import FoundationUtils
 import ImageDecodeXPC
 import InputDataUI
-import LoomApp; import LoomCore
-import LoomUI
+import LoomApp
 import SwiftSignalKit
 import Foundation; import PlatformServices
 import TelegramContext

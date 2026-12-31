@@ -5,7 +5,6 @@ import LoomUI; import InputDataUI
 import ChatModeTypes
 import SceneEffects
 import TelegramCore
-import LoomCore
 
 extension ChatDrawnReactionLanding {
     static func candidates(updated: [(Int, HostedRowItem)], previous: (AnyHashable) -> HostedRowItem?) -> [Candidate] {
@@ -26,28 +25,19 @@ extension ChatDrawnReactionLanding {
 enum ChatDrawnReactionFlight {
     static let iconSafety: TimeInterval = 4
 
-    static func start(_ reaction: ChatReactionsLayout.Reaction, from source: NSRect, to target: NSRect, view: LoomView,
-                      icon: LoomElementBacking?, conceals: Bool, isLarge: Bool, completion: @escaping () -> Void) -> (() -> Void)? {
-        guard let window = view.window else { return nil }
-        let layer = reaction.getInlineLayer()
-        if layer.contents == nil, let snapshot = icon?.picture() {
-            layer.contents = snapshot
-            layer.contentsGravity = .resizeAspect
-        }
-        let handoff = conceals ? icon.map { icon in ChatReactionIconHandoff(hide: { icon.hide(for: iconSafety) }, show: { icon.show() }) } : nil
-        if let handoff, layer.contents == nil {
-            layer.contentDidUpdate = { _ in
-                DispatchQueue.main.async { handoff.contentDidDraw() }
-            }
-        } else {
-            handoff?.contentDidDraw()
-        }
+    static func start(_ icon: LoomElementBacking?, from source: NSRect, to target: NSRect, view: LoomView,
+                      conceals: Bool, isLarge: Bool, completion: @escaping () -> Void) -> (() -> Void)? {
+        guard let window = view.window, let icon, let picture = icon.picture() else { return nil }
+        let layer = SimpleLayer(frame: CGRect(origin: .zero, size: target.size))
+        layer.contents = picture
+        layer.contentsGravity = .resizeAspect
+        let handoff = conceals ? ChatReactionIconHandoff(hide: { icon.hide(for: iconSafety) }, show: { icon.show() }) : nil
+        handoff?.contentDidDraw()
         var finished = false
         let finish: () -> Bool = {
             guard !finished else { return false }
             finished = true
             handoff?.finish()
-            layer.contentDidUpdate = nil
             return true
         }
         let overlay = LoomParabola.animate(layer, fromPoint: NSPoint(x: source.midX, y: source.midY), toPoint: NSPoint(x: target.midX, y: target.midY),
@@ -85,7 +75,7 @@ extension ChatDrawnReactionLanding.Environment {
             fly: { landing, source, target, completion in
                 guard let selected = reaction(landing), let row = item(landing.stableId), let list = list(),
                       let view = list.loomView, view.window != nil else { return nil }
-                return ChatDrawnReactionFlight.start(selected, from: source, to: target, view: view, icon: list.drawnReactionIcon(for: row, value: landing.key.value),
+                return ChatDrawnReactionFlight.start(list.drawnReactionIcon(for: row, value: landing.key.value), from: source, to: target, view: view,
                                                      conceals: selected.value.count == 1, isLarge: landing.interactive.isLarge, completion: completion)
             },
             land: { landing, flew in

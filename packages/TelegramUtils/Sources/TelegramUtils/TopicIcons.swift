@@ -20,29 +20,27 @@ public enum TopicIcon {
     ]
 
     public static func file(title: String, iconColor: Int32 = 0, isGeneral: Bool = false) -> TelegramMediaFile {
-        isGeneral ? generalFile(color: theme.chatList.badgeMutedBackgroundColor) : letterFile(title: title, iconColor: iconColor).file
+        isGeneral ? generalFile(color: theme.chatList.badgeMutedBackgroundColor) : letterFile(title: title, iconColor: iconColor)
     }
 
     public static func generalFile(color: PlatformColor) -> TelegramMediaFile {
         TelegramMediaFile(fileId: .init(namespace: 0, id: 523134), partialReference: nil, resource: LocalBundleResource(name: "Icon_Topic_General", ext: "", color: color), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "bundle/jpeg", size: nil, attributes: [], alternativeRepresentations: [])
     }
 
-    public static func letterFile(title: String, iconColor: Int32) -> (file: TelegramMediaFile, resourceId: String) {
+    public static func letterFile(title: String, iconColor: Int32) -> TelegramMediaFile {
         let colors = colors.first { $0.0.contains(UInt32(bitPattern: iconColor)) } ?? colors[0]
         let resource = ForumTopicIconResource(title: title.prefix(1), bgColors: colors.0.map { PlatformColor($0) }, strokeColors: colors.1.map { PlatformColor($0) }, iconColor: iconColor)
-        let resourceId = resource.id.stringRepresentation
-        let id = Int64(resourceId.hashValue)
-        let file = TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "bundle/topic", size: nil, attributes: [], alternativeRepresentations: [])
-        return (file, resourceId)
+        let id = Int64(resource.id.stringRepresentation.hashValue)
+        return TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "bundle/topic", size: nil, attributes: [], alternativeRepresentations: [])
     }
 }
 
 public func makeTopicIcon(_ title: String, _ color: Int32) -> Signal<ImageDataTransformation, NoError> {
     topicIcon(scale: System.backingScale) { arguments in
-        let side = min(arguments.boundingSize.width, arguments.boundingSize.height)
+        let size = arguments.boundingSize, side = min(size.width, size.height)
         let state: [String: Value] = ["title": .string(title), "color": .int(Int(UInt32(bitPattern: color))), "side": .double(side)]
         let image = TelegramThemeInk.topicIcon.renderIfPossible(state: state, theme: .light) { $0.renderedImage(scale: System.backingScale, colorSpace: deviceColorSpace) }
-        return (CGSize(width: side, height: side), CGRect(x: 0, y: 0, width: side, height: side), image)
+        return (size, CGRect(x: (size.width - side) / 2, y: (size.height - side) / 2, width: side, height: side), image)
     }
 }
 

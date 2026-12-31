@@ -3,7 +3,7 @@ import ChatCore
 import ChatHistoryModel
 import HostedRows
 import InputTextView
-import LoomCore
+import LoomApp
 import LoomUI
 import ChatModeTypes
 import SwiftSignalKit

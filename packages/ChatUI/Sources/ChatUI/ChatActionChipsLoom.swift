@@ -5,8 +5,7 @@ import TelegramUtils
 import ChatModeTypes
 import InputView
 import InputDataUI
-import LoomCore
-import LoomUI
+import LoomApp
 
 final class ChatActionChipsLoom {
     let screen: ChatInputPartScreen

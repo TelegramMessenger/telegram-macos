@@ -8,21 +8,6 @@ import XCTest
 @testable import TelegramMedia
 
 final class EditVideoExportFilesTests: XCTestCase {
-    private final class Picture: PlatformVideoBuffer {
-        let presentationTime: Double
-        init(_ presentationTime: Double) { self.presentationTime = presentationTime }
-    }
-
-    private final class Encoder: PlatformH264Encoder {
-        func prepareBuffer(from sampleBuffer: AnyObject) -> PlatformVideoBuffer? { sampleBuffer as? Picture }
-        func encode(_ buffer: PlatformVideoBuffer, completion: @escaping (PlatformH264Output) -> Void) -> Bool {
-            completion(.frame(PlatformH264Frame(data: Data(count: 1024), decoderConfiguration: Data([1]), presentationTime: Int64(buffer.presentationTime * 90000), duration: 3000, isKeyFrame: true)))
-            return true
-        }
-        func finish() {}
-        func invalidate() {}
-    }
-
     private func folder(_ name: String = UUID().uuidString) throws -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
@@ -53,24 +38,6 @@ final class EditVideoExportFilesTests: XCTestCase {
         }
         XCTAssertNoThrow(try XCTUnwrap(removal).get())
         XCTAssertFalse(FileManager.default.fileExists(atPath: output.path))
-    }
-
-    func testACancelledExportLeavesNoFile() throws {
-        let output = try folder().appendingPathComponent("stream.mp4"), opened = expectation(description: "file opened")
-        opened.assertForOverFulfill = false
-        let writer = EditVideoStreamingWriter(expectedDuration: 2) { _ in Encoder() }
-        let configuration = EditVideoStreamingConfiguration(videoBitRate: 100_000, audioBitRate: 64000, audioChannels: 2, dimensions: CGSize(width: 64, height: 64), frameRate: 30)
-        writer.setup(configuration: configuration, outputPath: output.path)
-        writer.onFileGrowth = { _, _ in opened.fulfill() }
-        XCTAssertTrue(writer.startWriting())
-        writer.startSession(at: 0)
-        for index in 0 ..< 40 { XCTAssertTrue(writer.appendVideoBuffer(Picture(Double(index) / 30))) }
-        wait(for: [opened], timeout: 10)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: output.path))
-        writer.cancelWriting()
-        try? FileManager.default.removeItem(at: output)
-        wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !FileManager.default.fileExists(atPath: output.path) }, object: nil)], timeout: 5)
-        withExtendedLifetime(writer) {}
     }
 
     func testACancelledExportStopsWaitingForItsEncoder() throws {

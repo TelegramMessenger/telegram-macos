@@ -94,17 +94,15 @@ public extension NSPasteboard {
     var platformPasteboard: PlatformPasteboard { MacPasteboard(self) }
 }
 
-public extension NSDraggingInfo {
-    var platformPasteboard: PlatformPasteboard { draggingPasteboard.platformPasteboard }
-}
-
 public extension PlatformPasteboardType {
     var nativeType: NSPasteboard.PasteboardType { NSPasteboard.PasteboardType(rawValue) }
+}
 
-    func draggingItem(string: String) -> NSDraggingItem {
+public extension String {
+    func pasteboardItem(_ type: NSPasteboard.PasteboardType) -> NSPasteboardWriting {
         let item = NSPasteboardItem()
-        item.setString(string, forType: nativeType)
-        return NSDraggingItem(pasteboardWriter: item)
+        item.setString(self, forType: type)
+        return item
     }
 }
 

@@ -32,6 +32,7 @@ pub(super) struct Tag<'a> {
     pub target: Target,
     pub is_hidden: bool,
     pub alt: Option<&'a [u8]>,
+    pub column_span: Option<usize>,
 }
 
 impl Tag<'_> {
@@ -42,6 +43,7 @@ impl Tag<'_> {
         target: Target::Unchanged,
         is_hidden: false,
         alt: None,
+        column_span: None,
     };
 
     pub fn has(&self, traits: u16) -> bool {
@@ -122,6 +124,11 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
                 && tag.name.written.eq_ignore_ascii_case(b"img")
             {
                 tag.alt = Some(value);
+            } else if matches!(tag.name.element, Element::Td | Element::Th)
+                && tag.column_span.is_none()
+                && key.eq_ignore_ascii_case(b"colspan")
+            {
+                tag.column_span = Some(column_span(value));
             } else if css.is_none() && key.eq_ignore_ascii_case(b"style") {
                 css = Some(value);
             } else if hidden.is_none() && key.eq_ignore_ascii_case(b"hidden") {
@@ -211,6 +218,17 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
         self.can_close = false;
         bytes.len()
     }
+}
+
+fn column_span(value: &[u8]) -> usize {
+    let value = decoded(value);
+    let value = &value[skip(&value, 0, is_space)..];
+    let digits = value.strip_prefix(b"+").unwrap_or(value);
+    digits
+        .iter()
+        .take_while(|digit| digit.is_ascii_digit())
+        .fold(0, |width, digit| (width * 10 + usize::from(digit - b'0')).min(1000))
+        .max(1)
 }
 
 fn skip(bytes: &[u8], start: usize, accept: impl Fn(u8) -> bool) -> usize {

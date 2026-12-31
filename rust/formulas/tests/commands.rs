@@ -57,6 +57,23 @@ fn is_near(first: f64, second: f64) -> bool {
 }
 
 #[test]
+fn a_script_without_a_base_is_drawn_whole() {
+    let alone = drawn("7");
+    for latex in ["_7", "{}_7", "\\,_7", "^7", "{}^7", "{}^7_7"] {
+        let drawing = drawn(latex);
+        let (mut ascent, mut descent) = (0.0_f64, 0.0_f64);
+        for shape in &drawing.shapes {
+            let Shape::Text { at, size, .. } = shape else { panic!("{latex}") };
+            let (up, scale) = (at.y - drawing.descent, size / 20.0);
+            ascent = ascent.max(alone.ascent * scale + up);
+            descent = descent.max(alone.descent * scale - up);
+        }
+        let sizes = [drawing.ascent, drawing.descent];
+        assert!(is_near(sizes[0], ascent) && is_near(sizes[1], descent), "{latex}: {sizes:?}, not {ascent} {descent}");
+    }
+}
+
+#[test]
 fn a_brace_is_as_wide_as_its_formula() {
     let long = "a+b+c+d+e+f+g+h+i+j+k+l+m+n+o+p+q+r+s+t";
     for name in ["overbrace", "underbrace"] {
@@ -82,6 +99,26 @@ fn a_note_is_below_or_above_its_brace() {
 }
 
 #[test]
+fn a_degree_stands_at_its_root() {
+    let distance = |latex: &str| {
+        let layout = laid_out(latex);
+        let degree = |shape: &Shape| match shape {
+            Shape::Text { text, at, .. } if &layout.text[text.start as usize..text.end as usize] == "3" => Some(*at),
+            _ => None,
+        };
+        let degree = layout.drawing.iter().flat_map(|drawing| &drawing.shapes).find_map(degree).unwrap();
+        let [left, top, ..] = *lines(latex).last().unwrap();
+        [left - degree.x, top - degree.y]
+    };
+    let [aside, below] = distance("\\sqrt[3]{x}");
+    assert!(aside > 0.0 && below > 0.0);
+    for latex in ["y=\\sqrt[3]{x}", "2\\sqrt[3]{x}", "\\sqrt{2}+\\sqrt[3]{x}", "\\left(a+\\sqrt[3]{x}\\right)"] {
+        let [x, y] = distance(latex);
+        assert!(is_near(x, aside) && is_near(y, below), "{latex}: {x} {y}, alone {aside} {below}");
+    }
+}
+
+#[test]
 fn a_phantom_takes_space_without_ink() {
     let inner = drawn("\\frac{1}{x}");
     let sizes = |latex: &str| drawn(latex);
@@ -103,6 +140,41 @@ fn a_crossed_formula_has_its_lines_over_it() {
     assert_eq!(lines("\\xcancel{x+y}").len(), 2);
     assert_eq!(drawn("\\cancel{x+y}").width, drawn("x+y").width);
     assert!(drawn("a\\cancel{}").shapes.len() == 1);
+}
+
+#[test]
+fn a_script_stands_at_the_edge_of_a_tall_base() {
+    let rows = |count: usize| format!("\\begin{{pmatrix}}{}\\end{{pmatrix}}", vec!["a"; count].join("\\\\"));
+    let height = |latex: &str| {
+        let layout = laid_out(latex);
+        let drawing = layout.drawing.unwrap();
+        let script = |shape: &Shape| match shape {
+            Shape::Text { text, at, .. } if &layout.text[text.start as usize..text.end as usize] == "7" => Some(at.y),
+            _ => None,
+        };
+        drawing.shapes.iter().find_map(script).unwrap() - drawing.descent
+    };
+    let others = ["\\left(\\frac{a}{b}\\right)", "\\sqrt{\\frac{a}{b}}", "\\binom{n}{k}", "\\bigg|", "\\frac{a}{b}"];
+    for base in [rows(2), rows(8)].into_iter().chain(others.map(String::from)) {
+        let alone = drawn(&base);
+        let (above, below) = (height(&format!("{base}^7")), height(&format!("{base}_7")));
+        assert!(is_near(alone.ascent - above, 3.5), "{base}: {above} of {}", alone.ascent);
+        assert!(is_near(-below - alone.descent, 2.8), "{base}: {below} of {}", alone.descent);
+    }
+}
+
+#[test]
+fn a_script_does_not_move_the_lines_of_its_base() {
+    for base in ["\\sqrt{x}", "\\boxed{x}", "\\cancel{x}", "\\xcancel{ab}"] {
+        for script in ["^2", "_2", "^2_3"] {
+            let latex = format!("{base}{script}");
+            let lower = drawn(&latex).descent - drawn(base).descent;
+            for (line, alone) in lines(&latex).into_iter().zip(lines(base)) {
+                let expected = [alone[0], alone[1] + lower, alone[2], alone[3] + lower];
+                assert!(line.iter().zip(expected).all(|(value, other)| is_near(*value, other)), "{latex}: {line:?}");
+            }
+        }
+    }
 }
 
 #[test]
@@ -192,6 +264,16 @@ fn cases_open_to_both_sides() {
     assert!(is_near(around("cases").width, around("rcases").width + 20.0 / 6.0));
     assert!(around("dcases").ascent > around("cases").ascent);
     assert!(around("drcases").ascent > around("rcases").ascent);
+}
+
+#[test]
+fn bold_vectors_use_upright_bold_glyphs() {
+    assert_same(
+        r"\bold{v} = \begin{pmatrix} x \\ y \end{pmatrix}",
+        r"\mathbf{v} = \begin{pmatrix} x \\ y \end{pmatrix}",
+    );
+    assert_same(r"\|A\bold{v}\|^2 \le C^2\|\bold{v}\|^2", r"\|A\mathbf{v}\|^2 \le C^2\|\mathbf{v}\|^2");
+    assert_eq!(words(r"\bold{v}=\bold{0}"), "\u{1D42F}=\u{1D7CE}");
 }
 
 #[test]

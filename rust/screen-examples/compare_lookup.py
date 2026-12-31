@@ -112,12 +112,26 @@ def recorded():
     return "".join(lines)
 
 
+def replies(program, data, count):
+    output = subprocess.run([program], input=data, capture_output=True, check=True).stdout
+    if not output.endswith(b"\n"):
+        raise SystemExit(f"{program.name}: unterminated lookup reply")
+    lines = output.replace(b"\r\n", b"\n")[:-1].split(b"\n")
+    if len(lines) != count:
+        raise SystemExit(f"{program.name}: expected {count} replies, got {len(lines)}")
+    if any(b"\r" in line or not line.strip() for line in lines):
+        raise SystemExit(f"{program.name}: incomplete lookup reply")
+    return lines
+
+
 def main():
     parser = argparse.ArgumentParser(description="The screen example lookup of the Swift file and of the crate. Requires Git history through abe8be161.")
     parser.add_argument("--indexes", type=int, default=3000)
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--record", action="store_true", help="write the recorded Swift answers of the tests anew")
     args = parser.parse_args()
+    if not args.record and args.indexes <= 0:
+        parser.error("--indexes must be positive")
     with TemporaryDirectory() as scratch:
         directory = Path(scratch).resolve()
         subprocess.run(["cargo", "build", "--release", "--locked", "--target-dir", directory / "target",
@@ -130,18 +144,18 @@ def main():
         source.write_bytes(subprocess.check_output(["git", "show", SOURCE], cwd=HERE))
         subprocess.run(["swiftc", "-O", "-wmo", "main.swift", "StandIns.swift", source, "-o", swift],
                        cwd=directory, check=True)
-        if args.record:
-            data = recorded().encode()
-            answers = subprocess.run([swift], input=data, capture_output=True, check=True).stdout
-            (HERE / "tests" / "swift_queries.txt").write_bytes(data)
-            (HERE / "tests" / "swift_answers.txt").write_bytes(answers)
-            return
-        data = "".join(corpus(args.indexes, args.seed)).encode()
-        a, b = (subprocess.run([program], input=data, capture_output=True, check=True).stdout.splitlines()
-                for program in (swift, rust))
+        data = (recorded() if args.record else "".join(corpus(args.indexes, args.seed))).encode()
+        count = data.count(b"\nQ\t")
+        if not count:
+            raise SystemExit("no lookup queries")
+        a, b = replies(swift, data, count), replies(rust, data, count)
         if a != b:
-            index = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
-            raise SystemExit(f"different at query {index} of {len(a)} and {len(b)}:\n{a[index:index + 1]}\n{b[index:index + 1]}")
+            index = next(i for i, (x, y) in enumerate(zip(a, b)) if x != y)
+            raise SystemExit(f"different at query {index} of {count}:\n{a[index]}\n{b[index]}")
+        if args.record:
+            (HERE / "tests" / "swift_queries.txt").write_bytes(data)
+            (HERE / "tests" / "swift_answers.txt").write_bytes(b"\n".join(a) + b"\n")
+            return
         found = sum(1 for line in a if not line.startswith(b"|"))
         suggested = sum(1 for line in a if line.startswith(b"|") and not line.endswith(b"|"))
         print(f"seed {args.seed}: {len(a):,} queries, {found:,} with a key, {suggested:,} with suggestions, all the same")

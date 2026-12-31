@@ -4,7 +4,7 @@ import ChatCore
 import ChatHistoryModel
 import ChatModeTypes
 import InAppSettings
-import LoomCore
+import LoomApp
 import LoomUI
 import TelegramContext
 import TelegramTheme

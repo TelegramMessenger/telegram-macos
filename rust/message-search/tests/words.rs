@@ -11,6 +11,49 @@ fn words_across_separators_of_different_widths() {
 }
 
 #[test]
+fn ranked_search_matches_either_sigma_and_keeps_the_original_snippet() {
+    for (query, word) in [("κόσμος", "ΚΌΣΜΟΣ"), ("ΚΌΣΜΟΣ", "κόσμος"), ("ΚΌΣΜΟΣ", "κο\u{301}σμος")]
+    {
+        let text = format!("{}{word}{}", "🙂".repeat(50), ".".repeat(100));
+        let messages = [Message { text: 0..text.len(), ..Message::default() }];
+        let page = Batch::new(&text, &messages).unwrap().search(&Search { query, ..Search::default() });
+        assert_eq!(page.hits.len(), 1);
+        assert_eq!(page.hits[0].snippet, format!("…{}{word}{}…", "🙂".repeat(40), ".".repeat(94)));
+        assert_eq!(page.hits[0].terms, [0]);
+        assert_eq!(page.terms, [telegram_message_search::lower(query)]);
+    }
+    let text = "ΚΌΣΜΟΣ\u{301}";
+    let messages = [Message { text: 0..text.len(), ..Message::default() }];
+    let page = Batch::new(text, &messages).unwrap().search(&Search { query: "κόσμος", ..Search::default() });
+    assert!(page.hits.is_empty());
+}
+
+#[test]
+fn ranking_counts_both_sigmas_in_words_phrases_and_titles() {
+    let texts = ["ΝΈΟΣ ΚΌΣΜΟΣ κόσμος", "νέος κόσμος κόσμος", "νέος κόσμος άλλος"];
+    let buffer = texts.concat();
+    let mut start = 0;
+    let messages = texts.map(|text| {
+        let end = start + text.len();
+        let title = if start == 0 { "ΝΈΟΣ ΚΌΣΜΟΣ" } else { "νέος κόσμος" };
+        let message = Message { text: start..end, title, ..Message::default() };
+        start = end;
+        message
+    });
+    let batch = Batch::new(&buffer, &messages).unwrap();
+    let stats = batch.analytics(0..=0, 3, 10);
+    assert!(stats.top_words.contains(&("κόσμοσ".into(), 1)));
+    assert!(stats.top_words.contains(&("κόσμος".into(), 4)));
+    let page = batch.search(&Search { query: "νέος κόσμος", ..Search::default() });
+    assert_eq!(page.hits.iter().map(|hit| hit.index).collect::<Vec<_>>(), [0, 1, 2]);
+    assert_eq!(page.hits[0].score, page.hits[1].score);
+    assert!(page.hits[1].score > page.hits[2].score);
+    let repeated = batch.search(&Search { query: "κόσμος ΚΌΣΜΟΣ", ..Search::default() });
+    assert_eq!(repeated.terms, ["κόσμος"]);
+    assert_eq!(repeated.hits[0].score, repeated.hits[1].score);
+}
+
+#[test]
 fn repeated_query_counts_whole_words_in_each_message() {
     let texts = ["cat🙂Cat", "cat—dog", "cats cat"];
     let buffer = texts.concat();

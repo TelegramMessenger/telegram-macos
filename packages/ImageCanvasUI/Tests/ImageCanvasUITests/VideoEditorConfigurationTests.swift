@@ -1,5 +1,5 @@
 import InputDataUI
-import LoomApp; import LoomCore
+import LoomApp
 import LoomTelegram
 import SwiftSignalKit
 import XCTest

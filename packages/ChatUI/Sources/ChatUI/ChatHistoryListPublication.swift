@@ -295,33 +295,27 @@ extension ChatLoomHistoryList {
         }
     }
 
-    private func updatePublishedRows(animated: Bool, _ apply: () -> Void) {
+    private func updatePublishedRows(animated: Bool, _ operations: [LoomListOp]?) {
         let structural = root.structuralAnimation
         if !animated { root.structuralAnimation = 0 }
-        apply()
+        let keepsRows = Self.publishRows(rows, to: root.pageSession, updates: operations) && operations?.allSatisfy(\.changesStructure) == true
+        if !keepsRows { ChatLoomDrawnAudioLive.live(for: drawnRows)?.restorePatches() }
         root.updateNow()
         if !animated { root.structuralAnimation = structural }
-    }
-
-    private func finishPublication(_ list: [HostedRowItem]) {
-        if !opened && !list.isEmpty {
-            DispatchQueue.main.async { [weak self] in self?.opened = true }
-        }
     }
 
     private func publish(_ batch: LoomReversedTableBatch, animated: Bool, list: [HostedRowItem]) {
         preparePublication(list)
         let operations = root.listCount(of: "rows") == batch.previousCount ? batch.operations : nil
         batch.apply(to: &rows)
-        if operations?.isEmpty != true {
-            updatePublishedRows(animated: animated) { Self.publishRows(rows, to: root.pageSession, updates: operations) }
-        }
-        finishPublication(list)
+        if operations?.isEmpty != true { updatePublishedRows(animated: animated, operations) }
+        if !opened && !list.isEmpty { DispatchQueue.main.async { [weak self] in self?.opened = true } }
     }
 
-    static func publishRows(_ rows: [Value], to page: any LoomStateSession, updates: [LoomListOp]?) {
-        if rows.count <= VM.collectionLimit, let updates, page.applyListOps("rows", updates), page.listCount(of: "rows") == rows.count { return }
+    @discardableResult static func publishRows(_ rows: [Value], to page: any LoomStateSession, updates: [LoomListOp]?) -> Bool {
+        if rows.count <= VM.collectionLimit, let updates, page.applyListOps("rows", updates), page.listCount(of: "rows") == rows.count { return true }
         page.set("rows", .list(rows))
+        return false
     }
 
     private func scheduleInsertClear() {
@@ -373,7 +367,7 @@ extension ChatLoomHistoryList {
         lastList = list
         if !operations.isEmpty {
             for (index, value) in sortedReplacements { rows[index] = value }
-            updatePublishedRows(animated: false) { Self.publishRows(rows, to: root.pageSession, updates: operations) }
+            updatePublishedRows(animated: false, operations)
         }
         owner.finishPublication(previousCount: count, previousCost: cost)
         interaction.native?.didPublish(list.lazy.compactMap { ($0 as? ChatHistoryMessageRow)?.chatInteraction }.first, animated: false)

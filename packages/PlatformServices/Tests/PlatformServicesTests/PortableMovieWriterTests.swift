@@ -85,11 +85,11 @@ final class PortableMovieWriterTests: XCTestCase {
     override func setUp() { url = FileManager.default.temporaryDirectory.appendingPathComponent("movie-\(UUID().uuidString).mp4") }
     override func tearDown() { try? FileManager.default.removeItem(at: url) }
 
-    private func writer(_ format: PlatformMovieFormat = PortableMovieWriterTests.standardFormat) -> PortableMovieWriter? {
+    private func writer(_ format: PlatformMovieFormat = PortableMovieWriterTests.standardFormat, destination: URL? = nil, growth: ((Int64, Int64) -> Void)? = nil) -> PortableMovieWriter? {
         PortableMovieWriter(url, format, PlatformMovieEncoders(
             picture: { let encoder = Encoder($0); self.prepare(encoder); self.encoder = encoder; return encoder },
             sound: { self.asked = $0; return Sounds($0) },
-            sample: { Shot($0, $1) }))
+            sample: { Shot($0, $1) }), destination: destination, growth: growth)
     }
 
     private func frame(_ width: Int = 64, _ height: Int = 48, turn: PlatformVideoFrame.Turn = .none) throws -> PlatformVideoFrame {
@@ -322,6 +322,78 @@ final class PortableMovieWriterTests: XCTestCase {
         forgotten = nil
         for _ in 0 ..< 200 where FileManager.default.fileExists(atPath: url.path) { Thread.sleep(forTimeInterval: 0.01) }
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+    }
+
+    private func clip(_ count: Int, sounds: Int? = nil) throws -> HeadlessClip {
+        let shown = try frame(96, 8), times = try (0 ..< count).map { try time(Int64($0) * 20) }
+        return HeadlessClip(pictures: times.map { Shot(shown, $0) },
+                            sounds: times.prefix(sounds ?? count).map { PlatformAudioSample(samples: [Float](repeating: 0.25, count: 2940), channels: 2, sampleRate: 44_100, time: $0) })
+    }
+
+    private static let clipFormat = PlatformMovieFormat(width: 96, height: 8, look: .init(), soundRate: 44_100, soundChannels: 2, expectedSeconds: 2)
+
+    func testAReaderFillsAGrowingFileThatMovesIntoPlace() throws {
+        let destination = url.appendingPathExtension("saved"), clip = try clip(60)
+        defer { try? FileManager.default.removeItem(at: destination) }
+        prepare = { $0.holds = 12 }
+        var growth: [(size: Int64, header: Int64)] = [], upload: FileHandle?
+        let writer = try XCTUnwrap(self.writer(Self.clipFormat, destination: destination) { [url] in
+            growth.append(($0, $1))
+            if upload == nil { upload = PlatformRegularFiles().openReadOnlyWithIdentity(url.path, maximumBytes: .max)?.handle }
+        })
+        XCTAssertTrue(writer.append(from: clip))
+        XCTAssertTrue(finish(writer, at: try time(1200)))
+        XCTAssertEqual([encoder?.configuration.width, encoder?.configuration.height], [96, 8])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        let file = Boxes([UInt8](try Data(contentsOf: destination))), header = try XCTUnwrap(growth.first?.header)
+        XCTAssertEqual(try file.tracks.map { try $0.samples().count }, [60, 88])
+        for track in file.tracks { XCTAssertEqual(length(track), 2000, accuracy: 1) }
+        XCTAssertEqual(growth.first?.size, header)
+        XCTAssertEqual(growth.last?.size, Int64(file.bytes.count))
+        XCTAssertTrue(growth.allSatisfy { $0.header == header })
+        XCTAssertEqual(try XCTUnwrap(upload).readToEnd(), Data(file.bytes))
+    }
+
+    func testSoundThatEndsEarlyIsWrittenBesideItsPictures() throws {
+        let writer = try XCTUnwrap(self.writer(Self.clipFormat) { _, _ in })
+        XCTAssertTrue(writer.append(from: try clip(330, sounds: 15)))
+        XCTAssertTrue(finish(writer, at: try time(6600)))
+        let samples = try movie().tracks.map { try $0.samples() }
+        XCTAssertEqual(samples.map(\.count), [330, 23])
+        XCTAssertLessThan(try XCTUnwrap(samples[1].last).position, samples[0][30].position)
+    }
+
+    func testAFilmThatStopsWhileAReaderFillsItLeavesNoFile() throws {
+        for stops in [{ $0.cancel() }, { _ in self.encoder?.failsAt = 0 }] as [(PortableMovieWriter) -> Void] {
+            let clip = try clip(60), isOpen = DispatchSemaphore(value: 0)
+            let writer = try XCTUnwrap(self.writer(Self.clipFormat) { _, _ in isOpen.signal() })
+            clip.onRead = { [url] in
+                guard clip.position == 40, FileManager.default.fileExists(atPath: url.path) || isOpen.wait(timeout: .now() + 10) == .success else { return }
+                XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+                stops(writer)
+            }
+            XCTAssertFalse(writer.append(from: clip))
+            XCTAssertLessThan(clip.position, 60)
+            writer.cancel()
+            XCTAssertEqual(encoder?.isInvalidated, true)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        }
+    }
+
+    func testAnotherFileAtThePathOfAGrowingOneStays() throws {
+        let destination = url.appendingPathExtension("saved"), other = Data([1, 2, 3])
+        for finishes in [true, false] {
+            let isOpen = expectation(description: "opened")
+            isOpen.assertForOverFulfill = false
+            let writer = try XCTUnwrap(self.writer(Self.clipFormat, destination: destination) { _, _ in isOpen.fulfill() })
+            XCTAssertTrue(writer.append(from: try clip(30)))
+            wait(for: [isOpen], timeout: 10)
+            try FileManager.default.removeItem(at: url)
+            try other.write(to: url)
+            if finishes { XCTAssertFalse(finish(writer, at: try time(600))) } else { writer.cancel() }
+            XCTAssertEqual(try Data(contentsOf: url), other)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
+        }
     }
 
     func testACancelledFilmDoesNotRemoveAFileThatItNeverOpened() throws {

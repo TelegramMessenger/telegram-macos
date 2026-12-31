@@ -418,6 +418,11 @@ def build_swift(out, revision):
         if path.endswith("/MTFont.swift"):
             text = replaced(text, "fontBundle.url(forResource:", "resource(named:")
             text = replaced(text, "Bundle.module", "Bundle.main")
+        if path.endswith("/MTMathAtomFactory.swift"):
+            text = replaced(text, '"mathbf": .bold,', '"mathbf": .bold,\n        "bold": .bold,')
+            text = replaced(text, 'case "\\u{0410}"..."\\u{044F}":',
+                            'case _ where ["Α"..."Ρ", "Σ"..."Ω", "α"..."ω"].contains { $0.contains(ch.unicodeScalars.first!) } && ch.unicodeScalars.count == 1:\n'
+                            '                return MTMathAtom(type: .variable, value: chStr)\n            case "\\u{0410}"..."\\u{044F}":')
         if path.endswith("/MTTypesetter.swift"):
             text = replaced(text, "if case .vector = accent.kind, metrics.advance == 0,",
                             "if needsAdvance, metrics.advance == 0,")
@@ -431,9 +436,21 @@ def build_swift(out, revision):
             text = replaced(text, "if mark.width < base.width {", "if mark.width < base.width || (padding == 0 && base.width > 0) {")
             text = replaced(text, "stretched(name, fitting: base.width * wideAccentMultiplier(list), padding: accentFont.fontSize / 10",
                             "stretched(accentFont.typeface.glyph(for: accent.nucleus.last!), fitting: base.width, padding: 0")
+        if path.endswith("/MTMathListDisplay.swift"):
+            text = replaced(text, "degree.appendMarks(to: &marks, origin: origin, at: degree.position)",
+                            "degree.appendMarks(to: &marks, origin: origin.offset(by: position), at: degree.position)")
         if path.endswith("/MTTypesetter+Line.swift"):
+            text = replaced(text, "let first = displays[start]\n",
+                            "let first = displays[start]\n        if displays.count == start + [upper, lower].compactMap({ $0 }).count { return width + spacing }\n")
             text = replaced(text, "for character in atom.nucleus {", "for word in words(atom.nucleus, font.typeface) {")
             text = replaced(text, "text: String(character),", "text: word,")
+            text = replaced(text, "if let glyph = displays[start...].first as? MTGlyphDisplay {",
+                            "if let base = displays[start...].first, !(base is MTCTLineDisplay) {")
+            text = replaced(text, "glyph.ascent - scriptFont", "base.ascent - scriptFont")
+            text = replaced(text, "glyph.descent + scriptFont", "base.descent + scriptFont")
+            text = replaced(text, "if upper != nil {", "if upper != nil, let glyph = base as? MTGlyphDisplay {")
+            text = replaced(text, "first.ascent = ascent",
+                            "if first is MTRadicalDisplay || first is MTBoxDisplay { return width + spacing }\n        first.ascent = ascent")
         names.append(path.rpartition("/")[2])
         (folder / names[-1]).write_text(text, encoding="utf-8")
     for name in resources:

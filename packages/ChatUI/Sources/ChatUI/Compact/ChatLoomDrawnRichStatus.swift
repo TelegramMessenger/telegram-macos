@@ -3,8 +3,7 @@ import ChatCore
 import TelegramHelpers
 import TelegramMedia
 import ChatModeTypes
-import LoomApp; import LoomCore
-import LoomUI
+import LoomApp
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore

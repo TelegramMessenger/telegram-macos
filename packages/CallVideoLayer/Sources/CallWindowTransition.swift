@@ -1,7 +1,7 @@
 import CallVideoCore
 import Foundation
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomSignalBridge
 import LoomUI
 import PlatformServices

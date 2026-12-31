@@ -240,11 +240,11 @@ impl Typesetter<'_> {
             row.x += base_width.map_or(0.0, |width| width + spacing);
             return;
         }
-        let first = |typesetter: &Self, row: &Row| match before {
-            Some(before) => typesetter.nodes[before].next,
+        let base = match before {
+            Some(before) => self.nodes[before].next,
             None => row.chain.first,
         };
-        let shifts = self.shifts(first(self, row), scripts, row);
+        let shifts = self.shifts(base, scripts, row);
         let x = row.x + base_width.unwrap_or(0.0);
         let places = [Point { x: x + shifts.correction, y: shifts.up }, Point { x, y: -shifts.down }];
         for (list, at) in lists.into_iter().zip(places) {
@@ -254,8 +254,8 @@ impl Typesetter<'_> {
         }
         let [upper, lower] = scripts.map(|script| script.map_or(0.0, |script| self.nodes[script].width));
         let width = base_width.unwrap_or(0.0) + most(upper + shifts.correction, lower);
-        if let Some(first) = first(self, row) {
-            self.widen(first, width);
+        if let Some(base) = base {
+            self.widen(base, width);
         }
         row.x += width + spacing;
     }
@@ -270,13 +270,13 @@ impl Typesetter<'_> {
         };
         let Shifts { up, down, correction } = &mut shifts;
         if let Some(base) = base
-            && let Some(glyph) = self.first_glyph(base)
+            && !matches!(self.nodes[base].part, Part::Text { .. })
         {
             let script_size = self.scaled(size, style_for_scripts(row.outer_style));
             let Node { ascent, descent, .. } = self.nodes[base];
             *up = most(*up, ascent - self.units(SuperscriptBaselineDropMax, script_size));
             *down = most(*down, descent + self.units(SubscriptBaselineDropMin, script_size));
-            if upper.is_some() {
+            if let (Some(glyph), true) = (self.first_glyph(base), upper.is_some()) {
                 *correction = self.italic_correction(glyph, size);
             }
         }
@@ -308,7 +308,7 @@ impl Typesetter<'_> {
             descent = most(descent, node.descent - node.at.y);
         }
         let [ascent, descent] = match self.nodes[first].part {
-            Part::Fraction { .. } => return,
+            Part::Fraction { .. } | Part::Radical { .. } | Part::Boxed { .. } | Part::Crossed { .. } => return,
             Part::Limits { .. } => return self.nodes[first].width = width,
             Part::Sign { size_stretch_shift, .. } => {
                 let [_, _, shift] = self.nodes.kept(size_stretch_shift);

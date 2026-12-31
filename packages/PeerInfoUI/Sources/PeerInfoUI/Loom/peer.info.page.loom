@@ -157,22 +157,22 @@ state noteSession = nil
 state titleSession = nil
 state aboutSession = nil
 
-func editSeedField(field, draft) {
-    if draft == nil { return field }
+func editSeedField(field, block) {
+    let draft = block.draft
+    if draft == nil { return field.id == "note" ? [...field, "entities": block.noteEntities] : field }
     if field.id == "title" { return [...field, "text": draft.title ?? field.text] }
     if field.id == "note" { return [...field, "text": draft.note, "entities": draft.entities] }
     return [...field, "text": draft[field.id]]
 }
 
-func editDraftSeed(source) {
-    let cards = map(source.cards, card => [
-        "session": card.session,
-        "fields": card.cards != nil ? map(pageEditFields(card), field => editSeedField(field, card.draft)) : reduce(card.fieldGroups, [], (fields, group) => fields + group)
-    ])
-    let first = find(cards, card => count(card.fields) > 0)
-    return source.cards == nil ? source : first == nil ? nil : [
-        "session": first.session,
-        "fields": reduce(cards, [], (fields, card) => fields + card.fields)
+func pageEditState(seed, block) {
+    let fields = block.cards != nil ? map(pageEditFields(block), field => editSeedField(field, block))
+        : reduce(block.fieldGroups ?? [], [], (fields, group) => fields + group)
+    let first = count(seed.fields) == 0 && count(fields) > 0
+    return [
+        "session": first ? block.session : seed.session, "look": first ? block.look : seed.look,
+        "fields": seed.fields + fields,
+        "targets": block.coloured ? seed.targets + editGradientTargets(block, fields) : seed.targets
     ]
 }
 
@@ -203,7 +203,7 @@ func navigationFade() = navigationEdge == nil || navigationBackdrop == nil ? nil
 ]
 
 func editCardAccessibility(edit) {
-    let rows = edit.cards[0].rows
+    let rows = edit.actions ?? edit.cards[0].rows
     let footer = rows[0]
     return count(edit.cards) == 1 && count(rows) == 1 && footer.kind == "footer" && !footer.exposesLinks
         ? ["label": trim(footer.plain ?? ""), "role": footer.wholeLink ? "link" : "staticText"] : nil
@@ -224,8 +224,7 @@ func pageBreakFirst(rows, index, header) = index == 0 || (header != nil && rows[
 
 func pageEditFields(edit) = reduce(edit.cards ?? [], [], (fields, card) => fields + (card.fields ?? []))
 
-func pageFieldTokens(rows) {
-    let look = find(rows, row => row.edit != nil && count(pageEditFields(row.edit)) > 0).edit.look
+func pageFieldTokens(look) {
     let coloured = look.icon == "white"
     return look == nil ? [:] : [
         "fieldPlaceholder": look.label ?? "secondary", "fieldCaret": coloured ? "white" : "indicator",
@@ -253,13 +252,17 @@ func pageHours(list) {
     return card == nil ? nil : ["key": card.key, "animate": card.animateHours, "row": card.rows[card.hoursIndex]]
 }
 
+func pageEdit(edit) = [...edit, "single": nil, "cards": [["id": edit.single.section, "fields": [[...edit.single, "peerKind": edit.single.peer]]]]]
+
 func pageRow(item, width, scale) {
-    let row = [...item, "media": item.media ?? "peerinfo-row:" + str(item.id)]
+    let media = item.media ?? "peerinfo-row:" + str(item.id)
+    let row = item.edit.single == nil ? [...item, "media": media] : [...item, "media": media, "edit": pageEdit(item.edit)]
     return width == nil || (item.card == nil && item.edit == nil) ? row : [...row, "viewportWidth": width, "backingScale": scale]
 }
 
-on updatePage(items, rawHeader, width, scale) {
+on updatePage(items, rawHeader, width, scale, edit) {
     let nextRows = map(items, item => pageRow(item, width, scale))
+    applyPageEdit(nextRows, edit)
     let old = pageHours(rows)
     let next = pageHours(nextRows)
     if next == nil || old.key != next.key {
@@ -277,8 +280,6 @@ on updatePage(items, rawHeader, width, scale) {
         }
     }
     let nextHeader = pageHeader(rawHeader)
-    let tokens = pageFieldTokens(nextRows)
-    if tokens != fieldTokens { fieldTokens = tokens }
     let edits = header != nil && nextHeader != nil && header.editing != nextHeader.editing
     if edits || nextHeader == nil { menuMotion = nil }
     if (edits || headerPhotoMoving) && !reduceMotion {
@@ -392,9 +393,9 @@ state editGradientRows = []
 state editGradientOrigin = nil
 state editGradientFull = true
 
-func editGradientTargets(block) {
-    let actions = reduce(block.cards, [], (rows, card) => rows + filter(card.rows ?? [], row => row.kind == "action"))
-    return map(pageEditFields(block) + actions, row => [
+func editGradientTargets(block, fields) {
+    let actions = filter(block.actions ?? block.cards[count(block.cards) - 1].rows ?? [], row => row.kind == "action")
+    return map(fields + actions, row => [
         "id": block.key + "row:" + row.id, "space": editRowSpace(block, row.id)
     ])
 }
@@ -404,7 +405,7 @@ on editViewport(offset) {
     else if abs(offset - editGradientOrigin) >= 0.5 { editGradientFull = true }
 }
 
-on updateEdit(edit) {
+func applyPageEdit(items, edit) {
     editSaving = edit.saving == true
     if editGradientSession != edit.session {
         editGradientSession = edit.session
@@ -412,9 +413,11 @@ on updateEdit(edit) {
         editGradientFull = edit.session == nil
     }
     if edit.themeChanged { editGradientFull = true }
-    editGradientRows = reduce(filter(edit.cards ?? [], block => block.coloured), [], (rows, block) => rows + editGradientTargets(block))
-    if edit != nil {
-        let seed = editDraftSeed(edit)
+    let seed = reduce(items, ["fields": [], "targets": []], (seed, row) => row.edit == nil ? seed : pageEditState(seed, row.edit))
+    editGradientRows = seed.targets
+    let tokens = pageFieldTokens(seed.look)
+    if tokens != fieldTokens { fieldTokens = tokens }
+    if count(seed.fields) > 0 {
         let fields = groupBy(seed.fields, f => f.id)
         let first = fields.firstName[0]
         let last = fields.lastName[0]

@@ -4,7 +4,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramUtils
-import Foundation; import LoomUI; import PlatformServices
+import Foundation; import LoomApp; import PlatformServices
 
 public final class ChatPaidMediaPurchase {
     private let active = Atomic(value: false)

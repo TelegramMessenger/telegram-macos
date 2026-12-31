@@ -19,6 +19,11 @@ fn may_be_emoji(character: char) -> bool {
 }
 
 pub(crate) fn is_only_emoji(text: &str) -> bool {
+    if let Some(key) = text.strip_suffix('\u{20e3}')
+        && matches!(key.as_bytes(), [b'#' | b'*' | b'0'..=b'9'])
+    {
+        return true;
+    }
     let mut needs_selector = false;
     for character in text.chars() {
         if needs_selector {

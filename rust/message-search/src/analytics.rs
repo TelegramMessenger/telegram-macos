@@ -53,7 +53,7 @@ impl<'a> Batch<'a> {
             sender.0 += 1;
 
             let text = self.body(message);
-            let lowered = lowered(text, &mut buffer);
+            let lowered = lowered::<false>(text, &mut buffer);
             let stand_alone = lowered.as_ref().is_some_and(|lowered| lowered.stand_alone);
             chars += if stand_alone { text.chars().count() } else { count(text) };
             let mut add_word = |key: &str, word: &str| {

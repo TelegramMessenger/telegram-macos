@@ -6,7 +6,7 @@ import SwiftSignalKit
 import TelegramMedia
 import ChatModeTypes; import ChatHistoryModel
 import LoomUI
-import LoomApp; import LoomCore
+import LoomApp
 import ChatHistoryPosition
 import ChatHistoryChanges
 

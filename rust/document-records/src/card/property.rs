@@ -3,7 +3,7 @@ use std::borrow::Cow;
 use telegram_encodings::Charset;
 
 pub(crate) const QUOTED_PRINTABLE: &str = "QUOTED-PRINTABLE";
-const CHARSETS: [(Charset, &[&str]); 19] = [
+const CHARSETS: [(Charset, &[&str]); 21] = [
     (Charset::MacRoman, &["MACROMAN", "MACINTOSH"]),
     (Charset::Iso8859_1, &["ISO-8859-1", "ISO8859-1", "LATIN1"]),
     (Charset::Iso8859_2, &["ISO-8859-2", "ISO8859-2", "LATIN2"]),
@@ -16,6 +16,8 @@ const CHARSETS: [(Charset, &[&str]); 19] = [
     (Charset::Windows1252, &["WINDOWS-1252", "CP1252"]),
     (Charset::Windows1253, &["WINDOWS-1253", "CP1253"]),
     (Charset::Windows1254, &["WINDOWS-1254", "CP1254"]),
+    (Charset::Windows1255, &["WINDOWS-1255", "CP1255"]),
+    (Charset::Windows1256, &["WINDOWS-1256", "CP1256"]),
     (Charset::Koi8R, &["KOI8-R"]),
     (Charset::Koi8U, &["KOI8-U"]),
     (Charset::ShiftJis, &["SHIFT_JIS", "SHIFT-JIS", "SJIS"]),

@@ -4,7 +4,6 @@ import PlatformServices; import Colors
 import TelegramCore
 import SwiftSignalKit
 import TelegramContext
-import InlineStickerLayer
 import TelegramTheme
 import TelegramUtils
 import InputDataUI
@@ -241,7 +240,6 @@ final class ChatListLoomBody {
         let rowImages = ChatListLoomRows.RowImages(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
         let avatars = LoomPeerAvatars.make(account: context.account, fallback: rowImages, placeholderFont: ChatListLoomRows.avatarFont)
         rowImages.avatars = avatars
-        rowImages.stickers = screen.stickerFiles
         self.screenResources = ScreenResources(screen: screen, avatars: avatars)
         self.preparation = Preparation(context: context, groupId: groupId, savedMessages: savedMessages, window: Self.windowRows(viewport: Platform.current.screens.main?.visibleFrame.height ?? 1000))
         rowImages.previewItem = { [weak self] name in self?.previewItem(for: name) }
@@ -262,14 +260,6 @@ final class ChatListLoomBody {
             else { self.screen.set("liteAnimations", .bool(context.isLite(.animations))) }
         }
         screenResources.windowWatch?.watch(context.window)
-        let nativeEmoji = ChatListLoomBody.nativeEmoji
-        if nativeEmoji {
-            avatars.inlineEmoji = { id, size, tint in
-                let isStill = id.hasSuffix(":still")
-                let fileId = isStill ? String(id.dropLast(6)) : id
-                return LoomAnimatedEmoji.make(fileId, size: size, tint: tint, context: context, animated: !isStill)
-            }
-        }
         let dialogs = screen.hostObject("dialogs") { LoomDialogWindow() }
         dialogs.move = { [weak self] from, to in
             guard let self, from != to, self.pinnedKeys.indices.contains(from), self.pinnedKeys.indices.contains(to) else { return nil }
@@ -389,8 +379,6 @@ final class ChatListLoomBody {
     var view: PlatformHost { screen.view }
 
     static let deferredPreparationMinimum = 512
-
-    static var nativeEmoji = ProcessInfo.processInfo.environment["TG_LOOM_NATIVE_EMOJI"] != "0"
 
     static func windowRows(viewport: CGFloat) -> Int {
         Int((max(viewport, 400) * 1.5 / ChatListLoomRows.rowHeight).rounded(.up)) + 2

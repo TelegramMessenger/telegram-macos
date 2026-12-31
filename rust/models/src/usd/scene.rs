@@ -18,6 +18,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 const MAX_CONVERTED: usize = 1 << 27;
+const Z_UP_TO_Y_UP: Mat4 = [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0];
 
 struct Placement {
     node: u32,
@@ -62,7 +63,15 @@ pub fn payload<'a>(
 
 impl Scene<'_, '_> {
     fn payload(mut self) -> Result<Payload, Error> {
-        self.visit(0, IDENTITY, None, None)?;
+        let z_up = self
+            .stage
+            .symbols
+            .find("upAxis")
+            .and_then(|key| self.stage.metadata(key))
+            .and_then(|value| value.text())
+            .is_some_and(|axis| self.stage.text(axis) == "Z");
+        let root = z_up.then_some(Z_UP_TO_Y_UP);
+        self.visit(0, root.unwrap_or(IDENTITY), root.as_ref(), None, None)?;
         let limits = *self.assembly.limits();
         let mut skeleton: Option<Skeleton> = None;
         let mut world = IDENTITY;
@@ -105,6 +114,7 @@ impl Scene<'_, '_> {
         &mut self,
         node: u32,
         parent: Mat4,
+        root: Option<&Mat4>,
         material: Option<Binding>,
         skeleton: Option<Rc<str>>,
     ) -> Result<(), Error> {
@@ -131,7 +141,11 @@ impl Scene<'_, '_> {
                 return Ok(());
             }
             let (local, resets) = transform::local(&self.stage, node)?;
-            world = if resets { local } else { math::mul_mat4(&parent, &local) };
+            world = if resets {
+                root.map_or(local, |root| math::mul_mat4(root, &local))
+            } else {
+                math::mul_mat4(&parent, &local)
+            };
             material = self.stage.material_binding(node, material);
             let key = self.stage.symbols.known.skel_skeleton;
             skeleton = self.stage.target(node, key).or(skeleton);
@@ -161,7 +175,7 @@ impl Scene<'_, '_> {
         }
         let children = self.stage.nodes[node as usize].children.clone();
         for child in children {
-            self.visit(child, world, clone_binding(&material), skeleton.clone())?;
+            self.visit(child, world, root, clone_binding(&material), skeleton.clone())?;
         }
         Ok(())
     }
@@ -249,6 +263,19 @@ impl Scene<'_, '_> {
             .unwrap_or(false);
         let face_count = faces.counts.len();
         let mut taken = vec![false; face_count];
+        let mut has_holes = false;
+        if let Some(holes) =
+            self.stage.symbols.find("holeIndices").and_then(|key| mesh::integers(&self.stage, node, key))
+        {
+            for at in 0..holes.len() {
+                if let Ok(face) = usize::try_from(holes.get(at))
+                    && let Some(hidden) = taken.get_mut(face)
+                {
+                    *hidden = true;
+                    has_holes = true;
+                }
+            }
+        }
         let mut groups: Vec<(Option<Binding>, Option<Vec<usize>>)> = Vec::new();
         let children = self.stage.nodes[node as usize].children.clone();
         let subset_name = "GeomSubset";
@@ -283,6 +310,7 @@ impl Scene<'_, '_> {
             Some(indices)
                 if groups.len() == 1
                     && faces.triangles_only
+                    && !has_holes
                     && !left_handed
                     && plain(&normals)
                     && plain(&texcoords) =>

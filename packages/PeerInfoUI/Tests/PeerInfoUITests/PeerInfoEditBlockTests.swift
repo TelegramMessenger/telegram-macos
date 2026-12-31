@@ -3,19 +3,20 @@ import HostedRows
 import InputDataUI
 import InputView
 import LoomCore
+import LoomUI
 import PlatformServices
 import SwiftSignalKit
 import TelegramCore
-import TelegramTheme
 import XCTest
 @testable import PeerInfoUI
 
-final class PeerInfoEditBlockTests: XCTestCase {
-    private func row(_ index: Int, _ action: PeerInfoEditActionKind? = nil, field: PeerInfoEditField? = nil, section: Int = 0, metadata: LoomRecord = [:]) -> PeerInfoEntry {
+final class PeerInfoEditBlockTests: PeerInfoInstalledTestCase {
+    private func row(_ index: Int, _ action: PeerInfoEditActionKind? = nil, field: PeerInfoEditField? = nil, section: Int = 0, metadata: LoomRecord = [:],
+                     content: PeerInfoEntry.Content = .init { HostedRowItem($1, stableId: $0.stableId) }) -> PeerInfoEntry {
         var input = metadata
         if let field { input = ["id": .string(field.id.rawValue), "text": .string(field.text), "peer": field.peerKind.map(Value.string) ?? .null] }
         return PeerInfoEntry(placement: .init(section: field?.section ?? section, position: field?.viewType ?? .legacy, id: index, order: index, action: action, input: input, noteEntities: field?.entities ?? []),
-                             content: .init { HostedRowItem($1, stableId: $0.stableId) })
+                             content: content)
     }
 
     private func fold(_ entries: [PeerInfoEntry], enabled: Bool = true, includesNotes: Bool = false, environment: LoomUIEnvironment?, session: Int) -> [PeerInfoEntry] {
@@ -23,6 +24,8 @@ final class PeerInfoEditBlockTests: XCTestCase {
     }
 
     private func block(_ entry: PeerInfoEntry?) -> PeerInfoEditBlock? { entry?.content.facts.first as? PeerInfoEditBlock }
+
+    private func records(_ value: Value?) -> [LoomRecord] { (value?.asList ?? []).map { PeerInfoHeaderInk.record($0) } }
 
     private func ids(_ entries: some Sequence<PeerInfoEntry>) -> [Int] { entries.compactMap { block($0) == nil ? $0.placement.id : nil } }
 
@@ -34,14 +37,6 @@ final class PeerInfoEditBlockTests: XCTestCase {
 
     private func replaceNames(_ entries: [PeerInfoEntry], peer: TelegramUser, isContact: Bool, environment: LoomUIEnvironment?, session: Int) -> [PeerInfoEntry] {
         fold(entries, enabled: peer.botInfo.map { $0.flags.contains(.canEdit) } ?? isContact, includesNotes: isContact, environment: environment, session: session)
-    }
-
-    private func namesEditing(_ get: @escaping () -> UserInfoEditingState, _ set: @escaping (UserInfoEditingState) -> Void) -> PeerInfoEditEditing {
-        PeerInfoEditEditing(draft: { .record(get().texts) }, input: { id, text, entities in
-            var d = get()
-            if id == .firstName { d.editingFirstName = text } else if id == .lastName { d.editingLastName = text } else if id == .note { d.editingNotes = .init(text: text, entities: ChatTextRecords.messageEntities(text, entities)) }
-            set(d)
-        })
     }
 
     private func nameEntries(firstName: String = "Alice", lastName: String = "Cooper", bot: Bool = false) -> [PeerInfoEntry] {
@@ -59,12 +54,13 @@ final class PeerInfoEditBlockTests: XCTestCase {
         var rows: [PeerInfoEntry] = []
         if let title { rows.append(row(1, field: .init(section: 1, id: .title, peerKind: channel ? "channel" : "group", text: title, viewType: about == nil ? .singleItem : .firstItem))) }
         if let about { rows.append(row(2, field: .init(section: 1, id: .about, text: about, viewType: title == nil ? .singleItem : .lastItem))) }
-        rows.append(row(3, section: 1, metadata: ["infoFooter": channel ? "channel" : "group"]))
+        rows.append(row(3, section: 1, metadata: ["infoFooter": channel ? "channel" : "group"], content: .init {
+            PeerInfoEditFooterItem($1, stableId: $0.stableId, kind: .aboutFooter, text: "Edit **description**", viewType: .textBottomItem)
+        }))
         return rows
     }
 
     func testEditFoldsCoverNamesNotesInfoActionsAndRejectBrokenRuns() throws {
-        UITestBootstrap.install()
         let env = testLightEnvironment()
         for bot in [false, true] {
             let rows = nameEntries(bot: bot)
@@ -72,7 +68,7 @@ final class PeerInfoEditBlockTests: XCTestCase {
             let block = try XCTUnwrap(self.block(folded[1]))
             XCTAssertEqual(folded.count, 3)
             XCTAssertEqual(ids(block.rows), [103, 104])
-            XCTAssertEqual(block.cards[0].fields.map(\.peerKind), [nil, bot ? "bot" : "user"])
+            XCTAssertEqual(records(records(block.editor["cards"])[0]["fields"]).map { $0["peerKind"]?.asString }, [nil, bot ? "bot" : "user"])
             XCTAssertEqual(folded[1].stableId, AnyHashable(60_000))
             XCTAssertTrue(folded[1] < rows[3] && !(folded[1] < rows[0]))
             XCTAssertEqual(replaceNames([rows[0], rows[1], rows[3], rows[2]], peer: editUser(bot: bot), isContact: !bot, environment: env, session: 4).count, 4)
@@ -84,23 +80,26 @@ final class PeerInfoEditBlockTests: XCTestCase {
         }
         let withNotes = Array(rows.prefix(3)) + notesEntries("Lab note") + [rows[3]]
         let coloured = try XCTUnwrap(block(replaceNames(withNotes, peer: editUser(coloured: true), isContact: true, environment: env, session: 4)[1]))
-        XCTAssertEqual(coloured.cards.map { $0.fields.map(\.id) }, [[.firstName, .lastName], [.note]])
-        XCTAssertEqual(coloured.cards[1].footerIndex, 4)
-        XCTAssertEqual(coloured.cards[1].gapHeight, 16)
-        XCTAssertEqual(block(fold(withNotes, includesNotes: false, environment: env, session: 4)[1])?.cards.map { $0.fields.map(\.id) }, [[.firstName, .lastName]])
+        func fieldIDs(_ block: PeerInfoEditBlock?) -> [[String?]] {
+            records(block?.editor["cards"]).map { records($0["fields"]).map { $0["id"]?.asString } }
+        }
+        XCTAssertEqual(fieldIDs(coloured), [["firstName", "lastName"], ["note"]])
+        XCTAssertEqual(records(coloured.editor["cards"])[1]["footerIndex"]?.asInt, 4)
+        XCTAssertEqual(records(coloured.editor["cards"])[1]["gapHeight"]?.asDouble, 16)
+        XCTAssertEqual(fieldIDs(block(fold(withNotes, includesNotes: false, environment: env, session: 4)[1])), [["firstName", "lastName"]])
         for pos in 3 ... 5 {
             var broken = withNotes; broken.insert(row(160), at: pos)
-            XCTAssertEqual(block(fold(broken, includesNotes: true, environment: env, session: 4)[1])?.cards.map { $0.fields.map(\.id) }, [[.firstName, .lastName]])
+            XCTAssertEqual(fieldIDs(block(fold(broken, includesNotes: true, environment: env, session: 4)[1])), [["firstName", "lastName"]])
         }
-        XCTAssertEqual(block(fold(Array(withNotes.dropLast(2)), includesNotes: true, environment: env, session: 4)[1])?.cards.map { $0.fields.map(\.id) }, [[.firstName, .lastName]])
+        XCTAssertEqual(fieldIDs(block(fold(Array(withNotes.dropLast(2)), includesNotes: true, environment: env, session: 4)[1])), [["firstName", "lastName"]])
 
         for (channel, title, about) in [(false, "Group", "About"), (false, "Group", nil), (false, nil, "About"), (true, "Channel", "About"), (true, "Channel", nil), (true, nil, "About")] {
             let info = infoRows(title: title, about: about, channel: channel)
             let res = fold([row(0)] + info + [row(4)], enabled: true, environment: env, session: 7)
             let block = try XCTUnwrap(self.block(res[1]))
             XCTAssertEqual(res.count, 3)
-            XCTAssertEqual(block.cards[0].fields.map(\.text), [title, about].compactMap { $0 })
-            XCTAssertEqual(block.cards[0].peerKind, info.last?.placement.input?["infoFooter"]?.asString)
+            XCTAssertEqual(records(records(block.editor["cards"])[0]["fields"]).map { $0["text"]?.asString }, [title, about].filter { $0 != nil })
+            XCTAssertEqual(records(block.editor["cards"])[0]["peerKind"]?.asString, info.last?.placement.input?["infoFooter"]?.asString)
         }
         let full = infoRows(title: "Channel", about: "About", channel: true)
         var wrongSection = full; wrongSection[2].placement.section = 2
@@ -118,7 +117,7 @@ final class PeerInfoEditBlockTests: XCTestCase {
         let combined = replaceNames(Array(rows.dropLast()) + actions, peer: editUser(), isContact: true, environment: env, session: 2)
         let blocks = combined.compactMap { block($0) }
         XCTAssertEqual(blocks.count, 3)
-        XCTAssertEqual(ids(blocks[0].rows[try XCTUnwrap(blocks[0].cards[1].rowRange)]), [200, 201, 202])
+        XCTAssertEqual(ids(blocks[0].rows[blocks[0].actionRange]), [200, 201, 202])
         XCTAssertTrue(blocks[1].isStandaloneFooter)
         XCTAssertEqual(ids(blocks[2].rows), [205])
         XCTAssertEqual(ids(combined), [100, 204, 206, 207])
@@ -129,46 +128,49 @@ final class PeerInfoEditBlockTests: XCTestCase {
         let pair: [PeerInfoEntry] = [row(1, .row), row(2, .row)]
         XCTAssertEqual(fold(pair, enabled: false, environment: env, session: 1).count, 2)
         XCTAssertNil(block(fold(pair, enabled: true, environment: nil, session: 1).first)?.environment)
-        XCTAssertEqual(block(fold(pair, enabled: true, environment: env, session: 1).first)?.cards.first?.rowRange, 0 ..< 2)
+        XCTAssertEqual(block(fold(pair, enabled: true, environment: env, session: 1).first)?.actionRange, 0 ..< 2)
     }
 
     func testEntryEqualityInputRoutingAndFooterAccessibility() throws {
-        UITestBootstrap.install()
         let env = testLightEnvironment()
-        func nameBlock(_ rows: [PeerInfoEntry], session: Int = 1) throws -> PeerInfoEditBlock {
-            try XCTUnwrap(block(replaceNames(rows, peer: editUser(), isContact: true, environment: env, session: session)[1]))
+        func editBlock(_ rows: [PeerInfoEntry], at index: Int = 0, session: Int = 1) throws -> PeerInfoEditBlock {
+            try XCTUnwrap(block(fold(rows, includesNotes: true, environment: env, session: session)[index]))
         }
-        let names = try nameBlock(nameEntries())
-        XCTAssertEqual(names, try nameBlock(nameEntries(firstName: "Alicia", lastName: "")))
-        XCTAssertFalse(try names == nameBlock(nameEntries(), session: 2) || names == nameBlock(nameEntries(bot: true)))
+        let names = try editBlock(nameEntries(), at: 1)
+        XCTAssertEqual(names, try editBlock(nameEntries(firstName: "Alicia", lastName: ""), at: 1))
+        XCTAssertFalse(try names == editBlock(nameEntries(), at: 1, session: 2) || names == editBlock(nameEntries(bot: true), at: 1))
 
-        func infoBlock(_ rows: [PeerInfoEntry], session: Int = 1) throws -> PeerInfoEditBlock {
-            try XCTUnwrap(block(fold(rows, enabled: true, environment: env, session: session).first))
-        }
         let info = infoRows(title: "Channel", about: "About", channel: true)
-        let original = try infoBlock(info)
-        XCTAssertEqual(original, try infoBlock(infoRows(title: "Typed", about: "Typed", channel: true)))
-        XCTAssertFalse(try original == infoBlock(info, session: 2) || original == infoBlock(infoRows(title: "Channel", about: nil, channel: true)))
+        let original = try editBlock(info)
+        XCTAssertEqual(original, try editBlock(infoRows(title: "Typed", about: "Typed", channel: true)))
+        XCTAssertFalse(try original == editBlock(info, session: 2) || original == editBlock(infoRows(title: "Channel", about: nil, channel: true)))
         var differentFooter = info; differentFooter[2].placement.input?["infoFooter"] = "group"
-        XCTAssertNotEqual(original, try infoBlock(differentFooter))
+        XCTAssertNotEqual(original, try editBlock(differentFooter))
 
-        let document = try PeerInfoLoomPage.source.bundledDocument()
         for bot in [false, true] {
             let note: CachedUserData.Note? = bot ? nil : .init(text: "Note", entities: [MessageTextEntity(range: 0 ..< 4, type: .Italic)])
-            var draft = UserInfoEditingState(editingFirstName: bot ? "Lab Bot" : "Alice", editingLastName: bot ? "Bot desc" : "Cooper", editingNotes: note)
-            let nameCard = PeerInfoEditCard(section: 0, fields: nameEntries(firstName: draft.editingFirstName ?? "", lastName: draft.editingLastName ?? "", bot: bot).compactMap(\.editField))
-            let noteField = PeerInfoEditField(section: 1, id: .note, text: "Note", viewType: .singleItem, entities: [MessageTextEntity(range: 0 ..< 4, type: .Bold)])
-            let cards = bot ? [nameCard] : [nameCard, PeerInfoEditCard(section: 1, fields: [noteField], gapHeight: 16)]
-            let runtime = PeerInfoEditPageRuntime.make(document, record: PeerInfoLoomEditItem.makeRecord(session: 1, cards: cards, draft: .record(draft.texts), presentation: theme), editing: namesEditing({ draft }, { draft = $0 }))
-            XCTAssertTrue(runtime.handle("input", ["firstName", "New name"]) && runtime.handle("input", ["lastName", ""]))
-            XCTAssertEqual(draft, .init(editingFirstName: "New name", editingLastName: "", editingNotes: note))
+            let draft = UserInfoEditingState(editingFirstName: bot ? "Lab Bot" : "Alice", editingLastName: bot ? "Bot desc" : "Cooper", editingNotes: note)
+            let entries = nameEntries(firstName: draft.editingFirstName ?? "", lastName: draft.editingLastName ?? "", bot: bot)
+            let notes = notesEntries("Note", entities: [MessageTextEntity(range: 0 ..< 4, type: .Bold)])
+            let block = try editBlock(bot ? entries : Array(entries.dropLast()) + notes, at: 1)
+            let arguments = testUserArgs(peerId: editUser(bot: bot).id, state: UserInfoState(editingState: draft))
+            arguments.beginLoomEditSession()
+            let page = testPage()
+            defer { withExtendedLifetime(page) {} }
+            page.peerInfoMerge(peerInfoInsert([block.item(1, page.bounds.size, arguments)]))
+            let view = try XCTUnwrap(page.screen?.loomView)
+            XCTAssertTrue(view.dispatch("input", ["firstName", "New name"]) && view.dispatch("input", ["lastName", ""]))
+            XCTAssertEqual((arguments.state as? UserInfoState)?.editingState, .init(editingFirstName: "New name", editingLastName: "", editingNotes: note))
             if !bot {
-                XCTAssertEqual(runtime.value(of: "noteEntities"), [.record(["type": "italic", "offset": 0, "length": 4])])
-                XCTAssertTrue(runtime.handle("input", ["note", "🙂 Update", [.record(["type": "bold", "offset": 3, "length": 6]), .record(["type": "italic", "offset": 9, "length": 1])]]))
-                XCTAssertEqual(draft.editingNotes, .init(text: "🙂 Update", entities: [MessageTextEntity(range: 3 ..< 9, type: .Bold)]))
+                let saved = testPage()
+                let item = PeerInfoLoomEditItem(saved.bounds.size, stableId: 1, context: arguments.context, environment: env, block: block, editing: nil)
+                saved.peerInfoMerge(peerInfoInsert([item]))
+                XCTAssertEqual(saved.screen?.loomView?.value(of: "noteEntities"), [.record(["type": "bold", "offset": 0, "length": 4])])
+                XCTAssertEqual(view.value(of: "noteEntities"), [.record(["type": "italic", "offset": 0, "length": 4])])
+                XCTAssertTrue(view.dispatch("input", ["note", "🙂 Update", [.record(["type": "bold", "offset": 3, "length": 6]), .record(["type": "italic", "offset": 9, "length": 1])]]))
+                XCTAssertEqual((arguments.state as? UserInfoState)?.editingState?.editingNotes, .init(text: "🙂 Update", entities: [MessageTextEntity(range: 3 ..< 9, type: .Bold)]))
             }
         }
-        let card = PeerInfoEditCard(section: 1, fields: info.compactMap(\.editField), peerKind: info.last?.placement.input?["infoFooter"]?.asString)
         var draftTitle: String?; var draftAbout = "About from draft"; var session = 7; var isEditing = true; var writes: [[String]] = []
         let editing = PeerInfoEditEditing(draft: {
             session == 7 && isEditing ? .record(["title": draftTitle.map(Value.string) ?? .null, "about": .string(draftAbout)]) : nil
@@ -177,14 +179,36 @@ final class PeerInfoEditBlockTests: XCTestCase {
             if id == .title { draftTitle = text; writes.append(["title", text]) }
             else if id == .about { draftAbout = text; writes.append(["about", text]) }
         })
-        let runtime = PeerInfoEditPageRuntime.make(document, record: PeerInfoLoomEditItem.makeRecord(session: session, cards: [card], draft: editing.draft(), presentation: theme), editing: editing)
-        runtime.activateSources()
-        XCTAssertEqual(runtime.value(of: "title"), "Channel")
-        XCTAssertEqual(runtime.value(of: "about"), "About from draft")
-        XCTAssertTrue(runtime.handle("input", ["title", "Updated"]) && runtime.handle("input", ["about", ""]))
-        isEditing = false; _ = runtime.handle("input", ["title", "After cancel"])
-        isEditing = true; session += 1; _ = runtime.handle("input", ["about", "Old session"])
-        XCTAssertEqual(writes, [["title", "Updated"], ["about", ""]])
+        let reset = row(4, .row, content: .init { PeerInfoActionRowItem($1, stableId: $0.stableId, role: ["title": "Reset"], viewType: .singleItem) })
+        let diagnostics = LoomDiagnostics(), active = PeerInfoEditSession(id: session)
+        let page = diagnostics.withRecording { testPage() }
+        let item = PeerInfoLoomEditItem(page.bounds.size, stableId: 1, context: EntryTestContext(), environment: env,
+                                        block: try editBlock(info + [reset], session: session), editing: editing, editSession: active)
+        page.peerInfoMerge(peerInfoInsert([item]))
+        let view = try XCTUnwrap(page.screen?.loomView)
+        let edit = PeerInfoHeaderInk.record(records(view.value(of: "rows")).first?["edit"])
+        let footer = PeerInfoHeaderInk.record(edit["footerRow"]), action = records(edit["actions"]).first
+        XCTAssertEqual([footer["id"], footer["index"], footer["markdown"], footer["plain"]], ["a2", 2, "Edit **description**", "Edit description"])
+        XCTAssertEqual([action?["id"], action?["index"], action?["name"]], ["a3", 3, "Reset"])
+        XCTAssertEqual(view.value(of: "title"), "Channel")
+        XCTAssertEqual(view.value(of: "about"), "About from draft")
+        XCTAssertTrue(view.dispatch("input", ["title", "Updated"]) && view.dispatch("input", ["about", ""]))
+        active.hasPendingLoomSubmission = true
+        page.peerInfoReload(row: 0, animated: false)
+        var updates: [Value?] = []
+        diagnostics.onEntry = { if $0.kind == "handled", $0.name == "updatePage" || $0.name == "updateEdit" { updates.append($0.arguments?.first) } }
+        page.peerInfoMerge(peerInfoInsert([]))
+        diagnostics.onEntry = nil
+        if LoomDiagnostics.isAvailable { XCTAssertEqual(updates, [page.rowsValue()]) }
+        XCTAssertEqual(view.value(of: "editSaving"), .bool(true))
+        XCTAssertEqual(view.value(of: "editGradientSession"), .int(session))
+        view.dispatch("input", ["title", "While saving"])
+        XCTAssertTrue(active.finishSubmission())
+        page.peerInfoMerge(peerInfoInsert([]))
+        XCTAssertEqual(view.value(of: "editSaving"), .bool(false))
+        isEditing = false; view.dispatch("input", ["title", "After cancel"])
+        isEditing = true; session += 1; view.dispatch("input", ["about", "Old session"])
+        withExtendedLifetime(page) { XCTAssertEqual(writes, [["title", "Updated"], ["about", ""]]) }
         XCTAssertNil(editing.draft())
 
         let registry = PeerInfoProfileRowText()

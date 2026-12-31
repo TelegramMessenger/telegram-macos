@@ -448,11 +448,11 @@ redraw paint=0 items=0 art=-
 can undo=1 redo=0 clear=1
 > release
 order -
-strokes k1,k2,k3,k4,k5,k6
+strokes k1,k2,k3,k4,k5,k6,k7
 selected -
 editing -
-history undo=6 redo=0
-undotop strokes=k1,k2,k3,k4,k5 order=-
+history undo=7 redo=0
+undotop strokes=k1,k2,k3,k4,k5,k6 order=-
 redotop -
 view zoom=x3ff0000000000000 scale=x3fe0000000000000 frame=x0000000000000000,x0000000000000000,x4089000000000000,x4082c00000000000
 snap x=0 y=0 guide=-
@@ -460,16 +460,16 @@ handles -
 outline -
 tool arrow color=x3ff0000000000000,x3fe1515151515151,x0000000000000000,x3ff0000000000000 size=x3fcd70a3d70a3d71 drawColor=x3ff0000000000000,x3fe1515151515151,x0000000000000000,x3ff0000000000000
 preview x0000000000000000
-redraw paint=0 items=0 art=-
+redraw paint=1 items=0 art=-
 can undo=1 redo=0 clear=1
 > undo
 order -
-strokes k1,k2,k3,k4,k5
+strokes k1,k2,k3,k4,k5,k6
 selected -
 editing -
-history undo=5 redo=1
-undotop strokes=k1,k2,k3,k4 order=-
-redotop strokes=k1,k2,k3,k4,k5,k6 order=-
+history undo=6 redo=1
+undotop strokes=k1,k2,k3,k4,k5 order=-
+redotop strokes=k1,k2,k3,k4,k5,k6,k7 order=-
 view zoom=x3ff0000000000000 scale=x3fe0000000000000 frame=x0000000000000000,x0000000000000000,x4089000000000000,x4082c00000000000
 snap x=0 y=0 guide=-
 handles -

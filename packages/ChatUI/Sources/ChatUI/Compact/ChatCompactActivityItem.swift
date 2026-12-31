@@ -3,7 +3,7 @@ import ChatHistoryModel
 import ChatModeTypes
 import HostedRows
 import Foundation; import InputTextView
-import LoomCore
+import LoomApp
 import LoomUI
 import TelegramCore
 import TelegramTheme

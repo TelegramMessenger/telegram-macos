@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
 use std::collections::HashSet;
-use telegram_qr_reader::{Correction, QrMessage, QrPicture, QrVersion, codes_in_rgba, codes_in_rgba_strided};
+use telegram_qr_reader::{Correction, QrMessage, QrPicture, QrPixels, QrVersion, codes_in_rgba, codes_in_rgba_strided};
 
 const LINK: &str = "https://t.me/telegram";
 const LETTERS: &[u8; 45] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
@@ -618,6 +618,70 @@ fn reads_transparent_and_coloured_codes() {
     for pixels in [transparent, blue] {
         let found: Vec<String> = codes_in_rgba(&pixels, 240, 240).into_iter().map(|c| c.text).collect();
         assert_eq!(found, vec![LINK]);
+    }
+}
+
+#[test]
+fn reads_white_qr_exported_on_transparency() {
+    let ffmpeg_qrencodesrc_rows: [u64; 37] = [
+        0,
+        0,
+        0,
+        0,
+        0x1fd9707f0,
+        0x1048a3410,
+        0x1748725d0,
+        0x1753235d0,
+        0x174cb15d0,
+        0x104084410,
+        0x1fd5557f0,
+        0x0007eb000,
+        0x0b60f17a0,
+        0x0ec5809c0,
+        0x02fb0d710,
+        0x121a49320,
+        0x087594f70,
+        0x155485050,
+        0x12ed35450,
+        0x1f61f3010,
+        0x03a6c0700,
+        0x01e030970,
+        0x1309657f0,
+        0x0cf983a70,
+        0x17fb015b0,
+        0x071acd000,
+        0x0559fc7f0,
+        0x131c67410,
+        0x01faf15d0,
+        0x0e846b5d0,
+        0x19b0b85d0,
+        0x173549410,
+        0x01e8a07f0,
+        0,
+        0,
+        0,
+        0,
+    ];
+    let scale = 8;
+    let side = ffmpeg_qrencodesrc_rows.len() * scale;
+    for (ink, opacity) in [(0u8, 255u8), (128, 255), (255, 255), (255, 192)] {
+        let gray = (u16::from(ink) * u16::from(opacity) / 255) as u8;
+        let mut pixels = Vec::with_capacity(side * side * 4);
+        for y in 0..side {
+            let row = ffmpeg_qrencodesrc_rows[y / scale];
+            for x in 0..side {
+                let pixel = if row & (1 << (x / scale)) != 0 { [gray, gray, gray, opacity] } else { [0; 4] };
+                pixels.extend(pixel);
+            }
+        }
+        let mut streamed = QrPixels::new(side, side).unwrap();
+        for batch in pixels.chunks(16_384 * 4) {
+            assert!(streamed.add(batch));
+        }
+        for codes in [streamed.codes().unwrap(), codes_in_rgba(&pixels, side, side)] {
+            assert_eq!(codes.len(), 1, "ink {ink}, opacity {opacity}");
+            assert_eq!(codes[0].text, LINK);
+        }
     }
 }
 

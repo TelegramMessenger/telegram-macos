@@ -1185,3 +1185,10 @@ test "forum rows follow the swipe distance and settle at either end" {
     expect(rowHideProgress(["distance": 270, "width": 346]) == 1)
     expect(rowHideProgress(["distance": -5, "width": 346]) == 0)
 }
+
+test "the first topic icon moves to the left and the title and message stay" {
+    expect(topicSpans(["chipsBlock": true, "chips": [["text": "🤡", "emoji": "topic"], ["text": " General"], ["text": "\n"], ["text": "Hi"]]], false)
+        == [["text": "🤡", "emoji": "topic"], ["text": " ", "size": 1, "kern": 5 - 0.28], ["text": " General"], ["text": "\n"], ["text": " ", "size": 1, "kern": 5 - 0.28], ["text": "Hi"]])
+    expect(topicSpans(["chips": [["text": "🤡", "emoji": "topic"], ["text": " General"]]], false) == [["text": "🤡", "emoji": "topic"], ["text": " General"]])
+    expect(topicLead(["chipsBlock": true, "chips": [["text": "General"]]]) == 0)
+}

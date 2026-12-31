@@ -1,3 +1,13 @@
+test "locked shortcuts stay visible while editable shortcuts can record" {
+    expect(element("chat_open_info").visible && element("chat_open_info").disabled)
+    expect(element("reply_to_message").visible && element("reply_to_message").disabled)
+    expect(element("edit_message").visible && element("edit_message").disabled)
+    expect(element("fixed:chat_open_info").exists)
+    expect(!element("edit_media").disabled && !element("search_in_chat").disabled)
+    tap("edit_media")
+    expect(recording == "edit_media")
+}
+
 test "replace leaves a shortcut reassigned during the question alone" {
     set(stored: ["overrides": [["id": "global_search", "key": "cmd+E"]], "custom": [], "commands": []])
     tap("quick_search")

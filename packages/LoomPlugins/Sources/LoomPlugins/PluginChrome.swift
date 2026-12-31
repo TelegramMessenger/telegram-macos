@@ -1,6 +1,6 @@
 import Foundation
 import LoomCompilerXPC
-import LoomCore
+import LoomApp
 import LoomUI
 
 public struct LoomPluginChromeInsets: Equatable {
@@ -41,7 +41,6 @@ public final class LoomPluginFloatingChrome {
     public static let margin: CGFloat = 10
     public static let gap: CGFloat = 8
     static let collapseWidth: CGFloat = 420
-    static let maximumName: CGFloat = 180
 
     let host: LoomView
     public let badge: LoomView
@@ -64,7 +63,7 @@ public final class LoomPluginFloatingChrome {
         badge = LoomPluginInterface.view("plugin.floatingBadge", theme: theme, state: [
             "name": .string(name), "icon": .string(icon)
         ], size: CGSize(width: 120, height: Self.control), localize: localize, images: images)
-        nameWidth = min(Self.maximumName, ceil(LoomTextMetrics.width(name, font: FontSpec(size: 12, weight: "semibold"))))
+        nameWidth = CGFloat(Rules(document: badge.pageDocument, initialState: ["name": .string(name)], libraries: .standard, trust: .app).run("measureName", reading: "nameWidth")?.asDouble ?? 0)
         badge.backgroundToken = "clear"
         badge.onEmit = { [weak self] action, _ in if action == "details" { self?.onAction?("details") } }
         host.addSubview(badge)

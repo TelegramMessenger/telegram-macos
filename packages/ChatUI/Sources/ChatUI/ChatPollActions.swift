@@ -1,7 +1,7 @@
 import ChatPollRules
 import FeatureNavigation
 import InputDataUI
-import LoomCore
+import LoomApp
 import Foundation
 import TelegramCore
 

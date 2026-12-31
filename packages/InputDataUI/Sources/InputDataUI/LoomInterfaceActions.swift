@@ -42,7 +42,7 @@ public extension LoomCall {
 public enum LoomInterfaceActions {
     private static var presses = 0
 
-    static func leavesRecorder(_ event: PlatformInputEvent, in window: HandlerWindow, view: LoomView) -> Bool {
+    static func leavesRecorder(_ event: PlatformInputEvent, in window: HandlerWindow, view: any LoomPageView) -> Bool {
         if event.kind == .keyDown { return window.isEditingText && !window.hasFocus(in: view) }
         return window.host(at: event.locationInWindow)?.isWithin(view) != true
     }
@@ -240,7 +240,7 @@ public enum LoomInterfaceActions {
         }
         libraries.implementSource("ui.recordKeys") { args, call, update in
             guard args.first?.isTruthy == true else { return {} }
-            let monitor = Platform.current.input.monitorLocal([.keyDown, .mouseDown, .rightMouseDown, .otherMouseDown]) { [weak view = call.origin as? LoomView] event in
+            let monitor = Platform.current.input.monitorLocal([.keyDown, .mouseDown, .rightMouseDown, .otherMouseDown]) { [weak view = call.origin as? any LoomPageView] event in
                 guard let view, let window = view.window as? HandlerWindow, LoomModals.recordsKey(event, for: view) else { return event }
                 let cancel = leavesRecorder(event, in: window, view: view)
                 guard cancel || event.kind == .keyDown else { return event }
@@ -265,12 +265,11 @@ public enum LoomInterfaceActions {
             return { item.cancel() }
         }
         libraries.bindAction("ui.scrollTop") { (animated: Bool, call: LoomCall) in
-            guard let view = call.origin as? LoomView, let scroll = view.firstScroll(), scroll.scrollOffset.y != 0 else { return }
-            view.scroll(scroll, toOffset: 0, animated: animated)
+            if let page = call.origin as? any LoomPageView, let scroll = page.pageScroll, scroll.scrollOffset.y != 0 { page.scrollPage(to: 0, animated: animated) }
         }
         libraries.bindAction("ui.reveal") { (id: String, flash: Bool?, animated: Bool?, call: LoomCall) in
             guard let view = call.origin as? any LoomPageView, !id.isEmpty else { return }
-            if animated != false, let view = view as? LoomView { view.revealWhenReady(id: id, flash: flash ?? true) }
+            if animated != false { view.revealWhenReady(id: id, flash: flash ?? true) }
             else { view.reveal(id: id, animated: animated ?? true, flash: flash ?? true) }
         }
         viewAction("ui.revealMinimal", count: 2) { view, args, _ in
@@ -300,6 +299,6 @@ public enum LoomInterfaceActions {
             call.waiveTimeout()
             if host.show(LoomMenuItem.parse(items), in: view, call, slide: slider(call), close: { call.reply() }, send: call.reply) == nil { call.reply() }
         }
-        libraries.implementAction("ui.pass") { _, call in (call.origin as? LoomView)?.passEvent() }
+        libraries.implementAction("ui.pass") { _, call in (call.origin as? any LoomPageView)?.passEvent() }
     }
 }

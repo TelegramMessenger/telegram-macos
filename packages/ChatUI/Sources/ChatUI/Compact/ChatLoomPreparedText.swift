@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore; import PlatformServices
+import LoomApp; import PlatformServices
 import InlineText
 import LoomUI
 import LottiePlayer

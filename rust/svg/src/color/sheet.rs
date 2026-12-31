@@ -1,15 +1,17 @@
-use super::tree::{Declaration, Declarations, Span, Texts, cost, cost_of_declarations};
+use super::tree::{Declaration, Declarations, Span, Texts, Tree, cost, cost_of_declarations};
+use super::words::Name;
 use crate::memory::Error;
-use crate::scan::{find_byte, is_space, trimmed};
+use crate::scan::{find_byte, is_space, trimmed, words};
 
 const MOST_RULES: usize = 1 << 15;
 
 struct Rule {
+    outer: Span,
     name: Option<Span>,
     id: Option<Span>,
     classes: Vec<Span>,
     body: Declarations,
-    order: u32,
+    weight: [usize; 4],
     cost: usize,
     cost_of_a_class: usize,
 }
@@ -26,8 +28,47 @@ impl Rule {
         }
     }
 
-    fn weight(&self) -> (bool, usize, bool, u32) {
-        (self.id.is_some(), self.classes.len(), self.name.is_some(), self.order)
+    fn is_inside(
+        &self,
+        tree: &Tree,
+        top: usize,
+        mut index: usize,
+        mut allows: impl FnMut(usize) -> bool,
+    ) -> Option<bool> {
+        let mut outer = tree.text(self.outer);
+        let mut again = None;
+        while !outer.is_empty() {
+            let Some(parent) = tree.elements()[index].parent().filter(|_| index != top) else {
+                return Some(false);
+            };
+            let end = outer.iter().rposition(|&byte| !is_joint(byte)).map_or(0, |mark| mark + 1);
+            let start = start_of_the_last_part(&outer[..end]);
+            if !outer[end..].contains(&b'>') {
+                again = Some((outer, parent));
+            }
+            let part = &outer[start..end];
+            let [classes, id] = [Name::Class, Name::Id].map(|name| tree.attribute(parent, name));
+            let classes = classes.unwrap_or_default();
+            let count = part.iter().filter(|&&byte| byte == b'.').count();
+            if !allows(cost(outer.len() - start) + count * cost(classes.len())) {
+                return None;
+            }
+            let is_named = pieces(part).all(|piece| match piece[0] {
+                b'.' => words(classes).any(|class| class == &piece[1..]),
+                b'#' => id == Some(&piece[1..]),
+                b'*' => true,
+                _ => tree.text_of(parent) == piece,
+            });
+            if is_named {
+                (outer, index) = (&outer[..start], parent);
+            } else {
+                let Some(place) = again else {
+                    return Some(false);
+                };
+                (outer, index) = place;
+            }
+        }
+        Some(true)
     }
 }
 
@@ -65,7 +106,7 @@ impl Rules {
             let mut from = start;
             for selector in head.split(|&byte| byte == b',') {
                 let (skipped, name) = trimmed(selector);
-                if let Some(rule) = rule(name, place.part(from + skipped, name), body, cost, rules.len() as u32) {
+                if let Some(rule) = rule(name, place.part(from + skipped, name), body, cost, rules.len()) {
                     rules.push(rule);
                 }
                 if rules.len() > MOST_RULES {
@@ -75,7 +116,8 @@ impl Rules {
             }
         }
         rules.sort_by(|first, second| first.key(texts).cmp(&second.key(texts)));
-        let only_classes = rules.iter().all(|rule| rule.name.is_none() && rule.id.is_none() && rule.classes.len() == 1);
+        let is_a_class = |rule: &Rule| rule.name.is_none() && rule.id.is_none() && rule.classes.len() == 1;
+        let only_classes = rules.iter().all(|rule| rule.outer.length() == 0 && is_a_class(rule));
         Ok(Self { rules, only_classes })
     }
 
@@ -106,11 +148,13 @@ impl Rules {
     pub fn of(
         &self,
         texts: &Texts<Vec<u8>>,
-        name: &[u8],
-        id: Option<&[u8]>,
+        tree: &Tree,
+        top: usize,
+        index: usize,
         classes: &[&[u8]],
         mut allows: impl FnMut(usize) -> bool,
     ) -> Option<Vec<Declarations>> {
+        let (name, id) = (tree.text_of(index), tree.attribute(index, Name::Id));
         let mut found: Vec<&Rule> = Vec::new();
         let keys = [(b'*', &b""[..]), (0, name)].into_iter();
         let keys = keys.chain(classes.iter().map(|&class| (b'.', class))).chain(id.map(|id| (b'#', id)));
@@ -122,38 +166,61 @@ impl Rules {
                 }
                 let is_named = rule.name.is_none_or(|span| texts.get(span) == name);
                 let has_id = rule.id.is_none_or(|span| Some(texts.get(span)) == id);
-                if is_named && has_id && rule.classes.iter().all(|&class| classes.contains(&texts.get(class))) {
+                let has_classes = rule.classes.iter().all(|&class| classes.contains(&texts.get(class)));
+                if is_named && has_id && has_classes && rule.is_inside(tree, top, index, &mut allows)? {
                     found.push(rule);
                 }
             }
         }
-        found.sort_by_key(|rule| rule.weight());
-        found.dedup_by_key(|rule| rule.order);
+        found.sort_by_key(|rule| rule.weight);
+        found.dedup_by_key(|rule| rule.weight);
         Some(found.into_iter().map(|rule| rule.body).collect())
     }
 }
 
-fn rule(selector: &[u8], place: Span, body: Declarations, cost: usize, order: u32) -> Option<Rule> {
-    let is_refused = |&byte: &u8| is_space(byte) || matches!(byte, b'>' | b'+' | b'~' | b':' | b'[');
-    if selector.is_empty() || selector.iter().any(is_refused) {
+fn is_joint(byte: u8) -> bool {
+    is_space(byte) || byte == b'>'
+}
+
+fn start_of_the_last_part(selector: &[u8]) -> usize {
+    selector.iter().rposition(|&byte| is_joint(byte)).map_or(0, |mark| mark + 1)
+}
+
+fn pieces(part: &[u8]) -> impl Iterator<Item = &[u8]> {
+    part.chunk_by(|_, byte| !matches!(byte, b'.' | b'#'))
+}
+
+fn rule(selector: &[u8], place: Span, body: Declarations, cost: usize, order: usize) -> Option<Rule> {
+    let is_refused = |&byte: &u8| matches!(byte, b'+' | b'~' | b':' | b'[');
+    let is_empty = |parts: &[u8]| trimmed(parts).1.is_empty();
+    if selector.iter().any(is_refused) || selector.split(|&byte| byte == b'>').any(is_empty) {
         return None;
     }
-    let mut rule = Rule { name: None, id: None, classes: Vec::new(), body, order, cost, cost_of_a_class: 0 };
-    let mut start = 0;
-    while start < selector.len() {
-        let length = selector[start + 1..].iter().position(|&byte| matches!(byte, b'.' | b'#'));
-        let end = length.map_or(selector.len(), |length| start + 1 + length);
-        let (name, rest) = (&selector[start..end], &selector[start + 1..end]);
-        match selector[start] {
+    let mut weight = [0, 0, 0, order];
+    for piece in selector.split(|&byte| is_joint(byte)).flat_map(pieces) {
+        match piece[0] {
+            b'#' => weight[0] += 1,
+            b'.' => weight[1] += 1,
+            b'*' => {}
+            _ => weight[2] += 1,
+        }
+    }
+    let mut start = start_of_the_last_part(selector);
+    let (outer, last) = selector.split_at(start);
+    let outer = place.part(0, outer);
+    let mut rule = Rule { outer, name: None, id: None, classes: Vec::new(), body, weight, cost, cost_of_a_class: 0 };
+    for piece in pieces(last) {
+        let rest = &piece[1..];
+        match piece[0] {
             b'.' => {
                 rule.classes.push(place.part(start + 1, rest));
                 rule.cost_of_a_class += self::cost(rest.len());
             }
             b'#' => rule.id = Some(place.part(start + 1, rest)),
             b'*' => {}
-            _ => rule.name = Some(place.part(start, name)),
+            _ => rule.name = Some(place.part(start, piece)),
         }
-        start = end;
+        start += piece.len();
     }
     let length = |span: Option<Span>| span.map_or(0, Span::length);
     rule.cost += self::cost(length(rule.name)) + self::cost(length(rule.id));

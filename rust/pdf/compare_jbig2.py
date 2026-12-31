@@ -128,8 +128,13 @@ def cases(count=100_000):
         yield case(bytes(data), width=1 + next_int(29), height=1 + next_int(22), work=1 << 18)
 
 
-def run(*args):
-    return subprocess.run(args, check=True, stdout=subprocess.PIPE).stdout.decode("ascii").splitlines()
+def run(program, inputs, count):
+    lines = subprocess.run([program, inputs], check=True, stdout=subprocess.PIPE).stdout.decode("ascii").splitlines()
+    if len(lines) != count:
+        raise SystemExit(f"{program}: expected {count} JBIG2 replies, got {len(lines)}")
+    if any(not line.strip() for line in lines):
+        raise SystemExit(f"{program}: blank JBIG2 reply")
+    return lines
 
 
 def reference(main, scratch):
@@ -217,17 +222,21 @@ def main():
             if args.bench:
                 benchmark(swift, rust, inputs)
                 return
-        corpus = b"".join(cases())
+        corpus = bytearray()
+        count = 0
+        for count, data in enumerate(cases(), 1):
+            corpus.extend(data)
         inputs.write_bytes(corpus)
         if args.swift:
-            answers = [row.split("#")[0] for row in run(swift, inputs)]
-            if args.save:
-                args.save.write_text("\n".join(summary(answers, corpus)) + "\n", encoding="utf-8")
-        expected = (args.save or HERE / "tests" / "jbig2.txt").read_text(encoding="utf-8").splitlines()
-        output = run(rust, inputs)
+            answers = [row.split("#")[0] for row in run(swift, inputs, count)]
+        output = run(rust, inputs, count)
         if args.swift:
             compare(output, answers)
-        compare(summary(output, corpus), expected)
+        if args.save:
+            args.save.write_text("\n".join(summary(answers, corpus)) + "\n", encoding="utf-8")
+        else:
+            expected = (HERE / "tests" / "jbig2.txt").read_text(encoding="utf-8").splitlines()
+            compare(summary(output, corpus), expected)
         print(f"JBIG2 {profile} matched {len(output)} cases")
 
 

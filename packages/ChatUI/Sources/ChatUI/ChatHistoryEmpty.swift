@@ -1,5 +1,5 @@
 import ChatMessageContent
-import LoomCore
+import LoomApp
 import LoomUI
 import PlatformServices
 

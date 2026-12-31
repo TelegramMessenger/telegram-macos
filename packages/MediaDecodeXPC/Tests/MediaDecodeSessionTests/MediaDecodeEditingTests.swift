@@ -159,6 +159,28 @@ final class MediaDecodeEditingTests: MediaDecodeHelperTestCase {
         }
     }
 
+    func testAFilmGrowsWhileItIsReadAndMovesIntoPlace() throws {
+        let growing = output("mp4"), target = output("mp4"), size = CGSize(width: 64, height: 128), isWritten = expectation(description: "written")
+        let clip = try XCTUnwrap(films.trimmedVideo(url: file(MediaDecodeProcessTests.movie, "mp4"), start: 0, end: 6, includeAudio: true))
+        let larger = films.makePictureComposition(of: .composition(clip), renderSize: size, frameDuration: nil, renderer: nil) { picture, _ in picture.cropped(to: CGRect(x: 0, y: 0, width: 8, height: 32)).resized(to: size) }
+        let reader = try XCTUnwrap(films.makeSampleReader(for: larger, audioChannels: 2)), encoders = MediaEncoders.movies(client: decoder) { [service] in service }
+        let format = PlatformMovieFormat(width: 64, height: 128, look: .init(), soundRate: 44_100, soundChannels: 2, expectedSeconds: 6)
+        var sizes: [Int64] = []
+        let writer = try XCTUnwrap(PortableMovieWriter(growing, format, encoders, frameRate: reader.frameRate, destination: target) { size, _ in sizes.append(size) })
+        XCTAssertTrue(reader.start())
+        XCTAssertTrue(writer.append(from: reader))
+        writer.finish(at: try XCTUnwrap(PlatformVideoTime(ticks: 6, timescale: 1))) { saved in
+            XCTAssertTrue(saved)
+            isWritten.fulfill()
+        }
+        wait(for: [isWritten], timeout: 60)
+        XCTAssertGreaterThan(sizes.count, 1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: growing.path))
+        let contents = try XCTUnwrap(source.contents(of: target)), picture = try XCTUnwrap(contents.picture), sound = try XCTUnwrap(contents.sounds.first)
+        XCTAssertEqual(picture.size, size)
+        XCTAssertEqual([contents.duration.seconds, picture.start.seconds, picture.duration.seconds, sound.duration.seconds], [6, 0, 6, 1])
+    }
+
     func testACutKeeps4KWhileAnotherFilmIsPlaying() throws {
         let film = try file(Self.film("many-pictures-4k.mp4"), "mp4"), target = output("mp4"), clip = try XCTUnwrap(films.trimmedVideo(url: film, start: 0.04, end: 0.92, includeAudio: true))
         let playing = try XCTUnwrap(source.openPictures(of: file(Self.film("large.mp4"), "mp4"))), start = try XCTUnwrap(PlatformVideoTime(ticks: 0, timescale: 30))

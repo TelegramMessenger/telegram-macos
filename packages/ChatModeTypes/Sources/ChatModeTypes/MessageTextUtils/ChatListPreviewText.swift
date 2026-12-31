@@ -397,7 +397,7 @@ public func chatListPreviewText(accountPeerId: EnginePeer.Id, context: (any Acco
 }
 
 extension ChatListPreviewText {
-    public func loomModel(icons: Bool = false) -> Value {
+    public func loomModel(icons: Bool = false, emoji: (Int64, TelegramMediaFile?) -> String = { id, _ in String(id) }) -> Value {
         let marks: [Value] = coalescedMarks.compactMap { mark in
             var fields: [String: Value] = ["offset": .int(mark.location), "length": .int(mark.length)]
             switch mark.style {
@@ -407,9 +407,9 @@ extension ChatListPreviewText {
             case .italic: fields["kind"] = .string("italic")
             case .mono: fields["kind"] = .string("mono")
             case .strike: fields["kind"] = .string("strike")
-            case let .emoji(fileId, text, _):
+            case let .emoji(fileId, text, file):
                 fields["kind"] = .string("emoji")
-                fields["id"] = .string(String(fileId))
+                fields["id"] = .string(emoji(fileId, file))
                 fields["fallback"] = .string(text)
             case .icon:
                 guard icons else { return nil }

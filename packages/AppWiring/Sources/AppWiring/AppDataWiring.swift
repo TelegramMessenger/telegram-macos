@@ -4,7 +4,7 @@ import FoundationUtils
 import ImageCanvasUI
 import InputDataUI
 import LockdownDialogs
-import LoomCore
+import LoomApp
 import LoomSignalBridge
 import LoomTelegram
 import LoomTelegramAPI

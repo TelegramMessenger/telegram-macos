@@ -1,6 +1,6 @@
 @_spi(Testing) import AccountTestSupport
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomTelegram
 import LoomUI
 import RangeSet

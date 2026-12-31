@@ -27,14 +27,31 @@ These were refused before, so a formula with one of them was shown as its source
 - `\hspace`, `\mspace`, `\hskip`, `\mskip`, `\kern` and `\mkern` in `em`, `ex`, `mu`, `pt`, `bp`, `pc`, `mm`, `cm` and `in`. A point is a tenth of the size of the text, 100 em are the longest space.
 - `\tag` stands two quads behind the formula. `\label`, `\nonumber` and `\notag` are read and draw nothing.
 - `\mathscr` with the letters of `\mathcal`, and signs of the font such as `\varGamma`, `\coloneq`, `\oiint` and `\mapsfrom`.
+- `\bold` selects the same upright bold letters and digits as `\mathbf`, as in KaTeX. `compare.py` adds the alias to the old Swift reference, and the recorded tests include vector formulas that used to be shown as source.
+
+## Exponents and indices without a base
+
+Swift counted the shift of an exponent or index twice when no letter stood before it. So the picture of `_2`, as in `CO$_2$`, ended in the middle of the digit, and the picture of `^2` was taller than the digit needs. The crate counts it once, and `compare.py` makes the same change in the old Swift. This changes 654 of the 42,515 entries in `tests/layout.hashes`, all with such an exponent or index.
+
+## Greek letters
+
+Swift dropped a Greek letter that was typed or pasted as itself, so `A=πr^2` lost its `π`. The crate reads `Α` to `Ω` and `α` to `ω` as variables, like `\pi`, and `compare.py` makes the same change in the old Swift. This changes 491 of the 42,515 entries in `tests/layout.hashes` and 1 of `tests/reading.hashes`, all with such a letter.
 
 ## Words in other letters
 
 Swift placed each letter of `\text` on its own. So a system that shapes text saw single letters: Arabic was not joined, and Arabic and Hebrew stood from left to right. The crate places the whole text as one piece when the font lacks one of its letters. A text with only letters of the font is placed as before. `compare.py` makes the same change in the old Swift, as it does for the wide accents below.
 
+## Exponents beside tall parts
+
+Swift raised an exponent and lowered an index only beside a single large sign. Beside a bracket, a fraction, a root, a bar or a box they stayed at the height for a letter, so an exponent stood at the middle of a tall bracket. The crate follows `SuperscriptBaselineDropMax` and `SubscriptBaselineDropMin` of the font for every base that is not a text. The line of a root, a box and a crossing line keep the size of their own content and do not reach over the exponent. `compare.py` makes the same change in the old Swift. This changes 2,586 of the 42,515 entries in `tests/layout.hashes`.
+
 ## Wide accents
 
 Swift looked up `circumflex` and `tilde` by name. Neither name is in Latin Modern Math, so both commands stretched an empty glyph. For `\widehat` and `\widetilde`, the crate and the Swift reference in `compare.py` now choose a horizontal variant of U+0302 or U+0303 from the MATH table by the width of the base. The combining glyph has no advance, so a narrow base gets the first variant with a width. The mark fits the base exactly, so the bitmap keeps both ends. This changes 595 of the 42,515 entries in `tests/layout.hashes`, all with one of these commands.
+
+## Degrees of roots
+
+Swift kept the place of a degree without the place of its root. So in `y=\sqrt[3]{x}` the 3 stood on the y, and only a root at the start of its list was right. The crate places the degree at its root, and `compare.py` makes the same change in the old Swift. This changes 73 of the 42,515 entries in `tests/layout.hashes`, all with a degree in a root that does not start its list.
 
 ## Tests
 

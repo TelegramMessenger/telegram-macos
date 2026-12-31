@@ -279,7 +279,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
             }
             if self.isProfileIntended {
                 if loaded, !modes.isEmpty, let screen = self.screenProvider(), screen.isLoaded() {
-                    screen.loomView?.updateNow()
+                    screen.platformView?.updateNow()
                     self.prepareAttachedProfilePages()
                     self.syncProfilePage()
                 }
@@ -444,7 +444,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
 
     func attachProfileScreen(_ screen: LoomScreenController) {
         profileScreen = screen
-        screen.loomView?.onWindowChange = { [weak self] change in
+        screen.platformView?.onWindowChange = { [weak self] change in
             if case .attachment = change { self?.profileViewDidMoveToWindow() }
         }
         profileViewDidMoveToWindow()
@@ -537,7 +537,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
     }
 
     func escapeSelection() -> KeyHandlerResult {
-        screenProvider()?.loomView?.handleTaking("escape") == true ? .invoked : .rejected
+        screenProvider()?.platformView?.handleTaking("escape") == true ? .invoked : .rejected
     }
 
     var unableToHide: Bool {
@@ -590,12 +590,12 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
     }
 
     private func updateProfileKeyHandler() {
-        let window = isProfileScreenPresented ? profileScreen?.loomView?.handlerWindow : nil
+        let window = isProfileScreenPresented ? profileScreen?.platformView?.hostWindow as? HandlerWindow : nil
         guard profileKeyWindow !== window else { return }
         removeProfileKeyHandler()
         profileKeyWindow = window
         window?.set(.Tab, nil, with: self, priority: .modal) { [weak self] event in
-            guard let view = self?.screenProvider()?.loomView else { return .rejected }
+            guard let view = self?.screenProvider()?.platformView else { return .rejected }
             return view.handleTaking("key", [.string("tab"), LoomView.keyModifiers(event.modifiers)]) ? .invoked : .rejected
         }
     }
@@ -620,7 +620,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
         giftsExternalArguments?.setProfileColors(rowTheme?.backgroundColor, rowTheme?.grayTextColor)
         updateProfileBarButtons()
         if profileScreen?.view.window == nil {
-            mainTable?.loomView?.updateNow()
+            mainTable?.platformView?.updateNow()
         }
     }
 
@@ -749,7 +749,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
             if id.asString == "select" { self?.startSelection() }
         }
         guard !items.isEmpty else { return }
-        screen.loomView?.showMenu(items)
+        screen.platformView?.showMenu(items)
     }
 
     private var myStoriesController: PeerMediaMyStoriesPage? {

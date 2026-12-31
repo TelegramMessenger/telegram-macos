@@ -56,7 +56,7 @@ pub fn timecodes(text: &[u16], existing: &[Range<usize>], duration: f64, punctua
             } else if i == 0 || valid_before_timecode(text[i - 1]) {
                 active = Some(i..i);
             }
-        } else if delimiter(unit, punctuation)
+        } else if (surrogate(unit) || delimiter(unit, punctuation))
             && let Some(range) = active.take()
         {
             let Some(seconds) = parse_timecode(&text[range.clone()]) else { continue };
@@ -108,7 +108,7 @@ pub fn mentions(text: &[u16], punctuation: Punctuation) -> Vec<Range<usize>> {
 }
 
 fn valid_before_timecode(unit: u16) -> bool {
-    matches!(unit, 40 | 91) || surrogate(unit) || space(unit)
+    matches!(unit, 40 | 91 | 0x300c | 0x300e | 0x3010 | 0xff08 | 0xff3b) || surrogate(unit) || space(unit)
 }
 
 fn surrogate(unit: u16) -> bool {

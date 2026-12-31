@@ -1,7 +1,7 @@
 import FeatureNavigation
 import Foundation
 import InputDataUI
-import LoomUI
+import LoomApp
 import TelegramCore
 import TelegramMediaImages
 import TelegramMedia
@@ -21,9 +21,9 @@ final class StoryGridImages {
     init(account: Account, fallback: LoomImageSource?) {
         let images = LoomMediaImages(fallback: fallback)
         self.tiles = StoryTileImages(account: account, thumbnails: images)
-        self.source = StoryTiles.TileThumbnails(images)
+        self.source = StoryTiles.thumbnails(images)
         previews = LoomMediaImages(fallback: fallback)
-        menuImages = StoryTiles.TileThumbnails(previews, kind: .album)
+        menuImages = StoryTiles.thumbnails(previews, prefix: StoryTiles.albumPreview)
     }
 
     func selection(_ theme: ProfileColors?) -> String? {
@@ -55,7 +55,7 @@ final class StoryGridImages {
             guard let item = StoryTiles.thumbnail(account: tiles.account, storyId: story.id, peer: preview.peer, image: media as? TelegramMediaImage, file: media as? TelegramMediaFile) else { continue }
             let key = "\(album)_\(story.id)"
             items[key] = item
-            names[album] = StoryTiles.TileThumbnails.Kind.album.rawValue + key
+            names[album] = StoryTiles.albumPreview + key
         }
         previewKeys = Array(items.keys)
         previews.update(items)

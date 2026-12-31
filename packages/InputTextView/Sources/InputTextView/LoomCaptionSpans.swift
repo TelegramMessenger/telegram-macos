@@ -1,7 +1,7 @@
 import CaptionText
 import ChatModeTypes
 import InputDataUI
-import LoomCore
+import LoomApp
 import InlineText
 import InputView
 import PlatformServices; import FoundationUtils

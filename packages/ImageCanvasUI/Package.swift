@@ -13,7 +13,7 @@ let macTests: [Target.Dependency] = portableOnly ? [] : [
     .product(name: "LoomAppKit", package: "LoomAppKit"), .product(name: "ImageDecodeServer", package: "ImageDecodeXPC"),
     .product(name: "MediaDecodeServer", package: "MediaDecodeXPC"),
 ]
-let macTestFiles = ["EditImageCanvasWebmTests.swift", "EditVideoMediaTests.swift", "EditVideoStreamingWriterTests.swift", "VideoEditorSpaceKeyTests.swift"]
+let macTestFiles = ["EditImageCanvasWebmTests.swift", "EditVideoMediaTests.swift", "EditVideoExportTests.swift", "VideoEditorSpaceKeyTests.swift"]
 
 let rules: [Target] = [
     .target(name: "PhotoEditing", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
@@ -56,7 +56,7 @@ package = Package(
             dependencies: [
                 "DocumentXPC", "ImageCanvasUI", "LottiePlayer", "MediaDecodeXPC", "PhotoEditing", "TelegramMedia", "SharedCore", "TelegramTheme", "TelegramContext", "InputDataUI", "LoomTelegram",
                 .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "PlatformTestSupport", package: "PlatformServices"),
-                .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
             ] + macTests, exclude: portableOnly ? macTestFiles : []),
     ]

@@ -289,9 +289,14 @@ FillScreen(bottom: 10, surface: "list") {
                     }
                 }.frame(width: tile * 3 + 20).margin(leading: 16)
                 Spacer().frame(height: 10)
-            } else if filterId == "all" && catalog.gifts == nil && catalogTimedOut {
-                EmptyState(header: l10n("Login.ConnectionError.Header"), text: l10n("Login.ConnectionError.Info"))
-                    .padding(top: 16, bottom: 10).aboveNatives().id("catalog-connection")
+            } else if filterId == "all" && catalog.gifts == nil {
+                if catalogTimedOut {
+                    EmptyState(header: l10n("Login.ConnectionError.Header"), text: l10n("Login.ConnectionError.Info"))
+                        .padding(top: 16, bottom: 10).frame(minHeight: 84).aboveNatives().id("catalog-connection")
+                } else {
+                    LoadingState().padding(top: 16, bottom: 10).frame(height: 84).aboveNatives().id("catalog-loading")
+                        .accessibility(l10n("VoiceOver.Common.Loading"), role: "progressIndicator")
+                }
             }
         }
     }

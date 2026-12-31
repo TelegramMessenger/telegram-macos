@@ -2,7 +2,7 @@ import Foundation; import PlatformServices
 import TelegramCore
 import SwiftSignalKit
 import InputDataUI
-import LoomCore; import TelegramEngineBackend
+import LoomApp; import TelegramEngineBackend
 import TelegramCallsCore
 import TelegramContext
 import TelegramScreenBackend

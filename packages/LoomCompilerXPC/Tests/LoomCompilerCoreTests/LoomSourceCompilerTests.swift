@@ -1,8 +1,8 @@
 import XCTest
+import LoomApp
 import LoomCompiler
 import LoomCompilerContract
 import LoomCompilerCore
-import LoomCore
 
 final class LoomSourceCompilerTests: XCTestCase {
     private func compile(_ source: String, _ profile: LoomCompileProfile = .widget, trust: LoomTrust? = nil, modules: LoomModuleResolver? = nil) -> LoomCompileOutput {

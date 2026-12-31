@@ -565,6 +565,8 @@ def run_batch(name, w, checks):
     subprocess.run([str(RUST_BIN), str(in_file), str(rust_out)], check=True)
     sd = swift_out.read_bytes()
     rd = rust_out.read_bytes()
+    if not sd or not rd:
+        fail(name, -1, "empty reply", len(sd), len(rd))
     if sd == rd:
         return len(sd)
     sr = Reader(sd)

@@ -173,7 +173,7 @@ on appear() {
         nextOptionId = 2
     }
     titleKey = isAddOption() ? "NewPoll.AddOptionTitle" : (preset.isQuiz == true ? "NewPoll.Title.Quiz" : "NewPoll.Title")
-    button.title = buttonTitle()
+    button = buttonFor()
 }
 
 on fieldInput(id, raw, entities) {

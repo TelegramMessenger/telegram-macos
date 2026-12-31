@@ -50,6 +50,12 @@ private struct Chat {
         XCTAssertEqual(field, text)
     }
 
+    mutating func assertKept(_ text: String?) {
+        XCTAssertEqual(field, text)
+        save(force: true)
+        XCTAssertEqual(disk, text)
+    }
+
     mutating func reopen() {
         save(force: true)
         saves.didStore(disk)
@@ -230,9 +236,7 @@ final class DraftSavesTests: XCTestCase {
                 XCTAssertEqual(chat.disk, text)
                 chat.disk = ""
                 if isRead { chat.activate() }
-                XCTAssertEqual(chat.field, text)
-                chat.save(force: true)
-                XCTAssertEqual(chat.disk, text)
+                chat.assertKept(text)
             }
         }
     }
@@ -245,39 +249,23 @@ final class DraftSavesTests: XCTestCase {
                 chat.reopen()
                 chat.disk = ""
                 if isRead { chat.activate() }
-                XCTAssertEqual(chat.field, "text")
-                chat.save(force: true)
-                XCTAssertEqual(chat.disk, "text")
+                chat.assertKept("text")
             }
         }
     }
 
-    func testTakenTextChangedHereSurvivesTheClearing() {
-        for changes in [["from the phone and the Mac"], ["changed", "from the phone"]] {
+    func testTakenTextChangedOrTypedAgainHereSurvivesTheClearing() {
+        let changes = [["from the phone and the Mac"], ["changed", "from the phone"], ["", "from the phone"], ["from the phone and the Mac", "from the phone"]]
+        for (texts, pause) in changes.flatMap({ [($0, 0.0), ($0, 10)] }) {
             var chat = Chat()
             chat.take("from the phone")
-            for text in changes {
+            for text in texts {
                 chat.field = text
-                chat.pass(10)
+                chat.pass(pause)
             }
             chat.disk = ""
             chat.activate()
-            XCTAssertEqual(chat.field, changes.last)
-            chat.save(force: true)
-            XCTAssertEqual(chat.disk, changes.last)
-        }
-    }
-
-    func testTakenTextTypedAgainHereSurvivesTheClearing() {
-        for changes in [["", "from the phone"], ["from the phone and the Mac", "from the phone"]] {
-            var chat = Chat()
-            chat.take("from the phone")
-            for text in changes { chat.field = text }
-            chat.disk = ""
-            chat.activate()
-            XCTAssertEqual(chat.field, "from the phone")
-            chat.save(force: true)
-            XCTAssertEqual(chat.disk, "from the phone")
+            chat.assertKept(texts.last)
         }
     }
 
@@ -317,9 +305,7 @@ final class DraftSavesTests: XCTestCase {
             var chat = Chat(stored: "old")
             chat.disk = disk
             chat.activate(typing: "typed on the Mac")
-            XCTAssertEqual(chat.field, "typed on the Mac")
-            chat.save(force: true)
-            XCTAssertEqual(chat.disk, "typed on the Mac")
+            chat.assertKept("typed on the Mac")
         }
     }
 

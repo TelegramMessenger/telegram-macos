@@ -128,7 +128,6 @@ extension TelegramLoomPlugins {
                 title: request.title,
                 chipLabel: request.chipLabel,
                 symbol: "hammer",
-                zone: .window,
                 context: request.context,
                 commands: [
                     AIAssistantAttachment.Command(text: "run", description: "Run the project in Telegram", run: request.run),

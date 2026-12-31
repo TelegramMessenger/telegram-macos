@@ -558,10 +558,8 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
     }
 
     func showRowMenu(_ menu: ChatListRowMenu, event: PlatformInputEvent) {
-        guard let screen, let view = screen.loomView, let context else { return }
-        var options = LoomMenuOptions(event: event)
-        options.images = ChatListRowLoomMenu.emojiImages(context: context)
-        menus.present(menu, in: view, options: options) { record in
+        guard let screen, let view = screen.loomView else { return }
+        menus.present(menu, in: view, options: LoomMenuOptions(event: event)) { record in
             _ = screen.handle("rowMenu", [record])
         }
     }
@@ -678,7 +676,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
             }
         }
         _ = shownPage.swap(placements.contains { $0.value.kind != "loading" } ? evaluated.payload.page : nil)
-        frames.tokens = frames.tokens.filter { placements[$0.key] != nil }
+        frames.retain { placements[$0] != nil }
         _ = screen?.handle("setResults", [.list(evaluated.records.map(withFrames)), .bool(context?.isLite(.emoji) == true)])
         if resetScroll { self.scrollToTop() }
         let unlock = evaluated.payload.unlockTimestamp
@@ -829,11 +827,11 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
         autoreleasepool {
             guard let context, let ref = currentPayload?.messagesByKey[key],
                   let item = makeSearchMessageRow(ref, context: context, target: target, initialSize: size) else { return .null }
-            return withFrames(Self.messageRecord(item, key: key, token: token, accountPeerId: context.peerId))
+            return withFrames(Self.messageRecord(item, key: key, token: token, accountPeerId: context.peerId, emoji: frames.preview(row: key, context: context)))
         }
     }
 
-    static func messageRecord(_ item: ChatListMessageRowItem, key: String, token: Int, accountPeerId: EnginePeer.Id) -> Value {
+    static func messageRecord(_ item: ChatListMessageRowItem, key: String, token: Int, accountPeerId: EnginePeer.Id, emoji: (Int64, TelegramMediaFile?) -> String) -> Value {
         guard let captions = item.searchCaptions else { return .null }
         let title = captions.title ?? ""
         let date = captions.date ?? ""
@@ -867,7 +865,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
             fields["chatNameWidth"] = .double(item.chatNameWidth)
         }
         if let preview = captions.preview {
-            fields["previewModel"] = preview.loomModel()
+            fields["previewModel"] = preview.loomModel(emoji: emoji)
         }
         if let peer = item.peer {
             fields["peerKind"] = .string(peer.id == accountPeerId ? "" : ChatListLoomRows.peerKind(peer, topic: item.isTopic, forum: item.isForum))

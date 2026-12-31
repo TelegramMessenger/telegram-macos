@@ -1,6 +1,5 @@
 import InlineStickerLayer
 import LocalAnimations
-import LoomCore
 import LoomUI
 import SwiftSignalKit
 import TelegramContext

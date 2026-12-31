@@ -6,7 +6,6 @@ import TelegramCore
 import TelegramContext
 import TelegramTheme
 import TelegramMedia
-import LoomCore
 import LoomUI
 
 extension ChatControllerView {
