@@ -1,4 +1,5 @@
 import ColorPalette
+import Dispatch
 import InlineStickerLayer
 import InputDataUI
 import LocalAnimations
@@ -23,6 +24,15 @@ public extension AppHooks {
         LoomScreenController.defaultLayers = .init(claims: { $0.image.hasPrefix(LoomEmojiStatusLayer.prefix) }, make: { element, screen in
             (screen.account as? any AccountContextProtocol).flatMap { LoomEmojiStatusLayer.make(element, avatars: screen.images as? LoomPeerLookup, context: $0) }
         })
+    }
+
+    static func installStatusFrames(_ shared: SharedAccountCore) {
+        FrameSource.shared?.resolve("status") { [weak shared] name in
+            guard let id = Int64(name) else { return nil }
+            return EmojiFrames.resolved(EmojiFrames.descriptor(fileId: id), fileId: id, engine: {
+                DispatchQueue.main.sync { shared?.openAccounts?.state?.primary.map { TelegramEngine(account: $0) } }
+            })
+        }
     }
 }
 

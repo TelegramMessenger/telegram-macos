@@ -5,8 +5,8 @@ func flag(mask, bit) = floor(mask / bit) % 2 == 1
 func bit(value, other, weight) = (value ?? other) ? weight : 0
 
 func mask(peer, left) = bit(peer.verified, peer.isVerified, 1) + bit(peer.scam, peer.isScam, 2) + bit(peer.fake, peer.isFake, 4)
-    + bit(peer.premium, peer.isPremium, 8) + bit(peer.emojiStatus, peer.hasEmojiStatus, 16)
-    + bit(peer.verificationIcon, peer.hasVerificationIcon, 32) + (left ? 64 : 0)
+    + bit(peer.premium, peer.isPremium, 8) + bit(peer.emojiStatus, peer.hasEmojiStatus ?? (peer.emojiStatusId != nil), 16)
+    + bit(peer.verificationIcon, peer.hasVerificationIcon ?? (peer.verificationIconId != nil), 32) + (left ? 64 : 0)
 
 func presentation(mask) {
     let verified = flag(mask, 1)
@@ -45,6 +45,26 @@ func spokenName(title, peer) {
 }
 
 func badge(peer) = badges[presentation(mask(peer, false)).badge] ?? ""
+
+func nameBadge(peer, left, big, twice, selected, still) {
+    let p = presentation(mask(peer, left))
+    let file = p.emoji == "status" ? peer.emojiStatusId : p.emoji == "verification" ? peer.verificationIconId : nil
+    let icon = p.badge == "premium" ? (big ? "icon.statusPremiumLarge" : "icon.statusPremium")
+        : p.badge == "" ? "" : badges[p.badge] + (selected ? "Active" : "")
+    let mode = still ? "still" : big && !twice ? "loop" : "once:count=2:end=first"
+    let width = p.shown ? (big ? p.bigWidth : p.smallWidth) : 0
+    let height = big ? p.bigHeight : p.smallHeight
+    let source = file == nil ? "" : "frames:status." + file + ":" + mode + ":tint"
+    return ["width": width, "height": height,
+        "icon": icon, "premium": p.badge == "premium", "tint": selected ? "listSelectionText" : "accent",
+        "source": source, "frameId": "\(source)@\(width)x\(height)",
+        "gift": p.stars && peer.emojiStatusGiftColor != nil ? (selected ? "listSelectionText" : "#" + padStart(hex(peer.emojiStatusGiftColor % 16777216), 6, "0")) : nil,
+        "playing": !still, "overlap": p.emojiOverlap, "starsSide": p.starsSide, "starsOffset": (p.starsArea - p.starsSide) / 2,
+        "label": spoken(p.label)]
+}
+
+func nameBadgeImages(badge, shown) = badge.source == "" ? []
+    : shown == nil || shown.frameId == badge.frameId ? [badge] : [badge, shown]
 
 func row(peer, id) {
     let p = presentation(mask(peer, false))

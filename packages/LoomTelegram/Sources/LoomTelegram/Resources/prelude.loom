@@ -3587,6 +3587,40 @@ component StatusStars(base, side, playing) {
 component StatusEmoji(name, tint) {
     Media(name).tint(tint)
 }
+component PeerNameBadge(badge, images = [], id = "") {
+    ZStack(alignment: .leading) {
+        if badge.gift != nil {
+            HStack(spacing: 0, alignment: .top) {
+                if badge.icon != "" { Picture(name: badge.icon).opacity(0) }
+                StatusStars(base: badge.gift, side: badge.starsSide, playing: badge.playing)
+                    .offset(x: badge.starsOffset, y: badge.starsOffset).id(id + ".stars")
+            }.hitThrough().accessibility(role: "none")
+        }
+        HStack(spacing: -badge.overlap, alignment: .center) {
+            if badge.icon != "" {
+                if badge.premium {
+                    let side = badge.height == 20 ? 24 : 16
+                    Glyph(name: badge.icon, color: badge.tint).frame(width: side, height: side).id(id + ".icon")
+                } else {
+                    Picture(name: badge.icon).id(id + ".icon")
+                }
+            }
+            if count(images) > 0 {
+                ZStack {
+                    for image in images key image.frameId {
+                        Media(image.source).tint(badge.tint).frame(width: image.width, height: image.height)
+                            .onChange {
+                                if newValue.event == "load" && image.frameId == badge.frameId {
+                                    emit("peerBadgeLoaded", id, image)
+                                }
+                            }.accessibility(role: "none").id(id + ".frames:" + image.frameId)
+                    }
+                }
+            }
+        }
+    }.frame(width: badge.width, height: badge.height).layoutDirection(.leftToRight)
+        .accessibility(badge.label, role: badge.label == "" ? "none" : "image")
+}
 component ActionButton(title = "", width = 0, height = 0, inset = 0, labelWidth = 0, labelHeight = 0, enabled = true, loading = false, ink = "accentText", image = "", next = false, variant = "primary") {
     if variant == "pinned" {
         TextButton(title: title, weight: "medium", color: "accentText", radius: height / 2, width: width, height: height, scale: 1.03)
