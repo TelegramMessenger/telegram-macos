@@ -2673,8 +2673,9 @@ component SelectionFrame(selected, shape = "thumb") {
     ZStack { content }.cornerRadius(surfaceShapeRadii[shape] ?? 0).border(selected ? "accent" : "grayIcon", selected ? 2 : 0)
 }
 component AvatarOverflow(label, colors = ["accent", "accent"]) {
+    let length = count(label)
     ZStack {
-        Text("+" + label).font(size: count(label) == 1 ? 18 : count(label) == 2 ? 15 : 13, weight: .medium)
+        Text("+" + label).font(size: length == 1 ? 18 : length == 2 ? 15 : length <= 4 ? 13 : max(9, 16 - length), weight: .medium)
             .color("white").lineLimit(1).truncation(.middle).frame(maxWidth: 42).offset(x: -1).id("remainingLabel")
     }.frame(width: 50, height: 50).gradient(colors: colors, start: [0.5, 0], end: [0.5, 0.8]).cornerRadius(25).clip()
 }
