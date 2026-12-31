@@ -1121,7 +1121,7 @@ final class ChatLoomDrawnRowNative {
     }
 
     private func validatePendingMenu() {
-        guard let request = pendingMenu else { return }
+        guard let request = pendingMenu, host?.drawnTarget(key: request.row.key) != nil else { return }
         if let root = host?.drawnRoot, pendingMenuLocation(request, root: root) != nil { return }
         cancelPendingMenu()
     }
