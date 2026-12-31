@@ -16,7 +16,7 @@ let portableOnly = true
 #endif
 
 let macOnlyTests = [
-    "QrStudioBackgroundStageAnimationTests.swift", "QrStudioCodeTracksTests.swift", "QrStudioExportSceneMacTests.swift", "QrStudioRevealDiscTests.swift",
+    "QrStudioBackgroundStageAnimationTests.swift", "QrStudioExportSceneMacTests.swift", "QrStudioRevealDiscTests.swift",
 ]
 let hostLibrary = Context.environment["LOOM_HOST_LIBRARY"] ?? Context.packageDirectory + "/../Loom/Devkit/gpui/target/release"
 let drawsPictures = portableOnly && ["libloom_gpui.so", "libloom_gpui.dylib", "loom_gpui.lib"].contains { FileManager.default.fileExists(atPath: hostLibrary + "/" + $0) }

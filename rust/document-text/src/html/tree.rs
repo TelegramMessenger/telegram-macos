@@ -1,4 +1,4 @@
-use std::mem::take;
+use std::{collections::BTreeMap, mem::take};
 
 use super::{
     element::{BREAKING, CELL, Element, FORMATTING, GRID, HEADING, Name, PART, SCOPE, SPECIAL, TABLE_ROW},
@@ -12,17 +12,45 @@ const DEEPEST: usize = 64;
 const MOST_UNFINISHED: usize = 16;
 const MOST_ALIKE: usize = 3;
 
+#[derive(Default)]
+struct RowSpans {
+    row: usize,
+    occupied: BTreeMap<usize, (usize, usize)>,
+}
+
+impl RowSpans {
+    fn skip(&self, mut column: usize) -> usize {
+        while let Some(&(next, until)) = self.occupied.get(&column) {
+            if self.row >= until {
+                break;
+            }
+            column = next;
+        }
+        column
+    }
+}
+
 struct Frame<'a> {
     tag: Tag<'a>,
     outside: Style,
     previous_cell_width: usize,
+    column: usize,
+    spans: Option<Box<RowSpans>>,
     start: usize,
     unfinished: Vec<Tag<'a>>,
 }
 
 impl<'a> Frame<'a> {
     fn new(tag: Tag<'a>) -> Self {
-        Self { tag, outside: Style::default(), previous_cell_width: 0, start: 0, unfinished: Vec::new() }
+        Self {
+            tag,
+            outside: Style::default(),
+            previous_cell_width: 0,
+            column: 0,
+            spans: None,
+            start: 0,
+            unfinished: Vec::new(),
+        }
     }
 }
 
@@ -86,6 +114,18 @@ impl<'a, 'b> Tree<'a, 'b> {
     }
 
     fn open_deeper(&mut self, tag: Tag<'a>) -> Result<(), Refused> {
+        if tag.has(GRID)
+            && tag.name.element != Element::Table
+            && let Some(group) = self.stack.iter_mut().rev().find(|f| f.tag.has(GRID))
+        {
+            if tag.name.element == Element::Tr {
+                if let Some(spans) = &mut group.spans {
+                    spans.row += 1;
+                }
+            } else {
+                group.spans = None;
+            }
+        }
         let mut frame = Frame::new(tag);
         frame.start = self.output.text.len();
         if tag.has(CELL) {
@@ -319,14 +359,30 @@ impl<'a, 'b> Tree<'a, 'b> {
         if self.style.has(HIDDEN) || tag.is_hidden {
             return Ok(());
         }
-        let is_row = |frame: &&mut Frame| matches!(frame.tag.name.element, Element::Tr | Element::Table);
-        let Some(row) = self.stack.iter_mut().rev().find(is_row) else {
+        let mut frames = self.stack.iter_mut().rev();
+        let Some(row) = frames.find(|f| matches!(f.tag.name.element, Element::Tr | Element::Table)) else {
             return Ok(());
         };
         self.output.space = None;
-        let previous = std::mem::replace(&mut row.previous_cell_width, tag.column_span.unwrap_or(1));
-        if previous > 0 {
-            self.output.push_tabs(previous)?;
+        let width = usize::from(tag.column_span.unwrap_or(1));
+        let mut tabs = std::mem::replace(&mut row.previous_cell_width, width);
+        if row.tag.name.element == Element::Tr
+            && let Some(group) = frames.find(|f| f.tag.has(GRID))
+        {
+            if let Some(spans) = &group.spans {
+                let start = spans.skip(row.column);
+                tabs += start - row.column;
+                row.column = start;
+            }
+            if let Some(height) = tag.row_span.filter(|&height| height != 1) {
+                let spans = group.spans.get_or_insert_with(Default::default);
+                let until = if height == 0 { usize::MAX } else { spans.row + usize::from(height) };
+                spans.occupied.insert(row.column, (row.column + width, until));
+            }
+            row.column += width;
+        }
+        if tabs > 0 {
+            self.output.push_tabs(tabs)?;
         }
         self.output.cell_start = Some(self.output.text.len());
         Ok(())

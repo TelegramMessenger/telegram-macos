@@ -18,9 +18,14 @@ import peers
 import gifts
 import navigate
 import text
+import theme
 import "./qr.username.place.loom"
+import "./qr.ink.loom"
+import "./qr.sweep.loom"
+import "./qr.ash.loom"
 
 state modalSize = nil
+state screenScale = 2 from theme.scale()
 state sharePeer = ""
 state ownCard = false
 state contactOnly = false
@@ -50,7 +55,9 @@ state data = [
     "palettes": [],
     "profilePalettes": [],
     "gifts": [],
-    "stillGifts": false
+    "stillGifts": false,
+    "code": nil,
+    "plane": ""
 ] from app.cardSurface()
 
 state pill = [
@@ -210,7 +217,10 @@ on chooseArtwork(kind, id) {
 }
 
 state sheetOpen = false
-state logoDipRun = 0
+state codeSweep = nil
+state codeSweepTimer = nil
+state codeFade = nil
+state codeFadeTimer = nil
 state sheetPull = 0
 state activeTab = "color"
 state kindTimer = nil
@@ -227,13 +237,6 @@ let starPath = "M0 0L0 0M5.72902 8.83283L3.37965 10.2721C3.13537 10.4217 2.81601
 let slashedStarPath = "M0 0L0 0M5.52052 0.695024C5.63025 0.430602 5.93372 0.305263 6.19826 0.41475C6.32528 0.467369 6.42684 0.568033 6.47951 0.695024L7.54201 3.25948C7.61673 3.43966 7.78601 3.56262 7.98048 3.57784L10.749 3.79463C11.0345 3.81702 11.2477 4.06682 11.2256 4.35225C11.2149 4.48955 11.1497 4.61734 11.0449 4.70674L8.93361 6.50655C8.78502 6.63322 8.72004 6.8333 8.76564 7.02315L8.77638 7.06905L11.3535 9.6462C11.5487 9.84141 11.5486 10.158 11.3535 10.3532C11.1583 10.5485 10.8418 10.5485 10.6465 10.3532L1.6465 1.35323C1.45137 1.15795 1.45128 0.841412 1.6465 0.646195C1.84173 0.451131 2.15831 0.451121 2.35353 0.646195L4.60744 2.9001L5.52052 0.695024ZM9.26955 10.2106C9.20511 10.2734 9.12597 10.3228 9.03224 10.3454C8.89844 10.3776 8.75703 10.3558 8.63966 10.2839L6.2715 8.83272C6.10536 8.73096 5.89571 8.73111 5.72951 8.83272L3.3799 10.2722C3.13562 10.4218 2.81567 10.3446 2.66603 10.1003C2.59316 9.98108 2.57206 9.8373 2.60646 9.70186L2.96974 8.27022C3.10109 7.75364 3.45504 7.32124 3.93556 7.09053L5.43068 6.37178L9.26955 10.2106ZM4.74416 5.68526L3.50002 5.90108C2.92028 6.00133 2.326 5.84141 1.87502 5.46358L0.973648 4.7087C0.754138 4.52467 0.725205 4.1968 0.909195 3.97725C0.998577 3.87085 1.12711 3.80462 1.26564 3.79366L2.73634 3.67745L4.74416 5.68526ZM12 12"
 
 let placeholderContactLink = "https://t.me/contact/aB3dE6gH9jK2mN5pQ8rS1tU4vW7xY0zC"
-
-func hexNibble(ch) = max(0, indexOf("0123456789abcdef", ch))
-func hexChannel(h, i) = (hexNibble(substring(h, i, i + 1)) * 16 + hexNibble(substring(h, i + 1, i + 2))) / 255
-func hexRgb(color) {
-    let h = lower(color ?? "#1c1d1e")
-    return count(h) >= 7 ? [hexChannel(h, 1), hexChannel(h, 3), hexChannel(h, 5)] : [0.1098, 0.1137, 0.1176]
-}
 
 func findById(items, id) = id == nil ? nil : first(filter(items, item => item.id == id))
 func paletteRecord(kind, item) = ["kind": kind, "id": item.id, "colors": item.colors, "ink": item.ink ?? "#050506"]
@@ -269,7 +272,6 @@ func glassBlend(base) = rgbLightness(base[0], base[1], base[2]) > 0.8 ? 1 : 0
 func glassR(base) = glassOverlay(base[0], glassBlend(base))
 func glassG(base) = glassOverlay(base[1], glassBlend(base))
 func glassB(base) = glassOverlay(base[2], glassBlend(base))
-func hexByte(v) = padStart(lower(hex(round(clamp(v, 0, 1) * 255))), 2, "0")
 func glassTint() {
     let base = cardGlassBase()
     return "#\(hexByte(glassR(base)))\(hexByte(glassG(base)))\(hexByte(glassB(base)))"
@@ -300,7 +302,7 @@ func sheetHeight() = round(screenHeight() * 342 / 874)
 func cardOpenScale() = min(1, max(0.4, (screenHeight() - sheetHeight() - 183) / cardHeight()))
 func cardOpenLift() = min(0, screenHeight() / 2 - sheetHeight() - cardHeight() / 2 - 45.5)
 func cardOpenCenterY() = cardCenterY() + cardOpenLift() + cardHeight() * (1 - cardOpenScale()) * 0.5
-func cardRestY() = cardCenterY() - cardHeight() * 0.5
+func cardRestY() = floor((cardCenterY() - cardHeight() * 0.5) * max(1, screenScale)) / max(1, screenScale)
 func cardOpenY() = cardOpenCenterY() - cardHeight() * 0.5
 func pillRestY() = cardCenterY() + cardHeight() * 0.5 + 16
 func pillOpenY() = cardOpenCenterY() + cardHeight() * cardOpenScale() * 0.5 + 16
@@ -516,7 +518,21 @@ func codeMenuItems() = !codeRemoveFee ? [] : (
 func logoDipScale() = [1.0] + motion.springSamples(0.86, 1, 13.964240043768941, 0.5499762232622845, 73, 0.6)
 func logoDipTimes() = [0.0] + map(range(73), i => (0.14 + 0.6 * i / 72) / 0.74)
 
-on logoDip() { logoDipRun += 1 }
+func sweepCode(old) {
+    let ink = cardInk()
+    let modules = count(old.rows)
+    codeSweepTimer.cancel()
+    codeSweep = ["run": (codeSweep?.run ?? 0) + 1, "ink": ink, "pastel": pastel(ink), "shape": old.shape, "rows": old.rows,
+        "dark": sum(map(old.rows, row => count(filter(row, filled => filled)))), "plan": sweepPlan(200, modules),
+        "dip": logoDipScale(), "dipTimes": logoDipTimes()]
+    codeSweepTimer = after(ashLife) { codeSweep = nil }
+}
+
+func fadeCode(old) {
+    codeFadeTimer.cancel()
+    codeFade = inkFade(old, cardInk())
+    codeFadeTimer = after(0.5) { codeFade = nil }
+}
 
 on saveArtwork() { peers.saveShareStyle() }
 
@@ -824,13 +840,22 @@ component QrCard() {
     ZStack(alignment: .topLeading) {
         QrStudioCardPlate(height: cardH, glow: 0, animated: cardAnimates)
             .accessibility(role: "none")
-        Media("qrStudio.code")
-            .frame(width: 200, height: 200)
-            .offset(x: 50, y: 50)
-            .accessibility(role: "none")
-        ZStack {}.frame(width: 0, height: 0)
-            .keyframes(scale: logoDipRun > 0 ? logoDipScale() : [], times: logoDipTimes(), curves: ["easeOut", "linear"], duration: 0.74, restart: logoDipRun)
-            .accessibility(role: "none").id("code.logo-dip")
+        if data.code != nil {
+            ZStack(alignment: .topLeading) {
+                QrStudioLiveCode(side: 200, shape: data.code.shape, logo: data.code.logo, ink: ink, fade: codeFade, sweep: codeSweep) {
+                    if data.plane != "" {
+                        TintedMedia(name: "frames:" + data.plane + ":loop:tint", ink: "white").frame(width: data.code.logo + 8, height: data.code.logo + 8)
+                    }
+                }
+                if codeSweep != nil {
+                    QrCodeAsh(sweep: codeSweep, side: 200).id("code-ash-\(codeSweep.run)")
+                }
+            }
+                .frame(width: 200, height: 200)
+                .offset(x: 50, y: 50)
+                .accessibility(role: "none")
+                .id("code")
+        }
         if address != "" && line != nil && line.size != nil {
             ZStack(alignment: .topLeading) {
                 CardUsername(identity: "card-username-\(ink)", line: line, ink: ink)
@@ -1141,3 +1166,9 @@ QrStudioCanvas(color: cardBaseColor()) {
     .fillWidth()
     .fillHeight()
     .clip()
+    .onChange(of: data.code) {
+        if oldValue != nil && newValue != nil { sweepCode(oldValue) }
+    }
+    .onChange(of: cardInk()) {
+        if cardAnimates && data.code != nil { fadeCode(oldValue) }
+    }

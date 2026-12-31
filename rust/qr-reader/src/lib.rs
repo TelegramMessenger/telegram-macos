@@ -108,31 +108,41 @@ pub fn codes_in_rgba_strided(pixels: &[u8], width: usize, height: usize, row_byt
     QrPicture::pixels_from_rgba_strided(pixels, width, height, row_bytes).and_then(QrPixels::codes).unwrap_or_default()
 }
 
-fn codes_in(levels: &[QrPicture], width: usize, height: usize) -> Vec<QrCode> {
-    if levels.is_empty() {
-        return Vec::new();
+struct Scan {
+    work: i64,
+    grids: Vec<grid::Footprint>,
+    codes: Vec<QrCode>,
+}
+
+impl Scan {
+    fn new() -> Self {
+        Self { work: MAXIMUM_WORK, grids: Vec::new(), codes: Vec::new() }
     }
+
+    fn full(&self) -> bool {
+        self.work <= 0 || self.codes.len() >= MAXIMUM_CODES
+    }
+}
+
+fn codes_in(levels: &[QrPicture], width: usize, height: usize, scan: &mut Scan) {
     let patterns = finder::finder_patterns_in(levels);
     let groups = finder::corner_groups(&patterns);
-    let mut work = MAXIMUM_WORK;
-    let mut grids: Vec<grid::Grid> = Vec::new();
-    let mut codes: Vec<QrCode> = Vec::new();
     let width_f = width as f64;
     let height_f = height as f64;
     for corners in groups {
-        if work <= 0 || codes.len() >= MAXIMUM_CODES {
+        if scan.full() {
             break;
         }
         let centers = [corners.first.center, corners.right.center, corners.below.center];
-        if grids.iter().any(|g| centers.iter().any(|&c| g.contains(c))) {
+        if scan.grids.iter().any(|g| centers.iter().any(|&c| g.contains(c))) {
             continue;
         }
-        work -= 1000;
+        scan.work -= 1000;
         let Some(grid) = grid::Grid::new(corners, levels) else {
             continue;
         };
         let size = grid.version().size() as i64;
-        work -= size * size * 4;
+        scan.work -= size * size * 4;
         let Some((message, is_mirrored)) = grid.message() else {
             continue;
         };
@@ -147,11 +157,17 @@ fn codes_in(levels: &[QrPicture], width: usize, height: usize) -> Vec<QrCode> {
         let top_right = corner(1.0, 0.0);
         let bottom_left = corner(0.0, 1.0);
         let bottom_right = corner(1.0, 1.0);
-        grids.push(grid);
+        scan.grids.push(grid.footprint());
         if message.text.is_empty() {
             continue;
         }
-        codes.push(QrCode { text: message.text, bytes: message.bytes, top_left, top_right, bottom_left, bottom_right });
+        scan.codes.push(QrCode {
+            text: message.text,
+            bytes: message.bytes,
+            top_left,
+            top_right,
+            bottom_left,
+            bottom_right,
+        });
     }
-    codes
 }

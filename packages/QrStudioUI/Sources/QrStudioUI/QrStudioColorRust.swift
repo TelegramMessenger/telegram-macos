@@ -12,8 +12,6 @@ extension QrStudioColor {
 
     var ink: QrStudioColor { Self.color(0, [r, g, b]) }
 
-    var pastel: QrStudioColor { Self.color(1, [r, g, b]) }
-
     static func mixLab(_ x: QrStudioColor, _ y: QrStudioColor, _ t: CGFloat) -> QrStudioColor {
         color(2, [x.r, x.g, x.b, y.r, y.g, y.b, t])
     }

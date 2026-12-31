@@ -8,6 +8,11 @@ from pathlib import Path
 crate = Path(__file__).resolve().parent
 revision = "a12b576316b31f77e4b8670e3c0385fdd161de5f"
 source_path = "packages/LoomTelegramAPI/Sources/LoomTelegramAPI/TelegramPowerQueries.swift"
+dotted_i = {
+    11: ("İzmir", [0], [0, 1]),
+    12: ("i", [1, 2], [0, 1, 2]),
+    73: ("İzmir", [0, 1], [1, 0]),
+}
 windows_and_whole_hits = {
     63: ("~0301", [1, 3, 4], []),
     64: ("~0307~0323", [1, 2], [2]),
@@ -103,12 +108,29 @@ FileHandle.standardOutput.write(output)
 
 
 def checking_borders(source):
+    for old, new, count in [
+        ("let lowerQuery = trimmed.lowercased()", "let lowerQuery = trimmed.lowercased().plainI\n        let shown = Dictionary((TelegramMessageAnalyticsEngine.tokenizeWords(trimmed) + [trimmed.lowercased()])"
+         ".map { ($0.plainI, $0) }, uniquingKeysWith: { first, _ in first })", 1),
+        ("TelegramMessageAnalyticsEngine.tokenizeWords(trimmed)\n", "TelegramMessageAnalyticsEngine.tokenizeWords(trimmed).map { $0.plainI }\n", 1),
+        ("terms.map(Value.string)", "terms.map { Value.string(shown[$0] ?? $0) }", 1),
+        (".string(terms[$0.term])", ".string(shown[terms[$0.term]] ?? terms[$0.term])", 1),
+        ("doc.text.lowercased()", "doc.text.lowercased().plainI", 2),
+        ("let lower = text.lowercased()", "let lower = text.lowercased().plainI", 1),
+        ("title.lowercased()", "title.lowercased().plainI", 1),
+        ("if token == terms[0]", "if token.plainI == terms[0]", 1),
+        ("termIndices[token]", "termIndices[token.plainI]", 1),
+        ("if token == lowerQuery {", "if token.plainI == lowerQuery {", 1),
+    ]:
+        if source.count(old) < count:
+            raise SystemExit(f"The Swift reference has no {old}")
+        source = source.replace(old, new)
     return (source.replace("hasPhrase || singleFrequency > 0", "hasPhrase")
-            .replace("if token == lowerQuery {", 'if token.replacingOccurrences(of: "ς", with: "σ") == lowerQuery.replacingOccurrences(of: "ς", with: "σ") {')
+            .replace("if token.plainI == lowerQuery {", 'if token.plainI.replacingOccurrences(of: "ς", with: "σ") == lowerQuery.replacingOccurrences(of: "ς", with: "σ") {')
             .replace("frequency > 0 || lowerText.range", "lowerText.range")
             .replace("title.lowercased().contains(lowerQuery)", "title.lowercased().range(of: lowerQuery) != nil")
             .replace(".range(of:", ".wholeRange(of:")) + """
 extension String {
+    var plainI: String { replacingOccurrences(of: "i\\u{307}", with: "i", options: .literal) }
     func wholeRange(of needle: String, options: CompareOptions = []) -> Range<Index>? {
         if let found = range(of: needle, options: options),
            found.lowerBound.samePosition(in: self) != nil, found.upperBound.samePosition(in: self) != nil {
@@ -224,6 +246,10 @@ def compare(programs, cases, stored=False):
             new = "[[0,400b9db22d0e5604,[4:σσ],"
             if case != "ΣΣ;all;*;;;;;;;|0;1;p;;a;A;;0;ΟΣ'Α Σ.Σ ΣΣ σσ ςς ΣΣΣ" or raw.count(old) != 1 or expected != raw.replace(old, new):
                 raise SystemExit("Unexpected Greek sigma score change in stored case 20")
+        elif stored and row in dotted_i:
+            query, swift_hits, whole = dotted_i[row]
+            if case.partition(";")[0] != query or hits(raw) != swift_hits or hits(expected) != whole:
+                raise SystemExit(f"Unexpected hits for stored case {row} ({query})")
         elif stored and row in windows_and_whole_hits:
             query, windows, whole = windows_and_whole_hits[row]
             if case.partition(";")[0] != query or hits(expected) != whole or (os.name == "nt" and hits(raw) != windows):

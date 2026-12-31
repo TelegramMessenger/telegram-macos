@@ -8,6 +8,32 @@ test "repeated activation keeps the same topic request" {
     expectCall("navigate.pushChat", count: 0)
 }
 
+test "holding Enter in Quick Search does not open the first topic when it loads" {
+    set(list: ["ready": true, "query": "", "complete": true, "recent": [], "peers": [["id": "40", "peerId": "40", "title": "Forum", "forum": true]]])
+    handle("change", args: ["list"])
+    focus("search")
+    handle("key", args: ["return", [], false])
+    expect(forum == "40" && forumGeneration == 1 && !inForum())
+    set(topicReply: ["ready": true, "peer": "40", "generation": 1, "items": [["id": "3", "title": "General"]]])
+    handle("change", args: ["topicReply"])
+    expect(element("topic_3").exists)
+    handle("key", args: ["return", [], true])
+    expectCall("navigate.openTopic", count: 0)
+    expectCall("ui.done", count: 0)
+    tap("topic_3")
+    expectCall("navigate.openTopic", args: ["40", "3"], count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "a fresh Enter still opens a highlighted chat" {
+    set(list: ["ready": true, "query": "", "complete": true, "recent": [], "peers": [["id": "5", "peerId": "5", "title": "Jamie"]]])
+    handle("change", args: ["list"])
+    focus("search")
+    handle("key", args: ["return", [], false])
+    expectCall("navigate.pushChat", args: ["5", ""], count: 1)
+    expectCall("ui.done", count: 1)
+}
+
 test "recent chats come first under their header, without duplicates" {
     set(list: ["ready": true, "accountsLimit": 3, "premiumBlocked": false, "me": nil,
         "recent": [["id": "1", "peerId": "1", "title": "Ann", "avatar": "a1", "savedAvatar": "", "isSelf": false, "secret": false, "premium": false, "isVerified": false, "isScam": false, "isFake": false, "hasEmojiStatus": false, "hasVerificationIcon": false],

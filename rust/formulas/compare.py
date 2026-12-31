@@ -36,6 +36,23 @@ resources = ["latinmodern-math.otf", "latinmodern-math.plist"]
 suffix = ".exe" if os.name == "nt" else ""
 unicode_version = 1700
 
+pasted = r"""
+extension MTMathAtomFactory {
+    static func atom(forPasted character: Character) -> MTMathAtom? {
+        let text = String(character)
+        guard character.unicodeScalars.count == 1, text.utf8.count > 1 else { return nil }
+        switch text {
+        case "\u{2212}": return MTMathAtom(type: .binaryOperator, value: text)
+        case "·": return atom(forLatexSymbol: "cdot")
+        case "∂": return atom(forLatexSymbol: "partial")
+        case "²", "³", "¹", "⁰", "⁴"..."⁹", "₀"..."₉", "¼"..."¾": return MTMathAtom(type: .ordinary, value: text)
+        default:
+            return supportedLatexSymbols.keys.sorted().lazy.compactMap { atom(forLatexSymbol: $0) }.first { $0.nucleus == text }
+        }
+    }
+}
+"""
+
 reference = r"""import Foundation
 
 struct Dump {
@@ -458,6 +475,13 @@ def build_swift(out, revision):
             return op
         } else if command == "operatorname" ||''')
             text = replaced(text, "op.limits = true\n", "op.limits = true\n                op.explicitLimits = true\n")
+        if path.endswith("/MTMathAtomFactory.swift"):
+            text = replaced(text, "private static let supportedLatexSymbols =", "static let supportedLatexSymbols =")
+            text += pasted
+        if path.endswith("/MTMathListBuilder.swift"):
+            text = replaced(text, "isTextMark ? nil : MTMathAtomFactory.atom(forCharacter: char)",
+                            "isTextMark ? nil : (spacesAllowed ? nil : MTMathAtomFactory.atom(forPasted: char))"
+                            " ?? MTMathAtomFactory.atom(forCharacter: char)")
             text = replaced(text, 'case "displaylines", "gather", "gather*", "equation", "equation*":',
                             'case "displaylines", "gather", "gather*", "gathered", "equation", "equation*":\n'
                             '            if env == "gathered" { table.cellStyle = .display }')

@@ -368,3 +368,31 @@ test "the card of somebody else has its link from the first record of the app" {
     handle("change", args: ["data"])
     expectCall("app.setCardLink", args: ["https://t.me/durov", nil, nil, false], count: 1)
 }
+
+test "a new link wipes the old code away and a new ink fades in" {
+    set(revealed: true, editable: true, artworkKind: "color", backdrop: 1, cardAnimates: false, data: [
+        "screenHeight": 740, "panelIsDark": false, "scale": 2, "profilePalettes": [], "gifts": [], "plane": "",
+        "palettes": [["id": 1, "colors": ["#ffffff"], "ink": "#ad6b50"], ["id": 2, "colors": ["#ffffff"], "ink": "#448593"]],
+        "code": ["rows": [[true, false], [false, true]], "shape": ["M0 0H24V24H0Z"], "logo": 50]
+    ])
+    expect(element("code").exists && element("code").frame.width == 200)
+    expect(codeSweep == nil && codeFade == nil)
+    set(data: [
+        "screenHeight": 740, "panelIsDark": false, "scale": 2, "profilePalettes": [], "gifts": [], "plane": "",
+        "palettes": [["id": 1, "colors": ["#ffffff"], "ink": "#ad6b50"], ["id": 2, "colors": ["#ffffff"], "ink": "#448593"]],
+        "code": ["rows": [[false, true], [true, true]], "shape": ["M0 0H12V12H0Z"], "logo": 50]
+    ])
+    expect(codeSweep.run == 1 && codeSweep.dark == 2 && codeSweep.shape[0] == "M0 0H24V24H0Z")
+    expect(codeSweep.ink == "#ad6b50" && count(codeSweep.plan.births) == 2)
+    expect(element("code-ash-1").exists)
+    advance(2199)
+    expect(element("code-ash-1").exists)
+    advance(1)
+    expect(codeSweep == nil && !element("code-ash-1").exists)
+    set(backdrop: 2)
+    expect(codeFade == nil)
+    set(cardAnimates: true, backdrop: 1)
+    expect(last(codeFade.colors) == "#ad6b50" && first(codeFade.colors) == "#448593")
+    advance(500)
+    expect(codeFade == nil)
+}

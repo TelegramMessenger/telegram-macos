@@ -49,9 +49,9 @@ final class PastedTextTests: XCTestCase {
 
     func testNeighbouringRunsOfOneLinkAreJoinedBeforeTheLabelCheck() {
         let same = PastedText(runs: [.init(text: "tele", link: "https://telegram.org/"), .init(text: "gram.org", isBold: true, link: "https://telegram.org/")])
-        XCTAssertEqual(same.styles, [])
+        XCTAssertEqual(same.styles, [.bold(4 ..< 12)])
         let named = PastedText(runs: [.init(text: "our ", link: "https://telegram.org"), .init(text: "site", isItalic: true, link: "https://telegram.org"), .init(text: "x", link: "tg://settings")])
-        XCTAssertEqual(named.styles, [.url(0 ..< 8, "https://telegram.org"), .url(8 ..< 9, "tg://settings")])
+        XCTAssertEqual(named.styles, [.italic(4 ..< 8), .url(0 ..< 8, "https://telegram.org"), .url(8 ..< 9, "tg://settings")])
         let apart = PastedText(runs: [.init(text: "a", link: "https://telegram.org"), .init(text: " "), .init(text: "b", link: "https://telegram.org")])
         XCTAssertEqual(apart.styles, [.url(0 ..< 1, "https://telegram.org"), .url(2 ..< 3, "https://telegram.org")])
     }

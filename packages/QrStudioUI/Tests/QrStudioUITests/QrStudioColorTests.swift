@@ -36,9 +36,7 @@ final class QrStudioColorTests: XCTestCase {
         XCTAssertTrue(qrStudioSwatchPixels(colors: [], side: 8).isEmpty)
     }
 
-    func testPastelAndBackdropInk() {
-        XCTAssertEqual(QrStudioColor(rgb: 0xFF0000).pastel.hex, "#f5a3a3")
-        XCTAssertEqual(QrStudioColor(rgb: 0x808080).pastel.hex, "#cccccc")
+    func testBackdropInk() {
         let black = QrStudioPalette.backdrop(id: 0, center: 0x363738, edge: 0x0e0f0f, pattern: 0x6c6868, text: 0x8c8f91)
         XCTAssertEqual(black.ink, QrStudioColor(0.02, 0.02, 0.025))
         let colored = QrStudioPalette.backdrop(id: 3, center: 0x6ec2b7, edge: 0x4891ad, pattern: 0x112233, text: 0xffffff)

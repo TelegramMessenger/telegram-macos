@@ -160,11 +160,21 @@ impl<'a> Text<'a> {
     }
 
     pub(crate) fn take_task(&mut self) -> Option<bool> {
-        let (length, is_done) = mark_at_the_start(self.letters()).filter(|(length, _)| *length == 3)?;
-        let count = match (self.letters().nth(length), self.letters().nth(length + 1)) {
+        let mut letters = self.pieces.iter().flat_map(|piece| match &piece.content {
+            Content::Words(words) => words.chars(),
+            Content::Formula(_) => "\u{fffc}".chars(),
+        });
+        let (length, is_done) = mark_at_the_start(letters.clone()).filter(|(length, _)| *length == 3)?;
+        let count = match (letters.nth(length), letters.next()) {
             (None, _) => length,
-            (Some(' '), next) if !next.is_some_and(joins_the_last) => length + 1,
-            _ => return None,
+            (Some('\r'), Some('\n')) => length + 2,
+            (Some(separator), next) => {
+                let control = separator.is_control() || matches!(separator, '\u{2028}' | '\u{2029}');
+                if !control && next.is_some_and(joins_the_last) {
+                    return None;
+                }
+                length + separator.len_utf8()
+            }
         };
         self.drop_first(count);
         Some(is_done)

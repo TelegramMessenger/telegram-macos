@@ -755,6 +755,18 @@ impl<'a> Reader<'a> {
                 {
                     return Some(Atom::new(Kind::Variable, text));
                 }
+                let mut letters = cluster.chars();
+                if let (false, Some(sign), None) = (self.keeps_spaces, letters.next(), letters.next()) {
+                    match commands::pasted(sign) {
+                        Some(Command::Sign(kind, sign)) => return Some(self.sign(kind, sign)),
+                        Some(Command::Operator { name, limits }) => {
+                            let name = self.added_text(name);
+                            let limits = if limits { Limits::Display } else { Limits::Side };
+                            return Some(Atom::new(Kind::LargeOperator, Content::Operator { name, limits }));
+                        }
+                        _ => {}
+                    }
+                }
                 let is_drawn = self.keeps_spaces || sorts_within(cluster, '\u{410}', '\u{44F}');
                 is_drawn.then(|| Atom::new(Kind::Ordinary, text))
             }

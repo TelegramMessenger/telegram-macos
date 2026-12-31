@@ -308,12 +308,8 @@ final class PluginInstallationTests: PluginArchiveTestCase {
         let registry = try LoomPluginRegistry(root: folder.appendingPathComponent("registry"), store: { store },
                                               verifier: trust.verifier, requireTrustedInstall: true, compile: compile)
         let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
-        let window = pluginTestWindow(CGRect(x: 0, y: 0, width: 620, height: 640))
-        defer { window.close() }
         let phrase = "I understand the risks and want to install this plugin anyway"
-        let interface = LoomPluginInterface(runtime: runtime, parent: window, placementFile: folder.appendingPathComponent("panels.json"),
-                                            theme: { .light }, compile: compile, trust: trust, localize: { $0 == "Plugins.ConfirmationPhrase" ? phrase : $0 }, dock: { _, _ in false })
-        defer { interface.dismiss() }
+        let interface = try pluginTestInterface(runtime, directoryPrefix: "loom-plugin-install-", compile: compile, trust: trust, localize: { $0 == "Plugins.ConfirmationPhrase" ? phrase : $0 }).interface
         func sheet(for package: LoomPluginPackage, in reg: LoomPluginRegistry) throws -> (LoomView, LoomPluginInterface.ReviewSheet) {
             let presentation = interface.makeReviewSheet(try reg.prepare(package, replaceGrants: true), review: try review(package), attribution: nil)
             let view = LoomPluginInterface.view("plugin.install", theme: .light, state: presentation.state, size: CGSize(width: 440, height: 1200), media: presentation.media)
@@ -345,16 +341,39 @@ final class PluginInstallationTests: PluginArchiveTestCase {
     }
 
     #if canImport(AppKit)
+    @available(macOS 14.0, *)
+    func testAskingSheetsOnADirectPageNeedDirectInputAndClosingMeansNo() throws {
+        let runtime = LoomPluginRuntime(registry: try pluginTestRegistry(directoryPrefix: "loom-plugin-sheets-"), backend: { nil }, isPeerVisible: { _ in true })
+        let (interface, window) = try pluginTestInterface(runtime, directoryPrefix: "loom-plugin-sheets-", size: CGSize(width: 440, height: 600))
+        var page: LoomApplicationPage?, close: (() -> Void)?
+        interface.presentModal = { request, event, closed in
+            let document = LoomPluginInterface.view(request.id, theme: .light, state: request.state).runtime.document
+            let shown = LoomApplicationPage(id: request.id, document: document, context: LoomUIContext(theme: .light, localize: { $0 }), initialState: [:], frame: window.frame, trust: .app)
+            (page, close, shown.onEvent) = (shown, closed, event)
+            window.contentView = shown.platformView
+            return LoomPluginModalPresentation(view: shown.platformView) {}
+        }
+        interface.currentEvent = { PluginTestEvent(.mouseUp, isFromHardware: true) }
+        for (id, asks, answer) in [("consent", true, "accept"), ("install", true, "accept"), ("copyUpdate", true, "switch"), ("writeConfirm", true, "confirm"), ("url", false, "file")] {
+            var answers: [String] = []
+            for closing in [false, true] {
+                interface.presentDocument("plugin." + id, state: [:], requiresDirectInput: asks) { action, _ in answers.append(action) }
+                let shown = try XCTUnwrap(page)
+                XCTAssertFalse(shown.platformView is LoomView)
+                if asks && !closing { shown.onEvent?(answer, []); shown.handle("primary") }
+                XCTAssertEqual(answers, closing ? [answer] : [], id)
+                if closing { close?() } else { shown.handle("primary", directInput: true) }
+            }
+            XCTAssertEqual(answers, [answer, "cancel"], id)
+        }
+    }
+
     func testConfirmationModalRefusesActionsWithoutDirectHardwareInput() throws {
         _ = NSApplication.shared
         let root = try pluginTestDirectory()
         let registry = try LoomPluginRegistry(pluginTestRoot: root, requireTrustedInstall: true, compile: compile)
         let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
-        let window = pluginTestWindow(NSRect(x: 0, y: 0, width: 620, height: 640))
-        defer { window.close() }
-        let interface = LoomPluginInterface(runtime: runtime, parent: window, placementFile: root.appendingPathComponent("panels.json"),
-                                            theme: { .light }, compile: compile, dock: { _, _ in false })
-        defer { interface.dismiss() }
+        let interface = try pluginTestInterface(runtime, directoryPrefix: "loom-plugin-confirm-", compile: compile).interface
         func mouseUp(pid: Int64) throws -> NSEvent {
             let event = try XCTUnwrap(CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: .zero, mouseButton: .left))
             event.setIntegerValueField(.eventSourceUnixProcessID, value: pid)
@@ -363,7 +382,7 @@ final class PluginInstallationTests: PluginArchiveTestCase {
         var answers: [Bool] = []
         interface.openPluginTestModals()
         interface.confirmAction(heading: "Uninstall Fixture?", detail: "", primary: "Uninstall") { answers.append($0) }
-        let view = try XCTUnwrap(interface.interaction?.view)
+        let view = try XCTUnwrap(interface.interaction?.view as? LoomView)
         view.updateNow()
         XCTAssertNil(view.element(id: "accept"), "the confirmation is the modal's pinned button")
         XCTAssertEqual(view.runtime.document.meta["button"]?.asString, "Plugins.Confirm")

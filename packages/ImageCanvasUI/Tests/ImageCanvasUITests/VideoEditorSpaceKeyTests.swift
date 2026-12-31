@@ -12,7 +12,7 @@ final class VideoEditorSpaceKeyTests: XCTestCase {
         let window = Window(contentRect: NSRect(x: 0, y: 0, width: 200, height: 200), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         defer { window.close() }
-        let session = EditVideoEditorSession(context: nil, url: url, edited: nil, onCancelled: nil, completion: { _, _ in })
+        let session = EditVideoEditorSession(context: nil, url: url, edited: nil, info: nil, onCancelled: nil, completion: { _, _ in })
         defer { session.detach() }
         let surface = session.makeSurface()
         window.contentView?.addSubview(surface)
