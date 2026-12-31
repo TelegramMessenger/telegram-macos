@@ -3268,6 +3268,12 @@ class UnchangedTests(unittest.TestCase):
         self.source.write_text(self.source.read_text()[::-1])
         os.utime(self.source, ns=(date, date))
 
+    def test_window_build_ignores_standalone_package_mode(self):
+        with patch.dict(os.environ, TELEGRAM_RUST_STANDALONE="1"):
+            self.during = lambda: self.assertIsNone(os.environ.get("TELEGRAM_RUST_STANDALONE"))
+            self.source.write_text("changed")
+            self.check_builds_once()
+
     def test_packing_the_first_skin_does_not_make_the_next_build_stale(self):
         skins = self.tree / "skins/OfficialSkins"
         archive = skins / "default.tgskin"
