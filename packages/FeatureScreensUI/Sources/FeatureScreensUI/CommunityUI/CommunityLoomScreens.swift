@@ -6,7 +6,6 @@ import InAppSettings
 import InputDataUI
 import LoomApp
 import LoomTelegramAPI
-import LoomUI
 import Foundation
 import SwiftSignalKit
 import TelegramContext

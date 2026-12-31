@@ -1,7 +1,6 @@
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomTelegram
-import LoomUI
 import TelegramCore
 import XCTest
 @testable import FeatureScreensUI

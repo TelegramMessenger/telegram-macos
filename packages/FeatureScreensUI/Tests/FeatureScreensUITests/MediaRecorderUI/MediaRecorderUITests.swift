@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 import MediaRecorder
 import TelegramMedia
 import XCTest

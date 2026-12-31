@@ -1,6 +1,6 @@
 import InputDataUI
 import Localization
-import LoomUI
+import LoomApp
 import XCTest
 @testable import AppAnalytics
 @testable import FeatureScreensUI

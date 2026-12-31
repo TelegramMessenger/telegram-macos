@@ -5,7 +5,6 @@ import LocalAnimations
 import LoomCompiler
 import LoomApp
 import LoomTelegram
-import LoomUI
 import SwiftSignalKit
 import TelegramCore
 import TelegramUtils
