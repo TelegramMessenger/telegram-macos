@@ -25,6 +25,14 @@ fn typing_checks_the_whole_draft_but_sending_keeps_its_limit() {
 }
 
 #[test]
+fn typing_keeps_shell_flags_inside_bracketed_code() {
+    for (prefix, inside) in [("Run (`curl --", true), ("Run (`curl --help`) and --", false), ("Run (curl --", false)] {
+        let units: Vec<_> = prefix.encode_utf16().collect();
+        assert_eq!(typing_in_code(&units, None), Some(inside), "{prefix:?}");
+    }
+}
+
+#[test]
 fn shortcuts_end_at_the_whitespace_of_foundation() {
     let table: telegram_draft_edits::Shortcuts = [(":smile:", "😄"), (":joy:", "😂")].into_iter().collect();
     let expand = |text: &str| {

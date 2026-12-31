@@ -15,21 +15,22 @@ public final class PortableMovieWriter: PlatformMovieWriter {
     private enum State { case open, finishing, failed, cancelled, written }
 
     private static let timescale: Int32 = 90_000
-    private static let frameRate = 30.0
     private static let videoBitRates = 100_000 ... 50_000_000
     private static let bitsPerPixel = 3
     private static let soundRates = [32_000, 44_100, 48_000]
     private static let soundPacket: Int64 = 1024
     private static let heldSounds = 3
     private static let maximumSounds = 64
-    private static let maximumFrames = 64
     private static let firstStall = 0.05
     private static let stall = 2.0
     private static let baselineProfile: UInt8 = 66
     private static let reorderedFrames = 2
-    private static let headerFrameRate = 60.0
+    private static let readerStall = 0.02
+    private static let headerFrameRate = (whole: 60.0, growing: 240.0)
 
     private let url: URL
+    private let destination: URL?
+    private let growth: ((Int64, Int64) -> Void)?
     private let format: PlatformMovieFormat
     private let size: (width: Int, height: Int)
     private let sample: (PlatformVideoFrame, PlatformVideoTime) -> AnyObject
@@ -39,39 +40,39 @@ public final class PortableMovieWriter: PlatformMovieWriter {
     private let soundBitRate: Int
     private let queue = DispatchQueue(label: "PlatformServices.movie-writer", qos: .userInitiated)
     private let queueKey = DispatchSpecificKey<Bool>()
-    private let lock = NSLock()
+    private let lock = NSCondition()
     private var state = State.open
-    private var pendingFrames = 0
-    private var encodedFrames = 0
-    private var frameLimit = 4
+    private var tracks: VideoExportInterleaving
     private var lastTime: Int64?
     private var stalled: (count: Int, since: Double)?
     private var pendingSounds = 0
     private var pictureTime: Int64 = 0
 
     private var file: VideoExportFile?
-    private var ownsFile = false
     private var configuration: Data?
-    private var timeline = VideoExportTimeline(timescale: PortableMovieWriter.timescale, frameRate: PortableMovieWriter.frameRate)
+    private var timeline: VideoExportTimeline
     private var waitingPictures: [PlatformH264Frame] = []
     private var waitingSounds: [VideoExportPacket] = []
     private var lastPicture: PlatformH264Frame?
     private var soundFrames: Int64 = 0
+    private var heardRate = 0.0
     private var soundPackets: Int64 = 0
     private var soundTail: [(data: Data, time: Int64)] = []
 
-    public init?(_ url: URL, _ format: PlatformMovieFormat, _ encoders: PlatformMovieEncoders) {
+    public init?(_ url: URL, _ format: PlatformMovieFormat, _ encoders: PlatformMovieEncoders, frameRate: Double = 30, destination: URL? = nil,
+                 growth: ((_ size: Int64, _ headerSize: Int64) -> Void)? = nil) {
         let isAcross = format.look.turn == .quarter || format.look.turn == .threeQuarters
         guard url.isFileURL, PlatformVideoFrame.bytes(width: format.width, height: format.height) > 0,
               (1 ... 2).contains(format.soundChannels), format.soundRate.map({ (8_000 ... 192_000).contains($0) }) ?? true else { return nil }
-        let size = isAcross ? PlatformH264EncoderConfiguration.size(nearest: format.height, format.width) : PlatformH264EncoderConfiguration.size(nearest: format.width, format.height)
+        let shown = isAcross ? (width: format.height, height: format.width) : (width: format.width, height: format.height)
+        let size = growth == nil ? PlatformH264EncoderConfiguration.size(nearest: shown.width, shown.height) : shown
         let usual = size.width * size.height * Self.bitsPerPixel
         let asked = format.videoKilobits.map { $0.multipliedReportingOverflow(by: 1000) }.map { $0.overflow ? Int.max : $0.partialValue } ?? usual
         let bitRate = min(max(asked, Self.videoBitRates.lowerBound), Self.videoBitRates.upperBound)
         soundRate = format.soundRate.flatMap { Self.soundRates.contains($0) ? $0 : nil } ?? 48_000
         soundBitRate = min(max(format.audioKilobits ?? 96 * format.soundChannels, 32), 320) * 1000
         guard let pictures = encoders.picture(PlatformH264EncoderConfiguration(
-            width: size.width, height: size.height, frameRate: Self.frameRate, keyFrameInterval: format.keyFrameInterval, bitRate: bitRate, timescale: Self.timescale,
+            width: size.width, height: size.height, frameRate: frameRate, keyFrameInterval: format.keyFrameInterval, bitRate: bitRate, timescale: Self.timescale,
             cancellation: format.cancellation
         )) else { return nil }
         if format.soundRate != nil {
@@ -84,6 +85,10 @@ public final class PortableMovieWriter: PlatformMovieWriter {
             sounds = nil
         }
         (self.url, self.format, self.size, self.pictures, sample) = (url, format, size, pictures, encoders.sample)
+        (self.destination, self.growth) = (destination, growth)
+        timeline = VideoExportTimeline(timescale: Self.timescale, frameRate: frameRate)
+        tracks = VideoExportInterleaving(frameLimit: growth == nil ? 4 : 8)
+        (tracks.hasAudio, tracks.audioFinished) = (sounds != nil, sounds == nil)
         queue.setSpecific(key: queueKey, value: true)
     }
 
@@ -99,7 +104,7 @@ public final class PortableMovieWriter: PlatformMovieWriter {
             guard state == .open else { return .failed }
             if let lastTime, ticks <= lastTime { return .written }
             guard hasRoom() else { return .skipped }
-            pendingFrames += 1
+            tracks.submitFrame(at: time.seconds)
             (pictureTime, lastTime) = (soundTime, ticks)
             return nil
         }
@@ -128,19 +133,71 @@ public final class PortableMovieWriter: PlatformMovieWriter {
         guard answer == .written else { return answer }
         queue.async { [self] in
             defer { lock.withLock { pendingSounds -= 1 } }
-            guard isGoing else { return }
             let samples = stride(from: 0, to: sound.count, by: 2).map { Float(Int16(bitPattern: UInt16(sound[$0]) | UInt16(sound[$0 + 1]) << 8)) / 32768 }
             guard let time = PlatformVideoTime(ticks: soundFrames, timescale: Int32(rate)),
-                  let buffer = sounds.prepareBuffer(from: PlatformAudioSample(samples: samples, channels: channels, sampleRate: rate, time: time)),
-                  let packets = sounds.encode(buffer) else { return _ = fail() }
-            soundFrames += Int64(samples.count / channels)
-            keep(packets, priming: sounds.primingFrames)
-            let shown = lock.withLock { pictureTime }
-            let ready = soundTail.prefix(max(0, soundTail.count - Self.heldSounds)).prefix { $0.time + Self.soundPacket <= shown }.count
-            for packet in soundTail.prefix(ready) { write(packet, until: .max) }
-            soundTail.removeFirst(ready)
+                  let buffer = sounds.prepareBuffer(from: PlatformAudioSample(samples: samples, channels: channels, sampleRate: rate, time: time)) else { return _ = fail() }
+            encode(buffer, sounds)
         }
         return .written
+    }
+
+    private func encode(_ buffer: PlatformAudioBuffer, _ sounds: PlatformAACEncoder) {
+        guard isGoing else { return }
+        guard let packets = sounds.encode(buffer) else { return _ = fail() }
+        (soundFrames, heardRate) = (soundFrames + buffer.frameCount, buffer.sampleRate)
+        keep(packets, priming: sounds.primingFrames)
+        let shown = lock.withLock { pictureTime }
+        let ready = soundTail.prefix(max(0, soundTail.count - Self.heldSounds)).prefix { $0.time + Self.soundPacket <= shown }.count
+        for packet in soundTail.prefix(ready) { write(packet, until: .max) }
+        soundTail.removeFirst(ready)
+    }
+
+    public func append(from reader: PlatformMediaSampleReader) -> Bool {
+        while let track = nextTrack() {
+            let answer = autoreleasepool {
+                reader.drain(track, ready: { lock.withLock { accepts(track) } }, cancelled: { !isGoing }, append: { track == .video ? append(picture: $0) : append(heard: $0) })
+            }
+            switch answer {
+            case .waiting: continue
+            case .cancelled, .failed: return false
+            case .finished:
+                lock.withLock { if track == .video { (tracks.videoFinished, pictureTime) = (true, .max) } else { tracks.audioFinished = true } }
+                if track == .audio { queue.async { [self] in endSound(at: .max) } }
+            }
+        }
+        return isGoing
+    }
+
+    private func nextTrack() -> PlatformMediaTrack? {
+        lock.withLock {
+            while state == .open, !tracks.videoFinished || !tracks.audioFinished {
+                if accepts(.video) { return .video }
+                if accepts(.audio) { return .audio }
+                let encoded = tracks.encodedFrames
+                if !lock.wait(until: Date(timeIntervalSinceNow: Self.readerStall)) { tracks.raiseLimit(ifStalledSince: encoded) }
+            }
+            return nil
+        }
+    }
+
+    private func accepts(_ track: PlatformMediaTrack) -> Bool {
+        track == .video ? !tracks.videoFinished && tracks.acceptsVideo : !tracks.audioFinished && tracks.acceptsAudio
+    }
+
+    private func append(picture: AnyObject) -> Bool {
+        guard let buffer = pictures.prepareBuffer(from: picture), let time = PlatformVideoTime(seconds: buffer.presentationTime, timescale: Int32(soundRate)) else { return false }
+        lock.withLock {
+            tracks.submitFrame(at: buffer.presentationTime)
+            pictureTime = time.ticks
+        }
+        return pictures.encode(buffer) { [weak self] in self?.take($0) }
+    }
+
+    private func append(heard: AnyObject) -> Bool {
+        guard let sounds, let buffer = sounds.prepareBuffer(from: heard) else { return false }
+        lock.withLock { tracks.lastAudioTime = buffer.endTime }
+        queue.async { [self] in autoreleasepool { encode(buffer, sounds) } }
+        return true
     }
 
     public func finish(at end: PlatformVideoTime, completed: @escaping (Bool) -> Void) {
@@ -180,30 +237,29 @@ public final class PortableMovieWriter: PlatformMovieWriter {
     }
 
     private func discard() {
+        file?.discard()
         file = nil
-        if ownsFile { try? FileManager.default.removeItem(at: url) }
-        ownsFile = false
     }
 
     private func hasRoom() -> Bool {
-        guard pendingFrames >= frameLimit else {
+        guard tracks.isEncoderFull else {
             stalled = nil
             return true
         }
-        guard let stalled, stalled.count == encodedFrames else {
-            stalled = (encodedFrames, PlatformClock.now)
+        guard let stalled, stalled.count == tracks.encodedFrames else {
+            stalled = (tracks.encodedFrames, PlatformClock.now)
             return false
         }
-        guard frameLimit < Self.maximumFrames, PlatformClock.now - stalled.since >= (encodedFrames == 0 ? Self.firstStall : Self.stall) else { return false }
-        frameLimit += 1
+        guard PlatformClock.now - stalled.since >= (stalled.count == 0 ? Self.firstStall : Self.stall) else { return false }
+        tracks.raiseLimit(ifStalledSince: stalled.count)
         self.stalled = nil
-        return true
+        return !tracks.isEncoderFull
     }
 
     private func take(_ output: PlatformH264Output) {
         lock.withLock {
-            pendingFrames -= 1
-            encodedFrames += 1
+            tracks.finishFrame()
+            lock.signal()
         }
         switch output {
         case .dropped: break
@@ -228,10 +284,15 @@ public final class PortableMovieWriter: PlatformMovieWriter {
                                        configuration: Data(VideoExportTimeline.aacDecoderConfiguration(sampleRate: soundRate, channels: format.soundChannels)))
         }
         let seconds = format.expectedSeconds.map { $0.isFinite ? min(max($0, 0), 3600) : 0 } ?? 0
-        let reserved = VideoExportTimeline.reservedHeaderSize(duration: seconds, frameRate: Self.headerFrameRate, audioSampleRate: soundRate)
+        let reserved = VideoExportTimeline.reservedHeaderSize(duration: seconds, frameRate: growth == nil ? Self.headerFrameRate.whole : Self.headerFrameRate.growing, audioSampleRate: soundRate)
         guard let configuration, let video = VideoExportTrackFormat.h264(width: size.width, height: size.height, timescale: Int(Self.timescale), configuration: configuration),
               let file = VideoExportFile(path: url.path, reservedHeaderSize: reserved, video: video, audio: audio, allowsHeaderAtEnd: true) else { return _ = fail() }
-        (self.file, ownsFile) = (file, true)
+        self.file = file
+        if let growth {
+            let headerSize = file.headerSize
+            file.onGrowth = { growth($0, headerSize) }
+            growth(headerSize, headerSize)
+        }
         let (pictures, sounds) = (waitingPictures, waitingSounds)
         (waitingPictures, waitingSounds) = ([], [])
         pictures.forEach(write)
@@ -264,22 +325,25 @@ public final class PortableMovieWriter: PlatformMovieWriter {
         if !file.write(packet, to: .audio) { _ = fail() }
     }
 
+    private func endSound(at end: Int64) {
+        guard isGoing, let sounds, heardRate > 0 else { return }
+        if let packets = sounds.finish() { keep(packets, priming: sounds.primingFrames) } else { _ = fail() }
+        let heard = Int64((Double(soundFrames) * Double(soundRate) / heardRate).rounded())
+        for packet in soundTail { write(packet, until: min(heard, end)) }
+        (soundTail, heardRate) = ([], 0)
+    }
+
     private func close(at end: Int64, soundEnd: Int64) -> Bool {
-        if isGoing, let sounds, let rate = format.soundRate {
-            if let packets = sounds.finish() { keep(packets, priming: sounds.primingFrames) } else { _ = fail() }
-            let heard = Int64((Double(soundFrames) * Double(soundRate) / Double(rate)).rounded())
-            for packet in soundTail { write(packet, until: min(heard, soundEnd)) }
-            soundTail = []
-        }
+        endSound(at: soundEnd)
         if isGoing, file == nil { open() }
         if isGoing, let lastPicture { write(lastPicture, duration: max(1, end - lastPicture.presentationTime)) }
-        let isWritten = isGoing && lastPicture != nil && file?.finish() == true
+        let isWritten = isGoing && lastPicture != nil && file?.finish() == true && destination.map { file?.move(to: $0) == true } ?? true
         let succeeded: Bool = lock.withLock {
             if state == .finishing { state = isWritten ? .written : .failed }
             return state == .written
         }
-        file = nil
         if !succeeded { discard() }
+        file = nil
         return succeeded
     }
 }

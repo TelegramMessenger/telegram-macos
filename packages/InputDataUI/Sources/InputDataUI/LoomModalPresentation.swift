@@ -556,7 +556,7 @@ public extension ModalPresentable {
         case "cancel", "footerCancel": modal.interactions?.cancel?() ?? close(animationType: .common)
         case "extra": modal.interactions?.extraAction?()
         case "background":
-            if (Platform.current.input.currentEvent?.clickCount ?? 1) > 1 { break }
+            if let event = Platform.current.input.currentEvent, [.mouseDown, .mouseUp].contains(event.kind), event.clickCount > 1 { break }
             let point = arguments.count == 2 ? modal.rootView.view.convert(NSPoint(x: arguments[0].asDouble ?? 0, y: arguments[1].asDouble ?? 0), to: nil) : nil
             modalBackgroundClick()
             if let point, modal.isClosing, !LoomModals.has(in: modal.window) { LoomModals.backdrop.putNext((modal.window, point)) }

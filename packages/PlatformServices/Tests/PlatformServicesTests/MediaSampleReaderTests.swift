@@ -2,27 +2,34 @@ import Foundation
 import PlatformServices
 import XCTest
 
-private final class HeadlessClip: PlatformMediaSampleReader {
+final class HeadlessClip: PlatformMediaSampleReader {
     final class Frame: PlatformVideoBuffer {
         let presentationTime: Double
         init(_ seconds: Double) { presentationTime = seconds }
     }
 
     let frameRate = 25.0
-    let hasAudio = false
+    let hasAudio: Bool
+    let samples: [PlatformMediaTrack: [AnyObject]]
     var failed = false
     var onRead: (() -> Void)?
     private(set) var cancelled = false
-    private(set) var position = 0
+    private var read: [PlatformMediaTrack: Int] = [:]
+    var position: Int { read[.video] ?? 0 }
+
+    init(pictures: [AnyObject]? = nil, sounds: [AnyObject]? = nil) {
+        samples = [.video: pictures ?? (0 ..< 4).map { Frame(Double($0) / 25) }, .audio: sounds ?? []]
+        hasAudio = sounds != nil
+    }
 
     func start() -> Bool { !cancelled }
 
     func nextSample(_ track: PlatformMediaTrack) -> AnyObject? {
-        guard track == .video, position < 4 else { return nil }
-        let frame = Frame(Double(position) / frameRate)
-        position += 1
+        let index = read[track] ?? 0
+        guard let samples = samples[track], index < samples.count else { return nil }
+        read[track] = index + 1
         onRead?()
-        return frame
+        return samples[index]
     }
 
     func cancel() { cancelled = true }

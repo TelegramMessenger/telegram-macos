@@ -89,7 +89,7 @@
     "CodeHighlightServer": ["BoundedMemory"],
     "ColorPalette": ["PlatformServices", "Strings"],
     "CurrencyFormat": ["Localization"],
-    "DataUsageUI": ["AppAnalytics", "ChatModeTypes", "InputDataUI", "LoomAppKit", "LoomCore", "LoomUI", "SharedCore", "TelegramContext", "TelegramMedia", "TelegramMediaImages", "TelegramTheme", "TelegramUtils"],
+    "DataUsageUI": ["AppAnalytics", "ChatModeTypes", "InputDataUI", "LoomAppKit", "LoomUI", "SharedCore", "TelegramContext", "TelegramMedia", "TelegramMediaImages", "TelegramTheme", "TelegramUtils"],
     "DocumentServer": ["BoundedInflateNative", "BoundedMemory", "Svg", "SwiftMath"],
     "DocumentXPC": ["BoundedMemory"],
     "EntertainmentUI": ["AppAnalytics", "ChatModeTypes", "ChatPermissions", "FeatureNavigation", "InlineStickerLayer", "InputDataUI", "InputView", "LoomAppKit", "LoomCore", "LoomTelegram", "LoomUI", "LottiePlayer", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"],

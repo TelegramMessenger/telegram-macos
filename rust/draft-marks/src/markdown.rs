@@ -132,7 +132,7 @@ impl Scanner<'_> {
                 124 => (4, Kind::Spoiler),
                 _ => continue,
             };
-            let leading = i == cursor || space(text[i - 1]);
+            let leading = i == cursor || space(text[i - 1]) || (unit == TICK && matches!(text[i - 1], 40 | 91 | 123));
             if unit == TICK
                 && (i == cursor || text[i - 1] != TICK)
                 && text.get(i + 1..i + 3) == Some(&[TICK, TICK])
@@ -153,7 +153,9 @@ impl Scanner<'_> {
                 *close = body + 1;
                 while *close < text.len() && text[*close] != 10 {
                     if text.get(*close..*close + width) == Some(&text[i..body])
-                        && text.get(*close + width).is_none_or(|&u| trailing(u))
+                        && text
+                            .get(*close + width)
+                            .is_none_or(|&u| trailing(u) || (unit == TICK && matches!(u, 41 | 93 | 125)))
                     {
                         break;
                     }

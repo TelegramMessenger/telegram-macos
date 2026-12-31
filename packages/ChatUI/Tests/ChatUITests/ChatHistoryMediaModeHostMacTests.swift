@@ -300,7 +300,7 @@ extension ChatHistoryMediaModeTests {
             }
             let files = rows.compactMap { $0 as? ChatCompactAttachmentItem }
             XCTAssertEqual(files.count, 2)
-            for row in files { click(try button(list.key(for: row)) { $0.kind != .text }, "audio \(list.key(for: row)) button") }
+            for row in files { click(try button(list.key(for: row)) { $0.kind != .text && !$0.style.id.hasPrefix("document.") }, "audio \(list.key(for: row)) button") }
             let target = try XCTUnwrap(list.drawnTarget(for: item), tag)
             func region(_ kind: ChatLoomTextBubble.Region) throws -> CGRect { target.rootRect(try XCTUnwrap(target.regions.last { $0.region == kind }, "\(tag) \(kind)").frame) }
             click(try region(.reply), "reply 901")

@@ -12,7 +12,6 @@ import LoomApp
 import LoomCompilerServer
 import LoomCompilerXPC
 import LoomTelegramAPI
-import LoomUI
 import PlatformServices
 import XCTest
 
@@ -83,10 +82,10 @@ final class LoomAppsSmokeTests: XCTestCase {
     static func compile(_ source: String, _ sourceID: String) -> Result<Data, LoomAppCompileFailure> {
         do {
             return .success(try compiler.compilePlugin(source, sourceID: sourceID) { path, _ in
-                throw LoomCompilation.Failure(message: "no modules: \(path)")
+                throw LoomCompilationFailure(message: "no modules: \(path)")
             }.encoded())
         } catch {
-            let failure = error as? LoomCompilation.Failure
+            let failure = error as? LoomCompilationFailure
             return .failure(LoomAppCompileFailure(message: failure?.message ?? "failed", line: failure?.line ?? 0, column: failure?.column ?? 0))
         }
     }

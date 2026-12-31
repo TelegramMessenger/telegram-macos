@@ -232,14 +232,18 @@ impl Table {
             let start_row = |frame: &Frame| self.cells[frame.cell].rows.start;
             let mut seen = 0;
             let mut grown_after = 0;
+            let empty_reader_row = mode == Mode::Reader && range.is_empty();
             for group in frames[first..single].chunk_by_mut(|a, b| start_row(a) == start_row(b)) {
                 let start = start_row(&group[0]);
                 let earlier = row_heights[start..].iter().fold(0.0, |h, v| h + v);
                 for frame in group {
                     let measured = earlier + height;
                     if frame.height > measured {
-                        height += frame.height - measured;
-                        grown_after = seen;
+                        if !empty_reader_row || heights[frame.cell].is_some() {
+                            height += frame.height - measured;
+                            grown_after = seen;
+                            content = true;
+                        }
                     } else {
                         frame.height = measured;
                     }

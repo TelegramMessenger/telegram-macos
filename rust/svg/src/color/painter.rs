@@ -61,6 +61,7 @@ pub struct Spot<'a> {
     is_masked: bool,
     pub(super) veil: Option<Rc<Sheet>>,
     pub(super) depth: usize,
+    pub(super) top: usize,
     pub(super) context: Option<Rc<Context<'a>>>,
 }
 
@@ -77,6 +78,7 @@ impl<'a> Spot<'a> {
             is_masked: false,
             veil: None,
             depth: 0,
+            top: 0,
             context: None,
         }
     }
@@ -347,7 +349,12 @@ impl<'a> Painter<'a> {
 
     #[inline(never)]
     fn part(&mut self, index: usize, parent: &Spot<'a>) -> Option<Box<Part<'a>>> {
-        let spot = self.enter(index, parent)?;
+        let mut spot = self.enter(index, parent)?;
+        if index == 0 {
+            let shade = Shade::solid(spot.look.own.background, 1.0);
+            self.paint_texture(self.canvas.corners(), &shade, parent);
+            spot.look.own.is_isolated |= self.tree.has_blends && shade.is_visible();
+        }
         let children = self.children(&spot);
         let mut part = Box::new(Part {
             spot,
@@ -818,10 +825,12 @@ impl<'a> Painter<'a> {
         if !budget.allows(WORK_OF_AN_ELEMENT) {
             return None;
         }
-        let declarations = tree.declarations(index, |cost| budget.allows(cost))?;
+        let is_linked = |&user: &usize| tree.elements()[user].kind == Kind::Use && tree.link(user) == Some(index);
+        let top = if self.path[..parent.depth].last().is_some_and(is_linked) { index } else { parent.top };
+        let declarations = tree.declarations_below(top, index, |cost| budget.allows(cost))?;
         self.path.truncate(parent.depth);
         self.path.push(index);
-        let mut spot = Box::new(Spot { depth: parent.depth + 1, room: [None; 2], window: None, ..parent.clone() });
+        let mut spot = Box::new(Spot { depth: parent.depth + 1, top, room: [None; 2], window: None, ..parent.clone() });
         spot.look.read(tree, &declarations, parent.view);
         let kind = self.kind(index);
         if !spot.look.own.is_shown && !matches!(kind, Kind::ClipPath | Kind::Mask | Kind::Marker | Kind::Pattern) {

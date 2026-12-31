@@ -5,17 +5,18 @@ import TelegramMedia
 import XCTest
 @testable import ImageCanvasUI
 
-final class EditVideoStreamingWriterTests: XCTestCase {
+final class EditVideoExportTests: XCTestCase {
     private let fixtures = URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../../tools/tests/video-playback/fixtures").standardizedFileURL
 
-    private func exportedAsset(_ export: Signal<URL?, NoError>, _ name: String) throws -> AVURLAsset {
-        let done = expectation(description: name)
-        var output: URL?
-        let disposable = export.start(next: { output = $0; done.fulfill() })
+    private func exportedAsset(_ spec: EditVideoRenderSpec, _ name: String, growth: ((String, Int64, Int64) -> Void)? = nil) throws -> AVURLAsset {
+        let done = expectation(description: name), url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).mp4")
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        let disposable = EditVideoExport.export(spec, to: url, growth: growth).start(next: { saved in
+            XCTAssertTrue(saved, name)
+            done.fulfill()
+        })
         wait(for: [done], timeout: 60)
         disposable.dispose()
-        let url = try XCTUnwrap(output, name)
-        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
         return AVURLAsset(url: url)
     }
 
@@ -111,8 +112,7 @@ final class EditVideoStreamingWriterTests: XCTestCase {
             for muted in [false, true] {
                 let spec = EditVideoRenderSpec(url: fixtures.appendingPathComponent("h264.mp4"), trimStart: 0.5, trimEnd: 2.5,
                                                isMuted: muted, tools: render ? [.contrast: 20] : [:])
-                let export = render ? EditVideoExport.reencode(spec) : EditVideoExport.passthrough(spec)
-                let asset = try exportedAsset(export, "complete file")
+                let asset = try exportedAsset(spec, "complete file")
                 XCTAssertEqual(asset.duration.seconds, 2, accuracy: 0.1)
                 XCTAssertEqual(asset.tracks(withMediaType: .audio).count, muted ? 0 : 1)
                 let video = try XCTUnwrap(asset.tracks(withMediaType: .video).first)
@@ -127,8 +127,8 @@ final class EditVideoStreamingWriterTests: XCTestCase {
         try writePicture(to: movie, pixelAspect: 2)
         defer { try? FileManager.default.removeItem(at: movie) }
         let spec = EditVideoRenderSpec(url: movie, trimStart: 0, trimEnd: 2, isMuted: false, tools: [.contrast: 20])
-        for export in [EditVideoExport.reencode(spec), EditVideoExport.streamingReencode(spec, fileGrowth: { _, _, _ in })] {
-            let asset = try exportedAsset(export, "exported")
+        for growth in [nil, { _, _, _ in }] as [((String, Int64, Int64) -> Void)?] {
+            let asset = try exportedAsset(spec, "exported", growth: growth)
             XCTAssertEqual(try XCTUnwrap(asset.tracks(withMediaType: .video).first).naturalSize, CGSize(width: 128, height: 64))
         }
     }
@@ -137,10 +137,9 @@ final class EditVideoStreamingWriterTests: XCTestCase {
         for (name, muted) in [("h264.mp4", false), ("hevc.mp4", false), ("h264.mp4", true)] {
             let spec = EditVideoRenderSpec(url: fixtures.appendingPathComponent(name), trimStart: 0.5, trimEnd: 2.5, isMuted: muted, tools: [.contrast: 20])
             let growth = Atomic<[(size: Int64, header: Int64)]>(value: [])
-            let export = EditVideoExport.streamingReencode(spec, fileGrowth: { _, size, header in
+            let asset = try exportedAsset(spec, name) { _, size, header in
                 _ = growth.modify { $0 + [(size, header)] }
-            })
-            let asset = try exportedAsset(export, name)
+            }
             let video = try XCTUnwrap(asset.tracks(withMediaType: .video).first, name)
             let reader = try AVAssetReader(asset: asset)
             let samples = AVAssetReaderTrackOutput(track: video, outputSettings: nil)
@@ -163,6 +162,18 @@ final class EditVideoStreamingWriterTests: XCTestCase {
             XCTAssertGreaterThan(first.header, 0, name)
             XCTAssertEqual(first.size, first.header, name)
             XCTAssertTrue(events.allSatisfy { $0.header == first.header && $0.size >= first.header }, name)
+        }
+    }
+
+    func testAnExportCancelledWhileItStartsLeavesNoFile() throws {
+        let spec = EditVideoRenderSpec(url: fixtures.appendingPathComponent("h264.mp4"), trimStart: 0.5, trimEnd: 2.5, isMuted: false, tools: [.contrast: 20])
+        for round in 0 ..< 100 {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).mp4")
+            let export = EditVideoExport.export(spec, to: url, growth: { _, _, _ in }).start(next: { _ in })
+            Thread.sleep(forTimeInterval: Double(round) * 0.0002)
+            export.dispose()
+            Thread.sleep(forTimeInterval: 0.02)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
         }
     }
 }
