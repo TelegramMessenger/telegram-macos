@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-use telegram_export_text::{BodyFormat, message_bodies};
+use telegram_export_text::{BodyFormat, message_bodies, single_message_html};
 
 fn decode(hex: &str) -> Vec<u8> {
     if hex == "-" {
@@ -33,6 +33,35 @@ fn record(data: &[u8]) -> Vec<u8> {
     let mut bytes = (data.len() as u32).to_le_bytes().to_vec();
     bytes.extend_from_slice(data);
     bytes
+}
+
+#[test]
+fn html_keeps_tabs_in_a_pasted_spreadsheet_row() {
+    let row = record(b"Item\tOwner\nBudget\tMaya & Sam");
+    let html = single_message_html(&row).unwrap();
+    assert_eq!(
+        std::str::from_utf8(&html).unwrap(),
+        "<span style=\"white-space: break-spaces\">Item\tOwner<br>Budget\tMaya &amp; Sam</span>"
+    );
+    assert_eq!(message_bodies(&record(&row), BodyFormat::Html).unwrap().bytes, html);
+}
+
+#[test]
+fn html_keeps_agenda_indentation_across_a_style_boundary() {
+    let mut row = record(b"Planning\n  Owner: Maya");
+    row.extend(10i32.to_le_bytes());
+    row.extend(17i32.to_le_bytes());
+    row.push(0);
+    let html = single_message_html(&row).unwrap();
+    assert_eq!(
+        std::str::from_utf8(&html).unwrap(),
+        concat!(
+            "<span style=\"white-space: break-spaces\">Planning<br> </span>",
+            "<strong><span style=\"white-space: break-spaces\"> Owner:</span></strong>",
+            "<span style=\"white-space: break-spaces\"> Maya</span>"
+        )
+    );
+    assert_eq!(message_bodies(&record(&row), BodyFormat::Html).unwrap().bytes, html);
 }
 
 #[test]
