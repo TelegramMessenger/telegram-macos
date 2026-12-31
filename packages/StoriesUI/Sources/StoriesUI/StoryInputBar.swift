@@ -70,8 +70,7 @@ final class StoryInputBar {
             layers: { [weak self] element in
                 guard let reaction = self?.reaction, element.style.image == reaction.media else { return nil }
                 return reaction
-            },
-            mountsPlatformView: true
+            }
         ) else {
             return nil
         }
