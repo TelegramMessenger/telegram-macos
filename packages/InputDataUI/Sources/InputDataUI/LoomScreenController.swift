@@ -910,12 +910,12 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         "chatlist.folders", "chatlist.list", "chatlist.search", "compose.createbot", "entertainment.emojies",
         "entertainment.gifs", "entertainment.panel", "entertainment.sidebar", "entertainment.stickers", "forum.topic", "gallery.caption", "gallery.video", "instantPage.article", "instantPage.instantView", "location.picker",
         "media.image_canvas", "media.preview_album", "media.preview_sender", "media.video_crop", "media.video_editor", "media.volume", "monetization.fragment_ads_info", "news.home", "news.reader",
-        "peer.blocklist", "peer.info.pill", "peerinfo.groupmembers", "peerinfo.media", "peerinfo.media.tabs", "peerinfo.rating", "peerinfo.similarbots", "peermedia.list", "peermedia.photos", "peermedia.polls", "peermedia.savedmessages",
+        "peer.blocklist", "peer.info.pill", "peerinfo.media", "peerinfo.rating", "peerinfo.similarbots", "peermedia.polls", "peermedia.savedmessages",
         "peermedia.sendaudio", "plugin.consent", "plugin.copyUpdate", "plugin.details", "plugin.install", "plugin.progress", "plugin.settings", "plugin.url", "plugin.writeConfirm", "qr.studio", "recovery.window",
         "settings.privacy.messages", "settings.privacy.selective", "settings.root", "settings.selectcolor", "settings.selectcolor.parent", "sidebar.folders", "stars.auctionbid", "stars.gift.craft", "stars.gift.nft",
         "stars.gift_model_builder", "stars.marketplace", "stars.peer_gifts", "stars.reaction", "stars.select_gifts", "stars.transaction", "stats.sections", "storage.medialist", "storage.usage", "stories.creation",
         "stories.media.albums", "stories.media.grid", "stories.media.panel", "stories.stealthmode", "stories.viewer", "stories.viewer.chrome", "stories.viewer.input", "stories.viewers", "wallet.collectible", "wallet.giftReview",
-        "wallet.home", "wallet.peerBalance", "wallet.recipientInfo", "wallet.send", "webapp.browser", "webapp.webpage", "channel.reactions", "channel.similar", "peerinfo.reactions", "storage.chats", "stories.privacy", "wallet.tonconnect",
+        "wallet.home", "wallet.peerBalance", "wallet.recipientInfo", "wallet.send", "webapp.browser", "webapp.webpage", "channel.reactions", "channel.similar", "storage.chats", "stories.privacy", "wallet.tonconnect",
     ]
     open override func viewDidLoad() {
         super.viewDidLoad()

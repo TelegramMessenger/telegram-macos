@@ -185,7 +185,6 @@ final class PeerMediaListSource: PeerMediaScope, LoomPageBackend {
         update = nil
         resources.removeAll()
         indexed.removeAll()
-        view = nil
         galleryContent = nil
         data = nil
         waitingForHistory = false
@@ -222,7 +221,7 @@ final class PeerMediaListSource: PeerMediaScope, LoomPageBackend {
             guard !next.loading else { return }
             waitingForHistory = false
         }
-        page.measure(view, messages: indexed)
+        page.measure(screen, messages: indexed)
         data = next
         indexed = next.messages
         observeResources()
@@ -272,14 +271,12 @@ final class PeerMediaListSource: PeerMediaScope, LoomPageBackend {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             autoScanScheduled = false
-            guard onStage, let view, view.window != nil, let scroll = view.firstScroll() else { return }
-            let viewport = view.rect(of: scroll)
-            scroll.forEachDescendant { element in
-                let key = element.style.id
-                guard let message = self.indexed[key], let resource = self.resources[key], !resource.autoRequested,
-                      view.rect(of: element).intersects(viewport), self.data?.automaticDownload.isDownloable(message) == true else { return }
+            guard onStage, let view = screen?.platformView, view.window != nil else { return }
+            for row in view.visibleRows() {
+                let key = row.key.text
+                guard let message = indexed[key], let resource = resources[key], !resource.autoRequested, data?.automaticDownload.isDownloable(message) == true else { continue }
                 resource.autoRequested = true
-                self.fetch(key, automatic: true)
+                fetch(key, automatic: true)
             }
         }
     }

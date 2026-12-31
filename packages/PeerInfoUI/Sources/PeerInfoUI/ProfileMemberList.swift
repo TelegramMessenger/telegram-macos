@@ -443,10 +443,10 @@ final class ProfileMemberList<Context: AccountContextProtocol>: LoomScreenLibrar
     }
 
     private func openStory(_ id: EnginePeer.Id, screen: LoomScreenController?) {
-        let view = screen?.loomView
+        let view = screen?.platformView
         let key: Value = .string(String(id.toInt64()))
         let index = StoryInitialIndex(peerId: id, id: nil, messageId: nil, transitionSlot: { [weak view] id, _, _ in
-            view?.interactionView(id: "storyAvatar:\(id.toInt64())").map(ObjectIdentifier.init)
+            view?.popoverAnchor(id: "storyAvatar:\(id.toInt64())").map(ObjectIdentifier.init)
         }, setProgress: { [weak self, weak screen] status in
             _ = screen?.handle("storyLoading", [key, .bool(true)])
             self?.storyProgress.set(status.start(completed: { [weak screen] in

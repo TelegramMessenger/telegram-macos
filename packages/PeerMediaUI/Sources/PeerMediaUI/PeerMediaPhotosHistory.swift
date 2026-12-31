@@ -142,7 +142,7 @@ final class PeerMediaPhotosHistory: PeerMediaScope, LoomPageBackend {
     private func publishAction(_ action: String, _ key: String, _ fields: LoomRecord) {
         switch action {
         case "dragSelection":
-            if let selected = fields["selected"]?.isTruthy, let view {
+            if let selected = fields["selected"]?.isTruthy, let view = screen?.platformView {
                 drag(selected: selected, in: view)
             }
         case "downloads":
@@ -231,7 +231,7 @@ final class PeerMediaPhotosHistory: PeerMediaScope, LoomPageBackend {
     }
 
     private func apply(_ next: [EngineRawMessage]?, loading: Bool, reset: Bool = false) {
-        page.measure(view, messages: indexed)
+        page.measure(screen, messages: indexed)
         if reset { historyView = nil }
         if let next = next ?? (reset ? [] : nil) {
             messages = expandSharedMediaMessages(next.reversed(), where: sharedMediaPredicate(for: tags), reverseMedia: true)
@@ -297,15 +297,10 @@ final class PeerMediaPhotosHistory: PeerMediaScope, LoomPageBackend {
         )
     }
 
-    func drag(selected: Bool, in view: LoomView) {
+    func drag(selected: Bool, in view: any LoomPageView) {
         guard chatInteraction.presentation.isSelecting, let event = Platform.current.input.currentEvent, event.kind == .mouseDragged, event.hostWindow === view.hostWindow else { return }
         let point = view.point(event.locationInWindow, fromHost: nil)
-        guard view.bounds.contains(point) else { return }
-        var hit: EngineMessage.Id?
-        view.firstScroll()?.forEachDescendant { element in
-            if hit == nil, let message = self.indexed[element.style.id], view.rect(of: element).contains(point) { hit = message.id }
-        }
-        if let hit { chatInteraction.update { selected ? $0.withUpdatedSelectedMessage(hit) : $0.withRemovedSelectedMessage(hit) } }
+        if view.bounds.contains(point), let hit = view.hitID(at: point, where: { indexed[$0] != nil }).flatMap({ indexed[$0]?.id }) { chatInteraction.update { selected ? $0.withUpdatedSelectedMessage(hit) : $0.withRemovedSelectedMessage(hit) } }
     }
 
     private func month(_ timestamp: Int32) -> Int32 {
