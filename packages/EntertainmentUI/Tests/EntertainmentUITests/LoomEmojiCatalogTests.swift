@@ -1,5 +1,5 @@
 import EmojiCatalog
-import LoomCore
+import LoomApp
 import TelegramCore
 import XCTest
 @testable import EntertainmentUI

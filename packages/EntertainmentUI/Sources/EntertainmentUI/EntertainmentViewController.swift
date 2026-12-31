@@ -14,7 +14,7 @@ import TelegramMedia
 import ChatModeTypes
 import InlineStickerLayer
 import InputDataUI
-import LoomApp; import LoomCore
+import LoomApp
 import LoomTelegram
 import LoomUI
 

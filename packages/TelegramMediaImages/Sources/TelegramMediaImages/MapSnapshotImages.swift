@@ -9,27 +9,15 @@ import TelegramMediaResources
 import TelegramUtils
 import TelegramTheme
 
-func chatMapSnapshotData(account: Account, resource: MapSnapshotMediaResource) -> Signal<Data?, NoError> {
-    return Signal<Data?, NoError> { subscriber in
-        let dataDisposable = TelegramEngine(account: account).resources.cachedRepresentation(resource: EngineMediaResource(resource), representation: MapSnapshotMediaResourceRepresentation(), complete: true).start(next: { next in
-            if next.availableSize != 0 {
-                subscriber.putNext(next.availableSize == 0 ? nil : next.read())
-            }
-        }, error: subscriber.putError, completed: subscriber.putCompletion)
-        
-        return ActionDisposable {
-            dataDisposable.dispose()
-        }
-    }
-}
-
 public func chatMapSnapshotImage(account: Account, resource: MapSnapshotMediaResource) -> Signal<ImageDataTransformation, NoError> {
-    let signal = chatMapSnapshotData(account: account, resource: resource)
-    
-    return signal |> map { data in
-        return ImageDataTransformation(data: ImageRenderData(nil, data, data != nil), execute: { arguments, data in
-            return drawChatMapSnapshotImage(arguments: arguments, data: data)
-        })
+    Signal { subscriber in
+        TelegramEngine(account: account).resources.cachedRepresentation(resource: EngineMediaResource(resource), representation: MapSnapshotMediaResourceRepresentation(), complete: true).start(next: { next in
+            guard next.availableSize != 0 else { return }
+            let data = next.read()
+            subscriber.putNext(ImageDataTransformation(data: ImageRenderData(nil, data, data != nil), execute: { arguments, data in
+                drawChatMapSnapshotImage(arguments: arguments, data: data)
+            }))
+        }, error: subscriber.putError, completed: subscriber.putCompletion)
     }
 }
 

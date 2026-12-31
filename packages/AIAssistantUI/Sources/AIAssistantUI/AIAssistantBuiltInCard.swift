@@ -2,7 +2,7 @@ import Foundation
 import ChatModeTypes
 import InputDataUI
 import LoomAssetClient
-import LoomCore
+import LoomApp
 
 enum AIAssistantBuiltInCard {
     private static let rules = LoomDocumentEvaluator(id: "ai.cards", document: try? LoomScreenSource.bundled(id: "ai.cards", bundle: .module).bundledDocument(),
