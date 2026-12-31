@@ -259,7 +259,11 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
     fn link(&mut self) -> Option<usize> {
         let mut words = self.instruction.as_slice();
         let (kind, _) = field_part(&mut words)?;
-        let (address, switch) = field_part(&mut words)?;
+        let (mut address, mut switch) = field_part(&mut words)?;
+        while switch && ["\\o", "\\t"].iter().any(|name| address.eq_ignore_ascii_case(name)) {
+            field_part(&mut words)?;
+            (address, switch) = field_part(&mut words)?;
+        }
         if switch || address.is_empty() || kind.to_uppercase() != "HYPERLINK" {
             return None;
         }
