@@ -24,10 +24,10 @@ final class VideoAvatarFlowTests: XCTestCase {
         XCTAssertEqual(VideoAvatarFlowTests.record(flow.calls[0].arguments[1])?["width"]?.asDouble, 675)
         XCTAssertEqual(flow.calls[0].arguments[2].asInt, 9)
         flow.assertPlayback(start: 0, end: 0.5, position: 0, playing: true)
-        flow.updatePosition?(.double(0.28))
+        flow.updatePosition?(.double(5.6))
         flow.updateFilmstrip?(.record(["revision": .int(2), "count": .int(9)]))
         _ = flow.runtime.flush()
-        XCTAssertEqual(flow.number("playhead"), 0.28)
+        XCTAssertEqual(flow.number("playheadSeconds"), 5.6)
         XCTAssertTrue(flow.images.contains("videoAvatar:thumb:8:2"))
         XCTAssertNotNil(flow.element("set"))
         XCTAssertNotNil(flow.element("cancel"))
@@ -127,7 +127,7 @@ final class VideoAvatarFlowTests: XCTestCase {
         try flow.pointer("timeline", "down", x: 185)
         try flow.pointer("timeline", "up", x: 185)
         XCTAssertEqual(flow.number("still"), 0.5)
-        flow.updatePosition?(.double(0.5))
+        flow.updatePosition?(.double(5.0))
         flow.event("previewDone", [.int(3), .bool(false)])
         XCTAssertEqual(flow.runtime.value(of: "preview"), .string("none"))
         flow.assertPlayback(start: 0.3, end: 1, position: 0.5, playing: true)
@@ -241,7 +241,7 @@ final class VideoAvatarFlowTests: XCTestCase {
                 self?.calls.append(Call(name: "done", arguments: arguments))
             }
             runtime = LoomRustSession(document: document, libraries: libraries, trust: .app)
-            updatePosition = { [weak runtime] in runtime?.set("playhead", $0) }
+            updatePosition = { [weak runtime] in runtime?.set("playheadSeconds", $0) }
             updateFilmstrip = { [weak runtime] in runtime?.set("filmstrip", $0) }
             runtime.set("videoDuration", .double(duration))
             runtime.activateSources()
