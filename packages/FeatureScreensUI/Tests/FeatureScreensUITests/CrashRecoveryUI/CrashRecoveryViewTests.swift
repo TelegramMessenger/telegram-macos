@@ -9,18 +9,18 @@ final class CrashRecoveryViewTests: XCTestCase {
     func testTheRecoveryWindowFindsItsDocumentAndFollowsTheUpdate() throws {
         let view = try XCTUnwrap(CrashRecoveryView(palette: whitePalette), "the package's resources are next to the program")
         var events: [String] = []
-        view.loomView.onEmit = { event, _ in events.append(event) }
+        view.page.onEvent = { event, _ in events.append(event) }
         view.update(update: .updater(CrashRecoveryUpdater(state: .never(), check: {}, install: {})), state: .downloading(version: "12.1", current: 1_000_000, total: 4_000_000), openedExternal: false, animated: false)
         XCTAssertGreaterThan(view.requiredHeight, 100)
-        guard case let .record(status)? = view.loomView.runtime.value(of: "status") else { return XCTFail("the window has no status") }
+        guard case let .record(status)? = view.page.value(of: "status") else { return XCTFail("the window has no status") }
         XCTAssertEqual(status["kind"], "downloading")
         XCTAssertEqual(status["version"], "12.1")
-        view.loomView.runtime.handle("performPrimary", [])
+        view.page.handle("performPrimary")
         XCTAssertEqual(events, [])
         view.update(update: .updater(CrashRecoveryUpdater(state: .never(), check: {}, install: {})), state: .readyToInstall(version: "12.1"), openedExternal: false, animated: false)
-        view.loomView.runtime.handle("performPrimary", [])
+        view.page.handle("performPrimary")
         view.update(update: .website, state: .checking, openedExternal: false, animated: false)
-        view.loomView.runtime.handle("performPrimary", [])
+        view.page.handle("performPrimary")
         XCTAssertEqual(events, ["install", "external"])
     }
 
@@ -33,7 +33,7 @@ final class CrashRecoveryViewTests: XCTestCase {
             _ = came.swap(true)
         }
         for _ in 0 ..< 16 where !came.with({ $0 }) { _ = RunLoop.main.run(mode: .default, before: .distantPast) }
-        guard case let .record(status)? = window.content.runtime.value(of: "status") else { return XCTFail("the window has no status") }
+        guard case let .record(status)? = window.content.value(of: "status") else { return XCTFail("the window has no status") }
         XCTAssertEqual(status["kind"], "readyToInstall")
     }
 }

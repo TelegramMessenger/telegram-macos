@@ -80,7 +80,7 @@ extension LoomHostedSpritePipeline: SpriteProgram {
     func popupPanel(_ rect: CGRect, holding owner: AnyObject?) -> PlatformWindow { MenuPanelWindow(popup: rect, holding: owner) }
     func overlayWindow(over host: HandlerWindow, margin: CGFloat) -> OverlayWindow? { (host as? Window).map { CompanionWindow(over: $0, margin: margin) } }
     func documentWindow(name: String, title: String, size: CGSize, minimum: CGSize) -> DocumentWindow { Window.makeDocumentWindow(name: name, title: title, size: size, minimum: minimum) }
-    func dialogWindow(_ content: LoomView, title: String, background: PlatformColor, isDark: Bool) -> DialogWindow { Window.makeDialogWindow(content, title: title, background: background, isDark: isDark) }
+    func dialogWindow(_ content: any LoomPageView, title: String, background: PlatformColor, isDark: Bool) -> DialogWindow { Window.makeDialogWindow(content, title: title, background: background, isDark: isDark) }
     func pickerWindow(_ content: LoomScreenHost, name: String, size: CGSize) -> HandlerWindow { Window.makePickerWindow(content, name: name, size: size) }
     func callWindow(_ rect: CGRect, minimum: CGSize, name: String, appearance: PlatformAppearance) -> CallWindow { Window.makeCallWindow(rect: rect, minSize: minimum, name: name, appearance: appearance) }
     func floatingOverlay(frame: CGRect, title: String) -> FloatingOverlayWindow { PassThroughWindow(frame: frame, title: title) }

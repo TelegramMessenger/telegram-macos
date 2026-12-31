@@ -911,7 +911,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         "entertainment.gifs", "entertainment.panel", "entertainment.sidebar", "entertainment.stickers", "forum.topic", "gallery.caption", "gallery.video", "instantPage.article", "instantPage.instantView", 
         "media.preview_album", "media.preview_sender", "monetization.fragment_ads_info", "news.home", "news.reader",
         "peermedia.polls", "peermedia.savedmessages",
-        "plugin.details", "plugin.settings", "qr.studio", "recovery.window",
+        "plugin.details", "plugin.settings", "qr.studio",
         "sidebar.folders", "stars.auctionbid", "stars.gift.craft", "stars.gift.nft",
         "stars.gift_model_builder", "stars.marketplace", "stars.peer_gifts", "stars.reaction", "stars.select_gifts", "stars.transaction", "stats.sections", "storage.usage", "stories.creation",
         "stories.media.albums", "stories.media.grid", "stories.media.panel", "stories.stealthmode", "stories.viewer", "stories.viewer.chrome", "stories.viewer.input", "stories.viewers", "wallet.collectible", "wallet.giftReview",

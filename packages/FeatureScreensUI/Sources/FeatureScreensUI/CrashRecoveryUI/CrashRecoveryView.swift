@@ -40,7 +40,7 @@ private func statusValue(_ state: CrashRecoveryUpdateState) -> Value {
 
 final class CrashRecoveryView {
     static let width: CGFloat = 420, iconSize: CGFloat = 84
-    let loomView: LoomView
+    let page: LoomApplicationPage
     init?(palette: ColorPalette) {
         guard let document = loadRecoveryDocument() else { return nil }
         let side = CrashRecoveryView.iconSize * System.backingScale
@@ -66,28 +66,27 @@ final class CrashRecoveryView {
 
         let hasGlow: Bool
         if #available(macOS 10.14, *) { hasGlow = true } else { hasGlow = false }
-        let loom = LoomView(document: document, context: context, initialState: [
+        page = LoomApplicationPage(id: "recovery.window", document: document, context: context, initialState: [
             "hasGlow": .bool(hasGlow), "appearance": .string(palette.isDark ? "dark" : "light")
-        ], frame: CGRect(x: 0, y: 0, width: CrashRecoveryView.width, height: 400), trust: .app, startsSources: false, rendersInitially: false)
-        loom.backgroundToken = "clear"
-        loom.acceptsFocus = false
-        loom.autoresizingMask = [.width, .height]
-        self.loomView = loom
+        ], frame: CGRect(x: 0, y: 0, width: CrashRecoveryView.width, height: 400), trust: .app, mountsPlatformView: false)
+        guard let view = page.platformView else { return nil }
+        view.backgroundToken = "clear"
+        view.acceptsFocus = false
+        view.autoresizingMask = [.width, .height]
     }
     var requiredHeight: CGFloat {
-        loomView.updateNow()
-        guard let stack = loomView.element(id: "content") else { return 400 }
-        return ceil(stack.frame.height)
+        page.platformView.updateNow()
+        return page.platformView.pageRect(id: "content").map { ceil($0.height) } ?? 400
     }
     func update(update: CrashRecoveryUpdate, state: CrashRecoveryUpdateState, openedExternal: Bool, animated: Bool) {
-        loomView.dispatch("setStatus", [
+        page.handle("setStatus", [
             updateKindValue(update),
             statusValue(state), .bool(openedExternal), .bool(animated)
         ])
-        loomView.updateNow()
+        page.platformView.updateNow()
     }
     func setConfirming(_ confirming: Bool, animated: Bool) {
-        loomView.dispatch("setConfirming", [.bool(confirming), .bool(animated)])
-        loomView.updateNow()
+        page.handle("setConfirming", [.bool(confirming), .bool(animated)])
+        page.platformView.updateNow()
     }
 }
