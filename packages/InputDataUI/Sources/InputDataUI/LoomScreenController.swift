@@ -909,7 +909,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         "chat.richtext.mediacontrols", "chat.screen", "chat.settings.preview", "chat.view_once", "chat.wallet.transfer.presentation",
         "chatlist.folders", "chatlist.list", "chatlist.search", "compose.createbot", "entertainment.emojies",
         "entertainment.gifs", "entertainment.panel", "entertainment.sidebar", "entertainment.stickers", "forum.topic", "gallery.caption", "gallery.video", "instantPage.article", "instantPage.instantView", "location.picker",
-        "media.image_canvas", "media.preview_album", "media.preview_sender", "media.video_crop", "media.video_editor", "media.volume", "monetization.fragment_ads_info", "news.home", "news.reader",
+        "media.image_canvas", "media.preview_album", "media.preview_sender", "media.video_crop", "media.video_editor", "monetization.fragment_ads_info", "news.home", "news.reader",
         "peermedia.polls", "peermedia.savedmessages",
         "plugin.consent", "plugin.copyUpdate", "plugin.details", "plugin.install", "plugin.progress", "plugin.settings", "plugin.url", "plugin.writeConfirm", "qr.studio", "recovery.window",
         "sidebar.folders", "stars.auctionbid", "stars.gift.craft", "stars.gift.nft",
