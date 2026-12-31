@@ -242,7 +242,7 @@ public final class ChatPeerMenuItem: LoomMenuHostLiveItem {
         }
 
         let id: Int64, title: String?, look: String?, now: Int32, time: Int32?, reacted: Bool, artwork: String?, wrap, limit: Int?
-        var name = "", shortName = "", mark: String?, moderate = false, locked = false, forward: Forward?
+        var name = "", shortName = "", moderate = false, locked = false, forward: Forward?
     }
 
     private static weak var shared: (any LoomPeerAvatarSource)?
@@ -268,7 +268,6 @@ public final class ChatPeerMenuItem: LoomMenuHostLiveItem {
     private let forward: Forward?
     private let open: () -> Void
     private let artwork: EmojiFrameRegistration?
-    private var mark: LoomMenuLayerAccessory?
     private var peer: EngineRawPeer
     private var chat: EngineRawPeer?
     private var facts: Facts
@@ -329,17 +328,9 @@ public final class ChatPeerMenuItem: LoomMenuHostLiveItem {
     }
 
     private func show(_ latest: EngineRawPeer) {
-        let context = self.context
         peer = latest
         avatars.update([latest])
         (facts.name, facts.shortName) = (latest.displayTitle, latest.compactDisplayTitle)
-        mark = nil
-        if latest.id != context.peerId, let size = PremiumStatusControl.controlSize(latest, false, left: false) {
-            mark = LoomMenuLayerAccessory(size: size) {
-                LoomEmojiStatusLayer(peer: latest, account: context.account, context: context, isBig: false, selected: false)
-            }
-        }
-        facts.mark = mark.map { _ in PremiumStatusControl.accessibilityLabel(latest, left: false) ?? "" }
         rendered = nil
         refresh()
     }
@@ -348,11 +339,13 @@ public final class ChatPeerMenuItem: LoomMenuHostLiveItem {
 
     private func refresh() {
         facts.moderate = canModerate
-        guard facts != rendered else { return }
+        guard facts != rendered, case var .record(data) = facts.loomValue else { return }
         rendered = facts
-        var natives: [String: Any] = [:]
-        natives["peer.mark"] = mark
-        update(facts.loomValue, natives: natives, custom: { [weak self] fields in
+        if peer.id != context.peerId, peer.isVerified || peer.isScam || peer.isFake || peer.isPremium || peer.emojiStatus != nil {
+            data["nameMarks"] = .record(LoomPeerRecord.marks(peer))
+            data["stillEmoji"] = .bool(context.isLite(.emoji) || Platform.current.accessibility.reduceMotion)
+        }
+        update(.record(data), custom: { [weak self] fields in
             self?.linkedRow(fields).map { [$0] } ?? []
         }, pick: { [weak self] id in self?.pick(id) })
         if facts.forward?.pending == true, documentSubmenu == nil {
