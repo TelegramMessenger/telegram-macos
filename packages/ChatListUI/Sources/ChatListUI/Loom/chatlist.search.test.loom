@@ -1,3 +1,9 @@
+test "muted unread counts use the badge foreground in dark themes" {
+    expect(call("unreadBadgeInk", ["muted"]) == "card|chatBadgeMutedIcon")
+    expect(call("unreadBadgeInk", ["unread"]) == "card")
+    expect(call("unreadBadgeInk", ["selected"]) == "chatBadgeSelectedText")
+}
+
 test "paging the loaded results skips the active chat and stops at each end" {
     set(viewportHeight: 100, selected: "b", highlighted: "a", results: [
         ["id": "a", "height": 50], ["id": "c", "height": 50], ["id": "d", "height": 50]
