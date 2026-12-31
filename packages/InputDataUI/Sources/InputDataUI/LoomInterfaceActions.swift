@@ -144,10 +144,8 @@ public enum LoomInterfaceActions {
             if modal.screen.images == nil { modal.screen.images = screen.images }
             var options: LoomRecord = [:]
             if args.count > 3, case let .record(record) = args[3] { options = record }
-            if let names = options["stickers"]?.asList {
-                for name in names.prefix(100) {
-                    if let file = screen.stickerFiles.file(name.text) { modal.screen.stickerFiles.register(file) }
-                }
+            for name in (options["stickers"]?.asList ?? []).prefix(100) {
+                if let file = screen.stickerFiles.file(name.text) { modal.screen.stickerFiles.register(file) }
             }
             let origin = call.origin as? LoomView
             let source = options["source"]?.asString.flatMap { id in origin.map { LoomModalSource.element(id, in: $0) } } ?? .automatic
@@ -164,13 +162,13 @@ public enum LoomInterfaceActions {
             if let page = args.first.flatMap({ PlatformSettingsPage(rawValue: $0.text) }) { Platform.current.workspace.openSettings(page) }
         }
         libraries.implementAction("ui.dragPoint") { args, call in
-            guard args.count == 2, let view = call.origin as? LoomView, let target = view.element(id: args[0].text), let window = view.hostWindow else { return }
-            let frame = view.rect(of: target), point = view.convert(window.pointerLocation, from: nil)
+            guard args.count == 2, let view = call.origin as? any LoomPageView, let frame = view.pageRect(id: args[0].text), let window = view.hostWindow else { return }
+            let point = view.convert(window.pointerLocation, from: nil)
             if frame.contains(point), view.bounds.contains(point) { call.send(args[1].text, [.record(["x": .double(point.x - frame.minX), "y": .double(point.y - frame.minY)])]) }
         }
         libraries.implementAction("ui.publish") { args, call in
             guard let screen = call.ownerScreen else { return }
-            if let publish = screen.onPublish { publish(args.first ?? .null) } else { screen.onResult?(args.first ?? .null) }
+            (screen.onPublish ?? screen.onResult)?(args.first ?? .null)
         }
         libraries.implementAction("ui.done") { args, call in call.ownerScreen?.finish(args.first ?? .null) }
         libraries.implementAction("ui.push") { args, call in
@@ -271,9 +269,9 @@ public enum LoomInterfaceActions {
             view.scroll(scroll, toOffset: 0, animated: animated)
         }
         libraries.bindAction("ui.reveal") { (id: String, flash: Bool?, animated: Bool?, call: LoomCall) in
-            guard let view = call.origin as? LoomView, !id.isEmpty else { return }
-            if animated == false { _ = view.reveal(id: id, animated: false, flash: flash ?? true) }
-            else { view.revealWhenReady(id: id, flash: flash ?? true) }
+            guard let view = call.origin as? any LoomPageView, !id.isEmpty else { return }
+            if animated != false, let view = view as? LoomView { view.revealWhenReady(id: id, flash: flash ?? true) }
+            else { view.reveal(id: id, animated: animated ?? true, flash: flash ?? true) }
         }
         viewAction("ui.revealMinimal", count: 2) { view, args, _ in
             if let id = text(args, 0) { view.revealMinimalWhenReady(id: id, edge: args[1].text, previous: args.count > 2 ? args[2].text : nil) }
