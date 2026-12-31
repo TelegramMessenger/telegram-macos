@@ -325,6 +325,24 @@ def random_case(rng):
     return pack_case(bytes(ico), limit=limit)
 
 
+def has_short_mask(case):
+    icon = case[29:]
+    if icon[:4] != b"\0\0\1\0" or len(icon) < 6:
+        return False
+    directory = 6 + struct.unpack_from("<H", icon, 4)[0] * 16
+    for at in range(6, directory if directory <= len(icon) else 6, 16):
+        w, h = icon[at] or 256, icon[at + 1] or 256
+        length, start = struct.unpack_from("<II", icon, at + 8)
+        frame = icon[start : start + length]
+        if len(frame) < 40 or frame[:4] != b"\x28\0\0\0":
+            continue
+        depth, used = struct.unpack_from("<H", frame, 14)[0], struct.unpack_from("<I", frame, 32)[0]
+        mask = length - 40 - (used or (1 << depth if depth <= 8 else 0)) * 4 - (w * depth + 31) // 32 * 4 * h
+        if (w + 7) // 8 * h <= mask < (w + 31) // 32 * 4 * h:
+            return True
+    return False
+
+
 def build(folder, icon_rev, png_rev):
     def original(rev, name):
         return subprocess.check_output(["git", "show", f"{rev}:{ICONS}/{name}"], cwd=CRATE, encoding="utf-8")
@@ -438,7 +456,8 @@ def main():
             print(f"recorded {len(curated)} curated cases ({args.record.stat().st_size} bytes) to {args.record}")
         done = frames_ok = 0
         while done < args.count:
-            batch = [random_case(rng) for _ in range(min(2000, args.count - done))]
+            made = (random_case(rng) for _ in range(min(2000, args.count - done)))
+            batch = [case for case in made if not has_short_mask(case)]
             (folder / "cases").write_bytes(b"".join(batch))
             for binary, name in ((swift, "swift.out"), (rust, "rust.out")):
                 subprocess.run([binary, folder / "cases", folder / name], check=True)

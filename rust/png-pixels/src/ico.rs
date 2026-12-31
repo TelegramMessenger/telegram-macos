@@ -73,13 +73,14 @@ impl Layout {
         }
         let colors = colors as usize;
         let row = (width * depth).div_ceil(32) * 4;
-        let mask_row = width.div_ceil(32) * 4;
+        let padded_row = width.div_ceil(32) * 4;
         let palette = header;
         let pixels = palette.checked_add(colors * 4)?;
         let mask = pixels.checked_add(row * height)?;
-        let mask_end = mask.checked_add(mask_row * height)?;
-        let has_mask = mask_end <= bytes.len();
-        if !has_mask && !(depth == 32 && mask == bytes.len()) {
+        let mask_bytes = bytes.len().checked_sub(mask)?;
+        let mask_row = if mask_bytes >= padded_row * height { padded_row } else { width.div_ceil(8) };
+        let has_mask = mask_bytes >= mask_row * height;
+        if !(has_mask || depth == 32 && mask_bytes == 0) {
             return None;
         }
         Some(Self { depth, colors, row, mask_row, palette, pixels, mask, has_mask })

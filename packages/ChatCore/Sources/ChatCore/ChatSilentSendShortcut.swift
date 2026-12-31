@@ -1,7 +1,8 @@
 import PlatformServices
 import Foundation
 import Strings
-import LoomUI; import TelegramTheme
+import InputDataUI
+import TelegramTheme
 
 public enum ChatSilentSendShortcut {
     public static let keyEquivalent = "\r"

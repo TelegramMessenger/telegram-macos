@@ -48,7 +48,7 @@ final class WalletStickerTutorial {
     func start(card: WalletCardSession, grid: WalletCollectablesGrid, gift: WalletContext.Collectible, spot: WalletCardSession.StickerSpot, canStart: @escaping () -> Bool) {
         guard offer == nil, sticker == nil, let parent = card.view?.window?.contentView, let document = Self.tipDocument,
               let environment = (context as? LoomUIContextProviding)?.loomUI else { return }
-        let page = LoomApplicationPage(id: nil, document: document, context: environment.refreshTheme(), initialState: [:], frame: parent.bounds, trust: .app)
+        let page = LoomApplicationPage(id: nil, document: document, context: environment.refreshTheme(), initialState: [:], frame: parent.bounds, trust: .app, mountsPlatformView: false)
         page.view.backgroundToken = "clear"
         page.view.acceptsFocus = false
         page.view.passesThroughUnpainted = true

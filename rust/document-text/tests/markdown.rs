@@ -283,6 +283,34 @@ fn a_mark_at_the_start_goes_except_on_apple() {
 }
 
 #[test]
+fn indented_code_keeps_its_dollars() {
+    for code in [
+        "    export PATH=\"$HOME/bin:$PATH\"\n",
+        "\t$a$\n\n    \\(b\\)\n",
+        "a\n\n    $$\n    b\n    $$\n",
+        "> a\n>\n>     $$b$$\n",
+        "- a\n\n      $b$\n",
+        "1. a\n   - b\n\n         \\[ c \\]\n",
+    ] {
+        let prepared = markdown::prepare(format!("{code}\n$x$").as_bytes()).unwrap().text.into_owned();
+        assert_eq!(String::from_utf8(prepared).unwrap(), format!("{code}\nTGMDMATH0TGMD"));
+    }
+    for text in [
+        "a\n    $x$",
+        "- a\n\n    $x$",
+        "1. a\n\n    $$x$$",
+        "1. a\n   - b\n\n     $x$",
+        "$$\n\n    x\n$$",
+        "    a\r$x$",
+        "    a\rb\n    $x$",
+    ] {
+        assert_eq!(markdown::prepare(text.as_bytes()).unwrap().formulas[0].latex, b"x", "{text}");
+    }
+    let wide: Vec<u8> = "\u{feff}- a\n\n    $x$".encode_utf16().flat_map(u16::to_le_bytes).collect();
+    assert_eq!(markdown::prepare(&wide).unwrap().formulas[0].latex, b"x");
+}
+
+#[test]
 fn a_composed_letter_names_the_same_link_as_its_two_parts() {
     for target in ["/u", "https://example.org/u"] {
         let source = format!("[\u{105c9}]: {target}\n\n[x][\u{105d2}\u{0307}]");
