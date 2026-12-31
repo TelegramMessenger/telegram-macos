@@ -34,7 +34,7 @@ struct ArticleEmojiInk {
     let color: PlatformColor
 
     func source(_ owner: String, _ index: Int) -> String {
-        "\(ArticlePreview.emojiPrefix)\(owner)/\(index)/\(emoji.fileId)/\(color.argb)/\(rect.width)/\(rect.height)"
+        "articleEmoji:\(owner)/\(index)/\(emoji.fileId)/\(color.argb)/\(rect.width)/\(rect.height)"
     }
 
     static func text(_ item: InstantPageTextItem, theme: InstantPageTheme) -> [ArticleEmojiInk] {

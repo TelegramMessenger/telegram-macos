@@ -1,5 +1,4 @@
 import Foundation
-import InlineStickerLayer
 import InputDataUI
 import InputTextView
 import InstantPageRendering
@@ -83,7 +82,6 @@ private final class ArticleDust: LoomSlotLayer {
 }
 
 public final class ArticlePreview {
-    static let emojiPrefix = "articleEmoji:"
     private static let dustPrefix = "articleInk:"
 
     public var mediaContentConfig: ArticleSlides.Configuration?
@@ -102,9 +100,13 @@ public final class ArticlePreview {
     public var context: (any AccountContextProtocol)? {
         didSet {
             guard context !== oldValue else { return }
-            emojiSession &+= 1
-            set("emojiSession", .int(context == nil ? 0 : emojiSession))
-            if let current { publishHosted(current.layout, theme: current.theme) }
+            guard let current else { return }
+            emoji.removeAll(keepingCapacity: true)
+            paragraphs.keys.forEach(registry.unregister)
+            paragraphs.removeAll(keepingCapacity: true)
+            publishButtons(current.layout, theme: current.theme)
+            refreshText()
+            publishHosted(current.layout, theme: current.theme)
         }
     }
 
@@ -114,8 +116,7 @@ public final class ArticlePreview {
     private let formulas = ArticleFormulaImages()
     private let registry = LoomHostText(keepsTextForRegistration: true)
     private var current: (layout: InstantPageV2Layout, theme: InstantPageTheme)?
-    private var emojiSession = 0
-    private var emoji: [String: ArticleEmojiInk] = [:]
+    private var emoji: [String: EmojiFrameRegistration] = [:]
     private var texts: [String: InstantPageTextItem] = [:]
     private var links: [String: InstantPageUrlItem] = [:]
     private var buttons: [String: InstantPageInlineButtonAttachment] = [:]
@@ -137,14 +138,15 @@ public final class ArticlePreview {
     public init?() {
         guard let screen = LoomEmbeddedScreen(
             .bundled(id: "chat.article.preview", bundle: .module), environment: articleEnvironment, account: nil, frame: .zero, images: formulas,
-            media: { [weak self] element, _ in self?.hosted(element) }, layers: { [weak self] element in self?.layer(element.style.image) },
+            media: { [weak self] element, _ in self?.hosted(element) },
+            layers: { [weak self] _ in self?.current.map { ArticleDust(color: $0.theme.textCategories.paragraph.color.cgColor) } },
             automaticallyUpdatesAppearance: false, rendersInitially: false, hostTextRegistry: registry
         ) else { return nil }
         self.screen = screen
         let view = screen.view
         view.nativesFollowPaintOrder = true
         view.tracksPointerInActiveApp = true
-        view.hostedLayerFilter = { $0.style.image.hasPrefix(Self.emojiPrefix) || $0.style.image.hasPrefix(Self.dustPrefix) }
+        view.hostedLayerFilter = { $0.style.image.hasPrefix(Self.dustPrefix) }
         view.onHostPrimaryPointer = { [weak self] event, point in event.platformEvent.flatMap { self?.route($0, at: point) } ?? false }
         view.onHostScrollWheel = { [weak self] event in event.platformEvent.flatMap { self?.scroll($0) } ?? false }
         view.horizontalScrollClaim = { [weak self] point in
@@ -330,15 +332,6 @@ private extension ArticlePreview {
 }
 
 private extension ArticlePreview {
-    func layer(_ source: String) -> (any LoomHostedLayer)? {
-        if source.hasPrefix(Self.dustPrefix) { return current.map { ArticleDust(color: $0.theme.textCategories.paragraph.color.cgColor) } }
-        guard let context, let end = source.lastIndex(of: ":"), let ink = emoji[String(source[..<end])] else { return nil }
-        return LoomAnimatedEmoji(InlineStickerItemLayer(
-            account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: ink.emoji, size: ink.rect.size, playPolicy: .loop,
-            getColors: { $0.isCustomTemplateEmoji || ink.emoji.color != nil ? [LottieColor(keyPath: "", color: ink.color)] : [] }, textColor: ink.color
-        ))
-    }
-
     func publishHosted(_ layout: InstantPageV2Layout, theme: InstantPageTheme) {
         var kept: [Int: ArticlePreview] = [:]
         var frames: [Value] = []
@@ -360,6 +353,7 @@ private extension ArticlePreview {
         bodies = kept
         set("bodies", .list(frames))
         set("mediaReady", .bool(context != nil && mediaContentConfig != nil))
+        set("liteEmoji", .bool(context?.isLite(.emoji) == true))
         view.dispatch("mediaChanged", [.list(layout.attachments)])
         view.updateNow()
     }
@@ -531,8 +525,12 @@ private extension ArticlePreview {
     func emojiFacts(_ inks: [ArticleEmojiInk], owner: String, shift: CGPoint = .zero) -> Value {
         .list(inks.enumerated().map { index, ink in
             let source = ink.source(owner, index)
-            emoji[source] = ink
-            return ink.rect.offsetBy(dx: shift.x, dy: shift.y).articleFrame(["source": .string(source)])
+            let frame = emoji[source] ?? context.flatMap {
+                EmojiFrames.register(fileId: ink.emoji.fileId, file: ink.emoji.file, context: $0, explicitColor: ink.emoji.color)
+            }
+            emoji[source] = frame
+            let tint = ink.emoji.color != nil || ink.emoji.file?.isCustomTemplateEmoji != false
+            return ink.rect.offsetBy(dx: shift.x, dy: shift.y).articleFrame(["source": .string(source), "key": frame.map { .string($0.key) } ?? .null, "ink": tint ? ink.color.articleColor : .null])
         })
     }
 
