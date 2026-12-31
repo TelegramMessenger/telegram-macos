@@ -9610,6 +9610,13 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "shape: [\"M0 0H252V252H0Z\"], side: 200"
     },
+    "QrStudioLiveCode": {
+      "family": "containers", "version": 1, "protected": false,
+      "summary": "The QR code on the card of the QR editor: the code and the disc under the logo in one ink, the change of that ink, and the wipe from the old code to a new one. The caller supplies the logo as content.",
+      "parameters": ["side", "shape", "logo", "ink", "fade = nil", "sweep = nil"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "side: 200, shape: [\"M0 0H252V252H0Z\"], logo: 50, ink: \"#050506\""
+    },
     "QrStudioCardInk": {
       "family": "containers", "version": 1, "protected": false,
       "summary": "Everything the exported QR card prints in ink: the code with the disc under the logo, and the username line placed by qr.username.",
