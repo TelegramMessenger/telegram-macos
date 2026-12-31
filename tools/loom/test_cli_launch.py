@@ -40,7 +40,7 @@ class NativeCliLaunchTests(unittest.TestCase):
                     self.assertEqual(compiler.main("swift", build, "key", name), 0)
                     self.assertEqual(run.call_args.args[0][0].stem, "loomc")
                 self.assertEqual(builds.call_count, 1)
-                for name in ("test", "tree", "run", "budget", "profile"):
+                for name in ("test", "tree", "run", "budget", "profile", "validate", "query", "record"):
                     self.assertEqual(compiler.main("swift", build, "key", name), 0)
                     command = run.call_args.args[0]
                     self.assertEqual((command[0].stem, command[1]), ("loom-tools", name))
@@ -121,8 +121,11 @@ class NativeCliLaunchTests(unittest.TestCase):
                          (["docs", "--host-prelude", "--repo", "root"], True))
 
     def test_standalone_commands_and_compilation_keep_their_own_options(self):
-        for name in ("new", "diff", "fuzz", "fuzz-run", "fuzz-input", "help", "--help", "-h", "record", "task", "previews"):
-            self.assertEqual(compiler.arguments([name], "root", "modules"), ([name], False))
+        with patch.object(compiler.sys, "platform", "linux"):
+            for name in ("new", "diff", "fuzz", "fuzz-run", "fuzz-input", "help", "--help", "-h", "record", "task", "previews"):
+                self.assertEqual(compiler.arguments([name], "root", "modules"), ([name], False))
+        with patch.object(compiler.sys, "platform", "darwin"):
+            self.assertEqual(compiler.arguments(["record"], "root", "modules"), (["record", "--repo", "root"], True))
         self.assertEqual(compiler.arguments(["page.loom"], "root", "modules"),
                          (["page.loom", "--modules", "modules"], False))
         supplied = ["page.loom", "--host-prelude", "--modules", "custom"]
