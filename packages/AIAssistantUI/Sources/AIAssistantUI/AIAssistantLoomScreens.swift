@@ -2,7 +2,7 @@ import PlatformServices
 import Foundation
 import InputDataUI
 import LocalAgent
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import LoomUI
 import SwiftSignalKit
