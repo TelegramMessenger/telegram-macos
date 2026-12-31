@@ -2320,12 +2320,13 @@ final class StoryCreationSession: LoomPageBackend {
             self.renderQueue.async { [weak self, weak window] in
                 let result = destination.flatMap { destination in Result { try destination.copy(from: file.url.path) } }
                 Queue.mainQueue().async {
-                    if let self, window != nil, !self.closing { self.finishSaving(resuming: playback) }
+                    guard let self, window != nil, !self.closing else { return }
+                    self.finishSaving(resuming: playback)
                     switch result {
                     case .success:
                         FeatureFilePanelsHooks.showSavedPathSuccess(url.path, window)
                     case .failure:
-                        if let self, window != nil, !self.closing { self.showAlert("saveFailed") }
+                        self.showAlert("saveFailed")
                     }
                 }
             }
