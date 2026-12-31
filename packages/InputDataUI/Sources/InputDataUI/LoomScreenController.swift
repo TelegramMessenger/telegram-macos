@@ -1168,6 +1168,10 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         if view.value(of: slot) != value { view.set(slot, value) }
     }
     private func syncScrollAfterUpdate() {
+        if loomView == nil, let onScroll, let list = platformView?.rowViewport(in: ""), list.offset != lastScrollY {
+            lastScrollY = list.offset
+            onScroll(list.offset, list.height)
+        }
         guard scrollSlot != nil || scrollEndDistance != nil || pagesAtScrollEnd, let scroll = loomView?.firstScroll() else { return }
         syncScrollState(scroll)
         guard scroll.contentSize.height != endCheckedHeight else { return }
