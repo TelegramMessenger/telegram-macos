@@ -66,6 +66,15 @@ test "a name with accents or ё is found with and without them" {
     expect(!fits("Йод", typed("иод")))
 }
 
+test "Arabic vowel marks in a name or query are optional" {
+    expect(fits("مُحَمَّد صلاح", typed("صلاح محمد")))
+    expect(fits("محمد صلاح", typed("مُحَمَّد")))
+    expect(fits("Café عُمَان", typed("عمان cafe")))
+    expect(fits("Cafe عمان", typed("Café عُمَان")))
+    expect(!fits("أمل", typed("امل")))
+    expect(!fits("محمد", typed("ِ")))
+}
+
 test "a list finds names with accents and a very long one is still searched" {
     expect(matching([["name": "Café"], ["name": "Oslo"], ["name": "Cafe"]], "name", "cafe") == [["name": "Café"], ["name": "Cafe"]])
     expect(count(matching(jsonParse("[" + join(range(500), ",{\"name\":\"Обсуждение, приём и учёт\"},") + "]"), "name", "учет")) == 499)
