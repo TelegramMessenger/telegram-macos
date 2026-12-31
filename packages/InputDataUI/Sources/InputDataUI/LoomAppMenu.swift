@@ -106,7 +106,7 @@ public final class LoomAppMenu {
         let root = Platform.current.glass.enabled && appearMode == .click ? host.menuRoot : nil
         let explicit = root.flatMap { view -> CGRect? in
             if let frame = menu.options.glassFrame, event.hostWindow === view.window, frame.contains(view.convert(event.locationInWindow, from: nil)) { return frame }
-            return menu.options.glassAnchor.flatMap { view.element(id: $0) }.map { view.rect(of: $0) }
+            return menu.options.glassAnchor.flatMap { view.pageRect(id: $0) }
         }
         let button = explicit == nil && menu.options.glassSource == nil ? root.flatMap { LoomMenuButton($0, event: event) } : nil
         let triggerFrame = explicit ?? button?.frame

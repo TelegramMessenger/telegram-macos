@@ -323,8 +323,8 @@ struct LoomMenuButton {
               event.kind == .mouseDown || event.kind == .mouseUp, !event.modifiers.contains(.control) else { return nil }
         let point = page.convert(event.locationInWindow, from: nil)
         guard let view = page as? LoomView else {
-            guard let button = page.interactiveRegion(at: point), let layer = page.attachmentLayer(id: button.id) else { return nil }
-            (frame, layers) = (button.frame, [layer])
+            guard let button = page.interactiveRegion(at: point) else { return nil }
+            (frame, layers) = (button.frame, page.attachmentLayer(id: button.id).map { [$0] } ?? [])
             return
         }
         guard let hit = view.pressHit(at: point)?.target ?? view.interactiveElement(at: point),
@@ -457,7 +457,7 @@ public extension LoomPageView {
 }
 
 public extension PlatformHost {
-    internal var menuRoot: LoomView? { self as? LoomView ?? parentHost as? LoomView }
+    internal var menuRoot: (any LoomPageView)? { self as? any LoomPageView ?? parentHost as? any LoomPageView }
     func centeredMenuEvent(in rect: CGRect? = nil) -> PlatformInputEvent? {
         guard let window = hostWindow else { return nil }
         let rect = rect ?? bounds, location = point(CGPoint(x: rect.midX, y: rect.midY), toHost: nil)
