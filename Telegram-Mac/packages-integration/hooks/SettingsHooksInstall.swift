@@ -1,8 +1,8 @@
 import LoomTelegramAPI
 import FeatureScreensUI
 import Foundation
+import LoomApp
 import LoomCore
-import LoomUI
 import PlatformServices
 import SceneEffects
 import SettingsUI
