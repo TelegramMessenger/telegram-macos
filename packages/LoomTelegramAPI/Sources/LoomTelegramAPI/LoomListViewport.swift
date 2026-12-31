@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 
 public final class LoomDialogWindow {
     public enum Move {

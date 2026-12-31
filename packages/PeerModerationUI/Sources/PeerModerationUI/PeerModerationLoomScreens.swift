@@ -8,7 +8,6 @@ import LoomTelegram
 import LoomTelegramAPI
 import ModerationRules
 import SwiftSignalKit
-import LoomUI
 import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
