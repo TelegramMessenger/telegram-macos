@@ -1,12 +1,11 @@
 import PlatformServices
 import Foundation
-import LoomUI
+import LoomApp
 import SwiftSignalKit
 import ChatModeTypes
 import TelegramContext
 import LocalAgent
 import InputDataUI
-import LoomApp
 
 extension LoomModalSource {
     static func shortcutAnchor(_ host: LoomHost?, rect: CGRect? = nil) -> Self {

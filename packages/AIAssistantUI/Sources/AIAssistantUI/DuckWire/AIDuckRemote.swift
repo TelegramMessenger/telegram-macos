@@ -1,6 +1,6 @@
 import AssistantMotion
 import Foundation
-import LoomApp; import LoomCore
+import LoomApp
 import PlatformServices
 
 struct AIDuckFrameRequest: Equatable {
