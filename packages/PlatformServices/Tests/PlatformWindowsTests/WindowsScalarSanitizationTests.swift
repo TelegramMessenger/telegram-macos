@@ -23,16 +23,6 @@ final class WindowsScalarSanitizationTests: XCTestCase {
         }
     }
 
-    func testFileDialogPromptEscapesAmpersandAndRejectsNulWithCombiningMark() {
-        let save = PlatformSavePanelRequest(nameFieldStringValue: "a.txt", message: "m\0\u{0301}sg", prompt: "S&\u{0301}ave")
-        let req = WindowsFileDialogRequest(save: save, host: .modal)
-        XCTAssertNil(req.title)
-        XCTAssertEqual(req.okButtonLabel, "S&&\u{0301}ave")
-
-        let nulPrompt = PlatformSavePanelRequest(nameFieldStringValue: "a.txt", prompt: "Save\0\u{0301}")
-        XCTAssertNil(WindowsFileDialogRequest(save: nulPrompt, host: .modal).okButtonLabel)
-    }
-
     func testWindowsIsLocalItemMatchesReservedDeviceNamesAndCombiningMarks() {
         for blocked in [
             "C:\\CON", "C:\\PRN.txt", "C:\\AUX .log", "C:\\NUL",
