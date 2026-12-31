@@ -42,6 +42,7 @@ let package = Package(
             dependencies: [
                 "LoomCompilerContract",
                 .product(name: "LoomCompiler", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 "LoomTelegramAddons",
