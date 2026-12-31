@@ -11,7 +11,7 @@ import FeatureNavigation
 import InputDataUI
 import InputTextView
 import InAppSettings
-import LoomCore
+import LoomApp; import LoomCore
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
@@ -61,7 +61,7 @@ extension StoryStagePlacement {
 }
 
 final class StoryListView {
-    private lazy var stageLayout = StoryStagePlacement.document.map { LoomRule(document: $0, trust: .app) }
+    private lazy var stageLayout = StoryStagePlacement.document.map { Rules(document: $0, trust: .app) }
     var motionHost: (() -> LoomView?)?
 
     fileprivate let ready: ValuePromise<Bool> = ValuePromise(false, ignoreRepeated: true)

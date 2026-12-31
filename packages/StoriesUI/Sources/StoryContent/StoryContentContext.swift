@@ -1,6 +1,6 @@
 import ChatPermissions
 import Foundation
-import LoomCore
+import LoomApp
 import RangeSet
 import Strings
 import SwiftSignalKit
@@ -322,10 +322,10 @@ public extension StoryContentContext {
 }
 
 public final class StorySubscriptionOrder {
-    private let runtime: LoomRule?
+    private let runtime: Rules?
 
     public init(document: Document?, fixedSubscriptionOrder: [EnginePeer.Id]) {
-        runtime = document.map { LoomRule(document: $0, trust: .app) }
+        runtime = document.map { Rules(document: $0, trust: .app) }
         runtime?.set("previousPeers", .list(fixedSubscriptionOrder.map { .string(String($0.toInt64())) }))
     }
 

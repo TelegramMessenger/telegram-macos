@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 
 public final class LoomSuggestionCache<Item: Equatable, Payload> {
     private struct Snapshot {
@@ -41,11 +41,11 @@ public final class LoomSuggestionCache<Item: Equatable, Payload> {
 }
 
 public final class LoomSuggestionViewport {
-    private let runtime: LoomRule
+    private let runtime: Rules
     private var more: (() -> Void)?
     public var changed: (() -> Void)?
 
-    public init(document: Document) { runtime = LoomRule(document: document, trust: .app) }
+    public init(document: Document) { runtime = Rules(document: document, trust: .app) }
 
     public func prepare(offset: Value, overlap: Bool, continuation: Bool, more: (() -> Void)?) -> Bool {
         self.more = more
