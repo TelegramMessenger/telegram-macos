@@ -622,6 +622,36 @@ fn reads_transparent_and_coloured_codes() {
 }
 
 #[test]
+fn mixed_qr_codes_keep_the_first_scan_and_add_white_ink_once_per_location() {
+    for (left, transparent) in [("https://t.me/durov", false), (LINK, true)] {
+        let mut painting = Painting::new(480, 240, 255.0);
+        for (x, text) in [(120.0, left), (360.0, LINK)] {
+            let pose = Pose::new([x, 120.0], 4.0, 0.0, 0.0, 100.0, false);
+            painting.add(&code(text, 3, 0, 2), &pose, 0.0, 255.0, 1.0, 0.0);
+        }
+        let mut pixels = painting.rgba(0);
+        for row in pixels.chunks_mut(480 * 4) {
+            for (x, pixel) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                let alpha = 255 - pixel[0];
+                if x >= 240 {
+                    pixel.fill(alpha);
+                } else if transparent {
+                    *pixel = [0, 0, 0, alpha];
+                }
+            }
+        }
+        let mut streamed = QrPixels::new(480, 240).unwrap();
+        for batch in pixels.chunks(16_384 * 4) {
+            assert!(streamed.add(batch));
+        }
+        let found = codes_in_rgba(&pixels, 480, 240);
+        assert_eq!(streamed.codes().unwrap(), found);
+        assert_eq!(found.iter().map(|c| c.text.as_str()).collect::<Vec<_>>(), [left, LINK]);
+        assert!(found[0].top_right.x < 0.5 && found[1].top_left.x > 0.5);
+    }
+}
+
+#[test]
 fn reads_white_qr_exported_on_transparency() {
     let ffmpeg_qrencodesrc_rows: [u64; 37] = [
         0,
@@ -752,6 +782,13 @@ fn reads_every_code_of_a_picture_once_and_stops_at_64() {
         let unique: HashSet<String> = found.into_iter().collect();
         assert_eq!(unique.len(), count);
         assert!(expected.is_superset(&unique));
+        let mut pixels = painting.rgba(0);
+        for pixel in &mut pixels.as_chunks_mut::<4>().0[columns * 84 * (rows / 2) * 84..] {
+            *pixel = [255 - pixel[0]; 4];
+        }
+        let mixed = codes_in_rgba(&pixels, columns * 84, rows * 84);
+        assert_eq!(mixed.len(), count);
+        assert_eq!(mixed.iter().map(|c| &c.text).collect::<HashSet<_>>().len(), count);
     }
 }
 
