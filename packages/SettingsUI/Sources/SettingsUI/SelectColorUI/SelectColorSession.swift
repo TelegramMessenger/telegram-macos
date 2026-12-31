@@ -247,7 +247,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
         self.avatars = LoomPeerAvatars.make(account: context.account, fallback: baseImages)
         self.avatars.update([peer._asPeer()])
         if destination == .profile {
-            self.profilePatternFrame = EmojiFrames.register(fileId: peer.profileBackgroundEmojiId, context: context)
+            self.profilePatternFrame = EmojiFrames.register(fileId: peer.profileBackgroundEmojiId, context: context, explicitColor: .black)
         }
         self.giftCards = SelectColorHooks.makeGiftCards(context, self.avatars)
         self.actionsDisposable.add(self.resaleContextDisposable)
@@ -415,7 +415,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
         guard state != old else { return }
         avatars.update([state.peer._asPeer()])
         if destination == .profile, old.backgroundEmojiId_profile != state.backgroundEmojiId_profile, let context {
-            profilePatternFrame = EmojiFrames.register(fileId: state.backgroundEmojiId_profile, context: context)
+            profilePatternFrame = EmojiFrames.register(fileId: state.backgroundEmojiId_profile, context: context, explicitColor: .black)
         }
         if let context, old.emojiPack != state.emojiPack { syncEmojiPack(context.engine) }
         revision += 1

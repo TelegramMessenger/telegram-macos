@@ -450,7 +450,7 @@ test "swatches are named by their colors' hues" {
 
 test "an icon row draws the picked emoji in the drafted color" {
     set(data: ["ready": true, "source": "account", "destination": "profile", "selection": ["profileIcon": "77"], "profileCover": ["main": "#2481cc"]])
-    expect(iconMedia("", nil) == "" && iconMedia(nil, nil) == "" && iconMedia("77", nil) == "frames:status.77:still:tint:keep")
+    expect(iconMedia("") == "" && iconMedia(nil) == "" && iconMedia("77") == "frames:status.77:still:tint:keep")
     expect(colorIconTint("77", nil, "#2481cc") == "#2481cc")
     expect(colorIconTint("77", "77", "#2481cc") == "accent" && colorIconTint("78", "77", "#2481cc") == "#2481cc")
     expect(element("icon_profile_image").frame.width == 25 && element("icon_profile_image").frame.height == 25)
@@ -485,8 +485,8 @@ test "the preview uses the shared badge with two plays, the cover tint and the s
 
 test "profile pattern stays centred, follows its registered frames and clears with the draft" {
     set(data: ["ready": true, "source": "account", "destination": "profile", "selection": ["profileIcon": "9"], "profilePattern": "pattern-key"])
-    expect(iconMedia(picks().profileIcon, data.profilePattern) == "frames:pattern-key:still:tint:keep")
-    expect(patternMedia(data.profilePattern) == iconMedia(picks().profileIcon, data.profilePattern))
+    expect(iconMedia(picks().profileIcon) == "frames:status.9:still:tint:keep")
+    expect(patternMedia(data.profilePattern) == "frames:pattern-key:still:tint:keep")
     expect(patternMedia(nil) == nil)
     expect(element("preview_profile_pattern").frame.width == 180 && element("preview_profile_pattern").frame.height == 180)
     set(data: [...data, "selection": ["profileIcon": ""]])
