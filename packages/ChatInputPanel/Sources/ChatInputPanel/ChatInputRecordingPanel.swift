@@ -459,8 +459,8 @@ final class ChatInputRecordingPanel {
     }
 
     private func isOverPreview(_ event: PlatformInputEvent) -> Bool {
-        guard let view = VideoRecorderModal.current?.screen.loomView, let point = view.handlerWindow?.point(of: event) else { return false }
-        return view.bounds.contains(view.convert(point, from: nil))
+        guard let view = VideoRecorderModal.current?.screen.platformView, let point = (view.hostWindow as? HandlerWindow)?.point(of: event) else { return false }
+        return view.bounds.contains(view.point(point, fromHost: nil))
     }
 
     func animateOut(completion: @escaping () -> Void) {
