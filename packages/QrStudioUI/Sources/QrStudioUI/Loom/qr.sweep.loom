@@ -1,9 +1,43 @@
-state part = "new"
-state side = 240
-state ink = "#2481cc"
-state pastel = "#a0d0f8"
-state plan = nil
+import "./qr.noise.loom"
 
-if plan != nil {
-    QrStudioWipe(part: part, side: side, plan: plan, ink: ink, pastel: pastel).id("wipe")
+func smoothStep(v) = v * v * (3 - 2 * v)
+func interpolatedNoise(x, y) {
+    let i = floor(x)
+    let j = floor(y)
+    let u = smoothStep(x - i)
+    let v = smoothStep(y - j)
+    let a = hashUnit(i, j) * (1 - u) + hashUnit(i + 1, j) * u
+    let b = hashUnit(i, j + 1) * (1 - u) + hashUnit(i + 1, j + 1) * u
+    return a * (1 - v) + b * v
+}
+
+func sweepFront(side, t) {
+    let p = clamp(t / 0.49, 0, 1)
+    let eased = p < 0.5 ? 2 * p * p : 1 - 2 * (1 - p) * (1 - p)
+    return side + 9 - (side + 74) * eased
+}
+
+func birth(side, y) {
+    let c = clamp((side + 9 - y) / (side + 74), 0, 1)
+    return (c < 0.5 ? sqrt(c / 2) : 1 - sqrt((1 - c) / 2)) * 0.49
+}
+
+func edgeY(x, front, t) = front + 9 * (0.6 * interpolatedNoise(x / 9 + 3, t * 3) + 0.4 * interpolatedNoise(x / 3.5 + 7, t * 6))
+func edgePoint(p, offset) = str(p[0]) + " " + str(p[1] + offset)
+
+func wipeFrame(side, t) {
+    let front = sweepFront(side, t)
+    let points = map(range(41), i => [side * i / 40, edgeY(side * i / 40, front, t)])
+    let stripe = "M" + join(map(points, p => edgePoint(p, 0)), "L")
+    let back = reverse(points)
+    return ["move": front + 65, "stripe": stripe,
+        "cut": "M-2 -2H" + str(side + 2) + "L" + join(map(back, p => edgePoint(p, 0)), "L") + "Z",
+        "ember": stripe + "L" + join(map(back, p => edgePoint(p, -9)), "L") + "Z"]
+}
+
+func sweepPlan(side, modules) {
+    let frames = map(range(31), i => wipeFrame(side, 0.49 * i / 30))
+    return ["duration": 0.49, "offset": -side - 65, "motion": map(frames, f => f.move),
+        "stripe": map(frames, f => f.stripe), "cut": map(frames, f => f.cut), "ember": map(frames, f => f.ember),
+        "births": map(range(modules), i => birth(side, (i + 0.5) * side / modules - 4.5))]
 }

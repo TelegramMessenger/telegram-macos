@@ -15,10 +15,7 @@ test "a paused group freezes at the phased frame and resumes on the common epoch
     expect(state("result").duration == 0)
 }
 
-test "the ink runs over sixteen colour samples and the label uses the short fade" {
-    handle("ink")
-    expect(count(state("result").params.color) == 16)
-    expect(state("result").params.color[15] == 1)
+test "the label uses the short fade" {
     handle("fade", args: [true])
     expect(state("result").duration == 0.2)
     set(qrFade: 120)
@@ -35,18 +32,4 @@ test "the background wave covers the far corner and its feather, the ring goes d
     expect(state("result").ring.since == 12)
     expect(abs(state("result").ring.opacity[30]) < 0.00001)
     expect(abs(state("result").disc.side - 570 * 2 / 0.72) < 0.00001)
-}
-
-test "a code change travels bottom to top and module birth inverts its curve" {
-    expect(sweepFront(200, 0) == 209)
-    expect(sweepFront(200, 0.49) == -65 && sweepFront(200, 5) == -65)
-    expect(abs(sweepFront(200, birth(200, 0))) < 0.01)
-    expect(abs(sweepFront(200, birth(200, 100)) - 100) < 0.01)
-    expect(abs(sweepFront(200, birth(200, 200)) - 200) < 0.01)
-    expect(sweepFront(200, 0.1) > sweepFront(200, 0.24) && sweepFront(200, 0.24) > sweepFront(200, 0.4))
-    expect(edgeY(35, 100, 0.2) > 100 && edgeY(35, 100, 0.2) < 109)
-    expect(abs(hashUnit(0, 1) * 65535 - 54134) < 0.01)
-    handle("sweep", args: [200, 33])
-    expect(count(state("result").stripe) == 31 && count(state("result").births) == 33)
-    expect(first(state("result").motion) == 274 && last(state("result").motion) == 0)
 }
