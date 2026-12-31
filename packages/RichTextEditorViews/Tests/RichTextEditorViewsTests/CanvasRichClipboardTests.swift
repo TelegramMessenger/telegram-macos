@@ -17,6 +17,44 @@ final class CanvasRichClipboardTests: AppKitTestCase {
     }
     private func bold(_ t: String) -> TextRun { TextRun(text: t, attributes: CharacterAttributes(bold: true)) }
 
+    func test_cut_leavesASelectionWithMediaAlone() {
+        let caption = [TextRun(text: "Caption")]
+        let media: [CanvasModelBlock] = [
+            .media(MediaBlock(id: BlockID("m"), kind: .image, mediaID: "one", caption: caption)),
+            .media(MediaBlock(id: BlockID("m"), kind: .image, mediaID: "one")),
+            .mediaGroup(MediaGroupBlock(id: BlockID("m"), mediaIDs: ["one", "two"], caption: caption)),
+        ]
+        for block in media {
+            let v = makeCanvas([.core(para("a", "Above")), block, .core(para("z", "Below"))])
+            let pb = FakePasteboard()
+            v.pasteboard = pb
+            let above = v.boxes[0].textStart, node = v.boxes[1].nodeStart, inCaption = v.boxes[1].textStart, below = v.boxes[2].textStart
+            let before = v.currentModelBlocks()
+            for selection in [(above, below + 5), (below + 5, above), (node, inCaption), (node, below), (above, inCaption)] {
+                v.selectedGlobalRange = selection
+                v.copySelectionToPasteboard()
+                let copied = pb.string
+                pb.string = nil
+                let undo = withUndo(v) { v.cut() }
+                XCTAssertEqual(pb.string, copied)
+                XCTAssertEqual(v.currentModelBlocks(), before)
+                XCTAssertTrue(v.selectedGlobalRange == selection)
+                XCTAssertFalse(undo.canUndo)
+            }
+        }
+    }
+
+    func test_cut_takesTextOfACaption() {
+        let v = makeCanvas([.core(para("a", "Above")), .media(MediaBlock(id: BlockID("m"), kind: .image, mediaID: "one", caption: [TextRun(text: "Caption")]))])
+        let pb = FakePasteboard()
+        v.pasteboard = pb
+        let start = v.boxes[1].textStart
+        v.selectedGlobalRange = (start, start + 3)
+        v.cut()
+        XCTAssertEqual(pb.string, "Cap")
+        XCTAssertEqual((v.boxes[1] as? MediaBlockBox)?.caption.attributedString.string, "tion")
+    }
+
     func test_selectedFragment_slicesRunsWithAttributes() {
         let v = canvas([.paragraph(ParagraphBlock(id: BlockID("p"), runs: [TextRun(text: "ab"), bold("CD")]))])
         v.selectedGlobalRange = (v.boxes[0].textStart + 1, v.boxes[0].textStart + 3)
