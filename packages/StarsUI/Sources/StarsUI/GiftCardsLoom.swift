@@ -168,7 +168,7 @@ public final class GiftCardsLoom: LoomScreenLibrary, LoomPageBackend {
             "accent": .string(LoomColorHex.clampedSRGB(colors.accent)),
             "background": .string(LoomColorHex.clampedSRGB(colors.background)),
             "text": .string(LoomColorHex.clampedSRGB(colors.text)),
-            "filter": .record(["saturation": .double(theme.contentFilter.saturation), "tint": theme.contentFilter.tint.map { .int(Int($0)) } ?? .null]),
+            "filter": giftColorFilter(),
         ])
         palette = (theme, value)
         return value

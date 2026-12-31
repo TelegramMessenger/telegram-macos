@@ -115,9 +115,9 @@ func showGiftAuthorMenu(_ id: EnginePeer.Id?, _ context: any AccountContextProto
     })
 }
 
-func collectibleRibbonHex(edge: Int32) -> [String] {
-    let outer = theme.contentFilter.apply(PlatformColor(UInt32(bitPattern: edge) & 0xffffff))
-    return GiftRibbonPalette.collectible(outer: outer).map { LoomColorHex.clampedSRGB($0) }
+func giftColorFilter() -> Value {
+    let filter = theme.contentFilter
+    return ["saturation": .double(filter.saturation), "tint": filter.tint.map { .int(Int($0)) } ?? .null]
 }
 
 func giftPeerAvatars(context: any AccountContextProtocol, fallback: LoomImageSource? = nil, placeholderFont: @escaping (CGSize) -> LoomFont = { _ in .avatar(.text) }) -> any LoomPeerAvatarSource {
