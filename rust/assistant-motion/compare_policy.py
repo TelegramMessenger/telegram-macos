@@ -139,6 +139,8 @@ def main():
     parser.add_argument("--count", type=int, default=1_000_000)
     parser.add_argument("--seed", type=int, default=7)
     args = parser.parse_args()
+    if args.count <= 0:
+        parser.error("--count must be positive")
     with TemporaryDirectory() as scratch:
         directory = Path(scratch).resolve()
         subprocess.run(["cargo", "build", "--release", "--locked", "--target-dir", directory / "target",
@@ -156,6 +158,9 @@ def main():
         path = directory / "cases"
         path.write_bytes(b"".join(struct.pack("<24d", *row) for row in cases(args.count, args.seed)))
         a, b = (subprocess.run([program, path], capture_output=True, check=True).stdout for program in (swift, rust))
+        size = path.stat().st_size // 3  # 24 doubles in, 8 doubles out for every case
+        if len(a) != size or len(b) != size:
+            raise SystemExit(f"expected {size} bytes of replies each, got Swift {len(a)} and Rust {len(b)}")
         if a != b:
             place = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
             index = place // 64
