@@ -20,18 +20,12 @@ public protocol WindowsShellBus: AnyObject {
 public final class WindowsWorkspace: DesktopWorkspace {
     public var linkHandler: WindowsLinkHandler?
     private let shell: WindowsShellBus
-    private let icons: WindowsFileIcons?
-    private let processShell: WindowsProcessShell?
     private let downloadMark: WindowsDownloadMark?
 
     public init(shell: WindowsShellBus, events: WindowsSessionEvents? = nil, base: PlatformWorkspace,
-                fileIcons: WindowsFileIconShell? = WindowsWorkspace.systemFileIcons(),
-                processShell: WindowsProcessShell? = nil,
                 downloadMark: WindowsDownloadMark? = .system,
                 deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }) {
         self.shell = shell
-        icons = fileIcons.map(WindowsFileIcons.init)
-        self.processShell = processShell
         self.downloadMark = downloadMark
         super.init(base: base, browserScheme: "windows-browser", sessionEvents: events, deliver: deliver)
     }
@@ -58,16 +52,6 @@ public final class WindowsWorkspace: DesktopWorkspace {
         }
     }
 
-    public override func runningApplication(processIdentifier: Int32) -> PlatformRunningApplication? {
-        processShell.map { WindowsRunningApplication.make(processIdentifier: processIdentifier, shell: $0) } ?? super.runningApplication(processIdentifier: processIdentifier)
-    }
-
-    public override var frontmostApplication: PlatformRunningApplication? {
-        guard let processShell else { return super.frontmostApplication }
-        guard let window = processShell.foregroundWindow(), window.handle != 0, window.processIdentifier > 0 else { return nil }
-        return WindowsRunningApplication.make(processIdentifier: window.processIdentifier, shell: processShell, foreground: window)
-    }
-
     public override func markDownloaded(_ file: URL) {
         guard let downloadMark else { return super.markDownloaded(file) }
         downloadMark.apply(to: file)
@@ -79,18 +63,6 @@ public final class WindowsWorkspace: DesktopWorkspace {
             return browser
         }
         return super.urlForApplication(toOpen: url)
-    }
-
-    public override func iconImage(forFile path: String, pixelSize: CGSize) -> PlatformImage? {
-        guard let icons else { return super.iconImage(forFile: path, pixelSize: pixelSize) }
-        let nativePath = path.replacingOccurrences(of: "/", with: "\\")
-        guard let path = WindowsFilePath.normalizeReturnedPath(nativePath, trimmingTrailingSeparator: true), WindowsFilePath.isLocalItem(path) else { return nil }
-        return icons.image(path: path, size: pixelSize)
-    }
-
-    public override func iconImage(forFileExtension ext: String, pixelSize: CGSize) -> PlatformImage? {
-        guard let icons else { return super.iconImage(forFileExtension: ext, pixelSize: pixelSize) }
-        return icons.image(fileExtension: ext, size: pixelSize)
     }
 
     public override func becomeDefaultApplication(toOpenURLsWithScheme scheme: String) {
