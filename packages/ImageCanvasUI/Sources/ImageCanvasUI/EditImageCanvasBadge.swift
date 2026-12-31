@@ -4,20 +4,12 @@ import LoomUI
 import SwiftSignalKit
 import TelegramTheme
 
-enum EditImageCanvasBadgeStyle: Codable {
+enum EditImageCanvasBadgeStyle: Codable, CaseIterable {
     case white
     case black
     case transparent
     case custom
 
-    func next(customColor: EditImageCanvasColor?) -> Self {
-        switch self {
-        case .white: return .black
-        case .black: return .transparent
-        case .transparent: return customColor == nil ? .white : .custom
-        case .custom: return .white
-        }
-    }
 }
 
 protocol EditImageCanvasBadgeAppearance {
@@ -34,9 +26,6 @@ extension EditImageCanvasBadgeAppearance {
         }
     }
 
-    mutating func cycleStyle() {
-        style = style.next(customColor: customColor)
-    }
 }
 
 final class EditImageCanvasBadgePlan {

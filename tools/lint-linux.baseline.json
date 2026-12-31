@@ -1,5 +1,5 @@
 {
-  "total": 363,
+  "total": 362,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -149,7 +149,7 @@
     "HTMLBubbles": ["HTMLBubblePolicy", "HTMLBubbles"],
     "HiddenChats": ["HiddenChats", "HiddenSpace", "HiddenSpaceArgon2"],
     "HostedRows": ["HostedRows"],
-    "ImageCanvasUI": ["CanvasMetrics", "ImageCanvasUI", "PhotoEditing"],
+    "ImageCanvasUI": ["ImageCanvasUI", "PhotoEditing"],
     "ImageDecodeXPC": ["ImageDecodeCore", "ImageDecodeTransport", "ImageDecodeValidation", "ImageDecodeWebP", "ImageDecodeWebPNative", "ImageDecodeXPC"],
     "InAppSettings": ["InAppSettings"],
     "InlineStickerLayer": ["InlineStickerLayer", "InlineStickers", "InlineStickersShare", "InlineText"],
