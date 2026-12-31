@@ -172,10 +172,6 @@ final class AuthorizedApplicationContext: NSObject {
             subscriptions.add(AccountTonConnect(context: context, wallet: walletContext))
         }
         columns.start()
-        rightController.controllerDidChange = { [weak self] in
-            self?.updatePluginCurrentScreen()
-            if LoomSkinHost.token("peerSidebarWidth", screen: "chat.screen") != nil { self?.panes.updateTrailing() }
-        }
         self.split.needsLayout = true
         NotificationCenter.default.addObserver(self, selector: #selector(handleFullScreenWillChange(_:)), name: NSWindow.willEnterFullScreenNotification, object: window)
         NotificationCenter.default.addObserver(self, selector: #selector(handleFullScreenWillChange(_:)), name: NSWindow.willExitFullScreenNotification, object: window)
@@ -218,22 +214,7 @@ final class AuthorizedApplicationContext: NSObject {
         return self.loomPluginDock == nil
     }
 
-    var loomPluginOverlayColumns: (left: PlatformHost, right: PlatformHost) { (leftController.root.view, rightController.view) }
-
-    func selectLoomPluginTab(_ item: LoomPluginContribution) -> Bool {
-        leftController.selectPluginTab(item.pluginID + ":" + item.entryID)
-    }
-
-    func refreshLoomPluginSurfaces() {
-        updatePluginEmptyChat()
-        ChatController.binding(context.bindings.rootNavigation().controller)?.refreshPluginSurfaces()
-        leftController.chatList.refreshPluginBadges()
-        leftController.refreshPluginTabs()
-        TelegramLoomPlugins.setChatListOverlay(context, view: leftController.chatPage.view)
-        updatePluginCurrentScreen()
-    }
-
-    private func updatePluginEmptyChat() {
+    func updatePluginEmptyChat() {
         let pane = TelegramLoomPlugins.emptyChatPane(context)
         if pane?.key != endedPluginEmptyKey { endedPluginEmptyKey = nil }
         let wanted = pane.flatMap { $0.key == endedPluginEmptyKey ? nil : $0 }
@@ -257,15 +238,6 @@ final class AuthorizedApplicationContext: NSObject {
         guard current !== previous else { return }
         if rightController.defaultEmpty === previous { rightController.defaultEmpty = current }
         if rightController.empty === previous { rightController.empty = current }
-    }
-
-    private func updatePluginCurrentScreen() {
-        let controller = rightController.controller
-        if let chat = ChatController.binding(controller) {
-            TelegramLoomPlugins.setCurrentScreen(context, peer: chat.chatInteraction.peerId, screen: "chat", view: controller.view)
-        } else if let info = PeerInfoSession.binding(controller) {
-            TelegramLoomPlugins.setCurrentScreen(context, peer: info.peerId, screen: "profile", view: controller.view)
-        } else { TelegramLoomPlugins.setCurrentScreen(context, peer: nil, screen: "") }
     }
 
     func runLaunchAction() {

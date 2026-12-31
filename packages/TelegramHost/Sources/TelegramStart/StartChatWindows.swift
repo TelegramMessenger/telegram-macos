@@ -1,6 +1,5 @@
 import AppWiring
 import InputDataUI
-import LoomUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramTheme
@@ -8,7 +7,7 @@ import TelegramTheme
 enum StartChatWindows {
     static func make() -> ChatWindows<StartShared, StartContext> {
         ChatWindows(open: { parent, size, minimum in
-            guard LoomPresentedWindow.presenter != nil else { return nil }
+            guard PortableWindow.presenter != nil else { return nil }
             let window = PortableWindow(size: size)
             window.orderOut(nil)
             window.minSize = TelegramStart.minimumSize(for: size, minimum: minimum)

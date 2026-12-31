@@ -6,6 +6,7 @@ import ContentDigest
 import LoomCompiler
 import LoomCompilerXPC
 @_spi(LoomTools) import LoomUI
+import PlatformServices
 import XCTest
 @_spi(LoomPluginTools) @testable import LoomPlugins
 @_spi(LoomPluginTools) @testable import LoomPluginsCore
@@ -208,5 +209,22 @@ final class PluginCatalogUpdateTests: PluginUpdateTestCase {
         }
         XCTAssertEqual(network.requested, Array(repeating: packageURL("2.0.0"), count: 3))
         XCTAssertTrue(messages.isEmpty)
+    }
+
+    func testAChosenFileIsReviewedBeforeTheAddPluginWindowHasClosed() throws {
+        let (setup, _, _, interface) = try makeInterface()
+        let file = try pluginTestDirectory().appendingPathComponent("next.loomplugin"), panels = HeadlessFilePanels(), usual = Platform.current
+        let shown = expectation(description: "install")
+        try archive(files(version: "2.0.0"), key: setup.key).write(to: file)
+        panels.chosen = [file]
+        Platform.install(Platform.headless(filePanels: panels))
+        defer { Platform.install(usual) }
+        interface.presentModal = { request, event, _ in
+            if request.id == "plugin.install" { shown.fulfill() }
+            if request.id == "plugin.url" { DispatchQueue.main.async { event("file", []) } }
+            return LoomPluginModalPresentation(view: LoomPluginInterface.view(request.id, theme: .light, state: request.state), close: {})
+        }
+        interface.handleSettingsAction("add", args: [])
+        wait(for: [shown], timeout: 20)
     }
 }

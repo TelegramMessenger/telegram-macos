@@ -3,10 +3,10 @@ import Foundation
 import TelegramCore
 
 import SwiftSignalKit
-import LoomUI; import FoundationUtils
+import FoundationUtils
 import InAppSettings
 import InputDataUI
-import LoomCore
+import LoomApp
 import TelegramContext
 import TelegramScreenBackend
 import TelegramUtils
