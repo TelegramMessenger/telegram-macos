@@ -40,7 +40,7 @@ extension BrowserTabData.Data {
 let accountHolder = Atomic<[AccountRecordId: BrowserStateContext]>(value: [:])
 
 public final class BrowserStateContext {
-    public static func termsHeader(context: any AccountContextProtocol, peer: EnginePeer, onInfo: @escaping () -> Void) -> ModalAlertData.Header {
+    public static func termsHeader(context: any AccountContextProtocol, peer: EnginePeer, onInfo: @escaping () -> Void) -> LoomAskRegion {
         let rawPeer = peer._asPeer()
         let avatars = LoomPeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages, placeholderFont: { _ in .avatar(18) })
         avatars.update([rawPeer])
@@ -56,15 +56,14 @@ public final class BrowserStateContext {
         let source = LoomScreenSource.bundled(id: "webapp.terms_header", bundle: .module)
         let content: Value = .record(["title": .string(title), "peer": facts,
                                       "info": LoomParsedSpans(LoomRichMarkdown.parse(L.bot.moreAbout)).asValueList()])
-        let region = ModalAlertData.LoomRegion(
+        return LoomAskRegion(
             source: source,
             state: state,
-            height: ModalAlertData.LoomRegion.measuredHeight(source: source, content: content),
+            height: LoomAskRegion.measuredHeight(source: source, content: content),
             account: context,
             images: avatars,
             onEvent: { name, _ in if name == "info" { onInfo() } }
         )
-        return ModalAlertData.Header(id: "header", loom: region)
     }
 
     init(context: any AccountContextProtocol) {
@@ -274,7 +273,7 @@ public final class BrowserStateContext {
                 guard !cancelled.with({ $0 }), let self else { return }
                 let window = self.browser?.markAsDeinit == false ? self.browser?.window : context.hostWindow
                 guard let window else { return }
-                let data = ModalAlertData(title: nil, info: L.webApp.firstOpenTerms(privacyUrl ?? L.botInfo.launchInfoPrivacyUrl), description: nil, ok: L.bot.launchApp, options: [], mode: .confirm(text: L.modal.cancel, isThird: false), header: BrowserStateContext.termsHeader(context: context, peer: peer, onInfo: {
+                let question = LoomQuestion(header: BrowserStateContext.termsHeader(context: context, peer: peer, onInfo: {
                     guard !cancelled.with({ $0 }) else { return }
                     request.resolve {
                         BrowserAppActions.openChatObserved(context, peer.id, analyticsContext: origin.context)
@@ -283,12 +282,12 @@ public final class BrowserStateContext {
                     }
                 }))
                 presented = true
-                showModalAlert(for: window, data: data, completion: { _ in invoke(true) }, cancel: {
-                    request.resolve { complete(false) }
-                }, onDeinit: {
+                LoomAppUI.ask(L.webApp.firstOpenTerms(privacyUrl ?? L.botInfo.launchInfoPrivacyUrl), title: nil, ok: L.bot.launchApp, question: question, for: window, closed: {
                     request.dismissed()
                     DispatchQueue.main.async { complete(false) }
-                })
+                }) { answer in
+                    if answer.ok { invoke(true) } else if !answer.dismissed { request.resolve { complete(false) } }
+                }
             }, completed: {
                 if !presented { request.resolve { complete(false) } }
             }))

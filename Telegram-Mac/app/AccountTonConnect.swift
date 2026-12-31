@@ -65,30 +65,26 @@ final class AccountTonConnect: Disposable {
         }
         if isWalletAvailable, state.presentationEnabled, let diagnostic = state.diagnostic, self.diagnosticId != diagnostic.id {
             self.diagnosticId = diagnostic.id
-            let message = self.diagnosticText(diagnostic.failure)
+            let message = self.diagnosticText(diagnostic.failure), question = LoomQuestion()
             if let requestId = diagnostic.requestId {
-                let data = ModalAlertData(title: nil, info: message, ok: L.wallet.tonConnectRetry, mode: .confirm(text: L.alert.cancel, isThird: false))
                 var handled = false
-                let close = showDismissableModalAlert(for: self.window, data: data, completion: { [weak walletContext] _ in
-                    handled = true
-                    walletContext?.retryTonConnectRequest(id: requestId)
-                }, cancel: { [weak walletContext] in
-                    handled = true
-                    walletContext?.closeTonConnectPresentation(id: requestId)
-                }, onDeinit: { [weak walletContext] in
-                    if !handled {
+                LoomAppUI.ask(message, title: nil, ok: L.wallet.tonConnectRetry, question: question, for: self.window) { [weak walletContext] answer in
+                    if answer.ok {
+                        walletContext?.retryTonConnectRequest(id: requestId)
+                    } else if !handled {
                         walletContext?.closeTonConnectPresentation(id: requestId)
                     }
-                })
+                }
                 self.closeDiagnostic = {
                     handled = true
-                    close()
+                    question.dismiss()
                 }
             } else {
                 let diagnosticId = diagnostic.id
-                self.closeDiagnostic = showDismissableModalAlert(for: self.window, data: ModalAlertData(title: nil, info: message), onDeinit: { [weak walletContext] in
+                LoomAppUI.ask(message, title: nil, single: true, question: question, for: self.window, closed: { [weak walletContext] in
                     walletContext?.dismissTonConnectDiagnostic(id: diagnosticId)
                 })
+                self.closeDiagnostic = question.dismiss
             }
         }
         guard state.presentationEnabled, let active = state.active else {

@@ -296,7 +296,7 @@ final class ColdStartLockLoomBridgeTests: XCTestCase {
         let session = ColdStartLock(status: .wrongPasscode, passcode: .set, checkNextValue: { _ in .wrongPasscode }, retry: { .wrongPasscode }, passcodeState: { .set }, logoutImpl: { .single(false) })
         let lock = try XCTUnwrap(LoomScreens.modal("passcode.coldstart", environment: environment, native: ["lock": session]))
         LoomScreens.present(lock, for: window, style: .overlay)
-        showModalAlert(for: window, data: ModalAlertData(info: "other"), completion: { _ in })
+        LoomAppUI.ask("other", for: window)
         session.lockModel.logoutImpl()
         var places: [Int] = []
         for _ in 0..<100 where places.count < 3 || places.contains(-1) {

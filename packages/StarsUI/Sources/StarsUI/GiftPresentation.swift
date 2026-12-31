@@ -674,14 +674,9 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
                 self.notice("resaleUnavailable", .int(Int(date)))
                 return
             }
-            let confirmation: ((CurrencyAmount) -> ModalAlertData)? = updatePrice ? nil : { [context] value in
-                ModalAlertData(
-                    info: L.gift.sellConfirmText(gift.title, value.fullyFormatted),
-                    ok: L.gift.sellConfirmTitle,
-                    mode: .confirm(text: L.modal.cancel, isThird: false),
-                    header: TransferUniqueGiftHeader.header(gift: gift, toPeer: context.myPeer.map(EnginePeer.init), context: context, transferType: .sell),
-                    footer: makeStarGiftAttributesFooter(gift: gift)
-                )
+            let confirmation: GiftSaleRequest.Confirmation? = updatePrice ? nil : { [context] value in
+                (["text": .string(L.gift.sellConfirmText(gift.title, value.fullyFormatted)), "ok": .string(L.gift.sellConfirmTitle), "table": giftAttributeRows(gift)],
+                 LoomQuestion(header: TransferUniqueGiftHeader.region(gift: gift, toPeer: context.myPeer.map(EnginePeer.init), context: context, transferType: .sell)))
             }
             request = GiftSaleRequest(gift: gift, reference: reference, profile: giftsContext, refresh: {}, confirmation: confirmation)
             notice = ["notice": .string(updatePrice ? "priceUpdated" : "listed")]
@@ -719,7 +714,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
                     L.chatTheme.uniqueGiftReplaceConfirm(peer._asPeer().displayTitle),
                     title: nil,
                     ok: L.modal.yes,
-                    header: TransferUniqueGiftHeader.header(gift: gift, toPeer: peer, context: context, transferType: .resetTheme),
+                    header: TransferUniqueGiftHeader.region(gift: gift, toPeer: peer, context: context, transferType: .resetTheme),
                     for: window
                 )
             }
@@ -775,15 +770,9 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
     func deleteOriginalInfo(_ details: Value, call: LoomCall) {
         guard !removingOriginalInfo, let price = state.dropDetailsStars, let reference else { return }
         let window = resolveWindow(call)
-        let data = ModalAlertData(
-            title: L.starGift.removeDescriptionTitle,
-            info: L.starGift.removeDescriptionInfo,
-            ok: L.starGift.removeDescriptionConfirm(L.star.listItemCount(Int(price))),
-            mode: .confirm(text: L.modal.cancel, isThird: false),
-            footer: .init(id: "footer", loom: .init(source: .bundled(id: "stars.gift.remove_original_details_footer", bundle: .module), state: ["info": details], account: context))
-        )
-        showModalAlert(for: window, data: data, completion: { [weak self, weak window] _ in
-            guard let self, window != nil, !removingOriginalInfo else { return }
+        let footer = LoomAskRegion(source: .bundled(id: "stars.gift.remove_original_details_footer", bundle: .module), state: ["info": details], account: context)
+        LoomAppUI.ask(L.starGift.removeDescriptionInfo, title: L.starGift.removeDescriptionTitle, ok: L.starGift.removeDescriptionConfirm(L.star.listItemCount(Int(price))), question: LoomQuestion(footer: footer), for: window) { [weak self, weak window] answer in
+            guard answer.ok, let self, window != nil, !removingOriginalInfo else { return }
             removingOriginalInfo = true
             let request = context.engine.payments.dropStarGiftOriginalDetails(reference: reference)
             _ = starGiftOriginalDetailsRemovalOutcome(request).startStandalone(next: { [weak self] removed in
@@ -798,7 +787,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
                 }
                 notice("originalInfoDeleted")
             })
-        })
+        }
     }
 
     var headerAssets: LoomRecord {

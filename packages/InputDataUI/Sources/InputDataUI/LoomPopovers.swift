@@ -107,7 +107,7 @@ public final class LoomPopoverHandle {
         guard let window, let parent = window.contentHost, let controller else { return false }
         let point = parent.point(window.pointerLocation, fromHost: nil)
         let frame = controller.view.frame
-        guard let options = hoverOptions else { return frame.insetBy(dx: -27, dy: -27).contains(point) || overAnchor || LoomAlertsBackend.question(of: controller) != nil }
+        guard let options = hoverOptions else { return frame.insetBy(dx: -27, dy: -27).contains(point) || overAnchor || LoomQuestion.open(for: controller) != nil }
         if overAnchor { exitDelay = 0; return true }
         let margin = CGFloat(min(27, max(0, options["margin"]?.asDouble ?? 0)))
         let top = CGFloat(min(27, max(0, options["top"]?.asDouble ?? Double(margin))))

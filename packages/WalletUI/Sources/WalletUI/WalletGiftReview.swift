@@ -5,11 +5,11 @@ import TelegramContext
 import TelegramTheme
 
 final class WalletGiftReviewHeader: LoomScreenLibrary {
-    private let make: (@escaping () -> Void) -> ModalAlertData.LoomRegion?
-    private var region: ModalAlertData.LoomRegion?
+    private let make: (@escaping () -> Void) -> LoomAskRegion?
+    private var region: LoomAskRegion?
     private weak var modal: LoomScreenModal?
 
-    init(_ make: @escaping (@escaping () -> Void) -> ModalAlertData.LoomRegion?) { self.make = make }
+    init(_ make: @escaping (@escaping () -> Void) -> LoomAskRegion?) { self.make = make }
 
     func bind(_ screen: inout LoomScreenConfiguration) {
         let compact = LoomMenuHost.evaluate("wallet.giftReview", bundle: .module, handler: "resolve", arguments: [screen.state["review"] ?? .null])?.isTruthy == true

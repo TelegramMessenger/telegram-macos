@@ -46,11 +46,10 @@ final class MiniAppPageTests: WebPageTestCase {
     private func current(_ key: String) -> Value? { if case let .record(fields)? = states.last { return fields[key] } else { return nil } }
 
     func testInstallingABotAsksFirstAndCancelSendsNothing() throws {
-        let server = RecordingServer(), make = AlertsLoomScreens.makeAlert, look = AlertsLoomScreens.environment
-        var alert: ModalAlertRequest?, menu = BrowserAttachMenu()
-        AlertsLoomScreens.makeAlert = { alert = $0; return nil }
-        AlertsLoomScreens.environment = { [context] _ in context?.loomUI }
-        defer { (AlertsLoomScreens.makeAlert, AlertsLoomScreens.environment) = (make, look) }
+        let server = RecordingServer(), present = LoomAsk.presentProvider
+        var answer: ((Value) -> Void)?, menu = BrowserAttachMenu()
+        LoomAsk.presentProvider = { _, _, _, _, _, _, _, reply in answer = reply }
+        defer { LoomAsk.presentProvider = present }
         try openAccount(server, peers: [bot])
         menu.isInstalled = false
         for agrees in [false, true] {
@@ -58,7 +57,7 @@ final class MiniAppPageTests: WebPageTestCase {
                 _ = menu.start(install: true)
                 _ = $0.start()
             }
-            if agrees { alert?.completion(ModalAlertResult()) } else { alert?.cancel() }
+            answer?(LoomAsk.answer(button: agrees ? "ok" : "cancel", checked: agrees))
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 1))
             XCTAssertEqual(menu.item, agrees ? "none" : "install")
             XCTAssertEqual(server.sent.with { $0.contains { $0.range(of: Data([0x69, 0x9d, 0xf5, 0x69])) != nil } }, agrees)

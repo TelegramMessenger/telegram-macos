@@ -65,13 +65,13 @@ final class SettingsWiringTests: WiringTestCase {
 
     func testAGiftWithAnExportDateGoesToTheBlockchainWithoutAWallet() throws {
         for (date, row, isLoaded) in [(1, "Send via Blockchain", false), (nil, .null, true), (.max, "Send via Blockchain", true), (1, "Send via Blockchain", true)] as [(Int32?, Value, Bool)] {
-            var question: ModalAlertRequest?
-            AlertsLoomScreens.makeAlert = { question = $0; return nil }
+            var question: LoomQuestion?
+            LoomAsk.presentProvider = { _, _, _, _, asked, _, _, _ in question = asked }
             let page = try giftPage(until: date, in: window, server, isLoaded: isLoaded)
             XCTAssertEqual(OpenedScreen.opened.last?.state["destinationTitle"], row)
             page.screen.onPublish?("blockchain")
             var isSelf: Value?
-            if case let .loom(header)? = question?.data.header?.content, case let .record(fields)? = header.state["header"] { isSelf = fields["isSelf"] }
+            if case let .record(fields)? = question?.header?.state["header"] { isSelf = fields["isSelf"] }
             XCTAssertEqual(isSelf, date == 1 ? true : nil)
         }
     }
@@ -191,10 +191,8 @@ extension WiringTestCase {
     }
 
     func sendToTheBlockchain(_ page: LoomScreenModal, _ server: PendingPageServer) {
-        var question: ModalAlertRequest?
-        AlertsLoomScreens.makeAlert = { question = $0; return nil }
+        LoomAsk.presentProvider = { _, _, _, _, _, _, _, reply in reply(LoomAsk.answer(button: "ok", checked: false)) }
         page.screen.onPublish?("blockchain")
-        question?.completion(ModalAlertResult())
         waitUntil("The server is asked") { server.requestCount == 1 }
     }
 }

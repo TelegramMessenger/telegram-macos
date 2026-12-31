@@ -17,12 +17,12 @@ enum ChatSendPresentation {
         return document.format(.record(input))
     }
 
-    static func present(_ spec: Value?, in context: any AccountContextProtocol, completion: @escaping (ModalAlertResult) -> Void = { _ in }, cancel: @escaping () -> Void = {}, onDeinit: (() -> Void)? = nil) {
+    static func present(_ spec: Value?, in context: any AccountContextProtocol, closed: (() -> Void)? = nil, reply: @escaping (LoomAskAnswer) -> Void = { _ in }) {
         guard let spec, case .record = spec else {
-            onDeinit?()
+            closed?()
             return
         }
-        showModalAlert(for: context.window, data: LoomAsk.data(spec, appName: appName, images: nil), completion: completion, cancel: cancel, onDeinit: onDeinit)
+        LoomAppUI.ask(spec: spec, for: context.window, closed: closed, reply: reply)
     }
 
     static func confirmSingleMessagePayment(
@@ -84,17 +84,7 @@ enum ChatSendPresentation {
         let presentation = analyticsContext.beginPresentation()
         opened()
         var resolved = false
-        present(request?["spec"], in: context, completion: { [weak interaction] result in
-            guard let interaction else { return }
-            resolved = true
-            accept(interaction) {
-                let answer = result.selected[0] == true
-                apply(plan(answer, priceIsCurrent: interaction.presentation.sendPaidMessageStars == price, interaction), interaction: interaction, answer: answer)
-            }
-        }, cancel: {
-            resolved = true
-            cancel()
-        }, onDeinit: {
+        present(request?["spec"], in: context, closed: {
             if let dismissed {
                 DispatchQueue.main.async {
                     if !resolved { dismissed() }
@@ -103,6 +93,17 @@ enum ChatSendPresentation {
             } else {
                 presentation.end()
             }
-        })
+        }) { [weak interaction] answer in
+            guard !answer.dismissed else { return }
+            guard answer.ok else {
+                resolved = true
+                return cancel()
+            }
+            guard let interaction else { return }
+            resolved = true
+            accept(interaction) {
+                apply(plan(answer.checked, priceIsCurrent: interaction.presentation.sendPaidMessageStars == price, interaction), interaction: interaction, answer: answer.checked)
+            }
+        }
     }
 }
