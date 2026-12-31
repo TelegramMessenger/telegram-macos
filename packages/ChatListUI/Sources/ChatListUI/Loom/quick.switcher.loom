@@ -51,9 +51,7 @@ func accountsRoom() = list.premiumBlocked ? list.accountsLimit : list.accountsLi
 func peerItem(p) {
     let separator = count(list.recent) == 0 || p.peerId != last(list.recent).peerId
     let saved = mode == "quick" && p.isSelf
-    let mark = saved ? [:] : nameMark.row(p, p.peerId)
-    return [...p, "separator": separator, "saved": saved, "avatar": saved ? p.savedAvatar : p.avatar,
-        "mark": mark.status ?? "", "markWidth": mark.statusWidth ?? 16, "leftMark": mark.leftMark ?? ""]
+    return [...p, "separator": separator, "saved": saved, "avatar": saved ? p.savedAvatar : p.avatar]
 }
 func itemLabel(item) = item.saved ? l10n("Peer.SavedMessages") : nameMark.spokenName(item.title, item)
 func listItems() {
@@ -109,7 +107,8 @@ on queryChanged(text) {
     }
 }
 
-on key(name, modifiers) {
+on key(name, modifiers, repeated) {
+    if name == "return" && repeated { return }
     let digit = findIndex(digits(), d => d == name)
     returned = name == "return" && forum == "" && (!listed() || (query != "" && !list.complete && highlighted == "")) ? query : nil
     if name == "return" {
@@ -216,22 +215,25 @@ on leaveForum() {
     }
 }
 
-component PeerMarkSlot(mark, width, selected) {
-    ZStack {
-        if slide != "in" { Media(selected ? "\(mark):selected" : mark).fillWidth().fillHeight() }
-    }.frame(width: width, height: 16)
-}
+func switcherBadges(item, selected) = nameMark.rowBadges(item.saved ? nil : item, selected, env.reduceMotion || item.liteEmoji == true, false)
 
 component PeerItem(peer, selected) {
     let item = peerItem(peer)
+    let badges = switcherBadges(item, selected)
     let title = item.saved ? l10n("Peer.SavedMessages") : item.title
     QuickSwitcherRow(selected: selected, alignment: "bottom") {
         HStack(spacing: 0) {
             Avatar(image: item.avatar, size: 30)
             HStack(spacing: 0, alignment: .top) {
-                if item.leftMark != "" { PeerMarkSlot(mark: item.leftMark, width: 16, selected: selected).margin(top: 1, trailing: 2) }
+                if badges?.left.width > 0 {
+                    if slide == "in" { Spacer().frame(width: badges.left.width + 2, height: 17) }
+                    else { PeerNameMarks(badge: badges.left, left: true, id: item.id) }
+                }
                 Label(text: title, role: .headline, tone: selected ? "onAccent" : (item.secret ? "accent" : "primary")).lineLimit(1)
-                if item.mark != "" { PeerMarkSlot(mark: item.mark, width: item.markWidth, selected: selected).margin(leading: 2, top: 1) }
+                if badges?.right.width > 0 {
+                    if slide == "in" { Spacer().frame(width: badges.right.width + 2, height: 17) }
+                    else { PeerNameMarks(badge: badges.right, id: item.id) }
+                }
             }.padding(leading: 10)
             Spacer()
             if forum == item.id && !inForum() { RowSpinner(color: selected ? "accentText" : "grayIcon") }

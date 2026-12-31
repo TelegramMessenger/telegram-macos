@@ -389,7 +389,7 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
         window?.set(.Return, nil, with: self, priority: .modal) { [weak self] event in
             guard let self, self.selectedTab == .emoji, !self.premiumShown,
                   event.modifiers.isDisjoint(with: [.option, .command, .control, .shift]) else { return .rejected }
-            return self.selectedController.loomView?.handleTaking("key", [.string("return"), .list([]), .bool(event.isARepeat)]) == true ? .invoked : .rejected
+            return self.selectedController.platformView?.handleTaking("key", [.string("return"), .list([]), .bool(event.isARepeat)]) == true ? .invoked : .rejected
         }
         window?.set(.scroll, with: self, priority: .modal) { [weak self] event -> KeyHandlerResult in
             return self?.handlePagerWheel(event) ?? .rejected
@@ -397,10 +397,10 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
     }
 
     private func followMessage(_ event: PlatformInputEvent) -> KeyHandlerResult {
-        guard selectedTab == .emoji, let page = selectedController.loomView else { return .rejected }
+        guard selectedTab == .emoji, let page = selectedController.platformView else { return .rejected }
         let message = (window?.focusTarget as? LoomView)?.documentTextInput as? LoomTextEditor
         let isClick = event.keyPress == nil && !page.bounds.contains(page.convert(event.locationInWindow, from: nil))
-        page.handle("messageInput", [.string(message?.string ?? ""), .bool(isClick)])
+        selectedController.handle("messageInput", [.string(message?.string ?? ""), .bool(isClick)])
         return .rejected
     }
 
@@ -412,16 +412,16 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
         return !pagerWheelRejected && loomView.pagerWheel(event) ? .invoked : .rejected
     }
 
-    private func canPage(with event: PlatformInputEvent, in loomView: LoomView) -> Bool {
+    private func canPage(with event: PlatformInputEvent, in panel: any LoomPageView) -> Bool {
         guard selectedController.supportSwipes,
-              let contentView = loomView.window?.contentView,
-              loomView.bounds.contains(loomView.convert(event.locationInWindow, from: nil)),
+              let contentView = panel.window?.contentView,
+              panel.bounds.contains(panel.convert(event.locationInWindow, from: nil)),
               let hit = contentView.hitTest(contentView.convert(event.locationInWindow, from: nil)),
               let page = pageControls[selectedIndex]?.view,
               hit.isDescendant(of: page) else {
             return false
         }
-        return selectedController.loomView?.ownsHorizontalSwipe(atWindowPoint: event.locationInWindow, edgeZone: { _ in 0 }) != true
+        return selectedController.platformView?.ownsHorizontalSwipe(atWindowPoint: event.locationInWindow, edgeZone: { _ in 0 }) != true
     }
 
     private func updateTabsState() {

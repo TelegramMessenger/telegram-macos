@@ -91,8 +91,14 @@ pub(crate) struct Body<'a> {
 }
 
 pub(crate) fn ranking_key(text: &str) -> Cow<'_, str> {
-    let key = normalized(text);
-    if key.contains('ς') { Cow::Owned(key.replace('ς', "σ")) } else { key }
+    let mut key = normalized(text);
+    if key.contains('ς') {
+        key = key.replace('ς', "σ").into();
+    }
+    if key.contains("i\u{307}") {
+        key = key.replace("i\u{307}", "i").into();
+    }
+    key
 }
 
 impl<'a> Body<'a> {
@@ -102,8 +108,7 @@ impl<'a> Body<'a> {
             Some(lowered) => Self { text: lowered.text.into(), stand_alone: lowered.stand_alone },
             None => {
                 let text = lower(text);
-                let key = if has_sigma { ranking_key(&text) } else { normalized(&text) };
-                Self { text: key.into_owned().into(), stand_alone: false }
+                Self { text: ranking_key(&text).into_owned().into(), stand_alone: false }
             }
         }
     }

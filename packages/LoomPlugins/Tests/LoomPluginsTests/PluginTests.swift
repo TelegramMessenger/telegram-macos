@@ -499,7 +499,6 @@ final class PluginTests: PluginExampleTestCase {
 
     func testWriteRequiresAppRenderedConfirmationSheetAndCannotAutoConfirm() throws {
         startPluginTestApplication()
-        let root = try scratch()
         let program = """
         import telegram
         state context = [:]; state status = ""; state errCode = ""; state undoToken = ""
@@ -511,10 +510,7 @@ final class PluginTests: PluginExampleTestCase {
         let engine = TelegramMockEngine(preset: .standard)
         let beforeCount = engine.messages(in: "peer:0:42").count
         let runtime = try pluginTestRuntime(package, consent: [], backend: { engine }, writeBackend: { engine })
-        let window = pluginTestWindow(CGRect(x: 20, y: 20, width: 640, height: 500))
-        defer { window.close() }
-        let interface = LoomPluginInterface(runtime: runtime, parent: window, placementFile: root.appendingPathComponent("panels.json"), theme: { .light }, dock: { _, _ in true })
-        defer { interface.dismiss() }
+        let interface = try pluginTestInterface(runtime, directoryPrefix: "loom-plugin-write-", dock: { _, _ in true }).interface
         interface.openPluginTestModals()
 
         let item = try XCTUnwrap(runtime.contributions(LoomPluginPoint.settings).first)
@@ -550,8 +546,7 @@ final class PluginTests: PluginExampleTestCase {
         XCTAssertNotEqual(view2.runtime.value(of: "undoToken"), .string(""))
         XCTAssertTrue(runtime.registry.journal(package.manifest.id).contains { $0.allowed && $0.operation == "telegram.write.sendText" })
 
-        let interface2 = LoomPluginInterface(runtime: runtime2, parent: window, placementFile: root.appendingPathComponent("panels2.json"), theme: { .light }, dock: { _, _ in true })
-        defer { interface2.dismiss() }
+        let interface2 = try pluginTestInterface(runtime2, directoryPrefix: "loom-plugin-write-", dock: { _, _ in true }).interface
         interface2.openPluginTestModals()
         XCTAssertTrue(view2.handle("sendNow"))
         XCTAssertTrue(waitFor { confirmSheet() != nil })

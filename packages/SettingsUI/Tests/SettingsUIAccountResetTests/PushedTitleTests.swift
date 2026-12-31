@@ -1,7 +1,5 @@
 import InputDataUI
-import LoomCore
 import LoomTelegram
-import LoomUI
 import XCTest
 @testable import SettingsUI
 
@@ -41,7 +39,7 @@ final class PushedTitleTests: XCTestCase {
         let libraries = LoomTelegramLibraries.registry()
         var focused: [Bool] = []
         libraries.implementAction("ui.focus") { args, call in
-            focused.append((call.origin as? LoomView)?.focusField(id: args[0].text) == true)
+            focused.append((call.origin as? any LoomPageView)?.focusField(id: args[0].text, selectAll: false) == true)
         }
         screen.libraries = libraries
         let window = UITestBootstrap.window(400, 600)
@@ -56,7 +54,7 @@ final class PushedTitleTests: XCTestCase {
         XCTAssertEqual(focused, [])
         screen.viewDidAppear(true)
         XCTAssertEqual(focused, [true])
-        XCTAssertEqual(screen.loomView?.focusedFieldId, "phrase")
+        XCTAssertEqual(screen.platformView?.focusedFieldId, "phrase")
         screen.viewWillDisappear(true)
         screen.viewDidDisappear(true)
         screen.viewWillAppear(true)

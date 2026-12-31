@@ -7,6 +7,12 @@ import PreviewSenderRules
 @testable import PreviewSenderUI
 
 final class PreviewSenderArchiveReadinessTests: XCTestCase {
+    private func settled(_ resource: LocalFileArchiveMediaResource, in readiness: PreviewSenderArchiveReadiness, within seconds: TimeInterval = 10, while busy: (PreviewSenderArchiveState) -> Bool = { $0 != .ready }) -> PreviewSenderArchiveState {
+        let deadline = Date().addingTimeInterval(seconds)
+        while busy(readiness.state(resource)), Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        return readiness.state(resource)
+    }
+
     func testArchiveWaitsForARenderAndHoldsOnlyTheFilesLeftInThePreview() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let files = ["kept.txt", "edited.mp4"].map(folder.appendingPathComponent)
@@ -30,9 +36,7 @@ final class PreviewSenderArchiveReadinessTests: XCTestCase {
         func ready(_ path: String, _ files: [URL], within seconds: TimeInterval) -> Bool {
             let resource = LocalFileArchiveMediaResource(randomId: Int64(path.hashValue), path: path)
             readiness.observe([resource], files: files)
-            let deadline = Date().addingTimeInterval(seconds)
-            while readiness.state(resource) != .ready, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
-            return readiness.state(resource) == .ready
+            return settled(resource, in: readiness, within: seconds) == .ready
         }
         XCTAssertFalse(ready(both.path, files, within: 0.3))
         XCTAssertNil(started.with { $0[both.path] })
@@ -48,9 +52,7 @@ final class PreviewSenderArchiveReadinessTests: XCTestCase {
         let resource = LocalFileArchiveMediaResource(randomId: Int64(path.hashValue), path: path), readiness = PreviewSenderArchiveReadiness(archive: { _ in .single(.ready) })
         defer { readiness.dispose() }
         readiness.observe([resource], files: files)
-        let deadline = Date().addingTimeInterval(10)
-        while readiness.state(resource) != .ready, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
-        XCTAssertEqual(readiness.state(resource), .ready, line: line)
+        XCTAssertEqual(settled(resource, in: readiness), .ready, line: line)
     }
 
     func testArchiveHoldsEveryPickedFileOnce() throws {
@@ -86,9 +88,7 @@ final class PreviewSenderArchiveReadinessTests: XCTestCase {
             defer { readiness.dispose() }
             XCTAssertEqual(readiness.state(resource), .waiting)
             readiness.observe([resource], files: files)
-            let deadline = Date().addingTimeInterval(10)
-            while readiness.state(resource) == .waiting, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
-            XCTAssertEqual(readiness.state(resource), expected)
+            XCTAssertEqual(settled(resource, in: readiness, while: { $0 == .waiting }), expected)
         }
     }
 
@@ -103,8 +103,7 @@ final class PreviewSenderArchiveReadinessTests: XCTestCase {
         var finished = 0
         readiness.retryFinished = { finished += 1 }
         func settle(_ state: PreviewSenderArchiveState) {
-            let deadline = Date().addingTimeInterval(10)
-            while readiness.state(resource) != state, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+            _ = settled(resource, in: readiness, while: { $0 != state })
             RunLoop.main.run(until: Date().addingTimeInterval(0.2))
             XCTAssertEqual(readiness.state(resource), state)
         }

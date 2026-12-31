@@ -1,6 +1,7 @@
 mod autolinks;
 mod blocks;
 mod delimiters;
+pub(crate) mod entities;
 mod html;
 mod inlines;
 mod line;

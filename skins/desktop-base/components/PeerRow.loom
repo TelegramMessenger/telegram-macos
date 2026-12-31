@@ -1,4 +1,4 @@
-component PeerRow(id, avatar, title, status = "", statusColor = "secondary", value = "", badge = "", mark = "", markWidth = 16, leftMark = "", trust = "", selected = false, selectable = false, checked = false, height = 50, photo = 36, enabled = true, select = "", picked = false, passLeft = false, deleting = false, deletable = true, tag = "", tagColor = "accent", tagTap = false, switchable = false, on = false, actions = [], button = "", inset = 14, photoBadge = "", paidStars = 0, monoforum = false, statusImage = "", pending = false) {
+component PeerRow(id, avatar, title, status = "", statusColor = "secondary", value = "", badge = "", mark = "", markWidth = 16, leftMark = "", trust = "", selected = false, selectable = false, checked = false, height = 50, photo = 36, enabled = true, select = "", picked = false, passLeft = false, deleting = false, deletable = true, tag = "", tagColor = "accent", tagTap = false, switchable = false, on = false, actions = [], button = "", inset = 14, photoBadge = "", paidStars = 0, monoforum = false, statusImage = "", pending = false, nameMarks = nil) {
     HStack(spacing: 0) {
         if select == "left" { ZStack(alignment: .leading) { Checkbox(selected: picked).opacity(enabled ? 1 : 0.8).transition("bounce") }.frame(width: 34) }
         if deleting { ZStack(alignment: .leading) { if deletable { ImageButton(image: enabled ? "icon.deleteItem" : "icon.deleteItemDisabled").transition("slideLeading").onTap { if enabled { emit("remove", id) } }.id("remove:\(id)").accessibility(removeRowName(title)) } }.frame(width: 38) }
@@ -14,10 +14,12 @@ component PeerRow(id, avatar, title, status = "", statusColor = "secondary", val
         }
         VStack(spacing: 1, alignment: .leading) {
             HStack(spacing: 0, alignment: .top) {
-                if leftMark != "" { ZStack { Media(selected ? "\(leftMark):selected" : leftMark).frame(width: 16, height: 16) }.padding(top: 1, trailing: 2) }
-                Text(title).font(.row).fontWeight("medium").color(enabled ? "text" : "secondary").lineLimit(1).accessibility(trust == "" ? "" : "\(title), \(trust)")
-                if mark != "" { ZStack { Media(selected ? "\(mark):selected" : mark).frame(width: markWidth, height: 16) }.padding(leading: 2, top: 1) }
-                if mark == "" && badge != "" { ZStack { ZStack { Image(selected ? "\(badge)Active" : badge) }.frame(height: 16) }.padding(leading: 2, top: 1) }
+                if nameMarks?.left.width > 0 { PeerNameMarks(badge: nameMarks.left, left: true, id: id) }
+                else if leftMark != "" { ZStack { Media(selected ? "\(leftMark):selected" : leftMark).frame(width: 16, height: 16) }.padding(top: 1, trailing: 2) }
+                Text(title).font(.row).fontWeight("medium").color(enabled ? "text" : "secondary").lineLimit(1).accessibility((nameMarks?.trust ?? trust) == "" ? "" : "\(title), \(nameMarks?.trust ?? trust)")
+                if nameMarks?.right.width > 0 { PeerNameMarks(badge: nameMarks.right, id: id) }
+                else if mark != "" { ZStack { Media(selected ? "\(mark):selected" : mark).frame(width: markWidth, height: 16) }.padding(leading: 2, top: 1) }
+                if nameMarks == nil && mark == "" && badge != "" { ZStack { ZStack { Image(selected ? "\(badge)Active" : badge) }.frame(height: 16) }.padding(leading: 2, top: 1) }
                 if monoforum { ZStack { ZStack { Text(l10n("ChatList.Monoforum.Holder")).font(size: 11).color(selected ? "accentSelect" : "secondary").lineLimit(1).textAlign(.center) }.padding(2).background(color("secondary", 0.15)).cornerRadius(5) }.padding(leading: 2) }
                 if paidStars > 0 { ZStack { ZStack(alignment: .topLeading) { PaidStarsBadge(text: compact(paidStars)) }.frame(height: 16) }.padding(leading: 4) }
             }

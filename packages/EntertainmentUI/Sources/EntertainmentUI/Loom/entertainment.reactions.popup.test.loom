@@ -10,13 +10,13 @@ test "own-chat pickers use tags while the message-effect picker keeps its route"
 }
 
 test "compact reaction bars ignore the row offset and keep Mac placement in the middle" {
-    handle("place", args: [rect(100, 200, 300, 60), 300, 60, 27, true, rect(0, 0, 1920, 1080), false])
+    handle("place", args: [rect(100, 200, 300, 60), 300, 60, ["rowY": 27, "moveTop": true], rect(0, 0, 1920, 1080), false])
     expect(placement.window == rect(90, 24, 360, 340) && placement.inset == 20)
     expect(placement.bar == rect(10, 5, 280, 40) && placement.animateNew && placement.raiseBy == nil && placement.moveMenuBy == nil)
 }
 
 test "a tall picker reserves its submenu offset and raises near the lower edge" {
-    handle("place", args: [rect(-540, 199, 312, 91), 312, 91, 24, true, rect(-1920, 0, 1920, 1080), false])
+    handle("place", args: [rect(-540, 199, 312, 91), 312, 91, ["rowY": 24, "moveTop": true], rect(-1920, 0, 1920, 1080), false])
     expect(placement.window == rect(-550, 92, 360, 340) && placement.bar == rect(10, 5, 292, 71) && !placement.animateNew)
     expect(pickerPlacement(rect(20, 400, 320, 91), 320, 91, nil, false, rect(0, 0, 1920, 1080), false).window == rect(10, 255, 360, 340))
 }
@@ -25,9 +25,9 @@ test "the same anchor gives the same distance from the top in both y directions 
     expect(pickerPlacement(rect(100, 880, 300, 60), 300, 60, nil, false, rect(0, 48, 1920, 1032), false).window == rect(90, 704, 360, 340))
     expect(pickerPlacement(rect(100, 140, 300, 60), 300, 60, nil, false, rect(0, 0, 1920, 1032), true).window == rect(90, 36, 360, 340))
     expect(pickerPlacement(rect(100, 140, 300, 60), 300, 60, nil, false, rect(0, 0, 1920, 1032), true).animateNew)
-    handle("place", args: [rect(100, 220, 300, 60), 300, 60, nil, false, rect(0, 48, 1920, 1032), false])
+    handle("place", args: [rect(100, 220, 300, 60), 300, 60, ["rowY": nil, "moveTop": false], rect(0, 48, 1920, 1032), false])
     expect(!placement.animateNew && placement.window == rect(90, 144, 360, 340))
-    handle("place", args: [rect(100, 800, 300, 60), 300, 60, nil, false, rect(0, 0, 1920, 1032), true])
+    handle("place", args: [rect(100, 800, 300, 60), 300, 60, ["rowY": nil, "moveTop": false], rect(0, 0, 1920, 1032), true])
     expect(!placement.animateNew && placement.window == rect(90, 596, 360, 340))
 }
 
@@ -40,28 +40,36 @@ test "a non-zero work area keeps the picker inside every edge and handles a smal
 }
 
 test "a clamped window starts the reveal morph over the strip" {
-    handle("place", args: [rect(100, 72, 300, 60), 300, 60, nil, false, rect(0, 32, 1920, 1048), true])
-    handle("startReveal", args: [rect(110 - placement.window.x - placement.inset, 77 - placement.window.y - placement.inset, placement.bar.width, placement.bar.height), rect(0, 0, 320, 300), true, 20])
-    expect(first(frames).x == 0 && first(frames).y == 25 && first(frames).width == 280 && first(frames).height == 40)
-    expect(last(frames).x == 0 && last(frames).y == 0 && last(frames).width == 320 && last(frames).height == 300)
+    handle("place", args: [rect(100, 72, 300, 60), 300, 60, ["rowY": nil, "moveTop": false], rect(0, 32, 1920, 1048), true])
+    handle("startReveal", args: [rect(110 - placement.window.x - placement.inset, 77 - placement.window.y - placement.inset, placement.bar.width, placement.bar.height), rect(0, 0, 320, 300), 20])
+    expect(first(reveal.maskX) == -20 && first(reveal.maskY) == -105 && first(reveal.maskWidth) == 280 && first(reveal.maskHeight) == 40)
+    expect(last(reveal.maskX) == 0 && last(reveal.maskY) == 0 && last(reveal.maskWidth) == 320 && last(reveal.maskHeight) == 300)
 }
 
-test "mask keyframes and native glass samples share the same reveal curve" {
-    handle("startReveal", args: [["x": 10, "y": 20, "width": 30, "height": 40], ["x": 0, "y": 0, "width": 320, "height": 300], true])
-    expect(count(frames) == 37 && abs(duration - 0.3) < 0.000001)
-    expect(first(frames).x == 10 && first(frames).y == 20 && first(frames).width == 30 && first(frames).height == 40)
-    expect(last(frames).x == 0 && last(frames).y == 0 && last(frames).width == 320 && last(frames).height == 300)
-    handle("sample", args: [0.025])
-    expect(abs(frame.x - 8.585786437626904) < 0.000001)
-    expect(abs(frame.width - 32.82842712474619) < 0.000001)
-    expect(abs(frame.x - frames[3].x) < 0.000001 && abs(frame.width - frames[3].width) < 0.000001)
-    handle("startReveal", args: [["x": 10, "y": 20, "width": 30, "height": 40], ["x": 0, "y": 0, "width": 320, "height": 300], false])
-    expect(count(frames) == 0)
-    handle("sample", args: [0.28])
-    expect(frame.x == 0 && frame.y == 0 && frame.width == 320 && frame.height == 300)
+test "the reveal track keeps the anticipation and reaches the target at 280 ms" {
+    handle("startReveal", args: [["x": 10, "y": 20, "width": 30, "height": 40], ["x": 0, "y": 0, "width": 320, "height": 300], 20])
+    expect(count(reveal.maskWidth) == 37 && abs(reveal.duration - 0.3) < 0.000001)
+    expect(first(reveal.maskX) == -135 && first(reveal.maskY) == -110 && first(reveal.maskWidth) == 30 && first(reveal.maskHeight) == 40)
+    expect(last(reveal.maskX) == 0 && last(reveal.maskY) == 0 && last(reveal.maskWidth) == 320 && last(reveal.maskHeight) == 300)
+    expect(abs(reveal.maskX[3] + 160 - reveal.maskWidth[3] / 2 - 8.585786437626904) < 0.000001)
+    expect(abs(reveal.maskWidth[3] - 32.82842712474619) < 0.000001)
+    expect(reveal.maskY[3] == -110 && reveal.maskHeight[3] == frameAt(0.025, rect(10, 20, 30, 40), rect(0, 0, 320, 300)).height)
+    expect(reveal.maskX[34] == 0)
+    expect(reveal.maskY[34] == 0)
+    expect(reveal.maskWidth[34] == 320)
+    expect(reveal.maskHeight[34] == 300)
+    handle("panelReady", args: [true])
+    handle("startReveal", args: [["x": 10, "y": 20, "width": 30, "height": 40], ["x": 0, "y": 0, "width": 320, "height": 300], 20])
+    expect(reveal == nil)
+    expect(frameAt(0.28, rect(10, 20, 30, 40), rect(0, 0, 320, 300)).x == 0)
+    expect(frameAt(0.28, rect(10, 20, 30, 40), rect(0, 0, 320, 300)).y == 0)
+    expect(frameAt(0.28, rect(10, 20, 30, 40), rect(0, 0, 320, 300)).width == 320)
+    expect(frameAt(0.28, rect(10, 20, 30, 40), rect(0, 0, 320, 300)).height == 300)
 }
 
 test "the release that opened the picker leaves it open until the next parent click" {
+    handle("parentPointer", args: [false])
+    expect(!dismissFromParent)
     handle("parentPointer", args: [false])
     expect(!dismissFromParent)
     handle("parentPointer", args: [true])
@@ -78,19 +86,18 @@ test "an outside press and release dismiss the picker on the release" {
 }
 
 test "the drawn reveal masks the frames around the view centre with the popup corner radius" {
-    handle("startReveal", args: [["x": 10, "y": 20, "width": 30, "height": 40], ["x": 0, "y": 0, "width": 320, "height": 300], true, 20])
-    expect(revealRun == 1 && count(reveal.width) == 37 && reveal.radius == [20, 20])
-    expect(first(reveal.width) == 30 && first(reveal.height) == 40 && first(reveal.x) == -135 && first(reveal.y) == -110)
-    expect(last(reveal.width) == 320 && last(reveal.height) == 300 && last(reveal.x) == 0 && last(reveal.y) == 0)
-    expect(abs(reveal.x[3] - (frames[3].x + frames[3].width / 2 - 160)) < 0.000001)
-    handle("startReveal", args: [["x": 10, "y": 20, "width": 30, "height": 40], ["x": 0, "y": 0, "width": 320, "height": 300], false, 20])
-    expect(revealRun == 1)
+    handle("startReveal", args: [["x": 10, "y": 20, "width": 30, "height": 40], ["x": 0, "y": 0, "width": 320, "height": 300], 20])
+    expect(reveal.duration == duration && reveal.curve == "linear" && reveal.maskCurve == "continuous" && count(reveal.maskWidth) == 37 && reveal.maskRadius == [20, 20])
+    expect(abs(reveal.maskX[3] + 135) < 0.000001)
 }
 
-test "closing fades the popup out" {
+test "closing fades the open popup only once" {
+    handle("panelReady", args: [false])
     expect(!closing)
     handle("close")
-    expect(closing)
+    expect(closing && result)
+    handle("close")
+    expect(!result)
 }
 
 test "a carried sticker flies from its menu frame into its slot" {
@@ -101,4 +108,69 @@ test "a carried sticker flies from its menu frame into its slot" {
     expect(count(carries) == 1 && carries[0].id == "a.top.1")
     expect(carries[0].x == [-43.5, 0] && carries[0].y == [8, 0])
     expect(carries[0].scaleX == [30 / 37, 1] && carries[0].scaleY == [30 / 34, 1])
+}
+
+test "the lower right corner of an offset display raises the strip in either coordinate system" {
+    handle("place", args: [rect(-300, 1090, 300, 60), 300, 60, ["rowY": nil, "moveTop": false], rect(-1600, 250, 1600, 900), true])
+    expect(placement.window == rect(-360, 810, 360, 340) && !placement.animateNew)
+    handle("place", args: [rect(-300, 250, 300, 60), 300, 60, ["rowY": nil, "moveTop": false], rect(-1600, 250, 1600, 900), false])
+    expect(placement.window == rect(-360, 250, 360, 340) && !placement.animateNew)
+}
+
+test "only the first ready starts the handoff" {
+    handle("panelReady", args: [false])
+    expect(result == [true, false] && opened && !reduced)
+    handle("panelReady", args: [true])
+    expect(result == nil && !reduced)
+}
+
+test "closing before ready skips the fade and cancels handoff" {
+    handle("close")
+    expect(!result)
+    handle("close")
+    expect(!result)
+    handle("panelReady", args: [false])
+    expect(result == nil && !opened)
+}
+
+test "Escape leaves the field the first chance before and after ready" {
+    handle("escape", args: [true])
+    expect(!result)
+    handle("escape", args: [false])
+    expect(result)
+    handle("panelReady", args: [false])
+    handle("escape", args: [false])
+    expect(result)
+    handle("close")
+    handle("escape", args: [false])
+    expect(!result)
+}
+
+test "losing focus dismisses only from the window that takes keys" {
+    handle("focusLost", args: [true, false])
+    expect(!result)
+    handle("focusLost", args: [false, false])
+    expect(result)
+    handle("focusLost", args: [false, true])
+    expect(!result)
+    handle("focusLost", args: [true, true])
+    expect(result)
+    handle("close")
+    handle("focusLost", args: [true, true])
+    expect(!result)
+}
+
+test "opening above the bottom margin animates the new stickers" {
+    handle("place", args: [rect(100, 400, 300, 60), 300, 60, ["rowY": nil, "moveTop": false], rect(0, 0, 1920, 1080), false])
+    handle("panelReady", args: [false])
+    expect(result == [true, true])
+}
+
+test "reduced motion skips the strip handoff and reveal" {
+    handle("place", args: [rect(100, 400, 300, 60), 300, 60, ["rowY": nil, "moveTop": false], rect(0, 0, 1920, 1080), false])
+    expect(placement.animateNew)
+    handle("panelReady", args: [true])
+    expect(reduced && result == [false, false])
+    handle("startReveal", args: [rect(10, 20, 30, 40), rect(0, 0, 320, 300), 20])
+    expect(reveal == nil)
 }

@@ -1,11 +1,7 @@
-import text
 state name = ""
 state icon = ""
 state collapsed = false
 state update = ""
-state nameWidth = 0.0
-
-on measureName() { nameWidth = min(180, ceil(text.size(name, ["size": 12, "weight": "semibold"])[0])) }
 
 func announcement() = l10n("Plugins.Provenance") + " · " + name + (update == "" ? "" : " · " + l10n("Plugins.UpdateWaiting", update))
 

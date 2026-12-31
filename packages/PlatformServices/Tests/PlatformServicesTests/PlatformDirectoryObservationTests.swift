@@ -186,8 +186,7 @@ final class PlatformDirectoryObservationTests: FolderTestCase {
         let spare = 2
         func descriptors() throws -> Int { try FileManager.default.contentsOfDirectory(atPath: "/proc/self/fd").count }
         #endif
-        let file = root.appendingPathComponent("file")
-        try Data([1]).write(to: file)
+        let file = try writeFile("file", [1])
         let limit = try descriptors() + spare
         for round in 0..<50 {
             try observe(includingItself: true).cancel()

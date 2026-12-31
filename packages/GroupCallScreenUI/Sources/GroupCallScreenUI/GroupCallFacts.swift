@@ -177,11 +177,7 @@ struct GroupCallFacts {
         facts["title"] = .string(peer._asPeer().displayTitle)
         facts["compactTitle"] = .string(peer._asPeer().compactDisplayTitle)
         facts["avatar"] = .string(LoomPeerAvatars.name(peer.id))
-        facts["verified"] = .bool(peer._asPeer().isVerified)
-        facts["scam"] = .bool(peer._asPeer().isScam)
-        facts["fake"] = .bool(peer._asPeer().isFake)
-        facts["premium"] = .bool(peer._asPeer().isPremium)
-        facts["hasEmojiStatus"] = .bool(peer._asPeer().emojiStatus != nil)
+        facts["nameMarks"] = .record(LoomPeerRecord.marks(peer._asPeer(), includeLiteMode: true))
         facts["isChannel"] = .bool(peer.isBroadcast)
         return LoomRecord(facts)
     }

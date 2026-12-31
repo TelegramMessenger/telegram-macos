@@ -1,7 +1,8 @@
 import Foundation
 import Localization
+import XCTest
 
-enum EnglishCatalog {
+class EnglishTestCase: XCTestCase {
     private static let installed: Void = {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("stars-ui-english-\(UUID().uuidString)")
@@ -10,7 +11,8 @@ enum EnglishCatalog {
         setEnglishCatalogCopyDirectory(directory)
     }()
 
-    static func install() {
+    override class func setUp() {
+        super.setUp()
         _ = installed
     }
 }

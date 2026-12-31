@@ -165,7 +165,7 @@ final class PeerInfoEditBlockTests: PeerInfoInstalledTestCase {
                 let saved = testPage()
                 let item = PeerInfoLoomEditItem(saved.bounds.size, stableId: 1, context: arguments.context, environment: env, block: block, editing: nil)
                 saved.peerInfoMerge(peerInfoInsert([item]))
-                XCTAssertEqual(saved.screen?.loomView?.value(of: "noteEntities"), [.record(["type": "bold", "offset": 0, "length": 4])])
+                XCTAssertEqual(saved.screen?.slotValue("noteEntities"), [.record(["type": "bold", "offset": 0, "length": 4])])
                 XCTAssertEqual(view.value(of: "noteEntities"), [.record(["type": "italic", "offset": 0, "length": 4])])
                 XCTAssertTrue(view.dispatch("input", ["note", "🙂 Update", [.record(["type": "bold", "offset": 3, "length": 6]), .record(["type": "italic", "offset": 9, "length": 1])]]))
                 XCTAssertEqual((arguments.state as? UserInfoState)?.editingState?.editingNotes, .init(text: "🙂 Update", entities: [MessageTextEntity(range: 3 ..< 9, type: .Bold)]))

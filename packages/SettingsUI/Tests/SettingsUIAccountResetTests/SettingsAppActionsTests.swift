@@ -1,5 +1,4 @@
-import LoomCore
-import LoomUI
+import LoomApp
 import XCTest
 import AppAnalytics
 import ChatModeTypes

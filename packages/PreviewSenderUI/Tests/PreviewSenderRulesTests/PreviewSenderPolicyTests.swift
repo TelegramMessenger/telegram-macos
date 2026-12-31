@@ -6,7 +6,7 @@ import XCTest
 final class PreviewSenderPolicyTests: XCTestCase {
     private static let documents = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Sources/PreviewSenderUI/Loom").standardizedFileURL
 
-    private static func source(_ name: String) throws -> String { try String(contentsOf: documents.appendingPathComponent(name), encoding: .utf8).replacingOccurrences(of: "\r\n", with: "\n") }
+    static func source(_ name: String) throws -> String { try String(contentsOf: documents.appendingPathComponent(name), encoding: .utf8).replacingOccurrences(of: "\r\n", with: "\n") }
 
     private func makePolicy() throws -> PreviewSenderPolicy {
         let rules = try Self.source("media.preview_presentation.rules.loom"), text = try Self.source("media.preview_presentation.loom")

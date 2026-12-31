@@ -10,7 +10,7 @@ use crate::{
     Span,
     address::is_safe,
     letters::count_letters,
-    names::{Place, reference},
+    names::{Place, long_reference, reference},
     scan::{find, find_byte, has_any},
 };
 
@@ -32,7 +32,8 @@ pub(super) struct Tag<'a> {
     pub target: Target,
     pub is_hidden: bool,
     pub alt: Option<&'a [u8]>,
-    pub column_span: Option<usize>,
+    pub column_span: Option<u16>,
+    pub row_span: Option<u16>,
 }
 
 impl Tag<'_> {
@@ -44,6 +45,7 @@ impl Tag<'_> {
         is_hidden: false,
         alt: None,
         column_span: None,
+        row_span: None,
     };
 
     pub fn has(&self, traits: u16) -> bool {
@@ -124,11 +126,10 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
                 && tag.name.written.eq_ignore_ascii_case(b"img")
             {
                 tag.alt = Some(value);
-            } else if matches!(tag.name.element, Element::Td | Element::Th)
-                && tag.column_span.is_none()
-                && key.eq_ignore_ascii_case(b"colspan")
-            {
-                tag.column_span = Some(column_span(value));
+            } else if matches!(tag.name.element, Element::Td | Element::Th) && key.eq_ignore_ascii_case(b"colspan") {
+                tag.column_span.get_or_insert_with(|| span(value, 1000).max(1));
+            } else if matches!(tag.name.element, Element::Td | Element::Th) && key.eq_ignore_ascii_case(b"rowspan") {
+                tag.row_span.get_or_insert_with(|| span(value, 65_534));
             } else if css.is_none() && key.eq_ignore_ascii_case(b"style") {
                 css = Some(value);
             } else if hidden.is_none() && key.eq_ignore_ascii_case(b"hidden") {
@@ -220,15 +221,18 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
     }
 }
 
-fn column_span(value: &[u8]) -> usize {
+fn span(value: &[u8], limit: u16) -> u16 {
     let value = decoded(value);
     let value = &value[skip(&value, 0, is_space)..];
     let digits = value.strip_prefix(b"+").unwrap_or(value);
+    if !digits.first().is_some_and(u8::is_ascii_digit) {
+        return 1;
+    }
     digits
         .iter()
         .take_while(|digit| digit.is_ascii_digit())
-        .fold(0, |width, digit| (width * 10 + usize::from(digit - b'0')).min(1000))
-        .max(1)
+        .fold(0u16, |n, digit| n.saturating_mul(10).saturating_add(u16::from(digit - b'0')))
+        .min(limit)
 }
 
 fn skip(bytes: &[u8], start: usize, accept: impl Fn(u8) -> bool) -> usize {
@@ -266,6 +270,9 @@ pub(super) fn decoded(value: &[u8]) -> Cow<'_, [u8]> {
         start = if value[mark] == b'\r' {
             output.push(b'\n');
             after_cr(value, mark)
+        } else if let Some((decoded, end)) = long_reference(value, mark) {
+            output.extend_from_slice(decoded.as_bytes());
+            end
         } else if let Some((letter, end)) = reference(value, mark, Place::Attribute) {
             output.extend_from_slice(letter.encode_utf8(&mut [0; 4]).as_bytes());
             end

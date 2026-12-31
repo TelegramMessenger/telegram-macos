@@ -7,7 +7,7 @@ import SwiftSignalKit
 import TelegramTheme
 import InputDataUI
 import TelegramUtils
-import LoomCore
+import LoomApp
 import SettingsRules
 import SettingsState
 import LoomUI

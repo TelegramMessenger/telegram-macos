@@ -7,7 +7,11 @@ private final class KeyWindow: Window { override var isKeyWindow: Bool { true } 
 #else
 @_exported import LoomSignalBridge
 typealias Window = PortableWindow
-extension PortableWindow { func setContentSize(_ size: CGSize) { setFrame(CGRect(origin: origin, size: size), display: true) } }
+extension PortableWindow {
+    func setContentSize(_ size: CGSize) { setFrame(CGRect(origin: origin, size: size), display: true) }
+    func becomeKey() { isKeyWindow = true }
+    func resignKey() { isKeyWindow = false }
+}
 func autoreleasepool<T>(invoking body: () throws -> T) rethrows -> T { try body() }
 #endif
 @_exported import Colors

@@ -5,9 +5,7 @@ import XCTest
 
 final class PortablePDFTests: FolderTestCase {
     private func file(_ font: PDFTestFont, _ name: String = "font.ttf") throws -> String {
-        let url = root.appendingPathComponent(name)
-        try Data(font.bytes()).write(to: url)
-        return url.path
+        try writeFile(name, font.bytes()).path
     }
 
     private func make(_ text: NSAttributedString, _ fonts: PDFTestFonts, width: CGFloat = 612, height: CGFloat = 792,
@@ -168,8 +166,7 @@ final class PortablePDFTests: FolderTestCase {
     }
 
     private func survives(_ bytes: [UInt8], _ text: String = "abяab") throws {
-        let url = root.appendingPathComponent("damaged.ttf")
-        try Data(bytes).write(to: url)
+        let url = try writeFile("damaged.ttf", bytes)
         _ = make(NSAttributedString(string: text), PDFTestFonts(regular: url.path), pages: 10, bytes: 1 << 20)
     }
 

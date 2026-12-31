@@ -1,4 +1,4 @@
-use super::text::{push_letter, starts_with};
+use super::text::{Decoded, named, push_reference, starts_with};
 use crate::scan::find;
 
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -13,7 +13,6 @@ enum Tag {
 
 const LONGEST_NAME: usize = 64;
 const LONGEST_REFERENCE: usize = 32;
-const LONGEST_NAMED_REFERENCE: usize = 8;
 
 #[rustfmt::skip]
 fn tag(name: &[u8]) -> Tag {
@@ -35,36 +34,6 @@ fn tag(name: &[u8]) -> Tag {
         b"style" => Tag::Style,
         _ => Tag::Other,
     }
-}
-
-fn letter(name: &[u8]) -> Option<char> {
-    Some(match name {
-        b"amp" => '&',
-        b"lt" => '<',
-        b"gt" => '>',
-        b"quot" => '"',
-        b"apos" => '\'',
-        b"nbsp" => '\u{a0}',
-        b"copy" => '©',
-        b"reg" => '®',
-        b"trade" => '™',
-        b"mdash" => '—',
-        b"ndash" => '–',
-        b"hellip" => '…',
-        b"middot" => '·',
-        b"bull" => '•',
-        b"times" => '×',
-        b"deg" => '°',
-        b"larr" => '←',
-        b"rarr" => '→',
-        b"laquo" => '«',
-        b"raquo" => '»',
-        b"lsquo" => '‘',
-        b"rsquo" => '’',
-        b"ldquo" => '“',
-        b"rdquo" => '”',
-        _ => return None,
-    })
 }
 
 fn is_space(byte: u8) -> bool {
@@ -183,10 +152,11 @@ pub(crate) fn blocks(html: &[u8], emit: impl FnMut(&[u8], bool)) {
             index = end;
             continue;
         } else if byte == b'&'
-            && let Some((letter, end)) = named(html, index + 1)
+            && let Some((decoded, end)) = reference(html, index + 1)
         {
-            writer.push_space();
-            push_letter(&mut writer.text, letter);
+            let mut text = Vec::new();
+            push_reference(&mut text, decoded);
+            text.into_iter().for_each(|byte| writer.push(byte));
             index = end;
             continue;
         }
@@ -269,10 +239,10 @@ fn numbered(html: &[u8], start: usize) -> Option<(char, usize)> {
     Some((letter, end + 1))
 }
 
-fn named(html: &[u8], start: usize) -> Option<(char, usize)> {
+fn reference(html: &[u8], start: usize) -> Option<(Decoded, usize)> {
+    const LONGEST_NAME: usize = 31;
     let rest = html.get(start..)?;
-    let length = rest.iter().take(LONGEST_NAMED_REFERENCE + 1).position(|&byte| byte == b';')?;
+    let length = rest.iter().take(LONGEST_NAME + 1).position(|&byte| byte == b';')?;
     let first = rest.iter().position(|&byte| byte != 0)?;
-    let letter = letter(rest.get(first..length)?)?;
-    Some((letter, start + length + 1))
+    Some((named(rest.get(first..length)?)?, start + length + 1))
 }

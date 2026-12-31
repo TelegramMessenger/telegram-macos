@@ -73,7 +73,7 @@ public final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
             _ = LoomModalMorphContext.withSource(request.source ?? LoomModalMorphContext.current) {
                 LoomScreens.present(modal, for: context.window)
             }
-            guard let view = modal.screen.loomView else {
+            guard let view = modal.screen.platformView else {
                 modal.close()
                 return nil
             }

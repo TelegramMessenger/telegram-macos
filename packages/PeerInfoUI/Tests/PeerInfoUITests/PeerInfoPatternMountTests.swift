@@ -31,7 +31,7 @@ final class PeerInfoPatternMountTests: XCTestCase {
 
     func testHeaderCoverKeepsTheFadingPatternUntilTheDocumentFinishes() throws {
         let page = testPage()
-        let runtime = try XCTUnwrap(page.screen?.loomView?.runtime)
+        let screen = try XCTUnwrap(page.screen)
         let pattern = PeerInfoSpawnEmojiPattern(size: CGSize(width: 180, height: 180)), other = PeerInfoSpawnEmojiPattern(size: CGSize(width: 180, height: 180))
         page.showProfilePattern(pattern, animated: false)
         XCTAssertTrue(page.coverPattern.pattern === pattern)
@@ -41,7 +41,7 @@ final class PeerInfoPatternMountTests: XCTestCase {
         XCTAssertTrue(page.coverPattern.pattern === pattern)
         page.showProfilePattern(other, animated: true)
         XCTAssertTrue(page.coverPattern.pattern === other)
-        XCTAssertNotEqual(runtime.value(of: "profilePatternFade"), .null)
+        XCTAssertNotEqual(try XCTUnwrap(screen.slotValue("profilePatternFade")), .null)
         page.hideProfilePattern(other, animated: true)
         let faded = expectation(description: "faded")
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { faded.fulfill() }

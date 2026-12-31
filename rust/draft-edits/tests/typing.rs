@@ -48,3 +48,18 @@ fn shortcuts_end_at_the_whitespace_of_foundation() {
         assert_eq!(expand(&input), expected, "{value:#x}");
     }
 }
+
+#[test]
+fn typing_keeps_shell_flags_inside_quoted_code() {
+    for (prefix, inside) in [
+        ("Type \"`git --", true),
+        ("Try “`git --", true),
+        ("Введите «`git --", true),
+        ("Type \"`git --version`\" then --", false),
+        ("Try “`git --version`” then --", false),
+        ("Type \"git --", false),
+    ] {
+        let units: Vec<_> = prefix.encode_utf16().collect();
+        assert_eq!(typing_in_code(&units, None), Some(inside), "{prefix:?}");
+    }
+}

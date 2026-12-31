@@ -82,7 +82,7 @@ final class PeerCallFrameTests: PeerCallTestCase {
         XCTAssertTrue(camera.isWatched)
         #endif
         XCTAssertEqual(view.element(withId: "videoHandle")?.style.accessibilityLabel, L.voiceOver.commonExpand)
-        XCTAssertEqual(view.dragThreshold, 0)
+        XCTAssertEqual(surface.controller.platformView?.dragThreshold, 0)
         call.isOutgoingVideoPaused = true
         render()
         XCTAssertNil(view.element(withId: "video_v1"))

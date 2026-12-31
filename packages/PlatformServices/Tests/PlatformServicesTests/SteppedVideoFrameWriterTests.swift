@@ -1,4 +1,5 @@
 import Foundation
+import PlatformTestSupport
 import XCTest
 @testable import PlatformServices
 
@@ -34,16 +35,13 @@ final class SteppedVideoFrameWriterTests: XCTestCase {
     }
 
     private let file = File()
-    private var url = URL(fileURLWithPath: "")
+    private lazy var url = temporaryFolder("frames-").appendingPathComponent("frames.mp4")
     private var pauses = 0
     private var isThere: Bool { FileManager.default.fileExists(atPath: url.path) }
 
     override func setUpWithError() throws {
-        url = FileManager.default.temporaryDirectory.appendingPathComponent("frames-\(UUID().uuidString).mp4")
         try Data([1]).write(to: url)
     }
-
-    override func tearDown() { try? FileManager.default.removeItem(at: url) }
 
     private func writer(_ size: CGSize = CGSize(width: 64, height: 48), fps: Int = 30) -> SteppedVideoFrameWriter? {
         SteppedVideoFrameWriter(url: url, size: size, fps: fps, pause: { [unowned self] in pauses += 1 }, open: file.open)

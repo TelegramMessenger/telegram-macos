@@ -130,3 +130,21 @@ test "the arrows and return choose a found person" {
     handle("key", args: ["return"])
     expectCall("ui.publish", args: ["5"], count: 1)
 }
+
+test "the page says at once that it closes" {
+    handle("willDisappear")
+    expectCall("ui.publish", args: ["leave"], count: 1)
+}
+
+test "a gift goes to the blockchain only after its date" {
+    set(recipients: ["ready": true, "frequent": [], "contacts": []], destination: ["title": "Send via Blockchain", "icon": "ton", "unlockAt": 1259200], now: 1000000)
+    expect(contains(element("blockchain").text, "unlocks in 3 days"))
+    tap("blockchain")
+    expectCall("ui.info", count: 1)
+    expectCall("ui.publish", args: ["blockchain"], count: 0)
+    set(now: 1259200)
+    expect(!contains(element("blockchain").text, "unlocks"))
+    tap("blockchain")
+    expectCall("ui.info", count: 1)
+    expectCall("ui.publish", args: ["blockchain"], count: 1)
+}

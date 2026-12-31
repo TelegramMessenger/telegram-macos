@@ -5,6 +5,7 @@ requires account
 
 import diagnostics from "./settings.developer.diagnostics.loom"
 import developer
+import navigate
 import ui
 
 func updateNotes(update) = l10n("AppUpdate.UpdatedTo", update.v) + "\n\n" + update.n
@@ -86,7 +87,7 @@ on select(id) {
     }
     else if id == "crash" { developer.crash() }
     else if id == "loomDeveloper" { developer.loomDeveloper() }
-    else if id == "plugins" { developer.plugins() }
+    else if id == "plugins" { navigate.plugins() }
     else if id == "accountFacts" { ui.push("settings.developer.facts") }
     else if id == "loomMockups" { developer.mockups() }
     else if id == "resetLoomPermissions" { ui.confirm("resetLoomPermissionsConfirmed", "Reset Loom Permissions", "Code in the Loom editor and demos will ask again before it uses your Telegram account.", "Reset", true) } //TODOLANG

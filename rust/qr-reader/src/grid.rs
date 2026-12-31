@@ -30,6 +30,18 @@ pub(crate) struct Grid<'a> {
     shifts: Vec<QrPoint>,
 }
 
+pub(crate) struct Footprint {
+    modules: Projection,
+    size: f64,
+}
+
+impl Footprint {
+    pub(crate) fn contains(&self, place: QrPoint) -> bool {
+        let module = self.modules.apply(place);
+        module.x > 0.0 && module.y > 0.0 && module.x < self.size && module.y < self.size
+    }
+}
+
 struct Ring {
     edges: Vec<(QrPoint, f64)>,
     module: f64,
@@ -200,10 +212,8 @@ impl<'a> Grid<'a> {
         self.places.apply(module.add(self.shift(self.span(module.x), self.span(module.y))))
     }
 
-    pub(crate) fn contains(&self, place: QrPoint) -> bool {
-        let module = self.modules.apply(place);
-        let s = self.version.size() as f64;
-        module.x > 0.0 && module.y > 0.0 && module.x < s && module.y < s
+    pub(crate) fn footprint(&self) -> Footprint {
+        Footprint { modules: self.modules, size: self.version.size() as f64 }
     }
 
     #[inline(always)]

@@ -324,7 +324,7 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: PeerInfoHead
             if args.first?.asString == "story" { item.openPeerStory() }
             else if args.first?.asString == "gallery" { openAvatarGallery(item) }
         case "headerAvatarMenu":
-            guard let page = item.scrollHost, let view = page.screen?.loomView, let event = Platform.current.input.currentEvent else { return }
+            guard let page = item.scrollHost, let view = page.screen?.platformView, let event = Platform.current.input.currentEvent else { return }
             LoomMenuHost.show("peer.info.avatar.menu", bundle: .module, data: ["mode": "story"], event: event, for: view, account: item.context) { [weak self, weak item] id in
                 if id == "photo", let item { self?.openAvatarGallery(item) }
             }

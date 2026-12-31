@@ -41,13 +41,13 @@ final class RichTextPasteParityTests: XCTestCase {
         ]
         for runs in samples {
             let paste = RichTextPaste(runs: runs.map(\.run))
-            let (legacy, attachments) = legacyPaste(runs)
-            XCTAssertEqual(paste.state, Updated_ChatTextInputState(storage: legacy), runs.map(\.text).joined())
+            let (expected, attachments) = attributedPaste(runs)
+            XCTAssertEqual(paste.state, Updated_ChatTextInputState(storage: expected), runs.map(\.text).joined())
             XCTAssertEqual(paste.attachments, attachments)
         }
     }
 
-    private func legacyPaste(_ runs: [Sample]) -> (NSAttributedString, [PastedTextAttachment]) {
+    private func attributedPaste(_ runs: [Sample]) -> (NSAttributedString, [PastedTextAttachment]) {
         let source = NSMutableAttributedString()
         for (index, run) in runs.enumerated() where !run.text.isEmpty {
             var fields: [NSAttributedString.Key: Any] = [.init("LoomSpanIdentity"): index]
@@ -71,17 +71,14 @@ final class RichTextPasteParityTests: XCTestCase {
         modified.enumerateAttributes(in: NSRange(location: 0, length: modified.length), options: []) { attr, range, _ in
             if let url = attr[.link] as? String {
                 modified.addAttribute(TextInputAttributes.textUrl, value: TextInputTextUrlAttribute(url: url), range: range)
-            } else if let font = attr[.font] as? NSFont {
+            }
+            if let font = attr[.font] as? NSFont {
                 let traits = font.fontDescriptor.symbolicTraits
-                if traits.contains(.monoSpace) {
+                if !traits.contains(.monoSpace) {
+                    if traits.contains(.bold) { modified.addAttribute(TextInputAttributes.bold, value: true as NSNumber, range: range) }
+                    if traits.contains(.italic) { modified.addAttribute(TextInputAttributes.italic, value: true as NSNumber, range: range) }
+                } else if attr[.link] == nil {
                     modified.addAttribute(TextInputAttributes.monospace, value: true as NSNumber, range: range)
-                } else if traits.contains(.bold) && traits.contains(.italic) {
-                    modified.addAttribute(TextInputAttributes.bold, value: true as NSNumber, range: range)
-                    modified.addAttribute(TextInputAttributes.italic, value: true as NSNumber, range: range)
-                } else if traits.contains(.bold) {
-                    modified.addAttribute(TextInputAttributes.bold, value: true as NSNumber, range: range)
-                } else if traits.contains(.italic) {
-                    modified.addAttribute(TextInputAttributes.italic, value: true as NSNumber, range: range)
                 }
             }
             if attr[.link] == nil, let style = attr[.strikethroughStyle] as? Int, style != 0 {

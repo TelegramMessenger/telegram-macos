@@ -1,4 +1,5 @@
 import XCTest
+import UITestSupport
 @testable import InputDataUI
 import LoomCore
 import LoomUI
@@ -30,6 +31,86 @@ final class LoomBackConfirmationTests: XCTestCase {
         let document = try String(contentsOf: LoomTestFixtures.packages.appendingPathComponent("InputDataUI/Sources/InputDataUI/Loom/modal.chrome.loom"), encoding: .utf8)
         return try LoomCompiler.compile(document, prelude: prelude, libraries: LoomTelegramLibraries.registry())
     }
+    func testPanelReleasesBothWindowsOnceAndCancelsReadiness() throws {
+        let failures = ["detached", "invalid", "place", "emptyWindow", "emptyStrip"]
+        let routes = failures + ["early", "panelReady", "escape", "close", "parentPointer", "left", "right", "focusLost", "focus", "leftRelease", "rightRelease"]
+        let original = Platform.current
+        Platform.install(Platform.headless())
+        defer { Platform.install(original) }
+        let path = "EntertainmentUI/Sources/EntertainmentUI/Loom/entertainment.reactions.popup.loom"
+        let text = try String(contentsOf: LoomTestFixtures.packages.appendingPathComponent(path), encoding: .utf8)
+        let keys = "meta ready = \"loaded\"\nmeta readyWithoutTimeout = true\nimport ui\nstate loaded = false\nstate editing = true\non key(name) { if name == \"escape\" && editing { editing = false } else { ui.pass() } }\nZStack {}"
+        let pending = try LoomCompiler.compile(keys, prelude: LoomPrelude.telegram, libraries: LoomTelegramLibraries.registry()).encoded()
+        let parent = UITestBootstrap.window(120, 60), anchor = try XCTUnwrap(parent.contentHost)
+        defer { parent.close() }
+        for route in routes {
+            parent.orderOut(nil)
+            weak var retired: LoomScreenController?
+            let popup = try autoreleasepool { () throws -> Window? in
+                let page = try LoomScreenController(.binary(pending), environment: environment)
+                page.libraries = LoomLibraries(LoomTelegramLibraries.declarations)
+                page.libraries?.implementAction("ui.pass") { [weak page] _, _ in page?.passKey() }
+                retired = page
+                page.view.frame = CGRect(x: 0, y: 0, width: 320, height: 300)
+                var body = text.replacingOccurrences(of: "on \(route)(", with: "on omitted(")
+                if route == "emptyWindow" { body = body.replacingOccurrences(of: "rect(x, y, 360, 340)", with: "rect(x, y, 0, 340)") }
+                if route == "emptyStrip" { body = body.replacingOccurrences(of: "anchorHeight - 20)", with: "0)") }
+                let motion = route == "invalid" ? Data() : try LoomCompiler.compile(body, prelude: LoomPrelude.telegram, libraries: LoomTelegramLibraries.registry()).encoded()
+                var removals = 0, closes = 0, ready = 0
+                page.onClose = { closes += 1 }
+                page.afterDisappear = { removals += 1 }
+                page.onEvent = { name, _ in if name == "panelReady" { ready += 1 } }
+                let count = anchor.subhosts.count
+                let shown = LoomScreens.panel(page, from: route == "detached" ? page.view : anchor, parent: parent, named: "", document: .binary(motion))
+                XCTAssertEqual(shown, !failures.contains(route), route)
+                defer { XCTAssertEqual([removals, closes], [1, 1], route) }
+                XCTAssertEqual(anchor.subhosts.count, count + (shown ? 1 : 0), route)
+                guard shown else { return nil }
+                let popup = try XCTUnwrap(page.view.window as? Window), close = try XCTUnwrap(page.popFromStack)
+                popup._canBecomeKey = true
+                popup.becomeKey()
+                defer { close() }
+                if route != "early" { page.readyOnce() }
+                switch route {
+                case "panelReady": break
+                case "focusLost", "focus":
+                    popup.resignKey()
+                    popup.becomeKey()
+                    RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+                    XCTAssertNotNil(page.popFromStack)
+                    popup.resignKey()
+                    wait { page.popFromStack == nil }
+                    XCTAssertFalse(parent.isKeyWindow)
+                case "leftRelease", "rightRelease":
+                    let point = page.view.convert(CGPoint(x: page.view.bounds.maxX - 2, y: 2), to: nil)
+                    XCTAssertFalse(try XCTUnwrap(popup.host(at: point)).isWithin(page.view))
+                    let event = try XCTUnwrap(popup.mouseEvent(route == "leftRelease" ? .mouseUp : .rightMouseUp, at: point).loomEvent)
+                    XCTAssertTrue(popup.router.pointer(event, blocksSwipe: { false }))
+                case "parentPointer", "left", "right":
+                    let kinds: [PlatformEventKind] = route == "right" ? [.rightMouseDown, .rightMouseUp] : [.mouseDown, .mouseUp]
+                    for kind in kinds {
+                        let event = try XCTUnwrap(parent.mouseEvent(kind, at: .zero).loomEvent)
+                        XCTAssertEqual(parent.router.pointer(event, blocksSwipe: { false }), kind == kinds.last)
+                    }
+                default:
+                    let target: HandlerWindow = route == "close" ? popup : parent
+                    let escape = try XCTUnwrap(UITestBootstrap.event(.keyDown, in: target, key: .Escape).loomEvent)
+                    for first in route == "early" ? [false] : [true, false] {
+                        XCTAssertEqual(target.router.key(escape, isKeyWindow: { true }), .invoked)
+                        XCTAssertEqual(page.popFromStack != nil, first)
+                    }
+                }
+                XCTAssertNil(page.popFromStack, route)
+                page.readyOnce()
+                XCTAssertEqual(ready, route == "early" || route == "panelReady" ? 0 : 1, route)
+                XCTAssertEqual(anchor.subhosts.count, count)
+                for target in [parent, popup] { XCTAssertFalse(target.router.hasKey(target === parent ? .max : KeyboardKey.Escape.rawValue, atLeast: .modal)) }
+                return popup
+            }
+            withExtendedLifetime(popup) { XCTAssertNil(retired) }
+        }
+    }
+
     #if os(macOS)
     func testModalNavigationBackEscapeAndClose() throws {
         final class PointerWindow: Window {

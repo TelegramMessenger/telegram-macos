@@ -33,8 +33,7 @@
             "isVisible": true
           },
           "standalone": true,
-          "badgePeerId": "1",
-          "verificationSize": [16, 16]
+          "nameMarks": {"verificationIconId": "101"}
         }
       }
     },

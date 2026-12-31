@@ -188,3 +188,11 @@ test "Unpin does nothing for a saved chat that has left" {
     expectCall("savedMessages.togglePin", count: 0)
     expectCall("app.chatListMenu", args: ["chat.saved_chats", "unpin"], count: 0)
 }
+
+test "saved search draws marks from the live peer record and leaves renamed rows plain" {
+    set(search: ["query": "ali", "active": true, "responder": true], matches: ["query": "ali", "items": [["id": "42", "title": "Alice"]]],
+        marks: [["id": "42", "nameMarks": ["isVerified": true, "verificationIconId": "81"]]])
+    expect(element("search-42.verification.frames").exists && element("search-42.status.icon").exists)
+    set(matches: ["query": "ali", "items": [["id": "42", "title": "Alice", "renamed": true]]])
+    expect(!element("search-42.verification.frames").exists && !element("search-42.status.icon").exists)
+}

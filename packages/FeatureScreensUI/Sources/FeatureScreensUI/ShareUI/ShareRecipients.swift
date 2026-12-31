@@ -1,6 +1,7 @@
 import Foundation
 import HiddenChats
 import InAppSettings
+import InputDataUI
 import InputView
 import LoomApp
 import LoomTelegramAPI
@@ -23,21 +24,20 @@ extension ShareHost {
     private typealias Item = TelegramEngine.EngineData.Item
 
     private static let rowShape = LoomShape.builder([
-        "aiId", "autoDeletion", "avatar", "countsTowardLimit", "hasEmojiStatus", "hasVerificationIcon", "id", "isCommunity", "isFake", "isForum", "isMonoforum", "isPremium", "isScam", "isSelf", "isVerified",
-        "kind", "paidStars", "peerId", "photoBadge", "premiumRequired", "section", "selectable", "separator", "status", "statusActive", "threadId", "title", "tokenTitle", "topicMedia",
+        "aiId", "autoDeletion", "avatar", "countsTowardLimit", "id", "isCommunity", "isForum", "isMonoforum", "isSelf",
+        "kind", "nameMarks", "paidStars", "peerId", "photoBadge", "premiumRequired", "section", "selectable", "separator", "status", "statusActive", "threadId", "title", "tokenTitle", "topicMedia",
     ])
 
     private static func makeRow(
         id: String, kind: String, peerId: String = "", threadId: String = "", aiId: Int = 0, avatar: String = "", topicMedia: String = "",
         title: String = "", tokenTitle: String = "", status: String = "", statusActive: Bool = false, autoDeletion: Int32? = nil,
-        isScam: Bool = false, isFake: Bool = false, isPremium: Bool = false, hasEmojiStatus: Bool = false, hasVerificationIcon: Bool = false,
-        isSelf: Bool = false, isVerified: Bool = false, photoBadge: String = "", paidStars: Int = 0,
+        nameMarks: Value = .null, isSelf: Bool = false, photoBadge: String = "", paidStars: Int = 0,
         section: String = "", selectable: Bool = true, separator: Bool = true, isCommunity: Bool = false, isForum: Bool = false,
         isMonoforum: Bool = false, premiumRequired: Bool = false, countsTowardLimit: Bool = true
     ) -> Value {
         rowShape.make([
-            .int(aiId), autoDeletion.map { .int(Int($0)) } ?? .null, .string(avatar), .bool(countsTowardLimit), .bool(hasEmojiStatus), .bool(hasVerificationIcon), .string(id), .bool(isCommunity), .bool(isFake), .bool(isForum), .bool(isMonoforum), .bool(isPremium), .bool(isScam), .bool(isSelf), .bool(isVerified),
-            .string(kind), .int(paidStars), .string(peerId), .string(photoBadge), .bool(premiumRequired), .string(section), .bool(selectable), .bool(separator), .string(status), .bool(statusActive), .string(threadId), .string(title), .string(tokenTitle), .string(topicMedia),
+            .int(aiId), autoDeletion.map { .int(Int($0)) } ?? .null, .string(avatar), .bool(countsTowardLimit), .string(id), .bool(isCommunity), .bool(isForum), .bool(isMonoforum), .bool(isSelf),
+            .string(kind), nameMarks, .int(paidStars), .string(peerId), .string(photoBadge), .bool(premiumRequired), .string(section), .bool(selectable), .bool(separator), .string(status), .bool(statusActive), .string(threadId), .string(title), .string(tokenTitle), .string(topicMedia),
         ])
     }
 
@@ -65,8 +65,7 @@ extension ShareHost {
         return Self.makeRow(
             id: "peer:\(idStr)", kind: "peer", peerId: idStr, avatar: peer.id.avatarName,
             title: info.title, tokenTitle: info.tokenTitle, status: info.status, statusActive: info.statusActive, autoDeletion: autoDeletion,
-            isScam: peer.isScam, isFake: peer.isFake, isPremium: peer.isPremium, hasEmojiStatus: peer.emojiStatus != nil, hasVerificationIcon: peer.verificationIconFileId != nil,
-            isSelf: isSelf, isVerified: peer.isVerified, paidStars: isSelf ? 0 : Int(paidMessagePrice(peer: peer, cachedData: cachedData, isSecretChat: false)?.value ?? 0),
+            nameMarks: .record(LoomPeerRecord.marks(peer, includeLiteMode: true)), isSelf: isSelf, paidStars: isSelf ? 0 : Int(paidMessagePrice(peer: peer, cachedData: cachedData, isSecretChat: false)?.value ?? 0),
             section: section, selectable: selectable, isCommunity: peer is TelegramCommunity,
             isForum: info.isForum, isMonoforum: peer.isMonoForum, premiumRequired: premiumRequired, countsTowardLimit: info.countsTowardLimit
         )

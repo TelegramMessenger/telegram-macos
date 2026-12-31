@@ -285,10 +285,58 @@ fn a_cell_after_a_merged_cell_stays_in_its_column() {
     ]);
 }
 
+#[test]
+fn a_cell_below_a_vertical_merge_stays_under_its_heading() {
+    let table = "<table><tr><td>A<td rowspan=2>B<td>C<tr><td>D<td>F<tr><td>G<td>H<td>I</table>";
+    check_tables(&[(table, "A\tB\tC\nD\t\tF\nG\tH\tI\n")]);
+}
+
+#[test]
+fn vertical_merges_keep_columns_with_paragraphs_hidden_cells_and_nested_tables() {
+    let combined = "<table><tr><th rowspan=2 colspan=2>A<th>B<tr><td hidden>Z<td><p>C</p><td>D</table>";
+    let inside = "<table><tr><td>A<td rowspan=2 colspan=2>B<td>C<tr><td><p>D</p><td>F</table>";
+    let nested = "<table><tr><td rowspan=2>A<td><table><tr><td rowspan=2>X<td>Y<tr><td>Z</table><tr><td>B</table>";
+    let hidden = "<table><tr><td rowspan=3 hidden>X<td>A<td rowspan=2>B<tr><td>C<tr><td>D</table>";
+    let adjacent = "<table><tr><td rowspan=3>A<td rowspan=2>B<td>C<tr><td>D<tr><td>E<td>F</table>";
+    check_tables(&[
+        (combined, "A\t\tB\n\t\tC\tD\n"),
+        (inside, "A\tB\t\tC\nD\t\t\tF\n"),
+        (nested, "A\tX\tY\n\tZ\n\tB\n"),
+        (hidden, "A\tB\nC\nD\n"),
+        (adjacent, "A\tB\tC\n\t\tD\n\tE\tF\n"),
+    ]);
+}
+
+#[test]
+fn vertical_merges_stop_at_row_groups_and_keep_utf16_ranges() {
+    let input = "<table><thead><tr><th rowspan=9>H<th>I<tbody><tr><td ROWSPAN=' +&#48;'>😀<td>A\
+                 <tr><td><b>B</b><tr><td><a href='https://example.org'>C</a>\
+                 <tbody><tr><td rowspan=bad>D<tr><td>E<tfoot><tr><td>F</table>";
+    for sanitized in [false, true] {
+        let html = html::read(input.as_bytes(), sanitized, |_| true).unwrap();
+        assert_eq!(String::from_utf8_lossy(&html.text), "H\tI\n😀\tA\n\tB\n\tC\nD\nE\nF\n");
+        let bold: Vec<_> =
+            html.runs.iter().filter(|r| r.style == style::BOLD).map(|r| (r.location, r.length)).collect();
+        assert_eq!(bold, [(10, 1)]);
+        let link = html.runs.iter().find(|r| r.link.is_some()).unwrap();
+        assert_eq!((link.location, link.length), (13, 1));
+        assert_eq!(&html.links[link.link.unwrap().range()], b"https://example.org");
+    }
+}
+
+#[test]
+fn repeated_vertical_merges_respect_the_text_limit() {
+    let input = format!("<table><tr><td colspan=1000 rowspan=0>A{}</table>", "<tr><td>B".repeat(400));
+    assert!(html::read(input.as_bytes(), true, |_| false).is_none());
+    assert_eq!(html::read(input.as_bytes(), false, |_| false).unwrap().text.len(), 2 + 400 * 1002);
+}
+
 fn check_tables(tables: &[(&str, &str)]) {
     for (input, expected) in tables {
-        let html = html::read(input.as_bytes(), true, |_| false).unwrap();
-        assert_eq!(String::from_utf8_lossy(&html.text), *expected, "{input}");
+        for sanitized in [false, true] {
+            let html = html::read(input.as_bytes(), sanitized, |_| false).unwrap();
+            assert_eq!(String::from_utf8_lossy(&html.text), *expected, "{input}");
+        }
     }
 }
 
@@ -364,4 +412,15 @@ fn font_resets_must_stand_alone() {
         let runs: Vec<_> = doc.runs.iter().map(|r| (r.location, r.length, r.style)).collect();
         assert_eq!(runs, [(0, 1, style::BOLD), (1, 1, style::ITALIC)]);
     }
+}
+
+#[test]
+fn every_named_entity_is_read_in_text_and_links() {
+    let source = "<p>a&vert;b &lbrace;x&rbrace; &ast; &NotEqualTilde; &notinva;&Tab; &NewLine;c</p>";
+    let page = html::read(source.as_bytes(), false, |_| false).unwrap();
+    assert_eq!(String::from_utf8(page.text).unwrap(), "a|b {x} * \u{2242}\u{338} \u{2209} c\n");
+    let page = html::read(b"<p>&vert &nope; &notit; &copyx</p>", false, |_| false).unwrap();
+    assert_eq!(String::from_utf8(page.text).unwrap(), "&vert &nope; &notit; \u{a9}x\n");
+    let link = html::read(b"<a href='https://e.org/&lowbar;?a&vert=1'>x</a>", false, |_| true).unwrap();
+    assert_eq!(link.links, b"https://e.org/_?a&vert=1");
 }

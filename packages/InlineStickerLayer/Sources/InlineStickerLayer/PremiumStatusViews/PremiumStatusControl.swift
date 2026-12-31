@@ -17,43 +17,6 @@ func bundledStatusDocument(_ name: String) -> Document? {
     return try? Document(data: data, limits: .bundled)
 }
 
-public final class StarsEffectLayer {
-    private static let document = bundledStatusDocument("peer.status.stars")
-    public let layer = SimpleLayer()
-    private let host: LoomLayerHost?
-
-    public var isPlaying: Bool = true {
-        didSet {
-            if isPlaying != oldValue {
-                host?.set("playing", .bool(isPlaying))
-                host?.updateNow()
-            }
-        }
-    }
-
-    public init() {
-        host = Self.document.map { LoomLayerHost(document: $0, theme: loomAppTheme(), trust: .app, startsSources: false, rendersInitially: false) }
-        layer.masksToBounds = false
-        if let host {
-            layer.addSublayer(host.layer)
-        }
-    }
-
-    public convenience init(color: LoomColor, size: CGSize, frame: CGRect) {
-        self.init()
-        layer.frame = frame
-        update(color: PlatformColor(color), size: size)
-    }
-
-    public func update(color: PlatformColor, size: CGSize) {
-        guard let host else { return }
-        host.theme = loomAppTheme()
-        host.size = size
-        host.set("stars", .record(LoomRecord(["color": .string(theme.contentFilter.apply(color).loomSRGBHex(uppercase: true)), "side": .double(Double(size.width))])))
-        host.updateNow()
-    }
-}
-
 public final class PremiumStatusLayer {
     private static var document: Document? { PremiumStatusPresentation.document }
 
@@ -173,7 +136,7 @@ public final class PremiumStatusLayer {
 
     private func updatePlayback() {
         guard let host else { return }
-        let playable = isPlayable && !playbackSuspended && !lite
+        let playable = isPlayable && !lite
         host.playsMedia = playable
         if playing != playable {
             playing = playable
@@ -182,7 +145,6 @@ public final class PremiumStatusLayer {
         }
     }
 
-    public var playbackSuspended = false { didSet { updatePlayback() } }
     private(set) var isPlayable = false
 
     public var playsMedia: Bool { true }
@@ -208,10 +170,6 @@ public final class PremiumStatusControl {
 
     public static func accessibilityTrustLabel(_ peer: EngineRawPeer) -> String? {
         PremiumStatusPresentation.forPeer(peer, left: false).trust.localized
-    }
-
-    public static func accessibilityLabel(_ peer: EngineRawPeer, left: Bool) -> String? {
-        PremiumStatusPresentation.forPeer(peer, left: left).label.localized
     }
 
     public static func badge(_ peer: EngineRawPeer) -> PremiumStatusBadge? {

@@ -11,8 +11,8 @@ component GiftNftGiftTableRow(row, label, leftWidth, last = true, working, integ
                 } else {
                     Label(text: row.value ?? "", role: row.valueRole ?? "primary").lineLimit(row.maxLines ?? 0).padding(v: 12)
                 }
-                if (row.rightStatus ?? "") != "" {
-                    Media(row.rightStatus).frame(width: row.rightStatusWidth, height: 16)
+                if row.rightStatus?.width > 0 {
+                    PeerNameBadge(badge: row.rightStatus, id: "gift.owner.status").frame(width: row.rightStatus.width, height: 16)
                 }
                 if row.badge != nil {
                     Spacer().frame(width: 6)

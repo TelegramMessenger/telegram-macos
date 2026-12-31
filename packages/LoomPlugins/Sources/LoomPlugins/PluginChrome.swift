@@ -63,7 +63,7 @@ public final class LoomPluginFloatingChrome {
         badge = LoomPluginInterface.view("plugin.floatingBadge", theme: theme, state: [
             "name": .string(name), "icon": .string(icon)
         ], size: CGSize(width: 120, height: Self.control), localize: localize, images: images)
-        nameWidth = CGFloat(Rules(document: badge.pageDocument, initialState: ["name": .string(name)], libraries: .standard, trust: .app).run("measureName", reading: "nameWidth")?.asDouble ?? 0)
+        nameWidth = min(180, ceil(LoomTextMetrics.width(name, font: .init(size: 12, weight: "semibold"))))
         badge.backgroundToken = "clear"
         badge.onEmit = { [weak self] action, _ in if action == "details" { self?.onAction?("details") } }
         host.addSubview(badge)

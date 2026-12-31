@@ -1,5 +1,5 @@
 import LoomCompilerXPC
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 
 package enum LoomPluginDocumentRules {

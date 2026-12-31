@@ -3744,3 +3744,9 @@ test "the backdrop behind the call message composer says Close and closes it" {
     tap("message-overlay-backdrop")
     expect(!element("message-composer").exists)
 }
+
+test "the participant status keeps the collectible emoji and star slots in lite mode" {
+    set(data: [...data, "members": [[...first(where(data.members, "peerId", "101")), "nameMarks": ["emojiStatusId": "81", "emojiStatusGiftColor": 16711680, "liteEmoji": true]]]])
+    expect(element("participant.101.frames").exists && element("participant.101.stars").exists)
+    expect(element("participant.101.frames").frame.width == 16)
+}

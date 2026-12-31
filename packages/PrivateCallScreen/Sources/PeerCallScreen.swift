@@ -150,7 +150,7 @@ public final class PeerCallScreen {
 
         for (key, name) in [(KeyboardKey.Space, "space"), (.Return, "return"), (.Escape, "escape")] {
             screen.set(key, nil, with: self, priority: .low) { [weak self] _ in
-                self?.presenter.loomSurface?.loomView?.handleTaking("windowKey", [.string(name)]) == true ? .invoked : .rejected
+                self?.presenter.loomSurface?.controller.platformView?.handleTaking("windowKey", [.string(name)]) == true ? .invoked : .rejected
             }
         }
         for kind in [PlatformEventKind.mouseMoved, .mouseExited, .mouseEntered] {

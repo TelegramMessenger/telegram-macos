@@ -15,9 +15,12 @@ suffix = ".exe" if os.name == "nt" else ""
 folders = {
     "DocumentRecords": documents + "DocumentRecords",
     "DocumentMessages": documents + "DocumentMessages",
-    "DocumentTextCore": documents + "DocumentTextCore",
 }
 files = {
+    "DocumentTextCore": [
+        documents + "DocumentTextCore/" + name + ".swift"
+        for name in ["DocumentTextBorder", "DocumentMarkdownPreparation", "DocumentMarkdownReader"]
+    ],
     "DocumentXPC": [
         documents + "DocumentXPC/" + name + ".swift"
         for name in ["DocumentMarkdownWire", "DocumentPreparedMarkdown", "DocumentFormulaRaster", "DocumentPreparedMarkdownWire"]
@@ -81,14 +84,17 @@ public indirect enum RichText: Equatable {
     case textDate(text: RichText, date: Int32, format: Int?)
     case textCustomEmoji(fileId: Int64, alt: String), formula(latex: String), textButton(Int)
 
-    public var plainText: String {
+    public var plainText: String { plainText(image: "") }
+
+    public func plainText(image: String) -> String {
         switch self {
-        case .empty, .image: return ""
+        case .empty: return ""
+        case .image: return image
         case let .plain(text): return text
-        case let .concat(texts): return texts.map(\\.plainText).joined()
-        case let .url(text, _, _): return text.plainText
-        case let .bold(text), let .italic(text), let .underline(text), let .strikethrough(text): return text.plainText
-        case let .fixed(text), let .subscript(text), let .superscript(text), let .marked(text): return text.plainText
+        case let .concat(texts): return texts.map { $0.plainText(image: image) }.joined()
+        case let .url(text, _, _): return text.plainText(image: image)
+        case let .bold(text), let .italic(text), let .underline(text), let .strikethrough(text): return text.plainText(image: image)
+        case let .fixed(text), let .subscript(text), let .superscript(text), let .marked(text): return text.plainText(image: image)
         default: fatalError()
         }
     }
@@ -462,10 +468,32 @@ def swift_files(folder, revision):
     return git("ls-tree", "--name-only", revision, folder + "/").splitlines()
 
 
+def task_separator(source):
+    old = """    guard let (state, markerLength) = markdownTaskListMarker(in: text.plainText) else {
+        return nil
+    }
+    return (state, markdownDroppingPrefixLength(markerLength, from: text))"""
+    new = r'''    let plain = text.plainText(image: "\u{fffc}")
+    let separator = plain.dropFirst(3).first
+    let probe: String
+    if let separator, separator.isWhitespace, separator.unicodeScalars.count == 1 || separator == "\r\n" {
+        probe = String(plain.prefix(3)) + " "
+    } else {
+        probe = plain
+    }
+    guard let (state, length) = markdownTaskListMarker(in: probe) else { return nil }
+    return (state, markdownDroppingPrefixLength(length + (separator == "\r\n" ? 1 : 0), from: text))'''
+    if source.count(old) != 1:
+        raise SystemExit("Expected one task list marker check in MarkdownArticle.swift")
+    return source.replace(old, new)
+
+
 def build_swift(out, revision):
     subprocess.run(["bash", str(repository / "rust/app/build.sh")], check=True)
     modules = {name: swift_files(folder, revision) for name, folder in folders.items()} | files
     texts = {(module, Path(path).name): swift_text(path, revision) for module, paths in modules.items() for path in paths}
+    article = ("InstantPageCore", "MarkdownArticle.swift")
+    texts[article] = task_separator(texts[article])
     texts |= {(module, "Addition.swift"): text for module, text in (stubs | additions).items()}
     texts["Reference", "main.swift"] = reference
     shutil.rmtree(out / "swift", ignore_errors=True)

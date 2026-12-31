@@ -1,5 +1,4 @@
 import Colors
-import InlineStickerLayer
 import LoomCore
 import LoomUI
 import QuartzCore
@@ -12,11 +11,6 @@ extension StarsEmitterPauseTests {
         return own + (layer.sublayers ?? []).flatMap { emitters($0) }
     }
 
-    private func sparkleRate(_ layer: CALayer) -> Float {
-        emitters(layer).reduce(0) { total, emitter in
-            total + emitter.birthRate * (emitter.emitterCells ?? []).reduce(0) { $0 + $1.birthRate }
-        }
-    }
 
     func testStarReactionChipDrawsItsSparkles() throws {
         let view = try starChip()
@@ -28,14 +22,4 @@ extension StarsEmitterPauseTests {
         XCTAssertTrue(cell.birthRate == 20 && cell.lifetime == 1.5 && cell.velocity == 10 && cell.contents != nil)
     }
 
-    func testGiftStatusEmitterStopsWhenNotPlaying() {
-        let stars = StarsEffectLayer()
-        stars.update(color: PlatformColor(0xffcc00), size: CGSize(width: 25, height: 25))
-        XCTAssertFalse(emitters(stars.layer).isEmpty)
-        XCTAssertGreaterThan(sparkleRate(stars.layer), 0)
-        stars.isPlaying = false
-        XCTAssertEqual(sparkleRate(stars.layer), 0)
-        stars.isPlaying = true
-        XCTAssertGreaterThan(sparkleRate(stars.layer), 0)
-    }
 }

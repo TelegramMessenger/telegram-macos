@@ -512,6 +512,43 @@ component QrStudioCodeShape(shape, side, ink = "#000000") {
         }
     }.frame(width: side, height: side)
 }
+component QrStudioLiveCode(side, shape, logo, ink, fade = nil, sweep = nil) {
+    let inks = fade?.colors ?? []
+    let dip = sweep?.dip ?? []
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            Rect().fill(ink).frame(width: side, height: side)
+                .keyframes(foreground: inks, times: fade?.times, duration: 0.5, curve: "linear")
+                .mask { QrStudioCodeShape(shape: shape, side: side) }
+        }.frame(width: side, height: side).mask {
+            if sweep != nil {
+                QrStudioWipe(part: "new", side: side, plan: sweep.plan, ink: sweep.ink, pastel: sweep.pastel)
+            } else {
+                Rect().fill("#000000").frame(width: side, height: side)
+            }
+        }
+        if sweep != nil {
+            for part in ["hot", "old", "ember", "line"] key part {
+                ZStack(alignment: .topLeading) {
+                    QrStudioWipe(part: part, side: side, plan: sweep.plan, ink: sweep.ink, pastel: sweep.pastel)
+                }.frame(width: side, height: side).mask {
+                    if part == "line" {
+                        Rect().fill("#000000").frame(width: side, height: side)
+                    } else {
+                        QrStudioCodeShape(shape: part == "hot" ? shape : sweep.shape, side: side)
+                    }
+                }
+            }
+        }
+        ZStack {
+            Rect().fill(ink).frame(width: logo, height: logo).cornerRadius(logo / 2, curve: "circular").pixelSnap(false)
+                .keyframes(foreground: inks, times: fade?.times, duration: 0.5, curve: "linear")
+        }.frame(width: logo, height: logo).pixelSnap(false).offset(x: (side - logo) / 2, y: (side - logo) / 2)
+            .keyframes(scale: dip, times: sweep?.dipTimes, curves: ["easeOut", "linear"], duration: 0.74, restart: sweep?.run)
+        ZStack { content }.frame(width: logo + 8, height: logo + 8).pixelSnap(false).offset(x: (side - logo) / 2 - 4, y: (side - logo) / 2 - 5)
+            .keyframes(scale: dip, times: sweep?.dipTimes, curves: ["easeOut", "linear"], duration: 0.74, restart: sweep?.run)
+    }.frame(width: side, height: side)
+}
 component QrStudioCardInk(ink, height, shape, logo, line) {
     ZStack(alignment: .topLeading) {
         if count(shape) > 0 {
