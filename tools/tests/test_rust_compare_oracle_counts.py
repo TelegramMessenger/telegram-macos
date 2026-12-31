@@ -21,6 +21,53 @@ class Quiet(io.StringIO):
 
 
 class OracleCountTests(unittest.TestCase):
+    def test_document_reference_builds_only_swift_in_a_fresh_package(self):
+        path = ROOT / "rust/document-records/compare.py"
+        build = runpy.run_path(str(path))["build_swift"]
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            stale = output / "swift/Sources/DocumentRecords/Stale.swift"
+            stale.parent.mkdir(parents=True)
+            stale.write_text("import TelegramRust")
+
+            def compile_swift(command, *, cwd, check):
+                self.assertEqual(command[:2], ["swift", "build"])
+                self.assertNotIn("TelegramRust", (cwd / "Package.swift").read_text())
+                self.assertFalse((cwd / "Sources/DocumentRecords/Stale.swift").exists())
+                self.assertTrue((cwd / "Sources/DocumentRecords/Record.swift").is_file())
+
+            sources = [("Record.swift", 'import Foundation\nlet label = "TelegramRust"\n')]
+            with (
+                patch.dict(build.__globals__, swift_sources=lambda *_: sources),
+                patch.object(subprocess, "run", side_effect=compile_swift) as run,
+            ):
+                build(output, "earlier")
+                run.assert_called_once()
+
+    def test_document_reference_rejects_a_revision_that_delegates_to_rust(self):
+        path = ROOT / "rust/document-records/compare.py"
+        build = runpy.run_path(str(path))["build_swift"]
+        for line in ("import TelegramRust", "@_exported import TelegramRust", "import struct CTelegramRust.Reply"):
+            sources = [("DocumentTextPolicy.swift", f"import Foundation\n{line}\n")]
+            with (
+                self.subTest(line=line),
+                tempfile.TemporaryDirectory() as directory,
+                patch.dict(build.__globals__, swift_sources=lambda *_: sources),
+                patch.object(subprocess, "run") as run,
+            ):
+                with self.assertRaisesRegex(SystemExit, "TelegramRust"):
+                    build(Path(directory), "26e9ceb69")
+                run.assert_not_called()
+
+    def test_document_reference_requires_one_historical_url_rule(self):
+        path = ROOT / "rust/document-records/compare.py"
+        correct = runpy.run_path(str(path))["contact_source"]
+        rule = 'if let index = trimmed.firstIndex(of: ";") { return String(trimmed[..<index]) }'
+        self.assertEqual(correct(rule), 'if trimmed.first == ";" { return "" }')
+        for source in ("", rule + "\n" + rule):
+            with self.subTest(source=source), self.assertRaisesRegex(SystemExit, "URL rule"):
+                correct(source)
+
     def run_comparison(self, crate, fault, record_only=False, size=6):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
