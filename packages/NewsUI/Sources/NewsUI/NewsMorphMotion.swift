@@ -1,4 +1,4 @@
-import Foundation; import LoomCore
+import Foundation
 import PlatformServices
 
 enum NewsDisplayMode: Int {
@@ -21,11 +21,7 @@ enum NewsMorphMotion {
     static let modeDuration: Double = 0.25
     static var reducesMotion: Bool { Platform.current.accessibility.reduceMotion }
 
-    static let curve = LoomCurve(kind: .spring(mass: 1, stiffness: 555.027, damping: 47.118, springDuration: duration), duration: duration, delay: 0)
-
     static let panelDuration: Double = 0.35
-
-    static let panelCurve = LoomCurve(kind: .spring(mass: 1, stiffness: 555.027, damping: 47.118, springDuration: panelDuration), duration: panelDuration, delay: 0)
 }
 
 enum NewsPictureGeometry {

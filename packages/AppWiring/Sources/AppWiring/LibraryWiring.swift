@@ -17,7 +17,7 @@ import InlineStickerLayer
 import InputDataUI
 import InputTextView
 import LockdownDialogs
-import LoomCore
+import LoomApp; import LoomCore
 import LoomSignalBridge
 import LoomTelegram
 import LoomTelegramAPI

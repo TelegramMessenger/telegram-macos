@@ -7,7 +7,7 @@ import IsolatedServiceChecks
 import LinuxServices
 import LocalAnimations
 import LoomCompiler
-import LoomCore
+import LoomApp
 import LoomNavigation
 import LoomUI
 import LottiePlayer

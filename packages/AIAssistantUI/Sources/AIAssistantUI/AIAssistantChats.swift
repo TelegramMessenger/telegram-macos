@@ -14,7 +14,7 @@ import TelegramTheme
 import LocalAgent
 import InputDataUI
 import TelegramUtils
-import LoomCore
+import LoomApp
 import LoomUI
 
 extension AIAssistantConversation: AssistantListedChat {}

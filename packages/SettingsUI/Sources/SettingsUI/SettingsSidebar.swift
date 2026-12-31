@@ -14,7 +14,7 @@ import TelegramUtils
 import CurrencyFormat
 import FeatureNavigation
 import InputDataUI
-import LoomCore
+import LoomApp; import LoomCore
 import LoomTelegramAPI
 import LoomUI
 import LoomTelegram

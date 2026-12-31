@@ -2,7 +2,7 @@ import Foundation
 import InputDataUI; import InstantPageRendering
 import ImageDecodeXPC
 import DocumentXPC
-import LoomCore
+import LoomApp
 import PlatformServices
 import TelegramTheme
 import ChatModeTypes

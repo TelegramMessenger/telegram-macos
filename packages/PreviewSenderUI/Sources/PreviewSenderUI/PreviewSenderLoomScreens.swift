@@ -4,7 +4,7 @@ import ChatHistoryModel
 import Foundation
 import InputDataUI
 import SwiftSignalKit
-import LoomCore; import PlatformServices
+import LoomApp; import PlatformServices
 import LoomUI
 import TelegramContext
 import TelegramCore

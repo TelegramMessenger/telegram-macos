@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 import Foundation
 import ImageDecodeXPC
 import LoomUI; import FoundationUtils; import Colors

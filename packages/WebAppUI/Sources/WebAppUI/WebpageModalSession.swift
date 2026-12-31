@@ -8,7 +8,7 @@ import ImageDecodeXPC
 import InAppSettings
 import InputDataUI
 import LockdownMode
-import LoomCore
+import LoomApp; import LoomCore
 import LoomTelegramAPI
 import LoomUI
 import PlatformServices

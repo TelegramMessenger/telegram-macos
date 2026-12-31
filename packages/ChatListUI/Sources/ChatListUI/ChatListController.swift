@@ -13,7 +13,7 @@ import Strings
 import ChatHistoryModel
 import ChatModeTypes
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomNavigation; import LoomUI
 import AppAnalytics
 import TelegramMediaImages
@@ -123,7 +123,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         let feed = ChatListFeed(context: context, mode: mode, state: stateUpdater,
                                 subscriptions: subContext, nextGroup: animateGroupNextTransition)
         guard let makeLoomItem else { return }
-        let previousLayout = Atomic<SplitViewState>(value: context.layout)
+        let previousLayout = Atomic<LoomSplitState>(value: context.layout)
         var scroll: TableScrollState?
         var appliedLoomTopRequest: ChatListIndexRequest?
 

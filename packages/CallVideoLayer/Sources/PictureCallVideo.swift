@@ -1,5 +1,5 @@
 import CallVideoCore
-import LoomCore
+import LoomApp
 import LoomUI
 
 public final class PictureCallVideo {

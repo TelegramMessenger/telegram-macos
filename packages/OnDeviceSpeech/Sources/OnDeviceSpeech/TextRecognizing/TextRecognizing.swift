@@ -3,7 +3,7 @@ import MacPixels
 #else
 import Colors
 #endif
-import DocumentXPC; import LoomCore; import LoomGeometry; import PlatformServices; import TextDetection
+import DocumentXPC; import LoomApp; import LoomGeometry; import PlatformServices; import TextDetection
 import SwiftSignalKit
 import Foundation
 import TelegramCore

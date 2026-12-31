@@ -5,7 +5,7 @@ import TelegramHelpers
 import TelegramMedia; import OnDeviceSpeech
 import InputTextView
 import LocalAnimations
-import LoomCore
+import LoomApp
 import LoomUI
 import SwiftSignalKit
 import TelegramContext

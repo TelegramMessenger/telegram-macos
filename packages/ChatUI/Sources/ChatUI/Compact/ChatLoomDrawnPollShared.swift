@@ -1,5 +1,5 @@
 import PlatformServices; import Colors; import Foundation
-import LoomCore
+import LoomApp
 
 enum ChatLoomDrawnPoll {
     static let shimmerKind = "pollShimmer"

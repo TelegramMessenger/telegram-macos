@@ -5,7 +5,7 @@ import ChatModeTypes
 import InputTextView
 import InlineStickerLayer
 import InstantPageRendering
-import LoomUI
+import LoomApp; import LoomUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -827,7 +827,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
     }
 
     private func bodyHost(_ width: CGFloat, selectText: PlatformColor) -> LoomHostTextLayout? {
-        let highlight = rich ? nil : self.highlight.map { ($0, presentation.colors.accentIcon.withAlphaComponent(0.5).cgColor) }
+        let highlight = rich ? nil : self.highlight.map { ($0, presentation.colors.accentIcon.withAlphaComponent(0.5)) }
         guard let candidate = ChatHostSelectableText(textSpans, width: width, mode: rich ? .textView : .compact, interactions: interactions,
                                                      mayItems: mayItems, alwaysStaticItems: true, selectText: selectText, strokeLinks: strokeLinks,
                                                      spoilerColor: spoilerRevealed ? nil : spoilerColor, highlight: highlight) else { return nil }

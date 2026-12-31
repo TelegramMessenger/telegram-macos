@@ -1,6 +1,6 @@
 import Foundation
 import Strings
-import LoomCore; import LoomUI; import PlatformServices; import Colors; import FoundationUtils
+import LoomApp; import LoomCore; import LoomUI; import PlatformServices; import Colors; import FoundationUtils
 import TelegramCore
 import ColorPalette
 import SwiftSignalKit

@@ -2,8 +2,8 @@ import Foundation
 import ColorPalette
 import TelegramTheme
 import ThemeSettings
-import LoomUI; import FoundationUtils; import Colors
-import LoomCore
+import FoundationUtils; import Colors
+import LoomApp
 import XCTest
 
 final class ChatPresentationTests: ThemeInkTestCase {

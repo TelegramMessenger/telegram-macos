@@ -3,7 +3,7 @@ import InlineStickerLayer
 import InputDataUI
 import InputTextView
 import InstantPageRendering
-import LoomCore
+import LoomApp; import LoomCore
 import PlatformServices; import Colors; import FoundationUtils
 import LoomUI
 import TelegramContext
@@ -33,7 +33,8 @@ let articleEnvironment = LoomUIEnvironment {
 private final class ArticleFormulaImages: LoomImageSource {
     private var images: [String: LoomImage] = [:]
 
-    func add(_ image: LoomImage) -> String {
+    func add(_ formula: InstantPageMathAttachment) -> String {
+        let image = formula.rendered.image
         let source = "articleFormula:\(image.identity)"
         images[source] = image
         return source
@@ -497,7 +498,7 @@ private extension ArticlePreview {
             }
             lines.append(frame.articleFrame(["index": .int(index), "links": .list(runs)]))
             marks += line.markedItems.filter { $0.color.alphaComponent > 0 }.map { $0.frame.offsetBy(dx: frame.minX, dy: 0).articleFrame(["color": $0.color.articleColor]) }
-            images += line.formulaItems.map { $0.frame.offsetBy(dx: frame.minX, dy: 0).articleFrame(["source": .string(formulas.add($0.attachment.rendered.image))]) }
+            images += line.formulaItems.map { $0.frame.offsetBy(dx: frame.minX, dy: 0).articleFrame(["source": .string(formulas.add($0.attachment))]) }
             spoilers += line.spoilerItems.map { ($0.range, $0.frame.offsetBy(dx: frame.minX, dy: 0)) }
             strikes.append(line.strikethroughItems.map {
                 (CGRect(x: $0.frame.minX + frame.minX, y: $0.frame.minY + floor(frame.height / 2 + 1), width: $0.frame.width, height: 1), $0.color.cgColor)

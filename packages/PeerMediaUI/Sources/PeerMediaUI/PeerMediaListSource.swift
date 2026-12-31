@@ -4,7 +4,7 @@ import ChatHistoryModel
 import ChatModeTypes
 import InAppSettings
 import InputDataUI
-import LoomCore
+import LoomApp; import LoomCore
 import LoomTelegramAPI
 import LoomUI
 import SharedMediaRows

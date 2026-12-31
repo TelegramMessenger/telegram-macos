@@ -2,7 +2,7 @@ import PlatformServices
 import Colors
 import AppKit
 import InputView
-import LoomUI
+import LoomCore; import LoomUI
 import XCTest
 @testable import InputTextView
 
@@ -94,7 +94,7 @@ final class EditingSessionTextEffectTests: InputEditorTestCase {
         hidden.restore()
 
         XCTAssertEqual(session.view.editorMount.view.isFlipped, session.inputView.native.view.isFlipped)
-        XCTAssertEqual(session.textFont(at: 0), session.inputView.font)
+        XCTAssertEqual(session.textFont(at: 0), LoomFont.attribute(session.inputView.typingAttributes[.font]))
         session.textStorage.addAttribute(.foregroundColor, value: NSColor.red, range: range)
         XCTAssertEqual(session.textColor(at: 1), PlatformColor(NSColor.red))
     }

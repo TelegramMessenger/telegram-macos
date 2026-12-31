@@ -2,7 +2,7 @@ import ChatCore; import PlatformServices; import AppAnalytics
 import FoundationUtils; import Colors
 import SwiftSignalKit; import TelegramTheme; import TelegramUtils; import TelegramMedia; import InAppSettings; import OnDeviceSpeech
 import InputDataUI; import MediaRecorder
-import LoomCore; import LoomTelegram; import LoomUI; import Foundation
+import LoomApp; import LoomTelegram; import LoomUI; import Foundation
 
 enum ChatRecordingOverlayState: String { case voice, video, fixed }
 

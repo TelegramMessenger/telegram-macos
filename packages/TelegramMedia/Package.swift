@@ -14,7 +14,7 @@ let loopTargets: [Target] = [
     .testTarget(name: "AudioFeatureExtractionTests", dependencies: ["AudioFeatureExtraction"]),
 ]
 
-let loom: [Target.Dependency] = [.product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom")]
+let loom: [Target.Dependency] = [.product(name: "LoomApp", package: "Loom"), .product(name: "LoomUI", package: "Loom")]
 
 #if os(macOS)
 let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
@@ -39,7 +39,7 @@ let media: Target = .target(
         "VideoTrimming",
         .product(name: "ChatPermissions", package: "ChatModeTypes"), .product(name: "LockdownDialogs", package: "LockdownMode"),
         .product(name: "MessageTypes", package: "ChatModeTypes"),
-        .product(name: "LoomCore", package: "Loom"),
+        .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
         .product(name: "LoomUI", package: "Loom"),
     ] + ["ApiCredentials", "DocumentXPC", "FeatureNavigation", "InputDataUI", "LockdownMode", "LottiePlayer", "MediaDecodeXPC", "MediaPlayerCore", "PlatformServices", "SharedCore", "TelegramContext", "TelegramHelpers", "TelegramMediaImages", "TelegramTheme", "TelegramUtils"].map { .product(name: $0, package: $0) } + hostMedia,
     path: "Sources")
@@ -59,7 +59,7 @@ package = Package(
     targets: loopTargets + [
         .target(name: "InlineResultRules", dependencies: inlineRules, path: "InlineResultRules"),
         .testTarget(name: "InlineResultRulesTests", dependencies: ["InlineResultRules", .product(name: "SharedCore", package: "SharedCore")]),
-        .target(name: "VideoTrimming", dependencies: ["VideoTrimCore", .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "SharedCore", package: "SharedCore")] + loom, path: "VideoTrimming"),
+        .target(name: "VideoTrimming", dependencies: ["VideoTrimCore", .product(name: "LoomCore", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "SharedCore", package: "SharedCore")] + loom, path: "VideoTrimming"),
         .testTarget(name: "VideoTrimmingTests", dependencies: ["VideoTrimming", .product(name: "PlatformMac", package: "PlatformMac"), .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "SharedCore", package: "SharedCore")] + loom),
         .target(name: "HLSStreaming", dependencies: [.product(name: "HLSPlayback", package: "HLSPlayback"), .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "SharedCore", package: "SharedCore")], path: "HLSStreaming"),
         .testTarget(name: "HLSStreamingTests", dependencies: ["HLSStreaming", .product(name: "HLSPlayback", package: "HLSPlayback"), .product(name: "AccountTestSupport", package: "TelegramContext"), .product(name: "SharedCore", package: "SharedCore")]),
@@ -70,7 +70,7 @@ package = Package(
                 "TelegramMedia", .product(name: "AccountTestSupport", package: "TelegramContext"), .product(name: "PlatformTestSupport", package: "PlatformServices"), .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "ImageDecodeServer", package: "ImageDecodeXPC"),
                 .product(name: "MediaDecodeServer", package: "MediaDecodeXPC"),
-                .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformMac", package: "PlatformMac"),
+                .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "LoomApp", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformMac", package: "PlatformMac"),
             ] + ["LockdownMode", "MediaDecodeXPC", "MediaPlayerCore", "PlatformServices", "SharedCore", "TelegramMediaImages"].map { .product(name: $0, package: $0) },
             path: "Tests/TelegramMediaTests",
             exclude: ["AudioPlayerCore/WindowsPlaybackOwnerTests.swift", "TelegramMediaUtils/VideoFileScrubberTests.swift"]),
@@ -97,7 +97,7 @@ let streaming: [Target.Dependency] = [.byName(name: "HLSPlayback")] + engineModu
 let engineTargets: [Target] = [
     .target(name: "InlineResultRules", dependencies: resultRules, path: "InlineResultRules"),
     .testTarget(name: "InlineResultRulesTests", dependencies: ["InlineResultRules"] + engineModules),
-    .target(name: "VideoTrimming", dependencies: ["VideoTrimCore", platform] + trimming, path: "VideoTrimming"),
+    .target(name: "VideoTrimming", dependencies: ["VideoTrimCore", .product(name: "LoomCore", package: "Loom"), platform] + trimming, path: "VideoTrimming"),
     .testTarget(name: "VideoTrimmingTests", dependencies: ["VideoTrimming", platform] + trimming),
     .target(name: "HLSStreaming", dependencies: ["InAppSettings", platform] + streaming, path: "HLSStreaming"),
     .testTarget(name: "HLSStreamingTests", dependencies: ["HLSStreaming", .product(name: "AccountTestSupport", package: "TelegramContext")] + streaming),

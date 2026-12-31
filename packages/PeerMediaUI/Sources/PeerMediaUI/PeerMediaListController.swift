@@ -1,7 +1,6 @@
-import LoomApp
+import Foundation; import LoomApp
 import LoomTelegram
 import TelegramMediaImages
-import LoomUI
 import TelegramCore
 import InAppSettings
 import ChatHistoryModel

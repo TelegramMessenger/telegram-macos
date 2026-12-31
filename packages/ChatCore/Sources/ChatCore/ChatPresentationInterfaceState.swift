@@ -1,9 +1,9 @@
 import Foundation
-import LoomCore
+import LoomApp
 import ChatPermissions
 import HistoryPointer
 import TelegramCore
-import LoomUI; import PlatformServices
+import PlatformServices
 import SwiftSignalKit
 import TelegramMedia
 import TelegramTheme
@@ -417,7 +417,7 @@ public final class ChatPresentationInterfaceState: Equatable {
     public private(set) var limitConfiguration: LimitsConfiguration
     public private(set) var contentSettings: ContentSettings?
     public private(set) var sidebarShown: Bool?
-    public private(set) var layout: SplitViewState?
+    public private(set) var layout: LoomSplitState?
     public private(set) var isEmojiSection: Bool
     public private(set) var canInvokeBasicActions: (delete: Bool, forward: Bool)
     public private(set) var hidePinnedMessage: Bool = false

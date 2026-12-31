@@ -1,4 +1,4 @@
-import LoomUI
+import LoomApp; import LoomUI
 @testable import WindowChrome
 import XCTest
 

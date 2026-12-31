@@ -4,7 +4,7 @@ import ChatCore
 import ChatModeTypes
 import ColorPalette
 import InputTextView
-import LoomCore
+import LoomApp; import LoomCore
 import LoomTelegram
 import LoomUI
 import SwiftSignalKit

@@ -1,6 +1,6 @@
 import Foundation
 import HostedRows
-import LoomCore
+import LoomApp; import LoomCore
 import LoomSignalBridge
 import LoomUI
 import InputDataUI

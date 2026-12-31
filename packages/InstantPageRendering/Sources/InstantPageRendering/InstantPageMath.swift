@@ -1,4 +1,4 @@
-import InstantPageCore; import LoomCore; import Colors; import Foundation; import LoomUI
+import LoomApp; import InstantPageCore; import LoomCore; import Colors; import Foundation; import LoomUI
 import PlatformServices
 import TelegramCore
 import SwiftMath

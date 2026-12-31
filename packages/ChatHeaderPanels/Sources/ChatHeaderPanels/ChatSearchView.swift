@@ -3,7 +3,7 @@ import Strings
 import ChatCore
 import FoundationUtils
 import InputDataUI
-import LoomCore
+import LoomApp; import LoomCore
 import LoomUI
 import TelegramTheme
 import TelegramUtils

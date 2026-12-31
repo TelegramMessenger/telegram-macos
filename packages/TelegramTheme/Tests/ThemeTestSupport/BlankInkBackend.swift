@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp; import LoomCore
 import LoomUI
 
 public final class BlankInkBackend: LoomInkBackend {

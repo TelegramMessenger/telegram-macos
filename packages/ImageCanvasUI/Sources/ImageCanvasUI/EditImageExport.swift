@@ -1,4 +1,4 @@
-import Foundation; import LoomCore; import PlatformServices
+import Foundation; import LoomApp; import PlatformServices
 
 public enum EditedImageExportResult: Equatable {
     case success(URL)

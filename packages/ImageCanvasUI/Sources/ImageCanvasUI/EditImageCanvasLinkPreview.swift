@@ -1,6 +1,6 @@
 import ImageDecodeXPC
 import Foundation
-import LoomCore; import PlatformServices
+import LoomApp; import PlatformServices
 
 public struct EditImageCanvasLinkPreview: Codable, Equatable {
     private struct Thumbnail: Codable, Equatable {

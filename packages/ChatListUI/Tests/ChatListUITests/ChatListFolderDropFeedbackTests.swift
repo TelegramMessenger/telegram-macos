@@ -1,6 +1,6 @@
 import InputDataUI
 import XCTest
-import LoomCore
+import LoomApp; import LoomCore
 import LoomCompiler
 import LoomUI
 @testable import ChatListUI

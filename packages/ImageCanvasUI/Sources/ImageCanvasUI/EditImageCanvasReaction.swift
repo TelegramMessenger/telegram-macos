@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 import TelegramCore
 
 public struct EditImageCanvasReaction: Codable, Equatable {

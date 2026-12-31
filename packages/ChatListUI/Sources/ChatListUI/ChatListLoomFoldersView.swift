@@ -53,7 +53,7 @@ final class ChatListLoomFolders {
         }
         if let view = screen?.loomView, view.window != nil, view.bounds.width > 0 { didLayout = true }
         let colors = item.presentation.colors
-        let appearance = folderText.appearanceRevision(colors: [colors.border, colors.accent, colors.grayText, colors.text])
+        let appearance = folderText.appearanceRevision(colors: [colors.border, colors.accent, colors.grayText, colors.text], family: LoomFontFamily.current.id)
         let tabs = item.tabs.map { tab -> Value in
             let id = String(tab.folderId), badge = item.counters.count(for: tab)
             return ["id": .string(id), "title": .string(tab.title), "icon": .string(FolderIcon(tab).emoticon.iconName), "entities": LoomInputRichText.displayRecords(tab.entities),

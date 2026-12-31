@@ -44,7 +44,7 @@ let package = Package(
         ]),
         .target(name: "ImageDecodeXPC", dependencies: [
             .product(name: "Colors", package: "Strings", condition: others),
-            .product(name: "LoomCore", package: "Loom", condition: others),
+            .product(name: "LoomApp", package: "Loom", condition: others), .product(name: "LoomCore", package: "Loom", condition: others),
             .product(name: "MacPixels", package: "PlatformMac", condition: mac),
             .product(name: "PlatformRasterMac", package: "PlatformMac", condition: mac),
             .product(name: "PlatformServices", package: "PlatformServices"),
@@ -119,7 +119,7 @@ if portableOnly {
     let libwebp = ProcessInfo.processInfo.environment["LOOM_PORTABLE_WEBP"] == "1" ? ["ImageDecodeWebPNative", "ImageDecodeWebP", "ImageDecodeCoreTests"] : []
     let kept: [String] = ["ImageDecodeCore"] + (transport.isEmpty ? [] : ["ImageDecodeTransportNative"]) + libwebp
     let transportParts: [Target.Dependency] = ["ImageDecodeValidation", memory, services, .product(name: "TelegramRust", package: "TelegramRust")] + native[0]
-    let clientParts: [Target.Dependency] = ["ImageDecodeTransport", memory, services, .product(name: "Colors", package: "Strings"), .product(name: "LoomCore", package: "Loom")] + transport + native[1]
+    let clientParts: [Target.Dependency] = ["ImageDecodeTransport", memory, services, .product(name: "Colors", package: "Strings"), .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom")] + transport + native[1]
     let portableTargets: [Target] = [
         .target(name: "ImageDecodeValidation", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
         .target(name: "ImageDecodeTIFF", dependencies: ["ImageDecodeValidation", .product(name: "BoundedInflate", package: "BoundedInflate"), .product(name: "TelegramRust", package: "TelegramRust")]),

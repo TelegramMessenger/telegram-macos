@@ -5,7 +5,7 @@ import SwiftSignalKit
 import TelegramCore
 import TelegramMediaResources
 import TelegramTheme
-import LoomCore; import LoomUI
+import LoomApp; import LoomUI
 
 public func chatMessageStickerResource(file: TelegramMediaFile, small: Bool) -> EngineRawMediaResource {
     small ? (file.previewRepresentations.first?.resource ?? file.resource) : file.resource

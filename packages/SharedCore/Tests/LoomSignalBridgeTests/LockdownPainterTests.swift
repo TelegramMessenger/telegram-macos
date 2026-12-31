@@ -1,6 +1,6 @@
 #if !os(macOS)
 import Foundation
-import LoomCore
+import LoomApp
 import LoomUI
 @testable import LoomSignalBridge
 import XCTest

@@ -11,7 +11,7 @@ import InAppSettings
 import InlineStickerLayer
 import InputDataUI
 import InputView
-import LoomCore
+import LoomApp; import LoomCore
 import Colors; import FoundationUtils
 import LoomTelegram
 import LoomUI

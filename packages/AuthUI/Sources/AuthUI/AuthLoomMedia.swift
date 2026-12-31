@@ -7,7 +7,7 @@ import TelegramUtils
 import TelegramMediaResources
 import TelegramTheme
 import ColorPalette
-import LoomCore
+import LoomApp; import LoomCore
 import LoomUI
 
 enum AuthLoomMedia {

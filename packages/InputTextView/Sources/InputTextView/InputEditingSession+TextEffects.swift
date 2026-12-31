@@ -59,7 +59,7 @@ extension InputEditingSession {
     }
 
     public func textFont(at index: Int) -> LoomFont {
-        LoomFont.attribute(textStorage.attribute(.font, at: index, effectiveRange: nil)) ?? inputView.font ?? .normal(.text)
+        LoomFont.attribute(textStorage.attribute(.font, at: index, effectiveRange: nil)) ?? .attribute(inputView.typingAttributes[.font]) ?? .normal(.text)
     }
 
     public func setEffectColor(_ color: PlatformColor, forCharacterRange range: NSRange) { layout.setInk(color, in: range) }

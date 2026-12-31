@@ -1,7 +1,7 @@
 import ChatCore
 import Foundation
-import LoomUI; import PlatformServices
-import LoomCore
+import PlatformServices
+import LoomApp
 
 struct ChatCompactStickerStamp {
     struct Mark {

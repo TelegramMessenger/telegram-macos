@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp; import LoomCore
 import LoomCoreAnimation
 import LoomNavigation
 import LoomUI

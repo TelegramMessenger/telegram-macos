@@ -7,7 +7,7 @@ import Foundation; import InputTextView
 import MediaRecorder
 import ChatModeTypes
 import TelegramUtils
-import LoomCore; import LoomUI
+import LoomApp; import LoomUI
 
 extension ChatController {
     func applyPresentation(_ value: ChatPresentationInterfaceState, previous oldValue: ChatPresentationInterfaceState, animated: Bool) {

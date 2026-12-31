@@ -41,7 +41,7 @@ let package = Package(
                 .product(name: "PeerDisplayName", package: "TelegramUtils"),
             ] + ["LoomTelegramAPI", "EmojiCatalog", "HiddenChats", "PlatformServices", "SharedCore", "TelegramContext", "TelegramLinks", "TelegramRust"].map { .product(name: $0, package: $0) }
         ),
-        .target(name: "TelegramScreenBackend", dependencies: ["TelegramEngineBackend", .product(name: "HiddenChats", package: "HiddenChats")] + screenDependencies),
+        .target(name: "TelegramScreenBackend", dependencies: [.product(name: "LoomApp", package: "Loom"), "TelegramEngineBackend", .product(name: "HiddenChats", package: "HiddenChats")] + screenDependencies),
         .target(
             name: "TelegramCoreBackend",
             dependencies: [
@@ -95,7 +95,7 @@ if portableOnly {
     package.dependencies = linuxPackages
     package.targets = [
         .target(name: "TelegramEngineBackend", dependencies: portableDependencies + [.product(name: "HiddenChats", package: "HiddenChats")]),
-        .target(name: "TelegramScreenBackend", dependencies: ["TelegramEngineBackend", .product(name: "HiddenChats", package: "HiddenChats")] + screenDependencies),
+        .target(name: "TelegramScreenBackend", dependencies: [.product(name: "LoomApp", package: "Loom"), "TelegramEngineBackend", .product(name: "HiddenChats", package: "HiddenChats")] + screenDependencies),
         .testTarget(name: "TelegramEngineBackendTests", dependencies: [
             "TelegramEngineBackend", .product(name: "AccountTestSupport", package: "TelegramContext"),
             .product(name: "HiddenChats", package: "HiddenChats"),

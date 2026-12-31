@@ -1,4 +1,4 @@
-import LoomCore; import Colors; import Foundation
+import Colors; import Foundation
 import Strings
 import ColorPalette
 import TelegramTheme
@@ -102,7 +102,7 @@ public enum HTMLBubbleStyle {
     static let widgetTextPadding = "7px 11px"
 
     static func widgetLineHeight(fontSize: CGFloat) -> Double {
-        let font = LoomFont.normal(fontSize)
+        let font = presentation.fonts.normal(fontSize)
         let height = (font.ascender - font.descender + font.leading) / max(fontSize, 1)
         return min(max((Double(height) * 1000).rounded() / 1000, 1), 3)
     }

@@ -1,4 +1,4 @@
-import Colors; import Foundation; import LoomCore; import LoomTelegram; import PlatformServices
+import Colors; import Foundation; import LoomApp; import LoomTelegram; import PlatformServices
 import RichTextEditorCore
 
 @available(macOS 12, *)
@@ -30,7 +30,7 @@ final class HostedSpoilerDust {
     let effect: SpoilerEffect
     var canvasFrame: CGRect = .null
     var lines: [CGRect] = []
-    var color: LoomColor?
+    var color: PlatformColor?
 
     init(effect: SpoilerEffect) {
         self.effect = effect
@@ -111,8 +111,7 @@ extension DocumentCanvasSession {
     private func reconcileSpoilerDust(_ covers: [(key: SpoilerKey, canvasLineRects: [CGRect])]) {
         var present = Set<SpoilerKey>()
         present.reserveCapacity(covers.count)
-        var color = editorAppearance.spoilerCoverColor.cgColor
-        view.effectiveAppearance.performAsCurrentDrawingAppearance { color = editorAppearance.spoilerCoverColor.cgColor }
+        let color = editorAppearance.spoilerCoverColor
         for run in covers {
             guard let first = run.canvasLineRects.first else { continue }
             let bounding = run.canvasLineRects.dropFirst().reduce(first) { $0.union($1) }
@@ -127,7 +126,7 @@ extension DocumentCanvasSession {
             }
             let localLine = run.canvasLineRects.map { $0.offsetBy(dx: -bounding.minX, dy: -bounding.minY) }
             if hosted.lines != localLine || hosted.color != color || hosted.canvasFrame.size != bounding.size {
-                hosted.effect.update(size: bounding.size, color: color, lineRects: localLine, wordRects: localLine)
+                hosted.effect.update(size: bounding.size, color: color.cgColor, lineRects: localLine, wordRects: localLine)
                 hosted.lines = localLine
                 hosted.color = color
             }

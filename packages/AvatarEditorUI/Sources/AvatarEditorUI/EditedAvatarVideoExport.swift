@@ -1,5 +1,5 @@
 import FeatureNavigation
-import LoomUI
+import LoomApp; import LoomUI
 import Foundation
 import PlatformServices
 import LoomCore

@@ -12,7 +12,7 @@ import InlineStickerLayer
 import FeatureNavigation
 import InputDataUI
 import InputTextView
-import LoomCore
+import LoomApp; import LoomCore
 import LoomTelegram
 import LoomTelegramAPI
 import LoomUI

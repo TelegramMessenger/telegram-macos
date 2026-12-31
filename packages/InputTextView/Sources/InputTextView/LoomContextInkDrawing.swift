@@ -1,7 +1,7 @@
 import Colors
 import InlineText
 import InputDataUI
-import LoomCore
+import LoomApp; import LoomCore
 import PlatformServices
 import LoomUI
 

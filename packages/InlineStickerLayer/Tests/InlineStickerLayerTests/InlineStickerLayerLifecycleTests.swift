@@ -4,7 +4,7 @@ import Cocoa
 #endif
 import Foundation
 import Dispatch
-import LoomCore
+import LoomApp
 import LoomUI
 import LottiePlayer
 @testable import InlineStickerLayer

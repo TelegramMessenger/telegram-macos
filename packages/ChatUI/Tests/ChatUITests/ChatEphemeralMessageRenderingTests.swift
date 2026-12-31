@@ -58,7 +58,7 @@ final class ChatEphemeralMessageRenderingTests: ChatUITestCase {
 
     func testLargeEmojiCustomEmojiHostAndRangesAcrossSizes() throws {
         let single = message(namespace: Namespaces.Message.Cloud, text: "🙂", attributes: [TextEntitiesMessageAttribute(entities: [.init(range: 0..<2, type: .CustomEmoji(stickerPack: nil, fileId: 701))])])
-        let singleLayout = ChatCompactStickerItem.bigEmojiText(single, color: theme.colors.text, font: .systemFont(ofSize: 48)).layout(width: 200, isBigEmoji: true).selectable(alwaysStaticItems: true)
+        let singleLayout = ChatCompactStickerItem.bigEmojiText(single, color: theme.colors.text, fontSize: 48).layout(width: 200, isBigEmoji: true).selectable(alwaysStaticItems: true)
         let host = try XCTUnwrap(ChatLoomDrawnSticker.embeddedLayout(singleLayout, drawingSize: singleLayout.layoutSize, paletteIdentity: 0))
         let firstEmoji = try XCTUnwrap(host.emojis.first)
         XCTAssertTrue(singleLayout.embeddedItems.count == 1 && host.emojis.count == 1 && firstEmoji.rect.width > 10)
@@ -73,7 +73,7 @@ final class ChatEphemeralMessageRenderingTests: ChatUITestCase {
             let row = message(namespace: Namespaces.Message.Cloud, text: text, attributes: entities.isEmpty ? [] : [TextEntitiesMessageAttribute(entities: entities)])
             let expected = entities.filter { if case .CustomEmoji = $0.type { return true }; return false }
             for size: CGFloat in [26, 48, 104] {
-                let spans = ChatCompactStickerItem.bigEmojiText(row, color: theme.colors.text, font: .normal(size))
+                let spans = ChatCompactStickerItem.bigEmojiText(row, color: theme.colors.text, fontSize: size)
                 for width: CGFloat in [60, 200, 400] {
                     let layout = spans.layout(width: width, isBigEmoji: true)
                     XCTAssertEqual(layout.embeddedItems.map(\.range), expected.map { NSRange($0.range) })

@@ -1,7 +1,6 @@
 import ChatHistoryModel
 import Foundation
 import LoomApp
-import LoomUI
 import SwiftSignalKit
 import TelegramCore
 import InAppSettings
@@ -38,7 +37,7 @@ public enum UIChatListEntry : Comparable {
 
     case chat(EngineChatList.Item, [PeerListState.InputActivities.Activity], UIChatAdditionalItem?, filter: ChatListFilter, generalStatus: ItemHideStatus?, selectedForum: EnginePeer.Id?, appearMode: PeerListState.AppearMode, hideContent: Bool, folders: FilterData?, communityCategories: [EnginePeer.Id: ChatListFilterPeerCategories], canPreviewChat: Bool, assistantReply: Bool)
     case group(Int, EngineChatList.GroupItem, Bool, ItemHideStatus, PeerListState.AppearMode, Bool, EngineStorySubscriptions?)
-    case empty(ChatListFilter, PeerListMode, SplitViewState, PeerEquatable?, hideContent: Bool)
+    case empty(ChatListFilter, PeerListMode, LoomSplitState, PeerEquatable?, hideContent: Bool)
     case systemDeprecated(ChatListFilter)
     case auction
     case sharedFolderUpdated(ChatFolderUpdates)

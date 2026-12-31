@@ -1,6 +1,6 @@
 @testable import AppWiring
 import InputDataUI
-import LoomCore
+import LoomApp
 @testable import PeerMediaUI
 import FeatureNavigation
 import TelegramUtils

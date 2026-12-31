@@ -2,7 +2,7 @@ import ColorPalette
 import Colors
 import Foundation
 import FoundationUtils
-import LoomCore
+import LoomApp; import LoomCore
 import LoomSignalBridge
 import LoomTelegram
 import LoomUI

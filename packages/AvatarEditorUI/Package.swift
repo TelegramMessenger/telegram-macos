@@ -16,7 +16,7 @@ package = Package(
     products: [.library(name: "AvatarEditorUI", targets: ["AvatarEditorUI"])],
     dependencies: [.package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "MediaDecodeXPC", path: "../MediaDecodeXPC"), .package(name: "TelegramRust", path: "../TelegramRust")],
     targets: [
-        .target(name: "AvatarEditorUI", dependencies: [.product(name: "PlatformServices", package: "PlatformServices"), .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"), .product(name: "TelegramRust", package: "TelegramRust")], path: "Sources/AvatarEditorUI/FrameSequence"),
+        .target(name: "AvatarEditorUI", dependencies: [.product(name: "LoomApp", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"), .product(name: "TelegramRust", package: "TelegramRust")], path: "Sources/AvatarEditorUI/FrameSequence"),
         .testTarget(name: "AvatarEditorUITests", dependencies: ["AvatarEditorUI", .product(name: "PlatformServices", package: "PlatformServices")], path: "Tests/AvatarEditorUITests/FrameSequence"),
     ]
 )
@@ -56,7 +56,7 @@ package = Package(
             name: "AvatarEditorUI",
             dependencies: [
                 .product(name: "PlatformServices", package: "PlatformServices"),
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomUI", package: "Loom"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },

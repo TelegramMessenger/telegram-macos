@@ -1,7 +1,7 @@
 import Foundation
 import HostedRows
 import PlatformServices; import FoundationUtils
-import LoomUI
+import LoomApp
 import ChatHistoryModel
 import ChatModeTypes
 import ChatHistoryPosition

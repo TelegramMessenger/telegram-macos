@@ -5,7 +5,7 @@ import ChatHistoryModel
 import ChatModeTypes
 @_exported import PeerMediaPaging
 import InputDataUI
-import LoomCore
+import LoomApp; import LoomCore
 import LoomTelegram
 import LoomTelegramAPI
 import LoomUI

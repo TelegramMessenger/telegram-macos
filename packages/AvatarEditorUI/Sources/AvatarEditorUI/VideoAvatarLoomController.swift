@@ -1,7 +1,7 @@
 import FeatureNavigation
 import Foundation
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomTelegram
 import LoomUI
 import SwiftSignalKit

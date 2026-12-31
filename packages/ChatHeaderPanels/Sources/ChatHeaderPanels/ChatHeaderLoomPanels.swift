@@ -4,7 +4,7 @@ import InAppSettings
 import InputDataUI
 import InlineStickerLayer
 import Localization
-import LoomCore
+import LoomApp
 import PlatformServices; import Colors
 import LoomTelegram
 import LoomUI

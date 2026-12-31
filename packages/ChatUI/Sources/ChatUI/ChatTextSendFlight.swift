@@ -1,5 +1,5 @@
 import PlatformServices; import FoundationUtils
-import Foundation; import LoomCore
+import Foundation; import LoomApp
 import LoomUI
 import TelegramUtils
 import InputTextView

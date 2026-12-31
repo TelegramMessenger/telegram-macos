@@ -43,7 +43,7 @@ let package = Package(
                 .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
                 .product(name: "ApiCredentials", package: "ApiCredentials"),
                 .product(name: "FeatureNavigation", package: "FeatureNavigation"),
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "LottiePlayer", package: "LottiePlayer", condition: nil),
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),

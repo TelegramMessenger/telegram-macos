@@ -44,7 +44,7 @@ let package = Package(
         .target(
             name: "CallVideoLayer",
             dependencies: ["CallVideoCore", platform, .product(name: "PlatformMac", package: "PlatformMac", condition: onMac),
-                           .product(name: "LoomCore", package: "Loom"),
+                           .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
                            .product(name: "LoomUI", package: "Loom"),
                            .product(name: "LoomNavigation", package: "Loom", condition: offMac),
                            .product(name: "InputDataUI", package: "InputDataUI"),

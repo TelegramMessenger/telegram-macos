@@ -1,7 +1,7 @@
 import Foundation
 import Loom3D
 import LoomCompiler
-import LoomCore
+import LoomApp; import LoomCore
 import LoomModelPayload
 import LoomUI
 import ModelPreviewGLTF
