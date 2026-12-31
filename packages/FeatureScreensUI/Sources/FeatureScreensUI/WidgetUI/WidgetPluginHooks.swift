@@ -1,4 +1,4 @@
 import TelegramContext
-import LoomUI
+import InputDataUI
 
-public enum WidgetPluginHooks { public static var cards: ((any AccountContextProtocol) -> [LoomScreenHost])? }
+public enum WidgetPluginHooks { public static var cards: ((any AccountContextProtocol) -> [LoomScreenController])? }

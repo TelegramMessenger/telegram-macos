@@ -4,7 +4,20 @@ import LoomApp
 import LoomUI; import Colors
 import SwiftSignalKit
 import TelegramContext
+import TelegramCore
+import TelegramUtils
 import UniqueGiftBackground
+
+struct QrStudioGift: Equatable {
+    let id: Int64
+    let gift: StarGift.UniqueGift
+    let model: TelegramMediaFile
+    let frame: EmojiFrameRegistration?
+    let pattern: TelegramMediaFile
+    let inner, outer, patternColor, text, ink: QrStudioColor
+
+    static func ==(lhs: QrStudioGift, rhs: QrStudioGift) -> Bool { lhs.id == rhs.id }
+}
 
 func qrStudioGiftDisc(inner: QrStudioColor, outer: QrStudioColor) -> LoomPixelImage? {
     qrStudioInkImage("qr.gift", state: ["inner": .string(inner.hex), "outer": .string(outer.hex)])

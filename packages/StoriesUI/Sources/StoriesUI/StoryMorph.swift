@@ -1,6 +1,6 @@
 import PlatformServices
 import Foundation
-import LoomCore
+import LoomApp
 import InputDataUI
 
 let storyViewerMotion = LoomMotionPlan("stories.viewer.motion", bundle: .module)

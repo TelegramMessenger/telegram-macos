@@ -1,10 +1,18 @@
+import Dispatch
+import Foundation
 import ImageDecodeXPC
 import InputDataUI
 import LoomApp; import LoomCore
 import LoomUI
 import TelegramTheme
 import TelegramCore
-import PlatformServices; import FoundationUtils
+import PlatformServices; import Colors; import FoundationUtils
+
+enum QrStudioClock {
+    private static let epoch = ProcessInfo.processInfo.systemUptime
+    static var now: Double { ProcessInfo.processInfo.systemUptime - self.epoch }
+    static var uptime: Double { Double(DispatchTime.now().uptimeNanoseconds) / 1_000_000_000 }
+}
 
 protocol QrStudioBackgroundContent: AnyObject {
     var layer: SimpleLayer { get }
@@ -24,6 +32,7 @@ extension QrStudioBackgroundContent {
 
 extension QrStudioColor {
     var cgColor: LoomColor { LoomColor.loomSRGB(red: self.r, green: self.g, blue: self.b, alpha: 1.0) }
+    var platformColor: PlatformColor { PlatformColor(red: self.r, green: self.g, blue: self.b, alpha: 1.0) }
 }
 
 let qrStudioSRGB: LoomColorSpace = LoomRasterSpace.sRGB

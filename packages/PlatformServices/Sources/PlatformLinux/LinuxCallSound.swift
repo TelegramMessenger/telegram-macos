@@ -83,12 +83,12 @@ public final class LinuxCallSound: PlatformCallSound {
     private let sound: DesktopCallSound
     private let microphone: LinuxMicrophoneBus?
 
-    public init(host: LinuxCallSoundHost, microphone: LinuxMicrophoneBus? = LinuxCaptureDevices.hostMicrophone) {
+    public init(host: LinuxCallSoundHost, microphone: LinuxMicrophoneBus?) {
         sound = DesktopCallSound(name: "org.telegram.PlatformLinux", usedTapError: 22, isSupported: { host.isServed }, open: { try host.open() })
         self.microphone = microphone
     }
 
-    public convenience init(native: LinuxNativeCallSound, microphone: LinuxMicrophoneBus? = LinuxCaptureDevices.hostMicrophone) {
+    public convenience init(native: LinuxNativeCallSound, microphone: LinuxMicrophoneBus?) {
         self.init(host: LinuxNativeCallSoundHost(native: native), microphone: microphone)
     }
 
