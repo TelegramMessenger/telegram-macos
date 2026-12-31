@@ -6,6 +6,7 @@ import nameMark from "telegram:peerStatus"
 import text
 import ui
 import dates from "telegram:dates"
+import "./chat.input.accessory.view.loom"
 
 meta background = "clear"
 meta acceptsFocus = false
@@ -488,7 +489,10 @@ func shortcutRow(row) {
     let badge = shortcutBadge(row)
     let size = shortcutBadgeSize(badge)
     let spans = shortcutSpans(row)
-    return [...row, "spans": spans, "selectedSpans": shortcutSelectedSpans(spans), "shortcutBadge": badge, "shortcutBadgeWidth": size[0], "shortcutBadgeHeight": size[1],
+    let still = row.liteEmoji || row.reduced
+    return [...row, "spans": map(spans, s => accessoryEmojiSpan(s, row.emojiFrames, still)),
+            "selectedSpans": map(shortcutSelectedSpans(spans), s => accessoryEmojiSpan(s, row.emojiFrames, still)),
+            "shortcutBadge": badge, "shortcutBadgeWidth": size[0], "shortcutBadgeHeight": size[1],
             "shortcutSelection": "accentSelect", "selectedBadgeBackground": "accentText", "badgeBackground": "secondary@0.2"]
 }
 func centeredRow(row, background) = [...row, "textColor": centeredTextColor(row.kind), "background": background]
@@ -580,7 +584,7 @@ component EmojiSuggestion(row, on) {
 }
 
 component ShortcutSuggestion(row, on) {
-    ShortcutSuggestionRow(row: shortcutRow(row), on: on, width: width)
+    ShortcutSuggestionRow(row: shortcutRow([...row, "reduced": env.reduceMotion]), on: on, width: width)
 }
 
 func stickerMenuItems(item) = (item.hasSet ? [["title": l10n("Context.ViewStickerSet"), "id": "set", "icon": "menu_view_sticker_set"]] : [])
