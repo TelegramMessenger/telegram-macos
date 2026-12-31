@@ -784,7 +784,7 @@ component SearchFieldEnd(trailing, motion = 0, ink = nil, color = "text") {
         if trailing.spinner {
             BusyIndicator(ink: color, variant: "tinted").frame(width: rect[2], height: rect[3])
         } else {
-            SearchFieldClear(image: "icon.searchClear", width: rect[2], height: rect[3], motion: motion).tint(ink)
+            SearchFieldClear(image: "icon.searchClear", width: rect[2], height: rect[3], motion: motion).tint(ink).id("search-clear-icon")
         }
     }.frame(width: rect[2] + pad * 2, height: rect[3] + pad * 2).offset(x: rect[0] - pad, y: rect[1] - pad)
         .accessibility(l10n("VoiceOver.Search.Clear"), role: "button").cursor("pointingHand").takesFocus(false).onDrag { }.dragThreshold(100).aboveNatives()
