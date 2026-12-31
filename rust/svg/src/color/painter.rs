@@ -1037,27 +1037,61 @@ impl<'a> Painter<'a> {
 
     fn paint_ink(&mut self, spot: &Spot, ink: Ink, tolerance: f64, rule: Rule, shade: &Shade) {
         if ink.is_stroke {
-            self.stroke(&spot.look, tolerance);
+            self.stroke(spot, tolerance);
         }
         self.place(ink.is_stroke, &spot.matrix);
         self.canvas.paint(&self.pieces, rule, shade, spot.veil.as_deref());
     }
 
-    fn stroke(&mut self, look: &Look, tolerance: f64) {
+    fn dash_scale(&mut self, spot: &Spot) -> Option<f64> {
+        let index = self.path[spot.depth - 1];
+        let declared = self
+            .tree
+            .attribute(index, Name::PathLength)
+            .and_then(|value| std::str::from_utf8(value).ok()?.trim().parse::<f32>().ok())
+            .filter(|length| length.is_finite() && *length >= 0.0);
+        let Some(declared) = declared.filter(|_| self.kind(index).is_shape()) else { return Some(1.0) };
+        if declared == 0.0 {
+            return Some(0.0);
+        }
+        let mut length = 0.0;
+        for line in self.lines.iter() {
+            let points = line.points;
+            if !self.canvas.budget.allows(points.len()) {
+                return None;
+            }
+            let segments = points.windows(2).map(|pair| [pair[0], pair[1]]);
+            let closing = line.is_closed.then(|| [points[points.len() - 1], points[0]]);
+            for [from, to] in segments.chain(closing) {
+                let (dx, dy) = (to[0] - from[0], to[1] - from[1]);
+                length += (dx * dx + dy * dy).sqrt();
+            }
+        }
+        Some(if length.is_finite() && length > 0.0 { length / f64::from(declared) } else { 1.0 })
+    }
+
+    fn stroke(&mut self, spot: &Spot, tolerance: f64) {
+        let look = &spot.look;
+        let scale = if look.dashes.is_some() { self.dash_scale(spot) } else { Some(1.0) };
         let Self { lines, dashes, pieces, canvas, .. } = self;
         pieces.clear();
-        if let Some(sizes) = &look.dashes {
+        let Some(scale) = scale else { return };
+        let lines = if let Some(sizes) = &look.dashes
+            && scale > 0.0
+        {
             dashes.clear();
             for line in lines.iter() {
-                if !dash(line, sizes, f64::from(look.dash_offset), dashes, |count| match count {
+                if !dash(line, sizes, f64::from(look.dash_offset), scale, dashes, |count| match count {
                     Step::Part => canvas.budget.allows(1),
                     Step::Point => canvas.budget.allows_points(1),
                 }) {
                     return;
                 }
             }
-        }
-        let lines = if look.dashes.is_some() { dashes } else { lines };
+            dashes
+        } else {
+            lines
+        };
         let (cap, join) = (Cap::from(i32::from(look.cap)), Join::from(i32::from(look.join)));
         let stroke = Stroke::new(f64::from(look.width), f64::from(look.miter_limit), cap, join, tolerance);
         for line in lines.iter() {
@@ -1084,21 +1118,29 @@ enum Step {
     Point,
 }
 
-fn dash(line: Line, sizes: &[f64], offset: f64, dashes: &mut Lines, mut allows: impl FnMut(Step) -> bool) -> bool {
-    let sum = sizes.iter().fold(0.0, |sum, size| sum + size);
-    let mut left = offset % sum;
+fn dash(
+    line: Line,
+    sizes: &[f64],
+    offset: f64,
+    scale: f64,
+    dashes: &mut Lines,
+    mut allows: impl FnMut(Step) -> bool,
+) -> bool {
+    let size = |part: usize| sizes[part] * scale;
+    let sum = sizes.iter().fold(0.0, |sum, size| sum + size) * scale;
+    let mut left = (offset * scale) % sum;
     if left < 0.0 {
         left += sum;
     }
     let mut part = 0;
-    while left > 0.0 && left >= sizes[part] {
+    while left > 0.0 && left >= size(part) {
         if !allows(Step::Part) {
             return false;
         }
-        left -= sizes[part];
+        left -= size(part);
         part = (part + 1) % sizes.len();
     }
-    left = sizes[part] - left;
+    left = size(part) - left;
     let mut is_open = part % 2 == 0;
     if is_open {
         dashes.start(line.points[0]);
@@ -1122,7 +1164,7 @@ fn dash(line: Line, sizes: &[f64], offset: f64, dashes: &mut Lines, mut allows: 
             }
             is_open = !is_open;
             part = (part + 1) % sizes.len();
-            left = sizes[part];
+            left = size(part);
         }
         left -= rest;
         if is_open {

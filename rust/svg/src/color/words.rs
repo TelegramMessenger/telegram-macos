@@ -88,6 +88,7 @@ words! {
         X b"x"
         Y b"y"
         D b"d"
+        PathLength b"pathLength"
         Points b"points"
         R b"r"
         Rx b"rx"
