@@ -23,7 +23,7 @@ public final class DatabaseUpgradeOverlay {
 
     public static func existing(in window: PlatformWindow?) -> DatabaseUpgradeOverlay? {
         guard let window else { return nil }
-        return shown.first { $0.screen.view.window === window }
+        return shown.first { $0.screen.platformView.window === window }
     }
 
     public static func update(_ progress: Float, upgrading: Bool, in window: PlatformWindow) {
@@ -31,7 +31,7 @@ public final class DatabaseUpgradeOverlay {
     }
 
     public static func show(_ progress: Float, in window: PlatformWindow, behindContent: Bool = false) {
-        let running = shown.first { $0.screen.view.window === window && !$0.isDismissing }
+        let running = shown.first { $0.screen.platformView.window === window && !$0.isDismissing }
         let overlay = running ?? DatabaseUpgradeOverlay(size: window.contentHost?.bounds.size ?? .zero)
         overlay?.setProgress(progress)
         if running == nil { overlay?.show(in: window, behindContent: behindContent) }
@@ -40,16 +40,16 @@ public final class DatabaseUpgradeOverlay {
     public init?(size: CGSize) {
         let source = LoomScreenSource.bundled(id: "passcode.database-upgrade", bundle: .module)
         guard let environment = InputDataUIHooks.loomEnvironment(theme),
-              let screen = LoomEmbeddedScreen(source, environment: environment, account: nil, frame: CGRect(origin: .zero, size: size), images: DatabaseUpgradeImages(), prefetchImages: false) else {
+              let screen = LoomEmbeddedScreen(source, environment: environment, account: nil, frame: CGRect(origin: .zero, size: size), images: DatabaseUpgradeImages(), prefetchImages: false, mountsPlatformView: true) else {
             return nil
         }
         self.screen = screen
-        screen.view.autoresizingMask = [.width, .height]
+        screen.platformView.autoresizingMask = [.width, .height]
         screen.onEvent = { [weak self] name, _ in if name == "dismissed" { self?.remove() } }
     }
     public func show(in window: PlatformWindow, behindContent: Bool = false) {
         guard let content = window.contentHost else { return }
-        content.attachSlot(screen.view, below: behindContent ? content.subhosts.first : nil)
+        content.attachSlot(screen.platformView, below: behindContent ? content.subhosts.first : nil)
         if !DatabaseUpgradeOverlay.shown.contains(where: { $0 === self }) { DatabaseUpgradeOverlay.shown.append(self) }
     }
 
@@ -59,11 +59,11 @@ public final class DatabaseUpgradeOverlay {
         if isDismissing { return }
         isDismissing = true
         setProgress(1)
-        guard screen.view.window != nil, screen.handle("dismiss") else { return remove() }
+        guard screen.platformView.window != nil, screen.handle("dismiss") else { return remove() }
         DispatchQueue.main.asyncAfter(deadline: .now() + DatabaseUpgradeOverlay.removalFallback) { [weak self] in self?.remove() }
     }
     private func remove() {
-        screen.view.removeFromSuperview()
+        screen.platformView.removeFromSuperview()
         DatabaseUpgradeOverlay.shown.removeAll { $0 === self }
     }
 }
