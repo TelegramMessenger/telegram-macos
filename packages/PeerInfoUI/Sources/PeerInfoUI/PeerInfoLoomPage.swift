@@ -10,7 +10,6 @@ import TelegramContext
 import TelegramCore
 import LoomTelegram
 import LoomTelegramAPI
-import SwiftSignalKit
 import TelegramTheme
 import TelegramUtils
 import InlineStickerLayer
@@ -42,7 +41,6 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
     private var cardResize: [Int: (hours: Bool, resize: Value)] = [:]
     private var cardTextValues: [Int: [String: String]] = [:]
     private var staleCards: Set<Int> = []
-    private let cardText = LoomHostText(limit: .max, costLimit: .max, keepsTextForRegistration: true)
     static let headerIdentityNameID = "peerHeader:identity:name"
     static let headerIdentityStatusID = "peerHeader:identity:status"
     private var headerSubtitleImages: [String: LoomPixelImage] = [:]
@@ -76,7 +74,6 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
     private var cardAvatars: (any LoomPeerAvatarSource)?
     private var cardAppearance: PeerInfoCardAppearance?
     private var cardColor: ((CGFloat) -> LoomColor)?
-    private let cardMenu = MetaDisposable()
     private let rowWorks = PeerInfoWorks()
     fileprivate var editRecords: [Int: (width: CGFloat, look: Value, record: Value)] = [:]
     private var editLook = Value.null
@@ -91,8 +88,6 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
     private var measuringInfo = false
     fileprivate let noteSuggestions = PeerInfoNoteSuggestions()
     private let initialFrame: NSRect
-    private var claimedPointer: (kind: PlatformEventKind, timestamp: TimeInterval)?
-    private var swallowsPress = false
 
     var frame: NSRect { screen?.view.frame ?? initialFrame }
     var bounds: NSRect { NSRect(origin: .zero, size: frame.size) }
@@ -118,7 +113,6 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
     deinit {
         rowWorks.cancelAll()
         headerActions.cancelPending()
-        cardMenu.dispose()
         cardTexts.values.forEach { $0.reset() }
         noteSuggestions.reset()
         headerBinding?.detach()
@@ -170,7 +164,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
                                                    "pinnedHeaderVisible": .bool(pinnedHeaderIdentityVisible),
                                                    "giftOrbit": giftOrbitShown, "avatarLight": avatarLight, "cardRadius": cardRadius, "profileBackdrop": headerCover, "navigationBackdrop": headerNavigationCover,
                                                    "navigationEdge": headerNavigationEdge, "navigationBackground": headerNavigationBackground, "navigationShade": headerNavigationShade], libraries: cardLibraries(), media: media,
-                                            layers: layers, images: images, hostTextRegistry: cardText, aboveNativesInScrolls: true) as? LoomScreenController else {
+                                            layers: layers, images: images, aboveNativesInScrolls: true) as? LoomScreenController else {
             NSLog("PeerInfoLoomPage: failed to make peer.info.page")
             return
         }
@@ -688,29 +682,6 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
             guard previous != current else { return }
             self?.frameSizeChanged(current)
         }
-        view.hostHitTest = { [weak self, weak view] _, resolve in
-            let hit = resolve()
-            guard let self, let view, let event = Platform.current.input.currentEvent, let hit, hit.isDescendant(of: view), self.claimsPointer(event, onRoot: hit === view) else { return hit }
-            self.claimedPointer = (event.kind, event.timestamp)
-            return view
-        }
-        view.onHostSecondaryPointer = { [weak self] event, _ in
-            guard let self, let event = event.platformEvent, self.takesClaim(event) else { return false }
-            _ = self.showCardMenu(event, control: false)
-            return true
-        }
-        view.onHostPrimaryPointer = { [weak self] event, _ in
-            guard let self, let event = event.platformEvent else { return false }
-            if event.kind == .mouseDown {
-                guard self.takesClaim(event) else { return false }
-                self.swallowsPress = true
-                _ = self.showCardMenu(event, control: true)
-                return true
-            }
-            guard self.swallowsPress else { return false }
-            if event.kind == .mouseUp { self.swallowsPress = false }
-            return true
-        }
         view.onUnconsumedScrollWheel = { [weak self] event in
             guard let screen = self?.screen, let event = event.platformEvent else { return false }
             screen.pageScrollWheel(with: event)
@@ -728,25 +699,6 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
                 self.backingPropertiesChanged()
             }
         }
-    }
-
-    private func takesClaim(_ event: PlatformInputEvent) -> Bool {
-        guard let claim = claimedPointer, claim.kind == event.kind, claim.timestamp == event.timestamp else { return false }
-        claimedPointer = nil
-        return true
-    }
-
-    private func claimsPointer(_ event: PlatformInputEvent, onRoot: Bool) -> Bool {
-        guard event.kind == .mouseDown || event.kind == .rightMouseDown else { return false }
-        if onRoot, hitsEditFooterPadding(event.locationInWindow) { return true }
-        guard let target = cardHit(at: event.locationInWindow) else { return false }
-        let item = target.item
-        let controlClick = event.kind == .mouseDown && event.clickCount == 1 && event.modifiers.contains(.control)
-        guard event.kind == .rightMouseDown || controlClick else { return false }
-        if item.isBirthdayRow(atY: target.local.y) {
-            return !hasBirthdaySelectionMenu(at: event.locationInWindow)
-        }
-        return (event.kind == .rightMouseDown || item.warningRow != nil) && !item.usesInlineMenu(atY: target.local.y)
     }
 
     private func backingPropertiesChanged() {
@@ -886,21 +838,6 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
 
     var rowOwnerWidth: CGFloat { bounds.width }
 
-    func rowOwnerVisibleRows() -> NSRange {
-        let top = liveDocumentOffset.y
-        let bottom = top + bounds.height
-        var first = NSNotFound
-        var last = -1
-        for (index, rowTop) in tops.enumerated() where index < items.count {
-            let rowBottom = rowTop + items[index].height
-            if rowBottom > top, rowTop < bottom {
-                if first == NSNotFound { first = index }
-                last = index
-            }
-        }
-        return first == NSNotFound ? NSMakeRange(NSNotFound, 0) : NSMakeRange(first, last - first + 1)
-    }
-
     func rowOwnerReload(_ item: HostedRowItem, animated: Bool, presentAsNew: Bool) {
         guard let key = keys[item.stableId] else { return }
         if item is PeerInfoLoomRowsItem || item is PeerInfoLoomEditItem {
@@ -955,7 +892,7 @@ extension PeerInfoLoomPage {
 
     private func rowText(for key: Int) -> PeerInfoProfileRowText {
         cardTexts[key] ?? {
-            let text = PeerInfoProfileRowText(registry: cardText, prefix: Self.cardNS(key))
+            let text = PeerInfoProfileRowText()
             cardTexts[key] = text
             return text
         }()
@@ -1010,8 +947,7 @@ extension PeerInfoLoomPage {
         var refreshed = false
         let all = orderedCards
         for card in all where staleCards.contains(card.key) || cardRecords[card.key]?.width != card.item.blockWidth {
-            let text = rowText(for: card.key)
-            var value = card.item.record(profileText: text, scale: scale)
+            var value = card.item.record(scale: scale)
             if case var .record(fields) = value {
                 let meta = cardResize[card.key]
                 if card.item.containsHours { fields["animateHours"] = .bool(meta?.hours == true) }
@@ -1154,18 +1090,6 @@ extension PeerInfoLoomPage {
         }
     }
 
-    private func cardHit(at windowPoint: NSPoint) -> (key: Int, item: PeerInfoLoomRowsItem, local: NSPoint)? {
-        guard let view = screen?.loomView else { return nil }
-        let point = view.convert(windowPoint, from: nil)
-        for card in orderedCards {
-            guard let element = view.element(id: Self.media(card.key)), let body = view.element(id: Self.media(card.key) + "/card") else { continue }
-            let frame = view.absoluteFrame(element)
-            guard frame.contains(point) else { continue }
-            return (card.key, card.item, NSPoint(x: point.x - view.absoluteFrame(body).minX, y: point.y - frame.minY))
-        }
-        return nil
-    }
-
     private func openHeaderIdentityMenu(_ request: LoomTextMenu, in view: LoomView) -> Bool {
         let point = view.convert(request.event.locationInWindow, from: nil)
         let onName = view.pageRect(id: Self.headerIdentityNameID)?.contains(point) == true
@@ -1201,17 +1125,20 @@ extension PeerInfoLoomPage {
                 else if let selection { copyToClipboard(selection.state) }
             }
         }
-        if let hit = cardHit(at: request.event.locationInWindow), let index = hit.item.rowIndex(atY: hit.local.y) {
-            if let row = hit.item.rows[index] as? TextAndLabelItem {
-                guard request.link == nil, let part = view.selectedPageText, part.id == hit.item.textID(row, index: index), part.text == request.text else { return nil }
-                return row.selectionItems(part.range, text: request.text, window: view.hostWindow)
-            } else if request.selectionOnly, let row = hit.item.rows[index] as? PeerInfoSectionTextItem {
-                return items(linkValue: request.link.flatMap(hit.item.linkValue).flatMap { $0 is TextViewFormattedDateData ? nil : $0 },
-                             selection: rowText(for: hit.key).selectedText(row, index: index, proposed: request.selectionRange), sourceText: row.text.string)
+        let point = view.convert(request.event.locationInWindow, from: nil)
+        for card in orderedCards {
+            guard let index = card.item.rows.indices.first(where: { view.placement(id: card.item.elementId(at: $0))?.frame.contains(point) == true }) else { continue }
+            if let row = card.item.rows[index] as? TextAndLabelItem {
+                if request.text == request.linkText { return row.menu(in: view.hostWindow) }
+                if let part = view.selectedPageText, part.id == card.item.textID(row, index: index), part.text == request.text {
+                    return row.selectionItems(part.range, text: request.text, window: view.hostWindow)
+                }
+            } else if request.selectionOnly, let row = card.item.rows[index] as? PeerInfoSectionTextItem {
+                return items(linkValue: request.link.flatMap(card.item.linkValue).flatMap { $0 is TextViewFormattedDateData ? nil : $0 },
+                             selection: rowText(for: card.key).selectedText(row, index: index, proposed: request.selectionRange), sourceText: row.text.string)
             }
         }
         guard request.selectionOnly else { return nil }
-        let point = view.convert(request.event.locationInWindow, from: nil)
         for card in orderedEditCards where !card.item.footers.isEmpty {
             let ids = Dictionary(uniqueKeysWithValues: card.item.footers.keys.map { (card.ns + Self.editFooterTextID + "\($0)", $0) })
             let found = view.placements(Set(ids.keys))
@@ -1221,27 +1148,6 @@ extension PeerInfoLoomPage {
                          selection: rowText(for: card.key).selectedText(footer, proposed: request.selectionRange), sourceText: footer.text.string)
         }
         return nil
-    }
-
-    private func hasBirthdaySelectionMenu(at windowPoint: NSPoint) -> Bool {
-        guard let view = screen?.platformView, view.selectedPageText?.id == Self.birthdayTextID else { return false }
-        return view.pageRect(id: Self.birthdayTextID)?.contains(view.convert(windowPoint, from: nil)) == true
-    }
-
-    fileprivate func showCardMenu(_ event: PlatformInputEvent, control: Bool) -> Bool {
-        guard !control || (event.clickCount == 1 && event.modifiers.contains(.control)),
-              let target = cardHit(at: event.locationInWindow) else { return false }
-        peerInfoShowMenu(for: target.item, event: event)
-        return true
-    }
-
-    func peerInfoShowMenu(for item: HostedRowItem, event: PlatformInputEvent) {
-        guard let target = cardHit(at: event.locationInWindow), target.item === item else { return }
-        cardMenu.set((item.menuItems(in: target.local) |> deliverOnMainQueue |> take(1)).start(next: { [weak self, weak item] items in
-            guard let self, let item, !items.isEmpty else { return }
-            guard let view = self.screen?.loomView else { return }
-            LoomMenuHost.present(items, event: event, for: view, presentation: item.menuPresentation)
-        }))
     }
 }
 
@@ -1476,18 +1382,6 @@ extension PeerInfoLoomPage {
             view.removeGradientSpace(name)
         }
         editSpaces = live
-    }
-
-    fileprivate func hitsEditFooterPadding(_ windowPoint: NSPoint) -> Bool {
-        guard let view = screen?.loomView else { return false }
-        let footers = orderedEditCards.flatMap { card in card.item.footers.keys.map { (card.ns + "a\($0)", card.ns + Self.editFooterTextID + "\($0)") } }
-        guard !footers.isEmpty else { return false }
-        let point = view.convert(windowPoint, from: nil)
-        let found = view.placements(Set(footers.flatMap { [$0.0, $0.1] }))
-        return footers.contains { row, label in
-            guard let row = found[row], let label = found[label] else { return false }
-            return row.frame.contains(point) && !label.frame.contains(point)
-        }
     }
 
     fileprivate func keepsFocus(at point: CGPoint, in view: LoomView) -> Bool {

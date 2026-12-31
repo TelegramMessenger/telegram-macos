@@ -4,7 +4,6 @@ import Foundation
 import PlatformServices
 import InputView
 import TelegramCore
-import SwiftSignalKit
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
@@ -27,7 +26,7 @@ class TextAndLabelItem: PeerInfoRowItem {
 
     let usesBirthdayTextSystem: Bool
     private let detectsLinks: Bool
-    private let linkInteractions: TextViewInteractions
+    let linkInteractions: TextViewInteractions
     private let wholeWordCopyText: String?
     var selectsWholeText: Bool { usesBirthdayTextSystem || !detectsLinks }
     let isTextSelectable:Bool
@@ -93,14 +92,6 @@ class TextAndLabelItem: PeerInfoRowItem {
         linkInteractions.processURL(value)
     }
 
-    func copyCode(_ index: Int, in window: PlatformWindow) {
-        let blocks = PeerInfoLoomRowsItem.codeBlocks(rowText.segments)
-        guard blocks.indices.contains(index) else { return }
-        let code = (rowText.string as NSString).substring(with: blocks[index].range)
-        (linkInteractions.copyToClipboard ?? { Platform.current.pasteboard.copy($0) })(code)
-        LoomAppUI.toast(L.share.linkCopied, for: window)
-    }
-
     func copySelection(_ range: NSRange, matching text: String) -> Bool {
         if let wholeWordCopyText {
             Platform.current.pasteboard.copy(wholeWordCopyText)
@@ -132,8 +123,8 @@ class TextAndLabelItem: PeerInfoRowItem {
         documentHeight
     }
 
-    override func menuItems(in location: NSPoint) -> Signal<[ContextMenuItem], NoError> {
-        guard canCopy else { return .single([]) }
+    override func menu(in window: PlatformWindow?) -> [ContextMenuItem] {
+        guard canCopy else { return [] }
         let text = displayedValue.string
         let translationContext = canTranslate ? context : nil
         let fromLanguage = translationContext == nil ? nil : Translate.detectLanguage(for: text)
@@ -143,7 +134,7 @@ class TextAndLabelItem: PeerInfoRowItem {
             "copyTitle": .string(copyMenuText), "language": fromLanguage.map { .string(Translate.canonicalLanguageCode($0)) } ?? .null,
             "target": .string(Translate.canonicalLanguageCode(appAppearance.languageCode)), "excluded": .list(excluded.map { .string(Translate.canonicalLanguageCode($0)) }),
         ])
-        let items = LoomMenuHost.items(actions) { [weak self] id in
+        let items = LoomMenuHost.items(actions) { [weak self, weak window] id in
             switch id.asString {
             case "copy":
                 guard let self else { return }
@@ -156,7 +147,7 @@ class TextAndLabelItem: PeerInfoRowItem {
                     } else {
                         Platform.current.pasteboard.copy(text)
                     }
-                    if let window = self.scrollHost?.window {
+                    if let window {
                         LoomAppUI.toast(L.share.linkCopied, for: window)
                     }
                 }
@@ -167,6 +158,16 @@ class TextAndLabelItem: PeerInfoRowItem {
                 break
             }
         }
-        return .single(items + added_contextItems)
+        return items + added_contextItems
+    }
+}
+
+extension PeerInfoRowText {
+    func copyCode(_ index: Int, interactions: TextViewInteractions, in window: PlatformWindow) {
+        let blocks = PeerInfoLoomRowsItem.codeBlocks(segments)
+        guard blocks.indices.contains(index) else { return }
+        let code = (string as NSString).substring(with: blocks[index].range)
+        (interactions.copyToClipboard ?? { Platform.current.pasteboard.copy($0) })(code)
+        LoomAppUI.toast(L.share.linkCopied, for: window)
     }
 }

@@ -76,8 +76,6 @@ func peerMediaProfileReadiness(peerView: Signal<Bool, NoError>, pageData: Signal
     }
 }
 
-let peerMediaNavigation = PeerMediaNavigation<PeerMediaCollectionMode> { PeerInfoStructure.resolve($0, $1, document: "peer.info.media-navigation") }
-
 func peerMediaGiftIconFile(_ gift: ProfileGiftsContext.State.StarGift) -> TelegramMediaFile? {
     switch gift.gift {
     case let .generic(gift):

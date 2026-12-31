@@ -99,14 +99,6 @@ final class PeerMediaLoomRulesTests: PeerInfoInstalledTestCase {
         XCTAssertEqual(values, [false, true])
     }
 
-    func testTheBundledDocumentAnswersForTheTabs() {
-        XCTAssertNil(peerMediaNavigation.observe(opening: .init(mode: .file, until: 10), observedAt: 3, loaded: true, modes: [.photoOrVideo, .file], requested: nil, initial: nil).opening)
-        XCTAssertEqual(peerMediaNavigation.request(.file, loaded: true, available: [.gifts, .photoOrVideo, .saved]).selected, .saved)
-        XCTAssertEqual(peerMediaNavigation.reselect(.file, shown: .file, clickedTab: true, hasTable: true)?.updated, true)
-        XCTAssertEqual(peerMediaNavigation.escape(selecting: false, showingStoryPage: true), .storyPage)
-        XCTAssertEqual(peerMediaNavigation.changePage(from: .file, to: .gifts, tabs: [.file, .gifts]).updated, true)
-    }
-
     func testAMainTabIsOneTheServerKnows() {
         XCTAssertEqual([PeerMediaCollectionMode.stories, .photoOrVideo, .webpage, .saved, .polls].map(\.profileTab), [.posts, .media, .links, nil, nil])
     }

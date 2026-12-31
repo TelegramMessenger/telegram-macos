@@ -1,6 +1,5 @@
 import Foundation; import PlatformServices
 import HostedRows
-import SwiftSignalKit
 import TelegramCore
 import TelegramTheme
 import TelegramContext
@@ -13,7 +12,6 @@ import InlineText
 
 final class PeerInfoLoomRowsItem: PeerInfoRowItem {
     let rows: [PeerInfoRowItem]
-    let containsSectionText: Bool
     let legacyActionIds: [Int]
     let hoursRow: PeerInfoHoursRowItem?
     let birthdayRow: TextAndLabelItem?
@@ -28,7 +26,6 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
     init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, rows: [PeerInfoRowItem], legacyActionIds: [Int] = [], onExpand: @escaping (AnyHashable) -> Void = { _ in }) {
         self.onExpand = onExpand
         self.rows = rows
-        self.containsSectionText = rows.contains { $0.viewType == .textTopItem || $0.viewType == .textBottomItem }
         self.legacyActionIds = legacyActionIds
         self.hoursRow = rows.lazy.compactMap { $0 as? PeerInfoHoursRowItem }.first
         self.birthdayRow = rows.lazy.compactMap { $0 as? TextAndLabelItem }.first(where: \.usesBirthdayTextSystem)
@@ -55,7 +52,7 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
 
     var containsHours: Bool { hoursRow != nil }
     var containsCommunity: Bool { communityRow != nil }
-    var containsInfoText: Bool { rows.contains { $0 is TextAndLabelItem || $0 is PeerInfoActionRowItem || $0 is UnofficialWarningItem } }
+    var containsInfoText: Bool { rows.contains { $0 is TextAndLabelItem || $0 is PeerInfoActionRowItem || $0 is UnofficialWarningItem || $0 is PeerInfoSectionTextItem } }
 
     var pageKey: String? {
         didSet {
@@ -67,6 +64,10 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
 
     func localRowId(_ index: Int) -> String {
         keyPrefix + "r\(index)"
+    }
+
+    func elementId(at index: Int) -> String {
+        rows[index] is TextAndLabelItem || rows[index] is PeerInfoLocationRowItem ? localRowId(index) : rowId(at: index)
     }
 
     func textID(_ row: TextAndLabelItem, index: Int) -> String {
@@ -93,7 +94,6 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
 
     var needsLiveRecord: Bool {
         containsCommunity || personalChannelRow != nil || locationRow != nil || containsHours || warningRow != nil
-            || containsSectionText
     }
 
     var warningRow: UnofficialWarningItem? {
@@ -109,8 +109,7 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
     }
 
     var inlineStickerTexts: [[PeerInfoTextSegment]] {
-        let verification = sectionTextRows.first { $0.profileRole["verification"] == .bool(true) }?.text.segments
-        return infoRows.map(\.displayedValue.segments) + [verification].compactMap { $0 }
+        infoRows.map(\.displayedValue.segments) + sectionTextRows.map(\.text.segments)
     }
 
     var personalChannelEmoji: (items: [InlineStickerItem], color: PlatformColor) {
@@ -161,12 +160,8 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
         return record
     }
 
-    func record(profileText: PeerInfoProfileRowText, scale: CGFloat) -> Value {
-        if needsLiveRecord {
-            return makeRecord(profileText: profileText, scale: scale)
-        }
-        profileText.reset()
-        return record()
+    func record(scale: CGFloat) -> Value {
+        needsLiveRecord ? makeRecord(scale: scale) : record()
     }
 
     override var height: CGFloat {
@@ -182,44 +177,6 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
         return hoursRow.resizeAnchor(previous: previousHours)
     }
 
-    func rowIndex(atY y: CGFloat) -> Int? {
-        var top: CGFloat = 0
-        for (index, row) in rows.enumerated() {
-            let bottom = top + row.height
-            if y >= top && y < bottom { return index }
-            top = bottom
-        }
-        return nil
-    }
-
-    func isBirthdayRow(atY y: CGFloat) -> Bool {
-        guard let birthdayRow, let index = rowIndex(atY: y) else { return false }
-        return rows[index] === birthdayRow
-    }
-
-    func usesInlineMenu(atY y: CGFloat) -> Bool {
-        guard let index = rowIndex(atY: y) else { return false }
-        return rows[index] is PeerInfoSectionTextItem || rows[index] is PeerInfoLocationRowItem
-    }
-
-    override func menuItems(in location: NSPoint) -> Signal<[ContextMenuItem], NoError> {
-        guard let index = rowIndex(atY: location.y) else { return .single([]) }
-        let items = rows[index].menuItems(in: location)
-        let copiesPlainText = (rows[index] as? TextAndLabelItem).map { $0.canCopy && $0._copyToClipboard == nil } == true
-        guard copiesPlainText else { return items }
-        return items |> map { [weak self] items in
-            if let copy = items.first, let handler = copy.handler {
-                copy.handler = { [weak self] in
-                    handler()
-                    if let window = self?.scrollHost?.window {
-                        LoomAppUI.toast(L.share.linkCopied, for: window)
-                    }
-                }
-            }
-            return items
-        }
-    }
-
     func adoptDocumentHeights(from previous: PeerInfoLoomRowsItem) {
         let heights = Dictionary(previous.rows.map { ($0.stableId, $0.documentHeight) }, uniquingKeysWith: { first, _ in first })
         for row in rows where row.documentHeight == 0 {
@@ -230,9 +187,8 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
     func readDocumentHeights(_ rowFrame: (String) -> CGRect?) -> Bool {
         var changed = false
         for (index, row) in rows.enumerated() {
-            guard row is TextAndLabelItem || row is PeerInfoLocationRowItem || row is PeerInfoActionRowItem || row is UnofficialWarningItem,
-                  let frame = rowFrame(row is PeerInfoActionRowItem || row is UnofficialWarningItem ? rowId(at: index) : localRowId(index)),
-                  frame.height > 0, row.documentHeight != frame.height else { continue }
+            guard row is TextAndLabelItem || row is PeerInfoLocationRowItem || row is PeerInfoActionRowItem || row is UnofficialWarningItem || row is PeerInfoSectionTextItem,
+                  let frame = rowFrame(elementId(at: index)), frame.height > 0, row.documentHeight != frame.height else { continue }
             row.documentHeight = frame.height
             changed = true
         }
@@ -290,8 +246,16 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
         let model = rows[index]
         if kind.hasPrefix("code:"), let block = Int(kind.dropFirst("code:".count)) {
             guard let window = control?.hostWindow else { return }
-            (model as? PeerInfoSectionTextItem)?.copyCode(block, interactions: LinkHooks.globalLinkExecutor(), in: window)
-            (model as? TextAndLabelItem)?.copyCode(block, in: window)
+            if let row = model as? TextAndLabelItem {
+                row.displayedValue.copyCode(block, interactions: row.linkInteractions, in: window)
+            } else {
+                (model as? PeerInfoSectionTextItem)?.text.copyCode(block, interactions: LinkHooks.globalLinkExecutor(), in: window)
+            }
+            return
+        }
+        if kind == "menu" {
+            guard let view = control as? LoomView else { return }
+            view.showMenu(model.menu(in: view.hostWindow), appearance: menuPresentation)
             return
         }
         guard model.viewType != .textTopItem, model.viewType != .textBottomItem else { return }
@@ -317,11 +281,6 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
         switch kind {
         case "launch":
             row.launchApp?()
-        case "menu":
-            if row.profileRole["kind"] != nil, row.canCopy,
-               let event = (control as? LoomView)?.menuEvent?.platformEvent ?? Platform.current.input.currentEvent {
-                scrollHost?.peerInfoShowMenu(for: self, event: event)
-            }
         case "qr":
             if let anchor = (control as? LoomPresentationHost) ?? (control as? LoomView)?.popoverAnchor(id: "qr:" + rowId(at: index)) {
                 row.qrCode?(anchor)

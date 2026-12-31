@@ -40,17 +40,18 @@ final class PeerMediaFactsTests: XCTestCase {
 
     func testThePageReadsItsTabs() throws {
         let tabs: [PeerMediaTabEntry<Tab>] = [(.gifts, true, true), (.photoOrVideo, false, true), (.file, true, false)]
-        func page(_ tabs: [PeerMediaTabEntry<Tab>], opening: PeerMediaPendingTab<Tab>? = nil, at time: Double = 0, requested: Tab? = nil) throws -> LoomRecord {
+        func page(_ tabs: [PeerMediaTabEntry<Tab>], at time: Double = 0, _ facts: [String: Value] = [:]) throws -> LoomRecord {
             let page = try ProfileDocument.runtime("peerinfo.media.loom")
-            page.set("model", .record(peerMediaPageFacts(tabs, bot: false, channel: true, opening: opening, observedAt: time, requested: requested)))
+            page.set("model", .record(peerMediaPageFacts(tabs, bot: false, channel: true, observedAt: time).merging(facts) { $1 }))
             page.handle("change", ["model"])
             guard case let .record(data)? = page.value(of: "data") else { return [:] }
             return data
         }
-        let opened = try page(tabs, opening: .init(mode: .file, until: 10), at: 10)
+        let opening: [String: Value] = ["openingTab": ["id": 1, "deadline": 10]]
+        let opened = try page(tabs, at: 10, opening)
         XCTAssertEqual([opened["ids"], opened["loaded"], opened["channel"], opened["bot"], opened["initial"]], [[-5, 1], true, true, false, 1])
-        XCTAssertEqual(try page(tabs, opening: .init(mode: .file, until: 10), at: 11)["initial"], .null)
-        XCTAssertEqual(try page(tabs, requested: .webpage)["fallback"], 1)
+        XCTAssertEqual(try page(tabs, at: 11, opening)["initial"], .null)
+        XCTAssertEqual(try page(tabs, ["mode": 2])["fallback"], 1)
         XCTAssertEqual(try page([(.gifts, true, false)])["loaded"], false)
     }
 
