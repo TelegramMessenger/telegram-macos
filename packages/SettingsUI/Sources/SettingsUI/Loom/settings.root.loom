@@ -294,6 +294,8 @@ on open(id) {
         else { ui.menu("headerAction", headerActions()) }
     } else if id == "headerLogout" {
         app.presentModal("settings.logout", [:], "account-edit")
+    } else if id == "headerEdit" {
+        settingsRoot.openScreen("settings.editAccountInfo")
     } else if id == "passport" {
         ui.info(l10n("Passport.NotSupported"))
     } else if id == "addAccount" && data.accountPicker != nil {
