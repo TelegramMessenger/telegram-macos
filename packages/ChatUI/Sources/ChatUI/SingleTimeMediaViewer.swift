@@ -20,9 +20,9 @@ func videoData(for media: TelegramMediaFile, resource: EngineMediaResource.Resou
 }
 
 final class SingleTimeMedia: LoomPageBackend {
-    private let message: EngineRawMessage, file: TelegramMediaFile?, player: LoomResourcePlayback, dissolve: (AnyObject?, String, String) -> Void
+    private let message: EngineRawMessage, file: TelegramMediaFile?, player: LoomResourcePlayback, dissolve: (AnyObject?, String) -> Void
 
-    init(_ message: EngineRawMessage, _ file: TelegramMediaFile?, _ player: LoomResourcePlayback, dissolve: @escaping (AnyObject?, String, String) -> Void) {
+    init(_ message: EngineRawMessage, _ file: TelegramMediaFile?, _ player: LoomResourcePlayback, dissolve: @escaping (AnyObject?, String) -> Void) {
         (self.message, self.file, self.player, self.dissolve) = (message, file, player, dissolve)
     }
 
@@ -46,7 +46,7 @@ final class SingleTimeMedia: LoomPageBackend {
         case .consumeMedia: if player.allowsConsumption { _ = backend.engine.messages.markMessageContentAsConsumedInteractively(messageId: message.id).startStandalone() }
         case .stopMedia: player.stop()
         case .releaseMedia: player.releasePlayback()
-        case let .dissolveMedia(element, excluded): dissolve(call.origin, element, excluded)
+        case let .dissolveMedia(element, _): dissolve(call.origin, element)
         default: return false
         }
         return true
@@ -89,18 +89,14 @@ func showSingleTimeMedia(context: any AccountContextProtocol, message: EngineRaw
                 _ = resourcesEngine.removeExpiredMedia().startStandalone()
             }
         })
-        let page = SingleTimeMedia(message, file, player) { origin, id, excluded in
-            guard !isLite(.animations), let view = origin as? LoomView, let window = view.hostWindow,
-                  let media = view.element(withId: id) else { return }
-            let rect = view.rect(of: media).intersection(view.bounds)
-            guard !rect.isEmpty else { return }
-            let button = view.attachmentLayer(id: excluded)
-            let hidden = button?.isHidden ?? false, videoHidden = video?.surface.isHidden ?? false
+        let page = SingleTimeMedia(message, file, player) { origin, id in
+            guard !isLite(.animations), let view = origin as? any LoomPageView, let window = view.hostWindow,
+                  let rect = view.pageRect(id: id), !rect.isEmpty else { return }
+            let videoHidden = video?.surface.isHidden ?? false
             let image = Platform.current.compositor.batch(animated: false) {
-                button?.isHidden = true
                 video?.surface.isHidden = true
-                defer { button?.isHidden = hidden; video?.surface.isHidden = videoHidden }
-                return view.snapshotPicture(in: rect)
+                defer { video?.surface.isHidden = videoHidden }
+                return view.snapshot(id: id, scale: nil)
             }
             if let image { _ = ApplyDustAnimation(in: window, frame: view.convert(rect, to: nil), image: image) }
         }

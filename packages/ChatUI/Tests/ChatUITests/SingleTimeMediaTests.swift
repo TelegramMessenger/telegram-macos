@@ -13,7 +13,7 @@ final class SingleTimeMediaTests: XCTestCase {
         let chats = try PrivateChats(), backend = LoomAppDataAccountBackend(engine: chats.engine, hooks: .init(visibility: .never())), call = LoomCall(trust: .app) { _, _ in }
         defer { chats.close() }
         var played = 0, allowed = false, shown: [LoomAppDataRead: Value] = [:]
-        let page = SingleTimeMedia(chats.open, nil, LoomResourcePlayback(allowed: { allowed }, start: { _ in played += 1; return {} })) { _, _, _ in }
+        let page = SingleTimeMedia(chats.open, nil, LoomResourcePlayback(allowed: { allowed }, start: { _ in played += 1; return {} })) { _, _ in }
         let stops = try [.mediaInfo, .mediaExists].map { read in page.observe(try XCTUnwrap(LoomReadRequest(read, [])), call, backend) { shown[read] = $0.value } }
         defer { stops.forEach { $0?() } }
         wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in shown[.mediaExists] == true }, object: nil)], timeout: 5)
