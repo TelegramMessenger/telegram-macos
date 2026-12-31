@@ -39,7 +39,7 @@ final class LoomScreenRegistryTests: XCTestCase {
         try register("test.registry.page", "state focus = \"\"\nstate rows = []\non more() { emit(\"needRows\", \"rows\", nil, 10) }\nScrollView { Text(focus).id(\"label\") }")
         let controller = try XCTUnwrap(LoomScreens.controller("test.registry.page", environment: environment, account: nil, state: ["focus": .string("lockdown")]) as? LoomScreenController)
         _ = controller.view
-        XCTAssertEqual(controller.loomView?.runtime.value(of: "focus")?.asString, "lockdown")
+        XCTAssertEqual(controller.slotValue("focus")?.asString, "lockdown")
         var demand: [[Value]] = []
         controller.onEvent = { if $0 == "needRows" { demand.append($1) } }
         for _ in 0..<2 { XCTAssertTrue(controller.handle("more")) }
@@ -209,7 +209,7 @@ final class LoomScreenRegistryTests: XCTestCase {
         let card = try XCTUnwrap(LoomModals.controllers(in: window).last as? LoomScreenModal)
         _ = card.screen.view
         card.screen.handle("save")
-        let answered = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in page.loomView?.runtime.value(of: "answer") == "Laptop!" }, object: nil)
+        let answered = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in page.slotValue("answer") == "Laptop!" }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [answered], timeout: 5), .completed)
     }
 
@@ -234,7 +234,7 @@ final class LoomScreenRegistryTests: XCTestCase {
         """, libraries: libraries)
         let list = try XCTUnwrap(LoomScreens.controller("test.registry.list", environment: environment) as? LoomScreenController)
         window.contentView?.addSubview(list.view)
-        func answers() -> [String] { list.loomView?.runtime.value(of: "answers")?.asList?.map(\.text) ?? [] }
+        func answers() -> [String] { list.slotValue("answers")?.asList?.map(\.text) ?? [] }
         func expect(_ answer: String, _ action: () throws -> Void) rethrows {
             let before = answers()
             try autoreleasepool { try action() }

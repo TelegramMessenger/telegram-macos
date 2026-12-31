@@ -15,6 +15,7 @@ import InputDataUI
 import InstantPageUI
 import LocalAnimations
 import LockdownDialogs
+import LoomApp
 import LottiePlayer
 import PeerModerationUI
 import PlatformServices

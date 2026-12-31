@@ -3,8 +3,6 @@ import PlatformServices
 import TelegramContext
 import InputDataUI
 import WalletContext
-import LoomCore
-import LoomUI
 import LoomTelegram
 
 enum WalletImportMode: Equatable {

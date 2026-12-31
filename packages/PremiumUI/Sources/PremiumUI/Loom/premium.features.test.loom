@@ -98,6 +98,37 @@ test "stickers round to the closest slot and wrap past the last one" {
     expect(selectedSticker(0.5, 0) == 0)
 }
 
+test "an empty carousel plays no effect" {
+    set(data: ["width": 380, "height": 530, "initial": "premium_stickers", "accept": ["kind": "ok"]])
+    handle("carouselScroll", args: [0, -400, "began", false, true])
+    expect(position == 0.2 && playingEffects == [])
+}
+
+test "the selected sticker plays its effect once and again when it returns" {
+    set(data: ["width": 380, "height": 530, "initial": "premium_stickers", "accept": ["kind": "ok"]],
+        stickers: ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"], stickerEffects: ["fx-a", "fx-b", "", "fx-d"])
+    expect(playingEffects == [["sticker": 0, "run": 1, "source": "frames:fx-a:once:rate=30"]])
+    handle("carouselScroll", args: [0, -80, "began", false, true])
+    expect(count(playingEffects) == 1)
+    handle("carouselScroll", args: [0, -60, "changed", false, true])
+    expect(playingEffects == [["sticker": 0, "run": 1, "source": "frames:fx-a:once:rate=30"], ["sticker": 1, "run": 2, "source": "frames:fx-b:once:rate=30"]])
+    handle("carouselScroll", args: [0, 60, "changed", false, true])
+    expect(playingEffects == [["sticker": 1, "run": 2, "source": "frames:fx-b:once:rate=30"], ["sticker": 0, "run": 3, "source": "frames:fx-a:once:rate=30"]])
+    handle("stickerEffectEnded", args: [1])
+    expect(count(playingEffects) == 2)
+    handle("stickerEffectEnded", args: [2])
+    expect(playingEffects == [["sticker": 0, "run": 3, "source": "frames:fx-a:once:rate=30"]])
+}
+
+test "an effect ends with its sticker out of view and a sticker without one plays none" {
+    set(data: ["width": 380, "height": 530, "initial": "premium_stickers", "accept": ["kind": "ok"]],
+        stickers: ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"], stickerEffects: ["fx-a", "fx-b", "", "fx-d"])
+    handle("carouselScroll", args: [0, -400, "began", false, true])
+    expect(selectedSticker(position, 10) == 2 && playingEffects == [])
+    handle("carouselScroll", args: [0, 400, "changed", false, true])
+    expect(playingEffects == [["sticker": 0, "run": 2, "source": "frames:fx-a:once:rate=30"]])
+}
+
 test "download animation starts and resets at the same strict clock boundaries" {
     handle("demoPlayback", args: [0.85])
     expect(effect == nil)

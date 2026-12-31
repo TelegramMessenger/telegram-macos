@@ -3,7 +3,6 @@ import ChatUI
 import FeatureNavigation
 import Foundation
 import InputDataUI
-import LoomUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramUtils

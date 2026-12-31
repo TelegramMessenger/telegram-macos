@@ -1,5 +1,5 @@
 import ChatCore
-import LoomUI
+import InputDataUI
 import ModelPreviewUI
 
 extension ModelPreviewBubbleView: @retroactive ChatModelPreviewView {

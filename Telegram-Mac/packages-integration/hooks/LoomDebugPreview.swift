@@ -3,7 +3,6 @@ import LoomTelegramAPI
 import AppWiring
 import Cocoa
 import PlatformServices; import Colors
-import LoomUI
 import LoomTelegram
 import LoomTools
 import SettingsUI

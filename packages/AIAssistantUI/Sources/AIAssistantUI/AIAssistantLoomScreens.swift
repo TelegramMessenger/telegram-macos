@@ -4,7 +4,6 @@ import InputDataUI
 import LocalAgent
 import LoomApp
 import LoomTelegramAPI
-import LoomUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -53,7 +52,7 @@ final class AIShortcutsBox: LoomScreenLibrary, LoomPageBackend {
         case .shortcutLibraryEdit(let inputId, let inputRow):
             let s = inputId.flatMap { store.shortcut($0) }
             if inputId == nil || s != nil {
-                shortcuts.edit(s, window: contents?.floatingWindow ?? context.window, from: .shortcutAnchor((call.origin as? LoomView)?.interactionView(id: inputRow)))
+                shortcuts.edit(s, window: contents?.floatingWindow ?? context.window, from: (call.origin as? any LoomPageView).map { .element(inputRow, in: $0) } ?? .automatic)
             }
         case .shortcutLibraryRun(let inputId):
             if let contents, let s = store.shortcut(inputId), !AIShortcutScript.needsChat(s.script) || shortcuts.chat(contents) != nil {

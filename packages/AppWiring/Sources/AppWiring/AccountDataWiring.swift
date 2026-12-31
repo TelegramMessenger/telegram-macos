@@ -4,6 +4,7 @@ import ChatListUI
 import ChatUI
 import HiddenChats
 import InputDataUI
+import LoomApp
 import LoomSignalBridge
 import StarsUI
 import SwiftSignalKit

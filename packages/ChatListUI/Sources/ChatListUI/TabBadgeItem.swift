@@ -1,5 +1,5 @@
+import InputDataUI
 import PlatformServices; import Foundation; import LoomApp
-import LoomUI
 import SwiftSignalKit
 import TelegramContext
 import LocalAnimations

@@ -110,6 +110,7 @@ public final class LoomEmbeddedScreen {
 
     @discardableResult
     public func handle(_ name: String, _ arguments: [Value] = []) -> Bool { application.handle(name, arguments) }
+    public func slotValue(_ slot: String) -> Value? { application.value(of: slot) }
 
     public func performPresentationUpdate(appearance: Appearance, _ changes: (LoomTheme) -> Void) {
         let refresh = prepareAppearance(appearance)
