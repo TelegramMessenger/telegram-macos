@@ -218,7 +218,7 @@ extension SelectionControlsTests {
         let mark = try XCTUnwrap(layer.sublayers?.first)
         XCTAssertEqual(layer.bounds.size, CGSize(width: 22, height: 22))
         XCTAssertEqual(layer.opacity, 0.7, accuracy: 1e-6)
-        XCTAssertFalse(Flattener.isFlattenable(e))
+        XCTAssertTrue(view.attachmentLayer(for: e) === layer)
         view.setAndUpdate("on", .bool(true))
         XCTAssertEqual(mark.opacity, 1)
         XCTAssertEqual(view.accessibilityChildrenThroughScrollAreas().compactMap { $0 as? NSAccessibilityElement }.first { $0.accessibilityRole() == .checkBox }?.accessibilityValue() as? NSNumber, 1)

@@ -105,8 +105,9 @@ extension ButtonContentStateTests {
 
     func testStateContentKeepsItsOwnLayer() throws {
         let view = try makeView("VStack { Button { Image(\"a\").hoverImage(\"b\") } }", prelude: false)
-        XCTAssertFalse(Flattener.isFlattenable(try firstElement(view, .image)))
-        XCTAssertNotNil(displayLayers(view, try firstElement(view, .image)).first { $0.contents != nil })
+        let image = try firstElement(view, .image)
+        XCTAssertNotNil(view.attachmentLayer(for: image))
+        XCTAssertNotNil(displayLayers(view, image).first { $0.contents != nil })
     }
 
     func testCursorResolvesOverTheView() throws {
