@@ -34,3 +34,27 @@ fn command_names_require_a_boundary_after_the_caret() {
     assert!(command("/abc_2", 5).is_none());
     assert!(command("/a\u{301}", 2).is_none());
 }
+
+#[test]
+fn copied_keycaps_trigger_emoji_suggestions_with_or_without_the_selector() {
+    use telegram_input_context::{Found, STICKERS, SWAP_EMOJI, query_at};
+    let platform = line::Recorded::read(include_str!("classes.txt"));
+    let query = |text: &str| query_at(text, text.len()..text.len(), true, &platform);
+    for key in "#*0123456789".chars() {
+        for selector in ["", "\u{fe0f}"] {
+            let emoji = format!("{key}{selector}\u{20e3}");
+            assert_eq!(
+                query(&emoji),
+                Some(Found { kinds: SWAP_EMOJI | STICKERS, range: 0..emoji.len(), query: None }),
+                "{emoji:?}"
+            );
+        }
+    }
+    let prefix = "看 ";
+    let sentence = format!("{prefix}1\u{20e3}");
+    assert_eq!(query(&sentence), Some(Found { kinds: SWAP_EMOJI, range: prefix.len()..sentence.len(), query: None }));
+    for input in ["#", "*", "0", "A\u{20e3}", "1\u{20e2}", "1\u{fe0e}\u{20e3}"] {
+        let emoji_flags = query(input).map_or(0, |r| r.kinds & (SWAP_EMOJI | STICKERS));
+        assert_eq!(emoji_flags, 0, "{input:?}");
+    }
+}
