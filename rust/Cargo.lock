@@ -51,7 +51,6 @@ dependencies = [
  "loom-glass",
  "loom-gltf",
  "loom-model-payload",
- "loom-model-poses",
  "loom-motion",
  "loom-page-rules",
  "loom-physics",
@@ -277,6 +276,9 @@ version = "0.1.0"
 [[package]]
 name = "loom-spelling"
 version = "0.1.0"
+dependencies = [
+ "loom-strings",
+]
 
 [[package]]
 name = "loom-strings"
