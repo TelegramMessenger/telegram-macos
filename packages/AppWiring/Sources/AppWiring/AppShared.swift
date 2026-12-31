@@ -6,7 +6,7 @@ import GalleryUI
 import GroupCallScreenUI
 import InAppSettings
 import InputDataUI
-import LoomUI
+import LoomApp
 import PlatformServices
 import PrivateCallScreen
 import SwiftSignalKit

@@ -1,18 +1,10 @@
 @testable import FoundationUtils
 #if os(Windows)
-import PlatformWindows
 import WinSDK
 #endif
 import XCTest
 
 final class DateAndMessageTests: XCTestCase {
-    #if os(Windows)
-    override class func setUp() {
-        super.setUp()
-        WindowsTimeZone.start()
-    }
-    #endif
-
     override func tearDown() {
         DateUtils.setDateLocalizationFunc { _ in nil }
         super.tearDown()

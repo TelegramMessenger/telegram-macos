@@ -2,6 +2,7 @@ import Foundation
 import LoomApp
 import LoomCore
 import LoomUI
+@_exported import class LoomUI.ContextMenuItem
 import PlatformServices; import Colors
 import TelegramTheme
 import ColorPalette
@@ -96,8 +97,7 @@ public final class LoomMenuHost: ContextMenuSource {
     @discardableResult
     public static func show(_ id: String, bundle: Bundle, data: [String: Value], event: PlatformInputEvent, for anchor: PlatformHost, account: AnyObject? = nil, options: Options = Options(), pick: @escaping (String) -> Void) -> Bool {
         show(id, bundle: bundle, data: .record(LoomRecord(data)), event: event, for: anchor, account: account, options: options) { _, args in
-            guard let id = args.first?.asString else { return }
-            pick(id)
+            if let id = args.first?.asString { pick(id) }
         }
     }
 

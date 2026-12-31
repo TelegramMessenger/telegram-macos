@@ -1,5 +1,5 @@
 import Foundation
-import LoomUI
+import LoomApp
 
 public struct RichCorners: Equatable {
     public var topLeading: CGFloat

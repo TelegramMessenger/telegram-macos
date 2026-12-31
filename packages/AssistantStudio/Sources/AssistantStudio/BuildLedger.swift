@@ -1,5 +1,5 @@
 import Foundation
-import LoomUI
+import LoomApp
 import LoomPlugins
 
 extension LoomPluginRecord {
@@ -38,7 +38,7 @@ final class BuildLedger {
         var index: Index
         do {
             index = try LoomPluginMetadata.decode(Index.self, from: data)
-        } catch let error as LoomCompilation.Failure where error.transient {
+        } catch let error as LoomCompilationFailure where error.transient {
             throw error
         } catch let error as LoomPluginMetadataPending {
             throw error

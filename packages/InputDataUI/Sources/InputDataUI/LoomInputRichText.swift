@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 import TelegramCore
 
 public enum LoomInputRichText {

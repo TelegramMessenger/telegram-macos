@@ -1,8 +1,8 @@
 import InputDataUI
-import LoomCore
+import LoomApp
 
 struct FeatureStrings {
-    private let plan: LoomValuePlan
-    init(_ id: String) { plan = LoomScreenSource.bundledPlan(id: id, bundle: .module, input: "event") }
-    func callAsFunction(_ event: Value) -> String { plan.evaluate(event, environment: LoomStrings.shared).text }
+    private let document: Document
+    init(_ id: String) { document = try! LoomScreenSource.bundled(id: id, bundle: .module).bundledDocument() }
+    func callAsFunction(_ event: Value) -> String { Rules(document: document, environment: LoomStrings.shared, libraries: .standard, trust: .app).run("describe", [event], reading: "message")?.text ?? "" }
 }

@@ -1,5 +1,4 @@
 import TelegramLinks
-import LoomUI
 import AppAnalytics
 import ChatModeTypes
 import FeatureScreensUI

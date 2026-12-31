@@ -6,7 +6,6 @@ import Foundation
 import InputDataUI
 import TelegramCore
 import SwiftSignalKit
-import LoomUI
 import PlatformServices
 import TelegramTheme
 import TelegramUtils
@@ -94,7 +93,8 @@ public struct MediaExport {
                         guard !isBlocked else { return }
                         let success = (try? destination.copy(from: data.storagePath)) != nil
                         Queue.mainQueue().async {
-                            success ? delay(0.3, closure: { FeatureFilePanelsHooks.showSavedPathSuccess(url.path, window) }) : fail()
+                            guard success else { return fail() }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { FeatureFilePanelsHooks.showSavedPathSuccess(url.path, window) }
                         }
                     }
                 }

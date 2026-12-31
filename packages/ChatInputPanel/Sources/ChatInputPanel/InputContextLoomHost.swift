@@ -1,7 +1,6 @@
 import ChatCore
 import TelegramMedia
 import Foundation
-import InlineStickerLayer
 import LoomTelegram
 import InputDataUI
 import LoomApp
@@ -19,10 +18,6 @@ final class InputContextLoomHost {
         let session = InputContextLoomMedia(chatInteraction: chatInteraction, widgetHeights: widgetHeights)
         session.transfers = context.bindLoomTransfers(resource: { [weak session] in session?.inlineAudio($0)?.resource }, play: { [weak session] in session?.playAudio($0) })
         let images = LoomPeerAvatars.make(account: context.account)
-        images.inlineEmoji = { [weak context, weak session] id, size, tint in
-            guard let emoji = session?.emojis[id], let context else { return nil }
-            return LoomAnimatedEmoji.make(InlineStickerItem(source: .attribute(emoji)), size: size, tint: tint, context: context)
-        }
         let libraries = LoomTelegramLibraries.mediaPicker(peek: { [weak session] _ in session?.peek() }) { [weak session] key, _, silent, schedule, _ in
             session?.commitMedia(key, silent: silent, schedule: schedule) ?? false
         }
