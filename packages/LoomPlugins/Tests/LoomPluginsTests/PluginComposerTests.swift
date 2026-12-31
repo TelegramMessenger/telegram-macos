@@ -4,7 +4,6 @@ import AppKit
 import Foundation
 import LoomCompiler
 import LoomCompilerXPC
-import LoomCore
 import LoomTelegramAPI
 @_spi(LoomTools) import LoomUI
 import PlatformServices

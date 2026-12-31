@@ -3,7 +3,6 @@ import LoomAudio
 import LoomAudioPayload
 import LoomCompiler
 import LoomCompilerXPC
-import LoomCore
 import LoomUI
 import XCTest
 @testable import LoomPlugins

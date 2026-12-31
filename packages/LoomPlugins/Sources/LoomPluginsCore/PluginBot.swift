@@ -5,7 +5,7 @@ import FoundationNetworking
 #endif
 import LoomAssetClient
 import LoomAssetWire
-import LoomCore
+import LoomApp
 
 public struct LoomPluginBotFailure: Error, Equatable {
     public enum Kind: String {
