@@ -13,7 +13,7 @@ final class ChatListMessageCounters {
     private init(tracker: AccountViewTracker) { self.tracker = tracker }
     deinit { tracker.endMessageCounterContext(context: context) }
 
-    static func observe(_ view: LoomView, tracker: AccountViewTracker, item: @escaping (String) -> EngineChatList.Item?) {
+    static func observe(_ view: any LoomPageView, tracker: AccountViewTracker, item: @escaping (String) -> EngineChatList.Item?) {
         let counters = ChatListMessageCounters(tracker: tracker)
         let refresh = { [weak view, counters] in
             guard let view, !counters.moving, !counters.scheduled else { return }
@@ -29,13 +29,18 @@ final class ChatListMessageCounters {
             onUpdate?(metrics)
             refresh()
         }
-        view.addScrollObserver { _ in refresh() }
-        view.addLiveScrollObserver { element, started in
-            guard element.style.id == ChatListLoomBody.rowScope else { return }
-            counters.moving = started
-            if !started { refresh() }
+        if let view = view as? LoomView {
+            view.addScrollObserver { _ in refresh() }
+            view.addLiveScrollObserver { element, started in
+                guard element.style.id == ChatListLoomBody.rowScope else { return }
+                counters.moving = started
+                if !started { refresh() }
+            }
+            view.onVisibleRectChange = { _ in refresh() }
         }
+        let changeWindow = view.onWindowChange
         view.onWindowChange = { change in
+            changeWindow?(change)
             if case .attachment(nil) = change { counters.moving = false }
             refresh()
         }
@@ -44,11 +49,10 @@ final class ChatListMessageCounters {
             refresh()
         }
         view.onHostUnhide = refresh
-        view.onVisibleRectChange = { _ in refresh() }
         refresh()
     }
 
-    private func update(_ view: LoomView, item: (String) -> EngineChatList.Item?) {
+    private func update(_ view: any LoomPageView, item: (String) -> EngineChatList.Item?) {
         let isShown = view.window != nil && !view.isHiddenOrHasHiddenAncestor && !view.visibleRect.isEmpty
         if isShown {
             let visible = Self.visibleThreads(in: view, item: item)
@@ -63,7 +67,7 @@ final class ChatListMessageCounters {
         }
     }
 
-    static func visibleThreads(in view: LoomView, item: (String) -> EngineChatList.Item?) -> Set<EnginePeerAndThreadId> {
+    static func visibleThreads(in view: any LoomPageView, item: (String) -> EngineChatList.Item?) -> Set<EnginePeerAndThreadId> {
         var result = Set<EnginePeerAndThreadId>()
         for row in view.visibleRows(within: ChatListLoomBody.rowScope) {
             guard let key = row.key.asString, let chat = item(key) else { continue }

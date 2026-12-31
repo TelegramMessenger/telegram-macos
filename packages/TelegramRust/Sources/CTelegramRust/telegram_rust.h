@@ -507,7 +507,6 @@ TELEGRAM_RUST_RAW_FILL(telegram_music_features_reset);
 TELEGRAM_RUST_RAW_FILL(telegram_music_features_status);
 TELEGRAM_RUST_RAW_ANSWER(telegram_music_beats_open);
 TELEGRAM_RUST_RAW_FILL(telegram_music_beats_reset);
-TELEGRAM_RUST_RAW_FILL(telegram_music_beats_tempo);
 TELEGRAM_RUST_RAW_FILL(telegram_music_beats_append);
 TELEGRAM_RUST_RAW_FILL(telegram_music_beats_sample);
 

@@ -3,10 +3,9 @@ import Foundation
 import SwiftSignalKit
 import PlatformServices; import TelegramTheme
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomTelegram
 import LoomTools
-import LoomUI
 import SettingsUI
 
 enum Mockups {
@@ -116,7 +115,7 @@ enum Mockups {
     private static func compile(_ name: String, folder: LoomMockupFolder) throws -> Document {
         do {
             return try folder.compile(name, prelude: prelude)
-        } catch let error as LoomCompilation.Failure {
+        } catch let error as LoomCompilationFailure {
             throw DevInspectorError("compile_failed", "\(name).loom:\(error.line):\(error.column): \(error.message)")
         } catch {
             throw DevInspectorError("compile_failed", "\(name): \(error)")

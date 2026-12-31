@@ -1,6 +1,6 @@
 import InputDataUI; import Foundation
 import ChatCore
-import LoomApp; import LoomUI; import PlatformServices
+import LoomApp; import PlatformServices
 import SwiftSignalKit
 import TelegramContext
 import TelegramUtils

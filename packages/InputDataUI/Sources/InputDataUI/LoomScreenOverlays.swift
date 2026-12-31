@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 
 public enum LoomScreenOverlayHooks {
     public static var didAppear: ((LoomScreenController) -> Void)?

@@ -1,6 +1,5 @@
 import LoomCompilerContract
-import LoomCore
-import LoomUI
+import LoomApp
 
 extension LoomSandboxViews {
     public static var effectsGuide: String { LoomSandboxEffects.guide }
@@ -19,6 +18,6 @@ extension LoomSandboxViews {
 
 extension LoomWidgetProfile {
     public static func validate(_ document: Document) throws {
-        if let violation = Self.violation(document) { throw LoomCompilation.Failure(message: violation) }
+        if let violation = Self.violation(document) { throw LoomCompilationFailure(message: violation) }
     }
 }

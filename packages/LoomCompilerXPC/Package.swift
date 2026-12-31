@@ -31,6 +31,7 @@ let package = Package(
         .target(
             name: "LoomCompilerContract",
             dependencies: [
+                .product(name: "LoomApp", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
@@ -42,7 +43,7 @@ let package = Package(
             dependencies: [
                 "LoomCompilerContract",
                 .product(name: "LoomCompiler", package: "Loom"),
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 "LoomTelegramAddons",
                 .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
@@ -53,6 +54,7 @@ let package = Package(
             name: "LoomCompilerXPC",
             dependencies: [
                 "LoomCompilerContract",
+                .product(name: "LoomApp", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
