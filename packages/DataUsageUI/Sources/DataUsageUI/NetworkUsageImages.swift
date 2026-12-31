@@ -1,7 +1,6 @@
 import InputDataUI
 import Foundation; import LoomApp
 import TelegramTheme
-import LoomUI
 
 enum NetworkUsageCategory: String, CaseIterable {
     case messages, photos, videos, audio, files
