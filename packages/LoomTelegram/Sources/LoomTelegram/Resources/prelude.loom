@@ -589,16 +589,41 @@ component PromptInput(text, id, label, limit, issue) {
             .onChange { emit("input", id, text) }.onTap { emit("submit", id) }
     }
 }
+func nearsLimit(length, limit) = length >= floor(limit / 3) * 2
+component FieldCounterText(value, over, id, shift) {
+    Text(value).font(size: 11).color(over ? "red" : "secondary").lineLimit(1).accessibility(role: "none").offsetX(shift).hitThrough().aboveNatives().id(id + ".counter")
+}
+component CountedRichField(text, id, limit, counter = true, emoji = false) {
+    let length = utf16(text)
+    ZStack(alignment: .bottomTrailing) {
+        content
+        if counter && limit > 5 && nearsLimit(length, limit) && length != limit {
+            let value = str(limit - length)
+            let over = length > limit
+            if contains(text, "\n") {
+                FieldCounterText(value: value, over: over, id: id, shift: emoji ? 28 : 4)
+            } else {
+                ViewThatFits {
+                    ZStack(alignment: .bottomTrailing) {
+                        Text(text).font(size: 13).lineLimit(1).opacity(0).accessibility(role: "none").hitThrough()
+                        if over { FieldCounterText(value: value, over: true, id: id, shift: emoji ? 0 : 4) }
+                    }
+                    FieldCounterText(value: value, over: over, id: id, shift: emoji ? 28 : 4)
+                }
+            }
+        }
+    }.fillWidth()
+}
 component InputRow(text, id, placeholder = "", limit = 0, secure = false, counter = false, allow = "", prefix = "", suffix = "", multiline = false, label = "", disabled = false) {
-    let nearsLimit = counter && utf16(text) >= floor(limit / 3) * 2
-    FieldFrame(counter: nearsLimit && utf16(text) != limit ? str(limit - utf16(text)) : "", over: utf16(text) > limit) {
+    let near = counter && nearsLimit(utf16(text), limit)
+    FieldFrame(counter: near && utf16(text) != limit ? str(limit - utf16(text)) : "", over: utf16(text) > limit) {
         HStack(spacing: 0) {
             TextFieldFrame(focused: focusedField == id, error: counter && utf16(text) > limit, placeholder: placeholder, filled: utf16(text) > 0) {
                 slot input(fill, hint) {
                     TextField(hint, text: text).background(fill).secure(secure).limit(counter ? 0 : limit).lineLimit(multiline ? limit : 0).allow(allow).prefix(prefix).suffix(suffix).id(id).fillWidth().disabled(disabled).accessibility(label != "" ? label : placeholder).onChange { emit("input", id, text) }.onTap { emit("submit", id) }
                 }
             }
-        }.padding(trailing: nearsLimit ? 20 : 0).fillWidth()
+        }.padding(trailing: near ? 20 : 0).fillWidth()
     }
 }
 component SecretInputRow(secret, id, length = 0, placeholder = "", limit = 0, counter = false, secure = true) {
@@ -748,8 +773,10 @@ component RichInputRow(text, id, entities = [], placeholder = "", limit = 0, cou
         TextFieldFrame(focused: focusedField == id, error: counter && limit > 0 && utf16(text) > limit, placeholder: placeholder, filled: text != "", inline: inline, rich: true) {
             slot input(fill, hint) {
                 HStack(spacing: 0, alignment: .top) {
-                    TextField(hint, text: text).background(fill).rich(["entities": entities, "transforms": transforms, "linkHosts": linkHosts, "counter": counter, "emoji": emoji, "play": play]).limit(limit).lineLimit(limit > 32 ? 28 : 0).placeholderLines(placeholderLines).id(id).fillWidth().accessibility(placeholder)
-                        .onChange { emit("input", id, text, newValue.entities ?? entities) }.onTap { emit("submit", id) }
+                    CountedRichField(text: text, id: id, limit: limit, counter: counter, emoji: emoji) {
+                        TextField(hint, text: text).background(fill).rich(["entities": entities, "transforms": transforms, "linkHosts": linkHosts, "emoji": emoji, "play": play]).limit(limit).lineLimit(limit > 32 ? 28 : 0).placeholderLines(placeholderLines).id(id).fillWidth().accessibility(placeholder)
+                            .onChange { emit("input", id, text, newValue.entities ?? entities) }.onTap { emit("submit", id) }
+                    }
                     content
                 }.fillWidth()
             }

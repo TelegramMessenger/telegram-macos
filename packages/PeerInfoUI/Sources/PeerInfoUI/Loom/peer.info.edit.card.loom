@@ -403,9 +403,11 @@ component EditCard(pressedValue, data, firstName, lastName, note, noteEntities, 
                 Spacer().frame(height: card.gapHeight).id(data.key + "notesGap")
                 ProfileRowFrame(fill: editRowFill(data), space: editRowSpace(data, "note"), corners: editFieldCorners(field, data.cornerRadius)) {
                     HStack(spacing: 0) {
-                        ProfileEditorInput(text: note, placeholder: editPlaceholder(field), palette: colors).rich(["entities": noteEntities, "transforms": true, "linkHosts": [], "counter": true, "emoji": true, "play": "loop", "emojiTint": colors.emojiTint])
-                            .limit(typedName.noteLimit()).lineLimit(28).placeholderLines(1).id(data.key + field.id).fillWidth().disabled(data.saving == true)
-                            .onChange { emit("input", field.id, note, newValue.entities ?? noteEntities) }.onTap { emit("submit", field.id) }
+                        CountedRichField(text: note, id: data.key + field.id, limit: typedName.noteLimit(), emoji: true) {
+                            ProfileEditorInput(text: note, placeholder: editPlaceholder(field), palette: colors).rich(["entities": noteEntities, "transforms": true, "linkHosts": [], "emoji": true, "play": "loop", "emojiTint": colors.emojiTint])
+                                .limit(typedName.noteLimit()).lineLimit(28).placeholderLines(1).id(data.key + field.id).fillWidth().disabled(data.saving == true)
+                                .onChange { emit("input", field.id, note, newValue.entities ?? noteEntities) }.onTap { emit("submit", field.id) }
+                        }
                     }.padding(leading: 14, top: 12, bottom: 12, trailing: 42).fillWidth()
                 }.id(data.key + "row:note")
                 if data.footerRow != nil {

@@ -1,10 +1,3 @@
-meta agentVisibleTextState = "counterVisibleText"
-
-state counterInk = [2, 3]
-state counterSpans = []
-state counterVisibleText = ""
-
-state counter = nil
 state field = [:]
 state geometry = [:]
 state quota = [:]
@@ -32,37 +25,26 @@ func fieldPresentation(options, measurement, minimum, maximum, placeholderLines)
         "simpleTransforms": !growing && !fullFormats,
         "transforms": !contains(options, "transforms") || !!options.transforms,
         "selectOnShake": !contains(options, "selectOnShake") || !!options.selectOnShake,
-        "counter": !!options.counter, "emojiPicker": emojiPicker,
+        "emojiPicker": emojiPicker,
         "topInset": growing || measured ? 0 : 5,
         "trailingInset": growing || measured || reacts ? 0 : emojiPicker ? 28 : 4,
         "reactionBleed": reacts ? 14 : 0, "reactionFont": 18
     ]
 }
 
-func fieldGeometry(width, height, counterWidth, counterHeight, emojiWidth, trailing, bleed, inset) {
-    let besideEmoji = height <= 16 && emojiWidth > 0
+func fieldGeometry(width, emojiWidth, trailing, bleed, inset) {
     return [
         "editorWidth": max(0, width - trailing) + bleed,
-        "counterX": width - counterWidth - (besideEmoji ? trailing : 0), "counterY": height + inset - counterHeight,
         "emojiX": width - emojiWidth, "emojiY": inset - 3
     ]
-}
-
-func presentation(length, limit, height, plainGrowing) {
-    let visible = !plainGrowing && limit > 5 && (height > 16 || length > limit) && length >= floor(limit / 3) * 2 && length != limit
-    return visible ? ["text": str(limit - length), "color": length > limit ? "red" : "secondary"] : nil
-}
-
-on update(length, limit, height, plainGrowing) {
-    counter = presentation(length, limit, height, plainGrowing)
 }
 
 on configure(options, measurement, minimum, maximum, placeholderLines) {
     field = fieldPresentation(options, measurement, minimum, maximum, placeholderLines)
 }
 
-on layout(width, height, counterWidth, counterHeight, emojiWidth, trailing, bleed, inset) {
-    geometry = fieldGeometry(width, height, counterWidth, counterHeight, emojiWidth, trailing, bleed, inset)
+on layout(width, emojiWidth, trailing, bleed, inset) {
+    geometry = fieldGeometry(width, emojiWidth, trailing, bleed, inset)
 }
 
 on dim(builtin, level) {
@@ -77,8 +59,4 @@ on dim(builtin, level) {
     quota = ["opacities": opacities, "remaining": remaining]
 }
 
-MeasuredText(spans: counterSpans)
-    .padding(h: counterInk[0], v: counterInk[1])
-    .accessibility(role: "none")
-    .hitThrough()
-    .id("rich-input-counter")
+Group {}
