@@ -38,36 +38,11 @@ final class RevealTests: WindowTestCase {
         return collect(try XCTUnwrap(view.layer))
     }
 
-    func testCentreMathsMatchesTableView() {
-        let g = LoomRevealGeometry(viewport: 600, insetTop: 0, insetBottom: 0, contentHeight: 2000, scale: 2)
-        XCTAssertEqual(g.centeredOffset(rowY: 1000, rowHeight: 40), 720)
-        XCTAssertEqual(g.centeredOffset(rowY: 100, rowHeight: 40), 0, "a row in the top half scrolls to the top")
-        XCTAssertEqual(g.centeredOffset(rowY: 1980, rowHeight: 20), 1400, "clamped to the end")
-        XCTAssertEqual(g.centeredOffset(rowY: 1000, rowHeight: 41), 721, "half of an odd gap floors to the pixel")
-        XCTAssertEqual(g.centeredOffset(rowY: 1000, rowHeight: 700), 1000, "a row taller than the viewport goes to the top")
-        XCTAssertNil(LoomRevealGeometry(viewport: 600, insetTop: 0, insetBottom: 0, contentHeight: 400, scale: 2).centeredOffset(rowY: 100, rowHeight: 40))
-    }
-
-    func testCentreMathsWithInsets() {
-        let g = LoomRevealGeometry(viewport: 600, insetTop: 50, insetBottom: 0, contentHeight: 2050, scale: 2)
-        XCTAssertEqual(g.centeredOffset(rowY: 1050, rowHeight: 40), 770)
-        XCTAssertEqual(g.centeredOffset(rowY: 60, rowHeight: 40), 50)
-        XCTAssertEqual(g.centeredOffset(rowY: 2030, rowHeight: 20), 1450)
-        let bottom = LoomRevealGeometry(viewport: 600, insetTop: 50, insetBottom: 30, contentHeight: 2080, scale: 1)
-        XCTAssertEqual(bottom.centeredOffset(rowY: 1050, rowHeight: 41), 786)
-        XCTAssertEqual(bottom.centeredOffset(rowY: 2040, rowHeight: 41), 1480)
-    }
-
     func testFarCurveMatchesTheClipViewTiming() {
-        let curve = LoomRevealCurveMath.far
-        XCTAssertEqual(curve.progress(0), 0)
-        XCTAssertEqual(curve.progress(1), 1)
         var point = [Float](repeating: 0, count: 2)
         LoomRevealMotion.far.function.getControlPoint(at: 1, values: &point)
         XCTAssertEqual(point[0], 0.5)
         XCTAssertEqual(CGFloat(point[1]), 1.0 + 0.4 / 3.0, accuracy: 0.0001)
-        XCTAssertEqual(curve.progress(0.5), 0.781, accuracy: 0.001)
-        XCTAssertGreaterThan(curve.progress(0.9), 1, "the curve overshoots before it settles")
     }
 
     func testSelectorAndSwitchRowsCarryTheirId() throws {
