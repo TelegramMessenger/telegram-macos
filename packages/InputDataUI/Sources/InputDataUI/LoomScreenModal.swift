@@ -553,7 +553,7 @@ open class LoomScreenModal: ModalPresentable {
     private func headerIsActive(for page: LoomScreenController?) -> Bool {
         if pages.isEmpty, case .bool(false)? = meta["headerEdge"] { return false }
         let usesContentMask = !contentBelowBackground && interactions?.shadowAsContentMask != false && interactions?.contentFlowsBehind != false
-        let offset = page.map { $0.pageOffset.y + (usesContentMask ? 0 : $0.pageInsets.top) } ?? 0
+        let offset = page?.scrolled.map { $0.offset - (usesContentMask ? $0.inset : 0) } ?? 0
         return offset > 0 || (pages.isEmpty && meta["headerActive"]?.isTruthy == true)
     }
     private struct StateChrome: Equatable {
