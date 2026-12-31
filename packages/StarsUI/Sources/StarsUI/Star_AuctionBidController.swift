@@ -30,7 +30,7 @@ public final class GiftBidRequest: LoomScreenLibrary, LoomPageBackend {
     public func attach(_ screen: LoomScreenController) {
         screen.onPublish = { [weak self, weak screen] value in
             guard case let .record(fields) = value, let self, let screen else { return }
-            LoomScreens.present("stars.auctionbid", context: context, state: fields.dictionary, native: ["request": self], window: screen.loomView?.hostWindow, onResult: { [weak screen] result in
+            LoomScreens.present("stars.auctionbid", context: context, state: fields.dictionary, native: ["request": self], window: screen.platformView?.window, onResult: { [weak screen] result in
                 if result == .bool(true) { _ = screen?.handle("customPlaced") }
             })
         }
