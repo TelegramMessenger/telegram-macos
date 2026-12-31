@@ -1,6 +1,6 @@
 import Foundation
 import HiddenChats
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import SwiftSignalKit
 import TelegramCore

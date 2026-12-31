@@ -1,11 +1,10 @@
 import ChatModeTypes
-import PlatformServices
+import Foundation; import PlatformServices
 import AppAnalytics
 import FeatureNavigation
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomTelegram
-import LoomUI
 import SceneEffects
 import SwiftSignalKit
 import TelegramContext
@@ -144,7 +143,7 @@ public final class StarsScreenContext: LoomBoundLibrary, LoomPageBackend {
             defer { presentation.end() }
             if let window { PlayConfetti(for: window, stars: true) }
         }
-        if seconds > 0 { delay(seconds, closure: celebrate) } else { celebrate() }
+        if seconds > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: celebrate) } else { celebrate() }
         onPurchased?()
     }
 

@@ -1,5 +1,5 @@
 import InputDataUI
-import LoomCore
+import LoomApp
 import UniqueGiftBackground
 import TelegramContext
 import TelegramCore
