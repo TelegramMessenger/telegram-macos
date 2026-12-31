@@ -1,91 +1,57 @@
 import Foundation
 import IsolatedXPC
 import ModelPreviewCore
+import ModelPreviewGLTF
+import ModelPreviewReaders
+import PlatformRasterMac
 import PlatformServices
 
 public enum ModelPreviewImportService {
-    private static let workDirectory = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("model-preview-import", isDirectory: true)
-
-    public static func run() -> Never {
-        XPCIsolatedHelper.run(.modelPreview, prepare: { try? FileManager.default.removeItem(at: workDirectory) }, messageWork: answer)
-    }
+    public static func run() -> Never { XPCIsolatedHelper.run(.modelPreview, messageWork: answer) }
 
     static func answer(_ request: IsolatedHelperRequest, isCancelled: () -> Bool) -> Result<IsolatedMessage, IsolatedFailureCode> {
         guard let trust = ModelPreviewTrust(request.operation), let format = trust.format(of: request.message) else { return .failure(.malformedInput) }
-        return payload(of: request.attachments.files[0], format: format, limits: trust.limits)
-            .mapError(\.failureCode)
-            .flatMap { IsolatedMessage(bulk: $0).map(Result.success) ?? .failure(.resourceLimit) }
-    }
-
-    static func payload(of file: FileHandle, format: String, limits: ModelPreviewLimits) -> Result<Data, ModelPreviewImportError> {
-        let directory = workDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        defer {
-            try? FileManager.default.removeItem(at: directory)
-        }
-        let url = directory.appendingPathComponent("model").appendingPathExtension(format)
+        let limits = trust.limits
         do {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: nil)
-            try copy(file, to: url, maximumSize: limits.maxFileSize)
-        } catch let error as ModelPreviewImportError {
-            return .failure(error)
-        } catch {
-            return .failure(.failed)
-        }
-
-        do {
-            let data = try autoreleasepool {
-                try ModelPreviewImporter.importPayload(url: url, limits: limits)
+            let model = try autoreleasepool {
+                try payload(from: read(request.attachments.files[0], maximumBytes: limits.maxFileSize), format: format, limits: limits)
             }
-            _ = try ModelPreviewSummary(data, limits: limits)
-            guard data.count <= limits.maximumReplyBytes else { return .failure(.tooComplex) }
-            return .success(data)
-        } catch let error as ModelPreviewImportError {
-            return .failure(error)
+            _ = try ModelPreviewSummary(model, limits: limits)
+            guard model.count <= limits.maximumReplyBytes, let reply = IsolatedMessage(bulk: model) else { return .failure(.resourceLimit) }
+            return .success(reply)
+        } catch let error as ModelReaderError {
+            return .failure(error.failureCode)
         } catch ModelPreviewPayloadError.limitExceeded {
-            return .failure(.tooComplex)
+            return .failure(.resourceLimit)
         } catch {
-            return .failure(.failed)
+            return .failure(.malformedInput)
         }
     }
 
-    private static func copy(_ file: FileHandle, to url: URL, maximumSize: Int64) throws {
-        guard ModelPreviewFileDescriptor.acceptable(file, maximumSize: maximumSize) else {
-            throw ModelPreviewImportError.failed
+    static func payload(from data: Data, format: String, limits: ModelPreviewLimits) throws -> Data {
+        if ModelPreviewFormat.gltfExtensions.contains(format) {
+            return try ModelPreviewGLTF.payload(data: data, limits: limits)
         }
-        guard FileManager.default.createFile(atPath: url.path, contents: nil, attributes: nil), let output = FileHandle(forWritingAtPath: url.path) else {
-            throw ModelPreviewImportError.failed
-        }
-        defer {
-            output.closeFile()
-        }
-        file.seek(toFileOffset: 0)
-        var total: Int64 = 0
-        while true {
-            let done: Bool = try autoreleasepool {
-                let chunk = file.readData(ofLength: 1 << 20)
-                if chunk.isEmpty {
-                    return true
-                }
-                total += Int64(chunk.count)
-                guard total <= maximumSize else {
-                    throw ModelPreviewImportError.tooLarge
-                }
-                output.write(chunk)
-                return false
-            }
-            if done {
-                break
-            }
-        }
+        return try ModelReader.payload(from: data, format: format, limits: limits, resources: ModelReaderResources(texture: { image, side in
+            MacRaster.thumbnail(of: image, maximumDimension: side).map { ($0.width, $0.height, $0.pixels) }
+        }))
+    }
+
+    private static func read(_ file: FileHandle, maximumBytes: Int64) throws -> Data {
+        let files = Platform.current.regularFiles
+        guard let size = files.readOnlySize(file, maximumBytes: maximumBytes) else { throw ModelReaderError.malformed }
+        var data = Data(capacity: Int(size))
+        guard files.readChunks(file, size: size, consume: { data.append(contentsOf: $0) }) else { throw ModelReaderError.malformed }
+        return data
     }
 }
 
-private extension ModelPreviewImportError {
+private extension ModelReaderError {
     var failureCode: IsolatedFailureCode {
         switch self {
         case .unsupportedFormat: return .unsupportedInput
         case .tooLarge, .tooComplex: return .resourceLimit
-        case .emptyModel, .failed: return .malformedInput
+        case .emptyModel, .malformed: return .malformedInput
         }
     }
 }

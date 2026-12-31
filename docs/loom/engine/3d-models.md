@@ -72,7 +72,7 @@ Every decode rejects:
 `ModelPreviewReaders` is a portable target that reads static and animated models inside `ModelPreviewService` and has its tests on Linux:
 - **USD (`.usdz`, `.usd`, `.usda`, `.usdc`):** `rust/models` opens the stored archive, reads text and crate layers, and composes sublayers, inherits, variants, references and payloads from the archive or the folder of the model. It walks the prims and reads meshes, basic shapes, `UsdPreviewSurface` materials, `Skeleton` prims, skin weights with `geomBindTransform` (the top 4 weights per vertex, normalized) and `SkelAnimation` translations, rotations and scales as per-joint TRS tracks.
 - **OBJ, STL and PLY:** `rust/models` reads them too, OBJ with MTL colors and textures, STL and PLY as text and binary files. `ModelReader` hands every format to it through `rust/app` and answers its requests for files and textures.
-- **Limits:** every reader counts vertices, triangles, meshes, joints, keyframes and nesting against `ModelPreviewLimits` while it reads, and ends in a `ModelReaderError`. `ModelPreviewImporter` gives them the files next to the model and a texture decoder (ImageIO).
+- **Limits:** every reader counts vertices, triangles, meshes, joints, keyframes and nesting against `ModelPreviewLimits` while it reads, and ends in a `ModelReaderError`. `ModelPreviewImportService` reads the file it was given and adds a texture decoder (ImageIO); files next to the model aren't read.
 - **Texture downscaling:** textures exceeding `limits.maxTextureDimension` are downscaled to bounded RGBA8 bitmaps inside the XPC process before encoding.
 
 ## Chat previews (`ModelPreviewScene`)
@@ -86,7 +86,7 @@ The preview of a model in a chat and in the viewer is the document `model.scene.
 
 ## glTF 2.0 (`LoomGLTF`)
 
-`LoomGLTF` is a pure-Swift importer (`GLTFImporter.payload(from:options:)`) that turns a `.glb` or `.gltf` into the bytes of the same payload as the USDZ path, so everything after the XPC boundary (validation, `Model3DAsset`, GPU skinning, instancing, culling, attachments, events) is shared. It depends only on `LoomModelPayload` plus ImageIO for textures, and runs inside `ModelPreviewService` (`ModelPreviewImporter.importGLTF`). `ModelPreviewFormat.importExtensions` (what the service and the app-bundle loader accept) includes `glb`/`gltf`; chat file previews (`supportedExtensions`) are unchanged.
+`LoomGLTF` is a pure-Swift importer (`GLTFImporter.payload(from:options:)`) that turns a `.glb` or `.gltf` into the bytes of the same payload as the USDZ path, so everything after the XPC boundary (validation, `Model3DAsset`, GPU skinning, instancing, culling, attachments, events) is shared. It depends only on `LoomModelPayload` plus ImageIO for textures, and runs inside `ModelPreviewService` (`ModelPreviewGLTF.payload`). `ModelPreviewFormat.importExtensions` (what the service and the app-bundle loader accept) includes `glb`/`gltf`; chat file previews (`supportedExtensions`) are unchanged.
 
 | glTF | Payload / engine |
 |---|---|

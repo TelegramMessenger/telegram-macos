@@ -106,7 +106,7 @@ let macTargets: [Target] = portableOnly ? [] : [
         path: "Sources/ModelPreviewImport"),
     .testTarget(
         name: "ModelPreviewCoreTests",
-        dependencies: ["ModelPreviewCore", "ModelPreviewImport", .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "Loom3D", package: "Loom")],
+        dependencies: ["ModelPreviewCore", "ModelPreviewImport", "ModelPreviewReaders", .product(name: "BoundedInflate", package: "BoundedInflate"), .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "Loom3D", package: "Loom")],
         path: "Tests/ModelPreviewCoreTests",
         exclude: ["Fixtures"]),
 ]
