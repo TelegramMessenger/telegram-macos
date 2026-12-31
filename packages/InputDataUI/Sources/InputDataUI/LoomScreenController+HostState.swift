@@ -62,7 +62,7 @@ extension LoomScreenController {
         guard let slot = openingSlot else { return }
         hostState.opening = (started, ends)
         writeHostState(slot, .record(["pending": .bool(false), "started": .double(started), "ends": .double(ends), "remaining": .double(ends - started)]))
-        if let loomView, loomView.hasPendingUpdate { loomView.updateNow() }
+        if let platformView, platformView.hasPendingUpdate { platformView.updateNow() }
     }
 
     private func transitionEnd(from now: CFTimeInterval) -> CFTimeInterval {
