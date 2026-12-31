@@ -1038,6 +1038,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         shortenOpening(closing: true)
         sectionsWillDisappear(animated)
         application?.handle("willDisappear")
+        if secretChecker != nil, hostModal?.modal?.isClosing == true { platformView?.cancelPendingAwaits() }
     }
     open override func viewDidDisappear(_ animated: Bool) {
         appearanceAnimated = animated

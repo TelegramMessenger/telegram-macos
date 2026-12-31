@@ -11,17 +11,9 @@ import TelegramContext
 import TelegramCore
 
 func presentGiftTransfer(
-    context: any AccountContextProtocol,
-    window: PlatformWindow,
-    analyticsPeerId: EnginePeer.Id,
-    inherited: AnalyticsContext?,
-    gift: StarGift.UniqueGift,
-    reference: StarGiftReference,
-    giftsContext: ProfileGiftsContext,
-    canExportDate: Int32?,
-    transferStars: Int64?,
-    transfer: @escaping (Bool, EnginePeer.Id) -> Signal<Never, TransferStarGiftError>?,
-    transferred: @escaping () -> Void
+    context: any AccountContextProtocol, window: PlatformWindow, analyticsPeerId: EnginePeer.Id, inherited: AnalyticsContext?,
+    gift: StarGift.UniqueGift, reference: StarGiftReference, giftsContext: ProfileGiftsContext, canExportDate: Int32?, transferStars: Int64?,
+    transfer: @escaping (Bool, EnginePeer.Id) -> Signal<Never, TransferStarGiftError>?, transferred: @escaping () -> Void
 ) {
     let analyticsContext = Analytics.shared.captureContext(engine: context.engine, peerId: analyticsPeerId, inherited: inherited ?? Analytics.shared.unresolvedContext())
     let presentation = analyticsContext.beginPresentation()
@@ -169,8 +161,14 @@ public func giftTransferBlockchainOption(context: any AccountContextProtocol, wi
         showModalAlert(for: window, data: data, completion: { _ in
             let withdrawal = { (password: String?) in
                 context.engine.payments.requestStarGiftWithdrawalUrl(reference: reference, password: password)
+                |> mapToSignal { URL(string: $0)?.scheme?.lowercased() == "https" ? .single($0) : .fail(.generic) }
                 |> deliverOnMainQueue
                 |> afterNext { LinkHooks.openExternalLink($0, false) }
+            }
+            let untilLocked = { (request: Signal<String, RequestStarGiftWithdrawalError>, whenLocked: Signal<String, RequestStarGiftWithdrawalError>) in
+                context.sharedContext.isPasscodeLocked |> castError(RequestStarGiftWithdrawalError.self)
+                |> mapToSignal { $0 ? whenLocked : request }
+                |> take(1)
             }
             let needsPassword: Signal<String, RequestStarGiftWithdrawalError> = .fail(.requestPassword)
             let availability = context.engine.payments.checkStarGiftWithdrawalAvailability(reference: reference)
@@ -180,12 +178,10 @@ public func giftTransferBlockchainOption(context: any AccountContextProtocol, wi
             let answer = withdrawal(nil)
                 |> `catch` { $0 == .requestPassword ? availability : .fail($0) }
                 |> timeout(5, queue: .mainQueue(), alternate: needsPassword)
-            request.set(analyticsContext.preservingPresentation(pendingToast(answer, for: window)).start(error: { error in
+            request.set(analyticsContext.preservingPresentation(pendingToast(untilLocked(answer, .single("")), for: window)).start(error: { error in
                 presentGiftWithdrawalError(context: context, window: window, error: error, requestPassword: {
                     requestGiftPassword(context: context, window: window, title: L.gift.withdrawTitle, analyticsContext: analyticsContext) { password in
-                        withdrawal(password)
-                        |> ignoreValues
-                        |> mapError(\.passwordPageText)
+                        untilLocked(withdrawal(password), .fail(.generic)) |> ignoreValues |> mapError(\.passwordPageText)
                     }
                 }, analyticsContext: analyticsContext, floodText: L.login.floodWait)
             }))
@@ -197,18 +193,12 @@ extension RequestStarGiftWithdrawalError {
     var passwordPageText: String {
         let rules = L.gift.withdrawSecurityRequirements.replacingOccurrences(of: "**", with: "")
         switch self {
-        case .invalidPassword:
-            return "wrong"
-        case .limitExceeded:
-            return L.login.floodWait
-        case let .serverProvided(text):
-            return text
-        case .requestPassword, .generic:
-            return ""
-        case .twoStepAuthMissing:
-            return rules
-        case .twoStepAuthTooFresh, .authSessionTooFresh:
-            return rules + L.gift.withdrawComeBackLater
+        case .invalidPassword: return "wrong"
+        case .limitExceeded: return L.login.floodWait
+        case let .serverProvided(text): return text
+        case .requestPassword, .generic: return ""
+        case .twoStepAuthMissing: return rules
+        case .twoStepAuthTooFresh, .authSessionTooFresh: return rules + L.gift.withdrawComeBackLater
         }
     }
 }

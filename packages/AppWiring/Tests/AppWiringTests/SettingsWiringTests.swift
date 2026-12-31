@@ -116,6 +116,7 @@ final class SettingsWiringTests: WiringTestCase {
             (["FLOOD_WAIT_60"], "Telegram|\(translate(key: "Login.FloodWait", []))|OK"),
             (["Not today"], "Telegram|Not today|OK"),
             (["a link"], "https://fragment.com/gift"),
+            (["an unsafe link"], "Telegram|\(translate(key: "UnknownError", []))|OK"),
             (["GIFT_REFUSED"], "Telegram|\(translate(key: "UnknownError", []))|OK"),
             ([], "input.password"),
             (["TMP_PASSWORD_INVALID", "PASSWORD_HASH_INVALID"], "input.password"),
@@ -131,7 +132,7 @@ final class SettingsWiringTests: WiringTestCase {
             sendToTheBlockchain(page, server)
             for reply in replies {
                 waitUntil("\(step): \(reply)") { server.requestCount == 1 }
-                if reply == "a link" { try server.reply { link.serialize($0, true) } }
+                if reply.hasSuffix(" link") { try server.reply { (reply == "a link" ? link : .starGiftWithdrawalUrl(.init(url: "http://fragment.com/gift"))).serialize($0, true) } }
                 else { server.refuse(reply, code: ["FLOOD_WAIT_60": 420, "Not today": 406][reply] ?? 400) }
             }
             waitUntil("\(step): \(expected)") { told.count + OpenedScreen.opened.count == step + 2 }

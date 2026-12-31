@@ -129,9 +129,7 @@ public final class StarReceipt: LoomBoundLibrary, LoomPageBackend {
     func transferUnique(event: String, call: LoomCall) {
         guard case let .unique(gift) = transaction.starGift,
               let reference,
-              let details = purpose.giftDetails else {
-            return
-        }
+              let details = purpose.giftDetails else { return }
         presentGiftTransfer(
             context: context, window: call.window(in: context), analyticsPeerId: context.peerId, inherited: call.ownerScreen?.analyticsContext,
             gift: gift, reference: reference,

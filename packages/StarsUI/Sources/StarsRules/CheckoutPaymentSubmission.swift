@@ -4,9 +4,7 @@ package final class CheckoutPaymentSubmission {
     package init() {}
 
     package func begin() -> Bool {
-        guard !isInFlight else {
-            return false
-        }
+        guard !isInFlight else { return false }
         isInFlight = true
         return true
     }

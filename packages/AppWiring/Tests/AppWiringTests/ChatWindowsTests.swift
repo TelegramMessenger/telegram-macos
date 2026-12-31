@@ -11,6 +11,7 @@ import LoomCore
 import LoomTelegram
 import LoomUI
 import PlatformServices
+import SwiftSignalKit
 import TelegramContext
 @_spi(Testing) @testable import TelegramCore
 import TelegramUtils
@@ -112,6 +113,30 @@ final class ChatWindowsTests: WiringTestCase {
         settle()
         XCTAssertFalse(OpenedScreen.opened.contains { $0.id == "input.password" })
         XCTAssertFalse(made[0].isVisible)
+    }
+
+    func testAGiftIsForgottenWhenTheAppIsLocked() throws {
+        let server = PendingPageServer("getStarGiftWithdrawalUrl", "account.getPassword"), page = try giftPage(in: window, server), lock = try account().sharedContext.lock
+        func lockDuringTheRequest() {
+            waitUntil("The server is asked") { server.requestCount == 1 }
+            let ended = server.cancellations.with { $0 }
+            lock.update { $0.isPasscodeLocked = true }
+            waitUntil("The request is ended", timeout: 2) { server.cancellations.with { $0 } == ended + 1 }
+            server.refuse("PASSWORD_HASH_INVALID")
+            settle()
+            lock.update { $0.isPasscodeLocked = false }
+        }
+        sendToTheBlockchain(page, server)
+        lockDuringTheRequest()
+        XCTAssertEqual(OpenedScreen.opened.map(\.id), ["stars.gift.transfer"])
+        sendToTheBlockchain(page, server)
+        server.refuse("PASSWORD_HASH_INVALID")
+        waitUntil("The password page is there") { OpenedScreen.opened.last?.id == "input.password" }
+        let check = try XCTUnwrap(OpenedScreen.opened.last?.native["check"] as? (String) -> Signal<Never, String>)
+        var told: [String] = []
+        _ = check("test").start(error: { told.append($0) }, completed: { told.append("accepted") })
+        lockDuringTheRequest()
+        XCTAssertEqual(told, [""])
     }
 
     func testAPaymentKeepsItsConfirmationWhenTheWindowOfItsChatCloses() throws {

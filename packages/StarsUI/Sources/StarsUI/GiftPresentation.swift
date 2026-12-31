@@ -18,9 +18,7 @@ import LoomTelegram
 import LoomUI
 
 func giftPurchaseMessage(_ message: Updated_ChatTextInputState?) -> (String?, [MessageTextEntity]?) {
-    guard let message, !message.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-        return (nil, nil)
-    }
+    guard let message, !message.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return (nil, nil) }
     let entities = message.textInputState().messageTextEntities()
     return (message.string, entities.isEmpty ? nil : entities)
 }
@@ -75,24 +73,18 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
         var takeNextUpgradeGift: ProfileGiftsContext.State.StarGift? { canUpgradeNext ? nextGift : nil }
 
         var weared: Bool {
-            guard let unique = gift.unique, case let .starGift(id, _, _, _, _, _, _, _, _)? = owner?.emojiStatus?.content else {
-                return false
-            }
+            guard let unique = gift.unique, case let .starGift(id, _, _, _, _, _, _, _, _)? = owner?.emojiStatus?.content else { return false }
             return id == unique.id
         }
 
         var profileVisibility: (reference: StarGiftReference, saved: Bool)? {
-            guard case .quickLook = source, let details = purpose?.giftDetails, let reference = details.reference else {
-                return nil
-            }
+            guard case .quickLook = source, let details = purpose?.giftDetails, let reference = details.reference else { return nil }
             return (reference, savedToProfileOverride ?? details.savedToProfile)
         }
 
         var isStandaloneOnchainPreview: Bool {
             guard case .quickLook = source, let gift = gift.unique, gift.giftAddress != nil,
-                  gift.hostPeerId == nil, case .address = gift.owner else {
-                return false
-            }
+                  gift.hostPeerId == nil, case .address = gift.owner else { return false }
             return true
         }
 
@@ -115,9 +107,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
 
         var headerGiftSender: EnginePeer? {
             guard case .quickLook = source, gift.unique != nil, let details = purpose?.giftDetails,
-                  let text = details.text, !text.isEmpty else {
-                return nil
-            }
+                  let text = details.text, !text.isEmpty else { return nil }
             return details.nameHidden ? nil : details.sender
         }
 
@@ -166,9 +156,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
             pinnedInfo = profile.reference.map { .init(pinnedInfo: profile.pinnedToTop, reference: $0) }
         } else if let value: StarGift = arguments.native("gift"), let origin: StarGiftNftSource = arguments.native("source") ?? value.unique.map({ .quickLook(nil, $0) }) {
             (gift, source) = (value, origin)
-        } else {
-            return nil
-        }
+        } else { return nil }
         self.context = context
         let resolvedToPeerId = arguments.peer("toPeerId") ?? context.peerId
         self.toPeerId = resolvedToPeerId
@@ -220,9 +208,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
     func updateState(_ transform: (inout State) -> Void) {
         let previous = state
         transform(&state)
-        if state == previous {
-            return
-        }
+        if state == previous { return }
         if state.converted != previous.converted || state.attributes.count != previous.attributes.count || state.gift.unique?.backdrop != previous.gift.unique?.backdrop {
             modelRev += 1
         }
@@ -365,9 +351,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
         guard let gift = state.gift.unique else { return }
         let window = resolveWindow(call)
         let demo = state.craftUsesDemo(gift)
-        if demo && gift.craftChancePermille == nil {
-            return
-        }
+        if demo && gift.craftChancePermille == nil { return }
         if !demo && !gift.canStartCraft(context) {
             notice("craftFirstSlot")
             return
@@ -441,9 +425,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
         if let title { state["titleKey"] = .string(title) }
         LoomScreens.present("stars.fragment_price", context: context, state: state, window: window, onResult: { [weak self, weak window] value in
             guard let amount = value.asInt.map(Int64.init), amount > 0, let self, let window,
-                  !isChangingPrice || amount != initialAmount else {
-                return
-            }
+                  !isChangingPrice || amount != initialAmount else { return }
             let action: StarGiftOnchainSaleAction = isChangingPrice ? .changePrice(amount: amount) : .list(amount: amount)
             self.performOnchainGiftAction(gift, action: action, window: window)
         })
@@ -729,9 +711,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
         guard let gift = state.gift.unique else { return }
         let window = resolveWindow(call)
         _ = LoomPeerPicker.present(window: context.window, context: context, title: L.selectPeers.titleSelectChat, limit: 1, confirmation: { [context, weak window] peerIds in
-            guard let previous = gift.themePeerId, previous != peerIds.first else {
-                return .single(true)
-            }
+            guard let previous = gift.themePeerId, previous != peerIds.first else { return .single(true) }
             return context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: previous))
             |> deliverOnMainQueue
             |> mapToSignal { [weak window] peer in
