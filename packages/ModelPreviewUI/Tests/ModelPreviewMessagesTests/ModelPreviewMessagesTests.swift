@@ -44,7 +44,9 @@ final class ModelPreviewMessagesTests: XCTestCase {
 
     private func triangle(_ count: Int = 1) -> (glb: Data, gltf: Data) {
         let bin = words((0 ..< count * 9).map { [3, 7].contains($0 % 9) ? Float(1).bitPattern : 0 } + Array(0 ..< UInt32(count * 3)))
-        let text = gltf(count), json = text + Data(repeating: 32, count: -text.count & 3), sizes = [json.count, bin.count].map(UInt32.init)
+        var json = gltf(count)
+        json.append(Data(repeating: 32, count: -json.count & 3))
+        let sizes = [json.count, bin.count].map(UInt32.init)
         let glb = words([0x4654_6C67, 2, 28 + sizes[0] + sizes[1], sizes[0], 0x4E4F_534A]) + json + words([sizes[1], 0x004E_4942]) + bin
         return (glb, gltf(count, uri: "data:application/octet-stream;base64," + bin.base64EncodedString()))
     }
@@ -67,14 +69,18 @@ final class ModelPreviewMessagesTests: XCTestCase {
         return result
     }
 
-    func testTriangleAndInvalidImports() throws {
+    private func modelBackend() -> HeadlessIsolatedHelpers {
         let backend = HeadlessIsolatedHelpers()
-        let name = ModelPreviewRequest.helper.name
-        backend.handleChannels(name, ModelPreviewGLTF.host)
+        backend.handleChannels(ModelPreviewRequest.helper.name, ModelPreviewGLTF.host)
+        return backend
+    }
+
+    func testTriangleAndInvalidImports() throws {
+        let backend = modelBackend()
         let model = triangle()
         XCTAssertNil(try load(model.glb, as: "ply", using: backend))
         XCTAssertNil(try load(Data(repeating: 0, count: (4 << 20) + 1), as: "glb", using: backend))
-        XCTAssertEqual(backend.launchCount(of: name), 0)
+        XCTAssertEqual(backend.launchCount(of: ModelPreviewRequest.helper.name), 0)
         let payload = try XCTUnwrap(load(model.glb, as: "GLB", using: backend))
         XCTAssertEqual(payload.meshes.first?.indices, [0, 1, 2])
         XCTAssertEqual(try load(model.gltf, as: "gltf", trust: .standard, using: backend), payload)
@@ -89,17 +95,16 @@ final class ModelPreviewMessagesTests: XCTestCase {
         let crate = try Data(contentsOf: tests.appendingPathComponent("ModelPreviewReadersTests/Fixtures/material.usdc"))
         let archive = try Data(contentsOf: tests.appendingPathComponent("ModelPreviewCoreTests/Fixtures/hero.usdz"))
         let mesh = "#usda 1.0\ndef Mesh \"M\" {\n point3f[] points = [(0, 0, 0), (1, 0, 0), (1, 1, 0)]\n int[] faceVertexCounts = [3]\n int[] faceVertexIndices = [0, 1, 2]\n}\n"
+        let plyFields = "element vertex 3\nproperty float x\nproperty float y\nproperty float z\nelement face 1\nproperty list uchar int vertex_indices\nend_header\n"
         let texts = [
             ("obj", "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nf 1 2 3 4\n"),
             ("stl", "solid s\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 1 1 0\nendloop\nendfacet\nendsolid s\n"),
-            ("ply", "ply\nformat ascii 1.0\nelement vertex 3\nproperty float x\nproperty float y\nproperty float z\nelement face 1\n"
-                + "property list uchar int vertex_indices\nend_header\n0 0 0\n1 0 0\n1 1 0\n3 0 1 2\n"),
+            ("ply", "ply\nformat ascii 1.0\n" + plyFields + "0 0 0\n1 0 0\n1 1 0\n3 0 1 2\n"),
             ("usda", mesh),
         ]
         let corners = [0, 0, 0, 1, 0, 0, 1, 1, 0].map { Float($0).bitPattern }
         let stl = Data(count: 80) + words([1, 0, 0, Float(1).bitPattern] + corners) + Data(count: 2)
-        let ply = Data(("ply\nformat binary_little_endian 1.0\nelement vertex 3\nproperty float x\nproperty float y\nproperty float z\n"
-            + "element face 1\nproperty list uchar int vertex_indices\nend_header\n").utf8) + words(corners) + Data([3]) + words([0, 1, 2])
+        let ply = Data(("ply\nformat binary_little_endian 1.0\n" + plyFields).utf8) + words(corners) + Data([3]) + words([0, 1, 2])
         return texts.map { ($0.0, Data($0.1.utf8)) } + [("stl", stl), ("ply", ply), ("usdc", crate), ("usd", crate), ("usdz", archive)]
     }
 
@@ -120,17 +125,13 @@ final class ModelPreviewMessagesTests: XCTestCase {
 
     func testTheHelperReadsTheOtherFormatsAsTheReadersDo() throws {
         XCTAssertEqual(ModelPreviewTrust.portableFormats, ModelPreviewTrust.gltfFormats.union(ModelReader.formats))
-        let backend = HeadlessIsolatedHelpers()
-        backend.handleChannels(ModelPreviewRequest.helper.name, ModelPreviewGLTF.host)
-        try checkReaderFormats(backend)
+        try checkReaderFormats(modelBackend())
     }
 
     func testDamagedCutAndOversizedModelsAreRefused() throws {
-        let backend = HeadlessIsolatedHelpers()
-        let name = ModelPreviewRequest.helper.name
-        backend.handleChannels(name, ModelPreviewGLTF.host)
+        let backend = modelBackend()
         XCTAssertNil(try load(Data(count: (4 << 20) + 1), as: "obj", using: backend))
-        XCTAssertEqual(backend.launchCount(of: name), 0)
+        XCTAssertEqual(backend.launchCount(of: ModelPreviewRequest.helper.name), 0)
         for (format, data) in try samples() {
             XCTAssertNil(try load(Data("not a model".utf8), as: format, trust: .standard, using: backend), format)
             XCTAssertNil(try load(data.prefix(data.count / 3), as: format, trust: .standard, using: backend), format)
@@ -150,9 +151,7 @@ final class ModelPreviewMessagesTests: XCTestCase {
     }
 
     func testMultiplePagesInBothDirections() throws {
-        let backend = HeadlessIsolatedHelpers()
-        backend.handleChannels(ModelPreviewRequest.helper.name, ModelPreviewGLTF.host)
-        try checkMultiplePages(backend)
+        try checkMultiplePages(modelBackend())
     }
 
     #if os(Linux) || os(Windows)
