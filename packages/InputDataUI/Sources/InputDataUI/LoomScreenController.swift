@@ -961,8 +961,8 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
             }
         }
         self.view.addSubview(mount)
+        applyInsets()
         if let view = loomView {
-            applyInsets()
             view.updateNow()
             syncDoneEnabled()
             syncChrome(animated: false)
@@ -1167,7 +1167,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     }
     var contentTopInset: CGFloat { isModalScreen ? modalTopInset : boxHeaderHeight ?? (modal == nil && barHeight > 0 ? ContainerLayout.metric("top") : 0) }
     private func applyInsets() {
-        loomView?.setScrollInsets(top: embeddedInsets?.top ?? contentTopInset, bottom: embeddedInsets?.bottom ?? (isModalScreen ? modalBottomInset : bottomInset))
+        application?.setScrollInsets(top: embeddedInsets?.top ?? contentTopInset, bottom: embeddedInsets?.bottom ?? (isModalScreen ? modalBottomInset : bottomInset))
         if embeddedInsets == nil { layoutSearchBand() }
     }
     private var embeddedInsets: NSEdgeInsets?
