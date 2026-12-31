@@ -16,10 +16,24 @@ public final class PortalDisplayAwake {
 
     public func request(reason: String) -> PlatformObservation {
         let token = "tg" + UUID().uuidString.replacingOccurrences(of: "-", with: "")
+        let lock = NSLock()
         var held: String?
-        bus.inhibitIdle(token: token, reason: reason) { held = $0 }
+        var cancelled = false
+        bus.inhibitIdle(token: token, reason: reason) { [weak bus] handle in
+            let late = lock.withLock {
+                guard !cancelled else { return handle }
+                held = handle
+                return nil
+            }
+            if let late { bus?.close(handle: late) }
+        }
         return PlatformBlockObservation { [bus] in
-            if let held { bus.close(handle: held) }
+            let handle = lock.withLock {
+                cancelled = true
+                defer { held = nil }
+                return held
+            }
+            if let handle { bus.close(handle: handle) }
         }
     }
 }
