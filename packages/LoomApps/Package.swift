@@ -64,7 +64,6 @@ let package = Package(
                 "LoomAppsBridge",
                 "LoomAppsHost",
                 .product(name: "LoomApp", package: "Loom"),
-                .product(name: "LoomUI", package: "Loom"),
                 .product(name: "LoomCompilerServer", package: "LoomCompilerXPC"),
                 .product(name: "LoomCompilerXPC", package: "LoomCompilerXPC"),
                 .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
