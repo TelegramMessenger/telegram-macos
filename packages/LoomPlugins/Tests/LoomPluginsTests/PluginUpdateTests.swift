@@ -225,14 +225,9 @@ final class PluginUpdateTests: PluginUpdateTestCase {
         XCTAssertEqual(check(updates), [id: .updated(try LoomPluginVersion("1.0.1"))])
         XCTAssertEqual(setup.registry.record(id)?.manifest.version.description, "1.0.1")
 
-        startPluginTestApplication()
-        let window = pluginTestWindow(CGRect(x: 0, y: 0, width: 420, height: 560))
-        defer { window.close() }
         let templates = ["Plugins.UpdateTelegramTitle": "Update Telegram to install %@",
                          "Plugins.UpdateTelegramDetail": "It needs plugin engine %1$@, and this version of Telegram has %2$@."]
-        let interface = LoomPluginInterface(runtime: setup.runtime, parent: window, placementFile: try pluginTestDirectory().appendingPathComponent("panels.json"),
-                                            theme: { .light }, compile: compile, trust: setup.trust, localize: { templates[$0] ?? $0 }, dock: { _, _ in false })
-        defer { interface.dismiss() }
+        let interface = try pluginTestInterface(setup.runtime, directoryPrefix: "loom-plugin-update-", compile: compile, trust: setup.trust, localize: { templates[$0] ?? $0 }).interface
         var asked: (String, String)?
         interface.confirmAppUpdate = { asked = ($0, $1) }
         let future = try archive(files(version: "9.0.0", engine: "99.0.0"), key: setup.key)

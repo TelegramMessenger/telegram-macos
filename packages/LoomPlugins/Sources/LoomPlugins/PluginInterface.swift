@@ -14,10 +14,10 @@ public struct LoomPluginModalRequest {
 }
 
 public final class LoomPluginModalPresentation {
-    public let view: LoomView
+    public let view: any LoomPageView
     fileprivate let dismiss: () -> Void
 
-    public init(view: LoomView, close: @escaping () -> Void) {
+    public init(view: any LoomPageView, close: @escaping () -> Void) {
         self.view = view
         dismiss = close
     }
@@ -949,7 +949,7 @@ public final class LoomPluginInterface {
                 toast(self.errorText((error as? LoomPluginInstallFailure) ?? .repositoryUnavailable))
             }
         }
-        _ = presentation.view.focusField(id: "query")
+        _ = presentation.view.focusField(id: "query", selectAll: false)
     }
 
     private func chooseSignedFile(from shown: LoomPluginModalPresentation?) {
@@ -1126,7 +1126,7 @@ public final class LoomPluginInterface {
     struct ReviewSheet {
         let state: [String: Value]
         let media: LoomNativeControlFactory
-        let attach: (LoomView) -> Void
+        let attach: (any LoomPageView) -> Void
         let update: (String, [Value]) -> Bool
         let acceptedGrants: () -> Set<String>?
     }
@@ -1170,7 +1170,7 @@ public final class LoomPluginInterface {
             "referenced": .list(review.referenced.sorted().map(Value.string)),
             "observed": .list(review.observed.sorted().map(Value.string))
         ]) { _, value in value }
-        weak var view: LoomView?
+        weak var view: (any LoomPageView)?
         let label = localize("Plugins.TypePhrase")
         lazy var confirmation = LoomPluginConfirmationControl(label: label) { input in
             consent.type(input)
@@ -1289,7 +1289,7 @@ public final class LoomPluginInterface {
     }
 
     @discardableResult
-    private func presentDocument(_ id: String, state: [String: Value], media: LoomNativeControlFactory? = nil,
+    func presentDocument(_ id: String, state: [String: Value], media: LoomNativeControlFactory? = nil,
                                  source: (() -> AnyObject?)? = nil, requiresDirectInput: Bool = false,
                                  update: ((String, [Value]) -> Bool)? = nil,
                                  done: @escaping (String, [Value]) -> Void) -> LoomPluginModalPresentation? {
@@ -1333,7 +1333,7 @@ public final class LoomPluginInterface {
         return { [weak view] in view?.interactionView(id: id) }
     }
 
-    func isDirectInput(_ view: LoomView) -> Bool {
+    func isDirectInput(_ view: any LoomPageView) -> Bool {
         guard view.isHandlingDirectInput, let event = currentEvent(),
               event.kind == .mouseUp || event.kind == .keyDown else { return false }
         return event.isFromHardware

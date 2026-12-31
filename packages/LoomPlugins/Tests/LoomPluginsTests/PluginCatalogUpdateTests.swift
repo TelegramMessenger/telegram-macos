@@ -179,13 +179,8 @@ final class PluginCatalogUpdateTests: PluginUpdateTestCase {
         startPluginTestApplication()
         let setup = try installed()
         let network = FakeNetwork()
-        let window = pluginTestWindow(CGRect(x: 0, y: 0, width: 420, height: 560))
-        addTeardownBlock { window.close() }
         let repository = try repository(setup.trust, network: network)
-        let interface = LoomPluginInterface(runtime: setup.runtime, parent: window, placementFile: try pluginTestDirectory().appendingPathComponent("panels.json"),
-                                            theme: { .light }, compile: compile, trust: setup.trust, repository: repository,
-                                            localize: { $0 }, dock: { _, _ in false })
-        addTeardownBlock { interface.dismiss() }
+        let interface = try pluginTestInterface(setup.runtime, directoryPrefix: "loom-plugin-catalog-", compile: compile, trust: setup.trust, repository: repository).interface
         return (setup, network, repository, interface)
     }
 

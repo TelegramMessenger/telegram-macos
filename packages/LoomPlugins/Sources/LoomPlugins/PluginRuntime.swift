@@ -7,7 +7,7 @@ import LoomTelegramAddons
 import LoomTelegramAPI
 import LoomUI
 
-extension LoomView {
+extension LoomPageView {
     func publish(_ values: [String: Value]) {
         for (key, value) in values { publish(key, value) }
     }
