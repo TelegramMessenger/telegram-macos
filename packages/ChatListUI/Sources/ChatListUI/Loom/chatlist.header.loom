@@ -3,6 +3,7 @@ import ui
 import text
 import navigate
 import names from "telegram:names"
+import peerStatus from "telegram:peerStatus"
 import "./chatlist.header-button.view.loom"
 import "./chatlist.fold.loom"
 import "./chatlist.header-plan.loom"
@@ -15,7 +16,8 @@ meta structuralAnimation = 0
 state panels = ["navigation": 50, "underButtons": 50, "status": 50]
 state metrics = ["width": 0, "height": 0, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2]
 state stories = ["shown": false, "count": -1, "progress": 1, "height": 0, "offset": 0]
-state title = ["text": "", "status": false, "statusKey": "", "statusWidth": 0, "statusHeight": 0]
+state title = ["text": "", "status": false]
+state statusFlying = false
 state swipe = nil
 state forum = ["title": "", "status": "", "controlsInset": 0]
 state facts = ["connecting": false, "proxy": false, "retina": false, "forum": false, "folders": false, "passcode": false]
@@ -27,6 +29,7 @@ state menuButton = nil
 state shortcuts = nil from app.shortcuts()
 
 on configure(s) { panels = headerPanels(s) }
+on statusFlight(flying) { statusFlying = flying }
 
 on headerMenu(kind, id) {
     menuButton = id
@@ -80,17 +83,17 @@ component HeaderLock(r) {
         .onMenu { ui.menu("lockMenuPick", [["title": l10n("PrivacySettings.Desktop.Passcode"), "id": "passcode", "icon": "menu_lock"]]) }
 }
 
+func headerStatusBadge(p, still) = peerStatus.nameBadge(p.nameMarks, false, true, true, false, still || p.liteEmoji == true)
+
 component HeaderStatus() {
-    let w = title.statusWidth
-    let h = title.statusHeight
+    let badge = headerStatusBadge(title, env.reduceMotion || statusFlying)
     ZStack(alignment: .topLeading) {
-        if w > 0 {
-            Media(title.statusKey).frame(width: w, height: h)
-                .margin(leading: round((20 - w) / 2), top: round((20 - h) / 2))
-                .transition("|fade/0.3").id(title.statusKey)
+        if badge.width > 0 {
+            PeerNameBadge(badge: badge, id: "header-status-mark")
+                .margin(leading: round((20 - badge.width) / 2), top: round((20 - badge.height) / 2)).opacity(statusFlying ? 0 : 1)
         }
     }.frame(width: 20, height: 20).pressScale(1.03).pressOpacity(1).onTap { emit("status") }
-        .accessibility(l10n("AccountSettings.ChangeStatus"), role: "button")
+        .accessibility(l10n("AccountSettings.ChangeStatus"), role: "button", value: badge.label)
 }
 
 func headingSize(value, limit) = text.measure(value, ["style": "row", "weight": "medium"], max(1, limit), 1)

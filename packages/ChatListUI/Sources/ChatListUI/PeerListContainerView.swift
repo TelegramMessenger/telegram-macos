@@ -188,7 +188,6 @@ public final class PeerListPane: LoomScreenLibrary {
         guard let environment = (context as? LoomUIContextProviding)?.loomUI,
               let screen = LoomEmbeddedScreen(.bundled(id: "chatlist.header", bundle: .module), environment: environment, account: context,
                                               frame: bounds, media: { [weak self] element, _ in self?.slot(element.style.image) },
-                                              layers: { [weak self] element in self?.title.hostedLayer(for: element) },
                                               rendersInitially: false) else { return nil }
         screen.view.passesThroughUnpainted = true
         screen.view.pausesWhenInactive = true
@@ -196,10 +195,7 @@ public final class PeerListPane: LoomScreenLibrary {
             guard let self, !dragRegion.isEmpty, let view = screen?.view else { return false }
             return view.handlerWindow?.claimsDrag(view, at: point, within: dragRegion) == true
         }
-        title.statusPlacement = { [weak screen] in
-            guard let view = screen?.view, let window = view.hostWindow, let frame = view.frame(ofElement: "header-status") else { return nil }
-            return (window, view.convert(frame, to: nil))
-        }
+        title.screen = screen
         screen.externalScroll = { [forwardListScroll] event in
             forwardListScroll(event)
             return true
@@ -324,7 +320,7 @@ public final class PeerListPane: LoomScreenLibrary {
             self.loomFolders = nil
         }
 
-        title.updateStatus(panels["premium"] ? state.peer : nil, context: arguments.context, animated: animated)
+        title.updateStatus(panels["premium"] ? state.peer : nil, context: arguments.context)
 
         if resized { swipe = nil }
         updateLayout(frame.size, move: !animated ? "" : previous?.appear != state.appear ? "appear" : "settle")
@@ -372,7 +368,6 @@ public final class PeerListPane: LoomScreenLibrary {
             _ = header.handle("configure", [input])
         }
         let leftPosition = arguments.getController()?.navigationController?.navigationBarLeftPosition ?? windowButtonsInset
-        if let badge = title.badge, badge.visibilityView !== header.view { badge.visibilityView = header.view }
         let connecting = switch state.connectionStatus {
         case .connecting, .waitingForNetwork: true
         case .online, .updating: false

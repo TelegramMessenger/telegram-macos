@@ -125,6 +125,20 @@ test "the title sits centred between the stories and the trailing buttons" {
     expect(element("header-title").frame.width == headingSize("Chats", 200)[0] && element("header-title").frame.x == (320 - headingSize("Chats", 200)[0]) / 2)
 }
 
+test "the account badge keeps the status action while an emoji is flying" {
+    handle("configure", args: [["mode": "plain", "otherStories": true, "single": true]])
+    set(metrics: ["width": 320, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
+    set(title: ["text": "Chats", "status": true, "nameMarks": ["emojiStatusId": "40", "emojiStatusGiftColor": 1122867]])
+    expect(headerStatusBadge(title, false).source == "frames:status.40:once:count=2:end=first:tint")
+    expect(headerStatusBadge(title, false).gift == "#112233" && element("header-status-mark.frames").exists)
+    handle("statusFlight", args: [true])
+    expect(statusFlying && element("header-status").frame.width == 20)
+    tap("header-status")
+    expectEvent("status", count: 1)
+    handle("statusFlight", args: [false])
+    expect(!statusFlying && element("header-status-mark.frames").exists)
+}
+
 test "A folder menu frees the entire search row and keeps the stories clear of the editor" {
     handle("configure", args: [["mode": "plain", "sidebar": true, "folders": true, "skin": true, "tokens": ["chatListBarHeight": 59], "otherStories": true]])
     set(metrics: ["width": 328, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])

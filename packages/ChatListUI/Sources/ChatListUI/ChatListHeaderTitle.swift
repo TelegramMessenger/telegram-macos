@@ -4,15 +4,16 @@ import PlatformServices; import FoundationUtils
 import TelegramCore
 import TelegramContext
 import InlineStickerLayer
+import InputDataUI
 import TelegramUtils
 import FeatureNavigation
 import LoomApp
 import LoomUI
 
 final class ChatListHeaderTitle {
-    var statusPlacement: (() -> (window: PlatformWindow, frame: NSRect)?)?
-    private(set) var badge: PremiumStatusLayer?
-    private var hasStatus = false
+    weak var screen: LoomEmbeddedScreen?
+    private var peer: EnginePeer?
+    private var liteEmoji = false
     private var badgeGeneration = 0
     private weak var effectPanel: PlatformAuxiliaryWindow?
 
@@ -21,42 +22,28 @@ final class ChatListHeaderTitle {
     }
 
     func facts(_ text: String) -> Value {
-        .record(["text": .string(text), "status": .bool(hasStatus), "statusKey": .string(statusKey),
-                 "statusWidth": .double(Double(badge?.size.width ?? 0)), "statusHeight": .double(Double(badge?.size.height ?? 0))])
+        .record(["text": .string(text), "status": .bool(peer != nil), "liteEmoji": .bool(liteEmoji),
+                 "nameMarks": peer.map { .record(LoomPeerRecord.marks($0._asPeer())) } ?? .null])
     }
 
-    private var statusKey: String { "layer:chatlist.header.status:\(badgeGeneration)" }
-
-    func hostedLayer(for element: any LoomMediaSlot) -> LoomHostedLayer? {
-        element.image == statusKey ? badge : nil
-    }
-
-    func updateStatus(_ peer: EnginePeer?, context: any AccountContextProtocol, animated: Bool) {
+    func updateStatus(_ peer: EnginePeer?, context: any AccountContextProtocol) {
+        let previous = self.peer
+        self.peer = peer
         guard let peer else {
-            hasStatus = false
-            badge = nil
+            badgeGeneration += 1
+            _ = screen?.handle("statusFlight", [.bool(false)])
             closeEffectPanel()
             return
         }
-        var interactiveStatus: (fileId: Int64?, rect: NSRect?)? = nil
-        if hasStatus, statusPlacement?() != nil, let interactive = (context as? ReactionsContextProviding)?.reactions.interactiveStatus, !context.isLite(.emoji_effects) {
-            interactiveStatus = (fileId: interactive.fileId, rect: interactive.rect)
-        }
-        hasStatus = true
-        if badge != nil, interactiveStatus?.fileId != nil {
-            badge = nil
+        liteEmoji = context.isLite(.emoji)
+        if previous?.id != peer.id || previous?.emojiStatus?.fileId != peer.emojiStatus?.fileId {
             badgeGeneration += 1
+            _ = screen?.handle("statusFlight", [.bool(false)])
         }
-        if let current = PremiumStatusLayer.layer(peer._asPeer(), account: context.account, inlinePacksContext: context.inlinePacksContext, left: false, isSelected: false, isBig: true, playTwice: true, cached: badge, animated: animated) {
-            if current !== badge {
-                badge = current
-                badgeGeneration += 1
-            }
-        } else {
-            badge = nil
-        }
-        if let interactive = interactiveStatus {
-            playAnimation(interactive, context: context)
+        if previous != nil, let interactive = (context as? ReactionsContextProviding)?.reactions.interactiveStatus, let fileId = interactive.fileId,
+           fileId == peer.emojiStatus?.fileId, !context.isLite(.emoji_effects),
+           let view = screen?.view, let frame = view.frame(ofElement: "header-status") {
+            playAnimation(fileId, from: interactive.rect, to: view.convert(frame, to: nil), context: context)
         }
     }
 
@@ -66,25 +53,20 @@ final class ChatListHeaderTitle {
         effectPanel = nil
     }
 
-    private func playAnimation(_ status: (fileId: Int64?, rect: NSRect?), context: any AccountContextProtocol) {
-        guard let badge, let fileId = status.fileId else { return }
-
-        badge.playbackSuspended = true
-        badge.layer.isHidden = true
-
-        let play: () -> Void = { [weak self, weak badge] in
-            guard let self, let badge else { return }
-            badge.layer.isHidden = false
-            badge.playbackSuspended = false
-            guard let placement = self.statusPlacement?() else { return }
-
-            self.effectPanel = FeatureSceneEffectsHooks.playReaction(fileId, size: CGSize(width: 160, height: 120), over: placement.frame, in: placement.window, context: context)
+    private func playAnimation(_ fileId: Int64, from source: NSRect?, to target: NSRect, context: any AccountContextProtocol) {
+        badgeGeneration += 1
+        let generation = badgeGeneration
+        _ = screen?.handle("statusFlight", [.bool(true)])
+        let play: () -> Void = { [weak self] in
+            guard let self, self.badgeGeneration == generation else { return }
+            _ = self.screen?.handle("statusFlight", [.bool(false)])
+            guard let view = self.screen?.view, let window = view.hostWindow, let frame = view.frame(ofElement: "header-status") else { return }
+            self.effectPanel = FeatureSceneEffectsHooks.playReaction(fileId, size: CGSize(width: 160, height: 120), over: view.convert(frame, to: nil), in: window, context: context)
         }
-        if let fromRect = status.rect, let toRect = statusPlacement?()?.frame {
-            let layer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileId, file: nil, emoji: ""), size: badge.layer.frame.size)
-
-            let from = fromRect.origin.offsetBy(dx: fromRect.width / 2, dy: fromRect.height / 2)
-            let to = toRect.origin.offsetBy(dx: toRect.width / 2, dy: toRect.height / 2)
+        if let source {
+            let layer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileId, file: nil, emoji: ""), size: target.size)
+            let from = source.origin.offsetBy(dx: source.width / 2, dy: source.height / 2)
+            let to = target.origin.offsetBy(dx: target.width / 2, dy: target.height / 2)
 
             let completed: (Bool) -> Void = { [weak self] _ in
                 DispatchQueue.main.async {
