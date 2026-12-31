@@ -41,7 +41,8 @@ extension ChatHistoryMediaModeTests {
             XCTAssertEqual(list.drawnPressable(key: key, id: ChatLoomDrawnReactions.iconID(value))?.style.image, name)
             return try XCTUnwrap(name.split(separator: ":").dropFirst().first.map(String.init))
         }
-        let media = try registered(), icon = try XCTUnwrap(list.drawnReactionIcon(for: row, value: value))
+        let media = try registered(), (icon, picture) = try XCTUnwrap(list.drawnReactionIcon(for: row, value: value))
+        XCTAssertNotNil(picture())
         let element = try XCTUnwrap(list.drawnPressable(key: key, id: ChatLoomDrawnReactions.iconID(value)))
         let layers = try XCTUnwrap(list.root.captureLayers(of: element))
         func concealed() -> Bool { layers.contains { layer in (layer.animationKeys() ?? []).contains { (layer.animation(forKey: $0) as? CAPropertyAnimation)?.keyPath == "opacity" } } }
