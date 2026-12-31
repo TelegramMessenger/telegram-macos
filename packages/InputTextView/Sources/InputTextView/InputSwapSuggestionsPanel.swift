@@ -10,7 +10,6 @@ import TelegramTheme
 import TelegramUtils
 import InputDataUI
 import LoomApp
-import LoomUI
 import Colors
 
 private func customEmojiAltText(_ file: TelegramMediaFile) -> String? {
