@@ -1,9 +1,8 @@
 import Foundation
-import LoomUI
+import LoomApp
 import LoomTelegram
 import TelegramCore
 import InputDataUI
-import LoomCore
 
 public struct PeerCallCaption: Equatable, LoomEncodableRecord {
     public let id: Int64

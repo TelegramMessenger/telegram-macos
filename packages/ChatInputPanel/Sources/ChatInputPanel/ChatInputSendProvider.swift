@@ -2,7 +2,6 @@ import Foundation
 import InputDataUI
 import ChatCore
 import LoomApp
-import LoomUI
 import TelegramTheme
 
 public final class ChatInputSendProvider {

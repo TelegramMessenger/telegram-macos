@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 
 public final class LoomUpdateStore {
     public typealias Verify = (_ content: Data, _ signature: Data, _ publicKey: Data) -> Bool

@@ -46,11 +46,6 @@ extension EditImageCanvasColor {
 }
 
 enum EditImageCanvasMetrics {
-    static func entityLineWidth(_ value: CGFloat, referenceSize: CGSize) -> CGFloat {
-        let longSide = max(referenceSize.width, referenceSize.height), minimum = max(10, longSide * 0.01)
-        return minimum + (max(10, longSide * 0.05) - minimum) * value
-    }
-
     static func unit(_ referenceSize: CGSize) -> CGFloat {
         max(referenceSize.width, referenceSize.height) / 1920
     }
@@ -198,13 +193,6 @@ public struct EditImageCanvasEntity: Equatable, Codable {
                                      referenceSize: referenceSize)
     }
 
-    public func containsStoryPoint(_ point: CGPoint) -> Bool {
-        let location = CGPoint(x: point.x * referenceSize.width, y: point.y * referenceSize.height)
-        return contains(location, tolerance: 0, textSize: { text, size in
-            EditImageCanvasTextLayout(text: text, referenceSize: size).boxSize
-        })
-    }
-
     public func cameraInsetFitted(to size: CGSize) -> EditImageCanvasEntity {
         guard size != referenceSize, size.width > 0, size.height > 0, referenceSize.width > 0,
               case var .sticker(sticker) = content, sticker.isCameraInset else { return self }
@@ -303,13 +291,6 @@ public struct EditImageCanvasEntity: Equatable, Codable {
             cornerRadius: cornerRadius)
     }
 
-    var localTransform: CGAffineTransform {
-        var transform = CGAffineTransform(translationX: position.x, y: position.y)
-        transform = transform.rotated(by: rotation)
-        transform = transform.scaledBy(x: scale * (mirrored ? -1.0 : 1.0), y: scale)
-        return transform
-    }
-
     func localSize(textSize: (Text, CGSize) -> CGSize) -> CGSize {
         switch content {
         case let .text(text):
@@ -333,33 +314,6 @@ public struct EditImageCanvasEntity: Equatable, Codable {
         }
     }
 
-    func selectionLocalRect(textSize: (Text, CGSize) -> CGSize) -> CGRect {
-        var size = localSize(textSize: textSize)
-        if case .sticker = content {
-            let side = max(size.width, size.height)
-            size = CGSize(width: side, height: side)
-        }
-        return CGRect(x: -size.width / 2.0, y: -size.height / 2.0, width: size.width, height: size.height)
-    }
-
-    func contains(_ point: CGPoint, tolerance: CGFloat, textSize: (Text, CGSize) -> CGSize) -> Bool {
-        switch content {
-        case let .vector(vector):
-            return vector.contains(point, tolerance: tolerance, referenceSize: referenceSize)
-        default:
-            let local = point.applying(localTransform.inverted())
-            let localTolerance = tolerance / max(0.01, scale)
-            var rect = selectionLocalRect(textSize: textSize)
-            if case let .bubble(bubble) = content {
-                rect.size.height += max(0, bubble.tailPosition.y)
-            }
-            let target = rect.insetBy(dx: -localTolerance, dy: -localTolerance)
-            if case let .sticker(sticker) = content, sticker.isCameraInset {
-                return hypot((local.x - target.midX) / target.width, (local.y - target.midY) / target.height) <= 0.5
-            }
-            return target.contains(local)
-        }
-    }
 }
 
 struct EditImageCanvasTransform {
@@ -375,9 +329,4 @@ struct EditImageCanvasTransform {
         let mapped = core.apply(x: point.x, y: point.y)
         return CGPoint(x: mapped.x, y: mapped.y)
     }
-}
-
-func editImageCanvasVectorMidPoint(start: CGPoint, end: CGPoint, mid: CGPoint) -> CGPoint {
-    let result = CanvasVectorGeometry.midPoint(start: (start.x, start.y), end: (end.x, end.y), mid: (mid.x, mid.y))
-    return CGPoint(x: result.x, y: result.y)
 }

@@ -7,12 +7,12 @@ import LoomUI
 
 final class LoomInputControlLimitTests: XCTestCase {
     private var changes: [Value] = []
-
-    private func makeControl(_ props: [Prop]) throws -> (LoomInputControl, LoomPlainInputField) {
+    private func makeControl(_ props: [Prop], permission: (() -> Bool)? = nil) throws -> (LoomInputControl, LoomPlainInputField) {
         UITestBootstrap.install()
         changes.removeAll()
         let element = try XCTUnwrap(LoomRustSession(document: Document(nodes: [Node(kind: .textField, props: props)])).root)
         let control = LoomInputControl(element) { [weak self] in self?.changes.append($0) }
+        control.allowsTextMutation = permission
         control.update(element, theme: .light, animated: false)
         return (control, try XCTUnwrap(control.native as? LoomPlainInputField))
     }
@@ -79,6 +79,7 @@ final class LoomInputControlLimitTests: XCTestCase {
         changes.removeAll()
         let element = try XCTUnwrap(LoomRustSession(document: Document(nodes: [Node(kind: .textField, props: [Prop(.secure, .constant(true)), Prop(.prefix, .constant("t.me/"))])])).root)
         let control = LoomInputControl(element) { [weak self] in self?.changes.append($0) }
+        control.view.frame = control.frame(for: CGRect(x: 0, y: 0, width: 300, height: 40))
         control.update(element, theme: .light, animated: false)
         let field = try XCTUnwrap(control.view.subviews.compactMap { $0 as? NSSecureTextField }.first)
         var submissions: [String] = []
@@ -113,6 +114,14 @@ final class LoomInputControlLimitTests: XCTestCase {
             control.fieldSelectionChanged(selection)
             XCTAssertEqual(growing.selection, expected)
         }
+    }
+
+    func testSessionPermissionCannotUnlockADisabledProfileField() throws {
+        let (control, field) = try makeControl([Prop(.disabled, .constant(true))], permission: { true })
+        XCTAssertFalse(field.isEditable)
+        XCTAssertFalse(control.allowsFieldEditing)
+        control.fieldTextChanged("blocked")
+        XCTAssertTrue(changes.isEmpty)
     }
 
     func testOnlyADisabledSecretFieldRefusesText() throws {

@@ -162,6 +162,17 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
         return try decoded { try EditImageCanvasArchive.decode(data).entities }
     }
 
+    func testAStoryPointFindsTheTopmostElementUnderIt() throws {
+        let size = CGSize(width: 800, height: 600), middle = CGPoint(x: 400, y: 300)
+        let text = EditImageCanvasEntity(content: .text(.init(string: "Canvas test", style: .filled, font: .sanFrancisco, alignment: .center, color: .white, fontSize: 0.2, width: 700)), position: middle, referenceSize: size)
+        let shape = EditImageCanvasEntity(content: .shape(.init(type: .rectangle, drawType: .fill, color: .white, lineWidth: 0.5, size: CGSize(width: 100, height: 400))), position: middle, referenceSize: size)
+        func found(_ entities: [EditImageCanvasEntity], _ x: CGFloat, _ y: CGFloat) -> Int64? { EditImageCanvasEntity.storyHit(CGPoint(x: x, y: y), in: entities)?.id }
+        XCTAssertEqual(found([text, shape], 0.5, 0.5), shape.id)
+        XCTAssertEqual(found([shape, text], 0.5, 0.5), text.id)
+        XCTAssertEqual(found([text, shape], 0.4, 0.5), text.id)
+        XCTAssertNil(found([text, shape], 0.05, 0.05))
+    }
+
     func testRestoredCameraDraftLooksTheSameInPreviewAndExport() throws {
         try skipWithoutCanvasPainter()
         let turned = [".....", ".....", ".....", "..RG.", "..BG.", "..BW.", ".....", ".....", "....."]

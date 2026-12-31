@@ -60,21 +60,16 @@ public final class LoomWindowSource {
         }
     }
 
-    fileprivate func follow(_ id: String, of overlay: LoomOverlayWindow) {
+    fileprivate var mirrorTarget: LoomKeyframeTarget? {
         switch anchor {
-        case .control:
-            if let sourceView { overlay.mirror(id, onto: sourceView) }
-        case let .element(source):
-            if let target = (sourceView as? LoomView)?.attachmentLayer(id: source) { overlay.mirror(id, onto: target) }
-        case .point:
-            break
+        case .control: return sourceView
+        case let .element(id): return (sourceView as? any LoomPageView)?.attachmentLayer(id: id)
+        case .point: return nil
         }
     }
 }
 
 public enum LoomWindowTransitionHost {
-    private static let snapshotMaxSide: CGFloat = 72
-
     private static func make<Flight: LoomWindowFlight>(_ flight: Flight.Type, window: NSWindow, source: LoomWindowSource?, rect: NSRect?, opening: Bool, cornerRadius: CGFloat) -> LoomOverlayWindow? {
         let frame = window.frame
         guard !LoomOverlayWindow.reducesMotion(), let document = Flight.document, let screenFrame = LoomOverlayWindow.screenFrame(spanning: [rect ?? frame, frame], margin: 100) else {
@@ -84,7 +79,7 @@ public enum LoomWindowTransitionHost {
             .list(Flight.local(rect, in: screenFrame).map { .double($0) })
         }
         let images = LoomSnapshotImages()
-        let snapshot = opening ? source?.snapshot(maximumPointSize: snapshotMaxSide) : nil
+        let snapshot = opening ? source?.snapshot(maximumPointSize: 72) : nil
         images.set(snapshot, for: "source")
         let state: [String: Value] = [
             "opening": .bool(opening),
@@ -141,7 +136,7 @@ public enum LoomWindowTransitionHost {
             overlay.finish()
             completion?()
         }
-        if transition != nil { source?.follow("sourceControl", of: overlay) }
+        if transition != nil, let target = source?.mirrorTarget { overlay.mirror("sourceControl", onto: target) }
         return transition
     }
 
@@ -165,7 +160,7 @@ public enum LoomWindowTransitionHost {
         Flight.dismiss(animate: { done in
             overlay.borrow(content, into: "content", completion: done)
         }, follow: {
-            source.follow("sourceControl", of: overlay)
+            if let target = source.mirrorTarget { overlay.mirror("sourceControl", onto: target) }
         }, hide: {
             window.orderOut(nil)
         }) {

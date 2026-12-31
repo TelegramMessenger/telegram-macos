@@ -1,7 +1,7 @@
 import Foundation
 import LoomCompiler
 import LoomCompilerContract
-import LoomCore
+import LoomApp
 import LoomTelegram
 import LoomTelegramAddons
 import LoomTelegramAPI

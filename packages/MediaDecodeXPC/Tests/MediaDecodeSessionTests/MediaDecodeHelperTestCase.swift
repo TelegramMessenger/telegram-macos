@@ -34,6 +34,19 @@ class MediaDecodeHelperTestCase: XCTestCase {
 
     static func film(_ name: String) throws -> Data { try Data(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("media/" + name)) }
 
+    func file(_ data: Data, _ type: String) throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension(type)
+        try data.write(to: url)
+        addTeardownBlock { try FileManager.default.removeItem(at: url) }
+        return url
+    }
+
+    func output(_ type: String) -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension(type)
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        return url
+    }
+
     static func service(_ helper: IsolatedHelper = .mediaDecode) -> IsolatedService {
         Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: programs)).isolatedService(helper)
     }

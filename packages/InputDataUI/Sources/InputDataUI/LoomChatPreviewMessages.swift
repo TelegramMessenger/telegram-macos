@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 import TelegramCore
 
 public func settingsPreviewMessages(_ sample: Value, me: (peer: EnginePeer, name: String)? = nil, author: EnginePeer? = nil, webpage: ((LoomRecord) -> TelegramMediaWebpage)? = nil) -> [EngineMessage] {

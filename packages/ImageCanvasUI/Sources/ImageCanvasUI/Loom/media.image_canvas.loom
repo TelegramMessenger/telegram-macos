@@ -406,7 +406,9 @@ on sizeScroll(dy, precise) {
 
 on selectPresetColor(hex) {
     if !contains(["shape", "text", "bubble", "vector", "location", "weather"], data.selectedKind) || data.currentRGBA != hexRGB(hex) + [1] {
-        ui.publish(["selectColor", hex, true])
+        let s = trim(hex)
+        let o = startsWith(s, "#") ? 1 : 0
+        ui.publish(["setColor"] + hexRGB(s) + [count(s) == o + 8 ? hexByte(s, o + 6) / 255 : 1, true])
     }
 }
 

@@ -2,7 +2,6 @@ import TelegramCore; import ChatCore; import InputDataUI; import AppWiring
 import SwiftSignalKit
 import TelegramCoreBackend
 import LoomAppKit
-import LoomUI
 import AppKit
 import FeatureScreensUI
 import TelegramMedia

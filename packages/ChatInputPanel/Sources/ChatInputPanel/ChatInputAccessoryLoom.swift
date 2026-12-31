@@ -1,6 +1,6 @@
 import ChatCore
 import TelegramCore
-import LoomUI
+import Foundation
 import SwiftSignalKit
 import TelegramContext
 import TelegramTheme

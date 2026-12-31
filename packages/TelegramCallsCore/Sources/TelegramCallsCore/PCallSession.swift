@@ -3,7 +3,6 @@ import CallEngine
 import SwiftSignalKit
 import TelegramCore
 import InAppSettings
-import LoomUI
 
 import TelegramContext
 import TelegramUtils

@@ -3,7 +3,6 @@ import LoomApp
 import SwiftSignalKit
 import TelegramCore
 import ImageDecodeXPC
-import LoomUI
 
 public final class LoomDockIcons {
     public static let prefix = "appearance.dock:"

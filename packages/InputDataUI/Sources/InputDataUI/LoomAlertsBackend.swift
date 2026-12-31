@@ -87,8 +87,8 @@ enum LoomAlertsBackend {
         override func viewDidLoad() {
             super.viewDidLoad()
             view.autoresizingMask = [.minXMargin, .maxXMargin, .minYMargin, .maxYMargin]
-            for host in [view, screen.view, screen.loomView].compactMap({ $0 }) { host.layer?.masksToBounds = false }
-            if !clickable { screen.loomView?.hostHitTest = { _, _ in nil }; (view as? LoomHostView)?.isEventLess = true }
+            for host: LoomPlatformView? in [view, screen.view, screen.platformView] { host?.layer?.masksToBounds = false }
+            if !clickable { screen.platformView?.allowsHitTest = { _ in false }; (view as? LoomHostView)?.isEventLess = true }
         }
     }
 
@@ -119,10 +119,9 @@ enum LoomAlertsBackend {
             request.closed?(); return nil
         }
         controller.loadViewIfNeeded(CGRect(origin: .zero, size: maxSize))
-        guard let view = controller.loomView else { request.closed?(); return nil }
+        guard let view = controller.platformView else { request.closed?(); return nil }
         controller.viewDidResized(maxSize); view.updateNow()
-        let bounds = view.pageRect(id: "toast") ?? .zero
-        let measured = bounds.isEmpty ? view.measurePage(in: maxSize) : bounds.size
+        guard let measured = view.pageRect(id: "toast").flatMap({ $0.isEmpty ? nil : $0.size }) ?? controller.loomView?.measurePage(in: maxSize) else { request.closed?(); return nil }
         let size = CGSize(width: ceil(measured.width), height: ceil(measured.height))
         controller.view.setFrameSize(size)
         let notice = NoticeModal(controller, size: size, clickable: request.button != nil || request.callback != nil); modal = notice
@@ -256,10 +255,10 @@ enum ModalAlertHostBackend {
         }
         func apply(_ region: ModalAlertData.LoomRegion) {
             var dirty = false; let ctx = region.account as? LoomUIContextProviding, imgs = region.images ?? ctx?.loomImages
-            if screen.view.images !== imgs { screen.view.images = imgs; dirty = true }
-            if region.media != nil || hadMedia { screen.view.media = LoomScreens.media(region.media, fallback: ctx?.loomMedia); hadMedia = region.media != nil; dirty = true }
-            if region.mediaMeasure != nil || hadMediaMeasure { screen.view.mediaMeasure = region.mediaMeasure; hadMediaMeasure = region.mediaMeasure != nil; dirty = true }
-            if region.layers != nil || hadLayers { screen.view.hostedLayers = region.layers; hadLayers = region.layers != nil; dirty = true }
+            if screen.platformView.images !== imgs { screen.platformView.images = imgs; dirty = true }
+            if region.media != nil || hadMedia { screen.platformView.media = LoomScreens.media(region.media, fallback: ctx?.loomMedia); hadMedia = region.media != nil; dirty = true }
+            if region.mediaMeasure != nil || hadMediaMeasure { screen.platformView.mediaMeasure = region.mediaMeasure; hadMediaMeasure = region.mediaMeasure != nil; dirty = true }
+            if region.layers != nil || hadLayers { screen.platformView.hostedLayers = region.layers; hadLayers = region.layers != nil; dirty = true }
             for k in appliedState.keys where region.state[k] == nil { screen.view.set(k, .null); dirty = true }
             for (k, v) in region.state where appliedState[k] != v { screen.view.set(k, v); dirty = true }
             appliedState = region.state; screen.onEvent = region.onEvent; if dirty { screen.platformView.updateNow() }

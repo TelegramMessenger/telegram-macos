@@ -31,6 +31,7 @@ let package = Package(
             name: "LoomWidgets",
             dependencies: [
                 .product(name: "ContentDigest", package: "BoundedInflate"),
+                .product(name: "LoomApp", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomAssetClient", package: "Loom"),
                 .product(name: "LoomAssetWire", package: "Loom"),

@@ -15,19 +15,10 @@ final class MediaDecodeEditingTests: MediaDecodeHelperTestCase {
     }
 
     private lazy var platform = Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: Self.programs))
-    private lazy var source: MediaDecodeEditingSource = {
-        let service = platform.isolatedService(.mediaDecode)
-        return MediaDecodeEditingSource(client: MediaDecodeClient { service })
-    }()
+    private lazy var service = platform.isolatedService(.mediaDecode)
+    private lazy var source = MediaDecodeEditingSource(client: MediaDecodeClient { [service] in service })
     private lazy var editing = PortableMediaEditing(decoder: source, pictures: platform.pictures, samples: PlatformMediaSampleMaker(
         picture: { Shot($0, [], $1) }, sound: { samples, _, _, time in Shot(nil, samples, time) })) { _, _ in nil }
-
-    private func file(_ data: Data, _ type: String) throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension(type)
-        try data.write(to: url)
-        addTeardownBlock { try FileManager.default.removeItem(at: url) }
-        return url
-    }
 
     private func film() throws -> URL { try file(MediaDecodeProcessTests.film, "webm") }
 
@@ -135,10 +126,10 @@ final class MediaDecodeEditingTests: MediaDecodeHelperTestCase {
     }
 
     func testTheInstalledPlatformTrimsAFilm() throws {
-        let previous = Platform.current, helper = platform.isolatedService(.mediaDecode), url = try film()
+        let previous = Platform.current, url = try film()
         let isShown = expectation(description: "a frame on the screen")
         isShown.assertForOverFulfill = false
-        let films = PortableFilms(client: MediaDecodeClient { helper }) { Screen { _ in isShown.fulfill() } }
+        let films = PortableFilms(client: MediaDecodeClient { [service] in service }) { Screen { _ in isShown.fulfill() } }
         Platform.install(Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: Self.programs), films: films))
         defer { Platform.install(previous) }
 
@@ -150,8 +141,7 @@ final class MediaDecodeEditingTests: MediaDecodeHelperTestCase {
         wait(for: [isShown], timeout: 20)
         session.stop()
 
-        let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("mp4")
-        addTeardownBlock { try? FileManager.default.removeItem(at: output) }
+        let output = output("mp4")
         let request = try XCTUnwrap(PlatformVideoFileExportRequest(asset: session.nativeAsset, composition: shape, output: output, start: 0.3, end: 0.8, maximumBytes: 1 << 20))
         let export = try XCTUnwrap(Platform.current.makeVideoFileExport(request)), isWritten = expectation(description: "a trimmed film")
         export.start { success in
@@ -168,6 +158,20 @@ final class MediaDecodeEditingTests: MediaDecodeHelperTestCase {
             let colors = try [picture, source].map { try XCTUnwrap($0.pixels).premultipliedRGBA.prefix(3).map(Int.init) }
             for (stored, expected) in zip(colors[0], colors[1]) { XCTAssertEqual(stored, expected, accuracy: 12, "\(time) s") }
         }
+    }
+
+    func testEightFilmsAreWrittenAtOnce() throws {
+        let films = PortableFilms(client: MediaDecodeClient { [service] in service }, encoders: MediaEncoders.movies { [service] in service }) { Screen { _ in } }.mediaEditing
+        let film = try film(), targets = (0 ..< 8).map { _ in output("mp4") }, isWritten = expectation(description: "every film")
+        isWritten.expectedFulfillmentCount = targets.count
+        let exports = targets.map { target in
+            films.export(.url(film), to: target, fileType: .mp4, timeRange: nil, optimizeForNetwork: true) { success in
+                XCTAssertTrue(success)
+                isWritten.fulfill()
+            }
+        }
+        withExtendedLifetime(exports) { wait(for: [isWritten], timeout: 60) }
+        for target in targets { XCTAssertEqual(source.contents(of: target)?.picture?.size, CGSize(width: 16, height: 16)) }
     }
 
     func testAPictureThatStartsLateKeepsItsSound() throws {

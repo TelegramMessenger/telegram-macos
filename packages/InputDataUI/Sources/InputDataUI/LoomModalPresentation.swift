@@ -3,6 +3,7 @@ import AppAnalytics
 import Foundation
 import LoomApp; import LoomCore
 import LoomUI
+@_exported import class LoomUI.LoomSpinnerBinding
 import PlatformServices; import Colors; import FoundationUtils; import TelegramTheme
 import TelegramContext; import TelegramCore; import Localization
 

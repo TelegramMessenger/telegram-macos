@@ -22,10 +22,7 @@ final class BotProfileWidgetTitleBar {
         screen.pageExternalScroll = { _ in true }
         slot = LoomDocumentModalView.HostedControl(view: screen.view)
         (screen.view as? LoomHostView)?.isEventLess = true
-        screen.loomView?.allowsHitTest = { [weak screen] point in
-            guard let view = screen?.loomView, let pill = view.element(id: "pill") else { return false }
-            return view.rect(of: pill).contains(point)
-        }
+        screen.platformView?.allowsHitTest = { [weak screen] in screen?.platformView?.pageRect(id: "pill")?.contains($0) == true }
         screen.loomView?.onHostLayout = { [weak screen, weak navigation] in
             screen?.set("backEdge", navigation?.frame(ofElement: "navigation.back").map { .double($0.maxX) } ?? .null)
             screen?.set("actionsEdge", navigation?.actionsLeadingEdge.map { .double($0) } ?? .null)

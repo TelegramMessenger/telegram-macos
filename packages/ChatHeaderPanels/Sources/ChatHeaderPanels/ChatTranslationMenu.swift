@@ -1,5 +1,5 @@
 import FeatureNavigation
-import LoomUI
+import LoomApp
 import ChatCore
 import ChatHistoryModel
 import TelegramCore
@@ -7,7 +7,6 @@ import OnDeviceSpeech
 import Localization
 import TelegramTheme
 import InputDataUI
-import LoomCore
 
 public func chatTranslationMenuItem(chatInteraction: ChatInteraction) -> ContextMenuItem? {
     guard let translate = chatInteraction.presentation.translateState else { return nil }
