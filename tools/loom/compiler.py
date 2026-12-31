@@ -63,11 +63,12 @@ def runnable(program):
 
 def arguments(args, root, modules):
     command = list(args)
-    if command[0] in {"diff", "new", "fuzz", "fuzz-run", "fuzz-input", "help", "--help", "-h", "record", "task", "previews"}:
+    app_record = command[0] == "record" and sys.platform == "darwin"
+    if command[0] in {"diff", "new", "fuzz", "fuzz-run", "fuzz-input", "help", "--help", "-h", "record", "task", "previews"} and not app_record:
         return command, False
     if command[0] == "docs":
         command = ["--host-prelude" if word == "--prelude-telegram" else word for word in command]
-    if command[0] in {"ast", "bench", "budget", "check", "contract-test", "docs", "find", "graph", "lsp",
+    if app_record or command[0] in {"ast", "bench", "budget", "check", "contract-test", "docs", "find", "graph", "lsp",
                       "profile", "query", "run", "shot", "test", "tool", "tools", "tree", "validate"}:
         if "--repo" not in command:
             command.extend(["--repo", root])
@@ -85,7 +86,7 @@ def main(swift, build, key, *args):
         checkout = hashlib.sha256(os.fsencode(root)).hexdigest()[:16]
         target = Path(shared) / f"loomc-{checkout}"
     requested = os.environ.get("CARGO_BUILD_TARGET")
-    desktop = sys.platform == "darwin" and args[0] in {"test", "tree", "run", "budget", "profile"}
+    desktop = sys.platform == "darwin" and args[0] in {"test", "tree", "run", "budget", "profile", "validate", "query", "record"}
     name = "loom-tools" if desktop else "loomc"
     manifest = root / "packages/Loom" / ("Devkit/gpui/Cargo.toml" if desktop else "rust/cli/Cargo.toml")
     stamp = Path(build) / ("desktop.key" if desktop else "compiler.key")
