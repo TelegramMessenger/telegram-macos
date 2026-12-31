@@ -22,8 +22,8 @@ final class StorageUsageSegmentsControl: LoomNativePlaybackControl, LoomFixedCon
     deinit { if playable { shown(false) } }
     func setPlayable(_ playable: Bool) { guard playable != self.playable else { return }; self.playable = playable; shown(playable) }
     static func handOff(_ event: PlatformInputEvent, page: LoomScreenController, outer: LoomScreenController) -> Bool {
-        guard let view = outer.loomView, let pane = view.element(id: "segments") else { return false }
-        let top = view.absoluteFrame(pane).minY, inner = page.pageOffset.y
+        guard let top = outer.platformView?.pageRect(id: "segments")?.minY else { return false }
+        let inner = page.pageOffset.y
         switch StorageUsageScrollHandoff.plan(paneTop: Double(top), topInset: Double(topInset), innerOffsetY: Double(inner), outerOffsetY: Double(outer.pageOffset.y), scrollingDeltaY: Double(event.scrollingDeltaY)) {
         case .ignore:
             return false
