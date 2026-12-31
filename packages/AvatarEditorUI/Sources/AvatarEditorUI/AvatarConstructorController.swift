@@ -57,6 +57,8 @@ private final class AvatarConstructorSession: LoomScreenLibrary {
         }
         (screen.media, screen.images) = (media, images)
         screen.state["stillEmoji"] = .bool(context.isLite(.emoji))
+        screen.state["stillStickers"] = .bool(context.isLite(.stickers))
+        screen.state["stillInterface"] = .bool(context.isLite(.animations))
     }
 
     func attach(_ screen: LoomScreenController) {

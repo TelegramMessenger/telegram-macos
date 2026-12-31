@@ -39,6 +39,8 @@ state premiumCard = nil
 state premiumRun = 0
 state premiumLoaded = false
 state stillEmoji = false
+state stillStickers = false
+state stillInterface = false
 state previewRun = 0
 state pendingFrame = nil
 state shownFrame = nil
@@ -89,9 +91,9 @@ func stickerScale(amount) = (1 + 3 * zoomScale(amount)) / 4
 func foregroundScale(file) = file == nil ? (2 + previewScale()) / 3 : stickerScale(zoom)
 func previewExit() = "|shrink@0.01/0.2/easeOut"
 func previewPop() = motion.springSamples(0.1, 1, 13.416407864998739, 0.6559, 121, 0.8560375970676437)
-func stillArtwork() = stillEmoji || env.reduceMotion
-func frameName(frame, play) = "frames:" + frame.key
-    + (stillArtwork() || frame.still ? ":still" : ":loop:rate=30" + play) + (frame.tintable ? ":tint" : "")
+func stillArtwork(mode) = env.reduceMotion || (mode == "e" ? stillEmoji : stillStickers)
+func frameName(frame, mode, play) = "frames:" + frame.key
+    + (stillArtwork(mode) || frame.still ? ":still" : ":loop:rate=30" + play) + (frame.tintable ? ":tint" : "")
 func previewForegrounds() {
     let text = currentText()
     let file = currentFile()
@@ -99,7 +101,7 @@ func previewForegrounds() {
     return text != nil ? [["id": "preview.text." + text, "text": text, "file": nil]]
         : file == nil ? []
         : shownFrame?.file.key == file.key ? shown
-        : shown + [["id": "preview.sticker." + file.key, "file": file, "frame": pendingFrame?.file == file.key ? pendingFrame.frame : nil, "run": previewRun]]
+        : shown + [["id": "preview.sticker." + file.key, "file": file, "mode": item, "frame": pendingFrame?.file == file.key ? pendingFrame.frame : nil, "run": previewRun]]
 }
 func foregroundFit(file, side) = file.width == nil || file.height == nil ? ["width": side * 0.8, "height": side * 0.8] : fitted(file, side * 0.8, side * 0.8)
 func foregroundInset(file, side) {
@@ -244,7 +246,7 @@ on previewLoaded(run, key) {
     let file = currentFile()
     if run == previewRun && file?.key == key && pendingFrame?.file == key && shownFrame?.file.key != key {
         let outgoing = shownFrame?.file.key
-        shownFrame = ["id": "preview.sticker." + key, "file": file, "frame": pendingFrame.frame, "run": run]
+        shownFrame = ["id": "preview.sticker." + key, "file": file, "mode": item, "frame": pendingFrame.frame, "run": run]
         pendingFrame = nil
         if outgoing != nil { emit("request", ["releaseSticker", outgoing]) }
     }
@@ -364,7 +366,7 @@ component PreviewForeground() {
                 let offset = frozen ? offsetAt(foreground.file, previewSide(), shownFraming[1], shownFraming[2]) : foregroundOffset(foreground.file, previewSide())
                 ZStack {
                     if foreground.frame != nil {
-                        let source = frameName(foreground.frame, "")
+                        let source = frameName(foreground.frame, foreground.mode, "")
                         if active {
                             TintedMedia(name: source, ink: "accent").frame(width: size.width, height: size.height).accessibility(role: "none")
                         } else {
@@ -375,7 +377,7 @@ component PreviewForeground() {
                 }.frame(width: size.width, height: size.height)
                     .opacity(active || shownFrame == nil ? 1 : 0).hitThrough()
                     .offset(x: offset.x, y: offset.y).scale(stickerScale(frozen ? shownFraming[0] : zoom))
-                    .keyframes(scale: active && !stillArtwork() ? previewPop() : [], duration: 0.2, restart: active)
+                    .keyframes(scale: active && !stillInterface && !stillArtwork(foreground.mode) ? previewPop() : [], duration: 0.2, restart: active)
                     .transition(previewExit()).id(foreground.id)
             }
         }
@@ -542,7 +544,7 @@ component PremiumPreview(card, run) {
         VStack(spacing: 0) {
             ZStack {
                 if card.sticker != nil {
-                    let source = frameName(card.sticker, play)
+                    let source = frameName(card.sticker, "s", play)
                     if premiumLoaded {
                         TintedMedia(name: source, ink: "accent").frame(width: sticker.width, height: sticker.height).id("premiumSticker")
                     } else {
@@ -551,7 +553,7 @@ component PremiumPreview(card, run) {
                     }
                 }
                 if premiumLoaded && card.effect != nil && effect.height > 0 {
-                    TintedMedia(name: frameName(["key": card.effect], play)).frame(width: effect.width, height: effect.height)
+                    TintedMedia(name: frameName(["key": card.effect], "s", play)).frame(width: effect.width, height: effect.height)
                         .offset(x: (effect.width - sticker.width) / 2 - 15, y: -1).id("premiumEffect")
                 }
             }.frame(height: max(effect.height, sticker.height)).pixelCenter()
