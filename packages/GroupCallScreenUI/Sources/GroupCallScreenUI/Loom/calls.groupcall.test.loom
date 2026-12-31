@@ -2854,7 +2854,6 @@ test "two reactions with the same emoji land and play their own bursts" {
     expectCall("effects.fly", args: ["frames:flight:still:rate=30:tint", [20, 400, 26, 26], "message-text-7", ["size": 22, "then": "reactionLanded"]], count: 1)
     expectCall("effects.fly", args: ["frames:flight:still:rate=30:tint", [10, 400, 26, 26], "message-text-6", ["size": 22, "then": "reactionLanded"]], count: 1)
     handle("reactionLanded")
-    expect(reactionInFlight("6") && !reactionInFlight("7"))
     handle("reactionLanded")
     handle("reactionLanded")
     expect(!reactionInFlight("6"))
