@@ -362,6 +362,7 @@ final class PluginInstallationTests: PluginArchiveTestCase {
             return try XCTUnwrap(NSEvent(cgEvent: event))
         }
         var answers: [Bool] = []
+        interface.openPluginTestModals()
         interface.confirmAction(heading: "Uninstall Fixture?", detail: "", primary: "Uninstall") { answers.append($0) }
         let view = try XCTUnwrap(interface.interaction?.view)
         view.updateNow()

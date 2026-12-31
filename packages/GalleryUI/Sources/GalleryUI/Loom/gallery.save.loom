@@ -2,6 +2,8 @@ import ui
 import markdown from "telegram:markdown"
 
 meta background = "clear"
+meta size = "fixed"
+meta single = true
 meta acceptsFocus = false
 
 state kind = ""

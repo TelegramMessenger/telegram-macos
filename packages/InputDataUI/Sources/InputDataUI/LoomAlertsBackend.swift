@@ -92,18 +92,18 @@ enum LoomAlertsBackend {
         }
     }
 
-    private static func presentNotice(_ controller: LoomScreenController, size: CGSize, for window: HandlerWindow, closable: Bool, fades: Bool = false) -> (() -> Void)? {
-        controller.loadViewIfNeeded(CGRect(origin: .zero, size: size))
-        controller.view.autoresizingMask = []; controller.view.layer?.masksToBounds = false; controller.loomView?.layer?.masksToBounds = false
-        var held: LoomScreenController? = controller
-        return Hosts.current.notice(controller, size: size, key: nil, closable: closable, fades: fades, in: window) { let c = held; held = nil; c?.didRemovedFromStack() }
+    static func presentNotice(_ controller: LoomScreenController, size: CGSize, for window: PlatformWindow, fades: Bool = false) -> (() -> Void)? {
+        let notice = NoticeModal(controller, size: size, clickable: true)
+        notice.isNotice = true
+        guard LoomScreens.present(notice, for: window, style: (fades ? LoomModalStyle.fade : .alert).overlaid, replacesSameClass: false, ordersFront: false) else { return nil }
+        return { [weak notice] in notice?.close() }
     }
 
     static func presentToast(_ request: ToastRequest, for window: PlatformWindow) -> (() -> Void)? {
         guard let window = window as? HandlerWindow else { return nil }
-        let target = LoomModalView.windowRedirect?(window.native()) as? HandlerWindow ?? window
+        let target = LoomDocumentModal.windowRedirect?(window) ?? window
         let sizeInWindow = LoomSkinHost.token("toastMeasureInWindow", screen: "alerts.toast") == 1
-        let maxSize = sizeInWindow ? target.frame.size : (LoomModalView.parentViewRedirect?(target.native())?.frame.size ?? target.frame.size)
+        let maxSize = sizeInWindow ? target.frame.size : (LoomDocumentModal.parentViewRedirect?(target)?.frame.size ?? target.frame.size)
         var state: [String: Value] = [
             "timing": LoomSkinHost.toast(screen: "alerts.toast").record, "kind": .string("text"), "text": .string(request.text),
             "title": .string(request.title ?? ""), "button": .string(request.button ?? ""), "seconds": .double(request.seconds ?? 0),
@@ -138,7 +138,7 @@ enum LoomAlertsBackend {
         var close: (() -> Void)?
         guard let env = InputDataUIHooks.loomEnvironment(theme),
               let controller = LoomScreens.controller("alerts.toast", environment: env, state: state, native: ["libraries": toastLibraries(), "images": FixedImages(["toast:icon": icon])], onResult: { _ in close?() }) as? LoomScreenController,
-              let notice = presentNotice(controller, size: CGSize(width: 80, height: 80), for: window, closable: true, fades: timing.fadeIn > 0) else { return nil }
+              let notice = presentNotice(controller, size: CGSize(width: 80, height: 80), for: window, fades: timing.fadeIn > 0) else { return nil }
         close = notice
         return notice
     }
@@ -169,7 +169,7 @@ enum LoomAlertsBackend {
         guard let env = InputDataUIHooks.loomEnvironment(theme),
               let controller = LoomScreens.controller("alerts.progress_modal", environment: env, state: ["data": data], onResult: { r in if r == .string("cancel") { cancelOnce() }; closed = true; closeModal() }) as? LoomScreenController else { return nil }
         controller.onClose = { if cancelOnDismiss && !closed { closed = true; cancelOnce() } }
-        guard let notice = presentNotice(controller, size: CGSize(width: 44, height: 44), for: window, closable: false) else { return nil }
+        guard let notice = presentNotice(controller, size: CGSize(width: 44, height: 44), for: window) else { return nil }
         closeModal = notice
         return { [weak controller] in closed = true; if let controller, controller.handle("dismiss") { return }; notice() }
     }

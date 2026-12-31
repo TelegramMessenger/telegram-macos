@@ -116,7 +116,7 @@ public extension LoomScreens {
     static func present(_ content: LoomPresentable?, for window: PlatformWindow, style: LoomModalStyle = .sheet, source: LoomModalSource = .automatic, replacesSameClass: Bool? = nil, ordersFront: Bool? = nil, morphRegion: (() -> ModalMorphRegion?)? = nil) -> Bool {
         guard let controller = content as? ModalPresentable, let requested = window as? HandlerWindow else { return false }
         assert(controller.modal == nil)
-        let redirectedWindow = LoomModalView.windowRedirect?(requested.native()) as? HandlerWindow ?? requested
+        let redirectedWindow = LoomDocumentModal.windowRedirect?(requested) ?? requested
         let overlayPresentation = Hosts.current.modalOverlay(for: redirectedWindow)
         let window = overlayPresentation?.overlay ?? redirectedWindow
         if let page = (controller as? LoomScreenModal)?.screen, let id = page.screenId,
@@ -128,7 +128,7 @@ public extension LoomScreens {
             return true
         }
         let standalone = !(controller is LoomNavigationHost) || controller.chromePlacement != nil
-        for modal in LoomDocumentModal.presented where (replacesSameClass ?? standalone) && overlayPresentation == nil && modal.overlayPresentation == nil {
+        for modal in LoomModals.stack where (replacesSameClass ?? standalone) && overlayPresentation == nil && modal.overlayPresentation == nil {
             if let presented = modal.content as? ModalPresentable, type(of: presented) == type(of: controller), presented.shouldCloseAllTheSameModals { modal.close() }
         }
         if !style.overlay, let box = controller as? LoomScreenModal, box.presentation == nil, let look = LoomModals.look(over: window) { (box.presentation, box.screen.presentationOverride) = (look, look) }
@@ -136,7 +136,7 @@ public extension LoomScreens {
         if let overlayPresentation {
             modal.attachment = overlayPresentation
             modal.presents = { [weak overlayPresentation] window in (window as? HandlerWindow).map { overlayPresentation?.covers($0) == true } ?? false }
-            overlayPresentation.onClose(LoomModals.closeAll(in:))
+            overlayPresentation.onClose(LoomModals.windowCloses)
         }
         if (ordersFront ?? standalone) || overlayPresentation != nil { window.makeKeyAndOrderFront(nil) }
         modal.show()
@@ -203,7 +203,8 @@ public enum LoomModals {
     public static let stackDidChange = Notification.Name("ModalStackDidChange")
     fileprivate static let backdrop = ValuePipe<(HandlerWindow, NSPoint)>()
     public static var backdropDismissals: Signal<(HandlerWindow, NSPoint), NoError> { backdrop.signal() }
-    private static func presented(in window: PlatformWindow?) -> [LoomDocumentModal] { LoomDocumentModal.presented.filter { modal in window.map { ($0 as? HandlerWindow).map { modal.isPresented(in: $0.native()) } ?? false } ?? true } }
+    fileprivate static var stack: [LoomDocumentModal] { LoomDocumentModal.presented.filter { ($0.content as? LoomScreenModal)?.isNotice != true } }
+    private static func presented(in window: PlatformWindow?, of modals: [LoomDocumentModal] = stack) -> [LoomDocumentModal] { modals.filter { modal in window.map { ($0 as? HandlerWindow).map { modal.isPresented(in: $0.native()) } ?? false } ?? true } }
     private static func closable(in window: PlatformWindow?) -> [LoomDocumentModal] { presented(in: window).filter { ($0.content as? ModalPresentable)?.closable == true } }
     public static func has(in window: PlatformWindow? = nil) -> Bool { !presented(in: window).isEmpty }
     public static func blocksContent(in window: PlatformWindow, of page: LoomScreenHost? = nil) -> Bool {
@@ -219,18 +220,19 @@ public enum LoomModals {
         return top.content.map { view.isDescendant(of: $0.view) } ?? false
     }
     public static func controllers(in window: PlatformWindow) -> [ModalPresentable] {
-        LoomDocumentModal.presented.filter { $0.presentingWindow === window }.compactMap { $0.content as? ModalPresentable }
+        stack.filter { $0.presentingWindow === window }.compactMap { $0.content as? ModalPresentable }
     }
     public static func holds(_ window: PlatformWindow) -> Bool {
         window.hasSheet || Platform.current.filePanels.isOpen(over: window) || controllers(in: window).contains { $0.modal?.isClosing == false }
     }
     public static func hasDialog(in window: PlatformWindow) -> Bool { presented(in: window).contains { ($0.content as? ModalPresentable)?.redirectMouseAfterClosing != true } }
     public static func find<T: AnyObject>(_ type: T.Type, above controller: AnyObject? = nil) -> T? {
-        let stack = LoomDocumentModal.presented.compactMap(\.content), first = stack.firstIndex { $0 === controller }.map { $0 + 1 } ?? 0
+        let stack = stack.compactMap(\.content), first = stack.firstIndex { $0 === controller }.map { $0 + 1 } ?? 0
         return stack[first...].first { ObjectIdentifier(Swift.type(of: $0)) == ObjectIdentifier(type) } as? T
     }
     public static func keep(_ page: AnyObject, in window: PlatformWindow) { controllers(in: window).forEach { ($0 as? LoomScreenModal)?.keptPages.append(page) } }
     public static func closeAll(in window: PlatformWindow? = nil) { closable(in: window).forEach { $0.close() } }
+    static func windowCloses(_ window: PlatformWindow) { presented(in: window, of: LoomDocumentModal.presented).filter { ($0.content as? LoomScreenModal)?.isNotice == true }.forEach { $0.close(animationType: .noneDelayed(duration: 0)) }; closeAll(in: window) }
     public static func closeAll(in window: PlatformWindow? = nil, then proceed: @escaping () -> Void) {
         let close = { closeAll(in: window); proceed() }
         if !asks(closable(in: window).flatMap { ($0.content as? ModalPresentable)?.screens ?? [] }, then: close) { close() }
@@ -323,7 +325,7 @@ public extension LoomPresentable {
     }
 }
 
-public typealias ModalAnimationType = LoomModalView.Appear
+public typealias ModalAnimationType = LoomModalAppear
 public typealias ModalAnimationCloseBehaviour = LoomDocumentModal.Dismissal
 public typealias ModalMorphRegion = LoomDocumentModal.Region
 
@@ -651,6 +653,8 @@ extension LoomNavigationHost: ModalPresentable {
 }
 
 extension LoomDocumentModal {
+    public static var windowRedirect: ((HandlerWindow) -> HandlerWindow)?
+    public static var parentViewRedirect: ((HandlerWindow) -> LoomPlatformView?)?
     public convenience init(controller: ModalPresentable, for window: HandlerWindow, animated: Bool = true, isOverlay: Bool, animationType: ModalAnimationType, source: LoomModalSource = .automatic, morphRegion: (() -> ModalMorphRegion?)? = nil) {
         _ = LoomModals.installEngineHost
         var region = morphRegion
@@ -675,9 +679,9 @@ extension LoomDocumentModal {
         record.press = Platform.current.input.pressEvent(in: window, at: window.pointerLocation)?.locationInWindow
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak record] in record?.press = nil }
         interactions?.changed = { [weak controller] in controller?.modal?.updateChrome() }
-        self.init(content: controller, window: window.native(), animated: animated, isOverlay: isOverlay, appear: animationType, parentView: LoomModalView.parentViewRedirect?(window.native()),
+        self.init(content: controller, window: window.native(), animated: animated, isOverlay: isOverlay, appear: animationType, parentView: Self.parentViewRedirect?(window),
                   morphSource: morphSource, morphSnapshot: snapshot.map { ($0.image, $0.screenRect) }, morphRegion: region, hostState: record)
-        window.onCloseModals(LoomModals.closeAll(in:))
+        window.onCloseModals(LoomModals.windowCloses)
     }
     var record: ModalChromeRecord? { hostState as? ModalChromeRecord }
     private var presentable: ModalPresentable? { content as? ModalPresentable }
@@ -723,7 +727,7 @@ extension LoomDocumentModal {
 
 extension LoomModals {
     static let installEngineHost: Void = {
-        var host = LoomDocumentModal.Host()
+        var host = LoomDocumentModal.host
         host.bind = { window, owner, bindings, content in
             guard let window = window as? HandlerWindow else { return }
             let priority = (content as? LoomScreenModal)?.responderPriority ?? .modal

@@ -81,25 +81,8 @@ func installLoomEngines() {
     AppHooks.installPeerBadges()
     LoomShaders.allowsDocumentPrograms = false
     installLoomSandboxNatives()
-    LoomModalView.installWindowEscapeHandler = { window, handleEscape in
-        guard let window = window as? Window else { return nil }
-        let owner = NSObject()
-        window.set(escape: { _ in handleEscape(); return .invoked }, with: owner, priority: .modal)
-        return { [weak window] in window?.removeAllHandlers(for: owner) }
-    }
-    LoomModalView.isExternalOverlayRoot = LoomDocumentModal.isOverlayRoot
     LoomGlassWaves.enabled = { System.liquidGlass }
-    LoomModalView.floatsAboveModals = { $0 is LoomFloatingAboveModals || $0.identifier?.rawValue == "floatingAboveModals" }
-    LoomModalView.resolveWindowTarget = { window in
-        guard let window = window as? Window else { return nil }
-        let redirected = LoomModalView.windowRedirect?(window) as? Window ?? window
-        let nativeOverlay = ModalOverlayPresentation.resolve(for: redirected)
-        let target = nativeOverlay?.window ?? redirected
-        let overlay = nativeOverlay.map {
-            LoomModalOverlayPresentation.adopt(window: $0.window, main: $0.mainWindow, source: $0.hostWindow, retaining: $0, observeClosing: $0.observeClosing)
-        }
-        return .init(window: target, parent: LoomModalView.parentViewRedirect?(target), inset: target.modalInset, overlay: overlay)
-    }
+    LoomDocumentModal.host.floatsAbove = { $0.identifier?.rawValue == "floatingAboveModals" }
     Loom2D.install()
     Loom3D.install()
     LoomAudio.install()

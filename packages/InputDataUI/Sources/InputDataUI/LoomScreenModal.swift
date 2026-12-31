@@ -10,6 +10,7 @@ open class LoomScreenModal: ModalPresentable {
     public var analyticsContext: AnalyticsContext?
     public var onDeinit: (() -> Void)?
     var keptPages: [AnyObject] = []
+    var isNotice = false
     public var analyticsScreen: AnalyticsScreen?
     public var agentScreen: LoomScreenReport { currentPage.agentScreen }
     public var modalFrame: NSRect
@@ -60,7 +61,7 @@ open class LoomScreenModal: ModalPresentable {
         }
         acceptsPages = true
         if meta["single"]?.isTruthy == true, let id = screen.screenId, let window = modal?.window {
-            for case let other as LoomScreenModal in LoomModals.controllers(in: window) where other !== self && other.screen.screenId == id { other.modal?.close() }
+            for case let other as LoomScreenModal in LoomDocumentModal.presented.filter({ $0.presentingWindow === window }).compactMap(\.content) where other !== self && other.screen.screenId == id { other.modal?.close() }
         }
         if pages.isEmpty, meta["headerActive"]?.isTruthy == true { applyScrollHeaderState(headerIsActive(for: nil), animated: false) }
         currentPage.viewWillAppear(animated)

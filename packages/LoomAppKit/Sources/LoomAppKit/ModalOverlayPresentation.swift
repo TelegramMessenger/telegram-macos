@@ -33,7 +33,6 @@ public final class ModalOverlayPresentation {
     public private(set) weak var mainWindow: Window?
     private var observers: [NSObjectProtocol] = []
     private var closeHandler: ((Window) -> Void)?
-    private var closingObservers: [UUID: () -> Void] = [:]
     private var isClosing = false
 
     public init(mainWindow: Window, hostWindow: Window) {
@@ -74,21 +73,10 @@ public final class ModalOverlayPresentation {
         closeHandler = close
     }
 
-    public func observeClosing(_ observer: @escaping () -> Void) -> () -> Void {
-        let id = UUID()
-        closingObservers[id] = observer
-        return { [weak self] in
-            self?.closingObservers.removeValue(forKey: id)
-        }
-    }
-
     private func windowWillClose(_ owner: Window) {
         guard !isClosing else { return }
         isClosing = true
-        let observers = Array(closingObservers.values)
-        closingObservers.removeAll()
         closeHandler?(owner)
-        observers.forEach { $0() }
     }
 
     private func updateFrame() {
