@@ -91,7 +91,7 @@ final class ProfileGiftOrbitDriver {
         }
         host.onEmit = { [weak self] name, _ in
             switch name {
-            case "light": self?.lightAvatar()
+            case "light": DispatchQueue.main.async { self?.lightAvatar() }
             case "glow": self?.lightClub()
             case "song": self?.playSong()
             case "open": self?.present()

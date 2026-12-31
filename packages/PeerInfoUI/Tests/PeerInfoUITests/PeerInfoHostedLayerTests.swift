@@ -57,6 +57,7 @@ final class PeerInfoHostedLayerTests: XCTestCase {
     func testAvatarRimIsShownByLightsOnly() throws {
         let (page, _, view) = try avatarPage(), planes = page.giftOrbitPlanes
         func shown(_ driver: ProfileGiftOrbitDriver) -> Bool {
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
             view.updateNow()
             guard let layer = view.attachmentLayer(id: "peerHeader:avatar:rim"), let rim = driver.avatarRim?.layer else { return false }
             return sequence(first: rim, next: { $0.superlayer }).contains { $0 === layer }
