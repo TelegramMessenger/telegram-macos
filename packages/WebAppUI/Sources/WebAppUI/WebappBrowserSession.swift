@@ -1,5 +1,5 @@
 import LoomSignalBridge
-import InlineStickerLayer; import PlatformServices
+import PlatformServices
 import AppAnalytics
 import Foundation
 import InputDataUI
