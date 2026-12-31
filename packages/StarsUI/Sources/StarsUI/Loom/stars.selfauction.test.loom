@@ -10,6 +10,14 @@ test "a model and a pattern produce a matching preview and header" {
     expect(state("preview").backdrop == "uniqueGiftBackdrop:1,2,3,42,f,h,96.0")
 }
 
+test "the plain gift is drawn from the sticker that the page was given" {
+    set(artwork: "sticker:7", limited: ["asset": "limited", "model": "fs_7", "key": "limited", "id": "gift.limited", "preview": true, "title": "Gift",
+        "palette": ["dark": false, "accent": "#0000ff", "background": "#ffffff", "text": "#101010", "filter": nil]])
+    handle("change", args: ["limited"])
+    expect(state("preview").limited.sticker == "sticker:7:still")
+    expect(state("preview").limited.id == "gift.limited")
+}
+
 test "a gift without models has no upgraded card" {
     set(traits: [])
     handle("change", args: ["traits"])
