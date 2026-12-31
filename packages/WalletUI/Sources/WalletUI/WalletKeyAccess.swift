@@ -1,12 +1,12 @@
 import Foundation
-import LoomUI; import PlatformServices
+import LoomApp
+import PlatformServices
 import SwiftSignalKit
 import TelegramContext
 import TelegramUtils
 import InputDataUI
 import WalletContext
 import PasscodeCore
-import LoomCore
 import LoomTelegram
 
 func walletWhenWindowCloses(_ window: @escaping () -> PlatformWindow?, _ closed: @escaping () -> Void) -> Disposable {
@@ -436,7 +436,7 @@ public final class WalletKeyAccess: LoomBoundLibrary {
             questions.ask("enterPhraseForBackup") { accepted, _ in
                 guard accepted else { return }
                 LoomScreens.present("wallet.import", context: context, state: ["announcesImport": true], native: ["wallet": walletContext, "mode": WalletImportMode.enterRecoveryPhrase], window: targetWindow, onResult: {
-                    if $0 == "imported" { delay(0.4, closure: resumeIfReady) }
+                    if $0 == "imported" { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: resumeIfReady) }
                 })
             }
         }
@@ -487,8 +487,8 @@ public final class WalletKeyAccess: LoomBoundLibrary {
         let targetWindow = window
         let context = self.context
         let walletContext = self.walletContext
-        delay(0.25, closure: {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
             WalletLoomScreens.replace(context: context, wallet: walletContext, window: targetWindow)
-        })
+        }
     }
 }

@@ -6,6 +6,25 @@ import class LoomApp.Page
 import LoomCore
 import LoomTelegram
 import LoomUI
+@_exported import class LoomUI.LoomDocumentModal
+@_exported import class LoomUI.LoomHostText
+@_exported import class LoomUI.LoomHostView
+@_exported import protocol LoomUI.LoomHostedLayer
+@_exported import typealias LoomUI.LoomHostedLayerFactory
+@_exported import struct LoomUI.LoomImage
+@_exported import protocol LoomUI.LoomMediaSlot
+@_exported import protocol LoomUI.LoomNativeControl
+@_exported import typealias LoomUI.LoomNativeControlFactory
+@_exported import enum LoomUI.LoomModalMorphContext
+@_exported import class LoomUI.LoomNavigationHost
+@_exported import protocol LoomUI.LoomPageView
+@_exported import class LoomUI.LoomPresentationHost
+@_exported import class LoomUI.LoomScreenHost
+@_exported import class LoomUI.LoomSections
+@_exported import struct LoomUI.LoomTheme
+@_exported import struct LoomUI.LoomUIContext
+@_exported import enum LoomUI.NavigationBarStyle
+@_exported import enum LoomUI.ViewControllerStyle
 import FoundationUtils; import Colors
 import SwiftSignalKit
 import TelegramTheme
@@ -886,17 +905,18 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         return slots
     }
     private static let pagesOnLoomView: Set<String> = [
-        "alerts.lockdown_confirm", "app.peer_picker", "audio.playerbar", "audio.profileplayer", "avatar.editimage", "calls.groupinvitelink", "calls.navigationbar", "calls.recent", "channel.booststats", "channel.discussion",
-        "channel.eventlog.header", "channel.statistics", "chat.dice.stake", "chat.edit_post_suggestion", "chat.header.botmanager", "chat.header.cluster", "chat.header.groupcall", "chat.header.monoforum", "chat.header.pinned",
-        "chat.header.promo", "chat.input.actionchips", "chat.input.dictation.enhance", "chat.input.news", "chat.input.recording.overlay", "chat.input.recording.panel", "chat.input.selection", "chat.input.state", "chat.inputcontext",
-        "chat.media.preview", "chat.member_tag_info", "chat.rich_editor", "chat.richtext.mediacontrols", "chat.security", "chat.settings.preview", "chat.switcher", "chat.themeSelector", "chat.wallet.transfer.presentation",
-        "chatlist.community", "chatlist.dock", "chatlist.folders", "chatlist.savedpeers", "chatlist.search", "chatlist.search-tabs", "community.view", "compose.createbot", "contacts.list", "create.group.members", "entertainment.gifs",
-        "entertainment.panel", "entertainment.sidebar", "entertainment.stickers", "forum.topic", "gallery.caption", "gallery.video", "instantPage.article", "instantPage.instantView", "location.picker",
-        "main.connecting", "main.update", "media.image_canvas", "media.preview_album", "media.preview_sender", "media.video_crop", "media.video_editor", "media.video_tools", "media.volume", "monetization.fragment_ads_info",
-        "news.row.measurement", "peer.blocklist", "peer.editbotusername", "peer.info.pill", "peer.info.rows", "peer.permissions", "peerinfo.groupmembers", "peerinfo.media.tabs", "peerinfo.rating", "peermedia.list", "peermedia.photos",
-        "peermedia.sendaudio", "qr.studio", "quick.switcher", "recovery.window", "settings.privacy.messages", "settings.privacy.selective", "sidebar.folders", "stars.gift.sell", "stars.gift_model_builder", "stars.marketplace.picker",
-        "stars.nft_value", "stars.transaction", "storage.medialist", "storage.usage", "stories.creation", "stories.media.albumname", "stories.media.albums", "stories.media.grid", "stories.media.panel", "stories.stealthmode",
-        "stories.viewer", "stories.viewer.chrome", "stories.viewer.input", "wallet.collectible", "wallet.giftReview", "wallet.home", "wallet.peerBalance", "wallet.recipientInfo", "wallet.staking", "webapp.browser", "channel.reactions", "channel.similar", "peerinfo.reactions", "peerinfo.similarbots", "plugin.consent", "plugin.copyUpdate", "plugin.install", "plugin.progress", "plugin.url", "plugin.writeConfirm", "storage.chats", "stories.privacy", "wallet.send", "wallet.tonconnect",
+        "alerts.lockdown_confirm", "app.peer_picker", "audio.playerbar", "audio.profileplayer", "avatar.editimage", "call.peer", "calls.groupinvitelink", "calls.navigationbar", "calls.recent", "channel.booststats", "channel.discussion",
+        "channel.eventlog", "channel.eventlog.header", "channel.statistics", "chat.dice.stake", "chat.edit_post_suggestion", "chat.input.actionchips", "chat.input.recording.overlay", "chat.inputcontext", "chat.media.preview",
+        "chat.member_tag_info", "chat.rich_editor", "chat.richtext.mediacontrols", "chat.screen", "chat.settings.preview", "chat.switcher", "chat.view_once", "chat.wallet.transfer.presentation", "chatlist.community", "chatlist.dock",
+        "chatlist.folders", "chatlist.list", "chatlist.savedpeers", "chatlist.search", "chatlist.search-tabs", "community.view", "compose.createbot", "contacts.list", "create.group.members", "entertainment.emojies",
+        "entertainment.gifs", "entertainment.panel", "entertainment.sidebar", "entertainment.stickers", "forum.topic", "gallery.caption", "gallery.video", "instantPage.article", "instantPage.instantView", "location.picker",
+        "main.connecting", "main.update", "media.image_canvas", "media.preview_album", "media.preview_sender", "media.video_crop", "media.video_editor", "media.volume", "monetization.fragment_ads_info", "news.home", "news.reader",
+        "peer.blocklist", "peer.info.pill", "peerinfo.groupmembers", "peerinfo.media", "peerinfo.media.tabs", "peerinfo.rating", "peerinfo.similarbots", "peermedia.list", "peermedia.photos", "peermedia.polls", "peermedia.savedmessages",
+        "peermedia.sendaudio", "plugin.consent", "plugin.copyUpdate", "plugin.details", "plugin.install", "plugin.progress", "plugin.settings", "plugin.url", "plugin.writeConfirm", "qr.studio", "quick.switcher", "recovery.window",
+        "settings.privacy.messages", "settings.privacy.selective", "settings.root", "settings.selectcolor", "settings.selectcolor.parent", "sidebar.folders", "stars.auctionbid", "stars.gift.craft", "stars.gift.nft",
+        "stars.gift_model_builder", "stars.marketplace", "stars.peer_gifts", "stars.reaction", "stars.select_gifts", "stars.transaction", "stats.sections", "storage.medialist", "storage.usage", "stories.creation",
+        "stories.media.albums", "stories.media.grid", "stories.media.panel", "stories.stealthmode", "stories.viewer", "stories.viewer.chrome", "stories.viewer.input", "stories.viewers", "wallet.collectible", "wallet.giftReview",
+        "wallet.home", "wallet.peerBalance", "wallet.recipientInfo", "wallet.send", "webapp.browser", "webapp.webpage", "channel.reactions", "channel.similar", "peerinfo.reactions", "storage.chats", "stories.privacy", "wallet.tonconnect",
     ]
     private var needsLoomView: Bool {
         let handlers = ["key", "fieldKey", "paste", "swipe", "scrollEnd"], actions = ["ui.shake", "ui.shakeWhole", "ui.structuralAnimation", "ui.recordKeys", "ui.scrollTop", "ui.revealMinimal", "ui.pass"], options = ["scrollState", "scrollEndDistance", "insetsState", "search", "typeFocus", "aboveNativesInScrolls", "stripsBlockSwipe", "scrollElasticity", "scrollElasticityState"]
@@ -942,6 +962,13 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
             self.onContentHeight?(self.listHeight)
             self.guardLimits(metrics)
         }
+        mount.shouldScroll = { [weak self, weak mount] event in
+            if (mount?.window as? HandlerWindow)?.inLiveSwiping == true { return false }
+            return event.platformEvent.flatMap { self?.pageExternalScroll?($0) } != true
+        }
+        if document.handlers.contains(where: { $0.name == "hostResized" }) {
+            mount.onFrameSizeChange = { [weak self] _, _ in self?.handle("hostResized") }
+        }
         hosted.startSources()
         pending = [:]
         mount.autoresizingMask = [.width, .height]
@@ -950,15 +977,8 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
             view.applyScreenDefaults(from: document, defaultFocus: !isPopoverScreen)
             syncScrollElasticity()
             view.scrollElasticity = scrollElasticity
-            view.shouldScroll = { [weak self, weak view] event in
-                if (view?.window as? HandlerWindow)?.inLiveSwiping == true { return false }
-                return event.platformEvent.flatMap { self?.pageExternalScroll?($0) } != true
-            }
             view.hostedViewsFollowScroll = true
             view.nativesFollowPaintOrder = meta["nativesFollowPaintOrder"]?.isTruthy == true
-            if document.handlers.contains(where: { $0.name == "hostResized" }) {
-                view.onFrameSizeChange = { [weak view] _, _ in _ = view?.handle("hostResized") }
-            }
             view.aboveNativesInScrolls = aboveNativesInScrolls || meta["aboveNativesInScrolls"]?.isTruthy == true
             if meta["liftsContentOverMedia"]?.isTruthy == true { (view.mediaFollowsScroll, view.liftsContentOverMedia) = (true, true) }
             view.onScroll = { [weak self] scroll in
@@ -971,10 +991,10 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         }
         self.view.addSubview(mount)
         applyInsets()
-        loomView?.updateNow()
+        mount.updateNow()
         syncDoneEnabled()
         syncChrome(animated: false)
-        if loomView != nil, hostsSections { installSections() }
+        if hostsSections { installSections() }
         if sections == nil {
             if readySlot == nil { readyOnce() } else { readyIfLoaded() }
             if loomView != nil, readySlot != nil, meta["readyWithoutTimeout"]?.isTruthy != true {
@@ -1402,14 +1422,16 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     }
 }
 extension LoomScreenController {
-    func scrolled(pastInset: Bool) -> CGFloat { loomView?.firstScroll().map { $0.scrollOffset.y - (pastInset ? $0.contentInsetTop : 0) } ?? platformView?.rowViewport(in: "").map { $0.offset - (pastInset ? embeddedInsets?.top ?? contentTopInset : 0) } ?? 0 }
-    public var pageOffset: NSPoint { loomView?.firstScroll().map { NSPoint(x: 0, y: $0.scrollOffset.y - $0.contentInsetTop) } ?? .zero }
+    var scrolled: (offset: CGFloat, inset: CGFloat)? {
+        loomView == nil ? platformView?.rowViewport(in: "").map { ($0.offset, embeddedInsets?.top ?? contentTopInset) } : loomView?.firstScroll().map { ($0.scrollOffset.y, $0.contentInsetTop) }
+    }
+    public var pageOffset: NSPoint { scrolled.map { NSPoint(x: 0, y: $0.offset - $0.inset) } ?? .zero }
     public var pageInsets: NSEdgeInsets {
-        get { loomView?.firstScroll().map { NSEdgeInsets(top: $0.contentInsetTop, left: 0, bottom: $0.contentInsetBottom, right: 0) } ?? embeddedInsets ?? NSEdgeInsets() }
+        get { loomView?.firstScroll().map { NSEdgeInsets(top: $0.contentInsetTop, left: 0, bottom: $0.contentInsetBottom, right: 0) } ?? embeddedInsets ?? NSEdgeInsets(top: contentTopInset, left: 0, bottom: isModalScreen ? modalBottomInset : bottomInset, right: 0) }
         set {
             embeddedInsets = newValue
             applyInsets()
-            loomView?.updateNow()
+            platformView?.updateNow()
         }
     }
     public func pageScrollWheel(with event: PlatformInputEvent) {
@@ -1418,12 +1440,14 @@ extension LoomScreenController {
         if let view = loomView { if let scroll = view.firstScroll() { view.scroll(event, in: scroll) } else { view.deliver(event) } }
         pageWheeling = false
     }
-    public func pageScroll(toY y: CGFloat) {
-        if let view = loomView, let scroll = view.firstScroll() { view.scroll(scroll, toOffset: y + scroll.contentInsetTop, animated: false) }
+    public func pageScroll(toY y: CGFloat, animated: Bool = false) {
+        if let view = loomView, let scroll = view.firstScroll() { view.scroll(scroll, toOffset: y + scroll.contentInsetTop, animated: animated) }
+        else if let scrolled { platformView?.scrollRows(in: "", to: y + scrolled.inset, animated: animated) }
     }
     public func pageScrollToTop(animated: Bool, completion: @escaping (Bool) -> Void) {
-        guard let view = loomView, let scroll = view.firstScroll(), scroll.scrollOffset.y != 0 else { return completion(true) }
-        view.scroll(scroll, toOffset: 0, animated: animated)
-        if animated { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { completion(true) } } else { completion(true) }
+        guard let scrolled, scrolled.offset != 0 else { return completion(true) }
+        pageScroll(toY: -scrolled.inset, animated: animated)
+        if animated { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { completion(true) } }
+        else { completion(true) }
     }
 }

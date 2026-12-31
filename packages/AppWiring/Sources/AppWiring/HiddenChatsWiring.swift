@@ -7,7 +7,6 @@ import TelegramMedia
 import SwiftSignalKit
 import TelegramCore
 import HiddenChats
-import LoomUI
 import TelegramScreenBackend
 import InAppSettings
 import InputDataUI

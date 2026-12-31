@@ -1,3 +1,4 @@
+import Foundation
 import AppWiring
 import BuildConfig
 import CallsUI

@@ -272,7 +272,7 @@ final class WalletCollectablesStage {
         }
     }
 
-    func placeFromDetails(_ id: String, color: Bool, source: LoomView, sourceRect: CGRect) -> Bool {
+    func placeFromDetails(_ id: String, color: Bool, source: any LoomPageView, sourceRect: CGRect) -> Bool {
         guard !sourceRect.isEmpty, placements.count < WalletCollectablesStage.limit, canPlace(id, color: color),
               let gift = collectibles[id], let window = card?.view?.hostWindow, source.window === window,
               let spot = card?.spreadSticker(excluding: id, aim: nil, scale: 1), let overlay = prepareOverlay(window) else { return false }

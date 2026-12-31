@@ -4328,11 +4328,11 @@
       "sample": "width: 380, height: 356, phone: [\"width\": 236, \"height\": 486], outline: \"premium-features:phone\", video: \"premiumVideo:more_upload\", decoration: \"premiumScene:dataRain\""
     },
     "PremiumStickerCarousel": {
-      "family": "premium", "version": 1, "protected": true,
-      "summary": "The scrollable orbit of premium stickers and their one-shot effects.",
-      "parameters": ["width", "height", "items", "position", "selected", "label"],
-      "events": {}, "ids": [], "roles": ["image"], "sizes": {},
-      "sample": "width: 380, height: 356, items: 15, position: 0, selected: 0, label: \"Sticker\""
+      "family": "premium", "version": 2, "protected": true,
+      "summary": "The scrollable orbit of premium stickers and the effects that play once over them.",
+      "parameters": ["width", "height", "stickers", "effects", "position", "label"],
+      "events": {"stickerEffectEnded": [1]}, "ids": [], "roles": ["image"], "sizes": {},
+      "sample": "width: 380, height: 356, stickers: map(range(15), i => \"frames:app.duck_empty:still\"), effects: [[\"sticker\": 0, \"run\": 1, \"source\": \"frames:app.premium_gift_3:still\"]], position: 0, label: \"Sticker\""
     },
     "PremiumFeaturesHeader": {
       "family": "premium", "version": 1, "protected": false,
@@ -5203,7 +5203,7 @@
       "family": "webapp", "version": 1, "protected": false,
       "summary": "The selected tab of the in-app browser: icon, title with the peer's marks, and the subtitle or the page address as tone spans, within the host's measured widths. The caller adds the id, selection, menu and shake.",
       "parameters": ["tab", "title", "initial = \"\"", "ink = \"text\"", "badge = \"\"", "url = []", "maxTextWidth = 1", "maxTitleWidth = 1"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "events": {"peerBadgeLoaded": [2]}, "ids": [], "roles": [], "sizes": {},
       "sample": "tab: [\"selected\": true, \"subtitle\": \"mini app\", \"isSite\": false, \"siteIcon\": \"\", \"origin\": [\"kind\": \"bot\"], \"loadingState\": \"none\", \"peer\": [\"id\": \"1\", \"emojiStatus\": false, \"scam\": false, \"fake\": false]], title: \"Example\", maxTextWidth: 200, maxTitleWidth: 200"
     },
     "BrowserButton": {

@@ -1,7 +1,6 @@
 import Foundation
 import InputDataUI
 import LoomApp
-import LoomUI
 import TelegramContext
 import PlatformServices
 
@@ -14,16 +13,12 @@ public final class MainShellOverlay {
 
     public init?(context: any AccountContextProtocol, id: String, hitTarget: String) {
         guard let screen = LoomScreens.controller(id, context: context) as? LoomScreenController,
-              let view = screen.view as? LoomHostView, let loom = screen.loomView else { return nil }
-        self.screen = screen
-        self.view = view
+              let view = screen.view as? LoomHostView, let loom = screen.platformView else { return nil }
+        (self.screen, self.view) = (screen, view)
         screen.isEmbeddedPage = true
         view.isEventLess = true
-        if id == "main.connecting" { loom.pausesWhenInactive = true }
-        loom.allowsHitTest = { [weak loom] point in
-            guard let loom, let target = loom.element(id: hitTarget) else { return false }
-            return loom.rect(of: target).contains(point)
-        }
+        if id == "main.connecting" { screen.loomView?.pausesWhenInactive = true }
+        loom.allowsHitTest = { [weak loom] in loom?.pageRect(id: hitTarget)?.contains($0) == true }
         if id == "main.update" {
             let skin = { [weak screen] in _ = screen?.handle("skin", [LoomSkinHost.styles(screen: id) ? LoomSkinHost.chatTokens : .record(LoomRecord())]) }
             skin()
@@ -42,8 +37,7 @@ public final class MainShellOverlay {
     }
 
     private func refresh() {
-        let state = screen.currentState
-        let next: Value = state["visible"]?.isTruthy == true ? state["bar"] ?? .bool(true) : .null
+        let next: Value = screen.slotValue("visible")?.isTruthy == true ? screen.slotValue("bar") ?? .bool(true) : .null
         guard metrics != next else { return }
         metrics = next
         changed?()
