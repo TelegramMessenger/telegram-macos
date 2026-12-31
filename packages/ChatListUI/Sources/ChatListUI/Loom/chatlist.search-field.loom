@@ -68,6 +68,7 @@ on fieldKey(name) {
 ZStack(alignment: .topLeading) {
     let facts = searchFacts()
     let trailing = searchField.trailing(width, height, facts)
+    ZStack {}.frame(width: width, height: height).accessibility(role: "none").cursor("iBeam").takesFocus(false).onTap { emit("searchFocus") }.belowNatives()
     SearchFieldFrame(facts: facts, width: width, height: height, motion: motion, role: searchRole(placement)) {
         slot editor(r) {
             BareSearchInput(text: $query, insets: [2, 0], placeholder: searchHint()).frame(width: r[2], height: r[3]).offset(x: r[0], y: r[1] - 2).id("search")
@@ -79,4 +80,4 @@ ZStack(alignment: .topLeading) {
     if trailing.spinner || trailing.clear {
         SearchFieldEnd(trailing: trailing, motion: motion).onTap { cancelSearch() }.id("search-clear")
     }
-}.frame(width: width, height: height).cursor("iBeam").takesFocus(false).onTap { emit("searchFocus") }
+}.frame(width: width, height: height)

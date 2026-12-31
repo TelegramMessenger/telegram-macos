@@ -68,10 +68,10 @@ public extension TestWindow {
         func press(_ name: String, clears: Bool, loading: Bool = false, _ places: (CGRect, CGFloat) -> (from: CGFloat, to: CGFloat)) -> String? {
             for (state, value) in ["loading": .bool(loading), "query": "note", "open": true] as [String: Value] { view.set(state, value) }
             view.updateNow()
-            guard let mark = view.element(id: "search-clear")?.children.first?.children.first.map(view.rect), let glass = view.element(id: "search-icon").map(view.rect) else { return name + ": not shown" }
+            guard let mark = view.element(id: "search-clear").map({ view.rect(of: $0).insetBy(dx: loading ? 0 : 4, dy: loading ? 0 : 4) }), let glass = view.element(id: "search-icon").map(view.rect) else { return name + ": not shown" }
             let (from, to) = places(mark, glass.midX)
             #if canImport(AppKit) && !LOOM_PORTABLE
-            for (kind, x) in [(PlatformEventKind.mouseDown, from), (.mouseDragged, to), (.mouseUp, to)] { mouse(kind, at: view.convert(CGPoint(x: x, y: mark.midY), to: nil)) }
+            for (kind, x, send) in [(PlatformEventKind.mouseDown, from, view.mouseDown), (.mouseDragged, to, view.mouseDragged), (.mouseUp, to, view.mouseUp)] as [(PlatformEventKind, CGFloat, (NSEvent) -> Void)] { send(mouseEvent(kind, at: view.convert(CGPoint(x: x, y: mark.midY), to: nil)).native()!) }
             #else
             guard from == to else { return nil }
             view.click(at: CGPoint(x: to, y: mark.midY))
