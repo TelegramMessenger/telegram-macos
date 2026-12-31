@@ -23,6 +23,7 @@ These were refused before, so a formula with one of them was shown as its source
 - `\hline` at the start of a row of an environment and after its last row.
 - `dcases`, `rcases` and `drcases`.
 - `gathered` centers successive equations in one column. Rows use display style even inside an inline formula and get the same extra spacing as `gather`. `compare.py` gives the old Swift reference the same rule.
+- `\argmin`, `\argmax`, `\injlim` and `\projlim` use upright words separated by one sixth of an em. `\mathop` keeps the formula in its argument, and `\operatornamewithlimits` reads like `\operatorname*`. Named operators such as `\lim` stack their default limits in display style. An explicit `\limits` stacks scripts in inline style too. `\plim` has explicit limits by default, and `\varlimsup` and `\varliminf` draw the bar above or below `lim`.
 - `\cancel`, `\bcancel` and `\xcancel`.
 - `\phantom`, `\hphantom` and `\vphantom`.
 - `\hspace`, `\mspace`, `\hskip`, `\mskip`, `\kern` and `\mkern` in `em`, `ex`, `mu`, `pt`, `bp`, `pc`, `mm`, `cm` and `in`. A point is a tenth of the size of the text, 100 em are the longest space.

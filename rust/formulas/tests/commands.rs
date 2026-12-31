@@ -57,6 +57,40 @@ fn is_near(first: f64, second: f64) -> bool {
 }
 
 #[test]
+fn optimization_operators_are_upright_and_put_limits_below_in_display() {
+    let formula = r"\argmin_x f(x)";
+    let font = font();
+    let [display, inline] = [Mode::Display, Mode::Text].map(|mode| {
+        let layout = render(formula, &font, 20.0, mode, &[]).unwrap();
+        assert!(layout.foreign.is_empty());
+        layout.drawing.unwrap()
+    });
+    assert!(display.descent > inline.descent);
+    assert!(display.width < inline.width);
+    assert!(words(formula).contains("arg\u{2006}min"));
+    assert_same(r"\operatornamewithlimits{argmin}_x", r"\operatorname*{argmin}_x");
+    for name in ["argmax", "injlim", "projlim", "plim", "varlimsup", "varliminf"] {
+        assert!(drawn(&format!(r"\{name}_x")).descent > 0.0, "{name}");
+    }
+}
+
+#[test]
+fn mathop_preserves_its_body_and_obeys_explicit_limits() {
+    let font = font();
+    let body = r"L = \mathop{\text{lcm}}[a,b]";
+    assert!(words(body).contains("lcm"));
+    assert_eq!(lines(r"\mathop{\frac{1}{n}}").len(), 1);
+    let [beside, below, beside_again] = [
+        r"\mathop{\text{lcm}}_{i=1}",
+        r"\mathop{\text{lcm}}\limits_{i=1}",
+        r"\mathop{\text{lcm}}\limits\nolimits_{i=1}",
+    ]
+    .map(|latex| render(latex, &font, 20.0, Mode::Text, &[]).unwrap().drawing.unwrap());
+    assert!(below.descent > beside.descent);
+    assert_eq!([beside.width, beside.descent], [beside_again.width, beside_again.descent]);
+}
+
+#[test]
 fn a_script_without_a_base_is_drawn_whole() {
     let alone = drawn("7");
     for latex in ["_7", "{}_7", "\\,_7", "^7", "{}^7", "{}^7_7"] {
