@@ -28,7 +28,7 @@ static bool flush(HANDLE file) {
     return NT_SUCCESS(NtFlushBuffersFileEx(file, without_emptying_the_disk_cache, NULL, 0, &status));
 }
 
-static bool rename_over(HANDLE file, const wchar_t *path) {
+bool platform_windows_rename(void *file, const wchar_t *path) {
     size_t length = wcslen(path) * sizeof(wchar_t), size = sizeof(FILE_RENAME_INFO) + length;
     FILE_RENAME_INFO *info = calloc(1, size);
     if (info == NULL) {
@@ -37,9 +37,14 @@ static bool rename_over(HANDLE file, const wchar_t *path) {
     info->Flags = FILE_RENAME_FLAG_REPLACE_IF_EXISTS | FILE_RENAME_FLAG_POSIX_SEMANTICS;
     info->FileNameLength = (DWORD)length;
     memcpy(info->FileName, path, length);
-    bool renamed = SetFileInformationByHandle(file, FileRenameInfoEx, info, (DWORD)size);
+    bool renamed = SetFileInformationByHandle(file, FileRenameInfoEx, info, (DWORD)size) || SetFileInformationByHandle(file, FileRenameInfo, info, (DWORD)size);
     free(info);
     return renamed;
+}
+
+bool platform_windows_remove(void *file) {
+    FILE_DISPOSITION_INFO unwanted = {.DeleteFile = TRUE};
+    return SetFileInformationByHandle(file, FileDispositionInfo, &unwanted, sizeof(unwanted));
 }
 
 bool platform_windows_store(const void *bytes, size_t count, const wchar_t *unfinished, const wchar_t *path) {
@@ -47,10 +52,9 @@ bool platform_windows_store(const void *bytes, size_t count, const wchar_t *unfi
     if (file == INVALID_HANDLE_VALUE) {
         return false;
     }
-    bool stored = write_all(file, bytes, count) && flush(file) && rename_over(file, path);
+    bool stored = write_all(file, bytes, count) && flush(file) && platform_windows_rename(file, path);
     if (!stored) {
-        FILE_DISPOSITION_INFO unwanted = {.DeleteFile = TRUE};
-        SetFileInformationByHandle(file, FileDispositionInfo, &unwanted, sizeof(unwanted));
+        platform_windows_remove(file);
     }
     CloseHandle(file);
     return stored;

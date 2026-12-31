@@ -13,7 +13,7 @@ let macTests: [Target.Dependency] = portableOnly ? [] : [
     .product(name: "LoomAppKit", package: "LoomAppKit"), .product(name: "ImageDecodeServer", package: "ImageDecodeXPC"),
     .product(name: "MediaDecodeServer", package: "MediaDecodeXPC"),
 ]
-let macTestFiles = ["EditImageCanvasWebmTests.swift", "EditVideoMediaTests.swift", "EditVideoStreamingWriterTests.swift", "VideoEditorSpaceKeyTests.swift"]
+let macTestFiles = ["EditImageCanvasWebmTests.swift", "EditVideoMediaTests.swift", "EditVideoExportTests.swift", "VideoEditorSpaceKeyTests.swift"]
 
 let rules: [Target] = [
     .target(name: "PhotoEditing", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
