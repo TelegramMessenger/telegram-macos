@@ -2,6 +2,7 @@ import contextlib
 import importlib.util
 import io
 import runpy
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -14,6 +15,43 @@ SENTINEL = b"last verified recording\n"
 
 
 class ComparisonRecordingTests(unittest.TestCase):
+    def test_jbig2_saves_only_complete_matching_replies(self):
+        path = ROOT / "rust/pdf/compare_jbig2.py"
+        with patch.object(sys, "path", [str(path.parent), *sys.path]), patch.dict(sys.modules):
+            for name in ("compare", "corpus", "reference"):
+                sys.modules.pop(name, None)
+            main = runpy.run_path(str(path))["main"]
+        good = b"one\ntwo\n"
+        failure = subprocess.CalledProcessError(1, "jbig2")
+        for swift, rust, error in (
+            (b"one#trace\ntwo\n", good, None),
+            (good, b"one\nother\n", SystemExit),
+            (good, failure, subprocess.CalledProcessError),
+            (good, b"one\n", SystemExit),
+            (b"one\n", good, SystemExit),
+            (b"", b"", SystemExit),
+            (b"one\n", b"one\n", SystemExit),
+            (good * 2, good * 2, SystemExit),
+            (b"one\n\n", b"one\n\n", SystemExit),
+        ):
+            with self.subTest(swift=swift, rust=rust), tempfile.TemporaryDirectory() as directory:
+                record = Path(directory) / "jbig2.txt"
+                record.write_bytes(SENTINEL)
+                replies = [None, subprocess.CompletedProcess("swift", 0, swift),
+                           failure if rust is failure else subprocess.CompletedProcess("rust", 0, rust)]
+                with (
+                    patch.object(sys, "argv", [str(path), "--swift", "reference.md", "--save", str(record)]),
+                    patch.dict(main.__globals__, cases=lambda: iter([b"a", b"b"]), reference=lambda *_: "swift"),
+                    patch.object(subprocess, "run", side_effect=replies),
+                    contextlib.redirect_stdout(io.StringIO()),
+                    self.assertRaises(error) if error else contextlib.nullcontext(),
+                ):
+                    main()
+                if error:
+                    self.assertEqual(record.read_bytes(), SENTINEL)
+                else:
+                    self.assertEqual(record.read_text().splitlines(), main.__globals__["summary"](["one", "two"], b"ab"))
+
     def run_comparison(self, crate, actual, expected=("answer1", "answer2")):
         path = ROOT / "rust" / crate / "compare.py"
         spec = importlib.util.spec_from_file_location("comparison", path)
