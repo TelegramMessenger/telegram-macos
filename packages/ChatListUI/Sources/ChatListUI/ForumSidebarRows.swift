@@ -88,10 +88,6 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
                 }
                 screen.view.preferLayerBackedListRendering()
                 screen.view.pausesWhenInactive = true
-                screen.view.rowHeightHint = { _, row in
-                    if case let .record(fields) = row, let height = fields["directoryHeight"]?.asDouble { return CGFloat(height) }
-                    return CGFloat(LoomSkinHost.chat?.chatRowHeight ?? 70)
-                }
                 screen.view.setScrollInsets(top: 0, bottom: bottomInset)
                 screen.onEvent = { [weak self] name, args in self?.handleLoomEvent(name, args) }
             }

@@ -34,10 +34,6 @@ final class InputContextLoomHost {
         screen.view.passesThroughUnpainted = true
         if #available(macOS 14.0, *) { screen.view.clipsToBounds = false }
         screen.view.layer?.masksToBounds = false
-        screen.view.rowHeightHint = { _, value in
-            guard case let .record(row) = value else { return nil }
-            return row["height"]?.asDouble.map { CGFloat($0) }
-        }
         screen.view.onScroll = { [weak session] scroll in
             let rect = CGRect(origin: CGPoint(x: scroll.scrollOffset.x, y: scroll.scrollOffset.y + scroll.frame.height), size: scroll.contentSize)
             session?.didScroll(y: scroll.scrollOffset.y, rect: rect, allowsPagination: session?.view?.isPlacingMinimalReveal != true)

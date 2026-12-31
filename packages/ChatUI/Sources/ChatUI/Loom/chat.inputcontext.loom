@@ -751,7 +751,7 @@ component SuggestionRows() {
                         activateSuggestion(row)
                     }
                 }
-        }
+        }.rowHeight(row.height)
     }
 }
 component PopupClip() {
