@@ -2,6 +2,7 @@
 
 mod bounds;
 pub mod color;
+mod data_uri;
 mod document;
 mod line;
 mod markup;
@@ -17,6 +18,7 @@ mod raster;
 mod scan;
 mod styles;
 
+pub use data_uri::decode_data_uri;
 pub use document::Document;
 pub use memory::Error;
 pub use picture::{Layout, Path, Picture, Shape, Slot, layout_of_slots, neat_slot, prepare};
