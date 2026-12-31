@@ -191,3 +191,10 @@ test "a note of only spaces and empty lines is not saved with the contact" {
     handle("primary")
     expectCall("contacts.add", args: [peerId, "Anna", "", phoneNumber(), "", false, []], count: 1)
 }
+
+test "a long note shows how many characters are left" {
+    set(note: "")
+    expect(!element("note.counter").exists)
+    set(note: "note note note note note note note note note note note note note note note note note note note note note note note note note note note note note note note note note note note note note note note note ")
+    expect(element("note.counter").exists)
+}

@@ -235,3 +235,10 @@ test "clearing a note also clears formatting on the remaining spaces" {
     handle("primary")
     expectCall("app.contactSave", args: [nil, nil, "", []], count: 1)
 }
+
+test "a long note shows how many characters are left" {
+    set(note: "", first: "Noor")
+    expect(!element("note.counter").exists)
+    set(note: "note note note note note note note note note note note note note note note note note note note note note note note note note note note note note note note note note note note note note note note note ")
+    expect(element("note.counter").exists)
+}
