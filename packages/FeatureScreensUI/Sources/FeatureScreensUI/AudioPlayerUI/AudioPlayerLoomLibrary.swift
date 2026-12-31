@@ -14,9 +14,9 @@ public struct InlineAudioPlayer {
     public init(controller: APController, context: any AccountContextProtocol, attachVisible: ((APController) -> Void)? = nil) {
         (self.controller, self.context, self.attachVisible) = (controller, context, attachVisible)
     }
-    public func show(in navigation: LoomNavigationHost) {
-        if let library = navigation.headerOwners[.audio] as? AudioPlayerLoomLibrary { return library.play(self) }
-        navigation.headerOwners[.audio] = AudioPlayerLoomLibrary(self, navigation)
+    public func show(in navigation: any LoomBarHost) {
+        if let library = navigation[bar: .audio] as? AudioPlayerLoomLibrary { return library.play(self) }
+        navigation[bar: .audio] = AudioPlayerLoomLibrary(self, navigation)
     }
 }
 
@@ -39,14 +39,14 @@ private struct AudioHostFacts: LoomEncodableRecord { let width, scale: Double, x
 
 final class AudioPlayerLoomLibrary {
     private var player: InlineAudioPlayer, screen: LoomEmbeddedScreen?, observer: AudioPlaybackObserver?
-    private weak var navigation: LoomNavigationHost?
+    private weak var navigation: (any LoomBarHost)?
     private weak var heldWindow: PlatformWindow?
     private var publishFacts, publishHost: LoomEmit?
     private var popovers: [String: LoomPopoverHandle] = [:]
     private let readiness = MetaDisposable()
     private var resignKey: NSObjectProtocol?
 
-    init(_ player: InlineAudioPlayer, _ navigation: LoomNavigationHost) {
+    init(_ player: InlineAudioPlayer, _ navigation: any LoomBarHost) {
         (self.player, self.navigation) = (player, navigation)
         guard let environment = (player.context as? LoomUIContextProviding)?.loomUI else { return }
         let libraries = audioPlayerLibraries { [weak self] in self?.player.controller }
@@ -105,7 +105,7 @@ final class AudioPlayerLoomLibrary {
         bind.audioPlayer.present { [weak self] id, anchor, state, _ in self?.present(id, anchor, state) }
         bind.audioPlayer.dismiss { [weak self] anchor, animated, _ in self?.popovers[anchor]?.close(animated: animated) }
         bind.audioPlayer.sync { [weak self] anchor, value, _ in _ = (self?.popovers[anchor]?.controller as? LoomScreenController)?.handle("sync", [.double(value)]) }
-        bind.audioPlayer.setHeight { [weak self] height, realHeight, _ in self?.screen.map { self?.navigation?.showHeader(.audio, view: $0.view, height: height, realHeight: realHeight) } }
+        bind.audioPlayer.setHeight { [weak self] height, realHeight, _ in self?.screen.map { self?.navigation?.showBar(.audio, $0, height: height, realHeight: realHeight) } }
         bind.audioPlayer.holdWindow { [weak self] held, _ in self?.hold(held ? self?.screen?.view.hostWindow : nil) }
     }
 
