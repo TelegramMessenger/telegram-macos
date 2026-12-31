@@ -100,7 +100,7 @@ pub(super) enum Decoded {
     Text(&'static str),
 }
 
-fn named(name: &[u8]) -> Option<Decoded> {
+pub(super) fn named(name: &[u8]) -> Option<Decoded> {
     if let Some(letter) = names::letter(name) {
         return Some(Decoded::Letter(letter));
     }

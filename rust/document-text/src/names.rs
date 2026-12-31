@@ -1,3 +1,5 @@
+use crate::markdown::entities::ENTITIES;
+
 pub(crate) const LONGEST: usize = 8;
 
 static NAMES: [(u64, u32); 259] = names(include_bytes!("tables/names.txt"));
@@ -64,6 +66,17 @@ pub(crate) fn reference(html: &[u8], start: usize, place: Place) -> Option<(char
     let is_query =
         place == Place::Attribute && after.first().is_some_and(|&byte| byte == b'=' || byte.is_ascii_alphanumeric());
     unfinished.filter(|_| !ends_name && !is_query)
+}
+
+pub(crate) fn long_reference(html: &[u8], start: usize) -> Option<(&'static str, usize)> {
+    const LONGEST_NAME: usize = 31;
+    let rest = &html[start + 1..];
+    let length = rest.iter().take(LONGEST_NAME).take_while(|byte| byte.is_ascii_alphanumeric()).count();
+    if rest.get(length) != Some(&b';') {
+        return None;
+    }
+    let place = ENTITIES.binary_search_by(|entity| entity.0.as_bytes().cmp(&rest[..length])).ok()?;
+    Some((ENTITIES[place].1, start + length + 2))
 }
 
 fn numbered(html: &[u8], start: usize) -> Option<(char, usize)> {

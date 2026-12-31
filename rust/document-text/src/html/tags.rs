@@ -10,7 +10,7 @@ use crate::{
     Span,
     address::is_safe,
     letters::count_letters,
-    names::{Place, reference},
+    names::{Place, long_reference, reference},
     scan::{find, find_byte, has_any},
 };
 
@@ -270,6 +270,9 @@ pub(super) fn decoded(value: &[u8]) -> Cow<'_, [u8]> {
         start = if value[mark] == b'\r' {
             output.push(b'\n');
             after_cr(value, mark)
+        } else if let Some((decoded, end)) = long_reference(value, mark) {
+            output.extend_from_slice(decoded.as_bytes());
+            end
         } else if let Some((letter, end)) = reference(value, mark, Place::Attribute) {
             output.extend_from_slice(letter.encode_utf8(&mut [0; 4]).as_bytes());
             end

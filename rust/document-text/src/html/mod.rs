@@ -12,7 +12,7 @@ use tree::Tree;
 use crate::{
     Refused, Span,
     letters::contains,
-    names::{Place, reference},
+    names::{Place, long_reference, reference},
     utf8,
 };
 use telegram_emoji_glyphs::is_emoji_sequence;
@@ -235,6 +235,16 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
         if tree.has_unfinished() && (is_pre || !is_blank) {
             tree.reopen()?;
             is_pre = tree.style.has(style::PREFORMATTED);
+        }
+        if first == b'&'
+            && let Some((decoded, end)) = long_reference(self.bytes, start)
+        {
+            if !is_pre && decoded.bytes().all(is_space) {
+                tree.output.push_space(tree.style);
+            } else {
+                tree.output.push(tree.style, decoded.as_bytes(), true)?;
+            }
+            return Ok(end);
         }
         if first == b'&'
             && let Some((letter, end)) = reference(self.bytes, start, Place::Text)
