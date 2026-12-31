@@ -6,9 +6,28 @@ use telegram_canvas_strokes::{arrow_head, marker_stamps};
 fn incomplete_strokes() {
     assert!(marker_stamps(&[], 16.0).is_empty());
     assert_eq!(marker_stamps(&[[3.0, 4.0]], 16.0), [[3.0, 4.0]]);
-    for points in [&[][..], &[[0.0, 0.0], [50.0, 0.0]], &[[5.0, 5.0]; 7]] {
+    for points in [&[][..], &[[0.0, 0.0], [10.0, 0.0]], &[[5.0, 5.0]; 7]] {
         assert_eq!(arrow_head(points, 2.0, 200.0, 100.0), None);
     }
+}
+
+#[test]
+fn one_drag_event_draws_both_wings_of_a_long_arrow() {
+    let start = [400.0, 400.0];
+    let tip = [520.0, 460.0];
+    let line_width = 2.0 * f64::from_bits(0x402c_3958_1062_4dd4);
+    let [left, end, right] = arrow_head(&[start, tip], line_width, 1600.0, 1200.0).unwrap();
+
+    assert_eq!(end, tip);
+    for wing in [left, right] {
+        let dx = wing[0] - tip[0];
+        let dy = wing[1] - tip[1];
+        assert!((dx.hypot(dy) - 3.0 * line_width).abs() < 1e-10);
+        assert!(120.0 * dx + 60.0 * dy < 0.0);
+    }
+    assert!(120.0 * (left[1] - tip[1]) - 60.0 * (left[0] - tip[0]) > 0.0);
+    assert!(120.0 * (right[1] - tip[1]) - 60.0 * (right[0] - tip[0]) < 0.0);
+    assert!(arrow_head(&[start, [460.0, 400.0]], line_width, 1600.0, 1200.0).is_none());
 }
 
 #[test]
