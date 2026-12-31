@@ -893,12 +893,10 @@ public class ChatListRowItem: ChatListRow {
             queue: .mainQueue(),
             appNotificationSettings(accountManager: context.sharedContext.accountManager),
             context.engine.peers.notificationSoundList(),
-            context.account.postbox.transaction { transaction -> TelegramPeerNotificationSettings? in
-                peerId.flatMap { transaction.getPeerNotificationSettings(id: $0) as? TelegramPeerNotificationSettings }
-            }
+            context.engine.withStoredData { data in peerId.flatMap { data.notificationSettings($0) as? TelegramPeerNotificationSettings } }
         )
         let isArchivedSignal: Signal<Bool, NoError> = peerId.map { peerId in
-            context.account.postbox.transaction { $0.getPeerChatListIndex(peerId)?.0 == EngineChatList.Group.archive._asGroup() }
+            context.engine.withStoredData { $0.chatListIndex(peerId)?.0 == EngineChatList.Group.archive._asGroup() }
         } ?? .single(false)
         let folderStateSignal: Signal<(EnginePeer, SearchPeerFolderState)?, NoError> = (peerId != nil && peerId!.namespace != Namespaces.Peer.SecretChat && !mode.savedMessages)
             ? searchPeerFolderStateSignal(peerId: peerId!, fallbackPeer: peer.map(EnginePeer.init), context: context)

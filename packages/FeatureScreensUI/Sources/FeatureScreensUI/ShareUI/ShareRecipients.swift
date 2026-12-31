@@ -73,10 +73,10 @@ extension ShareHost {
 
     private func loadPresencesAndSelf(_ peerIds: [EnginePeer.Id]) -> Signal<([EnginePeer.Id: PeerStatusStringResult], EngineRawPeer, [EnginePeer.Id: EngineCachedPeerData]), NoError> {
         let engine = context.engine, statusTheme = PeerStatusStringTheme(activeTheme.colors), unique = Array(Set(peerIds))
-        let views = engine.combinedView(keys: unique.map { EngineRawPostboxViewKey.peer(peerId: $0, components: .all) })
-        return combineLatest(views, engine.loadedPeer(context.peerId) |> map { $0._asPeer() }) |> take(1) |> map { [context] values, selfPeer in
+        let views = combineLatest(unique.map(engine.peers.storedPeerView(id:)))
+        return combineLatest(views, engine.loadedPeer(context.peerId) |> map { $0._asPeer() }) |> take(1) |> map { [context] views, selfPeer in
             var presences: [EnginePeer.Id: PeerStatusStringResult] = [:], cachedData: [EnginePeer.Id: EngineCachedPeerData] = [:]
-            for case let view as EngineRawPeerView in values.views.values {
+            for view in views {
                 cachedData[view.peerId] = view.cachedData
                 presences[view.peerId] = stringStatus(for: view, context: context, theme: statusTheme)
             }

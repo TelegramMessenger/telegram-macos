@@ -545,7 +545,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
 
     private static func hasDownloadsSignal(context: any AccountContextProtocol) -> Signal<Bool, NoError> {
         let visibility = HiddenChatsContext.context(for: context.account).visibility
-        let hasRecent = combineLatest(context.engine.recentDownloadSnapshot(), visibility) |> map { items, visibility in
+        let hasRecent = combineLatest(context.engine.resources.recentDownloadItems(), visibility) |> map { items, visibility in
             items.contains { visibility.isVisible($0.message.id.peerId) }
         }
         let hasDownloading = combineLatest((accountFetchManager(for: context) as! FetchManagerImpl).entriesSummary, visibility) |> map { entries, visibility in

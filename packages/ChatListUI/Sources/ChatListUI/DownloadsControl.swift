@@ -11,7 +11,7 @@ final class DownloadsControl {
 
     func markSeen(context: any AccountContextProtocol, wait: Double?) {
         if let wait {
-            unseenDisposable.set((context.engine.markRecentDownloadsSeen() |> delay(wait, queue: .mainQueue())).start())
+            unseenDisposable.set((context.engine.resources.markAllRecentDownloadItemsAsSeen() |> delay(wait, queue: .mainQueue())).start())
         } else {
             unseenDisposable.set(nil)
         }
@@ -190,7 +190,7 @@ public final class DownloadsSummary {
         |> distinctUntilChanged
         |> mapToSignal { ids in engine.downloadMessages(ids) |> map { (ids: ids, messages: $0) } }
 
-        let combined = combineLatest(queue: .mainQueue(), entries.get(), engine.recentDownloadSnapshot(), downloadingMessages)
+        let combined = combineLatest(queue: .mainQueue(), entries.get(), engine.resources.recentDownloadItems(), downloadingMessages)
         let stateSignal: Signal<State, NoError> = (combined |> map { entries, recent, downloading -> State? in
             let resources: [Value] = entries.map { item in
                 ["size": item.entry.resourceReference.resource.size.map { .int(Int($0)) } ?? .null, "progress": .double(item.progress)]

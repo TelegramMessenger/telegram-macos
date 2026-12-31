@@ -76,7 +76,7 @@ struct ChatListFeed {
             appNotificationSettings(accountManager: context.sharedContext.accountManager),
             additionalSettings(accountManager: context.sharedContext.accountManager),
             storyState,
-            newSessionReviews(postbox: context.account.postbox),
+            context.engine.privacy.newSessionReviews(),
             suggestions,
             birthdays,
             context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Birthday(id: context.peerId)),
