@@ -839,6 +839,16 @@ test "only the account with a loaded replacement changes its displayed badge" {
     expect(shownNameBadges["account-status:12"].source == "frames:status.501:once:count=2:end=first:tint")
 }
 
+test "a late frame cannot replace the settings account badge that already loaded" {
+    set(data: ["accounts": [["id": "1", "emojiStatusId": "501"]]])
+    set(data: [...data, "old": settingsNameBadge(data.accounts[0], false, false)])
+    set(data: [...data, "accounts": [["id": "1", "emojiStatusId": "502"]]])
+    handle("peerBadgeLoaded", args: ["account-status:1", settingsNameBadge(data.accounts[0], false, false)])
+    expect(shownNameBadges["account-status:1"].source == "frames:status.502:once:count=2:end=first:tint")
+    handle("peerBadgeLoaded", args: ["account-status:1", data.old])
+    expect(shownNameBadges["account-status:1"].source == "frames:status.502:once:count=2:end=first:tint")
+}
+
 test "scam and fake warnings give the same account distinct badges" {
     set(data: ["peer": ["premium": true, "emojiStatusId": "501"]])
     expect(settingsNameBadge([...data.peer, "scam": true], false, false).icon == "icon.peerScam")
