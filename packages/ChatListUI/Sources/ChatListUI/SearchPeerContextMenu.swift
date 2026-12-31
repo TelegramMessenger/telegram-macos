@@ -4,6 +4,7 @@ import TelegramCore
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
+import PlatformServices
 import FeatureNavigation
 import InputDataUI
 import InAppSettings
@@ -30,6 +31,19 @@ enum SearchPeerFolderUpdate: Equatable {
 }
 
 extension ChatListFilter {
+    func titleEmoji(context: any AccountContextProtocol, files: [Int64: TelegramMediaFile] = [:], artwork: inout [EmojiFrameRegistration]) -> (entities: Value, template: String?) {
+        var template: String?
+        let marks: [Value] = entities.compactMap { entity in
+            guard case let .CustomEmoji(_, id) = entity.type, entity.range.lowerBound >= 0, !entity.range.isEmpty,
+                  let frame = EmojiFrames.register(fileId: id, file: files[id], context: context) else { return nil }
+            artwork.append(frame)
+            let source = frame.source(.loop, still: !enableAnimations || context.isLite(.emoji) || Platform.current.accessibility.reduceMotion) + ":rate=30:tint"
+            if entity.range.lowerBound == 0, let file = files[id], file.isCustomTemplateEmoji && file.isAnimatedSticker { template = source }
+            return ["offset": .int(entity.range.lowerBound), "length": .int(entity.range.count), "type": "customEmoji", "fileId": .string(source)]
+        }
+        return (.list(marks), template)
+    }
+
     var titlePrefixFileId: Int64? {
         for entity in entities where entity.range.lowerBound == 0 && !entity.range.isEmpty && entity.range.upperBound <= title.utf16.count {
             if case let .CustomEmoji(_, id) = entity.type { return id }
@@ -208,7 +222,8 @@ func searchPeerMenu(peer: EnginePeer, context: any AccountContextProtocol, targe
         record["canPin"] = .bool(state.canPin)
         record["pinned"] = .bool(state.isPinned)
         record["remove"] = remove.map { .string($0.kind) } ?? .null
-        record["folders"] = .list(ChatListRowMenu.folderRecords(folderFilters, peer: peer, state: snapshot.folders, styled: false, showTags: filters.showTags, files: filters.files))
+        var artwork: [EmojiFrameRegistration] = []
+        record["folders"] = .list(ChatListRowMenu.folderRecords(folderFilters, peer: peer, state: snapshot.folders, styled: false, showTags: filters.showTags, files: filters.files, context: context, artwork: &artwork))
         return ChatListRowMenu(record: .record(LoomRecord(record)), perform: { id in
             switch ChatListRowMenu.action(id) {
             case "openInWindow":
@@ -235,7 +250,7 @@ func searchPeerMenu(peer: EnginePeer, context: any AccountContextProtocol, targe
             default:
                 break
             }
-        })
+        }, artwork: artwork)
     }
 }
 

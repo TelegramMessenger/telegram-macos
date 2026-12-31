@@ -32,9 +32,8 @@ func withBadgeBox(tab, box) = [...tab, "badgeText": box[0], "badgeWidth": box[1]
 
 func folderTitle(tab) {
     let spans = entities.spans(tab.title, tab.entities, ["only": ["customEmoji"], "base": ["size": 13]])
-    let runs = tab.animatesEmoji == false ? map(spans, s => s.emoji == nil ? s : [...s, "emoji": s.emoji + ":still"]) : spans
-    let size = text.measure(runs, 13)
-    return [...tab, "spans": runs, "activeSpans": runs, "titleWidth": size[0], "titleHeight": size[1]]
+    let size = text.measure(spans, 13)
+    return [...tab, "spans": spans, "activeSpans": spans, "titleWidth": size[0], "titleHeight": size[1]]
 }
 
 on folders(incoming, premium, hasLayout, appearance) {

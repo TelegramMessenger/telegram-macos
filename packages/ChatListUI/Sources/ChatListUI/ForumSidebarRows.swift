@@ -8,7 +8,6 @@ import TelegramUtils
 import TelegramMedia
 
 import InputDataUI
-import InlineStickerLayer
 import LoomApp
 import LoomUI
 
@@ -71,12 +70,6 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
         rowImages.avatars = avatars
         self.avatars = avatars
         rowImages.previewItem = { [weak self] name in self?.previewItem(for: name) }
-        let nativeEmoji = ChatListLoomBody.nativeEmoji
-        if nativeEmoji {
-            avatars.inlineEmoji = { id, size, tint in
-                LoomAnimatedEmoji.make(id, size: size, tint: tint, context: context)
-            }
-        }
         if let environment = provider?.loomUI {
             let smoothText = context.window.backingScaleFactor == 1
             if let screen = LoomEmbeddedScreen(
@@ -274,7 +267,7 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
             if threadId == selectedThreadId { selectedId = rowKey }
         }
 
-        rowFrames.tokens = rowFrames.tokens.filter { $0.key == Self.rootKey || nextRowsById[$0.key] != nil }
+        rowFrames.retain { $0 == Self.rootKey || nextRowsById[$0] != nil }
         rowsById = nextRowsById
         if !peers.isEmpty { avatars.update(peers) }
 
@@ -349,7 +342,6 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
             guard let self, let screen, let menu else { return }
             var options = LoomMenuOptions(event: event, anchor: screen.view.popoverAnchor(id: rowKey))
             options.style = LoomMenuDocument.style(presentation.colors)
-            options.images = ChatListRowLoomMenu.emojiImages(context: self.context)
             options.onShow = { [weak self] in
                 self?.contextMenuRowId = rowKey
                 _ = self?.screen?.handle("setContextMenuRow", [.string(rowKey)])

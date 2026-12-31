@@ -8,7 +8,7 @@ import TelegramContext
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import FoundationUtils
+import FoundationUtils; import TelegramMediaResources
 
 extension ChatListLoomRows {
     final class DateCache {
@@ -121,6 +121,23 @@ extension ChatListLoomRows {
 
     final class RowFrames {
         var tokens: [String: (id: Int64, frame: EmojiFrameRegistration)] = [:]
+        var previews: [String: [EmojiFrameRegistration]] = [:]
+
+        func preview(row: String, context: any AccountContextProtocol) -> (Int64, TelegramMediaFile?) -> String {
+            let shown = previews.removeValue(forKey: row)
+            return { [shown] id, file in
+                _ = shown
+                guard !(file?.resource is LocalBundleResource || file?.resource is ForumTopicIconResource),
+                      let frame = EmojiFrames.register(fileId: id, file: file, context: context) else { return String(id) }
+                self.previews[row, default: []].append(frame)
+                return frame.source(.loop, still: context.isLite(.emoji) || Platform.current.accessibility.reduceMotion) + ":rate=30:tint"
+            }
+        }
+
+        func retain(_ shows: (String) -> Bool) {
+            tokens = tokens.filter { shows($0.key) }
+            previews = previews.filter { shows($0.key) }
+        }
 
         func source(_ id: Int64?, row: String, context: any AccountContextProtocol, topic: Bool = false) -> String? {
             guard let id, id != 0 else {
@@ -363,7 +380,7 @@ extension ChatListLoomRows {
         var pending = false
         var hideContent = false
         var autohide: Autohide?
-        lazy var topicCache = TopicPreviewCache()
+        lazy var topicCache = TopicTitleLayout()
         lazy var activityCache = ActivityCache()
         let hasPinned = entries.contains { $0.entry.index.pinningIndex != nil && !isAd($0.entry) && route($0.entry) == .chat }
         var keys = unchangedKeys
@@ -437,14 +454,14 @@ extension ChatListLoomRows {
                 let item = cachedLegacyItem(entry, key: key, width: width, cache: cache, makeItem: makeItem)
                 legacy[key] = item
                 nextLegacy[key] = (entry, item, width)
-                if let row = nonChatRow(entry.entry, key: key, item: item, groupId: groupId, context: context, width: width, dates: cache.dates, peers: &peers) {
+                if let row = nonChatRow(entry.entry, key: key, item: item, groupId: groupId, context: context, width: width, dates: cache.dates, frames: cache.frames, peers: &peers) {
                     place(row, key: key, pinnedChat: false)
                     nextRecords[key] = (entry, row)
                     if dependsOnWidth(entry.entry, record: row) { tagged.insert(key) }
                 }
             }
         }
-        cache.frames.tokens = cache.frames.tokens.filter { byKey[$0.key] != nil }
+        cache.frames.retain { byKey[$0] != nil }
         cache.records = nextRecords
         cache.previousFolderTagTopicWidths = cache.previousFolderTagTopicWidths.filter { byKey[$0.key] == $0.value.entry }
         cache.stale = nextStale
@@ -523,7 +540,7 @@ extension ChatListLoomRows {
         let item = cachedLegacyItem(entry, key: key, width: width, cache: cache, makeItem: makeItem)
         cache.legacy[key] = (entry, item, width)
         upsertedLegacy.append((key, item))
-        return nonChatRow(entry.entry, key: key, item: item, groupId: groupId, context: context, width: width, dates: cache.dates, peers: &peers)
+        return nonChatRow(entry.entry, key: key, item: item, groupId: groupId, context: context, width: width, dates: cache.dates, frames: cache.frames, peers: &peers)
     }
 
     private static func cachedLegacyItem(_ entry: AppearanceWrapperEntry<UIChatListEntry>, key: String, width: CGFloat, cache: Cache, makeItem: (AppearanceWrapperEntry<UIChatListEntry>) -> ChatListRow) -> ChatListRow {
@@ -535,17 +552,17 @@ extension ChatListLoomRows {
         return item
     }
 
-    private static func nonChatRow(_ entry: UIChatListEntry, key: String, item: ChatListRow, groupId: EngineChatList.Group, context: any AccountContextProtocol, width: CGFloat, dates: DateCache, peers: inout [EngineRawPeer]) -> Value? {
+    private static func nonChatRow(_ entry: UIChatListEntry, key: String, item: ChatListRow, groupId: EngineChatList.Group, context: any AccountContextProtocol, width: CGFloat, dates: DateCache, frames: RowFrames, peers: inout [EngineRawPeer]) -> Value? {
         switch route(entry) {
         case .synthetic:
             guard let synthetic = synthesized(entry, messages: (item as? ChatListRowItem).map { row in row.message.map { [EngineMessage($0)] } ?? [] }),
-                  let rec = record(synthetic.entry, key: key, groupId: groupId, context: context, width: width, dates: dates) else { return nil }
+                  let rec = record(synthetic.entry, key: key, groupId: groupId, context: context, width: width, dates: dates, frames: frames) else { return nil }
             if case let .chat(chat, _, _, _, _, _, _, _, _, _, _, _) = synthetic.entry {
                 appendRowPeers(chat, to: &peers, includeAuthors: false)
             }
             return applySynthetic(rec, synthetic.synthetic)
         case .archive:
-            return archiveRecord(entry, key: key, item: item, context: context, dates: dates)
+            return archiveRecord(entry, key: key, item: item, context: context, dates: dates, frames: frames)
         case .state:
             return notice(entry, key: key, height: item.height, width: width, peers: &peers)
         case .chat, .space, .none:
@@ -765,6 +782,7 @@ extension ChatListLoomRows {
                 removedKeys.append(k)
                 cache.records.removeValue(forKey: k)
                 cache.frames.tokens[k] = nil
+                cache.frames.previews[k] = nil
                 cache.presenceExpiries.removeValue(forKey: k)
                 cache.tagged.remove(k)
                 if cache.legacy.removeValue(forKey: k) != nil { removedLegacy.append(k) }

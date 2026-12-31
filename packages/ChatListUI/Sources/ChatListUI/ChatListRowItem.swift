@@ -914,7 +914,8 @@ public class ChatListRowItem: ChatListRow {
             let appTone = soundsData.0.tone
             let savedSounds = soundsData.1?.sounds
             let selectedSound = resolveBundledNotificationSound(soundsData.2?.messageSound ?? .default, savedSounds: savedSounds)
-            let folders = folderState.map { ChatListRowMenu.folderRecords(filters.list, peer: $0.0, state: $0.1, showTags: filters.showTags, files: filters.files) } ?? []
+            var artwork: [EmojiFrameRegistration] = []
+            let folders = folderState.map { ChatListRowMenu.folderRecords(filters.list, peer: $0.0, state: $0.1, showTags: filters.showTags, files: filters.files, context: context, artwork: &artwork) } ?? []
             let channel = resolvedPeer as? TelegramChannel
 
             var record = common
@@ -1008,7 +1009,7 @@ public class ChatListRowItem: ChatListRow {
             }, hover: { id in
                 guard ChatListRowMenu.action(id) == "sound", let tone = ChatListRowMenu.argument(id).flatMap({ ChatListRowMenu.sound(id: $0.text) }) else { return }
                 playSound(tone)
-            })
+            }, artwork: artwork)
         }
     }
 
@@ -1080,11 +1081,11 @@ extension ChatListRowItem {
         ["now": .int(Int(Date().timeIntervalSince1970)), "dates": LoomDateSettings.value]
     }
 
-    public static func dialogFields(peer: EngineRawPeer?, peerId: EnginePeer.Id, messages: [EngineRawMessage], renderedPeer: EngineRenderedPeer, pinned: Bool, muted: Bool, context: any AccountContextProtocol) -> LoomRecord {
+    static func dialogFields(peer: EngineRawPeer?, peerId: EnginePeer.Id, messages: [EngineRawMessage], renderedPeer: EngineRenderedPeer, pinned: Bool, muted: Bool, context: any AccountContextProtocol, frames: ChatListLoomRows.RowFrames) -> LoomRecord {
         let message = messages.first
         let content = chatListPreviewText(context: context, for: message, album: messages, renderedPeer: renderedPeer)
         let preview = ChatListLoomRows.previewText(ChatListLockdownPreview.text(content, message: message))
-        let spans = ChatListLoomRows.previewSpans(preview, still: context.isLite(.emoji))
+        let spans = ChatListLoomRows.previewSpans(preview, emoji: frames.preview(row: "\(peerId.toInt64()):\(message?.id.id ?? 0)", context: context))
         var text = preview.text
         if case let .spans(parsed) = spans { text = parsed.string }
         let user = peer as? TelegramUser

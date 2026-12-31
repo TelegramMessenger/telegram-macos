@@ -2,6 +2,7 @@ import LocalAnimations; import Foundation
 import PlatformServices; import FoundationUtils
 import SwiftSignalKit
 import TelegramContext
+import TelegramUtils
 import TelegramCore
 import InputDataUI
 import LoomApp
@@ -17,6 +18,7 @@ final class ChatListLoomFolders {
     private(set) var screen: LoomScreenController?
     private var didLayout = false
     private var lastFolders: [Value] = []
+    private var artwork: [EmojiFrameRegistration] = []
     private var folderDrop: ChatListFolderDropTarget?
 
     func set(item: ChatListRevealItem) {
@@ -25,7 +27,7 @@ final class ChatListLoomFolders {
         guard let context = item.context else { return }
         if screen == nil {
             let state: [String: Value] = ["smoothText": .bool(context.window.backingScaleFactor == 1)]
-            guard let screen = LoomScreens.controller("chatlist.folders", context: context, state: state, native: ["images": ChatListRowLoomMenu.emojiImages(context: context)]) as? LoomScreenController else { return }
+            guard let screen = LoomScreens.controller("chatlist.folders", context: context, state: state) as? LoomScreenController else { return }
             screen.isEmbeddedPage = true
             self.screen = screen
             screen.onEvent = { [weak self] event, args in
@@ -53,10 +55,11 @@ final class ChatListLoomFolders {
         if let view = screen?.loomView, view.window != nil, view.bounds.width > 0 { didLayout = true }
         let colors = item.presentation.colors
         let appearance = folderText.appearanceRevision(colors: [colors.border, colors.accent, colors.grayText, colors.text], family: LoomFontFamily.current.id)
+        var artwork: [EmojiFrameRegistration] = []
         let tabs = item.tabs.map { tab -> Value in
             let id = String(tab.folderId), badge = item.counters.count(for: tab)
-            return ["id": .string(id), "title": .string(tab.title), "icon": .string(FolderIcon(tab).emoticon.iconName), "entities": LoomInputRichText.displayRecords(tab.entities),
-                    "animatesEmoji": .bool(tab.enableAnimations), "isAgents": .bool(ChatListAgentsFolder.isAgents(tab)),
+            return ["id": .string(id), "title": .string(tab.title), "icon": .string(FolderIcon(tab).emoticon.iconName), "entities": tab.titleEmoji(context: context, artwork: &artwork).entities,
+                    "isAgents": .bool(ChatListAgentsFolder.isAgents(tab)),
                     "matchesSelection": .bool(tab == item.selected), "unreadCount": badge.map { .int($0.count) } ?? .null,
                     "hasUnmutedUnread": .bool(badge?.hasUnmutedUnread == true),
                     "badgeFilterRevision": badge.map { .int(folderText.badgeFilterRevision($0.filter, id: id)) } ?? .null]
@@ -64,7 +67,7 @@ final class ChatListLoomFolders {
         folderText.retain(titles: Set(item.tabs.map { String($0.folderId) }))
         let facts: [Value] = [.list(tabs), .bool(context.isPremium), .int(appearance)]
         guard facts != lastFolders else { return }
-        lastFolders = facts
+        (lastFolders, self.artwork) = (facts, artwork)
         screen?.handle("folders", [facts[0], facts[1], .bool(didLayout), facts[2]])
     }
 
