@@ -542,6 +542,7 @@ version = "0.1.0"
 dependencies = [
  "telegram-characters",
  "telegram-draft-marks",
+ "telegram-message-parts",
 ]
 
 [[package]]
