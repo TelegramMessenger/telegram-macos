@@ -25,6 +25,7 @@ import amounts from "telegram:amounts"
 import app
 import format
 import gifts
+import nameMark from "telegram:peerStatus"
 import text
 import time
 import ui
@@ -728,9 +729,10 @@ func giftTableRows(table) {
     let blockchainOwner = table.blockchainOwner != nil
     let left = l10n(blockchainOwner ? "Gift.Unique.Telegram" : "Gift.Unique.Owner")
     let owner = table.owner
+    let status = nameMark.row(owner, owner.id)
     let ownerRow = ["id": "owner", "left": left, "spans": ownerSpans(owner, "accentIcon"), "value": owner.value ?? "—",
                     "valueRole": owner == nil ? "secondary" : "primary", "maxLines": table.isTonOwner ? 3 : 1,
-                    "leftAvatar": owner.leftAvatar, "rightStatus": owner.rightStatus, "rightStatusWidth": owner.rightStatusWidth]
+                    "leftAvatar": owner.leftAvatar, "rightStatus": status.status, "rightStatusWidth": status.statusWidth]
     let chainOwner = table.blockchainOwner
     let top = blockchainOwner ? [["id": "blockchainOwner", "left": l10n("Gift.Unique.Owner"), "spans": [linkSpan(middleDots(chainOwner.address), "accentIcon", chainOwner.link)]], ownerRow] : [ownerRow]
     let availability = table.availability

@@ -48,9 +48,7 @@ final class SandboxEffectsTests: XCTestCase {
         let five = (0..<5).map { _ in "Physics { Text(\"a\") }" }.joined(separator: "\n")
         XCTAssertTrue(try refusal("VStack {\n\(five)\n}")?.contains("at most 4 Physics containers") == true)
         XCTAssertNotNil(try refusal("VStack { for i in [1, 2] key i { Physics { Text(\"a\") } } }"))
-        XCTAssertFalse(LoomSandboxViews.deniedProps(.plugin).contains(.game), "Sprite is checked by LoomSandboxEffects")
-        XCTAssertTrue(LoomSandboxViews.deniedProps(.pluginBackground).contains(.game))
-        XCTAssertTrue(LoomSandboxViews.deniedProps(.overlay).contains(.game))
+        XCTAssertFalse(LoomSandboxViews.notAllowed(.plugin).contains("Sprite and Tilemap ("), "Sprite is checked with its Physics container")
     }
 
     func testContinuousContainersAllowGameLoops() throws {
@@ -93,7 +91,7 @@ final class SandboxEffectsTests: XCTestCase {
         XCTAssertTrue(atlas?.contains("pixels art") == true, atlas ?? "")
         let tiles = try refusal(cow + "\ntilemap level(tileset: \"cowArt\", tile: 4, legend: [\"#\": 0], data: \"\"\"\n##\n\"\"\")\nPhysics(continuous: true) { Tilemap(\"level\") }")
         XCTAssertTrue(tiles?.contains("Tilemap") == true, tiles ?? "")
-        XCTAssertNotNil(try refusal(cow + "\nSprite(\"cow\")", .pluginBackground))
+        for profile in [LoomSandboxViews.Profile.pluginBackground, .overlay] { XCTAssertTrue(try refusal(cow + "\nSprite(\"cow\")", profile)?.hasPrefix("Sprite and Tilemap is one of the unsupported views") == true) }
     }
 
     func testParticlesFireOnceWithinTheBudget() throws {

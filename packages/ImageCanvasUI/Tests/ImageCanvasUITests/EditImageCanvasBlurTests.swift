@@ -37,6 +37,9 @@ final class EditImageCanvasBlurTests: XCTestCase {
         for (one, two) in zip(small, large) {
             XCTAssertLessThanOrEqual(abs(one - two), 12, "\(small) and \(large)")
         }
+        XCTAssertNotNil(editImageCanvasAsset(EditImageCanvasEntity(content: .weather(EditImageCanvasWeather(emoji: "\u{1F324}", temperature: 18)), position: .zero, referenceSize: size), cache: EditImageCanvasTextLayoutCache(), frame: nil, scale: 1))
+        let dots = Array(repeating: EditImageDrawTouch(action: .draw, lines: [.zero, CGPoint(x: 1, y: 1)], canvasSize: size, color: .black, width: 1), count: 32)
+        XCTAssertEqual(try reds(XCTUnwrap(EditImageCanvasPaint.image([touch] + dots, size: size, scale: 1, blur: blurred)), y: 32, xs: xs), small)
     }
 
     func testTextExportsFromABackgroundQueue() throws {

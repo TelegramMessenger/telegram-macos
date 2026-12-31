@@ -1,7 +1,7 @@
 import XCTest
 import ChatModeTypes
 import LocalAgent
-import LoomCore
+import LoomApp
 @testable import AIAssistantUI
 
 final class AIAssistantAlwaysAllowCardTests: XCTestCase {

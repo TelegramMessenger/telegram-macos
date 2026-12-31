@@ -457,7 +457,10 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
                 }
             }
             let options = menuOptions(loomRows, view: view, key: key, event: event, peers: peers)
-            loomRows.rowMenu.present(menu, in: view, options: options) { _ = loomRows.screen.handle("rowMenuItems", [$0]) }
+            let liteEmoji = context.isLite(.emoji)
+            loomRows.rowMenu.present(menu, in: view, options: options) {
+                _ = loomRows.screen.handle("rowMenuItems", [$0, .bool(liteEmoji)])
+            }
             return
         }
         let menus = item.menuItems()

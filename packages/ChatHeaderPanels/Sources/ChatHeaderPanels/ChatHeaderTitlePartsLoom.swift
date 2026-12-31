@@ -1,8 +1,6 @@
 import InputDataUI
 import Foundation
 import ChatCore
-import InlineStickerLayer
-
 import Colors; import FoundationUtils
 import TelegramCore
 import SwiftSignalKit
@@ -12,19 +10,16 @@ import TelegramMediaResources
 import TelegramMedia
 import LoomApp
 import LoomUI
+import PlatformServices
 
 final class ChatHeaderTitleLoomView: ChatHeaderLoomPanelView {
     override class var screenId: String { "chat.header.title" }
-    private let left = HeaderMediaSlot(), right = HeaderMediaSlot()
-    private var topic: LoomAnimatedEmoji?
+    private var topic: EmojiFrameRegistration?
     private var topicId: Int64?
     private var topicFades = 0
     private var ringShown: Bool?, videoPeer: EnginePeer?
     private(set) var drawsAvatar = false
-    private(set) var statusPeer: EnginePeer?
     private var published: LoomRecord?
-    var leftStatusSize: CGSize? { (left.content as? PremiumStatusLayer)?.size }
-    var rightStatusSize: CGSize? { (right.content as? PremiumStatusLayer)?.size }
 
     override class func makeImages(_ chatInteraction: ChatInteraction) -> LoomImageSource? {
         ChatHeaderTitlePartsImages(account: chatInteraction.interactionContext.account)
@@ -53,48 +48,26 @@ final class ChatHeaderTitleLoomView: ChatHeaderLoomPanelView {
     override func hostedLayer(_ element: any LoomMediaSlot) -> LoomHostedLayer? {
         switch element.image {
         case let name where name.hasPrefix("title:video:"): return videoPeer.map { LoomMediaPlayerLayer(context: chatInteraction.interactionContext, peer: $0._asPeer()) }
-        case "title:left": return left
-        case "title:right": return right
-        case let name where name.hasPrefix("title:topic:"): return topic
         default: return nil
         }
-    }
-
-    func updateStatus(_ peer: EnginePeer?, animated: Bool) {
-        let context = chatInteraction.interactionContext
-        for slot in [left, right] {
-            let badge = peer.flatMap {
-                PremiumStatusLayer.layer($0._asPeer(), account: context.account, inlinePacksContext: context.inlinePacksContext,
-                                         left: slot === left, isSelected: false, cached: slot.content, animated: animated)
-            }
-            badge?.visibilityView = document?.view
-            slot.replace(badge)
-        }
-        statusPeer = right.content == nil ? nil : peer
     }
 
     func updateTopicIcon(_ id: Int64?, animated: Bool) {
         guard topicId != id else { return }
         topicFades += animated && topicId != nil && id != nil ? 1 : 0
         topicId = id
-        let context = chatInteraction.interactionContext
-        topic?.setPlayable(false)
-        topic = id.map {
-            LoomAnimatedEmoji(InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext,
-                emoji: .init(fileId: $0, file: nil, emoji: ""), size: NSMakeSize(30, 30), playPolicy: .playCount(2)), respectsLiteMode: false)
-        }
+        topic = id.flatMap { EmojiFrames.register(fileId: $0, context: chatInteraction.interactionContext) }
     }
 }
 
 enum ChatHeaderTitleParts {
     static var empty: LoomRecord {
         ["title": .string(""), "status": .string(""), "activityVisible": .bool(false), "companions": .list([]),
-         "act": emptyActivity, "av": emptyAvatar, "mark": emptyMark, "topicIcon": emptyTopic]
+         "act": emptyActivity, "av": emptyAvatar, "topicIcon": emptyTopic]
     }
 
     static let emptyActivity: Value = .record(["on": .bool(false), "kind": .int(0)])
     static let emptyAvatar: Value = .record(["mode": .string("empty"), "live": .string(""), "liveOn": .bool(false)])
-    static let emptyMark: Value = .record(["on": .bool(false), "image": .string("")])
     static let emptyTopic: Value = .record(["on": .bool(false), "image": .string("")])
 
     static func themeKey() -> String {
@@ -299,21 +272,10 @@ extension ChatHeaderTitleLoomView {
 
     func fillParts(_ state: inout LoomRecord, _ input: ChatHeaderTitlePartsInput) {
         guard let parts = images as? ChatHeaderTitlePartsImages else { return }
-        if let peer = statusPeer, peer.emojiStatus == nil || peer.isScam || peer.isFake,
-           let image = PremiumStatusControl.badge(peer._asPeer())?.image(theme.colors.accent) {
-            let size = image.backingSize
-            state["mark"] = .record([
-                "on": .bool(true),
-                "image": .string(parts.register("status", image)),
-                "w": .double(Double(size.width)),
-                "h": .double(Double(size.height)),
-            ])
-        } else {
-            state["mark"] = ChatHeaderTitleParts.emptyMark
-        }
         state["topicIcon"] = .record([
             "on": .bool(input.topicFile != nil), "image": .string(input.topicFile.map(parts.topic) ?? ""),
-            "emoji": .string(topicId.map(String.init) ?? ""), "fades": .int(topicFades),
+            "emoji": .string(topic?.key ?? ""), "fades": .int(topicFades),
+            "reduceMotion": .bool(Platform.current.accessibility.reduceMotion),
         ])
         state["av"] = avatarValue(input, parts: parts)
     }

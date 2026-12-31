@@ -188,9 +188,10 @@ final class EditImageCanvasTextEditor: PlatformTextEditorHost {
     var responder: LoomFocusTarget? { input.surface as? LoomFocusTarget }
     var attributesKey: EditImageCanvasEntity.Text?
     private weak var area: EditImageCanvasArea?
+    let entityId: Int64
 
-    init(_ area: EditImageCanvasArea) {
-        self.area = area
+    init(_ area: EditImageCanvasArea, entityId: Int64) {
+        (self.area, self.entityId) = (area, entityId)
         input.host = self
         input.keepTextAsTyped()
         input.showsFocusRing = false
@@ -202,7 +203,7 @@ final class EditImageCanvasTextEditor: PlatformTextEditorHost {
         return true
     }
 
-    func editorTextChanged() { area?.session?.updateEditorText(input.string) }
+    func editorTextChanged() { if area?.session?.state.editingEntityId == entityId { area?.session?.updateEditorText(input.string) } }
 
     func showEditorMenu(_ commands: [PlatformTextCommand], event: PlatformInputEvent) -> Bool {
         let edits = commands.filter { $0.kind != .paste || Platform.current.pasteboard.hasString }
@@ -297,10 +298,12 @@ final class EditImageCanvasArea {
     func update(state: EditImageCanvasState) {
         drawView.update(state)
         publishedSize = size
-        if let editingId = state.editingEntityId, let entity = state.entity(editingId), let text = entity.text {
+        let edited = state.editingEntityId.flatMap(state.entity)
+        if textEditor?.entityId != edited?.id { stopEditor() }
+        if let entity = edited, let text = entity.text {
             let starting = textEditor == nil
             if starting, Platform.textEditors != nil {
-                let editor = EditImageCanvasTextEditor(self)
+                let editor = EditImageCanvasTextEditor(self, entityId: entity.id)
                 host?.attachSlot(editor.input.surface, below: nil)
                 textEditor = editor
             }
@@ -308,8 +311,6 @@ final class EditImageCanvasArea {
                 applyEditor(editor, entity: entity, text: text, resetString: starting)
                 if starting { host?.window?.makeFirstResponder(editor.responder) }
             }
-        } else if textEditor != nil {
-            stopEditor()
         }
     }
 

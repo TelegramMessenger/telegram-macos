@@ -29,7 +29,26 @@ public struct LoomScreenArguments {
     public func peer(_ slot: String = "peerId") -> EnginePeer.Id? { native(slot) ?? state[slot].flatMap(EnginePeer.Id.init(loomArgument:)) }
 }
 
+public struct LoomScreenSlot { public let name, label: String, width, radius: CGFloat, isDark, isSelectable, isLimited, isAnimated: Bool }
+
+public final class LoomScreenView: LoomSlotView {
+    private let changed: ((LoomScreenSlot) -> Void)?
+
+    public init?(_ view: PlatformHost, changed: ((LoomScreenSlot) -> Void)? = nil) {
+        guard let host = view as? LoomHost else { return nil }
+        self.changed = changed
+        super.init(host)
+    }
+
+    public override func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
+        changed?(LoomScreenSlot(name: slot.image, label: slot.accessibilityLabel, width: slot.frame.width, radius: slot.cornerRadius, isDark: theme.isDark, isSelectable: slot.isSelectable, isLimited: slot.hasHeightLimit, isAnimated: animated))
+    }
+}
+
 public struct LoomScreenConfiguration {
+    public var views: ((_ name: String, _ label: String, _ changed: @escaping (Value) -> Void) -> LoomScreenView?)? {
+        didSet { media = views.map { views in { views($0.style.image, $0.style.accessibilityLabel, $1) } } }
+    }
     public var environment: LoomUIEnvironment?, account: AnyObject?
     public var title: String?, buttonTitle: String?
     public var buttonTheme: (() -> ModalTheme)?

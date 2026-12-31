@@ -3,7 +3,7 @@ import ChatPermissions
 import Foundation
 import GifPickerState
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import LoomUI
 import SwiftSignalKit

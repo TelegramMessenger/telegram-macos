@@ -100,6 +100,8 @@ typedef struct {
     MDWorkingReserve reserveWorking;
     const MDSessionPlatform *platform;
     void *platformContext;
+    int32_t editPixels;
+    bool sharedBudget;
 #if !defined(__APPLE__)
     bool webMThumbnail;
 #endif
@@ -135,6 +137,7 @@ MDSession *MDSessionOpenInput(void *input, int64_t size, MDInputRead read, const
 MDSession *MDSessionOpenThumbnailInput(void *input, int64_t size, MDInputRead read, MDThumbnailReserve reserve, const MDSessionOptions *options);
 MDMediaInfo MDSessionGetInfo(const MDSession *session);
 int32_t MDSessionRead(MDSession *session, MDSessionFrame *frame);
+bool MDSessionPause(MDSession *session);
 bool MDSessionCopyPlane(const MDSession *session, int plane, uint8_t *destination, size_t stride, size_t capacity);
 bool MDSessionCopyAudio(const MDSession *session, uint8_t *destination, size_t capacity);
 void MDSessionReleaseOutput(MDSession *session);
@@ -151,6 +154,7 @@ typedef struct {
     int32_t keyFrameInterval;
     int32_t timescale;
     int32_t bitRate;
+    int32_t threads;
     bool isBT601;
     bool isFullRange;
 } MDPictureEncoding;
@@ -163,6 +167,8 @@ typedef struct {
     int32_t bitRate;
 } MDSoundEncoding;
 
+int64_t MDEncoderLeastBytes(int64_t pixels);
+int64_t MDEncoderThreadedBytes(int64_t pixels, int64_t budget);
 MDEncoder *MDEncoderOpenPictures(const MDPictureEncoding *settings);
 MDEncoder *MDEncoderOpenSounds(const MDSoundEncoding *settings);
 int32_t MDEncoderHeaderSize(const MDEncoder *encoder);

@@ -143,7 +143,6 @@ telegram-poll-rules = { path = "../poll-rules" }
 telegram-proxy-rules = { path = "../proxy-rules" }
 telegram-localized-format = { path = "../localized-format" }
 telegram-drop-target = { path = "../drop-target" }
-telegram-notification-store = { path = "../notification-store" }
 telegram-language-model = { path = "../language-model" }
 telegram-update-feed = { path = "../update-feed" }
 telegram-news-reader-plan = { path = "../news-reader-plan" }

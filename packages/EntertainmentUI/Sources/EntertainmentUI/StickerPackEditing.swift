@@ -15,7 +15,7 @@ import FeatureNavigation
 import InlineStickerLayer
 import InputDataUI
 import ChatModeTypes
-import LoomCore
+import LoomApp
 import LoomTelegram
 import LoomTelegramAPI
 

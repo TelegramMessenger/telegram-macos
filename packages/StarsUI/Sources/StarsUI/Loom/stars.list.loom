@@ -423,7 +423,7 @@ ZStack(alignment: .top) {
                     if data.currency != "ton" {
                         StarsScene(role: "balance", shown: data.source != "gift", id: "balance-star")
                     } else if platform?.arch == "x86_64" {
-                        DiamondHero(source: "scene:diamondSticker", height: 150, square: true, id: "balance-sticker", balance: true)
+                        DiamondHero(source: "frames:app.diamond:loop", height: 150, square: true, id: "balance-sticker", balance: true)
                     } else {
                         StarsScene(role: "tonBalance", id: "balance-diamond")
                     }

@@ -19,7 +19,7 @@ on loadStickerPlayback() {
 
 func emojiVisibility(visible, still) {
     let canPlayCarried = visible && !still
-    return ["release": !visible, "resume": canPlayCarried, "layers": [visible, canPlayCarried, nil]]
+    return ["release": !visible, "resume": canPlayCarried, "playable": visible]
 }
 
 func emojiPlan(mode, liteEmoji) {
@@ -29,8 +29,7 @@ func emojiPlan(mode, liteEmoji) {
         "standard": still ? "first" : "loop",
         "singleFrame": "first",
         "category": still ? "last" : "once",
-        "visibility": map([false, true], visible => emojiVisibility(visible, still)),
-        "settled": ["failed", "stopped", "finished"]
+        "visibility": map([false, true], visible => emojiVisibility(visible, still))
     ]
 }
 

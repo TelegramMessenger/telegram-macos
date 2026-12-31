@@ -10,7 +10,6 @@ let deps: [(String, String)] = [
     ("ChatModeTypes", "../ChatModeTypes"),
     ("InputDataUI", "../InputDataUI"),
     ("FeatureNavigation", "../FeatureNavigation"),
-    ("InlineStickerLayer", "../InlineStickerLayer"),
     ("AppAnalytics", "../AppAnalytics"),
     ("InputTextView", "../InputTextView"),
     ("LocalAnimations", "../LocalAnimations"),
@@ -34,7 +33,7 @@ let package = Package(
             name: "ChannelSettingsUI",
             dependencies: [
                 .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
-                .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"),
                 .product(name: "LoomGeometry", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"), .product(name: "PlatformServices", package: "PlatformServices"),

@@ -166,48 +166,39 @@ final class MediaDecodeProcessTests: MediaDecodeHelperTestCase {
         XCTAssertThrowsError(try picture(open(WideChromaFilm.rgb, in: client))) { XCTAssertEqual($0 as? MediaDecodeError, .rejected) }
     }
 
-    private func stream(_ data: Data, _ budget: MediaDecodeSurfaceBudget) -> (MediaDecodeHelperStream, (MediaDecodeAnswer) -> MediaDecodeAnswer) {
-        let stream = MediaDecodeHelperStream(size: Int64(data.count), kind: .playback(audio: false), budget: budget)
-        return (stream, { first in
-            var answer = first
-            while let need = answer.reply.need { answer = stream.supply(offset: need.offset, bytes: Data(data.dropFirst(Int(need.offset)).prefix(need.count))) }
-            return answer
-        })
-    }
-
     func testAFilmWaitsForMemoryOnlyIfItCanFit() throws {
         let budget = MediaDecodeSurfaceBudget(maximumBytes: 5 << 20, maximumSurfaceBytes: MediaDecodeLimits.maximumSurfaceBytes), other = UUID()
         XCTAssertTrue(budget.reserveWorking(owner: other, bytes: 1 << 20))
-        let (turning, finish) = stream(WideChromaFilm.turning, budget)
-        XCTAssertEqual(finish(turning.open(ignoreEditList: false)).reply.status, .opened)
+        let turning = Film(WideChromaFilm.turning, budget)
+        XCTAssertEqual(turning.open(), .opened)
         XCTAssertTrue(budget.resizeWorking(owner: other, bytes: 2200 << 10))
         for index in 0 ..< 4 {
             if index == 2 {
-                for _ in 0 ..< 2 { XCTAssertEqual(finish(turning.read()).reply.status, .busy) }
+                for _ in 0 ..< 2 { XCTAssertEqual(turning.next().reply.status, .busy) }
                 budget.releaseWorking(owner: other)
             }
-            XCTAssertEqual(finish(turning.read()).surface?.bytes, WideChromaFilm.all[0].planes(index % 2, tenBit: false).map { UInt8($0) })
+            XCTAssertEqual(turning.next().surface?.bytes, WideChromaFilm.all[0].planes(index % 2, tenBit: false).map { UInt8($0) })
         }
-        turning.close()
+        turning.stream.close()
         for (film, status) in [(WideChromaFilm.large, .frame), (WideChromaFilm.huge, .rejected)] as [(Data, MediaDecodeReply.Status)] {
-            let (large, finishLarge) = stream(film, MediaDecodeSurfaceBudget(maximumBytes: 432 << 20, maximumSurfaceBytes: MediaDecodeLimits.maximumSurfaceBytes))
-            XCTAssertEqual(finishLarge(large.open(ignoreEditList: false)).reply.status, .opened)
-            XCTAssertEqual(finishLarge(large.read()).reply.status, status)
-            large.close()
+            let large = Film(film, MediaDecodeSurfaceBudget(maximumBytes: 432 << 20, maximumSurfaceBytes: MediaDecodeLimits.maximumSurfaceBytes))
+            XCTAssertEqual(large.open(), .opened)
+            XCTAssertEqual(large.next().reply.status, status)
+            large.stream.close()
         }
     }
 
     func testASecondFilmWaitsAtOpenWhileTheFirstPlays() throws {
         let budget = MediaDecodeSurfaceBudget(maximumBytes: 8 << 20, maximumSurfaceBytes: MediaDecodeLimits.maximumSurfaceBytes)
-        let (first, finishFirst) = stream(WideChromaFilm.odd, budget), (second, finishSecond) = stream(WideChromaFilm.odd, budget), (later, finishLater) = stream(WideChromaFilm.odd, budget)
-        XCTAssertEqual(finishFirst(first.open(ignoreEditList: false)).reply.status, .opened)
-        XCTAssertEqual(finishSecond(second.open(ignoreEditList: false)).reply.status, .busy)
-        second.close()
-        for status in [.frame, .ended] as [MediaDecodeReply.Status] { XCTAssertEqual(finishFirst(first.read()).reply.status, status) }
-        first.close()
-        XCTAssertEqual(finishLater(later.open(ignoreEditList: false)).reply.status, .opened)
-        XCTAssertEqual(finishLater(later.read()).reply.status, .frame)
-        later.close()
+        let first = Film(WideChromaFilm.odd, budget), second = Film(WideChromaFilm.odd, budget), later = Film(WideChromaFilm.odd, budget)
+        XCTAssertEqual(first.open(), .opened)
+        XCTAssertEqual(second.open(), .busy)
+        second.stream.close()
+        for status in [.frame, .ended] as [MediaDecodeReply.Status] { XCTAssertEqual(first.next().reply.status, status) }
+        first.stream.close()
+        XCTAssertEqual(later.open(), .opened)
+        XCTAssertEqual(later.next().reply.status, .frame)
+        later.stream.close()
     }
 
     func testFilmsOfOneHelperTakeTurnsInItsMemory() throws {
@@ -376,17 +367,13 @@ final class MediaDecodeProcessTests: MediaDecodeHelperTestCase {
         return MediaDecodeClient(service: { process })
     }
 
-    private func probe<T>(_ start: (@escaping (Result<T, MediaDecodeError>) -> Void) -> Void) throws -> T {
-        try value(start).get()
-    }
-
     func testAppProbesBothTracksThroughBothServices() throws {
         let path = try file(Self.movie, "mp4").path
         for helper in [IsolatedHelper.mediaDecode, .mediaDecodeStandby] {
             let client = appClient(helper)
-            let metadata = try probe { client.metadata(path: path, completion: $0) }
+            let metadata = try value { client.metadata(path: path, completion: $0) }.get()
             XCTAssertEqual(metadata, MediaDecodeMetadata(duration: 6, audioDuration: 1, hasVideo: true, title: "Motion résumé", performer: "Видео", hasAudio: true, size: (8, 32)))
-            let timing = try probe { client.timing(path: path, completion: $0) }
+            let timing = try value { client.timing(path: path, completion: $0) }.get()
             XCTAssertEqual(timing.audio?.duration, 1)
             XCTAssertEqual(timing.video?.start, 5)
             XCTAssertEqual(timing.video?.duration, 1)
@@ -406,10 +393,10 @@ final class MediaDecodeProcessTests: MediaDecodeHelperTestCase {
         let path = try file(wave, "wav").path
         let client = appClient()
         let duration = Double(samples.count) / (44100 * 4)
-        let timing = try probe { client.timing(path: path, fragment: true, completion: $0) }
+        let timing = try value { client.timing(path: path, fragment: true, completion: $0) }.get()
         XCTAssertEqual(try XCTUnwrap(timing.audio).duration, duration, accuracy: 0.000001)
         XCTAssertNil(timing.video)
-        let metadata = try probe { client.metadata(path: path, completion: $0) }
+        let metadata = try value { client.metadata(path: path, completion: $0) }.get()
         XCTAssertEqual(metadata.audioDuration, duration, accuracy: 0.000001)
         XCTAssertFalse(metadata.hasVideo)
     }
@@ -435,7 +422,7 @@ final class MediaDecodeProcessTests: MediaDecodeHelperTestCase {
         let client = appClient()
         for tracks in [audio, audio + video] {
             let path = try file(box("moov", tracks) + moof, "m4s").path
-            let timing = try probe { client.timing(path: path, fragment: true, completion: $0) }
+            let timing = try value { client.timing(path: path, fragment: true, completion: $0) }.get()
             XCTAssertEqual(timing.audio?.start, 2)
             XCTAssertEqual(timing.audio?.duration, 0.064)
             XCTAssertNil(timing.video)
@@ -465,7 +452,7 @@ final class MediaDecodeProcessTests: MediaDecodeHelperTestCase {
         })
         let client = MediaDecodeClient(service: { process })
         let path = try file(Self.movie, "mp4").path
-        XCTAssertThrowsError(try probe { client.timing(path: path, completion: $0) }) {
+        XCTAssertThrowsError(try value { client.timing(path: path, completion: $0) }.get()) {
             XCTAssertEqual($0 as? MediaDecodeError, .invalidReply)
         }
         wait(for: [closed], timeout: MediaDecodeLimits.timeout)
@@ -477,17 +464,17 @@ final class MediaDecodeProcessTests: MediaDecodeHelperTestCase {
         let path = try file(data.prefix(40), "mp4").path
         let longExtension = try file(data, String(repeating: "a", count: 17)).path
         for input in [path, longExtension] {
-            XCTAssertThrowsError(try probe { client.metadata(path: input, completion: $0) }) {
+            XCTAssertThrowsError(try value { client.metadata(path: input, completion: $0) }.get()) {
                 XCTAssertEqual($0 as? MediaDecodeError, .rejected)
             }
         }
-        XCTAssertThrowsError(try probe { client.timing(path: path, completion: $0) }) {
+        XCTAssertThrowsError(try value { client.timing(path: path, completion: $0) }.get()) {
             XCTAssertEqual($0 as? MediaDecodeError, .rejected)
         }
         try data.write(to: URL(fileURLWithPath: path))
-        let metadata = try probe { client.metadata(path: path, completion: $0) }
+        let metadata = try value { client.metadata(path: path, completion: $0) }.get()
         XCTAssertEqual(metadata.title, "Motion résumé")
-        XCTAssertThrowsError(try probe { client.metadata(path: path + "\u{0}.mp3", completion: $0) }) {
+        XCTAssertThrowsError(try value { client.metadata(path: path + "\u{0}.mp3", completion: $0) }.get()) {
             XCTAssertEqual($0 as? MediaDecodeError, .rejected)
         }
     }

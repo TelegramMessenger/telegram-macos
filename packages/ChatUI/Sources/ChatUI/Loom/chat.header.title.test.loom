@@ -6,6 +6,13 @@ test "empty title hides status and centers the default avatar" {
     expect(element("avatar").frame.width == 32)
 }
 
+test "a long chat title leaves room on both sides for the name badges" {
+    scenario("nameBadges")
+    expect(element("title").frame.x == 60)
+    expect(element("title").frame.width <= 200 - 60 - 14 - 34 - 4)
+    expect(element("52|right.frames").exists && element("52|left.frames").exists)
+}
+
 test "missing-peer anchor stays 32 points during layout changes and avoids topic chrome" {
     set(panel: mergeRecord(state("panel"), ["avatar": 38]))
     expect(element("avatar").frame.x == 4)
@@ -23,6 +30,18 @@ test "the place of the animated topic icon is there only while a topic shows one
     expect(element("topic-0").frame.width == 30)
     set(panel: mergeRecord(state("panel"), ["topic": false]))
     expect(!element("topic-0").exists)
+}
+
+test "a topic icon plays twice and returns to its first frame" {
+    scenario("topic")
+    expect(element("topic-0").frame.width == 30)
+    expect(element("topic-0").frame.height == 30)
+    expect(titleTopicSource("first-topic", false) == "frames:first-topic:once:count=2:end=first:rate=30:tint")
+    expect(titleTopicSource("next-topic", false) == "frames:next-topic:once:count=2:end=first:rate=30:tint")
+}
+
+test "a topic icon uses its first frame with reduced motion" {
+    expect(titleTopicSource("first-topic", true) == "frames:first-topic:still:tint")
 }
 
 test "one dot reserves three dots and one companion keeps its position" {

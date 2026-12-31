@@ -8,8 +8,7 @@ import TelegramMediaResources
 import TelegramContext
 import TelegramUtils
 import TelegramMediaImages
-import LoomCore
-import LoomUI
+import LoomApp
 
 private let businessCardInsets = PlatformEdgeInsets(top: 10, left: 14, bottom: 10, right: 14)
 

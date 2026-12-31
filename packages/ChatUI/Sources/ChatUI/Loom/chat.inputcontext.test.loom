@@ -586,6 +586,17 @@ test "Row labels and values match the per-kind accessibility text" {
     expect(centeredTextColor("restricted") == "listGray" && centeredTextColor("webView") == "link" && centeredTextColor("switchPeer") == "text")
 }
 
+test "Quick replies draw their registered emoji in both selection states" {
+    set(rows: [["title": "/hi", "previewSpans": [["text": "x", "emoji": "smile", "color": "#00000000"]],
+        "emojiFrames": ["smile": ["key": "sample"]]]])
+    expect(shortcutRow(rows[0]).spans[1].emoji == "frames:sample:loop:rate=30:tint")
+    expect(shortcutRow(rows[0]).spans[1].color == "text")
+    expect(shortcutRow(rows[0]).selectedSpans[1].emoji == "frames:sample:loop:rate=30:tint")
+    expect(shortcutRow(rows[0]).selectedSpans[1].color == "accentText")
+    expect(shortcutRow([...rows[0], "reduced": true]).selectedSpans[1].emoji == "frames:sample:still:rate=30:tint")
+    expect(shortcutRow([...rows[0], "liteEmoji": true]).spans[1].emoji == "frames:sample:still:rate=30:tint")
+}
+
 test "Mention avatars leave selection and activation on the suggestion row" {
     set(width: 320)
     handle("update", args: [[

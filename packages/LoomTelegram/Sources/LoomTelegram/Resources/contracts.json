@@ -2415,9 +2415,9 @@
     "MessageEffectPreview": {
       "family": "chat", "version": 1, "protected": false,
       "summary": "The artwork of a message effect in the composer.",
-      "parameters": ["key", "width", "height"],
+      "parameters": ["key", "width", "height", "ink", "backing"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "key: nil, width: nil, height: nil"
+      "sample": "key: nil, width: nil, height: nil, ink: nil, backing: true"
     },
     "InkPreviewText": {
       "family": "chat", "version": 1, "protected": false,
@@ -4407,9 +4407,9 @@
     "GiftCraftResultCard": {
       "family": "stars", "version": 1, "protected": false,
       "summary": "The card that shows a crafted gift: its backdrop, sticker, name and ribbon on tinted dark glass.",
-      "parameters": ["cardW", "cardH", "cardR", "tint", "result", "backdropOf", "data", "ribbonK", "exp"],
+      "parameters": ["cardW", "cardH", "cardR", "tint", "result", "data", "ribbonK", "exp"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "cardW: nil, cardH: nil, cardR: nil, tint: nil, result: nil, backdropOf: nil, data: nil, ribbonK: nil, exp: nil"
+      "sample": "cardW: nil, cardH: nil, cardR: nil, tint: nil, result: nil, data: nil, ribbonK: nil, exp: nil"
     },
     "GiftCraftRemoveBadge": {
       "family": "stars", "version": 1, "protected": false,

@@ -101,7 +101,7 @@ final class PeerInfoProfileHeader<Context: AccountContextProtocol>: PeerInfoRowI
     private var measuredLayout: (viewport: LoomRecord, layout: LoomRecord)?
     private(set) var headerActions = PeerInfoHeaderActionSet.empty
     var headerProfile: PeerInfoHeaderProfileKey { .init(account: context.peerId, peer: peerView.peerId, thread: threadId) }
-    private let badges: (left: Value, right: Value), hasWallet: Bool
+    private let hasWallet: Bool
     var profileNameInteractions = TextViewInteractions()
     var result: PeerStatusStringResult { didSet { if oldValue.title != result.title { profileNameInteractions = LinkHooks.globalLinkExecutor() } } }
 
@@ -152,8 +152,7 @@ final class PeerInfoProfileHeader<Context: AccountContextProtocol>: PeerInfoRowI
             return .record(["count": .int(state.items.count), "unseen": .int(state.unseenCount), "active": .bool(state.hasUnseen), "close": .bool(state.hasUnseenCloseFriends),
                             "live": .bool(state.hasLiveItems), "monochrome": .bool(theme.colors.parent.isMonochrome), "main": colors.map { PeerInfoHeaderInk.rgba($0.main.lighter()) } ?? .null, "secondary": colors?.secondary.map(PeerInfoHeaderInk.rgba) ?? .null])
         } ?? .null
-        let badges = (left: Self.badgeValue(peer, left: true), right: Self.badgeValue(peer, left: false))
-        (self.badges, self.hasWallet) = (badges, hasWallet)
+        self.hasWallet = hasWallet
         var result = stringStatus(for: peerView, context: context, expanded: true)
         let presence: Value = (peerView.peerPresences[arguments.peerId] as? TelegramUserPresence).map {
             .record(["kind": .string(UserPresenceFacts.word($0)), "hidden": .bool(UserPresenceFacts.isHidden($0))])
@@ -172,7 +171,8 @@ final class PeerInfoProfileHeader<Context: AccountContextProtocol>: PeerInfoRowI
                                "monoforum": peerViewMonoforumMainPeer(peerView).map { .string($0.displayTitle) } ?? .null, "threadPeer": threadPeer.map { .string($0._asPeer().displayTitle) } ?? .null,
                                "threadTitle": threadData.map { .string($0.info.title) } ?? .null, "peerTitle": peer.map { .string($0.displayTitle) } ?? .null]),
             "identity": .record(["peer": .bool(peer != nil), "peerId": peer.map { .string(String($0.id.toInt64())) } ?? .null, "emoji": .bool(peer?.emojiStatus != nil),
-                                 "verificationIcon": .bool(peer?.verificationIconFileId != nil), "control": badges.right, "leftBadge": badges.left,
+                                 "verificationIcon": .bool(peer?.verificationIconFileId != nil), "nameMarks": peer.map { .record(LoomPeerRecord.marks($0)) } ?? .null,
+                                 "liteEmoji": .bool(context.isLite(.emoji)),
                                  "premiumBlocked": .bool(context.premiumIsBlocked), "hidesEmojiStatus": .bool(hideEmojiStatus), "giftSlug": giftSlug, "rating": rating]),
             "palette": .record(PeerInfoHeaderInk.facts(peer, nameColors: context.peerNameColors, dark: theme.colors.isDark)),
             "music": .record(["context": .bool(profileSavedMusic != nil), "first": .bool(savedMusic?.files.first != nil), "state": .bool(savedMusic != nil), "loading": .bool(savedMusic?.dataState == .loading), "cached": .bool(cachedUser?.savedMusic != nil)]),
@@ -200,7 +200,7 @@ final class PeerInfoProfileHeader<Context: AccountContextProtocol>: PeerInfoRowI
             "model": .record(model), "title": .string(result.title), "status": .string(result.status),
             "width": .double(self.width), "block": .double(blockWidth), "selfPeer": .bool(peer?.id == context.peerId),
             "innerLeft": .double(inner.left), "innerRight": .double(inner.right), "innerTop": .double(inner.top), "innerBottom": .double(inner.bottom),
-            "right": badges.right, "left": badges.left, "legacy": .bool(viewType == .legacy),
+            "legacy": .bool(viewType == .legacy),
             "navigation": .double(PeerInfoView<Context>.navigationHeight), "spacing": .double(PeerInfoView<Context>.profileSectionSpacing),
             "detachedSide": .double(12)
         ], environment: LoomStrings.shared)
@@ -213,10 +213,6 @@ final class PeerInfoProfileHeader<Context: AccountContextProtocol>: PeerInfoRowI
         layoutFacts["tiles"] = .list(headerActions.tileHeight.map { [$0] } ?? [])
         measuredLayout = nil
         return success
-    }
-
-    private static func badgeValue(_ peer: EngineRawPeer?, left: Bool) -> Value {
-        peer.flatMap { PremiumStatusControl.controlSize($0, true, left: left) }.map { .record(["w": .double($0.width), "h": .double($0.height)]) } ?? .null
     }
 
     func makeHeaderBinding(page: PeerInfoLoomPage) -> PeerInfoHeaderBindingHost { PeerInfoHeaderBinding<Context>(page: page) }

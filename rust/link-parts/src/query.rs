@@ -1,4 +1,6 @@
-use crate::text::{clamped_number, decoded, duration, find, lowercased, poll_option, replaced, split, split_found};
+use crate::text::{
+    clamped_number, decoded_value, duration, find, lowercased, poll_option, replaced, split, split_found,
+};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Query {
@@ -18,7 +20,8 @@ impl Query {
                 continue;
             }
             let value = &part[key.len() + 1..];
-            query.values.push((name, if is_form { decoded(&replaced(value, '+', " ")) } else { decoded(value) }));
+            let value = if is_form { &replaced(value, '+', " ") } else { value };
+            query.values.push((name, decoded_value(value)));
         }
         query
     }

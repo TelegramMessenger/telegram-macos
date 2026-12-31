@@ -50,8 +50,9 @@ final class MediaDecodeHelperStream: MediaDecodeManagedStream {
     private(set) var token: UInt = 0
     private(set) var isOpen = false
     var isRefusedMemory = false
+    var needsRoom = false
     var remainingInput = Int.max
-    private let lane = MediaDecodeParkingLane<MediaDecodeAnswer>()
+    let lane = MediaDecodeParkingLane<MediaDecodeAnswer>()
     private let framesLock = NSLock()
     private var frames: [Int64: () -> Void] = [:]
     private var lastFrame: Int64 = 0
@@ -75,12 +76,15 @@ final class MediaDecodeHelperStream: MediaDecodeManagedStream {
 
     static func of(_ token: UInt) -> MediaDecodeHelperStream? { contexts.value(token)?.stream }
 
-    func open(hardware: Bool = false, ignoreEditList: Bool) -> MediaDecodeAnswer {
+    func open(hardware: Bool = false, ignoreEditList: Bool, editPixels: Int32 = 0) -> MediaDecodeAnswer {
         if case .picture = kind {
             return MediaDecodeAnswer(lane.start { self.reservePicture(4 << 20) ? self.decoder.answer(self) ?? self.refusal : self.refusal })
         }
-        guard budget.reserveWorking(owner: owner, bytes: 4 << 20) else { return MediaDecodeAnswer(.busy) }
-        return MediaDecodeAnswer(lane.start { self.decoder.answer(self) ?? self.opened(hardware: hardware, ignoreEditList: ignoreEditList) })
+        guard budget.reserveWorking(owner: owner, bytes: 4 << 20) else {
+            if case .probe = kind { budget.requestRoom(forExport: nil) } else if !kind.isAudio { budget.requestRoom(forExport: editPixels != 0) }
+            return MediaDecodeAnswer(.busy)
+        }
+        return MediaDecodeAnswer(lane.start { self.decoder.answer(self) ?? self.opened(hardware: hardware, ignoreEditList: ignoreEditList, editPixels: editPixels) })
     }
 
     func read() -> MediaDecodeAnswer { MediaDecodeAnswer(lane.start(next)) }
@@ -131,8 +135,8 @@ final class MediaDecodeHelperStream: MediaDecodeManagedStream {
         return true
     }
 
-    private func opened(hardware: Bool, ignoreEditList: Bool) -> MediaDecodeAnswer {
-        guard decoder.open(self, hardware: hardware, ignoreEditList: ignoreEditList) else {
+    private func opened(hardware: Bool, ignoreEditList: Bool, editPixels: Int32) -> MediaDecodeAnswer {
+        guard decoder.open(self, hardware: hardware, ignoreEditList: ignoreEditList, editPixels: editPixels) else {
             return isRefusedMemory || !MDDecoderLastOpenHadNoTrack() ? refusal : MediaDecodeAnswer(.missingTrack)
         }
         let first = MediaDecodeServerDecoder.opensWithFirstFrame ? next() : MediaDecodeAnswer(.opened)
@@ -150,7 +154,7 @@ final class MediaDecodeHelperStream: MediaDecodeManagedStream {
         guard framesLock.withLock({ frames.count }) < MediaDecodeCommand.maximumReleasedFrames else { return MediaDecodeAnswer(.busy) }
         let status = decoder.read(self)
         defer { decoder.endFrame() }
-        guard status == .frame, let (surface, release) = decoder.picture else { return MediaDecodeAnswer(status == .frame ? .rejected : status) }
+        guard status == .frame, let (surface, release) = decoder.picture else { return MediaDecodeAnswer(MediaDecodeReply(status == .frame ? .rejected : status, values: needsRoom ? [1] : [])) }
         lastFrame += 1
         framesLock.withLock { frames[lastFrame] = release }
         let frame: MediaDecodeServerFrame = decoder.frame

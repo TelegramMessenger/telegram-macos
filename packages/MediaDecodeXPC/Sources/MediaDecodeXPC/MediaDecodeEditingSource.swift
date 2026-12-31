@@ -8,10 +8,18 @@ public final class MediaDecodeEditingSource: PlatformMediaDecoding {
     private let client: MediaDecodeClient
     private let lock = NSLock()
     private var known: [(key: String, contents: PlatformMediaContents)] = []
+    private let export: (source: MediaDecodeEditingSource, pixels: Int32, isCancelled: () -> Bool)?
 
-    public init(client: MediaDecodeClient = .shared) { self.client = client }
+    public init(client: MediaDecodeClient = .shared) { (self.client, export) = (client, nil) }
+
+    private init(_ source: MediaDecodeEditingSource, _ pixels: Int32, _ isCancelled: @escaping () -> Bool) { (client, export) = (source.client, (source, pixels, isCancelled)) }
+
+    public func exporting(to size: CGSize, isCancelled: @escaping () -> Bool) -> PlatformMediaDecoding {
+        MediaDecodeEditingSource(export?.source ?? self, Int32(min(max(1, size.width * size.height), 1e9)), isCancelled)
+    }
 
     public func contents(of url: URL) -> PlatformMediaContents? {
+        if let export { return export.source.contents(of: url) }
         guard url.isFileURL, let file = MediaDecodeFile(path: url.path) else { return nil }
         if let contents = lock.withLock({ known.first { $0.key == file.key }?.contents }) { return contents }
         guard let contents = read(url.path, file) else { return nil }
@@ -22,10 +30,10 @@ public final class MediaDecodeEditingSource: PlatformMediaDecoding {
         return contents
     }
 
-    public func openPictures(of url: URL) -> PlatformMediaPictureReader? { open(url, audio: false).map(MediaDecodePictureReader.init) }
+    public func openPictures(of url: URL) -> PlatformMediaPictureReader? { open(url, audio: false).map { MediaDecodePictureReader($0, export?.isCancelled) } }
 
     public func openSound(of url: URL, index: Int) -> PlatformMediaSoundReader? {
-        index == 0 ? open(url, audio: true).map(MediaDecodeSoundReader.init) : nil
+        index == 0 ? open(url, audio: true).map { MediaDecodeSoundReader($0, export?.isCancelled) } : nil
     }
 
     private func read(_ path: String, _ file: MediaDecodeFile) -> PlatformMediaContents? {
@@ -54,8 +62,8 @@ public final class MediaDecodeEditingSource: PlatformMediaDecoding {
     }
 
     private func open(_ file: MediaDecodeFile, audio: Bool) -> MediaDecodeStream? {
-        MediaDecodeWait.value {
-            self.client.open(input: MediaDecodeChunkInput(file), size: file.size, identity: file.key, audio: audio, hardware: false, prefetchVideo: true, completion: $0)
+        MediaDecodeWait.value(unless: export?.isCancelled) {
+            self.client.open(input: MediaDecodeChunkInput(file), size: file.size, identity: file.key, audio: audio, hardware: false, editPixels: audio ? 0 : export?.pixels ?? 0, prefetchVideo: true, completion: $0)
         }
     }
 }
@@ -63,7 +71,7 @@ public final class MediaDecodeEditingSource: PlatformMediaDecoding {
 private final class MediaDecodePictureReader: PlatformMediaPictureReader {
     private let cursor: MediaDecodeCursor
 
-    init(_ stream: MediaDecodeStream) { cursor = MediaDecodeCursor(stream) }
+    init(_ stream: MediaDecodeStream, _ isCancelled: (() -> Bool)?) { cursor = MediaDecodeCursor(stream, isCancelled) }
 
     func seek(to time: PlatformVideoTime) -> Bool { cursor.seek(to: time) }
 
@@ -87,11 +95,12 @@ final class MediaDecodeCursor {
     private static let steps: [Double] = [0, 1, 10, .infinity]
     private static let tolerance = 1e-6
     private let stream: MediaDecodeStream
+    private let isCancelled: (() -> Bool)?
     private var ready: [Shot] = []
 
     var info: MediaDecodeInfo { stream.info }
 
-    init(_ stream: MediaDecodeStream) { self.stream = stream }
+    init(_ stream: MediaDecodeStream, _ isCancelled: (() -> Bool)? = nil) { (self.stream, self.isCancelled) = (stream, isCancelled) }
 
     deinit { stream.close() }
 
@@ -101,7 +110,7 @@ final class MediaDecodeCursor {
         for step in Self.steps {
             let start = max(0, time.seconds - step)
             let position = step == 0 ? MediaTime(value: time.ticks, timescale: time.timescale) : MediaTime(seconds: start, preferredTimescale: MediaDecodeEditingSource.timescale)
-            guard MediaDecodeWait.wait({ self.stream.seek(to: position, completion: $0) }) == true else { return false }
+            guard MediaDecodeWait.wait(unless: isCancelled, { self.stream.seek(to: position, completion: $0) }) == true else { return false }
             var shown: Shot?
             search: while true {
                 switch next() {
@@ -129,7 +138,7 @@ final class MediaDecodeCursor {
 
     private func next() -> PlatformMediaRead<Shot> {
         while true {
-            switch MediaDecodeWait.result({ self.stream.read(completion: $0) }) {
+            switch MediaDecodeWait.result(unless: isCancelled, stream.read) {
             case let .success(.video(frame)?):
                 guard frame.pts.isNumeric else { return .failed }
                 if let time = PlatformVideoTime(ticks: frame.pts.value, timescale: frame.pts.timescale) { return .next(Shot(frame: frame, time: time)) }
@@ -148,28 +157,25 @@ private extension PlatformVideoFrame {
             return
         }
         let look = Look(matrix: pixels.color.matrix == 2 || pixels.color.matrix == 3 ? .bt709 : .bt601, isFullRange: pixels.format == .fullRange)
-        let luma = pixels.width * pixels.height, chroma = (pixels.width + 1) / 2 * ((pixels.height + 1) / 2)
-        var planes = Array(pixels.bytes.prefix(luma))
-        planes.reserveCapacity(luma + chroma * 2)
-        for component in 0 ... 1 { planes += (0 ..< chroma).map { pixels.bytes[luma + $0 * 2 + component] } }
-        self.init(width: pixels.width, height: pixels.height, look: look, planes: planes)
+        self.init(width: pixels.width, height: pixels.height, look: look, nv12: pixels.bytes, stride: nil)
     }
 }
 
 private final class MediaDecodeSoundReader: PlatformMediaSoundReader {
     private static let settling = 0.1
     private let stream: MediaDecodeStream
+    private let isCancelled: (() -> Bool)?
     private var clock: MediaDecodeSoundClock
     private var ready: (label: Int, frame: MediaDecodeAudioFrame)?
 
-    init(_ stream: MediaDecodeStream) { (self.stream, clock) = (stream, MediaDecodeSoundClock(rate: stream.info.sampleRate)) }
+    init(_ stream: MediaDecodeStream, _ isCancelled: (() -> Bool)?) { (self.stream, self.isCancelled, clock) = (stream, isCancelled, MediaDecodeSoundClock(rate: stream.info.sampleRate)) }
 
     deinit { stream.close() }
 
     func seek(to time: PlatformVideoTime) -> Bool {
         (ready, clock) = (nil, MediaDecodeSoundClock(rate: stream.info.sampleRate))
         let start = MediaTime(seconds: max(0, time.seconds - Self.settling), preferredTimescale: MediaDecodeEditingSource.timescale)
-        return MediaDecodeWait.wait { self.stream.seek(to: start, completion: $0) } == true
+        return MediaDecodeWait.wait(unless: isCancelled) { self.stream.seek(to: start, completion: $0) } == true
     }
 
     func read() -> PlatformMediaRead<PlatformMediaSound> {
@@ -196,7 +202,7 @@ private final class MediaDecodeSoundReader: PlatformMediaSoundReader {
     }
 
     private func next() -> PlatformMediaRead<(label: Int, frame: MediaDecodeAudioFrame)> {
-        switch MediaDecodeWait.result({ self.stream.read(completion: $0) }) {
+        switch MediaDecodeWait.result(unless: isCancelled, stream.read) {
         case let .success(.audio(frame)?):
             guard frame.pts.isNumeric, frame.channels == stream.info.channels, frame.sampleRate == stream.info.sampleRate,
                   frame.data.count == frame.sampleCount * frame.channels * 2 else { return .failed }

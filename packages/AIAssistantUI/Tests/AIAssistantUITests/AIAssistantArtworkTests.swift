@@ -18,7 +18,7 @@ final class AIAssistantArtworkTests: XCTestCase {
 
     private func loaded(_ name: String, side: CGFloat, scale: CGFloat) throws -> Data {
         var result: CGImage?
-        _ = AIAgentAvatarLoomImages().loadImage(name, size: CGSize(width: side, height: side), scale: scale) { image, _ in result = image }
+        _ = AIAgentAvatarLoomImages.images.loadImage(name, size: CGSize(width: side, height: side), scale: scale) { image, _ in result = image }
         return try bytes(result)
     }
 

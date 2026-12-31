@@ -16,7 +16,9 @@ final class MediaDecodeEditingTests: MediaDecodeHelperTestCase {
 
     private lazy var platform = Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: Self.programs))
     private lazy var service = platform.isolatedService(.mediaDecode)
-    private lazy var source = MediaDecodeEditingSource(client: MediaDecodeClient { [service] in service })
+    private lazy var decoder = MediaDecodeClient { [service] in service }
+    private lazy var source = MediaDecodeEditingSource(client: decoder)
+    private lazy var films = PortableFilms(client: decoder, encoders: MediaEncoders.movies(client: decoder) { [service] in service }) { Screen { _ in } }.mediaEditing
     private lazy var editing = PortableMediaEditing(decoder: source, pictures: platform.pictures, samples: PlatformMediaSampleMaker(
         picture: { Shot($0, [], $1) }, sound: { samples, _, _, time in Shot(nil, samples, time) })) { _, _ in nil }
 
@@ -125,6 +127,71 @@ final class MediaDecodeEditingTests: MediaDecodeHelperTestCase {
         XCTAssertEqual(try shots(builder.build(), .video).map(index), [6, 7, 1, 2])
     }
 
+    private func written(_ sources: [URL]) -> [URL] {
+        let targets = sources.map { _ in output("mp4") }, isWritten = expectation(description: "every film")
+        isWritten.expectedFulfillmentCount = sources.count
+        let exports = zip(sources, targets).map { source, target in
+            films.export(.url(source), to: target, fileType: .mp4, timeRange: nil, optimizeForNetwork: true) { success in
+                XCTAssertTrue(success, source.path)
+                isWritten.fulfill()
+            }
+        }
+        withExtendedLifetime(exports) { wait(for: [isWritten], timeout: 60) }
+        return targets
+    }
+
+    func testFilmsWithAndWithoutSoundAreWrittenAtOnce() throws {
+        let sound = try file(MediaDecodeProcessTests.movie, "mp4"), sources = try Array(repeating: sound, count: 6) + ["plain-4k.mp4", "ten-bits-hd.mp4"].map { try file(Self.film($0), "mp4") }
+        XCTAssertEqual(written(sources).map { source.contents(of: $0)?.sounds.count }, sources.map { source.contents(of: $0)?.sounds.count })
+    }
+
+    func testA4KFilmWrittenIn1080pLeavesRoomForItsEncoderBesideOneThatPlays() throws {
+        let size = CGSize(width: 1920, height: 1080), playing = try XCTUnwrap(source.openPictures(of: file(Self.film("upright.mp4"), "mp4")))
+        for name in ["plain-4k.mp4", "hevc-4k.mp4", "vp9-4k.webm", "ten-bits-4k.mp4", "av1-ten-bits-4k.mp4", "many-pictures-4k.mp4"] {
+            let film = try file(Self.film(name), "mp4"), target = output("mp4"), isWritten = expectation(description: name)
+            let smaller = films.makePictureComposition(of: .url(film), renderSize: size, frameDuration: nil, renderer: nil) { picture, _ in picture.resized(to: size) }
+            let export = films.transcode(smaller, to: target, videoBitRate: 1_000_000, audio: .init(outputSampleRate: 44_100, outputChannels: 1, bitRate: 64_000)) { success in
+                XCTAssertTrue(success, name)
+                isWritten.fulfill()
+            }
+            withExtendedLifetime((playing, export)) { wait(for: [isWritten], timeout: 60) }
+            XCTAssertEqual(films.inspect(url: target)?.orientedSize, size, name)
+        }
+    }
+
+    func testACutKeeps4KWhileAnotherFilmIsPlaying() throws {
+        let film = try file(Self.film("many-pictures-4k.mp4"), "mp4"), target = output("mp4"), clip = try XCTUnwrap(films.trimmedVideo(url: film, start: 0.04, end: 0.92, includeAudio: true))
+        let playing = try XCTUnwrap(source.openPictures(of: file(Self.film("large.mp4"), "mp4"))), start = try XCTUnwrap(PlatformVideoTime(ticks: 0, timescale: 30))
+        let ended = DispatchSemaphore(value: 0), deadline = DispatchTime.now() + 20
+        let export = films.passthrough(clip, to: target) { saved in
+            XCTAssertEqual(saved, target)
+            ended.signal()
+        }
+        defer { export.cancel() }
+        var frames = 0
+        while ended.wait(timeout: .now() + 0.1) == .timedOut {
+            guard DispatchTime.now() < deadline else { return XCTFail("the export waits for the playback") }
+            let nextPicture = DispatchTime.now() + 2
+            if frames % 20 == 0, frames > 0 { XCTAssertTrue(playing.seek(to: start)) }
+            XCTAssertEqual(try next(playing.read()).time.seconds, Double(frames % 20) / 30, accuracy: 0.001)
+            XCTAssertLessThan(DispatchTime.now(), nextPicture, "the playback waits for the export")
+            frames += 1
+        }
+        XCTAssertGreaterThan(frames, 0)
+        XCTAssertEqual(films.inspect(url: target)?.orientedSize, clip.renderSize)
+    }
+
+    func testOnlyAnExportAsksForItsRoomAndItEndsItsWaitWhenItIsCancelled() throws {
+        let busy = MediaDecodeReply(.busy), helpers = Self.helpers(answering: [busy, busy, busy, MediaDecodeReply(.rejected)]), url = try film(), service = Platform.headless(isolatedHelpers: helpers).isolatedService(.mediaDecode)
+        let source = MediaDecodeEditingSource(client: MediaDecodeClient { service }), asked = {
+            helpers.receivedPayloads(of: IsolatedHelper.mediaDecode.name).compactMap { data -> Int32? in if case let .open(_, _, _, _, _, pixels)? = MediaDecodeCommand(.open, data) { pixels } else { nil } }
+        }
+        XCTAssertNil(source.exporting(to: CGSize(width: 3840, height: 2160)) { asked().count == 2 }.openPictures(of: url))
+        XCTAssertNil(source.openPictures(of: url))
+        XCTAssertEqual(asked(), [3840 * 2160, 3840 * 2160, 0, 0])
+        for width in [Double.nan, .infinity, -.infinity] { _ = source.exporting(to: CGSize(width: width, height: 1)) { false } }
+    }
+
     func testTheInstalledPlatformTrimsAFilm() throws {
         let previous = Platform.current, url = try film()
         let isShown = expectation(description: "a frame on the screen")
@@ -161,17 +228,7 @@ final class MediaDecodeEditingTests: MediaDecodeHelperTestCase {
     }
 
     func testEightFilmsAreWrittenAtOnce() throws {
-        let films = PortableFilms(client: MediaDecodeClient { [service] in service }, encoders: MediaEncoders.movies { [service] in service }) { Screen { _ in } }.mediaEditing
-        let film = try film(), targets = (0 ..< 8).map { _ in output("mp4") }, isWritten = expectation(description: "every film")
-        isWritten.expectedFulfillmentCount = targets.count
-        let exports = targets.map { target in
-            films.export(.url(film), to: target, fileType: .mp4, timeRange: nil, optimizeForNetwork: true) { success in
-                XCTAssertTrue(success)
-                isWritten.fulfill()
-            }
-        }
-        withExtendedLifetime(exports) { wait(for: [isWritten], timeout: 60) }
-        for target in targets { XCTAssertEqual(source.contents(of: target)?.picture?.size, CGSize(width: 16, height: 16)) }
+        for target in written(Array(repeating: try film(), count: 8)) { XCTAssertEqual(source.contents(of: target)?.picture?.size, CGSize(width: 16, height: 16)) }
     }
 
     func testAPictureThatStartsLateKeepsItsSound() throws {

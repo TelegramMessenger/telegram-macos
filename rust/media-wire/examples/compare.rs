@@ -19,8 +19,8 @@ pub fn line(kind: u32, data: &[u8]) -> String {
     let Some(command) = Kind::new(kind).and_then(|kind| command(kind, data)) else { return "-".into() };
     match command {
         Command::WarmUp => "warmUp".into(),
-        Command::Open { stream, size, audio, hardware, ignore_edit_list } => {
-            format!("open {stream} {size} {audio} {hardware} {ignore_edit_list}")
+        Command::Open { stream, size, audio, hardware, ignore_edit_list, edit_pixels } => {
+            format!("open {stream} {size} {audio} {hardware} {ignore_edit_list} {edit_pixels}")
         }
         Command::Read { stream, released } => format!("read {stream} {released:?}"),
         Command::Supply { stream, offset, bytes } => {
@@ -73,6 +73,7 @@ fn written(text: &str) -> Vec<u8> {
             audio: n[2] != 0,
             hardware: n[3] != 0,
             ignore_edit_list: n[4] != 0,
+            edit_pixels: int(5),
         },
         Kind::Read => Command::Read { stream: n[0], released: n[1..].to_vec() },
         Kind::Supply => Command::Supply { stream: n[0], offset: n[1], bytes: bytes.as_deref() },

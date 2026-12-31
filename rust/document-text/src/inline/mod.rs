@@ -7,7 +7,7 @@ use crate::{
     letters::{is_alone, is_blank, utf16_length},
     utf16,
 };
-pub use lockdown::Labels;
+pub use lockdown::{Labels, mask as mask_unclosed_links, sanitize as sanitize_lockdown};
 pub use page::{has_formula, inline_formula, wants_page};
 use std::{borrow::Cow, collections::HashMap};
 use telegram_characters::cluster_end;
@@ -71,7 +71,7 @@ pub fn read(
         return None;
     }
     let input = match labels {
-        Some(labels) => lockdown::sanitize(input, labels, links)?,
+        Some(labels) => lockdown::sanitize(input, labels, |address| links.host(address))?,
         None => Cow::Borrowed(input),
     };
     let mut out = scan(&input, arriving, display, |written| translated(written, links))?;

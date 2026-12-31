@@ -55,7 +55,12 @@ component PillContent(d, key) {
         PillText(t: t, x: pillTextX(t, d), y: d.layout == nil ? t.y : d.textY ?? pillCenterY(d, t.h), key: key + ":text:" + t.id)
     }
     for m in d.media ?? [] key m.id {
-        Media(m.source ?? m.name).frame(width: m.w, height: m.h).margin(leading: m.x, top: m.y)
+        if m.nameBadge != nil {
+            PeerNameBadge(badge: m.nameBadge, images: m.images, id: key + ":status")
+                .margin(leading: m.x, top: m.y).id(key + ":status")
+        } else {
+            Media(m.source ?? m.name).frame(width: m.w, height: m.h).margin(leading: m.x, top: m.y)
+        }
     }
 }
 

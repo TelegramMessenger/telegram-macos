@@ -88,6 +88,21 @@ test "a compact title that a longer status would widen needs a new layout" {
     expectEvent("headerResult", args: [["fits": false]])
 }
 
+test "chat title measures both badges and reads its current emoji status" {
+    handle("setHeaderTitle", args: [[...title, "nameMarks": ["id": "8", "emojiStatusId": "17", "verificationIconId": "88", "isVerified": true, "emojiStatusGiftColor": 1122867], "liteEmoji": true], false])
+    expect(headerNameBadge(title, false, false).source == "frames:status.17:still:tint")
+    expect(headerNameBadge(title, false, false).gift == "#112233" && !headerNameBadge(title, false, false).playing)
+    expect(barFacts(title, false).leftW == 16 && barFacts(title, false).rightW == 34)
+    handle("setHeaderTitle", args: [[...title, "nameMarks": [...title.nameMarks, "emojiStatusId": "18"]], false])
+    expect(headerNameBadge(title, false, false).source == "frames:status.18:still:tint")
+    expect(peerBadgeFrameSource(headerNameBadge(title, false, false).source, 30, true) == "frames:status.18:still:tint:keep:rate=30")
+    handle("setHeaderTitle", args: [[...title, "nameMarks": [...title.nameMarks, "isScam": true, "isFake": true, "isPremium": true]], false])
+    expect(headerNameBadge(title, false, false).source == "" && headerNameBadge(title, false, false).icon == "icon.peerScam")
+    handle("setHeaderTitle", args: [[...title, "nameMarks": [...title.nameMarks, "isScam": false]], false])
+    expect(headerNameBadge(title, false, false).icon == "icon.peerFake")
+    expect(headerNameBadge(["nameMarks": ["isPremium": true]], false, false).icon == "icon.statusPremium")
+}
+
 test "the forum sidebar opens, closes and reports only changes" {
     handle("topics", args: [["sidebar": true, "layout": "vertical"]])
     expect(sidebarMode && !sidebarOpen)
@@ -4497,7 +4512,7 @@ test "empty chat: the greeting sticker and the intro take their taps" {
     set(s: ["w": 600, "h": 400])
     handle("historyEmpty", args: ["profile", ["background": "card",
          "body": ["id": "empty-peer-text", "w": 180, "h": 48, "lines": 3, "spans": ["Welcome"]],
-         "sticker": ["source": "emptyPeerSticker:greeting:sample", "w": 150, "h": 150],
+         "sticker": ["key": "sample", "w": 150, "h": 150],
          "intro": ["shape": ["contours": [["path": "M0 0L200 0L200 29L0 29Z", "x": 0, "y": 0, "w": 200, "h": 29]], "w": 212, "h": 31, "textX": 10, "textY": 2],
              "label": ["id": "empty-peer-intro-text", "w": 192, "h": 27, "spoken": "About this intro", "spans": ["About this intro"]]]], false, 0])
     expect(profilePlacement(emptyPage()).x == 200 && profilePlacement(emptyPage()).y == 86 && profilePlacement(emptyPage()).bodyBottom == 58)
@@ -4506,6 +4521,14 @@ test "empty chat: the greeting sticker and the intro take their taps" {
     expectEvent("emptySticker", count: 1)
     tap("empty-peer-intro")
     expectEvent("emptyPremium", args: ["empty-peer-intro"])
+}
+
+test "empty chat: the greeting follows its registered frame source and motion setting" {
+    expect(emptyGreetingSource([:], false) == "")
+    expect(emptyGreetingSource(["key": "first"], false) == "frames:first:loop:rate=30")
+    expect(emptyGreetingSource(["key": "next"], false) == "frames:next:loop:rate=30")
+    expect(emptyGreetingSource(["key": "next"], true) == "frames:next:still:rate=30")
+    expect(emptyGreetingSource(["key": "next", "still": true], false) == "frames:next:still:rate=30")
 }
 
 test "empty chat: the premium button keeps its frame and asks for the offer" {

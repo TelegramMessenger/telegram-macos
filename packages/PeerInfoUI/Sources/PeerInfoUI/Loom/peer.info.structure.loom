@@ -804,6 +804,8 @@ func headerRowModel(d) {
         "stateText": stateText,
         "texts": headerStatusText([...d.status, "thread": d.flags.threadData, "contact": d.flags.contact]),
         "identity": [...d.identity, "verified": d.flags.verified, "scam": d.flags.scam, "fake": d.flags.fake,
+            "control": d.identity.control ?? identityBadgeSize(d.identity.nameMarks, false),
+            "leftBadge": d.identity.leftBadge ?? identityBadgeSize(d.identity.nameMarks, true),
             "premium": d.flags.premium, "state": stateText != nil, "stateText": stateText,
             "accent": palette.accent, "cover": palette.gradient, "colorful": palette.colorful,
             "statusHidden": flags.statusHidden, "editing": d.flags.editing, "topic": flags.topic,
@@ -850,7 +852,9 @@ func headerRowLayout(d) {
 on headerMetrics(d) {
     let model = d.model
     let flags = model.flags
-    let measured = headerMeasure([...d, "profile": flags.profileLayout])
+    let right = d.right ?? model.identity.control
+    let left = d.left ?? model.identity.leftBadge
+    let measured = headerMeasure([...d, "profile": flags.profileLayout, "right": right, "left": left])
     let compact = flags.compactHeader == true
     let collectibleInk = compact && model.paletteFacts.gift.text != nil ? headerHex(headerRGB(model.paletteFacts.gift.text)) : nil
     let label = [
@@ -863,8 +867,8 @@ on headerMetrics(d) {
         "profile": flags.profileLayout, "contactEdit": flags.contactEditLayout, "editing": model.editing,
         "selfPeer": d.selfPeer, "thread": model.thread, "colored": model.palette.colorful,
         "navigation": d.navigation, "spacing": d.spacing, "innerTop": d.innerTop, "innerBottom": d.innerBottom,
-        "photo": flags.photo, "detachedSide": d.detachedSide, "legacy": d.legacy, "badgeRight": d.right,
-        "badgeLeft": d.left, "music": model.music != nil, "balance": model.wallet, "story": model.story,
+        "photo": flags.photo, "detachedSide": d.detachedSide, "legacy": d.legacy, "badgeRight": right,
+        "badgeLeft": left, "music": model.music != nil, "balance": model.wallet, "story": model.story,
         "palette": model.paletteFacts, "actionInk": model.palette.text
     ]
 }

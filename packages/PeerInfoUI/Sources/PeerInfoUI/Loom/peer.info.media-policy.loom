@@ -12,20 +12,10 @@ export func mediaFallbackTab(request, ids) {
 export func mediaReadyTab(requested, initial, fallback, ids) =
     requested == nil ? initial ?? first(ids) : fallback ?? requested
 
-export func mediaKeepOpeningTab(opening, observedAt, loaded, ids) =
-    opening != nil && (!loaded || (observedAt <= opening.deadline && !contains(ids, opening.id)))
-
-export func mediaObservedTabs(d) = [
-    "keepOpening": mediaKeepOpeningTab(d.opening, d.observedAt, d.loaded, d.ids),
-    "ready": mediaReadyTab(d.requested, d.initial, mediaFallbackTab(d.requested, d.ids), d.ids)
-]
-
 export func mediaRequestedTab(request, loaded, ids) =
     !loaded ? ["selected": nil, "pending": request]
     : contains(ids, request) ? ["selected": request, "pending": nil]
     : ["selected": mediaFallbackTab(request, ids), "pending": request]
-
-export func mediaReselectTab(d) = d.requested == d.shown && (!d.clicked || d.hasTable) ? ["animated": true, "updated": d.clicked] : nil
 
 export func mediaPageChange(d) {
     let switched = d.previous != nil && d.next != nil && d.previous != d.next

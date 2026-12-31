@@ -1,10 +1,12 @@
 import Foundation
 import HiddenChats
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import SwiftSignalKit
 import TelegramCore
 import TelegramEngineBackend
+import TelegramTheme
+import TelegramUtils
 
 final class StarLedger {
     let transactions: StarsTransactionsContext
@@ -93,8 +95,8 @@ extension StarsScreenContext {
         }
         let prices = Signal<Value, NoError>.single(.null) |> then(combineLatest(queue: .mainQueue(), options, products) |> map(ledger.prices))
         let history = ledger.transactions.state |> map { $0.transactions } |> distinctUntilChanged
-        let media = combineLatest(queue: .mainQueue(), history, plans.state, visibility) |> map { [weak self, context] items, subscriptions, visibility -> (LoomRecord, LoomAppDataNatives) in
-            var peers: [EnginePeer] = [], previews: [String: TelegramMediaFile] = [:]
+        let media = combineLatest(queue: .mainQueue(), history, plans.state, visibility, appearanceSignal) |> map { [weak self, context] items, subscriptions, visibility, _ -> (LoomRecord, LoomAppDataNatives) in
+            var peers: [EnginePeer] = [], previews: [Int64: EmojiFrameRegistration] = [:]
             var photos: [String: TelegramMediaWebFile] = [:], images: [String: ImageMediaReference] = [:], videos: [String: FileMediaReference] = [:]
             if let peer, source == "gift" { peers.append(peer) }
             var record: LoomRecord = ["source": .string(source), "currency": .string(ton ? "ton" : "stars"),
@@ -117,10 +119,10 @@ extension StarsScreenContext {
                 let photo = "tx_photo_" + key + "_" + (tx.photo?.resource.id.stringRepresentation ?? "")
                 if !paid { photos[photo] = tx.photo }
                 let file = Backend.monetizationGift(tx)
-                if let file { previews[String(file.fileId.id)] = file }
+                if let file, previews[file.fileId.id] == nil { previews[file.fileId.id] = EmojiFrames.register(file: file, context: context) }
                 return Self.transaction(tx, context.peerId, ["key": .string(key), "source": .string(kind),
                     "peerTitle": .optionalString(sender?._asPeer().displayTitle),
-                    "previewFile": .optionalString(file.map { String($0.fileId.id) }),
+                    "preview": .optionalString(file.flatMap { previews[$0.fileId.id]?.themedSource(.onceEnd) }),
                     "paidImage": .optionalString(paid ? "media:" + media : nil),
                     "photo": .optionalString(photos[photo] == nil ? nil : "media:" + photo),
                     "avatar": .optionalString(sender?.id.avatarName)])

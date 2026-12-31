@@ -25,7 +25,7 @@ private final class OwnStories: StoryListContext {
             let photo = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: Int64(id)), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
             return StoryListContextState.Item(id: EngineStoryId(peerId: owner, id: id), storyItem: EngineStoryItem(
                 id: id, timestamp: 1_700_000_000, expirationTimestamp: .max, media: EngineMedia(photo), alternativeMediaList: [], mediaAreas: [], text: "", entities: [], views: nil, privacy: nil,
-                isPinned: false, isExpired: false, isPublic: true, isPending: false, isCloseFriends: false, isContacts: false, isSelectedContacts: false, isForwardingDisabled: false, isEdited: false, isMy: true, myReaction: nil, forwardInfo: nil, music: nil, author: nil, folderIds: []), peer: nil)
+                isPinned: false, isExpired: false, isPublic: true, isPending: false, isCloseFriends: false, isContacts: false, isSelectedContacts: false, isForwardingDisabled: false, isEdited: false, isMy: true, myReaction: nil, paid: nil, myPaidReactionCount: 0, myPaidReactionPrivacy: nil, forwardInfo: nil, music: nil, author: nil, folderIds: []), peer: nil)
         }
         state = .single(StoryListContextState(peerReference: .user(id: owner.id._internalGetInt64Value(), accessHash: 1), items: items, availableLanguages: [], availableFolders: [.init(id: 9, title: "Trips")],
                                               pinnedIds: [1], totalCount: 2, loadMoreToken: nil, isCached: false, hasCache: false, allEntityFiles: [:], isLoading: false))
@@ -234,7 +234,7 @@ final class StoriesWiringTests: WiringTestCase {
             privacy: .init(base: .everyone, additionallyIncludePeers: []),
             isPinned: false, isExpired: false, isPublic: true, isPending: false, isCloseFriends: false, isContacts: false,
             isSelectedContacts: false, isForwardingDisabled: false, isEdited: false, isMy: true,
-            myReaction: nil, forwardInfo: nil, music: nil, author: nil, folderIds: nil
+            myReaction: nil, paid: nil, myPaidReactionCount: 0, myPaidReactionPrivacy: nil, forwardInfo: nil, music: nil, author: nil, folderIds: nil
         )
         return StoryListContextState.Item(id: EngineStoryId(peerId: peerId, id: id), storyItem: story, peer: nil)
     }

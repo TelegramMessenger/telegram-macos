@@ -18,7 +18,6 @@ import "./chat.history.topic-separator.view.loom"
 import "./chat.header.part.layout.loom"
 import "./chat.header.part.bar.loom"
 import "./chat.header.part.title.loom"
-import "./chat.header.title.parts.loom"
 import "./chat.header.part.panels.loom"
 import "./chat.header.part.groupcall.loom"
 import "./chat.header.part.panelcontent.loom"
@@ -650,7 +649,10 @@ state drawn = nil
 state barInputs = nil
 state barPlaced = nil
 
-func barFacts(bar, pin) = [...bar, "pin": pin, "forum": sidebarMode, "stripMetrics": stripMetrics, "done": doc.done == true]
+func barFacts(bar, pin) {
+    return [...bar, "nameMarks": nil, "leftW": headerBadgeWidth(bar.nameMarks, true) ?? bar.leftW, "rightW": headerBadgeWidth(bar.nameMarks, false) ?? bar.rightW,
+        "pin": pin, "forum": sidebarMode, "stripMetrics": stripMetrics, "done": doc.done == true]
+}
 
 func measureBar(facts, bar) {
     let next = barFacts(bar, facts.pinInline == true)
@@ -990,7 +992,7 @@ component EmptyHistory() {
                 } else if empty.kind == "compact" {
                     EmptyCompactCard(p: compactBody(page))
                 } else {
-                    EmptyProfileCard(p: page)
+                    EmptyProfileCard(p: page, reduced: reducedMotion)
                 }
             }.fillWidth().fillHeight()
         }
@@ -1057,9 +1059,9 @@ state menuMotion = nil
 state cluster = ["buttons": [], "done": false, "duration": 0.2]
 state title = ["title": "", "titleX": 0, "titleY": 0, "status": "", "statusColor": "secondary", "dots": 0, "statusShown": false, "statusY": 0, "shimmer": false, "baseX": 0,
                "avatar": 32, "avatarX": 4, "companionOffset": 17, "topic": false, "companions": [], "storyLoading": false,
-               "leftW": 0, "leftH": 0, "leftY": 0, "lock": "", "lockX": 0, "lockY": 0, "lockW": 0, "lockH": 0,
-               "rightW": 0, "rightH": 0, "rightInset": 0, "activitiesW": 0, "activitiesH": 0, "activitiesY": 0,
-               "act": ["on": false, "kind": 0], "av": ["mode": "empty", "live": "", "liveOn": false], "mark": ["on": false, "image": ""], "topicIcon": ["on": false, "image": ""]]
+               "leftY": 0, "lock": "", "lockX": 0, "lockY": 0, "lockW": 0, "lockH": 0,
+               "activitiesW": 0, "activitiesH": 0, "activitiesY": 0,
+               "act": ["on": false, "kind": 0], "av": ["mode": "empty", "live": "", "liveOn": false], "topicIcon": ["on": false, "image": ""]]
 state parts = [:]
 func adSession() {
     let slot = inline.slot.kind == "botad" ? inline.slot : first(stack.slots, item => item.kind == "botad")
@@ -1183,6 +1185,12 @@ on setHeaderTitle(next, visible) {
     titleMotion = headerMotion(title.title, next.title, titleMotion, animate, revealClock)
     statusMotion = headerMotion(title.status, next.status, statusMotion, animate, revealClock)
     title = next
+}
+
+func titlePillLabel() {
+    let right = headerBadgeLabel(title.nameMarks, false)
+    let label = right == "" && title.nameMarks.hasVerificationIcon == true ? headerBadgeLabel(title.nameMarks, true) : right
+    return label == "" ? pillAX.label : pillAX.label + ", " + label
 }
 
 on change(name) {
@@ -1425,11 +1433,12 @@ component FlatBar() {
             ChatNavigationTarget() {
                 ZStack(alignment: .topLeading) {
                     HeaderTitle(p: headerAnimatedText(), width: doc.pill.w, ns: "title|", rtl: env.rtl, dots: dots, desktop: true, textX: doc.text,
-                        top: headerTextTop(stripMetrics, "headerTitleTop", doc.pill.y), statusTop: headerTextTop(stripMetrics, "headerStatusTop", doc.pill.y))
+                        top: headerTextTop(stripMetrics, "headerTitleTop", doc.pill.y), statusTop: headerTextTop(stripMetrics, "headerStatusTop", doc.pill.y),
+                        reduced: reducedMotion || env.reduceMotion)
                 }.frame(width: doc.pill.w, height: doc.pill.h).clip().margin(top: doc.pill.y).hitThrough()
             }.frame(width: doc.pill.w, height: doc.band)
                 .id("bar.pill")
-                .accessibility(pillAX.label, role: "button", value: pillAX.value)
+                .accessibility(titlePillLabel(), role: "button", value: pillAX.value)
                 .accessibilityAction(pillAX.action) { emit("openAvatar", "bar|") }
                 .tapOnPress()
                 .onTap { emit("openTitle", "bar|") }
@@ -1476,7 +1485,7 @@ component ChatHeader() {
                 if doc.pill.shown && doc.bar != true && !headerSelecting() {
                     ChatHeaderGlass(width: doc.pill.w, height: doc.pill.h, tint: barTint(), appearance: barAppearance()) {
                         ZStack(alignment: .topLeading) {
-                            HeaderTitle(p: headerAnimatedText(), width: doc.pill.w, ns: "title|", rtl: env.rtl, dots: dots)
+                            HeaderTitle(p: headerAnimatedText(), width: doc.pill.w, ns: "title|", rtl: env.rtl, dots: dots, reduced: reducedMotion || env.reduceMotion)
                         }.frame(width: doc.pill.w, height: doc.pill.h).clip()
                         ZStack(alignment: .topLeading) {
                         }.frame(width: doc.pill.aw, height: doc.pill.ah)
@@ -1488,7 +1497,7 @@ component ChatHeader() {
                         .margin(leading: doc.pill.x, top: doc.pill.y)
                         .animation(duration: doc.duration, curve: headerCurve(doc.curve))
                         .id("glass.pill")
-                        .accessibility(pillAX.label, role: "button", value: pillAX.value)
+                        .accessibility(titlePillLabel(), role: "button", value: pillAX.value)
                         .accessibilityAction(pillAX.action) { emit("openAvatar", "bar|") }
                         .onLongPress {}
                         .onTap { emit("openTitle", "bar|") }
@@ -3439,7 +3448,7 @@ component ChatInputDocumentPart(p) {
         }
         if p.kind == "accessory" {
             let resting = composerAccessoryState(p.st, accessoryFold)
-            ChatInputAccessoryPart(key: p.key, st: composerBar(stripMetrics) ? [...resting, "acc": [...resting.acc, "bar": true, "width": p.w, "height": p.h]] : resting)
+            ChatInputAccessoryPart(key: p.key, st: composerBar(stripMetrics) ? [...resting, "acc": [...resting.acc, "bar": true, "width": p.w, "height": p.h]] : resting, reduced: reducedMotion)
         }
         if p.kind == "fieldbuttons" {
             ChatInputFieldButtonsPart(key: p.key, st: ["s": fieldButtons])

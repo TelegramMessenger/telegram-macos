@@ -49,7 +49,7 @@ extension GiftAlbumAssets {
         guard let context = arguments.context, let peerId = arguments.peer("peerId") else { return nil }
         self.init(context: context, peerId: peerId, profile: arguments.native("profile"), embedded: arguments.state["embedded"] == true)
     }
-    public func bind(_ screen: inout LoomScreenConfiguration) { (screen.layers, screen.images) = (giftCards.layers, giftCards.images) }
+    public func bind(_ screen: inout LoomScreenConfiguration) { screen.images = giftCards.images }
     public func attach(_ screen: LoomScreenController) { (screen.isEmbeddedPage, self.screen) = (true, screen) }
 }
 
@@ -151,7 +151,7 @@ public final class GiftAlbumAssets: LoomBoundLibrary, LoomPageBackend {
         guard presentedGiftModal?.modal == nil else { return }
         let hiddenChats = HiddenChatsContext.context(for: context.account).current
         let fromPeer = option.fromPeer.flatMap { hiddenChats.allowsActivity(from: $0.id) ? $0 : nil }
-        let source = call.ownerScreen?.loomView.map { LoomModalSource.element("gift." + giftKey, in: $0) } ?? .automatic
+        let source = call.ownerScreen?.platformView.map { LoomModalSource.element("gift." + giftKey, in: $0) } ?? .automatic
 
         let transaction = StarsContext.State.Transaction.giftPlaceholder(option.gift, amount: option.gift.generic?.price ?? 0, date: option.date, peer: .peer(toPeer))
 

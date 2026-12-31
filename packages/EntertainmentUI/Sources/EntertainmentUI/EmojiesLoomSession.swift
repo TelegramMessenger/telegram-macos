@@ -36,7 +36,7 @@ public final class EmojiesPanel {
     public private(set) var externalTopic: (title: String, iconColor: Int32)?
     public var closeCurrent: (() -> Void)?
     var onUpdate: ((Change) -> Void)?
-    var carryReactions: (([(StickerFrame, CGRect)]) -> [String: ReactionCarry])?
+    var carryReactions: (([StickerFrame]) -> [String: ReactionCarry])?
 
     public init(selectedItems: [EmojiesSectionRowItem.SelectedItem] = []) {
         self.selectedItems = selectedItems
@@ -559,13 +559,13 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
         }
     }
 
-    func carryReactions(_ frames: [(StickerFrame, CGRect)]) -> [String: ReactionCarry] {
+    func carryReactions(_ frames: [StickerFrame]) -> [String: ReactionCarry] {
         guard let view, let window = view.window, let root = view.layer,
               let scroll = view.firstScroll(), !frames.isEmpty else { return [:] }
         let viewport = view.rect(of: scroll)
         var sources: [EngineMedia.Id: (StickerFrame, CGRect)] = [:]
-        for (source, screenFrame) in frames where sources[source.fileId] == nil {
-            sources[source.fileId] = (source, view.convert(window.convertFromScreen(screenFrame), from: nil))
+        for source in frames where sources[source.fileId] == nil {
+            sources[source.fileId] = (source, view.convert(window.convertFromScreen(source.screenFrame), from: nil))
         }
         var carried: [String: ReactionCarry] = [:]
         view.forEachDescendant { cell in
@@ -1071,24 +1071,16 @@ private struct EmojiesPlayback {
     struct Visibility {
         let release: Bool
         let resume: Bool
-        let layers: [Bool?]
-
-        func layerPlayable(carriedInline: Bool = false, carriedPlayer: Bool = false) -> Bool? {
-            layers[carriedPlayer ? 2 : (carriedInline ? 1 : 0)]
-        }
+        let playable: Bool
     }
 
     private static let document = try? LoomScreenSource.bundled(id: "entertainment.picker.playback", bundle: .module).bundledDocument()
     private static let animations: [String: LottiePlayPolicy] = [
         "loop": .loop, "first": .framesCount(1), "once": .toEnd(from: 0), "last": .toEnd(from: .max)
     ]
-    private static let playerStates: [String: LottiePlayerState] = [
-        "playing": .playing, "initializing": .initializing, "failed": .failed, "stopped": .stoped, "finished": .finished
-    ]
     private static let paused = Self(
         poolKey: "paused", standard: .framesCount(1), singleFrame: .framesCount(1), category: .toEnd(from: .max),
-        viewport: Array(repeating: Visibility(release: true, resume: false, layers: [false, false, nil]), count: 2),
-        settledStates: Array(playerStates.values)
+        viewport: Array(repeating: Visibility(release: true, resume: false, playable: false), count: 2)
     )
 
     let poolKey: String
@@ -1096,7 +1088,6 @@ private struct EmojiesPlayback {
     let singleFrame: LottiePlayPolicy
     let category: LottiePlayPolicy
     let viewport: [Visibility]
-    let settledStates: [LottiePlayerState]
 
     static func load(mode: String) -> [Self] {
         let fallback = Array(repeating: paused, count: 2)
@@ -1112,16 +1103,14 @@ private struct EmojiesPlayback {
               let standard = record["standard"]?.asString.flatMap({ animations[$0] }),
               let singleFrame = record["singleFrame"]?.asString.flatMap({ animations[$0] }),
               let category = record["category"]?.asString.flatMap({ animations[$0] }),
-              let viewport = record["visibility"]?.asList, viewport.count == 2,
-              let settled = record["settled"]?.asList else { return nil }
+              let viewport = record["visibility"]?.asList, viewport.count == 2 else { return nil }
         let states = viewport.compactMap { value -> Visibility? in
-            guard case let .record(fields) = value, let layers = fields["layers"]?.asList, layers.count == 3 else { return nil }
+            guard case let .record(fields) = value, case let .bool(playable)? = fields["playable"] else { return nil }
             return Visibility(release: fields["release"] == .bool(true), resume: fields["resume"] == .bool(true),
-                              layers: layers.map { $0 == .null ? nil : $0 == .bool(true) })
+                              playable: playable)
         }
-        let settledStates = settled.compactMap { $0.asString.flatMap { playerStates[$0] } }
-        guard states.count == 2, settledStates.count == settled.count else { return nil }
-        return Self(poolKey: key, standard: standard, singleFrame: singleFrame, category: category, viewport: states, settledStates: settledStates)
+        guard states.count == 2 else { return nil }
+        return Self(poolKey: key, standard: standard, singleFrame: singleFrame, category: category, viewport: states)
     }
 
     func visibility(_ visible: Bool) -> Visibility {
@@ -1144,15 +1133,11 @@ private final class EmojiesHostedLayer: LoomSlotLayer {
     private weak var view: PlatformHost?
     var isAttached: Bool { view != nil }
     private var sticker: InlineStickerItemLayer?
-    private var stars: StarsEffectLayer?
     private var lastSize: CGSize = .zero
     private var installedTint: LoomColor?
     private var playable = false
     private let fetchDisposable = MetaDisposable()
-    private let carriedPlayback = MetaDisposable()
-    private var carriedPlayer: (any LottieFramePlayback)?
     private var carriedLayer: SimpleLayer?
-    private var carriedInlineSticker = false
 
     var playsMedia: Bool { true }
 
@@ -1161,8 +1146,8 @@ private final class EmojiesHostedLayer: LoomSlotLayer {
         self.playable = playable
         let visibility = playback.visibility(playable)
         if visibility.release { releaseCarriedPlayer() }
-        if let next = visibility.layerPlayable(carriedInline: carriedInlineSticker, carriedPlayer: carriedPlayer != nil) {
-            sticker?.isPlayable = next
+        if carriedLayer == nil {
+            sticker?.isPlayable = visibility.playable
         }
     }
 
@@ -1175,7 +1160,6 @@ private final class EmojiesHostedLayer: LoomSlotLayer {
 
     deinit {
         fetchDisposable.dispose()
-        carriedPlayback.dispose()
     }
 
     func attached(to host: LoomHost?) {
@@ -1184,47 +1168,33 @@ private final class EmojiesHostedLayer: LoomSlotLayer {
     }
 
     func carry(_ source: StickerFrame, from start: CGRect, into slot: LoomHostLayer) -> ReactionCarry? {
-        guard let sticker, stars == nil, let slot = slot.appKitLayer, source.playback != nil || source.layer is InlineStickerItemLayer,
-              source.layer.superlayer != nil,
-              !source.layer.bounds.isEmpty, !slot.bounds.isEmpty else { return nil }
-        let carried = Hosts.current.mountFilling(source.layer, in: slot)
+        guard case .item(_, false) = spec.kind, let sticker, let slot = slot.appKitLayer, !slot.bounds.isEmpty else { return nil }
+        let carried = SimpleLayer()
+        carried.frame = slot.bounds
+        carried.contents = source.image
+        slot.addSublayer(carried)
         let carry = ReactionCarry(layer: carried, start: start, end: carried.frame)
         sticker.isPlayable = false
-        if let inline = source.layer as? InlineStickerItemLayer {
-            sticker.removeFromSuperlayer()
-            rootLayer = carried
-            self.sticker = inline
-            carriedInlineSticker = true
-            inline.superview = view as? PlatformHost
-            DispatchQueue.main.async { [weak self, weak inline] in
-                guard let self, let inline, self.sticker === inline else { return }
-                inline.isPlayable = self.playback.visibility(self.playable).layerPlayable(carriedInline: true)
-            }
-        } else if let player = source.playback {
-            sticker.opacity = 0
-            carriedPlayer = player
-            carriedLayer = carried
-            DispatchQueue.main.asyncAfter(deadline: .now() + ReactionPickerReveal.duration) { [weak self, weak player] in
-                guard let self, let player, self.carriedPlayer === player else { return }
-                let settled = self.playback.settledStates
-                self.carriedPlayback.set((player.state
-                    |> filter { settled.contains($0) }
-                    |> take(1)
-                    |> deliverOnMainQueue).start(next: { [weak self] _ in
-                    self?.resumePickerPlayback()
-                }))
-            }
+        sticker.opacity = 0
+        carriedLayer = carried
+        DispatchQueue.main.asyncAfter(deadline: .now() + ReactionPickerReveal.duration) { [weak self, weak carried] in
+            guard let self, let carried, self.carriedLayer === carried else { return }
+            self.resumePickerPlayback()
         }
         return carry
     }
 
     private func resumePickerPlayback() {
-        guard let sticker, playback.visibility(playable).resume else {
+        guard let sticker, playable else {
             releaseCarriedPlayer()
             return
         }
         sticker.contentDidUpdate = { [weak self] _ in self?.releaseCarriedPlayer() }
-        sticker.isPlayable = true
+        if playback.visibility(playable).resume {
+            sticker.isPlayable = true
+        } else if sticker.contents != nil {
+            releaseCarriedPlayer()
+        }
     }
 
     private func releaseCarriedPlayer() {
@@ -1234,8 +1204,6 @@ private final class EmojiesHostedLayer: LoomSlotLayer {
             sticker?.opacity = 1
             carriedLayer.removeFromSuperlayer()
             self.carriedLayer = nil
-            carriedPlayer = nil
-            carriedPlayback.set(nil)
         }
     }
 
@@ -1249,12 +1217,9 @@ private final class EmojiesHostedLayer: LoomSlotLayer {
         lastSize = size
         installedTint = color
         releaseCarriedPlayer()
-        carriedInlineSticker = false
         let previousFile = sticker?.file
         if sticker !== rootLayer { sticker?.removeFromSuperlayer() }
         sticker = nil
-        stars?.layer.removeFromSuperlayer()
-        stars = nil
         fetchDisposable.set(nil)
         guard case let .item(item, collectible) = spec.kind else { return }
         if let file = previousFile ?? resolver.file(for: item) {
@@ -1278,12 +1243,6 @@ private final class EmojiesHostedLayer: LoomSlotLayer {
             uniqueStarTint: collectibleColor,
             fetchMode: .whileVisible
         )
-        if let collectibleColor {
-            let side = floor(size.width * 1.25)
-            let starsLayer = StarsEffectLayer(color: collectibleColor, size: CGSize(width: side, height: side), frame: CGRect(origin: .zero, size: size))
-            layer.insertSublayer(starsLayer.layer, at: 0)
-            stars = starsLayer
-        }
         attach(current, size: size)
     }
 
@@ -1292,13 +1251,9 @@ private final class EmojiesHostedLayer: LoomSlotLayer {
         current.frame = CGRect(origin: .zero, size: size)
         current.masksToBounds = true
         current.isVisibleForFetching = true
-        current.isPlayable = playback.visibility(playable).layerPlayable()
-        if stars != nil {
-            layer.addSublayer(current)
-        } else {
-            if let rootLayer { rootLayer.superlayer?.replaceSublayer(rootLayer, with: current) }
-            rootLayer = current
-        }
+        current.isPlayable = playback.visibility(playable).playable
+        if let rootLayer { rootLayer.superlayer?.replaceSublayer(rootLayer, with: current) }
+        rootLayer = current
         sticker = current
     }
 }

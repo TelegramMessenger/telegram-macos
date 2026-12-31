@@ -1,3 +1,15 @@
+test "the profile widget uses the peer emoji and clears a loaded mark for a different profile" {
+    handle("widget", args: ["1", "First Bot", "bot", nil, ["verified": true, "emojiStatusId": "9"], false])
+    expect(widgetNameBadge(data.peer, data.liteEmoji).width == 34)
+    expect(widgetNameBadge(data.peer, data.liteEmoji).source == "frames:status.9:once:count=2:end=first:tint")
+    handle("peerBadgeLoaded", args: ["pill:status", widgetNameBadge(data.peer, data.liteEmoji)])
+    handle("widget", args: ["1", "First Bot", "bot", nil, ["emojiStatusId": "10"], true])
+    expect(widgetNameBadge(data.peer, data.liteEmoji).source == "frames:status.10:still:tint")
+    expect(shownBadge.source == "frames:status.9:once:count=2:end=first:tint")
+    handle("widget", args: ["2", "Second Bot", "bot", nil, ["emojiStatusId": "11"], false])
+    expect(shownBadge == nil)
+}
+
 test "balance restores the native placements" {
     set(data: [
         "fill": "#0000ffff",

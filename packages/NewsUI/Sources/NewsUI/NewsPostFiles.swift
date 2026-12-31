@@ -1,7 +1,7 @@
 import Foundation
 import PlatformServices
 import TelegramCore
-import LoomCore
+import LoomApp
 
 struct NewsPostFile {
     let message: EngineMessage

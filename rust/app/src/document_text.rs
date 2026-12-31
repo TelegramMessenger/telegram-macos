@@ -1,6 +1,6 @@
 use loom_bridge::{LoomBridgeAnswer, bytes};
 use std::collections::{HashMap, HashSet};
-use telegram_document_text::{Address, Span, encoded, html, inline, markdown};
+use telegram_document_text::{Address, Span, html, inline, markdown};
 
 fn put_u32(out: &mut Vec<u8>, value: usize) -> Option<()> {
     out.extend_from_slice(&u32::try_from(value).ok()?.to_le_bytes());
@@ -227,9 +227,52 @@ pub fn markdown(flags: u64, input: &[u8]) -> LoomBridgeAnswer {
     })
 }
 
+fn lockdown(mut input: &[u8]) -> Option<Vec<u8>> {
+    let labels = inline::Labels {
+        image_with_alt: std::str::from_utf8(read_slice(&mut input)?).ok()?,
+        image: std::str::from_utf8(read_slice(&mut input)?).ok()?,
+    };
+    let text = std::str::from_utf8(read_slice(&mut input)?).ok()?;
+    let mut hosts = HashMap::new();
+    while !input.is_empty() {
+        let address = std::str::from_utf8(read_slice(&mut input)?).ok()?;
+        let host = match read_u8(&mut input)? {
+            0 => None,
+            1 => Some(std::str::from_utf8(read_slice(&mut input)?).ok()?),
+            _ => return None,
+        };
+        if hosts.len() >= 60_000 || hosts.insert(address, host).is_some() {
+            return None;
+        }
+    }
+    let mut pending = HashSet::new();
+    let mut out = vec![1];
+    let result = inline::sanitize_lockdown(text, labels, |address| {
+        if let Some(host) = hosts.get(address) {
+            return host.map(str::to_owned);
+        }
+        if !pending.contains(address) {
+            pending.insert(address.to_owned());
+            put_slice(&mut out, address.as_bytes())?;
+        }
+        None
+    });
+    if pending.is_empty() {
+        out[0] = 0;
+        out.extend_from_slice(result?.as_bytes());
+    }
+    Some(out)
+}
+
 pub fn inline_markdown(flags: u64, input: &[u8]) -> LoomBridgeAnswer {
     use inline::Kind;
     bytes(|| {
+        if flags == 16 && input.len() <= 16_777_216 {
+            return lockdown(input);
+        }
+        if flags == 17 && input.len() <= 2_097_152 {
+            return Some(inline::mask_unclosed_links(std::str::from_utf8(input).ok()?).as_bytes().to_vec());
+        }
         if flags > 7 || input.len() > 2_097_152 {
             return None;
         }
@@ -308,10 +351,6 @@ pub fn html_blocks(_: u64, input: &[u8]) -> LoomBridgeAnswer {
     })
 }
 
-pub fn encode_link(_: u64, input: &[u8]) -> LoomBridgeAnswer {
-    bytes(|| Some(encoded(input)))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -324,6 +363,38 @@ mod tests {
         }
         let id: u64 = text.split(['{', ':', ',']).nth(2)?.trim().parse().ok()?;
         Some(find::<Vec<u8>>(id)?.as_ref().clone())
+    }
+
+    #[test]
+    fn lockdown_requests_each_host_once_and_rechecks_generated_links() {
+        let mut input = Vec::new();
+        for part in ["[{alt}](https://{host}/y)", "", "![x](https://a) ![y](https://a) [z](file:///a)"] {
+            put_slice(&mut input, part.as_bytes()).unwrap();
+        }
+        let request = answer_bytes(inline_markdown(16, &input)).unwrap();
+        let mut rest = &request[..];
+        assert_eq!(read_u8(&mut rest), Some(1));
+        assert_eq!(read_slice(&mut rest), Some(&b"https://a"[..]));
+        assert_eq!(read_slice(&mut rest), Some(&b"file:///a"[..]));
+        assert!(rest.is_empty());
+        put_slice(&mut input, b"https://a").unwrap();
+        input.push(1);
+        put_slice(&mut input, b"a").unwrap();
+        put_slice(&mut input, b"file:///a").unwrap();
+        input.push(0);
+        let request = answer_bytes(inline_markdown(16, &input)).unwrap();
+        let mut rest = &request[..];
+        assert_eq!(read_u8(&mut rest), Some(1));
+        assert_eq!(read_slice(&mut rest), Some(&b"https://a/y"[..]));
+        assert!(rest.is_empty());
+        put_slice(&mut input, b"https://a/y").unwrap();
+        input.push(1);
+        put_slice(&mut input, b"a").unwrap();
+        assert_eq!(answer_bytes(inline_markdown(16, &input)).unwrap(), b"\0x (a) y (a) z");
+        input.pop();
+        assert!(answer_bytes(inline_markdown(16, &input)).is_none());
+        assert!(answer_bytes(inline_markdown(16, &[255; 12])).is_none());
+        assert!(answer_bytes(inline_markdown(17, &[255])).is_none());
     }
 
     #[test]
@@ -372,6 +443,5 @@ mod tests {
         assert!(!p.is_empty());
         let b = answer_bytes(html_blocks(0, b"<p>One</p><pre>Two</pre>")).unwrap();
         assert_eq!(&b[..4], &2u32.to_le_bytes());
-        assert_eq!(answer_bytes(encode_link(0, b"https://example.org/a b")).unwrap(), b"https://example.org/a%20b");
     }
 }

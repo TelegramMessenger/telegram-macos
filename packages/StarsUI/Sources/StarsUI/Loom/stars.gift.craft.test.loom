@@ -342,3 +342,14 @@ test "a craft answered after 30 seconds plays to its end before the window can b
     expect(!canClose && phase != "idle")
     expectCall("ui.done", count: 0)
 }
+
+test "a crafted gift takes its colours from the raw backdrop and the theme's filter" {
+    set(data: ["ready": true, "filter": ["saturation": 1, "tint": nil]])
+    expect(decorate(["title": "A", "number": 1, "symbol": ["id": "1"], "backdrop": ["center": 10135230, "edge": 5924480, "pattern": 3818074]]).c1 == "#9aa6be" && decorate(["title": "A", "number": 1, "symbol": ["id": "1"], "backdrop": ["center": 10135230, "edge": 5924480, "pattern": 3818074]]).c2 == "#5a6680")
+    set(data: ["ready": true, "filter": ["saturation": 0.5, "tint": nil]])
+    expect(decorate(["title": "A", "number": 1, "symbol": ["id": "1"], "backdrop": ["center": 10135230, "edge": 6895412, "pattern": 3818074]]).c1 == "#a0a6b2" && decorate(["title": "A", "number": 1, "symbol": ["id": "1"], "backdrop": ["center": 10135230, "edge": 6895412, "pattern": 3818074]]).c2 == "#573e3d")
+    expect(decorate(["title": "A", "number": 1, "symbol": ["id": "1"], "backdrop": ["center": 10135230, "edge": 6895412, "pattern": 3818074]]).ribbon == ["#4e2d2cff", "#5b3b39ff"])
+    set(data: ["ready": true, "filter": ["saturation": 0.8, "tint": 16768426]])
+    expect(decorate(["title": "A", "number": 1, "symbol": ["id": "1"], "backdrop": ["center": 10135230, "edge": 8995065, "pattern": 3818074]]).c1 == "#9c907b" && decorate(["title": "A", "number": 1, "symbol": ["id": "1"], "backdrop": ["center": 10135230, "edge": 8995065, "pattern": 3818074]]).c2 == "#833f93")
+    expect(decorate(["title": "A", "number": 1, "symbol": ["id": "1"], "backdrop": ["center": 10135230, "edge": 8995065, "pattern": 3818074]]).ribbon == ["#5e1683ff", "#8a2e99ff"])
+}

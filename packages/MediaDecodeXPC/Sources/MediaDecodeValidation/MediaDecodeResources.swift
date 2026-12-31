@@ -27,10 +27,21 @@ public final class MediaDecodeStreamBudget {
 }
 
 public final class MediaDecodeSurfaceBudget {
-    private let maximumBytes: Int
+    public let maximumBytes: Int
     private let residentBytes: () -> Int
     private let lock = NSCondition()
     private let id: UInt64
+    private var decoders: [UUID: (Bool?) -> Bool] = [:]
+
+    public func share(owner: UUID, pause: @escaping (_ forExport: Bool?) -> Bool) {
+        lock.withLock { decoders[owner] = pause }
+    }
+
+    @discardableResult
+    public func requestRoom(forExport: Bool?) -> Bool {
+        let candidates = lock.withLock { decoders.values }
+        return candidates.contains { pause in pause(forExport) }
+    }
 
     public var reservedBytes: Int {
         lock.withLock {
@@ -74,11 +85,17 @@ public final class MediaDecodeSurfaceBudget {
         }
     }
 
-    public func reserveWorking(owner: UUID, bytes: Int, outputHeadroom: Int = 0) -> Bool {
+    private func reserve(_ operation: Int64, for owner: UUID, _ first: Int64, _ second: Int64? = nil) -> Bool {
         lock.withLock {
             let (lo, hi) = Self.ownerBits(owner)
-            return run(SIMD8(1, lo, hi, Int64(bytes), Int64(outputHeadroom), Int64(residentBytes()), 0, 0), count: 56)
+            let resident = Int64(residentBytes())
+            if let second { return run(SIMD8(operation, lo, hi, first, second, resident, 0, 0), count: 56) }
+            return run(SIMD8(operation, lo, hi, first, resident, 0, 0, 0), count: 48)
         }
+    }
+
+    public func reserveWorking(owner: UUID, bytes: Int, outputHeadroom: Int = 0) -> Bool {
+        reserve(1, for: owner, Int64(bytes), Int64(outputHeadroom))
     }
 
     public func resizeWorking(owner: UUID, bytes: Int, outputHeadroom: Int? = nil) -> Bool {
@@ -111,10 +128,7 @@ public final class MediaDecodeSurfaceBudget {
     }
 
     public func reserveAllocation(owner: UUID, bytes: Int) -> Bool {
-        lock.withLock {
-            let (lo, hi) = Self.ownerBits(owner)
-            return run(SIMD8(6, lo, hi, Int64(bytes), Int64(residentBytes()), 0, 0, 0), count: 48)
-        }
+        reserve(6, for: owner, Int64(bytes))
     }
 
     public func releaseAllocation(owner: UUID) {
@@ -122,10 +136,7 @@ public final class MediaDecodeSurfaceBudget {
     }
 
     public func reserve(owner: UUID, surface: UInt32, bytes: Int) -> Bool {
-        lock.withLock {
-            let (lo, hi) = Self.ownerBits(owner)
-            return run(SIMD8(8, lo, hi, Int64(surface), Int64(bytes), Int64(residentBytes()), 0, 0), count: 56)
-        }
+        reserve(8, for: owner, Int64(surface), Int64(bytes))
     }
 
     public func release(owner: UUID, surface: UInt32) {
@@ -133,6 +144,7 @@ public final class MediaDecodeSurfaceBudget {
     }
 
     public func release(owner: UUID) {
+        lock.withLock { decoders[owner] = nil }
         tell(10, owner)
     }
 }

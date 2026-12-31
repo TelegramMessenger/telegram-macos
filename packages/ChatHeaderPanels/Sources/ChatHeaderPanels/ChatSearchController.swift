@@ -1,6 +1,5 @@
 import Foundation
 import ChatCore
-import InlineStickerLayer
 import LoomUI
 import LoomApp
 import TelegramCore
@@ -36,6 +35,8 @@ final class ChatSearchController {
     private var rowLoom: HeaderInputSlot?
     private var savedTags: [EmojiTag]?
     private var tagRecords: Value = .null
+    private var tagFrames: [EmojiFrameRegistration?] = []
+    private var tokenFrame: EmojiFrameRegistration?
     private var selectedReaction: Value = .null
     private var width: CGFloat = 0
 
@@ -205,12 +206,6 @@ final class ChatSearchController {
             default: break
             }
         }
-        rowLoom?.layer = { [weak self] name in
-            guard name.hasPrefix("searchtag:"), let self, let tag = self.tag(String(name.dropFirst("searchtag:".count))) else { return nil }
-            return LoomAnimatedEmoji(InlineStickerItemLayer(account: self.chatInteraction.interactionContext.account, file: tag.file,
-                                                            size: NSMakeSize(16, 16), playPolicy: .framesCount(1)))
-        }
-
         updateTheme(theme)
         update(with: state, animated: false)
     }
@@ -222,13 +217,21 @@ final class ChatSearchController {
             from.hidden = controls["from"]?.isTruthy != true
         }
         let hadTags = savedTags != nil
-        savedTags = tags
+        let context = chatInteraction.interactionContext
+        if savedTags != tags {
+            savedTags = tags
+            tagFrames = (tags ?? []).map { EmojiFrames.register(file: $0.file, context: context) }
+            tagRecords = .list(zip(tags ?? [], tagFrames).map { item, frame in
+                .record(["reaction": ChatNavigationHooks.savedTagReaction(item.tag.reaction), "key": .string(String(item.file.fileId.id)),
+                         "title": item.tag.title.map(Value.string) ?? .null, "count": .int(Int(item.tag.count)),
+                         "emojiLabel": .string(item.emoji), "fileEmojiLabel": .string(item.file.customEmojiText ?? ""),
+                         "frameKey": .string(frame?.key ?? "")])
+            })
+        }
         selectedReaction = tag.map { ChatNavigationHooks.savedTagReaction($0.tag.reaction) } ?? .null
-        tagRecords = .list((tags ?? []).map { item in
-            .record(["reaction": ChatNavigationHooks.savedTagReaction(item.tag.reaction), "key": .string(String(item.file.fileId.id)),
-                     "title": item.tag.title.map(Value.string) ?? .null, "count": .int(Int(item.tag.count)),
-                     "emojiLabel": .string(item.emoji), "fileEmojiLabel": .string(item.file.customEmojiText ?? "")])
-        })
+        if searchView.tokenState != (tag.map(TokenSearchState.emojiTag) ?? .none) {
+            tokenFrame = tags == nil ? nil : tag.flatMap { EmojiFrames.register(file: $0.file, context: context) }
+        }
         if tags != nil {
             if let tag { searchView.completeEmojiToken(tag) }
             else {
@@ -346,17 +349,11 @@ final class ChatSearchController {
             guard case let .record(asset) = rowLoom.asset(item.id, item.image) else { return .null }
             return .record(asset.merging(["id": .string(item.id), "enabled": .bool(item.enabled)]))
         }
-        let images = rowLoom.images as? ChatHeaderClusterImages
         let context = chatInteraction.interactionContext
-        if case let .emojiTag(tag) = searchView.tokenState {
-            images?.deferred = (ChatHeaderClusterImages.prefix + "tag.\(tag.file.fileId.id)", { [account = context.account] size, scale in
-                customEmojiImage(tag.file, account: account, size: size, scale: scale, textColor: theme.colors.accent)
-            })
-        } else { images?.deferred = nil }
         var fields: LoomRecord = [
             "searchWidth": .double(field), "scale": .double(System.backingScale), "count": layout["counter"] ?? .null,
             "leading": .list([button(prev)]), "trailing": .list(trailing.map(button)), "tokens": searchView.tokens,
-            "tokenEmoji": .string(images?.deferred?.name ?? "")
+            "tokenEmoji": .string(tokenFrame?.key ?? "")
         ]
         if savedTags != nil {
             fields["isPremium"] = .bool(context.isPremium)

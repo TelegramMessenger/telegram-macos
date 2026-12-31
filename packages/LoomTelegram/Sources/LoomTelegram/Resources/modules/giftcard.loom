@@ -97,7 +97,7 @@ func giftCenter(g, catalog, pattern, height, price, alternate) {
     let y = g.market && price != nil ? max(0, (top - 80) / 2) : (price != nil || alternate != nil ? 5 : (height - 80) / 2)
     return catalog ? 59 : floor(y * g.scale) / g.scale + 40 - (pattern ? 0 : 1)
 }
-func giftStickerSource(key, mode) = (mode == "end" ? "giftStickerEnd:" : mode == "once" ? "giftStickerOnce:" : "giftSticker:") + key
+func giftStickerSource(key, mode) = (key ?? "") == "" ? "" : "frames:" + key + (mode == "end" ? ":still:end=last" : mode == "once" ? ":once:end=last" : ":still")
 func giftCardHeight(g) = g.asset == nil ? g.height : (g.preview ? 130 : g.payment || (g.market && !g.bare && g.onchain && g.nanotons != nil) ? 160 : g.transfer || g.stars != nil || (g.market && !g.bare && g.resellStars != nil) ? 135 : 130)
 func giftCard(g, catalog, listing, center) {
     let backdrop = g.backdropKey != nil
@@ -121,7 +121,7 @@ func giftCard(g, catalog, listing, center) {
     return [...g,
         "label": title, "value": giftStatus(g, title, price, badge, ribbon, avatar, hidden, pin),
         "text": g.payment ? [giftSpan(g.title, g.palette.text, 13, "medium"), giftSpan("\n" + l10n("Stickers.Premium"), g.palette.text, 13, "regular")] : nil,
-        "avatar": avatar ? (g.senderAvatar ?? "") : "", "sticker": g.media ? giftStickerSource(g.asset, g.payment && g.animated ? "end" : "still") : "",
+        "avatar": avatar ? (g.senderAvatar ?? "") : "", "sticker": giftStickerSource(g.model, g.payment && g.animated ? "end" : "still"),
         "backdrop": backdrop ? g.backdropKey + ",,i," + str(middle) + ",16," + (pattern ? "1" : "0") : "",
         "height": floor(exact), "glass": glass, "patternOnly": pattern, "dark": g.surface != nil || g.palette.dark,
         "clip": !glass && ribbon == nil, "surface": g.grid && backdrop ? g.palette.background : surface,

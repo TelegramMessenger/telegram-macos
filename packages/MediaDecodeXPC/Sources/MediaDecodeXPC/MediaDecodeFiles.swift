@@ -36,26 +36,29 @@ enum MediaDecodeWait {
     private static let patience: TimeInterval = 60
     private static let pause: TimeInterval = 0.01
 
-    static func wait<Value>(_ start: (@escaping (Value) -> Void) -> Void) -> Value? {
-        let answered = DispatchSemaphore(value: 0), lock = NSLock()
+    static func wait<Value>(until end: Double = PlatformClock.now + patience, unless isCancelled: (() -> Bool)? = nil, _ start: (@escaping (Value) -> Void) -> Void) -> Value? {
+        let answered = DispatchSemaphore(value: 0), lock = NSLock(), isOver = { isCancelled?() == true || PlatformClock.now >= end }
         var result: Value?
+        if isOver() { return nil }
         start { value in
             lock.withLock { result = value }
             answered.signal()
         }
-        return answered.wait(timeout: .now() + patience) == .success ? lock.withLock { result } : nil
+        while !isOver() {
+            if answered.wait(timeout: .now() + (isCancelled == nil ? end - PlatformClock.now : pause)) == .success { return lock.withLock { result } }
+        }
+        return nil
     }
 
-    static func result<Value>(_ start: (@escaping (Result<Value, MediaDecodeError>) -> Void) -> Void) -> Result<Value, MediaDecodeError> {
-        let deadline = PlatformClock.now + patience
+    static func result<Value>(until end: Double = PlatformClock.now + patience, unless isCancelled: (() -> Bool)? = nil, _ start: (@escaping (Result<Value, MediaDecodeError>) -> Void) -> Void) -> Result<Value, MediaDecodeError> {
         while true {
-            let result = wait(start) ?? .failure(.unavailable)
-            guard case .failure(.busy) = result, PlatformClock.now < deadline else { return result }
+            let result = wait(until: end, unless: isCancelled, start) ?? .failure(.unavailable)
+            guard case .failure(.busy) = result, PlatformClock.now < end else { return result }
             Thread.sleep(forTimeInterval: pause)
         }
     }
 
-    static func value<Value>(_ start: (@escaping (Result<Value, MediaDecodeError>) -> Void) -> Void) -> Value? { try? result(start).get() }
+    static func value<Value>(unless isCancelled: (() -> Bool)? = nil, _ start: (@escaping (Result<Value, MediaDecodeError>) -> Void) -> Void) -> Value? { try? result(unless: isCancelled, start).get() }
 }
 
 final class MediaDecodeChunkInput: MediaDecodeInputSource {

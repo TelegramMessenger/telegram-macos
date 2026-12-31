@@ -125,8 +125,6 @@ public enum DocumentInlineMarkdownParser {
         return low < count && entities[low].range.overlaps(range)
     }
 
-    static let tableSeparator = try! NSRegularExpression(pattern: "^\\s*+(?:\\|\\s*+)?+:?-{3,}+:?\\s*+(?:\\|\\s*+:?-{3,}+:?\\s*+)+\\|?\\s*+$")
-
     public static func wantsPage(_ input: String) -> Bool { check(input, mode: 0) }
 
     public static func hasInlineFormula(_ line: Substring) -> Bool { check(String(line), mode: 1) }

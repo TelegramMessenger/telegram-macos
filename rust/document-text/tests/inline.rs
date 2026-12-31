@@ -189,6 +189,75 @@ fn fractions_do_not_count_as_a_second_list_item() {
 }
 
 #[test]
+fn lockdown_rewrites_images_and_links_in_order() {
+    let labels = Labels { image_with_alt: "{alt} (image from {host})", image: "(image from {host})" };
+    for (input, expected) in [
+        (
+            "[Example](https://www.example.org) ![Cat](https://images.org/cat.png) ![](https://images.org/a) <img src='https://evil.org'> [Unsafe](file:///tmp/a)",
+            "Example (example.org) Cat (image from images.org) (image from images.org)  Unsafe",
+        ),
+        (
+            "![  Cat\t](https://images.org/a) ![  ](https://images.org/b)",
+            "Cat (image from images.org) (image from images.org)",
+        ),
+        ("![{host}](https://a.org) ![ alt ](file:///tmp/a) ![](file:///tmp/b)", "{host} (image from a.org) alt "),
+        ("[A.ORG](https://a.org/a_(b)) [b](<https://b.org/x> \"title\")", "A.ORG b (b.org)"),
+        ("<IMG alt='x'><image><img2> [a](https://a.org", "<image><img2> [a](https://a.org"),
+        ("<img\u{200b}><img\u{200d}><img\u{feff}><img >", "<img\u{200b}><img\u{200d}><img\u{feff}>"),
+        ("`<img> ![](http://x) [a](http://x)`", "`<img> ![](http://x) [a](http://x)`"),
+        ("  ```\n<img> ![](http://x) [a](http://x)", "  ```\n<img> ![](http://x) [a](http://x)"),
+        ("```[a](http://x)```[b](http://y)", "```[a](http://x)```b (y)"),
+    ] {
+        assert_eq!(inline::sanitize_lockdown(input, labels, |url| System.host(url)).unwrap(), expected, "{input}");
+    }
+    let input = r"[a](https://example.org/a\(b\)\\c)";
+    assert_eq!(
+        inline::sanitize_lockdown(input, labels, |url| {
+            assert_eq!(url, r"https://example.org/a(b)\c");
+            Some("example.org".into())
+        })
+        .unwrap(),
+        "a (example.org)"
+    );
+}
+
+#[test]
+fn lockdown_shows_a_host_that_ends_or_starts_inside_a_character() {
+    let labels = Labels { image_with_alt: "", image: "" };
+    for label in ["a.org\u{200d}", "a.org\u{903}", "a.org\u{e33}", "\u{600}a.org", "\u{11a3a}a.org"] {
+        let input = format!("[{label}](https://a.org/p)");
+        let shown = inline::sanitize_lockdown(&input, labels, |url| System.host(url)).unwrap();
+        assert_eq!(shown, format!("{label} (a.org)"));
+    }
+}
+
+#[test]
+fn lockdown_stops_at_two_levels_of_parentheses() {
+    let labels = Labels { image_with_alt: "", image: "" };
+    let sanitize = |text: &str| inline::sanitize_lockdown(text, labels, |url| System.host(url)).unwrap().into_owned();
+    assert_eq!(sanitize("[a](https://a.org/(b(c)))"), "a (a.org)");
+    assert_eq!(sanitize("[a](https://a.org/(b(c(d))))"), "a (a.org))))");
+}
+
+#[test]
+fn lockdown_bounds_labels_input_output_and_matches() {
+    let template = "x".repeat(4096);
+    let labels = Labels { image_with_alt: &template, image: "" };
+    let sanitize = |text: &str| inline::sanitize_lockdown(text, labels, |url| System.host(url)).map(|s| s.into_owned());
+    assert_eq!(sanitize(&"<img>".repeat(20_000)).unwrap(), "");
+    assert!(sanitize(&"<img>".repeat(20_001)).is_none());
+    assert!(sanitize(&"😀".repeat(200_000)).is_some());
+    assert!(sanitize(&"😀".repeat(200_001)).is_none());
+    assert!(sanitize(&"![a](https://example.org) ".repeat(100)).is_none());
+    assert!(sanitize(&format!("![a](https://example.org){}", "a".repeat(399_000))).is_none());
+    for labels in
+        [Labels { image: &"x".repeat(4097), ..labels }, Labels { image_with_alt: &"é".repeat(2049), ..labels }]
+    {
+        assert!(inline::sanitize_lockdown("", labels, |_| None).is_none());
+    }
+}
+
+#[test]
 fn host_match_uses_per_scalar_lowercasing() {
     let labels = Labels { image_with_alt: "[{alt} from {host}]", image: "[image from {host}]" };
     let doc = inline::read("[x.ΟΣ](https://x.οσ/)".as_bytes(), false, true, Some(labels), &mut System).unwrap();
@@ -206,4 +275,40 @@ fn marks_and_scheme_prefixes_need_whole_characters() {
     assert!(matches!(doc.entities[0].kind, Kind::Code));
     let Kind::Pre(Some(language)) = doc.entities[1].kind else { panic!() };
     assert_eq!(&doc.strings[language.range()], "a \u{301}");
+}
+
+#[test]
+fn lockdown_marks_only_links_that_cannot_close() {
+    let many = "[a](".repeat(1000);
+    let marked = |text: &str| {
+        let masked = inline::mask_unclosed_links(text);
+        assert_eq!(masked.len(), text.len());
+        text.bytes()
+            .zip(masked.bytes())
+            .enumerate()
+            .filter(|(_, (before, after))| before != after)
+            .map(|(index, pair)| {
+                assert_eq!(pair, (b'(', b'x'));
+                index
+            })
+            .collect::<Vec<_>>()
+    };
+    for (text, expected) in [
+        ("[a](b [c](d)", &[3][..]),
+        ("[a](b [c](d", &[3, 9]),
+        ("[a](b(c(d(e", &[3]),
+        ("[a](b)", &[]),
+        ("[a](\\)", &[]),
+        ("[a](b \"c\")", &[]),
+        ("[a](b \"c)", &[3]),
+        ("[a](<b>)", &[]),
+        ("[a](<b>c", &[3]),
+        ("a(b", &[]),
+        ("[a](\\(\\(\\(\\>b)", &[]),
+        ("[a](((\\>b)", &[]),
+        ("[a]((((\\>b)", &[3]),
+    ] {
+        assert_eq!(marked(text), expected, "{text}");
+    }
+    assert_eq!(marked(&many).len(), 1000);
 }

@@ -174,12 +174,12 @@ public final class GalleryPageController: PageStripSource {
     public let selectedIndex = ValuePromise<Int>(ignoreRepeated: false)
     let thumbsControl = GalleryThumbnails()
     weak var controlsView: PlatformHost?
-    weak var controlsDocument: LoomView? {
+    weak var controlsDocument: LoomScreenController? {
         didSet {
-            controlsDocument?.allowsHitTest = { [weak self] point in
-                guard let self, let panel = self.captionPanel, let document = self.controlsDocument,
+            controlsDocument?.platformView?.allowsHitTest = { [weak self] point in
+                guard let self, let panel = self.captionPanel, let document = self.controlsDocument?.platformView,
                       panel.containsContent(at: document.convert(point, to: nil)) else { return true }
-                return document.deepestElement(at: point) { $0.isInteractive || $0.kind.isScroll }.map { $0.style.id != "background" } ?? false
+                return document.pageRect(id: "thumbs")?.contains(point) == true || document.interactiveRegion(at: point).map { $0.id != "background" } ?? false
             }
         }
     }
@@ -280,9 +280,9 @@ public final class GalleryPageController: PageStripSource {
 
         window.set(.mouseMoved, with: self, priority: .low) { [weak self] event in
             guard let self else { return .rejected }
-            if let document = self.controlsDocument {
+            if let controls = self.controlsDocument, let document = controls.platformView {
                 let point = document.convert(event.locationInWindow, from: nil)
-                _ = document.handle("pointerMoved", [.bool(document.bounds.contains(point))])
+                _ = controls.handle("pointerMoved", [.bool(document.bounds.contains(point))])
             }
             if let captionView = self.captionPanel?.view {
                 let point = captionView.convert(event.locationInWindow, from: nil)
@@ -311,7 +311,7 @@ public final class GalleryPageController: PageStripSource {
         navigation.onEvent = { [weak self] name, arguments in self?.navigate(name, arguments.first) }
         navigation.loadViewIfNeeded(navigationFrame)
         if let root = navigation.view as? LoomHostView { (root.autoresizingMask, root.isEventLess) = ([.width, .height], true) }
-        navigation.loomView?.passesThroughUnpainted = true
+        navigation.platformView?.allowsHitTest = { [weak navigation] in navigation?.platformView?.interactiveRegion(at: $0).map { !$0.id.hasPrefix("navigation") } ?? false }
         navigation.handle("availability", [.bool(hasPrev), .bool(hasNext)])
         self.navigation = navigation
         if navigationInstalled, let content = window.contentHost, navigation.view.superview == nil {
@@ -523,7 +523,7 @@ public final class GalleryPageController: PageStripSource {
             caption.measure(width: captionWidth(item))
             panel.view.frame = view.bounds
             panel.view.set("protected", .bool(item.entry.isProtected(cachedData: interactions.cachedPeerData())))
-            _ = panel.view.handle("controlsChanged", [controlsDocument?.value(of: "captionBar") ?? .null])
+            _ = panel.view.handle("controlsChanged", [controlsDocument?.slotValue("captionBar") ?? .null])
             panel.show(message: caption, place: [
                 "controls": controlsView.map { .double(Double(view.measuredFromBottom($0.rect($0.bounds, toHost: view)).maxY)) } ?? .null,
                 "badge": .bool(!item.isPublicPhotoDeleted && item.entry.publicPhoto != nil && item.entry.peer is TelegramUser),

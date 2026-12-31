@@ -79,7 +79,7 @@ func heroLoaded(model) {
 let emptyRow = ["index": 0, "trait": ["name": "", "rarity": nil, "tint": "#5288C1"]]
 func currentRow(items, index) = items[min(index, count(items) - 1)] ?? emptyRow
 func assetIndex(row) = row.trait.assetIndex ?? -1
-func heroAsset(index) = currentRow(modelRows, index).trait.fileId ?? ""
+func heroSticker(index) = currentRow(modelRows, index).trait.model ?? ""
 func backdropName(backdrop, symbol) = "uniqueGiftBackdrop:" + hex(backdrop.center) + "," + hex(backdrop.edge) + "," + hex(backdrop.pattern) + "," + (symbol.fileId ?? "0")
 func headerAssets() {
     let backdrop = currentRow(backdropRows, effectiveBackdropIdx()).trait
@@ -283,11 +283,11 @@ PageLayer {
                 for hero in slice(heroEntries(), 0, 2) key hero.model {
                     let lifted = hero.pending && !reduce
                     ZStack(alignment: .topLeading) {
-                        Media("giftHeroSticker:\(heroAsset(hero.model))").frame(width: heroSize, height: heroSize)
+                        Media(heroSticker(hero.model)).frame(width: heroSize, height: heroSize)
                             .scale(lifted ? 0.8 : 1).offset(y: lifted ? 12 : 0).animation(duration: reduce ? 0 : 0.6, curve: .spring)
                             .onChange { if newValue.event == "load" { heroLoaded(hero.model) } }
                     }.frame(width: heroSize, height: heroSize)
-                        .opacity(hero.pending ? 0 : 1).animation(duration: 0.3, curve: .easeOut)
+                        .opacity(hero.pending ? 0.01 : 1).animation(duration: 0.3, curve: .easeOut)
                         .transition(reduce ? "|fade/0.22" : "|shrink@0.86/0.22")
                         .margin(leading: (380 - heroSize) / 2, top: heroTop).pressScale(1.03).onTap { }.accessibility(role: "none").id("heroGift.\(hero.model)")
                 }
@@ -383,7 +383,8 @@ on backdropReady(name) {
     }
     if name == target.gradient { readyGradient = name }
     if name == target.pattern { readyPattern = name }
-    if readyGradient != target.gradient || (target.pattern != "" && readyPattern != target.pattern) { return }
+    let sameGradient = visibleBackdrop != nil && visibleBackdrop.gradient == target.gradient
+    if (!sameGradient && readyGradient != target.gradient) || (target.pattern != "" && readyPattern != target.pattern) { return }
     priorBackdrop = visibleBackdrop
     visibleBackdrop = target
     if priorBackdrop != nil {

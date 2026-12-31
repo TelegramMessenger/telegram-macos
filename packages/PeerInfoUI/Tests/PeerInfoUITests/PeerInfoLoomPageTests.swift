@@ -39,7 +39,6 @@ final class PeerInfoLoomPageTests: XCTestCase {
         XCTAssertEqual(page.rectOf(item: rows[1]), NSMakeRect(0, 300, 400, 96))
         XCTAssertEqual(page.rectOf(item: rows[2]), NSMakeRect(0, 396, 400, 504))
         XCTAssertTrue(page.item(stableId: AnyHashable(2)) === rows[1])
-        XCTAssertEqual(page.rowOwnerVisibleRows(), NSMakeRange(0, 3))
         XCTAssertEqual(page.liveDocumentOffset.y, 0)
 
         let updated = StubHostedRow(2, height: 140)
@@ -107,8 +106,8 @@ final class PeerInfoLoomPageTests: XCTestCase {
         XCTAssertEqual(screenView.frame, NSMakeRect(12, 28, 400, 600))
         XCTAssertEqual(screenView.autoresizingMask, [])
         XCTAssertTrue(screenView.clipsContent)
-        XCTAssertNotNil(view.hostHitTest); XCTAssertNotNil(view.onHostPrimaryPointer)
-        XCTAssertNotNil(view.onHostSecondaryPointer); XCTAssertNotNil(view.onWindowChange)
+        XCTAssertNil(view.hostHitTest); XCTAssertNil(view.onHostPrimaryPointer)
+        XCTAssertNil(view.onHostSecondaryPointer); XCTAssertNotNil(view.onWindowChange)
         XCTAssertEqual(view.onUnconsumedScrollWheel?(wheelNotch), true)
 
         var viewportChanges = 0

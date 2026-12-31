@@ -57,6 +57,6 @@ public final class MediaEncodeSounds: PlatformAACEncoder {
 
     private func open(_ buffer: PlatformAudioSampleBuffer) -> MediaEncodeSession? {
         MediaEncodeSession(.sounds(.init(inputRate: Int32(buffer.rate), inputChannels: Int32(buffer.channels), rate: Int32(configuration.outputSampleRate),
-                                         channels: Int32(configuration.outputChannels), bitRate: Int32(configuration.bitRate))), service: service)
+                                         channels: Int32(configuration.outputChannels), bitRate: Int32(configuration.bitRate))), service: service, isCancelled: configuration.cancellation?.isCancelled)
     }
 }

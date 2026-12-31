@@ -355,7 +355,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
     }
 
     func openCollectible(_ collectible: WalletContext.Collectible, action: String) {
-        let source = screen?.loomView.map { LoomModalSource.element(WalletCollectablesGrid.elementId(collectible.address), in: $0) } ?? .automatic
+        let source = screen?.platformView.map { LoomModalSource.element(WalletCollectablesGrid.elementId(collectible.address), in: $0) } ?? .automatic
         if action == "assignUsername" {
             LoomScreens.present("wallet.recipient", context: context, native: ["wallet": walletContext, "usernameItem": collectible], source: source)
             return
