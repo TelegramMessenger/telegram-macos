@@ -126,9 +126,10 @@ public enum AppHooks {
         AppActions.register(.featureOpenQrStudio) { showQrStudio(context: $0, peerId: $1.0, morphSource: $1.1, analyticsContext: $1.2) }
         AppActions.register(.dataUsageClearWidgetStorage) { HTMLWidgetStorage.shared.removeAll(basePath: $0.account.basePath, peerId: $1) }
         installPortableActions()
-        FeatureFilePanelsHooks.showSavedPathSuccess = { path in
+        FeatureFilePanelsHooks.showSavedPathSuccess = { path, window in
             guard let context = account() else { return }
-            showSaveModal(for: context.window, context: context, kind: "file", onReveal: {
+            let target = window.flatMap { Platform.current.application.windowState($0).isOrderedIn ? $0 : nil } ?? context.window
+            showSaveModal(for: target, context: context, kind: "file", onReveal: {
                 Platform.current.workspace.activateFileViewerSelecting([URL(fileURLWithPath: path)])
             })
         }
