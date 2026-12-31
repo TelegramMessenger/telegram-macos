@@ -903,13 +903,6 @@ name = "telegram-news-reader-plan"
 version = "0.1.0"
 
 [[package]]
-name = "telegram-notification-store"
-version = "0.1.0"
-dependencies = [
- "telegram-characters",
-]
-
-[[package]]
 name = "telegram-page-tables"
 version = "0.1.0"
 
@@ -1149,7 +1142,6 @@ dependencies = [
  "telegram-news-avatars",
  "telegram-news-changes",
  "telegram-news-reader-plan",
- "telegram-notification-store",
  "telegram-page-tables",
  "telegram-palette-file",
  "telegram-particles",

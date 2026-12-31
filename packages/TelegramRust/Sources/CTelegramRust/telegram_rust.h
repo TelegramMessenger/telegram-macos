@@ -552,19 +552,10 @@ TELEGRAM_RUST_FILL(telegram_poll_rules_plan);
 TELEGRAM_RUST_FILL(telegram_proxy_rules_check);
 TELEGRAM_RUST_ANSWER(telegram_proxy_rules_endpoint);
 TELEGRAM_RUST_RAW_FILL(telegram_localized_format);
-TELEGRAM_RUST_ANSWER(telegram_notification_call);
-TELEGRAM_RUST_ANSWER(telegram_notification_store_open);
-TELEGRAM_RUST_ANSWER(telegram_notification_store_copy);
-TELEGRAM_RUST_ANSWER(telegram_notification_store_step);
 TELEGRAM_RUST_ANSWER(telegram_images_heif_canvas_open);
 TELEGRAM_RUST_ANSWER(telegram_images_heif_canvas_draw);
 TELEGRAM_RUST_ANSWER(telegram_images_heif_canvas_pixels);
 TELEGRAM_RUST_RAW_FILL(telegram_drop_target_landing);
-
-TELEGRAM_RUST_ANSWER(telegram_notification_call);
-TELEGRAM_RUST_ANSWER(telegram_notification_store_open);
-TELEGRAM_RUST_ANSWER(telegram_notification_store_copy);
-TELEGRAM_RUST_ANSWER(telegram_notification_store_step);
 
 TELEGRAM_RUST_ANSWER(telegram_language_codes);
 TELEGRAM_RUST_ANSWER(telegram_sticker_key_paths);
