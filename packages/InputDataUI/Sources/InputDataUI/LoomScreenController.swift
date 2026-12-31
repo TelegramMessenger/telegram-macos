@@ -868,7 +868,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         return stateTitle ?? titleText ?? environment.context.localize(titleKey.isEmpty ? document.title : titleKey)
     }
     private var hasClearBackground: Bool { document.meta["background"]?.asString == "clear" }
-    private var containerBackground: PaletteColor? { document.meta["containerBackground"]?.asString.flatMap(PaletteColor.init(stringValue:)) }
+    private var containerBackground: PaletteColor? { meta["containerBackground"]?.asString.flatMap(PaletteColor.init(stringValue:)) }
     open override var backdorColor: LoomColor {
         if let key = containerBackground { return presentation.colors[key].cgColor }
         return hasClearBackground ? .clear : super.backdorColor
