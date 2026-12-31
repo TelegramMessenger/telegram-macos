@@ -3,7 +3,7 @@ import PlatformServices
 import InputDataUI
 import LocalAnimations
 import LoomCompiler
-import LoomApp; import LoomCore
+import LoomApp
 import LoomTelegram
 import LoomUI
 import SwiftSignalKit

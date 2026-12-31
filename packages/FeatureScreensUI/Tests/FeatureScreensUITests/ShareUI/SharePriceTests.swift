@@ -3,7 +3,7 @@ import ChatCore
 import ChatModeTypes
 import HiddenChats
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import LoomUI
 import SwiftSignalKit
