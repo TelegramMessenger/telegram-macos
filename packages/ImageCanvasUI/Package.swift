@@ -13,7 +13,7 @@ let macTests: [Target.Dependency] = portableOnly ? [] : [
     .product(name: "LoomAppKit", package: "LoomAppKit"), .product(name: "ImageDecodeServer", package: "ImageDecodeXPC"),
     .product(name: "MediaDecodeServer", package: "MediaDecodeXPC"),
 ]
-let macTestFiles = ["EditImageCanvasWebmTests.swift", "EditVideoMediaTests.swift", "EditVideoExportTests.swift", "VideoEditorSpaceKeyTests.swift"]
+let macTestFiles = ["EditImageCanvasWebmTests.swift", "EditVideoMediaTests.swift", "EditVideoExportTests.swift", "VideoEditorSpaceKeyTests.swift", "AvatarBackgroundTests.swift", "AvatarVideoExportTests.swift"]
 
 let rules: [Target] = [
     .target(name: "PhotoEditing", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
@@ -37,6 +37,7 @@ package = Package(
         .package(name: "InputDataUI", path: "../InputDataUI"), .package(name: "ImageDecodeXPC", path: "../ImageDecodeXPC"), .package(name: "DocumentXPC", path: "../DocumentXPC"),
         .package(name: "Loom", path: "../Loom"), .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "TelegramRust", path: "../TelegramRust"),
+        .package(name: "FeatureNavigation", path: "../FeatureNavigation"), .package(name: "TelegramUtils", path: "../TelegramUtils"),
     ] + macPackages,
     targets: rules + [
         .target(
@@ -44,7 +45,7 @@ package = Package(
             dependencies: [
                 "PhotoEditing", "AppAnalytics", "SharedCore", "TelegramTheme", "TelegramMediaImages",
                 "TelegramMedia", "LottiePlayer", "MediaDecodeXPC", "TelegramContext", "OnDeviceSpeech", "InputDataUI",
-                "LoomTelegram",
+                "LoomTelegram", "FeatureNavigation", "TelegramUtils",
                 .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "TelegramRust", package: "TelegramRust"),
@@ -54,7 +55,7 @@ package = Package(
         .testTarget(
             name: "ImageCanvasUITests",
             dependencies: [
-                "DocumentXPC", "ImageCanvasUI", "LottiePlayer", "MediaDecodeXPC", "PhotoEditing", "TelegramMedia", "SharedCore", "TelegramTheme", "TelegramContext", "InputDataUI", "LoomTelegram",
+                "DocumentXPC", "FeatureNavigation", "ImageCanvasUI", "LottiePlayer", "MediaDecodeXPC", "PhotoEditing", "TelegramMedia", "SharedCore", "TelegramTheme", "TelegramContext", "InputDataUI", "LoomTelegram",
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "LoomApp", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
@@ -62,5 +63,13 @@ package = Package(
     ]
 )
 } else {
-package = Package(name: "ImageCanvasUI", dependencies: [.package(name: "TelegramRust", path: "../TelegramRust")], targets: rules)
+package = Package(
+    name: "ImageCanvasUI",
+    products: [.library(name: "ImageCanvasUI", targets: ["ImageCanvasUI"])],
+    dependencies: [.package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "MediaDecodeXPC", path: "../MediaDecodeXPC"), .package(name: "TelegramRust", path: "../TelegramRust")],
+    targets: rules + [
+        .target(name: "ImageCanvasUI", dependencies: [.product(name: "LoomApp", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"), .product(name: "TelegramRust", package: "TelegramRust")], path: "Sources/ImageCanvasUI/AvatarFrames"),
+        .testTarget(name: "ImageCanvasUITests", dependencies: ["ImageCanvasUI", .product(name: "PlatformServices", package: "PlatformServices")], path: "Tests/ImageCanvasUITests/AvatarFrames"),
+    ]
+)
 }

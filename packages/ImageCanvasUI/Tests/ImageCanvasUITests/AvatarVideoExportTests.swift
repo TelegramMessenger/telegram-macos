@@ -2,7 +2,7 @@ import AVFoundation
 import PlatformServices
 import LoomAppKit
 import XCTest
-@testable import AvatarEditorUI
+@testable import ImageCanvasUI
 
 final class AvatarVideoExportTests: XCTestCase {
     func testFractionalMillisecondTrimAgreesWithCoreMedia() throws {

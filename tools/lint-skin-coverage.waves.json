@@ -11,7 +11,7 @@
     {"id": "chat", "title": "Chat: history, header, composer, entertainment panel", "done": true,
      "match": ["ChatUI/", "PreviewSenderUI/", "PollResultsUI/", "EntertainmentUI/(?!premium\\.)"]},
     {"id": "profile", "title": "Profile and shared media", "done": true,
-     "match": ["PeerInfoUI/", "PeerMediaUI/", "AvatarEditorUI/"]},
+     "match": ["PeerInfoUI/", "PeerMediaUI/", "ImageCanvasUI/avatar\\."]},
     {"id": "calls", "title": "Calls and group calls", "done": true,
      "match": ["CallsUI/", "GroupCallScreenUI/"]},
     {"id": "stories", "title": "Stories", "done": true,

@@ -1,5 +1,4 @@
 import AppAnalytics
-import AvatarEditorUI
 import ChatCore
 import ChatHistoryModel
 import ChatModeTypes

@@ -2,7 +2,7 @@ import AccountTestSupport
 import ApiCredentials
 import AppAnalytics
 @testable import AppWiring
-@testable import AvatarEditorUI
+@testable import ImageCanvasUI
 import ChatCore
 import ChatHistoryModel
 @testable import ChatListUI

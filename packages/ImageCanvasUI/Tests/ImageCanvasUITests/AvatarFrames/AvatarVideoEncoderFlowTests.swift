@@ -1,7 +1,7 @@
 import Foundation
 import PlatformServices
 import XCTest
-@testable import AvatarEditorUI
+@testable import ImageCanvasUI
 
 private final class EmptyPixels: PlatformImageStorage {
     func pixels() -> PlatformPixels? { nil }

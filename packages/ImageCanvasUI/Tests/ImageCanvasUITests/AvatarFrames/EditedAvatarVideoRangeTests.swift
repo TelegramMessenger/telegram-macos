@@ -1,5 +1,5 @@
 import XCTest
-@testable import AvatarEditorUI
+@testable import ImageCanvasUI
 
 final class EditedAvatarVideoRangeTests: XCTestCase {
     func testTrimAndThumbnailUseMillisecondTiming() throws {

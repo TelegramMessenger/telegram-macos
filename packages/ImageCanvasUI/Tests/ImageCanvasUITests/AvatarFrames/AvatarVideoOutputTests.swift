@@ -1,7 +1,7 @@
 import Foundation
 import PlatformServices
 import XCTest
-@testable import AvatarEditorUI
+@testable import ImageCanvasUI
 
 final class AvatarVideoOutputTests: XCTestCase {
     private let platform = Platform.current

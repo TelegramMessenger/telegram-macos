@@ -545,16 +545,16 @@ screens:
     sources: ["class:ChatListUI/QuickSwitcherModalController"]
   media_editor.avatar_constructor:
     status: live
-    sources: ["class:AvatarEditorUI/AvatarConstructorController"]
+    sources: ["class:ImageCanvasUI/AvatarConstructorController"]
   media_editor.drawing:
     status: live
     sources: ["class:ImageCanvasUI/EditImageCanvasController"]
   media_editor.image:
     status: live
-    sources: ["class:AvatarEditorUI/EditImageModalController"]
+    sources: ["class:ImageCanvasUI/EditImageModalController"]
   media_editor.video_avatar:
     status: static
-    sources: ["class:AvatarEditorUI/VideoAvatarModalController"]
+    sources: ["class:ImageCanvasUI/VideoAvatarModalController"]
   media_player.playlist:
     status: static
     sources: ["class:FeatureScreensUI/PlayerListController"]

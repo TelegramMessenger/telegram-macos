@@ -131,7 +131,7 @@ SUITES = [
     {"package": "AIAssistantUI", "suite": "AssistantRulesTests", "submodules": []},
     {"package": "AssistantStudio", "suite": "AssistantStudioTests", "rust_bridge": True, "submodules": []},
     {"package": "AssistantStudio", "suite": "StudioCoreTests", "rust_bridge": True, "submodules": ["packages/Loom"], "app_data": True, "optimized": False},
-    {"package": "AvatarEditorUI", "suite": "AvatarEditorUITests", "rust_bridge": True, "submodules": []},
+    {"package": "ImageCanvasUI", "suite": "ImageCanvasUITests", "rust_bridge": True, "submodules": []},
     {"package": "StoriesUI", "suite": "StoryViewerPolicyTests", "submodules": []},
     {"package": "PeerModerationUI", "suite": "ModerationRulesTests", "submodules": []},
     {"package": "PollResultsUI", "suite": "PollDraftRulesTests", "submodules": []},
