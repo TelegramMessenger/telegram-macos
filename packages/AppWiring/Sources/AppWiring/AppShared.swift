@@ -189,7 +189,7 @@ open class AppShared: SharedAccountCore, SharedAudioPlayer {
         let value = player.swap(nil)
         playing.set(nil)
         value?.controller.stop()
-        openWindows.forEach { $0.bindings.rootNavigation().hideHeader(.audio, animated: animated) }
+        openWindows.forEach { $0.bindings.rootNavigation().hideBar(.audio, animated: animated) }
     }
 }
 

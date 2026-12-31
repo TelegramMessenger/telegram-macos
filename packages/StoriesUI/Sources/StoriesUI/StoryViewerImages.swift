@@ -116,7 +116,7 @@ final class StoryViewerImages: LoomAppDataHost, LoomScreenLibrary {
         let engine = context.engine, usual: EngineStoryViewListContext.SortMode = isChannel ? .repostsFirst : .reactionsFirst
         let sort = ["recent": .recentFirst, "reposts": .repostsFirst, "reactions": .reactionsFirst][order] ?? usual, active: EngineStoryViewListContext
         if filter != "contacts" && sort == usual && query.isEmpty { active = lists.everyone } else {
-            let views = story.views ?? .init(seenCount: 0, reactedCount: 0, forwardCount: 0, seenPeers: [], reactions: [], hasList: false)
+            let views = story.views ?? .init(seenCount: 0, reactedCount: 0, forwardCount: 0, seenPeers: [], reactions: [], topReactors: [], paidUnlocksCount: 0, hasList: false)
             active = lists.open(contacts: filter == "contacts", searching: !query.isEmpty) {
                 engine.messages.storyViewList(peerId: peerId, id: story.id, views: views, listMode: filter == "contacts" ? .contacts : .everyone, sortMode: sort, searchQuery: query.isEmpty ? nil : query, parentSource: $0)
             }

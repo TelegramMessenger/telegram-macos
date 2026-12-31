@@ -1,4 +1,5 @@
 import ColorPalette
+import Dispatch
 import InlineStickerLayer
 import InputDataUI
 import LocalAnimations
@@ -24,6 +25,15 @@ public extension AppHooks {
             (screen.account as? any AccountContextProtocol).flatMap { LoomEmojiStatusLayer.make(element, avatars: screen.images as? LoomPeerLookup, context: $0) }
         })
     }
+
+    static func installStatusFrames(_ shared: SharedAccountCore) {
+        FrameSource.shared?.resolve("status") { [weak shared] name in
+            guard let id = Int64(name) else { return nil }
+            return EmojiFrames.resolved(EmojiFrames.descriptor(fileId: id), fileId: id, engine: {
+                DispatchQueue.main.sync { shared?.openAccounts?.state?.primary.map { TelegramEngine(account: $0) } }
+            })
+        }
+    }
 }
 
 public extension AppAccountContext {
@@ -33,6 +43,7 @@ public extension AppAccountContext {
             guard let self else { return nil }
             let color = PlatformColor(tint)
             return LoomInlineImage.make(id, tint: color) ?? LoomInlineLottie.make(id, size: size, tint: color, context: self) ?? LoomInlineLottie.screenSticker(id, size: size, context: self)
+                ?? LoomAnimatedEmoji.make(id, size: size, tint: tint, context: self)
         }
         pipeline.register("qr:", loader: loomQrCode)
         configure(pipeline)

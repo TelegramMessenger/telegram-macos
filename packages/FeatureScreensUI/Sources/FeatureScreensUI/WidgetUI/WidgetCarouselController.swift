@@ -1,6 +1,5 @@
 import InputDataUI
 import LoomApp
-import LoomUI
 import PlatformServices
 import SwiftSignalKit
 import TelegramContext
@@ -32,7 +31,7 @@ final class WidgetCarousel: LoomBoundLibrary {
 
     func bind(_ screen: inout LoomScreenConfiguration) {
         screen.state.merge(state) { $1 }
-        screen.media = { [weak self] element, _ in self?.load(element.style.image).map { LoomDocumentModalView.HostedControl(view: $0.view) } }
+        screen.views = { [weak self] name, _, _ in self?.load(name).flatMap { LoomScreenView($0.view) } }
     }
 
     func attach(_ screen: LoomScreenController) {

@@ -1,10 +1,101 @@
 import "./chat.header.part.common.loom"
-import "./chat.header.title.parts.loom"
 import "./chat.header.part.layout.loom"
+import peerStatus from "telegram:peerStatus"
+
+component ChatTitleActivity(a, available) {
+    let indicatorWidth = activityIndicatorWidth(a.kind)
+    ZStack(alignment: .topLeading) {
+        ActivityIndicator(kind: a.kind, color: a.color, base: a.base)
+            .margin(top: a.kind == 4 ? -1 : -4)
+            .id("activity.indicator")
+        TintedLabel(text: a.text, font: 13, ink: a.color)
+            .lineLimit(1)
+            .frame(maxWidth: max(0, available - indicatorWidth))
+            .margin(leading: indicatorWidth)
+            .id("activity.text")
+    }
+        .frame(height: a.h)
+        .accessibility(role: "none")
+}
+
+component ChatTitleAvatarContent(v, storyLoading) {
+    ChatHeaderAvatarContent(v: v, storyLoading: storyLoading)
+    if v.video != nil {
+        ProfileAvatarVideo(source: "title:video:" + v.video, side: v.side, radius: v.side / 2)
+            .margin(leading: v.inset, top: v.inset).animation(duration: v.ia ?? 0, curve: "easeOut")
+            .accessibility(role: "none").id("avatar.video")
+    }
+}
+
+func avatarMaskPoint(x, y) = fixed(x, 4) + " " + fixed(y, 4)
+
+func avatarMaskCircle(x, y, radius) {
+    let k = radius * 0.5522847498
+    let right = avatarMaskPoint(x + radius, y)
+    let bottom = avatarMaskPoint(x, y + radius)
+    let left = avatarMaskPoint(x - radius, y)
+    let top = avatarMaskPoint(x, y - radius)
+    return "M" + right
+        + " C" + avatarMaskPoint(x + radius, y + k) + " " + avatarMaskPoint(x + k, y + radius) + " " + bottom
+        + " C" + avatarMaskPoint(x - k, y + radius) + " " + avatarMaskPoint(x - radius, y + k) + " " + left
+        + " C" + avatarMaskPoint(x - radius, y - k) + " " + avatarMaskPoint(x - k, y - radius) + " " + top
+        + " C" + avatarMaskPoint(x + k, y - radius) + " " + avatarMaskPoint(x + radius, y - k) + " " + right + " Z"
+}
+
+func companionAvatarMask(side, step) {
+    let edge = fixed(side, 4)
+    let radius = side / 2 + 2
+    let rect = "M0 2.0000 H" + edge + " V" + fixed(side + 2, 4) + " H0 Z"
+    let circle = avatarMaskCircle(side / 2 + step, radius, radius)
+    return ["path": rect + " " + circle, "width": step - 2 + radius * 2, "height": radius * 2, "y": -2]
+}
+
+func titleAvatarMask(v, step) {
+    let side = v.size
+    let edge = fixed(side, 4)
+    return v.holePath != nil ? ["path": v.holePath, "width": v.holeW, "height": v.holeH, "y": v.holeY]
+        : v.holeOn ? companionAvatarMask(side, step)
+        : ["path": "M0 0 H" + edge + " V" + edge + " H0 Z", "width": side, "height": side, "y": 0]
+}
+
+component ChatTitleAvatar(v, storyLoading, step) {
+    let mask = titleAvatarMask(v, step)
+    TitleAvatarCutout(size: v.size, mask: mask) {
+        ChatTitleAvatarContent(v: v, storyLoading: storyLoading)
+    }
+}
+
+component ChatTitleLiveBadge(v, x, y) {
+    if v.liveOn == true {
+        Picture(name: v.live)
+            .frame(width: v.liveW, height: v.liveH)
+            .margin(leading: x + (v.liveX ?? (v.size - v.liveW) / 2), top: y + (v.liveY ?? v.size - v.liveH))
+            .id("avatar.live")
+    }
+}
+
+component ChatTitleTopicIcon(t) {
+    Picture(name: t.image)
+        .frame(width: 30, height: 30)
+        .id("topic.image")
+}
 
 func titleMaxWidth(width, titleX, rightInset) = max(0, width - titleX - 14 - rightInset)
 func titleStatusMaxWidth(width, baseX) = max(0, width - baseX - 14)
 func titleFloor(scale, v) = floor(v * scale) / scale
+
+func headerBadgePeer(peer, left) = !left && (peer.isScam || peer.isFake) ? [...peer, "isVerified": false] : peer
+
+func headerBadgeWidth(peer, left) = peerStatus.markWidth(headerBadgePeer(peer, left), left)
+
+func headerNameBadge(p, left, reduced) = peerStatus.nameBadge(headerBadgePeer(p.nameMarks, left), left, false, true, false, reduced || p.liteEmoji == true)
+
+func headerBadgeLabel(peer, left) = peerStatus.spoken(peerStatus.presentation(peerStatus.mask(headerBadgePeer(peer, left), left)).label)
+
+func titleTopicSource(frameKey, reduceMotion) {
+    let playback = reduceMotion ? ":still" : ":once:count=2:end=first:rate=30"
+    return "frames:" + frameKey + playback + ":tint"
+}
 
 func titleStatusSpans(status, color, dots) {
     let text = [["text": status, "color": color]]
@@ -19,7 +110,7 @@ func headerCompanionMask(side, offset) {
     return ["path": "M0 0H\(side)V\(side)H0Z " + circle, "fillRule": "evenOdd"]
 }
 
-component HeaderTitle(p, width, ns, rtl, dots = 0, desktop = false, textX = nil, top = nil, statusTop = nil) {
+component HeaderTitle(p, width, ns, rtl, dots = 0, desktop = false, textX = nil, top = nil, statusTop = nil, reduced = false) {
     let companions = headerCompanions(p.companions)
     let offset = p.companionOffset ?? 17
     let companionMask = count(companions) > 1 ? headerCompanionMask(p.avatar, rtl ? -offset : offset) : ""
@@ -28,14 +119,19 @@ component HeaderTitle(p, width, ns, rtl, dots = 0, desktop = false, textX = nil,
     let avatarY = (40 - p.avatar) / 2
     let measured = p.layoutScale != nil
     let textHeight = p.textHeight != nil ? p.textHeight : headerTitleHeight(p.title)
-    let titleX = measured ? baseX + (p.titleInset ?? (p.leftW > 0 ? p.leftW + 4 : 0) + (p.lock != "" ? p.lockW + 4 : 0)) : p.titleX
+    let left = headerNameBadge(p, true, reduced)
+    let right = headerNameBadge(p, false, reduced)
+    let locked = (p.lock ?? "") != ""
+    let titleX = measured ? baseX + (p.titleInset ?? (left.width > 0 ? left.width + 4 : 0) + (locked ? p.lockW + 4 : 0)) : p.titleX
     let twoLines = p.secondLine ?? (statusShown || p.act.on == true)
     let pinned = measured && twoLines && top != nil && statusTop != nil
     let titleY = pinned ? top : measured ? titleFloor(p.layoutScale, ((p.layoutHeight ?? 40) - (twoLines ? textHeight + 14 : textHeight)) / 2) : p.titleY
     let textBottom = pinned ? statusTop - 1 : measured ? titleY + textHeight : 0
     let lockX = measured ? titleX - p.lockW - 4 : p.lockX
     let lockY = measured ? titleFloor(p.layoutScale, titleY + (textHeight - p.lockH) / 2 + 1) : p.lockY
-    let leftY = measured ? titleFloor(p.layoutScale, titleY + (textHeight - (p.leftLayoutHeight ?? p.leftH)) / 2) : p.leftY
+    let leftY = measured ? titleFloor(p.layoutScale, titleY + (textHeight - (p.leftLayoutHeight ?? left.height)) / 2) : p.leftY
+    let titleWidth = titleMaxWidth(width, titleX, p.rightInset ?? (right.width > 0 ? right.width + 4 : 0))
+    let badgeScope = ns + (p.nameMarks.id ?? "") + "|"
     ZStack(alignment: .topLeading) {
         if p.av.mode == "drawn" {
             ChatTitleAvatar(v: p.av, storyLoading: p.storyLoading, step: offset).margin(leading: 4, top: avatarY).id(ns + "avatar")
@@ -52,27 +148,26 @@ component HeaderTitle(p, width, ns, rtl, dots = 0, desktop = false, textX = nil,
             ChatTitleTopicIcon(t: p.topicIcon).margin(leading: 5, top: 5).id(ns + "topic")
         }
         for step in p.topic == true && (p.topicIcon.emoji ?? "") != "" ? [p.topicIcon.fades ?? 0] : [] key step {
-            Media("title:topic:" + p.topicIcon.emoji).frame(width: 30, height: 30).margin(leading: 5, top: 5).hitThrough()
+            TintedMedia(name: titleTopicSource(p.topicIcon.emoji, p.topicIcon.reduceMotion), ink: .accent)
+                .frame(width: 30, height: 30).margin(leading: 5, top: 5).hitThrough()
                 .zIndex(step).transition("|fade/0.2/easeOut").id(ns + "topic-" + step)
         }
-        if p.lock != "" {
+        if locked {
             Picture(name: partImage(ns, p.lock)).frame(width: p.lockW, height: p.lockH).margin(leading: lockX, top: lockY).id(ns + "lock")
         }
-        if p.leftW > 0 && p.leftH > 0 {
-            Media("title:left").frame(width: p.leftW, height: p.leftH).margin(leading: baseX, top: leftY).id(ns + "left")
+        if left.width > 0 {
+            PeerNameBadge(badge: left, id: badgeScope + "left")
+                .margin(leading: baseX, top: leftY).id(ns + "left")
         }
         HStack(alignment: .top, spacing: 0) {
             if desktop {
-                TintedLabel(text: p.title, font: "body", ink: .text, weight: "semibold").lineLimit(1).frame(maxWidth: titleMaxWidth(width, titleX, p.rightInset ?? (p.rightW > 0 ? p.rightW + 4 : 0))).id(ns + "title")
+                TintedLabel(text: p.title, font: "body", ink: .text, weight: "semibold").lineLimit(1).frame(maxWidth: titleWidth).id(ns + "title")
             } else {
-                TintedLabel(text: p.title, font: 13, ink: .text, weight: "medium").lineLimit(1).frame(maxWidth: titleMaxWidth(width, titleX, p.rightInset ?? (p.rightW > 0 ? p.rightW + 4 : 0))).id(ns + "title")
+                TintedLabel(text: p.title, font: 13, ink: .text, weight: "medium").lineLimit(1).frame(maxWidth: titleWidth).id(ns + "title")
             }
-            if p.mark.on == true {
-                ZStack(alignment: .topLeading) {
-                    ChatTitleStatusMark(s: p.mark, height: p.rightH)
-                }.frame(width: p.rightW, height: p.rightH).margin(leading: 2, top: 1).id(ns + "right")
-            } else if p.rightW > 0 && p.rightH > 0 {
-                Media("title:right").frame(width: p.rightW, height: p.rightH).margin(leading: 2, top: 1).id(ns + "right")
+            if right.width > 0 {
+                PeerNameBadge(badge: right, id: badgeScope + "right")
+                    .margin(leading: 2, top: 1).id(ns + "right")
             }
         }.margin(leading: titleX, top: titleY)
         if statusShown {

@@ -1,4 +1,4 @@
-import InlineStickerLayer; import PlatformServices
+import PlatformServices
 import HiddenChats
 import Foundation
 import AppAnalytics
@@ -44,25 +44,17 @@ public final class BrowserStateContext {
         let rawPeer = peer._asPeer()
         let avatars = LoomPeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages, placeholderFont: { _ in .avatar(18) })
         avatars.update([rawPeer])
-        let layers: LoomHostedLayerFactory = { element in
-            LoomEmojiStatusLayer.make(element, avatars: avatars as? any LoomPeerLookup, context: context)
-        }
-
         let title = rawPeer.displayTitle
-        let statusSize = PremiumStatusControl.controlSize(rawPeer, false, left: false)
-
-        var state: [String: Value] = [
+        let facts = Value.record(LoomPeerRecord.marks(rawPeer))
+        let state: [String: Value] = [
             "title": .string(title),
             "avatar": .string(LoomPeerAvatars.name(peer.id)),
+            "peerId": .string(String(peer.id.toInt64())),
+            "initialPeer": facts,
+            "liteEmoji": .bool(context.isLite(.emoji)),
         ]
-        if let statusSize {
-            state["mark"] = .string("peerStatus:\(peer.id.toInt64())")
-            state["markWidth"] = .int(Int(statusSize.width))
-            state["markHeight"] = .int(Int(statusSize.height))
-        }
-
         let source = LoomScreenSource.bundled(id: "webapp.terms_header", bundle: .module)
-        let content: Value = .record(["title": .string(title), "markWidth": state["markWidth"] ?? .null,
+        let content: Value = .record(["title": .string(title), "peer": facts,
                                       "info": LoomParsedSpans(LoomRichMarkdown.parse(L.bot.moreAbout)).asValueList()])
         let region = ModalAlertData.LoomRegion(
             source: source,
@@ -70,7 +62,6 @@ public final class BrowserStateContext {
             height: ModalAlertData.LoomRegion.measuredHeight(source: source, content: content),
             account: context,
             images: avatars,
-            layers: layers,
             onEvent: { name, _ in if name == "info" { onInfo() } }
         )
         return ModalAlertData.Header(id: "header", loom: region)

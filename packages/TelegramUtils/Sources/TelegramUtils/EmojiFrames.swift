@@ -57,6 +57,8 @@ public struct EmojiFrameRegistration {
     public func source(_ playback: EmojiFramePlayback, still: Bool = false) -> String {
         source(mode: playback.mode(still: still || kind == .stillImage))
     }
+    public var themedKey: String { theme.contentFilter.marking(key) }
+    public func themedSource(_ playback: EmojiFramePlayback) -> String { "frames:\(themedKey):\(playback.mode(still: kind == .stillImage))" }
     public func cancel() { registration.cancel() }
 }
 
@@ -180,8 +182,8 @@ public enum EmojiFrames {
         let forcedTint = explicitColor != nil
         let tintable = forcedTint || (file.map(isTintable) ?? false)
         let descriptor = descriptor(fileId: id, file: file, tintable: tintable)
-        guard let token = registerToken(descriptor, fileId: id, file: file, forcedTint: forcedTint,
-                                        engine: engine, provider: provider, resolveFile: resolveFile) else { return nil }
+        let frames = resolved(descriptor, fileId: id, file: file, forcedTint: forcedTint, engine: { engine }, resolveFile: resolveFile)
+        guard let token = provider.register(frames), !token.key.isEmpty, token.key.utf8.count <= 4096, !token.key.contains(":") else { return nil }
         let tint = tintColor(for: file, textColor: textColor, explicit: explicitColor, defaultStatusColor: defaultStatusColor)
         return EmojiFrameRegistration(registration: token, kind: descriptor.kind, tintable: tintable, placeholder: file == nil, tint: tint)
     }
@@ -197,8 +199,9 @@ public enum EmojiFrames {
     public static func registerEffect(of file: TelegramMediaFile, engine: TelegramEngine?, source: FrameSourceProviding? = nil) -> FrameSourceRegistration? {
         guard let effect = file.premiumEffect, let provider = source ?? FrameSource.shared else { return nil }
         let descriptor = FrameSourceDescriptor(contentId: "sticker-effect/\(file.fileId.id)")
-        return registerToken(descriptor, fileId: file.fileId.id, file: file, resource: effect.resource, forcedTint: false,
-                             engine: engine, provider: provider, resolveFile: nil)
+        let frames = resolved(descriptor, fileId: file.fileId.id, file: file, resource: effect.resource, engine: { engine })
+        guard let token = provider.register(frames), !token.key.isEmpty, token.key.utf8.count <= 4096, !token.key.contains(":") else { return nil }
+        return token
     }
 
     public static func extractFrames(from layout: LoomHostTextLayout, context: (any AccountContextProtocol)?,
@@ -233,8 +236,9 @@ public enum EmojiFrames {
             let token: FrameSourceRegistration
             if let existing = seen[descriptor] {
                 token = existing
-            } else if let created = registerToken(descriptor, fileId: entry.fileId, file: entry.file, forcedTint: forcedTint,
-                                                  engine: engine, provider: provider, resolveFile: resolveFile) {
+            } else if let created = provider.register(resolved(descriptor, fileId: entry.fileId, file: entry.file, forcedTint: forcedTint,
+                                                               engine: { engine }, resolveFile: resolveFile)),
+                      !created.key.isEmpty, created.key.utf8.count <= 4096, !created.key.contains(":") {
                 seen[descriptor] = created
                 registrations.append(created)
                 token = created
@@ -256,19 +260,19 @@ public enum EmojiFrames {
         return (remaining.count == layout.emojis.count ? layout : layout.withEmojis(remaining), placed)
     }
 
-    private static func registerToken(_ descriptor: FrameSourceDescriptor, fileId: Int64, file: TelegramMediaFile?,
-                                      resource: TelegramMediaResource? = nil,
-                                      forcedTint: Bool, engine: TelegramEngine?, provider: FrameSourceProviding,
-                                      resolveFile: ((Int64) -> Signal<TelegramMediaFile?, NoError>)?) -> FrameSourceRegistration? {
+    public static func resolved(_ descriptor: FrameSourceDescriptor, fileId: Int64, file: TelegramMediaFile? = nil,
+                                resource: TelegramMediaResource? = nil,
+                                forcedTint: Bool = false, engine: @escaping () -> TelegramEngine?,
+                                resolveFile: ((Int64) -> Signal<TelegramMediaFile?, NoError>)? = nil) -> FrameSourceResolved {
         let known = file.map { ($0.immediateThumbnailData, $0.dimensions?.size ?? .zero) }
         let pending = file == nil ? Promise<(Data?, CGSize)>() : nil
-        let source = FrameSourceResolved(descriptor: descriptor, outline: { reply in
+        return FrameSourceResolved(descriptor: descriptor, outline: { reply in
             guard resource == nil else { return nil }
             if let known { reply(known.0, known.1); return nil }
             guard let pending else { return nil }
             return (pending.get() |> take(1) |> deliverOnMainQueue).start(next: { reply($0.0, $0.1) }).dispose
         }) { deliver in
-            guard let engine else { deliver(nil); return nil }
+            guard let engine = engine() else { deliver(nil); return nil }
             return loadResolved(file: file, pending: pending, resolve: {
                 resolveFile?(fileId) ?? (engine.stickers.resolveInlineStickers(fileIds: [fileId]) |> map { $0[fileId] })
             }, fetch: { file, group -> Signal<EngineMediaResource.ResourceData, NoError> in
@@ -288,8 +292,6 @@ public enum EmojiFrames {
             },
             deliver: deliver)
         }
-        guard let token = provider.register(source), !token.key.isEmpty, token.key.utf8.count <= 4096, !token.key.contains(":") else { return nil }
-        return token
     }
 
     static func loadResolved<T>(

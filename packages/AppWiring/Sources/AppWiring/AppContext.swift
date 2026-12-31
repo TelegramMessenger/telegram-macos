@@ -67,6 +67,7 @@ open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: Account
         reactions = Reactions(engine)
         repliesPeerId = engine.account.testingEnvironment ? test_repliesPeerId : prod_repliesPeerId
         super.init(engine: engine, sharedContext: sharedContext, window: window, isSupport: isSupport, isExternal: isExternal, initialData: initialData, walletAvailability: walletAvailability, configurationChanged: configurationChanged)
+        AppHooks.installStatusFrames(sharedContext)
         account.callSessionManager.updateVersions(versions: .supported)
         connectReactions()
         observeChatThemes()

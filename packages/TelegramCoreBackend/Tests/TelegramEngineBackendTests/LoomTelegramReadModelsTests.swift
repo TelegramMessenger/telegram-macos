@@ -15,7 +15,7 @@ final class LoomTelegramReadModelsTests: XCTestCase {
                                    alternativeMediaList: [], mediaAreas: [], text: text, entities: [], views: nil, privacy: nil,
                                    isPinned: true, isExpired: false, isPublic: false, isPending: false, isCloseFriends: true,
                                    isContacts: false, isSelectedContacts: false, isForwardingDisabled: false, isEdited: false,
-                                   isMy: false, myReaction: nil, forwardInfo: nil, music: nil, author: nil, folderIds: [])
+                                   isMy: false, myReaction: nil, paid: nil, myPaidReactionCount: 0, myPaidReactionPrivacy: nil, forwardInfo: nil, music: nil, author: nil, folderIds: [])
         }
         let peer = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7))
         let input = ValuePipe<([EngineStoryItem], Int32)>()

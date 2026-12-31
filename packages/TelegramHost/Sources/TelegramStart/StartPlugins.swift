@@ -11,6 +11,8 @@ enum StartPlugins {
         #if os(Linux) || os(Windows)
         TelegramLoomPlugins.decodeSounds { try AudioDecodeClient.shared.decodeSync($0, fileExtension: $1) }
         #endif
-        TelegramLoomPlugins.activate(context, passcode: shared.isPasscodeLocked, host: TelegramLoomPluginHost(publisherKey: publisherKey, repositoryURL: repositoryURL))
+        TelegramLoomPlugins.activate(context, passcode: shared.isPasscodeLocked, host: TelegramLoomPluginHost(
+            publisherKey: publisherKey, repositoryURL: repositoryURL, refreshSurfaces: { [weak context] in context?.panes?.refreshPluginSurfaces() },
+            overlayColumns: { [weak context] in context?.panes?.pluginColumns }, selectTab: { [weak context] in context?.panes?.selectPluginTab($0) ?? false }))
     }
 }

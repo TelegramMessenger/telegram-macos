@@ -6,6 +6,7 @@ import TelegramContext
 import TelegramCore
 import InputDataUI; import FeatureNavigation
 import InAppSettings
+import TelegramUtils
 
 final class BrowserEmojiStatusAction {
     typealias Failure = MiniAppEmojiStatusParameters.Failure
@@ -36,7 +37,9 @@ final class BrowserEmojiStatusAction {
         func start() {
             guard isCurrent(.loading), let window else { return }
             startStep(.loading, signal: {
-                let signal = self.context.inlinePacksContext.load(fileId: self.parameters.fileId)
+                let fileId = self.parameters.fileId
+                let signal = self.context.engine.stickers.resolveInlineStickers(fileIds: [fileId])
+                |> map { $0[fileId] }
                 |> take(1)
                 |> deliverOnMainQueue
                 |> afterDisposed { [weak self] in
@@ -59,12 +62,17 @@ final class BrowserEmojiStatusAction {
         private func askPermission(_ file: TelegramMediaFile) {
             guard isCurrent(.loading), let window else { return }
             phase = .prompt
-            guard let modal = WebbotEmojisetModal(context: context, bot: bot, file: file, completed: { [weak self] result in
+            let frame = EmojiFrames.register(file: file, context: context)
+            guard let modal = LoomScreens.modal("webapp.emojiset", context: context, state: [
+                "botId": .string(String(bot.id.toInt64())), "accountId": .string(String(context.peerId.toInt64())),
+                "emojiKey": .string(frame?.key ?? ""),
+                "tintEmoji": .bool(file.paintToText || isDefaultStatusesPackId(file.emojiReference)),
+                "stillEmoji": .bool(context.isLite(.emoji)),
+            ], onResult: { [weak self, frame] result in
+                withExtendedLifetime(frame) {}
                 guard let self, self.isCurrent(.prompt) else { return }
-                switch result {
-                case .success: self.apply(file)
-                case .fail: self.finish(.userDeclined)
-                }
+                if result == .bool(true) { self.apply(file) }
+                else { self.finish(.userDeclined) }
             }) else {
                 finish(.userDeclined)
                 return

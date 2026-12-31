@@ -10,7 +10,6 @@ import LoomApp
 import LoomTelegramAPI
 import LoomTelegram
 import LoomUI
-import InlineStickerLayer
 import HiddenChats
 
 struct ChatListSearchInput: Equatable {
@@ -131,10 +130,8 @@ enum ChatListSearchRaw {
         if displayPeer.isScam { fields["isScam"] = .bool(true) }
         if displayPeer.isFake { fields["isFake"] = .bool(true) }
         if displayPeer.isPremium { fields["isPremium"] = .bool(true) }
-        if let status = displayPeer.emojiStatus {
-            fields["statusFile"] = .string(String(status.fileId))
-            fields["hasEmojiStatus"] = .bool(true)
-            fields["markWidth"] = .int(Int(PremiumStatusControl.controlSize(displayPeer, false, left: false)?.width ?? 16))
+        if displayPeer.emojiStatus != nil {
+            fields["nameMarks"] = .record(LoomPeerRecord.marks(displayPeer))
         }
         if unreadValue != .null { fields["unread"] = unreadValue }
         if mutedValue != .null { fields["muted"] = mutedValue }
@@ -649,10 +646,9 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
 
     private func withFrames(_ value: Value) -> Value {
         guard case var .record(row) = value, let key = row["id"]?.asString, let context else { return value }
-        let topic = row["topicFile"]?.asString
-        guard let id = (topic ?? row["mark"]?.asString).flatMap(Int64.init),
-              let source = frames.source(id, row: key, context: context, topic: topic != nil) else { return value }
-        row[topic == nil ? "mark" : "topicIcon"] = .string(source)
+        guard let id = row["topicFile"]?.asString.flatMap(Int64.init),
+              let source = frames.source(id, row: key, context: context, topic: true) else { return value }
+        row["topicIcon"] = .string(source)
         return .record(row)
     }
 
@@ -683,7 +679,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
         }
         _ = shownPage.swap(placements.contains { $0.value.kind != "loading" } ? evaluated.payload.page : nil)
         frames.tokens = frames.tokens.filter { placements[$0.key] != nil }
-        _ = screen?.handle("setResults", [.list(evaluated.records.map(withFrames))])
+        _ = screen?.handle("setResults", [.list(evaluated.records.map(withFrames)), .bool(context?.isLite(.emoji) == true)])
         if resetScroll { self.scrollToTop() }
         let unlock = evaluated.payload.unlockTimestamp
         let approvalChanged = approvalUnlockTimestamp != unlock
@@ -882,12 +878,8 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
                 let icon = "0:\(data.info.iconColor):\(id == 1 ? 1 : 0):\(data.info.title)"
                 fields["topicIcon"] = .string("chatlist-topic:0:" + icon)
             }
-            if peer.id != accountPeerId, !item.isTopic {
-                if let badge = PremiumStatusControl.badge(peer) { fields["verification"] = .string(badge.icon) }
-                if let status = peer.emojiStatus {
-                    fields["mark"] = .string(String(status.fileId))
-                    fields["markWidth"] = .int(Int(PremiumStatusControl.controlSize(peer, false, left: false)?.width ?? 16))
-                }
+            if peer.id != accountPeerId, !item.isTopic, peer.isVerified || peer.isScam || peer.isFake || peer.isPremium || peer.emojiStatus != nil {
+                fields["nameMarks"] = .record(LoomPeerRecord.marks(peer))
             }
         }
         if item.isClosedTopic {

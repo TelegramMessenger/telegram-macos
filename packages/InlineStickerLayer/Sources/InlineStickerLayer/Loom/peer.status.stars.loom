@@ -1,5 +1,3 @@
-import "./peer.status.part.stars.loom"
-
 meta background = "clear"
 meta acceptsFocus = false
 

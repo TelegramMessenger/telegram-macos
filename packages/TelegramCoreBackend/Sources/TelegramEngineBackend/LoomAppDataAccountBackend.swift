@@ -9,6 +9,7 @@ import Strings
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramUtils
 import ThemeSettings
 
 public typealias AppDataSignal = Signal<LoomAppDataUpdate, NoError>
@@ -554,9 +555,12 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                     ]), native: LoomAppDataNatives(items: [nativeFiles, bindWallpapers]))
                 })
             }
-        case .inlineEmoji(let inputFileId):
+        case let .inlineEmoji(inputFileId, defaultStatusOnly):
             guard let id = Int64(inputFileId) else { return .single(.emptyUpdate) }
-            return engine.stickers.resolveInlineStickers(fileIds: [id]) |> map { files in LoomAppDataUpdate(files[id].map { .string(String($0.fileId.id)) } ?? .null) }
+            return engine.stickers.resolveInlineStickers(fileIds: [id]) |> map { files in
+                guard let file = files[id], defaultStatusOnly != true || isDefaultStatusesPackId(file.emojiReference) else { return .emptyUpdate }
+                return LoomAppDataUpdate(.string(String(file.fileId.id)))
+            }
         case .statusEmoji, .topicEmoji:
             let reference: StickerPackReference = read == .topicEmoji ? .iconTopicEmoji : .iconStatusEmoji
             return stickerPackContents(reference, engine: engine) |> map { pack in LoomAppDataUpdate(.list((pack?.items ?? []).map { .string(String($0.file._parse().fileId.id)) })) }
@@ -674,7 +678,14 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     private func peer(_ id: EnginePeer.Id, _ records: LoomAppDataRecords) -> AppDataSignal {
         engine.data.subscribe(EngineItem.Peer.Peer(id: id), EngineItem.Peer.Presence(id: id)) |> map { peer, presence in
             guard let peer else { return .emptyUpdate }
-            return LoomAppDataUpdate(records.peer(peer, presence: presence), native: [peer._asPeer()])
+            let raw = peer._asPeer()
+            return LoomAppDataUpdate(records.peer(peer, presence: presence) { fields in
+                fields["emojiStatusId"] = raw.emojiStatus.map { .string(String($0.fileId)) }
+                fields["verificationIconId"] = raw.verificationIconFileId.map { .string(String($0)) }
+                if case let .starGift(_, _, _, _, _, innerColor, _, _, _)? = raw.emojiStatus?.content {
+                    fields["emojiStatusGiftColor"] = .int(Int(innerColor))
+                }
+            }, native: [raw])
         }
     }
     func scoped<T: AnyObject>(_ path: ReferenceWritableKeyPath<LoomAppDataAccountBackend, T?>, _ make: @escaping (LoomAppDataAccountBackend) -> T,
@@ -1026,7 +1037,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             complete(call, engine.peers.setForumChannelPinnedTopics(id: id, threadIds: ids))
         case .setDirectMessages(_, let enabled, let stars):
             let save = engine.peers.updateChannelPaidMessagesStars(peerId: id, stars: stars == 0 ? nil : StarsAmount(value: Int64(stars), nanos: 0), broadcastMessagesAllowed: enabled)
-            let request = save |> mapToSignal { _ -> Signal<EnginePeer?, NoError> in .complete() } |> then(engine.refreshedChannel(id)) |> mapToSignal { [engine] peer -> Signal<Bool, NoError> in
+            let request = save |> map { _ -> EnginePeer? in } |> `catch` { _ in .complete() } |> then(engine.refreshedChannel(id)) |> mapToSignal { [engine] peer -> Signal<Bool, NoError> in
                 guard case let .channel(channel)? = peer, case let .broadcast(info) = channel.info, info.flags.contains(.hasMonoforum) == enabled else { return .single(false) }
                 return enabled ? TelegramEngine.confirmedDirectPrice(channel.linkedMonoforumId, stars: stars, fetch: engine.refreshedChannel) : .single(true)
             }
@@ -1326,11 +1337,11 @@ public extension TelegramEngine {
         data.get(EngineDataMap(ids.map(EngineData.Item.Peer.Peer.init(id:))),
                  EngineDataMap(ids.map(EngineData.Item.Peer.ParticipantCount.init(id:))))
     }
-    func confirmed<T>(_ request: Signal<T, NoError>, in peerId: EnginePeer.Id, _ holds: @escaping (EngineRawPeer?, EngineCachedPeerData?) -> Bool) -> Signal<Bool, NoError> {
+    func confirmed<E>(_ request: Signal<Never, E>, in peerId: EnginePeer.Id, _ holds: @escaping (EngineRawPeer?, EngineCachedPeerData?) -> Bool) -> Signal<Bool, NoError> {
         let read = peers.fetchAndUpdateCachedPeerData(peerId: peerId) |> mapToSignal { [data] _ in
             data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId), TelegramEngine.EngineData.Item.Peer.CachedData(id: peerId))
         } |> map { peer, cached in holds(peer?._asPeer(), cached) } |> take(1)
-        return request |> mapToSignal { _ -> Signal<Bool, NoError> in .complete() } |> then(read)
+        return request |> map { _ in true } |> `catch` { _ in .complete() } |> then(read)
     }
     func setSignatures(_ enabled: Bool, profiles: Bool, in peerId: EnginePeer.Id) -> Signal<Bool, NoError> {
         confirmed(peers.toggleShouldChannelMessagesSignatures(peerId: peerId, signaturesEnabled: enabled, profilesEnabled: profiles) |> timeout(5, queue: .concurrentDefaultQueue(), alternate: .complete()), in: peerId) { peer, _ in

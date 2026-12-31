@@ -2,17 +2,26 @@ meta background = "clear"
 meta acceptsFocus = false
 
 import text
+import peers
+import peerStatus from "telegram:peerStatus"
 
 state title = ""
 state avatar = ""
-state mark = ""
-state markWidth = 0
-state markHeight = 0
+state peerId = ""
+state initialPeer = nil
+state peer = nil from peers.peer(peerId)
+state liteEmoji = false
+state shownBadge = nil
 state measuredHeight = 0
+
+func termsBadge(facts) = peerStatus.nameBadge(facts, false, false, true, false, env.reduceMotion || liteEmoji)
+
+on peerBadgeLoaded(id, image) { shownBadge = image }
 
 on measure(content, width) {
     let inner = width - 2 * infoInset
-    let reserve = content.markWidth == nil ? 0 : 4 + content.markWidth
+    let badge = termsBadge(content.peer)
+    let reserve = badge.width > 0 ? 4 + badge.width : 0
     let titleHeight = text.measure(content.title, ["size": 15, "weight": "medium"], inner - reserve)[1]
     let info = map(content.info, run => [...run, "weight": run.link != nil ? "medium" : (run.weight == "bold" ? "semibold" : run.weight)])
     measuredHeight = 80 + titleHeight + (count(info) == 0 ? 0 : 5 + text.measure(info, 13, inner)[1])
@@ -24,8 +33,9 @@ VStack(spacing: 0, alignment: .center) {
     Spacer().frame(height: 10)
     HStack(spacing: 0, alignment: .top) {
         Label(text: title, role: .heading).textAlign(.center).id("title")
-        if mark != "" {
-            Media(mark).frame(width: markWidth, height: markHeight).margin(leading: 4).accessibility(role: "none").id("mark")
+        let badge = termsBadge(peer ?? initialPeer)
+        if badge.width > 0 {
+            PeerNameBadge(badge: badge, images: peerStatus.nameBadgeImages(badge, shownBadge), id: "mark").margin(leading: 4).id("mark")
         }
     }.padding(h: infoInset)
     Spacer().frame(height: 5)

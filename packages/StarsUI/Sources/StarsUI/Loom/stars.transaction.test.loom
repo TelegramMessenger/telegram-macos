@@ -330,3 +330,8 @@ test "a commission in a receipt has the decimal mark of the region" {
     handle("change", args: ["model"])
     expect(state("tx").descSpans[1] == ["text": formatNumber(85.5) + "%", "weight": "medium"])
 }
+
+test "the gift of a receipt plays once and rests on its last frame" {
+    expect(presentation(["purpose": "starGift", "hasStarGift": true, "txId": "", "giftModel": "gift"]).giftSticker == "frames:gift:once:end=last")
+    expect(presentation(["purpose": "starGift", "hasStarGift": true, "txId": ""]).giftSticker == "")
+}

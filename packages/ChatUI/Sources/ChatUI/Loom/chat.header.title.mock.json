@@ -3,6 +3,8 @@
   "height": 40,
   "scenarios": {
     "portrait": {"state": {"panel": {"avatar": 32, "av": {"mode": "drawn", "size": 32, "side": 26, "inset": 3, "video": "42", "image": "peer:42", "ring": {"on": true, "count": 3, "unseen": 1}}, "companions": [], "title": "Portrait", "status": "", "titleX": 40, "baseX": 40}}},
-    "rtl": {"direction": "rtl"}
+    "rtl": {"direction": "rtl"},
+    "nameBadges": {"state": {"width": 200, "panel": {"title": "MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM", "avatar": 32, "baseX": 40, "layoutScale": 2, "textHeight": 16, "nameMarks": {"id": "52", "verificationIconId": "9", "emojiStatusId": "7", "isVerified": true}}}},
+    "topic": {"state": {"panel": {"title": "A topic", "topic": true, "topicIcon": {"emoji": "sample-topic", "fades": 0}}}}
   }
 }

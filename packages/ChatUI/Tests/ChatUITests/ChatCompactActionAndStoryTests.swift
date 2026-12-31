@@ -202,7 +202,7 @@ extension ChatHistoryMediaModeTests {
 
     func testStoryMentionCardsRingsForwardedHeaderAndLoadingPlaceholder() throws {
         applyMacEnglishStrings()
-        let liveStored = Stories.StoredItem.item(Stories.Item(id: 5, timestamp: 1_800_000_000, expirationTimestamp: 1_900_000_000, media: nil, alternativeMediaList: [], mediaAreas: [], text: "", entities: [], views: nil, privacy: nil, isPinned: false, isExpired: false, isPublic: true, isCloseFriends: false, isContacts: false, isSelectedContacts: false, isForwardingDisabled: false, isEdited: false, isMy: false, myReaction: nil, forwardInfo: nil, music: nil, authorId: nil, folderIds: nil))
+        let liveStored = Stories.StoredItem.item(Stories.Item(id: 5, timestamp: 1_800_000_000, expirationTimestamp: 1_900_000_000, media: nil, alternativeMediaList: [], mediaAreas: [], text: "", entities: [], views: nil, privacy: nil, isPinned: false, isExpired: false, isPublic: true, isCloseFriends: false, isContacts: false, isSelectedContacts: false, isForwardingDisabled: false, isEdited: false, isMy: false, myReaction: nil, paid: nil, myPaidReactionCount: 0, myPaidReactionPrivacy: nil, forwardInfo: nil, music: nil, authorId: nil, folderIds: nil))
         let ringCases: [(Int32?, Bool, Bool, Int32, ChatCompactStoryMentionItem.Ring?)] = [
             (4, true, false, 1_800_000_000, .unseen), (5, true, false, 1_800_000_000, .seen), (4, false, false, 1_800_000_000, .seen),
             (nil, true, false, 1_800_000_000, nil), (4, true, true, 1_800_000_000, nil), (4, true, false, 1_900_000_001, nil)

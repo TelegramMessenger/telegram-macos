@@ -64,13 +64,13 @@ final class StoryContentRulesTests: StoryTestCase {
         let media = story().storyItem.media
         let coordinates = MediaArea.Coordinates(x: 2, y: 4, width: 8, height: 16, rotation: 0, cornerRadius: nil)
         let area = MediaArea.channelMessage(coordinates: coordinates, messageId: .init(peerId: channel.id, namespace: 0, id: 21))
-        let views = Stories.Item.Views(seenCount: 25, reactedCount: 4, forwardCount: 3, seenPeerIds: [channel.id, missing.id, owner.id], reactions: [], hasList: true)
+        let views = Stories.Item.Views(seenCount: 25, reactedCount: 4, forwardCount: 3, seenPeerIds: [channel.id, missing.id, owner.id], reactions: [], topReactors: [], paidUnlocksCount: 0, hasList: true)
         let privacy = Stories.Item.Privacy(base: .contacts, additionallyIncludePeers: [owner.id])
         func fixture(_ media: EngineMedia?, forward: Stories.Item.ForwardInfo? = nil) -> Stories.Item {
             .init(id: 7, timestamp: 2, expirationTimestamp: 5, media: media?._asMedia(), alternativeMediaList: [story(id: 2).storyItem.media._asMedia()],
                   mediaAreas: [area], text: "Caption", entities: [.init(range: 0 ..< 3, type: .Bold)], views: views, privacy: privacy,
                   isPinned: true, isExpired: false, isPublic: false, isCloseFriends: true, isContacts: true, isSelectedContacts: false,
-                  isForwardingDisabled: true, isEdited: true, isMy: false, myReaction: .builtin("👍"),
+                  isForwardingDisabled: true, isEdited: true, isMy: false, myReaction: .builtin("👍"), paid: nil, myPaidReactionCount: 0, myPaidReactionPrivacy: nil,
                   forwardInfo: forward, music: nil, authorId: owner.id, folderIds: [3, 2])
         }
         let peers = [owner.id: owner._asPeer(), channel.id: channel._asPeer()]

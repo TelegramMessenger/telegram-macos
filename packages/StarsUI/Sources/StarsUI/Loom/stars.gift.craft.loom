@@ -22,6 +22,8 @@ import haptic
 import v from "loom:vec3"
 import "./stars.gift.craft.time.loom"
 import "telegram:refusals"
+import shades from "telegram:colors"
+import giftcard from "telegram:giftcard"
 
 shader giftCraftAnvilPull """
 float ap_hash(float2 p) {
@@ -822,8 +824,12 @@ func glowOf(c) {
     return hexColor(packBytes(liftByte(channel(c, 65536), top), liftByte(channel(c, 256), top), liftByte(channel(c, 1), top)))
 }
 func backdropOf(g) = g.backdrop ?? ["id": 0, "name": "", "center": 10135230, "edge": 5924480, "pattern": 3818074]
-func shownCenter(g) = backdropOf(g).shownCenter ?? backdropOf(g).center
-func shownEdge(g) = backdropOf(g).shownEdge ?? backdropOf(g).edge
+func shownColor(value) {
+    let rgb = map(shades.filtered(shades.rgbComponents(value), data.filter), part => round(part * 255))
+    return packBytes(rgb[0], rgb[1], rgb[2])
+}
+func shownCenter(g) = shownColor(backdropOf(g).center)
+func shownEdge(g) = shownColor(backdropOf(g).edge)
 func decorate(g) = [
     ...g,
     "name": "\(g.title) #\(g.number)",
@@ -833,6 +839,7 @@ func decorate(g) = [
     "rgb": rgbOf(shownCenter(g)),
     "gl": hexColor(mixColor(shownCenter(g), shownEdge(g), 0.35)) + "D9",
     "glow": glowOf(shownCenter(g)),
+    "ribbon": giftcard.giftCollectibleRibbon(backdropOf(g).edge, data.filter),
     "bg": backdropNames(g)
 ]
 func backdropNames(gift) {
@@ -2050,7 +2057,7 @@ component SlotHit(i) {
 }
 
 component ResultCard() {
-    GiftCraftResultCard(cardW: cardW(), cardH: cardH(), cardR: cardR(), tint: tint(), result: result, backdropOf: backdropOf(result), data: data, ribbonK: ribbonK(), exp: v.exp(0 - cardT() * 9))
+    GiftCraftResultCard(cardW: cardW(), cardH: cardH(), cardR: cardR(), tint: tint(), result: result, data: data, ribbonK: ribbonK(), exp: v.exp(0 - cardT() * 9))
 }
 
 component FailFace() {

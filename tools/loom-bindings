@@ -111,7 +111,7 @@ def render(libraries, used=None):
             methods = [(method, f) for method, f in methods if method in used.get(name, set())]
         selected.append((name, methods))
     needs_postbox = any("peerId" in t for _, methods in selected for _, f in methods for t in f.get("parameterTypes", []))
-    out = ["import LoomCore\n", "import LoomTelegram\n"]
+    out = ["import LoomApp\n", "import LoomTelegram\n"]
     if needs_postbox:
         out.append("import Postbox\n")
     out.append("\nextension LoomBind {\n")

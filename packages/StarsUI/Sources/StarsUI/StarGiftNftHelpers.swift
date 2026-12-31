@@ -3,7 +3,6 @@ import PlatformServices
 import TelegramCore
 import TelegramTheme
 import TelegramContext
-import InlineStickerLayer
 import InputDataUI
 import CurrencyFormat
 import LoomCore
@@ -104,7 +103,7 @@ func showGiftAuthorMenu(_ id: EnginePeer.Id?, _ context: any AccountContextProto
     guard let id else { return }
     let details = context.engine.data.subscribe(Item.Peer(id: id), Item.AboutText(id: id))
     _ = (details |> take(1) |> deliverOnMainQueue).startStandalone(next: { peer, about in
-        guard let peer, let view = call.ownerScreen?.loomView else { return }
+        guard let peer, let view = call.ownerScreen?.platformView else { return }
         let avatar = AppActions.perform(.featureMakeGroupCallAvatarMenuItem, context, peer) ?? nil
         let items = giftAuthorMenuItems(title: peer._asPeer().displayTitle, username: peer.addressName, about: about, avatar: avatar) { open(peer) }
         if let anchor {
@@ -116,15 +115,11 @@ func showGiftAuthorMenu(_ id: EnginePeer.Id?, _ context: any AccountContextProto
     })
 }
 
-func collectibleRibbonHex(edge: Int32) -> [String] {
-    let outer = theme.contentFilter.apply(PlatformColor(UInt32(bitPattern: edge) & 0xffffff))
-    return GiftRibbonPalette.collectible(outer: outer).map { LoomColorHex.clampedSRGB($0) }
+func giftColorFilter() -> Value {
+    let filter = theme.contentFilter
+    return ["saturation": .double(filter.saturation), "tint": filter.tint.map { .int(Int($0)) } ?? .null]
 }
 
 func giftPeerAvatars(context: any AccountContextProtocol, fallback: LoomImageSource? = nil, placeholderFont: @escaping (CGSize) -> LoomFont = { _ in .avatar(.text) }) -> any LoomPeerAvatarSource {
-    let avatars = LoomPeerAvatars.make(account: context.account, fallback: fallback ?? (context as? LoomUIContextProviding)?.loomImages, placeholderFont: placeholderFont)
-    avatars.inlineEmoji = { [weak context] id, size, tint in
-        context.flatMap { LoomAnimatedEmoji.make(id, size: size, tint: tint, context: $0) }
-    }
-    return avatars
+    LoomPeerAvatars.make(account: context.account, fallback: fallback ?? (context as? LoomUIContextProviding)?.loomImages, placeholderFont: placeholderFont)
 }

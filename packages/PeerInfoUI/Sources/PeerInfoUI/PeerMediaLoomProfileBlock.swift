@@ -2,7 +2,7 @@ import Foundation
 import InputDataUI
 import SwiftSignalKit
 import TelegramContext
-import LoomUI; import PlatformServices
+import PlatformServices
 
 final class PeerMediaLoomProfileBlock<Context: AccountContextProtocol>: PeerMediaProfileBlock {
     private let screen: LoomScreenController

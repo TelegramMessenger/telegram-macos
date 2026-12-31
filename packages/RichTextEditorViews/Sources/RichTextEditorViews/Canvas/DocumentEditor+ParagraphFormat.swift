@@ -152,6 +152,7 @@ extension DocumentEditor {
         guard !isInsideTable(lo), !isInsideTable(hi) else { return }
         let stack = (sameOwningStack(lo, hi) ? activeStack(at: lo)?.stack : nil) ?? root
         guard let range = selectedBoxRange(in: stack.boxes) else { return }
+        guard !stack.boxes[range].contains(where: { $0 is CaptionedMediaBlock }) else { return }
         let model = BlockQuote(id: .generate(), children: stack.boxes[range].map { $0.currentBlock() }, collapsed: false)
         let quote = BlockQuoteBox(blockQuote: model, mapper: mapper, width: effectiveWidth)
         editing { replaceBoxes(range, in: stack, with: [quote]) }

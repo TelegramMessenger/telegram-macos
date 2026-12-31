@@ -123,3 +123,10 @@ test "The active tag toggles off and untitled tags keep their native emoji label
     tap("tag.55")
     expectEvent("selectSearchTag", args: ["", ""])
 }
+test "a search tag draws its registered still emoji at 16 points" {
+    scenario("one-free")
+    expect(savedTagEmojiSource("sample-tag") == "frames:sample-tag:still:tint")
+    expect(savedTagEmojiSource("") == "")
+    expect(element("tag.emoji.44").frame.width == 16)
+    expect(element("tag.emoji.44").frame.height == 16)
+}

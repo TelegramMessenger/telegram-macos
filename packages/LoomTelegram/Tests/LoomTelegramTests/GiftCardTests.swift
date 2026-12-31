@@ -9,7 +9,7 @@ final class GiftCardTests: XCTestCase {
         var r: [String: Value] = [
             "id": .string("gift." + key), "key": .string(key), "giftId": .string(key), "label": .string("Gift"), "value": .string(""),
             "glass": .bool(false), "surface": .string("#ffffffff"), "dark": .bool(false), "tint": .string("#ffffff80"), "clip": .bool(!ribbon),
-            "sticker": .string("giftSticker:" + key), "market": .bool(false), "text": .null, "starsLine": .null, "priceBadge": .null,
+            "sticker": .string("frames:" + key + ":still"), "market": .bool(false), "text": .null, "starsLine": .null, "priceBadge": .null,
             "backdrop": .string(backdrop), "patternOnly": .bool(patternOnly), "backdropCenter": .double(0), "avatar": .string(""),
             "pinned": .bool(false), "invisible": .bool(false), "locked": .bool(false), "ton": .null, "premiumBorder": .string(""),
             "toggle": .null, "height": .int(price ? 135 : 130), "payment": .bool(false),
@@ -95,12 +95,12 @@ final class GiftCardTests: XCTestCase {
         let (rt, e) = try layout([gift("a"), gift("b", price: false)], width: 501)
         defer { withExtendedLifetime(rt) {} }
         let card = absolute(try XCTUnwrap(e["gift.a"]))
-        let sticker = absolute(try XCTUnwrap(e["giftSticker:a"]))
+        let sticker = absolute(try XCTUnwrap(e["frames:a:still"]))
         XCTAssertEqual(sticker.size, CGSize(width: 80, height: 80))
         XCTAssertEqual(sticker.minY - card.minY, 5)
         XCTAssertEqual(sticker.minX - card.minX, 34)
         let plain = absolute(try XCTUnwrap(e["gift.b"]))
-        let centred = absolute(try XCTUnwrap(e["giftSticker:b"]))
+        let centred = absolute(try XCTUnwrap(e["frames:b:still"]))
         XCTAssertEqual(plain.height, 135)
         XCTAssertEqual(centred.minY - plain.minY, 28)
     }
