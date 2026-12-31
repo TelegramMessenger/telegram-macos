@@ -145,7 +145,7 @@ public struct PortablePDF {
 
     private mutating func outline(of place: Int, at start: UInt32, count: UInt32) -> Bool {
         guard faces.indices.contains(place), let part = faces[place].part("glyf", at: Int(start), count: Int(count)) else { return false }
-        add([UInt32(place), start, .max - 1, count])
+        add([UInt32(place), start, UInt32.max - 1, count])
         input += part
         return true
     }
