@@ -53,7 +53,7 @@ final class LocationMapControlTests: XCTestCase {
         """)
         let made = LoomScreens.make(.binary(document.encoded()), environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, account: nil, media: { [unowned self] _, _ in
             control = LocationMapControl(map) { [unowned self] in records.append($0) }
-            return control
+            return control?.view
         })
         let screen = try XCTUnwrap(made as? LoomScreenController)
         screen.barHeight = 0

@@ -5,18 +5,13 @@ open class StandInApplicationHost {
     open var windows: [AnyObject] = []
     public var icon: PlatformApplicationIcon?, status: PlatformStatusItem?, accentColor: PlatformDeviceRGBA?
     public var isRightToLeft = false, effectiveAppearance: PlatformAppearance
-    public var events: [() -> Void] = [], quits = 0, policy = PlatformActivationPolicy.regular
+    public var quits = 0, policy = PlatformActivationPolicy.regular
     public private(set) var appearanceChanged: (() -> Void)?
     public let deviceModelName: String
 
     public init(name: String = "", appearance: PlatformAppearance = .light) { (deviceModelName, effectiveAppearance) = (name, appearance) }
 
     public func quit() { quits += 1 }
-    public func dispatchModalEvent(for window: AnyObject) -> Bool {
-        guard !events.isEmpty else { return false }
-        events.removeFirst()()
-        return true
-    }
     public func sendAction(named name: String, from sender: AnyObject?) -> Bool { sender === windows.first }
     open func hide() {}
     public func setActivationPolicy(_ policy: PlatformActivationPolicy) { self.policy = policy }

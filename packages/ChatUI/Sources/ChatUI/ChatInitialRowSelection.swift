@@ -1,13 +1,13 @@
 import Foundation
 import InputDataUI
-import LoomCore
+import LoomApp
 
 private enum ChatOpeningRows {
     static let document = try? LoomScreenSource.bundled(id: "chat.history.opening-rows", bundle: .module).bundledDocument()
 
-    static func start(_ handler: String, _ arguments: [Value]) -> LoomRule? {
+    static func start(_ handler: String, _ arguments: [Value]) -> Rules? {
         guard let document else { return nil }
-        let runtime = LoomRule(document: document, trust: .app)
+        let runtime = Rules(document: document, trust: .app)
         return runtime.handle(handler, arguments) ? runtime : nil
     }
 }

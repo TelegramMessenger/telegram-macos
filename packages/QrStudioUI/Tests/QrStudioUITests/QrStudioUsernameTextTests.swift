@@ -5,21 +5,26 @@ import XCTest
 final class QrStudioUsernameTextTests: QrStudioPictureTestCase {
     private let cardSize = CGSize(width: QrStudioCardMetrics.width, height: QrStudioCardMetrics.height(showsUsername: true))
 
-    func testUsernameHostTextKeepsTheLegacyBaseline() throws {
-        let label = QrStudioUsernameLabel.make(username: "telegram", cardSize: self.cardSize)
-        let text = label.hostText(color: .black)
-        let layout = try XCTUnwrap(text.layout)
-        let baseline = try XCTUnwrap(layout.origins.first?.y)
-        XCTAssertEqual(text.origin.y + baseline, label.frame.minY + label.origin.y, accuracy: 0.5)
-        XCTAssertGreaterThanOrEqual(text.origin.x, label.frame.minX - 0.001)
-        XCTAssertLessThanOrEqual(text.origin.x + layout.size.width, label.frame.maxX + 1.0)
-        XCTAssertEqual(text.string, "@TELEGRAM")
+    func testUsernamePlacementKeepsTheLegacyBaselineAndBounds() throws {
+        let plan = QrStudioCardState.usernamePlacement("telegram", cardSize: self.cardSize)
+        let x = try XCTUnwrap(plan["x"]?.asDouble)
+        let sign = try XCTUnwrap(plan["sign"]?.asDouble)
+        let body = try XCTUnwrap(plan["body"]?.asDouble)
+        let width = try XCTUnwrap(plan["width"]?.asDouble)
+        let signTop = try XCTUnwrap(plan["signTop"]?.asDouble)
+        let top = try XCTUnwrap(plan["top"]?.asDouble)
+        XCTAssertEqual(plan["text"]?.asString, "TELEGRAM")
+        XCTAssertEqual(plan["size"]?.asDouble, 24)
+        XCTAssertLessThan(abs(signTop - top), 1.0)
+        XCTAssertGreaterThanOrEqual(x, 20.0 - 0.001)
+        XCTAssertLessThanOrEqual(x + sign + body, 20.0 + width + 2.0)
     }
 
-    func testUsernameHostTextIsCentredInTheCard() throws {
-        let label = QrStudioUsernameLabel.make(username: "telegram", cardSize: self.cardSize)
-        let text = label.hostText(color: .black)
-        let layout = try XCTUnwrap(text.layout)
-        XCTAssertEqual(text.origin.x + layout.size.width * 0.5, self.cardSize.width * 0.5, accuracy: 1.0)
+    func testUsernamePlacementIsCentredInTheCard() throws {
+        let plan = QrStudioCardState.usernamePlacement("telegram", cardSize: self.cardSize)
+        let x = try XCTUnwrap(plan["x"]?.asDouble)
+        let sign = try XCTUnwrap(plan["sign"]?.asDouble)
+        let body = try XCTUnwrap(plan["body"]?.asDouble)
+        XCTAssertEqual(x + (sign + body) * 0.5, Double(self.cardSize.width) * 0.5, accuracy: 1.5)
     }
 }

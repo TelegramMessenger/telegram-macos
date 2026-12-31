@@ -4,9 +4,8 @@ import Foundation
 import HiddenChats
 import InputDataUI
 import LocalAnimations
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
-import LoomUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -77,7 +76,7 @@ final class FolderEditor {
         case .folderEditorAddInclude: pick(include: true)
         case .folderEditorAddExclude: pick(include: false)
         case .folderEditorPickIcon(let anchor):
-            guard let view = call.origin as? LoomView, let popover = LoomScreens.controller("settings.folders.icon", context: context, onResult: { [weak self] picked in
+            guard let view = call.ownerScreen?.platformView, let popover = LoomScreens.controller("settings.folders.icon", context: context, onResult: { [weak self] picked in
                 guard let self, case let .filter(id, title, _, data) = draft.filter else { return }
                 draft.filter = .filter(id: id, title: title, emoticon: picked.asString, data: data)
             }) as? LoomScreenController else { return }

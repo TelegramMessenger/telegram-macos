@@ -7,9 +7,8 @@ import InAppSettings
 import InputDataUI
 import InputView
 import InstantPageRendering
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
-import LoomUI
 import OnDeviceSpeech
 import RichTextEditorCore
 import SwiftSignalKit
@@ -19,9 +18,9 @@ import TelegramEngineBackend
 import TelegramTheme
 import TelegramUtils
 
-private func richKey(_ element: any LoomMediaSlot) -> String? {
-    guard element.image.hasPrefix("translate.rich:") else { return nil }
-    let key = String(element.image.dropFirst("translate.rich:".count))
+private func richKey(_ name: String) -> String? {
+    guard name.hasPrefix("translate.rich:") else { return nil }
+    let key = String(name.dropFirst("translate.rich:".count))
     return key == "original" || key.hasPrefix("translated_") ? key : nil
 }
 
@@ -76,13 +75,18 @@ final class TranslateHost: LoomBoundLibrary, LoomPageBackend, AnalyticsOriginPag
     func bind(_ screen: inout LoomScreenConfiguration) {
         screen.state.merge(state) { $1 }
         screen.meta["analytics"] = inputMode ? "chat.ai_editor" : "chat.translation"
-        screen.media = { [weak self] element, _ in
-            guard let self, richKey(element) != nil, let surface = ArticlePreview() else { return nil }
+        screen.views = { [weak self] name, _, _ in
+            guard let self, richKey(name) != nil, let surface = ArticlePreview() else { return nil }
             surface.view.layer?.masksToBounds = true
-            surface.context = context
-            return TranslateRichPreviewControl(host: self, surface: surface)
+            (surface.context, surface.canCopy) = (context, false)
+            weak var applied: TranslateRichLayout?
+            return LoomScreenView(surface.view) { slot in
+                guard let preview = self.richPreview(slot.name, width: slot.width, limited: slot.isLimited) else { return }
+                surface.canCopy = preview.canCopy && slot.isSelectable
+                if applied !== preview.layout { applied = preview.layout; surface.update(layout: preview.layout.layout, theme: preview.layout.theme) }
+            }
         }
-        screen.mediaMeasure = { [weak self] element, width in self?.richPreview(element, width: width).map { CGSize(width: width, height: ceil($0.height)) } }
+        screen.mediaMeasure = { [weak self] element, width in self?.richPreview(element.image, width: width, limited: element.hasHeightLimit).map { CGSize(width: width, height: ceil($0.height)) } }
     }
 
     func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
@@ -121,10 +125,10 @@ final class TranslateHost: LoomBoundLibrary, LoomPageBackend, AnalyticsOriginPag
             }
         }
     }
-    fileprivate func richPreview(_ element: any LoomMediaSlot, width: CGFloat) -> (layout: TranslateRichLayout, height: CGFloat, canCopy: Bool)? {
-        guard let key = richKey(element), let page = key == "original" ? richPage : translatedPage else { return nil }
+    fileprivate func richPreview(_ name: String, width: CGFloat, limited: Bool) -> (layout: TranslateRichLayout, height: CGFloat, canCopy: Bool)? {
+        guard let key = richKey(name), let page = key == "original" ? richPage : translatedPage else { return nil }
         let layout = layoutRich(key: key, page: page, width: width)
-        return (layout, key == "original" && element.hasHeightLimit ? min(layout.fullHeight, layout.collapsedHeight) : layout.fullHeight, canCopy)
+        return (layout, key == "original" && limited ? min(layout.fullHeight, layout.collapsedHeight) : layout.fullHeight, canCopy)
     }
     private func layoutRich(key: String, page: InstantPage, width: CGFloat) -> TranslateRichLayout {
         let available = max(minimumWidth, width), themeKey = ObjectIdentifier(theme)
@@ -154,18 +158,4 @@ private final class TranslateRichLayout {
         }
         collapsedHeight = snapped > 0 ? snapped + 2 : collapsedLimit
     }
-}
-
-private final class TranslateRichPreviewControl: LoomSlotControl {
-    private let host: TranslateHost, surface: ArticlePreview
-    private weak var applied: TranslateRichLayout?
-    private var height: CGFloat = 0
-    var nativeHost: LoomHost { surface.view }
-    init(host: TranslateHost, surface: ArticlePreview) { (self.host, self.surface) = (host, surface); surface.canCopy = false }
-    func updateSlot(_ element: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
-        guard let preview = host.richPreview(element, width: element.frame.width) else { return }
-        height = preview.height; surface.canCopy = preview.canCopy && element.isSelectable
-        if applied !== preview.layout { applied = preview.layout; surface.update(layout: preview.layout.layout, theme: preview.layout.theme) }
-    }
-    func frame(for rect: CGRect) -> CGRect { CGRect(origin: rect.origin, size: CGSize(width: rect.width, height: min(rect.height, height))) }
 }

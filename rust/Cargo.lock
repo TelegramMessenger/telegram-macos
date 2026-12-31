@@ -481,21 +481,6 @@ name = "telegram-chunk-playback"
 version = "0.1.0"
 
 [[package]]
-name = "telegram-clipboard-format"
-version = "0.1.0"
-dependencies = [
- "telegram-characters",
-]
-
-[[package]]
-name = "telegram-clipboard-links"
-version = "0.1.0"
-dependencies = [
- "telegram-characters",
- "telegram-host-names",
-]
-
-[[package]]
 name = "telegram-compact-rows"
 version = "0.1.0"
 
@@ -918,13 +903,6 @@ name = "telegram-news-reader-plan"
 version = "0.1.0"
 
 [[package]]
-name = "telegram-notification-store"
-version = "0.1.0"
-dependencies = [
- "telegram-characters",
-]
-
-[[package]]
 name = "telegram-page-tables"
 version = "0.1.0"
 
@@ -1105,8 +1083,6 @@ dependencies = [
  "telegram-chart-columns",
  "telegram-chat-changes",
  "telegram-chat-position",
- "telegram-clipboard-format",
- "telegram-clipboard-links",
  "telegram-compact-rows",
  "telegram-currency-format",
  "telegram-design-review",
@@ -1166,7 +1142,6 @@ dependencies = [
  "telegram-news-avatars",
  "telegram-news-changes",
  "telegram-news-reader-plan",
- "telegram-notification-store",
  "telegram-page-tables",
  "telegram-palette-file",
  "telegram-particles",

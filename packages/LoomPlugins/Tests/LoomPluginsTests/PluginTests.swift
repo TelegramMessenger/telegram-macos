@@ -13,6 +13,14 @@ import XCTest
 @_spi(LoomPluginTools) @testable import LoomPlugins
 @_spi(LoomPluginTools) @testable import LoomPluginsCore
 
+private func referenceCRC32(_ bytes: Data) -> UInt32 {
+    ~bytes.reduce(UInt32.max) { checksum, byte in
+        (0 ..< 8).reduce(checksum ^ UInt32(byte)) { bits, _ in
+            (bits >> 1) ^ ((bits & 1) * 0xedb8_8320)
+        }
+    }
+}
+
 final class PluginTests: PluginExampleTestCase {
     private typealias JSON = [String: Any]
     private let peer = LoomPluginPeer(namespace: 0, id: 42)
@@ -133,7 +141,7 @@ final class PluginTests: PluginExampleTestCase {
         var bodies = Data(), directory = Data()
         for (name, data) in members.sorted(by: { $0.key < $1.key }) {
             let body = fields([(1, 1), (data.count, 2), (~data.count, 2)]) + data
-            let entry = fields([(20, 2), (0x0800, 2), (8, 2), (0, 2), (33, 2), (Int(LoomPluginArchive.crc32(data)), 4), (body.count, 4), (data.count, 4), (name.utf8.count, 2), (0, 2)])
+            let entry = fields([(20, 2), (0x0800, 2), (8, 2), (0, 2), (33, 2), (Int(referenceCRC32(data)), 4), (body.count, 4), (data.count, 4), (name.utf8.count, 2), (0, 2)])
             directory += fields([(0x02014b50, 4), (0x0314, 2)]) + entry + fields([(0, 6), (0o100644 << 16, 4), (bodies.count, 4)]) + Data(name.utf8)
             bodies += fields([(0x04034b50, 4)]) + entry + Data(name.utf8) + body
         }

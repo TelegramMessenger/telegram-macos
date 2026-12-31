@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 
 package struct StoryCollageFraming: Codable, Equatable {
     package var zoom: CGFloat, offset: CGPoint

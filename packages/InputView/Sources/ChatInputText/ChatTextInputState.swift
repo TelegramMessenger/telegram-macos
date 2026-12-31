@@ -1,6 +1,6 @@
 import Foundation; import PlatformServices
 import Localization
-import LoomCore
+import LoomApp
 import Strings
 import TelegramCore
 import SwiftSignalKit

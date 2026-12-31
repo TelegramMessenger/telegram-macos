@@ -81,7 +81,7 @@ final class ChatHistoryMediaModeTests: ChatHistoryHooksTestCase {
         XCTAssertEqual(records.map { $0["kind"] }, [.string("hashtag"), .string("restricted"), .string("webView"), .string("mediaRow")])
         XCTAssertEqual(records.dropFirst().map { $0["title"] }, [.string("Restricted"), .string("Open"), .string("")])
         for r in records { XCTAssertTrue(r["detail"] == .string("") && r["height"] == nil && r["label"] == nil && r["accessibilityValue"] == nil) }
-        XCTAssertTrue(records.first?["hashtag"] == .string("news") && rows.peers.isEmpty && rows.emojis.isEmpty)
+        XCTAssertTrue(records.first?["hashtag"] == .string("news") && rows.peers.isEmpty && rows.frameRegistrations.isEmpty)
     }
 
     func testCopyRequestExpiresByTheConfigurationOfItsAccount() throws {

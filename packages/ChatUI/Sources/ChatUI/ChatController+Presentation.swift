@@ -60,7 +60,7 @@ extension ChatController {
 
         if value.inputQueryResult != oldValue.inputQueryResult || value.state != oldValue.state {
             genericView.inputContextHelper.context(with: value.inputQueryResult, for: genericView.view, relativeView: genericView.inputView.textFieldContainer, animated: true,
-                                                   anchor: { [weak input = genericView.inputView] in input?.popupAnchor ?? .zero }, mount: { [weak self] in self?.genericView.screenHost.slots.mount(LoomSplitSlot($0), slot: .input) })
+                                                   anchor: { [weak input = genericView.inputView] in input?.popupAnchor ?? .zero }, mount: { [weak self] in self?.genericView.screenHost.slots.mount($0, slot: .input) })
         }
 
         if value.interfaceState.inputState != oldValue.interfaceState.inputState, appliedInitialHistory {

@@ -1,37 +1,24 @@
 import Foundation
 import IsolatedProcess
 import PlatformServices
-@testable import PlatformWindows
+import PlatformWindows
 import WindowsServices
 import XCTest
 #if os(Windows)
 import PlatformTestSupport
-import CRT
-import WinSDK
 
 final class WindowsServicesTests: XCTestCase {
-    private static let namesTheZone = ProcessInfo.processInfo.environment["TZ"] != nil
     private var previous: PlatformServicing?
-
-    override class func setUp() {
-        guard !namesTheZone else { return }
-        _putenv_s("TZ", TimeZone.current.secondsFromGMT() == 32400 ? "America/Phoenix" : "Asia/Tokyo")
-        NSTimeZone.resetSystemTimeZone()
-        _ = TimeZone.current
-        _putenv_s("TZ", "")
-    }
 
     override func setUp() {
         previous = Platform.current
         Platform.installAudio(nil)
-        Platform.installSystemProxy(nil)
         Platform.installCodeSigning(nil)
         Platform.install(Platform.headless())
     }
 
     override func tearDown() {
         Platform.installAudio(nil)
-        Platform.installSystemProxy(nil)
         Platform.installCodeSigning(nil)
         previous.map(Platform.install)
     }
@@ -53,28 +40,6 @@ final class WindowsServicesTests: XCTestCase {
         Platform.install(other)
         XCTAssertFalse(WindowsServices.install())
         XCTAssertTrue(Platform.current === other)
-    }
-
-    func testInstallGivesFoundationTheClockOfWindows() throws {
-        try XCTSkipIf(Self.namesTheZone, "TZ names the zone")
-        WindowsServices.install()
-        var stamp = time_t(Date().timeIntervalSince1970), local = tm()
-        XCTAssertEqual(localtime_s(&local, &stamp), 0)
-        let parts = Calendar.current.dateComponents([.hour, .minute], from: Date(timeIntervalSince1970: TimeInterval(stamp)))
-        XCTAssertEqual([parts.hour, parts.minute], [Int(local.tm_hour), Int(local.tm_min)])
-    }
-
-    func testInstallFollowsTheRegionOfWindows() {
-        let language = SystemLanguage.current, other = SystemLanguage(preferred: language.languages, formats: "en-AQ", hours: "h12")
-        defer { SystemLanguage.refresh() }
-        WindowsServices.install()
-        for _ in 0 ..< 2 {
-            SystemLanguage.refresh(other)
-            SetEvent(WindowsRegion.watch?.changes)
-            let end = Date(timeIntervalSinceNow: 10)
-            while SystemLanguage.current != language, Date() < end { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) }
-            XCTAssertEqual(SystemLanguage.current, language)
-        }
     }
 
     func testTheWindowHostBuildsOnTheInstalledServices() {
@@ -165,38 +130,6 @@ final class WindowsServicesTests: XCTestCase {
         output.stop()
         XCTAssertFalse(output.isRunning)
         output.close()
-    }
-
-    func testInstallWiresWindowsSystemProxyAndSurvivesWindowHost() {
-        XCTAssertTrue(Platform.current.systemProxy is NoopSystemProxy)
-        XCTAssertTrue(WindowsServices.install())
-        XCTAssertTrue(Platform.current.systemProxy is WindowsSystemProxy)
-        XCTAssertTrue((Platform.current.systemProxy as AnyObject) === WindowsSystemProxy.system)
-
-        Platform.install(WindowHost(Platform.current))
-        XCTAssertTrue((Platform.current.systemProxy as AnyObject) === WindowsSystemProxy.system)
-
-        _ = Platform.current.systemProxy.currentSettings()
-    }
-
-    func testInstallUsesCustomSystemProxyAndDoesNotOverwriteWhenAlreadyInstalled() {
-        final class FakeHost: WindowsSystemProxyHost, @unchecked Sendable {
-            func currentUserProxyConfig() -> SystemProxySettings? {
-                SystemProxySettings(proxy: "socks=127.0.0.1:1080")
-            }
-            func autoProxy(for url: String, autoDetect: Bool, autoConfigURL: String?) -> WindowsWinHTTPProxyResult? {
-                nil
-            }
-        }
-
-        let custom = WindowsSystemProxy(host: FakeHost())
-        XCTAssertTrue(WindowsServices.install(options: WindowsServices.Options(systemProxy: custom)))
-        XCTAssertTrue((Platform.current.systemProxy as AnyObject) === custom)
-        XCTAssertEqual(Platform.current.systemProxy.currentSettings().proxy, "socks=127.0.0.1:1080")
-
-        let replacement = WindowsSystemProxy(host: FakeHost())
-        XCTAssertFalse(WindowsServices.install(options: WindowsServices.Options(systemProxy: replacement)))
-        XCTAssertTrue((Platform.current.systemProxy as AnyObject) === custom)
     }
 
     func testInstallWiresWindowsCodeSigningAndKeepsItUnderWindowHost() {

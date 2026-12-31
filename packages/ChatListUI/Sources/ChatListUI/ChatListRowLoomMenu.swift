@@ -16,13 +16,13 @@ final class ChatListRowLoomMenu {
 
     private var dataMenu: ChatListRowMenu?
 
-    func present(_ items: [ContextMenuItem], in view: LoomView, options: LoomMenuOptions, show: (Value) -> Void) {
+    func present(_ items: [ContextMenuItem], in view: any LoomPageView, options: LoomMenuOptions, show: (Value) -> Void) {
         guard !items.isEmpty, view.window != nil, !LoomMenuPresenter.isShown, let records = records(items) else { return }
         dataMenu = nil
         present(in: view, options: options, clear: { [weak self] in _ = self?.bridge.records([]) }) { show(records) }
     }
 
-    func present(_ menu: ChatListRowMenu, in view: LoomView, options: LoomMenuOptions, show: (Value) -> Void) {
+    func present(_ menu: ChatListRowMenu, in view: any LoomPageView, options: LoomMenuOptions, show: (Value) -> Void) {
         guard view.window != nil, !LoomMenuPresenter.isShown else { return }
         _ = bridge.records([])
         dataMenu = menu
@@ -35,7 +35,7 @@ final class ChatListRowLoomMenu {
         present(in: view, options: options, clear: { [weak self] in self?.dataMenu = nil }) { show(menu.record) }
     }
 
-    private func present(in view: LoomView, options: LoomMenuOptions, clear: @escaping () -> Void, show: () -> Void) {
+    private func present(in view: any LoomPageView, options: LoomMenuOptions, clear: @escaping () -> Void, show: () -> Void) {
         presentationRevision &+= 1
         let revision = presentationRevision
         var options = options

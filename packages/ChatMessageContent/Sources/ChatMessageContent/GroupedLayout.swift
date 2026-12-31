@@ -2,7 +2,7 @@ import PlatformServices
 import ChatCore
 import Foundation
 import TelegramCore
-import LoomUI
+import LoomApp
 import TelegramMedia
 
 public enum GroupedMediaType {

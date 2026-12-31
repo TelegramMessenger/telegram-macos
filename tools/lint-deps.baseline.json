@@ -75,12 +75,12 @@
     "BusinessUI": ["AppAnalytics", "ChatModeTypes", "InputDataUI", "InputView", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"],
     "CallVideoLayer": ["InputDataUI", "LoomCore", "LoomUI", "MetalEngine", "SharedCore", "TgVoipWebrtc", "YuvConversion"],
     "CallsUI": ["AppAnalytics", "CallVideoLayer", "InputDataUI", "LoomAppKit", "LoomCore", "LoomUI", "LottiePlayer", "MediaPlayerCore", "OnDeviceSpeech", "PrivateCallScreen", "SharedCore", "TelegramCallsCore", "TelegramContext", "TelegramMediaImages", "TelegramTheme", "TelegramUtils", "TgVoipWebrtc"],
-    "ChannelSettingsUI": ["AppAnalytics", "ChatModeTypes", "InlineStickerLayer", "InputDataUI", "LoomAppKit", "LoomCore", "LoomTelegram", "LoomUI", "SharedCore", "TelegramContext", "TelegramUtils"],
+    "ChannelSettingsUI": ["AppAnalytics", "ChatModeTypes", "InputDataUI", "LoomAppKit", "LoomCore", "LoomTelegram", "LoomUI", "SharedCore", "TelegramContext", "TelegramUtils"],
     "ChatCore": ["AppAnalytics", "ChatModeTypes", "ChatPermissions", "FeatureNavigation", "HostedRows", "InlineStickerLayer", "InputDataUI", "InputView", "LoomAppKit", "LoomCore", "LoomUI", "RichTextEditorCore", "SharedCore", "TelegramContext", "TelegramLinks", "TelegramMedia", "TelegramTheme", "TelegramUtils", "WidgetSandbox"],
     "ChatExportUI": ["ApiCredentials", "InputDataUI", "LoomAppKit", "LoomCore", "LoomUI", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"],
     "ChatHeaderPanels": ["ChatHistoryModel", "ChatModeTypes", "ChatPermissions", "HTMLBubbles", "HiddenChats", "InlineStickerLayer", "InputDataUI", "InputView", "LoomAppKit", "LoomCore", "LoomTelegram", "LoomUI", "OnDeviceSpeech", "PeerPresenceRefresh", "SharedCore", "TelegramCallsCore", "TelegramContext", "TelegramMedia", "TelegramTheme", "TelegramUtils"],
     "ChatHistoryModel": ["ChatModeTypes", "ChatPermissions", "InlineStickerLayer", "InputDataUI", "InputView", "LoomCore", "LoomUI", "OnDeviceSpeech", "SharedCore", "TelegramContext", "TelegramMediaImages", "TelegramTheme", "TelegramUtils"],
-    "ChatInputPanel": ["AppAnalytics", "ChatHistoryModel", "ChatModeTypes", "ChatPermissions", "DocumentXPC", "FeatureNavigation", "HTMLBubbles", "HiddenChats", "InlineStickerLayer", "InputDataUI", "InputTextView", "InputView", "InstantPageRendering", "LocalAnimations", "LockdownDialogs", "LockdownMode", "LoomAppKit", "LoomCore", "LoomTelegram", "LoomUI", "MediaDecodeXPC", "MediaRecorder", "OnDeviceSpeech", "OpusBinding", "RichTextEditorCore", "RichTextEditorViews", "SceneEffects", "SharedCore", "TelegramCallsCore", "TelegramContext", "TelegramMedia", "TelegramTheme", "TelegramUtils"],
+    "ChatInputPanel": ["AppAnalytics", "ChatHistoryModel", "ChatModeTypes", "ChatPermissions", "DocumentXPC", "FeatureNavigation", "HTMLBubbles", "HiddenChats", "InputDataUI", "InputTextView", "InputView", "InstantPageRendering", "LocalAnimations", "LockdownDialogs", "LockdownMode", "LoomAppKit", "LoomCore", "LoomTelegram", "LoomUI", "MediaDecodeXPC", "MediaRecorder", "OnDeviceSpeech", "OpusBinding", "RichTextEditorCore", "RichTextEditorViews", "SceneEffects", "SharedCore", "TelegramCallsCore", "TelegramContext", "TelegramMedia", "TelegramTheme", "TelegramUtils"],
     "ChatListUI": ["AppAnalytics", "ChatHistoryModel", "ChatModeTypes", "FeatureNavigation", "HiddenChats", "InlineStickerLayer", "InputDataUI", "LocalAnimations", "LockdownDialogs", "LoomAppKit", "LoomAssetClient", "LoomCore", "LoomTelegram", "LoomUI", "LottiePlayer", "SharedCore", "TelegramContext", "TelegramMedia", "TelegramMediaImages", "TelegramTheme", "TelegramUtils"],
     "ChatMessageContent": ["ChatHistoryModel", "ChatModeTypes", "FeatureNavigation", "HTMLBubbles", "HostedRows", "InlineStickerLayer", "InputDataUI", "InputTextView", "InputView", "InstantPageRendering", "LoomAppKit", "LoomCore", "LoomTelegram", "LoomUI", "SceneEffects", "SharedCore", "TelegramContext", "TelegramMedia", "TelegramTheme", "TelegramUtils"],
     "ChatModeTypes": ["InlineStickerLayer", "InputView", "LocalizedDateFormatting", "LoomCore", "LoomUI", "SharedCore", "TelegramContext", "TelegramLinks", "TelegramTheme", "TelegramUtils"],
@@ -193,7 +193,7 @@
   },
   "fanout": {
     "ChatCore": 32,
-    "ChatInputPanel": 36,
+    "ChatInputPanel": 33,
     "ChatUI": 46,
     "SettingsUI": 33
   }

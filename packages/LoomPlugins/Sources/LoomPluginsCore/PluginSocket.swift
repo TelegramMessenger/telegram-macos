@@ -4,7 +4,7 @@ import FoundationNetworking
 #endif
 import LoomAssetClient
 import LoomAssetWire
-import LoomCore
+import LoomApp
 import PlatformServices
 
 package enum LoomPluginSocketLimits {

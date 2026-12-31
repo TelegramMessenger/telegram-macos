@@ -377,10 +377,9 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
         if sideWidth == nil { infoRequested = false }
         infoPane = nil
         if showsDock?(animated, replacementIsPop) == true { return }
-        if DeviceSettings.sidebarShown, hasSelectedChat, emojiPane == nil, let pane = EntertainmentSidebarPane(context: context) {
-            pane.screen.observe("canSendMessages") { [weak self] _ in self?.updateTrailing(animated: true, replacementIsPop: true) }
-            emojiPane = pane
-            shell.entertainmentSidebarNavigationChanged = { [weak self] in self?.updateTrailing(animated: true, replacementIsPop: true) }
+        if DeviceSettings.sidebarShown, hasSelectedChat, emojiPane == nil {
+            emojiPane = EntertainmentSidebarPane(context: context) { [weak self] _ in self?.updateTrailing(animated: true, replacementIsPop: true) }
+            if emojiPane != nil { shell.entertainmentSidebarNavigationChanged = { [weak self] in self?.updateTrailing(animated: true, replacementIsPop: true) } }
         }
         let selected = selected, isTopics = selected != nil && selected === topics
         let width = isTopics ? sideWidth.map { CGFloat($0) } : nil

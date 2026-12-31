@@ -533,11 +533,11 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     }
     public var screenSource: LoomScreenSource { source }
     private var observers: [(slot: String, last: Value?, handler: (Value) -> Void)] = []
-    public func observe(_ slot: String, _ handler: @escaping (Value) -> Void) { observers.append((slot, loomView?.value(of: slot), handler)) }
+    public func observe(_ slot: String, _ handler: @escaping (Value) -> Void) { observers.append((slot, application?.value(of: slot), handler)) }
     private func notifyObservers() {
-        guard let view = loomView else { return }
+        guard let application else { return }
         for i in observers.indices {
-            guard let value = view.value(of: observers[i].slot), value != observers[i].last else { continue }
+            guard let value = application.value(of: observers[i].slot), value != observers[i].last else { continue }
             let first = observers[i].last == nil
             observers[i].last = value
             if !first { observers[i].handler(value) }
@@ -564,13 +564,13 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     public var appPage: Page? { application?.page }
     private let statePublisher = Atomic<((String, Value) -> Void)?>(value: nil)
     public var onEvent: ((String, [Value]) -> Void)?
-    public var images: LoomImageSource? { didSet { loomView?.images = images } }
-    public var media: LoomNativeControlFactory? { didSet { loomView?.media = viewMedia } }
-    public var sounds: LoomAudioAssetSource? { didSet { loomView?.sounds = sounds } }
-    public var mediaMeasure: LoomNativeControlMeasure? { didSet { loomView?.mediaMeasure = mediaMeasure } }
+    public var images: LoomImageSource? { didSet { application?.platformView?.images = images } }
+    public var media: LoomNativeControlFactory? { didSet { application?.platformView?.media = viewMedia } }
+    public var sounds: LoomAudioAssetSource? { didSet { application?.platformView?.sounds = sounds } }
+    public var mediaMeasure: LoomNativeControlMeasure? { didSet { application?.platformView?.mediaMeasure = mediaMeasure } }
     public var layers: LoomHostedLayerFactory? {
         didSet {
-            loomView?.hostedLayers = viewLayers
+            application?.platformView?.hostedLayers = viewLayers
             loomView?.hostedLayerFilter = viewLayerFilter
         }
     }
@@ -850,7 +850,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     }
     public var titleText: String? { didSet { if isLoaded() { barTitle = defaultBarTitle } } }
     private var appliedStateTitle: String?
-    func slotValue(_ slot: String) -> Value? { application?.value(of: slot) ?? pending[slot] ?? document.state.first { $0.name == slot }?.initial }
+    public func slotValue(_ slot: String) -> Value? { application?.value(of: slot) ?? pending[slot] ?? document.state.first { $0.name == slot }?.initial }
     private var stateTitle: String? {
         guard let key = boundState("navigationTitleState")?.asString, !key.isEmpty else { return nil }
         return localize(key)
@@ -885,12 +885,25 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         slots.updateCenter = { center.legacyView?.set("navigation", $0) ?? center.application.set(["navigation": $0]) }
         return slots
     }
+    private static let pagesOnLoomView: Set<String> = [
+        "alerts.lockdown_confirm", "app.peer_picker", "audio.playerbar", "audio.profileplayer", "avatar.editimage", "calls.groupinvitelink", "calls.navigationbar", "calls.recent", "channel.booststats", "channel.discussion",
+        "channel.eventlog.header", "channel.statistics", "chat.dice.stake", "chat.edit_post_suggestion", "chat.header.botmanager", "chat.header.cluster", "chat.header.groupcall", "chat.header.monoforum", "chat.header.pinned",
+        "chat.header.promo", "chat.input.actionchips", "chat.input.dictation.enhance", "chat.input.news", "chat.input.recording.overlay", "chat.input.recording.panel", "chat.input.selection", "chat.input.state", "chat.inputcontext",
+        "chat.media.preview", "chat.member_tag_info", "chat.rich_editor", "chat.richtext.mediacontrols", "chat.security", "chat.settings.preview", "chat.switcher", "chat.themeSelector", "chat.wallet.transfer.presentation",
+        "chatlist.community", "chatlist.dock", "chatlist.folders", "chatlist.savedpeers", "chatlist.search", "chatlist.search-tabs", "community.view", "compose.createbot", "contacts.list", "create.group.members", "entertainment.gifs",
+        "entertainment.panel", "entertainment.sidebar", "entertainment.stickers", "forum.topic", "gallery.caption", "gallery.video", "instantPage.article", "instantPage.instantView", "location.picker",
+        "main.connecting", "main.update", "media.image_canvas", "media.preview_album", "media.preview_sender", "media.video_crop", "media.video_editor", "media.video_tools", "media.volume", "monetization.fragment_ads_info",
+        "news.row.measurement", "peer.blocklist", "peer.editbotusername", "peer.info.pill", "peer.info.rows", "peer.permissions", "peerinfo.groupmembers", "peerinfo.media.tabs", "peerinfo.rating", "peermedia.list", "peermedia.photos",
+        "peermedia.sendaudio", "qr.studio", "quick.switcher", "recovery.window", "settings.privacy.messages", "settings.privacy.selective", "sidebar.folders", "stars.gift.sell", "stars.gift_model_builder", "stars.marketplace.picker",
+        "stars.nft_value", "stars.transaction", "storage.medialist", "storage.usage", "stories.creation", "stories.media.albumname", "stories.media.albums", "stories.media.grid", "stories.media.panel", "stories.stealthmode",
+        "stories.viewer", "stories.viewer.chrome", "stories.viewer.input", "wallet.collectible", "wallet.giftReview", "wallet.home", "wallet.peerBalance", "wallet.recipientInfo", "wallet.staking", "webapp.browser",
+    ]
     open override func viewDidLoad() {
         super.viewDidLoad()
         if images == nil { images = (account as? LoomUIContextProviding)?.loomImages }
         if let slot = widthSlot { pending[slot] = .int(Int(self.view.bounds.width)) }
         if let slot = heightSlot { pending[slot] = .int(Int(self.view.bounds.height)) }
-        let hosted = LoomApplicationPage(id: source.id, document: document, context: viewContext(environment.currentContext), initialState: pending, frame: self.view.bounds, images: images, media: viewMedia, mediaMeasure: mediaMeasure, layers: viewLayers, trust: trust, hostTextRegistry: hostTextRegistry)
+        let hosted = LoomApplicationPage(id: source.id, document: document, context: viewContext(environment.currentContext), initialState: pending, frame: self.view.bounds, images: images, media: viewMedia, mediaMeasure: mediaMeasure, layers: viewLayers, trust: trust, hostTextRegistry: hostTextRegistry, mountsPlatformView: !Self.pagesOnLoomView.contains(source.id ?? ""))
         guard let mount = hosted.platformView, hosted.view != nil || hosted.page != nil else { return }
         (application, loomView) = (hosted, hosted.view)
         self.view.assistantContextProvider = self
@@ -902,10 +915,10 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
             self.applyAppearance(appearance.presentation)
         }))
         hosted.onEvent = { [weak self] in self?.onEvent?($0, $1) }
+        mount.sounds = sounds
         if let view = loomView {
             view.adoptBacking(of: (hostModal?.modal?.window ?? navigationController?.window)?.native())
             view.hostedLayerFilter = viewLayerFilter
-            if let sounds { view.sounds = sounds }
             view.assistantContextProvider = self
             _ = statePublisher.swap(view.statePublisher)
         } else if readySlot != nil { hosted.onReady = { [weak self] in self?.readyOnce() } }
@@ -1168,6 +1181,10 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         if view.value(of: slot) != value { view.set(slot, value) }
     }
     private func syncScrollAfterUpdate() {
+        if loomView == nil, let onScroll, let list = platformView?.rowViewport(in: ""), list.offset != lastScrollY {
+            lastScrollY = list.offset
+            onScroll(list.offset, list.height)
+        }
         guard scrollSlot != nil || scrollEndDistance != nil || pagesAtScrollEnd, let scroll = loomView?.firstScroll() else { return }
         syncScrollState(scroll)
         guard scroll.contentSize.height != endCheckedHeight else { return }
@@ -1360,18 +1377,9 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         guard let presentationOverride, presentationOverride !== appAppearance.presentation else { return base }
         return LoomEmbeddedScreen.overrideContext(presentationOverride, language: appAppearance.language) ?? base
     }
-    private static let directSettings: Set<String> = ["settings.general", "settings.notifications", "settings.data_storage", "settings.sessions", "settings.privacy", "settings.language", "settings.archive", "settings.blocked",
-        "settings.autonight", "settings.network_usage", "settings.notificationsound", "settings.reactionnotifications", "settings.shortcuts", "settings.litemode", "settings.skins", "settings.auto_download",
-        "settings.autoremove", "settings.notificationcategory", "settings.transcription", "settings.developer", "settings.lockdown", "settings.appupdate", "settings.twostep", "settings.about", "settings.folders.icon",
-        "settings.aitools", "settings.aitools.pair", "settings.archive.guide", "settings.languagepreview", "settings.lockdown.intro", "settings.logout", "settings.personalchannel", "settings.phone.intro",
-        "settings.privacy.passkeys", "settings.transcription.info", "settings.privacy.payment", "settings.appearance", "settings.folders", "settings.selectcolor", "settings.username", "settings.newtheme", "settings.privacy.messages.price", "settings.accent_color", "settings.developer.facts"]
     private func viewContext(_ base: LoomUIContext) -> LoomUIContext {
         let store = document.functions.contains { $0.hasPrefix("store.") } ? LoomScreenController.storeLibraries?(self) : nil
-        var context = source.viewContext(overridden(base), document: document, origin: origin, libraries: libraries, store: store, resolver: environment.resolver)
-        #if os(macOS) && !LOOM_PORTABLE
-        if context.platform.directPage == nil, let screenId, Self.directSettings.contains(screenId) { context.platform.directPage = screenId }
-        #endif
-        return context
+        return source.viewContext(overridden(base), document: document, origin: origin, libraries: libraries, store: store, resolver: environment.resolver)
     }
     @discardableResult public func handle(_ name: String, _ arguments: [Value] = [], directInput: Bool = false) -> Bool { loomView?.handle(name, arguments, directInput: directInput) ?? application?.handle(name, arguments) ?? false }
     open override func applyAppearance(_ theme: AnyObject) {

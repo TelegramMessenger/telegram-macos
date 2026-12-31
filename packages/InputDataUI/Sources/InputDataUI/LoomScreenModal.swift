@@ -1,6 +1,7 @@
 import Foundation
 import LoomApp; import LoomCore
 import LoomUI
+@_exported import enum LoomNavigation.KeyHandlerResult
 import PlatformServices; import Colors; import FoundationUtils
 import SwiftSignalKit
 import TelegramTheme
@@ -450,7 +451,7 @@ open class LoomScreenModal: ModalPresentable {
     private var currentTitle: String {
         let page = chromeScreen
         guard let slot = chromeMeta["titleState"]?.asString else { return page.defaultBarTitle }
-        let value = page.loomView?.value(of: slot)
+        let value = page.slotValue(slot)
         if case let .record(fields)? = value, let text = fields["text"]?.asString, !text.isEmpty { return text }
         if let key = value?.asString, !key.isEmpty { return page.localize(key) }
         return page.defaultBarTitle
@@ -458,11 +459,11 @@ open class LoomScreenModal: ModalPresentable {
     private var currentSubtitle: String? { subtitle(of: chromeScreen, meta: chromeMeta) }
     private func subtitle(of page: LoomScreenController, meta: LoomRecord) -> String? {
         guard let slot = meta["subtitleState"]?.asString else { return meta["subtitle"]?.asString.map { page.localize($0) } }
-        return page.loomView?.value(of: slot)?.asString.flatMap { $0.isEmpty ? nil : $0 }
+        return page.slotValue(slot)?.asString.flatMap { $0.isEmpty ? nil : $0 }
     }
     private var currentBadge: ModalHeaderBadge? {
         let page = chromeScreen
-        guard let slot = chromeMeta["titleBadgeState"]?.asString, case let .record(fields)? = page.loomView?.value(of: slot),
+        guard let slot = chromeMeta["titleBadgeState"]?.asString, case let .record(fields)? = page.slotValue(slot),
               let text = fields["text"]?.asString, !text.isEmpty else { return nil }
         return ModalHeaderBadge(text: page.localize(text),
                                 background: Self.badgeColor(fields["background"]) ?? PlatformColor(red: 0.77, green: 0.64, blue: 1, alpha: 1),
@@ -475,8 +476,7 @@ open class LoomScreenModal: ModalPresentable {
         return PlatformColor(red: CGFloat((rgb >> 16) & 0xff) / 255, green: CGFloat((rgb >> 8) & 0xff) / 255, blue: CGFloat(rgb & 0xff) / 255, alpha: 1)
     }
     private func rightButtonSpec(for page: LoomScreenController) -> Value? {
-        guard let slot = (page === screen ? meta : page.meta)["rightButton"]?.asString else { return nil }
-        return page.loomView?.value(of: slot) ?? page.document.state.first { $0.name == slot }?.initial
+        (page === screen ? meta : page.meta)["rightButton"]?.asString.flatMap(page.slotValue)
     }
     private func rightHeader(for page: LoomScreenController) -> ModalHeaderData? {
         guard let spec = rightButtonSpec(for: page) else { return nil }
@@ -526,7 +526,7 @@ open class LoomScreenModal: ModalPresentable {
     private func applyHeaderState() {
         let page = chromeScreen, meta = chromeMeta
         guard meta["titleState"] != nil || meta["subtitleState"] != nil || meta["rightButton"] != nil || meta["titleBadgeState"] != nil else { return }
-        func value(_ key: String) -> Value? { meta[key]?.asString.flatMap { page.loomView?.value(of: $0) } }
+        func value(_ key: String) -> Value? { meta[key]?.asString.flatMap(page.slotValue) }
         let state = HeaderState(title: value("titleState"), subtitle: value("subtitleState")?.asString,
                                 right: rightButtonSpec(for: page), badge: value("titleBadgeState"))
         guard state != appliedHeader else { return }
@@ -638,10 +638,10 @@ open class LoomScreenModal: ModalPresentable {
     }
     private func updateHeaderInset() { screen.modalTopInset = hasHeader ? headerContentInset : 0 }
     open var closable: Bool {
-        if let page = pages.last, Self.morphs(page), case let .string(slot)? = page.meta["closable"], page.loomView?.value(of: slot)?.isTruthy == false { return false }
+        if let page = pages.last, Self.morphs(page), case let .string(slot)? = page.meta["closable"], page.slotValue(slot)?.isTruthy == false { return false }
         switch meta["closable"] {
         case let .bool(closable)?: return closable
-        case let .string(slot)?: return screen.loomView?.value(of: slot)?.isTruthy ?? true
+        case let .string(slot)?: return screen.slotValue(slot)?.isTruthy ?? true
         default: return true
         }
     }
@@ -664,7 +664,7 @@ open class LoomScreenModal: ModalPresentable {
         return NSMakeSize(CGFloat(width), CGFloat(height))
     }
     private func updateStateWidth() -> Bool {
-        guard let slot = meta["modalWidthState"]?.asString, let value = screen.loomView?.value(of: slot)?.asDouble, value.isFinite, value > 0 else { return false }
+        guard let slot = meta["modalWidthState"]?.asString, let value = screen.slotValue(slot)?.asDouble, value.isFinite, value > 0 else { return false }
         let width = isFixedSize ? CGFloat(value) : max(Self.minimumWidth, CGFloat(value))
         guard width != screen._frameRect.width else { return false }
         screen._frameRect.size.width = width

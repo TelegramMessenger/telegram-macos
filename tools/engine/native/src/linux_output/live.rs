@@ -204,13 +204,12 @@ fn live_1_the_monitor_hears_exactly_what_was_sent() {
     }));
     let wall = started.elapsed().as_secs_f64();
     say(format!("progress (seconds, frames fed): {:?}", progress.iter().take(8).map(|(at, next)| (format!("{at:.2}"), *next)).collect::<Vec<_>>()));
-    let played = client_output_played(1);
     let sent = finish_voice(1);
     let heard = recorder.finish();
     let start = sound_start(&heard);
     let wrong = mismatches(&heard, start, frames - LEAD, |frame| ramp(frame + LEAD));
     let gaps = heard[start * 2..(start + frames - LEAD) * 2].chunks(2).filter(|frame| *frame == [0, 0]).count();
-    say(format!("sent {sent} frames, heard from {start}: {wrong} frames differ, {gaps} silent frames inside, wall {wall:.3} s for {seconds} s of sound, played() {played:.3} s"));
+    say(format!("sent {sent} frames, heard from {start}: {wrong} frames differ, {gaps} silent frames inside, wall {wall:.3} s for {seconds} s of sound"));
     let first = |from: usize| heard[from * 2..from * 2 + 12].to_vec();
     say(format!("total heard {} frames, first heard {:?}, expected first {:?}", heard.len() / 2, first(start), (0..6).map(ramp).collect::<Vec<_>>()));
     let gap = heard[start * 2..].chunks(2).position(|frame| frame == [0, 0]);
@@ -354,7 +353,7 @@ fn live_5_a_faster_output_keeps_the_pitch() {
     }));
     say(format!("speed progress: {:?}", progress.iter().map(|(at, next)| (format!("{at:.2}"), *next)).collect::<Vec<_>>()));
     let refused = lock(&VOICES)[&6].refused;
-    say(format!("refused bytes {refused}, played {:.3} s", client_output_played(6)));
+    say(format!("refused bytes {refused}"));
     let sent = finish_voice(6);
     let heard = recorder.finish();
     let start = sound_start(&heard);
@@ -374,29 +373,22 @@ fn live_5_a_faster_output_keeps_the_pitch() {
 
 #[test]
 #[ignore = "needs a sound server"]
-fn live_6_the_default_output_is_watched_and_listed() {
+fn live_6_the_default_output_is_watched() {
     static CHANGES: AtomicUsize = AtomicUsize::new(0);
     extern "C" fn changed(_: u32) {
         CHANGES.fetch_add(1, Ordering::Relaxed);
     }
     assert_eq!(client_output_watch(90, changed), 0);
-    let mut names = vec![0u8; 8192];
-    let count = client_output_devices((&mut names[..]).into());
-    let before = String::from_utf8_lossy(&names[..count as usize]).to_string();
     let second = pactl(&["load-module", "module-null-sink", "sink_name=second", "rate=48000"]);
     thread::sleep(Duration::from_millis(300));
     let new_default = pactl(&["set-default-sink", "second"]);
     let moved = wait_until(Duration::from_secs(3), || CHANGES.load(Ordering::Relaxed) >= 1);
-    let after_count = client_output_devices((&mut names[..]).into());
-    let after = String::from_utf8_lossy(&names[..after_count as usize]).to_string();
     pactl(&["set-default-sink", "nul"]);
     let back = wait_until(Duration::from_secs(3), || CHANGES.load(Ordering::Relaxed) >= 2);
     pactl(&["unload-module", &second]);
     client_output_unwatch(90);
-    say(format!("devices before {before:?} after {after:?} switch answer {new_default:?} told {} times, switched {moved}, back {back}", CHANGES.load(Ordering::Relaxed)));
-    assert!(before.contains("nul") && after.contains("second"));
+    say(format!("switch answer {new_default:?} told {} times, switched {moved}, back {back}", CHANGES.load(Ordering::Relaxed)));
     assert!(moved && back);
-    assert!(after.lines().any(|line| line.starts_with("*\tsecond")));
 }
 
 #[test]

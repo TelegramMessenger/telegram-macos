@@ -13,10 +13,6 @@ public enum FoundationTimeZone {
         #endif
     }
 
-    public static func usable(_ zone: TimeZone) -> TimeZone {
-        replacements[zone.identifier].flatMap { TimeZone(identifier: $0) } ?? zone
-    }
-
     public static let replacements: [String: String] = [
         "Africa/Asmara": "Africa/Addis_Ababa",
         "Africa/Ceuta": "Europe/Oslo",

@@ -2415,9 +2415,9 @@
     "MessageEffectPreview": {
       "family": "chat", "version": 1, "protected": false,
       "summary": "The artwork of a message effect in the composer.",
-      "parameters": ["key", "width", "height"],
+      "parameters": ["key", "width", "height", "ink", "backing"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "key: nil, width: nil, height: nil"
+      "sample": "key: nil, width: nil, height: nil, ink: nil, backing: true"
     },
     "InkPreviewText": {
       "family": "chat", "version": 1, "protected": false,

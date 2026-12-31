@@ -5,7 +5,6 @@ import TelegramTheme
 import TelegramContext
 import InputDataUI
 import LoomApp
-import LoomUI
 import Colors
 
 public final class ChatVoiceTranscriptionLoom {

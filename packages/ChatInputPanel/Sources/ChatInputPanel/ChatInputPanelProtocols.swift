@@ -1,5 +1,5 @@
 import ChatCore
-import LoomCore
+import typealias LoomApp.Value
 import InputView
 import Foundation
 import RichTextEditorCore; import struct RichTextEditorCore.Document

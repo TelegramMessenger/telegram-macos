@@ -32,7 +32,6 @@ let package = Package(
         .target(name: "PathRaster"),
         .target(name: "PlatformServices", dependencies: ["PathRaster", .product(name: "TelegramRust", package: "TelegramRust"), .target(name: "PlatformWindowsPathsNative", condition: .when(platforms: [.windows]))], linkerSettings: [.linkedLibrary("_FoundationICU", .when(platforms: [.linux, .windows]))]),
         .target(name: "PlatformLinux", dependencies: ["PlatformServices", .product(name: "ContentDigest", package: "BoundedInflate"), .product(name: "TelegramRust", package: "TelegramRust")]),
-        .target(name: "CWinHTTP", linkerSettings: [.linkedLibrary("winhttp", .when(platforms: [.windows]))]),
         .target(name: "PlatformWindowsAudioNative", linkerSettings: [.linkedLibrary("ole32", .when(platforms: [.windows]))]),
         .target(name: "PlatformWindowsBlockCipherNative", linkerSettings: [.linkedLibrary("bcrypt", .when(platforms: [.windows]))]),
         .target(name: "PlatformWindowsCodeSigningNative", linkerSettings: ["bcrypt", "crypt32", "version", "wintrust"].map { .linkedLibrary($0, .when(platforms: [.windows])) }),
@@ -41,7 +40,6 @@ let package = Package(
         .target(name: "PlatformWindows", dependencies: [
             "PlatformServices",
             .product(name: "TelegramRust", package: "TelegramRust"),
-            .target(name: "CWinHTTP", condition: .when(platforms: [.windows])),
             .target(name: "PlatformWindowsAudioNative", condition: .when(platforms: [.windows])),
             .target(name: "PlatformWindowsBlockCipherNative", condition: .when(platforms: [.windows])),
             .target(name: "PlatformWindowsCodeSigningNative", condition: .when(platforms: [.windows])),
@@ -56,7 +54,7 @@ let package = Package(
         .target(name: "CallSoundFixtures", dependencies: ["PlatformServices"], path: "Tests/CallSoundFixtures"),
         .target(name: "SecurityKeyFixtures", dependencies: ["PlatformLinux", "PlatformServices", .product(name: "ContentDigest", package: "BoundedInflate")], path: "Tests/SecurityKeyFixtures"),
         .testTarget(name: "PlatformServicesTests", dependencies: ["CallSoundFixtures", "DesktopTestFixtures", "FontFixtures", "IsolatedServiceFixtures", "PathRaster", "PlatformServices", "PlatformTestSupport", .product(name: "TelegramRust", package: "TelegramRust")]),
-        .testTarget(name: "PlatformLinuxTests", dependencies: ["CallSoundFixtures", "DesktopTestFixtures", "FontFixtures", "PlatformLinux", "PlatformServices", "PlatformTestSupport", "SecurityKeyFixtures", .product(name: "ContentDigest", package: "BoundedInflate")], exclude: ["Fixtures"]),
+        .testTarget(name: "PlatformLinuxTests", dependencies: ["CallSoundFixtures", "FontFixtures", "PlatformLinux", "PlatformServices", "PlatformTestSupport", "SecurityKeyFixtures", .product(name: "ContentDigest", package: "BoundedInflate")]),
         .testTarget(name: "PlatformWindowsTests", dependencies: ["CallSoundFixtures", "DesktopTestFixtures", "FontFixtures", "PlatformServices", "PlatformTestSupport", "PlatformWindows"]),
     ]
 )
