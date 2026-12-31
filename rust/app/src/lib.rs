@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 
+use telegram_windows_sound as _;
+
 mod screen_folder;
 mod blur;
 mod checkout;
@@ -29,7 +31,6 @@ mod qr;
 mod code_highlight;
 mod sound;
 mod portable_sound_queue;
-mod sound_speed;
 mod voice_pcm;
 mod svg;
 mod webp_writer;

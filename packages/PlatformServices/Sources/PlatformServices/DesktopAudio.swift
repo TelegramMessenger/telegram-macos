@@ -13,6 +13,40 @@ public protocol DesktopSoundDevice: AnyObject {
     func close()
 }
 
+public typealias SoundWants = @convention(c) (UInt32) -> Void
+
+package enum SoundListeners {
+    private static let lock = NSLock()
+    private static var last: UInt32 = 0
+    private static var listeners: [UInt32: () -> Void] = [:]
+
+    package static let call: SoundWants = { id in SoundListeners.lock.withLock { SoundListeners.listeners[id] }?() }
+
+    package static func register(_ listener: @escaping () -> Void) -> UInt32 {
+        lock.withLock {
+            last += 1
+            listeners[last] = listener
+            return last
+        }
+    }
+
+    package static func unregister(_ id: UInt32) { lock.withLock { listeners[id] = nil } }
+
+    package static func watch(_ start: @escaping (UInt32, SoundWants) -> Bool, _ stop: @escaping (UInt32) -> Void) -> DesktopAudio.Watch {
+        { changed in
+            let id = register(changed)
+            guard start(id, call) else {
+                unregister(id)
+                return nil
+            }
+            return PlatformBlockObservation {
+                stop(id)
+                unregister(id)
+            }
+        }
+    }
+}
+
 open class DesktopAudio: PlatformAudio {
     public typealias Watch = (_ changed: @escaping () -> Void) -> PlatformObservation?
 

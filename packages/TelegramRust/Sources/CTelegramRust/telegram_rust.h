@@ -95,10 +95,15 @@ TELEGRAM_RUST_ANSWER(telegram_sound_levels_waveform);
 TELEGRAM_RUST_ANSWER(telegram_sound_captions_open);
 uint32_t telegram_sound_captions_convert(uint64_t id, const uint8_t *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 
-TELEGRAM_RUST_ANSWER(telegram_sound_speed_open);
-TELEGRAM_RUST_FILL(telegram_sound_speed_reset);
-uint32_t telegram_sound_speed_input_len(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
-TELEGRAM_RUST_FILL(telegram_sound_speed_render);
+uint32_t telegram_windows_sound_open(uint32_t rate, uint32_t channels);
+bool telegram_windows_sound_prepare(uint32_t stream);
+size_t telegram_windows_sound_need(uint32_t stream, double speed, float gain);
+TELEGRAM_RUST_FILL(telegram_windows_sound_write);
+void telegram_windows_sound_reset(uint32_t stream);
+void telegram_windows_sound_interrupt(uint32_t stream);
+void telegram_windows_sound_close(uint32_t stream);
+bool telegram_windows_sound_watch(uint32_t watch, void (*_Nonnull changed)(uint32_t));
+void telegram_windows_sound_unwatch(uint32_t watch);
 
 TELEGRAM_RUST_ANSWER(telegram_images_file_header);
 TELEGRAM_RUST_ANSWER(telegram_images_icns_elements);

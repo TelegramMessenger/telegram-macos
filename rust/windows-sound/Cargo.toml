@@ -1,0 +1,10 @@
+[package]
+name = "telegram-windows-sound"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.91"
+publish = false
+
+[dependencies]
+loom-bridge = { path = "../../packages/Loom/rust/bridge", default-features = false }
+telegram-sound-speed = { path = "../sound-speed" }

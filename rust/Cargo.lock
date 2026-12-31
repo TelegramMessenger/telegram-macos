@@ -1190,7 +1190,6 @@ dependencies = [
  "telegram-selection-copy",
  "telegram-skin-folder",
  "telegram-sound",
- "telegram-sound-speed",
  "telegram-source-diff",
  "telegram-speech-features",
  "telegram-speech-routing",
@@ -1217,6 +1216,7 @@ dependencies = [
  "telegram-widget-render-wire",
  "telegram-windows-capture-devices",
  "telegram-windows-clipboard",
+ "telegram-windows-sound",
  "telegram-zip-archive",
  "update-delta",
  "video-captions",
@@ -1455,6 +1455,14 @@ version = "0.1.0"
 dependencies = [
  "telegram-characters",
  "telegram-export-text",
+]
+
+[[package]]
+name = "telegram-windows-sound"
+version = "0.1.0"
+dependencies = [
+ "loom-bridge",
+ "telegram-sound-speed",
 ]
 
 [[package]]
