@@ -105,7 +105,7 @@ final class ChannelEventLogHost: LoomAppDataHost, LoomBoundLibrary {
             self?.audio = controller as? APController
             call.send("playAudio", [])
         })
-        if let view = call.ownerScreen?.loomView, avatars == nil {
+        if let view = call.ownerScreen?.platformView, avatars == nil {
             let avatars = LoomPeerAvatars.make(account: context.account, fallback: view.images)
             self.avatars = avatars
             view.images = LoomMediaImages(fallback: avatars, itemForKey: { [weak self] id in
@@ -149,7 +149,7 @@ final class ChannelEventLogHost: LoomAppDataHost, LoomBoundLibrary {
             guard let member, String(member.id.toInt64()) == id else { return [] }
             return AppActions.perform(.featureParticipantModerationMenuItems, context, (channel, member, participant)) ?? []
         }) { call.send("menuPicked", [$0]) }
-        call.ownerScreen?.loomView?.showMenu(items)
+        call.ownerScreen?.platformView?.showMenu(items)
     }
 
     private func focusMessage(_ id: Int, _ call: LoomCall) {
@@ -158,14 +158,13 @@ final class ChannelEventLogHost: LoomAppDataHost, LoomBoundLibrary {
     }
 
     static func titleBar(_ screen: LoomScreenController, context: any AccountContextProtocol, peer: EnginePeer) -> LoomEmbeddedScreen? {
-        guard let bar = LoomEmbeddedScreen(.bundled(id: "channel.eventlog.header", bundle: .module), environment: screen.environment, account: context, frame: .zero) else { return nil }
-        bar.view.set("peerId", .string(String(peer.id.toInt64())))
-        screen.observe("peerTitle") { [weak bar] in bar?.view.set("peerTitle", $0) }
-        screen.observe("barStatus") { [weak bar] in bar?.view.set("barStatus", $0) }
+        guard let bar = LoomEmbeddedScreen(.bundled(id: "channel.eventlog.header", bundle: .module), environment: screen.environment, account: context, frame: .zero, state: ["peerId": .string(String(peer.id.toInt64()))], mountsPlatformView: true) else { return nil }
+        screen.observe("peerTitle") { [weak bar] in bar?.application.set(["peerTitle": $0]) }
+        screen.observe("barStatus") { [weak bar] in bar?.application.set(["barStatus": $0]) }
         screen.observe("searching") { [weak bar] in _ = bar?.handle("setSearching", [$0]) }
-        screen.hostedTextInputResponder = { [weak bar] in bar?.view.textInputResponder(id: "search") }
+        screen.hostedTextInputResponder = { [weak bar] in bar?.platformView.textInputResponder(id: "search") }
         bar.onEvent = { [weak bar, weak screen] event, args in
-            if event == "focusSearch" { bar?.view.focusField(id: "search") }
+            if event == "focusSearch" { bar?.platformView.focusField(id: "search", selectAll: false) }
             if event == "search" || event == "rightButton" { _ = screen?.handle(event, args) }
         }
         return bar
