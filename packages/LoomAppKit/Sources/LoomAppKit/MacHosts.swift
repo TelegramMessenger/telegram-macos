@@ -21,7 +21,7 @@ extension Window: DocumentWindow, DialogWindow, CallWindow, FirstMouseWindow, Ma
 extension PassThroughWindow: FloatingOverlayWindow {}
 
 extension CompanionWindow: OverlayWindow {
-    public func show(_ view: LoomView) { contentView = view }
+    public func show(_ view: any LoomPageView) { contentView = view }
 }
 
 extension MenuPanelWindow: PopupWindow {
