@@ -40,6 +40,7 @@ open class AppShell<Context: AppAccountContext>: MainShellCore<Context> {
         }
     }
 
+    open override func didInstallTabs() { refreshPluginTabs() }
     open override func layoutChanged() { updateNewsReader() }
     open override func performSettingsAction(_ action: String) { action == "toggleDark" ? toggleDarkMode(context: context) : super.performSettingsAction(action) }
     open override func keepsTab(_ tab: LoomScreenHost?) -> Bool { super.keepsTab(tab) || tab === news.controller }
@@ -78,6 +79,33 @@ open class AppShell<Context: AppAccountContext>: MainShellCore<Context> {
     public func replaceReturnPage(_ page: LoomScreenHost, with other: LoomScreenHost) {
         if newsReturnController === page { newsReturnController = other }
         if settingsReturnController === page { settingsReturnController = other }
+    }
+
+    private var pluginTabs: [String: LoomScreenHost] = [:]
+
+    func refreshPluginTabs() {
+        guard tabSlots.isInstalled else { return }
+        let items = TelegramLoomPlugins.tabItems(context).map { (key: $0.pluginID + ":" + $0.entryID, item: $0) }
+        for (key, controller) in pluginTabs where !items.contains(where: { $0.key == key }) {
+            if tabController.current === controller, let chats = tabSlots.index(of: .chats) { tabController.select(index: chats) }
+            if let index = tabController.index(of: controller) { tabController.remove(at: index) }
+            PluginMount.binding(controller)?.release()
+            pluginTabs[key] = nil
+        }
+        for (key, item) in items where pluginTabs[key] == nil {
+            guard let controller = PluginMount.controller(context, item: item) else { continue }
+            controller._frameRect = bounds
+            let tab = TabAnimatedItem(.symbol(item.symbolName), controller: controller)
+            tab.accessibilityTitle = item.title
+            tabController.insert(tab: tab, at: tabSlots.index(of: .settings) ?? tabController.count)
+            pluginTabs[key] = controller
+        }
+    }
+
+    func selectPluginTab(_ key: String) -> Bool {
+        guard let controller = pluginTabs[key], let index = tabController.index(of: controller) else { return false }
+        tabController.select(index: index)
+        return true
     }
 
     private func prewarmNews() {
