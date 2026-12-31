@@ -1,48 +1,38 @@
 import Foundation
+import InputDataUI
 import LoomApp
-import LoomUI
 import TelegramCore
 import SwiftSignalKit
+import TelegramContext
 import TelegramUtils
 
-final class AIChatAvatars: LoomLayeredImageSource {
+enum AIChatAvatars {
     private static let prefix = "aichat:"
-    private static let placeholder = "symbol:bubble.left:13:text"
-    private let account: Account
-    private let peers: Set<Int64>
-    let fallback: LoomImageSource?
 
-    init(account: Account, peers: [Int64], fallback: LoomImageSource?) {
-        self.account = account
-        self.peers = Set(peers)
-        self.fallback = fallback
+    static func images(context: any AccountContextProtocol, peers: [Int64]) -> LoomChainedImageSource {
+        let fallback = (context as? LoomUIContextProviding)?.loomImages, peers = Set(peers)
+        func peer(_ name: String) -> Int64? {
+            guard name.hasPrefix(prefix), let peer = Int64(name.dropFirst(prefix.count)), peers.contains(peer) else { return nil }
+            return peer
+        }
+        return LoomChainedImageSource(.matching { peer($0) != nil }, fallback: fallback) { name, size, scale, _, update in
+            guard let peer = peer(name) else { return nil }
+            var placeholder: LoomImageRequest?
+            let disposable = (peerAvatarImageSignal(account: context.account, peerId: peer, side: 18, fontSize: 8, synchronousLoad: false) |> deliverOnMainQueue).start(next: { image, _ in
+                if let image {
+                    update(image, false)
+                } else if placeholder == nil {
+                    placeholder = fallback?.loadImage("symbol:bubble.left:13:text", size: size, scale: scale, update: update)
+                }
+            })
+            return LoomImageRequest {
+                disposable.dispose()
+                placeholder?.cancel()
+            }
+        }
     }
 
     static func name(_ peer: Int64) -> String {
         prefix + String(peer)
-    }
-
-    private func peer(_ name: String) -> Int64? {
-        guard name.hasPrefix(AIChatAvatars.prefix), let peer = Int64(name.dropFirst(AIChatAvatars.prefix.count)), peers.contains(peer) else { return nil }
-        return peer
-    }
-
-    func owns(_ name: String) -> Bool { peer(name) != nil }
-
-    func loadOwn(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        guard let peer = peer(name) else { return nil }
-        let fallback = self.fallback
-        var placeholder: LoomImageRequest?
-        let disposable = (peerAvatarImageSignal(account: account, peerId: peer, side: 18, fontSize: 8, synchronousLoad: false) |> deliverOnMainQueue).start(next: { image, _ in
-            if let image {
-                update(image, false)
-            } else if placeholder == nil {
-                placeholder = fallback?.loadImage(AIChatAvatars.placeholder, size: size, scale: scale, update: update)
-            }
-        })
-        return LoomImageRequest {
-            disposable.dispose()
-            placeholder?.cancel()
-        }
     }
 }

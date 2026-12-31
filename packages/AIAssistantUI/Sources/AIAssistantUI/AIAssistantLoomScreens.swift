@@ -87,7 +87,7 @@ final class AIProfileBox: LoomBoundLibrary, LoomPageBackend {
         self.agent = arguments.native("agent"); self.group = arguments.native("group")
     }
     func bind(_ screen: inout LoomScreenConfiguration) {
-        screen.images = AIAgentAvatarLoomImages()
+        screen.images = AIAgentAvatarLoomImages.images
         if agent != nil { screen.layers = { [weak self] in self?.layer(for: $0) } }
     }
     func layer(for element: any LoomMediaSlot) -> LoomHostedLayer? {

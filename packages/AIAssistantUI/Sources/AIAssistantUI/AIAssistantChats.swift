@@ -1370,7 +1370,7 @@ public final class AIAssistantChats {
             return [ChatCustomHeaderAction(icon: { [isAuto = floating.isAuto] in AIAssistantChats.chatsIcon(auto: isAuto()) }, accessibilityLabel: L.aiAssistant.chatsRecentChats, showsInPlainLayout: true, handler: { [menu = floating.menu] button, _ in
                 guard let switcher = menu(), let event = Platform.current.input.nativeEvent else { return }
                 var options = LoomMenuHost.Options()
-                options.images = AIChatAvatars(account: context.account, peers: switcher.peers, fallback: (context as? LoomUIContextProviding)?.loomImages)
+                options.images = AIChatAvatars.images(context: context, peers: switcher.peers)
                 let show = { [weak button] in
                     guard let button else { return }
                     LoomMenuHost.show("ai.chats.menu", bundle: .module, data: switcher.data, event: event, for: button, account: context, options: options) { _, args in
