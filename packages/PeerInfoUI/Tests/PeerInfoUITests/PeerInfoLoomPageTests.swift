@@ -129,7 +129,7 @@ final class PeerInfoLoomPageTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(view.element(id: "peerHeader:identity:name")).frame.minY, 58)
         view.scroll(try XCTUnwrap(view.firstScroll()), toOffset: 22.5, animated: false)
         repeat { view.updateNow() } while view.hasPendingUpdate
-        XCTAssertEqual(view.runtime.value(of: "pageScroll")?.asDouble, 22.5)
+        XCTAssertEqual(screen.slotValue("pageScroll")?.asDouble, 22.5)
         XCTAssertEqual(try XCTUnwrap(view.element(id: "peerHeader:identity:name")).frame.minY, 35.5)
     }
 
