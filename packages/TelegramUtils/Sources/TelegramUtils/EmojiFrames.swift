@@ -196,6 +196,14 @@ public enum EmojiFrames {
                  defaultStatusColor: defaultStatusColor, source: source, resolveFile: resolveFile)
     }
 
+    public static func registerEffect(of file: TelegramMediaFile, engine: TelegramEngine?, source: FrameSourceProviding? = nil) -> FrameSourceRegistration? {
+        guard let effect = file.premiumEffect, let provider = source ?? FrameSource.shared else { return nil }
+        let descriptor = FrameSourceDescriptor(contentId: "sticker-effect/\(file.fileId.id)")
+        let frames = resolved(descriptor, fileId: file.fileId.id, file: file, resource: effect.resource, engine: { engine })
+        guard let token = provider.register(frames), !token.key.isEmpty, token.key.utf8.count <= 4096, !token.key.contains(":") else { return nil }
+        return token
+    }
+
     public static func extractFrames(from layout: LoomHostTextLayout, context: (any AccountContextProtocol)?,
                                      registrations: inout [FrameSourceRegistration], seen: inout [FrameSourceDescriptor: FrameSourceRegistration],
                                      still override: Bool? = nil, source: FrameSourceProviding? = nil,
@@ -253,11 +261,13 @@ public enum EmojiFrames {
     }
 
     public static func resolved(_ descriptor: FrameSourceDescriptor, fileId: Int64, file: TelegramMediaFile? = nil,
+                                resource: TelegramMediaResource? = nil,
                                 forcedTint: Bool = false, engine: @escaping () -> TelegramEngine?,
                                 resolveFile: ((Int64) -> Signal<TelegramMediaFile?, NoError>)? = nil) -> FrameSourceResolved {
         let known = file.map { ($0.immediateThumbnailData, $0.dimensions?.size ?? .zero) }
         let pending = file == nil ? Promise<(Data?, CGSize)>() : nil
         return FrameSourceResolved(descriptor: descriptor, outline: { reply in
+            guard resource == nil else { return nil }
             if let known { reply(known.0, known.1); return nil }
             guard let pending else { return nil }
             return (pending.get() |> take(1) |> deliverOnMainQueue).start(next: { reply($0.0, $0.1) }).dispose
@@ -266,18 +276,19 @@ public enum EmojiFrames {
             return loadResolved(file: file, pending: pending, resolve: {
                 resolveFile?(fileId) ?? (engine.stickers.resolveInlineStickers(fileIds: [fileId]) |> map { $0[fileId] })
             }, fetch: { file, group -> Signal<EngineMediaResource.ResourceData, NoError> in
-                if let bundle = file.resource as? LocalBundleResource {
+                let resource = resource ?? file.resource
+                if let bundle = resource as? LocalBundleResource {
                     return LocalBundleResources.data(name: bundle.name, ext: bundle.ext) |> map { EngineMediaResource.ResourceData($0) } |> runOn(resourcesQueue) |> filter(\.isComplete)
                 }
                 let reference = file.packFileReference
-                group.add(engine.resources.fetch(reference: reference.stickerResourceReference(file.resource),
+                group.add(engine.resources.fetch(reference: reference.stickerResourceReference(resource),
                                                  userLocation: reference.userLocation, userContentType: reference.userContentType).start())
-                return engine.resources.data(resource: EngineMediaResource(file.resource)) |> filter(\.isComplete)
+                return engine.resources.data(resource: EngineMediaResource(resource)) |> filter(\.isComplete)
             },
             decode: { file, data in
-                let kind = kind(for: file)
+                let kind = resource == nil ? kind(for: file) : descriptor.kind
                 let path = kind == .videoWebm && !data.storagePath.isEmpty ? data.storagePath : nil
-                return data.read().map { FrameSourceLoaded(data: $0, tintable: forcedTint || isTintable(file), kind: kind, path: path) }
+                return data.read().map { FrameSourceLoaded(data: $0, tintable: forcedTint || (resource == nil && isTintable(file)), kind: kind, path: path) }
             },
             deliver: deliver)
         }

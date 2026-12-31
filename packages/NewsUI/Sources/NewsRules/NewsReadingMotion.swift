@@ -66,24 +66,18 @@ package struct NewsReadingMotion {
         return .run
     }
 
-    package func kept(at offset: CGFloat) -> CGFloat { offset - (placed ?? offset) }
-
-    package mutating func listMoved(by shift: CGFloat, residual: CGFloat, at offset: CGFloat) -> CGFloat? {
+    package mutating func listMoved(to offset: CGFloat) {
+        let shift = offset - (placed ?? offset)
         if case let .ease(from, to, start, duration)? = course {
             course = .ease(from: from + shift, to: to + shift, start: start, duration: duration)
         }
-        guard abs(residual) > 0.5 else {
-            placed = offset
-            return nil
-        }
-        return offset + residual
+        placed = offset
     }
 
-    package mutating func step(at time: TimeInterval, offset: CGFloat, isHeld: Bool, isAttached: Bool, follow: () -> CGFloat?) -> (offset: CGFloat?, runs: Bool) {
+    package mutating func step(at time: TimeInterval, offset: CGFloat, isAttached: Bool, follow: () -> CGFloat?) -> (offset: CGFloat?, runs: Bool) {
         guard let course else { return (nil, false) }
         let elapsed = min(Self.longestFrame, max(0, time - steppedAt))
         steppedAt = time
-        if isHeld { return (nil, true) }
         let shifted = placed.map { offset - $0 } ?? 0
         switch course {
         case var .ease(from, to, start, duration):

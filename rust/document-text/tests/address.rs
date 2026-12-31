@@ -14,3 +14,11 @@ fn letters_outside_ascii_are_escaped_and_direction_marks_are_dropped() {
     assert_eq!(encoded(b""), b"");
     assert_eq!(encoded(b"%"), b"%25");
 }
+
+#[test]
+fn simple_web_links_are_unchanged() {
+    for address in ["https://example.org", "http://a.test/b/c?d=e&f=1#g", "https://www.example.org:8080/a-b_c.d~e"] {
+        assert_eq!(encoded(address.as_bytes()), address.as_bytes(), "{address}");
+    }
+    assert_eq!(encoded(b"https://example.org/a b"), b"https://example.org/a%20b");
+}

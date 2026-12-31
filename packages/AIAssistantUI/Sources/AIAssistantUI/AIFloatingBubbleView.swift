@@ -121,7 +121,10 @@ final class AIFloatingBubbleView {
             account: account,
             frame: frame,
             state: ["bubble": source.encoded],
-            images: AIDuckImages(prefix: AIDuckFrost.imagePrefix, image: { [weak frost] in frost?.image(named: $0) }, fallback: images),
+            images: LoomChainedImageSource(.prefix(AIDuckFrost.imagePrefix), fallback: images) { [weak frost] name, _, _, _, update in
+                update(frost?.image(named: name), false)
+                return nil
+            },
             layers: { [weak self] element in
                 self?.hostedLayer(named: element.image)
             },
@@ -216,9 +219,7 @@ final class AIFloatingBubbleView {
 
     func apply(theme: PresentationTheme) {
         let color = (theme as? TelegramPresentationTheme)?.colors.text ?? .text
-        if #available(macOS 11.0, *), let symbol = LoomImage(symbol: "sparkles", size: 22, weight: .semibold) {
-            mark = symbol.precomposed(color.cgColor)
-        }
+        mark = Hosts.current.symbol("sparkles", color: color, size: 22, weight: .semibold) ?? mark
         refreshLayout()
     }
 

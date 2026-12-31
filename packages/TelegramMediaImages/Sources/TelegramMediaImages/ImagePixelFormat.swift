@@ -24,7 +24,7 @@ extension LoomPixelImage {
 }
 #else
 extension LoomPixelImage {
-    var isOpaque: Bool { !stride(from: 3, to: pixels.count, by: 4).contains { $0 % bytesPerRow < width * 4 && pixels[$0] < 255 } }
+    var isOpaque: Bool { !stride(from: 3, to: pixels.count, by: 4).contains { pixels[$0] < 255 && $0 % bytesPerRow < width * 4 } }
     var utType: String? { nil }
     var hasFloatComponents: Bool { false }
     var isByteRGB: Bool { true }
