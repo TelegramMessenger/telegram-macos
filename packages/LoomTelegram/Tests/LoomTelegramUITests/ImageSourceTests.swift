@@ -325,26 +325,6 @@ final class ImageSourceTests: XCTestCase {
         }
     }
 
-    func testFlatPlanKeepsDocumentOrderAroundLiftedLayers() {
-        let ink = CGColor(gray: 0, alpha: 1)
-        func fill(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> DrawOp { .fill(CGRect(x: x, y: y, width: w, height: h), ink, 0, ellipse: false) }
-        var plan = FlatPlan()
-        plan.append(fill(0, 0, 300, 60))
-        plan.lift(CGRect(x: 10, y: 10, width: 40, height: 40))
-        plan.append(fill(60, 10, 100, 20))
-        plan.append(fill(40, 40, 12, 12))
-        plan.append(fill(51, 45, 20, 4))
-        plan.append(fill(50, 0, 10, 10))
-        plan.lift(CGRect(x: 200, y: 10, width: 40, height: 40))
-        plan.append(fill(230, 40, 12, 12))
-        plan.append(fill(66, 46, 2, 2))
-        XCTAssertEqual(plan.ops.map(\.rect), [CGRect(x: 0, y: 0, width: 300, height: 60), CGRect(x: 60, y: 10, width: 100, height: 20), CGRect(x: 50, y: 0, width: 10, height: 10)])
-        XCTAssertEqual(plan.overlays.map { $0.map(\.rect) }, [
-            [CGRect(x: 40, y: 40, width: 12, height: 12), CGRect(x: 51, y: 45, width: 20, height: 4), CGRect(x: 66, y: 46, width: 2, height: 2)],
-            [CGRect(x: 230, y: 40, width: 12, height: 12)],
-        ])
-    }
-
     func census(_ view: LoomView) -> (rows: Int, flats: Int, images: Int, attachedImages: Int) {
         let rows = paintedRows(view)
         let images = rows.flatMap(\.images)

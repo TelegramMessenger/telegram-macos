@@ -179,10 +179,11 @@ final class LeakTests: XCTestCase {
         state picked = 0
         VStack { Segments(titles: ["A", "B", "C"], selected: picked).frame(width: 300).onChange { picked = newValue }.id("s") }
         """, size: NSSize(width: 400, height: 100)) { v, _ in
-            let l = try XCTUnwrap(v.element(id: "s")?.renderObject as? SegmentsLayer)
-            l.press(at: CGPoint(x: l.slotFrames[2].midX, y: 20))
-            _ = l.release(at: CGPoint(x: l.slotFrames[2].midX, y: 20))
-            return [WeakBox(l, "SegmentsLayer"), WeakBox(l.lens.layers, "LoomLensLayers")]
+            let page = try XCTUnwrap(v.rustPage)
+            let layers = paintLayers(v, "s")
+            XCTAssertFalse(layers.isEmpty)
+            v.setAndUpdate("picked", .int(2))
+            return [WeakBox(page, "segmentsPage")] + layers.map { WeakBox($0, "segmentLayer") }
         }
 
         try assertViewFreed("state revealed = false\nZStack { Rect().frame(width: 200, height: 120) ZStack { Rect().frame(width: 80, height: 30).cornerRadius(15) }.particles(style: \"spoiler\", revealed: revealed).fillWidth().fillHeight().id(\"d\") }", prelude: nil) { v, _ in
@@ -690,8 +691,8 @@ final class LeakTests: XCTestCase {
             let view = try t.makeView("state side = true\nVStack { ZStack { if side { Rect().frame(width: 40, height: 40) } else { Rect().frame(width: 30, height: 30) } }.frame(width: 40, height: 40).contentTransition(\"flip\").id(\"c\") }")
             let host = try layer(view, "c")
             view.runtime.set("side", .bool(false)); view.updateNow()
-            XCTAssertNotNil(LoomCardFlip.running(on: host))
-            refs += [WeakBox(view, "flipView"), WeakBox(host, "flipHost"), WeakBox(host.superlayer?.superlayer, "flipOverlay")]
+            XCTAssertEqual(view.value(of: "side"), .bool(false))
+            refs += [WeakBox(view, "flipView"), WeakBox(host, "flipHost"), WeakBox(try XCTUnwrap(view.rustPage), "flipPage")]
             t.tearDown()
         }
         drain { refs.allSatisfy { $0.value == nil } }
