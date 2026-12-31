@@ -66,6 +66,7 @@ let deps: [(String, String)] = [
     ("InstantPageRendering", "../InstantPageRendering"),
     ("LocalAnimations", "../LocalAnimations"),
     ("MediaRecorder", "../MediaRecorder"),
+    ("InlineStickerLayer", "../InlineStickerLayer"),
     ("RichTextEditorViews", "../RichTextEditorViews"),
     ("HTMLBubbles", "../HTMLBubbles"),
     ("AppAnalytics", "../AppAnalytics"),
@@ -80,7 +81,7 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "ChatCompactRows", path: "../ChatCompactRows"), .package(name: "PlatformMac", path: "../PlatformMac"),
-        .package(path: "../LottiePlayer"), .package(path: "../InlineStickerLayer"),
+        .package(path: "../LottiePlayer"),
         .package(name: "AIAssistantUI", path: "../AIAssistantUI"),
         .package(name: "LocalAgent", path: "../../tools/agent-harness/Packages/LocalAgent"),
         .package(name: "ImageDecodeXPC", path: "../ImageDecodeXPC"),
