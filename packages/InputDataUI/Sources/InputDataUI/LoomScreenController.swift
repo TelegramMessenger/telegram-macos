@@ -915,7 +915,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         "settings.privacy.messages", "settings.privacy.selective", "settings.root", "settings.selectcolor", "settings.selectcolor.parent", "sidebar.folders", "stars.auctionbid", "stars.gift.craft", "stars.gift.nft",
         "stars.gift_model_builder", "stars.marketplace", "stars.peer_gifts", "stars.reaction", "stars.select_gifts", "stars.transaction", "stats.sections", "storage.medialist", "storage.usage", "stories.creation",
         "stories.media.albums", "stories.media.grid", "stories.media.panel", "stories.stealthmode", "stories.viewer", "stories.viewer.chrome", "stories.viewer.input", "stories.viewers", "wallet.collectible", "wallet.giftReview",
-        "wallet.home", "wallet.peerBalance", "wallet.recipientInfo", "wallet.send", "webapp.browser", "webapp.webpage", "channel.reactions", "channel.similar", "storage.chats", "stories.privacy", "wallet.tonconnect",
+        "wallet.home", "wallet.peerBalance", "wallet.recipientInfo", "wallet.send", "webapp.browser", "webapp.webpage", "channel.reactions", "channel.similar", "storage.chats", "stories.privacy", "wallet.tonconnect", "calls.groupcall", "poll.new", "poll.newtodo",
     ]
     open override func viewDidLoad() {
         super.viewDidLoad()

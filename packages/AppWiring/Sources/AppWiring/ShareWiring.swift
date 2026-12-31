@@ -60,13 +60,13 @@ private final class AppShareCommentAssistant: ShareCommentAssistant {
         }
     }
 
-    func showEmoji(in view: LoomView, field: String, anchor: String) {
+    func showEmoji(in view: any LoomPageView, field: String, anchor: String) {
         guard let emojiController else { return }
         commentField = LoomRichInputControl.find(in: view, id: field)
         LoomPopovers.show(emojiController, in: view, element: anchor)
     }
 
-    func updateMentions(state: ChatTextInputState, groupPeerIds: [EnginePeer.Id], in view: LoomView, anchor: LoomPresentationHost) {
+    func updateMentions(state: ChatTextInputState, groupPeerIds: [EnginePeer.Id], in view: any LoomPageView, anchor: LoomPresentationHost) {
         currentCommentState = state
         contextChatInteraction.update { $0.withUpdatedEffectiveInputState(state) }
 
@@ -85,7 +85,7 @@ private final class AppShareCommentAssistant: ShareCommentAssistant {
         contextQuery.subscribe(query) { [weak self] transform in applyResult(transform(self?.suggestions)) }
     }
 
-    func clearMentions(in view: LoomView, anchor: LoomPresentationHost, animated: Bool) {
+    func clearMentions(in view: any LoomPageView, anchor: LoomPresentationHost, animated: Bool) {
         inputContextHelper.context(with: nil, for: view, relativeView: anchor, position: .above, selectIndex: nil, animated: animated)
     }
 
