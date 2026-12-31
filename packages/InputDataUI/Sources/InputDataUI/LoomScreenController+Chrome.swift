@@ -182,7 +182,7 @@ extension LoomScreenController {
         (pasteWindow, pasteNode) = (window, node)
         LoomPasteHandlerNode.top.setObject(node, forKey: window)
         window.pastehandler = { [weak node] in
-            if let node, node.isActive, let view = node.controller?.loomView, let text = Platform.current.pasteboard.string(forType: .string), view.paste(text) { return true }
+            if let node, node.isActive, let view = node.controller?.platformView, let text = Platform.current.pasteboard.string(forType: .string), view.paste(text) { return true }
             return previous?() ?? false
         }
     }

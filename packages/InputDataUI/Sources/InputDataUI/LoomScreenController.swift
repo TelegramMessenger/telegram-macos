@@ -917,16 +917,12 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         "stories.media.albums", "stories.media.grid", "stories.media.panel", "stories.stealthmode", "stories.viewer", "stories.viewer.chrome", "stories.viewer.input", "stories.viewers", "wallet.collectible", "wallet.giftReview",
         "wallet.home", "wallet.peerBalance", "wallet.recipientInfo", "wallet.send", "webapp.browser", "webapp.webpage", "channel.reactions", "channel.similar", "peerinfo.reactions", "storage.chats", "stories.privacy", "wallet.tonconnect",
     ]
-    private var needsLoomView: Bool {
-        let handlers = ["key", "fieldKey", "paste", "swipe", "scrollEnd"], actions = ["ui.shake", "ui.shakeWhole", "ui.structuralAnimation", "ui.recordKeys", "ui.scrollTop", "ui.revealMinimal", "ui.pass"], options = ["scrollState", "scrollEndDistance", "insetsState", "search", "typeFocus", "aboveNativesInScrolls", "stripsBlockSwipe", "scrollElasticity", "scrollElasticityState"]
-        return Self.pagesOnLoomView.contains(source.id ?? "") || meta["acceptsFocus"]?.isTruthy == false || document.handlers.contains { handlers.contains($0.name) } || document.functions.contains(where: actions.contains) || options.contains { meta[$0] != nil }
-    }
     open override func viewDidLoad() {
         super.viewDidLoad()
         if images == nil { images = (account as? LoomUIContextProviding)?.loomImages }
         if let slot = widthSlot { pending[slot] = .int(Int(self.view.bounds.width)) }
         if let slot = heightSlot { pending[slot] = .int(Int(self.view.bounds.height)) }
-        let hosted = LoomApplicationPage(id: source.id, document: document, context: viewContext(environment.currentContext), initialState: pending, frame: self.view.bounds, images: images, media: viewMedia, mediaMeasure: mediaMeasure, layers: viewLayers, trust: trust, hostTextRegistry: hostTextRegistry, mountsPlatformView: !needsLoomView)
+        let hosted = LoomApplicationPage(id: source.id, document: document, context: viewContext(environment.currentContext), initialState: pending, frame: self.view.bounds, images: images, media: viewMedia, mediaMeasure: mediaMeasure, layers: viewLayers, trust: trust, hostTextRegistry: hostTextRegistry, mountsPlatformView: !Self.pagesOnLoomView.contains(source.id ?? ""))
         guard let mount = hosted.platformView, hosted.view != nil || hosted.page != nil else { return }
         (application, loomView) = (hosted, hosted.view)
         self.view.assistantContextProvider = self
@@ -965,9 +961,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
             if (mount?.window as? HandlerWindow)?.inLiveSwiping == true { return false }
             return event.platformEvent.flatMap { self?.pageExternalScroll?($0) } != true
         }
-        if document.handlers.contains(where: { $0.name == "hostResized" }) {
-            mount.onFrameSizeChange = { [weak self] _, _ in self?.handle("hostResized") }
-        }
+        if document.handlers.contains(where: { $0.name == "hostResized" }) { mount.onFrameSizeChange = { [weak self] _, _ in self?.handle("hostResized") } }
         hosted.startSources()
         pending = [:]
         mount.autoresizingMask = [.width, .height]
@@ -1362,9 +1356,9 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         return focusesOnOpen ? first : super.firstResponder()
     }
     private func typeFocusResponder() -> LoomFocusTarget? {
-        guard let id = document.meta["typeFocus"]?.asString, let loomView, let target = loomView.textInputResponder(id: id) else { return nil }
+        guard let id = document.meta["typeFocus"]?.asString else { return nil }
         let current = window?.focusTarget
-        return ownsResponder(current) && (Self.editsText(in: window) || Self.isVerticalArrowEvent) ? current : target
+        return ownsResponder(current) && (Self.editsText(in: window) || Self.isVerticalArrowEvent) ? current : platformView?.textInputResponder(id: id)
     }
     private func ownsResponder(_ responder: LoomFocusTarget?) -> Bool { isLoaded() && (responder as? PlatformHost)?.isWithin(view) == true }
     private static var isVerticalArrowEvent: Bool {
