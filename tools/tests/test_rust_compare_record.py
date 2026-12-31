@@ -15,6 +15,67 @@ SENTINEL = b"last verified recording\n"
 
 
 class ComparisonRecordingTests(unittest.TestCase):
+    def test_lookup_rejects_nonpositive_indexes_before_building(self):
+        path = ROOT / "rust/screen-examples/compare_lookup.py"
+        main = runpy.run_path(str(path))["main"]
+        for count in ("0", "-1"):
+            with (
+                self.subTest(count=count),
+                patch.object(sys, "argv", [str(path), "--indexes", count]),
+                patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0, b"")) as run,
+                contextlib.redirect_stderr(io.StringIO()),
+            ):
+                with self.assertRaises(SystemExit) as error:
+                    main()
+                self.assertEqual(error.exception.code, 2)
+                run.assert_not_called()
+
+    def test_lookup_checks_both_programs_before_recording(self):
+        path = ROOT / "rust/screen-examples/compare_lookup.py"
+        main = runpy.run_path(str(path))["main"]
+        answer = b"|||0|\n"
+        failure = subprocess.CalledProcessError(1, "lookup")
+        for arguments, count in ((["--indexes", "1"], 100), (["--record"], 87)):
+            good = answer * count
+            bare_cr = good.replace(b"\n", b"\r", 1)
+            for swift, rust, error in (
+                (good, good, None),
+                (good.replace(b"\n", b"\r\n"), good, None),
+                (bare_cr, bare_cr, SystemExit),
+                (good[:-1], good[:-1], SystemExit),
+                (good, failure, subprocess.CalledProcessError),
+                (good, b"|||0|other\n" + good[len(answer):], SystemExit),
+                (b"", b"", SystemExit),
+                (good[:-len(answer)], good[:-len(answer)], SystemExit),
+                (good + answer, good + answer, SystemExit),
+                (good[:-len(answer)] + b"\n", good[:-len(answer)] + b"\n", SystemExit),
+            ):
+                with self.subTest(arguments=arguments, size=len(swift), error=error), tempfile.TemporaryDirectory() as directory:
+                    folder = Path(directory) / "tests"
+                    folder.mkdir()
+                    queries, answers = folder / "swift_queries.txt", folder / "swift_answers.txt"
+                    queries.write_bytes(SENTINEL)
+                    answers.write_bytes(SENTINEL)
+                    replies = [None, None, subprocess.CompletedProcess("swift", 0, swift),
+                               failure if rust is failure else subprocess.CompletedProcess("rust", 0, rust)]
+                    with (
+                        patch.object(sys, "argv", [str(path), *arguments]),
+                        patch.dict(main.__globals__, HERE=folder.parent),
+                        patch.object(subprocess, "check_output", return_value=b""),
+                        patch.object(subprocess, "run", side_effect=replies) as run,
+                        contextlib.redirect_stdout(io.StringIO()),
+                        self.assertRaises(error) if error else contextlib.nullcontext(),
+                    ):
+                        main()
+                    if error or "--record" not in arguments:
+                        self.assertEqual(queries.read_bytes(), SENTINEL)
+                        self.assertEqual(answers.read_bytes(), SENTINEL)
+                    else:
+                        self.assertEqual(run.call_args.args[0][0].stem, "lookup")
+                        self.assertEqual(run.call_args.kwargs["input"], queries.read_bytes())
+                        self.assertEqual(queries.read_bytes(), main.__globals__["recorded"]().encode())
+                        self.assertEqual(answers.read_bytes(), good)
+
     def test_jbig2_saves_only_complete_matching_replies(self):
         path = ROOT / "rust/pdf/compare_jbig2.py"
         with patch.object(sys, "path", [str(path.parent), *sys.path]), patch.dict(sys.modules):
