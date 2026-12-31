@@ -2143,7 +2143,7 @@ component PaidStarsBadge(text) {
     }.padding(1).background("card").cornerRadius(9).accessibility(role: "none")
 }
 let peerRowHover = ""
-component PeerRow(id, avatar, title, status = "", statusColor = "secondary", value = "", badge = "", mark = "", markWidth = 16, leftMark = "", trust = "", selected = false, selectable = false, checked = false, height = 50, photo = 36, enabled = true, select = "", picked = false, passLeft = false, deleting = false, deletable = true, tag = "", tagColor = "accent", tagTap = false, switchable = false, on = false, actions = [], button = "", inset = 14, photoBadge = "", paidStars = 0, monoforum = false, statusImage = "", pending = false) {
+component PeerRow(id, avatar, title, status = "", statusColor = "secondary", value = "", badge = "", mark = "", markWidth = 16, leftMark = "", trust = "", selected = false, selectable = false, checked = false, height = 50, photo = 36, enabled = true, select = "", picked = false, passLeft = false, deleting = false, deletable = true, tag = "", tagColor = "accent", tagTap = false, switchable = false, on = false, actions = [], button = "", inset = 14, photoBadge = "", paidStars = 0, monoforum = false, statusImage = "", pending = false, nameMarks = nil) {
     HStack(spacing: 0) {
         if select == "left" { ZStack(alignment: .leading) { Checkbox(selected: picked).opacity(enabled ? 1 : 0.8).transition("bounce") }.frame(width: 34) }
         if deleting { ZStack(alignment: .leading) { if deletable { ImageButton(image: enabled ? "icon.deleteItem" : "icon.deleteItemDisabled").transition("slideLeading").onTap { if enabled { emit("remove", id) } }.id("remove:\(id)").accessibility(removeRowName(title)) } }.frame(width: 38) }
@@ -2159,10 +2159,12 @@ component PeerRow(id, avatar, title, status = "", statusColor = "secondary", val
         }
         VStack(spacing: 1, alignment: .leading) {
             HStack(spacing: 0, alignment: .top) {
-                if leftMark != "" { ZStack { Media(selected ? "\(leftMark):selected" : leftMark).frame(width: 16, height: 16) }.padding(top: 1, trailing: 2) }
-                Text(title).font(.row).fontWeight("medium").color(enabled ? "text" : "secondary").lineLimit(1).accessibility(trust == "" ? "" : "\(title), \(trust)")
-                if mark != "" { ZStack { Media(selected ? "\(mark):selected" : mark).frame(width: markWidth, height: 16) }.padding(leading: 2, top: 1) }
-                if mark == "" && badge != "" { ZStack { ZStack { Image(selected ? "\(badge)Active" : badge) }.frame(height: 16) }.padding(leading: 2, top: 1) }
+                if nameMarks?.left.width > 0 { PeerNameMarks(badge: nameMarks.left, left: true, id: id) }
+                else if leftMark != "" { ZStack { Media(selected ? "\(leftMark):selected" : leftMark).frame(width: 16, height: 16) }.padding(top: 1, trailing: 2) }
+                Text(title).font(.row).fontWeight("medium").color(enabled ? "text" : "secondary").lineLimit(1).accessibility((nameMarks?.trust ?? trust) == "" ? "" : "\(title), \(nameMarks?.trust ?? trust)")
+                if nameMarks?.right.width > 0 { PeerNameMarks(badge: nameMarks.right, id: id) }
+                else if mark != "" { ZStack { Media(selected ? "\(mark):selected" : mark).frame(width: markWidth, height: 16) }.padding(leading: 2, top: 1) }
+                if nameMarks == nil && mark == "" && badge != "" { ZStack { ZStack { Image(selected ? "\(badge)Active" : badge) }.frame(height: 16) }.padding(leading: 2, top: 1) }
                 if monoforum { ZStack { ZStack { Text(l10n("ChatList.Monoforum.Holder")).font(size: 11).color(selected ? "accentSelect" : "secondary").lineLimit(1).textAlign(.center) }.padding(2).background(color("secondary", 0.15)).cornerRadius(5) }.padding(leading: 2) }
                 if paidStars > 0 { ZStack { ZStack(alignment: .topLeading) { PaidStarsBadge(text: compact(paidStars)) }.frame(height: 16) }.padding(leading: 4) }
             }
@@ -2202,18 +2204,20 @@ component PeerRow(id, avatar, title, status = "", statusColor = "secondary", val
         .onMenu { emit("menu", id) }.id(id)
         .accessibilityAction(deleting && deletable && enabled ? l10n("VoiceOver.Common.Remove") : (button != "" ? button : "")) { if deleting && deletable { emit("remove", id) } else { emit("button", id) } }
 }
-component ContactListFace(avatar, title, status, statusColor, selected, leftMark, mark, markWidth, trust) {
+component ContactListFace(id, avatar, title, status, statusColor, selected, leftMark, mark, markWidth, trust, nameMarks = nil) {
     let suffix = selected ? ":selected" : ""
     HStack(spacing: 0) {
         Avatar(image: avatar, size: 36)
         VStack(spacing: 1, alignment: .leading) {
             HStack(spacing: 0, alignment: .top) {
-                if leftMark != "" {
+                if nameMarks?.left.width > 0 { PeerNameMarks(badge: nameMarks.left, left: true, id: id) }
+                else if leftMark != "" {
                     ZStack { Media(leftMark + suffix).frame(width: 16, height: 16) }.padding(top: 1, trailing: 2)
                 }
                 TintedLabel(text: title, font: 14, ink: selected ? "accentText" : "text", weight: "medium").lineLimit(1)
-                    .accessibility(trust == "" ? "" : "\(title), \(trust)")
-                if mark != "" {
+                    .accessibility((nameMarks?.trust ?? trust) == "" ? "" : "\(title), \(nameMarks?.trust ?? trust)")
+                if nameMarks?.right.width > 0 { PeerNameMarks(badge: nameMarks.right, id: id) }
+                else if mark != "" {
                     ZStack { Media(mark + suffix).frame(width: markWidth, height: 16) }.padding(leading: 2, top: 1)
                 }
             }
@@ -2224,18 +2228,18 @@ component ContactListFace(avatar, title, status, statusColor, selected, leftMark
         Spacer()
     }.padding(leading: 10, top: selected ? 0 : 2, trailing: 10).frame(height: selected ? 50 : 49).fillWidth()
 }
-component ContactListRow(id, avatar, title, status = "", statusColor = "secondary", selected = false, divider = false, leftMark = "", mark = "", markWidth = 16, trust = "", pressOpens = false) {
+component ContactListRow(id, avatar, title, status = "", statusColor = "secondary", selected = false, divider = false, leftMark = "", mark = "", markWidth = 16, trust = "", pressOpens = false, nameMarks = nil) {
     VStack(spacing: 0) {
         if selected {
             Surface(role: "accent") {
-                ContactListFace(avatar: avatar, title: title, status: status, statusColor: statusColor, selected: true, leftMark: leftMark, mark: mark, markWidth: markWidth, trust: trust).pixelCenter()
+                ContactListFace(id: id, avatar: avatar, title: title, status: status, statusColor: statusColor, selected: true, leftMark: leftMark, mark: mark, markWidth: markWidth, trust: trust, nameMarks: nameMarks).pixelCenter()
             }
         } else {
-            ContactListFace(avatar: avatar, title: title, status: status, statusColor: statusColor, selected: false, leftMark: leftMark, mark: mark, markWidth: markWidth, trust: trust)
+            ContactListFace(id: id, avatar: avatar, title: title, status: status, statusColor: statusColor, selected: false, leftMark: leftMark, mark: mark, markWidth: markWidth, trust: trust, nameMarks: nameMarks)
                 .onMenu { emit("menu", id) }
             ZStack(alignment: .bottom) {
                 if divider {
-                    Separator().padding(leading: leftMark != "" ? 74 : 56)
+                    Separator().padding(leading: nameMarks?.left.width > 0 || leftMark != "" ? 74 : 56)
                 }
             }.frame(height: 1).fillWidth()
         }
@@ -2270,20 +2274,22 @@ component CallListStart(title, heading, startTitle, detail, emptyText, width, em
         }.fillWidth()
     }
 }
-component CallListRow(id, call, avatar, title, status, date, failed = false, outgoing = true, statusIcon = "icon.callOutgoing", pending = false, divider = false, leftMark = "", leftMarkWidth = 0, mark = "", markWidth = 16, trust = "", deleteLabel = "", when = "") {
+component CallListRow(id, call, avatar, title, status, date, failed = false, outgoing = true, statusIcon = "icon.callOutgoing", pending = false, divider = false, leftMark = "", leftMarkWidth = 0, mark = "", markWidth = 16, trust = "", deleteLabel = "", when = "", nameMarks = nil) {
     PressRow(kind: "none") {
         ZStack(alignment: .bottomTrailing) {
             HStack(spacing: 0) {
                 Avatar(image: avatar)
                 VStack(spacing: 1, alignment: .leading) {
-                    if leftMark != "" || mark != "" {
+                    if nameMarks?.left.width > 0 || nameMarks?.right.width > 0 || leftMark != "" || mark != "" {
                         HStack(spacing: 0, alignment: .top) {
-                            if leftMark != "" { Media(leftMark).frame(width: leftMarkWidth, height: 16).margin(top: 1, trailing: 2) }
-                            Label(text: title, role: .title, tone: failed ? "destructive" : "").lineLimit(1).accessibility(trust == "" ? "" : "\(title), \(trust)")
-                            if mark != "" { Media(mark).frame(width: markWidth, height: 16).margin(leading: 2, top: 1) }
+                            if nameMarks?.left.width > 0 { PeerNameMarks(badge: nameMarks.left, left: true, id: id) }
+                            else if leftMark != "" { Media(leftMark).frame(width: leftMarkWidth, height: 16).margin(top: 1, trailing: 2) }
+                            Label(text: title, role: .title, tone: failed ? "destructive" : "").lineLimit(1).accessibility((nameMarks?.trust ?? trust) == "" ? "" : "\(title), \(nameMarks?.trust ?? trust)")
+                            if nameMarks?.right.width > 0 { PeerNameMarks(badge: nameMarks.right, id: id) }
+                            else if mark != "" { Media(mark).frame(width: markWidth, height: 16).margin(leading: 2, top: 1) }
                         }
                     } else {
-                        Label(text: title, role: .title, tone: failed ? "destructive" : "").lineLimit(1).accessibility(trust == "" ? "" : "\(title), \(trust)")
+                        Label(text: title, role: .title, tone: failed ? "destructive" : "").lineLimit(1).accessibility((nameMarks?.trust ?? trust) == "" ? "" : "\(title), \(nameMarks?.trust ?? trust)")
                     }
                     HStack(spacing: 0, alignment: .top) {
                         if statusIcon != "" { Icon(name: statusIcon).margin(top: 2, trailing: 4) }
@@ -2673,8 +2679,9 @@ component SelectionFrame(selected, shape = "thumb") {
     ZStack { content }.cornerRadius(surfaceShapeRadii[shape] ?? 0).border(selected ? "accent" : "grayIcon", selected ? 2 : 0)
 }
 component AvatarOverflow(label, colors = ["accent", "accent"]) {
+    let length = count(label)
     ZStack {
-        Text("+" + label).font(size: count(label) == 1 ? 18 : count(label) == 2 ? 15 : 13, weight: .medium)
+        Text("+" + label).font(size: length == 1 ? 18 : length == 2 ? 15 : length <= 4 ? 13 : max(9, 16 - length), weight: .medium)
             .color("white").lineLimit(1).truncation(.middle).frame(maxWidth: 42).offset(x: -1).id("remainingLabel")
     }.frame(width: 50, height: 50).gradient(colors: colors, start: [0.5, 0], end: [0.5, 0.8]).cornerRadius(25).clip()
 }
@@ -3620,6 +3627,12 @@ component PeerBadgeMark(badge, id = "") {
     }.frame(width: badge.stockIcon == nil ? badge.width : nil, height: badge.stockIcon == nil ? badge.height : nil)
         .opacity(badge.opacity ?? 1).layoutDirection(.leftToRight)
         .accessibility(badge.label, role: badge.label == "" ? "none" : "image")
+}
+component PeerNameMarks(badge, left = false, id = "") {
+    if badge.width > 0 {
+        ZStack { PeerNameBadge(badge: badge, id: id + (left ? ".verification" : ".status")) }.frame(height: badge.height)
+            .padding(leading: left ? 0 : 2, top: 1, trailing: left ? 2 : 0)
+    }
 }
 
 component PeerNameBadge(badge, id = "", rate = 30) {

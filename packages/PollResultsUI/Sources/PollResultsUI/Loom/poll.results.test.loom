@@ -348,3 +348,8 @@ test "Right to left, the dash stands between the answer and its share of the vot
     expect(shareText(75, false) == " — 75%")
     expect(shareText(75, true) == "75% —")
 }
+
+test "voter marks distinguish the verified icon, status emoji and leading verification" {
+    expect(element("voter-AQ==-5.status.icon").exists && element("voter-AQ==-5.status.frames").exists)
+    expect(element("voter-AQ==-6.verification.frames").exists && !element("voter-AQ==-6.status.frames").exists)
+}

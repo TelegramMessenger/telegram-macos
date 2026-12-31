@@ -116,7 +116,11 @@ public enum QrCard {
 
         var modalSize = CGSize(width: 400, height: 740)
         let stage = QrStudioBackgroundStage()
-        let codeView = QrStudioCodeView()
+        private var code: QrStudioCode?, codeLink = ""
+        private let plane = FrameSource.shared?.register(FrameSourceDescriptor(contentId: "qr/plane", tintable: true)) { done in
+            done(LoomAssets.data("PlaneLogoPlain").map { FrameSourceLoaded(data: $0) })
+            return nil
+        }
         let pillEffects = QrStudioPillEffects()
         private var emojiPickers: [Bool: QrStudioEmojiPickerSlot] = [:]
         private let availableEmoji = Atomic<QrStudioEmojiNames?>(value: nil)
@@ -188,10 +192,6 @@ public enum QrCard {
             self.canEdit = editable
             self.analyticsContext = analyticsContext
 
-            self.codeView.playsLogoDip = { [weak self] layers in
-                guard let loom = self?.screen?.loomView, loom.handle("logoDip") else { return }
-                for layer in layers { loom.mirrorKeyframes(of: "code.logo-dip", onto: layer) }
-            }
             self.stage.makeContent = { [weak self] backdrop in
                 guard let self else { return QrStudioMeshBackgroundView(palette: .fallback) }
                 switch backdrop {
@@ -517,12 +517,6 @@ public enum QrCard {
                             self.publish(animated: false)
                         }
                     }
-                case "qrStudio.code":
-                    let layer = self.codeView.layer
-                    return QrStudioHostedLayer(layer) { _, scale, _ in
-                        qrStudioEnsureTopDown(layer)
-                        layer.contentsScale = scale
-                    }
                 case "qrStudio.noGifts":
                     return Bundle.module.url(forResource: "QrStudioNoGifts", withExtension: "tgs").flatMap { try? Data(contentsOf: $0) }.map { LottieLoomLayer(name: "qr_studio_no_gifts", data: $0, loops: true, colors: { [] }) }
                 case "qrStudio.pillEffects":
@@ -716,7 +710,7 @@ public enum QrCard {
 
         private func makeExportScene(canvas: QrStudioExportCanvas, completion: @escaping (QrStudioExportScene?) -> Void) -> Disposable {
             let build: (LoomPixelImage?) -> Disposable = { [weak self] plane in
-                guard let self, let state = self.cardState, let cardImage = qrStudioCardImage(state: state, code: self.codeView.code, plane: plane ?? self.codeView.planeImage, scale: canvas.scale * 1.5) else {
+                guard let self, let state = self.cardState, let cardImage = qrStudioCardImage(state: state, code: self.code, plane: plane, scale: canvas.scale * 1.5) else {
                     completion(nil)
                     return EmptyDisposable
                 }
@@ -744,7 +738,8 @@ public enum QrCard {
                     })
                 }
             }
-            guard let pixelSide = self.codeView.exportPlanePixelSide(scale: canvas.scale * 1.5) else { return build(nil) }
+            guard let code else { return build(nil) }
+            let pixelSide = Int(ceil((code.logoDiameter + 8) * canvas.scale * 1.5))
             let scene = MetaDisposable()
             let plane = (qrStudioDecodeExportPlaneSignal(pixelSide: pixelSide) |> deliverOnMainQueue).start(next: { scene.set(build($0)) })
             return ActionDisposable { plane.dispose(); scene.dispose() }
@@ -845,7 +840,10 @@ public enum QrCard {
                 self.stage.forEachContent { ($0 as? QrStudioEmojiPatternView)?.templateTintColor = inkColor }
             }
 
-            self.codeView.apply(link: codeLink, ink: ink, animates: animates)
+            if self.codeLink != codeLink {
+                self.codeLink = codeLink
+                if !codeLink.isEmpty, let matrix = qrCodeMatrix(string: codeLink, ecl: "Q"), matrix != self.code?.matrix { self.code = QrStudioCode(matrix: matrix) }
+            }
             self.cardState = QrStudioCardState(size: card.size, ink: ink, username: username)
 
             self.publishPill()
@@ -863,6 +861,8 @@ public enum QrCard {
                 "profilePalettes": .list(Self.paletteRecords(self.profilePalettes)),
                 "gifts": .list(gifts),
                 "stillGifts": .bool(context.isLite(.stickers)),
+                "code": self.code.map { .record(["rows": $0.rows, "shape": $0.shape, "logo": .double($0.logoDiameter)]) } ?? .null,
+                "plane": .string(self.plane?.key ?? ""),
             ]))
             self.updateDisplayLink()
         }

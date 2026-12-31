@@ -91,8 +91,7 @@ final class PlatformImageTypesTests: FolderTestCase {
                                                  (["public.movie"], "a", "public.movie", "mov"), (["public.png"], "a.jpg", "public.png", "png"),
                                                  (["public.mpeg-4"], "a.mov", "public.mpeg-4", "mp4"),
                                                  ([pair[0]], "a.jfif", pair[0], "jfif"), ([pair[0]], "a", pair[0], "jpg")] {
-            let input = folder.appendingPathComponent(name), bytes = Data([1, 2, 3])
-            try bytes.write(to: input)
+            let input = try writeFile(name, [1, 2, 3]), bytes = Data([1, 2, 3])
             let photo = PlatformFilePhoto(typeIdentifiers: types) { type, receive in
                 XCTAssertEqual(type, selected); receive(input); return nil
             }

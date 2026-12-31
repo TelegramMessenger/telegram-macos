@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 import LoomTelegram
 
 package struct LoomPluginTexts {
@@ -36,7 +36,7 @@ package struct LoomPluginTexts {
         let stem = key.dropLast("_other".count)
         for language in languages {
             if let text = language.forms.suffixes(for: count).lazy.compactMap({ language.texts[stem + $0] }).first {
-                return VM.fill(text, values.map(\.text))
+                return LoomText.fill(text, values.map(\.text))
             }
         }
         return nil

@@ -38,10 +38,22 @@ Numbers have 4 bytes, sizes of pictures are 8-byte floating point numbers, all l
 
 ## Differences from Swift
 
+- The old Swift task reader accepted only a space after `[x]`, `[X]` or `[ ]`. Following [GFM §5.3](https://github.github.com/gfm/#task-list-items-extension-), the article accepts a whitespace separator, including a tab. A bare marker still makes an empty checkbox, as [confirmed by the maintainer](https://github.com/TelegramMessenger/telegram-macos/issues/4493#issuecomment-8265726922).
 - A link goes to the caller as it stands in the message. Swift makes a `URL` of it first, which encodes letters that shouldn't be there. The helper sends encoded links only.
 - Letters and digits are those of Swift 6.4.4 on every system. Foundation on Linux doesn't know the digits U+11DE0 to U+11DE9 yet.
 
 ## Tests
+
+The comparison applies the [separator correction](https://github.com/TelegramMessenger/telegram-macos/issues/4493#issuecomment-8265601830) only to the task check in the generated Swift reference. It uses Swift characters across styled pieces and counts a formula picture as content. The original text and styles supply the label. In case 6729 the picture immediately follows `[x]`, so the marker and picture stay together and the answer stays unchanged.
+
+Eleven recorded answers differ from the original Swift reader. Case numbers start at 1.
+
+| Separator | Checked | Unchecked |
+| --- | --- | --- |
+| LF (U+000A) | 190, 1264, 6308, 7456 | 3525 |
+| CR (U+000D) | 3969 | |
+| Nonbreaking space (U+00A0) | 1047, 2260, 3892 | |
+| Line separator (U+2028) | 4053 | 5740 |
 
 `cargo test --release` compares 12,060 messages with the answers of Swift recorded in `tests/swift.hashes`: 60 lie on both sides of every limit, the others are random and partly damaged. `tests/damage.rs` cuts a message at every byte and gives every byte every value.
 

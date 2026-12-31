@@ -502,6 +502,26 @@ pub(crate) fn command(name: &str) -> Option<&'static Command> {
     }
 }
 
+pub(crate) fn pasted(character: char) -> Option<Command> {
+    match character {
+        '\u{2212}' => return Some(Command::Sign(Kind::BinaryOperator, character)),
+        '·' => return Some(Command::Sign(Kind::BinaryOperator, '\u{22C5}')),
+        '∂' => return Some(Command::Sign(Kind::Ordinary, '\u{1D715}')),
+        '²' | '³' | '¹' | '⁰' | '⁴'..='⁹' | '₀'..='₉' | '¼'..='¾' => {
+            return Some(Command::Sign(Kind::Ordinary, character));
+        }
+        _ => {}
+    }
+    let sign = SIGNS.iter().find(|(_, signs)| signs.iter().any(|&(_, sign)| sign == character));
+    if let Some(&(kind, _)) = sign {
+        return Some(Command::Sign(kind, character));
+    }
+    OPERATORS.iter().find_map(|&(limits, operators)| {
+        let (_, name) = operators.iter().find(|(_, name)| name.chars().eq([character]))?;
+        Some(Command::Operator { name, limits })
+    })
+}
+
 pub(crate) fn delimiter(name: &str) -> Option<Delimiter> {
     BOUNDARIES.find(name).copied()
 }

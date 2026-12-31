@@ -2,12 +2,11 @@ import FontFixtures
 import Foundation
 import PlatformServices
 @testable import PlatformWindows
+import PlatformTestSupport
 import XCTest
 
 final class WindowsFontsTests: XCTestCase {
-    private let root = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("windows-fonts-\(UUID().uuidString)")
-
-    override func tearDownWithError() throws { try? FileManager.default.removeItem(at: root) }
+    private lazy var root = temporaryFolder("windows-fonts-")
 
     private func fonts(_ files: [String: [UInt8]]) throws -> WindowsFonts {
         for (name, bytes) in files {

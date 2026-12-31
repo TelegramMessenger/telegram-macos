@@ -1013,7 +1013,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
             self?.page?.view.layer?.addSublayer(effect)
             effect.triggerOnState = (.finished, { [weak effect] _ in effect?.removeFromSuperlayer() })
 
-            if let presenter = self?.surface.list.screen?.loomView {
+            if let presenter = self?.surface.list.screen?.platformView {
                 PeerInfoBirthdayFlight.present(digits: yearStickers, account: context.account, from: itemView, over: presenter)
             }
             FeatureSceneEffectsHooks.playConfetti(for: context.window)
@@ -1412,7 +1412,7 @@ enum PeerInfoBirthdayFlight {
     static let source = LoomScreenSource.bundled(id: "peer.info.birthday", bundle: .module)
     private static let digitSize: CGFloat = 80
 
-    static func present(digits files: [TelegramMediaFile], account: Account, from row: LoomView, over presenter: LoomView) {
+    static func present(digits files: [TelegramMediaFile], account: Account, from row: LoomView, over presenter: any LoomPageView) {
         guard !files.isEmpty, let window = presenter.window, let document = try? source.bundledDocument() else { return }
         let ids = files.indices.map { "birthday:digit:\($0)" }
         let digits = Dictionary(uniqueKeysWithValues: zip(ids, files.map { file in

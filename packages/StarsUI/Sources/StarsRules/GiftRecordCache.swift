@@ -26,9 +26,7 @@ package final class GiftRecordCache<Value> {
     package init() {}
 
     package func value<Input: Equatable>(_ key: String, input: Input, environment: Environment, build: () -> Value) -> Value {
-        if let entry = entries[key], entry.environment.same(environment), let old = entry.input as? Input, old == input {
-            return entry.value
-        }
+        if let entry = entries[key], entry.environment.same(environment), let old = entry.input as? Input, old == input { return entry.value }
         let value = build()
         entries[key] = Entry(input: input, environment: environment, value: value)
         return value

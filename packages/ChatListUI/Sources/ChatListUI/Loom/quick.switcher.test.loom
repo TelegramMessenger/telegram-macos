@@ -8,6 +8,32 @@ test "repeated activation keeps the same topic request" {
     expectCall("navigate.pushChat", count: 0)
 }
 
+test "holding Enter in Quick Search does not open the first topic when it loads" {
+    set(list: ["ready": true, "query": "", "complete": true, "recent": [], "peers": [["id": "40", "peerId": "40", "title": "Forum", "forum": true]]])
+    handle("change", args: ["list"])
+    focus("search")
+    handle("key", args: ["return", [], false])
+    expect(forum == "40" && forumGeneration == 1 && !inForum())
+    set(topicReply: ["ready": true, "peer": "40", "generation": 1, "items": [["id": "3", "title": "General"]]])
+    handle("change", args: ["topicReply"])
+    expect(element("topic_3").exists)
+    handle("key", args: ["return", [], true])
+    expectCall("navigate.openTopic", count: 0)
+    expectCall("ui.done", count: 0)
+    tap("topic_3")
+    expectCall("navigate.openTopic", args: ["40", "3"], count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "a fresh Enter still opens a highlighted chat" {
+    set(list: ["ready": true, "query": "", "complete": true, "recent": [], "peers": [["id": "5", "peerId": "5", "title": "Jamie"]]])
+    handle("change", args: ["list"])
+    focus("search")
+    handle("key", args: ["return", [], false])
+    expectCall("navigate.pushChat", args: ["5", ""], count: 1)
+    expectCall("ui.done", count: 1)
+}
+
 test "recent chats come first under their header, without duplicates" {
     set(list: ["ready": true, "accountsLimit": 3, "premiumBlocked": false, "me": nil,
         "recent": [["id": "1", "peerId": "1", "title": "Ann", "avatar": "a1", "savedAvatar": "", "isSelf": false, "secret": false, "premium": false, "isVerified": false, "isScam": false, "isFake": false, "hasEmojiStatus": false, "hasVerificationIcon": false],
@@ -21,8 +47,8 @@ test "recent chats come first under their header, without duplicates" {
     expect(listItems()[1].id == "1" && peerItem(listItems()[1]).separator == false)
     expect(listItems()[2].id == "90" && listItems()[2].secret && peerItem(listItems()[2]).separator)
     expect(listItems()[3].kind == "header" && listItems()[3].id == "popular")
-    expect(listItems()[4].id == "3" && peerItem(listItems()[4]).separator && peerItem(listItems()[4]).mark == "")
-    expect(peerItem(listItems()[5]).saved && peerItem(listItems()[5]).avatar == "saved7" && peerItem(listItems()[5]).mark == "" && peerItem(listItems()[5]).leftMark == "")
+    expect(listItems()[4].id == "3" && peerItem(listItems()[4]).separator && switcherBadges(peerItem(listItems()[4]), false).right.width == 0)
+    expect(peerItem(listItems()[5]).saved && peerItem(listItems()[5]).avatar == "saved7" && switcherBadges(peerItem(listItems()[5]), false) == nil)
     handle("change", args: ["list"])
     expect(highlighted == "1")
 }
@@ -43,11 +69,11 @@ test "saved messages leads the search results when its name starts with the quer
     set(query: "SAV")
     set(list: ["ready": true, "accountsLimit": 3, "premiumBlocked": false, "recent": [],
         "me": ["id": "7", "peerId": "7", "title": "Me", "avatar": "a7", "savedAvatar": "saved7", "isSelf": true, "secret": false, "premium": false, "isVerified": false, "isScam": false, "isFake": false, "hasEmojiStatus": false, "hasVerificationIcon": false],
-        "peers": [["id": "3", "peerId": "3", "title": "Savva", "avatar": "a3", "savedAvatar": "", "isSelf": false, "secret": false, "premium": false, "isVerified": true, "isScam": false, "isFake": false, "hasEmojiStatus": true, "hasVerificationIcon": false],
+        "peers": [["id": "3", "peerId": "3", "title": "Savva", "avatar": "a3", "savedAvatar": "", "isSelf": false, "secret": false, "premium": false, "isVerified": true, "isScam": false, "isFake": false, "emojiStatusId": "81"],
             ["id": "7", "peerId": "7", "title": "Me", "avatar": "a7", "savedAvatar": "saved7", "isSelf": true, "secret": false, "premium": false, "isVerified": false, "isScam": false, "isFake": false, "hasEmojiStatus": false, "hasVerificationIcon": false]]])
     expect(count(listItems()) == 2)
     expect(listItems()[0].id == "7" && peerItem(listItems()[0]).saved)
-    expect(peerItem(listItems()[1]).mark == "peerStatus:3" && peerItem(listItems()[1]).markWidth == 34)
+    expect((switcherBadges(peerItem(listItems()[1]), false)).right.source == "frames:status.81:once:count=2:end=first:tint" && (switcherBadges(peerItem(listItems()[1]), false)).right.width == 34)
     set(query: "bob")
     expect(count(listItems()) == 2 && listItems()[0].id == "3")
 }
@@ -62,10 +88,10 @@ test "Pasting Saved Messages tolerates surrounding whitespace" {
 
 test "status marks follow the peer's badges" {
     set(list: ["ready": true, "accountsLimit": 3, "premiumBlocked": false, "recent": [], "me": nil,
-        "peers": [["id": "5", "peerId": "5", "title": "Scam", "avatar": "", "savedAvatar": "", "isSelf": false, "secret": false, "premium": false, "isVerified": false, "isScam": true, "isFake": false, "hasEmojiStatus": false, "hasVerificationIcon": true],
+        "peers": [["id": "5", "peerId": "5", "title": "Scam", "avatar": "", "savedAvatar": "", "isSelf": false, "secret": false, "premium": false, "isVerified": false, "isScam": true, "isFake": false, "verificationIconId": "71"],
             ["id": "6", "peerId": "6", "title": "Plain", "avatar": "", "savedAvatar": "", "isSelf": false, "secret": false, "premium": false, "isVerified": false, "isScam": false, "isFake": false, "hasEmojiStatus": false, "hasVerificationIcon": false]]])
-    expect(peerItem(listItems()[0]).mark == "peerStatus:5" && peerItem(listItems()[0]).markWidth == 36 && peerItem(listItems()[0]).leftMark == "peerStatus:5:left")
-    expect(peerItem(listItems()[1]).mark == "" && peerItem(listItems()[1]).leftMark == "" && peerItem(listItems()[1]).markWidth == 16)
+    expect((switcherBadges(peerItem(listItems()[0]), true)).right.icon == "icon.peerScamActive" && (switcherBadges(peerItem(listItems()[0]), true)).right.width == 36 && (switcherBadges(peerItem(listItems()[0]), true)).left.file == "71")
+    expect((switcherBadges(peerItem(listItems()[1]), false)).right.width == 0 && (switcherBadges(peerItem(listItems()[1]), false)).left.width == 0)
     expect(itemLabel(peerItem(listItems()[0])) == "Scam, Scam" && itemLabel(peerItem(listItems()[1])) == "Plain")
 }
 

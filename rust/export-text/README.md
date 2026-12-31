@@ -31,7 +31,7 @@ let free = name.names(LengthUnit::Bytes).find(|name| !folder.join(name).exists()
 
 ## What the caller can rely on
 
-- No text becomes markup or script, and no name leaves its folder. The prefix and the suffix of a name are the caller's own, the values of `Template::render` and the colors of `style` go in as they are.
+- No text becomes markup or script, and no name leaves its folder. Bidirectional control characters (`U+061C`, `U+200E`, `U+200F`, `U+202A`–`U+202E`, `U+2066`–`U+2069`) are replaced with `_` on every system, not only Windows, so an exported filename cannot reverse its visible extension; this intentionally changes 108 of the 6,212 recorded Swift hashes in `tests/swift/answers.txt` (2 letter-range entries and 106 name cases containing those characters). The prefix and the suffix of a name are the caller's own, the values of `Template::render` and the colors of `style` go in as they are.
 - `escape` gives back the same text without a copy if there is nothing to change.
 - A JSON value is a flat list of nodes: `List(2)` is followed by two values, `Object(2)` by two pairs of a `Text` and a value. Keys are sorted; the order is the one of Swift for small letters and `_`, which are all that the app uses.
 - A value with a number that isn't finite, deeper than 512 levels or with missing nodes is written as `[]` or `{}`, as Swift does.

@@ -58,26 +58,26 @@ pub fn paste<'a>(runs: &[Run<'a>]) -> PastedText<'a> {
 
     let mut units = 0;
     let mut decoded = Vec::new();
-    while let Some((run, mut bytes)) = spans.next() {
+    let mut link_start = None;
+    while let Some((run, bytes)) = spans.next() {
         attachments.extend(run.attachment);
-        if let Some(url) = run.link {
-            while let Some((part, next)) = spans.next_if(|(part, _)| part.link == Some(url)) {
-                attachments.extend(part.attachment);
-                bytes.end = next.end;
-            }
-        }
-        let label = &text[bytes];
         let start = units;
-        units += utf16_length(label);
+        units += utf16_length(&text[bytes.clone()]);
         let range = start..units;
         if let Some(url) = run.link {
-            if !repeats_label(label, url, &mut decoded) {
-                links.push((range, Style::Url(url)));
+            if spans.peek().is_some_and(|(part, _)| part.link == Some(url)) {
+                link_start.get_or_insert((bytes.start, start));
+            } else {
+                let (first_byte, first_unit) = link_start.take().unwrap_or((bytes.start, start));
+                if !repeats_label(&text[first_byte..bytes.end], url, &mut decoded) {
+                    links.push((first_unit..units, Style::Url(url)));
+                }
             }
-            continue;
         }
         if run.monospaced {
-            styles.push((range.clone(), Style::Code));
+            if run.link.is_none() {
+                styles.push((range.clone(), Style::Code));
+            }
         } else {
             if run.bold {
                 styles.push((range.clone(), Style::Bold));
@@ -85,6 +85,9 @@ pub fn paste<'a>(runs: &[Run<'a>]) -> PastedText<'a> {
             if run.italic {
                 styles.push((range.clone(), Style::Italic));
             }
+        }
+        if run.link.is_some() {
+            continue;
         }
         if run.strikethrough {
             styles.push((range.clone(), Style::Strikethrough));

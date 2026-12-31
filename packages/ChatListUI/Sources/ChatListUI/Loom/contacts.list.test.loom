@@ -485,3 +485,11 @@ test "opening unknown contacts, zero moves, and idle validates are ignored" {
     expectCall("contacts.firstVisible", count: 0)
     expect(count(pending) == 0)
 }
+
+test "contact marks reserve their sides while selection changes their ink" {
+    set(data: ["ready": true, "items": [["id": "42", "title": "Alice", "avatar": "peer:42", "verificationIconId": "70", "emojiStatusId": "81", "verified": true]]])
+    expect(element("42.verification.frames").exists && element("42.status.frames").exists)
+    expect(element("42.verification.frames").frame.x < element("42.status.frames").frame.x)
+    set(selection: "42")
+    expect(element("42.verification.frames").exists && element("42.status.frames").exists)
+}

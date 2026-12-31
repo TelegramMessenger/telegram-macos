@@ -21,7 +21,6 @@ loom-bridge = { path = "../../packages/Loom/rust/bridge", default-features = fal
 loom-model-payload = { path = "../../packages/Loom/rust/model-payload" }
 loom-wire-bytes = { path = "../../packages/Loom/rust/wire-bytes" }
 movie-file = { path = "../movie-file" }
-telegram-file-rules = { path = "../file-rules" }
 telegram-linux-mime = { path = "../linux-mime" }
 xkb-rules = { path = "../xkb-rules" }
 telegram-broadcast-timeline = { path = "../broadcast-timeline" }

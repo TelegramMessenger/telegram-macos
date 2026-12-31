@@ -20,12 +20,6 @@ public final class StandInClock {
 
     public func take(_ delay: Double) -> (() -> Void)? { timers.firstIndex { $0.delay == delay }.map { timers.remove(at: $0).action } }
 
-    public func fireAll() {
-        let due = timers
-        timers = []
-        due.forEach { $0.action() }
-    }
-
     public func run(_ seconds: Double) {
         let end = now + seconds
         while let next = timers.min(by: { ($0.at, $0.id) < ($1.at, $1.id) }), next.at <= end + 1e-9 {

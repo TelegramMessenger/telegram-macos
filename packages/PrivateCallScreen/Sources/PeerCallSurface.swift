@@ -53,7 +53,7 @@ final class PeerCallMedia: LoomScreenLibrary {
 
 final class PeerCallSurface {
     let media: PeerCallMedia
-    private let controller: LoomScreenController
+    let controller: LoomScreenController
 
     init?(environment: LoomUIEnvironment?, avatars: (any PeerCallAvatarImages)? = nil) {
         guard let environment else { return nil }
@@ -62,28 +62,27 @@ final class PeerCallSurface {
         self.media = media
         self.controller = controller
         controller.loadViewIfNeeded(.zero)
-        loomView?.dragThreshold = 0
-        loomView?.passesThroughNonInteractive = true
-        loomView?.claimsUnhandledHit = { _ in true }
+        controller.platformView?.dragThreshold = 0
+        controller.platformView?.passesThroughNonInteractive = true
+        controller.platformView?.claimsUnhandledHit = { _ in true }
         media.audioLevel = { [weak controller] level in
             controller?.set("level", .double(level))
         }
     }
 
     private(set) lazy var view = controller.view
-    var loomView: LoomView? { controller.loomView }
 
     var frame: NSRect {
         get { view.frame }
         set {
-            let sizeChanged = view.frame.size != newValue.size || loomView?.frame.size != newValue.size
+            let sizeChanged = view.frame.size != newValue.size || controller.platformView?.frame.size != newValue.size
             view.frame = newValue
             if sizeChanged { controller.viewDidResized(newValue.size) }
         }
     }
 
     func resize(to size: NSSize) {
-        if frame.size != size || loomView?.frame.size != size {
+        if frame.size != size || controller.platformView?.frame.size != size {
             frame = NSRect(origin: frame.origin, size: size)
         }
     }
@@ -126,7 +125,7 @@ public enum PeerCallChromePrewarm {
                 controller.loadViewIfNeeded(NSRect(x: 0, y: 0, width: 720, height: 560))
                 let size = NSSize(width: 720, height: 560)
                 media.update(PeerCallSurfaceUpdate(state: PeerCallState(), arguments: Arguments(openSettings: {}, addMembers: { _ in }), size: size, animated: false, videos: []))
-                controller.loomView?.updateNow()
+                controller.platformView?.updateNow()
                 onLoaded?(controller, media)
             }
         }

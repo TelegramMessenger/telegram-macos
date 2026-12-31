@@ -123,6 +123,7 @@ extension Arguments {
 }
 
 extension PeerCallSurface {
+    var loomView: LoomView? { controller.loomView }
     func update(_ state: PeerCallState, arguments: Arguments, faded: Bool = false, duration: Double = 0, videos: [PeerCallVideoFrames.Video] = []) {
         var state = state
         var videos = videos

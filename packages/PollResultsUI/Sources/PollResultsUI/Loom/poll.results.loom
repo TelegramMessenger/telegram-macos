@@ -163,11 +163,11 @@ component Voters(option, open) {
             List(spacing: 0) {
                 for voter, index in voters key voter.id {
                     let id = "voter-\(option.id)-\(voter.id)"
-                    let mark = nameMark.row(voter, voter.id)
-                    PeerRow(id: id, avatar: voterAvatar(voter), title: voter.name, value: voterDate(voter), badge: mark.badge, mark: mark.mark, markWidth: mark.markWidth, leftMark: mark.leftMark, trust: mark.trust, height: 46, photo: 32)
+                    let badges = nameMark.rowBadges(voter, false, env.reduceMotion || voter.liteEmoji == true, true)
+                    PeerRow(id: id, avatar: voterAvatar(voter), title: voter.name, value: voterDate(voter), nameMarks: badges, height: 46, photo: 32)
                         .onTap { ui.done(voter.id) }
                     if index < visibleCount - 1 || more > 0 {
-                        RowSeparator(inset: mark.leftMark == "" ? 42 : 60)
+                        RowSeparator(inset: badges?.left.width > 0 ? 60 : 42)
                     } else {
                         Spacer().frame(height: 1)
                     }

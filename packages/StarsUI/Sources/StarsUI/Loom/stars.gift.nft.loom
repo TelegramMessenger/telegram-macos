@@ -729,10 +729,10 @@ func giftTableRows(table) {
     let blockchainOwner = table.blockchainOwner != nil
     let left = l10n(blockchainOwner ? "Gift.Unique.Telegram" : "Gift.Unique.Owner")
     let owner = table.owner
-    let status = nameMark.row(owner, owner.id)
+    let status = nameMark.rowBadges(owner, false, env.reduceMotion || owner.liteEmoji == true, false)?.right
     let ownerRow = ["id": "owner", "left": left, "spans": ownerSpans(owner, "accentIcon"), "value": owner.value ?? "—",
                     "valueRole": owner == nil ? "secondary" : "primary", "maxLines": table.isTonOwner ? 3 : 1,
-                    "leftAvatar": owner.leftAvatar, "rightStatus": status.status, "rightStatusWidth": status.statusWidth]
+                    "leftAvatar": owner.leftAvatar, "rightStatus": status]
     let chainOwner = table.blockchainOwner
     let top = blockchainOwner ? [["id": "blockchainOwner", "left": l10n("Gift.Unique.Owner"), "spans": [linkSpan(middleDots(chainOwner.address), "accentIcon", chainOwner.link)]], ownerRow] : [ownerRow]
     let availability = table.availability

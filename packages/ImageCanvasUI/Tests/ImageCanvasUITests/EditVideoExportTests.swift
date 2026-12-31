@@ -1,5 +1,6 @@
 import AVFoundation
 import LoomAppKit
+import PlatformTestSupport
 import SwiftSignalKit
 import TelegramMedia
 import XCTest
@@ -9,8 +10,7 @@ final class EditVideoExportTests: XCTestCase {
     private let fixtures = URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../../tools/tests/video-playback/fixtures").standardizedFileURL
 
     private func exportedAsset(_ spec: EditVideoRenderSpec, _ name: String, growth: ((String, Int64, Int64) -> Void)? = nil) throws -> AVURLAsset {
-        let done = expectation(description: name), url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).mp4")
-        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        let done = expectation(description: name), url = temporaryFolder().appendingPathComponent("movie.mp4")
         let disposable = EditVideoExport.export(spec, to: url, growth: growth).start(next: { saved in
             XCTAssertTrue(saved, name)
             done.fulfill()
@@ -41,11 +41,10 @@ final class EditVideoExportTests: XCTestCase {
     }
 
     func testMovingTheStartRebuildsTheEnhancePreview() throws {
-        let movie = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).mov")
+        let movie = temporaryFolder().appendingPathComponent("movie.mov")
         try writePicture(to: movie)
-        defer { try? FileManager.default.removeItem(at: movie) }
         let edited = EditedVideoData(originalUrl: movie, trimStart: 0, trimEnd: 2, tools: [.enhance: 50])
-        let session = EditVideoEditorSession(context: nil, url: movie, edited: edited, onCancelled: nil, completion: { _, _ in })
+        let session = EditVideoEditorSession(context: nil, url: movie, edited: edited, info: Platform.current.mediaEditing?.inspect(url: movie), onCancelled: nil, completion: { _, _ in })
         let window = Window(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         defer {
@@ -73,9 +72,7 @@ final class EditVideoExportTests: XCTestCase {
     }
 
     func testTrimAfterTheAudioEndsKeepsTheVideo() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = temporaryFolder()
         let picture = folder.appendingPathComponent("picture.mov"), sound = folder.appendingPathComponent("sound.caf"), movie = folder.appendingPathComponent("movie.mov")
         try writePicture(to: picture)
 
@@ -123,9 +120,8 @@ final class EditVideoExportTests: XCTestCase {
     }
 
     func testWidePixelsKeepTheShownSize() throws {
-        let movie = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).mov")
+        let movie = temporaryFolder().appendingPathComponent("movie.mov")
         try writePicture(to: movie, pixelAspect: 2)
-        defer { try? FileManager.default.removeItem(at: movie) }
         let spec = EditVideoRenderSpec(url: movie, trimStart: 0, trimEnd: 2, isMuted: false, tools: [.contrast: 20])
         for growth in [nil, { _, _, _ in }] as [((String, Int64, Int64) -> Void)?] {
             let asset = try exportedAsset(spec, "exported", growth: growth)

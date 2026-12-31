@@ -33,7 +33,7 @@ final class PeerInfoMediaPaneOverflowTests: XCTestCase {
         let rows = heights.enumerated().map { StubHostedRow($0.offset + 1, height: $0.element, width: 480) }
         let pane = block.map { PeerMediaBlockRowItem(size, stableId: AnyHashable(rows.count + 1), controller: $0, isVisible: true, viewType: .legacy) }
         page.peerInfoMerge(peerInfoInsert(rows + (pane.map { [$0] } ?? [])))
-        try XCTUnwrap(page.screen?.loomView).updateNow()
+        try XCTUnwrap(page.screen?.platformView).updateNow()
         return (page, rows)
     }
 
@@ -65,7 +65,7 @@ final class PeerInfoMediaPaneOverflowTests: XCTestCase {
         func paneTop() -> CGFloat { page.rectOf(index: 1).minY - page.liveDocumentOffset.y }
         let inner = block.screen, wheel = try XCTUnwrap(wheelNotch.platformEvent)
         inner.set("rows", .list([.record(["id": .int(1), "media": .string("long"), "height": .int(3000)])]))
-        inner.loomView?.updateNow()
+        inner.platformView?.updateNow()
         block.currentMainPage?(inner, false, false)
         XCTAssertEqual(page.screen?.pageExternalScroll?(wheel), false)
         page.peerInfoScroll(toY: 236)

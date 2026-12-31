@@ -1,0 +1,14 @@
+test "the pastel of an ink keeps its hue" {
+    expect(pastel("#ff0000") == "#f5a3a3")
+    expect(pastel("#808080") == "#cccccc")
+    expect(pastel("#ad6b50") == "#dfc4b9")
+    expect(pastel("#050506") == "#c7c7d1")
+}
+
+test "an ink fades to the next one through Lab" {
+    expect(mixInk("#9662d4", "#1e7e66", 0) == "#9662d4")
+    expect(mixInk("#9662d4", "#1e7e66", 0.5) == "#67759e")
+    expect(mixInk("#9662d4", "#1e7e66", 1) == "#1e7e66")
+    expect(count(inkFade("#9662d4", "#1e7e66").colors) == 16)
+    expect(inkFade("#9662d4", "#1e7e66").times[0] == 0 && inkFade("#9662d4", "#1e7e66").times[15] == 1)
+}

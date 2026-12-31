@@ -133,6 +133,30 @@ fn cases() -> Vec<Case> {
 }
 
 #[test]
+fn a_link_with_a_tooltip_or_target_before_its_address_is_imported() {
+    let document = concat!(
+        "{\\rtf1\\ansi ",
+        "{\\field{\\*\\fldinst HYPERLINK \\\\o \"tip\" \"https://one.example\"}{\\fldrslt one}} ",
+        "{\\field{\\*\\fldinst HYPERLINK \\\\t \"_blank\" \"https://two.example\"}{\\fldrslt two}} ",
+        "{\\field{\\*\\fldinst HYPERLINK \\\\l \"place\"}{\\fldrslt three}}}"
+    );
+    let value = rtf::read(document.as_bytes(), false, |_| true).unwrap();
+    assert_eq!(value.text, "one two three");
+    assert_eq!(value.links, ["https://one.example", "https://two.example"]);
+}
+
+#[test]
+fn hidden_and_tracked_deleted_text_is_not_imported() {
+    let data = document(concat!(
+        r"Price {\deleted\revauthdel1 100}{\revised\revauth1 120} EUR{\v  cost 60}\par ",
+        r"{\deleted old line\par }\v note\'e9\u233?\par\v0 a\v b\plain c",
+    ));
+    for sanitized in [false, true] {
+        assert_eq!(rtf::read(&data, sanitized, |_| false).unwrap().text, "Price 120 EUR\nac");
+    }
+}
+
+#[test]
 fn rich_text_matches_swift() {
     let (wide, shared): (Vec<_>, Vec<_>) =
         cases().into_iter().partition(|(_, d)| d.windows(9).any(|p| p == br"\ansicpg9"));

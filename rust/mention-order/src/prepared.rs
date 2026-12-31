@@ -20,7 +20,7 @@ pub fn map_prepared(mut input: &[u8], output: &mut [u8]) -> bool {
             let id = word(&mut input)?;
             let len = usize::try_from(word(&mut input)?).ok()?;
             let title = std::str::from_utf8(read(&mut input, len)?).ok()?;
-            if !title.is_ascii() { return None; }
+            if title.bytes().any(|byte| !byte.is_ascii() || byte.is_ascii_digit()) { return None; }
             Some(Member { id, name: Name::Other { title, fallback: Some("") } })
         }).collect::<Option<Vec<_>>>()?;
         if !input.is_empty() { return None; }

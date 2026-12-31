@@ -12,6 +12,7 @@ import InputDataUI
 import LoomNavigation
 import LoomUI
 import PlatformServices
+import PlatformTestSupport
 @testable import PreviewSenderUI
 import SwiftSignalKit
 import TelegramContext
@@ -34,6 +35,7 @@ final class SendWindowWiringTests: WiringTestCase {
     private func start() throws -> WiredAccount {
         AppHooks.install { nil }
         installEntertainment()
+        addTeardownBlock { [hooks = PreviewSenderImageEditorHooks.shared] in PreviewSenderImageEditorHooks.install(hooks) }
         return try account()
     }
 
@@ -147,7 +149,6 @@ final class SendWindowWiringTests: WiringTestCase {
         let decoder = ImageDecodeClient.shared, hooks = PreviewSenderImageEditorHooks.shared
         defer {
             ImageDecodeClient.install(decoder)
-            PreviewSenderImageEditorHooks.install(hooks)
             LoomView.makeSurface = nil
         }
         let service = IsolatedTransport(helper: .imageDecode, backend: helpers, limits: IsolatedHelper.imageDecodeLimits)
@@ -206,8 +207,7 @@ final class SendWindowWiringTests: WiringTestCase {
 
     func testAGifFromThePanelKeepsItsBytesBesideAnotherFile() throws {
         let context = try start(), box = context.account.postbox.mediaBox, film = Data((0 ..< 5_000).map { UInt8(truncatingIfNeeded: $0) })
-        let note = try folder().appendingPathComponent("note.txt"), pasted = URL(fileURLWithPath: NSTemporaryDirectory() + "tg_image_4000000003.png"), files = FileManager.default
-        try Data([1]).write(to: note)
+        let note = try file("note.txt"), pasted = URL(fileURLWithPath: NSTemporaryDirectory() + "tg_image_4000000003.png"), files = FileManager.default
         box.encryptionKeyProvider = { EngineMediaBoxEncryptionKey(id: 7, key: Data(repeating: 5, count: 32)) }
         for isProtected in [true, false] {
             try Data([2]).write(to: pasted)
@@ -347,7 +347,6 @@ final class SendWindowWiringTests: WiringTestCase {
         let context = try start(), usual = PreviewSenderImageEditorHooks.shared
         setMimeTypesFileURL(URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../../Resources/data/mime-types.txt").standardized)
         defer { setMimeTypesFileURL(nil) }
-        defer { PreviewSenderImageEditorHooks.install(usual) }
         let archive = Value.string("archive")
         for (isZip, last, choice) in [(false, "optionPicked", archive), (false, "delete", nil), (true, nil, nil)] as [(Bool, String?, Value?)] {
             let video = try file("clip.mp4"), film = try file("cut.mp4"), note = try file("note.txt")
@@ -357,7 +356,7 @@ final class SendWindowWiringTests: WiringTestCase {
             var hooks = usual
             hooks.editVideo = { _, _, _, _, _, apply in
                 apply(film, "cut")
-                return nil
+                return .single(nil)
             }
             PreviewSenderImageEditorHooks.install(hooks)
             let chat = ChatInteraction(chatLocation: .peer(context.peerId), context: context), earlier = sentMedia
@@ -381,6 +380,51 @@ final class SendWindowWiringTests: WiringTestCase {
                 return closed == nil
             }
             XCTAssertEqual(FileManager.default.fileExists(atPath: film.path), !isZip, last ?? "sent as a ZIP")
+        }
+    }
+
+    func testAVideoIsReadInTheBackgroundAndItsEditorDoesNotOpenAfterSend() throws {
+        watch("app.date_picker", asModal: true)
+        let context = try start(), video = try file("clip.mp4"), usual = PreviewSenderImageEditorHooks.shared, agent = ChatAgentHooks.transformInAccount
+        setMimeTypesFileURL(URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../../Resources/data/mime-types.txt").standardized)
+        defer { setMimeTypesFileURL(nil) }
+        defer { ChatAgentHooks.transformInAccount = agent }
+        var isAgentAsked = false
+        ChatAgentHooks.transformInAccount = { _, _, _, _ in .never() |> beforeStarted { isAgentAsked = true } }
+        for (schedule, caption) in [(nil, ""), ("", "for the agent"), ("pick", ""), ("", "")] as [(String?, String)] {
+            let films = StandInFilms(), isAsked = DispatchSemaphore(value: 0), isSent = schedule == "" && caption.isEmpty
+            films.film = { _ in
+                XCTAssertFalse(Thread.isMainThread)
+                XCTAssertEqual(isAsked.wait(timeout: .now() + 10), .success)
+                isAsked.signal()
+                return nil
+            }
+            Platform.install(Platform.headless(pasteboard: pasteboard, filePanels: panels, films: films))
+            var hooks = usual, isMade = false
+            hooks.editVideo = { usual.editVideo($0, $1, $2, $3, $4, $5) |> afterNext { isMade = $0 != nil } }
+            PreviewSenderImageEditorHooks.install(hooks)
+            let chat = ChatInteraction(chatLocation: .peer(context.peerId), context: context)
+            chat.update { $0.updatingHeader { $0.peer = wiringUser(context.peerId, "Me") } }
+            _ = chat.appendText(caption)
+            let modal = try open(chat, ["urls": [video]]), view = try XCTUnwrap(modal.screen.loomView)
+            waitUntil("the window shows the file") { session("ready", modal) == .bool(true) }
+            view.handle("edit", [try XCTUnwrap(fields(session("rows", modal)?.asList?.first)["key"])])
+            if let schedule {
+                view.handle("send", [false, .string(schedule), .null, "enter"])
+                waitUntil("Send goes on") { schedule == "pick" ? OpenedScreen.opened.last?.id == "app.date_picker" : isSent ? sentMedia == 2 : isAgentAsked }
+            }
+            isAsked.signal()
+            waitUntil("the editor is made") { isMade || isSent }
+            XCTAssertEqual(LoomModals.controllers(in: window).contains { ($0 as? LoomScreenModal)?.screen.screenId == "media.video_editor" }, schedule == nil)
+            XCTAssertEqual(sentMedia, isSent ? 2 : 0)
+            if schedule == "pick" {
+                let select: (Date, Int32?) -> Void = try XCTUnwrap(OpenedScreen.opened.last?.native("selected"))
+                select(Date(timeIntervalSinceNow: 3600), nil)
+                waitUntil("the video goes at that date") { sentMedia == 1 }
+            }
+            LoomModals.closeAll(in: window)
+            settle()
+            XCTAssertEqual(isMade, !isSent)
         }
     }
 

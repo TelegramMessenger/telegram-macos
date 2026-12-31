@@ -5,7 +5,6 @@ import LoomAssetWire
 import LoomCompiler
 import LoomCompilerXPC
 import LoomApp
-import LoomUI
 import XCTest
 @_spi(LoomPluginTools) @testable import LoomPluginsCore
 import LoomPluginsTestSupport
@@ -119,7 +118,7 @@ final class PluginMetadataServiceTests: XCTestCase {
         let failure = offMain { () -> Error? in
             do { _ = try LoomPluginMetadata.decode([String].self, from: bytes); return nil } catch { return error }
         }
-        XCTAssertEqual((failure as? LoomCompilation.Failure)?.transient, true)
+        XCTAssertEqual((failure as? LoomCompilationFailure)?.transient, true)
     }
 
     func testPackageOnMainThreadAsksForEveryMetadataMemberAtOnce() throws {

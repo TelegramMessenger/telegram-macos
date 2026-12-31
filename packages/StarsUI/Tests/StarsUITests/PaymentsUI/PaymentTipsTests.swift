@@ -5,10 +5,6 @@ import XCTest
 @testable import StarsUI
 
 final class PaymentTipsTests: XCTestCase {
-    private final class Strings: LoomEnvironment {
-        func localized(_ key: String) -> String { key }
-    }
-
     private func checkout(tip: Value, text: String) throws -> LoomRustSession {
         let form: Value = [
             "status": "ready", "currency": "USD", "merchant": "Shop", "prices": [["label": "Item", "amount": 1000]],
@@ -17,7 +13,7 @@ final class PaymentTipsTests: XCTestCase {
         let libraries = LoomTelegramLibraries.registry()
         libraries.implement("text.measure") { args in .list([.double(8 * Double(args[0].text.count)), 17]) }
         let document = try LoomScreenSource.bundled(id: "payments.checkout", bundle: .module).bundledDocument()
-        let runtime = LoomRustSession(document: document, environment: Strings(), initialState: ["form": form, "tip": tip, "tipText": .string(text)],
+        let runtime = LoomRustSession(document: document, environment: DefaultEnvironment(), initialState: ["form": form, "tip": tip, "tipText": .string(text)],
                                   libraries: libraries, trust: .app)
         _ = runtime.flush()
         return runtime

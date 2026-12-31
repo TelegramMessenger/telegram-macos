@@ -152,10 +152,10 @@ test "other pickers highlight active peers except Saved Messages" {
 }
 
 test "peer badges, status marks and trust labels come from raw peer flags" {
-    expect(rowMarks(["isSelf": false, "isScam": true, "hasEmojiStatus": true, "peerId": "7"]).badge == "icon.peerScam")
-    expect(rowMarks(["isSelf": false, "isVerified": true, "hasEmojiStatus": true, "peerId": "7"]).mark == "peerStatus:7")
+    expect(rowMarks(["isSelf": false, "isScam": true, "hasEmojiStatus": true, "peerId": "7"]).right.stockIcon == "icon.peerScam")
+    expect(rowMarks(["isSelf": false, "isVerified": true, "emojiStatusId": "81", "peerId": "7"]).right.file == "81")
     expect(rowMarks(["isSelf": false, "hasVerificationIcon": true, "peerId": "7"]).trust == "Verified")
-    expect(rowMarks(["isSelf": true, "isScam": true, "isVerified": true, "hasVerificationIcon": true, "peerId": "7"]) == [:])
+    expect(rowMarks(["isSelf": true, "isScam": true, "isVerified": true, "hasVerificationIcon": true, "peerId": "7"]) == nil)
 }
 
 test "a search for someone to share with names what was not found and cuts a long text" {

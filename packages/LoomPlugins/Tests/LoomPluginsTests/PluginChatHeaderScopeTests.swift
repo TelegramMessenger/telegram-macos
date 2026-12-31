@@ -27,14 +27,10 @@ final class PluginChatHeaderScopeTests: PluginArchiveTestCase {
 
     func testHeaderLeavesTheGlassBackgroundVisible() throws {
         let package = try LoomPluginPackage(files: files(entries: [header("plain")]))
-        let root = try pluginTestDirectory(prefix: "loom-plugin-header-")
-        let registry = try LoomPluginRegistry(pluginTestRoot: root)
+        let registry = try pluginTestRegistry(directoryPrefix: "loom-plugin-header-")
         try registry.install(registry.prepare(package), consent: [])
         let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
-        let window = pluginTestWindow(.zero)
-        defer { window.close() }
-        let interface = LoomPluginInterface(runtime: runtime, parent: window, placementFile: root.appendingPathComponent("panels.json"),
-                                            theme: { .dark }, dock: { _, _ in false })
+        let interface = try pluginTestInterface(runtime, directoryPrefix: "loom-plugin-header-", theme: .dark).interface
         let view = try XCTUnwrap(interface.header(for: user, kind: .users) as? LoomView)
         XCTAssertEqual(view.backgroundToken, "clear")
     }
