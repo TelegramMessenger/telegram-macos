@@ -774,14 +774,9 @@ component CodePill() {
             .frame(width: 400, height: 24)
             .contentTransition("fade")
             .animation(duration: 0.2, curve: "easeInOut")
-        let ink = cardInk()
-        ZStack {
-            QrFeeInk(label: pill, star: slashed ? slashedStarPath : starPath, ink: ink,
-                titleX: pillTitleX(), starX: pillStarX(), dotX: pillDotX(), detailX: pillDetailX())
-                .frame(width: w, height: 24).id("pill-burn-ink")
-        }.frame(width: w, height: 24).opacity(0).accessibility(role: "none")
-        Media("qrStudio.pillEffects", state: [pill, ink])
-            .frame(width: w, height: 24)
+        Media("qrStudio.pillEffects", state: ["label": pill, "star": slashed ? slashedStarPath : starPath, "ink": cardInk(),
+            "titleX": pillTitleX(), "starX": pillStarX(), "dotX": pillDotX(), "detailX": pillDetailX()])
+            .frame(width: w, height: 24).id("pill-burn")
             .accessibility(role: "none")
     }
         .frame(width: w, height: 24)
