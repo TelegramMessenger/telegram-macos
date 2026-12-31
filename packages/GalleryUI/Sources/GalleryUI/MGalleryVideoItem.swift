@@ -101,13 +101,13 @@ class MGalleryVideoItem: MGalleryItem {
 
     func deactivateMediaControls() {
         if !playback.isPictureInPicture { playback.deactivateMediaControls() }
+        if isPausedGlobalPlayer, !playback.isPictureInPicture { _ = APController.current(context)?.play() }
     }
 
     override func disappear(for view: PlatformHost?) {
         super.disappear(for: view)
         pausedOnPipReturn = false
         deactivateMediaControls()
-        if isPausedGlobalPlayer { _ = APController.current(context)?.play() }
         if playback.isLoaded {
             playback.pause()
             playback.deactivate()

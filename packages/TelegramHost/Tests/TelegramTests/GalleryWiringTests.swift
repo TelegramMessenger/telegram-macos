@@ -504,14 +504,14 @@ final class GalleryWiringTests: OfflineWindowTests {
             context.sharedContext.show(player, attachVisible: nil)
             defer { context.sharedContext.endInlinePlayer(animated: false) }
             player.start()
-            for sound in [APPlaybackState.Status.playing, .paused] {
+            for (sound, animated) in [(APPlaybackState.Status.playing, true), (.playing, false), (.paused, true), (.paused, false)] {
                 if sound == .paused { _ = player.pause() }
                 XCTAssertEqual(player.state.status, sound)
                 context.openGallery(.message(message))
                 XCTAssertTrue(Self.wait(10) { (Platform.current.mediaControls as? MemoryMediaControls)?.item?.kind == .video })
                 XCTAssertEqual(player.state.status, .paused)
-                closeGalleryViewer(true)
-                XCTAssertEqual(player.state.status, sound)
+                closeGalleryViewer(animated)
+                XCTAssertEqual(player.state.status, sound, "closed with the animation: \(animated)")
                 closeGalleryViewer(false)
             }
         }
