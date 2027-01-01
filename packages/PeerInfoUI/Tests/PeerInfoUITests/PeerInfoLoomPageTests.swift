@@ -141,7 +141,7 @@ final class PeerInfoLoomPageTests: XCTestCase {
                 "avatar": .record(["image": .string("peer:" + peerId)]),
                 "header": .record(["text": "PERSONAL CHANNEL", "spans": .list([.record(["text": "PERSONAL CHANNEL"])]), "width": 140, "height": 14]),
                 "title": .record(["text": "Channel", "spans": .list([.record(["text": "Channel"])]), "width": 90, "height": 16]),
-                "status": status ? .record(["peerId": .string(peerId), "width": 20, "height": 20]) : .null,
+                "status": status ? .record(["peerId": .string(peerId), "marks": .record(["isVerified": .bool(true)])]) : .null,
                 "subscribers": .null, "preview": .null, "date": .null,
             ])
             return .record([

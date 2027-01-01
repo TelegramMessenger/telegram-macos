@@ -25,7 +25,6 @@ import TelegramLinks
 import TelegramMediaImages
 import LoomTelegramAPI
 import ChatHistoryModel
-import InlineStickerLayer
 import AppAnalytics
 struct UserInfoPersonalChannel : Equatable {
     let peer: EnginePeer
@@ -1006,15 +1005,8 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
 
         _ = (combineLatest(context.diceCache.animationEffect(for: emoji) |> take(1), yearStickers) |> deliverOnMainQueue).startStandalone(next: { [weak item, weak self] values, yearStickers in
             guard let file = values.first, let itemView = item?.view?.view else { return }
-            let effect = InlineStickerItemLayer(account: context.account, file: file.2, size: NSMakeSize(300, 300), playPolicy: .onceEnd)
-            effect.superview = self?.page?.view
-            effect.isPlayable = true
-            effect.frame = CGRect(origin: itemView.convert(.zero, to: self?.page?.view).offsetBy(dx: 0, dy: -effect.size.height / 2), size: effect.size)
-            self?.page?.view.layer?.addSublayer(effect)
-            effect.triggerOnState = (.finished, { [weak effect] _ in effect?.removeFromSuperlayer() })
-
             if let presenter = self?.surface.list.screen?.platformView {
-                PeerInfoBirthdayFlight.present(digits: yearStickers, account: context.account, from: itemView, over: presenter)
+                PeerInfoBirthdayFlight.present(file.2, digits: yearStickers, context: context, from: itemView, over: presenter)
             }
             FeatureSceneEffectsHooks.playConfetti(for: context.window)
         })
@@ -1410,28 +1402,24 @@ func peerInfoBirthdayCaptions(_ age: Int) -> [String] {
 
 enum PeerInfoBirthdayFlight {
     static let source = LoomScreenSource.bundled(id: "peer.info.birthday", bundle: .module)
-    private static let digitSize: CGFloat = 80
 
-    static func present(digits files: [TelegramMediaFile], account: Account, from row: LoomView, over presenter: any LoomPageView) {
-        guard !files.isEmpty, let window = presenter.window, let document = try? source.bundledDocument() else { return }
-        let ids = files.indices.map { "birthday:digit:\($0)" }
-        let digits = Dictionary(uniqueKeysWithValues: zip(ids, files.map { file in
-            let sticker = InlineStickerItemLayer(account: account, file: file, size: NSMakeSize(digitSize, digitSize))
-            return (sticker: sticker, layer: LoomHostedArtwork(sticker, playsMedia: false))
-        }))
-        guard let overlay = presenter.presentWindowOverlay(document, layers: { digits[$0.style.image]?.layer }) else { return }
-        for digit in digits.values {
-            digit.sticker.superview = overlay.view
-            digit.sticker.isPlayable = true
-        }
+    static func present(_ file: TelegramMediaFile, digits files: [TelegramMediaFile], context: any AccountContextProtocol, from row: LoomView, over presenter: any LoomPageView) {
+        guard let window = presenter.window, let document = try? source.bundledDocument() else { return }
+        let effect = EmojiFrames.register(file: file, context: context)
+        let digits = files.compactMap { EmojiFrames.register(file: $0, context: context) }
+        guard effect != nil || !digits.isEmpty, let overlay = presenter.presentWindowOverlay(document) else { return }
         let origin = overlay.view.convert(NSPoint.zero, from: row)
         overlay.view.onEmit = { [weak overlay] name, _ in
-            if name == "finished" { overlay?.close() }
+            if name == "finished" {
+                overlay?.close()
+                effect?.cancel()
+                digits.forEach { $0.cancel() }
+            }
         }
         _ = overlay.view.handle("fly", [
             .record(["x": .double(origin.x), "y": .double(origin.y)]),
             .record(["w": .double(window.frame.width), "h": .double(window.frame.height)]),
-            .double(overlay.view.bounds.height), .list(ids.map(Value.string)), .double(digitSize),
+            .double(overlay.view.bounds.height), .list(digits.map { .string($0.key) }), effect.map { .string($0.key) } ?? .null,
         ])
     }
 }
