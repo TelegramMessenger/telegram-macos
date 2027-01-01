@@ -242,7 +242,15 @@ fn decoding_adds_to_the_text_that_is_there() {
 }
 
 #[test]
+fn pc_font_overrides_the_ansi_page() {
+    let mut text = Vec::new();
+    let page = CodePage::for_charset(254).unwrap_or(1252);
+    CodePage::new(page).decode(b"Caf\x82 \xe3", &mut text);
+    assert_eq!(String::from_utf8(text).unwrap(), "Café π");
+}
+
+#[test]
 fn charsets_name_their_page() {
     let pages: Vec<i64> = (-1..=256).filter_map(CodePage::for_charset).collect();
-    assert_eq!(pages, [1252, 10000, 932, 949, 936, 950, 1253, 1254, 1258, 1255, 1256, 1257, 1251, 874, 1250]);
+    assert_eq!(pages, [1252, 10000, 932, 949, 936, 950, 1253, 1254, 1258, 1255, 1256, 1257, 1251, 874, 1250, 437]);
 }
