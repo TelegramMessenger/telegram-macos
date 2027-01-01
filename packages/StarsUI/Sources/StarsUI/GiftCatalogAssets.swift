@@ -1,6 +1,6 @@
 import ChatModeTypes
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import SwiftSignalKit
 import TelegramContext
@@ -30,7 +30,7 @@ public final class GiftCatalogAssets: LoomBoundLibrary, LoomPageBackend {
     public init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context, let peerId = arguments.peer("peerId") ?? arguments.peer("recipient") else { return nil }
         (self.context, self.peerId, profile) = (context, peerId, arguments.native("profile"))
-        avatars = LoomPeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages, placeholderFont: { LoomFont.avatar($0.width > 80 ? 18 : 13) })
+        avatars = LoomPeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages, placeholderFont: { .avatar($0.width > 80 ? 18 : 13) })
         cards = GiftCardsLoom(context: context, fallback: avatars)
     }
 
