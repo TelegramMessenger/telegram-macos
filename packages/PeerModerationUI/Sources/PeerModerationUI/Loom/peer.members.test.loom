@@ -334,3 +334,15 @@ test "return starts at the first result after clearing and retyping the search" 
     handle("key", args: ["return"])
     expectCall("navigate.peer", args: ["10"], count: measuresDirectory ? 1 : 0)
 }
+
+test "a removal that gets no answer can be tried again after 30 seconds" {
+    scenario("silentRemoval")
+    handle("remove", args: ["30"])
+    advance(29999)
+    expect(contains(removing, "30"))
+    advance(1)
+    expect(!contains(removing, "30"))
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("remove", args: ["30"])
+    expectCall("peers.setBanned", count: 2)
+}

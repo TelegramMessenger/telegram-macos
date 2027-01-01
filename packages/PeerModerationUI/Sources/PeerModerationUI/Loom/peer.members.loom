@@ -16,6 +16,7 @@ import ui
 import account
 import dates from "telegram:dates"
 import "./peer.moderation.shared.loom"
+import "telegram:refusals"
 import names from "telegram:names"
 import removals from "telegram:removals"
 
@@ -123,6 +124,8 @@ func canRemove(id, isSearchHit) {
     return isAllowed && !isBeingRemoved(id)
 }
 
+state attempts = [:]
+
 on remove(id, searchName) {
     let isSearchHit = searchName != nil
     let name = searchName ?? row(id).title
@@ -132,10 +135,21 @@ on remove(id, searchName) {
         asking = filter(asking, x => x != id)
         if answer.ok && canRemove(id, isSearchHit) {
             removing = removing + [id]
-            try { await peers.setBanned(peerId, id, true) } catch err {
-                if err != "cancelled" { ui.info(l10n("UnknownError")) }
+            attempts[id] = (attempts[id] ?? 0) + 1
+            let own = attempts[id]
+            let limit = after(saveReplyTimeout / 1000) {
+                if attempts[id] == own && contains(removing, id) {
+                    removing = filter(removing, x => x != id)
+                    ui.info(refusal("timeout"))
+                }
             }
-            removing = filter(removing, x => x != id)
+            var failure = nil
+            try { await peers.setBanned(peerId, id, true) } catch err { failure = err }
+            limit.cancel()
+            if attempts[id] == own && contains(removing, id) {
+                removing = filter(removing, x => x != id)
+                if failure != nil && failure != "cancelled" { ui.info(l10n("UnknownError")) }
+            }
         }
     }
 }
