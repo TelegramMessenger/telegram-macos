@@ -33,6 +33,89 @@ test "token titles and provider errors are decided in the document" {
     expect(tokenError("failed", "4242424242424242", "123") == tokenError("failed", "", ""))
 }
 
+test "typing an Amex number keeps the four digits entered in CVC first" {
+    type("cvc", "1")
+    type("cvc", "2")
+    type("cvc", "3")
+    type("cvc", "4")
+    type("number", "3")
+    expect(brand(number) == "unknown")
+    expect(cvc == "1234")
+    type("number", "7")
+    expect(brand(number) == "amex")
+    expect(cvc == "1234")
+}
+
+test "a Diners number limits CVC to three digits once the second digit is known" {
+    type("cvc", "1")
+    type("cvc", "2")
+    type("cvc", "3")
+    type("cvc", "4")
+    type("number", "3")
+    type("number", "0")
+    expect(brand(number) == "diners")
+    expect(cvc == "123")
+}
+
+test "the first digit of a Visa number shortens a four-digit CVC to three digits" {
+    type("cvc", "1")
+    type("cvc", "2")
+    type("cvc", "3")
+    type("cvc", "4")
+    expect(cvc == "1234")
+    type("number", "4")
+    expect(brand(number) == "visa" && cvc == "123")
+    type("number", "2")
+    type("number", "4")
+    type("number", "2")
+    type("number", "4")
+    type("number", "2")
+    type("number", "4")
+    type("number", "2")
+    type("number", "4")
+    type("number", "2")
+    type("number", "4")
+    type("number", "2")
+    type("number", "4")
+    type("number", "2")
+    type("number", "4")
+    type("number", "2")
+    expect(number == "4242 4242 4242 4242" && cvc == "123")
+}
+
+test "deleting the second digit of an Amex number keeps the code while the brand is unknown" {
+    type("number", "3")
+    type("number", "7")
+    type("cvc", "1")
+    type("cvc", "2")
+    type("cvc", "3")
+    type("cvc", "4")
+    expect(brand(number) == "amex" && cvc == "1234")
+    focus("number")
+    key("delete")
+    expect(number == "3" && brand(number) == "unknown" && cvc == "1234")
+    type("number", "7")
+    expect(number == "37" && brand(number) == "amex" && cvc == "1234")
+}
+
+test "pasting a complete Amex number keeps all four digits of an existing code" {
+    type("cvc", "1")
+    type("cvc", "2")
+    type("cvc", "3")
+    type("cvc", "4")
+    type("number", "378282246310005")
+    expect(number == "3782 822463 10005" && brand(number) == "amex" && cvc == "1234")
+}
+
+test "pasting a complete Visa number keeps only three digits of an existing code" {
+    type("cvc", "1")
+    type("cvc", "2")
+    type("cvc", "3")
+    type("cvc", "4")
+    type("number", "4242424242424242")
+    expect(number == "4242 4242 4242 4242" && brand(number) == "visa" && cvc == "123")
+}
+
 test "a typed card counts as unsaved until it is empty again or taken" {
     expect(!hasDraft())
     handle("input", args: ["number", "4242"])
