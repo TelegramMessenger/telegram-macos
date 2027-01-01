@@ -175,33 +175,33 @@ component VoiceTranscript(p, a, motion = nil) {
     }.frame(width: a.cx + panel.w, height: a.cy + a.bs + 5 + panel.h)
 }
 
-func audioRowStatus(a, generation, row, published, now) {
+func audioRowStatus(a, generation, row, now) {
     let patch = row[a.id]
-    let status = patch && patch.g == generation ? patch : published && published.g == generation ? published : a.l
+    let status = patch && patch.g == generation ? patch : a.l
     return now != nil && audioRunning(status.playback) ? [...status, "playback": audioPosition(status.playback, now)] : status
 }
 
-func audioProgressing(a, row, all, reduced) = a.kind == "group" ?
-    any(a.slots, slot => audioNeedsSeconds(audioRowStatus(slot, a.g, row, all[slot.id], nil).playback, reduced)) :
-    audioNeedsSeconds(audioRowStatus(a, a.g, row, all[a.id], nil).playback, reduced)
+func audioProgressing(a, row, reduced) = a.kind == "group" ?
+    any(a.slots, slot => audioNeedsSeconds(audioRowStatus(slot, a.g, row, nil).playback, reduced)) :
+    audioNeedsSeconds(audioRowStatus(a, a.g, row, nil).playback, reduced)
 
-component AudioRow(b, s, row = nil, now = nil, all = nil, x = nil, hovered = false, ins = 0, upd = null, fl = nil, ft = false) {
+component AudioRow(b, row = nil, now = nil, x = nil, hovered = false, ins = 0, upd = null, fl = nil, ft = false) {
     let transcriptMotion = b.audio.tc ? upd : nil
     ZStack(alignment: .topLeading) {
         if b.bubble {
             BubblePaint(b: b.audio.tc ? [...b.bubble, "direct": false] : b.bubble, m: transcriptMotion, selected: x && x.ck && x.ck.s == true)
         }
         if b.audio.kind == "voice" {
-            AudioVoice(a: b.audio, live: audioRowStatus(b.audio, b.audio.g, row, s, now), m: transcriptMotion, fl: fl, ft: ft)
+            AudioVoice(a: b.audio, live: audioRowStatus(b.audio, b.audio.g, row, now), m: transcriptMotion, fl: fl, ft: ft)
         } else if b.audio.kind == "music" {
-            AudioMusic(a: b.audio, live: audioRowStatus(b.audio, b.audio.g, row, s, now))
+            AudioMusic(a: b.audio, live: audioRowStatus(b.audio, b.audio.g, row, now))
         } else if b.audio.kind == "file" {
-            AudioFile(a: b.audio, live: audioRowStatus(b.audio, b.audio.g, row, s, now))
+            AudioFile(a: b.audio, live: audioRowStatus(b.audio, b.audio.g, row, now))
         } else if b.audio.kind == "round" {
-            AudioRound(a: b.audio, live: audioRowStatus(b.audio, b.audio.g, row, s, now), ins: ins, m: transcriptMotion)
+            AudioRound(a: b.audio, live: audioRowStatus(b.audio, b.audio.g, row, now), ins: ins, m: transcriptMotion)
         } else if b.audio.kind == "group" {
             for slot in b.audio.slots key slot.id {
-                AudioSlot(a: slot, v: audioRowStatus(slot, b.audio.g, row, all[slot.id], now))
+                AudioSlot(a: slot, v: audioRowStatus(slot, b.audio.g, row, now))
             }
         }
         for x, pos in b.boxes key pos {

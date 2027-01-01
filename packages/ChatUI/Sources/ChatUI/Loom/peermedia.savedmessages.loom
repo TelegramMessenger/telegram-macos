@@ -21,7 +21,6 @@ state scrollY = 0
 state firstRow = nil
 state chromeHover = -1
 state ix = [:]
-state live = [:]
 state audioPlaying = 0
 state audioFrame = 0 from time.now(1000, audioPlaying > 0)
 state retracting = []
@@ -89,7 +88,7 @@ ZStack {
     ScrollView(offset: $scrollY) {
         VStack(spacing: 0) {
             if count(rows) > 0 { SectionGap() }
-            PeerMediaDrawnRows(rows: rows, ix: ix, live: live, hover: chromeHover, audioFrame: audioFrame, audioPlaying: $audioPlaying, retracting: retracting)
+            PeerMediaDrawnRows(rows: rows, ix: ix, hover: chromeHover, audioFrame: audioFrame, audioPlaying: $audioPlaying, retracting: retracting)
             if count(rows) > 0 { SectionGap() }
         }.fillWidth()
     }.fillWidth().fillHeight().id("saved_scroll")

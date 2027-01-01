@@ -19,7 +19,6 @@ import Foundation; import Colors
 final class ChatLoomDrawnAudioLive: APDelegate {
     static let prefix = "chataudio:"
     static let tapEvent = "chatAudio", scrubEvent = "chatAudioScrub"
-    static let stateName = "live"
     private static let owners = NSMapTable<AnyObject, ChatLoomDrawnAudioLive>.weakToWeakObjects()
 
     enum RoundDownloadProgress: Equatable {
@@ -982,37 +981,5 @@ final class ChatLoomRoundVideoLayer: LoomSlotArtwork {
             player.reset(with: timebase)
         }
         playback = next
-    }
-}
-
-enum ChatLoomLiveRows {
-    static func sameGeneration(_ shown: Value, _ next: Value) -> Bool {
-        guard case let .record(old) = shown, case let .record(new) = next else { return false }
-        return old["g"] == new["g"]
-    }
-
-    static func firstShown(_ values: [String: Value], shown: Value?, continues: (Value, Value) -> Bool) -> [String: Value]? {
-        guard case let .record(record)? = shown else { return values.isEmpty ? nil : values }
-        var first = record.dictionary
-        var arrived = false
-        for (key, value) in values {
-            if let old = first[key], old == value || continues(old, value) { continue }
-            first[key] = value
-            arrived = true
-        }
-        return arrived ? first : nil
-    }
-
-    static func publish(_ values: [String: Value], name: String, on view: any LoomPageView, continues: (Value, Value) -> Bool) {
-        if let first = firstShown(values, shown: view.value(of: name), continues: continues) {
-            let structural = view.structuralAnimation
-            view.structuralAnimation = 0
-            view.set(name, .record(LoomRecord(first)))
-            view.updateNow()
-            view.structuralAnimation = structural
-            if first == values { return }
-        }
-        view.set(name, .record(LoomRecord(values)))
-        view.updateQuietly(movingRows: view.structuralAnimation)
     }
 }

@@ -32,11 +32,10 @@ test "Group checks follow the media corner or the file thumbnail" {
 }
 
 test "Audio status is local to one lease, including grouped files" {
-    expect(audioRowStatus(["id": "3", "l": ["st": "remote"]], "a", ["3": ["g": "a", "st": "fetching"], "3/0": ["g": "a", "st": "paused"]], nil, nil).st == "fetching")
-    expect(audioRowStatus(["id": "3/0", "l": ["st": "icon"]], "a", ["3": ["g": "a", "st": "fetching"], "3/0": ["g": "a", "st": "paused"]], nil, nil).st == "paused")
-    expect(audioRowStatus(["id": "3", "l": ["st": "remote"]], "b", ["3": ["g": "a", "st": "fetching"], "3/0": ["g": "a", "st": "paused"]], nil, nil).st == "remote")
-    expect(audioRowStatus(["id": "3/0", "l": ["st": "icon"]], "b", ["3": ["g": "a", "st": "fetching"], "3/0": ["g": "a", "st": "paused"]], nil, nil).st == "icon")
-    expect(audioRowStatus(["id": "3", "l": ["st": "remote"]], "b", ["3": ["g": "a", "st": "fetching"], "3/0": ["g": "a", "st": "paused"]], ["g": "b", "st": "icon"], nil).st == "icon")
+    expect(audioRowStatus(["id": "3", "l": ["st": "remote"]], "a", ["3": ["g": "a", "st": "fetching"], "3/0": ["g": "a", "st": "paused"]], nil).st == "fetching")
+    expect(audioRowStatus(["id": "3/0", "l": ["st": "icon"]], "a", ["3": ["g": "a", "st": "fetching"], "3/0": ["g": "a", "st": "paused"]], nil).st == "paused")
+    expect(audioRowStatus(["id": "3", "l": ["st": "remote"]], "b", ["3": ["g": "a", "st": "fetching"], "3/0": ["g": "a", "st": "paused"]], nil).st == "remote")
+    expect(audioRowStatus(["id": "3/0", "l": ["st": "icon"]], "b", ["3": ["g": "a", "st": "fetching"], "3/0": ["g": "a", "st": "paused"]], nil).st == "icon")
 }
 
 test "The page advances playback from the player anchor and holds pauses and seeks" {
@@ -86,9 +85,9 @@ test "A playing voice needs no Swift frame subscription or media queries" {
     expect(state("audioPlaying") == 1)
     expectCall("app.rowData", count: 2)
     set(audioFrame: 6)
-    expect(audioVoicePresentation([], audioRowStatus(["id": "7"], 1, rows[0], nil, audioFrame)).w == 24)
+    expect(audioVoicePresentation([], audioRowStatus(["id": "7"], 1, rows[0], audioFrame)).w == 24)
     set(audioFrame: 7)
-    expect(audioVoicePresentation([], audioRowStatus(["id": "7"], 1, rows[0], nil, audioFrame)).w == 48)
+    expect(audioVoicePresentation([], audioRowStatus(["id": "7"], 1, rows[0], audioFrame)).w == 48)
     expectCall("time.media", count: 0)
     expectCall("time.frame", count: 0)
     expectCall("app.rowData", count: 2)
@@ -100,9 +99,9 @@ test "A round preview loops without a Swift frame subscription or media queries"
     expect(state("audioPlaying") == 1)
     expectCall("app.rowData", count: 1)
     set(audioFrame: 12)
-    expect(audioRoundPresentation(audioRowStatus(["id": "7"], 1, rows[0], nil, audioFrame)).ring == 0.875)
+    expect(audioRoundPresentation(audioRowStatus(["id": "7"], 1, rows[0], audioFrame)).ring == 0.875)
     set(audioFrame: 14)
-    expect(audioRoundPresentation(audioRowStatus(["id": "7"], 1, rows[0], nil, audioFrame)).ring == 0.125)
+    expect(audioRoundPresentation(audioRowStatus(["id": "7"], 1, rows[0], audioFrame)).ring == 0.125)
     expectCall("time.media", count: 0)
     expectCall("time.frame", count: 0)
     expectCall("app.rowData", count: 1)
@@ -349,19 +348,19 @@ test "Service selection surrounds the card and caps the corner radius" {
 }
 
 test "Video messages choose the same camera across file trades and replay layout events" {
-    set(live: ["video": [["map", true, [0.083333, 0.083333, 0.833333], [1.04, 0.04, 0.39]], ["layout", true, false, true], ["layout", false, true, true], ["map", true, [1.04, 0.04, 0.39], [0.083333, 0.083333, 0.833333]], ["shape", false, 1], ["move", false, 0.5, 0.5], ["corner", false, true, true], ["layout", true, true, false]]])
-    expect(videoMessageLayout(state("live").video, 1, 1.472).pip == nil)
-    expect(videoMessageLayout(state("live").video, 2, 1.472).pip.x > 0.6)
-    expect(videoMessageLayout(state("live").video, 2, 1.472).other.x < 0)
-    expect(videoMessageLayout(state("live").video, 3, 1.472).main.x < 0)
-    expect(videoMessageLayout(state("live").video, 4, 1.472).main.x > -0.001)
-    expect(videoMessageLayout(state("live").video, 4, 1.472).shape == 0)
-    expect(videoMessageLayout(state("live").video, 5, 1.472).shape == 1)
-    expect(videoMessageLayout(state("live").video, 6, 1.472).pip.x > 0.31)
-    expect(videoMessageLayout(state("live").video, 6, 1.472).pip.y < 0.33)
-    expect(videoMessageLayout(state("live").video, 7, 1.472).pip.x == 0)
-    expect(videoMessageLayout(state("live").video, 7, 1.472).pip.y > 0.6)
-    expect(videoMessageLayout(state("live").video, 8, 1.472).pip == nil)
+    set(ticks: ["video": [["map", true, [0.083333, 0.083333, 0.833333], [1.04, 0.04, 0.39]], ["layout", true, false, true], ["layout", false, true, true], ["map", true, [1.04, 0.04, 0.39], [0.083333, 0.083333, 0.833333]], ["shape", false, 1], ["move", false, 0.5, 0.5], ["corner", false, true, true], ["layout", true, true, false]]])
+    expect(videoMessageLayout(state("ticks").video, 1, 1.472).pip == nil)
+    expect(videoMessageLayout(state("ticks").video, 2, 1.472).pip.x > 0.6)
+    expect(videoMessageLayout(state("ticks").video, 2, 1.472).other.x < 0)
+    expect(videoMessageLayout(state("ticks").video, 3, 1.472).main.x < 0)
+    expect(videoMessageLayout(state("ticks").video, 4, 1.472).main.x > -0.001)
+    expect(videoMessageLayout(state("ticks").video, 4, 1.472).shape == 0)
+    expect(videoMessageLayout(state("ticks").video, 5, 1.472).shape == 1)
+    expect(videoMessageLayout(state("ticks").video, 6, 1.472).pip.x > 0.31)
+    expect(videoMessageLayout(state("ticks").video, 6, 1.472).pip.y < 0.33)
+    expect(videoMessageLayout(state("ticks").video, 7, 1.472).pip.x == 0)
+    expect(videoMessageLayout(state("ticks").video, 7, 1.472).pip.y > 0.6)
+    expect(videoMessageLayout(state("ticks").video, 8, 1.472).pip == nil)
     expect(videoMessageLayout([["map", true, [0.083333, 0.083333, 0.833333], nil], ["layout", true, true, true]], 2, 1).pip == nil)
 }
 

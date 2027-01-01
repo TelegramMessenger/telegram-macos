@@ -17,15 +17,15 @@ func peerMediaHistoryPhase(page) {
 
 func peerMediaWallpaper(page) = page.bubbled && !(page.isEmbeddedInProfile ?? page.embeddedInProfile)
 
-component PeerMediaDrawnRows(rows, ix, live, hover, audioFrame, audioPlaying, retracting) {
+component PeerMediaDrawnRows(rows, ix, hover, audioFrame, audioPlaying, retracting) {
     List(spacing: 0) {
         for row in rows key (row.k ?? row % 4294967296) {
-            PeerMediaDrawnRow(row: row, ix: ix, live: live, hover: hover, audioFrame: audioFrame, audioPlaying: audioPlaying, retracting: retracting)
+            PeerMediaDrawnRow(row: row, ix: ix, hover: hover, audioFrame: audioFrame, audioPlaying: audioPlaying, retracting: retracting)
         }
     }
 }
 
-component PeerMediaDrawnRow(row, ix, live, hover, audioFrame, audioPlaying, retracting) {
+component PeerMediaDrawnRow(row, ix, hover, audioFrame, audioPlaying, retracting) {
     let height = row.h ?? floor(row / 4294967296)
     let b = app.rowData(row.k ?? row % 4294967296, row.r ?? 0)
     let x = ix["\(row.k ?? row % 4294967296)"]
@@ -56,13 +56,13 @@ component PeerMediaDrawnRow(row, ix, live, hover, audioFrame, audioPlaying, retr
                             RowSpinner().margin(leading: 12, top: 8).id("retract_\(row.k)")
                         }
                     } else if b.audio {
-                        if audioProgressing(b.audio, row, live, true) {
-                            AudioRow(now: audioFrame, b: b, row: row, s: live["\(row.k)"], all: live, x: x, hovered: hovered, ins: row.ins, upd: row.upd)
+                        if audioProgressing(b.audio, row, true) {
+                            AudioRow(now: audioFrame, b: b, row: row, x: x, hovered: hovered, ins: row.ins, upd: row.upd)
                                 .frame(height: row.h).fillWidth()
                                 .onAppear { audioPlaying += 1 }
                                 .onDisappear { audioPlaying = max(0, audioPlaying - 1) }
                         } else {
-                            AudioRow(b: b, row: row, s: live["\(row.k)"], all: live, x: x, hovered: hovered, ins: row.ins, upd: row.upd)
+                            AudioRow(b: b, row: row, x: x, hovered: hovered, ins: row.ins, upd: row.upd)
                                 .frame(height: row.h).fillWidth()
                         }
                     } else {

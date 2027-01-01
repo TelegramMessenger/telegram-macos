@@ -162,7 +162,7 @@ let macOnlyTests = [
     "AudioRendererIdleStopTests", "ChatCompactMarkupAndLogMacTests", "ChatDictationRevealMacTests", "ChatDrawnRowRightToLeftStatusMacTests",
     "ChatHistoryMediaModeHostMacTests", "ChatHistoryScrollerGestureMacTests", "ChatHistoryWheelBounceTests",
     "ChatInputChipsGrowthTests", "ChatInputComposerMotionMacTests", "ChatInputDocumentLoomTests",
-    "ChatLoomDrawnHostTextMacTests", "ChatLoomDrawnWebpageMacTests", "ChatLoomHistoryListSparseMacTests", "ChatLoomHistoryRowMotionTests", "ChatLoomLiveRowsMacTests",
+    "ChatLoomDrawnHostTextMacTests", "ChatLoomDrawnWebpageMacTests", "ChatLoomHistoryListSparseMacTests", "ChatLoomHistoryRowMotionTests",
     "ChatLoomTextBubbleMacTests", "ChatPreviewMacSupport", "ChatPreviewParagraphMacTests", "ChatPreviewRowMacTests",
     "ChatSelectionCoordinatesMacTests", "StarsEmitterPauseMacTests",
 ]

@@ -25,7 +25,6 @@ state rows = []
 state chromeHover = -1
 state senderLoading = nil
 state ix = [:]
-state live = [:]
 state audioPlaying = 0
 state audioFrame = 0 from time.now(1000, audioPlaying > 0)
 state ticks = [:]
@@ -168,13 +167,13 @@ ScrollView(anchor: .bottom) {
                                     }
                                 }
                             } else if b.audio {
-                                if audioProgressing(b.audio, row, live, reducedMotion) {
-                                    AudioRow(now: audioFrame, b: b, row: row, s: live["\(row.k)"], all: live, x: x, hovered: hovered, ins: row.ins, upd: m, fl: flights["\(row.k)"], ft: true)
+                                if audioProgressing(b.audio, row, reducedMotion) {
+                                    AudioRow(now: audioFrame, b: b, row: row, x: x, hovered: hovered, ins: row.ins, upd: m, fl: flights["\(row.k)"], ft: true)
                                         .frame(height: row.h).fillWidth()
                                         .onAppear { audioPlaying += 1 }
                                         .onDisappear { audioPlaying = max(0, audioPlaying - 1) }
                                 } else {
-                                    AudioRow(b: b, row: row, s: live["\(row.k)"], all: live, x: x, hovered: hovered, ins: row.ins, upd: m, fl: flights["\(row.k)"], ft: true)
+                                    AudioRow(b: b, row: row, x: x, hovered: hovered, ins: row.ins, upd: m, fl: flights["\(row.k)"], ft: true)
                                         .frame(height: row.h).fillWidth()
                                 }
                             } else {

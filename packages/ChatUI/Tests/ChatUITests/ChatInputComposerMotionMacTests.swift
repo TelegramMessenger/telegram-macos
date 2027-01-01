@@ -5,6 +5,13 @@ import XCTest
 @testable import ChatUI
 @testable import ChatInputPanel
 
+extension LoomRustPage {
+    func advanceMotion(by delta: TimeInterval) {
+        let sample = (clock?() ?? Date().timeIntervalSince1970) + delta
+        clock = { sample }; sync(.motion); flushPendingSync()
+    }
+}
+
 final class ChatInputComposerMotionMacTests: XCTestCase {
     func testTypingErasingAndRetypingKeepTheComposerMotionInPlace() throws {
         let scene = try ComposerMotionScene(), document = scene.document, sendPrefix = scene.send.prefix, btnPrefix = scene.buttons.prefix
