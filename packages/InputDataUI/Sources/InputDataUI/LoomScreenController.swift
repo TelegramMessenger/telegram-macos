@@ -908,7 +908,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         "stars.gift_model_builder", "stars.marketplace", "stars.peer_gifts", "stars.reaction", "stars.select_gifts",
         "stories.viewer.chrome", "stories.viewers",
         "wallet.home", "wallet.send", "webapp.browser", "webapp.webpage", "calls.groupcall", "poll.new", "poll.newtodo", "peer.info.page", "stars.marketplace.picker", "stars.onchain_offer",
-        "chat.history.unsupported-warning", "chat.history.content-fallback", "chat.history.list.drawn", "chat.agent-glow", "chat.input.rich-draft", "chat.input.rich-draft.readonly", "chat.input.accessory", "chat.input.chips",
+        "chat.history.unsupported-warning", "chat.history.content-fallback", "chat.history.list.drawn", "chat.input.rich-draft", "chat.input.rich-draft.readonly", "chat.input.accessory", "chat.input.chips",
         "chat.input.dictation.enhance", "chat.input.iconbutton", "chat.input.keyboard", "chat.input.news", "chat.input.selection", "chat.input.sendas", "chat.input.staged", "chat.input.state", "chat.input.transcription.aura",
         "chat.article.preview", "chat.article.slides", "chat.reactions.bar", "chat.html.bubble", "chat.html.passive-preview", "model.preview.bubble", "hosted.row",
         "hiddenchats.revealcover", "media.preview_effect", "peerinfo.backdrop", "gallery.recognition",

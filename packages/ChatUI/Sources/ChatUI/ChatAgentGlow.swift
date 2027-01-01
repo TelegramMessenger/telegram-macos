@@ -10,7 +10,7 @@ public final class ChatAgentGlow {
     private let screen: LoomEmbeddedScreen
     private var finished = false
 
-    var view: LoomView { screen.view }
+    var view: any LoomPageView { screen.platformView }
 
     public init?(host: LoomPlatformView, rect: NSRect, cornerRadius: CGFloat, environment: LoomUIEnvironment) {
         let facts = Value.record(LoomRecord([
@@ -24,9 +24,9 @@ public final class ChatAgentGlow {
             return nil
         }
         self.screen = screen
-        screen.view.passesThroughNonInteractive = true
-        screen.view.layer?.zPosition = 1000
-        host.addSubview(screen.view)
+        view.passesThroughNonInteractive = true
+        view.layer?.zPosition = 1000
+        host.addSubview(view)
     }
 
     static var isReduced: Bool {
