@@ -54,7 +54,7 @@ public final class LoomMediaControl: LoomSlotControl, LoomMediaPlaybackControl, 
         switch kind {
         case "premiumVideo": return PremiumDemoPhone.giftMedia(source, context: context)
         case "lottie":
-            return LoomMediaSource(source).flatMap { $0.isData ? LoomMediaControl(LoomInlineLottieMedia($0, context: context)) : nil }
+            return LoomMediaSource(source).flatMap { $0.isData ? LoomMediaControl(LoomInlineLottieMedia($0)) : nil }
         case "menuEmoji":
             guard let id = value.split(separator: ":").first.flatMap({ Int64($0) }) else { return nil }
             return LoomFrameMedia(context: context, emoji: id, menu: true)
@@ -79,12 +79,10 @@ public final class LoomMediaControl: LoomSlotControl, LoomMediaPlaybackControl, 
 
 private class LoomMediaContent {
     let slot = LoomLayerSlot()
-    weak var context: (any AppAccountContext)?
     private(set) var size: CGSize = .zero
     private(set) var tint: PlatformColor?
 
-    init(context: (any AppAccountContext)?) {
-        self.context = context
+    init() {
         slot.onMove = { [weak self] windowChanged in
             if windowChanged { self?.viewDidMoveToWindow() }
             else { self?.playbackChanged() }
@@ -124,9 +122,9 @@ private final class LoomInlineLottieMedia: LoomMediaContent {
     private var shownData: DataPlayback?
     var onPlaybackEvent: ((Value) -> Void)?
 
-    init(_ source: LoomMediaSource, context: any AppAccountContext) {
+    init(_ source: LoomMediaSource) {
         dataSource = source
-        super.init(context: context)
+        super.init()
     }
 
     func updateData(_ source: LoomMediaSource) {

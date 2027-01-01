@@ -24,32 +24,25 @@ final class PortableActionWiringTests: WiringTestCase {
         AppHooks.install { nil }
         XCTAssertTrue(AppActions.isRegistered(.notificationAuthorizationStatus))
 
-        let cases: [(PlatformNotificationAuthorization, [NotificationAuthorizationStatus])] = [
-            (.notDetermined, [.notDetermined]),
-            (.denied, [.denied]),
-            (.authorized, [.authorized]),
-            (.provisional, [.provisional]),
-            (.unsupported, []),
+        let context = try account()
+        let cases: [(PlatformNotificationAuthorization, NotificationAuthorizationStatus)] = [
+            (.notDetermined, .notDetermined),
+            (.denied, .denied),
+            (.authorized, .authorized),
+            (.provisional, .provisional),
+            (.unsupported, .authorized),
         ]
         for (input, expected) in cases {
             notifications.status = input
-            XCTAssertEqual(values(of: AppHooks.notificationAuthorizationStatus), expected)
+            XCTAssertEqual(values(of: try XCTUnwrap(AppActions.perform(.notificationAuthorizationStatus, context)) |> take(1)), [expected])
         }
 
-        let context = try account()
         notifications.status = .denied
-        let denied = values(of: try XCTUnwrap(AppActions.perform(.notificationAuthorizationStatus, context)) |> take(1)).first
-        XCTAssertEqual(denied, .denied)
-
         var shown: NotificationAuthorizationStatus?
         let page = try XCTUnwrap(NotificationPage(LoomScreenArguments(account: context)))
         let showing = (page.authorization |> deliverOnMainQueue).start(next: { shown = $0 })
         waitUntil("The page of notifications learns the status") { shown == .denied }
         showing.dispose()
-
-        notifications.status = .unsupported
-        let fallback = values(of: try XCTUnwrap(AppActions.perform(.notificationAuthorizationStatus, context)) |> take(1)).first
-        XCTAssertEqual(fallback, .authorized)
     }
 
     func testRecurrentNotificationStatusStopsPollingWhenWindowIsNotKey() {

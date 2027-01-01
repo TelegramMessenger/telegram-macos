@@ -23,16 +23,6 @@ private func notificationStatus(_ status: PlatformNotificationAuthorization) -> 
 }
 
 public extension AppHooks {
-    static var notificationAuthorizationStatus: Signal<NotificationAuthorizationStatus, NoError> {
-        Signal { subscriber in
-            Platform.current.notifications.authorizationStatus { status in
-                if let value = notificationStatus(status) { subscriber.putNext(value) }
-                subscriber.putCompletion()
-            }
-            return EmptyDisposable
-        }
-    }
-
     static func recurrentNotificationAuthorizationStatus(_ context: any AccountContextProtocol) -> Signal<NotificationAuthorizationStatus, NoError> {
         recurrentNotificationAuthorizationStatus(keyWindow: context.window.keyWindowUpdater, status: { done in
             Platform.current.notifications.authorizationStatus { done(notificationStatus($0) ?? .authorized) }

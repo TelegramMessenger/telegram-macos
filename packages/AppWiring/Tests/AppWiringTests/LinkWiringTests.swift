@@ -207,8 +207,6 @@ final class LinkWiringTests: WiringTestCase {
         XCTAssertFalse(libraries.unimplemented.contains("navigate.plugins"))
         XCTAssertNotNil(ChatListPluginHooks.headerMenu)
         XCTAssertNotNil(ChatPluginHooks.toggleSidePanel)
-        XCTAssertFalse(TelegramLoomPlugins.link("tg://plugins", context: context))
-        XCTAssertFalse(TelegramLoomPlugins.link("tg://plugin?id=demo", context: context))
         XCTAssertNil(TelegramLoomPlugins.pluginChatKind(nil))
         var completed: [Bool] = []
         execute(inapp: inApp(for: "tg://plugins" as NSString, context: context), afterComplete: { completed.append($0) })

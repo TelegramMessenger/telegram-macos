@@ -144,10 +144,6 @@ public enum TelegramLoomPlugins {
         load(for: context) { $0?.showSettings() }
     }
 
-    public static func link(_ url: String, context: any AccountContextProtocol) -> Bool {
-        existing(context)?.interface.openLink(url) == true
-    }
-
     public static func existing(_ context: any AccountContextProtocol) -> TelegramLoomPluginAccount? {
         service.flatMap { $0.context === context ? $0 : nil }
     }
