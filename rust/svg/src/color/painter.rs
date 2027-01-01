@@ -839,7 +839,9 @@ impl<'a> Painter<'a> {
         if !matches!(kind, Kind::Mask | Kind::Marker | Kind::Pattern)
             && let Some(matrix) = spot.look.own.matrix
         {
-            spot.matrix = Affine::from(matrix).followed_by(&spot.matrix);
+            let [x, y] = spot.look.own.origin;
+            let turned = Matrix::moved(-x, -y).followed_by(&matrix).followed_by(&Matrix::moved(x, y));
+            spot.matrix = Affine::from(turned).followed_by(&spot.matrix);
         }
         let font_size = spot.look.font_size;
         let length = |value: Option<&[u8]>, whole| {
