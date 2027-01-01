@@ -17,12 +17,12 @@ import XCTest
 @testable import InputTextView
 
 final class LoomRichInputCounterTests: InputEditorTestCase {
-    private func field(_ text: String, limit: Int = 13, emoji: Bool = false) -> Element {
+    private func field(_ text: String, limit: Int = 13) -> Element {
         let document = Document(nodes: [Node(kind: .textField, props: [
             Prop(.id, .constant(.string("rich-input"))),
             Prop(.text, .constant(.string(text))),
             Prop(.limit, .constant(.int(limit))),
-            Prop(.rich, .constant(.record(["counter": .bool(true), "emoji": .bool(emoji)]))),
+            Prop(.rich, .constant(.record(["counter": .bool(true)]))),
         ])])
         return LoomRustSession(document: document).root
     }
@@ -48,16 +48,20 @@ final class LoomRichInputCounterTests: InputEditorTestCase {
         var counter: Element? { view.element(id: "rich-input.counter") }
     }
 
-    private func page(_ text: String, width: CGFloat = 300) throws -> Page {
+    private func page(_ text: String, width: CGFloat = 300, emoji: Bool = false,
+                      picker: @escaping ([Value], LoomCall) -> Void = { _, _ in }) throws -> Page {
         UITestBootstrap.install()
         var context = LoomUIContext(theme: .light, localize: { $0 })
         context.hostTextFields()
         let source = """
         state text = "\(text.replacingOccurrences(of: "\n", with: "\\n"))"
-        VStack { RichInputRow(text: $text, id: "rich-input", limit: 13, counter: true) }
+        VStack { RichInputRow(text: $text, id: "rich-input", limit: 13, counter: true, emoji: \(emoji)) }
         """
-        let view = LoomView(document: try LoomCompiler.compile(source, prelude: LoomPrelude.telegram), context: context,
+        let libraries = LoomTelegramLibraries.registry()
+        libraries.implementAction("ui.insertEmoji", picker)
+        let view = LoomView(document: try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app), context: context,
                             frame: CGRect(x: 0, y: 0, width: width, height: 200), trust: .app)
+        view.runtime.libraries = libraries
         let window = EditorWindow(size: CGSize(width: width, height: 200))
         window.add(view)
         view.updateNow()
@@ -65,6 +69,26 @@ final class LoomRichInputCounterTests: InputEditorTestCase {
         let editor = try XCTUnwrap(control.focusTarget as? LoomView)
         window.focus(editor)
         return Page(view: view, window: window, control: control, editor: editor)
+    }
+
+    func testTheEmojiButtonIsClearOfTheNativeEditorAndOpensThePickerAtItsPlace() throws {
+        var calls: [[Value]] = []
+        var places: [CGRect] = []
+        let page = try page("abc", emoji: true) { args, call in
+            calls.append(args)
+            if let rect = (call.origin as? LoomView)?.popoverLocation(args[1].text)?() { places.append(rect) }
+        }
+        let button = page.view.rect(of: try XCTUnwrap(page.view.element(id: "rich-input.emoji")))
+        let surface = page.view.convert(page.control.view.bounds, from: page.control.view)
+        XCTAssertFalse(surface.intersects(button))
+        XCTAssertTrue(page.view.takesClick(at: CGPoint(x: button.midX, y: button.midY)))
+
+        try page.window.press(page.view, at: CGPoint(x: button.midX, y: button.midY))
+        XCTAssertTrue(page.window.focused === page.editor)
+        page.view.click(at: CGPoint(x: button.midX, y: button.midY))
+        XCTAssertEqual(calls, [[.string("rich-input"), .string("rich-input.emoji"), .bool(true)]])
+        XCTAssertEqual(places, [button])
+        XCTAssertTrue(page.window.focused === page.editor)
     }
 
     func testFieldColorsFollowTheDocumentAcrossMountAndReuse() throws {
@@ -163,39 +187,16 @@ final class LoomRichInputCounterTests: InputEditorTestCase {
         XCTAssertIdentical(window.focused, editor)
     }
 
-    func testEmojiPickerIsAPaintedButtonBesideTheNativeEditor() throws {
-        let (direct, window, editor) = try mount(field("abcdefgh", emoji: true))
+    func testAClickBelowTheTextFocusesTheNativeEditor() throws {
+        let (direct, window, editor) = try mount(field("abcdefgh"))
         let surface = try XCTUnwrap(direct.view as? LoomView)
-        let button = try XCTUnwrap(surface.element(id: "rich-input-emoji"))
-        XCTAssertNil(surface.nativeView(for: button))
-        XCTAssertEqual(button.style.pressScale, 1.03)
-        XCTAssertFalse(surface.subviews.contains { $0 is LoomAttributedText })
-        let origin = try XCTUnwrap(surface.runtime.value(of: "emojiOrigin")?.asList)
-        let frame = surface.rect(of: button)
-        XCTAssertEqual(frame.minX, CGFloat(try XCTUnwrap(origin.first?.asDouble)), accuracy: 0.5)
-        XCTAssertEqual(frame.minY, CGFloat(try XCTUnwrap(origin.last?.asDouble)), accuracy: 0.5)
-        XCTAssertGreaterThan(frame.width, 0)
-        XCTAssertLessThanOrEqual(frame.maxX, surface.bounds.width)
-
-        XCTAssertTrue(surface.takesClick(at: CGPoint(x: frame.midX, y: frame.midY)))
+        XCTAssertTrue(surface.usesAppKitAccessibility)
         #if os(macOS)
-        let children = surface.accessibilityChildren() ?? []
-        let accessible = children.compactMap { $0 as? NSAccessibilityProtocol }.first { $0.accessibilityRole() == .button }
-        XCTAssertEqual(accessible?.accessibilityLabel(), L.voiceOver.commonEmoji)
-        XCTAssertTrue(accessible?.accessibilityPerformPress() == true)
         XCTAssertEqual(editor.accessibilityRole(), .textArea)
         #endif
-        XCTAssertTrue(window.focused === editor)
         window.focus(nil)
-        try window.press(surface, at: CGPoint(x: frame.midX, y: frame.maxY - 1))
-        XCTAssertFalse(window.focused === editor)
         try window.press(surface, at: CGPoint(x: 10, y: surface.bounds.maxY - 1))
         XCTAssertTrue(window.focused === editor)
-
-        direct.update(field("abcdefgh"), theme: .light, animated: false)
-        XCTAssertNil(surface.element(id: "rich-input-emoji"))
-        XCTAssertTrue(window.focused === editor)
-        XCTAssertTrue(surface.usesAppKitAccessibility)
     }
 
     func testCommittedTextAndPasteFollowTheCurrentRichFieldFilter() throws {

@@ -25,7 +25,7 @@ let macPackages: [Package.Dependency] = portableOnly ? [] : [.package(name: "Loo
 
 let macEditorTests = [
     "CaptionBlocksInkTests.swift", "EditingSessionTextEffectTests.swift", "LoomInputControlLimitTests.swift", "LoomInputControlLinesTests.swift", "LoomInputControlPlaceholderTests.swift",
-    "LoomInputFieldScrollTests.swift", "LoomSecretInputAgentScreenTests.swift", "RichTextPasteParityTests.swift", "Strings+InputTextViewTests.swift",
+    "LoomInputFieldScrollTests.swift", "LoomSecretInputAgentScreenTests.swift", "RichTextPasteParityTests.swift",
 ]
 
 let package: Package
