@@ -62,6 +62,15 @@ fn bare(text: &str) -> &str {
     text.trim_start_matches(|character: char| !character.is_alphanumeric())
 }
 
+fn initials(word: &str) -> bool {
+    word.strip_suffix('.').is_some_and(|letters| {
+        letters.split('.').all(|part| {
+            let mut characters = part.chars();
+            characters.next().is_some_and(char::is_alphabetic) && characters.next().is_none()
+        })
+    })
+}
+
 fn word_mark(words: &[CaptionWord<'_>], index: usize) -> Mark {
     let word = bare(words[index].text);
     let article = index > 0
@@ -69,6 +78,15 @@ fn word_mark(words: &[CaptionWord<'_>], index: usize) -> Mark {
             .iter()
             .any(|article| bare(words[index - 1].text).eq_ignore_ascii_case(article));
     if ["Mr.", "Mrs.", "Ms.", "Dr.", "Prof."].contains(&word) && !article {
+        return Mark::None;
+    }
+    let continued = initials(word)
+        && words.get(index + 1).is_some_and(|next| {
+            let next = bare(next.text);
+            next.starts_with(char::is_lowercase)
+                || (word.starts_with(char::is_lowercase) && initials(next))
+        });
+    if continued {
         return Mark::None;
     }
     last_mark(words[index].text)
@@ -427,5 +445,16 @@ mod tests {
     fn a_title_stays_with_the_name() {
         assert_eq!(phrases("I spoke to Dr. Smith last night."), [0..7]);
         assert_eq!(phrases("He saw the Dr. Then he left."), [0..4, 4..7]);
+    }
+
+    #[test]
+    fn dotted_initials_before_a_small_letter_do_not_end_a_sentence() {
+        assert_eq!(phrases("I live in the U.S. state of Maine."), [0..8]);
+        assert_eq!(
+            phrases("I live in the U.S. My sister does not."),
+            [0..5, 5..9]
+        );
+        assert_eq!(phrases("Das gilt z. B. wenn es regnet."), [0..7]);
+        assert_eq!(phrases("Это так, т. е. они правы."), [0..6]);
     }
 }
