@@ -69,3 +69,15 @@ fn evolution_writes_gadu_gadu_and_groupwise_addresses() {
     let fields = contacts[0].fields.iter().map(|field| (field.label.as_deref(), field.value.as_ref())).collect::<Vec<_>>();
     assert_eq!(fields, [(Some("GaduGadu"), "12345678"), (Some("GroupWise"), "alice@example.org")]);
 }
+
+#[test]
+fn android_contacts_write_google_talk_with_a_space_and_netmeeting() {
+    let data = b"BEGIN:VCARD\r\nVERSION:2.1\r\nN:;Alice;;;\r\nFN:Alice\r\n\
+        X-GOOGLE TALK;HOME:alice@gmail.com\r\nX-NETMEETING;WORK:alice@example.org\r\nEND:VCARD\r\n";
+    let contacts = cards(data).unwrap();
+    let fields = contacts[0].fields.iter().map(|field| (field.label.as_deref(), field.value.as_ref())).collect::<Vec<_>>();
+    assert_eq!(
+        fields,
+        [(Some("GoogleTalk"), "alice@gmail.com"), (Some("NetMeeting"), "alice@example.org")]
+    );
+}

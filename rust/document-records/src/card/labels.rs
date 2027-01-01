@@ -97,7 +97,8 @@ pub(crate) fn messenger<'a>(
         "X-SKYPE" | "X-SKYPE-USERNAME" => "Skype",
         "X-MSN" => "MSN",
         "X-YAHOO" => "Yahoo",
-        "X-GOOGLE-TALK" => "GoogleTalk",
+        "X-GOOGLE-TALK" | "X-GOOGLE TALK" => "GoogleTalk",
+        "X-NETMEETING" => "NetMeeting",
         "X-QQ" => "QQ",
         "IMPP" => {
             let value = value();
