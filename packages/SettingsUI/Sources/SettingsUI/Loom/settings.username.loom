@@ -199,6 +199,8 @@ component UsernameRow(u, active) {
         .accessibility("@" + u.username, role: "button", value: active ? l10n("Username.Active") : l10n("Username.NotActive"))
 }
 
+let nameInset = accountInfoLayout == 1 ? 24 : rowInset
+
 func listShown() = count(usernames.items ?? []) > 0
 
 SettingsPage(sections: [
@@ -217,7 +219,7 @@ SettingsPage(sections: [
                                     .accessibility(l10n("UsernameSettings.InputPlaceholder")).onChange { emit("input", "name", newValue) }
                             }
                         }
-                    }.padding(leading: rowInset, top: 12, bottom: 11, trailing: st.state == "progress" ? rowInset + 20 : rowInset).fillWidth()
+                    }.padding(leading: nameInset, top: accountInfoLayout == 1 ? 2 : 12, bottom: accountInfoLayout == 1 ? 10 : 11, trailing: st.state == "progress" ? nameInset + 20 : nameInset).fillWidth()
                     if st.state == "progress" { BusyIndicator(variant: .standard, tone: .secondary).frame(width: 18, height: 18).margin(trailing: rowInset) }
                 }.fillWidth()
                 if st.state == "expired" {

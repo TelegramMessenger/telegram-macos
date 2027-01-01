@@ -11,29 +11,30 @@ component SettingsRootHeader(title, modal = false, sidebar = false, smooth = fal
             HStack(spacing: 0) {
                 HeaderGlyph(variant: .back, icon: "", width: 40, height: 40).margin(leading: 6, trailing: 14)
                     .accessibility(l10n("VoiceOver.Common.Back"), role: "button").onTap { emit("open", "searchClearAndDismiss") }.id("search-back")
-                Text(l10n("SearchField.Search")).font(size: 16, weight: .bold).color("rowText").lineLimit(1).smoothFonts(smooth)
+                Text(l10n("SearchField.Search")).font(size: 16, weight: .semibold).color("boxTitle").lineLimit(1).smoothFonts(smooth)
                 Spacer()
             }.padding(trailing: 48).frame(height: 56).fillWidth()
         }
         HStack(spacing: 0) {
             HStack(spacing: 0) {
-                Text(title).font(size: 16, weight: .bold).color("rowText").lineLimit(1).smoothFonts(smooth).padding(leading: 24, top: 2).id("title")
+                Text(title).font(size: 16, weight: .semibold).color("boxTitle").lineLimit(1).smoothFonts(smooth).padding(leading: 24, top: 2).id("title")
                 Spacer()
                 ZStack(alignment: .center) {
-                    HeaderGlyph(variant: .action, id: "search", icon: "", width: 32, height: 32)
-                }.frame(width: 40, height: 40).cornerRadius(20).ripple("track").pressScale(1).pressOpacity(1).margin(trailing: 5)
+                    Image("td_top_bar_search").tint("#999999|#737E87").hoverTint("#8A8A8A|#DCDCDC").contentMode("fit").frame(width: 32, height: 32).accessibility(role: "none")
+                }.frame(width: 40, height: 40).cornerRadius(20).ripple("highlight").pressScale(1).pressOpacity(1).margin(trailing: 5)
                     .accessibility(l10n("SearchField.Search"), role: "button")
                     .onTap { emit("open", "searchFocus") }.id("settings-search-toggle")
                 if !hasCover {
                     IconButtonFrame(image: "icon.settingsQrCode") {
-                        Image("account_qr").frame(width: 24, height: 24).tint("#999999|#737E87").hoverTint("#8A8A8A|#ABB3BA").accessibility(role: "none")
-                    }.spacing(0).justify(.center).pixelCenter().frame(width: 40, height: 40).cornerRadius(20).ripple("track").pressScale(1).pressOpacity(1)
+                        Image("account_qr").frame(width: 24, height: 24).tint("#999999|#737E87").hoverTint("#8A8A8A|#DCDCDC").accessibility(role: "none")
+                    }.spacing(0).justify(.center).pixelCenter().frame(width: 40, height: 40).cornerRadius(20).ripple("highlight").pressScale(1).pressOpacity(1)
                         .accessibility(l10n("VoiceOver.Common.QRCode"), role: "button")
                         .onTap { emit("open", "headerQr") }.onLongPress { }.id("account-qr-code")
                 }
                 ZStack(alignment: .center) {
-                    HeaderGlyph(variant: .action, id: "menu", icon: "", width: 32, height: 32)
-                }.frame(width: 40, height: 40).cornerRadius(20).ripple("track").pressScale(1).pressOpacity(1)
+                    Rect().frame(width: 40, height: 40).background("#999999|#737E87").hoverColor("#8A8A8A|#DCDCDC")
+                        .mask(path: "M18,14A2,2 0 1 1 22,14A2,2 0 1 1 18,14ZM18,20A2,2 0 1 1 22,20A2,2 0 1 1 18,20ZM18,26A2,2 0 1 1 22,26A2,2 0 1 1 18,26Z").accessibility(role: "none")
+                }.frame(width: 40, height: 40).cornerRadius(20).ripple("highlight").pressScale(1).pressOpacity(1)
                     .accessibility(l10n("VoiceOver.Common.More"), role: "button")
                     .onTap { emit("open", "headerMenu") }.onLongPress { }.id("account-edit")
             }.fillWidth().opacity(searching ? 0 : 1).disabled(searching).animation(duration: 0.15, curve: "easeOut")

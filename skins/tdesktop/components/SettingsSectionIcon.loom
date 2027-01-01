@@ -35,7 +35,7 @@ component SettingsSectionIcon(image, name, iconSize = 0, imageColumn = nil) {
             Image(account[image]).tint(add ? "accent" : "rowText").frame(width: size, height: size)
         }.frame(width: 24, height: 24).alignsOverflow().offset(x: -2).margin(trailing: 14).accessibility(role: "none")
     } else if image == "shortcuts" {
-        Image("settingsShortcuts").tint("rowText").frame(width: 30, height: 30).accessibility(role: "none")
+        ZStack { Image("settingsShortcuts").tint("rowText").frame(width: 30, height: 30) }.frame(width: 40, height: 40).cornerRadius(20).ripple("track").accessibility(role: "none")
     } else if image == "grams" {
         ZStack {
             Image("settingsGrams").tint("accent").frame(width: 18, height: 18)
