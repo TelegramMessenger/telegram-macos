@@ -878,7 +878,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         "gallery.recognition",
         "gallery.image.progress", "gallery.morph", "stories.viewer.recording", "stories.viewer.stage", "stories.stream.messages",
         "auth.code", "auth.email", "auth.password", "auth.word",
-        "ai.style.edit", "chat.rich_editor.ai_compose", "stars.gift.add_message", "stars.gift.preview", "stars.gift_offer", "stories.privacy", "wallet.transaction",
+        "stars.gift.add_message", "stars.gift.preview", "stars.gift_offer", "wallet.transaction",
     ]
     open override func viewDidLoad() {
         super.viewDidLoad()
