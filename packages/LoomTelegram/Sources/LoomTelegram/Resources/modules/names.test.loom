@@ -98,6 +98,18 @@ test "French oe, Danish ae and Dutch ij ligatures are found by their two letters
     expect(!fits("Cœur", typed("cour")))
 }
 
+test "Greek names are found without the tonos and with either sigma" {
+    expect(fits("Ελλάδα", typed("ελλαδα")))
+    expect(fits("Ελλάδα", typed("ΕΛΛΑΔΑ")))
+    expect(fits("ΕΛΛΑΔΑ", typed("Ελλάδα")))
+    expect(fits("Οδός Αθηνών", typed("οδοσ αθηνων")))
+    expect(fits("Οδοσ", typed("οδός")))
+    expect(fits("ΟΔΟΣ", typed("οδός")))
+    expect(fits("Μαΐου", typed("μαιου")))
+    expect(fits("Ζωή", typed("ζωη")))
+    expect(!fits("Ζωή", typed("ζωα")))
+}
+
 test "Topic search folds stroked letters along with accents" {
     expect(fits("Łódź", typed("Lodz")))
     expect(fits("Søren", typed("Soren")))

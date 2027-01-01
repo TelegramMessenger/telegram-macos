@@ -1,8 +1,8 @@
 let russianKeys = "йцукенгшщзфывапролдячсмить"
 let latinKeys = "qwertyuiopasdfghjklzxcvbnm"
 
-let accentedLetters = "əıłøàáâãäåāăąǎǟǡǻȁȃȧḁạảấầẩẫậắằẳẵặḃḅḇçćĉċčḉďḋḍḏḑḓèéêëēĕėęěȅȇȩḕḗḙḛḝẹẻẽếềểễệḟĝğġģǧǵḡĥȟḣḥḧḩḫẖìíîïĩīĭįǐȉȋḭḯỉịĵǰķǩḱḳḵĺļľḷḹḻḽḿṁṃñńņňǹṅṇṉṋòóôõöōŏőơǒǫǭȍȏȫȭȯȱṍṏṑṓọỏốồổỗộớờởỡợṕṗŕŗřȑȓṙṛṝṟśŝşšșṡṣṥṧṩţťțṫṭṯṱẗùúûüũūŭůűųưǔǖǘǚǜȕȗṳṵṷṹṻụủứừửữựṽṿŵẁẃẅẇẉẘẋẍýÿŷȳẏẙỳỵỷỹźżžẑẓẕё"
-let plainLetters = "eiloaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbccccccddddddeeeeeeeeeeeeeeeeeeeeeeeeefggggggghhhhhhhhiiiiiiiiiiiiiiijjkkkkklllllllmmmnnnnnnnnnoooooooooooooooooooooooooooooooooopprrrrrrrrrssssssssssttttttttuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuvvwwwwwwwxxyyyyyyyyyyzzzzzzе"
+let accentedLetters = "άέήίϊΐόύϋΰώəıłøàáâãäåāăąǎǟǡǻȁȃȧḁạảấầẩẫậắằẳẵặḃḅḇçćĉċčḉďḋḍḏḑḓèéêëēĕėęěȅȇȩḕḗḙḛḝẹẻẽếềểễệḟĝğġģǧǵḡĥȟḣḥḧḩḫẖìíîïĩīĭįǐȉȋḭḯỉịĵǰķǩḱḳḵĺļľḷḹḻḽḿṁṃñńņňǹṅṇṉṋòóôõöōŏőơǒǫǭȍȏȫȭȯȱṍṏṑṓọỏốồổỗộớờởỡợṕṗŕŗřȑȓṙṛṝṟśŝşšșṡṣṥṧṩţťțṫṭṯṱẗùúûüũūŭůűųưǔǖǘǚǜȕȗṳṵṷṹṻụủứừửữựṽṿŵẁẃẅẇẉẘẋẍýÿŷȳẏẙỳỵỷỹźżžẑẓẕё"
+let plainLetters = "αεηιιιουυυωeiloaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbccccccddddddeeeeeeeeeeeeeeeeeeeeeeeeefggggggghhhhhhhhiiiiiiiiiiiiiiijjkkkkklllllllmmmnnnnnnnnnoooooooooooooooooooooooooooooooooopprrrrrrrrrssssssssssttttttttuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuvvwwwwwwwxxyyyyyyyyyyzzzzzzе"
 
 func plainLetter(letter) {
     let at = indexOf(accentedLetters, letter)
@@ -10,7 +10,7 @@ func plainLetter(letter) {
     return at >= 0 ? substring(plainLetters, at, at + 1) : ((point >= 1611 && point <= 1618) || point == 1648 || (point >= 1425 && point <= 1469) || point == 1471 || point == 1473 || point == 1474 || point == 1476 || point == 1477 || point == 1479 ? "" : letter)
 }
 
-func accents(text) = regexFindAll(text, "[֑-ׇֽֿׁׂׅׄəà-ɏḁ-ỹё̀-ًͯ-ْٰ]", 4096) ?? []
+func accents(text) = regexFindAll(text, "[֑-ׇֽֿׁׂׅׄəάέήίϊΐόύϋΰώà-ɏḁ-ỹё̀-ًͯ-ْٰ]", 4096) ?? []
 
 func combiningMark(letter) {
     let point = codepoints(letter)[0]
@@ -59,7 +59,7 @@ func asciiDigit(digit) {
 
 func asciiDigits(text) = reduce(unique(regexFindAll(text, "[٠-٩۰-۹०-९০-৯]", 4096) ?? []), text, (line, digit) => replace(line, digit, asciiDigit(digit)))
 
-func searchable(text) = asciiDigits(ligatures(arabicLetters(replace(lower(text ?? ""), "ß", "ss"))))
+func searchable(text) = replace(asciiDigits(ligatures(arabicLetters(replace(lower(text ?? ""), "ß", "ss")))), "ς", "σ")
 
 export func typed(query) {
     let text = searchable(query)
