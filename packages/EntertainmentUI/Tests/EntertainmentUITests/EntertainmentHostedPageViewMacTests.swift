@@ -1,4 +1,5 @@
 import Cocoa
+import LoomCompiler
 import LoomCore
 import LoomUI
 import XCTest
@@ -7,11 +8,8 @@ import XCTest
 extension EntertainmentHostedPageViewTests {
     func testHostedAccessibilityChildrenRemainExposed() throws {
         let hosted = NSView(frame: .zero)
-        let label = Node(kind: .text, props: [
-            Prop(.text, .constant(.string("Emoji on the page"))),
-            Prop(.accessibilityRole, .constant(.string("button"))),
-        ])
-        let child = LoomView(document: Document(nodes: [label]), frame: NSRect(x: 0, y: 0, width: 350, height: 510))
+        let label = try LoomCompiler.compile("Text(\"Emoji on the page\").accessibility(role: \"button\")")
+        let child = LoomView(document: label, frame: NSRect(x: 0, y: 0, width: 350, height: 510))
         hosted.addSubview(child)
         let root = pageHost(EntertainmentHostedPageControl(hosting: hosted))
         let window = NSWindow(contentRect: root.frame, styleMask: [.borderless], backing: .buffered, defer: false)

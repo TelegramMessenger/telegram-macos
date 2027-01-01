@@ -12,7 +12,6 @@ import TelegramMediaResources
 import TelegramTheme
 
 public final class ChatLoomAttachmentPreview {
-    private static let blankDocument = Document(nodes: [.init(kind: .spacer)])
     static let identifier = "chat.attachment.preview"
 
     public let view: LoomView
@@ -49,7 +48,7 @@ public final class ChatLoomAttachmentPreview {
         isBlank = initialDocument == nil
         artwork = ChatLoomMediaArtwork(owner: owner)
         let initialContext = uiContext ?? LoomUIContext(theme: .light, localize: { $0 })
-        view = LoomView(document: initialDocument ?? Self.blankDocument,
+        view = LoomView(document: initialDocument ?? Document(),
                         context: ChatLoomMediaArtwork.imageContext(initialContext, images: owner.images), frame: .zero,
                         images: owner.imageChain(context: context, base: provider?.loomImages),
                         trust: .app, startsSources: false, rendersInitially: false, hostTextRegistry: owner.registry)

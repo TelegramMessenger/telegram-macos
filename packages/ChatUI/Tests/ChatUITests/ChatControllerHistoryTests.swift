@@ -399,7 +399,7 @@ extension ChatHistoryMediaModeTests {
         let interaction = chat.chat.chatInteraction, file = try smallFile()
         interaction.presentPreviewSenderWithJourney?([file], true, nil, interaction.captureAnalyticsContext(), nil)
         for _ in 1 ... 2 {
-            let box = try LoomScreenController(.binary(Document(nodes: [Node(kind: .text)]).encoded()), environment: chat.context.chatEnvironment)
+            let box = try LoomScreenController(.binary(Document().encoded()), environment: chat.context.chatEnvironment)
             XCTAssertTrue(LoomScreens.present(LoomScreenModal(box), for: chat.window, style: .overlay.animated(false), replacesSameClass: false))
         }
 
@@ -460,7 +460,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testAnOpenChatUnderABoxTakesNoFocusAndNoHeldReturn() throws {
-        let chat = try openAnna([message(1, in: anna)]), box = try LoomScreenController(.binary(Document(nodes: [Node(kind: .text)]).encoded()), environment: chat.context.chatEnvironment)
+        let chat = try openAnna([message(1, in: anna)]), box = try LoomScreenController(.binary(Document().encoded()), environment: chat.context.chatEnvironment)
         XCTAssertTrue(LoomScreens.present(LoomScreenModal(box), for: chat.window, style: .overlay.animated(false)))
         let focus = chat.window.focusTarget
         XCTAssertEqual(keysHeld { chat.chat.endOpening($0, acts: false) }, ["x"])
@@ -523,7 +523,7 @@ extension ChatHistoryMediaModeTests {
         let chat = try openAnna([message(1, in: anna)])
         weak var left = chat.chat
         chat.chat.chatInteraction.hiddenChatsFloor = 1
-        let box = try LoomScreenController(.binary(Document(nodes: [Node(kind: .text)]).encoded()), environment: chat.context.chatEnvironment)
+        let box = try LoomScreenController(.binary(Document().encoded()), environment: chat.context.chatEnvironment)
         XCTAssertTrue(LoomScreens.present(LoomScreenModal(box), for: chat.window, style: .overlay.animated(false)))
         chat.close()
         XCTAssertTrue(chat.reach { left == nil })

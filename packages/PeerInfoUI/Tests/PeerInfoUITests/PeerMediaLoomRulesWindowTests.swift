@@ -21,7 +21,7 @@ final class PeerMediaLoomRulesWindowTests: PeerInfoInstalledTestCase {
 
         let (edgeBar, tabs) = try mountedTabs(isProfileIntended: true)
         let host = View(frame: NSRect(x: 0, y: 0, width: 420, height: 756))
-        let pages = LoomView(document: Document(nodes: [Node(kind: .vstack)]))
+        let pages = LoomView(document: Document())
         let shown = NSView()
         let neighbor = NSView()
         shown.addSubview(NSView())

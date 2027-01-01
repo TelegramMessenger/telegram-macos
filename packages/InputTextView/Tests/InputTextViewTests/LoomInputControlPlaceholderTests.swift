@@ -2,6 +2,7 @@ import XCTest
 import AppKit
 @testable import InputTextView
 import InputView
+import LoomCompiler
 import LoomCore
 import LoomUI
 import TelegramTheme
@@ -10,8 +11,7 @@ import LoomAppKit; import Colors
 final class LoomInputControlPlaceholderTests: XCTestCase {
     func testEditingColorOverridesRefreshAndClear() throws {
         UITestBootstrap.install()
-        let node = Node(kind: .textField, props: [])
-        let element = try XCTUnwrap(LoomRustSession(document: Document(nodes: [node])).root)
+        let element = try XCTUnwrap(LoomRustSession(document: LoomCompiler.compile("TextField()")).root)
         let control = LoomInputControl(element, changed: { _ in })
         var fieldTheme = LoomTheme.light
         control.update(element, theme: fieldTheme, animated: false)
@@ -28,10 +28,7 @@ final class LoomInputControlPlaceholderTests: XCTestCase {
 
     func testSecureFieldConfiguresItsCaretBeforeTypingAndWhenFocusReturns() throws {
         UITestBootstrap.install()
-        let runtime = LoomRustSession(document: Document(nodes: [Node(kind: .textField, props: [
-            Prop(.secure, .constant(.bool(true))),
-            Prop(.secretField, .constant(.string("test.secure"))),
-        ])]))
+        let runtime = try LoomRustSession(document: LoomCompiler.compile("TextField().secure(true).secretField(\"test.secure\")"))
         let fieldControl = LoomInputControl(runtime.root, changed: { _ in })
         let frame = NSRect(x: 0, y: 0, width: 320, height: 130)
         let window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
@@ -72,15 +69,11 @@ final class LoomInputControlPlaceholderTests: XCTestCase {
         UITestBootstrap.install()
         let loomTheme = LoomTheme.light
         let size = CGSize(width: 180, height: 34)
-        func element(tint: Value) -> Element {
-            let node = Node(kind: .textField, props: [
-                Prop(.placeholder, .constant("Placeholder")),
-                Prop(.tint, .constant(tint)),
-            ])
-            return LoomRustSession(document: Document(nodes: [node])).root
+        func element(tint: Value) throws -> Element {
+            try LoomRustSession(document: LoomCompiler.compile("state tint = nil\nTextField(\"Placeholder\").tint(tint)"), initialState: ["tint": tint]).root
         }
 
-        let untinted = element(tint: .null)
+        let untinted = try element(tint: .null)
         let control = LoomInputControl(untinted, changed: { _ in })
         control.view.frame.size = size
 
@@ -93,7 +86,7 @@ final class LoomInputControlPlaceholderTests: XCTestCase {
         control.update(untinted, theme: loomTheme, animated: false)
         XCTAssertEqual(try placeholderColor(), theme.colors.grayText)
         let defaultImage = try XCTUnwrap(LoomInputControl.preview(untinted, size: size, scale: 2, theme: loomTheme)?.image)
-        let tinted = element(tint: "red")
+        let tinted = try element(tint: "red")
         control.update(tinted, theme: loomTheme, animated: false)
         XCTAssertEqual(try placeholderColor(), theme.colors.grayText)
         let tintOnlyImage = try XCTUnwrap(LoomInputControl.preview(tinted, size: size, scale: 2, theme: loomTheme)?.image)

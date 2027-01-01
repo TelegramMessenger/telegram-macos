@@ -7,7 +7,7 @@ import LoomApp; import LoomCore
 
 public final class ChatListSearchField {
     private static let documentID = "chatlist.search-field"
-    private static let bundled: Document = (try? LoomScreenSource.bundled(id: documentID, bundle: .module).bundledDocument()) ?? Document(nodes: [Node(kind: .spacer)])
+    private static let bundled: Document = (try? LoomScreenSource.bundled(id: documentID, bundle: .module).bundledDocument()) ?? Document()
 
     public let searchView: LoomView
     private var resolved: Document?

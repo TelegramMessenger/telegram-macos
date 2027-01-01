@@ -1,15 +1,15 @@
 import XCTest
 import AppKit
 import LoomAppKit; import FoundationUtils; import Colors
+import LoomCompiler
 import LoomCore
 import LoomUI
 @testable import InputTextView
 
 final class LoomInputControlLinesTests: InputEditorTestCase {
     private func element(_ text: String, lines: Int?) throws -> Element {
-        var props: [Prop] = [Prop(.text, .constant(.string(text)))]
-        if let lines { props.append(Prop(.lineLimit, .constant(.int(lines)))) }
-        return try XCTUnwrap(LoomRustSession(document: Document(nodes: [Node(kind: .textField, props: props)])).root)
+        let source = "state text = \"\"\nTextField(text: $text)" + (lines.map { ".lineLimit(\($0))" } ?? "")
+        return try XCTUnwrap(LoomRustSession(document: LoomCompiler.compile(source), initialState: ["text": .string(text)]).root)
     }
 
     func testALineLimitGivesTheTextViewAScrollableMaximumHeight() throws {

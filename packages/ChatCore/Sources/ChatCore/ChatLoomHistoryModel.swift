@@ -170,7 +170,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
 
     public var container: LoomView {
         if let mountedViewport { return mountedViewport }
-        let view = LoomView(document: Document(nodes: [Node(kind: .group)]), frame: initialViewportFrame,
+        let view = LoomView(document: Document(), frame: initialViewportFrame,
                             trust: .app, startsSources: false, rendersInitially: false)
         view.acceptsFocus = false
         view.autoresizesSubviews = false

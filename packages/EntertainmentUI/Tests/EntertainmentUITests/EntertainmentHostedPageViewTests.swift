@@ -3,6 +3,7 @@ import AppKit
 #else
 import Foundation
 #endif
+import LoomCompiler
 import LoomCore
 import LoomUI
 import PlatformServices
@@ -12,12 +13,8 @@ import XCTest
 
 final class EntertainmentHostedPageViewTests: XCTestCase {
     func pageHost(_ page: EntertainmentHostedPageControl, size: NSSize = NSSize(width: 350, height: 510)) -> LoomView {
-        let media = Node(kind: .media, props: [
-            Prop(.image, .constant(.string("entertainment.page:emoji"))),
-            Prop(.maxWidth, .constant(.string("infinity"))),
-            Prop(.maxHeight, .constant(.string("infinity"))),
-        ])
-        let view = LoomView(document: Document(nodes: [media]), frame: NSRect(origin: .zero, size: size), media: { _, _ in page }, trust: .app)
+        let document = try! LoomCompiler.compile("Media(\"entertainment.page:emoji\").frame(maxWidth: .infinity, maxHeight: .infinity)")
+        let view = LoomView(document: document, frame: NSRect(origin: .zero, size: size), media: { _, _ in page }, trust: .app)
         view.updateNow()
         return view
     }
@@ -44,7 +41,7 @@ final class EntertainmentHostedPageViewTests: XCTestCase {
 
     func testAxisLockKeepsHorizontalEventsOutOfTheHost() throws {
         let hosted = LoomPlatformView(frame: .zero)
-        let child = LoomView(document: Document(nodes: [Node(kind: .text, props: [Prop(.text, .constant(.string("Page")))])]), frame: .zero)
+        let child = LoomView(document: try LoomCompiler.compile("Text(\"Page\")"), frame: .zero)
         hosted.addSubview(child)
         let page = EntertainmentHostedPageControl(hosting: hosted, scroll: child)
         let root = pageHost(page)
@@ -72,7 +69,7 @@ final class EntertainmentHostedPageViewTests: XCTestCase {
     }
 
     func testAxisLockFollowsTheMountedPageToAnotherHost() throws {
-        let hosted = LoomView(document: Document(nodes: [Node(kind: .text, props: [Prop(.text, .constant(.string("Page")))])]), frame: .zero)
+        let hosted = LoomView(document: try LoomCompiler.compile("Text(\"Page\")"), frame: .zero)
         let page = EntertainmentHostedPageControl(hosting: hosted, scroll: hosted)
         let previous = pageHost(page)
         let current = pageHost(page)

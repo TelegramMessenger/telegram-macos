@@ -5,6 +5,7 @@ import FoundationUtils
 import InAppSettings
 @testable import InputDataUI
 import InputView
+import LoomCompiler
 import LoomCore
 import LoomNavigation
 import LoomSignalBridge
@@ -394,8 +395,7 @@ final class MessageFieldTests: XCTestCase {
         Platform.install(Platform.headless(pasteboard: board))
         defer { Platform.install(services) }
         func field(_ reactions: Bool) throws -> Element {
-            let options = Prop(.rich, .constant(.record(["reactions": .bool(reactions)])))
-            return try XCTUnwrap(LoomRustSession(document: Document(nodes: [Node(kind: .textField, props: [options])])).root)
+            try XCTUnwrap(LoomRustSession(document: LoomCompiler.compile("TextField().rich([\"reactions\": \(reactions)])")).root)
         }
         let element = try field(true)
         let control = LoomRichInputControl(element, changed: { _ in })

@@ -10,7 +10,7 @@ final class EditableViewport {
         let animateEmoji: Bool
     }
 
-    private static let document = EditableLoom.document("input.editable.viewport") ?? Document(nodes: [Node(kind: .spacer)])
+    private static let document = EditableLoom.document("input.editable.viewport") ?? Document()
     private let page: LoomApplicationPage
     var view: any LoomPageView { page.platformView }
 

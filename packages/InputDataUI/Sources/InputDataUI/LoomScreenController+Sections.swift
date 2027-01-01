@@ -31,7 +31,7 @@ public final class LoomSectionsBar {
     private let state = ValuePromise<Value>(ignoreRepeated: true)
     private let position = ValuePromise<Value>(.double(0), ignoreRepeated: true)
     private var screen: LoomEmbeddedScreen?
-    public private(set) lazy var view: any LoomPageView = screen?.platformView ?? LoomView(document: Document(nodes: [Node(kind: .spacer)]), trust: .app)
+    public private(set) lazy var view: any LoomPageView = screen?.platformView ?? LoomView(document: Document(), trust: .app)
 
     public var titles: [String] { content?.titles ?? ownTitles }
     public var contentHeight: CGFloat? { content?.contentHeight }

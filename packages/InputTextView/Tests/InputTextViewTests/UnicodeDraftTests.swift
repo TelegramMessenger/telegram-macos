@@ -1,5 +1,6 @@
 import Foundation
 import InputView
+import LoomCompiler
 import LoomCore
 import XCTest
 @testable import InputTextView
@@ -25,8 +26,7 @@ final class UnicodeDraftTests: InputEditorTestCase {
 
     func testRichControlReceivesAndPublishesExactText() throws {
         func field(_ text: String) throws -> Element {
-            let props = [Prop(.text, .constant(.string(text))), Prop(.rich, .constant(.record([:])))]
-            return try XCTUnwrap(LoomRustSession(document: Document(nodes: [Node(kind: .textField, props: props)])).root)
+            try LoomRustSession(document: LoomCompiler.compile("state text = \"\"\nTextField(text: $text).rich([:])"), initialState: ["text": .string(text)]).root
         }
 
         let composed = "éZ"

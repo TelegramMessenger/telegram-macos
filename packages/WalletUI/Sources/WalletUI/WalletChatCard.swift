@@ -20,7 +20,7 @@ public final class WalletChatCardView: ChatWalletCardView {
 
     public init(frame: CGRect) {
         let document = LoomShaders.isAvailable ? Self.document : nil
-        page = LoomApplicationPage(id: nil, document: document ?? Document(nodes: [Node(kind: .group)]),
+        page = LoomApplicationPage(id: nil, document: document ?? Document(),
                                    context: .init(theme: .light, localize: _NSLocalizedString),
                                    initialState: document == nil ? [:] : ["diamond": .bool(walletDrawsDiamond)], frame: frame,
                                    layers: { $0.style.image == "walletGramDiamond" ? WalletLottieLayer() : nil }, trust: .app)

@@ -20,7 +20,7 @@ final class MapSurface: DesktopMapSurface {
     var scale: CGFloat { view.window?.backingScaleFactor ?? System.backingScale }
 
     private static func makeView() -> LoomView {
-        let view = LoomView(document: Document(nodes: [Node(kind: .spacer)]), trust: .app)
+        let view = LoomView(document: Document(), trust: .app)
         view.backgroundToken = "clear"
         return view
     }

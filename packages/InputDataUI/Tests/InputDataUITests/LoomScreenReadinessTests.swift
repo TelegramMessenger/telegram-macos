@@ -1,4 +1,5 @@
 @testable import InputDataUI
+import LoomCompiler
 import LoomCore
 import LoomUI
 import SwiftSignalKit
@@ -7,11 +8,7 @@ import XCTest
 final class LoomScreenReadinessTests: XCTestCase {
     private func makeScreen() throws -> LoomScreenController {
         UITestBootstrap.install()
-        let document = Document(
-            state: [StateSlot(name: "prefs", initial: .bool(false))],
-            nodes: [Node(kind: .text, props: [Prop(.text, .constant(.string("Notifications")))])],
-            meta: ["ready": .string("prefs"), "readyWithoutTimeout": .bool(true)]
-        )
+        let document = try LoomCompiler.compile("state prefs = false\nmeta ready = \"prefs\"\nmeta readyWithoutTimeout = true\nText(\"Notifications\")")
         return try LoomScreenController(.binary(document.encoded()), environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) })
     }
 

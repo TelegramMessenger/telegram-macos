@@ -6,7 +6,7 @@ import PlatformServices
 @testable import ChatUI
 
 class ChatHistoryTestSurface: ChatLoomHistorySurface {
-    let surfaceView = LoomView(document: Document(nodes: [Node(kind: .group)]), frame: CGRect(x: 0, y: 0, width: 400, height: 400))
+    let surfaceView = LoomView(document: Document(), frame: CGRect(x: 0, y: 0, width: 400, height: 400))
     var surfaceDocumentCoordinates: ChatHistoryDocumentCoordinates? { nil }
     weak var model: ChatLoomHistoryModel?
     var distance: CGFloat = 0

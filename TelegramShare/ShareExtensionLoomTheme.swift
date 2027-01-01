@@ -101,7 +101,7 @@ extension LoomView {
 }
 
 enum ShareExtensionDocumentLoader {
-    static let empty = Document(state: [], exprs: [], nodes: [])
+    static let empty = Document()
     private static let lock = NSLock()
     private static var cachedDocument: Document?
 

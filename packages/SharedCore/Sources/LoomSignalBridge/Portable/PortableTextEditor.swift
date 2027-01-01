@@ -107,7 +107,7 @@ final class PortableTextEditor: HostedTextEditor, PlatformTextEditor {
     init(size: CGSize, attributes: [NSAttributedString.Key: Any], rules: PlatformTextLineRules) {
         editor = LoomTypesetEditor(attributes: [NSAttributedString.Key.foregroundColor: PlatformColor.black.ink].merging(attributes) { $1 })
         textLayout = PortableTextLayout(editor.editedText, size: size, rules: rules)
-        super.init(editor, contents: textLayout.text, view: LoomView(document: Document(nodes: [Node(kind: .spacer)]), trust: .app))
+        super.init(editor, contents: textLayout.text, view: LoomView(document: Document(), trust: .app))
         editor.attach(to: view)
         installHooks()
     }

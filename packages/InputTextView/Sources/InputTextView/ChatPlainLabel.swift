@@ -8,7 +8,7 @@ import LoomUI
 
 public enum ChatPlainLabel {
     private static let document = (try? LoomScreenSource.bundled(id: "input.chat-label.ink", bundle: .module).bundledDocument())
-        ?? Document(nodes: [Node(kind: .spacer)])
+        ?? Document()
 
     private static let evaluator = LoomDocumentEvaluator(id: "input.chat-label.ink", document: document, trust: .app)
 
