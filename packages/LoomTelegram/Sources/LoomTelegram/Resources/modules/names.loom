@@ -86,8 +86,8 @@ export func matching(items, field, query) {
 }
 
 export func savedMessages(query) {
-    let text = lower(trim(query ?? ""))
-    return text != "" && any([l10n("Peer.SavedMessages"), "saved messages"], name => startsWith(lower(name), text))
+    let text = sortKey(trim(query ?? ""), nil)
+    return text != "" && any([l10n("Peer.SavedMessages"), "saved messages"], name => startsWith(sortKey(name, nil), text))
 }
 
 let modifierSymbols = ["ctrl": "⌃", "opt": "⌥", "shift": "⇧", "cmd": "⌘"]
