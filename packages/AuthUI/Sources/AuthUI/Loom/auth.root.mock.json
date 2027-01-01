@@ -41,6 +41,19 @@
         }
       ]
     },
+    "languageNoAnswer": {
+      "libraries": {
+        "auth.applyLanguage": {
+          "value": null,
+          "delayMs": 45000
+        }
+      },
+      "actions": [
+        {
+          "tap": "language"
+        }
+      ]
+    },
     "languageFailed": {
       "libraries": {
         "auth.applyLanguage": {
