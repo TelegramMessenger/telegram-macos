@@ -152,14 +152,6 @@ extension LoomHostedSpritePipeline: SpriteProgram {
         Platform.current.captureProtection.setProtected(enabled, for: .layer(layer, width: Double(view.bounds.width), height: Double(view.bounds.height)))
     }
 
-    func stage(_ view: LoomView, springPivot: @escaping (String, LoomPlatformView) -> CGPoint?) {
-        view.clipsContent(false)
-        if #available(macOS 14.0, *) { view.clipsToBounds = false }
-        view.nativeAppearanceSpringPivot = { springPivot($0.style.image, $1) }
-    }
-
-    func pressRegions(_ regions: [LoomHostedSubviewPressRegion], in view: LoomView) { view.hostedSubviewPressRegions = regions }
-
     func setAccessibility(_ view: any LoomPageView, role: PlatformAccessibilityRole?, actions: [PlatformAccessibilityAction]?) {
         view.setAccessibilityRole(role.map(NSAccessibility.Role.init))
         view.setAccessibilityCustomActions(actions?.map(NSAccessibilityCustomAction.init))

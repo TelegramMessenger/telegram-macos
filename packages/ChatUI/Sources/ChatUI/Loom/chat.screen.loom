@@ -369,7 +369,7 @@ func composerAreas() = searchBelow() ? [[0, s.h - searchBand(), s.w, searchBand(
 func pointerAreas() = filter([headerArea] + (column ? [topics] : []) + composerAreas(), r => r[2] > 0 && r[3] > 0)
 
 func track() {
-    emit("pointerRegions", pointerAreas() + pinAreas() + emptyAreas() + hoverRegions(nav, stars() + videos()), pressRegions(stars() + videos()))
+    emit("pointerRegions", pointerAreas() + pinAreas() + emptyAreas() + hoverRegions(nav, stars() + videos()))
 }
 
 func paintEdges(next, selecting, duration, curve) {

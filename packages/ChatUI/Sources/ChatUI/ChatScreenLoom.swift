@@ -108,31 +108,19 @@ final class ChatScreenLoomHost {
         view.slotName = Self.identifier
         view.pointerTrackingRects = []
         view.claimsHitBeforeSubviews = { [weak self] in self?.claims($0) == true }
-        if let view = view as? LoomView { Hosts.current.stage(view) { [weak view] image, native in
-            guard let view, image == "frames:app.improving_video:loop:tint", let frame = view.pageRect(id: "video") else { return nil }
-            return native.convert(NSPoint(x: frame.midX, y: frame.midY), from: view)
-        } }
+        view.clipsContent(false)
         wake = Platform.current.workspace.observe(.didWake) { [weak self] in self?.send("wake") }
     }
 
     private func receive(_ name: String, _ args: [Value]) -> Bool {
         if name == "tap" || name == "anchor" || name == "sidebarToggled" || name.hasPrefix("monoforum") {
             onEvent?(name, args)
-        } else if name == "pointerRegions", args.count == 2 {
-            track(hover: args[0].asList ?? [], press: args[1].asList ?? [])
+        } else if name == "pointerRegions" {
+            view.pointerTrackingRects = args.first?.asList?.compactMap(ChatScreenLoomLayout.rect)
         } else {
             return pins?.pins?.perform(name, args) == true || headerSources?.perform(name, args) == true || composerSources?.perform(name, args) == true || layout?.receive(name, args) == true
         }
         return true
-    }
-
-    private func track(hover: [Value], press: [Value]) {
-        view.pointerTrackingRects = hover.compactMap(ChatScreenLoomLayout.rect)
-        guard let view = view as? LoomView else { return }
-        Hosts.current.pressRegions(press.compactMap { value in
-            guard let fields = value.asList, let scale = fields.last?.asFiniteDouble, let rect = ChatScreenLoomLayout.rect(.list(Array(fields.dropLast()))) else { return nil }
-            return LoomHostedSubviewPressRegion(rect: rect, scale: scale)
-        }, in: view)
     }
 
     func send(_ name: String, _ arguments: Value...) {

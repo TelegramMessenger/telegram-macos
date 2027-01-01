@@ -457,7 +457,7 @@ test "floating buttons show their badges, take taps and reset when the counters 
     handle("unread", args: [[:]])
     handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], [:], nil])
     expect(!element("nav.scroller").exists && !element("nav.mentions").exists && !element("nav.reactions").exists)
-    expectEvent("pointerRegions", args: [[], []], count: 3)
+    expectEvent("pointerRegions", args: [[]], count: 3)
 }
 
 test "the scroller fades in only when it returns and the other buttons shrink away" {
@@ -583,7 +583,7 @@ test "waking the Mac clears every transient notice" {
 test "the header and the topic column track the pointer" {
     set(stripMetrics: ["panelInset": 12])
     handle("place", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "panels": [["key": "p1", "kind": "pinned"]], "inset": 0, "inputHeight": 50, "themeSelector": false, "hasHistory": true, "composer": true], [:], nil])
-    expectEvent("pointerRegions", args: [[[0, 0, 700, 102]], []])
+    expectEvent("pointerRegions", args: [[[0, 0, 700, 102]]])
     expect(pointerAreas() == [[0, 0, 700, 102]])
     set(stripMetrics: ["panelInset": 12])
     handle("place", args: [["w": 0, "h": 0, "windowHeight": 0, "shadowX": 0, "shadowWidth": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "hasHistory": true, "composer": true], [:], nil])
@@ -593,10 +593,10 @@ test "the header and the topic column track the pointer" {
 test "only visible buttons and notices track the pointer" {
     handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], [:], nil])
     handle("unread", args: [["mentions": 1]])
-    expectEvent("pointerRegions", args: [[[636, 200, 64, 64]], []])
+    expectEvent("pointerRegions", args: [[[636, 200, 64, 64]]])
     handle("toast", args: ["One"])
     handle("video", args: [true, false])
-    expect(count(hoverRegions(nav, videos())) == 2 && pressRegions(videos())[0] == region(videos()[0]) + [1.03])
+    expect(count(hoverRegions(nav, videos())) == 2)
     handle("hideVideo")
     expect(count(hoverRegions(nav, videos())) == 1)
 }
