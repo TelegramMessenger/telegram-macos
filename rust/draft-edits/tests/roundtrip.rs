@@ -96,3 +96,11 @@ fn a_language_that_a_fence_cannot_carry_stays_on_the_block() {
         assert_roundtrip(text, &marks, &[language]);
     }
 }
+
+#[test]
+fn code_after_an_unmatched_backtick_survives_edit_and_resend() {
+    for (text, language) in [("Type ` then echo", ""), ("```x then echo", "sh"), ("` then echo", "sh")] {
+        let end = text.encode_utf16().count() as isize;
+        assert_roundtrip(text, &[Mark { kind: Kind::Pre, start: end - 4, end, payload: 0 }], &[language]);
+    }
+}
