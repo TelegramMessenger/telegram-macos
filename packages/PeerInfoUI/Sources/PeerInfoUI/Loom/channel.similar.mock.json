@@ -8,18 +8,14 @@
             "avatar": null,
             "title": "Mountain Weather",
             "subscribers": 12400,
-            "markWidth": null,
-            "verificationIcon": false,
-            "trust": null
+            "nameMarks": {}
           },
           {
             "id": "102",
             "avatar": null,
             "title": "Coastal Forecasts",
             "subscribers": 8210,
-            "markWidth": null,
-            "verificationIcon": false,
-            "trust": null
+            "nameMarks": {}
           }
         ]
       }
@@ -36,9 +32,7 @@
                 "avatar": null,
                 "title": "Mountain Weather",
                 "subscribers": 12400,
-                "markWidth": null,
-                "verificationIcon": false,
-                "trust": null
+                "nameMarks": {}
               }
             ]
           }
@@ -61,9 +55,7 @@
                 "avatar": null,
                 "title": "Mountain Weather",
                 "subscribers": 12400,
-                "markWidth": null,
-                "verificationIcon": false,
-                "trust": null
+                "nameMarks": {}
               }
             ]
           }

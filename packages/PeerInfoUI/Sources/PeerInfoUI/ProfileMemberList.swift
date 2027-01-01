@@ -332,8 +332,7 @@ final class ProfileMemberList<Context: AccountContextProtocol>: LoomScreenLibrar
             "deletable": .bool(member.deletable),
             "invitedBy": member.basicParticipant.map { .string(String($0.invitedBy.toInt64())) } ?? .null,
             "promotedBy": member.promotedBy.map { .string(String($0.toInt64())) } ?? .null,
-            "scam": .bool(peer.isScam), "fake": .bool(peer.isFake), "verified": .bool(peer.isVerified), "premium": .bool(peer.isPremium),
-            "emojiStatus": .bool(peer.emojiStatus != nil), "verificationIcon": .bool(peer.verificationIconFileId != nil),
+            "nameMarks": .record(LoomPeerRecord.marks(peer, includeLiteMode: true)),
             "activity": member.activity.map {
                 .record(["animation": .int($0.animation.rawValue), "text": .string($0.text)])
             } ?? .null,

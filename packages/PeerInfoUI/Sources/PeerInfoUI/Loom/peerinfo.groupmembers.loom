@@ -43,8 +43,6 @@ component RankLabel(text, tint, pill) {
 
 func rankText(role, rank) = rank != nil ? rank : (role == "member" ? "" : l10n(role == "owner" ? "Chat.OwnerBadge" : "Chat.AdminBadge"))
 func trustLabel(title, trust) = trust == "" ? "" : title + ", " + trust
-func leftMark(row) = peerStatus.markWidth(row, true)
-func rightMark(row) = peerStatus.markWidth(row, false)
 func lastSeen(row) = row.botAccess == nil && row.presence != nil
     ? dates.userStatus(["status": row.presence, "timestamp": row.until ?? 0, "lastActivity": row.lastActivity ?? 0], data.now ?? 0, data.timeDifference ?? 0) : nil
 func memberStoryName(title) = l10n("VoiceOver.Common.Stories") + ", " + title
@@ -60,11 +58,11 @@ component MemberStory(row, opacity) {
         .accessibility(memberStoryName(row.title), role: "button")
 }
 
-component MemberRow(row) {
+component MemberRow(row, marks) {
     let enabled = !data.removing[row.id]
     let style = memberStyles[enabled ? 0 : 1]
     let rank = data.highlightAdmins ? rankText(row.role, row.rank) : ""
-    let trust = peerStatus.trust(row)
+    let trust = marks.trust ?? ""
     let seen = lastSeen(row)
     let status = memberStatusKey(row, data)
     let secondary = data.secondary
@@ -87,10 +85,10 @@ component MemberRow(row) {
             VStack(spacing: 1, alignment: .leading) {
                 ZStack(alignment: .leading) {
                     HStack(spacing: 2, alignment: .center) {
-                        if leftMark(row) { Media("peerStatus:" + row.id + ":left").frame(width: leftMark(row), height: 16) }
+                        if (marks.left.width ?? 0) > 0 { PeerNameBadge(badge: marks.left, id: "memberVerification:" + row.id) }
                         TintedLabel(text: row.title, font: 12.5, ink: style.titleColor, weight: "medium").lineLimit(1)
                             .accessibility(trust == "" ? "" : trustLabel(row.title, trust))
-                        if rightMark(row) { Media("peerStatus:" + row.id).frame(width: rightMark(row), height: 16) }
+                        if (marks.right.width ?? 0) > 0 { PeerNameBadge(badge: marks.right, id: "memberStatus:" + row.id) }
                     }.pixelCenter()
                 }.frame(height: 15)
                 TintedLabel(text: seen != nil ? seen.text : l10n(status), font: 12.5, ink: enabled && seen != nil && seen.online ? data.accent : secondary).lineLimit(1).opacity(row.activity ? 0 : 1)
@@ -131,10 +129,11 @@ ScrollView {
         BottomRoundedStack(fill: data.background, radius: cardRadius()) {
             List(spacing: 0) {
                 for row, index in rows key row.id {
+                    let marks = memberNameMarks(row, env.reduceMotion)
                     ZStack(alignment: .bottomLeading) {
-                        MemberRow(row: row)
+                        MemberRow(row: row, marks: marks)
                         if index < dividerCount {
-                            TintedDivider(ink: data.border).padding(leading: (data.editing ? 106 : 64) + (leftMark(row) ? leftMark(row) + 2 : 0))
+                            TintedDivider(ink: data.border).padding(leading: (data.editing ? 106 : 64) + ((marks.left.width ?? 0) > 0 ? marks.left.width + 2 : 0))
                         }
                     }.frame(height: 52).fillWidth()
                 }
