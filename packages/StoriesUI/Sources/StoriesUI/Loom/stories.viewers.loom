@@ -1,3 +1,4 @@
+import peerStatus from "telegram:peerStatus"
 requires account
 meta presentation = "modal"
 meta width = 350
@@ -162,16 +163,21 @@ component ViewerAvatar(row, ring) {
     }.frame(width: 36, height: 36).id("avatar-" + row.id)
 }
 
+func viewerMark(row) = peerStatus.inlineMark(row.marks, false)
+
+func viewerReaction(row) = row.reactionKey == nil ? "" : "frames:" + row.reactionKey + ":" + (row.marks?.still ? "still" : row.reaction == "stars" ? "loop" : "once:end=last") + ":rate=30"
+
 component ViewerRow(row) {
+    let mark = viewerMark(row)
     let addition = row.kind != "view" || row.reaction != nil ? 30 : 0
     let ring = row.ringImage != nil
     let repost = row.kind == "repost"
     ZStack {
         ZStack(alignment: .topLeading) {
             HStack(alignment: .top, spacing: 3) {
-                Label(row.name).lineLimit(1).frame(maxWidth: width - 78 - addition - (row.premium ? 20 : 0))
-                if row.mark != nil {
-                    Media(row.mark).frame(width: row.markWidth, height: 16)
+                Label(row.name).lineLimit(1).frame(maxWidth: width - 78 - addition - (row.marks?.isPremium ?? row.premium ? 20 : 0))
+                if mark != nil {
+                    PeerNameMark(mark: mark)
                 }
             }.offset(x: 62, y: 10)
         }.fillWidth().fillHeight()
@@ -196,8 +202,8 @@ component ViewerRow(row) {
             } else if row.reaction != nil {
                 if row.reaction == "❤" {
                     Icon("theme:Icon_StoryLike_Holder:red", size: 30)
-                } else {
-                    Media("storyViewers:reaction:\(row.id):\(row.reaction)").frame(width: 25, height: 25)
+                } else if viewerReaction(row) != "" {
+                    Media(viewerReaction(row)).frame(width: 25, height: 25)
                 }
             }
         }.padding(h: 16).fillWidth().pixelCenter()

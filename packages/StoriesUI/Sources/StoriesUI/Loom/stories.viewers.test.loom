@@ -231,3 +231,11 @@ test "return starts at the first viewer after a look at Contacts or another orde
     expectCall("ui.done", args: ["1"], count: 2)
     expectCall("ui.done", args: ["2"], count: 0)
 }
+
+test "viewer rows keep the verification badge and freeze reaction frames in power saving" {
+    expect(viewerMark(["marks": ["isVerified": true, "hasEmojiStatus": true, "statusKey": "status"]]).image == "icon.peerVerified")
+    expect(viewerMark(["marks": ["isVerified": true, "hasEmojiStatus": true, "statusKey": "status"]]).width == 34)
+    expect(viewerReaction(["reactionKey": "reaction", "reaction": "👍"]) == "frames:reaction:once:end=last:rate=30")
+    expect(viewerReaction(["reactionKey": "reaction", "marks": ["still": true]]) == "frames:reaction:still:rate=30")
+    expect(viewerReaction(["reactionKey": "reaction", "reaction": "stars"]) == "frames:reaction:loop:rate=30")
+}
