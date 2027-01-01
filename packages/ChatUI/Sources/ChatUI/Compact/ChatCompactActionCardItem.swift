@@ -93,7 +93,6 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem {
         } else {
             return nil
         }
-        ChatServiceContent.applyBoldMarkup(to: text)
         return ChatCompactActionCardItem(size, entry: entry, interaction: interaction, presentation: presentation, message: message, content: content,
                                          pillText: text.length > 0 ? text.spans(color: presentation.chatServiceItemTextColor) : nil, channelCommentButton: channelCommentButton)
     }
@@ -221,7 +220,7 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem {
                                                          byAccount: message.author?.id == context.peerId, context: context) else { return false }
         let window = context.window
         guard case let .bool(enabled)? = plan[region] else {
-            if let text = plan["text"]?.asString { LoomAppUI.toast(text, for: window) }
+            if let text = ChatServicePresentation.plain(plan["text"]) { LoomAppUI.toast(text, for: window) }
             return false
         }
         answered = true

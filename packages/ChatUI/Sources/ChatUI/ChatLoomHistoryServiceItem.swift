@@ -208,7 +208,6 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatCompactActionRow, Cha
             if #available(macOS 10.15, *), let transfer = content.walletTransferData, transfer.isIncoming || ChatHistoryUIHooks.wallet != nil {
                 walletTransferData = transfer
             }
-            ChatServiceContent.applyBoldMarkup(to: text)
         } else if storyMention != nil, let story = message.media.first as? TelegramMediaStory {
             let loading = message.associatedStories[story.storyId] == nil && context.account.viewTracker.pendingMessageReferences.hasLoadingReferences(messageId: message.id)
             let line = ChatCompactServiceTexts.storyMention(EngineMessage(message), isIncoming: message.isIncoming(context.account, renderType == .bubble), isLoading: loading)

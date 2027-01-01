@@ -108,8 +108,8 @@ final class ServiceTextTests: XCTestCase {
         let byAccount = author?.id == me.id
         let common: [String: Value] = ["author": .string(byAccount ? "You" : author?.debugDisplayTitle ?? ""), "byAccount": .bool(byAccount), "peer": .string(chat.debugDisplayTitle)]
         let output = ChatServicePresentation.resolve(handler, common.merging(facts) { $1 })
-        var chatText = output?.asString
-        if case let .record(record)? = output { chatText = record["text"]?.asString }
+        var chatText = ChatServicePresentation.plain(output)
+        if case let .record(record)? = output { chatText = ChatServicePresentation.plain(record["text"]) }
         XCTAssertEqual((chatText ?? "").replacingOccurrences(of: "\n", with: " "), text, "in the chat", line: line)
     }
 }

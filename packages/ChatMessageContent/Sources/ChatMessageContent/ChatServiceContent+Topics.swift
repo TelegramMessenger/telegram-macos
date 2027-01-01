@@ -41,13 +41,10 @@ extension ChatServiceContent {
         case let .pollOptionAppended(option), let .pollOptionDeleted(option):
             let added: Bool
             if case .pollOptionAppended = action { added = true } else { added = false }
-            let plan = ChatServicePresentation.record("pollOption", ["added": .bool(added), "author": author, "option": .string(option.text)])
-            guard let text = plan?["text"]?.asString, let optionText = plan?["option"]?.asString else { return }
-            appendLinkingAuthor(text, color: grayTextColor, font: .normal(theme.fontSize))
-            if let reply = message.replyAttribute, let pollMessage = message.associatedMessages[reply.messageId] {
-                let range = composer.string.nsstring.range(of: optionText)
-                let optionId = plan?["focusOption"]?.isTruthy == true ? option.opaqueIdentifier : nil
-                linkServiceValue(range, messageId: pollMessage.id, pollOptionId: optionId)
+            append(ChatServicePresentation.resolve("pollOption", ["added": .bool(added), "author": author, "option": .string(option.text)])) { _, range in
+                if let reply = message.replyAttribute, let pollMessage = message.associatedMessages[reply.messageId] {
+                    linkServiceValue(range, messageId: pollMessage.id, pollOptionId: added ? option.opaqueIdentifier : nil)
+                }
             }
         default:
             break
@@ -55,18 +52,11 @@ extension ChatServiceContent {
     }
 
     private func appendTopic(_ facts: [String: Value]) {
-        guard let plan = ChatServicePresentation.record("topic", facts), let text = plan["text"]?.asString else { return }
-        if plan["created"]?.isTruthy == true {
-            appendLinkingAuthor(text, color: grayTextColor, font: .normal(theme.fontSize))
-        } else {
-            composer.append(string: text, color: grayTextColor, font: .normal(theme.fontSize))
+        let plan = ChatServicePresentation.record("topic", facts)
+        append(plan?["text"]) { _, range in
+            guard let icon = plan?["icon"]?.asString.flatMap(Int64.init) else { return }
+            composer.embedCustomEmoji([MessageTextEntity(range: range.lowerBound..<range.upperBound, type: .CustomEmoji(stickerPack: nil, fileId: icon))], associatedMedia: [:])
         }
-        if let icon = plan["icon"]?.asString.flatMap(Int64.init),
-           let start = plan["iconStart"]?.asInt, let length = plan["iconLength"]?.asInt {
-            let entity = MessageTextEntity(range: start..<(start + length), type: .CustomEmoji(stickerPack: nil, fileId: icon))
-            composer.embedCustomEmoji([entity], associatedMedia: [:])
-        }
-        if plan["created"]?.isTruthy != true { linkAuthorName() }
     }
 
     private func repliedTodo() -> (EngineMessage.Id, TelegramMediaTodo)? {

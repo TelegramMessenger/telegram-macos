@@ -47,7 +47,7 @@ extension ServiceTextContext {
         case let .setChatTheme(chatTheme):
             switch chatTheme {
             case let .emoticon(emoji):
-                text = ChatServicePresentation.record("theme", facts.merging(["emoji": .string(emoji)]) { $1 })?["text"]?.asString ?? ""
+                text = ChatServicePresentation.text("theme", facts.merging(["emoji": .string(emoji)]) { $1 }) ?? ""
             case let .gift(gift, _):
                 guard let gift = gift.unique else { break }
                 text = ChatServicePresentation.text("giftTheme", ["author": .string(authorName), "incoming": .bool(authorId != accountPeerId),
@@ -63,7 +63,7 @@ extension ServiceTextContext {
         case .suggestedBirthday:
             text = ChatServicePresentation.text("suggestedBirthday", facts.merging(["peer": .string(message.peers[message.id.peerId]?.compactDisplayTitle ?? "")]) { $1 }) ?? ""
         case .copyProtectionToggle, .copyProtectionRequest:
-            text = ChatServicePresentation.sharing(action, in: message, by: authorName, byAccount: authorId == accountPeerId, context: context)?["text"]?.asString ?? ""
+            text = ChatServicePresentation.plain(ChatServicePresentation.sharing(action, in: message, by: authorName, byAccount: authorId == accountPeerId, context: context)?["text"]) ?? ""
         default:
             break
         }

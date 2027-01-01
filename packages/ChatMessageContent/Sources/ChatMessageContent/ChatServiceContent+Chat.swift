@@ -14,28 +14,23 @@ extension ChatServiceContent {
         let author = Value.string(authorName)
         let channel = Value.bool(peer.isChannel)
         let byAccount = Value.bool(authorId == context.peerId)
-        let font = LoomFont.normal(theme.fontSize)
         switch action {
         case let .photoUpdated(image):
-            guard let text = ChatServicePresentation.text("photo", [
+            append(ChatServicePresentation.resolve("photo", [
                 "author": author, "channel": channel,
                 "hasImage": .bool(image != nil), "hasVideo": .bool(image?.videoRepresentations.isEmpty == false)
-            ]) else { return }
-            composer.append(string: text, color: grayTextColor, font: font)
+            ]))
             if image != nil {
                 let size = ChatServicePayloads.photoSize
                 imageArguments = TransformImageArguments(corners: LoomImageOptions(radius: 10), imageSize: size, boundingSize: size)
             }
-            linkAuthorName()
         case let .titleUpdated(title):
-            if let text = ChatServicePresentation.text("title", ["title": .string(title), "author": author, "channel": channel]) {
-                appendLinkingAuthor(text, color: grayTextColor, font: font)
-            }
+            append(ChatServicePresentation.resolve("title", ["title": .string(title), "author": author, "channel": channel]))
         case let .customText(text, _, _):
             if ChatServicePresentation.resolve("customText", ["text": .string(text)])?.isTruthy == true {
                 suggestPostHeader = .init(suggestedPost: text, senderName: isIncoming ? authorName : nil)
             } else {
-                composer.append(string: text, color: grayTextColor, font: font)
+                composer.append(string: text, color: grayTextColor, font: .normal(theme.fontSize))
             }
         case .pinnedMessageUpdated:
             let reply = message.attributes.reversed().lazy.compactMap { [message] attribute in
@@ -45,13 +40,9 @@ extension ChatServiceContent {
             }.first
             let replyText = reply.map { pullText(from: $0.message).string as String } ?? ""
             let restricted = reply?.message.restrictedText(context.contentSettings)
-            let plan = ChatServicePresentation.record("pinned", [
+            append(ChatServicePresentation.resolve("pinned", [
                 "author": author, "text": .string(replyText), "restricted": restricted.map(Value.string) ?? .null
-            ])
-            guard let text = plan?["text"]?.asString, let snippet = plan?["snippet"]?.asString else { return }
-            composer.append(string: text, color: grayTextColor, font: font)
-            let range = composer.string.nsstring.range(of: snippet)
-            if range.location != NSNotFound {
+            ])) { _, range in
                 let pinnedId = reply?.id
                 composer.add(link: inAppLink.callback("", { [weak chatInteraction] _ in
                     if let pinnedId {
@@ -60,36 +51,24 @@ extension ChatServiceContent {
                 }), for: range, color: grayTextColor)
                 composer.setFont(LoomFont.medium(theme.fontSize), range: range)
             }
-            linkAuthorName()
         case .channelMigratedFromGroup, .groupMigratedToChannel:
-            if let text = ChatServicePresentation.text("migrated") {
-                composer.append(string: text, color: grayTextColor, font: font)
-            }
+            append(ChatServicePresentation.resolve("migrated"))
         case let .messageAutoremoveTimeoutUpdated(seconds, autoSourcePeerId):
-            let plan = ChatServicePresentation.record("timer", [
+            append(ChatServicePresentation.resolve("timer", [
                 "author": author, "byAccount": byAccount, "hasAuthor": .bool(authorId != nil),
                 "group": .bool(peer.isGroup || peer.isSupergroup), "channel": channel,
                 "seconds": .int(Int(seconds)), "global": .bool(autoSourcePeerId == authorId)
-            ])
-            if let text = plan?["text"]?.asString {
-                composer.append(string: text, color: grayTextColor, font: font)
-                if plan?["linkAuthor"]?.isTruthy == true { linkAuthorName() }
-            }
+            ]))
         case .historyScreenshot:
-            if let text = ChatServicePresentation.text("screenshot", ["author": author]) {
-                appendLinkingAuthor(text, color: grayTextColor, font: font)
-            }
+            append(ChatServicePresentation.resolve("screenshot", ["author": author]))
         case let .geoProximityReached(fromId, toId, distance):
             let from = message.peers[fromId]?.displayTitle ?? ""
             let to = message.peers[toId]?.displayTitle ?? ""
-            guard let text = ChatServicePresentation.text("proximity", [
+            append(ChatServicePresentation.resolve("proximity", [
                 "from": .string(from), "to": .string(to),
                 "fromAccount": .bool(fromId == context.peerId), "toAccount": .bool(toId == context.peerId),
                 "distance": .string(stringForDistance(distance: Double(distance)))
-            ]) else { return }
-            appendLinkingAuthor(text, color: grayTextColor, font: font)
-            if !to.isEmpty { linkPeer(toId, range: composer.string.nsstring.range(of: to)) }
-            if !from.isEmpty { linkPeer(fromId, range: composer.string.nsstring.range(of: from)) }
+            ]), people: [fromId, toId])
         case let .setChatTheme(chatTheme):
             switch chatTheme {
             case let .gift(gift, _):
@@ -100,49 +79,36 @@ extension ChatServiceContent {
                     setThemeData = .init(text: caption, gift: unique)
                 }
             case let .emoticon(emoji):
-                let plan = ChatServicePresentation.record("theme", ["byAccount": byAccount, "author": author, "emoji": .string(emoji)])
-                guard let text = plan?["text"]?.asString else { return }
-                composer.append(string: text, color: grayTextColor, font: font)
-                linkAuthorName()
-                if plan?["linkEmoji"]?.isTruthy == true {
-                    let range = composer.string.nsstring.range(of: emoji)
-                    if range.location != NSNotFound {
-                        composer.add(link: inAppLink.callback("", { [weak chatInteraction] _ in
-                            chatInteraction?.setupChatThemes()
-                        }), for: range, color: linkColor)
-                    }
+                append(ChatServicePresentation.resolve("theme", ["byAccount": byAccount, "author": author, "emoji": .string(emoji)])) { _, range in
+                    composer.add(link: inAppLink.callback("", { [weak chatInteraction] _ in
+                        chatInteraction?.setupChatThemes()
+                    }), for: range, color: linkColor)
                 }
             }
         case let .suggestedProfilePhoto(image):
             let peerName = message.peers[message.id.peerId]?.compactDisplayTitle ?? ""
-            guard let text = ChatServicePresentation.text("suggestedPhoto", [
+            let text = ChatServicePresentation.resolve("suggestedPhoto", [
                 "author": author, "byAccount": byAccount, "peer": .string(peerName), "hasImage": .bool(image != nil)
-            ]) else { return }
+            ])
             if let image {
-                suggestPhotoData = .init(text: text, isIncoming: !byAccount.isTruthy, image: image)
+                suggestPhotoData = .init(text: ChatServicePresentation.plain(text) ?? "", isIncoming: !byAccount.isTruthy, image: image)
             } else {
-                appendLinkingAuthor(text, color: grayTextColor, font: font)
+                append(text)
             }
         case let .setChatWallpaper(wallpaper, forBoth):
             let peerName = message.peers[message.id.peerId]?.compactDisplayTitle ?? ""
-            if let text = ChatServicePresentation.text("wallpaper", [
+            append(ChatServicePresentation.resolve("wallpaper", [
                 "author": author, "byAccount": byAccount, "same": .bool(false), "forBoth": .bool(forBoth), "peer": .string(peerName)
-            ]) {
-                appendLinkingAuthor(text, color: grayTextColor, font: font)
-            }
+            ]))
             wallpaperData = .init(wallpaper: wallpaper.uiWallpaper(nil), isIncoming: !byAccount.isTruthy, installed: entry.additionalData.cachedData?.wallpaper)
         case .setSameChatWallpaper:
-            if let text = ChatServicePresentation.text("wallpaper", [
+            append(ChatServicePresentation.resolve("wallpaper", [
                 "author": author, "byAccount": byAccount, "same": .bool(true), "forBoth": .bool(false)
-            ]) {
-                appendLinkingAuthor(text, color: grayTextColor, font: font)
-            }
+            ]))
         case .copyProtectionToggle, .copyProtectionRequest:
-            guard let plan = ChatServicePresentation.sharing(action, in: message, by: authorName, byAccount: authorId == context.peerId, context: context),
-                  let text = (plan["details"]?.asString ?? plan["text"]?.asString) else { return }
+            guard let plan = ChatServicePresentation.sharing(action, in: message, by: authorName, byAccount: authorId == context.peerId, context: context) else { return }
             if case let .bool(disables)? = plan["request"] { sharingRequest = disables }
-            composer.append(string: text, color: grayTextColor, font: font)
-            if let authorId, let name = plan["name"]?.asString { linkPeer(authorId, range: composer.string.nsstring.range(of: name)) }
+            append(plan["details"]?.asList == nil ? plan["text"] : plan["details"])
         default:
             break
         }

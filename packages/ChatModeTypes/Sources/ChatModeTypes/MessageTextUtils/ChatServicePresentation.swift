@@ -14,7 +14,15 @@ public enum ChatServicePresentation {
     }
 
     public static func text(_ handler: String, _ facts: [String: Value] = [:]) -> String? {
-        resolve(handler, facts)?.asString
+        plain(resolve(handler, facts))
+    }
+
+    public static func plain(_ text: Value?) -> String? {
+        guard let runs = text?.asList else { return text?.asString }
+        return runs.map { run in
+            guard case let .record(run) = run else { return "" }
+            return run["text"]?.asString ?? ""
+        }.joined()
     }
 
     public static func record(_ handler: String, _ facts: [String: Value]) -> LoomRecord? {
@@ -28,24 +36,25 @@ public enum ChatServicePresentation {
         })
     }
 
-    public static func members(_ action: TelegramMediaActionType, in message: EngineRawMessage, by author: String, byAccount: Bool, names: ([EnginePeer.Id]) -> String) -> String? {
+    public static func members(_ action: TelegramMediaActionType, in message: EngineRawMessage, by author: String, byAccount: Bool, names: ([EnginePeer.Id]) -> [String]) -> Value? {
         let common: [String: Value] = ["author": .string(author), "byAccount": .bool(byAccount), "channel": .bool(message.peers[message.id.peerId]?.isChannel == true)]
-        func change(_ ids: [EnginePeer.Id], adding: Bool) -> String? {
-            record("memberChange", common.merging(["adding": .bool(adding), "authorId": message.author.map { .string("\($0.id.toInt64())") } ?? .null,
-                                                   "members": peers(ids, in: message), "names": .string(names(ids))]) { $1 })?["text"]?.asString
+        func say(_ handler: String, _ facts: [String: Value]) -> Value? { resolve(handler, common.merging(facts) { $1 }) }
+        func list(_ ids: [EnginePeer.Id]) -> Value { .list(names(ids).map(Value.string)) }
+        func change(_ ids: [EnginePeer.Id], adding: Bool) -> Value? {
+            say("memberChange", ["adding": .bool(adding), "own": .bool(ids.first == message.author?.id), "names": list(ids)])
         }
-        func notice(_ kind: String) -> String? { text("memberNotice", common.merging(["kind": .string(kind)]) { $1 }) }
+        func notice(_ kind: String) -> Value? { say("memberNotice", ["kind": .string(kind)]) }
         switch action {
         case let .addedMembers(ids): return change(ids, adding: true)
         case let .removedMembers(ids): return change(ids, adding: false)
         case .joinedByLink: return notice("joinedByLink")
         case .joinedByRequest: return notice("joinedByRequest")
         case .peerJoined: return notice("joinedTelegram")
-        case .joinedChannel: return text("joinedChannel")
-        case .joinedViaCommunity: return record("joinedViaCommunity", common)?["text"]?.asString
-        case let .groupCreated(title): return record("groupCreated", common.merging(["title": .string(title)]) { $1 })?["text"]?.asString
+        case .joinedChannel: return resolve("joinedChannel")
+        case .joinedViaCommunity: return resolve("joinedViaCommunity", common)
+        case let .groupCreated(title): return say("groupCreated", ["title": .string(title)])
         case let .groupCreatorChange(change):
-            return text("creatorChanged", common.merging(["pending": .bool(change.kind == .pending), "target": .string(names([change.targetPeerId]))]) { $1 })
+            return say("creatorChanged", ["pending": .bool(change.kind == .pending), "names": list([change.targetPeerId])])
         default: return nil
         }
     }

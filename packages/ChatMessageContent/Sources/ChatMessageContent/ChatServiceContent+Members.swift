@@ -10,7 +10,6 @@ import TelegramUtils
 extension ChatServiceContent {
     mutating func memberText(_ action: TelegramMediaActionType) {
         let byAccount = authorId == context.peerId
-        let font = presentation.fonts.normal(theme.fontSize)
         switch action {
         case let .communityChanged(communityId):
             let community = communityId.flatMap { message.peers[$0] as? TelegramCommunity }
@@ -21,31 +20,21 @@ extension ChatServiceContent {
                 "title": community.map { .string($0.title) } ?? .null, "linked": .bool(communityId != nil),
                 "author": .string(authorName), "byAccount": .bool(byAccount), "bot": .bool((added as? TelegramUser)?.botInfo != nil), "channel": .bool(channel)
             ])
-            guard let text = plan?["text"]?.asString else { return }
+            guard let text = plan?["text"] else { return }
             if plan?["asset"]?.isTruthy == true, let communityId {
-                communityChangedData = .init(text: text, communityId: communityId)
+                communityChangedData = .init(text: ChatServicePresentation.plain(text) ?? "", communityId: communityId)
             } else {
-                composer.append(string: text, color: grayTextColor, font: font)
+                append(text)
             }
         default:
-            let mark = UUID().uuidString
-            var people: [(name: String, id: EnginePeer.Id?)] = []
-            func token(_ name: String, _ id: EnginePeer.Id?) -> String {
-                people.append((name, id))
-                return "\(mark)\(people.count - 1)\(mark)"
+            var people: [EnginePeer.Id] = []
+            let sentence = ChatServicePresentation.members(action, in: message, by: authorName, byAccount: byAccount) { ids in
+                people = ids.filter { message.peers[$0] != nil }
+                return people.compactMap { message.peers[$0]?.displayTitle }
             }
-            let sentence = ChatServicePresentation.members(action, in: message, by: token(authorName, authorId), byAccount: byAccount) { ids in
-                ids.compactMap { message.peers[$0] }.map { token($0.displayTitle, $0.id) }.joined(separator: ", ")
-            }
-            var plain = font
-            if case .groupCreatorChange = action { plain = .normal(.text) }
-            for (index, part) in (sentence ?? "").components(separatedBy: mark).enumerated() {
-                if index % 2 == 0 {
-                    composer.append(string: part, color: grayTextColor, font: plain)
-                } else if let person = Int(part).map({ people[$0] }), let id = person.id {
-                    linkPeer(id, range: composer.append(string: person.name, color: grayTextColor, font: font))
-                }
-            }
+            var size: CGFloat?
+            if case .groupCreatorChange = action { size = .text }
+            append(sentence, size: size, people: people)
         }
     }
 
