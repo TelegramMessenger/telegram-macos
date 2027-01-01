@@ -51,7 +51,7 @@ func active(a) = [
 ]
 
 func giftDescription(a, months) = a.stars != nil
-    ? l10nPlural("ChatGift.Info.GiveawayStars", a.stars, "{{0}}", a.formattedStars)
+    ? l10n("ChatGift.Info.GiveawayStars_other", "{{0}}", a.formattedStars, a.stars)
     : a.giveaway ? a.unclaimed ? l10n("ChatGift.Info.Unclaimed", "{{0}}", months) : l10n("ChatGift.Info.FromGiveAway", "{{0}}", months)
     : a.incoming ? l10n("ChatGift.Info.Unclaimed.Gift.You", months) : l10n("ChatGift.Info.Unclaimed.Gift", months)
 
