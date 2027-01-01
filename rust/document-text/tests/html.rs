@@ -30,11 +30,33 @@ fn inline_div_stays_on_the_surrounding_line() {
 }
 
 #[test]
+fn inline_block_stays_in_the_sentence_before_a_plain_div() {
+    for display in ["inline-block", "inline flow-root", "flow-root inline"] {
+        let data = format!("Total: <div style='display:{display}'>25</div> EUR<div>Next</div>");
+        for sanitized in [false, true] {
+            assert_eq!(html::read(data.as_bytes(), sanitized, |_| false).unwrap().text, b"Total: 25 EUR\nNext\n");
+        }
+    }
+}
+
+#[test]
 fn chromium_editable_text_keeps_adjacent_spaces() {
     let data = br#"<div id="edit" contenteditable="true" style="white-space: break-spaces;">SKU  42</div>"#;
     for sanitized in [false, true] {
         assert_eq!(html::read(data, sanitized, |_| false).unwrap().text, b"SKU  42\n");
     }
+}
+
+#[test]
+fn preserve_wrap_keeps_spaces_and_line_breaks_in_either_order() {
+    for value in ["preserve wrap", "wrap preserve", "nowrap preserve"] {
+        let data = format!("<span style='white-space:{value}'>Gate  A\nRow  2</span>");
+        for sanitized in [false, true] {
+            assert_eq!(html::read(data.as_bytes(), sanitized, |_| false).unwrap().text, b"Gate  A\nRow  2");
+        }
+    }
+    let bad = b"<span style='white-space:preserve wrap nowrap'>A  B</span>";
+    assert_eq!(html::read(bad, true, |_| false).unwrap().text, b"A B");
 }
 
 #[test]
@@ -57,6 +79,17 @@ fn break_spaces_longhand_keeps_tabs_and_line_breaks() {
     let data = b"<span style='white-space-collapse:break-spaces'>A\tB\r\nC  D</span>";
     for sanitized in [false, true] {
         assert_eq!(html::read(data, sanitized, |_| false).unwrap().text, b"A\tB\nC  D");
+    }
+}
+
+#[test]
+fn lower_greek_lists_continue_after_omega_and_count_backwards() {
+    let data = b"<ol style='list-style-type:lower-greek'><li>First<li>Second</ol>\
+                 <ol style='list-style:lower-greek' start='24'><li>A<li>B<li>C</ol>\
+                 <ol style='list-style-type:lower-greek' reversed start='2'><li>D<li>E<li>F</ol>";
+    for sanitized in [false, true] {
+        let result = html::read(data, sanitized, |_| false).unwrap();
+        assert_eq!(result.text, "α. First\nβ. Second\nω. A\nαα. B\nαβ. C\nβ. D\nα. E\n0. F\n".as_bytes());
     }
 }
 
@@ -460,9 +493,27 @@ fn emoji_that_a_web_page_draws_as_pictures_stay_in_the_text() {
 }
 
 #[test]
+fn hidden_text_can_have_visible_children_but_display_none_cannot() {
+    let source = concat!(
+        "Price: <span style='visibility:hidden'>30<b>0</b><span style='visibility:visible'>20</span>0</span> EUR",
+        "<span style='display:none'><span style='visibility:visible'>99</span></span>",
+        "<br style='visibility:hidden'><span style='visibility:hidden'><img style='visibility:visible' alt='😀'></span>"
+    );
+    for sanitized in [false, true] {
+        let doc = html::read(source.as_bytes(), sanitized, |_| false).unwrap();
+        assert_eq!(doc.text, "Price: 20 EUR😀".as_bytes());
+        let price = b"Price: <span style='visibility:hidden'>30</span>20 EUR";
+        assert_eq!(html::read(price, sanitized, |_| false).unwrap().text, b"Price: 20 EUR");
+        let list = b"<ol reversed><li>A<li style='visibility:hidden'>B<li>C</ol>";
+        assert_eq!(html::read(list, sanitized, |_| false).unwrap().text, b"3. A\n1. C\n");
+    }
+}
+
+#[test]
 fn a_hidden_emoji_picture_is_not_pasted() {
     for (attributes, text) in [
         ("style='display:none'", "AB\n"),
+        ("style='visibility:hidden'", "AB\n"),
         ("hidden", "AB\n"),
         ("hidden style='display:inline'", "A\u{1f600}B\n"),
         ("hidden='until-found'", "A\u{1f600}B\n"),
@@ -503,6 +554,34 @@ fn inherited_font_properties_use_the_parent_instead_of_the_tag_or_an_earlier_dec
             assert_eq!(doc.text, b"ABC");
             let runs: Vec<_> = doc.runs.iter().map(|r| (r.location, r.length, r.style)).collect();
             assert_eq!(runs, [(0, 2, 0), (2, 1, style::BOLD | style::ITALIC)], "{reset}");
+        }
+    }
+}
+
+#[test]
+fn fractional_font_weights_use_the_same_bold_threshold() {
+    let source = b"<span style='font-weight:750.5'>Total</span><b style='font-weight:599.5'> tax</b>\
+                   <span style='font:600.0 16px Arial'> due</span>";
+    for sanitized in [false, true] {
+        let doc = html::read(source, sanitized, |_| false).unwrap();
+        assert_eq!(doc.text, b"Total tax due");
+        let runs: Vec<_> = doc.runs.iter().map(|r| (r.location, r.length, r.style)).collect();
+        assert_eq!(runs, [(0, 5, style::BOLD), (5, 4, 0), (9, 4, style::BOLD)]);
+    }
+}
+
+#[test]
+fn an_oblique_angle_belongs_to_the_font_style() {
+    for sanitized in [false, true] {
+        for angle in ["12deg", "-0.1turn", "0.3rad", "100grad"] {
+            let data = format!("<span style='font:oblique {angle} bold 16px Arial'>Warning</span>");
+            let doc = html::read(data.as_bytes(), sanitized, |_| false).unwrap();
+            assert_eq!(doc.runs[0].style, style::ITALIC | style::BOLD);
+        }
+        for font in ["oblique 91deg bold 16px Arial", "italic 12deg bold 16px Arial", "oblique 12deg bold 16px"] {
+            let data = format!("<span style='font:{font}'>Warning</span>");
+            let doc = html::read(data.as_bytes(), sanitized, |_| false).unwrap();
+            assert_eq!(doc.runs[0].style, 0, "{font}");
         }
     }
 }

@@ -6,22 +6,24 @@ use super::{
     element::Look,
     is_name_byte, is_space,
     list::Marker,
-    style::{BOLD, ITALIC, PREFORMATTED, PRE_LINE, STRIKETHROUGH, UNDERLINE},
+    style::{BOLD, INVISIBLE, ITALIC, PREFORMATTED, PRE_LINE, STRIKETHROUGH, UNDERLINE},
 };
 use crate::letters::{contains, is_alone, letter_at};
 
-const HEAVY: i64 = 600;
+const HEAVY: f64 = 600.0;
 const UNKNOWN: u8 = 0x7f;
 const ADDRESS_END: u8 = 0;
 
 #[derive(Clone, Copy)]
 enum Property {
     Display,
+    Visibility,
     Font,
     Weight,
     Slant,
     Decoration,
     Space,
+    SpaceCollapse,
     ListMarker,
     ListStyle,
 }
@@ -195,13 +197,15 @@ fn starts_with_quote(css: &[u8]) -> bool {
 fn property(name: &[u8]) -> Option<Property> {
     Some(match only(name)? {
         b"display" => Property::Display,
+        b"visibility" => Property::Visibility,
         b"font" => Property::Font,
         b"font-weight" => Property::Weight,
         b"font-style" => Property::Slant,
         b"text-decoration" | b"text-decoration-line" => Property::Decoration,
         b"list-style-type" => Property::ListMarker,
         b"list-style" => Property::ListStyle,
-        b"white-space" | b"white-space-collapse" => Property::Space,
+        b"white-space" => Property::Space,
+        b"white-space-collapse" => Property::SpaceCollapse,
         _ => return None,
     })
 }
@@ -220,15 +224,23 @@ fn is_only(values: &[u8], word: &[u8]) -> bool {
     only(values) == Some(word)
 }
 
-fn number(word: &[u8]) -> Option<i64> {
+fn number(word: &[u8]) -> Option<f64> {
+    if word.ends_with(b".") {
+        return None;
+    }
     str::from_utf8(word).ok()?.parse().ok()
 }
 
-fn weight(word: &[u8]) -> Option<i64> {
+fn weight(word: &[u8]) -> Option<f64> {
     match word {
-        b"normal" | b"lighter" => Some(400),
-        b"bold" | b"bolder" => Some(700),
-        _ => number(word),
+        b"normal" | b"lighter" => Some(400.0),
+        b"bold" | b"bolder" => Some(700.0),
+        _ => str::from_utf8(word)
+            .ok()?
+            .parse::<i64>()
+            .map(|value| value as f64)
+            .ok()
+            .or_else(|| number(word).filter(|value| (1.0..=1000.0).contains(value))),
     }
 }
 
@@ -240,13 +252,16 @@ fn slant(word: &[u8]) -> Option<bool> {
     }
 }
 
-fn space(values: &[u8]) -> Option<Option<bool>> {
+fn space(values: &[u8], shorthand: bool) -> Option<Option<bool>> {
     let mut words = words(values);
     let first = words.next()?;
-    let second = words.next();
-    if second.is_some() {
-        let keeps = first == b"preserve" && second == Some(b"nowrap") && words.next().is_none();
-        return keeps.then_some(Some(true));
+    if let Some(second) = words.next() {
+        let keeps = match (first, second) {
+            (b"preserve", b"nowrap") => true,
+            (b"preserve", b"wrap") | (b"wrap" | b"nowrap", b"preserve") => shorthand,
+            _ => false,
+        };
+        return (keeps && words.next().is_none()).then_some(Some(true));
     }
     match first {
         b"inherit" | b"unset" => Some(None),
@@ -260,6 +275,12 @@ fn space(values: &[u8]) -> Option<Option<bool>> {
 fn restyle(look: &mut Look, property: Property, values: &[u8]) {
     match property {
         Property::Display | Property::ListMarker | Property::ListStyle => {}
+        Property::Visibility => match only(values) {
+            Some(b"hidden" | b"collapse") => look.set(INVISIBLE, Some(true)),
+            Some(b"visible" | b"initial") => look.set(INVISIBLE, Some(false)),
+            Some(b"inherit" | b"unset") => look.set(INVISIBLE, None),
+            _ => {}
+        },
         Property::Font => {
             if let Some((is_bold, is_italic)) = font(values) {
                 look.set(BOLD, is_bold);
@@ -281,8 +302,8 @@ fn restyle(look: &mut Look, property: Property, values: &[u8]) {
                 }
             }
         }
-        Property::Space => {
-            if let Some(space) = space(values) {
+        Property::Space | Property::SpaceCollapse => {
+            if let Some(space) = space(values, matches!(property, Property::Space)) {
                 look.set(PREFORMATTED, space);
                 look.set(PRE_LINE, space.map(|_| matches!(only(values), Some(b"pre-line" | b"preserve-breaks"))));
             }
@@ -302,7 +323,9 @@ fn display(values: &[u8]) -> Display {
         Display::Hidden
     } else if is_only(values, b"contents") {
         Display::Contents
-    } else if is_only(values, b"inline") || has(&[b"inline"]) && has(&[b"flow"]) {
+    } else if matches!(only(values), Some(b"inline" | b"inline-block"))
+        || has(&[b"inline"]) && has(&[b"flow", b"flow-root"])
+    {
         Display::InlineFlow
     } else if is_only(values, b"inline-table") {
         Display::InlineTable
@@ -340,6 +363,12 @@ fn is_display(values: &[u8]) -> bool {
     )
 }
 
+fn is_oblique_angle(word: &[u8]) -> bool {
+    let units: [(&[u8], f64); 4] =
+        [(b"deg", 90.0), (b"grad", 100.0), (b"rad", std::f64::consts::FRAC_PI_2), (b"turn", 0.25)];
+    units.iter().any(|&(unit, limit)| word.strip_suffix(unit).and_then(number).is_some_and(|n| n.abs() <= limit))
+}
+
 fn font(values: &[u8]) -> Option<(Option<bool>, Option<bool>)> {
     if let Some(word) = only(values) {
         return match word {
@@ -350,23 +379,34 @@ fn font(values: &[u8]) -> Option<(Option<bool>, Option<bool>)> {
             _ => None,
         };
     }
-    let is_leading = |word: &&[u8]| {
-        slant(word).is_some()
-            || is_width(word)
-            || matches!(*word, b"lighter" | b"bold" | b"bolder")
-            || number(word).is_some_and(|number| (1..=1000).contains(&number))
-    };
-    let count = words(values).take_while(is_leading).count();
-    let special = || words(values).take(count).filter(|word| *word != b"normal");
-    let mut weights = special().filter_map(weight);
-    let heaviness = weights.next();
-    let slants = special().filter(|word| slant(word).is_some()).count();
-    if count > 4 || weights.next().is_some() || slants > 1 {
-        return None;
+    let mut parts = words(values).peekable();
+    let mut heaviness = None;
+    let mut italic = false;
+    let mut count = 0;
+    while let Some(&word) = parts.peek() {
+        if slant(word) == Some(true) {
+            if italic {
+                return None;
+            }
+            italic = true;
+        } else if word != b"normal" && !is_width(word) {
+            let Some(value) = weight(word).filter(|value| (1.0..=1000.0).contains(value)) else { break };
+            if heaviness.replace(value).is_some() {
+                return None;
+            }
+        }
+        count += 1;
+        if count > 4 {
+            return None;
+        }
+        parts.next();
+        if word == b"oblique" {
+            parts.next_if(|angle| is_oblique_angle(angle));
+        }
     }
-    let rest: Vec<&[u8]> = words(values).skip(count).collect();
+    let rest: Vec<&[u8]> = parts.collect();
     has_size_and_family(String::from_utf8_lossy(&rest.join(&b' ')).as_bytes())
-        .then_some((Some(heaviness.is_some_and(|weight| weight >= HEAVY)), Some(slants == 1)))
+        .then_some((Some(heaviness.is_some_and(|weight| weight >= HEAVY)), Some(italic)))
 }
 
 #[rustfmt::skip]
