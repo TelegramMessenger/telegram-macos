@@ -158,15 +158,15 @@ impl<'a> Text<'a> {
         self.pieces.iter().all(|piece| matches!(&piece.content, Content::Words(words) if is_all_blank(words)))
     }
 
-    fn letters(&self) -> impl Iterator<Item = char> {
-        self.pieces.iter().flat_map(|piece| piece.words().chars())
+    fn letters(&self) -> impl Iterator<Item = char> + Clone {
+        self.pieces.iter().flat_map(|piece| match &piece.content {
+            Content::Words(words) => words.chars(),
+            Content::Formula(_) => "\u{fffc}".chars(),
+        })
     }
 
     pub(crate) fn take_task(&mut self) -> Option<bool> {
-        let mut letters = self.pieces.iter().flat_map(|piece| match &piece.content {
-            Content::Words(words) => words.chars(),
-            Content::Formula(_) => "\u{fffc}".chars(),
-        });
+        let mut letters = self.letters();
         let (length, is_done) = mark_at_the_start(letters.clone()).filter(|(length, _)| *length == 3)?;
         let count = match (letters.nth(length), letters.next()) {
             (None, _) => length,
@@ -179,6 +179,7 @@ impl<'a> Text<'a> {
                 length + separator.len_utf8()
             }
         };
+        drop(letters);
         self.drop_first(count);
         Some(is_done)
     }
