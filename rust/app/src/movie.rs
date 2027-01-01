@@ -1,182 +1,234 @@
-use loom_bridge::{LoomBridgeAnswer, bytes, find, keep};
-use movie_file::{Sample, Track, TrackFormat, file_type, free_space, media_prefix, movie};
-use std::sync::RwLock;
+use loom_bridge::{LoomBridgeAnswer, find, keep};
+use movie_file::{Item, MovieWriter, Settings};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
-const NUMBER: usize = size_of::<i64>();
-const LARGEST_TIME: i64 = u32::MAX as i64;
+const CONFIGURATION: u8 = 0;
+const PICTURE: u8 = 1;
+const KEY_PICTURE: u8 = 2;
+const SOUND: u8 = 3;
+const SOUND_END: u8 = 4;
 
-fn numbers<const COUNT: usize>(input: &[u8]) -> Option<&[[[u8; NUMBER]; COUNT]]> {
-    let (numbers, []) = input.as_chunks::<NUMBER>() else {
-        return None;
-    };
-    let (records, []) = numbers.as_chunks::<COUNT>() else {
-        return None;
-    };
-    Some(records)
-}
-
-fn format(input: &[u8]) -> Option<TrackFormat> {
-    let numbers = numbers::<1>(input)?
-        .iter()
-        .map(|&[number]| i64::from_ne_bytes(number));
-    let numbers = numbers.collect::<Vec<_>>();
-    let &[is_video, first, second, third, ref configuration @ ..] = numbers.as_slice() else {
-        return None;
-    };
-    let configuration = configuration
-        .iter()
-        .map(|&byte| u8::try_from(byte).ok())
-        .collect::<Option<Vec<_>>>()?;
-    let make = if is_video == 0 {
-        TrackFormat::aac
-    } else {
-        TrackFormat::h264
-    };
-    make(first, second, third, &configuration)
-}
-
-fn sample(record: &[[u8; NUMBER]; 8]) -> Option<(Sample, i64)> {
-    let [
-        decode_time,
-        delay,
-        size,
-        position,
-        is_keyframe,
-        duration,
-        0,
-        0,
-    ] = record.map(i64::from_ne_bytes)
-    else {
-        return None;
-    };
-    let (display_delay, size) = (delay.try_into().ok()?, size.try_into().ok()?);
-    Some((
-        Sample {
-            decode_time,
-            display_delay,
-            size,
-            position,
-            is_keyframe: is_keyframe != 0,
-        },
-        duration,
-    ))
-}
-
-pub fn track(_: u64, input: &[u8]) -> LoomBridgeAnswer {
-    keep(
-        |_| 0,
-        || format(input).map(|format| RwLock::new(Track::new(format))),
-    )
-}
-
-pub fn is_format(_: u64, input: &[u8], _: &mut [u8]) -> bool {
-    format(input).is_some()
-}
-
-pub fn add(id: u64, input: &[u8], _: &mut [u8]) -> bool {
-    let Some((records, track)) = numbers(input).zip(find::<RwLock<Track>>(id)) else {
-        return false;
-    };
-    let Ok(mut track) = track.write() else {
-        return false;
-    };
-    let is_whole = records.iter().all(|record| sample(record).is_some());
-    for (sample, duration) in records.iter().filter(|_| is_whole).filter_map(sample) {
-        track.add(sample, duration);
+fn numbers<'a, const COUNT: usize>(input: &mut &'a [u8]) -> Option<[i64; COUNT]> {
+    let mut numbers = [0; COUNT];
+    for number in &mut numbers {
+        let (word, rest) = input.split_first_chunk()?;
+        (*number, *input) = (i64::from_le_bytes(*word), rest);
     }
-    is_whole
+    Some(numbers)
 }
 
-pub fn header(_: u64, input: &[u8]) -> LoomBridgeAnswer {
-    bytes(|| {
-        let ids = numbers::<1>(input)?
-            .iter()
-            .map(|&[id]| u64::from_ne_bytes(id));
-        let kept = ids.map(find::<RwLock<Track>>).collect::<Option<Vec<_>>>()?;
-        let open = kept
-            .iter()
-            .map(|track| track.read().ok())
-            .collect::<Option<Vec<_>>>()?;
-        let tracks = open.iter().map(|track| &**track).collect::<Vec<_>>();
-        let is_timed = tracks
-            .iter()
-            .all(|track| (0..=LARGEST_TIME).contains(&track.end_milliseconds()));
-        is_timed.then(|| movie(&tracks))
+fn item<'a>(input: &mut &'a [u8]) -> Option<Item<'a>> {
+    let (&kind, rest) = input.split_first()?;
+    *input = rest;
+    let [time, until, size] = numbers(input)?;
+    let (data, rest) = input.split_at_checked(size.try_into().ok()?)?;
+    *input = rest;
+    Some(match kind {
+        CONFIGURATION => Item::Configuration(data),
+        PICTURE | KEY_PICTURE => Item::Picture {
+            time,
+            is_keyframe: kind == KEY_PICTURE,
+            data,
+        },
+        SOUND => Item::Sound { time, until, data },
+        SOUND_END => Item::SoundEnd { time },
+        _ => return None,
     })
 }
 
-pub fn start(_: u64, _: &[u8]) -> LoomBridgeAnswer {
-    bytes(|| Some(file_type()))
+fn writer(mut input: &[u8]) -> Option<MovieWriter> {
+    let [
+        width,
+        height,
+        timescale,
+        sound_rate,
+        channels,
+        bit_rate,
+        grows,
+    ] = numbers(&mut input)?;
+    let [frame_rate, seconds] =
+        numbers(&mut input)?.map(|bits| f64::from_bits(bits.cast_unsigned()));
+    let timescale = timescale.try_into().ok()?;
+    let grows = grows != 0;
+    let settings = Settings {
+        width,
+        height,
+        timescale,
+        frame_rate,
+        seconds,
+        grows,
+        sound_rate,
+        channels,
+        bit_rate,
+    };
+    let path = std::str::from_utf8(input).ok()?;
+    Some(MovieWriter::new(PathBuf::from(path), settings))
 }
 
-pub fn media(count: u64, _: &[u8]) -> LoomBridgeAnswer {
-    bytes(|| count.try_into().ok().map(media_prefix))
+fn change(id: u64, output: &mut [u8], work: impl FnOnce(&mut MovieWriter) -> Option<bool>) -> bool {
+    let Some(kept) = find::<Mutex<MovieWriter>>(id) else {
+        return false;
+    };
+    let Ok(mut writer) = kept.lock() else {
+        return false;
+    };
+    let is_done = work(&mut writer) == Some(true);
+    let (written, header) = writer.sizes().unwrap_or_default();
+    for (place, size) in output.chunks_exact_mut(8).zip([written, header]) {
+        place.copy_from_slice(&size.to_le_bytes());
+    }
+    is_done
 }
 
-pub fn space(size: u64, _: &[u8]) -> LoomBridgeAnswer {
-    bytes(|| size.try_into().ok().map(free_space))
+pub fn open(_: u64, input: &[u8]) -> LoomBridgeAnswer {
+    keep(|_| 0, || writer(input).map(Mutex::new))
+}
+
+pub fn add(id: u64, mut input: &[u8], output: &mut [u8]) -> bool {
+    change(id, output, |writer| {
+        while !input.is_empty() {
+            if !writer.add(item(&mut input)?) {
+                return Some(false);
+            }
+        }
+        Some(true)
+    })
+}
+
+pub fn finish(id: u64, mut input: &[u8], output: &mut [u8]) -> bool {
+    change(id, output, |writer| {
+        let [end] = numbers(&mut input)?;
+        let destination = std::str::from_utf8(input).ok()?;
+        Some(writer.finish(
+            end,
+            (!destination.is_empty()).then(|| Path::new(destination)),
+        ))
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use loom_bridge::loom_bridge_free;
+    use std::fs;
 
-    const FORMAT: [i64; 5] = [1, 640, 360, 90000, 1];
-    const PICTURE: [i64; 8] = [0, 0, 5, 48, 1, 3000, 0, 0];
+    const DECODER: [u8; 15] = [
+        1, 0x64, 0, 0x1f, 0xff, 0xe1, 0, 1, 0x67, 1, 0, 1, 0x68, 0, 0,
+    ];
 
-    fn bytes(numbers: &[i64]) -> Vec<u8> {
-        numbers
-            .iter()
-            .flat_map(|number| number.to_ne_bytes())
-            .collect()
-    }
-
-    fn id(answer: LoomBridgeAnswer) -> Option<i64> {
+    fn id(answer: LoomBridgeAnswer) -> Option<u64> {
         let text = format!("{answer:?}");
         let id = text.split(['{', ':', ',']).nth(2)?.trim().parse().ok();
         id.filter(|_| answer.state == 0)
     }
 
-    #[test]
-    fn formats_that_are_cut_or_outside_a_byte_are_refused() {
-        assert!(is_format(0, &bytes(&FORMAT), &mut []));
-        assert!(!is_format(0, &bytes(&FORMAT)[1..], &mut []));
-        assert!(!is_format(0, &bytes(&FORMAT[..3]), &mut []));
-        assert!(!is_format(0, &[], &mut []));
-        for byte in [-1, 0, 256, i64::MAX] {
-            assert!(!is_format(0, &bytes(&[1, 640, 360, 90000, byte]), &mut []));
-        }
+    fn settings(path: &Path) -> Vec<u8> {
+        let whole = [640, 360, 90000, 48000, 2, 96000, 0].map(i64::to_le_bytes);
+        let broken = [30.0, 1.0].map(f64::to_le_bytes);
+        [
+            whole.concat(),
+            broken.concat(),
+            path.to_str().unwrap().into(),
+        ]
+        .concat()
+    }
+
+    fn record(kind: u8, time: i64, until: i64, data: &[u8]) -> Vec<u8> {
+        let numbers = [time, until, data.len() as i64]
+            .map(i64::to_le_bytes)
+            .concat();
+        [vec![kind], numbers, data.to_vec()].concat()
+    }
+
+    fn part(frames: std::ops::Range<i64>) -> Vec<u8> {
+        let kind = |frame| if frame == 0 { KEY_PICTURE } else { PICTURE };
+        frames
+            .flat_map(|frame| record(kind(frame), frame * 3000, 0, &[7; 5]))
+            .collect()
+    }
+
+    fn folder(name: &str) -> PathBuf {
+        let folder = std::env::temp_dir().join(format!("movie-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&folder);
+        fs::create_dir_all(&folder).unwrap();
+        folder
+    }
+
+    fn sizes(output: &[u8; 16]) -> [i64; 2] {
+        numbers(&mut output.as_slice()).unwrap()
     }
 
     #[test]
-    fn a_part_is_added_whole_or_not_at_all() {
-        let format = bytes(&FORMAT);
-        let (track, expected) = (id(track(0, &format)).unwrap(), id(super::track(0, &format)));
-        let expected = expected.unwrap();
-        let (track_id, part) = (track as u64, bytes(&PICTURE));
-        assert!(add(track_id, &part, &mut []));
-        assert!(add(expected as u64, &part, &mut []));
-        for (place, wrong) in [(1, 1 << 31), (2, -1 << 32), (7, 1)] {
-            let mut second = PICTURE;
-            second[place] = wrong;
-            assert!(!add(track_id, &bytes(&[PICTURE, second].concat()), &mut []));
-        }
-        assert!(!add(track_id, &part[..63], &mut []));
-        assert!(!add(u64::MAX, &part, &mut []));
-        let made = [track, expected].map(|track| id(header(0, &bytes(&[track]))).unwrap() as u64);
-        let [made, expected] = made.map(|id| find::<Vec<u8>>(id).unwrap());
-        assert_eq!(made, expected);
+    fn a_film_comes_in_parts_and_moves_into_place() {
+        let folder = folder("parts");
+        let (path, saved) = (folder.join("film.mp4"), folder.join("saved.mp4"));
+        let film = id(open(0, &settings(&path))).unwrap();
+        let mut output = [1; 16];
+        let sound = [record(SOUND, 0, 0, &[3; 9]), record(SOUND_END, 500, 0, &[])].concat();
+        let first = [record(CONFIGURATION, 0, 0, &DECODER), part(0..15), sound].concat();
+        assert!(add(film, &first, &mut output) && !path.exists());
+        assert_eq!(sizes(&output), [0, 0]);
+        assert!(add(film, &part(15..20), &mut output) && path.exists());
+        let [written, header] = sizes(&output);
+        assert!(written == header && header > 65536);
+        let end = [
+            60000_i64.to_le_bytes().as_slice(),
+            saved.to_str().unwrap().as_bytes(),
+        ]
+        .concat();
+        assert!(finish(film, &end, &mut output) && !path.exists());
+        assert_eq!(sizes(&output), [header + 20 * 5 + 9, header]);
+        assert!(!add(film, &part(20..21), &mut output) && !finish(film, &end, &mut output));
+        assert!(loom_bridge_free(film));
+        assert_eq!(fs::read(&saved).unwrap().len() as i64, header + 20 * 5 + 9);
+        fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]
-    fn a_header_needs_known_tracks_and_a_time_of_32_bits() {
-        assert!(id(header(0, &bytes(&[0]))).is_none());
-        assert!(id(header(0, &[1; 7])).is_none());
-        for (duration, is_made) in [(1 << 40, false), (-90, false), (3000, true)] {
-            let track = id(track(0, &bytes(&FORMAT))).unwrap();
-            let part = bytes(&[0, 0, 5, 48, 1, duration, 0, 0]);
-            assert!(add(track as u64, &part, &mut []));
-            assert_eq!(id(header(0, &bytes(&[track]))).is_some(), is_made);
+    fn a_film_that_is_let_go_leaves_no_file() {
+        let folder = folder("gone");
+        let path = folder.join("film.mp4");
+        let film = id(open(0, &settings(&path))).unwrap();
+        assert!(add(
+            film,
+            &[record(CONFIGURATION, 0, 0, &DECODER), part(0..16)].concat(),
+            &mut [0; 16]
+        ));
+        assert!(path.exists() && loom_bridge_free(film) && !path.exists());
+        assert!(!add(film, &part(16..17), &mut [0; 16]));
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn broken_parts_are_refused() {
+        let path = std::env::temp_dir().join("movie-never-opened.mp4");
+        let given = settings(&path);
+        for length in [0, 8, 71] {
+            assert!(id(open(0, &given[..length])).is_none());
         }
+        assert!(id(open(0, &[&given[..72], &[0xff]].concat())).is_none());
+        let whole = record(PICTURE, 0, 0, &[7; 5]);
+        let size = |size: i64| [&whole[..17], &size.to_le_bytes(), &whole[25..]].concat();
+        for wrong in [
+            whole[..29].to_vec(),
+            whole[..1].to_vec(),
+            size(-1),
+            size(6),
+            size(i64::MAX),
+            record(9, 0, 0, &[]),
+        ] {
+            let film = id(open(0, &given)).unwrap();
+            assert!(add(film, &whole, &mut [0; 16]));
+            assert!(!add(film, &wrong, &mut [0; 16]));
+            assert!(!finish(film, &[0; 7], &mut [0; 16]));
+            assert!(!finish(
+                film,
+                &[&[0; 8][..], &[0xff]].concat(),
+                &mut [0; 16]
+            ));
+            assert!(loom_bridge_free(film));
+        }
+        assert!(!path.exists());
     }
 }

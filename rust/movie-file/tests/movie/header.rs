@@ -1,132 +1,6 @@
+use crate::boxes::Boxes;
+use crate::file::{AUDIO_CONFIG, Packet, Stream, VIDEO_CONFIG, export, picture, reordered_export, sound};
 use movie_file::{Sample, Track, TrackFormat, file_type, free_space, media_prefix, movie};
-use std::ops::Range;
-
-const VIDEO_CONFIG: [u8; 21] =
-    [1, 0x64, 0, 0x1f, 0xff, 0xe1, 0, 4, 0x67, 0x64, 0, 1, 0xac, 0xb2, 1, 0, 4, 0x68, 0xeb, 0xec, 0xb2];
-const AUDIO_CONFIG: [u8; 2] = [0x12, 0x10];
-const HEADER_SIZE: i64 = 32 + 65536 + 16;
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Stream {
-    Video,
-    Audio,
-}
-
-#[derive(Clone, Copy)]
-struct Packet {
-    stream: Stream,
-    shown: i64,
-    decoded: i64,
-    duration: i64,
-    is_keyframe: bool,
-    size: i32,
-}
-
-fn picture(frame: i64, decoded_at: i64, duration: i64, is_keyframe: bool, size: i32) -> Packet {
-    Packet {
-        stream: Stream::Video,
-        shown: frame * duration,
-        decoded: decoded_at * duration,
-        duration,
-        is_keyframe,
-        size,
-    }
-}
-
-fn sound(index: i64, duration: i64, size: i32) -> Packet {
-    let time = index * 1024 - 2112;
-    Packet { stream: Stream::Audio, shown: time, decoded: time, duration, is_keyframe: true, size }
-}
-
-fn reordered_export() -> Vec<Packet> {
-    let order = [0, 3, 1, 2, 6, 4, 5, 7, 8, 11, 9, 10];
-    let mut packets: Vec<Packet> = order
-        .iter()
-        .enumerate()
-        .map(|(i, &frame)| picture(frame, i as i64 - 1, 3000, frame % 7 == 0, 900 + frame as i32 * 10))
-        .collect();
-    for i in 0..19 {
-        packets.push(sound(i, if i < 18 { 1024 } else { 320 }, 180 + (i % 4) as i32));
-    }
-    packets
-}
-
-fn export_movie(packets: &[Packet]) -> Vec<u8> {
-    let has_audio = packets.iter().any(|p| p.stream == Stream::Audio);
-    let mut tracks = vec![Track::new(TrackFormat::h264(640, 360, 90000, &VIDEO_CONFIG).unwrap())];
-    if has_audio {
-        tracks.push(Track::new(TrackFormat::aac(44100, 2, 64000, &AUDIO_CONFIG).unwrap()));
-    }
-    let mut waiting: Vec<Vec<Packet>> = vec![Vec::new(); tracks.len()];
-    let mut chunk_end = 0.5_f64;
-    let mut position = HEADER_SIZE;
-    let time_of = |p: &Packet, idx: usize, tracks: &[Track]| {
-        p.decoded as f64 * (1.0 / f64::from(tracks[idx].format().timescale()))
-    };
-    let drain =
-        |waiting: &mut [Vec<Packet>], tracks: &mut [Track], chunk_end: &mut f64, position: &mut i64, is_last: bool| {
-            loop {
-                let mut oldest: Option<f64> = None;
-                let mut newest: Option<f64> = None;
-                let mut last_count = 0usize;
-                let mut all_past = true;
-                for (idx, q) in waiting.iter().enumerate() {
-                    if let Some(first) = q.first() {
-                        let t = time_of(first, idx, tracks);
-                        oldest = Some(oldest.map_or(t, |o| o.min(t)));
-                    }
-                    if let Some(last) = q.last() {
-                        let t = time_of(last, idx, tracks);
-                        newest = Some(newest.map_or(t, |n| n.max(t)));
-                        last_count += 1;
-                        if t < *chunk_end {
-                            all_past = false;
-                        }
-                    }
-                }
-                let (Some(oldest), Some(newest)) = (oldest, newest) else { break };
-                let is_complete = last_count == tracks.len() && all_past;
-                if !(is_complete || is_last || newest - oldest >= 10.0) {
-                    break;
-                }
-                if oldest >= *chunk_end {
-                    *chunk_end += ((oldest - *chunk_end) / 0.5).ceil() * 0.5;
-                    if oldest >= *chunk_end {
-                        *chunk_end += 0.5;
-                    }
-                }
-                for idx in 0..tracks.len() {
-                    let count = waiting[idx]
-                        .iter()
-                        .position(|p| time_of(p, idx, tracks) >= *chunk_end)
-                        .unwrap_or(waiting[idx].len());
-                    for p in waiting[idx].drain(..count) {
-                        if p.size > 0 {
-                            tracks[idx].add(
-                                Sample {
-                                    decode_time: p.decoded,
-                                    display_delay: (p.shown - p.decoded) as i32,
-                                    size: p.size,
-                                    position: *position,
-                                    is_keyframe: p.is_keyframe,
-                                },
-                                p.duration.max(0),
-                            );
-                            *position += i64::from(p.size);
-                        }
-                    }
-                }
-                *chunk_end += 0.5;
-            }
-        };
-    for &p in packets {
-        let idx = if p.stream == Stream::Video { 0 } else { 1 };
-        waiting[idx].push(p);
-        drain(&mut waiting, &mut tracks, &mut chunk_end, &mut position, false);
-    }
-    drain(&mut waiting, &mut tracks, &mut chunk_end, &mut position, true);
-    movie(&tracks)
-}
 
 fn decode_base64(input: &str) -> Vec<u8> {
     let mut vals = Vec::with_capacity(input.len());
@@ -156,94 +30,10 @@ fn decode_base64(input: &str) -> Vec<u8> {
     out
 }
 
-struct Boxes<'a> {
-    bytes: &'a [u8],
-    entries: Vec<(String, Range<usize>)>,
-}
-
-impl<'a> Boxes<'a> {
-    fn new(bytes: &'a [u8], range: Option<Range<usize>>) -> Self {
-        let mut this = Self { bytes, entries: Vec::new() };
-        let deep = range.is_some();
-        this.read(range.unwrap_or(0..bytes.len()), deep);
-        this
-    }
-
-    fn read(&mut self, range: Range<usize>, deep: bool) {
-        let mut start = range.start;
-        while start + 8 <= range.end {
-            let size = self.number(start);
-            if size < 8 || start + size > range.end {
-                return;
-            }
-            let name = String::from_utf8_lossy(&self.bytes[start + 4..start + 8]).into_owned();
-            let body = start + 8..start + size;
-            self.entries.push((name.clone(), body.clone()));
-            if deep && matches!(name.as_str(), "trak" | "mdia" | "minf" | "stbl" | "edts") {
-                self.read(body, true);
-            }
-            start += size;
-        }
-    }
-
-    fn number(&self, start: usize) -> usize {
-        u32::from_be_bytes([self.bytes[start], self.bytes[start + 1], self.bytes[start + 2], self.bytes[start + 3]])
-            as usize
-    }
-
-    fn range(&self, name: &str) -> Option<Range<usize>> {
-        self.entries.iter().find(|(n, _)| n == name).map(|(_, r)| r.clone())
-    }
-
-    fn size(&self, name: &str) -> usize {
-        self.range(name).map_or(0, |r| r.len() + 8)
-    }
-
-    fn body(&self, name: &str) -> Vec<u8> {
-        self.range(name).map_or_else(Vec::new, |r| self.bytes[r].to_vec())
-    }
-
-    fn tracks(&self) -> Vec<Boxes<'a>> {
-        let Some(moov) = self.range("moov") else { return Vec::new() };
-        Boxes::new(self.bytes, Some(moov))
-            .entries
-            .into_iter()
-            .filter(|(n, _)| n == "trak")
-            .map(|(_, r)| Boxes::new(self.bytes, Some(r)))
-            .collect()
-    }
-
-    fn table(&self, name: &str, width: usize, header_size: usize) -> Vec<Vec<usize>> {
-        let Some(range) = self.range(name) else { return Vec::new() };
-        (range.start + header_size..range.end)
-            .step_by(width * 4)
-            .map(|row| (0..width).map(|i| self.number(row + i * 4)).collect())
-            .collect()
-    }
-
-    fn samples(&self) -> Vec<(usize, usize, i64, i64)> {
-        let sizes: Vec<usize> = self.table("stsz", 1, 12).into_iter().map(|r| r[0]).collect();
-        let durations: Vec<i64> =
-            self.table("stts", 2, 8).into_iter().flat_map(|r| std::iter::repeat_n(r[1] as i64, r[0])).collect();
-        let delays: Vec<i64> =
-            self.table("ctts", 2, 8).into_iter().flat_map(|r| std::iter::repeat_n(r[1] as i64, r[0])).collect();
-        let offsets: Vec<usize> = self.table("stco", 1, 8).into_iter().map(|r| r[0]).collect();
-        let groups = self.table("stsc", 3, 8);
-        let mut samples = Vec::new();
-        let mut decoded = 0i64;
-        for (chunk, offset) in offsets.into_iter().enumerate() {
-            let mut position = offset;
-            let count = groups.iter().rfind(|g| g[0] <= chunk + 1).unwrap()[1];
-            for _ in 0..count {
-                let index = samples.len();
-                samples.push((position, sizes[index], decoded, if delays.is_empty() { 0 } else { delays[index] }));
-                position += sizes[index];
-                decoded += durations[index];
-            }
-        }
-        assert_eq!(samples.len(), sizes.len());
-        samples
-    }
+fn assert_header(packets: &[Packet], expected: &[u8]) {
+    let bytes = export(packets);
+    assert_eq!(&bytes[32..32 + expected.len()], expected);
+    assert_eq!(Boxes::new(&bytes).names(), ["ftyp", "moov", "free", "free", "mdat"]);
 }
 
 #[test]
@@ -264,7 +54,7 @@ fn test_reordered_pictures_and_primed_sound_get_the_header_of_ffmpeg() {
          AAAAAQAAAAEAAAATAAAAAQAAAGBzdHN6AAAAAAAAAAAAAAATAAAAtAAAALUAAAC2AAAAtwAAALQAAAC1AAAAtgAAALcAAAC0AAAAtQAAALYAAAC3AAAAtAAAALUAAAC2AAAAtwAAALQA\
          AAC1AAAAtgAAABRzdGNvAAAAAAAAAAEAASz0AAAAGnNncGQBAAAAcm9sbAAAAAIAAAAB//8AAAAcc2JncAAAAAByb2xsAAAAAQAAABMAAAAB",
     );
-    assert_eq!(export_movie(&reordered_export()), expected);
+    assert_header(&reordered_export(), &expected);
 }
 
 #[test]
@@ -283,7 +73,7 @@ fn test_pictures_that_start_late_get_the_header_of_ffmpeg() {
         Packet { stream: Stream::Video, shown: 9100, decoded: 9100, duration: 3000, is_keyframe: false, size: 50 },
         Packet { stream: Stream::Video, shown: 12000, decoded: 12000, duration: 1500, is_keyframe: false, size: 50 },
     ];
-    assert_eq!(export_movie(&packets), expected);
+    assert_header(&packets, &expected);
 }
 
 #[test]
@@ -303,7 +93,7 @@ fn test_chunks_of_one_megabyte_get_the_header_of_ffmpeg() {
         Packet { stream: Stream::Video, shown: 6000, decoded: 6000, duration: 3000, is_keyframe: false, size: 1 },
         Packet { stream: Stream::Video, shown: 9000, decoded: 9000, duration: 3000, is_keyframe: false, size: 7 },
     ];
-    assert_eq!(export_movie(&packets), expected);
+    assert_header(&packets, &expected);
 }
 
 #[test]
@@ -322,7 +112,7 @@ fn test_deeply_reordered_pictures_get_the_header_of_ffmpeg() {
         .enumerate()
         .map(|(i, &frame)| picture(frame, i as i64 - 2, 3000, i == 0, 70))
         .collect();
-    assert_eq!(export_movie(&packets), expected);
+    assert_header(&packets, &expected);
 }
 
 #[test]
@@ -332,8 +122,8 @@ fn test_deeply_reordered_pictures_that_start_late_last_until_the_end() {
         .enumerate()
         .map(|(i, &frame)| picture(frame, i as i64 - 2, 3000, i == 0, 70))
         .collect();
-    let bytes = export_movie(&packets);
-    let tracks = Boxes::new(&bytes, None).tracks();
+    let bytes = export(&packets);
+    let tracks = Boxes::new(&bytes).tracks();
     assert_eq!(tracks[0].table("stts", 2, 8), vec![vec![5, 3000], vec![1, 6000]]);
 }
 
@@ -357,31 +147,7 @@ fn test_sound_that_arrives_after_the_pictures_gets_the_header_of_ffmpeg() {
     );
     let mut packets: Vec<Packet> = (0..26).map(|i| picture(i, i, 45000, true, 40)).collect();
     packets.extend((0..561).map(|i| sound(i, 1024, 100)));
-    assert_eq!(export_movie(&packets), expected);
-}
-
-#[test]
-fn test_every_sample_is_found_through_the_tables() {
-    let all = reordered_export();
-    let bytes = export_movie(&all);
-    let tracks = Boxes::new(&bytes, None).tracks();
-    assert_eq!(tracks.len(), 2);
-    for (track, stream) in tracks.iter().zip([Stream::Video, Stream::Audio]) {
-        let packets: Vec<Packet> = all.iter().copied().filter(|p| p.stream == stream).collect();
-        let samples = track.samples();
-        assert_eq!(
-            samples.iter().map(|s| s.1 as i32).collect::<Vec<_>>(),
-            packets.iter().map(|p| p.size).collect::<Vec<_>>()
-        );
-        assert_eq!(
-            samples.iter().map(|s| s.2).collect::<Vec<_>>(),
-            packets.iter().map(|p| p.decoded - packets[0].decoded).collect::<Vec<_>>()
-        );
-        assert_eq!(
-            samples.iter().map(|s| s.3).collect::<Vec<_>>(),
-            packets.iter().map(|p| p.shown - p.decoded).collect::<Vec<_>>()
-        );
-    }
+    assert_header(&packets, &expected);
 }
 
 #[test]
@@ -390,8 +156,8 @@ fn test_empty_tracks_are_left_out() {
         Packet { stream: Stream::Video, shown: 0, decoded: 0, duration: 3000, is_keyframe: true, size: 0 },
         Packet { stream: Stream::Audio, shown: 0, decoded: 0, duration: 1024, is_keyframe: true, size: 10 },
     ];
-    let bytes = export_movie(&packets);
-    let tracks = Boxes::new(&bytes, None).tracks();
+    let bytes = export(&packets);
+    let tracks = Boxes::new(&bytes).tracks();
     assert_eq!(tracks.iter().map(|t| t.size("vmhd")).collect::<Vec<_>>(), vec![0]);
 }
 
@@ -446,13 +212,13 @@ fn test_large_files_and_long_videos_use_wide_fields() {
         movie(&[track])
     };
     let b1 = make(i64::from(u32::MAX), 1);
-    assert_eq!(Boxes::new(&b1, None).tracks()[0].body("stco"), vec![0, 0, 0, 0, 0, 0, 0, 1, 255, 255, 255, 255]);
+    assert_eq!(Boxes::new(&b1).tracks()[0].body("stco"), vec![0, 0, 0, 0, 0, 0, 0, 1, 255, 255, 255, 255]);
     let b2 = make(i64::from(u32::MAX) + 1, 1);
-    assert_eq!(Boxes::new(&b2, None).tracks()[0].body("co64"), vec![0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0]);
+    assert_eq!(Boxes::new(&b2).tracks()[0].body("co64"), vec![0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0]);
     let b3 = make(0, i64::from(i32::MAX));
-    assert_eq!(Boxes::new(&b3, None).tracks()[0].size("mdhd"), 32);
+    assert_eq!(Boxes::new(&b3).tracks()[0].size("mdhd"), 32);
     let b4 = make(0, i64::from(i32::MAX) + 1);
-    assert_eq!(Boxes::new(&b4, None).tracks()[0].size("mdhd"), 44);
+    assert_eq!(Boxes::new(&b4).tracks()[0].size("mdhd"), 44);
     assert_eq!(file_type().len(), 32);
     assert_eq!(free_space(16), [0, 0, 0, 16, b'f', b'r', b'e', b'e']);
 }

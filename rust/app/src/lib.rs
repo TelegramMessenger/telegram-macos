@@ -151,11 +151,7 @@ pub use loom_bridge;
 
 loom_bridge::border! {
     answer telegram_sound_payload = sound_files::payload;
-    answer telegram_movie_start = movie::start;
-    answer telegram_movie_media = movie::media;
-    answer telegram_movie_space = movie::space;
-    answer telegram_movie_track = movie::track;
-    answer telegram_movie_header = movie::header;
+    answer telegram_movie_open = movie::open;
     answer telegram_qr_open = qr::open;
     answer telegram_qr_codes = qr::codes;
     answer telegram_code_highlight_open = code_highlight::open;
@@ -259,8 +255,8 @@ loom_bridge::border! {
     fill telegram_code_highlight_language = code_highlight::language;
     fill telegram_document_text_inline_check = document_text::inline_check;
     fill telegram_sound_check = sound_files::check;
-    fill telegram_movie_is_format = movie::is_format;
     fill telegram_movie_add = movie::add;
+    fill telegram_movie_finish = movie::finish;
     fill telegram_qr_add = qr::add;
     fill telegram_plain_picture_header = plain_pictures::header;
     fill telegram_plain_picture_probe = plain_pictures::probe;
