@@ -547,7 +547,8 @@ impl Formulas {
     fn block_formula(&mut self, text: &[u8], lines: &Lines, start: usize) -> Option<BlockFormula> {
         let range = lines.range(start);
         let (content, ending) = split_ending(&text[range.clone()]);
-        let indent = content.iter().take_while(|&&byte| is_blank(byte)).count();
+        let blanks = content.iter().take_while(|&&byte| is_blank(byte)).count();
+        let indent = blanks + list_markers(&content[blanks..]);
         let (mark, closer): (&[u8], _) = if content[indent..].starts_with(b"$$") {
             (b"$$", &mut self.dollars)
         } else {
@@ -560,6 +561,9 @@ impl Formulas {
         let body = indent + 2;
         let latex_start = range.start + body;
         if let Some(close) = find_unescaped(content, body, mark) {
+            if indent > blanks {
+                return None;
+            }
             return is_blank_text(&content[close + 2..]).then(|| BlockFormula {
                 indent,
                 latex: latex_start..range.start + close,
@@ -573,7 +577,7 @@ impl Formulas {
         }
         let closer = closer.as_ref()?;
         let following = closer.following.get(start - closer.start).copied().flatten()?;
-        if following > longest {
+        if following > longest || (indent > blanks && !is_inside_item(text, lines, start + 1..closer.line + 1, indent)) {
             return None;
         }
         let last = lines.range(closer.line);
@@ -585,6 +589,32 @@ impl Formulas {
             next_line: closer.line + 1,
         })
     }
+}
+
+fn list_markers(text: &[u8]) -> usize {
+    let mut length = 0;
+    loop {
+        let rest = &text[length..];
+        let digits = rest.iter().take(10).take_while(|byte| byte.is_ascii_digit()).count();
+        let marker = match rest.get(digits) {
+            Some(b'.' | b')') if (1..10).contains(&digits) => digits + 1,
+            Some(b'-' | b'*' | b'+') if digits == 0 => 1,
+            _ => return length,
+        };
+        let blanks = rest[marker..].iter().take_while(|&&byte| is_blank(byte)).count();
+        if blanks == 0 {
+            return length;
+        }
+        length += marker + blanks;
+    }
+}
+
+fn is_inside_item(text: &[u8], lines: &Lines, range: Range<usize>, indent: usize) -> bool {
+    range.into_iter().all(|line| {
+        let (content, _) = split_ending(&text[lines.range(line)]);
+        let blanks = content.iter().take_while(|&&byte| is_blank(byte)).count();
+        blanks >= indent || blanks == content.len()
+    })
 }
 
 fn ends_address(rest: &[u8]) -> bool {
