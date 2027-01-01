@@ -19,6 +19,7 @@ pub const SWAP_EMOJI: u8 = 128;
 const LOOK_BACK: usize = 20;
 // Reach of "@" and "#", in characters: usernames have up to 32, hashtags are often longer.
 const LONGEST_NAME: usize = 64;
+const CATALAN_DOT: char = '\u{b7}';
 
 /// What is being typed; the ranges are UTF-8 byte ranges of the text.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -74,6 +75,7 @@ pub fn query_at(text: &str, selection: Range<usize>, include_context: bool, plat
         return found(if index == 0 { SWAP_EMOJI | STICKERS } else { SWAP_EMOJI }, index..lower);
     }
     let mut fast = None;
+    let mut has_catalan_dot = false;
     for step in 0..=LONGEST_NAME {
         if step == LOOK_BACK {
             fast = Some(index);
@@ -81,7 +83,8 @@ pub fn query_at(text: &str, selection: Range<usize>, include_context: bool, plat
         let end = cluster_end(text, index);
         let character = &text[index..end];
         let first = character.chars().next()?;
-        if !is_alphanumeric(platform, first) && !matches!(first, '#' | '@' | '/' | ':' | '_') {
+        has_catalan_dot |= first == CATALAN_DOT;
+        if !is_alphanumeric(platform, first) && !matches!(first, '#' | '@' | '/' | ':' | '_' | CATALAN_DOT) {
             return None;
         }
         let trigger = match character {
@@ -92,6 +95,9 @@ pub fn query_at(text: &str, selection: Range<usize>, include_context: bool, plat
             _ => None,
         };
         if let Some(kind) = trigger {
+            if has_catalan_dot && kind != HASHTAG {
+                return None;
+            }
             if kind == EMOJI && (step >= LOOK_BACK || has_underscore(&text[end..lower], platform)) {
                 return None;
             }
@@ -100,6 +106,7 @@ pub fn query_at(text: &str, selection: Range<usize>, include_context: bool, plat
                     next.is_whitespace()
                         || matches!(kind, HASHTAG | MENTION)
                             && next != '_'
+                            && (kind, next) != (HASHTAG, CATALAN_DOT)
                             && !is_alphanumeric(platform, next)
                             && !telegram_characters::joins_the_next(next)
                 })
