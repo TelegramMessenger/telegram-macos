@@ -1,0 +1,6 @@
+{
+  "scenarios": {
+    "spanish": {"strings": {"Translate.Language.Arabic": "Árabe", "Translate.Language.Ukrainian": "Ucraniano", "Translate.Language.Turkish": "Turco", "Translate.Language.Estonian": "Estonio"}},
+    "swedish": {"strings": {"Translate.Language.Ukrainian": "Ukrainska", "Translate.Language.Uzbek": "Östuzbekiska", "Translate.Language.Estonian": "Estniska"}}
+  }
+}
