@@ -1403,7 +1403,7 @@ func peerInfoBirthdayCaptions(_ age: Int) -> [String] {
 enum PeerInfoBirthdayFlight {
     static let source = LoomScreenSource.bundled(id: "peer.info.birthday", bundle: .module)
 
-    static func present(_ file: TelegramMediaFile, digits files: [TelegramMediaFile], context: any AccountContextProtocol, from row: LoomView, over presenter: any LoomPageView) {
+    static func present(_ file: TelegramMediaFile, digits files: [TelegramMediaFile], context: any AccountContextProtocol, from row: any LoomPageView, over presenter: any LoomPageView) {
         guard let window = presenter.window, let document = try? source.bundledDocument() else { return }
         let effect = EmojiFrames.register(file: file, context: context)
         let digits = files.compactMap { EmojiFrames.register(file: $0, context: context) }
