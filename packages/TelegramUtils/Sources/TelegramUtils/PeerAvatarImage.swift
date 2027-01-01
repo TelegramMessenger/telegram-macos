@@ -211,7 +211,7 @@ public func peerAvatarImage(account: Account, photo: PeerPhoto, displayDimension
     case let .topic(info, isGeneral):
         #if !SHARE
         let file: Signal<TelegramMediaFile, NoError> = info.icon.map { fileId in
-            TelegramEngine(account: account).stickers.resolveInlineStickers(fileIds: [fileId]) |> map { $0[fileId] } |> filter { $0 != nil } |> map { $0! }
+            EmojiFrames.file(id: fileId, engine: TelegramEngine(account: account)) |> take(1) |> filter { $0 != nil } |> map { $0! }
         } ?? .single(TopicIcon.file(title: info.title, iconColor: info.iconColor, isGeneral: isGeneral))
 
         return file |> mapToSignal { file in

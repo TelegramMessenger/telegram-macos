@@ -260,21 +260,221 @@ public enum EmojiFrames {
         return (remaining.count == layout.emojis.count ? layout : layout.withEmojis(remaining), placed)
     }
 
+    public final class Files {
+        private final class Entry {
+            enum State { case loading, loaded(TelegramMediaFile), missing(retryAt: TimeInterval) }
+            var state: State = .loading, generation: UInt64 = 0, onEmpty: (() -> Void)?
+            let subscribers = Bag<(TelegramMediaFile?) -> Void>()
+        }
+
+        private static let maximumBatchSize = 100
+        private static let missRetryInterval: TimeInterval = 30
+        private let lock = NSLock()
+        private let resolveBatch: ([Int64]) -> Signal<[Int64: TelegramMediaFile], NoError>
+        private let now: () -> TimeInterval
+        private let scheduleFlush: (@escaping () -> Void) -> Void
+        private let unusedLimit: Int
+        private var entries: [Int64: Entry] = [:], pendingOrder: [Int64] = [], pendingSet: Set<Int64> = []
+        private var flushScheduled = false, unused: [Int64: Int] = [:], unusedQueue: [(key: Int64, order: Int)] = []
+        private var unusedHead = 0, unusedOrder = 0
+
+        public convenience init(engine: TelegramEngine, unusedLimit: Int = 2048) {
+            let account = engine.account
+            self.init(unusedLimit: unusedLimit) { [weak account] ids in
+                account.map { TelegramEngine(account: $0).stickers.resolveInlineStickers(fileIds: ids) } ?? .single([:])
+            }
+        }
+
+        public init(unusedLimit: Int = 2048,
+                    now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+                    scheduleFlush: @escaping (@escaping () -> Void) -> Void = { Queue.mainQueue().justDispatch($0) },
+                    resolveBatch: @escaping ([Int64]) -> Signal<[Int64: TelegramMediaFile], NoError>) {
+            (self.unusedLimit, self.now, self.scheduleFlush, self.resolveBatch) = (unusedLimit, now, scheduleFlush, resolveBatch)
+        }
+
+        public func cached(fileId: Int64) -> TelegramMediaFile? {
+            lock.withLock {
+                guard case let .loaded(file)? = entries[fileId]?.state else { return nil }
+                return file
+            }
+        }
+
+        public func remember(_ file: TelegramMediaFile) {
+            guard file.isCustomEmoji, file.fileId.namespace == Namespaces.Media.CloudFile else { return }
+            let fileId = file.fileId.id
+            let (notify, onEmpty) = lock.withLock { () -> ([(TelegramMediaFile?) -> Void], (() -> Void)?) in
+                if let existing = entries[fileId] {
+                    if case let .loaded(current) = existing.state, current.fileId == file.fileId { return ([], nil) }
+                    existing.state = .loaded(file); existing.generation &+= 1
+                    let cancel = existing.onEmpty; existing.onEmpty = nil
+                    pendingSet.remove(fileId)
+                    if existing.subscribers.isEmpty { markUnusedLocked(fileId) } else { unused.removeValue(forKey: fileId) }
+                    return (existing.subscribers.copyItems(), cancel)
+                }
+                let entry = Entry(); entry.state = .loaded(file)
+                entries[fileId] = entry
+                markUnusedLocked(fileId)
+                return ([], nil)
+            }
+            onEmpty?()
+            notify.forEach { $0(file) }
+        }
+
+        public func load(fileId: Int64) -> Signal<TelegramMediaFile?, NoError> {
+            Signal { [weak self] subscriber in
+                guard let self else { subscriber.putNext(nil); return EmptyDisposable }
+                let (entry, token, immediate, shouldSchedule) = self.lock.withLock { () -> (Entry, Int, (Bool, TelegramMediaFile?), Bool) in
+                    let existed = self.entries[fileId] != nil
+                    let entry = self.entries[fileId] ?? { let e = Entry(); self.entries[fileId] = e; return e }()
+                    self.unused.removeValue(forKey: fileId)
+                    let token = entry.subscribers.add { subscriber.putNext($0) }
+                    switch entry.state {
+                    case let .loaded(file): return (entry, token, (true, file), false)
+                    case let .missing(retryAt) where self.now() < retryAt: return (entry, token, (true, nil), false)
+                    case .loading where existed: return (entry, token, (false, nil), false)
+                    case .loading, .missing:
+                        entry.state = .loading; entry.generation &+= 1; entry.onEmpty = nil
+                        if self.pendingSet.insert(fileId).inserted { self.pendingOrder.append(fileId) }
+                        let schedule = !self.flushScheduled
+                        if schedule { self.flushScheduled = true }
+                        return (entry, token, (false, nil), schedule)
+                    }
+                }
+                if immediate.0 { subscriber.putNext(immediate.1) }
+                else if shouldSchedule { self.scheduleFlush { [weak self] in self?.flush() } }
+                return ActionDisposable { [weak self] in
+                    guard let self else { return }
+                    let cancel = self.lock.withLock { () -> (() -> Void)? in
+                        entry.subscribers.remove(token)
+                        guard entry.subscribers.isEmpty, self.entries[fileId] === entry else { return nil }
+                        let onEmpty = entry.onEmpty; entry.onEmpty = nil
+                        switch entry.state {
+                        case .loaded, .missing: self.markUnusedLocked(fileId)
+                        case .loading:
+                            self.entries.removeValue(forKey: fileId); self.pendingSet.remove(fileId)
+                            entry.generation &+= 1
+                        }
+                        return onEmpty
+                    }
+                    cancel?()
+                }
+            }
+        }
+
+        private func markUnusedLocked(_ key: Int64) {
+            guard unusedLimit > 0 else {
+                if entries[key]?.subscribers.isEmpty == true { entries.removeValue(forKey: key) }
+                return
+            }
+            unusedOrder += 1; unused[key] = unusedOrder; unusedQueue.append((key, unusedOrder))
+            while unused.count > unusedLimit, unusedHead < unusedQueue.count {
+                let oldest = unusedQueue[unusedHead]; unusedHead += 1
+                guard unused[oldest.key] == oldest.order else { continue }
+                unused.removeValue(forKey: oldest.key)
+                if entries[oldest.key]?.subscribers.isEmpty == true { entries.removeValue(forKey: oldest.key) }
+            }
+            if unusedQueue.count - unusedHead > unused.count * 2 + 1024 {
+                unusedQueue = unused.map { (key: $0.key, order: $0.value) }.sorted { $0.order < $1.order }; unusedHead = 0
+            } else if unusedHead > 1024, unusedHead * 2 > unusedQueue.count {
+                unusedQueue.removeFirst(unusedHead); unusedHead = 0
+            }
+        }
+
+        private func flush() {
+            let work = lock.withLock { () -> [(Int64, Entry, UInt64)] in
+                flushScheduled = false
+                let order = pendingOrder; var activeSet = pendingSet
+                pendingOrder.removeAll(keepingCapacity: true); pendingSet.removeAll(keepingCapacity: true)
+                return order.compactMap { id -> (Int64, Entry, UInt64)? in
+                    guard activeSet.remove(id) != nil, let entry = entries[id], case .loading = entry.state, !entry.subscribers.isEmpty else { return nil }
+                    return (id, entry, entry.generation)
+                }
+            }
+            var offset = 0
+            while offset < work.count {
+                let end = min(offset + Self.maximumBatchSize, work.count)
+                let chunk = Array(work[offset ..< end]); offset = end
+                let batch = MetaDisposable(), remaining = Atomic(value: chunk.count), cancelled = Atomic(value: false)
+                let liveIds = lock.withLock { () -> [Int64] in
+                    chunk.compactMap { id, entry, generation in
+                        guard entries[id] === entry, entry.generation == generation, !entry.subscribers.isEmpty else {
+                            _ = remaining.modify { $0 - 1 }; return nil
+                        }
+                        entry.onEmpty = { if remaining.modify({ $0 - 1 }) == 0 { _ = cancelled.swap(true); batch.dispose() } }
+                        return id
+                    }
+                }
+                guard !liveIds.isEmpty else { continue }
+                let finish: ([Int64: TelegramMediaFile]?) -> Void = { [weak self] files in
+                    guard let self else { return }
+                    var deliveries: [([(TelegramMediaFile?) -> Void], TelegramMediaFile?)] = []
+                    self.lock.withLock {
+                        let retryAt = self.now() + Self.missRetryInterval
+                        for (id, entry, generation) in chunk {
+                            guard self.entries[id] === entry, entry.generation == generation else { continue }
+                            if files == nil, case .loading = entry.state {} else if files == nil { continue }
+                            entry.onEmpty = nil
+                            let file = files?[id]
+                            entry.state = file.map(Entry.State.loaded) ?? .missing(retryAt: retryAt)
+                            let targets = entry.subscribers.copyItems()
+                            if targets.isEmpty { self.markUnusedLocked(id) } else { deliveries.append((targets, file)) }
+                        }
+                    }
+                    for (targets, file) in deliveries { targets.forEach { $0(file) } }
+                }
+                let started = (resolveBatch(liveIds) |> take(1)).start(next: { finish($0) }, completed: { batch.set(nil); finish(nil) })
+                if cancelled.with({ $0 }) { started.dispose() } else { batch.set(started) }
+            }
+        }
+    }
+
+    private final class AccountFilesEntry {
+        weak var account: Account?
+        let files: Files
+        init(account: Account, files: Files) { (self.account, self.files) = (account, files) }
+    }
+
+    private static let filesLock = NSLock()
+    private static var accountFiles: [ObjectIdentifier: AccountFilesEntry] = [:]
+
+    public static func files(for engine: TelegramEngine) -> Files {
+        let account = engine.account, key = ObjectIdentifier(account)
+        return filesLock.withLock {
+            if let existing = accountFiles[key], existing.account === account { return existing.files }
+            accountFiles = accountFiles.filter { $0.value.account != nil }
+            let created = Files(engine: engine)
+            accountFiles[key] = AccountFilesEntry(account: account, files: created)
+            return created
+        }
+    }
+
+    public static func file(id: Int64, engine: TelegramEngine) -> Signal<TelegramMediaFile?, NoError> { files(for: engine).load(fileId: id) }
+    public static func file(id: Int64, context: any AccountContextProtocol) -> Signal<TelegramMediaFile?, NoError> { files(for: context.engine).load(fileId: id) }
+    public static func clearFiles(for account: Account) { filesLock.withLock { _ = accountFiles.removeValue(forKey: ObjectIdentifier(account)) } }
+    public static func setFiles(_ files: Files, for account: Account) { filesLock.withLock { accountFiles[ObjectIdentifier(account)] = AccountFilesEntry(account: account, files: files) } }
+
     public static func resolved(_ descriptor: FrameSourceDescriptor, fileId: Int64, file: TelegramMediaFile? = nil,
                                 resource: TelegramMediaResource? = nil,
                                 forcedTint: Bool = false, engine: @escaping () -> TelegramEngine?,
                                 resolveFile: ((Int64) -> Signal<TelegramMediaFile?, NoError>)? = nil) -> FrameSourceResolved {
+        if let file, let active = engine() { files(for: active).remember(file) }
         let known = file.map { ($0.immediateThumbnailData, $0.dimensions?.size ?? .zero) }
         let pending = file == nil ? Promise<(Data?, CGSize)>() : nil
         return FrameSourceResolved(descriptor: descriptor, outline: { reply in
             guard resource == nil else { return nil }
             if let known { reply(known.0, known.1); return nil }
+            if resolveFile == nil, let active = engine(), let cached = files(for: active).cached(fileId: fileId) {
+                reply(cached.immediateThumbnailData, cached.dimensions?.size ?? .zero)
+                return nil
+            }
             guard let pending else { return nil }
             return (pending.get() |> take(1) |> deliverOnMainQueue).start(next: { reply($0.0, $0.1) }).dispose
         }) { deliver in
             guard let engine = engine() else { deliver(nil); return nil }
-            return loadResolved(file: file, pending: pending, resolve: {
-                resolveFile?(fileId) ?? (engine.stickers.resolveInlineStickers(fileIds: [fileId]) |> map { $0[fileId] })
+            let store = files(for: engine)
+            let cached = file ?? (resolveFile == nil ? store.cached(fileId: fileId) : nil)
+            return loadResolved(file: cached, pending: pending, resolve: {
+                resolveFile?(fileId) ?? store.load(fileId: fileId)
             }, fetch: { file, group -> Signal<EngineMediaResource.ResourceData, NoError> in
                 let resource = resource ?? file.resource
                 if let bundle = resource as? LocalBundleResource {

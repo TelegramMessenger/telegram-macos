@@ -426,8 +426,7 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
             let resolved = self.withKnownFile(attachment)
             let still = isLite(.emoji) || Platform.current.accessibility.reduceMotion
             guard let reg = EmojiFrames.register(fileId: resolved.fileId, file: resolved.file, context: context,
-                                                 textColor: theme.textColor, explicitColor: resolved.color,
-                                                 resolveFile: { [weak context] id in context?.inlinePacksContext.load(fileId: id) ?? .single(nil) }) else { return nil }
+                                                 textColor: theme.textColor, explicitColor: resolved.color) else { return nil }
             let mode = self.interactions.emojiPlayPolicy.frameMode(still: still || reg.kind == .stillImage)
             return InputEmojiFrame(key: reg.key, mode: mode, tint: reg.tint?.loomSRGBHex(uppercase: false),
                                    dimensions: resolved.file?.dimensions?.size, registration: reg.registration)

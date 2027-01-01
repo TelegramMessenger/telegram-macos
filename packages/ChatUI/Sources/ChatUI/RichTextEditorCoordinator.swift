@@ -163,9 +163,7 @@ final class RichTextEditorCoordinator {
             guard let context, let fileId = Int64(id) else { return nil }
             let known = emoji(id)
             let still = context.isLite(.emoji) || Platform.current.accessibility.reduceMotion
-            guard let reg = EmojiFrames.register(fileId: fileId, file: known, context: context,
-                                                 textColor: theme().colors.text,
-                                                 resolveFile: { [weak context] fid in context?.inlinePacksContext.load(fileId: fid) ?? .single(nil) }) else { return nil }
+            guard let reg = EmojiFrames.register(fileId: fileId, file: known, context: context, textColor: theme().colors.text) else { return nil }
             let mode = EmojiFramePlayback.loop.mode(still: still || reg.kind == .stillImage)
             return EditorEmojiFrame(key: reg.key, mode: mode, tint: reg.tint?.loomSRGBHex(uppercase: false),
                                     placeholder: reg.placeholder, dimensions: known?.dimensions?.size, registration: reg.registration)
