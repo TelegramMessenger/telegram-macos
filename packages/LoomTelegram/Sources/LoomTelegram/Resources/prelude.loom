@@ -30,6 +30,7 @@ let fileRowGap = 10
 let fileRowTop = 12
 let fileRowBottom = 12
 let fileRowTitleTop = 2
+let fileRowDate = 0
 let memberRowHeight = 64
 let memberPhoto = 51
 let memberRowInset = 20

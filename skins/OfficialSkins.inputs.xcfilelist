@@ -343,6 +343,7 @@ $(SRCROOT)/skins/tdesktop/components/ProfileBioFrame.loom
 $(SRCROOT)/skins/tdesktop/components/ProfileCardFill.loom
 $(SRCROOT)/skins/tdesktop/components/ProfileCornerFrame.loom
 $(SRCROOT)/skins/tdesktop/components/ProfileEditorAction.loom
+$(SRCROOT)/skins/tdesktop/components/ProfileFileText.loom
 $(SRCROOT)/skins/tdesktop/components/ProfileFileTile.loom
 $(SRCROOT)/skins/tdesktop/components/ProfileGiftBubble.loom
 $(SRCROOT)/skins/tdesktop/components/ProfileGlassAction.loom
