@@ -12,7 +12,6 @@ import TelegramMedia
 import TelegramMediaResources
 import EmojiCatalog
 import FeatureNavigation
-import InlineStickerLayer
 import InputDataUI
 import ChatModeTypes
 import LoomApp
@@ -363,7 +362,7 @@ public final class StickerSetMedia: LoomBoundLibrary, LoomAppDataHost {
                 let mask = file.attributes.contains { if case .Sticker(_, _, .some) = $0 { return true }; return false }
                 return ["id": .string(id), "emojiText": item.file.customEmojiAlt.map(Value.string) ?? .null,
                         "stickerText": item.file.stickerDisplayText.map(Value.string) ?? .null, "premium": .bool(premium), "premiumEmoji": .bool(file.isPremiumEmoji), "mask": .bool(mask),
-                        "dimensions": StickerPremiumPreview.dimensionsRecord(file.dimensions?.size), "effectDimensions": premium ? StickerPremiumPreview.dimensionsRecord(file.premiumEffect?.dimensions.size) : .null]
+                        "dimensions": (file.dimensions?.size).map { .record(["width": .double(Double($0.width)), "height": .double(Double($0.height))]) } ?? .null, "effectDimensions": premium ? (file.premiumEffect?.dimensions.size).map { .record(["width": .double(Double($0.width)), "height": .double(Double($0.height))]) } ?? .null : .null]
             }
             if sets[key] == nil { sets[key] = pack }
             return ["id": .string(key), "kind": .string(info.kind), "title": .string(info.title), "name": .string(info.shortName),
