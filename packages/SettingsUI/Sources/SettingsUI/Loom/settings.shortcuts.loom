@@ -190,6 +190,10 @@ func removeCustom(id) {
 on search(id, text) { query = text }
 
 on key(name) {
+    if name == "escape" && picking && query != "" {
+        query = ""
+        return
+    }
     let command = name == "return" && picking && focusedField == "command_search" && trim(query) != "" ? first(foundCommands()) : nil
     if command != nil { emit("open", "pick:" + command.id) } else { ui.pass() }
 }

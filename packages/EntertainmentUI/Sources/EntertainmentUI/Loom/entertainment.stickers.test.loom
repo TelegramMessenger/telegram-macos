@@ -427,6 +427,25 @@ test "Escape brings the group tab back after category search" {
     expect(!element("category.7").exists && element("search").frame.height == 30)
 }
 
+test "leaving a typed sticker search releases the field and brings the categories back" {
+    focus("search")
+    set(query: "cat")
+    handle("runSearch")
+    expect(searchFocused && searching())
+    handle("key", args: ["escape"])
+    expect(query == "" && !searching())
+    expectCall("ui.unfocus", count: 1)
+}
+
+test "a tab click during a typed sticker search releases the field" {
+    focus("search")
+    set(query: "cat")
+    handle("runSearch")
+    handle("selectTab", args: ["recent"])
+    expect(query == "" && !searching())
+    expectCall("ui.unfocus", count: 1)
+}
+
 test "sticker restriction text follows the ban" {
     set(chat: ["banned": nil])
     expect(restriction() == "")
