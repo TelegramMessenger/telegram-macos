@@ -287,10 +287,8 @@ func drawChatMessagePhoto(arguments: TransformImageArguments, data: ImageRenderD
         let blurred = blurredMediaImage(thumbnail, size: small, strong: true, quality: .automatic)
         return side > small.width ? blurred.flatMap { blurredMediaImage($0, size: CGSize(width: side, height: side), strong: false, quality: .automatic) } : blurred
     }
-    return arguments.layered(scale: scale, rect: arguments.centered(size, scale: scale), blurred: blurred, image: image,
-                             isHighQuality: data.fullSizeComplete && image != nil, quality: data.fullSizeComplete ? .low : .medium) { drawing in
-        arguments.drawBackdrop(thumbnail ?? image, in: &drawing)
-    }
+    return arguments.composed(PictureRule(under: .backdrop, sharpness: .lowWhenComplete), size: size, scale: scale, blurred: blurred, image: image,
+                              isHighQuality: data.fullSizeComplete && image != nil, complete: data.fullSizeComplete, backdrop: thumbnail ?? image)
 }
 
 public func chatMessageWebFilePhoto(account: Account, photo: TelegramMediaWebFile, scale:CGFloat, useActualDimensions: Bool = false, synchronousLoad: Bool = false) -> Signal<ImageDataTransformation, NoError> {
