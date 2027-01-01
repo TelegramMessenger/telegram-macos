@@ -121,3 +121,24 @@ test "the leading slot shows the verification icon from its own file" {
     expect(sticker.fileId == "6" && sticker.loops && sticker.width == 20 && sticker.height == 20)
     expect(!element("stars").exists && !element("badge").exists)
 }
+
+test "status frames play twice or loop only for a large badge and tint only the right packs" {
+    expect(statusFrame(["fileId": "7", "loops": false], null, false) == "")
+    expect(statusFrame(["fileId": "7", "loops": false], ["id": "8", "key": "old"], false) == "")
+    expect(statusFrame(["fileId": "7", "loops": false], ["id": "7", "key": "a", "found": true, "defaultPack": true], false) == "frames:a:once:count=2:end=first:rate=30:tint")
+    expect(statusFrame(["fileId": "7", "loops": true], ["id": "7", "key": "b", "found": true, "paintToText": false], false) == "frames:b:loop:rate=30")
+    expect(statusFrame(["fileId": "7", "loops": true], ["id": "7", "key": "a", "found": true, "defaultPack": true], true) == "frames:a:still:rate=30:tint")
+    expect(statusFrame(["fileId": "7", "loops": true], ["id": "7", "key": "b", "found": true, "paintToText": false, "still": true], false) == "frames:b:still:rate=30")
+}
+
+test "a reused status keeps its resolved frame only in the same account" {
+    handle("update", args: [["mask": 24, "statusFile": "7", "selected": false, "source": "a", "color": ""]])
+    set(file: ["id": "7", "key": "sample", "found": true, "paintToText": true])
+    expect(statusFrame(sticker, file, false) == "frames:sample:once:count=2:end=first:rate=30:tint")
+    handle("update", args: [["mask": 24, "statusFile": "7", "selected": true, "source": "a", "color": ""]])
+    expect(sticker.tint == "listSelectionText" && file.key == "sample")
+    handle("update", args: [["mask": 24, "statusFile": "7", "selected": true, "source": "b", "color": ""]])
+    expect(file == null && statusFrame(sticker, file, false) == "")
+    handle("update", args: [["mask": 8, "selected": true, "source": "b", "color": ""]])
+    expect(sticker == null && file == null && element("badge").exists && !element("emoji").exists)
+}

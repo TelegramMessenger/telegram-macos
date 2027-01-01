@@ -10,7 +10,6 @@ import PlatformServices
 import LoomCore
 import LoomUI
 import LottiePlayer
-import InlineStickerLayer
 
 public final class LoomEmojiStatusLayer: LoomSlotLayer {
     public static let prefix = "peerStatus:"
@@ -98,7 +97,6 @@ public final class LoomEmojiStatusLayer: LoomSlotLayer {
         }
     }
 
-    public func attached(to host: LoomHost?) { status.visibilityView = host as? PlatformHost }
     public func setPlayable(_ playable: Bool) { status.setPlayable(playable) }
 }
 

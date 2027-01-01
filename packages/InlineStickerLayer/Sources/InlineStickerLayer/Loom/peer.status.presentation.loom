@@ -30,6 +30,11 @@ func statusEmojiFile(next, p) = p.emoji == "status" ? next.statusFile : p.emoji 
 
 func tintsFile(file, fileId) = file == null || file.id != fileId || !file.found || file.defaultPack || file.paintToText
 
+func statusFrame(s, file, still) {
+    let mode = still || file.still ? "still" : s.loops ? "loop" : "once:count=2:end=first"
+    return file == null || file.id != s.fileId || !file.key ? "" : "frames:" + file.key + ":" + mode + ":rate=30" + (tintsFile(file, s.fileId) ? ":tint" : "")
+}
+
 func keepsSticker(current, next, p, file) {
     let fileId = statusEmojiFile(next, p)
     let size = statusSize(next, p)
@@ -61,12 +66,13 @@ on update(next) {
     let p = statusPresentation(next.mask)
     let fileId = statusEmojiFile(next, p)
     if fileId == "" {
+        file = null
         sticker = null
     } else if !keepsSticker(sticker, next, p, file) {
         let size = statusSize(next, p)
         let loops = next.big && !next.playTwice
         serial = serial + 1
-        if file != null && file.id != fileId {
+        if file != null && (file.id != fileId || sticker.source != next.source) {
             file = null
         }
         sticker = ["key": "\(fileId):\(serial)", "fileId": fileId, "loops": loops, "tint": statusTint(next), "custom": next.color != "",
@@ -107,9 +113,11 @@ ZStack(alignment: .leading) {
                     Picture(name: icon).transition(badgeExit).id("badge")
                 }
             }
-            for s in sticker ? [sticker] : [] key s.key {
-                StatusEmoji(name: "statusEmoji:\(s.fileId):\(s.loops ? 1 : 0):\(s.width):\(s.height)", tint: s.tint)
-                    .frame(width: s.width, height: s.height).transition(s.appear + stickerExit).id("emoji")
+            for s in sticker ? [sticker] : [] key s.source + ":" + s.fileId {
+                let source = statusFrame(s, file, status.still)
+                ZStack {
+                    if source != "" { TintedMedia(name: source, ink: s.tint).frame(width: s.width, height: s.height) }
+                }.frame(width: s.width, height: s.height).transition(s.appear + stickerExit).id("emoji")
             }
         }
     }

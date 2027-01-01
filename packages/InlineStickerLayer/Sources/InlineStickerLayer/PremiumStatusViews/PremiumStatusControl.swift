@@ -4,6 +4,7 @@ import PlatformServices; import Colors; import FoundationUtils
 import LoomUI
 import TelegramCore
 import Foundation
+import SwiftSignalKit
 import TelegramUtils
 import TelegramTheme
 
@@ -17,14 +18,15 @@ func bundledStatusDocument(_ name: String) -> Document? {
     return try? Document(data: data, limits: .bundled)
 }
 
-public final class PremiumStatusLayer {
+public final class PremiumStatusLayer: LoomFixedLayer {
+    public var nativeContent: LoomHostLayer { layer }
     private static var document: Document? { PremiumStatusPresentation.document }
 
     public let layer = SimpleLayer()
     private let host: LoomLayerHost?
-    private var source: (account: Account, inlinePacksContext: InlineStickersContext?)?
-    private weak var sticker: InlineStickerItemLayer?
-    private var stickerLoops = false
+    private let lookup = MetaDisposable()
+    private var requested: String?
+    private var frame: EmojiFrameRegistration?
     private let peerObservation = PremiumStatusPeerObservation()
     private var lite = false
     private var playing = false
@@ -32,7 +34,7 @@ public final class PremiumStatusLayer {
     var presentation: PremiumStatusPresentation?
     var onUpdate: (() -> Void)?
 
-    public weak var visibilityView: PlatformHost? { didSet { sticker?.superview = visibilityView } }
+    deinit { lookup.dispose() }
 
     public init() {
         host = Self.document.map { LoomLayerHost(document: $0, theme: loomAppTheme(), trust: .app, startsSources: false, rendersInitially: false) }
@@ -45,7 +47,6 @@ public final class PremiumStatusLayer {
         }
         if let host {
             host.sizesToFit = true
-            host.hostedLayers = { [weak self] element in self?.makeSticker(element) }
             layer.addSublayer(host.layer)
         }
     }
@@ -53,10 +54,9 @@ public final class PremiumStatusLayer {
     public var size: CGSize { layer.bounds.size }
 
     public func set(_ peer: EngineRawPeer, account: Account, inlinePacksContext: InlineStickersContext?, left: Bool, color: PlatformColor?, isSelected: Bool, isBig: Bool, animated: Bool, playTwice: Bool = true, isLite: Bool, autoupdate: Bool = true) {
-        lite = isLite
+        lite = isLite || Platform.current.accessibility.reduceMotion
         presentation = PremiumStatusPresentation.forPeer(peer, left: left)
         if let host {
-            source = (account, inlinePacksContext)
             var giftColor = ""
             if let status = peer.emojiStatus, case let .starGift(_, _, _, _, _, innerColor, _, _, _) = status.content {
                 giftColor = theme.contentFilter.apply(PlatformColor(UInt32(innerColor))).loomSRGBHex(uppercase: true)
@@ -72,12 +72,13 @@ public final class PremiumStatusLayer {
                 "playTwice": .bool(playTwice),
                 "color": .string(color?.loomSRGBHex(uppercase: true) ?? ""),
                 "animated": .bool(animated),
-                "source": .string(sourceKey),
+                "source": .string(sourceKey), "still": .bool(lite),
             ]))
             host.theme = loomAppTheme()
             host.handle("prepare", [next])
             host.updateNow()
             host.handle("update", [next])
+            resolve(account, inlinePacksContext, source: sourceKey)
             host.updateNow()
             let size = host.layer.bounds.size
             if layer.bounds.size != size {
@@ -92,46 +93,29 @@ public final class PremiumStatusLayer {
         }
     }
 
-    private func makeSticker(_ element: any LoomMediaSlot) -> LoomHostedLayer? {
-        let parts = element.image.split(separator: ":")
-        guard parts.count == 5, parts[0] == "statusEmoji", let fileId = Int64(parts[1]), let width = Double(parts[3]), let height = Double(parts[4]),
-              let source, let host else { return nil }
-        let loops = parts[2] == "1"
-        let tint = PlatformColor(host.theme.color(element.tint, default: "accent"))
-        let previous = sticker?.fileId == fileId ? sticker : nil
-        let current = InlineStickerItemLayer(account: source.account, inlinePacksContext: source.inlinePacksContext,
-                                             emoji: .init(fileId: fileId, file: previous?.file, emoji: ""), size: CGSize(width: width, height: height),
-                                             playPolicy: loops ? .loop : .playCount(2), checkStatus: true, getColors: { file in
-            guard isDefaultStatusesPackId(file.emojiReference) || file.paintToText else { return [] }
-            return [.init(keyPath: "", color: tint)]
-        })
-        current.stopped = previous != nil && stickerLoops == loops ? previous?.stopped ?? false : false
-        current.superview = visibilityView
-        current.fileDidUpdate = { [weak self, weak current] file in
-            guard let self, let current, self.sticker === current else { return }
-            self.publishFile(fileId, file)
+    private func resolve(_ account: Account, _ packs: InlineStickersContext?, source: String) {
+        guard case let .record(sticker)? = host?.value(of: "sticker"), let id = sticker["fileId"]?.asString, let fileId = Int64(id) else {
+            lookup.set(nil)
+            requested = nil
+            frame = nil
+            return
         }
-        sticker?.fileDidUpdate = nil
-        sticker = current
-        stickerLoops = loops
-        if current.hasFileResolutionResult {
-            DispatchQueue.main.async { [weak self, weak current] in
-                guard let self, let current, self.sticker === current else { return }
-                self.publishFile(fileId, current.file)
-            }
-        }
-        return LoomAnimatedEmoji(current, respectsLiteMode: false)
-    }
-
-    private func publishFile(_ fileId: Int64, _ file: TelegramMediaFile?) {
-        guard let host else { return }
-        host.set("file", .record(LoomRecord([
-            "id": .string("\(fileId)"),
-            "found": .bool(file != nil),
-            "defaultPack": .bool(isDefaultStatusesPackId(file?.emojiReference)),
-            "paintToText": .bool(file?.paintToText ?? false),
-        ])))
-        host.updateNow()
+        let request = source + ":" + id
+        guard requested != request else { return }
+        requested = request
+        frame = nil
+        let engine = TelegramEngine(account: account)
+        let files = packs?.load(fileId: fileId) ?? (engine.stickers.resolveInlineStickers(fileIds: [fileId]) |> map { $0[fileId] })
+        lookup.set((files |> deliverOnMainQueue).start(next: { [weak self] file in
+            guard let self, self.requested == request, let host = self.host else { return }
+            self.frame = file.flatMap { EmojiFrames.register(file: $0, engine: engine) }
+            host.set("file", .record([
+                "id": .string(id), "found": .bool(file != nil), "key": .string(self.frame?.key ?? ""),
+                "still": .bool(self.frame?.kind == .stillImage),
+                "defaultPack": .bool(isDefaultStatusesPackId(file?.emojiReference)), "paintToText": .bool(file?.paintToText ?? false)
+            ]))
+            host.updateNow()
+        }))
     }
 
     private func updatePlayback() {

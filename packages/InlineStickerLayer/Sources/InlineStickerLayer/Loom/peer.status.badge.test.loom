@@ -3,9 +3,14 @@ test "an unresolved status draws no artwork or accessible item" {
 }
 
 test "the badge positions its natural artwork at the media origin and localizes its accessibility label" {
-    set(badge: ["width": 34, "height": 16, "label": "emojiStatus"])
+    handle("peerBadge", args: [["isVerified": true, "hasEmojiStatus": true, "statusKey": "status"], false])
     expect(element("statusArtwork").frame.x == 0)
     expect(element("statusArtwork").frame.y == 0)
     expect(element("statusArtwork").frame.width == 34)
     expect(element("statusArtwork").frame.height == 16)
+}
+
+test "selected rows use the active badge and selection ink" {
+    expect(resolvedBadge(["isVerified": true, "selected": true], false).image == "icon.peerVerifiedActive")
+    expect(resolvedBadge(["isVerified": true, "selected": true], false).ink == "listSelectionText")
 }

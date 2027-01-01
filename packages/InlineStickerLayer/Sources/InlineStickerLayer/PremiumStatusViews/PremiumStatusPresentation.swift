@@ -1,22 +1,11 @@
 import Foundation
 import LoomApp
-import PlatformServices
 import TelegramCore
-import TelegramTheme
 
 public enum PremiumStatusBadge: String {
     case scam, fake, verified, premium
 
     public var icon: String { "icon.peer" + rawValue.capitalized }
-
-    public func image(_ color: PlatformColor) -> LoomPixelImage? {
-        switch self {
-        case .scam: return theme.icons[.scam]
-        case .fake: return theme.icons[.fake]
-        case .verified: return theme.icons[.verifyDialog]
-        case .premium: return theme.chat.premiumBadge(color)
-        }
-    }
 }
 
 struct PremiumStatusPresentation {
