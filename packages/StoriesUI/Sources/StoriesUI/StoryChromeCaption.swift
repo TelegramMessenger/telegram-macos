@@ -1,3 +1,4 @@
+import LoomTelegram
 import LoomSignalBridge
 import PlatformServices
 import FoundationUtils
@@ -70,7 +71,7 @@ func storyEntities(_ text: String, _ entities: [MessageTextEntity]) -> Value {
     let colors = entities.flatMap { entity -> [Value] in
         guard case let .Pre(language) = entity.type else { return [] }
         return codeSyntaxColors(text, NSRange(entity.range), language, look: darkAppearance).map { range, color in
-            .record(["offset": .int(range.location), "length": .int(range.length), "color": .string(StoryStreamHex.rgba(color))])
+            .record(["offset": .int(range.location), "length": .int(range.length), "color": .string(LoomColorHex.clampedSRGB(color))])
         }
     }
     return .list((LoomInputRichText.displayRecords(entities).asList ?? []) + colors)

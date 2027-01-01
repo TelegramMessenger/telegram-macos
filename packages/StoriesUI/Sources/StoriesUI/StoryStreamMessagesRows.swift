@@ -13,8 +13,8 @@ import ChatModeTypes
 import ChatCore
 import InputDataUI
 import LoomApp
+import LoomTelegram
 
-private let storyStreamCrownSize: CGSize = themeImage(.iconLiveStreamTopCrown).precomposed(PlatformColor.white.withAlphaComponent(0.7)).backingSize
 private let storyStreamLiveBadgeSize: CGSize = generateLiveStreamBadge(fontSize: 7).backingSize
 
 final class StoryStreamRow {
@@ -81,23 +81,21 @@ final class StoryStreamRowFactory {
         }
         var fields: [String: Value] = [
             "id": .string(rowId), "kind": "message", "blur": .bool(isAdmin), "spark": .bool(paidStars != nil),
-            "bg": .string(paidStars.map { StoryStreamHex.rgba(getStarAmountColorMapping(value: $0), alpha: preview ? 1 : 0.6) } ?? ""),
+            "bg": .string(paidStars.map { LoomColorHex.clampedSRGB(getStarAmountColorMapping(value: $0).withAlphaComponent(preview ? 1 : 0.6)) } ?? ""),
             "av": avatar(message), "label": .string(peerName(message)), "message": .string(message.text),
             "title": .string(title), "text": .string(shown.text), "entities": storyEntities(shown.text, shown.entities), "emoji": .record(LoomRecord(emoji)),
-            "colors": .record(["link": .string(StoryStreamHex.rgba(colors.accent)), "code": .string(StoryStreamHex.rgba(colors.monospacedCode)), "pre": .string(StoryStreamHex.rgba(colors.monospacedPre))]),
-            "ink": .string(StoryStreamHex.rgba(darkAppearance.colors.text)), "dim": .string(StoryStreamHex.rgba(darkAppearance.colors.grayText)),
+            "colors": .record(["link": .string(LoomColorHex.clampedSRGB(colors.accent)), "code": .string(LoomColorHex.clampedSRGB(colors.monospacedCode)), "pre": .string(LoomColorHex.clampedSRGB(colors.monospacedPre))]),
+            "ink": .string(LoomColorHex.clampedSRGB(darkAppearance.colors.text)), "dim": .string(LoomColorHex.clampedSRGB(darkAppearance.colors.grayText)),
         ]
         if let paidStars {
             fields["stars"] = stars(paidStars)
             let alone = message.text.isEmpty
-            fields["price"] = .record(["alone": .bool(alone), "text": .string(alone ? String(paidStars) : paidStars.prettyNumber),
-                                       "star": .string(StoryStreamImages.starName(alone ? .white : .white.withAlphaComponent(0.6)))])
+            fields["price"] = .record(["alone": .bool(alone), "text": .string(alone ? String(paidStars) : paidStars.prettyNumber)])
         }
         if isAdmin {
             fields["live"] = icon("live", StoryStreamImages.liveName, storyStreamLiveBadgeSize)
         }
         if let position {
-            fields["crown"] = icon("crown", StoryStreamImages.crownName, storyStreamCrownSize)
             fields["rank"] = .string(String(position))
         }
         return StoryStreamRow(id: rowId, message: message, position: position, copyText: value, fields: fields, registrations: registrations)
@@ -111,8 +109,8 @@ final class StoryStreamRowFactory {
             "id": .string(id), "title": .string(title.prefixWithDots(30)),
             "date": .int(Int(message.date)), "lifetime": .int(Int(message.lifetime)), "now": .int(Int(now)),
             "scale": .double(System.backingScale), "live": .bool(message.id.space == .remote),
-            "color": .string(StoryStreamHex.rgba(color, alpha: 1)), "tint": .string(StoryStreamHex.rgba(color, alpha: 0.2)),
-            "members": .string(StoryStreamHex.rgba(GroupCallTheme.membersColor, alpha: 0.5)),
+            "color": .string(LoomColorHex.clampedSRGB(color.withAlphaComponent(1))), "tint": .string(LoomColorHex.clampedSRGB(color.withAlphaComponent(0.2))),
+            "members": .string(LoomColorHex.clampedSRGB(GroupCallTheme.membersColor.withAlphaComponent(0.5))),
             "av": avatar(message), "label": .string(title), "value": stars(amount)
         ])
     }
