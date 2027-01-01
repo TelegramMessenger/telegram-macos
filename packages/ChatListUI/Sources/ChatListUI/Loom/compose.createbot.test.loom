@@ -336,17 +336,63 @@ test "a bot name over 64 characters turns Create off and Return shakes it" {
     expectCall("peers.createBot", count: 1)
 }
 
-test "a new bot that gets no answer can be created again after 30 seconds" {
+test "a create with no answer says so after 30 seconds and is not sent a second time" {
     scenario("silent")
     handle("appear")
     handle("primary")
     advance(29999)
-    expect(submitting && button.loading)
+    expectCall("ui.info", count: 0)
     advance(1)
-    expect(!submitting && !button.loading && botName == "Weather Helper" && canCreate())
     expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    expect(button.loading && submitting)
+    handle("primary")
+    expectCall("peers.createBot", count: 1)
+    advance(15000)
+    expectCall("ui.done", args: ["6001"], count: 1)
+    expectCall("ui.info", count: 1)
+}
+
+test "a refusal after the connection message gives the Create button back" {
+    scenario("silentRefused")
+    handle("appear")
+    handle("primary")
+    advance(45000)
+    expectCall("ui.info", count: 2)
+    expect(!button.loading && canCreate())
     handle("primary")
     expectCall("peers.createBot", count: 2)
+}
+
+test "a closed Create Bot shows no connection message and no chat" {
+    scenario("silent")
+    handle("appear")
+    handle("primary")
+    tap("dismiss")
+    advance(45000)
+    expectCall("ui.info", count: 0)
+    expectCall("ui.toast", count: 0)
+    expectCall("peers.createBot", count: 1)
+}
+
+test "a covered Create Bot that comes back still waits for the first answer" {
+    scenario("silent")
+    handle("appear")
+    handle("primary")
+    handle("willDisappear")
+    advance(30000)
+    handle("willAppear")
+    handle("primary")
+    expectCall("ui.info", count: 0)
+    expectCall("peers.createBot", count: 1)
     advance(15000)
-    expectCall("ui.done", count: 0)
+    expectCall("ui.done", args: ["6001"], count: 1)
+}
+
+test "a create answered in time shows no connection message" {
+    scenario("retry")
+    handle("appear")
+    handle("primary")
+    advance(500)
+    advance(30000)
+    expectCall("ui.info", count: 1)
 }
