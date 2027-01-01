@@ -49,6 +49,7 @@ pub fn normalized_language(language: &str) -> Option<String> {
         "f90" => "fortran",
         "pycon" | "ipython" | "ipython3" => "python",
         "systemverilog" => "verilog",
+        "php3" | "php4" | "php5" => "php",
         "delphi" => "pascal",
         "mdx" => "markdown",
         label => label,
