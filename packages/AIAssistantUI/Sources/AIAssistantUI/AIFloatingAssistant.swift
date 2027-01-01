@@ -274,7 +274,7 @@ public final class AIFloatingAssistant {
     }
     private var refreshScheduled = false
     private var avatarCache: [Int64: LoomPixelImage] = [:]
-    private var duckSlot: (content: LoomView, renderer: AIDuckChatBubbleRenderer)?
+    private var duckSlot: (content: any LoomPageView, renderer: AIDuckChatBubbleRenderer)?
     private var duckBubbleTimer: Foundation.Timer?
     private var duckBubbleTick: TimeInterval = 0
     private var duckBubblePacer = AIDuckBubblePacer()
@@ -773,18 +773,17 @@ public final class AIFloatingAssistant {
         bubble.setUnread(state.unread)
     }
 
-    private func makeDuckBubble() -> (content: LoomView, renderer: AIDuckChatBubbleRenderer)? {
-        guard let host, let content = bubble.content else { return nil }
-        let renderer = AIDuckChatBubbleRenderer()
-        var theme = content.theme
-        theme.images = { [weak self] name in AIDuckChatBubbleRenderer.imageOwner(name).flatMap { self?.avatarCache[$0] } }
-        let slot = LoomView(document: content.pageDocument, theme: theme,
-                            initialState: ["chatSurface": .bool(true)], frame: fullSpace,
-                            trust: content.trust, startsSources: false)
-        slot.backgroundToken = "clear"
-        slot.acceptsFocus = false
-        renderer.onChange = { [weak slot] value in _ = slot?.handle("showSoap", [value]) }
-        slot.onEmit = { [weak self, weak slot] name, _ in
+    private func makeDuckBubble() -> (content: any LoomPageView, renderer: AIDuckChatBubbleRenderer)? {
+        guard let host, let content = bubble.content, let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
+        let images = LoomChainedImageSource(.prefix("duck.avatar:")) { [weak self] name, _, _, _, update in
+            update(AIDuckChatBubbleRenderer.imageOwner(name).flatMap { self?.avatarCache[$0] }, false)
+            return nil
+        }
+        guard let screen = LoomEmbeddedScreen(.bundled(id: "ai.floating.bubble", bundle: .module), environment: environment, account: context, frame: fullSpace, state: ["chatSurface": .bool(true)],
+                                              images: images, prefetchImages: false) else { return nil }
+        let renderer = AIDuckChatBubbleRenderer(), slot = screen.platformView
+        renderer.onChange = { screen.handle("showSoap", [$0]) }
+        screen.onEvent = { [weak self, weak slot] name, _ in
             guard name == "chatHidden", let self, let slot, self.duckSlot?.content === slot else { return }
             self.finishHidingDuckBubble()
         }
@@ -806,7 +805,7 @@ public final class AIFloatingAssistant {
     }
 
     @discardableResult
-    private func configureDuckBubble(_ slot: LoomView, _ renderer: AIDuckChatBubbleRenderer, key: [Int64], busy: Bool) -> [Int64] {
+    private func configureDuckBubble(_ slot: any LoomPageView, _ renderer: AIDuckChatBubbleRenderer, key: [Int64], busy: Bool) -> [Int64] {
         for id in key {
             if avatarCache[id] != nil { renderer.showImage(for: id) }
         }
@@ -842,7 +841,7 @@ public final class AIFloatingAssistant {
         duckBubbleKey = key
         if slot.frame != fullSpace { slot.frame = fullSpace }
         configureDuckBubble(slot, renderer, key: key, busy: busy)
-        if fresh { _ = slot.handle("showChat", [.double(from)]) }
+        if fresh { _ = slot.runtime.handle("showChat", [.double(from)]) }
         loadDuckBubbleAvatars(key, agents: agents)
         startDuckBubble()
     }
@@ -865,7 +864,7 @@ public final class AIFloatingAssistant {
         }))
     }
 
-    private func duckBubbleCenter(in slot: LoomView) -> CGPoint {
+    private func duckBubbleCenter(in slot: any LoomPageView) -> CGPoint {
         let center = slot.point(NSPoint(x: bubble.frame.midX, y: bubble.frame.midY), fromHost: host)
         return CGPoint(x: center.x, y: slot.bounds.maxY - center.y)
     }
@@ -881,7 +880,7 @@ public final class AIFloatingAssistant {
         }
     }
 
-    private func duckBubbleCalm(_ slot: LoomView, _ renderer: AIDuckChatBubbleRenderer) -> Bool {
+    private func duckBubbleCalm(_ slot: any LoomPageView, _ renderer: AIDuckChatBubbleRenderer) -> Bool {
         guard !viewportAnimating, panel == nil, closingPanel == nil, renderer.isCalm, let physics = renderer.physics else { return false }
         return slot.frame == fullSpace && physics.bounds == slot.bounds && physics.duckCenter == duckBubbleCenter(in: slot)
     }
@@ -946,7 +945,7 @@ public final class AIFloatingAssistant {
     private func hideDuckBubble(afterPop: Bool = false) {
         duckBubbleDisposable.set(nil)
         guard let slot = duckSlot?.content else { return }
-        if !slot.handle("hideChat", [.double(duckBubbleOpacity ?? 1), .bool(afterPop)]) { releaseDuckBubble() }
+        if !slot.runtime.handle("hideChat", [.double(duckBubbleOpacity ?? 1), .bool(afterPop)]) { releaseDuckBubble() }
     }
 
     private func finishHidingDuckBubble() {
@@ -1497,8 +1496,8 @@ public final class AIFloatingAssistant {
             panel.content.layoutSubtreeIfNeeded()
         }
 
-        private static func walk(_ view: PlatformHost, _ visit: (LoomView) -> Void) {
-            if let loom = view as? LoomView { visit(loom) }
+        private static func walk(_ view: PlatformHost, _ visit: (any LoomPageView) -> Void) {
+            if let loom = view as? any LoomPageView { visit(loom) }
             for child in view.subhosts where !child.isHidden && child.alphaValue > 0 {
                 walk(child, visit)
             }
@@ -1653,7 +1652,7 @@ public final class AIFloatingAssistant {
         for remove in [panel.content.layer?.removeAnimation(forKey:), panel.clip.removeAnimation(forKey:), panel.sheets.layer?.removeAnimation(forKey:)] as [((String) -> Void)?] {
             for key in AIFloatingAssistant.morphKeys { remove?(key) }
         }
-        panel.content.handle("fly", [.null])
+        panel.fly(.null)
     }
 
     private func morph(_ panel: AIFloatingPanelView, opening: Bool) {
@@ -1701,7 +1700,7 @@ public final class AIFloatingAssistant {
             play("panel", panel.content.layer)
             play("clip", panel.clip)
             play("host", panel.sheets.layer)
-            panel.content.handle("fly", [motion["icon"] ?? .null])
+            panel.fly(motion["icon"] ?? .null)
             play("duck", bubble.content?.layer, "morph.duck")
             play("hide", panel.content.layer)
             play("show", bubble.content?.layer, "morph")

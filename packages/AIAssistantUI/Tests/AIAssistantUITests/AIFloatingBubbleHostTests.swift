@@ -12,7 +12,7 @@ private final class ScaledWindow: NSWindow {
 }
 
 final class AIFloatingBubbleHostTests: XCTestCase {
-    private func makeBubble() throws -> (AIFloatingBubbleView, LoomView, NSView) {
+    private func makeBubble() throws -> (AIFloatingBubbleView, any LoomPageView, NSView) {
         _ = TestTheme.systemGlassOnce
         let environment = LoomUIEnvironment(overrideTrust: .app) {
             LoomUIContext(theme: .light, localize: { $0 })

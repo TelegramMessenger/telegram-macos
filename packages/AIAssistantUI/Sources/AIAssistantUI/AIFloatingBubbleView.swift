@@ -20,7 +20,7 @@ final class AIFloatingBubbleView {
     }
 
     private var screen: LoomEmbeddedScreen?
-    var content: LoomView? { screen?.view }
+    var content: (any LoomPageView)? { screen?.platformView }
     var frame = NSRect(origin: .zero, size: AIFloatingBubbleView.size) {
         didSet {
             guard frame != oldValue else { return }
@@ -101,16 +101,12 @@ final class AIFloatingBubbleView {
     }
 
     func install(context: any AccountContextProtocol) {
-        guard let environment = (context as? LoomUIContextProviding)?.loomUI else {
-            return
-        }
+        guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return }
         install(environment: environment, account: context as AnyObject, images: (context as? LoomUIContextProviding)?.loomImages)
     }
 
     func install(environment: LoomUIEnvironment, account: AnyObject?, images: LoomImageSource?) {
-        guard screen == nil else {
-            return
-        }
+        guard screen == nil else { return }
         let canvas = AIFloatingBubbleView.canvasInset
         let frame = self.frame.insetBy(dx: -canvas, dy: -canvas)
         guard let screen = LoomEmbeddedScreen(
@@ -131,7 +127,7 @@ final class AIFloatingBubbleView {
         ) else {
             return
         }
-        source.onChange = { [weak screen] value in screen?.view.set("bubble", value) }
+        source.onChange = { [weak screen] value in screen?.set("bubble", value) }
         screen.onEvent = { [weak self] name, _ in
             switch name {
             case "accessibilityPress":
@@ -142,7 +138,7 @@ final class AIFloatingBubbleView {
                 break
             }
         }
-        let view = screen.view
+        let view = screen.platformView
         view.layer?.masksToBounds = false
         if #available(macOS 14.0, *) {
             view.clipsToBounds = false
@@ -456,14 +452,14 @@ final class AIFloatingAvatarHost: LoomSlotArtwork {
 final class AIFloatingDuckHost: LoomSlotLayer {
     var nativeContent: LoomHostLayer { duck.layer }
     private let duck: AIDuckRig
-    private weak var view: LoomView?
+    private weak var view: (any LoomPageView)?
 
     init(duck: AIDuckRig) {
         self.duck = duck
     }
 
     func attached(to host: LoomHost?) {
-        view = host as? LoomView
+        view = host as? any LoomPageView
         refresh()
     }
 

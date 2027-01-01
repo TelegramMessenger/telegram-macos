@@ -12,14 +12,14 @@ final class AIFloatingPanelView {
     private var avatarRevision = 0
     private var filled = NSSize.zero
 
-    var content: LoomView { screen.view }
+    var content: any LoomPageView { screen.platformView }
     var cornerRadius: CGFloat { sheets.layer?.cornerRadius ?? 0 }
 
     var frame: NSRect {
         didSet {
             guard frame != oldValue else { return }
             settled()
-            if plan?["frame"] != AIFloatingPanelResize.rect(frame) { content.handle("interrupt") }
+            if plan?["frame"] != AIFloatingPanelResize.rect(frame) { screen.handle("interrupt") }
             content.frame = AIFloatingPanelResize.canvas(frame)
             layoutChat()
         }
@@ -42,9 +42,7 @@ final class AIFloatingPanelView {
     }
 
     convenience init?(frame: NSRect, context: any AccountContextProtocol) {
-        guard let environment = (context as? LoomUIContextProviding)?.loomUI else {
-            return nil
-        }
+        guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
         self.init(frame: frame, environment: environment, account: context as AnyObject)
     }
 
@@ -69,7 +67,7 @@ final class AIFloatingPanelView {
             return nil
         }
         self.screen = screen
-        let view = screen.view
+        let view = content
         view.layer?.masksToBounds = false
         if #available(macOS 14.0, *) {
             view.clipsToBounds = false
@@ -91,28 +89,30 @@ final class AIFloatingPanelView {
         }
     }
 
+    func fly(_ track: Value) { screen.handle("fly", [track]) }
+
     func setAvatar(_ image: LoomPixelImage?) {
         guard image !== avatar.image else { return }
         avatarRevision += 1
         avatar = (image == nil ? "" : "panel-avatar:\(avatarRevision)", image)
-        content.set("avatar", .string(avatar.name))
+        screen.set("avatar", .string(avatar.name))
         content.updateNow()
     }
 
     func grab(at point: NSPoint, slack: CGFloat, flipped: Bool) -> PlatformCursorShape? {
         settled()
-        content.handle("grab", [.double(point.x), .double(point.y), AIFloatingPanelResize.rect(frame), .double(slack), .bool(flipped)])
+        screen.handle("grab", [.double(point.x), .double(point.y), AIFloatingPanelResize.rect(frame), .double(slack), .bool(flipped)])
         return AIFloatingPanelResize.cursor(plan?["name"])
     }
 
     func drag(to point: NSPoint, bounds: NSRect, margin: CGFloat) -> NSRect? {
-        content.handle("drag", [.double(point.x), .double(point.y), AIFloatingPanelResize.rect(bounds), .double(margin)])
+        screen.handle("drag", [.double(point.x), .double(point.y), AIFloatingPanelResize.rect(bounds), .double(margin)])
         return plan?.frame("frame")
     }
 
     func interruptResize() {
         settled()
-        content.handle("interrupt")
+        screen.handle("interrupt")
     }
 
     func settle(in frame: NSRect) {
@@ -130,7 +130,7 @@ final class AIFloatingPanelView {
     }
 
     private var plan: LoomRecord? {
-        guard case let .record(plan)? = content.value(of: "plan") else { return nil }
+        guard case let .record(plan)? = screen.slotValue("plan") else { return nil }
         return plan
     }
 
