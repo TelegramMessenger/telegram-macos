@@ -3,7 +3,6 @@ import InlineStickerLayer
 import InputDataUI
 import LoomApp
 import LoomUI
-import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramMedia
@@ -269,19 +268,6 @@ final class StickerPreviewFrames {
 
     init(_ sticker: TelegramMediaFile, context: any AccountContextProtocol) {
         file = EmojiFrames.register(file: sticker, context: context)
-        animation = sticker.premiumEffect.flatMap { thumbnail in
-            let descriptor = FrameSourceDescriptor(contentId: "sticker-effect/\(sticker.fileId.id)")
-            return FrameSource.shared?.register(descriptor) { [engine = context.engine] deliver in
-                let group = DisposableSet()
-                let reference = sticker.packFileReference
-                group.add(engine.resources.fetch(reference: reference.stickerResourceReference(thumbnail.resource),
-                                                  userLocation: reference.userLocation, userContentType: reference.userContentType).start())
-                group.add((engine.resources.data(resource: EngineMediaResource(thumbnail.resource))
-                    |> filter(\.isComplete) |> take(1) |> deliverOn(resourcesQueue)).start(next: { resource in
-                        deliver(resource.read().map { FrameSourceLoaded(data: $0) })
-                    }))
-                return group.dispose
-            }
-        }
+        animation = EmojiFrames.registerEffect(of: sticker, engine: context.engine)
     }
 }

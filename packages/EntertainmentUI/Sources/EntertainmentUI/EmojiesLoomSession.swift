@@ -5,7 +5,6 @@ import ChatModeTypes
 import EmojiCatalog
 import Foundation
 import InAppSettings
-import InlineStickerLayer
 import FeatureNavigation
 import InputDataUI
 import InputView
@@ -18,7 +17,6 @@ import SwiftSignalKit
 import PlatformServices
 import TelegramContext
 import TelegramCore
-import LottiePlayer
 import TelegramMedia
 import TelegramTheme
 import TelegramUtils
@@ -155,7 +153,6 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
     private let tint: PlatformColor?
     private let customTint: String?
 
-    private let playbackPlans: [EmojiesPlayback]
     private let catalogLoading: PanelCatalogLoading
     private let rules: PanelCatalogLoading.Mode
     private let isGlass: Bool
@@ -182,6 +179,8 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
     private var hostItems: [EngineMedia.Id: EmojiesItem] = [:]
     private var segments: Value?
     private let pickerFrames = PickerFrames()
+    private lazy var clearImages = EmojiesClearImages { [weak self] in self?.mediaFile(for: $0) }
+    private var popupKeys: [String: String] = [:]
     private let fileResolver = EmojiesFileResolver(capacity: 384)
     private var loadsReactionPacksFirst: Bool { rules.reactionsFirst }
     var analyticsScreen: AnalyticsScreen? { rules.analytics.flatMap(AnalyticsScreen.init(rawValue:)) }
@@ -215,7 +214,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
             Platform.current.input.currentEvent?.modifiers.contains(.control) == true
         }, selection: subscribeSelection, perform: apply)
         screen.libraries = libraries
-        screen.layers = { [weak self] in self?.makeHostedLayer(for: $0) }
+        screen.images = clearImages
     }
 
     public func attach(_ screen: LoomScreenController) {
@@ -250,7 +249,6 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
         self.orderedTags = options.orderedTags
         self.defersFullSetUntilShown = options.defersFullSetUntilShown
         self.staticEmojiFilter = options.staticEmojiFilter
-        self.playbackPlans = EmojiesPlayback.load(mode: mode.rawValue)
         let loading = PanelCatalogLoading()
         self.catalogLoading = loading
         self.rules = loading.mode(mode)
@@ -490,7 +488,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
     }
 
     private func mediaSpec(for key: String) -> EmojiesMediaSpec? {
-        let parts = key.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
+        let parts = (popupKeys[key] ?? key).split(separator: ":", omittingEmptySubsequences: false).map(String.init)
         switch (parts[0], parts.count) {
         case ("emojiesFile", 3):
             return lookupItem(parts[1]).map { EmojiesMediaSpec(kind: .item($0)) }
@@ -518,9 +516,10 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
     }
 
     private func mediaSource(_ key: String) -> String? {
+        let key = popupKeys[key] ?? key
         guard let spec = mediaSpec(for: key) else { return nil }
-        let plan = playbackPlans[context.isLite(.emoji) || Platform.current.accessibility.reduceMotion ? 1 : 0]
-        let mode = plan.standard.frameMode()
+        let still = context.isLite(.emoji) || Platform.current.accessibility.reduceMotion || self.mode == .forumTopic || self.mode == .backgroundIcon
+        let mode = still ? "still" : "loop"
         switch spec.kind {
         case let .file(file, single):
             return pickerFrames.source(key, mode: single ? "still" : mode) { EmojiFrames.register(file: file, context: context) }
@@ -556,6 +555,8 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
         }
     }
 
+    private var carryFrames: [String: EmojiFirstFrameRequest] = [:]
+
     func carryReactions(_ frames: [StickerFrame]) -> [String: ReactionCarry] {
         guard let view, let window = view.window, let root = view.layer,
               let scroll = view.firstScroll(), !frames.isEmpty else { return [:] }
@@ -572,123 +573,25 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
                 continue
             }
             let frame = view.rect(of: element)
-            guard viewport.contains(frame), case let .item(item)? = mediaSpec(for: element.style.image)?.kind, let (source, start) = sources[item.fileId],
-                  let hosted = hostedPool[element.style.image], let slot = hosted.layer.superlayer, slot.convert(slot.bounds, to: root).intersects(frame),
-                  let carry = hosted.carry(source, from: slot.convert(start, from: root), into: slot) else { continue }
+            guard cell.hasPrefix("a.reactions_popular."), viewport.contains(frame), case let .item(item)? = mediaSpec(for: element.style.image)?.kind, let (source, start) = sources[item.fileId] else { continue }
+            let layer = SimpleLayer(frame: frame), backing = LoomElementBacking(element, in: view, withHosted: true)
+            let key = element.style.image.split(separator: ":").dropFirst().first.map(String.init) ?? ""
+            layer.contents = source.image
+            root.addSublayer(layer)
+            backing.hide()
+            let reveal = {
+                backing.show()
+                layer.removeFromSuperlayer()
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + ReactionsWindowController.revealDuration) { [weak self, cell] in
+                self?.carryFrames[cell] = EmojiFrames.firstFrame(key: key, size: frame.size) { _ in DispatchQueue.main.async(execute: reveal) }
+                if self?.carryFrames[cell] == nil { reveal() }
+            }
             sources[item.fileId] = nil
-            carried[cell] = carry
+            carried[cell] = ReactionCarry(layer: layer, start: start, end: frame)
         }
         return carried
     }
-
-    func makeHostedLayer(for element: any LoomMediaSlot) -> LoomHostedLayer? {
-        let key = element.image
-        let playback = playbackPlans[context.isLite(.emoji) ? 1 : 0]
-        #if DEBUG
-        logPlayerChurn()
-        #endif
-        if let pooled = hostedPool[key], pooled.playback.poolKey == playback.poolKey, !isLive(pooled) {
-            if pooled.layer.superlayer != nil {
-                pooled.layer.removeFromSuperlayer()
-                pooled.setPlayable(false)
-            }
-            #if DEBUG
-            hostedReuses &+= 1
-            #endif
-            return pooled
-        }
-        guard let spec = mediaSpec(for: element.image) else { return nil }
-        #if DEBUG
-        hostedCreates &+= 1
-        #endif
-        let layer = EmojiesHostedLayer(account: context.account, resolver: fileResolver, spec: spec, playback: playback)
-        if let size = element.mountedSize, let view {
-            layer.updateSlot(element, size: size, theme: view.theme)
-        }
-        if hostedPool.updateValue(layer, forKey: key) == nil {
-            hostedPoolOrder.append(key)
-        }
-        if hostedPoolOrder.count > Self.hostedPoolLimit {
-            evictHostedLayer(keeping: key)
-        }
-        return layer
-    }
-
-    private static let hostedPoolLimit = 256
-    #if DEBUG
-    private var hostedCreates = 0
-    private var hostedReuses = 0
-    #endif
-
-    private var hostedEvictionCursor = 0
-
-    private func evictHostedLayer(keeping key: String) {
-        let count = hostedPoolOrder.count, start = hostedEvictionCursor < count ? hostedEvictionCursor : 0
-        hostedEvictionCursor = start
-        for step in 0 ..< count {
-            let index = (start + step) % count, candidate = hostedPoolOrder[index]
-            guard candidate != key, let pooled = hostedPool[candidate], !isLive(pooled) else { continue }
-            hostedPool.removeValue(forKey: hostedPoolOrder.remove(at: index))
-            hostedEvictionCursor = index
-            return
-        }
-    }
-
-    private var liveAncestors = Set<ObjectIdentifier>()
-    private var liveAncestorsResetScheduled = false
-
-    private func isLive(_ hosted: EmojiesHostedLayer) -> Bool {
-        #if os(macOS) && !LOOM_PORTABLE
-        guard let host = hosted.layer.superlayer, var current = host.superlayer else { return false }
-        let root = view?.layer
-        var visited: [ObjectIdentifier] = []
-        while true {
-            let id = ObjectIdentifier(current)
-            if current === root || liveAncestors.contains(id) {
-                rememberLiveAncestors(visited)
-                return true
-            }
-            visited.append(id)
-            guard let next = current.superlayer else {
-                guard current.delegate is LoomHost else { return false }
-                rememberLiveAncestors(visited)
-                return true
-            }
-            current = next
-        }
-        #else
-        return hosted.isAttached
-        #endif
-    }
-
-    private func rememberLiveAncestors(_ ids: [ObjectIdentifier]) {
-        guard !ids.isEmpty else { return }
-        liveAncestors.formUnion(ids)
-        guard !liveAncestorsResetScheduled else { return }
-        liveAncestorsResetScheduled = true
-        DispatchQueue.main.async { [weak self] in
-            self?.liveAncestors.removeAll(keepingCapacity: true)
-            self?.liveAncestorsResetScheduled = false
-        }
-    }
-
-    #if DEBUG
-    private var churnLoggedAt: CFTimeInterval = 0
-    private var churnLogged = (0, 0, 0, 0)
-
-    private func logPlayerChurn() {
-        let now = ProcessInfo.processInfo.systemUptime
-        guard now - churnLoggedAt >= 1 else { return }
-        let current = (hostedCreates, hostedReuses, InlineStickerPlayerCounters.created, InlineStickerPlayerCounters.destroyed)
-        if churnLoggedAt > 0, current != churnLogged {
-            NSLog("emoji panel churn/s: layers created=%d reused=%d players created=%d destroyed=%d", current.0 - churnLogged.0, current.1 - churnLogged.1, current.2 - churnLogged.2, current.3 - churnLogged.3)
-        }
-        churnLoggedAt = now
-        churnLogged = current
-    }
-    #endif
-    private var hostedPool: [String: EmojiesHostedLayer] = [:]
-    private var hostedPoolOrder: [String] = []
 
     public func observe(_ request: LoomReadRequest, call: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
         switch request.fields {
@@ -992,11 +895,9 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
         frame = EmojiesFrame()
         foundFrame = EmojiesFrame()
         hostItems = [:]
+        popupKeys = [:]
         pickerFrames.reset()
         fileResolver.reset(completing: true)
-        hostedPool = [:]
-        hostedPoolOrder = []
-        hostedEvictionCursor = 0
     }
 
     private func found(_ tokens: Set<String>, _ installed: [StickerPackItem], _ files: [TelegramMediaFile], _ sets: FoundStickerSets) -> [String: Value] {
@@ -1008,9 +909,22 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
         return result
     }
 
+    private func popupReactions(_ entries: Value?) -> Value {
+        .list((entries?.asList ?? []).map { entry in
+            guard case let .record(fields) = entry, case let .record(item)? = fields["item"], let id = item["id"]?.asString else { return entry }
+            let key = "emojiesFile:\(id):0"
+            guard let source = mediaSource(key) else { return entry }
+            popupKeys[source] = key
+            return .record(fields.merging(["item": .record(item.merging(["media": .string(source)]))]))
+        })
+    }
+
     private func value(_ frame: EmojiesFrame, _ host: Host) -> Value {
         self.frame = frame
         var fields = frame.fields
+        if !popupMaterial.isEmpty {
+            for name in ["topReactions", "reactions"] where fields[name]?.asList != nil { fields[name] = popupReactions(fields[name]) }
+        }
         let filter = theme.contentFilter
         fields["sparkleFilter"] = ["saturation": .double(filter.saturation), "tint": filter.tint.map { .int(Int($0)) } ?? .null]
         if segments == nil, let glyphs = frame.glyphs {
@@ -1048,200 +962,26 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
     }
 }
 
+private final class EmojiesClearImages: LoomImageSource {
+    private let file: (String) -> TelegramMediaFile?
+
+    init(file: @escaping (String) -> TelegramMediaFile?) { self.file = file }
+
+    func handles(_ name: String) -> Bool { name.hasPrefix("emojiesClear:") }
+
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
+        let resource = file(name)?.resource as? LocalBundleResource
+        let icon = resource.flatMap { TelegramVectorIcons.named($0.name)?.precomposed($0.color?.cgColor, scale: scale) }
+        update(icon.flatMap { LoomImageTransform.apply($0, size: size, scale: scale, options: LoomImageOptions(contentMode: "fit")) }, false)
+        return nil
+    }
+}
+
 enum PanelStatusClear {
     static func file(icon: String, tint: PlatformColor?) -> TelegramMediaFile {
         TelegramMediaFile(fileId: .init(namespace: 0, id: 0), partialReference: nil,
                           resource: LocalBundleResource(name: icon, ext: "", color: tint ?? theme.colors.accent),
                           previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "bundle/jpeg", size: nil,
                           attributes: [], alternativeRepresentations: [])
-    }
-}
-
-private struct EmojiesPlayback {
-    struct Visibility {
-        let release: Bool
-        let resume: Bool
-        let playable: Bool
-    }
-
-    private static let document = try? LoomScreenSource.bundled(id: "entertainment.picker.playback", bundle: .module).bundledDocument()
-    private static let animations: [String: LottiePlayPolicy] = [
-        "loop": .loop, "first": .framesCount(1), "once": .toEnd(from: 0), "last": .toEnd(from: .max)
-    ]
-    private static let paused = Self(
-        poolKey: "paused", standard: .framesCount(1), singleFrame: .framesCount(1), category: .toEnd(from: .max),
-        viewport: Array(repeating: Visibility(release: true, resume: false, playable: false), count: 2)
-    )
-
-    let poolKey: String
-    let standard: LottiePlayPolicy
-    let singleFrame: LottiePlayPolicy
-    let category: LottiePlayPolicy
-    let viewport: [Visibility]
-
-    static func load(mode: String) -> [Self] {
-        let fallback = Array(repeating: paused, count: 2)
-        guard let document else { return fallback }
-        let runtime = Rules(document: document, trust: .app)
-        guard let variants = runtime.run("loadEmojiPlayback", [.string(mode)], reading: "emojiPlaybackVariants")?.asList, variants.count == 2 else { return fallback }
-        return variants.map { decode($0) ?? paused }
-    }
-
-    private static func decode(_ value: Value) -> Self? {
-        guard case let .record(record) = value,
-              let key = record["poolKey"]?.asString,
-              let standard = record["standard"]?.asString.flatMap({ animations[$0] }),
-              let singleFrame = record["singleFrame"]?.asString.flatMap({ animations[$0] }),
-              let category = record["category"]?.asString.flatMap({ animations[$0] }),
-              let viewport = record["visibility"]?.asList, viewport.count == 2 else { return nil }
-        let states = viewport.compactMap { value -> Visibility? in
-            guard case let .record(fields) = value, case let .bool(playable)? = fields["playable"] else { return nil }
-            return Visibility(release: fields["release"] == .bool(true), resume: fields["resume"] == .bool(true),
-                              playable: playable)
-        }
-        guard states.count == 2 else { return nil }
-        return Self(poolKey: key, standard: standard, singleFrame: singleFrame, category: category, viewport: states)
-    }
-
-    func visibility(_ visible: Bool) -> Visibility {
-        viewport[visible ? 1 : 0]
-    }
-}
-
-private final class EmojiesHostedLayer: LoomSlotLayer {
-    private var rootLayer: SimpleLayer?
-    var nativeContent: LoomHostLayer {
-        if let rootLayer { return rootLayer }
-        let container = SimpleLayer()
-        rootLayer = container
-        return container
-    }
-    private let account: Account
-    private let resolver: EmojiesFileResolver
-    private let spec: EmojiesMediaSpec
-    let playback: EmojiesPlayback
-    private weak var view: PlatformHost?
-    var isAttached: Bool { view != nil }
-    private var sticker: InlineStickerItemLayer?
-    private var lastSize: CGSize = .zero
-    private var installedTint: LoomColor?
-    private var playable = false
-    private let fetchDisposable = MetaDisposable()
-    private var carriedLayer: SimpleLayer?
-
-    var playsMedia: Bool { true }
-
-    func setPlayable(_ playable: Bool) {
-        guard self.playable != playable else { return }
-        self.playable = playable
-        let visibility = playback.visibility(playable)
-        if visibility.release { releaseCarriedPlayer() }
-        if carriedLayer == nil {
-            sticker?.isPlayable = visibility.playable
-        }
-    }
-
-    init(account: Account, resolver: EmojiesFileResolver, spec: EmojiesMediaSpec, playback: EmojiesPlayback) {
-        self.account = account
-        self.resolver = resolver
-        self.spec = spec
-        self.playback = playback
-    }
-
-    deinit {
-        fetchDisposable.dispose()
-    }
-
-    func attached(to host: LoomHost?) {
-        view = host as? PlatformHost
-        sticker?.superview = view
-    }
-
-    func carry(_ source: StickerFrame, from start: CGRect, into slot: LoomHostLayer) -> ReactionCarry? {
-        guard let sticker, let slot = slot.appKitLayer, !slot.bounds.isEmpty else { return nil }
-        let carried = SimpleLayer()
-        carried.frame = slot.bounds
-        carried.contents = source.image
-        slot.addSublayer(carried)
-        let carry = ReactionCarry(layer: carried, start: start, end: carried.frame)
-        sticker.isPlayable = false
-        sticker.opacity = 0
-        carriedLayer = carried
-        DispatchQueue.main.asyncAfter(deadline: .now() + ReactionsWindowController.revealDuration) { [weak self, weak carried] in
-            guard let self, let carried, self.carriedLayer === carried else { return }
-            self.resumePickerPlayback()
-        }
-        return carry
-    }
-
-    private func resumePickerPlayback() {
-        guard let sticker, playable else {
-            releaseCarriedPlayer()
-            return
-        }
-        sticker.contentDidUpdate = { [weak self] _ in self?.releaseCarriedPlayer() }
-        if playback.visibility(playable).resume {
-            sticker.isPlayable = true
-        } else if sticker.contents != nil {
-            releaseCarriedPlayer()
-        }
-    }
-
-    private func releaseCarriedPlayer() {
-        guard let carriedLayer else { return }
-        withoutLayerActions {
-            sticker?.contentDidUpdate = nil
-            sticker?.opacity = 1
-            carriedLayer.removeFromSuperlayer()
-            self.carriedLayer = nil
-        }
-    }
-
-    func updateSlot(_ element: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
-        updateSlot(element, size: size, theme: theme)
-    }
-
-    func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, theme: LoomTheme) {
-        let color = theme.color(slot.foreground, default: "text")
-        guard size.width > 0, size.height > 0, lastSize != size || installedTint != color else { return }
-        lastSize = size
-        installedTint = color
-        releaseCarriedPlayer()
-        let previousFile = sticker?.file
-        if sticker !== rootLayer { sticker?.removeFromSuperlayer() }
-        sticker = nil
-        fetchDisposable.set(nil)
-        guard case let .item(item) = spec.kind else { return }
-        if let file = previousFile ?? resolver.file(for: item) {
-            install(file: file, tint: color, size: size)
-        } else {
-            fetchDisposable.set(resolver.resolve(item) { [weak self] file in
-                guard let self, let file, self.lastSize == size, self.installedTint == color, self.sticker == nil else { return }
-                withoutLayerActions { self.install(file: file, tint: color, size: size) }
-            })
-        }
-    }
-
-    private func install(file: TelegramMediaFile, tint: LoomColor, size: CGSize) {
-        let current = InlineStickerItemLayer(
-            account: account,
-            file: file,
-            size: size,
-            playPolicy: playback.standard,
-            tint: tint,
-            fetchMode: .whileVisible
-        )
-        attach(current, size: size)
-    }
-
-    private func attach(_ current: InlineStickerItemLayer, size: CGSize) {
-        current.superview = view as? PlatformHost
-        current.frame = CGRect(origin: .zero, size: size)
-        current.masksToBounds = true
-        current.isVisibleForFetching = true
-        current.isPlayable = playback.visibility(playable).playable
-        if let rootLayer { rootLayer.superlayer?.replaceSublayer(rootLayer, with: current) }
-        rootLayer = current
-        sticker = current
     }
 }
