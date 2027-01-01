@@ -55,7 +55,13 @@ let testProducts: [Target.Dependency] = [
     .product(name: "TelegramCallsCore", package: "TelegramCallsCore"), .product(name: "TelegramContext", package: "TelegramContext"),
     .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "PlatformServices", package: "PlatformServices"),
 ]
-let tests: Target = .testTarget(name: "CallsUITests", dependencies: testProducts + windowProducts)
+let nativeFolders = ["webrtc/build/webrtc", "openssl/build/openssl/lib", "ffmpeg/build/ffmpeg/lib", "OpenH264/build/output/lib", "libvpx/build/libvpx/lib", "dav1d/build/dav1d/lib",
+                     "libopus/build/libopus/lib", "Mozjpeg/build", "tde2e/build/tde2e/lib"]
+let nativeLibraries = ["mac_framework_objc_static", "ssl", "crypto", "avformat", "avcodec", "swresample", "avutil", "openh264", "vpx", "dav1d", "opus", "jpeg", "tde2e", "tdutils"]
+let callLinks: [LinkerSetting] = [.unsafeFlags(nativeFolders.map { "-L\(Context.packageDirectory)/../../core-xprojects/\($0)" } + nativeLibraries.map { "-l" + $0 })]
+    + ["VideoToolbox", "CoreMedia", "AudioToolbox", "CoreAudio", "AVFoundation", "ScreenCaptureKit"].map { .linkedFramework($0) }
+    + ["z", "bz2", "iconv", "c++"].map { .linkedLibrary($0) }
+let tests: Target = .testTarget(name: "CallsUITests", dependencies: testProducts + windowProducts, linkerSettings: portableOnly ? [] : callLinks)
 
 let package = Package(
     name: "CallsUI",
