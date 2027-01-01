@@ -3360,7 +3360,7 @@ component ColorDisc(color, size) {
 component MainWindowBackdrop(radius) {
     ZStack(alignment: .topLeading) {
         Rect().background(.card).cornerRadius(radius, curve: "continuous").fillWidth().fillHeight().id("background")
-        Rect().fillWidth().fillHeight().glass(radius: radius, tint: "card", tintAlpha: 0, customTint: true, forceBlur: true).id("glass").disabled(true).accessibility(role: "none")
+        Rect().fillWidth().fillHeight().glass(radius: radius, tint: "card", tintAlpha: 0, customTint: true, forceBlur: true, shadow: false).id("glass").disabled(true).accessibility(role: "none")
     }.fillWidth().fillHeight()
 }
 component ShimmerScribble(path, width, area, at) {
