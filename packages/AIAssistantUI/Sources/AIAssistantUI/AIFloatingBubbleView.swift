@@ -378,7 +378,6 @@ final class AIFloatingBubbleView {
             return
         }
         source.update { $0.live = live }
-        updateRing()
     }
 
     func setBusy(_ busy: Bool) {
@@ -388,17 +387,6 @@ final class AIFloatingBubbleView {
         isBusy = busy
         if busy { busyGeneration += 1 }
         updateFace(animated: true)
-        updateRing()
-    }
-
-    private func updateRing() {
-        let inputs = AIFloatingBubbleSnapshot.RingInputs(
-            duck: AIFloatingBubbleView.usesDuck,
-            busy: isBusy,
-            hasBusyIndicator: isBusy && !AIFloatingBubbleView.usesDuck,
-            live: source.snapshot.live
-        )
-        source.update { $0.ringInputs = inputs }
     }
 
     func setUnread(_ count: Int) {
@@ -476,8 +464,7 @@ final class AIFloatingDuckHost: LoomSlotLayer {
 struct AIFloatingBubbleSnapshot: Equatable, Encodable {
     struct FaceInputs: Equatable, Encodable { var duck = false, eagerness = 0, hasAvatar = false, busy = false, hasBusyIndicator = false, animated = true }
     struct DuckTurn: Equatable, Encodable { var count = 0, to = 1 }
-    struct RingInputs: Equatable, Encodable { var duck = false, busy = false, hasBusyIndicator = false, live = false }
-    var duck = false, deform = false, faceInputs = FaceInputs(), eagerness = 0, ringInputs = RingInputs(), live = false
+    var duck = false, deform = false, faceInputs = FaceInputs(), eagerness = 0, live = false
     var unread = 0, selected = 0, busyAt = 0.0, busySlot = 0, duckDimmed = false, duckMirrored = false, duckTurn = DuckTurn(), frost = ""
 }
 
