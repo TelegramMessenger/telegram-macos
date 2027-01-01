@@ -105,12 +105,7 @@ public final class StickerGridMedia: LoomBoundLibrary, LoomAppDataHost {
     let peerId = ValuePromise<EnginePeer.Id>(EnginePeer.Id(0), ignoreRepeated: true)
     private let viewport = StickerViewport()
     lazy var avatars = LoomPeerAvatars.make(account: context.account)
-    weak var view: LoomView? {
-        didSet {
-            guard view !== oldValue else { return }
-            view?.pacesHostedStartsWhileScrolling = true
-        }
-    }
+    weak var view: (any LoomPageView)?
     var categories: [String: EmojiSearchCategories.Group] = [:]
     var chatUpdate: (() -> Void)?
     private let loaded = LoomMediaCache<ObjectIdentifier, Loaded>(capacity: 6)
@@ -257,7 +252,7 @@ public final class StickerGridMedia: LoomBoundLibrary, LoomAppDataHost {
 
     private func observeRelease(_ emit: @escaping (Value) -> Void) -> () -> Void {
         releaseData = { [weak self] in
-            let position = self?.view?.scrollPosition()
+            let position = self?.view?.rowPosition(in: "grid")
             self?.release()
             emit(["active": true, "position": position.map { ["key": $0.key, "offset": .double(Double($0.offset))] } ?? .null])
         }
@@ -269,22 +264,22 @@ public final class StickerGridMedia: LoomBoundLibrary, LoomAppDataHost {
     }
 
     private func viewport(_ call: LoomCall, scrolled: Bool, _ includeOffset: Bool) -> Value {
-        view = call.origin as? LoomView
+        view = call.origin as? any LoomPageView
         if scrolled { self.scrolled() }
-        guard let view, let scroll = view.firstScroll() else { return .null }
-        return ["key": view.scrollPosition(of: scroll)?.key ?? .null, "offset": includeOffset ? .double(Double(scroll.scrollOffset.y)) : .null]
+        guard let view, let scroll = view.scrollView("grid") else { return .null }
+        return ["key": view.rowPosition(in: "grid")?.key ?? .null, "offset": includeOffset ? .double(Double(scroll.scrollOffset.y)) : .null]
     }
 
     private func perform(_ command: LoomMediaCommand, _ call: LoomCall) {
         switch command {
         case let .visibility(event): visibility(event)
         case let .scroll(header, section, revision, event):
-            view = (call.origin as? LoomView) ?? view
+            view = (call.origin as? any LoomPageView) ?? view
             let offset = scroll(header: header, section: section)
             call.send(event, [revision, offset.map { .double(Double($0)) } ?? .null])
         case .top:
             guard let screen = call.ownerScreen else { return }
-            screen.loomView?.setScrollPosition(nil)
+            screen.platformView?.holdRows(in: "grid", at: nil)
             screen.pageScrollToTop(animated: true, completion: { _ in })
         case let .restore(key, offset):
             DispatchQueue.main.async { [weak self] in self?.restorePosition(key.map { .init(key: $0, offset: CGFloat(offset)) }) }
@@ -310,13 +305,13 @@ public final class StickerGridMedia: LoomBoundLibrary, LoomAppDataHost {
         case let .pin(id): pinMenu(id)
         case let .drag(name, ended):
             guard let dragItem = chat.interactions?.dragItem,
-                  let window = (call.origin as? LoomView)?.window else { return }
+                  let window = (call.origin as? any LoomPageView)?.window else { return }
             let point = window.mouseLocationOutsideOfEventStream
             self.drag(name: name, ended: ended) { file in
                 dragItem(.file(file), nil, ended ? .ended(point) : .moved(point))
             }
         case .peek:
-            guard let view = call.origin as? LoomView, let window = view.hostWindow else { return }
+            guard let view = call.origin as? any LoomPageView, let window = view.hostWindow else { return }
             let preview = PickerPressPreview(view: view, picker: .grid, cell: { [weak self] name in self?.anchor(name) as? PlatformHost }) { [weak self] name in
                 self?.file(media: name)
             }
@@ -366,9 +361,9 @@ public final class StickerGridMedia: LoomBoundLibrary, LoomAppDataHost {
         frames.reset()
     }
 
-    func restorePosition(_ position: LoomView.LoomScrollPosition?) {
+    func restorePosition(_ position: LoomScrollPosition?) {
         if let position {
-            view?.setScrollPosition(position)
+            view?.holdRows(in: "grid", at: position)
         }
     }
 
@@ -415,17 +410,17 @@ public final class StickerGridMedia: LoomBoundLibrary, LoomAppDataHost {
         guard let view else { return nil }
         if let page = installedPacks[section]?.pages.first { load(page) }
 
-        let scroll = view.firstScroll()
-        let measured = scroll.flatMap { view.contentOffset(of: header, in: $0) }
+        view.updateNow()
+        guard let scroll = view.scrollView("grid"), let grid = view.pageRect(id: "grid") else { return nil }
+        let measured = view.pageRect(id: header).map { $0.minY - grid.minY + scroll.scrollOffset.y }
         switch viewport.tabPlacement(measured: measured.map { Double($0) }) {
         case let .measured(offset, animated):
-            guard let scroll else { return nil }
-            view.scroll(scroll, toOffset: CGFloat(offset), animated: animated)
-            return scroll.scrollOffset.y
+            let target = min(max(0, CGFloat(offset)), max(0, scroll.contentSize.height - scroll.frame.height))
+            view.scrollRows(in: "grid", to: target, animated: animated)
+            return target
         case let .anchor(offset):
-            view.setScrollPosition(.init(key: .string(header), offset: CGFloat(offset)))
-            view.updateNow()
-            return view.firstScroll()?.scrollOffset.y
+            view.holdRows(in: "grid", at: .init(key: .string(header), offset: CGFloat(offset)))
+            return view.scrollView("grid")?.scrollOffset.y
         case nil:
             return nil
         }

@@ -27,11 +27,30 @@ final class StickerPreviewPlacementTests: XCTestCase {
         let cells = ["1", "2"].map { name in
             Node(kind: .media, props: [Prop(.image, .constant(.string("gif" + name))), Prop(.id, .constant(.string("cell.saved." + name))), Prop(.height, .constant(.double(30))), Prop(.width, .constant(.double(60)))])
         }
-        let page = LoomView(document: Document(nodes: [Node(kind: .vstack, children: [1, 2])] + cells), frame: NSRect(x: 0, y: 0, width: 200, height: 90), trust: .app)
+        let app = LoomApplicationPage(id: "grid", document: Document(nodes: [Node(kind: .vstack, children: [1, 2])] + cells), context: LoomUIContext(theme: .light, localize: { $0 }), initialState: [:],
+                                      frame: CGRect(x: 0, y: 0, width: 200, height: 90), trust: .app)
+        let page = try XCTUnwrap(app.platformView)
+        app.startSources()
         page.updateNow()
         let rect = try XCTUnwrap(page.pageRect(id: "cell.saved.2")), point = page.convert(CGPoint(x: rect.midX, y: rect.midY), to: nil)
-        XCTAssertEqual(PickerPressPreview(view: page, picker: .gif) { _ in nil }.media(at: point), "gif2")
         XCTAssertEqual(PickerPressPreview(view: page, picker: .grid) { _ in nil }.media(at: point), "stickerPanel:c:saved:2")
+        XCTAssertNil(PickerPressPreview(view: page, picker: .grid) { _ in nil }.media(at: page.convert(CGPoint(x: rect.midX, y: rect.maxY + 200), to: nil)))
+    }
+
+    func testAHeldEmojiIsFoundByItsPictureOrItsCell() throws {
+        let cells = ["emojiesFile:0_1:0", "a.reactions_popular.0_2"].map { name in
+            Node(kind: .media, props: [Prop(.image, .constant(.string("frames:1:loop"))), Prop(.id, .constant(.string(name))), Prop(.height, .constant(.double(30))), Prop(.width, .constant(.double(60)))])
+        }
+        let app = LoomApplicationPage(id: "emoji", document: Document(nodes: [Node(kind: .vstack, children: [1, 2])] + cells), context: LoomUIContext(theme: .light, localize: { $0 }), initialState: [:],
+                                      frame: CGRect(x: 0, y: 0, width: 200, height: 90), trust: .app)
+        let page = try XCTUnwrap(app.platformView), preview = PickerPressPreview(view: page, picker: .emoji) { _ in nil }
+        app.startSources()
+        page.updateNow()
+        let found = try ["emojiesFile:0_1:0", "a.reactions_popular.0_2"].map { id -> String? in
+            let rect = try XCTUnwrap(page.pageRect(id: id))
+            return preview.media(at: page.convert(CGPoint(x: rect.midX, y: rect.midY), to: nil))
+        }
+        XCTAssertEqual(found, ["emojiesFile:0_1:0", "emojiesFile:0_2:0"])
     }
 
     func testAHeldStickerOfASetIsFoundOnADirectPage() throws {

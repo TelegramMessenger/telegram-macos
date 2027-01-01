@@ -1,5 +1,4 @@
 import InputDataUI
-import LoomCore
 import PlatformServices
 import LoomUI
 import PickerHitTest
@@ -44,22 +43,19 @@ final class PickerPressPreview: QuickPreviewSource {
 
     private func hit<T>(at point: NSPoint, resolve: (String) -> T?) -> T? {
         guard let view, let plan else { return nil }
-        let point = view.convert(point, from: nil)
-        guard let view = view as? LoomView else {
-            var found: T?
-            _ = view.hitID(at: point) { found = resolve($0); return found != nil }
-            return found
-        }
-        func key(_ element: Element?) -> String? {
-            guard let style = element?.style else { return nil }
-            if plan.cellAnchor, style.id.hasPrefix("cell."), let end = style.id.lastIndex(of: "."), end > style.id.index(style.id.startIndex, offsetBy: 4) {
-                return stickerCellPrefix + style.id[..<end].dropFirst(5) + ":" + style.id[style.id.index(after: end)...]
+        var found: T?
+        _ = view.hitID(at: view.convert(point, from: nil)) { id in
+            if plan.cellAnchor {
+                guard id.hasPrefix("cell."), let end = id.lastIndex(of: "."), end > id.index(id.startIndex, offsetBy: 4) else { return false }
+                found = resolve(stickerCellPrefix + id[..<end].dropFirst(5) + ":" + id[id.index(after: end)...])
+            } else if id.hasPrefix("a."), let end = id.lastIndex(of: ".") {
+                found = resolve("emojiesFile:" + id[id.index(after: end)...] + ":0")
+            } else {
+                found = resolve(id)
             }
-            return style.id.hasPrefix("emojiesFile:") || style.id.hasPrefix("packFile:") ? style.id : style.image
+            return found != nil
         }
-        let media: [Element?] = view.elements(where: { $0.kind == .media }, limit: .max)
-        return pickerHit(at: point, visible: view.visibleRect, root: nil, cellPrefix: plan.cellAnchor ? stickerCellPrefix : nil, mediaKey: key,
-                         frame: { $0.map(view.rect(of:)) ?? .zero }, children: { $0 == nil ? media : [] }, resolve: resolve)
+        return found
     }
 
     func previewTarget(atWindowPoint point: NSPoint) -> QuickPreviewTarget? {

@@ -2924,7 +2924,7 @@ component EmojiCell(sectionId, packId, isBig, isRecent, item, order, carried, ce
             if item.isBundle {
                 TintedIcon(name: replace(item.media, "emojiesClear:", "theme:"), ink: animatedTint).frame(width: mediaW, height: mediaH)
             } else {
-                Media(item.media).id(item.previewKey ?? "").frame(width: mediaW, height: mediaH).margin(trailing: popupReaction ? 1 : 0).color(animatedTint)
+                Media(item.media).id(popupReaction ? cellId + ".media" : item.previewKey ?? "").frame(width: mediaW, height: mediaH).margin(trailing: popupReaction ? 1 : 0).color(animatedTint)
                     .cornerRadius(selected ? 4 : 0, curve: "continuous").clip(!carried).scale(selected && !popupReaction ? 0.8 : 1)
             }
         }

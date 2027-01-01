@@ -103,9 +103,9 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
     private func apply(_ command: LoomEmojiCommand, _ call: LoomCall) {
         switch command {
         case let .visibility(event):
-            view = (call.origin as? LoomView) ?? view
+            view = (call.origin as? any LoomPageView) ?? view
             visibility(event)
-        case let .focus(focused): setSearchFocused(focused, origin: call.origin as? LoomView)
+        case let .focus(focused): setSearchFocused(focused, origin: call.origin as? any LoomPageView)
         case let .insert(text, id): sendUnicode(text, elementId: id, call: call)
         case let .custom(item, pack, timeout, id): sendAnimated(itemId: item, packId: pack, timeout: timeout, elementId: id, call: call)
         case let .large(item, id): sendLarge(itemId: item, elementId: id, call: call)
@@ -137,13 +137,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
     let defersFullSetUntilShown: Bool
     let staticEmojiFilter: ((String) -> Bool)?
 
-    weak var view: LoomView? {
-        didSet {
-            guard view !== oldValue else { return }
-            view?.pacesHostedStartsWhileScrolling = true
-            if loadsReactionPacksFirst { view?.lazyMargin = 0.5 }
-        }
-    }
+    weak var view: (any LoomPageView)?
     private var groupPackPeerId: EnginePeer.Id??
     private var isAppearing = false
     private var isHostVisible = false
@@ -319,13 +313,13 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
         if isAppearing, isHostVisible || !defersFullSetUntilShown { didShow.set(true) }
     }
 
-    func setSearchFocused(_ focused: Bool, origin: LoomView?) {
+    func setSearchFocused(_ focused: Bool, origin: (any LoomPageView)?) {
         (origin ?? view)?.handlerWindow?.setTyping(focused, over: panel.parentWindow ?? context.window)
     }
 
     static func elementRectInWindow(_ elementId: String, call: LoomCall, target: PlatformWindow, requireHostWindow: Bool = false) -> CGRect? {
-        guard let view = call.origin as? LoomView, !elementId.isEmpty, let element = view.element(id: elementId) else { return nil }
-        let inWindow = view.convert(view.rect(of: element), to: nil)
+        guard let view = call.origin as? any LoomPageView, !elementId.isEmpty, let rect = view.pageRect(id: elementId) else { return nil }
+        let inWindow = view.convert(rect, to: nil)
         guard let hostWindow = view.window else { return requireHostWindow ? nil : inWindow }
         return hostWindow === target ? inWindow : target.convertFromScreen(hostWindow.convertToScreen(inWindow))
     }
@@ -388,7 +382,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
     }
 
     func peek(call: LoomCall) {
-        guard let view = call.origin as? LoomView, let window = view.hostWindow else { return }
+        guard let view = call.origin as? any LoomPageView, let window = view.hostWindow else { return }
         let preview = PickerPressPreview(view: view, picker: .emoji, file: { [weak self] key in
             self?.mediaFile(for: key)
         })
@@ -556,36 +550,25 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
     private var carryFrames: [String: EmojiFirstFrameRequest] = [:]
 
     func carryReactions(_ frames: [StickerFrame]) -> [String: ReactionCarry] {
-        guard let view, let window = view.window, let root = view.layer,
-              let scroll = view.firstScroll(), !frames.isEmpty else { return [:] }
-        let viewport = view.rect(of: scroll)
-        var sources: [EngineMedia.Id: (StickerFrame, CGRect)] = [:]
-        for source in frames where sources[source.fileId] == nil {
-            sources[source.fileId] = (source, view.convert(window.convertFromScreen(source.screenFrame), from: nil))
-        }
+        guard let view, let window = view.window, let root = view.layer, let viewport = view.pageRect(id: "pickerScroll") else { return [:] }
         var carried: [String: ReactionCarry] = [:]
-        var cell = ""
-        for element in view.elements(where: { $0.kind == .media || $0.style.id.hasPrefix("a.") }, limit: .max) where !sources.isEmpty {
-            guard element.kind == .media else {
-                if cell.isEmpty || !element.style.id.hasPrefix(cell + ".") { cell = element.style.id }
-                continue
-            }
-            let frame = view.rect(of: element)
-            guard cell.hasPrefix("a.reactions_popular."), viewport.contains(frame), case let .item(item)? = mediaSpec(for: element.style.image)?.kind, let (source, start) = sources[item.fileId] else { continue }
-            let layer = SimpleLayer(frame: frame), backing = LoomElementBacking(element, in: view, withHosted: true)
-            let key = element.style.image.split(separator: ":").dropFirst().first.map(String.init) ?? ""
+        for source in frames {
+            let id = "\(source.fileId.namespace)_\(source.fileId.id)", cell = "a.reactions_popular." + id, picture = cell + ".media"
+            guard carried[cell] == nil, let frame = view.pageRect(id: picture), viewport.contains(frame),
+                  let key = mediaSource("emojiesFile:\(id):0")?.split(separator: ":").dropFirst().first.map(String.init) else { continue }
+            let start = view.convert(window.convertFromScreen(source.screenFrame), from: nil)
+            let layer = SimpleLayer(frame: frame), covered = view.attachmentLayers(id: picture)
             layer.contents = source.image
             root.addSublayer(layer)
-            backing.hide()
+            LoomLayerConceal.hide(covered, key: cell)
             let reveal = {
-                backing.show()
+                LoomLayerConceal.show(covered, key: cell)
                 layer.removeFromSuperlayer()
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + ReactionsWindowController.revealDuration) { [weak self, cell] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + ReactionsWindowController.revealDuration) { [weak self] in
                 self?.carryFrames[cell] = EmojiFrames.firstFrame(key: key, size: frame.size) { _ in DispatchQueue.main.async(execute: reveal) }
                 if self?.carryFrames[cell] == nil { reveal() }
             }
-            sources[item.fileId] = nil
             carried[cell] = ReactionCarry(layer: layer, start: start, end: frame)
         }
         return carried
@@ -613,7 +596,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
             }).dispose
         default: break
         }
-        view = (call.origin as? LoomView) ?? view
+        view = (call.origin as? any LoomPageView) ?? view
         fileResolver.load = PickerEmojiData.loadFiles(context.engine)
         groupPackPeerId = nil
         chatUpdated()

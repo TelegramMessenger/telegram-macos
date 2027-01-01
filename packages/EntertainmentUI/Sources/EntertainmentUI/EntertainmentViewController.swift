@@ -397,7 +397,7 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
 
     private func followMessage(_ event: PlatformInputEvent) -> KeyHandlerResult {
         guard selectedTab == .emoji, let page = selectedController.platformView else { return .rejected }
-        let message = (window?.focusTarget as? LoomView)?.documentTextInput as? LoomTextEditor
+        let message = (window?.focusTarget as? any LoomPageView)?.documentTextInput as? LoomTextEditor
         let isClick = event.keyPress == nil && !page.bounds.contains(page.convert(event.locationInWindow, from: nil))
         selectedController.handle("messageInput", [.string(message?.string ?? ""), .bool(isClick)])
         return .rejected
