@@ -523,6 +523,12 @@ impl Formulas {
                 None
             };
             index = next;
+            let found = found.map(|(body, end)| match &text[body.clone()] {
+                [b'`', inner @ .., b'`'] if byte == b'$' && !inner.is_empty() && !inner.contains(&b'`') => {
+                    (body.start + 1..body.end - 1, end)
+                }
+                _ => (body, end),
+            });
             if let Some((body, end)) = found
                 && !cuts_code_span(text, &body, &mut last_ticks)
                 && self.accept(&text[body], false)
