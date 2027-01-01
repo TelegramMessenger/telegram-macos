@@ -2,7 +2,7 @@ use crate::{maximum, minimum};
 use std::{collections::VecDeque, ops::Range};
 use telegram_characters::joins_the_next;
 
-const PAUSE: f64 = 0.7;
+const PAUSE: f64 = 0.7 + 0.0005;
 const SMALL_PAUSE: f64 = 0.2;
 const LINGER: f64 = 0.3;
 
@@ -30,11 +30,14 @@ enum Mark {
 fn last_mark(text: &str) -> Mark {
     let mut characters = text.chars().rev().peekable();
     while let Some(character) = characters.next() {
-        if matches!(character, '\u{fe0e}' | '\u{fe0f}') && matches!(characters.peek(), Some('‼' | '⁉')) {
+        if matches!(character, '\u{fe0e}' | '\u{fe0f}')
+            && matches!(characters.peek(), Some('‼' | '⁉'))
+        {
             continue;
         }
         let closing = "\"'”’»“‘«›‹)]}」』）】〕〉\u{232a}》］｝〗〙｣﹂﹄".contains(character);
-        let mark = if ".?!‼⁇⁈⁉…。．｡！？؟۔।॥։።፧៕།\u{17d4}".contains(character) {
+        let mark = if ".?!‼⁇⁈⁉…。．｡！？؟۔।॥։።፧៕།\u{17d4}".contains(character)
+        {
             Mark::Sentence
         } else if ",;:—–،、，；：､؛፣፤\u{37e}".contains(character) {
             Mark::Clause
@@ -55,6 +58,58 @@ fn last_mark(text: &str) -> Mark {
     Mark::None
 }
 
+fn bare(text: &str) -> &str {
+    text.trim_start_matches(|character: char| !character.is_alphanumeric())
+}
+
+fn initials(word: &str) -> bool {
+    word.strip_suffix('.').is_some_and(|letters| {
+        letters.split('.').all(|part| {
+            let mut characters = part.chars();
+            characters.next().is_some_and(char::is_alphabetic) && characters.next().is_none()
+        })
+    })
+}
+
+fn greek(text: &str) -> bool {
+    text.chars().any(|character| {
+        matches!(character, '\u{370}'..='\u{3ff}' | '\u{1f00}'..='\u{1fff}')
+            && character.is_alphabetic()
+    })
+}
+
+fn word_mark(words: &[CaptionWord<'_>], index: usize) -> Mark {
+    let word = bare(words[index].text);
+    let article = index > 0
+        && ["the", "a"]
+            .iter()
+            .any(|article| bare(words[index - 1].text).eq_ignore_ascii_case(article));
+    if ["Mr.", "Mrs.", "Ms.", "Dr.", "Prof."].contains(&word) && !article {
+        return Mark::None;
+    }
+    let continued = initials(word)
+        && words.get(index + 1).is_some_and(|next| {
+            let next = bare(next.text);
+            next.starts_with(char::is_lowercase)
+                || (word.starts_with(char::is_lowercase) && initials(next))
+        });
+    if continued {
+        return Mark::None;
+    }
+    let question = words[index]
+        .text
+        .trim_end_matches(|character| "\"'”’»)]}".contains(character))
+        .ends_with([';', '\u{37e}']);
+    if question
+        && words[index.saturating_sub(1)..=index]
+            .iter()
+            .any(|word| greek(word.text))
+    {
+        return Mark::Sentence;
+    }
+    last_mark(words[index].text)
+}
+
 pub fn line_phrases(
     words: &[CaptionWord<'_>],
     widths: &[f64],
@@ -71,7 +126,9 @@ pub fn line_phrases(
     }
     let width = |range: Range<usize>| offsets[range.end] - offsets[range.start] - space_width;
     let gap = |index: usize| words[index].start - words[index - 1].end;
-    let marks: Vec<_> = words.iter().map(|word| last_mark(word.text)).collect();
+    let marks: Vec<_> = (0..words.len())
+        .map(|index| word_mark(words, index))
+        .collect();
 
     let mut ranges = VecDeque::new();
     let mut first = 0;
@@ -306,6 +363,22 @@ mod tests {
         assert!(last_mark("word.\u{232a}") == Mark::Sentence);
     }
 
+    fn phrases(text: &str) -> Vec<std::ops::Range<usize>> {
+        let words: Vec<_> = text
+            .split_whitespace()
+            .enumerate()
+            .map(|(i, text)| CaptionWord {
+                text,
+                start: i as f64 * 0.4,
+                end: i as f64 * 0.4 + 0.35,
+            })
+            .collect();
+        line_phrases(&words, &vec![45.0; words.len()], 5.0, 600.0)
+            .into_iter()
+            .map(|line| line.words)
+            .collect()
+    }
+
     fn assert_two_sentences(texts: [&str; 6]) {
         let words: Vec<_> = (0..texts.len())
             .map(|i| CaptionWord {
@@ -338,7 +411,15 @@ mod tests {
 
     #[test]
     fn double_question_and_exclamation_marks_split_captions() {
-        for last in ["now‼", "now⁇", "now⁈", "now⁉", "now‼️", "now⁉️»", "now‼\u{fe0e}"] {
+        for last in [
+            "now‼",
+            "now⁇",
+            "now⁈",
+            "now⁉",
+            "now‼️",
+            "now⁉️»",
+            "now‼\u{fe0e}",
+        ] {
             assert_two_sentences(["Are", "you", last, "Yes,", "I", "am."]);
         }
         assert!(last_mark("now.\u{fe0f}") == Mark::None);
@@ -376,5 +457,53 @@ mod tests {
             .map(|line| line.words.clone())
             .collect();
         assert_eq!(lines, [0..3, 3..6]);
+    }
+
+    #[test]
+    fn a_title_stays_with_the_name() {
+        assert_eq!(phrases("I spoke to Dr. Smith last night."), [0..7]);
+        assert_eq!(phrases("He saw the Dr. Then he left."), [0..4, 4..7]);
+    }
+
+    #[test]
+    fn dotted_initials_before_a_small_letter_do_not_end_a_sentence() {
+        assert_eq!(phrases("I live in the U.S. state of Maine."), [0..8]);
+        assert_eq!(
+            phrases("I live in the U.S. My sister does not."),
+            [0..5, 5..9]
+        );
+        assert_eq!(phrases("Das gilt z. B. wenn es regnet."), [0..7]);
+        assert_eq!(phrases("Это так, т. е. они правы."), [0..6]);
+    }
+
+    #[test]
+    fn the_greek_question_mark_ends_a_sentence() {
+        for mark in [";", "\u{37e}"] {
+            let text = format!("Πώς είσαι σήμερα{mark} Είμαι πολύ καλά.");
+            assert_eq!(phrases(&text), [0..3, 3..6]);
+        }
+        assert_eq!(phrases("We waited all day; nobody came."), [0..6]);
+    }
+
+    #[test]
+    fn a_pause_of_700_ms_does_not_split_at_any_time() {
+        for (pause, split) in [(699, false), (700, false), (701, true)] {
+            for offset in [0, 100, 1000, 10000, 30000] {
+                let words: Vec<_> = "We should take the next train"
+                    .split_whitespace()
+                    .enumerate()
+                    .map(|(i, text)| {
+                        let at = offset + i as i32 * 300 + if i >= 3 { pause } else { 0 };
+                        CaptionWord {
+                            text,
+                            start: f64::from(at) / 1000.0,
+                            end: f64::from(at + 300) / 1000.0,
+                        }
+                    })
+                    .collect();
+                let lines = line_phrases(&words, &[40.0; 6], 5.0, 600.0);
+                assert_eq!(lines.len() == 2, split, "{pause} ms at {offset} ms");
+            }
+        }
     }
 }
