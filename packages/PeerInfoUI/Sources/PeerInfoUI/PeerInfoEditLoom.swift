@@ -63,16 +63,14 @@ struct PeerInfoEditEditing {
 
     init?<Context: AccountContextProtocol>(_ arguments: PeerInfoArguments<Context>, session: Int) {
         if let arguments = arguments as? UserInfoArguments<Context> {
-            self.draft = { [weak arguments] in
+            let editing = { [weak arguments] () -> UserInfoEditingState? in
                 guard let arguments, let state = arguments.state as? UserInfoState,
-                      arguments.acceptsLoomEditInput(session: session, savingData: state.savingData),
-                      let draft = state.editingState else { return nil }
-                return .record(draft.texts)
+                      arguments.acceptsLoomEditInput(session: session, savingData: state.savingData) else { return nil }
+                return state.editingState
             }
+            self.draft = { editing().map { .record($0.texts) } }
             self.onInput = { [weak arguments] id, text, entities in
-                guard let arguments, let state = arguments.state as? UserInfoState,
-                      arguments.acceptsLoomEditInput(session: session, savingData: state.savingData),
-                      var current = state.editingState else { return }
+                guard let arguments, var current = editing() else { return }
                 switch id {
                 case .firstName: current.editingFirstName = text
                 case .lastName: current.editingLastName = text
@@ -82,16 +80,14 @@ struct PeerInfoEditEditing {
                 arguments.updateEditingNames(firstName: current.editingFirstName, lastName: current.editingLastName, notes: current.editingNotes, refreshRows: false)
             }
         } else if let managed = arguments as? PeerInfoManagedArguments<Context> {
-            self.draft = { [weak managed] in
-                guard let managed, managed.loomEditSession == session, let state = managed.state as? PeerInfoManagedState,
-                      managed.acceptsLoomEditInput(session: session, savingData: state.savingData),
-                      let draft = state.editingState else { return nil }
-                return .record(draft.texts)
+            let editing = { [weak managed] () -> PeerInfoManagedEditingState? in
+                guard let managed, let state = managed.state as? PeerInfoManagedState,
+                      managed.acceptsLoomEditInput(session: session, savingData: state.savingData) else { return nil }
+                return state.editingState
             }
+            self.draft = { editing().map { .record($0.texts) } }
             self.onInput = { [weak managed] id, text, _ in
-                guard let managed, managed.loomEditSession == session, let state = managed.state as? PeerInfoManagedState,
-                      managed.acceptsLoomEditInput(session: session, savingData: state.savingData),
-                      state.editingState != nil else { return }
+                guard let managed, editing() != nil else { return }
                 if id == .title { managed.updateEditingName(text, refreshRows: false) }
                 else if id == .about { managed.updateEditingDescriptionText(text, refreshRows: false) }
             }

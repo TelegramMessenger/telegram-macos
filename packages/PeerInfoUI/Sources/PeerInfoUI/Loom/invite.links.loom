@@ -4,7 +4,7 @@ meta ready = "data"
 meta widthState = "width"
 meta navigationTitleState = "navTitle"
 meta navigationStatusState = "navStatus"
-meta host = "InviteLinksUI.InvitePage"
+meta host = "PeerInfoUI.InvitePage"
 requires account, peerId
 
 import account

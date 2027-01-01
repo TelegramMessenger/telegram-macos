@@ -19,6 +19,12 @@ struct PeerInfoManagedState: PeerInfoPhotoState {
     var updatingPhotoState: PeerInfoUpdatingPhotoState?
 }
 
+extension PeerInfoArguments {
+    func openChat(_ peerId: EnginePeer.Id, native: [String: Any] = [:]) {
+        (LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peerId.toInt64()))], native: native) as? LoomScreenController).map(pushViewController)
+    }
+}
+
 class PeerInfoManagedArguments<Context: AccountContextProtocol>: PeerInfoArguments<Context> {
     private let welcome = MetaDisposable()
     let visibilitySetupDisposable = MetaDisposable()

@@ -128,14 +128,12 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
             native: mode == "effort" ? ["title": L.agent.pickerControllerReasoningEffort] : [:])
     }
 
-    func reloadAgentConnections() { agentSettings?.reload() }
-
     func performAgent(_ id: String, connection: String?) {
         if let connection { return selectAgentConnection(connection) }
         switch id {
         case "model", "effort": openAgentPicker(id)
         case "add": addAgentProvider()
-        case "retry": reloadAgentConnections()
+        case "retry": agentSettings?.reload()
         default: break
         }
     }
@@ -150,7 +148,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         case "geo": togglePermissionsGeo()
         case "invite": (peer as? TelegramUser).map { LoomPeerPicker.presentBotInvite(context: context, window: context.window, bot: $0) }
         case "group": botAddToGroup()
-        case "addCommunity": addBotToCommunity()
+        case "addCommunity": pushLoomScreen("community.intro", state: ["peerId": .int(Int(peerId.toInt64()))])
         case "addContact": addContact()
         case "encryption": encryptionKey()
         case "suggestBirthday": suggestBirthday()
@@ -180,16 +178,8 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         agentOperationDisposable.set(peerInfoWork(signal |> deliverOnMainQueue, work: PeerInfoWork.current, window: context.window).start(error: { [weak self] error in
             guard let self else { return }
             self.agentOperationInProgress = false
-            let code: String
-            switch error {
-            case .keyInvalid, .keyMissing: code = "invalidKey"
-            case .providerUnavailable: code = "unavailable"
-            case .providerInvalid: code = "invalidProvider"
-            case .modelInvalid: code = "invalidModel"
-            case .effortInvalid: code = "invalidEffort"
-            case .notAvailable, .generic: code = "generic"
-            }
-            self.notice("providerFailed", [.string(code)])
+            let code = AgentIconDelivery.failure(error)
+            self.notice("providerFailed", [code == "missingKey" ? "invalidKey" : code])
         }, completed: { [weak self] in
             self?.agentOperationInProgress = false
         }))
@@ -208,9 +198,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
             _ = botFather.start(next: { [weak self, notice] peer in
                 guard let peer else { return notice("errorAlert", []) }
                 let initialAction: ChatInitialAction? = action ? .start(parameter: username + (payload.map { "-" + $0 } ?? ""), behavior: .automatic) : nil
-                if let chat = (LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peer.id.toInt64())), "additional": .bool(true)], native: ["action": initialAction as Any]) as? LoomScreenController) {
-                    self?.pushViewController(chat)
-                }
+                self?.peerChat(peer.id, action: initialAction)
             })
         }
     }
@@ -252,8 +240,8 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
                     let limit = context.appConfiguration.getGeneralValue("bot_verification_description_length_limit", orElse: 70)
                     let removing = currentVerification?.botId == botId
                     let labels = peerInfoVerificationLabels(peer, removing: removing)
-                    var spec: LoomRecord = ["title": .string(labels.title), "text": .string(labels.info), "ok": .string(labels.ok)]
-                    if labels.hasDescriptionField {
+                    var spec: LoomRecord = ["title": labels["title"] ?? .string(""), "text": labels["info"] ?? .string(""), "ok": labels["ok"] ?? .string("")]
+                    if labels["descriptionField"] == .bool(true) {
                         spec["field"] = ["placeholderKey": "BotVerification.Verify.Placeholder", "limit": .int(Int(limit)), "emoji": true, "rich": true]
                     }
                     let question = LoomQuestion(footer: PeerInfoVerifyLoom.footer(context: context, peer: peer, fileId: verification.iconFileId), account: context)
@@ -372,9 +360,8 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         let morphSource = rowMorphSource(139)
         let peerView = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> deliverOnMainQueue
         _ = peerView.start(next: { peer in
-            if let peer = peer, let modal = LoomScreens.modal("chat.newcontact", context: context, state: ["peerId": .string(String(peer.id.toInt64()))]) {
-                _ = LoomModalMorphContext.withSource(morphSource) { LoomScreens.present(modal, for: context.window) }
-            }
+            guard let peer else { return }
+            _ = LoomModalMorphContext.withSource(morphSource) { LoomScreens.present("chat.newcontact", context: context, state: ["peerId": .string(String(peer.id.toInt64()))]) }
         })
     }
 
@@ -502,12 +489,6 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         self.callDisposable.set(call.start())
     }
     
-    func openPersonalChannel(_ item: UserInfoPersonalChannel) {
-        if let chat = (LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(item.peer.id.toInt64())), "additional": .bool(true)]) as? LoomScreenController) {
-            self.pushViewController(chat)
-        }
-    }
-        
     func botAddToGroup() {
         let context = self.context
         let peerId = self.peerId
@@ -520,12 +501,12 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         } |> deliverOnMainQueue
 
         _ = result.start(next: { [weak self] values in
-            let addAdmin:()->Void = {
+            guard let asAdmin = canInviteBotAsAdmin(values.source) else { return }
+            if asAdmin {
                 LoomScreens.present("channel.addbot", context: context, state: ["peerId": .string(String(values.source.id.toInt64())), "adminId": .string(String(values.dest.id.toInt64()))], onResult: { [weak self] result in
                     if let id = result.asString.flatMap(Int64.init) { self?.peerChat(EnginePeer.Id(id)) }
                 })
-            }
-            let addSimple:()->Void = {
+            } else {
                 LoomAppUI.ask(L.confirm.addBotToGroup(values.source.displayTitle), for: context.window) { [weak self] answer in
                     guard answer.ok else { return }
                     PeerInfoUIHooks.addBotAsMember(context, EnginePeer(values.dest), EnginePeer(values.source), { [weak self] peerId in
@@ -535,17 +516,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
                     })
                 }
             }
-            guard let asAdmin = canInviteBotAsAdmin(values.source) else { return }
-            if asAdmin {
-                addAdmin()
-            } else {
-                addSimple()
-            }
         })
-    }
-
-    func addBotToCommunity() {
-        pushLoomScreen("community.intro", state: ["peerId": .int(Int(peerId.toInt64()))])
     }
 
     func openCommunity(_ communityId: EnginePeer.Id) { AppActions.perform(.featureShowCommunityView, context, communityId) }
@@ -557,9 +528,6 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
             guard answer.ok else { return }
             context.sayIfRefused(context.engine.peers.toggleCommunityPeerLink(communityId: communityId, peerId: peerId, action: .unlink))
         }
-    }
-    func botShare(_ botName: String) {
-        LoomScreens.present("share.modal", context: context, state: ["link": .string(context.meUrlPrefix + "\(botName)")])
     }
     
     func giftBirthday() {
@@ -586,12 +554,9 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
     }
 
     func reportBot() {
-        let peerId = self.peerId
-        let context = self.context
-        AppActions.perform(.featureReportContent, context, (.peer(peerId), L.report.complicatedPeerTitle(self.peer?.displayTitle ?? "")))
-        
+        AppActions.perform(.featureReportContent, context, (.peer(peerId), L.report.complicatedPeerTitle(peer?.displayTitle ?? "")))
     }
-    
+
     func botSearch() {
         confirmLockdownChatNavigation(context: context, peerId: peerId) { [weak self] in
             guard let self, let controller = (LoomScreens.controller("chat.screen", context: self.context, state: ["peerId": .int(Int(self.peerId.toInt64())), "additional": .bool(true)]) as? LoomScreenController) else { return }
@@ -694,9 +659,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
     }
 
     func openRestartedBot(peer: EngineRawPeer, _ blocked: Bool, _ isBot: Bool) {
-        if !blocked && isBot, let chat = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peer.id.toInt64()))], native: ["action": ChatInitialAction.start(parameter: "", behavior: .automatic) as Any]) as? LoomScreenController {
-            pushViewController(chat)
-        }
+        if !blocked && isBot { openChat(peer.id, native: ["action": ChatInitialAction.start(parameter: "", behavior: .automatic) as Any]) }
     }
     
     func deleteContact() { confirmDeletion {} }
@@ -719,11 +682,8 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
     func suggestBirthday() {
         let context = self.context, notice = self.notice, peerId = self.peerId, pendingWork = PeerInfoWork.current
         let select: (Date) -> Void = { date in
-            _ = peerInfoWork(context.engine.peers.suggestBirthday(peerId: peerId, birthday: date.birthday), work: pendingWork, window: context.window).startStandalone(error: { error in
-                switch error {
-                case .generic:
-                    notice("error", [])
-                }
+            _ = peerInfoWork(context.engine.peers.suggestBirthday(peerId: peerId, birthday: date.birthday), work: pendingWork, window: context.window).startStandalone(error: { _ in
+                notice("error", [])
             }, completed: {
                 notice("birthdaySuggested", [])
             })
@@ -823,9 +783,7 @@ private extension UserInfoArguments {
             PeerInfoBotProfileWidgetRowItem(size, stableId: entry.stableId.hashValue, context: context, peer: user, widget: widget) { peerId, toChat, postId, action in
                 guard toChat else { return self.peerInfo(peerId) }
                 confirmLockdownChatNavigation(context: self.context, peerId: peerId) {
-                    if let chat = (LoomScreens.controller("chat.screen", context: self.context, state: ["peerId": .int(Int(peerId.toInt64())), "additional": .bool(true)], native: ["focus": ChatFocusTarget(messageId: postId) as Any, "action": action as Any]) as? LoomScreenController) {
-                        self.pushViewController(chat)
-                    }
+                    self.peerChat(peerId, postId: postId, action: action)
                 }
             }
         }
@@ -994,7 +952,7 @@ func userInfoEntries<Context: AccountContextProtocol>(view: EngineRawPeerView, a
         case "media": return .media(arguments, mediaTabsData, visible: page["media"] == .bool(true), bot: user?.isBot == true)
         case "personalChannel":
             return personalChannel.map { item in
-                .init([item]) { PersonalChannelRowItem($1, stableId: $0.stableId.hashValue, context: arguments.context, item: item, viewType: $0.viewType, action: { arguments.openPersonalChannel(item) }) }
+                .init([item]) { PersonalChannelRowItem($1, stableId: $0.stableId.hashValue, context: arguments.context, item: item, viewType: $0.viewType, action: { arguments.peerChat(item.peer.id) }) }
             }
         default: break
         }
@@ -1076,12 +1034,6 @@ func userInfoEntries<Context: AccountContextProtocol>(view: EngineRawPeerView, a
 }
 
 func canInviteBotAsAdmin(_ peer: EngineRawPeer) -> Bool? {
-    if let channel = peer as? TelegramChannel {
-        return channel.groupAccess.isCreator || channel.adminRights?.rights.contains(.canAddAdmins) == true
-    }
-    if let group = peer as? TelegramGroup {
-        if case .creator = group.role { return true }
-        return false
-    }
-    return nil
+    guard peer is TelegramChannel || peer is TelegramGroup else { return nil }
+    return peer.groupAccess.isCreator || (peer as? TelegramChannel)?.adminRights?.rights.contains(.canAddAdmins) == true
 }

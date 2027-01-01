@@ -88,56 +88,13 @@ public protocol PeerInfoBotProfileWidgetRow: AnyObject {
     func adoptWidget(from previous: PeerInfoBotProfileWidgetRow)
 }
 
-private final class BotProfileWidgetLinkHandler {
-    private let context: any AccountContextProtocol
-    private let peer: TelegramUser
-    private let openPeer: (EnginePeer.Id, Bool, EngineMessage.Id?, ChatInitialAction?) -> Void
-    private var isLinkPromptShown = false
-
-    public init(context: any AccountContextProtocol, peer: TelegramUser, openPeer: @escaping (EnginePeer.Id, Bool, EngineMessage.Id?, ChatInitialAction?) -> Void) {
-        self.context = context
-        self.peer = peer
-        self.openPeer = openPeer
-    }
-
-    func handle(_ action: HTMLWidgetAction) {
-        guard LockdownMode.effectiveRule(for: .miniApps, scope: .extended) != .never, !isLinkPromptShown else {
-            return
-        }
-        switch action {
-        case let .openLink(url):
-            isLinkPromptShown = true
-            let header = L.inAppLinks.confirmOpenExternalHeader, information = L.inAppLinks.confirmOpenExternalNew(url.absoluteString), action = L.inAppLinks.confirmOpenExternalOK
-            func open() {
-                confirmLockdownCategory(for: context.window, category: .links, scope: .extended, title: header, information: information, action: action, blockedInformation: L.lockdown.blockedLinks) { [weak self] confirmed in
-                    self?.isLinkPromptShown = false
-                    if confirmed { Platform.current.workspace.open(url) }
-                }
-            }
-            guard LockdownMode.effectiveRule(for: .links, scope: .extended) == .allow else { return open() }
-            LoomAppUI.ask(information, title: header, ok: action, cancel: L.modal.cancel, for: context.window) { [weak self] in
-                self?.isLinkPromptShown = false
-                if $0.ok { open() }
-            }
-        case let .openTelegramLink(url):
-            if let rawId = telegramPeerIdLink(url) {
-                let peerId = EnginePeer.Id(rawId)
-                confirmLockdownCategory(for: context.window, category: .links, scope: .extended, title: L.inApp.linksOpenLinkTitle, information: url.absoluteString, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks) { [weak self] confirmed in
-                    if confirmed { self?.openPeer(peerId, peerId.namespace != Namespaces.Peer.CloudUser, nil, nil) }
-                }
-                return
-            }
-            inApp(for: url.absoluteString as NSString, context: context, peerId: peer.id, messageId: nil, openInfo: openPeer).open()
-        }
-    }
-}
-
 final class PeerInfoBotProfileWidgetRowItem: HostedRowItem, HTMLTwidgetRow, PeerInfoBotProfileWidgetRow {
     let htmlTwidgetState: HTMLBubbleState
     let htmlTwidgetAppearance: HTMLBubbleAppearance
     private let context: any AccountContextProtocol
     private let peer: TelegramUser
-    private let linkHandler: BotProfileWidgetLinkHandler
+    private let openPeer: (EnginePeer.Id, Bool, EngineMessage.Id?, ChatInitialAction?) -> Void
+    private var isLinkPromptShown = false
     private let contentHeight: BotProfileWidgetHeight
     private var viewportHeight: CGFloat?
     private var widget: HTMLInteractiveBubble?
@@ -146,7 +103,7 @@ final class PeerInfoBotProfileWidgetRowItem: HostedRowItem, HTMLTwidgetRow, Peer
         guard let wallet = HTMLWidgetWallet.openProfile else { return nil }
         self.context = context
         self.peer = peer
-        self.linkHandler = BotProfileWidgetLinkHandler(context: context, peer: peer, openPeer: openPeer)
+        self.openPeer = openPeer
         let widgetContext = HTMLWidgetContext(botProfilePeerId: peer.id, accountPeerId: context.peerId, basePath: context.account.basePath, locale: appCurrentLanguage.languageCode, canQuery: widget.canQuery, backgroundQuery: widget.backgroundQuery, viewer: context.myPeer as? TelegramUser, isPremium: context.isPremium, walletAvailable: ChatNavigationHooks.widgetWalletAvailable(context))
         let state = HTMLWidgetStore.shared.profileState(widget: widget, context: widgetContext, viewportHeight: BotProfileWidgetPolicy.viewportHeight(profileHeight: initialSize.height), safeArea: .init(), contentSafeArea: .init(top: BotProfileWidgetPolicy.contentSafeAreaTop))
         let appearance = HTMLBubbleStyle.appearance(theme: theme, incoming: true)
@@ -162,7 +119,7 @@ final class PeerInfoBotProfileWidgetRowItem: HostedRowItem, HTMLTwidgetRow, Peer
         })
         super.init(initialSize, stableId: stableId)
         _ = self.makeSize(initialSize.width)
-        state.widgetActionHandler = { [weak self] _, action in self?.linkHandler.handle(action) }
+        state.widgetActionHandler = { [weak self] _, action in self?.handle(action) }
         state.widgetRequestHandler = { [weak self] request, complete in
             guard let self else { return }
             guard LockdownMode.effectiveRule(for: .miniApps, scope: .extended) != .never, !request.wallet || ChatNavigationHooks.widgetWalletAvailable(self.context) else {
@@ -196,6 +153,37 @@ final class PeerInfoBotProfileWidgetRowItem: HostedRowItem, HTMLTwidgetRow, Peer
             LoomAppUI.toast(text, for: self.context.window)
         }
         HTMLWidgetPublicData.shared.attachProfile(state: state, account: context.account, peers: context.engine.peers, botId: peer.id)
+    }
+
+    private func handle(_ action: HTMLWidgetAction) {
+        guard LockdownMode.effectiveRule(for: .miniApps, scope: .extended) != .never, !isLinkPromptShown else {
+            return
+        }
+        switch action {
+        case let .openLink(url):
+            isLinkPromptShown = true
+            let header = L.inAppLinks.confirmOpenExternalHeader, information = L.inAppLinks.confirmOpenExternalNew(url.absoluteString), action = L.inAppLinks.confirmOpenExternalOK
+            func open() {
+                confirmLockdownCategory(for: context.window, category: .links, scope: .extended, title: header, information: information, action: action, blockedInformation: L.lockdown.blockedLinks) { [weak self] confirmed in
+                    self?.isLinkPromptShown = false
+                    if confirmed { Platform.current.workspace.open(url) }
+                }
+            }
+            guard LockdownMode.effectiveRule(for: .links, scope: .extended) == .allow else { return open() }
+            LoomAppUI.ask(information, title: header, ok: action, cancel: L.modal.cancel, for: context.window) { [weak self] in
+                self?.isLinkPromptShown = false
+                if $0.ok { open() }
+            }
+        case let .openTelegramLink(url):
+            if let rawId = telegramPeerIdLink(url) {
+                let peerId = EnginePeer.Id(rawId)
+                confirmLockdownCategory(for: context.window, category: .links, scope: .extended, title: L.inApp.linksOpenLinkTitle, information: url.absoluteString, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks) { [weak self] confirmed in
+                    if confirmed { self?.openPeer(peerId, peerId.namespace != Namespaces.Peer.CloudUser, nil, nil) }
+                }
+                return
+            }
+            inApp(for: url.absoluteString as NSString, context: context, peerId: peer.id, messageId: nil, openInfo: openPeer).open()
+        }
     }
 
     override var canBeAnchor: Bool { false }

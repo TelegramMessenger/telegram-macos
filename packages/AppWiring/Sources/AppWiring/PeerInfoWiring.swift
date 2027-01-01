@@ -7,7 +7,6 @@ import FeatureScreensUI
 import Foundation
 import GroupCallScreenUI
 import InputDataUI
-import InviteLinksUI
 import PeerInfoUI
 import PeerMediaUI
 import PlatformServices

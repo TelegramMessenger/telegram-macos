@@ -10,19 +10,19 @@ let packages = ["ApiCredentials", "AppWiring", "AuthUI", "BoundedInflate", "Call
 let shared = ["AvatarEditorUI", "ChatListUI", "ChatUI", "FeatureScreensUI", "ModelPreviewUI", "WebAppUI"]
 
 #if os(Linux)
-let screens = shared + ["ChannelSettingsUI", "ImageCanvasUI", "InstantPageUI", "InviteLinksUI"]
+let screens = shared + ["ChannelSettingsUI", "ImageCanvasUI", "InstantPageUI"]
 let services: [Target.Dependency] = [.product(name: "PlatformLinux", package: "PlatformServices")]
 let link = ["-rpath=$ORIGIN", "-rpath=" + hostLibrary]
 let ownStart: [Target.Dependency] = [.product(name: "AudioDecodeXPC", package: "TelegramXPC"), .product(name: "LinuxServices", package: "LinuxServices")]
 let securityKeys: [Target.Dependency] = [.product(name: "SecurityKeyFixtures", package: "PlatformServices")]
 #elseif os(macOS)
-let screens = shared + ["ChannelSettingsUI", "ImageCanvasUI", "InstantPageUI", "InviteLinksUI"]
+let screens = shared + ["ChannelSettingsUI", "ImageCanvasUI", "InstantPageUI"]
 let services: [Target.Dependency] = androidLibrary == nil ? [.product(name: "PlatformMac", package: "PlatformMac")] : []
 let link = ["-rpath", "@executable_path/../Frameworks", "-rpath", hostLibrary]
 let ownStart: [Target.Dependency] = []
 let securityKeys: [Target.Dependency] = []
 #elseif os(Windows)
-let screens = shared + ["ChannelSettingsUI", "ImageCanvasUI", "InviteLinksUI"]
+let screens = shared + ["ChannelSettingsUI", "ImageCanvasUI"]
 let services: [Target.Dependency] = [.product(name: "PlatformWindows", package: "PlatformServices")]
 let manifest = Context.packageDirectory + "/Windows/Telegram.exe.manifest"
 let link = ["/STACK:8388608", "/SUBSYSTEM:WINDOWS", "/ENTRY:mainCRTStartup", "/MANIFEST:EMBED", "/MANIFESTUAC:NO", "/MANIFESTINPUT:" + manifest]

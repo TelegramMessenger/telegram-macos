@@ -36,10 +36,6 @@ func peerInfoInvitesToChannel(_ peer: EnginePeer) -> Bool {
     return false
 }
 
-private func loadOptionalPeer(_ peerId: EnginePeer.Id?, context: any AccountContextProtocol) -> Signal<EngineRawPeer?, NoError> {
-    peerId.map { context.engine.profileLoadedPeer($0) |> map(Optional.init) } ?? .single(nil)
-}
-
 private func prepareChatAndInfo<Context: AccountContextProtocol>(peer: EngineRawPeer, context: Context, navigation: LoomNavigationHost, beforeLoading: () -> Void = {}, completion: @escaping (LoomNavigationHost?, LoomScreenHost, LoomScreenHost) -> Void) {
     var chat: LoomScreenHost? = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peer.id.toInt64()))]) as? LoomScreenController
     beforeLoading()
@@ -64,7 +60,8 @@ final class GroupInfoArguments<Context: AccountContextProtocol>: PeerInfoManaged
         guard let page = LoomScreens.controller("channel.visibility", context: context, state: ["peerId": .string(String(peerId.toInt64())), "isChannel": false, "canOpenLink": .bool(linksManager.raw != nil)]) as? LoomScreenController else { return }
         page.onResult = { [weak self, weak page] result in
             guard let self else { return }
-            self.visibilitySetupDisposable.set((loadOptionalPeer(Int64(result.text).map(EnginePeer.Id.init), context: self.context) |> deliverOnMainQueue).start(next: { [weak self, weak page] peer in
+            let upgraded: Signal<EngineRawPeer?, NoError> = Int64(result.text).map { self.context.engine.profileLoadedPeer(EnginePeer.Id($0)) |> map(Optional.init) } ?? .single(nil)
+            self.visibilitySetupDisposable.set((upgraded |> deliverOnMainQueue).start(next: { [weak self, weak page] peer in
                 if let peer { self?.changeControllers(peer) }
                 page?.navigationController?.back()
             }))
@@ -201,9 +198,7 @@ final class GroupInfoArguments<Context: AccountContextProtocol>: PeerInfoManaged
                 guard peer.hasPermission(.addAdmins) else { notice("addBotNoRights", []); return }
                 LoomAppUI.ask(L.channel.addBotErrorHaveRights, ok: L.channel.addBotAsAdmin, for: context.window) { answer in
                     guard answer.ok else { return }
-                    if let controller = LoomScreens.modal("channel.admin", context: context, native: ["peerId": peerId, "adminId": memberId, "upgradedToSupergroup": upgradeToSupergroup]) {
-                        LoomScreens.present(controller, for: context.window)
-                    }
+                    LoomScreens.present("channel.admin", context: context, native: ["peerId": peerId, "adminId": memberId, "upgradedToSupergroup": upgradeToSupergroup])
                 }
             })
         }))
@@ -235,11 +230,6 @@ func groupInfoEntries<Context: AccountContextProtocol>(
         return nil
     }
 
-    let hasDiscussion: Bool
-    if case .known(.some)? = cachedChannel?.linkedDiscussionPeerId { hasDiscussion = true } else { hasDiscussion = false }
-    let isMember: Bool
-    if case .member? = channel?.participationStatus { isMember = true } else { isMember = false }
-
     let plan = PeerInfoStructure.record("groupProfile", [
         "fieldLayout": .int(LoomSkinHost.token("profileFieldLayout", screen: "peerinfo.root") ?? 0),
         "hasAddress": .bool(basic.map { $0.usernames.contains(where: \.isActive) || $0.username != nil } ?? (group.addressName != nil)),
@@ -255,11 +245,11 @@ func groupInfoEntries<Context: AccountContextProtocol>(
         "basic": .bool(basic != nil), "cached": .bool(basic != nil ? cachedGroup != nil : channel != nil && cachedChannel != nil),
         "editing": .bool(draft != nil), "creator": .bool(access.isCreator), "admin": .bool(basicAdmin != nil || channel?.adminRights != nil),
         "adminCanChangeInfo": .bool(basicAdmin?.rights.contains(.canChangeInfo) == true),
-        "member": .bool(isMember), "changeInfo": .bool(access.canEditGroupInfo), "banMembers": .bool(access.canEditMembers),
+        "member": .bool(channel?.participationStatus == .member), "changeInfo": .bool(access.canEditGroupInfo), "banMembers": .bool(access.canEditMembers),
         "public": .bool(access.isPublic), "invite": .bool(access.canCreateInviteLink), "bannedRights": (basic?.defaultBannedRights ?? channel?.defaultBannedRights).map { .int(Int($0.flags.rawValue)) } ?? .null,
         "welcome": .bool(basic?.hasPermission(.manageWelcomeMessages) ?? channel?.hasPermission(.manageWelcomeMessages) ?? false),
         "stickerSet": .bool(cachedChannel?.flags.contains(.canSetStickerSet) == true),
-        "forum": .bool(channel?.flags.contains(.isForum) == true), "discussion": .bool(hasDiscussion),
+        "forum": .bool(channel?.flags.contains(.isForum) == true), "discussion": .bool(cachedChannel?.linkedDiscussionPeerId.peerId != nil),
         "linkedDiscussion": .bool(linked != nil), "community": .bool(communityId != nil),
         "minimumTopics": configuredForumMinimum.map(Value.int) ?? .null, "basicMemberCount": .int(cachedGroup?.participants?.participants.count ?? 0),
         "memberCount": summary?.memberCount.map { .int(Int($0)) } ?? .null, "requests": .int(Int(joinRequestsCount)),

@@ -4058,7 +4058,6 @@ The scan excludes symlinks, tests, manifests, generated bindings and string acce
 | LoomApps | 259 | 1 | 0 | 0 | 1 | 7 | 0 | 0 | 2 | 2 | 2 |
 | HiddenChats | 213 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 | 1 |
 | BusinessUI | 118 | 2 | 0 | 0 | 0 | 0 | 2 | 1 | 0 | 0 | 0 |
-| InviteLinksUI | 107 | 2 | 0 | 0 | 3 | 2 | 0 | 1 | 0 | 0 | 0 |
 | LocalAnimations | 47 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 | 1 |
 | LoomCompilerXPC | 38 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | InstantPageRendering | 21 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 12 | 12 | 20 |
