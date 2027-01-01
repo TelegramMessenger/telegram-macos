@@ -1,6 +1,6 @@
 import ChatCore
+import GalleryModels
 import InputDataUI
-import ModelPreviewUI
 
 extension ModelPreviewBubbleView: @retroactive ChatModelPreviewView {
     public func open(_ request: ChatModelPreviewOpenRequest) {

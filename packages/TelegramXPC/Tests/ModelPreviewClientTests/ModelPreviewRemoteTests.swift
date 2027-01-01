@@ -289,8 +289,7 @@ final class ModelPreviewRemoteTests: XCTestCase {
 
     private final class Previews: PlatformModelPreview {
         func makeModel(_ payload: Data) -> AnyObject? { self }
-        func makeInteractiveView() -> PlatformModelPreviewView { fatalError() }
-        func renderSnapshot(model: AnyObject, orbit: PlatformModelCameraState, size: CGSize, scale: CGFloat, isDark: Bool) -> PlatformModelSnapshot? { nil }
+        func renderSnapshot(model: AnyObject, radius: Float, size: CGSize, scale: CGFloat, isDark: Bool) -> PlatformModelSnapshot? { nil }
     }
 
     func testModelsStayFilesWhereNothingReadsOrDrawsThem() {

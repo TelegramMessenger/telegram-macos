@@ -1,0 +1,61 @@
+test "a drag turns the model and keeps it live until the button is released" {
+    set(model: ["name": "cube", "clear": false, "physical": false, "span": 1.0])
+    handle("pointer", args: [true])
+    expectEvent("entered")
+    expect(call("live") && iconOpacity() == 0)
+    handle("dragged", args: [20, 10, true, false, []])
+    expect(abs(orbit.yaw - 0.4283185) < 0.0001 && abs(orbit.pitch - 0.48) < 0.0001)
+    handle("pointer", args: [false])
+    expect(call("live") && !inside)
+    expectEvent("left", count: 0)
+    handle("dragged", args: [30, 10, false, false, []])
+    expect(abs(orbit.yaw - 0.3283185) < 0.0001 && abs(orbit.pitch - 0.48) < 0.0001)
+    handle("dragged", args: [30, 10, false, true, []])
+    expect(!call("live") && !moved)
+    expectEvent("left", count: 1)
+}
+
+test "a pointer that comes back during a drag keeps the scene" {
+    set(model: ["name": "cube", "clear": false, "physical": false, "span": 1.0])
+    handle("pointer", args: [true])
+    handle("dragged", args: [5, 0, true, false, []])
+    handle("pointer", args: [false])
+    handle("pointer", args: [true])
+    handle("dragged", args: [5, 0, false, true, []])
+    expect(call("live"))
+    handle("leave")
+    expect(!call("live") && !inside && !shown)
+}
+
+test "a drag with a key shifts the model" {
+    set(model: ["name": "cube", "clear": false, "physical": false, "span": 1.0])
+    handle("dragged", args: [10, -5, true, false, ["shift"]])
+    expectEvent("entered", count: 1)
+    expect(call("live") && orbit.yaw == 0.6283185307179586 && orbit.target != [0.0, 0.0, 0.0])
+    handle("renew", args: ["modelpreview:snapshot:2"])
+    expect(orbit.target == [0.0, 0.0, 0.0] && snapshot == "modelpreview:snapshot:2")
+}
+
+test "a model that is still loading or broken doesn't turn" {
+    handle("pointer", args: [true])
+    handle("dragged", args: [20, 10, true, false, []])
+    expect(!call("live") && !held && orbit.yaw == 0.6283185307179586 && iconOpacity() == 0.7)
+    set(failed: true)
+    expect(iconOpacity() == 0.35 && !element("live").exists)
+    tap("bubble", x: 10, y: 10)
+    expectEvent("tap", count: 1)
+}
+
+test "a pinch and the wheel zoom, a smart tap brings the camera back" {
+    set(model: ["name": "cube", "clear": false, "physical": false, "span": 1.0])
+    handle("pinched", args: [0.5])
+    expectEvent("entered", count: 1)
+    expect(call("live") && abs(orbit.zoom - 1.5) < 0.0001)
+    handle("wheel", args: [20, true])
+    expect(abs(orbit.zoom - 1.8321042) < 0.0001)
+    handle("reset")
+    expect(orbit.zoom == 1.0 && abs(before.zoom - 1.8321042) < 0.0001 && since == 0.0)
+    handle("tick", args: [0.2])
+    handle("tick", args: [0.2])
+    expect(since == 0.25)
+}

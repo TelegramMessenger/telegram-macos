@@ -135,13 +135,12 @@ final class ModelPreviewBytesTests: XCTestCase {
             data = payload
             return self
         }
-        func renderSnapshot(model: AnyObject, orbit: PlatformModelCameraState, size: CGSize, scale: CGFloat, isDark: Bool) -> PlatformModelSnapshot? {
+        func renderSnapshot(model: AnyObject, radius: Float, size: CGSize, scale: CGFloat, isDark: Bool) -> PlatformModelSnapshot? {
             XCTAssertTrue(model === self)
             XCTAssertEqual(scale, 2)
             XCTAssertFalse(isDark)
             return PlatformModelSnapshot(image: self, size: size, pixelsWide: Int(size.width * scale), pixelsHigh: Int(size.height * scale))
         }
-        func makeInteractiveView() -> PlatformModelPreviewView { fatalError() }
     }
 
     func testModelsWithoutMeshesOrWithAPartialVertexAreRefused() {

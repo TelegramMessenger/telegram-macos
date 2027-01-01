@@ -10134,12 +10134,11 @@
       "sample": "symbol: \"icon.glassClose\", active: false"
     },
     "ModelPreviewBubble": {
-      "family": "media", "version": 1, "protected": false,
-      "summary": "The 3D model tile in a chat message: snapshot, cube icon and the live scene slot shown on hover.",
-      "parameters": ["snapshot", "live", "fill", "ink", "icon", "iconFrame"],
-      "events": {}, "ids": ["live"], "roles": [], "sizes": {},
-      "variants": ["snapshot: \"\", live: \"sample\", fill: \"#8E8E931A\", ink: \"#8E8E93FF\", icon: 0.7, iconFrame: [\"x\": 128, \"y\": 88, \"side\": 64]"],
-      "sample": "snapshot: \"\", live: \"\", fill: \"#8E8E931A\", ink: \"#8E8E93FF\", icon: 0.7, iconFrame: [\"x\": 128, \"y\": 88, \"side\": 64]"
+      "family": "media", "version": 2, "protected": false,
+      "summary": "The 3D model tile in a chat message: snapshot, cube icon and the live scene shown on hover.",
+      "parameters": ["snapshot", "fill", "ink", "icon", "iconFrame"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "snapshot: \"\", fill: \"#8E8E931A\", ink: \"#8E8E93FF\", icon: 0.7, iconFrame: [\"x\": 128, \"y\": 88, \"side\": 64]"
     },
     "ChatListLoadingAvatar": {
       "family": "chatList", "version": 1, "protected": false,

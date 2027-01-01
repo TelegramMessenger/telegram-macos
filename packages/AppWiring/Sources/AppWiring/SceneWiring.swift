@@ -1,4 +1,5 @@
 import Foundation
+import GalleryModels
 import ImageDecodeXPC
 import Loom3D
 import LoomUI
@@ -9,7 +10,7 @@ public enum AppScenes {
     public static func install() { Loom3D.modelLoader = load }
 
     public static func load(_ name: String, completion: @escaping (Data?) -> Void) {
-        guard let url = file(name) else { return completion(nil) }
+        guard let url = file(name) else { return completion(ModelPreviewScene.payload(named: name)) }
         read(url, completion: completion)
     }
 

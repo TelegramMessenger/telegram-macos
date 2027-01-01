@@ -23,7 +23,6 @@ public final class ModelPreviewModel {
 
     public func snapshot(size: CGSize, scale: CGFloat, isDark: Bool) -> PlatformModelSnapshot? {
         guard size.width >= 1, size.height >= 1, let content else { return nil }
-        let orbit = PlatformModelCameraState(radius: radius, aspect: Float(size.width / size.height))
-        return preview?.renderSnapshot(model: content, orbit: orbit, size: size, scale: scale, isDark: isDark)
+        return preview?.renderSnapshot(model: content, radius: radius, size: size, scale: scale, isDark: isDark)
     }
 }

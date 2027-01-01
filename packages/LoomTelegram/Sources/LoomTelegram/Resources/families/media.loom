@@ -1020,7 +1020,7 @@ component ModelToolGlyph(symbol, active) {
         Image(symbol).frame(width: 20, height: 20).contentMode("center").color(active ? .accent : .text)
     }.frame(width: 36, height: 36).background(active ? "accent@0.15" : "track@0.35").cornerRadius(10)
 }
-component ModelPreviewBubble(snapshot, live, fill, ink, icon, iconFrame) {
+component ModelPreviewBubble(snapshot, fill, ink, icon, iconFrame) {
     ZStack(alignment: .topLeading) {
         Rect().fill(fill).fillWidth().fillHeight()
         if snapshot != "" { Image(snapshot).contentMode("fit").fillWidth().fillHeight() }
@@ -1028,7 +1028,7 @@ component ModelPreviewBubble(snapshot, live, fill, ink, icon, iconFrame) {
             Image("cube.transparent").symbol(size: 44, weight: .regular).contentMode("fit").color(color(ink, setAlpha: icon))
                 .frame(width: iconFrame.side, height: iconFrame.side).margin(leading: iconFrame.x, top: iconFrame.y)
         }
-        if live != "" { Media(live).fillWidth().fillHeight().cornerRadius(10).id("live") }
+        content
     }.fillWidth().fillHeight().cornerRadius(10).clip()
 }
 component ModelDetailsPanel() {

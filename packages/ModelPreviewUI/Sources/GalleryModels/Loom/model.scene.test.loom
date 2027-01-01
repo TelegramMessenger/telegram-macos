@@ -1,0 +1,47 @@
+test "the camera fits the sphere around a model into the narrow side" {
+    expect(abs(sin(0.3054326190990077) * framed(["width": 200, "height": 100]) - 1.12) < 0.0001)
+    expect(framed(["width": 100, "height": 100]) == framed(["width": 200, "height": 100]))
+    expect(abs(framed(["width": 100, "height": 200]) - 7.191756) < 0.001)
+    expect(framed(["width": 0, "height": 0]) == framed(["width": 100, "height": 100]))
+    expect(abs(distance(orbit, ["width": 100, "height": 100]) - 3.724617) < 0.001)
+}
+
+test "a turn keeps the distance and stops before the poles" {
+    set(box: ["width": 150, "height": 100])
+    expect(abs(turned(orbit, 20, 10).yaw - 0.4283185) < 0.0001)
+    expect(abs(turned(orbit, 20, 10).pitch - 0.48) < 0.0001)
+    expect(turned(orbit, 120, 10000).pitch < 1.5208 && turned(orbit, 120, 10000).pitch > 1.5207)
+    expect(turned(orbit, 0, -100000).pitch > -1.5208 && turned(orbit, 0, -100000).pitch < -1.5207)
+    expect(distance(turned(orbit, 120, 10000), box) == distance(orbit, box))
+}
+
+test "a zoom is bounded and keeps its factor in a view of another shape" {
+    set(box: ["width": 100, "height": 100])
+    expect(abs(distance(zoomed(orbit, 1000, box), box) - 0.25) < 0.0001)
+    expect(abs(distance(zoomed(orbit, 0.0001, box), box) - 8 * framed(box)) < 0.0001)
+    expect(zoomed(orbit, 0, box) == orbit)
+    expect(zoomed(orbit, -1, box) == orbit)
+    expect(abs(zoomed(orbit, 2, box).zoom - 2) < 0.0001)
+    expect(abs(framed(["width": 50, "height": 100]) / distance(zoomed(orbit, 2, box), ["width": 50, "height": 100]) - 2) < 0.0001)
+    expect(abs(scrolled(orbit, 20, true, box).zoom - 1.2214028) < 0.0001)
+    expect(abs(scrolled(orbit, 5, false, box).zoom - 1.4918247) < 0.0001)
+}
+
+test "a shift follows the axes of the camera and stops at three radii" {
+    set(box: ["width": 200, "height": 200], orbit: ["yaw": 0.7853981633974483, "pitch": 0.7853981633974483, "zoom": 1.0, "target": [0.0, 0.0, 0.0]])
+    expect(abs(up(orbit)[0] + 0.5) < 0.0001 && abs(up(orbit)[1] - 0.7071068) < 0.0001 && abs(up(orbit)[2] + 0.5) < 0.0001)
+    expect(abs(up(orbit)[0] * back(orbit)[0] + up(orbit)[1] * back(orbit)[1] + up(orbit)[2] * back(orbit)[2]) < 0.0001)
+    expect(abs(right(orbit)[0] * back(orbit)[0] + right(orbit)[2] * back(orbit)[2]) < 0.0001)
+    set(orbit: ["yaw": 0.0, "pitch": 0.0, "zoom": 1.0, "target": [0.0, 0.0, 0.0]])
+    expect(moved(orbit, 30, -40, box).target[0] < 0 && moved(orbit, 30, -40, box).target[1] < 0 && abs(moved(orbit, 30, -40, box).target[2]) < 0.0001)
+    expect(abs(moved(orbit, 30000, -40000, box).target[0] + 1.8) < 0.0001 && abs(moved(orbit, 30000, -40000, box).target[1] + 2.4) < 0.0001)
+    expect(moved(orbit, 30, 40, ["width": 0, "height": 0]).target == [0.0, 0.0, 0.0])
+}
+
+test "the lines of a wireframe follow the size of a pixel" {
+    set(model: ["name": "cube", "clear": false, "physical": false, "span": 1.0], box: ["width": 200, "height": 200])
+    expect(wire(model, orbit, box, 1) == "/-6")
+    expect(wire(model, orbit, box, 2) == "/-7")
+    expect(wire(model, zoomed(orbit, 4, box), box, 1) == "/-8")
+    expect(wire(nil, orbit, box, 1) == "/-10")
+}

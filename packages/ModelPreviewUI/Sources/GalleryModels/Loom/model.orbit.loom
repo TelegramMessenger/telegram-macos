@@ -1,0 +1,61 @@
+let far = 150
+let half = 0.3054326190990077
+let turnSpan = 14
+let resetSpan = 0.25
+let home = ["yaw": 0.6283185307179586, "pitch": 0.38, "zoom": 1.0, "target": [0.0, 0.0, 0.0]]
+let looks = [
+    "studio": ["ambient": 0.28, "sky": 1.2, "sun": [0.9, -0.6, -0.5], "lamps": [[0.38, -0.2, 0.9], [0.3, -0.5, 3.141592653589793]]],
+    "soft": ["ambient": 0.62, "sky": 1.6, "sun": [0.45, -0.4, -0.3], "lamps": []],
+    "dramatic": ["ambient": 0.09, "sky": 0.5, "sun": [1.4, -0.3, -1.2], "lamps": [[0.22, -0.4, 2.6]]]
+]
+
+func added(a, b, share) = [a[0] + b[0] * share, a[1] + b[1] * share, a[2] + b[2] * share]
+func right(orbit) = [cos(orbit.yaw), 0.0, -sin(orbit.yaw)]
+func up(orbit) = [-sin(orbit.pitch) * sin(orbit.yaw), cos(orbit.pitch), -sin(orbit.pitch) * cos(orbit.yaw)]
+func back(orbit) = [cos(orbit.pitch) * sin(orbit.yaw), sin(orbit.pitch), cos(orbit.pitch) * cos(orbit.yaw)]
+
+func framed(box) = 1.12 / sin(box.width > 0 && box.width < box.height ? atan2(tan(half) * box.width / box.height, 1) : half)
+func distance(orbit, box) = clamp(framed(box) / orbit.zoom, 0.25, framed(box) * 8)
+func eye(orbit, box) = added(orbit.target, back(orbit), distance(orbit, box))
+
+func turned(orbit, dx, dy) = [...orbit, "yaw": orbit.yaw - dx * 0.01, "pitch": clamp(orbit.pitch + dy * 0.01, -1.5207963267948966, 1.5207963267948966)]
+func zoomed(orbit, scale, box) = scale > 0 ? [...orbit, "zoom": framed(box) / clamp(distance(orbit, box) / scale, 0.25, framed(box) * 8)] : orbit
+func scrolled(orbit, dy, precise, box) = zoomed(orbit, pow(2.718281828459045, dy * (precise ? 0.01 : 0.08)), box)
+func bounded(point, length) = length > 3 ? added([0.0, 0.0, 0.0], point, 3 / length) : point
+func moved(orbit, dx, dy, box) {
+    let step = box.height > 0 ? 2 * distance(orbit, box) * tan(half) / box.height : 0
+    let target = added(added(orbit.target, right(orbit), -dx * step), up(orbit), dy * step)
+    return [...orbit, "target": bounded(target, sqrt(target[0] * target[0] + target[1] * target[1] + target[2] * target[2]))]
+}
+func dragged(orbit, pans, dx, dy, box) = pans ? moved(orbit, dx, dy, box) : turned(orbit, dx, dy)
+
+func wire(model, orbit, box, scale) {
+    let halfPixel = model == nil ? 0 : distance(orbit, box) * model.span * tan(half) / max(1, box.height * scale)
+    return "/" + str(halfPixel > 0 ? clamp(floor(log(halfPixel, 2)) + 2, -20, 0) : -10)
+}
+
+func eased(t) = t * t * (3 - 2 * t)
+func placed(now, then, since) = then != nil && since < resetSpan ? added(then, added(now, then, -1), eased(since / resetSpan)) : now
+func beam(orbit, light) = added(added(added([0, 0, 0], right(orbit), -sin(light[2]) * cos(light[1])), up(orbit), sin(light[1])), back(orbit), -cos(light[2]) * cos(light[1]))
+func shown(model, light) = model.clear ? pow(light, 1 / 2.2) : light
+func ambient(model, look, dark) = looks[look].ambient * (dark ? 0.83 : 1) + (model.physical ? looks[look].sky * (dark ? 0.24 : 0.58) : 0)
+func power(model, look, dark, light) = shown(model, ambient(model, look, dark) + light) - shown(model, ambient(model, look, dark))
+
+component ModelScene(model, orbit, box, look = "studio", dark = false, angle = 0.0, before = nil, since = resetSpan, turning = false, backdrop = "#00000000", wire = "") {
+    Scene3D(camera: .perspective(fov: 35, position: placed(eye(orbit, box), before == nil ? nil : eye(before, box), since), target: placed(orbit.target, before == nil ? nil : before.target, since)), background: backdrop, shadows: false, linear: model == nil || !model.clear, contactShadows: false, idleFps: 60, ticks: model != nil && (turning || since < resetSpan)) {
+        if model != nil {
+            Light(.ambient, intensity: shown(model, ambient(model, look, dark)))
+            Light(.directional, intensity: power(model, look, dark, looks[look].sun[0]), direction: beam(orbit, looks[look].sun), shadow: false)
+            for lamp in looks[look].lamps {
+                Light(.point, intensity: power(model, look, dark, lamp[0]) * (model.clear ? 1 : far * far), range: 100000).position(added([0, 0, 0], beam(orbit, lamp), -far))
+            }
+            if model.physical {
+                Light(.point, intensity: power(model, look, dark, looks[look].sky * 0.2) * (model.clear ? 1 : far * far), range: 100000).position([0, far, 0])
+            }
+            Group {
+                Model(model.name + wire)
+            }.rotation([0, angle, 0])
+        }
+    }
+    .frame(width: box.width, height: box.height)
+}
