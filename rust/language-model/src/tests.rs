@@ -113,6 +113,28 @@ fn sentences_words_and_groups_match_swift() {
 }
 
 #[test]
+fn fullwidth_periods_end_sentences_without_changing_their_original_text() {
+    for (text, expected) in [
+        ("Hello． Привет!", vec!["Hello． ", "Привет!"]),
+        ("今日は晴れ． It is warm.", vec!["今日は晴れ． ", "It is warm."]),
+        ("A． one． Two．", vec!["A． one． ", "Two．"]),
+        ("The price is 3．14． Next item.", vec!["The price is 3．14． ", "Next item."]),
+        ("example．com is ready． Next item.", vec!["example．com is ready． ", "Next item."]),
+    ] {
+        let parts = sentences(text).into_iter().map(|range| &text[range]).collect::<Vec<_>>();
+        assert_eq!(parts, expected, "{text}");
+        assert_eq!(parts.concat(), text);
+    }
+}
+
+#[test]
+fn fullwidth_periods_keep_the_same_unspaced_and_lowercase_exceptions() {
+    for text in ["A． Smith arrived． tomorrow", "3．14", "example．com", "hello．Next", "A． B． Jay!"] {
+        assert_eq!(sentences(text), [0..text.len()], "{text}");
+    }
+}
+
+#[test]
 fn fast_tables_agree_with_unicode() {
     let fixture: std::collections::HashMap<_, _> = include_str!("../tests/classification.txt")
         .lines()
