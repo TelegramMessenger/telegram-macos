@@ -143,6 +143,15 @@ test "accent folding on names stops above one thousand rows" {
     expect(count(matching(jsonParse("[" + join(range(1000), ",") + "]") + [["name": "Resume.pdf"]], "name", "resume")) == 1)
 }
 
+test "Hebrew vowel points in a name or query are optional" {
+    expect(fits("שָׁלוֹם עֲלֵיכֶם", typed("שלום עליכם")))
+    expect(fits("שלום", typed("שָׁלוֹם")))
+    expect(fits("בְּרֵאשִׁית", typed("בראשית")))
+    expect(fits("Café שָׁלוֹם", typed("שלום cafe")))
+    expect(!fits("שלום", typed("שמות")))
+    expect(!fits("שלום", typed("ֹ")))
+}
+
 test "a phone has no key hints and a computer names its keys" {
     expect(touchOnly() == (keyLabel("Search (⌘K)") == "Search"))
     expect(keyHint("⌘R") == (touchOnly() ? "" : keyLabel("⌘R")))

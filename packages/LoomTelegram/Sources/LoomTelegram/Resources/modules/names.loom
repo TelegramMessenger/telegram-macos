@@ -7,10 +7,10 @@ let plainLetters = "iloaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbccccccddddddeeeeeeeeeeeee
 func plainLetter(letter) {
     let at = indexOf(accentedLetters, letter)
     let point = codepoints(letter)[0]
-    return at >= 0 ? substring(plainLetters, at, at + 1) : ((point >= 1611 && point <= 1618) || point == 1648 ? "" : letter)
+    return at >= 0 ? substring(plainLetters, at, at + 1) : ((point >= 1611 && point <= 1618) || point == 1648 || (point >= 1425 && point <= 1469) || point == 1471 || point == 1473 || point == 1474 || point == 1476 || point == 1477 || point == 1479 ? "" : letter)
 }
 
-func accents(text) = regexFindAll(text, "[à-ɏḁ-ỹё̀-ًͯ-ْٰ]", 4096) ?? []
+func accents(text) = regexFindAll(text, "[֑-ׇֽֿׁׂׅׄà-ɏḁ-ỹё̀-ًͯ-ْٰ]", 4096) ?? []
 
 func combiningMark(letter) {
     let point = codepoints(letter)[0]
