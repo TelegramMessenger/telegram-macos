@@ -363,6 +363,12 @@ fn is_display(values: &[u8]) -> bool {
     )
 }
 
+fn is_oblique_angle(word: &[u8]) -> bool {
+    let units: [(&[u8], f64); 4] =
+        [(b"deg", 90.0), (b"grad", 100.0), (b"rad", std::f64::consts::FRAC_PI_2), (b"turn", 0.25)];
+    units.iter().any(|&(unit, limit)| word.strip_suffix(unit).and_then(number).is_some_and(|n| n.abs() <= limit))
+}
+
 fn font(values: &[u8]) -> Option<(Option<bool>, Option<bool>)> {
     if let Some(word) = only(values) {
         return match word {
@@ -373,20 +379,34 @@ fn font(values: &[u8]) -> Option<(Option<bool>, Option<bool>)> {
             _ => None,
         };
     }
-    let is_leading = |word: &&[u8]| {
-        slant(word).is_some() || is_width(word) || weight(word).is_some_and(|value| (1.0..=1000.0).contains(&value))
-    };
-    let count = words(values).take_while(is_leading).count();
-    let special = || words(values).take(count).filter(|word| *word != b"normal");
-    let mut weights = special().filter_map(weight);
-    let heaviness = weights.next();
-    let slants = special().filter(|word| slant(word).is_some()).count();
-    if count > 4 || weights.next().is_some() || slants > 1 {
-        return None;
+    let mut parts = words(values).peekable();
+    let mut heaviness = None;
+    let mut italic = false;
+    let mut count = 0;
+    while let Some(&word) = parts.peek() {
+        if slant(word) == Some(true) {
+            if italic {
+                return None;
+            }
+            italic = true;
+        } else if word != b"normal" && !is_width(word) {
+            let Some(value) = weight(word).filter(|value| (1.0..=1000.0).contains(value)) else { break };
+            if heaviness.replace(value).is_some() {
+                return None;
+            }
+        }
+        count += 1;
+        if count > 4 {
+            return None;
+        }
+        parts.next();
+        if word == b"oblique" {
+            parts.next_if(|angle| is_oblique_angle(angle));
+        }
     }
-    let rest: Vec<&[u8]> = words(values).skip(count).collect();
+    let rest: Vec<&[u8]> = parts.collect();
     has_size_and_family(String::from_utf8_lossy(&rest.join(&b' ')).as_bytes())
-        .then_some((Some(heaviness.is_some_and(|weight| weight >= HEAVY)), Some(slants == 1)))
+        .then_some((Some(heaviness.is_some_and(|weight| weight >= HEAVY)), Some(italic)))
 }
 
 #[rustfmt::skip]

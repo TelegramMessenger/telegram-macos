@@ -571,6 +571,22 @@ fn fractional_font_weights_use_the_same_bold_threshold() {
 }
 
 #[test]
+fn an_oblique_angle_belongs_to_the_font_style() {
+    for sanitized in [false, true] {
+        for angle in ["12deg", "-0.1turn", "0.3rad", "100grad"] {
+            let data = format!("<span style='font:oblique {angle} bold 16px Arial'>Warning</span>");
+            let doc = html::read(data.as_bytes(), sanitized, |_| false).unwrap();
+            assert_eq!(doc.runs[0].style, style::ITALIC | style::BOLD);
+        }
+        for font in ["oblique 91deg bold 16px Arial", "italic 12deg bold 16px Arial", "oblique 12deg bold 16px"] {
+            let data = format!("<span style='font:{font}'>Warning</span>");
+            let doc = html::read(data.as_bytes(), sanitized, |_| false).unwrap();
+            assert_eq!(doc.runs[0].style, 0, "{font}");
+        }
+    }
+}
+
+#[test]
 fn font_resets_must_stand_alone() {
     let source = b"<b style='font-weight:initial bold'>A</b><i style='font:unset 12px Arial'>B</i>";
     for sanitized in [false, true] {
