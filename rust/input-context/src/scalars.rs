@@ -24,6 +24,13 @@ pub(crate) fn is_only_emoji(text: &str) -> bool {
     {
         return true;
     }
+    let mut scalars = text.chars();
+    if matches!(scalars.next(), Some('☝' | '✌' | '✍'))
+        && matches!(scalars.next(), Some('🏻'..='🏿'))
+        && scalars.next().is_none()
+    {
+        return true;
+    }
     let mut needs_selector = false;
     for character in text.chars() {
         if needs_selector {
