@@ -30,8 +30,11 @@ enum Mark {
 fn last_mark(text: &str) -> Mark {
     let mut characters = text.chars().rev().peekable();
     while let Some(character) = characters.next() {
+        if matches!(character, '\u{fe0e}' | '\u{fe0f}') && matches!(characters.peek(), Some('‼' | '⁉')) {
+            continue;
+        }
         let closing = "\"'”’»“‘«›‹)]}」』）】〕〉\u{232a}》］｝〗〙｣﹂﹄".contains(character);
-        let mark = if ".?!…。．｡！？؟۔।॥։።፧៕།\u{17d4}".contains(character) {
+        let mark = if ".?!‼⁇⁈⁉…。．｡！？؟۔।॥։።፧៕།\u{17d4}".contains(character) {
             Mark::Sentence
         } else if ",;:—–،、，；：､؛፣፤\u{37e}".contains(character) {
             Mark::Clause
@@ -303,6 +306,19 @@ mod tests {
         assert!(last_mark("word.\u{232a}") == Mark::Sentence);
     }
 
+    fn assert_two_sentences(texts: [&str; 6]) {
+        let words: Vec<_> = (0..texts.len())
+            .map(|i| CaptionWord {
+                text: texts[i],
+                start: i as f64 * 0.3,
+                end: i as f64 * 0.3 + 0.2,
+            })
+            .collect();
+        let lines = line_phrases(&words, &[1.0; 6], 0.1, 10.0);
+        let ranges: Vec<_> = lines.into_iter().map(|line| line.words).collect();
+        assert_eq!(ranges, [0..3, 3..6], "{texts:?}");
+    }
+
     #[test]
     fn a_sentence_can_end_inside_localized_quotes() {
         for (first, last) in [
@@ -313,21 +329,20 @@ mod tests {
             ("(„Ich", "da!“)"),
             ("‹Ich", "da!›"),
         ] {
-            let texts = [first, "bin", last, "Wir", "gehen", "jetzt."];
-            let words: Vec<_> = (0..texts.len())
-                .map(|i| CaptionWord {
-                    text: texts[i],
-                    start: i as f64 * 0.3,
-                    end: i as f64 * 0.3 + 0.2,
-                })
-                .collect();
-            let lines = line_phrases(&words, &[1.0; 6], 0.1, 10.0);
-            let ranges: Vec<_> = lines.into_iter().map(|line| line.words).collect();
-            assert_eq!(ranges, [0..3, 3..6], "{last}");
+            assert_two_sentences([first, "bin", last, "Wir", "gehen", "jetzt."]);
         }
         for word in ["はい｡｣", "好。〗", "好。〙", "好。﹂", "好。﹄"] {
             assert!(last_mark(word) == Mark::Sentence, "{word}");
         }
+    }
+
+    #[test]
+    fn double_question_and_exclamation_marks_split_captions() {
+        for last in ["now‼", "now⁇", "now⁈", "now⁉", "now‼️", "now⁉️»", "now‼\u{fe0e}"] {
+            assert_two_sentences(["Are", "you", last, "Yes,", "I", "am."]);
+        }
+        assert!(last_mark("now.\u{fe0f}") == Mark::None);
+        assert!(last_mark("now\u{0600}‼️") == Mark::None);
     }
 
     #[test]
