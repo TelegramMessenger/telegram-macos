@@ -41,6 +41,7 @@ pub(super) struct Tag<'a> {
     pub ordinal: Option<i32>,
     pub reversed: bool,
     pub makes_marker: bool,
+    pub checkbox: Option<bool>,
 }
 
 impl Tag<'_> {
@@ -58,6 +59,7 @@ impl Tag<'_> {
         ordinal: None,
         reversed: false,
         makes_marker: true,
+        checkbox: None,
     };
 
     pub fn flags(&self, outside: u8) -> u8 {
@@ -104,6 +106,7 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
         let bytes = self.bytes;
         let mut css = None;
         let mut hidden = None;
+        let (mut is_checkbox, mut is_checked) = (false, false);
         let mut is_short = true;
         let mut cursor = start;
         loop {
@@ -158,6 +161,10 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
                 tag.ordinal = std::str::from_utf8(&decoded(value)).ok().and_then(|value| value.trim().parse().ok());
             } else if tag.name.element == Element::Ol && key.eq_ignore_ascii_case(b"reversed") {
                 tag.reversed = true;
+            } else if tag.name.written.eq_ignore_ascii_case(b"input") && key.eq_ignore_ascii_case(b"type") {
+                is_checkbox |= decoded(value).trim_ascii().eq_ignore_ascii_case(b"checkbox");
+            } else if tag.name.written.eq_ignore_ascii_case(b"input") && key.eq_ignore_ascii_case(b"checked") {
+                is_checked = true;
             } else if css.is_none() && key.eq_ignore_ascii_case(b"style") {
                 css = Some(value);
             } else if hidden.is_none() && key.eq_ignore_ascii_case(b"hidden") {
@@ -169,6 +176,7 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
         tag.is_hidden = displayed.map(|display| display == Display::Hidden).or(hidden).unwrap_or(false);
         tag.display = displayed.unwrap_or(Display::Inline);
         tag.makes_marker = makes_marker;
+        tag.checkbox = is_checkbox.then_some(is_checked);
         Some(cursor + 1)
     }
 

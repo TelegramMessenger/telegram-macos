@@ -176,6 +176,9 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
             if let Some(alt) = tag.alt.filter(|_| !tag.is_hidden) {
                 self.emoji(&decoded(alt), &tag)?;
             }
+            if let Some(is_checked) = tag.checkbox.filter(|_| !tag.is_hidden) {
+                self.checkbox(is_checked, &tag)?;
+            }
             return Ok(end);
         }
         if element == Element::Br {
@@ -300,6 +303,23 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
         let mut visible = tree.style;
         visible.flags &= !style::INVISIBLE;
         tree.output.push(visible, alt.as_bytes(), true)
+    }
+
+    fn checkbox(&mut self, is_checked: bool, tag: &tags::Tag<'_>) -> Result<(), Refused> {
+        let tree = &mut self.tree;
+        if tree.last().is_some_and(|tag| tag.has(GRID)) {
+            tree.leave_grid()?;
+        }
+        if tree.has_unfinished() {
+            tree.reopen()?;
+        }
+        if tag.flags(tree.style.flags) & style::HIDDEN != 0 {
+            return Ok(());
+        }
+        tree.flush_marker()?;
+        tree.output.push(tree.style, if is_checked { "\u{2611}" } else { "\u{2610}" }.as_bytes(), true)?;
+        tree.output.push_space(tree.style);
+        Ok(())
     }
 
     fn text(&mut self, first: u8, start: usize) -> Result<usize, Refused> {
