@@ -1,14 +1,6 @@
+import ExportArchive
 import Foundation
 import TelegramRust
-
-package struct ExportInfoRow {
-    public let label: String
-    package let value: String
-    package init(label: String, value: String) {
-        self.label = label
-        self.value = value
-    }
-}
 
 package struct ExportListEntry {
     package let colorIndex: Int
@@ -57,23 +49,6 @@ package struct ExportStoryGridItem {
     }
 }
 
-package struct ExportChatPaneItem {
-    package let colorIndex: Int
-    package let initials: String
-    public let title: String
-    package let subtitle: String?
-    package let messagesHref: String
-    package let photoSrc: String?
-    package init(colorIndex: Int, initials: String, title: String, subtitle: String?, messagesHref: String, photoSrc: String?) {
-        self.colorIndex = colorIndex
-        self.initials = initials
-        self.title = title
-        self.subtitle = subtitle
-        self.messagesHref = messagesHref
-        self.photoSrc = photoSrc
-    }
-}
-
 package final class ExportOverviewWriter {
     package let baseURL: URL
     private let themeColors: ExportThemeColors?
@@ -111,7 +86,7 @@ package final class ExportOverviewWriter {
         writePage(fileName: fileName, kind: 0, input: input)
     }
 
-    package func writePersonalInfo(fileName: String, title: String, colorIndex: Int, initials: String, photoSrcs: [String], rows: [ExportInfoRow]) {
+    package func writePersonalInfo(fileName: String, title: String, colorIndex: Int, initials: String, photoSrcs: [String], rows: [(label: String, value: String)]) {
         var input: [UInt8] = []
         ExportWire.appendString(title, to: &input)
         ExportWire.appendI64(Int64(colorIndex), to: &input)
@@ -150,7 +125,7 @@ package final class ExportOverviewWriter {
         writePage(fileName: fileName, kind: 3, input: input)
     }
 
-    package func writeChatsPane(fileName: String, title: String, chats: [ExportChatPaneItem]) {
+    package func writeChatsPane(fileName: String, title: String, chats: [ExportListEntry]) {
         var input: [UInt8] = []
         ExportWire.appendString(title, to: &input)
         ExportWire.appendU32(chats.count, to: &input)
@@ -159,7 +134,7 @@ package final class ExportOverviewWriter {
             ExportWire.appendString(chat.initials, to: &input)
             ExportWire.appendString(chat.title, to: &input)
             ExportWire.appendOptionalString(chat.subtitle, to: &input)
-            ExportWire.appendString(chat.messagesHref, to: &input)
+            ExportWire.appendString(chat.href ?? "", to: &input)
             ExportWire.appendOptionalString(chat.photoSrc, to: &input)
         }
         writePage(fileName: fileName, kind: 4, input: input)

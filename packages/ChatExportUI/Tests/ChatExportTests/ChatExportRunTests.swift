@@ -379,7 +379,7 @@ final class ChatExportRunTests: XCTestCase {
                 XCTAssertEqual(files.count, 1, "\(index) \(files)")
                 XCTAssertEqual(try Data(contentsOf: folder.appendingPathComponent("files").appendingPathComponent(files[0])).count, size)
                 XCTAssertTrue(files[0].hasSuffix(".txt"))
-                XCTAssertTrue(page.contains("href=\"\(ExportHTMLAssets.localHref("files/" + files[0]))\""), "\(index) \(files)")
+                XCTAssertTrue(page.contains("href=\"\(("files/" + files[0]).replacingOccurrences(of: "%", with: "%25").replacingOccurrences(of: "#", with: "%23"))\""), "\(index) \(files)")
                 XCTAssertFalse(page.contains("Unavailable"))
             }
         }

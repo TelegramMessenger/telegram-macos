@@ -147,7 +147,7 @@ func pseudoRandom(_ count: Int, seed: UInt64) -> Data {
 }
 
 let exportLocale = Locale(identifier: "en_GB")
-let escape = { ChatExportHtmlWriter.escapePlain($0, convertNewlines: true) }
+let escape = { ExportHTMLAssets.escapePlain($0, convertNewlines: true) }
 
 func writeChat(at base: URL, title: String, peer: Int64, pageSize: Int, richMedia: Bool) throws -> URL {
     ensureDirectory(base)
@@ -197,7 +197,7 @@ func makeFullExport(at root: URL) throws {
     writeJPEG(root.appendingPathComponent("profile_pictures/photo.jpg"), width: 320, height: 320, hue: 0.75, label: "Me")
     writeJPEG(root.appendingPathComponent("profile_pictures/photo_1.jpg"), width: 320, height: 320, hue: 0.9, label: "Old")
     var menu: [ExportMenuItem] = []
-    overview.writePersonalInfo(fileName: "personal_information.html", title: "Personal information", colorIndex: 1, initials: "TU", photoSrcs: ["profile_pictures/photo.jpg", "profile_pictures/photo_1.jpg"], rows: [ExportInfoRow(label: "Name", value: "Test User"), ExportInfoRow(label: "Phone number", value: "+1 555 0100")])
+    overview.writePersonalInfo(fileName: "personal_information.html", title: "Personal information", colorIndex: 1, initials: "TU", photoSrcs: ["profile_pictures/photo.jpg", "profile_pictures/photo_1.jpg"], rows: [(label: "Name", value: "Test User"), (label: "Phone number", value: "+1 555 0100")])
     menu.append(ExportMenuItem(title: "Personal information", counter: nil, href: "personal_information.html"))
     writeJPEG(root.appendingPathComponent("avatars/contact_1.jpg"), width: 96, height: 96, hue: 0.15, label: "A")
     overview.writeListPage(fileName: "contacts.html", title: "Contacts", about: nil, entries: [
@@ -214,12 +214,12 @@ func makeFullExport(at root: URL) throws {
     ])
     menu.append(ExportMenuItem(title: "Story archive", counter: "2", href: "stories.html"))
     let chats: [(String, Int64, Bool)] = [("Alice Cooper", 2, true), ("Привет 🌍 Group", 3, false)]
-    var pane: [ExportChatPaneItem] = []
+    var pane: [ExportListEntry] = []
     for (index, chat) in chats.enumerated() {
         let folder = String(format: "%04ld", index) + "_" + chat.0
         let chatURL = root.appendingPathComponent("chats").appendingPathComponent(folder)
         let entry = try writeChat(at: chatURL, title: chat.0, peer: chat.1, pageSize: 6, richMedia: chat.2)
-        pane.append(ExportChatPaneItem(colorIndex: index + 2, initials: String(chat.0.prefix(1)), title: chat.0, subtitle: "Personal chat · 20 messages", messagesHref: "chats/\(folder)/\(entry.lastPathComponent)", photoSrc: "chats/\(folder)/photos/avatar.jpg"))
+        pane.append(ExportListEntry(colorIndex: index + 2, initials: String(chat.0.prefix(1)), title: chat.0, subtitle: "Personal chat · 20 messages", href: "chats/\(folder)/\(entry.lastPathComponent)", photoSrc: "chats/\(folder)/photos/avatar.jpg"))
     }
     overview.writeChatsPane(fileName: "chats.html", title: "Chats", chats: pane)
     menu.insert(ExportMenuItem(title: "Chats", counter: "\(pane.count)", href: "chats.html"), at: 1)

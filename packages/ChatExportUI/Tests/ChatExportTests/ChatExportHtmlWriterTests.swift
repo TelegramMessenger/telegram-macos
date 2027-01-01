@@ -269,7 +269,7 @@ final class ChatExportHtmlWriterTests: XCTestCase {
         XCTAssertEqual(runs[11]["type"] as? String, "pre")
         XCTAssertEqual(runs[11]["language"] as? String, "swift\"1")
 
-        XCTAssertEqual(ChatExportHtmlWriter.escapePlain("a&b<c>\"d\r\ne", convertNewlines: true), "a&amp;b&lt;c&gt;&quot;d<br>e")
+        XCTAssertEqual(ExportHTMLAssets.escapePlain("a&b<c>\"d\r\ne", convertNewlines: true), "a&amp;b&lt;c&gt;&quot;d<br>e")
     }
 
     func testFormattedQuoteStaysInOneBlockquote() {
@@ -311,7 +311,7 @@ final class ChatExportHtmlWriterTests: XCTestCase {
             ],
             media: [:], isComplete: true, rtl: false, url: "", views: nil
         )
-        let html = ChatExportHtmlWriter.renderInstantPage(page)
+        let html = ChatExportHtmlWriter.renderInstantPage(page) { _ in "" }
         XCTAssertTrue(html.contains("<h1>T &amp; &lt;1&gt;</h1>\n"))
         XCTAssertTrue(html.contains("<h3><strong>Sub</strong></h3>\n<h3><em>Sub2</em></h3>\n"))
         XCTAssertTrue(html.contains("<h6>H</h6>\n"))
@@ -355,7 +355,7 @@ final class ChatExportHtmlWriterTests: XCTestCase {
 
     func testOrderedListsKeepTheirOwnNumbers() {
         func html(_ items: [InstantPageListItem], ordered: Bool = true) -> String {
-            return ChatExportHtmlWriter.renderInstantPage(InstantPage(blocks: [.list(items: items, ordered: ordered)], media: [:], isComplete: true, rtl: false, url: "", views: nil))
+            return ChatExportHtmlWriter.renderInstantPage(InstantPage(blocks: [.list(items: items, ordered: ordered)], media: [:], isComplete: true, rtl: false, url: "", views: nil)) { _ in "" }
         }
         XCTAssertEqual(html([.text(.plain("A"), "5", nil), .blocks([.paragraph(.plain("B"))], "6", nil)]), "<ol>\n<li value=\"5\">A</li>\n<li value=\"6\"><p>B</p>\n</li>\n</ol>\n")
         XCTAssertEqual(html([.text(.plain("A"), nil, nil), .text(.plain("B"), "b", true)]), "<ol>\n<li>A</li>\n<li>&#9745; B</li>\n</ol>\n")
@@ -371,7 +371,7 @@ final class ChatExportHtmlWriterTests: XCTestCase {
             ]))],
             media: [:], isComplete: true, rtl: false, url: "", views: nil
         )
-        let html = ChatExportHtmlWriter.renderInstantPage(page)
+        let html = ChatExportHtmlWriter.renderInstantPage(page) { _ in "" }
         XCTAssertTrue(html.contains("<a href=\"http://example.com/x\">example.com/x</a>"))
         XCTAssertTrue(html.contains("<a href=\"http://example.com:8080/x\">example.com:8080/x</a>"))
         XCTAssertTrue(html.contains("<a href=\"https://t.me/a\">https://t.me/a</a>"))

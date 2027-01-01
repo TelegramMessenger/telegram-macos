@@ -1,3 +1,4 @@
+import ExportArchive
 import Foundation
 import TelegramRust
 
@@ -74,7 +75,7 @@ package struct ChatExportName {
 
     package func component(lengthUnit: LengthUnit, suffix: String = "") -> String {
         var input = baseInput()
-        ExportWire.appendU8(lengthUnit.rawValue, to: &input)
+        input.append(lengthUnit.rawValue)
         ExportWire.appendString(suffix, to: &input)
         guard let out = telegram_export_text_name(isNeutral ? 2 : 0, input, input.count).bytes else { return "_" }
         return String(decoding: out, as: UTF8.self)
@@ -110,15 +111,15 @@ package struct ChatExportName {
         let batch = 64
         while true {
             var input = baseInput()
-            ExportWire.appendU8(unit.rawValue, to: &input)
+            input.append(unit.rawValue)
             ExportWire.appendU32(start, to: &input)
             ExportWire.appendU32(batch, to: &input)
             guard let out = telegram_export_text_name(3, input, input.count).bytes else { return first }
             var cursor = 0
-            guard let count = ExportWire.readU32(out, &cursor) else { return first }
+            let count = ExportWire.readU32(out, at: &cursor)
+            guard count > 0 else { return first }
             for _ in 0 ..< count {
-                guard let name = ExportWire.readString(out, &cursor) else { break }
-                let url = directory.appendingPathComponent(name, isDirectory: isDirectory)
+                let url = directory.appendingPathComponent(ExportWire.readString(out, at: &cursor), isDirectory: isDirectory)
                 if !FileManager.default.fileExists(atPath: url.path) { return url }
             }
             start += batch
