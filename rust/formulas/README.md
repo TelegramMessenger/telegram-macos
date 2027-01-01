@@ -21,8 +21,11 @@ These were refused before, so a formula with one of them was shown as its source
 - `\underbrace` and `\overbrace`, with a note as `_{..}` or `^{..}`.
 - `\middle` between `\left` and `\right`, as tall as both.
 - Plain TeX `\matrix{..}` and `\pmatrix{..}` with `&` between columns and `\cr` or `\\` between rows. An empty row after the last `\cr` is not drawn.
+- `\not` before a letter, a sign without a negated form or a group draws a slash over it. Narrow spaces and `~` between them are skipped, as in `\not\!\!D`. A relation in braces, as in `\not{=}`, becomes its negated sign.
 - `\hline` at the start of a row of an environment and after its last row.
 - `dcases`, `rcases` and `drcases`.
+- The bars in the column letters of an `array`, such as `{cc|c}` or `{|c||c|}`, draw vertical rules. Swift read them and drew nothing.
+- `\llbracket`, `\rrbracket` and the corners such as `\ulcorner` also stand without `\left` and `\right`. `\vcentcolon` is a colon, `\Bbb` reads like `\mathbb` and `\pod` is `\pmod` without the word mod. The bars and these names change 74 of the 42,595 entries in `tests/layout.hashes` and 173 of the 30,753 in `tests/reading.hashes`.
 - `\mbox` reads like `\text`, and `\pmb` like `\boldsymbol`. `\mathord`, `\mathbin`, `\mathrel`, `\mathopen`, `\mathclose`, `\mathpunct` and `\mathinner` give their argument that spacing class. As in TeX, a `\mathbin` at the start, after a relation or before one is spaced as an ordinary sign. `\mathstrut` is as tall as a parenthesis and has no width. `\checkmark`, `\digamma` and the Greek capitals that look like Latin letters, such as `\Alpha` and `\Chi`, draw their letter.
 - The music signs `\flat`, `\natural` and `\sharp` and the card signs `\clubsuit`, `\diamondsuit`, `\heartsuit` and `\spadesuit`. A sign that the font lacks is drawn by the system, as a pasted one is.
 - `\enskip` is as wide as `\enspace`. `\negmedspace` and `\negthickspace` step back like a negative `\mkern` of 4 and 5 mu.

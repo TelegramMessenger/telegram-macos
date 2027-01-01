@@ -3,7 +3,7 @@ use super::line::Line;
 use super::nodes::{Chain, Id, Node, Part};
 use crate::font::Constant;
 use crate::formula::{Alignment, TableId};
-use crate::numbers::{Point, most};
+use crate::numbers::{Point, least, most};
 
 impl Typesetter<'_> {
     pub(super) fn table(&mut self, table: TableId, line: Line) -> Id {
@@ -29,14 +29,20 @@ impl Typesetter<'_> {
         let spacing = f64::from(table.column_spacing) * (size / 18.0);
         let columns: Vec<_> = widths.into_iter().zip(self.formula.alignments(&table)).collect();
         let has_rules = rules.contains(&true) || table.ends_with_rule;
-        let margin = if has_rules { spacing / 2.0 } else { 0.0 };
+        let column_rules = self.formula.column_rules(&table);
+        let margin = |count| if has_rules || count > 0 { spacing / 2.0 } else { 0.0 };
+        let (margin, closing) = (margin(column_rules[0]), margin(column_rules[columns.len()]));
         let mut rows = self.rows(cells, &columns, spacing, margin);
+        let texts: Vec<_> = self.nodes.ids(rows.first).collect();
         if has_rules {
             rules.push(table.ends_with_rule);
-            let width = self.nodes.measured(rows.first)[2] + margin;
+            let width = self.nodes.measured(rows.first)[2] + closing;
             self.place_ruled_rows(&mut rows, &rules, width, size);
         } else {
             self.place_rows(rows, f64::from(table.row_spacing), size);
+        }
+        if column_rules.iter().any(|&count| count > 0) {
+            self.place_column_rules(&mut rows, &texts, &columns, &column_rules, [spacing, margin, closing], size);
         }
         self.nodes.list(rows)
     }
@@ -61,6 +67,50 @@ impl Typesetter<'_> {
             }
         }
         rows
+    }
+
+    fn place_column_rules(
+        &mut self,
+        rows: &mut Chain,
+        texts: &[Id],
+        columns: &[(f64, Alignment)],
+        counts: &[usize],
+        [spacing, margin, closing]: [f64; 3],
+        size: f64,
+    ) {
+        let thickness = self.units(Constant::FractionRuleThickness, size);
+        let (mut top, mut bottom) = (f64::MIN, f64::MAX);
+        let ids: Vec<_> = self.nodes.ids(rows.first).collect();
+        for id in ids {
+            let [reach, drop] = if texts.contains(&id) { [0.84 * size, 0.36 * size] } else { [0.0; 2] };
+            let Node { ascent, descent, at, .. } = self.nodes[id];
+            top = most(top, at.y + most(ascent, reach));
+            bottom = least(bottom, at.y - most(descent, drop));
+        }
+        let half = (top - bottom) / 2.0;
+        let kept = self.nodes.keep([top - bottom]);
+        let separation = 0.2 * size;
+        let total = columns.iter().map(|column| column.0).sum::<f64>() + spacing * (columns.len() - 1) as f64;
+        let mut start = margin;
+        for (index, &count) in counts.iter().enumerate() {
+            let last = index == columns.len();
+            let span = separation * count.saturating_sub(1) as f64 + thickness;
+            let left = if index == 0 {
+                0.0
+            } else if last {
+                margin + total + closing - span
+            } else {
+                start - (spacing + span) / 2.0
+            };
+            for line in 0..count {
+                let rule = self.nodes.add(Part::Rule { thickness: kept }, [half, half, thickness]);
+                let x = left + separation * line as f64;
+                self.nodes.append(rows, rule, Point { x, y: bottom + half });
+            }
+            if let Some(column) = columns.get(index) {
+                start += column.0 + spacing;
+            }
+        }
     }
 
     fn place_ruled_rows(&mut self, rows: &mut Chain, rules: &[bool], width: f64, size: f64) {

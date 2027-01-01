@@ -448,7 +448,7 @@ added = re.compile(rb"\\((?:" + rb"|".join(rb"""underbrace overbrace middle hlin
     lesseqqgtr eqslantgtr eqslantless curlyeqprec curlyeqsucc gtrdot lessdot mapsfrom Cap doublecap Cup
     doublecup mbox pmb mathord mathbin mathrel mathopen mathclose mathpunct mathinner mathstrut checkmark digamma Alpha
     Beta Epsilon Zeta Eta Iota Kappa Mu Nu Omicron Rho Tau Chi flat natural sharp clubsuit diamondsuit heartsuit
-    spadesuit enskip negmedspace negthickspace hbox tg ctg arctg arcctg cotg cosec sh ch th cth""".split()) + rb")(?![A-Za-z])|begin\{(?:dcases|rcases|drcases|alignat\*?|alignedat|subarray)\})")
+    spadesuit llbracket rrbracket ulcorner urcorner llcorner lrcorner vcentcolon Bbb pod enskip negmedspace negthickspace hbox tg ctg arctg arcctg cotg cosec sh ch th cth""".split()) + rb")(?![A-Za-z])|begin\{(?:dcases|rcases|drcases|alignat\*?|alignedat|subarray)\}|begin\{array\}\{[lcr ]*\|)")
 
 
 def original(path, revision):
@@ -881,6 +881,13 @@ def compare(swift, rust, part, path, is_same_unicode):
     different = [case for case, left, right in zip(cases, expected, found) if left != right]
     newer = [case for case in different if added.search(case)]
     different = [case for case in different if not added.search(case)]
+    if different:
+        short = path.with_name("refused.bin")
+        write_cases(short, different)
+        dumps = read_cases(answer(swift, "dump", short)[0], len(different))
+        refused = [case for case, dump in zip(different, dumps) if b"Unsupported \\not" in dump]
+        newer += refused
+        different = [case for case in different if case not in refused]
     older = [] if is_same_unicode else [case for case in different if has_letters_outside_ascii(case)]
     faults = [case for case in different if case not in older]
     name = part + path.stem

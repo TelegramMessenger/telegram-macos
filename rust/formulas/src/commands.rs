@@ -54,6 +54,7 @@ pub(crate) enum Command {
     Arrow { character: char, minimum: u16 },
     BinaryMod,
     ParenthesizedMod,
+    Parenthesized,
     Not,
     Limits(bool),
     AllowBreak,
@@ -80,8 +81,10 @@ const SIGNS: &[(Kind, &[(&str, char)])] = &[
     (Kind::Open, &[
         ("lvert", '|'), ("lVert", '\u{2016}'), ("lceil", '\u{2308}'), ("lfloor", '\u{230A}'), ("langle", '\u{27E8}'),
         ("lgroup", '\u{27EE}'), ("{", '{'), ("lparen", '('), ("lbrack", '['),
+        ("llbracket", '\u{27E6}'), ("ulcorner", '\u{231C}'), ("llcorner", '\u{231E}'),
     ]),
     (Kind::Close, &[
+        ("rrbracket", '\u{27E7}'), ("urcorner", '\u{231D}'), ("lrcorner", '\u{231F}'),
         ("rvert", '|'), ("rVert", '\u{2016}'), ("rceil", '\u{2309}'), ("rfloor", '\u{230B}'), ("rangle", '\u{27E9}'),
         ("rgroup", '\u{27EF}'), ("}", '}'), ("rparen", ')'), ("rbrack", ']'),
     ]),
@@ -96,7 +99,7 @@ const SIGNS: &[(Kind, &[(&str, char)])] = &[
         ("hookrightarrow", '\u{21AA}'), ("hookleftarrow", '\u{21A9}'), ("leq", '\u{2264}'), ("geq", '\u{2265}'),
         ("leqslant", '\u{2A7D}'), ("geqslant", '\u{2A7E}'), ("neq", '\u{2260}'), ("in", '\u{2208}'),
         ("notin", '\u{2209}'), ("ni", '\u{220B}'), ("propto", '\u{221D}'), ("mid", '\u{2223}'),
-        ("parallel", '\u{2225}'), ("sim", '\u{223C}'), ("simeq", '\u{2243}'), ("cong", '\u{2245}'),
+        ("parallel", '\u{2225}'), ("vcentcolon", '\u{2236}'), ("sim", '\u{223C}'), ("simeq", '\u{2243}'), ("cong", '\u{2245}'),
         ("approx", '\u{2248}'), ("asymp", '\u{224D}'), ("doteq", '\u{2250}'), ("equiv", '\u{2261}'),
         ("gg", '\u{226B}'), ("ll", '\u{226A}'), ("prec", '\u{227A}'), ("succ", '\u{227B}'), ("preceq", '\u{2AAF}'),
         ("succeq", '\u{2AB0}'), ("subset", '\u{2282}'), ("supset", '\u{2283}'), ("subseteq", '\u{2286}'),
@@ -227,7 +230,7 @@ const ALIASES: &[(&str, &str)] = &[
     ("trianglerighteq", "unrhd"), ("vartriangle", "triangle"), ("Diamond", "lozenge"), ("hslash", "hbar"),
     ("restriction", "upharpoonright"), ("Doteq", "doteqdot"), ("leadsto", "rightsquigarrow"), ("hdots", "ldots"),
     ("mathellipsis", "ldots"), ("dotsi", "cdots"), ("adots", "iddots"), ("Colon", "dblcolon"),
-    ("colonequals", "coloneq"), ("doublecap", "Cap"), ("doublecup", "Cup"), ("intop", "int"), ("bold", "mathbf"), ("pmb", "boldsymbol"),
+    ("colonequals", "coloneq"), ("doublecap", "Cap"), ("doublecup", "Cup"), ("intop", "int"), ("bold", "mathbf"), ("pmb", "boldsymbol"), ("Bbb", "mathbb"),
     ("operatornamewithlimits", "operatorname*"),
 ];
 
@@ -403,7 +406,7 @@ const OTHERS: &[(&str, Command)] = &[
     ("xlongequal", Command::Arrow { character: '=', minimum: 888 }),
     ("xtwoheadleftarrow", Command::Arrow { character: '\u{219E}', minimum: 888 }),
     ("xtwoheadrightarrow", Command::Arrow { character: '\u{21A0}', minimum: 888 }),
-    ("bmod", Command::BinaryMod), ("pmod", Command::ParenthesizedMod), ("not", Command::Not),
+    ("bmod", Command::BinaryMod), ("pmod", Command::ParenthesizedMod), ("pod", Command::Parenthesized), ("not", Command::Not),
     ("limits", Command::Limits(true)), ("nolimits", Command::Limits(false)),
     ("allowbreak", Command::AllowBreak), ("\\", Command::LineBreak), ("cr", Command::CarriageReturn),
 ];
