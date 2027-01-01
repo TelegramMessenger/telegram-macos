@@ -217,3 +217,12 @@ test "the account menu keeps the full names of two accounts with a long common n
         ["title": "Mute For 2 Hours", "icon": "menu_mute", "id": "mute"]
     ], "menuHover"], count: 1)
 }
+
+test "tab menu pick and hover forward to the host under distinct event names" {
+    handle("menuPick", args: ["lock"])
+    expectEvent("tabMenuPick", args: ["lock"], count: 1)
+    expectEvent("menuPick", count: 0)
+    handle("menuHover", args: ["mute"])
+    expectEvent("tabMenuHover", args: ["mute"], count: 1)
+    expectEvent("menuHover", count: 0)
+}

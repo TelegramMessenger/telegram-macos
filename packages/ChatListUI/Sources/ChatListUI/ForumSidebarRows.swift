@@ -280,9 +280,9 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
         case "menu":
             guard let rowKey = args.first?.asString else { return }
             presentMenu(for: rowKey)
-        case "rowMenuPick":
+        case "rowMenuSelection":
             if let id = args.first { rowMenu.pick(id) }
-        case "rowMenuHover":
+        case "rowMenuHighlight":
             if let id = args.first { rowMenu.hover(id) }
         default:
             break

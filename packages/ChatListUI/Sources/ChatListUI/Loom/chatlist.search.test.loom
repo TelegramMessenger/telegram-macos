@@ -1065,3 +1065,12 @@ test "search preserves the same status frame key in the selected peer row" {
     handle("setResults", args: [[["id": "local.5", "kind": "peer", "height": 50, "title": "Ada"]], false])
     expect(!liteEmoji && !hasPeerMark(results[0]) && !element("search-status-local.5.frames").exists)
 }
+
+test "search row menu selection and hover forward to the host under distinct event names" {
+    handle("searchMenuPick", args: [["pin"]])
+    expectEvent("searchMenuSelection", args: [["pin"]], count: 1)
+    expectEvent("searchMenuPick", count: 0)
+    handle("searchMenuHover", args: [["sound", "modern:1"]])
+    expectEvent("searchMenuHighlight", args: [["sound", "modern:1"]], count: 1)
+    expectEvent("searchMenuHover", count: 0)
+}

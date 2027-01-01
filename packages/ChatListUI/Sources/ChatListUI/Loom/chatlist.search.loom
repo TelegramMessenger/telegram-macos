@@ -160,7 +160,7 @@ on excludeAd(adId, all, snapshot) {
 }
 
 on searchMenuPick(id) { emit("searchMenuSelection", id) }
-on searchMenuHover(id) { emit("searchMenuHover", id) }
+on searchMenuHover(id) { emit("searchMenuHighlight", id) }
 on rowMenu(m) {
     let items = rowMenus.rowMenu(m)
     ui.menu("searchMenuPick", items, "searchMenuHover", rowMenus.rowMenuPlacement(items))

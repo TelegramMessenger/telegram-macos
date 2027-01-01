@@ -369,7 +369,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
                 stage(action)
             case "searchMenuSelection":
                 if let id = args.first { self.menus.pick(id) }
-            case "searchMenuHover":
+            case "searchMenuHighlight":
                 if let id = args.first { self.menus.hover(id) }
             default:
                 guard let key = args.first?.asString, let token = args.dropFirst().first?.asInt else { return }

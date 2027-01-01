@@ -29,8 +29,8 @@ public final class NewsPaneSession<Context: AccountContextProtocol> {
             case "insets":
                 self.model.setBottomInset(self.controller.containerContentInsets.bottom)
                 self.home?.handle("insets", args)
-            case "focusSearch": self.home?.handle("focusSearch", args)
-            case "scrollToTop":
+            case "focus": self.home?.handle("focusSearch", args)
+            case "scroll":
                 if !self.reading.scrollChannelsToTop() { self.model.scrollActiveListToTop() }
             default: break
             }
