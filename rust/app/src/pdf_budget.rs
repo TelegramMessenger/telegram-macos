@@ -5,6 +5,7 @@ use telegram_images::pdf_budget::{Ask, Entry, Key, Message, Object, PdfBudget, V
 
 loom_bridge::border! {
     answer telegram_images_pdf_budget_open = open;
+    answer telegram_images_pdf_filter_names = filter_names;
 }
 
 loom_bridge::border! {
@@ -61,7 +62,7 @@ fn entry(input: &mut &[u8]) -> Option<Entry> {
 fn message(input: &[u8]) -> Option<Message> {
     let (&kind, mut input) = input.split_first()?;
     if kind == 2 {
-        return Some(Message::Structures(input.to_vec()));
+        return Some(Message::structures(input));
     }
     let mut entries = Vec::new();
     while !input.is_empty() {
@@ -85,12 +86,16 @@ fn open(input_bytes: u64, _: &[u8]) -> LoomBridgeAnswer {
     )
 }
 
-pub fn hidden(id: u64, input: &[u8]) -> LoomBridgeAnswer {
+fn filter_names(id: u64, _: &[u8]) -> LoomBridgeAnswer {
     bytes(|| {
-        find::<Mutex<PdfBudget>>(id)?
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .hidden(input)
+        let budget = find::<Mutex<PdfBudget>>(id)?;
+        let budget = budget.lock().unwrap_or_else(PoisonError::into_inner);
+        let names = budget.filter_names()?.iter();
+        Some(
+            names
+                .flat_map(|&name| (name as u64).to_le_bytes())
+                .collect(),
+        )
     })
 }
 
@@ -170,6 +175,29 @@ mod tests {
             [vec![0], words(8, &[u64::MAX])].concat(),
         ];
         assert!(refused.iter().all(|input| message(input).is_none()));
+    }
+
+    #[test]
+    fn a_document_is_walked_and_its_filters_are_named() {
+        let text = b"1 0 obj<</W 1/Length 3/Filter/Fl>>stream\nabc\nendstream\n2 0 obj<</Filter/Fl>>stream\nabc\nendstream";
+        let session = open(text.len() as u64, &[]).id;
+        let mut asks = [0; 128];
+        assert!(step(session, &[&[2], &text[..]].concat(), &mut asks));
+        assert_eq!(
+            asks[..16],
+            [(13_u64 | 41 << 8).to_le_bytes(), 45_u64.to_le_bytes()].concat()
+        );
+        assert!(find::<Vec<u8>>(filter_names(session, &[]).id).is_none());
+        let inflated = [&[0], &words(7, &[100])[..], &words(7, &[4]), &[0, 6]].concat();
+        assert!(step(session, &inflated, &mut asks));
+        assert_eq!(
+            asks[..16],
+            [2_u64.to_le_bytes(), (100 * 256 + 4096_u64).to_le_bytes()].concat()
+        );
+        assert_eq!(asks[16..32], [1_u64.to_le_bytes(), [0; 8]].concat());
+        let names = find::<Vec<u8>>(filter_names(session, &[]).id).unwrap();
+        assert_eq!(names[..], 65_u64.to_le_bytes());
+        assert!(find::<Vec<u8>>(filter_names(0, &[]).id).is_none());
     }
 
     #[test]

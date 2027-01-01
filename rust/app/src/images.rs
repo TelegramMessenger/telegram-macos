@@ -384,9 +384,6 @@ mod tests {
         assert!(pdf_hides_filter(0, b"aFilteXb", &mut []));
         assert!(!pdf_hides_filter(0, b"aFilterb", &mut []));
 
-        let pdf = b"1 0 obj\n<< /Length 3 /Filter /FlateDecode >>\nstream\nabc\nendstream\nendobj\n";
-        assert!(is_done(pdf_stream_scan(0, pdf)));
-
         let mut icns_file = Vec::new();
         icns_file.extend_from_slice(b"icns\x00\x00\x00\x12icp4\x00\x00\x00\x0aAB");
         assert!(!is_done(icns_elements(1 << 24, &icns_file)));

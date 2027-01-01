@@ -169,7 +169,7 @@ fn outcome(result: Result<(), Refusal>) -> &'static str {
 
 fn structures(data: &[u8], set: &mut WorkingSet) -> Result<(), Refusal> {
     let mut budget = PdfBudget::new(data.len() as i64);
-    let mut message = Message::Structures(data.to_vec());
+    let mut message = Message::structures(data);
     loop {
         let mut reply = Vec::new();
         for ask in budget.step(message).ok_or(Refusal::Limit)? {

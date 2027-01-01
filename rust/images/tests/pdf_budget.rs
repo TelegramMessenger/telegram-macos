@@ -83,14 +83,14 @@ fn items_that_wait_in_an_outer_array_leave_less_room() {
 
 const STRUCTURE: &str = "1 0 obj<</Type/ObjStm/Length 3/Filter/Fl>>stream\nabc\nendstream\n";
 
-fn structures(text: &str, consumed: i64) -> (Vec<Ask>, Option<Vec<u8>>) {
+fn structures(text: &str, consumed: i64) -> (Vec<Ask>, Option<Vec<usize>>) {
     let mut budget = PdfBudget::new(0);
-    let mut asks = budget.step(Message::Structures(text.into())).unwrap();
+    let mut asks = budget.step(Message::structures(text.as_bytes())).unwrap();
     if let [Ask::Inflate(..)] = asks[..] {
         let numbers = [Value::Integer(100), Value::Integer(consumed), Value::Boolean(true)];
         asks = budget.step(Message::Reply(numbers.map(|value| (Key::Other, value)).to_vec())).unwrap();
     }
-    (asks, budget.hidden(text.as_bytes()))
+    (asks, budget.filter_names().map(<[usize]>::to_vec))
 }
 
 #[test]
@@ -108,8 +108,8 @@ fn a_structure_may_reach_the_next_one_but_not_enter_it() {
 fn a_structure_may_reach_a_hidden_filter_but_not_cover_it() {
     let text = format!("{STRUCTURE}2 0 obj<</Filter/Fl>>stream\nabc\nendstream\n");
     let room = (text.rfind("Filter").unwrap() - text.find("abc").unwrap()) as i64;
-    let hidden = text.replace("<</Filter", "<</FilteX").into_bytes();
-    assert_eq!(structures(&text, room), (vec![Ask::Reserve(100 * 256 + 4096), Ask::Done], Some(hidden)));
+    let name = text.rfind("Filter").unwrap();
+    assert_eq!(structures(&text, room), (vec![Ask::Reserve(100 * 256 + 4096), Ask::Done], Some(vec![name])));
     assert_eq!(structures(&text, room + 1), (vec![Ask::Refuse], None));
 }
 
@@ -119,5 +119,5 @@ fn structures_are_refused_before_anything_is_inflated() {
         assert_eq!(structures(text, 3), (vec![Ask::Refuse], None), "{text}");
     }
     let plain = STRUCTURE.replace("/Filter/Fl", "");
-    assert_eq!(structures(&plain, 3), (vec![Ask::Done], Some(plain.into_bytes())));
+    assert_eq!(structures(&plain, 3), (vec![Ask::Done], Some(Vec::new())));
 }

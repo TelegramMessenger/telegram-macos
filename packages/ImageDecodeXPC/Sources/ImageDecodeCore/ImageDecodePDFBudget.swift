@@ -29,7 +29,7 @@ extension ImageDecodeWorkingSet {
     @usableFromInline func run(_ session: UInt64, _ start: [UInt8], answer: (_ ask: UInt8, _ start: Int, _ argument: Int, _ message: inout [UInt8]) throws -> Void) throws {
         var message = start, asks = [UInt8](repeating: 0, count: 128)
         while telegram_images_pdf_budget_step(session, message, message.count, &asks, asks.count) == TELEGRAM_RUST_DONE {
-            message.removeAll(keepingCapacity: true)
+            message.removeAll(keepingCapacity: message.count < 4096)
             message.append(0)
             for offset in stride(from: 0, to: asks.count, by: 16) where asks[offset] != 0 {
                 let argument = ImageDecodeBytes.i64(asks, offset + 8)
@@ -71,8 +71,14 @@ public final class ImageDecodePDFBudget<Reader: ImageDecodePDFReader> where Read
     }
 
     public func hidden(_ data: Data) -> Data? {
-        let input = Array(data)
-        return telegram_images_pdf_stream_scan(session, input, input.count).bytes.map { Data($0) }
+        guard let names = telegram_images_pdf_filter_names(session, [], 0).bytes else { return nil }
+        var hidden = Data(data)
+        for offset in stride(from: 0, to: names.count, by: 8) {
+            let last = ImageDecodeBytes.i64(names, offset) + 5
+            guard hidden.indices.contains(last) else { return nil }
+            hidden[last] = UInt8(ascii: "X")
+        }
+        return hidden
     }
 
     @inlinable public func reserve(page: Reader.Dictionary, encodedStreams: [UInt: Data]) throws {

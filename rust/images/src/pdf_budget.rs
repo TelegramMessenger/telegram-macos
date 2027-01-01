@@ -71,8 +71,19 @@ pub enum Ask {
 pub enum Message {
     Page(Value),
     InlineImage(Value, i64),
-    Structures(Vec<u8>),
+    Structures(Option<(PdfStreamScan, Vec<usize>)>),
     Reply(Vec<Entry>),
+}
+
+impl Message {
+    pub fn structures(data: &[u8]) -> Self {
+        Self::Structures(PdfStreamScan::parse(data).map(|scan| {
+            let mut terminator = 0;
+            let encoded = scan.structures.iter().map(|&structure| encoded_after(structure, data, &mut terminator));
+            let encoded = encoded.collect();
+            (scan, encoded)
+        }))
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -184,11 +195,9 @@ impl PdfBudget {
         Self { host, state: State::Idle(budget) }
     }
 
-    pub fn hidden(&self, data: &[u8]) -> Option<Vec<u8>> {
+    pub fn filter_names(&self) -> Option<&[usize]> {
         let State::Idle(budget) = &self.state else { return None };
-        let mut hidden = data.to_vec();
-        budget.scan.hide(&mut hidden);
-        Some(hidden)
+        Some(budget.scan.filter_names())
     }
 
     pub fn step(&mut self, message: Message) -> Option<Vec<Ask>> {
@@ -199,8 +208,12 @@ impl PdfBudget {
             (State::Idle(mut budget), Message::InlineImage(Value::Stream(stream), bytes)) => {
                 Box::pin(async move { budget.stream(stream, 0, false, Some(bytes)).await.map(|()| budget) })
             }
-            (State::Idle(mut budget), Message::Structures(data)) => {
-                Box::pin(async move { budget.structures(&data).await.map(|()| budget) })
+            (State::Idle(mut budget), Message::Structures(Some((scan, encoded)))) => {
+                Box::pin(async move { budget.structures(scan, encoded).await.map(|()| budget) })
+            }
+            (State::Idle(_), Message::Structures(None)) => {
+                self.host.tell(Ask::Refuse);
+                return Some(std::mem::take(&mut self.host.mail().asks));
             }
             (State::Running(work), Message::Reply(entries)) => {
                 self.host.mail().reply = Some(entries);
@@ -241,10 +254,10 @@ impl Budget {
         self.host.tell(Ask::Reserve(bytes));
     }
 
-    async fn structures(&mut self, data: &[u8]) -> Result<(), Refusal> {
-        self.scan = PdfStreamScan::parse(data).ok_or(Refusal::Limit)?;
-        let (mut end, mut terminator) = (0, 0);
-        for &structure in &self.scan.structures {
+    async fn structures(&mut self, scan: PdfStreamScan, encoded: Vec<usize>) -> Result<(), Refusal> {
+        self.scan = scan;
+        let mut end = 0;
+        for (&structure, encoded) in self.scan.structures.iter().zip(encoded) {
             if structure.start < end {
                 return Err(Refusal::Limit);
             }
@@ -253,7 +266,6 @@ impl Budget {
                 Filter::Other => return Err(Refusal::Limit),
                 Filter::Flate => {}
             }
-            let encoded = encoded_after(structure, data, &mut terminator);
             let measured = self.host.values(Ask::Inflate(structure.start, structure.start + encoded)).await?;
             let [Value::Integer(length), Value::Integer(consumed), Value::Boolean(complete)] = measured else {
                 return Err(Refusal::Limit);
