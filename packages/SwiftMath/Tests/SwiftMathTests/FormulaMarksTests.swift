@@ -58,11 +58,11 @@ final class FormulaMarksTests: XCTestCase {
     func testRadicalBarStartsAtTheSignAndHasARoundCap() throws {
         let formula = try formula(#"\sqrt[3]{1}"#)
         check(formula, [
-            .text("1", size: 20, at: .zero, origin: CGPoint(x: 21.1, y: 1.46)),
-            .text("3", size: 20, at: .zero, origin: CGPoint(x: 5.56, y: 12.188)),
-            .glyphs([formula.drawing.font.glyph(named: "radical")], offsets: [.zero], size: 20, stretch: 1, at: CGPoint(x: 4.44, y: 19.2)),
-            .line(from: CGPoint(x: 21.1, y: 19.6), to: CGPoint(x: 31.1, y: 19.6), thickness: 0.8, round: true),
-        ], size: CGSize(width: 32, height: 21))
+            .text("1", size: 20, at: .zero, origin: CGPoint(x: 16.66, y: 1.46)),
+            .text("3", size: 10, at: .zero, origin: CGPoint(x: 6.12, y: 12.188)),
+            .glyphs([formula.drawing.font.glyph(named: "radical")], offsets: [.zero], size: 20, stretch: 1, at: CGPoint(x: 0, y: 19.2)),
+            .line(from: CGPoint(x: 16.66, y: 19.6), to: CGPoint(x: 26.66, y: 19.6), thickness: 0.8, round: true),
+        ], size: CGSize(width: 27, height: 21))
     }
 
     func testScriptsUseTheSmallerSizeAtTheRightEdge() throws {

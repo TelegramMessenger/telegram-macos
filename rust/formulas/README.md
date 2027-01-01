@@ -77,6 +77,8 @@ Swift placed an accent over another accent by the combining sign instead of the 
 
 Swift kept the place of a degree without the place of its root. So in `y=\sqrt[3]{x}` the 3 stood on the y, and only a root at the start of its list was right. The crate places the degree at its root, and `compare.py` makes the same change in the old Swift. This changes 73 of the 42,515 entries in `tests/layout.hashes`, all with a degree in a root that does not start its list.
 
+Swift also drew a degree as large as the text under the root, and did not count its height, so the picture cut off the 3 of `\sqrt[3]{8}`. The crate draws a degree at half the size of the text around the root, which is the size TeX takes in the main line, and makes room for a tall one. `compare.py` makes the same change in the old Swift. This changes 422 of the 42,595 entries in `tests/layout.hashes`, all with a degree.
+
 ## Pasted maths signs
 
 Swift left out a pasted character outside ASCII, so `x−1` was drawn as `x1` and `a×b` as `ab`. The crate draws a character that a command names (`×`, `≤`, `→`, `∑`), the minus sign `−`, superscript and subscript digits and `¼½¾`. A pasted `·` is read as `\cdot` and `∂` as `\partial`. `compare.py` makes the same change in the old Swift. This changes 89 of the 42,531 entries in `tests/layout.hashes` and 79 of the 30,689 entries in `tests/reading.hashes`.

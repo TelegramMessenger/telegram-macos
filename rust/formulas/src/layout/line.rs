@@ -256,12 +256,14 @@ impl Typesetter<'_> {
         }
     }
 
+    pub(super) fn smaller(&self, line: Line, style: LineStyle) -> Line {
+        Line { size: self.scaled(line.size, style), nominal: self.scaled(line.nominal, style), style, ..line }
+    }
+
     pub(super) fn scripts(&mut self, index: usize, line: Line) -> [Option<Id>; 2] {
         let atom = self.formula.atoms[index];
-        let style = style_for_scripts(line.style);
         let is_final = line.is_final && !matches!(atom.content, Content::Overline(_));
-        let line =
-            Line { size: self.scaled(line.size, style), nominal: self.scaled(line.nominal, style), style, is_final };
+        let line = Line { is_final, ..self.smaller(line, style_for_scripts(line.style)) };
         [atom.superscript, atom.subscript].map(|list| list.and_then(|list| self.line(list, line)))
     }
 

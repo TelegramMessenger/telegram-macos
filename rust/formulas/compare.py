@@ -528,6 +528,7 @@ def build_swift(out, revision):
                             "var fontStyle: MTFontStyle = .defaultStyle\n    var scaledSize: CGFloat = 0")
             text = replaced(text, "previous.type == .number, previous.subScript",
                             "previous.type == .number, previous.scaledSize == atom.scaledSize, previous.subScript")
+            text = replaced(text, "createLineForMathList(degree, font: font, style: .script)", "createLineForMathList(degree, font: font.scaled(for: .scriptOfScript), style: .scriptOfScript)")
             text = replaced(text, "var limits: Bool = false", "var limits: Bool = false\n    var explicitLimits = false")
             text = replaced(text, "limits && (base != nil || style == .display || style == .text)",
                             "limits && (explicitLimits || style == .display)")
@@ -804,6 +805,8 @@ def build_swift(out, revision):
         if path.endswith("/MTMathListDisplay.swift"):
             text = replaced(text, "private let glyphs: [UInt16]", "let glyphs: [UInt16]")
             text = replaced(text, "private let offsets: [CGPoint]", "let offsets: [CGPoint]")
+            text = replaced(text, "self.degree = degree\n",
+                            "self.degree = degree\n        let higher = max(ascent, raise + degree.ascent)\n        topKern += higher - ascent\n        ascent = higher\n")
             text = replaced(text, "degree.appendMarks(to: &marks, origin: origin, at: degree.position)",
                             "degree.appendMarks(to: &marks, origin: origin.offset(by: position), at: degree.position)")
         if path.endswith("/MTTypesetter+Line.swift"):
