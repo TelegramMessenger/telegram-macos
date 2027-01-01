@@ -582,7 +582,7 @@ public final class TelegramWriteBroker {
                 authorizationError = TelegramAPIError(.confirmationExpired, operation: operation.rawValue)
             } else if latestVisibility.isPrivate {
                 authorizationError = TelegramAPIError(.privateSpaceSuspended, operation: operation.rawValue)
-            } else if let ids = self.verifiedMessageIds(operation, arguments), self.verifiedTexts(operation, ids: ids, backend: backend) != verifiedText {
+            } else if let ids = self.verifiedMessageIds(operation, arguments), backend.ownMessageTexts(ids) != verifiedText {
                 authorizationError = TelegramAPIError(.confirmationExpired, operation: operation.rawValue)
             } else {
                 authorizationError = self.checkSecretAndHidden(operation, arguments: arguments, visibility: latestVisibility)
