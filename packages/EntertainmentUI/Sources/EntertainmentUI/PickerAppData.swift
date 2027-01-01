@@ -36,10 +36,14 @@ enum PickerEmojiData {
         InputSources.shared.searchEmoji(engine: context.engine, sharedContext: context.sharedContext, query: query, completeMatch: complete, checkPrediction: false)
     }
 
-    static func observeKeywords(_ context: any AccountContextProtocol, query: String, update: @escaping (Value) -> Void) -> () -> Void {
+    static func localEmoji(_ query: String) -> [String] {
         let alias = ":\(query.replacingOccurrences(of: " ", with: "_")):"
         let expanded = ChatTextInputState(inputText: alias, selectionRange: 0 ..< 0, attributes: []).expandingEmojiShortcuts(handle: emojiShortcutsHandle).inputText
-        let local: [String] = query.isEmpty || expanded == alias || alias.contains(where: \.isWhitespace) ? [] : [expanded]
+        return query.isEmpty || query.contains(":") || expanded.contains(":") || alias.unicodeScalars.contains { $0.properties.isWhitespace || $0 == "\u{200B}" } ? [] : [expanded]
+    }
+
+    static func observeKeywords(_ context: any AccountContextProtocol, query: String, update: @escaping (Value) -> Void) -> () -> Void {
+        let local = localEmoji(query)
         let initial: Signal<[String], NoError> = local.isEmpty ? .complete() : .single(local)
         let live = query.isEmpty ? .single([]) : (keywords(context, query: query) |> delay(0.15, queue: .mainQueue()))
         return (initial |> then(live |> map { $0.isEmpty ? local : $0 }) |> distinctUntilChanged |> deliverOnMainQueue).start(next: { values in
