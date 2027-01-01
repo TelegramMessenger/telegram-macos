@@ -407,6 +407,7 @@
 		27F37A262850F8F200AC8B90 /* voice_dots.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 27F37A252850F8F200AC8B90 /* voice_dots.tgs */; };
 		27F3BB772B48375800BC37C2 /* TelegramMedia in Frameworks */ = {isa = PBXBuildFile; productRef = 27F3BB762B48375800BC37C2 /* TelegramMedia */; };
 		27F674182976EC430014DCB9 /* duck_empty.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 27F67415297680DC0014DCB9 /* duck_empty.tgs */; };
+		7C3E51D1A94B4F6E8D21B305 /* QrStudioNoGifts.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 7C3E51D0A94B4F6E8D21B305 /* QrStudioNoGifts.tgs */; };
 		30960C87A818B3C5EDE7F67F /* AppLinksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 241C84EEC6DE72CAF8FED0F1 /* AppLinksInstall.swift */; };
 		47B0DD3615C85A822EF78058 /* WalletUI in Frameworks */ = {isa = PBXBuildFile; productRef = 5914C6317AE131771C31258C /* WalletUI */; };
 		49A4C19820630DE3402CCE37 /* BusinessUI in Frameworks */ = {isa = PBXBuildFile; productRef = 089EAF2CED6E1940E89E9C5F /* BusinessUI */; };
@@ -575,7 +576,6 @@
 		544BD44DFEC4EAFF73F979B4 /* HiddenSpace in Frameworks */ = {isa = PBXBuildFile; productRef = D6C12C578E831DAFC5FD4858 /* HiddenSpace */; };
 		DA1B9D36B85E15C1FBF7D13D /* HiddenChats in Frameworks */ = {isa = PBXBuildFile; productRef = 99E6D79DBD50FF79E9B73D2B /* HiddenChats */; };
 		16F1100B607348D388FCDFD8 /* GalleryModels in Frameworks */ = {isa = PBXBuildFile; productRef = 3C1C40DF9D334FE5B164BF65 /* GalleryModels */; };
-		5105D43394A54BCB8773E53C /* QrStudioUI in Frameworks */ = {isa = PBXBuildFile; productRef = 019B2BAFB79C48F1A4A5666E /* QrStudioUI */; };
 		CDD79D2994CF4729A411C9B0 /* NewsUI in Frameworks */ = {isa = PBXBuildFile; productRef = 0CE0935947C44FDC8D1C5C6D /* NewsUI */; };
 		A1A11A1A0000000000000001 /* AppAnalytics in Frameworks */ = {isa = PBXBuildFile; productRef = A1A11A1A0000000000000003 /* AppAnalytics */; };
 		30DECBEE8AA74A1A56AEF60F /* HTMLBubbles in Frameworks */ = {isa = PBXBuildFile; productRef = 589657F73B10CCEC8FF11AAC /* HTMLBubbles */; };
@@ -1496,6 +1496,7 @@
 		27F4F1872848CFCC00A3B4D4 /* premium_unlock.tgs */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = premium_unlock.tgs; sourceTree = "<group>"; };
 		27F4F191284E401200A3B4D4 /* menu_gear.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = menu_gear.tgs; sourceTree = "<group>"; };
 		27F67415297680DC0014DCB9 /* duck_empty.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = duck_empty.tgs; sourceTree = "<group>"; };
+		7C3E51D0A94B4F6E8D21B305 /* QrStudioNoGifts.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = QrStudioNoGifts.tgs; sourceTree = "<group>"; };
 		2D6F8385102B4672919C2CAD /* RichTextEditorViews */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = RichTextEditorViews; path = packages/RichTextEditorViews; sourceTree = "<group>"; };
 		2DF2D64BBF1DE7316B147722 /* TelegramHelpers */ = {isa = PBXFileReference; lastKnownFileType = folder; name = TelegramHelpers; path = packages/TelegramHelpers; sourceTree = "<group>"; };
 		5AA21B49B2364D1D99C3268C /* MediaRecorder */ = {isa = PBXFileReference; lastKnownFileType = folder; name = MediaRecorder; path = packages/MediaRecorder; sourceTree = "<group>"; };
@@ -1707,7 +1708,6 @@
 		3E68F7E747CA2DE3EB258E2D /* HostedRows */ = {isa = PBXFileReference; lastKnownFileType = folder; name = HostedRows; path = packages/HostedRows; sourceTree = "<group>"; };
 		A462C7AA534090FE1208632D /* Loom */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Loom; path = packages/Loom; sourceTree = "<group>"; };
 		63AAAE4633BFCFCAA1FCE1E7 /* HiddenChats */ = {isa = PBXFileReference; lastKnownFileType = folder; name = HiddenChats; path = packages/HiddenChats; sourceTree = "<group>"; };
-		3735CDD1DC42418CBDF358F5 /* QrStudioUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = QrStudioUI; path = packages/QrStudioUI; sourceTree = "<group>"; };
 		F8E0981226904E24BA172FF8 /* NewsUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = NewsUI; path = packages/NewsUI; sourceTree = "<group>"; };
 		A1A11A1A0000000000000002 /* AppAnalytics */ = {isa = PBXFileReference; lastKnownFileType = folder; name = AppAnalytics; path = packages/AppAnalytics; sourceTree = "<group>"; };
 		5C94B84ADCF6712D513310F8 /* HTMLBubbles */ = {isa = PBXFileReference; lastKnownFileType = folder; name = HTMLBubbles; path = packages/HTMLBubbles; sourceTree = "<group>"; };
@@ -1920,7 +1920,6 @@
 				C21D16A00100000000000001 /* OnDeviceSpeech in Frameworks */,
 				97EA0642AC77860F23DE73A8 /* LocalAgent in Frameworks */,
 				845F0CE362B49F971FD50B86 /* AIAssistantUI in Frameworks */,
-				5105D43394A54BCB8773E53C /* QrStudioUI in Frameworks */,
 				CDD79D2994CF4729A411C9B0 /* NewsUI in Frameworks */,
 				A1A11A1A0000000000000001 /* AppAnalytics in Frameworks */,
 				30DECBEE8AA74A1A56AEF60F /* HTMLBubbles in Frameworks */,
@@ -2570,7 +2569,6 @@
 				C21D16A00100000000000003 /* OnDeviceSpeech */,
 				43165C1C9716E3F7453CD00B /* LocalAgent */,
 				5228676EF97EF9D093A0894B /* AIAssistantUI */,
-				3735CDD1DC42418CBDF358F5 /* QrStudioUI */,
 				F8E0981226904E24BA172FF8 /* NewsUI */,
 				A1A11A1A0000000000000002 /* AppAnalytics */,
 				5C94B84ADCF6712D513310F8 /* HTMLBubbles */,
@@ -2961,6 +2959,7 @@
 				27F3BB902B4C3D6600BC37C2 /* show_status_read.tgs */,
 				27994ED92A5EF7C30084D982 /* stories_archive.tgs */,
 				27F67415297680DC0014DCB9 /* duck_empty.tgs */,
+				7C3E51D0A94B4F6E8D21B305 /* QrStudioNoGifts.tgs */,
 				27C6B65C29DC123500F7E7AC /* share_folder.tgs */,
 				276F9B892935FD7800E35997 /* pirate_flag.tgs */,
 				27F4F1872848CFCC00A3B4D4 /* premium_unlock.tgs */,
@@ -3581,7 +3580,6 @@
 				C21D16A00100000000000002 /* OnDeviceSpeech */,
 				72E3134846D7B74BE912DE59 /* LocalAgent */,
 				337B8F898B89579A4DB315C4 /* AIAssistantUI */,
-				019B2BAFB79C48F1A4A5666E /* QrStudioUI */,
 				0CE0935947C44FDC8D1C5C6D /* NewsUI */,
 				A1A11A1A0000000000000003 /* AppAnalytics */,
 				589657F73B10CCEC8FF11AAC /* HTMLBubbles */,
@@ -4141,6 +4139,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				27F674182976EC430014DCB9 /* duck_empty.tgs in Resources */,
+				7C3E51D1A94B4F6E8D21B305 /* QrStudioNoGifts.tgs in Resources */,
 				270FD5822C3D5D1C000070E6 /* star_currency_part_new.tgs in Resources */,
 				27672EB026F8D62A00297DB4 /* 2.m4a in Resources */,
 				274952872AA48A7200499498 /* menu_lighting.tgs in Resources */,
@@ -7395,10 +7394,6 @@
 		3C1C40DF9D334FE5B164BF65 /* GalleryModels */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = GalleryModels;
-		};
-		019B2BAFB79C48F1A4A5666E /* QrStudioUI */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = QrStudioUI;
 		};
 		0CE0935947C44FDC8D1C5C6D /* NewsUI */ = {
 			isa = XCSwiftPackageProductDependency;
