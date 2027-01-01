@@ -4,7 +4,7 @@ import MiniAppSecurity
 import LockdownDialogs
 import InputDataUI
 import LockdownMode
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import LoomUI
 import SwiftSignalKit
