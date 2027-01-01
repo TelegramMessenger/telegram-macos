@@ -170,6 +170,8 @@ def main():
     parser.add_argument("--cases", type=int, default=100_000)
     parser.add_argument("--seed", type=int, action="append")
     args = parser.parse_args()
+    if args.cases <= 0:
+        parser.error("--cases must be positive")
     out = args.out.resolve()
     swift, rust = build(out, args.loom)
     edge, edges = limits()

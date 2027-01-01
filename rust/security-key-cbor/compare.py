@@ -10,6 +10,8 @@ parser.add_argument("--cases", type=int, default=200_000)
 parser.add_argument("--seed", type=int, default=4493)
 parser.add_argument("--record", type=Path, help="write inputs with the bytes Swift writes back")
 args = parser.parse_args()
+if args.cases <= 0:
+    parser.error("--cases must be positive")
 out = args.out.resolve()
 out.mkdir(parents=True, exist_ok=True)
 crate = Path(__file__).resolve().parent
