@@ -40,6 +40,73 @@ test "a unique prefix keeps the focus until the country code is complete" {
     expect(state("country").id == "AS" && state("code") == "+1684" && state("number") == "5")
 }
 
+test "one alone selects the US and accepts a local number despite longer codes" {
+    set(data: ["ready": true, "locked": false, "error": "", "region": "", "external": "", "countries": [
+        ["id": "US", "codes": [["code": "1", "patterns": ["XXX XXX XXXX"], "prefixes": []]]],
+        ["id": "BS", "codes": [["code": "1242", "patterns": ["XXX XXXX"], "prefixes": []]]]
+    ]])
+    handle("change", args: ["data"])
+    type("phoneCode", "1")
+    expect(state("country").id == "US" && state("code") == "+1" && state("number") == "")
+    type("phoneCode", "2")
+    type("phoneCode", "0")
+    type("phoneCode", "2")
+    type("phoneCode", "5")
+    expectCall("ui.focus", args: ["phoneNumber"])
+    expect(state("country").id == "US" && state("code") == "+1" && state("number") == "202 5")
+}
+
+test "seven selects Russia and a leading seven in the number selects Kazakhstan" {
+    set(data: ["ready": true, "locked": false, "error": "", "region": "", "external": "", "countries": [
+        ["id": "KZ", "codes": [["code": "7", "patterns": ["XXX XXX XX XX"], "prefixes": ["6", "7"]]]],
+        ["id": "RU", "codes": [["code": "7", "patterns": ["XXX XXX XXXX"], "prefixes": []]]]
+    ]])
+    handle("change", args: ["data"])
+    type("phoneCode", "7")
+    expect(state("country").id == "RU" && state("code") == "+7" && state("number") == "")
+    type("phoneNumber", "7")
+    expect(state("country").id == "KZ" && state("code") == "+7" && state("number") == "7")
+    focus("phoneNumber")
+    key("delete")
+    expect(state("country").id == "RU" && state("code") == "+7" && state("number") == "")
+    focus("phoneCode")
+    type("phoneCode", "7")
+    type("phoneCode", "0")
+    type("phoneCode", "1")
+    type("phoneCode", "2")
+    expect(state("country").id == "KZ" && state("code") == "+7" && state("number") == "701 2")
+}
+
+test "deleting back to one restores the US before typing another code with the same beginning" {
+    set(data: ["ready": true, "locked": false, "error": "", "region": "", "external": "", "countries": [
+        ["id": "US", "codes": [["code": "1", "patterns": ["XXX XXX XXXX"], "prefixes": []]]],
+        ["id": "BS", "codes": [["code": "1242", "patterns": ["XXX XXXX"], "prefixes": []]]],
+        ["id": "BB", "codes": [["code": "1246", "patterns": ["XXX XXXX"], "prefixes": []]]]
+    ]])
+    handle("change", args: ["data"])
+    type("phoneCode", "1")
+    type("phoneCode", "2")
+    type("phoneCode", "4")
+    expectCall("ui.focus", count: 0)
+    type("phoneCode", "2")
+    expect(state("country").id == "BS" && state("code") == "+1242")
+    type("phoneNumber", "5")
+    expect(state("number") == "5")
+    focus("phoneNumber")
+    key("delete")
+    expect(state("number") == "" && state("code") == "+1242")
+    key("delete")
+    focus("phoneCode")
+    key("delete")
+    key("delete")
+    key("delete")
+    expect(state("country").id == "US" && state("code") == "+1")
+    type("phoneCode", "2")
+    type("phoneCode", "4")
+    type("phoneCode", "6")
+    expect(state("country").id == "BB" && state("code") == "+1246" && state("number") == "")
+}
+
 test "a pasted number is split into its code and number" {
     set(country: nil, dialing: nil, resolved: false, code: "+")
     set(data: ["ready": true, "locked": false, "error": "", "qrEnabled": true, "passkeyAvailable": false, "appName": "Telegram", "region": "DE", "entry": nil, "external": "", "countries": [
