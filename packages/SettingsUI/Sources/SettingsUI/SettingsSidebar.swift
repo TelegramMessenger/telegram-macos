@@ -14,7 +14,7 @@ import TelegramUtils
 import CurrencyFormat
 import FeatureNavigation
 import InputDataUI
-import LoomApp; import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import LoomUI
 import LoomTelegram
@@ -374,8 +374,6 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
             LoomSkinHost.slot?("settings", context)
         case "info-status":
             showStatusPopover()
-        case "headerEdit":
-            presentScreen("settings.editAccountInfo")
         case "headerQr":
             SettingsAppActions.openQrStudioObserved(context, modalMorphSource("account-qr-code"), analyticsContext: capturedAnalyticsContext())
         case "info-photo":
