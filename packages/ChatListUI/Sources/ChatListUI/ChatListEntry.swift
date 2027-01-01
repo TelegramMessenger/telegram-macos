@@ -7,7 +7,6 @@ import InAppSettings
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
-import HTMLBubbles
 
 public enum UIChatListEntryId : Hashable {
     case chatId(EngineChatList.Item.Id, EnginePeer.Id, Int32)
@@ -23,7 +22,6 @@ public enum UIChatListEntryId : Hashable {
     case grace
     case custom
     case auction
-    case htmlDemo(String)
     case aiAssistant
     case aiChat(Int32)
 }
@@ -47,7 +45,6 @@ public enum UIChatListEntry : Comparable {
     case grace(Bool)
     case space
     case loading(ChatListFilter)
-    case htmlDemo(Int, String)
     case aiAssistant(ChatListAIAssistantItem)
     case aiChat(ChatListAIChatItem, appearMode: PeerListState.AppearMode, hideContent: Bool)
     private static let revealFields = LoomShape.of(sorted: [
@@ -114,8 +111,6 @@ public enum UIChatListEntry : Comparable {
             if case .aiAssistant(item) = rhs { return true }
         case let .aiChat(item, appearMode, hideContent):
             if case .aiChat(item, appearMode, hideContent) = rhs { return true }
-        case let .htmlDemo(index, id):
-            if case .htmlDemo(index, id) = rhs { return true }
         }
         return false
     }
@@ -165,12 +160,6 @@ public enum UIChatListEntry : Comparable {
             return EngineChatListIndex(pinningIndex: 0, messageIndex: EngineMessage.Index.absoluteUpperBound().globalPredecessor())
         case let .aiChat(item, _, _):
             return UIChatListEntry.aiChatIndex(item)
-        case let .htmlDemo(index, _):
-            var messageIndex = EngineMessage.Index.absoluteUpperBound().globalPredecessor().globalPredecessor().globalPredecessor()
-            for _ in 0 ..< index {
-                messageIndex = messageIndex.globalPredecessor()
-            }
-            return EngineChatListIndex(pinningIndex: 0, messageIndex: messageIndex)
         }
     }
 
@@ -208,8 +197,6 @@ public enum UIChatListEntry : Comparable {
             return .grace
         case .space:
             return .space
-        case let .htmlDemo(_, id):
-            return .htmlDemo(id)
         case .aiAssistant:
             return .aiAssistant
         case let .aiChat(item, _, _):
@@ -233,7 +220,7 @@ struct ChatListRowActions {
 
 func makeChatListEntryItem(_ entry: AppearanceWrapperEntry<UIChatListEntry>, arguments: ChatListRowActions, initialSize: NSSize, groupId: EngineChatList.Group, listMode: PeerListMode) -> ChatListRow {
     switch entry.entry {
-    case let .chat(item, _, addition, filter, hideStatus, _, appearMode, hideContent, _, _, previewChat, assistantReply):
+    case let .chat(item, _, addition, filter, hideStatus, _, appearMode, hideContent, _, _, previewChat, _):
         var pinnedType: ChatListPinnedType = .some
         if let addition = addition {
             pinnedType = .ad(addition.item)
@@ -251,7 +238,7 @@ func makeChatListEntryItem(_ entry: AppearanceWrapperEntry<UIChatListEntry>, arg
             }
         }
 
-        return ChatListRowItem(initialSize, context: arguments.context, stableId: entry.entry.stableId, mode: mode, messages: item.messages, index: entry.entry.index, readState: item.readCounters, draft: item.draft, pinnedType: pinnedType, renderedPeer: item.renderedPeer, forumTopicData: item.forumTopicData, forumTopicItems: item.topForumTopicItems, associatedGroupId: groupId, isMuted: item.isMuted, hasFailed: item.hasFailed, hasUnreadMentions: item.hasUnseenMentions, hasUnreadReactions: item.hasUnseenReactions, hasUnreadVotes: item.hasUnseenPollVotes, hasAssistantReply: assistantReply, filter: filter, hideStatus: hideStatus, appearMode: appearMode, hideContent: hideContent, openStory: arguments.openStory, displayAsTopics: item.displayAsTopicList, canPreviewChat: previewChat)
+        return ChatListRowItem(initialSize, context: arguments.context, stableId: entry.entry.stableId, mode: mode, messages: item.messages, index: entry.entry.index, readState: item.readCounters, pinnedType: pinnedType, renderedPeer: item.renderedPeer, associatedGroupId: groupId, isMuted: item.isMuted, hasFailed: item.hasFailed, hasUnreadMentions: item.hasUnseenMentions, filter: filter, hideStatus: hideStatus, appearMode: appearMode, hideContent: hideContent, openStory: arguments.openStory, displayAsTopics: item.displayAsTopicList, canPreviewChat: previewChat)
 
     case let .group(_, item, animated, hideStatus, appearMode, hideContent, storyState):
         return ChatListRowItem(initialSize, context: arguments.context, stableId: entry.entry.stableId, pinnedType: .none, groupId: item.id, messages: item.topMessage.map { [$0] } ?? [], unreadCount: item.unreadCount, animateGroup: animated, hideStatus: hideStatus, appearMode: appearMode, hideContent: hideContent, openStory: arguments.openStory, storyState: storyState)
@@ -273,7 +260,5 @@ func makeChatListEntryItem(_ entry: AppearanceWrapperEntry<UIChatListEntry>, arg
         return AIAssistantChatListRowItem(initialSize, context: arguments.context, stableId: entry.entry.stableId, item: item)
     case let .aiChat(item, appearMode, hideContent):
         return AIChatListRowItem(initialSize, context: arguments.context, stableId: entry.entry.stableId, item: item, appearMode: appearMode, hideContent: hideContent)
-    case let .htmlDemo(_, id):
-        return HTMLDemoChatListRowItem(initialSize, context: arguments.context, stableId: entry.entry.stableId, chat: HTMLDemoCatalog.chat(id)!)
     }
 }

@@ -1,11 +1,14 @@
 #if os(macOS)
 import AppKit
 #endif
+import AccountTestSupport
 import LoomCore
 import LoomSignalBridge
 import LoomTelegram
 import LoomUI
 import InputDataUI
+import InputTextView
+import InputView
 import MediaPlayerCore
 import PlatformServices
 import UITestSupport
@@ -47,11 +50,8 @@ final class GalleryInteractionPolicyTests: XCTestCase {
     func testTheFloatingWindowStaysUnderThePointer() throws {
         for rightToLeft in [false, true] {
             let window = try XCTUnwrap(TestWindow.make(CGSize(width: 250, height: 140)) as? PointerWindow), playback = GalleryVideoPlayback(context: TestAccountContext())
-            var context = LoomUIContext(theme: .light, localize: { $0 })
-            context.libraries = LoomTelegramLibraries.registry()
-            context.libraries.implementAction("ui.publish") { arguments, _ in playback.perform(arguments[0]) }
-            let film = LoomView(document: try LoomScreenSource.bundled(id: "gallery.video", bundle: .module).bundledDocument(), context: context, initialState: ["controlsHidden": false], frame: CGRect(origin: .zero, size: window.frame.size), trust: .app)
-            window.contentView?.addSubview(film)
+            let page = try GalleryAdReportTests.page(["controlsHidden": false], size: window.frame.size, publish: playback.perform), film = try XCTUnwrap(page.platformView)
+            window.contentView?.addSubview(page.view)
             playback.attach(film)
             playback.setPipMode(true)
             func mouse(_ kind: PlatformEventKind, _ x: CGFloat, _ y: CGFloat) {
@@ -68,6 +68,33 @@ final class GalleryInteractionPolicyTests: XCTestCase {
             window.setFrameOrigin(.zero)
             mouse(.mouseUp, -300, -200)
             XCTAssertEqual(window.frame.origin, .zero)
+        }
+    }
+    func testACaptionOffersItsWordsAndOpensItsLinksAndARefusedCopyTakesNothing() throws {
+        let context = ViewerContext(), libraries = LoomTelegramLibraries.registry(), text = "Notes at example.org"
+        defer { context.chats.close() }
+        var pick: ((String) -> Void)?, ui = LoomUIContext(theme: .light, localize: { $0 })
+        libraries.implementAction("ui.menu") { menu, call in pick = { call.send(menu[0].text, [.string($0)]); RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3)) } }
+        ui.libraries = libraries
+        context.loomUI = LoomUIEnvironment { ui }
+        for refused in [false, true] {
+            var copied: [String] = [], opened: [String] = []
+            let window = TestWindow.make(CGSize(width: 640, height: 480)), interactions = TextViewInteractions(processURL: { opened.append("\($0)") })
+            (interactions.copy, interactions.copyAttributedString) = ({ refused }, { copied.append($0.string); return true })
+            let content = LoomCaptionContent(LoomCaptionSpans(spans: [.init(text, font: LoomFont.systemFont(ofSize: 15), color: LoomColor(red: 1, green: 1, blue: 1, alpha: 1))], formats: [((text as NSString).range(of: "example.org"), .link("link"))]))
+            let caption = GalleryMessageCaption([content], context: context, interactions: interactions), panel = try XCTUnwrap(GalleryCaptionPanel(context: context))
+            caption.measure(width: 600)
+            panel.view.frame = CGRect(x: 0, y: 0, width: 640, height: 480)
+            window.contentView?.addSubview(panel.view)
+            panel.view.dispatch("controlsChanged", [.record(["opacity": 1, "duration": 0])])
+            panel.show(message: caption, place: ["controls": 100, "badge": false, "photo": false, "strip": 0])
+            panel.view.updateNow()
+            let area = try XCTUnwrap(panel.view.pageRect(id: "captionContent"))
+            func event(_ kind: PlatformEventKind, _ x: CGFloat) -> PlatformInputEvent { window.mouseEvent(kind, at: panel.view.convert(CGPoint(x: x, y: area.midY), to: nil)) }
+            panel.view.rightMouseDown(with: try XCTUnwrap(event(.rightMouseDown, area.minX + 12) as? NSEvent))
+            try XCTUnwrap(pick)("copy")
+            [.mouseDown, .mouseUp].forEach { panel.view.deliver(event($0, area.maxX - 12)) }
+            XCTAssertEqual([copied, opened], [refused ? [] : ["Notes"], ["link"]])
         }
     }
     #else
@@ -146,13 +173,32 @@ final class GalleryInteractionPolicyTests: XCTestCase {
             XCTAssertEqual(flow.advance(0.6)["idle"], true)
         }
     }
+    func testTheControlsOfTheFilmAnswerAndTheRestIsTheFilm() throws {
+        for floats in [false, true] {
+            let size = floats ? CGSize(width: 250, height: 140) : CGSize(width: 640, height: 360), window = TestWindow.make(size)
+            var calls: [[Value]] = []
+            let page = try GalleryAdReportTests.page(["controlsHidden": false], size: size) { calls.append($0.asList ?? []) }
+            let playback = GalleryVideoPlayback(context: TestAccountContext()), film = try XCTUnwrap(page.platformView)
+            window.contentView?.addSubview(page.view)
+            playback.attach(film)
+            playback.setPipMode(floats)
+            playback.setStatus(MediaPlayerStatus(generationTimestamp: 100, duration: 10, dimensions: .zero, timestamp: 0, baseRate: 1, volume: 1, seekId: 0, status: .paused))
+            film.updateNow()
+            func center(_ id: String) throws -> CGPoint { try XCTUnwrap(film.pageRect(id: id).map { CGPoint(x: $0.midX, y: $0.midY) }, id) }
+            func press(_ point: CGPoint) { [.mouseDown, .mouseUp].forEach { film.deliver(window.mouseEvent($0, at: film.convert(point, to: nil))) } }
+            let buttons = floats ? ["pipPlayOrPause", "pipClose", "pipExpand", "pipVolumeToggle"] : ["playOrPause", "volumeToggle", "togglePip"]
+            for id in buttons + [floats ? "pipVolumeSlider" : "volumeSlider"] { XCTAssertEqual(film.interactiveRegion(at: try center(id))?.id, id) }
+            XCTAssertNil(film.interactiveRegion(at: CGPoint(x: 40, y: 70)))
+            press(try center(buttons[0]))
+            XCTAssertEqual(calls.last, ["playOrPause"])
+            press(try center(floats ? "pipProgress" : "progress"))
+            XCTAssertEqual(calls.last(where: { $0.first == "seek" })?.last?.asDouble ?? 0, 5, accuracy: 0.5)
+        }
+    }
     func testHiddenVideoControlsSkipClockTicksAndReopenAtTheCurrentTime() throws {
-        let playback = GalleryVideoPlayback(context: TestAccountContext())
-        var context = LoomUIContext(theme: .light, localize: { $0 })
-        context.libraries = LoomTelegramLibraries.registry()
-        let film = LoomView(document: try LoomScreenSource.bundled(id: "gallery.video", bundle: .module).bundledDocument(), context: context, initialState: ["controlsHidden": true], frame: CGRect(x: 0, y: 0, width: 640, height: 360), trust: .app)
-        playback.attach(film)
-        func time() -> Double? { if case let .record(data)? = film.runtime.value(of: "data") { data["timestamp"]?.asDouble } else { nil } }
+        let playback = GalleryVideoPlayback(context: TestAccountContext()), page = try GalleryAdReportTests.page(["controlsHidden": true])
+        playback.attach(page.platformView)
+        func time() -> Double? { if case let .record(data)? = page.slotValue("data") { data["timestamp"]?.asDouble } else { nil } }
         func sample(_ t: Double, _ state: MediaPlayerPlaybackStatus = .playing, seek: Int = 0, rate: Double = 1, volume: Float = 1) -> Double? {
             playback.setStatus(MediaPlayerStatus(generationTimestamp: 100 + t, duration: 10, dimensions: .zero, timestamp: t, baseRate: rate, volume: volume, seekId: seek, status: state))
             return time()

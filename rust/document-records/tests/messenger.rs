@@ -81,3 +81,24 @@ fn android_contacts_write_google_talk_with_a_space_and_netmeeting() {
         [(Some("GoogleTalk"), "alice@gmail.com"), (Some("NetMeeting"), "alice@example.org")]
     );
 }
+
+#[test]
+fn twitter_matrix_outlook_and_android_sip_addresses_are_kept() {
+    let data = b"BEGIN:VCARD\r\nVERSION:3.0\r\nN:;Alice;;;\r\nFN:Alice\r\n\
+        X-TWITTER;TYPE=HOME:alice_t\r\nX-MATRIX;TYPE=HOME:@alice:example.org\r\n\
+        X-MS-IMADDRESS:alice@example.com\r\nX-SIP;HOME:alice@sip.example.net\r\n\
+        IMPP:matrix:@bob:example.org\r\nIMPP:sip:bob@sip.example.net\r\nEND:VCARD\r\n";
+    let contacts = cards(data).unwrap();
+    let fields = contacts[0].fields.iter().map(|field| (field.label.as_deref(), field.value.as_ref())).collect::<Vec<_>>();
+    assert_eq!(
+        fields,
+        [
+            (Some("Twitter"), "alice_t"),
+            (Some("Matrix"), "@alice:example.org"),
+            (Some("IM"), "alice@example.com"),
+            (Some("SIP"), "alice@sip.example.net"),
+            (Some("Matrix"), "@bob:example.org"),
+            (Some("SIP"), "bob@sip.example.net"),
+        ]
+    );
+}

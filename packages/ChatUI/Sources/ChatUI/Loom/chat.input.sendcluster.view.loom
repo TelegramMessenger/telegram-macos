@@ -14,7 +14,7 @@ func sendClusterTransition(old, current, previous, first, animated) {
     let morph = animated && !first && old.editing != current.editing && old.kind == "send" && current.kind == "send"
     return [
         "next": next, "inside": sendClusterIsField(next), "update": update, "animated": motion,
-        "morph": morph, "releaseDrag": changed && (previous == "voice" || previous == "stop"), "mountSend": motion && next == "send",
+        "morph": morph, "mountSend": motion && next == "send",
         "appear": motion ? (field ? "fieldIn" : "bounceIn") : nil, "disappear": motion ? (field ? "fieldOut" : "fadeOut") : nil,
         "hideDelay": motion ? (field ? 0.08 : 0.2) : nil,
         "sendMotion": motion && field && next == "send" && !current.editing ? "fly"
@@ -200,7 +200,6 @@ component ChatInputSendClusterPart(key, st) {
                             emit("partLong", key, "voice")
                         }
                         .onMenu { emit("partMenu", key, "voice") }
-                        .onDrag { emit("partDrag", key, "voice", dx, dy, ended) }
                         .id(idp + "voice.tap")
                 } else {
                     ChatInputSendClusterVoiceGlyph(vo: vo, idp: idp)
@@ -217,7 +216,6 @@ component ChatInputSendClusterPart(key, st) {
                     .pressOpacity(1)
                     .accessibility(l10n("VoiceOver.Chat.Stop"), role: "button")
                     .onTap { emit("partTap", key, "stop") }
-                    .onDrag { emit("partDrag", key, "stop", dx, dy, ended) }
                     .id(idp + "stop.tap")
             }
         }

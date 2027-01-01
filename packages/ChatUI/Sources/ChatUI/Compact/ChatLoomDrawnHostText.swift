@@ -2,7 +2,6 @@ import InputDataUI
 import ChatCore
 import ChatHistoryModel
 import ChatModeTypes
-import InlineStickers
 import InlineText
 import InputTextView
 import InputView
@@ -365,8 +364,7 @@ final class ChatLoomDrawnInlineEmoji: LoomLayeredImageSource {
 
     func extractFrames(from layout: LoomHostTextLayout, registrations: inout [FrameSourceRegistration],
                        seen: inout [FrameSourceDescriptor: FrameSourceRegistration], still override: Bool? = nil) -> (layout: LoomHostTextLayout, emojis: [Value]) {
-        EmojiFrames.extractFrames(from: layout, context: context, registrations: &registrations, seen: &seen, still: override,
-                                  resolveFile: { [weak context] id in context?.inlinePacksContext.load(fileId: id) ?? .single(nil) }) { id in
+        EmojiFrames.extractFrames(from: layout, context: context, registrations: &registrations, seen: &seen, still: override) { id in
             guard case let .emoji(emoji, textColor, policy)? = Self.source(id) else { return nil }
             return EmojiFrameEntry(fileId: emoji.fileId, file: emoji.file, textColor: textColor,
                                    explicitColor: emoji.color, mode: policy.frameMode())

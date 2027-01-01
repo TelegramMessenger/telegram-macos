@@ -1280,6 +1280,12 @@ final class ChatLoomDrawnRows: LoomRowDataSource {
         current[key]
     }
 
+    var strips: [(key: Int, id: String)] {
+        current.flatMap { key, token in
+            Set(leases[token]?.decision.registration?.texts.flatMap { $0.scrolls.map(\.id) } ?? []).map { (key, $0) }
+        }
+    }
+
     func registration(for key: Int) -> ChatLoomTextBubble.Registered? {
         current[key].flatMap { leases[$0]?.decision.registration }
     }

@@ -2,7 +2,6 @@ import ChatCore
 import LoomApp
 import Foundation
 import PreviewSenderRules
-import TelegramContext
 import TelegramCore
 import TelegramMediaResources
 import TelegramMediaImages
@@ -13,24 +12,20 @@ extension EngineMedia {
 protocol PreviewSenderItem: AnyObject {}
 final class MediaPreviewRowItem: PreviewSenderItem {
     let media: EngineMedia
-    private let context: any AccountContextProtocol
     private let initialSize: CGSize
     private let parameters: ChatMediaLayoutParameters
-    let edit: () -> Void
-    let paint: () -> Void
-    let delete: (() -> Void)?
+    let url: URL?
+    private let deletable: Bool
     let renderingPreview: LoomPixelImage?
     let previewName: String?
     private let maxSingleHeight: CGFloat?
-    init(_ initialSize: CGSize, media: EngineMedia, context: any AccountContextProtocol, isSpoiler: Bool, payAmount: Int64?, renderingPreview: LoomPixelImage? = nil, maxSingleHeight: CGFloat? = nil, edit: @escaping () -> Void = {}, paint: @escaping () -> Void = {}, delete: (() -> Void)? = nil) {
+    init(_ initialSize: CGSize, media: EngineMedia, isSpoiler: Bool, payAmount: Int64?, renderingPreview: LoomPixelImage? = nil, maxSingleHeight: CGFloat? = nil, url: URL? = nil, deletable: Bool = false) {
         self.renderingPreview = renderingPreview
         previewName = renderingPreview.map { _ in "previewRendering:" + UUID().uuidString }
         self.maxSingleHeight = maxSingleHeight
-        self.edit = edit
-        self.paint = paint
-        self.delete = delete
+        self.url = url
+        self.deletable = deletable
         self.media = media
-        self.context = context
         parameters = ChatMediaLayoutParameters(presentation: .empty, media: media._asMedia())
         (parameters.forceSpoiler, parameters.payAmount) = (isSpoiler || payAmount != nil, payAmount)
         self.initialSize = initialSize
@@ -42,16 +37,12 @@ final class MediaPreviewRowItem: PreviewSenderItem {
         facts.kind = PreviewSenderChatHooks.shared.mediaContentIdentifier(media)
         (facts.width, facts.pixelWidth, facts.pixelHeight, facts.maxHeight) = (initialSize.width, dimensions?.width, dimensions?.height, maxSingleHeight)
         (facts.interactive, facts.probablySticker, facts.image, facts.video) = (parameters.media.isInteractiveMedia, parameters.media.probablySticker, media.previewImage != nil, canEditPreviewVideo(media))
-        (facts.preview, facts.deletable) = (previewName, delete != nil)
+        (facts.preview, facts.deletable) = (previewName, deletable)
         if let file {
             (facts.sticker, facts.videoFile, facts.voice, facts.music) = (file.isSticker || file.isAnimatedSticker, file.isVideo, file.isVoice, file.isMusic)
             (facts.fileName, facts.documentBytes) = (file.fileName, file.previewRepresentations.isEmpty ? nil : file.size ?? file.resource.size ?? 0)
         }
         return facts
-    }
-
-    func makeContent() -> (any PreviewSenderMediaContentViewHost)? {
-        PreviewSenderChatHooks.shared.makeMediaContentView(media, context)
     }
 
     func update(_ content: any PreviewSenderMediaContentViewHost, size: CGSize, thumbnail: Bool = false) {

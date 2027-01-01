@@ -155,11 +155,11 @@ func detachedEditor(_ size: CGSize = CGSize(width: 300, height: 80)) -> Platform
 }
 
 extension PlatformTextEditor {
-    func undo() { _ = (surface as? LoomView)?.documentTextInput?.performCommand("undo:") }
-    func redo() { _ = (surface as? LoomView)?.documentTextInput?.performCommand("redo:") }
+    func undo() { _ = (surface as? any LoomPageView)?.documentTextInput?.performCommand("undo:") }
+    func redo() { _ = (surface as? any LoomPageView)?.documentTextInput?.performCommand("redo:") }
 }
 
-private func typesetEditor(_ view: PlatformTextEditor) -> LoomTypesetEditor { (view.surface as! LoomView).documentTextInput as! LoomTypesetEditor }
+private func typesetEditor(_ view: PlatformTextEditor) -> LoomTypesetEditor { (view.surface as! any LoomPageView).documentTextInput as! LoomTypesetEditor }
 
 func withoutTextChanges(_ view: PlatformTextEditor) { typesetEditor(view).onTextChange = nil }
 

@@ -44,7 +44,7 @@ state clears = 0
 state start = nil
 state end = nil
 state heading = "MessageCalendar.Title"
-state selectButton = ["image": "icon.generalCheck", "label": "MessageCalendar.Select", "hidden": true]
+state selectButton = ["title": "", "hidden": true]
 state transitionDirection = ""
 state busy = ""
 
@@ -229,13 +229,15 @@ on appear() {
         initialDate = nil
     }
     selectButton["hidden"] = !canSelectDays()
-    selectButton["image"] = selecting ? "icon.glassClose" : "icon.generalCheck"
-    selectButton["label"] = selecting ? "Modal.Cancel" : "MessageCalendar.Select"
+    selectButton["title"] = l10n(selecting ? "Modal.Cancel" : "MessageCalendar.Select")
     heading = selecting && start != nil ? l10n("MessageCalendar.DaysSelectedTitle_other", daysSelected()) : "MessageCalendar.Title"
 }
 
 on change(name) {
-    if name == "calendar" { selectButton["hidden"] = !canSelectDays() }
+    if name == "calendar" {
+        selectButton["hidden"] = !canSelectDays()
+        selectButton["title"] = l10n(selecting ? "Modal.Cancel" : "MessageCalendar.Select")
+    }
 }
 
 on rightButton() {
@@ -246,8 +248,7 @@ on rightButton() {
         start = nil
         end = nil
         heading = "MessageCalendar.Title"
-        selectButton["image"] = selecting ? "icon.glassClose" : "icon.generalCheck"
-        selectButton["label"] = selecting ? "Modal.Cancel" : "MessageCalendar.Select"
+        selectButton["title"] = l10n(selecting ? "Modal.Cancel" : "MessageCalendar.Select")
     }
 }
 

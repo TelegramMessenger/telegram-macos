@@ -15,7 +15,7 @@ final class MediaCacheTests: BlankInkTestCase {
         let size = CGSize(width: 20, height: 20)
         func avatar(_ fileId: Int64, forum: Bool = false) -> PhotoCacheKeyEntry {
             let image = TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 20, height: 20), resource: LocalFileMediaResource(fileId: fileId), progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)
-            return .avatar(peer, image, nil, size, 2, forum, false)
+            return .avatar(peer, image, size, 2, forum, false)
         }
         let key = avatar(1)
         XCTAssertFalse(key.isValueEqual(to: avatar(1)))

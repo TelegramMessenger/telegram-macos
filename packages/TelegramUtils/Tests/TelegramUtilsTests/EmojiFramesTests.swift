@@ -316,4 +316,135 @@ final class EmojiFramesTests: XCTestCase {
         syncReq.cancel()
         XCTAssertEqual(syncSource.closedKeys, ["k4"])
     }
+
+    func testFilesSharesInFlightRequestAndCachesResolvedFile() {
+        let sticker = makeFile(id: 73)
+        var requests = 0, cancellations = 0, deliver: (() -> Void)?
+        let files = EmojiFrames.Files(unusedLimit: 2, scheduleFlush: { $0() }) { ids in
+            Signal { subscriber in
+                requests += 1
+                deliver = { subscriber.putNext([ids[0]: sticker]) }
+                return ActionDisposable { cancellations += 1 }
+            }
+        }
+        var results = [TelegramMediaFile?]()
+        let first = files.load(fileId: 73).start(next: { results.append($0) })
+        let second = files.load(fileId: 73).start(next: { results.append($0) })
+        XCTAssertEqual(requests, 1)
+        first.dispose()
+        XCTAssertEqual(cancellations, 0)
+        deliver?()
+        second.dispose()
+        XCTAssertEqual(cancellations, 1)
+        files.load(fileId: 73).start(next: { results.append($0) }).dispose()
+        XCTAssertEqual(requests, 1)
+        XCTAssertEqual(results.count, 2)
+        XCTAssertTrue(results.allSatisfy { $0 === sticker })
+    }
+
+    func testFilesCachesMissRetriesAtThirtySecondsRefreshesSubscribersAndRespectsUnusedLimit() {
+        let sticker = makeFile(id: 73)
+        var time: TimeInterval = 100, requests = [Int64]()
+        let files = EmojiFrames.Files(unusedLimit: 2, now: { time }, scheduleFlush: { $0() }) { ids in
+            requests.append(contentsOf: ids)
+            return .single(requests.count == 1 ? [:] : [ids[0]: sticker])
+        }
+        var first = [Int64?](), second = [Int64?]()
+        let a = files.load(fileId: 73).start(next: { first.append($0?.fileId.id) })
+        time = 129.99
+        let b = files.load(fileId: 73).start(next: { second.append($0?.fileId.id) })
+        XCTAssertEqual(requests, [73])
+        XCTAssertEqual(first, [nil])
+        XCTAssertEqual(second, [nil])
+        time = 130.0
+        let c = files.load(fileId: 73).start(next: { second.append($0?.fileId.id) })
+        a.dispose(); b.dispose(); c.dispose()
+        XCTAssertEqual(requests, [73, 73])
+        XCTAssertEqual(first, [nil, 73])
+        XCTAssertEqual(second, [nil, 73, 73])
+
+        var missReqs = [Int64]()
+        let limited = EmojiFrames.Files(unusedLimit: 1, scheduleFlush: { $0() }) { ids in
+            missReqs.append(contentsOf: ids)
+            return .single([:])
+        }
+        for id: Int64 in [10, 10, 20, 20, 10] { limited.load(fileId: id).start().dispose() }
+        XCTAssertEqual(missReqs, [10, 20, 10])
+    }
+
+    func testFilesBatchesSameFrameRequestsDeduplicatesDropsCancelledAndCancelsInFlight() {
+        var batches = [[Int64]]()
+        let files = EmojiFrames.Files(unusedLimit: 64) { ids in
+            batches.append(ids)
+            return .single(Dictionary(uniqueKeysWithValues: ids.map { ($0, self.makeFile(id: $0)) }))
+        }
+        var delivered: [Int64: TelegramMediaFile?] = [:]
+        let done = expectation(description: "batched")
+        done.expectedFulfillmentCount = 9
+        var disposables: [Disposable] = []
+        for id: Int64 in 1 ... 10 {
+            let d = files.load(fileId: id).start(next: { delivered[id] = $0; done.fulfill() })
+            if id == 5 { d.dispose() } else { disposables.append(d) }
+        }
+        wait(for: [done], timeout: 2)
+        disposables.forEach { $0.dispose() }
+        XCTAssertEqual(batches, [[1, 2, 3, 4, 6, 7, 8, 9, 10]])
+        XCTAssertNil(delivered[5])
+        for id: Int64 in [1, 2, 3, 4, 6, 7, 8, 9, 10] { XCTAssertEqual(delivered[id]??.fileId.id, id) }
+
+        var dedupBatches = [[Int64]]()
+        let dedup = EmojiFrames.Files(unusedLimit: 64) { ids in
+            dedupBatches.append(ids)
+            return .single(Dictionary(uniqueKeysWithValues: ids.map { ($0, self.makeFile(id: $0)) }))
+        }
+        dedup.load(fileId: 42).start().dispose()
+        var count = 0
+        let once = expectation(description: "once")
+        let sub = dedup.load(fileId: 42).start(next: { file in
+            XCTAssertEqual(file?.fileId.id, 42)
+            count += 1
+            if count == 1 { once.fulfill() }
+        })
+        wait(for: [once], timeout: 2)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        sub.dispose()
+        XCTAssertEqual(dedupBatches, [[42]])
+        XCTAssertEqual(count, 1)
+
+        var cancellations = 0
+        let started = expectation(description: "started")
+        let cancellable = EmojiFrames.Files(unusedLimit: 64) { _ in
+            Signal { _ in
+                started.fulfill()
+                return ActionDisposable { cancellations += 1 }
+            }
+        }
+        let d1 = cancellable.load(fileId: 73).start()
+        let d2 = cancellable.load(fileId: 74).start()
+        wait(for: [started], timeout: 2)
+        d1.dispose()
+        XCTAssertEqual(cancellations, 0)
+        d2.dispose()
+        XCTAssertEqual(cancellations, 1)
+    }
+
+    func testFilesRememberWakesWaitingSubscribersAndAnswersSynchronously() {
+        let sticker = makeFile(id: 88)
+        var cancellations = 0
+        let files = EmojiFrames.Files(unusedLimit: 8, scheduleFlush: { $0() }) { _ in
+            Signal { _ in ActionDisposable { cancellations += 1 } }
+        }
+        var received: [TelegramMediaFile?] = []
+        let sub = files.load(fileId: 88).start(next: { received.append($0) })
+        XCTAssertTrue(received.isEmpty)
+        files.remember(sticker)
+        XCTAssertEqual(cancellations, 1)
+        XCTAssertEqual(received.count, 1)
+        XCTAssertTrue(received[0] === sticker)
+        sub.dispose()
+        var immediate: TelegramMediaFile?
+        files.load(fileId: 88).start(next: { immediate = $0 }).dispose()
+        XCTAssertTrue(immediate === sticker)
+        XCTAssertTrue(files.cached(fileId: 88) === sticker)
+    }
 }

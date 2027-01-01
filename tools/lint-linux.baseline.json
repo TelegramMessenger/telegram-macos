@@ -1,5 +1,5 @@
 {
-  "total": 348,
+  "total": 347,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -199,7 +199,7 @@
     "TelegramHelpers": ["TelegramHelpers"],
     "TelegramIconsTheme": ["TelegramIconsTheme"],
     "TelegramLinks": ["TelegramLinks"],
-    "TelegramMedia": ["AudioFeatureExtraction", "GIFTiming", "HLSStreaming", "InlineResultRules", "ProfileMusicAnalysis", "TelegramMedia", "VideoTrimCore", "VideoTrimming", "WallpaperCacheCore"],
+    "TelegramMedia": ["AudioFeatureExtraction", "GIFTiming", "HLSStreaming", "InlineResultRules", "ProfileMusicAnalysis", "TelegramMedia", "VideoTrimCore", "VideoTrimming"],
     "TelegramMediaImages": ["ImageBoxBlur", "TelegramMediaImages", "VideoThumbnailTiming"],
     "TelegramMediaResources": ["TelegramMediaResources"],
     "TelegramTheme": ["TelegramTheme", "TelegramThemeShare", "ThemeInk"],

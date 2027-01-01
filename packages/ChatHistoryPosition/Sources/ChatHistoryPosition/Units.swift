@@ -89,8 +89,6 @@ public struct Lines: Hashable, Codable {
     }
 
     public var midPx: Px { floorDivide(topPx + bottomPx, 2) }
-    public var readablePx: Px { bottomPx - topPx }
-    public var pinLinePx: Px { bottomPx - restGapPx }
     public var epsilonPx: Px { scale.epsilonPx }
 
     public func y(_ line: Line) -> Px {

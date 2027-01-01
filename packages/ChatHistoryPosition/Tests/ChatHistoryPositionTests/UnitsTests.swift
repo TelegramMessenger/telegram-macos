@@ -19,7 +19,7 @@ final class UnitsTests: XCTestCase {
         for (top, bottom, expected): (Px, Px, Px) in [(200, 1_800, 1_000), (1, 4, 2), (-3, 0, -2), (-3, -2, -3), (-4, 0, -2), (0, 1, 0)] {
             XCTAssertEqual(Lines(viewportPx: 100, topPx: top, bottomPx: bottom, scale: .two).midPx, expected)
         }
-        XCTAssertEqual([lines.readablePx, lines.pinLinePx, lines.y(.top), lines.y(.mid), lines.y(.bottom), lines.epsilonPx], [1_600, 1_760, 200, 1_000, 1_800, 1])
+        XCTAssertEqual([lines.y(.top), lines.y(.mid), lines.y(.bottom), lines.epsilonPx], [200, 1_000, 1_800, 1])
         XCTAssertEqual(Lines(viewportPx: 100, topPx: 0, bottomPx: 100, scale: PixelScale(factor: 1)).epsilonPx, 0)
     }
 

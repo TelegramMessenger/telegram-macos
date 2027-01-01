@@ -21,40 +21,36 @@ final class GalleryCaptionPanel {
     var revealBlockAtIndex: ((Int) -> Void)?
     var onResize: (() -> Void)?
 
-    var view: LoomView { screen.view }
+    var view: any LoomPageView { screen.platformView }
 
     init?(context: any AccountContextProtocol) {
         let registry = LoomHostText(limit: 520, keepsTextForRegistration: true)
         let libraries = LoomLibraries([])
-        var linkValue: ((String) -> Any?)?
-        libraries.linkValue = { linkValue?($0) }
+        weak var owner: GalleryCaptionPanel?
+        libraries.linkValue = { owner?.link($0)?.value }
         guard let environment = (context as? LoomUIContextProviding)?.loomUI,
-              let screen = LoomEmbeddedScreen(.bundled(id: "gallery.caption", bundle: .module), environment: environment, account: context, frame: CGRect(x: 0, y: 0, width: 200, height: 100), libraries: libraries, images: (context as? LoomUIContextProviding)?.loomImages, automaticallyUpdatesAppearance: false, prefetchImages: false, rendersInitially: false, hostTextRegistry: registry) else {
+              let screen = LoomEmbeddedScreen(.bundled(id: "gallery.caption", bundle: .module), environment: environment.derived {
+                  var look = environment.context
+                  look.textMenu = { owner?.showTextMenu($1) }
+                  return look
+              }, account: context, frame: CGRect(x: 0, y: 0, width: 200, height: 100), libraries: libraries, images: (context as? LoomUIContextProviding)?.loomImages, automaticallyUpdatesAppearance: false, prefetchImages: false, rendersInitially: false, hostTextRegistry: registry) else {
             return nil
         }
         self.screen = screen
         self.registry = registry
         self.context = context
+        owner = self
         screen.externalScroll = { [weak screen] event in
-            screen?.view.dispatch("wheel", [.double(event.scrollingDeltaY)])
-            screen?.view.updateNow()
+            screen?.handle("wheel", [.double(event.scrollingDeltaY)])
+            screen?.platformView.updateNow()
             return true
         }
         screen.onEvent = { [weak self] event, args in
             self?.handle(event, args)
         }
-        screen.view.textMenu = { [weak self] _, request in
-            self?.showTextMenu(request)
-        }
-        screen.view.originalTextForCopy = { [weak self] element in
-            self?.section(textId: element.style.id)?.content.original
-        }
-        linkValue = { [weak self] target in
-            self?.link(target)?.value
-        }
-        screen.view.passesThroughUnpainted = true
-        screen.view.autoresizingMask = [.width, .height]
-        screen.view.updateNow()
+        view.passesThroughUnpainted = true
+        view.autoresizingMask = [.width, .height]
+        view.updateNow()
     }
 
     private(set) var layoutFrame = CGRect.zero
@@ -87,12 +83,11 @@ final class GalleryCaptionPanel {
     private func setContent(_ message: GalleryMessageCaption?) {
         self.message = message
         registry.removeAll()
-        screen.view.nativeParagraphText = message.map { _ in LoomCoreTextBackend.Label.empty }
-        var theme = screen.view.theme
+        var theme = view.theme
         let filter = message == nil ? nil : presentation.hostTextContentFilter
         if theme.hostTextContentFilter?.id != filter?.id {
             theme.hostTextContentFilter = filter
-            screen.view.performPresentationUpdate { screen.view.theme = theme }
+            view.replaceTheme(theme)
         }
     }
 
@@ -126,7 +121,7 @@ final class GalleryCaptionPanel {
         var visibleKeys: Set<String> = []
         var layouts: [LoomCaptionSectionLayout] = []
         var values: [Value] = []
-        let identity = screen.view.theme.identity
+        let identity = view.theme.identity
         for (index, section) in message.sections.prefix(LoomCaptionPanelKeys.sectionLimit).enumerated() {
             let serial = keys.serials[index]
             let original = section.content.original
@@ -199,11 +194,6 @@ final class GalleryCaptionPanel {
         }
     }
 
-    private func section(textId: String) -> GalleryMessageCaption.Section? {
-        guard let message, let index = keys.index(textId: textId), message.sections.indices.contains(index) else { return nil }
-        return message.sections[index]
-    }
-
     private func link(_ target: String) -> LoomCaptionContent.Link? {
         guard let index = keys.index(target: target), layouts.indices.contains(index) else { return nil }
         return layouts[index].links[target]
@@ -224,19 +214,19 @@ final class GalleryCaptionPanel {
         case nil: return
         }
         if let event, event.kind == .mouseUp, let window = view.window {
-            let point = screen.view.convert(event.locationInWindow, from: nil)
-            if let hit = screen.view.nativeParagraphLink(at: point), hit.frame.width >= 1, hit.frame.height >= 1,
-               let image = LoomModalMorph.controlImage(screen.view, rect: hit.frame) {
-                LoomModalMorphContext.register(image: image, screenRect: window.convertToScreen(screen.view.convert(hit.frame, to: nil)))
+            let point = view.convert(event.locationInWindow, from: nil)
+            if let hit = view.link(at: point), hit.frame.width >= 1, hit.frame.height >= 1,
+               let image = LoomModalMorph.controlImage(view, rect: hit.frame) {
+                LoomModalMorphContext.register(image: image, screenRect: window.convertToScreen(view.convert(hit.frame, to: nil)))
             }
         }
         section.interactions.processURL(link.value)
     }
 
     private func sectionIndex(at event: PlatformInputEvent) -> Int? {
-        let point = screen.view.convert(event.locationInWindow, from: nil)
+        let point = view.convert(event.locationInWindow, from: nil)
         return keys.serials.firstIndex { serial in
-            return screen.view.pageRect(id: LoomCaptionPanelKeys.sectionId(serial))?.contains(point) == true
+            return view.pageRect(id: LoomCaptionPanelKeys.sectionId(serial))?.contains(point) == true
         }
     }
 
@@ -262,8 +252,8 @@ final class GalleryCaptionPanel {
 
     private func showCopyMenu(_ title: String, event: PlatformInputEvent, copy: @escaping () -> Void) {
         pendingCopy = copy
-        GalleryMenuPresentation.run(in: screen.view, options: .init(event: event, anchor: view), theme: theme) {
-            _ = screen.view.handle("textMenu", [.string(title)])
+        GalleryMenuPresentation.run(in: view, options: .init(event: event, anchor: view), theme: theme) {
+            screen.handle("textMenu", [.string(title)])
         }
     }
 }

@@ -52,7 +52,7 @@ public final class CallInstance: EngineSession {
         public let sentWifi, receivedWifi, sentCellular, receivedCellular: Int64
     }
 
-    public enum VideoActivity { case inactive, paused, active }
+    public typealias VideoActivity = CallEngineVideoActivity
 
     public enum Event: Equatable {
         case connecting, connected, reconnecting, failed
@@ -108,7 +108,7 @@ public final class CallInstance: EngineSession {
         case .failed: report(.failed)
         case .signalBars: report(.signalBars(event.bars))
         case .audioLevel: report(.audioLevel(event.value))
-        case .remoteMedia: report(.remoteMedia(isAudioActive: event.flag, video: .init(event.video)))
+        case .remoteMedia: report(.remoteMedia(isAudioActive: event.flag, video: event.video))
         case .remoteBattery: report(.remoteBattery(isLow: event.flag))
         case .remoteAspect: report(.remoteAspect(event.value))
         case .signaling: report(.signaling(bytes(of: event)))
@@ -116,16 +116,6 @@ public final class CallInstance: EngineSession {
             stopped?(.init(sentWifi: event.sentWifi, receivedWifi: event.receivedWifi, sentCellular: event.sentCellular, receivedCellular: event.receivedCellular))
             stopped = nil
         default: break
-        }
-    }
-}
-
-private extension CallInstance.VideoActivity {
-    init(_ activity: CallEngineVideoActivity) {
-        switch activity {
-        case .inactive: self = .inactive
-        case .paused: self = .paused
-        case .active: self = .active
         }
     }
 }

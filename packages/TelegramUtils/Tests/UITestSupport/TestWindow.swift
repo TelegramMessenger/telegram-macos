@@ -48,6 +48,20 @@ public extension TestWindow {
         #endif
     }
 
+    static func hosting(_ view: LoomPlatformView) -> TestWindow {
+        let window = TestWindow.make(view.bounds.size, titled: true)
+        window.show(view)
+        return window
+    }
+
+    func show(_ view: LoomPlatformView) {
+        #if canImport(AppKit) && !LOOM_PORTABLE
+        contentView = view
+        #else
+        root.addSubview(view)
+        #endif
+    }
+
     func mouseEvent(_ kind: PlatformEventKind, at point: CGPoint, clicks: Int = 1, modifiers: PlatformModifierFlags = []) -> PlatformInputEvent {
         #if canImport(AppKit) && !LOOM_PORTABLE
         let type = NSEvent.EventType(rawValue: UInt(kind.mask.trailingZeroBitCount))!

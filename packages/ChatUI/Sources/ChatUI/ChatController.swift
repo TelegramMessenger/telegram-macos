@@ -750,7 +750,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     }
 
     deinit {
-        if let floor = chatInteraction.hiddenChatsFloor {
+        if !chatInteraction.isProfileTab, let floor = chatInteraction.hiddenChatsFloor {
             HiddenChatsContext.context(for: context.account).endMainSession(peerId: chatInteraction.peerId, floor: floor, now: context.timestamp)
         }
         imageDecodeDemand.setVisible(false, in: nil)

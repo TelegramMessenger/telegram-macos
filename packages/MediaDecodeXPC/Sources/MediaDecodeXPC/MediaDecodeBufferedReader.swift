@@ -36,13 +36,13 @@ final class MediaDecodeReadQueue<Element, Position> {
         return (retry, previous)
     }
 
-    func invalidate(_ error: MediaDecodeError, deactivates: Bool, clearsValues: Bool) -> (DispatchWorkItem?, ((Bool) -> Void)?) {
+    func invalidate(_ error: MediaDecodeError, deactivates: Bool) -> (DispatchWorkItem?, ((Bool) -> Void)?) {
         if deactivates { active = false }
         generation &+= 1
         retries.reset()
         let retry = retries.invalidate()
         failure = error
-        if clearsValues { values.removeAll() }
+        values.removeAll()
         let seek = seekRequest?.1
         seekRequest = nil
         return (retry, seek)
@@ -146,7 +146,7 @@ final class MediaDecodeBufferedReader<Element, Position> {
 
     func fail(_ error: MediaDecodeError) {
         queue.lock.lock()
-        let (retry, seek) = queue.invalidate(error, deactivates: false, clearsValues: true)
+        let (retry, seek) = queue.invalidate(error, deactivates: false)
         let reply = waiter; waiter = nil
         queue.lock.unlock()
         retry?.cancel(); reply?(.failure(error)); seek?(false)

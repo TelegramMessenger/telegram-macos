@@ -13,7 +13,6 @@ public final class StandInFilms: PlatformFilms, PlatformMediaDecoding {
     public func makeMediaPlayer() -> PlatformMediaPlayer { PortableMediaPlayer(surface: give(ordinary), open: { _, _, _, _ in nil }) }
     public func makeLoopingVideoPlayer(url: URL, range: PlatformMediaRange?) -> PlatformLoopingVideoPlayer { films.makeLoopingVideoPlayer(url: url, range: range) }
     public func makeVideoEditSession(url: URL) -> PlatformVideoEditSession? { nil }
-    public func makeVideoFileExport(_ request: PlatformVideoFileExportRequest) -> PlatformVideoFileExport? { nil }
     public func contents(of url: URL) -> PlatformMediaContents? { film(url) }
     public func openPictures(of url: URL) -> PlatformMediaPictureReader? { nil }
     public func openSound(of url: URL, index: Int) -> PlatformMediaSoundReader? { nil }

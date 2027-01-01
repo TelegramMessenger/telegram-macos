@@ -74,7 +74,7 @@ extension ChatControllerView {
 
 public final class ChatControllerView: ChatInputDelegate {
 
-    public let view: LoomView
+    public let view: any LoomPageView
     public var frame: NSRect { view.frame }
     var window: HandlerWindow? { view.handlerWindow }
 
@@ -270,7 +270,7 @@ public final class ChatControllerView: ChatInputDelegate {
     }
 
     public var responder: LoomFocusTarget? {
-        (screenHost.view.runtime.value(of: "barSearch")?.isTruthy == true ? header.searchResponder : nil) ?? inputView.responder
+        (screenHost.view.value(of: "barSearch")?.isTruthy == true ? header.searchResponder : nil) ?? inputView.responder
     }
 
     func applyChatTheme() {

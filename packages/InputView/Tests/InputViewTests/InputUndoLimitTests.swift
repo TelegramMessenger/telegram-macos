@@ -56,7 +56,7 @@ class InputUndoLimitTests: XCTestCase {
         prepareEditors()
         for rightToLeft in [false, true] {
             let input = ChatInputTextView(frame: NSMakeRect(0, 0, 300, 40)), container = input.containerView, before = container.subviews
-            func inField(_ rect: CGRect) -> CGRect { container.convert(rect, from: input.textView.surface as? LoomView) }
+            func inField(_ rect: CGRect) -> CGRect { container.convert(rect, from: input.textView.surface as? any LoomPageView) }
             input.rightToLeftInterface = rightToLeft
             input.placeholderString = LoomCoreTextBackend.Label(input: NSAttributedString(string: "Message", attributes: [.font: LoomFont.systemFont(ofSize: 14)]))
             input.updateLayout(size: CGSize(width: 300, height: 40), textHeight: input.textHeightForWidth(300))

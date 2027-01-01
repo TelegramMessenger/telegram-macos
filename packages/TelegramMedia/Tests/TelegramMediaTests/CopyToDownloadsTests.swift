@@ -5,7 +5,6 @@ import PlatformServices
 import SwiftSignalKit
 import TelegramCore
 @testable import TelegramMedia
-import PlatformTestSupport
 import XCTest
 
 final class CopyToDownloadsTests: XCTestCase {

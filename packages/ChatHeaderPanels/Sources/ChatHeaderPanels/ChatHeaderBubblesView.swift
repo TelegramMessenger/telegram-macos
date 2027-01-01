@@ -26,7 +26,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
     }
 
     public static let fieldMotionDuration = 0.22
-    public let view: LoomView
+    public let view: any LoomPageView
     public private(set) var frame: NSRect
 
     private var visibleBar: NSRect {
@@ -143,7 +143,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
         case "call":
             callHandler?()
         case "toggleForum":
-            _ = view.handle("sidebar", [.null])
+            view.dispatch("sidebar", [.null])
         case "search":
             searchHandler?()
         case "done":
@@ -152,7 +152,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
             let current = Platform.current.input.currentEvent
             guard let menu = menuContextMenu?() else { return }
             let id = route["anchorX"] == nil ? "glass.cluster" : "cluster|menu"
-            let rect = view.pageRect(id: id) ?? view.activeElement.map { view.rect(of: $0) }
+            let rect = (view.pageRect(id: id) ?? view.openingID.flatMap { view.pageRect(id: $0) })
             let button = rect.map { view.popoverAnchor(frame: $0, slot: "menu") }
             guard let event = current?.kind == .mouseUp || current?.kind == .mouseDown ? current : button?.centeredMenuEvent() else { return }
             if let x = route["anchorX"]?.asInt, let y = route["anchorY"]?.asInt {

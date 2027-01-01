@@ -1,7 +1,7 @@
 import ChatCore
 import ChatHistoryModel
 import ChatModeTypes
-import InlineText; import InlineStickers
+import InlineText
 import InputView
 import LoomApp
 import LoomTelegram
@@ -175,7 +175,7 @@ enum ChatLoomDrawnReply {
         let size = CGSize(width: 64, height: 64)
         let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: size, boundingSize: size)
         let name = "chatreplypattern:\(account.peerId):\(fileId):\(scale)"
-        let files = context.inlinePacksContext.load(fileId: fileId)
+        let files = EmojiFrames.file(id: fileId, context: context)
         let signal = files |> mapToSignal { file -> Signal<ImageDataTransformation, NoError> in
             guard let file else { return .complete() }
             let reference = FileMediaReference.standalone(media: file)

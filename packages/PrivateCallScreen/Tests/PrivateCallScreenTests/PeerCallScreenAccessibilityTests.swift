@@ -27,13 +27,9 @@ final class PeerCallScreenAccessibilityTests: PeerCallTestCase {
         super.tearDown()
     }
 
-    private func flushLoomViews(in root: NSView) {
-        if let loomView = root as? LoomView {
-            loomView.updateNow()
-        }
-        for subview in root.subviews {
-            flushLoomViews(in: subview)
-        }
+    private func flushPages(in root: NSView) {
+        if let page = root as? any LoomPageView { page.updateNow() }
+        for subview in root.subviews { flushPages(in: subview) }
     }
 
     private func makeScreen(
@@ -68,9 +64,9 @@ final class PeerCallScreenAccessibilityTests: PeerCallTestCase {
         view.updateState(state, videoViewState: video, arguments: arguments)
         window.contentView = view.loomSurface?.view
         view.layout()
-        if revealsKey { view.loomSurface?.loomView?.handleTaking("windowKey", [.string("space")]) }
+        if revealsKey { view.loomSurface?.pageView?.handleTaking("windowKey", [.string("space")]) }
         if let content = view.loomSurface?.view {
-            flushLoomViews(in: content)
+            flushPages(in: content)
         }
         return (view, window)
     }
@@ -179,14 +175,14 @@ final class PeerCallScreenAccessibilityTests: PeerCallTestCase {
     func testVideoPreviewIsNamedAndCanBeExpanded() throws {
         let call = makeExternal(.active(startTime: startedSecondsAgo(1), reception: 4, emoji: ""), videoState: .active(true))
         let (view, _) = makeScreen(call, largeVideo: true)
-        let loom = try XCTUnwrap(view.loomSurface?.loomView)
+        let loom = try XCTUnwrap(view.loomSurface?.pageView)
         let tree = elements(of: loom)
         assertEveryControlIsNamed(tree)
         let preview = try XCTUnwrap(button(L.voiceOver.commonExpand, in: tree))
         XCTAssertEqual(preview.value, L.voiceOver.commonVideo)
         XCTAssertEqual((preview.node as? NSAccessibilityElement)?.accessibilityPerformPress(), true)
         loom.updateNow()
-        XCTAssertEqual(loom.rect(of: try XCTUnwrap(loom.element(withId: "video_v2"))).width, 360)
+        XCTAssertEqual(loom.pageRect(id: "video_v2")?.width, 360)
     }
 
     func testEndedCallOffersRedial() {

@@ -36,7 +36,7 @@ final class PeerMediaLoomTabsBar: LoomSectionsBarContent {
     var searching = false
     private let isProfileIntended: Bool
     var drawsOutsideBar: Bool { isProfileIntended }
-    private weak var sectionsContainer: LoomView?
+    private weak var sectionsContainer: (any LoomPageView)?
     private var appliedPosition: CGFloat?
 
     var attachedPageViews: [LoomHost] { sectionsContainer?.childHosts.filter { !$0.isHidden } ?? [] }
@@ -151,7 +151,7 @@ final class PeerMediaLoomTabsBar: LoomSectionsBarContent {
         return NSRect(x: frame.minX + floorToScreenPixels(host?.view.backingScaleFactor ?? System.backingScale, (frame.width - width) / 2), y: top, width: width, height: max(0, frame.maxY - top))
     }
 
-    func attach(sections container: LoomView?) {
+    func attach(sections container: (any LoomPageView)?) {
         sectionsContainer = container
         guard let container else { return updateHeaderEdge() }
         container.hostHitTest = { [weak self] point, resolve in self?.isHeaderPinned == false && point.y < 0 ? nil : resolve() }

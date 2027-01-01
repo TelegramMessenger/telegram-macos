@@ -207,8 +207,6 @@ public final class Shortcuts {
     }
     public var callKey: () -> KeyboardShortcut? = { nil }
     private var loadedCatalog: ShortcutCatalog?
-    private var runtimeCommands: [(token: Int, command: ShortcutCommand)] = []
-    private var nextToken = 0
     private var currentSettings = ShortcutSettings()
     private var store: Store?
     private var index: [KeyboardShortcut: [String]]?
@@ -237,7 +235,7 @@ public final class Shortcuts {
     }
 
     public var commands: [ShortcutCommand] {
-        catalog.commands + runtimeCommands.map(\.command).filter { command in !catalog.commands.contains { $0.id == command.id } }
+        catalog.commands
     }
 
     public var settings: ShortcutSettings {
@@ -271,20 +269,6 @@ public final class Shortcuts {
             store.save(data)
         }
         changed()
-    }
-
-    public func register(command: ShortcutCommand) -> Disposable {
-        nextToken += 1
-        let token = nextToken
-        runtimeCommands.append((token, command))
-        changed()
-        return ActionDisposable { [weak self] in
-            Queue.mainQueue().async {
-                guard let self else { return }
-                self.runtimeCommands.removeAll { $0.token == token }
-                self.changed()
-            }
-        }
     }
 
     public func shortcuts(for command: String) -> [KeyboardShortcut] {

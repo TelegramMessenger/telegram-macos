@@ -194,12 +194,6 @@ private func makeInlineResult(_ inputQuery: ChatPresentationInputQuery, chatPres
     case let .command(query):
         let normalizedQuery = query.lowercased()
 
-        if let menu = chatPresentationInterfaceState.chatMode.customChatContents?.menuCommands {
-            let bot = EnginePeer(menu.bot)
-            let commands = ComposerSuggestions.commands(menu.commands, query: query, text: { $0.text }).map { ChatInputCommand(peer: bot, command: $0) }
-            return (inputQuery, .single({ _ in return .commands(commands) }))
-        }
-
         if let contents = chatPresentationInterfaceState.chatMode.customChatContents, let inputCommands = contents.inputCommands, let bot = contents.avatarPeer {
             let peer = EnginePeer(bot)
             return (inputQuery, inputCommands |> map { list in

@@ -155,15 +155,9 @@ public func fetchCachedResourceRepresentation(account: Account, resource: Engine
 private func drawnImage(_ images: [LoomPixelImage], size: CGSize, scale: CGFloat) -> LoomPixelImage? {
     guard size.width > 0, size.height > 0 else { return nil }
     let bounds = CGRect(origin: .zero, size: size)
-    #if canImport(CoreGraphics) && !LOOM_PORTABLE
-    return LoomRaster.image(in: bounds, scale: scale, flipped: false, space: deviceColorSpace) { context in
-        for image in images { context.draw(image, in: bounds) }
-    }
-    #else
     var drawing = LoomPictureDrawing(size: size, scale: scale, space: deviceColorSpace)
     for image in images { drawing.draw(image, in: bounds) }
     return drawing.image()
-    #endif
 }
 
 #if canImport(CoreGraphics)
@@ -219,24 +213,12 @@ private func videoFirstFrameData(account: Account, resource: EngineRawMediaResou
         }
 }
 
-private func requiresIsolatedVideoThumbnail(_ resource: EngineRawMediaResource) -> Bool {
-    !(resource is LocalFileMediaResource || resource is LocalFileReferenceMediaResource || resource is LocalFileVideoMediaResource || resource is LocalFileGifMediaResource || resource is LocalBundleResource)
-}
-
 private func isolatedThumbnailRepresentation(path: String, size: CGSize, type: String, quality: Float, webm: Bool = false, identity: String? = nil) -> Signal<EngineCachedMediaResourceRepresentationResult, FetchVideoFirstFrameError> {
     isolatedMediaThumbnail(path: path, maximumSize: size, webm: webm, identity: identity) |> castError(FetchVideoFirstFrameError.self) |> mapToSignal { image in storedThumbnail(type: type, quality: quality, failure: .generic) { image } }
 }
 
 private func fetchCachedVideoFirstFrameRepresentation(resource: EngineRawMediaResource, resourceData: EngineMediaResource.ResourceData) -> Signal<EngineCachedMediaResourceRepresentationResult, FetchVideoFirstFrameError> {
-    let size = CGSize(width: 800, height: 800)
-    #if canImport(AVFoundation) && !LOOM_PORTABLE
-    if requiresIsolatedVideoThumbnail(resource) {
-        return isolatedThumbnailRepresentation(path: resourceData.storagePath, size: size, type: "public.jpeg", quality: 0.6, identity: resource.id.stringRepresentation)
-    }
-    return storedThumbnail(type: "public.jpeg", quality: 0.6, failure: .generic) { mediaBoxFirstFrame(path: resourceData.storagePath, maximumSize: size) }
-    #else
-    return isolatedThumbnailRepresentation(path: resourceData.storagePath, size: size, type: "public.jpeg", quality: 0.6, identity: resource.id.stringRepresentation)
-    #endif
+    isolatedThumbnailRepresentation(path: resourceData.storagePath, size: CGSize(width: 800, height: 800), type: "public.jpeg", quality: 0.6, identity: resource.id.stringRepresentation)
 }
 
 private func storedThumbnail<Failure>(type: String, quality: Float, failure: Failure? = nil, on pool: ThreadPool = cacheThreadPool, _ make: @escaping () -> LoomPixelImage?) -> Signal<EngineCachedMediaResourceRepresentationResult, Failure> {

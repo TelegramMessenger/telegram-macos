@@ -10,12 +10,6 @@ extension LoomDocumentTextInput { func performCommand(_ name: String) -> Bool { 
 #endif
 
 extension TestWindow {
-    static func hosting(_ view: LoomPlatformView) -> TestWindow {
-        let window = UITestBootstrap.pointerWindow(size: view.bounds.size)
-        window.show(view)
-        return window
-    }
-
     static func focused(_ frame: CGRect) -> TestWindow {
         #if canImport(AppKit)
         final class FocusedWindow: Window {
@@ -31,14 +25,6 @@ extension TestWindow {
         return window
     }
 
-    func show(_ view: LoomPlatformView) {
-        #if canImport(AppKit)
-        contentView = view
-        #else
-        root.addSubview(view)
-        #endif
-    }
-
     func click(_ view: LoomPlatformView, at point: CGPoint, clicks: Int = 1) {
         #if canImport(AppKit)
         let place = view.convert(point, to: nil)
@@ -49,6 +35,19 @@ extension TestWindow {
         XCTAssertEqual(clicks, 1, "a view without LoomDesktop knows no double click")
         if let view = view as? LoomView { view.click(at: point); return }
         for kind in [PlatformEventKind.mouseDown, .mouseUp] { mouse(kind, at: view.convert(point, to: nil), clicks: clicks) }
+        #endif
+    }
+
+    func press(_ view: LoomPlatformView, at point: CGPoint, for seconds: TimeInterval) {
+        #if canImport(AppKit)
+        let place = view.convert(point, to: nil)
+        view.mouseDown(with: mouseEvent(.mouseDown, at: place).native()!)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds))
+        view.mouseUp(with: mouseEvent(.mouseUp, at: place).native()!)
+        #else
+        mouse(.mouseDown, at: view.convert(point, to: nil))
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds))
+        mouse(.mouseUp, at: view.convert(point, to: nil))
         #endif
     }
 

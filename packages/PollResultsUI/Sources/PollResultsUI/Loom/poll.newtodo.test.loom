@@ -606,3 +606,22 @@ test "premium gives the title and each task an emoji button that opens the picke
     tap("task.1.emoji")
     expectCall("ui.insertEmoji", args: ["task.1", "task.1.emoji", true], count: 1)
 }
+
+test "submitting more than eight invalid checklist fields shakes every one without emitting to the host" {
+    set(data: [...data, "taskTextLimit": 4], checklistTitle: "Trip", tasks: [
+        ["id": "task.1", "text": "too long", "entities": [], "enabled": true],
+        ["id": "task.2", "text": "too long", "entities": [], "enabled": true],
+        ["id": "task.3", "text": "too long", "entities": [], "enabled": true],
+        ["id": "task.4", "text": "too long", "entities": [], "enabled": true],
+        ["id": "task.5", "text": "too long", "entities": [], "enabled": true],
+        ["id": "task.6", "text": "too long", "entities": [], "enabled": true],
+        ["id": "task.7", "text": "too long", "entities": [], "enabled": true],
+        ["id": "task.8", "text": "too long", "entities": [], "enabled": true],
+        ["id": "task.9", "text": "too long", "entities": [], "enabled": true],
+        ["id": "task.10", "text": "too long", "entities": [], "enabled": true]
+    ])
+    handle("returnPressed")
+    expectCall("ui.shake", count: 10)
+    expectCall("ui.shake", args: ["task.10"], count: 1)
+    expectEvent("shakeFields", count: 0)
+}

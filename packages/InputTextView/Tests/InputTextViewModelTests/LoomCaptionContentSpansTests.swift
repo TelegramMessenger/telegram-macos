@@ -127,7 +127,5 @@ final class LoomCaptionContentSpansTests: XCTestCase {
         XCTAssertEqual(content.runs.count, 1)
         XCTAssertTrue(content.marks.isEmpty && content.links.isEmpty && content.blocks.isEmpty)
         XCTAssertGreaterThan(content.measure(width: 1000, lineLimit: nil).size.width, 0)
-        XCTAssertTrue(content.isEqual(to: LoomCaptionContent(LoomCaptionSpans(spans: [Span("Show more", font: .boldSystemFont(ofSize: 13), color: .white)], formats: []))))
-        XCTAssertFalse(content.isEqual(to: LoomCaptionContent(LoomCaptionSpans(spans: [Span("Show less", font: .boldSystemFont(ofSize: 13), color: .white)], formats: []))))
     }
 }

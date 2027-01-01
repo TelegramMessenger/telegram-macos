@@ -19,9 +19,9 @@ final class PeerCallLoomBackgroundTests: PeerCallTestCase {
         let host = try XCTUnwrap(PeerCallSurface(environment: environment))
         host.frame = NSRect(origin: .zero, size: size)
         let state = makeState(external, peer: makeUser(firstName: "Alice"))
-        let loomView = try XCTUnwrap(host.loomView)
+        let page = try XCTUnwrap(host.pageView)
         host.media.chrome.update(state, arguments: Arguments(openSettings: {}, addMembers: { _ in }), size: size, animated: false, appearance: PeerCallSurfaceAppearance(metal: false, avatar: ""))
-        loomView.updateNow()
+        page.updateNow()
         return host
     }
 
@@ -41,24 +41,22 @@ final class PeerCallLoomBackgroundTests: PeerCallTestCase {
         ]
         for (external, index) in cases {
             let host = try gradientHost(external, size: NSSize(width: 720, height: 560))
-            let loomView = try XCTUnwrap(host.loomView)
-            let blob = try XCTUnwrap(loomView.element(withId: "callAvatarBlob"))
-            XCTAssertEqual(blob.style.foreground, ColorRef(string: legacyCallColors(index)[0]), "\(external.state) \(Self.behaviors[0])")
+            let page = try XCTUnwrap(host.pageView)
+            XCTAssertEqual(page.rowColor("callAvatarBlob"), legacyCallColors(index)[0], "\(external.state) \(Self.behaviors[0])")
         }
     }
 
     func testGradientFillsTheWindowAndFollowsResizes() throws {
         let host = try gradientHost(size: NSSize(width: 720, height: 560))
-        let loomView = try XCTUnwrap(host.loomView)
-        let background = try XCTUnwrap(loomView.element(withId: "callBackground"))
-        XCTAssertNotEqual(background.kind, .media)
-        XCTAssertEqual(loomView.rect(of: background), NSRect(x: 0, y: 0, width: 720, height: 560), Self.behaviors[0])
+        let page = try XCTUnwrap(host.pageView)
+        XCTAssertNotEqual(page.row("callBackground")?["kind"] as? String, "media")
+        XCTAssertEqual(page.pageRect(id: "callBackground"), NSRect(x: 0, y: 0, width: 720, height: 560), Self.behaviors[0])
         host.frame = NSRect(x: 0, y: 0, width: 900, height: 640)
         let external = makeExternal(.active(startTime: startedSecondsAgo(5), reception: 4, emoji: ""))
         host.media.chrome.update(makeState(external, peer: makeUser(firstName: "Alice")), arguments: Arguments(openSettings: {}, addMembers: { _ in }), size: host.frame.size, animated: false, appearance: PeerCallSurfaceAppearance(metal: false, avatar: ""))
-        loomView.updateNow()
-        XCTAssertEqual(loomView.rect(of: try XCTUnwrap(loomView.element(withId: "callBackground"))), NSRect(x: 0, y: 0, width: 900, height: 640), Self.behaviors[2])
-        XCTAssertNil(loomView.interactiveElement(at: NSPoint(x: 100, y: 100)), Self.behaviors[3])
+        page.updateNow()
+        XCTAssertEqual(page.pageRect(id: "callBackground"), NSRect(x: 0, y: 0, width: 900, height: 640), Self.behaviors[2])
+        XCTAssertNil(page.interactiveRegion(at: NSPoint(x: 100, y: 100)), Self.behaviors[3])
     }
 
     func testMetalBackgroundIsADocumentMeshOverTheDrawnGradient() throws {
@@ -72,13 +70,11 @@ final class PeerCallLoomBackgroundTests: PeerCallTestCase {
         let window = hostCall(view.loomSurface?.view, size: view.frame.size)
         defer { window.close() }
         view.updateLayout(size: view.frame.size, animated: false)
-        let loomView = try XCTUnwrap(view.loomSurface?.loomView)
-        loomView.updateNow()
-        let background = try XCTUnwrap(loomView.element(withId: "callBackground"), Self.behaviors[4])
-        XCTAssertNotEqual(background.kind, .media, Self.behaviors[4])
-        let mesh = try XCTUnwrap(loomView.element(withId: "callMeshGradient"), Self.behaviors[4])
-        XCTAssertNotEqual(mesh.kind, .media, Self.behaviors[4])
-        XCTAssertEqual(loomView.rect(of: mesh), NSRect(x: 0, y: 0, width: 720, height: 560), Self.behaviors[4])
-        XCTAssertTrue(loomView.subviews.filter { !String(describing: type(of: $0)).contains("Raised") }.isEmpty, Self.behaviors[4])
+        let page = try XCTUnwrap(view.loomSurface?.pageView)
+        page.updateNow()
+        XCTAssertNotEqual(page.row("callBackground")?["kind"] as? String, "media", Self.behaviors[4])
+        XCTAssertNotEqual(page.row("callMeshGradient")?["kind"] as? String, "media", Self.behaviors[4])
+        XCTAssertEqual(page.pageRect(id: "callMeshGradient"), NSRect(x: 0, y: 0, width: 720, height: 560), Self.behaviors[4])
+        XCTAssertTrue(page.subviews.filter { !String(describing: type(of: $0)).contains("Raised") }.isEmpty, Self.behaviors[4])
     }
 }
