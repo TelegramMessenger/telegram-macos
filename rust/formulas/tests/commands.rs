@@ -484,3 +484,18 @@ fn the_modulus_is_set_apart_in_display_and_inline_math() {
     }
     assert_same(r"\textstyle a\pod n", r"\textstyle a\mkern8mu\left(n\right)");
 }
+
+#[test]
+fn dots_follow_the_next_math_symbol() {
+    for (input, expected) in [
+        (r"1+2+\dots+n", r"1+2+\cdots+n"),
+        (r"a_1\le\dots \le a_n", r"a_1\le\cdots \le a_n"),
+        (r"a\times\dots\times b", r"a\times\cdots\times b"),
+        (r"a≤\dots≤b", r"a≤\cdots≤b"),
+        (r"x_1,\dots,x_n", r"x_1,\ldots,x_n"),
+        (r"a\dots", r"a\ldots"),
+        (r"\text{a\dots+b}", r"\text{a\ldots+b}"),
+    ] {
+        assert_same(input, expected);
+    }
+}

@@ -612,6 +612,7 @@ impl<'a> Reader<'a> {
                         return Ok(list);
                     }
                     let name = self.read_command();
+                    let name = if name == "dots" && !self.keeps_spaces && self.centres_dots() { "cdots" } else { name };
                     let text_command = self.keeps_spaces.then(|| commands::text_command(name)).flatten();
                     if text_command.is_some() && name.starts_with(|c: char| c.is_ascii_alphabetic()) {
                         self.skip_whitespace();
@@ -735,6 +736,30 @@ impl<'a> Reader<'a> {
             Until::InlineMath => Err(error(ErrorCode::CharacterNotFound, "Missing \\)")),
             Until::One | Until::End => Ok(list),
         }
+    }
+
+    fn centres_dots(&mut self) -> bool {
+        let start = self.at;
+        self.skip_whitespace();
+        let at = self.at;
+        let is_operator = |command| match command {
+            Command::Class(kind) | Command::Sign(kind, _) => matches!(kind, Kind::BinaryOperator | Kind::Relation),
+            Command::Not | Command::BinaryMod | Command::Arrow { .. } => true,
+            Command::Operator { name, .. } => {
+                matches!(name, "∑" | "∏" | "∐" | "⋀" | "⋁" | "⋂" | "⋃" | "⨀" | "⨁" | "⨂" | "⨆")
+            }
+            _ => false,
+        };
+        let centred = match self.take() {
+            Some(Sign::Ascii(b'\\')) => commands::command(self.read_command()).copied().is_some_and(is_operator),
+            Some(Sign::Ascii(b'+' | b'-' | b'*' | b'=' | b'<' | b'>' | b':')) => true,
+            Some(Sign::Other) => {
+                self.source[at..self.at].parse().ok().and_then(commands::pasted).is_some_and(is_operator)
+            }
+            _ => false,
+        };
+        self.at = start;
+        centred
     }
 
     fn read_styled(&mut self, command: Command) -> Fallible<Draft> {
