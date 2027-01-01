@@ -1456,7 +1456,7 @@ test "a translate toggle before its panel is placed does not morph" {
 }
 
 test "the pinned button layout measures its title and leaves the rest to the preview" {
-    expect(pinnedButtonLayout(["telegramCall": false, "markupTitle": nil, "width": 380]) == ["title": nil, "buttonWidth": 0, "buttonHeight": 0, "previewWidth": 310])
+    expect(pinnedButtonLayout(["telegramCall": false, "markupTitle": nil, "width": 380]) == ["title": nil, "buttonWidth": 0, "buttonHeight": 0, "buttonInset": 2, "previewWidth": 310])
     expect(pinnedButtonLayout(["telegramCall": true, "markupTitle": nil, "width": 380]).title == "JOIN CALL")
     expect(pinnedButtonLayout(["telegramCall": true, "markupTitle": nil, "width": 380]).buttonWidth == 81)
     expect(pinnedButtonLayout(["telegramCall": true, "markupTitle": nil, "width": 380]).buttonHeight == 24)
@@ -1468,7 +1468,7 @@ test "the pinned button layout measures its title and leaves the rest to the pre
     expect(pinnedButtonLayout(["telegramCall": false, "markupTitle": "", "width": 380]).buttonHeight == 8)
     expect(pinnedButtonLayout(["telegramCall": false, "markupTitle": "", "width": 380]).previewWidth == 334)
     handle("pinnedLayout", args: [["telegramCall": false, "markupTitle": nil, "width": 380]])
-    expectEvent("headerResult", args: [["title": nil, "buttonWidth": 0, "buttonHeight": 0, "previewWidth": 310]])
+    expectEvent("headerResult", args: [["title": nil, "buttonWidth": 0, "buttonHeight": 0, "buttonInset": 2, "previewWidth": 310]])
 }
 
 test "a long button of a pinned message leaves room for the message" {
