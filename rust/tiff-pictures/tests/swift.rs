@@ -476,6 +476,32 @@ fn bitmap(info: u32, compression: u32, space: u32, alpha: u32) -> Option<(Vec<u8
     WindowsBitmap::new(&file)?.premultiplied_bgra(Size { width: 1, height: 1 }, &Fake::new(0..0))
 }
 
+fn os2_bitmap(info: u32, palette: &[u8]) -> Vec<u8> {
+    let offset = 14 + info + palette.len() as u32;
+    let mut file = b"BM".to_vec();
+    file.extend([offset + 4, 0, offset, info].into_iter().flat_map(u32::to_le_bytes));
+    if info == 12 {
+        file.extend([2, 1, 1, 1].into_iter().flat_map(u16::to_le_bytes));
+    } else {
+        file.extend([2, 1, 1 << 16 | 1].into_iter().flat_map(u32::to_le_bytes));
+    }
+    file.resize(14 + info as usize, 0);
+    file.extend(palette);
+    file.extend([0x40, 0, 0, 0]);
+    file
+}
+
+#[test]
+fn short_os2_v2_header_keeps_the_palette_stride() {
+    let size = Size { width: 2, height: 1 };
+    for palette in [&[0, 0, 0, 0, 0, 0, 51, 0][..], &[0, 0, 0, 0, 0, 51]] {
+        let file = os2_bitmap(16, palette);
+        let picture = WindowsBitmap::new(&file).unwrap();
+        let (pixels, _) = picture.premultiplied_bgra(size, &Fake::new(0..0)).unwrap();
+        assert_eq!(pixels, [0, 0, 0, 255, 0, 0, 51, 255]);
+    }
+}
+
 #[test]
 fn bitmaps_with_a_device_color_space_or_a_photoshop_header_open() {
     let opaque = Some((vec![20, 40, 200, 255], true));

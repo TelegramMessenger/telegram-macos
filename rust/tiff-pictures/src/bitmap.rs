@@ -101,8 +101,8 @@ impl<'a> WindowsBitmap<'a> {
         let (width, height, sizes) =
             if info == 12 { (short(18)? as i32, short(20)? as i32, 22) } else { (signed(18)?, signed(22)?, 26) };
         let (planes, bits) = (short(sizes)?, short(sizes + 2)?);
-        let (compression, image_size, color_count, entry) =
-            if info <= 16 { (0, 0, 0, 3) } else { (word(30)?, word(34)?, word(46)?, 4) };
+        let (compression, image_size, color_count) =
+            if info <= 16 { (0, 0, 0) } else { (word(30)?, word(34)?, word(46)?) };
         let (is_top_down, height) = (height < 0, height.checked_abs()? as usize);
         let width = usize::try_from(width).ok()?;
         let is_valid = planes == 1
@@ -147,6 +147,7 @@ impl<'a> WindowsBitmap<'a> {
         }
         let palette = &bytes[palette..offset];
         let most_colors = if bits <= 8 { 1 << bits } else { 65536 };
+        let entry = if info == 12 || info == 16 && palette.len() < most_colors * 4 { 3 } else { 4 };
         let colors = if color_count == 0 && bits <= 8 { most_colors.min(palette.len() / entry) } else { color_count };
         if colors > most_colors || colors * entry > palette.len() || colors == 0 && bits <= 8 {
             return None;
