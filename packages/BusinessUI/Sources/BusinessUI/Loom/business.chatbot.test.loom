@@ -226,7 +226,8 @@ test "the switch of a group of rights says its group and how many are on" {
 
 test "the chatbot recipients show the peer record trust and status marks" {
     set(cfg: [...cfg, "ready": true, "bot": ["id": "7", "title": "Lab bot"], "access": "selected", "include": ["42"]],
-        includeRows: [["id": "42", "category": false]], includePeers: [["id": "42", "title": "Alice", "avatar": "peer:42", "nameMarks": ["verificationIconId": "70", "emojiStatusId": "81"]]])
+        includeRows: [["id": "42", "category": false]])
+    set(includePeers: [["id": "42", "title": "Alice", "avatar": "peer:42", "nameMarks": ["verificationIconId": "70", "emojiStatusId": "81"]]])
     scroll(600)
     expect(element("include:42.verification.frames").exists && element("include:42.status.frames").exists)
 }
