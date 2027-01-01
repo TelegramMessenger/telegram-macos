@@ -1171,6 +1171,8 @@ final class LoomTelegramRound3Tests: XCTestCase {
             XCTAssertFalse(source.resultType.isEmpty, source.rawValue)
             XCTAssertNoThrow(try LoomCompiler.compile("import telegram\n\(source.exampleSnippet)\nVStack { }",
                                                       libraries: declarations, trust: .app), source.rawValue)
+            let named = source.parameters.dropLast(source.parameters.reversed().prefix(while: \.omittable).count)
+            XCTAssertNotNil(TelegramReadArguments(validating: source, values: named.map { TelegramAPICatalog.sampleArgument($0.kind) }), source.rawValue)
         }
 
         var completionData = LoomCompletionData()
