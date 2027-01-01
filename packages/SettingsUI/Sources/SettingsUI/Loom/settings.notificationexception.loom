@@ -30,6 +30,7 @@ state expired = false
 state previews = ""
 state sound = ""
 state awaitingUpload = false
+state removed = []
 state menuId = ""
 state busy = ""
 state canSave = true
@@ -62,7 +63,7 @@ func savedTone() {
 }
 func selected() {
     let id = sound != "" ? sound : savedTone()
-    return tones.missingCloud(id, settings.cloud, awaitingUpload) ? "default" : id
+    return contains(removed, id) || tones.missingCloud(id, settings.cloud, awaitingUpload) ? "default" : id
 }
 func initialMute() {
     let start = startMute()
@@ -71,10 +72,11 @@ func initialMute() {
 func hasDraft() = (mute != "" && ((!isNew && peerMute() == "default") || mute != initialMute())) ||
     (previews != "" && (peerPreviews() == "default" || (previews == "on") != savedPreviewsOn())) ||
     (sound != "" && sound != savedTone())
-func canAdd() = count(settings.cloud) < settings.maxSaved
+func availableTones() = filter(settings.cloud ?? [], file => !contains(removed, file.id))
+func canAdd() = count(availableTones()) < settings.maxSaved
 func tonesFull() = settings.ready && settings.cloud != nil && settings.maxSaved != nil && !canAdd()
 func tonesFooter() = tonesFull()
-    ? l10n("Premium.Limit.Reached") + " · \(count(settings.cloud)) / \(settings.maxSaved)"
+    ? l10n("Premium.Limit.Reached") + " · \(count(availableTones())) / \(settings.maxSaved)"
     : l10n("NotificationSound.Tones.Info")
 
 on change(slot) {
@@ -83,9 +85,10 @@ on change(slot) {
         expired = false
         if timedMute() { expiry = after(settings.muteUntil - settings.now) { expired = true } }
         if awaitingUpload && any(settings.cloud, file => file.id == sound) { awaitingUpload = false }
+        if settings.cloud != nil { removed = filter(removed, id => any(settings.cloud, file => file.id == id)) }
         let label = tones.exceptionDefaultTitle(settings)
         toneRows = [
-            "cloud": tones.cloudRows(settings.cloud),
+            "cloud": tones.cloudRows(availableTones()),
             "alert": tones.builtinRows(tones.alertTones, label),
             "classic": tones.builtinRows(tones.classicTones, label)
         ]
@@ -93,7 +96,7 @@ on change(slot) {
 }
 
 on pick(id) {
-    if busy != "upload" && busy != id {
+    if busy != "upload" && busy != id && !contains(removed, id) {
         notifications.playTone(id)
         sound = id == savedTone() ? "" : id
         awaitingUpload = false
@@ -109,6 +112,8 @@ on upload() {
         try {
             let id = await notifications.uploadTone()
             if id != "" {
+                removed = filter(removed, old => old != id)
+                toneRows["cloud"] = tones.cloudRows(availableTones())
                 notifications.playTone(id)
                 sound = id
                 awaitingUpload = !any(settings.cloud, file => file.id == id)
@@ -122,7 +127,7 @@ on upload() {
 }
 
 on menu(id) {
-    if busy == "" && any(settings.cloud, file => file.id == id) {
+    if busy == "" && any(availableTones(), file => file.id == id) {
         menuId = id
         ui.menu("toneMenu", tones.removeMenu("remove"))
     }
@@ -131,12 +136,18 @@ on menu(id) {
 on toneMenu(value) {
     let target = menuId
     menuId = ""
-    if value == "remove" && busy == "" && (await ui.ask(tones.removal())).ok && busy == "" && any(settings.cloud, file => file.id == target) {
+    if value == "remove" && busy == "" && (await ui.ask(tones.removal())).ok && busy == "" && any(availableTones(), file => file.id == target) {
         busy = target
         canSave = false
         var reply = nil
         try { reply = await race(notifications.removeTone(target), time.sleep(saveReplyTimeout)) } catch err { reply = err }
-        if reply == nil && sound == target { sound = "default" }
+        if reply == nil {
+            if sound == target { sound = "default" }
+            if any(settings.cloud, file => file.id == target) {
+                removed = removed + [target]
+                toneRows["cloud"] = tones.cloudRows(availableTones())
+            }
+        }
         if saveReplyMessage(reply) != "" { ui.info(saveReplyMessage(reply)) }
         busy = ""
         canSave = true
@@ -189,7 +200,7 @@ FillPage(bottom: 0, ready: settings.ready, sections: [
     slot section(s) {
         let tone = selected()
         if s.id == "cloud" {
-            if count(settings.cloud) > 0 || canAdd() {
+            if count(toneRows.cloud) > 0 || canAdd() {
                 tones.ToneCard(rows: toneRows.cloud, selected: tone, busy: busy, pick: true, showUpload: canAdd())
             }
         } else {
