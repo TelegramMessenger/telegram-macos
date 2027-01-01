@@ -4,6 +4,7 @@ mod markdown;
 use std::borrow::Cow;
 
 use std::ops::Range;
+pub use markdown::can_name_a_language;
 use telegram_characters::cluster_end;
 pub use telegram_draft_marks::{Kind, Mark};
 use telegram_draft_marks::{Priority, normalize, scan};

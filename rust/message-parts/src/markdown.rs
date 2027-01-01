@@ -29,13 +29,27 @@ pub(super) fn accepts(found: &Match, groups: &[&[Mark]]) -> bool {
     true
 }
 
+pub fn can_name_a_language(name: &str) -> bool {
+    name.chars().all(|c| match c as u32 {
+        0..=127 => c.is_ascii_alphanumeric() || "+#-._".contains(c),
+        0x200c
+        | 0x200d
+        | 0x24b6..=0x24e9
+        | 0x1f130..=0x1f189
+        | 0x1f3fb..=0x1f3ff
+        | 0xe0020..=0xe007f => false,
+        _ => c.is_alphanumeric() || telegram_characters::joins_the_last(c),
+    })
+}
+
 fn language(found: &mut Match, text: &[u16]) -> String {
     let mut language = String::new();
     let body = &text[found.body.clone()];
     if let Some(n) = body.iter().position(|&u| u == 10)
         && n + 1 < body.len()
     {
-        let header = body[..n].strip_suffix(&[13]).unwrap_or(&body[..n]);
+        let blank = |unit: &&u16| matches!(**unit, 9 | 13 | 32);
+        let header = &body[..n - body[..n].iter().rev().take_while(blank).count()];
         if header.is_empty() {
             found.body.start += n + 1;
             return language;
@@ -44,16 +58,7 @@ fn language(found: &mut Match, text: &[u16]) -> String {
             return language;
         }
         let name = String::from_utf16_lossy(header);
-        if name.chars().all(|c| match c as u32 {
-            0..=127 => c.is_ascii_alphanumeric() || "+#-._".contains(c),
-            0x200c
-            | 0x200d
-            | 0x24b6..=0x24e9
-            | 0x1f130..=0x1f189
-            | 0x1f3fb..=0x1f3ff
-            | 0xe0020..=0xe007f => false,
-            _ => c.is_alphanumeric() || telegram_characters::joins_the_last(c),
-        }) {
+        if can_name_a_language(&name) {
             language = name;
             found.body.start += n + 1;
         }

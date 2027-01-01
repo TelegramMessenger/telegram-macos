@@ -8,6 +8,4 @@ publish = false
 [dependencies]
 telegram-characters = { path = "../characters" }
 telegram-draft-marks = { path = "../draft-marks" }
-
-[dev-dependencies]
 telegram-message-parts = { path = "../message-parts" }

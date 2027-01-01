@@ -337,6 +337,30 @@ fn code_fence_headers_accept_crlf() {
 }
 
 #[test]
+fn spaces_after_a_code_fence_language_are_not_code() {
+    for (header, language) in [
+        ("python ", "python"),
+        ("c++\t", "c++"),
+        ("swift  \r", "swift"),
+        ("  ", ""),
+    ] {
+        let messages = split(&format!("```{header}\n    print(1)\n```"), &[], &[], 4096);
+        assert_eq!(
+            String::from_utf16_lossy(&messages.text),
+            "    print(1)",
+            "{header:?}"
+        );
+        assert_eq!(messages.languages, [language]);
+    }
+
+    for code in ["let a = 1 \nlet b = 2", " python\nprint(1)", "python \n"] {
+        let messages = split(&format!("a ```{code}``` b"), &[], &[], 4096);
+        assert_eq!(String::from_utf16_lossy(&messages.text), format!("a {code} b"));
+        assert_eq!(messages.languages, [""]);
+    }
+}
+
+#[test]
 fn pasted_shell_code_stays_in_one_message() {
     for (newline, prefix_length, blank_line, fits) in [
         ("\n", 4080, false, false),
