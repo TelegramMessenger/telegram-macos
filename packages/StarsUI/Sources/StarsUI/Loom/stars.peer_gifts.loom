@@ -137,6 +137,7 @@ func collectionPrompt(kind, text) = [
     "field": ["placeholder": l10n("PeerMedia.Gifts.Collection." + kind + ".Placeholder"), "text": text, "limit": 16]
 ]
 
+func hasGiftRoom(col) = (col.giftCount ?? 0) < (collectionGiftsLimit ?? 500)
 func hasCollectionRoom() = count(data.collections) < data.collectionsLimit
 func tellCollectionLimit() { ui.toast(l10n("PeerMedia.Gifts.Collection.New.Limit", data.collectionsLimit)) }
 
@@ -338,7 +339,7 @@ ZStack(alignment: .bottom) {
     let tile = fit ? max(0, available) : directory ? min(214, tileWidth) : tileWidth
     let gridW = fit ? tile : tile * n + gap * (n - 1)
     let leading = directory ? floor((width - gridW) / 2) : sideInset
-    let showAddPanel = data.ready && hasAccess() && data.selectedCollection != -1 && count(data.gifts) > 0 && data.count < (collectionGiftsLimit ?? 500)
+    let showAddPanel = data.ready && hasAccess() && data.selectedCollection != -1 && count(data.gifts) > 0 && hasGiftRoom(findCollection(data.selectedCollection))
     ScrollPage(role: directory ? "highlight" : data.inProfile || data.profileCardColor != nil ? "plain" : "page") {
         if data.ready {
             if count(data.collections) == 0 {

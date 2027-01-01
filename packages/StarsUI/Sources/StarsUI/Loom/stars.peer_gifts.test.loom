@@ -164,3 +164,15 @@ test "Cancel after a name of only spaces creates no collection" {
     expectCall("ui.ask", count: 2)
     expectCall("gifts.createCollection", count: 0)
 }
+
+test "a small collection takes more gifts when the profile holds more gifts than one collection can" {
+    fixture("collections")
+    set(collectionGiftsLimit: 3, data: [...data, "count": 4, "gifts": [["id": "a", "key": "a", "asset": "gift", "profile": true, "saved": true, "media": false, "height": 130, "palette": ["dark": false, "background": "#ffffffff"]]]])
+    expect(element("add-gifts-panel").exists)
+}
+
+test "a full collection does not offer more gifts" {
+    fixture("collections")
+    set(collectionGiftsLimit: 2, data: [...data, "count": 1, "gifts": [["id": "a", "key": "a", "asset": "gift", "profile": true, "saved": true, "media": false, "height": 130, "palette": ["dark": false, "background": "#ffffffff"]]]])
+    expect(!element("add-gifts-panel").exists)
+}
