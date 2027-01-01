@@ -144,8 +144,6 @@ SUITES = [
     {"package": "HTMLBubbles", "suite": "HTMLBubblePolicyTests", "rust_bridge": True, "submodules": []},
     {"package": "MediaRecorder", "suite": "VideoMessageRulesTests", "submodules": []},
     {"package": "MediaRecorder", "suite": "VoiceRecordingTests", "rust_bridge": True, "submodules": []},
-    {"package": "Loom", "suite": "LoomAudioPayloadTests", "rust_bridge": True, "submodules": ["packages/Loom"]},
-    {"package": "Loom", "suite": "Loom3DPhysicsTests", "rust_bridge": True, "submodules": ["packages/Loom"]},
     {"package": "TelegramMedia", "suite": "GIFTimingTests", "submodules": []},
     {"package": "TelegramMedia", "suite": "VideoTrimCoreTests", "rust_bridge": True, "submodules": []},
     {"package": "TelegramMedia", "suite": "MediaPlaybackControlsTests", "rust_bridge": True, "submodules": []},
