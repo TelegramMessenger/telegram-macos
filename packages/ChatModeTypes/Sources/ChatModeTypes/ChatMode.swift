@@ -26,7 +26,6 @@ public enum ChatCustomContentsKind: Equatable {
     case quickReplyMessageInput(shortcut: String)
     case welcomeMessages
     case searchHashtag(hashtag: String, onlyMy: Bool)
-    case htmlDemo(title: String, status: String)
     case aiAssistant(title: String, status: String)
     public var allowsTextCopy: Bool {
         switch self {
@@ -48,14 +47,14 @@ public enum ChatCustomContentsKind: Equatable {
             return L.welcomeMessage.title
         case let .searchHashtag(hashtag, _):
             return "#\(hashtag)"
-        case let .htmlDemo(title, _), let .aiAssistant(title, _):
+        case let .aiAssistant(title, _):
             return title
         }
     }
 
     public var status: String {
         switch self {
-        case let .htmlDemo(_, status), let .aiAssistant(_, status):
+        case let .aiAssistant(_, status):
             return status
         default:
             return ""
@@ -71,7 +70,7 @@ public enum ChatCustomContentsKind: Equatable {
 
     public var isLocalConversation: Bool {
         switch self {
-        case .htmlDemo, .aiAssistant:
+        case .aiAssistant:
             return true
         default:
             return false
@@ -193,7 +192,6 @@ public protocol ChatCustomContentsProtocol: AnyObject {
     var actionChips: Signal<[ChatCustomActionChip], NoError> { get }
     func messageActionChips(_ message: EngineRawMessage) -> [ChatCustomActionChip]
     var inputCommands: Signal<[BotCommand], NoError>? { get }
-    var menuCommands: (bot: EngineRawPeer, commands: [BotCommand])? { get }
 }
 
 public struct ChatCustomSetupPanel: ValueEquatable {
@@ -484,8 +482,6 @@ public extension ChatCustomContentsProtocol {
     var inputCommands: Signal<[BotCommand], NoError>? {
         return nil
     }
-
-    var menuCommands: (bot: EngineRawPeer, commands: [BotCommand])? { nil }
 
     var replyRequest: Signal<EngineMessage.Id?, NoError> {
         return .single(nil)

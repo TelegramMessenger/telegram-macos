@@ -1,12 +1,10 @@
 use telegram_html_widgets::{
     cache::Cache,
-    conversation::Conversation,
     feed::Rect,
     files::{Key, Message},
     heights::Heights,
-    links::{Game, chat},
+    links::chat,
     markup,
-    multiplayer::{Connection, Failure, Reply},
     policy::{self, Gate},
     recovery::Recovery,
     stops,
@@ -81,19 +79,7 @@ pub fn answer(i: usize) -> String {
             Key { base: (), account: 2, message: Message::parse(&format!("__-{n}_0__{i}_.json")).unwrap(), profile: b }
                 .path("x")
         }
-        7 => {
-            let text = format!("@participant b|Bob\r\n--- b delay=0.25 on=k,y\n{t}\n@on k\n--- me bare\nhello");
-            let c = Conversation::parse(&text).unwrap();
-            let m = &c.messages[0];
-            format!(
-                "{} {} {} {} {}",
-                c.participants.len(),
-                m.html.len(),
-                m.delay.to_bits(),
-                m.keys.len(),
-                c.actions["k"].len()
-            )
-        }
+        7 | 9 | 10 | 16 => String::new(),
         8 => {
             let mut c = Cache::new((n % 7) as isize - 1);
             for j in 0..8 {
@@ -105,18 +91,6 @@ pub fn answer(i: usize) -> String {
                 out.push_str(&v.to_string())
             }
             out
-        }
-        9 => Game::parse(&format!("https://x/play/g-1?key={}", "k".repeat(n % 110)), "x", b)
-            .unwrap()
-            .map_or_else(|| "-".into(), |l| l.path()),
-        10 => {
-            let mut c = Connection::<u8, u8>::default();
-            let _ = c.receive(Reply::State);
-            let p = c.take_ping(x);
-            for _ in 0..=n % 7 {
-                c.failed(Failure::Read, 0.)
-            }
-            format!("{p} {}", c.can_retry((n % 150) as f64 / 10.))
         }
         11 => {
             let z = [f64::NAN, -0., f64::INFINITY, f64::NEG_INFINITY, 0.5, 0.51, f64::MAX][n % 7];
@@ -179,18 +153,6 @@ pub fn answer(i: usize) -> String {
                 c.record(t);
             }
             c.reached_limit(&t).to_string()
-        }
-        16 => {
-            let mut c = Connection::default();
-            let _ = c.receive(Reply::State);
-            for j in 0..=n % 12 {
-                c.send(j, "raid", ());
-            }
-            c.failed(Failure::Write, x);
-            let _ = c.receive(Reply::Ack(n % 9));
-            let mut ids: Vec<_> = c.receive(Reply::State).map(|(i, _)| i.to_string()).collect();
-            ids.sort();
-            ids.join(",") + "!"
         }
         _ => {
             let r = Rect { x: 0., y: x, width: 1., height: -x * 2. };

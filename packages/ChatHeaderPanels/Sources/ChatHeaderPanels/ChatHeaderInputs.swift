@@ -79,9 +79,6 @@ public struct ChatHeaderInputs {
                 applySettings(to: &header, view: view, peer: peer, showsAsStranger: showsAsStranger, timestamp: timestamp)
                 applyGroup(to: &header, mode: mode, peer: peer, channel: channel, group: view.cachedData as? CachedGroupData)
                 applyPanels(to: &header, view: view, peer: peer, mainPeer: mainPeer, showsPeerPin: mode == .history && !showsAsStranger && current.chatLocation.threadId == nil)
-                if let menu = mode.customChatContents?.menuCommands {
-                    header.botMenu = .init(commands: menu.commands, revealed: header.botMenu?.revealed ?? false, menuButton: .commands)
-                }
             }
         }
     }

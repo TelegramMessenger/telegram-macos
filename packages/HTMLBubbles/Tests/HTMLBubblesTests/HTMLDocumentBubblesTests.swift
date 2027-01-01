@@ -16,7 +16,7 @@ final class HTMLDocumentBubblesTests: WidgetTestCase {
     }
 
     private func message(author: Int64, media: [EngineRawMedia], incoming: Bool = true, namespace: EngineMessage.Id.Namespace = Namespaces.Message.Cloud) -> EngineRawMessage {
-        let user = HTMLDemoCatalog.makeUser(id: peerId(author), name: "Bot", isBot: true)
+        let user = DemoFixtures.makeUser(id: peerId(author), name: "Bot", isBot: true)
         var peers = EngineSimpleDictionary<EnginePeer.Id, EngineRawPeer>()
         peers[user.id] = user
         let id = EngineMessage.Id(peerId: user.id, namespace: namespace, id: 10)
