@@ -1,5 +1,5 @@
 use crate::card::property::{Property, QUOTED_PRINTABLE};
-use crate::signs::{trimmed, upper};
+use crate::signs::{Skip, find, trimmed, upper};
 use std::borrow::Cow;
 use telegram_characters::{extends_the_last, joins_the_next};
 
@@ -113,6 +113,7 @@ fn is_quoted_printable(line: &Line) -> bool {
         return false;
     }
     let line = line.text();
+    let line = find(&line, b':', 0, Skip::Quoted).map_or(&*line, |colon| &line[..colon.start]);
     let (start, end) = QUOTED_PRINTABLE.split_at(QUOTED_PRINTABLE.find('-').unwrap_or(0));
     line.match_indices('-').any(|(dash, _)| {
         let (before, after) = (&line.as_bytes()[..dash], &line.as_bytes()[dash..]);

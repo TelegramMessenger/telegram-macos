@@ -549,6 +549,15 @@ def group_source(text):
             group = String(decoding: bytes.map { (65...90).contains($0) ? $0 + 32 : $0 }, as: UTF8.self)""")
 
 
+def soft_break_source(text):
+    rule = 'return line.contains(.hyphen) && line.string.range(of: "QUOTED-PRINTABLE", options: .caseInsensitive) != nil'
+    if text.count(rule) != 1:
+        raise SystemExit("Expected the original Swift soft break rule in DocumentVCardParser.swift")
+    return text.replace(rule, '''let end = line.range(of: .colon, skipping: .quoted)?.lowerBound ?? line.endIndex
+        let head = line[..<end]
+        return head.contains(.hyphen) && head.string.range(of: "QUOTED-PRINTABLE", options: .caseInsensitive) != nil''')
+
+
 def build_swift(out, revision):
     with tempfile.TemporaryDirectory(dir=out) as temporary:
         folder = Path(temporary)
@@ -560,6 +569,7 @@ def build_swift(out, revision):
                     raise SystemExit(f"{revision}:{name} uses TelegramRust. Choose a revision before the Rust switch.")
                 if name == "DocumentVCardParser.swift":
                     text = group_source(phone_source(profile_source(address_source(contact_source(text)))))
+                    text = soft_break_source(text)
                 (target / name).write_text(text, encoding="utf-8")
         (folder / "Sources/Reference").mkdir()
         (folder / "Sources/Reference/main.swift").write_text(reference, encoding="utf-8")
