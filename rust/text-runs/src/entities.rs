@@ -94,7 +94,7 @@ pub fn mentions(text: &[u16], punctuation: Punctuation) -> Vec<Range<usize>> {
                 }
                 continue;
             }
-            _ if delimiter(unit, punctuation) => command = false,
+            _ if surrogate(unit) || delimiter(unit, punctuation) => command = false,
             _ => continue,
         }
         if let Some(range) = active.take() {

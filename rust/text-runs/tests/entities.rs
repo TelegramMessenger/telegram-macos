@@ -89,3 +89,14 @@ fn long_components_and_unpaired_surrogates() {
     assert_eq!(timecodes(&text, &invalid, 3.0, Punctuation::Unicode16), [Timecode { range: 1..4, seconds: 3 }]);
     assert_eq!(mentions(&text, Punctuation::Unicode16).as_slice(), std::slice::from_ref(&(5..7)));
 }
+
+#[test]
+fn emoji_end_story_mentions_before_the_next_word() {
+    for punctuation in [Punctuation::Unicode15, Punctuation::Unicode16] {
+        let scan = |text: &str| mentions(&text.encode_utf16().collect::<Vec<_>>(), punctuation);
+        assert_eq!(scan("@alice🎉thanks").as_slice(), std::slice::from_ref(&(0..6)));
+        assert_eq!(scan("🎬 @alice👩‍💻live, @bob_42🔥2"), [3..9, 20..27]);
+        assert_eq!(scan("/start@my_bot🎉@alice_2, @bob"), [15..23, 25..29]);
+        assert_eq!(scan("@alice🎵/start@my_bot @bob"), [0..6, 22..26]);
+    }
+}
