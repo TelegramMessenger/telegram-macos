@@ -7,6 +7,7 @@ import LoomUI
 import TelegramCore
 import TelegramMediaResources
 import TelegramTheme
+import PlatformServices
 import ThemeSettings
 import XCTest
 @testable import ChatUI
@@ -21,6 +22,30 @@ extension ChatHistoryMediaModeTests {
             let base = Int64(9_100_000 + i * 10), f = { media(base + $0, LocalFileMediaResource(fileId: base + $0), "image/webp") }, ic = { media(base + $0, LocalBundleResource(name: icons[i].0, ext: "", color: icons[i].1), "bundle/jpeg") }
             return AvailableReactions.Reaction(isEnabled: true, isPremium: false, value: .builtin(emoji), title: emoji, staticIcon: ic(0), appearAnimation: f(1), selectAnimation: ic(2), activateAnimation: f(3), effectAnimation: f(4), aroundAnimation: nil, centerAnimation: nil)
         })
+    }
+
+    func testReactionsAndTheEffectMarkDrawTheirPicturesFromFrames() throws {
+        let previous = FrameSource.shared, stub = ChatLoomTextBubbleTests.StubFrameSource()
+        defer { FrameSource.install(previous) }
+        FrameSource.install(stub)
+        try cardContext { context, peer, interaction in
+            let icon = localTestFile(9_200_001, mime: "image/webp", attributes: []), mark = localTestFile(9_200_002, mime: "image/webp", attributes: [])
+            context.reactions.installAvailable(AvailableReactions(hash: 2, reactions: [AvailableReactions.Reaction(isEnabled: true, isPremium: false, value: .builtin("👍"), title: "👍", staticIcon: icon, appearAnimation: icon, selectAnimation: icon, activateAnimation: icon, effectAnimation: icon, aroundAnimation: nil, centerAnimation: nil)]))
+            let attribute = ReactionsMessageAttribute(canViewList: true, isTags: false, reactions: [.init(value: .builtin("👍"), count: 2, chosenOrder: nil)], recentPeers: [], topPeers: [])
+            let message = makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, flags: [.Incoming], author: peer, text: "Test", attributes: [attribute], peers: EngineSimpleDictionary([peer.id: peer]))
+            let item = try XCTUnwrap(prepareRows([bubbleTestEntry(message)], interaction: interaction).first as? ChatCompactTextItem), layout = try XCTUnwrap(item.reactionsLayout)
+            let images = ChatLoomBubbleImages()
+            _ = images.inlineEmoji.attach(context: context, fallback: nil)
+            images.beginScope()
+            defer { _ = images.endScope() }
+            guard case let .record(chip) = ChatLoomDrawnReactions.presentation(layout, frame: .zero, images: images).asList?.first else { return XCTFail("Missing reaction") }
+            XCTAssertEqual(chip["emoji"]?.asString, "frames:fs_1:still:rate=30:tint")
+            XCTAssertEqual(chip["fallback"]?.asString, "👍")
+            let effect = ChatLoomDrawnRowChrome.Badge(region: .effect, frame: CGRect(x: 0, y: 0, width: 12, height: 12), artwork: .effect(file: mark, fallback: "🎉"))
+            guard case let .record(badge) = effect.value(key: 1, account: context.account, images: images) else { return XCTFail("Missing effect") }
+            XCTAssertEqual(badge["emoji"]?.asString, "frames:fs_2:still:rate=30:tint")
+            XCTAssertEqual(stub.descriptors.map(\.contentId), ["emoji/9200001", "emoji/9200002"])
+        }
     }
 
     func testListModeReactionsForTextPhotosAndAlbums() throws {

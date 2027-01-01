@@ -21,19 +21,19 @@ func installChatHistoryTestHooks(forwardObject: @escaping () -> ChatHistoryForwa
 }
 
 private var cachedCardAccount: MediaModeTestContext?
+func sharedCardAccount() throws -> MediaModeTestContext {
+    if let cachedCardAccount { return cachedCardAccount }
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    let context = try openAccount(at: root.path)
+    cachedCardAccount = context
+    return context
+}
+
 extension ChatHistoryMediaModeTests {
     func installPreviewHooks() {
         TestImages.install("Icon_InlineBotWeb")
         installChatHistoryTestHooks()
-    }
-
-    func sharedCardAccount() throws -> MediaModeTestContext {
-        if let cachedCardAccount { return cachedCardAccount }
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        let context = try openAccount(at: root.path)
-        cachedCardAccount = context
-        return context
     }
 
     func cardMessage(id: Int32 = 1, chat: EngineRawPeer, media: [EngineRawMedia], peers: [EngineRawPeer] = [], replyTo: EngineRawMessage? = nil, namespace: Int32 = Namespaces.Message.Cloud) -> EngineRawMessage {

@@ -123,7 +123,7 @@ final class ChatLoomDrawnRowChromeTests: ChatUITestCase {
         var verification = ChatLoomDrawnRowChrome()
         verification.badges = [.init(region: .verification, frame: CGRect(x: 10, y: 4, width: 16, height: 16), artwork: .status(fileId: 123, file: nil, color: PlatformColor(0x0000ff)))]
         let source = ChatHistoryMediaModeTests.StickerSource(), previous = FrameSource.shared
-        _ = scope.inlineEmoji.attach(context: try ChatHistoryMediaModeTests().sharedCardAccount(), fallback: nil)
+        _ = scope.inlineEmoji.attach(context: try sharedCardAccount(), fallback: nil)
         FrameSource.install(source); scope.images.beginScope()
         defer { _ = scope.images.endScope(); FrameSource.install(previous) }
         let admitted = try XCTUnwrap(verification.admit(key: 4, prefix: "test", palette: palette, registry: scope.registry, images: scope.images))

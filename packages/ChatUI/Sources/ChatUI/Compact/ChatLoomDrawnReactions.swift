@@ -73,7 +73,7 @@ enum ChatLoomDrawnReactions {
             let fg = selected ? theme.textSelectedColor : theme.textColor
             let overlay = theme.overlay
             let iconSize = theme.reactionSize.width
-            let icon = icon(reaction, side: iconSize, tint: fg, images: images)
+            let icon = icon(reaction, side: iconSize, images: images)
             let peers = reaction.avatars
             let avatarAssets: [ChatLoomDrawnRowChrome.Avatar] = peers.map { peer in
                 let name = ChatLoomDrawnChromeAvatars.name(peer, message: reaction.message)
@@ -120,7 +120,7 @@ enum ChatLoomDrawnReactions {
         return .list(chips)
     }
 
-    private static func icon(_ reaction: Reaction, side: CGFloat, tint: PlatformColor, images: ChatLoomBubbleImages) -> (image: String?, animated: String?, fallback: String, template: Bool) {
+    private static func icon(_ reaction: Reaction, side: CGFloat, images: ChatLoomBubbleImages) -> (image: String?, animated: String?, fallback: String, template: Bool) {
         let file: TelegramMediaFile
         var fallback = reaction.value.value.string
         switch reaction.source {
@@ -140,9 +140,6 @@ enum ChatLoomDrawnReactions {
         if let artwork = ChatLoomDrawnInlineEmoji.bundleArtwork(file, side: side, template: file.paintToText), let name = images.admit([artwork])?.first {
             return (name, nil, fallback, file.paintToText)
         }
-        let size = CGSize(width: side, height: side)
-        let name = images.sticker(file, account: reaction.context.account, size: size, fallback: fallback, tint: file.paintToText ? tint : nil)
-        if let name, images.isPendingSticker(name) { return (nil, name, fallback, false) }
-        return (name, nil, fallback, file.paintToText)
+        return (nil, images.frameSource(file.fileId.id, file: file, playback: .loop), fallback, false)
     }
 }

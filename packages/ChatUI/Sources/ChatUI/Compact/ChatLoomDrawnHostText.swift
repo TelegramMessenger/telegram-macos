@@ -235,7 +235,6 @@ final class ChatLoomDrawnInlineEmoji: LoomLayeredImageSource {
     }
 
     static let prefix = "chathost:"
-    static let reactionPrefix = "chat-reaction-emoji:"
     private static let imagePrefix = prefix + "image:"
     private static let qualifiedImagePrefix = "emoji:" + imagePrefix
     static let limit = 2048
