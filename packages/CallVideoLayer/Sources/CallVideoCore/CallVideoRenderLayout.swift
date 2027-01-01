@@ -44,8 +44,8 @@ public enum CallWindowGeometry {
     }
 
     public static func centred(_ size: CGSize, in screen: CGRect, backingScale: CGFloat) -> CGRect {
-        let relative = centred(size, in: CGRect(x: 0, y: 0, width: screen.width, height: screen.height)) { backingScale > 0 ? floor($0 * backingScale) / backingScale : $0 }
-        return CGRect(origin: CGPoint(x: screen.minX + relative.origin.x, y: screen.minY + relative.origin.y), size: size)
+        let relative = centred(size, in: CGRect(origin: CGPoint(), size: screen.size)) { backingScale > 0 ? floor($0 * backingScale) / backingScale : $0 }
+        return CGRect(origin: CGPoint(x: screen.origin.x + relative.origin.x, y: screen.origin.y + relative.origin.y), size: size)
     }
 
     public static func local(_ rect: CGRect, in screen: CGRect) -> [Double] {
