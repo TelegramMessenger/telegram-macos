@@ -53,7 +53,7 @@ final class ChatEmptyPeerOverlay {
 
     func layer(_ element: any LoomMediaSlot) -> LoomHostedLayer? { stickers[element.image]?() }
 
-    func facts(width viewWidth: CGFloat, view: LoomView) -> Value {
+    func facts(width viewWidth: CGFloat, view: any LoomPageView) -> Value {
         let theme = item.presentation
         typealias Metrics = ChatEmptyPeerItem.Metrics
         let stand = item.standImage
@@ -218,7 +218,7 @@ final class ChatEmptyPeerOverlay {
         return { subscription.dispose() }
     }
 
-    func perform(_ action: String, _ arguments: [Value], over view: LoomView) -> Bool {
+    func perform(_ action: String, _ arguments: [Value], over view: any LoomPageView) -> Bool {
         let argument = arguments.first?.asString
         switch action {
         case "emptySticker":
@@ -227,8 +227,8 @@ final class ChatEmptyPeerOverlay {
             guard let id = argument else { break }
             let context = item.chatInteraction.interactionContext
             context.showPremium(id == "empty-peer-intro" ? .business_intro : .settings, from: .region { [weak view] in
-                guard let view, let element = view.element(id: id) else { return nil }
-                return ModalMorphRegion(view: view, rect: view.rect(of: element))
+                guard let view, let rect = view.pageRect(id: id) else { return nil }
+                return ModalMorphRegion(view: view, rect: rect)
             })
         case "emptyLinkHover":
             guard arguments.last?.isTruthy == true, let argument, let (label, target, range) = links[argument] else {
@@ -241,9 +241,8 @@ final class ChatEmptyPeerOverlay {
         case "emptyLink":
             guard let argument, let (label, target, range) = links[argument] else { break }
             let id = argument.split(separator: "#", maxSplits: 1).first.map(String.init) ?? ""
-            if let element = view.element(id: id), let window = view.window,
+            if let origin = view.pageRect(id: id)?.origin, let window = view.window,
                let relative = ChatTextLinkGeometry.frame(of: range, lines: label.drawnLines, origins: label.drawnOrigins, lineHeight: label.drawnLineHeight) {
-                let origin = view.rect(of: element).origin
                 let frame = relative.offsetBy(dx: origin.x, dy: origin.y)
                 if let image = LoomModalMorph.controlImage(view, rect: frame) {
                     LoomModalMorphContext.register(image: image, screenRect: window.convertToScreen(view.convert(frame, to: nil)))
@@ -251,8 +250,7 @@ final class ChatEmptyPeerOverlay {
             }
             label.interactions.processURL(target)
         case "emptyMenu":
-            guard let argument, let label = labels[argument], let event = Platform.current.input.currentEvent, let element = view.element(id: argument) else { break }
-            let origin = view.rect(of: element).origin
+            guard let argument, let label = labels[argument], let event = Platform.current.input.currentEvent, let origin = view.pageRect(id: argument)?.origin else { break }
             let point = view.convert(event.locationInWindow, from: nil).offsetBy(dx: -origin.x, dy: -origin.y)
             let link = label.link(at: point)
             label.selectWord(at: point)

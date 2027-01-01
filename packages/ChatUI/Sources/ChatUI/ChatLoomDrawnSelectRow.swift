@@ -44,9 +44,9 @@ extension ChatLoomDrawnRowChrome {
 
 final class ChatLoomDrawnSelectRow {
     let target: ChatLoomDrawnRowTarget
-    private weak var root: LoomView?
+    private weak var root: (any LoomPageView)?
 
-    init(target: ChatLoomDrawnRowTarget, root: LoomView) {
+    init(target: ChatLoomDrawnRowTarget, root: any LoomPageView) {
         self.target = target
         self.root = root
     }

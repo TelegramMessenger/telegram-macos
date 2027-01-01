@@ -85,7 +85,7 @@ final class ChatLoomDrawnRowInteraction {
     private(set) var hostsAllRows: Bool
     private var assistiveTechnologyObservation: PlatformObservation?
     private(set) var tooltip: (key: Int, tips: [CGRect], shown: AnyObject)?
-    private weak var tooltipHost: LoomView?
+    private weak var tooltipHost: (any LoomPageView)?
     private var longHover: LongHover?
 
     static var assistiveTechnologyRunning: Bool {
@@ -125,7 +125,7 @@ final class ChatLoomDrawnRowInteraction {
         native?.refresh(animated: false)
     }
 
-    func hover(key: Int?, tips: [CGRect], in host: LoomView) {
+    func hover(key: Int?, tips: [CGRect], in host: any LoomPageView) {
         let tips = tips.filter { !$0.isEmpty && !$0.isNull && !$0.isInfinite }
         guard let key, !tips.isEmpty else {
             removeTooltip()
@@ -133,7 +133,7 @@ final class ChatLoomDrawnRowInteraction {
         }
         if let tooltip, tooltip.key == key, tooltip.tips == tips, tooltipHost === host { return }
         tooltip = nil
-        tooltip = (key, tips, Hosts.current.tooltip(tips, in: host) { [weak self] in self?.tooltipText?(key) ?? "" })
+        tooltip = Hosts.current.tooltip(tips, in: host) { [weak self] in self?.tooltipText?(key) ?? "" }.map { (key, tips, $0) }
         tooltipHost = host
     }
 
@@ -141,7 +141,7 @@ final class ChatLoomDrawnRowInteraction {
         tooltip = nil
     }
 
-    func hoverLink(key: Int, link: ChatLoomTextBubble.Link?, in view: LoomView) {
+    func hoverLink(key: Int, link: ChatLoomTextBubble.Link?, in view: any LoomPageView) {
         guard let link, link.layout.interactions.longHoverOnLink != nil else { return cancelLongHover() }
         if let current = longHover, current.key == key, current.layout?.isSameText(as: link.layout) == true,
            current.range == link.range || current.sameLink(link.value) { return }

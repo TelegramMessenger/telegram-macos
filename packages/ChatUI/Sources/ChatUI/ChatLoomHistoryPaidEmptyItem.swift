@@ -19,7 +19,7 @@ final class ChatLoomHistoryPaidEmptyItem: ChatHistoryEmptyCard {
         self.interaction = interaction
     }
 
-    func facts(width _: CGFloat, view _: LoomView) -> Value? {
+    func facts(width _: CGFloat, view _: any LoomPageView) -> Value? {
         let metrics = ChatHistoryMetrics.current, raw = peer._asPeer()
         return [
             "peer": .string(raw.displayTitle), "stars": .int(Int(stars)), "user": .bool(raw is TelegramUser),

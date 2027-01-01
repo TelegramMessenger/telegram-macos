@@ -198,6 +198,7 @@ public extension OverlayWindow {
     }
 }
 
-public extension LoomView {
+public extension LoomPageView {
     var handlerWindow: HandlerWindow? { window as? HandlerWindow }
+    var menuInput: PlatformInputEvent? { (menuEvent as LoomInputEvent?)?.platformEvent }
 }

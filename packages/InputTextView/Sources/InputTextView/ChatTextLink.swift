@@ -18,7 +18,7 @@ public final class ChatTextLinkHover {
         cancel()
     }
 
-    public func begin(link: Any, range: NSRange, in text: SelectableChatText, over view: LoomView, isCurrent: @escaping () -> Bool) {
+    public func begin(link: Any, range: NSRange, in text: SelectableChatText, over view: any LoomPageView, isCurrent: @escaping () -> Bool) {
         guard text.interactions.longHoverOnLink != nil else { return cancel() }
         if source === text.selectionHolder, self.range == range { return }
         if let previous = currentLink {

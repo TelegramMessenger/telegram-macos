@@ -185,7 +185,7 @@ final class ChatLoomDrawnRowActionsState {
 }
 
 enum ChatLoomDrawnRowActions {
-    static func chrome(_ region: ChatLoomTextBubble.Region, target: ChatLoomDrawnRowTarget, local: CGPoint, root: LoomView) -> Bool {
+    static func chrome(_ region: ChatLoomTextBubble.Region, target: ChatLoomDrawnRowTarget, local: CGPoint, root: any LoomPageView) -> Bool {
         if region == .avatar, let row = target.item as? ChatFloatingAvatarRow, row.peer != nil,
            target.regions.contains(where: { $0.region == .avatar && $0.frame.contains(local) }) {
             row.openInfo()
@@ -202,7 +202,7 @@ enum ChatLoomDrawnRowActions {
         return false
     }
 
-    static func factCheck(_ layout: FactCheckMessageLayout, frame: CGRect, local: CGPoint, root: LoomView, rootRect: (CGRect) -> CGRect) -> Bool {
+    static func factCheck(_ layout: FactCheckMessageLayout, frame: CGRect, local: CGPoint, root: any LoomPageView, rootRect: (CGRect) -> CGRect) -> Bool {
         let point = CGPoint(x: local.x - frame.minX, y: local.y - frame.minY)
         let title = layout.title.layoutSize
         let what = layout.whatThisLayout.layoutSize

@@ -13,7 +13,7 @@ class DragSession: NSObject, NSDraggingSource {
         (self.moved, self.ended) = (moved, ended)
     }
 
-    func begin(_ content: NSPasteboardWriting, from view: LoomView, event: PlatformInputEvent, frame: CGRect, image: CGImage, size: CGSize) {
+    func begin(_ content: NSPasteboardWriting, from view: any LoomPageView, event: PlatformInputEvent, frame: CGRect, image: CGImage, size: CGSize) {
         guard let event = event as? NSEvent else { return }
         let item = NSDraggingItem(pasteboardWriter: content)
         item.setDraggingFrame(frame, contents: NSImage(cgImage: image, size: size))

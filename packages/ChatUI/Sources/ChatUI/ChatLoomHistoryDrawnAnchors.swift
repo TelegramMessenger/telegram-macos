@@ -26,7 +26,7 @@ extension ChatLoomHistoryList {
         return (drawnRootRect(target.bubble, target: target), bubbled)
     }
 
-    func drawnGlow(for item: HostedRowItem) -> (host: LoomView, rect: NSRect, radius: CGFloat)? {
+    func drawnGlow(for item: HostedRowItem) -> (host: any LoomPageView, rect: NSRect, radius: CGFloat)? {
         guard let root = loomView, root.window != nil, let target = drawnTarget(for: item) else { return nil }
         let content = drawnContentFrame(target)
         let rect = content.bubbled ? content.frame : content.frame.insetBy(dx: -6, dy: -4)
@@ -69,7 +69,7 @@ extension ChatLoomHistoryList {
         view.handle("replaySticker", [.int(key)])
     }
 
-    func drawnMediaAnchor(for item: HostedRowItem) -> (view: LoomView, rect: NSRect)? {
+    func drawnMediaAnchor(for item: HostedRowItem) -> (view: any LoomPageView, rect: NSRect)? {
         guard let root = loomView, root.window != nil, let target = drawnTarget(for: item),
               let frame = target.regions.last(where: { $0.region == .media })?.frame else { return nil }
         let rect = drawnRootRect(frame, target: target)
