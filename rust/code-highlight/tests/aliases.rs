@@ -17,9 +17,19 @@ fn common_labels_use_the_syntax_of_their_language() {
         (&["make", "mak"], "makefile", "all: a\n\techo $(B)\n"),
         (&["containerfile"], "docker", "FROM a\nRUN b\n"),
         (&["patch"], "diff", "-a\n+b\n"),
-        (&["postgresql", "postgres", "mysql"], "sql", "SELECT 'a' FROM b;\n"),
+        (&["postgresql", "postgres", "mysql", "MariaDB", "sqlite", "psql"], "sql", "SELECT 'a' FROM b;\n"),
         (&["jade"], "pug", "div.a\n  p= b\n"),
         (&["jinja"], "jinja2", "{% if a %}b{% endif %}\n"),
+        (&["python2", "py2", "starlark", "bazel", "bzl"], "python", "def a(b):\n    return 'c'\n"),
+        (&["node", "nodejs", "Node.js"], "javascript", "const a = require('b');\n"),
+        (&["Vue", "svelte", "xhtml"], "html", "<a b=\"c\">d</a>\n"),
+        (&["apache"], "apacheconf", "ServerName a\n"),
+        (&["f90"], "fortran", "program a\nend program a\n"),
+        (&["systemverilog"], "verilog", "module a;\nendmodule\n"),
+        (&["delphi"], "pascal", "begin\nend.\n"),
+        (&["cuda"], "cpp", "class A { int b = 1; };\n"),
+        (&["mdx"], "markdown", "# a\n"),
+        (&["bash-session"], "shell-session", "$ echo \"a\"\na\n"),
     ] {
         let expected = spans(canonical, code);
         assert!(expected.as_ref().is_some_and(|spans| !spans.is_empty()), "{canonical}");
