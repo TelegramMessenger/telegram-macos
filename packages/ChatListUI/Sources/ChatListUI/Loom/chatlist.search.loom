@@ -14,6 +14,7 @@ import "./chatlist.handwriting.loom"
 meta background = "clear"
 meta acceptsFocus = false
 meta structuralAnimation = 0
+meta lazyMargin = 0
 meta widthState = "viewportWidth"
 meta heightState = "viewportHeight"
 
@@ -369,7 +370,7 @@ component MessageResultCaptions(row, active) {
             let button = row.miniAppButton
             ZStack(alignment: .topTrailing) {
                 MiniAppPill(text: button.text, active: active, width: button.width, height: button.height, smooth: smoothText, glass: false)
-                    .pressScale(1.03).pressOpacity(1).onTap { emit("miniApp", row.id, row.token) }.onLongPress {}
+                    .pressScale(1.03).pressOpacity(1).onTap { emit("miniApp", row.id, row.token) }.onLongPress {}.windowPointerPress()
                     .onMenu { emit("miniAppMenu", row.id, row.token, button.text) }
                     .id("mini-app-" + row.id).accessibility(role: "none")
                     .margin(top: button.top, trailing: button.trailing)
