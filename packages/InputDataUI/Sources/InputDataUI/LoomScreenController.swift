@@ -934,7 +934,6 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         mount.sounds = sounds
         if let view = loomView {
             view.adoptBacking(of: (hostModal?.modal?.window ?? navigationController?.window)?.native())
-            view.assistantContextProvider = self
             _ = statePublisher.swap(view.statePublisher)
         }
         mount.onUpdate = { [weak self] metrics in

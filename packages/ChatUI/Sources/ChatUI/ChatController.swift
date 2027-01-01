@@ -349,7 +349,6 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         let surface = ChatControllerView(frame: page.bounds, chatInteraction: chatInteraction, page: page)
         chatView = surface
         page.view.assistantContextProvider = nil
-        page.loomView?.assistantContextProvider = nil
         configureChatView()
 
         let context = self.context
