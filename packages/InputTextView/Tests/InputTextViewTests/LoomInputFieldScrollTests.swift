@@ -14,7 +14,7 @@ final class LoomInputFieldScrollTests: XCTestCase {
         for word in ["line", "שורה"] {
             let field = LoomPlainInputField(size: CGSize(width: 220, height: 66), maximumHeight: 66)
             field.apply(.init(font: LoomFont.normal(.text), alignment: .natural, background: .clear, isOpaque: false, text: .black, caret: .black))
-            let outer = try XCTUnwrap(field.surface as? NSView), editor = try XCTUnwrap(field.editor.surface as? LoomView)
+            let outer = try XCTUnwrap(field.surface as? NSView), editor = try XCTUnwrap(field.editor.surface as? any LoomPageView)
             window.contentView?.addSubview(outer)
             func shown() -> CGRect { editor.convert(outer.bounds, from: outer).insetBy(dx: -4, dy: -1) }
             func drag(_ type: NSEvent.EventType, _ y: CGFloat) throws {
@@ -25,7 +25,7 @@ final class LoomInputFieldScrollTests: XCTestCase {
             field.write((1 ... 20).map { "\(word) \($0)" }.joined(separator: "\n"), movesCaretToEnd: false)
             XCTAssertTrue(window.makeFirstResponder(editor))
             field.selection = NSRange(location: field.text.utf16.count, length: 0)
-            editor.insertText("\nmore", replacementRange: NSRange(location: NSNotFound, length: 0))
+            (editor as? LoomPageHostView)?.insertText("\nmore", replacementRange: NSRange(location: NSNotFound, length: 0))
             XCTAssertTrue(shown().minY > 100 && shown().contains(field.editor.caretRect(at: field.text.utf16.count)))
             field.selection = NSRange()
             XCTAssertEqual(shown().minY, -1, accuracy: 1)

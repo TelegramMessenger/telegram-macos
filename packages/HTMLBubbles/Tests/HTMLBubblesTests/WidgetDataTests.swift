@@ -65,7 +65,7 @@ final class WidgetDataTests: WidgetTestCase {
     }
 
     private func message(_ widget: TelegramMediaWidget) -> EngineRawMessage {
-        let bot = HTMLDemoCatalog.makeUser(id: EnginePeer.Id(42), name: "Widget Bot", isBot: true)
+        let bot = DemoFixtures.makeUser(id: EnginePeer.Id(42), name: "Widget Bot", isBot: true)
         var peers = EngineSimpleDictionary<EnginePeer.Id, EngineRawPeer>()
         peers[bot.id] = bot
         return EngineRawMessage(stableId: 1, stableVersion: 0, id: EngineMessage.Id(peerId: bot.id, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 0, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: bot, text: "Live poll", attributes: [], media: [widget], peers: peers, associatedMessages: EngineSimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
@@ -95,7 +95,7 @@ final class WidgetDataTests: WidgetTestCase {
 
     func testBotChatContextKeepsServerFlagsAndUsesAccountAsViewer() throws {
         let widget = TelegramMediaWidget(width: 0, height: 0, payload: Data(), canQuery: true, backgroundQuery: true)
-        let viewer = HTMLDemoCatalog.makeUser(id: EnginePeer.Id(100), name: "Account Owner", isBot: false)
+        let viewer = DemoFixtures.makeUser(id: EnginePeer.Id(100), name: "Account Owner", isBot: false)
         let context = HTMLWidgetContext(accountPeerId: viewer.id, basePath: "/tmp/widget-test", message: EngineMessage(message(widget)), widget: widget, locale: "ru", viewer: viewer, isPremium: true)
         XCTAssertEqual(context.runtime.chatType, .private)
         XCTAssertTrue(context.runtime.canQuery)

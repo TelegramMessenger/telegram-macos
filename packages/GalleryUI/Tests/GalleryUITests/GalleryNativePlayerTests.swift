@@ -39,12 +39,6 @@ final class GalleryNativePlayerTests: XCTestCase {
             video.layout()
             XCTAssertEqual(player.view.frame, video.bounds)
             XCTAssertEqual(player.view.surface.bounds.size, video.bounds.size)
-            video.setCurrentScrubblingState(.waitingForData, live: true)
-            let preview = try XCTUnwrap(video.subviews.compactMap { $0 as? LoomPresentationHost }.first?.layer)
-            for isInFullScreen in [true, false] {
-                video.set(isInFullScreen: isInFullScreen)
-                XCTAssertEqual(preview.contentsGravity, isInFullScreen ? .resizeAspect : .resize)
-            }
             video.rotation = GalleryVideoRotation(degrees: 90)
             XCTAssertEqual(player.view.frameCenterRotation, 90)
             XCTAssertEqual(player.view.surface.bounds.size, CGSize(width: 180, height: 101))

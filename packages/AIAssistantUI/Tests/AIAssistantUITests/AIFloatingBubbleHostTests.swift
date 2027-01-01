@@ -1,6 +1,6 @@
 import XCTest
 import AppKit
-import FoundationUtils; import Colors; import PlatformServices; import LoomCore
+import FoundationUtils; import Colors; import PlatformServices; import LoomApp; import LoomCore
 import LoomUI
 import InputDataUI
 import UITestSupport
@@ -89,14 +89,14 @@ final class AIFloatingBubbleHostTests: XCTestCase {
         defer { window.orderOut(nil) }
         bubble.setBusy(true)
         content.updateNow()
-        let cloud = try XCTUnwrap(content.element(id: "cloud"))
+        let cloud = try XCTUnwrap(content.attachmentLayer(id: "cloud"))
         for shown in [true, false, true] {
             if shown { window.orderFront(nil) } else { window.orderOut(nil) }
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
             XCTAssertEqual(window.isVisible, shown)
             let before = LoomShaders.drawCount
             RunLoop.main.run(until: Date(timeIntervalSinceNow: shown ? 0.5 : 0.1))
-            XCTAssertTrue(content.element(id: "cloud") === cloud)
+            XCTAssertTrue(content.attachmentLayer(id: "cloud") === cloud)
             if shown { XCTAssertGreaterThan(LoomShaders.drawCount, before) }
             else { XCTAssertEqual(LoomShaders.drawCount, before) }
         }

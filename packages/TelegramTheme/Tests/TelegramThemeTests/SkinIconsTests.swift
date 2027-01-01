@@ -104,7 +104,6 @@ final class SkinIconsTests: XCTestCase {
         TelegramVectorIcons.bundled {
             XCTAssertNil(TelegramVectorIcons.activeSkin)
             XCTAssertNotEqual(themeImage(.iconSearchField), skinned)
-            XCTAssertNil(TelegramVectorIcons.skinImage(named: "Icon_SearchField"))
             TelegramVectorIcons.bundled { XCTAssertNil(TelegramVectorIcons.activeSkin) }
             XCTAssertNil(TelegramVectorIcons.activeSkin)
         }

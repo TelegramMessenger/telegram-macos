@@ -75,9 +75,7 @@ final class ChatInputDocumentComposer {
         self.textView = InputEditingSession(size: editorSize, interactions: textInteractions, view: ChatComposerTextViewPool.take(size: editorSize))
         self.textView.animatesTextPlacement = true
         self.rootGlass = ChatInputRootGlassLoomHost(chatTheme: theme)
-        self.botMenu = ChatInputBotMenuModel(chatInteraction: chatInteraction, press: { [weak rootGlass] in rootGlass?.press(.botMenu, transform: $0, motion: $1) })
-        sendControl.setGlassPress { [weak rootGlass] in rootGlass?.press(.voice, transform: $0, motion: $1) }
-        attach.setGlassPress { [weak rootGlass] in rootGlass?.press(.attach, transform: $0, motion: $1) }
+        self.botMenu = ChatInputBotMenuModel(chatInteraction: chatInteraction)
         attach.onMorphHoldChange = { [weak rootGlass] in rootGlass?.apply("hold", .bool($0)) }
         if let contents = chatInteraction.mode.customChatContents {
             chipsDisposable.set((contents.inputChips |> deliverOnMainQueue).start(next: { [weak self] in self?.setChips($0) }))

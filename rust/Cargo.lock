@@ -422,6 +422,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-audio-playback"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-avatar-video"
 version = "0.1.0"
 
@@ -1076,6 +1080,7 @@ dependencies = [
  "telegram-animation-catalog",
  "telegram-app-manifest",
  "telegram-assistant-motion",
+ "telegram-audio-playback",
  "telegram-avatar-video",
  "telegram-broadcast-timeline",
  "telegram-call-parts",
@@ -1087,6 +1092,7 @@ dependencies = [
  "telegram-chart-columns",
  "telegram-chat-changes",
  "telegram-chat-position",
+ "telegram-chunk-playback",
  "telegram-compact-rows",
  "telegram-currency-format",
  "telegram-design-review",

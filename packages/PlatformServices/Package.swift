@@ -47,13 +47,12 @@ let package = Package(
         .target(name: "IsolatedServiceFixtures", path: "Tests/IsolatedServiceFixtures"),
         .target(name: "FontFixtures", path: "Tests/FontFixtures"),
         .target(name: "NamedPipeFixtures", path: "Tests/NamedPipeFixtures"),
-        .target(name: "DesktopTestFixtures", dependencies: ["PlatformServices"], path: "Tests/DesktopTestFixtures"),
         .target(name: "PlatformTestSupport", dependencies: ["PlatformServices"], path: "Tests/PlatformTestSupport"),
         .target(name: "CallSoundFixtures", dependencies: ["PlatformServices"], path: "Tests/CallSoundFixtures"),
         .target(name: "SecurityKeyFixtures", dependencies: ["PlatformLinux", "PlatformServices", .product(name: "ContentDigest", package: "BoundedInflate")], path: "Tests/SecurityKeyFixtures"),
         .testTarget(name: "PlatformServicesTests", dependencies: ["CallSoundFixtures", "FontFixtures", "IsolatedServiceFixtures", "PathRaster", "PlatformServices", "PlatformTestSupport", .product(name: "TelegramRust", package: "TelegramRust")]),
         .testTarget(name: "PlatformLinuxTests", dependencies: ["CallSoundFixtures", "FontFixtures", "PlatformLinux", "PlatformServices", "PlatformTestSupport", "SecurityKeyFixtures", .product(name: "ContentDigest", package: "BoundedInflate")]),
-        .testTarget(name: "PlatformWindowsTests", dependencies: ["CallSoundFixtures", "DesktopTestFixtures", "FontFixtures", "PlatformServices", "PlatformTestSupport", "PlatformWindows"]),
+        .testTarget(name: "PlatformWindowsTests", dependencies: ["CallSoundFixtures", "FontFixtures", "PlatformServices", "PlatformTestSupport", "PlatformWindows"]),
     ]
 )
 

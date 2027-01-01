@@ -98,12 +98,12 @@ private func generateSecretThumb(_ image: LoomPixelImage, small: Bool = false) -
     return renderThemeArtwork(size, [.mask(image), .difference, .fill(.white), .image(image, size.bounds)], scale: 1)
 }
 
-public func avatarBackdropImage(size: CGSize, letters: [String], colors: (top: PlatformColor, bottom: PlatformColor), scale: CGFloat, fontSize: CGFloat = 90) -> LoomPixelImage? {
+public func avatarBackdropImage(size: CGSize, letters: [String], colors: (top: PlatformColor, bottom: PlatformColor), scale: CGFloat) -> LoomPixelImage? {
     var palette = LoomTheme.light
     palette.colors["avatarTop"] = colors.top.cgColor
     palette.colors["avatarBottom"] = colors.bottom.cgColor
     return ThemeInk.avatar.renderIfPossible(state: [
-        "letters": .list(letters.map { .string($0) }), "width": .double(size.width), "height": .double(size.height), "backing": .double(scale), "fontSize": .double(fontSize)
+        "letters": .list(letters.map { .string($0) }), "width": .double(size.width), "height": .double(size.height), "backing": .double(scale), "fontSize": .double(90)
     ], theme: palette, size: size) { $0.renderedImage(scale: scale, colorSpace: deviceColorSpace) }
 }
 
@@ -689,8 +689,8 @@ public func telegramUpdateTheme(_ theme: TelegramPresentationTheme, window: (any
     }
 }
 
-public func setDefaultTheme(for window: (any PlatformAppearanceWindow)? = nil) {
-    telegramUpdateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13.0, wallpaper: ThemeWallpaper()), window: window, animated: false)
+public func setDefaultTheme() {
+    telegramUpdateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13.0, wallpaper: ThemeWallpaper()), window: nil, animated: false)
 }
 
 private let nightTheme = generateTheme(palette: nightAccentPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: .init())

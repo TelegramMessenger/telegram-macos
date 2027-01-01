@@ -101,7 +101,7 @@ final class WalletStickerTutorial {
         card?.setStickerHint(nil, outline: nil)
         if let old = tip {
             old.onEvent = nil
-            DispatchQueue.main.async { old.view.removeFromSuperview() }
+            DispatchQueue.main.async { old.platformView.removeFromSuperview() }
         }
         tip = nil
         tipGeometry = []

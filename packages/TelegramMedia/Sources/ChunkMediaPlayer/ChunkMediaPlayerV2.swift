@@ -1,9 +1,9 @@
 import LottiePlayer
 import Foundation
-import TelegramCore
 import SwiftSignalKit
 import PlatformServices
 import MediaPlayerCore
+import TelegramRust
 
 public protocol ChunkMediaPlayerSourceImpl: AnyObject {
     var partsState: Signal<ChunkMediaPlayerPartsState, NoError> { get }
@@ -12,45 +12,7 @@ public protocol ChunkMediaPlayerSourceImpl: AnyObject {
     func updatePlaybackState(seekTimestamp: Double, position: Double, isPlaying: Bool)
 }
 
-private final class ChunkMediaPlayerExternalSourceImpl: ChunkMediaPlayerSourceImpl {
-    let partsState: Signal<ChunkMediaPlayerPartsState, NoError>
-    
-    init(partsState: Signal<ChunkMediaPlayerPartsState, NoError>) {
-        self.partsState = partsState
-    }
-    
-    func seek(id _: Int, position _: Double) {
-    }
-    
-    func updatePlaybackState(seekTimestamp _: Double, position _: Double, isPlaying _: Bool) {
-    }
-}
-
 public final class ChunkMediaPlayerV2 {
-    public enum SourceDescription {
-        public final class ResourceDescription {
-            public let account: Account
-            public let size: Int64
-            public let reference: MediaResourceReference
-            public let userLocation: MediaResourceUserLocation
-            public let userContentType: MediaResourceUserContentType
-            public let fetchAutomatically: Bool
-            
-            public init(account: Account, size: Int64, reference: MediaResourceReference, userLocation: MediaResourceUserLocation, userContentType: MediaResourceUserContentType, fetchAutomatically: Bool) {
-                self.account = account
-                self.size = size
-                self.reference = reference
-                self.userLocation = userLocation
-                self.userContentType = userContentType
-                self.fetchAutomatically = fetchAutomatically
-            }
-        }
-        
-        case externalParts(Signal<ChunkMediaPlayerPartsState, NoError>)
-        case directFetch(ResourceDescription)
-        case custom(ChunkMediaPlayerSourceImpl)
-    }
-    
     public struct MediaDataReaderParams {
         public var appliesContentFilter: Bool
         
@@ -114,31 +76,6 @@ public final class ChunkMediaPlayerV2 {
         }
     }
 
-    struct PlaybackReaders {
-        private(set) var parts: [ChunkMediaPlayerPart] = []
-        private var soundEnabled: Bool?
-
-        mutating func invalidate() {
-            soundEnabled = nil
-        }
-
-        mutating func update(_ selected: [ChunkMediaPlayerPart], soundEnabled: Bool, hasSound: Bool?) -> Bool {
-            let unchanged = parts.count == selected.count && parts.elementsEqual(selected, by: { $0 === $1 || $0.id == $1.id })
-            if unchanged, self.soundEnabled == soundEnabled, !soundEnabled || hasSound != nil || selected.isEmpty {
-                return false
-            }
-            self.soundEnabled = soundEnabled
-            if !unchanged {
-                parts.removeAll { part in !selected.contains(where: { $0.id == part.id }) }
-                for part in selected where !parts.contains(where: { $0.id == part.id }) {
-                    parts.append(part)
-                    parts.sort { $0.startTime < $1.startTime }
-                }
-            }
-            return true
-        }
-    }
-
     private final class LoadedPartsMediaData {
         var hasFailed = false
         var ids: [ChunkMediaPlayerPart.Id] = []
@@ -147,91 +84,47 @@ public final class ChunkMediaPlayerV2 {
         var seekFromMinTimestamp: Double?
         var audioNormalizer: (any PlatformAudioSampleNormalizer)?
         var lastVideoSeekFrame: AnyObject?
+
+        func fail() {
+            self.hasFailed = true
+            self.parts.removeAll()
+            self.ids.removeAll()
+            self.lastVideoSeekFrame = nil
+            self.audioNormalizer = nil
+        }
     }
-    
+
     private static let sharedDataQueue = Queue(name: "ChunkMediaPlayerV2-DataQueue")
     private let dataQueue: Queue
-    private var isolatedDirectPlayer: MediaPlayer?
-    
+    private var rules: UInt64 = 0
     private let mediaDataReaderParams: MediaDataReaderParams
     private let onSeeked: (() -> Void)?
     private weak var playerNode: MediaPlayerSurface?
-    
+
     private let sampleSynchronizer: (any PlatformSampleSynchronizer)?
-    private var videoQueue: (any PlatformSampleQueue)? { self.sampleSynchronizer?.videoQueue }
     private var audioQueue: (any PlatformAudioSampleQueue)?
-    
     private var didNotifySentVideoFrames: Bool = false
-    
-    private var partsState = ChunkMediaPlayerPartsState(duration: nil, content: .parts([])) {
-        didSet {
-            self.playbackSelection = nil
-        }
-    }
-    private var playbackSelection: PlaybackSelection?
-    private var playbackReaders = PlaybackReaders()
+    private var parts: [ChunkMediaPlayerPart] = []
     private lazy var loadedPartsMediaData = QueueLocalObject(queue: self.dataQueue, generate: { LoadedPartsMediaData() })
-    private var hasSound: Bool?
-    private var videoDimensions: CGSize = .zero
     public var onVideoFrameDimensions: ((CGSize) -> Void)?
-    
-    private var lastEmittedStatus: MediaPlayerStatus?
-    private var lastStatusEmitTimestamp: Double = 0.0
+
     private let statusPromise = ValuePromise<MediaPlayerStatus>()
     public var status: Signal<MediaPlayerStatus, NoError> {
-        return isolatedDirectPlayer?.status ?? self.statusPromise.get()
+        return self.statusPromise.get()
     }
 
-    public var actionAtEnd: MediaPlayerActionAtEnd = .stop {
-        didSet {
-            guard let player = isolatedDirectPlayer else { return }
-            player.actionAtEnd = actionAtEnd
-        }
-    }
+    public var actionAtEnd: MediaPlayerActionAtEnd = .stop
 
-    private static let endTolerance: Double = 0.1
-    
-    private var didSeekOnce: Bool = false
-    private var hasFailed = false
-    private var isPlaying: Bool = false
-    private var hasStartedSinceSeek = false
-    private var baseRate: Double = 1.0
-    private var isSoundEnabled: Bool
-    private var volume: Float
-
-    private var seekId: Int = 0
-    private var seekTimestamp: Double = 0.0
-    private var pendingSeekTimestamp: Double?
-    private var pendingVideoFrameTimestamp: Double?
-    private var seekFrameDisplay: PlatformVideoFrameDisplay<AnyObject>? { self.sampleSynchronizer?.seekFrameDisplay }
     private var pendingVideoFramePresentation: PlatformVideoFramePresentation?
     private let renderGeneration = Atomic<Int>(value: 0)
-    private var pendingContinuePlaybackAfterSeekToTimestamp: Double?
-    private var shouldNotifySeeked: Bool = false
-    private var stoppedAtEnd: Bool = false
-    
-    private var renderSynchronizerRate: Double = 0.0
-    private var renderSynchronizerRateReapplyNotBefore: Double = 0.0
-    private var videoIsRequestingMediaData: Bool = false
-    private var audioIsRequestingMediaData: Bool = false
-    private var videoRearmNotBefore: Double = 0.0
-    private var audioRearmNotBefore: Double = 0.0
-    private var videoStarvationBackoff: Double = 0.0
-    private var audioStarvationBackoff: Double = 0.0
-
     private let source: ChunkMediaPlayerSourceImpl
-    private let minimumPlayableDuration: Double
-    private var didSetSourceSeek: Bool = false
     private var partsStateDisposable: Disposable?
     private var sleepObservation: PlatformObservation?
     private var updateTimer: Foundation.Timer?
-    private var updateTimerIsFast: Bool = false
-    
+
     public init(
         params: MediaDataReaderParams,
-        source: SourceDescription,
-        video: Bool,
-        playAutomatically: Bool = false,
+        source: ChunkMediaPlayerSourceImpl,
         enableSound: Bool,
         baseRate: Double = 1.0,
         volume: Float = 1.0,
@@ -240,193 +133,184 @@ public final class ChunkMediaPlayerV2 {
         playerSurface playerNode: MediaPlayerSurface
     ) {
         self.dataQueue = ChunkMediaPlayerV2.sharedDataQueue
-        
         self.mediaDataReaderParams = params
         self.onSeeked = onSeeked
-        self.minimumPlayableDuration = minimumPlayableDuration
         self.playerNode = playerNode
-        
-        self.isSoundEnabled = enableSound
-        self.volume = volume
-        self.baseRate = baseRate
+        self.source = source
 
-        switch source {
-        case let .externalParts(partsState):
-            self.source = ChunkMediaPlayerExternalSourceImpl(partsState: partsState)
-        case let .directFetch(resource):
-            self.source = ChunkMediaPlayerExternalSourceImpl(partsState: .never())
-            let player = MediaPlayer(engine: TelegramEngine(account: resource.account), userLocation: resource.userLocation, userContentType: resource.userContentType, reference: resource.reference, streamable: true, video: video, preferSoftwareDecoding: false, playAutomatically: playAutomatically, enableSound: enableSound, baseRate: baseRate, volume: volume, fetchAutomatically: resource.fetchAutomatically, playAndRecord: false, resourceSize: resource.size)
-            self.isolatedDirectPlayer = player
-            self.sampleSynchronizer = nil
-            player.attachPlayerSurface(playerNode)
-            return
-        case let .custom(source):
-            self.source = source
-        }
-        
         let sampleSynchronizer = makeSampleSynchronizer(playerNode.videoLayer)
         self.sampleSynchronizer = sampleSynchronizer
         sampleSynchronizer?.setRate(0.0, atSeconds: 0.0)
-        self.updateTimerState()
+        self.step(TelegramChunkStart, value: minimumPlayableDuration, limit: baseRate, volume: volume, flags: enableSound ? 1 : 0)
 
         self.sleepObservation = Platform.current.workspace.observe(.willSleep) { [weak self] in
-            let stop = { [weak self] in
-                guard let self, self.isSoundEnabled, self.isPlaying else { return }
-                self.pause()
-            }
             if Thread.isMainThread {
-                stop()
+                self?.step(TelegramChunkSleep)
             } else {
-                DispatchQueue.main.async(execute: stop)
+                DispatchQueue.main.async { self?.step(TelegramChunkSleep) }
             }
         }
 
         self.partsStateDisposable = (self.source.partsState
         |> deliverOnMainQueue).startStrict(next: { [weak self] partsState in
-            guard let self else {
+            guard let self, case let .parts(parts) = partsState.content else {
                 return
             }
-            self.partsState = Self.orderedPartsState(partsState)
-            self.resetMediaDataStarvation()
-            self.updateInternalState()
+            self.parts = parts
+            for part in parts {
+                self.step(TelegramChunkPart, id: part.id.hashValue, value: part.startTime, limit: part.endTime)
+            }
+            let flags = (partsState.duration == nil ? 0 : 1) | (partsState.startNotBefore == nil ? 0 : 2)
+            self.step(TelegramChunkParts, value: partsState.duration ?? 0.0, limit: partsState.startNotBefore ?? 0.0, flags: flags)
         })
     }
     
     deinit {
-        guard self.isolatedDirectPlayer == nil else { return }
         let _ = self.renderGeneration.swap(-1)
         self.sleepObservation?.cancel()
         self.partsStateDisposable?.dispose()
         self.updateTimer?.invalidate()
         self.audioQueue?.stopRequestingMediaData()
         self.sampleSynchronizer?.shutdown()
+        let _ = loom_bridge_free(self.rules)
     }
-    
-    private func synchronizerCurrentTimeSeconds() -> Double {
-        self.sampleSynchronizer?.currentTimeSeconds ?? 0.0
+
+    public func play() { self.step(TelegramChunkPlay) }
+    public func pause() { self.step(TelegramChunkPause) }
+    public func togglePlayPause() { self.step(TelegramChunkToggle) }
+    public func setBaseRate(_ baseRate: Double) { self.step(TelegramChunkRate, value: baseRate) }
+
+    public func seek(timestamp: Double, play: Bool?) {
+        self.step(TelegramChunkSeek, value: timestamp, flags: play.map { $0 ? 3 : 1 } ?? 0)
     }
 
     public func setVolume(volume: Float) {
-        self.volume = volume
-        if let player = isolatedDirectPlayer { player.setVolume(volume); return }
+        self.step(TelegramChunkVolume, value: Double(volume))
         self.audioQueue?.volume = perceptualAudioGain(for: volume)
     }
 
-    private var needsVideoFramePolling: Bool {
-        guard self.pendingVideoFrameTimestamp != nil else { return false }
-        if self.pendingVideoFramePresentation == nil, let selection = self.playbackSelection {
-            return !selection.parts.isEmpty
-        }
-        return true
-    }
-
-    private func updateTimerState() {
-        guard isolatedDirectPlayer == nil, !hasFailed else { return }
-        let isFast = self.isPlaying || self.pendingSeekTimestamp != nil || !self.didSeekOnce || self.needsVideoFramePolling
-        if isFast == self.updateTimerIsFast, self.updateTimer != nil {
-            return
-        }
-        self.updateTimerIsFast = isFast
-        self.updateTimer?.invalidate()
-        self.updateTimer = Foundation.Timer.scheduledTimer(withTimeInterval: isFast ? 1.0 / 60.0 : 1.0 / 5.0, repeats: true, block: { [weak self] _ in
-            guard let self else {
+    private func step(_ event: TelegramChunkEvent, id: Int = 0, value: Double = 0.0, limit: Double = 0.0, volume: Float = 0.0, flags: Int = 0) {
+        guard let sampleSynchronizer else { return }
+        var call = TelegramChunkCall(event: event, id: UInt64(bitPattern: Int64(id)), flags: UInt64(flags), value: value, limit: limit, volume: Double(volume), now: 0.0, time: 0.0, rate: 0.0, end: TelegramChunkEndStop)
+        var selected: [ChunkMediaPlayerPart] = []
+        var endActions: [(() -> Void)?] = []
+        while true {
+            call.now = PlatformClock.now
+            call.time = sampleSynchronizer.currentTimeSeconds
+            call.rate = Double(sampleSynchronizer.rate)
+            var order = TelegramChunkOrder()
+            let result = telegram_chunk_step(self.rules, &call, MemoryLayout<TelegramChunkCall>.size, &order, MemoryLayout<TelegramChunkOrder>.size)
+            precondition(result == TELEGRAM_RUST_DONE)
+            self.rules = order.player
+            call.event = TelegramChunkContinue
+            call.flags = 0
+            let isOn = order.flags & 1 != 0
+            let orderId = Int(order.id)
+            switch order.kind {
+            case TelegramChunkTimer:
+                self.updateTimer?.invalidate()
+                self.updateTimer = Foundation.Timer.scheduledTimer(withTimeInterval: isOn ? 1.0 / 60.0 : 1.0 / 5.0, repeats: true, block: { [weak self] _ in
+                    self?.step(TelegramChunkTick)
+                })
+            case TelegramChunkFrameShown:
+                let display = sampleSynchronizer.seekFrameDisplay
+                if self.pendingVideoFramePresentation?.isReady(at: PlatformClock.now, preventsCapture: self.playerNode?.preventsCapture == true,
+                                                               displayedFrame: display?.displayedFrame() ?? (false, nil),
+                                                               isReadyForDisplay: display?.isReadyForDisplay() ?? true) == true {
+                    self.pendingVideoFramePresentation = nil
+                    call.flags = 1
+                }
+            case TelegramChunkAttachSound:
+                self.audioQueue = sampleSynchronizer.attachAudio(muted: false, volume: perceptualAudioGain(for: Float(order.volume)))
+                if self.audioQueue != nil {
+                    self.loadedPartsMediaData.with { $0.audioNormalizer = nil }
+                    call.flags = 1
+                }
+            case TelegramChunkDetachSound:
+                if let audioQueue = self.audioQueue {
+                    self.audioQueue = nil
+                    sampleSynchronizer.detachAudio(audioQueue)
+                    self.loadedPartsMediaData.with { $0.audioNormalizer = nil }
+                }
+            case TelegramChunkReport:
+                self.source.updatePlaybackState(seekTimestamp: order.since, position: order.time, isPlaying: isOn)
+            case TelegramChunkSetRate:
+                sampleSynchronizer.setRate(Float(order.rate), atSeconds: isOn ? order.time : nil)
+            case TelegramChunkReader:
+                selected.append(self.parts[orderId])
+            case TelegramChunkLoad:
+                self.updatePartReaders(selected, isSoundEnabled: isOn)
+                selected.removeAll()
+            case TelegramChunkRequestVideo:
+                self.requestVideo(sampleSynchronizer.videoQueue, seekId: orderId, videoSeekTimestamp: isOn ? order.time : nil)
+            case TelegramChunkRequestSound:
+                self.requestSound(seekId: orderId)
+            case TelegramChunkStatus:
+                let status: MediaPlayerPlaybackStatus = order.flags & 2 != 0 ? .buffering(initial: false, whilePlaying: isOn) : isOn ? .playing : .paused
+                self.statusPromise.set(MediaPlayerStatus(generationTimestamp: order.since, duration: order.duration, dimensions: .zero, timestamp: order.time, baseRate: order.rate, volume: Float(order.volume), seekId: orderId, status: status))
+            case TelegramChunkSeeked:
+                self.onSeeked?()
+            case TelegramChunkEndReached:
+                switch self.actionAtEnd {
+                case .stop:
+                    call.end = TelegramChunkEndStop
+                    endActions.append(nil)
+                case let .action(f):
+                    call.end = TelegramChunkEndAct
+                    endActions.append(f)
+                case let .loop(f):
+                    call.end = TelegramChunkEndLoop
+                    endActions.append(f)
+                case let .loopDisablingSound(f):
+                    call.end = TelegramChunkEndLoopWithoutSound
+                    endActions.append(f)
+                }
+            case TelegramChunkEndAction:
+                endActions.removeLast()?()
+            case TelegramChunkHalt:
+                let _ = self.renderGeneration.swap(orderId)
+                self.pendingVideoFramePresentation = nil
+                sampleSynchronizer.setRate(0.0, atSeconds: nil)
+                sampleSynchronizer.videoQueue.stopRequestingMediaData()
+                sampleSynchronizer.videoQueue.flush()
+                self.audioQueue?.stopRequestingMediaData()
+                self.audioQueue?.flush()
+                sampleSynchronizer.setRate(0.0, atSeconds: order.time)
+            case TelegramChunkSeekSource:
+                self.source.seek(id: orderId, position: order.time)
+            case TelegramChunkReload:
+                let timestamp = order.time
+                self.loadedPartsMediaData.with { [weak self] loadedPartsMediaData in
+                    loadedPartsMediaData.parts.removeAll()
+                    loadedPartsMediaData.seekFromMinTimestamp = timestamp
+                    loadedPartsMediaData.audioNormalizer = nil
+                    loadedPartsMediaData.lastVideoSeekFrame = nil
+                    Queue.mainQueue().async { self?.step(TelegramChunkSettled, id: orderId) }
+                }
+            case TelegramChunkFrameSent:
+                self.notifySentVideoFrames()
+            case TelegramChunkFail:
+                let _ = self.renderGeneration.swap(orderId)
+                self.pendingVideoFramePresentation = nil
+                sampleSynchronizer.setRate(0.0, atSeconds: nil)
+                sampleSynchronizer.videoQueue.stopRequestingMediaData()
+                sampleSynchronizer.videoQueue.flushAndRemoveImage()
+                self.audioQueue?.stopRequestingMediaData()
+                self.audioQueue?.flush()
+                self.partsStateDisposable?.dispose()
+                self.partsStateDisposable = nil
+                self.updateTimer?.invalidate()
+                self.updateTimer = nil
+                self.loadedPartsMediaData.with { $0.fail() }
+            default:
                 return
             }
-            self.updateInternalState()
-        })
-    }
-
-    static func orderedPartsState(_ state: ChunkMediaPlayerPartsState) -> ChunkMediaPlayerPartsState {
-        switch state.content {
-        case let .parts(parts):
-            for index in parts.indices.dropFirst() where parts[index].startTime < parts[index - 1].startTime {
-                let ordered = parts.sorted { $0.startTime < $1.startTime }
-                return ChunkMediaPlayerPartsState(duration: state.duration, content: .parts(ordered), startNotBefore: state.startNotBefore, minimumPlayableDuration: state.minimumPlayableDuration)
-            }
-        }
-        return state
-    }
-
-    struct PlaybackSelection {
-        let parts: [ChunkMediaPlayerPart]
-        let isPlaying: Bool
-        let validFrom: Double
-        let validUntil: Double
-
-        func forSeek(to target: Double, duration: Double) -> PlaybackSelection {
-            guard let end = parts.last?.endTime, end <= target, end < duration - 0.5 else { return self }
-            return PlaybackSelection(parts: [], isPlaying: isPlaying, validFrom: target, validUntil: validUntil)
         }
     }
 
-    static func playbackParts(_ parts: [ChunkMediaPlayerPart], at timestamp: Double, isPlaying: Bool, previous: PlaybackSelection? = nil) -> PlaybackSelection {
-        if let previous, previous.isPlaying == isPlaying, timestamp >= previous.validFrom, timestamp < previous.validUntil {
-            return previous
-        }
-        var selected: [ChunkMediaPlayerPart] = []
-        var validUntil = Double.infinity
-        var earliestStart = 0.0
-        for part in parts {
-            let start = max(earliestStart, part.startTime)
-            guard start < part.endTime, timestamp < part.endTime + 0.5 else { continue }
-            let isAhead = timestamp < start - 0.5
-            if isAhead {
-                validUntil = min(validUntil, start - 0.5)
-                guard isPlaying, let last = selected.last, start <= last.endTime + 0.5 else { break }
-            }
-
-            validUntil = min(validUntil, part.endTime + 0.5)
-            let clipped = start == part.startTime ? nil : start
-            if clipped == part.clippedStartTime {
-                selected.append(part)
-            } else {
-                selected.append(ChunkMediaPlayerPart(startTime: part.startTime, clippedStartTime: clipped, endTime: part.endTime, content: part.content, codecName: part.codecName, offsetTime: part.offsetTime))
-            }
-            if isAhead { break }
-            earliestStart = part.endTime
-        }
-        return PlaybackSelection(parts: selected, isPlaying: isPlaying, validFrom: timestamp, validUntil: validUntil)
-    }
-
-    static func playableBuffer(_ parts: [ChunkMediaPlayerPart], at timestamp: Double) -> (duration: Double, end: Double?) {
-        var duration = 0.0
-        var end: Double?
-        for part in parts {
-            guard part.startTime < part.endTime, timestamp < part.endTime + 0.5 else { continue }
-            if let end, end > timestamp {
-                if part.startTime > end + 0.5 { break }
-                guard part.endTime > end else { continue }
-                duration += part.endTime - max(end, part.startTime)
-            } else {
-                if part.startTime > timestamp + 0.5 { break }
-                guard part.endTime > (end ?? 0) else { continue }
-                duration = max(0, part.endTime - max(timestamp, part.startTime))
-            }
-            end = part.endTime
-        }
-        return (duration, end)
-    }
-
-    static func shouldBufferParts(playableDuration: Double, minimumPlayableDuration: Double, hasStartedSinceSeek: Bool, startNotBefore: Double?, now: @autoclosure () -> Double) -> Bool {
-        if playableDuration < minimumPlayableDuration { return true }
-        guard !hasStartedSinceSeek, let startNotBefore else { return false }
-        return now() < startNotBefore
-    }
-
-    private func setHasSound(_ hasSound: Bool) {
-        let hadSound = self.hasSound == true
-        self.hasSound = hasSound
-        if hadSound != hasSound {
-            self.resetMediaDataStarvation()
-            self.updateInternalState()
-        }
-    }
-
-    private func updatePartReaders() {
+    private func updatePartReaders(_ loadedParts: [ChunkMediaPlayerPart], isSoundEnabled: Bool) {
         let mediaDataReaderParams = self.mediaDataReaderParams
-        let loadedParts = self.playbackReaders.parts
         let dataQueue = self.dataQueue
-        let isSoundEnabled = self.isSoundEnabled
         self.loadedPartsMediaData.with { [weak self] loadedPartsMediaData in
             guard !loadedPartsMediaData.hasFailed else { return }
             loadedPartsMediaData.ids = loadedParts.map(\.id)
@@ -476,494 +360,102 @@ public final class ChunkMediaPlayerV2 {
                 loadedPartsMediaData.notifiedHasSound = true
                 let hasSound = part.audio?.reader?.hasAudio == true
                 Queue.mainQueue().async {
-                    self?.setHasSound(hasSound)
+                    self?.step(TelegramChunkSoundFound, flags: hasSound ? 1 : 0)
                 }
             }
         }
-    }
-
-    private func updateInternalState() {
-        guard let sampleSynchronizer, !hasFailed else { return }
-        defer {
-            self.updateTimerState()
-        }
-
-        if let presentation = self.pendingVideoFramePresentation,
-           presentation.isReady(at: PlatformClock.now, preventsCapture: self.playerNode?.preventsCapture == true,
-                                displayedFrame: self.seekFrameDisplay?.displayedFrame() ?? (false, nil),
-                                isReadyForDisplay: self.seekFrameDisplay?.isReadyForDisplay() ?? true) {
-            self.pendingVideoFrameTimestamp = nil
-            self.pendingVideoFramePresentation = nil
-            self.videoIsRequestingMediaData = false
-            self.resetMediaDataStarvation()
-        }
-
-        if self.isSoundEnabled && self.hasSound == true {
-            if self.audioQueue == nil {
-                if let audioQueue = sampleSynchronizer.attachAudio(muted: false, volume: perceptualAudioGain(for: self.volume)) {
-                    self.audioQueue = audioQueue
-                    self.loadedPartsMediaData.with { loadedPartsMediaData in
-                        loadedPartsMediaData.audioNormalizer = nil
-                    }
-                    self.resetMediaDataStarvation()
-                } else {
-                    self.hasSound = false
-                }
-            }
-        } else {
-            if let audioQueue = self.audioQueue {
-                self.audioQueue = nil
-                self.audioIsRequestingMediaData = false
-                sampleSynchronizer.detachAudio(audioQueue)
-                self.loadedPartsMediaData.with { loadedPartsMediaData in
-                    loadedPartsMediaData.audioNormalizer = nil
-                }
-                self.resetMediaDataStarvation()
-            }
-        }
-        
-        if !self.didSeekOnce {
-            self.seek(timestamp: 0.0, play: nil)
-            return
-        }
-        
-        let rawTimestampSeconds = self.pendingSeekTimestamp ?? self.synchronizerCurrentTimeSeconds()
-        let timestampSeconds = rawTimestampSeconds.isFinite ? rawTimestampSeconds : 0.0
-
-        self.source.updatePlaybackState(
-            seekTimestamp: self.seekTimestamp,
-            position: timestampSeconds,
-            isPlaying: self.isPlaying
-        )
-        
-        let duration = self.partsState.duration.flatMap { $0.isFinite ? $0 : nil } ?? 0.0
-
-        let isBuffering: Bool
-        
-        switch self.partsState.content {
-        case let .parts(partsStateParts):
-            var selection = Self.playbackParts(partsStateParts, at: timestampSeconds, isPlaying: self.isPlaying, previous: self.playbackSelection)
-            if let target = self.pendingVideoFrameTimestamp {
-                selection = selection.forSeek(to: target, duration: duration)
-            }
-            self.playbackSelection = selection
-            let validParts = selection.parts
-
-            if validParts.isEmpty, let pendingContinuePlaybackAfterSeekToTimestamp = self.pendingContinuePlaybackAfterSeekToTimestamp {
-                for part in partsStateParts {
-                    if pendingContinuePlaybackAfterSeekToTimestamp >= part.startTime - 0.2 && pendingContinuePlaybackAfterSeekToTimestamp < part.endTime {
-                        sampleSynchronizer.setRate(Float(self.renderSynchronizerRate), atSeconds: part.startTime)
-                        break
-                    }
-                }
-            }
-            
-            let readersChanged = self.playbackReaders.update(validParts, soundEnabled: self.isSoundEnabled, hasSound: self.hasSound)
-            if self.pendingSeekTimestamp != nil {
-                self.playbackReaders.invalidate()
-                return
-            }
-
-            if readersChanged {
-                self.updatePartReaders()
-            }
-            let playable = Self.playableBuffer(partsStateParts, at: timestampSeconds)
-            if let end = playable.end, end >= duration - 0.5 {
-                isBuffering = false
-            } else {
-                isBuffering = Self.shouldBufferParts(
-                    playableDuration: playable.duration,
-                    minimumPlayableDuration: self.minimumPlayableDuration,
-                    hasStartedSinceSeek: self.hasStartedSinceSeek,
-                    startNotBefore: self.isPlaying ? self.partsState.startNotBefore : nil,
-                    now: PlatformClock.now
-                )
-            }
-        }
-        
-        let isTooShortToPlay = duration > 0.0 && duration <= ChunkMediaPlayerV2.endTolerance
-
-        let effectiveRate = self.isPlaying && !isBuffering && self.pendingVideoFrameTimestamp == nil && !isTooShortToPlay ? self.baseRate : 0.0
-        if !isBuffering {
-            self.pendingContinuePlaybackAfterSeekToTimestamp = nil
-        }
-        
-        let now = PlatformClock.now
-        if self.renderSynchronizerRate != effectiveRate {
-            if effectiveRate != 0.0 {
-                self.hasStartedSinceSeek = true
-            }
-            self.renderSynchronizerRate = effectiveRate
-            self.renderSynchronizerRateReapplyNotBefore = 0.0
-            sampleSynchronizer.setRate(Float(effectiveRate), atSeconds: nil)
-        } else if effectiveRate == 0.0, sampleSynchronizer.rate != 0.0, now >= self.renderSynchronizerRateReapplyNotBefore {
-            self.renderSynchronizerRateReapplyNotBefore = now + 1.0
-            sampleSynchronizer.setRate(0.0, atSeconds: nil)
-        }
-
-        if effectiveRate != 0.0 || (isTooShortToPlay && self.isPlaying) || (self.isPlaying && self.pendingVideoFrameTimestamp != nil) {
-            self.triggerRequestMediaData(now: now, requestAudio: true)
-        } else if self.pendingVideoFrameTimestamp != nil {
-            self.triggerRequestMediaData(now: now, requestAudio: false)
-        }
-        
-        let playbackStatus: MediaPlayerPlaybackStatus
-        if isBuffering || self.pendingVideoFrameTimestamp != nil {
-            playbackStatus = .buffering(initial: false, whilePlaying: self.isPlaying)
-        } else if self.isPlaying {
-            playbackStatus = .playing
-        } else {
-            playbackStatus = .paused
-        }
-        let isPlayingLike = self.isPlaying
-        let status = MediaPlayerStatus(
-            generationTimestamp: isPlayingLike ? PlatformClock.now : 0.0,
-            duration: duration,
-            dimensions: self.videoDimensions,
-            timestamp: timestampSeconds,
-            baseRate: self.baseRate,
-            volume: self.volume,
-            seekId: self.seekId,
-            status: playbackStatus
-        )
-        self.emitStatus(status, isPlayingLike: isPlayingLike, now: now)
-        
-        if self.shouldNotifySeeked {
-            self.shouldNotifySeeked = false
-            self.onSeeked?()
-        }
-
-        if self.isPlaying, duration > 0.0 && timestampSeconds >= duration - ChunkMediaPlayerV2.endTolerance {
-            if !self.stoppedAtEnd {
-                switch self.actionAtEnd {
-                case let .loop(f):
-                    if isTooShortToPlay {
-                        self.stoppedAtEnd = true
-                        self.pause()
-                    } else {
-                        self.seek(timestamp: 0.0, play: true)
-                    }
-                    f?()
-                case .stop:
-                    self.stoppedAtEnd = true
-                    self.pause()
-                case let .action(f):
-                    self.stoppedAtEnd = true
-                    self.pause()
-                    f()
-                case let .loopDisablingSound(f):
-                    if isTooShortToPlay {
-                        self.stoppedAtEnd = true
-                        self.pause()
-                    } else {
-                        self.isSoundEnabled = false
-                        self.seek(timestamp: 0.0, play: true)
-                    }
-                    f()
-                }
-            }
-        }
-    }
-    
-    public func play() {
-        guard !hasFailed else { return }
-        if let player = isolatedDirectPlayer { player.play(); return }
-        if self.stoppedAtEnd {
-            self.seek(timestamp: 0.0, play: true)
-            return
-        }
-        self.isPlaying = true
-        self.resetMediaDataStarvation()
-        self.updateInternalState()
-    }
-
-    public func pause() {
-        if let player = isolatedDirectPlayer { player.pause(); return }
-        self.isPlaying = false
-        self.updateInternalState()
-    }
-
-    public func togglePlayPause() {
-        guard !hasFailed else { return }
-        if let player = isolatedDirectPlayer { player.togglePlayPause(); return }
-        if !self.isPlaying && self.stoppedAtEnd {
-            self.seek(timestamp: 0.0, play: true)
-            return
-        }
-        self.isPlaying.toggle()
-        self.resetMediaDataStarvation()
-        self.updateInternalState()
-    }
-    
-    public func seek(timestamp: Double, play: Bool?) {
-        guard !hasFailed else { return }
-        if let player = isolatedDirectPlayer {
-            player.seek(timestamp: timestamp, play: play)
-            self.onSeeked?()
-            return
-        }
-        guard let sampleSynchronizer else { return }
-        self.didSeekOnce = true
-        let currentTimestampSeconds = self.pendingSeekTimestamp ?? self.synchronizerCurrentTimeSeconds()
-        if currentTimestampSeconds == timestamp {
-            if let play {
-                self.isPlaying = play
-            }
-            self.shouldNotifySeeked = true
-            if !self.didSetSourceSeek {
-                self.didSetSourceSeek = true
-                self.pendingVideoFrameTimestamp = timestamp
-                self.source.seek(id: self.seekId, position: timestamp)
-            }
-            self.resetMediaDataStarvation()
-            self.updateInternalState()
-            return
-        }
-        
-        self.seekId += 1
-        let _ = self.renderGeneration.swap(self.seekId)
-        self.hasStartedSinceSeek = false
-        self.seekTimestamp = timestamp
-        let seekId = self.seekId
-        self.stoppedAtEnd = false
-        self.pendingSeekTimestamp = timestamp
-        self.pendingVideoFrameTimestamp = timestamp
-        self.pendingVideoFramePresentation = nil
-        self.pendingContinuePlaybackAfterSeekToTimestamp = timestamp
-        if let play {
-            self.isPlaying = play
-        }
-        self.shouldNotifySeeked = true
-        
-        self.renderSynchronizerRate = 0.0
-        sampleSynchronizer.setRate(0.0, atSeconds: nil)
-
-        self.videoIsRequestingMediaData = false
-        sampleSynchronizer.videoQueue.stopRequestingMediaData()
-        sampleSynchronizer.videoQueue.flush()
-        if let audioQueue = self.audioQueue {
-            self.audioIsRequestingMediaData = false
-            audioQueue.stopRequestingMediaData()
-            audioQueue.flush()
-        }
-        sampleSynchronizer.setRate(0.0, atSeconds: timestamp)
-        self.resetMediaDataStarvation()
-        self.updateInternalState()
-
-        self.didSetSourceSeek = true
-        self.source.seek(id: self.seekId, position: timestamp)
-        
-        self.loadedPartsMediaData.with { [weak self] loadedPartsMediaData in
-            loadedPartsMediaData.parts.removeAll()
-            loadedPartsMediaData.seekFromMinTimestamp = timestamp
-            loadedPartsMediaData.audioNormalizer = nil
-            loadedPartsMediaData.lastVideoSeekFrame = nil
-            
-            Queue.mainQueue().async {
-                guard let self else {
-                    return
-                }
-                
-                if self.seekId == seekId {
-                    self.pendingSeekTimestamp = nil
-                    self.updateInternalState()
-                }
-            }
-        }
-    }
-
-    public func setBaseRate(_ baseRate: Double) {
-        if let player = isolatedDirectPlayer { player.setBaseRate(baseRate); return }
-        self.baseRate = baseRate
-        self.resetMediaDataStarvation()
-        self.updateInternalState()
-    }
-
-    private func noteVideoStarvation(didEnqueue: Bool) {
-        self.videoStarvationBackoff = didEnqueue ? 0.0 : (self.videoStarvationBackoff <= 0.0 ? 1.0 / 60.0 : min(self.videoStarvationBackoff * 2.0, 1.0))
-        self.videoRearmNotBefore = PlatformClock.now + self.videoStarvationBackoff
-    }
-
-    private func noteAudioStarvation(didEnqueue: Bool) {
-        self.audioStarvationBackoff = didEnqueue ? 0.0 : (self.audioStarvationBackoff <= 0.0 ? 1.0 / 60.0 : min(self.audioStarvationBackoff * 2.0, 1.0))
-        self.audioRearmNotBefore = PlatformClock.now + self.audioStarvationBackoff
     }
 
     private func mediaDataAvailable() {
-        Queue.mainQueue().async { [weak self] in
-            guard let self else { return }
-            self.resetMediaDataStarvation()
-            self.updateInternalState()
-        }
+        Queue.mainQueue().async { [weak self] in self?.step(TelegramChunkDataAvailable) }
     }
 
-    private func resetMediaDataStarvation() {
-        self.videoStarvationBackoff = 0.0
-        self.audioStarvationBackoff = 0.0
-        self.videoRearmNotBefore = 0.0
-        self.audioRearmNotBefore = 0.0
-    }
-
-    private static func differsBeyondTiming(_ lhs: MediaPlayerStatus, _ rhs: MediaPlayerStatus) -> Bool {
-        return lhs.duration != rhs.duration || lhs.dimensions != rhs.dimensions || lhs.baseRate != rhs.baseRate || lhs.seekId != rhs.seekId || lhs.status != rhs.status || lhs.volume != rhs.volume
-    }
-
-    private func emitStatus(_ status: MediaPlayerStatus, isPlayingLike: Bool, now: Double) {
-        let shouldEmit: Bool
-        if let lastEmittedStatus = self.lastEmittedStatus {
-            if ChunkMediaPlayerV2.differsBeyondTiming(status, lastEmittedStatus) {
-                shouldEmit = true
-            } else if isPlayingLike {
-                shouldEmit = now - self.lastStatusEmitTimestamp >= 1.0 / 10.0
-            } else {
-                shouldEmit = status.timestamp != lastEmittedStatus.timestamp
-            }
-        } else {
-            shouldEmit = true
-        }
-        if !shouldEmit {
-            return
-        }
-
-        self.lastEmittedStatus = status
-        self.lastStatusEmitTimestamp = now
-        self.statusPromise.set(status)
-    }
-
-    private func failPlayback(seekId: Int) {
-        guard self.seekId == seekId, !hasFailed else { return }
-        hasFailed = true
-        self.seekId += 1
-        let _ = renderGeneration.swap(self.seekId)
-        isPlaying = false
-        pendingSeekTimestamp = nil
-        pendingVideoFrameTimestamp = nil
-        pendingVideoFramePresentation = nil
-        pendingContinuePlaybackAfterSeekToTimestamp = nil
-        shouldNotifySeeked = false
-        renderSynchronizerRate = 0
-        sampleSynchronizer?.setRate(0, atSeconds: nil)
-        videoIsRequestingMediaData = false
-        audioIsRequestingMediaData = false
-        videoQueue?.stopRequestingMediaData()
-        videoQueue?.flushAndRemoveImage()
-        audioQueue?.stopRequestingMediaData()
-        audioQueue?.flush()
-        partsStateDisposable?.dispose()
-        partsStateDisposable = nil
-        updateTimer?.invalidate()
-        updateTimer = nil
-        playbackSelection = nil
-        playbackReaders = PlaybackReaders()
-        loadedPartsMediaData.with { data in
-            data.hasFailed = true
-            data.parts.removeAll()
-            data.ids.removeAll()
-            data.lastVideoSeekFrame = nil
-            data.audioNormalizer = nil
-        }
-        let timestamp = synchronizerCurrentTimeSeconds()
-        source.updatePlaybackState(seekTimestamp: seekTimestamp, position: timestamp, isPlaying: false)
-        statusPromise.set(MediaPlayerStatus(generationTimestamp: 0, duration: partsState.duration ?? 0, dimensions: videoDimensions, timestamp: timestamp, baseRate: baseRate, volume: volume, seekId: self.seekId, status: .paused))
-    }
-
-    private func triggerRequestMediaData(now: Double, requestAudio: Bool) {
-        if self.playbackSelection?.parts.isEmpty == true { return }
-        guard let sampleSynchronizer else { return }
+    private func requestVideo(_ videoTarget: any PlatformSampleQueue, seekId: Int, videoSeekTimestamp: Double?) {
         let loadedPartsMediaData = self.loadedPartsMediaData
-        let seekId = self.seekId
         let renderGeneration = self.renderGeneration
-        let videoSeekTimestamp = self.pendingVideoFrameTimestamp
+        let didNotifySentVideoFrames = self.didNotifySentVideoFrames
+        let reportsDimensions = self.onVideoFrameDimensions != nil
+        videoTarget.stopRequestingMediaData()
+        videoTarget.requestMediaDataWhenReady(on: self.dataQueue.queue, using: { [weak self] in
+            if let loadedPartsMediaData = loadedPartsMediaData.unsafeGet() {
+                let bufferFillResult = ChunkMediaPlayerV2.fillRendererBuffer(bufferTarget: videoTarget, loadedPartsMediaData: loadedPartsMediaData, isVideo: true, videoSeekTimestamp: videoSeekTimestamp, generation: renderGeneration, expectedGeneration: seekId, reportsDimensions: reportsDimensions)
+                guard renderGeneration.with({ $0 == seekId }) else {
+                    return
+                }
+                if bufferFillResult.failed {
+                    videoTarget.stopRequestingMediaData()
+                    Queue.mainQueue().async { [weak self] in self?.step(TelegramChunkFailed, id: seekId) }
+                    return
+                }
+                let needsRearm = bufferFillResult.bufferIsReadyForMoreData
+                let seekFrame = bufferFillResult.seekFrame
+                if needsRearm {
+                    videoTarget.stopRequestingMediaData()
+                }
+                if needsRearm || seekFrame != nil || bufferFillResult.dimensions != nil {
+                    let didEnqueue = bufferFillResult.didEnqueue
+                    let dimensions = bufferFillResult.dimensions
+                    Queue.mainQueue().async {
+                        guard let self, renderGeneration.with({ $0 == seekId }) else {
+                            return
+                        }
+                        if let dimensions {
+                            self.onVideoFrameDimensions?(dimensions)
+                        }
+                        if let seekFrame {
+                            if reportsDimensions, dimensions == nil {
+                                self.onVideoFrameDimensions?(Self.presentationDimensions(seekFrame))
+                            }
+                            self.presentVideoSeekFrame(seekFrame, on: videoTarget, seekId: seekId)
+                        } else if needsRearm {
+                            self.step(TelegramChunkVideoStarved, flags: didEnqueue ? 1 : 0)
+                        }
+                    }
+                }
+                if !didNotifySentVideoFrames && bufferFillResult.didEnqueue {
+                    Queue.mainQueue().async {
+                        guard let self, renderGeneration.with({ $0 == seekId }) else {
+                            return
+                        }
+                        self.notifySentVideoFrames()
+                    }
+                }
+            }
+        })
+    }
 
-        if !self.videoIsRequestingMediaData, now >= self.videoRearmNotBefore {
-            self.videoIsRequestingMediaData = true
-            let videoTarget = sampleSynchronizer.videoQueue
-            let didNotifySentVideoFrames = self.didNotifySentVideoFrames
-            let reportsDimensions = self.onVideoFrameDimensions != nil
-            videoTarget.stopRequestingMediaData()
-            videoTarget.requestMediaDataWhenReady(on: self.dataQueue.queue, using: { [weak self] in
-                if let loadedPartsMediaData = loadedPartsMediaData.unsafeGet() {
-                    let bufferFillResult = ChunkMediaPlayerV2.fillRendererBuffer(bufferTarget: videoTarget, loadedPartsMediaData: loadedPartsMediaData, isVideo: true, videoSeekTimestamp: videoSeekTimestamp, generation: renderGeneration, expectedGeneration: seekId, reportsDimensions: reportsDimensions)
-                    guard renderGeneration.with({ $0 == seekId }) else {
-                        return
-                    }
-                    if bufferFillResult.failed {
-                        videoTarget.stopRequestingMediaData()
-                        Queue.mainQueue().async { [weak self] in self?.failPlayback(seekId: seekId) }
-                        return
-                    }
-                    let needsRearm = bufferFillResult.bufferIsReadyForMoreData
-                    let seekFrame = bufferFillResult.seekFrame
-                    if needsRearm {
-                        videoTarget.stopRequestingMediaData()
-                    }
-                    if needsRearm || seekFrame != nil || bufferFillResult.dimensions != nil {
-                        let didEnqueue = bufferFillResult.didEnqueue
-                        let dimensions = bufferFillResult.dimensions
-                        Queue.mainQueue().async {
-                            guard let self, self.seekId == seekId else {
-                                return
-                            }
-                            if let dimensions {
-                                self.onVideoFrameDimensions?(dimensions)
-                            }
-                            if let seekFrame {
-                                if reportsDimensions, dimensions == nil {
-                                    self.onVideoFrameDimensions?(Self.presentationDimensions(seekFrame))
-                                }
-                                self.presentVideoSeekFrame(seekFrame, on: videoTarget, seekId: seekId)
-                            } else if needsRearm {
-                                self.videoIsRequestingMediaData = false
-                                self.noteVideoStarvation(didEnqueue: didEnqueue)
-                            }
-                            self.updateTimerState()
+    private func requestSound(seekId: Int) {
+        guard let audioTarget = self.audioQueue else { return }
+        let loadedPartsMediaData = self.loadedPartsMediaData
+        let renderGeneration = self.renderGeneration
+        audioTarget.stopRequestingMediaData()
+        audioTarget.requestMediaDataWhenReady(on: self.dataQueue.queue, using: { [weak self] in
+            if let loadedPartsMediaData = loadedPartsMediaData.unsafeGet() {
+                let bufferFillResult = ChunkMediaPlayerV2.fillRendererBuffer(bufferTarget: audioTarget, loadedPartsMediaData: loadedPartsMediaData, isVideo: false, videoSeekTimestamp: nil, generation: renderGeneration, expectedGeneration: seekId)
+                guard renderGeneration.with({ $0 == seekId }) else {
+                    return
+                }
+                if bufferFillResult.failed {
+                    audioTarget.stopRequestingMediaData()
+                    Queue.mainQueue().async { [weak self] in self?.step(TelegramChunkFailed, id: seekId) }
+                    return
+                }
+                if bufferFillResult.bufferIsReadyForMoreData {
+                    audioTarget.stopRequestingMediaData()
+                    let didEnqueue = bufferFillResult.didEnqueue
+                    Queue.mainQueue().async {
+                        guard let self, renderGeneration.with({ $0 == seekId }) else {
+                            return
                         }
-                    }
-                    if !didNotifySentVideoFrames && bufferFillResult.didEnqueue {
-                        Queue.mainQueue().async {
-                            guard let self, self.seekId == seekId else {
-                                return
-                            }
-                            self.notifySentVideoFrames()
-                        }
+                        self.step(TelegramChunkAudioStarved, flags: didEnqueue ? 1 : 0)
                     }
                 }
-            })
-        }
-        
-        if requestAudio, !self.audioIsRequestingMediaData, now >= self.audioRearmNotBefore, let audioTarget = self.audioQueue {
-            self.audioIsRequestingMediaData = true
-            let loadedPartsMediaData = self.loadedPartsMediaData
-            audioTarget.stopRequestingMediaData()
-            audioTarget.requestMediaDataWhenReady(on: self.dataQueue.queue, using: { [weak self] in
-                if let loadedPartsMediaData = loadedPartsMediaData.unsafeGet() {
-                    let bufferFillResult = ChunkMediaPlayerV2.fillRendererBuffer(bufferTarget: audioTarget, loadedPartsMediaData: loadedPartsMediaData, isVideo: false, videoSeekTimestamp: nil, generation: renderGeneration, expectedGeneration: seekId)
-                    guard renderGeneration.with({ $0 == seekId }) else {
-                        return
-                    }
-                    if bufferFillResult.failed {
-                        audioTarget.stopRequestingMediaData()
-                        Queue.mainQueue().async { [weak self] in self?.failPlayback(seekId: seekId) }
-                        return
-                    }
-                    if bufferFillResult.bufferIsReadyForMoreData {
-                        audioTarget.stopRequestingMediaData()
-                        let didEnqueue = bufferFillResult.didEnqueue
-                        Queue.mainQueue().async {
-                            guard let self, self.seekId == seekId else {
-                                return
-                            }
-                            self.audioIsRequestingMediaData = false
-                            self.noteAudioStarvation(didEnqueue: didEnqueue)
-                        }
-                    }
-                }
-            })
-        }
+            }
+        })
     }
 
     private func presentVideoSeekFrame(_ sampleBuffer: AnyObject, on target: any PlatformSampleQueue, seekId: Int) {
-        let display = self.seekFrameDisplay
+        let display = self.sampleSynchronizer?.seekFrameDisplay
         let presentation = self.renderGeneration.with { generation -> PlatformVideoFramePresentation? in
             guard generation == seekId else { return nil }
             let frameID: UInt32?
@@ -977,8 +469,7 @@ public final class ChunkMediaPlayerV2 {
         }
         guard let presentation else { return }
         self.pendingVideoFramePresentation = presentation
-        self.notifySentVideoFrames()
-        self.updateInternalState()
+        self.step(TelegramChunkFramePresented)
     }
 
     private func notifySentVideoFrames() {
@@ -1091,11 +582,7 @@ public final class ChunkMediaPlayerV2 {
             case .endOfStream:
                 media.isFinished = true
             case .error:
-                loadedPartsMediaData.hasFailed = true
-                loadedPartsMediaData.parts.removeAll()
-                loadedPartsMediaData.ids.removeAll()
-                loadedPartsMediaData.lastVideoSeekFrame = nil
-                loadedPartsMediaData.audioNormalizer = nil
+                loadedPartsMediaData.fail()
                 result.failed = true
                 return result
             }

@@ -2,7 +2,6 @@ import Foundation
 import ChatCore
 import FeatureNavigation
 import InlineText
-import InlineStickers
 import LottiePlayer
 import TelegramUtils
 import InputDataUI
@@ -57,8 +56,7 @@ final class ChatEmptyPeerOverlay {
         let key = EmojiFrames.descriptor(fileId: id, file: file, tintable: tint == nil ? nil : true)
         usedFrames.insert(key)
         if frames[key] == nil {
-            frames[key] = EmojiFrames.register(fileId: id, file: file, context: context, explicitColor: tint,
-                resolveFile: { [weak context] id in context?.inlinePacksContext.load(fileId: id) ?? .single(nil) })?.registration
+            frames[key] = EmojiFrames.register(fileId: id, file: file, context: context, explicitColor: tint)?.registration
         }
         return frames[key]?.key
     }

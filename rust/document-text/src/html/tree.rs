@@ -139,7 +139,9 @@ impl<'a, 'b> Tree<'a, 'b> {
 
     fn start_marker(&mut self, item: Tag<'a>) {
         let is_list = |frame: &Frame<'_>| matches!(frame.tag.name.element, Element::Ol | Element::Ul);
-        let depth = self.stack.iter().filter(|frame| is_list(frame)).count();
+        let lists = self.stack.iter().filter(|frame| is_list(frame));
+        let indent = lists.clone().map(|frame| frame.tag.indent).max().unwrap_or(0).max(item.indent);
+        let depth = lists.count() + usize::from(indent);
         let Some(list) = self
             .stack
             .iter_mut()
@@ -161,6 +163,14 @@ impl<'a, 'b> Tree<'a, 'b> {
         list.ordinal = ordinal.map(|number| number.saturating_add(if list.tag.reversed { -1 } else { 1 }));
         if !self.style.has(INVISIBLE) {
             self.marker = marker.label(ordinal, depth.saturating_sub(1) * 2);
+        }
+    }
+
+    pub fn mark_task(&mut self, is_checked: bool, level: u8) {
+        if !self.style.has(HIDDEN) {
+            let indent = usize::from(level.saturating_sub(1)) * 2;
+            let mark = if is_checked { '\u{2611}' } else { '\u{2610}' };
+            self.marker = Some(format!("{:indent$}{mark}", ""));
         }
     }
 

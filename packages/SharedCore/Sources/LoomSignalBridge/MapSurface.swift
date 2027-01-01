@@ -7,7 +7,7 @@ import PlatformServices
 final class MapSurface: DesktopMapSurface {
     private static let locationBlue = PlatformColor(0x007aff)
 
-    private let view = MapSurface.makeView(), pinView = MapSurface.makeView(), slot = LoomLayerSlot()
+    private let page = MapSurface.makePage(), pin = MapSurface.makePage(), slot = LoomLayerSlot()
     private let picture = SimpleLayer(), tiles = SimpleLayer(), accuracy = MapSurface.disc(locationBlue.withAlphaComponent(0.15)), user = MapSurface.disc(.white, CGRect(x: 0, y: 0, width: 22, height: 22))
     private let icon = SimpleLayer(), portrait = SimpleLayer(), face = MapSurface.disc(nil, CGRect(x: 1, y: 1, width: 40, height: 40))
     private var shown: [LoomPixelImage?] = []
@@ -16,13 +16,16 @@ final class MapSurface: DesktopMapSurface {
     var onMagnify: ((_ change: CGFloat, _ point: CGPoint) -> Void)?
     var onPressPin: (() -> Void)?
     var onScaleChange: (() -> Void)?
+    private var view: any LoomPageView { page.platformView }
+    private var pinView: any LoomPageView { pin.platformView }
     var host: PlatformHost { (view as LoomHost) as! PlatformHost }
     var scale: CGFloat { view.window?.backingScaleFactor ?? System.backingScale }
 
-    private static func makeView() -> LoomView {
-        let view = LoomView(document: Document(), trust: .app)
-        view.backgroundToken = "clear"
-        return view
+    private static func makePage() -> LoomApplicationPage {
+        let page = LoomApplicationPage(id: "map.surface", document: Document(), context: LoomUIContext(theme: .light, localize: { $0 }), initialState: [:], frame: .zero, trust: .app)
+        page.startSources()
+        page.platformView.backgroundToken = "clear"
+        return page
     }
 
     private static func ink(_ color: PlatformColor) -> LoomColor { .loomSRGB(red: color.sRGB.redComponent, green: color.sRGB.greenComponent, blue: color.sRGB.blueComponent, alpha: color.alpha) }
@@ -52,12 +55,14 @@ final class MapSurface: DesktopMapSurface {
         for part in [slot.view, pinView] { view.addSubview(part) }
         pinView.isHidden = true
         pinView.allowsHitTest = { _ in false }
-        pinView.hostAccessibilityIsElement = { true }
-        Hosts.current.setAccessibility(pinView, role: .button, actions: nil)
-        Hosts.current.onAccessibility(pinView, press: { [weak self] in
+        Hosts.current.setAccessibility(pinView, role: .button)
+        #if !os(macOS) || LOOM_PORTABLE
+        (pinView as? LoomView)?.hostAccessibilityIsElement = { true }
+        (pinView as? LoomView)?.accessibility.press = { [weak self] in
             self?.onPressPin?()
             return self?.onPressPin != nil
-        }, showMenu: { false })
+        }
+        #endif
         view.onHostLayout = { [weak self] in self?.layout() }
         view.onWindowChange = { [weak self] _ in self?.onScaleChange?() }
         view.onHostPrimaryPointer = { [weak self] in self?.pass($0, at: $1) ?? false }

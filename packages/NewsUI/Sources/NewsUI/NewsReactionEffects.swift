@@ -9,6 +9,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramMedia
+import TelegramUtils
 
 enum NewsReactionEffects {
     static func play(context: any AccountContextProtocol, landing: NewsReactionLanding) {
@@ -33,7 +34,7 @@ enum NewsReactionEffects {
             let file = (available.centerAnimation ?? available.selectAnimation)._parse()
             return InlineStickerItemLayer(account: context.account, file: file, size: CGSize(width: side * 2, height: side * 2), playPolicy: .framesCount(1))
         case let .custom(fileId):
-            return InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileId, file: nil, emoji: ""), size: CGSize(width: side + 3, height: side + 3))
+            return InlineStickerItemLayer(account: context.account, inlinePacksContext: EmojiFrames.files(for: context.engine), emoji: .init(fileId: fileId, file: nil, emoji: ""), size: CGSize(width: side + 3, height: side + 3))
         case .stars:
             return nil
         }
@@ -129,7 +130,7 @@ enum NewsReactionEffects {
         case .builtin:
             reaction = context.reactions.stateValue |> take(1) |> map { $0?.reactions.first(where: { $0.value == value }) }
         case let .custom(fileId):
-            reaction = combineLatest(context.reactions.stateValue |> take(1), context.inlinePacksContext.load(fileId: fileId) |> take(1)) |> map { state, file in
+            reaction = combineLatest(context.reactions.stateValue |> take(1), EmojiFrames.file(id: fileId, context: context) |> take(1)) |> map { state, file in
                 state?.reactions.first(where: { $0.value.string == file?.customEmojiText })
             }
         case .stars:

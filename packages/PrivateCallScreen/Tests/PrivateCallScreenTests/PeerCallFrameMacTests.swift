@@ -14,8 +14,8 @@ extension PeerCallFrameTests {
         return [(1, 1), (3, 1), (1, 3), (3, 3)].map { x, y in Int(bytes[(image.height * y / 4 * image.width + image.width * x / 4) * 4]) }
     }
 
-    private func drawn(_ view: LoomView) -> [Int] {
-        view.renderedImage(of: view.bounds, scale: 1).map { quadrants(PlatformImage($0)) } ?? []
+    private func drawn(_ view: any LoomPageView) -> [Int] {
+        view.layer.flatMap { root in LoomRaster.image(in: view.bounds, scale: 1, flipped: view.isFlipped) { root.render(in: $0) } }.map { quadrants(PlatformImage($0)) } ?? []
     }
 
     func testTheDocumentTurnsAndMirrorsFramesLikeTheFrameRenderer() throws {
@@ -59,11 +59,10 @@ extension PeerCallFrameTests {
         let call = makeExternal(.active(startTime: startedSecondsAgo(10), reception: 4, emoji: ""), videoState: .active(true), remoteVideoState: .active)
         surface.update(peerCallState(PeerCallState(), applying: call), arguments: arguments, videos: videos)
         view.updateNow()
-        let slot = try XCTUnwrap(view.element(withId: "video_v2"))
-        let picture = try XCTUnwrap(slot.children.last?.renderObject as? CALayer)
+        let picture = try XCTUnwrap(view.attachmentLayers(id: "video_v2").last)
         XCTAssertEqual(picture.bounds.size, CGSize(width: 190, height: 106))
-        view.runtime.set("videosSwapped", .bool(true))
-        view.runtime.set("videoMove", .double(0.2))
+        surface.controller.set("videosSwapped", .bool(true))
+        surface.controller.set("videoMove", .double(0.2))
         view.updateNow()
         XCTAssertEqual(picture.bounds.size, CGSize(width: 720, height: 560))
         XCTAssertTrue((picture.animationKeys() ?? []).contains { (picture.animation(forKey: $0) as? CASpringAnimation)?.keyPath?.hasPrefix("bounds") == true }, "\(picture.animationKeys() ?? [])")
@@ -76,7 +75,7 @@ extension PeerCallFrameTests {
         let call = makeExternal(.active(startTime: startedSecondsAgo(10), reception: 4, emoji: ""), videoState: .active(true))
         surface.update(peerCallState(PeerCallState(), applying: call), arguments: arguments, videos: [.init(view: camera, isIncoming: false)])
         view.updateNow()
-        let handle = view.rect(of: try XCTUnwrap(view.element(withId: "videoHandle")))
+        let handle = try XCTUnwrap(view.pageRect(id: "videoHandle"))
         func event(_ type: NSEvent.EventType, dx: CGFloat) throws -> NSEvent {
             let point = view.convert(CGPoint(x: handle.midX + dx, y: handle.midY), to: nil)
             return try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
@@ -84,10 +83,10 @@ extension PeerCallFrameTests {
         }
         view.mouseDown(with: try event(.leftMouseDown, dx: 0))
         view.mouseDragged(with: try event(.leftMouseDragged, dx: 1))
-        guard case let .record(drag)? = view.runtime.value(of: "drag") else { return XCTFail("a 1 pt drag did not start") }
+        guard case let .record(drag)? = view.value(of: "drag") else { return XCTFail("a 1 pt drag did not start") }
         XCTAssertEqual(drag["dx"]?.asDouble, 1)
         view.mouseUp(with: try event(.leftMouseUp, dx: 1))
-        XCTAssertEqual(view.runtime.value(of: "drag"), .null)
-        XCTAssertEqual(view.runtime.value(of: "videosSwapped"), .bool(false))
+        XCTAssertEqual(view.value(of: "drag"), .null)
+        XCTAssertEqual(view.value(of: "videosSwapped"), .bool(false))
     }
 }

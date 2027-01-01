@@ -2,6 +2,7 @@
 
 mod assets;
 mod bodies;
+mod download;
 mod escape;
 mod instant_page;
 mod json;
@@ -25,6 +26,14 @@ pub use instant_page::{
 };
 pub use json::{JsonText, Node};
 pub use name::is_device as is_windows_device_name;
+pub use download::{
+    AutoDownloadRule, PreparedDownloadName, SavedFileVerdict, SystemKind, auto_download_allowed,
+    can_open_risky_extension, clamp_downloaded_timestamp, download_candidate, finish_download_name,
+    is_danger_auto_download_extension, is_document, is_plain_extension, is_preview_warning_extension,
+    is_risky_file_extension, is_risky_for_linux, is_risky_for_system, is_risky_for_windows, neutral_suffix,
+    path_extension, path_starts_with, prepare_download_name, resolve_download_name, restore_folder_parents,
+    saved_file_verdict, windows_component,
+};
 pub use name::{ExportName, LengthUnit, Names};
 pub use pages::{
     Account, ChatEntry, IndexPage, InfoRow, ListEntry, MenuItem, Profile, Story, chats_page, index_page, list_page,

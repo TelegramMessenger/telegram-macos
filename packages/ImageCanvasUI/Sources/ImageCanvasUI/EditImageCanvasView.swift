@@ -207,7 +207,7 @@ final class EditImageCanvasTextEditor: PlatformTextEditorHost {
 
     func showEditorMenu(_ commands: [PlatformTextCommand], event: PlatformInputEvent) -> Bool {
         let edits = commands.filter { $0.kind != .paste || Platform.current.pasteboard.hasString }
-        guard !edits.isEmpty, let view = input.surface as? LoomView else { return false }
+        guard !edits.isEmpty, let view = input.surface as? any LoomPageView else { return false }
         view.showMenu(LoomMenuHost.editingItems(edits), event: event)
         return true
     }

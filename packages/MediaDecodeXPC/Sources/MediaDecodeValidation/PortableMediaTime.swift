@@ -66,7 +66,6 @@ public struct PortableMediaTime: Hashable, Comparable {
 
     public static func + (left: Self, right: Self) -> Self { combine(left, right, right.value) }
     public static func - (left: Self, right: Self) -> Self { combine(left, right, -right.value) }
-    public static func += (left: inout Self, right: Self) { left = left + right }
 
     private var rank: Int {
         switch kind {

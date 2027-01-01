@@ -37,13 +37,8 @@ extension LoomPageView {
         let local = convert(point, from: nil)
         let visible = visibleRect
         guard window != nil, visible.contains(local) else { return nil }
-        let frame: CGRect, key: String
-        if let view = self as? LoomView, let row = view.deepestElement(at: local, where: { item($0.style.id) != nil }) {
-            (frame, key) = (view.rect(of: row), row.style.id)
-        } else if let row = renderedRow(at: local), let id = row.key.asString {
-            (frame, key) = (row.rect, id)
-        } else { return nil }
-        guard let target = item(key) else { return nil }
+        guard let row = renderedRow(at: local), let target = row.key.asString.flatMap(item) else { return nil }
+        let frame = row.rect
         let inset = NSRect(x: frame.minX + insets.left, y: frame.minY + insets.top,
                            width: frame.width - insets.left - insets.right, height: frame.height - insets.top - insets.bottom)
         let rect = inset.intersection(visible)
@@ -222,7 +217,7 @@ final class ChatListLoomBody {
     private var countScroll: ((Bool) -> Void)?
     private var collapseShift: (key: String, height: CGFloat)?
     private struct AutohideCollapse {
-        let position: LoomView.LoomScrollPosition?
+        let position: LoomScrollPosition?
         let offset: CGFloat
     }
     private var liveMax: CGFloat = 0
@@ -236,7 +231,6 @@ final class ChatListLoomBody {
             ChatListLoomRows.applyRowTheme(&context.theme, presentation: theme)
             return context
         }
-        ChatListFolderLoomPointer.register()
         guard let screen = try? LoomScreenController(.bundled(id: "chatlist.list", bundle: .module), environment: environment) else { return nil }
         self.context = context
         let rowImages = ChatListLoomRows.RowImages(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
@@ -418,7 +412,7 @@ final class ChatListLoomBody {
         let result = prepared.rows
         let scrollToTop = prepared.scrollToTop
         observeScrollIfNeeded()
-        var pageHold: LoomView.LoomScrollPosition?, after: RowID?
+        var pageHold: LoomScrollPosition?, after: RowID?
         if scrollToTop == nil, !acceptPage(prepared.pagingSnapshot, holding: &pageHold, after: &after) {
             _ = preparation.opsSynced.swap(false)
             return
@@ -441,7 +435,9 @@ final class ChatListLoomBody {
         updateSelection(folderId: prepared.folderId)
         publishStateRows()
         keepSessionSpoken()
-        if let old = screen.loomView { configureScrollPrefetch(old) }
+        #if !os(macOS) || LOOM_PORTABLE
+        screen.loomView.map(configureScrollPrefetch)
+        #endif
         if !result.peers.isEmpty { screenResources.avatars.update(result.peers) }
         autohide = result.autohide
         let (hold, collapse) = prepareViewportForRows(result, pageHold: pageHold, scrollToTop: scrollToTop, in: loomView)
@@ -496,7 +492,7 @@ final class ChatListLoomBody {
         return bannerKinds.contains(kind)
     }
 
-    private func finishRowUpdate(in loomView: any LoomPageView, animated: Bool, scrollToTop: Bool?, hold: LoomView.LoomScrollPosition?, collapse: AutohideCollapse?, keepsTop: Bool = false) {
+    private func finishRowUpdate(in loomView: any LoomPageView, animated: Bool, scrollToTop: Bool?, hold: LoomScrollPosition?, collapse: AutohideCollapse?, keepsTop: Bool = false) {
         let keep = keepsTop && collapse == nil && scrollToTop == nil && hold == nil
         let immediate = !animated || collapse != nil || hold != nil
         if keep || immediate || scrollToTop != nil {
@@ -560,7 +556,7 @@ final class ChatListLoomBody {
 
     func setContextMenuRow(_ key: String, visible: Bool) {
         if visible {
-            let fill = ChatListLoomRows.hex(theme.chatList.contextMenuBackgroundColor)
+            let fill = theme.chatList.contextMenuBackgroundColor.loomSRGBHex
             screen.set("contextMenuRow", .record(["id": .string(key), "fill": .string(fill)]))
         } else if case let .record(row)? = screen.slotValue("contextMenuRow"), row["id"]?.asString == key {
             screen.set("contextMenuRow", .null)
@@ -785,12 +781,12 @@ final class ChatListLoomBody {
         onLiveScrollEnd?()
     }
 
+    #if !os(macOS) || LOOM_PORTABLE
     private func configureScrollPrefetch(_ loomView: LoomView) {
         let defersPreparation = order.count >= Self.deferredPreparationMinimum
-        loomView.lazyViewportPadding = defersPreparation ? 0 : 0.25
-        loomView.renderMargins = (create: defersPreparation ? 0 : 140, keep: 140)
-        loomView.lazyKeep = defersPreparation ? 4 : 10
+        (loomView.lazyViewportPadding, loomView.lazyKeep) = defersPreparation ? (0, 4) : (0.25, 10)
     }
+    #endif
 
     private func observeScrollIfNeeded() {
         guard screen.onScroll == nil, let loomView = screen.platformView else { return }
@@ -818,7 +814,12 @@ final class ChatListLoomBody {
         }
         loomView.shouldScroll = { [weak self] event in
             if let event = event.platformEvent, event.scrollPhase == .began { self?.startsSideways = event.scrollingDeltaY == 0 && event.scrollingDeltaX != 0 }
-            if self?.context.window.inLiveSwiping == true, self?.screen.loomView != nil || self?.startsSideways != true { return false }
+            #if os(macOS) && !LOOM_PORTABLE
+            let isPassed = self?.startsSideways == true
+            #else
+            let isPassed = false
+            #endif
+            if self?.context.window.inLiveSwiping == true, !isPassed { return false }
             return !(event.platformEvent.flatMap { self?.scrollEvent($0) } ?? false)
         }
         refreshPluginBadges()
@@ -850,11 +851,11 @@ final class ChatListLoomBody {
         loomView.preservesPointerFocus = { [weak loomView] point in
             loomView?.hitID(at: point) { banners.contains($0) || $0.hasPrefix("topic-preview-") || $0.hasPrefix("mini-app-") } != nil
         }
+        #if !os(macOS) || LOOM_PORTABLE
         guard let loomView = screen.loomView else { return }
-        loomView.lazyMargin = 0.25
-        loomView.fadesOffscreenListMoves = true
-        loomView.requiresHorizontalRevealStart = true
+        (loomView.lazyMargin, loomView.fadesOffscreenListMoves, loomView.requiresHorizontalRevealStart) = (0.25, true, true)
         loomView.onClaimedRevealScroll = { [weak self] event in if let event = event.platformEvent { _ = self?.onScrollEvent?(event) } }
+        #endif
     }
 
     func refreshPluginBadges() {
@@ -881,11 +882,11 @@ final class ChatListLoomBody {
         screen.set("paging", ["earlier": .bool(page.list.hasEarlier), "later": .bool(page.list.hasLater), "loading": .bool(page.list.isLoading), "folder": .int(Int(page.query.filter.folderId))])
     }
 
-    private func prepareViewportForRows(_ result: ChatListLoomRows.Prepared, pageHold: LoomView.LoomScrollPosition?, scrollToTop: Bool?, in loomView: (any LoomPageView)?) -> (LoomView.LoomScrollPosition?, AutohideCollapse?) {
+    private func prepareViewportForRows(_ result: ChatListLoomRows.Prepared, pageHold: LoomScrollPosition?, scrollToTop: Bool?, in loomView: (any LoomPageView)?) -> (LoomScrollPosition?, AutohideCollapse?) {
         let flipped = hideContent.map { $0 != result.hideContent } ?? false
         hideContent = result.hideContent
         if flipped { beginHideFlip(collapse: result.hideContent) }
-        let fill = ChatListLoomRows.hex(theme.chatList.activeDraggingBackgroundColor)
+        let fill = theme.chatList.activeDraggingBackgroundColor.loomSRGBHex
         if fill != litFill {
             litFill = fill
             screen.set("litFill", .string(fill))
@@ -896,7 +897,7 @@ final class ChatListLoomBody {
         return (hold, collapse)
     }
 
-    private func acceptPage(_ next: ChatListPagingSnapshot?, holding position: inout LoomView.LoomScrollPosition?, after: inout RowID?) -> Bool {
+    private func acceptPage(_ next: ChatListPagingSnapshot?, holding position: inout LoomScrollPosition?, after: inout RowID?) -> Bool {
         guard let previous = shownPagingSnapshot, let next, previous.query.filter == next.query.filter,
               case let .Index(index, _) = next.query.request, previous.query.request != next.query.request,
               let onMissedPage, let view = screen.platformView, let scroll = view.pageRect(id: Self.rowScope) else { return true }

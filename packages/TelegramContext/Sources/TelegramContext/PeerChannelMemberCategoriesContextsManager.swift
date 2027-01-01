@@ -8,11 +8,10 @@ enum PeerChannelMemberContextKey: Equatable, Hashable {
     case recentSearch(String)
     case mentions(threadId: EngineMessage.Id?, query: String?)
     case admins
-    case contacts(String?)
-    case bots(String?)
-    case restrictedAndBanned(String?)
-    case restricted(String?)
-    case banned(String?)
+    case contacts
+    case restrictedAndBanned(String)
+    case restricted
+    case banned
     
 }
 
@@ -198,9 +197,9 @@ public final class PeerChannelMemberCategoriesContextsManager {
         }
     }
     
-    public func mentions(peerId: EnginePeer.Id, threadMessageId: EngineMessage.Id?, searchQuery: String? = nil, requestUpdate: Bool = true, updated: @escaping (ChannelMemberListState) -> Void) -> (Disposable, PeerChannelMemberCategoryControl?) {
+    public func mentions(peerId: EnginePeer.Id, threadMessageId: EngineMessage.Id?, searchQuery: String?, updated: @escaping (ChannelMemberListState) -> Void) -> (Disposable, PeerChannelMemberCategoryControl?) {
         let key: PeerChannelMemberContextKey = .mentions(threadId: threadMessageId, query: searchQuery)
-        return self.getContext(peerId: peerId, key: key, requestUpdate: requestUpdate, updated: updated)
+        return self.getContext(peerId: peerId, key: key, requestUpdate: true, updated: updated)
     }
     
     public func recent(peerId: EnginePeer.Id, searchQuery: String? = nil, requestUpdate: Bool = true, updated: @escaping (ChannelMemberListState) -> Void) -> (Disposable, PeerChannelMemberCategoryControl?) {
@@ -234,19 +233,19 @@ public final class PeerChannelMemberCategoriesContextsManager {
         return self.getContext(peerId: peerId, key: .admins, requestUpdate: true, updated: updated)
     }
     
-    public func restricted(peerId: EnginePeer.Id, searchQuery: String? = nil, updated: @escaping (ChannelMemberListState) -> Void) -> (Disposable, PeerChannelMemberCategoryControl?) {
-        return self.getContext(peerId: peerId, key: .restricted(searchQuery), requestUpdate: true, updated: updated)
+    public func restricted(peerId: EnginePeer.Id, updated: @escaping (ChannelMemberListState) -> Void) -> (Disposable, PeerChannelMemberCategoryControl?) {
+        return self.getContext(peerId: peerId, key: .restricted, requestUpdate: true, updated: updated)
     }
     
-    public func contacts(peerId: EnginePeer.Id, searchQuery: String? = nil, updated: @escaping (ChannelMemberListState) -> Void) -> (Disposable, PeerChannelMemberCategoryControl?) {
-        return self.getContext(peerId: peerId, key: .contacts(searchQuery), requestUpdate: true, updated: updated)
+    public func contacts(peerId: EnginePeer.Id, updated: @escaping (ChannelMemberListState) -> Void) -> (Disposable, PeerChannelMemberCategoryControl?) {
+        return self.getContext(peerId: peerId, key: .contacts, requestUpdate: true, updated: updated)
     }
     
-    public func banned(peerId: EnginePeer.Id, searchQuery: String? = nil, updated: @escaping (ChannelMemberListState) -> Void) -> (Disposable, PeerChannelMemberCategoryControl?) {
-        return self.getContext(peerId: peerId, key: .banned(searchQuery), requestUpdate: true, updated: updated)
+    public func banned(peerId: EnginePeer.Id, updated: @escaping (ChannelMemberListState) -> Void) -> (Disposable, PeerChannelMemberCategoryControl?) {
+        return self.getContext(peerId: peerId, key: .banned, requestUpdate: true, updated: updated)
     }
     
-    public func restrictedAndBanned(peerId: EnginePeer.Id, searchQuery: String? = nil, updated: @escaping (ChannelMemberListState) -> Void) -> (Disposable, PeerChannelMemberCategoryControl?) {
+    public func restrictedAndBanned(peerId: EnginePeer.Id, searchQuery: String, updated: @escaping (ChannelMemberListState) -> Void) -> (Disposable, PeerChannelMemberCategoryControl?) {
         return self.getContext(peerId: peerId, key: .restrictedAndBanned(searchQuery), requestUpdate: true, updated: updated)
     }
     

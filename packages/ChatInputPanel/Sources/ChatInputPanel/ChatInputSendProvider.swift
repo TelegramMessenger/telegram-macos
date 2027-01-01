@@ -15,8 +15,6 @@ public final class ChatInputSendProvider {
     private(set) var isDictating = false
     private var bubble: Value = .null
     private var bubbleTicker: LoomFrameLink?
-    private let glassDrag = ChatInputGlassDrag()
-    private var suppressDrag = false
 
     private var animates: Bool { ChatInputSendModel.animatesDictation(chatInteraction.context) }
 
@@ -25,8 +23,6 @@ public final class ChatInputSendProvider {
         screen = ChatInputPartScreen(kind: "sendcluster", state: [:], images: images)
         screen.onEvent = { [weak self] name, args in self?.perform(name, Array(args.dropFirst())) }
     }
-
-    func setGlassPress(_ press: @escaping ChatInputGlassPress) { glassDrag.press = press }
 
     private func perform(_ name: String, _ args: [Value]) {
         let part = args.first?.asString.flatMap(Part.init(rawValue:))
@@ -40,7 +36,6 @@ public final class ChatInputSendProvider {
                 ChatInputSendModel.activateSend(chatInteraction, dictating: isDictating)
             case .paid: ChatInputSendModel.activateSend(chatInteraction, dictating: isDictating)
             case .voice:
-                suppressDrag = false
                 guard ChatInputSendModel.toggleRecordMode(chatInteraction) else { return }
                 updateVoiceIcon(animated: true)
                 if let anchor = actionRegion(for: .voice) { ChatInputSendModel.showRecordModeTooltip(anchor: anchor) }
@@ -56,8 +51,6 @@ public final class ChatInputSendProvider {
             showSendMenu(atPointer: true)
         case ("partLong", .voice?):
             guard active == .voice, screen.menuView != nil else { return }
-            suppressDrag = true
-            glassDrag.drag(0, 0, true)
             chatInteraction.startRecording(locked: false, via: .longPress)
         case let ("partMenu", part?):
             guard part == active else { return }
@@ -67,18 +60,6 @@ public final class ChatInputSendProvider {
                       let event = ChatInputSendModel.menuEvent(screen.menuEvent, anchor: anchor, atPointer: false) {
                 ChatInputSendModel.showSendMenu(chatInteraction, dictating: true, event: event, anchor: anchor.view)
             }
-        case let ("partDrag", part?):
-            guard part == .voice || part == .stop else { return }
-            let dx = CGFloat(args.count > 1 ? args[1].asDouble ?? 0 : 0)
-            let dy = CGFloat(args.count > 2 ? args[2].asDouble ?? 0 : 0)
-            let ended = args.count > 3 && args[3].isTruthy
-            if suppressDrag {
-                if ended { suppressDrag = false }
-                return
-            }
-            if ended { return glassDrag.drag(dx, dy, true) }
-            guard part == active else { return }
-            glassDrag.drag(dx, dy, false)
         default: break
         }
     }
@@ -96,7 +77,6 @@ public final class ChatInputSendProvider {
     private func drive(_ name: String, _ args: [Value]) -> LoomRecord {
         guard let plan = screen.documentHost?.drive(name, args) else { return LoomRecord() }
         if plan["active"] != nil { facts = plan }
-        if plan["releaseDrag"] == .bool(true) { glassDrag.drag(0, 0, true) }
         return plan
     }
 

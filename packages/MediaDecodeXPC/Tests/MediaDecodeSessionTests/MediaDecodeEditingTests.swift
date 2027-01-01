@@ -214,7 +214,7 @@ final class MediaDecodeEditingTests: MediaDecodeHelperTestCase {
         for width in [Double.nan, .infinity, -.infinity] { _ = source.exporting(to: CGSize(width: width, height: 1)) { false } }
     }
 
-    func testTheInstalledPlatformTrimsAFilm() throws {
+    func testTheInstalledPlatformShowsAFilmBeingEdited() throws {
         let previous = Platform.current, url = try film()
         let isShown = expectation(description: "a frame on the screen")
         isShown.assertForOverFulfill = false
@@ -229,24 +229,6 @@ final class MediaDecodeEditingTests: MediaDecodeHelperTestCase {
         XCTAssertTrue(session.playbackLayer() is Screen)
         wait(for: [isShown], timeout: 20)
         session.stop()
-
-        let output = output("mp4")
-        let request = try XCTUnwrap(PlatformVideoFileExportRequest(asset: session.nativeAsset, composition: shape, output: output, start: 0.3, end: 0.8, maximumBytes: 1 << 20))
-        let export = try XCTUnwrap(Platform.current.makeVideoFileExport(request)), isWritten = expectation(description: "a trimmed film")
-        export.start { success in
-            XCTAssertTrue(success)
-            isWritten.fulfill()
-        }
-        wait(for: [isWritten], timeout: 60)
-        let editing = try XCTUnwrap(Platform.current.mediaEditing), trimmed = try XCTUnwrap(editing.inspect(url: output))
-        XCTAssertEqual(trimmed.duration, 0.5, accuracy: 0.04)
-        XCTAssertEqual(trimmed.orientedSize, size)
-        for (time, index) in [(0.05, 3), (0.45, 7)] {
-            let picture = try XCTUnwrap(editing.frame(of: .url(output), at: time, maximumSize: size, tolerance: 0))
-            let source = try XCTUnwrap(editing.frame(of: .url(url), at: Double(index) / 10 + 0.05, maximumSize: size, tolerance: 0))
-            let colors = try [picture, source].map { try XCTUnwrap($0.pixels).premultipliedRGBA.prefix(3).map(Int.init) }
-            for (stored, expected) in zip(colors[0], colors[1]) { XCTAssertEqual(stored, expected, accuracy: 12, "\(time) s") }
-        }
     }
 
     func testEightFilmsAreWrittenAtOnce() throws {

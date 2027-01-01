@@ -5,6 +5,7 @@ import media
 import motion
 import navigate
 import peers
+import scroll
 import text
 import time
 import ui
@@ -375,7 +376,7 @@ func composerAreas() = searchBelow() ? [[0, s.h - searchBand(), s.w, searchBand(
 func pointerAreas() = filter([headerArea] + (column ? [topics] : []) + composerAreas(), r => r[2] > 0 && r[3] > 0)
 
 func track() {
-    emit("pointerRegions", pointerAreas() + pinAreas() + emptyAreas() + hoverRegions(nav, stars() + videos()), pressRegions(stars() + videos()))
+    emit("pointerRegions", pointerAreas() + pinAreas() + emptyAreas() + hoverRegions(nav, stars() + videos()))
 }
 
 func paintEdges(next, selecting, duration, curve) {
@@ -1114,7 +1115,6 @@ state dots = 0
 state dotsTimer = nil
 state translateMorphKey = ""
 state translateMorphTimer = nil
-state pressedGlass = ""
 state pressedCall = ""
 state groupCallMotionState = [:]
 state groupCallAudio = [:]
@@ -1183,30 +1183,9 @@ func groupCallSourceChanged(name) {
     }
 }
 
-on groupCallPressed(ns, active) {
-    pressedCall = active ? ns : ""
-    emit("trackHeaderPress", "call", ns, active)
-}
+on groupCallPressed(ns, active) { pressedCall = active ? ns : "" }
 
-on groupCallDrag(ns, target) {
-    pressedCall = target == ns + "open" ? ns : ""
-}
-
-on headerPress(id, kind, active) {
-    if kind != "monoforum" && kind != "search" {
-        if active || pressedGlass == id {
-            pressedGlass = active ? id : ""
-            emit("panelGlass", id, active ? "lift" : "release", 0, 0)
-            emit("trackHeaderPress", kind, id, active)
-        }
-    }
-}
-
-on headerDrag(id, x, y, finished) {
-    if !finished && pressedGlass == id {
-        emit("panelGlass", id, "drag", x, y)
-    }
-}
+func pressedSlots(slots) = map(filter(slots, s => s.kind != "monoforum" && s.kind != "search"), s => "slot." + s.key)
 
 func headerGlyphs(text) = map(range(count(text)), i => substring(text, i, i + 1))
 
@@ -1544,11 +1523,10 @@ component ChatHeader() {
                         .onTap { emit("openTitle", "bar|") }
                 }
                 if inline.shown {
-                    ChatHeaderGlass(width: inline.w, height: inline.h, tint: barTint(), appearance: barAppearance(), kind: "panel") {
+                    ChatHeaderGlass(width: inline.w, height: inline.h, tint: barTint(), appearance: barAppearance(), kind: "panel", pressedBy: pressedSlots([inline.slot])) {
                         ZStack(alignment: .topLeading) {
                             HeaderSlot(s: inline.slot, isInline: true)
                         }.frame(width: inline.w, height: inline.h).transition(inlineSlotFade(inline)).id("slot." + inline.slot.key)
-                            .onPress { emit("headerPress", "glass.pinned", inline.slot.kind, pressed) }
                     }
                         .margin(leading: inline.x, top: inline.y)
                         .animation(duration: inline.duration, curve: headerCurve(inline.curve))
@@ -1601,7 +1579,7 @@ component ChatHeader() {
                                 .id("flat.panels")
                         }
                         slot floating {
-                            ChatHeaderGlass(width: max(0, stackWidth - 2), height: stack.h, tint: barTint(), appearance: barAppearance(), kind: "panel") {
+                            ChatHeaderGlass(width: max(0, stackWidth - 2), height: stack.h, tint: barTint(), appearance: barAppearance(), kind: "panel", pressedBy: pressedSlots(stack.slots)) {
                                 for s, i in stack.slots key s.key {
                                     ZStack(alignment: .topLeading) {
                                         HeaderSlot(s: s)
@@ -1610,7 +1588,6 @@ component ChatHeader() {
                                         .animation(duration: stack.duration, curve: headerCurve(stack.curve))
                                         .transition(stackSlotFade(s))
                                         .id("slot." + s.key)
-                                        .onPress { emit("headerPress", "glass.panels", s.kind, pressed) }
                                 }
                                 for s, i in slice(stack.slots, 0, max(0, count(stack.slots) - 1)) key s.key {
                                     GlassPanelSeparator(width: stackWidth, height: stack.border)
@@ -1658,7 +1635,13 @@ component ChatHeader() {
 
 state composerOff = false
 
-state glassPressTargets = ["attach": "glass.attach", "ai": "glass.attach", "send": "glass.voice", "botmenu": "glass.botMenu"]
+func composerGlassOf(p) = p.kind == "sendcluster" ? "glass.voice" : p.kind == "botmenu" ? "glass.botMenu"
+    : p.kind == "iconbutton" && contains(["attach", "ai"], p.st.s.role) ? "glass.attach" : ""
+
+func composerGlassPressed(m, parts) {
+    let keys = map(filter(parts, p => composerGlassOf(p) == m.id), p => p.key)
+    return [...m, "pressedBy": map(keys, key => key + ".box"), "carries": reduce(keys, [], (all, key) => all + [key + ".icon", key + ".botmenu", key + ".send"])]
+}
 state partBindings = [
     "keyboard": ["update": ["kb", "motion"]],
     "state": ["update": ["s"], "press": ["pressed"]],
@@ -1713,6 +1696,8 @@ state field = ["on": false, "x": 0, "y": 0, "w": 0, "h": 0]
 state disallow = ["on": false, "x": 0, "y": 0, "w": 0, "h": 0, "boosts": nil, "allowed": [], "color": ""]
 state glass = ["on": false, "w": 0, "h": 0, "tint": [1, 1, 1, 0.4], "appearance": "", "members": []]
 state messageEffect = ""
+state effectEmoji = ""
+state effectLoaded = nil
 state effectInFlight = false
 state effectVisible = false
 state effectAnimated = false
@@ -1872,7 +1857,7 @@ on newsBar(enabled, member, muted) {
 func composerPlaceholder(p) = p.stars != nil && !p.edit ? l10n("Message.Placeholder.PaidMessage", amounts.starsLabel(p.stars))
     : p.mode == "comments" ? l10n("Messages.Placeholder.Comment")
     : p.mode == "replies" ? l10n("Messages.Placeholder.Reply")
-    : p.mode == "topic" || p.mode == "html" ? l10n("Messages.Placeholder.SentMessage")
+    : p.mode == "topic" ? l10n("Messages.Placeholder.SentMessage")
     : p.mode == "away" ? l10n("ChatInput.Business.Away")
     : p.mode == "greeting" ? l10n("ChatInput.Business.Greeting")
     : p.mode == "quickReply" ? l10n("ChatInput.Business.QuickReply")
@@ -2932,7 +2917,7 @@ func sendControlUpdate(old, state, o, now) {
     let moves = t.update && (t.animatePaid || t.sendMotion != "settle")
     let seed = [...next.send, "shown": old.shown, "flight": old.flight, "s": next.seed ?? old.s, "c": [...next.send.c, "paid": [...next.send.c.paid, "shown": old.c.paid.shown]]]
     return ["send": next.send, "seed": moves || next.seed != nil ? seed : nil, "animated": moves || next.animated,
-        "releaseDrag": t.update && t.releaseDrag, "hide": t.update ? t.hideDelay : nil]
+        "hide": t.update ? t.hideDelay : nil]
 }
 
 func sendControlFacts(control) = ["active": control.active, "inside": control.inside, "width": control.width, "kind": control.state.kind,
@@ -2952,7 +2937,7 @@ on sendUpdate(facts, o, now) {
         }
     }
     emit("composerResult", [...sendControlFacts(next), ...composerSendMotion(old.inside, next.inside, o.animated, old.applied, o.window, o.normal, old.width != next.width),
-        "seeded": plan.seed != nil, "animated": plan.animated, "releaseDrag": plan.releaseDrag])
+        "seeded": plan.seed != nil, "animated": plan.animated])
 }
 
 on sendFlags(flags, animated) {
@@ -3112,11 +3097,17 @@ on effectBadge(w) {
     emit("composerResult", ["frame": effectRect(w)])
 }
 
-on selectEffect(key, empty, editing, flying, animated) {
+on selectEffect(key, empty, editing, flying, animated, emoji) {
     messageEffect = key
+    effectEmoji = emoji ?? ""
+    effectLoaded = nil
     effectInFlight = flying
     effectAnimated = animated
     effectVisible = !empty && !editing
+}
+
+on effectReady(key, event) {
+    if key == messageEffect && frameSourceSettled(event) && effectLoaded != true { effectLoaded = event == "load" }
 }
 
 on effectInput(empty, editing, animated) {
@@ -3132,7 +3123,7 @@ on effectLanded() {
 component MessageEffectBadge(key, w, h) {
     let r = effectRect(w)
     let visible = effectVisible && !effectInFlight
-    MessageEffectArtwork(key: key, width: r[2], height: r[2])
+    MessageEffectArtwork(key: key, width: r[2], height: r[2], emoji: effectLoaded == false ? effectEmoji : nil)
         .frame(width: r[2], height: r[3])
         .margin(leading: env.rtl ? 10 : r[0], top: h - r[1] - r[3])
         .aboveNatives()
@@ -3433,6 +3424,8 @@ func composerGlassGroup(v, root, placed) {
     ])]
 }
 
+on keyboardToTop(id) { scroll.toOffset(id, 0, false) }
+
 on composerGlassGroup(v) {
     glass = composerGlassGroup(v, glassRoot, [...placements, ...overlays])
 }
@@ -3574,7 +3567,7 @@ component ChatComposer() {
                     for m in glass.members + stripGlass() key m.id {
                         if m.on {
                             let motion = m.id == "glass.attach" && menuMotion.anchor == m.id ? menuMotion : nil
-                            ChatInputDocumentGlassMember(g: glass, s: m, name: m.id)
+                            ChatInputDocumentGlassMember(g: glass, s: composerGlassPressed(m, composerParts), name: m.id)
                                 .opacity(motion.open == true ? 0 : 1)
                                 .keyframes(scale: motion.scale ?? [], x: motion.x ?? [], y: motion.y ?? [], opacity: motion.alpha ?? [], duration: motion.duration ?? 0, curve: "linear", restart: motion.run)
                         }

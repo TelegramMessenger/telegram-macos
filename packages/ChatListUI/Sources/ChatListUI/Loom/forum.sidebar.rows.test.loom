@@ -19,7 +19,11 @@ test "the menu of a person in the direct messages of a channel reads that person
         ["title": "Preview", "icon": "menu_eye", "id": ["preview"]], ["separator": true], ["separator": true],
         ["title": "Delete", "icon": "menu_delete", "id": ["delete"], "destructive": true]], "rowMenuHover"])
     handle("rowMenuPick", args: [["read"]])
-    expectEvent("rowMenuPick", args: [["read"]])
+    expectEvent("rowMenuSelection", args: [["read"]], count: 1)
+    expectEvent("rowMenuPick", count: 0)
+    handle("rowMenuHover", args: [["sound", "modern:1"]])
+    expectEvent("rowMenuHighlight", args: [["sound", "modern:1"]], count: 1)
+    expectEvent("rowMenuHover", count: 0)
 }
 
 test "the topic that is open shows its last message and the others their drafts" {

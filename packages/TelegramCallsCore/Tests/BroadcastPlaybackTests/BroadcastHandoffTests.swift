@@ -34,7 +34,7 @@ final class BroadcastHandoffTests: XCTestCase {
                 completion(.edge(reportedMs: 100_250))
                 return self
             }
-            func loadPart(_ request: BroadcastPartRequest, progress: @escaping (Int64) -> Void, completion: @escaping (BroadcastPartOutcome) -> Void) -> BroadcastCancellable {
+            func loadPart(_ request: BroadcastPartRequest, completion: @escaping (BroadcastPartOutcome) -> Void) -> BroadcastCancellable {
                 requests.append(request.timestampMs)
                 answer = completion
                 return self

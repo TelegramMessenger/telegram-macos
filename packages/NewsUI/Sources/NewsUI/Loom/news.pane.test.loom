@@ -19,3 +19,12 @@ test "the home pane receives the current tab bar inset" {
     handle("hostInsetsChanged")
     expectEvent("insets", args: [64])
 }
+
+test "search focus and scroll-to-top forward to the host under distinct event names" {
+    handle("focusSearch", args: ["news"])
+    expectEvent("focus", args: ["news"], count: 1)
+    expectEvent("focusSearch", count: 0)
+    handle("scrollToTop")
+    expectEvent("scroll", count: 1)
+    expectEvent("scrollToTop", count: 0)
+}

@@ -118,9 +118,8 @@ final class LinuxAccessibilityTests: XCTestCase {
         let windows = HeadlessWindows()
         Platform.install(Platform.headless(windows: windows))
         defer { Platform.install(previous) }
-        let screen = LinuxDisplayLayout([LinuxMonitor(name: "eDP-1", geometry: LinuxRect(x: 0, y: 0, width: 1920, height: 1080))]).screens[0].frame
         func frame(left: CGFloat, top: CGFloat, width: CGFloat, height: CGFloat) -> CGRect {
-            CGRect(x: left, y: screen.maxY - top - height, width: width, height: height)
+            CGRect(x: left, y: 1080 - top - height, width: width, height: height)
         }
         let back = Node("back", screenFrame: frame(left: 8, top: 8, width: 40, height: 28))
         let title = Node("title", screenFrame: frame(left: 60, top: 10, width: 240, height: 24))

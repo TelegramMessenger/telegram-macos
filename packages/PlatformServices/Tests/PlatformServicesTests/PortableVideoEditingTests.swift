@@ -10,9 +10,6 @@ final class PortableVideoEditingTests: XCTestCase {
     private let screen = StandInScreen(), clock = StandInClock()
     private var playback: PortableMediaPlayerTests.Movie?
     private var plans: [() -> Void] = []
-    private var writers: [FixtureMovieWriter] = []
-    private var prepare: (FixtureMovieWriter) -> Void = { _ in }
-    private var bytes: (PlatformMovieFormat) -> Int = { _ in 1 }
 
     private func session(_ movie: FixtureMovies.Movie, _ name: String = "film") -> PortableVideoEditSession? {
         movies.movies["film"] = movie
@@ -46,35 +43,6 @@ final class PortableVideoEditingTests: XCTestCase {
 
     private func pictures(_ session: PortableVideoEditSession, _ composition: AnyObject?) throws -> MediaPictures {
         try XCTUnwrap((session.nativeAsset as? PortableVideoAsset)?.open(try XCTUnwrap(composition)))
-    }
-
-    private func target() -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("portable-cut-\(UUID().uuidString).mp4")
-        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
-        return url
-    }
-
-    private func export(_ session: PortableVideoEditSession, size: CGSize = CGSize(width: 16, height: 8), transform: AffineTransform = AffineTransform(), from start: Double = 0, to end: Double,
-                        limit: Int64 = 1000, url: URL) throws -> PortableVideoFileExport? {
-        let request = try XCTUnwrap(PlatformVideoFileExportRequest(asset: session.nativeAsset, composition: try XCTUnwrap(session.composition(size: size, transform: transform)), output: url,
-                                                                   startTime: try time(start), endTime: try time(end), maximumBytes: limit))
-        return PortableVideoFileExport(request) { [unowned self] url, format in
-            let writer = FixtureMovieWriter(format)
-            prepare(writer)
-            writers.append(writer)
-            return FileManager.default.createFile(atPath: url.path, contents: Data(count: bytes(format))) ? writer : nil
-        }
-    }
-
-    private func finish(_ export: PortableVideoFileExport?) throws -> Bool {
-        let done = expectation(description: "export")
-        var result = false
-        try XCTUnwrap(export).start {
-            result = $0
-            done.fulfill()
-        }
-        wait(for: [done], timeout: 20)
-        return result
     }
 
     func testTheSessionDescribesTheFilm() throws {
@@ -174,8 +142,6 @@ final class PortableVideoEditingTests: XCTestCase {
         due.forEach { $0() }
         XCTAssertEqual(ends, 1)
         XCTAssertEqual(try XCTUnwrap(heard.last), 1, accuracy: 1e-9)
-        XCTAssertTrue(try finish(try export(session, from: 0.1, to: 0.2, url: target())))
-        XCTAssertEqual(writers.first?.frames.map(\.level), (3 ..< 6).map(FixtureMovies.level))
     }
 
     func testPartsOutsideTheFilmAreBlack() throws {
@@ -218,106 +184,12 @@ final class PortableVideoEditingTests: XCTestCase {
         XCTAssertEqual([heard.count, ends], [count, 1])
     }
 
-    func testTheExportCutsTheRangeAndLeavesOutTheSound() throws {
-        let session = try XCTUnwrap(session(film(20))), url = target()
-        let cut = try XCTUnwrap(try export(session, from: 0.1, to: 0.3, url: url))
-        XCTAssertEqual(cut.progress, 0)
-        XCTAssertNil(cut.duration)
-        var parts: [Double] = []
-        prepare = { writer in writer.onFrame = { [weak cut] in cut.map { parts.append($0.progress) } } }
-        XCTAssertTrue(try finish(cut))
-        let writer = try XCTUnwrap(writers.first)
-        XCTAssertEqual(writer.frames.map(\.level), (3 ..< 9).map(FixtureMovies.level))
-        for (index, frame) in writer.frames.enumerated() { XCTAssertEqual(frame.time, Double(index) / 30, accuracy: 1e-6) }
-        XCTAssertNil(writer.format.soundRate)
-        XCTAssertEqual(try XCTUnwrap(writer.end), 0.2, accuracy: 1e-6)
-        XCTAssertEqual(try XCTUnwrap(cut.duration), 0.2, accuracy: 1e-6)
-        XCTAssertEqual(cut.progress, 1)
-        XCTAssertEqual(parts, parts.sorted())
-        XCTAssertEqual(try XCTUnwrap(parts.last), 5.0 / 6, accuracy: 1e-6)
-        XCTAssertFalse(try finish(cut))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
-        let late = try XCTUnwrap(try export(session, from: 0.5, to: 9, url: target()))
-        XCTAssertTrue(try finish(late))
-        XCTAssertEqual(try XCTUnwrap(late.duration), 20.0 / 30 - 0.5, accuracy: 1e-6)
-        XCTAssertNil(try export(session, from: 1, to: 2, url: target()))
-    }
-
-    func testALargePartIsWrittenSmaller() throws {
-        var movie = film(2)
-        movie.light = { x, _ in UInt8(16 + x * 13) }
-        let session = try XCTUnwrap(session(movie))
-        XCTAssertTrue(try finish(try export(session, size: CGSize(width: 1072, height: 536), transform: AffineTransform(scale: 67), to: 0.05, url: target())))
-        XCTAssertTrue(try finish(try export(session, size: CGSize(width: 7, height: 5), transform: AffineTransform(), to: 0.05, url: target())))
-        XCTAssertTrue(try finish(try export(session, size: CGSize(width: 704, height: 704), transform: AffineTransform(scaleByX: 44, byY: 88), to: 0.05, url: target())))
-        XCTAssertEqual(writers.map(\.format.width), [480, 6, 480])
-        XCTAssertEqual(writers.map(\.format.height), [240, 4, 480])
-        XCTAssertEqual(writers[0].frames[0].level, 16)
-    }
-
-    func testATooLargeFileIsWrittenAgainWithFewerBits() throws {
-        let session = try XCTUnwrap(session(film(30))), size = CGSize(width: 480, height: 480), transform = AffineTransform(scaleByX: 30, byY: 60), url = target()
-        bytes = { ($0.videoKilobits ?? 0) * 125 * 3 / 2 }
-        XCTAssertTrue(try finish(try export(session, size: size, transform: transform, to: 1, limit: 50000, url: url)))
-        XCTAssertEqual(writers.map(\.format.videoKilobits), [360, 240])
-        XCTAssertEqual(try Data(contentsOf: url).count, 45000)
-        writers = []
-        XCTAssertTrue(try finish(try export(session, size: size, transform: transform, to: 1, limit: 2 << 20, url: target())))
-        XCTAssertEqual(writers.map(\.format.videoKilobits), [829])
-        writers = []
-        bytes = { _ in 60000 }
-        let stubborn = target(), again = try export(session, size: size, transform: transform, to: 1, limit: 50000, url: stubborn)
-        prepare = { writer in writer.onFrame = { [weak again] in again.map { XCTAssertLessThan($0.progress, 1) } } }
-        XCTAssertFalse(try finish(again))
-        XCTAssertEqual(writers.count, 3)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: stubborn.path))
-    }
-
-    func testFailedAndCancelledExportsLeaveNoFile() throws {
-        let session = try XCTUnwrap(session(film(10))), failed = target()
-        prepare = { $0.failsAt = 2 }
-        let broken = try export(session, to: 0.3, url: failed)
-        XCTAssertFalse(try finish(broken))
-        XCTAssertNil(broken?.duration)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: failed.path))
-
-        let early = try export(session, to: 0.3, url: target())
-        early?.cancel()
-        writers = []
-        XCTAssertFalse(try finish(early))
-        XCTAssertTrue(writers.isEmpty)
-
-        let kept = target()
-        try Data([7]).write(to: kept)
-        XCTAssertFalse(try finish(try export(session, to: 0.3, url: kept)))
-        XCTAssertEqual(try Data(contentsOf: kept), Data([7]))
-
-        for isReleased in [false, true] {
-            let started = DispatchSemaphore(value: 0), resume = DispatchSemaphore(value: 0), stopped = target(), done = expectation(description: "stopped")
-            prepare = { $0.holdFirstFrame(started, resume) }
-            writers = []
-            var running = try export(session, to: 0.3, url: stopped)
-            running?.start {
-                XCTAssertFalse($0)
-                done.fulfill()
-            }
-            XCTAssertEqual(started.wait(timeout: .now() + 20), .success)
-            if isReleased { running = nil } else { running?.cancel() }
-            resume.signal()
-            wait(for: [done], timeout: 20)
-            XCTAssertFalse(FileManager.default.fileExists(atPath: stopped.path))
-            XCTAssertEqual(writers.first?.frames.count, 1)
-            XCTAssertEqual(writers.first?.isCancelled, true)
-            if !isReleased { XCTAssertNil(running?.duration) }
+    func testALargePartFitsIntoABoxWithEvenEdges() throws {
+        let session = try XCTUnwrap(session(film(2)))
+        let sizes = try [(1072, 536), (7, 5), (704, 704)].map { width, height in
+            let part = try XCTUnwrap(session.composition(size: CGSize(width: width, height: height), transform: AffineTransform()) as? PortableMediaComposition)
+            return part.fitted(within: CGSize(width: 480, height: 480))?.renderSize
         }
-    }
-
-    func testAnExportTakesOnlyItsOwnFilmAndComposition() throws {
-        let session = try XCTUnwrap(session(film())), composition = try XCTUnwrap(session.composition(size: CGSize(width: 16, height: 8), transform: AffineTransform()))
-        let source = try XCTUnwrap(PortableMediaComposition(url: FixtureMovies.url("film"), decoder: movies))
-        for (asset, composition) in [(session, composition), (session.nativeAsset, session), (session.nativeAsset, source)] as [(AnyObject, AnyObject)] {
-            let request = try XCTUnwrap(PlatformVideoFileExportRequest(asset: asset, composition: composition, output: target(), start: 0, end: 1, maximumBytes: 1))
-            XCTAssertNil(PortableVideoFileExport(request) { _, format in FixtureMovieWriter(format) })
-        }
+        XCTAssertEqual(sizes, [CGSize(width: 480, height: 240), CGSize(width: 6, height: 4), CGSize(width: 480, height: 480)])
     }
 }

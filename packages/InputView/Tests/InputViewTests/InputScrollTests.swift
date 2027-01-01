@@ -21,7 +21,7 @@ final class InputScrollTests: XCTestCase {
     }
 
     private func caret(_ input: ChatInputTextView, at index: Int) -> CGRect {
-        input.containerView.convert(input.textView.caretRect(at: index), from: input.textView.surface as? LoomView)
+        input.containerView.convert(input.textView.caretRect(at: index), from: input.textView.surface as? any LoomPageView)
     }
 
     func testTheCaretStaysInSightWhileTypingAtTheEndAndMovingToTheStart() {

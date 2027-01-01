@@ -2,8 +2,6 @@ import Foundation
 import LottieRenderCore
 import PlatformServices
 
-public typealias LottieRenderOptions = LottieRenderCore.LottieRenderOptions
-
 public final class LottieRenderPool {
     private static let installLock = NSLock()
     private static var installed: LottieRenderPool?

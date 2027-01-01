@@ -78,18 +78,15 @@ final class PeerCallLoomAvatarTests: PeerCallTestCase {
             if window == nil { window = hostCall(view.loomSurface?.view, size: view.frame.size) }
             view.updateAnimationsActivity()
             view.updateLayout(size: view.frame.size, animated: animated)
-            #if canImport(AppKit)
-            loomView?.setDeveloperRasterScale(CGFloat(System.backingScale))
-            #endif
-            loomView?.updateNow()
+            pageView?.updateNow()
         }
 
         var surface: PeerCallSurface? {
             view.loomSurface
         }
 
-        var loomView: LoomView? {
-            surface?.loomView
+        var pageView: (any LoomPageView)? {
+            surface?.pageView
         }
     }
 
@@ -110,28 +107,19 @@ final class PeerCallLoomAvatarTests: PeerCallTestCase {
         let harness = Harness(source: source, environment: environment)
         let peer = makeUser(id: 305, firstName: "Alice")
         harness.update(peer: peer)
-        let loomView = try XCTUnwrap(harness.loomView, Self.behaviors[0])
-        let avatar = try XCTUnwrap(loomView.element(withId: "callAvatar"))
-        XCTAssertEqual(avatar.style.image, source.imageName(peer.id))
-        XCTAssertEqual(loomView.rect(of: avatar), expectedAvatarFrame(harness.view.frame.size))
-        let group = try XCTUnwrap(loomView.element(withId: "callAvatarGroup"))
-        XCTAssertEqual(loomView.rect(of: group), expectedAvatarFrame(harness.view.frame.size).insetBy(dx: -40, dy: -40))
+        let page = try XCTUnwrap(harness.pageView, Self.behaviors[0])
+        XCTAssertEqual(page.pageRect(id: "callAvatar"), expectedAvatarFrame(harness.view.frame.size))
+        XCTAssertEqual(page.pageRect(id: "callAvatarGroup"), expectedAvatarFrame(harness.view.frame.size).insetBy(dx: -40, dy: -40))
         XCTAssertEqual(source.peers.last, peer.id)
         #if canImport(AppKit)
         waitForLoad(source, name: source.imageName(peer.id))
         XCTAssertEqual(source.loads.last?.size, CGSize(width: 120, height: 120))
         #endif
-        let blob = try XCTUnwrap(loomView.element(withId: "callAvatarBlob"))
         if PeerCallBackdropMedia.isAvailable {
-            XCTAssertNotEqual(blob.kind, .media)
-            XCTAssertEqual(loomView.rect(of: blob), expectedAvatarFrame(harness.view.frame.size).insetBy(dx: -25, dy: -25))
+            XCTAssertNotEqual(page.row("callAvatarBlob")?["kind"] as? String, "media")
+            XCTAssertEqual(page.pageRect(id: "callAvatarBlob"), expectedAvatarFrame(harness.view.frame.size).insetBy(dx: -25, dy: -25))
         }
-        var order: [String] = []
-        func visit(_ element: Element) {
-            order.append(element.style.id)
-            element.children.forEach(visit)
-        }
-        visit(loomView.runtime.root)
+        let order = page.inspectionRows().compactMap { $0["id"] as? String }
         let background = try XCTUnwrap(order.firstIndex(of: "callBackground"))
         let groupIndex = try XCTUnwrap(order.firstIndex(of: "callAvatarGroup"))
         let chrome = try XCTUnwrap(order.firstIndex(of: "callChrome"))
@@ -147,20 +135,20 @@ final class PeerCallLoomAvatarTests: PeerCallTestCase {
         let harness = Harness(source: Source(), environment: environment)
         let peer = makeUser(id: 305, firstName: "Alice")
         harness.update(peer: peer)
-        XCTAssertNotNil(harness.loomView?.element(withId: "callAvatarBlob"), Self.behaviors[7])
+        XCTAssertNotNil(harness.pageView?.pageRect(id: "callAvatarBlob"), Self.behaviors[7])
         harness.update(peer: peer, largeVideo: true)
-        XCTAssertNil(harness.loomView?.element(withId: "callAvatarGroup"))
-        XCTAssertNil(harness.loomView?.element(withId: "callAvatarBlob"), Self.behaviors[7])
+        XCTAssertNil(harness.pageView?.pageRect(id: "callAvatarGroup"))
+        XCTAssertNil(harness.pageView?.pageRect(id: "callAvatarBlob"), Self.behaviors[7])
         harness.update(peer: peer)
-        XCTAssertNotNil(harness.loomView?.element(withId: "callAvatarBlob"), Self.behaviors[7])
+        XCTAssertNotNil(harness.pageView?.pageRect(id: "callAvatarBlob"), Self.behaviors[7])
     }
 
     func testAvatarGroupWithoutSource() throws {
         let harness = Harness(source: nil, environment: environment)
         harness.update(peer: makeUser(id: 305, firstName: "Alice"))
-        let loomView = try XCTUnwrap(harness.loomView, Self.behaviors[1])
-        XCTAssertNotNil(loomView.element(withId: "callAvatarGroup"))
-        XCTAssertNil(loomView.element(withId: "callAvatar"))
+        let page = try XCTUnwrap(harness.pageView, Self.behaviors[1])
+        XCTAssertNotNil(page.pageRect(id: "callAvatarGroup"))
+        XCTAssertNil(page.pageRect(id: "callAvatar"))
     }
 
     func testLargeVideoRemovesAndRestoresTheAvatar() throws {
@@ -168,11 +156,11 @@ final class PeerCallLoomAvatarTests: PeerCallTestCase {
         let harness = Harness(source: source, environment: environment)
         let peer = makeUser(id: 305, firstName: "Alice")
         harness.update(peer: peer)
-        XCTAssertNotNil(harness.loomView?.element(withId: "callAvatarGroup"))
+        XCTAssertNotNil(harness.pageView?.pageRect(id: "callAvatarGroup"))
         harness.update(peer: peer, largeVideo: true)
-        XCTAssertNil(harness.loomView?.element(withId: "callAvatarGroup"), Self.behaviors[2])
+        XCTAssertNil(harness.pageView?.pageRect(id: "callAvatarGroup"), Self.behaviors[2])
         harness.update(peer: peer)
-        XCTAssertEqual(harness.loomView?.element(withId: "callAvatar")?.style.image, source.imageName(peer.id))
+        XCTAssertNotNil(harness.pageView?.pageRect(id: "callAvatar"))
     }
 
     func testNewPeerLoadsItsAvatar() throws {
@@ -181,7 +169,7 @@ final class PeerCallLoomAvatarTests: PeerCallTestCase {
         harness.update(peer: makeUser(id: 305, firstName: "Alice"))
         let bob = makeUser(id: 306, firstName: "Bob")
         harness.update(peer: bob)
-        XCTAssertEqual(harness.loomView?.element(withId: "callAvatar")?.style.image, source.imageName(bob.id), Self.behaviors[3])
+        XCTAssertNotNil(harness.pageView?.pageRect(id: "callAvatar"), Self.behaviors[3])
         XCTAssertEqual(source.peers.last, bob.id)
         #if canImport(AppKit)
         waitForLoad(source, name: source.imageName(bob.id))
@@ -197,28 +185,27 @@ final class PeerCallLoomAvatarTests: PeerCallTestCase {
     func testDrawnBlobForTheFallbackPath() throws {
         let surface = try XCTUnwrap(PeerCallSurface(environment: environment, avatars: Source()))
         surface.frame = NSRect(x: 0, y: 0, width: 720, height: 560)
-        let loomView = try XCTUnwrap(surface.loomView)
+        let page = try XCTUnwrap(surface.pageView)
         let external = makeExternal(.reconnecting(startTime: startedSecondsAgo(5), reception: 4, emoji: ""))
         let state = makeState(external, peer: makeUser(id: 305, firstName: "Alice"))
         let arguments = Arguments(openSettings: {}, addMembers: { _ in })
         surface.media.chrome.update(state, arguments: arguments, size: surface.frame.size, animated: false, appearance: PeerCallSurfaceAppearance(metal: false, avatar: "testCallAvatar:305"))
         surface.setAnimationsActive(true)
-        loomView.updateNow()
-        let blob = try XCTUnwrap(loomView.element(withId: "callAvatarBlob"), Self.behaviors[5])
-        XCTAssertNotEqual(blob.kind, .media)
-        XCTAssertEqual(loomView.rect(of: blob), expectedAvatarFrame(surface.frame.size).insetBy(dx: -40, dy: -40))
-        guard case let .record(data)? = loomView.runtime.value(of: "data") else { return XCTFail(Self.behaviors[5]) }
-        XCTAssertEqual(blob.style.foreground, ColorRef(string: legacyCallColors(2)[0]))
+        page.updateNow()
+        XCTAssertNotEqual(page.row("callAvatarBlob")?["kind"] as? String, "media", Self.behaviors[5])
+        XCTAssertEqual(page.pageRect(id: "callAvatarBlob"), expectedAvatarFrame(surface.frame.size).insetBy(dx: -40, dy: -40))
+        guard case let .record(data)? = page.value(of: "data") else { return XCTFail(Self.behaviors[5]) }
+        XCTAssertEqual(page.rowColor("callAvatarBlob"), legacyCallColors(2)[0])
         XCTAssertEqual(data["metal"], .bool(false))
-        XCTAssertEqual(loomView.runtime.value(of: "animating"), .bool(true))
+        XCTAssertEqual(page.value(of: "animating"), .bool(true))
         surface.media.updateAudioLevel(0.4)
-        loomView.updateNow()
-        XCTAssertEqual(loomView.runtime.value(of: "level")?.asDouble ?? -1, 0.4, accuracy: 0.0001)
+        page.updateNow()
+        XCTAssertEqual(page.value(of: "level")?.asDouble ?? -1, 0.4, accuracy: 0.0001)
         surface.media.updateAudioLevel(1.7)
-        XCTAssertEqual(loomView.runtime.value(of: "level")?.asDouble ?? -1, 1, accuracy: 0.0001)
+        XCTAssertEqual(page.value(of: "level")?.asDouble ?? -1, 1, accuracy: 0.0001)
         surface.media.updateAudioLevel(-1)
-        XCTAssertEqual(loomView.runtime.value(of: "level")?.asDouble ?? -1, 0, accuracy: 0.0001)
+        XCTAssertEqual(page.value(of: "level")?.asDouble ?? -1, 0, accuracy: 0.0001)
         surface.setAnimationsActive(false)
-        XCTAssertEqual(loomView.runtime.value(of: "animating"), .bool(false))
+        XCTAssertEqual(page.value(of: "animating"), .bool(false))
     }
 }

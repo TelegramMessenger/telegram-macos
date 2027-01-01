@@ -25,7 +25,7 @@ final class CallWindowSourceTests: XCTestCase {
         super.tearDown()
     }
 
-    private func stage() throws -> (NSWindow, LoomView) {
+    private func stage() throws -> (NSWindow, any LoomPageView) {
         let surface = try XCTUnwrap(PeerCallSurface(environment: environment))
         let frame = NSRect(origin: .zero, size: size)
         let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
@@ -35,7 +35,7 @@ final class CallWindowSourceTests: XCTestCase {
         var state = makeState(makeExternal(.active(startTime: startedSecondsAgo(5), reception: 4, emoji: "")), peer: makeUser(id: 305, firstName: "Alice"))
         state.hasExternalState = true
         surface.media.chrome.update(state, arguments: Arguments(openSettings: {}, addMembers: { _ in }), size: size, animated: false, appearance: PeerCallSurfaceAppearance(metal: false, avatar: ""))
-        let view = try XCTUnwrap(surface.loomView)
+        let view = try XCTUnwrap(surface.pageView)
         view.updateNow()
         (self.window, self.surface) = (window, surface)
         return (window, view)
@@ -43,7 +43,7 @@ final class CallWindowSourceTests: XCTestCase {
 
     func testALoomButtonIsTheSourceOfTheCallWindow() throws {
         let (window, view) = try stage()
-        let button = view.rect(of: try XCTUnwrap(view.element(withId: "action_end")))
+        let button = try XCTUnwrap(view.pageRect(id: "action_end"))
         let source = try XCTUnwrap(LoomWindowSource.at(view.convert(NSPoint(x: button.midX, y: button.midY), to: nil), in: window, fits: CallWindowTransition.fits))
         XCTAssertEqual(source.rect, button)
         XCTAssertNotNil(source.snapshot(maximumPointSize: 72))

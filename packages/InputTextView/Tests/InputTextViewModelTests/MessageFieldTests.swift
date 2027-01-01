@@ -402,7 +402,7 @@ final class MessageFieldTests: XCTestCase {
         control.update(element, theme: .light, animated: false)
         let editor = try XCTUnwrap(ChatInputTextView.owner(of: XCTUnwrap(control.focusTarget)))
         board.setString("🙂a", forType: .string)
-        _ = try XCTUnwrap((editor.textView.surface as? LoomView)?.documentTextInput).performCommand("paste:")
+        _ = try XCTUnwrap((editor.textView.surface as? any LoomPageView)?.documentTextInput).performCommand("paste:")
         XCTAssertEqual(control.secretText, "")
         copyToClipboard(ChatTextInputState(inputText: "abc", selectionRange: 3 ..< 3, attributes: []))
         editor.pasteSelection { XCTFail("Rejected Telegram text must not fall through") }

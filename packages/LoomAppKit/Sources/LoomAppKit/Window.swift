@@ -123,21 +123,15 @@ open class Window: NSWindow, PlatformNamedWindow {
 
     private func applyTrafficLightsInset() {
         guard !isFullScreen, let inset = _trafficLightsInset ?? (Window.trafficLightsOnRight || !_trafficLightsDefaults.isEmpty ? .zero : nil) else { return }
-        let kinds: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
-        for kind in kinds {
+        for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
             guard let button = standardWindowButton(kind) else { continue }
-
-            if _trafficLightsDefaults[kind] == nil {
-                _trafficLightsDefaults[kind] = button.frame.origin
-            }
             let base = _trafficLightsDefaults[kind] ?? button.frame.origin
+            _trafficLightsDefaults[kind] = base
             let placement = Window.layoutPlan.evaluate("button", [.double(base.x), .double(base.y), .double(button.frame.width),
                 button.superview.map { .double($0.bounds.width) } ?? .null, .double(inset.x), .double(inset.y), .bool(Window.trafficLightsOnRight)])
             button.setFrameOrigin(NSPoint(x: placement.dimension("x"), y: placement.dimension("y")))
         }
-        if let titlebar = standardWindowButton(.closeButton)?.superview {
-            applyTitlePlacement(in: titlebar)
-        }
+        (standardWindowButton(.closeButton)?.superview).map(applyTitlePlacement)
     }
 
     private var titleLeadingX: CGFloat?
@@ -311,9 +305,7 @@ open class Window: NSWindow, PlatformNamedWindow {
     }
 
     open override func close() {
-        if let closeInterceptor = closeInterceptor, closeInterceptor() {
-            return
-        }
+        if closeInterceptor?() == true { return }
         closeModalPresentations?(self)
         super.close()
         self.visibleObserver.set(self.isVisible)
@@ -371,19 +363,10 @@ open class Window: NSWindow, PlatformNamedWindow {
     }
 
     private func routesToSystemWindowDrag(_ event: NSEvent) -> Bool {
-        switch event.type {
-        case .leftMouseDown:
-            isSystemWindowDragGesture = startsSystemWindowDrag(event)
-            return isSystemWindowDragGesture
-        case .leftMouseDragged:
-            return isSystemWindowDragGesture
-        case .leftMouseUp:
-            let routes = isSystemWindowDragGesture
-            isSystemWindowDragGesture = false
-            return routes
-        default:
-            return false
-        }
+        guard [.leftMouseDown, .leftMouseDragged, .leftMouseUp].contains(event.type) else { return false }
+        if event.type == .leftMouseDown { isSystemWindowDragGesture = startsSystemWindowDrag(event) }
+        defer { if event.type == .leftMouseUp { isSystemWindowDragGesture = false } }
+        return isSystemWindowDragGesture
     }
 
     func belongsToInputMethod(_ event: NSEvent) -> Bool {
@@ -412,11 +395,7 @@ open class Window: NSWindow, PlatformNamedWindow {
     }
 
     open override func sendEvent(_ event: NSEvent) {
-        if routesToSystemWindowDrag(event) {
-            super.sendEvent(event)
-            return
-        }
-
+        if routesToSystemWindowDrag(event) { return super.sendEvent(event) }
         let eventType = event.type
         if eventType == .leftMouseDown {
             let target = mouseDownTarget(event)
@@ -436,22 +415,15 @@ open class Window: NSWindow, PlatformNamedWindow {
         }
 
         if isWindowFrameMouseGesture && (eventType == .leftMouseDown || eventType == .leftMouseDragged || eventType == .leftMouseUp) {
-            if eventType == .leftMouseUp {
-                isWindowFrameMouseGesture = false
-            }
-            super.sendEvent(event)
-            return
+            if eventType == .leftMouseUp { isWindowFrameMouseGesture = false }
+            return super.sendEvent(event)
         }
         if sheets.isEmpty {
             if eventType == .keyDown {
                 if routeKeyDown(event, isKeyWindow: {
                     event.window?.isKeyWindow ?? (self.isKeyWindow && (event.keyCode == KeyboardKey.LeftBracket.rawValue || event.keyCode == KeyboardKey.Escape.rawValue))
-                }) == .invoked {
-                    return
-                }
-                if isKeyWindow, let parent = keyRoutingParent, parent.routeKeyDown(event, isKeyWindow: { true }) == .invoked {
-                    return
-                }
+                }) == .invoked { return }
+                if isKeyWindow, let parent = keyRoutingParent, parent.routeKeyDown(event, isKeyWindow: { true }) == .invoked { return }
             } else if router.pointer(event, blocksSwipe: { blocksSwipe?(self) == true }) {
                 return
             }
@@ -468,8 +440,6 @@ open class Window: NSWindow, PlatformNamedWindow {
     open override var canBecomeKey: Bool { _canBecomeKey }
     public var _canBecomeMain = true
     open override var canBecomeMain: Bool { _canBecomeMain }
-
-    private func updateToolbarVisibility() { toolbar?.isVisible = !isFullScreen }
 
     @discardableResult public func initSaver() -> Bool {
         let saver = WindowSaver.find(name: name, frame: .null, isFullScreen: isFullScreen)
@@ -513,12 +483,8 @@ open class Window: NSWindow, PlatformNamedWindow {
     }
 
     @objc func windowDidNeedSaveState() {
-        guard let saver = saver, !saver.isFullScreen && !isFullScreen else {
-            self.saver?.save()
-            return
-        }
-        saver.rect = frame
-        saver.save()
+        if let saver, !saver.isFullScreen, !isFullScreen { saver.rect = frame }
+        saver?.save()
     }
 
     deinit {
@@ -526,11 +492,7 @@ open class Window: NSWindow, PlatformNamedWindow {
     }
 
     public func windowImageShot() -> CGImage? {
-        if windowNumber >= 0 {
-            return CGWindowListCreateImage(CGRect.null, [.optionIncludingWindow], CGWindowID(windowNumber), [.boundsIgnoreFraming])
-        } else {
-            return nil
-        }
+        windowNumber < 0 ? nil : CGWindowListCreateImage(CGRect.null, [.optionIncludingWindow], CGWindowID(windowNumber), [.boundsIgnoreFraming])
     }
 
     @objc open func windowDidBecomeKey() {
@@ -569,7 +531,7 @@ open class Window: NSWindow, PlatformNamedWindow {
     open override func layoutIfNeeded() {
         super.layoutIfNeeded()
         applyTrafficLightsInset()
-        updateToolbarVisibility()
+        toolbar?.isVisible = !isFullScreen
     }
 
     open override func setFrame(_ frameRect: NSRect, display flag: Bool) {

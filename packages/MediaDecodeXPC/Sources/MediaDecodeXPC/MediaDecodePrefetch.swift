@@ -42,7 +42,7 @@ public final class MediaDecodePrefetch<Element, Position> {
 
     public func close() {
         queue.lock.lock()
-        let (retry, _) = queue.invalidate(.closed, deactivates: true, clearsValues: true)
+        let (retry, _) = queue.invalidate(.closed, deactivates: true)
         queue.lock.unlock()
         retry?.cancel()
     }

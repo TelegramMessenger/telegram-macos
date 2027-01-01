@@ -6,8 +6,6 @@ let loopTargets: [Target] = [
     .target(name: "GIFTiming", path: "GIFTiming"),
     .target(name: "VideoTrimCore", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")], path: "VideoTrimCore"),
     .testTarget(name: "VideoTrimCoreTests", dependencies: ["VideoTrimCore"]),
-    .target(name: "WallpaperCacheCore", path: "WallpaperCacheCore"),
-    .testTarget(name: "WallpaperCacheCoreTests", dependencies: ["WallpaperCacheCore"]),
     .testTarget(name: "GIFTimingTests", dependencies: ["GIFTiming"]),
     .target(name: "AudioFeatureExtraction", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")], path: "AudioFeatureExtraction"),
     .target(name: "ProfileMusicAnalysis", dependencies: ["AudioFeatureExtraction", .product(name: "TelegramRust", package: "TelegramRust")], path: "ProfileMusicAnalysis"),
@@ -34,14 +32,14 @@ let hostMedia: [Target.Dependency] = portableOnly ? [.product(name: "LoomSignalB
 let media: Target = .target(
     name: "TelegramMedia",
     dependencies: [
-        "GIFTiming", "InlineResultRules", "VideoTrimCore", "WallpaperCacheCore", "HLSStreaming",
+        "GIFTiming", "InlineResultRules", "VideoTrimCore", "HLSStreaming",
         "AudioFeatureExtraction",
         "VideoTrimming",
         .product(name: "ChatPermissions", package: "ChatModeTypes"), .product(name: "LockdownDialogs", package: "LockdownMode"),
         .product(name: "MessageTypes", package: "ChatModeTypes"),
         .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
         .product(name: "LoomUI", package: "Loom"),
-    ] + ["ApiCredentials", "DocumentXPC", "FeatureNavigation", "InputDataUI", "LockdownMode", "LottiePlayer", "MediaDecodeXPC", "MediaPlayerCore", "PlatformServices", "SharedCore", "TelegramContext", "TelegramHelpers", "TelegramMediaImages", "TelegramTheme", "TelegramUtils"].map { .product(name: $0, package: $0) } + hostMedia,
+    ] + ["ApiCredentials", "DocumentXPC", "FeatureNavigation", "InputDataUI", "LockdownMode", "LottiePlayer", "MediaDecodeXPC", "MediaPlayerCore", "PlatformServices", "SharedCore", "TelegramContext", "TelegramHelpers", "TelegramMediaImages", "TelegramRust", "TelegramTheme", "TelegramUtils"].map { .product(name: $0, package: $0) } + hostMedia,
     path: "Sources")
 let mediaPackages: [Package.Dependency] = ["ApiCredentials", "ChatModeTypes", "DocumentXPC", "FeatureNavigation", "HLSPlayback", "InputDataUI", "LockdownMode", "Loom", "LottiePlayer", "MediaDecodeXPC", "MediaPlayerCore", "PlatformServices", "SharedCore", "TelegramContext", "TelegramHelpers", "TelegramMediaImages", "TelegramRust", "TelegramTheme", "TelegramUtils"].map { .package(name: $0, path: "../" + $0) }
 
@@ -67,7 +65,7 @@ package = Package(
         .testTarget(
             name: "TelegramMediaTests",
             dependencies: [
-                "TelegramMedia", .product(name: "AccountTestSupport", package: "TelegramContext"), .product(name: "PlatformTestSupport", package: "PlatformServices"), .product(name: "InputDataUI", package: "InputDataUI"),
+                "TelegramMedia", .product(name: "AccountTestSupport", package: "TelegramContext"), .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "ImageDecodeServer", package: "ImageDecodeXPC"),
                 .product(name: "MediaDecodeServer", package: "MediaDecodeXPC"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "LoomApp", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformMac", package: "PlatformMac"),
@@ -82,9 +80,9 @@ let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
 let engineModules: [Target.Dependency] = ["TelegramCore", "SwiftSignalKit", "RangeSet"].map { .product(name: $0, package: "TelegramEngine") }
 let signals: Target.Dependency = .product(name: "SwiftSignalKit", package: "TelegramEngine")
 let portableTargets: [Target] = [
-    .target(name: "MediaPlaybackControls", dependencies: [platform],
+    .target(name: "MediaPlaybackControls", dependencies: [platform, .product(name: "TelegramRust", package: "TelegramRust")],
             path: "Sources/AudioPlayerCore",
-            exclude: ["AudioItem.swift", "AudioPlayback.swift", "AudioPlayerAdapter.swift", "AudioPlayerController.swift", "AudioPlaylist.swift", "PeerMediaMusicArtwork.swift"],
+            exclude: ["AudioItem.swift", "AudioPlayerController.swift", "AudioPlaylist.swift", "PeerMediaMusicArtwork.swift"],
             sources: ["MediaPlaybackControlCenter.swift"], swiftSettings: [.define("MEDIA_CONTROLS_ONLY")]),
     .testTarget(name: "MediaPlaybackControlsTests", dependencies: ["MediaPlaybackControls", platform, .product(name: "PlatformTestSupport", package: "PlatformServices")],
                 path: "Tests/TelegramMediaTests/AudioPlayerCore",
@@ -108,7 +106,7 @@ let macTests = [
 ]
 let mediaTargets: [Target] = [media, .testTarget(
     name: "TelegramMediaTests",
-    dependencies: ["TelegramMedia", .product(name: "AccountTestSupport", package: "TelegramContext"), .product(name: "PlatformTestSupport", package: "PlatformServices")] + ["InputDataUI", "LockdownMode", "MediaDecodeXPC", "MediaPlayerCore", "PlatformServices", "SharedCore", "TelegramMediaImages", "TelegramTheme"].map { .product(name: $0, package: $0) } + loom,
+    dependencies: ["TelegramMedia", .product(name: "AccountTestSupport", package: "TelegramContext")] + ["InputDataUI", "LockdownMode", "MediaDecodeXPC", "MediaPlayerCore", "PlatformServices", "SharedCore", "TelegramMediaImages", "TelegramTheme"].map { .product(name: $0, package: $0) } + loom,
     path: "Tests/TelegramMediaTests",
     exclude: macTests)]
 package = Package(

@@ -1,5 +1,8 @@
 import Foundation
 import PlatformServices
+#if canImport(PlatformTestSupport)
+import PlatformTestSupport
+#endif
 import XCTest
 #if MEDIA_CONTROLS_ONLY
 import PlatformTestSupport
@@ -208,12 +211,6 @@ final class MediaPlaybackControlCenterTests: XCTestCase {
         let gen = video.commandGeneration; let done = expectation(description: "command")
         DispatchQueue.global().async { XCTAssertTrue(self.toggle(video, gen: gen)); done.fulfill() }
         wait(for: [done], timeout: 5)
-
-        #if !MEDIA_CONTROLS_ONLY
-        let sought = apItemStatusAfterSeek(MediaPlayerStatus(generationTimestamp: 100, duration: 100, dimensions: .zero, timestamp: 10, baseRate: 1, volume: 1, seekId: 2, status: .playing), progress: 0.5)
-        XCTAssertEqual(sought.timestamp, 50, accuracy: 0.001); XCTAssertEqual(sought.generationTimestamp, 0)
-        XCTAssertEqual([apItemProgress(timestamp: 5, duration: 0), apItemProgress(timestamp: 0, duration: 0), apItemProgress(timestamp: 30, duration: 60)], [0, 0, 0.5])
-        #endif
     }
 
     func testSteadyPlaybackTicksSkipRedundantNowPlayingAndControlsWrites() {

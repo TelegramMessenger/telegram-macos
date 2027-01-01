@@ -45,8 +45,7 @@ public typealias ChatHistoryRowPosition = (item: HostedRowItem, rowTop: CGFloat)
 public typealias ChatLoomHistoryMotion = LoomRowMotionPlan
 
 public protocol ChatLoomHistorySurface: AnyObject {
-    var surfaceView: LoomView { get }
-    var surfaceDocumentCoordinates: ChatHistoryDocumentCoordinates? { get }
+    var surfaceView: any LoomPageView { get }
     var surfaceDistance: CGFloat? { get }
     var surfaceScrollLag: CGFloat { get }
     func surfacePresent(_ items: [HostedRowItem], animated: Bool, hold: ChatHistoryRowPosition?, inserted: Set<AnyHashable>, morphing: Set<AnyHashable>)
@@ -57,15 +56,12 @@ public protocol ChatLoomHistorySurface: AnyObject {
     func surfaceEndMotion(_ motion: ChatLoomHistoryMotion, items: [HostedRowItem], range: NSRange)
     func surfaceLayout(frame: NSRect, insets: PlatformEdgeInsets)
     func surfaceReload(_ item: HostedRowItem)
-    func surfaceDidChange()
     func surfaceDidMeasure(width: CGFloat)
     func surfaceDidEndLiveResize()
     func surfaceIsRealized(_ item: HostedRowItem) -> Bool
     func surfacePlayFocus(_ item: HostedRowItem, innerId: AnyHashable?, text: String?, range: NSRange?) -> Bool
     func surfaceReload(items: [HostedRowItem])
-    var surfaceAppliesScrollUpdates: Bool { get }
     var surfaceSyncsWidthLayout: Bool { get }
-    var surfaceLayoutGeneration: Int? { get }
     func surfaceScrollsHorizontally(atWindowPoint windowPoint: NSPoint) -> Bool
     func surfaceHistoryDetached()
     func surfaceDrawnInteractionRegion(for item: HostedRowItem, innerId: AnyHashable) -> InteractionContentAnchor.Region?
@@ -76,12 +72,10 @@ public protocol ChatLoomHistorySurface: AnyObject {
 }
 
 public extension ChatLoomHistorySurface {
-    var surfaceAppliesScrollUpdates: Bool { false }
     var surfaceSyncsWidthLayout: Bool { false }
     var surfaceScrollLag: CGFloat { 0 }
     func surfaceDidEndLiveResize() {}
     func surfaceFreezeScroll() {}
-    var surfaceLayoutGeneration: Int? { nil }
     func surfaceReload(items: [HostedRowItem]) {
         for item in items {
             surfaceReload(item)
@@ -159,7 +153,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
 
     public static let defaultViewportFrame = NSRect(x: 0, y: 0, width: 100, height: 100)
     private static let viewportOwners = NSMapTable<AnyObject, ChatLoomHistoryModel>.weakToWeakObjects()
-    private var mountedViewport: LoomView?
+    private var mountedViewport: (any LoomPageView)?
     private let initialViewportFrame: NSRect
     private var liveResizing = false
     private var liveResizeWidth: CGFloat = 0
@@ -168,7 +162,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
 
     public var viewportFrame: NSRect { mountedViewport?.frame ?? initialViewportFrame }
 
-    public var container: LoomView {
+    public var container: any LoomPageView {
         if let mountedViewport { return mountedViewport }
         let view = LoomView(document: Document(), frame: initialViewportFrame,
                             trust: .app, startsSources: false, rendersInitially: false)
@@ -182,7 +176,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         viewportOwners.object(forKey: viewportOrAccessory)
     }
 
-    public func attachViewport(_ view: LoomView) {
+    public func attachViewport(_ view: any LoomPageView) {
         let previous = mountedViewport
         let target = viewportFrame
         view.frame = target
@@ -194,7 +188,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         }
     }
 
-    private func bindViewport(_ view: LoomView, direct: Bool) {
+    private func bindViewport(_ view: any LoomPageView, direct: Bool) {
         mountedViewport = view
         Self.viewportOwners.setObject(self, forKey: view)
         view.horizontalScrollClaim = { [weak self] point in
@@ -242,9 +236,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
     }
 
     private func applyScrollerInsets() {
-        guard let loom = surface?.surfaceView else { return }
-        guard !NSEdgeInsetsEqual(loom.scrollerInsets, scrollerInsets) else { return }
-        loom.scrollerInsets = scrollerInsets
+        surface?.surfaceView.set("scrollerBottom", .double(Double(scrollerInsets.bottom)))
     }
 
     public private(set) var list: [HostedRowItem] = []
@@ -263,16 +255,6 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
     private var scrollListeners: [TableScrollListener] = []
     private var listenerRanges: [ObjectIdentifier: NSRange] = [:]
     private var scrollUpdateScheduled = false
-    private var appliedScrollPending = false
-    private var scrollCrossing: ScrollCrossing?
-
-    private struct ScrollCrossing: Equatable {
-        let rows: NSRange
-        let layout: Int
-        let size: NSSize
-        let document: CGFloat
-        let moving: Bool
-    }
 
     private var lastAppliedScroll: TableScrollState?
     private var first = true
@@ -327,9 +309,8 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         staleRowsLayout?.cancel()
     }
 
-    public var view: LoomView { container }
+    public var view: any LoomPageView { container }
     public var frame: NSRect { viewportFrame }
-    public var documentCoordinates: ChatHistoryDocumentCoordinates? { surface?.surfaceDocumentCoordinates }
     private var observedViewport: CGRect?
     private lazy var viewportUpdates = ValuePipe<Void>()
 
@@ -410,14 +391,14 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
 
     public var listHeight: CGFloat { rows.total }
 
-    private var minimumY: CGFloat { -contentInsets.bottom }
+    private var minimumY: CGFloat { -(contentInsets.bottom + positionBridge.sectionGap) }
 
     public var documentHeight: CGFloat {
-        max(rows.total, frame.height - contentInsets.top - contentInsets.bottom)
+        max(rows.total, frame.height - contentInsets.top - contentInsets.bottom - positionBridge.sectionGap * 2)
     }
 
     private var maximumY: CGFloat {
-        max(minimumY, documentHeight + contentInsets.top - frame.height)
+        max(minimumY, documentHeight + contentInsets.top + positionBridge.sectionGap - frame.height)
     }
 
     public var documentSize: NSSize { NSMakeSize(frame.width, documentHeight) }
@@ -518,11 +499,8 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
     }
 
     public func documentPoint(fromWindow point: NSPoint) -> NSPoint {
-        if let document = documentCoordinates, document.view.hostWindow != nil {
-            return document.point(fromWindow: point)
-        }
         let local = container.convert(point, from: nil)
-        return NSMakePoint(local.x, clipY + (container.bounds.height - local.y))
+        return NSMakePoint(local.x, clipY + (surface?.surfaceScrollLag ?? 0) + container.bounds.height - local.y)
     }
 
     public func enumerateItems(reversed: Bool = false, with callback: (HostedRowItem) -> Bool) {
@@ -580,7 +558,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         guard reported != clipY else { return }
         clipY = reported
         positionBridge.didScroll(leavingGlide: destinationY.map { abs(reported - $0) > 1 } ?? false)
-        clipDidChange(updateSurface: false)
+        clipDidChange()
     }
 
     public static func reportedY(distance: CGFloat, minimum: CGFloat, current: CGFloat) -> CGFloat {
@@ -590,16 +568,8 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         return minimum + distance
     }
 
-    private func clipDidChange(updateSurface: Bool = true) {
+    private func clipDidChange() {
         publishViewportChange()
-        if updateSurface {
-            scrollCrossing = nil
-            surface?.surfaceDidChange()
-        }
-        if !updateSurface, surface?.surfaceAppliesScrollUpdates == true {
-            appliedScrollPending = true
-            return
-        }
         scheduleScrollUpdate()
     }
 
@@ -610,16 +580,6 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
             guard let self else { return }
             self.scrollUpdateScheduled = false
             self.updateScroll()
-        }
-    }
-
-    public func surfaceDidApplyScroll(withinRows: Bool) {
-        guard appliedScrollPending else { return }
-        appliedScrollPending = false
-        if withinRows, !scrollUpdateScheduled {
-            updateScroll()
-        } else {
-            scheduleScrollUpdate()
         }
     }
 
@@ -640,9 +600,9 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
     private func clipScroll(to y: CGFloat) {
         guard y != destinationY else { return }
         scrollAnimationId &+= 1
-        guard y >= 0, let surface else {
+        guard y >= minimumY, let surface else {
             destinationY = nil
-            let target = max(y, 0)
+            let target = max(y, minimumY)
             guard clipY != target else { return }
             clipY = constrain(target)
             presentClip()
@@ -726,15 +686,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
 
     private func updateScroll() {
         let reqCount = count / 6
-        appliedScrollPending = false
         let visible = visibleRows()
-        let crossing = surface?.surfaceLayoutGeneration.map {
-            ScrollCrossing(rows: visible, layout: $0, size: frame.size, document: documentHeight, moving: mergingTransition != nil || isAnimateScrolling)
-        }
-        if crossing == nil || crossing != scrollCrossing {
-            scrollCrossing = crossing
-            surface?.surfaceDidChange()
-        }
         let scroll = scrollPosition(visible)
         if mergingTransition == nil, !isAnimateScrolling {
             let range = scroll.current.visibleRows
@@ -770,7 +722,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
 
     public func scrollDown(offset: CGFloat = 30) {
         positionBridge.inputStep(.keyboard, settleAfter: 0.4)
-        clipScroll(to: max(documentOffset.y - offset, 0))
+        clipScroll(to: max(documentOffset.y - offset, minimumY))
     }
 
     func scrollRowToVisible(_ row: Int) {
@@ -1105,9 +1057,6 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         if ChatHistoryPositionBridge.traces {
             ChatHistoryTrace.log("engine.merge state=\(transition.state) +\(transition.inserted.count) -\(transition.deleted.count) ~\(transition.updated.count) animated=\(transition.animated) opening=\(opening.map { "\($0.id)" } ?? "-") remainder=\(remainder) opens=\(opensHistory) intents=\(intents.map { $0.kind }) updated=\(transition.updated.prefix(6).map { "\($0.1.stableId)" }) prompt=\(promptRole == nil ? "no" : "yes")")
         }
-        if ChatHistoryTrace.enabled, LoomPlatformView.glideActive {
-            ChatHistoryTrace.log("merge during glide state=\(transition.state) +\(transition.inserted.count) -\(transition.deleted.count) ~\(transition.updated.count) animated=\(transition.animated) anchor=\(intents.map { $0.kind }) opening=\(opening.map { "\($0.id)" } ?? "-") remainder=\(remainder)")
-        }
         #endif
         if intents.isEmpty, !opensHistory, opening == nil, let promptRole, let intent = bridge.promptIntent(inserted: insertedItems, role: promptRole, liftsSentPrompts: liftsSentPrompts) {
             intents.append(intent)
@@ -1160,7 +1109,6 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         changeCache.containsNewest = positionWindow.containsNewest
         resetScroll(visibleRows())
         if ignoreRestoredScroll { previousScrollRect = currentpos.rect }
-        surface?.surfaceDidChange()
         clipDidChange()
         return true
     }
@@ -1198,9 +1146,6 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         #if DEBUG
         if ChatHistoryTrace.enabled {
             ChatHistoryTrace.log("engine.present rows=\(list.count) hold=\(hold.map { "\($0.item.stableId)@\($0.rowTop)" } ?? "-") inserted=\(inserted.count) morphing=\(morphing.count) clip=\(clipY) engine=\(positionBridge.engine.offsetPx)")
-            if LoomPlatformView.glideActive {
-                ChatHistoryTrace.log("present during glide rows=\(list.count) hold=\(hold.map { "\($0.item.stableId)@\($0.rowTop)" } ?? "-") inserted=\(inserted.count) morphing=\(morphing.count) engine=\(positionBridge.engine.offsetPx)")
-            }
         }
         #endif
         publishViewportChange()

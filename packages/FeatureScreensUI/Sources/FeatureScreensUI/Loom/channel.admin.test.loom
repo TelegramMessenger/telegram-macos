@@ -350,3 +350,59 @@ test "the switch of a group of rights says its group and how many are on" {
     expect(rightSwitchName("Manage Messages", "2/3") == "Manage Messages, 2/3")
     expect(rightSwitchName("Change Channel Info", "") == "Change Channel Info")
 }
+
+test "a transfer check that gets no answer can be started again after 30 seconds" {
+    handle("transferConfirmed")
+    advance(29999)
+    expect(busy == "transfer")
+    advance(1)
+    expect(busy == "")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("transferConfirmed")
+    expect(busy == "transfer")
+    expectCall("channelAdmin.checkTransfer", count: 2)
+}
+
+test "a transfer check answered in time shows no connection message" {
+    scenario("transferChecks")
+    handle("transferConfirmed")
+    advance(100)
+    expect(busy == "")
+    advance(30000)
+    expectCall("ui.info", count: 0)
+}
+
+test "a late answer does not end the second transfer check" {
+    scenario("transferChecks")
+    handle("transferConfirmed")
+    advance(100)
+    handle("transferConfirmed")
+    advance(30000)
+    handle("transferConfirmed")
+    advance(1000)
+    expect(busy == "transfer")
+    expectCall("channelAdmin.checkTransfer", count: 3)
+}
+
+test "a late refusal of the first transfer check changes nothing" {
+    scenario("transferLateError")
+    handle("transferConfirmed")
+    advance(30000)
+    handle("transferConfirmed")
+    advance(1000)
+    expect(busy == "transfer")
+    expectCall("ui.choose", count: 0)
+    expectCall("ui.info", count: 1)
+}
+
+test "the second transfer check answers before the first would" {
+    scenario("transferFirstLast")
+    handle("transferConfirmed")
+    advance(30000)
+    handle("transferConfirmed")
+    advance(100)
+    expect(busy == "")
+    advance(30000)
+    expect(busy == "")
+    expectCall("ui.info", count: 1)
+}

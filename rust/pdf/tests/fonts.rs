@@ -114,6 +114,105 @@ fn signs_of_zapf_dingbats_have_their_own_names() {
 }
 
 #[test]
+fn cyrillic_letters_named_by_acrobat_are_read() {
+    let mut file = File::open(PDF).unwrap();
+    let mut fonts = Fonts::new(&());
+    let names = b"<</BaseFont/Arial/Encoding<</Differences[192/afii10017/afii10018/afii10023/afii10050/afii10065/afii10071/afii10097/afii10098/afii10099/afii10145/afii10193]>>>>";
+    let mut russian = font(names, &mut file, &mut fonts).unwrap();
+    let text = |code| russian.letter(&[code], &mut 0, &mut file.budget).unwrap().text;
+    let found = (192..203).map(text).collect::<Vec<_>>();
+    assert_eq!(found.iter().flatten().map(|letter| &**letter).collect::<String>(), "АБЁҐаёяґђЏџ");
+}
+
+#[test]
+fn hebrew_letters_named_by_acrobat_are_read() {
+    let mut file = File::open(PDF).unwrap();
+    let mut fonts = Fonts::new(&());
+    let names = b"<</BaseFont/Arial/Encoding<</Differences[192/afii57664/afii57665/afii57690/afii57674/afii57677/afii57658/afii57799/afii57645]>>>>";
+    let mut simple = font(names, &mut file, &mut fonts).unwrap();
+    let text = |code| simple.letter(&[code], &mut 0, &mut file.budget).unwrap().text;
+    let found = (192..=199).map(text).collect::<Vec<_>>();
+    assert_eq!(found.iter().flatten().map(|letter| &**letter).collect::<String>(), "\u{5d0}\u{5d1}\u{5ea}\u{5da}\u{5dd}\u{5c3}\u{5b0}\u{5be}");
+}
+
+#[test]
+fn arabic_letters_named_by_acrobat_are_read() {
+    let mut file = File::open(PDF).unwrap();
+    let mut fonts = Fonts::new(&());
+    let names = b"<</BaseFont/Arial/Encoding<</Differences[192/afii57415/afii57416/afii57444/afii57433/afii57388/afii57392/afii57506/afii57454]>>>>";
+    let mut simple = font(names, &mut file, &mut fonts).unwrap();
+    let text = |code| simple.letter(&[code], &mut 0, &mut file.budget).unwrap().text;
+    let found = (192..=199).map(text).collect::<Vec<_>>();
+    assert_eq!(found.iter().flatten().map(|letter| &**letter).collect::<String>(), "\u{627}\u{628}\u{644}\u{639}\u{60c}\u{660}\u{67e}\u{64e}");
+}
+
+#[test]
+fn greek_letters_with_tonos_and_latin_aliases_are_read() {
+    let mut file = File::open(PDF).unwrap();
+    let mut fonts = Fonts::new(&());
+    let names = b"<</BaseFont/Arial/Encoding<</Differences[192/Alphatonos/alphatonos/Iotadieresis/epsilontonos/omegatonos/tonos/sigmafinal/Omegagreek/middot/softhyphen/nonbreakingspace]>>>>";
+    let mut simple = font(names, &mut file, &mut fonts).unwrap();
+    let text = |code| simple.letter(&[code], &mut 0, &mut file.budget).unwrap().text;
+    let found = (192..=202).map(text).collect::<Vec<_>>();
+    assert_eq!(found.iter().flatten().map(|letter| &**letter).collect::<String>(), "\u{386}\u{3ac}\u{3aa}\u{3ad}\u{3ce}\u{384}\u{3c2}\u{3a9}\u{b7}\u{ad}\u{a0}");
+}
+
+#[test]
+fn latin_extended_letters_named_by_acrobat_are_read() {
+    let mut file = File::open(PDF).unwrap();
+    let mut fonts = Fonts::new(&());
+    let names = b"<</BaseFont/Arial/Encoding<</Differences[192/Gcommaaccent/Lcommaaccent/Scommaaccent/Tcedilla/Cdot/Hbar/hbar/Ccircumflex/Gcircumflex/Eng/Ubreve/Udblacute/Ucaron/Udieresiscaron]>>>>";
+    let mut simple = font(names, &mut file, &mut fonts).unwrap();
+    let text = |code| simple.letter(&[code], &mut 0, &mut file.budget).unwrap().text;
+    let found = (192..=205).map(text).collect::<Vec<_>>();
+    assert_eq!(found.iter().flatten().map(|letter| &**letter).collect::<String>(), "\u{122}\u{13b}\u{218}\u{162}\u{10a}\u{126}\u{127}\u{108}\u{11c}\u{14a}\u{16c}\u{170}\u{1d3}\u{1d9}");
+}
+
+#[test]
+fn vietnamese_letters_named_by_acrobat_are_read() {
+    let mut file = File::open(PDF).unwrap();
+    let mut fonts = Fonts::new(&());
+    let names = b"<</BaseFont/Arial/Encoding<</Differences[192/Abreveacute/acircumflexhookabove/Ohornacute/uhorndotbelow/Ecircumflexacute/ydotbelow/Ytilde/Bdotaccent]>>>>";
+    let mut simple = font(names, &mut file, &mut fonts).unwrap();
+    let text = |code| simple.letter(&[code], &mut 0, &mut file.budget).unwrap().text;
+    let found = (192..=199).map(text).collect::<Vec<_>>();
+    assert_eq!(found.iter().flatten().map(|letter| &**letter).collect::<String>(), "\u{1eae}\u{1ea9}\u{1eda}\u{1ef1}\u{1ebe}\u{1ef5}\u{1ef8}\u{1e02}");
+}
+
+#[test]
+fn cyrillic_letter_names_of_the_glyph_list_are_read() {
+    let mut file = File::open(PDF).unwrap();
+    let mut fonts = Fonts::new(&());
+    let names = b"<</BaseFont/Arial/Encoding<</Differences[192/Acyrillic/Zhecyrillic/IAcyrillic/softsigncyrillic/iocyrillic/yicyrillic/gheupturncyrillic/Schwacyrillic]>>>>";
+    let mut simple = font(names, &mut file, &mut fonts).unwrap();
+    let text = |code| simple.letter(&[code], &mut 0, &mut file.budget).unwrap().text;
+    let found = (192..=199).map(text).collect::<Vec<_>>();
+    assert_eq!(found.iter().flatten().map(|letter| &**letter).collect::<String>(), "\u{410}\u{416}\u{42f}\u{44c}\u{451}\u{457}\u{491}\u{4d8}");
+}
+
+#[test]
+fn punctuation_and_money_names_of_the_glyph_list_are_read() {
+    let mut file = File::open(PDF).unwrap();
+    let mut fonts = Fonts::new(&());
+    let names = b"<</BaseFont/Arial/Encoding<</Differences[192/euro/figuredash/horizontalbar/overline/zerosuperior/twoinferior/lira/peseta/sheqel/dong/numero/onethird/enspace/afii299/afii301]>>>>";
+    let mut simple = font(names, &mut file, &mut fonts).unwrap();
+    let text = |code| simple.letter(&[code], &mut 0, &mut file.budget).unwrap().text;
+    let found = (192..=206).map(text).collect::<Vec<_>>();
+    assert_eq!(found.iter().flatten().map(|letter| &**letter).collect::<String>(), "\u{20ac}\u{2012}\u{2015}\u{203e}\u{2070}\u{2082}\u{20a4}\u{20a7}\u{20aa}\u{20ab}\u{2116}\u{2153}\u{2002}\u{200e}\u{200d}");
+}
+
+#[test]
+fn arrow_and_math_names_of_the_glyph_list_are_read() {
+    let mut file = File::open(PDF).unwrap();
+    let mut fonts = Fonts::new(&());
+    let names = b"<</BaseFont/Arial/Encoding<</Differences[192/Twelveroman/arrowupright/carriagereturn/arrowleftdbl/forall/thereexists/nabla/notelementof/parallel/approximatelyequal/notidentical/subsetorequal/pluscircle/ellipsisvertical]>>>>";
+    let mut simple = font(names, &mut file, &mut fonts).unwrap();
+    let text = |code| simple.letter(&[code], &mut 0, &mut file.budget).unwrap().text;
+    let found = (192..=205).map(text).collect::<Vec<_>>();
+    assert_eq!(found.iter().flatten().map(|letter| &**letter).collect::<String>(), "\u{216b}\u{2197}\u{21b5}\u{21d0}\u{2200}\u{2203}\u{2207}\u{2209}\u{2225}\u{2245}\u{2262}\u{2286}\u{2295}\u{22ee}");
+}
+
+#[test]
 fn type_three_procedures_and_matrix() {
     let data = b"%PDF-\n1 0 obj<</Type/Catalog/Pages<<>>>>endobj\n2 0 obj<</Length 3>>stream\nq Q\nendstream\nendobj";
     let mut file = File::open(data).unwrap();

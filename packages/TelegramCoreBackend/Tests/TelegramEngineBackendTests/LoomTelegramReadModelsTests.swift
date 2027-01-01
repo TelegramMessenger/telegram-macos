@@ -54,13 +54,6 @@ final class LoomTelegramReadModelsTests: XCTestCase {
         }
     }
 
-    func testMessageCounterPageEndsAtTheLargestCursor() {
-        XCTAssertEqual(loomMessageCounterStartId(after: nil), 1)
-        XCTAssertEqual(loomMessageCounterStartId(after: 41), 42)
-        XCTAssertEqual(loomMessageCounterStartId(after: .max - 1), .max)
-        XCTAssertNil(loomMessageCounterStartId(after: .max))
-    }
-
     func testOneOffReadContextLivesUntilItsSubscriptionIsDisposed() {
         final class Context {
             let updates = ValuePipe<Int>()

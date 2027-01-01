@@ -3,7 +3,7 @@ use std::borrow::Cow;
 use telegram_encodings::Charset;
 
 pub(crate) const QUOTED_PRINTABLE: &str = "QUOTED-PRINTABLE";
-const CHARSETS: [(Charset, &[&str]); 21] = [
+const CHARSETS: [(Charset, &[&str]); 24] = [
     (Charset::MacRoman, &["MACROMAN", "MACINTOSH"]),
     (Charset::Iso8859_1, &["ISO-8859-1", "ISO8859-1", "LATIN1"]),
     (Charset::Iso8859_2, &["ISO-8859-2", "ISO8859-2", "LATIN2"]),
@@ -18,13 +18,16 @@ const CHARSETS: [(Charset, &[&str]); 21] = [
     (Charset::Windows1254, &["WINDOWS-1254", "CP1254"]),
     (Charset::Windows1255, &["WINDOWS-1255", "CP1255"]),
     (Charset::Windows1256, &["WINDOWS-1256", "CP1256"]),
+    (Charset::Windows1257, &["WINDOWS-1257", "CP1257"]),
+    (Charset::Windows1258, &["WINDOWS-1258", "CP1258"]),
+    (Charset::Windows874, &["WINDOWS-874", "CP874"]),
     (Charset::Koi8R, &["KOI8-R"]),
     (Charset::Koi8U, &["KOI8-U"]),
-    (Charset::ShiftJis, &["SHIFT_JIS", "SHIFT-JIS", "SJIS"]),
+    (Charset::ShiftJis, &["SHIFT_JIS", "SHIFT-JIS", "SJIS", "X-SJIS", "MS_KANJI", "CSSHIFTJIS", "WINDOWS-31J", "CP932", "MS932"]),
     (Charset::EucJp, &["EUC-JP"]),
-    (Charset::Gb18030, &["GB18030", "GBK", "GB2312"]),
+    (Charset::Gb18030, &["GB18030", "GBK", "GB2312", "CP936", "WINDOWS-936", "MS936", "X-GBK", "EUC-CN", "CSGB2312"]),
     (Charset::Big5, &["BIG5"]),
-    (Charset::EucKr, &["EUC-KR"]),
+    (Charset::EucKr, &["EUC-KR", "EUCKR", "EUC_KR", "CP949", "MS949", "UHC", "KS_C_5601-1987"]),
 ];
 
 pub(crate) struct Property<'a> {

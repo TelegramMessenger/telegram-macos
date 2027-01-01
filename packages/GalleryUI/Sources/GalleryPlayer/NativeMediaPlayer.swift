@@ -24,16 +24,9 @@ extension MediaPlayer: GalleryMediaBackend {
     public func setActionAtEnd(_ value: MediaPlayerActionAtEnd) { actionAtEnd = value }
 }
 
-extension ChunkMediaPlayerV2: GalleryMediaBackend {
-    public func seek(_ timestamp: Double) { seek(timestamp: timestamp, play: nil) }
-    public func seek(_ timestamp: Double, play: Bool) { seek(timestamp: timestamp, play: play) }
-    public func setActionAtEnd(_ value: MediaPlayerActionAtEnd) { actionAtEnd = value }
-    public func setVolume(_ value: Float) { setVolume(volume: value) }
-}
-
 final class NativeMediaPlayer: UniversalVideoContentView {
     var duration: Double { reference.media.duration ?? 0 }
-    var isChunked: Bool { backend is ChunkMediaPlayerV2 }
+    let isChunked: Bool
 
     let view: MediaPlayerView
     private let backend: GalleryMediaBackend
@@ -43,34 +36,15 @@ final class NativeMediaPlayer: UniversalVideoContentView {
     convenience init(account: Account, reference: FileMediaReference, chunked: Bool = false, fetchAutomatically: Bool = false, preventsCapture: Bool = false) {
         let view = MediaPlayerView()
         view.preventsCapture = preventsCapture
-        let backend: GalleryMediaBackend
-        if chunked {
-            backend = ChunkMediaPlayerV2(
-                params: ChunkMediaPlayerV2.MediaDataReaderParams(appliesContentFilter: false),
-                source: .directFetch(ChunkMediaPlayerV2.SourceDescription.ResourceDescription(
-                    account: account,
-                    size: reference.media.size ?? 0,
-                    reference: reference.resourceReference(reference.media.resource),
-                    userLocation: reference.userLocation,
-                    userContentType: reference.userContentType,
-                    fetchAutomatically: fetchAutomatically
-                )),
-                video: true,
-                enableSound: true,
-                baseRate: DeviceSettings.playingVideoRate,
-                volume: DeviceSettings.volumeRate,
-                playerSurface: view.surface
-            )
-        } else {
-            let player = MediaPlayer(engine: TelegramEngine(account: account), userLocation: reference.userLocation, userContentType: reference.userContentType, reference: reference.resourceReference(reference.media.resource), streamable: reference.media.isStreamable, video: true, preferSoftwareDecoding: false, enableSound: true, baseRate: DeviceSettings.playingVideoRate, volume: DeviceSettings.volumeRate, fetchAutomatically: fetchAutomatically, appliesContentFilter: false)
-            player.attachPlayerView(view)
-            backend = player
-        }
-        self.init(engine: TelegramEngine(account: account), reference: reference, view: view, backend: backend)
+        let engine = TelegramEngine(account: account), media = reference.media
+        let player = MediaPlayer(engine: engine, userLocation: reference.userLocation, userContentType: reference.userContentType, reference: reference.resourceReference(media.resource), streamable: chunked || media.isStreamable, video: true, preferSoftwareDecoding: false, enableSound: true, baseRate: DeviceSettings.playingVideoRate, volume: DeviceSettings.volumeRate, fetchAutomatically: fetchAutomatically, resourceSize: chunked ? media.size : nil, appliesContentFilter: chunked)
+        player.attachPlayerView(view)
+        self.init(engine: engine, reference: reference, view: view, backend: player, isChunked: chunked)
     }
 
-    init(engine: TelegramEngine, reference: FileMediaReference, view: MediaPlayerView = MediaPlayerView(), backend: GalleryMediaBackend) {
+    init(engine: TelegramEngine, reference: FileMediaReference, view: MediaPlayerView = MediaPlayerView(), backend: GalleryMediaBackend, isChunked: Bool = false) {
         self.engine = engine
+        self.isChunked = isChunked
         self.reference = reference
         self.view = view
         self.backend = backend

@@ -1,26 +1,19 @@
 import Foundation
 import PlatformServices
-import Strings
 #if canImport(TgVoipWebrtc)
 import TgVoipWebrtc
 #endif
 
-public final class CameraCaptureDevice: ValueEquatable {
+public final class CameraCaptureDevice {
     public let device: PlatformCaptureInput
     public init(_ device: PlatformCaptureInput) {
         self.device = device
-    }
-    public func deviceIdKey() -> String {
-        return self.device.uniqueID
     }
     public func title() -> String {
         return device.localizedName
     }
     public func uniqueKey() -> String {
         return self.device.uniqueID
-    }
-    public func isValueEqual(to rhs: CameraCaptureDevice) -> Bool {
-        return self.device.uniqueID == rhs.device.uniqueID
     }
 }
 
@@ -40,7 +33,7 @@ public enum DesktopCaptureSelection {
     public func deviceIdKey() -> String {
         switch self {
         case let .desktop(source): source.deviceId
-        case let .camera(camera): camera.deviceIdKey()
+        case let .camera(camera): camera.uniqueKey()
         }
     }
 

@@ -19,8 +19,8 @@ on appeared() { emit("activate") }
 on reappear() { emit("activate") }
 on willDisappear() { emit("hide") }
 on disappear() { emit("suspend") }
-on focusSearch(text) { emit("focusSearch", text) }
-on scrollToTop() { emit("scrollToTop") }
+on focusSearch(text) { emit("focus", text) }
+on scrollToTop() { emit("scroll") }
 on hostInsetsChanged() { emit("insets", bottom) }
 
 if mounted { HostedPane(source: "news:home") }
