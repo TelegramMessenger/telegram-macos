@@ -156,30 +156,11 @@ public final class ChatTextComposer {
         }
     }
 
-    public func appendMarkdown(_ template: String, values: LoomMarkdownTemplate, body: (font: LoomFont, color: PlatformColor),
-                               link: (font: LoomFont, color: PlatformColor), linkValue: () -> Any) {
-        LoomMarkdown.forEachLinkRun(template, keepUnmatchedBrackets: false) { text, target in
-            let style = target == nil ? body : link
-            let range = append(string: values.substituted(text), color: style.color, font: style.font)
-            if target != nil { add(link: linkValue(), for: range, color: nil) }
-        }
-    }
-
-    public func substitute(_ values: LoomMarkdownTemplate) {
-        var end = cells.count
-        while end > 0 {
-            let cell = cells[end - 1]
-            var start = end - 1
-            while start > 0, cells[start - 1].sameRun(cell), cells[start - 1].link == cell.link { start -= 1 }
-            let range = NSRange(location: start, length: end - start)
-            let text = storage.substring(with: range)
-            let replaced = values.substituted(text)
-            if cell.sticker == nil, replaced != text {
-                let piece = ChatTextComposer(replaced, color: cell.color, font: cell.font)
-                if let link = cell.link { piece.add(link: linkValues[link], for: piece.range, color: nil) }
-                replaceCharacters(in: range, with: piece)
-            }
-            end = start
+    public func append(runs: Value?, body: (font: LoomFont, color: PlatformColor), link: (font: LoomFont, color: PlatformColor), linkValue: () -> Any) {
+        for case let .record(run) in runs?.asList ?? [] {
+            let isLink = run["link"]?.asString != nil, style = isLink ? link : body
+            let range = append(string: run["text"]?.asString ?? "", color: style.color, font: style.font)
+            if isLink { add(link: linkValue(), for: range, color: nil) }
         }
     }
 

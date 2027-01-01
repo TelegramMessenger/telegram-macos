@@ -364,33 +364,14 @@ public struct ChatTextSpans {
         }
     }
 
-    public init(boldMarked text: String, color: PlatformColor, font: LoomFont, bold: LoomFont, linkColor: PlatformColor? = nil, link: ((String) -> Any?)? = nil) {
-        var string = text
-        var targets: [(range: NSRange, target: String)] = []
-        if link != nil {
-            string = ""
-            var offset = 0
-            LoomMarkdown.forEachLinkRun(text, keepUnmatchedBrackets: false) { label, target in
-                let length = label.utf16.count
-                if let target { targets.append((NSRange(location: offset, length: length), target)) }
-                string.append(label)
-                offset += length
-            }
-        }
-        let plan = ChatBoldPlan(string, targets: targets.map(\.range))
+    public init(boldMarked text: String, color: PlatformColor, font: LoomFont, bold: LoomFont) {
+        let plan = ChatBoldPlan(text)
         var styled = StyleMarks()
         for piece in plan.pieces where piece.bold { styled.add(piece.range, flags: 65) }
-        var links: [Link] = []
-        for (index, range) in plan.targets {
-            if let value = link?(targets[index].target) { links.append(Link(range: NSRange(range), value: value)) }
-            styled.add(range, ink: "link")
-        }
         let plain = plan.plain
         let runs = styled.runs()
-        let faces = LoomCoreTextBackend.NativeFaces(bold: bold, italic: .italic(font.pointSize), boldItalic: bold, mono: .code(font.pointSize),
-                                                    inks: linkColor.map { ["link": $0.cgColor] } ?? [:])
+        let faces = LoomCoreTextBackend.NativeFaces(bold: bold, italic: .italic(font.pointSize), boldItalic: bold, mono: .code(font.pointSize))
         self.init(runs.isEmpty ? LoomParsedSpans(plain: plain) : LoomParsedSpans(LoomRichText(string: plain, runs: runs)), color: color, font: font, faces: faces)
-        self.links = links
     }
 
     struct StyleMarks {
@@ -575,21 +556,18 @@ public struct ChatTextSpans {
 
 struct ChatBoldPlan {
     typealias Piece = (source: Range<Int>, range: Range<Int>, bold: Bool)
-    let plain: String, pieces: [Piece], targets: [(Int, Range<Int>)]
+    let plain: String, pieces: [Piece]
 
-    init(_ text: String, targets: [NSRange] = []) {
+    init(_ text: String) {
         let length = text.utf16.count
         if !text.utf8.contains(42) {
             plain = text
             pieces = [(source: 0 ..< length, range: 0 ..< length, bold: false)]
-            self.targets = targets.enumerated().compactMap { $0.element.length > 0 ? ($0.offset, $0.element.location ..< NSMaxRange($0.element)) : nil }
             return
         }
-        var input: [UInt8] = []
-        for range in targets { input.append(littleEndian: Int64(range.location)); input.append(littleEndian: Int64(NSMaxRange(range))) }
-        input += text.utf8
-        var output = [Int64](repeating: 0, count: 2 + 4 * (length / 2 + 1) + 3 * targets.count)
-        let state = telegram_bold_mark_plan(UInt64(targets.count), input, input.count, &output, output.count * 8)
+        let input = Array(text.utf8)
+        var output = [Int64](repeating: 0, count: 2 + 4 * (length / 2 + 1))
+        let state = telegram_bold_mark_plan(0, input, input.count, &output, output.count * 8)
         precondition(state == TELEGRAM_RUST_DONE)
         let source = text as NSString
         pieces = (0 ..< Int(output[0])).map { i in
@@ -597,10 +575,5 @@ struct ChatBoldPlan {
             return (source: start ..< (start + range.count), range: range, bold: output[at + 3] != 0)
         }
         plain = pieces.map { source.substring(with: NSRange($0.source)) }.joined()
-        let offset = 2 + 4 * pieces.count
-        self.targets = (0 ..< Int(output[1])).map { i in
-            let at = offset + 3 * i
-            return (Int(output[at]), Int(output[at + 1]) ..< Int(output[at + 2]))
-        }
     }
 }

@@ -2,6 +2,7 @@ meta background = "clear"
 meta acceptsFocus = false
 
 import counts from "telegram:counts"
+import markdown from "telegram:markdown"
 
 state plan = nil
 state measurement = nil
@@ -24,6 +25,8 @@ func countryText(names) {
     return result == "" ? nil : result
 }
 
+func prizeRuns(text) = markdown.spans(text, ["bold": ["bold": true]])
+
 func livePrize(a) = a.stars == nil
     ? groupedPlural("Chat.Giveaway.Message.Subscriptions", a.quantity) + "\n" + l10nPlural("Chat.Giveaway.Message.Months", a.months)
     : l10n("Chat.Giveaway.Message.Stars.PrizeText", starText(a.stars), groupedPlural("Chat.Giveaway.Message.StarWinners", a.quantity))
@@ -31,7 +34,7 @@ func livePrize(a) = a.stars == nil
 func results(a) = [
     "sticker": sticker(a.months, a.stars), "badge": badgeText(a.stars, a.quantity), "premium": a.stars == nil,
     "header": l10nPlural("Chat.Giveaway.Message.WinnersSelectedTitle", a.quantity),
-    "prize": groupedPlural("Chat.Giveaway.Message.WinnersSelectedText", a.quantity),
+    "prize": prizeRuns(groupedPlural("Chat.Giveaway.Message.WinnersSelectedText", a.quantity)),
     "winner": a.stars == nil ? l10nPlural("Chat.Giveaway.Message.WinnersInfo", a.quantity)
         : l10nPlural("Chat.Giveaway.Message.WinnersInfo.Star", a.quantity, starText(a.stars)),
     "with": l10n("Giveaway.with")
@@ -40,7 +43,7 @@ func results(a) = [
 func active(a) = [
     "sticker": sticker(a.months, a.stars), "badge": badgeText(a.stars, a.quantity), "premium": a.stars == nil,
     "header": l10n("Chat.Giveaway.Message.PrizeTitle"),
-    "prize": livePrize(a),
+    "prize": prizeRuns(livePrize(a)),
     "description": a.description == nil ? nil : "**" + formatNumber(a.quantity) + "** " + a.description,
     "participants": a.newSubscribers ? l10n("Chat.Giveaway.Message.ParticipantsNew") : l10n("Chat.Giveaway.Message.Participants"),
     "country": countryText(a.countries), "with": l10n("Giveaway.with"),

@@ -275,7 +275,6 @@ public class ChatEmptyPeerItem: ChatHistoryEmptyCard {
         }
         let context = chatInteraction.interactionContext
         let peerId = chatInteraction.peerId
-        let markdownValues = LoomMarkdownTemplate()
         let display = peer.map(Self.peerDisplay)
         let facts: [String: Value] = [
             "hasCachedUser": .bool(cached != nil),
@@ -291,8 +290,7 @@ public class ChatEmptyPeerItem: ChatHistoryEmptyCard {
             "manager": managerPeer.map { .string(Self.peerDisplay($0).title) } ?? .null,
             "requiresPremium": .bool(cached?.flags.contains(.premiumRequired) == true),
             "premium": .bool(context.isPremium),
-            "intro": intro.map { .record(["title": .string($0.title), "text": .string($0.text), "hasSticker": .bool($0.stickerFile != nil)]) } ?? .null,
-            "introName": intro.flatMap { _ in display.map { .string(markdownValues.insert($0.compact)) } } ?? .null
+            "intro": intro.map { .record(["title": .string($0.title), "text": .string($0.text), "hasSticker": .bool($0.stickerFile != nil)]) } ?? .null
         ]
         guard let plan = ChatEmptyPeerPresentation.record("profile", facts) else { return }
         if let variant = plan["variant"]?.asString {
@@ -316,9 +314,7 @@ public class ChatEmptyPeerItem: ChatHistoryEmptyCard {
                 self.standImage = (Self.standImage(.iconChatPremiumRequired, theme: theme), Metrics.standImagePremium)
             case "intro":
                 self.sticker = plan["greetingSticker"]?.isTruthy == true ? greetingSticker?.file : intro?.stickerFile
-                if let template = plan["intro"]?.asString {
-                    self.introInfo = Self.introInfo(template, markdownValues: markdownValues, theme: theme)
-                }
+                self.introInfo = plan["intro"]?.asList.map { Self.introInfo($0, theme: theme) }
             default:
                 break
             }
@@ -337,14 +333,13 @@ public class ChatEmptyPeerItem: ChatHistoryEmptyCard {
         return ChatTextSpans.linking(segments, links: links, color: theme.colors.link)
     }
 
-    static func introInfo(_ template: String, markdownValues: LoomMarkdownTemplate, theme: TelegramPresentationTheme) -> TelegramTextLayout {
-        let composer = ChatTextComposer()
-        LoomMarkdown.forEachLinkRun(template, keepUnmatchedBrackets: false) { text, target in
-            composer.append(string: text, color: target == nil ? theme.colors.text : theme.colors.accent, font: .normal(.text))
+    static func introInfo(_ runs: [Value], theme: TelegramPresentationTheme) -> TelegramTextLayout {
+        let segments = runs.compactMap { run -> ChatTextSpans.Segment? in
+            guard case let .record(run) = run, let text = run["text"]?.asString else { return nil }
+            return .init(text, color: run["link"]?.asString == nil ? nil : theme.colors.accent, font: run["bold"]?.isTruthy == true ? .medium(.text) : nil)
         }
-        composer.detectBoldColorInString(with: .medium(.text))
-        composer.substitute(markdownValues)
-        return composer.spans(color: theme.colors.text).paragraph.layout(width: Metrics.introInfoWidth, alignment: .center).selectable(interactions: LinkHooks.globalLinkExecutor())
+        return ChatTextSpans(segments: segments, color: theme.colors.text, font: .normal(.text)).paragraph
+            .layout(width: Metrics.introInfoWidth, alignment: .center).selectable(interactions: LinkHooks.globalLinkExecutor())
     }
 }
 

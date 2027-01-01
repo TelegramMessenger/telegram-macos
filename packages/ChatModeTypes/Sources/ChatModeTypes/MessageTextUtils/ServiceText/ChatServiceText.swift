@@ -47,8 +47,7 @@ extension ServiceTextContext {
         case let .setChatTheme(chatTheme):
             switch chatTheme {
             case let .emoticon(emoji):
-                let theme = facts.merging(["emoji": .string(emoji), "emojiToken": .string(emoji), "authorToken": .string(authorName)]) { $1 }
-                text = ChatServicePresentation.record("theme", theme)?["text"]?.asString ?? ""
+                text = ChatServicePresentation.record("theme", facts.merging(["emoji": .string(emoji)]) { $1 })?["text"]?.asString ?? ""
             case let .gift(gift, _):
                 guard let gift = gift.unique else { break }
                 text = ChatServicePresentation.text("giftTheme", ["author": .string(authorName), "incoming": .bool(authorId != accountPeerId),

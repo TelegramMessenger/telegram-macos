@@ -90,11 +90,11 @@ test "premium requirement precedes business intros and greeting stickers only fi
     expect(output.variant == "premium" && output.detectLinks && !output.parts[0].strong && output.parts[0].style == "medium"
         && output.parts[count(output.parts) - 2].text == "Ada" && output.parts[count(output.parts) - 2].strong)
     handle("profile", args: [["mode": "history", "hasCachedUser": true, "title": "Ada", "name": "Ada", "requiresPremium": true, "premium": true,
-        "intro": ["title": "", "text": "", "hasSticker": false], "introName": "TGMDVALUE"]])
-    expect(output.variant == "intro" && output.greetingSticker && contains(output.intro, "**TGMDVALUE**"))
+        "intro": ["title": "", "text": "", "hasSticker": false]]])
+    expect(output.variant == "intro" && output.greetingSticker && output.intro[0].text == "Ada" && output.intro[0].bold && last(output.intro) == ["text": "How?", "color": "link", "link": ""])
     expect(output.parts[0].text == "No messages here yet" && output.parts[1].text == "\n" && output.parts[2].text == "Send a message or click on the greeting below")
     handle("profile", args: [["mode": "history", "hasCachedUser": true, "title": "Ada",
-        "intro": ["title": "Welcome", "text": "Ask me anything", "hasSticker": true], "introName": "TGMDVALUE"]])
+        "intro": ["title": "Welcome", "text": "Ask me anything", "hasSticker": true]]])
     expect(output.variant == "intro" && !output.greetingSticker && output.parts[0].text == "Welcome" && output.parts[2].text == "Ask me anything")
 }
 

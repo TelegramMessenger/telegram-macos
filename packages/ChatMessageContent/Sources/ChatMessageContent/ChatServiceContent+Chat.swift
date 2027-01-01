@@ -100,15 +100,9 @@ extension ChatServiceContent {
                     setThemeData = .init(text: caption, gift: unique)
                 }
             case let .emoticon(emoji):
-                let values = LoomMarkdownTemplate()
-                let plan = ChatServicePresentation.record("theme", [
-                    "byAccount": byAccount, "emoji": .string(emoji),
-                    "authorToken": .string(values.insert(authorName)), "emojiToken": .string(values.insert(emoji))
-                ])
+                let plan = ChatServicePresentation.record("theme", ["byAccount": byAccount, "author": author, "emoji": .string(emoji)])
                 guard let text = plan?["text"]?.asString else { return }
-                composer.appendMarkdown(text, values: values, body: (font, grayTextColor), link: (.medium(theme.fontSize), linkColor)) {
-                    inAppLink.callback("", { _ in })
-                }
+                composer.append(string: text, color: grayTextColor, font: font)
                 linkAuthorName()
                 if plan?["linkEmoji"]?.isTruthy == true {
                     let range = composer.string.nsstring.range(of: emoji)
