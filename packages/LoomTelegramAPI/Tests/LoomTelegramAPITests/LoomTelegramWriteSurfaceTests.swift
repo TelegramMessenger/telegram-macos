@@ -119,42 +119,23 @@ final class LoomTelegramWriteSurfaceTests: XCTestCase {
 
     private final class LiveList {
         private(set) var rows: [Value] = []
-        private(set) var deltas: [[LoomListOp]] = []
+        private var lists: [[Value]] = []
         private var stop: (() -> Void)?
 
         init(_ engine: TelegramMockEngine, _ peer: String) throws {
             let arguments = try XCTUnwrap(TelegramReadArguments(TelegramReadSource.chatsLastMessages.parameters, [.string(peer), .int(30)]))
-            stop = engine.startIncremental(.chatsLastMessages, arguments: arguments, emitSnapshot: { [weak self] in self?.rows = $0.asList ?? [] },
-                                           emitDelta: { [weak self] in self?.apply($0.ops) }, complete: {})
+            stop = engine.start(.chatsLastMessages, arguments: arguments, emit: { [weak self] in
+                self?.rows = $0.asList ?? []
+                self?.lists.append($0.asList ?? [])
+            }, complete: {})
+            lists = []
         }
 
         deinit { stop?() }
 
-        func take() -> [[LoomListOp]] {
-            defer { deltas = [] }
-            return deltas
-        }
-
-        private func apply(_ ops: [LoomListOp]) {
-            deltas.append(ops)
-            for op in ops {
-                switch op {
-                case let .insert(index, record): rows.insert(record, at: index)
-                case let .remove(key, index?):
-                    XCTAssertEqual(key, Self.id(rows[index]))
-                    rows.remove(at: index)
-                case let .patch(key, fields, index?):
-                    XCTAssertEqual(key, Self.id(rows[index]))
-                    guard case let .record(record) = rows[index] else { return XCTFail("record") }
-                    rows[index] = .record(Dictionary(uniqueKeysWithValues: record.map { ($0.key, fields[$0.key] ?? $0.value) }))
-                default: XCTFail("\(op)")
-                }
-            }
-        }
-
-        private static func id(_ row: Value) -> Value? {
-            guard case let .record(fields) = row else { return nil }
-            return fields["id"]
+        func take() -> [[Value]] {
+            defer { lists = [] }
+            return lists
         }
     }
 
@@ -163,8 +144,7 @@ final class LoomTelegramWriteSurfaceTests: XCTestCase {
         let live = try LiveList(session.engine, peer)
         func check(_ name: String, _ outcome: Outcome, _ count: Int, line: UInt = #line) {
             XCTAssertNil(outcome.errorCode, name, line: line)
-            let deltas = live.take()
-            XCTAssertEqual(deltas.map(\.count), count == 0 ? [] : [count], name, line: line)
+            XCTAssertEqual(live.take().count, count == 0 ? 0 : 1, name, line: line)
             XCTAssertEqual(live.rows, session.engine.messages(in: peer).map(\.value), name, line: line)
         }
         let writes: [(TelegramWriteOperation, [Value], Int)] = [
@@ -195,7 +175,7 @@ final class LoomTelegramWriteSurfaceTests: XCTestCase {
         check("repeated unpinAllMessages", session.run(.unpinAllMessages, [.string(peer)]), 0)
     }
 
-    func testDeltasOfWritesArriveInTheOrderOfServerUpdates() throws {
+    func testListsOfWritesArriveInTheOrderOfServerUpdates() throws {
         let peer = "peer:2:42", written = Session(), served = TelegramMockFixtures.standard()
         let writes = try LiveList(written.engine, peer), updates = try LiveList(served, peer)
         for text in ["one", "two"] { XCTAssertNil(written.run(.sendText, [.string(peer), .string(text)]).errorCode) }
