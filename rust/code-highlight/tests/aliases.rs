@@ -29,6 +29,7 @@ fn common_labels_use_the_syntax_of_their_language() {
         (&["apache"], "apacheconf", "ServerName a\n"),
         (&["f90"], "fortran", "program a\nend program a\n"),
         (&["systemverilog"], "verilog", "module a;\nendmodule\n"),
+        (&["php3", "php4", "php5"], "php", "<?php echo 'a'; ?>\n"),
         (&["delphi"], "pascal", "begin\nend.\n"),
         (&["cuda"], "cpp", "class A { int b = 1; };\n"),
         (&["cuda-cpp"], "cpp", "# file: add.cu (L1-L1)\n__global__ void add(int *x) { x[threadIdx.x] += 1; }\n"),
