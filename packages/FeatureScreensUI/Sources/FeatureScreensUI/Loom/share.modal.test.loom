@@ -559,6 +559,28 @@ test "scheduling asks about the only recipient, and about no one when there are 
     expectCall("share.pickScheduleDate", args: ["schedulePicked", "0"])
 }
 
+test "Escape removes the keyboard mark before leaving Share" {
+    key("down")
+    expect(highlightedRow() != nil)
+    handle("key", args: ["escape"])
+    expect(highlighted == "")
+    expectCall("ui.pass", count: 0)
+    expectCall("ui.done", count: 0)
+    handle("key", args: ["escape"])
+    expectCall("ui.pass", count: 1)
+}
+
+test "Escape keeps the recipient search while removing its keyboard mark" {
+    set(query: "Lab", searchText: "Lab", items: ["ready": true, "query": "Lab", "rows": [["id": "peer:5", "kind": "peer", "peerId": "5", "title": "Lab"]]])
+    key("down")
+    expect(highlighted == "peer:5")
+    handle("key", args: ["escape"])
+    expect(highlighted == "" && query == "Lab" && searchText == "Lab")
+    handle("key", args: ["escape"])
+    expect(query == "" && searchText == "")
+    expectCall("ui.pass", count: 0)
+}
+
 test "escape clears the recipient search before the box closes" {
     set(query: "Lab")
     handle("key", args: ["escape"])
