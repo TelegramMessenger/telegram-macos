@@ -16,7 +16,9 @@ import community
 import previews from "telegram:preview"
 import navigate
 import ui
+import time
 import counts from "telegram:counts"
+import "telegram:refusals"
 
 state communityId = ""
 state community = nil from community.view(communityId)
@@ -48,7 +50,10 @@ on change(name) {
 on toggle(id) {
     if id == "collapse" && community.title != nil {
         collapsing = true
-        try { await community.setCollapsed(communityId, !community.collapsed) } catch e { emit("communityViewFailed") }
+        try {
+            let late = await race(community.setCollapsed(communityId, !community.collapsed), time.sleep(saveReplyTimeout))
+            if late == true { ui.info(refusal("timeout")) }
+        } catch e { emit("communityViewFailed") }
         collapsing = false
     }
 }

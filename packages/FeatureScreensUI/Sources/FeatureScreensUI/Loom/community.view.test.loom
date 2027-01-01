@@ -49,3 +49,15 @@ test "pending requests of a community have a thousands separator" {
     set(communityId: "9", community: ["title": "Community", "admin": true, "collapsed": false, "chats": [], "pending": 1234])
     expect(contains(element("requests").text, formatNumber(1234)) && count(formatNumber(1234)) > 4)
 }
+
+test "Show as One Chat can be used again when Telegram doesn't answer" {
+    scenario("noAnswer")
+    set(communityId: "9", community: ["title": "Community", "admin": true, "collapsed": false, "chats": []])
+    tap("collapse")
+    advance(29000)
+    expectCall("ui.info", count: 0)
+    advance(1500)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    tap("collapse")
+    expectCall("community.setCollapsed", args: ["9", true], count: 2)
+}

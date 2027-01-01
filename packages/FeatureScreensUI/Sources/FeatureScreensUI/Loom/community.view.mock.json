@@ -1,1 +1,1 @@
-{"scenarios": {"slow": {"libraries": {"community.setCollapsed": {"delayMs": 1000, "value": null}}}}}
+{"scenarios": {"slow": {"libraries": {"community.setCollapsed": {"delayMs": 1000, "value": null}}}, "noAnswer": {"libraries": {"community.setCollapsed": {"delayMs": 600000, "value": null}}}}}
