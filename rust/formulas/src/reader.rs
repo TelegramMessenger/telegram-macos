@@ -982,6 +982,12 @@ impl<'a> Reader<'a> {
                 let list = self.read_styled(Command::Font { style: FontStyle::Roman, keeps_spaces: true })?.first;
                 Atom::new(Kind::Underline, Content::Boxed(list))
             }
+            Command::FramedColor => {
+                self.read_color()?;
+                self.read_color()?;
+                let list = self.read_styled(Command::Font { style: FontStyle::Roman, keeps_spaces: true })?.first;
+                Atom::new(Kind::Underline, Content::Boxed(list))
+            }
             Command::Class(kind) => {
                 let mut base = self.read_list(Until::One)?;
                 if let Some(index) = base.first.first()
