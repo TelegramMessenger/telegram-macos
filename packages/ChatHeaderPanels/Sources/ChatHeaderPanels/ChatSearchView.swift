@@ -15,7 +15,8 @@ enum TokenSearchState : Equatable {
 }
 
 final class ChatSearchView {
-    let presentationView: LoomView
+    private let page: LoomApplicationPage
+    var presentationView: any LoomPageView { page.platformView }
     var onSearch: ((_ event: String, SearchState) -> Void)?
     private weak var handlersWindow: HandlerWindow?
     private var policyRuntime: Rules?
@@ -23,13 +24,14 @@ final class ChatSearchView {
 
     init(frame: CGRect) {
         let document = (try? LoomScreenSource.bundled(id: "chat.header.search-field", bundle: ChatCoreBundle.bundle).bundledDocument()) ?? Document(nodes: [Node(kind: .spacer)])
-        presentationView = LoomView(document: document, context: InputDataUIHooks.loomEnvironment(theme)?.context ?? LoomUIContext(theme: .light, localize: localizedString),
-                                    initialState: ["width": .double(frame.width), "height": .double(frame.height), "scale": .double(System.backingScale)],
-                                    frame: frame, trust: .app, rendersInitially: false)
+        page = LoomApplicationPage(id: "chat.header.search-field", document: document, context: InputDataUIHooks.loomEnvironment(theme)?.context ?? LoomUIContext(theme: .light, localize: localizedString),
+                                   initialState: ["width": .double(frame.width), "height": .double(frame.height), "scale": .double(System.backingScale)],
+                                   frame: frame, trust: .app)
+        page.startSources()
         presentationView.backgroundToken = "clear"
         presentationView.onWindowWillChange = { [weak self] _ in self?.removeHandlers() }
         presentationView.onWindowChange = { [weak self] _ in if let self, state == .Focus, presentationView.window != nil { takeKeyboard() } }
-        presentationView.onEmit = { [weak self] event, _ in self?.report(event) }
+        page.onEvent = { [weak self] event, _ in self?.report(event) }
     }
 
     deinit { removeHandlers() }
@@ -48,9 +50,9 @@ final class ChatSearchView {
     }
     private var isResponder: Bool { value("typing")?.isTruthy == true }
 
-    func updateTheme(_ theme: TelegramPresentationTheme) { if let context = InputDataUIHooks.loomEnvironment(theme)?.context { presentationView.update(theme: context) } }
+    func updateTheme(_ theme: TelegramPresentationTheme) { if let context = InputDataUIHooks.loomEnvironment(theme)?.context { page.update(context: context, themeOnly: true) } }
     private func value(_ name: String) -> Value? { presentationView.value(of: name) }
-    private func takeKeyboard() { _ = presentationView.focusField(id: "search") }
+    private func takeKeyboard() { _ = presentationView.focusField(id: "search", selectAll: false) }
 
     private func report(_ event: String) {
         let value = SearchState(state: state, request: event == "searchState" && state == .None ? nil : query, responder: isResponder)
@@ -70,21 +72,21 @@ final class ChatSearchView {
     }
 
     func focus(_ animated: Bool) {
-        _ = presentationView.handle("searchOpen", [.bool(true), .bool(animated)])
+        _ = page.handle("searchOpen", [.bool(true), .bool(animated)])
         if !isResponder { takeKeyboard() }
     }
     func setWidth(_ width: CGFloat, animated: Bool) {
         guard presentationView.frame.width != width else { return }
-        _ = presentationView.handle("searchResize", [.bool(animated)])
+        _ = page.handle("searchResize", [.bool(animated)])
         presentationView.setFrameSize(NSSize(width: width, height: presentationView.frame.height))
     }
-    func setString(_ string: String) { _ = presentationView.handle("searchQuery", [.string(string)]) }
+    func setString(_ string: String) { _ = page.handle("searchQuery", [.string(string)]) }
 
     private func installHandlers() {
         guard let window = presentationView.window as? HandlerWindow else { return }
         removeHandlers()
         handlersWindow = window
-        window.set(.Escape, nil, with: self, priority: .modal) { [weak self] _ in self?.presentationView.handle("searchEscape", []) == true ? .invoked : .rejected }
+        window.set(.Escape, nil, with: self, priority: .modal) { [weak self] _ in self?.page.handle("searchEscape", []) == true ? .invoked : .rejected }
         for key in [KeyboardKey.RightArrow, .LeftArrow, .Tab] { window.set(key, nil, with: self, priority: .modal) { [weak self] _ in self?.state != .Focus ? .rejected : key == .Tab ? .invoked : .invokeNext } }
         window.set(responder: { [weak self] in self?.input }, with: self, priority: .modal, ignoreKeys: [])
     }
@@ -107,15 +109,15 @@ final class ChatSearchView {
     }
 
     func initToken(words: String? = nil) {
-        _ = presentationView.handle("searchSender", [words.map { .string($0) } ?? .null])
+        _ = page.handle("searchSender", [words.map { .string($0) } ?? .null])
         if !isResponder { takeKeyboard() }
     }
 
-    func completeToken(_ name: String) { _ = presentationView.handle("searchMember", [.string(name)]) }
+    func completeToken(_ name: String) { _ = page.handle("searchMember", [.string(name)]) }
     func completeEmojiToken(_ tag: EmojiTag) { emojiTag = tag; showToken("tag", animated: true) }
     func cancelEmojiToken(animated: Bool) { showToken("none", animated: animated) }
     private func showToken(_ kind: String, animated: Bool) {
-        _ = presentationView.handle("searchToken", [.string(kind)])
+        _ = page.handle("searchToken", [.string(kind)])
         focus(animated)
         onSearch?("searchText", .init(state: state, request: query, responder: true))
     }
