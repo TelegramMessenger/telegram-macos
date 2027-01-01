@@ -82,7 +82,7 @@ fn inline_code_inside_quotes() {
 
 #[test]
 fn punctuation_after_inline_code() {
-    for suffix in ["。", "，然后", "؟", "…", ".", ", then"] {
+    for suffix in ["。", "，然后", "？", "！", "：查看文件", "；然后", "、然后", "؟", "،", "؛", "…", ".", ", then"] {
         let input = format!("`ls`{suffix}");
         let text: Vec<_> = input.encode_utf16().collect();
         let actual: Vec<_> = scan(&text).map(|m| (m.kind, m.full, m.body)).collect();
