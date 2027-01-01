@@ -148,7 +148,7 @@ extension ChatLoomHistoryList {
         let previous = onEmit
         onEmit = { [weak self] name, arguments in
             if let self, self.pins.photos.perform(name, arguments, in: self.root) { return }
-            if name == "liveScroll" { self?.onLiveScroll?(arguments.first == .bool(true)); return }
+            if name == "scrolling" { self?.onLiveScroll?(arguments.first == .bool(true)); return }
             if name == "widgetNetworkNotice" {
                 guard let key = arguments.first?.asInt, let row = self?.drawnRowItem(for: key) as? ChatCompactWidgetMediaItem,
                       row.chatInteraction.presentation.selectionState == nil else { return }

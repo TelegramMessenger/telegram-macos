@@ -43,7 +43,7 @@ state emojiLoaded = [:]
 state now = 0 from time.now(1000, auctionRuns(auctions, now))
 
 on liveScroll(phase) {
-    if phase != "changed" { emit("liveScroll", phase == "began") }
+    if phase != "changed" { emit("scrolling", phase == "began") }
 }
 
 on replaySticker(key) {

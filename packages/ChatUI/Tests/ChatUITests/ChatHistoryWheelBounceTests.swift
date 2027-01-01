@@ -79,6 +79,30 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(model.positionBridge.isPinned)
     }
 
+    func testAShortChatStaysPulledWhileTheFingersRest() throws {
+        applyMacEnglishStrings()
+        let context = try sharedCardAccount(), size = CGSize(width: 460, height: 400)
+        let window = UITestBootstrap.window(size: size, deferred: false)
+        defer { window.close() }
+        let (model, host) = try UITestBootstrap.historyHost(context, in: window, size: size, direct: true)
+        let page = host.list.root, view = try XCTUnwrap(page as? NSView), live = host.list.onLiveScroll
+        page.updateNow()
+        var told: [Bool] = []
+        host.list.onLiveScroll = { told.append($0); live?($0) }
+        for (phase, delta, rest) in [(1, 0, 0.01), (2, 30, 0.01), (2, 30, 0.4), (2, 0, 0.4), (4, 0, 0.01)] {
+            let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: Int32(delta), wheel2: 0, wheel3: 0))
+            event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+            event.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase))
+            event.location = CGPoint(x: 200, y: NSScreen.screens[0].frame.height - 200)
+            view.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: event)))
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: rest))
+            page.updateNow()
+            if phase != 4 { XCTAssertEqual([told.count, told.last == true ? 1 : 0, model.liveScrolling ? 1 : 0], [1, 1, 1]) }
+        }
+        XCTAssertEqual(told, [true, false])
+        XCTAssertFalse(model.liveScrolling)
+    }
+
     func testAPageArrivingWhileAFlickBouncesAtTheTopKeepsTheMessagesInPlace() throws {
         let chat = try openAnna(in: UITestBootstrap.environment()), oldest = try XCTUnwrap(chat.ids.first)
         let view = try XCTUnwrap(chat.list as? LoomView), scroll = try XCTUnwrap(view.firstScroll())

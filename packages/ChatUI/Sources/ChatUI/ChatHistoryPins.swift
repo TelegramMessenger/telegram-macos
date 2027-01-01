@@ -95,8 +95,8 @@ final class ChatHistoryPins {
 
     func owns(_ host: PlatformHost, at windowPoint: CGPoint) -> Bool {
         guard let view, host === view else { return false }
-        let point = view.convert(windowPoint, from: nil)
-        return view.interactiveRegion(at: point) != nil && view.hitID(at: point) { $0 == "screen.pins" } != nil
+        let pressed = view.interactiveRegion(at: view.convert(windowPoint, from: nil))?.id
+        return ["topic-press", "date:", "photo:"].contains { pressed?.hasPrefix($0) == true }
     }
 
     func protect(_ enabled: Bool) {
