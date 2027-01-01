@@ -19,8 +19,8 @@ SIMPLE_STEPS = {
     "identity", "peerId", "optionalPeerId", "emptyOrPeerId", "collectionId", "optionalCollectionId",
     "messageId", "sessionKey", "inviteLink", "languageCode", "stickerKind", "downloadKind",
     "notificationCategory", "notificationToggle", "businessMessageKind", "businessRecipients",
-    "businessCategories", "businessHours", "coordinate", "optionalCoordinate", "entities",
-    "reaction", "toneId", "optionalToneId", "toneTarget", "proxyServer", "adminRights", "truthy",
+    "businessHours", "optionalCoordinate", "entities",
+    "toneId", "optionalToneId", "toneTarget", "proxyServer", "adminRights", "truthy",
     "pollOptions", "shareStyle", "uuid", "animatedEmojiKey",
 }
 

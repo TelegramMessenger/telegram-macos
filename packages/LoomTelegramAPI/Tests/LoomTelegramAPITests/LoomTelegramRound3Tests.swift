@@ -51,6 +51,16 @@ final class LoomTelegramRound3Tests: XCTestCase {
         }
     }
 
+    private final class EventBusBackend: TelegramReadBackend {
+        let bus = TelegramEventBus()
+
+        func start(_ source: TelegramReadSource, arguments: TelegramReadArguments, emit: @escaping (Value) -> Void, complete: @escaping () -> Void) -> () -> Void {
+            guard let kind = TelegramEventKind(source: source) else { return {} }
+            let limits = TelegramEventLimits(maxActiveStreams: 12, maxEventsPerMinute: 120, burst: 20, eventsPerSecond: 20, coalesceWindow: 0.01)
+            return bus.subscribe(pluginId: "org.example.events", kind: kind, filter: .from(kind: kind, arguments: arguments), limits: limits, emit: emit) ?? {}
+        }
+    }
+
     private func pump(_ seconds: TimeInterval = 0.05) {
         RunLoop.current.run(until: Date(timeIntervalSinceNow: seconds))
     }
@@ -67,11 +77,8 @@ final class LoomTelegramRound3Tests: XCTestCase {
     }
 
     func testEventStreamsAllNineTypedPayloadsAndFiltering() throws {
-        let engine = TelegramMockFixtures.standard()
-        let libs = engine.makeLibraries(
-            pluginId: "org.example.events",
-            eventLimits: TelegramEventLimits(maxActiveStreams: 12, maxEventsPerMinute: 120, burst: 20, eventsPerSecond: 20, coalesceWindow: 0.01)
-        )
+        let backend = EventBusBackend()
+        let libs = TelegramReadLibrary.make(backend: backend, grants: Set(TelegramReadSource.allCases.map(\.permission)))
         let source = try loomFixture("EventStreamsAllNineTypedPayloadsAndFiltering")
         let doc = try LoomCompiler.compile(source, libraries: libs, trust: .user)
         let rt = LoomRustSession(document: doc, libraries: libs, trust: .user)
@@ -83,7 +90,7 @@ final class LoomTelegramRound3Tests: XCTestCase {
         let msg7 = try XCTUnwrap(TelegramReadMessageID("message:2:42:0:7"))
         let msgVal = TelegramReadRecords.message(id: "message:2:42:0:77", peerId: "peer:2:42", text: "Please deploy now @me", timestamp: 100, isIncoming: true)
 
-        engine.eventBus.publish(TelegramEvent(
+        backend.bus.publish(TelegramEvent(
             kind: .newMessage, timestamp: 100, peerId: peer42, messageId: TelegramReadMessageID("message:2:42:0:76"),
             payload: TelegramEventRecords.newMessage(timestamp: 100, peerId: "peer:2:42", messageId: "message:2:42:0:76", message: msgVal, isIncoming: true, isMention: false),
             metadata: TelegramEventMetadata(isIncoming: true, isMention: false, text: "plain deploy")
@@ -91,52 +98,52 @@ final class LoomTelegramRound3Tests: XCTestCase {
         _ = rt.flush()
         XCTAssertEqual(rt.value(of: "evMsg"), .null)
 
-        engine.eventBus.publish(TelegramEvent(
+        backend.bus.publish(TelegramEvent(
             kind: .newMessage, timestamp: 101, peerId: peer42, messageId: TelegramReadMessageID("message:2:42:0:77"),
             payload: TelegramEventRecords.newMessage(timestamp: 101, peerId: "peer:2:42", messageId: "message:2:42:0:77", message: msgVal, isIncoming: true, isMention: true),
             metadata: TelegramEventMetadata(isIncoming: true, isMention: true, text: "Please deploy now @me")
         ))
-        engine.eventBus.publish(TelegramEvent(
+        backend.bus.publish(TelegramEvent(
             kind: .edit, timestamp: 102, peerId: peer42, messageId: msg7,
             payload: TelegramEventRecords.edit(timestamp: 102, peerId: "peer:2:42", messageId: msg7.string, message: msgVal, previousText: "old", editedAt: 102)
         ))
-        engine.eventBus.publish(TelegramEvent(
+        backend.bus.publish(TelegramEvent(
             kind: .delete, timestamp: 103, peerId: peer42,
             payload: TelegramEventRecords.delete(timestamp: 103, peerId: "peer:2:42", messageIds: ["message:2:42:0:5"])
         ))
-        engine.eventBus.publish(TelegramEvent(
+        backend.bus.publish(TelegramEvent(
             kind: .reaction, timestamp: 104, peerId: peer42, messageId: msg7,
             payload: TelegramEventRecords.reaction(timestamp: 104, peerId: "peer:2:42", messageId: msg7.string, reactions: .list([]), added: .list([.string("🔥")]))
         ))
-        engine.eventBus.publish(TelegramEvent(
+        backend.bus.publish(TelegramEvent(
             kind: .readState, timestamp: 105, peerId: peer42,
             payload: TelegramEventRecords.readState(timestamp: 105, peerId: "peer:2:42", maxIncomingReadId: 77, maxOutgoingReadId: 70, unreadCount: 0)
         ))
-        engine.eventBus.publish(TelegramEvent(
+        backend.bus.publish(TelegramEvent(
             kind: .typing, timestamp: 106, peerId: peer42,
             payload: TelegramEventRecords.typing(timestamp: 106, peerId: "peer:2:42", activities: [TelegramEventRecords.typingActivity(peerId: "peer:0:9", activity: "typing")])
         ))
-        engine.eventBus.publish(TelegramEvent(
+        backend.bus.publish(TelegramEvent(
             kind: .chatListChange, timestamp: 107, peerId: peer42,
             payload: TelegramEventRecords.chatListChange(timestamp: 107, folder: "archive", changeKind: "updated", peerIds: ["peer:2:88"]),
             metadata: TelegramEventMetadata(folder: "archive")
         ))
-        engine.eventBus.publish(TelegramEvent(
+        backend.bus.publish(TelegramEvent(
             kind: .chatListChange, timestamp: 108, peerId: peer42,
             payload: TelegramEventRecords.chatListChange(timestamp: 108, folder: "root", changeKind: "updated", peerIds: ["peer:2:42"]),
             metadata: TelegramEventMetadata(folder: "root")
         ))
-        engine.eventBus.publish(TelegramEvent(
+        backend.bus.publish(TelegramEvent(
             kind: .call, timestamp: 109, peerId: peer9,
             payload: TelegramEventRecords.call(timestamp: 109, peerId: "peer:0:9", callId: "c-ring", state: "ringing", isIncoming: true, isVideo: false),
             metadata: TelegramEventMetadata(callScope: "incoming")
         ))
-        engine.eventBus.publish(TelegramEvent(
+        backend.bus.publish(TelegramEvent(
             kind: .call, timestamp: 110, peerId: peer9,
             payload: TelegramEventRecords.call(timestamp: 110, peerId: "peer:0:9", callId: "c-missed", state: "missed", isIncoming: true, isVideo: true),
             metadata: TelegramEventMetadata(callScope: "missed")
         ))
-        engine.eventBus.publish(TelegramEvent(
+        backend.bus.publish(TelegramEvent(
             kind: .storyPosted, timestamp: 111, peerId: peer9,
             payload: TelegramEventRecords.storyPosted(timestamp: 111, peerId: "peer:0:9", storyId: 404, story: .record(["id": .int(404)]))
         ))
@@ -248,7 +255,7 @@ final class LoomTelegramRound3Tests: XCTestCase {
         XCTAssertGreaterThan(bus.stats.droppedBudgetCount, 0)
 
         var privateReceived: [Value] = []
-        let cancelPrivate = try XCTUnwrap(bus.subscribe(pluginId: "plug.b", kind: .typing, filter: TelegramEventFilter(), limits: TelegramEventLimits.appDefault) { val in
+        let cancelPrivate = try XCTUnwrap(bus.subscribe(pluginId: "plug.b", kind: .typing, filter: TelegramEventFilter()) { val in
             privateReceived.append(val)
         })
         defer { cancelPrivate() }
@@ -271,7 +278,6 @@ final class LoomTelegramRound3Tests: XCTestCase {
         let handlers: [(String, String, String)] = [
             ("runSend", "", #"telegram.write.sendText("peer:2:42", "Hello confirmed world")"#),
             ("runReply", "", #"telegram.write.reply("peer:2:42", "message:2:42:0:7", "Replying cleanly")"#),
-            ("runForward", "", #"telegram.write.forward("peer:2:42", ["message:2:42:0:7"], "peer:2:88")"#),
             ("runReact", "", #"telegram.write.react("message:2:42:0:7", "🎉", false)"#),
             ("runMarkRead", "", #"telegram.write.markRead("peer:2:42", "message:2:42:0:9")"#),
             ("runDraft", "", #"telegram.write.saveDraft("peer:2:42", "Draft message text")"#),
@@ -325,9 +331,6 @@ final class LoomTelegramRound3Tests: XCTestCase {
         _ = try invokeAndExpect("runUndo", args: [try XCTUnwrap(recordField(replyRes, "undoToken"))])
         XCTAssertEqual(engine.messages(in: "peer:2:42").count, initialCount42)
 
-        let fwdRes = try invokeAndExpect("runForward")
-        _ = try invokeAndExpect("runUndo", args: [try XCTUnwrap(recordField(fwdRes, "undoToken"))])
-
         let reactRes = try invokeAndExpect("runReact")
         _ = try invokeAndExpect("runUndo", args: [try XCTUnwrap(recordField(reactRes, "undoToken"))])
 
@@ -365,9 +368,16 @@ final class LoomTelegramRound3Tests: XCTestCase {
         _ = try invokeAndExpect("runUndo", args: [try XCTUnwrap(recordField(pollRes, "undoToken"))])
 
         let journalEntries = engine.journal.entries(for: "org.example.writer")
-        XCTAssertGreaterThanOrEqual(journalEntries.count, 24)
+        XCTAssertEqual(journalEntries.count, 23)
         XCTAssertTrue(journalEntries.contains { $0.operation == .sendText && $0.decision == .executed })
         XCTAssertTrue(journalEntries.contains { $0.operation == .undo && $0.decision == .undone })
+    }
+
+    func testForwardIsAnUnknownFunction() {
+        let source = "import telegram\non go() { try { await telegram.write.forward(\"peer:2:42\", [], \"peer:2:88\") } catch e { } }\nText(\"x\")"
+        XCTAssertThrowsError(try LoomCompiler.compile(source, libraries: TelegramMockFixtures.standard().makeLibraries(), trust: .user)) { error in
+            XCTAssertTrue("\(error)".contains("unknown function telegram.write.forward"), "\(error)")
+        }
     }
 
     func testEventDeliveryStopsWhenFirstCallbackCancelsAllSubscribers() throws {
@@ -847,7 +857,7 @@ final class LoomTelegramRound3Tests: XCTestCase {
             let count = 1 + i % 4
             counts[key] = count
             for j in 0..<count {
-                rows.append(TelegramAnalyticsSample(id: String(rows.count), peerId: "peer:2:42", authorId: key,
+                rows.append(TelegramAnalyticsSample(authorId: key,
                                                     authorTitle: j == 0 ? key : "Later", text: key.uppercased(), timestamp: j))
             }
         }
@@ -869,7 +879,7 @@ final class LoomTelegramRound3Tests: XCTestCase {
 
     func testMessageStatsKeepUTCCountsWordTiesAndLatest180Days() {
         func sample(_ stamp: Int, _ text: String) -> TelegramAnalyticsSample {
-            TelegramAnalyticsSample(id: String(stamp), peerId: "peer:2:42", authorId: nil, authorTitle: "", text: text, timestamp: stamp)
+            TelegramAnalyticsSample(authorId: nil, authorTitle: "", text: text, timestamp: stamp)
         }
         let rows = [sample(0, "Zulu the Écho"), sample(-1, "ÉCHO zulu!"), sample(86_399, "📝 for it"),
                     sample(-86_400, "one"), sample(951_782_400, "Leap"), sample(951_782_401, "excluded")]
@@ -892,7 +902,7 @@ final class LoomTelegramRound3Tests: XCTestCase {
         var offMainThread = false
         let statsExp = expectation(description: "off-main stats")
         let samples = engine.messages(in: "peer:2:42").map {
-            TelegramAnalyticsSample(id: $0.id, peerId: $0.peerId, authorId: $0.authorId, authorTitle: $0.authorId == "peer:0:9" ? "Avery Chen" : "Sam Patel", text: $0.text, timestamp: $0.timestamp, mediaKinds: $0.mediaKinds, hasLink: $0.linkUrl != nil)
+            TelegramAnalyticsSample(authorId: $0.authorId, authorTitle: $0.authorId == "peer:0:9" ? "Avery Chen" : "Sam Patel", text: $0.text, timestamp: $0.timestamp, mediaKinds: $0.mediaKinds, hasLink: $0.linkUrl != nil)
         }
         var statsValue: Value?
         TelegramMessageAnalyticsEngine.computeAsync(peerId: "peer:2:42", samples: samples, maxMessages: 250, topWordsLimit: 10) { value in
