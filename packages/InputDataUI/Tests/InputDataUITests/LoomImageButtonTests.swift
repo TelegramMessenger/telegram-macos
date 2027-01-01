@@ -22,9 +22,10 @@ final class LoomImageButtonTests: XCTestCase {
             view.updateNow()
             XCTAssertEqual(try XCTUnwrap(view.element(id: "button")).children.map(view.rect), [CGRect(x: 8, y: 8, width: 24, height: 24)])
         }
-        XCTAssert(TelegramLoomImages.named(check: nil, icons: theme.icons)["icon.stickersAddedFeatured"]?() === theme.icons[.stickersAddedFeatured])
-        XCTAssert(TelegramLoomImages.named(check: nil, icons: theme.icons)["icon.chatListMuted"]?() === theme.icons[.dialogMuteImage])
-        XCTAssert(TelegramLoomImages.named(check: nil, icons: theme.icons)["icon.statisticsShares"]?() === theme.icons[.channel_stats_shares])
+        let images = TelegramLoomImages.resolver(theme, host: .init())
+        XCTAssert(images("icon.stickersAddedFeatured") === theme.icons[.stickersAddedFeatured])
+        XCTAssert(images("icon.chatListMuted") === theme.icons[.dialogMuteImage])
+        XCTAssert(images("icon.statisticsShares") === theme.icons[.channel_stats_shares])
     }
     func testRightButtonKeepsItsAnchorAndWidthAcrossChromeUpdates() throws {
         let source = "meta rightButton = \"action\"\nstate action = [\"image\": \"search\", \"label\": \"Search\", \"hidden\": true]\nstate taps = 0\non rightButton() { taps = taps + 1 }\nScreen { Text(\"Page\") }"

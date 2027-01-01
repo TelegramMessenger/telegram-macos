@@ -13,16 +13,16 @@ func isMediaGroup(kind) = kind == "collage" || kind == "slider"
 ZStack(alignment: .topLeading) {
     let grouped = isMediaGroup(kind)
     for tile, i in slice(tiles, 0, 20) key i {
-        RichMediaControlPill(id: "more-\(i)", image: "richMedia:more", tip: l10n("RichTextEditor.More"), x: tile.x + 6, y: tile.y + 6)
+        RichMediaControlPill(id: "more-\(i)", image: "theme:Icon_Rich_Media_More:text", tip: l10n("RichTextEditor.More"), x: tile.x + 6, y: tile.y + 6)
             .onTap { emit("more", i) }
     }
     if grouped {
         let collage = kind == "collage"
-        RichMediaControlPill(id: "toggle", image: collage ? "richMedia:stack" : "richMedia:grid",
+        RichMediaControlPill(id: "toggle", image: collage ? "theme:Icon_Rich_Media_Stack:text" : "theme:Icon_Rich_Media_Grid:text",
              tip: l10n(collage ? "RichTextEditor.ShowAsSlider" : "RichTextEditor.ShowAsCollage"), x: w - 42, y: 6)
             .onTap { emit("toggle", collage ? "slideshow" : "collage") }
     }
-    RichMediaControlPill(id: "add", image: "richMedia:add", tip: l10n("RichTextEditor.AddMedia"), x: grouped ? w - 84 : w - 42, y: 6)
+    RichMediaControlPill(id: "add", image: "theme:Icon_Rich_Media_Plus:text", tip: l10n("RichTextEditor.AddMedia"), x: grouped ? w - 84 : w - 42, y: 6)
         .onTap { emit("add", grouped ? blockID : nil, grouped ? nil : blockID) }
 }
     .frame(width: w, height: h)

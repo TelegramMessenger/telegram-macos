@@ -31,7 +31,7 @@ on linkFinished(result) { ui.done() }
 component CommunityAvatar(image, size, stack, box) {
     ZStack {
         if image != "" {
-            Icon(name: "icon.communityAvatarStack").frame(width: box, height: box).offset(x: (size - box) / 2, y: (size - box) / 2).scale(stack / box)
+            Icon(name: "theme:Icon_Community_AvatarStack").frame(width: box, height: box).offset(x: (size - box) / 2, y: (size - box) / 2).scale(stack / box)
             Avatar(image: image, size: size)
         }
     }.frame(width: size, height: size).accessibility(role: "none")

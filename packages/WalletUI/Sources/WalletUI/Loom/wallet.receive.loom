@@ -408,7 +408,7 @@ ReceivePage(background: "#0079FF") {
                                             .accessibility(role: "none")
                                     } else {
                                         VStack(spacing: 0, alignment: .center) {
-                                            Picture(name: "icon.walletQrGram")
+                                            Picture(name: "theme:Wallet_QrGram")
                                                 .contentMode("fit")
                                                 .frame(width: art.geometry.cutSide - 3, height: art.geometry.cutSide - 3)
                                                 .accessibility(role: "none")
@@ -445,7 +445,7 @@ ReceivePage(background: "#0079FF") {
                                 height: 28,
                                 padH: 28,
                                 scale: 1.03,
-                                image: displaysAddress ? "" : "icon.walletReceiveCopy"
+                                image: displaysAddress ? "" : "theme:Wallet_ReceiveCopy:#087cff"
                             ).onTap {
                                 if displaysAddress { emit("showQr") } else { emit("copy") }
                             }.transition(reduceMotion ? "fade|none" : "none").animation(duration: reduceMotion ? 0.2 : 0, curve: "easeOut").id("action")

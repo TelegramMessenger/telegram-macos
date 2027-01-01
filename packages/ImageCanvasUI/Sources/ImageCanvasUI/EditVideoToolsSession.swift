@@ -67,7 +67,7 @@ final class EditVideoToolsSession {
     static func preview(_ still: LoomPixelImage, spec: EditVideoRenderSpec, completion: @escaping ([EditVideoTool: Int], EditVideoTint) -> Void) -> EditVideoPreview {
         let session = EditVideoToolsSession(still: still, spec: spec)
         let preview = session.currentImage ?? still
-        return EditVideoPreview(images: LoomClosureImageSource(prefix: "videoTools:preview") { _ in session.currentImage },
+        return EditVideoPreview(images: LoomChainedImageSource(prefix: "videoTools:preview") { _ in session.currentImage },
             state: ["previewWidth": .int(preview.width), "previewHeight": .int(preview.height), "tools": value(spec.tools), "tint": value(spec.tint)],
             render: { value in
                 guard case let .record(r) = value else { return }

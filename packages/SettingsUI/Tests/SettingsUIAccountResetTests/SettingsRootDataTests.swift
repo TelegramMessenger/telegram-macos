@@ -108,7 +108,7 @@ final class SettingsRootDataTests: XCTestCase {
 
     func testTheCardsOfTheThemesShowThePicturesOfTheApp() throws {
         var asked: [String] = []
-        let app = LoomClosureImageSource(prefix: "theme:") { asked.append($0); return nil }
+        let app = LoomChainedImageSource(prefix: "theme:") { asked.append($0); return nil }
         let thumbnails = LoomThemeThumbnails(context: try openContext(), presentation: theme, fallback: app)
         for name in ["theme:Icon_ThemePreview_Dino", "theme:Icon_ThemeBubble", "theme:Day"] {
             _ = thumbnails.loadImage(name, size: CGSize(width: 24, height: 24), scale: 2, update: { _, _ in })

@@ -49,7 +49,7 @@ final class ImageCanvasHost: LoomBoundLibrary {
         guard let surface = LoomEmbeddedScreen(.bundled(id: "avatar.editimage.crop", bundle: .module), environment: environment,
                                                account: account, frame: .zero, state: state, rendersInitially: false) else { return nil }
         self.surface = surface
-        surface.platformView.images = LoomClosureImageSource(prefix: "canvas:") { [weak self] key in
+        surface.platformView.images = LoomChainedImageSource(prefix: "canvas:") { [weak self] key in
             key.hasPrefix("canvas:photo:") ? self?.preview : self?.data.layers[String(key.dropFirst("canvas:item:".count))]?.image
         }
         surface.platformView.onFrameSizeChange = { [weak surface] _, size in _ = surface?.handle("canvasSize", [.double(size.width), .double(size.height)]) }

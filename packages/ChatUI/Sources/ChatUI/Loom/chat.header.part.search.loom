@@ -79,7 +79,7 @@ func searchRowButtonLabel(b) =
 component HeaderSearchToken(t, scale, ns) {
     if t.kind == "tag" {
         ZStack(alignment: .topLeading) {
-            Picture(name: "icon.chatSearchToken").contentMode("nine 0 4 0 17").frame(width: t.w, height: t.h)
+            Picture(name: "theme:Icon_SearchInputTag:accent").contentMode("nine 0 4 0 17").frame(width: t.w, height: t.h)
             if t.emoji != "" {
                 TintedMedia(name: savedTagEmojiSource(t.emoji), ink: .accent).frame(width: 14, height: 14)
                     .margin(leading: 5, top: searchPixelFloor((t.h - 14) / 2, scale)).id(ns + "token.tag.emoji")
@@ -240,7 +240,7 @@ func searchTagMenuItems(t) = [["title": t.titled ? l10n("Chat.Reaction.Context.E
 component HeaderSearchTagChip(t, ns) {
     ZStack(alignment: .topLeading) {
         let unlock = t.kind == "unlock"
-        Picture(name: unlock ? "icon.chatSearchTagPremium" : (t.selected ? "icon.chatSearchTagSelected" : "icon.chatSearchTag")).contentMode(unlock ? "nine 3 5 3 10" : "nine 3 5 3 15").frame(width: t.w, height: 26)
+        Picture(name: unlock ? "theme:Icon_SavedMessages_Premium_Tag:accent:0.2" : (t.selected ? "theme:Icon_SavedMessages_Premium_Tag:accent:0.6" : "theme:Icon_SavedMessages_Premium_Tag:background:0.25")).contentMode(unlock ? "nine 3 5 3 10" : "nine 3 5 3 15").frame(width: t.w, height: 26)
         if t.lock != "" {
             Picture(name: partImage(ns, t.lock)).frame(width: t.lockW, height: t.lockH).margin(leading: 4, top: t.lockY)
         }
@@ -309,7 +309,7 @@ component HeaderSearchTags(p, width, ns) {
             let add = p.addTags.titleWidth != nil ? p.addTags : searchAddTagsMeasured(p.addTags, title, second)
             let secondX = 46 + add.titleWidth
             ZStack(alignment: .topLeading) {
-                Picture(name: "icon.chatSearchTagPremium").contentMode("nine 3 5 3 10").frame(width: add.titleWidth + 6, height: 22).margin(leading: 24, top: 9)
+                Picture(name: "theme:Icon_SavedMessages_Premium_Tag:accent:0.2").contentMode("nine 3 5 3 10").frame(width: add.titleWidth + 6, height: 22).margin(leading: 24, top: 9)
                 Label(text: title, role: .text, tone: .accent).lineLimit(1).margin(leading: 30, top: searchTagCenter(add.titleHeight, 40))
                 Label(text: second, role: .text, tone: .secondary).lineLimit(1).margin(leading: secondX, top: searchTagCenter(add.secondHeight, 40))
                 Picture(name: partImage(ns, add.chevron)).frame(width: add.chevronW, height: add.chevronH).flipsForRightToLeft().margin(leading: secondX + add.secondWidth + 5, top: searchTagCenter(add.chevronH, 40) + 1)
@@ -378,7 +378,7 @@ component HeaderMonoforum(p, width, ns, pinnedOrder, motion = false) {
     let textY = ready ? round((40 - (p.lineHeight ?? text.measure("A", 14)[1])) / 2) - 2 : 0
     ZStack(alignment: .topLeading) {
         ZStack {
-            Icon("icon.monoforumToggle", role: .primary, size: 24)
+            Icon("theme:Icon_MonoforumToggle:white", role: .primary, size: 24)
         }.frame(width: 40, height: 40)
             .pressScale(1.03)
             .pressOpacity(1)

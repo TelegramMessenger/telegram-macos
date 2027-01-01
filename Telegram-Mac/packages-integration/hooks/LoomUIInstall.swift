@@ -1,6 +1,6 @@
 import AppWiring
-import LoomCore
-import LoomTelegram
+import ColorPalette
+import LoomCore; import LoomTelegram
 import SettingsUI
 import TelegramMedia
 import SwiftSignalKit
@@ -148,19 +148,19 @@ func telegramLoomRetheme(_ context: inout LoomUIContext, _ presentation: Telegra
 private let loomAppImageSpecs: [String: TelegramLoomImages.Spec] = {
     var table: [String: TelegramLoomImages.Spec] = [:]
     for icon in ["Fast", "Cheap", "Verified", "Send", "Trade", "Store", "Useful", "Hidden", "Warning", "Shield"].map({ "Wallet_Info\($0)" }) {
-        table["icon.\(icon)"] = .namedAsset(icon, .derived(walletDefaultAccent(for:)))
+        table["icon.\(icon)"] = .namedAsset(icon, walletDefaultAccent(for:))
     }
-    table["icon.Wallet_TransactionGram.accent"] = .namedAsset("Wallet_TransactionGram", .derived(walletDefaultAccent(for:)))
-    let files: [(String, String, TelegramLoomImages.Tint)] = [
-        ("icon.walletStakingWithdrawal", "WalletStakingWithdrawal", .derived(walletDefaultAccent(for:))),
-        ("icon.walletKeyUpdate", "WalletTransactionKeyLarge", .fixed(.white)),
-        ("icon.walletAddressInfo", "WalletAddressInfo", .derived(walletDefaultAccent(for:))),
-        ("icon.walletStakingEarnings", "WalletStakingEarnings", .fixed(.white)),
-        ("icon.walletTransactionKey", "WalletTransactionKey", .fixed(.white)),
+    table["icon.Wallet_TransactionGram.accent"] = .namedAsset("Wallet_TransactionGram", walletDefaultAccent(for:))
+    let files: [(String, String, (ColorPalette) -> PlatformColor)] = [
+        ("icon.walletStakingWithdrawal", "WalletStakingWithdrawal", walletDefaultAccent(for:)),
+        ("icon.walletKeyUpdate", "WalletTransactionKeyLarge", { _ in .white }),
+        ("icon.walletAddressInfo", "WalletAddressInfo", walletDefaultAccent(for:)),
+        ("icon.walletStakingEarnings", "WalletStakingEarnings", { _ in .white }),
+        ("icon.walletTransactionKey", "WalletTransactionKey", { _ in .white }),
     ]
     for (name, file, tint) in files {
         let url = walletResourceURL(file, withExtension: "pdf")
-        table[name] = .made { colors in url.flatMap { try? Data(contentsOf: $0) }.flatMap { LoomImage(data: $0) }?.precomposed(tint.resolve(colors)) }
+        table[name] = .made { colors in url.flatMap { try? Data(contentsOf: $0) }.flatMap { LoomImage(data: $0) }?.precomposed(tint(colors)) }
     }
     for sym in ["bubble.left.and.text.bubble.right", "checkmark.shield", "macwindow", "waveform"] {
         let name = "symbol:\(sym):18:accent"

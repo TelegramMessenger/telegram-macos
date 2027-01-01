@@ -251,7 +251,7 @@ component HoverControl(row, active) {
     if hovered == row.id {
         ZStack {
             if addsPeer {
-                Icon(name: active ? "icon.chatListSearchAddPeerActive" : "icon.chatListSearchAddPeer", size: 24)
+                Icon(name: active ? "theme:Icon_SearchFilter_AddPeer:accentText" : "theme:Icon_SearchFilter_AddPeer:grayIcon", size: 24)
             } else {
                 TintedLabel(text: "×", font: 16, ink: active ? "listSelectionText" : "secondary").accessibility(role: "none")
             }

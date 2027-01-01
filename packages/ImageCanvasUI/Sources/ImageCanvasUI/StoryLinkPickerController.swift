@@ -31,7 +31,7 @@ public final class StoryLinkPreview: LoomScreenLibrary {
         guard let source = AppActions.perform(.linkPreview, context, self) ?? nil else { return }
         release = source.close
         screen.state["source"] = .string(source.key)
-        screen.images = LoomClosureImageSource(prefix: "storylink:") { [weak self] name in self?.image?.0 == name ? self?.image?.1 : nil }
+        screen.images = LoomChainedImageSource(prefix: "storylink:") { [weak self] name in self?.image?.0 == name ? self?.image?.1 : nil }
     }
 
     public func attach(_ screen: LoomScreenController) {

@@ -75,7 +75,7 @@ enum LoomAlertsBackend {
     static func presentSuccessToast(for window: PlatformWindow, icon: LoomPixelImage, seconds: Double) -> (() -> Void)? {
         let timing = LoomSkinHost.toast(screen: "alerts.toast"), size = icon.backingSize
         let state: [String: Value] = ["timing": .record(timing), "kind": "success", "seconds": .double(seconds), "icon": ["name": "toast:icon", "width": .double(Double(size.width)), "height": .double(Double(size.height))]]
-        return present("alerts.toast", element: "success", state: state, native: ["images": LoomClosureImageSource(prefix: "toast:icon") { _ in icon }], fades: (timing["fadeIn"]?.asInt ?? 0) > 0, for: window)
+        return present("alerts.toast", element: "success", state: state, native: ["images": LoomChainedImageSource(prefix: "toast:icon") { _ in icon }], fades: (timing["fadeIn"]?.asInt ?? 0) > 0, for: window)
     }
 
     static func presentProgress(_ window: HandlerWindow, cancellable: Bool, cancelOnDismiss: Bool, cancel: @escaping () -> Void) -> (() -> Void)? {

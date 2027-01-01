@@ -42,7 +42,7 @@ final class StoryRecorderOverlayWindowController {
         let colors = darkAppearance.colors
         let assets = ["storyRecording:voice": icons[.chatOverlayVoiceRecording], "storyRecording:video": icons[.chatOverlayVideoRecording],
                       "storyRecording:fixed": icons[.chatOverlaySendRecording], "storyRecording:arrow": icons[.chatOverlayLockArrowRecording]]
-        let images = LoomClosureImageSource(prefix: "storyRecording:") { assets[$0] }
+        let images = LoomChainedImageSource(prefix: "storyRecording:") { assets[$0] }
         let sizes = Dictionary(uniqueKeysWithValues: assets.map { key, image in
             (key, Value.record(["name": .string(key), "w": .double(image.backingSize.width), "h": .double(image.backingSize.height)]))
         })

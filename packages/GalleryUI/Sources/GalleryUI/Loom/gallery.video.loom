@@ -480,7 +480,7 @@ func videoOptionsItems(options) {
     ])
     let captionStatus = options.captionsEnabled == true ? l10n("Gallery.LiveCaptions.Enabled") : l10n("Gallery.LiveCaptions.Disabled")
     let captions = options.captionsOffered == true ? [
-        ["id": ["kind": "captions"], "image": "icon.videoCaptions", "title": l10n("Gallery.LiveCaptions.Title"), "hoverText": captionStatus],
+        ["id": ["kind": "captions"], "image": "theme:menu_captions:text", "title": l10n("Gallery.LiveCaptions.Title"), "hoverText": captionStatus],
         ["id": ["kind": "captionSettings"], "icon": "menu_gear", "title": l10n("Gallery.LiveCaptions.Settings")]
     ] : []
     return speed + reset + [separator] + choices + (count(choices) > 0 && count(captions) > 0 ? [separator] : []) + captions

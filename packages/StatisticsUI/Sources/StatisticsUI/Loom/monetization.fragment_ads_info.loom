@@ -19,8 +19,8 @@ on primary() { ui.done() }
 
 func adInfoSpans() = markdown.spans(l10n("Fragment.AdsInfo.Block.Text"), ["bold": [:], "link": ["size": 14, "weight": "medium"]])
 
-func privacyOption() = ["image": "icon.fragmentAdsLock", "title": l10n("Fragment.AdsInfo.Option1.Title"), "text": l10n("Fragment.AdsInfo.Option1.Info")]
-func revenueOption() = ["image": "icon.fragmentAdsRevenue", "title": l10n("Fragment.AdsInfo.Option2.Title"), "text": l10n("Fragment.AdsInfo.Option2.Info", "%")]
+func privacyOption() = ["image": "theme:Icon_Fragment_Lock:accent", "title": l10n("Fragment.AdsInfo.Option1.Title"), "text": l10n("Fragment.AdsInfo.Option1.Info")]
+func revenueOption() = ["image": "theme:Icon_Fragment_SplitRevenue:accent", "title": l10n("Fragment.AdsInfo.Option2.Title"), "text": l10n("Fragment.AdsInfo.Option2.Info", "%")]
 func removalOption() = ["image": "theme:Icon_Fragment_NoAds:accent", "title": l10n("Fragment.AdsInfo.Option3.Title"), "text": l10n(searchAd ? "Search.Ad.About.Remove" : "Fragment.AdsInfo.Option3.Info")]
 
 InfoSheet(card: true, bottom: 10, blocks: [

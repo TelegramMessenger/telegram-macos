@@ -54,7 +54,7 @@ component TopicsColumn(m) {
         MonoforumListClip(width: m.w, height: m.h, fade: topicEdgeFade(m.h)) {
             if m.showToggle {
                 ZStack(alignment: .topLeading) {
-                    Icon("icon.monoforumToggle", role: .primary, size: 24).margin(leading: (m.w - 24) / 2, top: 8)
+                    Icon("theme:Icon_MonoforumToggle:white", role: .primary, size: 24).margin(leading: (m.w - 24) / 2, top: 8)
                 }
                     .frame(width: m.w, height: 40)
                     .pressScale(1.03)
