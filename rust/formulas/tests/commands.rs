@@ -570,3 +570,22 @@ fn infinite_limits_and_cardinals_accept_texvc_names() {
     assert_same(r"\lim_{n\to\infin}1/n=0", r"\lim_{n\to\infty}1/n=0");
     assert_same(r"\alef_0<\alefsym_1", r"\aleph_0<\aleph_1");
 }
+
+#[test]
+fn explicit_space_moves_a_single_index_or_exponent() {
+    let positions = |latex: &str| {
+        let drawing = drawn(latex);
+        let [_, Shape::Text { at: upper, .. }, Shape::Text { at: lower, .. }, Shape::Text { at: next, .. }] =
+            drawing.shapes[..]
+        else {
+            panic!("{latex}");
+        };
+        [upper.x, lower.x, next.x]
+    };
+    let [upper, lower, next] = positions("T_i^j v");
+    let [raised, lowered, after] = positions(r"T_{\,i}^{\enskip j} v");
+    assert!(is_near(raised - upper, 7.0));
+    assert!(is_near(lowered - lower, 14.0 / 6.0));
+    assert!(is_near(after - next, 7.0));
+    assert!(is_near(positions(r"T_{\mkern-4mu i}^j v")[1] - lower, -14.0 * 4.0 / 18.0));
+}

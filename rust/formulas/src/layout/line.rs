@@ -263,7 +263,13 @@ impl Typesetter<'_> {
     fn place_scripts(&mut self, index: usize, base_width: Option<f64>, before: Option<Id>, row: &mut Row) {
         let spacing = self.units(Constant::SpaceAfterScript, row.line.size);
         let lists = self.scripts(index, row.line);
-        let scripts = lists.map(|list| list.map(|list| self.nodes.only_child(list)));
+        let atom = self.formula.atoms[index];
+        let scripts = [0, 1].map(|i| {
+            let source = [atom.superscript, atom.subscript][i];
+            let list = lists[i]?;
+            let first = self.formula.atoms(source?).find(|atom| atom.kind != Kind::Style);
+            Some(if first.is_some_and(|atom| atom.kind == Kind::Space) { list } else { self.nodes.only_child(list) })
+        });
         if let [None, None] = scripts {
             row.x += base_width.map_or(0.0, |width| width + spacing);
             return;
