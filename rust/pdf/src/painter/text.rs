@@ -123,7 +123,8 @@ impl<'a> Painter<'_, 'a> {
             let size = Matrix([s.size * s.stretch, 0., 0., s.size, 0., s.rise]);
             let place = shift(-letter.origin[0], -letter.origin[1]) * size * self.text * s.matrix;
             if self.text_only {
-                self.add(&letter, place);
+                let scale = if painted { matrix.0[0] } else { 1. };
+                self.add(&Letter { advance: letter.advance * scale, ..letter.clone() }, place);
             } else if painted {
                 let procedure = face.borrow().procedure(letter.code, self.file);
                 if let Some(stream) = procedure
