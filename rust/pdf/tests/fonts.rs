@@ -102,6 +102,18 @@ fn letters_of_common_windows_fonts_have_the_places_of_these_fonts() {
 }
 
 #[test]
+fn signs_of_zapf_dingbats_have_their_own_names() {
+    let mut file = File::open(PDF).unwrap();
+    let mut fonts = Fonts::new(&());
+    let names = b"<</BaseFont/ZapfDingbats/Encoding<</Differences[65/a109/a110/a111/a112/a20/a1/a207/b1/space]>>>>";
+    let mut signs = font(names, &mut file, &mut fonts).unwrap();
+    let text = |code| signs.letter(&[code], &mut 0, &mut file.budget).unwrap().text;
+    let found = (65..74).map(text).collect::<Vec<_>>();
+    assert_eq!(found.iter().flatten().map(|sign| &**sign).collect::<String>(), "♠♥♦♣✔✁ ");
+    assert_eq!(found[6..8], [None, None]);
+}
+
+#[test]
 fn type_three_procedures_and_matrix() {
     let data = b"%PDF-\n1 0 obj<</Type/Catalog/Pages<<>>>>endobj\n2 0 obj<</Length 3>>stream\nq Q\nendstream\nendobj";
     let mut file = File::open(data).unwrap();

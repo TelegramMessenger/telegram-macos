@@ -7,7 +7,7 @@ use crate::{
     Bytes, Dict, File, Object, Stream,
     budget::{Budget, Hold},
     matrix::Matrix,
-    names::{DINGBATS, GLYPHS, MAC, SYMBOL, WINDOWS, windows_order},
+    names::{DINGBATS, GLYPHS, MAC, SYMBOL, WINDOWS, dingbat, windows_order},
 };
 use cmap::CharacterMap;
 use compact::Compact;
@@ -137,6 +137,7 @@ struct Encoding {
     symbolic: bool,
     painted: bool,
     special: Option<&'static [Option<char>; 256]>,
+    dingbats: bool,
 }
 
 impl Encoding {
@@ -184,7 +185,7 @@ impl Encoding {
 
     fn scalar(&self, code: usize) -> Option<char> {
         if let Some(name) = self.name(code) {
-            return GLYPHS.scalar(name);
+            return GLYPHS.scalar(name).or_else(|| dingbat(name).filter(|_| self.dingbats));
         }
         self.special
             .and_then(|table| *table.get(code)?)
@@ -367,8 +368,14 @@ impl<'a> Font<'a> {
                 embedded = Some(program);
             }
         }
-        let mut names =
-            Encoding { names: Vec::new(), explicit: false, painted, symbolic: flags & 4 != 0, special: None };
+        let mut names = Encoding {
+            names: Vec::new(),
+            explicit: false,
+            painted,
+            symbolic: flags & 4 != 0,
+            special: None,
+            dingbats: false,
+        };
         let mut order = "";
         let program = embedded.unwrap_or_else(|| {
             if painted {
@@ -380,7 +387,8 @@ impl<'a> Font<'a> {
                 .unwrap_or_default()
                 .to_lowercase();
             if !keyed {
-                names.special = if lower.contains("dingbats") {
+                names.dingbats = lower.contains("dingbats");
+                names.special = if names.dingbats {
                     Some(&DINGBATS)
                 } else if lower.starts_with("symbol") {
                     Some(&SYMBOL)

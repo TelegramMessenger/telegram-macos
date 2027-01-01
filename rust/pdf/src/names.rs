@@ -14,6 +14,13 @@ pub fn windows_order(font: &str) -> &'static str {
     }
 }
 
+const DINGBAT_ORDER: &str = " ✁✂✄☎✆✝✞✟✠✡☛☞✌✍✎✏✑✒✓✔✕✖✗✘✙✚✛✜✢✣✤✥✦✧★✩✪✫✬✭✮✯✰✱✲✳✴✵✶✷✸✹✺✻✼✽✾✿❀❁❂❃❄❅❆❇❈❉❊❋●❍■❏❑▲▼◆❖ ◗❘❙❚❯❱❲❳❨❩❬❭❪❫❴❵❛❜❝❞❡❢❣❤✐❥❦❧♠♥♦♣    ✉✈✇①②③④⑤⑥⑦⑧⑨⑩❶❷❸❹❺❻❼❽❾❿➀➁➂➃➄➅➆➇➈➉➊➋➌➍➎➏➐➑➒➓➔→➣↔↕➙➛➜➝➞➟➠➡➢➤➥➦➧➨➩➫➭➯➲➳➵➸➺➻➼➽➾➚➪➶➹➘➴➷➬➮➱✃❐❒❮❰";
+
+pub fn dingbat(name: &str) -> Option<char> {
+    let number = name.strip_prefix('a')?.parse().ok()?;
+    DINGBAT_ORDER.chars().nth(number).filter(|&sign| sign != ' ')
+}
+
 pub struct GlyphNames {
     pub standard: &'static [&'static str],
     pub scalars: HashMap<&'static str, char>,
