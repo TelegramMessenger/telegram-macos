@@ -153,27 +153,46 @@ public final class PickerMediaSession: LoomBoundLibrary, LoomAppDataHost {
 }
 
 private final class AnimationPlayback: EntertainmentHostedPageControl, LoomNativePlaybackControl {
-    private let gif = GIFContainer()
-    private let context: any AccountContextProtocol
-    private let reference: FileMediaReference
+    private let surface = LoomLayerSlot()
+    private let gif: GifPreviewPlaybackLayer
     private var size: NSSize = .zero
+    private var playableSince: TimeInterval?
 
     override var followsAncestorMotion: Bool { false }
 
     init(context: any AccountContextProtocol, file: TelegramMediaFile) {
-        self.context = context
-        reference = .savedGif(media: file)
-        super.init(hosting: gif.player.slot.view)
+        gif = GifPreviewPlaybackLayer(account: context.account, reference: .savedGif(media: file), needsKeyWindow: false)
+        super.init(hosting: surface.view)
+        if let layer = surface.view.layer {
+            layer.addSublayer(gif.content)
+            gif.offerSnapshot(for: layer)
+        }
+        surface.onMove = { [weak self] changed in if changed { self?.attach() } }
+        surface.onResize = { [weak self] _ in self?.layout() }
     }
 
-    func setPlayable(_ playable: Bool) { gif.setPlayable(playable) }
+    func setPlayable(_ playable: Bool) {
+        if playable != (playableSince != nil) { playableSince = playable ? ProcessInfo.processInfo.systemUptime : nil }
+        gif.startDelay = 0.05
+        gif.setPlayable(playable)
+    }
 
     override func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
         let size = slot.frame.size
         guard size.width > 0, size.height > 0, size != self.size else { return }
         self.size = size
-        gif.update(with: reference, size: size, context: context)
+        gif.updateSlot(slot, size: size, scale: surface.view.backingScaleFactor, space: deviceColorSpace, theme: theme)
+        (gif.content.cornerRadius, gif.content.masksToBounds) = (0, false)
+        layout()
     }
+
+    private func attach() {
+        gif.attached(to: surface.view.window == nil ? nil : surface.view)
+        gif.startDelay = playableSince.map { max(0, $0 + 0.05 - ProcessInfo.processInfo.systemUptime) } ?? 0.05
+        gif.setPlayable(playableSince != nil)
+    }
+
+    private func layout() { gif.fit(surface.view.bounds) }
 }
 
 private struct AnimationPage {
