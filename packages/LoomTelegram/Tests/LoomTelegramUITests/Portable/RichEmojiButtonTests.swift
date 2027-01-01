@@ -1,19 +1,15 @@
 import XCTest
 @testable import LoomCore
-import LoomTelegram
 @testable import LoomUI
 
 final class RichEmojiButtonTests: InputRowTestCase {
     func testTheEmojiButtonStandsBesideTheFieldAndOpensThePickerThere() throws {
-        var calls: [[Value]] = [], places: [CGRect?] = []
-        let libraries = LoomTelegramLibraries.registry()
-        libraries.implementAction("ui.insertEmoji") { args, call in
-            calls.append(args)
-            places.append((call.origin as? LoomView)?.popoverLocation(args[1].text)?())
-        }
-        let view = try view("state text = \"abc\"\nVStack { RichInputRow(text: $text, id: \"note\", emoji: true); RichInputRow(text: $text, id: \"plain\") }")
-        view.runtime.libraries = libraries
-        view.trust = .app
+        let view = try view("""
+        state text = "abc"
+        state asked = []
+        on richEmoji(field, anchor) { asked = asked + [field, anchor] }
+        VStack { RichInputRow(text: $text, id: "note", emoji: true); RichInputRow(text: $text, id: "plain") }
+        """)
         let window = makeTestWindow(showing: view)
         defer { closeTestWindow(window) }
         view.updateNow()
@@ -28,7 +24,7 @@ final class RichEmojiButtonTests: InputRowTestCase {
         XCTAssertNil(view.nativeView(for: button))
         XCTAssertNil(view.element(id: "plain.emoji"))
         sendClick(view, CGPoint(x: frame.midX, y: frame.midY))
-        XCTAssertEqual(calls, [[.string("note"), .string("note.emoji"), .bool(true)]])
-        XCTAssertEqual(places, [frame])
+        XCTAssertEqual(view.runtime.value(of: "asked"), .list([.string("note"), .string("note.emoji")]))
+        XCTAssertEqual(view.popoverLocation("note.emoji")?(), frame)
     }
 }

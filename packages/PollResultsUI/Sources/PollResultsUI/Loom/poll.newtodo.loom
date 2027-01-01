@@ -235,6 +235,7 @@ on submit(id) {
         }
     }
 }
+on richEmoji(field, anchor) { ui.insertEmoji(field, anchor, true) }
 
 on fieldKey(name, id, send) {
     let idx = findIndex(tasks, task => task.id == id && task.enabled)

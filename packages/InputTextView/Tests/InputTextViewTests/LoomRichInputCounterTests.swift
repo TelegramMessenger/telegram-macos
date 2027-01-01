@@ -48,21 +48,19 @@ final class LoomRichInputCounterTests: InputEditorTestCase {
         var counter: Element? { view.element(id: "rich-input.counter") }
     }
 
-    private func page(_ text: String, width: CGFloat = 300, emoji: Bool = false,
-                      picker: @escaping ([Value], LoomCall) -> Void = { _, _ in }) throws -> Page {
+    private func page(_ text: String, width: CGFloat = 300, emoji: Bool = false) throws -> Page {
         UITestBootstrap.install()
         var context = LoomUIContext(theme: .light, localize: { $0 })
         context.hostTextFields()
         let source = """
         state text = "\(text.replacingOccurrences(of: "\n", with: "\\n"))"
         state picker = \(emoji)
+        state opened = 0
+        on richEmoji(field, anchor) { opened += 1 }
         VStack { RichInputRow(text: $text, id: "rich-input", limit: 13, counter: true, emoji: picker) }
         """
-        let libraries = LoomTelegramLibraries.registry()
-        libraries.implementAction("ui.insertEmoji", picker)
-        let view = LoomView(document: try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app), context: context,
+        let view = LoomView(document: try LoomCompiler.compile(source, prelude: LoomPrelude.telegram), context: context,
                             frame: CGRect(x: 0, y: 0, width: width, height: 200), trust: .app)
-        view.runtime.libraries = libraries
         let window = EditorWindow(size: CGSize(width: width, height: 200))
         window.add(view)
         view.updateNow()
@@ -73,14 +71,13 @@ final class LoomRichInputCounterTests: InputEditorTestCase {
     }
 
     func testTheEmojiButtonIsClearOfTheNativeEditorAndPressesWithoutTakingItsFocus() throws {
-        var opened = 0
-        let page = try page("abc", emoji: true) { _, _ in opened += 1 }
+        let page = try page("abc", emoji: true)
         let button = page.view.rect(of: try XCTUnwrap(page.view.element(id: "rich-input.emoji")))
         XCTAssertFalse(page.view.convert(page.control.view.bounds, from: page.control.view).intersects(button))
         #if os(macOS)
         let accessible = (page.view.accessibilityChildren() ?? []).compactMap { $0 as? NSAccessibilityProtocol }.first { $0.accessibilityRole() == .button }
         XCTAssertTrue(accessible?.accessibilityPerformPress() == true)
-        XCTAssertEqual(opened, 1)
+        XCTAssertEqual(page.view.runtime.value(of: "opened"), .int(1))
         #endif
         try page.window.press(page.view, at: CGPoint(x: button.midX, y: button.midY))
         page.view.runtime.set("picker", .bool(false))

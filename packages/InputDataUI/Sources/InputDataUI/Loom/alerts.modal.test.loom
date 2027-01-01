@@ -249,3 +249,11 @@ test "a skin can leave a box without a title of its own without one" {
     handle("appear")
     expect(modalHeader && modalClose)
 }
+
+test "the footer field's emoji button opens the picker at itself" {
+    set(data: ["ready": true, "revision": 1, "alignment": 1, "info": "", "options": [], "ok": "OK", "headerKey": "", "footerKey": "verify",
+        "footerBottomInset": 20, "fieldRevision": 0, "stacksButtons": false,
+        "richField": ["text": "", "entities": [], "placeholder": "", "placeholderKey": nil, "limit": 70, "transforms": false, "emoji": true]])
+    tap("footer1Field.emoji")
+    expectCall("ui.insertEmoji", args: ["footer1Field", "footer1Field.emoji", true], count: 1)
+}
