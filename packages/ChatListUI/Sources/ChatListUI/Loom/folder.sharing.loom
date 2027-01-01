@@ -224,7 +224,7 @@ component FolderHeading(badge) {
             FolderSideLabel(title: l10n("SharedFolder.Title.AllChats"), leading: true).margin(leading: -132)
             ZStack(alignment: .bottom) {
                 HStack(spacing: 5) {
-                    TintedRichLabel(spans: folderNameSpans(), font: 14, ink: "accent", weight: "medium").frame(maxWidth: 136)
+                    TintedRichLabel(spans: folderNameSpans(), font: 14, ink: "accent", weight: "medium").lineLimit(1).frame(maxWidth: 136).id("folder-name")
                     if badge != "" {
                         FolderHeadingAccent(kind: "badge") {
                             Label(text: badge, role: .calloutStrong, tone: .onAccent).textAlign(.center).id("badge")
