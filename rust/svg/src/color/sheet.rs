@@ -1,9 +1,11 @@
+use super::tint::fraction;
 use super::tree::{Declaration, Declarations, Span, Texts, Tree, cost, cost_of_declarations};
 use super::words::Name;
 use crate::memory::Error;
 use crate::scan::{find_byte, is_space, trimmed, words};
 
 const MOST_RULES: usize = 1 << 15;
+const LONGEST_ANIMATION: usize = 256;
 
 struct Rule {
     outer: Span,
@@ -74,6 +76,7 @@ impl Rule {
 
 pub struct Rules {
     rules: Vec<Rule>,
+    ends: Vec<(Span, f32)>,
     pub only_classes: bool,
 }
 
@@ -81,6 +84,7 @@ impl Rules {
     pub fn read(texts: &Texts<Vec<u8>>, place: Span, declarations: &mut Vec<Declaration>) -> Result<Self, Error> {
         let sheet = texts.get(place);
         let mut rules = Vec::new();
+        let mut ends = Vec::new();
         let mut index = 0;
         while let Some(brace) = find_byte(sheet, index, b'{') {
             let head = &sheet[index..brace];
@@ -96,6 +100,16 @@ impl Rules {
                     _ => {}
                 }
                 index += 1;
+            }
+            if let Some(name) = head.strip_prefix(b"@keyframes") {
+                let (skipped, name) = trimmed(name);
+                let frames = &sheet[brace + 1..if depth == 0 { index - 1 } else { index }];
+                if let Some(opacity) = last_opacity(frames) {
+                    ends.push((place.part(start + b"@keyframes".len() + skipped, name), opacity));
+                }
+                if ends.len() > MOST_RULES {
+                    return Err(Error::Refused);
+                }
             }
             if head.starts_with(b"@") {
                 continue;
@@ -118,11 +132,40 @@ impl Rules {
         rules.sort_by(|first, second| first.key(texts).cmp(&second.key(texts)));
         let is_a_class = |rule: &Rule| rule.name.is_none() && rule.id.is_none() && rule.classes.len() == 1;
         let only_classes = rules.iter().all(|rule| rule.outer.length() == 0 && is_a_class(rule));
-        Ok(Self { rules, only_classes })
+        ends.sort_by(|first, second| texts.get(first.0).cmp(texts.get(second.0)));
+        Ok(Self { rules, ends, only_classes })
     }
 
     pub fn is_empty(&self) -> bool {
         self.rules.is_empty()
+    }
+
+    pub fn opacity_after(&self, texts: &Texts<Vec<u8>>, animation: &[u8]) -> Option<f32> {
+        if animation.len() > LONGEST_ANIMATION {
+            return None;
+        }
+        let mut after = None;
+        let mut depth = 0i32;
+        let is_between = move |&byte: &u8| {
+            depth += i32::from(byte == b'(') - i32::from(byte == b')');
+            byte == b',' && depth <= 0
+        };
+        for one in animation.split(is_between) {
+            let has = |word: &[u8]| words(one).any(|it| it.eq_ignore_ascii_case(word));
+            let is_turned = has(b"reverse") || has(b"alternate") || has(b"alternate-reverse");
+            if !(has(b"forwards") || has(b"both")) || has(b"infinite") || is_turned {
+                continue;
+            }
+            for name in words(one) {
+                let end = self.ends.partition_point(|&(span, _)| texts.get(span) <= name);
+                if let Some(&(span, opacity)) = self.ends[..end].last()
+                    && texts.get(span) == name
+                {
+                    after = Some(opacity);
+                }
+            }
+        }
+        after
     }
 
     pub fn for_class(
@@ -176,6 +219,27 @@ impl Rules {
         found.dedup_by_key(|rule| rule.weight);
         Some(found.into_iter().map(|rule| rule.body).collect())
     }
+}
+
+fn last_opacity(frames: &[u8]) -> Option<f32> {
+    let mut last = None;
+    for frame in frames.split(|&byte| byte == b'}') {
+        let Some(brace) = find_byte(frame, 0, b'{') else {
+            continue;
+        };
+        let is_the_end = |key: &[u8]| matches!(trimmed(key).1, b"to" | b"100%");
+        if !frame[..brace].split(|&byte| byte == b',').any(is_the_end) {
+            continue;
+        }
+        for part in frame[brace + 1..].split(|&byte| byte == b';') {
+            if let Some(colon) = find_byte(part, 0, b':')
+                && trimmed(&part[..colon]).1 == b"opacity"
+            {
+                last = fraction(trimmed(&part[colon + 1..]).1).or(last);
+            }
+        }
+    }
+    last
 }
 
 fn is_joint(byte: u8) -> bool {
