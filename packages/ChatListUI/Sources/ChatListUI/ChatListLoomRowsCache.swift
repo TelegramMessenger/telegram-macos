@@ -139,7 +139,7 @@ extension ChatListLoomRows {
             previews = previews.filter { shows($0.key) }
         }
 
-        func source(_ id: Int64?, row: String, context: any AccountContextProtocol, topic: Bool = false) -> String? {
+        func source(_ id: Int64?, row: String, context: any AccountContextProtocol) -> String? {
             guard let id, id != 0 else {
                 tokens[row] = nil
                 return nil
@@ -147,8 +147,7 @@ extension ChatListLoomRows {
             if tokens[row]?.id != id {
                 tokens[row] = EmojiFrames.register(fileId: id, context: context).map { (id, $0) }
             }
-            let still = topic || context.isLite(.emoji) || Platform.current.accessibility.reduceMotion
-            return tokens[row].map { $0.frame.source(.playCount(2), still: still) + ":rate=30:tint" }
+            return tokens[row].map { $0.frame.source(.playCount(2), still: true) + ":rate=30:tint" }
         }
 
         func icons(_ ids: [Int64], context: any AccountContextProtocol) -> Value {
@@ -156,7 +155,7 @@ extension ChatListLoomRows {
             tokens = tokens.filter { retained.contains($0.value.id) }
             return .list(ids.map { id in
                 let key = String(id)
-                return .record(["id": .string(key), "media": .string(source(id, row: key, context: context, topic: true) ?? "")])
+                return .record(["id": .string(key), "media": .string(source(id, row: key, context: context) ?? "")])
             })
         }
     }

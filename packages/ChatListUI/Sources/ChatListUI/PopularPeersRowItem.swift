@@ -13,7 +13,6 @@ public enum PopularItemType: Hashable {
     public static func == (lhs: PopularItemType, rhs: PopularItemType) -> Bool {
         switch (lhs, rhs) {
         case (.savedMessages, .savedMessages): return true
-        case let (.articles(left), .articles(right)): return left == right
         case let (.peer(left, leftBadge, leftActive), .peer(right, rightBadge, rightActive)):
             return left == right && leftBadge == rightBadge && leftActive == rightActive
         default: return false
@@ -21,7 +20,6 @@ public enum PopularItemType: Hashable {
     }
 
     case savedMessages(EnginePeer)
-    case articles(Int32)
     case peer(EnginePeer, UnreadSearchBadge?, Bool)
 }
 
@@ -40,7 +38,5 @@ func popularPeerMenu(for type: PopularItemType, context: any AccountContextProto
                 ChatListRowItem.setUnread(ChatListRowMenu.action(id) == "unread", context: context, peerIds: [peer.id])
             })
         }
-    case .articles:
-        return .single(nil)
     }
 }

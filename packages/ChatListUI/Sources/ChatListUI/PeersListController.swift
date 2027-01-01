@@ -334,7 +334,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
         let updateState: ((PeerListState) -> PeerListState) -> Void = { [weak self] in self?.updateState($0) }
 
         bindStateSignals(context: context, mode: mode, isContacts: isContacts, updateState: updateState)
-        bindViewCallbacks(context: context, stateValue: stateValue, updateState: updateState)
+        bindViewCallbacks(context: context, stateValue: stateValue)
 
         let arguments = makeArguments(context: context)
         self.callbacks = arguments
@@ -405,7 +405,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
         if overlay { searchController(selected)?.request(with: state?.searchQuery) }
     }
 
-    private func bindViewCallbacks(context: any AccountContextProtocol, stateValue: Atomic<PeerListState>, updateState: @escaping ((PeerListState) -> PeerListState) -> Void) {
+    private func bindViewCallbacks(context: any AccountContextProtocol, stateValue: Atomic<PeerListState>) {
         pane.openProxy = { [weak self] in
             if (self?.context.bindings.rootNavigation().controller as? LoomScreenController)?.screenId == "proxy.list" { return }
             let push: (LoomScreenHost) -> Void = { [weak self] in self?.pushRootController($0) }
@@ -770,16 +770,16 @@ public class PeerListSession<Context: AccountContextProtocol> {
         return pages.tags[pages.container.pager.selectedIndex].searchTags(state.peerTag?.id, hashtag: state.hashtag)
     }
 
-    public func open(with entryId: UIChatListEntryId, messageId:EngineMessage.Id? = nil, initialAction: ChatInitialAction? = nil, close:Bool = true, addition: Bool = false, forceAnimated: Bool = false, threadId: Int64? = nil, openAsTopics: Bool = false, fullWidthTopics: Bool = false, instantSelection: Bool = false, cancelled: @escaping () -> Void = {}) {
+    public func open(with entryId: UIChatListEntryId, messageId:EngineMessage.Id? = nil, initialAction: ChatInitialAction? = nil, close:Bool = true, forceAnimated: Bool = false, openAsTopics: Bool = false, instantSelection: Bool = false, cancelled: @escaping () -> Void = {}) {
         let navigation = context.bindings.rootNavigation()
         let previous = navigationController?.controller
         let tags = currentSearchTags
-        let selection = ChatListSlots(commands.decide("openSelection", .bool(context.layout == .single), .bool(instantSelection), .bool(forceAnimated), .bool(addition), .bool(tags?.peerTag != nil && tags?.messageTags != nil), .bool(previous !== page && Self.binding(previous)?.retainsForumRail == true)))
+        let selection = ChatListSlots(commands.decide("openSelection", .bool(context.layout == .single), .bool(instantSelection), .bool(forceAnimated), .bool(false), .bool(tags?.peerTag != nil && tags?.messageTags != nil), .bool(previous !== page && Self.binding(previous)?.retainsForumRail == true)))
         let selectionStyle: ViewControllerStyle? = selection["inPlace"] ? ViewControllerStyle.none : nil
         switch entryId {
         case let .chatId(.chatList(peerId), _, _):
             if openAsTopics {
-                ForumUI.open(peerId, addition: false, context: context, threadId: threadId, fullWidth: fullWidthTopics, navigationStyle: selectionStyle)
+                ForumUI.open(peerId, addition: false, context: context, navigationStyle: selectionStyle)
             } else if mode.isSavedMessages {
                 _ = (ForumUI.openSavedMessages(peerId.toInt64(), context: context, messageId: messageId, initialAction: initialAction, navigationStyle: selectionStyle) |> take(1)).start()
             } else if messageId.flatMap({ AppActions.perform(.chatFocusMessage, context, (peerId, .init(messageId: $0, string: nil), true, false)) }) != true {
@@ -804,7 +804,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
             changeState { $0.clearSearchTags() }
             pane.searchView.cancelSearch()
             pane.searchView.change(state: .None, !instantSelection)
-            ForumUI.open(peerId, addition: false, context: context, threadId: threadId, navigationStyle: selectionStyle)
+            ForumUI.open(peerId, addition: false, context: context, navigationStyle: selectionStyle)
         case .aiAssistant:
             AppActions.perform(.chatListOpenAIAssistant, context, !instantSelection)
         case let .aiChat(id):

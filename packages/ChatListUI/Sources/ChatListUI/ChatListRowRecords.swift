@@ -172,7 +172,7 @@ enum ChatListLoomRows {
               let topic = item.topForumTopicItems.first, let message = item.messages.first?._asMessage(),
               isFastTrack(topic, displaysAsTabs: message.peers[message.id.peerId]?.displayForumAsTabs) else { return nil }
         if folders?.showTags == true, let peer = item.renderedPeer.chatMainPeer?._asPeer(),
-           !matchingFolderTags(entry, peer: peer, context: context).isEmpty {
+           !matchingFolderTags(entry, peer: peer).isEmpty {
             return nil
         }
         return (message.id.peerId, topic.id)
@@ -409,7 +409,7 @@ enum ChatListLoomRows {
 
     private static func folderTagInk(_ index: Int) -> String { "chatListFolderTagInk.\(index)" }
 
-    private static func matchingFolderTags(_ entry: UIChatListEntry, peer: EngineRawPeer, context: any AccountContextProtocol) -> [ChatListFilter] {
+    private static func matchingFolderTags(_ entry: UIChatListEntry, peer: EngineRawPeer) -> [ChatListFilter] {
         guard case let .chat(item, _, _, filter, _, _, _, _, folders, communityCategories, _, _) = entry,
               let folders, folders.showTags else { return [] }
         return folders.tabs.filter { tab in
@@ -670,7 +670,7 @@ enum ChatListLoomRows {
         if let thread {
             title = .string(thread.data.info.title)
             avatar = ""
-            topicIcon = frames?.source(thread.data.info.icon, row: key, context: context, topic: true) ?? ":0:\(thread.data.info.iconColor):\(thread.id == 1 ? 1 : 0):" + thread.data.info.title
+            topicIcon = frames?.source(thread.data.info.icon, row: key, context: context) ?? ":0:\(thread.data.info.iconColor):\(thread.id == 1 ? 1 : 0):" + thread.data.info.title
         } else if peer.id == context.peerId {
             title = .null
             myNotes = .bool(savedMessages)
@@ -708,7 +708,7 @@ enum ChatListLoomRows {
         let miniAppWidth = miniAppCaption?.size.width ?? 0
         let pinned = addition == nil && entry.index.pinningIndex != nil
         let inset: CGFloat = isTopic ? (appearMode == .short ? 35 : 50) : 70
-        let folderTags = isTopic ? [] : matchingFolderTags(entry, peer: peer, context: context)
+        let folderTags = isTopic ? [] : matchingFolderTags(entry, peer: peer)
         let topics = topicsOverride != false && message != nil && !item.topForumTopicItems.isEmpty && !hideContent && folderTags.isEmpty
         let opensForum = isForum && !isTopic && !peer.displayForumAsTabs
         let storyReply = messages.contains(where: { $0.storyAttribute != nil })

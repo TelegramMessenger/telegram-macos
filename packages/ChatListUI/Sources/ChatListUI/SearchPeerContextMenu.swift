@@ -233,7 +233,7 @@ func searchPeerMenu(peer: EnginePeer, context: any AccountContextProtocol, targe
             case let action where action == "read" || action == "unread":
                 ChatListRowItem.setUnread(action == "unread", context: context, peerIds: [peerId])
             case "mute":
-                ChatListRowItem.toggleMuted(context: context, peerId: notificationPeerId, isMuted: state.isMuted, threadId: nil, threadData: nil)
+                ChatListRowItem.toggleMuted(context: context, peerId: notificationPeerId, isMuted: state.isMuted, threadId: nil)
             case "muteFor", "muteUntil":
                 ChatListRowMenu.mute(id, context: context, peerId: notificationPeerId, threadId: nil)
             case "pin":

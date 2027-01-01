@@ -111,7 +111,7 @@ public struct ForumUI {
         return origin.preserving(ready.get())
     }
     
-    public static func openSavedMessages(_ threadId: Int64, context: any AccountContextProtocol, messageId: EngineMessage.Id? = nil, animated: Bool = false, addition: Bool = false, initialAction: ChatInitialAction? = nil, navigationStyle: ViewControllerStyle? = nil) -> Signal<Bool, NoError> {
+    public static func openSavedMessages(_ threadId: Int64, context: any AccountContextProtocol, messageId: EngineMessage.Id? = nil, initialAction: ChatInitialAction? = nil, navigationStyle: ViewControllerStyle? = nil) -> Signal<Bool, NoError> {
         
         let controller = context.bindings.rootNavigation().controller
         
@@ -123,7 +123,7 @@ public struct ForumUI {
         
         let ready: Promise<Bool> = Promise()
         
-        context.openChat(.makeSaved(context.peerId, threadId: threadId), mode: .thread(mode: .savedMessages(origin: threadMessageId)), focus: .init(messageId: messageId), additional: addition, style: navigationStyle ?? (animated ? .push : nil)) { controller in
+        context.openChat(.makeSaved(context.peerId, threadId: threadId), mode: .thread(mode: .savedMessages(origin: threadMessageId)), focus: .init(messageId: messageId), additional: false, style: navigationStyle) { controller in
             ready.set(controller.ready.get())
         }
         

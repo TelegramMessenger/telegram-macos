@@ -45,18 +45,16 @@ public struct ChatListAIAssistantItem: Equatable {
     public let peer: EnginePeer
     public let preview: String
     public let timestamp: Int32
-    public let isOnline: Bool
     public let unread: Int
     public let unreadPeers: Set<EnginePeer.Id>
     public let showsRow: Bool
 
-    public init(peer: EnginePeer, preview: String, timestamp: Int32, isOnline: Bool, unread: Int = 0, unreadPeers: Set<EnginePeer.Id> = [], showsRow: Bool = true) {
+    public init(peer: EnginePeer, preview: String, timestamp: Int32, unread: Int = 0, unreadPeers: Set<EnginePeer.Id> = [], showsRow: Bool = true) {
         self.unreadPeers = unreadPeers
         self.showsRow = showsRow
         self.peer = peer
         self.preview = preview
         self.timestamp = timestamp
-        self.isOnline = isOnline
         self.unread = unread
     }
 }

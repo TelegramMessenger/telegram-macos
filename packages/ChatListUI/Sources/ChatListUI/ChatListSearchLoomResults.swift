@@ -629,7 +629,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
     private func withFrames(_ value: Value) -> Value {
         guard case var .record(row) = value, let key = row["id"]?.asString, let context else { return value }
         guard let id = row["topicFile"]?.asString.flatMap(Int64.init),
-              let source = frames.source(id, row: key, context: context, topic: true) else { return value }
+              let source = frames.source(id, row: key, context: context) else { return value }
         row["topicIcon"] = .string(source)
         return .record(row)
     }

@@ -117,8 +117,8 @@ final class ChatListFolderDropSurface {
         scrollView?.publish("dropFolders", .list(folders))
     }
 
-    private static func timer(_ delay: TimeInterval, repeats: Bool = false, _ action: @escaping () -> Void) -> Foundation.Timer {
-        let timer = PlatformTimer.runLoop(after: delay, repeats: repeats) { _ in action() }
+    private static func timer(_ delay: TimeInterval, _ action: @escaping () -> Void) -> Foundation.Timer {
+        let timer = PlatformTimer.runLoop(after: delay, repeats: false) { _ in action() }
         RunLoop.main.add(timer, forMode: .common)
         return timer
     }

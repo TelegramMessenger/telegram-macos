@@ -1562,7 +1562,7 @@ func installAIAssistantHooks() {
     }
     AppActions.register(.chatListAIAssistant) { context, _ in
         whenAssistantEnabled(context, \.unreadPeersSignal, empty: nil) {
-            ChatListAIAssistantItem(peer: EnginePeer(AIAssistantChatContents.peer), preview: "", timestamp: 0, isOnline: false, unreadPeers: Set($0.map(EnginePeer.Id.init)), showsRow: false)
+            ChatListAIAssistantItem(peer: EnginePeer(AIAssistantChatContents.peer), preview: "", timestamp: 0, unreadPeers: Set($0.map(EnginePeer.Id.init)), showsRow: false)
         }
     }
     AppActions.register(.chatListOpenAIAssistant) { openAIAssistantChat($0.concrete, animated: $1) }

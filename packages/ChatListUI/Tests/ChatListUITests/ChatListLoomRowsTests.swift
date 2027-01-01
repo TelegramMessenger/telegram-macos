@@ -484,12 +484,12 @@ final class ChatListLoomRowsTests: ChatListTestCase {
         XCTAssertEqual(ChatListLoomRows.route(.group(0, EngineChatList.GroupItem(id: .root, topMessage: nil, items: [], unreadCount: 0), false, .normal, .normal, false, nil)), .none)
         XCTAssertNil(ChatListLoomRows.synthesized(.htmlDemo(0, "missing-demo")))
 
-        let assistant = try XCTUnwrap(ChatListLoomRows.synthesized(.aiAssistant(ChatListAIAssistantItem(peer: peer, preview: "Ask me", timestamp: 1_700_000_000, isOnline: true, unread: 2))))
+        let assistant = try XCTUnwrap(ChatListLoomRows.synthesized(.aiAssistant(ChatListAIAssistantItem(peer: peer, preview: "Ask me", timestamp: 1_700_000_000, unread: 2))))
         XCTAssertEqual(assistant.synthetic, ChatListLoomRows.Synthetic(title: nil, pinned: true, card: true))
         guard case let .chat(item, _, _, _, _, _, _, _, _, _, _, _) = assistant.entry else { return XCTFail() }
         XCTAssertEqual(item.messages.first?._asMessage().text, "Ask me"); XCTAssertEqual(item.readCounters?.count, 2)
-        XCTAssertNil(AIAssistantChatListRowItem.readState(ChatListAIAssistantItem(peer: peer, preview: "", timestamp: 1, isOnline: false, unread: -1)))
-        XCTAssertTrue(AIAssistantChatListRowItem.previewMessages(ChatListAIAssistantItem(peer: peer, preview: "", timestamp: 1, isOnline: false, unread: 0)).isEmpty)
+        XCTAssertNil(AIAssistantChatListRowItem.readState(ChatListAIAssistantItem(peer: peer, preview: "", timestamp: 1, unread: -1)))
+        XCTAssertTrue(AIAssistantChatListRowItem.previewMessages(ChatListAIAssistantItem(peer: peer, preview: "", timestamp: 1, unread: 0)).isEmpty)
         XCTAssertNil(AIChatListRowItem.readState(ChatListAIChatItem(id: 5, peer: peer, title: "B", preview: "", timestamp: 1, unread: -2)))
         XCTAssertEqual(ChatListSyntheticPreview.messages(peer: peer._asPeer(), text: "", id: 5, timestamp: 100, allowEmpty: true).first?.stableId, 5)
 

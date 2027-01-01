@@ -288,7 +288,7 @@ public final class PeerListPane: LoomScreenLibrary {
             updateHeading()
         }
         storiesItem = panels["hasStories"] ? state.stories.map {
-            .init(context: arguments.context, isArchive: panels["archive"], state: $0, showsAddStory: panels["addStory"], open: arguments.openStory, storyReveal: arguments.storyReveal, reveal: arguments.revealStoriesState)
+            .init(isArchive: panels["archive"], state: $0, showsAddStory: panels["addStory"], open: arguments.openStory, storyReveal: arguments.storyReveal, reveal: arguments.revealStoriesState)
         } : nil
         let foldersItem = !panels["folders"] ? nil : ChatListRevealItem(context: arguments.context, tabs: state.filterData.tabs, selected: state.filterData.filter, counters: state.filterData.badges, action: arguments.setupFilter, menuItems: arguments.tabsMenuItems, storyReveal: storiesItem?.storyReveal)
 
@@ -398,8 +398,6 @@ public final class PeerListPane: LoomScreenLibrary {
     }
 
     public var navigationHeight: CGFloat { viewport.number("navigation") }
-
-    public var statusHeight: CGFloat { panels.number("status") }
 
     public func updateScrollerInset(animated: Bool) {
         if listOverlay != nil { onListInsets?(navigationHeight, listBottomInset, animated) }

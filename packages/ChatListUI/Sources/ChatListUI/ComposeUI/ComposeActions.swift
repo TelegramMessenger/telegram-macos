@@ -40,10 +40,10 @@ public extension AccountContextProtocol {
     }
 }
 
-public func createGroup<Context: AccountContextProtocol>(with context: Context, selectedPeers:Set<EnginePeer.Id> = Set()) {
+public func createGroup<Context: AccountContextProtocol>(with context: Context) {
     weak var navigation: LoomNavigationHost?
     guard let members = LoomScreens.controller("create.group.members", context: context,
-        state: ["initialPeers": .list(selectedPeers.map { .string(String($0.toInt64())) })],
+        state: ["initialPeers": .list([])],
         native: ["title": L.compose.selectUsers, "okTitle": L.compose.next], onResult: { value in
             guard let ids = value.asList else { return }
             createGroupDirectly(with: context, selectedPeers: ids.compactMap { Int64($0.text).map(EnginePeer.Id.init) }, navigation: navigation)

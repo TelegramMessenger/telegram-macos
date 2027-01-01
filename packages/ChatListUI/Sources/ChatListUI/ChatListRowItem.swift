@@ -21,7 +21,6 @@ import LoomUI
 
 public enum ChatListPinnedType {
     case some
-    case last
     case none
     case ad(EngineChatList.AdditionalItem)
 }
@@ -565,7 +564,7 @@ public class ChatListRowItem: ChatListRow {
 
     public var isPinned: Bool {
         switch pinnedType {
-        case .some, .last: return true
+        case .some: return true
         default: return false
         }
     }
@@ -668,14 +667,14 @@ public class ChatListRowItem: ChatListRow {
     
     public func toggleMuted() {
         guard let peerId = renderedPeer?.chatMainPeer?.id ?? peerId else { return }
-        ChatListRowItem.toggleMuted(context: context, peerId: peerId, isMuted: isMuted, threadId: self.mode.threadId, threadData: self.mode.threadData)
+        ChatListRowItem.toggleMuted(context: context, peerId: peerId, isMuted: isMuted, threadId: self.mode.threadId)
     }
     public func delete() {
         guard let peerId else { return }
         _ = AppActions.perform(.chatRemoveThreadInteractively, context, (peerId, self.mode.threadId, peer?.id))?.start()
     }
     
-    public static func toggleMuted(context: any AccountContextProtocol, peerId: EnginePeer.Id, isMuted: Bool, threadId: Int64?, threadData: MessageHistoryThreadData?) {
+    public static func toggleMuted(context: any AccountContextProtocol, peerId: EnginePeer.Id, isMuted: Bool, threadId: Int64?) {
         if isMuted {
             _ = PeerMuteRules.toggle(context.engine, peerId: peerId, threadId: threadId, shownMuted: true).start()
             return
@@ -832,7 +831,7 @@ public class ChatListRowItem: ChatListRow {
                 if let peerId { ChatListRowItem.togglePinned(context: context, peerId: peerId, shownPinned: isPinned, mode: mode, filter: filter, associatedGroupId: associatedGroupId) }
             case "mute":
                 select(isMuted ? .unmute : .mute)
-                if let effectivePeerId { ChatListRowItem.toggleMuted(context: context, peerId: effectivePeerId, isMuted: isMuted, threadId: threadId, threadData: mode.threadData) }
+                if let effectivePeerId { ChatListRowItem.toggleMuted(context: context, peerId: effectivePeerId, isMuted: isMuted, threadId: threadId) }
             default:
                 break
             }

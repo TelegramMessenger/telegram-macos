@@ -6,15 +6,13 @@ import TelegramUtils
 import InputDataUI
 
 final class StoryListChatListRowItem {
-    public let context: any AccountContextProtocol
     public let state: EngineStorySubscriptions
     public let isArchive: Bool
     let showsAddStory: Bool
     public let open: (StoryInitialIndex?, Bool, Bool)->Void
     let storyReveal: StoryRevealModel
     public let reveal: ()->Void
-    init(context: any AccountContextProtocol, isArchive: Bool, state: EngineStorySubscriptions, showsAddStory: Bool = false, open:@escaping(StoryInitialIndex?, Bool, Bool)->Void, storyReveal: StoryRevealModel, reveal: @escaping()->Void) {
-        self.context = context
+    init(isArchive: Bool, state: EngineStorySubscriptions, showsAddStory: Bool = false, open:@escaping(StoryInitialIndex?, Bool, Bool)->Void, storyReveal: StoryRevealModel, reveal: @escaping()->Void) {
         self.isArchive = isArchive
         self.showsAddStory = showsAddStory && !isArchive
         self.state = state

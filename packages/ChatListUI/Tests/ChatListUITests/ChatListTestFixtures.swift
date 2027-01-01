@@ -15,7 +15,7 @@ enum ChatListLoomBench {
 
     static func sampleArchive(_ items: [EngineChatList.Item], mix: String) -> UIChatListEntry? {
         if mix == "aiAssistant", let peer = items.first?.renderedPeer.chatMainPeer {
-            return .aiAssistant(ChatListAIAssistantItem(peer: peer, preview: "Ask me anything", timestamp: items.first?.messages.first?.timestamp ?? 0, isOnline: true, unread: 2))
+            return .aiAssistant(ChatListAIAssistantItem(peer: peer, preview: "Ask me anything", timestamp: items.first?.messages.first?.timestamp ?? 0, unread: 2))
         }
         if mix == "aiChat", let peer = items.first?.renderedPeer.chatMainPeer {
             return .aiChat(ChatListAIChatItem(id: 1, peer: peer, title: "Trip planning", preview: "Draft itinerary", timestamp: items.first?.messages.first?.timestamp ?? 0, unread: 0, pinned: 1), appearMode: .normal, hideContent: false)
