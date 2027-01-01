@@ -276,6 +276,8 @@ test "toast auto dismisses after 2700ms and subscribe dismisses immediately" {
     expect(element("toast").exists)
     expect(element("toast-icon").frame.width == 30)
     expect(element("toast-icon").frame.height == 30)
+    expect(toastIcon("premiumEmoji") == "frames:menu.menu_folder_star:still:tint")
+    expect(toastIcon("linkCopied") == "frames:menu.menu_copy_link:still:tint")
     expect(element("toast-action").exists)
     tap("toast-action")
     expect(!element("toast").exists)

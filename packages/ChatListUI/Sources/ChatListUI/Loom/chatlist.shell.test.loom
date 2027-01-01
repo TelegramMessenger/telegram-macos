@@ -583,7 +583,7 @@ test "balance and folder captions measure with their own insets" {
 test "auction notice respects start time ranking and the last three gifts" {
     handle("auctionNotice", args: [[["start": 110, "perRound": 2, "place": 2, "sticker": "sticker:1"]], 100, 360])
     expect(decision.label == "Upcoming Auction")
-    expect(decision.info[0].color == "grayText")
+    expect(decision.info[0].color == "secondary")
     expect(decision.title[0].weight == "regular")
     expect(decision.title[0].size == 13)
     handle("auctionNotice", args: [[["sticker": "sticker:1"], ["sticker": "sticker:2", "place": 1, "perRound": 1], ["sticker": "sticker:3"], ["sticker": "sticker:4"]], 100, 360])

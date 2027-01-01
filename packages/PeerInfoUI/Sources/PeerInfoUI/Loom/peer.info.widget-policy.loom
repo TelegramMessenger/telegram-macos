@@ -27,7 +27,7 @@ func pillCaption(id, spans, size, width) {
 func widgetPill(d) {
     let limits = widgetPillMeasure(d)
     let title = pillCaption(0, [["text": d.title, "weight": "medium", "color": "text"]], 13, limits.titleWidth)
-    let status = pillCaption(1, d.status == "" ? [] : [["text": d.status, "color": "grayText"]], 11, limits.statusWidth)
+    let status = pillCaption(1, d.status == "" ? [] : [["text": d.status, "color": "secondary"]], 11, limits.statusWidth)
     let frames = widgetPillFrames(d, limits, [title.w, title.h], [status.w, status.h])
     let captions = [[...title, "x": frames.title[0], "y": frames.title[1]], [...status, "x": frames.status[0], "y": frames.status[1]]]
     return [...frames, "content": [...frames.content, "texts": filter(captions, t => t.w > 0), "label": d.title]]

@@ -12,7 +12,7 @@ func bannerTitle(d) {
 }
 
 func bannerInfo(d) {
-    let base = ["size": 13, "color": "grayText"]
+    let base = ["size": 13, "color": "secondary"]
     return d.kind == "frozen" ? map(markdown.spans(d.info, ["base": base, "bold": ["weight": "medium"], "link": ["color": "accent"]]), s => [...s, "link": nil])
         : entities.spans(d.info, d.infoEntities, ["base": base, "inert": true])
 }
@@ -70,7 +70,7 @@ func auctionNotice(active, now, width) {
     let gifts = filter(slice(active, max(0, count(active) - 3), count(active)), a => a.sticker != nil)
     let icons = map(gifts, a => ["text": "🤡", "emoji": a.sticker, "size": 13, "weight": "regular"])
     let headline = bannerLine(icons + [["text": "  " + title, "size": 14, "weight": "medium"]], width - 40, 0)
-    let info = bannerLine([["text": status, "size": 13, "color": outbid == 0 ? "grayText" : "red"]], width - 40, 0)
+    let info = bannerLine([["text": status, "size": 13, "color": outbid == 0 ? "secondary" : "red"]], width - 40, 0)
     let button = bannerLine([["text": l10n("Chat.Service.Gift.View"), "size": 13, "weight": "medium", "color": "accentText"]], width, 1)
     return ["kind": "notice", "title": headline.spans, "info": info.spans, "titleHeight": headline.height,
             "label": title, "auctionStatusValue": status, "auctionButton": button, "height": headline.height + info.height + 14]

@@ -29,7 +29,7 @@ component SimilarChannelTile(s, k, id, image, title, count, icon) {
         ZStack(alignment: .bottom) {
             Avatar(image: image, size: similarAvatar, shape: "circle").opacity(icon == "" ? 1 : 0.4)
             ContentPill(fill: "background", variant: "tinted") {
-                ContentPill(fill: "badgeMuted", variant: "tinted") {
+                ContentPill(fill: "chatBadgeMuted", variant: "tinted") {
                     HStack(spacing: 2, alignment: .center) {
                         if icon != "" { Glyph(name: icon, color: "card").frame(width: 10, height: 10) }
                         TintedLabel(text: count, font: 10, ink: "card", weight: "medium").lineLimit(1)
@@ -37,7 +37,7 @@ component SimilarChannelTile(s, k, id, image, title, count, icon) {
                 }.margin(2)
             }.offset(y: 5)
         }.frame(width: similarAvatar, height: similarAvatar)
-        TintedLabel(text: title, font: 12, ink: icon == "" ? "text" : "grayText").textAlign(.center).lineLimit(2).frame(width: similarTile - 8)
+        TintedLabel(text: title, font: 12, ink: icon == "" ? "text" : "secondary").textAlign(.center).lineLimit(2).frame(width: similarTile - 8)
     }.justify(.start).frame(width: similarTile, height: s.h - 40).pressScale(0.97)
         .id("similar.\(k)." + id).onTap { emit("similarChannels", k, id) }
 }
