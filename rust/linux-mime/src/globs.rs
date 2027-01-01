@@ -84,8 +84,9 @@ impl Globs {
             let sensitive = fields.next().is_some_and(|flags| flags.split(',').any(|flag| flag == "cs"));
             if let Some(value) = suffix {
                 if let Some(ext) = value.strip_prefix('.').filter(|_| cluster_end(value, 0) == 1) {
-                    if self.extensions.get(&mime).is_none_or(|(old, _)| *old < weight) {
-                        let ext = if sensitive { ext.to_owned() } else { lowercased(ext) };
+                    let ext = if sensitive { ext.to_owned() } else { lowercased(ext) };
+                    let named = ext.len() <= 4 && mime.split_once('/').is_some_and(|(_, subtype)| subtype == ext);
+                    if self.extensions.get(&mime).is_none_or(|(old, _)| *old < weight || (*old == weight && named)) {
                         self.extensions.insert(mime.clone(), (weight, ext));
                     }
                 } else {

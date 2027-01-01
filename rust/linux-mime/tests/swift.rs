@@ -87,3 +87,23 @@ fn names_in_capitals_are_found_in_ascii_and_beyond() {
     assert_eq!(database.mime_type("Отпуск.ПНГ"), Some("image/png"));
     assert_eq!(database.mime_type("Отпуск.tar.gz"), Some("application/x-compressed-tar"));
 }
+
+#[test]
+fn the_extension_named_like_the_type_goes_before_its_neighbours_of_equal_weight() {
+    let globs = b"60:video/mp4:*.f4v\n50:video/mp4:*.lrv\n50:video/mp4:*.mp4\n50:image/jpeg:*.jfif\n\
+50:image/jpeg:*.jpeg\n50:image/jpeg:*.jpg\n50:video/quicktime:*.mov\n50:video/quicktime:*.qt\n\
+50:audio/ogg:*.opus\n50:audio/ogg:*.OGG\n50:text/markdown:*.md\n50:text/markdown:*.markdown\n";
+    let db = Database::load(&[Directory { globs, ..Directory::default() }]).unwrap();
+    for (mime, extension) in [
+        ("video/mp4", "f4v"),
+        ("image/jpeg", "jpeg"),
+        ("video/quicktime", "mov"),
+        ("audio/ogg", "ogg"),
+        ("text/markdown", "md"),
+    ] {
+        assert_eq!(db.filename_extension(mime), Some(extension), "{mime}");
+    }
+    let equal = b"50:video/mp4:*.lrv\n50:video/mp4:*.mp4\n";
+    let db = Database::load(&[Directory { globs: equal, ..Directory::default() }]).unwrap();
+    assert_eq!(db.filename_extension("video/mp4"), Some("mp4"));
+}
