@@ -39,25 +39,3 @@ struct GroupVideoPauseState: Equatable {
         return paused
     }
 }
-
-enum GroupCallWindowFramePolicy {
-    static func centeredOrigin(
-        screenMinX: Double,
-        screenMinY: Double,
-        screenWidth: Double,
-        screenHeight: Double,
-        windowWidth: Double,
-        windowHeight: Double,
-        backingScale: Double
-    ) -> (x: Double, y: Double) {
-        let dx = (screenWidth - windowWidth) / 2
-        let dy = (screenHeight - windowHeight) / 2
-        if backingScale > 0 {
-            return (
-                x: screenMinX + floor(dx * backingScale) / backingScale,
-                y: screenMinY + floor(dy * backingScale) / backingScale
-            )
-        }
-        return (x: screenMinX + dx, y: screenMinY + dy)
-    }
-}

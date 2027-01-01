@@ -3205,8 +3205,8 @@ test "a reconnect keeps the pin of the only other person" {
 }
 
 test "the speaker pill opens the video its speaker sends now" {
-    fixture("live-facts")
-    set(call: mergeRecord(state("call"), ["width": 720, "participants": [
+    fixture("live-facts-wide")
+    set(call: mergeRecord(state("call"), ["participants": [
         ["peerId": "1", "compactTitle": "P1", "audioSource": 1, "joined": 10, "camera": "c1"],
         ["peerId": "2", "compactTitle": "P2", "audioSource": 2, "joined": 10, "camera": "c2"],
         ["peerId": "3", "compactTitle": "P3", "audioSource": 3, "joined": 10, "camera": "c3", "speaking": true],
@@ -3786,4 +3786,32 @@ test "the participant status keeps the collectible emoji and star slots in lite 
     set(data: [...data, "members": [[...first(where(data.members, "peerId", "101")), "nameMarks": ["emojiStatusId": "81", "emojiStatusGiftColor": 16711680, "liteEmoji": true]]]])
     expect(element("participant.101.frames").exists && element("participant.101.stars").exists)
     expect(element("participant.101.frames").frame.width == 16)
+}
+
+test "the page geometry is ready before the first call video request" {
+    fixture("live-facts")
+    expect(state("windowGeometry").width == 380 && state("windowGeometry").height == 600)
+    expect([callWidth(), callHeight()] == [380.0, 600.0])
+    expect(state("data").ready)
+    expectCall("ui.publish", args: [["requestVideo", []]], count: 1)
+}
+
+test "the size pair changes together and zero does not change call video requests" {
+    fixture("live-facts")
+    set(windowGeometry: ["width": 499.75, "height": 601.125, "rootX": 0, "rootY": 0])
+    expect([callWidth(), callHeight()] == [499.75, 601.125])
+    expect(!state("data").isFullScreen)
+    expectCall("ui.publish", args: [["requestVideo", []]], count: 2)
+    set(windowGeometry: ["width": 499.75, "height": 601.125, "rootX": 0, "rootY": 0])
+    expectCall("ui.publish", args: [["requestVideo", []]], count: 2)
+    set(windowGeometry: ["width": 0, "height": 601.125, "rootX": 0, "rootY": 0])
+    expect([callWidth(), callHeight()] == [499.75, 601.125])
+    expectCall("ui.publish", args: [["requestVideo", []]], count: 2)
+    set(windowGeometry: ["width": 499.75, "height": 0, "rootX": 0, "rootY": 0])
+    expect([callWidth(), callHeight()] == [499.75, 601.125])
+    expectCall("ui.publish", args: [["requestVideo", []]], count: 2)
+    set(windowGeometry: ["width": 500.125, "height": 701.75, "rootX": 0, "rootY": 0])
+    expect([callWidth(), callHeight()] == [500.125, 701.75])
+    expect(state("data").isFullScreen)
+    expectCall("ui.publish", args: [["requestVideo", []]], count: 3)
 }

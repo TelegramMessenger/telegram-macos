@@ -12,16 +12,7 @@ func makeGroupWindow(isStream: Bool) -> CallWindow {
     let size = isStream ? GroupCallTheme.minFullScreenSize : GroupCallTheme.minSize
     var rect = CGRect(origin: CGPoint(x: 100, y: 100), size: size)
     if let screen = Platform.current.screens.main {
-        let origin = GroupCallWindowFramePolicy.centeredOrigin(
-            screenMinX: Double(screen.frame.minX),
-            screenMinY: Double(screen.frame.minY),
-            screenWidth: Double(screen.frame.width),
-            screenHeight: Double(screen.frame.height),
-            windowWidth: Double(size.width),
-            windowHeight: Double(size.height),
-            backingScale: Double(System.backingScale)
-        )
-        rect.origin = CGPoint(x: origin.x, y: origin.y)
+        rect = CallWindowGeometry.centred(size, in: screen.frame, backingScale: CGFloat(System.backingScale))
     }
     return screenCallWindow(rect, minimum: size, name: "GroupCallWindow5", appearance: darkPalette.appearance)
 }
