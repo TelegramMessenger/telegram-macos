@@ -201,3 +201,9 @@ export func openButton(pinned, scale) {
     return ["text": label, "width": size[0] + 16, "height": height, "trailing": pinned ? pin[0] + 15 : 10,
         "top": floor((60 - pin[1] / 2 - height / 2) * scale) / scale]
 }
+
+export func monoforumTag() {
+    let label = l10n("ChatList.Monoforum.Holder")
+    let size = text.measure(label, 11)
+    return ["text": label, "width": size[0] + 4, "height": size[1] + 4]
+}

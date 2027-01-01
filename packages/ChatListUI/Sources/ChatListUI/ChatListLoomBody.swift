@@ -556,7 +556,7 @@ final class ChatListLoomBody {
 
     func setContextMenuRow(_ key: String, visible: Bool) {
         if visible {
-            let fill = ChatListLoomRows.hex(theme.chatList.contextMenuBackgroundColor)
+            let fill = theme.chatList.contextMenuBackgroundColor.loomSRGBHex
             screen.set("contextMenuRow", .record(["id": .string(key), "fill": .string(fill)]))
         } else if case let .record(row)? = screen.slotValue("contextMenuRow"), row["id"]?.asString == key {
             screen.set("contextMenuRow", .null)
@@ -886,7 +886,7 @@ final class ChatListLoomBody {
         let flipped = hideContent.map { $0 != result.hideContent } ?? false
         hideContent = result.hideContent
         if flipped { beginHideFlip(collapse: result.hideContent) }
-        let fill = ChatListLoomRows.hex(theme.chatList.activeDraggingBackgroundColor)
+        let fill = theme.chatList.activeDraggingBackgroundColor.loomSRGBHex
         if fill != litFill {
             litFill = fill
             screen.set("litFill", .string(fill))

@@ -340,16 +340,17 @@ func searchMessage(found, viewport) {
     let marked = wide - (chat.gram ? 24 : 0) - (inset - 20)
     let button = found.webApp && !mini && !chat.gram && trim(chat.badge) == "" ? fields.openButton(false, pixelScale) : nil
     let secret = chat.secret ? imageSize("icon.chatListSecret") ?? [0, 0] : nil
+    let holder = chat.monoforum ? fields.monoforumTag() : nil
     let media = count(chat.mediaPreviews)
     let indent = (chat.storyReply ? 20 : 0) + (media > 0 ? media * 18 + 3 : 0)
     let titleWidth = wide - text.measure(chat.date, 12)[0] - sent - (inset - 15) - (secret == nil ? 0 : 10)
-        - (chat.monoforum ? chat.monoforum.width + 6 : 0) - (chat.closedTopic ? 10 : 0)
+        - (holder == nil ? 0 : holder.width + 6) - (chat.closedTopic ? 10 : 0)
     let titleHeight = text.measure(title, ["size": 14, "weight": "medium"], max(1, titleWidth), 1)[1]
     let row = [
         "id": chat.id, "token": found.token, "kind": "message", "title": title, "date": chat.date, "divider": true,
         "height": tokens.searchMessageHeight ?? (topic && !mini ? 53 + titleHeight : 70), "inset": inset, "titleWidth": titleWidth,
         "previewTop": titleHeight + 10, "previewWidth": marked - (button == nil ? 0 : button.width + 12) - (authored ? indent : 0),
-        "statusTitle": chat.statusTitle, "miniAppButton": button, "monoforum": chat.monoforum, "messageState": foundState(chat),
+        "statusTitle": chat.statusTitle, "miniAppButton": button, "monoforum": holder, "messageState": foundState(chat),
         "secret": secret == nil ? nil : ["width": secret[0], "height": secret[1], "titleColor": "accent"],
         "avatar": inset < 70 ? nil : own ? "chatList:saved" : "peer:" + chat.peerId, "topicIcon": inset < 70 ? fields.topicSource(chat, false) : nil,
         "nameMarks": topic ? nil : chat.peerStatus,

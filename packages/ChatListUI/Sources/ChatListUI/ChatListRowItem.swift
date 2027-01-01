@@ -25,42 +25,6 @@ public enum ChatListPinnedType {
     case ad(EngineChatList.AdditionalItem)
 }
 
-struct ChatListMiniAppCaption {
-    let text: String
-    let size: CGSize
-
-    init() {
-        text = L.chatList.openMiniApp
-        size = LoomTextMetrics.hostSize(text, font: .init(size: 13, weight: "medium"))
-    }
-
-    func button(rowHeight: CGFloat, margin: CGFloat, pinned: Bool) -> Value {
-        let width = size.width + 16
-        let height = size.height + 8
-        let pin = theme.icons[.pinnedImage]
-        let trailing = margin + 1 + (pinned ? pin.systemSize.width + 5 : 0)
-        let top = floorToScreenPixels(rowHeight - margin - 1 - pin.backingSize.height / 2 - height / 2)
-        return .record([
-            "text": .string(text), "width": .double(width), "height": .double(height),
-            "top": .double(top), "trailing": .double(trailing)
-        ])
-    }
-}
-
-struct ChatListMonoForumCaption {
-    let text: String
-    let size: CGSize
-
-    init() {
-        text = L.chatList.monoforumHolder
-        size = LoomTextMetrics.hostSize(text, font: .init(size: 11))
-    }
-
-    var record: Value {
-        .record(["text": .string(text), "width": .double(size.width + 4), "height": .double(size.height + 4)])
-    }
-}
-
 final class ChatListMiniAppMenu {
     private var selection: (button: String, caption: String, word: String)?
     private let copy: (String) -> Void
@@ -95,26 +59,16 @@ final class ChatListMiniAppMenu {
         let position = min(index, layout.string.length - 1)
         let string = layout.string
         func isWordCharacter(at position: Int) -> Bool {
+            guard position >= 0, position < string.length else { return false }
             let unit = string.substring(with: NSRange(location: position, length: 1))
             let rest = unit.trimmingCharacters(in: .alphanumerics)
             return rest.isEmpty || rest == "_" || rest == "\u{FFFD}"
         }
         guard isWordCharacter(at: position) else { return string.substring(with: NSRange(location: position, length: 1)) }
-        let last = string.length - 1
-        var leading = position
-        var trailing = position
-        var range = NSRange(location: position, length: 1)
-        while true {
-            let atLeadingWord = isWordCharacter(at: leading)
-            let atTrailingWord = isWordCharacter(at: trailing)
-            if atLeadingWord && leading > 0 { leading -= 1 }
-            if atTrailingWord && trailing < last { trailing += 1 }
-            range.location = atLeadingWord ? leading : leading + 1
-            range.length = trailing - range.location
-            if trailing == last && isWordCharacter(at: trailing) { range.length += 1 }
-            if (!atLeadingWord || leading == 0) && (!atTrailingWord || trailing == last) { break }
-        }
-        return string.substring(with: range)
+        var leading = position, trailing = position
+        while isWordCharacter(at: leading - 1) { leading -= 1 }
+        while isWordCharacter(at: trailing + 1) { trailing += 1 }
+        return string.substring(with: NSRange(location: leading, length: trailing - leading + 1))
     }
 }
 
