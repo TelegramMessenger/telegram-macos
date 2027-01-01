@@ -651,13 +651,6 @@ final class PortableHosts: HostProvider {
         }
     }
 
-    func passRightClick(_ event: PlatformInputEvent, after view: any LoomPageView) {
-        guard let event = event.loomEvent else { return }
-        _ = sequence(first: view as LoomHostView) { $0.superview }.dropFirst().contains { host in
-            (host as? any LoomPageView).map { $0.onHostSecondaryPointer?(event, $0.convert(event.locationInWindow, from: nil)) == true } == true
-        }
-    }
-
     func type(_ event: PlatformInputEvent, in target: LoomFocusTarget?) {}
     func protectFromCapture(_ host: LoomHost, _ enabled: Bool) { host.hostView?.preventsCapture = enabled }
     func dropAppearAnimations(_ view: any LoomPageView) { view.dropAppearAnimations() }
@@ -667,7 +660,6 @@ final class PortableHosts: HostProvider {
     func windowImage(of window: PlatformWindow) -> LoomPixelImage? { (window as? PortableWindow).flatMap { $0.drawsToFile ? nil : LoomModalMorph.controlImage($0.root, scale: 1) } }
 
     func floatingPicture(_ image: LoomPixelImage, frame: CGRect) -> FloatingPicture? { PortableFloatingPicture(image, frame: frame, in: Platform.current.application.keyWindow as? LoomViewWindow) }
-    func trackHover(_ view: any LoomPageView, moved: ((CGPoint?) -> Void)?, exited: @escaping () -> Void) -> AnyObject { (view as LoomHostView).trackHover(moved: moved, exited: exited) as AnyObject }
     func dragToken(_ token: String, from view: LoomPlatformView, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, size: CGSize,
                    moved: @escaping (CGPoint) -> Void, ended: @escaping (CGPoint, CGRect?) -> Void) -> AnyObject? {
         PortableDrag(token, from: view, at: event.locationInWindow, frame: frame, image: image, size: size, moved: moved, ended: ended)

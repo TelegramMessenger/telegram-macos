@@ -96,7 +96,6 @@ extension LoomHostedSpritePipeline: SpriteProgram {
     func picture(_ image: LoomImage) -> PlatformImage { PlatformImage(image.nsImage) }
     func widgetSurface(_ view: LoomView) -> LoomView & PlatformWidgetSurface { view }
     func routeFocusedEvents(_ route: @escaping (LoomView) -> (PlatformInputEvent) -> Bool) { LoomView.focusedEventRoute = { view in { route(view)($0) } } }
-    func passRightClick(_ event: PlatformInputEvent, after view: any LoomPageView) { (event as? NSEvent).map { view.nextResponder?.rightMouseDown(with: $0) } }
     func type(_ event: PlatformInputEvent, in target: LoomFocusTarget?) {
         if let event = event as? NSEvent, let input = target as? NSTextView, input.accessibilitySubrole() == .searchField { input.keyDown(with: event) }
     }
@@ -132,7 +131,6 @@ extension LoomHostedSpritePipeline: SpriteProgram {
     }
 
     func tooltip(_ rects: [CGRect], in view: any LoomPageView, text: @escaping () -> String) -> AnyObject? { HoverTooltip(rects, in: view, text: text) }
-    func trackHover(_ view: any LoomPageView, moved: ((CGPoint?) -> Void)?, exited: @escaping () -> Void) -> AnyObject { HoverTracker(view, moved: moved, exited: exited) }
 
     func dragFile(_ path: String, from view: any LoomPageView, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, ended: @escaping () -> Void) -> AnyObject? {
         let session = DragSession { _, _ in ended() }
