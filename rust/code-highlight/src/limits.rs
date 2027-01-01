@@ -28,7 +28,7 @@ pub fn normalized_language(language: &str) -> Option<String> {
         "golang" => "go",
         "python3" | "py3" | "python2" | "py2" | "starlark" | "bazel" | "bzl" => "python",
         "objective-c" | "obj-c" | "objective-c++" | "obj-c++" | "objc++" => "objectivec",
-        "h++" | "cuda" => "cpp",
+        "h++" | "cuda" | "cuda-cpp" => "cpp",
         "jsonc" => "json5",
         "jsonl" | "ndjson" => "json",
         "pwsh" | "posh" => "powershell",
