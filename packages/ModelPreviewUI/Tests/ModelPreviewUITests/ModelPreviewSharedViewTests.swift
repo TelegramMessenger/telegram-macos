@@ -5,6 +5,7 @@ import InAppSettings
 import LoomApp
 import LoomSignalBridge
 import LoomUI
+import ModelPreviewGLTF
 import PlatformServices
 import TelegramTheme
 import ThemeSettings
@@ -52,7 +53,7 @@ final class ModelPreviewSharedViewTests: XCTestCase {
     private static let helpers: HeadlessIsolatedHelpers = {
         let helpers = HeadlessIsolatedHelpers()
         let payload = modelBytes([0, 0, 0, 1, 0, 0, 0, 1, 0], indices: [0, 1, 2])
-        helpers.handle(IsolatedHelper.modelPreview.name) { _, answer in answer(.reply(payload)) }
+        helpers.handleChannels(ModelPreviewRequest.helper.name) { ModelPreviewGLTF.host { _, _, _ in payload } }
         return helpers
     }()
 
@@ -61,7 +62,7 @@ final class ModelPreviewSharedViewTests: XCTestCase {
     }()
 
     private let directory = FileManager.default.temporaryDirectory.appendingPathComponent("model-preview-\(UUID().uuidString)")
-    private let store = ModelPreviewStore(remote: ModelPreviewRemote(service: { Platform.current.isolatedService(.modelPreview) }))
+    private let store = ModelPreviewStore(remote: ModelPreviewRemote(service: { Platform.current.isolatedService(ModelPreviewRequest.helper) }))
     private let window = PortableWindow(size: CGSize(width: 200, height: 100))
     private var live: Live { Self.previews.live }
 

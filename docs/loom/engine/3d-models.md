@@ -20,7 +20,7 @@ Model3DAsset (shared in ModelLibrary) ──▶ AnimationPlayer3D (per node) ─
 ## Security Boundary
 
 - **XPC-only parsing.** `Loom3D` and `LoomPlugins` depend only on the zero-dependency `LoomModelPayload` module. Neither links `LoomGLTF`, `ModelPreviewReaders`, or `ModelPreviewImport`, so untrusted model files are never parsed in the main process. The service reads them without `SceneKit` and `ModelIO`.
-- **Two-sided validation.** `ModelPreviewImportService` validates the extracted payload and caps reply bytes before sending over XPC. The receiving side (`ModelLibrary` in `Loom3D` and `LoomPluginPackage` in `LoomPlugins`) re-decodes and validates every count, index, float, weight, quaternion, joint parent chain, and byte budget under trust-scoped `ModelPreviewLimits`.
+- **Two-sided validation.** `ModelPreviewImportService` validates the extracted payload and the service caps reply bytes before it sends them in pages. The receiving side (`ModelLibrary` in `Loom3D` and `LoomPluginPackage` in `LoomPlugins`) re-decodes and validates every count, index, float, weight, quaternion, joint parent chain, and byte budget under trust-scoped `ModelPreviewLimits`.
 - **No executable content.** Payloads contain only flat numeric geometry buffers, RGBA8 pixel arrays, joint matrices, TRS keyframe arrays, and UTF-8 names. Plugin packages reject executable/bytecode signatures and disallowed extensions before invoking XPC.
 
 ## Versioned Binary Payload (`LoomModelPayload`)
