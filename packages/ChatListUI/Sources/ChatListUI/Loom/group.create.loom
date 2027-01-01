@@ -42,6 +42,7 @@ state validation = nil from peers.checkPublicName(utf16(username) >= 5 && expire
 state revokeTarget = ""
 state revoking = ""
 state revoked = false
+state revokeRun = 0
 state creating = false
 state created = false
 state submitted = ""
@@ -182,16 +183,25 @@ on remove(id) {
 }
 
 on revokeConfirmed() {
-    if needsSlot() && revokeTarget != "" && revoking == "" && !creating {
-        revoking = revokeTarget
-        try {
-            let released = await peers.revokePublicName(revoking)
-            emit("revokeFinished", released)
-        } catch err {
-            emit("revokeFinished", err == "cancelled" ? nil : false)
-        }
-    }
+    let target = revokeTarget
     revokeTarget = ""
+    if needsSlot() && target != "" && revoking == "" && !creating {
+        revoking = target
+        revokeRun = revokeRun + 1
+        let run = revokeRun
+        let limit = after(saveReplyTimeout / 1000) {
+            if revokeRun == run && revoking == target {
+                revokeRun = revokeRun + 1
+                revoking = ""
+                ui.info(refusal("timeout"))
+            }
+        }
+        var released = nil
+        try { released = await peers.revokePublicName(target) } catch err { released = err == "cancelled" ? nil : false }
+        limit.cancel()
+        if revokeRun == run { emit("revokeFinished", released) }
+        else if released == true { revoked = true }
+    }
 }
 
 on revokeFinished(success) {
