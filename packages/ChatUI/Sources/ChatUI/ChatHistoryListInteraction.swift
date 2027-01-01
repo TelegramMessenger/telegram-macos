@@ -70,7 +70,12 @@ extension ChatLoomHistoryList: LoomListHost {
             guard let self, let registration = self.drawnRows.registration(for: key) else { return false }
             return registration.texts.contains(where: { $0.layout.isSameText(as: layout) })
         }
-        root.setPointerCursor { [weak self] point in (self?.drawnCursor(at: point)).map { "\($0)" } }
+        let cursor: (CGPoint) -> String? = { [weak self] point in (self?.drawnCursor(at: point)).map { "\($0)" } }
+        #if os(macOS) && !LOOM_PORTABLE
+        root.setPointerCursor(cursor)
+        #else
+        (root as? LoomView)?.setPointerCursor(cursor)
+        #endif
         bindNative(interaction)
     }
 
