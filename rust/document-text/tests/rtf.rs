@@ -253,6 +253,19 @@ fn plain_text_stops_at_controls_and_groups() {
 }
 
 #[test]
+fn rtf_spacing_and_direction_controls_are_imported() {
+    for (body, text) in [
+        (r"10\qmspace kg", "10\u{2005}kg"),
+        (r"a\rtlmark !\ltrmark ?", "a\u{200f}!\u{200e}?"),
+        (r"hy\-phen", "hy\u{ad}phen"),
+        (r"1\zwbo 2\zwnbo 3", "1\u{200b}2\u{2060}3"),
+    ] {
+        let read = rtf::read(&document(body), true, |_| false).map(|read| read.text);
+        assert_eq!(read.as_deref(), Some(text), "{body}");
+    }
+}
+
+#[test]
 fn rich_edit_bullets_stay_in_the_pasted_text() {
     let data = concat!(
         r"{\rtf1\ansi\ansicpg1251\deff0\deflang1049{\fonttbl{\f0\fnil\fcharset204 Microsoft Sans Serif;}{\f1\fnil\fcharset2 Symbol;}}",
