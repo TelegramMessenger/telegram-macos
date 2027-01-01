@@ -588,7 +588,9 @@ on doneFinished(ok) {
 func colorPanelOpen() = data.colorPickerOpen || data.eyedropperOpen
 
 on returnKey() {
-    if colorPanelOpen() {
+    if data.colorPickerOpen && !data.eyedropperOpen {
+        emit("hideColorPicker")
+    } else if colorPanelOpen() {
         emit("close")
     } else if !data.isEditingText {
         emit("done")

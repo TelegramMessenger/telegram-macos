@@ -803,6 +803,15 @@ test "Closing the color panel applies a whole typed code" {
     expectCall("ui.publish", args: [["hideColorPicker"]], count: 1)
 }
 
+test "Return that closes the color panel applies a whole typed code" {
+    set(data: ["colorPickerOpen": true, "pickerSegment": 2, "currentColor": "#336699", "currentColorAlpha": 0.7, "currentRGBA": [0.2, 0.4, 0.6, 0.7]])
+    handle("showColorPicker")
+    set(pickerHex: "ff0000")
+    handle("returnKey")
+    expectCall("ui.publish", args: [["setColor", 1, 0, 0, 0.7]], count: 1)
+    expectCall("ui.publish", args: [["hideColorPicker"]], count: 1)
+}
+
 test "Closing the color panel leaves the color alone without a new whole code" {
     set(data: ["colorPickerOpen": true, "pickerSegment": 2, "currentColor": "#336699", "currentColorAlpha": 0.7, "currentRGBA": [0.2, 0.4, 0.6, 0.7]])
     handle("showColorPicker")
