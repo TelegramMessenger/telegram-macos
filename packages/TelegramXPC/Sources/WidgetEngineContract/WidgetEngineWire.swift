@@ -2,19 +2,19 @@ import Foundation
 import PlatformServices
 
 package enum WidgetEngineWire {
-    package static let maximumPayloadBytes = 32 << 20
     package static let input: UInt16 = 1, ping: UInt16 = 2
 
     package static func encode(_ message: WidgetEngineMessage<WidgetEngineConfiguration>) -> Data { encode(.message(message)) }
     package static func encode(_ call: WidgetEngineCall) -> Data { encode(.call(call)) }
     package static func encodeOpen(features: String, backend: String) -> Data { encode(.open(features: features, backend: backend)) }
-    package static func input(_ data: Data) -> WidgetEngineInput? { IsolatedReader.read(data) { try WidgetEngineInput(&$0) } }
+    package static func input(_ data: Data) -> WidgetEngineInput? { WidgetRow.read(.input, data) { WidgetEngineInput(&$0) } }
+    package static func admits(_ data: Data) -> Bool { WidgetRow.read(.input, data) { _ in true } == true }
     private static func encode(_ input: WidgetEngineInput) -> Data { IsolatedWriter.payload([input]) }
 
     package static func encode(flag: Bool) -> Data { IsolatedWriter.write { $0.put(flag) } }
-    package static func flag(_ data: Data) -> Bool? { IsolatedReader.read(data) { try $0.bool() } }
+    package static func flag(_ data: Data) -> Bool? { WidgetRow.read(.reply, data, prefix: [0]) { $0.flag() } }
     package static func encode(text: String?) -> Data { IsolatedWriter.write(capacity: 5 + (text?.utf8.count ?? 0)) { $0.put(text) { $0.put($1) } } }
-    package static func text(_ data: Data) -> String?? { IsolatedReader.read(data) { try $0.optional { try $0.text() } } }
+    package static func text(_ data: Data) -> String?? { WidgetRow.read(.reply, data, prefix: [1]) { .some($0.optional { $0.text() }) } }
 
     package static func encode(answer json: String, binary: Data?) -> Data {
         IsolatedWriter.write(capacity: 9 + json.utf8.count + (binary?.count ?? 0)) {
@@ -24,14 +24,8 @@ package enum WidgetEngineWire {
     }
 
     package static func answer(_ data: Data) -> (json: String, binary: Data?)? {
-        IsolatedReader.read(data) { (try $0.text(), try $0.optional { try $0.payload() }) }
+        WidgetRow.read(.reply, data, prefix: [2]) { ($0.text(), $0.optional { $0.data() }) }
     }
-}
-
-private extension IsolatedReader {
-    mutating func text() throws -> String { try string(maximum: WidgetEngineWire.maximumPayloadBytes) }
-    mutating func payload() throws -> Data { try bytes(maximum: WidgetEngineWire.maximumPayloadBytes) }
-    mutating func identifier() throws -> Int { Int(try integer(Int64.self)) }
 }
 
 package enum WidgetEngineEvent: Equatable {
@@ -94,32 +88,34 @@ package enum WidgetEngineEvent: Equatable {
     }
 
     package init?(kind: UInt16, body: Data) {
-        guard let kind = Kind(rawValue: kind), let event = IsolatedReader.read(body, { try Self.read(kind, &$0) }) else { return nil }
+        let prefix = [UInt8(kind >> 8), UInt8(truncatingIfNeeded: kind)]
+        guard let event = WidgetRow.read(.event, body, prefix: prefix, { WidgetEngineEvent(&$0) }) else { return nil }
         self = event
     }
 
-    private static func read(_ kind: Kind, _ reader: inout IsolatedReader) throws -> WidgetEngineEvent {
+    private init?(_ row: inout WidgetRow) {
+        guard let kind = UInt16(exactly: row.word()).flatMap(Kind.init(rawValue:)) else { return nil }
         switch kind {
-        case .taskStarted: return .taskStarted
-        case .taskCompleted: return .taskCompleted
-        case .ops: return .ops(try reader.text(), canvas: try reader.optional { try $0.payload() })
-        case .binaryOps: return .binaryOps(words: try reader.payload(), strings: try reader.payload(), canvas: try reader.optional { try $0.payload() })
-        case .listen: return .listen(try reader.text())
-        case .preventDefault: return .preventDefault(try reader.text())
-        case .anim: return .anim(try reader.text())
-        case .requestsFrame: return .requestsFrame
-        case .log: return .log(try reader.text(), text: try reader.text())
-        case .diag: return .diag(try reader.text(), detail: try reader.text())
-        case .bridge: return .bridge(try reader.text(), args: try reader.payload())
-        case .copyText: return .copyText(try reader.text())
-        case .request: return .request(try reader.identifier(), data: try reader.text(), wallet: try reader.bool())
-        case .wallet: return .wallet(try reader.identifier(), payload: try reader.payload())
-        case .storage: return .storage(try reader.payload())
-        case .resizeAnchor: return .resizeAnchor(try reader.text())
-        case .watchesPublicData: return .watchesPublicData(try reader.bool())
-        case .loaded: return .loaded
-        case .stats: return .stats(try reader.payload())
-        case .died: return .died(try reader.text())
+        case .taskStarted: self = .taskStarted
+        case .taskCompleted: self = .taskCompleted
+        case .ops: self = .ops(row.text(), canvas: row.optional { $0.data() })
+        case .binaryOps: self = .binaryOps(words: row.data(), strings: row.data(), canvas: row.optional { $0.data() })
+        case .listen: self = .listen(row.text())
+        case .preventDefault: self = .preventDefault(row.text())
+        case .anim: self = .anim(row.text())
+        case .requestsFrame: self = .requestsFrame
+        case .log: self = .log(row.text(), text: row.text())
+        case .diag: self = .diag(row.text(), detail: row.text())
+        case .bridge: self = .bridge(row.text(), args: row.data())
+        case .copyText: self = .copyText(row.text())
+        case .request: self = .request(row.number(), data: row.text(), wallet: row.flag())
+        case .wallet: self = .wallet(row.number(), payload: row.data())
+        case .storage: self = .storage(row.data())
+        case .resizeAnchor: self = .resizeAnchor(row.text())
+        case .watchesPublicData: self = .watchesPublicData(row.flag())
+        case .loaded: self = .loaded
+        case .stats: self = .stats(row.data())
+        case .died: self = .died(row.text())
         }
     }
 }
@@ -132,6 +128,6 @@ package enum WidgetValidatorCall: UInt16 {
     }
 
     package static func decodeOpen(_ body: Data) -> (theme: String, shared: Bool, icons: Bool)? {
-        IsolatedReader.read(body) { (try $0.string(maximum: 4096), try $0.bool(), try $0.bool()) }
+        WidgetRow.read(.validatorOpen, body) { ($0.text(), $0.flag(), $0.flag()) }
     }
 }

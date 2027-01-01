@@ -105,7 +105,7 @@ final class WidgetEngineSession {
     private func close(_ channel: IsolatedChannel?) { channel?.close() }
 
     private func send(_ message: WidgetEngineMessage<WidgetEngineConfiguration>) {
-        let refusal = core.send(message)
+        let refusal = core.send(message, checked: true)
         guard case .start = message else { return }
         switch refusal {
         case .invalid: sink.remoteDied("invalid widget start options")
@@ -125,10 +125,10 @@ final class WidgetEngineSession {
     private func answer(_ call: WidgetEngineCall, _ reply: @escaping (Data) -> Void) {
         switch call {
         case let .morph(html):
-            guard let server = core.engine(for: call) else { return reply(WidgetEngineWire.encode(flag: false)) }
+            guard let server = core.engine(for: call, checked: true) else { return reply(WidgetEngineWire.encode(flag: false)) }
             server.morph(html: html) { reply(WidgetEngineWire.encode(flag: $0)) }
         case let .evaluate(code):
-            guard let server = core.engine(for: call) else { return reply(WidgetEngineWire.encode(text: nil)) }
+            guard let server = core.engine(for: call, checked: true) else { return reply(WidgetEngineWire.encode(text: nil)) }
             server.evaluateTrusted(code) { reply(WidgetEngineWire.encode(text: $0)) }
         }
     }

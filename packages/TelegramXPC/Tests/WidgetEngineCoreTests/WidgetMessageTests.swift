@@ -64,7 +64,10 @@ final class WidgetMessageTests: XCTestCase {
             { $0.publicData = String(repeating: "x", count: (1 << 20) + 1) }, { $0.viewerUsername = String(repeating: "x", count: 4097) },
         ]
         XCTAssertEqual(received(.small), .small)
-        for (index, change) in changes.enumerated() { XCTAssertNil(received(.small.with(change)), "\(index)") }
+        for (index, change) in changes.enumerated() {
+            XCTAssertNil(received(.small.with(change)), "\(index)")
+            XCTAssertFalse(WidgetEngineMessage.start(html: "", config: WidgetEngineConfiguration.small.with(change)).isAdmitted, "\(index)")
+        }
     }
 
     func testMessagesOutsideTheirLimitsAreRefused() {

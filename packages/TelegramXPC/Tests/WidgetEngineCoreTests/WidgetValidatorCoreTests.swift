@@ -92,8 +92,9 @@ final class WidgetValidatorCoreTests: XCTestCase {
         XCTAssertNil(core.open { validator })
         core.record("console", String(repeating: "Ж", count: Wire.maxDiagnosticBytes))
         core.record("console", "a" + String(repeating: "🙂", count: Wire.maxDiagnosticBytes))
+        core.record(String(repeating: "Ж", count: 64), "")
         let cut = [String(repeating: "Ж", count: Wire.maxDiagnosticBytes / 2), "a" + String(repeating: "🙂", count: Wire.maxDiagnosticBytes / 4 - 1)]
-        XCTAssertEqual(try call(WidgetValidatorRequest(call: .warm)).diagnostics, cut.map { ["console", $0] })
+        XCTAssertEqual(try call(WidgetValidatorRequest(call: .warm)).diagnostics, cut.map { ["console", $0] } + [[String(repeating: "Ж", count: 32), ""]])
     }
 
     func testReplyRejectsTruncatedTrailingAndChangedBytes() {
