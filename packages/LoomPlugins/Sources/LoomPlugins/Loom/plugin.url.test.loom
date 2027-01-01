@@ -1,0 +1,18 @@
+test "escape clears the plugin search before it closes the window" {
+    fixture("results")
+    handle("key", args: ["escape"])
+    expect(query == "")
+    expectEvent("search", args: [""], count: 1)
+    expectCall("ui.pass", count: 0)
+    handle("key", args: ["escape"])
+    expectEvent("search", count: 1)
+    expectCall("ui.pass", count: 1)
+}
+
+test "keys that the plugin search does not use go to the window" {
+    fixture("results")
+    handle("key", args: ["return"])
+    expect(query == "weather")
+    expectEvent("search", count: 0)
+    expectCall("ui.pass", count: 1)
+}
