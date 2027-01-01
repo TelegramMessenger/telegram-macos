@@ -69,7 +69,7 @@ pub fn next_number<'a>(text: &'a [u8], index: &mut usize) -> &'a [u8] {
     if byte(text, end) == b'.' {
         end = skip(text, end + 1, is_digit);
     }
-    if byte(text, end) | 32 == b'e' && !matches!(byte(text, end + 1), b'm' | b'x') {
+    if byte(text, end) | 32 == b'e' && !matches!(byte(text, end + 1) | 32, b'm' | b'x') {
         end += 1;
         end = skip(text, end + usize::from(is_sign(byte(text, end))), is_digit);
     }
@@ -171,7 +171,7 @@ pub fn pixels(text: &[u8], font_size: f32, reach: Reach) -> f32 {
 }
 
 pub fn in_pixels(value: f32, unit: &[u8], font_size: f32, reach: Reach) -> f32 {
-    match (byte(unit, 0), byte(unit, 1)) {
+    match (byte(unit, 0) | 32, byte(unit, 1) | 32) {
         (b'p', b't') => value / 72.0 * INCH,
         (b'p', b'c') => value / 6.0 * INCH,
         (b'm', b'm') => value / 25.4 * INCH,
