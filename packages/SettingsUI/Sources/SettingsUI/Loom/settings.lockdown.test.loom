@@ -57,3 +57,18 @@ test "closing the introduction or the question changes nothing, and the switch a
     expectCall("ui.open", count: 2)
     expect(element("bots").exists)
 }
+
+test "a contacts-only switch whose change gets no answer goes back and frees itself after 30 seconds" {
+    scenario("noAnswer")
+    expect(!contactsOnly())
+    tap("contactsOnly")
+    expectCall("lockdown.setContactsOnly", args: [true], count: 1)
+    advance(29999)
+    expect(busy && shownContactsOnly == true)
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expect(!busy && shownContactsOnly == nil)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    tap("contactsOnly")
+    expectCall("lockdown.setContactsOnly", count: 2)
+}
