@@ -1,6 +1,5 @@
 import Colors
 import LoomApp
-import LoomUI
 import MediaDecodeXPC
 import MediaPlayerCore
 import PlatformServices
