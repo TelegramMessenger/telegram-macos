@@ -61,6 +61,7 @@ state showAllExclude = false
 state hoveredAvatar = ""
 state deletingLink = ""
 state linkDeletionPending = false
+state linkDeletionAttempt = 0
 
 func selectedCategories(peers) = filter(peers, "id")
 
@@ -288,6 +289,14 @@ on deleteLinkConfirmed() {
     deletingLink = ""
     if !linkDeletionPending && target != "" && hasInviteLink(target) {
         linkDeletionPending = true
+        linkDeletionAttempt += 1
+        let own = linkDeletionAttempt
+        after(saveReplyTimeout / 1000) {
+            if linkDeletionAttempt == own && linkDeletionPending {
+                linkDeletionPending = false
+                ui.info(refusal("timeout"))
+            }
+        }
         folderEditor.deleteLink("deleteLinkResult", target)
     }
 }
