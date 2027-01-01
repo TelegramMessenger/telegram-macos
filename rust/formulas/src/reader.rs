@@ -1102,6 +1102,10 @@ impl<'a> Reader<'a> {
                 self.link(&mut list, argument);
                 inner(list.first, Delimiter::new('('), Delimiter::new(')'))
             }
+            Command::Parenthesized => {
+                let argument = self.read_list(Until::One)?;
+                inner(argument.first, Delimiter::new('('), Delimiter::new(')'))
+            }
             Command::Not => self.read_not()?,
             _ => return Err(error(ErrorCode::InvalidCommand, format!("Invalid command \\{name}"))),
         })

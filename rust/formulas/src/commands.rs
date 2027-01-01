@@ -54,6 +54,7 @@ pub(crate) enum Command {
     Arrow { character: char, minimum: u16 },
     BinaryMod,
     ParenthesizedMod,
+    Parenthesized,
     Not,
     Limits(bool),
     AllowBreak,
@@ -405,7 +406,7 @@ const OTHERS: &[(&str, Command)] = &[
     ("xlongequal", Command::Arrow { character: '=', minimum: 888 }),
     ("xtwoheadleftarrow", Command::Arrow { character: '\u{219E}', minimum: 888 }),
     ("xtwoheadrightarrow", Command::Arrow { character: '\u{21A0}', minimum: 888 }),
-    ("bmod", Command::BinaryMod), ("pmod", Command::ParenthesizedMod), ("not", Command::Not),
+    ("bmod", Command::BinaryMod), ("pmod", Command::ParenthesizedMod), ("pod", Command::Parenthesized), ("not", Command::Not),
     ("limits", Command::Limits(true)), ("nolimits", Command::Limits(false)),
     ("allowbreak", Command::AllowBreak), ("\\", Command::LineBreak), ("cr", Command::CarriageReturn),
 ];

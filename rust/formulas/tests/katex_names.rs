@@ -32,3 +32,9 @@ fn a_centred_colon_is_a_relation() {
 fn old_blackboard_letters_are_blackboard_letters() {
     same(r"\Bbb{R}^n", r"\mathbb{R}^n");
 }
+
+#[test]
+fn a_modulus_in_parentheses_has_no_mod_word() {
+    assert!(read(r"a\equiv b\pod{n}").is_ok());
+    assert!(read(r"a\pod n").is_ok());
+}
