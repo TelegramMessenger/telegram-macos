@@ -218,6 +218,8 @@ final class ChatListLoomBody {
     }
     private var pendingAutohideReveal: String?
     private var liveStart: CGFloat?
+    private(set) var startsSideways = true
+    private var countScroll: ((Bool) -> Void)?
     private var collapseShift: (key: String, height: CGFloat)?
     private struct AutohideCollapse {
         let position: LoomView.LoomScrollPosition?
@@ -283,7 +285,7 @@ final class ChatListLoomBody {
             case let .activate(key, target):
                 switch target {
                 case .open: self.onOpen?(key)
-                case .menu: self.onMenu?(key, self.screen.loomView?.menuInput ?? Platform.current.input.currentEvent)
+                case .menu: self.onMenu?(key, self.screen.platformView?.menuInput ?? Platform.current.input.currentEvent)
                 case .miniApp: row(key)?.openWebApp()
                 case .community: row(key)?.openCommunityPreview()
                 case .preview:
@@ -313,7 +315,7 @@ final class ChatListLoomBody {
                 else { ChatListRowItem.move(context: context, peerIds: peers, to: key == "archive" ? .archive : .root) }
                 return
             }
-            if event == "copyMiniAppText", let view = self.screen.loomView, let caption = args.last?.asString {
+            if event == "copyMiniAppText", let view = self.screen.platformView, let caption = args.last?.asString {
                 miniAppMenu.show(key: key, text: caption, in: view)
                 return
             }
@@ -340,7 +342,7 @@ final class ChatListLoomBody {
             case let ("dismissBanner", .custom(banner)): banner.dismiss()
             case let ("openBanner", .sharedFolderUpdated(updates)): actions.applySharedFolderUpdates(updates)
             case let ("openBanner", .birthdays(peers)):
-                let view = self.screen.loomView, card = key + "-card"
+                let view = self.screen.platformView, card = key + "-card"
                 if peers.isEmpty {
                     context.addBirthday(height: 330, from: view.map { .element(card, in: $0) } ?? .automatic) { [weak self] in self?.screen.handle("closeBirthday", [.int(0)]) }
                 } else {
@@ -438,6 +440,7 @@ final class ChatListLoomBody {
         }
         updateSelection(folderId: prepared.folderId)
         publishStateRows()
+        keepSessionSpoken()
         if let old = screen.loomView { configureScrollPrefetch(old) }
         if !result.peers.isEmpty { screenResources.avatars.update(result.peers) }
         autohide = result.autohide
@@ -570,7 +573,7 @@ final class ChatListLoomBody {
         let start = PlatformClock.now
         focusPulseStart = start
         screen.set("focusPulse", .record(["id": .string(key), "start": .double(start)]))
-        screen.loomView?.pulseFocus(id: "chatlist-focus-pulse", since: start)
+        screen.platformView?.pulseFocus(id: "chatlist-focus-pulse", since: start)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
             guard let self, self.focusPulseStart == start else { return }
             self.focusPulseStart = nil
@@ -722,7 +725,6 @@ final class ChatListLoomBody {
         guard abs(spaceHeight - height) > 0.01 else { return }
         spaceHeight = height
         screen.set("spaceHeight", .double(Double(height)))
-        screen.loomView?.scrollerInsets = NSEdgeInsets(top: height, left: 0, bottom: 0, right: 0)
         if hasStorySpace { screen.platformView?.updateRows(in: Self.rowScope, holding: nil, keepingOffset: true, animated: animated) }
     }
 
@@ -734,16 +736,11 @@ final class ChatListLoomBody {
         screen.updateContainerContentInsets(NSEdgeInsets(top: 0, left: 0, bottom: height, right: 0))
     }
 
-    private static func isInsideAccessibilityRowWindow(id: String, order: [String], in view: LoomView, includes: (String) -> Bool) -> Bool {
-        guard let index = order.firstIndex(of: id) else { return false }
-        let nativeRowWindow = 100
-        let nearbyRows = order.prefix(index + nativeRowWindow + 1)
-        guard nearbyRows.count < order.count, let scroll = view.scrollElement(id: Self.rowScope), scroll.scrollOffset.y > 0 else { return true }
-        let viewport = view.rect(of: scroll).intersection(view.bounds)
-        guard !viewport.isEmpty else { return false }
-        let point = CGPoint(x: viewport.midX, y: viewport.minY.nextUp)
-        guard let row = view.hitID(at: point, where: includes) else { return false }
-        return nearbyRows.contains(row)
+    private func keepSessionSpoken() {
+        let id = ChatListLoomRows.key(.suspicious)
+        guard legacy[id] != nil, let page = screen.platformView, let index = order.firstIndex(of: id) else { return }
+        let near = order.prefix(index + 101), top = page.visibleRows(within: Self.rowScope).first?.key.asString
+        page.keepSpokenRow(near.count == order.count || top.map(near.contains) != false ? id : "")
     }
 
     private func publishStateRows() {
@@ -765,6 +762,7 @@ final class ChatListLoomBody {
         }
         if event.scrollPhase == .began, let list = screen.platformView?.rowViewport(in: Self.rowScope) {
             liveStart = list.offset
+            countScroll?(true)
             liveMax = list.offset
             delivery?.moving = shownPagingSnapshot?.query
         }
@@ -774,12 +772,14 @@ final class ChatListLoomBody {
             liveEnd = nil
             liveStart = nil
             delivery?.moving = nil
+            countScroll?(false)
             onLiveScrollEnd?()
         } else if event.scrollPhase == .ended || event.scrollPhase == .cancelled {
             let work = DispatchWorkItem { [weak self] in
                 self?.liveEnd = nil
                 self?.liveStart = nil
                 self?.delivery?.moving = nil
+                self?.countScroll?(false)
                 self?.onLiveScrollEnd?()
             }
             liveEnd = work
@@ -798,7 +798,7 @@ final class ChatListLoomBody {
     private func observeScrollIfNeeded() {
         guard screen.onScroll == nil, let loomView = screen.platformView else { return }
         if !preparation.cache.savedMessages {
-            ChatListMessageCounters.observe(loomView, tracker: context.account.viewTracker) { [weak self] key in
+            countScroll = ChatListMessageCounters.observe(loomView, tracker: context.account.viewTracker) { [weak self] key in
                 guard let self, !self.isHiddenRow(key),
                       case let .chat(item, _, nil, _, _, _, _, _, _, _, _, _)? = self.entries[key]?.entry else { return nil }
                 return item
@@ -820,7 +820,8 @@ final class ChatListLoomBody {
             self?.screen.set("revealing", .string(id ?? ""))
         }
         loomView.shouldScroll = { [weak self] event in
-            if self?.context.window.inLiveSwiping == true { return false }
+            if let event = event.platformEvent, event.scrollPhase == .began { self?.startsSideways = event.scrollingDeltaY == 0 && event.scrollingDeltaX != 0 }
+            if self?.context.window.inLiveSwiping == true, self?.screen.loomView != nil || self?.startsSideways != true { return false }
             return !(event.platformEvent.flatMap { self?.scrollEvent($0) } ?? false)
         }
         refreshPluginBadges()
@@ -837,48 +838,24 @@ final class ChatListLoomBody {
             if let previous, previous != y { self.closeIdleReveal() }
             if height > 0, self.preparationWindow?.height != height || previous.map({ $0 > height }) != (y > height) { self.onScrolledAway?(y > height) }
             self.updateWindow(height: height, offset: y)
+            self.keepSessionSpoken()
             if y > StoryRevealModel.scrolledAwayOffset { self.onScrolled?(y) }
             if self.liveStart != nil { self.updateAutohide(y) }
         }
-        guard let loomView = screen.loomView else { return }
         ChatListFolderDrag.install(on: loomView, context: context) { [weak self] key in
             self?.folderDragPeer(key)
         }
-        loomView.lazyMargin = 0.25
+        loomView.allowsRevealDirection = loomView.allowsRevealDirection ?? { [weak self] _ in self?.startsSideways == true }
         loomView.pausesWhenInactive = true
-        loomView.coalescesListScrollUpdates = true
-        loomView.fadesOffscreenListMoves = true
         loomView.listMoveBackdrop = "card"
         loomView.rigidListRows = true
-        let graceId = ChatListLoomRows.key(.grace)
-        let sessionId = ChatListLoomRows.key(.suspicious)
-        let deprecatedId = ChatListLoomRows.key(.systemDeprecated)
-        let birthdayId = ChatListLoomRows.key(.birthdays)
-        loomView.fractionalLayerFrameIDs = [birthdayId + "-card", birthdayId + "-open", birthdayId + "-close"]
-        let textActionKey = ChatListLoomRows.key(.custom)
+        let banners = [UIChatListEntryId.grace, .suspicious, .systemDeprecated, .birthdays, .custom].map(ChatListLoomRows.key) + ["empty-text", "loading-text"]
         loomView.preservesPointerFocus = { [weak loomView] point in
-            return loomView?.hitID(at: point, where: { id in
-                id == graceId || id == sessionId || id == deprecatedId ||
-                    id == birthdayId || id == "empty-text" || id == "loading-text" ||
-                    id.hasPrefix("topic-preview-") || id.hasPrefix("mini-app-") ||
-                    id == textActionKey
-            }) != nil
+            loomView?.hitID(at: point) { banners.contains($0) || $0.hasPrefix("topic-preview-") || $0.hasPrefix("mini-app-") } != nil
         }
-        let bannerTargets = [graceId + "-card", graceId + "-close", textActionKey + "-card", textActionKey + "-close", sessionId + "-accept", sessionId + "-revoke", deprecatedId, birthdayId + "-open", birthdayId + "-close"]
-        loomView.requiresTopmostPressTarget = {
-            bannerTargets.contains($0.style.id) || $0.style.id.hasPrefix("topic-preview-") || $0.style.id.hasPrefix("mini-app-")
-        }
-        loomView.usesWindowPointerForPressTarget = loomView.requiresTopmostPressTarget
-        let proxied = [graceId, sessionId, birthdayId, textActionKey]
-        loomView.usesAccessibilityRowProxy = { proxied.contains($0.style.id) }
-        loomView.accessibilityRowProxyPolicy = { [weak self, weak loomView] in
-            guard let self, let loomView, let item = self.legacy[sessionId] else { return (sessionId, false, nil) }
-            let includes = Self.isInsideAccessibilityRowWindow(id: sessionId, order: self.order, in: loomView) {
-                self.entries[$0] != nil
-            }
-            return (sessionId, includes, item)
-        }
-        loomView.scrollerInsets = NSEdgeInsets(top: spaceHeight, left: 0, bottom: 0, right: 0)
+        guard let loomView = screen.loomView else { return }
+        loomView.lazyMargin = 0.25
+        loomView.fadesOffscreenListMoves = true
         loomView.requiresHorizontalRevealStart = true
         loomView.onClaimedRevealScroll = { [weak self] event in if let event = event.platformEvent { _ = self?.onScrollEvent?(event) } }
     }

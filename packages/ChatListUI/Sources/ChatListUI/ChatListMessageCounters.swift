@@ -13,7 +13,8 @@ final class ChatListMessageCounters {
     private init(tracker: AccountViewTracker) { self.tracker = tracker }
     deinit { tracker.endMessageCounterContext(context: context) }
 
-    static func observe(_ view: any LoomPageView, tracker: AccountViewTracker, item: @escaping (String) -> EngineChatList.Item?) {
+    @discardableResult
+    static func observe(_ view: any LoomPageView, tracker: AccountViewTracker, item: @escaping (String) -> EngineChatList.Item?) -> (Bool) -> Void {
         let counters = ChatListMessageCounters(tracker: tracker)
         let refresh = { [weak view, counters] in
             guard let view, !counters.moving, !counters.scheduled else { return }
@@ -29,15 +30,6 @@ final class ChatListMessageCounters {
             onUpdate?(metrics)
             refresh()
         }
-        if let view = view as? LoomView {
-            view.addScrollObserver { _ in refresh() }
-            view.addLiveScrollObserver { element, started in
-                guard element.style.id == ChatListLoomBody.rowScope else { return }
-                counters.moving = started
-                if !started { refresh() }
-            }
-            view.onVisibleRectChange = { _ in refresh() }
-        }
         let changeWindow = view.onWindowChange
         view.onWindowChange = { change in
             changeWindow?(change)
@@ -50,6 +42,10 @@ final class ChatListMessageCounters {
         }
         view.onHostUnhide = refresh
         refresh()
+        return { moving in
+            counters.moving = moving
+            if !moving { refresh() }
+        }
     }
 
     private func update(_ view: any LoomPageView, item: (String) -> EngineChatList.Item?) {
