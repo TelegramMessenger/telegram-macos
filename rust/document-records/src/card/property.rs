@@ -22,7 +22,7 @@ const CHARSETS: [(Charset, &[&str]); 21] = [
     (Charset::Koi8U, &["KOI8-U"]),
     (Charset::ShiftJis, &["SHIFT_JIS", "SHIFT-JIS", "SJIS", "X-SJIS", "MS_KANJI", "CSSHIFTJIS", "WINDOWS-31J", "CP932", "MS932"]),
     (Charset::EucJp, &["EUC-JP"]),
-    (Charset::Gb18030, &["GB18030", "GBK", "GB2312"]),
+    (Charset::Gb18030, &["GB18030", "GBK", "GB2312", "CP936", "WINDOWS-936", "MS936", "X-GBK", "EUC-CN", "CSGB2312"]),
     (Charset::Big5, &["BIG5"]),
     (Charset::EucKr, &["EUC-KR"]),
 ];
