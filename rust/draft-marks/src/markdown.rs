@@ -21,7 +21,9 @@ fn before_code(u: u16) -> bool {
 }
 
 fn after_code(u: u16) -> bool {
-    matches!(u, 41 | 93 | 125 | 0x300d | 0x3011 | 0xff09) || quote(u)
+    matches!(u, 41 | 93 | 125 | 0x300d | 0x3011 | 0xff09)
+        || matches!(u, 0x061f | 0x2026 | 0x3002 | 0xff0c)
+        || quote(u)
 }
 
 fn fences(text: &[u16]) -> Vec<Match> {

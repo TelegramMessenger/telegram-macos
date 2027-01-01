@@ -81,6 +81,20 @@ fn inline_code_inside_quotes() {
 }
 
 #[test]
+fn punctuation_after_inline_code() {
+    for suffix in ["。", "，然后", "؟", "…", ".", ", then"] {
+        let input = format!("`ls`{suffix}");
+        let text: Vec<_> = input.encode_utf16().collect();
+        let actual: Vec<_> = scan(&text).map(|m| (m.kind, m.full, m.body)).collect();
+        assert_eq!(actual, [(Code, 0..4, 1..3)], "{input:?}");
+    }
+    for input in ["**ls**。", "…`ls`", "`ls`然后", "name`ls`؟"] {
+        let text: Vec<_> = input.encode_utf16().collect();
+        assert!(scan(&text).next().is_none(), "{input:?}");
+    }
+}
+
+#[test]
 fn quoted_style_markers_and_word_adjacent_backticks_stay_plain() {
     for input in [
         "Say \"**important**\".",
