@@ -669,7 +669,7 @@ Text(title).onTap { emit("Separator()") }''')
     def test_desktop_runner_is_found_where_package_cargo_and_swift_put_it(self):
         kit = self.root / "packages/Loom/Devkit"
         folders = ("desktop/dist/LoomDesktop", "gpui/target/release", "gpui/target/debug", "desktop/.build/release", "desktop/.build/debug")
-        built = [kit / folder / "LoomDesktop" for folder in folders]
+        built = [kit / folder / ("LoomDesktop.exe" if os.name == "nt" else "LoomDesktop") for folder in folders]
         environment = {name: value for name, value in os.environ.items() if name != "LOOM_DESKTOP_BIN"}
         with patch.dict(os.environ, environment, clear=True), patch.object(verify, "ROOT", self.root):
             for count in range(1, len(built) + 1):
