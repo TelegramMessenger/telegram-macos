@@ -30,11 +30,14 @@ enum Mark {
 fn last_mark(text: &str) -> Mark {
     let mut characters = text.chars().rev().peekable();
     while let Some(character) = characters.next() {
-        if matches!(character, '\u{fe0e}' | '\u{fe0f}') && matches!(characters.peek(), Some('‼' | '⁉')) {
+        if matches!(character, '\u{fe0e}' | '\u{fe0f}')
+            && matches!(characters.peek(), Some('‼' | '⁉'))
+        {
             continue;
         }
         let closing = "\"'”’»“‘«›‹)]}」』）】〕〉\u{232a}》］｝〗〙｣﹂﹄".contains(character);
-        let mark = if ".?!‼⁇⁈⁉…。．｡！？؟۔।॥։።፧៕།\u{17d4}".contains(character) {
+        let mark = if ".?!‼⁇⁈⁉…。．｡！？؟۔।॥։።፧៕།\u{17d4}".contains(character)
+        {
             Mark::Sentence
         } else if ",;:—–،、，；：､؛፣፤\u{37e}".contains(character) {
             Mark::Clause
@@ -55,6 +58,22 @@ fn last_mark(text: &str) -> Mark {
     Mark::None
 }
 
+fn bare(text: &str) -> &str {
+    text.trim_start_matches(|character: char| !character.is_alphanumeric())
+}
+
+fn word_mark(words: &[CaptionWord<'_>], index: usize) -> Mark {
+    let word = bare(words[index].text);
+    let article = index > 0
+        && ["the", "a"]
+            .iter()
+            .any(|article| bare(words[index - 1].text).eq_ignore_ascii_case(article));
+    if ["Mr.", "Mrs.", "Ms.", "Dr.", "Prof."].contains(&word) && !article {
+        return Mark::None;
+    }
+    last_mark(words[index].text)
+}
+
 pub fn line_phrases(
     words: &[CaptionWord<'_>],
     widths: &[f64],
@@ -71,7 +90,9 @@ pub fn line_phrases(
     }
     let width = |range: Range<usize>| offsets[range.end] - offsets[range.start] - space_width;
     let gap = |index: usize| words[index].start - words[index - 1].end;
-    let marks: Vec<_> = words.iter().map(|word| last_mark(word.text)).collect();
+    let marks: Vec<_> = (0..words.len())
+        .map(|index| word_mark(words, index))
+        .collect();
 
     let mut ranges = VecDeque::new();
     let mut first = 0;
@@ -306,6 +327,22 @@ mod tests {
         assert!(last_mark("word.\u{232a}") == Mark::Sentence);
     }
 
+    fn phrases(text: &str) -> Vec<std::ops::Range<usize>> {
+        let words: Vec<_> = text
+            .split_whitespace()
+            .enumerate()
+            .map(|(i, text)| CaptionWord {
+                text,
+                start: i as f64 * 0.4,
+                end: i as f64 * 0.4 + 0.35,
+            })
+            .collect();
+        line_phrases(&words, &vec![45.0; words.len()], 5.0, 600.0)
+            .into_iter()
+            .map(|line| line.words)
+            .collect()
+    }
+
     fn assert_two_sentences(texts: [&str; 6]) {
         let words: Vec<_> = (0..texts.len())
             .map(|i| CaptionWord {
@@ -338,7 +375,15 @@ mod tests {
 
     #[test]
     fn double_question_and_exclamation_marks_split_captions() {
-        for last in ["now‼", "now⁇", "now⁈", "now⁉", "now‼️", "now⁉️»", "now‼\u{fe0e}"] {
+        for last in [
+            "now‼",
+            "now⁇",
+            "now⁈",
+            "now⁉",
+            "now‼️",
+            "now⁉️»",
+            "now‼\u{fe0e}",
+        ] {
             assert_two_sentences(["Are", "you", last, "Yes,", "I", "am."]);
         }
         assert!(last_mark("now.\u{fe0f}") == Mark::None);
@@ -376,5 +421,11 @@ mod tests {
             .map(|line| line.words.clone())
             .collect();
         assert_eq!(lines, [0..3, 3..6]);
+    }
+
+    #[test]
+    fn a_title_stays_with_the_name() {
+        assert_eq!(phrases("I spoke to Dr. Smith last night."), [0..7]);
+        assert_eq!(phrases("He saw the Dr. Then he left."), [0..4, 4..7]);
     }
 }
