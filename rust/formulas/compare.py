@@ -60,6 +60,27 @@ extension MTMathAtomFactory {
         default: return MTMathAtom(type: .ordinary, value: String(character))
         }
     }
+
+    static func atom(forMarked character: Character) -> MTMathAtom? {
+        let names: [UInt32: String] = [
+            0x300: "grave", 0x301: "acute", 0x302: "hat", 0x303: "tilde", 0x304: "bar", 0x305: "bar", 0x306: "breve",
+            0x307: "dot", 0x308: "ddot", 0x30A: "mathring", 0x30C: "check", 0x20D7: "vec", 0x20DB: "dddot"
+        ]
+        let scalars = Array(String(character).unicodeScalars)
+        guard scalars.count == 2, let name = names[scalars[1].value], let accent = accent(withName: name) else { return nil }
+        switch scalars[0].value {
+        case 0x41...0x5A, 0x61...0x7A, 0x391...0x3A1, 0x3A3...0x3A9, 0x3B1...0x3C9: break
+        default: return nil
+        }
+        let list = MTMathList()
+        switch scalars[0] {
+        case "i": list.add(MTMathAtom(type: .ordinary, value: "\u{131}"))
+        case "j": list.add(MTMathAtom(type: .ordinary, value: "\u{237}"))
+        default: list.add(MTMathAtom(type: .variable, value: String(Character(scalars[0]))))
+        }
+        accent.innerList = list
+        return accent
+    }
 }
 """
 
@@ -651,7 +672,8 @@ def build_swift(out, revision):
             text = replaced(text, "isTextMark ? nil : MTMathAtomFactory.atom(forCharacter: char)",
                             "isTextMark ? nil : (spacesAllowed ? nil : MTMathAtomFactory.atom(forPasted: char))"
                             " ?? MTMathAtomFactory.atom(forCharacter: char)"
-                            " ?? (isTextMark || spacesAllowed ? nil : MTMathAtomFactory.atom(forVisible: char))")
+                            " ?? (isTextMark || spacesAllowed ? nil : MTMathAtomFactory.atom(forVisible: char))"
+                            " ?? (isTextMark || spacesAllowed ? nil : MTMathAtomFactory.atom(forMarked: char))")
             text = replaced(text, 'case "displaylines", "gather", "gather*", "equation", "equation*":',
                             'case "displaylines", "gather", "gather*", "gathered", "equation", "equation*":\n'
                             '            if env == "gathered" { table.cellStyle = .display }')
