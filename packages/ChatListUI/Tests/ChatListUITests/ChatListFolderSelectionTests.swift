@@ -1,4 +1,5 @@
 import XCTest
+@testable import InAppSettings
 import TelegramCore
 @testable import ChatListUI
 
@@ -25,9 +26,10 @@ final class ChatListFolderSelectionTests: XCTestCase {
         XCTAssertEqual(chatListFolderUpdatesPollId(for: folder(9, title: "Folder 9", shared: true, hasSharedLinks: true)), 9)
 
         let tabs = [folder(2, title: "Folder 2"), .allChats]
-        let original = FilterData(filter: tabs[0], tabs: tabs, sidebar: true, showTags: true, request: .Initial(77, nil), badges: .init(total: 8, filters: []), requestTimestamp: 10, isTop: false)
-        let changed = original.withUpdatedIsTop(true).withUpdatedSidebar(false).withUpdatedShowTags(false).withUpdatedBadges(.init(total: 3, filters: [])).withUpdatedTabs([.allChats]).withUpdatedFilter(nil)
-        XCTAssertEqual(changed, FilterData(tabs: [.allChats], request: .Initial(77, nil), badges: .init(total: 3, filters: []), requestTimestamp: 10))
+        func badges(_ count: Int) -> ChatListFilterBadges { .init(all: .init(filter: .allChats, count: count, hasUnmutedUnread: true), filters: []) }
+        let original = FilterData(filter: tabs[0], tabs: tabs, sidebar: true, showTags: true, request: .Initial(77, nil), badges: badges(8), requestTimestamp: 10, isTop: false)
+        let changed = original.withUpdatedIsTop(true).withUpdatedSidebar(false).withUpdatedShowTags(false).withUpdatedBadges(badges(3)).withUpdatedTabs([.allChats]).withUpdatedFilter(nil)
+        XCTAssertEqual(changed, FilterData(tabs: [.allChats], request: .Initial(77, nil), badges: badges(3), requestTimestamp: 10))
         XCTAssertTrue(changed.isEmpty && changed.isFirst)
         XCTAssertEqual(original.withUpdatedFilter(nil), original)
         XCTAssertEqual(original.withUpdatedRequest(original.request, removeAnimation: false), original)

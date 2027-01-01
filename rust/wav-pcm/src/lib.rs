@@ -62,10 +62,15 @@ fn format(x: &[u8]) -> Result<Format, Failure> {
 }
 fn chunks(x: &[u8]) -> Result<(Format, &[u8]), Failure> {
     let size = u32(&x[4..]) as usize;
-    if size < 4 || size > x.len() - 8 {
+    let lame_data = i32::MAX as usize;
+    let lame = size == lame_data + 36
+        && x[12..].starts_with(b"fmt \x10\0\0\0\x01\0")
+        && x.get(34..40) == Some(b"\x10\0data");
+    let streamed = lame || size == u32::MAX as usize;
+    if size < 4 || (!streamed && size > x.len() - 8) {
         return Err(Malformed);
     }
-    let end = 8 + size;
+    let end = if streamed { x.len() } else { 8 + size };
     let mut pos = 12;
     let mut fmt = None;
     let mut samples = None;
@@ -75,11 +80,21 @@ fn chunks(x: &[u8]) -> Result<(Format, &[u8]), Failure> {
         }
         let count = u32(&x[pos + 4..]) as usize;
         let start = pos + 8;
+        let id = &x[pos..pos + 4];
+        let count = if streamed && id == b"data" {
+            let unknown = if lame { lame_data } else { u32::MAX as usize };
+            if count != unknown {
+                return Err(Malformed);
+            }
+            end - start
+        } else {
+            count
+        };
         if count > end - start {
             return Err(Malformed);
         }
         let body = &x[start..start + count];
-        match &x[pos..pos + 4] {
+        match id {
             b"fmt " => {
                 if fmt.is_some() {
                     return Err(Malformed);

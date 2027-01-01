@@ -1,6 +1,8 @@
 #![forbid(unsafe_code)]
 
-use telegram_assistant_motion::{AIDuckBubblePhysics, AIFloatingPhysics, Layout, Point, Rect, Size, Vector};
+use telegram_assistant_motion::{
+    AIDuckBubblePhysics, AIFloatingPhysics, Landing, Layout, Point, Rect, Size, SoapBubble, Vector,
+};
 
 struct Reader<'a> {
     bytes: &'a [u8],
@@ -40,6 +42,10 @@ impl<'a> Reader<'a> {
 
     fn f64(&mut self) -> f64 {
         f64::from_bits(self.u64())
+    }
+
+    fn rect(&mut self) -> Option<Rect> {
+        self.bool().then(|| Rect::new(self.f64(), self.f64(), self.f64(), self.f64()))
     }
 }
 
@@ -396,4 +402,156 @@ fn matches_recorded_swift_answers() {
     } else {
         verify_lockstep(cases, &actual, expected);
     }
+}
+
+fn assert_numbers(actual: &[f64], expected: &mut Reader, context: &str) {
+    for (index, &number) in actual.iter().enumerate() {
+        let recorded = expected.f64();
+        let same = if EXACT_BITS {
+            number.to_bits() == recorded.to_bits()
+        } else {
+            (number - recorded).abs() <= 1e-9 * (1.0 + recorded.abs())
+        };
+        assert!(same, "{context}[{index}]: {number} vs {recorded}");
+    }
+}
+
+fn assert_path(path: &str, expected: &mut Reader, context: &str) {
+    let curves = usize::from(expected.u8());
+    let recorded: Vec<f64> =
+        (0..curves * 6 + 2).map(|_| f64::from(u16::from_le_bytes([expected.u8(), expected.u8()])) / 100.0).collect();
+    let (start, rest) = recorded.split_at(2);
+    let mut text = format!("M{:?} {:?}", start[0], start[1]);
+    for curve in rest.chunks(6) {
+        let numbers: Vec<String> = curve.iter().map(|number| format!("{number:?}")).collect();
+        text += &format!("C{}", numbers.join(" "));
+    }
+    text.push('Z');
+    if EXACT_BITS {
+        assert_eq!(path, text, "{context}");
+        return;
+    }
+    let shown: Vec<f64> =
+        path.split(['M', 'C', ' ', 'Z']).filter(|part| !part.is_empty()).map(|part| part.parse().unwrap()).collect();
+    assert_eq!(shown.len(), recorded.len(), "{context}");
+    let near = shown.iter().zip(&recorded).all(|(a, b)| (a - b).abs() < 0.011);
+    assert!(near, "{context}: {path} vs {text}");
+}
+
+fn assert_picture(bubble: &SoapBubble, expected: &mut Reader, pictures: &mut usize) {
+    *pictures += 1;
+    let context = format!("picture {pictures}");
+    let (core, membrane) = (bubble.core(), &bubble.membrane);
+    let shown = u8::from(bubble.popped()) | u8::from(membrane.is_some()) << 1 | u8::from(core.is_some()) << 2;
+    assert_eq!(shown, expected.u8(), "{context} shown");
+    assert_numbers(&[bubble.physics.opacity(), bubble.gathered], expected, &context);
+    if let Some((place, opacity)) = core {
+        assert_numbers(&[place.x, place.y, opacity], expected, &format!("{context} core"));
+    }
+    assert_eq!(bubble.portraits().len(), usize::from(expected.u8()), "{context} avatars");
+    for one in bubble.portraits() {
+        assert_eq!(one.id, expected.i64(), "{context} avatar");
+        let numbers = [one.center.x, one.center.y, one.scale, one.turn, one.opacity];
+        assert_numbers(&numbers, expected, &format!("{context} avatar {}", one.id));
+    }
+    assert_eq!(bubble.droplets.len(), usize::from(expected.u8()), "{context} droplets");
+    for [start, end] in &bubble.droplets {
+        assert_numbers(&[start.x, start.y, end.x, end.y], expected, &format!("{context} droplet"));
+    }
+    if let Some(shown) = membrane {
+        let (frame, middle, reach) = (shown.frame, shown.middle, shown.reach);
+        let context = format!("{context} membrane");
+        assert_numbers(&[frame.x, frame.y, frame.width, frame.height], expected, &context);
+        assert_numbers(&[middle.x, middle.y, reach.dx, reach.dy], expected, &context);
+        assert_numbers(&[shown.opacity, shown.thinning, shown.turn], expected, &context);
+        assert_path(&shown.path, expected, &context);
+    }
+}
+
+#[test]
+fn the_soap_bubble_moves_as_recorded_from_swift() {
+    let mut cases = Reader::new(include_bytes!("soap_cases.bin"));
+    let mut answers = Reader::new(include_bytes!("soap_answers.bin"));
+    let (r, w) = (&mut cases, &mut answers);
+    let mut scene = None;
+    let (mut pictures, mut finished, mut popped) = (0, 0, 0);
+    while r.pos < r.bytes.len() {
+        let op = r.u8();
+        if op == 0 {
+            scene = None;
+            continue;
+        }
+        if op == 1 {
+            let members: Vec<i64> = (0..r.u8()).map(|_| r.i64()).collect();
+            let (duck, radius) = (Point::new(r.f64(), r.f64()), r.f64());
+            let (bounds, busy) = (r.rect().unwrap(), r.bool());
+            if let Some(bubble) = &mut scene {
+                let bubble: &mut SoapBubble = bubble;
+                bubble.physics.duck_center = duck;
+                bubble.physics.bounds = bounds;
+                bubble.physics.busy = busy;
+                bubble.set_members(&members);
+            } else {
+                scene = Some(SoapBubble::new(AIDuckBubblePhysics::new(duck, radius, &members, bounds, busy)));
+            }
+        }
+        let bubble = scene.as_mut().unwrap();
+        match op {
+            2 => bubble.physics.busy = r.bool(),
+            3 => bubble.physics.hide_core(),
+            4 => {
+                bubble.physics.duck_center = Point::new(r.f64(), r.f64());
+                bubble.physics.bounds = r.rect().unwrap();
+            }
+            5 | 6 => bubble.advance(r.f64()),
+            7 => {
+                let (opening, duration, now) = (r.bool(), r.f64(), r.f64());
+                let (fallback, capsule) = (r.rect().unwrap(), r.rect());
+                bubble.morph(opening, capsule.unwrap_or(fallback), now, duration);
+                bubble.advance_morph(now, capsule);
+            }
+            8 | 9 => {
+                let flight = (op == 8).then(|| {
+                    let (id, from, fallback) = (r.i64(), r.rect().unwrap(), r.rect().unwrap());
+                    (id, from, fallback, r.f64(), r.f64(), r.bool(), r.bool())
+                });
+                let (now, capsule) = (r.f64(), r.rect());
+                let landings: Vec<_> = (0..r.u8()).map(|_| (r.i64(), r.rect())).collect();
+                if let Some((id, from, fallback, duration, delay, holds, reports)) = flight {
+                    let landing = landings.iter().find(|one| one.0 == id).and_then(|one| one.1);
+                    let landing = landing.unwrap_or(fallback);
+                    assert!(bubble.fly(id, from, landing, now + delay, duration, holds, reports));
+                }
+                let states: Vec<Landing> = bubble.advance_flights(now, &landings);
+                finished += states.iter().filter(|state| state.finished).count();
+                if r.bool() {
+                    assert!(states.iter().any(|state| state.finished));
+                    assert!(bubble.pop());
+                    popped += 1;
+                    assert_picture(bubble, w, &mut pictures);
+                }
+                bubble.advance_morph(now, capsule);
+            }
+            10 => assert!(bubble.pop()),
+            11 => bubble.clear_flights(),
+            _ => {}
+        }
+        if !matches!(op, 2 | 3 | 4 | 6) {
+            assert_picture(bubble, w, &mut pictures);
+        }
+        if !matches!(op, 4 | 6 | 12) {
+            assert_eq!(bubble.is_calm(), w.bool(), "picture {pictures} calm");
+            let frames = bubble.physics.avatars.iter().zip(bubble.avatar_frames());
+            let mut frames: Vec<_> = frames.filter(|(avatar, _)| !avatar.leaving).collect();
+            frames.sort_by_key(|(avatar, _)| avatar.id);
+            assert_eq!(frames.len(), usize::from(w.u8()));
+            for (avatar, frame) in frames {
+                assert_eq!(avatar.id, w.i64());
+                let numbers = [frame.x, frame.y, frame.width, frame.height];
+                assert_numbers(&numbers, w, &format!("picture {pictures} frame of {}", avatar.id));
+            }
+        }
+    }
+    assert_eq!(w.pos, w.bytes.len());
+    assert_eq!((pictures, finished, popped), (295, 14, 3));
 }

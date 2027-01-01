@@ -146,8 +146,8 @@ test "A folder menu frees the entire search row and keeps the stories clear of t
     expect(!element("header-skin").exists && !element("header-title").exists && !element("header-compose").exists)
     expect(element("search-pill").frame.x == 12 && element("search-pill").frame.width == 304)
     expect(element("search-pill").frame.y == 10 && element("search-pill").frame.height == 38)
-    expect(element("header-search").frame.x == 16 && element("header-search").frame.width == 220)
-    expect(element("header-stories").frame.x == 250 && element("header-stories").frame.y == 14)
+    expect(element("header-search").frame.x == 16 && element("header-search").frame.width == 286 - closedStoriesWidth(3))
+    expect(element("header-stories").frame.x == 316 - closedStoriesWidth(3) && element("header-stories").frame.y == 14)
     set(stories: ["shown": true, "count": 3, "progress": 1, "height": 66, "offset": 75])
     expect(element("header-stories").frame.x == 0 && element("search-pill").frame.y == 85)
     handle("configure", args: [["mode": "plain", "sidebar": true, "folders": true, "skin": true, "tokens": ["chatListBarHeight": 59], "search": true]])
@@ -190,12 +190,12 @@ test "An open mini app keeps the one-row header and puts its button inside the s
     set(stories: ["shown": true, "count": 3, "progress": 0, "height": 30, "offset": 0])
     handle("configure", args: [["mode": "plain", "skin": true, "apps": true, "otherStories": true, "tokens": ["chatListBarHeight": 54, "chatListSearchHeight": 35, "chatListSearchInset": 11, "chatListSearchLead": 54]]])
     expect(state("panels").navigation == 54 && !element("header-title").exists && element("search-pill").frame.y == 9)
-    expect(element("header-apps").frame.x == 283 && element("header-apps").frame.y == 11 && element("header-stories").frame.x == 221)
+    expect(element("header-apps").frame.x == 283 && element("header-apps").frame.y == 11 && element("header-stories").frame.x == 287 - closedStoriesWidth(3))
     tap("header-apps")
     expectEvent("activate", args: ["apps"], count: 1)
     handle("configure", args: [["mode": "plain", "skin": true, "apps": true, "servers": true, "otherStories": true, "tokens": ["chatListBarHeight": 54, "chatListSearchHeight": 35, "chatListSearchInset": 11, "chatListSearchLead": 54]]])
-    expect(element("header-proxy").frame.x == 283 && element("header-apps").frame.x == 253 && element("header-stories").frame.x == 191)
-    expect(element("header-search").frame.width == 119)
+    expect(element("header-proxy").frame.x == 283 && element("header-apps").frame.x == 253 && element("header-stories").frame.x == 257 - closedStoriesWidth(3))
+    expect(element("header-search").frame.width == 185 - closedStoriesWidth(3))
 }
 
 test "With a passcode the one-row header has a lock at the end of the search field" {
@@ -210,7 +210,7 @@ test "With a passcode the one-row header has a lock at the end of the search fie
     handle("lockMenuPick", args: ["passcode"])
     expectCall("navigate.passcode", count: 1)
     set(stories: ["shown": true, "count": 3, "progress": 0, "height": 30, "offset": 0])
-    expect(element("header-stories").frame.x == 251 && element("header-lock").frame.x == 218)
+    expect(element("header-stories").frame.x == 317 - closedStoriesWidth(3) && element("header-lock").frame.x == 284 - closedStoriesWidth(3))
     set(stories: ["shown": true, "count": 3, "progress": 1, "height": 66, "offset": 75])
     expect(element("header-lock").frame.x == 284)
     handle("configure", args: [["mode": "plain", "skin": true, "search": true, "tokens": ["chatListBarHeight": 54, "chatListSearchHeight": 35, "chatListSearchInset": 11, "chatListSearchLead": 54]]])
@@ -366,12 +366,12 @@ test "overlay search retires the avatar hit target without moving the editor dur
     set(metrics: ["width": 328, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
     set(stories: ["shown": true, "count": 3, "progress": 0, "height": 30, "offset": 0])
     handle("configure", args: [["mode": "plain", "skin": true, "servers": true, "tokens": ["chatListBarHeight": 54, "chatListSearchHeight": 35, "chatListSearchInset": 11, "chatListSearchLead": 54, "searchOverlay": 1]]])
-    expect(element("header-stories").frame.x == 221 && element("header-search").frame.width == 255)
+    expect(element("header-stories").frame.x == 287 - closedStoriesWidth(3) && element("header-search").frame.width == 255)
     handle("configure", args: [["mode": "plain", "skin": true, "servers": true, "search": true, "tokens": ["chatListBarHeight": 54, "chatListSearchHeight": 35, "chatListSearchInset": 11, "chatListSearchLead": 54, "searchOverlay": 1]]])
     expect(!element("header-stories").exists && !element("header-proxy").exists)
     expect(element("header-search").frame.width == 255)
     handle("configure", args: [["mode": "plain", "skin": true, "servers": true, "tokens": ["chatListBarHeight": 54, "chatListSearchHeight": 35, "chatListSearchInset": 11, "chatListSearchLead": 54, "searchOverlay": 1]]])
-    expect(element("header-stories").frame.x == 221 && element("header-search").frame.width == 255)
+    expect(element("header-stories").frame.x == 287 - closedStoriesWidth(3) && element("header-search").frame.width == 255)
 }
 
 test "Top folder tabs follow the story strip throughout expansion and disappear in search" {

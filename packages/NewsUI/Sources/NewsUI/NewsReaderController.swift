@@ -1145,7 +1145,7 @@ final class NewsReaderController {
         guard abs(error) < scroll.frame.height / 2 else { return }
         if abs(error) > 0.5 { NewsFeedTrace.log("jump corrected \(String(format: "%.1f", error)) pt") }
         feed.noteProgrammaticScroll("landing hold")
-        feed.hold(LoomView.LoomScrollPosition(key: .int(key), offset: landing.top), updatesNow: true)
+        feed.hold(LoomScrollPosition(key: .int(key), offset: landing.top), updatesNow: true)
         landingTimer.schedule(after: Self.landingHoldDuration) { [weak self, weak feed] in
             guard let self, let feed, !self.isJumping else { return }
             feed.release()

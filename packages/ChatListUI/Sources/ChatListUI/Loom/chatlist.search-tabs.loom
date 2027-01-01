@@ -11,6 +11,7 @@ state selected = ""
 state icons = []
 state selectedIcon = ""
 state resultsTop = 30
+state tabsHeight = 30
 state topics = false
 state overlay = false
 state entering = false
@@ -34,6 +35,8 @@ func leaveOpacity() = map(range(61), i => i / 60 * 0.4 <= 0.25 ? springRemaining
 
 on enter(tokens) {
     overlay = tokens?.searchOverlay == 1
+    tabsHeight = tokens?.searchTabsHeight ?? 30
+    resultsTop = resultInset()
     if overlay { emit("mountOverlay") }
     entering = true
 }
@@ -43,7 +46,7 @@ on leave() {
     leaving = true
 }
 
-func resultInset() = (sidebar ? 0 : 30) + ((sidebar || topics) && count(icons) > 0 ? 40 : 0)
+func resultInset() = (sidebar ? 0 : tabsHeight) + ((sidebar || topics) && count(icons) > 0 ? 40 : 0)
 
 on sidebarResults(active) {
     hostsResults = active
@@ -131,21 +134,21 @@ SearchTabsReveal(entering: entering, leaving: leaving && !hostsResults,
                 for tab in titles() key tab.id {
                     SearchTabSurface(selected: tab.id == selected) {
                         SearchTabLabel(title: tab.title, selected: tab.id == selected)
-                            .padding(h: 10).frame(height: 40).margin(top: -10)
+                            .padding(h: tabsHeight > 30 ? 9 : 10).frame(height: tabsHeight > 30 ? tabsHeight - 1 : 40).margin(top: tabsHeight > 30 ? 0 : -10)
                         if tab.id == selected {
                             HStack(spacing: 0) {
                                 FolderTabIndicator().fillWidth().frame(height: 6)
                                     .matchedGeometry("searchTabSelection").animation(duration: 0.15, curve: "easeOut")
-                            }.padding(h: 10, top: 27)
+                            }.padding(h: tabsHeight > 30 ? 9 : 10, top: tabsHeight - 3)
                         }
-                    }.frame(height: 30).pressOpacity(1).id("search-tab." + tab.id).onTap { emit("selectTab", tab.id) }
+                    }.frame(height: tabsHeight).pressOpacity(1).id("search-tab." + tab.id).onTap { emit("selectTab", tab.id) }
                         .accessibility(tab.title, role: "radioButton", value: tab.id == selected ? "1" : "0")
                 }
-            }.frame(height: 30).fillWidth()
-        }.frame(height: 30).fillWidth().clip().id("search-tabs")
+            }.frame(height: tabsHeight).fillWidth()
+        }.frame(height: tabsHeight).fillWidth().clip().id("search-tabs")
             .accessibility(l10n("VoiceOver.Search.Filters"), role: "tabGroup")
     }
-    if sidebar ? count(icons) > 0 : (hostsResults ? resultsTop : viewportHeight) > 30 {
+    if sidebar ? count(icons) > 0 : (hostsResults ? resultsTop : viewportHeight) > tabsHeight {
         if sidebar {
             ScrollView(.horizontal) { TopicIconTags() }.frame(height: 40).fillWidth().clip().id("sidebar-topic-icons")
         } else {

@@ -300,7 +300,8 @@ impl<'a> Reader<'a> {
             b"fill-rule" => self.style.is_even_odd = value == b"evenodd",
             b"font-size" => self.style.font_size = self.pixels(value, self.view.diagonal()),
             b"transform" => {
-                self.style.matrix = Matrix::parse(value).followed_by(&self.style.matrix);
+                let matrix = Matrix::parse(value, self.style.font_size, [self.view.width, self.view.height]);
+                self.style.matrix = matrix.followed_by(&self.style.matrix);
             }
             _ => {}
         }

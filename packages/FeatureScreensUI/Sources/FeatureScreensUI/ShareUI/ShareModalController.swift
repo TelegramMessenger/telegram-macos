@@ -206,14 +206,8 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
     }
 
     private func showTooltip(_ anchor: String, _ text: String, _ token: String?, _ call: LoomCall) {
-        guard let view = call.origin as? any LoomPageView, let rect = tooltipRect(view, anchor, token) else { return }
+        guard let view = call.origin as? any LoomPageView, let rect = view.pageRect(id: anchor) else { return }
         LoomTooltip.show(at: .init(view: view, rect: rect), text: text)
-    }
-
-    private func tooltipRect(_ view: any LoomPageView, _ anchor: String, _ token: String?) -> CGRect? {
-        guard let loom = view as? LoomView else { return view.pageRect(id: anchor, skipHidden: false) }
-        guard let element = loom.element(id: anchor) else { return nil }
-        return element.kind == .tokenField ? token.flatMap(Int64.init).flatMap { loom.tokenRect(element, token: $0) } : loom.rect(of: element)
     }
 
     private func runRecipientAction<Outcome>(origin actionOrigin: AnalyticsContext, request: @escaping () -> Signal<Outcome, String>, onNext: @escaping (Outcome) -> Void, replyStatus: @escaping (String) -> Void) {

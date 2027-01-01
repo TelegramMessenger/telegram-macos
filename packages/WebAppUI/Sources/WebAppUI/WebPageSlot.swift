@@ -1,4 +1,5 @@
 import BrowserFind
+import LoomApp
 import LoomUI
 import PlatformServices
 

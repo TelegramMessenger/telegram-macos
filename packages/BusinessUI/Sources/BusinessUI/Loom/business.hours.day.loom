@@ -16,12 +16,12 @@ func earlierGap(hours) {
         ["until": max(acc.until, h.to), "gap": acc.gap ?? (h.from > acc.until ? ["from": acc.until, "to": h.from] : nil)])
     return result.gap
 }
-func canAdd() = nextStart() < 1439 || earlierGap(openHours()) != nil
+func canAdd() = nextStart() < 1440 || earlierGap(openHours()) != nil
 
 on add() {
     if canAdd() {
         let hours = openHours()
-        let gap = nextStart() < 1439 ? ["from": nextStart(), "to": 1440] : earlierGap(hours)
+        let gap = nextStart() < 1440 ? ["from": nextStart(), "to": 1440] : earlierGap(hours)
         let shift = ["id": reduce(hours, 0, (a, h) => max(a, h.id + 1)), "from": gap.from, "to": min(gap.from + 540, gap.to)]
         day = ["open": true, "hours": sortBy(hours + [shift], "from")]
         ui.publish(day)

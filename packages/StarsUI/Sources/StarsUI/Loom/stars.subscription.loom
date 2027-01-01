@@ -13,8 +13,10 @@ import dates from "telegram:dates"
 import navigate
 import stars
 import text
+import time
 import ui
 import people from "telegram:people"
+import "telegram:refusals"
 
 state subscriptionId = ""
 state subscription = nil from stars.subscription(subscriptionId)
@@ -77,7 +79,15 @@ on primary() {
             let peerId = subscription.peer.id
             if subscription.refulfil {
                 button = [...button, "enabled": false, "loading": true]
-                try { await stars.fulfilSubscription(subscription.id) } catch err {
+                try {
+                    let late = await race(stars.fulfilSubscription(subscription.id), time.sleep(saveReplyTimeout))
+                    if late == true {
+                        finished = false
+                        emit("change", "subscription")
+                        ui.info(refusal("timeout"))
+                        return
+                    }
+                } catch err {
                     finished = false
                     emit("change", "subscription")
                     if err != "cancelled" { ui.info(l10n("UnknownError")) }

@@ -59,7 +59,7 @@ public struct FilterData : Equatable {
     public private(set) var badges: ChatListFilterBadges
     public private(set) var requestTimestamp: TimeInterval
     public var isTop: Bool
-    public init(filter: ChatListFilter = .allChats, tabs: [ChatListFilter] = [], sidebar: Bool = false, showTags: Bool = false, request: ChatListIndexRequest = .Initial(50, nil), badges: ChatListFilterBadges = .init(total: 0, filters: []), requestTimestamp: TimeInterval = PlatformClock.now, isTop: Bool = true) {
+    public init(filter: ChatListFilter = .allChats, tabs: [ChatListFilter] = [], sidebar: Bool = false, showTags: Bool = false, request: ChatListIndexRequest = .Initial(50, nil), badges: ChatListFilterBadges = .init(filters: []), requestTimestamp: TimeInterval = PlatformClock.now, isTop: Bool = true) {
         self.filter = filter
         self.tabs = tabs
         self.sidebar = sidebar

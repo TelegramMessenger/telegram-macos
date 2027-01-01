@@ -30,10 +30,6 @@ public struct InstantPageMedia: ValueEquatable {
         self.credit = credit
     }
 
-    public var stableId: Int {
-        return index
-    }
-    
     public func withUpdatedIndex(_ index: Int) -> InstantPageMedia {
         return InstantPageMedia(index: index, media: self.media, webpage: webpage, url: self.url, caption: self.caption, credit: self.credit)
     }

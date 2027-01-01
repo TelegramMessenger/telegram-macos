@@ -63,7 +63,7 @@ public enum TelegramMockFixtures {
     }
 }
 
-public final class TelegramMockEngine: TelegramIncrementalBackend, TelegramWriteBackend {
+public final class TelegramMockEngine: TelegramReadBackend, TelegramWriteBackend {
     public enum Preset {
         case standard
         case empty
@@ -155,19 +155,16 @@ public final class TelegramMockEngine: TelegramIncrementalBackend, TelegramWrite
         let source: TelegramReadSource
         let peerId: String?
         let emitSnapshot: (Value) -> Void
-        let emitDelta: (TelegramListDelta) -> Void
         var active = true
 
-        init(source: TelegramReadSource, peerId: String?, emitSnapshot: @escaping (Value) -> Void, emitDelta: @escaping (TelegramListDelta) -> Void) {
+        init(source: TelegramReadSource, peerId: String?, emitSnapshot: @escaping (Value) -> Void) {
             self.source = source
             self.peerId = peerId
             self.emitSnapshot = emitSnapshot
-            self.emitDelta = emitDelta
         }
     }
 
     public let eventBus: TelegramEventBus
-    public let sharedHub = TelegramSharedSubscriptionHub()
     public let journal = TelegramWriteJournal()
     public var adminPeers: Set<String> = ["peer:2:42", "peer:2:88"]
     public var peerTitles: [String: String] = [:]
@@ -233,7 +230,6 @@ public final class TelegramMockEngine: TelegramIncrementalBackend, TelegramWrite
         writeLimits: TelegramWriteLimits = TelegramWriteLimits(),
         memoryTracker: TelegramPluginMemoryTracker? = nil,
         isBackground: Bool = false,
-        useSharedHub: Bool = true,
         scheduledMutePolicy: ((TelegramReadPeerID, TelegramWriteOperation, Int?) -> Bool)? = nil,
         now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     ) -> LoomLibraries {
@@ -242,7 +238,6 @@ public final class TelegramMockEngine: TelegramIncrementalBackend, TelegramWrite
             writeBackend: self,
             confirmer: confirmer,
             eventBus: eventBus,
-            sharedHub: useSharedHub ? sharedHub : nil,
             memoryTracker: memoryTracker,
             journal: journal,
             pluginId: pluginId,
@@ -260,25 +255,13 @@ public final class TelegramMockEngine: TelegramIncrementalBackend, TelegramWrite
 
     public func start(_ source: TelegramReadSource, arguments: TelegramReadArguments,
                       emit: @escaping (Value) -> Void, complete: @escaping () -> Void) -> () -> Void {
-        startIncremental(source, arguments: arguments, emitSnapshot: emit, emitDelta: { delta in
-            if let fallback = delta.fallbackSnapshot { emit(fallback()) }
-        }, complete: complete)
-    }
-
-    public func startIncremental(
-        _ source: TelegramReadSource,
-        arguments: TelegramReadArguments,
-        emitSnapshot: @escaping (Value) -> Void,
-        emitDelta: @escaping (TelegramListDelta) -> Void,
-        complete: @escaping () -> Void
-    ) -> () -> Void {
         let vis: TelegramReadVisibility = lock.withLock {
             upstreamStartCount += 1
             return visibility
         }
 
-        return vis.start(source, arguments: arguments, emit: emitSnapshot, complete: complete) { filteredArgs, emit, done in
-            self.startVisible(source, arguments: filteredArgs, emitSnapshot: emit, emitDelta: emitDelta, complete: done)
+        return vis.start(source, arguments: arguments, emit: emit, complete: complete) { filteredArgs, emit, done in
+            self.startVisible(source, arguments: filteredArgs, emitSnapshot: emit, complete: done)
         }
     }
 
@@ -286,14 +269,13 @@ public final class TelegramMockEngine: TelegramIncrementalBackend, TelegramWrite
         _ source: TelegramReadSource,
         arguments: TelegramReadArguments,
         emitSnapshot: @escaping (Value) -> Void,
-        emitDelta: @escaping (TelegramListDelta) -> Void,
         complete: @escaping () -> Void
     ) -> () -> Void {
         switch source {
         case .chatsLastMessages:
             let peerId = arguments.peerId(0)?.string ?? "peer:2:42"
             let count = arguments.integer(1) ?? 30
-            let slot = IncrementalSlot(source: source, peerId: peerId, emitSnapshot: emitSnapshot, emitDelta: emitDelta)
+            let slot = IncrementalSlot(source: source, peerId: peerId, emitSnapshot: emitSnapshot)
             lock.lock()
             slots.append(slot)
             let list = Array((messagesByPeer[peerId] ?? []).prefix(count)).map(\.value)
@@ -521,18 +503,16 @@ public final class TelegramMockEngine: TelegramIncrementalBackend, TelegramWrite
     }
 
     private func pushIncremental(peerId: String, _ change: (inout [StoredMessage]) -> [LoomListOp]) {
-        let targets: (ops: [LoomListOp], slots: [IncrementalSlot])? = lock.withLock {
+        let targets: [IncrementalSlot]? = lock.withLock {
             var list = messagesByPeer[peerId] ?? []
             let ops = change(&list)
             guard !ops.isEmpty else { return nil }
             messagesByPeer[peerId] = list
-            return (ops, slots.filter { $0.active && $0.source == .chatsLastMessages && $0.peerId == peerId })
+            return slots.filter { $0.active && $0.source == .chatsLastMessages && $0.peerId == peerId }
         }
         guard let targets else { return }
-        let delta = TelegramListDelta(field: nil, ops: targets.ops, fallbackSnapshot: {
-            .list(self.messages(in: peerId).map(\.value))
-        })
-        for slot in targets.slots { slot.emitDelta(delta) }
+        let list = Value.list(messages(in: peerId).map(\.value))
+        for slot in targets { slot.emitSnapshot(list) }
     }
 
     private func patchMatching(peerId: String, fields: [String], where predicate: (StoredMessage) -> Bool, mutate: (inout StoredMessage) -> Void) {

@@ -500,7 +500,7 @@ videoEditorThumbnailTimes uses CMTime to spread samples across a clip and avoid 
 
 AvatarVideoFrameSequence selects input frames and output timestamps for a trimmed video. Tests should be able to exercise that schedule without an AV writer.
 
-**Files** [`packages/ImageCanvasUI/Sources/ImageCanvasUI/AvatarFrames/AvatarVideoExport.swift`](../packages/ImageCanvasUI/Sources/ImageCanvasUI/AvatarFrames/AvatarVideoExport.swift)
+**Files** [`packages/ImageCanvasUI/Sources/ImageCanvasUI/AvatarFrames/AvatarVideoFrameSequence.swift`](../packages/ImageCanvasUI/Sources/ImageCanvasUI/AvatarFrames/AvatarVideoFrameSequence.swift), [`packages/ImageCanvasUI/Sources/ImageCanvasUI/MediaObjectToAvatar.swift`](../packages/ImageCanvasUI/Sources/ImageCanvasUI/MediaObjectToAvatar.swift)
 
 **Acceptance criteria**
 
@@ -1746,7 +1746,7 @@ The folder swipe bridge imports AppKit for a native phase enum.
 
 These declarations import Cocoa even though the preview dimensions and action signatures can be expressed through Foundation and their current modules.
 
-**Files** [`packages/ImageCanvasUI/Sources/ImageCanvasUI/AvatarEditorAppActions.swift`](../packages/ImageCanvasUI/Sources/ImageCanvasUI/AvatarEditorAppActions.swift), [`packages/ChatInputPanel/Sources/ChatInputPanel/ChatInputUIHooks.swift`](../packages/ChatInputPanel/Sources/ChatInputPanel/ChatInputUIHooks.swift), [`packages/ChatUI/Sources/ChatUI/ChatUIHooks.swift`](../packages/ChatUI/Sources/ChatUI/ChatUIHooks.swift)
+**Files** [`packages/FeatureNavigation/Sources/FeatureNavigation/VideoAvatar.swift`](../packages/FeatureNavigation/Sources/FeatureNavigation/VideoAvatar.swift), [`packages/ChatInputPanel/Sources/ChatInputPanel/ChatInputUIHooks.swift`](../packages/ChatInputPanel/Sources/ChatInputPanel/ChatInputUIHooks.swift), [`packages/ChatUI/Sources/ChatUI/ChatUIHooks.swift`](../packages/ChatUI/Sources/ChatUI/ChatUIHooks.swift)
 
 **Acceptance criteria**
 

@@ -358,29 +358,28 @@ class ComposerEditorRefreshTests: ComposerEditorTestCase {
         storage.setAttributedString(draft("😀", [.animated(0 ..< 2, "😀", 42, nil, nil)]))
         input.updateTextElements()
         let mounted = input.loomEditor.view
-        let document = try XCTUnwrap(mounted.superview as? LoomView)
-        XCTAssertTrue(document.subviews.first === mounted)
-        XCTAssertEqual(document.subviews.dropFirst().map { NSStringFromClass(type(of: $0)) }, ["LoomCoreAnimationCA.LoomRaisedView"])
+        let document = try XCTUnwrap(mounted.superview as? any LoomPageView)
+        XCTAssertTrue(document === input.containerView && document.subviews.first === mounted)
         XCTAssertEqual(input.emojiFrames.map { [$0.key, $0.mode] }, [["k42", "loop"]])
-        let element = try XCTUnwrap(document.element(id: "42:0"))
-        XCTAssertEqual(element.style.image, "frames:k42:loop")
+        XCTAssertEqual(document.visualStyle(ofElement: "42:0")?.image, "frames:k42:loop")
 
         let below = NSView(frame: CGRect(x: 0, y: 0, width: 20, height: 20))
         document.attachSlot(below, below: mounted)
         document.layoutSubtreeIfNeeded()
         window.displayIfNeeded()
         CATransaction.flush()
-        XCTAssertGreaterThan(document.contentLayer.zPosition, try XCTUnwrap(mounted.layer).zPosition)
-        XCTAssertTrue(document.accessibilityChildren()?.contains { ($0 as? LoomView) === mounted } == true)
+        let drawn = try XCTUnwrap(document.attachmentLayer(id: "42:0")), plane = sequence(first: drawn, next: \.superlayer).first { $0.superlayer === document.layer }
+        XCTAssertGreaterThan(try XCTUnwrap(plane).zPosition, try XCTUnwrap(mounted.layer).zPosition)
+        XCTAssertTrue(document.accessibilityChildren()?.contains { ($0 as AnyObject) === mounted } == true)
         XCTAssertIdentical(mounted.documentTextInput, input.loomEditor.editor)
-        let rect = document.rect(of: element)
+        let rect = try XCTUnwrap(document.pageRect(id: "42:0"))
         let point = document.convert(CGPoint(x: rect.midX, y: rect.midY), to: input.scrollView.superview)
         XCTAssertIdentical(input.scrollView.hitTest(point), mounted)
 
         storage.setAttributedString(NSAttributedString(string: ""))
         input.updateTextElements()
         XCTAssertTrue(input.emojiFrames.isEmpty)
-        XCTAssertNil(document.element(id: "42:0"))
+        XCTAssertNil(document.visualStyle(ofElement: "42:0"))
     }
     #endif
 
@@ -467,13 +466,13 @@ class ComposerEditorRefreshTests: ComposerEditorTestCase {
         input.emojiFrameProvider = { _, _, _ in frame }
         storage.setAttributedString(chatInputStateText("😀", attributes: [.animated(0 ..< 2, "😀", 55, nil, nil)]))
         input.updateTextElements()
-        XCTAssertEqual(input.containerView.element(id: "55:0")?.style.image, "frames:k55:loop")
+        XCTAssertEqual(input.containerView.visualStyle(ofElement: "55:0")?.image, "frames:k55:loop")
         frame = nil
         input.invalidateEmojiFrames()
-        XCTAssertNil(input.containerView.element(id: "55:0"))
+        XCTAssertNil(input.containerView.visualStyle(ofElement: "55:0"))
         frame = InputEmojiFrame(key: "k55", mode: "still")
         input.invalidateEmojiFrames()
-        XCTAssertEqual(input.containerView.element(id: "55:0")?.style.image, "frames:k55:still")
+        XCTAssertEqual(input.containerView.visualStyle(ofElement: "55:0")?.image, "frames:k55:still")
     }
 
     func testEmojiPlacementUsesTheSuppliedCurve() {
@@ -495,13 +494,13 @@ class ComposerEditorRefreshTests: ComposerEditorTestCase {
         storage.setAttributedString(chatInputStateText("a😀b", attributes: [.animated(1 ..< 3, "😀", 55, nil, nil)]))
         input.updateTextElements()
         let initial = try XCTUnwrap(input.emojiFrames.first)
-        let rendered = try XCTUnwrap(input.containerView.element(id: "55:0"))
-        XCTAssertEqual(rendered.style.image, "frames:k55:loop")
-        XCTAssertGreaterThan(input.containerView.rect(of: rendered).width, input.containerView.rect(of: rendered).height)
-        XCTAssertNotNil(input.containerView.element(id: "55:0-p"))
+        let rendered = try XCTUnwrap(input.containerView.pageRect(id: "55:0"))
+        XCTAssertEqual(input.containerView.visualStyle(ofElement: "55:0")?.image, "frames:k55:loop")
+        XCTAssertGreaterThan(rendered.width, rendered.height)
+        XCTAssertNotNil(input.containerView.visualStyle(ofElement: "55:0-p"))
         input.containerView.dispatch("settle", [.string("k55")])
         input.containerView.updateNow()
-        XCTAssertNil(input.containerView.element(id: "55:0-p"))
+        XCTAssertNil(input.containerView.visualStyle(ofElement: "55:0-p"))
         input.updateLayout(size: CGSize(width: 300, height: 80), textHeight: 40, curve: LoomCurve(kind: .timing("easeOut"), duration: 0.2, delay: 0))
         XCTAssertEqual(input.containerView.value(of: "motion")?.asDouble, 0)
         view.setSelectedRange(NSRange(location: 0, length: 0))
@@ -513,12 +512,12 @@ class ComposerEditorRefreshTests: ComposerEditorTestCase {
         view.setSelectedRange(NSRange(location: 0, length: storage.length))
         view.insertText("", replacementRange: view.selectedRange())
         input.updateTextElements()
-        XCTAssertNil(input.containerView.element(id: "55:0"))
+        XCTAssertNil(input.containerView.visualStyle(ofElement: "55:0"))
         XCTAssertEqual(released, 1)
         view.undo()
         input.updateTextElements()
-        XCTAssertEqual(input.containerView.element(id: "55:0")?.style.image, "frames:k55:loop")
-        XCTAssertNotNil(input.containerView.element(id: "55:0-p"))
+        XCTAssertEqual(input.containerView.visualStyle(ofElement: "55:0")?.image, "frames:k55:loop")
+        XCTAssertNotNil(input.containerView.visualStyle(ofElement: "55:0-p"))
     }
 
     func testLinksNeverExposeSpoilersOrCustomEmojiFallbackText() {

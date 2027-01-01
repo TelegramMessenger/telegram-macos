@@ -41,6 +41,15 @@ fn lines_with_a_carriage_return_are_split_on_every_system() {
 }
 
 #[test]
+fn a_final_newline_does_not_add_an_empty_source_line() {
+    assert_eq!(diff("a\n", "b\n"), "--- a/main.loom\n+++ b/main.loom\n@@ -1,1 +1,1 @@\n-a\n+b");
+    assert_eq!(marked("", "a\n\n"), "+a;+;");
+    assert_eq!(marked("a\r\n", ""), "-a\r;");
+    assert_eq!(marked("a", "a\n"), "-a;\\ No newline at end of file;+a;");
+    assert_eq!(marked("a\n", "a"), "-a;+a;\\ No newline at end of file;");
+}
+
+#[test]
 fn distant_changes_give_separate_hunks() {
     let old: Vec<String> = (1..=30).map(|number| format!("line {number}")).collect();
     let mut new = old.clone();

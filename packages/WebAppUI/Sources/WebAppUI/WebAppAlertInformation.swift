@@ -1,6 +1,5 @@
 import InputDataUI
 import LoomApp
-import LoomUI
 
 private let question = (try? LoomScreenSource.bundled(id: "webapp.question", bundle: .module).bundledDocument()).map {
     Rules(document: $0, environment: LoomStrings.shared, libraries: .standard, trust: .app)

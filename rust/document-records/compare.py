@@ -531,6 +531,19 @@ def profile_source(text):
     return text.replace(hidden, f'value.hasPrefix("x-apple:") ? {decoded} ?? {user} : value')
 
 
+def messenger_source(text):
+    rule = 'if let colon = value.firstIndex(of: ":") { username = String(value[value.index(after: colon)...]) }'
+    if text.count(rule) != 1:
+        raise SystemExit("Expected the original Swift messenger rule in DocumentVCardParser.swift")
+    return text.replace(rule, r'''if let colon = value.firstIndex(of: ":") {
+                let user = String(value[value.index(after: colon)...])
+                let schemes = ["xmpp", "skype", "aim", "msnim", "ymsgr", "x-apple"]
+                if user.contains("%"), !user.hasPrefix("//"), schemes.contains(value[..<colon].lowercased()) {
+                    username = user.removingPercentEncoding?.replacingOccurrences(of: "\0", with: "%00") ?? user
+                } else { username = user }
+            }''')
+
+
 def phone_source(text):
     trimmed = "let value = decoded.unescaped.trimmed\n                guard !value.isEmpty else { continue }\n                phones.append"
     if text.count(trimmed) != 1:
@@ -569,7 +582,7 @@ def build_swift(out, revision):
                     raise SystemExit(f"{revision}:{name} uses TelegramRust. Choose a revision before the Rust switch.")
                 if name == "DocumentVCardParser.swift":
                     text = group_source(phone_source(profile_source(address_source(contact_source(text)))))
-                    text = soft_break_source(text)
+                    text = soft_break_source(messenger_source(text))
                 (target / name).write_text(text, encoding="utf-8")
         (folder / "Sources/Reference").mkdir()
         (folder / "Sources/Reference/main.swift").write_text(reference, encoding="utf-8")

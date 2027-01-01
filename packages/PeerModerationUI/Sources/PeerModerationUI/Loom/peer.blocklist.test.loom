@@ -178,6 +178,23 @@ test "the arrows and return go through the removed users that a search found" {
     expectCall("navigate.peer", count: element("directorySearch").exists ? 2 : 1)
 }
 
+test "an unban timeout does not put an alert over a different user's profile" {
+    scenario("silentBan")
+    set(peerId: "1")
+    handle("picked", args: [["peer": "7", "action": "remove"]])
+    expectCall("peers.setBanned", args: ["1", "7", false], count: 1)
+    handle("open", args: ["8"])
+    expectCall("navigate.peer", args: ["8"], count: 1)
+    handle("willDisappear")
+    advance(30000)
+    expect(!waiting("7"))
+    expectCall("ui.info", count: 0)
+    handle("willAppear")
+    handle("picked", args: [["peer": "7", "action": "remove"]])
+    advance(30000)
+    expectCall("ui.info", count: 1)
+}
+
 test "a ban that gets no answer can be tried again after 30 seconds" {
     scenario("silentBan")
     set(peerId: "1")

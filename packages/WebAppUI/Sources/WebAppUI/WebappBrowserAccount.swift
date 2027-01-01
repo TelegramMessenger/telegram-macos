@@ -1,7 +1,7 @@
 import AppAnalytics
 import HiddenChats
 import InputDataUI
-import LoomUI
+import LoomApp
 import PlatformServices
 import SwiftSignalKit
 import TelegramContext

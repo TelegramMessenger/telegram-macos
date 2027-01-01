@@ -23,6 +23,7 @@ state measuresDirectory = profileMediaList == 1
 state query = ""
 state mark = nil
 state editing = false
+state visible = true
 state busy = []
 state limit = 100
 state chat = nil from peers.permissions(peerId)
@@ -65,6 +66,9 @@ on change(name) {
     }
     if name == "main" && main != nil && main.kind == "community" { app.analyticsScreen("community.removed_users") }
 }
+
+on willAppear() { visible = true }
+on willDisappear() { visible = false }
 
 on barButton(id) {
     if id == "search" {
@@ -124,7 +128,7 @@ async func runBanAction(key, target, action) {
     let limit = after(saveReplyTimeout / 1000) {
         if attempts[key] == own && waiting(key) {
             busy = filter(busy, x => x != key)
-            ui.info(refusal("timeout"))
+            if visible { ui.info(refusal("timeout")) }
         }
     }
     var failure = nil
@@ -135,7 +139,7 @@ async func runBanAction(key, target, action) {
     limit.cancel()
     if attempts[key] == own && waiting(key) {
         busy = filter(busy, x => x != key)
-        if failure != nil && failure != "cancelled" { ui.info(l10n("UnknownError")) }
+        if visible && failure != nil && failure != "cancelled" { ui.info(l10n("UnknownError")) }
     }
 }
 

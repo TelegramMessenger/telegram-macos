@@ -282,6 +282,34 @@ test "Done cannot assign a tone while it is being deleted or just after deletion
     expectCall("notifications.saveException", args: ["1", "privateChats", "", "", "default"])
 }
 
+test "a removed tone cannot be picked again while the saved list is stale" {
+    scenario("removeLater")
+    tap("cloud.7")
+    handle("menu", args: ["cloud.7"])
+    handle("toneMenu", args: ["remove"])
+    advance(500)
+    expect(!element("cloud.7").exists && element("cloud.8").exists)
+    set(settings: [...settings, "now": 101])
+    handle("change", args: ["settings"])
+    expect(!element("cloud.7").exists)
+    handle("pick", args: ["cloud.7"])
+    handle("primary")
+    expectCall("notifications.saveException", args: ["1", "privateChats", "", "", "default"])
+}
+
+test "a tone saved again after removal returns to the list" {
+    scenario("removeLater")
+    handle("menu", args: ["cloud.7"])
+    handle("toneMenu", args: ["remove"])
+    advance(500)
+    set(settings: [...settings, "cloud": [["id": "cloud.8"]]])
+    handle("change", args: ["settings"])
+    set(settings: [...settings, "cloud": [["id": "cloud.7", "fileName": "Night.m4a"]]])
+    handle("change", args: ["settings"])
+    tap("cloud.7")
+    expect(selected() == "cloud.7")
+}
+
 test "failed deletion gives Done back with the selected tone intact" {
     scenario("removeFailed")
     handle("pick", args: ["cloud.7"])

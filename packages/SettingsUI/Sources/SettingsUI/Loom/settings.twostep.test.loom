@@ -73,3 +73,42 @@ test "a waiting reset keeps the password, shows the wait and offers to cancel it
     handle("link", args: ["reset"])
     expectCall("ui.confirm", count: 1)
 }
+
+test "a password check that gets no answer can be sent again after 30 seconds" {
+    set(mode: "access", config: passwordSet(false), pwdLength: 5)
+    handle("done")
+    expectCall("account.twoStepCheck", args: ["checked"], count: 1)
+    advance(29999)
+    expect(checking && bar.loading)
+    advance(1)
+    expect(!checking && !bar.loading && pwdLength == 5)
+    expect(error == "Please check your internet connection and try again.")
+    handle("done")
+    expectCall("account.twoStepCheck", count: 2)
+}
+
+test "a reset, a turning off and a declined reset that get no answer give the page back after 30 seconds" {
+    set(mode: "manage", config: passwordSet(true))
+    handle("disableConfirmed")
+    expectCall("account.twoStepDisable", args: ["disabled"], count: 1)
+    advance(30000)
+    expect(!checking && !bar.loading)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("disableConfirmed")
+    expectCall("account.twoStepDisable", count: 2)
+    handle("disabled", args: ["generic"])
+    handle("cancelResetConfirmed")
+    expectCall("account.twoStepDeclineReset", count: 1)
+    advance(30000)
+    expect(!checking)
+    expectCall("ui.info", count: 3)
+}
+
+test "an answer that comes in time stops the wait" {
+    set(mode: "access", config: passwordSet(false), pwdLength: 5)
+    handle("done")
+    advance(10000)
+    handle("checked", args: [["error": "invalidPassword"]])
+    advance(30000)
+    expect(error == "Invalid password. Please try again.")
+}

@@ -27,7 +27,8 @@ public final class LoomPluginOverlayView {
         let view: LoomView
     }
 
-    public let host: LoomView
+    private let page: LoomApplicationPage
+    public var host: any LoomPageView { page.platformView }
     private(set) var items: [Item] = []
     public private(set) var paused = false
     public private(set) var exclusions: [CGRect] = []
@@ -41,7 +42,7 @@ public final class LoomPluginOverlayView {
     private lazy var windowWatch = PlatformWindowWatch([.occlusion, .minimization]) { [weak self] _ in self?.updateActivity() }
 
     init(theme: LoomTheme) {
-        host = LoomPluginInterface.view("plugin.overlay", theme: theme, state: [:], size: .zero)
+        page = LoomPluginInterface.page("plugin.overlay", theme: theme, state: [:], size: .zero)
         host.backgroundToken = "clear"
         host.acceptsFocus = false
         host.passesThroughUnpainted = true
@@ -50,7 +51,6 @@ public final class LoomPluginOverlayView {
             guard let self, let (view, local) = self.target(at: point) else { return nil }
             return view.hitTest(local)
         }
-        host.hideFromAccessibility()
         host.onWindowChange = { [weak self] change in
             if case .attachment = change { self?.observe() }
         }

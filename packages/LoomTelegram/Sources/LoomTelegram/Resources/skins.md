@@ -169,6 +169,11 @@ The integer keys in `style.tokens` follow these ranges.
 | chatTopicRowHeight, chatTopicIcon, chatTopicTextLeading | 40–84, 16–48, 28–100 | With chatRowHeight set, a forum topic row in the chat list is chatTopicRowHeight tall with its topic icon chatTopicIcon wide at the top and the text from chatTopicTextLeading (icon + 19 by default); the name sits at (height − 40) / 2 and the preview 22 below it. Without chatTopicRowHeight a topic row takes the chat row layout |
 | chatArchiveBarHeight | 24–60 | Height of the collapsed archive bar at the top of the chat list; with it the bar spans the full row and `ArchiveSummary` gets the archive's unread count. Without it the bar is 35 tall with a 5 pt inset |
 | searchSectionHeight | 16–40 | Height of the section bars between chat list search results (Recent, Chats, Global search, Messages), 20 by default |
+| storyStripPhoto, storyStripCompactPhoto | 32–56, 16–28 | Size of a photo in the open and in the closed strip of stories over the chat list, 44 and 20 by default |
+| storyStripStep | 12–24 | Distance between the photos of the closed strip, 12 by default |
+| storyStripGap, storyStripLeading | 4–24, 0–24 | Gap between the rings of the open strip and the space before the first one; without the gap the strip spreads a few stories over its width |
+| storyStripPhotoTop, storyStripTitleTop, storyStripTitleSize | 3–16, 42–76, 9–14 | The name begins `storyStripTitleTop - storyStripPhotoTop - storyStripPhoto` under the photo, 7 by default, in text of `storyStripTitleSize`, 10 by default |
+| searchTabsHeight | 28–44 | Height of the row of search tabs (Chats, Topics, Apps, …); the bar under the selected tab begins 3 above its end, 30 by default |
 | searchRowHeight, searchPhoto | 40–72, 28–56 | Height of a chat or contact row in the chat list search and its userpic size, 50 and 36 by default |
 | searchMessageHeight | 40–90 | Height of a message result in the chat list search, 70 by default; a skin whose `SearchMessageLayout` picks the dialog layout lays it out with the chatRow tokens |
 | searchTopPeersHeight, searchTopPeerPhoto | 60–100, 32–56 | Height of the frequent contacts strip on the search start page and its userpic size, 84 and 45 by default |
@@ -200,6 +205,7 @@ The integer keys in `style.tokens` follow these ranges.
 | headerTitleX | 0–40 | Leading inset of the chat header bar's title when there is no back button or avatar, 16 by default |
 | headerTitleTop, headerStatusTop | 0–40 | Tops of the chat header bar's title and status lines from the top of the bar; without them the two lines centre in the bar |
 | pinnedContentInset | 8–40 | Leading inset of the pinned message panel's text and thumbnail column, 24 by default (the text starts 8 points further in) |
+| allChatsUnread | 0–1 | 1 shows the number of unread chats outside the archive on All Chats in the folder column, like on every other folder |
 | chatListBarHeight | 0–80 | With a drawer slot (`chatList.leading`), the main chat list header is one row this tall: the drawer button, then the search field with the stories and the proxy button inside it. The folder column puts the drawer button in a block of the same height at its top. An archive without a search field takes this height too. 0 keeps the two-row header |
 | chatListSearchHeight, chatListSearchInset, chatListSearchLead | 24–48, 0–24, 30–80 | The one-row search field's height, its side margins, and its leading edge when the drawer button shares the row (38, 12 and 48 by default) |
 | headerTitleLeading, archiveSearch | 0–1 | 1 puts the chat list title at the leading edge after the back button; 0 removes the archive's search field |
@@ -268,6 +274,7 @@ The integer keys in `style.tokens` follow these ranges.
 | chatRowSenderAvatar, chatRowPostAuthor | 0–1 | 0 drops the small avatar before a group sender's name; 0 names no author for a channel post shown in a group row (a community). Both 1 by default |
 | chatRowMarkGap, chatRowMentionShift | 0–12, 0–12 | Space between a chat row's unread marks, badge and pin, 4 by default; how far the mention mark moves away from an unread badge beside it, 5 by default |
 | chatRowTopicPitch | 16–30 | Distance between the topic line and the message line of a forum's row in the main chat list when chatRowHeight is set: `ChatListTopicChip` gets a plate that reaches over both lines. Without it the row keeps the built-in topic lines |
+| chatRowDraftDetails | 0–1 | 1 shows a draft that has no text yet, such as a reply that was only begun, as the word Draft after an arrow, and the time of every draft in its row; the open chat keeps its draft, and a chat with unread messages shows its last message instead |
 | chatRowTopicIconSpaces, chatRowTopicIconShift | 1–4, 0–8 | Spaces between a topic's icon and its name in the chat list, 1 by default; how far the first icon of a row with an unread topic moves to the left, 5 by default |
 | drawerWidth | 200–360 | Width of the `chatList.leading` drawer |
 | dockedBars | 0–1 | 1 docks the downloads bar and the update button to the bottom of the chat list column at full width, 46 high, instead of floating capsules, and keeps the connection sign 2 pt from its lower left corner |
@@ -468,11 +475,11 @@ The top-level `slots` map binds chatList.leading or settings to an id in `screen
 
 | Function | Capability |
 | --- | --- |
-| skin.account() | Subscribe to account ids and display names, current identity, username, premium and status flags, night mode, whether News is available (`news`) and app version |
-| skin.open(destination) | Open profile, news (tab), newsFeed (dialogs sidebar), group, channel, contacts, calls, saved, wallet or settings |
+| skin.account() | Subscribe to account ids and display names, current identity, username, premium and status flags, night mode, whether News is available (`news`), the number of unread chats in the other accounts (`unread`) and app version |
+| skin.open(destination) | Open profile, news (tab), newsFeed (dialogs sidebar), group, channel, contacts, calls, saved, wallet, settings, the About window (`about`), or the `site` or `changelog` of Telegram Desktop |
 | skin.switchAccount(id) | Switch to an account in the current account list |
 | skin.night() | Toggle the app appearance |
-| skin.status() | Present the native picker at the element with id status |
+| skin.status() | Present the native picker at the element with id status; without Premium, the Premium page |
 | skin.show(id) | Show another screen from the same package |
 
 Use `Image("skin.avatar")` and `Media("skin.status")` for the current account. Actions require direct user input. The picker owns the status selection. Wallet navigation only opens the home screen. The host grants no message sending, account modification, money transfers, arbitrary navigation, network, filesystem or persistent store access. Skins cannot collect text input. Sign-in, passcode, proxy, recovery, payment, wallet, privacy and other sensitive or locked screens keep their original behavior, and their appearance changes only through the protected components of an official skin. These locks prevent disguising consent, collecting secrets or hiding a transaction. Pairing controls and the skin selector remain outside the design. Press ⌘⌥⇧R to restore Built-in even if a design hides navigation to Appearance.

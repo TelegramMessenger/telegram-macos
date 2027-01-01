@@ -37,6 +37,16 @@ test "the picker displays an overnight close as a time of day" {
     expectCall("ui.pickTimeRange", args: ["picked", 1200, 160, "Monday", ["Save", "Opening Time", "Closing Time"]], count: 1)
 }
 
+test "a shift can start at 23:59 after a one-minute break" {
+    set(day: ["open": true, "hours": [["id": 0, "from": 0, "to": 1080]]])
+    tap("to.0")
+    handle("picked", args: [0, 1438])
+    expect(canAdd())
+    tap("add")
+    expect(day.hours == [["id": 0, "from": 0, "to": 1438], ["id": 1, "from": 1439, "to": 1440]])
+    expectCall("ui.publish", count: 2)
+}
+
 test "a morning shift fits before an evening shift ending at midnight" {
     set(day: ["open": true, "hours": [["id": 0, "from": 1080, "to": 1440]]])
     handle("add")

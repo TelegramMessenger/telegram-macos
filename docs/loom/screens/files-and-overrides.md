@@ -101,7 +101,7 @@ Every override id, and `components`, keeps its versions in `<id>.loom.history` n
 - **Key.** One key per install, kept in the app's Keychain item (`org.telegram.loom.override-key.v1`, the database device key helper). The app reads it only when an override exists or when it writes one. Bundled screens, labs, `swift test` and loomc never touch the Keychain.
 - **Strict mode.** Signatures are required outside Debug, and in Debug with `TG_LOOM_SIGNED_OVERRIDES=1`. An unsigned file, a changed file, a signature copied to another screen, or a missing key is rejected (`rejectedOverride`), and the bundled screen is shown. No other process can swap the UI.
 - **Debug default.** Unsigned files are accepted, so hand edits and `loomc tool loom_write_screen` keep working.
-- **API.** `LoomScreenResolver` writes overrides through `writeOverride(id:source:request:baseSource:state:)`, `removeOverride(id:)` (which also removes the record) and `writeComponents(_:)`; `writeOverride(id:binary:)` always throws, since only `.loom` source is accepted. A writer without a key drops any stale signature. `signature(of:)` tells signed, unsigned, mismatch and no key apart.
+- **API.** `LoomScreenResolver` writes overrides through `writeOverride(id:source:request:baseSource:)`, `removeOverride(id:)` (which also removes the record) and `writeComponents(_:)`. Only `.loom` source is accepted. A writer without a key drops any stale signature. `signature(of:)` tells signed, unsigned, mismatch and no key apart.
 
 ## Opening files from a chat (Debug)
 

@@ -276,6 +276,13 @@ test "an unheard voice keeps its date heading, broadcast author and playback tar
     expect(!element("unheard_clip").exists && element("playing_clip").exists)
 }
 
+test "a shared link without a preview keeps its IPv4 address as the headline" {
+    set(data: ["timeDifference": 0, "rows": [["kind": "link", "id": "site", "postedAt": 1704067200, "message": "https://192.0.2.1/notes", "host": "192.0.2.1", "hasPage": false, "links": [["id": 0, "url": "https://192.0.2.1/notes", "label": "https://192.0.2.1/notes"]]]]])
+    expect(linkDirectory(data.rows)[0].headline == "192.0.2.1")
+    expect(sharedLinkDomain("http://192.0.2.1:8080/notes") == "192.0.2.1")
+    expect(sharedLinkDomain("https://192.0.2.example.org/notes") == "Example")
+}
+
 test "Email headlines identify the mailbox" {
     expect(sharedLink(["postedAt": 1729598400, "message": "team@example.org", "links": [["url": "team@example.org", "label": "team@example.org"]]], nil).headline == "team@example.org")
     expect(sharedLink(["postedAt": 1729598400, "message": "te.am/sales@example.org", "links": [["url": "te.am/sales@example.org"]]], nil).headline == "te.am/sales@example.org")

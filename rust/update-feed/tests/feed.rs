@@ -17,7 +17,7 @@ fn returns_complete_enclosures_in_order_with_item_metadata() {
     );
     let items = text(feed).unwrap();
     assert_eq!(items.len(), 2);
-    assert_eq!(items[0].notes, "Inner tail<br> &nbsp;");
+    assert_eq!(items[0].notes, "Discarded Inner tail<br> &nbsp;");
     assert_eq!(items[0].minimum_system, "11.0");
     assert_eq!(
         items[0].enclosures[0],
@@ -27,6 +27,23 @@ fn returns_complete_enclosures_in_order_with_item_metadata() {
     assert_eq!(items[1].enclosures, [vec![("url", "four".into())]]);
     assert!(items[1].notes.is_empty());
     assert!(items[1].minimum_system.is_empty());
+}
+
+#[test]
+fn bridge_keeps_text_around_nested_and_empty_tags_in_update_notes() {
+    let feed = |notes: &str| {
+        format!(
+            "<rss><channel><item><description>{notes}</description>\
+             <enclosure sparkle:version='105' sparkle:os='macos' url='app' length='42' sparkle:edSignature='sig'/>\
+             </item></channel></rss>"
+        )
+    };
+    let formatted = feed("Fix <b>voice <i>calls</i></b><br/> &amp; <b>video</b> today");
+    let plain = feed("Fix voice calls &amp; video today");
+    assert_eq!(
+        telegram_update_feed::encode_feed(formatted.as_bytes()).unwrap(),
+        encode(&text(&plain).unwrap()).unwrap()
+    );
 }
 
 #[test]

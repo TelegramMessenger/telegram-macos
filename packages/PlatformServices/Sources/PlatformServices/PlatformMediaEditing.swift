@@ -99,6 +99,11 @@ public protocol PlatformVideoComposition: AnyObject {
     var renderSize: CGSize { get }
     var hasAudio: Bool { get }
     func withAudioVolumes(muted: Bool, trackVolumes: [Int32: Float]) -> PlatformVideoComposition
+    func keepFrameDuration()
+}
+
+public extension PlatformVideoComposition {
+    func keepFrameDuration() {}
 }
 
 public protocol PlatformVideoCompositionBuilder: AnyObject {

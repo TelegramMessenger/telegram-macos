@@ -193,3 +193,16 @@ test "a busy sidebar chat keeps its cloud with Reduce Motion" {
     set(data: ["sections": ["recents": [["id": 7, "title": "Chat", "busy": false]]]])
     expect(!element("cloud").exists)
 }
+
+test "sidebar avatar closes only its current playback" {
+    set(data: ["groupsSupported": true, "sections": ["groups": [["id": 5, "title": "Group", "groupImage": "x", "groupAvatar": "group:5", "busy": false]]]])
+    set(animating: ["group:5": ["key": "group-sticker", "run": 2, "palette": 5, "shape": 3]])
+    expect(element("avatar-animation:groups:5").frame.width == 18)
+    handle("avatarFrame", args: ["group:5", 1, "closed"])
+    expectCall("assistantSidebar.request", args: ["finishAvatar", "group:5", 1], count: 0)
+    handle("avatarFrame", args: ["group:5", 2, "load"])
+    expect(state("loadedAvatars")["group:5"] == 2)
+    handle("avatarFrame", args: ["group:5", 2, "closed"])
+    expect(state("loadedAvatars")["group:5"] == nil)
+    expectCall("assistantSidebar.request", args: ["finishAvatar", "group:5", 2], count: 1)
+}

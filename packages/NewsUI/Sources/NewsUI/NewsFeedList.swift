@@ -79,7 +79,7 @@ final class NewsFeedList {
     private var parkedApplyScheduled = false
     private var lastEvictionTop: CGFloat?
     private var teardownGeneration = 0
-    private var restoreAnchor: LoomView.LoomScrollPosition?
+    private var restoreAnchor: LoomScrollPosition?
     private var restoreOffset: CGFloat?
     private var restoreHeld = false
     private var scrollReason: (reason: String, at: CFTimeInterval)?
@@ -481,7 +481,7 @@ final class NewsFeedList {
 
     private var layoutDocumentY: CGFloat { heldDocumentOffset ?? documentOffset.y }
 
-    private func landingTop(_ scroll: NewsFeedScroll, anchor: LoomView.LoomScrollPosition?) -> CGFloat {
+    private func landingTop(_ scroll: NewsFeedScroll, anchor: LoomScrollPosition?) -> CGFloat {
         let held = anchor.flatMap { anchor in anchor.key.asInt.flatMap { rows.row(forKey: $0) }.map { ($0.stableId, anchor.offset) } }
         return layout.landingTop(scroll, held: held, viewportTop: documentOffset.y + insets.top, in: listFrame)
     }
@@ -644,7 +644,7 @@ final class NewsFeedList {
 
     func stopScroll() { if let y = feedScroll?.scrollOffset.y { view?.scrollRows(in: scrollId, to: y, animated: false) } }
 
-    func hold(_ anchor: LoomView.LoomScrollPosition, updatesNow: Bool = false) { view?.holdRows(in: scrollId, at: anchor, updatesNow: updatesNow) }
+    func hold(_ anchor: LoomScrollPosition, updatesNow: Bool = false) { view?.holdRows(in: scrollId, at: anchor, updatesNow: updatesNow) }
 
     func release() { view?.holdRows(in: scrollId, at: nil, updatesNow: false) }
 
@@ -670,20 +670,20 @@ final class NewsFeedList {
         layout.modeAnchor(stableId: stableId, line: line, shown: shown, keepsTop: keepsTop, documentOffset: documentOffset.y)
     }
 
-    private func readingLineAnchor(height: CGFloat) -> LoomView.LoomScrollPosition? {
+    private func readingLineAnchor(height: CGFloat) -> LoomScrollPosition? {
         guard let visible = view?.rowPosition(in: scrollId) else { return nil }
         let frame = NewsListFrame(height: height, topInset: insets.top, bottomInset: insets.bottom)
         guard let first = visible.key.asInt.flatMap(rows.row(forKey:)).flatMap(index(of:)),
               let (index, offset) = NewsListHold.readingRow(from: first, shownAt: visible.offset, offsets: layout.offsets, heights: allItems.map(\.height), in: frame),
               let key = rows.key(of: allItems[index]) else { return visible }
-        return LoomView.LoomScrollPosition(key: .int(key), offset: offset)
+        return LoomScrollPosition(key: .int(key), offset: offset)
     }
 
-    private func holdScrollPosition(revealing revealed: AnyHashable? = nil) -> LoomView.LoomScrollPosition? {
+    private func holdScrollPosition(revealing revealed: AnyHashable? = nil) -> LoomScrollPosition? {
         guard let scroll = feedScroll else { return nil }
-        let anchor: LoomView.LoomScrollPosition?
+        let anchor: LoomScrollPosition?
         if let revealed, let item = item(stableId: revealed), let key = rows.key(of: item) {
-            anchor = LoomView.LoomScrollPosition(key: .int(key), offset: insets.top)
+            anchor = LoomScrollPosition(key: .int(key), offset: insets.top)
         } else {
             anchor = readingLineAnchor(height: scroll.frame.height)
         }
@@ -691,12 +691,12 @@ final class NewsFeedList {
         return anchor
     }
 
-    private func heldOffset(_ anchor: LoomView.LoomScrollPosition) -> CGFloat? {
+    private func heldOffset(_ anchor: LoomScrollPosition) -> CGFloat? {
         guard let row = anchor.key.asInt.flatMap(placedRow) else { return nil }
         return layout.documentOffset(showing: row.top, at: anchor.offset, in: listFrame)
     }
 
-    private func releaseIfPlaced(_ anchor: LoomView.LoomScrollPosition) {
+    private func releaseIfPlaced(_ anchor: LoomScrollPosition) {
         guard let view, let held = feedScroll else { return }
         let key = anchor.key.asInt
         let placed = view.rowPosition(in: scrollId).flatMap { $0.key == anchor.key ? $0.offset : nil }
@@ -707,13 +707,13 @@ final class NewsFeedList {
     }
 
     @discardableResult
-    private func syncStickyAvatars(holding anchor: LoomView.LoomScrollPosition?) -> Bool {
+    private func syncStickyAvatars(holding anchor: LoomScrollPosition?) -> Bool {
         heldDocumentOffset = anchor.flatMap(heldOffset)
         defer { heldDocumentOffset = nil }
         return syncStickyAvatars()
     }
 
-    private func finishLayoutPass(anchor: LoomView.LoomScrollPosition?, afterMerge: Bool) {
+    private func finishLayoutPass(anchor: LoomScrollPosition?, afterMerge: Bool) {
         if documentOffset.y != lastOffset {
             didScroll()
         } else {
@@ -745,7 +745,7 @@ final class NewsFeedList {
             return
         }
         let preset = layout.anchor(through: changes, line: line, documentOffset: documentOffset.y, topInset: insets.top, key: rows.key(of:)).map {
-            LoomView.LoomScrollPosition(key: .int($0.key), offset: $0.offset)
+            LoomScrollPosition(key: .int($0.key), offset: $0.offset)
         }
         noteProgrammaticScroll("merge kept top")
         NewsFeedTrace.section("merge") { applyMergeNow(last, revealing: nil, label: "merge kept top \(changes.count)", preset: preset, applyingFirst: Array(changes.dropLast())) }
@@ -809,8 +809,8 @@ final class NewsFeedList {
             return
         }
         let (count, landing, saved) = parked.take()
-        let anchor: LoomView.LoomScrollPosition? = saved.flatMap { saved in
-            item(stableId: saved.stableId).flatMap { rows.key(of: $0) }.map { LoomView.LoomScrollPosition(key: .int($0), offset: saved.offset) }
+        let anchor: LoomScrollPosition? = saved.flatMap { saved in
+            item(stableId: saved.stableId).flatMap { rows.key(of: $0) }.map { LoomScrollPosition(key: .int($0), offset: saved.offset) }
         }
         clearParkedState()
         rows.eagerBudget = 0
@@ -827,14 +827,14 @@ final class NewsFeedList {
         return changes.contains { $0.inserted.contains { ($0.1 as? NewsPostRowItem).map { panels.contains($0.post.identity) } ?? false } }
     }
 
-    private func applyMergeNow(_ transition: NewsFeedUpdate, revealing revealed: AnyHashable?, label: String, preset: LoomView.LoomScrollPosition? = nil, applyingFirst earlier: [NewsFeedUpdate] = []) {
+    private func applyMergeNow(_ transition: NewsFeedUpdate, revealing revealed: AnyHashable?, label: String, preset: LoomScrollPosition? = nil, applyingFirst earlier: [NewsFeedUpdate] = []) {
         let absorbing = absorbsScrollShift
         absorbsScrollShift = true
         defer {
             absorbsScrollShift = absorbing
         }
         let changes = earlier + [transition]
-        var anchor: LoomView.LoomScrollPosition?
+        var anchor: LoomScrollPosition?
         let offsetBefore = documentOffset.y
         if isRestoring || isUnloaded {
             NewsFeedTrace.log("\(scrollId) unload restore live landed rows \(transition.inserted.count) held \(restoreHeld)")
@@ -850,7 +850,7 @@ final class NewsFeedList {
             if let reading, view != nil,
                let row = (transition.inserted + transition.updated).first(where: { $0.1.stableId == reading.stableId })?.1 ?? item(stableId: reading.stableId),
                let key = rows.key(of: row) {
-                anchor = LoomView.LoomScrollPosition(key: .int(key), offset: reading.top(height: row.height))
+                anchor = LoomScrollPosition(key: .int(key), offset: reading.top(height: row.height))
                 anchor.map { hold($0) }
             } else if let preset, feedScroll != nil {
                 anchor = preset
@@ -907,7 +907,7 @@ final class NewsFeedList {
             updateFillingRows(remeasure: false)
         }
         let (kept, top, range) = modeSwitch.landing(layout, anchor: anchor, in: listFrame, key: rows.key(of:))
-        let position = kept.map { LoomView.LoomScrollPosition(key: .int($0.key), offset: $0.offset) }
+        let position = kept.map { LoomScrollPosition(key: .int($0.key), offset: $0.offset) }
         setReach(top: top, showing: range)
         let built = rows.recordsBuilt
         rows.eagerBudget = 0

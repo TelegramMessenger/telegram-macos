@@ -570,7 +570,8 @@ where
 }
 
 mod chat;
-pub use chat::{chat_footer, chat_header, chat_json, chat_media, chat_message, chat_page, chat_service};
+pub use chat::{ChatStream, chat_footer, chat_header, chat_json, chat_media, chat_message, chat_page, chat_service};
+pub(crate) use chat::write_packed_message;
 
 pub fn is_allowed_href(url: &str) -> bool {
     allowed(url)
@@ -657,11 +658,8 @@ pub fn single_message_html(record: &[u8]) -> Option<Vec<u8>> {
     Some(out)
 }
 
-pub fn single_message_runs(record: &[u8]) -> Option<Vec<u8>> {
+fn message_runs(record: &[u8]) -> Option<Vec<Run<'_>>> {
     let (source, marks, edges) = decode_marks(record, false)?;
-    if source.text.is_empty() {
-        return Some(0u32.to_le_bytes().to_vec());
-    }
     let mut position = 0;
     let mut active = BTreeSet::<usize>::new();
     let mut runs = Vec::new();
@@ -679,6 +677,11 @@ pub fn single_message_runs(record: &[u8]) -> Option<Vec<u8>> {
             active.remove(&index);
         }
     }
+    Some(runs)
+}
+
+pub fn single_message_runs(record: &[u8]) -> Option<Vec<u8>> {
+    let runs = message_runs(record)?;
     let mut out = Vec::with_capacity(4 + runs.len() * 32);
     out.extend_from_slice(&u32::try_from(runs.len()).ok()?.to_le_bytes());
     for item in runs {

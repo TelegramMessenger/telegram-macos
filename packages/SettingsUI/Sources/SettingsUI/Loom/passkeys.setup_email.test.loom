@@ -91,3 +91,27 @@ test "email validation rejects embedded spaces, trims valid addresses, and locks
     expectCall("account.verifyLoginEmail", count: 1)
     expect(stage == "code")
 }
+
+test "an address whose code gets no answer can be sent again after 30 seconds" {
+    scenario("sendNoAnswer")
+    handle("primary")
+    advance(29999)
+    expect(activeSend > 0 && stage == "email")
+    advance(1)
+    expect(activeSend == 0 && stage == "email")
+    expectCall("ui.toast", args: ["Please check your internet connection and try again."], count: 1)
+    handle("primary")
+    expectCall("account.sendLoginEmailCode", args: ["fixture@example.test"], count: 2)
+}
+
+test "a code whose check gets no answer can be typed again after 30 seconds" {
+    scenario("verifyNoAnswer")
+    handle("codeInput", args: [["kind": "submit"]])
+    advance(29999)
+    expect(activeVerify > 0 && error == "")
+    advance(1)
+    expect(activeVerify == 0 && !closed)
+    expect(error == "Please check your internet connection and try again.")
+    handle("codeInput", args: [["kind": "submit"]])
+    expectCall("account.verifyLoginEmail", count: 2)
+}

@@ -1,6 +1,6 @@
 import Foundation
 import LocalAnimations
-import LoomCore
+import LoomApp
 import LoomSignalBridge
 import LoomUI
 import LottiePlayer

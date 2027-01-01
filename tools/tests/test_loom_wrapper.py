@@ -126,21 +126,22 @@ mkdir -p "$2" && echo '{}' > "$2/profile.json"
                 self.assertEqual(result.stdout.strip(), name)
             self.assertEqual(len(list((Path(folder) / "shared target").rglob("loomc"))), 2)
 
-    def test_portable_language_server_and_fuzzer_use_rust(self):
+    def test_language_server_fuzzer_and_help_use_rust_on_every_system(self):
         with tempfile.TemporaryDirectory() as folder:
             root, path = self.prepare_wrapper(folder)
             target = root / "target"
             write_script(self.prepare_cargo(root, path) / "release/loomc", 'echo "rust $*"')
             write_script(path / "loomc-telegram", 'mkdir -p "$2" && echo {} > "$2/profile.json"')
-            env = dict(PATH=str(path), HOME=str(root), OSTYPE="linux-gnu", CARGO_TARGET_DIR=str(target))
-            for args in [("lsp",), ("fuzz-input", "json", "7", "0", "1")]:
-                result = subprocess.run([str(root / "tools/loom/loom"), *args], env=env, capture_output=True, text=True, check=True)
-                if args[0] == "lsp":
-                    self.assertIn("rust lsp --repo", result.stdout)
-                    self.assertIn("--profile", result.stdout)
-                    self.assertNotIn("--modules", result.stdout)
-                else:
-                    self.assertEqual(result.stdout, "rust fuzz-input json 7 0 1\n")
+            for system in ("linux-gnu", "darwin"):
+                env = dict(PATH=str(path), HOME=str(root), OSTYPE=system, CARGO_TARGET_DIR=str(target))
+                for args in [("lsp",), ("fuzz-input", "json", "7", "0", "1"), ("help",)]:
+                    with self.subTest(system=system, args=args):
+                        result = subprocess.run([str(root / "tools/loom/loom"), *args], env=env, capture_output=True, text=True, check=True)
+                        if args == ("help",):
+                            self.assertTrue(result.stdout.endswith("\nrust help\n"), result.stdout)
+                        else:
+                            self.assertIn(f"rust {' '.join(args)} --repo {root} --profile ", result.stdout)
+                        self.assertNotIn("--modules", result.stdout)
 
     def run_wrapper(self, root, path, **environment):
         return subprocess.run(

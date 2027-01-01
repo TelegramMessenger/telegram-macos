@@ -320,6 +320,17 @@ test "compact skin rows show the button of a mini app in place of the pin" {
     expectCall("app.activateRow", args: ["bot", "open"], count: 0)
 }
 
+test "compact skin rows mark a draft without text with an arrow and keep its time" {
+    set(tokens: ["chatRowHeight": 62])
+    set(rows: ["width": 328, "head": [], "pinned": [], "rest": [
+        ["id": "reply", "kind": "chat", "typing": "", "badge": "", "title": "Anna", "text": [["text": "Draft:", "color": "red"]], "date": "12:04", "dateContext": ["hasDraft": true, "showsDate": true, "emptyDraft": true]],
+        ["id": "text", "kind": "chat", "typing": "", "badge": "", "title": "Boris", "text": [["text": "Draft: See you"]], "date": "12:05", "dateContext": ["hasDraft": true, "showsDate": true, "emptyDraft": false]],
+        ["id": "secret", "kind": "chat", "typing": "", "badge": "", "title": "Clara", "text": [["text": "Draft:"]], "hidden": true, "date": "12:06", "dateContext": ["hasDraft": true, "showsDate": true, "emptyDraft": true]]
+    ]])
+    expect(element("draft-reply").frame.width == 16 && !element("draft-text").exists && !element("draft-secret").exists)
+    expect(rowDate(rows.rest[0]) == "12:04")
+}
+
 test "compact skin rows show the forward arrow and the small pictures before the text" {
     set(tokens: ["chatRowHeight": 62])
     set(rows: ["width": 328, "head": [], "pinned": [], "rest": [
@@ -605,12 +616,12 @@ test "list paging, native file drops and menu actions retain their target" {
 }
 
 test "forum rail avatars stay in the exposed column and topics retain individual actions" {
-    set(tokens: ["forumRailWidth": 76, "chatRowHeight": 62, "chatTopicRowHeight": 68, "chatTopicIcon": 22, "chatTopicTextLeading": 44])
+    set(tokens: ["forumRailWidth": 76, "chatRowHeight": 62, "chatRowAvatar": 46, "chatTopicRowHeight": 54, "chatTopicIcon": 20, "chatTopicTextLeading": 39])
     set(rows: ["width": 346, "head": [], "pinned": [], "rest": [["id": "rail", "kind": "chat", "avatar": "avatar", "title": "Group_Forum", "hidden": true, "topicIcon": "", "forumOpen": true, "badge": "3"]]])
-    expect(element("avatar-rail").frame.x == 12 && element("avatar-rail").frame.width == 51)
-    expect(element("rail").frame.height == 68)
+    expect(element("avatar-rail").frame.x == 15 && element("avatar-rail").frame.width == 46)
+    expect(element("rail").frame.height == 62)
     set(rows: ["width": 270, "head": [], "pinned": [], "rest": [["id": "topic", "kind": "chat", "title": "Lab", "topicIcon": ":0:16478047:0:Lab", "date": "Tue", "badge": "", "typing": "", "tags": [], "text": []]]])
-    expect(element("topic").frame.height == 68)
+    expect(element("topic").frame.height == 54)
     expect(topicDate(["topicYMD": [2026, 3, 2]], "3/2/26") == "02/03/26")
     expect(topicDate(["topicYMD": [2026, 3, 2]], "Tue") == "Tue")
     tap("topic")

@@ -228,6 +228,7 @@ pub fn message_link(text: &str) -> Option<MessageLink<'_>> {
     }
     let body = without_prefix(text, &["https://", "http://"]).unwrap_or(text);
     let path = without_prefix(body, &["t.me/", "telegram.me/", "www.t.me/"])?;
+    let path = path.split_once('#').map_or(path, |(path, _)| path);
     let path = split_once_separator(path, b'?').0;
     let mut segments = split_separator(path, b'/').filter(|segment| !segment.is_empty());
     let first = segments.next()?;

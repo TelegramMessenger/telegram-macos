@@ -19,6 +19,9 @@ state width = 0
 state height = 0
 state reaction = ["kind": "particles", "mirrored": false, "duration": 0, "copies": []]
 state lottie = false
+state artworkKey = ""
+state artworkFirst = false
+state artworkFinished = false
 state since = 0
 state stickerKey = ""
 state patternReady = false
@@ -33,6 +36,19 @@ on start(showsLottie, at, key) {
     stickerKey = key ?? ""
     if reaction.kind == "pattern" {
         debounce("pattern", reaction.duration) { finishPattern() }
+    }
+}
+
+on artwork(key, first) {
+    artworkKey = key
+    artworkFirst = first
+    artworkFinished = false
+}
+
+on artworkFrame(key, event) {
+    if reaction.kind == "lottie" && key != "" && key == artworkKey && !leaving && !artworkFinished && (event == "end" || event == "failed") {
+        artworkFinished = true
+        emit("artworkFinished")
     }
 }
 
@@ -77,6 +93,8 @@ func burstUnit(w, h) = min(w, h) * 0.72 / burstCanvas
 func burstSide(w, h) = floor(burstEmoji * burstUnit(w, h) * burstBase)
 func boxSide(side, full) = side > 0 ? side : full
 func burstStickerSource(key) = key == "" ? "" : "frames:" + key + ":loop:tint"
+func artworkSource(key, first) = key == "" ? "" : "frames:" + key + ":once:end=" + (first ? "first" : "last") + ":rate=60"
+func artworkSide(side, kind) = kind == "lottie" ? side : floor(side / 2)
 
 component BurstCopy(copy, unit, side, direction, duration, key) {
     TintedMedia(name: burstStickerSource(key), ink: .accent)
@@ -95,20 +113,18 @@ component BurstCopy(copy, unit, side, direction, duration, key) {
 
 component ReactionContent(reaction, lottie, since, w, h) {
     ZStack(alignment: .center) {
-        if reaction.kind == "lottie" {
-            Media("layer:reaction.lottie").frame(width: w, height: h).id("lottie")
-        } else {
-            if lottie {
-                Media("layer:reaction.lottie").frame(width: floor(w / 2), height: floor(h / 2)).id("lottie")
-            }
-            if since > 0 {
-                if reaction.kind == "pattern" {
-                    for copy in slice(reaction.copies, 0, patternReady ? 7 : 1) key copy.id {
-                        BurstCopy(copy: copy, unit: burstUnit(w, h), side: burstSide(w, h), direction: reaction.mirrored ? -1 : 1, duration: reaction.duration, key: stickerKey)
-                    }
-                } else {
-                    Media("layer:reaction.strike").frame(width: w, height: h).id("strike")
+        if reaction.kind == "lottie" || lottie {
+            TintedMedia(name: artworkSource(artworkKey, artworkFirst))
+                .frame(width: artworkSide(w, reaction.kind), height: artworkSide(h, reaction.kind))
+                .onChange { emit("artworkFrame", artworkKey, newValue.event) }.id("lottie")
+        }
+        if reaction.kind != "lottie" && since > 0 {
+            if reaction.kind == "pattern" {
+                for copy in slice(reaction.copies, 0, patternReady ? 7 : 1) key copy.id {
+                    BurstCopy(copy: copy, unit: burstUnit(w, h), side: burstSide(w, h), direction: reaction.mirrored ? -1 : 1, duration: reaction.duration, key: stickerKey)
                 }
+            } else {
+                Media("layer:reaction.strike").frame(width: w, height: h).id("strike")
             }
         }
     }.frame(width: w, height: h)

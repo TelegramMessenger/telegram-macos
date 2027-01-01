@@ -290,12 +290,12 @@ final class ComposerPresentationTests: InputEditorTestCase {
         }
         editor.set(ChatTextInputState(inputText: "😀😀", selectionRange: 0 ..< 0, attributes: [.animated(0 ..< 2, "😀", 71, nil, nil), .animated(2 ..< 4, "😀", 72, nil, nil)]))
         XCTAssertEqual(editor.view.emojiFileIds, [71, 72])
-        XCTAssertEqual(editor.view.containerView.element(id: "71:0")?.style.image, "frames:k71:loop")
+        XCTAssertEqual(editor.view.containerView.visualStyle(ofElement: "71:0")?.image, "frames:k71:loop")
         editor.updatePlayPolicy(.onceEnd)
         XCTAssertEqual(editor.interactions.emojiPlayPolicy, .onceEnd)
-        XCTAssertEqual(editor.view.containerView.element(id: "71:0")?.style.image, "frames:k71:once:end=last")
+        XCTAssertEqual(editor.view.containerView.visualStyle(ofElement: "71:0")?.image, "frames:k71:once:end=last")
         editor.view.setEmojiOpacities([1, 0.3])
-        XCTAssertEqual(editor.view.containerView.element(id: "71:0")?.style.opacity, 1)
-        XCTAssertEqual(editor.view.containerView.element(id: "72:0")?.style.opacity ?? 0, 0.3, accuracy: 0.01)
+        XCTAssertEqual(editor.view.containerView.visualStyle(ofElement: "71:0")?.opacity, 1)
+        XCTAssertEqual(editor.view.containerView.visualStyle(ofElement: "72:0")?.opacity ?? 0, 0.3, accuracy: 0.01)
     }
 }

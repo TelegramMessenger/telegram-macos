@@ -29,6 +29,7 @@ state model = nil from assistantSidebar.state()
 state data = nil
 state hovered = ""
 state animating = [:] from assistantSidebar.animating()
+state loadedAvatars = [:]
 state drag = nil
 state naming = nil
 state confirmation = nil
@@ -231,14 +232,35 @@ component Chevron(open) {
     AssistantDisclosure(glyph: glyph, open: open)
 }
 
+on avatarFrame(id, run, event) {
+    if run == animating[id]?.run {
+        if event == "load" { loadedAvatars[id] = run }
+        if event == "end" || event == "failed" || event == "closed" || (event == "load" && env.reduceMotion) {
+            loadedAvatars[id] = nil
+            assistantSidebar.request("finishAvatar", id, run)
+        }
+    }
+}
+
 component SidebarRow(id, title, symbol, color = "text", selected = false, unread = 0, detail = "", busy = false, image = nil, avatar = nil, indent = 0, project = nil, removable = false, task = nil, detailWidth = 90) {
     let glyph = image == nil ? assistantSidebar.symbol(symbol, 14, 20, color == "accent" ? "accent" : selected ? "text" : "grayIcon") : nil
     let isHovered = hovered == id
+    let animation = avatar == nil ? nil : animating[avatar]
     RowSurface(active: selected, filled: isHovered, variant: .sidebar) {
         AssistantRowContent(title: title, color: color, glyph: glyph, image: image,
-            liveAvatar: image != nil && avatar != nil && animating[avatar] ? avatar : nil,
+            liveAvatar: animation == nil ? nil : [...animation, "loaded": loadedAvatars[avatar] == animation.run],
             selected: selected, unread: unread, detail: detail, busy: busy, playing: !env.reduceMotion,
-            indent: indent, isProject: project != nil, hideDetail: removable && isHovered, detailWidth: detailWidth)
+            indent: indent, isProject: project != nil, hideDetail: removable && isHovered, detailWidth: detailWidth) {
+            slot avatarOverlay(animation) {
+                AgentAvatarAnimation(animation: animation, side: 18, loaded: animation.loaded) {
+                    slot stickerFrame(side) {
+                        Media(agentAvatarSource(animation.key, env.reduceMotion)).frame(width: side, height: side).accessibility(role: "none")
+                            .onChange { emit("avatarFrame", avatar, animation.run, newValue.event) }
+                            .onDisappear { emit("avatarFrame", avatar, animation.run, "closed") }
+                    }
+                }.id("avatar-animation:" + id)
+            }
+        }
         if project != nil {
             HStack(spacing: 0) {
                 HStack(spacing: 0) {
@@ -257,7 +279,7 @@ component SidebarRow(id, title, symbol, color = "text", selected = false, unread
         .onHover {
             if hovering {
                 hovered = id
-                if avatar != nil { assistantSidebar.playAvatar(avatar) }
+                if avatar != nil && !env.reduceMotion { assistantSidebar.playAvatar(avatar) }
             } else if hovered == id {
                 hovered = ""
             }

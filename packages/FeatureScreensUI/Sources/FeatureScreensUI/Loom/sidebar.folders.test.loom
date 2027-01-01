@@ -90,6 +90,14 @@ test "badges sit over the icon's top trailing half, inside the column, on whole 
     expect(element("folder.badge.3").frame.x * m.scale == floor(element("folder.badge.3").frame.x * m.scale) && element("folder.badge.3").frame.y * m.scale == floor(element("folder.badge.3").frame.y * m.scale))
 }
 
+test "All Chats shows its unread chats when the skin asks for it" {
+    handle("update", args: [[...m, "rows": [[...m.rows[0], "unread": 48], m.rows[1]], "tokens": ["allChatsUnread": 1]]])
+    expect(element("folder.badge.-1").text == "48" && rowLabel(m.rows[0]) == "All Chats\nUnread chats: 48")
+    handle("update", args: [[...m, "rows": [[...m.rows[0], "unread": 48], m.rows[1]], "tokens": []]])
+    expect(!element("folder.badge.-1").exists && rowLabel(m.rows[0]) == "All Chats")
+    expect(element("folder.badge.2").text == "334")
+}
+
 test "selection and unread counts reach VoiceOver" {
     expect(rowLabel(m.rows[0]) == "All Chats")
     expect(rowLabel(["title": "People", "unread": 1]) == "People\nUnread chats: 1")

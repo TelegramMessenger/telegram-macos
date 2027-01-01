@@ -11,7 +11,7 @@ final class InstantPageV2MediaSizingTests: XCTestCase {
 
     func testButtonRowsPreserveSourceOrderActionsAndMirroredGeometry() throws {
         let buttons = (0 ..< 9).map { index -> InstantPageButton in
-            let title: RichText = index == 2 ? instantPageDisabledButtonText(.plain("Off")) : .plain("\(index)")
+            let title: RichText = index == 2 ? .concat([.plain("Off"), .fixed(.plain(""))]) : .plain("\(index)")
             let data = EngineMemoryBuffer(data: Data([UInt8(index)]))
             let action: ReplyMarkupButtonAction = index == 1 ? .url("🦆") : .callback(requiresPassword: false, data: data)
             return InstantPageButton(text: title, action: action, color: .danger, isLink: index == 1)

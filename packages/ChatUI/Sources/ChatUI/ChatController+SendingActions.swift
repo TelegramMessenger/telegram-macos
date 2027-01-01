@@ -8,7 +8,6 @@ import ChatModeTypes
 import FeatureNavigation
 import InAppSettings
 import InputDataUI
-import InstantPageRendering
 import TelegramContext
 import TelegramMedia
 import TelegramTheme
@@ -243,11 +242,6 @@ extension ChatController {
                 }
                 if command == "/unsupported_message" || command == "/unsupported_message2" {
                     self.context.engine.insertChatSample(peerId: self.chatInteraction.peerId, threadId: self.chatInteraction.chatLocation.threadId, resolved: command == "/unsupported_message2")
-                    self.chatInteraction.updateInput(with: "")
-                    return
-                }
-                if isChatSyntheticButtonsCommand(input) {
-                    insertSyntheticButtonsMessages(context: self.context, peerId: self.chatInteraction.peerId, threadId: self.chatInteraction.chatLocation.threadId)
                     self.chatInteraction.updateInput(with: "")
                     return
                 }

@@ -36,22 +36,6 @@ struct CanvasTransform: Equatable, Sendable {
 }
 
 enum CanvasVectorGeometry {
-    static func midPoint(
-        start: (x: Double, y: Double),
-        end: (x: Double, y: Double),
-        mid: (x: Double, y: Double)
-    ) -> (x: Double, y: Double) {
-        let distance = hypot(end.x - start.x, end.y - start.y)
-        let angle = atan2(end.y - start.y, end.x - start.x)
-        let p1x = start.x + distance * mid.x * cos(angle)
-        let p1y = start.y + distance * mid.x * sin(angle)
-        let perpendicular = angle + .pi * 0.5
-        return (
-            p1x + distance * mid.y * cos(perpendicular),
-            p1y + distance * mid.y * sin(perpendicular)
-        )
-    }
-
     private static func flatPoints(_ points: [(x: Double, y: Double)], prefix: [Double] = []) -> [Double] {
         var flat = prefix
         flat.reserveCapacity(prefix.count + points.count * 2)

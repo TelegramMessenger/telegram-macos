@@ -193,6 +193,29 @@ fn package(files: &[(&str, &[u8])]) -> Vec<u8> {
     bytes
 }
 
+#[test]
+fn a_reference_can_select_a_non_root_layer_in_a_packaged_model() {
+    let empty = b"#usda 1.0\n( defaultPrim = \"Root\" )\ndef Xform \"Root\" {}\n";
+    let triangle = br#"#usda 1.0
+( defaultPrim = "M" )
+def Mesh "M" {
+    int[] faceVertexCounts = [3]
+    int[] faceVertexIndices = [0, 1, 2]
+    point3f[] points = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]
+}
+"#;
+    let parts = package(&[("empty.usda", empty), ("triangle.usda", triangle)]);
+    let meshes = |target: &str| {
+        let root =
+            format!("#usda 1.0\n( defaultPrim = \"Model\" )\ndef \"Model\" ( prepend references = @{target}@ ) {{}}\n");
+        let data = package(&[("root.usda", root.as_bytes()), ("0/parts.usdz", &parts)]);
+        read(&data, "usdz", Limits::STANDARD, &NoResources).map(|model| model.meshes.len())
+    };
+    assert_eq!(meshes("0/parts.usdz[triangle.usda]"), Ok(1));
+    assert_eq!(meshes("0/parts.usdz"), Err(telegram_models::Error::EmptyModel));
+    assert_eq!(meshes("0/parts.usdz[missing.usda]"), Err(telegram_models::Error::EmptyModel));
+}
+
 struct Seen(Vec<u8>, RefCell<Vec<(usize, Vec<u8>)>>);
 
 impl Resources for Seen {

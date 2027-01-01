@@ -1938,7 +1938,7 @@ private func layoutTableV2(
         heights.append(subLayout.map { Double(ceil($0.contentSize.height) + cellInsets.top + cellInsets.bottom) } ?? .nan)
     }
 
-    guard let laid = placed.layout(columnWidths: finalColumnWidths, heights: heights, borderWidth: borderWidth, mode: .richMessage) else {
+    guard let laid = placed.layout(columnWidths: finalColumnWidths, heights: heights, borderWidth: borderWidth) else {
         return []
     }
     let totalHeight = laid.height

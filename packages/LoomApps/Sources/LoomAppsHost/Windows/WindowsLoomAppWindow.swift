@@ -52,7 +52,7 @@ final class WindowsLoomAppWindow: LoomAppHostSurface {
         dress()
     }
 
-    func show(_ view: LoomView) {
+    func show(_ view: any LoomPageView) {
         guard let root = window?.root else { return }
         root.subviews.forEach { $0.removeFromSuperview() }
         view.frame = root.bounds
