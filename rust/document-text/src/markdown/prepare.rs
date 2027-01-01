@@ -287,6 +287,57 @@ fn find_unescaped(text: &[u8], start: usize, mark: &[u8]) -> Option<usize> {
     None
 }
 
+fn tick_run(text: &[u8], mut index: usize) -> (usize, usize) {
+    let mut ticks = 0;
+    while let Some(end) = after_tick(text, index) {
+        index = end;
+        ticks += 1;
+    }
+    (ticks, index)
+}
+
+fn last_tick_runs(text: &[u8]) -> Vec<(usize, usize)> {
+    let mut last: Vec<(usize, usize)> = Vec::new();
+    let mut index = 0;
+    while index < text.len() {
+        let (ticks, end) = tick_run(text, index);
+        if ticks > 0 {
+            match last.iter_mut().find(|(count, _)| *count == ticks) {
+                Some((_, start)) => *start = index,
+                None => last.push((ticks, index)),
+            }
+        }
+        index = end.max(index + 1);
+    }
+    last
+}
+
+fn cuts_code_span(text: &[u8], body: &Range<usize>, last: &mut Option<Vec<(usize, usize)>>) -> bool {
+    if body.len() > 3 * LONGEST_INLINE_FORMULA || is_wrapped_in_ticks(&text[body.clone()]) {
+        return false;
+    }
+    let mut index = body.start;
+    while index < body.end {
+        if text[index] == b'\\' {
+            index += 2;
+            continue;
+        }
+        let (ticks, end) = tick_run(text, index);
+        if ticks > 0 {
+            let last = last.get_or_insert_with(|| last_tick_runs(text));
+            if last.iter().any(|&(count, start)| count == ticks && start > index) {
+                return true;
+            }
+        }
+        index = end.max(index + 1);
+    }
+    false
+}
+
+fn is_wrapped_in_ticks(body: &[u8]) -> bool {
+    matches!(body, [b'`', inner @ .., b'`'] if !inner.contains(&b'`'))
+}
+
 fn is_space_before(text: &[u8], end: usize) -> bool {
     let mut end = end;
     let mut is_joined = false;
@@ -420,6 +471,7 @@ impl Formulas {
         let mut is_closed = true;
         let mut address: Option<usize> = None;
         let mut is_kept = false;
+        let mut last_ticks = None;
         while let Some(&byte) = text.get(index) {
             let mut ticks = 0;
             while let Some(end) = after_tick(text, index) {
@@ -472,6 +524,7 @@ impl Formulas {
             };
             index = next;
             if let Some((body, end)) = found
+                && !cuts_code_span(text, &body, &mut last_ticks)
                 && self.accept(&text[body], false)
             {
                 output.extend_from_slice(&text[copied..next - 1]);
