@@ -965,18 +965,18 @@ final class AccountMediaTests: XCTestCase {
         }
         StartStore.install()
         let first = try open("stars.marketplace")
-        XCTAssertEqual(first.page.loomView?.runtime.value(of: "recents"), .list([]))
+        XCTAssertEqual(first.page.slotValue("recents"), .list([]))
         first.page.set("data", .record(["ready": true, "market": true, "query": "Plush", "listingCount": 1]))
         first.page.set("query", "Plush")
         first.page.handle("rememberQuery")
-        XCTAssertTrue(Self.wait { first.page.loomView?.runtime.value(of: "recents") == .list([recent]) })
+        XCTAssertTrue(Self.wait { first.page.slotValue("recents") == .list([recent]) })
         XCTAssertNil(LoomScreenController.storeLibraries?(try open("payments.card").page))
 
         try needs("LoomAssetService")
         NotificationCenter.default.post(name: Platform.current.application.notification(.willTerminate), object: nil)
 
         let next = try open("stars.marketplace")
-        XCTAssertTrue(Self.wait { next.page.loomView?.runtime.value(of: "recents") == .list([recent]) })
+        XCTAssertTrue(Self.wait { next.page.slotValue("recents") == .list([recent]) })
     }
 
     private struct StoredIcon: EnginePostboxCoding {
