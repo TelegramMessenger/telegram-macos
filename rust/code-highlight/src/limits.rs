@@ -50,6 +50,9 @@ pub fn normalized_language(language: &str) -> Option<String> {
         "pycon" | "ipython" | "ipython3" => "python",
         "systemverilog" => "verilog",
         "delphi" => "pascal",
+        "pas" => "pascal",
+        "ada95" | "ada2005" => "ada",
+        "nimrod" => "nim",
         "mdx" => "markdown",
         label => label,
     };
