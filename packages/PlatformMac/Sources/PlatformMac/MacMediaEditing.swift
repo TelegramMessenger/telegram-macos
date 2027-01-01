@@ -36,6 +36,13 @@ func macAudioMix(for asset: AVAsset, muted: Bool, trackVolumes: [Int32: Float]) 
     return mix
 }
 
+private func macPictureComposition(of asset: AVAsset, renderSize: CGSize?, frameDuration: (value: Int64, timescale: Int32)?, renderer: PlatformPictureRenderer?, _ render: @escaping (PlatformPicture, Double) -> PlatformPicture) -> AVMutableVideoComposition {
+    let composition = AVMutableVideoComposition.pictures(of: asset, renderer: renderer) { render($0, $1.seconds) }
+    if let renderSize { composition.renderSize = renderSize }
+    if let frameDuration { composition.frameDuration = CMTime(value: frameDuration.value, timescale: frameDuration.timescale) }
+    return composition
+}
+
 final class MacVideoComposition: PlatformVideoComposition {
     let asset: AVAsset
     let videoComposition: AVVideoComposition?
@@ -45,6 +52,10 @@ final class MacVideoComposition: PlatformVideoComposition {
         self.asset = asset
         self.videoComposition = videoComposition
         self.audioMix = audioMix
+    }
+
+    func keepFrameDuration() {
+        (videoComposition as? AVMutableVideoComposition)?.sourceTrackIDForFrameTiming = kCMPersistentTrackID_Invalid
     }
 
     var duration: Double {
@@ -104,12 +115,7 @@ private final class MacVideoCompositionBuilder: PlatformVideoCompositionBuilder 
     }
 
     func applyPictureFilter(renderSize: CGSize?, frameDuration: (value: Int64, timescale: Int32)?, renderer: PlatformPictureRenderer?, _ render: @escaping (PlatformPicture, Double) -> PlatformPicture) {
-        let composition = AVMutableVideoComposition.pictures(of: asset, renderer: renderer) { picture, time in
-            render(picture, time.seconds)
-        }
-        if let renderSize { composition.renderSize = renderSize }
-        if let frameDuration { composition.frameDuration = CMTime(value: frameDuration.value, timescale: frameDuration.timescale) }
-        videoComposition = composition
+        videoComposition = macPictureComposition(of: asset, renderSize: renderSize, frameDuration: frameDuration, renderer: renderer, render)
     }
 
     func applyCustomCompositor(renderSize: CGSize, frameDuration: (value: Int64, timescale: Int32), instructions: [(range: PlatformMediaRange, trackIDs: [Int32], render: (Double, (Int32) -> PlatformPicture?) -> PlatformPicture?)]) {
@@ -339,11 +345,7 @@ final class MacMediaEditing: PlatformMediaEditing {
 
     func makePictureComposition(of source: PlatformMediaSource, renderSize: CGSize?, frameDuration: (value: Int64, timescale: Int32)?, renderer: PlatformPictureRenderer?, _ render: @escaping (PlatformPicture, Double) -> PlatformPicture) -> PlatformVideoComposition {
         let resolved = macResolveMediaSource(source) ?? (AVMutableComposition(), nil, nil)
-        let composition = AVMutableVideoComposition.pictures(of: resolved.asset, renderer: renderer) { picture, time in
-            render(picture, time.seconds)
-        }
-        if let renderSize { composition.renderSize = renderSize }
-        if let frameDuration { composition.frameDuration = CMTime(value: frameDuration.value, timescale: frameDuration.timescale) }
+        let composition = macPictureComposition(of: resolved.asset, renderSize: renderSize, frameDuration: frameDuration, renderer: renderer, render)
         return MacVideoComposition(asset: resolved.asset, videoComposition: composition, audioMix: resolved.audioMix)
     }
 

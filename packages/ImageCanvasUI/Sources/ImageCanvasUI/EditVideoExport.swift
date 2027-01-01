@@ -199,10 +199,12 @@ enum EditVideoRenderer {
         guard let media = Platform.current.mediaEditing else { return nil }
         let enhance = (spec.tools[.enhance] ?? 0) > 0 ? enhancer(for: source, at: preview ? spec.trimStart : 0) : nil
         let fixedRate = !preview && (spec.hasAdjustments || spec.overlay != nil || spec.maximumBytes != nil)
-        return media.makePictureComposition(of: source, renderSize: renderSize, frameDuration: fixedRate ? (1, 30) : nil, renderer: renderer) { picture, time in
+        let composition = media.makePictureComposition(of: source, renderSize: renderSize, frameDuration: fixedRate ? (1, 30) : nil, renderer: renderer) { picture, time in
             progress?(time)
             return render(picture, spec: spec, enhance: enhance, outputSize: preview ? nil : renderSize)
         }
+        if spec.maximumBytes != nil { composition.keepFrameDuration() }
+        return composition
     }
 }
 
