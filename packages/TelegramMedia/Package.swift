@@ -80,7 +80,7 @@ let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
 let engineModules: [Target.Dependency] = ["TelegramCore", "SwiftSignalKit", "RangeSet"].map { .product(name: $0, package: "TelegramEngine") }
 let signals: Target.Dependency = .product(name: "SwiftSignalKit", package: "TelegramEngine")
 let portableTargets: [Target] = [
-    .target(name: "MediaPlaybackControls", dependencies: [platform],
+    .target(name: "MediaPlaybackControls", dependencies: [platform, .product(name: "TelegramRust", package: "TelegramRust")],
             path: "Sources/AudioPlayerCore",
             exclude: ["AudioItem.swift", "AudioPlayerController.swift", "AudioPlaylist.swift", "PeerMediaMusicArtwork.swift"],
             sources: ["MediaPlaybackControlCenter.swift"], swiftSettings: [.define("MEDIA_CONTROLS_ONLY")]),

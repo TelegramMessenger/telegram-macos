@@ -1,3 +1,4 @@
+use crate::control_center::{ControlCenter, NowPlaying, PublishOutcome};
 use crate::item::{
     SongMetadataInput, TextChoice, item_audio_state, item_seek_progress, queues_file, song_metadata,
 };
@@ -10,6 +11,7 @@ pub const OP_OPEN_PLAYBACK: u8 = 0;
 pub const OP_STEP_PLAYBACK: u8 = 1;
 pub const OP_ITEM_STATE: u8 = 2;
 pub const OP_SONG_META: u8 = 3;
+pub const OP_CONTROL_CENTER: u8 = 4;
 
 pub struct Reader<'a>(&'a [u8]);
 
@@ -105,6 +107,176 @@ pub fn put_f64(out: &mut Vec<u8>, value: f64) {
 pub fn put_str(out: &mut Vec<u8>, value: &str) {
     put_u32(out, value.len() as u32);
     out.extend_from_slice(value.as_bytes());
+}
+
+fn put_publish_outcome(out: &mut Vec<u8>, outcome: &PublishOutcome) {
+    let flags = u8::from(outcome.reset_artwork)
+        | (u8::from(outcome.fetch_artwork) << 1)
+        | (u8::from(outcome.wrote) << 2)
+        | (u8::from(outcome.emit_platform) << 3)
+        | (u8::from(outcome.preserve_artwork) << 4);
+    out.push(flags);
+    put_u64(out, outcome.artwork_token);
+    put_u64(out, outcome.publish_count);
+    if outcome.wrote
+        && let Some(item) = &outcome.item
+    {
+        out.push(item.state);
+        put_f64(out, item.duration);
+        put_f64(out, item.elapsed);
+        put_f64(out, item.rate);
+        put_u64(out, outcome.track_identity);
+    }
+}
+
+pub fn handle_control_center(center: &mut ControlCenter, owner: u64, input: &[u8]) -> Option<Vec<u8>> {
+    let mut reader = Reader::new(input);
+    let mut out = Vec::with_capacity(64);
+    match reader.u8()? {
+        0 => {
+            reader.finish()?;
+            let (id, generation) = center.allocate_owner();
+            put_u64(&mut out, id);
+            put_u64(&mut out, generation);
+        }
+        1 => {
+            let locked = reader.bool()?;
+            let now = reader.f64()?;
+            reader.finish()?;
+            let outcome = center.set_locked(locked, now);
+            out.push(u8::from(outcome.changed));
+            if outcome.changed {
+                put_u64(&mut out, outcome.active_owner);
+                out.push(u8::from(outcome.item.is_some()));
+                put_f64(&mut out, outcome.advance_by);
+            }
+        }
+        2 => {
+            let persistent = reader.bool()?;
+            reader.finish()?;
+            let outcome = center.activate(owner, persistent)?;
+            put_u64(&mut out, outcome.detached_owner);
+            put_u64(&mut out, outcome.detached_generation);
+            out.push(u8::from(outcome.start_observing));
+            put_u64(&mut out, outcome.generation);
+        }
+        3 => {
+            let flags = reader.u8()?;
+            let kind = reader.u8()?;
+            let state = reader.u8()?;
+            let now = reader.f64()?;
+            let duration = reader.f64()?;
+            let elapsed = reader.f64()?;
+            let rate = reader.f64()?;
+            let title = reader.string()?.to_owned();
+            let artist = reader.opt_string(flags & 4 != 0)?.map(str::to_owned);
+            let track_identity = reader.opt_string(flags & 8 != 0)?.map(str::to_owned);
+            reader.finish()?;
+            let item = NowPlaying::clamped(
+                title,
+                artist,
+                kind,
+                state,
+                duration,
+                elapsed,
+                rate,
+                track_identity,
+                flags & 2 != 0,
+            );
+            let outcome = center.setup_raw(owner, now, flags & 1 != 0, item);
+            put_publish_outcome(&mut out, &outcome);
+        }
+        4 => {
+            let status = PlaybackStatus::from_u8(reader.u8()?)?;
+            let now = reader.f64()?;
+            let duration = reader.f64()?;
+            let timestamp = reader.f64()?;
+            let rate = reader.f64()?;
+            let title = reader.string()?.to_owned();
+            reader.finish()?;
+            let outcome = center.setup_video(owner, now, title, status, duration, timestamp, rate);
+            put_publish_outcome(&mut out, &outcome);
+        }
+        5 => {
+            let flags = reader.u8()?;
+            let state_kind = reader.u8()?;
+            let account_id = reader.i64()?;
+            let now = reader.f64()?;
+            let position = reader.f64()?;
+            let duration = reader.f64()?;
+            let rate = reader.f64()?;
+            let title = reader.string()?.to_owned();
+            let artist = reader.string()?.to_owned();
+            let cover_id = reader.opt_string(flags & 2 != 0)?.map(str::to_owned);
+            reader.finish()?;
+            let outcome = center.setup_song(
+                owner,
+                now,
+                account_id,
+                flags & 1 != 0,
+                cover_id,
+                state_kind,
+                position,
+                duration,
+                rate,
+                title,
+                artist,
+            );
+            put_publish_outcome(&mut out, &outcome);
+        }
+        6 => {
+            let token = reader.u64()?;
+            let now = reader.f64()?;
+            reader.finish()?;
+            let outcome = center.attach_artwork(owner, token, now);
+            out.push(u8::from(outcome.wrote));
+            out.push(u8::from(outcome.emit_platform));
+            put_u64(&mut out, outcome.publish_count);
+            put_f64(&mut out, outcome.advance_by);
+        }
+        7 => {
+            let bits = reader.u8()?;
+            reader.finish()?;
+            let outcome = center.update_controls(owner, bits & 1 != 0, bits & 2 != 0, bits & 4 != 0);
+            out.push(u8::from(outcome.changed));
+            out.push(outcome.bits);
+            put_u64(&mut out, outcome.controls_count);
+        }
+        8 => {
+            let flags = reader.u8()?;
+            let generation = reader.u64()?;
+            let seek_pos = reader.f64()?;
+            reader.finish()?;
+            out.push(u8::from(center.admit_command(
+                owner,
+                generation,
+                flags & 1 != 0,
+                flags & 2 != 0,
+                seek_pos,
+            )));
+        }
+        9 => {
+            let check_lock = reader.bool()?;
+            let generation = reader.u64()?;
+            reader.finish()?;
+            out.push(u8::from(center.can_perform(owner, generation, check_lock)));
+        }
+        10 => {
+            let flags = reader.u8()?;
+            reader.finish()?;
+            let outcome = center.clear_or_release(owner, flags & 1 != 0, flags & 2 != 0);
+            put_u64(&mut out, outcome.generation);
+            out.push(u8::from(outcome.clear_platform));
+            put_u64(&mut out, outcome.restore_owner);
+        }
+        11 => {
+            reader.finish()?;
+            out.push(u8::from(center.is_locked()));
+            put_u64(&mut out, center.active_owner());
+        }
+        _ => return None,
+    }
+    Some(out)
 }
 
 pub fn put_text_choice(out: &mut Vec<u8>, choice: &TextChoice) {

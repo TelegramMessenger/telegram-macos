@@ -209,12 +209,7 @@ public class APController: Equatable {
         }
         out.append(littleEndian: status.volume.bitPattern)
         out.append(littleEndian: Int64(status.seekId))
-        let kind: UInt8 = switch status.status {
-        case .playing: 0
-        case .paused: 1
-        case let .buffering(initial, playing): 2 + (initial ? 1 : 0) + (playing ? 2 : 0)
-        }
-        out.append(contentsOf: [kind, status.isFailed ? 1 : 0])
+        out.append(contentsOf: [status.status.wireKind, status.isFailed ? 1 : 0])
     }
 
     static func readDisplayState(_ reader: inout TelegramRustReader) -> APState? {

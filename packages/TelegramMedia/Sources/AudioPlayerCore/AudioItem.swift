@@ -67,6 +67,16 @@ public enum APState: Equatable {
     case fetching(Float)
 }
 
+extension MediaPlayerPlaybackStatus {
+    var wireKind: UInt8 {
+        switch self {
+        case .playing: return 0
+        case .paused: return 1
+        case let .buffering(initial, playing): return 2 + (initial ? 1 : 0) + (playing ? 2 : 0)
+        }
+    }
+}
+
 extension MediaPlayerStatus {
     func audioState(at now: Double? = nil) -> APState {
         var bytes: [UInt8] = [2, now == nil ? 0 : 1]
