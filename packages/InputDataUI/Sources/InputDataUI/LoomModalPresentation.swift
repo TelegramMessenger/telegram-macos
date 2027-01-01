@@ -265,6 +265,7 @@ public enum LoomModals {
 public protocol ModalPresentable: LoomDocumentModalContent, LoomPresentable {
     var modal: LoomDocumentModal? { get set }
     var agentScreen: LoomScreenReport { get }
+    var frame: NSRect { get }
     var closable: Bool { get }
     var contentBelowBackground: Bool { get }
     var shouldCloseAllTheSameModals: Bool { get }
@@ -279,6 +280,9 @@ public protocol ModalPresentable: LoomDocumentModalContent, LoomPresentable {
     var redirectMouseAfterClosing: Bool { get }
     var dynamicSize: Bool { get }
     var handleAllEvents: Bool { get }
+    func viewWillAppear(_ animated: Bool)
+    func viewDidAppear(_ animated: Bool)
+    func viewWillDisappear(_ animated: Bool)
     func becomeFirstResponder() -> Bool?
     func escapeKeyAction() -> KeyHandlerResult
     func returnKeyAction() -> KeyHandlerResult
@@ -327,7 +331,7 @@ private extension LoomDocumentModal.KeyResult {
 extension LoomScreenController {
     func chromeFacts(_ meta: LoomRecord) -> LoomRecord {
         let state = LoomModals.pageState.compactMap { key in meta[key]?.asString.flatMap(slotValue).map { (key, $0) } }
-        return ["meta": .record(meta), "state": .record(LoomRecord(Dictionary(uniqueKeysWithValues: state))), "title": .string(defaultBarTitle), "done": doneAction?.first ?? .null, "list": .double(Double(listHeight))]
+        return ["meta": .record(meta), "state": .record(LoomRecord(pairs: state)), "title": .string(defaultBarTitle), "done": doneAction?.first ?? .null, "list": .double(Double(listHeight))]
     }
 }
 
@@ -342,6 +346,10 @@ public extension ModalPresentable {
     var modalBackgroundColor: LoomColor? { modal?.rootView.loomView.theme.colors["modalContainer"] }
     func chromeDidChange(_ answer: LoomRecord) {}
     func modalDidResize(_ size: NSSize, animated: Bool) {}
+    var modalSize: NSSize { frame.size }
+    func modalWillAppear() { viewWillAppear(true); dimWindowControls(true) }
+    func modalDidAppear(_ animated: Bool) { viewDidAppear(animated) }
+    func modalWillDisappear() { viewWillDisappear(true); dimWindowControls(false) }
     var screens: [LoomScreenHost] { (self as? LoomNavigationHost)?.stack ?? (self as? LoomScreenModal).map { [$0.screen] + $0.pages } ?? [] }
     var holdsInput: Bool { screens.contains { ($0 as? LoomScreenController).map { $0.hasUnsavedInput || $0.meta["holdsInput"]?.isTruthy == true } == true } }
     func close() { close(animationType: .common) }
@@ -481,7 +489,6 @@ extension LoomNavigationHost: ModalPresentable {
         }
     }
     public var modalFrame: NSRect { get { _frameRect } set { _frameRect = newValue } }
-    public var modalSize: NSSize { frame.size }
     public func modalAttach(_ modal: LoomDocumentModal?, window: LoomHostWindow) {
         self.modal = modal
         guard let modal else { return }
@@ -499,9 +506,6 @@ extension LoomNavigationHost: ModalPresentable {
         let disposable = (controller.ready.get() |> take(1)).start(next: { _ in ready() })
         return { disposable.dispose() }
     }
-    public func modalWillAppear() { viewWillAppear(true); dimWindowControls(true) }
-    public func modalDidAppear(_ animated: Bool) { viewDidAppear(animated) }
-    public func modalWillDisappear() { viewWillDisappear(true); dimWindowControls(false) }
     public func modalDidDisappear() { viewDidDisappear(true); stack.reversed().forEach { $0.didRemovedFromStack() } }
     public func modalMeasure(_ size: NSSize) { if dynamicSize { modal?.resize(to: size, animated: false) } }
     public func modalFirstResponder() -> LoomFocusTarget? { controller.firstResponder() }
@@ -547,11 +551,12 @@ extension LoomDocumentModal {
         guard let controller = presentable else { return }
         let record = record ?? ModalChromeRecord()
         hostState = record
-        let dim = controller.background, runtime = rootView.loomView.runtime, opens = record.page == nil
-        let page = controller.chromeFacts.merging(["dim": .string(dim.loomSRGBHex), "dimAlpha": .double(Double(dim.alphaComponent)), "edgeBlur": .bool(Platform.current.glass.blurEnabled), "below": .bool(controller.contentBelowBackground)])
+        let opens = record.page == nil, page = controller.chromeFacts
         guard theme || forced || page != record.page else { return }
         record.page = page
-        runtime.handle("read", [.record(page)])
+        let dim = controller.background, runtime = rootView.loomView.runtime
+        let look: LoomRecord = ["dim": .string(dim.loomSRGBHex), "dimAlpha": .double(Double(dim.alphaComponent)), "edgeBlur": .bool(Platform.current.glass.blurEnabled), "below": .bool(controller.contentBelowBackground)]
+        runtime.handle("read", [.record(page.merging(look))])
         guard case let .record(answer)? = runtime.value(of: "chrome") else { return }
         let height = record.footer?["height"], recolored = answer["tokens"] != record.answer["tokens"] || answer["container"] != record.answer["container"]
         record.answer = answer

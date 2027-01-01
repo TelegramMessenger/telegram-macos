@@ -274,7 +274,6 @@ open class LoomScreenModal: ModalPresentable {
     weak var presentationWindow: HandlerWindow?
     public var window: HandlerWindow? { modal?.window ?? presentationWindow ?? screen.window }
     public var frame: NSRect { loaded ? contentFrame : modalFrame }
-    public var modalSize: NSSize { frame.size }
     public func modalLoad() {
         guard !loaded else { return }
         loaded = true
@@ -294,9 +293,6 @@ open class LoomScreenModal: ModalPresentable {
         })
         return { disposable.dispose(); presentation.cancel() }
     }
-    public func modalWillAppear() { viewWillAppear(true); dimWindowControls(true) }
-    public func modalDidAppear(_ animated: Bool) { viewDidAppear(animated) }
-    public func modalWillDisappear() { viewWillDisappear(true); dimWindowControls(false) }
     public func modalDidDisappear() { viewDidDisappear(true) }
     public func modalFirstResponder() -> LoomFocusTarget? { firstResponder() }
     public func modalLayout(_ frame: NSRect, duration: Double?, curve: String) {
