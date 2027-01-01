@@ -434,3 +434,38 @@ fn a_mark_after_a_crlf_code_block_follows_the_utf16_text() {
         ]
     );
 }
+
+fn prose(length: usize) -> String {
+    let words = ["some ", "plain ", "English ", "words ", "here "];
+    let mut text: String = words.iter().cycle().take(length).copied().collect();
+    text.truncate(length);
+    text
+}
+
+#[test]
+fn a_long_text_is_cut_at_a_break_that_costs_little() {
+    let log = format!("Log:\n\n{}", "line of the log.\n".repeat(470));
+    let pair = |first: usize| format!("{}\n\n{}", prose(first), prose(3000));
+    let table = [
+        (format!("1. {}", "字".repeat(6000)), vec![4096, 6003]),
+        (log, vec![4086, 7996]),
+        (prose(8190), vec![4091, 8185, 8190]),
+        (prose(8192), vec![4091, 8185, 8192]),
+        (pair(3000), vec![3002, 6002]),
+        (pair(1500), vec![1502, 4502]),
+        (
+            format!("{}https://{}", "word ".repeat(200), "a".repeat(3492)),
+            vec![1000, 4500],
+        ),
+    ];
+    for (draft, cuts) in table {
+        let parts = split(&draft, &[], &[], 4096).parts;
+        let ends: Vec<_> = parts.iter().map(|part| part.source_end).collect();
+        assert_eq!(
+            ends,
+            cuts,
+            "{:?}",
+            draft.chars().take(12).collect::<String>()
+        );
+    }
+}
