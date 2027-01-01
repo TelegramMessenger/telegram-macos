@@ -190,10 +190,9 @@ final class GalleryVideoPlayback {
         guard let loomView else { return false }
         let local = loomView.convert(point, from: container)
         for id in ["undoVideoCaptions", "adCard"] {
-            if let element = loomView.element(id: id), loomView.rect(of: element).contains(local) { return true }
+            if loomView.pageRect(id: id)?.contains(local) == true { return true }
         }
-        if !controlsHidden, let panel = loomView.element(id: "controlsPanel") {
-            let rect = loomView.rect(of: panel)
+        if !controlsHidden, let rect = loomView.pageRect(id: "controlsPanel") {
             lastControlsPanelRect = (rect, loomView.bounds.size)
             return rect.contains(local)
         }
