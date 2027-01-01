@@ -8,9 +8,10 @@ use crate::{
 use path_raster::Lines;
 
 pub(super) struct Piece {
-    place: Point,
     end: Point,
     size: f64,
+    width: f64,
+    direction: Point,
 }
 
 fn shift(x: f64, y: f64) -> Matrix {
@@ -188,17 +189,25 @@ impl<'a> Painter<'_, 'a> {
             return;
         }
         self.units += value.encode_utf16().count();
-        let [_, _, c, d, x, y] = place.0;
-        let piece =
-            Piece { place: [x, y], end: place.apply([letter.advance, 0.]), size: (c * c + d * d).sqrt().max(0.1) };
+        let [a, b, c, d, x, y] = place.0;
+        let width = a.hypot(b).max(0.1);
+        let piece = Piece {
+            end: place.apply([letter.advance, 0.]),
+            size: c.hypot(d).max(0.1),
+            width,
+            direction: [a / width, b / width],
+        };
         if let Some(last) = &self.last {
-            let step = x - last.end[0];
+            let (dx, dy) = (x - last.end[0], y - last.end[1]);
+            let along = dx * last.direction[0] + dy * last.direction[1];
+            let across = dy * last.direction[0] - dx * last.direction[1];
             let size = piece.size.max(last.size);
-            if (y - last.place[1]).abs() > size * 0.5 || step < -size * 2. {
+            let width = piece.width.max(last.width);
+            if across.abs() > size * 0.5 || along < -width * 2. {
                 if !self.string.ends_with('\n') {
                     self.string.push('\n');
                 }
-            } else if step > size * 0.2 && !self.string.ends_with(' ') && value != " " {
+            } else if along > width * 0.2 && !self.string.ends_with(' ') && value != " " {
                 self.string.push(' ');
             }
         }

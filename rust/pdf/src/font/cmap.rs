@@ -51,7 +51,7 @@ fn number(value: &Object<'_>) -> Option<i64> {
 
 fn units(value: &Object<'_>) -> Option<Box<[u16]>> {
     if let Some(name) = value.name() {
-        return Some(GLYPHS.scalar(name)?.encode_utf16(&mut [0; 2]).to_vec().into_boxed_slice());
+        return Some(GLYPHS.text(name)?.encode_utf16().collect());
     }
     match value.string()? {
         [byte] => Some(Box::new([u16::from(*byte)])),

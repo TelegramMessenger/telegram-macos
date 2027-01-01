@@ -98,6 +98,18 @@ test "French oe, Danish ae and Dutch ij ligatures are found by their two letters
     expect(!fits("Cœur", typed("cour")))
 }
 
+test "Greek names are found without the tonos and with either sigma" {
+    expect(fits("Ελλάδα", typed("ελλαδα")))
+    expect(fits("Ελλάδα", typed("ΕΛΛΑΔΑ")))
+    expect(fits("ΕΛΛΑΔΑ", typed("Ελλάδα")))
+    expect(fits("Οδός Αθηνών", typed("οδοσ αθηνων")))
+    expect(fits("Οδοσ", typed("οδός")))
+    expect(fits("ΟΔΟΣ", typed("οδός")))
+    expect(fits("Μαΐου", typed("μαιου")))
+    expect(fits("Ζωή", typed("ζωη")))
+    expect(!fits("Ζωή", typed("ζωα")))
+}
+
 test "Topic search folds stroked letters along with accents" {
     expect(fits("Łódź", typed("Lodz")))
     expect(fits("Søren", typed("Soren")))
@@ -141,6 +153,23 @@ test "accent folding on names stops above one thousand rows" {
     expect(count(matching(jsonParse("[" + join(range(999), ",") + "]") + [["name": "Résumé.pdf"]], "name", "resume")) == 1)
     expect(count(matching(jsonParse("[" + join(range(1000), ",") + "]") + [["name": "Résumé.pdf"]], "name", "resume")) == 0)
     expect(count(matching(jsonParse("[" + join(range(1000), ",") + "]") + [["name": "Resume.pdf"]], "name", "resume")) == 1)
+}
+
+test "Hebrew vowel points in a name or query are optional" {
+    expect(fits("שָׁלוֹם עֲלֵיכֶם", typed("שלום עליכם")))
+    expect(fits("שלום", typed("שָׁלוֹם")))
+    expect(fits("בְּרֵאשִׁית", typed("בראשית")))
+    expect(fits("Café שָׁלוֹם", typed("שלום cafe")))
+    expect(!fits("שלום", typed("שמות")))
+    expect(!fits("שלום", typed("ֹ")))
+}
+
+test "Azeri schwa is found by the letter e typed on a Turkish keyboard" {
+    expect(fits("Əli Məmmədov", typed("eli memmedov")))
+    expect(fits("Bakı Şəhər", typed("baki seher")))
+    expect(fits("Eli", typed("Əli")))
+    expect(fits("ƏLİ", typed("eli")))
+    expect(!fits("Əli", typed("ali")))
 }
 
 test "a phone has no key hints and a computer names its keys" {

@@ -28,3 +28,24 @@ test "translation choices sort by their displayed names" {
     expect(count(state("items")[0].items) == 2)
     expect(state("items")[0].items[0].title == "German" && state("items")[0].items[1].title == "Spanish")
 }
+
+test "in Spanish an accented language name sorts with its plain letter" {
+    scenario("spanish")
+    handle("menu", args: [["header": false, "paywall": false, "local": "es", "to": "yy", "languages": [
+        ["localizationKey": "Translate.Language.Ukrainian", "codes": ["uk"]],
+        ["localizationKey": "Translate.Language.Estonian", "codes": ["et"]],
+        ["localizationKey": "Translate.Language.Arabic", "codes": ["ar"]],
+        ["localizationKey": "Translate.Language.Turkish", "codes": ["tr"]]
+    ]]])
+    expect(state("items")[0].items[0].title == "Árabe" && state("items")[0].items[1].title == "Estonio" && state("items")[0].items[2].title == "Turco" && state("items")[0].items[3].title == "Ucraniano")
+}
+
+test "in Swedish a name that starts with Ö stays after Z" {
+    scenario("swedish")
+    handle("menu", args: [["header": false, "paywall": false, "local": "sv", "to": "yy", "languages": [
+        ["localizationKey": "Translate.Language.Ukrainian", "codes": ["uk"]],
+        ["localizationKey": "Translate.Language.Uzbek", "codes": ["uz"]],
+        ["localizationKey": "Translate.Language.Estonian", "codes": ["et"]]
+    ]]])
+    expect(state("items")[0].items[0].title == "Estniska" && state("items")[0].items[1].title == "Ukrainska" && state("items")[0].items[2].title == "Östuzbekiska")
+}

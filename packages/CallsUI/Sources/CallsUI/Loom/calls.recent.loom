@@ -19,6 +19,7 @@ import scroll
 import account
 import ui
 import time
+import "telegram:refusals"
 
 state limit = 100
 state data = ["ready": false, "calls": []] from calls.recent(limit)
@@ -153,7 +154,9 @@ on clear(id) {
         ])
         if answer.ok && canClear() {
             clearing = true
-            try { await calls.clearRecent(answer.checked) } catch err { ui.toast(l10n("UnknownError")) }
+            try {
+                if await race(calls.clearRecent(answer.checked), time.sleep(saveReplyTimeout)) == true { ui.info(refusal("timeout")) }
+            } catch err { ui.toast(l10n("UnknownError")) }
             clearing = false
         }
     }
