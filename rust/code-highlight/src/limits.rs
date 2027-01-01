@@ -51,6 +51,9 @@ pub fn normalized_language(language: &str) -> Option<String> {
         "systemverilog" => "verilog",
         "php3" | "php4" | "php5" => "php",
         "delphi" => "pascal",
+        "pas" => "pascal",
+        "ada95" | "ada2005" => "ada",
+        "nimrod" => "nim",
         "mdx" => "markdown",
         label => label,
     };
