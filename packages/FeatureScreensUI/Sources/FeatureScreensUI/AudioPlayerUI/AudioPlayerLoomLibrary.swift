@@ -51,10 +51,9 @@ final class AudioPlayerLoomLibrary {
         let libraries = audioPlayerLibraries { [weak self] in self?.player.controller }
         bind(libraries.bind)
         screen = LoomEmbeddedScreen(.bundled(id: "audio.playerbar", bundle: .module), environment: environment, account: player.context, frame: .zero, state: ["savedVolume": .double(Double(DeviceSettings.unmutedAudioVolume))], libraries: libraries, prefetchImages: false, rendersInitially: false)
-        guard let view = screen?.view else { return }
+        guard let view = screen?.platformView else { return }
         view.layer?.masksToBounds = false
         if #available(macOS 14.0, *) { view.clipsToBounds = false }
-        view.keepsLayoutOnResize = true
         view.autoresizingMask = [.width]
         view.tracksPointerDuringDrag = true
         view.onHostPointerMove = { [weak self] _ in self?.sampleHost() }
@@ -105,11 +104,11 @@ final class AudioPlayerLoomLibrary {
         bind.audioPlayer.dismiss { [weak self] anchor, animated, _ in self?.popovers[anchor]?.close(animated: animated) }
         bind.audioPlayer.sync { [weak self] anchor, value, _ in _ = (self?.popovers[anchor]?.controller as? LoomScreenController)?.handle("sync", [.double(value)]) }
         bind.audioPlayer.setHeight { [weak self] height, realHeight, _ in self?.screen.map { self?.navigation?.showHeader(.audio, view: $0.platformView, height: height, realHeight: realHeight) } }
-        bind.audioPlayer.holdWindow { [weak self] held, _ in self?.hold(held ? self?.screen?.view.hostWindow : nil) }
+        bind.audioPlayer.holdWindow { [weak self] held, _ in self?.hold(held ? self?.screen?.platformView.hostWindow : nil) }
     }
 
     private func present(_ id: String, _ anchor: String?, _ state: LoomRecord) {
-        guard let view = screen?.view, let window = view.hostWindow else { return }
+        guard let view = screen?.platformView, let window = view.hostWindow else { return }
         let controller = player.controller, native = ["player": controller]
         guard let anchor else {
             LoomScreens.present(id, context: controller.context, state: state.dictionary, native: native, window: window)
@@ -128,10 +127,11 @@ final class AudioPlayerLoomLibrary {
     }
 
     private func sampleHost() {
-        guard let view = screen?.view else { return }
+        guard let view = screen?.platformView else { return }
         let window = view.hostWindow, point = window.map { view.convert($0.pointerLocation, from: nil) }
         let facts = AudioHostFacts(width: view.bounds.width, scale: Double(window?.backingScaleFactor ?? System.backingScale), x: point.map { Double($0.x) }, y: point.map { Double($0.y) }, active: window?.isKeyWindow == true)
-        view.performPresentationUpdate { publishHost?(facts) }
+        publishHost?(facts)
+        view.needsLayout = true
     }
 
     private func hold(_ window: PlatformWindow?) {
@@ -142,7 +142,7 @@ final class AudioPlayerLoomLibrary {
 
     private func windowChanged() {
         sampleHost()
-        if screen?.view.window != nil { return observer == nil ? play(player) : () }
+        if screen?.platformView.hostWindow != nil { return observer == nil ? play(player) : () }
         observer = nil
         popovers.values.forEach { $0.close() }
     }
