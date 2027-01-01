@@ -22,6 +22,20 @@ fn recorded_story_levels() {
 }
 
 #[test]
+fn a_peak_on_a_story_bar_boundary_stays_in_the_same_bar_across_pcm_blocks() {
+    let mut samples = [0i16; 301];
+    samples[299] = 100;
+    samples[300] = -400;
+    let bytes: Vec<_> = samples.iter().flat_map(|sample| sample.to_le_bytes()).collect();
+    for split in [0, 100, 256, 300] {
+        let mut wave = StoryWaveform::new(3.0).unwrap();
+        wave.add(&bytes[..split * 2], 0.0);
+        wave.add(&bytes[split * 2..], split as f64 / 8000.0);
+        assert_eq!(&wave.levels()[..3], &[0.25, 1.0, 0.0], "split at {split}");
+    }
+}
+
+#[test]
 fn invalid_times_and_partial_samples_do_not_change_peaks() {
     for invalid in [0.0, -1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
         assert!(StoryWaveform::new(invalid).is_none());
