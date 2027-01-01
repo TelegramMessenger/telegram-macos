@@ -23,6 +23,15 @@ fn break_spaces_longhand_keeps_tabs_and_line_breaks() {
 }
 
 #[test]
+fn padded_list_markers_keep_their_minimum_width() {
+    let data = br#"<ol style="list-style-type:decimal-leading-zero" start="-1"><li>A<li>B<li>C<li value="9">D<li>E</ol>"#;
+    for sanitized in [false, true] {
+        let result = html::read(data, sanitized, |_| false).unwrap();
+        assert_eq!(result.text, b"-1. A\n00. B\n01. C\n09. D\n10. E\n");
+    }
+}
+
+#[test]
 fn libreoffice_clipboard_keeps_list_labels_and_levels() {
     let data = b"<ol>
 \t<li><p style=\"margin-bottom: 0in\">Sign the form</p>
