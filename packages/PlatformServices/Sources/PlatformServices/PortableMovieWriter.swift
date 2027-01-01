@@ -1,4 +1,5 @@
 import Foundation
+import TelegramRust
 
 public struct PlatformMovieEncoders {
     public let picture: (PlatformH264EncoderConfiguration) -> PlatformH264Encoder?
@@ -13,20 +14,20 @@ public struct PlatformMovieEncoders {
 
 public final class PortableMovieWriter: PlatformMovieWriter {
     private enum State { case open, finishing, failed, cancelled, written }
+    private enum Item: UInt8 { case configuration, picture, keyPicture, sound, soundEnd }
 
     private static let timescale: Int32 = 90_000
     private static let videoBitRates = 100_000 ... 50_000_000
     private static let bitsPerPixel = 3
     private static let soundRates = [32_000, 44_100, 48_000]
     private static let soundPacket: Int64 = 1024
-    private static let heldSounds = 3
     private static let maximumSounds = 64
     private static let firstStall = 0.05
     private static let stall = 2.0
-    private static let baselineProfile: UInt8 = 66
-    private static let reorderedFrames = 2
     private static let readerStall = 0.02
-    private static let headerFrameRate = (whole: 60.0, growing: 240.0)
+    private static let partLength = Int64(timescale) / 2
+    private static let partSize = 1 << 20
+    private static let largestPart = 8 << 20
 
     private let url: URL
     private let destination: URL?
@@ -48,16 +49,15 @@ public final class PortableMovieWriter: PlatformMovieWriter {
     private var pendingSounds = 0
     private var pictureTime: Int64 = 0
 
-    private var file: VideoExportFile?
-    private var configuration: Data?
-    private var timeline: VideoExportTimeline
-    private var waitingPictures: [PlatformH264Frame] = []
-    private var waitingSounds: [VideoExportPacket] = []
-    private var lastPicture: PlatformH264Frame?
+    private var movie: UInt64 = 0
+    private var part: [UInt8] = []
+    private var nextPart = PortableMovieWriter.partLength
+    private var sizes: [Int64] = [0, 0]
+    private var reportedSize: Int64 = 0
+    private var isConfigured = false
     private var soundFrames: Int64 = 0
     private var heardRate = 0.0
     private var soundPackets: Int64 = 0
-    private var soundTail: [(data: Data, time: Int64)] = []
 
     public init?(_ url: URL, _ format: PlatformMovieFormat, _ encoders: PlatformMovieEncoders, frameRate: Double = 30, destination: URL? = nil,
                  growth: ((_ size: Int64, _ headerSize: Int64) -> Void)? = nil) {
@@ -86,10 +86,14 @@ public final class PortableMovieWriter: PlatformMovieWriter {
         }
         (self.url, self.format, self.size, self.pictures, sample) = (url, format, size, pictures, encoders.sample)
         (self.destination, self.growth) = (destination, growth)
-        timeline = VideoExportTimeline(timescale: Self.timescale, frameRate: frameRate)
         tracks = VideoExportInterleaving(frameLimit: growth == nil ? 4 : 8)
         (tracks.hasAudio, tracks.audioFinished) = (sounds != nil, sounds == nil)
         queue.setSpecific(key: queueKey, value: true)
+        var settings: [UInt8] = []
+        for number in [size.width, size.height, Int(Self.timescale), soundRate, sounds == nil ? 0 : format.soundChannels, soundBitRate, growth == nil ? 0 : 1] { settings.append(littleEndian: number) }
+        for number in [frameRate, format.expectedSeconds ?? 0] { settings.append(littleEndian: number.bitPattern) }
+        settings += url.path.utf8
+        movie = telegram_movie_open(0, settings, settings.count).object ?? 0
     }
 
     deinit {
@@ -145,11 +149,7 @@ public final class PortableMovieWriter: PlatformMovieWriter {
         guard isGoing else { return }
         guard let packets = sounds.encode(buffer) else { return _ = fail() }
         (soundFrames, heardRate) = (soundFrames + buffer.frameCount, buffer.sampleRate)
-        keep(packets, priming: sounds.primingFrames)
-        let shown = lock.withLock { pictureTime }
-        let ready = soundTail.prefix(max(0, soundTail.count - Self.heldSounds)).prefix { $0.time + Self.soundPacket <= shown }.count
-        for packet in soundTail.prefix(ready) { write(packet, until: .max) }
-        soundTail.removeFirst(ready)
+        put(packets, priming: sounds.primingFrames, until: lock.withLock { pictureTime })
     }
 
     public func append(from reader: PlatformMediaSampleReader) -> Bool {
@@ -237,8 +237,8 @@ public final class PortableMovieWriter: PlatformMovieWriter {
     }
 
     private func discard() {
-        file?.discard()
-        file = nil
+        _ = loom_bridge_free(movie)
+        movie = 0
     }
 
     private func hasRoom() -> Bool {
@@ -270,80 +270,70 @@ public final class PortableMovieWriter: PlatformMovieWriter {
 
     private func add(_ frame: PlatformH264Frame) {
         guard isGoing else { return }
-        if configuration == nil { configuration = frame.decoderConfiguration }
-        guard file == nil else { return write(frame) }
-        waitingPictures.append(frame)
-        if waitingPictures.count >= VideoExportTimeline.reorderProbeCount { open() }
-    }
-
-    private func open() {
-        let isBaseline = configuration.map { $0.dropFirst().first == Self.baselineProfile } ?? false
-        timeline.resolve(presentationTimes: waitingPictures.map(\.presentationTime), minimumDepth: isBaseline ? 0 : Self.reorderedFrames)
-        let audio = sounds.flatMap { _ in
-            VideoExportTrackFormat.aac(sampleRate: soundRate, channels: format.soundChannels, bitRate: soundBitRate,
-                                       configuration: Data(VideoExportTimeline.aacDecoderConfiguration(sampleRate: soundRate, channels: format.soundChannels)))
+        if !isConfigured, let configuration = frame.decoderConfiguration {
+            put(.configuration, configuration)
+            isConfigured = true
         }
-        let seconds = format.expectedSeconds.map { $0.isFinite ? min(max($0, 0), 3600) : 0 } ?? 0
-        let reserved = VideoExportTimeline.reservedHeaderSize(duration: seconds, frameRate: growth == nil ? Self.headerFrameRate.whole : Self.headerFrameRate.growing, audioSampleRate: soundRate)
-        guard let configuration, let video = VideoExportTrackFormat.h264(width: size.width, height: size.height, timescale: Int(Self.timescale), configuration: configuration),
-              let file = VideoExportFile(path: url.path, reservedHeaderSize: reserved, video: video, audio: audio, allowsHeaderAtEnd: true) else { return _ = fail() }
-        self.file = file
-        if let growth {
-            let headerSize = file.headerSize
-            file.onGrowth = { growth($0, headerSize) }
-            growth(headerSize, headerSize)
-        }
-        let (pictures, sounds) = (waitingPictures, waitingSounds)
-        (waitingPictures, waitingSounds) = ([], [])
-        pictures.forEach(write)
-        for packet in sounds where !file.write(packet, to: .audio) { return _ = fail() }
+        put(frame.isKeyFrame ? .keyPicture : .picture, frame.data, time: frame.presentationTime)
+        guard frame.presentationTime >= nextPart, sizes[1] == 0 || part.count >= Self.partSize else { return }
+        nextPart = frame.presentationTime + Self.partLength
+        send()
     }
 
-    private func write(_ frame: PlatformH264Frame) {
-        if let lastPicture { write(lastPicture, duration: 0) }
-        lastPicture = frame
-    }
-
-    private func write(_ frame: PlatformH264Frame, duration: Int64) {
-        let packet = VideoExportPacket(data: frame.data, presentationTime: frame.presentationTime, decodeTime: timeline.decodeTime(presentationTime: frame.presentationTime),
-                                       duration: duration, isKeyframe: frame.isKeyFrame)
-        if file?.write(packet, to: .video) != true { _ = fail() }
-    }
-
-    private func keep(_ packets: [Data], priming: Int64) {
+    private func put(_ packets: [Data], priming: Int64, until shown: Int64) {
         for data in packets {
-            soundTail.append((data, soundPackets * Self.soundPacket - priming))
+            put(.sound, data, time: soundPackets * Self.soundPacket - priming, until: shown)
             soundPackets += 1
         }
     }
 
-    private func write(_ sound: (data: Data, time: Int64), until end: Int64) {
-        guard sound.time < end else { return }
-        let duration = sound.time > end - Self.soundPacket ? end - sound.time : Self.soundPacket
-        let packet = VideoExportPacket(data: sound.data, presentationTime: sound.time, decodeTime: sound.time, duration: duration, isKeyframe: true)
-        guard let file else { return waitingSounds.append(packet) }
-        if !file.write(packet, to: .audio) { _ = fail() }
+    private func put(_ item: Item, _ data: Data = Data(), time: Int64 = 0, until end: Int64 = 0) {
+        part.append(item.rawValue)
+        part.append(littleEndian: time)
+        part.append(littleEndian: end)
+        part.append(littleEndian: Int64(data.count))
+        part.append(contentsOf: data)
+        if part.count >= Self.largestPart { send() }
+    }
+
+    private func send() {
+        if telegram_movie_add(movie, part, part.count, &sizes, 16) != TELEGRAM_RUST_DONE { _ = fail() }
+        part.removeAll(keepingCapacity: true)
+        report()
+    }
+
+    private func report() {
+        for size in [sizes[1], sizes[0]] where size > reportedSize {
+            growth?(size, sizes[1])
+            reportedSize = size
+        }
     }
 
     private func endSound(at end: Int64) {
         guard isGoing, let sounds, heardRate > 0 else { return }
-        if let packets = sounds.finish() { keep(packets, priming: sounds.primingFrames) } else { _ = fail() }
-        let heard = Int64((Double(soundFrames) * Double(soundRate) / heardRate).rounded())
-        for packet in soundTail { write(packet, until: min(heard, end)) }
-        (soundTail, heardRate) = ([], 0)
+        if let packets = sounds.finish() { put(packets, priming: sounds.primingFrames, until: .min) } else { _ = fail() }
+        put(.soundEnd, time: min(Int64((Double(soundFrames) * Double(soundRate) / heardRate).rounded()), end))
+        heardRate = 0
     }
 
     private func close(at end: Int64, soundEnd: Int64) -> Bool {
         endSound(at: soundEnd)
-        if isGoing, file == nil { open() }
-        if isGoing, let lastPicture { write(lastPicture, duration: max(1, end - lastPicture.presentationTime)) }
-        let isWritten = isGoing && lastPicture != nil && file?.finish() == true && destination.map { file?.move(to: $0) == true } ?? true
+        if isGoing { send() }
+        let isWritten = isGoing && finishMovie(at: end)
         let succeeded: Bool = lock.withLock {
             if state == .finishing { state = isWritten ? .written : .failed }
             return state == .written
         }
-        if !succeeded { discard() }
-        file = nil
+        discard()
+        if isWritten, !succeeded { try? FileManager.default.removeItem(at: destination ?? url) }
         return succeeded
+    }
+
+    private func finishMovie(at end: Int64) -> Bool {
+        var input: [UInt8] = []
+        input.append(littleEndian: end)
+        input += (destination?.path ?? "").utf8
+        defer { report() }
+        return telegram_movie_finish(movie, input, input.count, &sizes, 16) == TELEGRAM_RUST_DONE
     }
 }
