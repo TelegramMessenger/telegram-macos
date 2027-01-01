@@ -552,3 +552,10 @@ fn short_arithmetic_names_keep_binary_spacing() {
     assert_same(r"a\sdot b", r"a\cdot b");
     assert_same(r"u\bull v", r"u\bullet v");
 }
+
+#[test]
+fn short_angle_brackets_grow_with_the_inner_product() {
+    assert_same(r"\lang u,v\rang", r"\langle u,v\rangle");
+    assert_same(r"\left\lang\frac12,x\right\rang", r"\left\langle\frac12,x\right\rangle");
+    assert_same(r"\Bigl\lang a,b\Bigr\rang", r"\Bigl\langle a,b\Bigr\rangle");
+}
