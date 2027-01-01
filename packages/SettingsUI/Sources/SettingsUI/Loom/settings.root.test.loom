@@ -1135,3 +1135,18 @@ test "help whose request stays open frees the row after 30 seconds" {
     expect(opening == "")
     expectCall("settingsRoot.openHelp", count: 2)
 }
+
+test "clearing Settings search hides old matches while recent settings load" {
+    set(data: ["ready": true, "modal": true], searching: true, query: "size", results: ["query": "size", "recentIds": nil, "faq": [], "items": [["id": "7", "at": 0, "title": ["key": "AppearanceSettings.TextSize.Header"], "icon": "appearance", "breadcrumbs": []]]])
+    expect(element("7").exists)
+    set(query: "", searchInput: ["items": nil, "faq": [], "recentIds": []])
+    handle("change", args: ["searchInput"])
+    expect(!element("7").exists)
+}
+
+test "recent settings stay while the list of them loads again" {
+    set(data: ["ready": true, "modal": true], searching: true, query: "", results: ["recentIds": ["7"], "faq": [], "items": [["id": "7", "at": 0, "title": ["key": "AppearanceSettings.TextSize.Header"], "icon": "appearance", "breadcrumbs": []]]])
+    set(searchInput: ["items": nil, "faq": [], "recentIds": ["7"]])
+    handle("change", args: ["searchInput"])
+    expect(element("7").exists)
+}
