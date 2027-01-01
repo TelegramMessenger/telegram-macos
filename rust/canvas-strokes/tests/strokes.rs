@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-use telegram_canvas_strokes::{arrow_head, marker_stamps};
+use telegram_canvas_strokes::{arrow_head, dense_points, marker_stamps};
 
 #[test]
 fn incomplete_strokes() {
@@ -62,7 +62,91 @@ fn marker_filters_the_curve_and_then_the_endpoint() {
         [[0.0, 0.0], [8.75, 6.25], [20.0, 0.0]]
     );
     let long = [[0.0, 0.0], [500.0, 0.0], [1000.0, 0.0]];
-    assert_eq!(marker_stamps(&long, 8.0).len(), 50);
+    let stamps = marker_stamps(&long, 8.0);
+    let mut remaining = stamps.iter();
+    for sample in dense_points(&long) {
+        assert!(remaining.any(|&stamp| stamp == sample));
+    }
+    for pair in stamps.windows(2) {
+        let gap = pair[1][0] - pair[0][0];
+        assert!(gap >= 1.0 && gap * 0.55_f64.sin() <= 8.0 * 15.0 / 48.0);
+    }
+}
+
+const MARKER_WIDTH: f64 = 42.1134358974359;
+
+fn swipe(angle: f64, end: f64) -> [[f64; 2]; 4] {
+    [0.0, 25.0, 60.0, end].map(|d| [139.0 + d * angle.cos(), 100.0 + d * angle.sin()])
+}
+
+fn original_stamps(points: &[[f64; 2]]) -> Vec<[f64; 2]> {
+    let mut stamps: Vec<[f64; 2]> = Vec::new();
+    for p in dense_points(points) {
+        if stamps
+            .last()
+            .is_none_or(|last| (p[0] - last[0]).hypot(p[1] - last[1]) >= MARKER_WIDTH / 16.0)
+        {
+            stamps.push(p);
+        }
+    }
+    stamps
+}
+
+#[test]
+fn vertical_marker_reaches_the_tip_without_a_darker_tail() {
+    let points = [[139., 100.], [139., 125.], [139., 160.], [139., 200.]];
+    let stamps = marker_stamps(&points, MARKER_WIDTH);
+    let reach = MARKER_WIDTH * 15.0 / 48.0 / 0.55_f64.cos();
+    assert_eq!(stamps.last(), points.last());
+    for pair in stamps.windows(2) {
+        assert!(pair[1][1] - pair[0][1] <= reach, "detached bar: {pair:?}");
+    }
+    let coverage = |y: f64| {
+        stamps
+            .iter()
+            .filter(|p| (p[1] - y).abs() < reach / 2.0)
+            .count()
+    };
+    let peak = |start| {
+        (start..start + 15)
+            .map(|y| coverage(y as f64))
+            .max()
+            .unwrap()
+    };
+    assert!(peak(178) <= peak(145));
+    let original = original_stamps(&points);
+    let join = original.len() - 2;
+    assert_eq!(stamps[..=join], original[..=join]);
+    let previous = stamps[join][1] - stamps[join - 1][1];
+    for pair in stamps[join..].windows(2) {
+        assert!(((pair[1][1] - pair[0][1]) / previous - 1.0).abs() < 0.05);
+    }
+}
+
+#[test]
+fn marker_only_joins_gaps_that_the_tilted_brush_cannot_span() {
+    let along = -0.55;
+    let across = along + std::f64::consts::FRAC_PI_2;
+    for (angle, end, reach) in [
+        (0.0, 120.0, 15.0 / 0.55_f64.sin()),
+        (along, 136.0, 44.0),
+        (across, 100.0, 15.0),
+    ] {
+        let points = swipe(angle, end);
+        let stamps = marker_stamps(&points, MARKER_WIDTH);
+        assert_eq!(stamps.last(), points.last());
+        for pair in stamps.windows(2) {
+            let gap = (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1]);
+            assert!(gap <= reach * MARKER_WIDTH / 48.0, "{angle}: {pair:?}");
+        }
+    }
+    for (angle, end) in [(0.0, 100.0), (along, 120.0), (across, 80.0)] {
+        let points = swipe(angle, end);
+        assert_eq!(
+            marker_stamps(&points, MARKER_WIDTH),
+            original_stamps(&points)
+        );
+    }
 }
 
 #[test]
