@@ -446,8 +446,9 @@ fn named_link_target(href: &str) -> Cow<'_, str> {
         Some((host, port)) if !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit()) => host,
         _ => address,
     };
-    if host.contains('.')
-        && host.split('.').all(|label| {
+    let dots = ['.', '。', '．', '｡'];
+    if host.contains(dots)
+        && host.split(dots).all(|label| {
             !label.is_empty()
                 && label.chars().all(|ch| ch.is_alphanumeric() || matches!(ch, '-' | '_') || joins_the_last(ch))
         })
