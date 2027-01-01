@@ -519,6 +519,12 @@ component ChatAvatarHold(chat, size, inset = 0, tap = "open", selecting = false)
             .onLongPress { if !selecting { emit("preview", chat.id) } }
             .margin(leading: inset, top: inset).zIndex(1).id("peek-avatar-" + chat.id)
             .focusable(false).accessibility(role: "none")
+    } else if !chat.peerless && !chat.community && (chat.topicIcon ?? "") == "" {
+        HitArea(width: size, height: size)
+            .onTap { if selecting { emit("markChat", chat) } else { app.activateRow(chat.id, tap) } }
+            .onMenu { if !selecting { emit("menu", chat.id) } }
+            .margin(leading: inset, top: inset).zIndex(1).id("press-avatar-" + chat.id)
+            .focusable(false).accessibility(role: "none")
     }
 }
 
