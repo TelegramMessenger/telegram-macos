@@ -71,6 +71,23 @@ final class LoomCompileHelperTests: XCTestCase {
         XCTAssertEqual(helpers.launchCount(of: IsolatedHelper.loomCompile.name), 1)
     }
 
+    func testRequestsOneAfterAnotherRunOnTheSameThread() throws {
+        var threads: [Thread] = []
+        let service = HeadlessIsolatedHelpers.service(.loomCompile) { request, _ in
+            LoomCompileHelper.answer(request, shaderError: { _ in
+                threads.append(Thread.current)
+                return nil
+            })
+        }
+        for index in 0 ..< 3 {
+            let input = LoomCompileRequest(Data("Text(\"\(index)\")".utf8), profile: .screen)
+            let reply = LoomCompileReply(try service.submitAndWait(.loomCompile, payload: input.encode(), timeout: 20), to: input)
+            guard case .compiled? = reply else { return XCTFail("not compiled: \(String(describing: reply))") }
+        }
+        XCTAssertEqual(threads.count, 3)
+        XCTAssertEqual(Set(threads.map(ObjectIdentifier.init)).count, 1)
+    }
+
     func testCompilesThatRunTogetherAnswerWithTheirOwnDocument() throws {
         let lock = NSLock()
         var running = 0, most = 0
