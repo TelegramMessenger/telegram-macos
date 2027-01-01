@@ -4,7 +4,11 @@ import ModelPreviewCore
 import PlatformServices
 
 public enum ModelPreviewGLTF {
-    public static func host() -> IsolatedChannelHost { host(reading: portablePayload) }
+    public static func host() -> IsolatedChannelHost {
+        host { data, format, limits in
+            try payload(from: data, format: format, limits: limits) { image, _ in ModelReader.picture(from: image, limits: limits) }
+        }
+    }
 
     package static func host(reading read: @escaping (_ data: Data, _ format: String, _ limits: ModelPreviewLimits) throws -> Data) -> IsolatedChannelHost {
         IsolatedChannelHost(limits: ModelPreviewRequest.messages, maximumChannels: 2) { channel, kind, body in
@@ -19,12 +23,16 @@ public enum ModelPreviewGLTF {
         }
     }
 
-    private static func portablePayload(_ data: Data, format: String, limits: ModelPreviewLimits) throws -> Data {
+    static func payload(from data: Data, format: String, limits: ModelPreviewLimits, texture: (_ data: Data, _ maximumDimension: Int) -> ModelReader.Picture?) throws -> Data {
+        let model: Data
         if ModelPreviewTrust.gltfFormats.contains(format) {
+            model = try GLTFImporter.payload(from: data, options: GLTFImportOptions(limits: limits))
             guard GLTFImporter.isGLB(data) == (format == "glb") else { throw ModelReaderError.unsupportedFormat }
-            return try GLTFImporter.payload(from: data, options: GLTFImportOptions(limits: limits))
+        } else {
+            model = try ModelReader.payload(from: data, format: format, limits: limits, texture: texture)
         }
-        return try ModelReader.payload(from: data, format: format, limits: limits) { image, _ in ModelReader.picture(from: image, limits: limits) }
+        _ = try ModelPreviewSummary(model, limits: limits)
+        return model
     }
 }
 
@@ -50,11 +58,11 @@ private final class ImportSession {
             guard IsolatedReader.read(body, { try $0.integer(UInt32.self) }) == UInt32(offset) else { return nil }
             if let data = input?.complete {
                 input = nil
-                guard let payload = try? read(data, request.format, request.trust.limits), payload.count <= request.trust.maximumReplyBytes else { return nil }
+                guard let payload = try? read(data, request.format, request.trust.limits), payload.count <= request.maximumReplyBytes else { return nil }
                 output = payload
             }
-            guard input == nil, offset < output.count else { return nil }
-            defer { offset += min(ModelPreviewPages.size, output.count - offset) }
+            guard input == nil, let part = ModelPreviewPages.next(at: offset, done: offset, of: output.count) else { return nil }
+            defer { offset += part.length }
             return ModelPreviewPages.page(output, at: offset)
         default:
             return nil

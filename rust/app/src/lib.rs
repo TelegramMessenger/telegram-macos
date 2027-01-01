@@ -19,6 +19,7 @@ mod jpeg_writer;
 mod markdown_article;
 mod media_checks;
 mod media_mix;
+mod model_rules;
 mod models;
 mod morph_plan;
 mod movie;
@@ -167,7 +168,6 @@ loom_bridge::border! {
     answer telegram_models_read = models::read_sync;
     answer telegram_models_start = models::start;
     answer telegram_models_step = models::step;
-    answer telegram_model_picture = models::picture;
     answer telegram_model_shown = models::shown;
     answer telegram_model_wireframe = models::wireframe;
     answer telegram_svg_prepare = svg::prepare_svg;

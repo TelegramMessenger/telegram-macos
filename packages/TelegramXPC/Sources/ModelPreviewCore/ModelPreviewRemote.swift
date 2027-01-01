@@ -1,5 +1,6 @@
 import Foundation
 import PlatformServices
+import TelegramRust
 
 public enum ModelPreviewRemoteError: Error, Equatable {
     case unavailable, unreadable, connection, timeout, invalidPayload, busy, quarantined, cancelled
@@ -10,13 +11,13 @@ public final class ModelPreviewRemote {
     public typealias Consumer = (_ result: Result<Data, ModelPreviewRemoteError>, _ release: @escaping () -> Void) -> Void
 
     public static let shared = ModelPreviewRemote()
+    package static let maximumRequests = 8
     public static let clientTimeout: TimeInterval = 30
-    private static let pagesAhead = 2
 
     private struct Import {
         let file: FileHandle
         let request: ModelPreviewRequest
-        let ticket: ModelPreviewAdmission.Ticket
+        let ticket: Ticket
         let deadline: DispatchTime?
         let consume: Consumer
         var channel: IsolatedChannel?
@@ -30,8 +31,9 @@ public final class ModelPreviewRemote {
     private let channels: IsolatedChannels
     private let executionTime: TimeInterval
     private let queue = DispatchQueue(label: "org.telegram.modelpreview.remote", qos: .userInitiated)
-    let admission = ModelPreviewAdmission()
-    private var failurePolicy: ModelPreviewFailurePolicy
+    private let admission: UInt64
+    private let failurePolicy: ModelPreviewFailurePolicy
+    private var failures: [UInt8] = []
     private let lock = NSLock()
     private var pending: [UUID: Import] = [:]
 
@@ -39,13 +41,44 @@ public final class ModelPreviewRemote {
         self.init(isEmbedded: Self.isEmbedded(), service: { Platform.current.isolatedService(ModelPreviewRequest.helper) })
     }
 
-    init(isEmbedded: Bool? = true, failurePolicy: ModelPreviewFailurePolicy = ModelPreviewFailurePolicy(), executionTime: TimeInterval = 20,
+    init(isEmbedded: Bool? = true, failurePolicy: ModelPreviewFailurePolicy = ModelPreviewFailurePolicy(), executionTime: TimeInterval = 20, replyBudget: Int = 256 << 20,
          service: @escaping () -> IsolatedService) {
         self.isEmbedded = isEmbedded
         self.failurePolicy = failurePolicy
         self.executionTime = executionTime
         self.service = service
         channels = IsolatedChannels(limits: ModelPreviewRequest.messages, service: service)
+        var limits: [UInt8] = [51]
+        limits.append(littleEndian: UInt64(Self.maximumRequests))
+        limits.append(littleEndian: UInt64(replyBudget))
+        admission = telegram_helper_rules(0, limits, limits.count).object ?? 0
+    }
+
+    deinit { _ = loom_bridge_free(admission) }
+
+    package func take() -> Ticket? {
+        ModelPreviewRules.ask(52, on: admission).map { Ticket(self, ModelPreviewRules.number($0)) }
+    }
+
+    package final class Ticket {
+        private let remote: ModelPreviewRemote
+        let number: UInt64
+        var admission: UInt64 { remote.admission }
+
+        fileprivate init(_ remote: ModelPreviewRemote, _ number: Int) {
+            self.remote = remote
+            self.number = UInt64(number)
+        }
+
+        package func reserve(_ count: Int) -> Bool {
+            ModelPreviewRules.ask(53, words: [number, UInt64(max(0, count))], on: admission) == [1]
+        }
+
+        package func finish() {
+            _ = ModelPreviewRules.ask(54, words: [number], on: admission)
+        }
+
+        deinit { finish() }
     }
 
     public var isAvailable: Bool { isEmbedded ?? (Platform.current.modelPreview != nil && service().isInstalled) }
@@ -77,7 +110,7 @@ public final class ModelPreviewRemote {
         }
         guard isEmbedded != false else { return refuse(.unavailable) }
         guard trust.allows(format) else { return refuse(.unreadable) }
-        guard let ticket = admission.take() else { return refuse(.busy) }
+        guard let ticket = take() else { return refuse(.busy) }
         guard let file = files.openReadOnly(path, maximumBytes: maximum, followLinks: true), let size = files.readOnlySize(file, maximumBytes: maximum),
               let request = ModelPreviewRequest(trust: trust, format: format, count: Int(size)) else { return refuse(.unreadable) }
         lock.withLock { pending[id] = Import(file: file, request: request, ticket: ticket, deadline: deadline, consume: consume) }
@@ -102,14 +135,20 @@ public final class ModelPreviewRemote {
         if next.deadline.map({ $0 <= .now() }) == true {
             result = .failure(.timeout)
         } else if !failurePolicy.contains(next.file, format: next.request.format) {
-            if failurePolicy.allowsConnection() { (result, blamesInput) = load(next, id) } else { result = .failure(.busy) }
+            if window(0) == [1] { (result, blamesInput) = load(next, id) } else { result = .failure(.busy) }
         }
         guard withdraw(id) != nil else { return }
         if blamesInput {
             failurePolicy.record(next.file, format: next.request.format)
-            failurePolicy.recordFailure()
+            failures = window(1) ?? []
         }
         next.finish(result)
+    }
+
+    private func window(_ record: UInt8) -> [UInt8]? {
+        var input = [record]
+        input.append(littleEndian: ProcessInfo.processInfo.systemUptime.bitPattern)
+        return ModelPreviewRules.ask(55, input + failures)
     }
 
     private func load(_ model: Import, _ id: UUID) -> (Result<Data, ModelPreviewRemoteError>, blamesInput: Bool) {
@@ -125,7 +164,7 @@ public final class ModelPreviewRemote {
         } catch {
             let error = error as? ModelPreviewRemoteError ?? .connection
             if error == .timeout || error == .invalidPayload { channels.giveUpHelper(of: channel) }
-            return (.failure(error), error == .invalidPayload || calls.hasModel && (error == .timeout || error == .connection))
+            return (.failure(error), ModelPreviewRules.ask(56, [error == .invalidPayload ? 0 : error == .timeout ? 1 : error == .connection ? 2 : 3, calls.hasModel ? 1 : 0]) == [1])
         }
     }
 
@@ -133,11 +172,15 @@ public final class ModelPreviewRemote {
         let count = model.request.count
         var buffer = [UInt8](repeating: 0, count: min(ModelPreviewPages.size, count))
         func acknowledge() throws { guard try calls.answer(until: limit).isEmpty else { throw ModelPreviewRemoteError.invalidPayload } }
-        for offset in stride(from: 0, to: count, by: ModelPreviewPages.size) {
-            let part = min(ModelPreviewPages.size, count - offset)
-            guard Platform.current.regularFiles.readChunk(model.file, at: Int64(offset), count: part, into: &buffer) == part else { throw ModelPreviewRemoteError.unreadable }
-            if calls.waiting == Self.pagesAhead { try acknowledge() }
-            calls.ask(ModelPreviewRequest.upload, ModelPreviewPages.page(Data(buffer.prefix(part)), at: offset, of: count))
+        var offset = 0, done = 0
+        while let part = ModelPreviewPages.next(at: offset, done: done, of: count) {
+            guard Platform.current.regularFiles.readChunk(model.file, at: Int64(offset), count: part.length, into: &buffer) == part.length else { throw ModelPreviewRemoteError.unreadable }
+            if !part.mayGo {
+                try acknowledge()
+                done += ModelPreviewPages.size
+            }
+            calls.ask(ModelPreviewRequest.upload, ModelPreviewPages.page(Data(buffer.prefix(part.length)), at: offset, of: count))
+            offset += part.length
         }
         while calls.waiting > 0 { try acknowledge() }
     }
@@ -151,9 +194,9 @@ public final class ModelPreviewRemote {
     }
 
     private func download(_ model: Import, _ calls: PageCalls, until limit: DispatchTime) throws -> Data {
-        var pages = ModelPreviewPages(maximum: model.request.trust.maximumReplyBytes, ticket: model.ticket), asked = 0
+        var pages = ModelPreviewPages(maximum: model.request.maximumReplyBytes, ticket: model.ticket), asked = 0
         while true {
-            while asked < pages.total.map({ min($0, pages.received + Self.pagesAhead * ModelPreviewPages.size) }) ?? 1 {
+            while ModelPreviewPages.next(at: asked, done: pages.received, of: pages.total)?.mayGo == true {
                 calls.ask(ModelPreviewRequest.download, IsolatedWriter.write { $0.put(UInt32(asked)) })
                 asked += ModelPreviewPages.size
             }

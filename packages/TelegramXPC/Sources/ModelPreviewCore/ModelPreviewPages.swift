@@ -1,23 +1,28 @@
 import Foundation
 @_exported import LoomModelPayload
 import PlatformServices
+import TelegramRust
+
+package enum ModelPreviewRules {
+    package static func ask(_ operation: UInt8, _ body: some Sequence<UInt8> = [], words: [UInt64] = [], on object: UInt64 = 0) -> [UInt8]? {
+        var input = [operation]
+        for word in words { input.append(littleEndian: word) }
+        input.append(contentsOf: body)
+        return telegram_helper_rules(object, input, input.count).bytes
+    }
+
+    package static func number(_ bytes: some Sequence<UInt8>) -> Int {
+        Int(bytes.reversed().reduce(0) { $0 << 8 | UInt64($1) })
+    }
+}
 
 public enum ModelPreviewTrust: UInt32, CaseIterable {
     case standard = 1, plugin = 2
 
     package static let gltfFormats: Set<String> = ["gltf", "glb"]
-    package static let portableFormats = gltfFormats.union(["usdz", "usd", "usda", "usdc", "obj", "stl", "ply"])
 
     public var limits: ModelPreviewLimits { self == .plugin ? .plugin : .standard }
-    package var maximumReplyBytes: Int { limits.maximumReplyBytes }
-
-    package func allows(_ format: String) -> Bool {
-        Self.portableFormats.contains(format) && (self == .standard || ModelPreviewLimits.pluginExtensions.contains(format))
-    }
-}
-
-public extension ModelPreviewLimits {
-    var maximumReplyBytes: Int { min(maxPayloadBytes, ModelPreviewAdmission.maximumReplyBytesPerRequest) }
+    package func allows(_ format: String) -> Bool { ModelPreviewRequest(trust: self, format: format, count: 1) != nil }
 }
 
 package struct ModelPreviewRequest {
@@ -32,30 +37,30 @@ package struct ModelPreviewRequest {
     package let trust: ModelPreviewTrust
     package let format: String
     package let count: Int
+    package let maximumReplyBytes: Int
+    package let encoded: Data
 
     package init?(trust: ModelPreviewTrust, format: String, count: Int) {
-        guard trust.allows(format), count > 0, count <= trust.limits.maxFileSize else { return nil }
-        self.trust = trust
-        self.format = format
-        self.count = count
-    }
-
-    package var encoded: Data {
+        guard let count = UInt32(exactly: count) else { return nil }
         var writer = IsolatedWriter()
         writer.put(trust.rawValue)
         writer.put(format)
-        writer.put(UInt32(count))
-        return writer.data
+        writer.put(count)
+        self.init(writer.data)
     }
 
-    package static func read(_ data: Data) -> Self? {
-        IsolatedReader.read(data) { reader in
-            guard let trust = ModelPreviewTrust(rawValue: try reader.integer()),
-                  let request = try Self(trust: trust, format: reader.string(maximum: 4), count: Int(reader.integer(UInt32.self)))
-            else { throw IsolatedFailureCode.malformedInput }
-            return request
-        }
+    private init?(_ wire: Data) {
+        var reader = IsolatedReader(wire)
+        guard let answer = ModelPreviewRules.ask(48, wire), let trust = try? ModelPreviewTrust(rawValue: reader.integer()),
+              let format = try? reader.string(maximum: 4), let count = try? reader.integer(UInt32.self) else { return nil }
+        self.trust = trust
+        self.format = format
+        self.count = Int(count)
+        maximumReplyBytes = ModelPreviewRules.number(answer)
+        encoded = wire
     }
+
+    package static func read(_ data: Data) -> Self? { Self(data) }
 }
 
 package struct ModelPreviewPages {
@@ -65,7 +70,7 @@ package struct ModelPreviewPages {
     package private(set) var total: Int?
     package private(set) var isOverBudget = false
     private let maximum: Int
-    private let ticket: ModelPreviewAdmission.Ticket?
+    private let ticket: ModelPreviewRemote.Ticket?
 
     package init(inputCount: Int) {
         maximum = inputCount
@@ -73,7 +78,7 @@ package struct ModelPreviewPages {
         ticket = nil
     }
 
-    package init(maximum: Int, ticket: ModelPreviewAdmission.Ticket) {
+    package init(maximum: Int, ticket: ModelPreviewRemote.Ticket) {
         self.maximum = maximum
         self.ticket = ticket
     }
@@ -92,22 +97,20 @@ package struct ModelPreviewPages {
     }
 
     package mutating func append(_ data: Data) -> Bool {
-        let page: (Int, Data)? = IsolatedReader.read(data) { reader in
-            let offset = Int(try reader.integer(UInt32.self))
-            let count = Int(try reader.integer(UInt32.self))
-            try reader.check(offset == bytes.count && offset < count && count <= maximum && (total == nil || total == count))
-            let part = try reader.slice(maximum: Self.size)
-            try reader.check(part.count == min(Self.size, count - offset))
-            return (count, part)
-        }
-        guard let (count, part) = page else { return false }
-        if total == nil {
-            isOverBudget = ticket?.reserve(count) != true
-            guard !isOverBudget else { return false }
-            total = count
-        }
+        let part = data.dropFirst(Self.headerBytes)
+        let words: [UInt64] = [ticket?.number ?? 0, UInt64(received), UInt64(clamping: maximum), total.map { UInt64($0) } ?? .max, UInt64(part.count)]
+        guard let answer = ModelPreviewRules.ask(49, data.prefix(Self.headerBytes), words: words, on: ticket?.admission ?? 0), answer[0] != 0 else { return false }
+        isOverBudget = answer[0] == 2
+        guard !isOverBudget else { return false }
+        let count = ModelPreviewRules.number(answer.dropFirst())
+        total = count
         if bytes.isEmpty { bytes.reserveCapacity(count) }
         bytes.append(part)
         return true
+    }
+
+    package static func next(at offset: Int, done: Int, of total: Int?) -> (length: Int, mayGo: Bool)? {
+        let words = [UInt64(offset), UInt64(done)] + (total.map { [UInt64($0)] } ?? [])
+        return ModelPreviewRules.ask(50, words: words).map { (ModelPreviewRules.number($0.prefix(4)), $0[4] == 1) }
     }
 }
