@@ -79,4 +79,4 @@ ZStack(alignment: .topLeading) {
                 .focusable(false).onTap { emit("toggleQuote", quote.id) }.id("quote-disclosure-\(quote.id)")
         }
     }
-}.fillWidth().fillHeight()
+}.fillWidth().fillHeight().layoutDirection(controls ? .leftToRight : nil)

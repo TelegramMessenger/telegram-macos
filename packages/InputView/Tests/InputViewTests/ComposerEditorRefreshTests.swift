@@ -771,6 +771,19 @@ class ComposerEditorRefreshTests: ComposerEditorTestCase {
         XCTAssertNil(target.superview)
     }
 
+    func testTheDisclosureOfAQuoteKeepsItsPlaceInARightToLeftInterface() throws {
+        LoomView.setInterfaceRightToLeft(true)
+        defer { LoomView.setInterfaceRightToLeft(false) }
+        let (input, _, storage) = try composer(height: 140)
+        storage.setAttributedString(NSAttributedString(string: "line 1\nline 2\nline 3\nline 4\nline 5", attributes: [
+            .font: LoomFont.systemFont(ofSize: 13), TextInputAttributes.quote: TextInputTextQuoteAttribute(collapsed: false)
+        ]))
+        input.updateTextContainerInset()
+        let target = try XCTUnwrap(input.editorMount.view.subviews.compactMap { $0 as? any LoomPageView }.first { $0.pageRect(id: "quote-disclosure-0") != nil })
+        guard case let .record(quote)? = target.value(of: "quotes")?.asList?.first else { return XCTFail("Expected quote presentation") }
+        XCTAssertEqual(target.pageRect(id: "quote-disclosure-0")?.minX, quote["buttonX"]?.asDouble.map { CGFloat($0) })
+    }
+
     func testTypingMovesQuoteAndEmojiBeforeReturningAndRespectsHorizontalInset() throws {
         let (input, view, storage) = try composer(height: 140)
         var createdEmojiViews = 0

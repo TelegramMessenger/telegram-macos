@@ -52,7 +52,6 @@ final class EditableQuoteDecoration {
         } else {
             let controls = Self.makePage(document: document, controls: true)
             overlay = controls.platformView
-            overlay.userInterfaceLayoutDirection = .leftToRight
             controls.onEvent = { [weak self] name, values in
                 if name == "toggleQuote", let id = values.first?.asInt { self?.toggle?(id) }
             }
