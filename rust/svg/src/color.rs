@@ -44,7 +44,7 @@ pub use tint::Tint;
 pub use tree::{Declaration, Element, Span, Tree};
 pub use words::{Blend, Kind, Name};
 
-pub(crate) use tint::fraction;
+pub(crate) use tint::{degrees, fraction};
 
 use crate::memory::Error;
 use crate::number::{Reach, pixels, starts_number};

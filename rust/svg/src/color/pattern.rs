@@ -54,7 +54,8 @@ impl<'a> Painter<'a> {
         if tile.is_empty() {
             return None;
         }
-        let transform = value(Name::PatternTransform).map_or(Affine::IDENTITY, |text| Matrix::parse(text).into());
+        let parse = |text| Affine::from(Matrix::parse(text, spot.look.font_size, spot.view));
+        let transform = value(Name::PatternTransform).map_or(Affine::IDENTITY, parse);
         let matrix = transform.followed_by(&spot.matrix);
         let length = |[x, y]: Point| (x * x + y * y).sqrt();
         let size = tile.size();
