@@ -316,7 +316,7 @@ public enum LoomMenuDocument {
 }
 
 struct LoomMenuButton {
-    let frame: CGRect, layers: [LoomKeyframeTarget]
+    let frame: CGRect, layers: [LoomKeyframeTarget], hiddenId: String?
 
     init?(_ page: any LoomPageView, event: PlatformInputEvent) {
         guard Platform.current.glass.enabled, event.hostWindow === page.window, page.menuEvent == nil,
@@ -324,7 +324,7 @@ struct LoomMenuButton {
         let point = page.convert(event.locationInWindow, from: nil)
         guard let view = page as? LoomView else {
             guard let button = page.interactiveRegion(at: point) else { return nil }
-            (frame, layers) = (button.frame, page.attachmentLayer(id: button.id).map { [$0] } ?? [])
+            (frame, layers, hiddenId) = (button.frame, page.attachmentLayer(id: button.id).map { [$0] } ?? [], button.id)
             return
         }
         guard let hit = view.pressHit(at: point)?.target ?? view.interactiveElement(at: point),
@@ -337,7 +337,7 @@ struct LoomMenuButton {
             return min(rect.width, rect.height) <= max(bounds.width, bounds.height) * 2
         }
         let id = glass ?? hit.style.id, named = id.isEmpty ? [] : view.attachmentLayers(id: id)
-        frame = glass.flatMap { view.pageRect(id: $0) } ?? bounds
+        (frame, hiddenId) = (glass.flatMap { view.pageRect(id: $0) } ?? bounds, nil)
         layers = named.isEmpty ? view.pressTarget(at: point, includingTaps: true)?.layer.map { [$0] } ?? [] : named
     }
 }
@@ -475,6 +475,7 @@ extension LoomMenuPresenter {
         guard target.width > 0, target.height > 0 else { return }
         let still = Platform.current.accessibility.reduceMotion, radius = style.cornerRadius
         func play(_ root: any LoomPageView, closingAfter seconds: Double? = nil, completion: (() -> Void)? = nil) {
+            if let id = buttonSource?.hiddenId, buttonSource?.layers.isEmpty == true { root.setInteractionHidden(seconds == nil, id: id) }
             guard let growth = Self.growth(from: button, to: target.size, radius: radius, still: still, closingAfter: seconds, asking: view) else { completion?(); return }
             let opens = seconds == nil, duration = growth.panel.duration
             if let buttonSource {
