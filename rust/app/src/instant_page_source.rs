@@ -14,8 +14,8 @@ const STYLES: [Style; 10] = [
     Style::Strike,
     Style::Fixed,
     Style::Marked,
-    Style::Script,
-    Style::Script,
+    Style::Subscript,
+    Style::Superscript,
     Style::Spoiler,
 ];
 
@@ -371,7 +371,7 @@ mod tests {
             (kind(8, &[s("y^2")]), Text::Image("y^2")),
         ];
         use Style::*;
-        let styles = [Card, Bold, Italic, Underline, Strike, Fixed, Marked, Script, Script, Spoiler];
+        let styles = [Card, Bold, Italic, Underline, Strike, Fixed, Marked, Subscript, Superscript, Spoiler];
         texts.extend(
             (10..)
                 .zip(styles)
@@ -580,5 +580,15 @@ mod tests {
             out,
             "[null,true,null,\"\\u0000\\u001f\\u005cé\u{7f}👩\",{\"a\\u0022\":-5,\"b\":2.0,\"c\":1e-7},[]]"
         );
+    }
+
+    #[test]
+    fn swift_codes_keep_lowered_and_raised_digits_apart() {
+        let shown = |code: u8| {
+            let text = kind(2, &[n(2), t("10"), kind(code, &[t("6")])]);
+            given(&[n(1), kind(9, &[n(0), text])].concat()).unwrap()
+        };
+        assert!(shown(17).contains("10₆"));
+        assert!(shown(18).contains("10⁶"));
     }
 }
