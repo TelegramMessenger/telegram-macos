@@ -61,6 +61,7 @@ on change(name) {
     }
 }
 on done() { setEditing(!editing) }
+on key(name) { if name == "escape" && editing { setEditing(false) } else { ui.pass() } }
 on open(id) {
     if id == "events" { channelAdmins.eventLog(peerId) }
     if id == "add" { channelAdmins.add(peerId) }

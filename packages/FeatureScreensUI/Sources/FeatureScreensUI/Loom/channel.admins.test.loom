@@ -222,3 +222,24 @@ test "an admin in the list goes after a yes" {
     handle("remove", args: ["2"])
     expectCall("channelAdmins.remove", args: ["10", "adminRemoved", "2"], count: 1)
 }
+
+test "Escape ends editing and the next Escape leaves the page" {
+    scenario("confirmed")
+    set(data: [...data, "kind": "channel", "creator": true, "accountId": "1", "admins": [["id": "1", "title": "Alice", "isOwner": true, "promotedById": nil, "promotedBy": nil], ["id": "2", "title": "Bob", "isOwner": false, "promotedById": "1", "promotedBy": "Alice"]]])
+    handle("done")
+    expect(editing)
+    handle("key", args: ["escape"])
+    expect(!editing && bar.title == "Navigation.Edit")
+    expectCall("ui.pass", count: 0)
+    handle("key", args: ["escape"])
+    expectCall("ui.pass", count: 1)
+}
+
+test "Return is left to the page while editing" {
+    scenario("confirmed")
+    set(data: [...data, "kind": "channel", "creator": true, "accountId": "1", "admins": [["id": "1", "title": "Alice", "isOwner": true, "promotedById": nil, "promotedBy": nil], ["id": "2", "title": "Bob", "isOwner": false, "promotedById": "1", "promotedBy": "Alice"]]])
+    handle("done")
+    handle("key", args: ["return"])
+    expect(editing)
+    expectCall("ui.pass", count: 1)
+}
