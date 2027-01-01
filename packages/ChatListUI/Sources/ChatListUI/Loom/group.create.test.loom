@@ -530,3 +530,27 @@ test "selected members show the verification file before the name and the status
     expect(element("100.verification.frames").exists && element("100.status.frames").exists)
     expect(element("100.verification.frames").frame.x < element("100.status.frames").frame.x)
 }
+
+test "a link whose release gets no answer can be released again after 30 seconds" {
+    scenario("silentRevoke")
+    handle("remove", args: ["500"])
+    handle("revokeConfirmed")
+    advance(29999)
+    expect(revoking == "500")
+    advance(1)
+    expect(revoking == "" && !revoked)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("remove", args: ["500"])
+    handle("revokeConfirmed")
+    expectCall("peers.revokePublicName", args: ["500"], count: 2)
+}
+
+test "a release that succeeds after the message still frees the slot" {
+    scenario("silentRevoke")
+    handle("remove", args: ["500"])
+    handle("revokeConfirmed")
+    advance(45000)
+    expect(revoked && revoking == "")
+    expect(element("username").exists)
+    expectCall("ui.info", count: 1)
+}
