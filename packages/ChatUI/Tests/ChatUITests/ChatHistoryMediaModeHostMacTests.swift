@@ -3,7 +3,7 @@ import PlatformServices
 import LottiePlayer
 import InputView
 import ChatCore; import ChatHistoryModel; import ChatModeTypes
-@testable import InlineStickerLayer; @testable import InlineStickers
+@testable import InlineStickerLayer
 import InputDataUI
 import LoomCore; @testable import LoomUI
 import TelegramCore; import TelegramTheme; import TelegramUtils

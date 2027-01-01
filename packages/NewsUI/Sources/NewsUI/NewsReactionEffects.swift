@@ -34,7 +34,7 @@ enum NewsReactionEffects {
             let file = (available.centerAnimation ?? available.selectAnimation)._parse()
             return InlineStickerItemLayer(account: context.account, file: file, size: CGSize(width: side * 2, height: side * 2), playPolicy: .framesCount(1))
         case let .custom(fileId):
-            return InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileId, file: nil, emoji: ""), size: CGSize(width: side + 3, height: side + 3))
+            return InlineStickerItemLayer(account: context.account, inlinePacksContext: EmojiFrames.files(for: context.engine), emoji: .init(fileId: fileId, file: nil, emoji: ""), size: CGSize(width: side + 3, height: side + 3))
         case .stars:
             return nil
         }
