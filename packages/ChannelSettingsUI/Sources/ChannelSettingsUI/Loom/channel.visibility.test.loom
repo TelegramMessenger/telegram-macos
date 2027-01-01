@@ -596,3 +596,37 @@ test "the other names can still be moved after the first username is turned off"
     handle("reordered", args: [0, 1])
     expectCall("peers.reorderUsernames", count: 1)
 }
+
+test "members, approval, everyone leaves nothing to discard" {
+    set(data: ["ready": true, "kind": "supergroup", "addressName": nil, "prefix": "https://t.me/", "displayPrefix": "t.me/",
+        "isNew": false, "link": ["url": "https://t.me/+secret", "joined": 2], "joined": [], "canOpenLink": true,
+        "admined": [], "adminedCount": 0, "isPremium": false, "premiumIsBlocked": false, "freeLimit": 10, "premiumLimit": 20,
+        "usernames": [], "discussion": true, "joinToSend": false, "requestToJoin": false, "copyProtected": false])
+    tap("members")
+    tap("approve")
+    tap("everyone")
+    expect(element("approve").exists == false && !hasDraft())
+}
+
+test "the Members switch turned off again leaves nothing to discard" {
+    set(data: ["ready": true, "kind": "supergroup", "addressName": nil, "prefix": "https://t.me/", "displayPrefix": "t.me/",
+        "isNew": false, "link": ["url": "https://t.me/+secret", "joined": 2], "joined": [], "canOpenLink": true,
+        "admined": [], "adminedCount": 0, "isPremium": false, "premiumIsBlocked": false, "freeLimit": 10, "premiumLimit": 20,
+        "usernames": [], "discussion": true, "joinToSend": false, "requestToJoin": false, "copyProtected": false])
+    tap("members")
+    tap("approve")
+    handle("toggle", args: ["members"])
+    expect(!hasDraft())
+}
+
+test "back to members keeps the approval choice as an unsaved change" {
+    set(data: ["ready": true, "kind": "supergroup", "addressName": nil, "prefix": "https://t.me/", "displayPrefix": "t.me/",
+        "isNew": false, "link": ["url": "https://t.me/+secret", "joined": 2], "joined": [], "canOpenLink": true,
+        "admined": [], "adminedCount": 0, "isPremium": false, "premiumIsBlocked": false, "freeLimit": 10, "premiumLimit": 20,
+        "usernames": [], "discussion": true, "joinToSend": false, "requestToJoin": false, "copyProtected": false])
+    tap("members")
+    tap("approve")
+    tap("everyone")
+    tap("members")
+    expect(approved() && hasDraft())
+}

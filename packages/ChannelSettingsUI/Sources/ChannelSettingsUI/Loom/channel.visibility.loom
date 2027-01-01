@@ -90,7 +90,7 @@ func updatedAddressName() {
 }
 func address() = effective() == "public" ? (edited ? username : ownName() ?? "") : ""
 func hasDraft() = !saved && data.kind != "none" && (address() != (savedAddress() ?? "")
-    || allowed() == data.copyProtected || (mode() == "members") != data.joinToSend || approved() != data.requestToJoin)
+    || allowed() == data.copyProtected || (mode() == "members") != data.joinToSend || (joinToSend != "everyone" && approved() != data.requestToJoin) || (joinToSend == "everyone" && data.requestToJoin))
 func mode() = joinToSend ?? (data.joinToSend ? "members" : "everyone")
 func approved() = approve ?? data.requestToJoin
 func allowed() = forwarding ?? !data.copyProtected
