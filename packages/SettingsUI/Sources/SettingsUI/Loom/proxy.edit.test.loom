@@ -157,3 +157,88 @@ test "clearing SOCKS5 credentials drops them instead of keeping empty ones" {
     handle("done")
     expectCall("proxy.check", args: ["checked", "socks5", "proxy2.example.com", "1081", nil, false], count: 1)
 }
+
+test "an address pasted with its port fills both fields in either look" {
+    set(measureButtons: false, kind: "socks5", host: "", port: "")
+    set(host: "10.0.0.2:1080")
+    handle("input", args: ["host", "10.0.0.2:1080"])
+    expect(host == "10.0.0.2" && port == "1080")
+    set(measureButtons: true, kind: "socks5", host: "", port: "")
+    set(host: "10.0.0.2:1080")
+    handle("input", args: ["host", "10.0.0.2:1080"])
+    expect(host == "10.0.0.2" && port == "1080")
+}
+
+test "spaces around a pasted address and port are left out" {
+    set(measureButtons: false, kind: "socks5", host: "", port: "")
+    set(host: "  10.0.0.2:1080 ")
+    handle("input", args: ["host", "  10.0.0.2:1080 "])
+    expect(host == "10.0.0.2" && port == "1080")
+    set(measureButtons: true, kind: "socks5", host: "", port: "")
+    set(host: "  10.0.0.2:1080 ")
+    handle("input", args: ["host", "  10.0.0.2:1080 "])
+    expect(host == "10.0.0.2" && port == "1080")
+}
+
+test "a colon typed after an address moves on to the port" {
+    set(measureButtons: false, kind: "socks5", host: "", port: "")
+    set(host: "10.0.0.2")
+    handle("input", args: ["host", "10.0.0.2"])
+    set(host: "10.0.0.2:")
+    handle("input", args: ["host", "10.0.0.2:"])
+    expect(host == "10.0.0.2" && port == "")
+    handle("input", args: ["port", "1080"])
+    expect(host == "10.0.0.2" && port == "1080")
+    set(measureButtons: true, kind: "socks5", host: "", port: "")
+    set(host: "10.0.0.2")
+    handle("input", args: ["host", "10.0.0.2"])
+    set(host: "10.0.0.2:")
+    handle("input", args: ["host", "10.0.0.2:"])
+    expect(host == "10.0.0.2" && port == "")
+    handle("input", args: ["port", "1080"])
+    expect(host == "10.0.0.2" && port == "1080")
+    expectCall("ui.focus", args: ["port"], count: 2)
+}
+
+test "an address with a port replaces the port that was there" {
+    set(measureButtons: false, kind: "socks5", host: "", port: "")
+    set(port: "443")
+    set(host: "10.0.0.2:1080")
+    handle("input", args: ["host", "10.0.0.2:1080"])
+    expect(host == "10.0.0.2" && port == "1080")
+    set(measureButtons: true, kind: "socks5", host: "", port: "")
+    set(port: "443")
+    set(host: "10.0.0.2:1080")
+    handle("input", args: ["host", "10.0.0.2:1080"])
+    expect(host == "10.0.0.2" && port == "1080")
+}
+
+test "a name or an IPv6 address with a port stays as it was entered" {
+    set(measureButtons: false, kind: "socks5", host: "", port: "")
+    set(host: "proxy.example:1080")
+    handle("input", args: ["host", "proxy.example:1080"])
+    expect(host == "proxy.example:1080" && port == "")
+    set(host: "[::1]:80")
+    handle("input", args: ["host", "[::1]:80"])
+    expect(host == "[::1]:80" && port == "")
+    set(measureButtons: true, kind: "socks5", host: "", port: "")
+    set(host: "proxy.example:1080")
+    handle("input", args: ["host", "proxy.example:1080"])
+    expect(host == "proxy.example:1080" && port == "")
+    set(host: "[::1]:80")
+    handle("input", args: ["host", "[::1]:80"])
+    expect(host == "[::1]:80" && port == "")
+}
+
+test "a Web proxy keeps its address whole" {
+    set(measureButtons: false, kind: "socks5", host: "", port: "")
+    set(kind: "web", port: "443")
+    set(host: "10.0.0.2:1080")
+    handle("input", args: ["host", "10.0.0.2:1080"])
+    expect(host == "10.0.0.2:1080" && port == "443")
+    set(measureButtons: true, kind: "socks5", host: "", port: "")
+    set(kind: "web", port: "443")
+    set(host: "10.0.0.2:1080")
+    handle("input", args: ["host", "10.0.0.2:1080"])
+    expect(host == "10.0.0.2:1080" && port == "443")
+}
