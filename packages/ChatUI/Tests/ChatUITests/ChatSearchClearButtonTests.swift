@@ -78,7 +78,7 @@ extension ChatHistoryMediaModeTests {
         }
         func waitForPopup(in field: ChatSearchView, file: StaticString = #filePath, line: UInt = #line) throws -> LoomPlatformView {
             let prev = Set(root.subviews.map(ObjectIdentifier.init))
-            let popup = { root.subviews.first { !prev.contains(ObjectIdentifier($0)) && ($0 as? LoomView)?.element(id: "suggestions-scroll") != nil } }
+            let popup = { root.subviews.first { !prev.contains(ObjectIdentifier($0)) && ($0 as? any LoomPageView)?.pageRect(id: "suggestions-scroll") != nil } }
             field.setString(query)
             wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in searchResult.messages.first?.id == message.id }, object: nil)], timeout: 5)
             field.onSearch?("searchResponder", .init(state: .Focus, request: query, responder: false))
@@ -88,10 +88,10 @@ extension ChatHistoryMediaModeTests {
         }
         defer { header.updateState(.init(main: .none), animated: false, width: bounds.width - 24) }
         let results = try waitForPopup(in: try openSearch())
-        let list = try XCTUnwrap(results as? LoomView), surface = try XCTUnwrap(list.element(id: "suggestions-surface"))
+        let list = try XCTUnwrap(results as? any LoomPageView), surface = try XCTUnwrap(list.pageRect(id: "suggestions-surface"))
         XCTAssertTrue(results.superview === root && results.nextResponder === root && results.frame == viewport.insetBy(dx: 12, dy: 0))
         let anchor = try XCTUnwrap(document.view.element(id: "glass.panels"))
-        XCTAssertEqual(list.convert(list.rect(of: surface), to: root).minY, document.view.convert(document.view.rect(of: anchor), to: root).maxY + 10)
+        XCTAssertEqual(list.convert(surface, to: root).minY, document.view.convert(document.view.rect(of: anchor), to: root).maxY + 10)
         XCTAssertTrue(slots.contains(ObjectIdentifier(results)))
         setSearch(header, .init(main: .none), animated: true)
         XCTAssertTrue(header.searchController == nil && document.view.element(id: "glass.panels") == nil && searchResult.messages.isEmpty && results.superview == nil)
@@ -102,7 +102,7 @@ extension ChatHistoryMediaModeTests {
 
         _ = context.account.postbox.transaction { $0.updatePeersInternal([group, author, self.user(context.peerId, name: "Me")], update: { $1 }); $0.updatePeerCachedData(peerIds: [peerId]) { _, _ in CachedGroupData().withUpdatedParticipants(.init(participants: [.member(id: author.id, invitedBy: author.id, invitedAt: 0, rank: nil)], version: 0)) } }.start()
         let sender = try openSearch(), shown = Set(root.subviews.map(ObjectIdentifier.init)); sender.initToken()
-        wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in root.subviews.contains { !shown.contains(ObjectIdentifier($0)) && ($0 as? LoomView)?.element(id: "suggestions-scroll") != nil } }, object: nil)], timeout: 5)
+        wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in root.subviews.contains { !shown.contains(ObjectIdentifier($0)) && ($0 as? any LoomPageView)?.pageRect(id: "suggestions-scroll") != nil } }, object: nil)], timeout: 5)
         setSearch(header, .init(main: .none), animated: true)
 
         let reopened = try openSearch(), reopenedResults = try waitForPopup(in: reopened); window.makeFirstResponder(reopened.input); reopened.presentationView.updateNow()
@@ -114,10 +114,10 @@ extension ChatHistoryMediaModeTests {
 
         reopened.setString("harbour")
         wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in header.searchController.flatMap { document.view.element(id: $0.documentRowKey + "|count") } != nil }, object: nil)], timeout: 5)
-        let beforeCancel = try waitForPopup(in: reopened), popup = try XCTUnwrap(beforeCancel as? LoomView)
+        let beforeCancel = try waitForPopup(in: reopened), popup = try XCTUnwrap(beforeCancel as? any LoomPageView)
         jumps.removeAll()
-        let row = try XCTUnwrap(popup.element(id: String(message.id.string.hashValue)))
-        popup.runtime.perform(action: try XCTUnwrap(row.style.onTap), on: row)
+        let row = try XCTUnwrap(popup.pageRect(id: String(message.id.string.hashValue)))
+        window.click(popup, at: CGPoint(x: row.midX, y: row.midY))
         header.searchController?.nextAction()
         XCTAssertTrue(jumps.map(\.id) == [message.id, message.id] && jumps.map(\.usesSearchScroll) == [false, true], "\(jumps)")
         let cancel = try XCTUnwrap(document.view.element(id: try XCTUnwrap(header.searchController?.documentRowKey) + "|cancel"))
