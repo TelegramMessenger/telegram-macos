@@ -900,7 +900,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     static let pagesOnLoomView: Set<String> = [
         "alerts.lockdown_confirm", "audio.playerbar", "call.peer", "calls.navigationbar",
         "channel.eventlog", "chat.dice.stake", "chat.media.preview",
-        "chat.screen", "chat.settings.preview", "chat.wallet.transfer.presentation",
+        "chat.screen", "chat.settings.preview",
         "entertainment.emojies",
         "entertainment.gifs", "entertainment.panel", "entertainment.sidebar", "entertainment.stickers", "gallery.caption", "gallery.video",
         "media.preview_album", "news.home", "news.reader",
