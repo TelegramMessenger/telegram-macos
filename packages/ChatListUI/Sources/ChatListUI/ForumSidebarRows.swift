@@ -25,8 +25,8 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
     public func control(for slot: String) -> LoomNativeControl? {
         switch slot {
         case "forum:rows", "forum:directory":
-            screen?.view.set("directory", .bool(slot == "forum:directory"))
-            return screen.map { LoomHostedControl($0.view, opacity: true) }
+            screen?.set("directory", .bool(slot == "forum:directory"))
+            return screen.map { LoomHostedControl($0.platformView, opacity: true) }
         case "forum:search": return searchResults().map { LoomHostedControl($0.platformView, opacity: true) }
         default: return nil
         }
@@ -82,13 +82,12 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
                 prefetchImages: false
             ) {
                 self.screen = screen
-                ChatListMessageCounters.observe(screen.view, tracker: context.account.viewTracker) { [weak self] key in
+                ChatListMessageCounters.observe(screen.platformView, tracker: context.account.viewTracker) { [weak self] key in
                     guard let self, self.kind == .forum else { return nil }
                     return self.rowsById[key]?.item
                 }
-                screen.view.preferLayerBackedListRendering()
-                screen.view.pausesWhenInactive = true
-                screen.view.setScrollInsets(top: 0, bottom: bottomInset)
+                screen.platformView.pausesWhenInactive = true
+                screen.platformView.setScrollInsets(top: 0, bottom: bottomInset)
                 screen.onEvent = { [weak self] name, args in self?.handleLoomEvent(name, args) }
             }
         }
@@ -120,7 +119,7 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
 
     private func searchResults() -> LoomEmbeddedScreen? {
         if let searchContainer { return searchContainer }
-        let container = makePeerSearchTabs(context: context, frame: screen?.view.bounds ?? .zero, state: "sidebar") { [weak self] in
+        let container = makePeerSearchTabs(context: context, frame: screen?.platformView.bounds ?? .zero, state: "sidebar") { [weak self] in
             (self?.searchController).map { LoomHostedControl($0.view, opacity: true) }
         }
         container?.onEvent = { [weak self] action, args in
@@ -202,12 +201,12 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
         self.content = (items, selectedThreadId, kind, parentPeer)
         let canCreate = kind.showsNewTopic && (parentPeer.peer?._asPeer() as? TelegramChannel)?.hasPermission(.createTopics) == true
         bottomInset = canCreate ? 88 : 0
-        screen?.view.setScrollInsets(top: 0, bottom: bottomInset)
+        screen?.platformView.setScrollInsets(top: 0, bottom: bottomInset)
         searchController?.updateContainerContentInsets(NSEdgeInsets(top: 0, left: 0, bottom: bottomInset, right: 0))
 
         let now = Date()
         dateCache.prepare(now: now, dayStart: Calendar.current.startOfDay(for: now).timeIntervalSince1970)
-        let rowWidth = max(screen?.view.bounds.width ?? 0, 320)
+        let rowWidth = max(screen?.platformView.bounds.width ?? 0, 320)
 
         var built: [(id: String, record: Value)] = []
         built.reserveCapacity(items.count + 1)
@@ -271,13 +270,9 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
         }
 
         guard let screen else { return }
-        screen.view.set("tokens", LoomSkinHost.chat?.tokens ?? .record([:]))
+        screen.set("tokens", LoomSkinHost.chat?.tokens ?? .record([:]))
         _ = screen.handle("update", [.list(rows), .string(selectedId), .bool(kind == .savedMessages), .bool(context.isLite(.animations)), .double(Double(rowWidth))])
-        if let scroll = screen.view.firstScroll() {
-            screen.view.updateNow(preservingScrollOffsetOf: scroll)
-        } else {
-            screen.view.updateNow()
-        }
+        screen.platformView.updateRows(in: "forum.sidebar.rows.list", holding: nil, keepingOffset: true, animated: true)
     }
 
     private func handleLoomEvent(_ name: String, _ args: [Value]) {
@@ -307,7 +302,7 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
         guard let entry = rowsById[rowKey], let content else { return .single(nil) }
         let item = entry.item
         return ChatListRowItem(
-            NSMakeSize(max(screen?.view.bounds.width ?? 0, 320), CGFloat(LoomSkinHost.chat?.chatRowHeight ?? 70)),
+            NSMakeSize(max(screen?.platformView.bounds.width ?? 0, 320), CGFloat(LoomSkinHost.chat?.chatRowHeight ?? 70)),
             context: context,
             stableId: .chatId(item.id, item.renderedPeer.peerId, -1),
             mode: entry.mode,
@@ -332,7 +327,7 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
         guard let screen, let event = Platform.current.input.currentEvent else { return }
         menuDisposable.set((menu(for: rowKey) |> deliverOnMainQueue |> take(1)).start(next: { [weak self, weak screen] menu in
             guard let self, let screen, let menu else { return }
-            var options = LoomMenuOptions(event: event, anchor: screen.view.popoverAnchor(id: rowKey))
+            var options = LoomMenuOptions(event: event, anchor: screen.platformView.popoverAnchor(id: rowKey))
             options.style = LoomMenuDocument.style(presentation.colors)
             options.onShow = { [weak self] in
                 self?.contextMenuRowId = rowKey
@@ -343,7 +338,7 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
                 self.contextMenuRowId = nil
                 _ = self.screen?.handle("setContextMenuRow", [.string("")])
             }
-            self.rowMenu.present(menu, in: screen.view, options: options) { record in
+            self.rowMenu.present(menu, in: screen.platformView, options: options) { record in
                 _ = screen.handle("rowMenu", [record])
             }
         }))

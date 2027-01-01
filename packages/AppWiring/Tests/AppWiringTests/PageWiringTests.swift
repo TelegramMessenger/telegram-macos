@@ -826,17 +826,17 @@ final class PageWiringTests: WiringTestCase {
         defer { articles = [] }
         LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { [window] _ in window }, account: { _ in nil }, menu: { [environment] _ in (environment.context, nil) }))
         libraries.implementAction("scroll.to") { args, _ in asked.append(args) }
-        func open() throws -> (page: LoomScreenController, view: LoomView) {
+        func open() throws -> (page: LoomScreenController, view: any LoomPageView) {
             articles.append(InstantPageArticle(context: context, url: url, webPage: article))
             let page = try load(LoomScreens.controller("instantPage.article", context: context, native: ["title": "", "article": try XCTUnwrap(articles.last)]), CGSize(width: 400, height: 300))
-            let view = try XCTUnwrap(page.loomView)
-            waitUntil("The article is shown") { view.updateNow(); return view.scrollPosition() != nil }
+            let view = try XCTUnwrap(page.platformView)
+            waitUntil("The article is shown") { view.updateNow(); return view.rowPosition(in: "articleScroll") != nil }
             return (page, view)
         }
         let first = try open()
         first.page.handle("toggleDetails", [0, false])
-        first.view.setScrollPosition(.init(key: "block_30", offset: -5))
-        XCTAssertEqual(first.view.scrollPosition(), .init(key: "block_30", offset: -5))
+        first.view.holdRows(in: "articleScroll", at: .init(key: "block_30", offset: -5))
+        XCTAssertEqual(first.view.rowPosition(in: "articleScroll"), .init(key: "block_30", offset: -5))
         first.page.viewWillDisappear(false)
         XCTAssertEqual(asked, [])
         let again = try open()

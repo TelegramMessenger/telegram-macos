@@ -1,5 +1,5 @@
 test "a plain tooltip shows its text in a glass bubble without a button" {
-    set(text: "Hold to record voice.", shown: true, box: ["width": 180, "height": 37.34])
+    set(text: "Hold to record voice.", shown: true)
     expect(element("text").exists == true)
     expect(element("bubble").exists == true)
     expect(element("button").exists == false)
@@ -14,9 +14,9 @@ test "the arrow follows the anchor and stays clear of the rounded corners" {
 }
 
 test "the bubble radius is a capsule for one line and 14 for more" {
-    set(box: ["width": 180, "height": 26 + tailHeight()])
-    expect(radius() == 13)
-    set(box: ["width": 180, "height": 60 + tailHeight()])
+    set(text: "One", markdown: false)
+    expect(radius() == floor((element("content").frame.height - tailHeight()) / 2))
+    set(text: "One\nTwo\nThree\nFour")
     expect(radius() == 14)
 }
 
@@ -50,38 +50,96 @@ test "markdown and spans are read only when asked" {
 }
 
 test "the tooltip sits the gap above its anchor, centred and kept off the window sides" {
-    set(viewport: ["width": 800, "height": 400])
-    handle("place", args: [["midX": 300, "maxY": 100, "offset": 0, "pointer": 300, "anchorHeight": 40, "scale": 2], 120])
-    expect(state("placement").x == 240 && state("placement").y == 104)
-    expect(state("anchorShift") == 0)
-    handle("place", args: [["midX": 20, "maxY": 100, "offset": 3, "pointer": 20, "anchorHeight": 40, "scale": 2], 120])
-    expect(state("placement").x == 10 && state("placement").y == 107)
-    expect(state("anchorShift") == -50)
-    handle("place", args: [["midX": 790, "maxY": 100, "offset": 0, "pointer": 700, "anchorHeight": 40, "scale": 2], 120])
-    expect(state("placement").x == 670)
-    expect(state("anchorShift") == 700 - 670 - 60)
-    handle("place", args: [["midX": 300.3, "maxY": 100, "offset": 0, "pointer": 300.3, "anchorHeight": 40, "scale": 2], 121])
-    expect(state("placement").x == 239.5)
+    scenario("wide")
+    handle("open", args: [["text": "Hold to record", "markdown": false, "button": "", "maxWidth": 350, "align": "center", "seconds": 3, "left": 0, "at": ["x": 280, "y": 300, "width": 40, "height": 40], "point": nil, "gap": 0]])
+    expect(abs(state("place").x + element("hint").frame.width / 2 - 300) <= 0.5)
+    expect(state("place").y + ceil(element("hint").frame.height) == 296)
+    expect(state("place").tail == 0 && state("place").side == "above")
+    handle("open", args: [["text": "Hold to record", "markdown": false, "button": "", "maxWidth": 350, "align": "center", "seconds": 3, "left": 0, "at": ["x": 0, "y": 300, "width": 40, "height": 40], "point": nil, "gap": 3]])
+    expect(state("place").x == 10 && state("place").y + ceil(element("hint").frame.height) == 293)
+    expect(state("place").tail < 0)
+    handle("open", args: [["text": "Hold to record", "markdown": false, "button": "", "maxWidth": 350, "align": "center", "seconds": 3, "left": 0, "at": ["x": 770, "y": 300, "width": 40, "height": 40], "point": 700, "gap": 0]])
+    expect(state("place").x + ceil(element("hint").frame.width) == 790)
+    expect(state("place").tail < 0)
 }
 
 test "a hint near the top points up and fits between either side and the anchor" {
-    set(viewport: ["width": 320, "height": 240])
-    handle("place", args: [["midX": 20, "maxY": 240, "anchorHeight": 40, "offset": 0, "pointer": 20, "scale": 2], 180])
-    expect(state("placement").below == true)
-    expect(state("placement").x == 10 && state("placement").y + ceil(state("box").height) == 196)
+    scenario("narrow")
+    handle("open", args: [["text": "Hold to record", "markdown": false, "button": "", "maxWidth": 350, "align": "center", "seconds": 3, "left": 0, "at": ["x": 0, "y": 0, "width": 40, "height": 40], "point": nil, "gap": 0]])
+    expect(isBelow())
+    expect(state("place").x == 10 && state("place").y == 44)
     expect(startsWith(outline(180, state("box").height, 14, 60), "M14 " + n(state("box").height) + " L166"))
-    handle("place", args: [["midX": 300, "maxY": 240, "anchorHeight": 40, "offset": 0, "pointer": 300, "scale": 2], 180])
-    expect(state("placement").x == 130 && state("placement").y + ceil(state("box").height) == 196)
-    expect(state("anchorShift") == 80)
+    handle("open", args: [["text": "Hold to record", "markdown": false, "button": "", "maxWidth": 350, "align": "center", "seconds": 3, "left": 0, "at": ["x": 280, "y": 0, "width": 40, "height": 40], "point": nil, "gap": 0]])
+    expect(state("place").x + ceil(element("hint").frame.width) == 310 && state("place").y == 44)
+    expect(state("place").tail > 0)
 }
 
 test "a reused hint returns above the bottom button and wraps only at the window margin" {
-    set(viewport: ["width": 320, "height": 240])
+    scenario("narrow")
     expect(textWidth() == 276)
-    handle("place", args: [["midX": 300, "maxY": 40, "anchorHeight": 40, "offset": 0, "pointer": 300, "scale": 2], 300])
-    expect(state("placement").below == false)
-    expect(state("placement").x == 10 && state("placement").y == 44)
-    expect(state("anchorShift") == 140)
-    set(viewport: ["width": 900, "height": 400])
+    handle("open", args: [["text": "Hold to record", "markdown": false, "button": "", "maxWidth": 350, "align": "center", "seconds": 3, "left": 0, "at": ["x": 0, "y": 0, "width": 40, "height": 40], "point": nil, "gap": 0]])
+    expect(isBelow())
+    handle("open", args: [["text": "Hold to record a voice message of any length you like", "markdown": false, "button": "", "maxWidth": 350, "align": "center", "seconds": 3, "left": 0, "at": ["x": 280, "y": 200, "width": 40, "height": 40], "point": nil, "gap": 0]])
+    expect(!isBelow())
+    expect(state("place").x + ceil(element("hint").frame.width) == 310)
+    expect(state("place").y + ceil(element("hint").frame.height) == 196)
+}
+
+test "a wide window keeps the text at its largest width" {
+    scenario("wide")
     expect(textWidth() == 350)
+}
+
+test "a hint asks to go after its time and is gone once it has faded" {
+    handle("open", args: [["text": "Hold to record", "markdown": false, "button": "", "maxWidth": 350, "align": "center", "seconds": 2, "left": 0, "at": ["x": 280, "y": 300, "width": 40, "height": 40], "point": nil, "gap": 0]])
+    expect(isVisible())
+    advance(1999)
+    expectEvent("timeout", count: 0)
+    advance(1)
+    expectEvent("timeout", count: 1)
+    handle("close", args: [true])
+    expect(!isVisible())
+    advance(199)
+    expectEvent("closed", count: 0)
+    advance(1)
+    expectEvent("closed", count: 1)
+    advance(5000)
+    expectEvent("timeout", count: 1)
+    expectEvent("closed", count: 1)
+}
+
+test "a hint opened again before it has faded stays" {
+    handle("open", args: [["text": "Hold to record", "markdown": false, "button": "", "maxWidth": 350, "align": "center", "seconds": 3, "left": 0, "at": ["x": 280, "y": 300, "width": 40, "height": 40], "point": nil, "gap": 0]])
+    handle("close", args: [true])
+    advance(100)
+    handle("open", args: [["text": "Second", "markdown": false, "button": "", "maxWidth": 350, "align": "center", "seconds": 5, "left": 0, "at": ["x": 280, "y": 300, "width": 40, "height": 40], "point": nil, "gap": 0]])
+    expect(isVisible() && element("text").text == "Second")
+    advance(4900)
+    expectEvent("closed", count: 0)
+    expectEvent("timeout", count: 0)
+    advance(100)
+    expectEvent("timeout", count: 1)
+}
+
+test "slow mode counts down by itself and stops at the last second" {
+    handle("open", args: [["text": "Wait", "markdown": false, "button": "", "maxWidth": 350, "align": "center", "seconds": 30, "left": 62, "at": ["x": 280, "y": 300, "width": 40, "height": 40], "point": nil, "gap": 0]])
+    expect(element("text").text == "Wait")
+    advance(900)
+    expect(state("left") == 62)
+    advance(100)
+    expect(state("left") == 61 && element("text").text == waitText(61))
+    advance(2000)
+    expect(state("left") == 59)
+    handle("close", args: [false])
+    advance(5000)
+    expect(state("left") == 59)
+    handle("open", args: [["text": "Wait", "markdown": false, "button": "", "maxWidth": 350, "align": "center", "seconds": 30, "left": 2, "at": ["x": 280, "y": 300, "width": 40, "height": 40], "point": nil, "gap": 0]])
+    advance(1000)
+    expect(state("left") == 1 && element("text").text == waitText(1))
+    advance(9000)
+    expect(state("left") == 1)
+}
+
+test "the time left is shown in minutes and seconds" {
+    expect(twoDigits(0) == "00" && twoDigits(9) == "09" && twoDigits(10) == "10")
 }

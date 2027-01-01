@@ -195,7 +195,7 @@ final class ChatLoomMediaArtwork {
         case .file, .music, .voice:
             value = (input.media as? TelegramMediaFile).map {
                 audio($0, kind: input.kind, context: input.context, parent: input.parent, size: input.size,
-                      presentation: presentation, page: view, packedBytes: input.packedBytes, passiveMusic: input.passiveMusic)
+                      presentation: presentation, packedBytes: input.packedBytes, passiveMusic: input.passiveMusic)
             } ?? .null
         case .none:
             value = .null
@@ -267,7 +267,7 @@ final class ChatLoomMediaArtwork {
     }
 
     func audio(_ file: TelegramMediaFile, kind: ChatLoomMediaView.Kind, context: any AccountContextProtocol, parent: EngineRawMessage?, size: CGSize,
-               presentation: ChatMediaPresentation, page: LoomView, packedBytes: Int64? = nil, passiveMusic: Bool = false) -> Value {
+               presentation: ChatMediaPresentation, packedBytes: Int64? = nil, passiveMusic: Bool = false) -> Value {
         let color = ChatLoomTextBubble.color
         let rendered = (file.resource as? LocalFileVideoMediaResource).map { PendingVideoRenders.shared.bytes(of: $0.path) }
         var fields: [String: Value] = [
@@ -294,11 +294,7 @@ final class ChatLoomMediaArtwork {
         default:
             fields["icon"] = .string(icons.admit([presentation.playThumb])?.first ?? "")
             fields["waveColor"] = .string(color(presentation.waveformBackground))
-            if page.dispatch("measureWaveform", [.double(Double(size.width))]),
-               let width = page.value(of: "waveWidth")?.asDouble, width > 0 {
-                let peaks = ChatLoomDrawnWebpageMedia.waveformPeaks(voiceWaveform(file), width: CGFloat(width))
-                fields["peaks"] = peaks.map { .list($0.map { .double(Double($0)) }) } ?? .null
-            }
+            fields["peaks"] = voiceWaveform(file).map { .list(ChatLoomDrawnAudioImages.waveformLevels($0).samples.map { .int(Int($0)) }) } ?? .null
         }
         return .record(LoomRecord(fields))
     }

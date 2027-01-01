@@ -17,44 +17,33 @@ open class LoomScreenModal: ModalPresentable {
     public var modalFrame: NSRect
     private var contentFrame: NSRect = .zero
     private var loaded = false
-    public static let contentTopInset: CGFloat = 46
     static let minimumWidth: CGFloat = 280
     public let screen: LoomScreenController
-    private let interactions: ModalInteractions?
-    private let keepsHeaderEdge: Bool
-    private var keepsHeaderEdgeVisible: Bool { keepsHeaderEdge || meta["keepsHeaderEdgeVisible"]?.isTruthy == true }
-    var hidesInactiveHeaderTitle = false
-    public var leftModalHeader: ModalHeaderData? { didSet { updateHeaderInset() } }
-    public var meta: LoomRecord {
-        didSet {
-            appliedHeader = nil
-            updateHeaderInset()
-        }
-    }
+    var footerView: LoomView?
+    private var installsCloseButton = false
+    public var meta: LoomRecord { didSet { refresh() } }
     public var onAppear: ((LoomScreenModal) -> Void)?
     private(set) var pages: [LoomScreenController] = []
     private var pendingPage: LoomScreenController?
     private var pageReadiness: MetaDisposable?
     public var currentPage: LoomScreenController { pages.last ?? screen }
     open var usesActivePageChrome: Bool { meta["activePageChrome"]?.isTruthy == true }
-    open var headerContentInset: CGFloat { stateChrome.headerInset ?? Self.inset(meta["headerContentInset"]) ?? Self.contentTopInset }
-    private static func inset(_ value: Value?) -> CGFloat? {
-        value?.asDouble.flatMap { $0.isFinite && $0 >= 0 ? CGFloat($0) : nil }
-    }
     private var chromeScreen: LoomScreenController { usesActivePageChrome ? currentPage : screen }
-    private var chromeMeta: LoomRecord { chromeScreen === screen ? meta : chromeScreen.meta }
     private var acceptsPages = true
     private var isDismissing = false
     private let appearanceDisposable = MetaDisposable()
     private var appliedAppearance: Appearance?
-    private var installsDefaultCloseButton = false
     public var presentation: TelegramPresentationTheme?
-    private var activeTheme: TelegramPresentationTheme { presentation ?? theme }
-    public func installCloseButton(presentation: TelegramPresentationTheme? = nil) {
-        installsDefaultCloseButton = true
-        leftModalHeader = ModalHeaderData(image: (presentation ?? activeTheme).icons[.modalClose], handler: { [weak self] in
-            if let self, closable, !screen.handle("closeButton") { close() }
-        })
+    public func installCloseButton() {
+        installsCloseButton = true
+        refresh()
+    }
+    private func refresh(theme: Bool = false, forced: Bool = false) {
+        let presented = loaded && screen.view.window != nil
+        lastContentHeight = currentPage.listHeight
+        screen.holdsReady = true
+        modal?.updateChrome(theme: theme, resizes: presented || loaded && isFixedSize, forced: forced, animated: presented)
+        screen.holdsReady = false
     }
     open func viewWillAppear(_ animated: Bool) {
         if let container = screen.view.superview {
@@ -66,13 +55,6 @@ open class LoomScreenModal: ModalPresentable {
         }
         if pages.isEmpty, meta["headerActive"]?.isTruthy == true { applyScrollHeaderState(headerIsActive(for: nil), animated: false) }
         currentPage.viewWillAppear(animated)
-        prepareButton()
-    }
-    private func prepareButton() {
-        guard !buttonReady else { return }
-        buttonReady = true
-        if meta["buttonShadow"]?.isTruthy == true { interactions?.updateFooter { $0.shadow = true } }
-        applyButtonState()
     }
     open func viewDidAppear(_ animated: Bool) {
         if canBecomeResponder, let window {
@@ -81,12 +63,8 @@ open class LoomScreenModal: ModalPresentable {
         }
         trackAppearance()
         currentPage.viewDidAppear(animated)
-        if hasHeader || interactions != nil {
-            let state = headerIsActive(for: currentPage)
-            if !keepsHeaderEdgeVisible || isFixedSize || interactions != nil || state { applyScrollHeaderState(state, animated: false) }
-        }
-        prepareButton()
-        applyHeaderState()
+        applyScrollHeaderState(headerIsActive(for: currentPage), animated: false)
+        refresh()
         guard let onAppear else { return }
         onAppear(self)
         DispatchQueue.main.async { [weak self] in if let self { self.onAppear?(self) } }
@@ -114,7 +92,7 @@ open class LoomScreenModal: ModalPresentable {
         return meta["returnKeyPassthrough"]?.isTruthy == true ? .rejected : currentPage.returnKeyAction()
     }
     public func handlePrimary(directInput: Bool = false) {
-        if pendingPage == nil { currentPage.handle("primary", directInput: directInput) }
+        if !usesActivePageChrome { screen.handle("primary", directInput: directInput) } else if pendingPage == nil { currentPage.handle("primary", directInput: directInput) }
     }
     open func escapeKeyAction() -> KeyHandlerResult {
         guard pendingPage != nil || !pages.isEmpty else { return screen.runKey("escape") ? .invoked : .rejected }
@@ -153,7 +131,7 @@ open class LoomScreenModal: ModalPresentable {
         page.modal = modal
         page.isModalScreen = true
         page.pageHost = self
-        page.modalTopInset = headerContentInset
+        page.modalTopInset = modal?.record?.answer["pageTop"]?.asCoordinate ?? 0
         page.modalBottomInset = screen.modalBottomInset
         page._frameRect = NSRect(origin: .zero, size: contentFrame.size)
         page.loadViewIfNeeded(page._frameRect)
@@ -163,8 +141,7 @@ open class LoomScreenModal: ModalPresentable {
         container.addSubview(page.view)
         page.onContentHeight = { [weak self, weak page] height in
             guard let self, let page, self.currentPage === page, height != self.lastContentHeight else { return }
-            self.lastContentHeight = height
-            self.updateSize(true)
+            self.refresh()
         }
         let readiness = MetaDisposable()
         pageReadiness = readiness
@@ -206,9 +183,7 @@ open class LoomScreenModal: ModalPresentable {
                 page.didRemovedFromStack()
             }
         }
-        if pushing ? (morphing || Self.morphs(previous)) : morphing { applyButtonState(force: true) }
-        lastContentHeight = incoming.listHeight
-        updateSize(animated, chrome: true)
+        updateSize(animated, theme: true)
         incoming.view.frame = contentFrame
         let settled = modal?.rootView.containerFrame.origin ?? origin
         let motion = [Value.double(Double(width)), .bool(morphing), .double(Double(settled.x - origin.x)), .double(Double(settled.y - origin.y)), LoomDocumentModal.metrics["resize"] ?? .null, .double(Double(cornerRadius))]
@@ -230,11 +205,6 @@ open class LoomScreenModal: ModalPresentable {
                 LoomHostMotion.host.play(pushing ? "pagePush" : "pagePop", motion, [.play("page.incoming", on: (pushing ? pageView : content).layer), .play("page.outgoing", on: (pushing ? content : pageView).layer)], completion: pushing ? nil : finish)
             } else if !pushing { finish() }
         }
-        if usesActivePageChrome {
-            (appliedHeader, appliedRight) = (nil, nil)
-            applyButtonState(force: true)
-            applyStateChrome()
-        }
         modal?.updateHeader(animated: animated)
         applyScrollHeaderState(headerIsActive(for: incoming), animated: !pushing)
         if pushing { previous.viewDidDisappear(animated) }
@@ -247,71 +217,44 @@ open class LoomScreenModal: ModalPresentable {
         appliedScrollHeaderState = state
         modal?.setHeaderActive(state, animated: animated)
     }
-    public init(_ screen: LoomScreenController, modalInteractions: ModalInteractions? = nil, size: NSSize = NSMakeSize(340, 300), keepsHeaderEdgeVisible: Bool = false) {
-        (keepsHeaderEdge, self.screen, interactions, meta) = (keepsHeaderEdgeVisible, screen, modalInteractions, screen.meta)
+    public init(_ screen: LoomScreenController, size: NSSize = NSMakeSize(340, 300)) {
+        (self.screen, meta) = (screen, screen.meta)
         screen.isModalScreen = true
-        screen.modalBottomInset = modalInteractions.map { $0.contentFlowsBehind ? $0.height : 0 } ?? 0
         let width = screen.meta["size"]?.asString == "fixed" ? size.width : max(Self.minimumWidth, size.width)
         screen._frameRect = NSMakeRect(0, 0, width, size.height)
         self.modalFrame = screen._frameRect
         screen.hostModal = self
         screen.pageHost = self
-        updateHeaderInset()
     }
     #if DEBUG
-    static let liveReopenMetaKeys = ["presentation", "size", "fullScreen", "cancelButton", "cancelButtonState", "modalWidthState", "buttonFooter", "buttonLayout", "cancelStyle", "cancelAlign", "buttonBorder", "buttonHeight", "buttonHeightState", "buttonInset", "contentFlowsBehind", "buttonShadow", "footerFade", "backdrop", "dim", "activePageChrome", "sizeToWindow"]
     static func liveMetaNeedsReopen(from old: LoomRecord, to new: LoomRecord) -> Bool {
-        (old["button"] == nil) != (new["button"] == nil) || liveReopenMetaKeys.contains { old[$0] != new[$0] }
+        ["presentation", "size", "fullScreen", "buttonFooter", "sizeToWindow"].contains { old[$0] != new[$0] }
     }
     func applyLiveMeta(from previous: LoomRecord) {
-        let old = meta
-        let contentShown = screen.isLoaded() && screen.view.window != nil
+        let old = meta, contentShown = screen.isLoaded() && screen.view.window != nil
         let overrides = Dictionary(uniqueKeysWithValues: old.filter { previous[$0.key] != $0.value })
-        meta = screen.meta.merging(overrides) { $1 }
-        applyStateChrome()
-        let changed: (String) -> Bool = { old[$0] != self.meta[$0] }
-        if changed("closeButton") { syncCloseButton() }
-        if changed("headerContentInset") { pages.forEach { $0.modalTopInset = headerContentInset } }
-        if changed("button"), let key = meta["button"]?.asString, let oldKey = old["button"]?.asString,
-           let interactions, interactions.acceptTitle == screen.localize(oldKey) {
-            interactions.acceptTitle = screen.localize(key)
-        }
-        applyButtonState(force: true)
-        if changed("modalBackground") || changed("modalListBackground") || changed("border") { modal?.updateAppearance() }
-        if changed("width") {
-            let width = CGFloat(meta["width"]?.asDouble ?? LoomSkinHost.modalWidth(screen.screenId))
-            screen._frameRect.size.width = isFixedSize ? width : max(Self.minimumWidth, width)
-        }
-        if isFixedSize, changed("height"), let height = meta["height"]?.asDouble { screen._frameRect.size.height = CGFloat(height) }
-        (appliedHeader, appliedRight) = (nil, nil)
-        modal?.updateHeader(animated: false)
-        if isFixedSize { modal?.resize(to: screen._frameRect.size, animated: true) } else { updateSize(true) }
-        if hasHeader || interactions != nil { applyScrollHeaderState(headerIsActive(for: currentPage), animated: false) }
+        let next = screen.meta.merging(overrides) { $1 }
+        if old["width"] != next["width"] { screen._frameRect.size.width = CGFloat(next["width"]?.asDouble ?? LoomSkinHost.modalWidth(screen.screenId)) }
+        if isFixedSize, old["height"] != next["height"], let height = next["height"]?.asDouble { screen._frameRect.size.height = CGFloat(height) }
+        meta = next
+        refresh(theme: true)
+        applyScrollHeaderState(headerIsActive(for: currentPage), animated: false)
         if contentShown, screen.view.window == nil, !screen.reopenLive() {
             NSLog("Loom screen %@: the modal chrome dropped the content while applying the new header, reopen the modal", screen.screenId ?? "")
         }
     }
-    func applyLivePageMeta(_ page: LoomScreenController) {
-        guard page === currentPage else { return }
-        applyStateChrome()
-        (appliedHeader, appliedRight) = (nil, nil)
-        modal?.updateHeader(animated: false)
-        applyButtonState(force: true)
-    }
+    func applyLivePageMeta(_ page: LoomScreenController) { if page === currentPage { refresh(theme: true) } }
     #endif
     open func viewDidLoad() {
         contentFrame = ContainerLayout.controller(modalFrame, bar: isFixedSize ? 0 : ContainerLayout.metric("bar"))
         screen.view.frame = contentFrame
         screen.view.autoresizingMask = []
-        applyStateChrome()
+        refresh()
         screen.readyIfLoaded()
-        lastContentHeight = screen.listHeight
         screen.onContentHeight = { [weak self] height in
             guard let self, self.currentPage === self.screen, height != self.lastContentHeight else { return }
-            self.lastContentHeight = height
-            self.updateSize(true)
+            self.refresh()
         }
-        modal?.updateChrome(refreshTheme: true)
         guard presentation == nil else { return }
         appliedAppearance = appAppearance
         appearanceDisposable.set(appearanceSignal.start(next: { [weak self] appearance in
@@ -331,7 +274,6 @@ open class LoomScreenModal: ModalPresentable {
     weak var presentationWindow: HandlerWindow?
     public var window: HandlerWindow? { modal?.window ?? presentationWindow ?? screen.window }
     public var frame: NSRect { loaded ? contentFrame : modalFrame }
-    public var modalSize: NSSize { frame.size }
     public func modalLoad() {
         guard !loaded else { return }
         loaded = true
@@ -340,6 +282,7 @@ open class LoomScreenModal: ModalPresentable {
     public func modalAttach(_ modal: LoomDocumentModal?, window: LoomHostWindow) {
         self.modal = modal
         presentationWindow = nil
+        modal?.updateChrome()
     }
     public func modalWhenReady(_ ready: @escaping () -> Void) -> () -> Void {
         let presentation = DispatchWorkItem(block: ready)
@@ -350,9 +293,6 @@ open class LoomScreenModal: ModalPresentable {
         })
         return { disposable.dispose(); presentation.cancel() }
     }
-    public func modalWillAppear() { viewWillAppear(true); dimWindowControls(true) }
-    public func modalDidAppear(_ animated: Bool) { viewDidAppear(animated) }
-    public func modalWillDisappear() { viewWillDisappear(true); dimWindowControls(false) }
     public func modalDidDisappear() { viewDidDisappear(true) }
     public func modalFirstResponder() -> LoomFocusTarget? { firstResponder() }
     public func modalLayout(_ frame: NSRect, duration: Double?, curve: String) {
@@ -389,254 +329,45 @@ open class LoomScreenModal: ModalPresentable {
         tracksAppearance = false
         Analytics.shared.screens.didDeinit(ObjectIdentifier(self))
     }
-    private struct ButtonInput: Equatable {
-        var record: Value?, enabled: Bool?, fallbackTitle: String?
-        var destructive: Bool, morphedHidden: Bool
+    private var chromeFlags: LoomRecord { modal?.record?.answer ?? [:] }
+    public var chromePage: LoomScreenController? { chromeScreen }
+    public var chromeFacts: LoomRecord {
+        let window = measured ?? modal?.window.contentHost?.frame.size ?? .zero, frame = screen._frameRect.size
+        return ["root": .record(screen.chromeFacts(meta)), "page": pages.last.map { .record($0.chromeFacts($0.meta)) } ?? .null,
+                "shared": .bool(usesActivePageChrome), "close": .bool(installsCloseButton),
+                "size": [.double(Double(frame.width)), .double(Double(frame.height))], "window": [.double(Double(window.width)), .double(Double(window.height))],
+                "footerView": footerView.map { [.double(Double($0.frame.width)), .double(Double($0.frame.height))] } ?? .null]
     }
-    private lazy var expandedBarHeight: CGFloat = interactions.flatMap { $0.height > 0 ? $0.height : nil } ?? 60
-    private var appliedButton: ButtonInput?
-    private var buttonReady = false
-    func screenChromeDidUpdate(_ page: LoomScreenController) {
-        if page === screen || page === chromeScreen { applyStateChrome() }
-        if page !== chromeScreen, page === currentPage,
-           page.meta["rightButton"] != nil && rightButtonSpec(for: page) != appliedRight?.spec || subtitle(of: page, meta: page.meta) != appliedPageSubtitle {
-            modal?.updateHeader(animated: false)
-        }
-        guard page === chromeScreen else { return }
-        applyButtonState()
-        applyHeaderState()
-    }
-    private func applyButtonState(force: Bool = false) {
-        guard buttonReady, let interactions else { return }
-        let meta = chromeMeta, page = chromeScreen
-        let input = ButtonInput(
-            record: meta["buttonState"]?.asString.flatMap(page.slotValue),
-            enabled: meta["buttonEnabled"]?.asString.flatMap { page.slotValue($0)?.isTruthy },
-            fallbackTitle: usesActivePageChrome ? meta["button"]?.asString : nil,
-            destructive: meta["buttonStyle"]?.asString == "destructive",
-            morphedHidden: currentPage !== screen && Self.morphs(currentPage) && currentPage.meta["button"] == nil
-        )
-        guard force || input != appliedButton else { return }
-        appliedButton = input
-        let r: LoomRecord = if case let .record(dict)? = input.record { dict } else { [:] }
-        if let collapsed = input.morphedHidden ? true : r["collapsed"]?.isTruthy, collapsed != (interactions.height == 0) {
-            setBarHeight(collapsed ? 0 : expandedBarHeight)
-            updateSize(true)
-        }
-        let imageName = r["image"]?.asString ?? ""
-        let theme = page.overridden(page.environment.context).theme
-        let image = imageName.isEmpty ? nil : theme.images?(imageName)
-        let extraImage = r["extraImage"]?.asString ?? "", badge = r["badge"]?.asString ?? ""
-        let enabled = input.enabled ?? r["enabled"]?.isTruthy ?? true
-        interactions.updateFooter { done in
-            if let title = r["title"]?.asString ?? input.fallbackTitle { done.title = page.localize(title) }
-            done.subtitle = r["subtitle"]?.asString.flatMap { $0.isEmpty ? nil : $0 }
-            done.hidden = input.morphedHidden || r["hidden"]?.isTruthy == true
-            (done.enabled, done.loading) = (enabled, r["loading"]?.isTruthy == true)
-            done.destructive = r["destructive"]?.isTruthy ?? input.destructive
-            (done.image, done.extraImage) = (image, extraImage)
-            if !extraImage.isEmpty { done.extraEnabled = r["extraEnabled"]?.isTruthy ?? enabled }
-            done.badge = badge
-            done.imageInset = image == nil && badge.isEmpty ? 6 : CGFloat(r["imageInset"]?.asDouble ?? 0)
-            done.accent = r["accent"]?.asString.flatMap { Self.themeColor(.string($0), in: theme) }.map { PlatformColor($0) }
-            done.accentText = r["text"]?.asString.flatMap { Self.themeColor(.string($0), in: theme) }.map { PlatformColor($0) }
+    public func chromeDidChange(_ answer: LoomRecord) {
+        let top = answer["top"]?.asCoordinate ?? 0, pageTop = answer["pageTop"]?.asCoordinate ?? 0, bottom = answer["bottom"]?.asCoordinate ?? 0
+        for page in [screen] + pages + [pendingPage].compactMap({ $0 }) {
+            let top = page === screen ? top : pageTop
+            if page.modalTopInset != top { page.modalTopInset = top }
+            if page.modalBottomInset != bottom { page.modalBottomInset = bottom }
         }
     }
-    private struct HeaderState: Equatable {
-        var title: Value?, subtitle: String?, right: Value?, badge: Value?
-    }
-    private var appliedHeader: HeaderState?
-    private var appliedRight: (spec: Value, data: ModalHeaderData?)?
-    private var appliedPageSubtitle: String?
-    private var currentTitle: String {
-        let page = chromeScreen
-        guard let slot = chromeMeta["titleState"]?.asString else { return page.defaultBarTitle }
-        let value = page.slotValue(slot)
-        if case let .record(fields)? = value, let text = fields["text"]?.asString, !text.isEmpty { return text }
-        if let key = value?.asString, !key.isEmpty { return page.localize(key) }
-        return page.defaultBarTitle
-    }
-    private var currentSubtitle: String? { subtitle(of: chromeScreen, meta: chromeMeta) }
-    private func subtitle(of page: LoomScreenController, meta: LoomRecord) -> String? {
-        guard let slot = meta["subtitleState"]?.asString else { return meta["subtitle"]?.asString.map { page.localize($0) } }
-        return page.slotValue(slot)?.asString.flatMap { $0.isEmpty ? nil : $0 }
-    }
-    private var currentBadge: ModalHeaderBadge? {
-        let page = chromeScreen
-        guard let slot = chromeMeta["titleBadgeState"]?.asString, case let .record(fields)? = page.slotValue(slot),
-              let text = fields["text"]?.asString, !text.isEmpty else { return nil }
-        return ModalHeaderBadge(text: page.localize(text),
-                                background: Self.badgeColor(fields["background"]) ?? PlatformColor(red: 0.77, green: 0.64, blue: 1, alpha: 1),
-                                foreground: Self.badgeColor(fields["color"]) ?? PlatformColor(red: 0.12, green: 0.08, blue: 0.2, alpha: 1))
-    }
-    private static func badgeColor(_ value: Value?) -> PlatformColor? {
-        guard var hex = value?.asString else { return nil }
-        if hex.hasPrefix("#") { hex.removeFirst() }
-        guard hex.count == 6, let rgb = UInt32(hex, radix: 16) else { return nil }
-        return PlatformColor(red: CGFloat((rgb >> 16) & 0xff) / 255, green: CGFloat((rgb >> 8) & 0xff) / 255, blue: CGFloat(rgb & 0xff) / 255, alpha: 1)
-    }
-    private func rightButtonSpec(for page: LoomScreenController) -> Value? {
-        (page === screen ? meta : page.meta)["rightButton"]?.asString.flatMap(page.slotValue)
-    }
-    private func rightHeader(for page: LoomScreenController) -> ModalHeaderData? {
-        guard let spec = rightButtonSpec(for: page) else { return nil }
-        if let applied = appliedRight, applied.spec == spec { return applied.data }
-        guard case let .record(r) = spec, r["hidden"]?.isTruthy != true else { appliedRight = (spec, nil); return nil }
-        let click: () -> Void = { [weak self] in self?.chromeScreen.handle("rightButton") }
-        let label = r["label"].map { page.localize($0.text) }
-        let data: ModalHeaderData?
-        if let title = r["title"]?.asString, !title.isEmpty {
-            data = ModalHeaderData(title: title, handler: click, isCloseButton: false, accessibilityLabel: label ?? title)
-        } else if (r["image"]?.asString ?? "").isEmpty, let letter = r["letter"]?.asString {
-            let size = r["size"]?.asDouble ?? 36
-            let glyph: Value = .record(["letter": .string(letter), "color": .string(r["color"]?.asString ?? "accent"),
-                                        "width": .double(size), "radius": .double(r["cornerRadius"]?.asDouble ?? size / 2)])
-            data = ModalHeaderData(handler: click, isCloseButton: false, accessibilityLabel: label, letter: glyph)
-        } else if let image = rightHeaderImage(r, page: page) {
-            data = ModalHeaderData(image: image, handler: click, isCloseButton: r["plain"]?.isTruthy != true, accessibilityLabel: label)
-        } else {
-            data = nil
+    public func headerAction(_ name: String) {
+        switch name {
+        case "close": if closable, !screen.handle("closeButton") { close() }
+        case "pop": if let page = pages.last { popLoomPage(page) }
+        case "done": currentPage.pressDone()
+        case "rightButton": chromeScreen.handle(name)
+        default: currentPage.handle(name)
         }
-        appliedRight = (spec, data)
-        return data
     }
-    private var rightImage: (name: String, side: CGFloat, radius: CGFloat, request: LoomImageRequest?, image: LoomPixelImage?)?
-    private func rightHeaderImage(_ r: LoomRecord, page: LoomScreenController) -> LoomPixelImage? {
-        guard let name = r["image"]?.asString, !name.isEmpty else { return nil }
-        if let image = page.environment.context.theme.images?(name) { return image }
-        guard let source = page.images, source.handles(name) else { return nil }
-        let side = CGFloat(r["size"]?.asDouble ?? 24), radius = CGFloat(r["cornerRadius"]?.asDouble ?? 0)
-        if let current = rightImage, current.name == name, current.side == side, current.radius == radius { return current.image }
-        rightImage?.request?.cancel()
-        rightImage = (name, side, radius, nil, nil)
-        var synchronous = true
-        let scale = window?.backingScaleFactor ?? Platform.current.screens.main?.backingScaleFactor ?? 2
-        let options = LoomImageOptions(contentMode: "fill", topLeft: radius, topRight: radius, bottomLeft: radius, bottomRight: radius)
-        let request = source.loadImage(name, size: CGSize(width: side, height: side), scale: scale, options: options) { [weak self] image, _ in
-            guard let self, let image, self.rightImage?.name == name else { return }
-            self.rightImage?.image = image
-            guard !synchronous else { return }
-            self.appliedRight = nil
-            self.modal?.updateHeader(animated: false)
-        }
-        synchronous = false
-        rightImage?.request = request
-        return rightImage?.image
-    }
-    private func applyHeaderState() {
-        let page = chromeScreen, meta = chromeMeta
-        guard meta["titleState"] != nil || meta["subtitleState"] != nil || meta["rightButton"] != nil || meta["titleBadgeState"] != nil else { return }
-        func value(_ key: String) -> Value? { meta[key]?.asString.flatMap(page.slotValue) }
-        let state = HeaderState(title: value("titleState"), subtitle: value("subtitleState")?.asString,
-                                right: rightButtonSpec(for: page), badge: value("titleBadgeState"))
-        guard state != appliedHeader else { return }
-        appliedHeader = state
-        modal?.updateHeader(animated: false)
-    }
-    open var modalHeader: (left: ModalHeaderData?, center: ModalHeaderData?, right: ModalHeaderData?)? {
-        if let page = pages.last {
-            if page.leftModalHeader == nil, case .bool(false)? = page.meta["header"] { return nil }
-            appliedPageSubtitle = subtitle(of: page, meta: page.meta)
-            let center = usesActivePageChrome ? ModalHeaderData(title: currentTitle, subtitle: currentSubtitle, badge: currentBadge) : ModalHeaderData(title: page.defaultBarTitle, subtitle: appliedPageSubtitle)
-            return (page.leftModalHeader, center, page.doneModalHeader ?? (usesActivePageChrome || page.meta["rightButton"] != nil ? rightHeader(for: page) : nil))
-        }
-        guard hasHeader else { return nil }
-        return (leftModalHeader, ModalHeaderData(title: currentTitle, subtitle: currentSubtitle, badge: currentBadge), rightHeader(for: screen))
-    }
+    func screenChromeDidUpdate(_ page: LoomScreenController) { if page === screen || page === currentPage { refresh() } }
     func screenDidScroll(_ page: LoomScreenController) {
         guard let modal, currentPage === page else { return }
         let next = headerIsActive(for: page)
         guard next != appliedScrollHeaderState else { return }
         appliedScrollHeaderState = next
-        if modalHeader != nil || interactions != nil { modal.setHeaderActive(next, animated: true) }
+        modal.setHeaderActive(next, animated: true)
     }
     private func headerIsActive(for page: LoomScreenController?) -> Bool {
         if pages.isEmpty, case .bool(false)? = meta["headerEdge"] { return false }
-        let usesContentMask = !contentBelowBackground && interactions?.shadowAsContentMask != false && interactions?.contentFlowsBehind != false
-        let offset = page?.platformView?.pageScroll.map { $0.scrollOffset.y - (usesContentMask ? $0.contentInsetTop : 0) } ?? 0
+        let offset = page?.platformView?.pageScroll.map { $0.scrollOffset.y - (chromeFlags["masked"] == true ? $0.contentInsetTop : 0) } ?? 0
         return offset > 0 || (pages.isEmpty && meta["headerActive"]?.isTruthy == true)
     }
-    private struct StateChrome: Equatable {
-        var background: Value?, listBackground: Value?
-        var closeButton: Bool?, border: Bool?, header: Bool?
-        var headerInset: CGFloat?, buttonHeight: CGFloat?
-    }
-    private var appliedStateChrome = StateChrome()
-    private var stateChrome: StateChrome {
-        func value(_ key: String, _ meta: LoomRecord, _ page: LoomScreenController) -> Value? { meta[key]?.asString.flatMap(page.slotValue) }
-        func fill(_ key: String) -> Value? { value(key, chromeMeta, chromeScreen).flatMap { $0 == .null || $0 == .string("") ? nil : $0 } }
-        func flag(_ key: String) -> Bool? { if case let .bool(flag)? = value(key, meta, screen) { return flag }; return nil }
-        return StateChrome(
-            background: fill("modalBackgroundState"), listBackground: fill("modalListBackgroundState"),
-            closeButton: flag("closeButtonState"), border: flag("borderState"), header: flag("headerState"),
-            headerInset: Self.inset(value("headerContentInsetState", meta, screen)),
-            buttonHeight: meta["buttonFooter"] == nil ? Self.inset(value("buttonHeightState", meta, screen)).flatMap { $0 > 0 ? $0 : nil } : nil
-        )
-    }
-    private func applyStateChrome() {
-        let presented = screen.isLoaded() && screen.view.window != nil
-        let widthChanged = updateStateWidth(), previous = appliedStateChrome, next = stateChrome
-        guard widthChanged || next != previous else { return }
-        appliedStateChrome = next
-        screen.holdsReady = true
-        defer { screen.holdsReady = false }
-        if next.closeButton != previous.closeButton { syncCloseButton() }
-        if next != previous { modal?.updateAppearance() }
-        let headerChanged = next.header != previous.header || next.closeButton != previous.closeButton
-        let insetChanged = next.headerInset != previous.headerInset
-        let barChanged = next.buttonHeight != previous.buttonHeight && applyBarHeight(next.buttonHeight)
-        let resizes = widthChanged || headerChanged || insetChanged || barChanged
-        if resizes, isFixedSize {
-            modal?.resize(to: screen._frameRect.size, animated: presented)
-            if !presented, loaded { modalLayout(screen._frameRect, duration: nil, curve: "") }
-        }
-        if headerChanged || insetChanged { updateHeaderInset() }
-        if insetChanged {
-            pages.forEach { $0.modalTopInset = headerContentInset }
-            pendingPage?.modalTopInset = headerContentInset
-        }
-        if resizes, !isFixedSize, presented || next == StateChrome() { updateSize(presented) }
-        if headerChanged, presented, modalHeader != nil || interactions != nil {
-            applyScrollHeaderState(headerIsActive(for: currentPage), animated: false)
-        }
-    }
-    var showsCloseButton: Bool { stateChrome.closeButton ?? (meta["closeButton"]?.isTruthy == true) }
-    func syncCloseButton() {
-        if showsCloseButton {
-            if leftModalHeader == nil { installCloseButton(presentation: presentation) }
-        } else if installsDefaultCloseButton {
-            installsDefaultCloseButton = false
-            if leftModalHeader?.isCloseButton == true { leftModalHeader = nil }
-        }
-    }
-    private static func themeColor(_ value: Value?, in theme: LoomTheme) -> LoomColor? {
-        guard let value, value != .null else { return nil }
-        guard let name = value.asString else { return theme.colorOrNil(ColorRef(value)) }
-        return theme.colors[name] ?? (name.hasPrefix("#") ? theme.colorOrNil(ColorRef(value)) : nil)
-    }
-    private func modalColor(_ value: Value?) -> LoomColor? {
-        let theme = chromeScreen.overridden(chromeScreen.environment.context).theme
-        guard let value, value != .null else { return theme.colors["background"] }
-        return Self.themeColor(value, in: theme)
-    }
-    private func applyBarHeight(_ height: CGFloat?) -> Bool {
-        guard let interactions, modal != nil else { return false }
-        let height = height ?? CGFloat(meta["buttonHeight"]?.asDouble ?? Double(LoomScreens.defaultButtonHeight(screen: chromeScreenId)))
-        expandedBarHeight = height
-        guard interactions.height != 0, interactions.height != height else { return false }
-        setBarHeight(height)
-        return true
-    }
-    private func setBarHeight(_ height: CGFloat) {
-        modal?.setInteractionHeight(height: height)
-        ([screen, pendingPage].compactMap { $0 } + pages).forEach { $0.modalBottomInset = interactions?.contentFlowsBehind == true ? height : 0 }
-    }
-    private var hasHeader: Bool {
-        if let header = stateChrome.header { return header }
-        if case let .bool(header)? = meta["header"] { return header }
-        return leftModalHeader != nil || !screen.defaultBarTitle.isEmpty || meta["titleState"] != nil || meta["subtitle"] != nil || meta["subtitleState"] != nil || meta["rightButton"] != nil
-    }
-    private func updateHeaderInset() { screen.modalTopInset = hasHeader ? headerContentInset : 0 }
     open var closable: Bool {
         if let page = pages.last, Self.morphs(page), case let .string(slot)? = page.meta["closable"], page.slotValue(slot)?.isTruthy == false { return false }
         switch meta["closable"] {
@@ -645,9 +376,6 @@ open class LoomScreenModal: ModalPresentable {
         default: return true
         }
     }
-    open var modalInteractions: ModalInteractions? { interactions }
-    open var hasBorder: Bool { stateChrome.border ?? (meta["border"]?.isTruthy == true) }
-    open var headerEdgeOnlyWhenActive: Bool { !keepsHeaderEdgeVisible && pages.isEmpty && interactions?.shadowAsContentMask != false }
     open var isFullScreen: Bool { meta["fullScreen"]?.isTruthy == true }
     open var cornerRadius: CGFloat { isFullScreen ? 0 : LoomSkinHost.cornerRadius(ContainerLayout.metric("modalCorner"), screen: meta["sensitive"]?.isTruthy == true ? nil : screen.screenId) }
     open var chromeScreenId: String? { isFullScreen || meta["sensitive"]?.isTruthy == true ? nil : screen.screenId }
@@ -663,39 +391,9 @@ open class LoomScreenModal: ModalPresentable {
               let width = values[0].asDouble, let height = values[1].asDouble, width > 0, height > 0 else { return nil }
         return NSMakeSize(CGFloat(width), CGFloat(height))
     }
-    private func updateStateWidth() -> Bool {
-        guard let slot = meta["modalWidthState"]?.asString, let value = screen.slotValue(slot)?.asDouble, value.isFinite, value > 0 else { return false }
-        let width = isFixedSize ? CGFloat(value) : max(Self.minimumWidth, CGFloat(value))
-        guard width != screen._frameRect.width else { return false }
-        screen._frameRect.size.width = width
-        return true
-    }
     open var responderPriority: HandlerPriority { meta["priority"]?.asString == "supreme" || modal?.isOverlay == true ? .supreme : .modal }
     open var shouldCloseAllTheSameModals: Bool { false }
-    open var containerBackground: PlatformColor {
-        guard let color = modalColor(stateChrome.background ?? chromeMeta["modalBackground"]).map { PlatformColor($0) }, color.alphaComponent > 0 else { return .clear }
-        return color
-    }
-    private var documentListBackground: PlatformColor? {
-        guard let value = stateChrome.listBackground ?? chromeMeta["modalListBackground"], value != .null else { return nil }
-        return value.asString == "clear" ? .clear : modalColor(value).map { PlatformColor($0) }
-    }
-    private var reservedHeight: CGFloat { 130 + (modalInteractions?.height ?? 0) }
-    private var buttonlessHeaderGap: CGFloat {
-        headerEdgeOnlyWhenActive && modalInteractions == nil && (screen.modalTopInset > 0 || hasHeader) ? max(0, 56 - screen.modalTopInset) : 0
-    }
-    private func contentHeight(available: CGFloat) -> CGFloat {
-        if pages.isEmpty, let fixed = meta["fixedHeight"]?.asDouble { return min(available - reservedHeight, CGFloat(fixed)) }
-        if pages.isEmpty, let height = metaContentHeight(available: available) { return height }
-        return min(min(available - reservedHeight, 900), currentPage.listHeight - buttonlessHeaderGap)
-    }
-    func metaContentHeight(available: CGFloat) -> CGFloat? {
-        let maximum = Self.inset(meta["maxHeight"])
-        let inset = Self.inset(meta["windowHeightInset"]?.asString.flatMap(screen.slotValue) ?? meta["windowHeightInset"])
-        let minimum = Self.inset(meta["minHeight"])
-        guard maximum != nil || inset != nil || minimum != nil else { return nil }
-        return min(max(currentPage.listHeight, minimum ?? 0), min(maximum ?? .greatestFiniteMagnitude, max(1, available - (inset ?? reservedHeight))))
-    }
+    private var measured: NSSize?
     open func modalMeasure(_ size: NSSize) {
         if let slot = windowSizeSlot {
             if let fitted = documentSize(forWindow: modal?.window.contentHost?.frame.size ?? size, slot: slot), fitted != screen._frameRect.size {
@@ -705,39 +403,18 @@ open class LoomScreenModal: ModalPresentable {
             return
         }
         guard !isFixedSize else { return }
+        measured = size
         lastContentHeight = currentPage.listHeight
-        modal?.resize(to: NSMakeSize(contentWidth(available: size.width), contentHeight(available: size.height)), animated: false)
+        modal?.updateChrome(resizes: true, forced: true)
+        measured = nil
     }
-    open func updateSize(_ animated: Bool) { updateSize(animated, chrome: false) }
-    private func updateSize(_ animated: Bool, chrome: Bool) {
-        let size = isFixedSize ? nil : (modal?.window.contentHost?.frame.size).map { NSMakeSize(contentWidth(available: $0.width), contentHeight(available: $0.height)) }
-        if chrome { modal?.updateChrome(refreshTheme: true, size: size, animated: animated) } else if let size { modal?.resize(to: size, animated: animated) }
-    }
-    private func contentWidth(available: CGFloat) -> CGFloat {
-        let inset = CGFloat(meta["horizontalInset"]?.asDouble ?? 0)
-        let width = Self.morphs(currentPage) ? (currentPage.meta["width"]?.asDouble).map { CGFloat($0) } ?? screen._frameRect.width : screen._frameRect.width
-        return max(Self.minimumWidth, min(width, max(available - inset, inset > 0 ? Self.minimumWidth : 330)))
-    }
+    open func updateSize(_ animated: Bool) { updateSize(animated, theme: false) }
+    private func updateSize(_ animated: Bool, theme: Bool) { modal?.updateChrome(theme: theme, resizes: true, forced: true, animated: animated) }
     static func morphs(_ page: LoomScreenController) -> Bool { page.meta["pageTransition"]?.asString == "morph" }
-    public var modalTheme: ModalTheme {
-        if meta["chromeBackground"] == "card" { return .init(background: activeTheme.colors.background, listBackground: activeTheme.colors.background) }
-        let list = documentListBackground
-        guard presentation != nil || hidesInactiveHeaderTitle else { return list.map { .init(listBackground: $0) } ?? ModalTheme() }
-        let colors = activeTheme.colors
-        return .init(text: colors.text, grayText: colors.grayText, background: .clear, border: .clear, accent: colors.accent, listBackground: list ?? colors.listBackground, hideUnactiveText: hidesInactiveHeaderTitle)
-    }
     private func applyAppearance(_ theme: TelegramPresentationTheme) {
         screen.applyAppearance(theme)
-        for page in pages {
-            if page.usesDefaultBackModalHeader { page.leftModalHeader?.image = theme.icons[.chatNavigationBack] }
-            page.applyAppearance(theme)
-        }
-        if installsDefaultCloseButton { leftModalHeader?.image = theme.icons[.modalClose] }
-        (appliedHeader, appliedRight) = (nil, nil)
-        modal?.updateChrome(refreshTheme: true)
-        appliedButton = nil
-        applyButtonState()
-        applyHeaderState()
+        pages.forEach { $0.applyAppearance(theme) }
+        modal?.updateChrome(theme: true)
         onAppear?(self)
     }
 }

@@ -45,7 +45,7 @@ final class ChatScreenLoomHost {
         let media: LoomNativeControlFactory = { [slots] element, changed in
             slots.control(named: element.style.image) ?? header.media(element) ?? composer.media(element) ?? fallback?(element, changed)
         }
-        let layers: LoomHostedLayerFactory = { pins.pins?.photos.layer($0.style.image) ?? header.layer($0) ?? composer.layer($0) ?? pins.pins?.headers.layer($0) ?? pins.pins?.empty.card?.layer($0) }
+        let layers: LoomHostedLayerFactory = { pins.pins?.photos.layer($0.style.image) ?? header.layer($0) ?? pins.pins?.headers.layer($0) ?? pins.pins?.empty.card?.layer($0) }
         if let page, let view = page.loomView {
             embedded = nil
             self.view = view
@@ -105,7 +105,6 @@ final class ChatScreenLoomHost {
     private func attachChrome() {
         view.slotName = Self.identifier
         view.pointerTrackingRects = []
-        view.hostedLayerFilter = { ChatHeaderSceneSources.claims($0) || ChatComposerSceneSources.claims($0) || ChatHistoryPinSources.claims($0) || LoomScreenController.defaultLayers?.claims($0) == true }
         view.claimsHitBeforeSubviews = { [weak self] in self?.claims($0) == true }
         Hosts.current.stage(view) { [weak view] image, native in
             guard let view, image == "frames:app.improving_video:loop:tint", let frame = view.pageRect(id: "video") else { return nil }

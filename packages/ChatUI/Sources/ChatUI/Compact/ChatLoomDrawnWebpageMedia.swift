@@ -300,12 +300,6 @@ enum ChatLoomDrawnWebpageMedia {
         return true
     }
 
-    static func waveformPeaks(_ waveform: AudioWaveform?, width: CGFloat) -> [CGFloat]? {
-        guard let waveform else { return nil }
-        let (peaks, inverse) = ChatLoomDrawnAudioImages.waveformSamples(waveform, width: width)
-        return peaks.map { CGFloat($0) * inverse }
-    }
-
     static func voiceWaveformFrame(_ parameters: ChatMediaVoiceLayoutParameters) -> CGRect {
         let center = floorToScreenPixels(System.backingScale, 40 / 2.0)
         return CGRect(x: voiceLeftInset, y: center - voiceWaveformHeight - 2, width: parameters.waveformWidth, height: voiceWaveformHeight)

@@ -85,7 +85,9 @@ public final class ChatLoomAppearancePreview: ChatPagePreview {
     private final class Control: LoomSlotView {
         private let preview: ChatLoomAppearancePreview
         private let owner: ChatLoomDrawnRows
-        private let loom: LoomView
+        private let page: LoomApplicationPage
+        private var loom: any LoomPageView { page.platformView }
+        private var context = LoomUIContext(theme: .light, localize: { $0 })
         private var leases: [DrawnRowLease] = []
         private var rows: [HostedRowItem] = []
         private var renderedRevision: Int?
@@ -102,25 +104,20 @@ public final class ChatLoomAppearancePreview: ChatPagePreview {
             let owner = ChatLoomDrawnRows(textOffset: 0, options: .init(measures: true, families: families))
             self.owner = owner
             let state: [String: Value] = ["accent": .bool(preview.scrollsPreview), "padded": .bool(preview.isCard)]
-            let loom = LoomView(document: document, initialState: state, frame: .zero,
-                                images: owner.imageChain(context: preview.interaction.context, base: nil),
-                                media: { [weak owner] element, _ in
-                                    owner?.mediaControl(source: element.style.image, size: element.frame.size)
-                                }, trust: .app, rendersInitially: false, hostTextRegistry: owner.registry)
-            self.loom = loom
+            page = LoomApplicationPage(id: "chat.settings.preview", document: document, context: context, initialState: state, frame: .zero,
+                                       images: owner.imageChain(context: preview.interaction.context, base: nil),
+                                       media: { [weak owner] element, _ in
+                                           owner?.mediaControl(source: element.style.image, size: element.frame.size)
+                                       }, layers: { [weak owner] element in
+                                           owner?.hostedLayer(source: element.style.image, size: element.frame.size)
+                                       }, trust: .app, hostTextRegistry: owner.registry, mountsPlatformView: preview.layout != .wallpaper)
+            let loom = page.platformView!
             super.init(loom)
-            owner.installHostedLayers(on: loom)
             loom.backgroundToken = "clear"
             loom.acceptsFocus = preview.layout == .wallpaper
-            if preview.layout == .wallpaper {
-                loom.textSelectionColor = { [weak self] element in self?.wallpaperTextSelectionColors[element.style.id] }
-            }
+            (loom as? LoomView)?.textSelectionColor = { [weak self] element in self?.wallpaperTextSelectionColors[element.style.id] }
             loom.passesThroughUnpainted = !preview.scrollsPreview
-            loom.onScroll = { [weak loom] scroll in
-                guard scroll.style.id == "preview-scroll" else { return }
-                loom?.set("scrollY", .double(scroll.scrollOffset.y))
-            }
-            loom.onEmit = { [weak self] action, args in
+            page.onEvent = { [weak self] action, args in
                 guard let self, let index = args.first?.asInt, self.rows.indices.contains(index) else { return }
                 let row = self.rows[index]
                 if action == "reply", let item = row as? ChatCompactTextItem, let message = item.message {
@@ -135,6 +132,7 @@ public final class ChatLoomAppearancePreview: ChatPagePreview {
                     }
                 }
             }
+            page.startSources()
             owner.rowItem = { [weak self] index in
                 guard let self, self.rows.indices.contains(index) else { return nil }
                 return self.rows[index]
@@ -152,7 +150,7 @@ public final class ChatLoomAppearancePreview: ChatPagePreview {
             if renderedRevision == preview.revision, renderedSize == size, editorHeight == editor?.height {
                 if let editor, editorY != editor.y {
                     editorY = editor.y
-                    loom.set("editorY", .double(editor.y))
+                    page.set(["editorY": .double(editor.y)])
                     loom.updateNow()
                 }
                 return
@@ -160,10 +158,8 @@ public final class ChatLoomAppearancePreview: ChatPagePreview {
             sampleMenu.set(nil)
             editorHeight = editor?.height
             editorY = editor?.y
-            let scroll = loom.element(id: "preview-scroll")
             let reload = renderedRevision != preview.revision
             if reload { shownSampleMenu = nil }
-            let tracksBottom = reload || (scroll?.sticksToBottom ?? true)
             renderedRevision = preview.revision
             renderedSize = size
             leases.forEach(owner.end)
@@ -186,8 +182,6 @@ public final class ChatLoomAppearancePreview: ChatPagePreview {
             drawingTheme.images = { [weak owner] name in owner?.images.image(name) }
             let spacing = preview.scrollsPreview ? 10.0 : 0
             let contentHeight = rows.reduce(spacing) { $0 + $1.height }
-            let maxScroll = max(0, contentHeight - size.height)
-            let scrollY = tracksBottom ? maxScroll : min(scroll?.scrollOffset.y ?? 0, maxScroll)
             var prepared: [(ChatLoomTextBubble?, Value)] = []
             for (index, row) in rows.enumerated() {
                 guard let item = row as? ChatCompactTextItem else {
@@ -262,18 +256,15 @@ public final class ChatLoomAppearancePreview: ChatPagePreview {
                 }
                 return .record(values)
             }
-            loom.performPresentationUpdate {
-                if reload { scroll?.sticksToBottom = true }
-                loom.theme = drawingTheme
-                loom.setFrameSize(size)
-                loom.set("rows", .list(values))
-                loom.set("scrollY", .double(scrollY))
-                if preview.layout == .editor {
-                    loom.set("editorY", editor.map { .double($0.y) } ?? .null)
-                }
-                if preview.offersSampleMenus && reload { loom.set("sampleMenuRow", .null) }
-                loom.updateNow()
-            }
+            context.theme = drawingTheme
+            page.update(context: context, themeOnly: true)
+            loom.setFrameSize(size)
+            var state: [String: Value] = ["rows": .list(values)]
+            if preview.layout == .editor { state["editorY"] = editor.map { .double($0.y) } ?? .null }
+            if preview.offersSampleMenus && reload { state["sampleMenuRow"] = .null }
+            page.set(state)
+            loom.updateNow()
+            if reload, let bottom = loom.rowViewport(in: "preview-scroll")?.limit { loom.scrollRows(in: "preview-scroll", to: bottom, animated: false) }
         }
 
         private static func wallpaperBodyID(_ index: Int) -> String {
@@ -282,14 +273,12 @@ public final class ChatLoomAppearancePreview: ChatPagePreview {
 
         private func sampleMenuText(_ body: ChatHostSelectableText?, index: Int, event: PlatformInputEvent) -> ChatDrawnSelectableText? {
             guard preview.layout == .wallpaper, let body,
-                  let element = loom.element(id: Self.wallpaperBodyID(index)),
-                  loom.hasTextSelection(in: element), let range = loom.selectedTextRange,
-                  range.upperBound <= body.value.length,
-                  !loom.rect(of: element).contains(loom.convert(event.locationInWindow, from: nil)) else { return body }
+                  let selected = loom.selectedPageText, selected.id == Self.wallpaperBodyID(index), selected.range.upperBound <= body.value.length,
+                  loom.pageRect(id: selected.id)?.contains(loom.convert(event.locationInWindow, from: nil)) == false else { return body }
             let text = ChatHostSelectableText(host: body.host, value: body.value,
                                               interactions: body.interactions, mayItems: body.mayItems,
                                               alwaysStaticItems: body.alwaysStaticItems, selectText: body.selectText)
-            text.selectedRange = (range, 0)
+            text.selectedRange = (selected.range, 0)
             return text
         }
 
@@ -307,13 +296,13 @@ public final class ChatLoomAppearancePreview: ChatPagePreview {
                     menu.options.onShow = { [weak self, weak menu] in
                         guard let self, let menu, self.preview.revision == revision else { return }
                         self.shownSampleMenu = menu
-                        self.loom.set("sampleMenuRow", .int(index))
+                        self.page.set(["sampleMenuRow": .int(index)])
                         self.loom.updateNow()
                     }
                     menu.options.onClose = { [weak self, weak menu] in
                         guard let self, let menu, self.shownSampleMenu === menu else { return }
                         self.shownSampleMenu = nil
-                        self.loom.set("sampleMenuRow", .null)
+                        self.page.set(["sampleMenuRow": .null])
                         self.loom.updateNow()
                         self.preview.interaction.focusInputField()
                     }

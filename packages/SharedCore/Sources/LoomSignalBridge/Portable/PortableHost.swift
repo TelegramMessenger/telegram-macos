@@ -532,9 +532,9 @@ final class PortableHosts: HostProvider {
     func symbol(_ name: String, color: PlatformColor, size: CGFloat, weight: LoomFontWeight) -> LoomPixelImage? { LoomImage(symbol: name, size: size, weight: weight)?.precomposed(color.cgColor) }
     func lineFragments(of paragraph: LoomTextKitParagraph) -> [(frame: CGRect, text: String)] { paragraph.container.lineFragments }
     func widgetSurface(_ view: LoomView) -> LoomView & PlatformWidgetSurface { view }
-    func tooltip(_ rects: [CGRect], in view: LoomView, text: @escaping () -> String) -> AnyObject { view.hostTooltips(rects, text) }
-    func dragFile(_ path: String, from view: LoomView, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, ended: @escaping () -> Void) -> AnyObject? {
-        guard view.dragFiles([path], picture: (image, frame)) else { return nil }
+    func tooltip(_ rects: [CGRect], in view: any LoomPageView, text: @escaping () -> String) -> AnyObject? { (view as? LoomView)?.hostTooltips(rects, text) }
+    func dragFile(_ path: String, from view: any LoomPageView, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, ended: @escaping () -> Void) -> AnyObject? {
+        guard (view as? LoomView)?.dragFiles([path], picture: (image, frame)) == true else { return nil }
         let completion = DispatchWorkItem(block: ended)
         DispatchQueue.main.async(execute: completion)
         return completion

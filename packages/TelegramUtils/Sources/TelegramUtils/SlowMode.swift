@@ -17,12 +17,6 @@ public struct SlowMode: Equatable {
         SlowMode(validUntil: validUntil, timeout: timeout, sendingIds: sendingIds)
     }
 
-    public func timeLeft(afterSeconds elapsed: TimeInterval) -> Int32? {
-        guard let timeout else { return nil }
-        let left = Int64(timeout) - Int64(max(0, elapsed).rounded(.down))
-        return left > 0 ? Int32(left) : nil
-    }
-
     public func countdown(now: @escaping () -> TimeInterval,
                           wait: @escaping (TimeInterval) -> Signal<Void, NoError> = { .complete() |> delay($0, queue: .mainQueue()) }) -> Signal<Int32?, NoError> {
         guard let validUntil else { return .single(nil) }

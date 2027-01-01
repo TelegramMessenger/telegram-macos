@@ -1,5 +1,6 @@
 title "Wallet.SendController.Title"
 meta presentation = "modal"
+meta modalBack = "back"
 meta closeButton = true
 meta width = 360
 meta buttonState = "button"

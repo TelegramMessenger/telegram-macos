@@ -12,8 +12,6 @@ final class ChatHistoryPinSources: LoomRoutedImages {
 
     init(fallback: LoomImageSource?) { self.fallback = fallback }
 
-    static func claims(_ element: any LoomMediaSlot) -> Bool { element.image.hasPrefix(ChatLoomAvatarVideo.prefix) || ChatLoomDrawnService.topicEmojiKey(element.image) != nil || ChatEmptyPeerItem.claims(element) }
-
     override func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? { fallback?.inlineMedia(id, size: size, tint: tint) }
 
     override func route(_ name: String) -> (source: LoomImageSource, name: String)? {
@@ -92,8 +90,9 @@ final class ChatHistoryPins {
     }
 
     func owns(_ host: PlatformHost, at windowPoint: CGPoint) -> Bool {
-        guard let view, host === view, let pressed = view.interactiveElement(at: view.convert(windowPoint, from: nil))?.style.id, !pressed.isEmpty else { return false }
-        return !view.elements(in: "screen.pins", where: { $0.style.id == pressed }, limit: 1).isEmpty
+        guard let view, host === view else { return false }
+        let point = view.convert(windowPoint, from: nil)
+        return view.interactiveRegion(at: point) != nil && view.hitID(at: point) { $0 == "screen.pins" } != nil
     }
 
     func protect(_ enabled: Bool) {

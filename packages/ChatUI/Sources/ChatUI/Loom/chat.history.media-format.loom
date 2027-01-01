@@ -12,3 +12,9 @@ func audioSingleRounded(x) {
     let rest = scaled - whole
     return (rest > 0.5 || (rest == 0.5 && whole % 2 == 1) ? whole + 1 : whole) * ulp
 }
+
+func waveformPeaks(samples, width) {
+    let bars = floor(width / 4)
+    let maximum = reduce(samples, 1, (peak, level) => max(peak, level))
+    return map(range(bars), index => reduce(slice(samples, ceil(index * count(samples) / bars), ceil((index + 1) * count(samples) / bars)), 0, (peak, level) => max(peak, level)) / maximum)
+}

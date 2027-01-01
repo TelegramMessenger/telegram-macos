@@ -285,15 +285,14 @@ public final class ChatHeaderDocumentView {
         guard let window = view.window else { return nil }
         let point = view.convert(window.mouseLocationOutsideOfEventStream, from: nil)
         guard view.bounds.contains(point) else { return nil }
-        let prefix = key + "|"
-        return view.deepestElement(at: point, where: { $0.style.id.hasPrefix(prefix) })?.style.id
+        return view.hitID(at: point) { $0.hasPrefix(key + "|") }
     }
 
     private func pressGlass(_ arguments: [Value]) {
         guard arguments.count == 4, let id = arguments[0].asString, let phase = arguments[1].asString,
               let dx = arguments[2].asFiniteDouble, let dy = arguments[3].asFiniteDouble,
-              let element = view.element(id: id) else { return }
-        let transform = phase == "release" ? nil : LoomView.glassPressTransform(size: element.frame.size, stretch: CGPoint(x: dx, y: dy))
+              let frame = view.pageRect(id: id) else { return }
+        let transform = phase == "release" ? nil : LoomView.glassPressTransform(size: frame.size, stretch: CGPoint(x: dx, y: dy))
         view.pressGlass(id: id, transform: transform, motion: phase == "release" ? .liftOff : phase == "lift" ? .liftOn : .immediate)
     }
 
@@ -317,9 +316,7 @@ public final class ChatHeaderDocumentView {
             } else if event.hostWindow === window {
                 let point = self.view.convert(event.locationInWindow, from: nil)
                 if kind == "call" {
-                    let target = self.view.deepestElement(at: point) {
-                        $0.style.id == id + "open" || $0.style.id == id + "join" || $0.style.id == id + "timer"
-                    }?.style.id ?? ""
+                    let target = self.view.hitID(at: point) { [id + "open", id + "join", id + "timer"].contains($0) } ?? ""
                     self.view.handle("groupCallDrag", [.string(id), .string(target)])
                 } else {
                     self.view.handle("headerDrag", [.string(id), .double(point.x - start.x), .double(point.y - start.y), false])

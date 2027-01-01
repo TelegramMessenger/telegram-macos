@@ -1,5 +1,7 @@
 title "AIConversation.ProfileController.Chat"
 meta host = "AIAssistantUI.AIProfileBox"
+meta modalBack = "pop"
+meta keepsHeaderEdgeVisible = true
 requires account, id
 
 import ui

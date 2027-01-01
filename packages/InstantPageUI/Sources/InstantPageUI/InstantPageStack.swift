@@ -24,7 +24,7 @@ final class InstantPageStack {
         }
     }
 
-    let find = InstantPageFind(projection: ArticleIdentifiers.findProjection)
+    let find = LoomPageFinder(projection: ArticleIdentifiers.findProjection)
     var onStackChanged: ((_ back: Bool, _ title: String) -> Void)?
     var pageSizeProvider: (() -> CGSize)?
     weak var window: PlatformWindow?
@@ -165,7 +165,7 @@ final class InstantPageStack {
         case "removed": moving.first?.didRemovedFromStack()
         case "release": history.release(argument.text)
         case "scroll": _ = current?.controller.handle("scrollPage", [argument])
-        case "find": find.find(argument.text, in: current?.controller.loomView)
+        case "find": find.find(argument.text, in: current?.controller.platformView)
         case "findSelect": if let index = argument.asInt { find.select(index) }
         case "closeFind": find.close()
         default: break

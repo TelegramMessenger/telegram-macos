@@ -12,11 +12,11 @@ public extension PlatformResponder {
 }
 
 public final class HoverTooltip: NSObject {
-    public private(set) weak var host: LoomView?
+    public private(set) weak var host: (any LoomPageView)?
     public let text: () -> String
     private var tags: [Int] = []
 
-    public init(_ tips: [CGRect], in host: LoomView, text: @escaping () -> String) {
+    public init(_ tips: [CGRect], in host: any LoomPageView, text: @escaping () -> String) {
         (self.host, self.text) = (host, text)
         super.init()
         tags = tips.map { host.addToolTip($0, owner: self, userData: nil) }

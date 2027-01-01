@@ -25,9 +25,6 @@ final class AIProfileNavigation {
         }
         guard let modal, let screen = LoomScreens.controller(id, context: context, state: state, native: arguments, onResult: onResult) as? LoomScreenController else { return }
         screen.barHeight = 0
-        screen.leftModalHeader = ModalHeaderData(image: theme.icons[.chatNavigationBack], handler: { [weak modal] in
-            modal?.pop(animated: true)
-        }, isCloseButton: false)
         modal.push(screen, animated: true)
         for (key, handler) in observers { screen.observe(key, handler) }
     }
@@ -37,15 +34,12 @@ final class AIProfileNavigation {
         var arguments = native
         arguments["navigation"] = navigation
         guard let root = LoomScreens.controller(id, context: context, state: state, native: arguments) as? LoomScreenController else { return }
-        let modalController = LoomScreenModal(root, size: NSMakeSize(400, 0), keepsHeaderEdgeVisible: true)
+        let modalController = LoomScreenModal(root, size: NSMakeSize(400, 0))
         root.hostModal = nil
         root.popFromStack = { [weak modalController] in
             modalController?.closeDirectly()
         }
-        modalController.leftModalHeader = ModalHeaderData(image: theme.icons[.modalClose], handler: { [weak root] in
-            guard let root, !root.handle("close") else { return }
-            root.leave()
-        })
+        modalController.installCloseButton()
         navigation.modal = modalController
         LoomScreens.present(modalController, for: window)
     }

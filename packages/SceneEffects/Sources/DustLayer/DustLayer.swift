@@ -64,7 +64,7 @@ public func ApplyDustAnimation(in window: PlatformWindow, frame: CGRect, image: 
     }
 }
 
-public func ApplyDustAnimations(for views: [LoomView], superview: DustLayer? = nil) -> DustLayer? {
+public func ApplyDustAnimations(for views: [any LoomPageView], superview: DustLayer? = nil) -> DustLayer? {
     guard let window = views.first?.hostWindow else { return nil }
     return applyDustAnimations(in: window, superview: superview) { dust in
         var started = false

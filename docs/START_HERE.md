@@ -143,7 +143,7 @@ A markup change takes seconds. Don't build, relaunch or run tests for it. `tools
 - `.frame(…).padding(…)` puts the padding inside the frame. Use `.margin()` or pad first. Never add `.padding(bottom: 1/2/3)` to make a `Text` taller: a text box is already as tall as its layout.
 - **Native elements sit above Loom layers.** Text fields, switches and `Media` views are subviews of the `LoomView`. A card's `.clip()` and corner radius don't clip them, and Loom content drawn "over" them is under them unless it is marked `.aboveNatives()`.
 - **A `Media` view redraws only when its element changes.** State it depends on (selection, theme) must be part of its name.
-- **Modal content starts at 46 pt** (`LoomScreenModal.contentTopInset`). Don't add inset overrides, modal subclasses or new `meta` keys to make a screen fit; ask for an engine change when a component is missing.
+- **Modal content starts at 46 pt** (the `46` in `modal.chrome.loom`). Don't add inset overrides, modal subclasses or new `meta` keys to make a screen fit; ask for an engine change when a component is missing.
 
 More: [cheatsheet.md](loom/screens/cheatsheet.md) "Mistakes reviewers keep fixing", and `loom docs troubleshooting`.
 

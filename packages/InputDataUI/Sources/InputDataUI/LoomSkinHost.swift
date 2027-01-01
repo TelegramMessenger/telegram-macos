@@ -263,7 +263,10 @@ public enum LoomSkinHost {
             navigation.to(index: navigation.stack.count - 1)
         }
         if animated == false { navigation.controller.readyOnce() }
-        if isBox, let screen = navigation.controller as? LoomScreenController { chrome.chromeFooter = LoomSkinBoxChrome.footer(screen, id: stack.count == 1 ? id : nil, box: navigation) }
+        if isBox, let screen = navigation.controller as? LoomScreenController {
+            let registered = stack.count == 1 && screen.meta["button"] == nil && screen.meta["cancelButton"] == nil ? LoomScreenRegistry.entry(id) : nil
+            chrome.footerMeta = (try? registered?.source.document())?.meta ?? screen.meta
+        }
         LoomScreens.present(navigation, for: window, style: LoomModalStyle(animation, animated: animate), replacesSameClass: !isBox)
         return true
     }
@@ -321,8 +324,7 @@ public final class LoomSkinBoxChrome {
     var radius: CGFloat?
     var placement: Value?
     var chromeScreen: String?
-    var chromeFooter: ModalInteractions? { didSet { footerHeight = chromeFooter?.height ?? 0 } }
-    private var footerHeight: CGFloat = 0
+    fileprivate(set) var footerMeta: LoomRecord?
     public var fillsWindow = false
     public var isClosable = true
     public var dynamicBackground: (() -> PlatformColor)?
@@ -344,54 +346,14 @@ public final class LoomSkinBoxChrome {
             guard let navigation else { return }
             self?.observe(navigation.controller)
             navigation.modal?.updateHeader(animated: true)
-            if let self, let height = chromeFooter?.height, height != (navigation.stack.count > 1 ? 0 : footerHeight) { navigation.modal?.setInteractionHeight(height: footerHeight - height) }
         }
         observe(navigation.controller)
-    }
-    var header: (left: ModalHeaderData?, center: ModalHeaderData?, right: ModalHeaderData?)? {
-        guard chromeScreen != nil, let navigation else { return nil }
-        let top = navigation.controller
-        guard navigation.stack.count > 1 || !navigation.hidesBarChromeAboveRoot && !Self.drawsOwnHeader(top) else { return nil }
-        let screen = top as? LoomScreenController
-        let title = screen.flatMap { screen in screen.boundState("titleState")?.asString.flatMap { $0.isEmpty ? nil : screen.localize($0) } } ?? top.defaultBarTitle
-        let subtitle = screen?.boundState("subtitleState")?.asString, menu = screen.flatMap(Self.menu)
-        let left = navigation.stack.count > 1 ? ModalHeaderData(image: theme.icons[.chatNavigationBack], isCloseButton: false) : menu != nil && chromeFooter == nil && screen?.doneModalHeader == nil ? ModalHeaderData(isCloseButton: true) : nil
-        return (left, ModalHeaderData(title: title, subtitle: subtitle), left == nil && chromeFooter != nil && screen?.doneModalHeader != nil ? nil : screen?.doneModalHeader ?? menu ?? ModalHeaderData(isCloseButton: true))
-    }
-    static func footer(_ screen: LoomScreenController, id: String?, box: LoomNavigationHost) -> ModalInteractions? {
-        let registered = screen.meta["button"] == nil && screen.meta["cancelButton"] == nil ? id.flatMap(LoomScreenRegistry.entry) : nil, meta = (try? registered?.source.document())?.meta ?? screen.meta
-        let (accept, cancel) = (acceptTitle(screen, meta), meta["cancelButton"]?.asString.map { screen.localize($0) })
-        guard let title = accept ?? cancel else { return nil }
-        let height = screen.meta["buttonHeight"]?.asDouble.flatMap { $0.isFinite && $0 > 0 ? CGFloat($0) : nil } ?? LoomScreens.defaultButtonHeight(screen: screen.meta["sensitive"]?.isTruthy == true ? nil : screen.screenId)
-        let interactions = ModalInteractions(acceptTitle: title, accept: { [weak screen, weak box] in
-            guard let screen, accept != nil else { box?.modal?.close(); return }
-            screen.handle("primary", directInput: Platform.current.input.currentEvent?.kind == .mouseUp)
-        }, cancelTitle: accept == nil ? nil : cancel, cancel: accept == nil || cancel == nil ? nil : { [weak screen, weak box] in
-            guard let screen, !screen.handle("cancel") else { return }
-            box?.leaveStack { [weak box] in box?.modal?.close() }
-        }, height: height, alignCancelLeft: meta["cancelAlign"] == "leading", singleButton: accept == nil || cancel == nil)
-        interactions.contentFlowsBehind = false
-        return interactions
-    }
-    private static func button(_ screen: LoomScreenController) -> LoomRecord { if case let .record(button)? = screen.boundState("buttonState") { button } else { [:] } }
-    private static func acceptTitle(_ screen: LoomScreenController, _ meta: LoomRecord) -> String? {
-        meta["button"]?.asString.map { screen.localize(button(screen)["title"]?.asString ?? $0) }
-    }
-    private static func menu(_ screen: LoomScreenController) -> ModalHeaderData? {
-        screen.syncBarButtons()
-        guard case let .record(spec)? = screen.boundState("boxMenu") ?? screen.barButtonActions?.last(where: { if case let .record(button) = $0 { button["hidden"]?.isTruthy != true } else { false } }), spec["hidden"]?.isTruthy != true else { return nil }
-        let image = spec["image"]?.asString.flatMap { screen.environment.context.theme.images?($0) }, title = spec["title"]?.asString ?? "", id = spec["id"]?.asString
-        return image == nil && title.isEmpty ? nil : ModalHeaderData(title: title.isEmpty ? nil : title, image: image, handler: { [weak screen] in if let id { _ = screen?.performBarButton(id) } else { screen?.handle("boxMenu") } }, isCloseButton: false, accessibilityLabel: spec["label"].map { screen.localize($0.text) })
-    }
-    private static func drawsOwnHeader(_ page: LoomScreenHost) -> Bool {
-        page.barHeight == 0 && (page as? LoomScreenController).map { $0.boundState("titleState")?.asString?.isEmpty != false && $0.defaultBarTitle.isEmpty } ?? true
     }
     private func observe(_ top: LoomScreenHost) {
         guard let screen = top as? LoomScreenController, !observedScreens.contains(screen) else { return }
         observedScreens.add(screen)
         let refresh = { [weak navigation, weak screen] in
             guard let screen, let navigation, navigation.controller === screen else { return }
-            if navigation.stack.count == 1, let title = Self.acceptTitle(screen, screen.meta) { navigation.modalOptions.chromeFooter?.updateFooter { ($0.title, $0.loading) = (title, Self.button(screen)["loading"]?.isTruthy == true) } }
             navigation.modal?.updateHeader(animated: false)
         }
         ["titleState", "subtitleState", "doneState", "doneEnabled", "buttonState", "boxMenu", "rightButton", "barButtons"].compactMap { screen.meta[$0]?.asString }.forEach { screen.observe($0) { _ in refresh() } }

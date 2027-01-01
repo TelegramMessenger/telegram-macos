@@ -151,7 +151,7 @@ enum ChatCompactForward {
 
     static let psaInset: CGFloat = 30
 
-    static func showPsa(_ type: String, for view: LoomView, frame: CGRect) {
+    static func showPsa(_ type: String, for view: any LoomPageView, frame: CGRect) {
         LoomTooltip.show(at: .init(view: view, rect: frame), text: localizedPsa("psa.text", type: type), markdown: true, openLink: { target in
             if let url = target as? String { LinkHooks.openExternalLink(url, false) }
         })
@@ -336,7 +336,7 @@ enum ChatCompactForward {
         return false
     }
 
-    static func showHiddenName(for view: LoomView, frame: CGRect) {
+    static func showHiddenName(for view: any LoomPageView, frame: CGRect) {
         LoomTooltip.show(at: .init(view: view, rect: frame), text: L.chat.tooltipHiddenForwardName, pointsAtMouse: true)
     }
 }

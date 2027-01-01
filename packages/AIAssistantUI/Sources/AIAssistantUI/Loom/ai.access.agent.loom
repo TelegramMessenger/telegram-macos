@@ -1,5 +1,6 @@
 title "AIAssistant.SafetyController.AgentAccess"
 meta done = "Navigation.Done"
+meta modalBack = "pop"
 meta navigationTitleState = "title"
 
 import aiAccess

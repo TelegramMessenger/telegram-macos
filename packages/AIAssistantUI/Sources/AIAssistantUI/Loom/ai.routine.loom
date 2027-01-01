@@ -1,5 +1,6 @@
 title "AIRoutine.EditorController.Routine"
 meta presentation = modal ? "modal" : nil
+meta modalBack = "pop"
 meta width = modal ? 400 : nil
 meta closeButton = modal ? true : nil
 requires account, routine

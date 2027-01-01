@@ -51,7 +51,7 @@ enum ChatLoomDrawnReactions {
         return layout(item)?.reactions.first { $0.rect.contains(local) }
     }
 
-    static func showMenu(_ reaction: Reaction, event: PlatformInputEvent, root: LoomView, source: (row: Int, frame: CGRect)? = nil) -> Bool {
+    static func showMenu(_ reaction: Reaction, event: PlatformInputEvent, root: any LoomPageView, source: (row: Int, frame: CGRect)? = nil) -> Bool {
         if reaction.value.value == .stars {
             reaction.starReact()
             return true

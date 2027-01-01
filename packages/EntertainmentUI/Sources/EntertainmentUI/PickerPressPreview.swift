@@ -28,12 +28,12 @@ final class PickerPressPreview: QuickPreviewSource {
         })
     }()
 
-    private weak var view: LoomView?
+    private weak var view: (any LoomPageView)?
     private let plan: Plan?
     private let file: (String) -> TelegramMediaFile?
     private let cell: (String) -> PlatformHost?
 
-    init(view: LoomView, picker: Picker, cell: @escaping (String) -> PlatformHost? = { _ in nil }, file: @escaping (String) -> TelegramMediaFile?) {
+    init(view: any LoomPageView, picker: Picker, cell: @escaping (String) -> PlatformHost? = { _ in nil }, file: @escaping (String) -> TelegramMediaFile?) {
         self.view = view
         self.plan = Self.plans[picker]
         self.file = file
@@ -44,17 +44,22 @@ final class PickerPressPreview: QuickPreviewSource {
 
     private func hit<T>(at point: NSPoint, resolve: (String) -> T?) -> T? {
         guard let view, let plan else { return nil }
-        return pickerHit(
-            at: view.convert(point, from: nil), visible: view.visibleRect, root: Element?.none, cellPrefix: plan.cellAnchor ? stickerCellPrefix : nil,
-            mediaKey: { element in
-                guard let style = element?.style else { return nil }
-                if plan.cellAnchor, style.id.hasPrefix("cell."), let end = style.id.lastIndex(of: "."), end > style.id.index(style.id.startIndex, offsetBy: 4) {
-                    return stickerCellPrefix + style.id[..<end].dropFirst(5) + ":" + style.id[style.id.index(after: end)...]
-                }
-                return style.id.hasPrefix("emojiesFile:") || style.id.hasPrefix("packFile:") ? style.id : style.image
-            }, frame: { $0.map(view.rect(of:)) ?? .zero },
-            children: { $0 == nil ? view.elements(where: { $0.kind == .media }, limit: .max) : [] }, resolve: resolve
-        )
+        let point = view.convert(point, from: nil)
+        guard let view = view as? LoomView else {
+            var found: T?
+            _ = view.hitID(at: point) { found = resolve($0); return found != nil }
+            return found
+        }
+        func key(_ element: Element?) -> String? {
+            guard let style = element?.style else { return nil }
+            if plan.cellAnchor, style.id.hasPrefix("cell."), let end = style.id.lastIndex(of: "."), end > style.id.index(style.id.startIndex, offsetBy: 4) {
+                return stickerCellPrefix + style.id[..<end].dropFirst(5) + ":" + style.id[style.id.index(after: end)...]
+            }
+            return style.id.hasPrefix("emojiesFile:") || style.id.hasPrefix("packFile:") ? style.id : style.image
+        }
+        let media: [Element?] = view.elements(where: { $0.kind == .media }, limit: .max)
+        return pickerHit(at: point, visible: view.visibleRect, root: nil, cellPrefix: plan.cellAnchor ? stickerCellPrefix : nil, mediaKey: key,
+                         frame: { $0.map(view.rect(of:)) ?? .zero }, children: { $0 == nil ? media : [] }, resolve: resolve)
     }
 
     func previewTarget(atWindowPoint point: NSPoint) -> QuickPreviewTarget? {

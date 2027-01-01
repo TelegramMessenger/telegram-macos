@@ -40,6 +40,7 @@ words! {
         Visibility b"visibility"
         PaintOrder b"paint-order"
         Opacity b"opacity"
+        Animation b"animation"
         Display b"display"
         Overflow b"overflow"
         Background b"background"

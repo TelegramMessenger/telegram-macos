@@ -123,7 +123,6 @@ public final class WalletRequest: LoomBoundLibrary {
     public func bind(_ screen: inout LoomScreenConfiguration) {
         (screen.libraries, screen.images) = (approval.controls, approval.images)
         screen.meta["analytics"] = .string(approval.analytics)
-        screen.buttonTheme = { walletModalTheme }
     }
 
     public func attach(_ screen: LoomScreenController) { screen.hostModal.map(approval.attach) }

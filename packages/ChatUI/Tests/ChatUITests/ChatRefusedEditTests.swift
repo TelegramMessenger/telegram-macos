@@ -1,6 +1,7 @@
 import ChatHistoryModel
 import ChatModeTypes
 import InputDataUI
+import LoomCore
 import LoomUI
 import NetworkPrimitives
 import RichTextEditorViews
@@ -36,6 +37,10 @@ private final class EditRequests {
     private let info = NetworkEngineResponseInfo(timestamp: 0, networkType: 0, duration: 0)
 
     func answer(_ error: String) { held.swap([]).forEach { refuse($0, error) } }
+
+    func confirm(_ question: Value, _ reply: (Value) -> Void) {
+        if case let .record(spec) = question, spec["single"] == true { alerts += 1 } else { reply(LoomAsk.answer(button: "ok", checked: false)) }
+    }
 
     func refuse(_ request: NetworkEngineRequest, _ error: String = "MESSAGE_EDIT_TIME_EXPIRED") {
         request.completed(.failure(.init(error: MTRpcError(errorCode: 400, errorDescription: error), info: info)))
@@ -386,7 +391,7 @@ extension ChatHistoryMediaModeTests {
     func testARefusedArticleOfAGoneMessageStaysAway() throws {
         guard #available(macOS 12, *) else { throw XCTSkip("The article editor requires macOS 12") }
         let (chat, requests) = try openEditing(article("Sent")), typed = article("Typed")
-        LoomAsk.presentProvider = { _, _, _, _, _, _, _, reply in reply(LoomAsk.answer(button: "ok", checked: false)) }
+        LoomAsk.presentProvider = { _, spec, _, _, _, _, _, reply in requests.confirm(spec, reply) }
         for (number, gone, notices) in [(61, "before the answer", 1), (60, "by hand", 2), (59, "before it opens", 3), (58, "under its window", 4), (57, "before the next save", 6)] as [(Int32, String, Int)] {
             let message = try chat.shownMessage(number)
             chat.save(richTextOutgoing(from: typed), over: message, expecting: requests)
@@ -1049,6 +1054,8 @@ extension ChatHistoryMediaModeTests {
                 }
             }
             var asked = false
+            let provider = LoomAsk.presentProvider
+            defer { LoomAsk.presentProvider = provider }
             LoomAsk.presentProvider = { _, _, _, _, _, _, _, reply in asked = true; reply(LoomAsk.answer(button: "ok", checked: false)) }
             chat.begin(61)
             XCTAssertTrue(asked)

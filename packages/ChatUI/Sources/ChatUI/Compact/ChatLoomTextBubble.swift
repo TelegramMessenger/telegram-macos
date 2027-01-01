@@ -1327,13 +1327,9 @@ final class ChatLoomDrawnRows: LoomRowDataSource {
     }
 
     private final class HostedLayersBase {
-        let filter: LoomHostedLayerFilter?
         let layers: LoomHostedLayerFactory?
 
-        init(filter: LoomHostedLayerFilter?, layers: LoomHostedLayerFactory?) {
-            self.filter = filter
-            self.layers = layers
-        }
+        init(layers: LoomHostedLayerFactory?) { self.layers = layers }
     }
 
     func installHostedLayers(on view: LoomView) {
@@ -1341,16 +1337,10 @@ final class ChatLoomDrawnRows: LoomRowDataSource {
         if let existing = view.companions[ObjectIdentifier(HostedLayersBase.self)] as? HostedLayersBase {
             base = existing
         } else {
-            base = HostedLayersBase(filter: view.hostedLayerFilter, layers: view.hostedLayers)
+            base = HostedLayersBase(layers: view.hostedLayers)
             view.companions[ObjectIdentifier(HostedLayersBase.self)] = base
         }
-        let previousFilter = base.filter
         let previousLayers = base.layers
-        view.hostedLayerFilter = { element in
-            if Self.hostsLayer(element.style.image) { return true }
-            guard previousLayers != nil else { return false }
-            return previousFilter?(element) ?? true
-        }
         view.hostedLayers = { [weak self] element in
             if Self.hostsLayer(element.style.image) { return self?.hostedLayer(source: element.style.image, size: element.frame.size) }
             return previousLayers?(element)

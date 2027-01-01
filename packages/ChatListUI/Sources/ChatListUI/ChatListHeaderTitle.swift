@@ -60,7 +60,7 @@ final class ChatListHeaderTitle {
         let play: () -> Void = { [weak self] in
             guard let self, self.badgeGeneration == generation else { return }
             _ = self.screen?.handle("statusFlight", [.bool(false)])
-            guard let view = self.screen?.view, let window = view.hostWindow, let frame = view.frame(ofElement: "header-status") else { return }
+            guard let view = self.screen?.platformView, let window = view.hostWindow, let frame = view.pageRect(id: "header-status") else { return }
             self.effectPanel = FeatureSceneEffectsHooks.playReaction(fileId, size: CGSize(width: 160, height: 120), over: view.convert(frame, to: nil), in: window, context: context)
         }
         if let source {

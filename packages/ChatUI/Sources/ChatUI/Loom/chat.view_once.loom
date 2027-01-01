@@ -11,6 +11,7 @@ import messages
 import app
 import ui
 import timer from "telegram:timer"
+import "./chat.history.media-format.loom"
 
 let waveformWidth = 150
 let voiceTimerSize = 45
@@ -43,12 +44,6 @@ func waveformRemaining() = max(0, waveformWidth * (1 - progress))
 func sparkFade() = map([0, 1, 2, 3, 4, 5, 6, 7, 8], k => color(fill, opacity: (1 - k / 8) * (1 - k / 8)))
 
 func barPeak(peak) = peak * 12 <= 5 ? 0.2 : (min(12, peak * 12) - 2) / 10
-
-func waveformPeaks(samples, width) {
-    let bars = floor(width / 4)
-    let maximum = reduce(samples, 1, (peak, level) => max(peak, level))
-    return map(range(bars), index => reduce(slice(samples, ceil(index * count(samples) / bars), ceil((index + 1) * count(samples) / bars)), 0, (peak, level) => max(peak, level)) / maximum)
-}
 
 on appear() {
     if levels != nil { waveform = waveformPeaks(levels, waveformWidth) }
