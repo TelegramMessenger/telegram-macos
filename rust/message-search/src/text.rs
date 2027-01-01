@@ -92,7 +92,9 @@ pub(crate) struct Body<'a> {
 }
 
 pub(crate) fn ranking_words(text: &str) -> impl Iterator<Item = &str> {
-    words(text).map(|word| word.trim_start_matches(['\u{fe0e}', '\u{fe0f}', '\u{20e3}'])).filter(|word| !word.is_empty())
+    words(text)
+        .map(|word| word.trim_start_matches(|c| matches!(c, '\u{fe00}'..='\u{fe0f}' | '\u{20dd}'..='\u{20e4}')))
+        .filter(|word| !word.is_empty())
 }
 
 pub(crate) fn ranking_key(text: &str) -> Cow<'_, str> {
