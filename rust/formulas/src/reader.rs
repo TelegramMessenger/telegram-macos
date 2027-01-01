@@ -1223,12 +1223,25 @@ impl<'a> Reader<'a> {
         while self.at < self.source.len() && !self.next_is(b'}') {
             self.take();
         }
-        let columns = Span { start: start as u32, end: self.at as u32 };
-        let letters = &self.source[start..self.at];
-        if !self.takes(b'}') || !letters.bytes().all(|letter| b"lcr| ".contains(&letter)) {
-            let message = format!("Unsupported columns of an array: {letters}");
-            return Err(error(ErrorCode::InvalidEnvironment, message));
-        }
+        let simple = &self.source[start..self.at];
+        let is_simple = simple.bytes().all(|letter| b"lcr| ".contains(&letter));
+        let listed = braced(&self.source[start - 1..])
+            .filter(|&(list, after)| list.is_ascii() && after.bytes().next().is_none_or(|byte| byte < 0x80))
+            .and_then(|(list, _)| Some((column_letters(list)?, list.len())));
+        let columns = match listed {
+            Some((letters, length)) if !is_simple => {
+                self.at = start + length + 1;
+                self.added_text(&letters)
+            }
+            _ => {
+                let columns = Span { start: start as u32, end: self.at as u32 };
+                if !self.takes(b'}') || !is_simple {
+                    let message = format!("Unsupported columns of an array: {simple}");
+                    return Err(error(ErrorCode::InvalidEnvironment, message));
+                }
+                columns
+            }
+        };
         let table = self.read_table(Some(name), None, None, false)?;
         if let Content::Table(id) = table.content {
             self.formula.tables[id.0 as usize].alignments = Columns::Letters(columns);
@@ -1565,4 +1578,44 @@ fn accented_letter(cluster: &str) -> Option<(char, Option<Mark>)> {
     };
     let (_, _, letters) = MARKED.iter().find(|row| row.0 == mark)?;
     letters.contains(first).then_some((first, Some(mark)))
+}
+
+fn column_letters(spec: &str) -> Option<String> {
+    let mut letters = String::new();
+    let mut rest = spec;
+    while let Some(first) = rest.chars().next() {
+        rest = &rest[first.len_utf8()..];
+        match first {
+            'l' | 'c' | 'r' | '|' | ' ' => letters.push(first),
+            ':' => letters.push('|'),
+            '@' | '!' | '>' | '<' => rest = braced(rest)?.1,
+            '*' => {
+                let (count, after) = braced(rest)?;
+                let (group, after) = braced(after)?;
+                let count: usize = count.trim().parse().ok().filter(|&count| count <= 64)?;
+                letters.push_str(&column_letters(group)?.repeat(count));
+                rest = after;
+            }
+            _ => return None,
+        }
+    }
+    Some(letters)
+}
+
+fn braced(text: &str) -> Option<(&str, &str)> {
+    let text = text.trim_start().strip_prefix('{')?;
+    let mut depth = 0;
+    let mut characters = text.char_indices();
+    while let Some((at, character)) = characters.next() {
+        match character {
+            '\\' => {
+                characters.next();
+            }
+            '{' => depth += 1,
+            '}' if depth == 0 => return Some((&text[..at], &text[at + 1..])),
+            '}' => depth -= 1,
+            _ => {}
+        }
+    }
+    None
 }
