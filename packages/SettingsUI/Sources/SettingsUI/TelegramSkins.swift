@@ -6,7 +6,7 @@ import InputDataUI
 import LoomCompiler
 import LoomTools
 import LoomCompilerXPC
-import LoomApp; import LoomCore
+import LoomApp
 import LoomDeveloperBridge
 import LoomTelegram
 import LoomUI

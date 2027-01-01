@@ -311,7 +311,26 @@ test "matches the dictator row status and action" {
 test "account cover opens the desktop profile while Edit stays a separate action" {
     set(data: ["ready": true, "header": ["user": ["firstName": "Test"], "avatar": "avatar", "video": "", "markWidth": 0]])
     tap("info")
-    expectCall("settingsRoot.open", args: [element("myAccount").exists ? "myAccount" : "info"])
+    expectCall("settingsRoot.open", args: ["myAccount"], count: element("myAccount").exists ? 1 : 0)
+    expectCall("settingsRoot.openScreen", args: ["settings.editAccountInfo"], count: element("myAccount").exists ? 0 : 1)
+}
+
+test "account cover editing needs a loaded header" {
+    set(data: ["ready": true])
+    handle("open", args: ["info"])
+    expectCall("settingsRoot.openScreen", count: 0)
+    set(data: ["ready": true, "header": ["user": ["firstName": "Test"], "avatar": "avatar", "video": "", "markWidth": 0]])
+    handle("open", args: ["info"])
+    expectCall("settingsRoot.openScreen", args: ["settings.editAccountInfo"], count: 1)
+}
+
+test "chat folders open when settings are ready" {
+    set(data: ["ready": false])
+    handle("open", args: ["filters"])
+    expectCall("settingsRoot.openScreen", count: 0)
+    set(data: ["ready": true])
+    handle("open", args: ["filters"])
+    expectCall("settingsRoot.openScreen", args: ["settings.folders"], count: 1)
 }
 
 test "the account row selects the active profile and clears on Back" {
