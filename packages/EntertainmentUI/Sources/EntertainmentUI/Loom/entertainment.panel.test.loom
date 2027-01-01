@@ -9,6 +9,13 @@ test "shell settings select the panel material" {
     expect(!element("glass").exists && !element("menu").exists && !element("plain").exists)
 }
 
+test "a docked panel tells its pages, and a floating one again" {
+    set(shell: ["blurEnabled": true, "floating": false, "liquidGlass": true, "liteBlur": false])
+    expectEvent("sectionChrome", args: [false])
+    set(shell: ["blurEnabled": true, "floating": true, "liquidGlass": true, "liteBlur": false])
+    expectEvent("sectionChrome", args: [true])
+}
+
 test "Tab waits for the requested page and wraps in both picker modes" {
     handle("nextTab")
     expectEvent("show", args: ["stickers"])

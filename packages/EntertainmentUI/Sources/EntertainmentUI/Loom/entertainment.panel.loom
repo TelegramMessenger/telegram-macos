@@ -172,10 +172,6 @@ on key(name) {
     }
 }
 
-on change(name) {
-    if name == "shell" { emit("sectionChrome", shell.floating) }
-}
-
 on pick(index) {
     shownTab = currentTab()
     page = index
@@ -273,4 +269,4 @@ ZStack(alignment: .bottom) {
         }
     }
     if premium != nil { PremiumPreview(card: premium) }
-}.fillWidth().fillHeight()
+}.fillWidth().fillHeight().onChange(of: shell.floating) { emit("sectionChrome", newValue) }
