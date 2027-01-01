@@ -70,8 +70,9 @@ on prepareRange() {
     if canClear() {
         busy = "preparing"
         try {
-            let plan = await messages.prepareCalendarClear(peerId, start, end)
-            emit("clearPrepared", plan)
+            let plan = await race(messages.prepareCalendarClear(peerId, start, end), time.sleep(saveReplyTimeout))
+            if plan == true { ui.info(refusal("timeout")) }
+            emit("clearPrepared", plan == true ? nil : plan)
         } catch e {
             emit("clearPrepared", nil)
         }
