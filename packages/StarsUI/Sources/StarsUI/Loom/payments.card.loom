@@ -48,7 +48,7 @@ func brandOf(b1, b2, b3, b4, b6) =
     b2 == 30 || b2 == 36 || between(b2, 38, 39) ? "diners" :
     b4 == 6011 || b3 == 622 || between(b2, 64, 65) ? "discover" :
     b2 == 35 ? "jcb" : "unknown"
-func brand(number) = number == "" ? "unknown" : brandOf(bin(number, 1), bin(number, 2), bin(number, 3), bin(number, 4), bin(number, 6))
+func brand(number) = number == "" ? "unknown" : brandOf(bin(number, 1), prefix(number, 2), bin(number, 3), bin(number, 4), bin(number, 6))
 
 func shortVisa(b6) = any([
     [413600, 413600], [444509, 444509], [444550, 444550], [450603, 450603],
