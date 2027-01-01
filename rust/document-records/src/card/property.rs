@@ -51,12 +51,13 @@ impl<'a> Property<'a> {
 
     fn add(&mut self, item: &'a str) {
         let Some((name, value)) = split_once(item, b'=') else { return self.types.push(item) };
-        let (name, value) = (trimmed(name), without_quotes(trimmed(value)));
+        let (name, value) = (trimmed(name), trimmed(value));
         if is(name, "TYPE") {
-            let types = split(value, b',', Skip::Nothing).filter(|part| !part.is_empty());
-            self.types.extend(types.map(trimmed));
+            let groups = split(value, b',', Skip::Quoted).map(trimmed).map(without_quotes);
+            let types = groups.flat_map(|group| split(group, b',', Skip::Nothing));
+            self.types.extend(types.filter(|part| !part.is_empty()).map(trimmed));
         } else {
-            self.parameters.push((name, value));
+            self.parameters.push((name, without_quotes(value)));
         }
     }
 

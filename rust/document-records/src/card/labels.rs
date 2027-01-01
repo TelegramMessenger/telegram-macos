@@ -41,7 +41,6 @@ pub(crate) fn of_an_address<'a>(property: &Property<'a>) -> &'a str {
 
 pub(crate) fn of_a_place<'a>(property: &Property<'a>) -> &'a str {
     match () {
-        _ if property.parameter("LABEL").is_some() => "LABEL",
         _ if place(property).is_none() && property.has_type("DOM") => "DOM",
         _ => {
             place(property).or_else(|| property.type_besides(&["POSTAL", "PARCEL", "INTL", "PREF"])).unwrap_or_default()

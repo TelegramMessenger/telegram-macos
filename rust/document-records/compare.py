@@ -515,10 +515,11 @@ def address_source(text):
     street = '[trim(parts, 0), trim(parts, 2), trim(parts, 1)]'
     last = 'return DocumentContactSource.postalText(street: street, city: trim(parts, 3), country: trim(parts, 6))'
     added = 'case "ADR":\n'
-    if any(text.count(rule) != 1 for rule in (street, last, added)):
+    label = 'if property.parameters["LABEL"] != nil { return "LABEL" }'
+    if any(text.count(rule) != 1 for rule in (street, last, added, label)):
         raise SystemExit("Expected the original Swift address rules in DocumentVCardParser.swift")
     text = text.replace(street, '[0, 2, 1, 3, 4, 5, 6].map { trim(parts, $0) }').replace(last, 'return street')
-    return text.replace(added, added + 'guard !addressValue(decoded).isEmpty else { continue }\n')
+    return text.replace(label, '').replace(added, added + 'guard !addressValue(decoded).isEmpty else { continue }\n')
 
 
 def profile_source(text):
@@ -540,6 +541,23 @@ def phone_source(text):
                 phones.append""")
 
 
+def group_source(text):
+    group = "group = head[..<dot.lowerBound].string"
+    if text.count(group) != 1:
+        raise SystemExit("Expected the original Swift group rule in DocumentVCardParser.swift")
+    return text.replace(group, """let bytes = head[..<dot.lowerBound].string.utf8
+            group = String(decoding: bytes.map { (65...90).contains($0) ? $0 + 32 : $0 }, as: UTF8.self)""")
+
+
+def soft_break_source(text):
+    rule = 'return line.contains(.hyphen) && line.string.range(of: "QUOTED-PRINTABLE", options: .caseInsensitive) != nil'
+    if text.count(rule) != 1:
+        raise SystemExit("Expected the original Swift soft break rule in DocumentVCardParser.swift")
+    return text.replace(rule, '''let end = line.range(of: .colon, skipping: .quoted)?.lowerBound ?? line.endIndex
+        let head = line[..<end]
+        return head.contains(.hyphen) && head.string.range(of: "QUOTED-PRINTABLE", options: .caseInsensitive) != nil''')
+
+
 def build_swift(out, revision):
     with tempfile.TemporaryDirectory(dir=out) as temporary:
         folder = Path(temporary)
@@ -550,7 +568,8 @@ def build_swift(out, revision):
                 if re.search(r"(?m)^[ \t]*(?:[@\w()]+[ \t]+)*import[ \t]+(?:\w+[ \t]+)?C?TelegramRust\b", text):
                     raise SystemExit(f"{revision}:{name} uses TelegramRust. Choose a revision before the Rust switch.")
                 if name == "DocumentVCardParser.swift":
-                    text = phone_source(profile_source(address_source(contact_source(text))))
+                    text = group_source(phone_source(profile_source(address_source(contact_source(text)))))
+                    text = soft_break_source(text)
                 (target / name).write_text(text, encoding="utf-8")
         (folder / "Sources/Reference").mkdir()
         (folder / "Sources/Reference/main.swift").write_text(reference, encoding="utf-8")
