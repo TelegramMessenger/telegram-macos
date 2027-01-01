@@ -47,7 +47,7 @@ public final class ChatLoomAttachmentPreview {
         isBlank = initialDocument == nil
         artwork = ChatLoomMediaArtwork(owner: owner)
         let initialContext = uiContext ?? LoomUIContext(theme: .light, localize: { $0 })
-        page = LoomApplicationPage(id: ChatLoomMediaView.documentId, document: initialDocument ?? Self.blankDocument,
+        page = LoomApplicationPage(id: ChatLoomMediaView.documentId, document: initialDocument ?? Document(),
                                    context: ChatLoomMediaArtwork.imageContext(initialContext, images: owner.images), initialState: [:], frame: .zero,
                                    images: owner.imageChain(context: context, base: provider?.loomImages), trust: .app, hostTextRegistry: owner.registry)
         (view.slotName, view.backgroundToken, view.acceptsFocus) = (Self.identifier, "clear", false)
