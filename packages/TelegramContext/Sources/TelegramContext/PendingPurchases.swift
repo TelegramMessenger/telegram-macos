@@ -14,13 +14,16 @@ public final class PendingPurchases {
 
     public struct Key {
         fileprivate let identity: String
-        fileprivate let selection: [Int64]
+        fileprivate var selection: [Int64] = []
 
+        public init(accountID: Int64, channel: EnginePeer.Id, prepaid: Int64, selection: [Int64]) {
+            identity = "\(accountID)/prepaid/\(channel.toInt64())/\(prepaid)"
+            self.selection = selection
+        }
         public init(_ account: Account, _ source: BotPaymentInvoiceSource, quantity: Int = 1) {
             self.init(accountID: account.id.int64, source, quantity: quantity)
         }
         init(accountID: Int64, _ source: BotPaymentInvoiceSource, quantity: Int = 1) {
-            var selection: [Int64] = []
             let id: String
             switch source {
             case let .slug(slug): id = "invoice/\(slug)"
@@ -41,7 +44,6 @@ public final class PendingPurchases {
             default: id = "other"
             }
             identity = "\(accountID)/\(id)"
-            self.selection = selection
         }
     }
 
