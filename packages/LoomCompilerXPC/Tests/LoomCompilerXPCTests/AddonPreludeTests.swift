@@ -82,7 +82,7 @@ final class AddonPreludeTests: XCTestCase {
 
     func testTheSubsetComesFromTheTelegramPreludeAndDropsMarkdownLinks() throws {
         let declared = LoomAddonPrelude.declarations(LoomAddonPrelude.source)
-        let dependencies = ["PressRow", "StepControl", "Icon", "ListSectionGap", "ListSectionHeader", "ListCard", "ListRowFrame", "ListRowTitle", "ListRowTitleDesc", "RowAccessory", "TextButtonFrame", "IconButtonFrame", "FieldFrame", "TextFieldFrame", "SavedMessagesAvatar", "PaidStarsBadge"]
+        let dependencies = ["PressRow", "StepControl", "Icon", "ListSectionGap", "ListSectionHeader", "ListCard", "ListRowFrame", "ListRowTitle", "ListRowTitleDesc", "RowAccessory", "TextButtonFrame", "IconButtonFrame", "FieldFrame", "TextFieldFrame", "SavedMessagesAvatar", "AvatarLook", "PaidStarsBadge"]
         XCTAssertEqual(Set(declared.keys), Set(LoomAddonPrelude.components).union(LoomAddonPrelude.addonOnly).union(dependencies))
         XCTAssertEqual(LoomAddonPrelude.signatures().count, LoomAddonPrelude.components.count + LoomAddonPrelude.addonOnly.count)
         XCTAssertTrue(LoomAddonPrelude.declarations(LoomPrelude.telegram)["Composer"] == nil, "Composer exists only for add-ons")

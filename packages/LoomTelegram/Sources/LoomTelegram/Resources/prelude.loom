@@ -2709,21 +2709,23 @@ component RoundCheckbox(selected) {
 component Picture(name) { Image(name) }
 let avatarLooks = [
     "chatList:saved": ["icon": "Icon_SearchSaved:white", "inset": 20], "chatList:replies": ["icon": "Icon_RepliesChat", "inset": 22],
-    "chatList:myNotes": ["icon": "Icon_MyNotes:white", "inset": 5], "chatList:hiddenAuthor": ["icon": "Icon_AuthorHidden:white", "inset": 5],
+    "chatList:myNotes": ["icon": "Icon_MyNotes:white", "inset": 5, "half": true], "chatList:hiddenAuthor": ["icon": "Icon_AuthorHidden:white", "inset": 5, "half": true],
     "chatHeader:saved": ["icon": "Icon_SearchSaved:white", "inset": 12], "chatHeader:replies": ["icon": "Icon_RepliesChat", "inset": 14],
     "chatHeader:myNotes": ["icon": "Icon_MyNotes:white", "inset": 4],
-    "peerLook:saved": ["icon": "Icon_SearchSaved:white", "inset": 15], "peerLook:anonymous": ["icon": "Icon_AuthorHidden:white", "inset": 5]
+    "peerLook:saved": ["icon": "Icon_SearchSaved:white", "inset": 15, "half": true], "peerLook:anonymous": ["icon": "Icon_AuthorHidden:white", "inset": 5, "half": true],
+    "row:saved": ["icon": "Icon_SearchSaved:white", "inset": 15]
 ]
 func isAvatarLook(name) = avatarLooks[name] != nil
 component AvatarLook(name, size = 36) {
     let look = avatarLooks[name]
     let side = min(50, max(0, size - look.inset))
-    ZStack {
-        Image("theme:" + look.icon).frame(width: side, height: side).contentMode("fit")
+    let place = look.half == true ? (size - side) / 2 : floor((size - side) / 2)
+    ZStack(alignment: .topLeading) {
+        Image("theme:" + look.icon).frame(width: side, height: side).contentMode("fit").margin(leading: max(0, place - 0.01), top: place)
     }.frame(width: size, height: size).gradient(colors: ["peerAvatarBlueTop", "peerAvatarBlueBottom"], start: [0.5, 0], end: [0.5, 0.8]).cornerRadius(size / 2).clip().accessibility(role: "none")
 }
 component SavedMessagesAvatar(size = 36) {
-    AvatarLook(name: "peerLook:saved", size: size)
+    AvatarLook(name: "row:saved", size: size)
 }
 component AvatarBadge(kind = "ai", ring = "") {
     if kind == "hidden" {
