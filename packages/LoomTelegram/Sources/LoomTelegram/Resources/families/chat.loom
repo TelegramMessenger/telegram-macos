@@ -3304,12 +3304,16 @@ component ReactionsBar(barWidth, barHeight, barX, barY, bubble, tailRect, size) 
         }
     }.frame(width: size[0], height: size[1]).shadow(color: "#000000", radius: 2, opacity: 0.2).accessibility(role: "none")
 }
-component SwapSuggestions(width, rows) {
+component SwapSuggestions(width, rows, loaded = [:]) {
     ScrollView(.horizontal, wheel: "pass") {
         List(.horizontal, spacing: 0) {
             for item in rows key item.id {
                 ZStack {
-                    Media(item.media).tint(item.tint).frame(width: 30, height: 30)
+                    Media(item.media).tint(item.tint).opacity(loaded[item.media] == false ? 0 : 1).frame(width: 30, height: 30)
+                        .onChange { emit("pictureReady", item.media, newValue.event) }
+                    if loaded[item.media] == false {
+                        Text(item.alt || item.stickerText || "").font(size: 24).lineLimit(1).accessibility(role: "none").id("swap." + item.id + ".text")
+                    }
                 }
                     .frame(width: 40, height: 40)
                     .cornerRadius(5)

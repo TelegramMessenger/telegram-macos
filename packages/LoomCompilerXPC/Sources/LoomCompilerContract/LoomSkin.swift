@@ -328,7 +328,7 @@ public struct LoomSkinPackage: Codable {
         "storiesCollapsedSize": 16...40, "storiesCollapsedShift": 8...24, "storiesCollapsedMax": 1...5, "storiesBelowSearch": 0...1,
         "chatRowAvatar": 28...64, "chatRowTextLeading": 40...100, "chatRowTitleTop": 0...30, "chatRowTextTop": 16...50, "drawerWidth": 200...360,
         "chatRowDraftDetails": 0...1, "chatRowSenderAvatar": 0...1, "chatRowPostAuthor": 0...1, "chatRowMarkGap": 0...12, "chatRowMentionShift": 0...12, "chatRowTopicPitch": 16...30, "chatRowTopicIconSpaces": 1...4, "chatRowTopicIconShift": 0...8, "chatRowTypingLift": 0...6, "searchMessageHeight": 40...90,
-        "pinnedPanelHeight": 32...64, "callPanelHeight": 32...64, "requestsPanelHeight": 28...64, "translatePanelHeight": 28...64,
+        "pinnedPanelHeight": 32...64, "pinnedButtonHeight": 0...36, "callPanelHeight": 32...64, "requestsPanelHeight": 28...64, "translatePanelHeight": 28...64,
         "callBarHeight": 32...48, "callBarInset": 0...16,
         "composerEdge": 0...24, "composerGap": 0...20, "composerTextInset": 0...24, "composerSendAsGap": 0...16, "composerRule": 0...2, "composerIconOpacity": 0...100,
         "composerBotMenuHeight": 24...40, "composerBotMenuInset": 0...16, "composerBotMenuGap": 0...16, "composerBotMenuPadding": 16...64, "replyKeyHeight": 28...48, "replyKeyGap": 0...12, "replyKeyFont": 11...17, "replyKeyPadding": 0...16, "paidStarSize": 8...24,

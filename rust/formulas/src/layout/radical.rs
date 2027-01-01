@@ -12,7 +12,7 @@ impl Typesetter<'_> {
         let radicand = self.line_or_empty(radicand, line);
         let Node { ascent, descent, width, .. } = self.nodes[radicand];
         let gap = if line.style == LineStyle::Display { RadicalDisplayStyleVerticalGap } else { RadicalVerticalGap };
-        let [mut gap, thickness, kern] =
+        let [mut gap, thickness, mut kern] =
             [gap, RadicalRuleThickness, RadicalExtraAscender].map(|constant| self.units(constant, size));
         let height = ascent + descent + gap + thickness;
         let sign = self.tall_glyph(self.font.glyph_of('\u{221A}'), height, size);
@@ -24,7 +24,7 @@ impl Typesetter<'_> {
         let shift = -(top - sign.ascent);
         let sign = self.sign(sign.pieces, size, shift, [sign.ascent, sign.descent, sign.width]);
         let Node { ascent: sign_ascent, descent: sign_descent, width: sign_width, .. } = self.nodes[sign];
-        let (above, below) = (top + kern, most(sign_ascent + sign_descent - top, descent));
+        let (mut above, below) = (top + kern, most(sign_ascent + sign_descent - top, descent));
         let degree = degree.and_then(|degree| self.degree(index, degree, line));
         let mut shift = 0.0;
         if let Some(degree) = degree {
@@ -34,6 +34,9 @@ impl Typesetter<'_> {
             let raise = self.font.degree_raise * (above - below);
             self.nodes[degree].at = Point { x: before - least(0.0, shift), y: raise };
             shift = most(0.0, shift);
+            let higher = most(above, raise + self.nodes[degree].ascent);
+            kern += higher - above;
+            above = higher;
         }
         let shift_kern_thickness = self.nodes.keep([shift, kern, thickness]);
         let part = Part::Radical { radicand, sign, degree, shift_kern_thickness };
@@ -44,7 +47,7 @@ impl Typesetter<'_> {
         if let Some(known) = self.degrees.get(&index) {
             return *known;
         }
-        let degree = self.line(degree, Line { style: LineStyle::Script, is_final: true, ..line });
+        let degree = self.line(degree, Line { is_final: true, ..self.smaller(line, LineStyle::ScriptOfScript) });
         self.degrees.insert(index, degree);
         degree
     }

@@ -180,6 +180,15 @@ impl Mark {
         }
     }
 
+    pub(crate) fn arrow(self) -> Option<char> {
+        match self {
+            Mark::LeftArrow => Some('\u{2190}'),
+            Mark::RightArrow => Some('\u{2192}'),
+            Mark::BothArrow => Some('\u{2194}'),
+            _ => None,
+        }
+    }
+
     pub fn glyph_name(self) -> Option<&'static str> {
         match self {
             Mark::Vector => Some("uni20D7"),

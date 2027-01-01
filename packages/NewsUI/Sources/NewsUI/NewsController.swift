@@ -13,7 +13,7 @@ public final class NewsPaneSession<Context: AccountContextProtocol> {
     public private(set) lazy var controller: LoomScreenHost = {
         let media: LoomNativeControlFactory = { [weak self] element, _ in
             guard element.style.image == "news:home", let home = self?.home else { return nil }
-            return LoomDocumentModalView.HostedControl(view: home.view)
+            return LoomHostedControl(home.view)
         }
         guard let screen = LoomScreens.controller("news.pane", context: context, native: ["media": media]) as? LoomScreenController else { return LoomScreenHost() }
         screen.isEmbeddedPage = true

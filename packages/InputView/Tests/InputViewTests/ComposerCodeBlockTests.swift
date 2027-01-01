@@ -222,10 +222,11 @@ final class ComposerCodeBlockTests: XCTestCase {
         ChatTextInputState(inputText: text, selectionRange: 0 ..< 0, attributes: marks).expandingEmojiShortcuts(handle: emojiShortcutsHandle).inputText
     }
 
-    func testEveryShortcutExpandsInTheDraftSentByTheComposer() {
-        let keys = emojiReplacements.keys.sorted()
-        XCTAssertFalse(keys.isEmpty)
-        XCTAssertEqual(expanded(keys.joined(separator: " ")), keys.compactMap { emojiReplacements[$0] }.joined(separator: " "))
+    func testEveryShortcutExpandsInTheDraftSentByTheComposer() throws {
+        let table = try String(contentsOf: URL(fileURLWithPath: #filePath + "/../../../../../rust/emoji-glyphs/src/shortcuts.txt").standardized, encoding: .utf8)
+        let pairs = table.split(separator: "\n").map { $0.split(separator: " ").map(String.init) }
+        XCTAssertGreaterThan(pairs.count, 1100)
+        XCTAssertEqual(expanded(pairs.map { $0[0] }.joined(separator: " ")), pairs.map { $0[1] }.joined(separator: " "))
     }
 
     func testShortcutsRespectExplicitAndTypedLiteralsAtUTF16Offsets() {

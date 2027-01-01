@@ -66,6 +66,25 @@ on logoutAllConfirmed() {
     if !contains(pending, "logoutAll") { await disconnect("logoutAll") }
 }
 
+func desktop() = accountInfoLayout == 1
+
+component DesktopSession(s, busy = false) {
+    HStack(spacing: 0, alignment: .top) {
+        Avatar(image: s.avatar, size: 32).margin(top: 10)
+        VStack(spacing: 0, alignment: .leading) {
+            HStack(spacing: 0, alignment: .top) {
+                Label(text: peerTitle(s), role: .title).lineLimit(1).grow()
+                Label(text: dates.messageListDateIn(s.dateActive, now, nil, nil), role: .secondary).lineLimit(1).padding(leading: 8)
+            }.frame(height: 20).fillWidth()
+            RichLabel(spans: [["text": s.domain + ", " + s.browser + ", " + s.platform]]).lineLimit(1).frame(height: 20).fillWidth()
+            HStack(spacing: 8, alignment: .top) {
+                Label(text: s.ip + " ● " + s.region, role: .secondary).lineLimit(1).grow()
+                TextButton(title: l10n("WebAuthorizations.Logout"), size: 13, weight: .medium, color: "accent", enabled: !contains(pending, "logoutAll"), loading: busy).accessibility(l10n("WebAuthorizations.Logout") + ", " + peerTitle(s), role: "button").id("logout-" + s.id).onTap { emit("logout", s.id) }
+            }.margin(trailing: -4).fillWidth()
+        }.padding(leading: 14, top: 6).grow()
+    }.padding(leading: 18, trailing: rowInset).frame(height: 72).fillWidth().id("session-" + s.id)
+}
+
 component Session(s, separated, busy = false) {
     ZStack(alignment: .bottomLeading) {
         VStack(spacing: 0, alignment: .leading) {
@@ -107,7 +126,7 @@ Surface(role: .page) {
                         Card {
                             List(spacing: 0) {
                                 for s, i in sessions key s.id {
-                                    Session(s: s, separated: i < count(sessions) - 1, busy: contains(pending, s.id))
+                                    if desktop() { DesktopSession(s: s, busy: contains(pending, s.id)) } else { Session(s: s, separated: i < count(sessions) - 1, busy: contains(pending, s.id)) }
                                 }
                             }
                         }

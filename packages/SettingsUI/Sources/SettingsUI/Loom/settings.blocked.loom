@@ -90,7 +90,7 @@ on menuPicked(id) {
 }
 on loadMore(id) { blockedPeers.loadMore() }
 
-let peerHeight = 46
+func peerHeight() = grouped ? 56 : 46
 
 component BlockUser() {
     Spacer().frame(height: sectionGap)
@@ -138,10 +138,10 @@ if grouped && (ready() || listUnavailable()) && count(data.ids) == 0 {
                         let title = trim(peer.title ?? "") == "" ? peerTitle(row) : peer.title
                         let name = trim(title ?? "") != "" ? title : (trim(peer.username ?? "") != "" ? "@" + peer.username : row.id)
                         let avatar = (row.avatar ?? "") == "" ? "peer:\(row.id)" : row.avatar
-                        PeerRow(id: row.id, avatar: avatar, title: name, nameMarks: nameMark.rowBadges(peer.nameMarks, false, env.reduceMotion || peer.nameMarks.liteEmoji == true, true), height: peerHeight, photo: 32, enabled: !contains(removing, row.id), deleting: editing)
-                        if i < size - 1 { RowSeparator(inset: editing ? 80 : 42) } else { Spacer().frame(height: 1) }
+                        PeerRow(id: row.id, avatar: avatar, title: name, nameMarks: nameMark.rowBadges(peer.nameMarks, false, env.reduceMotion || peer.nameMarks.liteEmoji == true, true), height: peerHeight(), photo: grouped ? 42 : 32, enabled: !contains(removing, row.id), deleting: editing)
+                        if i < size - 1 { RowSeparator(inset: (grouped ? 58 : 42) + (editing ? 38 : 0)) } else { Spacer().frame(height: 1) }
                     }
-                }.frame(height: size * peerHeight).loadMore(hasMore: data.canLoadMore, loading: data.loading, token: count(data.ids))
+                }.frame(height: size * peerHeight()).loadMore(hasMore: data.canLoadMore, loading: data.loading, token: count(data.ids))
             }
         }
     }

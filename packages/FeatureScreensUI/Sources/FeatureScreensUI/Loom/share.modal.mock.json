@@ -241,7 +241,7 @@
               "avatar": "",
               "title": "Assistant",
               "status": "Online",
-              "photoBadge": "card"
+              "badge": true
             },
             {
               "id": "ai:8",

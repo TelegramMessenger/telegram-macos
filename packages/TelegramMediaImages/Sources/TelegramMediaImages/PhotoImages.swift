@@ -36,7 +36,7 @@ private final class ProgressiveEmissionState {
     }
 }
 
-public func chatMessagePhotoDatas(engine: TelegramEngine, imageReference: ImageMediaReference, fullRepresentationSize: CGSize = CGSize(width: 1280.0, height: 1280.0), autoFetchFullSize: Bool = false, tryAdditionalRepresentations: Bool = false, synchronousLoad: Bool = false, peer: EngineRawPeer? = nil, useMiniThumbnailIfAvailable: Bool = false, onlyThumbnail: Bool = false) -> Signal<ImageRenderData, NoError> {
+public func chatMessagePhotoDatas(engine: TelegramEngine, imageReference: ImageMediaReference, fullRepresentationSize: CGSize = CGSize(width: 1280.0, height: 1280.0), autoFetchFullSize: Bool = false, synchronousLoad: Bool = false, peer: EngineRawPeer? = nil, useMiniThumbnailIfAvailable: Bool = false, onlyThumbnail: Bool = false) -> Signal<ImageRenderData, NoError> {
     
     if let progressiveRepresentation = progressiveImageRepresentation(imageReference.media.representations), progressiveRepresentation.progressiveSizes.count > 1, !onlyThumbnail {
         enum SizeSource {
@@ -160,37 +160,14 @@ public func chatMessagePhotoDatas(engine: TelegramEngine, imageReference: ImageM
                         return engine.resources.fetch(reference: avatar ?? imageReference.resourceReference(representation.resource), userLocation: imageReference.userLocation, userContentType: imageReference.userContentType, statsCategory: .image)
                     }
 
-                    let anyThumbnail: [Signal<(EngineRawMediaResourceData, TelegramMediaResource), NoError>]
-                    if tryAdditionalRepresentations {
-                        anyThumbnail = imageReference.media.representations.filter({ representation in
-                            return representation != largestRepresentation
-                        }).map({ representation -> Signal<(EngineRawMediaResourceData, TelegramMediaResource), NoError> in
-                            return engine.resources.data(resource: EngineMediaResource(representation.resource))
-                                |> take(1)
-                                |> map { ($0.mediaResourceData, representation.resource) }
-                        })
-                    } else {
-                        anyThumbnail = []
-                    }
-
-                    let mainThumbnail: Signal<(Data?, String?), NoError>
+                    let thumbnail: Signal<(Data?, String?), NoError>
                     if let decodedThumbnailData {
-                        mainThumbnail = .single((decodedThumbnailData, nil))
+                        thumbnail = .single((decodedThumbnailData, nil))
                     } else {
-                        mainThumbnail = engine.resources.data(resource: EngineMediaResource(smallestRepresentation.resource), attemptSynchronously: synchronousLoad)
+                        thumbnail = engine.resources.data(resource: EngineMediaResource(smallestRepresentation.resource), attemptSynchronously: synchronousLoad)
                             |> whileFetching(fetched(smallestRepresentation))
                             |> filter { $0.isComplete || !onlyThumbnail }
                             |> map { $0.isComplete ? $0.mediaResourceData.content(of: smallestRepresentation.resource) : (nil, nil) }
-                    }
-
-                    let thumbnail = combineLatest(anyThumbnail)
-                        |> mapToSignal { thumbnails -> Signal<(Data?, String?), NoError> in
-                            for (thumbnail, resource) in thumbnails {
-                                if thumbnail.size != 0, let data = thumbnail.read() {
-                                    return .single((data, mediaDecodeIdentity(resource, data: data, complete: thumbnail.complete)))
-                                }
-                            }
-                            return mainThumbnail
                     }
 
                     if onlyThumbnail {
@@ -219,23 +196,12 @@ public func chatMessagePhotoDatas(engine: TelegramEngine, imageReference: ImageM
     }
 }
 
-private func chatMessageWebFilePhotoDatas(account: Account, photo: TelegramMediaWebFile, synchronousLoad: Bool = false) -> Signal<ImageRenderData, NoError> {
-    let maybeFullSize = TelegramEngine(account: account).resources.data(resource: EngineMediaResource(photo.resource), attemptSynchronously: synchronousLoad)
-    
-    let signal = maybeFullSize |> take(1) |> mapToSignal { maybeData -> Signal<ImageRenderData, NoError> in
-        if maybeData.isComplete {
-            let loadedData: Data? = maybeData.read()
-            
-            return .single(ImageRenderData(nil, loadedData, true))
-        } else {
-            return TelegramEngine(account: account).resources.data(resource: EngineMediaResource(photo.resource), attemptSynchronously: synchronousLoad)
-                |> map { next -> ImageRenderData in
-                    return ImageRenderData(nil, next.availableSize == 0 ? nil : next.read(), next.isComplete)
-            }
+func chatMessageWebFilePhotoDatas(_ data: Signal<EngineMediaResource.ResourceData, NoError>) -> Signal<ImageRenderData, NoError> {
+    return data
+        |> map { next in
+            ImageRenderData(nil, next.isComplete || next.availableSize != 0 ? next.read() : nil, next.isComplete)
         }
-    } |> filter({ $0.fullSizeData != nil })
-    
-    return signal
+        |> filter { $0.fullSizeData != nil }
 }
 
 private func galleryViewerImage(_ data: Data, identity: String?, maxPixelSize: CGFloat) -> LoomPixelImage? {
@@ -327,7 +293,7 @@ func drawChatMessagePhoto(arguments: TransformImageArguments, data: ImageRenderD
 }
 
 public func chatMessageWebFilePhoto(account: Account, photo: TelegramMediaWebFile, scale:CGFloat, useActualDimensions: Bool = false, synchronousLoad: Bool = false) -> Signal<ImageDataTransformation, NoError> {
-    let signal = chatMessageWebFilePhotoDatas(account: account, photo: photo, synchronousLoad: synchronousLoad)
+    let signal = chatMessageWebFilePhotoDatas(TelegramEngine(account: account).resources.data(resource: EngineMediaResource(photo.resource), attemptSynchronously: synchronousLoad))
     
     return signal |> map { data in
         return ImageDataTransformation(data: data, prepare: { arguments, data, completion in

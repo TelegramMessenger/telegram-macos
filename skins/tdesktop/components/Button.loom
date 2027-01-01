@@ -1,6 +1,6 @@
 component Button(title = "", width = 0, height = 0, inset = 0, labelWidth = 0, labelHeight = 0, enabled = true, loading = false, ink = "accentText", image = "", next = false, variant = "primary") {
     if variant == "pinned" {
-        TextButton(title: title, size: 13, weight: "semibold", color: "white", background: "filledButton", hover: "filledButtonHover", highlight: "filledButtonHover", radius: 4, width: width, height: height)
+        TextButton(title: title, size: 13, weight: "semibold", color: "white", background: "filledButton", hover: "filledButtonHover", highlight: "filledButtonHover", radius: height / 2, width: width, height: height, padH: height, textOffsetY: 2)
             .ripple("accentHighlight")
     } else if variant == "cta" {
         TextButton(title: title, size: 14, weight: "semibold", color: "filledButtonText", background: "filledButton", hover: "filledButtonHover", radius: 6, height: 42, scale: 1, enabled: enabled, loading: loading)

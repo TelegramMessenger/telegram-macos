@@ -539,7 +539,7 @@ test "Saved Messages alone offers a reminder and no sending without sound" {
 }
 
 test "Saved Messages chosen from the start offers a reminder too" {
-    set(tokens: [], pickedIds: [:], defaultsApplied: false, defaultsData: ["ready": true, "selected": [["id": "10", "isSelf": true, "title": "Me", "countsTowardLimit": false]]])
+    set(tokens: [], pickedIds: [:], defaultsApplied: false, defaultsData: ["ready": true, "selected": [["peerId": "10", "isSelf": true, "tokenTitle": "Me", "countsTowardLimit": false]]])
     handle("change", args: ["defaultsData"])
     expect(count(tokens) == 1 && tokens[0].id == "10")
     handle("shareSendOptions")
@@ -677,7 +677,7 @@ test "copying a link shows the notice only after the host reports that the link 
 }
 
 test "closing asks only while the choice of chats differs from the one it opened with" {
-    set(alwaysEnableDone: true, defaultsData: ["ready": true, "selected": [["id": "100", "title": "Design", "isSelf": false, "countsTowardLimit": true]]])
+    set(alwaysEnableDone: true, defaultsData: ["ready": true, "selected": [["peerId": "100", "tokenTitle": "Design", "isSelf": false, "countsTowardLimit": true]]])
     handle("change", args: ["defaultsData"])
     handle("close")
     expectCall("ui.confirm", count: 0)
@@ -820,6 +820,54 @@ test "A price in francs keeps the name of its currency in the note of a collecti
 test "A price in reais keeps its thousands and its centavos in the note of a collectible username" {
     scenario("collectibleReais")
     expect(contains(element("share_collectible").text, "(~R$ 1.234,56)."))
+}
+
+test "the assistants' tab stands last, once, and brings All Chats with it" {
+    set(hasFolders: true, foldersData: ["ready": true, "assistants": false, "folders": [["id": 1000000002, "title": "Old"]]])
+    expect(folders() == [])
+    set(foldersData: ["ready": true, "assistants": true, "folders": []])
+    expect(count(folders()) == 2 && folders()[0].id == 0 && folders()[1].id == 1000000002)
+    expect(folderTabs()[1] == l10n("ShareAITargets.AIAgents"))
+    set(foldersData: ["ready": true, "assistants": true, "folders": [["id": 0], ["id": 1000000002, "title": "Old"], ["id": 1, "title": "Work"]]])
+    expect(count(folders()) == 3 && folders()[0].id == 0 && folders()[1].id == 1 && folders()[2].id == 1000000002)
+}
+
+test "assistants are ordered by their last use, then by number, between Saved Messages and the found chats" {
+    set(items: ["ready": true, "scope": "", "communityChildren": [:], "assistants": [
+        ["id": "ai:2", "kind": "ai", "aiId": 2, "title": "Alpha Bot", "date": 100], ["id": "ai:1", "kind": "ai", "aiId": 1, "title": "Beta Helper", "date": 100], ["id": "ai:3", "kind": "ai", "aiId": 3, "title": "alpha recent", "date": 200]
+    ], "rows": [["id": "peer:1", "kind": "peer", "peerId": "1", "title": "Saved", "isSelf": true], ["id": "peer:2", "kind": "peer", "peerId": "2", "title": "Ada", "isSelf": false]]])
+    expect(count(listRows()) == 5 && listRows()[0].id == "peer:1" && listRows()[1].id == "ai:3" && listRows()[2].id == "ai:1" && listRows()[3].id == "ai:2" && listRows()[4].id == "peer:2")
+}
+
+test "chosen categories stand above the chats between their two titles, and an empty title has no line" {
+    set(items: ["ready": true, "scope": "", "communityChildren": [:], "rows": [["id": "peer:2", "kind": "peer", "peerId": "2", "title": "Ada", "isSelf": false], ["id": "peer:1", "kind": "peer", "peerId": "1", "title": "Saved", "isSelf": true]], "additions": [["id": "peer:9", "kind": "peer", "peerId": "9", "title": "Groups", "isSelf": false, "selectable": true]], "topSeparator": "Types", "bottomSeparator": "Chats"])
+    expect(count(listRows()) == 5 && listRows()[0].id == "sep:top" && listRows()[1].id == "peer:9" && listRows()[2].id == "sep:bottom" && listRows()[3].id == "peer:2" && listRows()[4].id == "peer:1")
+    expect(listRows()[0].title == "Types" && listRows()[2].title == "Chats" && listRows()[2].kind == "separator")
+    set(items: [...state("items"), "topSeparator": "", "bottomSeparator": ""])
+    expect(count(listRows()) == 3 && listRows()[0].id == "peer:9" && listRows()[1].id == "peer:2" && listRows()[2].id == "peer:1")
+}
+
+test "a chat that only Premium may write to can neither be picked nor sent to, and the offer opens" {
+    set(tokens: [], pickedIds: [:], multipleSelection: true, mutableSelection: true, submitting: false, items: ["ready": true, "scope": "", "communityChildren": [:], "premiumRequired": ["5": true], "rows": [
+        ["id": "peer:5", "kind": "peer", "peerId": "5", "title": "Ada", "tokenTitle": "Ada", "isSelf": false, "selectable": true], ["id": "peer:6", "kind": "peer", "peerId": "6", "title": "Ben", "tokenTitle": "Ben", "isSelf": false, "selectable": true]
+    ]])
+    handle("pick", args: ["peer:5"])
+    expectCall("share.premiumRequired", count: 1)
+    handle("rowMenu", args: ["peer:5"])
+    expectCall("share.premiumRequired", count: 2)
+    set(multipleSelection: false)
+    handle("open", args: ["peer:5"])
+    expectCall("share.premiumRequired", count: 3)
+    handle("rowMenu", args: ["peer:5"])
+    expectCall("share.premiumRequired", count: 4)
+    expectCall("share.selectRecipient", count: 0)
+    expect(count(tokens) == 0 && !submitting && !multipleSelection)
+    handle("open", args: ["peer:6"])
+    expectCall("share.selectRecipient", count: 1)
+    set(submitting: false, multipleSelection: true)
+    handle("pick", args: ["peer:6"])
+    expect(count(tokens) == 1 && tokens[0].id == "6")
+    expectCall("share.premiumRequired", count: 4)
 }
 
 test "right to left a later folder and an opened forum slide in from the left" {

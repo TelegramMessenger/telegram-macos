@@ -48,6 +48,14 @@ fn signs(latex: &str) -> Vec<(Range<u32>, Point)> {
     drawn(latex).shapes.iter().filter_map(sign).collect()
 }
 
+fn stretches(drawing: &Drawing) -> [f64; 3] {
+    let stretch = |shape: &Shape| match shape {
+        Shape::Sign { stretch, .. } => Some(*stretch),
+        _ => None,
+    };
+    drawing.shapes.iter().filter_map(stretch).collect::<Vec<_>>().try_into().unwrap()
+}
+
 fn refused(latex: &str) -> ErrorCode {
     read(latex).map(|_| latex).unwrap_err().code
 }
@@ -188,8 +196,13 @@ fn labeled_arrows_grow_to_fit_long_labels_without_stretching_the_heads() {
     for name in ["xrightarrow", "xmapsto", "xlongequal", "xhookrightarrow"] {
         let short = laid_out(&format!(r"\{name}{{x}}"));
         let long = laid_out(&format!(r"\{name}[abcdefghijklmnop]{{x}}"));
-        assert!(long.pieces.len() > short.pieces.len(), "{name}");
-        assert!(long.drawing.unwrap().width > short.drawing.unwrap().width * 2.0, "{name}");
+        let glyphs = |layout: &Layout| layout.pieces.iter().map(|piece| piece.glyph).collect::<Vec<_>>();
+        assert_eq!(glyphs(&long), glyphs(&short), "{name}");
+        let [short, long] = [short, long].map(|layout| layout.drawing.unwrap());
+        let [[start, shaft, end], [long_start, long_shaft, long_end]] = [&short, &long].map(stretches);
+        assert_eq!([start, end, long_start, long_end], [1.0; 4], "{name}");
+        assert!(long_shaft > shaft * 2.0, "{name}: {shaft} {long_shaft}");
+        assert!(long.width > short.width * 2.0, "{name}");
     }
     assert!(!signs(r"\overset{p}{\xmapsto{f}}").is_empty());
 }

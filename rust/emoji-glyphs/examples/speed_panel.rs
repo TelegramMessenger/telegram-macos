@@ -1,14 +1,8 @@
 use std::time::Instant;
-use telegram_emoji_glyphs::{key, panel};
+use telegram_emoji_glyphs::{bundled, key, panel, split};
 
 fn main() {
-    let path = std::env::args().nth(1).expect("EmojiOrderingTable.swift");
-    let source = std::fs::read_to_string(path).expect("the table");
-    let tables: Vec<Vec<&str>> = source
-        .lines()
-        .filter_map(|line| line.trim().strip_prefix('"')?.split_once('"'))
-        .map(|(table, _)| table.split(' ').collect())
-        .collect();
+    let tables: Vec<Vec<&str>> = bundled().0.into_iter().map(split).collect();
     let bundled: [Vec<&str>; 8] = std::array::from_fn(|at| tables[at].clone());
     let bikes: Vec<String> = (0x1f300..=0x1faff)
         .filter_map(char::from_u32)

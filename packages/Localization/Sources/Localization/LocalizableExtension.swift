@@ -140,18 +140,24 @@ public func translate(
     ) ?? "UndefinedKey"
 
     let capture = LocalizedArguments.active
-    let result = applyArguments(format, args, capture: capture)
+    let result = applyArguments(capture?.template(format) ?? format, args, capture: capture)
     capture?.remember(result)
     return result
 }
 
 public final class LocalizedTextRecorder {
     let value: String
+    let dropsMarks: Bool
     var range: NSRange?
     private var entries: [(text: String, range: NSRange)] = []
 
-    public init(value: String) {
+    public init(value: String, dropsMarks: Bool = false) {
         self.value = value
+        self.dropsMarks = dropsMarks
+    }
+
+    func template(_ format: String) -> String {
+        dropsMarks && format.utf8.contains(UInt8(ascii: "*")) ? format.replacingOccurrences(of: "**", with: "") : format
     }
 
     func remember(_ text: String) {
@@ -186,6 +192,11 @@ public final class LocalizedTextRecorder {
 }
 
 public enum LocalizedArguments {
+    public static func withoutMarks<T>(_ body: () -> T) -> T {
+        let recorder = LocalizedTextRecorder(value: "", dropsMarks: true)
+        return withExtendedLifetime(recorder) { record(recorder, body) }
+    }
+
     #if os(Windows)
     @TaskLocal static var active: LocalizedTextRecorder?
 
@@ -669,7 +680,8 @@ public func _NSLocalizedString(_ key: String) -> String {
            value != key { return value }
         return resolveEnglish(key)
     }
-    return _LocalizedStringFor(key, primary: language.primaryLanguage, secondary: language.secondaryLanguage) ?? key
+    let text = _LocalizedStringFor(key, primary: language.primaryLanguage, secondary: language.secondaryLanguage) ?? key
+    return LocalizedArguments.active?.template(text) ?? text
 }
 
 public func NativeLocalization(_ key: String) -> String {
