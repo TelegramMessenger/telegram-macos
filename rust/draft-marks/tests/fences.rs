@@ -124,3 +124,10 @@ fn quoted_style_markers_and_word_adjacent_backticks_stay_plain() {
         assert!(scan(&units).next().is_none(), "{input:?}");
     }
 }
+
+#[test]
+fn inline_code_inside_double_corner_brackets() {
+    let text: Vec<_> = "『`ls`』".encode_utf16().collect();
+    let actual: Vec<_> = scan(&text).map(|m| (m.kind, m.full, m.body)).collect();
+    assert_eq!(actual, [(Code, 1..5, 2..4)]);
+}
