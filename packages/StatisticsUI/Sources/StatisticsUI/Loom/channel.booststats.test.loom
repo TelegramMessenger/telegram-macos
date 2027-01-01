@@ -30,7 +30,7 @@ test "boost stats computes premium percentage, prepaid artwork and anonymous mon
 }
 
 test "group boost actions keep their targets" {
-    set(isGroup: true, data: [
+    set(screenWidth: 640, isGroup: true, data: [
         "status": ["level": 3, "boosts": 15, "current": 10, "next": 25, "levelLabelWidth": 43],
         "prepaid": [], "boosters": [], "link": ""
     ], peerId: "-1001")
