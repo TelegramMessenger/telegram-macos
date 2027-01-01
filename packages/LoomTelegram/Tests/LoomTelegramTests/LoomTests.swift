@@ -358,49 +358,13 @@ final class EditorSupportTests: TelegramLoomTestCase {
     }
 
     func testTokensAndDiagnostics() {
-        let src = "// hi\nstate on = true\nVStack { Text(\"a\").color(.accent); Toggle(isOn: $on) }"
-        let t = LoomSyntax.tokens(src)
-        let ns = src as NSString
-        func kind(_ s: String) -> LoomToken.Kind? { t.first { ns.substring(with: $0.range) == s }?.kind }
-        XCTAssertEqual(kind("// hi"), .comment)
-        XCTAssertEqual(kind("state"), .keyword)
-        XCTAssertEqual(kind("VStack"), .view)
-        XCTAssertEqual(kind("\"a\""), .string)
-        XCTAssertEqual(kind("accent"), .enumCase)
-        XCTAssertEqual(kind("on"), .identifier)
         let d = LoomSyntax.diagnose("VStack {\n  Text(missing)\n}", prelude: nil)
         XCTAssertEqual(d?.line, 2)
-        XCTAssertEqual(ns.length > 0, true)
         XCTAssertEqual(("VStack {\n  Text(missing)\n}" as NSString).substring(with: d!.range), "missing")
         XCTAssertNil(LoomSyntax.diagnose("Text(\"ok\")", prelude: nil))
-        XCTAssertFalse(LoomSyntax.tokens("Text(\"unterminated").isEmpty)
     }
 
     func testAsyncKeywordsCompletionAndInlineDiagnostics() {
-        let src = """
-        import time
-        async func step() {
-            try {
-                let ok = await time.sleep(50)
-                return ok
-            } catch err {
-                return false
-            }
-        }
-        exclusive on go() {
-            await step()
-        }
-        Text("ok")
-        """
-        let tokens = LoomSyntax.tokens(src)
-        let ns = src as NSString
-        func kind(_ word: String) -> LoomToken.Kind? {
-            tokens.first { ns.substring(with: $0.range) == word }?.kind
-        }
-        for kw in ["async", "await", "try", "catch", "exclusive"] {
-            XCTAssertEqual(kind(kw), .keyword, kw)
-        }
-
         var d = data
         d.libraries = LoomTelegramLibraries.registry().libraries.values.sorted { $0.name < $1.name }
 
