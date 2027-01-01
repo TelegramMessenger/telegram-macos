@@ -100,7 +100,11 @@ impl<'a> Property<'a> {
         text(unquoted(self.value), charset.as_deref(), version).map_or(self.value.into(), Cow::Owned)
     }
 
-    pub(super) fn encoded_parts<const COUNT: usize>(&self, version: &str) -> Option<[Cow<'a, str>; COUNT]> {
+    pub(super) fn encoded_parts<const COUNT: usize>(
+        &self,
+        version: &str,
+        is_short_allowed: bool,
+    ) -> Option<[Cow<'a, str>; COUNT]> {
         if version != "2.1" || !self.is_quoted() {
             return None;
         }
@@ -112,8 +116,10 @@ impl<'a> Property<'a> {
         }
         let mut parts = self.value.split(';');
         let mut result = std::array::from_fn(|_| Cow::Borrowed(""));
+        let mut seen = 0;
         for item in &mut result {
-            let part = parts.next()?;
+            let Some(part) = parts.next() else { break };
+            seen += 1;
             if part.is_empty() {
                 continue;
             }
@@ -124,7 +130,7 @@ impl<'a> Property<'a> {
             let decoded = text(bytes, charset.as_deref(), version)?;
             *item = trimmed(&decoded).to_owned().into();
         }
-        parts.next().is_none().then_some(result)
+        (parts.next().is_none() && (seen == COUNT || is_short_allowed && (seen > 1 || literal_backslash))).then_some(result)
     }
 }
 
