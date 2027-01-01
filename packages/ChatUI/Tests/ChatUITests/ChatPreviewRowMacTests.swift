@@ -19,13 +19,6 @@ import XCTest
 @testable import ChatUI
 
 extension ChatHistoryMediaModeTests {
-    private func assertProtectedNonSelectable(_ view: LoomView, selectLength: Int, file: StaticString = #filePath, line: UInt = #line) throws {
-        let ink = try XCTUnwrap(view.element(id: "body-ink"), file: file, line: line)
-        XCTAssertTrue(!view.acceptsFirstResponder && !ink.style.selectable && view.selectedTextRange == nil, file: file, line: line)
-        view.setTextSelection(ink, NSRange(location: 0, length: selectLength))
-        XCTAssertTrue(view.selectedText == nil && view.selectedAttributedText == nil && !view.responds(to: NSSelectorFromString("copy:")) && view.copyText?("synthetic") == true && view.copyAttributedText?(NSAttributedString(string: "synthetic")) == true, file: file, line: line)
-    }
-
     private func pixels(_ view: any LoomPageView, scale: CGFloat) throws -> (bytes: [UInt8], width: Int) {
         let width = Int(view.bounds.width * scale), rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: Int(view.bounds.height * scale), bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
         rep.size = view.bounds.size; view.cacheDisplay(in: view.bounds, to: rep)
@@ -124,63 +117,61 @@ extension ChatHistoryMediaModeTests {
         let text = "Plain words, then a linked and code"
         let attrs = [TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 20 ..< 26, type: .TextUrl(url: "https://telegram.org"))])]
         let interaction = try previewInteraction(selects: true)
-        var opened: [Any] = []
-        InputDataUIHooks.install(mainWindow: { preconditionFailure() }, globalLinkExecutor: { TextViewInteractions(processURL: { opened.append($0) }) })
-        let entry = tagEntry(nil, renderType: .bubble, text: text, attributes: attrs)
-        let item = try previewItem(entry, interaction: interaction), previewLabel = try XCTUnwrap(item.previewText as? TelegramTextLayout)
-        var menuReqs: [Bool] = []; previewLabel.interactions.menuItems = { menuReqs.append($0 != nil); return .complete() }
-        let row = try previewView(item), view = try XCTUnwrap(previewParagraph(in: row)), el = try XCTUnwrap(view.element(id: "body-ink"))
-        let window = PreviewPointerWindow.host(row, key: true); defer { window.close() }
-        let ink = view.rect(of: el)
-        let pt: (NSRange) throws -> CGPoint = { let r = try XCTUnwrap(previewLabel.rects(of: $0).first); return CGPoint(x: ink.minX + 2 + r.midX, y: ink.minY + 3 + r.midY) }
-        let plain = try pt(NSRange(location: 0, length: 5)), link = try pt(NSRange(location: 20, length: 6))
-        XCTAssertTrue(view.nativeParagraphLink(at: plain) == nil && view.nativeParagraphLink(at: link) != nil)
-        try window.clickNative(view, at: link); XCTAssertEqual(opened.count, 1)
-        try window.clickNative(view, at: plain, clicks: 2); XCTAssertEqual(view.selectedText, "Plain")
-        var navCalls = 0; window.set(handler: { _ in navCalls += 1; return .invoked }, with: row, for: .RightArrow, priority: .medium)
-        window.sendEvent(try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.shift], timestamp: 2, windowNumber: window.windowNumber, context: nil, characters: "\u{F703}", charactersIgnoringModifiers: "\u{F703}", isARepeat: false, keyCode: 124)))
-        XCTAssertTrue(view.selectedText == "Plain " && navCalls == 0 && !view.handleTaking("key", [.string("left"), .list([])]))
-        _ = view.resignFirstResponder(); XCTAssertNil(view.selectedText)
-        try window.rightClick(view, at: try pt(NSRange(location: 1, length: 1))); XCTAssertTrue(menuReqs.isEmpty && view.selectedTextRange == nil)
-        try window.rightClick(view, at: try pt(NSRange(location: 21, length: 1))); XCTAssertTrue(menuReqs == [true] && view.selectedTextRange == NSRange(location: 20, length: 6))
-        try window.rightClick(view, at: try pt(NSRange(location: 3, length: 1))); XCTAssertTrue(menuReqs == [true, false] && view.selectedTextRange == NSRange(location: 20, length: 6))
-        _ = view.resignFirstResponder()
-        let bodyAX = try XCTUnwrap(view.accessibilityChildren()?.compactMap { $0 as? NSAccessibilityElement }.first)
-        let linkAX = try XCTUnwrap(bodyAX.accessibilityChildren()?.compactMap { $0 as? NSAccessibilityElement }.first)
-        XCTAssertTrue(bodyAX.accessibilityValue() as? String == text && linkAX.accessibilityRole() == .link && linkAX.accessibilityPerformPress() && opened.count == 2)
-        rebind(row, try previewItem(entry, interaction: previewInteraction()))
-        XCTAssertTrue(previewParagraph(in: row) === view && view.element(id: "body-ink")?.style.selectable == false && view.nativeParagraphLink(at: link) != nil)
-
-        let ordinary = try previewItem(tagEntry(nil, renderType: .bubble, text: "Visible mock"), interaction: interaction)
-        let oFrame = CGRect(x: 0, y: 0, width: ordinary.width, height: ordinary.height), mount = try XCTUnwrap(ordinary.mountPreview(in: oFrame))
-        let root = mount.view, paragraph = try XCTUnwrap(previewParagraph(in: root))
-        paragraph.setTextSelection(try XCTUnwrap(paragraph.element(id: "body-ink")), NSRange(location: 0, length: 7))
-        XCTAssertEqual(paragraph.selectedText, "Visible")
-        for flags: EngineMessage.Flags in [.Incoming, [.Incoming, .CopyProtected]] {
-            let inv = try previewItem(tagEntry(nil, renderType: .bubble, text: "\u{200B}", flags: flags), interaction: interaction)
-            XCTAssertTrue(mount.bind(inv, in: CGRect(x: 0, y: 0, width: inv.width, height: inv.height), animated: false) && previewParagraph(in: root) === paragraph)
-            try assertProtectedNonSelectable(paragraph, selectLength: 1)
-
-            let dec = try previewItem(tagEntry(nil, renderType: .bubble, text: "  ", attributes: [TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 0 ..< 2, type: .Underline)])], flags: flags), interaction: interaction)
-            let dm = try XCTUnwrap(dec.mountPreview(in: CGRect(x: 10, y: 20, width: dec.width, height: dec.height))), dp = try XCTUnwrap(previewParagraph(in: dm.view))
-            try assertProtectedNonSelectable(dp, selectLength: 2)
+        var opened = 0
+        InputDataUIHooks.install(mainWindow: { preconditionFailure() }, globalLinkExecutor: { TextViewInteractions(processURL: { _ in opened += 1 }) })
+        let allowed = try previewItem(tagEntry(nil, renderType: .bubble, text: text, attributes: attrs), interaction: interaction)
+        let protected = try previewItem(tagEntry(nil, renderType: .bubble, text: text, attributes: attrs, flags: [.Incoming, .CopyProtected]), interaction: interaction)
+        let blank = try previewItem(tagEntry(nil, renderType: .bubble, text: "\u{200B}"), interaction: interaction)
+        let frame = CGRect(x: 0, y: 0, width: allowed.width, height: allowed.height), mount = try XCTUnwrap(allowed.mountPreview(in: frame)), view = mount.view
+        let window = PreviewPointerWindow.host(view, key: true); defer { window.close() }
+        view.updateNow()
+        let label = try XCTUnwrap(allowed.previewText), body = try XCTUnwrap(view.pageRect(id: "preview-body"))
+        func place(_ range: NSRange) throws -> CGPoint {
+            let rect = try XCTUnwrap(label.rects(of: range).first)
+            return CGPoint(x: body.minX + rect.midX, y: body.minY + rect.midY)
         }
-        XCTAssertTrue(try mount.bind(ordinary, in: oFrame, animated: false) && previewParagraph(in: root) === paragraph && XCTUnwrap(paragraph.element(id: "body-ink")).style.selectable && paragraph.selectedTextRange == nil)
+        func spokenLink() -> NSAccessibilityElement? {
+            var left = view.accessibilityChildren() ?? []
+            while let next = left.popLast() as? NSAccessibilityElement {
+                if next.accessibilityRole() == .link { return next }
+                left += next.accessibilityChildren() ?? []
+            }
+            return nil
+        }
+        let plain = try place(NSRange(location: 0, length: 5)), link = try place(NSRange(location: 20, length: 6))
+        XCTAssertTrue(view.linkTarget(at: plain) == nil && view.linkTarget(at: link) != nil)
+        try window.clickNative(view, at: link)
+        XCTAssertEqual(opened, 1)
+        try window.clickNative(view, at: plain, clicks: 2)
+        XCTAssertEqual(view.selectedPageText?.text, "Plain")
+        var shortcuts = 0
+        window.set(handler: { _ in shortcuts += 1; return .invoked }, with: view, for: .RightArrow, priority: .medium)
+        let arrow = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.shift], timestamp: 2, windowNumber: window.windowNumber, context: nil,
+                                                   characters: "\u{F703}", charactersIgnoringModifiers: "\u{F703}", isARepeat: false, keyCode: 124))
+        window.sendEvent(arrow)
+        XCTAssertTrue(view.selectedPageText?.text == "Plain " && shortcuts == 0, "the window's own shortcut waits for the selection")
+        XCTAssertTrue(spokenLink()?.accessibilityPerformPress() == true && opened == 2)
 
-        let allowed = try previewItem(entry, interaction: interaction), protected = try previewItem(tagEntry(nil, renderType: .bubble, text: text, attributes: attrs, flags: [.Incoming, .CopyProtected]), interaction: interaction)
-        let rFrame = CGRect(origin: .zero, size: CGSize(width: allowed.width, height: allowed.height)), pm = try XCTUnwrap(allowed.mountPreview(in: rFrame))
-        let pRow = pm.view, pv = try XCTUnwrap(previewParagraph(in: pRow))
-        pv.setTextSelection(try XCTUnwrap(pv.element(id: "body-ink")), NSRange(location: 0, length: 5)); XCTAssertEqual(pv.selectedText, "Plain")
-        let pw = PreviewPointerWindow.host(pRow); defer { pw.close() }
-        XCTAssertTrue(pm.bind(protected, in: rFrame, animated: false) && pv === previewParagraph(in: pRow))
-        try assertProtectedNonSelectable(pv, selectLength: 5)
-        XCTAssertFalse(pv.handleTaking("key", [.string("right"), .list([.string("shift")])]))
-        let pLabel = TelegramTextLayout(protected.text, width: try XCTUnwrap(protected.geometry).blockWidth), pInk = pv.rect(of: try XCTUnwrap(pv.element(id: "body-ink")))
-        let pPt: (NSRange) throws -> CGPoint = { let r = try XCTUnwrap(pLabel.rects(of: $0).first); return CGPoint(x: pInk.minX + 2 + r.midX, y: pInk.minY + 3 + r.midY) }
-        let pLink = try pPt(NSRange(location: 20, length: 6)), pPlain = try pPt(NSRange(location: 0, length: 5))
-        XCTAssertTrue(pv.nativeParagraphLink(at: pLink) != nil && pv.nativeParagraphLink(at: pPlain) == nil && pRow.hitTest(pv.convert(pLink, to: pRow.superview)) === pv && pRow.hitTest(pv.convert(pPlain, to: pRow.superview)) === pRow)
-        let axWas = Platform.accessibilityTreeEnabled; Platform.accessibilityTreeEnabled = true; defer { Platform.accessibilityTreeEnabled = axWas }
-        let pBody = try XCTUnwrap(pv.accessibilityChildren()?.compactMap { $0 as? NSAccessibilityElement }.first)
-        XCTAssertTrue(try pBody.accessibilityRole() == .staticText && pBody.accessibilityValue() as? String == text && XCTUnwrap(pBody.accessibilityChildren()?.compactMap { $0 as? NSAccessibilityElement }.first).accessibilityRole() == .link)
+        for other in [protected, blank] {
+            XCTAssertTrue(mount.bind(other, in: CGRect(x: 0, y: 0, width: other.width, height: other.height), animated: false))
+            view.updateNow()
+            XCTAssertTrue(view.selectedPageText == nil && !view.acceptsFirstResponder && previewBody(in: view)?.way == "never")
+            try window.clickNative(view, at: plain, clicks: 2)
+            XCTAssertNil(view.selectedPageText)
+            window.sendEvent(arrow)
+            XCTAssertNil(view.selectedPageText)
+            XCTAssertNil(view.validRequestor(forSendType: .string, returnType: nil))
+            let copy = NSMenuItem(title: "Copy", action: NSSelectorFromString("copy:"), keyEquivalent: "c")
+            XCTAssertEqual((view as? NSUserInterfaceValidations)?.validateUserInterfaceItem(copy), false)
+        }
+        XCTAssertTrue(mount.bind(protected, in: frame, animated: false))
+        view.updateNow()
+        try window.clickNative(view, at: link)
+        XCTAssertEqual(opened, 3, "a link of a protected message still opens")
+        XCTAssertNotNil(spokenLink())
+        XCTAssertTrue(mount.bind(allowed, in: frame, animated: false))
+        view.updateNow()
+        try window.clickNative(view, at: plain, clicks: 2)
+        XCTAssertEqual(view.selectedPageText?.text, "Plain")
     }
 }

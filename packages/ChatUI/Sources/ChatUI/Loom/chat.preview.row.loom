@@ -6,6 +6,8 @@ meta acceptsFocus = false
 state output = nil
 state previewRow = nil
 state previewParts = []
+state previewBody = nil
+state previewStamp = nil
 state previewAuthor = nil
 state retiringPreviewAuthors = []
 state previewAuthorRevision = 0
@@ -262,12 +264,51 @@ component PreviewBadgePart(part) {
     ChatPreviewBadge(part: previewRowSays(part.speech ?? "") ? mergeRecord(part, ["speech": ""]) : part, previewBadgeAnimation: previewBadgeAnimation(part))
 }
 
+component PreviewBody(b) {
+    ZStack(alignment: .topLeading) {
+        MessageText(s: b.spans, x: 0, y: 0, f: ["sel": b.sel, "sm": b.smooth, "id": "preview-body-text"])
+            .onLink { emit("previewLink", url) }
+            .onTextAction {
+                if phase == "menu" {
+                    emit("menu")
+                } else if phase == "tap" && id == "code" {
+                    emit("previewCode", payload)
+                } else if phase == "tap" && id == "date" {
+                    emit("previewDate", payload, [x, y, width, height])
+                }
+            }
+            .accessibility(role: !b.linked && previewRowSays(b.speech) ? "none" : "")
+    }.frame(width: b.frame[2], height: b.frame[3]).offset(x: b.frame[0], y: b.frame[1]).pixelSnap(false).id("preview-body")
+}
+
+component StampIcon(source, frame, id) {
+    if source != nil && frame != nil {
+        Icon(name: source).contentMode("stretch").frame(width: frame[2], height: frame[3])
+            .offset(x: frame[0], y: frame[1]).pixelSnap(false).id(id).hitThrough()
+    }
+}
+
+component PreviewStamp(s) {
+    PreviewStampFrame(s: s) {
+        if s.date != nil {
+            ZStack(alignment: .topLeading) {
+                MessageText(s: s.date.spans, x: 0, y: 0, f: ["immediate": true])
+            }.frame(width: s.date.frame[2], height: s.date.frame[3])
+                .offset(x: s.date.frame[0], y: s.date.frame[1]).pixelSnap(false).id("stamp-date").accessibility(role: "none").hitThrough()
+        }
+        StampIcon(source: s.stateSource, frame: s.state, id: "stamp-state")
+        StampIcon(source: s.readSource, frame: s.read, id: "stamp-read")
+    }.clip()
+        .offset(x: s.frame[0], y: s.frame[1]).pixelSnap(false).tooltip(s.tooltip).id("stamp")
+        .accessibility(role: "none").hitThrough()
+}
+
 component PreviewPart(part) {
     Media(part.source).frame(width: part.w, height: part.h).offset(x: part.x, y: part.y).id("preview-part-" + part.id)
         .accessibility(role: part.speech && previewRowSays(part.speech) ? "none" : "")
 }
 
-if previewBackdrop != nil || count(previewParts) > 0 || previewAuthor != nil || count(retiringPreviewAuthors) > 0 || activeBadgeInk != nil || count(retiringBadgeParts) > 0 {
+if previewBackdrop != nil || previewBody != nil || previewStamp != nil || count(previewParts) > 0 || previewAuthor != nil || count(retiringPreviewAuthors) > 0 || activeBadgeInk != nil || count(retiringBadgeParts) > 0 {
     ZStack(alignment: .topLeading) {
         if previewBackdrop != nil {
             ZStack(alignment: .topLeading) {
@@ -278,6 +319,8 @@ if previewBackdrop != nil || count(previewParts) > 0 || previewAuthor != nil || 
                 }
             }.offset(x: previewBackdrop.x ?? 0, y: previewBackdrop.y ?? 0).id("preview-backdrop").accessibility(role: "none").hitThrough()
         }
+        if previewBody != nil { PreviewBody(b: previewBody) }
+        if previewStamp != nil { PreviewStamp(s: previewStamp) }
         for part in previewParts key part.source {
             PreviewPart(part: part)
         }

@@ -55,7 +55,7 @@ on place(row, body, update) {
 
 component FallbackText(line, name, copies) {
     ZStack(alignment: .topLeading) {
-        MessageText(s: line.spans, x: 0, y: 0, f: ["sel": copies ? "page" : "never"])
+        MessageText(s: line.spans, x: 0, y: 0, f: ["sel": copies ? "page" : "never", "id": "fallback-" + name + "-text"])
             .onLink { emit("link", name, url) }.accessibility(role: line.linked ? "" : "none")
     }.frame(width: line.frame[2], height: line.frame[3]).margin(top: line.frame[1], leading: line.frame[0]).pixelSnap(false).id("fallback-" + name)
 }

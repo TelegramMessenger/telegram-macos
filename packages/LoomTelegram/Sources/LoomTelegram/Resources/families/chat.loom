@@ -983,7 +983,7 @@ component MessageText(s, x, y, f, m = null, fade = false, ins = 0, above = false
             }.frame(width: f.w, height: f.h).cornerRadius(f.r).clip().offset(x: x, y: y)
                 .animation(m).id(f.block ?? f.k).transition(f.block || fade ? (ins ? "none|fade/0.2/easeOut" : "fade/0.2/easeOut|fade/0.2/easeOut") : "").aboveNatives(above)
         } else if f.sel != nil {
-            Text(spans: s).selectable(f.sel).offset(x: x, y: y)
+            Text(spans: s).selectable(f.sel).smoothFonts(f.sm == true).offset(x: x, y: y).id(f.id)
         } else if f.rd && f.th {
             ZStack(alignment: .topLeading) {
                 Text(spans: s).keyframes(reveal: [f.rf, f.rt], duration: f.rd, restart: f.rs)
@@ -4446,7 +4446,7 @@ component PreviewStampFrame(s) {
     ZStack(alignment: .topLeading) {
         content
     }.frame(width: s.frame[2], height: s.frame[3])
-        .background(.previewStamp).cornerRadius(s.radius, curve: "continuous")
+        .background(s.background).cornerRadius(s.radius, curve: "continuous")
 }
 component PreviewBackdropFrame(b) {
     ZStack(alignment: .topLeading) {

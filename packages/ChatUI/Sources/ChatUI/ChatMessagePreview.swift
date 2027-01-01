@@ -82,7 +82,7 @@ public enum ChatMessagePreview {
     }
 
     public static func openNativeLink(_ hit: PlatformHost, atWindowPoint point: NSPoint) -> Bool {
-        ChatPreviewParagraph.owner(of: hit)?.openLink(atWindowPoint: point) ?? false
+        ChatPreviewChromeSurface.owner(of: hit)?.openLink(atWindowPoint: point) ?? false
     }
 
     public struct NewsBody {
@@ -278,7 +278,7 @@ final class ChatDirectPreviewMount: HostedRowPreviewMount {
     }
 
     init(item: ChatCompactTextItem, frame: CGRect, document: Document, news: Bool) {
-        let chrome = ChatPreviewChromeSurface(document: document)
+        let chrome = ChatPreviewChromeSurface(document: document, app: (item.chatInteraction.interactionContext as? LoomUIContextProviding)?.loomUI.context)
         self.chrome = chrome
         self.item = item
         self.news = news
@@ -294,10 +294,10 @@ final class ChatDirectPreviewMount: HostedRowPreviewMount {
             switch event {
             case "menu": if let event = view.menuInput { showMenu(event) }
             case "previewAuthorLink": if let target = values.first?.asString, let id = values.last?.asString { self.chrome.openAuthor(target, id: id) }
+            case "previewLink", "previewCode", "previewDate": self.chrome.body.perform(event, values)
             default: self.item.performSpoken(event, values)
             }
         }
-        content.onRowMenu = { [weak self] in self?.showMenu($0) }
         _ = bind(item, in: frame, animated: false)
     }
 
@@ -355,8 +355,8 @@ private final class ChatPreviewRowContent {
     private let chrome: ChatPreviewChromeSurface
     private var row: any LoomPageView { chrome.view }
     private var backdrop: ChatPreviewBackdrop { chrome.backdrop }
-    private var paragraph: ChatPreviewParagraph?
-    private var bodyText: ChatDrawnSelectableText? { paragraph?.text }
+    private var shell: ChatPreviewShell?
+    private var bodyText: ChatDrawnSelectableText? { chrome.body.text }
     private var stamp: ChatPreviewStamp?
     private var avatarArtwork: ChatLoomAvatar?
     private var replySurface: ChatLoomReplySurface?
@@ -366,7 +366,6 @@ private final class ChatPreviewRowContent {
     var showsChrome = true
 
     private var item: ChatCompactTextItem?
-    var onRowMenu: ((PlatformInputEvent) -> Void)?
 
     init(chrome: ChatPreviewChromeSurface) {
         self.chrome = chrome
@@ -393,7 +392,7 @@ private final class ChatPreviewRowContent {
             stamp = ChatPreviewStamp(date: date, dateFrame: right.date, stateImage: item.stateIcon,
                                               stateFrame: ChatScreenLoomLayout.rect(plan["state"]),
                                               readImage: item.readIcon, readFrame: ChatScreenLoomLayout.rect(plan["read"]),
-                                              background: color.cgColor, radius: CGFloat(plan["stampRadius"]?.asDouble ?? 0), tooltip: item.fullDate)
+                                              background: color, radius: CGFloat(plan["stampRadius"]?.asDouble ?? 0), tooltip: item.fullDate)
         } else {
             stamp = nil
         }
@@ -401,36 +400,24 @@ private final class ChatPreviewRowContent {
     }
 
     func filterHit(_ hit: PlatformHost?, at point: NSPoint, from source: PlatformHost?) -> PlatformHost? {
-        let disablesSelection = item?.chatInteraction.disableSelectAbility == true
-        if let paragraph, paragraph.protectsBody, let hit, hit === row,
-           paragraph.containsBody(at: paragraph.view.point(point, fromHost: source)) {
-            return disablesSelection ? nil : row
-        }
-        guard disablesSelection else { return hit }
-        if let paragraph, hit === paragraph.view {
-            return paragraph.ownsLink(at: paragraph.view.point(point, fromHost: source)) ? paragraph.view : nil
-        }
-        if hit === row {
-            let local = row.point(point, fromHost: source)
-            if row.linkTarget(at: local) == nil && backdrop.frame?.contains(local) != true {
-                return nil
-            }
-        }
-        return hit
+        guard item?.chatInteraction.disableSelectAbility == true, hit === row else { return hit }
+        let local = row.point(point, fromHost: source)
+        let takes = row.linkTarget(at: local) != nil || backdrop.frame?.contains(local) == true || chrome.body.takesPress(at: local)
+        return takes ? row : nil
     }
 
     private func bindBody(_ item: ChatCompactTextItem) {
         let ordinary = item.mountsOrdinaryPreviewDirectly && showsChrome
-        guard let text = item.previewText else { return paragraph = nil }
-        let prepared = ChatPreviewParagraph.prepare(text, zeroWidthHost: ordinary ? item.body?.host : nil)
-        let reusable = paragraph?.isShell == prepared.isShell ? paragraph : nil
-        let current = reusable ?? ChatPreviewParagraph(shell: prepared.isShell)
-        current.onRowMenu = { [weak self] event in self?.onRowMenu?(event) }
-        current.update(text, prepared: prepared, selectable: !item.chatInteraction.disableSelectAbility, allowsCopy: { [weak item] in
-            guard let item else { return false }
-            return item.message?.isCopyProtected(cachedData: item.chatInteraction.presentation.cachedData) != true
-        })
-        paragraph = current
+        guard let text = item.previewText else {
+            shell = nil
+            return chrome.body.update(nil, prepared: nil, copies: false)
+        }
+        let copies = text.mayItems && item.message?.isCopyProtected(cachedData: item.chatInteraction.presentation.cachedData) != true
+        let prepared = ChatPreviewBody.prepare(text, copies: copies, zeroWidthHost: ordinary ? item.body?.host : nil)
+        chrome.wear(dark: item.presentation.colors.isDark, selection: text.selectText.cgColor)
+        chrome.body.update(text, prepared: prepared, copies: copies && !item.chatInteraction.disableSelectAbility)
+        shell = prepared.layout == nil ? shell ?? ChatPreviewShell() : nil
+        shell?.update(text, links: prepared.links)
     }
 
     private func updateAvatar(_ item: ChatCompactTextItem, shown: Bool) {
@@ -461,7 +448,7 @@ private final class ChatPreviewRowContent {
     }
 
     private func placeParts() {
-        chrome.place([paragraph.map { ("body", $0.view, $0.hasLinks ? nil : String.spokenLabel($0.text?.value.spoken ?? "")) }, replySurface.map { ("reply", $0.view, nil) },
+        chrome.place([shell.map { ("body", $0.view, String.spokenLabel($0.text?.value.spoken ?? "")) }, replySurface.map { ("reply", $0.view, nil) },
                       avatarArtwork.map { ("avatar", $0.view, nil) }].compactMap { $0 })
     }
 
@@ -472,13 +459,19 @@ private final class ChatPreviewRowContent {
 
     private func updateFrames(size: CGSize, item: ChatCompactTextItem, animated: Bool) {
         guard let plan = ChatPreviewRowPlan.layout(item, width: size.width, body: bodyText?.layoutSize,
-                                                   author: author?.layoutSize, badge: badge?.layoutSize) else { return placeParts() }
+                                                   author: author?.layoutSize, badge: badge?.layoutSize) else {
+            chrome.body.place(.zero)
+            chrome.show(nil, at: .zero)
+            return placeParts()
+        }
         let rect = ChatScreenLoomLayout.rect
         guard let bubbleFrame = rect(plan["bubble"]), let bodyFrame = rect(plan["body"]), let stampFrame = rect(plan["stamp"]),
               let avatarFrame = rect(plan["avatar"]), let authorFrame = rect(plan["author"]), let badgeFrame = rect(plan["badge"]),
               let badgeBackground = rect(plan["badgeBackground"]) else { return }
         backdrop.place(bubbleFrame)
-        paragraph?.setFrame(bodyFrame, stamp: stamp, stampFrame: stampFrame)
+        shell?.view.frame = bodyFrame
+        chrome.body.place(bodyFrame)
+        chrome.show(stamp, at: stampFrame)
         if let frame = rect(plan["reply"]) {
             replySurface?.view.frame = frame
         }
@@ -488,7 +481,7 @@ private final class ChatPreviewRowContent {
         chrome.update(author: author, authorFrame: authorFrame, badge: badge, frame: badgeFrame,
                       background: (item.isList ? item.listHeader : item.chrome.header)?.badgeBox,
                       backgroundFrame: badgeBackground, animated: animated,
-                      isMemberTagPreview: item.chatInteraction.isMemberTagPreview, dark: item.presentation.colors.isDark)
+                      isMemberTagPreview: item.chatInteraction.isMemberTagPreview)
         updateBackground(animated: false, rotated: rotated)
     }
 
@@ -632,38 +625,6 @@ private enum ChatPreviewRowPlan {
     }
 }
 
-private final class TextMenuRequest {
-    private(set) weak var text: ChatDrawnSelectableText?
-    private var version = 0
-    private var subscription: Disposable?
-
-    func restart(for text: ChatDrawnSelectableText?) -> Int {
-        let previous = subscription
-        subscription = nil
-        self.text = text
-        version += 1
-        let version = version
-        previous?.dispose()
-        return version
-    }
-
-    func cancel() {
-        _ = restart(for: nil)
-    }
-
-    func isCurrent(_ version: Int) -> Bool {
-        version == self.version
-    }
-
-    func install(_ subscription: Disposable, version: Int) {
-        guard isCurrent(version) else {
-            subscription.dispose()
-            return
-        }
-        self.subscription = subscription
-    }
-}
-
 final class ChatPreviewStamp {
     let date: TelegramTextLayout
     let dateFrame: CGRect?
@@ -671,12 +632,12 @@ final class ChatPreviewStamp {
     let stateFrame: CGRect?
     let readImage: LoomPixelImage?
     let readFrame: CGRect?
-    let background: LoomColor
+    let background: PlatformColor
     let radius: CGFloat
     let tooltip: String?
 
     init(date: TelegramTextLayout, dateFrame: CGRect?, stateImage: LoomPixelImage?, stateFrame: CGRect?, readImage: LoomPixelImage?,
-         readFrame: CGRect?, background: LoomColor, radius: CGFloat, tooltip: String?) {
+         readFrame: CGRect?, background: PlatformColor, radius: CGFloat, tooltip: String?) {
         self.date = date
         self.dateFrame = dateFrame
         self.stateImage = stateImage
@@ -689,245 +650,36 @@ final class ChatPreviewStamp {
     }
 }
 
-private final class ChatPreviewInk {
-    private static let document = (try? LoomScreenSource.bundled(id: "chat.preview.ink", bundle: .module).bundledDocument())
-        ?? Document(nodes: [Node(kind: .spacer)])
-
-    private static let shellDocument: Document = {
-        var document = ChatPreviewInk.document
-        document.meta["previewInkShell"] = .bool(true)
-        return document
-    }()
-
-    let view: LoomView
-    private let registry = LoomHostText(limit: 2, keepsTextForRegistration: true)
-    private var stamp: ChatPreviewStamp?
-    private var stampFrame = CGRect.zero
-    private var stampRevision = 0
-    private var bodyFrame = CGRect.zero
-    private(set) var inkBounds = CGRect.zero
-    private var layout: LoomHostTextLayout?
-    private var string: String?
-
-    init(shell: Bool = false) {
-        if shell { ChatPreviewShellPointer.install() }
-        view = LoomView(document: shell ? Self.shellDocument : Self.document, frame: .zero, trust: .app, rendersInitially: false, hostTextRegistry: registry)
-        view.acceptsFocus = false
-        view.backgroundToken = "clear"
-        view.theme.images = { [weak self] name in
-            guard let self else { return nil }
-            if name == "preview-state-\(self.stampRevision)" { return self.stamp?.stateImage }
-            if name == "preview-read-\(self.stampRevision)" { return self.stamp?.readImage }
-            return nil
-        }
-    }
-
-    func concealSpoilers() {
-        registry.unregister("body")
-        view.set("content", .list([]))
-        view.updateNow()
-    }
-
-    func updateText(_ layout: LoomHostTextLayout?, string: String?, size: CGSize) {
-        self.layout = layout
-        self.string = string
-        bodyFrame.size = size
-        let textFilter = presentation.hostTextContentFilter
-        view.performPresentationUpdate {
-            if view.theme.hostTextContentFilter?.id != textFilter?.id { view.theme.hostTextContentFilter = textFilter }
-            updateCanvas()
-            publishText()
-            view.updateNow()
-        }
-    }
-
-    func setStamp(_ stamp: ChatPreviewStamp?, frame: CGRect, bodyFrame: CGRect? = nil) {
-        let previous = self.stamp
-        let bodyChanged = bodyFrame.map { $0 != self.bodyFrame } ?? false
-        guard bodyChanged || previous !== stamp || (stamp != nil && frame != stampFrame) else { return }
-        if let bodyFrame { self.bodyFrame = bodyFrame }
-        self.stamp = stamp
-        stampFrame = frame
-        if previous?.stateImage !== stamp?.stateImage || previous?.readImage !== stamp?.readImage { stampRevision &+= 1 }
-        view.performPresentationUpdate {
-            if previous?.background != stamp?.background {
-                view.theme.colors["previewStamp"] = stamp?.background
-                publishText()
-            } else if previous !== stamp {
-                publishDate()
-            }
-            updateCanvas()
-            view.updateNow()
-        }
-    }
-
-    func updateFontSmoothing() {
-        let smoothing = Value.bool((view.window?.backingScaleFactor ?? Platform.current.screens.main?.backingScaleFactor ?? 1) == 1)
-        guard view.value(of: "smooth") != smoothing else { return }
-        view.set("smooth", smoothing)
-        if string != nil || stamp != nil { view.updateNow() }
-    }
-
-    private func publishSpan(_ slot: String, id: String, resolved: (layout: LoomHostTextLayout, text: String)?) {
-        let content: Value
-        if let resolved {
-            let generation = registry.register(id, resolved.layout.withPaletteIdentity(view.theme.identity))
-            content = LoomHostText.spans(id: id, generation: generation, text: resolved.text)
-        } else {
-            registry.unregister(id)
-            content = .list([])
-        }
-        view.set(slot, content)
-    }
-
-    private func publishText() {
-        publishSpan("content", id: "body", resolved: layout.flatMap { l in string.map { (l, $0) } })
-        publishDate()
-    }
-
-    private func publishDate() {
-        publishSpan("dateContent", id: "date", resolved: stamp.flatMap { s in ChatPlainLabel.hostLayout(s.date).map { ($0, s.date.value.string) } })
-    }
-
-    private func updateCanvas() {
-        let rect = ChatScreenLoomLayout.rectValue
-        guard view.dispatch("inkGeometry", [.double(Double(bodyFrame.width)), .double(Double(bodyFrame.height)), stamp == nil ? .null : rect(stampFrame)]),
-              let canvas = ChatScreenLoomLayout.rect(view.value(of: "inkCanvas")),
-              let ink = ChatScreenLoomLayout.rect(view.value(of: "inkBounds")) else { return }
-        inkBounds = ink
-        view.frame = canvas.offsetBy(dx: bodyFrame.minX, dy: bodyFrame.minY)
-        if let stamp, let frame = view.value(of: "inkStampFrame") {
-            view.set("stamp", .record([
-                "frame": frame, "date": stamp.dateFrame.map(rect) ?? .null,
-                "state": stamp.stateFrame.map(rect) ?? .null, "read": stamp.readFrame.map(rect) ?? .null,
-                "stateSource": stamp.stateImage.map { _ in .string("preview-state-\(stampRevision)") } ?? .null,
-                "readSource": stamp.readImage.map { _ in .string("preview-read-\(stampRevision)") } ?? .null,
-                "radius": .double(Double(stamp.radius)),
-                "tooltip": stamp.tooltip.map(Value.string) ?? .null
-            ]))
-        } else {
-            view.set("stamp", .null)
-        }
-    }
-}
-
-final class ChatPreviewParagraph {
-    private let ink: ChatPreviewInk
-    let isShell: Bool
-    var view: LoomView { ink.view }
-    private(set) var text: ChatDrawnSelectableText?
-    private var links: [String: ChatLoomTextBubble.Link] = [:]
-    private var allowsCopy: () -> Bool = { false }
-    private var mayCopy: Bool { view.trust == .app && text?.mayItems == true && allowsCopy() }
-    private var hasBodyWidth: Bool { (text?.layoutSize.width ?? 0) > 0 }
-    var hasLinks: Bool { !links.isEmpty }
-    private var permitsSelection: Bool { !isShell && mayCopy && hasBodyWidth }
-    var protectsBody: Bool { !mayCopy }
-    var onRowMenu: ((PlatformInputEvent) -> Void)?
-    private let hover = ChatTextLinkHover()
-    private let menuRequest = TextMenuRequest()
-    private weak var presentedMenu: LoomMenuHost?
-    private weak var keyWindow: HandlerWindow?
-    private var pressX: CGFloat?
-    private var extendsPastEnd = true
-    private var keyboardRange: NSRange?
-    private var shellLinks: [(node: ChatPreviewShellLink, element: AnyObject)] = []
-    private var hoverTracker: AnyObject?
-    private var shellLinkRevision = 0
-    private var codeCopies: [ChatLoomDrawnTextRun] = []
-    private var concealsSpoilers = false
-    private var dates: [TextViewFormattedDateData] = []
-    var presentDateMenu: (TextViewFormattedDateData, PlatformInputEvent, LoomView) -> Void = { date, event, view in
-        guard let pick = date.menuPick else { return }
-        LoomMenuHost.show(TextViewFormattedDateData.menuDocument, bundle: LoomMenuHost.bundle, data: date.menuData(), event: event, for: view, pick: pick)
-    }
-    private static let owners = NSMapTable<LoomView, ChatPreviewParagraph>.weakToWeakObjects()
-
-    init(shell: Bool = false) {
-        isShell = shell
-        ink = ChatPreviewInk(shell: shell)
-        Self.owners.setObject(self, forKey: view)
-        if shell {
-            (Hosts.current.pointerHandler(of: view) as? ChatPreviewShellPointer)?.linkTarget = { [weak self] point in
-                self?.linkHit(at: point)?.target
-            }
-            view.hostAccessibilityChildren = { [weak self] defaults in
-                guard let self, Platform.accessibilityTreeEnabled, view.window != nil else { return defaults() }
-                return (defaults() ?? []) + shellLinks.map(\.element)
-            }
-        }
-        view.permitsTextSelection = { [weak self] in self?.permitsSelection == true }
-        view.allowsHitTest = { [weak self] point in
-            guard let self else { return false }
-            return permitsSelection || ownsLink(at: point)
-        }
-        view.preservesTextSelectionOnThemeChange = true
-        view.onKeyboardFocus = { [weak self] focused in self?.updateKeyboardFocus(focused) }
-        view.textSelectionColor = { [weak self] _ in self?.text?.selectText.cgColor }
-        view.copyAttributedText = { [weak self] _ in
-            guard let self, let text, permitsSelection else { return true }
-            syncSelection()
-            if text.interactions.copy?() == true || self.text !== text || !permitsSelection { return true }
-            guard let range = view.selectedTextRange else { return false }
-            return text.interactions.copyValue(text.value, range) || self.text !== text || !permitsSelection
-        }
-        view.copyText = { [weak self] _ in self?.permitsSelection != true }
-        view.setPointerCursor { [weak self] point in (self?.cursor(at: point)).map { "\($0)" } }
-        view.onWindowChange = { [weak self] change in
-            guard let self else { return }
-            ink.updateFontSmoothing()
-            if case .attachment(nil) = change {
-                updateKeyboardFocus(false)
-                finishHover()
-                menuRequest.cancel()
-            }
-        }
-        view.onEmit = { [weak self] event, arguments in
-            guard let self else { return }
-            switch event {
-            case "previewLink":
-                if let target = arguments.first?.asString { openLink(target) }
-            case "previewMenu":
-                if let event = view.menuInput { openMenu(event) }
-            case "previewActionHover":
-                finishHover()
-            case "previewCode":
-                if let index = arguments.first?.asInt, codeCopies.indices.contains(index) {
-                    codeCopies[index].copyCode(window: view.hostWindow)
-                }
-            case "previewDate":
-                if let index = arguments.first?.asInt, dates.indices.contains(index) {
-                    openDate(dates[index], rect: ChatScreenLoomLayout.rect(arguments.dropFirst().first))
-                }
-            case "previewPress":
-                updatePress(arguments.first?.isTruthy == true)
-            case "previewSelectionKey":
-                if !moveSelection(forward: arguments.first?.isTruthy == true) { view.passEvent() }
-            case "passPreviewKey":
-                view.passEvent()
-            default:
-                break
-            }
-        }
-        hoverTracker = Hosts.current.trackHover(view, moved: nil, exited: { [weak self] in self?.finishHover() })
-    }
-
-    deinit {
-        keyWindow?.removeAllHandlers(for: self)
-        menuRequest.cancel()
-    }
-
+final class ChatPreviewBody {
     struct Prepared {
         let layout: LoomHostTextLayout?
         let links: [String: ChatLoomTextBubble.Link]
         var codeCopies: [ChatLoomDrawnTextRun] = []
         var dates: [TextViewFormattedDateData] = []
-
-        var isShell: Bool { layout == nil }
     }
 
-    static func prepare(_ text: ChatDrawnSelectableText, zeroWidthHost: LoomHostTextLayout? = nil) -> Prepared {
-        let (ranges, links) = linkTargets(text)
+    private unowned let chrome: ChatPreviewChromeSurface
+    private let registry: LoomHostText
+    private(set) var text: ChatDrawnSelectableText?
+    private(set) var links: [String: ChatLoomTextBubble.Link] = [:]
+    private(set) var frame = CGRect.zero
+    private var prepared: Prepared?
+    private var spans = Value.null
+    private var way = "never"
+    var presentDateMenu: (TextViewFormattedDateData, PlatformInputEvent, any LoomPageView) -> Void = { date, event, view in
+        guard let pick = date.menuPick else { return }
+        LoomMenuHost.show(TextViewFormattedDateData.menuDocument, bundle: LoomMenuHost.bundle, data: date.menuData(), event: event, for: view, pick: pick)
+    }
+
+    init(chrome: ChatPreviewChromeSurface, registry: LoomHostText) {
+        self.chrome = chrome
+        self.registry = registry
+    }
+
+    static func prepare(_ text: ChatDrawnSelectableText, copies: Bool, zeroWidthHost: LoomHostTextLayout? = nil) -> Prepared {
+        let table = ChatLoomTextBubble.links(text, prefix: "preview")
+        let links = copies ? table.values : table.values.filter { !isCopyLink($0.value) }
+        let ranges = table.ranges.filter { links[$0.target] != nil }
         let measured = ChatLoomTextBubble.textFamilies(text).flatMap { _ in
             ChatLoomTextBubble.hostLayout(text, drawingSize: text.layoutSize, paletteIdentity: 0, links: ranges)
                 ?? ChatLoomTextBubble.hostLayout(text, drawingSize: text.layoutSize, paletteIdentity: 0)?.withLinks(ranges, paletteIdentity: 0)
@@ -941,28 +693,7 @@ final class ChatPreviewParagraph {
         let dates = text.value.dateRuns
         let actions = codeCopies.enumerated().map { LoomHostTextAction(rect: $1.frame, id: "code", payload: .int($0)) }
             + dates.enumerated().map { LoomHostTextAction(range: $1.range, id: "date", payload: .int($0)) }
-        let layout = rightToLeftQuoteGeometry(host).map(host.withSelectionGeometry) ?? host
-        return Prepared(layout: actions.isEmpty ? layout : layout.withActions(actions), links: links,
-                        codeCopies: codeCopies, dates: dates.map(\.data))
-    }
-
-    private static let rightToLeftQuoteInset: CGFloat = 28
-
-    private static func rightToLeftQuoteGeometry(_ host: LoomHostTextLayout) -> LoomHostTextDecoration.SelectionGeometry? {
-        let origins = host.origins
-        let quoted = zip(host.lines, origins).map { line, origin in
-            line.isRightToLeft && origin.x < line.penOffset(flush: 1, width: host.size.width) - 1
-        }
-        guard quoted.contains(true) else { return nil }
-        return .init(paintX: { _, origin in origin.x },
-                     dragX: { origins[$0].x + (quoted[$0] ? rightToLeftQuoteInset : 0) },
-                     constrainsLeadingEdge: { _ in true })
-    }
-
-    private static func linkTargets(_ text: ChatDrawnSelectableText) -> ([(range: NSRange, target: String)], [String: ChatLoomTextBubble.Link]) {
-        let table = ChatLoomTextBubble.links(text, prefix: "preview")
-        let links = text.mayItems ? table.values : table.values.filter { !isCopyLink($0.value) }
-        return (table.ranges.filter { links[$0.target] != nil }, links)
+        return Prepared(layout: actions.isEmpty ? host : host.withActions(actions), links: links, codeCopies: codeCopies, dates: dates.map(\.data))
     }
 
     private static func zeroWidthLayout(_ host: LoomHostTextLayout, text: ChatDrawnSelectableText) -> LoomHostTextLayout? {
@@ -983,264 +714,154 @@ final class ChatPreviewParagraph {
         return link.layout.interactions.makeLinkType((link.value, label)) == .code
     }
 
-    func update(_ text: ChatDrawnSelectableText, prepared: Prepared, selectable: Bool, allowsCopy: @escaping () -> Bool) {
-        let selection = self.text?.value.string == text.value.string
-            ? view.selectedTextRange : nil
-        let previous = self.text
+    func update(_ text: ChatDrawnSelectableText?, prepared: Prepared?, copies: Bool) {
         self.text = text
-        self.allowsCopy = allowsCopy
-        if previous !== text {
-            hover.cancel()
-            if menuRequest.text !== self.text { menuRequest.cancel() }
-            guard self.text === text else { return }
-            if concealsSpoilers || prepared.layout?.spoilers.isEmpty == false { ink.concealSpoilers() }
+        self.prepared = prepared
+        links = prepared?.links ?? [:]
+        way = copies && (text?.layoutSize.width ?? 0) > 0 ? "page" : "never"
+        spans = .null
+        if let text, let layout = prepared?.layout {
+            spans = LoomHostText.spans(id: "body", generation: registry.register("body", layout.withPaletteIdentity(chrome.view.theme.identity)), text: text.value.string)
+        } else {
+            registry.unregister("body")
         }
-        concealsSpoilers = prepared.layout?.spoilers.isEmpty == false
-        let protected = !mayCopy
-        let canSelect = permitsSelection
-        let selectable = selectable && canSelect
-        if !selectable || selection == nil { view.clearTextSelection() }
-        if !canSelect { text.selectedRange.range = NSRange(location: NSNotFound, length: 0) }
-        links = prepared.links
-        codeCopies = prepared.codeCopies
-        dates = prepared.dates
-        if isShell {
-            view.dispatch("resetShellPointer")
-            updateShellLinks(for: text)
-        }
-        keyboardRange = nil
-        view.acceptsFocus = canSelect
-        view.routesKeys = canSelect
-        if !canSelect {
-            if view.window?.firstResponder === view { view.window?.makeFirstResponder(nil) }
-            updateKeyboardFocus(false)
-        }
-        view.nativeParagraphText = LoomCoreTextBackend.Label(text.value.string, font: .normal(.text))
-        view.set("copyProtected", .bool(protected))
-        view.set("selectable", .bool(selectable))
-        view.set("spoken", .string(String.spokenLabel(text.value.spoken)))
-        ink.updateText(prepared.layout, string: text.value.string, size: text.layoutSize)
-        if selectable, let selection, let element = view.element(id: "body-ink") {
-            view.setTextSelection(element, selection)
-        }
+        chrome.view.acceptsFocus = way == "page"
     }
 
-    func setFrame(_ frame: CGRect, stamp: ChatPreviewStamp?, stampFrame: CGRect) {
-        ink.setStamp(stamp, frame: stampFrame.offsetBy(dx: -frame.minX, dy: -frame.minY), bodyFrame: frame)
+    func place(_ frame: CGRect) {
+        self.frame = frame
+        guard let text, !spans.isNull else { return chrome.view.publish("previewBody", .null) }
+        chrome.view.publish("previewBody", .record([
+            "frame": ChatScreenLoomLayout.rectValue(frame), "spans": spans, "sel": .string(way), "linked": .bool(!links.isEmpty),
+            "speech": .string(String.spokenLabel(text.value.spoken)), "smooth": .bool((Platform.current.screens.main?.backingScaleFactor ?? 1) == 1)
+        ]))
     }
 
-    func containsBody(at point: CGPoint) -> Bool {
-        view.element(id: "body-ink").map { view.rect(of: $0).insetBy(dx: 2, dy: 3).contains(point) } == true
+    func takesPress(at point: CGPoint) -> Bool {
+        guard let layout = prepared?.layout, frame.contains(point) else { return false }
+        return !layout.actions.isEmpty || !layout.spoilers.isEmpty
     }
 
-    func ownsLink(at point: CGPoint) -> Bool {
-        permittedLink(at: point) != nil || view.textAction(at: point) != nil || view.concealsSpoiler(at: point)
-    }
-
-    static func owner(of view: AnyObject) -> ChatPreviewParagraph? {
-        (view as? LoomView).flatMap { owners.object(forKey: $0) }
-    }
-
-    func openLink(atWindowPoint point: NSPoint) -> Bool {
-        guard let hit = linkHit(at: view.convert(point, from: nil)) else { return false }
-        openLink(hit.target)
-        return true
-    }
-
-    private func openDate(_ date: TextViewFormattedDateData, rect: CGRect?) {
-        guard date.menuPick != nil, let event = dateMenuEvent(at: rect) else { return }
-        presentDateMenu(date, event, view)
-    }
-
-    private func dateMenuEvent(at rect: CGRect?) -> PlatformInputEvent? {
-        guard let window = view.window else { return nil }
-        let body = view.pageRect(id: "body-ink")
-        let anchor = rect.flatMap { rect in body.map { rect.offsetBy(dx: $0.minX, dy: $0.minY) } }
-        if let event = Platform.current.input.currentEvent, event.hostWindow === window, [.mouseDown, .mouseUp].contains(event.kind),
-           anchor?.insetBy(dx: -2, dy: -2).contains(view.convert(event.locationInWindow, from: nil)) ?? true {
-            return event
-        }
-        guard let anchor else { return nil }
-        return view.centeredMenuEvent(in: anchor)
-    }
-
-    private func permittedLink(at point: CGPoint) -> ChatLoomTextBubble.Link? {
-        linkHit(at: point).flatMap { permittedLink($0.target) }
-    }
-
-    private func linkHit(at point: CGPoint) -> (target: String, frame: CGRect)? {
-        guard hasBodyWidth else { return nil }
-        guard isShell else { return view.nativeParagraphLink(at: point) }
-        guard let text, let element = view.element(id: "body-ink") else { return nil }
-        let body = view.rect(of: element).insetBy(dx: 2, dy: 3)
-        guard body.contains(point),
-              let (_, _, range, frame) = text.link(at: CGPoint(x: point.x - body.minX, y: point.y - body.minY)),
-              let target = links.first(where: { NSLocationInRange(range.location, $0.value.range) })?.key,
-              permittedLink(target) != nil else { return nil }
-        return (target, frame.offsetBy(dx: body.minX, dy: body.minY))
-    }
-
-    private func updateShellLinks(for text: ChatDrawnSelectableText) {
-        shellLinkRevision &+= 1
-        let revision = shellLinkRevision
-        let positions: [Value] = links.map { target, link in
-            .record(["target": .string(target), "location": .int(link.range.location)])
-        }
-        view.dispatch("orderShellLinks", [.list(positions)])
-        shellLinks = (view.value(of: "shellLinkOrder")?.asList ?? []).compactMap { value in
-            guard let target = value.asString, let link = links[target] else { return nil }
-            let label = String.spokenLabel(text.value.substring(link.range) ?? "")
-            guard !label.isEmpty else { return nil }
-            let node = ChatPreviewShellLink(label: label, view: view, enabled: { [weak self, weak text] in
-                guard let self, let text, self.text === text, shellLinkRevision == revision, view.window != nil else { return false }
-                return permittedLink(target) != nil
-            }, activate: { [weak self] in self?.openLink(target) })
-            return (node, Platform.current.accessibility.element(for: node))
+    func perform(_ action: String, _ values: [Value]) {
+        switch action {
+        case "previewLink":
+            if let target = values.first?.asString { open(target) }
+        case "previewCode":
+            if let index = values.first?.asInt, let copies = prepared?.codeCopies, copies.indices.contains(index) {
+                _ = copies[index].copyCode(window: chrome.view.hostWindow)
+            }
+        case "previewDate":
+            if let index = values.first?.asInt, let dates = prepared?.dates, dates.indices.contains(index) {
+                openDate(dates[index], rect: ChatScreenLoomLayout.rect(values.dropFirst().first))
+            }
+        default: break
         }
     }
 
-    private func permittedLink(_ target: String) -> ChatLoomTextBubble.Link? {
-        guard view.trust == .app, let link = links[target], mayCopy || !Self.isCopyLink(link) else { return nil }
-        return link
-    }
-
-    private func openLink(_ target: String) {
-        guard let link = permittedLink(target) else { return }
-        if let event = Platform.current.input.currentEvent, event.kind == .mouseUp, let window = view.window,
-           let hit = linkHit(at: view.convert(event.locationInWindow, from: nil)), hit.target == target,
-           hit.frame.width >= 1, hit.frame.height >= 1, let image = LoomModalMorph.controlImage(view, rect: hit.frame) {
-            LoomModalMorphContext.register(image: image, screenRect: window.convertToScreen(view.convert(hit.frame, to: nil)))
+    func open(_ target: String) {
+        guard let link = links[target] else { return }
+        let view = chrome.view
+        if let event = Platform.current.input.currentEvent, event.kind == .mouseUp, let window = view.window, event.hostWindow === window,
+           let hit = link.layout.link(at: view.convert(event.locationInWindow, from: nil).offsetBy(dx: -frame.minX, dy: -frame.minY)),
+           hit.3.width >= 1, hit.3.height >= 1, let image = LoomModalMorph.controlImage(view, rect: hit.3.offsetBy(dx: frame.minX, dy: frame.minY)) {
+            LoomModalMorphContext.register(image: image, screenRect: window.convertToScreen(view.convert(hit.3.offsetBy(dx: frame.minX, dy: frame.minY), to: nil)))
         }
         link.layout.interactions.processURL(link.value)
     }
 
-    private func openMenu(_ event: PlatformInputEvent) {
-        guard permitsSelection else {
-            menuRequest.cancel()
-            view.clearTextSelection()
-            text?.selectedRange.range = NSRange(location: NSNotFound, length: 0)
-            onRowMenu?(event)
-            return
+    private func openDate(_ date: TextViewFormattedDateData, rect: CGRect?) {
+        guard date.menuPick != nil, let window = chrome.view.window else { return }
+        let anchor = rect?.offsetBy(dx: frame.minX, dy: frame.minY)
+        if let event = Platform.current.input.currentEvent, event.hostWindow === window, [.mouseDown, .mouseUp].contains(event.kind),
+           anchor?.insetBy(dx: -2, dy: -2).contains(chrome.view.convert(event.locationInWindow, from: nil)) ?? true {
+            presentDateMenu(date, event, chrome.view)
+        } else if let anchor, let event = chrome.view.centeredMenuEvent(in: anchor) {
+            presentDateMenu(date, event, chrome.view)
         }
-        let version = menuRequest.restart(for: text)
-        guard let text, menuRequest.isCurrent(version) else { return }
-        let point = view.convert(event.locationInWindow, from: nil)
-        let link = view.nativeParagraphLink(at: point).flatMap { links[$0.target] }
-        let range = view.selectedTextRange ?? (link == nil && text.alwaysStaticItems ? nil : view.nativeParagraphWordRange(at: point))
-        text.selectedRange.range = range ?? NSRange(location: NSNotFound, length: 0)
-        if let range, let element = view.element(id: "body-ink") {
-            view.setTextSelection(element, range)
+    }
+}
+
+final class ChatPreviewShell {
+    let view: LoomView
+    private(set) var text: ChatDrawnSelectableText?
+    private var links: [String: ChatLoomTextBubble.Link] = [:]
+    private let hover = ChatTextLinkHover()
+    private var spokenLinks: [(node: ChatPreviewShellLink, element: AnyObject)] = []
+    private var revision = 0
+
+    init?() {
+        guard let document = try? LoomScreenSource.bundled(id: "chat.preview.shell", bundle: .module).bundledDocument() else { return nil }
+        ChatPreviewShellPointer.install()
+        view = LoomView(document: document, frame: .zero, trust: .app, rendersInitially: false)
+        view.backgroundToken = "clear"
+        (Hosts.current.pointerHandler(of: view) as? ChatPreviewShellPointer)?.linkTarget = { [weak self] in self?.target(at: $0) }
+        view.hostAccessibilityChildren = { [weak self] defaults in
+            guard let self, Platform.accessibilityTreeEnabled, view.window != nil else { return defaults() }
+            return (defaults() ?? []) + spokenLinks.map(\.element)
         }
-        let linkType = link.map {
-            text.interactions.makeLinkType(($0.value, text.value.substring($0.range) ?? ""))
+        view.allowsHitTest = { [weak self] in self?.target(at: $0) != nil }
+        view.setPointerCursor { [weak self] in self?.cursor(at: $0).map { "\($0)" } }
+        view.onEmit = { [weak self] event, arguments in
+            if event == "previewLink", let target = arguments.first?.asString { self?.open(target) }
         }
-        guard range != nil, let items = text.interactions.menuItems?(linkType), menuRequest.isCurrent(version) else {
-            view.clearTextSelection()
-            Hosts.current.passRightClick(event, after: view)
-            return
+        view.onWindowChange = { [weak self] change in
+            if case .attachment(nil) = change { self?.hover.cancel() }
         }
-        let topWindow = text.interactions.topWindow?() ?? .single(nil)
-        guard menuRequest.isCurrent(version) else { return }
-        let guarded = NSHashTable<ContextMenuItem>(options: [.weakMemory, .objectPointerPersonality])
-        let subscription = combineLatest(queue: .mainQueue(), items, topWindow).start(next: { [weak self] items, topWindow in
-            guard let self, permitsSelection, menuRequest.isCurrent(version) else { return }
-            for item in items { gateMenuActions(item, guarded: guarded) }
-            let menu = LoomMenuHost.menu(items)
-            menu.options.topWindow = topWindow
-            menu.options.onClose = { [weak self, weak menu] in
-                guard let self, let menu, presentedMenu === menu, menuRequest.isCurrent(version) else { return }
-                menuRequest.cancel()
-            }
-            presentedMenu = menu
-            view.showMenu(menu, event: event)
-        })
-        menuRequest.install(subscription, version: version)
     }
 
-    private func gateMenuActions(_ item: ContextMenuItem, guarded: NSHashTable<ContextMenuItem>) {
-        guard !guarded.contains(item) else { return }
-        guarded.add(item)
-        if let action = item.handler {
-            item.handler = { [weak self, weak text] in
-                guard let self, let text, self.text === text, permitsSelection else { return }
-                action()
-            }
-        }
-        for child in item.documentSubmenu?.items ?? [] { gateMenuActions(child, guarded: guarded) }
+    func update(_ text: ChatDrawnSelectableText, links: [String: ChatLoomTextBubble.Link]) {
+        self.text = text
+        self.links = links
+        hover.cancel()
+        view.dispatch("resetShellPointer")
+        view.set("spoken", .string(String.spokenLabel(text.value.spoken)))
+        speakLinks(of: text)
+    }
+
+    func target(at point: CGPoint) -> String? {
+        guard let text, let (_, _, range, _) = text.link(at: point) else { return nil }
+        return links.first(where: { NSLocationInRange(range.location, $0.value.range) })?.key
+    }
+
+    private func open(_ target: String) {
+        guard let link = links[target] else { return }
+        link.layout.interactions.processURL(link.value)
     }
 
     private func cursor(at point: CGPoint) -> PlatformCursorShape? {
-        guard let text, let frame = view.pageRect(id: "body-ink"), frame.contains(point) else {
-            finishHover()
+        guard let text, let target = target(at: point), let link = links[target] else {
+            hover.cancel()
             return nil
         }
-        if view.concealsSpoiler(at: point) {
-            finishHover()
-            return .pointingHand
-        }
-        if let link = permittedLink(at: point) {
-            hover.begin(link: link.value, range: link.range, in: text, over: view, isCurrent: { [weak self, weak text] in
-                self != nil && self?.text === text
-            })
-            return .pointingHand
-        }
-        finishHover()
-        return permitsSelection && view.value(of: "selectable")?.isTruthy == true ? .iBeam : nil
+        hover.begin(link: link.value, range: link.range, in: text, over: view, isCurrent: { [weak self, weak text] in
+            self != nil && self?.text === text
+        })
+        return .pointingHand
     }
 
-    private func finishHover() {
-        hover.cancel()
-    }
-
-    private func updateKeyboardFocus(_ focused: Bool) {
-        keyWindow?.removeAllHandlers(for: self)
-        keyWindow = nil
-        keyboardRange = nil
-        guard permitsSelection, focused, let window = view.handlerWindow else { return }
-        keyWindow = window
-        for key: KeyboardKey in [.LeftArrow, .RightArrow] {
-            window.set(key, .shift, with: self, priority: .modal) { [weak self] event in
-                guard let self, view.window?.firstResponder === view,
-                      let name = LoomView.keyName(event) else { return .rejected }
-                return view.handleTaking("key", [.string(name), LoomView.keyModifiers(event.modifiers)]) ? .invoked : .rejected
-            }
+    private func speakLinks(of text: ChatDrawnSelectableText) {
+        revision &+= 1
+        let revision = revision
+        let positions: [Value] = links.map { target, link in
+            .record(["target": .string(target), "location": .int(link.range.location)])
         }
-    }
-
-    private func updatePress(_ pressed: Bool) {
-        guard permitsSelection else { return }
-        let x = view.window?.mouseLocationOutsideOfEventStream.x
-        if pressed {
-            pressX = x
-        } else {
-            extendsPastEnd = (pressX ?? 0) <= (x ?? 0)
-            pressX = nil
-            keyboardRange = nil
+        view.dispatch("orderShellLinks", [.list(positions)])
+        spokenLinks = (view.value(of: "shellLinkOrder")?.asList ?? []).compactMap { value in
+            guard let target = value.asString, let link = links[target] else { return nil }
+            let label = String.spokenLabel(text.value.substring(link.range) ?? "")
+            guard !label.isEmpty else { return nil }
+            let node = ChatPreviewShellLink(label: label, view: view, enabled: { [weak self] in
+                self?.revision == revision && self?.view.window != nil
+            }, activate: { [weak self] in self?.open(target) })
+            return (node, Platform.current.accessibility.element(for: node))
         }
-    }
-
-    private func moveSelection(forward: Bool) -> Bool {
-        guard permitsSelection, let text, let element = view.element(id: "body-ink"),
-              let range = view.selectedTextRange ?? keyboardRange, range.upperBound > 0 else { return false }
-        if keyboardRange != range {
-            text.selectedRange = (range, extendsPastEnd ? range.lowerBound : range.upperBound)
-        }
-        guard let moved = ChatPlainLabel.characterRange(range, textLength: text.value.length, cursor: text.selectedRange.anchor, forward: forward) else { return true }
-        text.selectedRange.range = moved
-        keyboardRange = text.selectedRange.range
-        view.setTextSelection(element, text.selectedRange.range)
-        return true
-    }
-
-    private func syncSelection() {
-        text?.selectedRange.range = view.selectedTextRange ?? NSRange(location: NSNotFound, length: 0)
     }
 }
 
 private final class ChatPreviewShellPointer: PointerHandler {
     private static let registration: Void = {
         LoomPlugins.register { _, document in
-            document.meta["previewInkShell"]?.isTruthy == true ? Hosts.current.pointerPlugin(ChatPreviewShellPointer()) : nil
+            document.meta["previewShell"]?.isTruthy == true ? Hosts.current.pointerPlugin(ChatPreviewShellPointer()) : nil
         }
     }()
 
@@ -1261,7 +882,7 @@ private final class ChatPreviewShellPointer: PointerHandler {
         let target = view.value(of: "shellPointerArmed")?.isTruthy == true ? linkTarget?(point) : nil
         guard view.dispatch("shellPointerUp", [target.map(Value.string) ?? .null]),
               let activated = view.value(of: "shellReleaseTarget")?.asString,
-              let element = view.element(id: "body-ink") else { return false }
+              let element = view.element(id: "shell") else { return false }
         return view.dispatchLink(activated, on: element, directInput: true)
     }
 }

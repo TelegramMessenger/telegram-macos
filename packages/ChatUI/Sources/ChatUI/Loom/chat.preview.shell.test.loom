@@ -1,0 +1,42 @@
+test "shell releases only activate a single non-Control click at an authorized hit" {
+    handle("shellPointerDown", args: [1, ["shift", "cmd"]])
+    expect(state("shellPointerArmed"))
+    handle("shellPointerUp", args: ["link"])
+    expect(state("shellReleaseTarget") == "link")
+    handle("resetShellPointer")
+    expect(!state("shellPointerArmed") && state("shellReleaseTarget") == nil)
+
+    handle("shellPointerDown", args: [1, ["cmd", "ctrl"]])
+    expect(!state("shellPointerArmed"))
+    handle("shellPointerUp", args: ["link"])
+    expect(state("shellReleaseTarget") == nil)
+
+    handle("shellPointerDown", args: [2, []])
+    expect(!state("shellPointerArmed"))
+    handle("shellPointerUp", args: ["link"])
+    expect(state("shellReleaseTarget") == nil)
+
+    handle("shellPointerDown", args: [1, []])
+    expect(state("shellPointerArmed"))
+    handle("shellPointerUp", args: [nil])
+    expect(state("shellReleaseTarget") == nil)
+}
+
+test "reset disarms a pending shell click before the next binding" {
+    handle("shellPointerDown", args: [1, ["option"]])
+    expect(state("shellPointerArmed"))
+    handle("resetShellPointer")
+    handle("shellPointerUp", args: ["new link"])
+    expect(state("shellReleaseTarget") == nil)
+    handle("shellPointerDown", args: [1, []])
+    handle("shellPointerUp", args: ["new link"])
+    expect(state("shellReleaseTarget") == "new link")
+}
+
+test "shell accessibility targets follow source positions and clear on empty rebind" {
+    handle("orderShellLinks", args: [[["target": "second", "location": 19], ["target": "first", "location": 0],
+                                       ["target": "third", "location": 27]]])
+    expect(state("shellLinkOrder") == ["first", "second", "third"])
+    handle("orderShellLinks", args: [[]])
+    expect(state("shellLinkOrder") == [])
+}

@@ -265,3 +265,24 @@ test "an inline avatar and its story ring fit the supplied diameter" {
     set(avatarDiameter: 42)
     expect(element("preview-avatar-video").frame.width == 42)
 }
+
+test "the pill keeps its independently measured date, state and read slots, and a missing one leaves" {
+    set(previewStamp: ["frame": [81.5, 16.5, 72, 16], "radius": 8, "background": "accent", "tooltip": "Sunday, 18 January 2027, 11:15",
+        "date": ["frame": [0, 2, 40.5, 12], "spans": [["text": "11:15"]]], "state": [49.5, 2, 8, 10], "stateSource": "preview-state-1",
+        "read": [44.5, 3, 7, 8], "readSource": "preview-read-1"])
+    expect(element("stamp").visible)
+    expect(element("stamp").frame.width == 72 && element("stamp").frame.height == 16)
+    expect(element("stamp-date").frame.width == 40.5 && element("stamp-date").frame.height == 12)
+    expect(element("stamp-state").frame.width == 8 && element("stamp-read").frame.width == 7)
+    set(previewStamp: ["frame": [81.5, 16.5, 72, 16], "radius": 8, "background": "accent", "state": [49, 2, 8, 10], "readSource": "preview-read-1"])
+    expect(!element("stamp-date").exists && !element("stamp-state").exists && !element("stamp-read").exists)
+    set(previewStamp: nil)
+    expect(!element("stamp").exists)
+}
+
+test "a right click on a protected body asks for the menu of the row" {
+    set(previewBody: ["frame": [10, 4, 110, 18], "spans": [["text": "Only visible text"]], "sel": "never", "linked": false, "speech": "Only visible text", "smooth": false])
+    expect(element("preview-body").frame.width == 110 && element("preview-body").frame.height == 18)
+    menu("preview-body")
+    expectEvent("menu", count: 1)
+}

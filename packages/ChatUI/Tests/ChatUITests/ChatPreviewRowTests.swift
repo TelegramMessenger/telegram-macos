@@ -52,7 +52,12 @@ extension ChatHistoryMediaModeTests {
     func descendants<T: LoomPlatformView>(_ type: T.Type, in view: LoomPlatformView) -> [T] { view.subviews.flatMap { ([$0 as? T].compactMap { $0 }) + descendants(type, in: $0) } }
     func previewSurface(_ id: String, in row: LoomPlatformView) -> (any LoomPageView)? { descendants(LoomPlatformView.self, in: row).lazy.compactMap { $0 as? any LoomPageView }.first { $0.pageRect(id: id) != nil } }
     func previewReplySurface(in row: LoomPlatformView) -> (any LoomPageView)? { previewSurface("preview-reply", in: row) }
-    func previewParagraph(in row: LoomPlatformView) -> LoomView? { descendants(LoomView.self, in: row).first { $0.element(id: "body-ink") != nil && $0.nativeParagraphText != nil } }
+    func previewBody(in row: LoomPlatformView) -> (page: any LoomPageView, text: String?, way: String?)? {
+        let pages = [row] + descendants(LoomPlatformView.self, in: row)
+        guard let page = pages.lazy.compactMap({ $0 as? any LoomPageView }).first(where: { $0.pageRect(id: "preview-body") != nil }),
+              case let .record(body)? = page.runtime.value(of: "previewBody"), case let .record(span)? = body["spans"]?.asList?.first else { return nil }
+        return (page, span["text"]?.asString, body["sel"]?.asString)
+    }
 
     func testMemberTagFallbackNewsUnmeasuredAndMotion() throws {
         let interaction = try previewInteraction()
@@ -67,7 +72,7 @@ extension ChatHistoryMediaModeTests {
             XCTAssertEqual(name.size, author.layoutSize)
             XCTAssertTrue(try badge.size == XCTUnwrap(header.badge).layoutSize && row.interactiveRegion(at: CGPoint(x: badge.midX, y: badge.midY)) == nil)
             if !item.isList { XCTAssertGreaterThan(badge.minX, name.maxX) }
-            XCTAssertEqual(previewParagraph(in: view)?.nativeParagraphText?.string, item.text.string)
+            XCTAssertEqual(previewBody(in: view)?.text, item.text.string)
         }
 
         let newsProt = try XCTUnwrap(ChatCompactTextItem(CGSize(width: 460, height: 0), entry: tagEntry(nil, renderType: .list, flags: [.Incoming, .CopyProtected]), interaction: interaction, presentation: theme, channelCommentButton: nil, preview: .news))
@@ -79,27 +84,26 @@ extension ChatHistoryMediaModeTests {
         let cropped = try XCTUnwrap(ChatCompactTextItem(CGSize(width: 460, height: 0), entry: tagEntry(nil, renderType: .list), interaction: interaction, presentation: theme, channelCommentButton: nil, preview: .news))
         _ = cropped.makeSize(460, oldWidth: 0)
         let croppedMount = try XCTUnwrap(ChatDirectPreviewMount(item: cropped, frame: CGRect(x: 0, y: 0, width: cropped.width, height: cropped.height), news: true))
-        XCTAssertTrue(previewReplySurface(in: croppedMount.view) == nil && previewParagraph(in: croppedMount.view) != nil)
+        XCTAssertTrue(previewReplySurface(in: croppedMount.view) == nil && previewBody(in: croppedMount.view) != nil)
 
         let peer = user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(4)), name: "Alice")
         let entry = tagEntry("Captain", renderType: .bubble, replyTo: cardMessage(id: 8, chat: peer, media: []).withUpdatedText("Previous message"))
         let size = CGSize(width: 460, height: 72), frame = CGRect(origin: .zero, size: size)
         let unmeas = try XCTUnwrap(ChatMessagePreview.makeRow(size, entry: entry, interaction: interaction, presentation: theme) as? ChatCompactTextItem)
         let mount = try XCTUnwrap(unmeas.mountPreview(in: frame)), mv = mount.view
-        XCTAssertTrue(unmeas.previewText == nil && mv.frame == frame && previewParagraph(in: mv) == nil)
+        XCTAssertTrue(unmeas.previewText == nil && mv.frame == frame && previewBody(in: mv) == nil)
         _ = unmeas.makeSize(size.width, oldWidth: 0)
         let measured = CGRect(x: 0, y: 0, width: unmeas.width, height: unmeas.height)
         XCTAssertTrue(mount.bind(unmeas, in: measured, animated: false))
-        let order = { (part: LoomPlatformView) in self.descendants(LoomPlatformView.self, in: mv).firstIndex { $0 === part } }
-        let para = try XCTUnwrap(previewParagraph(in: mv)), bodyFrame = para.frame, rep = try XCTUnwrap(previewReplySurface(in: mv))
-        XCTAssertLessThan(try XCTUnwrap(order(para)), try XCTUnwrap(order(rep)))
+        let bodyFrame = try XCTUnwrap(mv.pageRect(id: "preview-body"))
+        XCTAssertNotNil(previewReplySurface(in: mv))
         let unmeas2 = try XCTUnwrap(ChatMessagePreview.makeRow(size, entry: entry, interaction: interaction, presentation: theme) as? ChatCompactTextItem)
         XCTAssertTrue(unmeas2.previewText == nil && mount.bind(unmeas2, in: frame, animated: false))
         mv.updateNow()
-        XCTAssertTrue(para.superview == nil && previewParagraph(in: mv) == nil)
+        XCTAssertNil(previewBody(in: mv))
         XCTAssertTrue(mount.bind(unmeas, in: measured, animated: false))
-        let restored = try XCTUnwrap(previewParagraph(in: mv))
-        XCTAssertTrue(try restored.frame == bodyFrame && XCTUnwrap(order(restored)) < XCTUnwrap(order(rep)))
+        mv.updateNow()
+        XCTAssertEqual(mv.pageRect(id: "preview-body"), bodyFrame)
     }
 
     func testASenderPreviewOfAReplyWithALinkKeepsItsNameQuoteAndCard() throws {
@@ -210,31 +214,34 @@ extension ChatHistoryMediaModeTests {
         let interaction = try previewInteraction(selects: true), text = "Plain words, then a linked and code"
         let attrs = [TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 20 ..< 26, type: .TextUrl(url: "https://telegram.org"))])]
         let linked = try previewItem(tagEntry(nil, renderType: .bubble, text: text, attributes: attrs), interaction: interaction)
-        let row = try previewView(linked), view = try XCTUnwrap(previewParagraph(in: row)), el = try XCTUnwrap(view.element(id: "body-ink"))
-        XCTAssertTrue(view.nativeView(for: el) == nil && view.nativeParagraphText?.string == text && el.style.selectable)
+        let row = try previewView(linked), shown = try XCTUnwrap(previewBody(in: row))
+        XCTAssertTrue(shown.text == text && shown.way == "page")
         rebind(row, try previewItem(tagEntry(nil, renderType: .bubble, text: text, attributes: attrs), interaction: previewInteraction()))
-        XCTAssertTrue(previewParagraph(in: row) === view && view.element(id: "body-ink")?.style.selectable == false)
+        XCTAssertEqual(previewBody(in: row)?.way, "never")
 
         let ordinary = try previewItem(tagEntry(nil, renderType: .bubble, text: "Visible mock"), interaction: interaction)
-        let oFrame = CGRect(x: 0, y: 0, width: ordinary.width, height: ordinary.height), mount = try XCTUnwrap(ordinary.mountPreview(in: oFrame))
-        let root = mount.view, paragraph = try XCTUnwrap(previewParagraph(in: root))
+        let oFrame = CGRect(x: 0, y: 0, width: ordinary.width, height: ordinary.height), mount = try XCTUnwrap(ordinary.mountPreview(in: oFrame)), root = mount.view
         for flags: EngineMessage.Flags in [.Incoming, [.Incoming, .CopyProtected]] {
             let inv = try previewItem(tagEntry(nil, renderType: .bubble, text: "\u{200B}", flags: flags), interaction: interaction)
             let lbl = try XCTUnwrap(inv.previewText), meas = try XCTUnwrap(inv.body).host
-            XCTAssertTrue(lbl.layoutSize.width == 0 && meas.size == lbl.layoutSize && ChatPreviewParagraph.prepare(lbl).isShell && !ChatPreviewParagraph.prepare(lbl, zeroWidthHost: meas).isShell && ChatPreviewParagraph.prepare(lbl, zeroWidthHost: meas.withHighlight([CGRect(x: 0, y: 0, width: 5, height: 3)], color: PlatformColor(0xff0000).cgColor)).isShell)
-            XCTAssertTrue(mount.bind(inv, in: CGRect(x: 0, y: 0, width: inv.width, height: inv.height), animated: false) && previewParagraph(in: root) === paragraph)
-            let bInk = try XCTUnwrap(paragraph.element(id: "body-ink"))
-            XCTAssertTrue(try paragraph.rect(of: bInk).insetBy(dx: 2, dy: 3).size == lbl.layoutSize && !(paragraph.allowsHitTest?(CGPoint(x: paragraph.rect(of: bInk).midX, y: paragraph.rect(of: bInk).midY)) ?? true) && paragraph.rect(of: XCTUnwrap(paragraph.element(id: "stamp"))).width > 0 && paragraph.element(id: "stamp-date") != nil)
-            XCTAssertFalse(bInk.style.selectable)
+            func layout(_ host: LoomHostTextLayout? = nil) -> LoomHostTextLayout? { ChatPreviewBody.prepare(lbl, copies: true, zeroWidthHost: host).layout }
+            XCTAssertTrue(lbl.layoutSize.width == 0 && meas.size == lbl.layoutSize && layout() == nil && layout(meas) != nil)
+            XCTAssertNil(layout(meas.withHighlight([CGRect(x: 0, y: 0, width: 5, height: 3)], color: PlatformColor(0xff0000).cgColor)))
+            XCTAssertTrue(mount.bind(inv, in: CGRect(x: 0, y: 0, width: inv.width, height: inv.height), animated: false))
+            root.updateNow()
+            XCTAssertTrue(previewBody(in: root)?.way == "never" && root.pageRect(id: "preview-body")?.size == lbl.layoutSize)
+            XCTAssertTrue(root.pageRect(id: "stamp").map { $0.width > 0 } == true && root.pageRect(id: "stamp-date") != nil)
 
             let dec = try previewItem(tagEntry(nil, renderType: .bubble, text: "  ", attributes: [TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 0 ..< 2, type: .Underline)])], flags: flags), interaction: interaction)
             let dt = try XCTUnwrap(dec.previewText), dh = try XCTUnwrap(dec.body).host
-            XCTAssertTrue(dt.layoutSize.width == 0 && !dh.fills.isEmpty && ChatPreviewParagraph.prepare(dt, zeroWidthHost: dh).isShell && ChatPreviewParagraph.prepare(dt).isShell)
-            let dm = try XCTUnwrap(dec.mountPreview(in: CGRect(x: 10, y: 20, width: dec.width, height: dec.height))), dp = try XCTUnwrap(previewParagraph(in: dm.view)), db = try XCTUnwrap(dp.element(id: "body-ink"))
-            XCTAssertTrue(dp.runtime.value(of: "content") == .list([]) && dp.element(id: "stamp-date") != nil && dp.rect(of: db).insetBy(dx: 2, dy: 3).size == dt.layoutSize && !(dp.allowsHitTest?(CGPoint(x: dp.rect(of: db).midX, y: dp.rect(of: db).midY)) ?? true))
-            XCTAssertFalse(db.style.selectable)
+            XCTAssertTrue(dt.layoutSize.width == 0 && !dh.fills.isEmpty && ChatPreviewBody.prepare(dt, copies: true, zeroWidthHost: dh).layout == nil)
+            let dm = try XCTUnwrap(dec.mountPreview(in: CGRect(x: 10, y: 20, width: dec.width, height: dec.height)))
+            dm.view.updateNow()
+            XCTAssertTrue(previewBody(in: dm.view) == nil && dm.view.pageRect(id: "stamp-date") != nil)
+            XCTAssertTrue(descendants(LoomView.self, in: dm.view).allSatisfy { $0.allowsHitTest?(CGPoint(x: $0.bounds.midX, y: $0.bounds.midY)) == false })
         }
-        XCTAssertTrue(try mount.bind(ordinary, in: oFrame, animated: false) && previewParagraph(in: root) === paragraph && XCTUnwrap(paragraph.element(id: "body-ink")).style.selectable && paragraph.selectedTextRange == nil)
+        XCTAssertTrue(mount.bind(ordinary, in: oFrame, animated: false))
+        XCTAssertEqual(previewBody(in: root)?.way, "page")
     }
 }
 

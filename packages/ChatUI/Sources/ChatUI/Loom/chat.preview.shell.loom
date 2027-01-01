@@ -1,0 +1,28 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta previewShell = true
+
+state spoken = ""
+state shellPointerArmed = false
+state shellReleaseTarget = nil
+state shellLinkOrder = []
+
+on shellPointerDown(clicks, modifiers) {
+    shellPointerArmed = clicks == 1 && !contains(modifiers, "ctrl")
+}
+
+on shellPointerUp(target) {
+    shellReleaseTarget = shellPointerArmed ? target : nil
+}
+
+on resetShellPointer() {
+    shellPointerArmed = false
+    shellReleaseTarget = nil
+}
+
+on orderShellLinks(links) {
+    shellLinkOrder = map(sortBy(links, link => link.location), link => link.target)
+}
+
+ColorFill(color: "clear") {}.fillWidth().fillHeight().accessibility(role: "staticTextValue", value: spoken)
+    .onLink { emit("previewLink", url) }.id("shell")
