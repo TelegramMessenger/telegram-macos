@@ -29,6 +29,7 @@ state unsaved = false from ui.unsaved(hasDraft())
 state deleting = false
 state removeTarget = ""
 state removing = []
+state attempts = [:]
 
 func edited(title, adminsOnly, savedTitle, savedAdminsOnly) = title != savedTitle || adminsOnly != savedAdminsOnly
 func hasDraft() = edited(trim(title), adminsOnly, trim(savedTitle), savedAdminsOnly)
@@ -153,12 +154,18 @@ on removeConfirmed() {
     removeTarget = ""
     if canRemoveChat(data, id, removing) {
         removing = removing + [id]
-        try {
-            await community.setLink(communityId, id, nil)
-            emit("communityEditRemoved", id, true)
-        } catch e {
-            emit("communityEditRemoved", id, false)
+        attempts[id] = (attempts[id] ?? 0) + 1
+        let own = attempts[id]
+        let limit = after(saveReplyTimeout / 1000) {
+            if attempts[id] == own && any(removing, peer => peer == id) {
+                removing = filter(removing, peer => peer != id)
+                ui.info(refusal("timeout"))
+            }
         }
+        var failed = false
+        try { await community.setLink(communityId, id, nil) } catch e { failed = true }
+        limit.cancel()
+        if attempts[id] == own && any(removing, peer => peer == id) { emit("communityEditRemoved", id, !failed) }
     }
 }
 
