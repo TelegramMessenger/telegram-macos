@@ -1,4 +1,3 @@
-import nameMark from "telegram:peerStatus"
 import skin
 state data = ["name": "", "username": "", "status": false, "night": false, "news": false, "accounts": []] from skin.account()
 state expanded = false
@@ -97,10 +96,7 @@ VStack(spacing: 0, alignment: .leading) {
             Text(data.name).font(size: 13, weight: .semibold).color("rowText").lineLimit(1).id("accountName")
             if data.premium {
                 Button {
-                    if data.status {
-                        let badge = nameMark.nameBadge(data.nameMarks, false, false, true, false, env.reduceMotion || data.nameMarks.liteEmoji == true)
-                        ZStack { PeerNameBadge(badge: badge, id: "drawer.status") }.frame(width: 16, height: 16).scale(1.5)
-                    }
+                    if data.status { Media("skin.status").frame(width: 16, height: 16).scale(1.5).id("drawer.status") }
                     else { Image("symbol:star.fill:14:accent") }
                 }.frame(width: 18, height: 18).justify(.center)
                     .hoverColor("clear").pressColor("clear").pressOpacity(1).pressScale(1)

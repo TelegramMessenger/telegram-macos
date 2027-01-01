@@ -1,4 +1,5 @@
 import Foundation
+import InlineStickerLayer
 import InputDataUI
 import LoomCompilerXPC
 import LoomApp
@@ -38,8 +39,7 @@ final class SkinDrawer {
     }
 
     private init(_ context: any AccountContextProtocol, package: LoomSkinPackage) {
-        self.context = context
-        self.package = package
+        (self.context, self.package) = (context, package)
         skinObserver = NotificationCenter.default.addObserver(forName: LoomSkinHost.changed, object: nil, queue: .main) { [weak self] _ in self?.drawer?.removeImmediately() }
     }
 
@@ -60,8 +60,7 @@ final class SkinDrawer {
                 }
                 let picker = SettingsRootAccountPicker(accounts: accounts.accounts, current: context.account.id, support: context.isSupport,
                                                        hiddenChatsPrivate: false, premiumBlocked: context.premiumIsBlocked)
-                self.picker = picker
-                self.peer = current?._asPeer() as? TelegramUser
+                (self.picker, self.peer) = (picker, current?._asPeer() as? TelegramUser)
                 self.avatarNames = ["skin.avatar": SettingsRootImages.avatarName(account: context.account.id.int64, peerId: context.peerId)]
                 if let peer = self.peer { self.avatars.avatars(for: context.account).update([peer]) }
                 let choices: [Value] = accounts.accounts.map { info in
@@ -75,7 +74,6 @@ final class SkinDrawer {
                         "name": .string(self.peer?.displayTitle ?? ""), "username": .string(self.peer?.username ?? ""),
                         "hasPhoto": .bool(self.peer?.photo.isEmpty == false),
                         "premium": .bool(self.peer?.isPremium == true), "status": .bool(self.peer?.emojiStatus != nil),
-                        "nameMarks": self.peer.map { .record(LoomPeerRecord.marks($0, includeLiteMode: true)) } ?? .null,
                         "night": .bool(appearance.presentation.colors.isDark), "news": .bool(TelegramSkins.hasNews?(context) == true),
                         "wallet": .bool(AppActions.perform(.featureHasWallet, context) == true),
                         "version": .string(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")])
@@ -93,7 +91,9 @@ final class SkinDrawer {
             guard let self, let avatar = self.avatarNames[name], size.width > 0, size.height > 0, size.width <= 120, size.height <= 120 else { return nil }
             return self.avatars.loadImage(avatar, size: size, scale: scale, update: update)
         }
-        return LoomView(document: document, context: base, frame: .init(x: 0, y: 0, width: width, height: height), images: images, trust: .user)
+        return LoomView(document: document, context: base, frame: .init(x: 0, y: 0, width: width, height: height), images: images, layers: { [weak self, weak context] element in
+            element.style.image != "skin.status" ? nil : self?.peer.flatMap { peer in context.map { LoomEmojiStatusLayer(peer: peer, account: $0.account, context: $0, isBig: false, selected: false) } }
+        }, trust: .user)
     }
 
     private func perform(_ action: String, value: String) {

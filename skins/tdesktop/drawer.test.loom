@@ -89,9 +89,9 @@ test "a build without a wallet offers no Money" {
     expect(element("settings").exists)
 }
 
-test "the status button renders the account file and keeps its action" {
+test "the status button shows the status of the account and keeps its action" {
     scenario("badges")
-    expect(element("drawer.status.frames").exists)
+    expect(element("drawer.status").exists)
     tap("status")
     expectCall("skin.status", count: 1)
 }
