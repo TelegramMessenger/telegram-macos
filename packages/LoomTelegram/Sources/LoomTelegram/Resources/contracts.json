@@ -7321,8 +7321,8 @@
     },
     "MenuIcon": {
       "family": "menu", "version": 1, "protected": false,
-      "summary": "Three-line menu opener in the main bar or sidebar.",
-      "parameters": ["variant = \"bar\""],
+      "summary": "Three-line menu opener in the main bar or sidebar. `unread` marks unread messages in another account.",
+      "parameters": ["variant = \"bar\"", "unread = false"],
       "allowedValues": {"variant": ["bar", "sidebar"]},
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": ""
