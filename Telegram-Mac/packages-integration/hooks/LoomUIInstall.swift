@@ -210,8 +210,7 @@ func telegramLoomContext(_ selected: TelegramPresentationTheme, tracksTheme: Boo
     #endif
     context.makeGlass = { Platform.current.glass.loomSurface($0, palette: tracksTheme ? { presentation.colors } : { selected.colors }) }
     context.makeGlassGroup = { Platform.current.glass.loomGroup(spacing: $0) }
-    LoomSegmentsLens.enabled = { System.liquidGlass && !Platform.current.accessibility.reduceTransparency }
-    LoomControlLens.enabled = LoomSegmentsLens.enabled
+    LoomControlLens.enabled = { System.liquidGlass && !Platform.current.accessibility.reduceTransparency }
     telegramLoomRetheme(&context, selected)
     return context
 }
