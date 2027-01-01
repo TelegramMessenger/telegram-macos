@@ -1792,7 +1792,7 @@ private final class PreviewSenderSession {
     }
 
     private func removeEffectOverlay() {
-        effectOverlay?.view.removeFromSuperview()
+        effectOverlay?.platformView.removeFromSuperview()
         effectOverlay = nil
     }
 
@@ -1810,7 +1810,7 @@ private final class PreviewSenderSession {
             let animation = effect.effect.effectAnimation?._parse()
             weak var player: LoomEmbeddedScreen?
             let layers: LoomHostedLayerFactory = { [weak self] element in
-                guard let self, element.style.image == "artwork" else { return nil }
+                guard let self, element.style.image == "layer:artwork" else { return nil }
                 return LoomStickerEffectLayer(engine: self.context.engine, file: file, animation: animation) { [weak player] in
                     DispatchQueue.main.async { [weak player] in _ = player?.handle("artworkEnded") }
                 }
@@ -1821,7 +1821,7 @@ private final class PreviewSenderSession {
                 return
             }
             player = overlay
-            overlay.view.hostHitTest = { _, _ in nil }
+            overlay.platformView.hostHitTest = { _, _ in nil }
             overlay.onEvent = { [weak self, weak overlay] name, _ in
                 guard let self, let overlay, self.effectOverlay === overlay else { return }
                 if name == "landed" {
@@ -1833,9 +1833,9 @@ private final class PreviewSenderSession {
             }
             self.removeEffectOverlay()
             self.effectOverlay = overlay
-            content.attachSlot(overlay.view, below: nil)
-            let start = overlay.view.convert(CGPoint(x: origin.midX, y: origin.midY), from: nil)
-            let target = view.convert(anchor, to: overlay.view)
+            content.attachSlot(overlay.platformView, below: nil)
+            let start = overlay.platformView.convert(CGPoint(x: origin.midX, y: origin.midY), from: nil)
+            let target = view.convert(anchor, to: overlay.platformView)
             if !overlay.handle("play", [.double(start.x), .double(start.y), .double(target.minX), .double(target.minY), .double(target.width), .double(target.height), .bool(animation != nil || file.premiumEffect != nil)]) {
                 self.removeEffectOverlay()
                 call.send(event, [.string(id)])

@@ -81,7 +81,7 @@ ZStack(alignment: .topLeading) {
             .onChange { emit("flightFrame", newValue.event) }
     }
     if artwork {
-        StickerPreviewArtwork(layer: ["name": "artwork", "frame": burstFrame(target)], revision: 1)
+        StickerPreviewArtwork(layer: ["name": "artwork", "source": "layer:artwork", "frame": burstFrame(target)], revision: 1)
             .accessibility(role: "none")
     }
 }.fillWidth().fillHeight().hitThrough()
