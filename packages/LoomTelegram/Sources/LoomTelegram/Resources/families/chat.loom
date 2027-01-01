@@ -1321,6 +1321,11 @@ component MessageWait(p) {
     }.frame(width: p.w, height: p.h).cornerRadius(p.r, curve: "continuous").clip().offset(x: p.x, y: p.y)
         .transition("fade/0.15/easeOut|fade/0.2/easeOut").accessibility(role: "none")
 }
+func reactionCut(step) {
+    let x = 10 - step
+    return "M0 0H20V20H0Z M" + (x + 11) + " 10C" + (x + 11) + " 3.92487 " + (x + 6.07513) + " -1 " + x + " -1C" + (x - 6.07513) + " -1 " + (x - 11) + " 3.92487 " + (x - 11) + " 10C" + (x - 11) + " 16.07513 " + (x - 6.07513) + " 21 " + x + " 21C" + (x + 6.07513) + " 21 " + (x + 11) + " 16.07513 " + (x + 11) + " 10Z"
+}
+
 component ReactionChip(chip, row, selecting, tip = "", label = "", value = "", ins = 0, upd = null) {
     let contentX = chip.tx ?? (chip.ix + chip.iw + (chip.inner ?? 0))
     let iconY = chip.iy ?? floor((chip.h - chip.iw) / 2)
@@ -1369,10 +1374,10 @@ component ReactionChip(chip, row, selecting, tip = "", label = "", value = "", i
                 .frame(maxWidth: textWidth).offset(x: contentX, y: textY).id("reaction-label-" + chip.id)
         } else {
             for avatar in chip.avatars ?? [] key avatar.id {
-                SideCutout(path: "M0 0H20V20H0Z M9 10C9 3.92487 4.07513 -1 -2 -1C-8.07513 -1 -13 3.92487 -13 10C-13 16.07513 -8.07513 21 -2 21C4.07513 21 9 16.07513 9 10Z", width: chip.avatarSize, height: chip.avatarSize, cuts: avatar.overlap) {
+                SideCutout(path: reactionCut(chip.avatarStep ?? 12), width: chip.avatarSize, height: chip.avatarSize, cuts: avatar.overlap) {
                     Image(avatar.id).frame(width: chip.avatarSize, height: chip.avatarSize)
                         .cornerRadius(chip.avatarSize / 2).clip()
-                }.offset(x: avatar.x ?? (contentX + avatar.index * 12), y: avatarY).id("reaction-avatar-" + chip.id + "-" + avatar.id).transition("grow/0.2|shrink/0.2").animation(upd)
+                }.offset(x: avatar.x ?? (contentX + avatar.index * (chip.avatarStep ?? 12)), y: avatarY).id("reaction-avatar-" + chip.id + "-" + avatar.id).transition("grow/0.2|shrink/0.2").animation(upd)
             }
         }
     }.frame(width: chip.w, height: chip.h).background(chip.tag ? "clear" : chip.ov ? "#00000040|#00000080" : chip.bg).cornerRadius(chip.h / 2).margin(leading: chip.x, top: chip.y)

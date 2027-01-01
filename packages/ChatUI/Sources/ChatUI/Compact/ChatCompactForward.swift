@@ -180,7 +180,7 @@ enum ChatCompactForward {
         let color = !hasBubble ? presentation.colors.grayText : incoming ? presentation.chat.bubble(true, true).link : presentation.chat.bubble(false, true).grayText
         let accent = hasBubble && accentHeader
         return .init(text: ChatTextSpans(L.chat.bubblesForwardedFromNew(name), color: accent ? accentInk(presentation, incoming: incoming) : color,
-                                         font: accent ? .medium(ChatBubbleFonts.current.forward) : .normal(ChatBubbleFonts.current.forward)))
+                                         font: accent ? ChatBubbleFonts.current.headerFont : .normal(ChatBubbleFonts.current.forward)))
     }
 
     static var accentHeader: Bool { ChatHistoryMetrics.current.forwardHeaderAccent > 0 }
@@ -264,7 +264,7 @@ enum ChatCompactForward {
         var styles: [(range: NSRange, color: PlatformColor?, font: LoomFont?, link: Any?)] = []
         let range = string.nsstring.range(of: forward.psaType != nil ? title : name)
         if range.location != NSNotFound {
-            styles.append((range, nil, avatarPeer == nil ? nil : .medium(ChatBubbleFonts.current.forward), link))
+            styles.append((range, nil, avatarPeer == nil ? nil : ChatBubbleFonts.current.headerFont, link))
             if let author = avatarPeer {
                 let placeholder = string.nsstring.range(of: ":##")
                 if placeholder.location != NSNotFound, NSMaxRange(placeholder) < range.location {
@@ -274,7 +274,7 @@ enum ChatCompactForward {
                 }
             }
         }
-        let text = ChatTextSpans(string, color: color, font: accent ? .medium(ChatBubbleFonts.current.forward) : .normal(ChatBubbleFonts.current.forward), styles: styles)
+        let text = ChatTextSpans(string, color: color, font: accent ? ChatBubbleFonts.current.headerFont : .normal(ChatBubbleFonts.current.forward), styles: styles)
         return Source(text: text, photo: photo, hasLink: link != nil && range.location != NSNotFound, psa: forward.psaType != nil)
     }
 
@@ -289,8 +289,8 @@ enum ChatCompactForward {
         let string = L.chat.bubblesForwardedStory(name).replacingOccurrences(of: "[\(name)]()", with: name)
         let range = string.nsstring.range(of: name, options: .backwards)
         let link = inAppLink.peerInfo(link: "", peerId: author.id, action: nil, openChat: false, postId: nil, callback: interaction.openInfo)
-        let text = ChatTextSpans(string, color: color, font: accent ? .medium(ChatBubbleFonts.current.forward) : .normal(ChatBubbleFonts.current.forward),
-                                 styles: range.location == NSNotFound ? [] : [(range, nil, .medium(ChatBubbleFonts.current.forward), link)])
+        let text = ChatTextSpans(string, color: color, font: accent ? ChatBubbleFonts.current.headerFont : .normal(ChatBubbleFonts.current.forward),
+                                 styles: range.location == NSNotFound ? [] : [(range, nil, ChatBubbleFonts.current.headerFont, link)])
         return Source(text: text, isList: isList, hasLink: range.location != NSNotFound)
     }
 

@@ -132,7 +132,7 @@ func mediaRow(f, stamps) {
     let stampY = (overlay && m.mediaOverlayInset != nil ? y + f.size[1] - stampH - m.mediaOverlayInset
         : stampTop - (overlay ? m.timestampOverlayBottomOffset : 0) - (f.comments[1] ?? 0))
     let anchor = above || caption == nil ? mediaRect(mediaX, y, f.size[0], f.size[1]) : caption
-    let rx = inside ? anchor.x : leading ? x + 6 : end - f.reactions[0]
+    let rx = inside ? anchor.x - (m.reactionOutset ?? 0) : leading ? x + 6 : end - f.reactions[0]
     let ry = (inside ? anchor.y + anchor.h : body - 2) + m.mediaReactionGap
     return ["height": body + (inside ? 0 : reactionH) + f.bottom, "leading": leading, "overlay": overlay,
         "bubble": mediaRect(x, 2, width, body - 4), "media": mediaRect(mediaX, y, f.size[0], f.size[1]),

@@ -278,9 +278,12 @@ func minimumInlineSearch() = 480
 func inlinePanel(g) = g.inline == nil || g.pinInline || panelInset(g) == 0 || (g.search && g.inline[2] < (g.minimumSearch ?? minimumInlineSearch())) ? nil : g.inline
 
 state scroller = nil
+state nearEnd = false
+
+func scrollButtonDistance() = headerTokens(stripMetrics).scrollButtonDistance ?? 80
 
 func scrollPlan(previous, distance, atEnd, empty, dragging) {
-    let hidden = (distance < 80 && atEnd) || empty
+    let hidden = (distance < (badges.messages > 0 ? 80 : scrollButtonDistance()) && atEnd) || empty
     let duration = previous == nil || dragging ? 0 : panelDuration()
     return ["hidden": hidden, "duration": duration, "fadesIn": previous.hidden == hidden ? previous.fadesIn == true : duration > 0 && previous.hidden == true]
 }
@@ -292,7 +295,10 @@ on scroll(distance, end, empty, dragging, hasBottom) {
     let moved = end == nil
     atEnd = end ?? atEnd
     if atEnd != nil && (!empty || scroller != nil) {
-        let next = scrollPlan(scroller, distance, atEnd && (hasBottom != false || historyLoading), empty, dragging)
+        let whole = atEnd && (hasBottom != false || historyLoading)
+        let next = scrollPlan(scroller, distance, whole, empty, dragging)
+        let near = whole && !empty && distance >= 80 && distance < scrollButtonDistance()
+        if near != nearEnd { nearEnd = near }
         if !moved || scroller.hidden != next.hidden {
             scroller = next
             repaintChrome(next.duration)
@@ -303,6 +309,7 @@ on scroll(distance, end, empty, dragging, hasBottom) {
 on unread(value) {
     if value != badges {
         badges = value
+        if nearEnd && scroller.hidden == (value.messages > 0) { scroller = scrollPlan(scroller, 80, true, false, false) }
         repaintChrome(panelDuration())
     }
 }

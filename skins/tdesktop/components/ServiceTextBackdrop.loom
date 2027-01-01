@@ -1,7 +1,7 @@
 component ServiceTextBackdrop(l) {
     let p = l.s
     let blur = p.blur && !p.lite && !p.selected
-    let fill = "serviceBackground"
+    let fill = p.selected ? "#96B38BA2|#2E7AB4" : "serviceBackground"
     let w = blur ? l.w : first(p.contours).w
     let h = blur ? l.h : first(p.contours).h
     if count(p.contours) > 0 {

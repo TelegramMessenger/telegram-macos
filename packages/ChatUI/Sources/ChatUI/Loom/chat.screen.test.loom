@@ -4618,6 +4618,26 @@ test "the history and the header agree on the first layout with stacked panels" 
     expect(placing.d == 0 && stack.duration == 0 && !stack.animated)
 }
 
+test "a look names how far from the end the scroll button comes, and unread messages bring it sooner" {
+    set(stripMetrics: ["tokens": ["scrollButtonDistance": 480]])
+    handle("scroll", args: [0, true, false, false])
+    handle("scroll", args: [300, nil, false, false])
+    expect(scroller.hidden)
+    handle("unread", args: [["messages": 2, "mentions": 0, "reactions": 0, "pollVotes": 0]])
+    expect(!scroller.hidden && scroller.fadesIn)
+    handle("unread", args: [["messages": 0, "mentions": 0, "reactions": 0, "pollVotes": 0]])
+    expect(scroller.hidden)
+    handle("scroll", args: [480, nil, false, false])
+    expect(!scroller.hidden)
+    handle("unread", args: [["messages": 2, "mentions": 0, "reactions": 0, "pollVotes": 0]])
+    handle("scroll", args: [300, nil, false, false])
+    expect(!scroller.hidden)
+    handle("scroll", args: [20, nil, false, false])
+    expect(scroller.hidden)
+    handle("unread", args: [["messages": 0, "mentions": 0, "reactions": 0, "pollVotes": 0]])
+    expect(scroller.hidden)
+}
+
 test "the first nonempty history shows the scroll button immediately" {
     handle("scroll", args: [0, true, true, false])
     handle("scroll", args: [300, nil, false, false])

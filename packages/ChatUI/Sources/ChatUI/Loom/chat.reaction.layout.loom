@@ -18,7 +18,8 @@ func chipWidth(f, m) {
     let inner = f.text != nil ? f.text : f.avatars == 0 ? nil
         : f.avatars == 1 ? m.icon + (f.builtin ? -2 : 1) : 12 * f.avatars + 4
     let tail = f.tag ? (f.text == nil ? 22 : 16) : 0
-    return f.empty ? 34 : m.edge + m.icon + (inner == nil ? 0 : m.gap + inner + m.edge) + tail
+    if m.avatar != nil && f.text == nil && f.avatars > 0 { return m.edge + m.icon + 22 + m.avatar * (f.avatars - 1) }
+    return f.empty ? 34 : m.edge + m.icon + (inner == nil ? 0 : (m.counter ?? m.gap) + inner + (m.trailing ?? m.edge)) + tail
 }
 
 func appendChip(previous, f, m) {

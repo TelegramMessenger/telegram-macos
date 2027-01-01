@@ -94,7 +94,7 @@ extension ChatHistoryMediaModeTests {
                     let first = try XCTUnwrap(layout.reactions.first), last = try XCTUnwrap(layout.reactions.last)
                     let s1 = first.rect.size, s2 = last.rect.size
                     layout.measure(for: 1)
-                    XCTAssertTrue(!layout.oneLine && first.rect == CGRect(origin: .zero, size: s1) && last.rect == CGRect(origin: CGPoint(x: 0, y: first.rect.maxY + layout.presentation.insetInner), size: s2) && layout.lastLineSize == s2 && layout.size == CGSize(width: max(first.rect.width, last.rect.width), height: last.rect.maxY))
+                    XCTAssertTrue(!layout.oneLine && first.rect == CGRect(origin: .zero, size: s1) && last.rect == CGRect(origin: CGPoint(x: 0, y: first.rect.maxY + layout.presentation.metrics.gap), size: s2) && layout.lastLineSize == s2 && layout.size == CGSize(width: max(first.rect.width, last.rect.width), height: last.rect.maxY))
                 }
             }
         }

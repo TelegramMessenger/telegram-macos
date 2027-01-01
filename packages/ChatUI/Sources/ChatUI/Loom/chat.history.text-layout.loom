@@ -57,7 +57,7 @@ func textRow(f, column, body, reply, replyInset) {
     let under = y + body.h + 7
     return ["height": h, "bubble": bubble, "content": textRect(contentX, y, body.w, body.h),
             "fact": f.fact ? textRect(contentX, under, f.fact[0], f.fact[1]) : nil,
-            "reactions": f.reactions ? textRect(contentX, under + (f.fact ? f.fact[1] + 7 : 0), f.reactions[0], f.reactions[1]) : nil,
+            "reactions": f.reactions ? textRect(contentX - (f.list ? 0 : m.reactionOutset ?? 0), under + (f.fact ? f.fact[1] + 7 : 0), f.reactions[0], f.reactions[1]) : nil,
             "stamp": textRect(stampX, stampY, f.stamp[0], f.stamp[1]),
             "header": header - author, "badge": f.badge ? textRect(f.list ? column.left : contentX, column.top + f.header, f.badge[0], f.badge[1]) : nil]
 }
