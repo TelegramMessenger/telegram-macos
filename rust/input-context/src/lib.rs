@@ -96,7 +96,13 @@ pub fn query_at(text: &str, selection: Range<usize>, include_context: bool, plat
                 return None;
             }
             let is_valid = if index == 0 {
-                text[lower..].chars().next().is_none_or(char::is_whitespace)
+                text[lower..].chars().next().is_none_or(|next| {
+                    next.is_whitespace()
+                        || matches!(kind, HASHTAG | MENTION)
+                            && next != '_'
+                            && !is_alphanumeric(platform, next)
+                            && !telegram_characters::joins_the_next(next)
+                })
             } else {
                 let before = &text[boundaries.previous().unwrap_or(0)..index];
                 let follows_a_word =

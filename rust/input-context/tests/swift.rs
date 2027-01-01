@@ -101,3 +101,21 @@ fn a_long_name_or_hashtag_keeps_its_suggestions() {
     assert_eq!(query(&format!("@{word}😀{word}")), None);
     assert_eq!(query(&format!("mail@{word}")), None);
 }
+
+#[test]
+fn a_name_or_hashtag_at_the_start_keeps_its_suggestions_before_punctuation() {
+    use telegram_input_context::{HASHTAG, MENTION, query_at};
+    let platform = line::Recorded::read(include_str!("classes.txt"));
+    let query = |text: &str, at| query_at(text, at..at, true, &platform).map(|found| (found.kinds, found.range));
+    for next in [",", ".", "!", "?", ":", ")", "”", "…", "—", "，", "。", "、", "،", "؟", "😀"] {
+        for start in ["", "hi "] {
+            let at = start.len() + 3;
+            let name = start.len() + 1..at;
+            assert_eq!(query(&format!("{start}@jo{next} hello"), at), Some((MENTION, name.clone())), "{start:?} {next}");
+            assert_eq!(query(&format!("{start}#jo{next} hello"), at), Some((HASHTAG, name)), "{start:?} {next}");
+        }
+    }
+    for text in ["@john", "#john", "@jo_hn", "#joжук", "@jo1", ":jo, hello", "/jo, hello"] {
+        assert_eq!(query(text, 3), None, "{text}");
+    }
+}
