@@ -9,7 +9,6 @@ public final class LoomAppHost {
     let headless: Bool
     private let bridge: LoomAppHostBridge
     let surface: LoomAppHostSurface
-    private var appID = ""
     private(set) var title = ""
     private var size = CGSize(width: LoomAppManifest.defaultWidth, height: LoomAppManifest.defaultHeight)
     private var grants: Set<String> = []
@@ -79,7 +78,6 @@ public final class LoomAppHost {
             return
         }
         greeted = true
-        appID = id
         self.title = title
         size = CGSize(width: width, height: height)
         grants = Set((frame.list("grants") ?? []).compactMap(\.asString)).intersection(LoomAppManifest.allowedPermissions)
