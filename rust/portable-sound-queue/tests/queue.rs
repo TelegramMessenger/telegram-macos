@@ -57,6 +57,21 @@ fn gap_and_partial_consumption_preserve_the_original_payload_offset() {
 }
 
 #[test]
+fn a_gap_keeps_its_last_millisecond_across_device_buffers() {
+    let mut q = Queue::new(48_000).unwrap();
+    let mut output = Trace::default();
+    assert!(q.append(1, 1024, 0.021));
+    let (n, follow) = filled(q.render(960, 0.0, 1.0, || 0.0, &mut output));
+    assert_eq!(n, 960);
+    assert!(output.copies.is_empty());
+    q.finish_follow(follow, 0.0);
+
+    let (n, _) = filled(q.render(960, 0.020, 1.0, || panic!("driving"), &mut output));
+    assert_eq!(n, 960);
+    assert_eq!(output.copies, [CopySpan { token: 1, source_frame: 0, destination_frame: 48, frames: 912 }]);
+}
+
+#[test]
 fn stale_and_unread_chunks_are_retired_once_even_when_closed_repeatedly() {
     let mut q = Queue::new(1_000).unwrap();
     let mut output = Trace::default();

@@ -55,6 +55,7 @@ pub struct Queue<T: Copy> {
     chunks: VecDeque<Chunk<T>>,
     queued: i64,
     position: i64,
+    in_gap: bool,
     handed: Option<i64>,
     driving: bool,
     measuring: bool,
@@ -73,6 +74,7 @@ impl<T: Copy> Queue<T> {
             chunks: VecDeque::new(),
             queued: 0,
             position: 0,
+            in_gap: false,
             handed: None,
             driving: false,
             measuring: false,
@@ -260,6 +262,7 @@ impl<T: Copy> Queue<T> {
     }
 
     fn align(&mut self, played: i64) {
+        self.in_gap = false;
         if let (Some(handed), Some(head)) = (self.handed, self.chunks.front())
             && head.start.abs_diff(handed) <= self.contiguous() as u64
             && handed >= played
@@ -279,7 +282,8 @@ impl<T: Copy> Queue<T> {
         while written < wanted {
             let Some(head) = self.chunks.front().copied() else { break };
             let mut gap = head.start.saturating_sub(self.position);
-            if gap.unsigned_abs() <= contiguous { gap = 0; }
+            if !self.in_gap && gap.unsigned_abs() <= contiguous { gap = 0; }
+            self.in_gap = gap > wanted - written;
             if gap > 0 {
                 let quiet = gap.min(wanted - written);
                 written += quiet;
