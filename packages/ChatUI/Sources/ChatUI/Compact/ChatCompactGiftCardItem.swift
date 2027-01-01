@@ -75,11 +75,7 @@ class ChatCompactPillCardItem: ChatCompactServiceCardItem {
     }
 }
 
-protocol ChatLoomGiftStickerSource: AnyObject {
-    var stickerFile: TelegramMediaFile? { get }
-}
-
-final class ChatCompactGiftCardItem: ChatCompactPillCardItem, ChatLoomGiftStickerSource {
+final class ChatCompactGiftCardItem: ChatCompactPillCardItem {
     static let giftWidth: CGFloat = 220
     static let buttonHeight: CGFloat = 34
     static let openRegion = "open"
@@ -308,7 +304,7 @@ final class ChatCompactGiftCardItem: ChatCompactPillCardItem, ChatLoomGiftSticke
                let name = ChatLoomDrawnWebpage.staticSticker(file, id: "", frame: sticker, account: context.account, small: false).name {
                 card.add(.imageSource(name, sticker))
             } else {
-                card.add(.media("gift.sticker.\(ChatCompactRowHelpers.mediaRevision(file.fileId))", sticker))
+                card.add(.media("gift.sticker.\(ChatCompactRowHelpers.mediaRevision(file.fileId))", sticker, file: file))
             }
         } else {
             card.add(.shimmer(sticker, background: presentation.colors.grayForeground, radius: sticker.width / 2))
@@ -349,12 +345,5 @@ final class ChatCompactGiftCardItem: ChatCompactPillCardItem, ChatLoomGiftSticke
         addCodeTaps(data.info, region: Self.infoCodeRegion, to: &card)
         addCodeTaps(data.giftMessage?.text, region: Self.messageCodeRegion, to: &card)
         return card
-    }
-}
-
-extension ChatCompactServiceCardItem {
-    func drawnCardSticker(_ token: String) -> ChatLoomDrawnFileStickerLayer.Source? {
-        guard token.hasPrefix("gift.sticker"), let file = (self as? ChatLoomGiftStickerSource)?.stickerFile else { return nil }
-        return (file, chatInteraction.interactionContext)
     }
 }

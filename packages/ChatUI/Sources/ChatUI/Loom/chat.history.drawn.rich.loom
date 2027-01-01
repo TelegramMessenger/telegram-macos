@@ -9,6 +9,8 @@ component RichRect(e) {
     RichMediaBlock(e: e)
 }
 
+func giveawayStickerSource(asset) = "frames:app." + asset + (asset == "gift" ? ":once:end=first" : startsWith(asset, "premium_gift_") ? ":once:end=last" : ":loop")
+
 component RichElement(e, t = nil, tk = nil, now = 0) {
     if e.k == "r" || e.k == "i" || e.k == "rb" || startsWith(e.k, "rt") {
         if e.k == "r" {
@@ -55,6 +57,9 @@ component RichElement(e, t = nil, tk = nil, now = 0) {
         } else {
             ThinkElement(e: e, t: t)
         }
+    } else if e.k == "gwSticker" {
+        TintedMedia(name: giveawayStickerSource(e.asset)).frame(width: e.w, height: e.h)
+            .offset(x: e.x, y: e.y).id(e.i)
     } else if startsWith(e.k, "wp") {
         if e.k == "wpPattern" {
             NamePattern(image: e.n, color: e.c, x: e.x, y: e.y)

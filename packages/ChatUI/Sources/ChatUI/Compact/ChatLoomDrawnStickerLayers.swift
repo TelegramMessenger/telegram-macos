@@ -1,4 +1,3 @@
-import InlineStickerLayer
 import LocalAnimations
 import LoomUI
 import SwiftSignalKit
@@ -6,53 +5,6 @@ import TelegramContext
 import TelegramCore
 import TelegramMedia
 import PlatformServices; import FoundationUtils
-
-final class ChatLoomDrawnFileStickerLayer: LoomSlotArtwork {
-    typealias Source = (file: TelegramMediaFile, context: any AccountContextProtocol)
-
-    private let resolve: () -> Source?
-    private var sticker: InlineStickerItemLayer?
-    private var shown: (id: EngineMedia.Id, size: CGSize)?
-    private weak var context: (any AccountContextProtocol)?
-
-    init(resolve: @escaping () -> Source?) {
-        self.resolve = resolve
-        super.init()
-    }
-
-    static func fittedFrame(_ file: TelegramMediaFile, in size: CGSize) -> CGRect {
-        let fitted = file.dimensions?.size.aspectFitted(size) ?? size
-        return CGRect(x: ((size.width - fitted.width) / 2).rounded(), y: ((size.height - fitted.height) / 2).rounded(),
-                      width: fitted.width, height: fitted.height)
-    }
-
-    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
-        guard let source = resolve() else { return }
-        let frame = Self.fittedFrame(source.file, in: size)
-        if let sticker, shown?.id == source.file.fileId, shown?.size == size {
-            sticker.frame = frame
-            return
-        }
-        sticker?.removeFromSuperlayer()
-        let loops = source.context.autoplayMedia.loopAnimatedStickers && !LockdownContentPolicy.restrictsAutomaticMedia(scope: .extended)
-        let policy: LottiePlayPolicy = loops ? .loop : .onceEnd
-        let current = InlineStickerItemLayer(account: source.context.account, file: source.file, size: frame.size, playPolicy: policy)
-        current.superview = host
-        current.isPlayable = false
-        current.frame = frame
-        layer.addSublayer(current)
-        sticker = current
-        shown = (source.file.fileId, size)
-        context = source.context
-        playbackChanged()
-    }
-
-    override func hostChanged() { sticker?.superview = host }
-
-    override func playbackChanged() {
-        sticker?.isPlayable = isPlayable && context?.isLite(.stickers) == false
-    }
-}
 
 final class ChatLoomDrawnLocalStickerLayer: LoomSlotArtwork {
     let player: LottieLayerPlayer
@@ -110,11 +62,5 @@ final class ChatLoomDrawnLocalStickerLayer: LoomSlotArtwork {
         player.layer.bounds = CGRect(origin: .zero, size: size)
         player.set(LottieAnimation(compressed: data, key: LottieAnimationEntryKey(key: .bundle(sticker.rawValue), size: size),
                                    cachePurpose: .temporaryLZ4(.thumb), playPolicy: policy, maximumFps: 60, colors: colors), reset: true)
-    }
-}
-
-enum ChatLoomDrawnGiveaway {
-    static func hostedLayer(argument: String) -> LoomHostedLayer? {
-        LocalAnimatedSticker(rawValue: argument).map { ChatLoomDrawnLocalStickerLayer(sticker: $0, policy: .onceEnd) }
     }
 }

@@ -13,7 +13,7 @@ extension ChatLoomDrawnCard {
 
     private static func layerSource(_ source: String) -> (key: Int, token: String)? {
         guard let (key, token) = parse(source),
-              token == "activity.spinner" || token.hasPrefix(suggestedPhotoVideoPrefix) || token.hasPrefix("gift.sticker") else { return nil }
+              token == "activity.spinner" || token.hasPrefix(suggestedPhotoVideoPrefix) else { return nil }
         return (key, token)
     }
 
@@ -25,14 +25,8 @@ extension ChatLoomDrawnCard {
         guard let (key, token) = layerSource(source),
               let families = owner.registration(for: key)?.families,
               !families.isDisjoint(with: .cards) else { return nil }
-        if token == "activity.spinner" || token.hasPrefix(suggestedPhotoVideoPrefix) {
-            let item = { [weak owner] in owner?.rowItem?(key) }
-            return ChatLoomDrawnActivityMedia.layer(token: token, item: item) ?? ChatLoomDrawnActionMedia.layer(token: token, item: item)
-        }
-        guard owner.rowItem?(key) is ChatCompactServiceCardItem else { return nil }
-        return ChatLoomDrawnFileStickerLayer { [weak owner] in
-            (owner?.rowItem?(key) as? ChatCompactServiceCardItem)?.drawnCardSticker(token)
-        }
+        let item = { [weak owner] in owner?.rowItem?(key) }
+        return ChatLoomDrawnActivityMedia.layer(token: token, item: item) ?? ChatLoomDrawnActionMedia.layer(token: token, item: item)
     }
 
     static func mediaControl(owner: ChatLoomDrawnRows, source: String, size: CGSize) -> LoomNativeControl? {

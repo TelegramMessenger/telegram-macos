@@ -23,7 +23,6 @@ public final class ChatLoomMediaView: ChatMediaHostView {
     }
 
     public static let documentId = "chat.media.preview"
-    public static let stickerPrefix = "chatmediapreview.sticker:"
     private static let source = LoomScreenSource.bundled(id: documentId, bundle: .module)
     static let document = try? source.bundledDocument()
 
@@ -110,7 +109,7 @@ public final class ChatLoomMediaView: ChatMediaHostView {
         }
         installed = true
         view.images = owner.imageChain(context: context, base: provider?.loomImages)
-        artwork.install(on: view)
+        owner.installHostedLayers(on: view)
         return true
     }
 
@@ -143,7 +142,7 @@ final class ChatLoomMediaArtwork {
     private let key = 0
     private var lease: DrawnRowLease?
     private var revision = 0
-    private var stickerLayers: [String: ChatLoomDrawnFileStickerLayer] = [:]
+    private var stickerFrames: [FrameSourceRegistration] = []
     private var waveform: (id: EngineMedia.Id, value: AudioWaveform?)?
     var themeIdentity: Int?
 
@@ -164,18 +163,12 @@ final class ChatLoomMediaArtwork {
         return context
     }
 
-    func install(on view: LoomView) {
-        view.hostedLayerFilter = { $0.style.image.hasPrefix(ChatLoomMediaView.stickerPrefix) }
-        view.hostedLayers = { [weak self] in self?.stickerLayers[$0.style.image] }
-        owner.installHostedLayers(on: view)
-    }
-
     func clear(on view: LoomView) {
         if let lease {
             owner.end(lease)
             self.lease = nil
         }
-        stickerLayers.removeAll()
+        stickerFrames.removeAll()
         view.publish("media", .null)
         view.updateNow()
     }
@@ -183,6 +176,7 @@ final class ChatLoomMediaArtwork {
     func render(_ input: RenderInput, on view: LoomView) {
         themeIdentity = view.theme.identity
         revision += 1
+        if input.kind != .sticker { stickerFrames.removeAll() }
         let previous = lease
         lease = nil
         let presentation = ChatMediaPresentation.make(theme: theme)
@@ -191,7 +185,7 @@ final class ChatLoomMediaArtwork {
         case .visual, .round:
             value = visual(input, presentation: presentation, palette: view.theme.identity)
         case .sticker:
-            value = (input.media as? TelegramMediaFile).map { sticker($0, context: input.context, size: input.size) } ?? .null
+            value = (input.media as? TelegramMediaFile).map { sticker($0, size: input.size) } ?? .null
         case .file, .music, .voice:
             value = (input.media as? TelegramMediaFile).map {
                 audio($0, kind: input.kind, context: input.context, parent: input.parent, size: input.size,
@@ -253,17 +247,17 @@ final class ChatLoomMediaArtwork {
         ]))
     }
 
-    func sticker(_ file: TelegramMediaFile, context: any AccountContextProtocol, size: CGSize) -> Value {
-        let source = ChatLoomMediaView.stickerPrefix + "\(stableId)/\(file.fileId.namespace)_\(file.fileId.id)"
-        if stickerLayers[source] == nil {
-            stickerLayers = [source: ChatLoomDrawnFileStickerLayer(resolve: { (file, context) })]
-        }
-        let frame = ChatLoomDrawnFileStickerLayer.fittedFrame(file, in: size)
-        return .record(LoomRecord([
-            "kind": .string(ChatLoomMediaView.Kind.sticker.rawValue), "s": .string(source),
-            "w": .double(Double(frame.maxX + frame.minX)), "h": .double(Double(frame.maxY + frame.minY)),
+    func sticker(_ file: TelegramMediaFile, size: CGSize) -> Value {
+        owner.images.beginScope()
+        let source = owner.images.stickerSource(.init(file: file))
+        stickerFrames = owner.images.frameRegistrations
+        _ = owner.images.endScope()
+        let dimensions = file.dimensions?.size ?? size
+        return .record([
+            "kind": .string(ChatLoomMediaView.Kind.sticker.rawValue), "s": .string(source ?? ""),
+            "w": .double(size.width), "h": .double(size.height), "sw": .double(dimensions.width), "sh": .double(dimensions.height),
             "a": .list([Self.accessibilityFacts(file)])
-        ]))
+        ])
     }
 
     func audio(_ file: TelegramMediaFile, kind: ChatLoomMediaView.Kind, context: any AccountContextProtocol, parent: EngineRawMessage?, size: CGSize,

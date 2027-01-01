@@ -1,11 +1,12 @@
 import PlatformServices
 import Colors
 import InlineText
+import LocalAnimations
 import Foundation; import InputTextView
 import LoomApp
 import TelegramCore
 
-extension ChatLoomDrawnGiveaway {
+enum ChatLoomDrawnGiveaway {
     static let giftCornerRadius: CGFloat = 10
     private static let badges = MemoryCache<String, BadgeArtwork>(maximumCount: 64)
 
@@ -71,9 +72,14 @@ extension ChatLoomDrawnGiveaway {
         let around: PlatformColor?
     }
 
+    static func sticker(_ asset: LocalAnimatedSticker, in rect: CGRect) -> ChatLoomDrawnElement {
+        ChatLoomDrawnElement(kind: .media, id: "gwSticker", frame: rect, name: "", custom: "gwSticker",
+                             extra: ["asset": .string(asset.rawValue)])
+    }
+
     static func draw(_ card: ChatCompactGiveawayCard, origin: CGPoint, chrome: inout ChatLoomDrawnChrome) -> ChatLoomTextBubble? {
         func frame(_ key: String) -> CGRect { card.plan.frame(key).offsetBy(dx: origin.x, dy: origin.y) }
-        guard chrome.element(.media("gwSticker", kind: "gw", argument: card.source.sticker.rawValue, frame("sticker"))) else { return nil }
+        guard chrome.element(sticker(card.source.sticker, in: frame("sticker"))) else { return nil }
         let badge = card.source.badge
         guard let artwork = badgeImage(text: badge.text, fill: badge.fill, under: badge.under, around: badge.around, size: badge.size, scale: card.source.scale),
               artwork.place(at: frame("badge").origin, in: &chrome),

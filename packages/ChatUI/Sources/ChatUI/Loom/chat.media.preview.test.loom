@@ -33,9 +33,14 @@ test "voice draws its waveform and duration beside the play button" {
 }
 
 test "a sticker fills its fitted frame" {
-    set(media: ["kind": "sticker", "s": "chatmediapreview.sticker:1/0_1", "w": 340, "h": 340, "a": [["sticker": true]]])
+    set(media: ["kind": "sticker", "s": "frames:sample:loop:rate=30", "sw": 512, "sh": 512, "w": 340, "h": 340, "a": [["sticker": true]]])
     expect(element("mediaPreviewSticker").frame.width == 340)
     expect(element("mediaPreviewSticker").frame.height == 340)
+    set(media: ["kind": "sticker", "s": "frames:sample:still:rate=30", "sw": 160, "sh": 120, "w": 128, "h": 128, "a": [["sticker": true]]])
+    expect(element("mediaPreviewSticker").frame.width == 128 && element("mediaPreviewSticker").frame.height == 96)
+    expect(element("mediaPreviewSticker").frame.x == 0 && element("mediaPreviewSticker").frame.y == 16)
+    expect(previewStickerSize(["sw": 81, "sh": 53, "w": 96, "h": 100]) == [96, 62])
+    expect(previewStickerSize(["sw": 0, "sh": 0, "w": 70, "h": 80]) == [70, 80])
 }
 
 test "voice waveforms follow the width of the message" {

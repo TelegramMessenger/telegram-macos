@@ -29,8 +29,9 @@ extension ChatLoomDrawnWebpage {
         ChatLoomDrawnRichMediaStatus.fetching(snapshot.status)?.state ?? "local"
     }
 
-    private static func custom(_ kind: String, id: String, media: String? = nil, frame: CGRect, _ facts: some LoomEncodableRecord) -> ChatLoomDrawnElement {
-        var element = media.map { ChatLoomDrawnElement.media(id, kind: "wp", argument: $0, frame) } ?? .rect(id, frame, color: .clear)
+    private static func custom(_ kind: String, id: String, media: TelegramMediaFile? = nil, frame: CGRect, _ facts: some LoomEncodableRecord) -> ChatLoomDrawnElement {
+        var element = media.map { ChatLoomDrawnElement(kind: .media, id: id, frame: frame, frameFiles: [EmojiFrameEntry(file: $0)], name: "") }
+            ?? .rect(id, frame, color: .clear)
         element.custom = kind
         if case let .record(record) = facts.loomValue { element.extra = Dictionary(uniqueKeysWithValues: record.map { ($0.key, $0.value) }) }
         return element
@@ -71,7 +72,7 @@ extension ChatLoomDrawnWebpage {
                            to chrome: inout ChatLoomDrawnChrome) -> Bool {
         let gift = attribute.gift.generic, filter = theme.contentFilter
         let particle = ChatLoomDrawnWebpageMedia.icon("wpAuctionParticle") { themeImage(.starReactionParticle).precomposed(.white) }
-        return chrome.element(custom("wpAuction", id: "wpAuction.\(token).\(attribute.endDate)", media: gift.map { "prize.\(token)~\($0.file.fileId.id)" }, frame: frame, Auction(
+        return chrome.element(custom("wpAuction", id: "wpAuction.\(token).\(attribute.endDate)", media: gift?.file, frame: frame, Auction(
             title: gift?.title ?? "", left: Int(gift?.availability?.remains ?? 0), end: Int(attribute.endDate), now: Int(layout.context.timestamp),
             start: gift?.auctionStartDate.map(Int.init), sold: gift?.soldOut != nil, skew: layout.context.timeDifference,
             colors: (gift?.background).map { [Int($0.edgeColor), Int($0.centerColor)] } ?? [],

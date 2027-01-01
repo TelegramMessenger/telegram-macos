@@ -181,6 +181,13 @@ extension ChatHistoryMediaModeTests {
                 XCTAssertNotNil(source.token)
                 rows.end(lifetime)
                 XCTAssertNil(source.token)
+                var card = ChatLoomDrawnCard(kind: .gift, families: .serviceCards)
+                card.add(.media("gift.sticker.3", CGRect(x: 0, y: 0, width: 80, height: 50), file: file))
+                rows.begin(lifetime, key: 8, revision: 1, palette: LoomTheme.light.identity, candidate: .card(card))
+                guard case let .record(cardRow) = rows.registration(for: 8)?.value, case let .record(group) = cardRow["groups"]?.asList?.first,
+                      case let .record(cardMedia) = group["layers"]?.asList?.first else { return XCTFail("Missing gift sticker") }
+                XCTAssertEqual(cardMedia["s"]?.asString, expected)
+                rows.end(lifetime)
             }
         }
     }

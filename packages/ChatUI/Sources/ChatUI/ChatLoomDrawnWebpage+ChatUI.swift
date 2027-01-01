@@ -153,18 +153,18 @@ extension ChatLoomDrawnWebpage {
         } else if let media = layout as? WPMediaLayout {
             let rect = CGRect(origin: CGPoint(x: container.minX, y: container.minY + mediaY(media)), size: media.mediaSize)
             guard ChatLoomDrawnChrome.valid(rect) else { return false }
-            if let gift = media.uniqueGift {
+            if let gift = media.uniqueGift, let file = media.media as? TelegramMediaFile {
                 let textFrame = CGRect(origin: textOrigin, size: layout.textLayout?.layoutSize ?? .zero)
                 let giftLocal = ChatLoomDrawnWebpageMedia.giftFrame(contentRect: layout.contentRect, textFrame: textFrame)
                 let giftRect = giftLocal.offsetBy(dx: container.minX, dy: container.minY)
                 let name = ChatLoomDrawnChrome.valid(giftRect) ? ChatLoomDrawnWebpageMedia.giftName(gift, centerY: rect.midY - giftRect.minY, context: layout.context) : nil
                 let still: String?
-                if let file = media.media as? TelegramMediaFile, file.isChatStaticSticker, !file.isAnimatedSticker, !file.isVideoSticker, !file.isWebm {
+                if file.isChatStaticSticker, !file.isAnimatedSticker, !file.isVideoSticker, !file.isWebm {
                     still = staticSticker(file, id: "", frame: rect, account: media.context.account, small: false).name
                 } else {
                     still = nil
                 }
-                guard chrome.element(ChatLoomDrawnWebpageMedia.giftElement(backdrop: name.map { ($0, giftRect) }, media: rect, token: token, still: still)) else { return false }
+                guard chrome.element(ChatLoomDrawnWebpageMedia.giftElement(backdrop: name.map { ($0, giftRect) }, media: rect, file: file, still: still)) else { return false }
                 chrome.anchor("webpage:media", name != nil ? giftRect.union(rect) : rect)
             } else {
                 guard ChatLoomDrawnWebpageMedia.add(media, rect: rect, token: token, to: &chrome) else { return false }

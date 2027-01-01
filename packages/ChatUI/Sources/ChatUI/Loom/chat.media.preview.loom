@@ -14,6 +14,11 @@ on resolveEditorResize(kind, map, spoiler) {
     editorCanResize = kind == "visual" && !map && !spoiler
 }
 
+func previewStickerSize(m) {
+    let scale = m.sw > 0 && m.sh > 0 ? min(m.w / m.sw, m.h / m.sh) : 0
+    return scale > 0 ? [floor(m.sw * scale), floor(m.sh * scale)] : [m.w, m.h]
+}
+
 func fileSubtitle(m) = m.size < 0 ? "" : sizes.text(m.size)
 
 func musicTitle(m) = m.trackTitle ?? m.name ?? ""
@@ -95,7 +100,9 @@ ZStack(alignment: .topLeading) {
                 VisualBubble(b: media.b)
             }.clip().id("mediaPreviewRound")
         } else if media.kind == "sticker" {
-            Media(media.s).frame(width: media.w, height: media.h).id("mediaPreviewSticker")
+            let size = previewStickerSize(media)
+            TintedMedia(name: media.s, ink: "accent").frame(width: size[0], height: size[1])
+                .margin(leading: round((media.w - size[0]) / 2), top: round((media.h - size[1]) / 2)).id("mediaPreviewSticker")
         } else if media.kind == "file" || media.kind == "music" {
             PreviewFile(m: media)
         } else if media.kind == "voice" {
