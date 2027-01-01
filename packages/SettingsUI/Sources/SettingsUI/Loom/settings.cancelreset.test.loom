@@ -93,3 +93,18 @@ test "Send and Return on an empty field ask Telegram nothing" {
     advance(10)
     expectCall("account.cancelReset", args: ["h", "accountReset.code"], count: 1)
 }
+
+test "a code that gets no answer can be sent again after 30 seconds" {
+    scenario("noAnswer")
+    handle("input", args: ["code", 5])
+    advance(10)
+    expectCall("account.cancelReset", count: 1)
+    advance(29980)
+    expect(checking)
+    advance(20)
+    expect(!checking && button.loading == false)
+    expect(error == "Please check your internet connection and try again.")
+    expectCall("ui.done", count: 0)
+    handle("primary")
+    expectCall("account.cancelReset", count: 2)
+}

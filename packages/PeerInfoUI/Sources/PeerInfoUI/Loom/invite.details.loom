@@ -20,6 +20,7 @@ import peers
 import time
 import ui
 import removals from "telegram:removals"
+import "telegram:refusals"
 
 state appLocale = nil from app.locale()
 state withdrawRate = nil from account.config("stars_usd_withdraw_rate_x1000")
@@ -90,8 +91,8 @@ on revoke() {
     if details != nil && !details.invite.revoked && !details.admin.bot && !revoking {
         revoking = true
         try {
-            await peers.revokeInviteLink(peerId, link)
-            ui.done()
+            let late = await race(peers.revokeInviteLink(peerId, link), time.sleep(saveReplyTimeout))
+            if late == true { ui.info(refusal("timeout")) } else { ui.done() }
         } catch err {
             if err != "cancelled" { ui.info(l10n("UnknownError")) }
         }

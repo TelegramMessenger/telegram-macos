@@ -13,6 +13,7 @@ import peers
 import time
 import ui
 import removals from "telegram:removals"
+import "telegram:refusals"
 
 state peerId = ""
 state adminId = ""
@@ -138,8 +139,8 @@ on deleteLink(url) {
     if link != nil && link.revoked && url != data.primary.url && busy == "" {
         busy = link.url
         try {
-            await peers.deleteInviteLink(peerId, link.url)
-            ui.success(1.5)
+            let late = await race(peers.deleteInviteLink(peerId, link.url), time.sleep(saveReplyTimeout))
+            if late == true { ui.info(refusal("timeout")) } else { ui.success(1.5) }
         } catch e {
             if e != "cancelled" { ui.info(l10n("UnknownError")) }
         }
@@ -152,8 +153,8 @@ on revoke(url) {
     if link != nil && !link.revoked && !adminIsBot() && busy == "" {
         busy = link.url
         try {
-            await peers.revokeInviteLink(peerId, link.url)
-            ui.success(1.5)
+            let late = await race(peers.revokeInviteLink(peerId, link.url), time.sleep(saveReplyTimeout))
+            if late == true { ui.info(refusal("timeout")) } else { ui.success(1.5) }
         } catch e {
             if e != "cancelled" { ui.info(l10n("UnknownError")) }
         }
@@ -180,8 +181,8 @@ on deleteAllConfirmed() {
         }
         busy = "deleteAll"
         try {
-            await peers.deleteRevokedInviteLinks(peerId, adminId)
-            ui.success(1.5)
+            let late = await race(peers.deleteRevokedInviteLinks(peerId, adminId), time.sleep(saveReplyTimeout))
+            if late == true { ui.info(refusal("timeout")) } else { ui.success(1.5) }
         } catch e {
             if e != "cancelled" { ui.info(l10n("UnknownError")) }
         }

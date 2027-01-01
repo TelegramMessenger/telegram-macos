@@ -4,6 +4,7 @@
     {"id": "27", "title": "Hearts", "count": 24, "thumbnail": "", "shortName": "hearts", "collectionKey": "2:27"}
   ]}, "removingIds": {"27": true}, "viewportHeight": 600},
   "scenarios": {
+    "noAnswer": {"libraries": {"stickers.removeArchived": {"value": null, "delayMs": 45000}}},
     "empty": {"state": {"data": {"empty": true, "items": []}}},
     "loading": {"state": {"data": null}},
     "refused": {"libraries": {"stickers.removeArchived": {"error": "failed", "delayMs": 50}}}

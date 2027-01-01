@@ -8,6 +8,7 @@
     }
   },
   "scenarios": {
+    "noAnswer": {"libraries": {"passkeys.delete": {"value": true, "delayMs": 45000}}},
     "dark": {"theme": "dark"},
     "empty": {"libraries": {"passkeys.initial": {"value": []}}},
     "deleting": {"state": {"busy": "mac"}},

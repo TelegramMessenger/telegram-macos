@@ -5,6 +5,7 @@
     {"username": "lovelace", "active": false, "editable": false}
   ]}, "name": "ada", "seeded": true},
   "scenarios": {
+    "noAnswer": {"libraries": {"peers.setUsernameActive": {"value": null, "delayMs": 45000}, "peers.reorderUsernames": {"value": null, "delayMs": 45000}}},
     "saveTimeout": {"libraries": {"account.setUsername": {"sequence": [{"value": null, "delayMs": 45000}, {"value": null}]}}},
     "toggleFails": {"libraries": {"peers.setUsernameActive": {"error": "failed"}}},
     "toggleLimit": {"libraries": {"peers.setUsernameActive": {"error": "limit"}}},

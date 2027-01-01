@@ -193,3 +193,25 @@ test "a previous username check cannot time out the next one" {
     advance(30000)
     expect(current().state == "none" && !canSave && !element("retryUsername").exists)
 }
+
+test "a username switch that gets no answer goes back after 30 seconds and says so" {
+    scenario("noAnswer")
+    tap("lovelace")
+    handle("toggleConfirmed", args: [])
+    advance(29999)
+    expect(pending.lovelace != nil)
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expect(pending.lovelace == nil)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+}
+
+test "an order of the usernames that gets no answer goes back after 30 seconds and says so" {
+    scenario("noAnswer")
+    handle("reordered", args: [1, 0])
+    advance(29999)
+    expect(usernames.items[0].username == "ada_l")
+    advance(1)
+    expect(usernames.items[0].username == "ada" && usernames.items[1].username == "ada_l")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+}

@@ -52,3 +52,18 @@ test "creation and deletion do not run concurrently and nil created passkey is i
     handle("change", args: ["creation"])
     expect(createEnabled && count(items) == 2)
 }
+
+test "a passkey whose deletion gets no answer can be deleted again after 30 seconds" {
+    scenario("noAnswer")
+    set(items: initial)
+    handle("deletePicked", args: ["mac"])
+    handle("deleteConfirmed")
+    advance(29999)
+    expect(busy == "mac")
+    advance(1)
+    expect(busy == "" && count(items) == 2)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("deletePicked", args: ["mac"])
+    handle("deleteConfirmed")
+    expectCall("passkeys.delete", args: ["mac"], count: 2)
+}

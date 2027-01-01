@@ -135,7 +135,11 @@ on toggleConfirmed() {
     if u != nil && !u.editable && isActive(u) != change.active {
         pending[u.username] = change.active
         try {
-            await peers.setUsernameActive(me.id, u.username, change.active)
+            let late = await race(peers.setUsernameActive(me.id, u.username, change.active), time.sleep(saveReplyTimeout))
+            if late == true {
+                pending[u.username] = nil
+                ui.info(refusal("timeout"))
+            }
         } catch err {
             pending[u.username] = nil
             if err != "cancelled" { ui.info(l10n(err == "limit" ? "UsernamesActions.TooManyUsernamesAreShownAlreadyHideOneFirst" : "UnknownError")) }
@@ -150,7 +154,11 @@ on reordered(from, to) {
         let attempted = moved(previous, from, to)
         usernames["items"] = attempted
         try {
-            await peers.reorderUsernames(me.id, map(attempted, "username"))
+            let late = await race(peers.reorderUsernames(me.id, map(attempted, "username")), time.sleep(saveReplyTimeout))
+            if late == true {
+                if usernames.items == attempted { usernames["items"] = previous }
+                ui.info(refusal("timeout"))
+            }
         } catch err {
             if usernames.items == attempted { usernames["items"] = previous }
             if err != "cancelled" { ui.info(l10n("UnknownError")) }
