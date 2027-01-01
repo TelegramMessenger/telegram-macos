@@ -31,9 +31,9 @@ fn last_mark(text: &str) -> Mark {
     let mut characters = text.chars().rev().peekable();
     while let Some(character) = characters.next() {
         let closing = "\"'”’»)]}」』）】〕〉\u{232a}》］｝".contains(character);
-        let mark = if ".?!…。！？؟۔\u{17d4}".contains(character) {
+        let mark = if ".?!…。．｡！？؟۔।॥։።፧៕།\u{17d4}".contains(character) {
             Mark::Sentence
-        } else if ",;:—–،、؛\u{37e}".contains(character) {
+        } else if ",;:—–،、，；：､؛፣፤\u{37e}".contains(character) {
             Mark::Clause
         } else {
             Mark::None
@@ -301,5 +301,38 @@ mod tests {
         assert!(last_mark("word.\u{0301}") == Mark::None);
         assert!(last_mark("word.»") == Mark::Sentence);
         assert!(last_mark("word.\u{232a}") == Mark::Sentence);
+    }
+
+    #[test]
+    fn the_stops_of_other_scripts_end_a_phrase() {
+        for word in [
+            "है।",
+            "गया॥",
+            "է։",
+            "ነው።",
+            "ነው፧",
+            "ទេ៕",
+            "ཡིན།",
+            "です．",
+            "「はい｡」",
+        ] {
+            assert!(last_mark(word) == Mark::Sentence, "{word}");
+        }
+        for word in ["好，", "好；", "好：", "はい､", "ነው፣"] {
+            assert!(last_mark(word) == Mark::Clause, "{word}");
+        }
+        let texts = ["आप", "ठीक", "हैं।", "मैं", "भी", "अच्छा"];
+        let words: Vec<_> = (0..texts.len())
+            .map(|i| CaptionWord {
+                text: texts[i],
+                start: i as f64 * 0.3,
+                end: i as f64 * 0.3 + 0.2,
+            })
+            .collect();
+        let lines: Vec<_> = line_phrases(&words, &[1.0; 6], 0.1, 4.5)
+            .iter()
+            .map(|line| line.words.clone())
+            .collect();
+        assert_eq!(lines, [0..3, 3..6]);
     }
 }
