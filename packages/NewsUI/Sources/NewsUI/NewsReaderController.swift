@@ -1,6 +1,6 @@
 import LoomSignalBridge; import PlatformServices
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomUI
 import NewsRules
 import SwiftSignalKit
@@ -24,7 +24,6 @@ final class NewsReaderController {
     private static let readingFlushOrder = 900_000
     private static let focusWindow: CFTimeInterval = 2
     private static let switchReturnReach: CGFloat = 0.25
-    private static let followsGlidePath = ProcessInfo.processInfo.environment["NEWS_READING_GLIDE"] != "0"
 
     private struct Selection: Equatable {
         let sequence: Int
@@ -134,8 +133,8 @@ final class NewsReaderController {
     static func rowWidth(paneWidth: CGFloat) -> CGFloat { max(0, min(paneWidth, maximumWidth + 40) - 4) }
     private static func isPostRow(_ row: NewsRow) -> Bool { row is NewsPostRowItem }
     private static func scrollOffset(of feed: NewsFeedList) -> CGFloat { feed.documentOffset.y + feed.contentInsets.top }
-    private static func scrollView(of feed: NewsFeedList) -> (view: LoomView, scroll: Element)? {
-        guard let view = feed.rows.view, let scroll = view.scrollElement(id: feed.scrollId) else { return nil }
+    private static func scrollView(of feed: NewsFeedList) -> (view: any LoomPageView, scroll: any LoomScrollMetrics)? {
+        guard let view = feed.rows.view, let scroll = view.scrollView(feed.scrollId) else { return nil }
         return (view, scroll)
     }
 
@@ -504,7 +503,7 @@ final class NewsReaderController {
     }
 
     private func beginSlide() {
-        guard let pageClient = screen?.loomView, pageClient.value(of: "reduceMotion")?.isTruthy == false,
+        guard let pageClient = screen?.platformView, pageClient.value(of: "reduceMotion")?.isTruthy == false,
               let duration = pageClient.value(of: "slideDuration")?.asDouble, duration > 0 else { return }
         let hold = duration + (pageClient.value(of: "motionSettle")?.asDouble ?? 0)
         slideUntil = ProcessInfo.processInfo.systemUptime + hold
@@ -613,7 +612,7 @@ final class NewsReaderController {
     private func stopMomentum(_ feed: NewsFeedList) {
         watchReaderWheel()
         swallowsMomentum = momentumActive
-        if let (view, scroll) = Self.scrollView(of: feed) { view.scrollByUser(scroll, by: 0) }
+        feed.stopScroll()
     }
 
     private func switchMode(_ page: NewsFeedPage, transition: NewsFeedUpdate, to mode: NewsDisplayMode) {
@@ -719,6 +718,9 @@ final class NewsReaderController {
         state["now"] = .int(Int(context.timestamp))
         guard let screen = LoomScreens.controller("news.reader", context: context, state: state, native: ["host": host]) as? LoomScreenController else { return false }
         screen.barHeight = 0
+        screen.onEvent = { [weak feeds] name, args in
+            if name == "liveScroll" { feeds?.liveScroll(args[0].text, started: args[1].isTruthy) }
+        }
         self.screen = screen
         return true
     }
@@ -726,7 +728,7 @@ final class NewsReaderController {
     func clearQuery() { _ = screen?.handle("clearReaderQuery") }
 
     func prewarmView() {
-        screen?.loomView?.updateNow()
+        screen?.platformView?.updateNow()
         attach()
     }
 
@@ -766,7 +768,7 @@ final class NewsReaderController {
     }
 
     func attach() {
-        guard frameObserver == nil, let view = screen?.loomView else { return }
+        guard frameObserver == nil, let view = screen?.platformView else { return }
         feeds.attach(view: view)
         pages.forEach { $0.feed.placeRestored() }
         viewResized()
@@ -806,13 +808,12 @@ final class NewsReaderController {
 
     private func readingScrollOffset(_ feed: NewsFeedList, at target: CFTimeInterval?) -> (offset: CGFloat, residual: Bool) {
         let model = Self.scrollOffset(of: feed)
-        guard let (view, scroll) = Self.scrollView(of: feed), let shown = view.animatedScrollOffset(of: scroll) else {
+        guard let shown = feed.view?.shownScroll(in: feed.scrollId)?.offset, shown != model else {
             lead.rest(at: model, now: PlatformClock.now)
             return (model, false)
         }
-        let visual = model + (shown - scroll.scrollOffset.y)
-        guard let target else { return (visual, true) }
-        return (lead.offset(shown: visual, model: model, now: PlatformClock.now, target: target), true)
+        guard let target else { return (shown, true) }
+        return (lead.offset(shown: shown, model: model, now: PlatformClock.now, target: target), true)
     }
 
     private func readingProbe(scrollOffset: CGFloat? = nil) -> CGFloat {
@@ -916,26 +917,10 @@ final class NewsReaderController {
         return .record(["identity": .string(post.identity), "avatar": .string(LoomPeerAvatars.name(post.peer.id)), "fraction": .double(fraction), "jump": .bool(jump), "page": .int(front.page)])
     }
 
-    private func attachGlide(_ view: LoomView) {
-        guard Self.followsGlidePath, view.onGlidePath == nil else { return }
-        view.onGlidePath = { [weak self, weak view] element in
-            guard let self, let view, self.frontPage.feed.rows.view === view, !self.isJumping,
-                  view.scrollElement(id: self.frontPage.feed.scrollId) === element else { return }
-            self.resetReadingFramesForGlide()
-            self.noteReading()
-        }
-    }
-
-    private func resetReadingFramesForGlide() {
-        guard let (view, scroll) = Self.scrollView(of: frontPage.feed), view.isGliding(scroll), reading != nil else { return }
-        readingTicker.stop()
-    }
-
     private func noteReading() {
         releaseReadingHoldIfPassed()
-        if let view = frontPage.feed.rows.view { attachGlide(view) }
         let starting = !readingTicker.isRunning
-        let reading = readingScrollOffset(frontPage.feed, at: starting ? PlatformClock.now + frameInterval() : nil)
+        let reading = readingScrollOffset(frontPage.feed, at: starting ? PlatformClock.now + 1.0 / 60.0 : nil)
         if reading.residual, !isJumping, let view = frontPage.feed.rows.view {
             if starting { publishReading(readingAt(scrollOffset: reading.offset, jump: false)) }
             readingTicker.start(on: view) { [weak self] target in
@@ -946,10 +931,6 @@ final class NewsReaderController {
         }
         readingTicker.stop()
         publishReading(readingAt(scrollOffset: reading.offset, jump: false))
-    }
-
-    private func frameInterval() -> CFTimeInterval {
-        1.0 / Double(max(1, frontPage.feed.rows.view?.displayRate ?? 60))
     }
 
     private func readingFrame(_ target: CFTimeInterval) {
@@ -1017,7 +998,7 @@ final class NewsReaderController {
         func finalOffset(top: CGFloat) -> CGFloat { min(max(0, top - inset), max(0, scroll.contentSize.height - viewport)) }
         jumpSerial += 1
         let serial = jumpSerial
-        let currentScroll = view.visualScrollOffset(of: scroll).y
+        let currentScroll = view.shownScroll(in: feed.scrollId)?.offset ?? scroll.scrollOffset.y
         let modelTop = feed.rectOf(index: targetIndex).minY
         let modelFinal = finalOffset(top: modelTop)
         let modelTravel = modelFinal - currentScroll
@@ -1051,18 +1032,18 @@ final class NewsReaderController {
         watchReaderWheel()
         jumpGestureBegan = false
         feed.noteProgrammaticScroll("jump")
-        view.scrollByUser(scroll, by: 0)
-        let from = duration > 0 && abs(travel) > viewport ? (travel > 0 ? finalScroll - viewport : finalScroll + viewport) : (duration > 0 ? scroll.scrollOffset.y : finalScroll)
-        view.scroll(scroll, toOffset: from, animated: false)
+        feed.stopScroll()
+        let from = duration > 0 && abs(travel) > viewport ? (travel > 0 ? finalScroll - viewport : finalScroll + viewport) : (duration > 0 ? Self.scrollOffset(of: feed) : finalScroll)
+        view.scrollRows(in: feed.scrollId, to: from, animated: false)
         if duration > 0 {
-            jumpMotion = JumpMotion(target: target, from: targetTop - scroll.scrollOffset.y, to: targetTop - finalScroll, start: PlatformClock.now, duration: duration)
+            jumpMotion = JumpMotion(target: target, from: targetTop - Self.scrollOffset(of: feed), to: targetTop - finalScroll, start: PlatformClock.now, duration: duration)
             jumpTicker.start(on: view) { [weak self] time in self?.jumpFrame(time); return true }
         }
         landing = Landing(target: target, top: targetTop - finalScroll)
         readingTicker.stop()
         readingHold = readingLine.hold(on: feed.rectOf(index: targetIndex), at: finalScroll)
         let landingReading = readingAt(scrollOffset: finalScroll, jump: true)
-        NewsFeedTrace.log("jump reading \(landingReading) final \(finalScroll) model \(scroll.scrollOffset.y)")
+        NewsFeedTrace.log("jump reading \(landingReading) final \(finalScroll) model \(Self.scrollOffset(of: feed))")
         NewsFeedTrace.log("jump pass \(NewsFeedTrace.ms(from: started)) ms")
         DispatchQueue.main.async { [weak self, weak feed] in
             guard let self, let feed, self.jumpSerial == serial else { return }
@@ -1089,7 +1070,7 @@ final class NewsReaderController {
         jumpUntil = ProcessInfo.processInfo.systemUptime + Self.latestDuration
         feed.scrollToTop(animated: true)
         feed.noteProgrammaticScroll("latest")
-        let reading = readingAt(scrollOffset: Self.scrollOffset(of: feed), jump: true)
+        let reading = readingAt(scrollOffset: 0, jump: true)
         if case let .record(record) = reading {
             NewsFeedTrace.log("latest scroll, reading \(record["identity"]?.asString ?? "-") published as a jump")
         }
@@ -1115,7 +1096,7 @@ final class NewsReaderController {
         let progress = min(1, max(0, (time - motion.start) / motion.duration))
         let eased = CGFloat(1 - pow(1 - progress, 3))
         let next = min(max(0, laid - (motion.from + (motion.to - motion.from) * eased)), maxScroll)
-        if abs(next - scroll.scrollOffset.y) > 0.01 { view.scroll(scroll, toOffset: next, animated: false) }
+        if abs(next - scroll.scrollOffset.y) > 0.01 { view.scrollRows(in: feed.scrollId, to: next, animated: false) }
         if progress >= 1 { stopJumpMotion() }
     }
 
@@ -1149,7 +1130,8 @@ final class NewsReaderController {
         noteReading()
         NewsFeedTrace.log("jump ended reading \(readingValue) model \(Self.scrollOffset(of: feed))")
         newsLandingMark(feed, stableId: stableId)
-        ensureLandedRows(attempt: 0)
+        let top = feed.documentOffset.y
+        feed.realize(documentRange: top ..< top + feed.frame.height)
         runPendingJump()
     }
 
@@ -1157,37 +1139,18 @@ final class NewsReaderController {
         guard let landing else { return }
         self.landing = nil
         let feed = frontPage.feed
-        guard let (view, scroll) = Self.scrollView(of: feed), let key = feed.rows.key(of: landing.target),
+        guard let scroll = feed.feedScroll, let key = feed.rows.key(of: landing.target),
               let index = feed.index(of: landing.target), let laid = feed.laidOutTop(index: index) else { return }
         let error = laid - scroll.scrollOffset.y - landing.top
         guard abs(error) < scroll.frame.height / 2 else { return }
         if abs(error) > 0.5 { NewsFeedTrace.log("jump corrected \(String(format: "%.1f", error)) pt") }
         feed.noteProgrammaticScroll("landing hold")
-        view.setScrollPosition(LoomView.LoomScrollPosition(key: .int(key), offset: landing.top), in: scroll, updateImmediately: true)
-        landingTimer.schedule(after: Self.landingHoldDuration) { [weak self, weak view, weak scroll] in
-            guard let self, let view, let scroll, !self.isJumping else { return }
-            view.setScrollPosition(nil, in: scroll, updateImmediately: false)
+        feed.hold(LoomView.LoomScrollPosition(key: .int(key), offset: landing.top), updatesNow: true)
+        landingTimer.schedule(after: Self.landingHoldDuration) { [weak self, weak feed] in
+            guard let self, let feed, !self.isJumping else { return }
+            feed.release()
         }
     }
-
-    private func ensureLandedRows(attempt: Int) {
-        let feed = frontPage.feed
-        guard let (view, scroll) = Self.scrollView(of: feed), scroll.frame.height > 0 else { return }
-        let top = feed.documentOffset.y
-        feed.realize(documentRange: top ..< top + feed.frame.height)
-        let landed = feed.realizeLandedStubs()
-        if landed.stubs + landed.stale > 0 { NewsFeedTrace.log("jump landed on \(landed.stubs) stub rows and \(landed.stale) stale rows, attempt \(attempt)") }
-        let unrendered = feed.renderUnrenderedVisibleRows()
-        if unrendered > 0 { NewsFeedTrace.log("jump landed on \(unrendered) unrendered rows, attempt \(attempt)") }
-        let missing = feed.unrealizedVisibleRows()
-        guard missing > 0 else { return }
-        NewsFeedTrace.log("jump landed on \(missing) unrealized rows, attempt \(attempt)")
-        feed.republishRows()
-        view.updateNow()
-        guard attempt < 3 else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in self?.ensureLandedRows(attempt: attempt + 1) }
-    }
-
 
     func clearSearch() {
         selection.set(nil)

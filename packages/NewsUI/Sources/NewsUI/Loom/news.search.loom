@@ -9,7 +9,7 @@ component NewsSearchPanel(joining, rows, avatars, status, query, bottomInset, pi
                 List(spacing: 0) {
                     for row in rows key row.key {
                         NewsFeedEntry(joining: joining, row: row, now: now, language: language)
-                    }
+                    }.rowHeight(row.height)
                 }.padding(bottom: bottomInset).fillWidth()
             }.fillWidth().fillHeight().id("posts")
             NewsStickyAvatars(avatars: avatars)

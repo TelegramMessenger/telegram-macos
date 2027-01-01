@@ -619,6 +619,14 @@ on postMenu(id) {
     }
 }
 
+on liveScroll(phase, y, id, t) {
+    if phase != "changed" { emit("liveScroll", id, phase == "began") }
+}
+
+on newsShowTile(id) {
+    scroll.to(id, "nearest", false)
+}
+
 on newsTile(key, index) {
     newsList.openTile(key, index)
 }
@@ -1030,7 +1038,7 @@ ZStack(alignment: .topLeading) {
                             } else {
                                 NewsChannelRow(c: it, ordinal: it.first > readingOrdinal ? -1 : (it.last < readingOrdinal ? 1000000000 : readingOrdinal), unread: unreadCounts == nil || it.n == nil || it.n >= count(unreadCounts) ? -1 : unreadCounts[it.n], now: clockNow(), w: channelsWriting && wi < 14 ? wi : -1)
                             }
-                        }
+                        }.rowHeight(itemHeight(it))
                     }.padding(top: 4).fillWidth()
                 }.fillWidth()
                     .keyframes(x: tabSeq > 0 ? [tabDir * 24, 0] : [], opacity: tabSeq > 0 ? [0, 1] : [], duration: 0.28, curve: "easeOut", restart: tabSeq)
@@ -1051,6 +1059,7 @@ ZStack(alignment: .topLeading) {
     }
     if searchShown {
         ZStack {}.fillWidth().fillHeight().margin(top: searchTop).onTap {}.accessibility(role: "none").id("searchBackdrop")
+        ZStack {}.fillWidth().frame(height: searchTop).onScroll { scroll.by("posts", 0 - dy, false) }.accessibility(role: "none").id("searchHeaderWheel")
         NewsSearchPanel(joining: joiningPost, rows: searchRows, avatars: searchAvatars, status: searchStatus, query: searchTerm, bottomInset: bottomInset, pinch: pinch, pinchAnimation: pinchAnimation, anchorY: pinchAnchor(0, max(0, height - searchTop), bottomInset), now: clockNow(), sidebar: standalone, language: appLocale.language)
             .frame(width: width, height: max(0, height - searchTop)).margin(top: searchTop)
             .keyframes(y: searchAnimated ? [15, 0] : [], duration: 0.4, curve: cubicBezier(0.2, 0.9, 0.3, 1))

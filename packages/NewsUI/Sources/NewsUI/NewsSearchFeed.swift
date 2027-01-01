@@ -82,7 +82,7 @@ final class NewsSearchFeed {
 
     private func updateViewport(scrollsToTop: Bool = false) {
         let height = max(size.with { $0.height }, 1)
-        let top = scrollsToTop ? 0 : max(0, rows.view?.scrollElement(id: rows.scrollId)?.scrollOffset.y ?? 0)
+        let top = scrollsToTop ? 0 : max(0, rows.view?.scrollView(rows.scrollId)?.scrollOffset.y ?? 0)
         rows.reach.visible = max(0, top - height / 2) ..< top + height * 1.5
     }
 
@@ -104,7 +104,7 @@ final class NewsSearchFeed {
     }
 
     private func placeStickyAvatars(rebuildsOverlay: Bool = false) -> NewsStickyAvatarCoordinator.Change? {
-        guard let view = rows.view, let scroll = view.scrollElement(id: rows.scrollId) else { return nil }
+        guard let scroll = rows.view?.scrollView(rows.scrollId) else { return nil }
         return sticky.update(items: currentItems, viewportTop: scroll.scrollOffset.y, viewportInset: 0, viewportHeight: scroll.frame.height, rebuildsOverlay: rebuildsOverlay)
     }
 
@@ -130,7 +130,7 @@ final class NewsSearchFeed {
         return sticky.subscribe(update: update)
     }
 
-    func subscribe(view: LoomView?, update: @escaping (Value) -> Void) -> () -> Void {
+    func subscribe(view: (any LoomPageView)?, update: @escaping (Value) -> Void) -> () -> Void {
         if let view {
             surface.view = view
             rows.view = view

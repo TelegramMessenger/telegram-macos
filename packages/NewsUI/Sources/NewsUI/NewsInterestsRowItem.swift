@@ -62,6 +62,7 @@ final class NewsInterestsRowItem: NewsRow {
         return .record([
             "key": .int(key),
             "kind": .string("interests"),
+            "height": .double(Double(height)),
             "interestLayout": layout?.value ?? .null,
             "acknowledged": .bool(acknowledged),
             "header": .double(Double(headerHeight)),

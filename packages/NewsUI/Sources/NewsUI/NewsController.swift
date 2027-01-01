@@ -43,7 +43,6 @@ public final class NewsPaneSession<Context: AccountContextProtocol> {
     private var feeds: NewsHomeFeeds?
     var home: LoomScreenController?
     private var searchActive = false
-    private var routingWheel = false
     private var searchQuery = ""
     private var readerSearchQuery = ""
     private var reader: NewsReaderController?
@@ -122,7 +121,7 @@ public final class NewsPaneSession<Context: AccountContextProtocol> {
     func pickTab(_ index: Int) -> Bool {
         guard let home else { return false }
         let handled = NewsFeedTrace.section("home.pick") { reading.holdingHomeUpdates { home.handle("pick", [.int(index)]) } }
-        NewsFeedTrace.section("home.swap") { home.loomView?.updateNow() }
+        NewsFeedTrace.section("home.swap") { home.platformView?.updateNow() }
         return handled
     }
 
@@ -141,9 +140,6 @@ public final class NewsPaneSession<Context: AccountContextProtocol> {
             search: { [weak self] in self?.searchInReader($0) }
         )
         guard NewsFeedTrace.section("reader.make", { reader.attachScreen(context: context) }), let screen = reader.screen else { return false }
-        if NewsFeedTrace.enabled {
-            screen.onStateUpdate = { [weak screen] in screen.map { Self.traceUpdate("reader", $0, over: 4) } }
-        }
         self.reader = reader; readerScreen = screen
         return true
     }
@@ -224,15 +220,15 @@ public final class NewsPaneSession<Context: AccountContextProtocol> {
             return true
         }, { [weak self] in
             guard let self, stillHidden(), let pending = self.pendingHome, !pending.isLoaded() else { return true }
-            Self.traceStep("home.eval", pending) { pending.loadViewIfNeeded(NSRect(x: 0, y: 0, width: bounds.width, height: 1)) }
+            NewsFeedTrace.section("home.eval") { pending.loadViewIfNeeded(NSRect(x: 0, y: 0, width: bounds.width, height: 1)) }
             return true
         }, { [weak self] in
             guard let self, stillHidden(), let pending = self.pendingHome, pending.isLoaded() else { return true }
-            Self.traceStep("home.pages", pending) { pending.handle("warm", [.int(2)]) }
+            NewsFeedTrace.section("home.pages") { pending.handle("warm", [.int(2)]) }
             return true
         }, { [weak self] in
             guard let self, stillHidden(), let pending = self.pendingHome, pending.isLoaded() else { return true }
-            Self.traceStep("home.tabs", pending) { pending.handle("warm", [.int(1)]) }
+            NewsFeedTrace.section("home.tabs") { pending.handle("warm", [.int(1)]) }
             return true
         }, { [weak self] in
             guard let self, stillHidden() else { return true }
@@ -273,7 +269,7 @@ public final class NewsPaneSession<Context: AccountContextProtocol> {
         let snapshots = lists.map { $0.takeSnapshot(headers: true) }
         let readerSnapshot = reader?.snapshot()
         if reader != nil, readerSnapshot == nil { NewsFeedTrace.log("unload skipped: reader busy"); return }
-        readerScreen?.loomView?.stopSources()
+        readerScreen?.platformView?.stopSources()
         reader = nil
         readerScreen = nil
         unloadedLists = !lists.isEmpty
@@ -358,26 +354,19 @@ public final class NewsPaneSession<Context: AccountContextProtocol> {
         home.isEmbeddedPage = true
         if model.standalone { home.popFromStack = { [weak self] in self?.pane?.leave() } }
         let reading = self.reading
-        home.onEvent = { [weak feeds, weak home] name, _ in
+        home.onEvent = { [weak feeds, weak home] name, args in
+            if name == "liveScroll" { feeds?.liveScroll(args[0].text, started: args[1].isTruthy) }
             if name == "resized" { feeds?.viewResized() }
             if name == "releaseSearch" {
                 home?.handle("searchClosed")
                 feeds?.closeSearch()
             }
         }
-        home.pageExternalScroll = { [weak self] event in
+        home.pageExternalScroll = { _ in
             reading.noteUserScroll()
-            return self?.routeSearchWheel(event) ?? false
+            return false
         }
-        if NewsFeedTrace.enabled {
-            home.onStateUpdate = { [weak home] in
-                reading.homeUpdated()
-                guard let home else { return }
-                Self.traceUpdate("home", home, over: 4)
-            }
-        } else {
-            home.onStateUpdate = { reading.homeUpdated() }
-        }
+        home.onStateUpdate = { reading.homeUpdated() }
         pendingHome = home
     }
 
@@ -386,25 +375,13 @@ public final class NewsPaneSession<Context: AccountContextProtocol> {
         let preloaded = home.isLoaded()
         if !preloaded { home.set("deferred", .int(0)) }
         NewsFeedTrace.section("home.load") { home.loadViewIfNeeded(frame) }
-        if preloaded { Self.traceStep("home.warm", home) { home.handle("warm", [.int(0)]) } }
+        if preloaded { NewsFeedTrace.section("home.warm") { home.handle("warm", [.int(0)]) } }
         self.home = home
         pane?.set("mounted", .bool(true))
         NewsFeedTrace.section("home.startTab") { model.resolveStartTab() }
-        if let loomView = home.loomView {
-            NewsFeedTrace.section("home.attach") { feeds.attach(view: loomView) }
+        if let view = home.platformView {
+            NewsFeedTrace.section("home.attach") { feeds.attach(view: view) }
         }
-    }
-
-    private static func traceStep(_ tag: StaticString, _ screen: LoomScreenController, _ body: () -> Void) {
-        guard NewsFeedTrace.enabled else { return body() }
-        let started = ProcessInfo.processInfo.systemUptime
-        NewsFeedTrace.section(tag, body)
-        traceUpdate("\(tag) \(NewsFeedTrace.ms(from: started, digits: 2)) ms,", screen)
-    }
-
-    private static func traceUpdate(_ step: String, _ screen: LoomScreenController, over threshold: Double = 0) {
-        guard NewsFeedTrace.enabled, let m = screen.loomView?.metrics, m.lastFlush + m.lastLayout + m.lastRender >= threshold else { return }
-        NewsFeedTrace.log(String(format: "%@ update flush %.2f layout %.2f render %.2f elements %d layers %d created %d texts %d", step, m.lastFlush, m.lastLayout, m.lastRender, m.elements, m.liveLayers, m.createdLayers, m.textLayouts))
     }
 
     private func searchInReader(_ query: String) {
@@ -431,17 +408,6 @@ public final class NewsPaneSession<Context: AccountContextProtocol> {
         if searchActive { home?.handle("search", [.string(text)]) }
     }
 
-    private func routeSearchWheel(_ event: PlatformInputEvent) -> Bool {
-        guard !routingWheel, searchActive, let loomView = home?.loomView, loomView.hostWindow === event.hostWindow,
-              let searchTop = loomView.value(of: "searchTop")?.asDouble,
-              loomView.point(event.locationInWindow, fromHost: nil).y < searchTop,
-              let scroll = loomView.scrollElement(id: "posts") else { return false }
-        routingWheel = true
-        loomView.scroll(event, in: scroll)
-        routingWheel = false
-        return true
-    }
-
     private func selectTab(_ index: Int) {
         model.noteUserSelectedTab(index)
         if index == model.currentPage {
@@ -459,7 +425,7 @@ public final class NewsPaneSession<Context: AccountContextProtocol> {
         model.searchLink = NewsFeedModel.SearchLink(
             presentation: { [weak home] in _ = home?.handle("presentation", $0) },
             tracking: { [weak home] in _ = home?.handle("tracking", [.bool($0), .bool($1)]) },
-            closeReveal: { [weak home] in home?.loomView?.closeReveal() }
+            closeReveal: { [weak home] in home?.platformView?.closeReveal(animated: true) }
         )
         home.handle("searchOpen", [.int(feeds.searchSession)])
         home.handle("searching", [.bool(true), .bool(animated)])
@@ -498,7 +464,7 @@ public final class NewsPaneSession<Context: AccountContextProtocol> {
     }
 
     private func paneKey(_ key: String) -> KeyHandlerResult {
-        home?.loomView?.handleTaking("paneKey", [.string(key)]) == true ? .invoked : .rejected
+        home?.platformView?.handleTaking("paneKey", [.string(key)]) == true ? .invoked : .rejected
     }
 
     private func escape() -> KeyHandlerResult { context.layout == .minimisize ? .invoked : paneKey(Platform.hasBackButton && !model.standalone ? "clear" : "escape") }

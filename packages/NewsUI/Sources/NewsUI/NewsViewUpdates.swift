@@ -6,9 +6,9 @@ final class NewsViewUpdates {
     private static let order = 1_000_000
 
     private final class Pending {
-        weak var view: LoomView?
+        weak var view: (any LoomPageView)?
 
-        init(_ view: LoomView) {
+        init(_ view: any LoomPageView) {
             self.view = view
         }
     }
@@ -20,7 +20,7 @@ final class NewsViewUpdates {
     }
     private var flushes = false
 
-    func request(_ view: LoomView?) {
+    func request(_ view: (any LoomPageView)?) {
         guard let view else { return }
         pending[ObjectIdentifier(view)] = Pending(view)
         guard !flushes else { return }
@@ -32,7 +32,7 @@ final class NewsViewUpdates {
         flushes = false
         let views = pending.values.compactMap(\.view)
         pending.removeAll()
-        if views.contains(where: \.hasPendingUpdate) { NewsViewUpdates.joinRunLoopCommit() }
+        if views.contains(where: { $0.hasPendingUpdate }) { NewsViewUpdates.joinRunLoopCommit() }
         for view in views where view.hasPendingUpdate {
             NewsFeedTrace.section("layout") { view.updateNow() }
         }

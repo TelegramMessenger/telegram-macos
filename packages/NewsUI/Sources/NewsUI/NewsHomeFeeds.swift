@@ -16,7 +16,7 @@ public final class NewsHomeFeeds {
     public static func dropTarget(in window: PlatformWindow, atWindowPoint point: NSPoint) -> (message: EngineRawMessage, chat: EngineRawPeer, rect: NSRect)? {
         guard let hit = window.host(at: point) else { return nil }
         return sequence(first: hit, next: \.parentHost).compactMap { view in
-            (view as? LoomView).flatMap { loom in live.compactMap({ $0() }).first { $0.surface.view === loom }.flatMap { NewsFeedRows.peerDropTarget(in: loom, atWindowPoint: point, rows: $0.rows(forKey:)) } }
+            (view as? any LoomPageView).flatMap { loom in live.compactMap({ $0() }).first { $0.surface.view === loom }.flatMap { NewsFeedRows.peerDropTarget(in: loom, atWindowPoint: point, rows: $0.rows(forKey:)) } }
         }.first
     }
     private let context: any AccountContextProtocol
@@ -71,24 +71,12 @@ public final class NewsHomeFeeds {
         return scope == 2 ? search?.rows : nil
     }
 
-    func attach(view: LoomView) {
+    func attach(view: any LoomPageView) {
         surface.view = view
         view.allowsRevealDirection = { [weak self] _ in self?.allowsReveal() ?? true }
         for page in pages { page.feed.viewAttached() }
         search?.rows.view = view
         resizedWidth = view.bounds.width
-        installHeightHint(view)
-    }
-
-    private func installHeightHint(_ view: LoomView?) {
-        view?.rowHeightHint = { [weak self] _, row in
-            NewsFeedRows.heightHint(row) ?? NewsReadingChannel.listRowHeight(row) ?? self?.modelHeight(row)
-        }
-    }
-
-    private func modelHeight(_ row: Value) -> CGFloat? {
-        guard case let .record(record) = row, record["kind"] != nil, let key = record["key"]?.asInt, let item = rows(forKey: key)?.row(forKey: key) else { return nil }
-        return item.height
     }
 
     private static let offscreenRemeasureDelay: Double = 0.15
@@ -96,6 +84,10 @@ public final class NewsHomeFeeds {
     private lazy var offscreenRemeasure = NewsDeadlineTimer { [weak self] in self?.remeasureOffscreenRows() }
 
     private var allRows: [NewsFeedRows] { pages.map(\.feed.rows) + [search?.rows].compactMap { $0 } }
+
+    func liveScroll(_ scrollId: String, started: Bool) {
+        pages.first { $0.feed.scrollId == scrollId }?.feed.liveScroll(started: started)
+    }
 
     func viewResized() {
         let started = ProcessInfo.processInfo.systemUptime
@@ -122,7 +114,7 @@ public final class NewsHomeFeeds {
     }
 
     private func remeasureOffscreenRows() {
-        if surface.view?.isLiveResizing == true {
+        if surface.view?.window?.inLiveResize == true {
             offscreenRemeasure.schedule(after: NewsHomeFeeds.offscreenRemeasureDelay)
             return
         }
@@ -185,11 +177,9 @@ public final class NewsHomeFeeds {
         case let .newsListEdge(tab): return page(tab)?.subscribe(\.edge, update: update) ?? {}
         case let .newsListRefresh(tab): return page(tab)?.subscribe(\.refresh, update: update) ?? {}
         case let .newsListRows(tab):
-            let view = call.origin as? LoomView
-            installHeightHint(view)
-            return page(tab)?.feed.subscribe(view: view, update: update) ?? {}
+            return page(tab)?.feed.subscribe(view: call.origin as? any LoomPageView, update: update) ?? {}
         case let .newsListAvatars(tab): return page(tab)?.feed.subscribeAvatars(update: update) ?? {}
-        case let .newsSearchRows(session): return searchSubscription(session, update) { $0.subscribe(view: call.origin as? LoomView, update: update) }
+        case let .newsSearchRows(session): return searchSubscription(session, update) { $0.subscribe(view: call.origin as? any LoomPageView, update: update) }
         case let .newsSearchAvatars(session): return searchSubscription(session, update) { $0.subscribeAvatars(update: update) }
         case let .newsSearchResults(request, limit, delay):
             guard let query = request?["query"]?.asString, !query.isEmpty, let attempt = request?["attempt"]?.asInt,
@@ -276,8 +266,8 @@ final class NewsFeedHost: LoomScreenLibrary, LoomAppDataHost {
     func observe(_ request: LoomReadRequest, call: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
         switch request.fields {
         case .newsHomeState: return state.map { ($0 |> deliverOnMainQueue).start(next: update).dispose } ?? {}
-        case .newsHomeReading: return reading?.observeReading(call: call, update: update) ?? {}
-        case .newsHomeReadingEdge: return reading?.observeReadingEdge(call: call, update: update) ?? {}
+        case .newsHomeReading: return reading?.observeReading(in: call.origin as? any LoomPageView, update: update) ?? {}
+        case .newsHomeReadingEdge: return reading?.observeReadingEdge(in: call.origin as? any LoomPageView, update: update) ?? {}
         case .newsHomeViewedVersion: return viewed?.observe { update(.int($0)) } ?? {}
         case let .newsHomeReaderMatches(query): return readerMatches?(query, update) ?? {}
         default: return feeds.observe(request, call: call, update: update)

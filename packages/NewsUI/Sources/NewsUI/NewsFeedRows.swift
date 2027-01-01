@@ -107,7 +107,9 @@ final class NewsFeedRows {
     private var menuClosedAt: CFTimeInterval = 0
     private var refreshes = 0
     private var releaseAt: Double?
-    private var scrollObserver: Int?
+    private var stopFollowing: (() -> Void)?
+    private var followedOffset: CGFloat = 0
+    private var movedGallery: Int?
     private var reactionFrames: [MessageReaction.Reaction: EmojiFrameRegistration] = [:]
     private let slots = NSHashTable<NewsPostSlotControl>.weakObjects()
     private let lock = NSLock()
@@ -129,19 +131,19 @@ final class NewsFeedRows {
     }
 
     deinit {
-        if let id = scrollObserver { view?.removeScrollObserver(id) }
+        stopFollowing?()
     }
 
-    weak var view: LoomView? {
+    weak var view: (any LoomPageView)? {
         didSet {
             guard oldValue !== view else { return }
-            if let id = scrollObserver { oldValue?.removeScrollObserver(id) }
-            scrollObserver = nil
-            attachScrollObserver()
+            stopFollowing?()
+            stopFollowing = nil
+            followScrolls()
         }
     }
 
-    var scrolled: (() -> Void)? { didSet { attachScrollObserver() } }
+    var scrolled: (() -> Void)? { didSet { followScrolls() } }
     var suppressesOpenAfterMenu: Bool { menuShown || ProcessInfo.processInfo.systemUptime - menuClosedAt < Self.menuDismissGrace }
 
     func takeHeightChange() -> Bool {
@@ -165,26 +167,21 @@ final class NewsFeedRows {
     }
 
     private func viewportBand() -> Range<CGFloat>? {
-        guard let view, let scroll = view.scrollElement(id: scrollId), scroll.frame.height > 0 else { return nil }
+        guard let scroll = view?.scrollView(scrollId), scroll.frame.height > 0 else { return nil }
         let top = scroll.scrollOffset.y - scroll.contentInsetTop - Self.measuredViewportMargin
         return top ..< top + scroll.frame.height + Self.measuredViewportMargin * 2
     }
 
     func keepingScrollPosition(_ update: () -> Void) {
-        guard let view, let scroll = view.scrollElement(id: scrollId), let anchor = view.scrollPosition(of: scroll) else {
+        guard let view, let anchor = view.rowPosition(in: scrollId) else {
             update()
             return
         }
-        view.setScrollPosition(anchor, in: scroll, updateImmediately: false)
+        view.holdRows(in: scrollId, at: anchor, updatesNow: false)
         update()
-        if let placed = view.scrollPosition(of: scroll), placed.key == anchor.key, abs(placed.offset - anchor.offset) < 0.5 {
-            view.setScrollPosition(nil, in: scroll, updateImmediately: false)
+        if let placed = view.rowPosition(in: scrollId), placed.key == anchor.key, abs(placed.offset - anchor.offset) < 0.5 {
+            view.holdRows(in: scrollId, at: nil, updatesNow: false)
         }
-    }
-
-    static func heightHint(_ row: Value) -> CGFloat? {
-        guard case let .record(record) = row, let kind = record["kind"]?.asString, kind == "post" || kind == "stub", let height = record["height"]?.asDouble else { return nil }
-        return CGFloat(height)
     }
 
     static func headerStub(key: Int, post: NewsPostRowItem, selection: Bool = true) -> Value {
@@ -437,12 +434,12 @@ final class NewsFeedRows {
         return result
     }
 
-    static func peerDropTarget(in view: LoomView, atWindowPoint point: NSPoint, rows: (Int) -> NewsFeedRows?) -> (message: EngineRawMessage, chat: EngineRawPeer, rect: NSRect)? {
+    static func peerDropTarget(in view: any LoomPageView, atWindowPoint point: NSPoint, rows: (Int) -> NewsFeedRows?) -> (message: EngineRawMessage, chat: EngineRawPeer, rect: NSRect)? {
         let local = view.convert(point, from: nil)
         guard view.bounds.contains(local),
-              let row = view.deepestElement(at: local, where: { rowKey(elementId: $0.style.id) != nil }),
-              let key = rowKey(elementId: row.style.id), let item = rows(key)?.postItem(key) else { return nil }
-        let rect = view.convert(view.rect(of: row), to: nil).intersection(view.convert(view.visibleRect, to: nil))
+              let id = view.hitID(at: local, where: { rowKey(elementId: $0) != nil }), let row = view.pageRect(id: id),
+              let key = rowKey(elementId: id), let item = rows(key)?.postItem(key) else { return nil }
+        let rect = view.convert(row, to: nil).intersection(view.convert(view.visibleRect, to: nil))
         return rect.isEmpty ? nil : (item.post.message._asMessage(), item.post.peer._asPeer(), rect)
     }
 
@@ -538,7 +535,7 @@ final class NewsFeedRows {
                     rowState[key, default: RowEphemeral()].morphUntil = now + NewsMorphMotion.duration + 0.1
                     startedMorph = true
                     if previous.isExpanded {
-                        firstTileVisible = (element(Self.galleryElementId(key))?.scrollOffset.x ?? previous.galleryOffset) < 1
+                        firstTileVisible = (gallery(key)?.scrollOffset.x ?? previous.galleryOffset) < 1
                     }
                 }
                 if let previous, previous !== post, (rowState[key]?.morphUntil ?? 0) <= now { post.galleryOffset = previous.galleryOffset }
@@ -684,9 +681,9 @@ final class NewsFeedRows {
     func menu(_ key: Int) -> Value {
         guard let item = postItem(key) else { return .list([]) }
         guard let view, let event = view.menuEvent, event.eventWindow === view.window,
-              let hit = view.textLink(at: view.convert(event.locationInWindow, from: nil)),
-              let info = item.expandedLayout?.body?.drawn?.linkInfo(hit.target) else { return item.menuData(key: key) }
-        return .record(["key": .int(key), "linkTarget": .string(hit.target), "linkValue": .string(info.0),
+              let target = view.linkTarget(at: view.convert(event.locationInWindow, from: nil)),
+              let info = item.expandedLayout?.body?.drawn?.linkInfo(target) else { return item.menuData(key: key) }
+        return .record(["key": .int(key), "linkTarget": .string(target), "linkValue": .string(info.0),
                         "copyTitle": .string(info.1), "protected": .bool(item.post.isCopyProtected)])
     }
     func closeReveal(animated: Bool = true) { view?.closeReveal(animated: animated) }
@@ -751,7 +748,7 @@ final class NewsFeedRows {
                                          appear: appearance.map { appearance in { [weak appearance] in appearance?.appearFromCursor($0) } })
             }
         }
-        view.withMenu(options) { _ = view.handle("postMenuShow", [menu]) }
+        view.withMenu(options) { _ = view.dispatch("postMenuShow", [menu]) }
     }
 
     private func reactionIcons(_ item: NewsPostRowItem) -> [String: String] {
@@ -777,9 +774,7 @@ final class NewsFeedRows {
         for (key, landing) in landings {
             guard now <= landing.deadline else { landings[key] = nil; continue }
             guard let item = postItem(key), item.expandedLayout?.reactions?.chips.contains(where: { $0.id == landing.chip && $0.chosen }) == true,
-                  let view, let window = view.hostWindow, let element = element(Self.reactionElementId(key, landing.chip)) else { continue }
-            let frame = view.rect(of: element)
-            guard frame.width > 0 else { continue }
+                  let view, let window = view.hostWindow, let frame = view.pageRect(id: Self.reactionElementId(key, landing.chip)), frame.width > 0 else { continue }
             landings[key] = nil
             let side = NewsPostReactionsLayout.iconSize
             let icon = NSRect(x: frame.minX + NewsPostReactionsLayout.insetLeading, y: frame.midY - side / 2, width: side, height: side)
@@ -895,10 +890,7 @@ final class NewsFeedRows {
         postItem(key)?.performMenu(action, anchor: anchor)
     }
 
-    private func element(_ id: String) -> Element? {
-        guard let view, let scroll = view.scrollElement(id: scrollId) else { return nil }
-        return view.element(id: id, within: scroll)
-    }
+    private func gallery(_ key: Int) -> (any LoomScrollMetrics)? { view?.scrollView(Self.galleryElementId(key)) }
 
     func activate(_ key: Int) { (row(forKey: key) as? NewsEmptyRowItem)?.action?() }
 
@@ -933,15 +925,14 @@ final class NewsFeedRows {
 
     private func tapOrigin(key: Int, id: Int32) -> CGPoint? {
         guard let view, let event = Platform.current.input.currentEvent, event.hostWindow === view.window, event.kind == .mouseUp || event.kind == .mouseDown,
-              let element = element(NewsInterestsRowItem.chipElementId(key: key, id: id)) else { return nil }
-        let rect = view.rect(of: element)
+              let rect = view.pageRect(id: NewsInterestsRowItem.chipElementId(key: key, id: id)) else { return nil }
         let point = view.convert(event.locationInWindow, from: nil)
         return rect.contains(point) ? CGPoint(x: point.x - rect.minX, y: point.y - rect.minY) : nil
     }
 
     private static func record(_ key: Int, _ item: NewsRow, width: CGFloat) -> Value {
         if let item = item as? NewsShimmerRowItem {
-            return .record(["key": .int(key), "kind": .string("shimmer"), "skeleton": item.metrics.skeleton(width: width, height: item.height)])
+            return .record(["key": .int(key), "kind": .string("shimmer"), "height": .double(Double(item.height)), "skeleton": item.metrics.skeleton(width: width, height: item.height)])
         }
         if let item = item as? NewsEmptyRowItem {
             return .record(["key": .int(key), "kind": .string("empty"), "message": .record(item.message), "height": .double(Double(item.height)), "textHeight": .double(Double(item.textHeight))])
@@ -978,9 +969,9 @@ final class NewsFeedRows {
     }
 
     func snapshot(band: CGFloat, headers: Bool) -> (records: [Value], retained: [Int: NewsRow], keyMap: [AnyHashable: Int], nextKey: Int)? {
-        guard let view, let scroll = view.scrollElement(id: scrollId) else { return nil }
-        let viewport = view.rect(of: scroll)
+        guard let view, let viewport = view.pageRect(id: scrollId) else { return nil }
         let near = viewport.insetBy(dx: 0, dy: -viewport.height * band)
+        let shown = Set(view.renderedRows().filter { near.intersects($0.rect) }.compactMap(\.key.asInt))
         lock.lock()
         let published = self.published
         let items = self.items
@@ -997,8 +988,7 @@ final class NewsFeedRows {
             }
             switch kind {
             case "post":
-                let shown = element(Self.elementId(key)).map { near.intersects(view.rect(of: $0)) } ?? false
-                if shown, let item = items[key] {
+                if shown.contains(key), let item = items[key] {
                     records.append(record)
                     retained[key] = item
                 } else if headers, let post = items[key] as? NewsPostRowItem {
@@ -1062,23 +1052,16 @@ final class NewsFeedRows {
     }
 
     func rowTop(key: Int) -> CGFloat? {
-        guard let view, let scroll = view.scrollElement(id: scrollId), let row = element(Self.elementId(key)) else { return nil }
-        return view.rect(of: row).minY - view.rect(of: scroll).minY
+        guard let view, let scroll = view.pageRect(id: scrollId), let row = view.pageRect(id: Self.elementId(key)) else { return nil }
+        return row.minY - scroll.minY
     }
 
     func visible() -> Visible? {
-        guard let view, let scroll = view.scrollElement(id: scrollId) else { return nil }
-        let viewport = view.rect(of: scroll)
-        lock.lock()
-        let keyed = order.compactMap { key in items[key].map { (key, $0) } }
-        lock.unlock()
-        var rows: [(item: NewsRow, frame: CGRect)] = []
-        for (key, item) in keyed {
-            guard let element = element(Self.elementId(key)) else { continue }
-            let frame = view.rect(of: element)
-            guard frame.intersects(viewport) else { continue }
+        guard let view, let viewport = view.pageRect(id: scrollId) else { return nil }
+        let rows = view.visibleRows(within: scrollId).compactMap { shown -> (item: NewsRow, frame: CGRect)? in
+            guard shown.rect.intersects(viewport), let item = shown.key.asInt.flatMap(row(forKey:)) else { return nil }
             if let post = item as? NewsPostRowItem { syncGalleryOffset(post) }
-            rows.append((item, frame))
+            return (item, shown.rect)
         }
         return Visible(viewport: viewport, rows: rows)
     }
@@ -1088,13 +1071,12 @@ final class NewsFeedRows {
             if !item.isExpanded { item.galleryOffset = 0 }
             return
         }
-        item.galleryOffset = element(Self.galleryElementId(key))?.scrollOffset.x ?? 0
+        item.galleryOffset = gallery(key)?.scrollOffset.x ?? 0
     }
 
     func scrollToTop() {
-        guard let view else { return }
-        view.updateNow()
-        if let scroll = view.scrollElement(id: scrollId) { view.scroll(scroll, toOffset: 0, animated: false) }
+        view?.updateNow()
+        view?.scrollRows(in: scrollId, to: 0, animated: false)
     }
 
     private func slotContent(_ source: String) -> NewsNativePostContent? {
@@ -1123,14 +1105,11 @@ final class NewsFeedRows {
     }
 
     private func galleryProxy(key: Int, index: Int) -> LoomHost? {
-        guard let view, view.window != nil, let tile = element(Self.tileElementId(key, index)) else { return nil }
-        if let gallery = element(Self.galleryElementId(key)) {
-            let viewport = view.rect(of: gallery)
-            let frame = view.rect(of: tile)
-            if frame.minX < viewport.minX { view.scroll(gallery, byX: frame.minX - viewport.minX) }
-            else if frame.maxX > viewport.maxX { view.scroll(gallery, byX: frame.maxX - viewport.maxX) }
-        }
-        return view.interactionView(id: Self.tileElementId(key, index))
+        guard let view, view.window != nil else { return nil }
+        let tile = Self.tileElementId(key, index)
+        view.dispatch("newsShowTile", [.string(tile)])
+        view.updateNow()
+        return view.interactionView(id: tile)
     }
 
     func allowsReveal() -> Bool {
@@ -1147,24 +1126,31 @@ final class NewsFeedRows {
         if layout == .minimisize { return false }
         let point = view.convert(window.mouseLocationOutsideOfEventStream, from: nil)
         return !galleries.contains { key in
-            guard let gallery = element(Self.galleryElementId(key)), gallery.contentSize.width > gallery.frame.width + 1 else { return false }
-            return view.rect(of: gallery).contains(point)
+            guard view.pageRect(id: Self.galleryElementId(key))?.contains(point) == true, let gallery = gallery(key) else { return false }
+            return gallery.contentSize.width > gallery.frame.width + 1
         }
     }
 
-    private func attachScrollObserver() {
-        guard scrollObserver == nil, scrolled != nil, let view else { return }
-        scrollObserver = view.addScrollObserver(strips: true) { [weak self] element in
-            guard let self else { return }
-            let id = element.style.id
-            if id.hasPrefix("news_gallery_"), let key = Int(id.dropFirst(13)), let item = self.postItem(key) {
-                item.galleryOffset = element.scrollOffset.x
-                item.arguments.recordReadActivity()
-                self.galleryMoved?()
-            } else if id == self.scrollId {
-                self.scrolled?()
-            }
+    private func followScrolls() {
+        guard stopFollowing == nil, scrolled != nil, let view else { return }
+        followedOffset = view.scrollView(scrollId)?.scrollOffset.y ?? 0
+        stopFollowing = view.followScrolls { [weak self] in self?.pageScrolled() }
+    }
+
+    private func pageScrolled() {
+        guard let view else { return }
+        if let offset = view.scrollView(scrollId)?.scrollOffset.y, offset != followedOffset {
+            followedOffset = offset
+            scrolled?()
         }
+        if let event = Platform.current.input.currentEvent, event.kind == .scroll, event.hostWindow === view.hostWindow,
+           let id = view.hitID(at: view.convert(event.locationInWindow, from: nil), where: { $0.hasPrefix("news_gallery_") }) {
+            movedGallery = Int(id.dropFirst(13))
+        }
+        guard let key = movedGallery, let item = postItem(key), let offset = gallery(key)?.scrollOffset.x, offset != item.galleryOffset else { return }
+        item.galleryOffset = offset
+        item.arguments.recordReadActivity()
+        galleryMoved?()
     }
 }
 
