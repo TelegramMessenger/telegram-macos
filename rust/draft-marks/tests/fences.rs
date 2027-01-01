@@ -191,3 +191,26 @@ fn typing_inside_any_unfinished_wide_fence_is_in_code() {
         assert!(!inside(text), "{text:?}");
     }
 }
+
+#[test]
+fn inline_code_between_any_unicode_brackets() {
+    for pair in ["()", "[]", "{}", "［］", "｛｝", "〈〉", "《》", "〔〕", "〖〗", "⟨⟩", "⌈⌉", "｢｣", "⦅⦆", "﹙﹚"]
+    {
+        let mut sides = pair.chars();
+        let (open, close) = (sides.next().unwrap(), sides.next().unwrap());
+        let text: Vec<u16> = format!("{open}`ls`{close}").encode_utf16().collect();
+        let found: Vec<_> =
+            telegram_draft_marks::scan(&text).map(|m| String::from_utf16_lossy(&text[m.body])).collect();
+        assert_eq!(found, ["ls"], "{pair}");
+        for wrong in [
+            format!("{close}`ls`{open}"),
+            format!("{open}`ls`{open}"),
+            format!("a`ls`{close}"),
+            format!("{open}`ls`b"),
+            format!("{open}`ls"),
+        ] {
+            let text: Vec<u16> = wrong.encode_utf16().collect();
+            assert!(telegram_draft_marks::scan(&text).next().is_none(), "{wrong}");
+        }
+    }
+}
