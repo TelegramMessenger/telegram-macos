@@ -1218,7 +1218,6 @@ final class ChatLoomDrawnRows: LoomRowDataSource {
     let families: ChatLoomBubbleFamilies
     var rowItem: ((Int) -> HostedRowItem?)?
     lazy var visual = ChatLoomVisualStore(owner: self)
-    var serviceAssets: ChatLoomDrawnServiceAssets?
     lazy var cardState = ChatLoomDrawnCardState()
     let actionsState = ChatLoomDrawnRowActionsState()
     var serviceRegions: [Int: [(region: ChatLoomDrawnService.Region, frame: CGRect)]] = [:]
@@ -1303,7 +1302,6 @@ final class ChatLoomDrawnRows: LoomRowDataSource {
     static func hostsLayer(_ source: String) -> Bool {
         source.hasPrefix(ChatLoomAvatarVideo.prefix) || source.hasPrefix(ChatLoomDrawnInlineEmoji.reactionPrefix) || ChatLoomVisualStore.hostsLayer(source) || ChatLoomDrawnAudioLive.hostsLayer(source)
             || ChatLoomDrawnRich.hostsLayer(source) || ChatLoomDrawnSticker.hostsLayer(source) || ChatLoomDrawnCard.hostsLayer(source)
-            || ChatLoomDrawnService.hostsTopicEmoji(source)
     }
 
     func hostedLayer(source: String, size: CGSize) -> LoomHostedLayer? {
@@ -1316,7 +1314,6 @@ final class ChatLoomDrawnRows: LoomRowDataSource {
         if let layer = ChatLoomDrawnAudioLive.live(for: self)?.hostedLayer(source: source, size: size) { return layer }
         if let layer = ChatLoomDrawnSticker.hostedLayer(owner: self, source: source) { return layer }
         if let layer = ChatLoomDrawnCard.hostedLayer(owner: self, source: source) { return layer }
-        if ChatLoomDrawnService.hostsTopicEmoji(source) { return ChatLoomDrawnService.hostedTopicEmoji(owner: self, source: source, size: size) }
         return ChatLoomDrawnRich.hostedLayer(owner: self, source: source)
     }
 

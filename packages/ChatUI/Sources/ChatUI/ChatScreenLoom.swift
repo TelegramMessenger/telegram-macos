@@ -45,7 +45,7 @@ final class ChatScreenLoomHost {
         let media: LoomNativeControlFactory = { [slots] element, changed in
             slots.control(named: element.style.image) ?? header.media(element) ?? composer.media(element) ?? fallback?(element, changed)
         }
-        let layers: LoomHostedLayerFactory = { pins.pins?.photos.layer($0.style.image) ?? header.layer($0) ?? pins.pins?.headers.layer($0) ?? pins.pins?.empty.card?.layer($0) }
+        let layers: LoomHostedLayerFactory = { pins.pins?.photos.layer($0.style.image) ?? header.layer($0) ?? pins.pins?.empty.card?.layer($0) }
         if let page, let view = page.loomView {
             embedded = nil
             self.view = view

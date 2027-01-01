@@ -1707,7 +1707,6 @@ extension ChatLoomDrawnRows {
         var source: LoomImageSource? = images.chrome.attach(fallback: base)
         source = inlineEmoji.attach(context: context, fallback: source)
         let service = ChatLoomDrawnServiceAssets(owner: self, fallback: source)
-        serviceAssets = service
         source = visual.attach(fallback: service)
         if let audio = ChatLoomDrawnAudioLive.live(for: self) { source = audio.images.attach(fallback: source) }
         return source

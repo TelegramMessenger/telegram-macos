@@ -171,6 +171,10 @@ final class ChatLoomHistoryDateItem: ChatLoomHistorySeparatorItem {
 }
 
 final class ChatLoomHistoryTopicItem: ChatLoomHistorySeparatorItem {
+    lazy var topicFrame: EmojiFrameRegistration? = {
+        guard let id = ChatLoomDrawnServiceAssets.topic(self)?.info.icon, id != 0, let context else { return nil }
+        return EmojiFrames.register(fileId: id, context: context)
+    }()
     var context: (any AccountContextProtocol)? { interaction?.interactionContext }
     var color: PlatformColor { presentation.chatServiceItemTextColor }
     var allowsBlur: Bool { !isLite(.blur) }
