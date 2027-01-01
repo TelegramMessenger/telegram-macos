@@ -140,15 +140,28 @@ func collectionPrompt(kind, text) = [
 func hasCollectionRoom() = count(data.collections) < data.collectionsLimit
 func tellCollectionLimit() { ui.toast(l10n("PeerMedia.Gifts.Collection.New.Limit", data.collectionsLimit)) }
 
+on newCollection(giftKey) {
+    let answer = await ui.ask(collectionPrompt("New", ""))
+    if answer.ok {
+        let name = trim(answer.text ?? "")
+        if name == "" { emit("newCollection", giftKey) } else { gifts.createCollection(name, giftKey) }
+    }
+}
+
+on renameCollection(id, title) {
+    let answer = await ui.ask(collectionPrompt("Update", title))
+    if answer.ok {
+        let name = trim(answer.text ?? "")
+        if name == "" { emit("renameCollection", id, title) } else { gifts.renameCollection(id, name) }
+    }
+}
+
 on addCollection() {
     if !hasCollectionRoom() {
         tellCollectionLimit()
         return
     }
-    let answer = await ui.ask(collectionPrompt("New", ""))
-    if answer.ok {
-        gifts.createCollection(answer.text ?? "")
-    }
+    emit("newCollection", nil)
 }
 
 on giftMenu(key) {
@@ -167,10 +180,7 @@ on giftMenuPicked(action) {
                 tellCollectionLimit()
                 return
             }
-            let answer = await ui.ask(collectionPrompt("New", ""))
-            if answer.ok {
-                gifts.createCollection(answer.text ?? "", gift.key)
-            }
+            emit("newCollection", gift.key)
         } else if action == "pin" {
             let limit = pinnedLimit ?? 6
             if gift.pinned || data.pinnedCount < limit {
@@ -217,10 +227,7 @@ on wearPremium(url) { navigate.premium("emojiStatus", true) }
 
 on collectionTap(kind, id) {
     if kind == "add" {
-        let answer = await ui.ask(collectionPrompt("New", ""))
-        if answer.ok {
-            gifts.createCollection(answer.text ?? "")
-        }
+        emit("newCollection", nil)
     } else {
         gifts.selectCollection(id)
     }
@@ -242,10 +249,7 @@ on collectionMenuPicked(action) {
         if action == "addGifts" {
             navigate.editGiftCollection(col.id)
         } else if action == "rename" {
-            let answer = await ui.ask(collectionPrompt("Update", col.title))
-            if answer.ok {
-                gifts.renameCollection(col.id, answer.text ?? "")
-            }
+            emit("renameCollection", col.id, col.title)
         } else if action == "share" && data.addressName != nil {
             ui.share(data.linkPrefix + data.addressName + "/c/" + str(col.id))
         } else if action == "delete" {
