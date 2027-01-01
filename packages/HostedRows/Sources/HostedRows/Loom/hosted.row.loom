@@ -3,7 +3,10 @@ meta acceptsFocus = false
 meta structuralAnimation = 0
 
 state fill = "clear"
+state row = nil
 
 ColorFill(color: fill) {}.fillWidth().fillHeight()
     .onMenu { emit("menu") }
-    .accessibility("", role: "none")
+    .accessibility(row.label ?? "", role: row == nil ? "none" : row.role ?? "group", value: row.value, help: row.help, selected: row.selected)
+    .onAccessibilityPress { emit("press") }
+    .accessibilityAction(row.actions ?? []) { emit("action", action) }

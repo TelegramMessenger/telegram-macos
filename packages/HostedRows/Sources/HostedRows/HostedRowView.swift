@@ -5,13 +5,12 @@ import SwiftSignalKit
 
 public final class HostedRowView {
     private let screen: LoomEmbeddedScreen
-    public var view: LoomView { screen.view }
+    public var view: any LoomPageView { screen.platformView }
 
     public private(set) var item: HostedRowItem?
     private var menuDisposable: MetaDisposable?
     private var menuVersion: UInt64 = 0
     private var menuRequestActive = false
-    private var appliedFill: String?
 
     public init?(frame: CGRect) {
         let theme: LoomTheme = presentation.colors.isDark ? .dark : .light
@@ -19,26 +18,15 @@ public final class HostedRowView {
         guard let screen = LoomEmbeddedScreen(.bundled(id: "hosted.row", bundle: .module), environment: environment, account: nil, frame: frame,
                                               automaticallyUpdatesAppearance: false, prefetchImages: false) else { return nil }
         self.screen = screen
-        let view = screen.view
         view.autoresizingMask = []
-        view.acceptsFocus = false
         view.layer?.masksToBounds = true
-        screen.onEvent = { [weak self, weak view] action, _ in
-            guard action == "menu", let event = (view?.menuEvent as LoomInputEvent?)?.platformEvent else { return }
-            self?.showContextMenu(event)
+        screen.onEvent = { [weak self] action, values in
+            if action == "menu" { self?.view.menuInput.map { self?.showContextMenu($0) } } else { self?.item?.performSpoken(action, values) }
         }
-        view.hostHitTest = { [weak self, weak view] _, fallback in
+        view.hostHitTest = { [weak self] _, fallback in
             let hit = fallback()
-            return hit === view && self?.item?.allowsBackgroundHit == false ? nil : hit
+            return hit === self?.view && self?.item?.allowsBackgroundHit == false ? nil : hit
         }
-        view.hostAccessibilityIsElement = { [weak self] in self?.isAccessibilityElement() ?? false }
-        view.hostAccessibilityChildren = { [weak self] defaults in
-            guard let self, Platform.accessibilityTreeEnabled else { return nil }
-            if self.item?.accessibilityIsSpacer == true || self.isAccessibilityElement() { return [] }
-            return defaults()
-        }
-        Hosts.current.onAccessibility(view, press: { [weak self] in self?.item?.accessibilityPerformPress() ?? false },
-                             showMenu: { [weak self] in self?.accessibilityPerformShowMenu() ?? false })
     }
 
     public func set(item: HostedRowItem, animated _: Bool = false) {
@@ -47,27 +35,13 @@ public final class HostedRowView {
         if cancelRequest {
             cancelMenuRequest()
         }
-        let fill = item.backdorColor.loomSRGBHex
-        if fill != appliedFill {
-            appliedFill = fill
-            view.set("fill", .string(fill))
-        }
-        Hosts.current.setAccessibility(view, role: Platform.accessibilityTreeEnabled ? item.accessibilityRole ?? .group : nil, actions: item.accessibilityCustomActions)
-        view.setAccessibilityLabel(item.accessibilitySpokenLabel)
-        view.setAccessibilityValue(item.accessibilitySpokenValue)
-        view.setAccessibilityHelp(item.accessibilityHelp)
-        view.setAccessibilitySelected(item.accessibilityIsSelected)
-        view.setAccessibilityEnabled(item.accessibilityIsEnabled)
-    }
-
-    public func isAccessibilityElement() -> Bool {
-        Platform.accessibilityTreeEnabled && item?.accessibilityHasContent == true && item?.accessibilityIsSpacer != true
+        screen.set("fill", .string(item.backdorColor.loomSRGBHex))
+        screen.set("row", item.spoken)
     }
 
     public func accessibilityPerformShowMenu() -> Bool {
-        guard let window = view.hostWindow, item != nil else { return false }
-        let point = view.convert(view.bounds.center, to: nil)
-        guard let event = Platform.current.input.pointerEvent(.rightMouseDown, at: point, in: window) else { return false }
+        guard let window = view.hostWindow, item != nil,
+              let event = Platform.current.input.pointerEvent(.rightMouseDown, at: view.convert(view.bounds.center, to: nil), in: window) else { return false }
         showContextMenu(event)
         return true
     }

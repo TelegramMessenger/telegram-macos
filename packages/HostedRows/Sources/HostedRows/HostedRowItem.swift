@@ -1,4 +1,4 @@
-import PlatformServices; import ColorPalette
+import PlatformServices; import ColorPalette; import LoomCore
 import Foundation
 import InputDataUI
 import TelegramTheme
@@ -238,5 +238,17 @@ extension HostedRowItem {
             return NSNumber(value: toggle ? 1 : 0)
         }
         return nil
+    }
+
+    public var spoken: Value {
+        guard accessibilityHasContent, !accessibilityIsSpacer else { return .null }
+        return .record(["label": .string(accessibilitySpokenLabel ?? ""), "role": accessibilityRole.map { .string($0.rawValue) } ?? .null,
+                        "value": (accessibilitySpokenValue as? String).map(Value.string) ?? (accessibilitySpokenValue as? NSNumber).map { .int($0.intValue) } ?? .null, "help": accessibilityHelp.map(Value.string) ?? .null,
+                        "selected": .bool(accessibilityIsSelected), "actions": .list((accessibilityCustomActions ?? []).map { .string($0.name) })])
+    }
+
+    public func performSpoken(_ action: String, _ values: [Value]) {
+        if action == "press" { _ = accessibilityPerformPress() }
+        if action == "action", let index = values.first?.asInt, let actions = accessibilityCustomActions, actions.indices.contains(index) { _ = actions[index].perform() }
     }
 }

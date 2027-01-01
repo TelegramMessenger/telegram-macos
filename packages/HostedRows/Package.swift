@@ -18,6 +18,7 @@ let package = Package(
         .target(
             name: "HostedRows",
             dependencies: [
+                .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "InputDataUI", package: "InputDataUI"),

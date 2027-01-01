@@ -127,13 +127,17 @@ final class HostedRowsTests: XCTestCase {
         defer { Platform.accessibilityTreeEnabled = accessibilityWasEnabled }
         let row = try XCTUnwrap(HostedRowView(frame: CGRect(x: 0, y: 0, width: 300, height: 60)))
         let item = FlatRowItem(CGSize(width: 300, height: 60), stableId: 1)
-        item.actions = [PlatformAccessibilityAction("privacy notes") { true }]
+        var performed = 0
+        item.actions = [PlatformAccessibilityAction("privacy notes") { performed += 1; return true }]
         row.set(item: item)
-        XCTAssertTrue(row.isAccessibilityElement())
-        XCTAssertTrue(row.view.isAccessibilityElement())
-        XCTAssertEqual(row.view.accessibilityLabel(), "Row")
-        XCTAssertEqual(row.view.accessibilityRole(), .group)
-        XCTAssertEqual(row.view.accessibilityCustomActions()?.map(\.name), ["privacy notes"])
+        row.view.updateNow()
+        let spoken = try XCTUnwrap(row.view.accessibilityChildren()?.first as? NSAccessibilityElement)
+        XCTAssertTrue(spoken.isAccessibilityElement())
+        XCTAssertEqual(spoken.accessibilityLabel(), "Row")
+        XCTAssertEqual(spoken.accessibilityRole(), .group)
+        XCTAssertEqual(spoken.accessibilityCustomActions()?.map(\.name), ["privacy notes"])
+        XCTAssertEqual(spoken.accessibilityCustomActions()?.first?.handler?(), true)
+        XCTAssertEqual(performed, 1)
     }
     #endif
 
