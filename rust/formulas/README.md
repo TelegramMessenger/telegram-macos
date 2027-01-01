@@ -21,6 +21,7 @@ These were refused before, so a formula with one of them was shown as its source
 - `\underbrace` and `\overbrace`, with a note as `_{..}` or `^{..}`.
 - `\middle` between `\left` and `\right`, as tall as both.
 - Plain TeX `\matrix{..}` and `\pmatrix{..}` with `&` between columns and `\cr` or `\\` between rows. An empty row after the last `\cr` is not drawn.
+- `\not` before a letter, a sign without a negated form or a group draws a slash over it. Narrow spaces and `~` between them are skipped, as in `\not\!\!D`. A relation in braces, as in `\not{=}`, becomes its negated sign.
 - `\hline` at the start of a row of an environment and after its last row.
 - `dcases`, `rcases` and `drcases`.
 - `\mbox` reads like `\text`, and `\pmb` like `\boldsymbol`. `\mathord`, `\mathbin`, `\mathrel`, `\mathopen`, `\mathclose`, `\mathpunct` and `\mathinner` give their argument that spacing class. As in TeX, a `\mathbin` at the start, after a relation or before one is spaced as an ordinary sign. `\mathstrut` is as tall as a parenthesis and has no width. `\checkmark`, `\digamma` and the Greek capitals that look like Latin letters, such as `\Alpha` and `\Chi`, draw their letter.

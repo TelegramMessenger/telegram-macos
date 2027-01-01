@@ -9,7 +9,7 @@ final class FormulaReadingTests: XCTestCase {
     }
 
     func testParserRejectsMalformedOptionsUnicodeNotAndUnclosedGroups() {
-        for formula in [#"\cfrac[l{1}{2}"#, #"1\not α=2"#, #"\left({1\right)"#, #"\substack{1\\2"#] {
+        for formula in [#"\cfrac[l{1}{2}"#, #"\not"#, #"\left({1\right)"#, #"\substack{1\\2"#] {
             XCTAssertNil(MTMathRenderer.render(latex: formula, fontSize: 20, fonts: FakeFormulaFonts(), isAuthoring: true), formula)
         }
     }
@@ -98,8 +98,8 @@ final class FormulaReadingTests: XCTestCase {
         try check("1\\not\\mid 2", drawnAs: "1\\nmid 2")
         try check("\\not\\exists 1", drawnAs: "\\nexists 1")
         try check("1\\not\\in 2", drawnAs: "1\\notin 2")
-        for latex in ["\\not", "\\not1", "\\not e", "\\not i", "\\not\\alpha"] {
-            XCTAssertNil(MTMathRenderer.render(latex: latex, fontSize: 20, fonts: FakeFormulaFonts()), latex)
+        for letter in ["1", "e", "i", "\\alpha"] {
+            try check("\\not \(letter)", drawnAs: "\\cancel{\(letter)}")
         }
     }
 

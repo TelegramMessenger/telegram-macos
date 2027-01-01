@@ -881,6 +881,13 @@ def compare(swift, rust, part, path, is_same_unicode):
     different = [case for case, left, right in zip(cases, expected, found) if left != right]
     newer = [case for case in different if added.search(case)]
     different = [case for case in different if not added.search(case)]
+    if different:
+        short = path.with_name("refused.bin")
+        write_cases(short, different)
+        dumps = read_cases(answer(swift, "dump", short)[0], len(different))
+        refused = [case for case, dump in zip(different, dumps) if b"Unsupported \\not" in dump]
+        newer += refused
+        different = [case for case in different if case not in refused]
     older = [] if is_same_unicode else [case for case in different if has_letters_outside_ascii(case)]
     faults = [case for case in different if case not in older]
     name = part + path.stem

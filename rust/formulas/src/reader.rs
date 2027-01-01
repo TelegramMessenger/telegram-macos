@@ -1102,22 +1102,68 @@ impl<'a> Reader<'a> {
                 self.link(&mut list, argument);
                 inner(list.first, Delimiter::new('('), Delimiter::new(')'))
             }
-            Command::Not => {
-                self.skip_whitespace();
-                let start = self.at;
-                let relation = match self.take() {
-                    Some(Sign::Ascii(b'\\')) => self.read_command(),
-                    _ => &self.source[start..self.at],
-                };
-                let negation = commands::negation(relation).ok_or_else(|| {
-                    error(ErrorCode::InvalidCommand, format!("Unsupported \\not combination: {relation}"))
-                })?;
-                match negation {
-                    Command::Sign(kind, sign) => self.sign(kind, sign),
-                    negation => self.read_structure(negation, relation)?,
-                }
-            }
+            Command::Not => self.read_not()?,
             _ => return Err(error(ErrorCode::InvalidCommand, format!("Invalid command \\{name}"))),
+        })
+    }
+
+    fn read_not(&mut self) -> Fallible<Atom> {
+        self.skip_whitespace();
+        let argument = self.at;
+        let is_braced = self.takes(b'{');
+        if is_braced {
+            self.skip_whitespace();
+        }
+        let start = self.at;
+        let relation = match self.take() {
+            Some(Sign::Ascii(b'\\')) => self.read_command(),
+            _ => &self.source[start..self.at],
+        };
+        let negation = commands::negation(relation).filter(|_| {
+            !is_braced || {
+                self.skip_whitespace();
+                self.takes(b'}')
+            }
+        });
+        if let Some(negation) = negation {
+            return match negation {
+                Command::Sign(kind, sign) => Ok(self.sign(kind, sign)),
+                negation => self.read_structure(negation, relation),
+            };
+        }
+        self.at = argument;
+        self.skip_narrow_spaces();
+        let list = if self.source[self.at..].starts_with('}') { List::EMPTY } else { self.read()? };
+        if !self.shows_something(list) {
+            let message = format!("Unsupported \\not combination: {relation}");
+            return Err(error(ErrorCode::InvalidCommand, message));
+        }
+        Ok(Atom::new(Kind::Underline, Content::Crossed { list, rises: true, falls: false }))
+    }
+
+    fn skip_narrow_spaces(&mut self) {
+        loop {
+            self.skip_whitespace();
+            let start = self.at;
+            let is_narrow = match self.take() {
+                Some(Sign::Ascii(b'~')) => true,
+                Some(Sign::Ascii(b'\\')) => {
+                    matches!(commands::command(self.read_command()), Some(Command::Space(-5..=5)))
+                }
+                _ => false,
+            };
+            if !is_narrow {
+                self.at = start;
+                return;
+            }
+        }
+    }
+
+    fn shows_something(&self, list: List) -> bool {
+        self.formula.atoms(list).any(|atom| match atom.content {
+            Content::Space(_) | Content::Phantom { .. } | Content::Style(_) => false,
+            Content::Text(span) => !self.formula.text(span).trim().is_empty(),
+            _ => true,
         })
     }
 
