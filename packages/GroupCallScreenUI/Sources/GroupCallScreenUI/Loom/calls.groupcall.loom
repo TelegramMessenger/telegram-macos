@@ -678,7 +678,7 @@ on recordTap() {
     if data.canManageCall {
         let answer = await ui.ask(["title": l10n("VoiceChat.Recording.Stop.Title"), "text": l10n("VoiceChat.Recording.Stop.Text"),
             "ok": l10n("VoiceChat.Recording.Stop.OK"), "palette": "call"])
-        if answer.ok {
+        if answer.ok && data.isRecording {
             calls.stopRecording()
             ui.toast(l10n("VoiceChat.Toast.Stop"))
         }

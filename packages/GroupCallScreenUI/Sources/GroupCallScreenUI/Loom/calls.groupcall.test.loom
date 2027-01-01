@@ -423,6 +423,16 @@ test "a subscribed viewer sees the late countdown and can cancel the reminder" {
     expectCall("calls.toggleReminder", args: [false])
 }
 
+test "a yes to stop says nothing when the recording has already stopped" {
+    fixture("recording-late-yes")
+    tap("recording-dot")
+    expectCall("ui.ask", count: 1)
+    set(data: [...data, "isRecording": false])
+    advance(100)
+    expectCall("calls.stopRecording", count: 0)
+    expectCall("ui.toast", count: 0)
+}
+
 test "recording stops and organizer leave choices dispatch only after mock responses" {
     fixture("recording-organizer")
     tap("recording-dot")

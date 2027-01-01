@@ -375,6 +375,11 @@ scenario "recording-organizer" {
     ]])
 }
 
+scenario "recording-late-yes" {
+    state(data: ["isRecording": true, "canManageCall": true])
+    library("ui.ask", ["delayMs": 100, "value": ["button": "ok", "ok": true, "checked": false]])
+}
+
 scenario "remove-from-call" {
     state(data: ["callMembers": [["peerId": "101", "title": "Ada", "hasState": true]]])
     library("ui.ask", ["sequence": [
