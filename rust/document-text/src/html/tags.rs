@@ -231,6 +231,40 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
         self.bytes.len()
     }
 
+    pub fn inner_text(&mut self, name: &[u8], start: usize, longest: usize) -> Option<(Vec<u8>, usize)> {
+        let bytes = self.bytes;
+        let mut links = Vec::new();
+        let mut text = Vec::new();
+        let mut depth = 1;
+        let mut cursor = start;
+        let mut tags = 0;
+        while tags < 32
+            && let Some(open) = find_byte(bytes, cursor, b'<') {
+            text.extend_from_slice(&bytes[cursor..open]);
+            if text.len() > longest {
+                return None;
+            }
+            if let Some(end) = self.markup_end(open) {
+                cursor = end;
+                continue;
+            }
+            tags += 1;
+            let found = self.read(open, &mut links)?;
+            cursor = found.end;
+            if found.tag.name.written.eq_ignore_ascii_case(name) {
+                if found.is_closing {
+                    depth -= 1;
+                    if depth == 0 {
+                        return Some((text, cursor));
+                    }
+                } else {
+                    depth += 1;
+                }
+            }
+        }
+        None
+    }
+
     fn closing(&mut self, name: &[u8], start: usize) -> usize {
         let bytes = self.bytes;
         let mut cursor = start;

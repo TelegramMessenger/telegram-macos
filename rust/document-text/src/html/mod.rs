@@ -4,6 +4,7 @@ mod list;
 mod output;
 mod tags;
 mod tree;
+mod word;
 
 use element::{BREAKING, CONTAINER, DROPPED, Element, GRID, HIDDEN, LINE, PART, SPECIAL, VOID};
 use output::Output;
@@ -69,6 +70,7 @@ pub fn read(data: &[u8], is_sanitized: bool, ask: impl FnMut(&[u8]) -> bool) -> 
         tree: Tree::new(Output::new(limits, bytes.len())),
         count: 0,
         reversed: None,
+        word_level: 1,
     };
     let html = reader.read().and_then(|()| reader.finish()).ok()?;
     let is_accepted = html.runs.len() <= MOST_RUNS && !(is_sanitized && contains(&html.text, OBJECT));
@@ -118,6 +120,7 @@ struct Reader<'a, Ask> {
     tree: Tree<'a, 'static>,
     count: usize,
     reversed: Option<std::collections::BTreeMap<usize, i32>>,
+    word_level: usize,
 }
 
 impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
@@ -141,6 +144,22 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
 
     fn tag(&mut self, found: Found<'a>, start: usize) -> Result<usize, Refused> {
         let Found { mut tag, is_closing, end } = found;
+        if !is_closing && !tag.has(VOID) {
+            let raw = &self.bytes[start..end];
+            if let Some(level) = word::level(raw) {
+                self.word_level = level;
+            }
+            if word::is_label(raw)
+                && let Some(after) = self.word_label(&tag, end)?
+            {
+                return Ok(after);
+            }
+            if let Some(count) = word::tabs(raw)
+                && let Some(after) = self.word_tabs(&tag, end, count)?
+            {
+                return Ok(after);
+            }
+        }
         let tree = &mut self.tree;
         let element = tag.name.element;
         self.count += 1;
@@ -212,6 +231,42 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
             Element::Pre => self.after_first_line_end(end),
             _ => end,
         })
+    }
+
+    fn word_label(&mut self, tag: &tags::Tag<'a>, start: usize) -> Result<Option<usize>, Refused> {
+        let Some((raw, after)) = self.tags.inner_text(tag.name.written, start, word::LONGEST_LABEL * 16) else {
+            return Ok(None);
+        };
+        let Some(label) = word::label(&decoded(&raw), self.word_level) else { return Ok(None) };
+        let tree = &mut self.tree;
+        if tag.flags(tree.style.flags) & style::HIDDEN != 0 || tree.style.has(style::HIDDEN) {
+            return Ok(Some(after));
+        }
+        if tree.has_unfinished() {
+            tree.reopen()?;
+        }
+        tree.flush_marker()?;
+        tree.output.push(tree.style, label.as_bytes(), true)?;
+        Ok(Some(after))
+    }
+
+    fn word_tabs(&mut self, tag: &tags::Tag<'a>, start: usize, count: usize) -> Result<Option<usize>, Refused> {
+        let Some((raw, after)) = self.tags.inner_text(tag.name.written, start, word::LONGEST_LABEL * 16) else {
+            return Ok(None);
+        };
+        if !str::from_utf8(&decoded(&raw)).is_ok_and(word::is_filler) {
+            return Ok(None);
+        }
+        let tree = &mut self.tree;
+        if tag.flags(tree.style.flags) & style::HIDDEN != 0 || tree.style.has(style::HIDDEN) {
+            return Ok(Some(after));
+        }
+        if tree.has_unfinished() {
+            tree.reopen()?;
+        }
+        tree.flush_marker()?;
+        tree.output.push(tree.style, "\t".repeat(count).as_bytes(), true)?;
+        Ok(Some(after))
     }
 
     fn after_first_line_end(&self, start: usize) -> usize {
