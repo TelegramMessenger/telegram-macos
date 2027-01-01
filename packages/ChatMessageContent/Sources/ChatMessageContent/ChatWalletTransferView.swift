@@ -115,17 +115,17 @@ public final class ChatWalletTransferSurface {
     private let registry: LoomHostText
     private let card: LoomHostedControl?, cardView: (any ChatWalletCardView)?
     private var badge = BadgeState() {
-        didSet { if badge != oldValue { view.set("badge", badge.value) } }
+        didSet { if badge != oldValue { screen.set("badge", badge.value) } }
     }
     private var motion = MotionState() {
-        didSet { if motion != oldValue { view.set("motion", motion.value) } }
+        didSet { if motion != oldValue { screen.set("motion", motion.value) } }
     }
     private var caption: TelegramTextLayout?
     private var captionPalette: Int?
     private var scale: CGFloat = 0
     private var layoutSize: CGSize?
 
-    public var view: LoomView { screen.view }
+    public var view: any LoomPageView { screen.platformView }
     public var openTransfer: ((Bool) -> Void)?
     private var window: PlatformWindow? { view.hostWindow }
 
@@ -158,7 +158,7 @@ public final class ChatWalletTransferSurface {
         ) else { return nil }
         self.registry = registry
         self.screen = screen
-        screen.platformView.onWindowChange = { [weak self] change in
+        view.onWindowChange = { [weak self] change in
             switch change {
             case .attachment: self?.windowChanged()
             case .backingProperties: self?.updateScale()
@@ -199,18 +199,18 @@ public final class ChatWalletTransferSurface {
         guard layoutSize != size else { return }
         layoutSize = size
         if view.frame.size != size { view.setFrameSize(size) }
-        view.set("size", .list([.double(size.width), .double(size.height)]))
+        screen.set("size", .list([.double(size.width), .double(size.height)]))
     }
 
     public func setSelecting(_ selecting: Bool) {
-        view.set("selecting", .bool(selecting))
+        screen.set("selecting", .bool(selecting))
     }
 
     private func updateScale() {
         let scale = window?.backingScaleFactor ?? System.backingScale
         guard self.scale != scale else { return }
         self.scale = scale
-        view.set("scale", .double(scale))
+        screen.set("scale", .double(scale))
     }
 
     public func update(item: any ChatServiceCardRow, data: ChatServicePayloads.WalletTransferData, animated _: Bool) {
@@ -221,7 +221,7 @@ public final class ChatWalletTransferSurface {
         screen.presentationOverride = item.presentation
         updateCaption(data.captionLayout)
         typealias Metrics = ChatServicePayloads.WalletTransferData
-        view.set("card", .record([
+        screen.set("card", .record([
             "service": item.servicePill, "dark": .bool(item.presentation.colors.isDark),
             "encrypted": .bool(data.hasEncryptedComment),
             "label": .string((item as? HostedRowItem)?.accessibilityLabel ?? ""),
@@ -264,7 +264,7 @@ public final class ChatWalletTransferSurface {
             registry.unregister("wallet-caption")
             result = .null
         }
-        view.set("caption", result)
+        screen.set("caption", result)
     }
 
     private func updateWalletSubscription(walletContext: (any ChatWalletContext)?, data: ChatServicePayloads.WalletTransferData, isSameMessage: Bool) {
@@ -395,7 +395,7 @@ public final class ChatWalletTransferSurface {
 
     private func setHeld(_ held: Bool) {
         cardView?.setCovered(held)
-        view.set("held", .bool(held))
+        screen.set("held", .bool(held))
         view.updateNow()
     }
 
