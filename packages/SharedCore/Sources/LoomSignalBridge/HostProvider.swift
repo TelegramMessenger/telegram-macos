@@ -35,7 +35,7 @@ public protocol HostProvider: AnyObject {
     func useSystemGlass(in context: inout LoomUIContext, palette: @escaping () -> PlatformSurfacePalette)
     func removeSystemGlass(from context: inout LoomUIContext)
     func symbol(_ name: String, color: PlatformColor, size: CGFloat, weight: LoomFontWeight) -> LoomPixelImage?
-    func setAccessibility(_ view: any LoomPageView, role: PlatformAccessibilityRole?, actions: [PlatformAccessibilityAction]?)
+    func setAccessibility(_ view: any LoomPageView, role: PlatformAccessibilityRole?)
     func overlay(_ layer: LoomHostLayer, on host: PlatformHost) -> Bool
     func spriteProgram(_ name: String) -> SpriteProgram?
     func spriteSurface(_ program: SpriteProgram?, framebufferOnly: Bool, hasBackdrop: Bool, onResize: @escaping (CGSize) -> Void) -> SpriteSurface

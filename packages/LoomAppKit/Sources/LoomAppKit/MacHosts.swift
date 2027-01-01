@@ -150,9 +150,8 @@ extension LoomHostedSpritePipeline: SpriteProgram {
         Platform.current.captureProtection.setProtected(enabled, for: .layer(layer, width: Double(view.bounds.width), height: Double(view.bounds.height)))
     }
 
-    func setAccessibility(_ view: any LoomPageView, role: PlatformAccessibilityRole?, actions: [PlatformAccessibilityAction]?) {
+    func setAccessibility(_ view: any LoomPageView, role: PlatformAccessibilityRole?) {
         view.setAccessibilityRole(role.map(NSAccessibility.Role.init))
-        view.setAccessibilityCustomActions(actions?.map(NSAccessibilityCustomAction.init))
     }
 
     func lineFragments(of paragraph: LoomTextKitParagraph) -> [(frame: CGRect, text: String)] { paragraph.container.lineFragments }

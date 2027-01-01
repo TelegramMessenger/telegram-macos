@@ -568,9 +568,8 @@ final class PortableHosts: HostProvider {
     func spriteSurface(_ program: SpriteProgram?, framebufferOnly: Bool, hasBackdrop: Bool, onResize: @escaping (CGSize) -> Void) -> SpriteSurface { PortableSurface(onResize: onResize) }
     func texturePainter(vertex: String, fragment: String, images: [String]) -> TexturePainter? { RainPainter(vertex: vertex, fragment: fragment, images: images) }
 
-    func setAccessibility(_ view: any LoomPageView, role: PlatformAccessibilityRole?, actions: [PlatformAccessibilityAction]?) {
+    func setAccessibility(_ view: any LoomPageView, role: PlatformAccessibilityRole?) {
         (view as? LoomView)?.accessibility.role = role?.rawValue
-        (view as? LoomView)?.accessibility.actions = actions?.map { ($0.name, $0.perform) } ?? []
     }
 
     func popover(_ content: LoomHost, in parent: LoomHost, frame: CGRect, corner: CGFloat, background: LoomColor) -> PopoverPanel {
