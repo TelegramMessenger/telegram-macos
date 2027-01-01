@@ -208,7 +208,7 @@ enum DevInspector {
         }
         let screens = views.map { DevInspectorTree.loom($0, screen: ids[ObjectIdentifier($0)], depth: depth, limit: limit, element: request.string("element"), question: request.string("question"), tokens: request.int("tokens") ?? 8000) }
         var out: [String: Any] = ["window": describe(window), "loom": screens]
-        if stressEnabled, let view = views.last(where: { $0.enclosingChatHistoryModel != nil && $0.firstScroll() != nil }) {
+        if stressEnabled, let view = views.last(where: { $0.enclosingChatHistoryModel != nil && ($0 as? LoomView)?.firstScroll() != nil }) {
             out["offset"] = view.enclosingChatHistoryModel?.documentOffset.y
             out["dark"] = view.theme.isDark
             if case let .record(flights)? = view.value(of: "flights") {
@@ -274,7 +274,8 @@ enum DevInspector {
             guard !hiddenChatOnScreen(), let content = window.contentView else { return false }
             if let id, elementRect(id, in: window) == nil { return false }
             guard let text else { return true }
-            return DevInspectorTree.loomViews(in: content).contains { view in
+            return DevInspectorTree.loomViews(in: content).contains { page in
+                guard let view = page as? LoomView else { return (DevInspectorTree.loom(page, screen: nil, depth: 256, limit: 20000)["elements"] as? [[String: Any]])?.contains { ($0["text"] as? String)?.contains(text) == true } == true }
                 if view.showsRustRows { return view.renderedTextSnapshot().segments.contains { $0.text.contains(text) } }
                 return view.elements(where: { !$0.style.secure && $0.style.text.contains(text) }, limit: 1).isEmpty == false
             }
@@ -620,7 +621,7 @@ private final class DevInspectorScrollSampler {
         guard let contentView = window.contentView else { return nil }
         let environment = ProcessInfo.processInfo.environment
         stress = DevInspector.stressEnabled && probe?.hasPrefix("stress-") == true
-        let views = DevInspectorTree.loomViews(in: contentView).filter { $0.convert($0.bounds, to: nil).contains(location) }
+        let views = DevInspectorTree.loomViews(in: contentView).compactMap { $0 as? LoomView }.filter { $0.convert($0.bounds, to: nil).contains(location) }
         let scrolling = views.last { $0.firstScroll() != nil }
         let history = stress ? views.last { $0.enclosingChatHistoryModel != nil && $0.firstScroll() != nil } : nil
         guard let view = history ?? scrolling else { return nil }
