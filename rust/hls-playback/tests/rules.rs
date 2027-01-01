@@ -1,7 +1,7 @@
 use telegram_hls_playback::{
     Average, Buffer, Estimator, Key, Level, NetworkClass, Part, Stats, Store, Track,
     abr::{Conditions, Limits, Progress, prefer_disk},
-    order, part_range, preload_quality, start_level,
+    part_range, quality, start_level,
 };
 
 const LEVELS: [Level; 4] = [level(360, 290_000), level(480, 600_000), level(720, 1_200_000), level(1080, 1_650_000)];
@@ -37,37 +37,31 @@ fn sampled(default: f64, samples: &[(f64, i64)]) -> Estimator {
 }
 
 #[test]
-fn levels_go_by_height_and_then_by_bandwidth() {
-    let levels = [level(720, 1_200_000), level(360, 290_000), level(720, 900_000), level(1080, 1_650_000)];
-    assert_eq!(order(&levels), [1, 2, 0, 3]);
-    assert_eq!(order(&[level(720, 1), level(360, 1), level(720, 1)]), [1, 0, 2]);
-    let portrait =
-        [Level { key: 720, height: 1280, bandwidth: 1_200_000 }, Level { key: 360, height: 640, bandwidth: 290_000 }];
-    assert_eq!(order(&portrait), [1, 0]);
+fn a_video_starts_with_the_quality_that_the_chat_loads_ahead() {
+    for (keys, picked, expected) in [
+        (&[360, 480, 720, 1080][..], None, Some(720)),
+        (&[1080, 720, 480, 360], None, Some(720)),
+        (&[240, 360], None, Some(240)),
+        (&[600], None, Some(600)),
+        (&[], None, None),
+        (&[480, 720], Some(700), Some(720)),
+        (&[480, 720], Some(144), Some(480)),
+        (&[720, 480], Some(600), Some(480)),
+        (&[i64::MIN, i64::MAX], Some(0), Some(i64::MAX)),
+        (&[], Some(480), None),
+    ] {
+        assert_eq!(quality(keys, picked), expected, "{keys:?} {picked:?}");
+    }
 }
 
 #[test]
-fn the_chat_loads_the_smallest_quality_of_at_least_600_ahead() {
-    assert_eq!(preload_quality(&[360, 480, 720, 1080]), Some(720));
-    assert_eq!(preload_quality(&[1080, 720, 480, 360]), Some(720));
-    assert_eq!(preload_quality(&[240, 360]), Some(240));
-    assert_eq!(preload_quality(&[600]), Some(600));
-    assert_eq!(preload_quality(&[]), None);
-}
-
-#[test]
-fn a_video_starts_with_the_chosen_then_the_stored_then_the_measured_level() {
-    let start = |top, manual, estimated, stored: &[usize]| {
-        start_level(top, 2, manual, estimated, |level| stored.contains(&level))
-    };
-    assert_eq!(start(3, None, None, &[1, 3]), 3);
-    assert_eq!(start(2, None, None, &[1, 3]), 1);
-    assert_eq!(start(1, None, None, &[]), 1);
-    assert_eq!(start(3, None, None, &[]), 2);
-    assert_eq!(start(1, Some(3), None, &[0]), 3);
-    assert_eq!(start(3, None, Some(3), &[]), 3);
-    assert_eq!(start(2, None, Some(3), &[]), 2);
-    assert_eq!(start(3, None, Some(3), &[1]), 1);
+fn a_stored_opening_wins_at_any_level() {
+    let start = |top, suitable, stored: &[usize]| start_level(top, suitable, |level| stored.contains(&level));
+    assert_eq!(start(3, 2, &[1, 3]), 3);
+    assert_eq!(start(2, 2, &[1, 3]), 1);
+    assert_eq!(start(1, 2, &[]), 1);
+    assert_eq!(start(3, 2, &[]), 2);
+    assert_eq!(start(3, 3, &[1]), 1);
 }
 
 #[test]
