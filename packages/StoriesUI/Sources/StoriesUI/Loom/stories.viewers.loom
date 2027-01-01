@@ -59,6 +59,7 @@ func viewerMenu(row) = [
 ]
 
 func filtersLocally() = story.channel && (baseTotal ?? (page != nil ? page.total : total())) > 100
+func listReady() = page.pending != true
 func viewerQuery() = filtersLocally() ? "" : query
 func shownRows() = page == nil || (expired() && story.views != nil && reacted() == 0) ? [] : filtersLocally() && query != "" ? names.matching(page.rows, "name", query) : page.rows
 func searchPending() = page.pending == true || (filtersLocally() && page.loaded < page.total)
@@ -189,7 +190,7 @@ component ViewerRow(row) {
         HStack(spacing: 0) {
             if ring {
                 ViewerAvatar(row: row, ring: true).pressScale(1.03).pressOpacity(1)
-                    .onTap { emit("openStory", row.id) }.accessibility(l10n("VoiceOver.Common.Story"))
+                    .onTap { if listReady() { emit("openStory", row.id) } }.accessibility(l10n("VoiceOver.Common.Story"))
             } else {
                 ViewerAvatar(row: row, ring: false)
             }
@@ -198,7 +199,7 @@ component ViewerRow(row) {
                 ZStack {
                     if row.preview != nil { StoryViewerPreview(image: row.preview) }
                 }.frame(width: 30, height: 40).id("repost-" + row.id).pressScale(1.03).pressOpacity(1)
-                    .onTap { ui.publish(["openRepost", row.id]) }.accessibility(l10n("VoiceOver.Common.Repost"))
+                    .onTap { if listReady() { ui.publish(["openRepost", row.id]) } }.accessibility(l10n("VoiceOver.Common.Repost"))
             } else if row.reaction != nil {
                 if row.reaction == "❤" {
                     Icon("theme:Icon_StoryLike_Holder:red", size: 30)
@@ -208,13 +209,15 @@ component ViewerRow(row) {
             }
         }.padding(h: 16).fillWidth().pixelCenter()
     }.frame(height: 52).fillWidth().id(row.id).pressOpacity(1)
-        .onTap { ui.done(row.peerId) }
+        .onTap { if listReady() { ui.done(row.peerId) } }
         .onMenu {
-            if row.menu != nil { ui.menu("viewerMenuPicked", viewerMenu(row)) }
+            if listReady() && row.menu != nil { ui.menu("viewerMenuPicked", viewerMenu(row)) }
         }
         .accessibility(row.name, role: "button", value: viewDate(row.timestamp) + (row.builtinReaction && row.reaction != "" ? "\n" + row.reaction : ""))
         .accessibilityAction(viewerActions(ring, repost)) {
-            if ring && action == 0 { emit("openStory", row.id) } else { ui.publish(["openRepost", row.id]) }
+            if listReady() {
+                if ring && action == 0 { emit("openStory", row.id) } else { ui.publish(["openRepost", row.id]) }
+            }
         }
 }
 
