@@ -62,6 +62,16 @@ pub fn material(stage: &mut Stage, path: &str, double_sided: bool, assembly: &mu
             let color = crate::color::from_linear_display_p3(diffuse);
             result.color = [color[0], color[1], color[2], 1.0];
         }
+        let cutoff = match input(stage, surface, "opacityThreshold") {
+            Input::Value(value) => value.double().unwrap_or(0.0),
+            _ => 0.0,
+        };
+        if cutoff <= 0.0
+            && let Input::Value(value) = input(stage, surface, "opacity")
+            && let Some(number) = value.double()
+        {
+            result.color[3] = clamped(number as f32, 1.0);
+        }
         if let Input::Value(value) = input(stage, surface, "metallic")
             && let Some(number) = value.double()
         {

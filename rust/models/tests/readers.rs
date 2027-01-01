@@ -700,3 +700,49 @@ fn clips_whose_names_are_canonically_equal_are_refused() {
     payload.animations[1].name = "e".to_owned();
     assert_eq!(telegram_models::validate(&payload, &Limits::STANDARD), Ok(()));
 }
+
+#[test]
+fn obj_dissolve_makes_a_material_clear() {
+    let library = b"newmtl glass\nKd 1 1 1\nd 0.25\nnewmtl wall\nKd 1 1 1\n";
+    let text = format!("mtllib a.mtl\n{SQUARE}usemtl glass\nf 1 2 3\nusemtl wall\nf 1 3 4\n");
+    let resources = files(|path| (path == "a.mtl").then(|| library.to_vec()));
+    let payload = read(text.as_bytes(), "obj", Limits::STANDARD, &resources).expect("model");
+    let alphas: Vec<f32> = payload.materials.iter().map(|material| material.color[3]).collect();
+    assert_eq!(alphas, [0.25, 1.0]);
+    let shown = telegram_models::viewer::shown(&payload.encode(), ViewerLimits::STANDARD).expect("shown");
+    assert!(shown.is_clear);
+}
+
+#[test]
+fn usd_opacity_makes_a_material_clear() {
+    for (inputs, alpha) in [
+        ("float inputs:opacity = 0.25", 0.25),
+        ("", 1.0),
+        ("float inputs:opacity = 0.75\nfloat inputs:opacityThreshold = 0.5", 1.0),
+    ] {
+        let payload = usda(&format!(
+            "def Material \"Glass\" {{ token outputs:surface.connect = </Glass/S.outputs:surface>\n def Shader \"S\" {{ uniform token info:id = \"UsdPreviewSurface\"\n {inputs}\n token outputs:surface }} }}\n{}",
+            triangle("Pane", 1, " rel material:binding = </Glass>\n")
+        ));
+        assert_eq!(payload.materials[0].color[3], alpha, "{inputs}");
+    }
+}
+
+#[test]
+fn usd_subsets_of_other_families_keep_the_material_faces() {
+    let material = |name: &str, color: &str| {
+        format!(
+            "def Material \"{name}\" {{ token outputs:surface.connect = </{name}/S.outputs:surface>\n def Shader \"S\" {{ uniform token info:id = \"UsdPreviewSurface\"\n color3f inputs:diffuseColor = {color}\n token outputs:surface }} }}\n"
+        )
+    };
+    for other in ["uniform token familyName = \"selection\"", "uniform token elementType = \"point\""] {
+        let payload = usda(&format!(
+            "{}{}def Mesh \"Square\" {{\n{QUAD}rel material:binding = </First>\ndef GeomSubset \"Group\" {{\n{other}\nint[] indices = [0, 1]\n}}\ndef GeomSubset \"Paint\" {{\nuniform token elementType = \"face\"\nuniform token familyName = \"materialBind\"\nint[] indices = [1]\nrel material:binding = </Second>\n}}\n}}\n",
+            material("First", "(1, 0, 0)"),
+            material("Second", "(0, 0, 1)")
+        ));
+        let blue = payload.materials.iter().position(|material| material.color[2] > 0.9 && material.color[0] < 0.1);
+        let painted = payload.meshes.iter().find(|mesh| blue == usize::try_from(mesh.material).ok());
+        assert_eq!(painted.map(|mesh| mesh.indices.len()), Some(3), "{other}");
+    }
+}
