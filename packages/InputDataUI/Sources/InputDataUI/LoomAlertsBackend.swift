@@ -16,7 +16,6 @@ enum LoomAlertsBackend {
         private let clickable: Bool
         init(_ screen: LoomScreenController, size: CGSize, clickable: Bool) { self.clickable = clickable; super.init(screen, size: size) }
         override var background: PlatformColor { .clear }
-        override var containerBackground: PlatformColor { .clear }
         override var contentBelowBackground: Bool { true }
         override var redirectMouseAfterClosing: Bool { true }
         override var shouldCloseAllTheSameModals: Bool { true }
