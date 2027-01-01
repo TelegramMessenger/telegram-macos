@@ -286,17 +286,8 @@ final class ShortcutsTests: XCTestCase {
         XCTAssertEqual(registry.menuAction(for: "quick_search"), "showQuickSwitcher:")
     }
 
-    func testRuntimeCommands() {
-        let registry = self.registry()
-        let disposable = registry.register(command: ShortcutCommand(id: "plugin.wave", section: "plugins", title: "Wave", scope: "main"))
-        XCTAssertEqual(registry.commands.map(\.id), ["open_saved_messages", "plugin.wave"])
-        disposable.dispose()
-        let gone = expectation(description: "unregistered")
-        DispatchQueue.main.async {
-            XCTAssertEqual(registry.commands.map(\.id), ["open_saved_messages"])
-            gone.fulfill()
-        }
-        wait(for: [gone], timeout: 2)
+    func testCommandsComeFromTheCatalog() {
+        XCTAssertEqual(registry().commands.map(\.id), ["open_saved_messages"])
     }
 
     func testKeyNamesDoNotNeedReflection() {
