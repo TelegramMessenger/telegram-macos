@@ -577,3 +577,22 @@ test "a link that gets no answer can be released again" {
     advance(20000)
     expect(revoked)
 }
+
+test "a username that is turned on or off moves to its own part of the list at once" {
+    set(data: [...data, "usernames": [["username": "a", "active": true, "editable": false], ["username": "b", "active": false, "editable": false], ["username": "c", "active": false, "editable": false]]])
+    handle("change", args: ["data"])
+    handle("toggleUsername", args: ["c", false, false])
+    handle("toggleUsernameConfirmed", args: [])
+    expect(activeCount(items) == 2)
+    expect(items[1].username == "c")
+}
+
+test "the other names can still be moved after the first username is turned off" {
+    set(data: [...data, "usernames": [["username": "a", "active": true, "editable": false], ["username": "b", "active": true, "editable": false], ["username": "c", "active": true, "editable": false]]])
+    handle("change", args: ["data"])
+    handle("toggleUsername", args: ["a", true, false])
+    handle("toggleUsernameConfirmed", args: [])
+    expect(activeCount(items) == 2)
+    handle("reordered", args: [0, 1])
+    expectCall("peers.reorderUsernames", count: 1)
+}

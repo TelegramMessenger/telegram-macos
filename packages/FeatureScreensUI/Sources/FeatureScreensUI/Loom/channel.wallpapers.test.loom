@@ -62,3 +62,16 @@ test "a chosen wallpaper or picture counts as unsaved until it is put back" {
     handle("imported", args: ["applied", ["id": "imported"]])
     expect(hasDraft())
 }
+
+test "returning to the installed theme after importing a picture clears the draft" {
+    set(data: [...data, "boostLevel": 20])
+    expect(selectedId() == "theme-B" && !hasDraft())
+    tap("choose")
+    handle("imported", args: ["applied", ["id": "imported"]])
+    expect(selectedId() == "imported" && hasDraft())
+    tap("theme-B")
+    expect(selectedId() == "theme-B")
+    handle("primary")
+    expectCall("ui.done", args: ["theme-B"], count: 1)
+    expect(!hasDraft())
+}

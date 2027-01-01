@@ -157,3 +157,12 @@ test "the switch of a group of rights of a bot says its group and how many are o
     expect(groupSwitchName("Manage Messages", 2, 3) == "Manage Messages, 2/3")
     expect(groupSwitchName("Manage Stories", 0, 3) == "Manage Stories, 0/3")
 }
+
+test "typing only spaces in the bot title leaves no draft" {
+    set(adminId: "17", info: ["ready": true, "admin": ["id": "17"], "kind": "group", "creator": true], bots: [["id": "17"]])
+    handle("change", args: ["info"])
+    expect(!hasDraft())
+    type("rank", "  ")
+    expect(rankTyped && trim(rank) == "")
+    expect(!hasDraft())
+}

@@ -49,7 +49,8 @@ func customTile() = customEdited ? importedCustom : data.custom
 func tiles() = data.loaded || customTile() != nil ? [customTile() ?? defaultTile()] + data.tiles : []
 func installedId() = any(data.tiles, tile => tile.id == data.installedTheme) ? data.installedTheme : (customTile().id ?? "none")
 func selectedId() = any(tiles(), tile => tile.id == picked) ? picked : installedId()
-func hasDraft() = customEdited || selectedId() != installedId()
+func openingId() = any(data.tiles, tile => tile.id == data.installedTheme) ? data.installedTheme : (data.custom.id ?? "none")
+func hasDraft() = selectedId() != openingId()
 
 on appear() {
     titleKey = isGroup ? "ChannelWallpaper.Title.Group" : "ChannelWallpaper.Title"
