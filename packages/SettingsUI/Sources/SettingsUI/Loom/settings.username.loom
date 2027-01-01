@@ -71,7 +71,9 @@ func moved(l, from, to) = from < to ? slice(l, 0, from) + slice(l, from + 1, to 
 
 on change(slot) {
     if slot == "usernames" {
-        pending = [:]
+        for u in usernames.items ?? [] {
+            if pending[u.username] == u.active { pending[u.username] = nil }
+        }
         if usernames.items != nil {
             seeded = true
             if query == nil { name = savedName() }

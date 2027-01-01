@@ -7,6 +7,7 @@
   "scenarios": {
     "noAnswer": {"libraries": {"peers.setUsernameActive": {"value": null, "delayMs": 45000}, "peers.reorderUsernames": {"value": null, "delayMs": 45000}}},
     "saveTimeout": {"libraries": {"account.setUsername": {"sequence": [{"value": null, "delayMs": 45000}, {"value": null}]}}},
+    "toggleSlow": {"libraries": {"peers.setUsernameActive": {"value": null, "delayMs": 2000}}},
     "toggleFails": {"libraries": {"peers.setUsernameActive": {"error": "failed"}}},
     "toggleLimit": {"libraries": {"peers.setUsernameActive": {"error": "limit"}}},
     "reorderFails": {"libraries": {"peers.reorderUsernames": {"error": "failed"}}},
