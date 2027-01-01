@@ -91,3 +91,23 @@ test "a late refusal of the first Unhide leaves the second one waiting" {
     advance(30000)
     expect(removing == [] && !element("hidden_10").exists)
 }
+
+test "unhiding every channel on screen loads the next ones" {
+    set(items: [["peerId": 10, "title": "Alpha"]], nextOffset: "n1", loading: false)
+    handle("unhide", args: [10])
+    expect(loading && request.offset == "n1")
+    expect(!element("hiddenEmpty").exists)
+    set(page: ["attempt": request.attempt, "items": [["peerId": 20, "title": "Beta"]], "nextOffset": nil, "failed": false])
+    handle("change", args: ["page"])
+    expect(element("hidden_20").exists && !element("hiddenEmpty").exists)
+}
+
+test "a page without visible channels leads to the next page" {
+    set(items: [], nextOffset: nil, loading: true, request: ["attempt": 2, "query": "", "offset": ""], attempt: 2)
+    set(page: ["attempt": 2, "items": [], "nextOffset": "n1", "failed": false])
+    handle("change", args: ["page"])
+    expect(loading && request.offset == "n1" && !element("hiddenEmpty").exists)
+    set(page: ["attempt": request.attempt, "items": [], "nextOffset": nil, "failed": true])
+    handle("change", args: ["page"])
+    expect(!loading && nextOffset == "n1" && element("hiddenEmpty").text == "Couldn't load posts")
+}

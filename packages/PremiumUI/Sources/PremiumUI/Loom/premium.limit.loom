@@ -19,6 +19,7 @@ state limit = ["premium": false, "blocked": false, "locked": false, "kind": "", 
 state usage = nil from account.limitUsage(usageKind(limit.kind), usageGroup(limit))
 state data = ["ready": false]
 state result = nil
+state submitted = false
 
 func usageKind(kind) = [
     "dialog_pinned": "pinned", "dialogs_folder_pinned": "pinned", "dialog_filters_pinned": "pinned",
@@ -131,8 +132,11 @@ component LimitLine() {
 component AcceptButton(acceptTitle, acceptWidth) {
     PremiumLimitAcceptButton(title: acceptTitle, media: limitLottie(data.kind), width: acceptWidth)
         .id("accept").onTap {
-            if !data.blocked { navigate.premium("doubleLimits:" + data.kind) }
-            ui.done()
+            if !submitted {
+                submitted = true
+                if !data.blocked { navigate.premium("doubleLimits:" + data.kind) }
+                ui.done()
+            }
         }
 }
 

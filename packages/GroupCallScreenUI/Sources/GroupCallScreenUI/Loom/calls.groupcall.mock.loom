@@ -358,6 +358,18 @@ scenario "scheduled-refused" {
     ])
 }
 
+scenario "scheduled-slow" {
+    library("calls.toggleReminder", ["sequence": [["delayMs": 100, "error": "failed"], ["delayMs": 100, "value": nil]]])
+    state(data: [
+        "scheduleTimestamp": 1765800083, "clock": 1765800000, "networkState": "connecting",
+    ])
+}
+
+scenario "scheduled-silent" {
+    library("calls.toggleReminder", ["delayMs": 45000, "value": nil])
+    state(data: ["scheduleTimestamp": 1765800083, "clock": 1765800000])
+}
+
 scenario "scheduled-late" {
     state(data: [
         "scheduleTimestamp": 1765799999, "clock": 1765800000, "subscribedToScheduled": true,
@@ -373,6 +385,11 @@ scenario "recording-organizer" {
         ["value": ["button": "ok", "ok": true, "checked": false]],
         ["value": ["button": "ok", "ok": true, "checked": true]],
     ]])
+}
+
+scenario "recording-late-yes" {
+    state(data: ["isRecording": true, "canManageCall": true])
+    library("ui.ask", ["delayMs": 100, "value": ["button": "ok", "ok": true, "checked": false]])
 }
 
 scenario "remove-from-call" {
@@ -503,4 +520,9 @@ scenario "error" {
 
 scenario "silent" {
     library("calls.removeParticipant", ["value": nil, "delayMs": 45000])
+}
+
+scenario "replace-presenter" {
+    state(data: ["mode": "video", "mainVideoMembers": [["peerId": "101", "compactTitle": "Ada", "presentationEndpoint": "ada-screen"]]])
+    library("ui.ask", ["delayMs": 100, "value": ["button": "ok", "ok": true]])
 }

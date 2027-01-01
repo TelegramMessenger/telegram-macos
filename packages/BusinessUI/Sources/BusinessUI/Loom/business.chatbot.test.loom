@@ -185,6 +185,18 @@ test "the page waits for the server and keeps a refused change" {
     expectCall("ui.done", count: 0)
 }
 
+test "Done turns off when the edits are reverted after a refused save" {
+    scenario("refused")
+    handle("addBot", args: [["id": "42", "title": "Helper", "username": "helperbot", "avatar": "", "business": true]])
+    handle("done")
+    advance(400)
+    expect(!saving.loading && changed && saving.enabled == true)
+    handle("removeBot")
+    expect(!changed && saving.enabled == false)
+    handle("addBot", args: [["id": "42", "title": "Helper", "username": "helperbot", "avatar": "", "business": true]])
+    expect(changed && saving.enabled == true)
+}
+
 test "Done points at the chats when a bot for selected chats has none" {
     scenario("connected")
     set(cfg: [...cfg, "access": "selected", "include": []], changed: true)

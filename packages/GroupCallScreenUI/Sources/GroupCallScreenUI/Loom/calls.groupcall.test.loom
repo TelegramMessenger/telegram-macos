@@ -407,6 +407,42 @@ test "a scheduled call viewer sets a reminder with a toast" {
     expectCall("calls.toggleReminder", args: [true])
 }
 
+test "a double click asks for one reminder and a refused one can be asked again" {
+    fixture("scheduled-slow")
+    tap("speak-btn")
+    tap("speak-btn")
+    expectCall("calls.toggleReminder", args: [true], count: 1)
+    advance(100)
+    expectCall("ui.info", count: 1)
+    tap("speak-btn")
+    tap("speak-btn")
+    advance(100)
+    expectCall("calls.toggleReminder", args: [true], count: 2)
+    expectCall("ui.toast", count: 1)
+}
+
+test "a reminder without an answer can be asked again and its late answer says nothing" {
+    fixture("scheduled-silent")
+    tap("speak-btn")
+    advance(30001)
+    expectCall("ui.info", count: 1)
+    tap("speak-btn")
+    expectCall("calls.toggleReminder", args: [true], count: 2)
+    advance(15000)
+    expectCall("ui.toast", count: 0)
+    tap("speak-btn")
+    expectCall("calls.toggleReminder", count: 2)
+}
+
+test "a reminder answer after the call started says nothing" {
+    fixture("scheduled-silent")
+    tap("speak-btn")
+    set(data: mergeRecord(data, ["scheduleTimestamp": nil]))
+    advance(45000)
+    expectCall("ui.toast", count: 0)
+    expectCall("ui.info", count: 0)
+}
+
 test "a reminder that the server refuses says so" {
     fixture("scheduled-refused")
     tap("speak-btn")
@@ -421,6 +457,16 @@ test "a subscribed viewer sees the late countdown and can cancel the reminder" {
     tap("speak-btn")
     expectCall("ui.toast", count: 0)
     expectCall("calls.toggleReminder", args: [false])
+}
+
+test "a yes to stop says nothing when the recording has already stopped" {
+    fixture("recording-late-yes")
+    tap("recording-dot")
+    expectCall("ui.ask", count: 1)
+    set(data: [...data, "isRecording": false])
+    advance(100)
+    expectCall("calls.stopRecording", count: 0)
+    expectCall("ui.toast", count: 0)
 }
 
 test "recording stops and organizer leave choices dispatch only after mock responses" {
@@ -3814,4 +3860,36 @@ test "the size pair changes together and zero does not change call video request
     expect([callWidth(), callHeight()] == [500.125, 701.75])
     expect(state("data").isFullScreen)
     expectCall("ui.publish", args: [["requestVideo", []]], count: 3)
+}
+
+test "a yes to replace a presenter keeps the screen picker closed after the microphone right is lost" {
+    fixture("replace-presenter")
+    tap("screen-btn")
+    set(data: mergeRecord(data, ["mutePermission": false]))
+    advance(100)
+    expectCall("ui.publish", args: [["shareScreencast", false]], count: 0)
+}
+
+test "a yes to replace one presenter does not replace another with the same name" {
+    fixture("replace-presenter")
+    tap("screen-btn")
+    set(data: mergeRecord(data, ["mainVideoMembers": [["peerId": "102", "compactTitle": "Ada", "presentationEndpoint": "other-screen"]]]))
+    advance(100)
+    expectCall("ui.publish", args: [["shareScreencast", false]], count: 0)
+}
+
+test "a yes to replace a presenter opens the screen picker when the presenter already stopped" {
+    fixture("replace-presenter")
+    tap("screen-btn")
+    set(data: mergeRecord(data, ["mainVideoMembers": []]))
+    advance(100)
+    expectCall("ui.publish", args: [["shareScreencast", false]], count: 1)
+}
+
+test "a yes to replace a presenter opens the screen picker while the presenter still shares" {
+    fixture("replace-presenter")
+    tap("screen-btn")
+    set(data: mergeRecord(data, [:]))
+    advance(100)
+    expectCall("ui.publish", args: [["shareScreencast", false]], count: 1)
 }

@@ -343,6 +343,14 @@ test "a free account can open the upgrade from the limit sheet" {
     expectCall("ui.done", count: 1)
 }
 
+test "two clicks on the upgrade open Premium once" {
+    scenario("upgrade")
+    tap("accept")
+    tap("accept")
+    expectCall("navigate.premium", args: ["doubleLimits:dialog_filters"], count: 1)
+    expectCall("ui.done", count: 1)
+}
+
 test "a blocked account dismisses the limit sheet without an upgrade" {
     scenario("blocked")
     tap("ok")
