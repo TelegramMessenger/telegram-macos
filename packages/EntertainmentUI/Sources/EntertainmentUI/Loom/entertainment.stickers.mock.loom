@@ -148,3 +148,7 @@ scenario "addFails" {
 scenario "installLater" {
     library("stickers.installSet", ["value": "a", "delayMs": 50])
 }
+
+scenario "packNoAnswer" {
+    library("stickers.installSet", ["value": "a", "delayMs": 45000])
+}

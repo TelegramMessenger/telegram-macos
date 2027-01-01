@@ -20,6 +20,8 @@ import app
 import stickerPanel
 import ui
 import text
+import time
+import "telegram:refusals"
 import glyphs from "./entertainment.emoji.glyphs.loom"
 import searchRules from "./entertainment.emoji.search.loom"
 import "./entertainment.panel.shared.loom"
@@ -529,9 +531,11 @@ on addPack(packId) {
         packPending = packPending + [packId]
         let requested = generation
         try {
-            let added = await stickers.installSet(packId)
+            let added = await race(stickers.installSet(packId), time.sleep(saveReplyTimeout))
             packPending = filter(packPending, p => p != packId)
-            if added == nil {
+            if added == true {
+                ui.info(refusal("timeout"))
+            } else if added == nil {
                 ui.info(l10n("UnknownError"))
             } else if requested == generation && searching() {
                 emit("selectTab", "pack." + added)

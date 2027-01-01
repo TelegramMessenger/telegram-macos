@@ -668,3 +668,16 @@ test "cells ask for their pictures again when the released catalog comes back" {
     set(width: 350, canCreate: false, packs: ["epoch": 1, "installed": [["packId": "p", "title": "Pack", "items": [["id": "s", "w": 13, "h": 13, "premium": false]]]]])
     expectCall("app.rowContent", args: ["stickerPanel:c:pack.p:s", 1, cellSide()])
 }
+
+test "a found pack that gets no answer gives its button back after 30 seconds and says so" {
+    scenario("packNoAnswer")
+    set(query: "cat", search: ["request": "cat", "found": [["packId": "a", "title": "Cats", "count": 8, "installed": false, "items": [["id": "1", "premium": false]]]]])
+    tap("packAction.found.a")
+    advance(29999)
+    expect(packPending == ["a"])
+    advance(1)
+    expect(packPending == [] && searching())
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    tap("packAction.found.a")
+    expectCall("stickers.installSet", args: ["a"], count: 2)
+}
