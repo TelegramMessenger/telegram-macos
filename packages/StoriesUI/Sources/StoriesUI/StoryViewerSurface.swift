@@ -958,7 +958,7 @@ public enum StoryViewerLoomLibrary {
 
             let parabollic = makeParabollic
             let play: (LoomHostView, TelegramMediaFile) -> Void = { [weak self] container, icon in
-                let layer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: icon.fileId.id, file: icon, emoji: ""), size: NSMakeSize(100, 100), playPolicy: .once)
+                let layer = InlineStickerItemLayer(account: context.account, file: icon, size: NSMakeSize(100, 100), playPolicy: .once)
                 layer.isPlayable = true
                 layer.frame = NSMakeRect((container.frame.width - layer.frame.width) / 2, (container.frame.height - layer.frame.height) / 2, layer.frame.width, layer.frame.height)
                 container.layer?.addSublayer(layer)

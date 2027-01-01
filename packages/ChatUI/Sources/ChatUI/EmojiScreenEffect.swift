@@ -11,6 +11,7 @@ import SceneEffects
 import TelegramContext
 import Strings
 import TelegramTheme
+import TelegramUtils
 
 enum ChatScreenEffectMode {
     case effect
@@ -250,7 +251,7 @@ public final class EmojiScreenEffect {
         let data: Signal<Data?, NoError>
         switch value {
         case let .custom(fileId):
-            data = combineLatest(context.reactions.stateValue |> take(1), context.inlinePacksContext.load(fileId: fileId)) |> map { state, file in
+            data = combineLatest(context.reactions.stateValue |> take(1), EmojiFrames.file(id: fileId, context: context)) |> map { state, file in
                 return state?.reactions.first(where: {
                     $0.value.string == file?.customEmojiText
                 })
@@ -326,7 +327,7 @@ public final class EmojiScreenEffect {
         case .builtin:
             file = context.reactions.stateValue |> take(1) |> map { $0?.reactions.first(where: { $0.value == value })?.activateAnimation._parse() }
         case let .custom(fileId):
-            file = context.inlinePacksContext.load(fileId: fileId) |> take(1) |> map { $0?.isAnimatedSticker == true ? $0 : nil }
+            file = EmojiFrames.file(id: fileId, context: context) |> take(1) |> map { $0?.isAnimatedSticker == true ? $0 : nil }
         case .stars:
             return
         }

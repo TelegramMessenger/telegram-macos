@@ -426,6 +426,8 @@ public enum EmojiFrames {
                 if cancelled.with({ $0 }) { started.dispose() } else { batch.set(started) }
             }
         }
+
+        public static func shared(for engine: TelegramEngine) -> Files { EmojiFrames.files(for: engine) }
     }
 
     private final class AccountFilesEntry {
