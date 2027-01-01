@@ -91,7 +91,6 @@ if let groupURL = ApiEnvironment.legacyContainerURL {
     armCrashMarker(folder: groupURL.appendingPathComponent(ApiEnvironment.prefix).path)
 }
 
-LoomView.scrollInverted = { System.isScrollInverted }
 LoomAgentDocs.install()
 LoomCompilerClient.install()
 IsolatedLoomAssets.install()

@@ -1104,7 +1104,7 @@ private func runAIAssistantSelfTest(context: AccountContext) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
                 func chatsButton(in view: NSView) -> (any NSAccessibilityProtocol)? {
                     guard !view.isHiddenOrHasHiddenAncestor else { return nil }
-                    if view is LoomView, view.identifier?.rawValue == "chat.screen" {
+                    if view is any LoomPageView, view.identifier?.rawValue == "chat.screen" {
                         return view.accessibilityChildren()?.compactMap { $0 as? any NSAccessibilityProtocol }.first {
                             $0.accessibilityLabel() == "Chats"
                         }
