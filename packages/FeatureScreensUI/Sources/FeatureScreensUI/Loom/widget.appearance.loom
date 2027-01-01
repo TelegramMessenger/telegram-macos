@@ -8,6 +8,8 @@ requires account
 import ui
 import account
 import themes
+import time
+import "telegram:refusals"
 import "./widget.shared.loom"
 
 state data = nil from themes.catalog()
@@ -20,7 +22,7 @@ on mode(id) {
         pending = id
         try {
             if id == "system" { account.setNightMode("system") }
-            else { await themes.pickTheme(id, true) }
+            else if (await race(themes.pickTheme(id, true), time.sleep(saveReplyTimeout))) == true { ui.info(refusal("timeout")) }
         } catch err {
             if err != "cancelled" { ui.info(l10n("UnknownError")) }
         }
