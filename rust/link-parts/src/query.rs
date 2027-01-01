@@ -20,7 +20,7 @@ impl Query {
                 continue;
             }
             let value = &part[key.len() + 1..];
-            let value = if is_form { &replaced(value, '+', " ") } else { value };
+            let value = if is_form || name == "text" { &replaced(value, '+', " ") } else { value };
             query.values.push((name, decoded_value(value)));
         }
         query

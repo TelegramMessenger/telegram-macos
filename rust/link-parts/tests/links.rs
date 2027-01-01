@@ -68,3 +68,30 @@ fn a_plain_percent_sign_leaves_the_text_readable() {
         assert_eq!(Query::read(&format!("a?b={value}"), false).values, [("b".into(), text.into())], "{value}");
     }
 }
+
+#[test]
+fn a_plus_in_the_text_for_a_chat_is_a_space() {
+    for (value, text) in [
+        ("Hello+world", "Hello world"),
+        ("%D0%9A%D0%B0%D0%BA+%D0%B4%D0%B5%D0%BB%D0%B0%3F", "Как дела?"),
+        ("C%2B%2B+course%20today", "C++ course today"),
+        ("2%2B2", "2+2"),
+        ("20%+off", "20% off"),
+        ("%40bot+hi", " @bot hi"),
+    ] {
+        let draft = |name: &str| chat(name, None, Some(Action::Draft(text.into())));
+        assert_eq!(web(&format!("durov?text={value}")), draft("durov"), "{value}");
+        assert_eq!(web(&format!("+12025550123?Text={value}")), draft("12025550123"), "{value}");
+        assert_eq!(scheme_link(&format!("tg://resolve?domain=durov&text={value}"), ALL), draft("durov"), "{value}");
+        assert_eq!(scheme_link(&format!("tg://resolve?phone=12025550123&text={value}"), ALL), draft("12025550123"));
+    }
+    let attach = Action::AttachBot { bot: "durov".into(), start: None, choices: Some("users+bots".into()) };
+    assert_eq!(web("durov?startattach&choose=users+bots"), chat("durov", None, Some(attach)));
+    let invite = Link::InviteBot {
+        name: "durov".into(),
+        start: None,
+        rights: Some("post_messages+edit_messages".into()),
+        is_channel: true,
+    };
+    assert_eq!(web("durov?startchannel&admin=post_messages+edit_messages"), Some(invite));
+}
