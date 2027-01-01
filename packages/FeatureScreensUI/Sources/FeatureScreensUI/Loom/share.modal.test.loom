@@ -581,6 +581,27 @@ test "Escape keeps the recipient search while removing its keyboard mark" {
     expectCall("ui.pass", count: 0)
 }
 
+test "Escape leaves the empty recipient field without discarding the chosen chats" {
+    handle("togglePeer", args: ["400", "Bob", false, ""])
+    focus("search")
+    expect(showCaption())
+    handle("key", args: ["escape"])
+    expectCall("ui.unfocus", count: 1)
+    expectCall("ui.pass", count: 0)
+    expect(count(tokens) == 1 && tokens[0].id == "400")
+}
+
+test "Escape in a topic list or a plain search still goes back" {
+    focus("search")
+    set(destinations: [["kind": "forum", "peerId": "40", "title": "Forum"]])
+    handle("key", args: ["escape"])
+    set(destinations: [], multipleSelection: false)
+    focus("search")
+    handle("key", args: ["escape"])
+    expectCall("ui.unfocus", count: 0)
+    expectCall("ui.pass", count: 2)
+}
+
 test "escape clears the recipient search before the box closes" {
     set(query: "Lab")
     handle("key", args: ["escape"])
