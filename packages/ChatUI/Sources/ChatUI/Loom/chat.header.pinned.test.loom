@@ -503,3 +503,12 @@ test "A hidden preview keeps its place and never takes the banner's click" {
     tap("dismiss")
     expectEvent("dismissPinned", args: [""])
 }
+
+test "pinned assistant tasks respect Reduce Motion and leave the open target in place" {
+    set(width: 380, panel: ["items": [], "tasks": true, "reduceMotion": false])
+    expect(element("cloud").frame.width == 34 && element("open").frame.width == 400)
+    set(panel: ["items": [], "tasks": true, "reduceMotion": true])
+    expect(element("cloud").exists && element("cloud").frame.width == 34 && element("open").frame.width == 400)
+    set(panel: ["items": [], "tasks": false, "reduceMotion": false])
+    expect(!element("cloud").exists)
+}

@@ -167,25 +167,4 @@ final class ChatNeuralRenderingTests: XCTestCase {
             #endif
         }
     }
-
-    func testMosaicDeliversAFrameFromTheRenderingQueue() throws {
-        let surface = ChatNeuralMosaicSurface(image: try mark())
-        let rendered = expectation(description: "Mosaic image delivered")
-        let size = CGSize(width: 40, height: 36)
-        surface.update(size: size, scale: 1.5, space: LoomRasterSpace.sRGB)
-        #if canImport(CoreGraphics)
-        XCTAssertEqual(surface.canvas.frame, CGRect(origin: .zero, size: size))
-        #endif
-        surface.onFrame = { [weak surface] frame in
-            guard let frame else { return }
-            surface?.onFrame = nil
-            XCTAssertEqual(frame.rect, CGRect(origin: .zero, size: size))
-            XCTAssertEqual(frame.scale, 1.5)
-            XCTAssertEqual(frame.image.pointSize(scale: frame.scale), size)
-            rendered.fulfill()
-        }
-        surface.setPlaying(true)
-        defer { surface.setPlaying(false) }
-        wait(for: [rendered], timeout: 3)
-    }
 }

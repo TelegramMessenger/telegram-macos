@@ -27,7 +27,6 @@ let deps: [(String, String)] = [
     ("FeatureNavigation", "../FeatureNavigation"),
     ("HiddenChats", "../HiddenChats"),
     ("InputDataUI", "../InputDataUI"),
-    ("NeuralActivityViews", "../NeuralActivityViews"),
     ("TelegramContext", "../TelegramContext"),
     ("TelegramMedia", "../TelegramMedia"),
     ("TelegramTheme", "../TelegramTheme"),

@@ -142,12 +142,9 @@ final class ChatPinnedLoomView: ChatMediaPanel {
         return .record(content.merging(actions).merging([
             "totalCount": .int(current.totalCount), "pinIndex": .int(current.index), "scale": .double(System.backingScale),
             "dismiss": .string(images.named.name("dismiss", image: icon)), "dismissWidth": .double(icon.backingSize.width), "dismissHeight": .double(icon.backingSize.height),
-            "tasks": .bool(tasks), "unpins": .bool(unpins), "protect": .bool(protected)
+            "tasks": .bool(tasks), "unpins": .bool(unpins), "protect": .bool(protected),
+            "reduceMotion": .bool(Platform.current.accessibility.reduceMotion)
         ]))
-    }
-
-    override func hostedLayer(_ element: any LoomMediaSlot) -> LoomHostedLayer? {
-        tasks && element.image == "pinned:tasks" ? ActivitySurfaceHost(document?.view, ancestor: documentKey + "|open") : nil
     }
 
     func updateCopyProtection(_ enabled: Bool) {
