@@ -4,9 +4,11 @@ use crate::error::Error;
 use crate::math::{self, IDENTITY, Mat3, Vec3};
 use crate::parallel::{parts, share};
 use crate::payload::Mesh;
+use std::ops::Range;
 
 const HEADER: usize = 84;
 const FACET: usize = 50;
+const SMALL_LETTERS: u64 = 0x2020_2020_2020_2020;
 
 struct Placement {
     matrix: Mat3,
@@ -41,20 +43,27 @@ fn facet_count(bytes: &[u8]) -> Option<usize> {
     Some(u32::from_le_bytes([count[0], count[1], count[2], count[3]]) as usize)
 }
 
+fn keyword(words: &ByteCursor, word: Range<usize>) -> u64 {
+    words.key_of(word) | SMALL_LETTERS
+}
+
 fn is_binary(bytes: &[u8]) -> bool {
     if facet_count(bytes).is_some_and(|count| bytes.len() == HEADER + count * FACET) {
         return true;
     }
     let mut cursor = ByteCursor::new(bytes, 0);
     match cursor.word() {
-        Some(first) => cursor.key_of(first) != key(b"solid"),
+        Some(first) => keyword(&cursor, first) != key(b"solid") | SMALL_LETTERS,
         None => true,
     }
 }
 
 pub fn read(bytes: &[u8], assembly: &mut Assembly, threads: usize) -> Result<(), Error> {
-    let mesh =
+    let mut mesh =
         if is_binary(bytes) { read_binary(bytes, assembly, threads)? } else { read_ascii(bytes, assembly, threads)? };
+    if mesh.indices.is_empty() && facet_count(bytes).is_some_and(|count| count <= (bytes.len() - HEADER) / FACET) {
+        mesh = read_binary(bytes, assembly, threads)?;
+    }
     let material = assembly.default_material()?;
     assembly.add_unindexed(Mesh { material, ..mesh })
 }
@@ -149,9 +158,9 @@ fn vector(words: &mut ByteCursor, limit: usize) -> Option<Vec3> {
     Some([x, y, z])
 }
 
-const FACET_KEY: u64 = key(b"facet");
-const VERTEX_KEY: u64 = key(b"vertex");
-const END_KEY: u64 = key(b"endfacet");
+const FACET_KEY: u64 = key(b"facet") | SMALL_LETTERS;
+const VERTEX_KEY: u64 = key(b"vertex") | SMALL_LETTERS;
+const END_KEY: u64 = key(b"endfacet") | SMALL_LETTERS;
 const PARALLEL_BYTES: usize = 1 << 20;
 
 struct Chunk {
@@ -169,7 +178,7 @@ fn is_line_start(bytes: &[u8], at: usize) -> bool {
 
 fn starts_facet(bytes: &[u8], start: usize, end: usize) -> bool {
     let mut words = ByteCursor::new(bytes, start);
-    words.word_in(end).is_some_and(|word| words.key_of(word) == FACET_KEY)
+    words.word_in(end).is_some_and(|word| keyword(&words, word) == FACET_KEY)
 }
 
 fn split(bytes: &[u8], parts: usize) -> Vec<usize> {
@@ -196,7 +205,7 @@ fn split(bytes: &[u8], parts: usize) -> Vec<usize> {
     bounds
 }
 
-fn parse_chunk(bytes: &[u8], range: std::ops::Range<usize>, cap: usize, placement: &Placement) -> Chunk {
+fn parse_chunk(bytes: &[u8], range: Range<usize>, cap: usize, placement: &Placement) -> Chunk {
     let mut cursor = ByteCursor::within(bytes, range.clone());
     let reserve = (range.len() / 48 + 1).min(cap);
     let mut chunk = Chunk {
@@ -215,7 +224,7 @@ fn parse_chunk(bytes: &[u8], range: std::ops::Range<usize>, cap: usize, placemen
         let Some(word) = words.word_in(line.end) else {
             continue;
         };
-        match words.key_of(word) {
+        match keyword(&words, word) {
             FACET_KEY => {
                 words.word_in(line.end);
                 normal = vector(&mut words, line.end).unwrap_or([0.0; 3]);

@@ -30,6 +30,13 @@ public final class LoomChainedImageSource: LoomLayeredImageSource {
         (self.names, self.fallback, self.forwardsInlineMedia, self.localTransforms, self.loadLocal) = (names, fallback, forwardsInlineMedia, localTransforms, load)
     }
 
+    public convenience init(prefix: String, _ image: @escaping (String) -> LoomPixelImage?) {
+        self.init(.prefix(prefix)) { name, _, _, _, update in
+            update(image(name), false)
+            return nil
+        }
+    }
+
     public func owns(_ name: String) -> Bool { names.contains(name) }
     public func ownSize(_ name: String, scale: CGFloat) -> CGSize? { localSize(name, scale) }
     public func appliesTransforms(_ name: String) -> Bool { owns(name) ? localTransforms(name) : fallback?.appliesTransforms(name) == true }

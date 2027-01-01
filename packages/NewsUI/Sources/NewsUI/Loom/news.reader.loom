@@ -192,6 +192,14 @@ on postMenu(id) {
     }
 }
 
+on liveScroll(phase, y, id, t) {
+    if phase != "changed" { emit("liveScroll", id, phase == "began") }
+}
+
+on newsShowTile(id) {
+    scroll.to(id, "nearest", false)
+}
+
 on newsTile(key, index) {
     newsList.openTile(key, index)
 }

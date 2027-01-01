@@ -261,7 +261,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
     private var adPlacements: [String: Data] = [:]
     private var selectable: [String] = []
     private(set) var lastSelected = ""
-    private var highlighted: String { screen?.loomView?.value(of: "highlighted")?.asString ?? "" }
+    private var highlighted: String { screen?.slotValue("highlighted")?.asString ?? "" }
     private var impressions: [String: Data] = [:]
     private var visibilityWatch: PlatformWindowWatch?
     private var skinObserver: NSObjectProtocol?
@@ -297,8 +297,8 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
         }
     }
     private var bottomInset: CGFloat { screen?.containerContentInsets.bottom ?? 0 }
-    var currentWindow: HandlerWindow? { screen?.loomView?.handlerWindow }
-    var menuView: LoomView? { screen?.loomView }
+    var currentWindow: HandlerWindow? { screen?.platformView?.window as? HandlerWindow }
+    var menuView: (any LoomPageView)? { screen?.platformView }
     var payload: ChatListSearchPayload? { currentPayload }
     private let menus = ChatListRowLoomMenu()
     private var adReport: Disposable?
@@ -306,16 +306,16 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
     func reportAd(_ key: String, _ start: (@escaping () -> Void) -> Disposable) {
         guard adReport == nil else { return }
         var finished = false
-        screen?.loomView?.publish("reportingAd", .string(key))
+        screen?.platformView?.publish("reportingAd", .string(key))
         let work = start { [weak self] in
             finished = true
             self?.adReport = nil
-            self?.screen?.loomView?.publish("reportingAd", .string(""))
+            self?.screen?.platformView?.publish("reportingAd", .string(""))
         }
         if !finished { adReport = work }
     }
     var isInteractive: Bool {
-        guard onStage, let view: PlatformHost = screen?.loomView, let window = view.hostWindow else { return false }
+        guard onStage, let view: PlatformHost = screen?.platformView, let window = view.hostWindow else { return false }
         let state = Platform.current.application.windowState(window)
         return state.isOrderedIn && !state.isMinimized && !view.isConcealed && !view.exposedBounds.isEmpty
     }
@@ -356,14 +356,14 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
         self.screen = screen
         if let skinObserver { NotificationCenter.default.removeObserver(skinObserver) }
         skinObserver = NotificationCenter.default.addObserver(forName: LoomSkinHost.changed, object: nil, queue: .main) { [weak self] _ in
-            self?.screen?.loomView?.publish("tokens", LoomSkinHost.chat?.tokens ?? .record(LoomRecord()))
+            self?.screen?.platformView?.publish("tokens", LoomSkinHost.chat?.tokens ?? .record(LoomRecord()))
         }
         let miniAppMenu = ChatListMiniAppMenu()
         screen.onEvent = { [weak self] action, args in
             guard let self else { return }
             switch action {
             case "connect":
-                if let view = self.screen?.loomView { self.connect(view) }
+                if let view = self.screen?.platformView { self.connect(view) }
                 stage(action)
             case "enter", "leave", "top":
                 stage(action)
@@ -375,7 +375,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
                 guard let key = args.first?.asString, let token = args.dropFirst().first?.asInt else { return }
                 if action == "miniAppMenu" {
                     guard self.current(key, token: token) != nil,
-                          let text = args.dropFirst(2).first?.asString, let view = self.screen?.loomView else { return }
+                          let text = args.dropFirst(2).first?.asString, let view = self.screen?.platformView else { return }
                     miniAppMenu.show(key: key, text: text, in: view)
                 } else if action == "revealSection", self.current(key, token: token) != nil, let section = args.dropFirst(2).first?.asString, !section.isEmpty {
                     self.runWorkerAction("toggleReveal", [.string(section)])
@@ -386,11 +386,12 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
         }
     }
 
-    private func connect(_ view: LoomView) {
-        let backgroundWorker = WorkerState(runtime: Rules(document: view.pageDocument, environment: view.pageEnvironment, trust: .app))
+    private func connect(_ view: any LoomPageView) {
+        guard let document = view.pageDocument else { return }
+        let backgroundWorker = WorkerState(runtime: Rules(document: document, environment: view.pageEnvironment, trust: .app))
         _ = worker.swap(backgroundWorker)
         view.onWindowChange = { [weak self] change in
-            guard let self, let view = self.screen?.loomView else { return }
+            guard let self, let view = self.screen?.platformView else { return }
             if case let .attachment(window) = change {
                 let previous = self.lastWindow
                 self.lastWindow = window as? HandlerWindow
@@ -410,15 +411,6 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
                 return self.peerForKey(id).map(ChatListDropTarget.Item.peer)
             }
         }
-        view.requiresTopmostPressTarget = { $0.style.id.hasPrefix("mini-app-") }
-        view.usesWindowPointerForPressTarget = view.requiresTopmostPressTarget
-        view.lazyMargin = 0
-        view.lazyKeep = 0.25
-        view.lazyViewportPadding = 0
-        view.renderMargins = (create: 0, keep: 0)
-        view.prewarmsListText = false
-        view.shapesOffMain = false
-        view.preferLayerBackedListRendering()
     }
 
     func peerForKey(_ key: String) -> EngineRawPeer? {
@@ -550,7 +542,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
     }
 
     func showRowMenu(_ menu: ChatListRowMenu, event: PlatformInputEvent) {
-        guard let screen, let view = screen.loomView else { return }
+        guard let screen, let view = screen.platformView else { return }
         menus.present(menu, in: view, options: LoomMenuOptions(event: event)) { record in
             _ = screen.handle("rowMenu", [record])
         }
@@ -593,7 +585,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
             avatars.replacePeers([EngineRawPeer]())
             selectable.removeAll()
             clearSelection()
-            screen?.loomView?.publish("results", .list([]))
+            screen?.platformView?.publish("results", .list([]))
         }
         updateVisibilityObserver()
     }
@@ -611,7 +603,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
         }
     }
 
-    static func updateStoryLoading(_ loading: Bool, key: String, valid: () -> Bool, in view: LoomView) {
+    static func updateStoryLoading(_ loading: Bool, key: String, valid: () -> Bool, in view: any LoomPageView) {
         if loading, valid() {
             view.publish("storyLoading", .string(key))
         } else if view.value(of: "storyLoading")?.asString == key {
@@ -621,7 +613,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
 
     func storyIndex(peerId: EnginePeer.Id, key: String, token: Int, unavailable: @escaping () -> Void) -> StoryInitialIndex {
         let valid = activation(key, token: token)
-        let view = screen?.loomView
+        let view = screen?.platformView
         return StoryInitialIndex(peerId: peerId, id: nil, messageId: nil, transitionSlot: { [weak self, weak view] requestedPeer, _, _ in
             guard requestedPeer == peerId, self?.isInteractive == true else { return nil }
             return view?.interactionView(id: "avatar-" + key).map(ObjectIdentifier.init)
@@ -682,7 +674,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
     }
 
     var isAllLoading: Bool {
-        let records = screen?.loomView?.value(of: "results")?.asList ?? []
+        let records = screen?.slotValue("results")?.asList ?? []
         return !records.isEmpty && records.allSatisfy { item in
             if case let .record(fields) = item { return fields["id"]?.asString == "loading" }
             return false
@@ -693,11 +685,11 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
         guard isInteractive, let context, let unlock = approvalUnlockTimestamp else {
             approvalTimer?.invalidate()
             approvalTimer = nil
-            screen?.loomView?.publish("countdown", .string(""))
+            screen?.platformView?.publish("countdown", .string(""))
             return
         }
         let remaining = max(0, Int(unlock) - Int(context.timestamp))
-        screen?.loomView?.publish("countdown", .string(L.globalSearch.emptyTitleFreeUnlocksIn(timerText(remaining))))
+        screen?.platformView?.publish("countdown", .string(L.globalSearch.emptyTitleFreeUnlocksIn(timerText(remaining))))
         if remaining == 0 {
             approvalTimer?.invalidate()
             approvalTimer = nil
@@ -717,7 +709,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
     }
 
     private func updateVisibilityObserver() {
-        guard let screen, screen.loomView != nil else { return }
+        guard let screen, screen.platformView != nil else { return }
         guard needsVisibilityCheck else {
             screen.onStateUpdate = nil
             visibilityWatch = nil
@@ -733,8 +725,8 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
     }
 
     private func visibleViewport() -> Viewport? {
-        guard let view = screen?.loomView, !view.hasPendingUpdate, let scroll = view.firstScroll() else { return nil }
-        var frame = view.absoluteFrame(scroll)
+        guard let view = screen?.platformView, !view.hasPendingUpdate, let scroll = view.pageScroll else { return nil }
+        var frame = scroll.frame
         frame.size.height = max(0, frame.height - bottomInset)
         let visible = frame.intersection(view.exposedBounds)
         guard !visible.isEmpty else { return nil }
@@ -760,11 +752,10 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
     }
 
     private func checkVisibleResults(_ viewport: Viewport) {
-        guard let view = screen?.loomView else { return }
+        guard let view = screen?.platformView else { return }
         if impressions.count < adPlacements.count {
             for (key, adId) in adPlacements {
-                guard impressions[key] != adId, let element = view.element(id: key),
-                      view.absoluteFrame(element).intersects(viewport.visible) else { continue }
+                guard impressions[key] != adId, view.pageRect(id: key)?.intersects(viewport.visible) == true else { continue }
                 impressions[key] = adId
                 onAdImpression?(adId)
             }
@@ -778,24 +769,23 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
         wasNearEnd = nearEnd
     }
 
-    func clearHighlight() { screen?.loomView?.publish("highlighted", .string("")) }
+    func clearHighlight() { screen?.platformView?.publish("highlighted", .string("")) }
 
     func clearSelection() { select("") }
 
     func select(_ key: String) {
         lastSelected = key
-        screen?.loomView?.publish("selected", .string(key))
+        screen?.platformView?.publish("selected", .string(key))
     }
 
     func scrollToTop() {
-        guard let view = screen?.loomView, let scroll = view.firstScroll() else { return }
-        view.scroll(scroll, by: -scroll.scrollOffset.y)
+        screen?.platformView?.scrollPage(to: 0, animated: false)
     }
 
     func moveHighlight(_ name: String) {
         guard !showingPreviousResults, let screen else { return }
         _ = screen.handle("moveResult", [.string(name), .list(selectable.map(Value.string))])
-        if !highlighted.isEmpty { screen.loomView?.revealWhenReady(id: highlighted, flash: false) }
+        if !highlighted.isEmpty { screen.platformView?.revealWhenReady(id: highlighted, flash: false) }
     }
 
     func keyboardSelection(direction: Int? = nil, wraps: Bool = false, first: Bool = true) -> Placement? {
@@ -835,6 +825,9 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
             "previewTop": .double(previewTop),
             "previewWidth": .double(item.messageWidth), "divider": .bool(true)
         ]
+        if let titlePeer = item.renderedPeer?.chatOrMonoforumMainPeer?._asPeer() ?? item.peer, titlePeer.id != accountPeerId {
+            fields["statusTitle"] = .record(LoomPeerRecord.marks(titlePeer))
+        }
         if let miniApp = item.miniAppCaption {
             fields["miniAppButton"] = miniApp.button(rowHeight: item.height, margin: item.margin, pinned: item.isPinned)
         }

@@ -12,9 +12,7 @@ import TelegramUtils
 final class ChatHistoryHeaders {
     private unowned let pins: ChatHistoryPins
     private var list: ChatLoomHistoryList? { pins.list }
-    private(set) lazy var assets = ChatLoomDrawnServiceAssets(rowForKey: { [weak pins] in pins?.list?.item(for: $0) }, topicColor: { [weak self] in self?.ink ?? $0.color },
-                                                              topicChanged: { [weak self] _ in self?.update() })
-    private var ink: PlatformColor = .black
+    private(set) lazy var assets = ChatLoomDrawnServiceAssets(rowForKey: { [weak pins] in pins?.list?.item(for: $0) })
     private var floating = Set<Int>()
     private var hidingScheduled = false
     private let countRequest = MetaDisposable()
@@ -30,7 +28,7 @@ final class ChatHistoryHeaders {
         guard let first = rows.last?.item else { return pins.send("historyHeaders", [.null, .list([])]) }
         let presentation = items.lazy.compactMap { ($0 as? ChatHistoryMessageRow)?.presentation ?? ($0 as? ChatLoomHistoryDateItem)?.presentation }.first ?? first.presentation
         let lite = isLite
-        ink = lite(.blur) ? presentation.chatServiceItemTextColor : presentation.colors.text
+        let ink = lite(.blur) ? presentation.chatServiceItemTextColor : presentation.colors.text
         let page: Value = .record([
             "fontSize": .double(presentation.fontSize), "ink": color(ink),
             "vertical": .bool(first.entry.additionalData.monoforumState == .vertical), "list": .bool(!presentation.bubbled),
@@ -46,22 +44,17 @@ final class ChatHistoryHeaders {
             return .record([
                 "id": .string(String(key)), "key": .int(key), "row": .int(row), "h": .double(ChatLoomHistoryList.height(item)),
                 "kind": .string(date == nil ? "topic" : "date"), "title": .string(item.accessibilityLabel ?? ""), "enabled": .bool(item.interaction != nil),
-                "counts": .bool(date?.messageCountLocation != nil), "forum": .bool(item.kind == .forumTopic), "icon": icon(item, key: key)
+                "counts": .bool(date?.messageCountLocation != nil), "forum": .bool(item.kind == .forumTopic), "icon": icon(item, key: key, ink: ink)
             ])
         })])
     }
 
     private func color(_ color: PlatformColor) -> Value { .string(ChatLoomTextBubble.color(color)) }
 
-    private func icon(_ item: ChatLoomHistorySeparatorItem, key: Int) -> Value {
+    private func icon(_ item: ChatLoomHistorySeparatorItem, key: Int, ink: PlatformColor) -> Value {
         guard let topic = item as? ChatLoomHistoryTopicItem else { return .null }
-        if topic.kind == .forumTopic { return ChatLoomDrawnService.topicIconSource(topic, key: key, color: ink, assets: assets) }
+        if topic.kind == .forumTopic { return ChatLoomDrawnService.topicIconSource(topic, key: key, color: ink) }
         return .record(["image": .string(ChatLoomDrawnServiceAssets.name(.topicAvatar, key: key, item: topic))])
-    }
-
-    func layer(_ element: any LoomMediaSlot) -> LoomHostedLayer? {
-        guard let key = ChatLoomDrawnService.topicEmojiKey(element.image), let topic = list?.item(for: key) as? ChatLoomHistoryTopicItem else { return nil }
-        return ChatLoomDrawnService.hostedTopicEmoji(row: topic, source: element.image, size: element.frame.size, tint: ink)
     }
 
     func perform(_ name: String, _ arguments: [Value]) -> Bool {

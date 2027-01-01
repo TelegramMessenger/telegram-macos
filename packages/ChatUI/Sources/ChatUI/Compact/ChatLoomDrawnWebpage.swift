@@ -200,19 +200,6 @@ protocol ChatLoomWebpageHost: AnyObject {
 }
 
 extension ChatLoomDrawnWebpage {
-    static func stickerFile(argument: String, host: ChatLoomWebpageHost) -> ChatLoomDrawnFileStickerLayer.Source? {
-        let parts = argument.split(separator: ".", maxSplits: 1).map(String.init)
-        guard parts.count == 2, let layout = host.webpageLayout else { return nil }
-        if parts[0] == "sticker" {
-            guard let media = layout as? WPMediaLayout, let file = media.media as? TelegramMediaFile else { return nil }
-            return (file, media.context)
-        }
-        if parts[0] == "prize", let article = layout as? WPArticleLayout, let file = article.auctionAttribute?.gift.generic?.file {
-            return (file, article.context)
-        }
-        return nil
-    }
-
     static var items: [String: WeakItem] = [:]
     private static let itemsLock = NSLock()
 

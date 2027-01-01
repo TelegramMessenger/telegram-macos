@@ -21,7 +21,7 @@ func installChatInputPanelHooksIfNeeded() {
 }
 
 extension ChatInteraction {
-    func launchMediaSendFlight(_ view: LoomView, _ rect: CGRect, _ layer: LoomHostLayer?, _ mediaId: EngineMedia.Id) {
+    func launchMediaSendFlight(_ view: any LoomPageView, _ rect: CGRect, _ layer: LoomHostLayer?, _ mediaId: EngineMedia.Id) {
         guard let mediaSendFlight else { return }
         if let flight = ChatMediaSendFlightSource(view: view, rect: rect, sourceLayer: layer, capture: view.snapshotPicture(in: rect)) {
             mediaSendFlight.launch(flight, mediaId: mediaId)

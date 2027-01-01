@@ -50,7 +50,7 @@ final class StartRecoveryTests: FolderTestCase {
         answer("secondary")
         XCTAssertNotNil(start.app)
         XCTAssertNil(start.recovery)
-        XCTAssertNil(content?.superview)
+        XCTAssertNil(content?.platformView.superview)
         XCTAssertNil(start.window.closeInterceptor)
         XCTAssertFalse(isLocalWipePending(rootPath: root.path))
         try Data("11 3\n".utf8).write(to: marker)

@@ -1,6 +1,7 @@
 import text
 import amounts from "telegram:amounts"
 import counts from "telegram:counts"
+import markdown from "telegram:markdown"
 import rights from "telegram:rights"
 import "./peer.info.identity.loom"
 import "./peer.info.action-order.loom"
@@ -14,9 +15,19 @@ state photoShownExpanded = false
 func section(kind, rows) = ["kind": kind, "rows": rows]
 func withFooter(kind, rows, footers) = ["kind": kind, "rows": rows, "footers": footers]
 
+func boldRanges(runs) = reduce(runs, ["at": 0, "ranges": []], (acc, run) => [
+    "at": acc.at + utf16(run.text), "ranges": run.bold == true ? acc.ranges + [[acc.at, utf16(run.text)]] : acc.ranges]).ranges
+
+on footerText(d) {
+    let runs = d.kind == "photoFooter" ? [["text": d.markdown]] : markdown.spans(d.markdown, ["bold": ["bold": true]])
+    let links = unique(map(filter(runs, run => run.link != nil), run => run.link))
+    result = ["plain": join(map(runs, run => run.text), ""), "bold": boldRanges(runs), "links": links,
+        "wholeLink": count(links) == 1 && all(runs, run => run.link != nil || trim(run.text) == "") && any(runs, run => run.link != nil && trim(run.text) != "")]
+}
+
 on editorFooter(d) {
     let padded = d.kind == "botFooter" || d.kind == "notesFooter"
-    let weight = padded ? "bold" : "medium"
+    let weight = d.kind == "photoFooter" ? nil : padded ? "bold" : "medium"
     let size = text.measure(d.markdown, ["size": 11.5, "markdown": weight, "rendered": true], max(1, d.width - d.left - d.right))
     let y = d.stacked == true ? 10 : d.top + (padded ? 4 : 0)
     let bottom = d.stacked == true ? 12 : d.bottom + (padded ? 2 : 0)
@@ -297,8 +308,8 @@ func userRowFact(kind, label, d) = kind == 1 ? ["title": startsWith(d.phone ?? "
     : kind == 8 ? ["title": "</> " + l10n(label.title)]
     : kind == 9 ? ["text": l10n("PeerInfo.UnofficialClient.Text", d.compactTitle ?? "")]
     : kind == 10 ? ["title": blockTitle(d), "tone": "destructive"]
-    : kind == 11 ? ["markdown": l10n("BotInfo.LaunchInfo")]
-    : ["markdown": l10n("BotInfo.LaunchInfo.User", d.privacyUrl ?? l10n("BotInfo.LaunchInfo.PrivacyUrl"))]
+    : kind == 11 ? ["runs": markdown.spans(l10n("BotInfo.LaunchInfo"), [:])]
+    : ["runs": markdown.filled(l10n("BotInfo.LaunchInfo.User", "{{0}}"), [d.privacyUrl ?? l10n("BotInfo.LaunchInfo.PrivacyUrl")], [:])]
 
 func starsAmount(stars) = stars == 0 ? "" : counts.grouped(l10nPlural("PeerInfo.BotEdit.StarsCount", stars), stars)
 

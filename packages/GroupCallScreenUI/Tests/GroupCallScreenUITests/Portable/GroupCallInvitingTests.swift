@@ -29,16 +29,6 @@ final class GroupCallInvitingTests: XCTestCase {
         XCTAssertEqual([-1, 0, 1, 7].map(GroupCallAudience.conference.pickerLimit), [nil, nil, 1, 7])
     }
 
-    func testNothingIsSaidWhenNobodyWasPicked() {
-        for audience in everyone { XCTAssertNil(audience.outcome(picked: 0, invited: 0)) }
-    }
-
-    func testAnInvitationFailsOnlyWhenNobodyIsCalled() {
-        for audience in everyone { XCTAssertEqual(audience.outcome(picked: 3, invited: 1), .invited) }
-        XCTAssertEqual(GroupCallAudience.group.outcome(picked: 1, invited: 0), .failed)
-        XCTAssertEqual(GroupCallAudience.conference.outcome(picked: 2, invited: 0), .failed)
-    }
-
     func testTheAccountIsNotOfferedToItsOwnCallEvenIfItJoinedAsAChannel() {
         for audience in [GroupCallAudience.group, .conference] {
             XCTAssertEqual(GroupCallGuests(audience: audience, account: 1).inCall([-100, 2]), [-100, 1, 2])
@@ -58,7 +48,6 @@ final class GroupCallInvitingTests: XCTestCase {
 
     func testChatsOfAChannelGetTheLinkAndNoCall() {
         XCTAssertEqual(GroupCallGuests(audience: .channel, account: 1).called(among: [-100, -200]) { $0 > 0 }, [])
-        XCTAssertEqual(GroupCallAudience.channel.outcome(picked: 2, invited: 0), .invited)
     }
 
     func testAPublicChatWithSilentListenersHasALinkForSpeakers() {

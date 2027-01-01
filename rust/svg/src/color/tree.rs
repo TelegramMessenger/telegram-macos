@@ -2,13 +2,16 @@ use super::sheet::Rules;
 use super::words::{Kind, Name};
 use crate::markup::{Attribute, Visitor, decoded, read};
 use crate::memory::Error;
-use crate::scan::{contains, find_byte, trimmed, words};
+use crate::number::starts_number;
+use crate::scan::{byte, contains, find_byte, trimmed, words};
 use std::borrow::Cow;
 
 const MOST_BYTES: usize = 1 << 23;
 const MOST_ELEMENTS: usize = 1 << 17;
 const COST_OF_A_DECLARATION: usize = 8;
 const COST_OF_A_CLASS: usize = 8;
+const LONGEST_NUMBER: usize = 32;
+const MOST_OWN_ATTRIBUTES: usize = 127;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Span {
@@ -296,6 +299,7 @@ struct Builder<'a> {
     sheet: Vec<u8>,
     has_blends: bool,
     prefix: &'a [u8],
+    xlink: Option<&'a [u8]>,
     open: Vec<u32>,
     text_depth: usize,
     pieces: usize,
@@ -312,6 +316,7 @@ impl<'a> Builder<'a> {
             sheet: Vec::new(),
             has_blends: false,
             prefix: b"",
+            xlink: None,
             open: Vec::new(),
             text_depth: 0,
             pieces: 0,
@@ -365,6 +370,49 @@ impl<'a> Builder<'a> {
         }
     }
 
+    fn show_frozen_value(&mut self, attributes: &[Attribute<'a>], is_set: bool) {
+        let value = |key: &[u8]| attributes.iter().find(|attribute| attribute.name == key).map(Attribute::decoded);
+        let stays = value(b"fill").is_some_and(|fill| *fill == *b"freeze") || (is_set && value(b"dur").is_none());
+        let repeats = value(b"repeatCount").is_some() || value(b"repeatDur").is_some();
+        let waits = value(b"begin").is_some_and(|begin| !starts_number(byte(trimmed(&begin).1, 0)));
+        if !stays || repeats || waits || value(b"end").is_some() {
+            return;
+        }
+        let Some(name) = value(b"attributeName").and_then(|name| Name::of(&name)) else {
+            return;
+        };
+        let is_opacity = matches!(name, Name::Opacity | Name::FillOpacity | Name::StrokeOpacity);
+        if !is_opacity && name != Name::StrokeDashOffset {
+            return;
+        }
+        let Some(last) = value(b"values").or_else(|| value(b"to")) else {
+            return;
+        };
+        let last = trimmed(&last).1;
+        let last = last.strip_suffix(b";").unwrap_or(last);
+        let last = trimmed(last.rsplit(|&byte| byte == b';').next().unwrap_or(last)).1;
+        let Some(&parent) = self.open.last() else {
+            return;
+        };
+        let parent = &self.elements[parent as usize];
+        let own = parent.first as usize..parent.style.first as usize;
+        let own = self.declarations[own].iter_mut().take(MOST_OWN_ATTRIBUTES);
+        let Some(hidden) = own.into_iter().find(|declaration| declaration.name == name) else {
+            return;
+        };
+        let size = |text: &[u8]| {
+            let text = (text.len() <= LONGEST_NUMBER).then_some(text)?;
+            std::str::from_utf8(trimmed(text).1).ok()?.parse::<f32>().ok()
+        };
+        let (Some(before), Some(after)) = (size(self.texts.get(hidden.value())), size(last)) else {
+            return;
+        };
+        let shows_more = if is_opacity { after > before } else { after.abs() < before.abs() };
+        if shows_more {
+            *hidden = Declaration::new(name, self.texts.add(last));
+        }
+    }
+
     fn add_style(&mut self, style: Span) -> Declarations {
         let mut place = style;
         let text = self.texts.get(style);
@@ -405,6 +453,7 @@ impl<'a> Visitor<'a> for Builder<'a> {
         let name = name.strip_prefix(self.prefix).filter(|name| !name.contains(&b':')).unwrap_or(&name[..0]);
         let kind = Kind::of(name).unwrap_or(Kind::Unknown);
         let is_animation = name == b"animate";
+        let is_set = name == b"set";
         let index = self.elements.len() as u32;
         let mut cost = cost(name.len());
         let mut style = None;
@@ -413,7 +462,15 @@ impl<'a> Visitor<'a> for Builder<'a> {
         let name = self.texts.place(name);
         self.add(kind, name);
         for attribute in attributes {
-            let known = Name::of(attribute.name);
+            if let Some(prefix) = attribute.name.strip_prefix(b"xmlns:")
+                && *attribute.decoded() == *b"http://www.w3.org/1999/xlink"
+            {
+                self.xlink = Some(prefix);
+            }
+        }
+        for attribute in attributes {
+            let is_link = self.xlink.is_some() && attribute.name.strip_suffix(b":href") == self.xlink;
+            let known = Name::of(attribute.name).or_else(|| is_link.then_some(Name::XlinkHref));
             if known.is_some_and(Name::is_only_a_style) {
                 continue;
             }
@@ -445,6 +502,9 @@ impl<'a> Visitor<'a> for Builder<'a> {
         };
         if is_animation {
             self.show_first_frame(attributes, end as usize);
+        }
+        if is_animation || is_set {
+            self.show_frozen_value(attributes, is_set);
         }
         let element = &mut self.elements[index as usize];
         (element.is_conditional, element.cost, element.style) = (is_conditional, cost as u32, style);

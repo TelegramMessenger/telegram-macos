@@ -14,7 +14,7 @@ final class PortableDrag {
     private weak var target: LoomView?
     private var monitor: LoomEventMonitor?
 
-    init?(_ token: String, from view: LoomView, at start: CGPoint, frame: CGRect, image: LoomPixelImage, size: CGSize,
+    init?(_ token: String, from view: LoomPlatformView, at start: CGPoint, frame: CGRect, image: LoomPixelImage, size: CGSize,
           moved: @escaping (CGPoint) -> Void, ended: @escaping (CGPoint, CGRect?) -> Void) {
         guard let window = view.window else { return nil }
         let origin = view.convert(frame.origin, to: nil)

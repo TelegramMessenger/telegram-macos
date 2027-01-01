@@ -1,5 +1,7 @@
 title "AIAgent.ProfileController.Title"
 meta ready = "data"
+meta modalBack = "pop"
+meta keepsHeaderEdgeVisible = true
 meta priority = "medium"
 meta host = "AIAssistantUI.AIProfileBox"
 requires account

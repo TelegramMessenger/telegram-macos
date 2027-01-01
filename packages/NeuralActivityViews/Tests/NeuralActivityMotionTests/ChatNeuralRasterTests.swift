@@ -13,6 +13,12 @@ final class ChatNeuralRasterTests: XCTestCase {
         XCTAssertEqual(actual.size.height, expected.size.height, file: file, line: line)
     }
 
+    func testPixelsNeedMatchingBytes() {
+        XCTAssertNil(NeuralPixels(bytes: [0, 0, 0], width: 1, height: 1))
+        XCTAssertNil(NeuralPixels(bytes: [], width: 0, height: 4))
+        XCTAssertNotNil(NeuralPixels(bytes: [1, 2, 3, 4], width: 1, height: 1))
+    }
+
     func testMaskSamplesPixelCentersAndTransparentEdges() throws {
         let mask = try XCTUnwrap(ChatNeuralMask(width: 2, height: 2, bytes: [0, 255, 255, 0]))
         XCTAssertEqual(mask.sample(0.5, 0.5), 0)

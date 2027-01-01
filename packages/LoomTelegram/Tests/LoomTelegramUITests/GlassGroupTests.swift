@@ -576,7 +576,7 @@ final class GlassGroupTests: WindowTestCase {
             let sc = PlacementClock(sv.renderer), sl = try layer(sv, "member"), sg = try XCTUnwrap(groups.last)
             sl.speed = ls; sv.renderer.glassMotionPassStart = sc.now
             let a = CABasicAnimation(keyPath: "bounds"); a.fromValue = NSValue(rect: sl.bounds); a.duration = 1; a.speed = aspd
-            LoomGlassPlacementMotion.recordInstallation(of: a, at: sc.now); sl.add(a, forKey: "testBounds")
+            a.setValue(sc.now, forKey: LoomGlassPlacementScanPolicy.installationKey); sl.add(a, forKey: "testBounds")
             CATransaction.begin(); CATransaction.setDisableActions(true); sl.bounds.size.width = 100; CATransaction.commit()
             sv.renderer.placeGlassGroups(blendingOnly: true); sv.renderer.glassMotionPassStart = nil
             XCTAssertNil(sg.placements.last?.transition)

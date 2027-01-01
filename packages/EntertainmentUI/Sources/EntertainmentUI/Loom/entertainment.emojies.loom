@@ -1,3 +1,4 @@
+import sparkleColors from "telegram:colors"
 title "Telegram.EmojiesController"
 requires account
 meta barHeight = 0
@@ -847,9 +848,13 @@ func animatedTint(item, isCollectibles) = giftTint(item) ?? (isCollectibles ? "t
 
 func animatedCell(section, item) {
     let name = itemRules.itemMedia(item)
-    let hosted = item.placeholder || item.isBundle || item.giftColors != nil || (popupMaterial != "" && section.id == "reactions_popular")
+    let collectible = item.giftColors != nil
+    let hosted = item.placeholder || item.isBundle || (popupMaterial != "" && section.id == "reactions_popular" && !collectible)
     let media = hosted ? nil : app.rowContent(name, 0, 34)
-    return [...item, "label": itemRules.itemLabel(item), "media": media ?? name, "previewKey": media == nil ? "" : name]
+    let tint = giftTint(item) ?? "text"
+    let rgb = sparkleColors.readHexRGB(tint)
+    return [...item, "label": itemRules.itemLabel(item), "media": media ?? (collectible ? "" : name), "previewKey": media == nil ? "" : name,
+        "sparkles": collectible ? (rgb == nil ? tint : sparkleColors.filteredHex(rgb, data.sparkleFilter)) : nil]
 }
 func animatedCells(section, start, end) = map(packs.cells(section, start, end), item => animatedCell(section, item))
 

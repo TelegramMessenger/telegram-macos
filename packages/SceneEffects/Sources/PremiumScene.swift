@@ -14,7 +14,7 @@ public final class PremiumScene: LoomSlotControl, LoomNativeAnimatedControl {
     private var playback: [String: Value] = [:]
     public var onEvent: ((String) -> Void)?
 
-    public var nativeHost: LoomHost { screen.view }
+    public var nativeHost: LoomHost { screen.platformView }
     fileprivate var width: CGFloat? { playback["width"]?.asDouble.map { CGFloat($0) } }
     public var hitPolicy: LoomNativeHitPolicy { interactive ? .view : .none }
     public var drawsOutsideFrame: Bool { true }
@@ -41,12 +41,12 @@ public final class PremiumScene: LoomSlotControl, LoomNativeAnimatedControl {
         self.screen = screen
         playback = options
         interactive = options["interactive"]?.isTruthy == true
-        screen.view.layer?.zPosition = CGFloat(options["depth"]?.asDouble ?? 0)
-        screen.view.setAccessibilityElement(false)
+        screen.platformView.layer?.zPosition = CGFloat(options["depth"]?.asDouble ?? 0)
+        screen.platformView.setAccessibilityElement(false)
         screen.onEvent = { [weak self] name, _ in self?.onEvent?(name) }
     }
 
-    public var motion: Value { screen.view.value(of: "m") ?? .null }
+    public var motion: Value { screen.slotValue("m") ?? .null }
 
     public func fly(width: Double, speed: Double, cool: Bool) {
         if playback["mode"] != "transfer" {
@@ -57,7 +57,7 @@ public final class PremiumScene: LoomSlotControl, LoomNativeAnimatedControl {
     }
 
     public func updateSlot(_ element: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
-        screen.view.isHidden = element.opacity == 0
+        screen.platformView.isHidden = element.opacity == 0
         let backdrop = theme.colorOrNil(element.tint).flatMap(LoomColorHex.clampedSRGB)
         let options = Self.options(element)
         if options != playback {
@@ -92,13 +92,13 @@ public protocol DiamondFlightReceiver: AnyObject {
 
 public final class DiamondFlight {
     public let scene: PremiumScene
-    public let view: LoomView
+    public let view: any LoomPageView
     public private(set) weak var window: PlatformWindow?
     public let center: CGPoint
     public let width: CGFloat
 
     public init?(_ scene: PremiumScene) {
-        let view = scene.screen.view, bounds = view.bounds
+        let view = scene.screen.platformView, bounds = view.bounds
         guard let window = view.hostWindow, let side = scene.width else { return nil }
         let left = view.point(CGPoint(x: bounds.midX - side / 2, y: bounds.midY), toHost: nil)
         let right = view.point(CGPoint(x: bounds.midX + side / 2, y: bounds.midY), toHost: nil)

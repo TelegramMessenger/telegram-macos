@@ -287,6 +287,57 @@ fn find_unescaped(text: &[u8], start: usize, mark: &[u8]) -> Option<usize> {
     None
 }
 
+fn tick_run(text: &[u8], mut index: usize) -> (usize, usize) {
+    let mut ticks = 0;
+    while let Some(end) = after_tick(text, index) {
+        index = end;
+        ticks += 1;
+    }
+    (ticks, index)
+}
+
+fn last_tick_runs(text: &[u8]) -> Vec<(usize, usize)> {
+    let mut last: Vec<(usize, usize)> = Vec::new();
+    let mut index = 0;
+    while index < text.len() {
+        let (ticks, end) = tick_run(text, index);
+        if ticks > 0 {
+            match last.iter_mut().find(|(count, _)| *count == ticks) {
+                Some((_, start)) => *start = index,
+                None => last.push((ticks, index)),
+            }
+        }
+        index = end.max(index + 1);
+    }
+    last
+}
+
+fn cuts_code_span(text: &[u8], body: &Range<usize>, last: &mut Option<Vec<(usize, usize)>>) -> bool {
+    if body.len() > 3 * LONGEST_INLINE_FORMULA || is_wrapped_in_ticks(&text[body.clone()]) {
+        return false;
+    }
+    let mut index = body.start;
+    while index < body.end {
+        if text[index] == b'\\' {
+            index += 2;
+            continue;
+        }
+        let (ticks, end) = tick_run(text, index);
+        if ticks > 0 {
+            let last = last.get_or_insert_with(|| last_tick_runs(text));
+            if last.iter().any(|&(count, start)| count == ticks && start > index) {
+                return true;
+            }
+        }
+        index = end.max(index + 1);
+    }
+    false
+}
+
+fn is_wrapped_in_ticks(body: &[u8]) -> bool {
+    matches!(body, [b'`', inner @ .., b'`'] if !inner.contains(&b'`'))
+}
+
 fn is_space_before(text: &[u8], end: usize) -> bool {
     let mut end = end;
     let mut is_joined = false;
@@ -347,6 +398,7 @@ struct Closer {
 struct BlockFormula {
     indent: usize,
     latex: Range<usize>,
+    quoted: Option<Vec<u8>>,
     ending: Range<usize>,
     next_line: usize,
 }
@@ -357,12 +409,15 @@ struct Formulas {
     units: usize,
     dollars: Option<Closer>,
     brackets: Option<Closer>,
+    hidden: Vec<Range<usize>>,
+    line_start: usize,
 }
 
 impl Formulas {
     fn replace(&mut self, text: &[u8], lines: &Lines) -> Vec<u8> {
         let mut output = Vec::with_capacity(text.len());
         let mut index = 0;
+        self.hidden = hidden_ranges(text, lines);
         while index < lines.count() {
             let range = lines.range(index);
             let line = &text[range.clone()];
@@ -373,7 +428,9 @@ impl Formulas {
             }
             if self.accepted.len() < MOST_FORMULAS
                 && let Some(formula) = self.block_formula(text, lines, index - 1)
-                && self.accept(&text[formula.latex], true)
+                && !self.is_hidden(range.start + formula.indent)
+                && !self.is_hidden(formula.ending.start - 1)
+                && self.accept(formula.quoted.as_deref().unwrap_or(&text[formula.latex]), true)
             {
                 output.extend_from_slice(&line[..formula.indent]);
                 self.push_placeholder(&mut output);
@@ -381,9 +438,15 @@ impl Formulas {
                 index = formula.next_line;
                 continue;
             }
+            self.line_start = range.start;
             self.replace_inline(line, &mut output);
         }
         output
+    }
+
+    fn is_hidden(&self, place: usize) -> bool {
+        let next = self.hidden.partition_point(|range| range.end <= place);
+        self.hidden.get(next).is_some_and(|range| range.start <= place)
     }
 
     fn push_placeholder(&self, output: &mut Vec<u8>) {
@@ -420,6 +483,7 @@ impl Formulas {
         let mut is_closed = true;
         let mut address: Option<usize> = None;
         let mut is_kept = false;
+        let mut last_ticks = None;
         while let Some(&byte) = text.get(index) {
             let mut ticks = 0;
             while let Some(end) = after_tick(text, index) {
@@ -448,7 +512,7 @@ impl Formulas {
                 index = next;
                 continue;
             }
-            let opens = code.is_none() && !is_escaped && next < text.len();
+            let opens = code.is_none() && !is_escaped && next < text.len() && !self.is_hidden(self.line_start + index);
             is_escaped = byte == b'\\' && !is_escaped;
             let found = if !opens {
                 None
@@ -459,19 +523,26 @@ impl Formulas {
                 is_kept |= address.is_some()
                     && matches!(text[..index].last(), Some(b'?' | b'&' | b'/' | b'='))
                     && !found.as_ref().is_some_and(|&(_, end)| ends_address(&text[end..]));
-                found.filter(|_| !is_kept)
+                found.filter(|&(_, end)| !is_kept && !self.is_hidden(self.line_start + end - 1))
             } else if is_mark(text, next, b"(") {
                 let body = next + 1;
                 if is_closed && closer.is_none_or(|closer| closer < body) {
                     closer = find_unescaped(text, body, b"\\)");
                     is_closed = closer.is_some();
                 }
-                closer.map(|end| (body..end, end + 2))
+                closer.filter(|&end| !self.is_hidden(self.line_start + end)).map(|end| (body..end, end + 2))
             } else {
                 None
             };
             index = next;
+            let found = found.map(|(body, end)| match &text[body.clone()] {
+                [b'`', inner @ .., b'`'] if byte == b'$' && !inner.is_empty() && !inner.contains(&b'`') => {
+                    (body.start + 1..body.end - 1, end)
+                }
+                _ => (body, end),
+            });
             if let Some((body, end)) = found
+                && !cuts_code_span(text, &body, &mut last_ticks)
                 && self.accept(&text[body], false)
             {
                 output.extend_from_slice(&text[copied..next - 1]);
@@ -488,7 +559,9 @@ impl Formulas {
     fn block_formula(&mut self, text: &[u8], lines: &Lines, start: usize) -> Option<BlockFormula> {
         let range = lines.range(start);
         let (content, ending) = split_ending(&text[range.clone()]);
-        let indent = content.iter().take_while(|&&byte| is_blank(byte)).count();
+        let blanks = content.iter().take_while(|&&byte| is_blank(byte)).count();
+        let (depth, quote) = quote_prefix(content, usize::MAX);
+        let indent = if depth > 0 { quote } else { blanks + list_markers(&content[blanks..]) };
         let (mark, closer): (&[u8], _) = if content[indent..].starts_with(b"$$") {
             (b"$$", &mut self.dollars)
         } else {
@@ -500,13 +573,23 @@ impl Formulas {
         }
         let body = indent + 2;
         let latex_start = range.start + body;
+        if depth > 0 && find_unescaped(content, body, mark).is_some() {
+            return None;
+        }
         if let Some(close) = find_unescaped(content, body, mark) {
+            if indent > blanks {
+                return None;
+            }
             return is_blank_text(&content[close + 2..]).then(|| BlockFormula {
                 indent,
                 latex: latex_start..range.start + close,
+                quoted: None,
                 ending: range.end - ending.len()..range.end,
                 next_line: start + 1,
             });
+        }
+        if depth > 0 {
+            return quoted_formula(text, lines, start, mark, depth, indent);
         }
         let longest = LONGEST_BLOCK_FORMULA.min(MOST_FORMULA_UNITS - self.units);
         if closer.as_ref().is_none_or(|closer| closer.line <= start) {
@@ -514,7 +597,7 @@ impl Formulas {
         }
         let closer = closer.as_ref()?;
         let following = closer.following.get(start - closer.start).copied().flatten()?;
-        if following > longest {
+        if following > longest || (indent > blanks && !is_inside_item(text, lines, start + 1..closer.line + 1, indent)) {
             return None;
         }
         let last = lines.range(closer.line);
@@ -522,10 +605,275 @@ impl Formulas {
         Some(BlockFormula {
             indent,
             latex: latex_start..closer.end,
+            quoted: None,
             ending: last.end - ending.len()..last.end,
             next_line: closer.line + 1,
         })
     }
+}
+
+fn list_markers(text: &[u8]) -> usize {
+    let mut length = 0;
+    loop {
+        let rest = &text[length..];
+        let digits = rest.iter().take(10).take_while(|byte| byte.is_ascii_digit()).count();
+        let marker = match rest.get(digits) {
+            Some(b'.' | b')') if (1..10).contains(&digits) => digits + 1,
+            Some(b'-' | b'*' | b'+') if digits == 0 => 1,
+            _ => return length,
+        };
+        let blanks = rest[marker..].iter().take_while(|&&byte| is_blank(byte)).count();
+        if blanks == 0 {
+            return length;
+        }
+        length += marker + blanks;
+    }
+}
+
+fn is_inside_item(text: &[u8], lines: &Lines, range: Range<usize>, indent: usize) -> bool {
+    range.into_iter().all(|line| {
+        let (content, _) = split_ending(&text[lines.range(line)]);
+        let blanks = content.iter().take_while(|&&byte| is_blank(byte)).count();
+        blanks >= indent || blanks == content.len()
+    })
+}
+
+fn quote_prefix(line: &[u8], most: usize) -> (usize, usize) {
+    let blanks = |from: usize| from + line[from..].iter().take_while(|&&byte| is_blank(byte)).count();
+    let mut depth = 0;
+    let mut end = blanks(0);
+    while depth < most && line.get(end) == Some(&b'>') {
+        depth += 1;
+        end = blanks(end + 1);
+    }
+    (depth, end)
+}
+
+fn starts_block(rest: &[u8]) -> bool {
+    let digits = rest.iter().take_while(|byte| byte.is_ascii_digit()).count();
+    match rest {
+        [b'#' | b'<', ..] | [b'`', b'`', b'`', ..] | [b'~', b'~', b'~', ..] => true,
+        [b'-' | b'+' | b'*', b' ' | b'\t', ..] => true,
+        _ => digits > 0 && matches!(rest[digits..], [b'.' | b')', b' ' | b'\t', ..]),
+    }
+}
+
+fn quoted_formula(
+    text: &[u8],
+    lines: &Lines,
+    start: usize,
+    mark: &[u8],
+    depth: usize,
+    indent: usize,
+) -> Option<BlockFormula> {
+    let first = lines.range(start);
+    let (content, ending) = split_ending(&text[first.clone()]);
+    let mut latex = content[indent + 2..].to_vec();
+    latex.extend_from_slice(ending);
+    let mut is_blank_before = false;
+    for line in start + 1..lines.count() {
+        let range = lines.range(line);
+        let (content, ending) = split_ending(&text[range.clone()]);
+        let (found, prefix) = quote_prefix(content, depth);
+        let rest = &content[prefix..];
+        let is_blank_line = is_blank_text(rest);
+        let is_outside = found < depth && (is_blank_line || is_blank_before || starts_block(rest));
+        if lines.is_fenced[line] || is_outside || rest.starts_with(b"\\[") || latex.len() > 3 * LONGEST_BLOCK_FORMULA {
+            return None;
+        }
+        is_blank_before = is_blank_line;
+        if let Some(close) = find_unescaped(rest, 0, mark) {
+            if !is_blank_text(&rest[close + mark.len()..]) {
+                return None;
+            }
+            latex.extend_from_slice(&rest[..close]);
+            return Some(BlockFormula {
+                indent,
+                latex: 0..0,
+                quoted: Some(latex),
+                ending: range.end - ending.len()..range.end,
+                next_line: line + 1,
+            });
+        }
+        latex.extend_from_slice(rest);
+        latex.extend_from_slice(ending);
+    }
+    None
+}
+
+fn hidden_ranges(text: &[u8], lines: &Lines) -> Vec<Range<usize>> {
+    let mut hidden = Vec::new();
+    if !text.iter().any(|&byte| byte == b'`' || byte == b'<') {
+        return hidden;
+    }
+    let mut chunk = Chunk::default();
+    let mut unclosed = [0; 3];
+    let mut from = 0;
+    let mut blocks = Formulas::default();
+    for line in 0..lines.count() {
+        let range = lines.range(line);
+        if lines.is_fenced[line] || lines.is_indented_code[line] {
+            continue;
+        }
+        let first = range.start + quote_prefix(&text[range.clone()], usize::MAX).1;
+        if from <= range.start
+            && has_formula_mark(&text[range.clone()])
+            && let Some(formula) = blocks.block_formula(text, lines, line)
+            && formula.quoted.as_deref().unwrap_or(&text[formula.latex.clone()]).contains(&b'`')
+        {
+            from = formula.ending.start;
+            continue;
+        }
+        let (content, _) = split_ending(&text[range.clone()]);
+        let has_ticks = content.contains(&b'`');
+        let mut closer = None;
+        let mut last_ticks = None;
+        let mut index = from.max(range.start);
+        while index < range.end {
+            let byte = text[index];
+            if has_ticks
+                && matches!(byte, b'$' | b'\\')
+                && let Some(end) = formula_with_ticks(content, index - range.start, &mut closer, &mut last_ticks)
+            {
+                index = range.start + end;
+                continue;
+            }
+            if byte == b'\\' {
+                index += 2;
+                continue;
+            }
+            if byte != b'`' && byte != b'<' {
+                index += 1;
+                continue;
+            }
+            if chunk.end <= index {
+                chunk = Chunk::read(text, lines, line);
+            }
+            let end = if byte == b'`' {
+                let length = text[index..].iter().take_while(|&&byte| byte == b'`').count();
+                let next = chunk.ticks.partition_point(|&run| run <= (length, index));
+                let close = chunk.ticks.get(next).filter(|run| run.0 == length);
+                let end = close.map(|&(_, start)| start + length);
+                if let Some(end) = end
+                    && text[index..end].contains(&b'\n')
+                {
+                    hidden.push(index..end);
+                }
+                end.unwrap_or(index + length)
+            } else {
+                let rest = &text[index + 1..];
+                let element = if rest.starts_with(b"!--") {
+                    Some((0, &b"-->"[..]))
+                } else {
+                    [&b"pre"[..], b"code"]
+                        .iter()
+                        .position(|name| opens_element(rest, name))
+                        .map(|found| (1 + found, if found == 0 { &b"</pre"[..] } else { &b"</code"[..] }))
+                };
+                let mut end = index + 1;
+                if let Some((kind, closing)) = element {
+                    let is_block = index == first && kind != 2;
+                    let last = if is_block { text.len() } else { chunk.end };
+                    if last > unclosed[kind] {
+                        let close = text[index + 2..last]
+                            .windows(closing.len())
+                            .position(|part| part.eq_ignore_ascii_case(closing));
+                        match close {
+                            Some(close) => {
+                                end = index + 2 + close + closing.len();
+                                hidden.push(index..end);
+                            }
+                            None => unclosed[kind] = last,
+                        }
+                    }
+                }
+                end
+            };
+            index = end;
+        }
+        from = index;
+    }
+    hidden
+}
+
+fn formula_with_ticks(
+    line: &[u8],
+    at: usize,
+    closer: &mut Option<Option<usize>>,
+    last_ticks: &mut Option<Vec<(usize, usize)>>,
+) -> Option<usize> {
+    if !is_alone(line, at) {
+        return None;
+    }
+    let next = at + 1;
+    let (body, end) = match line.get(at)? {
+        b'$' if !is_digit(line, next) => find_double_dollars(line, next).or_else(|| find_dollars(line, next))?,
+        b'\\' if is_mark(line, next, b"(") => {
+            if closer.is_none_or(|found| found.is_some_and(|found| found < at + 2)) {
+                *closer = Some(find_unescaped(line, at + 2, b"\\)"));
+            }
+            let close = (*closer)??;
+            (at + 2..close, close + 2)
+        }
+        _ => return None,
+    };
+    let latex = &line[body.clone()];
+    let is_formula = latex.len() <= 3 * LONGEST_INLINE_FORMULA
+        && latex.contains(&b'`')
+        && utf16_length(latex) <= LONGEST_INLINE_FORMULA
+        && !cuts_code_span(line, &body, last_ticks);
+    is_formula.then_some(end)
+}
+
+fn opens_element(rest: &[u8], name: &[u8]) -> bool {
+    rest.get(..name.len()).is_some_and(|found| found.eq_ignore_ascii_case(name))
+        && matches!(rest.get(name.len()), None | Some(b'>' | b'/' | b' ' | b'\t' | b'\r' | b'\n'))
+}
+
+#[derive(Default)]
+struct Chunk {
+    end: usize,
+    ticks: Vec<(usize, usize)>,
+}
+
+impl Chunk {
+    fn read(text: &[u8], lines: &Lines, start: usize) -> Self {
+        let first = lines.range(start);
+        let (depth, prefix) = quote_prefix(&text[first.clone()], usize::MAX);
+        let mut end = first.end;
+        if text.get(first.start + prefix) != Some(&b'#') {
+            for line in start + 1..lines.count() {
+                let range = lines.range(line);
+                let (found, prefix) = quote_prefix(&text[range.clone()], usize::MAX);
+                if lines.is_fenced[line] || found > depth || ends_paragraph(&text[range.start + prefix..range.end]) {
+                    break;
+                }
+                end = range.end;
+            }
+        }
+        let mut ticks = Vec::new();
+        let mut index = first.start;
+        while index < end {
+            let length = text[index..end].iter().take_while(|&&byte| byte == b'`').count();
+            if length > 0 {
+                ticks.push((length, index));
+            }
+            index += length.max(1);
+        }
+        ticks.sort_unstable();
+        Self { end, ticks }
+    }
+}
+
+fn ends_paragraph(rest: &[u8]) -> bool {
+    let is_rule = matches!(rest.first(), Some(b'-' | b'=' | b'*' | b'_'))
+        && rest.iter().all(|&byte| byte == rest[0] || byte.is_ascii_whitespace());
+    let digits = rest.iter().take_while(|byte| byte.is_ascii_digit()).count();
+    is_blank_text(rest)
+        || is_rule
+        || matches!(rest, [b'#' | b'|', ..] | [b'`', b'`', b'`', ..] | [b'~', b'~', b'~', ..])
+        || matches!(rest, [b'-' | b'+' | b'*', b' ' | b'\t', ..])
+        || digits > 0 && matches!(rest[digits..], [b'.' | b')', b' ' | b'\t', ..])
 }
 
 fn ends_address(rest: &[u8]) -> bool {

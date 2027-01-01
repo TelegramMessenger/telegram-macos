@@ -41,14 +41,12 @@ public final class ChatInputPartScreen {
     public var isAttached: Bool { document != nil }
     fileprivate var appears = false
     public let images: LoomImageSource?
-    public let layers: LoomHostedLayerFactory?
     fileprivate weak var document: ChatInputDocumentHost?
 
-    init(kind: String, state: [String: Value], images: LoomImageSource?, layers: LoomHostedLayerFactory? = nil) {
+    init(kind: String, state: [String: Value], images: LoomImageSource?) {
         self.kind = kind
         self.state = state
         self.images = images
-        self.layers = layers
     }
 
     public var prefix: String { key + "." }
@@ -66,14 +64,14 @@ public final class ChatInputPartScreen {
     private var standaloneFrame = NSRect.zero
     public var canAttach: Bool { !kind.isEmpty }
 
-    public convenience init?(_ source: LoomScreenSource, environment: LoomUIEnvironment, frame: NSRect, state: [String: Value] = [:], images: LoomImageSource? = nil, media: LoomNativeControlFactory? = nil, layers: LoomHostedLayerFactory? = nil, automaticallyUpdatesAppearance: Bool = true) {
+    public convenience init?(_ source: LoomScreenSource, environment: LoomUIEnvironment, frame: NSRect, state: [String: Value] = [:], images: LoomImageSource? = nil, media: LoomNativeControlFactory? = nil, automaticallyUpdatesAppearance: Bool = true) {
         let kind = source.id.flatMap { ChatInputDocumentKinds.ids[$0] }
         let fallback = kind == nil ? nil : source.id.flatMap(ChatInputDocumentKinds.document)
         let initial = fallback.map { Dictionary(uniqueKeysWithValues: $0.state.map { ($0.name, state[$0.name] ?? $0.initial) }) } ?? state
-        self.init(kind: fallback == nil ? "" : kind ?? "", state: initial, images: images, layers: layers)
+        self.init(kind: fallback == nil ? "" : kind ?? "", state: initial, images: images)
         standaloneFrame = frame
         make = { state, frame in
-            LoomEmbeddedScreen(source, environment: environment, account: nil, frame: frame, state: state, images: images, media: media, layers: layers, automaticallyUpdatesAppearance: automaticallyUpdatesAppearance, bundledFallback: fallback)
+            LoomEmbeddedScreen(source, environment: environment, account: nil, frame: frame, state: state, images: images, media: media, automaticallyUpdatesAppearance: automaticallyUpdatesAppearance, bundledFallback: fallback)
         }
         if !canAttach, materialize() == nil { return nil }
     }
@@ -254,7 +252,8 @@ public final class ChatInputDocumentHost {
         view = scene.view
         composerFrame = frame
         scene.sources.field = fieldControl
-        let updated = view.onUpdate, pressed = view.externalGlassPress, forward = view.onEmit
+        scene.sources.host = self
+        let updated = view.onUpdate, pressed = view.externalGlassPress
         view.onUpdate = { [weak self] metrics in
             updated?(metrics)
             self?.notifyRenderedParts()
@@ -263,26 +262,28 @@ public final class ChatInputDocumentHost {
             self?.pressGlass(from: element, transform: transform, motion: motion) == true || pressed?(element, transform, motion) == true
         }
         if stripMetrics != .record(LoomRecord()) { planningRuntime.set("stripMetrics", stripMetrics) }
-        view.onEmit = { [weak self] name, args in
-            if name == "composerResult" {
-                ChatInputRootPlanner.shared.receive(name, args)
-            } else if name == "boost" {
-                if let count = args.first?.asInt.flatMap(Int32.init(exactly:)) { self?.onBoost?(count) }
-            } else if name.hasPrefix("part"), let key = args.first?.asString {
-                self?.registered.first { $0.key == key }?.onEvent?(name, args)
-            } else if name == "effectMenu", let key = args.first?.asString {
-                self?.onEffectMenu?(key, args.dropFirst().first?.isTruthy == true)
-            } else if name == "effectEnded" {
-                self?.onEffectEnd?()
-            } else if name == "composerStaged" {
-                self?.place(motion: args.first == .bool(true) ? Value.null : nil)
-            } else {
-                forward?(name, args)
-            }
-        }
         skinObserver = NotificationCenter.default.addObserver(forName: LoomSkinHost.changed, object: nil, queue: .main) { [weak self] _ in
             self?.skinChanged()
         }
+    }
+
+    func receive(_ name: String, _ args: [Value]) -> Bool {
+        if name == "composerResult" {
+            ChatInputRootPlanner.shared.receive(name, args)
+        } else if name == "boost" {
+            if let count = args.first?.asInt.flatMap(Int32.init(exactly:)) { onBoost?(count) }
+        } else if name.hasPrefix("part"), let key = args.first?.asString {
+            registered.first { $0.key == key }?.onEvent?(name, args)
+        } else if name == "effectMenu", let key = args.first?.asString {
+            onEffectMenu?(key, args.dropFirst().first?.isTruthy == true)
+        } else if name == "effectEnded" {
+            onEffectEnd?()
+        } else if name == "composerStaged" {
+            place(motion: args.first == .bool(true) ? Value.null : nil)
+        } else {
+            return false
+        }
+        return true
     }
 
     deinit { if let skinObserver { NotificationCenter.default.removeObserver(skinObserver) } }
@@ -338,7 +339,6 @@ public final class ChatInputDocumentHost {
 
     private func registrationChanged() {
         scene.sources.images = registered.compactMap(\.images)
-        scene.sources.layers = registered.compactMap(\.layers)
         scheduleSync()
     }
 

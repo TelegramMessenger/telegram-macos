@@ -45,7 +45,7 @@ enum LoomEditorTools {
     }
 
     static var imageNames: [String] {
-        (["next"] + Array(TelegramLoomImages.named(check: nil, icons: theme.icons).keys)).sorted()
+        (["next"] + TelegramLoomImages.names).sorted()
     }
 
     private static var baseline: LoomBaselineSources.Catalog?

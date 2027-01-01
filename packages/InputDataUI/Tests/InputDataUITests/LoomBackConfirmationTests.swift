@@ -123,6 +123,8 @@ final class LoomBackConfirmationTests: XCTestCase {
         defer { panel.close(); window.close() }
         let original = theme, desktop = try setupChrome(height: 48)
         let escape = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 1, windowNumber: 0, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53))
+        func themed() -> LoomTheme { var look = LoomTheme.light; look.colors["card"] = theme.colors.background.cgColor; return look }
+        let environment = LoomUIEnvironment(themeKey: { ObjectIdentifier(theme) }, retheme: { $0.theme = themed() }) { LoomUIContext(theme: themed(), localize: { $0 }) }
         for (action, pushed, layer) in [("modal.left", true, true), ("escape", true, true), ("modal.right", true, true), ("escape", false, true),
                                         ("modal.left", true, false), ("escape", true, false), ("modal.right", true, false), ("modal.right", false, false), ("escape", false, false)] {
             let root = try LoomScreenController(source, environment: environment)
@@ -400,7 +402,7 @@ final class LoomBackConfirmationTests: XCTestCase {
         func checkBox(_ box: LoomNavigationHost) {
             XCTAssertEqual(LoomModals.controllers(in: window).count, 1); XCTAssertEqual(box.stack.count, 2)
             XCTAssertTrue(box.controller === appearance && appearance.navigationController === box)
-            XCTAssertEqual(box.modalHeader?.center?.title, "Chat Settings"); XCTAssertNotNil(box.modalHeader?.left); XCTAssertTrue(navigation.controller === empty)
+            let header = box.modal?.record?.values["header"].flatMap { try? LoomRecordFields($0) }; XCTAssertEqual(header?["title"], "Chat Settings"); XCTAssertNotNil(header?["left"]); XCTAssertTrue(navigation.controller === empty)
         }
         apply(true); XCTAssertTrue(try LoomSkinHost.present(settings, controller: compiledPage(settings, root) { told.append($0) }, in: window))
         let box = try XCTUnwrap(LoomModals.controllers(in: window).last as? LoomNavigationHost); box.push(appearance, false); checkBox(box)
@@ -425,10 +427,10 @@ final class LoomBackConfirmationTests: XCTestCase {
         XCTAssertEqual([page.view.frame.size, page.navigationController?.view.frame.size], [CGSize](repeating: CGSize(width: 364, height: 540), count: 2))
         let folder = try compiledPage("settings.folders.folder", "title \"Folder\"\nmeta done = \"Done\"\nmeta button = \"Save\"\nmeta buttonState = \"bar\"\nmeta cancelButton = \"Cancel\"\nstate bar = [:]\nText(\"Folder\")")
         XCTAssertTrue(LoomSkinHost.present("settings.folders.folder", controller: folder, in: window)); XCTAssertEqual(LoomModals.controllers(in: window).count, 2)
-        let box = try XCTUnwrap(folder.navigationController), footer = try XCTUnwrap(box.modalInteractions), height = footer.height
-        XCTAssertEqual([footer.acceptTitle, footer.cancelTitle, box.modalHeader?.right?.title], ["Save", "Cancel", nil])
-        folder.set("bar", ["title": "Create"]); RunLoop.main.run(until: Date().addingTimeInterval(0.1)); XCTAssertEqual(footer.acceptTitle, "Create")
-        box.push(try compiledPage("peerinfo.media", "Text(\"Media\")"), false); XCTAssertEqual(footer.height, 0); box.back(animated: false); XCTAssertEqual(footer.height, height)
+        let box = try XCTUnwrap(folder.navigationController), record = try XCTUnwrap(box.modal?.record), height = try XCTUnwrap(record.footer?["height"])
+        XCTAssertEqual([record.footer?["label"], record.footer?["cancel"], try LoomRecordFields(record.values["header"])["right"]], ["Save", "Cancel", nil])
+        folder.set("bar", ["title": "Create"]); RunLoop.main.run(until: Date().addingTimeInterval(0.1)); XCTAssertEqual(record.footer?["label"], "Create")
+        box.push(try compiledPage("peerinfo.media", "Text(\"Media\")"), false); XCTAssertEqual(record.footer?["height"]?.asDouble, 0); box.back(animated: false); XCTAssertEqual(record.footer?["height"], height)
     }
     #if os(macOS)
     func testDesktopProfileModalChannelTapClosesModalAndOpensInMainPane() throws {

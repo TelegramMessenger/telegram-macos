@@ -10,10 +10,10 @@ public final class DisplayTicker {
 
     public init(beforeTick: @escaping () -> Void = {}) { self.beforeTick = beforeTick }
 
-    public func start(on view: LoomFrameHost & LoomFrameDriver, tick: @escaping (TimeInterval) -> Bool) {
+    public func start(on view: any LoomFrameDriver, tick: @escaping (TimeInterval) -> Bool) {
         self.tick = tick
         guard !isRunning else { return }
-        if let link = view.makeDisplayLink({ [weak self] in self?.step($0.target) }) {
+        if let link = (view as? LoomFrameHost)?.makeDisplayLink({ [weak self] in self?.step($0.target) }) {
             cancel = link.invalidate
         } else {
             cancel = view.loomFrames(maxFps: 0) { [weak self] _ in self?.step(LoomHostClock.now + 1.0 / 60.0) }

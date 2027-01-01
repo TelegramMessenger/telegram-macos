@@ -588,10 +588,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     public var sounds: LoomAudioAssetSource? { didSet { application?.platformView?.sounds = sounds } }
     public var mediaMeasure: LoomNativeControlMeasure? { didSet { application?.platformView?.mediaMeasure = mediaMeasure } }
     public var layers: LoomHostedLayerFactory? {
-        didSet {
-            application?.platformView?.hostedLayers = viewLayers
-            loomView?.hostedLayerFilter = viewLayerFilter
-        }
+        didSet { application?.platformView?.hostedLayers = viewLayers }
     }
     public struct DefaultLayers {
         public let claims: (any LoomMediaSlot) -> Bool
@@ -611,7 +608,6 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
             return defaults.make(element, self)
         }
     }
-    private var viewLayerFilter: LoomHostedLayerFilter? { layers == nil ? Self.defaultLayers?.claims : nil }
     private var viewMedia: LoomNativeControlFactory? {
         guard let media, let claims = Self.defaultLayers?.claims else { return media }
         return { element, changed in claims(element) ? nil : media(element, changed) }
@@ -689,10 +685,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
             _ = self?.handle(event, [value])
         }
         if let host = pageHost {
-            page.usesDefaultBackModalHeader = true
-            page.leftModalHeader = ModalHeaderData(image: theme.icons[.chatNavigationBack], handler: { [weak host, weak page] in
-                if let page { host?.popLoomPage(page) }
-            }, isCloseButton: false)
+            page.meta["modalBack"] = "pop"
             host.push(page, animated: true)
             page.popFromStack = { [weak host, weak page] in
                 guard let page else { return }
@@ -898,29 +891,29 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         loadBarButtons()
         if let sections = makeSectionsBar() { return NavigationBarSlots(center: LoomHostedControl(sections), trailing: trailingBarFactory?(self)) }
         guard let center = centerBarFactory?(self) else { return NavigationBarSlots(trailing: trailingBarFactory?(self)) }
-        center.legacyView?.passesThroughUnpainted = true
+        center.platformView.passesThroughUnpainted = true
         var slots = NavigationBarSlots(center: LoomHostedControl(center.platformView), trailing: trailingBarFactory?(self))
         slots.updateCenter = { center.set("navigation", $0) }
         return slots
     }
+    static let formattedPages: Set<String> = ["poll.new", "poll.newtodo"]
     static let pagesOnLoomView: Set<String> = [
-        "alerts.lockdown_confirm", "audio.playerbar", "call.peer", "calls.navigationbar",
-        "channel.eventlog", "chat.dice.stake", "chat.inputcontext", "chat.media.preview",
-        "chat.screen", "chat.settings.preview", "chat.wallet.transfer.presentation",
-        "chatlist.list", "chatlist.search", "compose.createbot", "entertainment.emojies",
-        "entertainment.gifs", "entertainment.panel", "entertainment.sidebar", "entertainment.stickers", "forum.topic", "gallery.caption", "gallery.video", "instantPage.article",
+        "alerts.lockdown_confirm", "audio.playerbar", "call.peer",
+        "channel.eventlog", "chat.dice.stake",
+        "chat.screen",
+        "entertainment.emojies",
+        "entertainment.gifs", "entertainment.panel", "entertainment.sidebar", "entertainment.stickers", "gallery.caption", "gallery.video",
         "media.preview_album", "news.home", "news.reader",
         "peermedia.polls", "peermedia.savedmessages",
-        "stars.auctionbid", "stars.gift.craft", "stars.gift.nft",
-        "stars.gift_model_builder", "stars.marketplace", "stars.peer_gifts", "stars.reaction", "stars.select_gifts", "stats.sections",
+        "stars.gift.craft", "stars.gift.nft",
+        "stars.gift_model_builder",
         "stories.viewer.chrome", "stories.viewers",
-        "wallet.home", "wallet.send", "webapp.browser", "webapp.webpage", "calls.groupcall", "poll.new", "poll.newtodo", "peer.info.page", "stars.marketplace.picker", "stars.onchain_offer", "stickers.set",
-        "chat.history.unsupported-warning", "chat.history.content-fallback", "chat.history.list.drawn", "chat.agent-glow", "chat.input.rich-draft", "chat.input.rich-draft.readonly", "chat.input.accessory", "chat.input.chips",
-        "chat.input.dictation.enhance", "chat.input.iconbutton", "chat.input.keyboard", "chat.input.news", "chat.input.selection", "chat.input.sendas", "chat.input.staged", "chat.input.state", "chat.input.transcription.aura",
-        "chat.article.preview", "chat.article.slides", "chat.reactions.bar", "chat.html.bubble", "chat.html.passive-preview", "model.preview.bubble", "hosted.row", "ai.design.card", "ai.failure.card", "ai.floating.bubble",
-        "ai.floating.panel", "forum.sidebar.rows", "hiddenchats.revealcover", "media.preview_effect", "avatar.editimage.crop", "peerinfo.backdrop", "gallery.recognition",
-        "gallery.image.progress", "gallery.morph", "stories.viewer.recording", "stories.viewer.stage", "stories.stream.messages", "scene.reaction.effect", "scene.premium.diamond", "scene.premium.particles", "scene.premium.star",
-        "auth.loading", "auth.phone", "auth.qr", "auth.code", "auth.email", "auth.password", "auth.awaitingreset", "auth.signup", "auth.emailsetup", "auth.word", "settings.network_usage", "media.emoji", "peer.status.badge", "input.text", "stories.search_results",
+        "webapp.browser", "webapp.webpage", "calls.groupcall", "peer.info.page",
+        "chat.history.unsupported-warning", "chat.history.content-fallback", "chat.history.list.drawn", "chat.input.dictation.enhance",
+        "chat.article.preview", "chat.article.slides", "chat.reactions.bar", "chat.html.bubble", "chat.html.passive-preview", "model.preview.bubble", "hosted.row",
+        "hiddenchats.revealcover", "media.preview_effect", "gallery.recognition",
+        "gallery.image.progress", "gallery.morph", "stories.viewer.recording", "stories.viewer.stage", "stories.stream.messages", "scene.reaction.effect", "scene.premium.particles", "scene.premium.star",
+        "auth.code", "auth.email", "auth.password", "auth.word", "settings.network_usage", "media.emoji", "peer.status.badge", "input.text", "stories.search_results",
     ]
     open override func viewDidLoad() {
         super.viewDidLoad()
@@ -941,8 +934,6 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         mount.sounds = sounds
         if let view = loomView {
             view.adoptBacking(of: (hostModal?.modal?.window ?? navigationController?.window)?.native())
-            view.hostedLayerFilter = viewLayerFilter
-            view.assistantContextProvider = self
             _ = statePublisher.swap(view.statePublisher)
         }
         mount.onUpdate = { [weak self] metrics in
@@ -1158,8 +1149,6 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         guard let navigation = navigationController, navigation.empty !== self else { return false }
         return super.showsNavigationBack
     }
-    public var leftModalHeader: ModalHeaderData?
-    var usesDefaultBackModalHeader = false
     public var modalTopInset: CGFloat = 0 { didSet { applyInsets() } }
     public var modalBottomInset: CGFloat = 0 { didSet { applyInsets() } }
     public weak var sizingSection: LoomScreenController? { didSet { sizingSection?.onContentHeight = { [weak self] height in self?.onContentHeight?(height) } } }
@@ -1245,16 +1234,10 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         applyInsets()
     }
     public var doneTitleKey: String?
-    public var doneModalHeader: ModalHeaderData? {
-        guard let key = doneTitleKey, !doneHidden else { return nil }
-        var button = ModalHeaderData(title: localize(doneStateTitle ?? key), handler: { [weak self] in self?.pressDone() }, isCloseButton: false)
-        button.actionState = ["enabled": .bool(doneEnabled), "loading": .bool(doneLoading)]
-        return button
-    }
-    private func pressDone() { if doneEnabled, !doneLoading { done() } }
+    func pressDone() { if doneEnabled, !doneLoading { done() } }
     public var doneEnabled = true { didSet { if doneEnabled != oldValue { navigationBarContentDidChange() } } }
     private var doneHidden = false, doneLoading = false, doneStateTitle: String?
-    private var doneAction: [Value]? {
+    var doneAction: [Value]? {
         guard let key = doneTitleKey else { return nil }
         let title = localize(doneStateTitle ?? key)
         return [.record(["id": .string("done"), "title": .string(title), "image": .string(""), "label": .string(title), "enabled": .bool(doneEnabled),
@@ -1407,7 +1390,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
 }
 extension LoomScreenSource {
     func openPage(_ document: Document, context: LoomUIContext, state: [String: Value], frame: CGRect, images: LoomImageSource?, media: LoomNativeControlFactory?, mediaMeasure: LoomNativeControlMeasure?, layers: LoomHostedLayerFactory?, trust: LoomTrust, hostText: LoomHostText?) -> LoomApplicationPage? {
-        let page = LoomApplicationPage(id: id, document: document, context: context, initialState: state, frame: frame, images: images, media: media, mediaMeasure: mediaMeasure, layers: layers, trust: trust, hostTextRegistry: hostText, mountsPlatformView: !document.uses(.rich) && !LoomScreenController.pagesOnLoomView.contains(id ?? ""))
+        let page = LoomApplicationPage(id: id, document: document, context: context, initialState: state, frame: frame, images: images, media: media, mediaMeasure: mediaMeasure, layers: layers, trust: trust, hostTextRegistry: hostText, mountsPlatformView: (!document.uses(.rich) || LoomScreenController.formattedPages.contains(id ?? "")) && !LoomScreenController.pagesOnLoomView.contains(id ?? ""))
         guard page.platformView != nil, page.view != nil || page.page != nil else { return nil }
         page.view?.hostedViewsFollowScroll = true
         return page

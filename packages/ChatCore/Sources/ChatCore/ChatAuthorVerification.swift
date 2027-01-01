@@ -1,22 +1,21 @@
 import Colors; import Foundation
 import TelegramCore
-import InlineStickerLayer
 import TelegramTheme
 
 public struct ChatAuthorVerification {
     public static let spacing: CGFloat = 4
 
     public static func peer(author: EngineRawPeer?, chatId: EnginePeer.Id, displaysAuthor: Bool) -> EngineRawPeer? {
-        guard displaysAuthor, let author, author.id != chatId, author.verificationIconFileId != nil else { return nil }
-        return author
+        displaysAuthor && author?.id != chatId && author?.verificationIconFileId != nil ? author : nil
     }
 
     public static func color(incoming: Bool, bubbled: Bool, presentation: TelegramPresentationTheme) -> PlatformColor {
         return presentation.chat.bubble(incoming, bubbled).link
     }
 
-    public static func inset(for peer: EngineRawPeer?) -> CGFloat {
-        guard let peer, let size = PremiumStatusControl.controlSize(peer, false, left: true) else { return 0 }
-        return size.width + spacing
+    public static func size(for peer: EngineRawPeer?) -> CGSize? {
+        guard let peer else { return nil }
+        return ChatHistoryStatus.rect(ChatHistoryStatus.plan("authorVerification", .bool(peer.verificationIconFileId != nil))?["bounds"])?.size
     }
+    public static func inset(for peer: EngineRawPeer?) -> CGFloat { size(for: peer).map { $0.width + spacing } ?? 0 }
 }

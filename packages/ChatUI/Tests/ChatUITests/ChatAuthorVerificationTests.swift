@@ -1,6 +1,5 @@
 import XCTest
 import TelegramCore
-import InlineStickerLayer
 import LoomUI; import PlatformServices; import LoomSignalBridge; import FoundationUtils; import Colors
 import TelegramTheme
 import ThemeSettings
@@ -34,9 +33,10 @@ final class ChatAuthorVerificationTests: ChatUITestCase {
         XCTAssertEqual(ChatAuthorVerification.inset(for: nil), 0)
     }
 
-    func testIconInsetMatchesControlWidthPlusSpacing() throws {
+    func testIconInsetMatchesMarkWidthPlusSpacing() throws {
         let author = user()
-        let size = try XCTUnwrap(PremiumStatusControl.controlSize(author, false, left: true))
+        let size = try XCTUnwrap(ChatAuthorVerification.size(for: author))
+        XCTAssertEqual(size, CGSize(width: 16, height: 16))
         XCTAssertEqual(ChatAuthorVerification.inset(for: author), size.width + 4)
     }
 

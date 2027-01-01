@@ -76,6 +76,7 @@ final class NewsPostFeedbackRowItem: NewsRow {
         return .record([
             "key": .int(key),
             "kind": .string("feedback"),
+            "height": .double(Double(height)),
             "phase": .string(isDone ? "done" : "asking"),
             "channelTitle": .string(post.channelTitle),
             "avatar": .string(avatar),

@@ -136,10 +136,7 @@ component EmptyPeerLabel(label, x, y, interactive = true, accessible = true, smo
                 .offset(x: -inkX, y: -inkY).id(label.id + ".ink")
                 .accessibility(role: accessible ? "staticTextValue" : "none", value: label.spoken)
         }
-        for e in label.emoji key e.source {
-            Media(e.source).frame(width: e.w, height: e.h).offset(x: e.x, y: e.y)
-                .pixelSnap(false).hitThrough().accessibility(role: "none")
-        }
+        if label.emoji { MessageEmojiFrames(s: [["em": label.emoji]]) }
     }.frame(width: label.w, height: label.h).offset(x: x, y: y).id(label.id)
         .onMenu { if interactive && label.mayMenu { emit("emptyMenu", label.id) } }
 }

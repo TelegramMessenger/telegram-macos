@@ -15,14 +15,9 @@ final class ChatListFolderLoomSurface {
     init?(view page: any LoomPageView, id: String, element: Element? = nil) {
         self.view = page
         self.id = id
-        guard let view = page as? LoomView else {
-            guard let held = page.popoverLocation(id) else { return nil }
-            (backing, location) = (nil, { [weak page] in held().flatMap { visible in page?.pageRect(id: id).map { ($0, visible) } } })
-            return
-        }
-        if view.showsRustRows {
-            guard let key = view.displayedPart(id: id)?.identity else { return nil }
-            if view.attachmentLayers(id: id).isEmpty {
+        guard let view = page as? LoomView, !view.showsRustRows else {
+            guard let key = page.displayedPart(id: id)?.identity else { return nil }
+            if let view = page as? LoomView, view.attachmentLayers(id: id).isEmpty {
                 #if os(macOS)
                 return nil
                 #else
@@ -32,29 +27,29 @@ final class ChatListFolderLoomSurface {
                 backing = LoomElementBacking(item, in: view)
                 #endif
             } else { backing = nil }
-            location = { [weak view, backing] in
-                guard let part = view?.displayedPart(id: id), part.identity == key, backing?.isAttached != false else { return nil }
+            location = { [weak page, backing] in
+                guard let part = page?.displayedPart(id: id), part.identity == key, backing?.isAttached != false else { return nil }
                 return (part.frame, part.visible)
             }
-        } else {
-            guard let item = element ?? view.element(id: id) else { return nil }
-            let source = LoomElementBacking(item, in: view)
-            backing = source
-            let path = sequence(first: item, next: \.parent).map { (ObjectIdentifier($0), $0.style.id, $0.key) }
-            location = { [weak view, weak item] in
-                guard let view, let item, source.isAttached else { return nil }
-                var node: Element? = item, clip = CGRect.infinite
-                for (identity, name, key) in path {
-                    guard let part = node, ObjectIdentifier(part) == identity, part.style.id == name, part.key == key, view.placement(of: part).isActive else { return nil }
-                    if part !== item, part.kind.isScroll || part.style.clip { clip = clip.intersection(view.renderedFrame(part)) }
-                    node = part.parent
-                }
-                let frame = view.renderedFrame(item)
-                guard node == nil, frame.minX.isFinite, frame.minY.isFinite, frame.width.isFinite, frame.height.isFinite, !frame.isEmpty else { return nil }
-                return (frame, frame.intersection(clip))
-            }
-            guard isCurrent else { return nil }
+            return
         }
+        guard let item = element ?? view.element(id: id) else { return nil }
+        let source = LoomElementBacking(item, in: view)
+        backing = source
+        let path = sequence(first: item, next: \.parent).map { (ObjectIdentifier($0), $0.style.id, $0.key) }
+        location = { [weak view, weak item] in
+            guard let view, let item, source.isAttached else { return nil }
+            var node: Element? = item, clip = CGRect.infinite
+            for (identity, name, key) in path {
+                guard let part = node, ObjectIdentifier(part) == identity, part.style.id == name, part.key == key, view.placement(of: part).isActive else { return nil }
+                if part !== item, part.kind.isScroll || part.style.clip { clip = clip.intersection(view.renderedFrame(part)) }
+                node = part.parent
+            }
+            let frame = view.renderedFrame(item)
+            guard node == nil, frame.minX.isFinite, frame.minY.isFinite, frame.width.isFinite, frame.height.isFinite, !frame.isEmpty else { return nil }
+            return (frame, frame.intersection(clip))
+        }
+        guard isCurrent else { return nil }
     }
 
     var isCurrent: Bool { location() != nil }
@@ -113,7 +108,52 @@ final class ChatListFolderLoomPointer: LoomPagePressPlugin {
     var scheduleHold: (Double, DispatchWorkItem) -> Void = { DispatchQueue.main.asyncAfter(deadline: .now() + $0, execute: $1) }
     private var press: (event: PlatformInputEvent, point: CGPoint, candidate: Candidate, target: AnyHashable, tap: Int32?, hold: DispatchWorkItem?)?
     private var drag: (candidate: Candidate, session: Session)?
-    private var consumed = false
+    private var consumed = false, moved = false
+
+    func follow(_ page: any LoomPageView) {
+        page.onHostPrimaryPointer = { [weak page] event, point in
+            guard let page, let event = event.platformEvent else { return false }
+            switch event.kind {
+            case .mouseDown: self.take(event, at: point, on: page)
+            case .mouseDragged: return self.pull(event, to: point, on: page)
+            default: self.press = nil
+            }
+            return self.consumed
+        }
+        let update = page.onUpdate
+        page.onUpdate = { [weak page] metrics in
+            update?(metrics)
+            if let page { self.validate(page) }
+        }
+    }
+
+    private func take(_ event: PlatformInputEvent, at point: CGPoint, on page: any LoomPageView) {
+        invalidate()
+        (consumed, moved) = (false, false)
+        guard isPlain(event), !page.isRevealActive, let candidate = candidate?(point), candidate.eligible(), candidate.avatar.visibleFrame?.contains(point) == true else { return }
+        press = (event, point, candidate, 0, nil, nil)
+    }
+
+    private func pull(_ event: PlatformInputEvent, to point: CGPoint, on page: any LoomPageView) -> Bool {
+        guard !consumed, let press else { return consumed }
+        if !moved, !LoomPressTravel.isStill(point, from: press.point) {
+            if event.timestamp - press.event.timestamp >= LoomPointerPress.holdDelay { self.press = nil; return false }
+            moved = true
+        }
+        guard LoomPressTravel.reaches(point, from: press.point, threshold: 5) else { return true }
+        validate(page)
+        page.cancelPress()
+        start()
+        return true
+    }
+
+    private func start() {
+        guard let press else { return }
+        (self.press, consumed) = (nil, true)
+        if let session = press.candidate.begin(press.event, press.candidate) { drag = (press.candidate, session) }
+    }
+
+    private func isPlain(_ event: PlatformInputEvent) -> Bool { event.clickCount == 1 && event.modifiers.isDisjoint(with: [.command, .control, .option, .shift]) }
 
     static func register() { _ = registration }
 
@@ -130,7 +170,7 @@ final class ChatListFolderLoomPointer: LoomPagePressPlugin {
     func mouseDown(_ view: LoomView, at point: CGPoint, event: LoomInputEvent) -> Bool {
         invalidate()
         consumed = false
-        guard let event = event.platformEvent, event.clickCount == 1, event.modifiers.isDisjoint(with: [.command, .control, .option, .shift]),
+        guard let event = event.platformEvent, isPlain(event),
               !view.isRevealActive, !view.isReordering, let candidate = candidate?(point), candidate.eligible(),
               candidate.avatar.visibleFrame?.contains(point) == true,
               let hit = view.pressHit(at: point) else { return false }
@@ -156,9 +196,7 @@ final class ChatListFolderLoomPointer: LoomPagePressPlugin {
         if !LoomPressTravel.isStill(point, from: press.point) { press.hold?.cancel() }
         guard LoomPressTravel.reaches(point, from: press.point, threshold: 5) else { return true }
         validate(view)
-        guard self.press != nil else { return true }
-        (self.press, consumed) = (nil, true)
-        if let session = press.candidate.begin(press.event, press.candidate) { drag = (press.candidate, session) }
+        start()
         return true
     }
 
@@ -185,8 +223,8 @@ final class ChatListFolderLoomPointer: LoomPagePressPlugin {
     var blocksScrollFastPath: Bool { press != nil || drag != nil }
     func detach(_ view: LoomView) { invalidate() }
 
-    private func validate(_ view: LoomView) {
-        let interrupted = view.window == nil || view.isRevealActive || view.isReordering
+    private func validate(_ view: any LoomPageView) {
+        let interrupted = view.window == nil || view.isRevealActive || (view as? LoomView)?.isReordering == true
         if let press, interrupted || !press.candidate.eligible() || press.candidate.avatar.visibleFrame == nil {
             (self.press, consumed) = (nil, true)
         }

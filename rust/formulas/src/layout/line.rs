@@ -106,7 +106,7 @@ impl Typesetter<'_> {
                 let next = rest.first().map(|next| self.formula.atoms[next].kind);
                 let ends = matches!(next, None | Some(Kind::Relation | Kind::Punctuation | Kind::Close));
                 if is_unary_after(previous) || (is_final && ends) {
-                    self.formula.atoms[index].kind = Kind::Ordinary;
+                    self.formula.make_ordinary(index);
                 }
             }
             Kind::Ordinary if !matches!(content, Content::Text(_)) => {
@@ -188,10 +188,14 @@ impl Typesetter<'_> {
             Content::Overline(list) => self.overline(list, line),
             Content::Underline(list) => self.underline(list, line),
             Content::Boxed(list) => self.boxed(list, line),
+            Content::Rule { width, height, raise } => self.bar([width, height, raise], atom.scaled_size),
             Content::Accent { mark, list } => self.accent(index, mark, list, line),
             Content::Brace { list, is_above } => self.brace(list, is_above, line),
             Content::Phantom { list, has_width, has_height } => self.phantom(list, has_width, has_height, line),
             Content::Crossed { list, rises, falls } => self.crossed(list, rises, falls, line),
+            Content::Resized { list, left_halves, has_width, has_ascent, has_descent } => {
+                self.resized(list, left_halves, [has_ascent, has_descent, has_width], line)
+            }
             Content::Middle(delimiter) => {
                 let middle = self.nodes.empty_list();
                 self.middles.extend(delimiter.character().map(|character| (middle, character)));

@@ -133,13 +133,12 @@ final class ChatLoomDrawnStickerTests: ChatUITestCase {
     }
 
     func testCardAndGiveawayStickerLayersFollowLoomPlayback() throws {
-        XCTAssertTrue(ChatLoomDrawnCard.hostsLayer("chatcard:12:gift.sticker.3") && ChatLoomDrawnCard.hostsLayer("chatcard:12:action.video.5"))
-        XCTAssertFalse(ChatLoomDrawnCard.hostsLayer("chatcard:x:gift.sticker") || ChatLoomDrawnCard.hostsLayer("chatrich:12:gw:gift"))
-        XCTAssertTrue(ChatLoomDrawnRich.hostsLayer("chatrich:4:gw:\(LocalAnimatedSticker.premium_gift_3.rawValue)"))
-        XCTAssertNil(ChatLoomDrawnGiveaway.hostedLayer(argument: "not-a-sticker"))
-        let hosted = try XCTUnwrap(ChatLoomDrawnGiveaway.hostedLayer(argument: LocalAnimatedSticker.premium_gift_3.rawValue) as? ChatLoomDrawnLocalStickerLayer)
-        XCTAssertTrue(hosted.playsMedia && hosted.layer === hosted.player.layer)
-        XCTAssertEqual(hosted.policy, .onceEnd)
+        XCTAssertTrue(ChatLoomDrawnCard.hostsLayer("chatcard:12:action.video.5"))
+        XCTAssertFalse(["chatcard:12:gift.sticker.3", "chatcard:x:gift.sticker", "chatrich:12:gw:gift"].contains(where: ChatLoomDrawnCard.hostsLayer))
+        XCTAssertFalse(ChatLoomDrawnRich.hostsLayer("chatrich:4:gw:\(LocalAnimatedSticker.premium_gift_3.rawValue)"))
+        let premium = ChatLoomDrawnGiveaway.sticker(.premium_gift_3, in: CGRect(x: 0, y: 0, width: 80, height: 80))
+        XCTAssertEqual(premium.extra["asset"], .string("premium_gift_3"))
+        XCTAssertEqual(ChatLoomDrawnGiveaway.sticker(.gift, in: premium.frame).extra["asset"], .string("gift"))
 
         let sample = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../submodules/telegram-ios/Telegram/WatchApp/Assets/SampleStickers/sticker_lottie.tgs")
         try XCTSkipUnless(FileManager.default.fileExists(atPath: sample.path), "the telegram-ios sample stickers are not checked out")
@@ -161,11 +160,9 @@ final class ChatLoomDrawnStickerTests: ChatUITestCase {
 extension ChatHistoryMediaModeTests {
     func testStickerWithKnownMissingDataShowsItsPlaceholderInTheSameCommitAsTheLayer() throws {
         func sticker(_ id: Int64) -> TelegramMediaFile {
-            TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil,
-                              resource: CloudDocumentMediaResource(datacenterId: 1, fileId: id, accessHash: 1, size: 4096, fileReference: nil, fileName: "sticker.tgs"),
-                              previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: 4096,
-                              attributes: [.Sticker(displayText: "\u{1F600}", packReference: nil, maskData: nil), .ImageSize(size: PixelDimensions(width: 512, height: 512)), .FileName(fileName: "sticker.tgs")],
-                              alternativeRepresentations: [])
+            let resource = CloudDocumentMediaResource(datacenterId: 1, fileId: id, accessHash: 1, size: 4096, fileReference: nil, fileName: "sticker.tgs")
+            return makeChatTestMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: id), resource: resource, mimeType: "application/x-tgsticker", size: 4096,
+                                         attributes: [.Sticker(displayText: "\u{1F600}", packReference: nil, maskData: nil), .ImageSize(size: PixelDimensions(width: 512, height: 512)), .FileName(fileName: "sticker.tgs")])
         }
         try cardContext { context, _, _ in
             let missing = sticker(9_100_001)

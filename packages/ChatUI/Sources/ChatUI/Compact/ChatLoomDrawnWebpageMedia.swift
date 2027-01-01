@@ -5,7 +5,7 @@ import LoomApp
 import LoomUI
 import SwiftSignalKit
 import TelegramContext
-import InlineStickerLayer
+import InlineText
 import Foundation; import InputTextView
 import TelegramCore
 import TelegramTheme
@@ -31,16 +31,13 @@ enum ChatLoomDrawnWebpageMedia {
 
     static func patternName(fileId: Int64, context: any AccountContextProtocol) -> String {
         let name = "\(ChatLoomDrawnWebpage.imagePrefix)emoji:\(fileId)"
-        if ChatLoomDrawnWebpage.entry(name) != nil { return name }
-        let account = context.account
-        let files = context.inlinePacksContext.load(fileId: fileId)
-        return ChatLoomDrawnWebpage.store(name, .custom({ _, scale, deliver in
-            let signal = files |> filter { $0 != nil } |> take(1) |> mapToSignal { file -> Signal<LoomPixelImage?, NoError> in
-                guard let file else { return .single(nil) }
-                return customEmojiImage(file, account: account, size: CGSize(width: 64, height: 64), scale: scale, textColor: .white)
+        return ChatLoomDrawnWebpage.store(name, .custom({ [weak context] _, scale, deliver in
+            guard let context, let frame = EmojiFrames.register(fileId: fileId, context: context),
+                  let request = EmojiFrames.firstFrame(key: frame.key, size: CGSize(width: 64, height: 64), scale: scale, completion: { deliver($0, true) }) else {
+                deliver(nil, true)
+                return nil
             }
-            let disposable = signal.start(next: { image in deliver(image, true) })
-            return { disposable.dispose() }
+            return { request.cancel(); frame.cancel() }
         }))
     }
 
@@ -129,18 +126,19 @@ enum ChatLoomDrawnWebpageMedia {
 
     static let giftPressScale: CGFloat = 1.03
 
-    static func giftElement(backdrop: (String, CGRect)?, media: CGRect, token: String, still: String? = nil) -> ChatLoomDrawnElement {
+    static func giftElement(backdrop: (String, CGRect)?, media: CGRect, file: TelegramMediaFile, still: String? = nil) -> ChatLoomDrawnElement {
         let frame = backdrop.map { $0.1.union(media) } ?? media
         var element = still.map { ChatLoomDrawnElement.source("wpGift", $0, frame, mode: "stretch") }
-            ?? ChatLoomDrawnElement.media("wpGift", kind: "wp", argument: "sticker.\(token)", frame)
+            ?? ChatLoomDrawnElement(kind: .media, id: "wpGift", frame: frame, frameFiles: [EmojiFrameEntry(file: file)], name: "")
+        let fitted = still == nil ? EmojiFrames.fitRect(for: file, in: media) : media
         element.custom = "wpGift"
         let gift = backdrop?.1 ?? .zero
         element.extra = [
             "gn": .string(backdrop?.0 ?? ""),
             "gx": ChatLoomDrawnRecord.number(gift.minX - frame.minX), "gy": ChatLoomDrawnRecord.number(gift.minY - frame.minY),
             "gw": ChatLoomDrawnRecord.number(gift.width), "gh": ChatLoomDrawnRecord.number(gift.height),
-            "mx": ChatLoomDrawnRecord.number(media.minX - frame.minX), "my": ChatLoomDrawnRecord.number(media.minY - frame.minY),
-            "mw": ChatLoomDrawnRecord.number(media.width), "mh": ChatLoomDrawnRecord.number(media.height),
+            "mx": ChatLoomDrawnRecord.number(fitted.minX - frame.minX), "my": ChatLoomDrawnRecord.number(fitted.minY - frame.minY),
+            "mw": ChatLoomDrawnRecord.number(fitted.width), "mh": ChatLoomDrawnRecord.number(fitted.height),
             "ps": ChatLoomDrawnRecord.number(giftPressScale), "still": .bool(still != nil)
         ]
         return element
@@ -298,12 +296,6 @@ enum ChatLoomDrawnWebpageMedia {
         guard chrome.element(element),
               chrome.add("wpcount", text, at: CGPoint(x: frame.minX + accessory.text.x, y: frame.minY + accessory.text.y)) != nil else { return false }
         return true
-    }
-
-    static func waveformPeaks(_ waveform: AudioWaveform?, width: CGFloat) -> [CGFloat]? {
-        guard let waveform else { return nil }
-        let (peaks, inverse) = ChatLoomDrawnAudioImages.waveformSamples(waveform, width: width)
-        return peaks.map { CGFloat($0) * inverse }
     }
 
     static func voiceWaveformFrame(_ parameters: ChatMediaVoiceLayoutParameters) -> CGRect {

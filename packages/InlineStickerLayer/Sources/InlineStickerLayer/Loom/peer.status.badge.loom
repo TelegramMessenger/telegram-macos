@@ -3,12 +3,19 @@ meta acceptsFocus = false
 
 import peerStatus from "telegram:peerStatus"
 
-state badge = null
+state peer = null
+state left = false
+
+on peerBadge(data, beforeName) {
+    peer = data
+    left = beforeName
+}
+
+func resolvedBadge(data, beforeName) = peerStatus.inlineMark(data, beforeName)
 
 ZStack(alignment: .topLeading) {
-    if badge {
-        let label = peerStatus.spoken(badge.label)
-        Media("statusArtwork").frame(width: badge.width, height: badge.height)
-            .accessibility(label, role: label == "" ? "none" : "button").id("statusArtwork")
+    let mark = resolvedBadge(peer, left)
+    if mark != nil {
+        PeerNameMark(mark: mark).accessibility(mark.label, role: mark.label == "" ? "none" : "button").id("statusArtwork")
     }
 }.fillWidth().fillHeight().layoutDirection(.leftToRight)

@@ -23,7 +23,7 @@ final class ChatLoomHistoryEmptyPeerItem: ChatHistoryEmptyCard {
         self.presentation = presentation
     }
 
-    func facts(width _: CGFloat, view _: LoomView) -> Value? {
+    func facts(width _: CGFloat, view _: any LoomPageView) -> Value? {
         let metrics = ChatHistoryMetrics.current
         return [
             "spans": spans, "label": .string(label), "widthInset": .double(metrics.emptyPeerTextWidthInset), "widthLimit": .double(metrics.emptyPeerTextMaximumWidth),

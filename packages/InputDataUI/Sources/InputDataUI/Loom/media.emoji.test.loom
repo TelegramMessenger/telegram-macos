@@ -1,0 +1,28 @@
+test "the same emoji frame source stays attached across menu hover and pauses when hidden" {
+    set(asset: "file", menu: true, playing: true)
+    expect(emojiFrames() == "frames:file:still:rate=30:tint")
+    expect(element("asset").frame.width == 18)
+    handle("hovered", args: [true])
+    expect(emojiFrames() == "frames:file:once:end=last:play=1:rate=30:tint")
+    handle("hovered", args: [true])
+    expect(replay == 1)
+    set(playing: false)
+    expect(emojiFrames() == "frames:file:once:end=last:play=1:rate=30:tint:paused")
+    handle("hovered", args: [false])
+    handle("hovered", args: [true])
+    expect(replay == 2)
+    set(still: true)
+    expect(emojiFrames() == "frames:file:still:rate=30:tint:paused")
+}
+
+test "a file sticker retains its aspect, natural frame identity and first frame in power saving" {
+    set(playing: true)
+    handle("showSticker", args: [["key": "gift", "width": 60, "height": 60, "pixelWidth": 400, "pixelHeight": 200, "once": true]])
+    expect(stickerSpec(state("sticker")).w == 60 && stickerSpec(state("sticker")).h == 30 && stickerSpec(state("sticker")).y == 15)
+    expect(stickerSpec(state("sticker")).source == "frames:gift:once:end=last:rate=30:tint")
+    handle("showSticker", args: [["key": "gift", "width": 120, "height": 60, "pixelWidth": 400, "pixelHeight": 200, "still": true, "fallback": true]])
+    expect(stickerSpec(state("sticker")).source == "frames:gift:still:rate=30:tint")
+    expect(stickerSpec(state("sticker")).w == 120 && stickerSpec(state("sticker")).h == 60)
+    set(failed: true)
+    expect(element("fallback").exists && !element("sticker").exists)
+}

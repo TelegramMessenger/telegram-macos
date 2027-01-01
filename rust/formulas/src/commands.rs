@@ -7,6 +7,7 @@ pub(crate) enum Command {
     Operator { name: &'static str, limits: bool },
     Space(i8),
     Length { in_braces: bool },
+    Rule,
     Style(LineStyle),
     Font { style: FontStyle, keeps_spaces: bool },
     FontDeclaration(FontStyle),
@@ -14,6 +15,8 @@ pub(crate) enum Command {
     InlineMath,
     Emphasis,
     TextBox,
+    Class(Kind),
+    Strut,
     Accent(Mark),
     Colored,
     Fraction(Option<LineStyle>),
@@ -37,6 +40,8 @@ pub(crate) enum Command {
     Brace { is_above: bool },
     Phantom { has_width: bool, has_height: bool },
     Cross { rises: bool, falls: bool },
+    Lap { left_halves: u8, is_text: bool },
+    Smash,
     Middle,
     Tag,
     Label,
@@ -220,7 +225,7 @@ const ALIASES: &[(&str, &str)] = &[
     ("trianglerighteq", "unrhd"), ("vartriangle", "triangle"), ("Diamond", "lozenge"), ("hslash", "hbar"),
     ("restriction", "upharpoonright"), ("Doteq", "doteqdot"), ("leadsto", "rightsquigarrow"), ("hdots", "ldots"),
     ("mathellipsis", "ldots"), ("dotsi", "cdots"), ("adots", "iddots"), ("Colon", "dblcolon"),
-    ("colonequals", "coloneq"), ("doublecap", "Cap"), ("doublecup", "Cup"), ("intop", "int"), ("bold", "mathbf"),
+    ("colonequals", "coloneq"), ("doublecap", "Cap"), ("doublecup", "Cup"), ("intop", "int"), ("bold", "mathbf"), ("pmb", "boldsymbol"),
     ("operatornamewithlimits", "operatorname*"),
 ];
 
@@ -297,6 +302,7 @@ const OTHERS: &[(&str, Command)] = &[
     ("hspace", Command::Length { in_braces: true }), ("mspace", Command::Length { in_braces: true }),
     ("hskip", Command::Length { in_braces: false }), ("kern", Command::Length { in_braces: false }),
     ("mskip", Command::Length { in_braces: false }), ("mkern", Command::Length { in_braces: false }),
+    ("rule", Command::Rule),
     ("displaystyle", Command::Style(LineStyle::Display)), ("textstyle", Command::Style(LineStyle::Text)),
     ("scriptstyle", Command::Style(LineStyle::Script)), ("scriptscriptstyle", Command::Style(LineStyle::ScriptOfScript)),
     ("grave", Command::Accent(Mark::Grave)), ("acute", Command::Accent(Mark::Acute)), ("hat", Command::Accent(Mark::Hat)),
@@ -317,6 +323,20 @@ const OTHERS: &[(&str, Command)] = &[
     ("brace", Command::Over { has_rule: false, brackets: Brackets::Curly }),
     ("bra", Command::Bra), ("ket", Command::Ket), ("braket", Command::BraKet),
     ("operatorname", Command::OperatorName { limits: false }), ("operatorname*", Command::OperatorName { limits: true }),
+    ("mathord", Command::Class(Kind::Underline)), ("mathbin", Command::Class(Kind::BinaryOperator)),
+    ("mathrel", Command::Class(Kind::Relation)), ("mathopen", Command::Class(Kind::Open)),
+    ("mathclose", Command::Class(Kind::Close)), ("mathpunct", Command::Class(Kind::Punctuation)),
+    ("mathinner", Command::Class(Kind::Inner)), ("mathstrut", Command::Strut),
+    ("mbox", Command::Font { style: FontStyle::Roman, keeps_spaces: true }),
+    ("checkmark", Command::Sign(Kind::Ordinary, '\u{2713}')),
+    ("digamma", Command::Sign(Kind::Variable, '\u{3DD}')),
+    ("Alpha", Command::Sign(Kind::Variable, '\u{391}')), ("Beta", Command::Sign(Kind::Variable, '\u{392}')),
+    ("Epsilon", Command::Sign(Kind::Variable, '\u{395}')), ("Zeta", Command::Sign(Kind::Variable, '\u{396}')),
+    ("Eta", Command::Sign(Kind::Variable, '\u{397}')), ("Iota", Command::Sign(Kind::Variable, '\u{399}')),
+    ("Kappa", Command::Sign(Kind::Variable, '\u{39A}')), ("Mu", Command::Sign(Kind::Variable, '\u{39C}')),
+    ("Nu", Command::Sign(Kind::Variable, '\u{39D}')), ("Omicron", Command::Sign(Kind::Variable, '\u{39F}')),
+    ("Rho", Command::Sign(Kind::Variable, '\u{3A1}')), ("Tau", Command::Sign(Kind::Variable, '\u{3A4}')),
+    ("Chi", Command::Sign(Kind::Variable, '\u{3A7}')),
     ("mathop", Command::MathOperator), ("plim", Command::ProbabilityLimit),
     ("varlimsup", Command::LimitWithLine { above: true }), ("varliminf", Command::LimitWithLine { above: false }),
     ("sqrt", Command::Root), ("left", Command::Left), ("right", Command::Right),
@@ -341,6 +361,11 @@ const OTHERS: &[(&str, Command)] = &[
     ("phantom", Command::Phantom { has_width: true, has_height: true }),
     ("hphantom", Command::Phantom { has_width: true, has_height: false }),
     ("vphantom", Command::Phantom { has_width: false, has_height: true }),
+    ("mathrlap", Command::Lap { left_halves: 0, is_text: false }),
+    ("mathclap", Command::Lap { left_halves: 1, is_text: false }),
+    ("mathllap", Command::Lap { left_halves: 2, is_text: false }),
+    ("rlap", Command::Lap { left_halves: 0, is_text: true }), ("clap", Command::Lap { left_halves: 1, is_text: true }),
+    ("llap", Command::Lap { left_halves: 2, is_text: true }), ("smash", Command::Smash),
     ("cancel", Command::Cross { rises: true, falls: false }), ("bcancel", Command::Cross { rises: false, falls: true }),
     ("xcancel", Command::Cross { rises: true, falls: true }), ("middle", Command::Middle),
     ("tag", Command::Tag), ("label", Command::Label), ("nonumber", Command::NoNumber), ("notag", Command::NoNumber),
@@ -578,7 +603,7 @@ mod tests {
         for (name, delimiter) in BOUNDARIES.entries {
             assert_eq!(BOUNDARIES.find(name), Some(&delimiter), "{name}");
         }
-        for name in ["", "alph", "alphaa", "Alpha", "*", "leftrightarrowleftrightarrow"] {
+        for name in ["", "alph", "alphaa", "ALPHA", "*", "leftrightarrowleftrightarrow"] {
             assert_eq!(COMMANDS.find(name), None, "{name}");
         }
     }

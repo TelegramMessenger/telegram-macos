@@ -137,7 +137,7 @@ component BalanceButton(title, enabled, lock = false, id, loading = false) {
             Label(text: title, role: .textMedium, tone: .onAccent).lineLimit(1).padding(top: 5)
             Spacer()
             HStack(spacing: 2) {
-                Picture(name: "icon.fragmentWithdrawLock").frame(width: 12, height: 12).pixelCenter()
+                Picture(name: "theme:Icon_Fragment_Lock:accentText").frame(width: 12, height: 12).pixelCenter()
                 TintedLabel(text: timer.clock(max(0, revenue.unlockAt - clock())), font: 11, ink: "accentText")
             }.padding(bottom: 5).pixelCenter()
         } else { ButtonLoading(loading: loading) { Label(text: title, role: .textMedium, tone: .onAccent).lineLimit(1).padding(bottom: 1) } }

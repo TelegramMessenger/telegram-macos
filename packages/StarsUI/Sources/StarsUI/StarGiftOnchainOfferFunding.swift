@@ -38,8 +38,7 @@ extension StarGiftOnchainOfferFundingForm {
                 },
                 isCurrent: { [weak screen] in
                     if handedOff { return true }
-                    guard let view = screen?.loomView, view.window != nil else { return false }
-                    return view.value(of: "draft") == draft
+                    return screen?.platformView?.window != nil && screen?.slotValue("draft") == draft
                 },
                 finishPreparation: { [weak screen] in _ = screen?.handle("offerSettled") }
             )

@@ -16,7 +16,7 @@ import TelegramUtils
 import PlatformServices; import Colors; import FoundationUtils
 import ChatModeTypes
 
-final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomGiftStickerSource {
+final class ChatCompactActionCardItem: ChatCompactPillCardItem {
     enum Content {
         case suggestPhoto(ChatServicePayloads.SuggestPhotoData)
         case wallpaper(ChatServicePayloads.WallpaperData, telegram: TelegramWallpaper, forBoth: Bool)
@@ -382,7 +382,7 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem, ChatLoomGiftStic
             }
             if let file = stickerFile {
                 let sticker = CGRect(x: picture.midX - 25, y: picture.midY - 25, width: 50, height: 50)
-                card.add(.media("gift.sticker.\(ChatCompactRowHelpers.mediaRevision(file.fileId))", sticker))
+                card.add(.media("gift.sticker.\(ChatCompactRowHelpers.mediaRevision(file.fileId))", sticker, file: file))
             }
         case let .community(data, peer):
             let name = ChatLoomDrawnRichImages.avatar(peer, token: "community_\(data.communityId.toInt64())", font: .avatar(.huge))

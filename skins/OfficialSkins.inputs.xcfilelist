@@ -37,6 +37,7 @@ $(SRCROOT)/skins/desktop-base/components/MonochromeIconBitmap.loom
 $(SRCROOT)/skins/desktop-base/components/NavigationBarSurface.loom
 $(SRCROOT)/skins/desktop-base/components/NftValueSaleRow.loom
 $(SRCROOT)/skins/desktop-base/components/NftValueValuationHeader.loom
+$(SRCROOT)/skins/desktop-base/components/PeerNameMark.loom
 $(SRCROOT)/skins/desktop-base/components/PeerRow.loom
 $(SRCROOT)/skins/desktop-base/components/PollPercentage.loom
 $(SRCROOT)/skins/desktop-base/components/ProfileLinkRow.loom
@@ -45,6 +46,7 @@ $(SRCROOT)/skins/desktop-base/components/ProfilePhotoBackdrop.loom
 $(SRCROOT)/skins/desktop-base/components/ProgressMeter.loom
 $(SRCROOT)/skins/desktop-base/components/PromptFieldFrame.loom
 $(SRCROOT)/skins/desktop-base/components/SheetIconButton.loom
+$(SRCROOT)/skins/desktop-base/components/StatusStars.loom
 $(SRCROOT)/skins/desktop-base/components/StickerSearchStatus.loom
 $(SRCROOT)/skins/desktop-base/components/StoryCollageStill.loom
 $(SRCROOT)/skins/desktop-base/components/StoryLinkChip.loom

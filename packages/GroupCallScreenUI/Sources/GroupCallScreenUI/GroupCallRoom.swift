@@ -156,11 +156,8 @@ public class GroupCallRoom: LoomPageBackend {
 
     func invite(_ peers: [EnginePeer.Id], isVideo: Bool = false) {
         let ids = conferenceInvitationPeerIds(peers), people = session.guests.called(among: ids) { $0.namespace == Namespaces.Peer.CloudUser }
-        switch session.audience.outcome(picked: ids.count, invited: people.filter { session.invitePeer($0, isVideo: isVideo) }.count) {
-        case .invited: handle("membersInvited", [.bool(session.isConference)])
-        case .failed: handle("notice", ["inviteFailed"])
-        case nil: break
-        }
+        let audience = session.audience, invited = people.filter { session.invitePeer($0, isVideo: isVideo) }.count
+        handle("membersInvited", [.bool(session.isConference), .int(ids.count), .int(invited), .bool(audience == .channel)])
     }
 
     var enabledReactions: [AvailableReactions.Reaction] { reactions.filter(\.isEnabled) }
@@ -228,13 +225,8 @@ public class GroupCallRoom: LoomPageBackend {
         var revision = 0
         let disposable = combineLatest(queue: .mainQueue(), session.state, session.isMuted, session.canBeRemoved).start(next: { [weak self] state, _, canBeRemoved in
             revision += 1
-            update(.record([
-                "revision": .int(revision),
-                "networkState": .string(state.networkState == .connected ? "connected" : "connecting"),
-                "scheduled": .bool(state.scheduleTimestamp != nil),
-                "canBeRemoved": .bool(canBeRemoved),
-                "disableSounds": .bool(self?.disableSounds ?? true),
-            ]))
+            update(LoomAppData.groupCallConnection(revision: revision, networkState: state.networkState == .connected ? "connected" : "connecting",
+                scheduled: state.scheduleTimestamp != nil, canBeRemoved: canBeRemoved, disableSounds: self?.disableSounds ?? true))
         })
         return { disposable.dispose() }
     }
@@ -335,7 +327,7 @@ public class GroupCallRoom: LoomPageBackend {
             |> deliverOnMainQueue
         actions.add(combineLatest(queue: .mainQueue(), ownLevel, levels).start(next: { [weak self] own, others in
             let peers = Dictionary(uniqueKeysWithValues: others.map { ("\($0.key.toInt64())", Value.double(Double($0.value))) })
-            self?.levelSubscribers.values.forEach { $0(.record(["own": .double(Double(own)), "peers": .record(LoomRecord(peers))])) }
+            self?.levelSubscribers.values.forEach { $0(LoomAppData.groupCallLevels(own: Double(own), peers: LoomRecord(peers))) }
         }))
 
         let invited: Signal<[(EnginePeer, PresentationGroupCallInvitedPeer)], NoError> = session.invitedPeers |> mapToSignal { invited in

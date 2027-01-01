@@ -1,7 +1,7 @@
 import Foundation; import PlatformServices
 import InputDataUI
 import ChatCore
-import InlineStickerLayer
+import InlineText
 import InputView
 import LoomApp
 import LoomTelegram
@@ -95,10 +95,6 @@ final class ChatLoomDrawnChromeAvatars: ChatLoomFallbackImages {
 }
 
 struct ChatLoomDrawnRowChrome {
-    static func statusImage(_ peer: EngineRawPeer, color: PlatformColor) -> LoomPixelImage? {
-        PremiumStatusControl.badge(peer)?.image(color)
-    }
-
     typealias Avatar = (peer: EngineRawPeer, message: EngineRawMessage?, name: String, frame: CGRect)
     typealias Clock = (frame: CGRect, face: LoomPixelImage, hour: LoomPixelImage, minute: LoomPixelImage)
     typealias Button = (frame: CGRect, icon: LoomPixelImage, fill: PlatformColor?, blur: PlatformColor?, radius: CGFloat)
@@ -113,6 +109,7 @@ struct ChatLoomDrawnRowChrome {
 
     struct Badge {
         enum Artwork {
+            case icon(String, PlatformColor?)
             case status(fileId: Int64, file: TelegramMediaFile?, color: PlatformColor)
             case effect(file: TelegramMediaFile, fallback: String)
         }
@@ -124,6 +121,9 @@ struct ChatLoomDrawnRowChrome {
         func value(key: Int, account: Account?, images: ChatLoomBubbleImages) -> Value {
             var facts = BadgeFacts(id: ChatLoomDrawnRowChrome.badgePressID(region, key: key))
             switch artwork {
+            case let .icon(name, tint):
+                facts.image = name
+                facts.tint = tint.map(ChatLoomTextBubble.color)
             case let .status(fileId, file, color):
                 facts.color = ChatLoomTextBubble.color(color)
                 let size = frame.size
@@ -448,7 +448,7 @@ struct ChatLoomDrawnRowChrome {
             addVerification(verification, message: message, color: ChatAuthorVerification.color(incoming: incoming, bubbled: bubbled, presentation: presentation), frame: frame)
         }
         if let status, let frame = statusFrame {
-            guard ChatCompactRowHelpers.addStatus(status, frame: frame, message: message, to: &self) else { return false }
+            guard ChatCompactRowHelpers.addStatus(status, frame: frame, to: &self) else { return false }
         }
         return true
     }

@@ -350,7 +350,7 @@ component MeasuredTopicPreview(chat, active, fade, animated, reveal) {
                 .frame(maxWidth: chat.chipsWidth + topicLead(chat)).margin(leading: 5 - topicLead(chat)).accessibility(role: "none")
         }.frame(width: block.width, height: block.hitHeight).margin(leading: chat.inset - 5, top: top)
             .id("topic-preview-" + chat.id).pressScale(1.03).pressOpacity(1)
-            .onTap { emit("topic", chat.id) }.onLongPress {}.accessibility(role: "none")
+            .onTap { emit("topic", chat.id) }.onLongPress {}.windowPointerPress().accessibility(role: "none")
         if count(chat.chipsMore) > 0 {
             ChatListRichText(spans: active ? chat.chipsMoreActive : chat.chipsMore, role: .topicsCompact, active: active, smooth: smoothText)
                 .lineLimit(1).textAlign(.natural).frame(maxWidth: chat.chipsMoreWidth)
@@ -385,7 +385,7 @@ component DenseTopics(chat, active) {
         }
         if block != nil {
             HitArea(width: block.width, height: block.hitHeight + 2).margin(leading: -5, top: -3)
-                .onTap { emit("topic", chat.id) }.onLongPress {}.id("topic-preview-" + chat.id).accessibility(role: "none")
+                .onTap { emit("topic", chat.id) }.onLongPress {}.windowPointerPress().id("topic-preview-" + chat.id).accessibility(role: "none")
         }
     }
 }
@@ -462,7 +462,7 @@ func previewReserve(chat) =
 component ChatMiniAppButton(chat, active) {
     let button = chat.miniAppButton
     MiniAppPill(text: button.text, active: active, width: button.width, height: button.height, smooth: smoothText)
-        .pressScale(1.03).pressOpacity(1).onTap { emit("miniApp", chat.id) }.onLongPress {}
+        .pressScale(1.03).pressOpacity(1).onTap { emit("miniApp", chat.id) }.onLongPress {}.windowPointerPress()
         .onMenu { emit("miniAppMenu", chat.id, button.text) }
         .id("mini-app-" + chat.id).accessibility(role: "none")
 }
@@ -518,6 +518,12 @@ component ChatAvatarHold(chat, size, inset = 0, tap = "open", selecting = false)
             .onMenu { if !selecting { emit("menu", chat.id) } }
             .onLongPress { if !selecting { emit("preview", chat.id) } }
             .margin(leading: inset, top: inset).zIndex(1).id("peek-avatar-" + chat.id)
+            .focusable(false).accessibility(role: "none")
+    } else if !chat.peerless && !chat.community && (chat.topicIcon ?? "") == "" {
+        HitArea(width: size, height: size)
+            .onTap { if selecting { emit("markChat", chat) } else { app.activateRow(chat.id, tap) } }
+            .onMenu { if !selecting { emit("menu", chat.id) } }
+            .margin(leading: inset, top: inset).zIndex(1).id("press-avatar-" + chat.id)
             .focusable(false).accessibility(role: "none")
     }
 }
@@ -1062,12 +1068,12 @@ component ChatBannerClose(id, event, arg = nil, clip = false) {
         ZStack {
             if clip { Icon(name: "theme:Icon_VoiceChat_Tooltip_Close:grayIcon", size: 7).clip() }
             else { Icon(name: "theme:Icon_VoiceChat_Tooltip_Close:grayIcon", size: 7) }
-        }.frame(width: 17, height: 17).anchor(x: pivot, y: pivot).pressScale(1.03).pressOpacity(1)
+        }.frame(width: 17, height: 17).pixelSnap(!clip).anchor(x: pivot, y: pivot).pressScale(1.03).pressOpacity(1)
             .onTap {
                 if event == "closeGrace" { emit("closeGrace") }
                 else if event == "bannerClose" { emit("bannerClose", arg) }
                 else { emit("closeBirthday", arg) }
-            }.onLongPress {}.id(id + "-close").accessibility(role: "none")
+            }.onLongPress {}.windowPointerPress().id(id + "-close").accessibility(role: "none")
     }.pixelCenter("round").padding(trailing: 10).fillWidth().fillHeight()
 }
 
@@ -1087,7 +1093,7 @@ component ChatListGraceBanner(row) {
             }
             if row.close { ChatBannerClose(id: row.id, event: "closeGrace") }
         }.clip().hardEdges().pressOpacity(1)
-            .onLongPress {}.onTap { emit("openGrace") }.id(row.id + "-card")
+            .onLongPress {}.onTap { emit("openGrace") }.windowPointerPress().id(row.id + "-card")
             .margin(leading: 10, top: 5, trailing: 10).fillWidth().fillHeight()
     }.frame(height: graceBanner != nil ? graceBanner.height : row.height).fillWidth().id(row.id)
         .accessibility(row.label ?? title, role: "button", value: row.value ?? info).onAccessibilityPress { emit("openGrace") }
@@ -1109,7 +1115,7 @@ component ChatListTextActionCard(row, layout) {
                 ChatBannerLabels(layout: layout).margin(leading: bannerTextInset(row.icon), top: 8)
             }.fillWidth().fillHeight()
             ChatBannerHitArea()
-                .onTap { emit("bannerOpen", row.id) }.onLongPress {}.id(row.id + "-card").accessibility(role: "none")
+                .onTap { emit("bannerOpen", row.id) }.onLongPress {}.windowPointerPress().id(row.id + "-card").accessibility(role: "none")
             if row.close { ChatBannerClose(id: row.id, event: "bannerClose", arg: row.id) }
         }.clip().hardEdges()
             .margin(leading: 5, top: 5, trailing: 5).fillWidth().fillHeight()
@@ -1136,10 +1142,10 @@ component ChatListBirthdayBanner(row, layout) {
             }
             ChatBannerLabels(layout: layout).margin(leading: avatarCount > 0 ? 50 + (avatarCount - 1) * 20 : 10, top: 8)
             HitArea(width: nil, height: nil).fillWidth().fillHeight().pressOpacity(1)
-                .onTap { emit("bannerOpen", row.id) }.onLongPress {}.id(row.id + "-open").accessibility(role: "none")
+                .onTap { emit("bannerOpen", row.id) }.onLongPress {}.windowPointerPress().pixelSnap(false).id(row.id + "-open").accessibility(role: "none")
             ChatBannerClose(id: row.id, event: "closeBirthday", arg: avatarCount, clip: true)
         }.clip().hardEdges()
-            .id(row.id + "-card").margin(leading: 5, top: 5, trailing: 5).fillWidth().fillHeight()
+            .pixelSnap(false).id(row.id + "-card").margin(leading: 5, top: 5, trailing: 5).fillWidth().fillHeight()
     }.frame(height: layout.height).fillWidth().id(row.id)
         .accessibility(layout.label, role: "button", value: layout.value)
         .onAccessibilityPress { emit("bannerOpen", row.id) }
@@ -1156,7 +1162,7 @@ component ChatListDeprecatedNotice(row) {
         }.pixelCenter("round").padding(trailing: 10).fillWidth().fillHeight()
         VStack(spacing: 0) { Spacer(); Separator() }.fillWidth().fillHeight()
     }.frame(height: deprecatedNotice.height ?? row.height).fillWidth().pressOpacity(1)
-        .onLongPress {}.onTap { emit("openDeprecated") }.id(row.id)
+        .onLongPress {}.onTap { emit("openDeprecated") }.windowPointerPress().id(row.id)
         .accessibility(row.label ?? l10n("Deprecated.Title"), role: "button", value: row.value ?? l10n("Deprecated.Text")).onAccessibilityPress { emit("openDeprecated") }
 }
 
@@ -1290,9 +1296,9 @@ component ChatListSession(row) {
                 SessionCaption(label: sessionCard.title, id: row.id + "-title").margin(leading: sessionCard.title.x, top: 10)
                 SessionCaption(label: sessionCard.info, id: row.id + "-info").margin(leading: sessionCard.info.x, top: 14 + sessionCard.title.height)
                 SessionButton(label: sessionCard.accept, id: row.id + "-accept")
-                    .margin(leading: sessionCard.accept.x, top: sessionCard.buttonsY).disabled(reviewing).onTap { emit("reviewLogin", row, true) }
+                    .margin(leading: sessionCard.accept.x, top: sessionCard.buttonsY).disabled(reviewing).onTap { emit("reviewLogin", row, true) }.windowPointerPress()
                 SessionButton(label: sessionCard.revoke, id: row.id + "-revoke")
-                    .margin(leading: sessionCard.revoke.x, top: sessionCard.buttonsY).disabled(reviewing).onTap { emit("reviewLogin", row, false) }
+                    .margin(leading: sessionCard.revoke.x, top: sessionCard.buttonsY).disabled(reviewing).onTap { emit("reviewLogin", row, false) }.windowPointerPress()
             }.frame(width: sessionCard.cardWidth, height: sessionCard.height - 10).clip().hardEdges()
                 .margin(leading: 5, top: 5).id(row.id + "-card")
         }.frame(height: sessionCard.height).fillWidth().id(row.id)
@@ -1308,8 +1314,8 @@ component ChatListSessionFallback(row) {
             Label(text: l10n("NewSessionReview.Item.Title"), role: .listMedium).textAlign(.center).fillWidth().padding(h: 10).margin(top: 10)
             Label(text: l10n("NewSessionReview.Item.Text", row.device, row.location), role: .text, tone: .secondary).textAlign(.center).fillWidth().padding(h: 10).margin(top: 4)
             HStack(spacing: 0) {
-                HStack(spacing: 0) { TextButton(title: markdown.plain(l10n("NewSession.ItsMe")), size: 13, weight: "medium", color: "accent", scale: 0.95).disabled(reviewing).onTap { emit("reviewLogin", row, true) } }.justify(.center).pixelCenter("floor").fillWidth()
-                HStack(spacing: 0) { TextButton(title: markdown.plain(l10n("NewSession.IsntMe")), size: 13, weight: "medium", color: "red", scale: 0.95).disabled(reviewing).onTap { emit("reviewLogin", row, false) } }.justify(.center).pixelCenter("floor").fillWidth()
+                HStack(spacing: 0) { TextButton(title: markdown.plain(l10n("NewSession.ItsMe")), size: 13, weight: "medium", color: "accent", scale: 0.95).disabled(reviewing).onTap { emit("reviewLogin", row, true) }.windowPointerPress() }.justify(.center).pixelCenter("floor").fillWidth()
+                HStack(spacing: 0) { TextButton(title: markdown.plain(l10n("NewSession.IsntMe")), size: 13, weight: "medium", color: "red", scale: 0.95).disabled(reviewing).onTap { emit("reviewLogin", row, false) }.windowPointerPress() }.justify(.center).pixelCenter("floor").fillWidth()
             }.fillWidth().margin(top: 10)
             Spacer()
         }.margin(leading: 5, top: 5, trailing: 5, bottom: 5).fillWidth().fillHeight()
@@ -1588,6 +1594,6 @@ ZStack(alignment: .topLeading) {
             }.rowHeight(row.height)
         }
     }.loadMore(id: "bottom", startId: paging.later == true ? "top" : nil, threshold: 1200, hasMore: paging.earlier == true, loading: paging == nil || paging.loading, token: [paging, count(rows.rest), first(rows.rest).id, last(rows.rest).id])
-    .id("chatlist.rows").frame(width: foldingWidth()).fillHeight().margin(top: marked == nil ? 0 : 44).onAppear { followFold() }.onChange(of: [minimised, savedMessages, min(240, viewportWidth)]) { followFold() }
+    .scrollerInsets(top: spaceHeight).id("chatlist.rows").frame(width: foldingWidth()).fillHeight().margin(top: marked == nil ? 0 : 44).onAppear { followFold() }.onChange(of: [minimised, savedMessages, min(240, viewportWidth)]) { followFold() }
     if marked != nil { ChatListSelection().margin(top: spaceHeight) }
 }.fillWidth().fillHeight()

@@ -58,7 +58,7 @@ public final class ChatLoomAttachmentPreview {
         view.acceptsFocus = false
         view.hitTestRegions = []
         view.pointerTrackingRects = []
-        artwork.install(on: view)
+        owner.installHostedLayers(on: view)
         owner.visual.attach(refresh: { [weak self] _ in self?.render() })
         view.onFrameSizeChange = { [weak self] _, size in self?.resize(size) }
         view.onWindowChange = { [weak self] change in

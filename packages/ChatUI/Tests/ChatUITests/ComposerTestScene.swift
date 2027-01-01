@@ -13,9 +13,9 @@ extension ChatInputDocumentHost {
         let sources = ChatComposerSceneSources(scene: LoomMediaImages())
         let view = LoomView(document: try XCTUnwrap(ChatInputDocumentKinds.document("chat.screen")), context: environment.context,
                             initialState: ["s": ["w": loomD(size.width), "h": loomD(size.height)]], frame: size.bounds,
-                            images: sources, media: { element, _ in sources.media(element) }, layers: sources.layer, trust: .app)
+                            images: sources, media: { element, _ in sources.media(element) }, trust: .app)
+        view.onEmit = { _ = sources.perform($0, $1) }
         view.autoresizingMask = [.width, .height]
-        view.hostedLayerFilter = ChatComposerSceneSources.claims
         view.nativesFollowPaintOrder = true
         let scene = ChatComposerScene(view: view, sources: sources, viewport: { [weak view] in view?.bounds ?? .zero })
         let host = try XCTUnwrap(ChatInputDocumentHost(scene: scene, frame: frame, textView: textView))

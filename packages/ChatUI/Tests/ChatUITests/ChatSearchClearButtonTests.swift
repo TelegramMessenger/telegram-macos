@@ -40,7 +40,7 @@ extension ChatHistoryMediaModeTests {
         let header = ChatHeaderController(interaction)
         let bar = ChatHeaderBubblesView(frame: NSRect(x: 0, y: 0, width: bounds.width, height: ChatHeaderBubblesView.totalHeight), chatInteraction: interaction, scene: screen.header)
         header.glassStack = bar
-        let document = bar.headerDocument, layout = try XCTUnwrap(ChatScreenLoomLayout(view: root))
+        let document = bar.headerDocument, layout = try XCTUnwrap(screen.layout)
         func place() {
             let facts = ChatScreenFacts(w: bounds.width, h: bounds.height, windowHeight: bounds.height, shadowX: 0, shadowWidth: bounds.width, overflow: 0, barHeight: bar.frame.height, inset: 0, border: 1, panels: header.facts.panels, animated: header.facts.animated, inputHeight: 50, selecting: false, assistant: false, recording: false, blur: false, serviceBlur: false)
             guard let plan = layout.request("place", [facts.loomValue, .record(bar.barFacts(for: bounds.width)), .null]) else { return XCTFail("the header has no place") }

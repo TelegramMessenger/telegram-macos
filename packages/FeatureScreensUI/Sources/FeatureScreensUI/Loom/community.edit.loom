@@ -245,7 +245,7 @@ SettingsPage(sections: [
                 Counter(text: formatNumber(pending()), kind: .prominent).offsetY(-1).accessibility(value: formatNumber(pending()))
             }.pixelCenter()
         } else if r.id == "admins" {
-            CommunityCountRow(id: r.id, icon: "icon.chatAdmins", title: r.title, value: str(data.cached.adminsCount ?? 0))
+            CommunityCountRow(id: r.id, icon: "theme:Icon_ChatAdmins", title: r.title, value: str(data.cached.adminsCount ?? 0))
         } else {
             CommunityCountRow(id: r.id, icon: "icon.profile_removed", title: r.title, value: removed() > 0 ? formatNumber(removed()) : "")
         }
@@ -260,7 +260,7 @@ SettingsPage(sections: [
             VStack(spacing: 8, alignment: .center) {
                 ZStack {
                     if avatar != "" {
-                        Icon(name: "icon.communityAvatarStack").frame(width: stackBox, height: stackBox).offset(x: (90 - stackBox) / 2, y: (90 - stackBox) / 2).scale(stackSize / stackBox).id("photo_stack")
+                        Icon(name: "theme:Icon_Community_AvatarStack").frame(width: stackBox, height: stackBox).offset(x: (90 - stackBox) / 2, y: (90 - stackBox) / 2).scale(stackSize / stackBox).id("photo_stack")
                     }
                     EditablePhoto(image: avatar, size: 90, radius: 30, progress: data.upload.progress, upload: data.upload.image ?? "", label: l10n("VoiceOver.Common.ProfilePhoto"))
                 }.frame(width: 90, height: 90)

@@ -1,0 +1,19 @@
+test "The name of a bot never becomes a mark or a link" {
+    expect(questionRuns("camera", ["**[a](b)**"]) == [["text": "Are you sure you want to grant **[a](b)** access to your camera?", "bold": false]])
+    expect(questionRuns("microphone", ["**[a](b)**"]) == [["text": "Are you sure you want to grant **[a](b)** access to your microphone?", "bold": false]])
+    expect(questionRuns("cameraAndMicrophone", ["**[a](b)**"]) == [["text": "Are you sure you want to grant **[a](b)** access to your microphone and camera?", "bold": false]])
+    expect(questionRuns("messages", ["**[a](b)**"]) == [["text": "This will allow the bot **[a](b)** to message you on Telegram.", "bold": false]])
+    expect(count(questionRuns("contact", ["**[a](b)**"])) == 1 && startsWith(questionRuns("contact", ["**[a](b)**"])[0].text, "**[a](b)** will know your phone number."))
+    expect(endsWith(questionRuns("contactUnblock", ["**[a](b)**"])[0].text, "This will also unblock the bot."))
+}
+
+test "Every name in the question about the location is bold" {
+    handle("question", args: ["location", ["**[a](b)**"]])
+    expect(result == [["text": "**[a](b)**", "bold": true], ["text": " requests access to your ", "bold": false], ["text": "location", "bold": true],
+        ["text": ". You will be able to revoke this access in the profile page of ", "bold": false], ["text": "**[a](b)**", "bold": true], ["text": ".", "bold": false]])
+}
+
+test "A download names the bot and the file, and only the file is bold" {
+    handle("question", args: ["download", ["{{1}}", "a**b.pdf", " (2 MB)"]])
+    expect(result == [["text": "{{1}} offers you to download ", "bold": false], ["text": "a**b.pdf", "bold": true], ["text": " (2 MB).", "bold": false]])
+}

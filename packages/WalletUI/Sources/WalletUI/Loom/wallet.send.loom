@@ -1,5 +1,6 @@
 title "Wallet.SendController.Title"
 meta presentation = "modal"
+meta modalBack = "back"
 meta closeButton = true
 meta width = 360
 meta buttonState = "button"
@@ -952,7 +953,7 @@ component RecipientRow(r, L, plan, scramble, since, finish, stage) {
 
 component RatePillCopy(copy, reduce, times, stretch, flat, one, side, since) {
     ZStack(alignment: .topLeading) {
-        Glyph(name: "icon.walletSwap", color: "secondary").frame(width: 18, height: 18).offset(x: side == "left" ? 0 : -9)
+        Glyph(name: "theme:Wallet_Swap", color: "secondary").frame(width: 18, height: 18).offset(x: side == "left" ? 0 : -9)
     }.frame(width: 9, height: 18).clip().opacity(copy.rest)
         .keyframes(y: reduce ? flat : copy.y, scaleY: reduce ? one : stretch, opacity: reduce ? copy.flatOpacity : copy.opacity, times: times, duration: reduce ? 0.15 : 0.46, curve: "linear", since: since)
 }
@@ -987,7 +988,7 @@ component RatePill(d, pill, plan, clock, frame, prevText, seconds, reduce, times
                 }.fillWidth().layoutDirection(.leftToRight).animation(duration: seconds, curve: cubicBezier(0.4, 1, 0.78, 1))
                 HStack(spacing: 3) {
                     if pill.gram {
-                        Picture(name: "icon.walletTopGram").frame(width: 16, height: 16).transition(pill.animates ? "fade" : "").animation(duration: seconds, curve: cubicBezier(0.4, 1, 0.78, 1)).accessibility(role: "none")
+                        Picture(name: "theme:Wallet_TopGram").frame(width: 16, height: 16).transition(pill.animates ? "fade" : "").animation(duration: seconds, curve: cubicBezier(0.4, 1, 0.78, 1)).accessibility(role: "none")
                     }
                     ZStack(alignment: .topLeading) {
                         AnimatedTextLine(plan: rPlan, clock: clock, frame: frame, font: "r", atlas: rAtlas, m: m, centered: false, boxWidth: rPlan.newExtent, boxHeight: rHeight, scales: false)

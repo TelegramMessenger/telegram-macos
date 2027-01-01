@@ -1,4 +1,5 @@
 import format
+import nameMark from "telegram:peerStatus"
 import newsList
 import "./news.motion.loom"
 import "./news.post.slot.loom"
@@ -53,11 +54,12 @@ func newsCompactCount(n) = n == nil ? nil : (str(n) == n ? n : (n <= 0 ? nil : f
 
 func newsMediaLabel(kind, fallback) = newsNonEmpty(fallback) ?? (kind == "gif" ? l10n("Chat.List.GIF") : (kind == "video" ? l10n("VoiceOver.Common.Video") : l10n("VoiceOver.Common.Photo")))
 
-func newsStatusSource(row) = row.status != nil ? row.status : (row.statusEmoji != nil ? "peerStatus:\(row.statusEmoji)\(row.active == true ? ":selected" : "")" : "")
-
-func newsStatusIcon(row) {
-    let base = ["verified": "icon.peerVerified", "scam": "icon.peerScam", "fake": "icon.peerFake", "premium": "icon.peerPremium"][row.statusKind]
-    return row.statusIcon ?? (base != nil ? base + (row.active == true ? "Active" : "") : "")
+func newsStatus(row) {
+    let peer = row.isChannel == true ? [...row.marks, "emojiStatus": false] : row.marks
+    let mark = nameMark.row(peer, row.statusPeer)
+    let source = row.status ?? (mark.mark == "" ? "" : mark.mark + (row.active == true ? ":selected" : ""))
+    let icon = row.statusIcon ?? (mark.badge == "" ? "" : mark.badge + (row.active == true ? "Active" : ""))
+    return ["source": source, "icon": icon, "w": mark.statusWidth, "h": 16]
 }
 
 func newsSwipeOption(id, title, icon, bg, iconColor) = [
@@ -118,17 +120,18 @@ component NewsPostThumbnail(row) {
         .matchedGeometry(newsMatch(row, row.thumbMatch)).animation(newsMorphFor(row))
 }
 
-component NewsPostStatus(row, w, priority = 0) {
-    let source = newsStatusSource(row)
-    let icon = newsStatusIcon(row)
+component NewsPostStatus(row, priority = 0) {
+    let status = newsStatus(row)
+    let source = status.source
+    let icon = status.icon
     if source != "" || icon != "" {
         ZStack {
             if source != "" {
-                Media(source).frame(width: w, height: row.statusH)
+                Media(source).frame(width: status.w, height: status.h)
             } else {
                 Picture(name: icon)
             }
-        }.frame(width: w, height: row.statusH).margin(leading: 4).priority(priority)
+        }.frame(width: status.w, height: status.h).margin(leading: 4).priority(priority)
             .matchedGeometry(newsMatch(row, "news_status_\(row.key)")).animation(newsMorphFor(row)).id("news_post_status_\(row.key)")
     }
 }
@@ -149,7 +152,7 @@ component NewsPostCompact(row, now = 0, language = "en") {
                 Picture(name: row.avatar).frame(width: 18, height: 18).matchedGeometry(newsMatch(row, "news_avatar_\(row.key)")).animation(morph).id("news_post_avatar_\(row.key)")
                 TintedLabel(text: row.name, font: 13, ink: row.active ? "listSelectionText" : "text", weight: "medium").lineLimit(1).margin(leading: layout.authorGap ?? 6).priority(1)
                     .matchedGeometry(newsMatch(row, "news_name_\(row.key)")).animation(morph).id("news_post_name_\(row.key)")
-                NewsPostStatus(row: row, w: row.statusW, priority: 2)
+                NewsPostStatus(row: row, priority: 2)
                 TintedLabel(text: newsTimeText(row, now, language), font: 13, ink: gray).lineLimit(1).margin(leading: 6).priority(2)
                     .matchedGeometry(newsMatch(row, "news_time_\(row.key)")).animation(morph).id("news_post_time_\(row.key)")
                 Spacer()
@@ -507,7 +510,7 @@ component NewsPostExpanded(row, hover = -1, drag = nil, now = 0, language = "en"
             HStack(spacing: 0, alignment: .center) {
                 TintedLabel(text: row.name, font: 15, ink: "text", weight: "semibold").lineLimit(1).priority(hasBar ? 2 : 1)
                     .matchedGeometry(newsMatch(row, "news_name_\(row.key)")).animation(morph).id("news_post_name_\(row.key)")
-                NewsPostStatus(row: row, w: x.statusW, priority: hasBar ? 3 : 2)
+                NewsPostStatus(row: row, priority: hasBar ? 3 : 2)
                 if hasBar && x.username != nil {
                     TintedLabel(text: "@" + x.username, font: 15, ink: "secondary").lineLimit(1).margin(leading: 5).priority(1)
                         .animation(morph).id("news_post_username_\(row.key)")

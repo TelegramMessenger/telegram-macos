@@ -1176,6 +1176,15 @@ test "the answer to a refused login leaves the wait for an accepted one alone" {
     expectCall("ui.info", count: 2)
 }
 
+test "title and row peers reserve their own marks" {
+    expect(titleGap(["statusTitle": ["hasVerificationIcon": true, "hasEmojiStatus": true, "isVerified": true],
+                     "peerStatus": ["hasEmojiStatus": true, "isVerified": true]], ["width": 34], "") == 24)
+    expect(titleGap(["statusTitle": ["isFake": true, "hasEmojiStatus": true],
+                     "peerStatus": ["hasEmojiStatus": true, "isVerified": true]], ["width": 34], "") == 6)
+    expect(titleGap(["statusTitle": ["hasVerificationIcon": true]], nil, "") == 23)
+    expect(titleGap(["statusTitle": ["isPremium": true]], ["width": 16, "stockIcon": "icon.peerPremium"], "") == 4)
+}
+
 test "forum rows follow the swipe distance and settle at either end" {
     expect(rowHideProgress([:]) == -1)
     expect(rowHideProgress(["progress": 0]) == 0 && rowHideProgress(["progress": 1]) == 1)

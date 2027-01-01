@@ -2900,6 +2900,12 @@ component EmojiCell(sectionId, packId, isBig, isRecent, item, order, carried, ce
                 Rect().fill(selBg).frame(width: 34, height: 33).cornerRadius(10, curve: "continuous")
             }
         }
+        if item.sparkles != nil {
+            ZStack(alignment: .topLeading) {
+                StatusStars(base: item.sparkles, side: floor(mediaW * 1.25),
+                            playing: item.media != "" && !contains(item.media, ":still"))
+            }.frame(width: mediaW, height: mediaH).hitThrough().accessibility(role: "none")
+        }
         if item.placeholder {
             Rect().frame(width: mediaW, height: mediaH).cornerRadius(isBig ? 10 : 8, curve: "continuous")
                 .gradient(type: "shimmer", colors: [color(.grayIcon, opacity: 0.08), color(.grayIcon, opacity: 0.2), color(.grayIcon, opacity: 0.08)], band: 180, duration: 1.5)

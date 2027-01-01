@@ -1,23 +1,18 @@
-import InlineStickerLayer
-import LoomApp
-import LoomTelegram
-import LoomUI
+import LoomApp; import LoomTelegram; import LoomUI
 import SwiftSignalKit
 import TelegramCore
-import LottiePlayer
 import TelegramUtils
 import Colors
-import ChatMessageContent
+import PlatformServices
 
 final class StoryChromeAreaState {
     var areas: [MediaArea] = []
     var counts: [Int] = []
     var reactions: AvailableReactions?
-    var names: Set<String> = []
+    var frames: [FrameSourceDescriptor: EmojiFrameRegistration] = [:]
     var weatherFiles: [String: TelegramMediaFile] = [:]
     var weatherDisposables: [String: MetaDisposable] = [:]
     var key = ""
-    var stickers: [Int: String] = [:]
 
     deinit {
         for disposable in weatherDisposables.values {
@@ -44,8 +39,13 @@ extension StoryChromeView {
 
     private func publishAreas(animated: Bool) {
         let state = areaState
-        var names: Set<String> = []
-        state.stickers = [:]
+        var frames: [FrameSourceDescriptor: EmojiFrameRegistration] = [:]
+        let still = context.isLite(.emoji) || Platform.current.accessibility.reduceMotion
+        func frameKey(_ id: Int64, _ file: TelegramMediaFile? = nil) -> String {
+            let descriptor = EmojiFrames.descriptor(fileId: id, file: file)
+            frames[descriptor] = frames[descriptor] ?? state.frames[descriptor] ?? EmojiFrames.register(fileId: id, file: file, context: context)
+            return frames[descriptor]?.key ?? ""
+        }
         let records = state.areas.enumerated().map { index, area -> Value in
             let c = area.coordinates
             var fields: LoomRecord = [
@@ -56,13 +56,18 @@ extension StoryChromeView {
             switch area {
             case let .reaction(_, reaction, flags):
                 let dark = flags.contains(.isDark)
-                sticker = reactionSticker(index: index, reaction: reaction, dark: dark)
-                state.stickers[index] = sticker
+                switch reaction {
+                case let .custom(fileId): sticker = frameKey(fileId); fields["tint"] = .bool(true)
+                case .builtin:
+                    let file = state.reactions?.reactions.first { $0.value == reaction }?.selectAnimation._parse()
+                    sticker = file.map { frameKey($0.fileId.id, $0) } ?? ""
+                case .stars: sticker = ""
+                }
                 fields["dark"] = .bool(dark)
                 fields["flipped"] = .bool(flags.contains(.isFlipped))
                 fields["count"] = .int(state.counts[index])
             case let .weather(_, emoji, temperature, argb):
-                sticker = weatherSticker(index: index, emoji: emoji)
+                sticker = weatherFile(emoji).map { frameKey($0.fileId.id, $0) } ?? ""
                 let color = PlatformColor(argb: UInt32(bitPattern: argb))
                 fields["color"] = .string(LoomColorHex.clampedSRGB(color.withAlphaComponent(1), omittingOpaqueAlpha: true))
                 fields["cornerRadius"] = c.cornerRadius.map(Value.double) ?? .null
@@ -71,67 +76,20 @@ extension StoryChromeView {
                 fields["emoji"] = .string(emoji)
             default: return .record(fields)
             }
-            if !sticker.isEmpty { names.insert(sticker) }
             fields["sticker"] = .string(sticker)
+            fields["still"] = .bool(still)
             return .record(fields)
         }
-        for stale in state.names.subtracting(names) {
-            hub.layerMakers[stale] = nil
-        }
-        state.names = names
+        state.frames = frames
         handle("setAreas", [.bool(animated), .list(records), .string(state.key), .double(bounds.width), .double(bounds.height), .double(System.backingScale)])
     }
 
-    func replayArea(_ index: Int) -> MessageReaction.Reaction? {
-        guard areaState.areas.indices.contains(index), case let .reaction(_, reaction, _) = areaState.areas[index],
-              let sticker = areaState.stickers[index], !sticker.isEmpty else { return nil }
-        hub.replay(sticker)
+    func areaReaction(_ index: Int) -> MessageReaction.Reaction? {
+        guard areaState.areas.indices.contains(index), case let .reaction(_, reaction, _) = areaState.areas[index] else { return nil }
         return reaction
     }
 
-    private func reactionSticker(index: Int, reaction: MessageReaction.Reaction, dark: Bool) -> String {
-        let key: String
-        switch reaction {
-        case let .builtin(emoji): key = "b" + emoji
-        case let .custom(fileId): key = "c\(fileId)"
-        case .stars: return ""
-        }
-        let name = "storyChrome:layer.reaction.\(areaState.key).\(index).\(key)" + (dark ? "d" : "l")
-        let context = self.context
-        let reactions = areaState.reactions
-        let tint: PlatformColor = dark ? .white : .black
-        hub.layerMakers[name] = { size, view in
-            let layer: InlineStickerItemLayer?
-            switch reaction {
-            case let .custom(fileId):
-                layer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileId, file: nil, emoji: ""), size: size, playPolicy: .loop, getColors: { file in
-                    var colors: [LottieColor] = []
-                    if isDefaultStatusesPackId(file.emojiReference) || file.paintToText {
-                        colors.append(.init(keyPath: "", color: tint))
-                    }
-                    return colors
-                })
-            case .builtin:
-                if let animation = reactions?.reactions.first(where: { $0.value == reaction }) {
-                    layer = InlineStickerItemLayer(account: context.account, file: animation.selectAnimation._parse(), size: size, playPolicy: .loop)
-                } else {
-                    layer = nil
-                }
-            case .stars:
-                layer = nil
-            }
-            layer?.superview = view
-            layer?.isPlayable = true
-            return layer
-        }
-        switch reaction {
-        case .stars: return ""
-        case .builtin: return reactions?.reactions.contains(where: { $0.value == reaction }) == true ? name : ""
-        case .custom: return name
-        }
-    }
-
-    private func weatherSticker(index: Int, emoji: String) -> String {
+    private func weatherFile(_ emoji: String) -> TelegramMediaFile? {
         let state = areaState
         if state.weatherDisposables[emoji] == nil {
             let disposable = MetaDisposable()
@@ -149,15 +107,6 @@ extension StoryChromeView {
                 }
             }))
         }
-        guard let file = state.weatherFiles[emoji] else { return "" }
-        let name = "storyChrome:layer.weather.\(areaState.key).\(index).\(file.fileId.id)"
-        let context = self.context
-        hub.layerMakers[name] = { size, view in
-            let layer = InlineStickerItemLayer(account: context.account, file: file, size: size)
-            layer.superview = view
-            layer.isPlayable = true
-            return layer
-        }
-        return name
+        return state.weatherFiles[emoji]
     }
 }

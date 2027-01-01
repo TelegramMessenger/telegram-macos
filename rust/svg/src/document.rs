@@ -1,4 +1,5 @@
 use crate::bounds::Bounds;
+use crate::color::fraction;
 use crate::line::{Lines, Path};
 use crate::matrix::Matrix;
 use crate::memory::{Error, Memory};
@@ -23,7 +24,8 @@ type Attribute<'a> = (&'a [u8], &'a [u8]);
 #[derive(Clone, Debug, PartialEq)]
 pub struct Shape {
     pub paths: Range<usize>,
-    pub opacity: f32,
+    pub fill_opacity: f32,
+    pub stroke_opacity: f32,
     pub stroke_width: f32,
     pub miter_limit: f32,
     pub cap: u8,
@@ -85,6 +87,8 @@ struct Style<'a> {
     fill: Paint<'a>,
     stroke: Paint<'a>,
     opacity: f32,
+    fill_opacity: f32,
+    stroke_opacity: f32,
     stroke_width: f32,
     miter_limit: f32,
     font_size: f32,
@@ -100,6 +104,8 @@ impl Style<'_> {
         fill: Paint::Color,
         stroke: Paint::None,
         opacity: 1.0,
+        fill_opacity: 1.0,
+        stroke_opacity: 1.0,
         stroke_width: 1.0,
         miter_limit: 4.0,
         font_size: 0.0,
@@ -152,6 +158,7 @@ struct Reader<'a> {
     align: Align,
     style: Style<'a>,
     outer: Vec<Style<'a>>,
+    written_stroke_width: Option<&'a [u8]>,
     attributes: Vec<Attribute<'a>>,
     gradients: Vec<Gradient<'a>>,
     gradient_of_id: HashMap<&'a [u8], usize>,
@@ -169,6 +176,7 @@ impl<'a> Reader<'a> {
             align: Align::default(),
             style: Style::FIRST,
             outer: Vec::new(),
+            written_stroke_width: None,
             attributes: Vec::new(),
             gradients: Vec::new(),
             gradient_of_id: HashMap::new(),
@@ -212,7 +220,7 @@ impl<'a> Reader<'a> {
     fn open(&mut self, kind: Kind, attributes: &[Attribute<'a>]) -> Result<(), Error> {
         match kind {
             Kind::Gradient => return self.gradient(attributes),
-            Kind::Stop => return self.stop(attributes),
+            Kind::Stop => return self.stop(),
             Kind::Definitions => self.is_in_definitions = true,
             Kind::Canvas => self.canvas(attributes),
             Kind::Group => {
@@ -262,8 +270,12 @@ impl<'a> Reader<'a> {
     }
 
     fn apply_all(&mut self, attributes: &[Attribute<'a>]) {
+        self.written_stroke_width = None;
         for &(name, value) in attributes {
             self.apply(name, value);
+        }
+        if let Some(value) = self.written_stroke_width {
+            self.style.stroke_width = self.pixels(value, self.view.diagonal());
         }
     }
 
@@ -274,7 +286,12 @@ impl<'a> Reader<'a> {
             b"fill" => self.style.fill = Paint::parse(value),
             b"stroke" => self.style.stroke = Paint::parse(value),
             b"opacity" => self.style.opacity = clamped(number(value) as f32, 1.0),
-            b"stroke-width" => self.style.stroke_width = self.pixels(value, self.view.diagonal()),
+            b"fill-opacity" => self.style.fill_opacity = fraction(value).unwrap_or(self.style.fill_opacity),
+            b"stroke-opacity" => self.style.stroke_opacity = fraction(value).unwrap_or(self.style.stroke_opacity),
+            b"stroke-width" => {
+                self.style.stroke_width = self.pixels(value, self.view.diagonal());
+                self.written_stroke_width = Some(value);
+            }
             b"stroke-linecap" => self.style.cap = choice(value, [b"round", b"square"]),
             b"stroke-linejoin" => self.style.join = choice(value, [b"round", b"bevel"]),
             b"stroke-miterlimit" => {
@@ -318,7 +335,7 @@ impl<'a> Reader<'a> {
                 b"xlink:href" => {
                     reference = value.get(1..).map(|link| prefix(link, LONGEST_ID - 1));
                 }
-                _ => self.apply(name, value),
+                _ => {}
             }
         }
         self.gradient_of_id.insert(id, self.gradients.len());
@@ -326,8 +343,7 @@ impl<'a> Reader<'a> {
         Ok(())
     }
 
-    fn stop(&mut self, attributes: &[Attribute<'a>]) -> Result<(), Error> {
-        self.apply_all(attributes);
+    fn stop(&mut self) -> Result<(), Error> {
         if let Some(last) = self.gradients.last_mut() {
             last.stops += 1;
             self.lines.memory.take(BYTES_OF_A_STOP * last.stops)?;
@@ -370,7 +386,8 @@ impl<'a> Reader<'a> {
         let has_stroke = self.is_painted(style.stroke)?;
         self.shapes.push(Shape {
             paths,
-            opacity: style.opacity,
+            fill_opacity: style.opacity * style.fill_opacity,
+            stroke_opacity: style.opacity * style.stroke_opacity,
             stroke_width: style.stroke_width * style.matrix.average_scale(),
             miter_limit: style.miter_limit,
             cap: style.cap,
@@ -387,8 +404,6 @@ impl<'a> Reader<'a> {
         for &(name, value) in attributes {
             if name == b"d" {
                 data = Some(value);
-            } else {
-                self.apply(name, value);
             }
         }
         if let Some(data) = data {
@@ -402,7 +417,6 @@ impl<'a> Reader<'a> {
         let (mut rx, mut ry) = (-1.0, -1.0);
         let (across, down) = (self.view.across(), self.view.down());
         for &(name, value) in attributes {
-            self.apply(name, value);
             match name {
                 b"x" => x = self.pixels(value, across),
                 b"y" => y = self.pixels(value, down),
@@ -420,7 +434,6 @@ impl<'a> Reader<'a> {
     fn circle(&mut self, attributes: &[Attribute<'a>]) -> Result<(), Error> {
         let (mut x, mut y, mut r) = (0.0, 0.0, -1.0);
         for &(name, value) in attributes {
-            self.apply(name, value);
             match name {
                 b"cx" => x = self.pixels(value, self.view.across()),
                 b"cy" => y = self.pixels(value, self.view.down()),
@@ -434,7 +447,6 @@ impl<'a> Reader<'a> {
     fn ellipse(&mut self, attributes: &[Attribute<'a>]) -> Result<(), Error> {
         let (mut x, mut y, mut rx, mut ry) = (0.0, 0.0, -1.0, -1.0);
         for &(name, value) in attributes {
-            self.apply(name, value);
             match name {
                 b"cx" => x = self.pixels(value, self.view.across()),
                 b"cy" => y = self.pixels(value, self.view.down()),
@@ -454,7 +466,6 @@ impl<'a> Reader<'a> {
     fn line(&mut self, attributes: &[Attribute<'a>]) -> Result<(), Error> {
         let (mut x1, mut y1, mut x2, mut y2) = (0.0, 0.0, 0.0, 0.0);
         for &(name, value) in attributes {
-            self.apply(name, value);
             match name {
                 b"x1" => x1 = self.pixels(value, self.view.across()),
                 b"y1" => y1 = self.pixels(value, self.view.down()),
@@ -469,7 +480,6 @@ impl<'a> Reader<'a> {
 
     fn polygon(&mut self, attributes: &[Attribute<'a>], is_closed: bool) -> Result<(), Error> {
         for &(name, value) in attributes {
-            self.apply(name, value);
             if name == b"points" {
                 self.lines.corners(value)?;
             }

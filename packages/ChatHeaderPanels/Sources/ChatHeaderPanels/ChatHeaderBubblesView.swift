@@ -152,7 +152,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
             let current = Platform.current.input.currentEvent
             guard let menu = menuContextMenu?() else { return }
             let id = route["anchorX"] == nil ? "glass.cluster" : "cluster|menu"
-            let rect = view.element(id: id).map { view.rect(of: $0) } ?? view.frame(ofElement: id) ?? view.activeElement.map { view.rect(of: $0) }
+            let rect = view.pageRect(id: id) ?? view.activeElement.map { view.rect(of: $0) }
             let button = rect.map { view.popoverAnchor(frame: $0, slot: "menu") }
             guard let event = current?.kind == .mouseUp || current?.kind == .mouseDown ? current : button?.centeredMenuEvent() else { return }
             if let x = route["anchorX"]?.asInt, let y = route["anchorY"]?.asInt {

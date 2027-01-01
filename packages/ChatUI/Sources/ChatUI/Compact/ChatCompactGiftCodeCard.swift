@@ -143,7 +143,7 @@ extension ChatLoomDrawnGiveaway {
         guard background.valid else { return nil }
         extras.rich.append(background)
         let sticker = card.stickerFrame.offsetBy(dx: container.minX, dy: container.minY)
-        let media = ChatLoomDrawnElement.media("gwSticker", kind: "gw", argument: source.sticker.rawValue, sticker)
+        let media = ChatLoomDrawnGiveaway.sticker(source.sticker, in: sticker)
         guard media.valid else { return nil }
         extras.rich.append(media)
         guard let headerFamilies = ChatLoomTextBubble.textFamilies(card.header), let infoFamilies = ChatLoomTextBubble.textFamilies(card.info),

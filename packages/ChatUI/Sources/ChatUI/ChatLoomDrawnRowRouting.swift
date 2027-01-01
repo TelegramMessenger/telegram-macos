@@ -11,7 +11,7 @@ import FoundationUtils
 
 enum ChatLoomDrawnRegionActions {
     @discardableResult
-    static func perform(_ region: ChatLoomTextBubble.Region, target: ChatLoomDrawnRowTarget, local: CGPoint, root: LoomView, host: ChatLoomHistoryList? = nil) -> Bool {
+    static func perform(_ region: ChatLoomTextBubble.Region, target: ChatLoomDrawnRowTarget, local: CGPoint, root: any LoomPageView, host: ChatLoomHistoryList? = nil) -> Bool {
         if region == .share, let message = target.item.firstMessage {
             let interaction = target.item.chatInteraction
             if interaction.showsPinnedMessageSource {
@@ -111,7 +111,7 @@ enum ChatLoomDrawnRegionActions {
         return ChatLoomDrawnRowActions.chrome(region, target: target, local: local, root: root)
     }
 
-    static func showMenu(target: ChatLoomDrawnRowTarget, local: CGPoint, event: PlatformInputEvent, root: LoomView) -> Bool {
+    static func showMenu(target: ChatLoomDrawnRowTarget, local: CGPoint, event: PlatformInputEvent, root: any LoomPageView) -> Bool {
         guard target.region(at: local) == .avatar else { return false }
         let menu: LoomMenuHost?
         if let compact = target.item as? ChatCompactStickerLocationRow, let peer = compact.peer {
@@ -126,7 +126,7 @@ enum ChatLoomDrawnRegionActions {
         return true
     }
 
-    static func activateAnchor(target: ChatLoomDrawnRowTarget, local: CGPoint, pressed: CGPoint, clickCount: Int, root: LoomView? = nil, host: ChatLoomHistoryList? = nil) -> Bool {
+    static func activateAnchor(target: ChatLoomDrawnRowTarget, local: CGPoint, pressed: CGPoint, clickCount: Int, root: (any LoomPageView)? = nil, host: ChatLoomHistoryList? = nil) -> Bool {
         let anchors = target.anchors.filter { !ChatLoomDrawnScrub.isScrubbable($0.id) }
         guard clickCount == 1, let anchor = anchors.last(where: { $0.frame.contains(local) }),
               anchors.last(where: { $0.frame.contains(pressed) })?.id == anchor.id else { return false }
@@ -148,13 +148,13 @@ enum ChatLoomDrawnRegionActions {
         return false
     }
 
-    private static func anchorMorphRegion(_ id: String, target: ChatLoomDrawnRowTarget, root: LoomView?, host: ChatLoomHistoryList?) -> (() -> ModalMorphRegion?)? {
+    private static func anchorMorphRegion(_ id: String, target: ChatLoomDrawnRowTarget, root: (any LoomPageView)?, host: ChatLoomHistoryList?) -> (() -> ModalMorphRegion?)? {
         morphRegion(target: target, root: root, host: host) { current in
             current.anchors.last(where: { $0.id == id })?.frame
         }
     }
 
-    private static func morphRegion(target: ChatLoomDrawnRowTarget, root: LoomView?, host: ChatLoomHistoryList?,
+    private static func morphRegion(target: ChatLoomDrawnRowTarget, root: (any LoomPageView)?, host: ChatLoomHistoryList?,
                                     frame: @escaping (ChatLoomDrawnRowTarget) -> CGRect?) -> (() -> ModalMorphRegion?)? {
         guard let root, let host else { return nil }
         let key = target.key

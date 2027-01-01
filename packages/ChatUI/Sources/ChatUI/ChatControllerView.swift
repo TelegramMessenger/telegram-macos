@@ -128,7 +128,7 @@ public final class ChatControllerView: ChatInputDelegate {
         guard let host = ChatScreenLoomHost(context: chatInteraction.interactionContext, frame: frameRect, chatTheme: theme, page: page) else {
             fatalError("chat screen did not open")
         }
-        let layout = ChatScreenLoomLayout(view: host.view)
+        let layout = host.layout
         let initial = layout?.request("initialScreen", [
             .double(Double(frameRect.width)), .double(Double(frameRect.height)), .double(Double(ChatHeaderBubblesView.totalHeight)),
             .bool(chatInteraction.mode == .preview), LoomSkinHost.chatMetrics(for: "chat.screen")

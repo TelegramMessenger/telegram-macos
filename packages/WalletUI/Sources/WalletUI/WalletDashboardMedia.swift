@@ -165,7 +165,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
         if screen == nil { screen = call.walletScreen }
         if let view = call.origin as? any LoomPageView {
             gramTip.attach(view)
-            (view as? LoomView).map(flights.attach)
+            flights.home = view
             media.cardSession.install(in: view)
         }
     }

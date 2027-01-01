@@ -41,7 +41,7 @@ func deleteLockdown(raw) = [
 ]
 
 on format(raw) {
-    output = [...deleteConfirmation(raw), "lockdown": deleteLockdown(raw)]
+    output = [...deleteConfirmation(raw), "destructive": true, "lockdown": deleteLockdown(raw)]
 }
 
 VStack {}

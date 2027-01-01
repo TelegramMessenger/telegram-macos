@@ -51,7 +51,6 @@ public struct LoomScreenConfiguration {
     }
     public var environment: LoomUIEnvironment?, account: AnyObject?
     public var title: String?, buttonTitle: String?
-    public var buttonTheme: (() -> ModalTheme)?
     public var state: [String: Value]
     public var stickers: [TelegramMediaFile]
     public var libraries: LoomLibraries?
@@ -118,18 +117,6 @@ public extension LoomScreens {
     }
 
     static func controller(_ id: String, environment: LoomUIEnvironment, account: AnyObject? = nil, state: [String: Value] = [:], native: [String: Any] = [:], trust: LoomTrust = .app, onResult: ((Value) -> Void)? = nil, onClose: (() -> Void)? = nil) -> LoomPresentable? {
-        let result = registeredController(id, environment: environment, account: account, state: state, native: native, trust: trust, onResult: onResult, onClose: onClose)
-        #if DEBUG
-        if let screen = (result as? LoomScreenModal)?.screen ?? result as? LoomScreenController {
-            screen.liveReopen?.make = { [weak account] carried in
-                controller(id, environment: environment, account: account, state: state.merging(carried) { $1 }, native: native, trust: trust, onResult: onResult, onClose: onClose)
-            }
-        }
-        #endif
-        return result
-    }
-
-    private static func registeredController(_ id: String, environment: LoomUIEnvironment, account: AnyObject?, state: [String: Value], native: [String: Any], trust: LoomTrust, onResult: ((Value) -> Void)?, onClose: (() -> Void)?) -> LoomPresentable? {
         guard let entry = LoomScreenRegistry.entry(id, trust: trust) else {
             LoomScreenConfiguration.missingScreen(id)
             return nil
@@ -137,11 +124,16 @@ public extension LoomScreens {
         if entry.isDownloaded, LoomDownloadedScreens.refusal(id, source: entry.source, libraries: { environment.context.libraries }) != nil { return nil }
         guard let config = entry.configuration(LoomScreenArguments(environment: environment, account: account, state: state, native: native)) else { return nil }
         let hosts = config.hosts, resultHandlers = [config.onResult, onResult].compactMap { $0 }, closeHandlers = [config.onClose, onClose].compactMap { $0 }
-        let result = make(entry.source, environment: config.environment ?? environment, account: account ?? config.account, title: config.title, buttonTitle: config.buttonTitle, state: config.state, stickers: config.stickers, libraries: config.libraries, media: config.media, mediaMeasure: config.mediaMeasure, layers: config.layers, images: config.images, hostTextRegistry: config.hostTextRegistry, buttonTheme: config.buttonTheme, presentation: config.presentation ?? native["presentation"] as? TelegramPresentationTheme, meta: config.meta,
+        let result = make(entry.source, environment: config.environment ?? environment, account: account ?? config.account, title: config.title, buttonTitle: config.buttonTitle, state: config.state, stickers: config.stickers, libraries: config.libraries, media: config.media, mediaMeasure: config.mediaMeasure, layers: config.layers, images: config.images, hostTextRegistry: config.hostTextRegistry, presentation: config.presentation ?? native["presentation"] as? TelegramPresentationTheme, meta: config.meta,
                           onResult: hosts.isEmpty && resultHandlers.isEmpty ? nil : { value in hosts.forEach { $0.finish(value) }; resultHandlers.forEach { $0(value) } },
                           onClose: hosts.isEmpty && closeHandlers.isEmpty ? nil : { hosts.forEach { $0.close() }; closeHandlers.forEach { $0() } })
         guard let result else { return nil }
         if let screen = (result as? LoomScreenModal)?.screen ?? result as? LoomScreenController {
+            #if DEBUG
+            screen.liveReopen?.make = { [weak account] carried in
+                controller(id, environment: environment, account: account, state: state.merging(carried) { $1 }, native: native, trust: trust, onResult: onResult, onClose: onClose)
+            }
+            #endif
             screen.hosts = hosts
             if let analytics = analyticsContext(for: screen, account: account, inherited: native["analyticsContext"] as? AnalyticsContext) {
                 screen.adoptAnalytics(analytics)

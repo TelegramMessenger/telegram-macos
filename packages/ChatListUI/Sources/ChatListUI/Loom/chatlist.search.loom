@@ -14,6 +14,7 @@ import "./chatlist.handwriting.loom"
 meta background = "clear"
 meta acceptsFocus = false
 meta structuralAnimation = 0
+meta lazyMargin = 0
 meta widthState = "viewportWidth"
 meta heightState = "viewportHeight"
 
@@ -250,7 +251,7 @@ component HoverControl(row, active) {
     if hovered == row.id {
         ZStack {
             if addsPeer {
-                Icon(name: active ? "icon.chatListSearchAddPeerActive" : "icon.chatListSearchAddPeer", size: 24)
+                Icon(name: active ? "theme:Icon_SearchFilter_AddPeer:accentText" : "theme:Icon_SearchFilter_AddPeer:grayIcon", size: 24)
             } else {
                 TintedLabel(text: "×", font: 16, ink: active ? "listSelectionText" : "secondary").accessibility(role: "none")
             }
@@ -331,7 +332,7 @@ component MessageResultCaptions(row, active) {
         }
         HStack(spacing: 0, alignment: .top) {
             ChatListText(text: row.title, role: .titleSearch, active: active, smooth: smoothText, ink: row.secret.titleColor ?? "text")
-                .lineLimit(1).frame(maxWidth: row.titleWidth)
+                .lineLimit(1).frame(maxWidth: row.titleWidth == nil ? nil : row.titleWidth - fields.marksWidth(row.statusTitle))
             if hasPeerMark(row) {
                 PeerMark(row, active).margin(leading: 2).offset(y: 1)
             }
@@ -369,7 +370,7 @@ component MessageResultCaptions(row, active) {
             let button = row.miniAppButton
             ZStack(alignment: .topTrailing) {
                 MiniAppPill(text: button.text, active: active, width: button.width, height: button.height, smooth: smoothText, glass: false)
-                    .pressScale(1.03).pressOpacity(1).onTap { emit("miniApp", row.id, row.token) }.onLongPress {}
+                    .pressScale(1.03).pressOpacity(1).onTap { emit("miniApp", row.id, row.token) }.onLongPress {}.windowPointerPress()
                     .onMenu { emit("miniAppMenu", row.id, row.token, button.text) }
                     .id("mini-app-" + row.id).accessibility(role: "none")
                     .margin(top: button.top, trailing: button.trailing)

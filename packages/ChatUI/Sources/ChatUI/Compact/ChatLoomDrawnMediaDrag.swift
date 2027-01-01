@@ -35,7 +35,7 @@ final class ChatLoomDrawnMediaDrag {
     }
 
     func begin(_ media: EngineRawMedia, message: EngineRawMessage, cachedData: EngineCachedPeerData?, context: any AccountContextProtocol,
-               frame: CGRect, root: LoomView, event: PlatformInputEvent) -> Bool {
+               frame: CGRect, root: any LoomPageView, event: PlatformInputEvent) -> Bool {
         guard !dragging, !approvalPending, Self.allowsExport(message, cachedData: cachedData),
               let resource = mediaResource(from: media), media is TelegramMediaImage || media is TelegramMediaFile,
               frame.width >= 1, frame.height >= 1 else { return false }

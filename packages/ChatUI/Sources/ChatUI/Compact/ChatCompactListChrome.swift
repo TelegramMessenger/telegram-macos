@@ -214,7 +214,7 @@ extension ChatCompactChrome {
                 if let name = ink.name { chrome.parts.append(.init(suffix: "ln", text: .init(header.author, drawingSize: name.size, origin: name.origin), region: .senderName)) }
                 chrome.families.insert(.links)
                 if let status, let frame = ink.status {
-                    _ = ChatCompactRowHelpers.addStatus(status, frame: frame, message: row.message, to: &chrome)
+                    _ = ChatCompactRowHelpers.addStatus(status, frame: frame, to: &chrome)
                 }
                 if let badge, let frame = ink.badge {
                     if let color = badgeBox, let outline = ink.outline, let radius = ink.radius {

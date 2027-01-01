@@ -72,7 +72,7 @@ final class ChatListLoomSelectionMacTests: XCTestCase {
         defer { withExtendedLifetime(page) { window.close() } }
         let body = try XCTUnwrap(ChatListLoomBody(context: context))
         body.screen.loadViewIfNeeded(frame)
-        let view = try XCTUnwrap(body.screen.loomView)
+        let view = try XCTUnwrap(body.screen.platformView)
         let pages = LoomSections(frame: frame, count: 2, selected: 0)
         pages.setContent(body.screen.view, at: 0)
         host.listOverlay = LoomHostedControl(pages.view, opacity: true)
@@ -118,10 +118,12 @@ final class ChatListLoomSelectionMacTests: XCTestCase {
         }
         try check()
         func pull(_ steps: [CGFloat], interval: Double) throws {
-            let target = try XCTUnwrap(view.frame(ofElement: body.order[2]))
+            let target = try XCTUnwrap(view.pageRect(id: body.order[2]))
             for (phase, delta) in [(PlatformScrollPhase.began, CGFloat(0))] + steps.map({ (.active, $0) }) + [(.ended, 0)] {
                 time += interval
-                view.scrollWheel(with: try XCTUnwrap(TestWheel.event(delta, phase: phase, timestamp: time) as? NSEvent), at: CGPoint(x: target.midX, y: target.midY))
+                let event = try XCTUnwrap((TestWheel.event(delta, phase: phase, timestamp: time) as? NSEvent)?.cgEvent), spot = view.convert(CGPoint(x: target.midX, y: target.midY), to: nil)
+                event.location = CGPoint(x: spot.x, y: CGDisplayBounds(CGMainDisplayID()).height - spot.y)
+                view.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: event)))
                 try check()
             }
             for _ in 0..<120 where driver.model.isAnimating && driver.model.fraction > 0 {

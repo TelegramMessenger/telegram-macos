@@ -60,7 +60,7 @@ component PreviewRow(row, scrollY, editorY = nil) {
 }
 
 if accent {
-    ScrollView {
+    ScrollView(offset: $scrollY) {
         VStack(spacing: 0) {
             for row in rows key row.key { PreviewRow(row: row, scrollY: scrollY) }
             Spacer().frame(height: 10)

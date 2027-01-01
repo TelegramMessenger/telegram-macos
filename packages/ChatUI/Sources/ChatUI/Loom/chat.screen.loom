@@ -126,8 +126,8 @@ state wall = [0, 0, 0, 0]
 
 func panelDuration() = 0.2
 
-func topicColumnWidth(g) = g.stripMetrics.topicColumnWidth ?? 80
-func columnWidth() = stripMetrics.topicColumnWidth ?? 80
+func topicColumnWidth(g) = headerTokens(g.stripMetrics).topicColumnWidth ?? 80
+func columnWidth() = headerTokens(stripMetrics).topicColumnWidth ?? 80
 func topicInset(vertical) = topicGapInset(vertical, 12)
 func topicGapInset(vertical, gap) = vertical ? columnWidth() + gap : 0
 
@@ -1384,7 +1384,7 @@ component HeaderSlot(s, isInline = false) {
             } else if s.kind == "botmanager" {
                 HeaderBotManager(p: p, width: slotWidth(isInline), ns: ns)
             } else if s.kind == "pinned" {
-                HeaderPinned(p: p, width: slotWidth(isInline), ns: ns, flat: headerPanelInset() == 0, textSize: stripMetrics.fontSize ?? 0, inset: headerTokens(stripMetrics).pinnedContentInset ?? 24)
+                HeaderPinned(p: p, width: slotWidth(isInline), ns: ns, flat: headerPanelInset() == 0, textSize: headerTokens(stripMetrics).fontSize ?? 0, inset: headerTokens(stripMetrics).pinnedContentInset ?? 24)
             } else if s.kind == "actions" {
                 HeaderActions(p: p.kind == "share" ? [...p, "panelHeight": slotHeight(s, isInline)] : p, width: slotWidth(isInline), ns: ns)
             } else if s.kind == "promo" {

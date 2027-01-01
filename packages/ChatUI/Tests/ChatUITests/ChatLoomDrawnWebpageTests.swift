@@ -4,10 +4,6 @@ import TelegramMedia; import OnDeviceSpeech; import MediaPlayerCore
 @testable import ChatUI
 
 final class ChatLoomDrawnWebpageTests: ChatUITestCase {
-    private final class EmptyHost: ChatLoomWebpageHost {
-        var webpageLayout: WPLayout? { nil }
-    }
-
     private func file(_ mime: String, _ attributes: [TelegramMediaFileAttribute]) -> TelegramMediaFile {
         TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: 7_773_000), partialReference: nil, resource: LocalFileMediaResource(fileId: 7_773_000),
                           previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: mime, size: nil,
@@ -53,12 +49,6 @@ final class ChatLoomDrawnWebpageTests: ChatUITestCase {
         XCTAssertNotEqual(ChatLoomDrawnWebpage.argumentsToken(small), ChatLoomDrawnWebpage.argumentsToken(large))
         XCTAssertNil(ChatLoomDrawnWebpage.mediaToken(nil))
         XCTAssertEqual(ChatLoomDrawnWebpage.mediaToken(EngineMedia.Id(namespace: 7, id: 42)), "7_42")
-
-        let waveform = AudioWaveform(samples: Data([10, 0, 20, 0, 40, 0, 5, 0, 0, 0, 30, 0, 15, 0, 40, 0]), peak: 40)
-        XCTAssertNil(ChatLoomDrawnWebpageMedia.waveformPeaks(nil, width: 16))
-        XCTAssertEqual(ChatLoomDrawnWebpageMedia.waveformPeaks(waveform, width: 16), [0.5, 1, 0.75, 1])
-        let (peaks, inverse) = ChatLoomDrawnAudioImages.waveformSamples(waveform, width: 16)
-        XCTAssertEqual(peaks.map { CGFloat($0) * inverse }, [0.5, 1, 0.75, 1])
     }
 
     func testSponsoredPreviewContentAndFullPhotoFetchPolicy() throws {
@@ -119,18 +109,20 @@ final class ChatLoomDrawnWebpageTests: ChatUITestCase {
         XCTAssertEqual(ChatLoomDrawnWebpageMedia.countAccessory(imageSize: CGSize(width: 260, height: 180), textSize: CGSize(width: 30, height: 12), scale: 2).frame, CGRect(x: 210, y: 10, width: 40, height: 18))
     }
 
-    func testWebpageHostedLayersVideosAndStickers() {
-        for source in ["chatrich:3:wp:round.t1", "chatrich:3:wp:video.t1", "chatrich:3:wp:sticker.t1~0", "chatrich:3:wp:prize.t1~0"] {
+    func testWebpageHostsVideosAndUsesFramesForStickers() {
+        for source in ["chatrich:3:wp:round.t1", "chatrich:3:wp:video.t1"] {
             XCTAssertTrue(ChatLoomDrawnRich.hostsLayer(source), source)
         }
-        for source in ["chatrich:3:wp:node.t1", "chatrich:3:wp:emoji.t1~5", "chatrich:3:wp:tile.t1~0", "chatrich:3:wp:gsticker.t1~2", "chatrich:3:wp:gnode.t1~0"] {
+        for source in ["chatrich:3:wp:sticker.t1~0", "chatrich:3:wp:prize.t1~0", "chatrich:3:wp:node.t1", "chatrich:3:wp:emoji.t1~5", "chatrich:3:wp:tile.t1~0", "chatrich:3:wp:gsticker.t1~2", "chatrich:3:wp:gnode.t1~0"] {
             XCTAssertFalse(ChatLoomDrawnRich.hostsLayer(source), source)
         }
-        XCTAssertEqual(ChatLoomDrawnWebpageMedia.giftElement(backdrop: nil, media: CGRect(x: 0, y: 0, width: 120, height: 120), token: "t1").name, "wp:sticker.t1")
 
         let video: [TelegramMediaFileAttribute] = [.Video(duration: 5, size: PixelDimensions(width: 640, height: 360), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)]
         let round: [TelegramMediaFileAttribute] = [.Video(duration: 5, size: PixelDimensions(width: 240, height: 240), flags: [.instantRoundVideo], preloadSize: nil, coverTime: nil, videoCodec: nil)]
         let sticker: [TelegramMediaFileAttribute] = [.FileName(fileName: "sticker.tgs"), .Sticker(displayText: "😀", packReference: nil, maskData: nil)]
+        let gift = file("application/x-tgsticker", sticker)
+        let element = ChatLoomDrawnWebpageMedia.giftElement(backdrop: nil, media: CGRect(x: 0, y: 0, width: 120, height: 120), file: gift)
+        XCTAssertEqual(element.frameFiles?.first?.fileId, gift.fileId.id)
         XCTAssertTrue(ChatLoomDrawnWebpageMedia.drawsGroupVideo(file("video/mp4", video), kind: .interactive))
         XCTAssertTrue(ChatLoomDrawnWebpageMedia.drawsGroupVideo(file("video/mp4", round), kind: .instantVideo))
         XCTAssertFalse(ChatLoomDrawnWebpageMedia.drawsGroupVideo(file("application/pdf", [.FileName(fileName: "a.pdf")]), kind: .file))
@@ -139,12 +131,7 @@ final class ChatLoomDrawnWebpageTests: ChatUITestCase {
         XCTAssertFalse(ChatLoomDrawnWebpageMedia.isGroupSticker(file("application/pdf", [.FileName(fileName: "a.pdf")])))
         XCTAssertFalse(ChatLoomDrawnWebpageMedia.isGroupSticker(file("image/webp", [.FileName(fileName: "photo.webp")])))
 
-        let host = EmptyHost()
-        XCTAssertNil(ChatLoomDrawnRich.webpageStickerLayer(argument: "node.t1", host: host))
-        XCTAssertNil(ChatLoomDrawnRich.webpageStickerLayer(argument: "emoji.t1~5", host: host))
-        XCTAssertNil(ChatLoomDrawnRich.webpageStickerLayer(argument: "tile.t1~0", host: host))
-        XCTAssertNil(ChatLoomDrawnWebpage.stickerFile(argument: "gsticker.t1~2", host: host))
-        XCTAssertNil(ChatLoomDrawnWebpage.stickerFile(argument: "tile.t1~0", host: host))
+        XCTAssertFalse(ChatLoomDrawnRich.hostsLayer("frames:gift:loop"))
     }
 
     func testTopLeadingCutoutDecorationsDatesAndSingleLineReply() throws {

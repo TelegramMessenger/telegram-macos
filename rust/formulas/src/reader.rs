@@ -333,6 +333,10 @@ impl<'a> Reader<'a> {
     }
 
     fn read_length(&mut self) -> Option<i16> {
+        self.read_mu().map(|length| length.round() as i16)
+    }
+
+    fn read_mu(&mut self) -> Option<f64> {
         let rest = self.source[self.at..].trim_start_matches(' ');
         let number = rest.trim_start_matches(['-', '+', ' ']);
         let is_negative = rest[..rest.len() - number.len()].matches('-').count() % 2 == 1;
@@ -341,8 +345,8 @@ impl<'a> Reader<'a> {
         let unit = unit.trim_start_matches(' ');
         let (_, scale) = UNITS.iter().find(|(name, _)| unit.starts_with(name))?;
         self.at = self.source.len() - unit.len() + 2;
-        let length = (value * scale).round().min(LONGEST_SPACE);
-        Some(if is_negative { -length } else { length } as i16)
+        let length = (value * scale).min(LONGEST_SPACE);
+        Some(if is_negative { -length } else { length })
     }
 
     fn read_space(&mut self, name: &str, in_braces: bool) -> Fallible<Atom> {
@@ -357,6 +361,28 @@ impl<'a> Reader<'a> {
             self.expects(b'}', "Missing }")?;
         }
         Ok(Atom::new(Kind::Space, Content::Space(length)))
+    }
+
+    fn read_rule(&mut self) -> Fallible<Atom> {
+        let invalid = || error(ErrorCode::InvalidCommand, "Invalid length for \\rule");
+        let sixteenths = |length: f64| (length * 16.0).round() as i16;
+        self.skip_spaces();
+        let mut raise = 0;
+        if self.takes(b'[') {
+            raise = self.read_mu().map(sixteenths).ok_or_else(invalid)?;
+            self.skip_spaces();
+            self.expects(b']', "Missing ]")?;
+        }
+        let mut sides = [0; 2];
+        for side in &mut sides {
+            self.skip_spaces();
+            self.expects(b'{', "Missing {")?;
+            *side = self.read_mu().map(sixteenths).ok_or_else(invalid)?;
+            self.skip_spaces();
+            self.expects(b'}', "Missing }")?;
+        }
+        let [width, height] = sides;
+        Ok(Atom::new(Kind::Underline, Content::Rule { width, height, raise }))
     }
 
     fn read_label(&mut self) -> Fallible<()> {
@@ -475,6 +501,26 @@ impl<'a> Reader<'a> {
 
     fn sign(&mut self, kind: Kind, sign: char) -> Atom {
         Atom::new(kind, Content::Text(self.added_sign(sign)))
+    }
+
+    fn read_smash(&mut self) -> Fallible<Atom> {
+        let (mut has_ascent, mut has_descent) = (false, false);
+        self.skip_whitespace();
+        if self.takes(b'[') {
+            (has_ascent, has_descent) = (true, true);
+            while !self.takes(b']') {
+                if self.takes(b't') {
+                    has_ascent = false;
+                } else if self.takes(b'b') {
+                    has_descent = false;
+                } else {
+                    return Err(error(ErrorCode::InvalidCommand, "Invalid option for \\smash"));
+                }
+            }
+        }
+        let list = self.read()?;
+        let content = Content::Resized { list, left_halves: 0, has_width: true, has_ascent, has_descent };
+        Ok(Atom::new(Kind::Underline, content))
     }
 
     fn read(&mut self) -> Fallible<List> {
@@ -910,6 +956,25 @@ impl<'a> Reader<'a> {
                 let list = self.read_styled(Command::Font { style: FontStyle::Roman, keeps_spaces: true })?.first;
                 Atom::new(Kind::Underline, Content::Boxed(list))
             }
+            Command::Class(kind) => {
+                let mut base = self.read_list(Until::One)?;
+                if let Some(index) = base.first.first()
+                    && let Some(atom) = self.formula.atoms.get(index)
+                    && matches!(atom.kind, Kind::BinaryOperator | Kind::Relation)
+                {
+                    self.formula.make_ordinary(index);
+                }
+                let spacing = kind.operator_spacing();
+                if spacing > 0 {
+                    self.prepend(&mut base, Atom::new(Kind::Space, Content::Space(spacing.into())));
+                }
+                Atom::new(kind, Content::Stack { base: base.first, spacing, limits: Limits::Side })
+            }
+            Command::Strut => {
+                let parenthesis = self.sign(Kind::Open, '(');
+                let list = self.single(parenthesis).first;
+                Atom::new(Kind::Underline, Content::Phantom { list, has_width: false, has_height: true })
+            }
             Command::InlineMath => {
                 let previous = (self.font, self.keeps_spaces);
                 (self.font, self.keeps_spaces) = (FontStyle::Default, false);
@@ -940,6 +1005,7 @@ impl<'a> Reader<'a> {
             }
             Command::Space(space) => Atom::new(Kind::Space, Content::Space(space.into())),
             Command::Length { in_braces } => self.read_space(name, in_braces)?,
+            Command::Rule => self.read_rule()?,
             Command::Style(style) => Atom::new(Kind::Style, Content::Style(style)),
             Command::Accent(mark) => {
                 let list = self.read()?;
@@ -985,6 +1051,16 @@ impl<'a> Reader<'a> {
             Command::Phantom { has_width, has_height } => {
                 Atom::new(Kind::Underline, Content::Phantom { list: self.read()?, has_width, has_height })
             }
+            Command::Lap { left_halves, is_text } => {
+                let list = if is_text {
+                    self.read_styled(Command::Font { style: FontStyle::Roman, keeps_spaces: true })?.first
+                } else {
+                    self.read()?
+                };
+                let content = Content::Resized { list, left_halves, has_width: false, has_ascent: true, has_descent: true };
+                Atom::new(Kind::Underline, content)
+            }
+            Command::Smash => self.read_smash()?,
             Command::Cross { rises, falls } => {
                 Atom::new(Kind::Underline, Content::Crossed { list: self.read()?, rises, falls })
             }

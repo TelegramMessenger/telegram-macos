@@ -43,23 +43,19 @@ final class ChatScreenLoomLayout {
 
     init?(view: LoomView? = nil) {
         self.view = view
-        if let view {
+        if view != nil {
             standalone = nil
-            let forward = view.onEmit
-            view.onEmit = { [weak self] name, args in
-                if name == "screenResult" { self?.receive(name, args) } else { forward?(name, args) }
-            }
         } else {
             guard let document = Self.presentationDocument else { return nil }
             standalone = Rules(document: document, trust: .app)
-            standalone?.onEmit = { [weak self] in self?.receive($0, $1) }
+            standalone?.onEmit = { [weak self] in _ = self?.receive($0, $1) }
         }
     }
 
-    private func receive(_ name: String, _ args: [Value]) {
-        if name == "screenResult", case let .record(record)? = args.first {
-            result = record
-        }
+    func receive(_ name: String, _ args: [Value]) -> Bool {
+        guard name == "screenResult", case let .record(record)? = args.first else { return false }
+        result = record
+        return true
     }
 
     func request(_ name: String, _ arguments: [Value]) -> LoomRecord? {

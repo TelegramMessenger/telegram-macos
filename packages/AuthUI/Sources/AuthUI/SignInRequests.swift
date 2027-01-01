@@ -271,7 +271,7 @@ final class SignInRequests: LoomAppDataBackend, LoomScreenLibrary {
     }
 
     private func bindSecret(step: String, call: LoomCall) {
-        guard let secret = (call.origin as? LoomView)?.secretField("auth.\(step)") else { return }
+        guard let secret = (call.origin as? any LoomSecretFieldHost)?.secretField("auth.\(step)") else { return }
         secret.onSubmit = { [weak self] in self?.submitSecret($0, step: step) }
         secrets[step] = secret
         guard step == "code" else { return }

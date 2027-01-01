@@ -75,3 +75,16 @@ test "a caller's seconds win over the skin duration and a click still closes at 
     advance(5000)
     expectCall("ui.done", count: 1)
 }
+
+test "a notice is announced once with the words that are shown, without markup" {
+    set(text: "Saved to **Archive**. [Open \\] it](https://telegram.org)", title: "Chat", button: "Undo")
+    handle("appear")
+    expectCall("toast.announce", args: ["Chat. Saved to Archive. Open ] it. Undo"])
+    expectCall("toast.announce", count: 1)
+}
+
+test "the success check is not announced" {
+    set(kind: "success", seconds: 1)
+    handle("appear")
+    expectCall("toast.announce", count: 0)
+}

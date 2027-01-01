@@ -169,6 +169,7 @@ public enum LoomModals {
         #endif
         return document
     }
+    static let pageState = document?.meta["pageState"]?.asList?.compactMap(\.asString) ?? []
     static func document(for screen: String?) -> Document? { currentDocument.map { skinned?($0, screen) ?? $0 } }
     static func refreshLayerChrome() {
         for modal in LoomDocumentModal.presented {
@@ -176,8 +177,9 @@ public enum LoomModals {
                   let chrome = document(for: controller.chromeScreenId), chrome != currentDocument,
                   modal.rootView.loomView.pageDocument != chrome else { continue }
             modal.rootView.set(["titleSlide": .int(0), "dimMotion": .null])
-            modal.rootView.loomView.update(context: ModalChromeState.context(controller: controller, interactions: modal.interactions), document: chrome)
-            modal.updateAppearance()
+            modal.rootView.loomView.update(context: baseContext(controller), document: chrome)
+            modal.apply(controller.chromeGeometry(modal.rootView.bounds.size, size: modal.size))
+            modal.updateChrome(theme: true)
         }
     }
     public static func metric(_ key: String, screen: String?) -> CGFloat { CGFloat(document(for: screen)?.meta[key]?.asDouble ?? 0) }
@@ -188,7 +190,14 @@ public enum LoomModals {
         let boxes = controllers(in: window)
         return (boxes.last as? LoomScreenModal)?.presentation ?? (darkStages.contains(window) || boxes.contains { darkStages.contains($0) } ? darkAppearance : nil)
     }
-    static func baseContext(_ look: PresentationTheme) -> LoomUIContext {
+    static func baseContext(_ controller: ModalPresentable, tokens: LoomRecord = [:], container: Value? = nil) -> LoomUIContext {
+        var context = baseContext((controller as? LoomScreenModal)?.presentation ?? presentation)
+        let theme = context.theme, page = controller.chromePage.map { $0.overridden($0.environment.context).theme } ?? theme
+        for (name, value) in tokens { context.theme.colors[name] = theme.colorOrNil(ColorRef(value)) ?? PlatformColor.clear.cgColor }
+        context.theme.colors["modalContainer"] = container.flatMap { page.colorOrNil(ColorRef($0)) } ?? PlatformColor.clear.cgColor
+        return context
+    }
+    private static func baseContext(_ look: PresentationTheme) -> LoomUIContext {
         let key = (ObjectIdentifier(look), LoomSkinHost.generation)
         if let cachedContext, cachedContext.theme == key.0, cachedContext.skin == key.1 { return cachedContext.value }
         let own = look === presentation ? nil : (look as? TelegramPresentationTheme).flatMap(InputDataUIHooks.loomEnvironment)?.context
@@ -253,64 +262,35 @@ public enum LoomModals {
     public static func bringBack() { LoomDocumentModal.presented.forEach { $0.rootView.view.isHidden = false } }
 }
 
-public struct ModalHeaderBadge: Equatable {
-    let text: String
-    let background, foreground: PlatformColor
-}
-
-public struct ModalHeaderData {
-    public let title, subtitle: String?
-    public internal(set) var image: LoomPixelImage?
-    public let handler: (() -> Void)?
-    public let isCloseButton: Bool
-    public let accessibilityLabel: String?
-    let badge: ModalHeaderBadge?
-    let letter: Value
-    var actionState: LoomRecord = [:]
-    public init(title: String? = nil, subtitle: String? = nil, image: LoomPixelImage? = nil, handler: (() -> Void)? = nil, isCloseButton: Bool = true, accessibilityLabel: String? = nil, badge: ModalHeaderBadge? = nil, letter: Value = .null) {
-        (self.title, self.subtitle, self.image, self.handler, self.isCloseButton, self.accessibilityLabel, self.badge, self.letter) = (title, subtitle, image, handler, isCloseButton, accessibilityLabel, badge, letter)
-    }
-}
-
-public struct ModalTheme {
-    let text, grayText, background, border, accent, listBackground: PlatformColor
-    let hideUnactiveText: Bool
-    public init(text: PlatformColor = presentation.colors.text, grayText: PlatformColor = presentation.colors.grayText, background: PlatformColor = .clear, border: PlatformColor = presentation.colors.border, accent: PlatformColor = presentation.colors.accent, listBackground: PlatformColor = presentation.colors.listBackground, hideUnactiveText: Bool = false) {
-        (self.text, self.grayText, self.background, self.border, self.accent, self.listBackground, self.hideUnactiveText) = (text, grayText, background, border, accent, listBackground, hideUnactiveText)
-    }
-    public init(presentation: PresentationTheme) {
-        let colors = presentation.colors
-        self.init(text: colors.text, grayText: colors.grayText, background: colors.background, border: colors.border, accent: colors.accent, listBackground: colors.listBackground)
-    }
-}
-
 public protocol ModalPresentable: LoomDocumentModalContent, LoomPresentable {
     var modal: LoomDocumentModal? { get set }
     var agentScreen: LoomScreenReport { get }
-    var modalTheme: ModalTheme { get }
-    var modalInteractions: ModalInteractions? { get }
-    var modalHeader: (left: ModalHeaderData?, center: ModalHeaderData?, right: ModalHeaderData?)? { get }
-    var headerOverlaysContent: Bool { get }
-    var hasBorder: Bool { get }
+    var frame: NSRect { get }
     var closable: Bool { get }
     var contentBelowBackground: Bool { get }
-    var headerEdgeOnlyWhenActive: Bool { get }
     var shouldCloseAllTheSameModals: Bool { get }
     var background: PlatformColor { get }
-    var containerBackground: PlatformColor { get }
     var isVisualEffectBackground: Bool { get }
     var isFullScreen: Bool { get }
     var cornerRadius: CGFloat { get }
     var chromeScreenId: String? { get }
     var chromePlacement: Value? { get }
+    var chromePage: LoomScreenController? { get }
+    var chromeFacts: LoomRecord { get }
     var redirectMouseAfterClosing: Bool { get }
     var dynamicSize: Bool { get }
     var handleAllEvents: Bool { get }
+    func viewWillAppear(_ animated: Bool)
+    func viewDidAppear(_ animated: Bool)
+    func viewWillDisappear(_ animated: Bool)
     func becomeFirstResponder() -> Bool?
     func escapeKeyAction() -> KeyHandlerResult
     func returnKeyAction() -> KeyHandlerResult
     func close(animationType: ModalAnimationCloseBehaviour)
     func modalBackgroundClick()
+    func handlePrimary(directInput: Bool)
+    func headerAction(_ name: String)
+    func chromeDidChange(_ answer: LoomRecord)
 }
 
 public extension LoomPresentable {
@@ -330,179 +310,46 @@ public typealias ModalAnimationType = LoomModalAppear
 public typealias ModalAnimationCloseBehaviour = LoomDocumentModal.Dismissal
 public typealias ModalMorphRegion = LoomDocumentModal.Region
 
-struct ModalFooterState: Equatable {
-    var title: String
-    var subtitle: String?, image: LoomPixelImage?
-    var enabled = true, extraEnabled = true
-    var hidden = false, loading = false, destructive = false, shadow = false, cancelDestructive = false
-    var badge = "", extraImage = ""
-    var imageInset: CGFloat = 6
-    var accent, accentText: PlatformColor?
-}
-
-public class ModalInteractions {
-    let accept, cancel: (() -> Void)?
-    let drawBorder, alignCancelLeft, singleButton: Bool
-    public fileprivate(set) var height: CGFloat
-    public let extraAction: (() -> Void)?
-    let inset: CGFloat
-    public var contentFlowsBehind = true, shadowAsContentMask = true, showsShadow = true
-    public var glassButtons = false
-    var filledCancel = false
-    fileprivate var customTheme: () -> ModalTheme
-    let footerView: LoomView?
-    private(set) var footerState: ModalFooterState
-    let cancelTitle: String?
-    var changed: (() -> Void)?
-    public var acceptTitle: String {
-        get { footerState.title }
-        set { updateFooter { $0.title = newValue } }
-    }
-    public init(acceptTitle: String, accept: (() -> Void)? = nil, cancelTitle: String? = nil, cancel: (() -> Void)? = nil, drawBorder: Bool = false, height: CGFloat? = nil, inset: CGFloat = 0, alignCancelLeft: Bool = false, singleButton: Bool = false, footerView: LoomView? = nil, extraAction: (() -> Void)? = nil, customTheme: @escaping () -> ModalTheme = { .init() }) {
-        (self.drawBorder, self.accept, self.cancel) = (drawBorder, accept, cancel)
-        self.footerState = ModalFooterState(title: acceptTitle)
-        self.cancelTitle = cancelTitle
-        self.height = height ?? LoomModals.metric("footerHeight", screen: nil)
-        (self.inset, self.alignCancelLeft, self.singleButton, self.customTheme, self.footerView, self.extraAction) = (inset, alignCancelLeft, singleButton, customTheme, footerView, extraAction)
-    }
-    func updateFooter(_ f: (inout ModalFooterState) -> Void) {
-        let previous = footerState
-        f(&footerState)
-        if footerState != previous { changed?() }
-    }
-}
-
 final class ModalChromeRecord {
     var themeBinding: LoomChromeTheme?
-    let interactions: ModalInteractions?
     var press: CGPoint?
-    var appliedBadge: ModalHeaderBadge?
-    var appliedFooterColors: [PlatformColor?]
-    init(interactions: ModalInteractions?, badge: ModalHeaderBadge?) {
-        (self.interactions, appliedBadge, appliedFooterColors) = (interactions, badge, ModalChromeState.footerColors(interactions))
+    fileprivate var page: LoomRecord?
+    fileprivate(set) var answer: LoomRecord = [:]
+    var values: LoomRecord { if case let .record(values)? = answer["values"] { values } else { [:] } }
+    var footer: LoomRecord? { if case let .record(footer)? = values["footer"] { footer } else { nil } }
+}
+
+private extension LoomDocumentModal.KeyResult {
+    init(_ result: KeyHandlerResult) {
+        self = switch result { case .invoked: .invoked; case .rejected: .rejected; case .invokeNext: .invokeNext }
+    }
+    var handled: KeyHandlerResult {
+        switch self { case .invoked: .invoked; case .rejected: .rejected; case .invokeNext: .invokeNext }
     }
 }
 
-enum ModalChromeState {
-    static func images(controller: ModalPresentable, interactions: ModalInteractions?) -> [String: LoomPixelImage] {
-        let header = controller.modalHeader
-        return ["modal.left": header?.left?.image, "modal.right": header?.right?.image, "modal.acceptImage": interactions?.footerState.image].compactMapValues { $0 }
-    }
-    static func initialState(controller: ModalPresentable, interactions: ModalInteractions?, images: [String: LoomPixelImage], bounds: NSSize, size: NSSize) -> [String: Value] {
-        let surface = ContainerLayout.evaluate("surface", [.bool(controller.isFullScreen), .bool(controller.containerBackground == .clear),
-            .bool(controller.contentBelowBackground), .bool(controller.hasBorder), .bool(controller.isVisualEffectBackground),
-            .double(controller.background.alphaComponent)])
-        return chromeValues(controller: controller, interactions: interactions, images: images).merging([
-            "requested": LoomDocumentModal.requested(size), "full": .bool(controller.isFullScreen),
-            "radius": .double(Double(controller.cornerRadius)), "pixel": .double(Double(System.pixel)),
-            "bordered": surface["bordered"]!, "shadowed": surface["shadowed"]!, "filled": surface["filled"]!,
-            "dimAlpha": .double(controller.background.alphaComponent), "motionStyle": .record(LoomDocumentModal.metrics),
-            "dimmed": surface["dimmed"]!, "blur": .bool(controller.isVisualEffectBackground), "isolatedDim": .bool((controller as? LoomScreenModal)?.meta["backdrop"]?.asString == "isolatedDim"),
-            "below": .bool(controller.contentBelowBackground), "placement": controller.chromePlacement ?? .null,
-            "bw": .double(Double(bounds.width)), "bh": .double(Double(bounds.height)),
-        ]) { $1 }
-    }
-    static func chromeValues(controller: ModalPresentable, interactions: ModalInteractions?, images: [String: LoomPixelImage]) -> [String: Value] {
-        let page = (controller as? LoomNavigationHost)?.controller as? LoomScreenController
-        return [
-            "layerListHeight": .double(Double(page?.listHeight ?? 0)), "fitLayer": page?.meta["fitLayer"] ?? .bool(false),
-            "header": headerValue(controller: controller, images: images, page: page),
-            "headerH": .double(page?.boxHeaderHeight ?? LoomModals.metric("headerHeight", screen: controller.chromeScreenId)),
-            "headerOverlay": .bool(controller.headerOverlaysContent),
-            "footer": footerValue(interactions: interactions),
-            "edgeOnlyActive": .bool(controller.headerEdgeOnlyWhenActive),
-            "edgeBlur": .bool(Platform.current.glass.blurEnabled), "edgeMotion": .bool(false),
-            "hideTitle": .bool(controller.modalTheme.hideUnactiveText),
-            "cancelTitle": .string(localizedString("Modal.Cancel")),
-        ]
-    }
-    static func footerColors(_ interactions: ModalInteractions?) -> [PlatformColor?] { [interactions?.footerState.accent, interactions?.footerState.accentText] }
-    static func context(controller: ModalPresentable, interactions: ModalInteractions?) -> LoomUIContext {
-        let look = (LoomSkinHost.official ? (controller as? LoomScreenModal)?.presentation : nil) ?? presentation
-        var context = LoomModals.baseContext(look)
-        let pres = controller.modalTheme
-        let accent = interactions?.footerState.accent ?? pres.accent
-        let badge = controller.modalHeader?.center?.badge
-        let overrides: [String: PlatformColor] = [
-            "text": pres.text, "secondary": pres.grayText, "accent": accent,
-            "accentText": interactions?.footerState.accentText ?? (accent == look.colors.accent ? look.colors.underSelectedColor : accent.readableInk),
-            "background": pres.background, "listBackground": pres.listBackground, "border": pres.border,
-            "modalDim": controller.background, "modalContainer": controller.containerBackground,
-            "modalBorder": pres.grayText.withAlphaComponent(ContainerLayout.metric("border")),
-            "modalCancelFill": pres.text.withAlphaComponent(ContainerLayout.metric("cancel")),
-            "modalCancelFillHighlight": pres.text.withAlphaComponent(ContainerLayout.metric("highlight")),
-            "red": look.colors.redUI, "modalBadge": badge?.background ?? .clear, "modalBadgeText": badge?.foreground ?? .clear,
-        ]
-        for (name, color) in overrides { context.theme.colors[name] = color.cgColor }
-        return context
-    }
-    private static func contrast(_ color: PlatformColor) -> LoomRecord { ContainerLayout.evaluate("contrast", [.double(color.sRGB.lightness)]) }
-    private static func headerButton(_ data: ModalHeaderData?, side: String, images: [String: LoomPixelImage], glass: Value) -> Value {
-        guard let data else { return .null }
-        let image = images[side == "left" ? "modal.left" : "modal.right"]
-        let facts: Value = .record(["label": data.accessibilityLabel.map(Value.string) ?? .null, "letter": data.letter,
-            "hasImage": .bool(data.image != nil), "title": data.title.map(Value.string) ?? .null, "close": .bool(data.isCloseButton),
-            "width": .double(Double(image?.backingSize.width ?? 0)), "glass": glass])
-        return .record(ContainerLayout.evaluate("button", [facts, .bool(side == "left"), .string(localizedString("VoiceOver.Common.Close")),
-            .string(localizedString("VoiceOver.Common.Back")), .double(ContainerLayout.metric("button"))]).merging(data.actionState))
-    }
-    private static func headerValue(controller: ModalPresentable, images: [String: LoomPixelImage], page: LoomScreenController?) -> Value {
-        guard let header = controller.modalHeader else { return .null }
-        let glass = contrast(controller.modalTheme.listBackground)["glass"]!, surface: Value = (page?.meta ?? (controller as? LoomScreenModal)?.meta)?["headerSurface"] ?? .null
-        return .record([
-            "directory": page?.currentState["directoryId"] ?? .null, "box": .bool(controller is LoomNavigationHost), "surface": surface,
-            "title": header.center?.title.map(Value.string) ?? .string(""),
-            "subtitle": header.center?.subtitle.map(Value.string) ?? .string(""),
-            "left": headerButton(header.left, side: "left", images: images, glass: glass),
-            "right": headerButton(header.right, side: "right", images: images, glass: glass),
-            "badge": header.center?.badge.map { .record(["text": .string($0.text)]) } ?? .null
-        ])
-    }
-    static func footerValue(interactions: ModalInteractions?) -> Value {
-        guard let interactions else { return .null }
-        let state = interactions.footerState
-        let footerSize = interactions.footerView?.frame.size ?? .zero
-        return .record(ContainerLayout.evaluate("footer", [.record([
-            "subtitle": .string(state.subtitle ?? ""), "label": .string(state.title),
-            "busyLabel": .string(localizedString("VoiceOver.Common.Loading")),
-            "enabled": .bool(state.enabled), "hidden": .bool(state.hidden), "loading": .bool(state.loading), "destructive": .bool(state.destructive),
-            "image": .string(state.image == nil ? "" : "modal.acceptImage"), "badge": .string(state.badge),
-            "imageInset": .double(Double(state.imageInset)), "imageTrailing": .bool(false), "shadow": .bool(state.shadow),
-            "cancel": .string(interactions.cancelTitle ?? ""), "cancelDestructive": .bool(state.cancelDestructive),
-            "cancelStyle": .string(interactions.filledCancel ? "filled" : "glass"),
-            "glass": contrast(interactions.customTheme().listBackground)["glass"]!,
-            "cancelLeft": .bool(interactions.alignCancelLeft), "single": .bool(interactions.singleButton),
-            "glassButtons": .bool(interactions.glassButtons), "hasCancel": .bool(interactions.cancelTitle != nil),
-            "height": .double(Double(interactions.height)), "inset": .double(Double(interactions.inset)),
-            "extra": .string(state.extraImage), "extraEnabled": .bool(state.extraEnabled),
-            "border": .bool(interactions.drawBorder), "flowsBehind": .bool(interactions.contentFlowsBehind),
-            "contentMask": .bool(interactions.shadowAsContentMask), "showsShadow": .bool(interactions.showsShadow),
-            "footerView": .bool(interactions.footerView != nil), "footerWidth": .double(Double(footerSize.width)), "footerHeight": .double(Double(footerSize.height)),
-        ])]))
-    }
-    static func keyResult(_ result: KeyHandlerResult) -> LoomDocumentModal.KeyResult {
-        switch result { case .invoked: .invoked; case .rejected: .rejected; case .invokeNext: .invokeNext }
-    }
-    static func handlerResult(_ result: LoomDocumentModal.KeyResult) -> KeyHandlerResult {
-        switch result { case .invoked: .invoked; case .rejected: .rejected; case .invokeNext: .invokeNext }
+extension LoomScreenController {
+    func chromeFacts(_ meta: LoomRecord) -> LoomRecord {
+        let state = LoomModals.pageState.compactMap { key in meta[key]?.asString.flatMap(slotValue).map { (key, $0) } }
+        return ["meta": .record(meta), "state": .record(LoomRecord(pairs: state)), "title": .string(defaultBarTitle), "done": doneAction?.first ?? .null, "list": .double(Double(listHeight))]
     }
 }
 
 public extension ModalPresentable {
-    var modalTheme: ModalTheme { .init() }
-    var headerOverlaysContent: Bool { false }
-    var hasBorder: Bool { false }
     var contentBelowBackground: Bool { false }
-    var headerEdgeOnlyWhenActive: Bool { false }
     var isVisualEffectBackground: Bool { false }
     var isFullScreen: Bool { false }
     var chromePlacement: Value? { nil }
     var redirectMouseAfterClosing: Bool { false }
     var handleAllEvents: Bool { true }
-    var containerBackground: PlatformColor { presentation.colors.background }
     var modalCornerRadius: CGFloat { cornerRadius }
-    var modalBackgroundColor: LoomColor? { containerBackground.cgColor }
+    var modalBackgroundColor: LoomColor? { modal?.rootView.loomView.theme.colors["modalContainer"] }
+    func chromeDidChange(_ answer: LoomRecord) {}
     func modalDidResize(_ size: NSSize, animated: Bool) {}
+    var modalSize: NSSize { frame.size }
+    func modalWillAppear() { viewWillAppear(true); dimWindowControls(true) }
+    func modalDidAppear(_ animated: Bool) { viewDidAppear(animated) }
+    func modalWillDisappear() { viewWillDisappear(true); dimWindowControls(false) }
     var screens: [LoomScreenHost] { (self as? LoomNavigationHost)?.stack ?? (self as? LoomScreenModal).map { [$0.screen] + $0.pages } ?? [] }
     var holdsInput: Bool { screens.contains { ($0 as? LoomScreenController).map { $0.hasUnsavedInput || $0.meta["holdsInput"]?.isTruthy == true } == true } }
     func close() { close(animationType: .common) }
@@ -513,48 +360,46 @@ public extension ModalPresentable {
         window?.dimControls(alpha: shown && !isFullScreen ? background.alphaComponent : 0, for: ObjectIdentifier(self))
     }
     var modalTraits: LoomDocumentModal.Traits {
-        let interactions = (modal?.hostState as? ModalChromeRecord)?.interactions
+        let footer = modal?.record?.footer
         var traits = LoomDocumentModal.Traits()
         (traits.handlesAllEvents, traits.redirectsMouse) = (handleAllEvents, redirectMouseAfterClosing)
         (traits.closable, traits.fullScreen, traits.contentBelow, traits.dynamicSize) = (closable, isFullScreen, contentBelowBackground, dynamicSize)
         traits.placed = chromePlacement != nil
         traits.visualEffect = isVisualEffectBackground
-        traits.accepts = interactions?.accept != nil
-        traits.cancels = interactions?.cancel != nil
+        traits.accepts = footer != nil
+        traits.cancels = footer?["hasCancel"] == true
         traits.focus = (self as? LoomNavigationHost).map { $0.controller.becomeFirstResponder() } ?? becomeFirstResponder()
         return traits
     }
     func modalChrome(bounds: NSSize) -> LoomDocumentModal.Chrome {
         LoomView.busyLoadingText = localizedString("VoiceOver.Common.Loading")
         LoomView.busyDoneText = localizedString("VoiceOver.Common.Done")
-        let interactions = modalInteractions
-        let images = ModalChromeState.images(controller: self, interactions: interactions)
         guard let document = LoomModals.document(for: chromeScreenId) else { fatalError("modal.chrome.loomb is missing from InputDataUI's resources") }
-        return LoomDocumentModal.Chrome(document: document,
-            state: ModalChromeState.initialState(controller: self, interactions: interactions, images: images, bounds: bounds, size: modalSize),
-            context: ModalChromeState.context(controller: self, interactions: interactions), images: images, footerView: interactions?.footerView)
+        return LoomDocumentModal.Chrome(document: document, state: chromeGeometry(bounds, size: modalSize), context: LoomModals.baseContext(self), footerView: (self as? LoomScreenModal)?.footerView)
+    }
+    internal func chromeGeometry(_ bounds: NSSize, size: NSSize) -> [String: Value] {
+        ["requested": LoomDocumentModal.requested(size), "radius": .double(Double(cornerRadius)), "pixel": .double(Double(System.pixel)),
+         "motionStyle": .record(LoomDocumentModal.metrics), "placement": chromePlacement ?? .null, "bw": .double(Double(bounds.width)), "bh": .double(Double(bounds.height))]
     }
     func modalPerform(_ action: String, _ arguments: [Value], in modal: LoomDocumentModal) -> LoomDocumentModal.KeyResult? {
         switch action {
         case "askEscape":
             let navigation = self as? LoomNavigationHost
-            let result = navigation?.modalOptions.onEscape?() ?? navigation?.controller.escapeKeyAction() ?? escapeKeyAction()
+            let result = navigation?.controller.escapeKeyAction() ?? escapeKeyAction()
             if result == .rejected {
                 if let navigation, navigation.stack.count > 1 { navigation.back() } else { _ = modal.route("rejected") }
             }
         case "askReturn":
-            return ModalChromeState.keyResult((self as? LoomNavigationHost)?.controller.returnKeyAction() ?? returnKeyAction())
+            return LoomDocumentModal.KeyResult((self as? LoomNavigationHost)?.controller.returnKeyAction() ?? returnKeyAction())
         case "headerButton":
             if arguments.first?.asString == "close" { leaveStack { modal.dismiss() }; return nil }
-            let header = modalHeader
-            guard let button = arguments.first?.asString == "left" ? header?.left : header?.right else { return nil }
-            if let handler = button.handler { modal.rootView.loomView.performHeaderAction(arguments.first?.text ?? "right", handler) }
-            else if let navigation = self as? LoomNavigationHost {
-                if button.isCloseButton { leaveStack { modal.dismiss() } } else { navigation.back() }
-            }
-        case "accept", "footerAccept": modal.interactions?.accept?()
-        case "cancel", "footerCancel": modal.interactions?.cancel?() ?? close(animationType: .common)
-        case "extra": modal.interactions?.extraAction?()
+            let side = arguments.first?.text ?? "right"
+            guard case let .record(header)? = modal.rootView.value("header"), case let .record(button)? = header[side], let action = button["action"]?.asString else { return nil }
+            modal.rootView.loomView.performHeaderAction(side) { headerAction(action) }
+        case "accept", "footerAccept": handlePrimary(directInput: Platform.current.input.currentEvent?.kind == .mouseUp)
+        case "cancel", "footerCancel":
+            if modal.record?.footer?["hasCancel"] != true || rootPage?.handle("cancel") != true { leaveStack { self.close(animationType: .common) } }
+        case "extra": rootPage?.handle("extraAction", directInput: Platform.current.input.currentEvent?.kind == .mouseUp)
         case "background":
             if let event = Platform.current.input.currentEvent, [.mouseDown, .mouseUp].contains(event.kind), event.clickCount > 1 { break }
             let point = arguments.count == 2 ? modal.rootView.view.convert(NSPoint(x: arguments[0].asDouble ?? 0, y: arguments[1].asDouble ?? 0), to: nil) : nil
@@ -565,6 +410,7 @@ public extension ModalPresentable {
         }
         return nil
     }
+    private var rootPage: LoomScreenController? { screens.first as? LoomScreenController }
     internal func leaveStack(_ close: @escaping () -> Void) {
         if (self as? LoomNavigationHost)?.asksBeforeReplacing(then: close) != true { close() }
     }
@@ -616,25 +462,43 @@ public extension LoomNavigationHost {
 }
 
 extension LoomNavigationHost: ModalPresentable {
-    public var closable: Bool { modalOptions.isClosable }
-    public var headerOverlaysContent: Bool { modalOptions.chromeScreen != nil }
+    private var box: LoomSkinBox? { self as? LoomSkinBox }
+    private var rootMeta: LoomRecord? { box == nil ? (stack.first as? LoomScreenController)?.meta : nil }
+    public var closable: Bool { rootMeta?["closable"]?.isTruthy != false }
     public var shouldCloseAllTheSameModals: Bool { true }
-    public var background: PlatformColor { modalOptions.dynamicBackground?() ?? PlatformColor(UInt32(ContainerLayout.metric("dimRGB")), ContainerLayout.metric("dim")) }
-    public var cornerRadius: CGFloat { modalOptions.radius ?? (modalOptions.fillsWindow ? 0 : ContainerLayout.metric("modalCorner")) }
-    public var chromeScreenId: String? { modalOptions.chromeScreen }
-    public var chromePlacement: Value? { modalOptions.placement }
-    public var dynamicSize: Bool { modalOptions.fillsWindow }
-    public var modalInteractions: ModalInteractions? { modalOptions.chromeFooter }
-    public var modalHeader: (left: ModalHeaderData?, center: ModalHeaderData?, right: ModalHeaderData?)? { modalOptions.header }
+    public var background: PlatformColor { dynamicSize ? PlatformColor(stack[0].backdorColor) : box.flatMap { LoomSkinHost.dim($0.placement) } ?? PlatformColor(UInt32(ContainerLayout.metric("dimRGB")), ContainerLayout.metric("dim")) }
+    public var cornerRadius: CGFloat { dynamicSize ? 0 : LoomSkinHost.cornerRadius(ContainerLayout.metric("modalCorner"), screen: chromeScreenId) }
+    public var chromeScreenId: String? { box?.screenId }
+    public var chromePlacement: Value? { (box?.placement).map(Value.record) }
+    public var dynamicSize: Bool { rootMeta?["fullScreen"]?.isTruthy == true }
+    public var chromePage: LoomScreenController? { controller as? LoomScreenController }
+    public var chromeFacts: LoomRecord {
+        let page = chromePage, root = stack.first as? LoomScreenController
+        page?.syncBarButtons()
+        var facts = page.map { $0.chromeFacts($0.meta) } ?? ["title": .string(controller.defaultBarTitle)]
+        (facts["bare"], facts["directory"], facts["buttons"]) = (.bool(controller.barHeight == 0), page?.slotValue("directoryId") ?? .null, .list(page?.barButtonActions ?? []))
+        return ["depth": .int(stack.count), "layer": .bool(hidesBarChromeAboveRoot), "placed": .bool(box != nil), "page": .record(facts),
+                "root": (box?.footerMeta).flatMap { meta in root.map { .record($0.chromeFacts(meta)) } } ?? .null]
+    }
+    public func handlePrimary(directInput: Bool = false) { (stack.first as? LoomScreenController)?.handle("primary", directInput: directInput) }
+    public func headerAction(_ name: String) {
+        switch name {
+        case "close": leaveStack { self.modal?.dismiss() }
+        case "back": back()
+        case "done": chromePage?.pressDone()
+        case "boxMenu": chromePage?.handle(name)
+        default: _ = chromePage?.performBarButton(name)
+        }
+    }
     public var modalFrame: NSRect { get { _frameRect } set { _frameRect = newValue } }
-    public var modalSize: NSSize { frame.size }
     public func modalAttach(_ modal: LoomDocumentModal?, window: LoomHostWindow) {
         self.modal = modal
         guard let modal else { return }
+        modal.updateChrome()
         modal.record?.themeBinding = LoomChromeTheme { [weak self, weak modal] theme in
             guard let modal, !modal.isClosing else { return }
             self?.applyAppearance(theme)
-            modal.updateChrome(refreshTheme: true)
+            modal.updateChrome(theme: true)
         }
         storedWindow = (window as? HandlerWindow)?.native()
         barHeight = 0
@@ -644,9 +508,6 @@ extension LoomNavigationHost: ModalPresentable {
         let disposable = (controller.ready.get() |> take(1)).start(next: { _ in ready() })
         return { disposable.dispose() }
     }
-    public func modalWillAppear() { viewWillAppear(true); dimWindowControls(true) }
-    public func modalDidAppear(_ animated: Bool) { viewDidAppear(animated) }
-    public func modalWillDisappear() { viewWillDisappear(true); dimWindowControls(false) }
     public func modalDidDisappear() { viewDidDisappear(true); stack.reversed().forEach { $0.didRemovedFromStack() } }
     public func modalMeasure(_ size: NSSize) { if dynamicSize { modal?.resize(to: size, animated: false) } }
     public func modalFirstResponder() -> LoomFocusTarget? { controller.firstResponder() }
@@ -674,11 +535,9 @@ extension LoomDocumentModal {
         if region != nil { morphSource = nil }
         if morphSource == nil, snapshot == nil, region == nil, let owner = LoomModalMorphContext.consumeOwner() { morphSource = { [weak owner] in owner } }
         (controller as? LoomScreenModal)?.presentationWindow = window
-        let interactions = controller.modalInteractions
-        let record = ModalChromeRecord(interactions: interactions, badge: controller.modalHeader?.center?.badge)
+        let record = ModalChromeRecord()
         record.press = Platform.current.input.pressEvent(in: window, at: window.pointerLocation)?.locationInWindow
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak record] in record?.press = nil }
-        interactions?.changed = { [weak controller] in controller?.modal?.updateChrome() }
         self.init(content: controller, window: window.native(), animated: animated, isOverlay: isOverlay, appear: animationType, parentView: Self.parentViewRedirect?(window),
                   morphSource: morphSource, morphSnapshot: snapshot.map { ($0.image, $0.screenRect) }, morphRegion: region, hostState: record)
         window.onCloseModals(LoomModals.windowCloses)
@@ -689,37 +548,35 @@ extension LoomDocumentModal {
         !isClosing && rootView.view.superview == nil && record?.press.map { hypot($0.x - event.locationInWindow.x, $0.y - event.locationInWindow.y) < 8 } == true
     }
     public var window: HandlerWindow { presentingWindow as! HandlerWindow }
-    public var interactions: ModalInteractions? { record?.interactions }
     var overlayPresentation: ModalOverlay? { attachment as? ModalOverlay }
-    func updateChrome(refreshTheme: Bool = false, size: NSSize? = nil, animated: Bool = false) {
-        guard let controller = presentable, let record else { return }
-        let badge = controller.modalHeader?.center?.badge
-        let footerColors = ModalChromeState.footerColors(record.interactions), button = rootView.images["modal.right"]
-        rootView.images = ModalChromeState.images(controller: controller, interactions: record.interactions)
-        if refreshTheme || button !== rootView.images["modal.right"] || badge != record.appliedBadge || footerColors != record.appliedFooterColors {
-            (record.appliedBadge, record.appliedFooterColors) = (badge, footerColors)
-            var context = ModalChromeState.context(controller: controller, interactions: record.interactions)
-            let lookup = context.theme.images
-            context.theme.images = { [weak rootView] name in rootView?.images[name] ?? lookup?(name) }
-            rootView.loomView.update(theme: context)
+    func updateChrome(theme: Bool = false, resizes: Bool = false, forced: Bool = false, animated: Bool = false) {
+        guard let controller = presentable else { return }
+        let record = record ?? ModalChromeRecord()
+        hostState = record
+        let opens = record.page == nil, page = controller.chromeFacts
+        guard theme || forced || page != record.page else { return }
+        record.page = page
+        let dim = controller.background, runtime = rootView.loomView.runtime
+        let look: LoomRecord = ["dim": .string(dim.loomSRGBHex), "dimAlpha": .double(Double(dim.alphaComponent)), "edgeBlur": .bool(Platform.current.glass.blurEnabled), "below": .bool(controller.contentBelowBackground)]
+        runtime.handle("read", [.record(page.merging(look))])
+        guard case let .record(answer)? = runtime.value(of: "chrome") else { return }
+        let height = record.footer?["height"], recolored = answer["tokens"] != record.answer["tokens"] || answer["container"] != record.answer["container"]
+        record.answer = answer
+        if theme || recolored, case let .record(tokens)? = answer["tokens"] {
+            rootView.loomView.images = (controller as? LoomScreenModal)?.currentPage.images
+            rootView.loomView.update(theme: LoomModals.baseContext(controller, tokens: tokens, container: answer["container"]))
         }
-        let values = ModalChromeState.chromeValues(controller: controller, interactions: record.interactions, images: rootView.images)
-        if let size { resize(to: size, animated: animated, values: values) } else { apply(values) }
+        let values = record.values.dictionary, requested = (answer["size"]?.asList ?? []).compactMap(\.asDouble)
+        if opens { rootView.set(values) }
+        else if resizes, requested.count == 2, controller.dynamicSize || NSMakeSize(requested[0], requested[1]) != size { resize(to: NSMakeSize(requested[0], requested[1]), animated: animated, values: values) }
+        else if height != record.footer?["height"] { resize(to: size, animated: true, values: values) }
+        else { apply(values) }
+        controller.chromeDidChange(answer)
     }
     public func updateHeader(animated: Bool) {
         updateChrome()
         guard animated, presentable != nil else { return }
         rootView.play("retitle", [.int((presentable as? LoomNavigationHost)?.stack.count ?? 1), .bool(Platform.current.accessibility.reduceMotion)], onto: ["title": ["modal.title", "modal.subtitle"]])
-    }
-    public func setInteractionHeight(height: CGFloat) {
-        interactions?.height = height
-        resize(to: size, animated: true, values: ["footer": ModalChromeState.footerValue(interactions: interactions)])
-    }
-    public func updateAppearance() {
-        guard let controller = presentable else { return }
-        rootView.images = ModalChromeState.images(controller: controller, interactions: interactions)
-        rootView.update(context: ModalChromeState.context(controller: controller, interactions: interactions))
-        apply(ModalChromeState.initialState(controller: controller, interactions: interactions, images: rootView.images, bounds: rootView.bounds.size, size: size))
     }
     public func close(animationType: ModalAnimationCloseBehaviour = .common) { dismiss(animationType) }
     func setHeaderActive(_ active: Bool, animated: Bool) { rootView.set(["active": .bool(active), "edgeMotion": .bool(animated)]) }
@@ -734,10 +591,10 @@ extension LoomModals {
             window.set(.mouseDown, with: owner, priority: priority) { [weak modal = owner as? LoomDocumentModal] in modal?.waits(at: $0) == true ? .invoked : .rejected }
             if bindings.responder != nil { window.set(responder: { nil }, with: owner, priority: priority) }
             if let responder = bindings.responder { window.set(responder: responder, with: owner, priority: priority, ignoreKeys: [.Home, .End, .PageUp, .PageDown]) }
-            if let any = bindings.any { window.set(.All, nil, with: owner, priority: priority) { _ in ModalChromeState.handlerResult(any()) } }
-            if let escape = bindings.escape { window.set(.Escape, nil, with: owner, priority: priority) { _ in ModalChromeState.handlerResult(escape()) } }
-            if let enter = bindings.enter { window.set(.Return, nil, with: owner, priority: priority) { _ in ModalChromeState.handlerResult(enter()) } }
-            if let pointer = bindings.pointer { window.set(.mouseDown, with: owner, priority: priority) { _ in ModalChromeState.handlerResult(pointer()) } }
+            if let any = bindings.any { window.set(.All, nil, with: owner, priority: priority) { _ in any().handled } }
+            if let escape = bindings.escape { window.set(.Escape, nil, with: owner, priority: priority) { _ in escape().handled } }
+            if let enter = bindings.enter { window.set(.Return, nil, with: owner, priority: priority) { _ in enter().handled } }
+            if let pointer = bindings.pointer { window.set(.mouseDown, with: owner, priority: priority) { _ in pointer().handled } }
             if let press = bindings.closingPress {
                 (owner as? LoomDocumentModal)?.rootView.redirectsMouse = true
                 for type in [PlatformEventKind.mouseDown, .rightMouseDown, .scroll] {

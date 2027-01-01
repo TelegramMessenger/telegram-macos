@@ -1,0 +1,13 @@
+component AssistantActivity(size, ink, playing = true, side = nil, mark = "", picture = "", since = 0, finish = nil) {
+    ZStack(alignment: .center) {
+        if size > 0 {
+            let clock = playing ? ["since": finish ?? since] : nil
+            let phase = !playing || finish == nil ? -1 : max(0, finish - since)
+            if playing && picture != "" {
+                ActivityMosaic(size: size, picture: picture, clock: clock, phase: phase)
+            } else {
+                ActivityCloud(size: size, ink: ink, side: side, mark: mark, clock: clock, phase: phase)
+            }
+        }
+    }.frame(width: max(0, size), height: max(0, size))
+}

@@ -946,12 +946,13 @@ test "Personal channel composes lossless emoji status keys across reuse and them
             "cardY": 29, "date": nil, "header": ["height": 14, "spans": [["text": "PERSONAL CHANNEL"]], "text": "PERSONAL CHANNEL", "width": 140],
             "height": 98, "id": "r0", "index": 0, "kind": "personalChannel", "layoutWidth": 280, "leftInset": 14, "rightInset": 14,
             "loading": false, "preview": nil,
-            "nameMarks": ["emojiStatusId": "9007199254740999"],
+            "nameMarks": ["isVerified": true, "emojiStatusId": "9007199254740999"],
             "subscribers": nil,
             "title": ["height": 16, "spans": [["text": "Channel B"]], "text": "Channel B", "width": 90],
         ]]
     ])
     expect(element("status:r0").exists)
+    expect(element("status:r0").frame.width == 38)
     set(data: [
         "fill": "#ffffffff", "icon": "", "resizeDuration": 0, "separator": "#eaeaeaff", "width": 280, "rows": [[
             "avatar": ["image": "peer:9007199254740999"],

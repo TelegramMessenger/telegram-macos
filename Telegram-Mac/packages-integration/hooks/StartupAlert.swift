@@ -24,11 +24,11 @@ func runStartupAlert(title: String, info: String, buttons: [String], usesAppThem
     let colors = pres.colors, width: CGFloat = 350
     guard let screen = AlertsLoomScreens.startup(title: title, info: info, buttons: titles, theme: pres, environment: env, frame: CGRect(x: 0, y: 0, width: width, height: 1000), automaticallyUpdatesAppearance: false) else { return -1 }
     let visH = Platform.current.screens.main?.visibleFrame.height ?? 800
-    let height = min(max(screen.view.firstScroll()?.contentSize.height ?? 0, 120), max(visH - 80, 120))
+    let page = screen.platformView, height = min(max(page.pageScroll?.contentSize.height ?? 0, 120), max(visH - 80, 120))
     let window = StartupAlertWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height), styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
     window.title = title; window.titleVisibility = .hidden; window.titlebarAppearsTransparent = true; window.isReleasedWhenClosed = false; window.isExcludedFromWindowsMenu = true; window.hidesOnDeactivate = false; window.appearance = colors.appearance.nsAppearance; window.backgroundColor = colors.background.nsColor
     for k in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] { window.standardWindowButton(k)?.isHidden = true }
-    window.contentView = screen.view; screen.view.frame = NSRect(x: 0, y: 0, width: width, height: height); screen.view.updateNow()
+    window.contentView = page; page.frame = NSRect(x: 0, y: 0, width: width, height: height); page.updateNow()
     var finished = false
     func finish(_ idx: Int) { guard !finished, idx >= 0, idx < titles.count else { return }; finished = true; Platform.current.application.stopModal(code: idx) }
     screen.onEvent = { name, args in if name == "press", let i = args.first?.asInt { finish(i) } }

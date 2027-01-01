@@ -45,7 +45,7 @@ final class AuthStepsHost {
             guard let self, element.style.image.hasPrefix("authStep:"),
                   let step = self.steps[String(element.style.image.dropFirst("authStep:".count))] else { return nil }
             var shown = false
-            return LoomHostedControl(step.view) { [weak self] _ in
+            return LoomHostedControl(step.platformView) { [weak self] _ in
                 guard !shown else { return }
                 shown = true
                 self?.show(step)
@@ -68,8 +68,8 @@ final class AuthStepsHost {
         ]
         for step in steps {
             let screen = LoomEmbeddedScreen(.bundled(id: step.id, bundle: .module), environment: step.environment, account: backend, frame: .zero, images: step.images, layers: AuthLoomMedia.layers, rendersInitially: false)
-            screen?.view.routesShortcutKeys = true
-            screen?.view.textFieldInset = 0
+            screen?.application.view?.routesShortcutKeys = true
+            screen?.platformView.textFieldInset = 0
             self.steps[step.name] = screen
         }
         return LoomScreens.controller("auth.root", environment: environment, native: ["backend": backend, "media": media]) as? LoomScreenController
@@ -106,7 +106,7 @@ final class AuthStepsHost {
 
     private func show(_ step: LoomEmbeddedScreen) {
         shownStep = step
-        stepView = step.view
+        stepView = step.platformView
         DispatchQueue.main.async { [weak self, weak step] in
             guard let self, let step, self.shownStep === step else { return }
             step.handle("willAppear")

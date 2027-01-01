@@ -1083,7 +1083,7 @@ extension PeerInfoLoomPage {
         let selected = view.selectedPageText.flatMap { $0.id == (onName ? Self.headerIdentityNameID : Self.headerIdentityStatusID) ? $0.text : nil }
         guard onName || selected != nil else { return false }
         let text = selected ?? {
-            guard case let .record(source)? = view.pageValue("headerIdentitySource"),
+            guard case let .record(source)? = view.value(of: "headerIdentitySource"),
                   case let .record(fields)? = source["text"] else { return nil }
             return fields["title"]?.asString
         }()
@@ -1126,7 +1126,7 @@ extension PeerInfoLoomPage {
         for card in orderedEditCards where !card.item.footers.isEmpty {
             guard let footer = card.item.footers.first(where: { view.pageRect(id: card.ns + Self.editFooterTextID + "\($0.key)")?.contains(point) == true })?.value else { continue }
             return items(linkValue: request.link.flatMap(card.item.linkValue),
-                         selection: rowText(for: card.key).selectedText(footer, proposed: request.selectionRange), sourceText: footer.text.string)
+                         selection: rowText(for: card.key).selectedText(footer, proposed: request.selectionRange), sourceText: footer.plain)
         }
         return nil
     }

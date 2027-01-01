@@ -5,7 +5,7 @@ import InputDataUI
 import LoomUI
 import LoomApp
 
-private let storyMorphMotion = LoomHostMotion("stories.morph.motion", bundle: .module)
+private let storyMorphMotion = LoomKeyframePlayer(bundled: "stories.morph.motion", bundle: .module)
 
 struct StoryMorphEndpoint {
     let shape: StoryMorphShape

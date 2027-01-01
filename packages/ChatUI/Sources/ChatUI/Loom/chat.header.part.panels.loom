@@ -13,11 +13,14 @@ import "./chat.header.part.groupcall.loom"
 import timers from "telegram:timer"
 import waitClock from "telegram:countdown"
 
-func panelHeights(m) = [
-    "monoforum": 40, "search": 40, "botmanager": 40,
-    "pinned": m.pinnedPanelHeight ?? 40, "groupcall": m.callPanelHeight ?? 40,
-    "pendingrequests": m.requestsPanelHeight ?? 36, "translate": m.translatePanelHeight ?? 36
-]
+func panelHeights(m) {
+    let t = m.tokens ?? [:]
+    return [
+        "monoforum": 40, "search": 40, "botmanager": 40,
+        "pinned": t.pinnedPanelHeight ?? 40, "groupcall": t.callPanelHeight ?? 40,
+        "pendingrequests": t.requestsPanelHeight ?? 36, "translate": t.translatePanelHeight ?? 36
+    ]
+}
 func panelHeight(slot, part, width, m) = slot.kind == "botad" ? botAdLayout([...part, "width": width]).height :
     slot.kind == "requestchat" ? headerRequestData(part, width).height ?? 36 :
     slot.kind == "removepaid" ? headerFeeHeight(part, width) :

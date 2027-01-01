@@ -90,9 +90,8 @@ class ChatHeaderLoomPanelView {
 
     func capture(_ id: String, relativeTo parent: String) -> Value {
         let prefix = documentKey.isEmpty ? "" : documentKey + "|"
-        guard let view = document?.view, let child = view.element(id: prefix + id), let anchor = view.element(id: prefix + parent),
-              let opacity = view.shownOpacity(of: child) else { return .null }
-        let rect = view.rect(of: child), origin = view.rect(of: anchor).origin
+        guard let view = document?.view, let rect = view.pageRect(id: prefix + id), let origin = view.pageRect(id: prefix + parent)?.origin,
+              let opacity = view.shownOpacity(id: prefix + id) else { return .null }
         return .record(["x": .double(rect.minX - origin.x), "y": .double(rect.minY - origin.y),
             "width": .double(rect.width), "height": .double(rect.height), "opacity": .double(opacity)])
     }

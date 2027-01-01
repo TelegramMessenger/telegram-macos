@@ -78,10 +78,6 @@ public extension LoomColorSpace {
     #endif
 }
 
-public extension LoomPageView {
-    var menuInput: PlatformInputEvent? { (menuEvent as LoomInputEvent?)?.platformEvent }
-}
-
 public extension LoomView {
     func handlesReveal(_ event: PlatformInputEvent, at point: CGPoint?) -> Bool {
         #if os(macOS) && !LOOM_PORTABLE

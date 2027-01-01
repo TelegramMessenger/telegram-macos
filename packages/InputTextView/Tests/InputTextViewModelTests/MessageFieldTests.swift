@@ -1,3 +1,4 @@
+import CLoomHost
 import Colors
 import Foundation
 import FoundationUtils
@@ -16,6 +17,9 @@ import SharedCore
 import TelegramTheme
 import UITestSupport
 import XCTest
+#if os(Windows)
+import ucrt
+#endif
 @testable import InputTextView
 
 final class MessageFieldTests: XCTestCase {
@@ -110,10 +114,7 @@ final class MessageFieldTests: XCTestCase {
 
     func testReturnIsOfferedToTheOwnerAndOtherwiseBreaksTheLine() {
         var offered = 0
-        session.interactions.processEnter = { _ in
-            offered += 1
-            return offered == 1
-        }
+        session.interactions.processEnter = { _ in offered += 1; return offered == 1 }
         session.typeText("one")
         XCTAssertTrue(press("enter"))
         XCTAssertEqual((offered, session.string()).1, "one")
@@ -142,11 +143,7 @@ final class MessageFieldTests: XCTestCase {
     func testFormattingGivesTheTextItsAttributes() {
         session.typeText("one two")
         session.selectAll()
-        session.interactions.update { state in
-            var state = state
-            state.selectionRange = 0 ..< 3
-            return state
-        }
+        session.interactions.update { var state = $0; state.selectionRange = 0 ..< 3; return state }
         XCTAssertEqual(session.selectedRange, NSRange(location: 0, length: 3))
         for (style, attribute) in [(ChatTextInputStyle.bold, ChatTextInputAttribute.bold(0 ..< 3)), (.italic, .italic(0 ..< 3))] {
             session.inputApplyTransform(.attribute(style))
@@ -233,10 +230,7 @@ final class MessageFieldTests: XCTestCase {
         let previous = LoomAppMenuHooks.customPresenter
         defer { LoomAppMenuHooks.customPresenter = previous }
         var rows: [ContextMenuItem] = []
-        LoomAppMenuHooks.customPresenter = { menu, _ in
-            rows = menu.items
-            return true
-        }
+        LoomAppMenuHooks.customPresenter = { menu, _ in rows = menu.items; return true }
         session.typeText("one two")
         point(.rightMouseDown, before: 2)
         XCTAssertEqual(session.selectedRange, NSRange(location: 2, length: 0))
@@ -260,68 +254,100 @@ final class MessageFieldTests: XCTestCase {
         XCTAssertEqual(session.string(), "")
     }
 
+    private func checker() throws -> LoomSpellingChecker {
+        #if LOOM_WINDOW_LIBRARY
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), places = ["DICPATH", "XDG_DATA_HOME", "XDG_DATA_DIRS", "LOCALAPPDATA"]
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        for (name, text) in ["en_US.aff": "SET UTF-8\n", "en_US.dic": "3\nhello\nthe\nworld\n"] { try Data(text.utf8).write(to: folder.appendingPathComponent(name)) }
+        func set(_ name: String, _ value: String?) {
+            #if os(Windows)
+            _putenv_s(name, value ?? "")
+            #else
+            if let value { setenv(name, value, 1) } else { unsetenv(name) }
+            #endif
+        }
+        let earlier = (places + ["LANGUAGE", "LC_ALL"]).map { ($0, ProcessInfo.processInfo.environment[$0]) }
+        defer { earlier.forEach(set) }
+        for (name, _) in earlier { set(name, places.contains(name) ? folder.path : "en_US") }
+        return try XCTUnwrap(LoomSpellingChecker(loom_host_speller(), inBackground: true))
+        #else
+        throw XCTSkip("only the window library opens a speller")
+        #endif
+    }
+
     func testARightClickCorrectsIgnoresAndLearnsAWrongWord() throws {
         let setting = "ContinuousSpellCheckingEnabledTGGrowingTextView", saved = UserDefaults.standard.object(forKey: setting), presenter = LoomAppMenuHooks.customPresenter
-        var rows: [ContextMenuItem] = [], menus = 0, late: [() -> Void] = [], waits = false
+        var rows: [ContextMenuItem] = [], menus = 0
         defer {
             UserDefaults.standard.set(saved, forKey: setting)
             LoomAppMenuHooks.customPresenter = presenter
             LoomTypesetEditor.speller = nil
         }
-        LoomAppMenuHooks.customPresenter = { menu, _ in
-            (rows, menus) = (menu.items, menus + 1)
-            return true
-        }
-        let speller = try XCTUnwrap(LoomSpellingChecker(affixes: "SET UTF-8\n", words: "3\nhello\nthe\nworld\n") { find, done in waits ? late.append { done(find()) } : done(find()) })
+        LoomAppMenuHooks.customPresenter = { menu, _ in (rows, menus) = (menu.items, menus + 1); return true }
+        let speller = try checker()
         speller.onChange = LoomTypesetEditor.checkSpellingAgain
         func shown(_ title: String) -> String { ContextMenuItem(title).title }
         func choice(_ title: String) -> ContextMenuItem? { rows.first { $0.title == shown(title) } }
         func checkWhileTyping() -> ContextMenuItem? { choice(InputDataUI.L.generalSettings.spellingCheckWhileTyping) }
+        func wait(until isReached: () -> Bool) {
+            let end = Date(timeIntervalSinceNow: 10)
+            while !isReached(), Date() < end { Thread.sleep(forTimeInterval: 0.001); LoomHostMotion.advance(to: LoomHostMotion.now()) }
+        }
+        func rightClick(before index: Int) {
+            menus = 0
+            point(.rightMouseDown, before: index)
+            wait { menus > 0 }
+        }
         session.typeText("wrold ")
         point(.rightMouseDown, before: 2)
         XCTAssertNil(checkWhileTyping())
 
         LoomTypesetEditor.speller = speller
-        point(.rightMouseDown, before: 2)
+        rightClick(before: 2)
         XCTAssertEqual(rows.first?.title, InputDataUI.L.richTextEditor.menuSelectAll)
         XCTAssertEqual(checkWhileTyping()?.state, .off)
         checkWhileTyping()?.handler?()
-        point(.rightMouseDown, before: 2)
+        wait { rightClick(before: 2); return rows.first?.title == "world" }
         XCTAssertEqual(rows.first?.title, "world")
         XCTAssertEqual(checkWhileTyping()?.state, .on)
 
         try setUpWithError()
         session.typeText("wrold teh thx ")
-        (menus, waits) = (0, true)
+        menus = 0
         point(.rightMouseDown, before: 8)
         point(.rightMouseDown, before: 2)
         XCTAssertEqual(menus, 0)
-        waits = false
-        late.forEach { $0() }
+        wait { menus > 0 }
         XCTAssertEqual(menus, 1)
         XCTAssertEqual(rows.prefix(5).map(\.title), ["world", "", shown(InputDataUI.L.richTextEditor.menuIgnoreSpelling), shown(InputDataUI.L.richTextEditor.menuLearnSpelling), ""])
         rows[0].handler?()
         XCTAssertEqual(session.interactions.presentation.string, "world teh thx ")
-        point(.rightMouseDown, before: 2)
+        rightClick(before: 2)
         XCTAssertEqual(rows.first?.title, InputDataUI.L.richTextEditor.menuSelectAll)
-        point(.rightMouseDown, before: 8)
+        rightClick(before: 8)
         choice(InputDataUI.L.richTextEditor.menuIgnoreSpelling)?.handler?()
-        point(.rightMouseDown, before: 12)
+        rightClick(before: 12)
         XCTAssertEqual(rows.first?.title, "the")
         choice(InputDataUI.L.richTextEditor.menuLearnSpelling)?.handler?()
-        XCTAssertEqual(speller.misspellings(in: "thx wrold"), [4 ..< 9])
+        let editor = LoomTypesetEditor()
+        editor.isContinuousSpellCheckingEnabled = true
+        editor.setAttributedText(NSAttributedString(string: "thx wrold", attributes: editor.typingAttributes))
+        func marks() -> [Int] { (0 ..< 9).filter { editor.spellingMark(at: $0) == .spelling } }
+        wait { !marks().isEmpty }
+        XCTAssertEqual(marks(), Array(4 ..< 9))
         for index in [8, 12] {
-            point(.rightMouseDown, before: index)
+            rightClick(before: index)
             XCTAssertEqual(rows.first?.title, InputDataUI.L.richTextEditor.menuSelectAll)
         }
         session.select(NSRange(location: 14, length: 0))
         session.typeText("wrold ")
         session.isEditable = false
-        point(.rightMouseDown, before: 16)
+        rightClick(before: 16)
         XCTAssertEqual(rows.first?.title, InputDataUI.L.richTextEditor.menuSelectAll)
         XCTAssertNil(checkWhileTyping())
         session.isEditable = true
-        point(.rightMouseDown, before: 16)
+        rightClick(before: 16)
         XCTAssertEqual(rows.first?.title, "world")
         checkWhileTyping()?.handler?()
         XCTAssertFalse(UserDefaults.standard.bool(forKey: setting))

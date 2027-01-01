@@ -16,7 +16,7 @@ final class RunningCallTests: AccountPageTestCase {
     private static var start: TelegramStart?
     private let windows = ShownWindows()
     private var shown: [LoomPresentedWindow] { windows.shown.filter { $0 !== Self.start?.window } }
-    private var bars: [AnyObject?] { StartContext.current.map { [$0.bindings.rootNavigation()[bar: .call], $0.bindings.rootNavigation()[bar: .audio]] } ?? [] }
+    private var bars: [AnyObject?] { StartContext.current.map { [$0.bindings.rootNavigation().headerOwners[.call], $0.bindings.rootNavigation().headerOwners[.audio]] } ?? [] }
     private var hasBar: Bool { bars.first.map { $0 != nil } ?? false }
     private var hasPlayer: Bool { bars.last.map { $0 != nil } ?? false }
 

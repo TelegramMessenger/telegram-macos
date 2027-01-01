@@ -1,4 +1,5 @@
 use crate::MAXIMUM_SPANS;
+use crate::grammars::Role;
 use crate::kind::TokenKind;
 use crate::pieces::{Children, Pieces};
 
@@ -39,7 +40,10 @@ impl Writer<'_> {
             }
             match piece.children {
                 Children::Text => self.add(piece.length as usize, kind)?,
-                children => self.visit(children, piece.length as usize, piece.kind.or(kind), depth + 1)?,
+                children => {
+                    let outer = kind.filter(|&outer| piece.role != Role::Script || outer != TokenKind::Tag);
+                    self.visit(children, piece.length as usize, piece.kind.or(outer), depth + 1)?;
+                }
             }
         }
         Some(())

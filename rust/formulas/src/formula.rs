@@ -249,8 +249,10 @@ pub enum Content {
     Brace { list: List, is_above: bool },
     Phantom { list: List, has_width: bool, has_height: bool },
     Crossed { list: List, rises: bool, falls: bool },
+    Resized { list: List, left_halves: u8, has_width: bool, has_ascent: bool, has_descent: bool },
     Middle(Delimiter),
     Space(i16),
+    Rule { width: i16, height: i16, raise: i16 },
     Style(LineStyle),
     Table(TableId),
 }
@@ -329,6 +331,18 @@ impl Formula {
 
     pub fn text(&self, span: Span) -> &str {
         &self.text[span.range()]
+    }
+
+    pub(crate) fn make_ordinary(&mut self, index: usize) {
+        let mut kind = Kind::Ordinary;
+        if let Content::Stack { mut base, spacing, limits } = self.atoms[index].content {
+            if spacing > 0 {
+                base = base.first().map_or(base, |space| self.atoms[space].rest);
+            }
+            self.atoms[index].content = Content::Stack { base, spacing: 0, limits };
+            kind = Kind::Underline;
+        }
+        self.atoms[index].kind = kind;
     }
 
     pub fn atoms(&self, list: List) -> impl Iterator<Item = &Atom> {

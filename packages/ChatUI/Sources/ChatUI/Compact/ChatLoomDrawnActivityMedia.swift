@@ -71,7 +71,7 @@ private final class ChatLoomDrawnActivitySpinner: LoomSlotArtwork {
         spinner = surface
         updatePlayback()
         if ChatLoomDrawnActivityMedia.mount(.spinner, id: id) {
-            LoomHostMotion.host.play("fade", [.double(0), .double(1), .double(0.2)], [.play("fade", on: surface.layer)])
+            LoomKeyframePlayer.host.play("fade", [.double(0), .double(1), .double(0.2)], [.play("fade", on: surface.layer)])
         }
         return surface
     }

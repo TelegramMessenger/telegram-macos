@@ -128,7 +128,6 @@ final class StoryStreamPreview: LoomScreenLibrary {
         let presentation = darkAppearance, tiers = StoryLiveStreamStarConfig.tiers + [(Int64.min, StoryLiveStreamStarConfig.fallback)]
         screen.environment = InputDataUIHooks.loomEnvironment(presentation) ?? screen.environment
         (screen.images, screen.presentation) = (images.source, presentation)
-        screen.buttonTheme = { .init(text: presentation.colors.text, background: presentation.colors.background, listBackground: presentation.colors.background) }
         screen.state["preview"] = record(stars: Int64(screen.state["amount"]?.asInt ?? 10))
         screen.state["perkTiers"] = .list(tiers.map { threshold, config in
             .record(["minimum": .int(Int(threshold)), "period": .int(config.period), "length": .int(config.length), "emojis": .int(config.emojis)])

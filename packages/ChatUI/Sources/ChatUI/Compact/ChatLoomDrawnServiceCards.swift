@@ -5,6 +5,8 @@ import HostedRows
 import LoomApp
 import LoomUI; import PlatformServices
 import SwiftSignalKit
+import TelegramCore
+import TelegramUtils
 
 extension ChatLoomBubbleFamilies {
     static let serviceCards = ChatLoomBubbleFamilies(rawValue: 1 << 56)
@@ -43,7 +45,7 @@ struct ChatLoomDrawnCard {
         case imageSource(String, CGRect)
         case giftRibbon(text: String, colors: [PlatformColor], glass: Bool)
         case text(ChatDrawnSelectableText, CGPoint)
-        case media(String, CGRect)
+        case media(String, CGRect, file: TelegramMediaFile? = nil)
         case shimmer(CGRect, background: PlatformColor, radius: CGFloat)
         case radial(CGRect, progress: Double, background: PlatformColor, foreground: PlatformColor)
         case glass(CGRect, tint: PlatformColor, radius: CGFloat, chrome: Bool = false)
@@ -179,7 +181,7 @@ struct ChatLoomDrawnCard {
     var media: [(token: String, frame: CGRect)] {
         groups.flatMap { group in
             group.layers.compactMap { layer -> (String, CGRect)? in
-                if case let .media(token, frame) = layer { return (token, frame.offsetBy(dx: group.frame.minX, dy: group.frame.minY)) }
+                if case let .media(token, frame, _) = layer { return (token, frame.offsetBy(dx: group.frame.minX, dy: group.frame.minY)) }
                 return nil
             }
         }
@@ -291,7 +293,10 @@ extension ChatLoomDrawnCard {
                 case let .text(layout, origin):
                     guard let index = hostIDs[ObjectIdentifier(layout)], index < spans.count else { return nil }
                     return layer("text", CGRect(origin: origin, size: .zero), source: spans[index])
-                case let .media(token, rect):
+                case let .media(token, rect, file):
+                    if let file {
+                        return layer("media", EmojiFrames.fitRect(for: file, in: rect), source: .string(owner.images.stickerSource(EmojiFrameEntry(file: file)) ?? ""))
+                    }
                     return layer("media", rect, source: .string("\(Self.sourcePrefix)\(key):\(token)"))
                 case let .shimmer(rect, background, radius):
                     return layer("shimmer", rect, color: .string(ChatLoomTextBubble.color(background)), radius: radius)

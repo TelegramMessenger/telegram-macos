@@ -111,9 +111,6 @@ final class ChatLoomAvatar {
         #if os(macOS) && !LOOM_PORTABLE
         view.scalesHostLayerOnPress = true
         #endif
-        view.hostedLayerFilter = { element in
-            element.style.image == "preview:avatar" || element.style.image.hasPrefix("preview:avatar-video:")
-        }
         view.hostedLayers = { [weak self] element in
             guard let self else { return nil }
             switch element.style.image {

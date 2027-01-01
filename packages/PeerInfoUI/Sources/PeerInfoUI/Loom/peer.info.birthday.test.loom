@@ -1,12 +1,15 @@
 test "a vertically aligned birthday digit reaches the top of the window" {
-    handle("fly", args: [["x": 500, "y": 320], ["w": 1000, "h": 800], 800, ["birthday:digit:0"], 80])
+    handle("fly", args: [["x": 500, "y": 320], ["w": 1000, "h": 800], 800, ["zero"], nil])
     expect(birthdayParabola(digits[0].from, digits[0].to)[0].y == 360)
     expect(birthdayParabola(digits[0].from, digits[0].to)[9].y == 0)
     expect(abs(birthdayPathAt(birthdayParabola(digits[0].from, digits[0].to), 0.5).y - 180) < 0.001)
 }
 
 test "birthday digits fly from the row to the top centre of the window on the native parabola" {
-    handle("fly", args: [["x": 100, "y": 300], ["w": 1000, "h": 800], 800, ["birthday:digit:0", "birthday:digit:1"], 80])
+    handle("fly", args: [["x": 100, "y": 300], ["w": 1000, "h": 800], 800, ["one", "one"], "party"])
+    expect(digits[0].source == "frames:one:loop" && digits[1].source == digits[0].source)
+    expect(burst.source == "frames:party:once:end=last")
+    expect(element("birthday:burst").frame.x == 100 && element("birthday:burst").frame.y == 150)
     expect(count(digits) == 2)
     expect(element("birthday:digit:0").frame.x == 460 && element("birthday:digit:0").frame.y == -40)
     expect(element("birthday:digit:1").frame.x == 540 && element("birthday:digit:1").frame.width == 80)

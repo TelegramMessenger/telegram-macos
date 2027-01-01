@@ -1,6 +1,6 @@
 import AppWiring
-import LoomCore
-import LoomTelegram
+import ColorPalette
+import LoomCore; import LoomTelegram
 import SettingsUI
 import TelegramMedia
 import SwiftSignalKit
@@ -72,6 +72,16 @@ private func markNeedsLayout(_ view: NSView?) {
 }
 
 func installLoomEngines() {
+    let checking: [(String, WritableKeyPath<LoomPageChecking, Bool>)] = [("ContinuousSpellCheckingEnabled", \.isSpelling), ("AutomaticSpellingCorrectionEnabled", \.isCorrection),
+        ("AutomaticQuoteSubstitutionEnabled", \.isQuotes), ("AutomaticDashSubstitutionEnabled", \.isDashes), ("AutomaticTextReplacementEnabled", \.isReplacement)]
+    LoomPageChecking.app = (read: {
+        var switches = LoomPageChecking(isSpelling: false, isCorrection: false, isQuotes: false, isDashes: false, isReplacement: NSSpellChecker.isAutomaticTextReplacementEnabled)
+        for (key, path) in checking where UserDefaults.settings.object(forKey: key + "TGGrowingTextView") != nil { switches[keyPath: path] = UserDefaults.settings.bool(forKey: key + "TGGrowingTextView") }
+        return switches
+    }, write: { switches in
+        let old = LoomPageChecking.app?.read()
+        for (key, path) in checking where switches[keyPath: path] != old?[keyPath: path] { UserDefaults.settings.set(switches[keyPath: path], forKey: key + "TGGrowingTextView") }
+    })
     LoomMediaControl.bundledAnimations["walletNoResults"] = { walletResourceURL("ChatListNoResults", withExtension: "tgs") }
     AppTheme.installHostFonts()
     LoomImageNames.named = TelegramVectorIcons.bundledNamed
@@ -138,19 +148,19 @@ func telegramLoomRetheme(_ context: inout LoomUIContext, _ presentation: Telegra
 private let loomAppImageSpecs: [String: TelegramLoomImages.Spec] = {
     var table: [String: TelegramLoomImages.Spec] = [:]
     for icon in ["Fast", "Cheap", "Verified", "Send", "Trade", "Store", "Useful", "Hidden", "Warning", "Shield"].map({ "Wallet_Info\($0)" }) {
-        table["icon.\(icon)"] = .namedAsset(icon, .derived(walletDefaultAccent(for:)))
+        table["icon.\(icon)"] = .namedAsset(icon, walletDefaultAccent(for:))
     }
-    table["icon.Wallet_TransactionGram.accent"] = .namedAsset("Wallet_TransactionGram", .derived(walletDefaultAccent(for:)))
-    let files: [(String, String, TelegramLoomImages.Tint)] = [
-        ("icon.walletStakingWithdrawal", "WalletStakingWithdrawal", .derived(walletDefaultAccent(for:))),
-        ("icon.walletKeyUpdate", "WalletTransactionKeyLarge", .fixed(.white)),
-        ("icon.walletAddressInfo", "WalletAddressInfo", .derived(walletDefaultAccent(for:))),
-        ("icon.walletStakingEarnings", "WalletStakingEarnings", .fixed(.white)),
-        ("icon.walletTransactionKey", "WalletTransactionKey", .fixed(.white)),
+    table["icon.Wallet_TransactionGram.accent"] = .namedAsset("Wallet_TransactionGram", walletDefaultAccent(for:))
+    let files: [(String, String, (ColorPalette) -> PlatformColor)] = [
+        ("icon.walletStakingWithdrawal", "WalletStakingWithdrawal", walletDefaultAccent(for:)),
+        ("icon.walletKeyUpdate", "WalletTransactionKeyLarge", { _ in .white }),
+        ("icon.walletAddressInfo", "WalletAddressInfo", walletDefaultAccent(for:)),
+        ("icon.walletStakingEarnings", "WalletStakingEarnings", { _ in .white }),
+        ("icon.walletTransactionKey", "WalletTransactionKey", { _ in .white }),
     ]
     for (name, file, tint) in files {
         let url = walletResourceURL(file, withExtension: "pdf")
-        table[name] = .made { colors in url.flatMap { try? Data(contentsOf: $0) }.flatMap { LoomImage(data: $0) }?.precomposed(tint.resolve(colors)) }
+        table[name] = .made { colors in url.flatMap { try? Data(contentsOf: $0) }.flatMap { LoomImage(data: $0) }?.precomposed(tint(colors)) }
     }
     for sym in ["bubble.left.and.text.bubble.right", "checkmark.shield", "macwindow", "waveform"] {
         let name = "symbol:\(sym):18:accent"
@@ -178,24 +188,14 @@ private var bundledIconsTheme: (presentation: TelegramPresentationTheme, skin: I
 private func bundledIconsContext(_ context: LoomUIContext) -> LoomUIContext {
     guard let skin = TelegramVectorIcons.skin else { return context }
     let current = theme
-    let bundled: LoomTheme
-    if let cached = bundledIconsTheme, cached.presentation === current, cached.skin == skin.identity {
-        bundled = cached.theme
-    } else {
-        bundled = telegramBundledIconsLoomTheme(current)
-        bundledIconsTheme = (current, skin.identity, bundled)
-    }
+    let cached = bundledIconsTheme.flatMap { $0.presentation === current && $0.skin == skin.identity ? $0.theme : nil }
+    let bundled = cached ?? TelegramVectorIcons.bundled { telegramLoomTheme(current.withIcons(generateBundledIcons(from: current.colors)), bundledIcons: true) }
+    bundledIconsTheme = (current, skin.identity, bundled)
     var context = context
     context.theme.images = bundled.images
     context.theme.prefetchImages = bundled.prefetchImages
     context.theme.icons = nil
     return context
-}
-
-func telegramBundledIconsLoomTheme(_ presentation: TelegramPresentationTheme) -> LoomTheme {
-    TelegramVectorIcons.bundled {
-        telegramLoomTheme(presentation.withIcons(generateBundledIcons(from: presentation.colors)), bundledIcons: true)
-    }
 }
 
 func telegramLoomTheme(_ presentation: TelegramPresentationTheme, bundledIcons: Bool = false) -> LoomTheme { AppTheme.loomTheme(presentation, images: loomImageHost, bundledIcons: bundledIcons) }

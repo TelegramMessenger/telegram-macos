@@ -10,7 +10,6 @@ final class StoryChromeView {
     private let screen: LoomEmbeddedScreen
     var view: LoomView { screen.view }
     var bounds: CGRect { screen.view.bounds }
-    let hub: StoryChromeHub
     let context: any AccountContextProtocol
     let areaState = StoryChromeAreaState()
     let captionState = StoryChromeCaptionState()
@@ -31,7 +30,6 @@ final class StoryChromeView {
 
     init?(context: any AccountContextProtocol) {
         let images = LoomPeerAvatars.make(account: context.account, fallback: badges, placeholderFont: { LoomFont.avatar($0.width > 20 ? 13 : 4) })
-        let hub = StoryChromeHub()
         let libraries = LoomLibraries([])
         guard let environment = InputDataUIHooks.loomEnvironment(darkAppearance),
               let screen = LoomEmbeddedScreen(
@@ -41,14 +39,12 @@ final class StoryChromeView {
                 frame: .zero,
                 libraries: libraries,
                 images: images,
-                layers: { element in hub.hostedLayer(for: element) },
                 prefetchImages: false,
                 rendersInitially: false
               ) else {
             return nil
         }
         self.avatars = images
-        self.hub = hub
         self.context = context
         self.screen = screen
         screen.view.layer?.masksToBounds = false

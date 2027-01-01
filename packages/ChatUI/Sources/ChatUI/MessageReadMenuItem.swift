@@ -9,7 +9,7 @@ import LocalAnimations
 import LoomCore
 import LoomTelegram
 import LoomUI
-import InlineStickerLayer
+import Colors
 import InputDataUI
 import Strings
 import TelegramContext

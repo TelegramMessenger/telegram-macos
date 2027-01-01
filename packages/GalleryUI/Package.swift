@@ -74,7 +74,6 @@ let deps: [(String, String)] = [
     ("ChatHistoryModel", "../ChatHistoryModel"),
     ("OnDeviceSpeech", "../OnDeviceSpeech"),
     ("InputTextView", "../InputTextView"),
-    ("InlineStickerLayer", "../InlineStickerLayer"),
     ("InputDataUI", "../InputDataUI"),
     ("FeatureNavigation", "../FeatureNavigation"),
     ("HiddenChats", "../HiddenChats"),
@@ -84,7 +83,7 @@ let deps: [(String, String)] = [
 ]
 
 let macPackages: [Package.Dependency] = portableOnly ? [] : ["ImageDecodeXPC", "LoomAppKit", "PlatformMac"].map { .package(name: $0, path: "../" + $0) }
-let named: [Package.Dependency] = deps.map { .package(name: $0.0, path: $0.1) }
+let named: [Package.Dependency] = deps.map { .package(name: $0.0, path: $0.1) } + [.package(name: "InlineStickerLayer", path: "../InlineStickerLayer")]
 let shared: [Target.Dependency] = deps.map { .product(name: $0.0, package: $0.0) }
 let macTests: [Target.Dependency] = portableOnly ? [] : [.product(name: "ImageDecodeServer", package: "ImageDecodeXPC"), .product(name: "LoomAppKit", package: "LoomAppKit")]
 let screens: [Target] = [
@@ -99,6 +98,7 @@ let screens: [Target] = [
             "GalleryRules",
             "GalleryRecognition",
             .product(name: "CaptureExclusion", package: "ChatHeaderPanels"), .product(name: "ChatPermissions", package: "ChatModeTypes"),
+            .product(name: "InlineText", package: "InlineStickerLayer"),
             .product(name: "LockdownDialogs", package: "LockdownMode"),
             .product(name: "LockdownMode", package: "LockdownMode"),
             .product(name: "LoomApp", package: "Loom"),

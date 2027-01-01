@@ -346,10 +346,6 @@ extension LoomScreenController {
         sections?.applied = spec
     }
 
-    public func selectSection(id: String) {
-        if let index = sections?.ids?.firstIndex(of: id) { userSelectedSection(index) }
-    }
-
     private func userSelectedSection(_ index: Int) {
         guard let state = sections, state.pages.indices.contains(index) else { return }
         state.send("select", index, true)

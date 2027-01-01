@@ -20,7 +20,7 @@ final class AIFloatingBubbleView {
     }
 
     private var screen: LoomEmbeddedScreen?
-    var content: LoomView? { screen?.view }
+    var content: (any LoomPageView)? { screen?.platformView }
     var frame = NSRect(origin: .zero, size: AIFloatingBubbleView.size) {
         didSet {
             guard frame != oldValue else { return }
@@ -29,14 +29,12 @@ final class AIFloatingBubbleView {
     }
     private let source = AIFloatingBubbleSource()
     private(set) var avatarImage: LoomPixelImage?
-    private var mark: LoomPixelImage?
     private let avatarHost = AIFloatingAvatarHost()
     private let duck: AIDuckRig
     private let duckHost: AIFloatingDuckHost
     private let frost: AIDuckFrost
-    private var busy: AIAssistantActivityLayer?
     private var busyGeneration = 0
-    private var finishing = false
+    private var busyPicture: LoomPixelImage?
     private var duckUsesTools = false
     private var duckOnline = true
     private(set) var isBusy = false
@@ -103,16 +101,12 @@ final class AIFloatingBubbleView {
     }
 
     func install(context: any AccountContextProtocol) {
-        guard let environment = (context as? LoomUIContextProviding)?.loomUI else {
-            return
-        }
+        guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return }
         install(environment: environment, account: context as AnyObject, images: (context as? LoomUIContextProviding)?.loomImages)
     }
 
     func install(environment: LoomUIEnvironment, account: AnyObject?, images: LoomImageSource?) {
-        guard screen == nil else {
-            return
-        }
+        guard screen == nil else { return }
         let canvas = AIFloatingBubbleView.canvasInset
         let frame = self.frame.insetBy(dx: -canvas, dy: -canvas)
         guard let screen = LoomEmbeddedScreen(
@@ -121,8 +115,9 @@ final class AIFloatingBubbleView {
             account: account,
             frame: frame,
             state: ["bubble": source.encoded],
-            images: LoomChainedImageSource(.prefix(AIDuckFrost.imagePrefix), fallback: images) { [weak frost] name, _, _, _, update in
-                update(frost?.image(named: name), false)
+            images: LoomChainedImageSource(.matching { $0.hasPrefix(AIDuckFrost.imagePrefix) || $0.hasPrefix("bubble.picture:") }, fallback: images) { [weak self] name, _, _, _, update in
+                guard let self else { return nil }
+                update(name.hasPrefix("bubble.picture:") ? self.busyPicture : self.frost.image(named: name), false)
                 return nil
             },
             layers: { [weak self] element in
@@ -132,7 +127,7 @@ final class AIFloatingBubbleView {
         ) else {
             return
         }
-        source.onChange = { [weak screen] value in screen?.view.set("bubble", value) }
+        source.onChange = { [weak screen] value in screen?.set("bubble", value) }
         screen.onEvent = { [weak self] name, _ in
             switch name {
             case "accessibilityPress":
@@ -143,7 +138,7 @@ final class AIFloatingBubbleView {
                 break
             }
         }
-        let view = screen.view
+        let view = screen.platformView
         view.layer?.masksToBounds = false
         if #available(macOS 14.0, *) {
             view.clipsToBounds = false
@@ -198,8 +193,6 @@ final class AIFloatingBubbleView {
             return avatarHost
         case "bubble.duck":
             return duckHost
-        case "bubble.busy:\(busyGeneration)":
-            return busy
         default:
             return nil
         }
@@ -218,8 +211,6 @@ final class AIFloatingBubbleView {
     }
 
     func apply(theme: PresentationTheme) {
-        let color = (theme as? TelegramPresentationTheme)?.colors.text ?? .text
-        mark = Hosts.current.symbol("sparkles", color: color, size: 22, weight: .semibold) ?? mark
         refreshLayout()
     }
 
@@ -234,58 +225,8 @@ final class AIFloatingBubbleView {
         let changed = avatarImage !== image
         avatarImage = image
         avatarHost.set(image)
-        if changed, isBusy, busy != nil {
-            dropBusy()
-            makeBusyView()
-        }
+        if changed, isBusy { busyGeneration += 1 }
         updateFace(animated: false)
-    }
-
-    private func makeBusyView() {
-        guard busy == nil, !AIFloatingBubbleView.usesDuck else {
-            return
-        }
-        busy = AIAssistantActivityLayer(image: avatarImage)
-        busyGeneration += 1
-        let slot = busyGeneration
-        source.update {
-            $0.busyHold = false
-            $0.busySlot = slot
-        }
-    }
-
-    private func dropBusy() {
-        busy = nil
-        source.update {
-            $0.busyHold = false
-            $0.busySlot = 0
-        }
-    }
-
-    private func finishBusy() {
-        guard let indicator = busy else {
-            return
-        }
-        let mark: LoomPixelImage? = avatarImage == nil ? self.mark : nil
-        let generation = busyGeneration
-        finishing = true
-        indicator.finish(mark: mark, markSize: mark?.backingSize ?? .zero) { [weak self] in
-            guard let self, self.busy != nil, self.busyGeneration == generation else {
-                return
-            }
-            self.busy = nil
-            self.finishing = false
-            if mark == nil {
-                self.source.update { $0.busyHold = true }
-            }
-            self.updateFace(animated: mark == nil)
-            DispatchQueue.main.asyncAfter(deadline: .now() + (mark == nil ? 0.3 : 0)) { [weak self] in
-                guard let self, self.busy == nil, self.busyGeneration == generation else {
-                    return
-                }
-                self.dropBusy()
-            }
-        }
     }
 
     func setDuck(usingTools: Bool, online: Bool) {
@@ -421,11 +362,16 @@ final class AIFloatingBubbleView {
             eagerness: eagerness,
             hasAvatar: avatarImage != nil,
             busy: isBusy,
-            finishing: finishing,
-            hasBusyIndicator: busy != nil,
+            hasBusyIndicator: isBusy && !duck,
             animated: animated
         )
-        source.update { $0.faceInputs = inputs }
+        if inputs.hasBusyIndicator { busyPicture = avatarImage }
+        let slot = inputs.hasBusyIndicator ? busyGeneration : 0
+        source.update {
+            if $0.busySlot != slot { $0.busyAt = PlatformClock.now }
+            $0.busySlot = slot
+            $0.faceInputs = inputs
+        }
         if duck {
             updateDuck()
         }
@@ -444,15 +390,7 @@ final class AIFloatingBubbleView {
             return
         }
         isBusy = busy
-        if busy {
-            if finishing, self.busy != nil {
-                finishing = false
-                dropBusy()
-            }
-            makeBusyView()
-        } else {
-            finishBusy()
-        }
+        if busy { busyGeneration += 1 }
         updateFace(animated: true)
         updateRing()
     }
@@ -461,7 +399,7 @@ final class AIFloatingBubbleView {
         let inputs = AIFloatingBubbleSnapshot.RingInputs(
             duck: AIFloatingBubbleView.usesDuck,
             busy: isBusy,
-            hasBusyIndicator: busy != nil,
+            hasBusyIndicator: isBusy && !AIFloatingBubbleView.usesDuck,
             live: source.snapshot.live
         )
         source.update { $0.ringInputs = inputs }
@@ -514,14 +452,14 @@ final class AIFloatingAvatarHost: LoomSlotArtwork {
 final class AIFloatingDuckHost: LoomSlotLayer {
     var nativeContent: LoomHostLayer { duck.layer }
     private let duck: AIDuckRig
-    private weak var view: LoomView?
+    private weak var view: (any LoomPageView)?
 
     init(duck: AIDuckRig) {
         self.duck = duck
     }
 
     func attached(to host: LoomHost?) {
-        view = host as? LoomView
+        view = host as? any LoomPageView
         refresh()
     }
 
@@ -540,11 +478,11 @@ final class AIFloatingDuckHost: LoomSlotLayer {
 }
 
 struct AIFloatingBubbleSnapshot: Equatable, Encodable {
-    struct FaceInputs: Equatable, Encodable { var duck = false, eagerness = 0, hasAvatar = false, busy = false, finishing = false, hasBusyIndicator = false, animated = true }
+    struct FaceInputs: Equatable, Encodable { var duck = false, eagerness = 0, hasAvatar = false, busy = false, hasBusyIndicator = false, animated = true }
     struct DuckTurn: Equatable, Encodable { var count = 0, to = 1 }
     struct RingInputs: Equatable, Encodable { var duck = false, busy = false, hasBusyIndicator = false, live = false }
     var duck = false, deform = false, faceInputs = FaceInputs(), eagerness = 0, ringInputs = RingInputs(), live = false
-    var unread = 0, selected = 0, busyHold = false, busySlot = 0, duckDimmed = false, duckMirrored = false, duckTurn = DuckTurn(), frost = ""
+    var unread = 0, selected = 0, busyAt = 0.0, busySlot = 0, duckDimmed = false, duckMirrored = false, duckTurn = DuckTurn(), frost = ""
 }
 
 final class AIFloatingBubbleSource {

@@ -43,6 +43,8 @@ pub use tint::Tint;
 pub use tree::{Declaration, Element, Span, Tree};
 pub use words::{Blend, Kind, Name};
 
+pub(crate) use tint::fraction;
+
 use crate::memory::Error;
 use crate::number::{Reach, pixels, starts_number};
 use crate::scan::byte;

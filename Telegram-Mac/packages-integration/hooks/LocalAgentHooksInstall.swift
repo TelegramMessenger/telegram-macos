@@ -1403,7 +1403,7 @@ private func aiAssistantModalIsFullyAccessible(_ controller: ModalPresentable) -
 
 private func aiAssistantModalTitle(_ controller: ModalPresentable) -> String {
     let screen = controller.agentScreen
-    for candidate in [screen.title, controller.modalHeader?.center?.title] {
+    for candidate in [screen.title, controller.modal?.rootView.value("header").flatMap { try? LoomRecordFields($0).text("title") }] {
         if let title = candidate?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty { return title }
     }
     let kind = screen.kind.replacingOccurrences(of: "_", with: " ")

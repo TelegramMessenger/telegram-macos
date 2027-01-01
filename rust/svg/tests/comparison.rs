@@ -21,7 +21,7 @@ fn uses_angles(case: &Case) -> bool {
 }
 
 #[test]
-fn answers_are_those_of_the_swift_version() {
+fn answers_are_the_recorded_ones() {
     let compared = compare(ANSWERS, recorded(), uses_angles, answer);
     assert!(compared > 3000, "{compared}");
 }
@@ -39,7 +39,7 @@ fn is_near(command: &Command, expected: &Command) -> bool {
 }
 
 #[test]
-fn shapes_with_angles_are_near_those_of_the_swift_version() {
+fn shapes_with_angles_are_near_the_recorded_ones() {
     for line in ANSWERS_WITH_ANGLES.lines() {
         let (index, digits) = line.split_once(' ').expect("an index and bytes");
         let digits: Vec<u8> =

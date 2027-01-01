@@ -80,10 +80,10 @@ impl Picture {
 
     fn write(&self, shape: &Shape, mut free: &mut [u8]) {
         let free = &mut free;
-        let opacity = larger(0.0, smaller(255.0, f64::from(shape.opacity) * 255.0)) as u8;
+        let level = |opacity: f32| larger(0.0, smaller(255.0, f64::from(opacity) * 255.0)) as u8;
         let paths = &self.paths[shape.paths.clone()];
         if shape.has_fill {
-            put(&[FILL_STYLE, opacity, BEGIN_PATH], free);
+            put(&[FILL_STYLE, level(shape.fill_opacity), BEGIN_PATH], free);
             let mut is_open = true;
             for path in paths {
                 self.trace(path, free);
@@ -95,7 +95,7 @@ impl Picture {
             put(&[if shape.is_even_odd { EVEN_ODD_FILL } else { FILL }], free);
         }
         if shape.has_stroke {
-            put(&[STROKE_STYLE, opacity], free);
+            put(&[STROKE_STYLE, level(shape.stroke_opacity)], free);
             put_values(&[shape.miter_limit, shape.stroke_width], free);
             put(&[shape.cap, shape.join], free);
             for path in paths {

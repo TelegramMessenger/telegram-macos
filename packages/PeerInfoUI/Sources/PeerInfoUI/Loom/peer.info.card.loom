@@ -411,7 +411,7 @@ component Community(r, data) {
             if r.avatar.stack == true {
                 let stackSize = avatarSize * communityStackScale
                 let side = ceil(stackSize)
-                Picture(name: "icon.communityAvatarStack").frame(width: side, height: side)
+                Picture(name: "theme:Icon_Community_AvatarStack").frame(width: side, height: side)
                     .scale(stackSize / side)
                     .offset(x: (avatarSize - side) / 2, y: (avatarSize - side) / 2)
                     .margin(leading: avatarX, top: avatarY).id("stack:" + r.id)

@@ -11,14 +11,14 @@ protocol ChatSurfaceRow: HostedRowItem {
 
 class ChatSurfaceControl: LoomHostedControl, LoomSceneProjectedControl {
     static let sourcePrefix = "chatsurface:"
-    let projectedView: LoomView
+    let projectedView: any LoomPageView
 
-    init(_ view: LoomView) {
+    init(_ view: any LoomPageView) {
         projectedView = view
         super.init(view)
     }
 
-    static func record(key: Int, view: LoomView, frame: CGRect, extra: [String: Value] = [:]) -> Value {
+    static func record(key: Int, view: any LoomPageView, frame: CGRect, extra: [String: Value] = [:]) -> Value {
         let source = "\(sourcePrefix)\(key):\(UInt(bitPattern: ObjectIdentifier(view).hashValue))"
         return .record(LoomRecord(["kind": "surface", "source": .string(source), "x": .double(frame.minX), "y": .double(frame.minY),
                                    "w": .double(frame.width), "h": .double(frame.height)].merging(extra) { _, extra in extra }))

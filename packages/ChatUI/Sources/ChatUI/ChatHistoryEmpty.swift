@@ -19,7 +19,7 @@ final class ChatHistoryEmpty {
 
     init(_ pins: ChatHistoryPins) { self.pins = pins }
 
-    private func facts(over view: LoomView) -> Value { card?.facts(width: view.bounds.width, view: view) ?? .null }
+    private func facts(over view: any LoomPageView) -> Value { card?.facts(width: view.bounds.width, view: view) ?? .null }
 
     func show(_ shown: Bool, animated: Bool) {
         self.shown = shown

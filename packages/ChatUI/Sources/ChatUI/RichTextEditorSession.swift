@@ -155,10 +155,9 @@ final class EditorSession: LoomPageBackend, LoomScreenLibrary {
         }, teardownOtherMedia: {
             ArticleSlides.of($0)?.clean()
         })
-        let mediaControlImages = RichMediaControls.images(tint: presentation.colors.text)
         editor.registerMediaControlsProvider { [weak editor, weak context] ctx in
             guard editor != nil, context != nil else { return nil }
-            return RichMediaControls.make(context: ctx, presentation: presentation, images: mediaControlImages) { [weak editor, weak context] name, args in
+            return RichMediaControls.make(context: ctx, presentation: theme) { [weak editor, weak context] name, args in
                 guard let editor, let context else { return }
                 switch name {
                 case "more":
@@ -801,26 +800,9 @@ private enum RichMediaControls {
     private static let document: LoomCore.Document? = try? LoomScreenSource.bundled(id: "chat.richtext.mediacontrols", bundle: .module).bundledDocument()
     #endif
 
-    static func images(tint: PlatformColor) -> LoomClosureImageSource {
-        let resources: [String: TelegramThemeImage] = [
-            "richMedia:more": .iconRichMediaMore,
-            "richMedia:add": .iconRichMediaPlus,
-            "richMedia:stack": .iconRichMediaStack,
-            "richMedia:grid": .iconRichMediaGrid,
-        ]
-        var rendered: [String: LoomPixelImage] = [:]
-        return LoomClosureImageSource(prefix: "richMedia:") { name in
-            if let image = rendered[name] { return image }
-            guard let resource = resources[name] else { return nil }
-            let image = themeImage(resource).precomposed(tint)
-            rendered[name] = image
-            return image
-        }
-    }
-
-    static func make(context: MediaControlsContext, presentation: PresentationTheme, images: LoomClosureImageSource,
+    static func make(context: MediaControlsContext, presentation: TelegramPresentationTheme,
                      onEvent: @escaping (String, [Value]) -> Void) -> (view: LoomHost, owner: AnyObject)? {
-        guard let document else { return nil }
+        guard let document, let theme = InputDataUIHooks.loomEnvironment(presentation)?.context else { return nil }
         let state: [String: Value] = [
             "w": .double(Double(context.areaSize.width)),
             "h": .double(Double(context.areaSize.height)),
@@ -828,8 +810,8 @@ private enum RichMediaControls {
             "kind": .string(context.kind.rawValue),
             "blockID": .string(context.blockID),
         ]
-        let page = LoomApplicationPage(id: "chat.richtext.mediacontrols", document: document, context: LoomImageButton.makeContext(for: presentation), initialState: state,
-                                       frame: CGRect(origin: .zero, size: context.areaSize), images: images, trust: .app)
+        let page = LoomApplicationPage(id: "chat.richtext.mediacontrols", document: document, context: theme, initialState: state,
+                                       frame: CGRect(origin: .zero, size: context.areaSize), trust: .app)
         guard let view = page.platformView else { return nil }
         (view.backgroundToken, view.acceptsFocus) = ("clear", false)
         view.passesThroughUnpainted = true

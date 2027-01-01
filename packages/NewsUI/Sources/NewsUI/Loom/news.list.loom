@@ -185,7 +185,7 @@ component NewsFeedScroll(joining, tab, rows, avatars, chrome, inset = 0, hover =
                     } else {
                         NewsFeedEntry(joining: joining, row: row, hover: hover, drag: drag, now: now, language: language)
                     }
-                }
+                }.rowHeight(row.height)
             }.fillWidth().padding(horizontal: inset)
         }.fillWidth().fillHeight().contentInsets(top: chrome.top, bottom: chrome.bottom).scrollerInsets(top: chrome.top, bottom: chrome.bottom).id("feed\(tab)")
             .offset(y: jumpOffset).animation(jumpAnim)

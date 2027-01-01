@@ -49,7 +49,7 @@ final class ChatAIRewriteAnimation {
         guard let editor, let ghost = editor.ghost(in: editor.visibleEditorRect) else { return }
         editor.attach(ghost)
         dissolvedText = ghost
-        LoomHostMotion.host.play("dissolve", [], [editor.motion("dissolve", of: ghost)])
+        LoomKeyframePlayer.host.play("dissolve", [], [editor.motion("dissolve", of: ghost)])
         ghost.opacity = 0
     }
 

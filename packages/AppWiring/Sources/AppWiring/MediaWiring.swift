@@ -3,7 +3,6 @@ import Colors
 import Foundation
 import FoundationUtils
 import ImageCanvasUI
-import InlineStickerLayer
 import InputDataUI
 import LocalAnimations
 import LoomCore
@@ -44,6 +43,7 @@ public final class LoomMediaControl: LoomSlotControl, LoomMediaPlaybackControl, 
     public static func make(_ element: any LoomMediaSlot, context: any AppAccountContext) -> LoomNativeControl? {
         let control = make(element.image, context: context)
         (control as? LoomMediaControl)?.hasOpacityKeyframes = element.animatesOpacity
+        (control as? LoomFrameMedia)?.followsAncestorOpacity = element.animatesOpacity
         return control
     }
 
@@ -57,11 +57,9 @@ public final class LoomMediaControl: LoomSlotControl, LoomMediaPlaybackControl, 
             return LoomMediaSource(source).flatMap { $0.isData ? LoomMediaControl(LoomInlineLottieMedia($0, context: context)) : nil }
         case "menuEmoji":
             guard let id = value.split(separator: ":").first.flatMap({ Int64($0) }) else { return nil }
-            return LoomMediaControl(LoomEmojiMedia(id, context: context, menu: true))
-        case "emoji": return Int64(value).map { LoomMediaControl(LoomEmojiMedia($0, context: context)) }
-        case "sticker":
-            guard let source = LoomStickerSource(source) else { return nil }
-            return LoomMediaControl(LoomStickerFileMedia(source, context: context))
+            return LoomFrameMedia(context: context, emoji: id, menu: true)
+        case "emoji": return Int64(value).flatMap { LoomFrameMedia(context: context, emoji: $0) }
+        case "sticker": return LoomStickerSource(source).flatMap { _ in LoomFrameMedia(context: context) }
         case "peerStatus":
             let parts = value.split(separator: ":")
             guard let raw = parts.first.flatMap({ Int64($0) }) else { return nil }
@@ -72,10 +70,8 @@ public final class LoomMediaControl: LoomSlotControl, LoomMediaPlaybackControl, 
 
     public func updateSlot(_ element: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
         let tint = element.foreground.flatMap { PlatformColor(theme.color($0, default: "text")) }
-        if let sticker = content as? LoomStickerFileMedia, let source = LoomStickerSource(element.image) { sticker.set(source) }
         if let lottie = content as? LoomInlineLottieMedia, let source = LoomMediaSource(element.image) { lottie.updateData(source) }
         content.update(size: element.frame.size, tint: tint)
-        (content as? LoomEmojiMedia)?.hot = element.image.hasSuffix(":hot")
         hasOpacityKeyframes = element.animatesOpacity
         if view.alphaValue != element.opacity { view.alphaValue = element.opacity }
     }
@@ -186,33 +182,63 @@ private final class LoomInlineLottieMedia: LoomMediaContent {
     override func playbackChanged() { reloadData() }
 }
 
-private final class LoomEmojiMedia: LoomMediaContent {
-    private let fileId: Int64
-    private let menu: Bool
-    private var sticker: InlineStickerItemLayer?
-    var hot = false {
-        didSet { if menu && hot && !oldValue { sticker?.playAgain() } }
+private final class LoomFrameMedia: LoomSlotControl, LoomNativePlaybackControl {
+    private let screen: LoomEmbeddedScreen
+    private var frames: FrameSourceRegistration?
+    private var file: TelegramMediaFile?
+    private var tint: PlatformColor?
+    private let isEmoji: Bool
+    let playsInBackgroundWindow: Bool
+    var followsAncestorOpacity = false
+    var view: LoomPlatformView { screen.view }
+    var nativeHost: LoomHost { view }
+
+    init?(context: any AppAccountContext, emoji: Int64? = nil, menu: Bool = false) {
+        let frames = emoji.flatMap { EmojiFrames.register(fileId: $0, context: context)?.registration }
+        guard emoji == nil || frames != nil, let entry = LoomScreenRegistry.entry("media.emoji", trust: .app) else { return nil }
+        let images = LoomImagePipeline()
+        let still = context.isLite(.emoji) || (menu && isLite(.menu_animations)) || Platform.current.accessibility.reduceMotion
+        guard let screen = LoomEmbeddedScreen(entry.source, environment: context.loomUI, account: context, frame: .zero,
+                                              state: ["asset": .string(frames?.key ?? ""), "menu": .bool(menu), "still": .bool(still)],
+                                              images: images, prefetchImages: false, rendersInitially: false) else { return nil }
+        self.frames = frames
+        self.screen = screen
+        isEmoji = emoji != nil
+        playsInBackgroundWindow = menu
+        screen.view.hitTestRegions = []
+        images.register("stickerFallback") { [weak self] _, _, _, update in
+            let emoji = self?.file.flatMap { $0.customEmojiText ?? $0.stickerText }
+            update(emoji.flatMap(editImageCanvasEmojiImage), false)
+            return nil
+        }
     }
 
-    init(_ fileId: Int64, context: any AppAccountContext, menu: Bool = false) {
-        self.fileId = fileId
-        self.menu = menu
-        super.init(context: context)
+    func setPlayable(_ playable: Bool) { screen.view.publish("playing", .bool(playable)) }
+
+    func updateSlot(_ element: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
+        view.alphaValue = element.opacity
+        if playsInBackgroundWindow { screen.handle("hovered", [.bool(element.image.hasSuffix(":hot"))]) }
+        guard !isEmoji, let context = screen.account as? any AppAccountContext else { return }
+        let foreground = element.foreground.map { PlatformColor(theme.color($0, default: "text")) }
+        guard let source = LoomStickerSource(element.image), let file = LoomStickerFiles.owner(of: view)?.file(id: source.fileId) else { return }
+        let ink = source.tinted && !source.inline ? foreground : nil
+        if self.file != file || tint != ink || frames == nil {
+            self.file = file
+            tint = ink
+            frames = EmojiFrames.register(file: file, context: context, explicitColor: ink)?.registration
+        }
+        let size = element.frame.size
+        screen.handle("showSticker", [.record([
+            "key": .string(frames?.key ?? ""), "width": .double(size.width), "height": .double(size.height),
+            "pixelWidth": file.dimensions.map { .integer($0.width) } ?? .null,
+            "pixelHeight": file.dimensions.map { .integer($0.height) } ?? .null,
+            "inline": .bool(source.inline), "once": .bool(source.once),
+            "still": .bool(source.play == false || context.isLite(.stickers) || Platform.current.accessibility.reduceMotion),
+            "fallback": .bool(source.play == false && !source.inline && !file.paintToText && ink == nil),
+            "ink": ink.map { .string($0.loomSRGBHex(uppercase: true)) } ?? .null
+        ])])
     }
 
-    override func load(_ size: CGSize) {
-        guard let context else { return }
-        sticker?.removeFromSuperlayer()
-        let side = menu ? CGSize(width: 18, height: 18) : size
-        let layer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext,
-                                          emoji: .init(fileId: fileId, file: nil, emoji: ""), size: side, playPolicy: menu ? .framesCount(1) : .loop)
-        if menu { layer.frame = side.bounds } else { layer.superview = slot.view }
-        sticker = layer
-        slot.view.layer?.addSublayer(layer)
-        playbackChanged()
-    }
-
-    override func playbackChanged() { sticker?.isPlayable = menu || playable }
 }
 
 private struct LoomStickerSource: Equatable {
@@ -233,100 +259,58 @@ private struct LoomStickerSource: Equatable {
     }
 }
 
-private final class LoomStickerFileMedia: LoomMediaContent {
-    private var source: LoomStickerSource
-    private var player: InlineStickerItemLayer?
-    private var still: EmojiFirstFrameRequest?
-    private var registration: EmojiFrameRegistration?
-
-    init(_ source: LoomStickerSource, context: any AppAccountContext) {
-        self.source = source
-        super.init(context: context)
-    }
-
-    func set(_ next: LoomStickerSource) {
-        guard source != next else { return }
-        let previous = source
-        source = next
-        if player != nil, next.play != false, previous.fileId == next.fileId, previous.inline == next.inline,
-           previous.tinted == next.tinted, previous.once == next.once { playbackChanged() }
-        else if size != .zero { load(size) }
-    }
-
-    override func load(_ size: CGSize) {
-        still?.cancel()
-        still = nil
-        registration = nil
-        player?.removeFromSuperlayer()
-        player = nil
-        slot.view.layer?.contents = nil
-        guard let context, let file = LoomStickerFiles.owner(of: slot.view)?.file(id: source.fileId) else { return }
-        let color = source.tinted && !source.inline ? tint : nil
-        let fitted = source.inline ? size : file.dimensions?.size.aspectFitted(size) ?? size
-        if source.play == false, !source.inline, color == nil, !file.paintToText,
-           let frame = EmojiFrames.register(file: file, context: context) {
-            registration = frame
-            slot.view.layer?.contentsGravity = .resizeAspect
-            still = EmojiFrames.firstFrame(key: frame.key, size: fitted) { [weak self, weak token = frame.registration] image in
-                DispatchQueue.main.async {
-                    guard let self, let token, self.registration?.registration === token else { return }
-                    self.slot.view.layer?.contents = image ?? (file.customEmojiText ?? file.stickerText).flatMap(editImageCanvasEmojiImage)
-                }
-            }
-            return
-        }
-        let colors: [LottieColor] = color.map { [.init(keyPath: "", color: $0)] } ?? []
-        let current = InlineStickerItemLayer(account: context.account, file: file, size: fitted, playPolicy: source.once ? .onceEnd : .loop, getColors: color == nil ? nil : { _ in colors })
-        current.superview = slot.view
-        current.frame = CGRect(origin: CGPoint(x: floor((size.width - fitted.width) / 2), y: floor((size.height - fitted.height) / 2)), size: fitted)
-        slot.view.layer?.addSublayer(current)
-        player = current
-        playbackChanged()
-    }
-
-    override func viewDidMoveToWindow() {
-        if player == nil, still == nil, size != .zero { load(size) }
-        super.viewDidMoveToWindow()
-    }
-
-    override func playbackChanged() { player?.isPlayable = source.play ?? playable }
-}
-
 private final class LoomPeerStatusMedia: LoomSlotControl {
     private let peerId: EnginePeer.Id
     private let left: Bool
     private let selected: Bool
-    private weak var context: (any AppAccountContext)?
-    private let badge: LoomPeerStatusBadge
+    private let screen: LoomEmbeddedScreen
     private var resolved = false
+    private var peer: EngineRawPeer?
+    private var frames: EmojiFrameRegistration?
     private let disposable = MetaDisposable()
 
-    var view: LoomPlatformView { badge.view }
+    var view: LoomPlatformView { screen.view }
     var nativeHost: LoomHost { view }
 
     init?(_ peerId: EnginePeer.Id, left: Bool, selected: Bool, context: any AppAccountContext) {
-        guard let badge = LoomPeerStatusBadge(context: context.loomUI.context) else { return nil }
+        guard let entry = LoomScreenRegistry.entry("peer.status.badge", trust: .app),
+              let screen = LoomEmbeddedScreen(entry.source, environment: context.loomUI, account: context, frame: .zero,
+                                              prefetchImages: false, rendersInitially: false) else { return nil }
         self.peerId = peerId
         self.left = left
         self.selected = selected
-        self.context = context
-        self.badge = badge
+        self.screen = screen
+        screen.view.hitTestRegions = []
+        screen.view.pausesWhenInactive = true
     }
 
     deinit { disposable.dispose() }
 
     func updateSlot(_ element: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
         if view.alphaValue != element.opacity { view.alphaValue = element.opacity }
-        guard !resolved, view.superview != nil, let context else { return }
+        guard !resolved, view.superview != nil, let context = screen.account as? any AppAccountContext else { return }
         resolved = true
-        if let peer = screenPeer() {
-            badge.set(peer, left: left, selected: selected, context: context)
-        } else {
-            disposable.set((context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> deliverOnMainQueue).start(next: { [weak self, weak context] peer in
-                guard let self, let context, let peer else { return }
-                self.badge.set(peer._asPeer(), left: self.left, selected: self.selected, context: context)
-            }))
+        if let peer = screenPeer() { show(peer, context: context) }
+        disposable.set((context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> deliverOnMainQueue).start(next: { [weak self, weak context] peer in
+            guard let self, let context, let peer else { return }
+            self.show(peer._asPeer(), context: context)
+        }))
+    }
+
+    private func show(_ peer: EngineRawPeer, context: any AccountContextProtocol) {
+        guard self.peer?.isEqual(peer) != true else { return }
+        let nextId = left ? peer.verificationIconFileId : peer.emojiStatus?.fileId
+        let oldId = left ? self.peer?.verificationIconFileId : self.peer?.emojiStatus?.fileId
+        if nextId != oldId { frames = nextId.flatMap { EmojiFrames.register(fileId: $0, context: context) } }
+        self.peer = peer
+        var fields = LoomPeerRecord.marks(peer)
+        fields[left ? "verificationKey" : "statusKey"] = frames.map { .string($0.key) }
+        fields["still"] = .bool(context.isLite(.emoji) || Platform.current.accessibility.reduceMotion)
+        fields["selected"] = .bool(selected)
+        if case let .starGift(_, _, _, _, _, color, _, _, _)? = peer.emojiStatus?.content {
+            fields["giftColor"] = .string(theme.contentFilter.apply(PlatformColor(UInt32(color))).loomSRGBHex(uppercase: true))
         }
+        screen.handle("peerBadge", [.record(fields), .bool(left)])
     }
 
     private func screenPeer() -> EngineRawPeer? {

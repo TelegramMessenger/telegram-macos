@@ -395,7 +395,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
     func bind(_ screen: inout LoomScreenConfiguration) {
         screen.state["data"] = stateValue()
         screen.layers = { [canvas] in canvas.layer(for: $0.style.image) }
-        screen.images = LoomClosureImageSource(prefix: "canvas:snapshot:") { [weak self] name in
+        screen.images = LoomChainedImageSource(prefix: "canvas:snapshot:") { [weak self] name in
             name == self?.eyedropperSnapshotName ? self?.eyedropper?.snapshot : nil
         }
     }

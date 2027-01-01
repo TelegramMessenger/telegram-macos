@@ -54,14 +54,14 @@ final class AudioPlaybackSnapshotTests: XCTestCase {
         context.sharedContext.audio = players[1]
         func listens(_ player: APController) -> Bool { (Mirror(reflecting: player).superclassMirror?.superclassMirror?.children.first { $0.label == "listeners" }?.value as? [(target: Weak<AnyObject>, progressFrom: TimeInterval)])?.contains { $0.target.value != nil } == true }
         InlineAudioPlayer(controller: players[0], context: context).show(in: navigation)
-        XCTAssertTrue(listens(players[0]) && !navigation.hasBar(.audio))
+        XCTAssertTrue(listens(players[0]) && !navigation.hasHeader(.audio))
         players[0].ready.set(.single(true))
         InlineAudioPlayer(controller: players[1], context: context).show(in: navigation)
-        XCTAssertTrue(navigation.hasBar(.audio) && !listens(players[0]) && listens(players[1]))
+        XCTAssertTrue(navigation.hasHeader(.audio) && !listens(players[0]) && listens(players[1]))
         navigation.view.removeFromSuperview()
         XCTAssertTrue(!listens(players[1]) && window.isMovable)
         content.addSubview(navigation.view)
-        let bar = try XCTUnwrap((Mirror(reflecting: navigation[bar: .audio] as Any).descendant("some", "screen") as? LoomEmbeddedScreen)?.view)
+        let bar = try XCTUnwrap((Mirror(reflecting: navigation.headerOwners[.audio] as Any).descendant("some", "screen") as? LoomEmbeddedScreen)?.view)
         window.pointer = bar.convert(CGPoint(x: 300, y: 51), to: nil)
         bar.onHostPointerMove?(window.pointer)
         XCTAssertTrue(listens(players[1]) && !window.isMovable)

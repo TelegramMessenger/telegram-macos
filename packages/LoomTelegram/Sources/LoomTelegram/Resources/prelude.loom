@@ -2915,6 +2915,10 @@ component ModalChromeSideButton(b, side) {
                 if b.spot != nil { Text(b.letter).font(size: min(40, b.width / 2), weight: "bold").color("#ffffff").lineLimit(1).pixelSnap(false).offset(x: b.spot.x, y: b.spot.y).accessibility(role: "none").id("modal.letter") }
             }.frame(width: b.width, height: b.width)
         }.spacing(0).justify(.center).pixelCenter().pressScale(1.03).pressOpacity(1).clip().onTap { emit("headerButton", side) }.accessibility(label: b.label).id("modal." + side)
+    } else if b.kind == "plain" && b.side != nil {
+        Button {
+            Image(b.image).frame(width: b.side, height: b.side).cornerRadius(b.radius)
+        }.spacing(0).justify(.center).pixelCenter().pressScale(1.03).pressOpacity(1).clip().onTap { emit("headerButton", side) }.accessibility(label: b.label).id("modal." + side)
     } else if b.kind == "plain" {
         ImageButton(image: b.image, scale: 1.03, hardImage: true).onTap { emit("headerButton", side) }.accessibility(label: b.label).id("modal." + side)
     } else {
@@ -3658,7 +3662,7 @@ component PeerBadgeMark(badge, id = "") {
 }
 component PeerNameMarks(badge, left = false, id = "") {
     if badge.width > 0 {
-        ZStack { PeerNameBadge(badge: badge, id: id + (left ? ".verification" : ".status")) }.frame(height: badge.height)
+        ZStack { ZStack { PeerNameBadge(badge: badge, id: id + (left ? ".verification" : ".status")) }.frame(height: badge.height) }
             .padding(leading: left ? 0 : 2, top: 1, trailing: left ? 2 : 0)
     }
 }
@@ -4238,6 +4242,33 @@ component StoryRing(count, unseen, size = 40, active = nil, close = false, live 
 component BoxButton(title, color = "accent", enabled = true) {
     TextButton(title: title, size: 14, weight: "semibold", color: enabled ? color : color + "@0.5", hover: color + "@0.08", highlight: color + "@0.14", radius: 4, height: 34, padH: 15, enabled: enabled)
 }
+component PeerNameMark(mark) {
+    ZStack(alignment: .leading) {
+        if mark.image == nil {
+            Media(mark.source).frame(width: mark.width, height: mark.height)
+        } else {
+            if mark.stars != nil {
+                HStack(spacing: 0, alignment: .top) {
+                    if mark.image != "" { Picture(name: mark.image).opacity(0) }
+                    StatusStars(base: mark.stars, side: mark.side, playing: mark.playing)
+                        .offset(x: mark.inset, y: mark.inset)
+                }.fillHeight()
+            }
+            HStack(spacing: -(mark.overlap ?? 0), alignment: .center) {
+                if mark.image == "icon.statusPremium" || mark.image == "icon.statusPremiumLarge" {
+                    let side = mark.image == "icon.statusPremiumLarge" ? 24 : 16
+                    Glyph(name: mark.image, color: mark.ink ?? "accent").frame(width: side, height: side)
+                } else if mark.image != "" {
+                    Picture(name: mark.image)
+                }
+                if mark.source != nil {
+                    TintedMedia(name: mark.source, ink: mark.ink ?? "accent").frame(width: mark.width, height: mark.height)
+                }
+            }
+        }
+    }.frame(width: mark.width, height: mark.height).layoutDirection(.leftToRight)
+}
+
 func messageEmojiSource(e, rm) = "frames:\(e.k):\(rm ? "still" : e.m)"
 component MessageEmojiFrames(s, x = 0, y = 0, m = null, above = false) {
     for e, i in s[0].em ?? [] key i {

@@ -81,6 +81,7 @@ state placedTile = [0, 0, 0]
 state stickerTutorialAnswer = nil
 state stickerPlaceAnswer = false
 state transferFliesAnswer = false
+state flyingTransfers = []
 state tileSuppress = ""
 state sentCollectibles = ["ids": [], "wallet": nil]
 state collectibleInventory = nil
@@ -137,6 +138,7 @@ on gramTipAccount(account) { gramTipPeer = account }
 func cardWidth() = max(0, width - 2 * (walletCardInset > 0 ? walletCardInset : infoInset))
 func cardHeight() = ceil(cardWidth() * 220 / 370)
 let headHeight = 56
+func headerFolds() = cardBox.height > 0 && (headerCollapsed ? offset / (cardBox.height + 12) > 0.5 : offset / (cardBox.height + 12) >= 0.6)
 func cardFolds() = walletCardFold == 1 && cardBox.height > 0
 func cardTravel() = cardFolds() ? cardBox.rootY - headHeight + cardBox.height : cardHeight() + 12
 func cardScrolled() = cardFolds() ? offset + headHeight : offset
@@ -280,6 +282,7 @@ func transaction(id) = first(filter(home.transactions ?? [], tx => tx.tx == id))
 on endTransfer(id) {
     if transfer(id) != nil {
         transfers = filter(transfers, transfer => transfer.id != id)
+        flyingTransfers = filter(flyingTransfers, flying => flying != id)
         app.endTransfer(id)
     }
 }
@@ -303,11 +306,13 @@ on transferStarted(id, launched) {
     let now = time.media()
     let started = startedTransfer(transfer(id) ?? ["id": id, "since": now], transaction(id), launched, now)
     transfers = filter(transfers, transfer => transfer.id != id) + [started]
+    if launched != nil { flyingTransfers = flyingTransfers + [id] }
     emit("showTransfer", id)
     emit("finishTransfers")
 }
 
 on transferLanded(id) {
+    flyingTransfers = filter(flyingTransfers, flying => flying != id)
     if transfer(id) != nil {
         let landed = startedTransfer(transfer(id), transaction(id), nil, time.media())
         transfers = map(transfers, transfer => transfer.id == id ? landed : transfer)
@@ -316,6 +321,7 @@ on transferLanded(id) {
 }
 
 on transferCancelled(id) {
+    flyingTransfers = filter(flyingTransfers, flying => flying != id)
     if (transaction(id).status ?? "pending") == "pending" {
         transfers = map(transfers, transfer => transfer.id == id ? [...transfer, "landed": false] : transfer)
     } else {
@@ -554,8 +560,7 @@ on change(name) {
 
 on pageScrolled() {
     if cardBox.height > 0 {
-        let fraction = offset / (cardBox.height + 12)
-        let collapsed = headerCollapsed ? fraction > 0.5 : fraction >= 0.6
+        let collapsed = headerFolds()
         if collapsed != headerCollapsed {
             headerCollapsed = collapsed
             headerTitle = collapsedTitle()
@@ -1048,7 +1053,7 @@ component TransactionRow(tx, at, first, last, date, effects, withdrawal = nil) {
                 let landingWidth = landingPose[0] * 34
                 ZStack {}.frame(width: landingWidth, height: landingWidth).pixelSnap(false).margin(leading: landingCenter[0] - landingWidth / 2, top: landingCenter[1] - landingWidth / 2).id("transferSlot:" + tx.tx).accessibility(role: "none")
                 if !reduceMotion {
-                    if fx.diamond { TransferDiamond(tx: tx, fx: fx) }
+                    if fx.diamond && !contains(flyingTransfers, tx.tx) { TransferDiamond(tx: tx, fx: fx) }
                     if fx.collectible { TransferGift(fx: fx) }
                 }
             }.frame(width: fx.w, height: fx.h).layoutDirection(.leftToRight)
@@ -1203,7 +1208,7 @@ ZStack(alignment: .topLeading) {
             }
         }
     }.loadMore(threshold: 240, loading: home.loadingMore || loadingCollectibles(), token: [selectedTab(), selectedTab() == "collectibles" ? count(shownCollectibles()) : count(history())])
-        .geometry($pageScroll).onChange { emit("pageScrolled") }
+        .geometry($pageScroll).onChange { emit("pageScrolled") }.onChange(of: headerFolds()) { emit("pageScrolled") }
 
     if home.ready && selectedTab() == "transactions" && count(history()) > 0 { WalletHomeNote(text: smallTransfersNote(), pinned: true) }
     if gramTipVisibleIcon {

@@ -23,12 +23,12 @@ public final class ChatLoomMediaView: ChatMediaHostView {
     }
 
     public static let documentId = "chat.media.preview"
-    public static let stickerPrefix = "chatmediapreview.sticker:"
     private static let source = LoomScreenSource.bundled(id: documentId, bundle: .module)
     static let document = try? source.bundledDocument()
 
     private let owner: ChatLoomDrawnRows
-    public let view: LoomView
+    public var view: any LoomPageView { page.platformView }
+    let page: LoomApplicationPage
     private var installed = false
     private var request: ChatLoomMediaArtwork.RenderInput?
     private lazy var artwork = ChatLoomMediaArtwork(owner: owner)
@@ -39,9 +39,18 @@ public final class ChatLoomMediaView: ChatMediaHostView {
 
     public init?(frame frameRect: NSRect) {
         let owner = ChatLoomDrawnRows(textOffset: 0, options: .init(families: .all))
-        guard let view = Self.makeLoom(frame: frameRect, owner: owner) else { return nil }
+        guard let document = Self.document else { return nil }
+        let base = ChatLoomHistoryList.themeContext(theme) ?? LoomUIContext(theme: theme.colors.isDark ? .dark : .light, localize: { $0 })
         self.owner = owner
-        self.view = view
+        page = LoomApplicationPage(id: Self.documentId, document: document, context: ChatLoomMediaArtwork.imageContext(base, images: owner.images),
+                                   initialState: [:], frame: frameRect, layers: { [weak owner] element in
+                                       owner?.hostedLayer(source: element.style.image, size: element.frame.size)
+                                   }, trust: .app, hostTextRegistry: owner.registry)
+        view.backgroundToken = "clear"
+        view.acceptsFocus = false
+        view.passesThroughUnpainted = true
+        view.allowsHitTest = { _ in false }
+        page.startSources()
         owner.visual.attach(refresh: { [weak self] _ in
             self?.render()
         })
@@ -50,7 +59,7 @@ public final class ChatLoomMediaView: ChatMediaHostView {
             self?.resize(size)
         }
         view.onWindowChange = { [weak self] change in
-            guard let self, case .attachment(let window) = change, window != nil, request != nil, view.theme.identity != artwork.themeIdentity else { return }
+            guard let self, case .attachment(let window) = change, window != nil, request != nil, self.view.theme.identity != artwork.themeIdentity else { return }
             render()
         }
     }
@@ -89,28 +98,15 @@ public final class ChatLoomMediaView: ChatMediaHostView {
         artwork.clear(on: view)
     }
 
-    private static func makeLoom(frame: NSRect, owner: ChatLoomDrawnRows) -> LoomView? {
-        guard let document = Self.document else { return nil }
-        let base = ChatLoomHistoryList.themeContext(theme) ?? LoomUIContext(theme: theme.colors.isDark ? .dark : .light, localize: { $0 })
-        let view = LoomView(document: document, context: ChatLoomMediaArtwork.imageContext(base, images: owner.images), frame: frame,
-                            trust: .app, startsSources: false, rendersInitially: false, hostTextRegistry: owner.registry)
-        view.backgroundToken = "clear"
-        view.acceptsFocus = false
-        view.passesThroughUnpainted = true
-        view.allowsHitTest = { _ in false }
-        return view
-    }
-
     private func install(context: any AccountContextProtocol) -> Bool {
         guard !installed else { return true }
         let provider = context as? LoomUIContextProviding
         if ChatLoomHistoryList.themeContext(theme) == nil {
             guard let base = provider?.loomUI.context else { return false }
-            view.theme = ChatLoomMediaArtwork.imageContext(base, images: owner.images).theme
+            page.update(context: ChatLoomMediaArtwork.imageContext(base, images: owner.images), themeOnly: true)
         }
         installed = true
         view.images = owner.imageChain(context: context, base: provider?.loomImages)
-        artwork.install(on: view)
         return true
     }
 
@@ -143,7 +139,7 @@ final class ChatLoomMediaArtwork {
     private let key = 0
     private var lease: DrawnRowLease?
     private var revision = 0
-    private var stickerLayers: [String: ChatLoomDrawnFileStickerLayer] = [:]
+    private var stickerFrames: [FrameSourceRegistration] = []
     private var waveform: (id: EngineMedia.Id, value: AudioWaveform?)?
     var themeIdentity: Int?
 
@@ -164,25 +160,20 @@ final class ChatLoomMediaArtwork {
         return context
     }
 
-    func install(on view: LoomView) {
-        view.hostedLayerFilter = { $0.style.image.hasPrefix(ChatLoomMediaView.stickerPrefix) }
-        view.hostedLayers = { [weak self] in self?.stickerLayers[$0.style.image] }
-        owner.installHostedLayers(on: view)
-    }
-
-    func clear(on view: LoomView) {
+    func clear(on view: any LoomPageView) {
         if let lease {
             owner.end(lease)
             self.lease = nil
         }
-        stickerLayers.removeAll()
+        stickerFrames.removeAll()
         view.publish("media", .null)
         view.updateNow()
     }
 
-    func render(_ input: RenderInput, on view: LoomView) {
+    func render(_ input: RenderInput, on view: any LoomPageView) {
         themeIdentity = view.theme.identity
         revision += 1
+        if input.kind != .sticker { stickerFrames.removeAll() }
         let previous = lease
         lease = nil
         let presentation = ChatMediaPresentation.make(theme: theme)
@@ -191,11 +182,11 @@ final class ChatLoomMediaArtwork {
         case .visual, .round:
             value = visual(input, presentation: presentation, palette: view.theme.identity)
         case .sticker:
-            value = (input.media as? TelegramMediaFile).map { sticker($0, context: input.context, size: input.size) } ?? .null
+            value = (input.media as? TelegramMediaFile).map { sticker($0, size: input.size) } ?? .null
         case .file, .music, .voice:
             value = (input.media as? TelegramMediaFile).map {
                 audio($0, kind: input.kind, context: input.context, parent: input.parent, size: input.size,
-                      presentation: presentation, page: view, packedBytes: input.packedBytes, passiveMusic: input.passiveMusic)
+                      presentation: presentation, packedBytes: input.packedBytes, passiveMusic: input.passiveMusic)
             } ?? .null
         case .none:
             value = .null
@@ -253,21 +244,21 @@ final class ChatLoomMediaArtwork {
         ]))
     }
 
-    func sticker(_ file: TelegramMediaFile, context: any AccountContextProtocol, size: CGSize) -> Value {
-        let source = ChatLoomMediaView.stickerPrefix + "\(stableId)/\(file.fileId.namespace)_\(file.fileId.id)"
-        if stickerLayers[source] == nil {
-            stickerLayers = [source: ChatLoomDrawnFileStickerLayer(resolve: { (file, context) })]
-        }
-        let frame = ChatLoomDrawnFileStickerLayer.fittedFrame(file, in: size)
-        return .record(LoomRecord([
-            "kind": .string(ChatLoomMediaView.Kind.sticker.rawValue), "s": .string(source),
-            "w": .double(Double(frame.maxX + frame.minX)), "h": .double(Double(frame.maxY + frame.minY)),
+    func sticker(_ file: TelegramMediaFile, size: CGSize) -> Value {
+        owner.images.beginScope()
+        let source = owner.images.stickerSource(.init(file: file))
+        stickerFrames = owner.images.frameRegistrations
+        _ = owner.images.endScope()
+        let dimensions = file.dimensions?.size ?? size
+        return .record([
+            "kind": .string(ChatLoomMediaView.Kind.sticker.rawValue), "s": .string(source ?? ""),
+            "w": .double(size.width), "h": .double(size.height), "sw": .double(dimensions.width), "sh": .double(dimensions.height),
             "a": .list([Self.accessibilityFacts(file)])
-        ]))
+        ])
     }
 
     func audio(_ file: TelegramMediaFile, kind: ChatLoomMediaView.Kind, context: any AccountContextProtocol, parent: EngineRawMessage?, size: CGSize,
-               presentation: ChatMediaPresentation, page: LoomView, packedBytes: Int64? = nil, passiveMusic: Bool = false) -> Value {
+               presentation: ChatMediaPresentation, packedBytes: Int64? = nil, passiveMusic: Bool = false) -> Value {
         let color = ChatLoomTextBubble.color
         let rendered = (file.resource as? LocalFileVideoMediaResource).map { PendingVideoRenders.shared.bytes(of: $0.path) }
         var fields: [String: Value] = [
@@ -294,11 +285,7 @@ final class ChatLoomMediaArtwork {
         default:
             fields["icon"] = .string(icons.admit([presentation.playThumb])?.first ?? "")
             fields["waveColor"] = .string(color(presentation.waveformBackground))
-            if page.dispatch("measureWaveform", [.double(Double(size.width))]),
-               let width = page.value(of: "waveWidth")?.asDouble, width > 0 {
-                let peaks = ChatLoomDrawnWebpageMedia.waveformPeaks(voiceWaveform(file), width: CGFloat(width))
-                fields["peaks"] = peaks.map { .list($0.map { .double(Double($0)) }) } ?? .null
-            }
+            fields["peaks"] = voiceWaveform(file).map { .list(ChatLoomDrawnAudioImages.waveformLevels($0).samples.map { .int(Int($0)) }) } ?? .null
         }
         return .record(LoomRecord(fields))
     }

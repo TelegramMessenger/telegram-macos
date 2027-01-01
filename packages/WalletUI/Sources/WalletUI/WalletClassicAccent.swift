@@ -19,10 +19,6 @@ public func walletDefaultAccent(for palette: ColorPalette) -> PlatformColor {
     return palette.isDark ? darkPalette.accent : dayClassicPalette.accent
 }
 
-var walletModalTheme: ModalTheme {
-    return ModalTheme(accent: walletClassicAccent)
-}
-
 func walletAlertPalette(_ palette: ColorPalette) -> ColorPalette {
     return palette.withAccentColor(PaletteAccentColor(walletDefaultAccent(for: palette)), disableTint: true)
 }

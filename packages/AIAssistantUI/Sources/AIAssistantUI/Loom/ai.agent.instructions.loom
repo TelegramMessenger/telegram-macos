@@ -4,6 +4,7 @@ import "./ai.error.loom"
 import ui
 import ai
 meta priority = "medium"
+meta modalBack = "pop"
 
 state agentId = 0
 state name = ""

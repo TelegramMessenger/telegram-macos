@@ -16,7 +16,7 @@ component SimilarChannels(s, k) {
                         .accessibility(channel.title + ", " + l10nPlural("PeerMedia.Status.Subscribers", channel.subscribers), role: "button")
                 }
                 if s.more > 0 {
-                    SimilarChannelTile(s: s, k: k, id: "premium", image: last(s.channels).image, title: l10n("PeerMedia.SimilarChannels.MoreChannels"), count: "+" + str(s.more), icon: "icon.monoforumLock")
+                    SimilarChannelTile(s: s, k: k, id: "premium", image: last(s.channels).image, title: l10n("PeerMedia.SimilarChannels.MoreChannels"), count: "+" + str(s.more), icon: "theme:Icon_Monoforum_Lock:white")
                         .accessibility(l10n("PeerMedia.SimilarChannels.MoreChannels") + ", +" + str(s.more), role: "button")
                 }
             }.padding(h: 10)

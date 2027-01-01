@@ -3,6 +3,7 @@ meta acceptsFocus = false
 meta structuralAnimation = 0
 
 import "./chat.history.drawn.visual.loom"
+import "./chat.history.media-format.loom"
 import sizes from "telegram:sizes"
 import timer from "telegram:timer"
 
@@ -11,6 +12,11 @@ state editorCanResize = false
 
 on resolveEditorResize(kind, map, spoiler) {
     editorCanResize = kind == "visual" && !map && !spoiler
+}
+
+func previewStickerSize(m) {
+    let scale = m.sw > 0 && m.sh > 0 ? min(m.w / m.sw, m.h / m.sh) : 0
+    return scale > 0 ? [floor(m.sw * scale), floor(m.sh * scale)] : [m.w, m.h]
 }
 
 func fileSubtitle(m) = m.size < 0 ? "" : sizes.text(m.size)
@@ -32,9 +38,6 @@ func mediaLabel(m) = m ? join(map(m.a, t => tileLabel(t)), ", ") : ""
 
 func waveformWidth(width) = clamp(width - 60, 0, 200)
 
-state waveWidth = 0
-on measureWaveform(width) { waveWidth = waveformWidth(width) }
-
 func waveformBar(x, peak) = ["x": x * 4, "adjusted": min(12, peak * 12) - 3]
 
 func waveformCircle(x, y) {
@@ -55,7 +58,7 @@ component PreviewWaveform(m) {
     let flat = m.peaks == nil
     let inset = flat ? max(0, 2 - width) : 0
     let pathWidth = max(width, flat ? 2 : 0) + inset
-    let bars = flat ? [] : map(range(count(m.peaks)), i => waveformBar(i, m.peaks[i]))
+    let bars = flat ? [] : map(waveformPeaks(m.peaks, width), (peak, i) => waveformBar(i, peak))
     let tall = filter(bars, bar => bar.adjusted > 2)
     let tops = flat ? waveformCircle(inset, 18) : join(map(tall, bar => waveformCircle(bar.x, 19 - bar.adjusted)), " ")
     let bottoms = flat ? waveformCircle(inset + width - 2, 18) : join(map(bars, bar => waveformCircle(bar.x, 18)), " ")
@@ -97,7 +100,9 @@ ZStack(alignment: .topLeading) {
                 VisualBubble(b: media.b)
             }.clip().id("mediaPreviewRound")
         } else if media.kind == "sticker" {
-            Media(media.s).frame(width: media.w, height: media.h).id("mediaPreviewSticker")
+            let size = previewStickerSize(media)
+            TintedMedia(name: media.s, ink: "accent").frame(width: size[0], height: size[1])
+                .margin(leading: round((media.w - size[0]) / 2), top: round((media.h - size[1]) / 2)).id("mediaPreviewSticker")
         } else if media.kind == "file" || media.kind == "music" {
             PreviewFile(m: media)
         } else if media.kind == "voice" {

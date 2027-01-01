@@ -16,7 +16,7 @@ final class LoomInputControlMeasureTests: XCTestCase {
         XCTAssertEqual(LoomInputControl.textHeight(text, width: width, font: font), fresh(text, width: width, font: font), "\(text.debugDescription) at \(width)", file: file, line: line)
     }
 
-    private func typeText(_ start: String, _ typed: String, width: CGFloat, font: LoomFont? = nil, file: StaticString = #filePath, line: UInt = #line) -> String {
+    @discardableResult private func typeText(_ start: String, _ typed: String, width: CGFloat, font: LoomFont? = nil, erases: Bool = false, file: StaticString = #filePath, line: UInt = #line) -> String {
         var text = start
         assertMatches(text, width: width, font: font, file: file, line: line)
         for character in typed {
@@ -24,36 +24,25 @@ final class LoomInputControlMeasureTests: XCTestCase {
             assertMatches(text, width: width, font: font, file: file, line: line)
             assertMatches(text, width: width, font: font, file: file, line: line)
         }
+        for length in (erases ? 0 ..< text.count : 0 ..< 0).reversed() { assertMatches(String(text.prefix(length)), width: width, font: font, file: file, line: line) }
         return text
-    }
-
-    private func backspace(_ start: String, width: CGFloat, font: LoomFont? = nil, file: StaticString = #filePath, line: UInt = #line) {
-        var text = start
-        while !text.isEmpty {
-            text.removeLast()
-            assertMatches(text, width: width, font: font, file: file, line: line)
-        }
     }
 
     func testTypingALongNameThroughWrappedLinesAndBackMatchesFreshLayout() {
         let width: CGFloat = 140
-        let typed = typeText("Alice", String(repeating: "e", count: 200), width: width)
+        let typed = typeText("Alice", String(repeating: "e", count: 200), width: width, erases: true)
         XCTAssertGreaterThan(fresh(typed, width: width, font: font), fresh("Alice", width: width, font: font) * 3)
-        backspace(typed, width: width)
     }
 
     func testTypingWordsWrapsAtTheSameKeystrokesAsFreshLayout() {
         for width in stride(from: CGFloat(60), through: 260, by: 7.25) {
-            let typed = typeText("", "The quick brown fox jumps over the lazy dog, then types a much longer surname here", width: width)
-            backspace(typed, width: width)
+            typeText("", "The quick brown fox jumps over the lazy dog, then types a much longer surname here", width: width, erases: true)
         }
     }
 
     func testFractionalWidthsAroundEveryWrapPointMatchFreshLayout() {
         let text = "Bartholomew Montgomery-Fitzgerald the Third of Somewhere"
-        for width in stride(from: CGFloat(80), through: 200, by: 0.5) {
-            _ = typeText("", text, width: width)
-        }
+        for width in stride(from: CGFloat(80), through: 200, by: 0.5) { typeText("", text, width: width) }
     }
 
     func testMidTextEditsAndRepeatedTextMatchFreshLayout() {
@@ -68,17 +57,12 @@ final class LoomInputControlMeasureTests: XCTestCase {
             text.remove(at: text.index(text.startIndex, offsetBy: 4))
             assertMatches(text, width: width)
         }
-        for _ in 0..<3 {
-            assertMatches(base, width: width)
-            assertMatches(text, width: width)
-        }
+        for text in [base, text, base, text, base, text] { assertMatches(text, width: width) }
     }
 
     func testSameTextAtANewWidthOrFontMatchesFreshLayout() {
         let text = typeText("", "Margaret Hildegard Ottoline Featherstonehaugh-Cholmondeley", width: 160)
-        for width: CGFloat in [160, 161, 159.5, 120, 300, 40, 160] {
-            assertMatches(text, width: width)
-        }
+        for width: CGFloat in [160, 161, 159.5, 120, 300, 40, 160] { assertMatches(text, width: width) }
         let fonts: [LoomFont] = [.normal(.text), .normal(13), .systemFont(ofSize: 15, weight: .medium), .systemFont(ofSize: 17, weight: .bold), .normal(.text)]
         for font in fonts {
             assertMatches(text, width: 160, font: font)
@@ -93,10 +77,7 @@ final class LoomInputControlMeasureTests: XCTestCase {
         for (a, b) in zip("ababab Wolfeschlegelsteinhausen Bergerdorff", "username_with_a_rather_long_tail_and_more") {
             first.append(a)
             second.append(b)
-            assertMatches(first, width: width)
-            assertMatches(second, width: width)
-            assertMatches(first, width: width + 40)
-            assertMatches(second, width: width + 40)
+            for width in [width, width + 40] { [first, second].forEach { assertMatches($0, width: width) } }
         }
     }
 
@@ -112,8 +93,7 @@ final class LoomInputControlMeasureTests: XCTestCase {
 
     func testALongUnbrokenWordMatchesFreshLayout() {
         for width: CGFloat in [70, 95.5, 180] {
-            let typed = typeText("", String(repeating: "W", count: 60) + String(repeating: "i", count: 60), width: width)
-            backspace(typed, width: width)
+            typeText("", String(repeating: "W", count: 60) + String(repeating: "i", count: 60), width: width, erases: true)
         }
     }
 
@@ -155,21 +135,15 @@ final class LoomInputControlMeasureTests: XCTestCase {
         let composed = String(repeating: "Ren\u{E9} Cl\u{E9}ment ", count: 6)
         let decomposed = String(repeating: "Rene\u{301} Cle\u{301}ment ", count: 6)
         XCTAssertEqual(composed, decomposed)
-        for _ in 0..<2 {
-            assertMatches(composed, width: width)
-            assertMatches(decomposed, width: width)
-            assertMatches(composed as NSString as String, width: width)
-            assertMatches(NSMutableString(string: decomposed) as String, width: width)
-        }
+        let texts = [composed, decomposed, composed as NSString as String, NSMutableString(string: decomposed) as String]
+        for text in texts + texts { assertMatches(text, width: width) }
     }
 
     func testOffMainMeasureMatchesMain() {
         let width: CGFloat = 125
         let texts = ["Alice" + String(repeating: "e", count: 80), "Константин Константинопольский Константинович", "word word word word word word word"]
         let font = self.font, expected = texts.map { fresh($0, width: width, font: font) }
-        for text in texts {
-            _ = LoomInputControl.textHeight(text, width: width, font: font)
-        }
+        texts.forEach { _ = LoomInputControl.textHeight($0, width: width, font: font) }
         let done = expectation(description: "off main")
         var measured: [CGFloat] = []
         DispatchQueue.global(qos: .userInitiated).async {

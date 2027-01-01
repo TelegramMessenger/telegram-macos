@@ -624,7 +624,7 @@ final class StoryListView {
     }
 
     private func playChromeArea(_ index: Int, rect: CGRect) {
-        guard let arguments, let chrome, let reaction = chrome.replayArea(index) else { return }
+        guard let arguments, let chrome, let reaction = chrome.areaReaction(index) else { return }
         arguments.actions?.like(reaction, arguments.interaction.presentation)
         playStoryReaction(reaction, context: arguments.context, in: interactiveMedias, below: streamMessages?.screen.view ?? chrome.view, rect: rect) { [weak self] in self?.morph?.syncChrome(layers: [$0]) }
     }

@@ -233,8 +233,8 @@ final class AIFloatingPanelHostTests: XCTestCase {
         func fly(_ plan: MorphPlan) throws -> [String: [Double]] {
             let motion = AIFloatingAssistant.panelMotion("morph", .list(plan.times.map { .list(plan.state(at: $0).values.map(Value.double)) }), .list(plan.times.map { .double($0 / plan.duration) }),
                 .double(plan.duration), .double(0), .list(open.values.map(Value.double)), [.double(428), .double(648)], [.double(0), .double(0)], [.double(76), .double(56)], [.double(0), .double(0)], .bool(false), .bool(plan.to.openness == 1))
-            XCTAssertTrue(panel.content.handle("fly", [try XCTUnwrap(motion["icon"])]))
-            return try XCTUnwrap(panel.content.element(id: "emblem")?.style.keyframes).values
+            panel.fly(try XCTUnwrap(motion["icon"]))
+            return try XCTUnwrap(ShownTrack(panel.content, "emblem").frames).values
         }
         let risen = try fly(opening), sunk = try fly(closing)
         let frame = Int((cut / MorphPlan.step).rounded())
@@ -255,18 +255,18 @@ final class AIFloatingPanelHostTests: XCTestCase {
 
     func testTheEmblemFliesInsideTheDocument() throws {
         let (panel, _) = try makePanel()
-        let emblem = try XCTUnwrap(panel.content.element(id: "emblem"))
-        XCTAssertEqual(panel.content.convert(panel.content.rect(of: emblem), to: panel.sheets).midX, panel.sheets.bounds.midX, accuracy: 0.5)
+        let emblem = try XCTUnwrap(panel.content.pageRect(id: "emblem"))
+        XCTAssertEqual(panel.content.convert(emblem, to: panel.sheets).midX, panel.sheets.bounds.midX, accuracy: 0.5)
         let motion = AIFloatingAssistant.panelMotion("morph",
             [[.double(400), .double(600), .double(56), .double(56), .double(1), .double(0)], [.double(100), .double(80), .double(380), .double(600), .double(0.1), .double(1)]], [.double(0), .double(1)],
             .double(0.4), .double(0), [.double(100), .double(80), .double(380), .double(600), .double(0.1), .double(1)],
             [.double(428), .double(648)], [.double(0), .double(0)], [.double(76), .double(56)], [.double(0), .double(0)], .bool(false), .bool(true))
-        XCTAssertTrue(panel.content.handle("fly", [try XCTUnwrap(motion["icon"])]))
+        panel.fly(try XCTUnwrap(motion["icon"]))
         let frames = try XCTUnwrap(ShownTrack(panel.content, "emblem").frames)
         XCTAssertEqual(frames.values["opacity"], [1, 0])
         XCTAssertEqual(frames.values["scale"]?.first ?? 0, 380.0 / 56, accuracy: 1e-9)
         XCTAssertEqual(frames.duration, 0.4)
-        panel.content.handle("fly", [.null])
+        panel.fly(.null)
         XCTAssertTrue(ShownTrack(panel.content, "emblem").frames?.values["opacity"]?.isEmpty ?? true)
     }
 

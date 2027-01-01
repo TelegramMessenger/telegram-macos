@@ -1227,6 +1227,9 @@ test "Right to left, the stickers of a story stay where its author put them" {
     expect(element("area").frame.x == 40 && element("weather").frame.x == 160 && element("weather2").frame.x == 100)
     expect(element("weather.emoji").frame.x < 220 && element("weather2.emoji").frame.x < 170)
     expect(element("authorButton").frame.x > 100)
+    expect(element("area.frame.0").exists)
     tap("area")
     expectEvent("area")
+    expect(element("area.frame.1").exists && !element("area.frame.0").exists)
+    expect(areaStickerSource(["sticker": "emoji", "still": true, "tint": true]) == "frames:emoji:still:rate=30:tint")
 }

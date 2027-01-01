@@ -61,7 +61,7 @@ final class ChatScreenSlots {
 
     func covers(_ point: CGPoint) -> Bool {
         rootView?.subviews.contains { view in
-            (view is LoomView || contains(ObjectIdentifier(view))) && (view.layer?.zPosition ?? 0) >= 0 && view.hitTest(point) != nil
+            (view is any LoomPageView || contains(ObjectIdentifier(view))) && (view.layer?.zPosition ?? 0) >= 0 && view.hitTest(point) != nil
         } == true
     }
 

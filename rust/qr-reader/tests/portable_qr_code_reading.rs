@@ -520,6 +520,27 @@ fn reads_codes_that_name_their_character_set() {
 }
 
 #[test]
+fn reads_cyrillic_and_japanese_text_without_a_named_character_set() {
+    let cases: [(&[Part<'_>], &str); 11] = [
+        (&[Part::Bytes(b"ST00011|Name=\xCE\xCE\xCE \xCB\xF3\xF7|Sum=150")], "ST00011|Name=ООО Луч|Sum=150"),
+        (&[Part::Bytes(b"ST00013|Name=\xEF\xEF\xEF \xEC\xD5\xDE|Sum=150")], "ST00013|Name=ООО Луч|Sum=150"),
+        (&[Part::Letters("ST00011"), Part::Bytes(b"|Name=\xCB\xF3\xF7")], "ST00011|Name=Луч"),
+        (&[Part::Bytes("ST00012|Name=ООО Луч".as_bytes())], "ST00012|Name=ООО Луч"),
+        (&[Part::Bytes("ST00011|Name=Луч".as_bytes())], "ST00011|Name=Луч"),
+        (&[Part::Characters(&[0x0250, 0x0282, 0x0279]), Part::Bytes(b" \x84y 5")], "При и 5"),
+        (&[Part::Bytes(b"\x84F\x84|\x84{\x84p \x84y \x84v\x84w")], "Ёлка и ёж"),
+        (&[Part::Bytes(b"Wi-Fi: \x83J\x83t\x83F")], "Wi-Fi: カフェ"),
+        (&[Part::Bytes(b"Gr\xFC\xDFe, \xE9t\xE9s, \xC0 \xE9")], "Grüße, étés, À é"),
+        (&[Part::Bytes(b"\xE9t\xE9s")], "étés"),
+        (&[Part::Bytes(b"don\x92t")], "don\u{92}t"),
+    ];
+    for (parts, text) in cases {
+        let data = Drawing::codewords(&Drawing::content(parts, 5), 80);
+        assert_eq!(QrMessage::decode(&data, 5).map(|m| m.text).as_deref(), Some(text));
+    }
+}
+
+#[test]
 fn follows_turned_tilted_and_mirrored_codes() {
     for (version, turn, tilt, module, is_mirrored) in [
         (2, 0.0, 0.0, 6.0, false),

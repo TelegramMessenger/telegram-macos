@@ -43,7 +43,7 @@ InfoSheet(bottom: 0, blocks: intro.blocks(l10n("HiddenChats.About.Description"))
             VStack(spacing: 16, alignment: .leading) {
                 for f, index in slice(features(), 0, 7) key index {
                     HStack(spacing: 0, alignment: .top) {
-                        Glyph(name: f.symbol, color: f.tint ?? .accent).symbol(size: 18, weight: .semibold, fallback: "icon.optionLock").frame(width: 24, height: 24)
+                        Glyph(name: f.symbol, color: f.tint ?? .accent).symbol(size: 18, weight: .semibold, fallback: "theme:Icon_Option_Lock").frame(width: 24, height: 24)
                             .accessibility("", role: "none")
                         Spacer().frame(width: 16)
                         intro.FeatureText(title: f.title, text: f.text)

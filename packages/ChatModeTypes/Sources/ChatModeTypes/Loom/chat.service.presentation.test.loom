@@ -74,9 +74,9 @@ test "location proximity uses ordered names and prefers the sender account" {
 }
 
 test "theme, profile photo and wallpaper captions preserve self versus peer wording" {
-    handle("theme", args: [["byAccount": false, "authorToken": "~0", "emoji": "🌙", "emojiToken": "~1"]])
-    expect(state("output").text == "~0 changed the chat theme to ~1" && state("output").linkEmoji)
-    handle("theme", args: [["byAccount": true, "authorToken": "~0", "emoji": "", "emojiToken": "~1"]])
+    handle("theme", args: [["byAccount": false, "author": "**[a](b)**", "emoji": "🌙"]])
+    expect(state("output").text == "**[a](b)** changed the chat theme to 🌙" && state("output").linkEmoji)
+    handle("theme", args: [["byAccount": true, "author": "Ada", "emoji": ""]])
     expect(state("output").text == "You disabled the chat theme" && !state("output").linkEmoji)
     handle("giftTheme", args: [["title": "Moon", "number": 25, "incoming": true, "author": "Ada"]])
     expect(state("output") == "Ada set Moon #25 as a new theme for this chat.")
@@ -136,27 +136,27 @@ test "an open sharing request lists what it covers in the chat and stays short e
 
 test "a finished call has no join action and scheduled calls keep the author marker" {
     handle("groupCall", args: [["seconds": 120, "channel": true, "date": "tomorrow", "byAccount": true]])
-    expect(state("output").text == "Live stream ended (2 minutes)" && !state("output").join)
-    handle("groupCall", args: [["authorToken": "~0", "channel": false, "byAccount": false, "date": "tomorrow"]])
-    expect(state("output").text == "~0 scheduled a [video chat](open) for tomorrow" && state("output").join)
+    expect(state("output").runs == [["text": "Live stream ended (2 minutes)"]])
+    handle("groupCall", args: [["author": "**[a](b)**", "channel": false, "byAccount": false, "date": "tomorrow"]])
+    expect(state("output").runs == [["text": "**[a](b)** scheduled a "], ["text": "video chat", "color": "link", "link": "open"], ["text": " for tomorrow"]])
     handle("groupCall", args: [["byAccount": true]])
-    expect(state("output").text == "You started a [video chat](open)" && state("output").join)
+    expect(state("output").runs == [["text": "You started a "], ["text": "video chat", "color": "link", "link": "open"]])
 }
 
 test "call invite links preserve the available member order and last-peer spacing" {
-    handle("inviteToCall", args: [["byAccount": true, "accountFirst": true, "authorToken": "~0", "invitees": [
+    handle("inviteToCall", args: [["byAccount": true, "accountFirst": true, "author": "**[a](b)**", "invitees": [
         ["id": "6223372036854775807", "index": 0, "available": true],
         ["id": "6223372036854775808", "index": 1, "available": false],
         ["id": "6223372036854775809", "index": 2, "available": true]
     ]]])
-    expect(state("output").text == "You invited %mark% to the [video chat](open)")
+    expect(state("output").runs == [["text": "You invited %mark% to the "], ["text": "video chat", "color": "link", "link": "open"]])
     expect(state("output").members == [["index": 0, "leading": "", "trailing": ", "], ["index": 2, "leading": " ", "trailing": ""]])
-    handle("inviteToCall", args: [["byAccount": false, "accountFirst": true, "authorToken": "~0", "invitees": []]])
-    expect(state("output").text == "~0 invited you to the [video chat](open)" && count(state("output").members) == 0)
-    handle("inviteToCall", args: [["byAccount": false, "accountFirst": false, "authorToken": "~0", "invitees": [
+    handle("inviteToCall", args: [["byAccount": false, "accountFirst": true, "author": "**[a](b)**", "invitees": []]])
+    expect(state("output").runs == [["text": "**[a](b)** invited you to the "], ["text": "video chat", "color": "link", "link": "open"]] && count(state("output").members) == 0)
+    handle("inviteToCall", args: [["byAccount": false, "accountFirst": false, "author": "**[a](b)**", "invitees": [
         ["id": "1", "index": 0, "available": true], ["id": "2", "index": 1, "available": false]
     ]]])
-    expect(state("output").text == "~0 invited %mark% to the [video chat](open)")
+    expect(state("output").runs == [["text": "**[a](b)** invited %mark% to the "], ["text": "video chat", "color": "link", "link": "open"]])
     expect(state("output").members == [["index": 0, "leading": "", "trailing": ", "]])
 }
 

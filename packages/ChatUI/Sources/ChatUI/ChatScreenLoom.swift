@@ -16,6 +16,7 @@ final class ChatScreenLoomHost {
     let view: LoomView
     let slots = ChatScreenSlots()
     var onEvent: ((String, [Value]) -> Void)?
+    private(set) lazy var layout = ChatScreenLoomLayout(view: view)
     private weak var page: LoomScreenController?
     private let wallpapers = ChatScreenWallpaperImages()
     let images: LoomMediaImages
@@ -26,7 +27,7 @@ final class ChatScreenLoomHost {
     let avatars: any LoomPeerAvatarSource
     private var wake: PlatformObservation?
     private let environment: LoomUIEnvironment
-    private var wallpaper: ChatScreenWallpaper
+    private var wallpaper: LoomRecord
     private var mode: TableBackgroundMode?
     private var average: String?
     private var chatTheme: TelegramPresentationTheme
@@ -45,7 +46,7 @@ final class ChatScreenLoomHost {
         let media: LoomNativeControlFactory = { [slots] element, changed in
             slots.control(named: element.style.image) ?? header.media(element) ?? composer.media(element) ?? fallback?(element, changed)
         }
-        let layers: LoomHostedLayerFactory = { pins.pins?.photos.layer($0.style.image) ?? header.layer($0) ?? composer.layer($0) ?? pins.pins?.headers.layer($0) ?? pins.pins?.empty.card?.layer($0) }
+        let layers: LoomHostedLayerFactory = { pins.pins?.photos.layer($0.style.image) ?? header.layer($0) }
         if let page, let view = page.loomView {
             embedded = nil
             self.view = view
@@ -91,10 +92,7 @@ final class ChatScreenLoomHost {
         ChatComposerScene(view: view, sources: composerSources, viewport: { [weak self] in self?.slots.viewportFrame ?? .zero })
     }
 
-    private var wallpaperValue: Value {
-        guard case let .record(record) = wallpaper.value() else { return .null }
-        return .record(record.merging(["average": average.map(Value.string) ?? .null]))
-    }
+    private var wallpaperValue: Value { .record(wallpaper.merging(["average": average.map(Value.string) ?? .null])) }
 
     private static let identifier = "chat.screen"
 
@@ -105,23 +103,26 @@ final class ChatScreenLoomHost {
     private func attachChrome() {
         view.slotName = Self.identifier
         view.pointerTrackingRects = []
-        view.hostedLayerFilter = { ChatHeaderSceneSources.claims($0) || ChatComposerSceneSources.claims($0) || ChatHistoryPinSources.claims($0) || LoomScreenController.defaultLayers?.claims($0) == true }
         view.claimsHitBeforeSubviews = { [weak self] in self?.claims($0) == true }
         Hosts.current.stage(view) { [weak view] image, native in
             guard let view, image == "frames:app.improving_video:loop:tint", let frame = view.pageRect(id: "video") else { return nil }
             return native.convert(NSPoint(x: frame.midX, y: frame.midY), from: view)
         }
-        let forward = view.onEmit
-        view.onEmit = { [weak self] name, args in
-            if name == "tap" || name == "anchor" || name == "sidebarToggled" || name.hasPrefix("monoforum") {
-                self?.onEvent?(name, args)
-            } else if name == "pointerRegions", args.count == 2 {
-                self?.track(hover: args[0].asList ?? [], press: args[1].asList ?? [])
-            } else if self?.pins.pins?.perform(name, args) != true {
-                forward?(name, args)
-            }
-        }
+        let forward = page?.onEvent
+        let receive: (String, [Value]) -> Void = { [weak self] in if self?.receive($0, $1) != true { forward?($0, $1) } }
+        if let page { page.onEvent = receive } else { embedded?.onEvent = receive }
         wake = Platform.current.workspace.observe(.didWake) { [weak self] in self?.send("wake") }
+    }
+
+    private func receive(_ name: String, _ args: [Value]) -> Bool {
+        if name == "tap" || name == "anchor" || name == "sidebarToggled" || name.hasPrefix("monoforum") {
+            onEvent?(name, args)
+        } else if name == "pointerRegions", args.count == 2 {
+            track(hover: args[0].asList ?? [], press: args[1].asList ?? [])
+        } else {
+            return pins.pins?.perform(name, args) == true || headerSources.perform(name, args) || composerSources.perform(name, args) || layout?.receive(name, args) == true
+        }
+        return true
     }
 
     private func track(hover: [Value], press: [Value]) {

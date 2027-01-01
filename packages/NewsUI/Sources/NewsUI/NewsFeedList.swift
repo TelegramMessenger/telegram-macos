@@ -1,6 +1,6 @@
 import PlatformServices
 import Foundation
-import LoomCore
+import LoomApp
 import LoomUI
 import NewsRules
 import SwiftSignalKit
@@ -10,7 +10,7 @@ func newsAfter(_ seconds: Double, _ action: @escaping () -> Void) -> Disposable 
 }
 
 final class NewsLoomSurface {
-    weak var view: LoomView?
+    weak var view: (any LoomPageView)?
     let maximumWidth: CGFloat?
     let contentInset: CGFloat
 
@@ -62,7 +62,6 @@ final class NewsFeedList {
     private var lastRange = NSMakeRange(NSNotFound, 0)
     private var lastOffset: CGFloat = 0
     private var edges = NewsListEdges()
-    private var liveObserver: (view: LoomView, id: Int)?
     private var liveStarted: [() -> Void] = []
     private var liveEnded: [() -> Void] = []
     private var publishedWidth: CGFloat = 0
@@ -138,10 +137,6 @@ final class NewsFeedList {
         rows.galleryMoved = { [weak self] in self?.refreshStickyAvatars() }
     }
 
-    deinit {
-        if let liveObserver { liveObserver.view.removeLiveScrollObserver(liveObserver.id) }
-    }
-
     func quietRows(adding added: Set<AnyHashable>, removing removed: Set<AnyHashable>) {
         setQuietRows(rows.quietRows.subtracting(removed).union(added))
     }
@@ -166,8 +161,8 @@ final class NewsFeedList {
 
     private var isParked: Bool { isDormant && view?.window == nil }
     var publishedRecords: [Value] { keys.asList ?? [] }
-    var view: LoomView? { surface.view }
-    var feedScroll: Element? { view?.scrollElement(id: scrollId) }
+    var view: (any LoomPageView)? { surface.view }
+    var feedScroll: (any LoomScrollMetrics)? { view?.scrollView(scrollId) }
     var allItems: [NewsRow] { layout.items }
     var documentSize: NSSize { NSSize(width: frame.width, height: layout.totalHeight) }
     var count: Int { layout.items.count }
@@ -214,9 +209,7 @@ final class NewsFeedList {
     }
 
     private func clearRestoreState(releaseHold: Bool = false) {
-        if releaseHold, restoreHeld, let view, let held = feedScroll {
-            view.setScrollPosition(nil, in: held, updateImmediately: false)
-        }
+        if releaseHold, restoreHeld { release() }
         restoreHeld = false
         isRestoring = false
         restoreAnchor = nil
@@ -313,8 +306,8 @@ final class NewsFeedList {
     }
 
     func takeSnapshot(headers: Bool) -> NewsFeedListSnapshot? {
-        guard !isUnloaded, let view, let scroll = feedScroll, let taken = rows.snapshot(band: NewsUnload.band, headers: headers) else { return nil }
-        let anchor = view.scrollPosition(of: scroll)
+        guard !isUnloaded, let scroll = feedScroll, let taken = rows.snapshot(band: NewsUnload.band, headers: headers) else { return nil }
+        let anchor = view?.rowPosition(in: scrollId)
         let top = anchor.flatMap { $0.key.asInt }.flatMap { rows.row(forKey: $0) }?.feedPost?.identity
         return NewsFeedListSnapshot(records: taken.records, avatars: sticky.overlayValue, retained: taken.retained, keyMap: taken.keyMap, nextKey: taken.nextKey, anchor: anchor, scrollOffset: scroll.scrollOffset.y, topIdentity: top)
     }
@@ -325,8 +318,6 @@ final class NewsFeedList {
         prefetcher.cancel()
         _ = momentumMerges.take()
         clearParkedState()
-        if let liveObserver { liveObserver.view.removeLiveScrollObserver(liveObserver.id) }
-        liveObserver = nil
         layout.removeAll()
         keys = .list([])
         lastRange = NSMakeRange(NSNotFound, 0)
@@ -360,20 +351,19 @@ final class NewsFeedList {
     }
 
     func placeRestored() {
-        guard isRestoring, let view, let scroll = feedScroll else { return }
+        guard isRestoring, let view, feedScroll != nil else { return }
         noteProgrammaticScroll("restore placement")
         view.updateNow()
         if let anchor = restoreAnchor {
-            view.setScrollPosition(anchor, in: scroll, updateImmediately: true)
-            if let offset = restoreOffset, abs(scroll.scrollOffset.y - offset) < 0.5 {
-                view.setScrollPosition(nil, in: scroll, updateImmediately: false)
+            view.holdRows(in: scrollId, at: anchor)
+            if let offset = restoreOffset, let shown = feedScroll?.scrollOffset.y, abs(shown - offset) < 0.5 {
+                release()
             } else {
                 restoreHeld = true
-                NewsFeedTrace.log("\(scrollId) restore anchor held \(anchor.key) \(anchor.offset) at \(scroll.scrollOffset.y) wanted \(restoreOffset ?? -1)")
-                observeLiveScroll()
+                NewsFeedTrace.log("\(scrollId) restore anchor held \(anchor.key) \(anchor.offset) at \(feedScroll?.scrollOffset.y ?? -1) wanted \(restoreOffset ?? -1)")
             }
         } else if let offset = restoreOffset {
-            view.scroll(scroll, toOffset: offset, animated: false)
+            view.scrollRows(in: scrollId, to: offset, animated: false)
         }
         restoreAnchor = nil
         restoreOffset = nil
@@ -587,12 +577,9 @@ final class NewsFeedList {
 
     func closeRevealedRows() { rows.closeReveal() }
 
-    func viewAttached() {
-        rows.view = view
-        observeLiveScroll()
-    }
+    func viewAttached() { rows.view = view }
 
-    func subscribe(view: LoomView?, update: @escaping (Value) -> Void) -> () -> Void {
+    func subscribe(view: (any LoomPageView)?, update: @escaping (Value) -> Void) -> () -> Void {
         if let view {
             surface.view = view
             viewAttached()
@@ -646,18 +633,21 @@ final class NewsFeedList {
     func addLiveScroll(started: @escaping () -> Void, ended: @escaping () -> Void) {
         liveStarted.append(started)
         liveEnded.append(ended)
-        observeLiveScroll()
     }
 
     func scrollToTop(animated: Bool) { scroll(toDocumentY: -insets.top, animated: animated) }
 
     func scroll(toDocumentY y: CGFloat, animated: Bool) {
         noteProgrammaticScroll("scroll to \(Int(y))")
-        guard let view else { return }
-        view.updateNow()
-        guard let scroll = feedScroll else { return }
-        view.scroll(scroll, toOffset: y + insets.top, animated: animated)
+        view?.updateNow()
+        view?.scrollRows(in: scrollId, to: y + insets.top, animated: animated)
     }
+
+    func stopScroll() { if let y = feedScroll?.scrollOffset.y { view?.scrollRows(in: scrollId, to: y, animated: false) } }
+
+    func hold(_ anchor: LoomView.LoomScrollPosition, updatesNow: Bool = false) { view?.holdRows(in: scrollId, at: anchor, updatesNow: updatesNow) }
+
+    func release() { view?.holdRows(in: scrollId, at: nil, updatesNow: false) }
 
     func scroll(to target: NewsFeedScroll) {
         switch target {
@@ -681,31 +671,24 @@ final class NewsFeedList {
         layout.modeAnchor(stableId: stableId, line: line, shown: shown, keepsTop: keepsTop, documentOffset: documentOffset.y)
     }
 
-    private func readingLineAnchor(_ view: LoomView, scroll: Element) -> LoomView.LoomScrollPosition? {
-        guard let visible = view.scrollPosition(of: scroll) else { return nil }
-        guard let list = newsLazyList(in: view, scroll: scroll), let first = view.rowIndex(of: visible.key, in: list, hint: nil) else { return visible }
-        let frame = NewsListFrame(height: scroll.frame.height, topInset: insets.top, bottomInset: insets.bottom)
-        guard let (index, offset) = NewsListHold.readingRow(from: first, shownAt: visible.offset, offsets: list.rowOffsets, heights: list.rowHeightList, in: frame) else { return visible }
-        let key: Value?
-        if let slots = list.lazyRows, index < slots.count, let row = slots[index] {
-            key = view.rowKey(of: row)
-        } else if case let .record(record)? = publishedRecords.indices.contains(index) ? publishedRecords[index] : nil {
-            key = record["key"]
-        } else {
-            key = nil
-        }
-        return key.map { LoomView.LoomScrollPosition(key: $0, offset: offset) } ?? visible
+    private func readingLineAnchor(height: CGFloat) -> LoomView.LoomScrollPosition? {
+        guard let visible = view?.rowPosition(in: scrollId) else { return nil }
+        let frame = NewsListFrame(height: height, topInset: insets.top, bottomInset: insets.bottom)
+        guard let first = visible.key.asInt.flatMap(rows.row(forKey:)).flatMap(index(of:)),
+              let (index, offset) = NewsListHold.readingRow(from: first, shownAt: visible.offset, offsets: layout.offsets, heights: allItems.map(\.height), in: frame),
+              let key = rows.key(of: allItems[index]) else { return visible }
+        return LoomView.LoomScrollPosition(key: .int(key), offset: offset)
     }
 
     private func holdScrollPosition(revealing revealed: AnyHashable? = nil) -> LoomView.LoomScrollPosition? {
-        guard let view, let held = feedScroll else { return nil }
+        guard let scroll = feedScroll else { return nil }
         let anchor: LoomView.LoomScrollPosition?
         if let revealed, let item = item(stableId: revealed), let key = rows.key(of: item) {
             anchor = LoomView.LoomScrollPosition(key: .int(key), offset: insets.top)
         } else {
-            anchor = readingLineAnchor(view, scroll: held)
+            anchor = readingLineAnchor(height: scroll.frame.height)
         }
-        if let anchor { view.setScrollPosition(anchor, in: held, updateImmediately: false) }
+        if let anchor { hold(anchor) }
         return anchor
     }
 
@@ -717,10 +700,10 @@ final class NewsFeedList {
     private func releaseIfPlaced(_ anchor: LoomView.LoomScrollPosition) {
         guard let view, let held = feedScroll else { return }
         let key = anchor.key.asInt
-        let placed = view.scrollPosition(of: held).flatMap { $0.key == anchor.key ? $0.offset : nil }
+        let placed = view.rowPosition(in: scrollId).flatMap { $0.key == anchor.key ? $0.offset : nil }
         if NewsListHold.ends(wanted: anchor.offset, placed: placed, rowTop: key.flatMap { rows.rowTop(key: $0) }, isGone: key.map { rows.row(forKey: $0) == nil } ?? false,
                              scrollOffset: held.scrollOffset.y, maxOffset: held.contentSize.height - held.frame.height) {
-            view.setScrollPosition(nil, in: held, updateImmediately: false)
+            release()
         }
     }
 
@@ -770,14 +753,9 @@ final class NewsFeedList {
     }
 
     private var isMoving: Bool {
-        if speed.hasMomentum(at: PlatformClock.now) || isTouchedRecently { return true }
-        guard let view, let scroll = feedScroll else { return false }
-        return view.isGliding(scroll)
-    }
-
-    private var isTouchedRecently: Bool {
-        guard let view, let scroll = feedScroll, view.isScrollTouched(scroll) else { return false }
-        return momentumMerges.isTouched(scrolledAt: speed.sampledAt, at: PlatformClock.now)
+        if speed.hasMomentum(at: PlatformClock.now) { return true }
+        guard let shown = view?.shownScroll(in: scrollId) else { return false }
+        return shown.glides || shown.touched && momentumMerges.isTouched(scrolledAt: speed.sampledAt, at: PlatformClock.now)
     }
 
     private func applyMomentumMerges() {
@@ -870,14 +848,14 @@ final class NewsFeedList {
         isUnloaded = false
         clearRestoreState()
         NewsFeedTrace.section("hold") {
-            if let reading, let view, let held = feedScroll,
+            if let reading, view != nil,
                let row = (transition.inserted + transition.updated).first(where: { $0.1.stableId == reading.stableId })?.1 ?? item(stableId: reading.stableId),
                let key = rows.key(of: row) {
                 anchor = LoomView.LoomScrollPosition(key: .int(key), offset: reading.top(height: row.height))
-                view.setScrollPosition(anchor, in: held, updateImmediately: false)
-            } else if let preset, let view, let held = feedScroll {
+                anchor.map { hold($0) }
+            } else if let preset, feedScroll != nil {
                 anchor = preset
-                view.setScrollPosition(preset, in: held, updateImmediately: false)
+                hold(preset)
             } else if revealed != nil || (NewsListHold.holds(transition.scroll, scrollOffset: documentOffset.y + insets.top) && layout.changesHeights(transition)) {
                 anchor = holdScrollPosition(revealing: revealed)
             }
@@ -900,14 +878,13 @@ final class NewsFeedList {
         NewsFeedTrace.section("sticky") { syncStickyAvatars(holding: anchor) }
         let layoutStarted = ProcessInfo.processInfo.systemUptime
         if restoresPosts { NewsFeedTrace.log("\(scrollId) merge restores a hidden post: no appear fade") }
-        NewsFeedTrace.section("layout") { view?.updateNow(quietAppears: restoresPosts) }
+        NewsFeedTrace.section("layout") { restoresPosts ? view?.updateQuietly() : view?.updateNow() }
         let layoutEnded = ProcessInfo.processInfo.systemUptime
         NewsFeedTrace.section("land") {
-            observeLiveScroll()
             if let anchor {
                 releaseIfPlaced(anchor)
             } else {
-                if releasesRestoreHold, let view, let held = feedScroll { view.setScrollPosition(nil, in: held, updateImmediately: false) }
+                if releasesRestoreHold { release() }
                 scroll(to: transition.scroll)
             }
         }
@@ -917,7 +894,7 @@ final class NewsFeedList {
 
     func switchMode(_ transition: NewsFeedUpdate, anchor: NewsFeedModeAnchor?) {
         applyMomentumMerges()
-        guard !isParked, !isRestoring, !isUnloaded, let view, let scroll = feedScroll, frame.height > 0, layout.isPlaced,
+        guard !isParked, !isRestoring, !isUnloaded, let view, feedScroll != nil, frame.height > 0, layout.isPlaced,
               transition.onlyUpdates else {
             merge(transition)
             return
@@ -943,9 +920,9 @@ final class NewsFeedList {
         NewsFeedTrace.section("sticky") { syncStickyAvatars(holding: position) }
         switchRange = nil
         rows.eagerBudget = NewsFeedRows.recordBudget
-        if let position { view.anchorNextUpdate(position, in: scroll) }
+        if let position { view.holdRows(in: scrollId, at: position, once: true, updatesNow: false) }
         shiftingProgrammatically = true
-        NewsFeedTrace.section("layout") { view.updateNow(movingRows: NewsMorphMotion.modeDuration) }
+        NewsFeedTrace.section("layout") { view.updateQuietly(movingRows: NewsMorphMotion.modeDuration) }
         shiftingProgrammatically = false
         absorbProgrammaticShift()
         pacing.settle(until: ProcessInfo.processInfo.systemUptime + NewsMorphMotion.modeDuration)
@@ -1031,66 +1008,9 @@ final class NewsFeedList {
         if coalesced { NewsViewUpdates.shared.request(view) } else { NewsFeedTrace.section("layout") { view?.updateNow() } }
     }
 
-    private func forEachVisibleLazyRow(margin: CGFloat = 0, _ body: (Element?, CGFloat) -> Void) -> LoomView? {
-        guard let view, let scroll = feedScroll, let list = newsLazyList(in: view, scroll: scroll), let slots = list.lazyRows else { return nil }
-        let offsets = list.rowOffsets
-        let heights = list.rowHeightList
-        let count = min(offsets.count, slots.count, heights.count)
-        let parent = list.layoutParent?.frame.minY ?? 0
-        let top = scroll.scrollOffset.y - margin
-        let bottom = scroll.scrollOffset.y + scroll.frame.height + margin
-        for index in 0 ..< count {
-            let rowTop = offsets[index] + parent
-            guard rowTop < bottom, rowTop + heights[index] > top, heights[index] > 0.5 else { continue }
-            body(slots[index], heights[index])
-        }
-        return view
-    }
-
-    @discardableResult
-    func realizeLandedStubs() -> (stubs: Int, stale: Int) {
-        let stubbed = rows.stubbedKeys
-        var stubs: [Int] = []
-        var stale: [Int] = []
-        guard let view = forEachVisibleLazyRow(margin: (feedScroll?.frame.height ?? 0) / 2, { row, _ in
-            guard let row, let key = NewsFeedRows.rowKey(elementId: row.style.id) else { return }
-            if stubbed.contains(key) {
-                stubs.append(key)
-            } else if row.children.isEmpty, rows.row(forKey: key) is NewsPostRowItem {
-                stale.append(key)
-            }
-        }) else { return (0, 0) }
-        if !stubs.isEmpty { realize(keys: stubs, reason: "visible stubs") }
-        if !stale.isEmpty, let refreshed = rows.refresh(keys: stale) {
-            publishKeys(refreshed, traced: false)
-            view.updateNow()
-        }
-        return (stubs.count, stale.count)
-    }
-
     func laidOutTop(index: Int) -> CGFloat? {
-        guard allItems.indices.contains(index), let view, let scroll = feedScroll, let key = rows.key(of: allItems[index]),
-              let list = newsLazyList(in: view, scroll: scroll), let row = view.rowIndex(of: .int(key), in: list, hint: index),
-              row < list.rowOffsets.count else { return nil }
-        return list.rowOffsets[row] + (list.layoutParent?.frame.minY ?? 0)
-    }
-
-    func unrealizedVisibleRows() -> Int {
-        var missing = 0
-        _ = forEachVisibleLazyRow { row, _ in if row == nil { missing += 1 } }
-        return missing
-    }
-
-    @discardableResult
-    func renderUnrenderedVisibleRows() -> Int {
-        var repaired = 0
-        let view = forEachVisibleLazyRow { row, _ in
-            guard let row, self.view?.hasDrawing(in: row) == false else { return }
-            row.invalidateLayout()
-            repaired += 1
-        }
-        if repaired > 0 { view?.updateNow() }
-        return repaired
+        guard let item = item(at: index), let top = rows.key(of: item).flatMap({ rows.rowTop(key: $0) }) else { return nil }
+        return top + documentOffset.y
     }
 
     private func realizeVisibleStubs() {
@@ -1140,7 +1060,6 @@ final class NewsFeedList {
         syncOffsetsIfNeeded()
         updatePrefetch()
         refreshStickyAvatars()
-        observeLiveScroll()
         scrollListeners.forEach { $0() }
         let range = visibleRows()
         if !NSEqualRanges(range, lastRange) {
@@ -1170,40 +1089,21 @@ final class NewsFeedList {
     }
 
     private func cancelRestoreHoldForUser() {
-        guard restoreHeld, let view, let scroll = feedScroll else { return }
+        guard restoreHeld else { return }
         restoreHeld = false
-        view.setScrollPosition(nil, in: scroll, updateImmediately: false)
-        NewsFeedTrace.log("\(scrollId) unload restore hold cancelled by user at \(scroll.scrollOffset.y)")
+        release()
+        NewsFeedTrace.log("\(scrollId) unload restore hold cancelled by user at \(documentOffset.y + insets.top)")
     }
 
-    private func observeLiveScroll() {
-        guard !liveStarted.isEmpty || restoreHeld, let view, liveObserver?.view !== view else { return }
-        if let liveObserver { liveObserver.view.removeLiveScrollObserver(liveObserver.id) }
-        let id = view.addLiveScrollObserver { [weak self] element, started in
-            guard let self, element.style.id == self.scrollId else { return }
-            if started {
-                self.userScrollUntil = .infinity
-                self.userScrollStarted = ProcessInfo.processInfo.systemUptime
-                self.cancelRestoreHoldForUser()
-                self.liveStarted.forEach { $0() }
-            } else {
-                self.userScrollUntil = ProcessInfo.processInfo.systemUptime + Self.userMomentumWindow
-                self.liveEnded.forEach { $0() }
-            }
+    func liveScroll(started: Bool) {
+        if started {
+            userScrollUntil = .infinity
+            userScrollStarted = ProcessInfo.processInfo.systemUptime
+            cancelRestoreHoldForUser()
+            liveStarted.forEach { $0() }
+        } else {
+            userScrollUntil = ProcessInfo.processInfo.systemUptime + Self.userMomentumWindow
+            liveEnded.forEach { $0() }
         }
-        liveObserver = (view, id)
     }
-}
-
-func newsIsInsideLayout(_ element: Element, _ ancestor: Element) -> Bool {
-    var current = element.layoutParent
-    while let candidate = current {
-        if candidate === ancestor { return true }
-        current = candidate.layoutParent
-    }
-    return false
-}
-
-func newsLazyList(in view: LoomView, scroll: Element) -> Element? {
-    view.pageLists.first { newsIsInsideLayout($0, scroll) }
 }

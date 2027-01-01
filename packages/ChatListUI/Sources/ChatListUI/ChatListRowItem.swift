@@ -63,42 +63,24 @@ struct ChatListMonoForumCaption {
 }
 
 final class ChatListMiniAppMenu {
-    private final class Selection {
-        let caption: String
-        let word: String
-
-        init(caption: String, word: String) {
-            self.caption = caption
-            self.word = word
-        }
-    }
-
-    private let selections = NSMapTable<AnyObject, Selection>(keyOptions: [.weakMemory, .objectPointerPersonality], valueOptions: .strongMemory)
+    private var selection: (button: String, caption: String, word: String)?
     private let copy: (String) -> Void
 
     init(copy: @escaping (String) -> Void = LoomView.copyPlainText) {
         self.copy = copy
     }
 
-    func show(key: String, text: String, in view: LoomView) {
-        guard let event = view.menuInput, let button = view.element(id: "mini-app-" + key) else { return }
+    func show(key: String, text: String, in view: any LoomPageView) {
+        guard let event = view.menuInput, let button = view.pageRect(id: "mini-app-" + key) else { return }
         let point = view.convert(event.locationInWindow, from: nil)
-        let x = point.x - view.rect(of: button).minX
-        let items = makeCopyItems(for: button, caption: text, x: x)
-        LoomMenuHost.present(items, event: event, for: view)
+        LoomMenuHost.present(makeCopyItems(for: key, caption: text, x: point.x - button.minX), event: event, for: view)
     }
 
-    func makeCopyItems(for button: AnyObject, caption: String, x: CGFloat) -> [ContextMenuItem] {
-        let word: String?
-        if let existing = selections.object(forKey: button), existing.caption == caption {
-            word = existing.word
-        } else {
-            selections.removeObject(forKey: button)
-            word = Self.word(in: caption, at: x)
-            if let word {
-                selections.setObject(Selection(caption: caption, word: word), forKey: button)
-            }
+    func makeCopyItems(for button: String, caption: String, x: CGFloat) -> [ContextMenuItem] {
+        if selection?.button != button || selection?.caption != caption {
+            selection = Self.word(in: caption, at: x).map { (button, caption, $0) }
         }
+        let word = selection?.word
         return LoomMenuHost.copyItems(linkTitle: nil, resolved: false, translation: nil) { [copy] in
             if let word { copy(word) }
         }
@@ -596,8 +578,7 @@ public class ChatListRowItem: ChatListRow {
     }
 
     public var titleWidth: CGFloat {
-        let peer = renderedPeer?.chatOrMonoforumMainPeer?._asPeer() ?? self.peer
-        var offset = peer.map { ChatListLoomRows.statusReserve($0, accountPeerId: context.peerId) } ?? 0
+        var offset: CGFloat = 0
         if isMuted { offset += theme.icons[.dialogMuteImage].backingSize.width + 4 }
         if isSecret { offset += 10 }
         if let monoforumCaption { offset += monoforumCaption.size.width + 10 }

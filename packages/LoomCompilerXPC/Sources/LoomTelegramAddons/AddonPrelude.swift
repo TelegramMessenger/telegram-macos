@@ -19,11 +19,12 @@ public enum LoomAddonPrelude {
         Image("composer:" + style + ";" + font + ";" + str(size) + ";" + color + ";" + placeholder + ";" + accent + ";" + commandPrefix).fillWidth().frame(height: height > 0 ? height : (style == "glass" ? 44 : max(24, size + 10))).opacity(0).accessibility(role: "none")
     }
     func removeRowName(title) = title
+    func nearsLimit(length, limit) = length >= floor(limit / 3) * 2
     """
 
     public static let strippedModifiers = ["markdown", "onLink"]
 
-    public static let strippedStatements = ["Media(", "l10n("]
+    public static let strippedStatements = ["Media(", "l10n(", "PeerNameMarks("]
 
     public static let icons: Set<String> = [
         "next", "check", "icon.emptySearch", "icon.chatToggleSelected", "icon.chatToggleUnselected", "icon.peerCheck",

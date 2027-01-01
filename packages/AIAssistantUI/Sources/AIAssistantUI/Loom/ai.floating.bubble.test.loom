@@ -47,6 +47,7 @@ test "the soap bubble shows its film, avatars and core from the frame it is give
     expect(!element("soap.film").exists)
     handle("showSoap", args: [["membrane": ["d": "M8 48C8 26 26 8 48 8C70 8 88 26 88 48C88 70 70 88 48 88C26 88 8 70 8 48Z", "x": 100, "y": 200, "w": 96, "h": 96, "cx": 148, "cy": 248, "rx": 40, "ry": 40, "o": 1, "thin": 0, "turn": 0], "o": 1, "avatars": [["id": "1", "image": "", "more": 3, "x": 148, "y": 248, "k": 1, "turn": 0, "o": 1]], "core": ["x": 148, "y": 248, "o": 0.5], "drops": [], "gathered": 1, "popped": false]])
     expect(element("soap.film").exists && element("soap.rim").exists && element("soap.core").exists && element("soap.avatar.1").exists)
+    expect(element("cloud").frame.width == 62)
     handle("showSoap", args: [["membrane": nil, "o": 1, "avatars": [], "core": nil, "drops": [[10, 10, 20, 20]], "gathered": 1, "popped": true]])
     expect(!element("soap.film").exists && !element("soap.core").exists && element("soap.drop.0").exists)
 }
@@ -127,4 +128,96 @@ test "each busy indicator gets its own slot and none shows without one" {
         "selected": 0, "unread": 0,
     ])
     expect(element("busy-3").exists && !element("busy-2").exists)
+}
+
+test "the busy portrait settles for 650 ms before the avatar takes over" {
+    set(bubble: ["busySlot": 1, "faceInputs": ["busy": true, "hasAvatar": true, "hasBusyIndicator": true]])
+    expect(element("mosaic").exists && !element("cloud").exists)
+    set(bubble: ["busySlot": 0, "faceInputs": ["busy": false, "hasAvatar": true]])
+    advance(640)
+    expect(element("mosaic").exists)
+    advance(20)
+    expect(!element("mosaic").exists && !element("cloud").exists && element("busy-1").exists)
+    advance(300)
+    expect(!element("busy-1").exists)
+}
+
+test "a new run survives the previous sparkle completion" {
+    set(bubble: ["busySlot": 1, "faceInputs": ["busy": true, "hasBusyIndicator": true]])
+    expect(element("cloud").exists)
+    set(bubble: ["busySlot": 0, "faceInputs": ["busy": false]])
+    expect(element("activityBadge").exists)
+    advance(2700)
+    set(bubble: ["busySlot": 2, "faceInputs": ["busy": true, "hasBusyIndicator": true]])
+    advance(400)
+    expect(element("busy-2").exists && element("cloud").exists && !element("activityBadge").exists)
+    set(bubble: ["busySlot": 0, "faceInputs": ["busy": false]])
+    advance(3020)
+    expect(!element("activityBadge").exists && !element("cloud").exists)
+    set(bubble: ["busySlot": 3, "faceInputs": ["busy": true, "hasBusyIndicator": true, "animated": true]])
+    expect(!state("snap"))
+}
+
+test "returning to the bubble after the portrait hold shows the ordinary face" {
+    set(bubble: ["busySlot": 1, "faceInputs": ["busy": true, "hasAvatar": true, "hasBusyIndicator": true]])
+    set(bubble: ["busySlot": 0, "faceInputs": ["busy": false, "hasAvatar": true]])
+    advance(660)
+    expect(state("heldSlot") == 1)
+    set(chatSurface: true)
+    advance(300)
+    set(chatSurface: false)
+    expect(element("avatar").visible && !element("busy-1").exists && state("lastNonDuckFace") == "avatar")
+}
+
+test "late avatar delivery cannot replace the finishing sparkles" {
+    set(bubble: ["busySlot": 1, "faceInputs": ["busy": true, "hasBusyIndicator": true]])
+    set(bubble: ["busySlot": 0, "faceInputs": ["busy": false, "hasAvatar": false]])
+    advance(300)
+    set(bubble: ["busySlot": 0, "faceInputs": ["busy": false, "hasAvatar": true]])
+    advance(400)
+    expect(element("activityBadge").exists && !element("mosaic").exists)
+    advance(2320)
+    expect(!element("busy-1").exists)
+}
+
+test "losing the avatar preserves the portrait finish and hold" {
+    set(bubble: ["busySlot": 2, "faceInputs": ["busy": true, "hasAvatar": true, "hasBusyIndicator": true]])
+    set(bubble: ["busySlot": 0, "faceInputs": ["busy": false, "hasAvatar": true]])
+    advance(300)
+    set(bubble: ["busySlot": 0, "faceInputs": ["busy": false, "hasAvatar": false]])
+    expect(element("mosaic").exists && !element("activityBadge").exists)
+    advance(360)
+    expect(element("busy-2").exists && !element("mosaic").exists)
+    advance(300)
+    expect(!element("busy-2").exists)
+}
+
+test "reply and duck faces do not run a hidden cloud" {
+    set(bubble: ["busySlot": 3, "faceInputs": ["busy": true, "hasBusyIndicator": true]])
+    expect(element("cloud").exists)
+    set(bubble: ["busySlot": 3, "faceInputs": ["busy": true, "hasBusyIndicator": true, "eagerness": 2]])
+    expect(!element("cloud").exists)
+    set(bubble: ["busySlot": 3, "duck": true, "faceInputs": ["busy": true, "hasBusyIndicator": true, "duck": true]])
+    expect(!element("cloud").exists)
+}
+
+test "Reduce Motion keeps busy dots or a whole portrait with a ring and skips the finish" {
+    scenario("reduced")
+    set(bubble: ["busySlot": 1, "faceInputs": ["busy": true, "hasBusyIndicator": true]])
+    expect(element("cloud").exists && element("cloud").frame.width == 48)
+    set(bubble: ["busySlot": 0, "faceInputs": ["busy": false]])
+    expect(!element("cloud").exists && !element("activityBadge").exists && element("icon").visible)
+    set(bubble: ["busySlot": 2, "faceInputs": ["busy": true, "hasBusyIndicator": true, "hasAvatar": true]])
+    expect(element("avatar").visible && element("ring").exists && !element("mosaic").exists)
+    set(bubble: ["busySlot": 0, "faceInputs": ["busy": false, "hasAvatar": true]])
+    expect(element("avatar").visible && !element("ring").exists && !element("busy-2").exists)
+    set(chatSurface: true)
+    handle("showSoap", args: [["core": ["x": 61, "y": 61, "o": 1], "o": 1, "avatars": [], "drops": []]])
+    expect(element("soap.core").exists && element("cloud").frame.width == 62)
+}
+
+test "turning on Reduce Motion ends the sparkle immediately" {
+    scenario("reduceDuringFinish")
+    expect(!element("busy-1").exists && element("icon").visible)
+    expect(state("finishAt") == nil && state("activeSlot") == 0)
 }

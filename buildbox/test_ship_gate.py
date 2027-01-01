@@ -356,7 +356,7 @@ class RealRepositoryTests(unittest.TestCase):
         if not (root / "tools/agent-harness/Package.swift").exists() or gate.resolve(str(root), "HEAD") is None:
             self.skipTest("not in the Telegram checkout")
         directories, inner = gate.package_closure(str(root), "HEAD", gate.DICTATOR_ROOT)
-        self.assertTrue({"packages/NeuralActivityViews/", "packages/LoomWidgets/", "packages/LoomCompilerXPC/",
+        self.assertTrue({"packages/LoomWidgets/", "packages/LoomCompilerXPC/",
                          "packages/LoomStore/", "packages/Colors/"} <= directories, directories)
         self.assertIn("", inner.get("tools/agent-harness", set()))
         self.assertIn("", inner.get("packages/Loom", set()))

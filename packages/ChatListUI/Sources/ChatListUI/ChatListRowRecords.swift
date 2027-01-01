@@ -5,7 +5,6 @@ import TelegramCore
 import SwiftSignalKit
 import TelegramContext
 import Localization
-import InlineStickerLayer
 import TelegramTheme
 import TelegramUtils
 import ChatModeTypes
@@ -340,13 +339,6 @@ enum ChatListLoomRows {
         return max(lineHeight + floor(lineHeight * 0.12) + 7, ceil(LoomTextMetrics.width(text, font: badgeFont, trailingWhitespace: false)) + 8)
     }
 
-    static func statusReserve(_ peer: EngineRawPeer, accountPeerId: EnginePeer.Id) -> CGFloat {
-        guard peer.id != accountPeerId else { return 0 }
-        return [false, true].reduce(0) { reserved, left in
-            reserved + (PremiumStatusControl.controlSize(peer, false, left: left).map { $0.width + 4 } ?? 0)
-        }
-    }
-
     static func appendRowPeers(_ item: EngineChatList.Item, to peers: inout [EngineRawPeer], includeAuthors: Bool = true) {
         if let peer = item.renderedPeer.chatMainPeer?._asPeer() {
             if peers.last !== peer { peers.append(peer) }
@@ -512,7 +504,7 @@ enum ChatListLoomRows {
         "canPreview", "chatType", "closed", "closedTopic", "community", "date", "dateContext", "failed", "forum", "forumOpen", "forumSelected", "forwarded", "gram",
         "hidden", "id", "inset", "kind", "mediaPreviews", "mention", "miniApp",
         "miniAppButton", "miniAppTextWidth", "monoforum", "muted", "myNotes", "next", "online", "outgoingRead", "peerId", "peerKind", "peerStatus", "pinned", "poll",
-        "reaction", "secret", "senderAvatar", "senderName", "senderPost", "sending", "short", "spoken", "stack", "star", "statusReserve",
+        "reaction", "secret", "senderAvatar", "senderName", "senderPost", "sending", "short", "spoken", "stack", "star", "statusTitle",
         "story", "storyReply", "swipe", "tagLayout", "tags", "text", "timer", "title", "titleColor",
         "topic", "topicIcon", "topicSender", "topicYMD", "topics", "typing",
     ])
@@ -888,7 +880,7 @@ enum ChatListLoomRows {
             spoken(preview, for: draft == nil ? message : nil),
             .bool(peer.isCommunity),
             .bool(channel?.subscriptionUntilDate != nil),
-            .double(Double(statusReserve(titlePeer, accountPeerId: context.peerId))),
+            titlePeer.id == context.peerId ? .null : titlePeer.id == peer.id && peerStatus != .null ? peerStatus : .record(LoomPeerRecord.marks(titlePeer)),
             story,
             .bool(storyReply),
             swipes,

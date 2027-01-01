@@ -362,6 +362,8 @@ func presentCall(now) {
     dominant = staged
     data = mergeRecord(data, mergeRecord(call, [
         "ready": true,
+        "hasMessagesSetting": call.messagesEnabled != nil,
+        "commentsEnabled": call.messagesEnabled == true,
         "peerTitle": call.peer.title,
         "callPeerId": call.peer.peerId,
         "streamPeer": call.isStream ? call.peer : nil,
@@ -705,12 +707,18 @@ on togglePeersHidden() {
 }
 on zoomWindow() { ui.publish(["zoomWindow"]) }
 on inviteMembers() { ui.publish(["inviteMembers"]) }
-on membersInvited(conference) { if !conference { ui.success(2) } }
+on membersInvited(conference, picked, invited, channel) {
+    if picked > 0 {
+        if invited > 0 || channel {
+            if !conference { ui.success(2) }
+        } else {
+            ui.toast(l10n("UnknownError"))
+        }
+    }
+}
 on notice(kind) {
     if kind == "unknownError" {
         ui.info(l10n("UnknownError"))
-    } else if kind == "inviteFailed" {
-        ui.toast(l10n("UnknownError"))
     } else if kind == "videoFailed" {
         ui.toast(l10n("VoiceChat.Tooltip.VideoFailed"))
     } else if kind == "screencastFailed" {

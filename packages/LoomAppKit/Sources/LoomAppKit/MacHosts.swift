@@ -138,16 +138,16 @@ extension LoomHostedSpritePipeline: SpriteProgram {
         return { if let observer { CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .commonModes) } }
     }
 
-    func tooltip(_ rects: [CGRect], in view: LoomView, text: @escaping () -> String) -> AnyObject { HoverTooltip(rects, in: view, text: text) }
+    func tooltip(_ rects: [CGRect], in view: any LoomPageView, text: @escaping () -> String) -> AnyObject? { HoverTooltip(rects, in: view, text: text) }
     func trackHover(_ view: LoomView, moved: ((CGPoint?) -> Void)?, exited: @escaping () -> Void) -> AnyObject { HoverTracker(view, moved: moved, exited: exited) }
 
-    func dragFile(_ path: String, from view: LoomView, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, ended: @escaping () -> Void) -> AnyObject? {
+    func dragFile(_ path: String, from view: any LoomPageView, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, ended: @escaping () -> Void) -> AnyObject? {
         let session = DragSession { _, _ in ended() }
         session.begin(NSURL(fileURLWithPath: path), from: view, event: event, frame: frame, image: image, size: frame.size)
         return session
     }
 
-    func dragToken(_ token: String, from view: LoomView, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, size: CGSize,
+    func dragToken(_ token: String, from view: LoomPlatformView, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, size: CGSize,
                    moved: @escaping (CGPoint) -> Void, ended: @escaping (CGPoint, CGRect?) -> Void) -> AnyObject? {
         let session = AppDragSession(token, moved: moved, ended: ended)
         session.begin(token.pasteboardItem(.loomAppDrag), from: view, event: event, frame: frame, image: image, size: size)

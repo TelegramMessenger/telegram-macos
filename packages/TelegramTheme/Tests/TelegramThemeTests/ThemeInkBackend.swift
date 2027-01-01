@@ -1,6 +1,7 @@
 #if !os(macOS)
+import CLoomBridge
 import Foundation
-import LoomApp; import LoomCore; import LoomGeometry; import LoomUI
+import LoomApp; import LoomBridge; import LoomCore; import LoomGeometry; import LoomUI
 @testable import TelegramTheme
 
 final class ThemeInkBackend: LoomInkBackend {
@@ -26,51 +27,10 @@ final class ThemeInkBackend: LoomInkBackend {
     func draw(_ scene: LoomInkScene, in context: LoomDrawingContext, dirtyRect: CGRect) -> Bool { false }
 
     private func traced(_ picture: LoomVectorPicture) -> LoomPixelImage? {
-        let content = picture.vector.content, box = content.viewBox.map { CGFloat($0) }
-        let x = picture.size.width / box[2], y = picture.size.height / box[3]
-        let width = Int((picture.size.width * picture.scale).rounded()), height = Int((picture.size.height * picture.scale).rounded())
-        var coverage = [Double](repeating: 0, count: width * height)
-        var groups: [(end: Int, transform: CGAffineTransform, opacity: Float, clip: Int32)] = []
-        func mask(_ node: VectorNode, _ transform: CGAffineTransform, _ paint: String) -> [Double]? {
-            var path = "", point = Int(node.pointStart)
-            for verb in content.verbs[Int(node.verbStart) ..< Int(node.verbStart + node.verbCount)] {
-                path += ["M", "L", "Q", "C", "Z"][Int(verb)]
-                for _ in 0 ..< (VectorVerb(rawValue: verb)?.pointCount ?? 0) {
-                    path += "\(content.points[point]) \(content.points[point + 1]) "
-                    point += 2
-                }
-            }
-            let svg = "<path transform=\"matrix(\(transform.a) \(transform.b) \(transform.c) \(transform.d) \(transform.tx) \(transform.ty))\" d=\"\(path)\" \(paint)/>"
-            guard let mask = ThemeShapeMasks.shared.mask(svg, size: picture.size, scale: picture.scale), mask.width == width, mask.height == height else { return nil }
-            return (0 ..< width * height).map { Double(mask.pixels[$0 / width * mask.bytesPerRow + $0 % width * 4 + 3]) / 255 }
-        }
-        for (index, node) in content.nodes.enumerated() {
-            while let last = groups.last, last.end <= index { groups.removeLast() }
-            let parent = groups.last
-            let transform = content.transform(node.transform).concatenating(parent?.transform ?? CGAffineTransform(a: x, b: 0, c: 0, d: y, tx: -box[0] * x, ty: -box[1] * y))
-            let opacity = node.opacity * (parent?.opacity ?? 1), clip = node.clip >= 0 ? node.clip : parent?.clip ?? -1
-            if node.group {
-                groups.append((Int(node.end), transform, opacity, clip))
-                continue
-            }
-            let fill = node.fill.isNone ? "fill=\"none\"" : "fill=\"#000\" fill-opacity=\"\(node.fillOpacity)\" fill-rule=\"\(node.evenOdd ? "evenodd" : "nonzero")\""
-            let stroke = node.stroke.isNone ? "" : "stroke=\"#000\" stroke-opacity=\"\(node.strokeOpacity)\" stroke-width=\"\(node.strokeWidth)\""
-            guard var shape = mask(node, transform, fill + " " + stroke) else { continue }
-            if clip >= 0 {
-                let area = content.clips[Int(clip)]
-                var inside = [Double](repeating: 0, count: width * height)
-                for part in content.clipNodes[Int(area.start) ..< Int(area.end)] {
-                    let place = content.transform(part.transform).concatenating(content.transform(area.transform)).concatenating(transform)
-                    if let next = mask(part, place, "fill=\"#000\"") { inside = zip(inside, next).map { max($0, $1) } }
-                }
-                shape = zip(shape, inside).map { $0 * $1 }
-            }
-            coverage = zip(coverage, shape).map { $0 + $1 * Double(opacity) * (1 - $0) }
-        }
-        let tint = picture.tint ?? .black
-        let color = [tint.blue, tint.green, tint.red, 1].map { Double($0 * tint.alpha) }
-        let pixels = coverage.flatMap { part in color.map { UInt8(($0 * part * 255).rounded()) } }
-        return LoomPixelImage(width: width, height: height, bytesPerRow: width * 4, pixels: pixels)
+        let width = Int((picture.size.width * picture.scale).rounded()), height = Int((picture.size.height * picture.scale).rounded()), bytes = picture.vector.encoded()
+        guard let pixels = try? loom_picture_vector(width, height, 0xff, .max, LoomVectorPlacement(), bytes, bytes.count).bytes(),
+              let image = LoomPixelImage(width: width, height: height, bytesPerRow: width * 4, pixels: pixels) else { return nil }
+        return LoomImage(image).image(scale: 1, tint: picture.tint)
     }
 
     func image(of scene: LoomInkScene, width: Int, height: Int, space: LoomColorSpace?, over previous: LoomPixelImage?) -> LoomPixelImage? {

@@ -188,7 +188,7 @@ func statusSet() = data.isPremium && (data.header.emojiStatusId != nil || data.h
 func rowIcon(name) = rowIcons[name]
 
 func toned(name) = data.monochrome ? "gray:" + name : name
-func icon(name) = rowIcon(name) ?? (name == "money" ? toned("icon.settingsMoney")
+func icon(name) = rowIcon(name) ?? (name == "money" ? toned("theme:Icon_SettingsMoney")
     : name == "notificationsDenied" ? toned("theme:Icon_MessageSentFailed")
     : name == "dictator" ? "icon.dictator" + (data.dictator?.installed ? ":installed" : "")
     : "settingsRoot:\(data.g):\(name)")
@@ -505,7 +505,7 @@ component SectionRowContent(id, title, image, active, value, trailing, after, is
                 SettingsSectionIcon(image: image, name: name, iconSize: iconSize, imageColumn: imageColumn)
             }
         } else if image == "money" {
-            Icon(name: data.monochrome ? "gray:icon.settingsMoney" : "icon.settingsMoney", size: 24).margin(trailing: 10)
+            Icon(name: data.monochrome ? "gray:theme:Icon_SettingsMoney" : "theme:Icon_SettingsMoney", size: 24).margin(trailing: 10)
         } else if image == "dictator" {
             let name = "icon.dictator" + (data.dictator?.installed ? ":installed" : "")
             if data.monochrome {

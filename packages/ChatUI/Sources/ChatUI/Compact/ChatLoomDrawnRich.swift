@@ -283,20 +283,11 @@ enum ChatLoomDrawnRich {
         source.hasPrefix(mediaPrefix) && hostedKinds.contains { source.contains($0) }
     }
 
-    static let webpageStickerKinds = ["sticker", "prize"]
-    private static let hostedKinds = (["live", "glive", "video", "gvideo", "round"] + webpageStickerKinds).map { ":wp:\($0)." }
-        + [":rt:video.", ":gw:"]
-
-    static func webpageStickerLayer(argument: String, host: ChatLoomWebpageHost) -> LoomHostedLayer? {
-        guard let kind = argument.split(separator: ".", maxSplits: 1).first, webpageStickerKinds.contains(String(kind)) else { return nil }
-        return ChatLoomDrawnFileStickerLayer { [weak host] in
-            host.flatMap { ChatLoomDrawnWebpage.stickerFile(argument: argument, host: $0) }
-        }
-    }
+    private static let hostedKinds = ["live", "glive", "video", "gvideo", "round"].map { ":wp:\($0)." }
+        + [":rt:video."]
 
     static func hostedLayer(owner: ChatLoomDrawnRows, source: String) -> LoomHostedLayer? {
         guard hostsLayer(source), let (key, kind, value) = parse(source, owner: owner) else { return nil }
-        if kind == "gw" { return ChatLoomDrawnGiveaway.hostedLayer(argument: value) }
         if kind == "rt" {
             guard let item = owner.rowItem?(key) as? ChatCompactTextItem else { return nil }
             let video = value.split(separator: ".").map(String.init)
@@ -304,7 +295,6 @@ enum ChatLoomDrawnRich {
             return ChatLoomDrawnWebpageLiveLayer(richItem: item, index: index, square: video[2] == "1", round: video[2] == "2")
         }
         guard kind == "wp", let host = owner.rowItem?(key) as? ChatLoomWebpageHost else { return nil }
-        if let sticker = webpageStickerLayer(argument: value, host: host) { return sticker }
         let argument = value.split(separator: ".", maxSplits: 1).map(String.init)
         guard argument.count == 2 else { return nil }
         return ChatLoomDrawnWebpageLiveLayer(kind: argument[0], token: argument[1], item: host)

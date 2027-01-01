@@ -64,7 +64,7 @@ public final class ImageCutout: LoomScreenLibrary {
         screen.state["photoHeight"] = .int(photo.height)
         screen.state["canCutOut"] = .bool(canLiftSubjects)
         screen.state["hasOutputMenu"] = .bool(doneMenu != nil)
-        screen.images = LoomClosureImageSource(prefix: "cutout:") { [weak self] name in
+        screen.images = LoomChainedImageSource(prefix: "cutout:") { [weak self] name in
             name == "cutout:photo" ? self?.photo : self?.previews?.image(named: name)
         }
     }

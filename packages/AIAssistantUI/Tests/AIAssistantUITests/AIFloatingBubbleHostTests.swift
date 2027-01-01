@@ -12,7 +12,7 @@ private final class ScaledWindow: NSWindow {
 }
 
 final class AIFloatingBubbleHostTests: XCTestCase {
-    private func makeBubble() throws -> (AIFloatingBubbleView, LoomView, NSView) {
+    private func makeBubble() throws -> (AIFloatingBubbleView, any LoomPageView, NSView) {
         _ = TestTheme.systemGlassOnce
         let environment = LoomUIEnvironment(overrideTrust: .app) {
             LoomUIContext(theme: .light, localize: { $0 })
@@ -78,6 +78,37 @@ final class AIFloatingBubbleHostTests: XCTestCase {
         XCTAssertEqual(mapped.y, center.y, accuracy: 1e-9)
         XCTAssertEqual(bubble.pivot.x, center.x, accuracy: 1e-9)
         XCTAssertEqual(bubble.pivot.y, center.y, accuracy: 1e-9)
+    }
+
+    func testBusyCloudFollowsWindowVisibilityAndHoldsTheFinishingPortrait() throws {
+        try XCTSkipUnless(LoomShaders.isAvailable && !LoomAccessibilityDisplay.reduceMotion())
+        if #available(macOS 12, *) { try XCTSkipIf(ProcessInfo.processInfo.isLowPowerModeEnabled) }
+        let (bubble, content, host) = try makeBubble()
+        let window = ScaledWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: true)
+        window.contentView = host
+        defer { window.orderOut(nil) }
+        bubble.setBusy(true)
+        content.updateNow()
+        let cloud = try XCTUnwrap(content.element(id: "cloud"))
+        for shown in [true, false, true] {
+            if shown { window.orderFront(nil) } else { window.orderOut(nil) }
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
+            XCTAssertEqual(window.isVisible, shown)
+            let before = LoomShaders.drawCount
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: shown ? 0.5 : 0.1))
+            XCTAssertTrue(content.element(id: "cloud") === cloud)
+            if shown { XCTAssertGreaterThan(LoomShaders.drawCount, before) }
+            else { XCTAssertEqual(LoomShaders.drawCount, before) }
+        }
+        let original = try XCTUnwrap(LoomLayerSnapshot.image(of: try XCTUnwrap(content.layer), native: (1, CGColorSpaceCreateDeviceRGB())))
+        bubble.setAvatar(original)
+        bubble.setBusy(false)
+        for avatar in [nil, try XCTUnwrap(original.cropping(to: CGRect(x: 0, y: 0, width: 1, height: 1)))] {
+            bubble.setAvatar(avatar)
+            var held: LoomPixelImage?
+            _ = try XCTUnwrap(content.images).loadImage("bubble.picture:2", size: CGSize(width: 40, height: 40), scale: 1) { image, _ in held = image }
+            XCTAssertTrue(held === original)
+        }
     }
 
     func testHiddenCountsAreCenteredInBothThemesAndScalesAndNeverStale() throws {

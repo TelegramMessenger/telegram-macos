@@ -593,9 +593,9 @@ test "formats post files, with durations past an hour in hours" {
 
 test "derives status badges and interests header from raw fields" {
     set(rows: [
-        ["key": 220, "kind": "post", "mode": "compact", "height": 76, "width": 600, "header": 18, "name": "Alpha", "time": "1m", "statusEmoji": 42, "statusW": 16, "statusH": 16, "active": false, "thumb": "", "files": []],
-        ["key": 221, "kind": "post", "mode": "compact", "height": 76, "width": 600, "header": 18, "name": "Beta", "time": "2m", "statusKind": "verified", "statusW": 16, "statusH": 16, "active": true, "thumb": "", "files": []],
-        ["key": 222, "kind": "post", "mode": "compact", "height": 76, "width": 600, "header": 18, "name": "Gamma", "time": "3m", "statusW": 0, "statusH": 0, "active": false, "thumb": "", "files": []],
+        ["key": 220, "kind": "post", "mode": "compact", "height": 76, "width": 600, "header": 18, "name": "Alpha", "time": "1m", "marks": ["hasEmojiStatus": true], "statusPeer": "42", "active": false, "thumb": "", "files": []],
+        ["key": 221, "kind": "post", "mode": "compact", "height": 76, "width": 600, "header": 18, "name": "Beta", "time": "2m", "marks": ["isVerified": true], "active": true, "thumb": "", "files": []],
+        ["key": 222, "kind": "post", "mode": "compact", "height": 76, "width": 600, "header": 18, "name": "Gamma", "time": "3m", "isChannel": true, "marks": ["hasEmojiStatus": true], "statusPeer": "43", "active": false, "thumb": "", "files": []],
         ["key": 223, "kind": "interests", "acknowledged": false, "header": 18, "chips": []],
         ["key": 224, "kind": "interests", "acknowledged": true, "header": 18, "chips": []]
     ])

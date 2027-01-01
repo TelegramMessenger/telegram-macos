@@ -27,7 +27,7 @@ final class ChatRichDraftEditorMount: ChatRichDraftMount, ChatInputRichDraftPrev
 
     func currentOutgoing() -> [RichTextOutgoingBlock]? { editor.canvas.outgoingBlocks() }
     func currentMedia() -> [String: EngineMedia] { mediaCache }
-    func reseedEditorOnNextUpdate() { _ = screen.view.dispatch("requestReseed", []) }
+    func reseedEditorOnNextUpdate() { _ = screen.platformView.dispatch("requestReseed", []) }
     func undoInline() { editor.canvas.undoManager?.undo() }
     func redoInline() { editor.canvas.undoManager?.redo() }
 
@@ -40,13 +40,13 @@ final class ChatRichDraftEditorMount: ChatRichDraftMount, ChatInputRichDraftPrev
             configure()
         }
         editor.canvas.editorAppearance = presentationTheme.colors.richTextEditorAppearance
-        if screen.view.dispatch("prepareSeed", [.double(width), .double(editor.view.frame.height)]),
-           let size = screen.view.value(of: "seedSize")?.asList,
+        if screen.platformView.dispatch("prepareSeed", [.double(width), .double(editor.view.frame.height)]),
+           let size = screen.platformView.value(of: "seedSize")?.asList,
            size.count == 2, let width = size[0].asDouble, let height = size[1].asDouble {
             editor.view.setFrameSize(NSSize(width: width, height: height))
         }
-        let focused = screen.view.hostWindow?.hasFocus(in: editor.view) == true
-        if screen.view.dispatch("receiveDraft", [.bool(focused)]), let seed = screen.view.value(of: "seed")?.asString, seed != "keep" {
+        let focused = screen.platformView.hostWindow?.hasFocus(in: editor.view) == true
+        if screen.platformView.dispatch("receiveDraft", [.bool(focused)]), let seed = screen.platformView.value(of: "seed")?.asString, seed != "keep" {
             let (blocks, media) = richTextOutgoing(from: instantPage)
             mediaCache = media
             editor.setOutgoingBlocks(blocks)
@@ -57,8 +57,8 @@ final class ChatRichDraftEditorMount: ChatRichDraftMount, ChatInputRichDraftPrev
     }
 
     func relayout(width: CGFloat) -> CGFloat {
-        guard screen.view.dispatch("layoutDraft", [.double(width), .double(editor.contentHeight), .double(maxContentHeight())]),
-              let viewport = screen.view.value(of: "viewport"),
+        guard screen.platformView.dispatch("layoutDraft", [.double(width), .double(editor.contentHeight), .double(maxContentHeight())]),
+              let viewport = screen.platformView.value(of: "viewport"),
               case let .record(metrics) = viewport else { return 0 }
         publish(viewport)
         return CGFloat(metrics["height"]?.asDouble ?? 0)

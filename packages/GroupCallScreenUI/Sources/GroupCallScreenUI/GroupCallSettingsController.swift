@@ -68,7 +68,7 @@ public final class GroupCallSettingsInput: LoomScreenLibrary, LoomPageBackend {
     private var captionState: Signal<Value, NoError> {
         guard let captions else { return .never() }
         return combineLatest(captions.isAvailable, captions.state)
-            |> map { Value.record(["available": .bool($0), "enabled": .bool($1.isEnabled)]) }
+            |> map { LoomAppData.groupCallCaptionSettings(available: $0, enabled: $1.isEnabled) }
             |> distinctUntilChanged
     }
 
@@ -150,37 +150,19 @@ public final class GroupCallSettingsInput: LoomScreenLibrary, LoomPageBackend {
 
     static func record(facts: GroupCallFacts, settings: VoiceCallSettings, shortcut: Value, peer: EnginePeer?, accountPeer: EnginePeer, joinAs: EnginePeer.Id, list: [FoundPeer]?, permission: Bool?, timeOffset: Int32) -> Value {
         let call = facts.state
-        return .record([
-            "ready": .bool(true),
-            "title": call.title.map(Value.string) ?? .null,
-            "canManage": .bool(call.canManageCall),
-            "isStream": .bool(call.isStream),
-            "scheduledAt": call.scheduleTimestamp.map { .int(Int($0)) } ?? .null,
-            "peer": peer.map { .record(["isCreator": .bool($0._asPeer().groupAccess.isCreator)]) } ?? .null,
-            "callPeer": facts.chatPeer.map { .record(["isChannel": .bool($0._asPeer().isChannel), "isGigagroup": .bool($0._asPeer().isGigagroup)]) } ?? .null,
-            "hasActiveVideo": .bool(facts.activeVideos.contains { $0.mode == .list }),
-            "recordingStart": call.recordingStartTimestamp.map { .int(Int($0)) } ?? .null,
-            "timeOffset": .int(Int(timeOffset)),
-            "mutedByDefault": call.defaultParticipantMuteState.map { .bool($0 == .muted) } ?? .null,
-            "messagesEnabled": call.messagesEnabled.map { .record(["canChange": .bool($0.canChange), "isEnabled": .bool($0.isEnabled)]) } ?? .null,
-            "joinAs": .string(String(joinAs.toInt64())),
-            "account": peerRecord(accountPeer, subscribers: nil),
-            "peers": list.map { .list($0.map { peerRecord($0.peer, subscribers: $0.subscribers) }) } ?? .null,
-            "mode": .string(mode(settings.mode)),
-            "shortcut": shortcut,
-            "noise": .bool(settings.noiseSuppression),
-            "permission": permission.map(Value.bool) ?? .null,
-        ] as LoomRecord)
+        return LoomAppData.groupCallSettings(ready: true, title: call.title, canManage: call.canManageCall, isStream: call.isStream, scheduledAt: call.scheduleTimestamp,
+            peer: peer.map { LoomAppData.groupCallSettingsOwner(isCreator: $0._asPeer().groupAccess.isCreator) } ?? .null,
+            callPeer: facts.chatPeer.map { LoomAppData.groupCallSettingsChat(isChannel: $0._asPeer().isChannel, isGigagroup: $0._asPeer().isGigagroup) } ?? .null,
+            hasActiveVideo: facts.activeVideos.contains { $0.mode == .list }, recordingStart: call.recordingStartTimestamp, timeOffset: timeOffset,
+            mutedByDefault: call.defaultParticipantMuteState.map { $0 == .muted }, messagesEnabled: call.messagesEnabled.map { LoomAppData.groupCallSettingsMessages(canChange: $0.canChange, isEnabled: $0.isEnabled) } ?? .null,
+            joinAs: String(joinAs.toInt64()), account: peerRecord(accountPeer, subscribers: nil), peers: list.map { .list($0.map { peerRecord($0.peer, subscribers: $0.subscribers) }) } ?? .null,
+            mode: mode(settings.mode), shortcut: shortcut, noise: settings.noiseSuppression, permission: permission)
     }
 
     private static func peerRecord(_ peer: EnginePeer, subscribers: Int32?) -> Value {
-        .record([
-            "id": .string(String(peer.id.toInt64())),
-            "title": .string(peer._asPeer().displayTitle),
-            "avatar": .string(LoomPeerAvatars.name(peer.id)),
-            "kind": .string(peer._asPeer().isChannel ? "channel" : (peer._asPeer().isSupergroup || peer._asPeer().isGroup ? "group" : "")),
-            "subscribers": subscribers.map { .int(Int($0)) } ?? .null,
-        ])
+        let raw = peer._asPeer()
+        return LoomAppData.groupCallSettingsPeer(id: String(peer.id.toInt64()), title: raw.displayTitle, avatar: LoomPeerAvatars.name(peer.id),
+            kind: raw.isChannel ? "channel" : (raw.isSupergroup || raw.isGroup ? "group" : ""), subscribers: subscribers)
     }
 }
 

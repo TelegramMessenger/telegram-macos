@@ -13,7 +13,7 @@ public typealias WalletSendTransferAnimation = (String, DiamondFlight?) -> Bool
 final class WalletPendingTransferAnimation {
     private static let document = try? LoomScreenSource.bundled(id: "wallet.transfer.flight", bundle: .module).bundledDocument()
 
-    private weak var home: LoomView?
+    weak var home: (any LoomPageView)?
     private var controls: [String: PremiumScene] = [:]
     private var flights: [String: LoomWindowOverlay] = [:]
     var scene: (any LoomMediaSlot) -> PremiumScene? = { _ in nil }
@@ -22,13 +22,9 @@ final class WalletPendingTransferAnimation {
         invalidate()
     }
 
-    func attach(_ home: LoomView) {
-        self.home = home
-    }
-
     func place(_ id: String) -> String {
         if let overlay = flights[id], !overlay.isClosed { return "flying" }
-        guard let home, home.window != nil, home.element(id: "transferSlot:" + id) != nil else { return "" }
+        guard let home, home.window != nil, home.pageRect(id: "transferSlot:" + id) != nil else { return "" }
         return "shown"
     }
 
@@ -51,7 +47,6 @@ final class WalletPendingTransferAnimation {
         }
         guard let overlay = home.presentWindowOverlay(document, media: media) else { return false }
         flights[id]?.close()
-        home.releaseNativeControl(id: "transfer:" + id)?.view.removeFromSuperview()
         flights[id] = overlay
         overlay.view.onEmit = { [weak self] event, _ in
             if event == "cancelled" { self?.cancel(id) }
@@ -71,21 +66,22 @@ final class WalletPendingTransferAnimation {
     }
 
     private func land(_ id: String) {
-        guard let overlay = flights[id], let home, home.element(id: "transfer:" + id) != nil else {
+        guard let overlay = flights[id], let home, home.pageRect(id: "transferSlot:" + id) != nil else {
             cancel(id)
             return
         }
         flights[id] = nil
-        overlay.handOff(elementId: "diamond", to: home, elementId: "transfer:" + id)
+        overlay.view.releaseNativeControl(id: "diamond")
         overlay.close()
-        _ = home.handle("transferLanded", [.string(id)])
+        _ = home.handleTaking("transferLanded", [.string(id)])
+        home.updateNow()
     }
 
     func cancel(_ id: String) {
         guard let overlay = flights.removeValue(forKey: id) else { return }
         controls[id] = nil
         overlay.close()
-        _ = home?.handle("transferCancelled", [.string(id)])
+        _ = home?.handleTaking("transferCancelled", [.string(id)])
     }
 
     func end(_ id: String) {

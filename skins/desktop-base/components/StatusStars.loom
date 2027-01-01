@@ -1,0 +1,6 @@
+component StatusStars(base, side, playing) {
+    Particles(birthRate: playing ? 6 : 0, lifetime: 1.5, velocity: 0.1, scale: starsScale(side), scaleRange: 0.02,
+              emissionRange: 360, image: "icon.statusStarParticle", shape: "circle", mode: "surface",
+              colors: starsColors(base), times: [0, 1 / 3, 2 / 3, 1])
+        .frame(width: side, height: side)
+}

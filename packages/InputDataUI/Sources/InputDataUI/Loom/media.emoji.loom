@@ -1,0 +1,55 @@
+meta background = "clear"
+meta acceptsFocus = false
+
+state asset = ""
+state menu = false
+state still = false
+state hot = false
+state playing = false
+state replay = 0
+state sticker = nil
+state failed = false
+
+on hovered(next) {
+    if next && !hot { replay += 1 }
+    hot = next
+}
+
+on showSticker(next) {
+    if sticker?.key != next.key { failed = false }
+    sticker = next
+}
+
+func stickerSpec(raw) {
+    let bounded = raw.inline || (raw.pixelWidth ?? 0) <= 0 || (raw.pixelHeight ?? 0) <= 0
+    let ratio = bounded ? 1 : min(raw.width / raw.pixelWidth, raw.height / raw.pixelHeight)
+    let width = bounded ? raw.width : raw.pixelWidth * ratio
+    let height = bounded ? raw.height : raw.pixelHeight * ratio
+    let mode = raw.still ? "still" : raw.once ? "once:end=last" : "loop"
+    return ["source": "frames:" + raw.key + ":" + mode + ":rate=30:tint" + (playing ? "" : ":paused"),
+        "w": width, "h": height, "x": floor((raw.width - width) / 2), "y": floor((raw.height - height) / 2)]
+}
+
+func frameMode() = still || (menu && replay == 0) ? "still"
+    : menu ? "once:end=last:play=" + str(replay) : "loop"
+
+func emojiFrames() = asset == "" ? "" : "frames:" + asset + ":" + frameMode() + ":rate=30:tint" + (playing ? "" : ":paused")
+
+ZStack(alignment: .topLeading) {
+    if sticker != nil {
+        let spec = stickerSpec(sticker)
+        if failed && sticker.fallback {
+            Picture(name: "stickerFallback").frame(width: spec.w, height: spec.h).margin(leading: spec.x, top: spec.y)
+                .accessibility(role: "none").id("fallback")
+        } else if sticker.key != "" {
+            TintedMedia(name: spec.source, ink: sticker.ink ?? "text").frame(width: spec.w, height: spec.h).margin(leading: spec.x, top: spec.y)
+                .onChange { if newValue.event == "failed" { failed = true } }.hitThrough().accessibility(role: "none").id("sticker")
+        }
+    } else if asset != "" {
+        if menu {
+            TintedMedia(name: emojiFrames()).frame(width: 18, height: 18).hitThrough().accessibility(role: "none").id("asset")
+        } else {
+            TintedMedia(name: emojiFrames()).fillWidth().fillHeight().hitThrough().accessibility(role: "none").id("asset")
+        }
+    }
+}.fillWidth().fillHeight().layoutDirection(.leftToRight)

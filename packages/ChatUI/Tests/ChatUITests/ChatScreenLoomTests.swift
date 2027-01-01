@@ -27,25 +27,19 @@ final class ChatScreenLoomTests: XCTestCase {
 
         for mode in [TableBackgroundMode.plain, .tiled(image: LoomImage(size: NSSize(width: 4, height: 4)))] {
             let wp = ChatScreenWallpaper.make(mode, background: white, isDark: false, pattern: { _ in XCTFail(); return "" })
-            XCTAssertTrue(wp.colors == [white.loomSRGBHex] && wp.pattern == "" && wp.patternSize == nil)
+            XCTAssertTrue(wp["colors"] == [.string(white.loomSRGBHex)] && wp["pattern"] == "" && wp["patternSize"] == .null)
         }
-        XCTAssertEqual(ChatScreenWallpaper.make(.color(color: red.cgColor), background: white, isDark: false, pattern: { _ in "" }).colors, [red.withAlphaComponent(1).loomSRGBHex])
+        XCTAssertEqual(ChatScreenWallpaper.make(.color(color: red.cgColor), background: white, isDark: false, pattern: { _ in "" })["colors"], [.string(red.withAlphaComponent(1).loomSRGBHex)])
         let grad = ChatScreenWallpaper.make(.gradient(colors: [red, blue].map(\.cgColor), rotation: 90), background: white, isDark: true, pattern: { _ in "" })
-        XCTAssertTrue(grad.colors == [red.withAlphaComponent(1).loomSRGBHex, blue.loomSRGBHex] && grad.rotation == 90 && grad.invert)
+        XCTAssertTrue(grad["colors"] == [.string(red.withAlphaComponent(1).loomSRGBHex), .string(blue.loomSRGBHex)] && grad["rotation"] == .double(90) && grad["invert"] == true)
 
         let img = LoomImage(size: NSSize(width: 480, height: 640)); var requested: LoomImage?
         let tiled = ChatScreenWallpaper.make(.background(image: img, intensity: -40, colors: [red, blue, white].map(\.cgColor), rotation: 30), background: white, isDark: false, pattern: { requested = $0; return "chatScreenWallpaper:7" })
-        XCTAssertTrue(requested == img && tiled.pattern == "chatScreenWallpaper:7" && tiled.patternSize == NSSize(width: 480, height: 640) && tiled.intensity == 40 && tiled.rotation == 30 && !tiled.invert)
+        XCTAssertTrue(requested == img && tiled["pattern"] == "chatScreenWallpaper:7" && tiled["patternSize"] == [.double(480), .double(640)] && tiled["intensity"] == .double(40) && tiled["rotation"] == .double(30) && tiled["invert"] == false)
         let single = ChatScreenWallpaper.make(.background(image: img, intensity: nil, colors: [red].map(\.cgColor), rotation: nil), background: white, isDark: false, pattern: { _ in "p" })
-        XCTAssertTrue(single.invert && single.intensity == 50)
+        XCTAssertTrue(single["invert"] == true && single["intensity"] == .double(50))
         let photo = ChatScreenWallpaper.make(.background(image: img, intensity: nil, colors: nil, rotation: nil), background: white, isDark: false, pattern: { _ in "p" })
-        XCTAssertTrue(photo.colors.isEmpty && !photo.invert)
-
-        let plainVal = ChatScreenWallpaper.make(.plain, background: white, isDark: false, pattern: { _ in "" }).value(NSRect(x: -280, y: -60, width: 1080, height: 760))
-        XCTAssertEqual(["x", "y", "w", "h"].map { field(plainVal, $0)?.asDouble }, [-280, -60, 1080, 760])
-        XCTAssertEqual(field(plainVal, "patternSize"), .null)
-        let pat = ChatScreenWallpaper.make(.background(image: LoomImage(size: NSSize(width: 100, height: 200)), intensity: 50, colors: [red, blue].map(\.cgColor), rotation: nil), background: white, isDark: false, pattern: { _ in "p" })
-        XCTAssertEqual(field(pat.value(.zero), "patternSize"), .list([.double(100), .double(200)]))
+        XCTAssertTrue(photo["colors"] == [] && photo["invert"] == false)
 
         let images = ChatScreenWallpaperImages(), first = LoomImage(size: NSSize(width: 2, height: 2)), name = images.name(for: first)
         XCTAssertTrue(images.handles(name) && images.name(for: first) == name && images.name(for: LoomImage(size: NSSize(width: 2, height: 2))) != name && !images.handles("chatHeaderCluster:1"))
@@ -113,6 +107,7 @@ final class ChatScreenLoomTests: XCTestCase {
         func place(_ duration: Double = 0) throws {
             _ = try XCTUnwrap(layout.request("place", [facts.loomValue, .record([:]), ["duration": .double(duration), "curve": "easeOut"]])); root.updateNow()
         }
+        root.onEmit = { [weak layout] in _ = layout?.receive($0, $1) }
         func column() -> NSRect? { root.element(id: "screen.topics").map { root.rect(of: $0) } }
         let selector = LoomViewSlot(LoomView(document: document, frame: .zero))
         _ = layout.request("topics", [.record(["layout": "vertical"])])

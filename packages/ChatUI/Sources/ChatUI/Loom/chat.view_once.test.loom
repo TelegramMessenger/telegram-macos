@@ -119,4 +119,10 @@ test "waveform peaks include sparse and partial buckets" {
     expect(waveformPeaks([2, 4, 1], 16) == [0.5, 1, 0.25, 0])
     expect(waveformPeaks([1, 0, 2, 4, 3], 8) == [0.5, 1])
     expect(waveformPeaks([], 8) == [0, 0])
+    expect(waveformPeaks([], 20) == [0, 0, 0, 0, 0])
+    expect(waveformPeaks([1, 2], 16) == [0.5, 0, 1, 0])
+    expect(waveformPeaks([10, 20, 40, 5, 0, 30, 15, 40], 16) == [0.5, 1, 0.75, 1])
+    expect(waveformPeaks([32768, 65535, 1, 4660], 12) == [1, 1 / 65535, 4660 / 65535])
+    expect(waveformPeaks([0, 263, 526, 21, 284, 547, 42, 305, 568, 63, 326, 589, 84, 347, 610, 105, 368, 631, 126, 389, 652, 147, 410, 673, 168, 431, 694, 189, 452, 715, 210, 473, 736, 231, 494, 757, 252, 259, 522, 17, 280], 24) == [547 / 757, 589 / 757, 652 / 757, 694 / 757, 736 / 757, 1])
+    expect(waveformPeaks([1, 2], 3.99) == [] && waveformPeaks([1, 2], 0) == [])
 }

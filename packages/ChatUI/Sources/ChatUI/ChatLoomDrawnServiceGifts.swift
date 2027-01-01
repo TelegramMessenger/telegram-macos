@@ -39,7 +39,7 @@ extension ChatLoomDrawnService {
     static let walletRows = WalletRows()
 
     @available(macOS 10.15, *)
-    static func walletTransferEntries(in history: PlatformHost, visibleOnly: Bool = false) -> [(item: ChatHistoryMessageRow, view: LoomView, surface: ChatWalletTransferSurface)] {
+    static func walletTransferEntries(in history: PlatformHost, visibleOnly: Bool = false) -> [(item: ChatHistoryMessageRow, view: any LoomPageView, surface: ChatWalletTransferSurface)] {
         walletRows.rows(in: history, visibleOnly: visibleOnly) { entry in
             guard let item = entry.item as? ChatHistoryMessageRow else { return nil }
             return (item, entry.surface.view, entry.surface)

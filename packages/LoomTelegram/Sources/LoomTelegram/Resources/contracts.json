@@ -2190,6 +2190,20 @@
       "variants": ["tab: [\"kind\": \"pack\", \"packId\": 7], active: nil, selectionFill: nil, tabIcon: nil, tabLabel: nil"],
       "sample": "tab: nil, active: nil, selectionFill: nil, tabIcon: nil, tabLabel: nil"
     },
+    "StatusStars": {
+      "family": "chat", "version": 1, "protected": false,
+      "summary": "The ring of fading particles around a collectible emoji status.",
+      "parameters": ["base", "side", "playing"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "base: \"accent\", side: 25, playing: true"
+    },
+    "PeerNameMark": {
+      "family": "chat", "version": 1, "protected": false,
+      "summary": "A peer name badge with its optional overlapping emoji status and collectible particles.",
+      "parameters": ["mark"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "mark: [\"image\": \"icon.peerVerified\", \"width\": 16, \"height\": 16]"
+    },
     "EmojiCell": {
       "family": "chat", "version": 1, "protected": false,
       "summary": "An animated emoji or reaction cell of the emoji panel with its selection, lock and appearance.",
@@ -3810,6 +3824,13 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "grid: \"M12 10H24V26H12Z\", selected: false"
     },
+    "AssistantActivity": {
+      "family": "activity", "version": 1, "protected": false,
+      "summary": "Assistant activity cloud, still when playback is off, with a completion badge and portrait mosaic.",
+      "parameters": ["size", "ink", "playing = true", "side = nil", "mark = \"\"", "picture = \"\"", "since = 0", "finish = nil"],
+      "events": {}, "ids": ["cloud", "activityBadge"], "roles": [], "sizes": {},
+      "sample": "size: 34, ink: \"text\", mark: \"checkmark\", finish: 0"
+    },
     "AssistantDisclosure": {
       "family": "containers", "version": 1, "protected": false,
       "summary": "Animated disclosure for assistant projects and sections.",
@@ -3820,7 +3841,7 @@
     "AssistantRowContent": {
       "family": "containers", "version": 1, "protected": false,
       "summary": "Icon, title, activity and unread count for an assistant sidebar row. The document owns hover, media playback and actions.",
-      "parameters": ["title", "color", "glyph", "image", "liveAvatar", "selected", "unread", "detail", "busy", "indent", "isProject", "hideDetail", "detailWidth = 90"],
+      "parameters": ["title", "color", "glyph", "image", "liveAvatar", "selected", "unread", "detail", "busy", "indent", "isProject", "hideDetail", "detailWidth = 90", "playing = true"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "title: \"Chat\", color: \"text\", glyph: [\"image\": \"music.note\", \"w\": 14, \"h\": 14], image: nil, liveAvatar: nil, selected: false, unread: 1, detail: \"\", busy: false, indent: 0, isProject: false, hideDetail: false, detailWidth: 90"
     },
@@ -9487,7 +9508,7 @@
     "AssistantSoapBubble": {
       "family": "assistant", "version": 1, "protected": false,
       "summary": "The soap bubble that floats by the assistant duck: film, rim, glints, the members' avatars and the droplets it forms from and bursts into.",
-      "parameters": ["s"],
+      "parameters": ["s", "playing = true"],
       "events": {}, "ids": ["soap.film", "soap.core", "soap.sheen", "soap.rim"], "roles": [], "sizes": {},
       "sample": "s: [\"membrane\": [\"d\": \"M8 48C8 26 26 8 48 8C70 8 88 26 88 48C88 70 70 88 48 88C26 88 8 70 8 48Z\", \"x\": 0, \"y\": 0, \"w\": 96, \"h\": 96, \"cx\": 48, \"cy\": 48, \"rx\": 40, \"ry\": 40, \"o\": 1, \"thin\": 0, \"turn\": 0], \"o\": 1, \"avatars\": [[\"id\": \"1\", \"image\": \"\", \"more\": 3, \"x\": 48, \"y\": 48, \"k\": 1, \"turn\": 0, \"o\": 1]], \"core\": [\"x\": 48, \"y\": 48, \"o\": 1], \"drops\": [[10, 10, 8, 8]], \"gathered\": 0.5, \"popped\": false]"
     },
@@ -9618,14 +9639,14 @@
       "sample": "side: 200, shape: [\"M0 0H252V252H0Z\"], logo: 50, ink: \"#050506\""
     },
     "QrStudioPillBurn": {
-      "family": "containers", "version": 1, "protected": false,
+      "family": "qrPill", "version": 1, "protected": false,
       "summary": "The light layer of the fee button of the QR editor that pours in and burns down with its code, and the sparks at its edge. The caller supplies the ink of the layer as content; since is a media time. still is the age of the layer in seconds when motion is reduced: it burns down without sparks.",
       "parameters": ["width", "since", "pour", "lifetime", "still = 0"],
       "events": {}, "ids": [], "roles": ["none"], "sizes": {},
       "sample": "width: 158, since: 1, pour: 0, lifetime: 60"
     },
     "QrStudioPillShatter": {
-      "family": "containers", "version": 1, "protected": false,
+      "family": "qrPill", "version": 1, "protected": false,
       "summary": "The sparks left when the light layer of the fee button of the QR editor is taken away before its code expires. front is the width that was still lit.",
       "parameters": ["width", "front", "since"],
       "events": {}, "ids": [], "roles": ["none"], "sizes": {},

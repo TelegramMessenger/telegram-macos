@@ -237,7 +237,7 @@ component SidebarRow(id, title, symbol, color = "text", selected = false, unread
     RowSurface(active: selected, filled: isHovered, variant: .sidebar) {
         AssistantRowContent(title: title, color: color, glyph: glyph, image: image,
             liveAvatar: image != nil && avatar != nil && animating[avatar] ? avatar : nil,
-            selected: selected, unread: unread, detail: detail, busy: busy,
+            selected: selected, unread: unread, detail: detail, busy: busy, playing: !env.reduceMotion,
             indent: indent, isProject: project != nil, hideDetail: removable && isHovered, detailWidth: detailWidth)
         if project != nil {
             HStack(spacing: 0) {

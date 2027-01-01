@@ -1,7 +1,10 @@
 import Foundation
 import ChatCore
 import FeatureNavigation
-import InlineStickerLayer
+import InlineText
+import InlineStickers
+import LottiePlayer
+import TelegramUtils
 import InputDataUI
 import InputTextView
 import Localization
@@ -13,7 +16,6 @@ import TelegramContext
 import TelegramCore
 import TelegramMedia
 import TelegramTheme
-import TelegramUtils
 import PlatformServices; import Colors; import FoundationUtils
 
 final class ChatEmptyPeerOverlay {
@@ -30,8 +32,8 @@ final class ChatEmptyPeerOverlay {
     let pipeline = LoomImagePipeline()
     private let registry = LoomHostText.shared
     private var images: [String: Asset] = [:]
-    private var stickers: [String: () -> LoomHostedLayer] = [:]
-    private var greeting: (file: TelegramMediaFile, frames: EmojiFrameRegistration?)?
+    private var frames: [FrameSourceDescriptor: FrameSourceRegistration] = [:]
+    private var usedFrames: Set<FrameSourceDescriptor> = []
     private var labels: [String: TelegramTextLayout] = [:]
     private var links: [String: (TelegramTextLayout, Any, NSRange)] = [:]
     private let linkHover = ChatTextLinkHover()
@@ -51,9 +53,17 @@ final class ChatEmptyPeerOverlay {
 
     deinit { generations.keys.forEach { registry.unregister(imageScope + $0) } }
 
-    func layer(_ element: any LoomMediaSlot) -> LoomHostedLayer? { stickers[element.image]?() }
+    private func frame(_ id: Int64, file: TelegramMediaFile?, tint: PlatformColor? = nil) -> String? {
+        let key = EmojiFrames.descriptor(fileId: id, file: file, tintable: tint == nil ? nil : true)
+        usedFrames.insert(key)
+        if frames[key] == nil {
+            frames[key] = EmojiFrames.register(fileId: id, file: file, context: context, explicitColor: tint,
+                resolveFile: { [weak context] id in context?.inlinePacksContext.load(fileId: id) ?? .single(nil) })?.registration
+        }
+        return frames[key]?.key
+    }
 
-    func facts(width viewWidth: CGFloat, view: LoomView) -> Value {
+    func facts(width viewWidth: CGFloat, view: any LoomPageView) -> Value {
         let theme = item.presentation
         typealias Metrics = ChatEmptyPeerItem.Metrics
         let stand = item.standImage
@@ -64,8 +74,8 @@ final class ChatEmptyPeerOverlay {
             measuredWidth = max(1, ChatEmptyPeerPresentation.resolve("measureWidth", ["width": .double(width), "art": .bool(hasStand)])?.asDouble ?? 0)
         }
 
+        usedFrames.removeAll(keepingCapacity: true)
         images.removeAll(keepingCapacity: true)
-        stickers.removeAll(keepingCapacity: true)
         labels.removeAll(keepingCapacity: true)
         links.removeAll(keepingCapacity: true)
         let body = item.measureText(width: measuredWidth)
@@ -98,14 +108,14 @@ final class ChatEmptyPeerOverlay {
             let size = CGSize(width: side, height: image.backingSize.aspectFitted(CGSize(width: side, height: side)).height)
             return assetRecord(.image(image), key: "art:\(ObjectIdentifier(image))", size: size)
         } ?? .null
-        if greeting?.file !== item.sticker || greeting?.frames == nil {
-            greeting = item.sticker.map { ($0, EmojiFrames.register(file: $0, context: context)) }
-        }
-        let sticker = item.sticker.map { file -> Value in
+        let sticker = item.sticker.flatMap { file -> Value? in
+            guard let key = frame(file.fileId.id, file: file) else { return nil }
             let target = CGSize(width: Metrics.stickerSide, height: Metrics.stickerSide)
-            let size = file.dimensions?.size.aspectFitted(target) ?? target
-            return dimensions(size, ["key": greeting?.frames.map { .string($0.key) } ?? .null, "still": .bool(context.isLite(.emoji) || greeting?.frames?.kind == .stillImage)])
+            return dimensions(file.dimensions?.size.aspectFitted(target) ?? target, [
+                "key": .string(key), "still": .bool(context.isLite(.emoji) || context.isLite(.stickers) || EmojiFrames.kind(for: file) == .stillImage)
+            ])
         } ?? .null
+        frames = frames.filter { usedFrames.contains($0.key) }
         return .record([
             "scale": .double(System.backingScale),
             "body": bodyRecord,
@@ -140,17 +150,16 @@ final class ChatEmptyPeerOverlay {
         }
         var emoji: [Value] = []
         if let context {
+            let still = context.isLite(.emoji) || Platform.current.accessibility.reduceMotion
             let textColor = label.lastInk ?? theme.colors.text
             for embedded in label.embeddedItems where embedded.rect.width > 10 {
                 guard let sticker = embedded.value as? InlineStickerItem, case let .attribute(attribute) = sticker.source else { continue }
-                let token = ChatEmptyPeerItem.stickerPrefix + "\(id):\(emoji.count):\(attribute.fileId):\((attribute.color ?? textColor).argb)"
-                stickers[token] = {
-                    EmptyPeerStickerLayer(InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext,
-                                                               emoji: attribute, size: embedded.rect.size, playPolicy: sticker.playPolicy ?? .loop,
-                                                               textColor: textColor), context: context)
-                }
-                emoji.append(dimensions(embedded.rect.size, [
-                    "source": .string(token), "x": .double(embedded.rect.minX), "y": .double(embedded.rect.minY)
+                guard let key = frame(attribute.fileId, file: attribute.file, tint: attribute.color) else { continue }
+                let rect = EmojiFrames.fitRect(for: attribute.file, in: embedded.rect)
+                let color = EmojiFrames.tintColor(for: attribute.file, textColor: textColor, explicit: attribute.color)
+                emoji.append(dimensions(rect.size, [
+                    "k": .string(key), "m": .string((sticker.playPolicy ?? .loop).frameMode(still: still)),
+                    "c": color.map { .string($0.loomSRGBHex) } ?? .null, "x": .double(rect.minX), "y": .double(rect.minY)
                 ]))
             }
         }
@@ -218,7 +227,7 @@ final class ChatEmptyPeerOverlay {
         return { subscription.dispose() }
     }
 
-    func perform(_ action: String, _ arguments: [Value], over view: LoomView) -> Bool {
+    func perform(_ action: String, _ arguments: [Value], over view: any LoomPageView) -> Bool {
         let argument = arguments.first?.asString
         switch action {
         case "emptySticker":
@@ -227,8 +236,8 @@ final class ChatEmptyPeerOverlay {
             guard let id = argument else { break }
             let context = item.chatInteraction.interactionContext
             context.showPremium(id == "empty-peer-intro" ? .business_intro : .settings, from: .region { [weak view] in
-                guard let view, let element = view.element(id: id) else { return nil }
-                return ModalMorphRegion(view: view, rect: view.rect(of: element))
+                guard let view, let rect = view.pageRect(id: id) else { return nil }
+                return ModalMorphRegion(view: view, rect: rect)
             })
         case "emptyLinkHover":
             guard arguments.last?.isTruthy == true, let argument, let (label, target, range) = links[argument] else {
@@ -241,9 +250,8 @@ final class ChatEmptyPeerOverlay {
         case "emptyLink":
             guard let argument, let (label, target, range) = links[argument] else { break }
             let id = argument.split(separator: "#", maxSplits: 1).first.map(String.init) ?? ""
-            if let element = view.element(id: id), let window = view.window,
+            if let origin = view.pageRect(id: id)?.origin, let window = view.window,
                let relative = ChatTextLinkGeometry.frame(of: range, lines: label.drawnLines, origins: label.drawnOrigins, lineHeight: label.drawnLineHeight) {
-                let origin = view.rect(of: element).origin
                 let frame = relative.offsetBy(dx: origin.x, dy: origin.y)
                 if let image = LoomModalMorph.controlImage(view, rect: frame) {
                     LoomModalMorphContext.register(image: image, screenRect: window.convertToScreen(view.convert(frame, to: nil)))
@@ -251,8 +259,7 @@ final class ChatEmptyPeerOverlay {
             }
             label.interactions.processURL(target)
         case "emptyMenu":
-            guard let argument, let label = labels[argument], let event = Platform.current.input.currentEvent, let element = view.element(id: argument) else { break }
-            let origin = view.rect(of: element).origin
+            guard let argument, let label = labels[argument], let event = Platform.current.input.currentEvent, let origin = view.pageRect(id: argument)?.origin else { break }
             let point = view.convert(event.locationInWindow, from: nil).offsetBy(dx: -origin.x, dy: -origin.y)
             let link = label.link(at: point)
             label.selectWord(at: point)
@@ -286,27 +293,5 @@ final class ChatEmptyPeerOverlay {
             return false
         }
         return true
-    }
-}
-
-private final class EmptyPeerStickerLayer: LoomHostedArtwork {
-    private let sticker: InlineStickerItemLayer
-    private weak var context: (any AccountContextProtocol)?
-
-    init(_ sticker: InlineStickerItemLayer, context: any AccountContextProtocol) {
-        self.sticker = sticker
-        self.context = context
-        super.init(sticker)
-        sticker.isPlayable = false
-    }
-
-    deinit { sticker.isPlayable = false }
-
-    override func hostChanged() { sticker.superview = host as? PlatformHost }
-
-    override func playbackChanged() {
-        let playable = isPlayable && context?.isLite(.emoji) == false && sticker.superview?.hostWindow?.isKeyWindow == true
-        sticker.isPlayable = playable
-        if playable { sticker.resumeIfNeeded() }
     }
 }

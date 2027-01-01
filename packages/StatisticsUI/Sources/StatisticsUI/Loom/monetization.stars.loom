@@ -87,7 +87,7 @@ component BalanceAction(label, enabled, seconds = -1, loading = false) {
             ZStack(alignment: .top) {
                 Label(text: label, role: .primary, tone: .onAccent).lineLimit(1).padding(top: 5)
                 HStack(spacing: 2) {
-                    Picture(name: "icon.starsWithdrawLock").frame(width: 12, height: 12)
+                    Picture(name: "theme:Icon_Fragment_Lock:accentText").frame(width: 12, height: 12)
                     Label(text: timer.clock(seconds), role: .small, tone: .onAccent)
                 }.pixelCenter("floor").padding(top: 22)
             }.frame(height: 40).fillWidth()

@@ -12,7 +12,6 @@ import TelegramTheme
 import TelegramUtils
 import TelegramMedia
 import ChatModeTypes
-import InlineStickerLayer
 import InputDataUI
 import LoomApp
 import LoomTelegram
@@ -435,8 +434,8 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
         premiumPreview = frames
         panelScreen?.set("premium", ["sticker": .string(frames.sticker ?? ""), "effect": .string(frames.effect ?? ""),
                                      "width": .double(Double(panelScreen?.bounds.width ?? 0)), "dark": .bool((presentation ?? theme).colors.isDark),
-                                     "stickerDimensions": StickerPremiumPreview.dimensionsRecord(file.dimensions?.size),
-                                     "effectDimensions": StickerPremiumPreview.dimensionsRecord(file.premiumEffect?.dimensions.size)])
+                                     "stickerDimensions": (file.dimensions?.size).map { .record(["width": .double(Double($0.width)), "height": .double(Double($0.height))]) } ?? .null,
+                                     "effectDimensions": (file.premiumEffect?.dimensions.size).map { .record(["width": .double(Double($0.width)), "height": .double(Double($0.height))]) } ?? .null])
     }
 
     private func closePremium() {

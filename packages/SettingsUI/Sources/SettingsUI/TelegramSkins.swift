@@ -471,7 +471,7 @@ public final class TelegramSkins {
         LoomSkinHost.windowMaterial = style?.glass
         MessageBubbleStyle.apply(style.map { MessageBubbleStyle(tokens: $0.tokens ?? [:], tail: $0.bubbleTail) } ?? .standard)
         LoomSkinHost.menu = style?.menu.map { LoomSkinMenuStyle(radius: $0.radius, padding: $0.padding, itemHeight: $0.itemHeight, day: colors ? $0.day ?? [:] : [:], night: colors ? $0.night ?? [:] : [:]) }
-        LoomSkinHost.toast = style?.toast.map { LoomSkinToastStyle(fadeIn: $0.fadeIn, fadeOut: $0.fadeOut, duration: $0.duration) }
+        LoomSkinHost.toast = LoomRecord(["fadeIn": style?.toast?.fadeIn, "fadeOut": style?.toast?.fadeOut, "duration": style?.toast?.duration].compactMapValues { $0.map(Value.int) })
         let motion = style?.motion
         LoomSkinHost.applyMotion(curve: motion?.curve, layer: motion?.layer, section: motion?.section, sectionShift: motion?.sectionShift, header: motion?.header, menuShow: motion?.menuShow, menuHide: motion?.menuHide)
         LoomScrollIndicator.style = style?.scrollbar.map { bar in

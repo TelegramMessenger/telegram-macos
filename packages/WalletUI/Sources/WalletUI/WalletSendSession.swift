@@ -757,6 +757,5 @@ public final class WalletSendSession: LoomBoundLibrary {
         }
         guard let parent else { return }
         screen.analyticsContext = parent.screen.analyticsContext ?? parent.analyticsContext
-        screen.leftModalHeader = ModalHeaderData(image: theme.icons[.chatNavigationBack], handler: { [weak screen] in screen?.handle("back") }, isCloseButton: false)
     }
 }

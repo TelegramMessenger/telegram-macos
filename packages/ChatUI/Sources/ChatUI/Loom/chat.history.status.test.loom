@@ -706,3 +706,25 @@ test "The text of a poll answer keeps its width without votes and a third of it 
         "inset": 13, "media": 42, "voters": 9, "count": 60]])
     expect(state("plan").width == 67)
 }
+
+test "author verification uses the left mark independently of the status" {
+    handle("authorVerification", args: [true])
+    expect(plan.bounds.w == 16 && plan.bounds.h == 16)
+    handle("authorVerification", args: [false])
+    expect(plan == nil)
+}
+
+test "only group authors have a status beside their name" {
+    handle("authorStatus", args: [["group": false, "isPremium": true]])
+    expect(plan == nil)
+    handle("authorStatus", args: [["group": true]])
+    expect(plan == nil)
+    handle("authorStatus", args: [["group": true, "isPremium": true]])
+    expect(plan.icon == "icon.statusPremium" && plan.tint && plan.bounds.w == 16)
+    handle("authorStatus", args: [["group": true, "isVerified": true]])
+    expect(plan.icon == "icon.peerVerified" && !plan.tint)
+    handle("authorStatus", args: [["group": true, "hasEmojiStatus": true, "isVerified": true]])
+    expect(plan.bounds.w == 34 && plan.icon == "")
+    handle("authorStatus", args: [["group": true, "hasEmojiStatus": true, "isFake": true]])
+    expect(plan.bounds.w == 36 && plan.icon == "icon.peerFake")
+}

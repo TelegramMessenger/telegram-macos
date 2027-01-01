@@ -46,9 +46,6 @@ final class InputContextLoomSessionTests: ChatUITestCase {
         XCTAssertEqual(InputContextLoomMedia.key(InputContextLoomMedia.widgetName("-1000")), "-1000")
         XCTAssertNotEqual(InputContextLoomMedia.widgetName("-1000"), InputContextLoomMedia.name("-1000"))
 
-        XCTAssertEqual(InputContextLoomMedia.frameSourceKey("frames:k42:loop"), "k42")
-        XCTAssertNil(InputContextLoomMedia.frameSourceKey("frames::loop"))
-        XCTAssertNil(InputContextLoomMedia.frameSourceKey("inputContextMedia:-5:0@0"))
         XCTAssertNil(InputContextLoomMedia.key("frames:k42:loop"))
     }
 

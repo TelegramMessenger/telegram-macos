@@ -15,29 +15,21 @@ public enum LoomScreens {
         return { element, changed in factory(element, changed) ?? fallback(element, changed) }
     }
 
-    public static func make(_ source: LoomScreenSource, environment: LoomUIEnvironment, account: AnyObject?, title: String? = nil, buttonTitle: String? = nil, state: [String: Value] = [:], stickers: [TelegramMediaFile] = [], libraries: LoomLibraries? = nil, media: LoomNativeControlFactory? = nil, mediaMeasure: LoomNativeControlMeasure? = nil, layers: LoomHostedLayerFactory? = nil, images: LoomImageSource? = nil, sounds: LoomAudioAssetSource? = nil, hostTextRegistry: LoomHostText? = nil, modal makeModal: ((LoomScreenController, ModalInteractions?, NSSize) -> LoomScreenModal)? = nil, buttonTheme: (() -> ModalTheme)? = nil, presentation: TelegramPresentationTheme? = nil, aboveNativesInScrolls: Bool = false, meta overrides: [String: Value] = [:], onResult: ((Value) -> Void)? = nil, onClose: (() -> Void)? = nil) -> LoomPresentable? {
-        guard let screen = try? LoomScreenController(source, environment: environment, state: state, hostTextRegistry: hostTextRegistry) else { return nil }
-        screen.account = account
+    public static func make(_ source: LoomScreenSource, environment: LoomUIEnvironment, account: AnyObject?, title: String? = nil, buttonTitle: String? = nil, state: [String: Value] = [:], stickers: [TelegramMediaFile] = [], libraries: LoomLibraries? = nil, media: LoomNativeControlFactory? = nil, mediaMeasure: LoomNativeControlMeasure? = nil, layers: LoomHostedLayerFactory? = nil, images: LoomImageSource? = nil, sounds: LoomAudioAssetSource? = nil, hostTextRegistry: LoomHostText? = nil, presentation: TelegramPresentationTheme? = nil, aboveNativesInScrolls: Bool = false, meta overrides: [String: Value] = [:], onResult: ((Value) -> Void)? = nil, onClose: (() -> Void)? = nil) -> LoomPresentable? {
+        guard let screen = makePage(source, environment: environment, account: account, state: state, libraries: libraries, media: media, mediaMeasure: mediaMeasure, layers: layers, images: images, sounds: sounds, hostTextRegistry: hostTextRegistry, onClose: onClose) else { return nil }
         stickers.forEach { screen.stickerFiles.register($0) }
         screen.aboveNativesInScrolls = aboveNativesInScrolls
         if let title { screen.titleText = title }
         screen.onResult = onResult
-        screen.onClose = onClose
         #if DEBUG
         if LoomScreenSource.liveDocuments != nil {
             screen.liveReopen = LoomLiveReopen(overrides: overrides) { [weak account] carried in
-                make(source, environment: environment, account: account, title: title, buttonTitle: buttonTitle, state: state.merging(carried) { $1 }, stickers: stickers, libraries: libraries, media: media, mediaMeasure: mediaMeasure, layers: layers, images: images, sounds: sounds, hostTextRegistry: hostTextRegistry, modal: makeModal, buttonTheme: buttonTheme, presentation: presentation, aboveNativesInScrolls: aboveNativesInScrolls, meta: overrides, onResult: onResult, onClose: onClose)
+                make(source, environment: environment, account: account, title: title, buttonTitle: buttonTitle, state: state.merging(carried) { $1 }, stickers: stickers, libraries: libraries, media: media, mediaMeasure: mediaMeasure, layers: layers, images: images, sounds: sounds, hostTextRegistry: hostTextRegistry, presentation: presentation, aboveNativesInScrolls: aboveNativesInScrolls, meta: overrides, onResult: onResult, onClose: onClose)
             }
         }
         #endif
-        screen.media = Self.media(media, fallback: (account as? LoomUIContextProviding)?.loomMedia)
-        if let mediaMeasure { screen.mediaMeasure = mediaMeasure }
-        if let libraries { screen.libraries = libraries }
-        if let layers { screen.layers = layers }
-        if let images { screen.images = images }
-        if let sounds { screen.sounds = sounds }
-        let meta = screen.meta.merging(overrides) { $1 }
-        if let id = source.id { screen.analyticsScreen = AnalyticsScreen(rawValue: meta["analytics"]?.asString ?? id) }
+        var meta = screen.meta.merging(overrides) { $1 }
+        if source.id != nil, let analytics = overrides["analytics"]?.asString { screen.analyticsScreen = AnalyticsScreen(rawValue: analytics) }
         if meta["presentation"]?.asString == "popover" {
             screen.isPopoverScreen = true
             screen.popoverAutoclose = meta["autoclose"]?.isTruthy ?? true
@@ -47,70 +39,26 @@ public enum LoomScreens {
         }
         guard meta["presentation"]?.asString == "modal" else { return screen }
         let size = NSMakeSize(CGFloat(meta["width"]?.asDouble ?? LoomSkinHost.modalWidth(source.id)), CGFloat(meta["height"]?.asDouble ?? 300))
-        let interactions = makeModalInteractions(screen: screen, meta: meta, state: state, size: size, buttonTitle: buttonTitle, buttonTheme: buttonTheme, presentation: presentation)
-        let modal = makeModal?(screen, interactions, size) ?? LoomScreenModal(screen, modalInteractions: interactions, size: size)
-        modal.hidesInactiveHeaderTitle = meta["hidesInactiveHeaderTitle"]?.isTruthy == true
-        if let presentation { modal.presentation = presentation }
-        if !overrides.isEmpty { modal.meta = meta }
-        if modal.showsCloseButton { modal.installCloseButton(presentation: presentation) }
+        if let buttonTitle { meta["button"] = .string(buttonTitle) }
+        let modal = LoomScreenModal(screen, size: size)
+        modal.presentation = presentation
+        modal.meta = meta
+        if meta["button"]?.asString != nil, let slot = meta["buttonFooter"]?.asString {
+            screen._frameRect = NSRect(origin: .zero, size: size)
+            modal.footerView = buttonFooter(screen, slot: slot, width: size.width - 40)
+        }
         return modal
     }
 
-    private static func makeModalInteractions(screen: LoomScreenController, meta: LoomRecord, state: [String: Value], size: NSSize, buttonTitle: String?, buttonTheme: (() -> ModalTheme)?, presentation: TelegramPresentationTheme?) -> ModalInteractions? {
-        guard let button = buttonTitle ?? meta["button"]?.asString.map({ screen.localize($0) }) else { return nil }
-        screen._frameRect = NSRect(origin: .zero, size: size)
-        let footer = meta["buttonFooter"]?.asString.flatMap { buttonFooter(screen, slot: $0, width: size.width - 40) }
-        let cancel = cancelButtonKey(meta: meta, state: state, document: screen.document).flatMap { $0.isEmpty ? nil : screen.localize($0) }
-        let buttonHeight = footer.map { 40 + $0.frame.height + 30 } ?? (stateHeight(meta: meta, state: state, document: screen.document) ?? CGFloat(meta["buttonHeight"]?.asDouble ?? Double(defaultButtonHeight(screen: meta["sensitive"]?.isTruthy == true ? nil : screen.screenId))))
-        let configuredInset = meta["buttonInset"]?.asDouble ?? 0
-        let buttonInset = configuredInset.isFinite && configuredInset >= 0 ? CGFloat(configuredInset) : 0
-        let interactions = ModalInteractions(acceptTitle: button, accept: { [weak screen] in
-            let directInput = Platform.current.input.currentEvent?.kind == .mouseUp
-            if let modal = screen?.hostModal, modal.usesActivePageChrome { modal.handlePrimary(directInput: directInput) }
-            else { screen?.handle("primary", directInput: directInput) }
-        }, cancelTitle: cancel, cancel: cancel == nil ? nil : { [weak screen] in
-            guard let screen, !screen.handle("cancel") else { return }
-            screen.hostModal?.close()
-        }, drawBorder: meta["buttonBorder"]?.isTruthy == true, height: buttonHeight, inset: buttonInset, alignCancelLeft: cancel != nil && meta["cancelAlign"]?.asString == "leading", singleButton: cancel == nil, footerView: footer, extraAction: { [weak screen] in
-            screen?.handle("extraAction", directInput: Platform.current.input.currentEvent?.kind == .mouseUp)
-        }, customTheme: buttonTheme ?? (meta["footerListBackground"] == "card" ? { .init(listBackground: (presentation ?? theme).colors.background) } : nil) ?? { presentation.map { .init(presentation: $0) } ?? .init() })
-        if cancel != nil, meta["cancelStyle"]?.asString == "destructive" { interactions.updateFooter { $0.cancelDestructive = true } }
-        if cancel != nil, meta["buttonLayout"]?.asString == "glass" {
-            interactions.glassButtons = true
-            if meta["cancelStyle"]?.asString == "filled" { interactions.filledCancel = true }
-        }
-        if let flows = meta["contentFlowsBehind"] { interactions.contentFlowsBehind = flows.isTruthy }
-        if meta["buttonShadow"]?.isTruthy == true { interactions.shadowAsContentMask = false }
-        if case .bool(false)? = meta["footerFade"] {
-            interactions.shadowAsContentMask = false
-            interactions.showsShadow = false
-        }
-        return interactions
-    }
-
-    static func defaultButtonHeight(screen: String?) -> CGFloat { LoomModals.metric("footerHeight", screen: screen) }
-
-    private static func stateHeight(meta: LoomRecord, state: [String: Value], document: Document) -> CGFloat? {
-        guard let slot = meta["buttonHeightState"]?.asString else { return nil }
-        return (state[slot] ?? document.state.first { $0.name == slot }?.initial)?.asDouble.flatMap { $0.isFinite && $0 > 0 ? CGFloat($0) : nil }
-    }
-
-    static func cancelButtonKey(meta: LoomRecord, state: [String: Value], document: Document) -> String? {
-        guard let slot = meta["cancelButtonState"]?.asString, !slot.isEmpty else { return meta["cancelButton"]?.asString }
-        switch state[slot] ?? document.state.first(where: { $0.name == slot })?.initial {
-        case let .string(key)?: return key
-        case .bool(true)?: return meta["cancelButton"]?.asString
-        default: return nil
-        }
-    }
-
-    public static func makePage(_ source: LoomScreenSource, environment: LoomUIEnvironment, account: AnyObject?, state: [String: Value] = [:], libraries: LoomLibraries? = nil, images: LoomImageSource? = nil, sounds: LoomAudioAssetSource? = nil, onClose: (() -> Void)? = nil) -> LoomScreenController? {
-        guard let page = try? LoomScreenController(source, environment: environment, state: state) else { return nil }
+    public static func makePage(_ source: LoomScreenSource, environment: LoomUIEnvironment, account: AnyObject?, state: [String: Value] = [:], libraries: LoomLibraries? = nil, media: LoomNativeControlFactory? = nil, mediaMeasure: LoomNativeControlMeasure? = nil, layers: LoomHostedLayerFactory? = nil, images: LoomImageSource? = nil, sounds: LoomAudioAssetSource? = nil, hostTextRegistry: LoomHostText? = nil, onClose: (() -> Void)? = nil) -> LoomScreenController? {
+        guard let page = try? LoomScreenController(source, environment: environment, state: state, hostTextRegistry: hostTextRegistry) else { return nil }
         page.account = account
-        page.media = (account as? LoomUIContextProviding)?.loomMedia
-        if let libraries { page.libraries = libraries }
-        if let images { page.images = images }
-        if let sounds { page.sounds = sounds }
+        page.media = Self.media(media, fallback: (account as? LoomUIContextProviding)?.loomMedia)
+        page.mediaMeasure = mediaMeasure
+        page.libraries = libraries
+        page.layers = layers
+        page.images = images
+        page.sounds = sounds
         page.onClose = onClose
         if let id = source.id { page.analyticsScreen = AnalyticsScreen(rawValue: page.meta["analytics"]?.asString ?? id) }
         return page
@@ -126,10 +74,10 @@ public enum LoomScreens {
         let host = (page.meta["host"]?.asString.flatMap(NSClassFromString) as? LoomBoundLibrary.Type)?.init(LoomScreenArguments(environment: root.environment, account: root.account, state: state))
         host?.bind(&opening)
         page.media = opening.media
-        if let mediaMeasure = opening.mediaMeasure { page.mediaMeasure = mediaMeasure }
-        if let layers = opening.layers { page.layers = layers }
-        if let images = opening.images { page.images = images }
-        if let libraries = opening.libraries { page.libraries = libraries }
+        page.mediaMeasure = opening.mediaMeasure
+        page.layers = opening.layers
+        page.images = opening.images
+        page.libraries = opening.libraries
         if let host { (page.hosts, page.onClose) = ([host], host.close); host.attach(page) }
         return page
     }

@@ -1,7 +1,6 @@
 import Foundation
 import ChatHistoryModel
 import TelegramMedia
-import NeuralActivityViews
 import ChatInputText
 import LoomApp
 import LoomUI
@@ -9,24 +8,6 @@ import SwiftSignalKit
 import TelegramTheme
 import TelegramCore
 import PlatformServices; import FoundationUtils; import Colors
-
-final class ActivitySurfaceHost: LoomSlotLayer {
-    private let surface = ChatNeuralActivitySurface()
-    private weak var root: LoomView?
-    let playbackVisibleAncestorID: String?
-    let playsMedia = true
-    var nativeContent: LoomHostLayer { surface.layer }
-
-    init(_ root: LoomView?, ancestor: String) {
-        self.root = root
-        playbackVisibleAncestorID = ancestor
-    }
-
-    func setPlayable(_ playable: Bool) { surface.setPlaying(playable, in: root?.window) }
-    func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
-        surface.update(size: size, scale: scale, tint: theme.color(slot.foreground, default: "text"), space: space)
-    }
-}
 
 final class ReplyLayerBinding {
     let slot: Int

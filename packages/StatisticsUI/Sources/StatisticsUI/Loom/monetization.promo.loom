@@ -36,9 +36,9 @@ InfoSheet(card: true, bottom: 0, blocks: [
     ["kind": "promoIcon", "gap": 10],
     ["kind": "title", "id": "promo-title", "title": isBot ? l10n("Monetization.IntroBot.Title") : l10n("Monetization.Intro.Title"), "size": 14, "top": 25],
     ["kind": "options", "gap": 20, "options": [
-        ["id": "ads", "image": "icon.fragmentAds", "title": l10n("Monetization.Intro.Ads.Title"), "text": isBot ? l10n("Monetization.IntroBot.Ads.Text") : l10n("Monetization.Intro.Ads.Text")],
-        ["id": "split", "image": "icon.fragmentSplitRevenue", "title": l10n("Monetization.Intro.Split.Title"), "text": l10n("Monetization.Intro.Split.Text", "%")],
-        ["id": "withdrawals", "image": "icon.fragmentTonPayment", "title": l10n("Monetization.Intro.Withdrawal.Title"), "text": l10n("Monetization.Intro.Withdrawal.Text")]
+        ["id": "ads", "image": "theme:Icon_Fragment_Ads:accent", "title": l10n("Monetization.Intro.Ads.Title"), "text": isBot ? l10n("Monetization.IntroBot.Ads.Text") : l10n("Monetization.Intro.Ads.Text")],
+        ["id": "split", "image": "theme:Icon_Fragment_SplitRevenue:accent", "title": l10n("Monetization.Intro.Split.Title"), "text": l10n("Monetization.Intro.Split.Text", "%")],
+        ["id": "withdrawals", "image": "theme:Icon_Fragment_TonPayment:accent", "title": l10n("Monetization.Intro.Withdrawal.Title"), "text": l10n("Monetization.Intro.Withdrawal.Text")]
     ]],
     ["kind": "ton", "gap": 20],
     ["kind": "gap", "gap": 5]
@@ -47,7 +47,7 @@ InfoSheet(card: true, bottom: 0, blocks: [
         if b.kind == "promoIcon" {
             VStack(spacing: 0, alignment: .center) {
                 Surface(role: .accent, shape: .capsule) { ZStack(alignment: .center) {
-                    Picture(name: "icon.fragmentMonetization").frame(width: 90, height: 90).offset(x: -5, y: -5)
+                    Picture(name: "theme:Icon_Fragment_Monetization:accentText").frame(width: 90, height: 90).offset(x: -5, y: -5)
                 }.frame(width: 80, height: 80) }.clip().id("promo-icon")
             }.fillWidth().pixelCenter("round")
         } else {

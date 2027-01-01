@@ -42,7 +42,7 @@ func headerPeer(f) {
 
 func headerButtons(f) {
     let search = ["id": "search", "on": headerSearch(f) && !f.done]
-    let first = (f.stripMetrics.searchFirst ?? 0) == 1
+    let first = (headerTokens(f.stripMetrics).chatHeaderSearchFirst ?? 0) == 1
     return map(filter((first ? [search] : []) + [
         ["id": "call", "on": f.call && !f.done],
         ["id": "forum", "on": f.forum && !f.done],

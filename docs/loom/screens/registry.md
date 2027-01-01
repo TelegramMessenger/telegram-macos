@@ -38,7 +38,7 @@ Metadata that replaces a Swift configuration:
 | `host = "Module.ClassName"` | A new `LoomBoundLibrary` of that class serves the screen, as with a bound library |
 | `layers = "callCamera"` | The hosted layers come from the factory of that name in `LoomScreenConfiguration.layerSources` |
 | `barHeight = 0`, `backAnimation = "push"` | The navigation bar's height, and the animation of going back |
-| `chromeBackground`, `footerListBackground = "card"` | The modal's chrome or its footer uses the card background |
+| `chromeBackground = "card"` | The modal's chrome uses the card background |
 
 ## Opening it
 

@@ -23,6 +23,7 @@ public final class ChatHeaderDocumentView {
     private var lastClusterActions: (Value, LoomRecord)?
     private var stripMetrics: Value = LoomSkinHost.chatMetrics(for: "chat.screen")
     private var showsStatusDots = false
+    private weak var chatInteraction: ChatInteraction?
     private let customTitle: Bool
     private weak var backgroundPresentation: TelegramPresentationTheme?
     private var barBackground: Value = .null
@@ -38,36 +39,9 @@ public final class ChatHeaderDocumentView {
     init(_ chatInteraction: ChatInteraction, scene: ChatHeaderScene) {
         self.scene = scene
         view = scene.view
+        self.chatInteraction = chatInteraction
         customTitle = chatInteraction.mode.customChatContents != nil
         scene.sources.document = self
-        let forward = view.onEmit
-        view.onEmit = { [weak self, weak chatInteraction] name, arguments in
-            if name == "headerResult", case let .record(record)? = arguments.first {
-                self?.result = record
-            } else if let action = LoomChatHeaderAction(rawValue: name), let namespace = arguments.first?.asString {
-                self?.perform(action, namespace: namespace, arguments: Array(arguments.dropFirst()))
-            } else if name == "restartTopic" {
-                chatInteraction?.restartTopic()
-            } else if name == "dismiss" {
-                chatInteraction?.dismissPeerStatusOptions()
-            } else if name == "selection", let chatInteraction, let kind = arguments.first?.asString {
-                switch kind {
-                case "sendNow": chatInteraction.sendScheduledNow()
-                case "delete": chatInteraction.deleteSelectedMessages()
-                case "forward": chatInteraction.forwardSelectedMessages()
-                case "cancel": chatInteraction.update { $0.withoutSelectionState() }
-                case "restriction":
-                    if let text = arguments.dropFirst().first?.asString, !text.isEmpty { chatInteraction.showRestrictionToast(text) }
-                default: break
-                }
-            } else if name == "panelGlass" {
-                self?.pressGlass(arguments)
-            } else if name == "trackHeaderPress" {
-                self?.trackPress(arguments)
-            } else {
-                forward?(name, arguments)
-            }
-        }
         let windowChanged = view.onWindowChange
         view.onWindowChange = { [weak self] change in
             windowChanged?(change)
@@ -285,15 +259,14 @@ public final class ChatHeaderDocumentView {
         guard let window = view.window else { return nil }
         let point = view.convert(window.mouseLocationOutsideOfEventStream, from: nil)
         guard view.bounds.contains(point) else { return nil }
-        let prefix = key + "|"
-        return view.deepestElement(at: point, where: { $0.style.id.hasPrefix(prefix) })?.style.id
+        return view.hitID(at: point) { $0.hasPrefix(key + "|") }
     }
 
     private func pressGlass(_ arguments: [Value]) {
         guard arguments.count == 4, let id = arguments[0].asString, let phase = arguments[1].asString,
               let dx = arguments[2].asFiniteDouble, let dy = arguments[3].asFiniteDouble,
-              let element = view.element(id: id) else { return }
-        let transform = phase == "release" ? nil : LoomView.glassPressTransform(size: element.frame.size, stretch: CGPoint(x: dx, y: dy))
+              let frame = view.pageRect(id: id) else { return }
+        let transform = phase == "release" ? nil : LoomView.glassPressTransform(size: frame.size, stretch: CGPoint(x: dx, y: dy))
         view.pressGlass(id: id, transform: transform, motion: phase == "release" ? .liftOff : phase == "lift" ? .liftOn : .immediate)
     }
 
@@ -317,9 +290,7 @@ public final class ChatHeaderDocumentView {
             } else if event.hostWindow === window {
                 let point = self.view.convert(event.locationInWindow, from: nil)
                 if kind == "call" {
-                    let target = self.view.deepestElement(at: point) {
-                        $0.style.id == id + "open" || $0.style.id == id + "join" || $0.style.id == id + "timer"
-                    }?.style.id ?? ""
+                    let target = self.view.hitID(at: point) { [id + "open", id + "join", id + "timer"].contains($0) } ?? ""
                     self.view.handle("groupCallDrag", [.string(id), .string(target)])
                 } else {
                     self.view.handle("headerDrag", [.string(id), .double(point.x - start.x), .double(point.y - start.y), false])
@@ -335,6 +306,35 @@ public final class ChatHeaderDocumentView {
         let end = endTrackedPress
         endTrackedPress = nil
         if notify { end?() }
+    }
+
+    func receive(_ name: String, _ arguments: [Value]) -> Bool {
+        if name == "headerResult", case let .record(record)? = arguments.first {
+            result = record
+        } else if let action = LoomChatHeaderAction(rawValue: name), let namespace = arguments.first?.asString {
+            perform(action, namespace: namespace, arguments: Array(arguments.dropFirst()))
+        } else if name == "restartTopic" {
+            chatInteraction?.restartTopic()
+        } else if name == "dismiss" {
+            chatInteraction?.dismissPeerStatusOptions()
+        } else if name == "selection", let chatInteraction, let kind = arguments.first?.asString {
+            switch kind {
+            case "sendNow": chatInteraction.sendScheduledNow()
+            case "delete": chatInteraction.deleteSelectedMessages()
+            case "forward": chatInteraction.forwardSelectedMessages()
+            case "cancel": chatInteraction.update { $0.withoutSelectionState() }
+            case "restriction":
+                if let text = arguments.dropFirst().first?.asString, !text.isEmpty { chatInteraction.showRestrictionToast(text) }
+            default: break
+            }
+        } else if name == "panelGlass" {
+            pressGlass(arguments)
+        } else if name == "trackHeaderPress" {
+            trackPress(arguments)
+        } else {
+            return false
+        }
+        return true
     }
 
     deinit {

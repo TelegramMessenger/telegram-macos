@@ -128,27 +128,28 @@ struct ChatCompactGiveawayCard {
         guard let plan = ChatCompactGiveawayPresentation.record("present", [.record(facts)], slot: "plan"),
               let sticker = plan["sticker"]?.asString.flatMap(LocalAnimatedSticker.init(rawValue:)),
               let badgeText = plan["badge"]?.asString, let headerText = plan["header"]?.asString,
-              let prizeText = plan["prize"]?.asString, let winnerText = plan["winner"]?.asString,
+              let prizeRuns = plan["prize"]?.asList, let winnerText = plan["winner"]?.asString,
               let withText = plan["with"]?.asString else { return nil }
         func styled(_ string: String, font: LoomFont = .normal(.text)) -> ChatTextSpans {
             ChatTextSpans(boldMarked: string, color: text, font: font, bold: .medium(.text))
         }
         let with = ChatTextSpans(withText, color: gray, font: .normal(.text))
-        let prizesInfo: ChatTextSpans
+        let prizesInfo = ChatTextSpans(segments: prizeRuns.compactMap { run -> ChatTextSpans.Segment? in
+            guard case let .record(run) = run, let part = run["text"]?.asString else { return nil }
+            let link = run["link"]?.asString.map { target in
+                inAppLink.callback(target, { [weak interaction] _ in
+                    if let interaction { ChatHistoryRowActions.openReplyMessage(message, interaction: interaction) }
+                })
+            }
+            return .init(part, color: link == nil ? nil : chat.bubble(isIncoming, isBubbled).link, font: run["bold"]?.isTruthy == true ? .medium(.text) : nil, link: link)
+        }, color: text, font: .normal(.text))
         let winner: ChatTextSpans
         let activity: PlatformColor?
         switch kind {
         case let .giveaway(media):
-            prizesInfo = styled(prizeText)
             winner = styled("**" + winnerText + "**\n" + stringForFullDate(timestamp: media.untilDate))
             activity = chat.bubble(isIncoming, isBubbled).activity
         case .results:
-            prizesInfo = ChatTextSpans(boldMarked: prizeText, color: text, font: .normal(.text), bold: .medium(.text),
-                                       linkColor: chat.bubble(isIncoming, isBubbled).link) { [weak interaction] contents in
-                inAppLink.callback(contents, { _ in
-                    if let interaction { ChatHistoryRowActions.openReplyMessage(message, interaction: interaction) }
-                })
-            }
             winner = styled(winnerText)
             activity = nil
         }
