@@ -390,6 +390,27 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
+    func testEveryRunKeepsItsAvatarWhenTheRestOfTheHistoryArrives() throws {
+        ChatLoomScreens.register()
+        let old = theme
+        telegramUpdateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: true, fontSize: 13, wallpaper: old.wallpaper), animated: false)
+        defer { telegramUpdateTheme(old, animated: false) }
+        let chat = try makeChat(), groups: [EngineRawPeer] = [31, 32].map { channel($0, .group(TelegramChannelGroupInfo(flags: []))) }
+        chat.seed([anna, boris] + groups, groups.flatMap { group in (1 ... 120).map { message($0, in: group, from: $0 / 4 % 2 == 0 ? anna : boris) } })
+        func pins(in layer: CALayer) -> Int {
+            (layer.sublayers ?? []).reduce("\(type(of: layer))" == "LoomPinnedLayer" ? 1 : 0) { $0 + pins(in: $1) }
+        }
+        for round in 0 ..< 12 {
+            let id = groups[round % 2].id
+            chat.context.openChat(.peer(id), focus: ChatFocusTarget(messageId: EngineMessage.Id(peerId: id, namespace: cloud, id: 60)))
+            XCTAssertTrue(chat.reach { chat.presented?.chatInteraction.peerId == id && chat.presented?.chatHistory.count ?? 0 > 60 })
+            chat.reach(within: 0.1) { false }
+            let view = try XCTUnwrap(chat.presented?.genericView.view as? LoomView), photos = try XCTUnwrap(view.runtime.value(of: "senderPhotos")?.asList)
+            XCTAssertGreaterThanOrEqual(pins(in: try XCTUnwrap(view.layer)), photos.count, "\(round)")
+            XCTAssertGreaterThan(photos.count, 9)
+        }
+    }
+
     func testABoxStillSendsToItsChatAfterTheChatWasLeft() throws {
         let chat = try openAnna([message(1, in: anna)]), show = ChatUIHooks.showPreviewSender
         defer { ChatUIHooks.showPreviewSender = show }
