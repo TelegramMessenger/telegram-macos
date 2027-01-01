@@ -228,7 +228,8 @@ fn split_parts<'a>(
         if let Some(fence) = fences.get(fences.partition_point(|fence| fence.end <= end))
             && (start..end).contains(&fence.start)
         {
-            end = if fence.end - start <= limit {
+            let blank = units[start..fence.start].iter().all(|&u| whitespace(u));
+            end = if blank || fence.end - start <= limit {
                 fence.end
             } else {
                 fence.start
