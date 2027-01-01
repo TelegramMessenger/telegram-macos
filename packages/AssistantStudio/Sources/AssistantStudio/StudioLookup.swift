@@ -7,19 +7,10 @@ import LoomTelegramAPI
 import TelegramRust
 
 enum StudioLookup {
-    enum Bucket: Int, CaseIterable {
-        case unavailable, data, image, point, starter, other
+    private static let unavailableMatchLimit = 2
 
-        var limit: Int {
-            switch self {
-            case .unavailable: return 2
-            case .data: return 5
-            case .image: return 1
-            case .point: return 2
-            case .starter: return 1
-            case .other: return 2
-            }
-        }
+    enum Bucket: Int {
+        case unavailable, data, image, point, starter, other
     }
 
     struct Entry {
@@ -131,7 +122,7 @@ enum StudioLookup {
                 documents.append(hit)
             }
         }
-        chosen = Array(chosen.prefix(Bucket.unavailable.limit))
+        chosen = Array(chosen.prefix(unavailableMatchLimit))
         let best = candidates.map(\.total).max() ?? 0
         var words: [UInt64] = [UInt64(candidates.count), UInt64(terms.count), UInt64(providers["peerId"] ?? 1), UInt64(providers["messageId"] ?? 1)]
         func bits(_ ids: Set<String>) -> UInt64 { (ids.contains("peerId") ? 1 : 0) | (ids.contains("messageId") ? 2 : 0) }
