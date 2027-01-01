@@ -15,7 +15,7 @@ public struct ChatHistoryMetrics: Equatable {
     public let plainAdminBadgeStatusOverlap: CGFloat
     public let forwardHeaderAccent: CGFloat
     public let reactionFileTint: CGFloat
-    public let reactionLayout: Value
+    public let reactionLayout: LoomRecord
     public let servicePhotoSize: CGFloat
     public let inlineButtonHeight, inlineButtonInset: CGFloat
     public let servicePillInset: CGFloat
@@ -145,7 +145,7 @@ public struct ChatHistoryMetrics: Equatable {
         reactionFileTint = try measure("reactionFileTint")
         var reaction = LoomRecord()
         for (key, value) in overrides where key.hasPrefix("reaction") { reaction[key] = value }
-        reactionLayout = .record(reaction)
+        reactionLayout = reaction
         servicePhotoSize = try measure("servicePhotoSize")
         servicePillInset = try overrides["servicePillHorizontalInset"] == nil ? 10 : measure("servicePillHorizontalInset")
         inlineButtonHeight = try measure("inlineButtonHeight")
