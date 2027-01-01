@@ -59,3 +59,15 @@ test "an author who can't be found is reported" {
     expectCall("navigate.peer", count: 0)
     expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
 }
+
+test "an example that gets no answer can be asked for again after 30 seconds" {
+    scenario("silentExample")
+    handle("appear")
+    advance(29999)
+    expect(refreshing)
+    advance(1)
+    expect(!refreshing)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("loadExample", args: [0])
+    expectCall("aiStyles.example", count: 2)
+}
