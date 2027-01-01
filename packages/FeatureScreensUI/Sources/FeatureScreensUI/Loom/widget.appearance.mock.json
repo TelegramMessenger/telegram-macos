@@ -5,6 +5,7 @@
   "scenarios": {
     "finnish": {"strings": {"EmptyChat.Appearance.System": "Järjestelmä", "EmptyChat.Appearance.Dark": "Tumma", "EmptyChat.Appearance.Light": "Vaalea"}},
     "applying": {"state": {"pending": "dark"}, "actions": [{"advance": 500}]},
+    "noAnswer": {"libraries": {"themes.pickTheme": {"value": null, "delayMs": 45000}}},
     "applyFailed": {"libraries": {"themes.pickTheme": {"error": "failed"}}, "actions": [{"tap": "dark"}, {"advance": 10}]}
   }
 }
