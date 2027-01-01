@@ -559,8 +559,16 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
             self.rest = &self.rest[(value.unwrap_or(0).max(0) as usize).min(self.rest.len())..];
             self.skip = 0;
         } else if self.state.dest != Destination::Skip {
-            self.skip = 0;
-            self.perform(word, value, marked)?;
+            let stands_for_a_letter = matches!(
+                word,
+                b"emdash" | b"endash" | b"bullet" | b"lquote" | b"rquote" | b"ldblquote" | b"rdblquote"
+            );
+            if self.skip > 0 && stands_for_a_letter {
+                self.skip -= 1;
+            } else {
+                self.skip = 0;
+                self.perform(word, value, marked)?;
+            }
         }
         Ok(())
     }
