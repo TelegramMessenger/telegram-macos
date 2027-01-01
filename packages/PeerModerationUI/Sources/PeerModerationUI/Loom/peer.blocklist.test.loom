@@ -177,3 +177,16 @@ test "the arrows and return go through the removed users that a search found" {
     handle("key", args: ["return"])
     expectCall("navigate.peer", count: element("directorySearch").exists ? 2 : 1)
 }
+
+test "a ban that gets no answer can be tried again after 30 seconds" {
+    scenario("silentBan")
+    set(peerId: "1")
+    handle("picked_member", args: ["9"])
+    advance(29999)
+    expect(waiting("add"))
+    advance(1)
+    expect(!waiting("add"))
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("picked_member", args: ["9"])
+    expectCall("peers.setBanned", count: 2)
+}

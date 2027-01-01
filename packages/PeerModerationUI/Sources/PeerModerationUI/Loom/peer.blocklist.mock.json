@@ -60,6 +60,7 @@
     }
   },
   "scenarios": {
+    "silentBan": {"libraries": {"peers.setBanned": {"value": null, "delayMs": 45000}}},
     "searching": {
       "state": {
         "searching": true,
