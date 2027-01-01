@@ -346,4 +346,18 @@ fn wire_open_and_step_round_trip() {
         playback.reduce(Event::Fetching(0.25), playback.session(), 0).effects,
         vec![Effect::Display(DisplayState::Fetching(0.25))]
     );
+
+    let still_opening = playback.reduce(Event::SelectOrToggle { index: 0, has_song: true }, None, 0);
+    assert!(still_opening.accepted);
+    assert!(still_opening.effects.is_empty());
+
+    let switch_track = playback.reduce(Event::SelectOrToggle { index: 1, has_song: true }, None, 0);
+    assert!(switch_track.accepted);
+    assert_eq!(playback.current(), Some(1));
+    let session = playback.session().unwrap();
+    let _ = playback.reduce(Event::Authorized { token: session, allowed: true, initial: None }, Some(session), 0);
+    assert_eq!(playback.status(), Status::Playing);
+    let toggled_pause = playback.reduce(Event::SelectOrToggle { index: 1, has_song: true }, None, 0);
+    assert!(toggled_pause.accepted);
+    assert_eq!(playback.status(), Status::Paused);
 }

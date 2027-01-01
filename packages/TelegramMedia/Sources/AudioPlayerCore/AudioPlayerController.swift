@@ -425,10 +425,7 @@ public class APController: Equatable {
     public func stop() { step(8) }
     public func complete() { step(9) }
 
-    public func playOrPause() -> Bool {
-        _ = step(24) { $0.append(song != nil ? 1 : 0) }
-        return true
-    }
+    public func playOrPause() -> Bool { step(24) { $0.append(song != nil ? 1 : 0) } }
     public func playOrPause(_ id: APSingleWrapper) -> Bool { select { $0.isEqual(to: id) } }
     public func playOrPause(_ id: EngineMessage.Id) -> Bool { select { $0.isEqual(to: id) } }
     public func playOrPause(profileFileId: EngineMedia.Id) -> Bool {
@@ -437,7 +434,7 @@ public class APController: Equatable {
 
     private func select(_ matches: (APEntry) -> Bool) -> Bool {
         guard let index = items.firstIndex(where: { matches($0.entry) }) else { return false }
-        return currentIndex == index && song != nil ? playOrPause() : step(3) { $0.append(littleEndian: UInt32(index)) }
+        return step(22) { $0.append(littleEndian: UInt32(index)); $0.append(song != nil ? 1 : 0) }
     }
 
     @discardableResult public func set(trackProgress: Float) -> Bool { step(23) { $0.append(littleEndian: trackProgress.bitPattern) } }

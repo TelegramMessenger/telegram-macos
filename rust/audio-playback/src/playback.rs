@@ -643,7 +643,9 @@ impl Playback {
                 } else {
                     Event::Play
                 };
-                return self.reduce(next, None, choice);
+                let mut result = self.reduce(next, None, choice);
+                result.accepted = true;
+                return result;
             }
             Event::SelectOrToggle { index, has_song } => {
                 if self.current == Some(index) && has_song {
