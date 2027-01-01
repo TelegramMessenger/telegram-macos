@@ -24,6 +24,7 @@ mod sheet;
 mod sweep;
 mod text;
 mod texture;
+mod timing;
 mod tint;
 mod tree;
 mod unicode;

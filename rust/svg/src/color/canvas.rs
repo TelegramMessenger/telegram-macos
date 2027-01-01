@@ -1,6 +1,6 @@
 use super::budget::{Budget, Hold, Limits, Mode, Outer, PIXELS_PER_WORK, Stats};
 use super::film::{Film, PixelBox};
-use super::pixels::{Color, Covers, byte, cover, lay, share};
+use super::pixels::{Color, Covers, add, byte, cover, lay, share};
 use super::region::Rect;
 use super::shade::Shade;
 use super::texture::TexturePixels;
@@ -110,6 +110,7 @@ pub struct Canvas {
     pub budget: Budget,
     pub window: Area,
     pub is_probe: bool,
+    is_adding: bool,
     width: usize,
     height: usize,
     room: Point,
@@ -134,6 +135,7 @@ impl Canvas {
             budget: Budget::new(limits),
             window: Area::ALL,
             is_probe: false,
+            is_adding: false,
             width,
             height,
             room: size,
@@ -158,6 +160,7 @@ impl Canvas {
             budget: Budget::new(limits),
             window: Area::ALL,
             is_probe: true,
+            is_adding: false,
             width,
             height,
             room: size,
@@ -363,10 +366,20 @@ impl Canvas {
                 let bytes = range.start * 4..range.end * 4;
                 let (below, _) = self.top.values[bytes.clone()].as_chunks_mut::<4>();
                 let (above, _) = sheet.values[bytes].as_chunks::<4>();
-                lay(below, above, opacity, veil, blend);
+                if self.is_adding {
+                    add(below, above);
+                } else {
+                    lay(below, above, opacity, veil, blend);
+                }
             }
         }
         self.release(sheet);
+    }
+
+    pub fn end_added(&mut self) {
+        self.is_adding = true;
+        self.end(1.0, None, Blend::Normal, true);
+        self.is_adding = false;
     }
 
     fn allowed_blend(&mut self, sheet: &Sheet, blend: Blend, is_extra: bool) -> Option<Blend> {

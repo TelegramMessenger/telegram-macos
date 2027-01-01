@@ -159,6 +159,10 @@ impl Name {
         self as u8 <= Self::MarkerEnd as u8
     }
 
+    pub fn is_of_a_shape(self) -> bool {
+        matches!(self, Self::Width | Self::Height | Self::X | Self::Y | Self::R | Self::Rx | Self::Ry | Self::Cx | Self::Cy)
+    }
+
     pub fn is_only_a_style(self) -> bool {
         matches!(
             self,

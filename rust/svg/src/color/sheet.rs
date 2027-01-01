@@ -78,6 +78,7 @@ pub struct Rules {
     rules: Vec<Rule>,
     ends: Vec<(Span, f32)>,
     pub only_classes: bool,
+    pub sets_shapes: bool,
 }
 
 impl Rules {
@@ -85,6 +86,7 @@ impl Rules {
         let sheet = texts.get(place);
         let mut rules = Vec::new();
         let mut ends = Vec::new();
+        let mut sets_shapes = false;
         let mut index = 0;
         while let Some(brace) = find_byte(sheet, index, b'{') {
             let head = &sheet[index..brace];
@@ -115,7 +117,8 @@ impl Rules {
                 continue;
             }
             let text = &sheet[brace + 1..if depth == 0 { index - 1 } else { index }];
-            let body = Declarations::read(text, place.part(brace + 1, text), declarations);
+            let body = Declarations::read(text, place.part(brace + 1, text), true, declarations);
+            sets_shapes |= body.sets_a_shape(declarations);
             let cost = cost(text.len()) + cost_of_declarations(text);
             let mut from = start;
             for selector in head.split(|&byte| byte == b',') {
@@ -133,7 +136,7 @@ impl Rules {
         let is_a_class = |rule: &Rule| rule.name.is_none() && rule.id.is_none() && rule.classes.len() == 1;
         let only_classes = rules.iter().all(|rule| rule.outer.length() == 0 && is_a_class(rule));
         ends.sort_by(|first, second| texts.get(first.0).cmp(texts.get(second.0)));
-        Ok(Self { rules, ends, only_classes })
+        Ok(Self { rules, ends, only_classes, sets_shapes })
     }
 
     pub fn is_empty(&self) -> bool {

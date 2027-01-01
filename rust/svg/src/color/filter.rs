@@ -5,11 +5,13 @@ use super::paint::Reference;
 use super::painter::{Painter, Part, Spot};
 use super::recipe::{Recipe, Space};
 use super::region::{Rect, Units};
+use super::tint;
 use super::tree::Tree;
-use super::words::{Kind, Name};
+use super::words::{Blend, Kind, Name};
 use crate::scan::trimmed;
-use path_raster::Point;
+use path_raster::{Point, Rule};
 use std::collections::HashSet;
+use std::rc::Rc;
 
 const MOST_LAYER: f64 = 6_291_456.0;
 const MOST_SIDE: f64 = 8192.0;
@@ -68,6 +70,13 @@ enum Filter {
     Layer(Box<Layer>),
 }
 
+struct Pictured {
+    filter: usize,
+    above: (usize, usize),
+    below: (usize, usize),
+    join: Option<Blend>,
+}
+
 struct Plan {
     steps: Vec<Effect>,
     region: Option<PixelBox>,
@@ -81,6 +90,10 @@ impl<'a> Painter<'a> {
         };
         self.kept.paints_aside = true;
         let text = self.tree.text(span);
+        if let Some(pictured) = self.pictured(text) {
+            self.paint_pictured(part, &pictured);
+            return;
+        }
         for small in [false, true] {
             if !self.canvas.budget.has_effects() {
                 break;
@@ -118,6 +131,126 @@ impl<'a> Painter<'a> {
         } else {
             self.paint_all(part);
         }
+    }
+
+    fn pictured(&mut self, text: &[u8]) -> Option<Pictured> {
+        let tree = self.tree;
+        if !self.canvas.budget.allows(text.len() / 4) {
+            return None;
+        }
+        let [Spec::Svg(filter)] = Spec::read(text, tree)?[..] else {
+            return None;
+        };
+        let attribute = |index, name| tree.attribute(index, name);
+        if attribute(filter, Name::PrimitiveUnits).is_some_and(|units| !units.eq_ignore_ascii_case(b"userSpaceOnUse")) {
+            return None;
+        }
+        let mut children = tree.children(filter);
+        let (first, second, join) = (children.next()?, children.next()?, children.next()?);
+        if children.next().is_some() {
+            return None;
+        }
+        let picture = |input| {
+            let named = |&image: &usize| {
+                tree.elements()[image].kind == Kind::EffectImage && attribute(image, Name::Result) == Some(input)
+            };
+            let image = [second, first].into_iter().find(named)?;
+            let is_moved = |name| attribute(image, name).is_some_and(|value| value != b"0");
+            let target = tree.link(image).filter(|_| !is_moved(Name::X) && !is_moved(Name::Y))?;
+            tree.elements()[target].kind.is_drawn().then_some((image, target))
+        };
+        let above = picture(attribute(join, Name::In)?)?;
+        let below = picture(attribute(join, Name::In2)?)?;
+        let space = attribute(join, Name::ColorInterpolationFilters)?;
+        if !space.eq_ignore_ascii_case(b"sRGB") {
+            return None;
+        }
+        let join = match tree.elements()[join].kind {
+            Kind::Blend => {
+                let mode = attribute(join, Name::Mode).unwrap_or(b"normal");
+                Some(Blend::of(tint::lowercased(mode).as_bytes())?)
+            }
+            Kind::Composite => match attribute(join, Name::Operator).unwrap_or(b"over") {
+                b"over" => Some(Blend::Normal),
+                b"arithmetic" => {
+                    let factor = |name| {
+                        attribute(join, name)
+                            .map_or(Some(0.0), |value| std::str::from_utf8(value).ok()?.trim().parse::<f32>().ok())
+                    };
+                    let factors = [Name::K1, Name::K2, Name::K3, Name::K4].map(factor);
+                    if factors != [Some(0.0), Some(1.0), Some(1.0), Some(0.0)] {
+                        return None;
+                    }
+                    None
+                }
+                _ => return None,
+            },
+            _ => return None,
+        };
+        Some(Pictured { filter, above, below, join })
+    }
+
+    fn paint_pictured(&mut self, part: &mut Part<'a>, pictured: &Pictured) {
+        self.kept.paints_aside = true;
+        if !self.cut_window(part) {
+            return;
+        }
+        let Some(region) = self.filter_region(pictured.filter, &part.spot) else {
+            return;
+        };
+        part.spot.window = Some(region.corners().map(|corner| part.spot.matrix.point(corner)));
+        if !self.cut_window(part) {
+            return;
+        }
+        self.attempt(|painter| {
+            painter.canvas.begin().then_some(())?;
+            painter.paint_apart(pictured.below, &part.spot, region);
+            painter.canvas.begin().then_some(())?;
+            painter.paint_apart(pictured.above, &part.spot, region);
+            match pictured.join {
+                Some(blend) => painter.canvas.end(1.0, None, blend, true),
+                None => painter.canvas.end_added(),
+            }
+            painter.canvas.end(part.spot.opacity, part.spot.veil.as_deref(), Blend::Normal, true);
+            Some(())
+        });
+    }
+
+    fn paint_apart(&mut self, (image, target): (usize, usize), user: &Spot<'a>, region: Rect) {
+        if self.path_contains(user, target) {
+            return;
+        }
+        let look = self.inherited(target);
+        let mut spot = Spot::new(look, user.matrix, user.view);
+        spot.depth = user.depth;
+        let units = Units { is_box: false, bounds: Rect::EMPTY, view: user.view, font_size: user.look.font_size };
+        let area = units.rect(region, |name| self.tree.attribute(image, name));
+        if (0..2).any(|axis| area.low[axis] > region.low[axis] || area.high[axis] < region.high[axis]) {
+            self.pieces.clear();
+            self.pieces.push(area.corners().map(|corner| user.matrix.point(corner)));
+            let Some(veil) = self.veil(Rule::NonZero, None) else {
+                return;
+            };
+            spot.veil = Some(Rc::new(veil));
+        }
+        self.paint(target, &spot);
+        self.path.truncate(user.depth);
+    }
+
+    fn filter_region(&mut self, index: usize, spot: &Spot<'a>) -> Option<Rect> {
+        let tree = self.tree;
+        let attr = |name| tree.attribute(index, name);
+        let is_box = !attr(Name::FilterUnits).is_some_and(|text| text.eq_ignore_ascii_case(b"userSpaceOnUse"));
+        let bounds = if is_box { self.box_of(spot)?.into() } else { Rect::EMPTY };
+        if !self.canvas.budget.allows(tree.elements()[index].cost as usize) {
+            return None;
+        }
+        let units = Units { is_box, bounds, view: spot.view, font_size: spot.look.font_size };
+        let size = if is_box { bounds.size() } else { spot.view.map(f64::from) };
+        let low = [0, 1].map(|i| bounds.low[i] - size[i] * 0.1);
+        let high = [0, 1].map(|i| low[i] + size[i] * 1.2);
+        let region = units.rect(Rect { low, high }, attr);
+        (!region.is_empty()).then_some(region)
     }
 
     #[inline(never)]
@@ -227,28 +360,11 @@ impl<'a> Painter<'a> {
                 Spec::Svg(index) => {
                     let index = *index;
                     let attr = |name| tree.attribute(index, name);
-                    let is_box =
-                        !attr(Name::FilterUnits).is_some_and(|text| text.eq_ignore_ascii_case(b"userSpaceOnUse"));
-                    let bounds = if is_box {
-                        let Some(bounds) = self.box_of(spot) else {
-                            return Some(None);
-                        };
-                        bounds.into()
-                    } else {
-                        Rect::EMPTY
-                    };
-                    if !self.canvas.budget.allows(tree.elements()[index].cost as usize) {
+                    let Some(region) = self.filter_region(index, spot) else {
                         return Some(None);
-                    }
+                    };
                     let units =
                         |is_box, bounds| Units { is_box, bounds, view: spot.view, font_size: spot.look.font_size };
-                    let size = if is_box { bounds.size() } else { spot.view.map(f64::from) };
-                    let low = [0, 1].map(|i| bounds.low[i] - size[i] * 0.1);
-                    let high = [0, 1].map(|i| low[i] + size[i] * 1.2);
-                    let region = units(is_box, bounds).rect(Rect { low, high }, attr);
-                    if region.is_empty() {
-                        return Some(None);
-                    }
                     let is_box =
                         attr(Name::PrimitiveUnits).is_some_and(|text| text.eq_ignore_ascii_case(b"objectBoundingBox"));
                     let bounds = if is_box {

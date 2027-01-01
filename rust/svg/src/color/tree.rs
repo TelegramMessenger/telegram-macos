@@ -1,4 +1,5 @@
 use super::sheet::Rules;
+use super::timing::{Animation, show_end_shapes, show_end_transforms};
 use super::words::{Kind, Name};
 use crate::markup::{Attribute, Visitor, decoded, read};
 use crate::memory::Error;
@@ -12,6 +13,7 @@ const COST_OF_A_DECLARATION: usize = 8;
 const COST_OF_A_CLASS: usize = 8;
 const LONGEST_NUMBER: usize = 32;
 const MOST_OWN_ATTRIBUTES: usize = 127;
+const MOST_ANCESTORS: usize = 16;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Span {
@@ -41,7 +43,7 @@ pub struct Declaration {
 }
 
 impl Declaration {
-    fn new(name: Name, value: Span) -> Self {
+    pub(super) fn new(name: Name, value: Span) -> Self {
         let [length @ .., _] = value.length.to_le_bytes();
         Self { start: value.start, length, name }
     }
@@ -60,7 +62,7 @@ pub(super) struct Declarations {
 }
 
 impl Declarations {
-    pub fn read(text: &[u8], place: Span, declarations: &mut Vec<Declaration>) -> Self {
+    pub fn read(text: &[u8], place: Span, is_of_a_sheet: bool, declarations: &mut Vec<Declaration>) -> Self {
         let first = declarations.len();
         let mut urgent = Vec::new();
         let mut start = 0;
@@ -70,18 +72,29 @@ impl Declarations {
             let Some(colon) = find_byte(part, 0, b':') else {
                 continue;
             };
-            let Some(name) = Name::of(trimmed(&part[..colon]).1).filter(|name| name.is_of_a_look()) else {
+            let Some(name) = Name::of(trimmed(&part[..colon]).1) else {
                 continue;
             };
+            if !name.is_of_a_look() && !name.is_of_a_shape() {
+                continue;
+            }
             let mark = part[colon + 1..].iter().rposition(|&byte| byte == b'!');
             let end = mark.map_or(part.len(), |mark| colon + 1 + mark);
             let (skipped, value) = trimmed(&part[colon + 1..end]);
+            let needs_a_unit = is_of_a_sheet && matches!(name, Name::Width | Name::Height);
+            if name.is_of_a_shape() && !is_a_length(value, needs_a_unit) {
+                continue;
+            }
             let declaration = Declaration::new(name, place.part(from + colon + 1 + skipped, value));
             if mark.is_some() { urgent.push(declaration) } else { declarations.push(declaration) }
         }
         let middle = declarations.len();
         declarations.append(&mut urgent);
         Self { first: first as u32, urgent: middle as u32, end: declarations.len() as u32 }
+    }
+
+    pub fn sets_a_shape(&self, all: &[Declaration]) -> bool {
+        all[self.first as usize..self.end as usize].iter().any(|it| it.name.is_of_a_shape())
     }
 
     pub fn usual<'a>(&self, all: &'a [Declaration]) -> &'a [Declaration] {
@@ -91,6 +104,18 @@ impl Declarations {
     pub fn urgent<'a>(&self, all: &'a [Declaration]) -> &'a [Declaration] {
         &all[self.urgent as usize..self.end as usize]
     }
+}
+
+fn is_a_length(value: &[u8], needs_a_unit: bool) -> bool {
+    let end = value.iter().position(|&byte| !matches!(byte, b'0'..=b'9' | b'.' | b'+'));
+    let (number, unit) = value.split_at(end.unwrap_or(value.len()));
+    let number = number.strip_prefix(b"+").unwrap_or(number);
+    let is_a_number = number.last().is_some_and(u8::is_ascii_digit)
+        && !number.contains(&b'+')
+        && number.iter().filter(|&&byte| byte == b'.').count() <= 1;
+    let is_zero = number.iter().all(|&byte| matches!(byte, b'0' | b'.'));
+    let units: [&[u8]; 8] = [b"px", b"pt", b"pc", b"mm", b"cm", b"in", b"%", b"em"];
+    is_a_number && (units.contains(&unit) || unit.is_empty() && (is_zero || !needs_a_unit))
 }
 
 #[derive(Clone, Copy)]
@@ -148,8 +173,30 @@ impl<'a> Texts<&'a [u8]> {
     }
 }
 
+impl Element {
+    pub(super) fn own(&self) -> std::ops::Range<usize> {
+        self.first as usize..self.style.first as usize
+    }
+
+    pub(super) fn add_own(&mut self, declarations: &mut Vec<Declaration>, added: Declaration) {
+        let own = self.own();
+        let style = self.style.first as usize..self.style.end as usize;
+        self.first = declarations.len() as u32;
+        declarations.extend_from_within(own);
+        declarations.push(added);
+        let first = declarations.len() as u32;
+        declarations.extend_from_within(style);
+        self.style = Declarations {
+            first,
+            urgent: first + (self.style.urgent - self.style.first),
+            end: declarations.len() as u32,
+        };
+    }
+}
+
 pub struct Tree {
     pub has_blends: bool,
+    pub sets_shapes: bool,
     texts: Texts<Vec<u8>>,
     elements: Vec<Element>,
     declarations: Vec<Declaration>,
@@ -164,7 +211,21 @@ impl Tree {
         }
         let mut builder = Builder::new(&file);
         read(&file, &mut builder)?;
-        let Builder { texts, mut elements, mut declarations, mut ids, mut sheet, mut has_blends, .. } = builder;
+        let Builder {
+            texts,
+            mut elements,
+            mut declarations,
+            mut ids,
+            mut sheet,
+            mut has_blends,
+            mut sets_shapes,
+            inherited,
+            animations,
+            ..
+        } = builder;
+        if !inherited.is_empty() {
+            declarations = with_inherited(&mut elements, &declarations, inherited);
+        }
         let more = texts.more;
         let mut texts = Texts { file, more };
         if elements.first().is_none_or(|root| root.kind != Kind::Svg) {
@@ -176,10 +237,13 @@ impl Tree {
         let rules = Rules::read(&texts, sheet, &mut declarations)?;
         ids.sort_by_key(|&(id, _)| texts.get(id));
         ids.dedup_by_key(|(id, _)| texts.get(*id));
+        show_end_shapes(&animations, &elements, &mut declarations, &texts, &ids);
+        show_end_transforms(&animations, &mut elements, &mut declarations, &mut texts, &ids);
         texts.more.shrink_to_fit();
         elements.shrink_to_fit();
         declarations.shrink_to_fit();
-        Ok(Self { has_blends, texts, elements, declarations, ids, rules })
+        sets_shapes |= rules.sets_shapes;
+        Ok(Self { has_blends, sets_shapes, texts, elements, declarations, ids, rules })
     }
 
     pub fn elements(&self) -> &[Element] {
@@ -291,6 +355,30 @@ impl Tree {
     }
 }
 
+fn with_inherited(
+    elements: &mut [Element],
+    declarations: &[Declaration],
+    mut inherited: Vec<(u32, Declaration)>,
+) -> Vec<Declaration> {
+    inherited.sort_by_key(|&(index, _)| index);
+    let mut added = inherited.into_iter().peekable();
+    let mut all = Vec::new();
+    for (index, element) in elements.iter_mut().enumerate() {
+        let style = element.style;
+        let attributes = element.first as usize..style.first as usize;
+        element.first = all.len() as u32;
+        all.extend_from_slice(&declarations[attributes]);
+        while let Some((_, declaration)) = added.next_if(|&(owner, _)| owner as usize == index) {
+            all.push(declaration);
+        }
+        let first = all.len() as u32;
+        all.extend_from_slice(&declarations[style.first as usize..style.end as usize]);
+        element.style = Declarations { first, urgent: first + (style.urgent - style.first), end: all.len() as u32 };
+    }
+    all.shrink_to_fit();
+    all
+}
+
 struct Builder<'a> {
     texts: Texts<&'a [u8]>,
     elements: Vec<Element>,
@@ -298,6 +386,9 @@ struct Builder<'a> {
     ids: Vec<(Span, u32)>,
     sheet: Vec<u8>,
     has_blends: bool,
+    inherited: Vec<(u32, Declaration)>,
+    animations: Vec<Animation>,
+    sets_shapes: bool,
     prefix: &'a [u8],
     xlink: Option<&'a [u8]>,
     open: Vec<u32>,
@@ -315,6 +406,9 @@ impl<'a> Builder<'a> {
             ids: Vec::new(),
             sheet: Vec::new(),
             has_blends: false,
+            inherited: Vec::new(),
+            animations: Vec::new(),
+            sets_shapes: false,
             prefix: b"",
             xlink: None,
             open: Vec::new(),
@@ -391,13 +485,19 @@ impl<'a> Builder<'a> {
         let last = trimmed(&last).1;
         let last = last.strip_suffix(b";").unwrap_or(last);
         let last = trimmed(last.rsplit(|&byte| byte == b';').next().unwrap_or(last)).1;
-        let Some(&parent) = self.open.last() else {
+        let Some(&index) = self.open.last() else {
             return;
         };
-        let parent = &self.elements[parent as usize];
+        let parent = &self.elements[index as usize];
         let own = parent.first as usize..parent.style.first as usize;
-        let own = self.declarations[own].iter_mut().take(MOST_OWN_ATTRIBUTES);
-        let Some(hidden) = own.into_iter().find(|declaration| declaration.name == name) else {
+        let mut own_values = self.declarations[own.clone()].iter().take(MOST_OWN_ATTRIBUTES);
+        let place = own_values.position(|declaration| declaration.name == name);
+        let hidden = match place {
+            Some(place) => Some(self.declarations[own.start + place]),
+            None if name != Name::Opacity => self.inherited_value(name),
+            None => None,
+        };
+        let Some(hidden) = hidden else {
             return;
         };
         let size = |text: &[u8]| {
@@ -408,9 +508,25 @@ impl<'a> Builder<'a> {
             return;
         };
         let shows_more = if is_opacity { after > before } else { after.abs() < before.abs() };
-        if shows_more {
-            *hidden = Declaration::new(name, self.texts.add(last));
+        if !shows_more {
+            return;
         }
+        let shown = Declaration::new(name, self.texts.add(last));
+        match place {
+            Some(place) => self.declarations[own.start + place] = shown,
+            None => self.inherited.push((index, shown)),
+        }
+    }
+
+    fn inherited_value(&self, name: Name) -> Option<Declaration> {
+        let ancestors = self.open.iter().rev().skip(1).take(MOST_ANCESTORS);
+        ancestors
+            .filter_map(|&index| {
+                let element = &self.elements[index as usize];
+                let all = &self.declarations[element.first as usize..element.style.end as usize];
+                all.iter().take(MOST_OWN_ATTRIBUTES).rfind(|declaration| declaration.name == name).copied()
+            })
+            .next()
     }
 
     fn add_style(&mut self, style: Span) -> Declarations {
@@ -438,7 +554,8 @@ impl<'a> Builder<'a> {
             remove_comments(&mut text);
             place = self.texts.add(&text);
         }
-        let body = Declarations::read(self.texts.get(place), place, &mut self.declarations);
+        let body = Declarations::read(self.texts.get(place), place, false, &mut self.declarations);
+        self.sets_shapes |= body.sets_a_shape(&self.declarations);
         self.last_style = (place == style).then_some((style, body));
         body
     }
@@ -454,6 +571,8 @@ impl<'a> Visitor<'a> for Builder<'a> {
         let kind = Kind::of(name).unwrap_or(Kind::Unknown);
         let is_animation = name == b"animate";
         let is_set = name == b"set";
+        let tag = name;
+        let is_timed = is_animation || is_set || matches!(tag, b"animateTransform" | b"animateMotion");
         let index = self.elements.len() as u32;
         let mut cost = cost(name.len());
         let mut style = None;
@@ -505,6 +624,11 @@ impl<'a> Visitor<'a> for Builder<'a> {
         }
         if is_animation || is_set {
             self.show_frozen_value(attributes, is_set);
+        }
+        if is_timed {
+            let parent = self.open.last().copied().unwrap_or(u32::MAX);
+            let animation = Animation::read(index, parent, tag, attributes, &mut self.texts);
+            self.animations.push(animation);
         }
         let element = &mut self.elements[index as usize];
         (element.is_conditional, element.cost, element.style) = (is_conditional, cost as u32, style);
