@@ -132,7 +132,7 @@ fn read_programs(body: &[u8]) -> Programs {
                     .entry(name.to_owned())
                     .or_insert_with(|| Glyph { bytes: plain(), width: Cell::new(None) });
             } else if !inside && let Some(index) = previous.integer() {
-                programs.subroutines.insert(index, plain());
+                programs.subroutines.entry(index).or_insert_with(plain);
             }
             lexer.at = end;
             previous = Object::Null;
@@ -411,6 +411,23 @@ mod tests {
             let mut short = Budget::new(bytes.len() * 16, &|| false);
             assert!(Type1::new(&bytes, &mut short).is_none());
         }
+    }
+
+    #[test]
+    fn the_first_list_of_subroutines_stays() {
+        let head = b"%!PS /Encoding StandardEncoding def eexec ";
+        let mut body = b"/lenIV -1 def dup 0 3 RD ".to_vec();
+        body.extend([149, 6, 11]);
+        body.extend_from_slice(b" NP dup 0 1 RD ");
+        body.push(11);
+        body.extend_from_slice(b" NP /CharStrings 1 dict /A 3 RD ");
+        body.extend([139, 10, 14]);
+        body.extend_from_slice(b" ND");
+        let mut bytes = head.to_vec();
+        bytes.extend(encrypted(&body));
+        let mut budget = Budget::new(PAGE_WORK, &|| false);
+        let face = Type1::new(&bytes, &mut budget).unwrap();
+        assert_eq!(face.outline("A", &mut budget).points().last(), Some(&[0.01, 0.0]));
     }
 
     #[test]
