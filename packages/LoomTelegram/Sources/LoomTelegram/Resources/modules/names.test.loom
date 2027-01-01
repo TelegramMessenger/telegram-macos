@@ -151,3 +151,13 @@ test "Saved Messages is found by the start of its name, with spaces around it an
     expect(savedMessages("saved") && savedMessages("Saved Messages ") && savedMessages(" Saved Messages "))
     expect(!savedMessages("messages") && !savedMessages("   ") && !savedMessages("") && !savedMessages(nil))
 }
+
+test "Persian and Arabic spellings of kaf and yeh find each other" {
+    expect(fits("کتاب", typed("كتاب")))
+    expect(fits("كتاب", typed("کتاب")))
+    expect(fits("علی رضایی", typed("علي")))
+    expect(fits("علي", typed("علی")))
+    expect(fits("على", typed("علي")))
+    expect(fits("محـــمد", typed("محمد")))
+    expect(!fits("کتاب", typed("كتب")))
+}

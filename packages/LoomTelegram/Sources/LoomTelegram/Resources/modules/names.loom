@@ -48,7 +48,9 @@ func latinKey(key) {
 
 func onLatinKeys(text) = join(map(range(count(text)), i => latinKey(substring(text, i, i + 1))), "")
 
-func searchable(text) = replace(lower(text ?? ""), "ß", "ss")
+func arabicLetters(text) = replace(replace(replace(replace(text, "ک", "ك"), "ی", "ي"), "ى", "ي"), "ـ", "")
+
+func searchable(text) = arabicLetters(replace(lower(text ?? ""), "ß", "ss"))
 
 export func typed(query) {
     let text = searchable(query)
