@@ -405,7 +405,7 @@ extension ChatHistoryMediaModeTests {
             chat.context.openChat(.peer(id), focus: ChatFocusTarget(messageId: EngineMessage.Id(peerId: id, namespace: cloud, id: 60)))
             XCTAssertTrue(chat.reach { chat.presented?.chatInteraction.peerId == id && chat.presented?.chatHistory.count ?? 0 > 60 })
             chat.reach(within: 0.1) { false }
-            let view = try XCTUnwrap(chat.presented?.genericView.loomHistoryList.list.root), photos = try XCTUnwrap(view.value(of: "senderPhotos")?.asList)
+            let view = try XCTUnwrap(chat.presented?.genericView.loomHistoryList.pins.view), photos = try XCTUnwrap(view.value(of: "senderPhotos")?.asList)
             XCTAssertGreaterThanOrEqual(pins(in: try XCTUnwrap(view.layer)), photos.count, "\(round)")
             XCTAssertGreaterThan(photos.count, 9)
         }
