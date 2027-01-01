@@ -469,6 +469,17 @@ on rewriteFinished(replacement) {
     }
 }
 
+on key(name, modifiers) {
+    if name == "tab" && count(modifiers ?? []) == 0 && !isAddOption() && count(options) > 0 && count(options) < optionsLimit() {
+        let answer = options[count(options) - 1]
+        if focusedField == answer.id && trim(answer.text) != "" {
+            emit("addOption")
+            return
+        }
+    }
+    ui.pass()
+}
+
 on fieldKey(name, id) {
     if name == "delete" && !isAddOption() && count(options) > 1 {
         let emptyIds = map(filter(options, o => o.text == "" && attachments[o.id] == nil), "id")
