@@ -1,4 +1,5 @@
 mod css;
+mod apple;
 mod element;
 mod list;
 mod output;
@@ -192,6 +193,19 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
                 tree.output.push_line(!is_copied)?;
             }
             return Ok(end);
+        }
+        if !is_closing
+            && !tag.has(VOID)
+            && let Some((filler, after)) = apple::filler(self.bytes, tag.name.written, start, end)
+        {
+            if tag.flags(tree.style.flags) & style::HIDDEN == 0 {
+                if tree.has_unfinished() {
+                    tree.reopen()?;
+                }
+                tree.flush_marker()?;
+                tree.output.push(tree.style, filler.text().as_bytes(), true)?;
+            }
+            return Ok(after);
         }
         if is_closing {
             if !tag.has(VOID) {
