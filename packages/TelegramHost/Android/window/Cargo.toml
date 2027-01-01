@@ -13,3 +13,6 @@ telegram-rust = { path = "../../../../rust/app" }
 window = { package = "loomhost", path = "../../../Loom/Devkit/android/host" }
 
 [workspace]
+
+[patch.crates-io]
+wgpu-hal = { git = "https://github.com/TelegramMessenger/gpui", rev = "4548ad6b5c8b7a15b626866a0b43a3fa1dfa6f9f" }
