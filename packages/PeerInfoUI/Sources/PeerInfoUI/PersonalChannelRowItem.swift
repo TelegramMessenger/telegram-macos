@@ -1,5 +1,6 @@
 import Foundation; import PlatformServices
 import FoundationUtils
+import InputView
 import TelegramCore
 import SwiftSignalKit
 import TelegramContext
@@ -22,21 +23,12 @@ final class PersonalChannelRowItem: PeerInfoButtonRowItem {
     }
 
     var spokenPreview: String {
-        let text = NSMutableString(string: preview.text)
-        let emoji = preview.marks.filter {
-            switch $0.style {
-            case .emoji, .icon: return true
-            default: return false
+        SpokenText.spokenText(preview.text, embedded: preview.marks.compactMap { mark -> (range: NSRange, spoken: String?)? in
+            switch mark.style {
+            case .emoji, .icon: return (NSRange(location: mark.location, length: mark.length), nil)
+            default: return nil
             }
-        }
-        for mark in emoji.sorted(by: { $0.location > $1.location }) {
-            text.replaceExactly(in: NSRange(location: mark.location, length: mark.length), with: "")
-        }
-        var spoken = text as String
-        if !emoji.isEmpty {
-            spoken = spokenTextCleanup(spoken)
-        }
-        return spoken.trimmingCharacters(in: .whitespacesAndNewlines)
+        })
     }
 
     var previewEmoji: [InlineStickerItem] {

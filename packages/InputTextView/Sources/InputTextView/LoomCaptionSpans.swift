@@ -38,7 +38,7 @@ extension LoomCaptionSpans {
         var formats: [(range: NSRange, format: Format)] = []
         var styled: [MessageTextEntity] = []
         var custom: [Value] = []
-        let displayed = NSMutableString(string: resolved.text)
+        var displayed = Array(resolved.text.utf16)
         let input = items.flatMap { item -> [Int64] in
             let emoji: Int64; if case .CustomEmoji = item.type { emoji = 1 } else { emoji = 0 }
             return [Int64(item.range.lowerBound), Int64(item.range.upperBound), emoji]
@@ -48,7 +48,7 @@ extension LoomCaptionSpans {
         guard items.isEmpty || telegram_caption_offsets(UInt64(sourceLength), input, input.count * 8, &output, output.count * 8) == TELEGRAM_RUST_DONE else {
             self.init(spans: [.init(resolved.text, font: .normal(fontSize), color: colors.text.cgColor)], formats: []); return
         }
-        for (index, item) in items.enumerated() where output[index * 3 + 2] & 1 != 0 { displayed.replaceExactly(in: NSRange(item.range), with: "🤡") }
+        for (index, item) in items.enumerated() where output[index * 3 + 2] & 1 != 0 { displayed.replaceSubrange(item.range, with: "🤡".utf16) }
         for (index, item) in items.enumerated() {
             let lower = Int(output[index * 3]), upper = Int(output[index * 3 + 1])
             guard lower < upper else { continue }
@@ -92,7 +92,7 @@ extension LoomCaptionSpans {
             styled.append(MessageTextEntity(range: lower ..< upper, type: item.type))
         }
         let marks = (LoomInputRichText.displayRecords(styled).asList ?? []) + custom
-        let runs = marks.isEmpty ? nil : Self.renderer.value("render", [.string(displayed as String), .list(marks)], slot: "runs")?.asList
+        let runs = marks.isEmpty ? nil : Self.renderer.value("render", [.string(String(decoding: displayed, as: UTF16.self)), .list(marks)], slot: "runs")?.asList
         let spans: [LoomCoreTextBackend.Label.Span] = runs?.compactMap { run in
             guard case let .record(fields) = run, let text = fields["text"]?.asString else { return nil }
             let font: LoomFont
@@ -111,7 +111,7 @@ extension LoomCaptionSpans {
             default: ink = colors.text
             }
             return .init(text, font: font, color: ink.cgColor)
-        } ?? [.init(displayed as String, font: .normal(fontSize), color: colors.text.cgColor)]
+        } ?? [.init(String(decoding: displayed, as: UTF16.self), font: .normal(fontSize), color: colors.text.cgColor)]
         self.init(spans: spans, formats: formats)
     }
 

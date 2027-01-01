@@ -1,5 +1,5 @@
 import Foundation
-import ChatModeTypes
+import ChatCore; import ChatModeTypes
 import PlatformServices; import FoundationUtils
 import SwiftSignalKit
 import TelegramCore
@@ -57,16 +57,10 @@ struct NewsCompactText: Equatable {
             if case .Spoiler = entity.type { return entity.range }
             return nil
         }
-        let emoji = entities.compactMap { entity -> Range<Int>? in
+        return SpokenText.spokenText(text, embedded: entities.compactMap { entity -> (range: NSRange, spoken: String?)? in
             guard case .CustomEmoji = entity.type, !spoilers.contains(where: { $0.overlaps(entity.range) }) else { return nil }
-            return entity.range
-        }
-        guard !emoji.isEmpty else { return text.trimmingCharacters(in: .whitespacesAndNewlines) }
-        let result = NSMutableString(string: text)
-        for range in emoji.sorted(by: { $0.lowerBound > $1.lowerBound }) where range.upperBound <= result.length {
-            result.replaceExactly(in: NSRange(location: range.lowerBound, length: range.count), with: "")
-        }
-        return spokenTextCleanup(result as String).trimmingCharacters(in: .whitespacesAndNewlines)
+            return (NSRange(entity.range), nil)
+        })
     }
 }
 

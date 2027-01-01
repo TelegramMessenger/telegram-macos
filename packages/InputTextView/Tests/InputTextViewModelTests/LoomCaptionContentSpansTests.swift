@@ -117,6 +117,11 @@ final class LoomCaptionContentSpansTests: XCTestCase {
         }
     }
 
+    func testAnEmbeddedMarkIsNotReadAloud() {
+        let spans = LoomCaptionSpans(spans: [Span("hello  🤡  there", font: .boldSystemFont(ofSize: 13), color: .white)], formats: [(NSRange(location: 7, length: 2), .embedded(NSNull())), (NSRange(location: 7, length: 2), .customEmoji(NSNull()))])
+        XCTAssertEqual(LoomCaptionContent(spans).spokenText, "hello there")
+    }
+
     func testPlainSpanContentKeepsOneRunAndNoMarks() {
         let content = LoomCaptionContent(LoomCaptionSpans(spans: [Span("Show more", font: .boldSystemFont(ofSize: 13), color: .white)], formats: []))
         XCTAssertEqual(content.runs.count, 1)
