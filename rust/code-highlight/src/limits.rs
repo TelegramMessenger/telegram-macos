@@ -39,6 +39,7 @@ pub fn normalized_language(language: &str) -> Option<String> {
         "patch" => "diff",
         "postgresql" | "postgres" | "mysql" | "mariadb" | "sqlite" | "psql" => "sql",
         "jade" => "pug",
+        "tsql" | "t-sql" | "plpgsql" | "sqlite3" => "sql",
         "jinja" => "jinja2",
         "node" | "nodejs" | "node.js" => "javascript",
         "javascriptreact" => "jsx",

@@ -19,6 +19,7 @@ fn common_labels_use_the_syntax_of_their_language() {
         (&["patch"], "diff", "-a\n+b\n"),
         (&["postgresql", "postgres", "mysql", "MariaDB", "sqlite", "psql"], "sql", "SELECT 'a' FROM b;\n"),
         (&["jade"], "pug", "div.a\n  p= b\n"),
+        (&["tsql", "T-SQL", "plpgsql", "sqlite3"], "sql", "SELECT 'a' FROM b;\n"),
         (&["jinja"], "jinja2", "{% if a %}b{% endif %}\n"),
         (&["python2", "py2", "starlark", "bazel", "bzl"], "python", "def a(b):\n    return 'c'\n"),
         (&["node", "nodejs", "Node.js"], "javascript", "const a = require('b');\n"),
