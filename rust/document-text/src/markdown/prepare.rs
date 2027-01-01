@@ -453,9 +453,12 @@ impl Formulas {
             let found = if !opens {
                 None
             } else if byte == b'$' {
-                is_kept =
-                    address.is_some() && (is_kept || matches!(text[..index].last(), Some(b'?' | b'&' | b'/' | b'=')));
-                if is_kept { None } else { find_dollars(text, next) }
+                is_kept &= address.is_some();
+                let found = if is_kept { None } else { find_dollars(text, next) };
+                is_kept |= address.is_some()
+                    && matches!(text[..index].last(), Some(b'?' | b'&' | b'/' | b'='))
+                    && !found.as_ref().is_some_and(|&(_, end)| ends_address(&text[end..]));
+                found.filter(|_| !is_kept)
             } else if is_mark(text, next, b"(") {
                 let body = next + 1;
                 if is_closed && closer.is_none_or(|closer| closer < body) {
@@ -522,6 +525,14 @@ impl Formulas {
             next_line: closer.line + 1,
         })
     }
+}
+
+fn ends_address(rest: &[u8]) -> bool {
+    let rest = match rest {
+        [b'.' | b',' | b';' | b':' | b'!' | b'?', rest @ ..] => rest,
+        _ => rest,
+    };
+    matches!(rest.first(), None | Some(b' ' | b'\t' | b'|' | b'`' | 0x80..))
 }
 
 fn find_dollars(text: &[u8], start: usize) -> Option<(Range<usize>, usize)> {
