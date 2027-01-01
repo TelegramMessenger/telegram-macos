@@ -1,5 +1,5 @@
 import Colors; import Foundation
-import LoomCore; import PlatformServices
+import LoomApp; import PlatformServices
 
 public enum LoomColorHex {
     public static func clampedSRGB(_ color: PlatformColor, prefixed: Bool = true, omittingOpaqueAlpha: Bool = false) -> String {
