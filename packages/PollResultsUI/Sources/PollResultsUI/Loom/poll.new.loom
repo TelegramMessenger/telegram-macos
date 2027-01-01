@@ -200,6 +200,27 @@ on fieldInput(id, raw, entities) {
     button = buttonFor()
 }
 
+on paste(id, text) {
+    let idx = findIndex(options, o => o.id == id)
+    let room = optionsLimit() - idx
+    var pasted = []
+    if !adding && !isAddOption() && idx >= 0 && all(slice(options, idx, count(options)), o => o.text == "" && attachments[o.id] == nil) {
+        pasted = pasteTasks(text, room + 1, textLimit(id) + 1)
+    }
+    if count(pasted) > 1 {
+        let lines = map(slice(pasted, 0, room), line => sendablePrefix(line, textLimit(id)))
+        let filled = map(lines, (line, i) => idx + i < count(options)
+            ? mergeRecord(options[idx + i], ["text": line, "entities": []])
+            : mergeRecord(emptyOption("opt_" + str(nextOptionId + idx + i - count(options))), ["text": line]))
+        nextOptionId += max(0, idx + count(lines) - count(options))
+        options = slice(options, 0, idx) + filled + slice(options, idx + count(lines), count(options))
+        button = buttonFor()
+        if count(pasted) > room || any(pasted, line => utf16(line) > textLimit(id)) { ui.toast(l10n("GlobalSearch.Empty.Title.LimitReached")) }
+    } else {
+        ui.pass()
+    }
+}
+
 on openAttach(slotKey) {
     if adding { return }
     pendingAttachSlot = slotKey

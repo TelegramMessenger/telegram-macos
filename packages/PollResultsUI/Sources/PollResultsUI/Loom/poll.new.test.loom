@@ -912,3 +912,107 @@ test "a long question shows how many characters are left" {
     handle("fieldInput", args: ["question", "ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ask ", []])
     expect(element("question.counter").exists)
 }
+
+test "lines pasted into the first empty answer become answers" {
+    handle("paste", args: ["opt_1", "Tea\nCoffee\nWater"])
+    expect(count(options) == 3)
+    expect(options[0].text == "Tea")
+    expect(options[1].text == "Coffee")
+    expect(options[2].text == "Water")
+    expect(options[2].id == "opt_3" && nextOptionId == 4)
+    expectCall("ui.pass", count: 0)
+    expectCall("ui.toast", count: 0)
+}
+
+test "lines pasted into the last empty answer leave the filled ones" {
+    handle("fieldInput", args: ["opt_1", "Juice", []])
+    handle("paste", args: ["opt_2", "Tea\nCoffee\nWater"])
+    expect(count(options) == 4)
+    expect(options[0].text == "Juice")
+    expect(options[1].text == "Tea")
+    expect(options[2].text == "Coffee")
+    expect(options[3].text == "Water")
+}
+
+test "a paste into a filled answer, or before one, is left to the field" {
+    handle("fieldInput", args: ["opt_2", "Juice", []])
+    handle("paste", args: ["opt_2", "Tea\nCoffee\nWater"])
+    handle("paste", args: ["opt_1", "Tea\nCoffee\nWater"])
+    expect(count(options) == 2)
+    expect(options[0].text == "")
+    expect(options[1].text == "Juice")
+    expectCall("ui.pass", count: 2)
+}
+
+test "one line is left to the field" {
+    handle("paste", args: ["opt_1", "Tea\n\n "])
+    expect(count(options) == 2)
+    expect(options[0].text == "")
+    expect(options[1].text == "")
+    expectCall("ui.pass", count: 1)
+}
+
+test "more pasted lines than room stop at the limit of answers and say so" {
+    set(configuredLimit: 3)
+    handle("fieldInput", args: ["opt_1", "Juice", []])
+    handle("paste", args: ["opt_2", "Tea\nCoffee\nWater\nMilk"])
+    expect(count(options) == 3)
+    expect(options[0].text == "Juice")
+    expect(options[1].text == "Tea")
+    expect(options[2].text == "Coffee")
+    expectCall("ui.toast", args: ["Limit Reached"])
+}
+
+test "a pasted line over the limit of an answer is cut before an emoji that does not fit" {
+    handle("paste", args: ["opt_1", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀tail\nTwo"])
+    expect(count(options) == 2)
+    expect(options[0].text == "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+    expect(options[1].text == "Two")
+    expectCall("ui.toast", args: ["Limit Reached"])
+}
+
+test "blank lines, spaces and CRLF do not make answers" {
+    handle("paste", args: ["opt_1", " Tea " + base64Decode("DQo=") + base64Decode("DQo=") + "  \n Coffee \n"])
+    expect(count(options) == 2)
+    expect(options[0].text == "Tea")
+    expect(options[1].text == "Coffee")
+    expectCall("ui.toast", count: 0)
+}
+
+test "the chosen quiz answer stays chosen through a paste" {
+    handle("toggleQuiz")
+    handle("fieldInput", args: ["opt_1", "Juice", []])
+    handle("selectQuiz", args: ["opt_1"])
+    handle("paste", args: ["opt_2", "Tea\nCoffee\nWater"])
+    expect(options[0].selected == true && count(where(options, "selected", true)) == 1)
+}
+
+test "a chosen empty quiz answer stays chosen when the lines are pasted into it" {
+    handle("toggleQuiz")
+    handle("selectQuiz", args: ["opt_1"])
+    handle("paste", args: ["opt_1", "Tea\nCoffee\nWater"])
+    expect(count(options) == 3)
+    expect(options[0].text == "Tea")
+    expect(options[1].text == "Coffee")
+    expect(options[2].text == "Water")
+    expect(options[0].selected == true && count(where(options, "selected", true)) == 1)
+}
+
+test "a paste into the question, the description or the explanation is left to the field" {
+    handle("paste", args: ["question", "Tea\nCoffee\nWater"])
+    handle("paste", args: ["description", "Tea\nCoffee\nWater"])
+    handle("paste", args: ["explanation", "Tea\nCoffee\nWater"])
+    expect(count(options) == 2)
+    expect(options[0].text == "")
+    expect(options[1].text == "")
+    expect(question == "")
+    expectCall("ui.pass", count: 3)
+}
+
+test "a paste while an added answer is the only one is left to the field" {
+    set(existingOptions: ["Juice"], options: [["id": "opt_1", "text": "", "entities": [], "selected": false]], nextOptionId: 2)
+    handle("paste", args: ["opt_1", "Tea\nCoffee\nWater"])
+    expect(count(options) == 1)
+    expect(options[0].text == "")
+    expectCall("ui.pass", count: 1)
+}
