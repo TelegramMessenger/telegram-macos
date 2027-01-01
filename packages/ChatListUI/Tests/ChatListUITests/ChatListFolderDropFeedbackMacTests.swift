@@ -1,6 +1,5 @@
 import AppKit
 import InAppSettings
-import LoomCompiler
 import LoomCore
 import LoomUI
 import TelegramCore
@@ -37,9 +36,8 @@ final class FolderStripDropTests: ChatListTestCase {
         window.orderFront(nil)
         defer { window.close() }
         view.updateNow()
-        let origin = LoomView(document: try LoomCompiler.compile("Rect().frame(width: 50, height: 50).background(.accent).id(\"avatar\")"), frame: CGRect(x: 0, y: 0, width: 50, height: 50), trust: .app)
-        origin.updateNow()
-        let presentation = try XCTUnwrap(ChatListFolderDragPresentation(origin: try XCTUnwrap(ChatListFolderLoomSurface(view: origin, id: "avatar")), decorations: [], ink: NSColor.black.cgColor))
+        let origin = try makeFolderDragPage("Rect().frame(width: 50, height: 50).background(.accent).id(\"avatar\")", size: CGSize(width: 50, height: 50))
+        let presentation = try XCTUnwrap(ChatListFolderDragPresentation(origin: try XCTUnwrap(ChatListFolderLoomSurface(view: origin.platformView, id: "avatar")), decorations: [], ink: NSColor.black.cgColor))
         let source = ChatListFolderDragSource(context: context, peer: peer, presentation: presentation, validSurface: { true }), drag = ChatDrag(source.token, in: window)
         func move(_ id: String) throws -> NSDragOperation {
             let frame = try XCTUnwrap(view.pageRect(id: id))
@@ -58,7 +56,7 @@ final class FolderStripDropTests: ChatListTestCase {
         XCTAssertEqual(try move("folder.8"), [])
         XCTAssertEqual(try move("folder.-1"), [])
         XCTAssertEqual(try move("folder.7"), .copy)
-        XCTAssertTrue(view.subviews.contains { $0 is LoomView })
+        XCTAssertTrue(view.subviews.contains { $0 is any LoomPageView })
         view.draggingExited(drag)
         XCTAssertEqual(screen.slotValue("dropFolders"), .list([]))
         XCTAssertNil(source.follower)
@@ -87,13 +85,7 @@ final class DragFeedbackMacTests: XCTestCase {
             }.frame(height: 60).id("row")
         }
         """
-        let document = try LoomCompiler.compile(source), frame = CGRect(x: 0, y: 0, width: 140, height: 140)
-        let page = LoomApplicationPage(id: "drop.feedback", document: document, context: LoomUIContext(theme: .light, localize: { $0 }), initialState: [:], frame: frame, trust: .app)
-        XCTAssertFalse(page.platformView is LoomView)
-        for view: any LoomPageView in [LoomView(document: document, frame: frame), page.platformView] { try hidesUntilRemoved(view) }
-    }
-
-    private func hidesUntilRemoved(_ view: any LoomPageView) throws {
+        let page = try makeFolderDragPage(source, size: CGSize(width: 140, height: 140)), view = try XCTUnwrap(page.platformView)
         let window = TestWindow.make(view.frame.size)
         window.show(view)
         defer { window.close() }

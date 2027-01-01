@@ -37,14 +37,13 @@ final class ChatListFolderDropTests: XCTestCase {
     }
 
     func testReorderablePinnedRowsAndDragStartGuards() throws {
-        let document = try LoomCompiler.compile("""
+        let page = try makeFolderDragPage("""
         ScrollView { List(spacing: 0) {
             for row in ["a", "b"] key row { HStack { Rect().frame(width: 50, height: 50).id("avatar-" + row) }.frame(height: 60).fillWidth().id(row).moveDisabled(row == "b") }.onMove { emit("reorder", from, to) }
             for row in ["c"] key row { HStack { Rect().frame(width: 50, height: 50).id("avatar-" + row) }.frame(height: 60).fillWidth().id(row) }
         } }
-        """)
-        let view = LoomView(document: document, frame: CGRect(x: 0, y: 0, width: 200, height: 200)); view.updateNow()
-        func movable(_ id: String) throws -> Bool { view.showsRustRows ? try XCTUnwrap(view.displayedPart(id: id)).movable : try XCTUnwrap(view.element(id: id)).canMoveRow }
+        """, size: CGSize(width: 200, height: 200))
+        func movable(_ id: String) throws -> Bool { try XCTUnwrap(page.platformView.displayedPart(id: id)).movable }
         XCTAssertTrue(try movable("avatar-a"))
         XCTAssertFalse(try movable("avatar-b")); XCTAssertFalse(try movable("avatar-c"))
 
