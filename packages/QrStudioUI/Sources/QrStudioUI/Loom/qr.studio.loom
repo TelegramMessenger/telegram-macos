@@ -19,6 +19,7 @@ import gifts
 import navigate
 import text
 import theme
+import time
 import "./qr.username.place.loom"
 import "./qr.ink.loom"
 import "./qr.sweep.loom"
@@ -51,7 +52,6 @@ state appLocale = nil from app.locale()
 state data = [
     "screenHeight": 740,
     "panelIsDark": false,
-    "scale": 2,
     "palettes": [],
     "profilePalettes": [],
     "gifts": [],
@@ -74,7 +74,12 @@ state pill = [
     "price": nil,
     "remainingSeconds": 0
 ]
-state fee = nil from app.cardBadge()
+state burn = ["since": -60, "pour": 0, "lifetime": 60]
+state shatter = nil
+state shatterTimer = nil
+state pillKey = nil
+state pillInkBefore = nil
+state clock = 0 from time.now(250, codeRemoveFee && codeExpires && price > 0)
 
 state premium = false from account.isPremium()
 state artworkKind = "color"
@@ -139,6 +144,7 @@ func applyArtwork(animated) {
         if local != nil {
             codeRemoveFee = local.removeFee
             codeExpires = codeRemoveFee && (contactOnly || local.expires)
+            if codeRemoveFee { burn = [...burn, "since": time.media(), "pour": 0] }
         }
     }
     if theme != nil && theme != appliedStyle && !editedArtwork {
@@ -361,7 +367,7 @@ func syncCardBounce(animated) {
 }
 
 func syncUsernameLine() {
-    let scale = max(1, data.scale ?? 2)
+    let scale = max(1, screenScale)
     let key = [address, scale]
     if usernameLineKey != key {
         usernameLineKey = key
@@ -369,9 +375,57 @@ func syncUsernameLine() {
     }
 }
 
-func renderLink(seconds) {
+func renderLink() {
     syncCardBounce(true)
-    app.setCardLink(shareURL(), price, seconds, activeLink() != nil)
+    app.setCardLink(shareURL())
+}
+
+func burnAge(tick) = max(0.86, time.media() - burn.since)
+func burnLeft(at) = max(0, burn.lifetime - (at - burn.since))
+func burnLevel(at) {
+    let x = clamp((at - burn.since) / 0.36, 0, 1)
+    return min(burnLeft(at) / burn.lifetime, burn.pour + (1 - burn.pour) * (0.55 * x + 0.45 * x * x))
+}
+func restartBurn(wasExpiring) {
+    let at = time.media()
+    let level = burnLevel(at)
+    if wasExpiring && !codeExpires && level > 0.005 && hasPaidPrice() {
+        let width = pillWidth()
+        shatter = ["since": at, "front": min(width, level * (width + 10)), "width": width]
+        shatterTimer.cancel()
+        shatterTimer = after(0.75) { shatter = nil }
+    }
+    burn = [...burn, "since": at, "pour": wasExpiring && codeExpires ? burnLeft(at) / burn.lifetime : 0]
+}
+func adoptedBurn(at, left) = at - burn.since < 0.36
+    ? [...burn, "lifetime": max(1, at + left - burn.since)]
+    : ["since": at, "pour": min(1, burnLeft(at) / burn.lifetime), "lifetime": max(1, left)]
+func pillInk() = ["label": pill, "titleX": pillTitleX(), "starX": pillStarX(), "dotX": pillDotX(), "detailX": pillDetailX()]
+func syncPill() {
+    let kind = codeRemoveFee ? (codeExpires ? 2 : 1) : 0
+    let seconds = kind == 2 ? ceil(burnLeft(time.media())) : 0
+    let density = max(1, screenScale)
+    let key = [kind, price, seconds, density, appLocale]
+    if hasPaidPrice() && pillKey != key {
+        if pillKey == nil || pillKey[0] != kind { pillInkBefore = pillKey == nil ? nil : pillInk() }
+        pillKey = key
+        let free = kind != 0
+        let parts = split(l10n("QrStudio.Controller.PillRemoveFee", str(price)), "⭐")
+        let title = free ? l10n("QrStudio.Controller.PillFree") : trim(first(parts))
+        let detail = !free ? trim(join(slice(parts, 1, count(parts)), "")) : (kind == 2
+            ? l10n("QrStudio.Controller.PillExpiresIn", format.duration(seconds)) : l10n("QrStudio.Controller.PillPermanent"))
+        let ink = "#f5f5f5"
+        let lead = [["text": title, "size": 12, "weight": free ? "medium" : "regular", "kern": -0.24, "color": ink]]
+        let tail = [["text": detail, "size": 12, "digits": free, "kern": -0.24, "color": ink]]
+        let a = text.measure(lead, 12)
+        let b = text.measure(tail, 12)
+        pill = [
+            "kind": kind, "price": price, "remainingSeconds": seconds,
+            "title": lead, "titleW": a[0], "titleH": a[1], "titleY": floor((24 - a[1]) * density / 2) / density,
+            "detail": tail, "detailW": b[0], "detailH": b[1], "detailY": floor((24 - b[1]) * density / 2) / density,
+            "scale": density
+        ]
+    }
 }
 
 func requestLink(timer, revoke) {
@@ -379,7 +433,7 @@ func requestLink(timer, revoke) {
         if !timer && !revoke && restored != nil {
             permanent = restored
             restored = nil
-            renderLink(nil)
+            renderLink()
         } else if timer || revoke || permanent == nil {
             requesting = true
             if timer {
@@ -407,17 +461,18 @@ on issue(timer, revoke, restore, generation) {
             if missing {
                 codeRemoveFee = false
                 codeExpires = false
-                app.animateCard("restore")
+                restartBurn(timer)
             }
             if missing || revoke { emit("showToast", "somethingWentWrong") }
         } else if timer {
             if expiring == nil || expiring.token != result.token || expiring.expires != result.expires {
                 expiring = result
-                renderLink(result.remaining)
+                burn = adoptedBurn(time.media(), result.remaining)
+                renderLink()
             }
         } else {
             permanent = result
-            renderLink(nil)
+            renderLink()
         }
         if revoke && !refused { emit("showToast", "codeReset") }
     }
@@ -431,43 +486,26 @@ on resumeLink() {
     if contactOnly && contact != nil && contact.expires <= app.now() { contactRevision += 1 }
 }
 
+func syncCode() {
+    renderLink()
+    if codeRemoveFee && price > 0 && (codeExpires ? expiring : permanent) == nil {
+        requestLink(codeExpires, false)
+    }
+}
+
 on change(slot) {
-    if slot == "address" || slot == "data" { syncUsernameLine() }
+    let choice = [codeRemoveFee, codeExpires]
+    if slot == "address" || slot == "data" || slot == "screenScale" { syncUsernameLine() }
     if slot == "data" && lastBounceToken == nil { syncCardBounce(false) }
     if style != nil && (slot == "style" || slot == "inventory") {
         applyArtwork(slot == "style" || editedArtwork || artworkKind != "gift")
-    } else if style != nil && (slot == "codeRemoveFee" || slot == "codeExpires"
-        || (!revealed && (slot == "price" || slot == "permanent" || slot == "expiring"))) {
+    } else if style != nil && !revealed && slot == "price" {
         applyArtwork(false)
     }
-    if slot == "activeTab" || slot == "sheetOpen" { app.animateCard("picker") }
-    if slot == "price" || slot == "contact" || slot == "data" || slot == "codeRemoveFee" || slot == "codeExpires" {
-        renderLink(nil)
-        if codeRemoveFee && price > 0 && (codeExpires ? expiring : permanent) == nil {
-            requestLink(codeExpires, false)
-        }
-    }
-    if slot == "fee" && fee != nil {
-        let free = fee.removeFee
-        let kind = free ? (fee.expires ? 2 : 1) : 0
-        let seconds = ceil(max(0, fee.remaining))
-        let parts = split(l10n("QrStudio.Controller.PillRemoveFee", str(fee.price)), "⭐")
-        let title = free ? l10n("QrStudio.Controller.PillFree") : trim(first(parts))
-        let detail = !free ? trim(join(slice(parts, 1, count(parts)), "")) : (fee.expires
-            ? l10n("QrStudio.Controller.PillExpiresIn", format.duration(seconds)) : l10n("QrStudio.Controller.PillPermanent"))
-        let ink = "#f5f5f5"
-        let lead = [["text": title, "size": 12, "weight": free ? "medium" : "regular", "kern": -0.24, "color": ink]]
-        let tail = [["text": detail, "size": 12, "digits": free, "kern": -0.24, "color": ink]]
-        let a = text.measure(lead, 12)
-        let b = text.measure(tail, 12)
-        let density = max(1, fee.scale)
-        pill = [
-            "kind": kind, "price": fee.price, "remainingSeconds": seconds,
-            "title": lead, "titleW": a[0], "titleH": a[1], "titleY": floor((24 - a[1]) * density / 2) / density,
-            "detail": tail, "detailW": b[0], "detailH": b[1], "detailY": floor((24 - b[1]) * density / 2) / density,
-            "scale": density
-        ]
-    }
+    if slot == "activeTab" || slot == "sheetOpen" { app.refreshCardPicker() }
+    if slot == "price" || slot == "contact" || slot == "data" || choice != [codeRemoveFee, codeExpires] { syncCode() }
+    if slot == "clock" && codeExpires && burnLeft(time.media()) <= 20 { emit("refreshLink") }
+    syncPill()
 }
 
 func pillAccessibility() = pill.kind == 0
@@ -623,6 +661,7 @@ func codeActionToast(action) = action == "renew" ? "codeReset"
     : codeRemoveFee ? "codeExpiresInMinute" : "codeFree"
 
 func runCodeAction(action) {
+    let wasExpiring = codeExpires
     let toastKind = codeActionToast(action)
     let timer = action == "expire" || (action == "permanent" && contactOnly) || (action == "renew" && codeExpires)
     if action == "restore" {
@@ -644,7 +683,7 @@ func runCodeAction(action) {
         revoking = true
         emit("issue", contactOnly, true, true, tokenGeneration)
     }
-    app.animateCard(timer && action == "permanent" ? "expire" : action)
+    restartBurn(wasExpiring)
     if action != "restore" && !revoking {
         requestLink(timer, action == "renew")
     }
@@ -729,6 +768,11 @@ component GiftTile(g, selected) {
         }
 }
 
+component PillBurnInk(at) {
+    QrFeeInk(label: at.label, star: at.label.kind == 0 ? starPath : slashedStarPath, ink: cardInk(), titleX: at.titleX, starX: at.starX, dotX: at.dotX, detailX: at.detailX)
+        .frame(width: pillWidth(), height: 24)
+}
+
 component CodePill() {
     let w = pillWidth()
     let slashed = pillSlashed()
@@ -774,10 +818,19 @@ component CodePill() {
             .frame(width: 400, height: 24)
             .contentTransition("fade")
             .animation(duration: 0.2, curve: "easeInOut")
-        Media("qrStudio.pillEffects", state: ["label": pill, "star": slashed ? slashedStarPath : starPath, "ink": cardInk(),
-            "titleX": pillTitleX(), "starX": pillStarX(), "dotX": pillDotX(), "detailX": pillDetailX()])
-            .frame(width: w, height: 24).id("pill-burn")
-            .accessibility(role: "none")
+        if pill.kind == 2 {
+            QrStudioPillBurn(width: w, since: burn.since, pour: burn.pour, lifetime: burn.lifetime, still: env.reduceMotion ? burnAge(clock) : 0) {
+                ZStack(alignment: .topLeading) {
+                    if pillInkBefore != nil {
+                        PillBurnInk(at: pillInkBefore).opacity(0).keyframes(opacity: [1, 0], duration: 0.2, curve: "easeInOut").id("pill-burn-ink-before")
+                    }
+                    PillBurnInk(at: pillInk()).keyframes(opacity: [pillInkBefore == nil ? 1 : 0, 1], duration: 0.2, curve: "easeInOut").id("pill-burn-ink")
+                }.frame(width: w, height: 24)
+            }
+        }
+        if shatter != nil && !env.reduceMotion {
+            QrStudioPillShatter(width: shatter.width, front: shatter.front, since: shatter.since)
+        }
     }
         .frame(width: w, height: 24)
         .keyframes(scale: [1, 1, pillBump > 0 ? 1.08 : 1, 1], times: [0, 0.4865, 0.5676, 1], duration: 0.74, curves: ["linear", "easeOut", "easeInOut"], restart: pillBump)
@@ -831,7 +884,7 @@ component CardUsername(identity, line, ink) {
 component QrCard() {
     let cardH = cardHeight()
     let ink = cardInk()
-    let line = usernameLine != nil ? usernameLine : (address != "" ? placeUsername(address, 300, 319, 200, max(1, data.scale ?? 2)) : nil)
+    let line = usernameLine != nil ? usernameLine : (address != "" ? placeUsername(address, 300, 319, 200, max(1, screenScale)) : nil)
     ZStack(alignment: .topLeading) {
         QrStudioCardPlate(height: cardH, glow: 0, animated: cardAnimates)
             .accessibility(role: "none")
@@ -1164,6 +1217,14 @@ QrStudioCanvas(color: cardBaseColor()) {
     .onChange(of: data.code) {
         if oldValue != nil && newValue != nil { sweepCode(oldValue) }
     }
+    .onChange(of: [codeRemoveFee, codeExpires]) {
+        if style != nil { applyArtwork(false) }
+        syncCode()
+    }
+    .onChange(of: !revealed && activeLink() != nil) {
+        if newValue && style != nil { applyArtwork(false) }
+    }
+    .onChange(of: [price, codeRemoveFee, codeExpires, burn, screenScale, appLocale]) { syncPill() }
     .onChange(of: cardInk()) {
         if cardAnimates && data.code != nil { fadeCode(oldValue) }
     }

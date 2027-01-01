@@ -10,5 +10,3 @@ pub mod reaction;
 
 pub use burst::{Burst, Effect, Pieces};
 pub use confirmation::{Confirmation, Input, SPRITES, STATES};
-
-pub mod qr_pill;

@@ -4,37 +4,37 @@ test "gift tiles play through once or use a still frame" {
 }
 
 test "card and sheet dimensions match base fixtures across screen heights" {
-    set(revealed: true, editable: true, price: 50, address: "", giftsLoaded: true, data: ["screenHeight": 560, "panelIsDark": false, "scale": 2, "palettes": [], "profilePalettes": [], "gifts": []])
+    set(revealed: true, editable: true, price: 50, address: "", giftsLoaded: true, data: ["screenHeight": 560, "panelIsDark": false, "palettes": [], "profilePalettes": [], "gifts": []])
     expect(element("card").frame.height == 300)
     tap("tab-color")
     expect(element("sheet-tab-color").frame.width == 44)
     expect(element("sheet-tab-color").frame.height == 32)
     expect(element("sheet").frame.height == 219)
 
-    set(data: ["screenHeight": 568, "panelIsDark": false, "scale": 2, "palettes": [], "profilePalettes": [], "gifts": []])
+    set(data: ["screenHeight": 568, "panelIsDark": false, "palettes": [], "profilePalettes": [], "gifts": []])
     expect(element("sheet").frame.height == 222)
 
-    set(data: ["screenHeight": 640, "panelIsDark": false, "scale": 2, "palettes": [], "profilePalettes": [], "gifts": []])
+    set(data: ["screenHeight": 640, "panelIsDark": false, "palettes": [], "profilePalettes": [], "gifts": []])
     expect(element("sheet").frame.height == 250)
 
-    set(address: "telegram", data: ["screenHeight": 740, "panelIsDark": false, "scale": 2, "palettes": [], "profilePalettes": [], "gifts": []])
+    set(address: "telegram", data: ["screenHeight": 740, "panelIsDark": false, "palettes": [], "profilePalettes": [], "gifts": []])
     expect(element("card").frame.height == 319)
     expect(element("sheet").frame.height == 290)
 
-    set(data: ["screenHeight": 874, "panelIsDark": false, "scale": 2, "palettes": [], "profilePalettes": [], "gifts": []])
+    set(data: ["screenHeight": 874, "panelIsDark": false, "palettes": [], "profilePalettes": [], "gifts": []])
     expect(element("sheet").frame.height == 342)
 
-    set(data: ["screenHeight": 900, "panelIsDark": false, "scale": 2, "palettes": [], "profilePalettes": [], "gifts": []])
+    set(data: ["screenHeight": 900, "panelIsDark": false, "palettes": [], "profilePalettes": [], "gifts": []])
     expect(element("sheet").frame.height == 352)
 }
 
 test "without gifts the whole button is in the panel and a low window scrolls to it" {
-    set(revealed: true, editable: true, price: 50, address: "telegram", giftsLoaded: true, data: ["screenHeight": 740, "panelIsDark": false, "scale": 2, "palettes": [], "profilePalettes": [], "gifts": []])
+    set(revealed: true, editable: true, price: 50, address: "telegram", giftsLoaded: true, data: ["screenHeight": 740, "panelIsDark": false, "palettes": [], "profilePalettes": [], "gifts": []])
     tap("tab-gift")
     advance(600)
     expect(element("sheet").frame.y + element("sheet").frame.height - element("browse-gifts").frame.y - 40 >= 12)
     expect(element("browse-gifts").frame.height == 40)
-    set(data: ["screenHeight": 560, "panelIsDark": false, "scale": 2, "palettes": [], "profilePalettes": [], "gifts": []])
+    set(data: ["screenHeight": 560, "panelIsDark": false, "palettes": [], "profilePalettes": [], "gifts": []])
     advance(600)
     expect(element("browse-gifts").frame.height == 40)
     expect(element("browse-gifts").visible == false)
@@ -44,34 +44,78 @@ test "without gifts the whole button is in the panel and a low window scrolls to
 }
 
 test "paid and expiring labels share geometry with the burn artwork" {
-    set(revealed: true, editable: true, price: 50, data: ["screenHeight": 740, "panelIsDark": false, "scale": 2, "palettes": [], "profilePalettes": [], "gifts": []])
-    set(fee: ["price": 50, "removeFee": false, "expires": false, "remaining": 0, "scale": 2])
-    handle("change", args: ["fee"])
+    set(revealed: true, editable: true, price: 60, codeRemoveFee: false, codeExpires: false, address: "", data: ["screenHeight": 740, "panelIsDark": false, "palettes": [], "profilePalettes": [], "gifts": []])
     expect(pill.kind == 0 && pill.titleW > 0 && pill.detailW > 0)
-    expect(pill.title[0].text == "Remove" && pill.detail[0].text == "50 fee")
+    expect(pill.title[0].text == "Remove" && pill.detail[0].text == "60 fee")
     expect(pillTitleX() < pillStarX())
     expect(pillStarX() < pillDetailX())
-    expect(element("pill-burn").frame.width == element("pill-body").frame.width)
-    set(fee: ["price": 50, "removeFee": true, "expires": true, "remaining": 59.2, "scale": 2])
-    handle("change", args: ["fee"])
+    expect(!element("pill-burn-ink").exists)
+    handle("tapCodePill")
     expect(pill.kind == 2 && pill.remainingSeconds == 60)
-    expect(pill.detail[0].text == "Expires in 1:00")
     expect(pill.title[0].text == "Free" && pill.detail[0].text == "Expires in 1:00")
+    expect(element("pill-burn-ink").frame.width == element("pill-body").frame.width)
+    expect(pillInkBefore.label.kind == 0 && element("pill-burn-ink-before").exists)
     expect(pillStarX() < pillTitleX())
     expect(pillTitleX() < pillDotX())
     expect(pillDotX() < pillDetailX())
-    set(fee: ["price": 50, "removeFee": true, "expires": true, "remaining": 42, "scale": 1])
-    handle("change", args: ["fee"])
-    expect(pill.remainingSeconds == 42)
-    set(fee: ["price": 50, "removeFee": true, "expires": false, "remaining": 0, "scale": 1])
-    handle("change", args: ["fee"])
-    expect(pill.kind == 1)
+    handle("codeMenuPicked", args: ["permanent"])
+    expect(pill.kind == 1 && pill.remainingSeconds == 0)
+    expect(!element("pill-burn-ink").exists)
+    handle("codeMenuPicked", args: ["restore"])
+    expect(pill.kind == 0)
+}
+
+test "a choice in the code menu is saved and reaches the card" {
+    set(revealed: true, editable: true, price: 60, codeRemoveFee: false, codeExpires: false, address: "other", style: ["received": true])
+    handle("tapCodePill")
+    advance(1)
+    expectCall("app.setCardLink", args: ["https://t.me/contact/sample"], count: 1)
+    expectCall("peers.stageShareStyle", count: 1)
+    handle("codeMenuPicked", args: ["restore"])
+    expectCall("app.setCardLink", args: ["https://t.me/other"], count: 2)
+    expectCall("peers.stageShareStyle", count: 2)
+}
+
+test "the light layer pours in and burns down with the code" {
+    set(burn: ["since": 100, "pour": 0, "lifetime": 60])
+    expect(burnLevel(100) == 0)
+    expect(abs(burnLevel(100.36) - (1 - 0.36 / 60)) < 0.001)
+    expect(abs(burnLevel(130) - 0.5) < 0.001)
+    expect(burnLevel(160) == 0 && burnLeft(200) == 0)
+    expect(burnLeft(139.5) > 20 && burnLeft(140.5) < 20)
+    set(burn: ["since": 130, "pour": 0.5, "lifetime": 60])
+    expect(burnLevel(130) == 0.5)
+}
+
+test "a new code refills the layer and one that arrives during the pour keeps it" {
+    set(burn: ["since": 100, "pour": 0, "lifetime": 60])
+    expect(adoptedBurn(100.2, 45).since == 100 && adoptedBurn(100.2, 45).pour == 0 && abs(adoptedBurn(100.2, 45).lifetime - 45.2) < 0.001)
+    expect(adoptedBurn(130, 35).since == 130 && abs(adoptedBurn(130, 35).pour - 0.5) < 0.001 && adoptedBurn(130, 35).lifetime == 35)
+    expect(adoptedBurn(200, 35).pour == 0 && adoptedBurn(200, 35).lifetime == 35)
+}
+
+test "sparks fly only when a lit layer is taken away" {
+    set(revealed: true, editable: true, price: 50, codeRemoveFee: false, codeExpires: false, address: "", data: ["screenHeight": 740, "panelIsDark": false, "palettes": [], "profilePalettes": [], "gifts": []])
+    handle("tapCodePill")
+    expect(shatter == nil)
+    set(burn: ["since": burn.since - 30, "pour": 0, "lifetime": 60])
+    handle("codeMenuPicked", args: ["renew"])
+    expect(shatter == nil && abs(burn.pour - 0.5) < 0.02)
+    set(burn: ["since": burn.since - 30, "pour": 0, "lifetime": 60])
+    handle("codeMenuPicked", args: ["permanent"])
+    expect(shatter != nil && shatter.front > 0 && shatter.front < shatter.width)
+    advance(800)
+    expect(shatter == nil)
+    handle("codeMenuPicked", args: ["restore"])
+    expect(shatter == nil)
 }
 
 test "pill widths and bump state match base fixtures" {
     set(
-        revealed: true, editable: true, price: 250, address: "", giftsLoaded: true,
-        data: ["screenHeight": 740, "panelIsDark": false, "scale": 2, "palettes": [], "profilePalettes": [], "gifts": []],
+        revealed: true, editable: true, price: 250, codeRemoveFee: false, codeExpires: false, address: "", giftsLoaded: true,
+        data: ["screenHeight": 740, "panelIsDark": false, "palettes": [], "profilePalettes": [], "gifts": []]
+    )
+    set(
         pill: ["kind": 0, "title": [], "titleW": 44, "titleH": 14, "titleY": 5, "detail": [], "detailW": 42, "detailH": 14, "detailY": 5, "scale": 2, "price": 250, "remainingSeconds": 0]
     )
     expect(element("pill-body").frame.width == 128)
@@ -81,7 +125,7 @@ test "pill widths and bump state match base fixtures" {
     handle("tapCodePill")
     expect(state("pillBump") == 1)
     expect(codeRemoveFee && codeExpires)
-    expectCall("app.animateCard", args: ["expire"], count: 1)
+    expect(pill.kind == 2)
     expect(state("toast").kind == "codeFree")
 
     set(pill: ["kind": 2, "title": [], "titleW": 25, "titleH": 14, "titleY": 5, "detail": [], "detailW": 81, "detailH": 14, "detailY": 5, "scale": 2, "price": nil, "remainingSeconds": 55])
@@ -97,8 +141,8 @@ test "swatch selection precedence and chunking work across tabs" {
     set(
         revealed: true, editable: true, address: "", artworkKind: "color", backdrop: 2, selectedGift: "9001", giftsLoaded: true,
         data: [
-            "screenHeight": 740, "panelIsDark": false, "scale": 2,
-            "palettes": [
+            "screenHeight": 740, "panelIsDark": false,
+             "palettes": [
                 ["id": 0, "colors": ["#111827"], "ink": "#050506"],
                 ["id": 1, "colors": ["#3b82f6"], "ink": "#1e40af"], ["id": 2, "colors": ["#22c55e"], "ink": "#15803d"],
                 ["id": 3, "colors": ["#f59e0b"], "ink": "#b45309"], ["id": 4, "colors": ["#ef4444"], "ink": "#b91c1c"],
@@ -120,16 +164,16 @@ test "swatch selection precedence and chunking work across tabs" {
     expect(element("palette-b:7").frame.y > element("palette-b:1").frame.y)
 
     set(artworkKind: "emoji", backdrop: 2, data: [
-        "screenHeight": 740, "panelIsDark": false, "scale": 2,
-        "palettes": [["id": 0, "colors": ["#111827"]], ["id": 1, "colors": ["#3b82f6"]], ["id": 2, "colors": ["#22c55e"]]],
+        "screenHeight": 740, "panelIsDark": false,
+         "palettes": [["id": 0, "colors": ["#111827"]], ["id": 1, "colors": ["#3b82f6"]], ["id": 2, "colors": ["#22c55e"]]],
         "profilePalettes": [],
         "gifts": [["id": "9001", "ringColor": "#ec4899", "label": "Star"]]
     ])
     expect(element("palette-ring-b:2").exists)
 
     set(artworkKind: "emoji", backdrop: 0, data: [
-        "screenHeight": 740, "panelIsDark": false, "scale": 2,
-        "palettes": [["id": 0, "colors": ["#111827"]], ["id": 1, "colors": ["#3b82f6"]]],
+        "screenHeight": 740, "panelIsDark": false,
+         "palettes": [["id": 0, "colors": ["#111827"]], ["id": 1, "colors": ["#3b82f6"]]],
         "profilePalettes": [],
         "gifts": [["id": "9001", "ringColor": "#ec4899", "label": "Star"]]
     ])
@@ -137,8 +181,8 @@ test "swatch selection precedence and chunking work across tabs" {
     expect(!element("palette-ring-b:1").exists)
 
     set(artworkKind: "color", backdrop: nil, profileColor: 1, data: [
-        "screenHeight": 740, "panelIsDark": false, "scale": 2,
-        "palettes": [["id": 0, "colors": ["#111827"]], ["id": 1, "colors": ["#3b82f6"]]],
+        "screenHeight": 740, "panelIsDark": false,
+         "palettes": [["id": 0, "colors": ["#111827"]], ["id": 1, "colors": ["#3b82f6"]]],
         "profilePalettes": [["id": 1, "colors": ["#e0a364"], "ink": "#ad6b50"]],
         "gifts": [["id": "9001", "ringColor": "#ec4899", "label": "Star"]]
     ])
@@ -159,8 +203,8 @@ test "palette precedence, ink, base color, glass base, bounce, and placeholder l
         revealed: true, editable: true, contactOnly: false, address: "durov", artworkKind: "color",
         backdrop: nil, profileColor: nil, selectedGift: nil,
         data: [
-            "screenHeight": 740, "panelIsDark": false, "scale": 2,
-            "palettes": [["id": 2, "colors": ["#102030", "#102030", "#102030", "#102030", "#4891ad"], "ink": "#448593"]],
+            "screenHeight": 740, "panelIsDark": false,
+             "palettes": [["id": 2, "colors": ["#102030", "#102030", "#102030", "#102030", "#4891ad"], "ink": "#448593"]],
             "profilePalettes": [["id": 1, "colors": ["#e0a364"], "ink": "#ad6b50"]],
             "gifts": [["id": "9001", "ringColor": "#000000", "inner": "#ffffff", "ink": "#334455", "label": "Star"]]
         ]
@@ -194,7 +238,7 @@ test "palette precedence, ink, base color, glass base, bounce, and placeholder l
 test "sheet delayed kind switch fires on timer and cancels on close" {
     set(
         revealed: true, editable: true, address: "", artworkKind: "color", selectedGift: nil, giftsLoaded: true,
-        data: ["screenHeight": 740, "panelIsDark": false, "scale": 2, "palettes": [], "profilePalettes": [], "gifts": []]
+        data: ["screenHeight": 740, "panelIsDark": false, "palettes": [], "profilePalettes": [], "gifts": []]
     )
     handle("openTab", args: ["emoji"])
     advance(449)
@@ -218,7 +262,7 @@ test "sheet delayed kind switch fires on timer and cancels on close" {
 test "toast auto dismisses after 2700ms and subscribe dismisses immediately" {
     set(
         revealed: true, editable: true, address: "", giftsLoaded: true,
-        data: ["screenHeight": 740, "panelIsDark": false, "scale": 2, "palettes": [], "profilePalettes": [], "gifts": []]
+        data: ["screenHeight": 740, "panelIsDark": false, "palettes": [], "profilePalettes": [], "gifts": []]
     )
     handle("showToast", args: ["linkCopied"])
     expect(element("toast").exists)
@@ -366,19 +410,19 @@ test "a refused reset keeps the old code and says so" {
 test "the card of somebody else has its link from the first record of the app" {
     set(editable: false, ownCard: false, contactOnly: false, address: "durov", price: nil, contact: nil)
     handle("change", args: ["data"])
-    expectCall("app.setCardLink", args: ["https://t.me/durov", nil, nil, false], count: 1)
+    expectCall("app.setCardLink", args: ["https://t.me/durov"], count: 1)
 }
 
 test "a new link wipes the old code away and a new ink fades in" {
     set(revealed: true, editable: true, artworkKind: "color", backdrop: 1, cardAnimates: false, data: [
-        "screenHeight": 740, "panelIsDark": false, "scale": 2, "profilePalettes": [], "gifts": [], "plane": "",
+        "screenHeight": 740, "panelIsDark": false, "profilePalettes": [], "gifts": [], "plane": "",
         "palettes": [["id": 1, "colors": ["#ffffff"], "ink": "#ad6b50"], ["id": 2, "colors": ["#ffffff"], "ink": "#448593"]],
         "code": ["rows": [[true, false], [false, true]], "shape": ["M0 0H24V24H0Z"], "logo": 50]
     ])
     expect(element("code").exists && element("code").frame.width == 200)
     expect(codeSweep == nil && codeFade == nil)
     set(data: [
-        "screenHeight": 740, "panelIsDark": false, "scale": 2, "profilePalettes": [], "gifts": [], "plane": "",
+        "screenHeight": 740, "panelIsDark": false, "profilePalettes": [], "gifts": [], "plane": "",
         "palettes": [["id": 1, "colors": ["#ffffff"], "ink": "#ad6b50"], ["id": 2, "colors": ["#ffffff"], "ink": "#448593"]],
         "code": ["rows": [[false, true], [true, true]], "shape": ["M0 0H12V12H0Z"], "logo": 50]
     ])

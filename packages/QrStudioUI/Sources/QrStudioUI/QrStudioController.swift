@@ -107,7 +107,6 @@ public enum QrCard {
         }
 
         private var link = ""
-        private var hasExemption = false
 
         let context: any AccountContextProtocol
         let peer: EnginePeer
@@ -121,7 +120,6 @@ public enum QrCard {
             done(LoomAssets.data("PlaneLogoPlain").map { FrameSourceLoaded(data: $0) })
             return nil
         }
-        let pillEffects = QrStudioPillEffects()
         private var emojiPickers: [Bool: QrStudioEmojiPickerSlot] = [:]
         private let availableEmoji = Atomic<QrStudioEmojiNames?>(value: nil)
         private weak var screen: LoomScreenController?
@@ -130,9 +128,6 @@ public enum QrCard {
         private var backdropPalettes: [QrStudioPalette] = []
         private var gifts: [QrStudioGift] = []
         private var resolvedEmoji: [(file: TelegramMediaFile, unicode: String?)] = []
-        private var codeState = QrStudioCodeState()
-        private var paidPrice: Int64?
-        private var didApplyCodeSettings = false
 
         private let page = QrStudioPage()
         private var displayLink: LoomFrameLink?
@@ -153,7 +148,6 @@ public enum QrCard {
         private var cardState: QrStudioCardState?
 
         private let statePromise = ValuePromise<Value>(ignoreRepeated: true)
-        private let pillPromise = ValuePromise<Value>(ignoreRepeated: true)
         private var sendEvent: ((String, [Value]) -> Void)?
         private var pendingToast: String?
         private var tasks: [TaskKey: Disposable] = [:]
@@ -205,15 +199,6 @@ public enum QrCard {
                     content.updateFiles(files, at: QrStudioClock.now)
                 }
             }
-            self.pillEffects.needsNextCode = { [weak self] in self?.sendEvent?("refreshLink", []) }
-            self.pillEffects.clockChanged = { [weak self] in self?.publishPill() }
-            self.pillEffects.scaleChanged = { [weak self] in
-                DispatchQueue.main.async {
-                    self?.publishPill()
-                    self?.publish(animated: false)
-                }
-            }
-
             let colors = context.peerNameColors
             let ids = colors.profileDisplayOrder.isEmpty ? colors.profileColors.keys.sorted() : colors.profileDisplayOrder
             profilePalettes = ids.compactMap { id in
@@ -249,15 +234,6 @@ public enum QrCard {
             guard shareStyleKey != nil else { return }
             let wasRevealed = isRevealed
             stagedStyle = style
-            if !didApplyCodeSettings {
-                didApplyCodeSettings = true
-                codeState.removeFee = style.removeFee
-                codeState.expires = style.expires
-                if style.removeFee {
-                    codeState.issuedAt = QrStudioClock.now
-                    codeState.pourFrom = 0
-                }
-            }
             if !gifts.elementsEqual(style.gifts, by: { $0.id == $1 }) {
                 gifts = style.gifts.compactMap { shareGift($0).flatMap { qrStudioGift($0.0, context: context) } }
             }
@@ -478,22 +454,14 @@ public enum QrCard {
                 case .copy: copyImage()
                 }
             case let .pan(dx, dy, end): handlePan(dx: dx, dy: dy, ended: end)
-            case .animate("picker"):
+            case .refreshPicker:
                 DispatchQueue.main.async { [weak self] in
                     guard let self else { return }
                     self.emojiPickers.values.forEach(self.updateAppearance)
                 }
-            case let .animate(transition): performCodeAction(transition)
-            case let .link(url, price, remaining, exempt):
-                let amount = price.flatMap { $0 > 0 ? Int64($0) : nil }
-                guard link != url || paidPrice != amount || hasExemption != exempt || remaining != nil else { return }
-                paidPrice = amount
+            case let .link(url):
+                guard link != url else { return }
                 link = url
-                hasExemption = exempt
-                if let remaining {
-                    let now = QrStudioClock.now
-                    codeState.adopt(deadline: now + remaining, at: now)
-                }
                 publish(animated: isRevealed)
             }
         }
@@ -519,14 +487,6 @@ public enum QrCard {
                     }
                 case "qrStudio.noGifts":
                     return Bundle.module.url(forResource: "QrStudioNoGifts", withExtension: "tgs").flatMap { try? Data(contentsOf: $0) }.map { LottieLoomLayer(name: "qr_studio_no_gifts", data: $0, loops: true, colors: { [] }) }
-                case "qrStudio.pillEffects":
-                    let root = qrStudioMakeRootLayer(masksToBounds: false)
-                    root.addSublayer(self.pillEffects.layer)
-                    return QrStudioHostedLayer(root) { [weak self] size, scale, content in
-                        guard let self else { return }
-                        if self.pillEffects.layer.superlayer !== root { root.addSublayer(self.pillEffects.layer) }
-                        self.pillEffects.layout(size: size, scale: scale, content: content)
-                    }
                 default: return nil
                 }
             }
@@ -635,7 +595,6 @@ public enum QrCard {
                 libraries.implementAction(name) { args, call in if let command = LoomCardCommand.decode(name, args) { self.apply(command, call) } }
             }
             libraries.implementSource("app.cardSurface") { _, call, emit in self.observe(call, emit) }
-            libraries.implementSource("app.cardBadge") { _, _, emit in self.pillPromise.get().start(next: emit).dispose }
             (screen.libraries, screen.media, screen.layers, screen.images) = (libraries, makeMedia(), makeLayers(), QrStudioImageSource(session: self))
             let phone: String? = if case let .user(user) = peer { user.phone ?? "" } else { nil }
             let channel: String? = if case .channel = peer { String(peer.id.id._internalGetInt64Value()) } else { nil }
@@ -645,7 +604,6 @@ public enum QrCard {
         }
 
         public func close() {
-            self.pillEffects.close()
             setScreen(nil)
         }
 
@@ -693,17 +651,6 @@ public enum QrCard {
 
         private func showToast(_ kind: String) {
             if let send = self.sendEvent { send("showToast", [.string(kind)]) } else { self.pendingToast = kind }
-        }
-
-        private func performCodeAction(_ raw: String) {
-            guard let parsed = QrStudioCodeAction(rawValue: raw) else { return }
-            let action = parsed.constrained(toTemporary: self.temporary)
-            let time = QrStudioClock.now
-            let shatterLevel: Double? = QrStudioBurn.shatters(self.codeState, action: action) ? QrStudioBurn.level(self.codeState, at: time) : nil
-            self.codeState.perform(action, at: time)
-            if self.codeState.expires { self.codeState.issuedAt = time }
-            if let level = shatterLevel { self.pillEffects.startShatter(at: time, level: level) }
-            self.publish(animated: true)
         }
 
         private func makeExportScene(canvas: QrStudioExportCanvas, completion: @escaping (QrStudioExportScene?) -> Void) -> Disposable {
@@ -800,21 +747,6 @@ public enum QrCard {
             }
         }
 
-        private func publishPill() {
-            guard let price = self.paidPrice else {
-                self.pillEffects.deactivate()
-                return
-            }
-            self.pillEffects.update(state: self.codeState)
-            self.pillPromise.set(.record([
-                "price": .int(Int(price)),
-                "removeFee": .bool(self.codeState.removeFee),
-                "expires": .bool(self.codeState.expires),
-                "remaining": .double(self.codeState.remaining(at: QrStudioClock.now)),
-                "scale": .double(Double(self.pillEffects.scale)),
-            ]))
-        }
-
         private static func paletteRecords(_ items: [QrStudioPalette]) -> [LoomApp.Value] {
             items.compactMap { palette in
                 guard let id = palette.id else { return nil }
@@ -844,7 +776,6 @@ public enum QrCard {
             }
             self.cardState = QrStudioCardState(size: card.size, ink: ink, username: username)
 
-            self.publishPill()
             self.syncEmojiPickers()
 
             let gifts: [LoomApp.Value] = self.gifts.map { gift in
@@ -854,7 +785,6 @@ public enum QrCard {
             self.statePromise.set(.record([
                 "screenHeight": .double(Double(size.height)),
                 "panelIsDark": .bool(self.panelIsDark),
-                "scale": .double(Double(self.pillEffects.scale)),
                 "palettes": .list(Self.paletteRecords(self.backdropPalettes)),
                 "profilePalettes": .list(Self.paletteRecords(self.profilePalettes)),
                 "gifts": .list(gifts),
