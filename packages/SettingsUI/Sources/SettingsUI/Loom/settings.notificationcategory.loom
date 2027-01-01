@@ -27,6 +27,8 @@ state menuAutomatic = false
 state menuHidesContent = false
 state menuMute = nil
 state untilMute = nil
+state muteExpiry = nil
+state lastExpiry = 0
 state pendingRemoval = nil
 
 func soundTitle() = tones.categoryTitle(settings.tone, settings.toneLegacy, settings, appSounds.cloud)
@@ -47,10 +49,23 @@ func rows() {
     return explicit + map(suggestions, a => [...exceptions.namedPeer(a), "automatic": true, "hideSender": "default", "previews": "default"])
 }
 func categoryPreviews() = stories ? settings.hideSender != "hide" : settings.displayPreviews
-func mutedNow(e) = e.muteUntil > settings.now
+func muteClock() = max(settings.now ?? 0, lastExpiry)
+func mutedNow(e) = e.muteUntil > muteClock()
+on scheduleExpiry() {
+    muteExpiry.cancel()
+    if stories { return }
+    let deadline = reduce(settings.exceptions, 2147483646, (next, e) =>
+        mutedNow(e) && exceptions.belongsToCategory(e.kind, category) ? min(next, e.muteUntil) : next)
+    if deadline < 2147483646 {
+        muteExpiry = after(deadline - muteClock()) {
+            lastExpiry = deadline
+            emit("scheduleExpiry")
+        }
+    }
+}
 func parts(list) = join(filter(list, s => s != ""), ", ")
 func storyStatus(e) = e.storyMute == "muted" ? l10n("NotificationSettings.Exceptions.AlwaysOff") : parts([e.storyMute == "unmuted" ? l10n("NotificationSettings.Exceptions.AlwaysOn") : "", (e.storySound ?? "default") != "default" ? l10n("NotificationSettings.Exceptions.CustomSound") : "", e.hideSender == "show" ? l10n("NotificationSettings.Exceptions.ShowName") : e.hideSender == "hide" ? l10n("NotificationSettings.Exceptions.HideName") : ""])
-func muteStatus(e) = mutedNow(e) ? l10n("NotificationSettings.Exceptions.MutedUntil", dates.mediumDateIn(e.muteUntil, settings.now, nil, nil)) : e.mute == "default" ? "" : l10n("NotificationSettings.Exceptions.AlwaysOn")
+func muteStatus(e) = mutedNow(e) ? l10n("NotificationSettings.Exceptions.MutedUntil", dates.mediumDateIn(e.muteUntil, muteClock(), nil, nil)) : e.mute == "default" ? "" : l10n("NotificationSettings.Exceptions.AlwaysOn")
 func messageStatus(e) = e.muteUntil >= 2147483646 ? l10n("NotificationSettings.Exceptions.AlwaysOff") : parts([muteStatus(e), e.tone != "default" ? l10n("NotificationSettings.Exceptions.CustomSound") : "", e.previews == "show" ? l10n("NotificationSettings.Exceptions.ShowPreview") : e.previews == "hide" ? l10n("NotificationSettings.Exceptions.HidePreview") : ""])
 func status(e) = e.automatic ? l10n("NotificationSettings.Exceptions.Automatic", l10n("NotificationSettings.Exceptions.AlwaysOn")) : stories ? storyStatus(e) : messageStatus(e)
 func showName(e) = e.hideSender == "default" ? categoryPreviews() : e.hideSender == "show"
@@ -72,7 +87,11 @@ func messageItems(e) = [mutedNow(e) ? ["title": l10n("ChatList.Context.Unmute"),
 func exceptionMenu(e) = (stories ? storyItems(e) : messageItems(e)) + [["title": l10n("NotificationSettings.Category.Sound"), "id": "sound", "icon": "menu_music"]] + (e.automatic ? [] : [["separator": true], ["title": l10n("NotificationSettings.Exceptions.Remove"), "id": "remove", "destructive": true, "icon": "menu_delete"]])
 
 on change(name) {
-    if name == "settings" && settings.category != nil { barTitle = categoryTitle(settings.category) }
+    if name == "settings" {
+        if settings.category != nil { barTitle = categoryTitle(settings.category) }
+        lastExpiry = 0
+        emit("scheduleExpiry")
+    }
 }
 
 on appear() { if focus != "" { ui.reveal(focus) } }

@@ -68,7 +68,8 @@ func initialMute() {
     let start = startMute()
     return start != "" ? start : savedMute()
 }
-func hasDraft() = (mute != "" && mute != initialMute()) || (previews != "" && (previews == "on") != savedPreviewsOn()) ||
+func hasDraft() = (mute != "" && ((!isNew && peerMute() == "default") || mute != initialMute())) ||
+    (previews != "" && (peerPreviews() == "default" || (previews == "on") != savedPreviewsOn())) ||
     (sound != "" && sound != savedTone())
 func canAdd() = count(settings.cloud) < settings.maxSaved
 func tonesFull() = settings.ready && settings.cloud != nil && settings.maxSaved != nil && !canAdd()
@@ -132,10 +133,13 @@ on toneMenu(value) {
     menuId = ""
     if value == "remove" && busy == "" && (await ui.ask(tones.removal())).ok && busy == "" && any(settings.cloud, file => file.id == target) {
         busy = target
+        canSave = false
         var reply = nil
         try { reply = await race(notifications.removeTone(target), time.sleep(saveReplyTimeout)) } catch err { reply = err }
+        if reply == nil && sound == target { sound = "default" }
         if saveReplyMessage(reply) != "" { ui.info(saveReplyMessage(reply)) }
         busy = ""
+        canSave = true
     }
 }
 

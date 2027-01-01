@@ -223,9 +223,19 @@ test "putting each choice back lets a later peer update win on Done" {
     expectCall("notifications.saveException", args: ["42", "privateChats", "", "", ""], count: 1)
 }
 
+test "an explicit preview matching the category is still an unsaved override" {
+    set(peer: "42", settings: ["ready": true, "mute": "unmuted", "displayPreviews": "default", "categoryDisplayPreviews": true, "cloud": []])
+    expect(previewsOn() && !hasDraft())
+    tap("previewOn")
+    expect(hasDraft())
+    handle("primary")
+    expectCall("notifications.saveException", args: ["42", "privateChats", "", "on", ""])
+}
+
 test "choosing an explicit story setting can override an identical inherited value" {
     set(stories: true, category: "stories", peer: "42", settings: ["ready": true, "storyMute": "default", "categoryStoryMute": "unmuted", "hideSender": "default", "categoryHideSender": "show", "cloud": []])
     tap("alwaysOn")
+    expect(hasDraft())
     tap("previewOn")
     handle("primary")
     expectCall("notifications.saveException", args: ["42", "stories", "on", "on", ""])
@@ -258,6 +268,32 @@ test "a saved tone is removed after a yes" {
     expectCall("notifications.removeTone", args: ["cloud.7"], count: 1)
 }
 
+test "Done cannot assign a tone while it is being deleted or just after deletion" {
+    scenario("removeLater")
+    handle("pick", args: ["cloud.7"])
+    handle("menu", args: ["cloud.7"])
+    handle("toneMenu", args: ["remove"])
+    handle("primary")
+    expectCall("notifications.saveException", count: 0)
+    expect(!canSave)
+    advance(500)
+    expect(canSave && selected() == "default")
+    handle("primary")
+    expectCall("notifications.saveException", args: ["1", "privateChats", "", "", "default"])
+}
+
+test "failed deletion gives Done back with the selected tone intact" {
+    scenario("removeFailed")
+    handle("pick", args: ["cloud.7"])
+    handle("menu", args: ["cloud.7"])
+    handle("toneMenu", args: ["remove"])
+    advance(500)
+    expect(canSave && selected() == "cloud.7")
+    expectCall("ui.info", count: 1)
+    handle("primary")
+    expectCall("notifications.saveException", args: ["1", "privateChats", "", "", "cloud.7"])
+}
+
 test "Cancel keeps the saved tone" {
     scenario("cancelled")
     handle("menu", args: ["cloud.7"])
@@ -288,6 +324,6 @@ test "removing a sound of one chat gives the list back after 30 seconds without 
     set(menuId: "cloud.7", settings: ["ready": true, "cloud": [["id": "cloud.7", "fileName": "Night.m4a"]]])
     handle("toneMenu", args: ["remove"])
     advance(30000)
-    expect(busy == "")
+    expect(busy == "" && canSave)
     expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
 }

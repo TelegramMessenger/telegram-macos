@@ -140,6 +140,8 @@
  "scenarios": {
     "noAnswer": {"libraries": {"notifications.removeTone": {"value": null, "delayMs": 45000}, "ui.ask": {"value": {"ok": true}}}},
   "confirmed": {"libraries": {"ui.ask": {"value": {"ok": true}}}},
+  "removeLater": {"libraries": {"ui.ask": {"value": {"ok": true}}, "notifications.removeTone": {"value": null, "delayMs": 500}}},
+  "removeFailed": {"libraries": {"ui.ask": {"value": {"ok": true}}, "notifications.removeTone": {"error": "failed", "delayMs": 500}}},
   "cancelled": {"libraries": {"ui.ask": {"value": {"ok": false}}}},
   "cancelUpload": {"libraries": {"notifications.uploadTone": {"value": "", "delayMs": 500}}},
   "retryUpload": {"libraries": {"notifications.uploadTone": {"sequence": [

@@ -66,6 +66,20 @@ test "the sound row names the saved tone inherited from this device" {
     expect(element("sound").text == "Sound Default (Night)")
 }
 
+test "the list and menu follow successive mute deadlines without a settings update" {
+    set(settings: [...settings, "category": "privateChats", "now": 100, "exceptions": [
+        ["id": "1", "kind": "user", "title": "Ada", "mute": "muted", "muteUntil": 102],
+        ["id": "2", "kind": "user", "title": "Bo", "mute": "muted", "muteUntil": 101]]])
+    handle("change", args: ["settings"])
+    expect(messageItems(settings.exceptions[1])[0].id == "unmute")
+    advance(1000)
+    expect(muteStatus(settings.exceptions[1]) == l10n("NotificationSettings.Exceptions.AlwaysOn"))
+    expect(messageItems(settings.exceptions[1])[0].id != "unmute")
+    expect(mutedNow(settings.exceptions[0]))
+    advance(1000)
+    expect(!mutedNow(settings.exceptions[0]))
+}
+
 test "a mute preset cannot restore an exception removed while the menu was open" {
     set(settings: [...settings, "category": "privateChats", "exceptions": [["id": "101", "kind": "user", "title": "Ada", "mute": "unmuted", "muteUntil": 0]]])
     menu("101")
