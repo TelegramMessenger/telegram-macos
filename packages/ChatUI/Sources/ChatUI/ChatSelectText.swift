@@ -28,10 +28,8 @@ final class SelectManager {
 
     private func leaveHistory() {
         removeAll()
-        chatInteraction?.update { state in
-            let input = state.effectiveInput, end = input.inputText.utf16.count
-            return state.withUpdatedEffectiveInputState(input.withUpdatedRange(end ..< end))
-        }
+        guard let input = chatInteraction?.presentation.effectiveInput, !input.selectionRange.isEmpty else { return }
+        chatInteraction?.update { $0.withUpdatedEffectiveInputState(input.withUpdatedRange(input.selectionRange.upperBound ..< input.selectionRange.upperBound)) }
     }
     
     fileprivate final class RangeEntry {
