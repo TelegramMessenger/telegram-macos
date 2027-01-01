@@ -257,8 +257,8 @@ fn end_value(group: &[(usize, f64)], animations: &[Animation], texts: &Texts<Vec
 
 pub(super) fn show_end_shapes(
     animations: &[Animation],
-    elements: &[Element],
-    declarations: &mut [Declaration],
+    elements: &mut [Element],
+    declarations: &mut Vec<Declaration>,
     texts: &Texts<Vec<u8>>,
     ids: &[(super::tree::Span, u32)],
 ) {
@@ -280,7 +280,7 @@ pub(super) fn show_end_shapes(
     let mut group = Vec::new();
     for members in shapes.chunk_by(|&(one, _), &(other, _)| key(one) == key(other)) {
         let animation = &animations[members[0].0];
-        let (Some(name), Some(element)) = (animation.name, elements.get(animation.parent as usize)) else {
+        let (Some(name), Some(element)) = (animation.name, elements.get_mut(animation.parent as usize)) else {
             continue;
         };
         group.clear();
@@ -299,10 +299,12 @@ pub(super) fn show_end_shapes(
         if text.is_empty() || (name != Name::D && is_number().is_none()) {
             continue;
         }
-        let own = &mut declarations[element.own()];
-        let mut own = own.iter_mut().take(MOST_OWN_ATTRIBUTES);
-        if let Some(declaration) = own.find(|declaration| declaration.name == name) {
-            *declaration = Declaration::new(name, value);
+        let shown = Declaration::new(name, value);
+        let own = element.own();
+        match declarations[own.clone()].iter().position(|declaration| declaration.name == name) {
+            Some(place) if place < MOST_OWN_ATTRIBUTES => declarations[own.start + place] = shown,
+            None if own.len() < MOST_OWN_ATTRIBUTES => element.add_own(declarations, shown),
+            _ => {}
         }
     }
 }
