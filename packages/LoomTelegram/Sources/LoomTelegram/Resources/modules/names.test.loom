@@ -182,6 +182,17 @@ test "Azeri schwa is found by the letter e typed on a Turkish keyboard" {
     expect(!fits("Əli", typed("ali")))
 }
 
+test "Japanese full-width letters and katakana are found by the plain forms and back" {
+    expect(fits("ＴＯＫＹＯ Ｔｏｗｅｒ", typed("tokyo tower")))
+    expect(fits("Tokyo Tower", typed("ＴＯＫＹＯ")))
+    expect(fits("Room １２", typed("12")))
+    expect(fits("Room 12", typed("１２")))
+    expect(fits("ひらがな", typed("ヒラガナ")))
+    expect(fits("ヒラガナ", typed("ひらがな")))
+    expect(fits("ラーメン", typed("らーめん")))
+    expect(!fits("ヒラガナ", typed("カタカナ")))
+}
+
 test "a phone has no key hints and a computer names its keys" {
     expect(touchOnly() == (keyLabel("Search (⌘K)") == "Search"))
     expect(keyHint("⌘R") == (touchOnly() ? "" : keyLabel("⌘R")))
