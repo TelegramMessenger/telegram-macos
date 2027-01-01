@@ -851,6 +851,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         genericView.history.historyDidAppear()
         imageDecodeDemand.setVisible(true, in: window)
         isAnalyticsVisible = true
+        if !chatInteraction.isProfileTab { context.addRecentlyUsedPeer(peerId: chatInteraction.peerId) }
         if !agentOpenReported, mode.customChatContents == nil, let peer = chatInteraction.peer, let observe = ChatAgentHooks.observeInAccount {
             agentOpenReported = true
             observe(context.peerId.toInt64(), peer.id, peer.displayTitle, .chatOpened)
