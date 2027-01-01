@@ -109,6 +109,11 @@ FileHandle.standardOutput.write(output)
 
 def checking_borders(source):
     for old, new, count in [
+        ("func forEachWord(_ text: String, _ consume:", "func forEachWord(_ text: String, ranked: Bool = false, _ consume:", 1),
+        ("forEachWord(text) { words.append", "forEachWord(text, ranked: true) { words.append", 1),
+        ("forEachWord(doc.text)", "forEachWord(doc.text, ranked: true)", 2),
+        ("isWord = alphanumerics.contains(scalar)", "isWord = alphanumerics.contains(scalar) && "
+         "!(ranked && start == nil && (scalar.value == 0xfe0e || scalar.value == 0xfe0f))", 1),
         ("let lowerQuery = trimmed.lowercased()", "let lowerQuery = trimmed.lowercased().plainI\n        let shown = Dictionary((TelegramMessageAnalyticsEngine.tokenizeWords(trimmed) + [trimmed.lowercased()])"
          ".map { ($0.plainI, $0) }, uniquingKeysWith: { first, _ in first })", 1),
         ("TelegramMessageAnalyticsEngine.tokenizeWords(trimmed)\n", "TelegramMessageAnalyticsEngine.tokenizeWords(trimmed).map { $0.plainI }\n", 1),

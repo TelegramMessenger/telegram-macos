@@ -24,6 +24,33 @@ fn musical_notes_do_not_shift_words_in_stats_or_ranked_search() {
 }
 
 #[test]
+fn ranked_search_keeps_the_word_after_an_emoji_presentation_selector() {
+    for query in ["❤️coffee", "☕️coffee", "♥\u{fe0e}coffee", "❤️ coffee"] {
+        let messages = [Message { text: 0..query.len(), ..Message::default() }];
+        let batch = Batch::new(query, &messages).unwrap();
+        let page = batch.search(&Search { query, ..Search::default() });
+        assert_eq!(page.hits.len(), 1, "{query}");
+        assert_eq!(page.terms, ["coffee"]);
+        assert_eq!(page.hits[0].snippet, query);
+    }
+    let plain = "coffee coffee";
+    let decorated = "❤️coffee ❤️coffee";
+    let text = format!("{plain}{decorated}");
+    let messages = [
+        Message { text: 0..plain.len(), ..Message::default() },
+        Message { text: plain.len()..text.len(), ..Message::default() },
+    ];
+    let page = Batch::new(&text, &messages).unwrap().search(&Search { query: "coffee", ..Search::default() });
+    assert_eq!(page.hits[0].score, page.hits[1].score);
+
+    let query = "1️⃣ café";
+    let messages = [Message { text: 0..query.len(), ..Message::default() }];
+    let page = Batch::new(query, &messages).unwrap().search(&Search { query, ..Search::default() });
+    assert_eq!(page.terms, ["1️⃣", "café"]);
+    assert_eq!(page.hits[0].terms, [0, 1]);
+}
+
+#[test]
 fn ranked_search_matches_either_sigma_and_keeps_the_original_snippet() {
     for (query, word) in [("κόσμος", "ΚΌΣΜΟΣ"), ("ΚΌΣΜΟΣ", "κόσμος"), ("ΚΌΣΜΟΣ", "κο\u{301}σμος")]
     {
