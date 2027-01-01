@@ -83,15 +83,13 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
     weak var richInputControl: LoomRichInputControl?
     private static let loomSurfaceDocument = try? LoomScreenSource.bundled(id: "input.rich.surface", bundle: .module).bundledDocument()
 
-    public func makeLoomSurface(nativeControl: (any LoomNativeControl)? = nil, document: Document? = nil, images: LoomImageSource? = nil, masksToBounds: Bool = true) -> LoomView? {
+    public func makeLoomSurface(nativeControl: (any LoomNativeControl)? = nil, document: Document? = nil, masksToBounds: Bool = true) -> LoomView? {
         guard let document = document ?? Self.loomSurfaceDocument else { return nil }
         let editor = scrollView
         let control = nativeControl ?? LoomHostedControl(editor)
-        var surfaceTheme = LoomTheme.light
-        if images != nil { surfaceTheme.imageScale = System.backingScale }
-        let surface = LoomView(document: document, theme: surfaceTheme, initialState: [
+        let surface = LoomView(document: document, theme: .light, initialState: [
             "editorSize": [.double(Double(editor.frame.width)), .double(Double(editor.frame.height))],
-        ], frame: editor.frame, images: images, media: { _, _ in control }, trust: .app, rendersInitially: false)
+        ], frame: editor.frame, media: { _, _ in control }, trust: .app, rendersInitially: false)
         surface.backgroundToken = "clear"
         surface.acceptsFocus = false
         surface.usesAppKitAccessibility = true

@@ -593,14 +593,21 @@ func nearsLimit(length, limit) = length >= floor(limit / 3) * 2
 component FieldCounterText(value, over, id, shift) {
     Text(value).font(size: 11).color(over ? "red" : "secondary").lineLimit(1).accessibility(role: "none").offsetX(shift).hitThrough().aboveNatives().id(id + ".counter")
 }
-component CountedRichField(value, id, limit, counter = true, emoji = false) {
+component CountedRichField(value, id, limit, counter = true, emoji = false, emojiTint = "grayIcon") {
     let length = utf16(value)
     let over = length > limit
     let multiline = limit > 32 || contains(value, "\n")
-    ZStack(alignment: .bottomTrailing) {
-        content
-        if counter && limit > 5 && nearsLimit(length, limit) && length != limit && (multiline || over) {
-            FieldCounterText(value: str(limit - length), over: over, id: id, shift: emoji ? (multiline ? 28 : 0) : 4)
+    ZStack(alignment: .topTrailing) {
+        ZStack(alignment: .bottomTrailing) {
+            content
+            if counter && limit > 5 && nearsLimit(length, limit) && length != limit && (multiline || over) {
+                FieldCounterText(value: str(limit - length), over: over, id: id, shift: emoji ? (multiline ? 28 : 0) : 4)
+            }
+        }.fillWidth()
+        if emoji {
+            ImageButton(image: "theme:Icon_CustomEmoji_Small:" + emojiTint, width: 20, height: 20, scale: 1.03, hardImage: true, animated: false)
+                .offset(x: 28, y: -3).takesFocus(false).accessibility(l10n("VoiceOver.Common.Emoji"), role: "button")
+                .onTap { ui.insertEmoji(id, id + ".emoji", true) }.id(id + ".emoji")
         }
     }.fillWidth()
 }
@@ -764,7 +771,7 @@ component RichInputRow(text, id, entities = [], placeholder = "", limit = 0, cou
             slot input(fill, hint) {
                 HStack(spacing: 0, alignment: .top) {
                     CountedRichField(value: text, id: id, limit: limit, counter: counter, emoji: emoji) {
-                        TextField(hint, text: text).background(fill).rich(["entities": entities, "transforms": transforms, "linkHosts": linkHosts, "emoji": emoji, "play": play]).limit(limit).lineLimit(limit > 32 ? 28 : 0).placeholderLines(placeholderLines).id(id).fillWidth().accessibility(placeholder)
+                        TextField(hint, text: text).background(fill).rich(["entities": entities, "transforms": transforms, "linkHosts": linkHosts, "play": play]).limit(limit).lineLimit(limit > 32 ? 28 : 0).placeholderLines(placeholderLines).id(id).fillWidth().accessibility(placeholder)
                             .onChange { emit("input", id, text, newValue.entities ?? entities) }.onTap { emit("submit", id) }
                     }
                     content

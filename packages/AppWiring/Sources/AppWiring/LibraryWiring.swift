@@ -589,9 +589,9 @@ public enum AppLibrary {
             LoomPopovers.show(picker.controller, in: view, rect: location)
         }
         accountAction("ui.insertEmoji") { context, args, call in
-            guard args.count == 2, let view = call.origin as? any LoomPageView, let location = view.popoverLocation(args[1].text),
+            guard args.count >= 2, let view = call.origin as? any LoomPageView, let location = view.popoverLocation(args[1].text),
                   let input = LoomRichInputControl.find(in: view, id: args[0].text) else { return }
-            guard let picker = AppEmojiPicker(context, ignorePremium: true, analyticsScreen: .appEmojiPicker, sendEmoji: { [weak input] text, _ in
+            guard let picker = AppEmojiPicker(context, ignorePremium: true, glassSurface: args.count > 2 && args[2] == true, analyticsScreen: .appEmojiPicker, sendEmoji: { [weak input] text, _ in
                 if location() != nil { input?.insert(.init(string: text)) }
             }, sendAnimatedEmoji: { [weak input] sticker, _, _, _, _ in
                 let file = sticker.file._parse()
