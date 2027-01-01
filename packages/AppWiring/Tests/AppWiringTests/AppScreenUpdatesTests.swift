@@ -25,7 +25,7 @@ final class AppScreenUpdatesTests: WiringTestCase {
     override func tearDown() {
         for updates in kept { updates.store?.onChange = nil }
         kept = []
-        (LoomDownloadedScreens.provider, LoomDownloadedScreens.report, LoomDownloadedScreens.added, LoomScreenResolver.versioning) = (nil, nil, nil, nil)
+        (LoomDownloadedScreens.provider, LoomDownloadedScreens.report, LoomDownloadedScreens.added, LoomScreenResolver.versioning, LoomScreenResolver.activeSkin) = (nil, nil, nil, nil, nil)
         super.tearDown()
     }
 
@@ -193,19 +193,37 @@ final class AppScreenUpdatesTests: WiringTestCase {
         waitUntil("The screens are compiled with the person's components") { screens == 1 }
     }
 
-    func testScreensThatNoStartHasCompiledYetDoNotWaitForTheAccount() throws {
-        try bundle("RowTitle(text: \"old\")")
+    private func useSkin(_ changes: String = "Changes") -> LoomUIEnvironment {
         let source = root.appendingPathComponent("sample.tgskin")
         LoomScreenResolver.activeSkin = {
             LoomScreenResolver.Skin(prelude: "component RowTitle(text) { Text(\"skin\") }", source: source, isLocked: { _ in false }, replacement: { _ in nil }, failed: { _ in false })
         }
-        defer { LoomScreenResolver.activeSkin = nil }
-        let changed = LoomUIEnvironment(overrides: root.appendingPathComponent("Changes")) { LoomUIContext(theme: .light, localize: { $0 }) }
-        let prelude = launched(stamp(key.publicKey), resolver: changed.resolver).prelude
+        return LoomUIEnvironment(overrides: root.appendingPathComponent(changes)) { LoomUIContext(theme: .light, localize: { $0 }) }
+    }
+
+    func testScreensThatNoStartHasCompiledYetDoNotWaitForTheAccount() throws {
+        try bundle("RowTitle(text: \"old\")")
+        let changed = useSkin(), prelude = launched(stamp(key.publicKey), resolver: changed.resolver).prelude
         prelude.launch()
         var screens: Int?
         changed.resolver.userPrelude?.onWarm = { summary in DispatchQueue.main.async { screens = summary.screens } }
         waitUntil("The screens are compiled before the account is ready") { screens == 1 }
+    }
+
+    func testTheFirstStartOpensThePagesThatCameWithTheApp() throws {
+        try bundle("RowTitle(text: \"old\")")
+        let changed = useSkin(), other = useSkin("Other"), packing = LoomUserPrelude(), resources = root.appendingPathComponent("Resources")
+        var signing = changed.resolver
+        signing.signer = LoomUserPrelude.bundledSigner
+        packing.install(resolver: signing, abi: LoomUserPrelude.bundledABI(build: "100"), cacheDirectory: resources.appendingPathComponent("OfficialPages"), servedKey: { _ in "" }, screens: {
+            $0([LoomUserPrelude.Screen(id: "chat.info") { try? Data(contentsOf: resources.appendingPathComponent("ChatUI_ChatUI.bundle/Loom/chat.info.loom")) }])
+        })
+        XCTAssertTrue(packing.waitUntilIdle())
+        launched(stamp(key.publicKey), resolver: changed.resolver).prelude.launch()
+        XCTAssertEqual(changed.resolver.userPrelude?.isPrimed, true)
+        launched(stamp(key.publicKey, build: "101"), resolver: other.resolver).prelude.launch()
+        XCTAssertEqual(other.resolver.userPrelude?.isPrimed, false, "The pages of another build are not used")
+        XCTAssertEqual(other.resolver.userPrelude?.waitUntilIdle(), true)
     }
 }
 

@@ -14,6 +14,7 @@ do {
     case "contracts" where arguments.count <= 2: try SkinTools.contracts(arguments.count == 2 ? arguments[1] : ".")
     case "skin-report" where arguments.count == 2: try SkinTools.report(arguments[1])
     case "skin-check": exit(SkinTools.check(Array(arguments.dropFirst())))
+    case "skin-pages": exit(SkinPages.run(Array(arguments.dropFirst())))
     case "skin-contracts" where arguments == ["skin-contracts", "--markdown"]: print(LoomSkinContracts.markdown())
     case "dev": exit(DeveloperCLI.run(Array(arguments.dropFirst())))
     case "mcp" where arguments.count == 1: DeveloperMCP.serve()

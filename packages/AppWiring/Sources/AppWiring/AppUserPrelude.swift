@@ -45,7 +45,7 @@ public final class AppUserPrelude {
         }
         userPrelude.install(resolver: resolver, abi: self.stamp.launch, cacheDirectory: self.cacheDirectory, servedKey: { LoomScreenResolver.versioning?.screen($0) ?? "" }, screens: { completion in
             DispatchQueue.main.async { [self] in screens(completion) }
-        }, warm: warm)
+        }, warm: warm, bundled: bundles.flatMap { app in stamp.build.map { (app.appendingPathComponent("OfficialPages", isDirectory: true), $0) } })
     }
 
     var cacheRoot: URL?

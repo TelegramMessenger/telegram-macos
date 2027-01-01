@@ -31,6 +31,7 @@ let package = Package(
                 commandLine,
                 .product(name: "LoomCompiler", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomUI", package: "Loom"),
                 .product(name: "LoomCompilerXPC", package: "LoomCompilerXPC"),
                 .product(name: "LoomCompilerCore", package: "LoomCompilerXPC"),
             ],

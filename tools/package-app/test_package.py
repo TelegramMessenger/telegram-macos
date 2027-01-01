@@ -1344,7 +1344,7 @@ class WindowsPackageTests(unittest.TestCase):
             root = Path(scratch).resolve()
             for name in ("app/LICENSE", "engine/engine.dll", "app/data/en.lproj/Localizable.strings", "app/data/duck.tgs", "app/data/de.lproj/Localizable.strings",
                          "products/Telegram.exe", "products/Helper.exe", "products/loom-screens.exe", "products/Some_Some.resources/screen.loomb",
-                         "app/.build/helpers-build/release/Retired_Helper.resources/old.loomb", "app/.build/helpers-build/release/Fonts_Fonts.resources/old.otf"):
+                         "products/OfficialPages/page.loomc", "app/.build/helpers-build/release/Retired_Helper.resources/old.loomb", "app/.build/helpers-build/release/Fonts_Fonts.resources/old.otf"):
                 (root / name).parent.mkdir(parents=True, exist_ok=True)
                 (root / name).write_bytes(b"x")
             (root / "app/data/en.lproj/Localizable.strings").write_text('"a" = "b";', encoding="utf-16")
@@ -1390,7 +1390,7 @@ def build_helpers(output, jobs):
                 self.assertEqual((output / "helper-jobs.txt").read_text(), str(helper_jobs))
                 self.assertEqual({path.relative_to(output).as_posix() for path in output.rglob("*") if path.is_file()},
                                  {"Telegram.exe", "Helper.exe", "engine.dll", "LICENSE.txt", "duck.tgs", "en.lproj/Localizable.strings", "de.lproj/Localizable.strings",
-                                  "Some_Some.resources/screen.loomb", "Fonts_Fonts.resources/math.otf", "helper-jobs.txt"})
+                                  "Some_Some.resources/screen.loomb", "Fonts_Fonts.resources/math.otf", "OfficialPages/page.loomc", "helper-jobs.txt"})
 
 
 def packing_run(output, stop, *arguments):
