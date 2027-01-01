@@ -39,6 +39,16 @@ enum MapCamera {
     }
 }
 
+final class MapLibrary: LoomBoundLibrary {
+    init?(_ arguments: LoomScreenArguments) {}
+
+    func bind(_ screen: inout LoomScreenConfiguration) {
+        let libraries = screen.libraries ?? LoomLibraries([LoomTelegramLibraries.library("map")])
+        libraries.implement("map.tiles", MapCamera.tiles)
+        screen.libraries = libraries
+    }
+}
+
 public final class MapPage: PlatformPreviewMap {
     private static let id = "location.map", locate = 15.0
     private static let document = try? LoomScreenSource.bundled(id: id, bundle: .module).bundledDocument()
@@ -158,6 +168,7 @@ public final class MapPage: PlatformPreviewMap {
         place["icon"] = pictures.iconName.map(Value.string) ?? .null
         place["portrait"] = pictures.portraitName.map(Value.string) ?? .null
         place["label"] = pin.pin.accessibilityLabel.map(Value.string) ?? .null
+        place["pressable"] = .bool(pin.pin.press != nil)
         page.set(["pin": .record(place)])
     }
 

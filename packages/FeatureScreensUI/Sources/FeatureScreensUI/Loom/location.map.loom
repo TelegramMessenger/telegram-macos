@@ -169,7 +169,7 @@ on ticked(time) {
 component Tiles(group: any, name: string) {
     ZStack(alignment: .topLeading) {
         for t, i in slice(group.tiles, 0, 1024) key i {
-            Image("map:\(theme)\(t.name)").contentMode("stretch").frame(width: 256, height: 256).offset(x: t.x, y: t.y)
+            MapTile(source: "map:\(theme)\(t.name)").offset(x: t.x, y: t.y)
         }
     }
     .frame(width: 1, height: 1, alignment: .topLeading)
@@ -183,32 +183,29 @@ component Place(at: any, width: number, height: number, bottom: bool = false) {
         .offset(x: across(at) - width / 2, y: down(at) - (bottom ? height : height / 2))
 }
 
-ZStack(alignment: .topLeading) {
+MapGround(dark: dark, corner: corner) {
     if from != nil { Tiles(group: from, name: "from").zIndex(isSharp(from, view) ? 1 : 0) }
     Tiles(group: set, name: "set")
     if user != nil && isReady() {
-        Place(at: user, width: 2 * user.length * view.side, height: 2 * user.length * view.side) { Circle().fill("#007aff", opacity: 0.15) }.zIndex(2).id("accuracy")
-        Place(at: user, width: 22, height: 22) { ZStack { Circle().fill("#ffffff"); Circle().fill("#007aff").frame(width: 16, height: 16) } }.zIndex(3).id("user")
+        Place(at: user, width: 2 * user.length * view.side, height: 2 * user.length * view.side) { MapAccuracy() }.zIndex(2).id("accuracy")
+        Place(at: user, width: 22, height: 22) { MapUserDot() }.zIndex(3).id("user")
     }
     if pin != nil && isReady() {
         if pin.icon != nil {
-            Place(at: pin, width: 40, height: 46, bottom: true) { Image(pin.icon).contentMode("stretch").frame(width: 40, height: 46) }
+            Place(at: pin, width: 40, height: 46, bottom: true) { MapPinIcon(icon: pin.icon) }
                 .onPress { emit("pressed", pressed) }.onTap { emit("pin") }
+                .onDoubleTap { if !pin.pressable { emit("doubled", across(pin) - 20 + x, down(pin) - 46 + y) } }
                 .accessibility(pin.label ?? "", role: "button").zIndex(4).id("pin")
         } else {
             Place(at: pin, width: 42, height: 42) {
-                ZStack {
-                    Circle().fill("#ffffff").shadow(color: "#000000", radius: 2.5, x: 0, y: 0, opacity: 0.3)
-                    Image(pin.portrait ?? "").frame(width: 40, height: 40).cornerRadius(20).clip()
-                }
+                MapPinAvatar(portrait: pin.portrait ?? "")
             }
             .onPress { emit("pressed", pressed) }.onTap { emit("pin") }
+            .onDoubleTap { if !pin.pressable { emit("doubled", across(pin) - 21 + x, down(pin) - 21 + y) } }
             .accessibility(pin.label ?? "", role: "button").zIndex(4).id("pin")
         }
     }
 }
-.fillWidth().fillHeight().layoutDirection(.leftToRight)
-.background(dark ? "#2c2c2e" : "#f4f4f4").cornerRadius(corner).clip()
 .onPress { emit("pressed", pressed) }
 .onDrag { emit("dragged", dx, dy, began, ended) }.dragThreshold(4)
 .onScroll { emit("scrolled", dx, dy, x, y, precise, contains(modifiers, "cmd") || contains(modifiers, "ctrl")) }

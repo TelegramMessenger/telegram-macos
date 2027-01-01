@@ -42,7 +42,8 @@
           "x": 0.5,
           "y": 0.5,
           "icon": "map:pin",
-          "label": "Sample place"
+          "label": "Sample place",
+          "pressable": true
         },
         "user": {
           "x": 0.50004,
@@ -61,7 +62,8 @@
           "y": 0.5,
           "icon": null,
           "portrait": null,
-          "label": "Sample person"
+          "label": "Sample person",
+          "pressable": true
         }
       }
     }

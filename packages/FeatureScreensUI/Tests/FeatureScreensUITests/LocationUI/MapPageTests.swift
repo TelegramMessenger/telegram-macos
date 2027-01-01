@@ -1,8 +1,13 @@
 import Foundation
 import LoomApp
+import LoomUI
 import LoomCore
 import PlatformServices
 import XCTest
+#if DRAWS_PICTURES
+import LoomDesktop
+import LoomRenderer
+#endif
 @testable import FeatureScreensUI
 
 final class MapTestTiles: DesktopMapTileTransport {
@@ -166,6 +171,76 @@ final class MapPageTests: XCTestCase {
         map.setPin(PlatformMapPin(.icon(face)), at: other)
         guard case let .record(pin)? = map.page.value(of: "pin") else { return XCTFail("no pin") }
         XCTAssertNotEqual(pin["icon"], .null)
+    }
+
+    private func doubleClick(_ map: MapPage, at point: CGPoint) {
+        let window = FeatureTestWindow(CGSize(width: 600, height: 400))
+        defer { window.close() }
+        window.contentView?.addSubview(map.page.platformView)
+        window.makeKeyAndOrderFront(nil)
+        settle()
+#if DRAWS_PICTURES
+        _ = ((map.page.platformView as? LoomView)?.surface as? Screen)?.preparePage(scale: 1)
+#endif
+        for count in 1 ... 2 { window.click(map.page.platformView, at: point, count: count) }
+        settle()
+    }
+
+    private func installDesktopInput() throws -> () -> Void {
+#if os(macOS)
+        return {}
+#elseif DRAWS_PICTURES
+        let previous = LoomView.makeSurface
+        let drawsFrames = RenderWindows.drawsFrames
+        DesktopStage.install()
+        RenderWindows.drawsFrames = true
+        return {
+            LoomView.makeSurface = previous
+            RenderWindows.drawsFrames = drawsFrames
+        }
+#else
+        throw XCTSkip("A portable page takes the pointer only through the desktop host library")
+#endif
+    }
+
+    private func settle() {
+        let delivered = expectation(description: "delivered")
+        DispatchQueue.main.async { DispatchQueue.main.async { DispatchQueue.main.async { delivered.fulfill() } } }
+        wait(for: [delivered], timeout: 5)
+    }
+
+    func testADoubleClickOnAPressablePinPressesItAndDoesNotZoom() throws {
+        let restore = try installDesktopInput()
+        defer { restore() }
+        for (artwork, point) in [(PlatformMapPin.Artwork.icon(.empty), CGPoint(x: 300, y: 177)), (.avatar(nil), CGPoint(x: 300, y: 200))] {
+            events = []
+            let map = try open()
+            var presses = 0
+            map.setPin(PlatformMapPin(artwork, accessibilityLabel: "Place") { presses += 1 }, at: dubai)
+            doubleClick(map, at: point)
+            XCTAssertEqual(presses, 2)
+            XCTAssertEqual(events, [])
+            XCTAssertEqual(map.page.value(of: "flying"), .bool(false))
+        }
+    }
+
+    func testADoubleClickOnAPinWithoutAPressZoomsAroundThePointer() throws {
+        let restore = try installDesktopInput()
+        defer { restore() }
+        let map = try open()
+        func place(_ value: Value?) throws -> (x: Double, y: Double, side: Double) {
+            guard case let .record(record)? = value, let x = record["x"]?.asDouble, let y = record["y"]?.asDouble, let side = record["side"]?.asDouble else { return (.nan, .nan, .nan) }
+            return (x, y, side)
+        }
+        map.setPin(PlatformMapPin(.icon(.empty)), at: dubai)
+        let before = try place(map.page.value(of: "view"))
+        doubleClick(map, at: CGPoint(x: 310, y: 177))
+        XCTAssertEqual(events, ["will by hand"])
+        guard case let .record(flight)? = map.page.value(of: "flight") else { return XCTFail("no zoom") }
+        let to = try place(flight["to"])
+        XCTAssertEqual(to.side, before.side * 2, accuracy: 1e-6)
+        XCTAssertEqual((to.x - before.x) * before.side, 5, accuracy: 1e-6)
+        XCTAssertEqual((to.y - before.y) * before.side, -11.5, accuracy: 1e-6)
     }
 
     func testAStyleWithoutTilesShowsTheStandardMap() throws {
