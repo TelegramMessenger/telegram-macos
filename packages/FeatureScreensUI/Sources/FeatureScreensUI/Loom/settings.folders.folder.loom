@@ -213,7 +213,8 @@ on peerMenu(kind, id) {
 }
 
 on peerMenuPicked(pick) {
-    emit("removePeer", pick[0], pick[1])
+    let rows = pick[0] == "include" ? includedRows(data.categoryPeers) : excludedRows(data.categoryPeers)
+    if any(rows, r => r.id == pick[1]) { emit("removePeer", pick[0], pick[1]) }
 }
 
 on pickColor(index) {

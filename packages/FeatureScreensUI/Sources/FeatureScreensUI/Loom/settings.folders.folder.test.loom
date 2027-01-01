@@ -362,3 +362,12 @@ test "the name's emoji button opens the picker at itself" {
     tap("name.emoji")
     expectCall("ui.insertEmoji", args: ["name", "name.emoji", true], count: 1)
 }
+
+test "Remove from Included cannot delete an exclusion added on another device" {
+    set(data: [...data, "ready": true, "isNew": false, "includePeers": [["id": "101", "title": "Jo"]], "includePeerCount": 1, "excludePeers": [], "excludePeerIds": []])
+    handle("peerMenu", args: ["include", "101"])
+    set(data: [...data, "includePeers": [], "includePeerCount": 0, "excludePeers": [["id": "101", "title": "Jo"]], "excludePeerIds": ["101"]])
+    handle("change", args: ["data"])
+    handle("peerMenuPicked", args: [["include", "101"]])
+    expectCall("folderEditor.edit", args: [["removed": "101"]], count: 0)
+}
