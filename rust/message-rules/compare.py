@@ -16,7 +16,6 @@ SOURCES = [
     PACKAGES / "ChatHistoryModel" / "Sources" / "ChatHistoryRules" / "BubbleMerge.swift",
     PACKAGES / "ChatModeTypes" / "Sources" / "ChatPermissions" / "MessageEditRules.swift",
     PACKAGES / "ChatModeTypes" / "Sources" / "ChatModeTypes" / "MessageUtils" / "MessagePermissions.swift",
-    PACKAGES / "ChatModeTypes" / "Sources" / "MessageTypes" / "MessageExtras.swift",
 ]
 CHAT_MODE_TYPES = PACKAGES / "ChatModeTypes" / "Sources"
 

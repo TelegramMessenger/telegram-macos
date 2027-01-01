@@ -25,7 +25,7 @@ extension ChatController {
                 }
                 return
             }
-            let messages = messages.map { EngineMessage(messageForForwarding($0)) }
+            let messages = messages.map { EngineMessage($0.activeEphemeralReplacementMessage ?? $0) }
             ChatUIHooks.showForwardPicker(context, messages, { strongSelf.chatInteraction.getMessages($0, $1) |> map { $0.map(EngineMessage.init) } }, analyticsContext: analyticsContext, entry: entry, journey: journey)
         }
     }
