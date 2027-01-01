@@ -117,7 +117,9 @@ extension LoomView {
 
     func stageTrack(_ name: String, of id: String) throws -> StageTrack {
         let frames = try XCTUnwrap(stageElement(id).style.keyframes, id)
-        return StageTrack(values: try XCTUnwrap(frames.values[name], name), times: frames.times, duration: frames.duration, start: try XCTUnwrap(frames.since), curve: frames.curve)
+        let curve: String
+        if case let .named(value) = frames.timing { curve = value } else { curve = "bezier" }
+        return StageTrack(values: try XCTUnwrap(frames.values[name], name), times: frames.times, duration: frames.duration, start: try XCTUnwrap(frames.since), curve: curve)
     }
 }
 #endif
