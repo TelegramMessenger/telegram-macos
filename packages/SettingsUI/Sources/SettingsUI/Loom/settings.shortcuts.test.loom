@@ -210,7 +210,7 @@ test "return in the search for an action starts recording its shortcut" {
     expect(picking && recordingCustom == "")
     set(query: "")
     type("command_search", "wav")
-    handle("key", args: ["escape"])
+    handle("key", args: ["down"])
     expectCall("ui.pass", count: 3)
     expect(picking && query == "wav")
     handle("key", args: ["return"])
@@ -253,4 +253,16 @@ test "the focus ring of Remove has no outer space and the press area stays" {
     tap("remove.area:plugin.wave")
     expectCall("app.setShortcuts", args: [[], []], count: 1)
     expect(recordingCustom == "")
+}
+
+test "escape clears the search for an action before it leaves the page" {
+    set(stored: ["overrides": [], "custom": [], "commands": [["id": "settings.devices", "title": "AccountSettings.ActiveSessions", "section": "settings", "scope": "app"]]])
+    tap("add_shortcut")
+    set(query: "nothing like this")
+    expect(element("no_commands").exists)
+    key("escape")
+    expect(picking && query == "" && element("pick:settings.devices").exists)
+    expectCall("ui.pass", count: 0)
+    key("escape")
+    expectCall("ui.pass", count: 1)
 }
