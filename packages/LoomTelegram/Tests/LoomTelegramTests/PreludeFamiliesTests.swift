@@ -37,6 +37,22 @@ final class PreludeFamiliesTests: XCTestCase {
         XCTAssertEqual(LoomScreenExamples.uses(in: line, vocabulary: vocabulary).map(\.key), ["Text", ".transition", ".transition:softGrow", "Demo.run"])
     }
 
+    func testAScanAnswerIsReadWholeOrRefused() throws {
+        let words: [UInt32] = [1, 4, 0x7478_6554, 2, 1, 0, 1, 0, 4, 1, 1, 0, 2, 3, 7, 1]
+        func bytes(_ words: [UInt32]) -> [UInt8] { words.flatMap { word in (0 ..< 4).map { UInt8(truncatingIfNeeded: word >> ($0 * 8)) } } }
+        func read(_ answer: [UInt8]) -> (keys: [String], screens: [[LoomScreenExamples.RawUse]])? { LoomScreenExamples.readScan(answer, bases: [10, 20], end: 27) }
+        let whole = try XCTUnwrap(read(bytes(words)))
+        XCTAssertEqual(whole.keys, ["Text"])
+        XCTAssertEqual(whole.screens.map { $0.map { [$0.key, $0.line, $0.start, $0.end, $0.count] } }, [[[0, 1, 0, 4, 1]], [[0, 2, 3, 7, 1]]])
+        for length in 0 ..< words.count * 4 { XCTAssertNil(read(Array(bytes(words).prefix(length))), "\(length)") }
+        XCTAssertNil(read(bytes(words + [0])))
+        for place in [0, 1, 3, 4, 5, 7, 8, 10, 11, 13, 14] {
+            var damaged = words
+            damaged[place] = .max
+            XCTAssertNil(read(bytes(damaged)), "\(place)")
+        }
+    }
+
     func testExamplesOfAFolderKeepTheirLinesWithWindowsLineEnds() throws {
         let vocabulary = LoomScreenExampleVocabulary(components: ["Text", "Card"], libraries: [])
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("loom-examples-\(UUID().uuidString)")
