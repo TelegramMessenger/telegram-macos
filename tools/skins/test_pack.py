@@ -206,10 +206,10 @@ class LayoutTests(unittest.TestCase):
 
 
 class CompiledTests(unittest.TestCase):
-    def run_compile(self, folder, cli):
+    def run_compile(self, folder, cli, tool=None):
         scope = packer["compile_official"].__globals__
         with patch.dict(scope, {"root": folder / "skins", "loom": cli, "info_plist": folder / "Info.plist"}), patch("builtins.print") as printed:
-            packer["compile_official"](folder / "bundle", folder / "cache")
+            packer["compile_official"](folder / "bundle", folder / "cache", tool)
         return [" ".join(map(str, call.args)) for call in printed.call_args_list]
 
     def make(self, root):
@@ -246,6 +246,21 @@ class CompiledTests(unittest.TestCase):
             (folder / "bundle" / "desk.tgskin").write_text("desk 2")
             self.run_compile(folder, cli)
             self.assertEqual(len(log.read_text().splitlines()), 2)
+
+    def test_a_named_tool_compiles_without_asking_the_loom_cli(self):
+        with tempfile.TemporaryDirectory() as root:
+            folder, _, log = self.make(root)
+            self.run_compile(folder, folder / "missing", folder / "loomc")
+            self.assertEqual([path.name for path in (folder / "bundle").glob("*.compiled")], ["desk.compiled"])
+            self.assertEqual(len(log.read_text().splitlines()), 1)
+
+    def test_packing_without_a_compiler_removes_an_older_compiled_skin(self):
+        with tempfile.TemporaryDirectory() as root:
+            stale = Path(root) / "tdesktop.compiled"
+            stale.write_text("old")
+            subprocess.run([sys.executable, "-B", str(REPO_ROOT / "skins/pack.py"), "--official", "--output", root], check=True)
+            self.assertFalse(stale.exists())
+            self.assertTrue((Path(root) / "tdesktop.tgskin").is_file())
 
     def test_failed_refresh_does_not_bundle_a_stale_skin_and_is_retried(self):
         for diagnostic in ("compiler interrupted", "desk: refused: invalid skin", "unexpected exit"):

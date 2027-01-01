@@ -2386,6 +2386,27 @@ WINDOWS_FFMPEG_FILES = (
 )
 
 
+class SkinTests(unittest.TestCase):
+    def commands(self, system, **options):
+        settings = SimpleNamespace(**{"configuration": "release", "only_app": False, "test": False, "jobs": 4} | options)
+        with patch.multiple(build, SYSTEM=system, run=Mock(return_value="products\n"), short_folder=Mock(return_value=contextlib.nullcontext([]))):
+            build.pack_skins(settings, Path("scratch"))
+            return [call.args for call in build.run.call_args_list]
+
+    def test_a_release_for_linux_and_windows_packs_the_skin_ready_to_show(self):
+        for system in ("Linux", "Windows"):
+            with self.subTest(system=system):
+                *built, packed = self.commands(system)
+                self.assertEqual(built[0][:4], ("swift", "build", "--product", "loomc-telegram"))
+                self.assertEqual(packed[-4:], ("--compiled", Path("scratch/skins"), "--tool", Path("products") / build.PROGRAM("loomc-telegram")))
+
+    def test_other_builds_pack_the_skin_without_building_its_compiler(self):
+        for system, options in (("Windows", {"configuration": "debug"}), ("Linux", {"only_app": True}), ("Windows", {"test": True}), ("Darwin", {})):
+            with self.subTest(system=system, options=options):
+                [packed] = self.commands(system, **options)
+                self.assertEqual(packed[-1], "--official")
+
+
 @unittest.skipIf(build.SYSTEM == "Windows", "the app of a Mac has links")
 class MacTests(unittest.TestCase):
     def test_the_tests_run_beside_the_program_in_its_app(self):

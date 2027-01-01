@@ -22,6 +22,7 @@ public final class AppUserPrelude {
     public func launch() {
         guard !installed, let userPrelude = resolver.userPrelude else { return }
         install(userPrelude, warm: false)
+        if !userPrelude.isPrimed { userPrelude.refresh() }
     }
 
     func accountReady() {

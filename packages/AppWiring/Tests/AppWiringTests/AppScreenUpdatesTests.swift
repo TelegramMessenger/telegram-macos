@@ -192,6 +192,21 @@ final class AppScreenUpdatesTests: WiringTestCase {
         updates.accountReady()
         waitUntil("The screens are compiled with the person's components") { screens == 1 }
     }
+
+    func testScreensThatNoStartHasCompiledYetDoNotWaitForTheAccount() throws {
+        try bundle("RowTitle(text: \"old\")")
+        let source = root.appendingPathComponent("sample.tgskin")
+        LoomScreenResolver.activeSkin = {
+            LoomScreenResolver.Skin(prelude: "component RowTitle(text) { Text(\"skin\") }", source: source, isLocked: { _ in false }, replacement: { _ in nil }, failed: { _ in false })
+        }
+        defer { LoomScreenResolver.activeSkin = nil }
+        let changed = LoomUIEnvironment(overrides: root.appendingPathComponent("Changes")) { LoomUIContext(theme: .light, localize: { $0 }) }
+        let prelude = launched(stamp(key.publicKey), resolver: changed.resolver).prelude
+        prelude.launch()
+        var screens: Int?
+        changed.resolver.userPrelude?.onWarm = { summary in DispatchQueue.main.async { screens = summary.screens } }
+        waitUntil("The screens are compiled before the account is ready") { screens == 1 }
+    }
 }
 
 private struct Release {
