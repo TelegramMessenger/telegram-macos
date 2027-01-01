@@ -195,7 +195,7 @@ test "a busy sidebar chat keeps its cloud with Reduce Motion" {
 }
 
 test "sidebar avatar closes only its current playback" {
-    scenario("mixed")
+    set(data: ["groupsSupported": true, "sections": ["groups": [["id": 5, "title": "Group", "groupImage": "x", "groupAvatar": "group:5", "busy": false]]]])
     set(animating: ["group:5": ["key": "group-sticker", "run": 2, "palette": 5, "shape": 3]])
     expect(element("avatar-animation:groups:5").frame.width == 18)
     handle("avatarFrame", args: ["group:5", 1, "closed"])
