@@ -125,6 +125,17 @@ fn cyrillic_letters_named_by_acrobat_are_read() {
 }
 
 #[test]
+fn hebrew_letters_named_by_acrobat_are_read() {
+    let mut file = File::open(PDF).unwrap();
+    let mut fonts = Fonts::new(&());
+    let names = b"<</BaseFont/Arial/Encoding<</Differences[192/afii57664/afii57665/afii57690/afii57674/afii57677/afii57658/afii57799/afii57645]>>>>";
+    let mut simple = font(names, &mut file, &mut fonts).unwrap();
+    let text = |code| simple.letter(&[code], &mut 0, &mut file.budget).unwrap().text;
+    let found = (192..=199).map(text).collect::<Vec<_>>();
+    assert_eq!(found.iter().flatten().map(|letter| &**letter).collect::<String>(), "\u{5d0}\u{5d1}\u{5ea}\u{5da}\u{5dd}\u{5c3}\u{5b0}\u{5be}");
+}
+
+#[test]
 fn type_three_procedures_and_matrix() {
     let data = b"%PDF-\n1 0 obj<</Type/Catalog/Pages<<>>>>endobj\n2 0 obj<</Length 3>>stream\nq Q\nendstream\nendobj";
     let mut file = File::open(data).unwrap();
