@@ -83,7 +83,7 @@ final class LoomScreenScrollEndTests: XCTestCase {
     #endif
 
     func testTheAssistantGetsTheTextUnderThePointer() throws {
-        for id in ["test.hovered", "chat.dice.stake"] {
+        for id in ["test.hovered", "channel.eventlog"] {
             let window = UITestBootstrap.window(300, 200, key: true), source = "VStack(spacing: 0) { Text(\"Plain words\").id(\"plain\").frame(height: 60)\nButton(\"Press me\") {}.id(\"press\").frame(height: 60)\nSpacer() }.fillWidth().fillHeight()"
             let screen = try open(id, source)
             defer { window.close() }
