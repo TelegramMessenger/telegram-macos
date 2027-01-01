@@ -32,6 +32,7 @@ final class ChatHistoryPins {
     private(set) lazy var photos = ChatHistoryPhotos(self)
     private(set) lazy var empty = ChatHistoryEmpty(self)
     private var batchDepth = 0
+    private var passesScroll = false
     private var needsUpdate = false
     private var published: [String: [Value]] = ["historyHeaders": [.null, .list([])], "historyPhotos": [.null, .list([])]]
 
@@ -42,8 +43,10 @@ final class ChatHistoryPins {
         sources.pins = self
         self.view = view
         view.pinRows(to: list.root)
-        view.onUnconsumedScrollWheel = { [weak list] event in
-            guard let list, list.root.bounds.contains(list.root.convert(event.locationInWindow, from: nil)) else { return false }
+        view.onUnconsumedScrollWheel = { [weak self, weak list] event in
+            guard let self, !passesScroll, let list, list.root.bounds.contains(list.root.convert(event.locationInWindow, from: nil)) else { return false }
+            passesScroll = true
+            defer { passesScroll = false }
             event.platformEvent.map { list.root.scrollPage(with: $0) }
             return true
         }
