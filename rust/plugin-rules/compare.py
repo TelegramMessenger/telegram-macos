@@ -5,22 +5,21 @@ import statistics
 import subprocess
 import sys
 import tempfile
+from functools import cache
 from pathlib import Path
 
 here = Path(__file__).resolve().parent
-packages = here.parents[1] / "packages"
-core = packages / "LoomPlugins/Sources/LoomPluginsCore"
+
+@cache
+def swift_source(path):
+    reference = f"0afd1f9b01:packages/{path}"
+    return subprocess.check_output(["git", "show", reference], cwd=here, encoding="utf-8")
 
 def part(file, start, end=None):
-    path = core / ("Plugin" + file + ".swift")
-    if file == "UpdateSource":
-        reference = "0afd1f9b01:" + str(path.relative_to(packages.parent))
-        text = subprocess.check_output(["git", "show", reference], cwd=here, text=True)
-    else:
-        text = path.read_text()
+    text = swift_source(f"LoomPlugins/Sources/LoomPluginsCore/Plugin{file}.swift")
     return text[text.index(start):text.index(end) if end else None].replace("package ", "") + "\n"
 
-effects = (packages / "LoomCompilerXPC/Sources/LoomCompilerXPC/LoomSandboxEffects.swift").read_text()
+effects = swift_source("LoomCompilerXPC/Sources/LoomCompilerXPC/LoomSandboxEffects.swift")
 source = """
 import Foundation
 enum ActionOp { case timer, animate(Int,[ActionOp]), ifElse(Int,[ActionOp],[ActionOp]), other }
