@@ -30,9 +30,9 @@ final class ApplicationServices {
 
     deinit { stop() }
 
-    func observe(_ center: NotificationCenter, _ name: Notification.Name, object: AnyObject? = nil, queue: OperationQueue? = nil, action: @escaping () -> Void) {
-        let token = center.addObserver(forName: name, object: object, queue: queue) { _ in action() }
-        subscriptions.add(ActionDisposable { center.removeObserver(token) })
+    func observe(_ name: Notification.Name, object: AnyObject? = nil, queue: OperationQueue? = nil, action: @escaping () -> Void) {
+        let token = NotificationCenter.default.addObserver(forName: name, object: object, queue: queue) { _ in action() }
+        subscriptions.add(ActionDisposable { NotificationCenter.default.removeObserver(token) })
     }
 
     func observeScreens(_ action: @escaping () -> Void) {
@@ -49,7 +49,7 @@ final class ApplicationServices {
             app.enumerateApplicationContexts { apply($0.context.window); $0.applyNewTheme() }
             app.supportAccountContextValue?.chats.contexts.forEach { apply($0.window) }
         })
-        observe(.default, Platform.current.application.notification(.windowDidChangeBacking), object: window) {
+        observe(Platform.current.application.notification(.windowDidChangeBacking), object: window) {
             System.updateScaleFactor(window.backingScaleFactor)
             backingProperties.set(System.backingScale)
         }

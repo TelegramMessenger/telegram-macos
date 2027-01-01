@@ -176,7 +176,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         updateDisplayColorSpace()
         services.observeScreens { [weak self] in LoomWindowScale.shared.refresh(); self?.updateDisplayColorSpace() }
         for name in [NSWindow.didChangeScreenNotification, NSWindow.didChangeScreenProfileNotification] {
-            services.observe(.default, name, object: window, queue: .main) { [weak self] in self?.updateDisplayColorSpace() }
+            services.observe(name, object: window, queue: .main) { [weak self] in self?.updateDisplayColorSpace() }
         }
         LottieRemoteHooks.install()
         AppHooks.prepareMenuIcons()

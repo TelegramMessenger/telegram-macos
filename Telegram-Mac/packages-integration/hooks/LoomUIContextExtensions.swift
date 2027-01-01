@@ -20,8 +20,8 @@ import TelegramCore
 import WalletUI
 
 extension AccountContext {
-    func telegramReadLibraries(grants: Set<TelegramReadPermission> = []) -> LoomLibraries {
-        TelegramReadLibrary.make(backend: LoomTelegramEngineReadBackend(engine: engine, accountManager: sharedContext.accountManager, visibility: LoomAppDataAccountHooks.visibility(account)), grants: grants)
+    func telegramReadLibraries() -> LoomLibraries {
+        TelegramReadLibrary.make(backend: LoomTelegramEngineReadBackend(engine: engine, accountManager: sharedContext.accountManager, visibility: LoomAppDataAccountHooks.visibility(account)))
     }
 }
 
