@@ -19,7 +19,7 @@ final class DocumentPortableHTMLTests: XCTestCase {
     func testSpacesAndReferencesKeepTheirPlacesAmongLetters() throws {
         let texts = [
             "a  b \n\t c\u{0C}d": "a b c d", "<p> ё  <b> 👍 </b> й</p>": "ё 👍 й\n", "a\u{A0} \u{A0}b\u{2028}c": "a\u{A0} \u{A0}b\u{2028}c",
-            "<pre>a  b\n\tё</pre>": "a  b\n\tё\n", "a&#32;&#32;b&Tab;": "a b&Tab;", "x &lt; y &amp;&amp; z": "x < y && z", "1 < 2 & 3 <4": "1 < 2 & 3 <4",
+            "<pre>a  b\n\tё</pre>": "a  b\n\tё\n", "a&#32;&#32;b&Tab;": "a b", "x &lt; y &amp;&amp; z": "x < y && z", "1 < 2 & 3 <4": "1 < 2 & 3 <4",
             "&thetasym;&Alpha;&notit;&not;&copyx": "ϑΑ&notit;¬©x", "&unknown;&#x1F44D;&#0;&#150;": "&unknown;👍\u{FFFD}–", "e\u{301}&#x301;<i>\u{301}</i>": "e\u{301}\u{301}\u{301}",
             "<TABLE><Tr><tD>1<td>ж</TABLE>z": "1\tж\nz", "a<!-- > -- -->b<?x?>c<script>ж<b></SCRIPT >d": "abcd",
         ]

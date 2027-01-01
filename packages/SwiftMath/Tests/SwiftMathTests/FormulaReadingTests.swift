@@ -295,12 +295,12 @@ final class FormulaReadingTests: XCTestCase {
     }
 
     func testOnlyASingleASCIICharacterIsReadAsASCII() throws {
-        for skipped in ["\u{212A}", "\u{37E}", "q\u{301}", "+\u{301}", "\r\n", "\u{7F}"] {
-            try check("1\(skipped)+2", drawnAs: "1+2")
-        }
+        for skipped in ["+\u{301}", "\r\n", "\u{7F}"] { try check("1\(skipped)+2", drawnAs: "1+2") }
+        for kept in ["1\u{212A}+2", "1\u{37E}+2"] { XCTAssertEqual(try line(kept), kept) }
+        try check("1q\u{301}+2", drawnAs: "1\\acute{q}+2")
         XCTAssertEqual(try line("1\u{411}\u{301}+2"), "1\u{411}\u{301}+2")
         XCTAssertEqual(Array(try line("\\text{\u{212A}}").unicodeScalars), ["\u{212A}"])
-        try check("\\piq\u{301}+2", drawnAs: "\\pi+2")
+        try check("\\piq\u{301}+2", drawnAs: "\\pi \\acute{q}+2")
     }
 
     func testEveryStyleOfALatinCharacterIsTheStyledCharacter() throws {

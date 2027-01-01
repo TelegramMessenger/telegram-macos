@@ -122,7 +122,7 @@ final class DocumentRTFParserTests: XCTestCase {
         XCTAssertEqual(value.text, "head\n")
         XCTAssertEqual(value.runs.map(\.bold), [false])
         XCTAssertEqual(value.runs.map(\.fontSize), [12])
-        XCTAssertEqual(text(#"a\v b\v0 c{\*\cs1 d}"#), "abcd")
+        XCTAssertEqual(text(#"a\v b\v0 c{\*\cs1 d}"#), "acd")
     }
 
     func testOnlyRichTextIsAccepted() {
