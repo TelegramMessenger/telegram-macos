@@ -384,6 +384,41 @@ fn pasted_shell_code_stays_in_one_message() {
 }
 
 #[test]
+fn blank_lines_before_a_full_code_block_make_no_empty_message() {
+    let opening = "```bash\n";
+    let code = "make -j4 test\n".repeat(300);
+    let after = "Read the rest of the guide.";
+    for (introduction, blank) in [("", "\n\n"), ("a", "\n")] {
+        let introduction = format!("{}\n", introduction.repeat(4095));
+        let introduction = if introduction.len() == 1 { "" } else { &introduction };
+        let code = &code[..4096 - opening.len() - 4];
+        let fence = format!("{opening}{code}\n```");
+        assert_eq!(fence.len(), 4096);
+        let draft = format!("{introduction}{blank}{fence}\n{after}");
+
+        let messages = split(&draft, &[], &[], 4096);
+        let texts: Vec<_> = messages
+            .parts
+            .iter()
+            .map(|part| String::from_utf16(&messages.text[part.text.clone()]).unwrap())
+            .collect();
+        let mut expected = vec![code.trim_end(), after];
+        if !introduction.is_empty() {
+            expected.insert(0, introduction.trim_end());
+        }
+        assert_eq!(
+            texts.iter().map(|text| text.trim_end()).collect::<Vec<_>>(),
+            expected
+        );
+        let [mark] = &messages.marks[messages.parts[texts.len() - 2].marks.clone()] else {
+            panic!("expected one code block, got {:?}", messages.marks);
+        };
+        assert_eq!(mark.kind, Kind::Pre);
+        assert_eq!(messages.languages[mark.payload], "bash");
+    }
+}
+
+#[test]
 fn an_excerpt_can_start_after_the_opening_fence_of_another_block() {
     let mut partial_guide = "make build-ci -j12\n```\n\n".to_owned();
     partial_guide.push_str(&"Read the build instructions before starting. ".repeat(100));
