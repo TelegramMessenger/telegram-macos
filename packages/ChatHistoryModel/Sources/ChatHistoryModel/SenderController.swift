@@ -250,7 +250,7 @@ public enum Sender {
     }
 
     public static func resumeArchives(_ engine: TelegramEngine) {
-        resourcesQueue.async {
+        Queue.concurrentBackgroundQueue().async {
             recover(PlatformFiles.queuedMarks(owner: ArchiveTicket.owner(engine.account)).compactMap { ArchiveTicket($0, create: false) }, engine)
         }
     }
