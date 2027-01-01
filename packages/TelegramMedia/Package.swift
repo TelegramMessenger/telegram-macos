@@ -82,7 +82,7 @@ let signals: Target.Dependency = .product(name: "SwiftSignalKit", package: "Tele
 let portableTargets: [Target] = [
     .target(name: "MediaPlaybackControls", dependencies: [platform],
             path: "Sources/AudioPlayerCore",
-            exclude: ["AudioItem.swift", "AudioPlayback.swift", "AudioPlayerAdapter.swift", "AudioPlayerController.swift", "AudioPlaylist.swift", "PeerMediaMusicArtwork.swift"],
+            exclude: ["AudioItem.swift", "AudioPlayerController.swift", "AudioPlaylist.swift", "PeerMediaMusicArtwork.swift"],
             sources: ["MediaPlaybackControlCenter.swift"], swiftSettings: [.define("MEDIA_CONTROLS_ONLY")]),
     .testTarget(name: "MediaPlaybackControlsTests", dependencies: ["MediaPlaybackControls", platform, .product(name: "PlatformTestSupport", package: "PlatformServices")],
                 path: "Tests/TelegramMediaTests/AudioPlayerCore",

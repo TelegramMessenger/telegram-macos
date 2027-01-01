@@ -717,5 +717,6 @@ TELEGRAM_RUST_FILL(telegram_lottie_chroma_ranges);
 TELEGRAM_RUST_FILL(telegram_lottie_open_validate);
 
 TELEGRAM_RUST_ANSWER(telegram_instant_page_source);
+TELEGRAM_RUST_ANSWER(telegram_audio_playback);
 
 #endif

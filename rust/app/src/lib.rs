@@ -146,6 +146,7 @@ mod heif_canvas;
 mod language_model;
 
 mod update_feed;
+mod audio_playback;
 
 pub use loom_bridge;
 
@@ -247,6 +248,7 @@ loom_bridge::border! {
     answer telegram_language_codes = language_model::codes;
     answer telegram_language_sentences = language_model::sentences;
     answer telegram_message_preview_cut = message_preview::cut;
+    answer telegram_audio_playback = audio_playback::run;
 }
 
 loom_bridge::border! {

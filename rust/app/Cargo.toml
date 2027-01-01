@@ -167,6 +167,7 @@ telegram-isolated-frame = { path = "../isolated-frame" }
 telegram-isolated-session = { path = "../isolated-session" }
 telegram-link-parts = { path = "../link-parts" }
 telegram-instant-page-source = { path = "../instant-page-source" }
+telegram-audio-playback = { path = "../audio-playback" }
 
 [dev-dependencies]
 loom-motion = { path = "../../packages/Loom/rust/motion" }

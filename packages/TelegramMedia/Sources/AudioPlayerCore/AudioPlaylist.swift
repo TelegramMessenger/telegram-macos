@@ -10,11 +10,11 @@ enum APPlaylistSource {
     case profile(EnginePeer, ProfileSavedMusicContext, TelegramMediaFile?)
     case single(APSingleWrapper)
 
-    var kind: APPlayback.Kind {
+    var kind: UInt8 {
         switch self {
-        case let .chat(_, _, _, _, voice): return voice ? .voice : .music
-        case .profile: return .profile
-        case .single: return .single
+        case let .chat(_, _, _, _, voice): return voice ? 1 : 0
+        case .profile: return 2
+        case .single: return 3
         }
     }
 

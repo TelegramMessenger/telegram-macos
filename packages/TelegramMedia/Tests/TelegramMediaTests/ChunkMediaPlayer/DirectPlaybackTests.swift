@@ -35,33 +35,6 @@ final class DirectPlaybackTests: XCTestCase {
             let failed = try XCTUnwrap(failure), paused = try XCTUnwrap(ordinaryPause)
             XCTAssertEqual(failed.status, .paused)
             XCTAssertFalse(paused.isFailed)
-
-            let session = UUID()
-            var queue = makePlaybackQueue(2, kind: .voice, preferred: 1, session: session)
-            _ = queue.reduce(.authorized(session, true, paused), from: session, request: UUID(), choice: 0)
-            _ = queue.reduce(.status(paused), from: session, request: session, choice: 0)
-            XCTAssertEqual(queue.state.status, .playing)
-            XCTAssertEqual(queue.session, session)
-
-            for oneFirst in [true, false] {
-                var repeating = queue
-                _ = repeating.reduce(.cycleRepeat(oneFirst: oneFirst), from: nil, request: UUID(), choice: 0)
-                let effects = try XCTUnwrap(repeating.reduce(.status(failed), from: session, request: UUID(), choice: 0))
-                XCTAssertTrue(effects.contains { if case .advance(0) = $0 { return true }; return false })
-                XCTAssertEqual(repeating.state.status, .stopped)
-                XCTAssertNil(repeating.reduce(.status(failed), from: session, request: UUID(), choice: 0))
-                let nextSession = UUID()
-                _ = repeating.reduce(.select(0), from: nil, request: nextSession, choice: 0)
-                _ = repeating.reduce(.authorized(nextSession, true, paused), from: nextSession, request: UUID(), choice: 0)
-                let last = try XCTUnwrap(repeating.reduce(.status(failed), from: nextSession, request: UUID(), choice: 0))
-                XCTAssertTrue(last.contains { if case .finish = $0 { return true }; return false })
-                XCTAssertFalse(last.contains { if case .advance = $0 { return true }; return false })
-            }
-
-            _ = queue.reduce(.pause, from: nil, request: UUID(), choice: 0)
-            let afterPause = try XCTUnwrap(queue.reduce(.status(failed), from: session, request: UUID(), choice: 0))
-            XCTAssertTrue(afterPause.contains { if case .finish = $0 { return true }; return false })
-            XCTAssertFalse(afterPause.contains { if case .advance = $0 { return true }; return false })
         }
     }
 
