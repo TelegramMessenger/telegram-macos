@@ -18,6 +18,7 @@ state collectionLimit = nil from account.config("stargifts_collection_gifts_limi
 state data = ["ready": false, "gifts": [], "sorting": "date", "filter": [:]] from gifts.inventory(peerId)
 state selected = []
 state unselected = []
+state members = []
 state draft = [:]
 state answered = false
 state unsaved = false from ui.unsaved(hasDraft())
@@ -26,6 +27,11 @@ state more = ["image": "icon.chatActionsActive", "label": "VoiceOver.Common.More
 func hasDraft() = count(selected) + count(unselected) > 0
 func inCollection(g) = contains(g.collectionIds, collectionId)
 func isOn(g) = inCollection(g) ? !contains(unselected, g.key) : contains(selected, g.key)
+func heldGifts() {
+    let listed = groupBy(data.gifts, "key")
+    return filter(members, id => listed[id] == nil) + map(filter(data.gifts, g => inCollection(g)), "key")
+}
+func hasRoom() = count(filter(heldGifts(), k => !contains(unselected, k))) + count(selected) < (collectionLimit ?? 500)
 func pickedGift(g) = displayGift([...g, "toggle": isOn(g)], false, false)
 func tile() = floor((380 - 40 - 20) / 3)
 
@@ -67,8 +73,9 @@ ScrollView {
 }
 
 on change(name) {
-    if name == "data" && hasDraft() {
+    if name == "data" {
         let listed = groupBy(data.gifts, "key")
+        members = heldGifts()
         selected = filter(selected, id => listed[id] == nil || !inCollection(first(listed[id])))
         unselected = filter(unselected, id => listed[id] == nil || inCollection(first(listed[id])))
     }
@@ -79,18 +86,14 @@ on gift(key) {
     if g != nil {
         if inCollection(g) { selected = filter(selected, k => k != key) }
         else { unselected = filter(unselected, k => k != key) }
-        if inCollection(g) {
-            if contains(unselected, key) {
-                unselected = filter(unselected, k => k != key)
-            } else {
-                unselected.append(key)
-            }
-        } else if contains(selected, key) {
-            selected = filter(selected, k => k != key)
-        } else if count(selected) < (collectionLimit ?? 500) {
-            selected.append(key)
-        } else {
+        if isOn(g) {
+            if inCollection(g) { unselected.append(key) } else { selected = filter(selected, k => k != key) }
+        } else if !hasRoom() {
             ui.toast(l10n("Select.Gifts.LimitReached"))
+        } else if inCollection(g) {
+            unselected = filter(unselected, k => k != key)
+        } else {
+            selected.append(key)
         }
     }
 }

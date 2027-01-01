@@ -77,3 +77,32 @@ test "a second press does not change the collection again" {
     expectCall("ui.done", args: [[["b"], ["a"]]], count: 1)
     expectCall("ui.done", count: 1)
 }
+
+test "gifts that are already in the collection count toward the limit" {
+    set(collectionId: 42, collectionLimit: 2)
+    set(data: ["gifts": [["key": "a", "collectionIds": [42]], ["key": "b", "collectionIds": [42]], ["key": "c", "collectionIds": []]]])
+    handle("gift", args: ["c"])
+    expect(selected == [])
+    expectCall("ui.toast", args: [l10n("Select.Gifts.LimitReached")], count: 1)
+    handle("gift", args: ["a"])
+    handle("gift", args: ["c"])
+    expect(selected == ["c"])
+    handle("gift", args: ["a"])
+    expect(unselected == ["a"])
+    handle("primary")
+    expectCall("ui.done", args: [[["c"], ["a"]]], count: 1)
+}
+
+test "a gift of the collection that a filter hides still counts toward the limit" {
+    set(collectionId: 42, collectionLimit: 2)
+    set(data: ["gifts": [["key": "a", "collectionIds": [42]], ["key": "b", "collectionIds": [42]], ["key": "c"]]])
+    handle("change", args: ["data"])
+    set(data: ["gifts": [["key": "c"]]])
+    handle("change", args: ["data"])
+    handle("gift", args: ["c"])
+    expect(selected == [])
+    set(data: ["gifts": [["key": "a", "collectionIds": []], ["key": "c"]]])
+    handle("change", args: ["data"])
+    handle("gift", args: ["c"])
+    expect(selected == ["c"])
+}
