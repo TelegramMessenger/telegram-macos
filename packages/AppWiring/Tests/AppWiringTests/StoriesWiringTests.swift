@@ -110,8 +110,8 @@ final class StoriesWiringTests: WiringTestCase {
         func answer(_ result: Any) { server.pending.swap([]).first?.completed(.success(NetworkEngineResponse(result: BoxedMessage(result), info: NetworkEngineResponseInfo(timestamp: 0, networkType: 0, duration: 0)))) }
         func menu(contact: Bool = false, blocked: Bool = false, hidden: Bool = false) -> Value { ["contact": .bool(contact), "blocked": .bool(blocked), "hidesStories": .bool(hidden)] }
         waitUntil("The viewers are asked for") { server.requestCount == 1 }
-        let repost = Api.StoryItem.storyItem(.init(flags: 0, id: 7, date: 1, fromId: nil, fwdFrom: nil, expireDate: .max, caption: nil, entities: nil, media: .messageMediaUnsupported, mediaAreas: nil, privacy: nil, views: nil, sentReaction: nil, albums: nil, music: nil, sentPaidReactionCount: nil))
-        let views = [Int32(0), 1, 2, 0].enumerated().map { Api.StoryView.storyView(.init(flags: $1, userId: Int64($0 + 1), date: 1, reaction: nil)) } + [.storyViewPublicRepost(.init(flags: 0, peerId: .peerUser(.init(userId: 5)), story: repost))]
+        let repost = Api.StoryItem.storyItem(.init(flags: 0, id: 7, date: 1, fromId: nil, fwdFrom: nil, expireDate: .max, caption: nil, entities: nil, media: .messageMediaUnsupported, mediaAreas: nil, privacy: nil, views: nil, sentReaction: nil, albums: nil, music: nil, sentPaidReactionCount: nil, sentPaidReactionPrivacy: nil))
+        let views = [Int32(0), 1, 2, 0].enumerated().map { Api.StoryView.storyView(.init(flags: $1, userId: Int64($0 + 1), date: 1, reaction: nil, paidReactionCount: nil)) } + [.storyViewPublicRepost(.init(flags: 0, peerId: .peerUser(.init(userId: 5)), story: repost))]
         answer(Api.stories.StoryViewsList.storyViewsList(.init(flags: 0, count: 5, viewsCount: 5, forwardsCount: 1, reactionsCount: 0, views: views, chats: [], users: [], nextOffset: nil)))
         let shown = ["1": menu(contact: true), "2": menu(blocked: true), "3": menu(hidden: true), "4": menu(), "5": .null]
         waitUntil("Each viewer has the menu that the account knows, or none") { menus == shown }
@@ -155,7 +155,7 @@ final class StoriesWiringTests: WiringTestCase {
             post.perform(try XCTUnwrap(LoomActionRequest(.postStory, [submission, "", [], 24, []])), call: LoomCall(trust: .app, token: nil) { answers.append([.string($0)] + $1) })
             guard let now else { return }
             waitUntil("The story is asked for") { server.requestCount == 1 }
-            let item = Api.StoryItem.storyItem(.init(flags: 0, id: 7, date: 1, fromId: nil, fwdFrom: nil, expireDate: .max, caption: nil, entities: nil, media: .messageMediaUnsupported, mediaAreas: nil, privacy: now, views: nil, sentReaction: nil, albums: nil, music: nil, sentPaidReactionCount: nil))
+            let item = Api.StoryItem.storyItem(.init(flags: 0, id: 7, date: 1, fromId: nil, fwdFrom: nil, expireDate: .max, caption: nil, entities: nil, media: .messageMediaUnsupported, mediaAreas: nil, privacy: now, views: nil, sentReaction: nil, albums: nil, music: nil, sentPaidReactionCount: nil, sentPaidReactionPrivacy: nil))
             let stories = Api.stories.Stories.stories(.init(flags: 0, count: 1, stories: [item], pinnedToTop: nil, chats: [], users: []))
             server.pending.swap([]).first?.completed(.success(NetworkEngineResponse(result: BoxedMessage(stories), info: NetworkEngineResponseInfo(timestamp: 0, networkType: 0, duration: 0))))
         }
@@ -207,7 +207,7 @@ final class StoriesWiringTests: WiringTestCase {
     func testOnlyAStoryThatTelegramRefusesIsReported() throws {
         let picture = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: 1), representations: [.init(dimensions: .init(width: 9, height: 16), resource: LocalFileMediaResource(fileId: 1), progressiveSizes: [], immediateThumbnailData: nil)], immediateThumbnailData: nil, reference: .cloud(imageId: 1, accessHash: 1, fileReference: Data([1])), partialReference: nil, flags: [])
         let server = PendingPageServer("canSendStory", "sendStory"), post = try storyPost(server, makeVideoStoryItem(peerId: EnginePeer.Id(1), id: 7, duration: 1, timestamp: 1, picture: picture).storyItem, isShared: true)
-        let posted = Api.Updates.updateShort(.init(update: .updateStory(.init(peer: .peerUser(.init(userId: 1)), story: .storyItem(.init(flags: 0, id: 8, date: 1, fromId: nil, fwdFrom: nil, expireDate: .max, caption: nil, entities: nil, media: .messageMediaUnsupported, mediaAreas: nil, privacy: nil, views: nil, sentReaction: nil, albums: nil, music: nil, sentPaidReactionCount: nil)))), date: 1))
+        let posted = Api.Updates.updateShort(.init(update: .updateStory(.init(peer: .peerUser(.init(userId: 1)), story: .storyItem(.init(flags: 0, id: 8, date: 1, fromId: nil, fwdFrom: nil, expireDate: .max, caption: nil, entities: nil, media: .messageMediaUnsupported, mediaAreas: nil, privacy: nil, views: nil, sentReaction: nil, albums: nil, music: nil, sentPaidReactionCount: nil, sentPaidReactionPrivacy: nil)))), date: 1))
         for isPosted in [true, false, false] {
             post.perform(try XCTUnwrap(LoomActionRequest(.postStory, [toEveryone, "", [], 24, []])), call: LoomCall(trust: .app) { _, _ in })
             waitUntil("The server is asked for a place") { server.requestCount == 1 }
@@ -230,7 +230,7 @@ final class StoriesWiringTests: WiringTestCase {
         let story = EngineStoryItem(
             id: id, timestamp: timestamp, expirationTimestamp: timestamp + 86400, media: picture.map { .image($0) } ?? .file(file),
             alternativeMediaList: [], mediaAreas: [], text: "", entities: [],
-            views: .init(seenCount: Int(id * 3), reactedCount: 0, forwardCount: 0, seenPeers: [], reactions: [], hasList: false),
+            views: .init(seenCount: Int(id * 3), reactedCount: 0, forwardCount: 0, seenPeers: [], reactions: [], topReactors: [], paidUnlocksCount: 0, hasList: false),
             privacy: .init(base: .everyone, additionallyIncludePeers: []),
             isPinned: false, isExpired: false, isPublic: true, isPending: false, isCloseFriends: false, isContacts: false,
             isSelectedContacts: false, isForwardingDisabled: false, isEdited: false, isMy: true,
