@@ -215,3 +215,20 @@ test "an order of the usernames that gets no answer goes back after 30 seconds a
     expect(usernames.items[0].username == "ada" && usernames.items[1].username == "ada_l")
     expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
 }
+
+test "a saved name leaves the choice for another name that is still being saved" {
+    scenario("toggleSlow")
+    tap("lovelace")
+    handle("toggleConfirmed", args: [])
+    tap("ada_l")
+    handle("toggleConfirmed", args: [])
+    expectCall("peers.setUsernameActive", count: 2)
+    expect(isActive(usernames.items[2]) && !isActive(usernames.items[1]))
+    set(usernames: ["username": "ada", "items": [["username": "ada", "active": true, "editable": true], ["username": "ada_l", "active": true, "editable": false], ["username": "lovelace", "active": true, "editable": false]]])
+    handle("change", args: ["usernames"])
+    expect(pending.lovelace == nil && isActive(usernames.items[2]))
+    expect(!isActive(usernames.items[1]))
+    set(usernames: ["username": "ada", "items": [["username": "ada", "active": true, "editable": true], ["username": "lovelace", "active": true, "editable": false], ["username": "ada_l", "active": false, "editable": false]]])
+    handle("change", args: ["usernames"])
+    expect(pending.ada_l == nil && !isActive(usernames.items[2]))
+}
