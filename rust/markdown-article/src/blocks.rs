@@ -257,6 +257,14 @@ fn is_within(depth: u32) -> Option<()> {
 fn take_task(blocks: &mut Vec<Block>) -> Option<bool> {
     let count = blocks.len();
     let Some(Block::Paragraph(text)) = blocks.first_mut() else { return None };
+    if let [code, following, ..] = &text.pieces[..]
+        && code.style & crate::article::style::FIXED != 0
+        && code.words().len() == 3
+        && following.style & crate::article::style::FIXED == 0
+        && !following.words().trim_start().is_empty()
+    {
+        return None;
+    }
     let is_done = text.take_task()?;
     if count > 1 && text.is_blank() {
         blocks.remove(0);
