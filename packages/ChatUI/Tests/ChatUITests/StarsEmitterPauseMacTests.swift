@@ -11,6 +11,11 @@ extension StarsEmitterPauseTests {
         return own + (layer.sublayers ?? []).flatMap { emitters($0) }
     }
 
+    private func sparkleRate(_ layer: CALayer) -> Float {
+        emitters(layer).reduce(0) { total, emitter in
+            total + emitter.birthRate * (emitter.emitterCells ?? []).reduce(0) { $0 + $1.birthRate }
+        }
+    }
 
     func testStarReactionChipDrawsItsSparkles() throws {
         let view = try starChip()
