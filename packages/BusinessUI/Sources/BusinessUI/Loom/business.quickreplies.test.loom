@@ -128,6 +128,30 @@ test "deleting the last quick reply leaves edit mode" {
     expect(!editing && !bar.hidden && bar.title == "Navigation.Edit")
 }
 
+test "a shortcut arriving while rename is open cannot take the typed name" {
+    set(source: [["id": 11, "shortcut": "hours", "preview": ["text": "Open", "marks": []], "total": 1]])
+    handle("change", args: ["source"])
+    handle("askName", args: ["hours"])
+    set(source: source + [["id": 22, "shortcut": "summer", "preview": ["text": "New", "marks": []], "total": 1]])
+    handle("change", args: ["source"])
+    handle("named", args: ["summer"])
+    expectCall("business.renameQuickReply", count: 0)
+    expectCall("ui.modal", count: 2)
+    handle("named", args: ["winter"])
+    expectCall("business.renameQuickReply", args: [11, "winter"], count: 1)
+}
+
+test "a shortcut arriving while add is open cannot take the typed name" {
+    set(source: [["id": 11, "shortcut": "hours", "preview": ["text": "Open", "marks": []], "total": 1]])
+    handle("change", args: ["source"])
+    handle("askName", args: [nil])
+    set(source: source + [["id": 22, "shortcut": "summer", "preview": ["text": "New", "marks": []], "total": 1]])
+    handle("change", args: ["source"])
+    handle("named", args: ["summer"])
+    expectCall("navigate.quickReply", count: 0)
+    expectCall("ui.modal", args: ["business.quickreplyname", ["name": "summer", "initial": "", "names": ["hours", "summer"], "error": l10n("Business.QuickReply.Add.Error")], "named"], count: 1)
+}
+
 test "renaming a shortcut cannot rename a replacement quick reply" {
     set(source: [["id": 11, "shortcut": "hours", "preview": ["text": "Open", "marks": []], "total": 1]])
     handle("change", args: ["source"])

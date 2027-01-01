@@ -54,10 +54,14 @@ on named(name) {
     let current = naming
     naming = nil
     if current != nil && name != nil && name != "" {
-        if current.shortcut == nil {
+        if current.shortcut != nil && (name == current.shortcut || current.id == nil || shortcutId(current.shortcut) != current.id) { return }
+        if any(replies.items, r => r.id == name) {
+            naming = current
+            ui.modal("business.quickreplyname", ["name": name, "initial": current.shortcut ?? "", "names": map(replies.items, "id"), "error": l10n("Business.QuickReply.Add.Error")], "named")
+        } else if current.shortcut == nil {
             if isFull() { ui.toast(l10n("Premium.Limit.Reached")) }
-            else { navigate.quickReply(name, shortcutId(name)) }
-        } else if name != current.shortcut && current.id != nil && shortcutId(current.shortcut) == current.id {
+            else { navigate.quickReply(name, nil) }
+        } else {
             business.renameQuickReply(current.id, name)
         }
     }

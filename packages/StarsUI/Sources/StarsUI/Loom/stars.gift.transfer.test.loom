@@ -71,6 +71,33 @@ test "a pasted link offers the person in it" {
     expectCall("ui.publish", args: ["3"], count: 1)
 }
 
+test "a removed recipient cannot regain the highlight when visibility changes back" {
+    set(recipients: ["ready": true, "frequent": [], "contacts": []])
+    focus("search")
+    type("search", "an")
+    set(search: ["query": "an", "complete": true, "peers": [["id": "3", "kind": "user", "title": "Ann"], ["id": "5", "kind": "user", "title": "Anna"]]])
+    handle("key", args: ["down"])
+    handle("key", args: ["down"])
+    expect(mark.id == "5")
+    set(search: ["query": "an", "complete": true, "peers": [["id": "3", "kind": "user", "title": "Ann"]]])
+    handle("change", args: ["search"])
+    expect(count(foundPeers()) == 1)
+    set(search: ["query": "an", "complete": true, "peers": [["id": "3", "kind": "user", "title": "Ann"], ["id": "5", "kind": "user", "title": "Anna"]]])
+    handle("change", args: ["search"])
+    handle("key", args: ["return"])
+    expectCall("ui.publish", args: ["3"], count: 1)
+}
+
+test "a recipient still in the refreshed search keeps the highlight" {
+    set(recipients: ["ready": true, "frequent": [], "contacts": []], query: "an", search: ["query": "an", "complete": false, "peers": [["id": "5", "kind": "user", "title": "Anna"]]])
+    focus("search")
+    handle("key", args: ["down"])
+    set(search: ["query": "an", "complete": true, "peers": [["id": "3", "kind": "user", "title": "Ann"], ["id": "5", "kind": "user", "title": "Anna"]]])
+    handle("change", args: ["search"])
+    handle("key", args: ["return"])
+    expectCall("ui.publish", args: ["5"], count: 1)
+}
+
 test "Clearing a recipient search forgets the second match" {
     set(recipients: ["ready": true, "frequent": [], "contacts": []])
     focus("search")
@@ -81,6 +108,19 @@ test "Clearing a recipient search forgets the second match" {
     set(query: "")
     set(query: "an")
     expect(mark == nil)
+}
+
+test "Escape forgets the marked recipient and Close dismisses the picker" {
+    set(recipients: ["ready": true, "frequent": [], "contacts": []], query: "an", search: ["query": "an", "complete": true, "peers": [["id": "5", "kind": "user", "title": "Anna"]]])
+    focus("search")
+    handle("key", args: ["down"])
+    expect(mark.id == "5")
+    handle("key", args: ["escape"])
+    expect(query == "" && mark == nil)
+    handle("key", args: ["return"])
+    expectCall("ui.publish", count: 0)
+    handle("closeButton")
+    expectCall("ui.done", count: 1)
 }
 
 test "escape clears the recipient search before the window closes" {
