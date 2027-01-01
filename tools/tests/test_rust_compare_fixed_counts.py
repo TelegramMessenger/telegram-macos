@@ -22,7 +22,7 @@ SENTINEL = b"last verified recording\n"
 class FixedCountComparisonTests(unittest.TestCase):
     def run_comparison(self, crate, fault):
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+            root = Path(directory).resolve()
             path = root / "rust" / crate / "compare.py"
             record = path.parent / "tests" / "swift.txt"
             record.parent.mkdir(parents=True)

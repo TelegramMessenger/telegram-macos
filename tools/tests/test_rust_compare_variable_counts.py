@@ -16,27 +16,34 @@ SENTINEL = b"last verified recording\n"
 
 
 class VariableCountComparisonTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        files = [
+            "LoomApps/Sources/LoomAppsCore/LoomAppManifest.swift",
+            "LoomCompilerXPC/Sources/LoomCompilerXPC/LoomSandboxEffects.swift",
+            *(f"LoomPlugins/Sources/LoomPluginsCore/Plugin{name}.swift" for name in (
+                "Links", "Payments", "Context", "UpdateSource", "Limits", "OverlayProfile", "DocumentRules",
+            )),
+        ]
+        cls.reference = {}
+        for file in files:
+            ref = f"0afd1f9b01:packages/{file}"
+            cls.reference[ref] = subprocess.check_output(["git", "show", ref], cwd=ROOT, encoding="utf-8")
+
     def run_comparison(self, crate, fault, cases=8):
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+            root = Path(directory).resolve()
             path = root / "rust" / crate / "compare.py"
             record = path.parent / "tests" / "swift.txt"
             record.parent.mkdir(parents=True)
             record.write_bytes(SENTINEL)
             shutil.copyfile(ROOT / "rust" / crate / "compare.py", path)
             read_text = Path.read_text
-            reference = {}
-            for name, file in (
-                ("app-manifest", "packages/LoomApps/Sources/LoomAppsCore/LoomAppManifest.swift"),
-                ("plugin-rules", "packages/LoomPlugins/Sources/LoomPluginsCore/PluginUpdateSource.swift"),
-            ):
-                if crate == name:
-                    ref = f"0afd1f9b01:{file}"
-                    reference[ref] = subprocess.check_output(["git", "show", ref], cwd=ROOT, text=True)
             replies = builds = 0
 
             def source_text(file, *args, **kwargs):
                 if file.is_relative_to(root / "packages"):
+                    self.assertNotEqual(crate, "plugin-rules", "expected a pinned Swift source")
                     file = ROOT / file.relative_to(root)
                 return read_text(file, *args, **kwargs)
 
@@ -57,7 +64,7 @@ class VariableCountComparisonTests(unittest.TestCase):
             def output(args, **kwargs):
                 if args[0] == "git":
                     self.assertEqual(args[:2], ["git", "show"])
-                    return reference[args[2]]
+                    return self.reference[args[2]]
                 if args[:2] == ["cargo", "metadata"]:
                     return json.dumps({"target_directory": str(root / "target")}).encode()
                 return answer(kwargs["input"], kwargs.get("text", False))
