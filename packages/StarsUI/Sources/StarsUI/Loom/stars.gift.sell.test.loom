@@ -252,3 +252,10 @@ test "a sale answered after 30 seconds still closes the window" {
     advance(45000)
     expectCall("ui.done", count: 1)
 }
+
+test "a pasted TON price with two thousands marks keeps its value" {
+    set(sale: ["tonOnly": true, "prices": nil])
+    handle("appear")
+    handle("input", args: ["amount", "1,234,567"])
+    expect(amountText == "1234567")
+}
