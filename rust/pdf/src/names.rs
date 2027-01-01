@@ -1,6 +1,8 @@
 use std::{collections::HashMap, sync::LazyLock};
 
 const OTHERS: &str = "notequal ≠ infinity ∞ lessequal ≤ greaterequal ≥ partialdiff ∂ summation ∑ product ∏ pi π integral ∫ Omega Ω radical √ approxequal ≈ Delta ∆ lozenge ◊ Euro € Gbreve Ğ gbreve ğ Idotaccent İ Scedilla Ş scedilla ş Cacute Ć cacute ć Ccaron Č ccaron č dcroat đ Dcroat Đ Abreve Ă abreve ă Aogonek Ą aogonek ą Dcaron Ď dcaron ď Ecaron Ě ecaron ě Eogonek Ę eogonek ę Lacute Ĺ lacute ĺ Lcaron Ľ lcaron ľ Nacute Ń nacute ń Ncaron Ň ncaron ň Ohungarumlaut Ő ohungarumlaut ő Racute Ŕ racute ŕ Rcaron Ř rcaron ř Sacute Ś sacute ś Tcaron Ť tcaron ť Tcommaaccent Ţ tcommaaccent ţ Uhungarumlaut Ű uhungarumlaut ű Uring Ů uring ů Zacute Ź zacute ź Zdotaccent Ż zdotaccent ż Amacron Ā amacron ā Emacron Ē emacron ē Imacron Ī imacron ī Omacron Ō omacron ō Umacron Ū umacron ū Alpha Α Beta Β Gamma Γ Epsilon Ε Zeta Ζ Eta Η Theta Θ Iota Ι Kappa Κ Lambda Λ Mu Μ Nu Ν Xi Ξ Omicron Ο Pi Π Rho Ρ Sigma Σ Tau Τ Upsilon Υ Phi Φ Chi Χ Psi Ψ alpha α beta β gamma γ delta δ epsilon ε epsilon1 ϵ zeta ζ eta η theta θ theta1 ϑ iota ι kappa κ lambda λ nu ν xi ξ omicron ο rho ρ rho1 ϱ sigma σ sigma1 ς tau τ upsilon υ phi φ phi1 ϕ chi χ psi ψ omega ω omega1 ϖ Upsilon1 ϒ universal ∀ existential ∃ suchthat ∋ asteriskmath ∗ congruent ≅ therefore ∴ perpendicular ⊥ similar ∼ minute ′ second ″ club ♣ diamond ♦ heart ♥ spade ♠ arrowboth ↔ arrowleft ← arrowup ↑ arrowright → arrowdown ↓ proportional ∝ equivalence ≡ aleph ℵ Ifraktur ℑ Rfraktur ℜ weierstrass ℘ circlemultiply ⊗ circleplus ⊕ emptyset ∅ intersection ∩ union ∪ propersuperset ⊃ reflexsuperset ⊇ notsubset ⊄ propersubset ⊂ reflexsubset ⊆ element ∈ notelement ∉ angle ∠ gradient ∇ dotmath ⋅ logicaland ∧ logicalor ∨ arrowdblboth ⇔ arrowdblleft ⇐ arrowdblup ⇑ arrowdblright ⇒ arrowdbldown ⇓ angleleft 〈 angleright 〉 ff ﬀ ffi ﬃ ffl ﬄ nbspace \u{A0} sfthyphen \u{AD} dotlessj ȷ afii61352 № checkmark ✓ filledbox ■ H18533 ■ openbullet ◦ apple \u{F8FF} franc ₣";
+const CYRILLIC_AFII: &str = "afii10023 Ё afii10051 Ђ afii10052 Ѓ afii10053 Є afii10054 Ѕ afii10055 І afii10056 Ї afii10057 Ј afii10058 Љ afii10059 Њ afii10060 Ћ afii10061 Ќ afii10062 Ў afii10145 Џ afii10017 А afii10018 Б afii10019 В afii10020 Г afii10021 Д afii10022 Е afii10024 Ж afii10025 З afii10026 И afii10027 Й afii10028 К afii10029 Л afii10030 М afii10031 Н afii10032 О afii10033 П afii10034 Р afii10035 С afii10036 Т afii10037 У afii10038 Ф afii10039 Х afii10040 Ц afii10041 Ч afii10042 Ш afii10043 Щ afii10044 Ъ afii10045 Ы afii10046 Ь afii10047 Э afii10048 Ю afii10049 Я afii10065 а afii10066 б afii10067 в afii10068 г afii10069 д afii10070 е afii10072 ж afii10073 з afii10074 и afii10075 й afii10076 к afii10077 л afii10078 м afii10079 н afii10080 о afii10081 п afii10082 р afii10083 с afii10084 т afii10085 у afii10086 ф afii10087 х afii10088 ц afii10089 ч afii10090 ш afii10091 щ afii10092 ъ afii10093 ы afii10094 ь afii10095 э afii10096 ю afii10097 я afii10071 ё afii10099 ђ afii10100 ѓ afii10101 є afii10102 ѕ afii10103 і afii10104 ї afii10105 ј afii10106 љ afii10107 њ afii10108 ћ afii10109 ќ afii10110 ў afii10193 џ afii10146 Ѣ afii10194 ѣ afii10147 Ѳ afii10195 ѳ afii10148 Ѵ afii10196 ѵ afii10050 Ґ afii10098 ґ afii10846 ә afii10063 \u{F6C4} afii10064 \u{F6C5} afii10192 \u{F6C6} afii10831 \u{F6C7} afii10832 \u{F6C8}";
+const MORE_NAMES: [&str; 1] = [CYRILLIC_AFII];
 const EXTRA_MAC: &str = "Lslash lslash Scaron scaron Zcaron zcaron brokenbar Eth eth Yacute yacute Thorn thorn minus multiply onesuperior twosuperior threesuperior onehalf onequarter threequarters franc Gbreve gbreve Idotaccent Scedilla scedilla Cacute cacute Ccaron ccaron dcroat";
 
 const WINDOWS_ORDER: &str = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~ÄÅÇÉÑÖÜáàâäãåçéèêëíìîïñóòôöõúùûü†°¢£§•¶ß®©™´¨≠ÆØ∞±≤≥¥µ∂∑∏π∫ªºΩæø¿¡¬√ƒ≈∆«»…ÀÃÕŒœ–—“”‘’÷◊ÿŸ⁄€‹›ﬁﬂ‡∙‚„‰ÂÊÁËÈÍÎÏÌÓÔÒÚÛÙıˆ˜ˉ˘˙˚¸˝˛ˇŁłŠšŽž¦ÐðÝýÞþ−×¹²³½¼¾₣ĞğİŞşĆćČčđ¯·ĂăĄąĎďĐĘęĚěĹĺĽľĿŀŃńŇňŐőŔŕŘřŚśŢţŤťŮůŰűŹźŻżΓΘΦαδεστφ‗‼ⁿ₧←↑→↓↔↕↨∟∩≡⌂⌐⌠⌡─│┌┐└┘├┤┬┴┼═║╒╓╔╕╖╗╘╙╚╛╜╝╞╟╠╡╢╣╤╥╦╧╨╩╪╫╬▀▄█▌▐░▒▓■▬▲►▼◄○◘◙☺☻☼♀♂♠♣♥♦♪♫Ĳĳŉ′″℅ℓ□▪▫●◦ĀāĈĉĊċĒēĔĕĖėĜĝĠġĢģĤĥĦħĨĩĪīĬĭĮįĴĵĶķĸĻļŅņŊŋŌōŎŏŖŗŜŝŦŧŨũŪūŬŭŲųŴŵŶŷſǺǻǼǽǾǿ·ẀẁẂẃẄẅỲỳ‛‾₤℮⅛⅜⅝⅞ﬁﬂ΄΅ΆΈΉΊΌΎΏΐΑΒΔΕΖΗΙΚΛΜΝΞΟΠΡΣΤΥΧΨΩΪΫάέήίΰβγζηθικλμνξορςυχψωϊϋόύώЁЂЃЄЅІЇЈЉЊЋЌЎЏАБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдежзийклмнопрстуфхцчшщъыьэюяёђѓєѕіїјљњћќўџҐґ―№";
@@ -42,13 +44,21 @@ impl GlyphNames {
                 map.insert(name, ch);
             }
         }
-        let scalars = map;
+        let mut scalars = map;
         let mut map = HashMap::new();
         for (&name, &ch) in scalars.iter() {
             let slot = map.entry(ch).or_insert(name);
             *slot = name.min(*slot);
         }
         let names = map;
+        for group in MORE_NAMES {
+            let mut pairs = group.split(' ');
+            while let (Some(name), Some(value)) = (pairs.next(), pairs.next()) {
+                if let Some(ch) = value.chars().next() {
+                    scalars.entry(name).or_insert(ch);
+                }
+            }
+        }
         let mut codes = [None; 256];
         let ranges = [
             32..=126,

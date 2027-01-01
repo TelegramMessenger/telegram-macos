@@ -114,6 +114,17 @@ fn signs_of_zapf_dingbats_have_their_own_names() {
 }
 
 #[test]
+fn cyrillic_letters_named_by_acrobat_are_read() {
+    let mut file = File::open(PDF).unwrap();
+    let mut fonts = Fonts::new(&());
+    let names = b"<</BaseFont/Arial/Encoding<</Differences[192/afii10017/afii10018/afii10023/afii10050/afii10065/afii10071/afii10097/afii10098/afii10099/afii10145/afii10193]>>>>";
+    let mut russian = font(names, &mut file, &mut fonts).unwrap();
+    let text = |code| russian.letter(&[code], &mut 0, &mut file.budget).unwrap().text;
+    let found = (192..203).map(text).collect::<Vec<_>>();
+    assert_eq!(found.iter().flatten().map(|letter| &**letter).collect::<String>(), "АБЁҐаёяґђЏџ");
+}
+
+#[test]
 fn type_three_procedures_and_matrix() {
     let data = b"%PDF-\n1 0 obj<</Type/Catalog/Pages<<>>>>endobj\n2 0 obj<</Length 3>>stream\nq Q\nendstream\nendobj";
     let mut file = File::open(data).unwrap();
