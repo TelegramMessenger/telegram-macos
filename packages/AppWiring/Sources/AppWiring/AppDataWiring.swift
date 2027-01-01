@@ -1,4 +1,5 @@
 import ChatCore; import AuthUI
+import ChatModeTypes
 import Foundation
 import FoundationUtils
 import ImageCanvasUI
@@ -74,14 +75,12 @@ public enum AppData {
         LoomAppData.installTokenizer(libraries, settingsSearchWordTokens)
         LoomAppData.install(libraries, transferAddress: transferAddress, qrMatrix: { QRCode.matrix($0, level: "Q", scale: System.backingScale) },
                             formatPhone: { number in AppLinks.shared.current.map { formatPhoneNumber(context: $0, number: number) } ?? formatPhoneNumber(number) }, linkRuns: { text in
-            let executor = LinkHooks.executor
-            return textLinkRuns(in: text).map { run in
-                let link = run.linked ? executor?.resolveLink(inAppLink.external(link: run.text, false)) : nil
-                return ["text": .string(run.text), "link": link.map(Value.string) ?? .null]
+            ChatTextSpans.linking([.init(text)], links: linkValues(in: text, type: []), color: .clear).map { run in
+                ["text": .string(run.text), "link": (run.link as? inAppLink).map { Value.string($0.link) } ?? .null]
             }
         }, fullDate: { stringForFullDate(timestamp: $0) }, listDate: { DateUtils.string(forMessageListDate: $0) }, formatDay: DateSelectorUtil.formatDay, shortTime: DateSelectorUtil.shortFormatTime,
         formatDistance: { stringForDistance(distance: $0) }, compareNames: SystemLanguage.compare, linkAddress: { EditImageCanvasLink(address: $0, title: "")?.url ?? "" }, detectExternalURL: { candidate in
-            detectedTextLinks(in: candidate).first { $0.range == NSRange(location: 0, length: candidate.utf16.count) }?.text
+            linkValues(in: candidate, type: []).contains { $0.range == NSRange(location: 0, length: candidate.utf16.count) } ? candidate : nil
         }, translationCatalog: {
             (Translate.normalizeLanguageCode(appAppearance.language.baseLanguageCode), Translate.codes.compactMap { entry in entry.code.first.map { ($0, entry.language) } }, Translate.supportedTranslationLanguages)
         }, appendShortcut: appendShortcut, sidebarSymbol: sidebarSymbol, newsPure: NewsLoomScreens.pure, backend: backend)

@@ -254,8 +254,7 @@ public struct ChatTextSpans {
     }
 
     public static func linking(_ segments: [Segment], links detected: [(range: NSRange, value: Any)], color: PlatformColor) -> [Segment] {
-        let links = detected.map { (range: $0.range, link: $0.value, color: Optional(color)) }
-        guard !links.isEmpty else { return segments }
+        let links = detected.sorted { $0.range.location < $1.range.location }
         var result: [Segment] = []
         var offset = 0
         for segment in segments {
@@ -269,7 +268,7 @@ public struct ChatTextSpans {
                 let end = min(NSMaxRange(link.range) - offset, text.length)
                 guard start < end else { continue }
                 if start > cursor { result.append(piece(NSRange(location: cursor, length: start - cursor), segment.color, segment.link)) }
-                result.append(piece(NSRange(location: start, length: end - start), link.color ?? segment.color, link.link))
+                result.append(piece(NSRange(location: start, length: end - start), color, link.value))
                 cursor = end
             }
             if cursor < text.length { result.append(piece(NSRange(location: cursor, length: text.length - cursor), segment.color, segment.link)) }

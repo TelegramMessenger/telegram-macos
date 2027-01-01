@@ -226,10 +226,10 @@ final class PeerMediaListPresentation {
     }
 
     private func previewLinks(in text: String, interface: ChatInteraction) -> [(entity: MessageTextEntity, url: String, link: inAppLink)] {
-        detectedTextLinks(in: text).map { match in
-            let link = inApp(for: match.text as NSString, context: context, openInfo: interface.openInfo)
-            let entity = MessageTextEntity(range: match.range.location ..< NSMaxRange(match.range), type: .TextUrl(url: link.link))
-            return (entity, link.link, link)
+        linkValues(in: text, type: [], context: context, openInfo: interface.openInfo).compactMap { range, value in
+            (value as? inAppLink).map { link in
+                (MessageTextEntity(range: range.lowerBound ..< range.upperBound, type: .TextUrl(url: link.link)), link.link, link)
+            }
         }
     }
 

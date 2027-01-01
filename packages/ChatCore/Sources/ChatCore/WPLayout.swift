@@ -176,10 +176,7 @@ open class WPLayout: Equatable {
             })
         }
         guard let parsing else { return spans }
-        let detected = detectedTextLinks(in: spans.string, mentions: parsing.contains(.Mention), hashtags: parsing.contains(.Hashtag), commands: parsing.contains(.BotCommand), dotInMention: dotInMention).compactMap { link -> (range: NSRange, value: Any)? in
-            link.range.location == NSNotFound ? nil : (link.range, inAppLink.external(link: link.text, false))
-        }
-        return spans.overlaying(links: detected, color: presentation.link) ?? spans
+        return spans.overlaying(links: linkValues(in: spans.string, type: parsing, dotInMention: dotInMention), color: presentation.link) ?? spans
     }
 
     public func measureText(width: CGFloat, cutout: NSSize? = nil) {
