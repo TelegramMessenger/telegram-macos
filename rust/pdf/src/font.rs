@@ -344,7 +344,10 @@ impl<'a> Font<'a> {
         let matrix = if painted { Matrix(file.matrix(dict.get("FontMatrix"))) } else { Matrix::default() };
         let resources = file.dictionary(dict.get("Resources"));
         let procedures = file.dictionary(dict.get("CharProcs")).unwrap_or_default();
-        let unicode = file.stream(dict.get("ToUnicode")).and_then(|stream| CharacterMap::read(&stream, file));
+        let unicode = file
+            .stream(dict.get("ToUnicode"))
+            .and_then(|stream| CharacterMap::read(&stream, file))
+            .or_else(|| CharacterMap::unicode(file.name(dict.get("ToUnicode")).filter(|_| keyed)?.text()));
         let coding = file.resolve(dict.get("Encoding"));
         let simple = (!keyed).then(|| Metrics::simple(dict, &desc, painted, file));
         let unread = fonts.text_only
