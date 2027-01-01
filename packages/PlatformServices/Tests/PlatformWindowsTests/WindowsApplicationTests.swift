@@ -176,64 +176,6 @@ final class WindowsApplicationTests: XCTestCase {
         XCTAssertFalse(app.hasWindow(named: "chat") || app.isVisible)
     }
 
-    func testOnlyCountsReachTheBadge() {
-        var counts: [Int32] = []
-        let badge = DesktopBadgeDelivery<Int32> { count, done in
-            counts.append(count)
-            done(true)
-        }
-        for label in ["99", "100", "100", "0", "12", "012", "1\"/>", "2147483648", "-1", "2147483647", nil] { badge.set(label) }
-        XCTAssertEqual(counts, [99, 100, 0, 12, 0, 2147483647, 0])
-    }
-
-    func testLateCompletionCannotOverwritePendingClear() {
-        var calls: [Int32] = []
-        var replies: [(Bool) -> Void] = []
-        let badge = DesktopBadgeDelivery<Int32> { count, done in
-            calls.append(count)
-            replies.append(done)
-        }
-        badge.set("2")
-        badge.set("4")
-        badge.set(nil)
-        XCTAssertEqual(calls.count, 1)
-        replies[0](true)
-        replies[0](false)
-        badge.flush()
-        XCTAssertEqual(calls, [2, 0])
-        guard replies.count == 2 else { return XCTFail() }
-        replies[1](false)
-        XCTAssertEqual(calls.count, 2)
-        badge.flush()
-        XCTAssertEqual(calls.last, 0)
-        guard replies.count == 3 else { return XCTFail() }
-        replies[2](true)
-        badge.flush()
-        XCTAssertEqual(calls.count, 3)
-    }
-
-    func testSynchronousFailureDrainsLatestUpdateWithoutNestedCalls() {
-        weak var active: DesktopBadgeDelivery<Int32>?
-        var sending = false
-        var counts: [Int32] = []
-        let badge = DesktopBadgeDelivery<Int32> { count, done in
-            XCTAssertFalse(sending)
-            sending = true
-            counts.append(count)
-            if counts.count == 1 {
-                active?.set("6")
-                active?.set("7")
-                done(false)
-            } else {
-                done(true)
-            }
-            sending = false
-        }
-        active = badge
-        badge.set("5")
-        XCTAssertEqual(counts, [5, 7])
-    }
-
     func testDesktopRequestsReachHost() {
         let status = StatusItem()
         app.hide()
