@@ -239,7 +239,7 @@ component ChatTitleLine(chat, active, date, dense = false) {
         marks.TypeGlyph(kind: chat.peerKind ?? "", active: active)
         if dense {
             ChatListDenseTitle(text: chat.title == nil ? rowFields.selfTitle(chat.myNotes) : chat.title, monoforum: chat.monoforum ? true : false,
-                nameSize: denseTopicRow(chat) ? (tokens.rowFontSize ?? tokens.chatNameFontSize ?? 0) : (tokens.chatNameFontSize ?? 0), active: active, smooth: chat.monoforum && smoothText, ink: chat.titleColor)
+                nameSize: tokens.chatNameFontSize ?? 0, active: active, smooth: chat.monoforum && smoothText, ink: chat.titleColor)
                 .lineLimit(1).alignSelf(chat.monoforum ? .top : .center)
         } else {
             ChatListText(text: chat.title == nil ? rowFields.selfTitle(chat.myNotes) : chat.title, role: chat.monoforum ? "titleMonoforum" : "title", active: active, smooth: chat.monoforum && smoothText, ink: chat.titleColor)
@@ -266,7 +266,7 @@ component ChatTitleLine(chat, active, date, dense = false) {
         if state != "" { marks.Delivery(image: state, active: active).margin(leading: state == "icon.chatListSent" ? 2 : 0, trailing: state == "icon.chatListSent" || state == "icon.chatListRead" ? 2 : 4) }
         ChatListText(text: dense && denseTopicRow(chat) ? topicDate(chat, date) : date, role: dense && denseTopicRow(chat) ? "topicDate" : dense ? "dateDense" : "date", active: active).lineLimit(1).priority(1)
             .opacity(chat.monoforum ? 0 : 1)
-    }.pixelCenter("round").padding(trailing: 2).frame(height: 17).fillWidth()
+    }.pixelCenter("round").padding(trailing: dense ? 0 : 2).frame(height: 17).fillWidth()
 }
 
 component ChatTag(tag, active) {
@@ -485,7 +485,7 @@ component ChatBadges(chat, active, unread, dense = false) {
         if hasUnreadIcons(chat) {
             if chat.assistant { marks.AssistantBadge(active: active, muted: chat.archived) }
             if chat.poll { Icon(name: markIcon("icon.chatListPoll", active, chat.archived)) }
-            if chat.reaction { Icon(name: markIcon("icon.chatListReaction", active, chat.archived)) }
+            if chat.reaction && !(dense && chat.mention) { Icon(name: markIcon("icon.chatListReaction", active, chat.archived)) }
             if chat.gram { marks.GramBadge(active: active, muted: rowFields.badgeMuted(chat)) }
             else if chat.mention { Icon(name: markIcon("icon.chatListMention", active, chat.archived)).offset(x: chat.badge != "" && !chat.reaction ? -(tokens.chatRowMentionShift ?? 5) : 0) }
         }
@@ -575,8 +575,8 @@ component ChatFocusPulse(height, width = nil, radius = 0) {
 
 component ChatCompactDense(chat, active, lit, selectedRow = false, lottie = "", ring = rowFields.storyRing(chat), badge = chat.badge, press = true, marking = false) {
     let rail = chat.hidden && tokens.forumRailWidth != nil
-    let rowHeight = rail ? (tokens.chatTopicRowHeight ?? 70) : tokens.chatRowHeight
-    let side = rail ? min(tokens.forumRailWidth - 12, round(rowHeight * 0.75)) : denseAvatar(rowHeight)
+    let rowHeight = tokens.chatRowHeight ?? 70
+    let side = rail ? min(tokens.forumRailWidth - 12, denseAvatar(rowHeight)) : denseAvatar(rowHeight)
     let plate = active || lit || menuHighlighted(chat) ? rowPlateFill(active, lit) : "card"
     ZStack(alignment: .topLeading) {
         ChatListRowPlate(fill: plate).fillWidth().fillHeight().pressOpacity(1).focusable(false).tapOnPress(press).onTap { if marking { emit("markChat", chat) } else { emit("open", chat.id) } }.id("row-plate-" + chat.id)
@@ -654,7 +654,7 @@ func foldingWidth() = fold > 0 ? foldedSpan(viewportWidth, fold) : nil
 func rowNarrow(row) = narrowForm || row.hidden == true
 func railRow(row) = tokens.forumRailWidth != nil && row.hidden
 func minimisedRow(row) = [...row, "topics": false, "tags": [], "miniApp": false, "miniAppButton": nil, "muteName": muteAction(row.swipe), "swipe": nil, "forum": false, "collapsed": false]
-func chatRowHeight(chat) = railRow(chat) ? (tokens.chatTopicRowHeight ?? 70) : tokens.chatRowHeight == nil ? 70 : rowNarrow(chat) ? (chat.hidden ? 70 : tokens.chatRowHeight)
+func chatRowHeight(chat) = railRow(chat) ? (tokens.chatRowHeight ?? 70) : tokens.chatRowHeight == nil ? 70 : rowNarrow(chat) ? (chat.hidden ? 70 : tokens.chatRowHeight)
     : chat.topics ? (tokens.chatRowForumHeight ?? tokens.chatRowHeight)
     : denseTopicRow(chat) ? tokens.chatTopicRowHeight
     : denseTagged(chat) ? tokens.chatRowTaggedHeight : tokens.chatRowHeight
@@ -700,9 +700,9 @@ component ChatRow(hideProgress, chat, selectedRow, highlighted = false, edge = f
                     let plate = active || lit || menuHighlighted(chat) ? rowPlateFill(active, lit) : "card"
                     let topicRow = denseTopicRow(chat) && !folded
                     let side = topicRow ? tokens.chatTopicIcon ?? denseAvatar(rowHeight) : denseAvatar(rowHeight)
-                    let titleTop = topicRow ? max(0, floor((rowHeight - 50) / 2)) : denseTitleTop(rowHeight)
+                    let titleTop = topicRow ? max(0, floor((rowHeight - 40) / 2)) : denseTitleTop(rowHeight)
                     let tagged = denseTagged(chat)
-                    let textTop = topicRow ? titleTop + 23 : tagged ? rowHeight - 42 : denseTextTop(rowHeight)
+                    let textTop = topicRow ? titleTop + 22 : tagged ? rowHeight - 42 : denseTextTop(rowHeight)
                     let textLeading = topicRow ? tokens.chatTopicTextLeading ?? side + 19 : denseTextLeading(side)
                     let denseTopics = chat.topics && chat.typing == ""
                     let ring = rowFields.storyRing(chat)
@@ -1430,7 +1430,7 @@ component ArchiveCollapsed(title, badge) {
 }
 
 func archiveBarHeight(row) = tokens.chatArchiveBarHeight ?? row.height ?? 35
-func archiveRowHeight(row) = row.collapsed && !narrowForm ? archiveBarHeight(row) * (1 - fold) + (tokens.chatRowHeight ?? 70) * fold : railRow(row) ? (tokens.chatTopicRowHeight ?? row.height ?? 70) : row.hidden ? (row.height ?? 70) : (tokens.chatRowHeight ?? row.height ?? 70)
+func archiveRowHeight(row) = row.collapsed && !narrowForm ? archiveBarHeight(row) * (1 - fold) + (tokens.chatRowHeight ?? 70) * fold : railRow(row) ? (tokens.chatRowHeight ?? row.height ?? 70) : row.hidden ? (row.height ?? 70) : (tokens.chatRowHeight ?? row.height ?? 70)
 
 func headRowHeight(row) = row.kind == "archive" ? archiveRowHeight(row)
     : row.folderUpdate || isEmptyRow(row) || contains(["space", "loading", "graceBanner", "deprecated", "birthday", "banner", "activeBids"], row.kind) || row.kind == "session" && narrowness() > 0 ? nil : row.height

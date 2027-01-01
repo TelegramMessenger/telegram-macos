@@ -103,7 +103,7 @@ public final class AIAssistantCallListener {
         self.isGroup = isGroup
         self.notes = Atomic(value: AssistantCallNotes(journal))
         self.directory = directory
-        self.journalURL = AIAssistantCallListener.journalDirectory(context).appendingPathComponent(AssistantCallJournal.fileName(UUID()))
+        self.journalURL = AIAssistantChats.directory(context.account.basePath).appendingPathComponent(AssistantCallJournal.fileName(UUID()))
         self.recorder = AIAssistantCallRecorder(directory: directory, chunkSeconds: 60)
         self.transcription = AIAssistantCallTranscription(queue: transcribeQueue, attempt: { [weak self] item in
             return self?.attempt(item.chunk, speaker: item.speaker) ?? .done
@@ -112,10 +112,6 @@ public final class AIAssistantCallListener {
                 self?.deliver(failure: failure)
             }
         })
-    }
-
-    private static func journalDirectory(_ context: any AccountContextProtocol) -> URL {
-        return AIAssistantChats.directory(context.account.basePath)
     }
 
     private func change(_ event: (inout AssistantCallNotes) -> Bool) {
@@ -133,7 +129,7 @@ public final class AIAssistantCallListener {
     }
 
     public static func recoverInterrupted(context: any AccountContextProtocol) {
-        let directory = journalDirectory(context)
+        let directory = AIAssistantChats.directory(context.account.basePath)
         let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
         for name in AssistantCallJournal.interrupted(names, live: takenJournals) {
             let url = directory.appendingPathComponent(name)

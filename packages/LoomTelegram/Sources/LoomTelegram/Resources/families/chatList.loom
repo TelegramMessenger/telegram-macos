@@ -1,4 +1,11 @@
 let storyStripTitleSize = 10
+let storyStripPhoto = 44
+let storyStripCompactPhoto = 20
+let storyStripStep = 12
+let storyStripGap = 0
+let storyStripLeading = 0
+let storyStripPhotoTop = 3
+let storyStripTitleTop = 54
 component CommunityAvatarStack(size) {
     Image("theme:Icon_Community_AvatarStack").contentMode("stretch").frame(width: size, height: size)
         .scale(240 / 158).accessibility(role: "none")

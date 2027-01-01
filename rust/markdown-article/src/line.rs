@@ -44,13 +44,35 @@ impl Directive {
     }
 }
 
+fn markup_end(text: &str) -> Option<usize> {
+    for (open, close) in [("<!--", "-->"), ("<![CDATA[", "]]>"), ("<?", "?>")] {
+        if text.get(..open.len()).is_some_and(|prefix| prefix.eq_ignore_ascii_case(open)) {
+            return text.find(close).map(|at| at + close.len());
+        }
+    }
+    let mut quote = None;
+    for (at, byte) in text.bytes().enumerate() {
+        match (quote, byte) {
+            (None, b'>') => return Some(at + 1),
+            (None, b'\'' | b'"') => quote = Some(byte),
+            (Some(end), _) if byte == end => quote = None,
+            _ => {}
+        }
+    }
+    None
+}
+
 pub(crate) fn each_tag<'a>(all: &'a str, run: Run<'a>) -> impl Iterator<Item = Run<'a>> {
-    let has_tags = run.style & style::HTML != 0 && !all[run.range.clone()].contains("<!--");
+    let has_tags = run.style & style::HTML != 0 && all[run.range.clone()].contains("><");
     let mut next = Some(run.range.start);
     std::iter::from_fn(move || {
         let start = next?;
         let end = run.range.end;
-        next = all[start..end].find("><").filter(|_| has_tags).map(|length| start + length + 1);
+        next = if has_tags {
+            markup_end(&all[start..end]).map(|length| start + length).filter(|&at| all[at..end].starts_with('<'))
+        } else {
+            None
+        };
         Some(Run { range: start..next.unwrap_or(end), ..run })
     })
 }

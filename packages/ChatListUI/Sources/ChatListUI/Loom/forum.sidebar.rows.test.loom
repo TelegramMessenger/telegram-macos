@@ -31,3 +31,14 @@ test "the topic that is open shows its last message and the others their drafts"
     expect(element("t.5").text == "Anna Draft: see you")
     expect(element("t.6").text == "Anna 12:04 Nine o'clock")
 }
+
+test "a skin gives topics their own height, icon and text edge and leaves chats alone" {
+    set(tokens: ["chatRowHeight": 62, "chatRowAvatar": 46, "chatRowTextLeading": 68, "chatTopicRowHeight": 54, "chatTopicIcon": 20, "chatTopicTextLeading": 39], rows: [
+        ["id": "chat", "title": "Chat", "date": "09:30", "avatar": "", "topicIcon": "", "text": [["text": "Hello"]], "typing": "", "badge": "", "timer": "", "next": "", "senderName": "", "topic": "", "label": "Chat", "inset": 70],
+        ["id": "topic", "title": "Topic", "date": "09:30", "avatar": "", "topicIcon": ":0:9367192:0:T", "text": [["text": "Hello"]], "typing": "", "badge": "", "timer": "", "next": "", "senderName": "", "topic": "", "label": "Topic", "inset": 70]
+    ])
+    expect(element("chat").frame.height == 62 && element("topic").frame.height == 54)
+    expect(rowHeight(rows[0]) == 62 && rowHeight(rows[1]) == 54 && topicTop(rows[1]) == 7)
+    set(directory: true)
+    expect(rowHeight(rows[1]) == 68)
+}

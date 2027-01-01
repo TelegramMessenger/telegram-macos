@@ -4,6 +4,9 @@ use telegram_encodings::{Charset, CodePage, Order, utf16};
 pub enum Encoding {
     IsoLatin1,
     IsoLatin2,
+    IsoArabic,
+    IsoHebrew,
+    IsoThai,
     ShiftJis,
     WindowsCp1250,
     WindowsCp1251,
@@ -937,6 +940,35 @@ pub fn decode(bytes: &[u8], encoding: Encoding) -> Option<String> {
     match encoding {
         Encoding::IsoLatin1 => Some(bytes.iter().map(|&b| char::from(b)).collect()),
         Encoding::IsoLatin2 => decode_single_byte(bytes, &ISO_LATIN2),
+        Encoding::IsoArabic => bytes
+            .iter()
+            .map(|&byte| match byte {
+                0..=0xA0 | 0xA4 | 0xAD => Some(char::from(byte)),
+                0xAC | 0xBB | 0xBF | 0xC1..=0xDA | 0xE0..=0xF2 => char::from_u32(0x0600 + u32::from(byte - 0xA0)),
+                _ => None,
+            })
+            .collect(),
+        Encoding::IsoHebrew => bytes
+            .iter()
+            .map(|&byte| match byte {
+                0xAA => Some('×'),
+                0xBA => Some('÷'),
+                0..=0xA0 | 0xA2..=0xBE => Some(char::from(byte)),
+                0xDF => Some('\u{2017}'),
+                0xE0..=0xFA => char::from_u32(0x05D0 + u32::from(byte - 0xE0)),
+                0xFD => Some('\u{200E}'),
+                0xFE => Some('\u{200F}'),
+                _ => None,
+            })
+            .collect(),
+        Encoding::IsoThai => bytes
+            .iter()
+            .map(|&byte| match byte {
+                0..=0xA0 => Some(char::from(byte)),
+                0xA1..=0xDA | 0xDF..=0xFB => char::from_u32(0x0E00 + u32::from(byte - 0xA0)),
+                _ => None,
+            })
+            .collect(),
         Encoding::ShiftJis => decode_shift_jis(bytes),
         Encoding::WindowsCp1250 => decode_single_byte(bytes, &CP1250),
         Encoding::WindowsCp1251 => decode_single_byte(bytes, &CP1251),

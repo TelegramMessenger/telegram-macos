@@ -267,7 +267,7 @@ final class AIAssistantSidebarState {
         case "showHook":
             guard let id, let hook = snapshot.hooks.first(where: { $0.id == id }) else { return }
             LoomScreens.present("ai.routine", context: context, state: LocalAgentRoutine.hook(hook).loomState(titles: snapshot.hookTitles).merging(["modal": true]) { $1 }, window: window, onResult: { [weak self] v in
-                if LocalAgentRoutine(loom: v) != nil { self?.refreshHooks() } else if v.asString == "delete" { self?.removeHook(id: id, call: call) }
+                if LoomAppDataAIAssistant.routineFrom(v) != nil { self?.refreshHooks() } else if v.asString == "delete" { self?.removeHook(id: id, call: call) }
             })
         default: break
         }

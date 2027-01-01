@@ -211,8 +211,13 @@ impl<'a, O: Output<'a>> Reader<'a, '_, O> {
     }
 
     fn open(&mut self, name: &'a str, enclosure: Option<Enclosure<'a>>) -> Result<(), Error> {
+        if !matches!(
+            self.path.as_slice(),
+            ["rss", "channel", "item", "description", ..]
+        ) {
+            self.text.clear();
+        }
         self.path.push(name);
-        self.text.clear();
         if self.path == ["rss", "channel", "item"] {
             self.notes.clear();
             self.minimum_system.clear();

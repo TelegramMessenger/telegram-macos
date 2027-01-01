@@ -1,9 +1,0 @@
-import telegram
-state messages = [] from telegram.chats.lastMessages("peer:2:42", 20)
-ScrollView {
-    LazyVStack {
-        for m in messages key m.id {
-            Text(m.text).id(m.id)
-        }
-    }
-}

@@ -77,7 +77,7 @@ final class AIAssistantSidebarHost: LoomBoundLibrary, LoomPageBackend {
     }
 
     func observeTab(presentation: Bool, active: Bool, call: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
-        guard active, let screen = call.assistantScreen else { return {} }
+        guard active, let screen = call.ownerScreen else { return {} }
         if !presentation { return screen.viewOnStage.start(next: { update(.bool($0)) }).dispose }
         let refresh: () -> Void = { [weak screen] in if let screen { update(AIAssistantTabPresentation.live(bottomInset: screen.containerContentInsets.bottom).record) } }
         let obs = NotificationCenter.default.addObserver(forName: AIFloatingAssistant.visibilityChanged, object: nil, queue: .main) { _ in refresh() }

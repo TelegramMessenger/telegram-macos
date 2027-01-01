@@ -70,37 +70,43 @@ on storyMenuPick(id) {
 
 func snapped(v) = floor(v * systemScale) / systemScale
 func settled(v, p) = p > 0 && p < 1 ? v : snapped(v)
-func storyGap(n, w) = max(10, (w - 50 * n) / (n + 1))
-func contentWidth(n, w) = max(w, snapped((n - 1) * 50 + storyGap(n, w) * n) + 60)
+func storyRingSide(p) = storyStripCompactPhoto + 4 + (storyStripPhoto + 2 - storyStripCompactPhoto) * p
+func storyGap(n, w) = storyStripGap > 0 ? storyStripGap : max(10, (w - storyRingSide(1) * n) / (n + 1))
+func storyLeading(n, w) = storyStripGap > 0 ? storyStripLeading : storyGap(n, w)
+func storyTitleWidth() = storyStripGap > 0 ? storyRingSide(1) + storyStripGap : 55
+func contentWidth(n, w) = max(w, snapped((n - 1) * (storyRingSide(1) + storyGap(n, w)) + storyLeading(n, w)) + storyRingSide(1) + 10)
 func focusRange(all) {
     let n = count(all)
     return n > 1 && all[0].opensComposer ? [1, 1 + min(3, n - 1)] : n > 3 && all[0].mine ? [1, 4] : [0, min(3, n)]
 }
 func storyX(i, n, focus, w, p) {
     let gap = storyGap(n, w)
-    let side = 24 + 26 * p
-    let open = i * (side - 50) + snapped(i * 50 + gap * (i + 1))
-    let closed = 13 + (i - focus[0]) * side / 2
+    let ring = storyRingSide(1)
+    let open = i * (storyRingSide(p) - ring) + snapped(i * (ring + gap) + storyLeading(n, w))
+    let closed = 13 + (i - focus[0]) * (storyStripStep + (ring / 2 - storyStripStep) * p)
     return i < focus[0] ? open : closed * (1 - p) + open * p - gap * max(0, i - focus[1]) * (1 - p)
 }
 func placedStory(story, i, n, focus, w, h, p, shift) {
     let focused = i >= focus[0] && i < focus[1]
     let factor = focused ? 1 : (1 + p) / 2
-    let width = settled((24 + 26 * p) * factor, p)
+    let ring = storyRingSide(p)
+    let width = settled(ring * factor, p)
     let side = width - 6 + (1 - p) * (systemScale == 1 ? 2 : 1)
     let inset = settled((width - side) / 2, p)
     let x = storyX(i, n, focus, w, p)
     let percent = story.mine && upload != nil ? formatPercent(clamp(upload, 0, 1), 0) : nil
-    return [...story, "focused": focused, "x": (p == 0 ? snapped(x) : x) + shift, "y": settled((h - (24 + 42 * p) * factor) / 2, p),
-            "width": width, "height": settled((24 + 42 * p) * factor, p),
+    return [...story, "focused": focused, "x": (p == 0 ? snapped(x) : x) + shift, "y": settled((h - (ring + 16 * p) * factor) / 2, p),
+            "width": width, "height": settled((ring + 16 * p) * factor, p),
             "avatarX": inset, "avatarY": inset, "avatarSize": side,
             "composeBadge": story.opensComposer && percent == nil && p > 0, "loading": story.id == loadingId,
             "upload": percent != nil ? upload : nil, "uploadPercent": percent]
 }
 func nearStories(n, w, x) {
-    let gap = storyGap(n, w)
-    let first = max(0, floor((x - gap - 50) / (gap + 50)) + 1)
-    let last = min(n, ceil((x + w - gap) / (gap + 50)))
+    let ring = storyRingSide(1)
+    let step = ring + storyGap(n, w)
+    let start = x - storyLeading(n, w)
+    let first = max(0, floor((start - ring) / step) + 1)
+    let last = min(n, ceil((start + w) / step))
     return last > first ? [max(0, first - 1), min(n, last + 1)] : [0, n]
 }
 func sidewaysShift() = progress < 1 ? kept * progress : 0
@@ -134,7 +140,8 @@ on bringIntoView(id) {
     let i = findIndex(stories, story => story.id == id)
     if progress == 1 && i >= 0 {
         let x = storyX(i, count(stories), focusRange(stories), stripWidth, 1)
-        if x < offset || x + 50 > offset + stripWidth { scroll.toOffset("story-strip", x + 25 - stripWidth / 2, false) }
+        let ring = storyRingSide(1)
+        if x < offset || x + ring > offset + stripWidth { scroll.toOffset("story-strip", x + ring / 2 - stripWidth / 2, false) }
     }
 }
 
@@ -146,7 +153,7 @@ func letGo() {
     after(0.2) { released = 0 }
 }
 func composeFromPull() {
-    composeReturn = ["at": time.media(), "shift": (pull ?? 0) * 44 / 52, "id": stories[0].id]
+    composeReturn = ["at": time.media(), "shift": (pull ?? 0) * storyStripPhoto / 52, "id": stories[0].id]
     pull = nil
     pullOpened = true
     emit("compose", stories[0].id)
@@ -193,7 +200,7 @@ func storyLabel(story) = story.title + (story.uploadPercent != nil ? ""
 
 func storyValue(story) = story.uploadPercent ?? (story.unseen ? l10n("VoiceOver.Common.Unread") : "")
 
-func storyTitleSize(story, size) = text.measure(story.uploadPercent == nil ? story.title : l10n("StoryChatListView.Uploading"), size, 55, 1)
+func storyTitleSize(story, size) = text.measure(story.uploadPercent == nil ? story.title : l10n("StoryChatListView.Uploading"), size, storyTitleWidth(), 1)
 
 func storyTitleFont() = chatListTextRoles.storyTitle.font
 
@@ -217,8 +224,9 @@ func composeCaptionOffset(title, scale, backing) {
     return [-width / 2 - left * scale, height / 2 - bottom * scale - text.lines(title, 11 * scale)[0].baseline]
 }
 
+func storyTitleGap() = storyStripTitleTop - storyStripPhotoTop - storyStripPhoto
 func storyTitleY(story) {
-    let base = story.avatarY + story.avatarSize + 3 + 4 * progress
+    let base = story.avatarY + story.avatarSize + 3 + (storyTitleGap() - 3) * progress
     let hasTitle = story.title != nil || story.uploadPercent != nil
     let height = hasTitle ? storyTitleSize(story, storyStripTitleSize)[1] : 0
     let limit = story.y != nil ? stripHeight - story.y : story.height
@@ -333,7 +341,7 @@ component StoryCard(story, index, visibleCount) {
         if progress > 0 {
             let title = story.uploadPercent == nil ? story.title : l10n("StoryChatListView.Uploading")
             ChatListText(text: title, role: "storyTitle", smooth: backingScale == 1, ink: story.mine || story.unseen ? "text" : "secondary").lineLimit(1)
-                .frame(width: 55).scale(progress).anchor(x: 0, y: 0)
+                .frame(width: storyTitleWidth()).scale(progress).anchor(x: 0, y: 0)
                 .offset(x: storyTitleX(story), y: storyTitleY(story)).opacity(progress).id("story-title-" + story.id)
                 .keyframes(opacity: uploadPulse(story) && progress == 1 ? [0, 1] : [], duration: 0.25, curve: "easeOut", since: uploadDoneAt)
             if story.live {
@@ -370,7 +378,7 @@ ZStack(alignment: .topLeading) {
     let total = count(stories)
     let focus = focusRange(stories)
     let bleed = progress < 1 ? stripWidth : 0
-    let cards = map(range(shown[0], min(shown[1], total)), i => placedStory(stories[i], i, total, focus, stripWidth, stripHeight, progress, bleed + distance * 44 / 52 - sidewaysShift()))
+    let cards = map(range(shown[0], min(shown[1], total)), i => placedStory(stories[i], i, total, focus, stripWidth, stripHeight, progress, bleed + distance * storyStripPhoto / 52 - sidewaysShift()))
     ScrollView(.horizontal, offset: $offset, wheel: "pass") {
         StoryStripCards(cards: cards, width: progress < 1 ? stripWidth * 3 : contentWidth(total, stripWidth))
     }.frame(width: stripWidth + bleed * 2, height: stripHeight).offset(x: -bleed).elastic(composes ? "trailing" : "both").id("story-strip").onChange {
@@ -384,7 +392,7 @@ ZStack(alignment: .topLeading) {
             .zIndex(900).id("stories-expand").onTap { emit("reveal") }.accessibility(l10n("VoiceOver.Common.Stories"), role: "button")
     }
     if distance > 0 && total > 0 && stories[0].mine {
-        let first = placedStory(stories[0], 0, total, focus, stripWidth, stripHeight, progress, distance * 44 / 52)
+        let first = placedStory(stories[0], 0, total, focus, stripWidth, stripHeight, progress, distance * storyStripPhoto / 52)
         let scale = first.avatarSize / 52
         ZStack(alignment: .topLeading) {
             StoryComposePull(distance: distance, empty: first.opensComposer, scale: scale,

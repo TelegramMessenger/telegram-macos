@@ -1,7 +1,7 @@
 use loom_bridge::{LoomBridgeAnswer, border, bytes, find, keep};
 use std::sync::Mutex;
 use telegram_export_text::{
-    Account, ChatEntry, Colors, ExportName, IndexPage, InfoRow, JsonText, LengthUnit, ListEntry, Marks, MenuItem,
+    Account, ChatEntry, ChatStream, Colors, ExportName, IndexPage, InfoRow, JsonText, LengthUnit, ListEntry, Marks, MenuItem,
     Node, Profile, Story, chat_footer, chat_header, chat_media, chat_message, chat_service, chats_page, escape,
     index_page, is_allowed_href, list_page, profile_page, script, single_message_html, single_message_runs,
     single_rich_body, stories_page, style,
@@ -443,7 +443,16 @@ pub fn json_step(handle: u64, mut input: &[u8]) -> LoomBridgeAnswer {
 }
 
 pub fn run_chat(op: u64, mut input: &[u8]) -> LoomBridgeAnswer {
+    if op == 9 {
+        return keep(|_| 0, || Some(Mutex::new(ChatStream::open(input)?)));
+    }
     bytes(|| match op {
+        10 => {
+            let (handle, rest) = input.split_first_chunk::<8>()?;
+            let cell = find::<Mutex<ChatStream>>(u64::from_le_bytes(*handle))?;
+            let mut stream = cell.lock().ok()?;
+            stream.step(rest)
+        }
         0 => {
             let title = read_str(&mut input)?;
             let avatar = read_opt_str(&mut input)?;

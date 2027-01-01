@@ -81,16 +81,15 @@ final class AIAssistantShortcuts {
     static let messageChipLimit = 8
 
     func messageChips(_ contents: AIAssistantChatContents, focus: AIAssistantRecord.Quote) -> [ChatCustomActionChip] {
-        let scope = self.scope(contents)
-        let chips = store.chips(in: scope, hasChat: chat(contents) != nil).filter { $0.kind == .pinned }.prefix(AIAssistantShortcuts.messageChipLimit).map { chip in
-            messageChip(chip, scope: scope, run: { [weak self, weak contents] shortcut in
-                guard let self, let contents else {
-                    return
-                }
-                self.run(shortcut, contents: contents, focus: focus)
-            })
+        messageChips(in: scope(contents), hasChat: chat(contents) != nil, contents: contents) { [weak self, weak contents] shortcut in
+            guard let self, let contents else { return }
+            self.run(shortcut, contents: contents, focus: focus)
         }
-        return chips + [addChip(contents: contents)]
+    }
+
+    func messageChips(in scope: String, hasChat: Bool, contents: AIAssistantChatContents?, run: @escaping (AIShortcut) -> Void) -> [ChatCustomActionChip] {
+        let pinned = store.chips(in: scope, hasChat: hasChat).filter { $0.kind == .pinned }.prefix(AIAssistantShortcuts.messageChipLimit)
+        return pinned.map { messageChip($0, scope: scope, run: run) } + [addChip(contents: contents)]
     }
 
     func messageChip(_ chip: AIShortcutChip, scope: String, run: @escaping (AIShortcut) -> Void) -> ChatCustomActionChip {
