@@ -1,0 +1,109 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+import parts from "./model.orbit.loom"
+
+state fill = "#00000000"
+state ink = "#808080FF"
+state dark = false
+state snapshot = ""
+state failed = false
+state model = nil
+state box = ["width": 0, "height": 0]
+state orbit = parts.home
+state inside = false
+state held = false
+state shown = false
+state moved = false
+state pans = false
+state last = [0.0, 0.0]
+state before = nil
+state since = parts.resetSpan
+
+func live() = model != nil && (inside || held)
+func iconOpacity() = failed ? 0.35 : model != nil ? 0 : 0.7
+func iconSide() = min(64, box.height * 0.5)
+func iconFrame() = ["x": floor((box.width - iconSide()) / 2), "y": floor((box.height - iconSide()) / 2), "side": iconSide()]
+
+on renew(picture) {
+    snapshot = picture
+    orbit = parts.home
+    moved = false
+    shown = false
+    since = parts.resetSpan
+}
+
+on turn(next) {
+    orbit = next
+    moved = true
+    since = parts.resetSpan
+}
+
+on leave() {
+    inside = false
+    held = false
+    shown = false
+    emit("left", moved ? orbit : nil)
+    moved = false
+}
+
+on pointer(hovering) {
+    inside = hovering
+    if hovering {
+        emit("entered")
+    } else if !held {
+        emit("leave")
+    }
+}
+
+on dragged(dx, dy, began, ended, modifiers) {
+    if began {
+        held = model != nil
+        last = [0.0, 0.0]
+        pans = contains(modifiers, "shift") || contains(modifiers, "option") || contains(modifiers, "cmd")
+        if held && !inside { emit("entered") }
+    }
+    if held {
+        emit("turn", parts.dragged(orbit, pans, dx - last[0], dy - last[1], box))
+        last = [dx, dy]
+    }
+    if ended {
+        held = false
+        if !inside { emit("leave") }
+    }
+}
+
+on wheel(dy, precise) {
+    emit("turn", parts.scrolled(orbit, dy, precise, box))
+}
+
+on pinched(magnification) {
+    if !inside {
+        inside = true
+        emit("entered")
+    }
+    emit("turn", parts.zoomed(orbit, 1 + magnification, box))
+}
+
+on reset() {
+    before = orbit
+    emit("turn", parts.home)
+    since = 0.0
+}
+
+on tick(dt) {
+    since = min(parts.resetSpan, since + dt)
+}
+
+ModelPreviewBubble(snapshot: shown ? "" : snapshot, fill: fill, ink: ink, icon: iconOpacity(), iconFrame: iconFrame()) {
+    if model != nil {
+        ZStack {
+            if live() {
+                parts.ModelScene(model: model, orbit: orbit, box: box, dark: dark, before: before, since: since).onAppear { shown = true }
+            }
+        }.fillWidth().fillHeight().id("live").onMagnify { emit("pinched", magnification) }
+    }
+}
+.id("bubble").geometry($box).onHover { emit("pointer", hovering) }
+.onTap { emit("tap") }.onDrag { emit("dragged", dx, dy, began, ended, modifiers) }

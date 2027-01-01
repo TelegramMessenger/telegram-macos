@@ -1,6 +1,6 @@
 import PlatformServices
 import TelegramContext
-import ModelPreviewUI
+import GalleryModels
 import StoriesUI
 import GalleryUI
 import AIAssistantUI

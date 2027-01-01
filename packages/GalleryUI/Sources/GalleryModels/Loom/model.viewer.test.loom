@@ -1,0 +1,54 @@
+test "the file size is written as the region writes it" {
+    set(title: "Duck", bytes: 5000000)
+    expect(contains(element("info").text, "4" + substring(formatUnits(15, 1), 1, 2) + "8 MB"))
+}
+
+test "the model and its card start below the title" {
+    set(title: "cube.obj", bytes: 1024, format: "obj")
+    expect(element("scene").frame.y == 56 && element("scene").frame.x == 0)
+    expect(element("info").frame.y == 68 && element("info").frame.x == 16)
+}
+
+test "the tools change the scene only when the model is loaded" {
+    tap("tool.wireframe")
+    expect(!wireframe)
+    set(status: "loaded", model: ["name": "cube", "clear": false, "physical": false, "span": 1.0])
+    tap("tool.wireframe")
+    tap("tool.rotate")
+    tap("tool.lighting")
+    tap("tool.background")
+    expect(wireframe && rotate && lighting == "soft" && backdropColor() == "#F0F0F0FF" && !isDark())
+    tap("tool.lighting")
+    tap("tool.background")
+    expect(lighting == "dramatic" && backdropColor() == "#1A1A1AFF" && isDark())
+    tap("tool.lighting")
+    tap("tool.background")
+    expect(lighting == "studio" && backdropColor() == "background")
+}
+
+test "the left button turns, the right one and a key shift, the button and a smart tap bring the camera back" {
+    set(status: "loaded", model: ["name": "cube", "clear": false, "physical": false, "span": 1.0])
+    handle("dragged", args: [20, 10, true, false, "left", []])
+    expect(abs(orbit.yaw - 0.4283185) < 0.0001 && abs(orbit.pitch - 0.48) < 0.0001 && orbit.target == [0.0, 0.0, 0.0])
+    handle("dragged", args: [10, 5, true, false, "right", []])
+    expect(abs(orbit.yaw - 0.4283185) < 0.0001 && orbit.target != [0.0, 0.0, 0.0])
+    tap("tool.reset")
+    expect(orbit.yaw == 0.6283185307179586 && orbit.target == [0.0, 0.0, 0.0] && since == 0.0)
+    handle("dragged", args: [10, 5, true, false, "left", ["option"]])
+    expect(orbit.yaw == 0.6283185307179586 && orbit.target != [0.0, 0.0, 0.0] && since == 0.25)
+    handle("smartTap")
+    expect(orbit.target != [0.0, 0.0, 0.0])
+    set(inside: true)
+    handle("smartTap")
+    expect(orbit.target == [0.0, 0.0, 0.0])
+}
+
+test "the model turns around once in fourteen seconds and a reset turns it back" {
+    set(status: "loaded", rotate: true)
+    handle("tick", args: [3.5])
+    expect(abs(angle - 90) < 0.001)
+    handle("tick", args: [14])
+    expect(abs(angle - 90) < 0.001)
+    tap("tool.reset")
+    expect(angle == 0.0)
+}

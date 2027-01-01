@@ -159,7 +159,7 @@ The five existing contracts are `ModalChromeHeader`, `ModalChromeFooter`, `Alert
 
 ### Wave 7: gallery and media (33 documents, 608 raw)
 - **Contracts (6):** `PlayerBar`, `SeekBar`, `VolumeControl`, `MediaCaption`, `MediaSpoiler`, `Toolbar`.
-- **Screens:** `GalleryUI`, `ImageCanvasUI`, `ModelPreviewUI`, and the audio, media, location, wallpaper and recorder screens of `FeatureScreensUI`. The highest counts are `media.image_canvas` (119), `audio.profileplayer` (110), `gallery.video` (61). 5 documents have no raw uses.
+- **Screens:** `GalleryUI`, `ImageCanvasUI`, and the audio, media, location, wallpaper and recorder screens of `FeatureScreensUI`. The highest counts are `media.image_canvas` (119), `audio.profileplayer` (110), `gallery.video` (61). 5 documents have no raw uses.
 - **Avoid:** `GalleryUI` while the gallery work runs.
 
 ### Wave 8: wallet (46 documents, 854 raw; protected)

@@ -4023,7 +4023,6 @@ The scan excludes symlinks, tests, manifests, generated bindings and string acce
 | QrStudioUI | 3,082 | 16 | 0 | 0 | 4 | 2 | 0 | 1 | 11 | 17 | 17 |
 | PreviewSenderUI | 3,044 | 2 | 0 | 0 | 1 | 0 | 0 | 1 | 1 | 1 | 2 |
 | WidgetRenderXPC | 2,933 | 5 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| ModelPreviewUI | 2,704 | 6 | 0 | 0 | 0 | 0 | 0 | 2 | 2 | 2 | 3 |
 | GroupCallScreenUI | 2,650 | 13 | 0 | 0 | 22 | 5 | 2 | 4 | 0 | 0 | 0 |
 | PeerMediaUI | 2,648 | 10 | 0 | 0 | 8 | 7 | 2 | 4 | 2 | 2 | 3 |
 | LottiePlayer | 2,439 | 3 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |

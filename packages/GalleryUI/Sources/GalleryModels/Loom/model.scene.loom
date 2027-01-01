@@ -1,0 +1,14 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+
+import "./model.orbit.loom"
+
+state box = ["width": 0, "height": 0]
+state model = nil
+state orbit = home
+state look = "studio"
+state dark = false
+state angle = 0.0
+
+ModelScene(model: model, orbit: orbit, box: box, look: look, dark: dark, angle: angle)

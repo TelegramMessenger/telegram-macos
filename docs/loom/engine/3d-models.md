@@ -77,10 +77,10 @@ Every decode rejects:
 
 ## Chat previews (`ModelPreviewScene`)
 
-The preview of a model in a chat and in the viewer is the document `model.scene.loom` on every platform. It holds the camera, the three lightings, the sky of physically based materials and the turntable. A chat shows the picture above the file when the message has one file, the file is one of `supportedExtensions` and `ModelPreviewService` is there. The files of an album stay files.
+The preview of a model in a chat and in the viewer is the component `ModelScene` of `model.orbit.loom` on every platform. That file holds the camera, the three lightings and the sky of physically based materials. A chat shows the picture above the file when the message has one file, the file is one of `supportedExtensions` and `ModelPreviewService` is there. The files of an album stay files.
 
 - **Picture in the bubble:** `ModelPreviewScene.picture` draws it with `SceneDriver3D` on the CPU, on any queue and without a window.
-- **Live view:** `LoomModelPreview` gives `ModelPreviewUI` a `LoomView` with the same document, so camera and lights are the same.
+- **Live model:** `model.preview.bubble.loom` shows the component under the pointer, `model.viewer.loom` always, so camera and lights are the same. Both turn, shift and zoom it themselves. Swift keeps the wheel of a chat, the two-finger double tap and the picture of a turned model.
 - **Payload:** `rust/models/src/viewer.rs` writes the bytes the page shows: positions are scaled to one unit around the center. Models with a transparent material are drawn in a scene without linear light, because only that one blends.
 - **Wireframe:** `rust/model-wireframe` turns triangles into frames of one to two pixels, at most 100,000 of them.
 

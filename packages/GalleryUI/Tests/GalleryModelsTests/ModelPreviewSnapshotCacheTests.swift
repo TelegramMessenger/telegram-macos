@@ -2,7 +2,7 @@ import XCTest
 import Foundation
 import PlatformServices
 @testable import ModelPreviewCore
-@testable import ModelPreviewUI
+@testable import GalleryModels
 
 final class ModelPreviewSnapshotCacheTests: XCTestCase {
     private func makeStore(snapshotCostLimit: Int = 24 << 20) -> ModelPreviewStore {

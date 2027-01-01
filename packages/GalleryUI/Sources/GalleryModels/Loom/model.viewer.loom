@@ -7,6 +7,8 @@ meta height = 640
 meta fixedHeight = 584
 
 import modelViewer
+import app
+import parts from "./model.orbit.loom"
 import sizes from "telegram:sizes"
 
 state title = ""
@@ -22,7 +24,17 @@ state rotate = false
 state lighting = "studio"
 state backdrop = "automatic"
 state showsInfo = true
-state resets = 0
+state model = nil
+state look = ["dark": false] from app.theme()
+state scale = 2.0
+state box = ["width": 0, "height": 0]
+state orbit = parts.home
+state angle = 0.0
+state inside = false
+state last = [0.0, 0.0]
+state pans = false
+state before = nil
+state since = parts.resetSpan
 
 func modelCount(value) = formatNumber(value ?? 0) ?? str(value ?? 0)
 func ready() = status == "loaded"
@@ -30,9 +42,37 @@ func nextLighting(value) = value == "studio" ? "soft" : value == "soft" ? "drama
 func nextBackdrop(value) = value == "automatic" ? "light" : value == "light" ? "dark" : "automatic"
 func lightingTitle(value) = l10n(value == "soft" ? "Model.ViewerModalController.LightingSoft" : value == "dramatic" ? "Model.ViewerModalController.LightingDramatic" : "Model.ViewerModalController.LightingStudio")
 
-on sceneChanged(value) {
-    status = value.status
-    stats = value.stats
+func isDark() = backdrop == "automatic" ? look.dark : backdrop == "dark"
+func backdropColor() = backdrop == "automatic" ? "background" : backdrop == "light" ? "#F0F0F0FF" : "#1A1A1AFF"
+
+on turn(next) {
+    orbit = next
+    since = parts.resetSpan
+}
+
+on dragged(dx, dy, began, ended, button, modifiers) {
+    if began {
+        last = [0.0, 0.0]
+        pans = button == "right" || contains(modifiers, "shift") || contains(modifiers, "option") || contains(modifiers, "cmd")
+    }
+    emit("turn", parts.dragged(orbit, pans, dx - last[0], dy - last[1], box))
+    last = [dx, dy]
+}
+
+on reset() {
+    before = orbit
+    orbit = parts.home
+    angle = 0.0
+    since = 0.0
+}
+
+on smartTap() {
+    if inside { emit("reset") }
+}
+
+on tick(dt) {
+    if rotate { angle = (angle + dt * 360 / parts.turnSpan) % 360 }
+    if since < parts.resetSpan { since = min(parts.resetSpan, since + dt) }
 }
 
 on tool(id) {
@@ -46,7 +86,7 @@ on tool(id) {
         showsInfo = !showsInfo
     } else if ready() {
         if id == "reset" {
-            resets = resets + 1
+            emit("reset")
         } else if id == "wireframe" {
             wireframe = !wireframe
         } else if id == "rotate" {
@@ -75,8 +115,15 @@ component InfoLine(title, value) {
 
 ZStack(alignment: .topLeading) {
     VStack(spacing: 0) {
-        Media("modelViewer:\(wireframe ? 1 : 0):\(rotate ? 1 : 0):\(lighting):\(backdrop):\(resets)")
-            .fillWidth().fillHeight().id("scene").onChange { emit("sceneChanged", newValue) }
+        ZStack(alignment: .topLeading) {
+            parts.ModelScene(model: model, orbit: orbit, box: box, look: lighting, dark: isDark(), angle: angle, before: before, since: since, turning: rotate, backdrop: backdropColor(), wire: wireframe ? parts.wire(model, orbit, box, scale) : "")
+        }
+        .fillWidth().fillHeight().clip().geometry($box).layoutDirection(.leftToRight).id("scene")
+        .onHover { inside = hovering }
+        .onDoubleTap { emit("reset") }
+        .onDrag { emit("dragged", dx, dy, began, ended, button, modifiers) }
+        .onScroll { emit("turn", parts.scrolled(orbit, dy, precise, box)) }
+        .onMagnify { emit("turn", parts.zoomed(orbit, 1 + magnification, box)) }
         HStack(spacing: 8) {
             ToolButton(id: "reset", symbol: "arrow.counterclockwise", label: l10n("Model.ViewerModalController.ResetCamera"), enabled: ready())
             ToolButton(id: "wireframe", symbol: "squareshape.split.3x3", label: l10n("Model.ViewerModalController.Wireframe"), active: wireframe, enabled: ready())

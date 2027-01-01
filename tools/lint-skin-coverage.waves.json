@@ -17,7 +17,7 @@
     {"id": "stories", "title": "Stories", "done": true,
      "match": ["StoriesUI/"]},
     {"id": "media", "title": "Gallery, media editors and players", "done": true,
-     "match": ["GalleryUI/", "ImageCanvasUI/", "ModelPreviewUI/", "FeatureScreensUI/(audio|media|location|wallpaper|recorder)\\."]},
+     "match": ["GalleryUI/", "ImageCanvasUI/", "FeatureScreensUI/(audio|media|location|wallpaper|recorder)\\."]},
     {"id": "wallet", "title": "Wallet", "done": true,
      "match": ["WalletUI/"]},
     {"id": "stars", "title": "Stars, gifts and affiliate", "done": true,

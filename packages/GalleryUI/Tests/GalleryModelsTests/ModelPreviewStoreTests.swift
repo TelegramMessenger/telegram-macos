@@ -3,7 +3,7 @@ import Foundation
 import PlatformServices
 @testable import ModelPreviewCore
 @testable import ModelPreviewServer
-@testable import ModelPreviewUI
+@testable import GalleryModels
 
 final class ModelPreviewStoreTests: XCTestCase {
     private final class SnapshotToken {}
@@ -316,4 +316,10 @@ final class ModelPreviewStoreTests: XCTestCase {
         }
     }
 
+}
+
+func modelBytes(_ positions: [Float], normals: [Float] = [], indices: [UInt32]) -> Data {
+    let header: [UInt32] = [0x334D_4754, 1, 0, 0, 1, UInt32(positions.count / 3), UInt32(indices.count / 3), normals.isEmpty ? 0 : 1, .max]
+    let words = header + (positions + normals).map(\.bitPattern) + indices
+    return Data(words.flatMap { word in [0, 8, 16, 24].map { UInt8(truncatingIfNeeded: word >> $0) } })
 }

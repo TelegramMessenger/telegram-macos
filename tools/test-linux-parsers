@@ -82,7 +82,6 @@ SUITES = [
     {"package": "ChatModeTypes", "suite": "PreviewRangesTests", "submodules": [], "optimized": False},
     {"package": "TelegramMediaImages", "suite": "VideoThumbnailTimingTests", "submodules": [], "optimized": False},
     {"package": "LottiePlayer", "suite": "LottieFrameStorageTests", "rust_bridge": True, "submodules": []},
-    {"package": "ModelPreviewUI", "suite": "ModelPreviewPolicyTests", "submodules": [], "optimized": False},
     {"package": "TelegramXPC", "suite": "ModelPreviewClientTests", "rust_bridge": True, "submodules": ["packages/Loom"]},
     {"package": "TelegramXPC", "suite": "ModelPreviewReadersTests", "rust_bridge": True, "submodules": ["packages/Loom"]},
     {"package": "TelegramXPC", "suite": "ModelPreviewMessagesTests", "rust_bridge": True, "submodules": ["packages/Loom"], "optimized": False},

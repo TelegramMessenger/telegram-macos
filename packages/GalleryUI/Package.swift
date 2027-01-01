@@ -22,6 +22,19 @@ let recognitionScreen: [Target] = [
         + (portableOnly ? [] : [.product(name: "MacPixels", package: "PlatformMac")])),
 ]
 
+let modelLibraries: [Target.Dependency] = ["Loom3D", "LoomApp", "LoomCore", "LoomUI"].map { .product(name: $0, package: "Loom") }
+    + ["InputDataUI", "LoomTelegramAPI", "PlatformServices", "TelegramRust", "TelegramTheme"].map { .product(name: $0, package: $0) }
+    + [.product(name: "ModelPreviewCore", package: "TelegramXPC")] + (portableOnly ? [.product(name: "LoomSignalBridge", package: "SharedCore")] : [])
+let models: [Target] = [
+    .target(name: "GalleryModels", dependencies: modelLibraries, exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
+    .testTarget(name: "GalleryModelsTests", dependencies: [
+        "GalleryModels", .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "ModelPreviewCore", package: "TelegramXPC"), .product(name: "ModelPreviewServer", package: "TelegramXPC"),
+        .product(name: "PlatformServices", package: "PlatformServices"),
+    ] + ["Loom3D", "LoomApp", "LoomCore", "LoomGLTF", "LoomUI"].map { .product(name: $0, package: "Loom") }
+        + (portableOnly ? [.product(name: "LoomSignalBridge", package: "SharedCore"), .product(name: "SharedCore", package: "SharedCore"), .product(name: "TelegramTheme", package: "TelegramTheme")] : []),
+        exclude: portableOnly ? [] : ["ModelPreviewSharedViewTests.swift"]),
+]
+
 let galleryRules: Target = .target(
     name: "GalleryRules",
     dependencies: [
@@ -122,6 +135,7 @@ package = Package(
     platforms: [.macOS(.v10_13)],
     products: [
         .library(name: "GalleryUI", targets: ["GalleryUI"]),
+        .library(name: "GalleryModels", targets: ["GalleryModels"]),
         .library(name: "GalleryPlayer", targets: ["GalleryPlayer"]),
         .library(name: "GalleryRules", targets: ["GalleryRules"]),
     ],
@@ -131,8 +145,9 @@ package = Package(
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "InputView", path: "../InputView"),
         .package(name: "TelegramRust", path: "../TelegramRust"),
+        .package(name: "LoomTelegramAPI", path: "../LoomTelegramAPI"), .package(name: "TelegramXPC", path: "../TelegramXPC"),
     ] + macPackages + named,
-    targets: recognition + recognitionScreen + screens
+    targets: recognition + recognitionScreen + models + screens
 )
 } else {
 package = Package(name: "GalleryUI", dependencies: [.package(name: "Loom", path: "../Loom"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramRust", path: "../TelegramRust")], targets: recognition + [
