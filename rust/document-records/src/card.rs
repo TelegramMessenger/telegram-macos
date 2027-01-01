@@ -115,6 +115,14 @@ struct Reading<'a> {
     is_a_company: bool,
 }
 
+fn group_key(group: &str) -> Cow<'_, str> {
+    let mut key = canonical(group);
+    if key.bytes().any(|byte| byte.is_ascii_uppercase()) {
+        key.to_mut().make_ascii_lowercase();
+    }
+    key
+}
+
 fn read_lines<'a>(lines: &[&'a str]) -> Option<Contact<'a>> {
     let mut version = OLD_VERSION;
     let (mut properties, mut labels) = (Vec::with_capacity(lines.len()), HashMap::new());
@@ -122,7 +130,7 @@ fn read_lines<'a>(lines: &[&'a str]) -> Option<Contact<'a>> {
         match (&*property.name, property.group) {
             ("VERSION", _) => version = property.value,
             ("X-ABLABEL", Some(group)) => {
-                labels.insert(canonical(group), each(property.decoded(version), unescaped));
+                labels.insert(group_key(group), each(property.decoded(version), unescaped));
             }
             _ => properties.push(property),
         }
@@ -212,7 +220,7 @@ impl<'a> Reading<'a> {
     }
 
     fn label(&self, property: &Property<'a>, standard: fn(&Property<'a>) -> &'a str) -> Cow<'a, str> {
-        let label = property.group.and_then(|group| self.labels.get(&canonical(group)));
+        let label = property.group.and_then(|group| self.labels.get(&group_key(group)));
         label.filter(|label| !label.is_empty()).cloned().unwrap_or_else(|| standard(property).into())
     }
 

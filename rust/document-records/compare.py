@@ -540,6 +540,14 @@ def phone_source(text):
                 phones.append""")
 
 
+def group_source(text):
+    group = "group = head[..<dot.lowerBound].string"
+    if text.count(group) != 1:
+        raise SystemExit("Expected the original Swift group rule in DocumentVCardParser.swift")
+    return text.replace(group, """let bytes = head[..<dot.lowerBound].string.utf8
+            group = String(decoding: bytes.map { (65...90).contains($0) ? $0 + 32 : $0 }, as: UTF8.self)""")
+
+
 def build_swift(out, revision):
     with tempfile.TemporaryDirectory(dir=out) as temporary:
         folder = Path(temporary)
@@ -550,7 +558,7 @@ def build_swift(out, revision):
                 if re.search(r"(?m)^[ \t]*(?:[@\w()]+[ \t]+)*import[ \t]+(?:\w+[ \t]+)?C?TelegramRust\b", text):
                     raise SystemExit(f"{revision}:{name} uses TelegramRust. Choose a revision before the Rust switch.")
                 if name == "DocumentVCardParser.swift":
-                    text = phone_source(profile_source(address_source(contact_source(text))))
+                    text = group_source(phone_source(profile_source(address_source(contact_source(text)))))
                 (target / name).write_text(text, encoding="utf-8")
         (folder / "Sources/Reference").mkdir()
         (folder / "Sources/Reference/main.swift").write_text(reference, encoding="utf-8")
