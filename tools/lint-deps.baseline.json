@@ -61,7 +61,7 @@
     "ThemeSettings": ["small package"]
   },
   "edges": {
-    "AIAssistantUI": ["ChatModeTypes", "DocumentXPC", "InlineStickerLayer", "InputDataUI", "InputView", "LocalAgent", "LockdownMode", "LoomAppKit", "LoomAssetClient", "LoomCore", "LoomTelegram", "LoomUI", "LoomWidgets", "LoomWireBytes", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"],
+    "AIAssistantUI": ["ChatModeTypes", "DocumentXPC", "InputDataUI", "InputView", "LocalAgent", "LockdownMode", "LoomAppKit", "LoomAssetClient", "LoomTelegram", "LoomUI", "LoomWidgets", "LoomWireBytes", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"],
     "AccountResetSupport": ["SharedCore"],
     "AgentAccessibility": ["SharedCore"],
     "AppAnalytics": ["LoomUI", "SharedCore"],

@@ -277,9 +277,7 @@ component AssistantRowContent(title, color, glyph, image, liveAvatar, selected, 
         if image != nil {
             ZStack(alignment: .leading) {
                 Image(image).frame(width: 18, height: 18).cornerRadius(9)
-                if liveAvatar != nil {
-                    Media("sidebar:avatar:" + liveAvatar).frame(width: 18, height: 18)
-                }
+                if liveAvatar != nil { slot avatarOverlay(liveAvatar) {} }
             }.frame(width: 20, height: 18)
         } else {
             HStack(spacing: 0) {
