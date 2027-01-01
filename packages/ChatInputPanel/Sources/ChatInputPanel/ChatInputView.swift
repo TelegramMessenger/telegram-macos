@@ -709,7 +709,7 @@ public final class ChatInputView {
         let state = interaction.presentation
         let window = self.window
         document.planningRuntime.handle("selectEffect", [.string(badgeKey), .bool(state.effectiveInput.inputText.isEmpty),
-            .bool(state.interfaceState.editState != nil), .bool(messageEffect.fromRect != nil && window != nil), .bool(animated)])
+            .bool(state.interfaceState.editState != nil), .bool(messageEffect.fromRect != nil && window != nil), .bool(animated), .string(messageEffect.effect.emoticon)])
         guard let fromRect = messageEffect.fromRect, let window else { return }
         let request = MessageEffectPreviewRequest(generation: messageEffectPreviewGeneration, badgeKey: badgeKey, window: window, chatLocation: state.chatLocation)
         let frame = messageEffectBadgeFrame
