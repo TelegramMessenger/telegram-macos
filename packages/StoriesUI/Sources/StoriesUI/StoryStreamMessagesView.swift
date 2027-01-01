@@ -39,7 +39,6 @@ final class StoryStreamMessages {
     let screen: LoomEmbeddedScreen
     private let session: StoryStreamSession
     private var arguments: StoryArguments
-    private let filterDisposable = MetaDisposable()
 
     init?(frame: CGRect, arguments: StoryArguments) {
         let context = arguments.context
@@ -49,39 +48,21 @@ final class StoryStreamMessages {
         self.arguments = arguments
         self.screen = screen
         self.session = session
-        screen.view.layer?.masksToBounds = false
-        screen.view.passesThroughUnpainted = true
+        screen.platformView.layer?.masksToBounds = false
+        screen.platformView.passesThroughUnpainted = true
         screen.onEvent = { [weak self] name, arguments in
             self?.handle(name, arguments)
         }
-        applyContentFilter()
-        filterDisposable.set(presentationThemeSignal.start(next: { [weak self] _ in
-            self?.applyContentFilter()
-        }))
-    }
-
-    deinit {
-        filterDisposable.dispose()
     }
 
     func leave(animated: Bool) {
-        guard animated else { return screen.view.removeFromSuperview() }
+        guard animated else { return screen.platformView.removeFromSuperview() }
         screen.onEvent = { [self] name, _ in
             guard name == "left" else { return }
-            screen.view.removeFromSuperview()
+            screen.platformView.removeFromSuperview()
             screen.onEvent = nil
         }
         screen.handle("leave")
-    }
-
-    private func applyContentFilter() {
-        let loom = screen.view
-        let filter = presentation.hostTextContentFilter
-        guard loom.theme.hostTextContentFilter?.id != filter?.id else { return }
-        loom.performPresentationUpdate {
-            loom.theme.hostTextContentFilter = filter
-            loom.updateNow()
-        }
     }
 
     private func handle(_ name: String, _ values: [Value]) {
@@ -100,13 +81,13 @@ final class StoryStreamMessages {
 
     private func focus(_ message: GroupCallMessagesContext.Message) {
         guard let id = session.rowId(of: message) else { return }
-        if screen.view.reveal(id: id, animated: true, flash: false) {
+        if screen.platformView.reveal(id: id, animated: true, flash: false) {
             _ = screen.handle("flashRow", [.string(id), .double(PlatformClock.now)])
         }
     }
 
     private func showMenu(id: String) {
-        guard let target = session.target(id: id), let event = Platform.current.input.currentEvent ?? (screen.view.menuEvent as LoomInputEvent?)?.platformEvent else { return }
+        guard let target = session.target(id: id), let event = Platform.current.input.currentEvent ?? (screen.platformView.menuEvent as LoomInputEvent?)?.platformEvent else { return }
         let message = target.message
         let text = target.text
         let arguments = self.arguments
@@ -130,7 +111,7 @@ final class StoryStreamMessages {
             case "profile":
                 if let peer = message.author { arguments?.actions?.openPeerInfo(peer.id, nil) }
             case "copy":
-                if self?.screen.view.window is HandlerWindow {
+                if self?.screen.platformView.window is HandlerWindow {
                     if let text, let copy = text.copy(NSRange(location: 0, length: text.length), trims: false, linkURL: { ($0 as? inAppLink)?.copied }) {
                         copyToClipboard(copy.state)
                     }
@@ -143,7 +124,7 @@ final class StoryStreamMessages {
             }
         }
         if !items.isEmpty {
-            LoomMenuHost.present(items, event: event, for: screen.view, presentation: darkAppearance.colors)
+            LoomMenuHost.present(items, event: event, for: screen.platformView, presentation: darkAppearance.colors)
         }
     }
 
@@ -153,8 +134,8 @@ final class StoryStreamMessages {
         withoutLayerActions(unless: animated) {
             scroll = session.update(screen, state: state, arguments: arguments, hidden: hidden, animated: animated)
         }
-        if scroll, let list = screen.view.element(id: "ssm.scroll") {
-            screen.view.scroll(list, toOffset: list.maxScrollOffset, animated: animated)
+        if scroll, let list = screen.platformView.rowViewport(in: "ssm.scroll") {
+            screen.platformView.scrollRows(in: "ssm.scroll", to: list.limit, animated: animated)
         }
     }
 }

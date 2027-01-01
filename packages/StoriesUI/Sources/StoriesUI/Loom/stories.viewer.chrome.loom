@@ -661,11 +661,18 @@ component CaptionBody() {
             .padding(h: 2, v: 3)
             .frame(width: cap.textW + 4, height: cap.textH + 6)
             .margin(leading: captionX() - 2, top: 7)
-            .selectable(!captionRevealable())
+            .selectable(!captionRevealable() && !protected)
             .disabled(captionRevealable() && !cap.copies)
             .keyframes(opacity: cap.appear ? [0, 1] : [], duration: 0.2, curve: "easeOut", restart: cap.serial)
             .accessibility("", role: "staticText", value: cap.spoken)
             .onLink { emit("captionPress", url) }
+            .onTap {
+                if captionRevealable() {
+                    emit("captionToggle")
+                } else {
+                    emit("noop")
+                }
+            }
             .id("captionText")
         if cap.more != nil {
             MeasuredText(spans: cap.more.text)

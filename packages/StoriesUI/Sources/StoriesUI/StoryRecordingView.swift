@@ -25,7 +25,7 @@ final class StoryRecorderOverlayWindowController {
     private static var serial = 0
     let key: String
     private(set) lazy var hudControl = hud.map { hud in
-        LoomHostedControl(hud.view, motion: true) { [weak self] element in self?.resize(element.frame.size) }
+        LoomHostedControl(hud.platformView, motion: true) { [weak self] element in self?.resize(element.frame.size) }
     }
     private var hudSize: CGSize
     private let statusDisposable = MetaDisposable()
@@ -65,8 +65,8 @@ final class StoryRecorderOverlayWindowController {
         let size = NSMakeSize(120, 120)
 
         overlay = screen(size.bounds)
-        overlay?.view.layer?.masksToBounds = true
-        overlay?.view.layer?.cornerRadius = size.width / 2
+        overlay?.platformView.layer?.masksToBounds = true
+        overlay?.platformView.layer?.cornerRadius = size.width / 2
 
         lock = screen(NSMakeRect(0, 0, 26, 50))
         guard let window = Hosts.current.overlayWindow(over: parent, margin: 120) else { return nil }
@@ -83,9 +83,9 @@ final class StoryRecorderOverlayWindowController {
             }
         }
         publishLock(distance: 0)
-        lock?.view.layer?.masksToBounds = false
+        lock?.platformView.layer?.masksToBounds = false
         publishOverlay()
-        hud?.view.layer?.masksToBounds = true
+        hud?.platformView.layer?.masksToBounds = true
         statusDisposable.set(combineLatest(recorder.status |> deliverOnMainQueue, recorder.holdpromise.get() |> deliverOnMainQueue).start(next: { [weak self] state, hold in
             if case let .recording(duration) = state {
                 if duration > 0, isAudio {
@@ -101,7 +101,7 @@ final class StoryRecorderOverlayWindowController {
 
     private func publishOverlay(peak: Value = .null) {
         overlay?.handle("microphone", [.bool(pointerInside), .bool(!visible),
-                                        .double(Double(overlay?.view.frame.width ?? 0)), .double(Double(overlay?.view.frame.height ?? 0)), peak])
+                                        .double(Double(overlay?.platformView.frame.width ?? 0)), .double(Double(overlay?.platformView.frame.height ?? 0)), peak])
     }
 
     private func stopAndSend() {
@@ -138,7 +138,7 @@ final class StoryRecorderOverlayWindowController {
 
     private var pointerY: CGFloat { bar.map { $0.view.convert(parent.pointerLocation, from: nil).y } ?? startY }
 
-    private func place(_ view: LoomView?, _ frame: CGRect) {
+    private func place(_ view: PlatformHost?, _ frame: CGRect) {
         guard let view, let bar, let content = window.contentHost else { return }
         let rect = bar.view.convert(frame, to: nil)
         view.frame = content.rect(CGRect(origin: window.point(rect.origin, from: parent), size: rect.size), fromHost: nil)
@@ -146,11 +146,11 @@ final class StoryRecorderOverlayWindowController {
 
     private func placeMic(rise: CGFloat = 0) {
         guard let bar else { return }
-        place(overlay?.view, Self.frames(over: bar.activeRect ?? bar.bounds, rise: rise).mic)
+        place(overlay?.platformView, Self.frames(over: bar.activeRect ?? bar.bounds, rise: rise).mic)
     }
 
     private func publishLock(distance: CGFloat) {
-        guard let view = lock?.view else { return }
+        guard let view = lock?.platformView else { return }
         lock?.handle("lockProgress", [.double(distance), .double(view.backingScaleFactor), .double(view.frame.width), .double(view.frame.height)])
     }
 
@@ -169,13 +169,13 @@ final class StoryRecorderOverlayWindowController {
         placeMic()
 
         lock?.handle("leave", [false])
-        lock?.view.removeFromSuperview()
+        lock?.platformView.removeFromSuperview()
     }
 
-    private var locked: Bool { overlay?.view.runtime.value(of: "locked")?.isTruthy == true }
+    private var locked: Bool { overlay?.slotValue("locked")?.isTruthy == true }
 
     private func insideButton(_ event: PlatformInputEvent) -> Bool {
-        guard let mic = overlay?.view, let location = parent.point(of: event) else { return false }
+        guard let mic = overlay?.platformView, let location = parent.point(of: event) else { return false }
         let point = mic.convert(window.point(location, from: parent), from: nil)
         return hypot(point.x - mic.bounds.midX, point.y - mic.bounds.midY) <= mic.bounds.width / 2
     }
@@ -188,9 +188,9 @@ final class StoryRecorderOverlayWindowController {
         guard let recorder = arguments.interaction.presentation.inputRecording else { return }
 
         window.attach()
-        for view in [lock?.view, overlay?.view].compactMap({ $0 }) { window.contentHost?.attachSlot(view, below: nil) }
+        for view in [lock?.platformView, overlay?.platformView].compactMap({ $0 }) { window.contentHost?.attachSlot(view, below: nil) }
         placeMic()
-        if let bar { place(lock?.view, Self.frames(over: bar.activeRect ?? bar.bounds).lock) }
+        if let bar { place(lock?.platformView, Self.frames(over: bar.activeRect ?? bar.bounds).lock) }
 
         micDisposable.set((recorder.micLevel |> deliverOnMainQueue).start(next: { [weak self] value in
             let now = Date()
@@ -256,7 +256,7 @@ final class StoryRecorderOverlayWindowController {
 
     private func publish(duration: Value = .null, held: Value = .null) {
         guard let hud else { return }
-        hud.handle("recordingStatus", [.double(hud.view.backingScaleFactor), .double(hudSize.width), .double(hudSize.height), .null, duration, held])
+        hud.handle("recordingStatus", [.double(hud.platformView.backingScaleFactor), .double(hudSize.width), .double(hudSize.height), .null, duration, held])
     }
 
     deinit {

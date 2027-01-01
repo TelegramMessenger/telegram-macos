@@ -8,8 +8,8 @@ import PlatformServices
 
 final class StoryChromeView {
     private let screen: LoomEmbeddedScreen
-    var view: LoomView { screen.view }
-    var bounds: CGRect { screen.view.bounds }
+    var view: any LoomPageView { screen.platformView }
+    var bounds: CGRect { screen.platformView.bounds }
     let context: any AccountContextProtocol
     let areaState = StoryChromeAreaState()
     let captionState = StoryChromeCaptionState()
@@ -31,10 +31,19 @@ final class StoryChromeView {
     init?(context: any AccountContextProtocol) {
         let images = LoomPeerAvatars.make(account: context.account, fallback: badges, placeholderFont: { LoomFont.avatar($0.width > 20 ? 13 : 4) })
         let libraries = LoomLibraries([])
-        guard let environment = InputDataUIHooks.loomEnvironment(darkAppearance),
+        weak var owner: StoryChromeView?
+        guard let base = InputDataUIHooks.loomEnvironment(darkAppearance),
               let screen = LoomEmbeddedScreen(
                 .bundled(id: "stories.viewer.chrome", bundle: .module),
-                environment: environment,
+                environment: base.derived {
+                    var look = base.refreshTheme()
+                    look.textMenu = { _, request in owner?.showCaptionMenu(request) }
+                    look.copyText = { owner?.copyCaption($0) ?? false }
+                    look.copyAttributedText = nil
+                    look.theme.colors["selection"] = darkAppearance.colors.grayText.cgColor
+                    look.theme.hostTextContentFilter = presentation.hostTextContentFilter
+                    return look
+                },
                 account: context as AnyObject,
                 frame: .zero,
                 libraries: libraries,
@@ -47,31 +56,28 @@ final class StoryChromeView {
         self.avatars = images
         self.context = context
         self.screen = screen
-        screen.view.layer?.masksToBounds = false
+        owner = self
+        screen.platformView.layer?.masksToBounds = false
         if #available(macOS 14.0, *) {
-            screen.view.clipsToBounds = false
+            screen.platformView.clipsToBounds = false
         }
-        screen.view.backgroundToken = "clear"
-        screen.view.passesThroughUnpainted = true
-        screen.view.acceptsFocus = false
-        screen.view.textSelectionColor = { _ in darkAppearance.colors.grayText.cgColor }
-        screen.view.hostHitTest = { [weak self] point, fallback in
+        screen.platformView.backgroundToken = "clear"
+        screen.platformView.passesThroughUnpainted = true
+        screen.platformView.acceptsFocus = false
+        screen.platformView.hostHitTest = { [weak self] point, fallback in
             let hit = fallback()
-            guard let self, hit === self.screen.view, let yieldsSurface = self.yieldsSurface, self.surfaceTakes(point), yieldsSurface(point) else { return hit }
+            guard let self, hit === self.screen.platformView, let yieldsSurface = self.yieldsSurface, self.surfaceTakes(point), yieldsSurface(point) else { return hit }
             return nil
         }
-        screen.view.onHostMagnify = { [weak self] event in
+        (screen.platformView as? LoomView)?.onHostMagnify = { [weak self] event in
             guard let self, let magnifyTarget = self.magnifyTarget, let event = (event as LoomInputEvent).platformEvent, self.surfaceTakes(event: event) else { return false }
             magnifyTarget.deliver(event)
             return true
         }
         libraries.linkValue = { [weak self] in self?.captionState.link($0) }
-        screen.view.textMenu = { [weak self] _, request in self?.showCaptionMenu(request) }
-        screen.view.copyAttributedText = nil
-        screen.view.copyText = { [weak self] in self?.copyCaption($0) ?? false }
-        screen.view.onHostPointerMove = { [weak self] point in
+        screen.platformView.onHostPointerMove = { [weak self] point in
             guard let self else { return }
-            captionHover.move(target: point.flatMap { self.view.nativeParagraphLink(at: $0)?.target }, view: view, interactions: captionState.interactions, value: captionState.link)
+            captionHover.move(target: point.flatMap { self.view.linkTarget(at: $0) }, view: view, interactions: captionState.interactions, value: captionState.link)
         }
         screen.externalScroll = { [weak self] event in
             guard let self, captionArguments?.interaction.presentation.inTransition == true else { return false }
@@ -85,19 +91,19 @@ final class StoryChromeView {
     }
 
     var currentEvent: PlatformInputEvent? {
-        (screen.view.menuEvent as LoomInputEvent?)?.platformEvent ?? Platform.current.input.currentEvent
+        (screen.platformView.menuEvent as LoomInputEvent?)?.platformEvent ?? Platform.current.input.currentEvent
     }
 
     private func surfaceTakes(_ point: CGPoint) -> Bool {
-        surfaceTakes(local: screen.view.point(point, fromHost: screen.view.parentHost))
+        surfaceTakes(local: screen.platformView.point(point, fromHost: screen.platformView.parentHost))
     }
 
     private func surfaceTakes(local: CGPoint) -> Bool {
-        screen.view.interactiveElement(at: local)?.style.id == "surface"
+        screen.platformView.interactiveRegion(at: local)?.id == "surface"
     }
 
     private func surfaceTakes(event: PlatformInputEvent) -> Bool {
-        surfaceTakes(local: screen.view.point(event.locationInWindow, fromHost: nil))
+        surfaceTakes(local: screen.platformView.point(event.locationInWindow, fromHost: nil))
     }
 
     func layout() {
@@ -134,7 +140,7 @@ final class StoryChromeView {
     }
 
     func handle(_ name: String, _ arguments: [Value]) {
-        if screen.view.dispatch(name, arguments), screen.view.hasPendingUpdate { commit() }
+        if screen.platformView.dispatch(name, arguments), screen.platformView.hasPendingUpdate { commit() }
     }
 
     func setLoading(_ value: StoryLoading) {
@@ -165,7 +171,7 @@ final class StoryChromeView {
     func put(_ slot: String, _ value: Value) {
         guard published[slot] != value else { return }
         published[slot] = value
-        screen.view.set(slot, value)
+        screen.set(slot, value)
     }
 
     func beginBatchUpdates() {
@@ -177,7 +183,7 @@ final class StoryChromeView {
         batchDepth -= 1
         if batchDepth == 0, needsCommit {
             needsCommit = false
-            screen.view.updateNow()
+            screen.platformView.updateNow()
         }
     }
 
@@ -192,6 +198,6 @@ final class StoryChromeView {
             needsCommit = true
             return
         }
-        screen.view.updateNow()
+        screen.platformView.updateNow()
     }
 }
