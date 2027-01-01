@@ -30,7 +30,7 @@ final class LockdownConfirmationSession: LoomAppDataHost, LoomScreenLibrary {
 
     init(completion: @escaping (Bool) -> Void) {
         self.completion = completion
-        slider.hostView = { [weak self] in self?.screen?.loomView }
+        slider.hostView = { [weak self] in self?.screen?.platformView }
     }
 
     deinit {
@@ -39,14 +39,14 @@ final class LockdownConfirmationSession: LoomAppDataHost, LoomScreenLibrary {
     }
 
     func focus() {
-        guard let view = screen?.loomView else { return }
+        guard let view = screen?.platformView else { return }
         if let window = view.window, window.firstResponder !== view { window.makeFirstResponder(view) }
-        _ = view.handle("sliderRing", [.bool(Platform.current.input.currentEvent?.kind == .keyDown)])
+        _ = view.dispatch("sliderRing", [.bool(Platform.current.input.currentEvent?.kind == .keyDown)])
     }
 
     func dissolve(_ done: @escaping () -> Void) {
         guard cancelDestruction == nil else { return }
-        guard let view = screen?.loomView, let center = slider.releaseCenter, let panel = screen?.hostModal?.modal?.containerView, let backdrop = panel.superview, let host = panel.window?.contentView else {
+        guard let view = screen?.platformView, let center = slider.releaseCenter, let panel = screen?.hostModal?.modal?.containerView, let backdrop = panel.superview, let host = panel.window?.contentView else {
             done()
             return
         }
@@ -104,7 +104,7 @@ final class LockdownConfirmationSession: LoomAppDataHost, LoomScreenLibrary {
 
 final class ConfirmationSlider {
     private var displayOptionsObservation: PlatformObservation?
-    var hostView: () -> LoomView? = { nil }
+    var hostView: () -> (any LoomPageView)? = { nil }
     private lazy var particleField = ConfirmationParticleField()
     private lazy var particleSurface = Hosts.current.spriteSurface(particleField.pipeline, framebufferOnly: false, hasBackdrop: true) { [weak self] size in
         self?.size = CGSize(width: size.width, height: max(0, size.height - ConfirmationParticles.overflow * 2))
@@ -191,7 +191,7 @@ final class ConfirmationSlider {
     private func setTracksDrawn(_ drawn: Bool) {
         guard tracksDrawn != drawn else { return }
         tracksDrawn = drawn
-        _ = hostView()?.handle("sliderDrawing", [.bool(drawn)])
+        _ = hostView()?.dispatch("sliderDrawing", [.bool(drawn)])
     }
 
     private func ensureParticleLink() {
@@ -260,7 +260,7 @@ final class ConfirmationSlider {
         }
     }
 
-    private func sliderRect(in view: LoomView) -> CGRect? {
+    private func sliderRect(in view: any LoomPageView) -> CGRect? {
         view.pageRect(id: "slider")
     }
 
@@ -271,9 +271,8 @@ final class ConfirmationSlider {
     }
 
     var caption: (label: LoomCoreTextBackend.Label, rect: CGRect)? {
-        guard let view = hostView(), let slider = sliderRect(in: view), let text = view.elements(in: "caption", where: { $0.kind == .text }, limit: 1).first,
-              let rect = view.pageRect(id: text.style.id),
-              let label = LoomCoreTextBackend.Label.spans(text.style.spans, font: text.style.font, color: text.effectiveForeground, theme: view.theme) else { return nil }
+        guard let view = hostView(), let slider = sliderRect(in: view), let text = view.visualStyle(ofElement: "label"), let rect = view.pageRect(id: "label"),
+              let label = LoomCoreTextBackend.Label.spans(text.spans, font: text.font, color: text.foreground, theme: view.theme) else { return nil }
         return (label, CGRect(x: rect.minX - slider.minX, y: slider.maxY - rect.maxY, width: rect.width, height: rect.height))
     }
 
@@ -342,7 +341,7 @@ final class ConfirmationSlider {
         ashSurface.updateDrawableSize(scale: cgScale)
         particleSurface.updateDrawableSize(scale: cgScale)
         ensureParticleLink()
-        if reports { _ = hostView()?.handle("sliderShown", [.double(Double(displayedProgress))]) }
+        if reports { _ = hostView()?.dispatch("sliderShown", [.double(Double(displayedProgress))]) }
     }
 
     deinit {

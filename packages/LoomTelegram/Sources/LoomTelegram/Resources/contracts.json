@@ -11422,7 +11422,7 @@
       "family": "alert", "version": 1, "protected": true,
       "summary": "The slide-to-confirm track of a security confirmation: the capsule with its caption, the thumb at progress (0...1) in ink with the lock frame slot, the particle and ash slots the host draws, the keyboard focus ring and the release wave that restarts when wave changes. The caller handles the drag, scroll, keys and accessibility.",
       "parameters": ["progress", "ink", "caption", "ring = false", "drawing = false", "wave = 0", "shimmer = false", "width = 330", "height = 46"],
-      "events": {"link": [1]}, "ids": ["label", "caption", "thumb"], "roles": ["none"], "sizes": {},
+      "events": {"link": [1]}, "ids": ["track", "label", "caption", "thumb"], "roles": ["none"], "sizes": {},
       "sample": "progress: 0, ink: \"accent\", caption: \"Slide to confirm\""
     },
     "SearchFieldClear": {

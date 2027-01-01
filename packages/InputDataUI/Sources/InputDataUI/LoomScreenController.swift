@@ -898,7 +898,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     }
     static let formattedPages: Set<String> = ["poll.new", "poll.newtodo"]
     static let pagesOnLoomView: Set<String> = [
-        "alerts.lockdown_confirm", "audio.playerbar", "call.peer",
+        "audio.playerbar", "call.peer",
         "channel.eventlog", "chat.dice.stake",
         "chat.screen",
         "entertainment.emojies",

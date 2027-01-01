@@ -141,11 +141,11 @@ final class LockdownSettingsTests: XCTestCase {
     func testTheSliderOfTheQuestionShowsItsTrackAndThumb() throws {
         enable()
         disable()
-        let view = try XCTUnwrap(question().loomView), track = try XCTUnwrap(view.element(id: "slider")?.children.first), thumb = try XCTUnwrap(view.element(id: "thumb"))
-        XCTAssertEqual(try [track, thumb].map { try XCTUnwrap(view.theme.colorOrNil($0.style.background)) }, [theme.colors.grayBackground.cgColor, theme.colors.accent.cgColor])
-        _ = view.handle("sliderShown", [.double(1)])
+        let view = try XCTUnwrap(question().platformView), track = try XCTUnwrap(view.visualStyle(ofElement: "track")), thumb = try XCTUnwrap(view.visualStyle(ofElement: "thumb"))
+        XCTAssertEqual(try [track, thumb].map { try XCTUnwrap(view.theme.colorOrNil($0.background)) }, [theme.colors.grayBackground.cgColor, theme.colors.accent.cgColor])
+        _ = view.dispatch("sliderShown", [.double(1)])
         view.updateNow()
-        XCTAssertEqual(try view.theme.colorOrNil(XCTUnwrap(view.element(id: "thumb")).style.background), theme.colors.redUI.cgColor)
+        XCTAssertEqual(try view.theme.colorOrNil(XCTUnwrap(view.visualStyle(ofElement: "thumb")).background), theme.colors.redUI.cgColor)
     }
 
     func testWithoutAWindowTheModeStaysOn() {

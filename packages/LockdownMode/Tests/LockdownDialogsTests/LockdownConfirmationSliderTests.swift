@@ -54,7 +54,7 @@ final class LockdownConfirmationSliderTests: XCTestCase {
             disableLockdownMode(for: window, title: "Title", information: "Information", action: "Turn Off")
             let modal = try XCTUnwrap(LoomModals.controllers(in: window).last as? LoomScreenModal)
             let session = try XCTUnwrap(modal.screen.host(LockdownConfirmationSession.self))
-            modal.screen.loomView?.updateNow()
+            modal.screen.platformView?.updateNow()
             let caption = try XCTUnwrap(session.slider.caption)
             XCTAssertEqual(caption.rect.midX, 165, accuracy: 1)
             XCTAssertEqual(caption.rect.midY, 23, accuracy: 1)

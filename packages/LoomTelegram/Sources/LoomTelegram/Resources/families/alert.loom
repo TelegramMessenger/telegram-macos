@@ -191,7 +191,7 @@ component ModerationPage(layout) {
 component ConfirmSlider(progress, ink, caption, ring = false, drawing = false, wave = 0, shimmer = false, width = 330, height = 46) {
     let thumb = height - 8
     ZStack(alignment: .topLeading) {
-        Rect().background(.grayBackground).cornerRadius(height / 2).frame(width: width, height: height).opacity(drawing ? 0 : 1)
+        Rect().background(.grayBackground).cornerRadius(height / 2).frame(width: width, height: height).opacity(drawing ? 0 : 1).id("track")
         Media("lockdownConfirm:particles").frame(width: width, height: height + 48).offset(y: -24).accessibility(role: "none")
         ZStack(alignment: .center) {
             RichLabel(spans: [["text": caption]], role: "textBold", loading: shimmer).lineLimit(1).textAlign(.center).id("label")
