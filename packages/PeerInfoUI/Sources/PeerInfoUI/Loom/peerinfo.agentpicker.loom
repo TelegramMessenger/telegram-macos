@@ -14,6 +14,7 @@ meta structuralAnimation = 0
 
 import "./peer.info.agent-icon.loom"
 import agents
+import ui
 
 state agentIcons = [:]
 state mode = "model"
@@ -87,6 +88,12 @@ on input(id, text) {
             }
         }
     }
+}
+
+on key(name) {
+    if name == "escape" && search != "" && picker.active {
+        emit("input", "agent_model_search", "")
+    } else { ui.pass() }
 }
 
 on open(id) {
