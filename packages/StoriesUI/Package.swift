@@ -45,6 +45,12 @@ let macOnlyScreenTests = [
 let systemPackages: [Package.Dependency] = portableOnly
     ? [.package(name: "TelegramEngine", path: engine), .package(name: "Strings", path: "../Strings"), .package(name: "FoundationUtils", path: "../FoundationUtils")]
     : [.package(name: "LoomAppKit", path: "../LoomAppKit")]
+let nativeFolders = ["webrtc/build/webrtc", "openssl/build/openssl/lib", "ffmpeg/build/ffmpeg/lib", "OpenH264/build/output/lib", "libvpx/build/libvpx/lib", "dav1d/build/dav1d/lib",
+                     "libopus/build/libopus/lib", "Mozjpeg/build", "tde2e/build/tde2e/lib"]
+let nativeLibraries = ["mac_framework_objc_static", "ssl", "crypto", "avformat", "avcodec", "swresample", "avutil", "openh264", "vpx", "dav1d", "opus", "jpeg", "tde2e", "tdutils"]
+let callLinks: [LinkerSetting] = [.unsafeFlags(nativeFolders.map { "-L\(Context.packageDirectory)/../../core-xprojects/\($0)" } + nativeLibraries.map { "-l" + $0 })]
+    + ["VideoToolbox", "CoreMedia", "AudioToolbox", "CoreAudio", "AVFoundation", "ScreenCaptureKit"].map { .linkedFramework($0) }
+    + ["z", "bz2", "iconv", "c++"].map { .linkedLibrary($0) }
 let screens: [Target] = [
     .target(name: "StoryContent", dependencies: [.product(name: "ChatPermissions", package: "ChatModeTypes"), .product(name: "LoomApp", package: "Loom")] + content),
     .testTarget(name: "StoryContentTests", dependencies: [
@@ -69,7 +75,8 @@ let screens: [Target] = [
         ] + (["LoomTelegramAPI", "FeatureNavigation", "ChatCore", "SharedCore", "TelegramContext", "ChatModeTypes", "InputDataUI", "TelegramTheme", "InputTextView", "InstantPageRendering", "MediaRecorder"] + (portableOnly ? [] : ["LoomAppKit"]))
             .map { .product(name: $0, package: $0) },
         path: "Tests/StoriesUITests",
-        exclude: portableOnly ? macOnlyScreenTests : []),
+        exclude: portableOnly ? macOnlyScreenTests : [],
+        linkerSettings: portableOnly ? [] : callLinks),
 ]
 
 let package = Package(
