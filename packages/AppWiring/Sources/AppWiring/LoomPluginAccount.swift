@@ -197,7 +197,7 @@ public final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
             guard let screen = LoomScreens.controller("plugin.settings", context: context, state: interface.settingsState(), native: ["images": interface.settingsImages],
                 onClose: { [weak interface] in interface?.closeSettings() }) as? LoomScreenController else { return }
             screen.onEvent = { [weak self, weak interface, weak screen] action, args in
-                let source = LoomPluginInterface.morphSource(of: screen?.loomView)
+                let source = LoomPluginInterface.morphSource(of: screen?.platformView)
                     ?? (action == "add" ? { [weak screen] in screen?.navigationBarSurface?.interactionView(id: "navigation.action.0") ?? screen?.navigationBarSurface } : nil)
                 if action == "details", let id = args.first?.asString, !id.isEmpty {
                     self?.showPluginDetailsModal(id, source: source)
@@ -242,7 +242,7 @@ public final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
             }
         ) else { return }
         modal.screen.onEvent = { [weak interface, weak modal] action, args in
-            interface?.handleSettingsAction(action, args: args, source: LoomPluginInterface.morphSource(of: modal?.screen.loomView))
+            interface?.handleSettingsAction(action, args: args, source: LoomPluginInterface.morphSource(of: modal?.screen.platformView))
         }
         if interface.settingsChanged == nil {
             interface.settingsChanged = { [weak self] state in self?.updateDetails(state) }

@@ -1328,9 +1328,8 @@ public final class LoomPluginInterface {
         return shown
     }
 
-    public static func morphSource(of view: LoomView?) -> (() -> AnyObject?)? {
-        guard let view, view.isHandlingDirectInput, let id = view.activeElement?.style.id, !id.isEmpty else { return nil }
-        return { [weak view] in view?.interactionView(id: id) }
+    public static func morphSource(of view: (any LoomPageView)?) -> (() -> AnyObject?)? {
+        view?.openingID.map { id in { [weak view] in view?.interactionView(id: id) } }
     }
 
     func isDirectInput(_ view: any LoomPageView) -> Bool {
