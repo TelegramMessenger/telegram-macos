@@ -664,6 +664,10 @@ impl<'a> Reader<'a> {
                         }
                     }
                 }
+                Sign::Ascii(b'%') if !self.keeps_spaces && !self.source[..start].ends_with(|c: char| c.is_ascii_digit()) => {
+                    self.at += self.source[self.at..].find(['\n', '\r']).unwrap_or(self.source.len() - self.at);
+                    continue;
+                }
                 Sign::Ascii(byte) => match self.character(byte, start) {
                     Some((kind, text)) => self.append_text(&mut list, kind, text),
                     None => continue,

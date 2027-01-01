@@ -71,6 +71,10 @@ Swift left out a character outside ASCII that no rule names, so `x⁻¹` was dra
 
 A Latin or Greek letter with one combining mark that has no composed form in the Swift table is drawn with the accent of the matching command, so `x` with U+0304 is `\bar{x}`. Swift dropped the letter and the mark. This is an intended difference, and `compare.py` applies the same rule. This changes 74 of the 42,595 entries in `tests/layout.hashes` and 74 of the 30,753 entries in `tests/reading.hashes`.
 
+## Comments
+
+Swift dropped `%` and drew the rest of the line, so `x = 1 % note` showed the letters of the note. As in TeX, the crate skips a `%` and the rest of its line. Two cases differ from TeX, so that users do not lose text: a `%` directly after a digit, as in `50% of x`, and a `%` in `\text` are read as before. `compare.py` makes the same change in the old Swift. This changes 42 of the 42,595 entries in `tests/layout.hashes` and 51 of the 30,753 entries in `tests/reading.hashes`, all with a `%`.
+
 ## Tests
 
 `cargo test --release` compares 30,000 formulas with the trees and 42,000 with the layouts of Swift recorded in `tests`.
