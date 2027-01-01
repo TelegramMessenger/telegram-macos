@@ -106,27 +106,23 @@ final class FormulaMarksTests: XCTestCase {
         check(formula, [
             .text("1", size: 20, at: .zero, origin: CGPoint(x: 0, y: 0.44)),
             .text("234", size: 20, at: .zero, origin: CGPoint(x: 10, y: 0.44)),
-            .glyphs([formula.drawing.font.glyph(named: "uni27F6")], offsets: [.zero], size: 20, stretch: 1.1392, at: CGPoint(x: 10, y: 17.98)),
-        ], size: CGSize(width: 40, height: 29))
+            .glyphs([formula.drawing.font.glyph(named: "arrowright.lft")], offsets: [.zero], size: 20, stretch: 1, at: CGPoint(x: 10, y: 16.58)),
+            .glyphs([formula.drawing.font.glyph(named: "arrowright.ex")], offsets: [.zero], size: 20, stretch: 1.7226, at: CGPoint(x: 19.195, y: 16.58)),
+            .glyphs([formula.drawing.font.glyph(named: "arrowright.rt")], offsets: [.zero], size: 20, stretch: 1, at: CGPoint(x: 29.86, y: 16.58)),
+        ], size: CGSize(width: 40, height: 27))
     }
 
     func testVectorStaysShortWhileArrowsStretchInTheirOwnDirection() throws {
-        let arrows = [
-            ("vec", "uni20D7.h1"), ("overleftarrow", "uni27F5"),
-            ("overrightarrow", "uni27F6"), ("overleftrightarrow", "uni27F7")
-        ]
-        for (command, name) in arrows {
-            let latex = "\\\(command){123456}"
-            let drawing = try XCTUnwrap(MTMathRenderer.render(latex: latex, fontSize: 20, fonts: fonts)).drawing
-            guard case let .glyphs(ids, _, _, stretch, point) = drawing.marks.last else { return XCTFail(latex) }
-            XCTAssertEqual(ids.map(drawing.font.name(of:)), [name], latex)
-            if command == "vec" {
-                XCTAssertEqual(stretch, 1)
-                XCTAssertGreaterThan(point.x, 0)
-            } else {
-                XCTAssertGreaterThan(stretch, 1, latex)
-                XCTAssertEqual(point.x, 0, latex)
+        for (command, name) in [("vec", "uni20D7.h1"), ("overleftarrow", "arrowleft"), ("overrightarrow", "arrowright"), ("overleftrightarrow", "arrowboth")] {
+            let drawing = try formula("\\\(command){123456}").drawing
+            let signs = drawing.marks.compactMap { mark -> (name: String?, stretch: CGFloat, x: CGFloat)? in
+                guard case let .glyphs(ids, _, _, stretch, point) = mark else { return nil }
+                return (drawing.font.name(of: ids[0]), stretch, point.x)
             }
+            let isVector = command == "vec"
+            XCTAssertEqual(signs.map(\.name), isVector ? [name] : ["lft", "ex", "rt"].map { "\(name).\($0)" }, command)
+            XCTAssertEqual(signs.map { $0.stretch > 1 }, isVector ? [false] : [false, true, false], command)
+            XCTAssertEqual(signs[0].x > 0, isVector, command)
         }
     }
 

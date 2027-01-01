@@ -46,22 +46,13 @@ impl Typesetter<'_> {
     fn accent_mark(&mut self, mark: Mark, base: Id, letter: Option<&Letter>, size: f64) -> Id {
         let Node { ascent, width, .. } = self.nodes[base];
         let height = ascent - least(ascent, self.units(Constant::AccentBaseHeight, size));
-        let arrow = |typesetter: &mut Self, character: char| {
-            let glyph = typesetter.font.glyph_of(character);
-            typesetter.stretched(glyph, width * 1.1, size / 6.0, base, size)
-        };
         match mark {
             Mark::Vector => {
                 let accent = self.wide_glyph(self.font.glyph_of('\u{20D7}'), 1.0, size, true);
                 self.nodes[accent].at = Point { x: (width - self.nodes[accent].width) / 2.0, y: height };
                 accent
             }
-            Mark::WideHat | Mark::WideTilde => {
-                self.stretched(self.font.glyph_of(mark.character()), width, 0.0, base, size)
-            }
-            Mark::LeftArrow => arrow(self, '\u{2190}'),
-            Mark::RightArrow => arrow(self, '\u{2192}'),
-            Mark::BothArrow => arrow(self, '\u{2194}'),
+            Mark::WideHat | Mark::WideTilde => self.stretched(self.font.glyph_of(mark.character()), base, size),
             _ => {
                 let accent = self.wide_glyph(self.font.glyph_of(mark.character()), width, size, false);
                 let center = letter.map_or(width / 2.0, |letter| self.top_accent(letter.glyph, size));
@@ -99,15 +90,14 @@ impl Typesetter<'_> {
         id
     }
 
-    fn stretched(&mut self, glyph: u16, longest: f64, padding: f64, base: Id, size: f64) -> Id {
+    fn stretched(&mut self, glyph: u16, base: Id, size: f64) -> Id {
         let Node { ascent, width, .. } = self.nodes[base];
         let gap = self.units(Constant::UpperLimitGapMin, size);
-        let id = self.wide_glyph(glyph, longest, size, true);
+        let id = self.wide_glyph(glyph, width, size, true);
         let Node { part, width: own, .. } = self.nodes[id];
-        let fit = own < width || (padding == 0.0 && width > 0.0);
-        if let (true, Part::Sign { size_stretch_shift, .. }) = (fit, part) {
-            self.nodes.change(size_stretch_shift, [size, (width + padding) / own, 0.0]);
-            self.nodes[id].width = width + padding;
+        if let (true, Part::Sign { size_stretch_shift, .. }) = (width > 0.0, part) {
+            self.nodes.change(size_stretch_shift, [size, width / own, 0.0]);
+            self.nodes[id].width = width;
         } else {
             self.nodes[id].at.x = (width - own) / 2.0;
         }

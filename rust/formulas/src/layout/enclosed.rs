@@ -3,7 +3,7 @@ use super::line::Line;
 use super::nodes::{Chain, Id, Node, Part};
 use crate::font::Constant;
 use crate::formula::{Delimiter, DelimiterSize, List};
-use crate::numbers::{Point, least, most};
+use crate::numbers::{Point, most};
 
 impl Typesetter<'_> {
     pub(super) fn inner(&mut self, list: List, sides: [Delimiter; 2], height: DelimiterSize, line: Line) -> Id {
@@ -81,28 +81,17 @@ impl Typesetter<'_> {
         self.nodes.add(Part::Bar { middle_thickness }, [ascent, descent, width])
     }
 
-    pub(super) fn brace(&mut self, list: List, is_above: bool, line: Line) -> Id {
+    pub(super) fn spanned(&mut self, list: List, sign: char, is_above: bool, line: Line) -> Id {
         let size = self.style_size(line);
         let inner = self.line_or_empty(list, line);
         let Node { ascent, descent, width, .. } = self.nodes[inner];
-        let glyph = self.font.glyph_of(if is_above { '\u{23DE}' } else { '\u{23DF}' });
-        let (pieces, length) = self.wide_pieces(glyph, width, size);
-        let (mut bottom, mut top) = (f64::MAX, f64::MIN);
-        for (glyph, _) in &pieces {
-            let bounds = self.metrics(*glyph, size).1;
-            (bottom, top) = (least(bottom, bounds.y), most(top, bounds.top()));
-        }
+        let sign = self.wide_sign(self.font.glyph_of(sign), width, size);
         let gap = self.units(Constant::OverbarVerticalGap, size);
-        let y = if is_above { ascent + gap - bottom } else { -(descent + gap) - top };
-        let whole = most(width, length);
+        let y = if is_above { ascent + gap - sign.bottom } else { -(descent + gap) - sign.top };
+        let whole = most(width, sign.width);
         let mut chain = Chain::default();
         self.nodes.append(&mut chain, inner, Point { x: (whole - width) / 2.0, y: 0.0 });
-        for (glyph, along) in pieces {
-            let (advance, bounds) = self.metrics(glyph, size);
-            let pieces = self.single_piece(glyph);
-            let piece = self.sign(pieces, size, 0.0, [bounds.top(), -bounds.y, advance]);
-            self.nodes.append(&mut chain, piece, Point { x: (whole - length) / 2.0 + along, y });
-        }
+        self.nodes.append(&mut chain, sign.signs, Point { x: (whole - sign.width) / 2.0, y });
         self.nodes.list(chain)
     }
 
