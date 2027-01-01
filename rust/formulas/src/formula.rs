@@ -249,6 +249,7 @@ pub enum Content {
     Brace { list: List, is_above: bool },
     Phantom { list: List, has_width: bool, has_height: bool },
     Crossed { list: List, rises: bool, falls: bool },
+    Resized { list: List, left_halves: u8, has_width: bool, has_ascent: bool, has_descent: bool },
     Middle(Delimiter),
     Space(i16),
     Rule { width: i16, height: i16, raise: i16 },

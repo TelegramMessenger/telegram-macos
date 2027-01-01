@@ -34,6 +34,7 @@ pub(super) enum Part {
     Bar { middle_thickness: Values<2> },
     Accented { inner: Id, mark: Id },
     Rule { thickness: Values<1> },
+    Shifted { inner: Id, shift: Values<1> },
     Crossed { inner: Id, rises: bool, falls: bool, thickness: Values<1> },
 }
 

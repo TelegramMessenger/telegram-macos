@@ -503,6 +503,26 @@ impl<'a> Reader<'a> {
         Atom::new(kind, Content::Text(self.added_sign(sign)))
     }
 
+    fn read_smash(&mut self) -> Fallible<Atom> {
+        let (mut has_ascent, mut has_descent) = (false, false);
+        self.skip_whitespace();
+        if self.takes(b'[') {
+            (has_ascent, has_descent) = (true, true);
+            while !self.takes(b']') {
+                if self.takes(b't') {
+                    has_ascent = false;
+                } else if self.takes(b'b') {
+                    has_descent = false;
+                } else {
+                    return Err(error(ErrorCode::InvalidCommand, "Invalid option for \\smash"));
+                }
+            }
+        }
+        let list = self.read()?;
+        let content = Content::Resized { list, left_halves: 0, has_width: true, has_ascent, has_descent };
+        Ok(Atom::new(Kind::Underline, content))
+    }
+
     fn read(&mut self) -> Fallible<List> {
         self.read_list(Until::One).map(|list| list.first)
     }
@@ -1031,6 +1051,16 @@ impl<'a> Reader<'a> {
             Command::Phantom { has_width, has_height } => {
                 Atom::new(Kind::Underline, Content::Phantom { list: self.read()?, has_width, has_height })
             }
+            Command::Lap { left_halves, is_text } => {
+                let list = if is_text {
+                    self.read_styled(Command::Font { style: FontStyle::Roman, keeps_spaces: true })?.first
+                } else {
+                    self.read()?
+                };
+                let content = Content::Resized { list, left_halves, has_width: false, has_ascent: true, has_descent: true };
+                Atom::new(Kind::Underline, content)
+            }
+            Command::Smash => self.read_smash()?,
             Command::Cross { rises, falls } => {
                 Atom::new(Kind::Underline, Content::Crossed { list: self.read()?, rises, falls })
             }
