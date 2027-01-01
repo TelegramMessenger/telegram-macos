@@ -6,6 +6,7 @@
   "width": 480,
   "height": 760,
   "scenarios": {
+    "silent": {"libraries": {"aiProfile.addAgent": {"value": true, "delayMs": 45000}, "aiProfile.removeAgent": {"value": true, "delayMs": 45000}}},
     "main": {"libraries": {"aiProfile.chat": {"value": {"ready": true, "title": "General", "mainTitle": "Assistant", "main": true, "project": "", "projects": [], "pinned": false, "chatList": true, "peer": false, "agents": [], "custom": []}}}},
     "noagents": {"libraries": {"aiProfile.chat": {"value": {"ready": true, "title": "Trip", "mainTitle": "General", "main": false, "project": "", "projects": [], "pinned": false, "chatList": true, "peer": true, "agents": [], "custom": []}}}},
     "dark": {"theme": "dark"}
