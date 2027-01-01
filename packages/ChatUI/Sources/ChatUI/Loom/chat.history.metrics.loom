@@ -5,7 +5,7 @@ meta row = [
     "plainAdminBadgeStatusOverlap": 2, "centeredThreadTailInset": 8, "timestampBottomInset": 6,
     "timestampBareOverlayInset": 2, "timestampOverlayTrailingOffset": 5,
     "timestampOverlayBottomOffset": 2, "timestampOverlayMinimumX": 20, "timestampTranscriptionGap": 5,
-    "timestampIncomingVideoTrailingInset": 40, "forwardHeaderAccent": 0, "reactionFileTint": 0,
+    "timestampIncomingVideoTrailingInset": 40, "forwardHeaderAccent": 0, "reactionFileTint": 0, "servicePhotoSize": 200, "serviceTopMargin": 0, "inlineButtonHeight": 34, "inlineButtonInset": 4,
     "bubbleGap": 4, "bubbleGroupGap": 4, "avatarSize": 36, "avatarLeft": 13,
     "avatarLift": 1, "fileButton": 40, "fileButtonGap": 10, "wideAvatars": 1,
     "pollMaxWidth": 300, "pollContentInset": 11, "pollAnswerLeading": 46, "pollAnswerTrailing": 42,

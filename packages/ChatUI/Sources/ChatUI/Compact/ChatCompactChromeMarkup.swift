@@ -26,7 +26,8 @@ extension ChatCompactChrome {
         var height: CGFloat { keyboard(width: 0, scale: 1)?["height"]?.asFiniteDouble ?? 0 }
 
         func keyboard(width: CGFloat, scale: CGFloat) -> LoomRecord? {
-            ChatHistoryStatus.plan("keyboardText", ["width": .double(width), "scale": .double(scale), "rows": .list(rows.map { .int($0.count) })])
+            ChatHistoryStatus.plan("keyboardText", ["width": .double(width), "scale": .double(scale), "rows": .list(rows.map { .int($0.count) }),
+                                                    "keyHeight": .double(ChatHistoryMetrics.current.inlineButtonHeight), "keyInset": .double(ChatHistoryMetrics.current.inlineButtonInset)])
         }
     }
 
@@ -45,6 +46,7 @@ extension ChatCompactChrome {
             ChatHistoryStatus.plan("keyboard", [
                 "box": ChatLoomDrawnRecord.rect(box), "above": .list(above.map { $0.map(ChatLoomDrawnRecord.rect) ?? .null }), "gap": .double(gap),
                 "list": .bool(list), "leading": .bool(leading), "width": .double(width), "scale": .double(scale),
+                "keyHeight": .double(ChatHistoryMetrics.current.inlineButtonHeight),
                 "rows": .list(rows.map { .list($0.map { ["text": ChatHistoryStatus.size($0.text.layoutSize), "icon": ChatHistoryStatus.size($0.source.icon?.backingSize)] }) })
             ])?["rows"]?.asList
         }

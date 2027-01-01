@@ -70,7 +70,8 @@ func audioRow(f, stamps) {
     let top = video ? 2 : m.rowTopOffset
     let header = f.header + (f.header > 0 ? gap : 0) + (video || f.reply == nil ? 0 : f.reply + (f.header > 0 ? 0 : gap))
     let comments = f.comments[1] ?? 0
-    let reactions = f.reactions == nil ? 0 : (video ? m.mediaReactionGap : gap) + f.reactions[1]
+    let below = m.bareMediaReactionGap ?? m.mediaReactionGap
+    let reactions = f.reactions == nil ? 0 : (video ? below : gap) + f.reactions[1]
     let body = f.size[1] + top * 2 + header + (f.dateBelow ? f.height : 0)
         + (f.caption == nil ? 0 : f.caption[1] + gap) + comments + (video ? 0 : reactions)
     let height = f.replyBottom == nil ? body : max(max(body, 48), f.replyBottom + top)
@@ -86,7 +87,7 @@ func audioRow(f, stamps) {
         : !leading ? end - right.stampWidth : f.transcribe ? end + m.timestampTranscriptionGap : end - m.timestampIncomingVideoTrailingInset
     let stampY = (video ? media.y + media.h : height - 2 - m.timestampBottomInset) - f.height - comments
     let outside = video && f.reactions != nil ? mediaRect(leading ? x + 6 : end - f.reactions[0],
-        height - 2 + m.mediaReactionGap, f.reactions[0], f.reactions[1]) : nil
+        height - 2 + below, f.reactions[0], f.reactions[1]) : nil
     return ["height": height + (video ? reactions : 0), "leading": leading, "top": top, "right": right,
         "bubble": mediaRect(x, 2, width, height - 4), "media": media, "rightX": stampX + (video ? 4 : 0),
         "stamp": mediaRect(stampX, stampY, right.stampWidth, f.height), "caption": details.caption,
@@ -114,7 +115,8 @@ func mediaRow(f, stamps) {
     let captionH = above || f.caption == nil || f.empty ? 0 : f.caption[1] + gap + (!inside && f.last > available ? stampH : 0)
     let flushBottom = inset == 0 && !inside && (f.comments[1] ?? 0) == 0
     let bottom = f.bubble && overlay ? (flushBottom ? 2 : gap - inset * 2 - 2) : top
-    let reactionH = f.reactions == nil ? 0 : m.mediaReactionGap + f.reactions[1]
+    let reactionGap = inside ? m.mediaReactionGap : m.bareMediaReactionGap ?? m.mediaReactionGap
+    let reactionH = f.reactions == nil ? 0 : reactionGap + f.reactions[1]
     let stampRow = stampH + (overlay && m.mediaOverlayInset == nil ? top - bottom + m.timestampOverlayBottomOffset : 0)
     let insideH = inside ? reactionH + (f.reactions[0] > available ? stampRow : 0) : 0
     let body = max(stampH + 8, f.size[1] + y + bottom + captionH + insideH) + (f.comments[1] ?? 0)
@@ -132,8 +134,8 @@ func mediaRow(f, stamps) {
     let stampY = (overlay && m.mediaOverlayInset != nil ? y + f.size[1] - stampH - m.mediaOverlayInset
         : stampTop - (overlay ? m.timestampOverlayBottomOffset : 0) - (f.comments[1] ?? 0))
     let anchor = above || caption == nil ? mediaRect(mediaX, y, f.size[0], f.size[1]) : caption
-    let rx = inside ? anchor.x : leading ? x + 6 : end - f.reactions[0]
-    let ry = (inside ? anchor.y + anchor.h : body - 2) + m.mediaReactionGap
+    let rx = inside ? anchor.x - (m.reactionOutset ?? 0) : leading ? x + 6 : end - f.reactions[0]
+    let ry = (inside ? anchor.y + anchor.h : body - 2) + reactionGap
     return ["height": body + (inside ? 0 : reactionH) + f.bottom, "leading": leading, "overlay": overlay,
         "bubble": mediaRect(x, 2, width, body - 4), "media": mediaRect(mediaX, y, f.size[0], f.size[1]),
         "caption": caption, "badge": badge, "reactions": f.reactions == nil ? nil : mediaRect(rx, ry, f.reactions[0], f.reactions[1]),

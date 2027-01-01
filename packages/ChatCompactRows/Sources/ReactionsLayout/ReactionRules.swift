@@ -4,10 +4,25 @@ import LoomApp
 public struct ReactionMetrics {
     public let reactionSize: CGSize
     public let avatarSize: CGSize
-    public let insetOuter: CGFloat
-    public let insetInner: CGFloat
+    public let leading, trailing, padding: CGFloat
+    public let counterGap, gap: CGFloat
+    public let avatarStep: CGFloat?
 
-    public static let standard = ReactionMetrics(reactionSize: CGSize(width: 16, height: 16), avatarSize: CGSize(width: 20, height: 20), insetOuter: 10, insetInner: 5)
+    public static let standard = ReactionMetrics { _ in nil }
+
+    public init(_ value: (String) -> CGFloat?) {
+        let icon = value("reactionIcon") ?? 16
+        reactionSize = CGSize(width: icon, height: icon)
+        avatarSize = CGSize(width: 20, height: 20)
+        leading = value("reactionLeading") ?? 10
+        trailing = value("reactionTrailing") ?? leading
+        padding = value("reactionPadding") ?? 5
+        counterGap = value("reactionCounterGap") ?? 5
+        gap = value("reactionGap") ?? 5
+        avatarStep = value("reactionAvatarStep")
+    }
+
+    public func contentGap(avatars: Bool) -> CGFloat { avatars && avatarStep != nil ? 1 : counterGap }
 }
 
 public struct ReactionChip {
@@ -49,8 +64,9 @@ public struct ReactionRules {
     }
 
     public func rows(_ chips: [ReactionChip], metrics: ReactionMetrics, width: CGFloat) -> ReactionRows? {
-        let facts: Value = ["width": .double(width), "gap": .double(metrics.insetInner), "edge": .double(metrics.insetOuter),
-                            "icon": .double(metrics.reactionSize.width), "height": .double(metrics.reactionSize.height + 2 * metrics.insetInner)]
+        let facts: Value = ["width": .double(width), "gap": .double(metrics.gap), "edge": .double(metrics.leading), "trailing": .double(metrics.trailing),
+                            "counter": .double(metrics.counterGap), "avatar": metrics.avatarStep.map { .double($0) } ?? .null,
+                            "icon": .double(metrics.reactionSize.width), "height": .double(metrics.reactionSize.height + 2 * metrics.padding)]
         guard case let .record(plan)? = decide("measure", [.list(chips.map(\.facts)), facts]),
               case let .list(frames)? = plan["frames"], frames.count == chips.count else { return nil }
         return ReactionRows(frames: frames.map { Self.rect($0) ?? .zero },

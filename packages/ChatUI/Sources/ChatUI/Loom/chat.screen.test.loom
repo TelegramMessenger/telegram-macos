@@ -309,6 +309,13 @@ test "a short input measurement cannot displace the bottom of a flat composer" {
     expect(screenPlacement(["w": 600, "h": 700, "inputHeight": 40, "themeSelector": false, "headerHeight": 0, "overflow": 0, "barHeight": 54, "inset": 0, "shadowWidth": 600, "windowHeight": 700, "shadowX": 0, "vertical": false, "hasHistory": true, "stripMetrics": ["composer": "bar", "tokens": ["composerHeight": 46]]]).input == [0, 654, 600, 46])
 }
 
+test "A skin sets how far the round buttons stand from the edges and from each other" {
+    expect(floatingPlacement(["h": 700, "w": 400, "inputHeight": 52, "scrollerHidden": false, "edgeRight": 17, "edgeBottom": 15]).nav[0].x == 330)
+    expect(floatingPlacement(["h": 700, "w": 400, "inputHeight": 52, "scrollerHidden": false, "edgeRight": 17, "edgeBottom": 15]).nav[0].y == 580)
+    expect(floatingPlacement(["h": 700, "w": 400, "inputHeight": 52, "scrollerHidden": false, "badges": ["mentions": 2, "reactions": 1], "step": 66]).nav[1].y == 512)
+    expect(floatingPlacement(["h": 700, "w": 400, "inputHeight": 52, "scrollerHidden": false, "badges": ["mentions": 2, "reactions": 1], "step": 66]).nav[2].y == 446)
+}
+
 test "recording aligns the visible scroll circle with the other controls" {
     expect(floatingPlacement(["h": 700, "w": 400, "inputHeight": 52, "scrollerHidden": false, "recording": false]).nav[0].y == 578)
     expect(floatingPlacement(["h": 700, "w": 400, "inputHeight": 52, "scrollerHidden": false, "recording": true]).nav[0].y == 566)
@@ -4627,6 +4634,26 @@ test "the history and the header agree on the first layout with stacked panels" 
             ["key": "r", "kind": "pendingrequests"], ["key": "t", "kind": "translate"]]], ["w": 460, "inset": 12, "back": true], nil])
     expect(headerArea[3] == 240 && screenPlacement(resolved(laidOut)).content == headerArea[3])
     expect(placing.d == 0 && stack.duration == 0 && !stack.animated)
+}
+
+test "a look names how far from the end the scroll button comes, and unread messages bring it sooner" {
+    set(stripMetrics: ["tokens": ["scrollButtonDistance": 480]])
+    handle("scroll", args: [0, true, false, false])
+    handle("scroll", args: [300, nil, false, false])
+    expect(scroller.hidden)
+    handle("unread", args: [["messages": 2, "mentions": 0, "reactions": 0, "pollVotes": 0]])
+    expect(!scroller.hidden && scroller.fadesIn)
+    handle("unread", args: [["messages": 0, "mentions": 0, "reactions": 0, "pollVotes": 0]])
+    expect(scroller.hidden)
+    handle("scroll", args: [480, nil, false, false])
+    expect(!scroller.hidden)
+    handle("unread", args: [["messages": 2, "mentions": 0, "reactions": 0, "pollVotes": 0]])
+    handle("scroll", args: [300, nil, false, false])
+    expect(!scroller.hidden)
+    handle("scroll", args: [20, nil, false, false])
+    expect(scroller.hidden)
+    handle("unread", args: [["messages": 0, "mentions": 0, "reactions": 0, "pollVotes": 0]])
+    expect(scroller.hidden)
 }
 
 test "the first nonempty history shows the scroll button immediately" {

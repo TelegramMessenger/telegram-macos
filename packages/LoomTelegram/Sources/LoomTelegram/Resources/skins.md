@@ -189,8 +189,9 @@ The integer keys in `style.tokens` follow these ranges.
 | bubbleRadius | 0–24 | Message bubble corner radius, 16 by default |
 | bubbleRadiusSmall | 0–24 | Corner radius on the side where a bubble touches a grouped neighbour, at most bubbleRadius, 8 by default |
 | bubbleLinkUnderline | 0–1 | 0 shows links in message bubbles without a line under them. A link in the same colour as the text keeps its line. 1 by default |
+| bubbleCodeColor | 0–1 | 1 writes code in message bubbles in `monospacedCodeBubble_*` and `monospacedPreBubble_*` of the palette. 0, the default, writes it in the colour of the text |
 | metaFontSize | 9–16 | Size of the time, edited mark, views and admin rank in bubbles, 11 by default |
-| nameFontWeight | 400–700 | Weight of the author name and the "via @bot" line at the top of a bubble: 400 regular, 500 medium (the default, from `chat.history.fonts`), 600 semibold, 700 bold |
+| nameFontWeight | 400–700 | Weight of the author name, the "via @bot" line and the accented "Forwarded from" header at the top of a bubble: 400 regular, 500 medium (the default, from `chat.history.fonts`), 600 semibold, 700 bold |
 | channelPostName | 0–1 | 1 puts the name of the channel at the top of each of its posts, above "Forwarded from". 0 by default |
 | bubblePadding | 4–24 | Horizontal text padding inside a message bubble, 11 by default |
 | chatHeaderHeight | 40–80 | Height of the chat header bar when `chatHeader.layout` is bar, 54 by default |
@@ -210,6 +211,9 @@ The integer keys in `style.tokens` follow these ranges.
 | chatListBarHeight | 0–80 | With a drawer slot (`chatList.leading`), the main chat list header is one row this tall: the drawer button, then the search field with the stories and the proxy button inside it. The folder column puts the drawer button in a block of the same height at its top. An archive without a search field takes this height too. 0 keeps the two-row header |
 | chatListSearchHeight, chatListSearchInset, chatListSearchLead | 24–48, 0–24, 30–80 | The one-row search field's height, its side margins, and its leading edge when the drawer button shares the row (38, 12 and 48 by default) |
 | headerTitleLeading, archiveSearch | 0–1 | 1 puts the chat list title at the leading edge after the back button; 0 removes the archive's search field |
+| scrollButtonDistance | 80–1000 | How far above the last message the button that returns to it appears, 80 by default |
+| scrollButtonRight, scrollButtonBottom | 0–40 | From the circle of that button to the right edge and to the composer, 11 and 17 by default |
+| scrollButtonStep | 44–80 | From one of the round buttons (mentions, reactions, votes) to the one above it. Without it they stand 50 and 56 apart |
 | topicColumnWidth | 56–120 | Width of the vertical topic column beside a forum or monoforum chat, 80 by default; each tab comes from the `MonoforumTab` contract |
 | composerHeight | 40–80 | Height of the composer bar with one line of text when `composer.layout` is bar, 52 by default; the buttons stay centred in it |
 | composerEdge | 0–24 | Space between the window side and the attach and send buttons, 2 in a bar and 12 otherwise |
@@ -238,7 +242,7 @@ The integer keys in `style.tokens` follow these ranges.
 | bubbleMaxWidth | 320–600 | Widest text column of a message bubble, 450 by default |
 | avatarColumn | 28–56 | Space the author's userpic reserves before a bubble, 36 by default |
 | servicePill | 0–1 | 1 keeps the pill behind service messages and light text on dates when the chat has no wallpaper or one plain color. 0 by default |
-| servicePillHorizontalInset | 4–20 | Space before and after the text of date pills and the comments separator in the message history, 8 by default |
+| servicePillHorizontalInset | 4–20 | Space before and after the text of date pills, service messages and the comments separator in the message history; by default 10 in service messages and 8 in the others |
 | dateRowHeight | 24–48 | Height of a date separator row in the message history and of the floating date, 30 by default |
 | datePillBottomInset | 0–20 | Padding below the date text. Defaults to the vertical service text inset. |
 | datePillTop | 0–20 | Distance from the top of that row to its date pill; 0 by default centres the pill |
@@ -246,6 +250,17 @@ The integer keys in `style.tokens` follow these ranges.
 | historyBottomInset | 0–40 | Space between the last row of the message history and the top of the composer (a bubble ends bubbleGroupGap − 2 above its row's bottom). Without it the history ends 8 above a composer 52 or taller, and at least 60 above the window bottom |
 | forwardHeaderAccent | 0–1 | 1 draws the whole "Forwarded from" header of a bubble semibold in the bubble's reply title colour (`chatReplyTitleBubble_*`); 0 by default: regular, grey in outgoing bubbles, with the name in medium |
 | reactionFileTint | 0–1 | 1 paints reaction chips inside bubbles like file buttons: unchosen chips take the bubble's file colour (`fileActivityBackgroundBubble_*`) at 12% incoming and 18% outgoing with reply-title text (`chatReplyTitleBubble_*`), chosen chips the full file colour with its icon colour (`fileActivityForegroundBubble_*`); 0 by default keeps accent and grey-text chips at 15% |
+| reactionIcon | 14–24 | Side of the emoji in a reaction chip under a message, 16 by default |
+| reactionLeading, reactionTrailing | 2–16 | Space before the emoji and after the counter of a chip, 10 by default; the trailing one follows the leading one |
+| reactionPadding | 1–8 | Space above and below the emoji of a chip, 5 by default: a chip is reactionIcon + 2 × reactionPadding high |
+| reactionCounterGap | 0–10 | Space between the emoji and the counter of a chip, 5 by default |
+| reactionGap | 0–12 | Space between chips and between their rows, 5 by default |
+| reactionAvatarStep | 8–20 | From one avatar to the next in a chip that shows who reacted; with it the avatars stand 1 from the emoji and from the end. Without it they step by 12 |
+| reactionOutset | 0–8 | How far to the left of the text the chips inside a bubble begin, 0 by default |
+| servicePhotoSize | 60–240 | Side of the picture under a message that the photo of a chat changed, 200 by default |
+| serviceTopMargin | 0–20 | Empty space above a service message, added to its own margins, 0 by default |
+| inlineButtonHeight | 28–44 | Height of a button under a message of a bot, 34 by default |
+| inlineButtonInset | 2–16 | Least space at both sides of the text of such a button, 4 by default |
 | historyWideWidth | 0–1600 | History width from which the wide layout applies: every bubble, outgoing too, sits on the leading side with its tail there. 0, the default, never |
 | historyColumn | 0–1200 | Width of the wide layout's column, anchored at the leading edge: date pills, the unread bar and comment separators centre in it. 0 uses the whole width |
 | bubbleGap, bubbleGroupGap | 2–16, 2–32 | Space between two bubbles of one author's group, and between the last bubble of a group and the next row; 4 and 4 by default |
@@ -262,6 +277,7 @@ The integer keys in `style.tokens` follow these ranges.
 | visibilityHeight, visibilityBottom, visibilityFont, visibilityWeight | 16–32, 0–16, 11–16, 500–600 | Label height, bottom space, font size and weight. Defaults are 20, 10, 12 and 500. |
 | photoBubbleMinimum, photoMinimumHeight, videoMaxWidth | 100–240, 40–160, 240–480 | Minimum photo width inside a bubble, minimum photo height and landscape video width limit. Defaults are 100, 46 and 420. |
 | mediaCornerInset, mediaCaptionGap, mediaDateGap, mediaReactionGap | 0–3, 4–16, 4–24, 0–16 | Photo and video edge inset, caption gap, time clearance and reaction gap. Defaults are 1, 7, 10 and 4. |
+| stickerReactionGap, bareMediaReactionGap | 0–16 | From a sticker, and from a photo, video or album without a bubble, to the reactions under it. Without them 4, in lists 7 under a sticker |
 | mediaAdaptiveWidth | 0–1 | Set to 1 to fit chat photos and videos within the media bounds without upscaling small sources. Single media bubbles can widen to accommodate measured captions and reactions. |
 | mediaOverlayInset | 0–16 | Distance from the media edges to the timestamp pill. Omit to use the message timestamp offsets. |
 | albumMaxWidth, albumMaxHeight, albumGap, albumBareGap | 240–480, 240–480, 0–8, 0–8 | Album bounds and spacing with and without a bubble. Defaults are 360, 320, 2 and 4. |

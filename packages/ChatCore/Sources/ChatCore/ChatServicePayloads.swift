@@ -13,7 +13,7 @@ import TelegramTheme
 import TelegramUtils
 
 public enum ChatServicePayloads {
-    public static var photoSize = NSMakeSize(200, 200)
+    public static var photoSize: NSSize { let side = ChatHistoryMetrics.current.servicePhotoSize; return NSMakeSize(side, side) }
 
     public struct TextBlock {
         public let label: TelegramTextLayout

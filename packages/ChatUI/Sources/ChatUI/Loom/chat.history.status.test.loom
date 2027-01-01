@@ -249,6 +249,17 @@ test "The last caption line reserves a second line for the stamp and comments fo
     expect(state("plan").reactions == ["x": 390, "y": 371, "w": 70, "h": 28])
 }
 
+test "A skin sets the gap above the reactions under a photo and leaves the one in the bubble" {
+    handle("mediaRow", args: [["width": 480, "size": [220, 160], "incoming": false, "bubble": true, "header": 0, "bottom": 0, "avatar": 0, "leading": 0, "height": 16, "date": [34, 12], "reactions": [70, 28],
+        "m": ["bubblePadding": 11, "historyInset": 13, "rowTopOffset": 10, "statusGap": 2, "mediaCornerInset": 1, "mediaDateGap": 10, "mediaCaptionGap": 7, "mediaReactionGap": 4,
+            "timestampBottomInset": 6, "timestampOverlayMinimumX": 20, "timestampOverlayTrailingOffset": 5, "timestampOverlayBottomOffset": 2]]])
+    expect(state("plan").reactions.y == 168 && state("plan").height == 198)
+    handle("mediaRow", args: [["width": 480, "size": [220, 160], "incoming": false, "bubble": true, "header": 0, "bottom": 0, "avatar": 0, "leading": 0, "height": 16, "date": [34, 12], "reactions": [70, 28],
+        "m": ["bubblePadding": 11, "historyInset": 13, "rowTopOffset": 10, "statusGap": 2, "mediaCornerInset": 1, "mediaDateGap": 10, "mediaCaptionGap": 7, "mediaReactionGap": 4, "bareMediaReactionGap": 8,
+            "timestampBottomInset": 6, "timestampOverlayMinimumX": 20, "timestampOverlayTrailingOffset": 5, "timestampOverlayBottomOffset": 2]]])
+    expect(state("plan").reactions.y == 172 && state("plan").height == 202)
+}
+
 test "Wide reactions leave the time its own line with the caption above or below the photo" {
     handle("mediaRow", args: [["width": 620, "size": [320, 150], "incoming": true, "bubble": true, "last": 170,
         "header": 0, "bottom": 0, "avatar": 0, "leading": 0, "height": 16, "date": [150, 12], "caption": [170, 18],
@@ -648,6 +659,14 @@ test "Keyboard buttons share a row on whole pixels and the last one takes the re
     expect(plan.rows[1][0].frame == mediaRect(46, 140, 92, 34) && plan.rows[1][1].frame == mediaRect(140, 140, 92, 34) && plan.rows[1][2].frame == mediaRect(234, 140, 93, 34))
     expect(plan.rows[1][0].leading == 12 && plan.rows[1][0].trailing == 5 && plan.rows[1][1].leading == 5 && plan.rows[1][1].trailing == 5)
     expect(plan.rows[1][2].leading == 5 && plan.rows[1][2].trailing == 12 && plan.rows[1][2].icon == nil)
+}
+
+test "A skin sets the height of the buttons under a message and the space at the sides of their text" {
+    handle("keyboardText", args: [["width": 281, "scale": 2, "rows": [1, 3], "keyHeight": 36, "keyInset": 10]])
+    expect(plan == ["height": 74, "widths": [261, 72]])
+    handle("keyboard", args: [["box": mediaRect(40, 10, 287, 90), "above": [nil], "gap": 4, "leading": true, "list": false, "width": 281, "scale": 2, "keyHeight": 36,
+        "rows": [[["text": [50, 16]]], [["text": [40, 16]]]]]])
+    expect(plan.rows[0][0].frame == mediaRect(46, 104, 281, 36) && plan.rows[0][0].text == [116, 10] && plan.rows[1][0].frame == mediaRect(46, 142, 281, 36))
 }
 
 test "A keyboard starts under everything above it" {

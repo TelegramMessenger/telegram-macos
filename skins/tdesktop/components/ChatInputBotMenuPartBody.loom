@@ -9,14 +9,14 @@ component ChatInputBotMenuPartBody(key, st) {
             .frame(width: s.fw ?? s.w - 6, height: s.fh ?? s.h - 6)
             .margin(leading: s.fx ?? 3, top: s.fy ?? 3)
             .cornerRadius(min(17, (s.fh ?? s.h - 6) / 2))
-            .fill(s.fill)
+            .fill("filledButton")
             .hoverColor("filledButtonHover")
             .ripple("accentHighlight")
             .animation(s.motion)
             .id(idp + "fill")
         if s.lottie {
             Media(s.art ?? "")
-                .color(s.fg)
+                .color("filledButtonText")
                 .frame(width: s.aw ?? 30, height: s.ah ?? 30)
                 .margin(leading: iconX, top: iconY)
                 .animation(s.motion)
@@ -25,7 +25,7 @@ component ChatInputBotMenuPartBody(key, st) {
                 .id(idp + "lottie")
         }
         if s.title != "" {
-            TintedLabel(text: s.title, font: "body", ink: s.fg, weight: "medium")
+            TintedLabel(text: s.title, font: "body", ink: "filledButtonText", weight: "medium")
                 .lineLimit(1)
                 .margin(leading: s.tx ?? iconX + 33, top: s.ty ?? floor((s.h - s.titleHeight) / 2))
                 .transition(.fade)

@@ -198,13 +198,14 @@ func introOverlaps(rects, i, radius) {
 }
 
 func introShape(intro) {
+    let inset = intro.inset ?? 10
     let lines = intro.lines
     let widths = introLineWidths(lines)
     let originX = floor((intro.label.w - reduce(widths, 0, (maxWidth, width) => max(maxWidth, width))) / 2)
     let originY = first(lines).y - 3
     let rects = map(lines, (line, i) => [
         "x": floor((intro.label.w - widths[i]) / 2) - originX,
-        "r": floor((intro.label.w - widths[i]) / 2) - originX + widths[i] + 20,
+        "r": floor((intro.label.w - widths[i]) / 2) - originX + widths[i] + inset * 2,
         "y": line.y - 3 - originY, "b": line.y + line.h + 2 - originY
     ])
     let width = reduce(rects, 0, (right, rect) => max(right, rect.r))
@@ -212,8 +213,8 @@ func introShape(intro) {
     let outline = ["path": introOutline(rects), "x": 0, "y": 0, "w": width, "h": height]
     let radius = count(rects) == 1 ? height / 2 : 10
     let contours = reduce(range(0, count(rects)), [outline], (paths, i) => paths + introOverlaps(rects, i, radius))
-    return ["contours": contours, "w": intro.label.w + 20,
-            "h": originY + height, "textX": 10, "textY": 2]
+    return ["contours": contours, "w": intro.label.w + inset * 2,
+            "h": originY + height, "textX": inset, "textY": 2]
 }
 
 on introPillLayout(intro) { output = introShape(intro) }

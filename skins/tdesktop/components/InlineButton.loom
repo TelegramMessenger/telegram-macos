@@ -5,7 +5,7 @@ component InlineButton(e, t) {
             Image(e.icon).frame(width: e.iw, height: e.ih).offset(x: e.w - e.iw - 4, y: 4)
         }
     }.frame(width: e.w, height: e.h).background("serviceBackground")
-        .hoverColor("serviceText@0.15").ripple("#FFFFFF26")
+        .hoverColor("#FFFFFF20|#80B1DB0F").ripple("#00000020|#92C0E50B")
         .cornerRadius(topLeading: e.u ? e.tl : e.r, topTrailing: e.u ? e.tr : e.r, bottomLeading: e.u ? e.bl : e.r, bottomTrailing: e.u ? e.br : e.r)
         .clip().pressOpacity(0.8).offset(x: e.x, y: e.y).id(e.i)
 }
