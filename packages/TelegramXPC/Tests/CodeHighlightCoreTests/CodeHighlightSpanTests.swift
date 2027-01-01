@@ -33,12 +33,12 @@ final class CodeHighlightSpanTests: XCTestCase {
         let excessive: [UInt32] = (0 ... CodeHighlightLimits.maximumSpans).flatMap { [UInt32($0), UInt32(1), UInt32(1)] }
         XCTAssertNil(CodeHighlightLimits.decode(packet(excessive), code: String(repeating: "a", count: CodeHighlightLimits.maximumSpans + 1)))
 
-        XCTAssertTrue(CodeHighlightLimits.validInput(code: String(repeating: "a", count: 65536), language: "swift"))
-        XCTAssertFalse(CodeHighlightLimits.validInput(code: String(repeating: "a", count: 65537), language: "swift"))
-        XCTAssertTrue(CodeHighlightLimits.validInput(code: String(repeating: "🐻", count: 16384), language: "swift"))
-        XCTAssertFalse(CodeHighlightLimits.validInput(code: String(repeating: "🐻", count: 16385), language: "swift"))
+        XCTAssertNotNil(CodeHighlightRequest(code: String(repeating: "a", count: 65536), language: "swift"))
+        XCTAssertNil(CodeHighlightRequest(code: String(repeating: "a", count: 65537), language: "swift"))
+        XCTAssertNotNil(CodeHighlightRequest(code: String(repeating: "🐻", count: 16384), language: "swift"))
+        XCTAssertNil(CodeHighlightRequest(code: String(repeating: "🐻", count: 16385), language: "swift"))
         for lang in ["../../swift", "/tmp/grammars.dat", "swift\u{0}python", "not-a-real-language", String(repeating: "a", count: 65536)] {
-            XCTAssertFalse(CodeHighlightLimits.validInput(code: "a", language: lang))
+            XCTAssertNil(CodeHighlightRequest(code: "a", language: lang))
         }
     }
 

@@ -1,4 +1,4 @@
-use code_highlight::{Request, SUPPORTED, Tokenizer, check_reply, normalized_language};
+use code_highlight::{Request, Tokenizer, normalized_language};
 use loom_bridge::{LoomBridgeAnswer, bytes, find, keep};
 use std::sync::{Mutex, PoisonError};
 
@@ -33,10 +33,6 @@ pub fn tokenize(id: u64, input: &[u8]) -> LoomBridgeAnswer {
     })
 }
 
-pub fn languages(_: u64, input: &[u8]) -> LoomBridgeAnswer {
-    bytes(|| input.is_empty().then(|| SUPPORTED.join("\n").into_bytes()))
-}
-
 pub fn request(_: u64, input: &[u8], output: &mut [u8]) -> bool {
     let Some(request) = Request::parse(input) else { return false };
     let [language, end, code] = output else { return false };
@@ -44,12 +40,6 @@ pub fn request(_: u64, input: &[u8], output: &mut [u8]) -> bool {
     *language = *end - request.language.len() as u8;
     *code = (input.len() - request.code.len()) as u8;
     true
-}
-
-pub fn validate(length: u64, input: &[u8], output: &mut [u8]) -> bool {
-    let Ok(length) = usize::try_from(length) else { return false };
-    let Some((payload, reply)) = input.split_at_checked(length) else { return false };
-    output.is_empty() && Request::parse(payload).is_some_and(|request| check_reply(reply, request.code))
 }
 
 pub fn language(_: u64, input: &[u8], output: &mut [u8]) -> bool {
@@ -65,6 +55,7 @@ pub fn language(_: u64, input: &[u8], output: &mut [u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::helper_rules::rules;
 
     fn id(answer: LoomBridgeAnswer) -> Option<u64> {
         let text = format!("{answer:?}");
@@ -72,10 +63,6 @@ mod tests {
             return None;
         }
         text.split(['{', ':', ',']).nth(2)?.trim().parse().ok()
-    }
-
-    fn answer_bytes(answer: LoomBridgeAnswer) -> Option<Vec<u8>> {
-        Some(find::<Vec<u8>>(id(answer)?)?.as_ref().clone())
     }
 
     #[test]
@@ -89,7 +76,13 @@ mod tests {
         let mut bounds = [0; 3];
         assert!(request(0, &packet, &mut bounds));
         assert_eq!(bounds, [1, 6, 10]);
-        let valid = |payload: &[u8], reply: &[u8]| validate(payload.len() as u64, &[payload, reply].concat(), &mut []);
+        let valid = |payload: &[u8], reply: &[u8]| {
+            let mut bounds = [0; 3];
+            request(0, payload, &mut bounds) && {
+                let code = &payload[usize::from(bounds[2])..];
+                rules(0, &[&[3][..], &(code.len() as u32).to_le_bytes(), code, reply].concat()).state == 0
+            }
+        };
         assert!(valid(&Request::new("", "swift").unwrap().payload(), &[]));
         for cut in 0..packet.len() {
             assert!(!valid(&packet[..cut], &[]));
@@ -109,14 +102,15 @@ mod tests {
         }
         assert!(!check(&[0, 2, 1, 1, 1, 1]));
         assert!(!check(&[2, 2, 1, 0, 1, 1]));
-        assert!(!validate(u64::MAX, &packet, &mut []));
+        let marked = Request::new("\u{feff}🐻", "c").unwrap().payload();
+        let pair = u32::from(cfg!(target_vendor = "apple"));
+        let row = |start: u32| [start, 2, 1].map(u32::to_le_bytes).concat();
+        assert!(valid(&marked, &row(pair)));
+        assert!(!valid(&marked, &row(1 - pair)));
     }
 
     #[test]
-    fn languages_and_invalid_inputs_are_checked() {
-        let list = answer_bytes(languages(0, &[])).unwrap();
-        assert!(std::str::from_utf8(&list).unwrap().lines().count() > 400);
-        assert!(id(languages(0, &[1])).is_none());
+    fn invalid_inputs_are_checked() {
         assert!(id(open(0, &[])).is_none());
         assert!(id(tokenize(u64::MAX, &[5, b's', b'w', b'i', b'f', b't'])).is_none());
         assert!(id(tokenize(0, &[])).is_none());

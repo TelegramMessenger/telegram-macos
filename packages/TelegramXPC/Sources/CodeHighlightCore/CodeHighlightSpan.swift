@@ -28,28 +28,28 @@ public enum CodeHighlightLimits {
         return String(decoding: result.prefix(while: { $0 != 0 }), as: UTF8.self)
     }
 
-    public static func validInput(code: String, language: String) -> Bool {
-        return code.utf8.prefix(maximumCodeBytes + 1).count <= maximumCodeBytes && normalizedLanguage(language) != nil
+    static func isValidReply(_ reply: Data, code: some Collection<UInt8>) -> Bool {
+        var input: [UInt8] = [3]
+        input.reserveCapacity(5 + code.count + reply.count)
+        input.append(counted: code)
+        input.append(contentsOf: reply)
+        return telegram_helper_rules(0, input, input.count).bytes != nil
     }
 
     public static func decode(_ data: Data, code: String) -> [CodeHighlightSpan]? {
-        guard data.count <= maximumReplyBytes, data.count % 12 == 0,
-              code.utf8.prefix(maximumCodeBytes + 1).count <= maximumCodeBytes else { return nil }
+        isValidReply(data, code: code.utf8) ? unpack(data) : nil
+    }
+
+    package static func unpack(_ data: Data) -> [CodeHighlightSpan] {
         let bytes = [UInt8](data)
         func word(_ i: Int) -> UInt32 {
             UInt32(bytes[i]) | UInt32(bytes[i + 1]) << 8 | UInt32(bytes[i + 2]) << 16 | UInt32(bytes[i + 3]) << 24
         }
-        let count = bytes.count / 12, kinds = CodeHighlightTokenKind.allCases
-        var spans: [CodeHighlightSpan] = []
-        spans.reserveCapacity(count)
-        let valid = validateRanges(in: code, count: count) { index in
-            let offset = index * 12, number = Int(word(offset + 8))
-            guard number > 0, number <= kinds.count else { return nil }
-            let range = NSRange(location: Int(word(offset)), length: Int(word(offset + 4)))
-            spans.append(CodeHighlightSpan(range: range, kind: kinds[number - 1]))
-            return range
+        let kinds = CodeHighlightTokenKind.allCases
+        return (0 ..< bytes.count / 12).map { index in
+            let offset = index * 12
+            return CodeHighlightSpan(range: NSRange(location: Int(word(offset)), length: Int(word(offset + 4))), kind: kinds[Int(word(offset + 8)) - 1])
         }
-        return valid ? spans : nil
     }
 
     public static func validateRanges(in code: String, count: Int, rangeAt: (Int) -> NSRange?) -> Bool {

@@ -1,7 +1,6 @@
 @testable import CodeHighlightCore
 import CodeHighlightTokenizerCore
 import Foundation
-import TelegramRust
 import XCTest
 
 final class HighlightLanguagesTests: XCTestCase {
@@ -58,15 +57,6 @@ final class HighlightLanguagesTests: XCTestCase {
         for (language, code, expected) in Self.snippets {
             let found = try XCTUnwrap(spans(language, code), language)
             XCTAssertEqual(found.map { "\($0.range.location) \($0.range.length) \(CodeHighlightTokenKind.allCases.firstIndex(of: $0.kind)! + 1)" }.joined(separator: " "), expected, language)
-        }
-    }
-
-    func testEveryLanguageReadsEverySnippet() throws {
-        let bytes = try XCTUnwrap(telegram_code_highlight_languages(0, [], 0).bytes)
-        let names = Set(String(decoding: bytes, as: UTF8.self).split(separator: "\n").map(String.init))
-        XCTAssertGreaterThan(names.count, 400)
-        for name in names {
-            for (_, code, _) in Self.snippets { XCTAssertNotNil(try spans(name, code), name) }
         }
     }
 
