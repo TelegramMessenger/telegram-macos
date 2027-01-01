@@ -1,6 +1,3 @@
-//! A few threads that own what can't move between threads. A thing is made on one of them, lives
-//! there until it is dropped, and every job for it is sent to that thread.
-
 use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
@@ -20,7 +17,6 @@ pub(crate) struct Pool<T> {
     workers: Vec<Worker<T>>,
 }
 
-/// The place of one thing on its worker. Dropping it drops the thing.
 pub(crate) struct Place<T: 'static> {
     pool: Arc<Pool<T>>,
     worker: usize,
@@ -48,7 +44,6 @@ impl<T: 'static> Pool<T> {
         Some(Arc::new(Self { workers }))
     }
 
-    /// A place on the worker that holds the fewest. `key` is never used twice.
     pub fn place(self: &Arc<Self>, key: u64) -> Option<Place<T>> {
         let workers = self.workers.iter().enumerate();
         let (worker, least) = workers.min_by_key(|(_, worker)| worker.held.load(Ordering::Relaxed))?;
@@ -58,8 +53,6 @@ impl<T: 'static> Pool<T> {
 }
 
 impl<T: 'static> Place<T> {
-    /// Runs `work` on the thing's thread and waits for it. The thing is there if an earlier job
-    /// left it, and stays if this one leaves it. `None` if the job failed or panicked.
     pub fn run<R: Send + 'static>(&self, work: impl FnOnce(&mut Option<T>) -> Option<R> + Send + 'static) -> Option<R> {
         let (answer, answered) = channel();
         let key = self.key;
@@ -90,8 +83,8 @@ mod tests {
     use super::*;
     use std::sync::Barrier;
 
-    fn put(place: &Place<u32>, value: u32) {
-        place.run(move |thing| Some(*thing = Some(value))).unwrap();
+    fn put<T: Send + 'static>(place: &Place<T>, value: T) {
+        place.run(move |thing| thing.replace(value).map_or(Some(()), |_| Some(()))).unwrap();
     }
 
     fn get(place: &Place<u32>) -> Option<u32> {
@@ -100,7 +93,7 @@ mod tests {
 
     #[test]
     fn a_job_that_panics_fails_and_takes_only_its_own_thing() {
-        let pool = Pool::new(1).unwrap();
+        let pool: Arc<Pool<u32>> = Pool::new(1).unwrap();
         let (first, second) = (pool.place(1).unwrap(), pool.place(2).unwrap());
         put(&first, 10);
         put(&second, 20);
@@ -117,14 +110,13 @@ mod tests {
 
     #[test]
     fn things_go_where_there_are_fewest_and_dropping_a_place_drops_the_thing() {
-        let pool = Pool::new(2).unwrap();
+        let pool: Arc<Pool<u32>> = Pool::new(2).unwrap();
         let places: Vec<_> = (1..=4).map(|key| pool.place(key).unwrap()).collect();
         assert_eq!(places.iter().map(|place| place.worker).collect::<Vec<_>>(), [0, 1, 0, 1]);
         let alive = Arc::new(());
-        let kept = Pool::new(1).unwrap();
+        let kept: Arc<Pool<Arc<()>>> = Pool::new(1).unwrap();
         let place = kept.place(1).unwrap();
-        let value = alive.clone();
-        place.run(move |thing| Some(*thing = Some(value))).unwrap();
+        put(&place, alive.clone());
         assert_eq!(Arc::strong_count(&alive), 2);
         drop(place);
         kept.place(2).unwrap().run(|_| Some(())).unwrap();

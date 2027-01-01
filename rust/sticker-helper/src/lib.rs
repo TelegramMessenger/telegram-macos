@@ -1,8 +1,5 @@
 #![forbid(unsafe_code)]
 
-//! The sticker helper: open animations, draw batches of frames, close them. One call is one step of
-//! a request; a request that can't go on answers "again" with a token, so no thread waits inside.
-
 mod gate;
 mod options;
 mod picture;
@@ -16,8 +13,8 @@ use std::time::Instant;
 
 use telegram_frame_source::detect_media_kind;
 use telegram_lottie_request::{
-    FrameBatch, MAXIMUM_INSTANCES, MAXIMUM_JSON_SIZE, MAXIMUM_OPTIONS_SIZE, OpenReply, Operation, Request, TIMING_BYTES,
-    encode_render_reply, is_valid_dimensions, is_valid_timing,
+    FrameBatch, MAXIMUM_INSTANCES, MAXIMUM_JSON_SIZE, MAXIMUM_OPTIONS_SIZE, OpenReply, Operation, Request,
+    TIMING_BYTES, encode_render_reply, is_valid_dimensions, is_valid_timing,
 };
 use telegram_sticker_colors::key_paths::{KeyPathColor, paint_key_paths};
 use telegram_sticker_colors::{Options, prepare_lottie_input};
@@ -44,7 +41,6 @@ pub enum Failure {
     InternalError = 5,
 }
 
-/// Unpacks gzip data, never past the given size.
 pub type Inflate = fn(&[u8], usize) -> Option<Vec<u8>>;
 
 pub struct Limits {
@@ -84,11 +80,8 @@ struct State {
 }
 
 enum Stage {
-    /// The request as it came, not yet read.
     Received(Vec<u8>),
-    /// The options are read and the packed file is unpacked.
     Unpacked(Options, Vec<u8>),
-    /// The text to open.
     Prepared(String),
 }
 
@@ -159,25 +152,20 @@ impl Helper {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// The workers, started by the first opening that gets this far.
     fn picture(&self, key: u64, json: &[u8]) -> Option<Picture> {
         let size = || std::thread::available_parallelism().map_or(1, usize::from).min(MOST_WORKERS);
         let pool = self.pool.get_or_init(|| Pool::new(size())).as_ref()?;
         Picture::open(pool, key, json.to_vec())
     }
 
-    /// Open instances.
     pub fn instances(&self) -> usize {
         self.lock().0.ids.len()
     }
 
-    /// Drawings that hold memory, bytes of open files and all reserved bytes.
     pub fn usage(&self) -> (usize, usize, usize) {
         self.lock().1.usage()
     }
 
-    /// One step. `input` is the token, the cancel flag and, for token 0, the operation and the body.
-    /// `None` for an input that is none of this.
     pub fn step(&self, input: &[u8]) -> Option<Vec<u8>> {
         let (token, rest) = input.split_first_chunk()?;
         let (&cancelled, rest) = rest.split_first()?;
@@ -322,7 +310,9 @@ impl Helper {
         }
         let picture = self.picture(token, json.as_bytes()).ok_or(Failure::MalformedInput)?;
         let measure = picture.measure();
-        if !is_valid_timing(measure.start, measure.end, measure.fps) || !is_valid_dimensions(measure.width, measure.height) {
+        if !is_valid_timing(measure.start, measure.end, measure.fps)
+            || !is_valid_dimensions(measure.width, measure.height)
+        {
             return Err(Failure::UnsupportedInput);
         }
         let (state, gate) = &mut *self.lock();
@@ -402,7 +392,10 @@ impl Helper {
         }
         let picture = picture.ok_or(Failure::InternalError)?;
         if render.reply.is_empty() {
-            render.reply.try_reserve_exact(1 + batch.byte_count() + TIMING_BYTES).map_err(|_| Failure::InternalError)?;
+            render
+                .reply
+                .try_reserve_exact(1 + batch.byte_count() + TIMING_BYTES)
+                .map_err(|_| Failure::InternalError)?;
             render.reply.push(DONE);
         }
         let target = Target { width, height, bytes_per_row };
@@ -431,7 +424,6 @@ fn prepare(data: &[u8], options: Options) -> Result<String, Failure> {
     guarded(|| prepare_lottie_input(data, options, |_, _| None))?.ok_or(Failure::MalformedInput)
 }
 
-/// A new list of colors paints over what earlier lists painted.
 fn apply(instance: &mut Instance, colors: Vec<Color>) {
     if instance.asked == colors {
         return;
@@ -477,7 +469,8 @@ mod tests {
             assert_eq!(helper.step(&input).unwrap()[0], REFUSED);
             assert!(helper.pool.get().is_none());
         }
-        let helper = Helper::with(Limits { memory: need, opening: 1, ..Limits::default() }, |_, _| None, Box::new(|| 0.0));
+        let helper =
+            Helper::with(Limits { memory: need, opening: 1, ..Limits::default() }, |_, _| None, Box::new(|| 0.0));
         assert_eq!(helper.step(&input).unwrap(), [REFUSED, Failure::MalformedInput as u8]);
         assert!(helper.pool.get().is_some());
     }

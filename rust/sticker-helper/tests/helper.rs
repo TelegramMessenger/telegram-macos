@@ -18,7 +18,6 @@ fn sticker() -> String {
     document("30", "30", "64")
 }
 
-/// Stands for gzip: the two magic bytes, then the text itself. `!` is a fault inside the unpacker.
 fn unpack(data: &[u8], limit: usize) -> Option<Vec<u8>> {
     let text = &data[2..];
     assert!(text != b"!", "a fault in the unpacker");
@@ -64,7 +63,6 @@ fn resume(helper: &Helper, token: u64, cancelled: bool) -> Answer {
     answer(helper.step(&[&token.to_be_bytes()[..], &[u8::from(cancelled)]].concat()).unwrap())
 }
 
-/// Runs a request to its end; it must never wait.
 fn run(helper: &Helper, request: &Request) -> Result<Vec<u8>, u8> {
     let mut next = start(helper, request.operation() as u32, &request.encode().unwrap(), false);
     loop {
@@ -179,7 +177,11 @@ fn text_must_be_utf8_with_and_without_recolouring() {
     let malformed = code(Failure::MalformedInput);
     let mut broken = sticker().into_bytes();
     broken[7] = 0xff;
-    for options in [OPTIONS, r#"{"maximumOutputSize":8388608,"color":[0,1,0]}"#, r#"{"maximumOutputSize":8388608,"fitzModifier":2}"#] {
+    for options in [
+        OPTIONS,
+        r#"{"maximumOutputSize":8388608,"color":[0,1,0]}"#,
+        r#"{"maximumOutputSize":8388608,"fitzModifier":2}"#,
+    ] {
         assert_eq!(open_with(&helper, &broken, options), Err(malformed), "{options}");
         assert!(open_with(&helper, format!("\u{feff}{}", sticker()).as_bytes(), options).is_ok(), "{options}");
     }
@@ -188,7 +190,9 @@ fn text_must_be_utf8_with_and_without_recolouring() {
 #[test]
 fn the_base_color_of_the_options_paints_the_sticker() {
     let helper = plain();
-    let id = open_with(&helper, sticker().as_bytes(), r#"{"color":[0,1,0],"maximumOutputSize":8388608,"later":[1]}"#).unwrap().id;
+    let id = open_with(&helper, sticker().as_bytes(), r#"{"color":[0,1,0],"maximumOutputSize":8388608,"later":[1]}"#)
+        .unwrap()
+        .id;
     let frame = frames(&helper, id, 0, 1, vec![]).unwrap();
     assert_eq!(&frame[(16 * 64 + 16) * 4..][..4], [0, 255, 0, 255]);
 }
@@ -280,7 +284,6 @@ fn open_files_are_limited_together() {
     assert!(open(&helper, &sticker()).is_ok());
 }
 
-/// What drawing one 64x64 frame of one open sticker takes.
 fn drawing_need() -> usize {
     let size = sticker().len();
     size + (MIB + size * 8 + FRAME * 4) + 3 * MIB
@@ -351,16 +354,16 @@ fn a_request_without_room_waits_in_line_and_can_be_cancelled() {
 
 #[test]
 fn a_waiting_opening_counts_as_an_instance() {
-    let size = sticker().len();
     let helper = helper(Limits { memory: drawing_need(), opening: 2 * MIB, instances: 2, ..Limits::default() });
     let id = open(&helper, &sticker()).unwrap().id;
-    let Answer::Again(drawing, false) = start(&helper, 3, &render(id, 0, 2, vec![]).encode().unwrap(), false) else { panic!() };
+    let Answer::Again(drawing, false) = start(&helper, 3, &render(id, 0, 2, vec![]).encode().unwrap(), false) else {
+        panic!()
+    };
     let body = Request::Open { input: sticker().as_bytes(), options: OPTIONS.as_bytes() }.encode().unwrap();
     let Answer::Again(opening, true) = start(&helper, 1, &body, false) else { panic!() };
     assert_eq!(resume(&helper, opening, true), Answer::Refused(code(Failure::Cancelled)));
     assert!(matches!(resume(&helper, drawing, false), Answer::Done(_)));
     assert!(open(&helper, &sticker()).is_ok());
-    assert!(size > 0);
 }
 
 #[test]
@@ -433,12 +436,14 @@ fn as_many_colors_as_the_request_may_carry_are_painted() {
 #[test]
 fn compositions_that_hold_themselves_or_each_other_end() {
     let helper = plain();
-    let layer = |asset: &str| format!(r#"{{"ty":0,"nm":"p","refId":"{asset}","ip":0,"op":30,"st":0,"ks":{{}},"w":64,"h":64}}"#);
+    let layer =
+        |asset: &str| format!(r#"{{"ty":0,"nm":"p","refId":"{asset}","ip":0,"op":30,"st":0,"ks":{{}},"w":64,"h":64}}"#);
     let file = |assets: String| {
         format!(r#"{{"fr":30,"ip":0,"op":30,"w":64,"h":64,"assets":[{assets}],"layers":[{}]}}"#, layer("c0"))
     };
     let itself = file(format!(r#"{{"id":"c0","layers":[{}]}}"#, layer("c0")));
-    let chain: Vec<String> = (0..2000).map(|at| format!(r#"{{"id":"c{at}","layers":[{}]}}"#, layer(&format!("c{}", at + 1)))).collect();
+    let chain: Vec<String> =
+        (0..2000).map(|at| format!(r#"{{"id":"c{at}","layers":[{}]}}"#, layer(&format!("c{}", at + 1)))).collect();
     for input in [itself, file(chain.join(","))] {
         match open(&helper, &input) {
             Ok(reply) => {
@@ -483,11 +488,21 @@ fn other_operations_answer_without_an_instance() {
     assert_eq!(run(&helper, &Request::Identify(b"nothing")), Err(code(Failure::UnsupportedInput)));
     assert_eq!(run(&helper, &Request::DebugStatus), Err(code(Failure::UnsupportedInput)));
     for (operation, body) in [(0, &[][..]), (2, &[]), (1, &[1, 2]), (3, &[0; 7]), (4, &[0; 8]), (7, &[0])] {
-        assert_eq!(start(&helper, operation, body, false), Answer::Refused(code(Failure::MalformedInput)), "{operation}");
+        assert_eq!(
+            start(&helper, operation, body, false),
+            Answer::Refused(code(Failure::MalformedInput)),
+            "{operation}"
+        );
     }
     assert_eq!(start(&helper, 7, &[], true), Answer::Refused(code(Failure::Cancelled)));
     let zero = 0_u64.to_be_bytes();
-    for input in [&[][..], &zero, &[0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 7], &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], &[0, 0, 0, 0, 0, 0, 0, 9, 0]] {
+    for input in [
+        &[][..],
+        &zero,
+        &[0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 7],
+        &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        &[0, 0, 0, 0, 0, 0, 0, 9, 0],
+    ] {
         assert!(helper.step(input).is_none(), "{input:?}");
     }
 }
@@ -495,7 +510,11 @@ fn other_operations_answer_without_an_instance() {
 #[test]
 fn eight_threads_leave_nothing_behind() {
     let size = sticker().len();
-    let helper = helper(Limits { memory: drawing_need() + 2 * (size * 9 + MIB + FRAME * 4 + 3 * MIB), opening: 4 * MIB, ..Limits::default() });
+    let helper = helper(Limits {
+        memory: drawing_need() + 2 * (size * 9 + MIB + FRAME * 4 + 3 * MIB),
+        opening: 4 * MIB,
+        ..Limits::default()
+    });
     let expected = {
         let id = open(&helper, &sticker()).unwrap().id;
         let all: Vec<u8> = (0..4).flat_map(|at| frames(&helper, id, at, 1, vec![]).unwrap()).collect();
@@ -524,7 +543,8 @@ fn eight_threads_leave_nothing_behind() {
                             }
                         }
                     };
-                    let body = Request::Open { input: sticker().as_bytes(), options: OPTIONS.as_bytes() }.encode().unwrap();
+                    let body =
+                        Request::Open { input: sticker().as_bytes(), options: OPTIONS.as_bytes() }.encode().unwrap();
                     let own = match finish(start(helper, 1, &body, false)) {
                         Answer::Done(reply) => OpenReply::decode(&reply).unwrap().id,
                         end => {
@@ -544,4 +564,163 @@ fn eight_threads_leave_nothing_behind() {
     });
     close(&helper, shared).unwrap();
     assert_eq!((helper.instances(), helper.usage()), (0, (0, 0, 0)));
+}
+
+fn counted(bytes: &[u8]) -> Vec<u8> {
+    [&(bytes.len() as u32).to_be_bytes()[..], bytes].concat()
+}
+
+fn refusal(helper: &Helper, operation: u32, body: &[u8]) -> Option<u8> {
+    match start(helper, operation, body, false) {
+        Answer::Refused(code) => Some(code),
+        _ => None,
+    }
+}
+
+fn open_raw(helper: &Helper, options: &[u8], input: &[u8]) -> Option<u8> {
+    refusal(helper, 1, &[counted(options), counted(input)].concat())
+}
+
+#[test]
+fn the_limits_of_a_helper_are_the_ones_it_had() {
+    let limits = Limits::default();
+    assert_eq!(
+        (limits.memory, limits.files, limits.opening, limits.instances),
+        (512 * MIB, 256 * MIB, 64 * MIB, 16_384)
+    );
+}
+
+#[test]
+fn options_are_taken_up_to_1024_bytes() {
+    let helper = plain();
+    let padded = |size: usize| format!("{OPTIONS:<size$}").into_bytes();
+    assert_eq!(open_raw(&helper, &padded(1024), sticker().as_bytes()), None);
+    assert_eq!(open_raw(&helper, &padded(1025), sticker().as_bytes()), Some(code(Failure::MalformedInput)));
+}
+
+#[test]
+fn an_animation_is_taken_up_to_32_mib() {
+    let full = helper(Limits { instances: 0, ..Limits::default() });
+    let options = br#"{"maximumOutputSize":33554432}"#;
+    let mut input = vec![b' '; 32 * MIB];
+    assert_eq!(open_raw(&full, options, &input), Some(code(Failure::ResourceLimit)));
+    input.push(b' ');
+    assert_eq!(open_raw(&full, options, &input), Some(code(Failure::MalformedInput)));
+}
+
+#[test]
+fn the_parser_takes_up_to_16_mib_of_text() {
+    let helper = plain();
+    let mut input = sticker().into_bytes();
+    input.resize(16 * MIB, b' ');
+    let options = br#"{"maximumOutputSize":33554432}"#;
+    assert_eq!(open_raw(&helper, options, &input), None);
+    input.push(b' ');
+    assert_eq!(open_raw(&helper, options, &input), Some(code(Failure::MalformedInput)));
+}
+
+#[test]
+fn a_packed_animation_is_taken_up_to_16_mib() {
+    let helper = plain();
+    let mut input = [&[0x1f, 0x8b][..], sticker().as_bytes()].concat();
+    input.resize(MAXIMUM_PACKED_SIZE, b' ');
+    let options = br#"{"maximumOutputSize":33554432}"#;
+    assert_eq!(MAXIMUM_PACKED_SIZE, 16 * MIB);
+    assert_eq!(open_raw(&helper, options, &input), None);
+    input.push(b' ');
+    assert_eq!(open_raw(&helper, options, &input), Some(code(Failure::MalformedInput)));
+}
+
+#[test]
+fn the_parser_takes_a_composition_side_up_to_8192() {
+    let helper = plain();
+    assert!(open(&helper, &document("30", "30", "8192")).is_ok());
+    assert_eq!(open(&helper, &document("30", "30", "8193")), Err(code(Failure::MalformedInput)));
+    assert!(open(&helper, &document("1", "30", "64")).is_ok());
+}
+
+fn render_body(id: i64, numbers: [i32; 6], colors: &[(usize, f64)]) -> Vec<u8> {
+    let mut body = id.to_be_bytes().to_vec();
+    numbers.iter().for_each(|number| body.extend(number.to_be_bytes()));
+    body.extend((colors.len() as u32).to_be_bytes());
+    for (length, red) in colors {
+        body.extend(counted(&vec![b'a'; *length]));
+        [*red, 0.0, 0.0].iter().for_each(|value| body.extend(value.to_bits().to_be_bytes()));
+    }
+    body
+}
+
+fn malformed_render(numbers: [i32; 6], colors: &[(usize, f64)]) -> bool {
+    let helper = plain();
+    let id = open(&helper, &document("30", "100000", "64")).unwrap().id;
+    refusal(&helper, 3, &render_body(id, numbers, colors)) == Some(code(Failure::MalformedInput))
+}
+
+#[test]
+fn the_numbers_of_a_batch_are_kept_at_their_limits() {
+    let small = [0, 1, 1, 64, 64, 256];
+    for (numbers, refused) in [
+        ([0, 1, 1, 16384, 1, 65536], false),
+        ([0, 1, 1, 16385, 1, 65540], true),
+        ([0, 1, 1, 1, 16384, 4], false),
+        ([0, 1, 1, 1, 16385, 4], true),
+        ([0, 1, 1, 1, 1, 69632], false),
+        ([0, 1, 1, 1, 1, 69636], true),
+        ([0, 1, 1, 16384, 1023, 65536], false),
+        ([0, 1, 1, 16384, 1024, 65536], true),
+        ([0, 4, 1, 64, 64, 256], false),
+        ([0, 5, 1, 64, 64, 256], true),
+        ([0, 4, 2, 64, 64, 256], false),
+        ([0, 4, 3, 64, 64, 256], true),
+        ([0, 4, 1, 256, 256, 1024], false),
+        ([0, 2, 1, 512, 512, 2048], true),
+        ([100_000, 1, 1, 64, 64, 256], false),
+        ([100_001, 1, 1, 64, 64, 256], true),
+        ([99_999, 2, 1, 64, 64, 256], false),
+        ([100_000, 2, 1, 64, 64, 256], true),
+    ] {
+        assert_eq!(malformed_render(numbers, &[]), refused, "{numbers:?}");
+    }
+    assert!(!malformed_render(small, &[(1024, 0.0)]));
+    assert!(malformed_render(small, &[(1025, 0.0)]));
+    assert!(!malformed_render(small, &[(1, 0.0); 256]));
+    assert!(malformed_render(small, &[(1, 0.0); 257]));
+    assert!(malformed_render(small, &[(1, f64::NAN)]));
+    assert!(malformed_render(small, &[(0, 0.0)]));
+}
+
+#[test]
+fn an_identify_probe_is_taken_up_to_16_bytes() {
+    let helper = plain();
+    assert_eq!(refusal(&helper, 9, &counted(b"{              x")), None);
+    assert_eq!(refusal(&helper, 9, &counted(b"{               x")), Some(code(Failure::MalformedInput)));
+}
+
+#[test]
+fn the_time_of_a_reply_is_at_most_16_seconds() {
+    for (seconds, written) in [(16.0, 16), (17.0, 16)] {
+        let calls = std::sync::atomic::AtomicU32::new(0);
+        let tick = move || f64::from(calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) * seconds;
+        let helper = Helper::with(Limits::default(), unpack, Box::new(tick));
+        let id = open(&helper, &sticker()).unwrap().id;
+        let reply = run(&helper, &render(id, 0, 1, vec![])).unwrap();
+        assert_eq!(reply[FRAME..], (written as u64 * 1_000_000_000).to_be_bytes());
+    }
+}
+
+#[test]
+fn as_many_instances_as_16384_are_held() {
+    let helper = plain();
+    let small = r#"{"fr":30,"ip":0,"op":1,"w":1,"h":1,"layers":[]}"#;
+    for _ in 0..16_384 {
+        open(&helper, small).unwrap();
+    }
+    assert_eq!(open(&helper, small), Err(code(Failure::ResourceLimit)));
+    assert_eq!(helper.instances(), 16_384);
+}
+
+#[test]
+fn a_frame_is_taken_up_to_256_mib() {
+    assert!(FrameBatch::new(0, 1, 1, 16384, 4096, 65536).is_some());
+    assert!(FrameBatch::new(0, 1, 1, 16384, 4097, 65536).is_none());
 }

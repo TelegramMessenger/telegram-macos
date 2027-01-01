@@ -1,6 +1,3 @@
-//! How much memory the helper's work may take at once: drawings that are open, files being opened
-//! and frames being drawn. A request that doesn't fit yet waits in line.
-
 use std::collections::{HashMap, VecDeque};
 
 use crate::Failure;
@@ -17,7 +14,6 @@ pub(crate) struct Drawing {
     pub picture: Option<Picture>,
 }
 
-/// What one request has reserved.
 #[derive(Default)]
 pub(crate) struct Claim {
     bytes: usize,
@@ -47,16 +43,30 @@ fn drawing_bytes(file_bytes: usize, frame: usize) -> usize {
 
 impl Gate {
     pub fn new(limit: usize, files: usize) -> Self {
-        Self { limit, files, used: 0, file_bytes: 0, active: 0, queue: VecDeque::new(), uses: 0, drawings: HashMap::new() }
+        Self {
+            limit,
+            files,
+            used: 0,
+            file_bytes: 0,
+            active: 0,
+            queue: VecDeque::new(),
+            uses: 0,
+            drawings: HashMap::new(),
+        }
     }
 
-    /// Drawings that hold memory, bytes of open files and all reserved bytes.
     pub fn usage(&self) -> (usize, usize, usize) {
         (self.drawings.values().filter(|drawing| drawing.held > 0).count(), self.file_bytes, self.used)
     }
 
-    /// Room to open a file of `file` bytes. A claim that already covers it stays as it is.
-    pub fn opens(&mut self, token: u64, claim: &mut Claim, file: usize, opening: usize, cancelled: bool) -> Result<Admission, Failure> {
+    pub fn opens(
+        &mut self,
+        token: u64,
+        claim: &mut Claim,
+        file: usize,
+        opening: usize,
+        cancelled: bool,
+    ) -> Result<Admission, Failure> {
         if file <= claim.file_bytes {
             return Ok(Admission::Granted);
         }
@@ -65,8 +75,14 @@ impl Gate {
         self.admit(token, claim, bytes, file, None, 0, cancelled)
     }
 
-    /// Room to draw frames of `frame` bytes. Only the first frame of a request asks.
-    pub fn draws(&mut self, token: u64, claim: &mut Claim, key: u64, frame: usize, cancelled: bool) -> Result<Admission, Failure> {
+    pub fn draws(
+        &mut self,
+        token: u64,
+        claim: &mut Claim,
+        key: u64,
+        frame: usize,
+        cancelled: bool,
+    ) -> Result<Admission, Failure> {
         if claim.drawing.is_some() {
             return Ok(Admission::Granted);
         }
@@ -95,7 +111,8 @@ impl Gate {
         }
         let refusal = loop {
             let next = self.queue.front() == Some(&token);
-            let growth = key.and_then(|key| self.drawings.get(&key)).map_or(0, |drawing| held.saturating_sub(drawing.held));
+            let growth =
+                key.and_then(|key| self.drawings.get(&key)).map_or(0, |drawing| held.saturating_sub(drawing.held));
             if file > 0 && self.file_bytes + file > self.files {
                 break Some(Failure::ResourceLimit);
             }
@@ -103,7 +120,10 @@ impl Gate {
                 break None;
             }
             let idle = || {
-                let idle = self.drawings.iter().filter(|(other, drawing)| drawing.users == 0 && drawing.held > 0 && Some(**other) != key);
+                let idle = self
+                    .drawings
+                    .iter()
+                    .filter(|(other, drawing)| drawing.users == 0 && drawing.held > 0 && Some(**other) != key);
                 idle.min_by_key(|(_, drawing)| drawing.last_use).map(|(other, _)| *other)
             };
             if next && let Some(idle) = idle() {
@@ -151,7 +171,6 @@ impl Gate {
         self.active -= 1;
     }
 
-    /// The file reserved by `claim` becomes an open drawing.
     pub fn add(&mut self, key: u64, claim: &mut Claim, file_bytes: usize, picture: Picture) {
         let reserved = std::mem::take(&mut claim.file_bytes);
         self.file_bytes = self.file_bytes - reserved + file_bytes;

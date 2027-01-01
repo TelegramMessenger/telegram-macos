@@ -1,7 +1,6 @@
 use telegram_document_records::json::Json;
 use telegram_sticker_colors::Options;
 
-/// The options of an open request, as `JSONEncoder` writes them.
 pub(crate) fn read(bytes: &[u8]) -> Option<Options> {
     let (mut fitz, mut color, mut output) = (None, None, None);
     Json::read(bytes, |json| {

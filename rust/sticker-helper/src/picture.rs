@@ -4,7 +4,6 @@ use tlottie::{CPURenderer, ChannelOrder, Composition, Limits, ParseOptions, Rend
 
 use crate::pool::{Place, Pool};
 
-/// An open animation, held by one worker of the pool.
 pub(crate) struct Picture {
     place: Place<Canvas>,
     measure: Measure,
@@ -46,7 +45,6 @@ impl Picture {
         self.measure
     }
 
-    /// Appends one frame of `target` to `out`. A fault drops the canvas, and `out` with it.
     pub fn draw(&self, index: i32, target: Target, mut out: Vec<u8>) -> Option<Vec<u8>> {
         self.place.run(move |canvas| {
             let mut drawing = canvas.take()?;
@@ -76,7 +74,6 @@ impl Canvas {
         }
     }
 
-    /// Appends one frame of `target` to `out`: the sticker fitted into it, centred, clear around.
     fn draw(&mut self, index: i32, target: &Target, out: &mut Vec<u8>) -> Option<()> {
         let (width, height) = (usize::try_from(target.width).ok()?, usize::try_from(target.height).ok()?);
         let stride = usize::try_from(target.bytes_per_row).ok()?;

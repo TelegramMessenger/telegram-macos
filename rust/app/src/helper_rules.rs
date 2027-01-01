@@ -208,4 +208,59 @@ mod tests {
             assert_eq!(row(&[operation, 12, 1]), None, "{operation}");
         }
     }
+
+    fn gzip(data: &[u8]) -> Vec<u8> {
+        let length = data.len() as u16;
+        let mut packed = vec![0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 3, 1];
+        packed.extend(length.to_le_bytes());
+        packed.extend((!length).to_le_bytes());
+        packed.extend_from_slice(data);
+        packed.extend(loom_wire_bytes::crc32(data).to_le_bytes());
+        packed.extend(u32::from(length).to_le_bytes());
+        packed
+    }
+
+    #[test]
+    fn a_packed_sticker_opens_draws_and_closes_through_the_helper() {
+        let made = format!("{:?}", rules(0, &[43]));
+        let helper: u64 = made.split(['{', ':', ',']).nth(2).unwrap().trim().parse().unwrap();
+        let run = |operation: u32, body: &[u8]| {
+            let input = [&[44][..], &[0; 8], &[0], &operation.to_be_bytes(), body].concat();
+            answer(rules(helper, &input)).unwrap()
+        };
+        let counted = |bytes: &[u8]| [&(bytes.len() as u32).to_be_bytes()[..], bytes].concat();
+        let sticker = br#"{"v":"5.5","fr":30,"ip":0,"op":30,"w":64,"h":64,"layers":[]}"#;
+        let opened = |packed: &[u8]| {
+            let options = br#"{"maximumOutputSize":1024}"#;
+            run(1, &[counted(options), counted(packed)].concat())
+        };
+        let packed = gzip(sticker);
+        let reply = opened(&packed);
+        assert_eq!((reply.len(), reply[0]), (29, 0));
+        let mut broken = packed.clone();
+        *broken.last_mut().unwrap() ^= 1;
+        assert_eq!(opened(&broken), [1, 1]);
+        assert_eq!(opened(&[&packed[..], &[0]].concat()), [1, 1]);
+        let id = &reply[1..9];
+        let batch: Vec<u8> = [0_i32, 1, 1, 2, 2, 8].iter().flat_map(|value| value.to_be_bytes()).collect();
+        let frame = run(3, &[id, &batch, &[0; 4]].concat());
+        assert_eq!((frame.len(), &frame[..17]), (25, &[0; 17][..]));
+        assert_eq!(run(4, id), [0]);
+        assert_eq!(run(4, id), [1, 1]);
+        assert!(rules(helper, &[44]).state != 0);
+        assert!(loom_bridge::loom_bridge_free(helper));
+        assert!(rules(helper, &[44, 0]).state != 0);
+    }
+
+    #[test]
+    fn lottie_messages_are_checked_by_operations_32_and_33() {
+        let row = |input: &[u8]| answer(rules(0, input));
+        let close = [&[32, 4][..], &8_i64.to_be_bytes(), &8_u32.to_be_bytes(), &7_i64.to_be_bytes()].concat();
+        assert_eq!(row(&close), words(&[7, 0]));
+        let reply = [&[33, 9][..], &1_i64.to_be_bytes(), &0_i64.to_be_bytes(), &1_u32.to_be_bytes(), &[2]].concat();
+        assert_eq!(row(&reply), Some(Vec::new()));
+        let mut automatic = reply;
+        *automatic.last_mut().unwrap() = 3;
+        assert_eq!(row(&automatic), None);
+    }
 }

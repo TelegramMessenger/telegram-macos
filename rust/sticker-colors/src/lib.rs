@@ -32,9 +32,7 @@ pub fn prepare_lottie_input(
     inflate_gzip: impl FnOnce(&[u8], usize) -> Option<Vec<u8>>,
 ) -> Option<String> {
     let limit = options.maximum_output_size;
-    if !(1..=MAXIMUM_JSON_SIZE).contains(&data.len())
-        || !options.is_valid()
-    {
+    if !(1..=MAXIMUM_JSON_SIZE).contains(&data.len()) || !options.is_valid() {
         return None;
     }
     let inflated;

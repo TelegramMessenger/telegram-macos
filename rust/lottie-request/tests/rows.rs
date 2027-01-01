@@ -26,7 +26,10 @@ fn open(options: usize, animation: usize, size: usize) -> Option<Vec<u8>> {
 }
 
 fn reply(operation: u8, size: usize, frame_bytes: usize, tail: &[u8]) -> Option<Vec<u8>> {
-    run(33, &[&[operation][..], &(size as i64).to_be_bytes(), &(frame_bytes as i64).to_be_bytes(), &counted(tail)].concat())
+    run(
+        33,
+        &[&[operation][..], &(size as i64).to_be_bytes(), &(frame_bytes as i64).to_be_bytes(), &counted(tail)].concat(),
+    )
 }
 
 fn words(values: &[u32]) -> Vec<u8> {
@@ -119,7 +122,10 @@ fn reply_rows_need_only_the_size_and_the_tail() {
     assert_eq!(reply(1, 27, 0, &opened[1..]), None);
     assert_eq!(reply(1, 28, 0, &[0; 28]), None);
     let timing = |nanoseconds: u64| nanoseconds.to_be_bytes();
-    assert_eq!(reply(3, 72, 64, &[[0; 20].as_slice(), &timing(1_500_000_000)].concat()), Some(1.5_f64.to_bits().to_le_bytes().to_vec()));
+    assert_eq!(
+        reply(3, 72, 64, &[[0; 20].as_slice(), &timing(1_500_000_000)].concat()),
+        Some(1.5_f64.to_bits().to_le_bytes().to_vec())
+    );
     assert!(reply(3, 8, 0, &timing(16_000_000_000)).is_some());
     assert_eq!(reply(3, 8, 0, &timing(16_000_000_001)), None);
     assert_eq!(reply(3, 9, 0, &[0; 9]), None);
@@ -135,4 +141,3 @@ fn reply_rows_need_only_the_size_and_the_tail() {
     assert_eq!(reply(8, 100, 0, &[0; 28]), Some(Vec::new()));
     assert_eq!(reply(2, 0, 0, &[]), None);
 }
-

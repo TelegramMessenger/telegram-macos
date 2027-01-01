@@ -62,7 +62,9 @@ fn reply(mut input: Reader, automatic_kind: u8) -> Option<Vec<u8>> {
             accept(size == OpenReply::BYTES)?;
             let reply = OpenReply::decode(tail)?;
             row.integer(reply.id);
-            [reply.start, reply.end, reply.fps, reply.width, reply.height].into_iter().for_each(|value| row.word(value.cast_unsigned()));
+            [reply.start, reply.end, reply.fps, reply.width, reply.height]
+                .into_iter()
+                .for_each(|value| row.word(value.cast_unsigned()));
         }
         Operation::Render => {
             accept(size == frame_bytes.checked_add(TIMING_BYTES)?)?;

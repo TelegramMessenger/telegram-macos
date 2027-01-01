@@ -74,7 +74,10 @@ impl FrameBatch {
     }
 
     pub fn fits(&self, start: i32, end: i32) -> bool {
-        start >= 0 && self.frame >= start && end <= MAXIMUM_FRAME_INDEX && self.frame + (self.count - 1) * self.step <= end
+        start >= 0
+            && self.frame >= start
+            && end <= MAXIMUM_FRAME_INDEX
+            && self.frame + (self.count - 1) * self.step <= end
     }
 }
 
@@ -169,9 +172,7 @@ impl<'a> Request<'a> {
 
     fn is_valid(&self) -> bool {
         match self {
-            Self::Open { input, options } => {
-                valid_open_lengths(options.len(), input.len())
-            }
+            Self::Open { input, options } => valid_open_lengths(options.len(), input.len()),
             Self::Render { id, batch, colors } => {
                 *id > 0 && colors.len() <= MAXIMUM_COLORS && batch.byte_count() <= MAXIMUM_REPLY_FRAME_BYTES
             }
