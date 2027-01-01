@@ -23,7 +23,7 @@ public enum LoomAddonPrelude {
 
     public static let strippedModifiers = ["markdown", "onLink"]
 
-    public static let strippedStatements = ["Media(", "l10n("]
+    public static let strippedStatements = ["Media(", "l10n(", "PeerNameMarks("]
 
     public static let icons: Set<String> = [
         "next", "check", "icon.emptySearch", "icon.chatToggleSelected", "icon.chatToggleUnselected", "icon.peerCheck",
