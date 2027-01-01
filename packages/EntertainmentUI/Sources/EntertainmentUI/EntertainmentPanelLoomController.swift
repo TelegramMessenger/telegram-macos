@@ -8,7 +8,7 @@ class EntertainmentHostedPageControl: LoomSlotControl {
 
     var followsAncestorMotion: Bool { true }
 
-    init(hosting host: LoomHost, scroll: LoomView? = nil) {
+    init(hosting host: LoomHost, scroll: (any LoomPageView)? = nil) {
         nativeHost = host
         scroll?.onUnconsumedScrollWheel = { [weak self] event in event.platformEvent.map { self?.swallows($0) == true } == true }
     }

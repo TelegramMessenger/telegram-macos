@@ -104,7 +104,7 @@ public final class PickerMediaSession: LoomBoundLibrary, LoomAppDataHost {
             screen?.set("groups", categories?.pickerRows { frames.category($0, context: context) } ?? [])
         }))
         screen.onEvent = { [weak self, weak screen] event, args in
-            guard let self, let screen, let view = screen.loomView else { return }
+            guard let self, let screen, let view = screen.platformView else { return }
             let id = args.first?.text ?? ""
             switch event {
             case "release":
@@ -118,7 +118,7 @@ public final class PickerMediaSession: LoomBoundLibrary, LoomAppDataHost {
             case "scrollToTop": screen.pageScrollToTop(animated: true, completion: { _ in })
             case "sendMedia":
                 guard args.count == 3, let file = gifFiles.file(id) else { screen.handle("sent", [false]); return }
-                let cell = view.element(id: id).flatMap { view.nativeView(for: $0) }
+                let cell = view.nativeView(id: id)
                 if let slowMode = chat.chatInteraction?.presentationSlowMode, slowMode.hasLocked {
                     showSlowModeTimeoutTooltip(slowMode, at: .init(view: cell ?? view, rect: (cell ?? view).bounds))
                     screen.handle("sent", [false])
@@ -139,7 +139,7 @@ public final class PickerMediaSession: LoomBoundLibrary, LoomAppDataHost {
                 if let file = gifFiles.file(id) { saveAs(file, account: context.account) }
             case "peek":
                 guard let window = screen.window else { return }
-                let preview = PickerPressPreview(view: view, picker: .gif) { [weak self] in self?.gifFiles.media($0) }
+                let preview = PickerPressPreview(view: view, picker: .gif) { [weak self] in self?.gifFiles.file($0) ?? self?.gifFiles.media($0) }
                 startModalPreviewHandle(preview, window: window, context: context)
             case "dragMedia":
                 guard args.count == 2, let file = gifFiles.file(id), let dragItem = chat.interactions?.dragItem, let window = view.window else { return }
