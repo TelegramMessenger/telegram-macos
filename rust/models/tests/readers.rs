@@ -727,3 +727,22 @@ fn usd_opacity_makes_a_material_clear() {
         assert_eq!(payload.materials[0].color[3], alpha, "{inputs}");
     }
 }
+
+#[test]
+fn usd_subsets_of_other_families_keep_the_material_faces() {
+    let material = |name: &str, color: &str| {
+        format!(
+            "def Material \"{name}\" {{ token outputs:surface.connect = </{name}/S.outputs:surface>\n def Shader \"S\" {{ uniform token info:id = \"UsdPreviewSurface\"\n color3f inputs:diffuseColor = {color}\n token outputs:surface }} }}\n"
+        )
+    };
+    for other in ["uniform token familyName = \"selection\"", "uniform token elementType = \"point\""] {
+        let payload = usda(&format!(
+            "{}{}def Mesh \"Square\" {{\n{QUAD}rel material:binding = </First>\ndef GeomSubset \"Group\" {{\n{other}\nint[] indices = [0, 1]\n}}\ndef GeomSubset \"Paint\" {{\nuniform token elementType = \"face\"\nuniform token familyName = \"materialBind\"\nint[] indices = [1]\nrel material:binding = </Second>\n}}\n}}\n",
+            material("First", "(1, 0, 0)"),
+            material("Second", "(0, 0, 1)")
+        ));
+        let blue = payload.materials.iter().position(|material| material.color[2] > 0.9 && material.color[0] < 0.1);
+        let painted = payload.meshes.iter().find(|mesh| blue == usize::try_from(mesh.material).ok());
+        assert_eq!(painted.map(|mesh| mesh.indices.len()), Some(3), "{other}");
+    }
+}

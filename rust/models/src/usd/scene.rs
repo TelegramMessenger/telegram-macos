@@ -284,6 +284,13 @@ impl Scene<'_, '_> {
             if self.stage.text(entry.type_name) != subset_name || !entry.active {
                 continue;
             }
+            let is_other = |name: &str, expected: &str| {
+                let text = self.stage.value_named(subset, name).and_then(Value::text);
+                text.is_some_and(|text| self.stage.text(text) != expected)
+            };
+            if is_other("elementType", "face") || is_other("familyName", "materialBind") {
+                continue;
+            }
             self.convert(subset)?;
             let mut members = Vec::new();
             let indices_key = self.stage.symbols.known.indices;
