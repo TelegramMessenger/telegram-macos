@@ -2,24 +2,6 @@ import Foundation
 import PlatformServices
 import TelegramRust
 
-struct EmojiReply {
-    let bytes: [UInt8]
-    var offset = 0
-    var remaining: Int { bytes.count - offset }
-
-    mutating func word() -> Int? {
-        guard remaining >= 4 else { return nil }
-        defer { offset += 4 }
-        return Int(bytes[offset]) | Int(bytes[offset + 1]) << 8 | Int(bytes[offset + 2]) << 16 | Int(bytes[offset + 3]) << 24
-    }
-
-    mutating func text() -> String? {
-        guard let length = word(), length <= remaining else { return nil }
-        defer { offset += length }
-        return String(decoding: bytes[offset ..< offset + length], as: UTF8.self)
-    }
-}
-
 public struct EmojiFontInventory {
     public let sequences: [String: String]
 
@@ -58,7 +40,7 @@ public struct EmojiFontInventory {
         packed.reserveCapacity(checker.font.glyphCount * 20)
         for glyph in 0 ..< checker.font.glyphCount {
             if let name = checker.font.glyphName(UInt16(glyph)) {
-                appendText(name, to: &packed)
+                packed.append(counted: name.utf8)
             }
         }
         for value in sequences(fromPacked: packed, skipSkinTones: skipSkinTones) {
@@ -70,29 +52,19 @@ public struct EmojiFontInventory {
         return EmojiFontInventory(sequences: result)
     }
 
-    static func appendText(_ name: String, to output: inout [UInt8]) {
-        let utf8 = name.utf8
-        let length = UInt32(clamping: utf8.count)
-        output.append(UInt8(truncatingIfNeeded: length))
-        output.append(UInt8(truncatingIfNeeded: length >> 8))
-        output.append(UInt8(truncatingIfNeeded: length >> 16))
-        output.append(UInt8(truncatingIfNeeded: length >> 24))
-        output.append(contentsOf: utf8)
-    }
-
     private static func sequences(fromPacked input: [UInt8], skipSkinTones: Bool) -> [String] {
         guard !input.isEmpty, let bytes = telegram_emoji_glyphs_sequences(skipSkinTones ? 1 : 0, input, input.count).bytes else {
             return []
         }
         var result: [String] = []
-        var reply = EmojiReply(bytes: bytes)
-        while let value = reply.text() { result.append(value) }
+        var reply = TelegramRustReader(bytes)
+        while let value = reply.string() { result.append(value) }
         return result
     }
 
     static func sequence(forGlyphName name: String, skipSkinTones: Bool) -> String? {
         var packed: [UInt8] = []
-        appendText(name, to: &packed)
+        packed.append(counted: name.utf8)
         return sequences(fromPacked: packed, skipSkinTones: skipSkinTones).first
     }
 

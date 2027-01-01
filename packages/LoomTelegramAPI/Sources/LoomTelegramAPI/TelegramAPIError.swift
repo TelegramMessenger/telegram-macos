@@ -72,26 +72,20 @@ public struct TelegramAPIError: Error, Equatable {
     public let code: TelegramAPIErrorCode
     public let message: String
     public let operation: String?
-    public let details: [String: Value]
 
-    public init(_ code: TelegramAPIErrorCode, message: String? = nil, operation: String? = nil, details: [String: Value] = [:]) {
+    public init(_ code: TelegramAPIErrorCode, message: String? = nil, operation: String? = nil) {
         self.code = code
         self.message = message ?? code.summary
         self.operation = operation
-        self.details = details
     }
 
     public var value: Value {
-        var fields: [String: Value] = [
+        return .record([
             "ok": .bool(false),
             "code": .string(code.rawValue),
             "message": .string(message),
             "retryable": .bool(code.retryable),
             "operation": operation.map(Value.string) ?? .null,
-        ]
-        if !details.isEmpty {
-            fields["details"] = .record(details)
-        }
-        return .record(fields)
+        ])
     }
 }

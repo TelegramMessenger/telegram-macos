@@ -26,6 +26,19 @@ fn deep_nesting_ends_at_the_limit() {
 }
 
 #[test]
+fn an_avif_download_uses_the_photo_notice() {
+    for name in ["photo.avif", "Фото.AviF", "صورة.AVIF"] {
+        let url = "https://example.com/photo";
+        let data = payload(&format!(r#"{{"url":"{url}","file_name":"{name}"}}"#));
+        assert_eq!(
+            rules::download_request(data.as_ref()),
+            Some(rules::Download::File { url, file_name: name.to_owned(), kind: rules::DownloadKind::Photo })
+        );
+    }
+    assert_eq!(rules::download_kind("photo.avif.zip"), rules::DownloadKind::File);
+}
+
+#[test]
 fn a_long_file_name_keeps_its_extension() {
     let name = rules::sanitize_download_file_name(&format!("{}.jpg", "a".repeat(400))).unwrap();
     assert_eq!(name.len(), 255);

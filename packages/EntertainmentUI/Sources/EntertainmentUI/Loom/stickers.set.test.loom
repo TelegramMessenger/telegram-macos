@@ -381,3 +381,38 @@ test "other keys are left to the window while an own pack is being edited" {
     expect(state("editing"))
     expectCall("ui.pass", count: 1)
 }
+
+test "an own pack whose deletion gets no answer can be deleted again after 30 seconds" {
+    set(packs: [["id": "7", "own": true, "installed": true, "title": "Mine", "files": [["id": "1"], ["id": "2"]]]])
+    handle("deletePackConfirmed")
+    advance(29999)
+    expect(deleting && state("button").loading)
+    advance(1)
+    expect(!deleting && !state("button").loading)
+    expectCall("ui.alert", args: ["Please check your internet connection and try again."], count: 1)
+    expectCall("ui.done", count: 0)
+    handle("deletePackConfirmed")
+    expectCall("stickers.deletePack", count: 2)
+}
+
+test "a sticker whose deletion gets no answer comes back and can be deleted again after 30 seconds" {
+    set(packs: [["id": "7", "kind": "stickers", "own": true, "installed": true, "files": [["id": "1"], ["id": "2"]]]], selectedPack: ["id": "7"], selectedFile: ["id": "1"])
+    handle("stickerAction", args: ["delete"])
+    expectCall("stickers.deleteFile", count: 1)
+    expect(deleting && revision == 0)
+    advance(30000)
+    expect(!deleting && revision == 1)
+    expectCall("ui.alert", args: ["Please check your internet connection and try again."], count: 1)
+    set(packs: [["id": "7", "kind": "stickers", "own": true, "installed": true, "files": [["id": "1"], ["id": "2"]]]])
+    handle("stickerAction", args: ["delete"])
+    expectCall("stickers.deleteFile", count: 2)
+}
+
+test "an answer that comes in time stops the wait" {
+    set(packs: [["id": "7", "own": true, "installed": true, "title": "Mine", "files": [["id": "1"], ["id": "2"]]]])
+    handle("deletePackConfirmed")
+    advance(10000)
+    handle("deletedPack", args: [false])
+    advance(30000)
+    expectCall("ui.alert", count: 1)
+}

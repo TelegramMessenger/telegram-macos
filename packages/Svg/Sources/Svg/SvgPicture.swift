@@ -43,18 +43,6 @@ enum SvgBytes {
 
     static func f32(_ bytes: [UInt8], _ offset: Int) -> Float { Float(bitPattern: u32(bytes, offset)) }
     static func f64(_ bytes: [UInt8], _ offset: Int) -> Double { Double(bitPattern: u64(bytes, offset)) }
-
-    static func appendU32(_ out: inout [UInt8], _ value: UInt32) {
-        for shift in stride(from: 0, to: 32, by: 8) { out.append(UInt8(truncatingIfNeeded: value >> shift)) }
-    }
-
-    static func appendU64(_ out: inout [UInt8], _ value: UInt64) {
-        for shift in 0 ..< 8 { out.append(UInt8(truncatingIfNeeded: value >> (shift * 8))) }
-    }
-
-    static func appendF32(_ out: inout [UInt8], _ value: Float) {
-        appendU32(&out, value.bitPattern)
-    }
 }
 
 enum SvgPicture {
@@ -89,31 +77,31 @@ enum SvgPicture {
         var input: [UInt8] = []
         input.reserveCapacity(65 + data.count + slotBytes)
         input.append(mode)
-        SvgBytes.appendU64(&input, Double(size.width).bitPattern)
-        SvgBytes.appendU64(&input, Double(size.height).bitPattern)
-        SvgBytes.appendU64(&input, Double(scale).bitPattern)
-        SvgBytes.appendU64(&input, UInt64(max(0, mostWork)))
+        input.append(littleEndian: Double(size.width).bitPattern)
+        input.append(littleEndian: Double(size.height).bitPattern)
+        input.append(littleEndian: Double(scale).bitPattern)
+        input.append(littleEndian: UInt64(max(0, mostWork)))
         let bg = background ?? (0, 0, 0, 0)
-        SvgBytes.appendF32(&input, bg.0)
-        SvgBytes.appendF32(&input, bg.1)
-        SvgBytes.appendF32(&input, bg.2)
-        SvgBytes.appendF32(&input, bg.3)
+        input.append(littleEndian: bg.0.bitPattern)
+        input.append(littleEndian: bg.1.bitPattern)
+        input.append(littleEndian: bg.2.bitPattern)
+        input.append(littleEndian: bg.3.bitPattern)
         let fg = foreground ?? (0, 0, 0)
-        SvgBytes.appendF32(&input, fg.0)
-        SvgBytes.appendF32(&input, fg.1)
-        SvgBytes.appendF32(&input, fg.2)
+        input.append(littleEndian: fg.0.bitPattern)
+        input.append(littleEndian: fg.1.bitPattern)
+        input.append(littleEndian: fg.2.bitPattern)
         guard let svgLen = UInt32(exactly: data.count) else { return nil }
-        SvgBytes.appendU32(&input, svgLen)
+        input.append(littleEndian: svgLen)
         input.append(contentsOf: data)
         if hasSlots {
-            SvgBytes.appendU64(&input, UInt64(bitPattern: textHash))
-            SvgBytes.appendU64(&input, UInt64.random(in: 0 ... .max))
+            input.append(littleEndian: UInt64(bitPattern: textHash))
+            input.append(littleEndian: UInt64.random(in: 0 ... .max))
             guard let count = UInt32(exactly: slotImages.count) else { return nil }
-            SvgBytes.appendU32(&input, count)
+            input.append(littleEndian: count)
             for item in slotImages {
                 guard let w = UInt32(exactly: item.width), let h = UInt32(exactly: item.height) else { return nil }
-                SvgBytes.appendU32(&input, w)
-                SvgBytes.appendU32(&input, h)
+                input.append(littleEndian: w)
+                input.append(littleEndian: h)
                 input.append(item.isPattern ? 1 : 0)
                 input.append(contentsOf: item.pixels)
             }
@@ -150,8 +138,8 @@ enum SvgPicture {
         let limit = UInt64(max(0, memory.limit ?? 0))
         var input = [UInt8]()
         input.reserveCapacity(16 + data.count)
-        SvgBytes.appendU64(&input, Double(imageSize.width).bitPattern)
-        SvgBytes.appendU64(&input, Double(imageSize.height).bitPattern)
+        input.append(littleEndian: Double(imageSize.width).bitPattern)
+        input.append(littleEndian: Double(imageSize.height).bitPattern)
         input.append(contentsOf: data)
         guard let raw = telegram_svg_slots_layout(limit, input, input.count).bytes, let tag = raw.first else { return nil }
         if tag == 2 {

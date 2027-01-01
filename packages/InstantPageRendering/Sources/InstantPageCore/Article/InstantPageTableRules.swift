@@ -15,10 +15,6 @@ public struct InstantPageTableSides: OptionSet {
     public static let bottom = InstantPageTableSides(rawValue: 1 << 3)
 }
 
-package enum InstantPageTableRowMode {
-    case reader, richMessage
-}
-
 package struct InstantPageTablePlacement {
     package let rows: Range<Int>
     package let columns: Range<Int>
@@ -116,10 +112,9 @@ package final class InstantPagePlacedTable {
     package func layout(
         columnWidths: [CGFloat],
         heights: [Double],
-        borderWidth: CGFloat,
-        mode: InstantPageTableRowMode
+        borderWidth: CGFloat
     ) -> (height: CGFloat, frames: [InstantPageTableFrame])? {
-        var input: [Double] = [mode == .reader ? 0.0 : 1.0, Double(borderWidth), Double(columnWidths.count)]
+        var input: [Double] = [1.0, Double(borderWidth), Double(columnWidths.count)]
         input.reserveCapacity(3 + columnWidths.count + heights.count)
         for w in columnWidths { input.append(Double(w)) }
         input.append(contentsOf: heights)

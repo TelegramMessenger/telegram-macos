@@ -238,7 +238,6 @@ enum StudioLookup {
                                            "permission": permission, "summary": operation.summary,
                                            "use": "foreground handler only: try { \(contextual(example)) } catch err { … }",
                                            "returns": "WriteResult {" + resultFields.joined(separator: ", ") + "}"]
-                if operation == .forward { card["status"] = "Telegram currently declines forwarding because it cannot verify the exact preview." }
                 if operation.requiresAdmin { card["admin"] = true }
                 return card
             }

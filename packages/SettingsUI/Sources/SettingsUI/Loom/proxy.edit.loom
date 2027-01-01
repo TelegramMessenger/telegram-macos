@@ -31,9 +31,9 @@ state kind = "socks5"
 state barTitle = ""
 state host = ""
 state port = ""
-state socketHost = ""
+state socketHost = nil
 state socketPort = ""
-state webAddress = ""
+state webAddress = nil
 state username = nil
 state hasPassword = false
 state secretLength = 0
@@ -145,17 +145,13 @@ on select(id) {
     } else if kind != id {
         sharing = false
         if id == "web" {
-            if measureButtons {
-                socketHost = host
-                host = webAddress
-            }
+            socketHost = host
+            host = webAddress ?? (measureButtons ? "" : host)
             socketPort = port
             port = "443"
         } else if kind == "web" {
-            if measureButtons {
-                webAddress = host
-                host = socketHost
-            }
+            webAddress = host
+            host = socketHost ?? (measureButtons ? "" : host)
             port = socketPort
         }
         kind = id

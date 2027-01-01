@@ -69,6 +69,7 @@ func canAddChannel() = count(channels) < setup.peerLimit
 func hasDraft() = setup.ready && (showWinners || receiver != "all" || mode == "stars" ||
     (mode != "prepaid" && (quantity != 10 || months != 12)) ||
     count(recipients) + count(countries) > 0 || count(channels) > 1 || endDate != setup.date || (additionalPrizes && trim(prize) != ""))
+func hasPrices() = mode == "prepaid" || count(mode == "stars" ? stars : premium.options) > 0
 func draft() = [
     "mode": mode, "quantity": prizeCount(), "months": months, "starId": selectedStars,
     "recipients": map(recipients, "id"), "channels": map(channels, "id"), "countries": map(countries, "id"),
@@ -103,7 +104,7 @@ on change(slot) {
         }
         if starWinner() == nil { selectedWinners = defaultWinner(starOption()).users ?? 0 }
     }
-    canSubmit = !buying && (mode == "prepaid" || count(mode == "stars" ? stars : premium.options) > 0)
+    canSubmit = hasPrices()
 }
 
 on open(id) {
@@ -123,6 +124,7 @@ on open(id) {
         else { receiver = id }
     }
     if id == "date" { ui.pickDate("datePicked", endDate, l10n("Giveaway.Date.SelectDate"), l10n("Giveaway.Date.SelectDate.OK")) }
+    canSubmit = hasPrices()
 }
 on recipientsPicked(values) {
     if buying { return }

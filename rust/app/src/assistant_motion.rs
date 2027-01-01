@@ -1,9 +1,10 @@
 use loom_bridge::{LoomBridgeAnswer, find, keep};
 use std::f64::consts::PI;
+use std::io::Write;
 use std::sync::Mutex;
-use telegram_assistant_motion::{AIDuckBubblePhysics, Layout, NODE_COUNT, Point, Rect};
+use telegram_assistant_motion::{AIDuckBubblePhysics, Layout, NODE_COUNT, Point, Rect, SoapBubble};
 
-type Bubble = Mutex<AIDuckBubblePhysics>;
+type Bubble = Mutex<SoapBubble>;
 type BubbleProps = (Point, f64, Rect, bool);
 
 const MAX_MEMBERS: usize = 65_536;
@@ -62,6 +63,24 @@ fn apply_props(bubble: &mut AIDuckBubblePhysics, props: BubbleProps) {
     bubble.busy = props.3;
 }
 
+fn decode_rect(raw: &[u64]) -> Option<Rect> {
+    let &[x, y, width, height] = raw else {
+        return None;
+    };
+    Some(Rect::new(
+        f64::from_bits(x),
+        f64::from_bits(y),
+        f64::from_bits(width),
+        f64::from_bits(height),
+    ))
+}
+
+fn decode_place(raw: &[u64]) -> Option<Option<Rect>> {
+    let (&shown, rect) = raw.split_first()?;
+    let rect = decode_rect(rect)?;
+    Some(decode_bool(shown)?.then_some(rect))
+}
+
 fn decode_members(input: &[u8]) -> Option<(BubbleProps, Vec<i64>)> {
     let (chunks, []) = input.as_chunks::<8>() else {
         return None;
@@ -82,7 +101,120 @@ fn decode_members(input: &[u8]) -> Option<(BubbleProps, Vec<i64>)> {
     Some((props, ids))
 }
 
-fn write_snapshot(bubble: &AIDuckBubblePhysics, output: &mut [u8]) -> bool {
+fn put(output: &mut &mut [u8], numbers: impl IntoIterator<Item = f64>) -> Option<()> {
+    let mut numbers = numbers.into_iter();
+    numbers.try_for_each(|number| output.write_all(&number.to_le_bytes()).ok())
+}
+
+fn put_count(output: &mut &mut [u8], count: usize) -> Option<()> {
+    output
+        .write_all(&u32::try_from(count).ok()?.to_le_bytes())
+        .ok()
+}
+
+fn write_picture(bubble: &SoapBubble, mut output: &mut [u8]) -> Option<()> {
+    let output = &mut output;
+    let (core, portraits) = (bubble.core(), bubble.portraits());
+    let (membrane, droplets) = (bubble.membrane.as_ref(), bubble.droplets.iter());
+    let drawn = usize::from(membrane.is_some()) << 1 | usize::from(core.is_some()) << 2;
+    put_count(output, usize::from(bubble.popped()) | drawn)?;
+    put(output, [bubble.physics.opacity(), bubble.gathered])?;
+    if let Some((place, opacity)) = core {
+        put(output, [place.x, place.y, opacity])?;
+    }
+    put_count(output, portraits.len())?;
+    for one in portraits {
+        output.write_all(&one.id.to_le_bytes()).ok()?;
+        put(
+            output,
+            [one.center.x, one.center.y, one.scale, one.turn, one.opacity],
+        )?;
+    }
+    put_count(output, droplets.len())?;
+    put(
+        output,
+        droplets.flatten().flat_map(|point| [point.x, point.y]),
+    )?;
+    if let Some(shown) = membrane {
+        let (frame, middle, reach) = (shown.frame, shown.middle, shown.reach);
+        put(output, [frame.x, frame.y, frame.width, frame.height])?;
+        put(output, [middle.x, middle.y, reach.dx, reach.dy])?;
+        put(output, [shown.opacity, shown.thinning, shown.turn])?;
+        put_count(output, shown.path.len())?;
+        output.write_all(shown.path.as_bytes()).ok()?;
+    }
+    Some(())
+}
+
+fn change_scene(
+    bubble: &mut SoapBubble,
+    op: u64,
+    args: [u64; 2],
+    rest: &[u64],
+    output: &mut [u8],
+) -> Option<bool> {
+    let first = f64::from_bits(args[0]);
+    Some(match op {
+        7 => write_picture(bubble, output).is_some(),
+        8 => {
+            bubble.advance_morph(first, decode_place(rest)?);
+            write_picture(bubble, output).is_some()
+        }
+        9 => {
+            let (&opening, capsule) = rest.split_first()?;
+            bubble.morph(
+                decode_bool(opening)?,
+                decode_rect(capsule)?,
+                first,
+                f64::from_bits(args[1]),
+            );
+            write_words(output, &[1])
+        }
+        10 => {
+            let &[duration, holds, reports, ref rects @ ..] = rest else {
+                return None;
+            };
+            let (from, landing) = rects.split_at_checked(4)?;
+            let flew = bubble.fly(
+                args[0] as i64,
+                decode_rect(from)?,
+                decode_rect(landing)?,
+                f64::from_bits(args[1]),
+                f64::from_bits(duration),
+                decode_bool(holds)?,
+                decode_bool(reports)?,
+            );
+            write_words(output, &[u64::from(flew)])
+        }
+        11 => {
+            let (rows, []) = rest.as_chunks::<6>() else {
+                return None;
+            };
+            let landings = rows
+                .iter()
+                .map(|row| Some((row[0] as i64, decode_place(&row[1..])?)));
+            let answers = bubble.advance_flights(first, &landings.collect::<Option<Vec<_>>>()?);
+            let answers = answers
+                .iter()
+                .map(|one| u64::from(one.finished) | u64::from(one.gone) << 1);
+            write_words(output, &answers.collect::<Vec<_>>())
+        }
+        12 => write_words(output, &[u64::from(bubble.pop())]),
+        13 => {
+            bubble.clear_flights();
+            write_words(output, &[1])
+        }
+        14 => {
+            let frames = bubble.avatar_frames();
+            let numbers = frames.flat_map(|frame| [frame.x, frame.y, frame.width, frame.height]);
+            write_words(output, &numbers.map(f64::to_bits).collect::<Vec<_>>())
+        }
+        _ => return None,
+    })
+}
+
+fn write_snapshot(scene: &SoapBubble, output: &mut [u8]) -> bool {
+    let bubble = &scene.physics;
     let (chunks, []) = output.as_chunks_mut::<8>() else {
         return false;
     };
@@ -90,7 +222,7 @@ fn write_snapshot(bubble: &AIDuckBubblePhysics, output: &mut [u8]) -> bool {
         return false;
     }
     let projected = bubble.projected();
-    let flags = u64::from(bubble.front) | (u64::from(bubble.is_calm()) << 1);
+    let flags = u64::from(bubble.front) | (u64::from(scene.is_calm()) << 1);
     let header = [
         bubble.time.to_bits(),
         bubble.position.0.to_bits(),
@@ -157,7 +289,9 @@ fn bubble_open(id: u64, input: &[u8]) -> LoomBridgeAnswer {
         || {
             let physics = if id == 0 {
                 let (props, ids) = decode_members(input)?;
-                AIDuckBubblePhysics::new(props.0, props.1, &ids, props.2, props.3)
+                SoapBubble::new(AIDuckBubblePhysics::new(
+                    props.0, props.1, &ids, props.2, props.3,
+                ))
             } else {
                 if !input.is_empty() {
                     return None;
@@ -186,11 +320,10 @@ fn bubble_step(id: u64, input: &[u8], output: &mut [u8]) -> bool {
     let Ok(mut bubble) = kept.lock() else {
         return false;
     };
-    apply_props(&mut bubble, props);
+    apply_props(&mut bubble.physics, props);
     match op {
         0 => bubble.advance(arg),
-        1 => bubble.step(arg),
-        2 => bubble.hide_core(),
+        2 => bubble.physics.hide_core(),
         3 => {}
         _ => return false,
     }
@@ -207,16 +340,22 @@ fn bubble_members(id: u64, input: &[u8], output: &mut [u8]) -> bool {
     let Ok(mut bubble) = kept.lock() else {
         return false;
     };
-    apply_props(&mut bubble, props);
+    apply_props(&mut bubble.physics, props);
     bubble.set_members(&ids);
     write_snapshot(&bubble, output)
 }
 
 fn bubble_query(id: u64, input: &[u8], output: &mut [u8]) -> bool {
-    let Some(raw) = words::<11>(input) else {
+    let Some((head, tail)) = input.split_at_checked(88) else {
+        return false;
+    };
+    let (Some(raw), (rest, [])) = (words::<11>(head), tail.as_chunks::<8>()) else {
         return false;
     };
     let op = raw[8];
+    if op < 7 && !rest.is_empty() {
+        return false;
+    }
     let arg0 = raw[9];
     let arg1 = raw[10];
     match op {
@@ -258,7 +397,7 @@ fn bubble_query(id: u64, input: &[u8], output: &mut [u8]) -> bool {
             };
             write_words(output, &[value.to_bits()])
         }
-        0..=3 => {
+        0 | 3 | 7.. => {
             let Some(props) = decode_props([
                 raw[0], raw[1], raw[2], raw[3], raw[4], raw[5], raw[6], raw[7],
             ]) else {
@@ -270,45 +409,42 @@ fn bubble_query(id: u64, input: &[u8], output: &mut [u8]) -> bool {
             let Ok(mut bubble) = kept.lock() else {
                 return false;
             };
+            let physics = &bubble.physics;
             let saved = (
-                bubble.duck_center,
-                bubble.duck_radius,
-                bubble.bounds,
-                bubble.busy,
+                physics.duck_center,
+                physics.duck_radius,
+                physics.bounds,
+                physics.busy,
             );
-            apply_props(&mut bubble, props);
+            apply_props(&mut bubble.physics, props);
             let ok = match op {
                 0 => {
-                    let hit =
-                        bubble.contains(Point::new(f64::from_bits(arg0), f64::from_bits(arg1)));
+                    let point = Point::new(f64::from_bits(arg0), f64::from_bits(arg1));
+                    let hit = bubble.physics.contains(point);
                     write_words(output, &[u64::from(hit)])
                 }
-                1 => write_words(output, &[bubble.shape(f64::from_bits(arg0)).to_bits()]),
-                2 => {
-                    let target = bubble.target(f64::from_bits(arg0));
-                    write_words(
-                        output,
-                        &[target.0.to_bits(), target.1.to_bits(), target.2.to_bits()],
-                    )
-                }
                 3 => {
-                    let projected = bubble.projected();
+                    let physics = &bubble.physics;
+                    let projected = physics.projected();
                     write_words(
                         output,
                         &[
-                            bubble.depth().to_bits(),
-                            bubble.scale().to_bits(),
-                            bubble.opacity().to_bits(),
+                            physics.depth().to_bits(),
+                            physics.scale().to_bits(),
+                            physics.opacity().to_bits(),
                             projected.x.to_bits(),
                             projected.y.to_bits(),
-                            bubble.radius().to_bits(),
+                            physics.radius().to_bits(),
                             u64::from(bubble.is_calm()),
                         ],
                     )
                 }
-                _ => false,
+                _ => {
+                    let rest: Vec<u64> = rest.iter().copied().map(u64::from_ne_bytes).collect();
+                    change_scene(&mut bubble, op, [arg0, arg1], &rest, output).unwrap_or(false)
+                }
             };
-            apply_props(&mut bubble, saved);
+            apply_props(&mut bubble.physics, saved);
             ok
         }
         _ => false,
@@ -440,5 +576,59 @@ mod tests {
             &bytes(&[0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0]),
             &mut three
         ));
+    }
+
+    #[test]
+    fn a_scene_refuses_damaged_input_and_answers_with_its_picture() {
+        let number = f64::to_bits;
+        let props = [
+            number(700.0),
+            number(400.0),
+            number(26.0),
+            0,
+            0,
+            number(1512.0),
+            number(945.0),
+            0,
+        ];
+        let id = kept(bubble_open(0, &bytes(&[&props[..], &[2, 1, 2]].concat()))).unwrap();
+        let ask = |op: u64, args: &[u64], length: usize| {
+            let mut output = vec![0; length];
+            let input = bytes(&[&props[..], &[op], args].concat());
+            bubble_query(id, &input, &mut output).then_some(output)
+        };
+        let rect = [number(600.0), number(500.0), number(58.0), number(26.0)];
+        let place = [&[1][..], &rect].concat();
+        let picture = ask(7, &[0, 0], 8192).unwrap();
+        assert_eq!(picture[0], 2);
+        assert!(
+            picture
+                .windows(2)
+                .any(|pair| pair == b"ZM" || pair == b"Z\0")
+        );
+        assert!(ask(7, &[0, 0], 64).is_none());
+        assert!(ask(0, &[0, 0, 0], 8).is_none());
+        for op in [1, 2, 15, u64::MAX] {
+            assert!(ask(op, &[0, 0], 8).is_none());
+        }
+        assert!(ask(9, &[0, number(0.5), 2, 0, 0, 0, 0], 8).is_none());
+        assert!(ask(9, &[&[0, number(0.5), 1][..], &rect[..3]].concat(), 8).is_none());
+        assert!(ask(9, &[&[0, number(0.5), 1][..], &rect].concat(), 8).is_some());
+        assert!(ask(8, &[0, 0, 2, 0, 0, 0, 0], 8192).is_none());
+        assert!(ask(8, &[&[0, 0][..], &place].concat(), 8192).is_some());
+        let flight = |id: u64| [&[id, 0, number(0.5), 1, 1][..], &rect, &rect].concat();
+        assert_eq!(ask(10, &flight(9), 8), Some(bytes(&[0])));
+        assert_eq!(ask(10, &flight(1), 8), Some(bytes(&[1])));
+        assert!(ask(10, &flight(1)[..12], 8).is_none());
+        assert!(ask(11, &[number(2.0), 0, 1], 8).is_none());
+        let landed = [&[number(2.0), 0, 1][..], &place].concat();
+        let states: Vec<_> = (0..3).map(|_| ask(11, &landed, 8).unwrap()[0]).collect();
+        assert_eq!(states, [0, 1, 0]);
+        assert_eq!(ask(12, &[0, 0], 8), Some(bytes(&[1])));
+        assert_eq!(ask(12, &[0, 0], 8), Some(bytes(&[0])));
+        assert_eq!(ask(7, &[0, 0], 8192).unwrap()[0], 1);
+        assert!(ask(13, &[0, 0], 8).is_some());
+        assert_eq!(ask(14, &[0, 0], 64).unwrap().len(), 64);
+        assert!(ask(14, &[0, 0], 32).is_none());
     }
 }

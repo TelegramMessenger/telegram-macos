@@ -153,7 +153,6 @@ final class LoomDeveloperWorkspace {
             }
             let wasDirty = self.dirty
             self.dirty = true
-            self.markChanges(text)
             self.previewEdited(text)
             if !wasDirty { self.publish() }
         }
@@ -262,29 +261,18 @@ final class LoomDeveloperWorkspace {
         }
     }
 
-    var appliedSource: String?
-
-    func markChanges(_ text: String) {
-        guard kind == .screen, let appliedSource else {
-            editor.changedLines = []
-            return
-        }
-        editor.changedLines = LoomCodeEditorView.changedLines(from: appliedSource, to: text)
-    }
-
     func load() {
         guard let key else {
             editor.setText("", language: .plain)
             editor.isEditable = false
-            editor.changedLines = []
+            editor.appliedText = nil
             return
         }
-        appliedSource = kind == .screen ? screens?.host.source(of: LoomDeveloperKind.id(key)) : nil
+        editor.appliedText = kind == .screen ? screens?.host.source(of: LoomDeveloperKind.id(key)) : nil
         let text = self.text()
         configureCompletion()
         editor.setText(text, language: kind == .file || path.hasSuffix(".loom") ? .loom : (path.hasSuffix(".json") ? .json : .plain))
         editor.isEditable = kind == .skin || kind == .addon || kind == .file || (kind == .screen && screen?.refusal == nil)
-        markChanges(text)
         previewEdited(text)
         dirty = false
         syncDiagnostics()
@@ -456,7 +444,7 @@ final class LoomDeveloperWorkspace {
         guard !dirty else { return }
         editor.setText(text, language: .plain)
         editor.isEditable = false
-        editor.changedLines = []
+        editor.appliedText = nil
         showNotice("changes", title)
         publish()
     }
