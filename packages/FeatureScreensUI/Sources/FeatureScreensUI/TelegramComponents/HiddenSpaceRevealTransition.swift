@@ -6,7 +6,7 @@ import LoomUI
 import TelegramContext
 
 public final class HiddenSpaceRevealTransition {
-    public typealias Effect = (snapshot: LoomPixelImage?, mount: (LoomView) -> Void, start: (LoomView, @escaping () -> Void, @escaping () -> Void) -> Void, cancel: () -> Void)
+    public typealias Effect = (snapshot: LoomPixelImage?, mount: (any LoomPageView) -> Void, start: (any LoomPageView, @escaping () -> Void, @escaping () -> Void) -> Void, cancel: () -> Void)
     private enum State { case covering, revealing, finished }
 
     public static var makeEffect: ((PlatformHost, CGPoint, CGFloat) -> Effect?)?
@@ -31,8 +31,8 @@ public final class HiddenSpaceRevealTransition {
             return nil
         }
         cover.externalScroll = { _ in true }
-        effect.mount(cover.view)
-        cover.view.updateNow()
+        effect.mount(cover.platformView)
+        cover.platformView.updateNow()
         self.effect = effect
         self.cover = cover
     }
@@ -40,11 +40,11 @@ public final class HiddenSpaceRevealTransition {
     public func reveal(completion: @escaping () -> Void = {}) {
         guard state == .covering else { return }
         state = .revealing
-        effect.start(cover.view, { [cover] in
+        effect.start(cover.platformView, { [cover] in
             cover.handle("particlesStarted")
-            cover.view.updateNow()
+            cover.platformView.updateNow()
         }) { [weak self, cover] in
-            cover.view.removeFromSuperview()
+            cover.platformView.removeFromSuperview()
             self?.state = .finished
             completion()
         }
@@ -54,6 +54,6 @@ public final class HiddenSpaceRevealTransition {
         guard state != .finished else { return }
         state = .finished
         effect.cancel()
-        cover.view.removeFromSuperview()
+        cover.platformView.removeFromSuperview()
     }
 }
