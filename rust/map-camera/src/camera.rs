@@ -3,6 +3,9 @@ use std::f64::consts::PI;
 
 pub const DEEPEST: f64 = 19.0;
 const TILE_SIDE: f64 = 256.0;
+const EQUATOR: f64 = 40_075_016.7;
+const OPEN: f64 = 1e15;
+const REACH: i64 = 64;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Point {
@@ -47,6 +50,30 @@ pub struct Tile {
     pub length: f64,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Cell {
+    pub column: i64,
+    pub row: i64,
+    pub x: i64,
+    pub left: f64,
+    pub top: f64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Cover {
+    pub level: i64,
+    pub column: i64,
+    pub row: i64,
+    pub corner: Point,
+    pub left: f64,
+    pub right: f64,
+    pub top: f64,
+    pub bottom: f64,
+    pub smallest: f64,
+    pub largest: f64,
+    pub cells: Vec<Cell>,
+}
+
 /// Where the map is looked at: `x` and `y` are places of the world square from 0 to 1.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Camera {
@@ -84,6 +111,12 @@ fn coordinate_of(x: f64, y: f64) -> Option<Coordinate> {
     Coordinate::new(latitude, (x - x.floor()) * 360.0 - 180.0)
 }
 
+pub fn place(coordinate: Coordinate, meters: f64) -> (Point, f64) {
+    let (x, y) = world_of(coordinate);
+    let around = EQUATOR * larger(0.01, (coordinate.latitude * PI / 180.0).cos());
+    (Point { x, y }, meters / around)
+}
+
 fn nearest(distance: f64) -> f64 {
     distance - distance.round()
 }
@@ -109,7 +142,11 @@ impl Camera {
         coordinate_of(self.x, self.y)
     }
 
-    fn side(&self) -> f64 {
+    pub fn of_side(x: f64, y: f64, side: f64) -> Self {
+        Self { x, y, zoom: (side / TILE_SIDE).log2() }
+    }
+
+    pub fn side(&self) -> f64 {
         TILE_SIDE * self.zoom.exp2()
     }
 
@@ -207,5 +244,48 @@ impl Camera {
                 Tile { zoom: level, x: column & (count - 1), y: row, origin, length }
             })
             .collect()
+    }
+
+    pub fn cover(&self, size: Size, held: [i64; 3]) -> Option<Cover> {
+        let tiles = self.tiles(size);
+        let level = tiles.first()?.zoom;
+        let count = 1_i64 << level;
+        let across = count as f64;
+        let start = self.x * self.side() - size.width / 2.0;
+        let column = |tile: &Tile| ((tile.origin.x + start) / tile.length).round() as i64;
+        let first = tiles.iter().map(column).min()?;
+        let last = tiles.iter().map(column).max()?;
+        let highest = tiles.iter().map(|tile| tile.y).min()?;
+        let lowest = tiles.iter().map(|tile| tile.y).max()?;
+        let is_near = held[0] == level
+            && first.abs_diff(held[1]) <= REACH as u64
+            && highest.abs_diff(held[2]) <= REACH as u64;
+        let (base, top) = if is_near { (held[1], held[2]) } else { (first, highest) };
+        let side = TILE_SIDE * across;
+        Some(Cover {
+            level,
+            column: base,
+            row: top,
+            corner: Point { x: base as f64 / across, y: top as f64 / across },
+            left: first as f64 / across,
+            right: (last + 1) as f64 / across,
+            top: if highest == 0 { -OPEN } else { highest as f64 / across },
+            bottom: if lowest == count - 1 { OPEN } else { (lowest + 1) as f64 / across },
+            smallest: if level == 0 { 0.0 } else { side * 0.5_f64.sqrt() },
+            largest: if level as f64 == DEEPEST { OPEN } else { side * 2.0_f64.sqrt() },
+            cells: tiles
+                .iter()
+                .map(|tile| {
+                    let column = column(tile);
+                    Cell {
+                        column,
+                        row: tile.y,
+                        x: tile.x,
+                        left: (column - base) as f64 * TILE_SIDE,
+                        top: (tile.y - top) as f64 * TILE_SIDE,
+                    }
+                })
+                .collect(),
+        })
     }
 }

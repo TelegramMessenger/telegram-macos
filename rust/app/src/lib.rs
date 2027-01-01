@@ -388,5 +388,6 @@ mod avatar_video;
 mod isolated_session;
 mod broadcast_timeline;
 mod drop_target;
+mod map_camera;
 mod link_parts;
 mod instant_page_source;

@@ -1135,6 +1135,7 @@ dependencies = [
  "telegram-localized-format",
  "telegram-lottie-chroma",
  "telegram-lottie-request",
+ "telegram-map-camera",
  "telegram-markdown-article",
  "telegram-media-checks",
  "telegram-media-mix",
