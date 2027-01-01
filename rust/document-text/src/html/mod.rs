@@ -2,6 +2,7 @@ mod css;
 mod apple;
 mod element;
 mod list;
+mod office;
 mod output;
 mod tags;
 mod tree;
@@ -212,6 +213,9 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
                 tree.close(&tag)?;
             }
             return Ok(end);
+        }
+        if let Some(after) = office::paragraph_mark(self.bytes, tag.name.written, start, end) {
+            return Ok(after);
         }
         let is_part = tag.has(PART);
         if is_part && !tree.is_inside(|open| open.name.element == Element::Table)
