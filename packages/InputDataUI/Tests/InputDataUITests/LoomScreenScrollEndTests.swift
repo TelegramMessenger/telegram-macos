@@ -55,7 +55,7 @@ final class LoomScreenScrollEndTests: XCTestCase {
             return screen
         }
         XCTAssertNotNil(try fields(".rich([\"entities\": []])").loomView)
-        XCTAssertNotNil(try fields("", id: "stories.search_results").loomView)
+        XCTAssertNotNil(try fields("", id: "media.emoji").loomView)
         let window = UITestBootstrap.window(300, 200, key: true), screen = try fields(""), page = try XCTUnwrap(screen.platformView)
         defer { window.close() }
         XCTAssertNil(screen.loomView)
