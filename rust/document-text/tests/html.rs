@@ -22,6 +22,35 @@ fn break_spaces_longhand_keeps_tabs_and_line_breaks() {
     }
 }
 
+#[test]
+fn libreoffice_clipboard_keeps_list_labels_and_levels() {
+    let data = b"<ol>
+\t<li><p style=\"margin-bottom: 0in\">Sign the form</p>
+\t<ol type=\"a\">
+\t\t<li><p style=\"margin-bottom: 0in\">Name</p></li>
+\t\t<li><p style=\"margin-bottom: 0in\">Date</p></li>
+\t</ol>
+\t<li><p>Pay the fee</p></li>
+</ol>
+<ul>
+\t<li><p>Water is H<sub>2</sub>O</p></li>
+</ul>";
+    let expected = "1. Sign the form\n  a. Name\n  b. Date\n2. Pay the fee\n• Water is H2O\n";
+    for sanitized in [false, true] {
+        assert_eq!(html::read(data, sanitized, |_| false).unwrap().text, expected.as_bytes());
+    }
+}
+
+#[test]
+fn clipboard_lists_keep_explicit_numbers_and_plain_markers() {
+    let data = br#"<ol start="2"><li><p><b>Read the chart</b></p></li><li value="4">Next</li><li hidden>Hidden</li><li style="display:block">Aside</li><li>Last</li></ol><ul><li style="list-style:none">Plain</li><li style="list-style-type:circle">Circle</li></ul>"#;
+    let result = html::read(data, true, |_| false).unwrap();
+    assert_eq!(result.text, "2. Read the chart\n4. Next\nAside\n5. Last\nPlain\n◦ Circle\n".as_bytes());
+    let bold: Vec<_> =
+        result.runs.iter().filter(|run| run.style & style::BOLD != 0).map(|run| (run.location, run.length)).collect();
+    assert_eq!(bold, [(3, 14)]);
+}
+
 const TAGS: &str = "p¦p¦p¦div¦div¦b¦b¦b¦i¦u¦s¦a¦a¦a¦span¦span¦table¦table¦tr¦tr¦td¦td¦td¦th¦tbody¦thead¦tfoot¦caption¦ul¦ol¦li¦li\
 ¦dl¦dt¦dd¦pre¦pre¦select¦option¦optgroup¦button¦h1¦h2¦nobr¦em¦strong¦code¦hr¦br¦br¦address¦menu¦center¦blockquote¦cite¦del\
 ¦ins¦strike¦font¦html¦body¦head¦title¦script¦style¦svg¦embed¦noscript¦img¦link¦meta¦frameset¦input¦col¦wbr¦basefont¦x-y¦P¦Td";

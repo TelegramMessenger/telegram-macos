@@ -1,5 +1,6 @@
 mod css;
 mod element;
+mod list;
 mod output;
 mod tags;
 mod tree;
@@ -157,6 +158,7 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
             tree.leave_grid()?;
             tree.reopen()?;
             if !tag.is_hidden && !tree.style.has(style::HIDDEN) {
+                tree.flush_marker()?;
                 let is_copied =
                     self.bytes[start..end].windows(COPIED_LINE_BREAK.len()).any(|part| part == COPIED_LINE_BREAK);
                 tree.output.is_started |= tree.style.has(style::PREFORMATTED) && !is_copied;
@@ -184,6 +186,9 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
             tree.reopen()?;
         }
         if tag.has(BREAKING) && !tag.is_hidden && !tree.style.has(style::HIDDEN) {
+            if matches!(element, Element::Ol | Element::Ul) {
+                tree.flush_marker()?;
+            }
             tree.output.push_line(false)?;
         }
         if tag.has(VOID) {
@@ -220,6 +225,9 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
         if tree.has_unfinished() {
             tree.reopen()?;
         }
+        if !tree.style.has(style::HIDDEN) {
+            tree.flush_marker()?;
+        }
         tree.output.push(tree.style, alt.as_bytes(), true)
     }
 
@@ -235,6 +243,9 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
         if tree.has_unfinished() && (is_pre || !is_blank) {
             tree.reopen()?;
             is_pre = tree.style.has(style::PREFORMATTED);
+        }
+        if (is_pre || !is_blank) && !tree.style.has(style::HIDDEN) {
+            tree.flush_marker()?;
         }
         if first == b'&'
             && let Some((decoded, end)) = long_reference(self.bytes, start)
@@ -265,7 +276,8 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
         Ok(end)
     }
 
-    fn finish(self) -> Result<Html, Refused> {
+    fn finish(mut self) -> Result<Html, Refused> {
+        self.tree.flush_marker()?;
         let ends_line = self.tree.is_inside(|tag| tag.has(BREAKING));
         self.tree.output.finish(self.tree.style, ends_line)
     }

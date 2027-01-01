@@ -1,0 +1,96 @@
+#[derive(Clone, Copy)]
+pub(super) enum Marker {
+    Disc,
+    Circle,
+    Square,
+    Decimal,
+    Alpha(bool),
+    Roman(bool),
+    None,
+}
+
+impl Marker {
+    pub fn from_type(value: &[u8]) -> Option<Self> {
+        match value {
+            b"1" => Some(Self::Decimal),
+            b"a" => Some(Self::Alpha(false)),
+            b"A" => Some(Self::Alpha(true)),
+            b"i" => Some(Self::Roman(false)),
+            b"I" => Some(Self::Roman(true)),
+            _ => Self::from_css(value),
+        }
+    }
+
+    pub fn from_css(value: &[u8]) -> Option<Self> {
+        Some(match value {
+            b"disc" => Self::Disc,
+            b"circle" => Self::Circle,
+            b"square" => Self::Square,
+            b"decimal" => Self::Decimal,
+            b"lower-alpha" | b"lower-latin" => Self::Alpha(false),
+            b"upper-alpha" | b"upper-latin" => Self::Alpha(true),
+            b"lower-roman" => Self::Roman(false),
+            b"upper-roman" => Self::Roman(true),
+            b"none" => Self::None,
+            _ => return None,
+        })
+    }
+
+    pub fn label(self, number: Option<i32>, indent: usize) -> Option<String> {
+        let symbol = match self {
+            Self::Disc => '•',
+            Self::Circle => '◦',
+            Self::Square => '▪',
+            Self::Decimal | Self::Alpha(_) | Self::Roman(_) => {
+                let number = number?;
+                let label = match self {
+                    Self::Alpha(upper) if number > 0 => alpha(number, upper),
+                    Self::Roman(upper) if (1..=3999).contains(&number) => roman(number, upper),
+                    _ => number.to_string(),
+                };
+                return Some(format!("{:indent$}{label}.", ""));
+            }
+            Self::None => return None,
+        };
+        Some(format!("{:indent$}{symbol}", ""))
+    }
+}
+
+fn alpha(mut number: i32, upper: bool) -> String {
+    let base = if upper { b'A' } else { b'a' };
+    let mut letters = Vec::new();
+    while number > 0 {
+        number -= 1;
+        letters.push(char::from(base + (number % 26) as u8));
+        number /= 26;
+    }
+    letters.into_iter().rev().collect()
+}
+
+fn roman(mut number: i32, upper: bool) -> String {
+    let mut letters = String::new();
+    for (value, symbols) in [
+        (1000, "m"),
+        (900, "cm"),
+        (500, "d"),
+        (400, "cd"),
+        (100, "c"),
+        (90, "xc"),
+        (50, "l"),
+        (40, "xl"),
+        (10, "x"),
+        (9, "ix"),
+        (5, "v"),
+        (4, "iv"),
+        (1, "i"),
+    ] {
+        while number >= value {
+            letters.push_str(symbols);
+            number -= value;
+        }
+    }
+    if upper {
+        letters.make_ascii_uppercase();
+    }
+    letters
+}
