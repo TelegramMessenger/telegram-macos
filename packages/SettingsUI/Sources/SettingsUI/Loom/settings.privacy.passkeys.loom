@@ -14,7 +14,9 @@ requires account
 import account
 import dates from "telegram:dates"
 import passkeys
+import time
 import ui
+import "telegram:refusals"
 
 state initial = nil from passkeys.initial()
 state items = []
@@ -24,6 +26,7 @@ state creation = nil from passkeys.create(createAttempt)
 state deleteCandidate = ""
 state limitConfig = nil from account.config("passkeys_account_passkeys_max")
 state busy = ""
+state limit = nil
 state closed = false
 
 on primary() {
@@ -50,6 +53,11 @@ on deleteConfirmed() {
     deleteCandidate = ""
     if !closed && createEnabled && busy == "" && find(items, item => item.id == id) != nil {
         busy = id
+        limit = after(saveReplyTimeout / 1000) {
+            time.cancelAwaits()
+            busy = ""
+            if !closed { ui.info(refusal("timeout")) }
+        }
         try {
             let deleted = await passkeys.delete(id)
             if !closed {
@@ -62,6 +70,7 @@ on deleteConfirmed() {
         } catch err {
             if err != "cancelled" && !closed { ui.info(l10n("UnknownError")) }
         }
+        limit.cancel()
         busy = ""
     }
 }
