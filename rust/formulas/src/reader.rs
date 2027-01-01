@@ -619,6 +619,7 @@ impl<'a> Reader<'a> {
                     }
                     let command = text_command
                         .or_else(|| commands::command(name).copied())
+                        .or_else(|| commands::math_text_sign(name))
                         .ok_or_else(|| error(ErrorCode::InvalidCommand, format!("Invalid command \\{name}")))?;
                     match command {
                         Command::Size(size) => {
