@@ -42,6 +42,7 @@ func setEditing(active) {
 }
 on change(name) { if name == "data" { setEditing(editing) } }
 on done() { setEditing(!editing) }
+on key(name) { if name == "escape" && editing { setEditing(false) } else { ui.pass() } }
 on menu(id) {
     let row = first(data.items, e => e.id == id && inCategory(e))
     if row != nil {

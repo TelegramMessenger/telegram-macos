@@ -48,6 +48,7 @@ on barButton(id) {
         bar = editBar()
     }
 }
+on key(name) { if name == "escape" && editing { emit("barButton", "edit") } else { ui.pass() } }
 on open(id) {
     if !editing && !contains(removing, id) && contains(data.ids, id) { navigate.peer(id) }
 }

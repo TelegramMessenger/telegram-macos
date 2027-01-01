@@ -33,6 +33,7 @@ func memberStatus(members) = members == nil ? "" : counts.grouped(l10nPlural("Pr
 
 on appear() { setEditing(editing) }
 on barButton(id) { if id == "edit" { setEditing(!editing) } }
+on key(name) { if name == "escape" && editing { setEditing(false) } else { ui.pass() } }
 on open(id) { if !editing && any(data.items, p => p.id == id && p.category == nil) { navigate.peer(id) } }
 on remove(id) { if listed(id) { apply(filter(data.items, p => p.id != id)) } }
 on select(id) { if id == "add" { ui.publish("add") } }
