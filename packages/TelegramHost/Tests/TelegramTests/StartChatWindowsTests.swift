@@ -43,7 +43,7 @@ final class StartChatWindowsTests: XCTestCase {
         let own = try XCTUnwrap(app.chats.context(peerId: Self.friend, accountId: id)), window = try XCTUnwrap(own.hostWindow as? PortableWindow)
         XCTAssertFalse(window === start.window)
         XCTAssertTrue(StartContext.current === main)
-        XCTAssertTrue(wait { presenter.shown.map(ObjectIdentifier.init) == [ObjectIdentifier(window)] && window.title.contains(" @ ") && !window.title.hasPrefix(appName) }, window.title)
+        XCTAssertTrue(wait { presenter.shown.map(ObjectIdentifier.init) == [ObjectIdentifier(window)] && window.title.contains(" @ ") && !window.title.hasPrefix(appName) && own.recentlyPeerUsed == [Self.friend] && main.recentlyPeerUsed.isEmpty }, window.title)
         XCTAssertEqual(ChatController<StartContext>.binding(own.bindings.rootNavigation().controller)?.chatLocation.peerId, Self.friend)
         let pages = own.bindings.rootNavigation(), message = EngineMessage.Id(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 1), whole = ChatLocation.peer(Self.friend), topic = ChatLocation.makeSaved(Self.friend, threadId: 1), inTopic = ChatMode.thread(mode: .topic(origin: message))
         for (location, mode, target, depth) in [(whole, ChatMode.history, EngineMessage.Id?.none, 1), (whole, .history, message, 1), (topic, inTopic, nil, 2), (topic, inTopic, nil, 2), (whole, .scheduled, nil, 3)] {
