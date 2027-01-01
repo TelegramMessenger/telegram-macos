@@ -67,6 +67,10 @@ Swift left out a pasted character outside ASCII, so `x−1` was drawn as `x1` an
 
 Swift left out a character outside ASCII that no rule names, so `x⁻¹` was drawn as `x¹`, `x ∈ ℝ` lost its `ℝ` and Chinese words disappeared. The crate draws every single visible character as an ordinary one, and `compare.py` makes the same change in the old Swift. Spaces and invisible marks stay out. This changes 3,223 of the 42,595 entries in `tests/layout.hashes` and 3,145 of the 30,753 entries in `tests/reading.hashes`.
 
+## Letters with a combining mark
+
+A Latin or Greek letter with one combining mark that has no composed form in the Swift table is drawn with the accent of the matching command, so `x` with U+0304 is `\bar{x}`. Swift dropped the letter and the mark. This is an intended difference, and `compare.py` applies the same rule. This changes 74 of the 42,595 entries in `tests/layout.hashes` and 74 of the 30,753 entries in `tests/reading.hashes`.
+
 ## Tests
 
 `cargo test --release` compares 30,000 formulas with the trees and 42,000 with the layouts of Swift recorded in `tests`.

@@ -768,7 +768,8 @@ impl<'a> Reader<'a> {
         if self.keeps_spaces && cluster.starts_with(char::is_whitespace) {
             return Some(self.sign(Kind::Ordinary, ' '));
         }
-        match accented_letter(cluster) {
+        let marked = || (!self.keeps_spaces).then(|| marked_letter(cluster)).flatten();
+        match accented_letter(cluster).or_else(marked) {
             Some((letter, None)) => Some(self.sign(Kind::Ordinary, letter)),
             Some((letter, Some(mark))) => {
                 let atom = match letter {
@@ -1246,6 +1247,32 @@ fn is_visible(character: char) -> bool {
             '\u{AD}' | '\u{61C}' | '\u{180E}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{206F}'
                 | '\u{FE00}'..='\u{FE0F}' | '\u{FEFF}' | '\u{FFF9}'..='\u{FFFD}' | '\u{E0000}'..='\u{E0FFF}'
         ))
+}
+
+fn marked_letter(cluster: &str) -> Option<(char, Option<Mark>)> {
+    let mut characters = cluster.chars();
+    let (Some(letter), Some(accent), None) = (characters.next(), characters.next(), characters.next()) else {
+        return None;
+    };
+    if !matches!(letter, 'a'..='z' | 'A'..='Z' | 'Α'..='Ρ' | 'Σ'..='Ω' | 'α'..='ω') {
+        return None;
+    }
+    let mark = match accent {
+        '\u{300}' => Mark::Grave,
+        '\u{301}' => Mark::Acute,
+        '\u{302}' => Mark::Hat,
+        '\u{303}' => Mark::Tilde,
+        '\u{304}' | '\u{305}' => Mark::Bar,
+        '\u{306}' => Mark::Breve,
+        '\u{307}' => Mark::Dot,
+        '\u{308}' => Mark::DoubleDot,
+        '\u{30A}' => Mark::Ring,
+        '\u{30C}' => Mark::Check,
+        '\u{20D7}' => Mark::Vector,
+        '\u{20DB}' => Mark::TripleDot,
+        _ => return None,
+    };
+    Some((letter, Some(mark)))
 }
 
 fn accented_letter(cluster: &str) -> Option<(char, Option<Mark>)> {
