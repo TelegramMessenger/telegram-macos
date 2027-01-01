@@ -3,7 +3,6 @@ import ChatModeTypes
 import PlatformServices; import FoundationUtils
 import TelegramCore
 import TelegramContext
-import InlineStickerLayer
 import InputDataUI
 import TelegramUtils
 import FeatureNavigation
@@ -11,6 +10,7 @@ import LoomApp
 import LoomUI
 
 final class ChatListHeaderTitle {
+    private static let flight = try? LoomScreenSource.bundled(id: "chatlist.status.flight", bundle: .module).bundledDocument()
     weak var screen: LoomEmbeddedScreen?
     private var peer: EnginePeer?
     private var liteEmoji = false
@@ -63,19 +63,16 @@ final class ChatListHeaderTitle {
             guard let view = self.screen?.platformView, let window = view.hostWindow, let frame = view.pageRect(id: "header-status") else { return }
             self.effectPanel = FeatureSceneEffectsHooks.playReaction(fileId, size: CGSize(width: 160, height: 120), over: view.convert(frame, to: nil), in: window, context: context)
         }
-        if let source {
-            let layer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileId, file: nil, emoji: ""), size: target.size)
-            let from = source.origin.offsetBy(dx: source.width / 2, dy: source.height / 2)
-            let to = target.origin.offsetBy(dx: target.width / 2, dy: target.height / 2)
-
-            let completed: (Bool) -> Void = { [weak self] _ in
+        if let source, let flight = Self.flight, let overlay = screen?.platformView.presentWindowOverlay(flight, trust: .app) {
+            overlay.view.onEmit = { [weak overlay] (_: String, _: [Value]) in
                 DispatchQueue.main.async {
-                    guard self != nil else { return }
+                    overlay?.close()
                     play()
                     Platform.current.haptics.perform(.levelChange, performanceTime: .default)
                 }
             }
-            _ = context.window.fly(layer, from: from, to: to, completion: completed)
+            let places = [source, target].map { overlay.view.rect($0, fromHost: nil) }
+            _ = overlay.view.handle("fly", [.string(String(fileId))] + places.map { .list([$0.minX, $0.minY, $0.width, $0.height].map { .double(Double($0)) }) })
         } else {
             play()
         }

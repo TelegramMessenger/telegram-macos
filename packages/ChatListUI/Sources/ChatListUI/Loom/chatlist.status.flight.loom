@@ -1,0 +1,17 @@
+meta background = "clear"
+meta acceptsFocus = false
+
+import effects
+
+state target = [0, 0, 0, 0]
+
+on fly(id, origin, destination) {
+    target = destination
+    effects.fly("frames:status.\(id):still:tint", origin, "target", ["tint": "accent", "then": "arrived"])
+}
+
+on arrived() { emit("landed") }
+
+ZStack(alignment: .topLeading) {
+    Spacer().frame(width: target[2], height: target[3]).margin(leading: target[0], top: target[1]).id("target")
+}.fillWidth().fillHeight().layoutDirection(.leftToRight)

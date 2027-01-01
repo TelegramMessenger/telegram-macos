@@ -1,0 +1,7 @@
+test "a chosen status flies to the emoji in the header and lands once" {
+    handle("fly", args: ["42", [200, 120, 30, 30], [100, 40, 20, 20]])
+    expect(element("target").frame.x == 100 && element("target").frame.y == 40)
+    expect(element("target").frame.width == 20 && element("target").frame.height == 20)
+    expectCall("effects.fly", args: ["frames:status.42:still:tint", [200, 120, 30, 30], "target", ["tint": "accent", "then": "arrived"]], count: 1)
+    expectEvent("landed", count: 1)
+}
