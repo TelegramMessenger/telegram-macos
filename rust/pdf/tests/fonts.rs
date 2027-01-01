@@ -213,6 +213,17 @@ fn arrow_and_math_names_of_the_glyph_list_are_read() {
 }
 
 #[test]
+fn box_and_sign_names_of_the_glyph_list_are_read() {
+    let mut file = File::open(PDF).unwrap();
+    let mut fonts = Fonts::new(&());
+    let names = b"<</BaseFont/Arial/Encoding<</Differences[192/SF100000/SF110000/SF010000/SF440000/blacksquare/triagup/whitecircle/invbullet/blackstar/whitesmilingface/house/onecircle/aparen/Acircle]>>>>";
+    let mut simple = font(names, &mut file, &mut fonts).unwrap();
+    let text = |code| simple.letter(&[code], &mut 0, &mut file.budget).unwrap().text;
+    let found = (192..=205).map(text).collect::<Vec<_>>();
+    assert_eq!(found.iter().flatten().map(|letter| &**letter).collect::<String>(), "\u{2500}\u{2502}\u{250c}\u{256c}\u{25a0}\u{25b2}\u{25cb}\u{25d8}\u{2605}\u{263a}\u{2302}\u{2460}\u{249c}\u{24b6}");
+}
+
+#[test]
 fn type_three_procedures_and_matrix() {
     let data = b"%PDF-\n1 0 obj<</Type/Catalog/Pages<<>>>>endobj\n2 0 obj<</Length 3>>stream\nq Q\nendstream\nendobj";
     let mut file = File::open(data).unwrap();
