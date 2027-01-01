@@ -8,7 +8,6 @@ import InAppSettings
 import Foundation; import InputTextView
 import InputView
 import InstantPageRendering
-import SwiftSignalKit
 import PlatformServices
 import TelegramContext
 import TelegramCore

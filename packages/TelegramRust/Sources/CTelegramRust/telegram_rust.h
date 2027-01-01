@@ -684,6 +684,33 @@ uint32_t telegram_broadcast_live(uint64_t id, const TelegramBroadcastEdge *_Nonn
 uint32_t telegram_broadcast_offset(uint64_t id, const TelegramBroadcastPart *_Nonnull input, size_t count, double *_Nonnull output, size_t length);
 uint32_t telegram_broadcast_handoff(uint64_t id, const uint8_t *_Nonnull input, size_t count, TelegramBroadcastChanges *_Nonnull output, size_t length);
 
+typedef enum : uint64_t {
+    TelegramChunkContinue, TelegramChunkStart, TelegramChunkTick, TelegramChunkPart, TelegramChunkParts, TelegramChunkPlay, TelegramChunkPause,
+    TelegramChunkToggle, TelegramChunkSleep, TelegramChunkSeek, TelegramChunkSettled, TelegramChunkRate, TelegramChunkVolume, TelegramChunkSoundFound,
+    TelegramChunkDataAvailable, TelegramChunkFramePresented, TelegramChunkVideoStarved, TelegramChunkAudioStarved, TelegramChunkFailed
+} TelegramChunkEvent;
+typedef enum : uint64_t {
+    TelegramChunkRest, TelegramChunkTimer, TelegramChunkFrameShown, TelegramChunkAttachSound, TelegramChunkDetachSound, TelegramChunkReport,
+    TelegramChunkSetRate, TelegramChunkReader, TelegramChunkLoad, TelegramChunkRequestVideo, TelegramChunkRequestSound, TelegramChunkStatus,
+    TelegramChunkSeeked, TelegramChunkEndReached, TelegramChunkEndAction, TelegramChunkHalt, TelegramChunkSeekSource, TelegramChunkReload,
+    TelegramChunkFrameSent, TelegramChunkFail
+} TelegramChunkOrderKind;
+typedef enum : uint64_t { TelegramChunkEndStop, TelegramChunkEndAct, TelegramChunkEndLoop, TelegramChunkEndLoopWithoutSound } TelegramChunkEnd;
+typedef struct {
+    TelegramChunkEvent event;
+    uint64_t id, flags;
+    double value, limit, volume, now, time, rate;
+    TelegramChunkEnd end;
+} TelegramChunkCall;
+typedef struct {
+    uint64_t player;
+    TelegramChunkOrderKind kind;
+    uint64_t id, flags;
+    double time, rate, volume, since, duration;
+} TelegramChunkOrder;
+
+uint32_t telegram_chunk_step(uint64_t id, const TelegramChunkCall *_Nonnull input, size_t count, TelegramChunkOrder *_Nonnull output, size_t length);
+
 typedef struct {
     uint32_t a;
     uint32_t b;

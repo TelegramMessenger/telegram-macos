@@ -1087,6 +1087,7 @@ dependencies = [
  "telegram-chart-columns",
  "telegram-chat-changes",
  "telegram-chat-position",
+ "telegram-chunk-playback",
  "telegram-compact-rows",
  "telegram-currency-format",
  "telegram-design-review",

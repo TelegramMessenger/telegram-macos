@@ -877,7 +877,7 @@ Scope: `packages/TelegramMedia/Sources/AudioPlayerCore`, `AudioPlayerUI`, `Media
 - A waiter's completion runs at most once: `removeValue` guards it at 193 and 214.
 - A make's completion never runs once its key is removed. This is safe only because the controller never removes the key it is appending (I2/I5 above).
 
-**Findings:** none. The ordering in `HLSNativePlayerSource` was checked: `ChunkMediaPlayerV2.seek` reports `updatePlaybackState(new)` before `seek(new)` (1019 vs 1022), and the controller handles that order correctly.
+**Findings:** none. The ordering in `HLSNativePlayerSource` was checked: `ChunkMediaPlayerV2.seek` reports `updatePlaybackState(new)` before `seek(new)` (`seek_to`), and the controller handles that order correctly.
 
 #### Decoder range reads shared by Gallery and Stories
 
@@ -896,31 +896,33 @@ The [Gallery pager](../packages/GalleryUI/Sources/GalleryUI/GalleryPageControlle
 
 #### MEDIA-M3. `ChunkMediaPlayerV2` play/seek/end machine, plus the gallery's mirror of it
 
-Media-p3 routes fragment video and audio through `IsolatedChunkMediaDataReader`, including asynchronous open, seek, bounded decoded-frame prefetch and service recovery. A pending open or read reports waiting and rearms on data availability. A missing audio track ends only that track; a terminal decode error stops both renderers, clears the displayed frame, invalidates the generation and discards every loaded part. The failed payload remains quarantined in MediaDecodeClient. Direct fetch delegates to MediaPlayer with `isolateDecoder: true`, so the app never starts the FFmpeg lookahead on that route. Other MediaPlayer callers retain their existing frame source through LocalMediaFrameSource. HLS part preparation awaits sandboxed fragment timing and suppresses publication after cancellation. Gallery scrubbing uses IsolatedMediaFramePreviewSource with the same service boundary.
+Media-p3 routes fragment video and audio through `IsolatedChunkMediaDataReader`, including asynchronous open, seek, bounded decoded-frame prefetch and service recovery. A pending open or read reports waiting and rearms on data availability. A missing audio track ends only that track; a terminal decode error stops both renderers, clears the displayed frame, invalidates the generation and discards every loaded part. The failed payload remains quarantined in MediaDecodeClient. A video that is one file plays in `MediaPlayer` itself, without this player. Other MediaPlayer callers retain their existing frame source through LocalMediaFrameSource. HLS part preparation awaits sandboxed fragment timing and suppresses publication after cancellation. Gallery scrubbing uses IsolatedMediaFramePreviewSource with the same service boundary.
 
 Regression coverage: `media-production/test_media_p3.py`, `media-chunk-reader/run.py`, `media-production/run-chunk-failure.py`, `run-direct-controls.py`, `run-frame-source.py`, `run-preview.py` and `run-timing-parity.py`. WebM display retains one host prefetch layer plus helper read-ahead; removing the redundant four-frame transport buffer keeps thirty 512-pixel streams within shared admission (`media-lab/test_webm_grid_memory.py`). Signed grid timing remains the performance gate.
 
 The media-p3 signed runner requires paired production scenarios and full-module macOS 10.13 x86_64 typechecking. Production scenarios use a current prebuilt Debug app supplied by `MEDIA_LAB_APP_DERIVED_DATA` and `MEDIA_LAB_APP_BUILD_LOG`, never an app build inside this runner. HLS uses the production native source/controller/player and a pinned beta player with 60 seconds of displayed frames, forward/backward seeks, quality switching and a frame barcode measured against the audio clock. Thumbnail scenarios display twenty previews and scroll eighty preview views. Missing or stale app artifacts, absent scenarios, missing previews, additional stalls or failed budgets fail the release run. These fixture-driven view scenarios do not exercise an authenticated chat account or live network variability.
 
 **Files:**
-- `packages/TelegramMedia/Sources/ChunkMediaPlayer/ChunkMediaPlayerV2.swift`.
+- `rust/chunk-playback/src/player.rs`: the rules and the state. One `step` answers with the next order; an order that calls out is finished, with every call that comes back from inside it, before the next one is asked for.
+- `packages/TelegramMedia/Sources/ChunkMediaPlayer/ChunkMediaPlayerV2.swift`: carries the orders out on the queues, the timer and the source.
 - Gallery wrappers: `packages/GalleryUI/Sources/GalleryPlayer/HLSVideoNativeContentView.swift` and [ChunkedNativeMediaPlayer.swift](https://github.com/TelegramMessenger/telegram-macos/blob/b0db9c1f3487f7d3575b3f3b20e8ab9f6ba44c85/packages/GalleryUI/Sources/GalleryPlayer/ChunkedNativeMediaPlayer.swift).
 - UI mirror: `packages/GalleryUI/Sources/GalleryUI/SVideoController.swift`.
 
 **States**
-- `isPlaying` (236).
-- `pendingSeekTimestamp` (246): a seek is in flight.
-- `pendingVideoFrameTimestamp` / `pendingVideoFramePresentation` (247-248): waiting for the seek frame.
-- `stoppedAtEnd` (252).
-- `seekId` / `renderGeneration` (244, 249).
-- `renderSynchronizerRate` (255).
-- `didSeekOnce` (235).
-- The emitted status is derived: `.buffering` / `.playing` / `.paused` (807-814).
+- `playing`.
+- `pending_seek`: a seek is in flight.
+- `pending_frame` / `presenting`: waiting for the seek frame.
+- `stopped_at_end`.
+- `seek`, and `renderGeneration` in Swift, which the data queue reads.
+- `clock_rate`: the rate the clock was last given.
+- `sought`: the first seek was made.
+- `failed`: nothing moves any more.
+- The emitted status is derived: buffering, playing or paused (`state`).
 - Gallery mirror: `SVideoController.isPaused` (74) and the PIP flag `forcePaused` (`PIPVideoWindow.swift:86`).
 
 **Invariants (intended)**
-- **J1.** `renderSynchronizerRate != 0` holds exactly when `isPlaying`, not buffering, no pending frame, and not too short (767-791).
-- **J2.** `stoppedAtEnd` implies the clock is at the end with `isPlaying == false`. It is reset only by a seek completing (1039).
+- **J1.** `clock_rate != 0` holds exactly when `playing`, not buffering, no pending frame, and not too short (`buffer`).
+- **J2.** `stopped_at_end` implies the clock is at the end with `playing == false`. Only a seek resets it (`seek_to`).
 - **J3.** `SVideoController.isPaused == (player not playing)`.
 - **J4.** Replay at the end restarts from 0. The FFmpeg `MediaPlayer` does this in `play()` (`MediaPlayer.swift:478-481`).
 
@@ -928,13 +930,14 @@ The media-p3 signed runner requires paired production scenarios and full-module 
 
 | Event | From | To | Code |
 |---|---|---|---|
-| `play()` | any | `isPlaying = true` (no `stoppedAtEnd` handling) | 869-873 |
-| `pause()` | any | `isPlaying = false` | 941-944 |
-| `togglePlayPause` | any | flip `isPlaying` | 946-954 |
-| `seek(t, play)` | any | pending seek, new `seekId`, renderers flushed | 960-1044 |
-| Seek settles (main async) | pending | `pendingSeekTimestamp = nil`, `stoppedAtEnd = false` | 1032-1041 |
-| End reached with `.stop` / `.action` | playing | `stoppedAtEnd = true`, `pause()`, then `f()` | 833-856 |
-| End reached with `.loop` | playing | `seek(0, play: true)` | 836-846 |
+| `Play` | any | `playing`, or a seek to 0 when `stopped_at_end` | `play` |
+| `Pause` | any | not `playing` | `pause` |
+| `Toggle` | any | `Play` or a pause | `take` |
+| `Seek` | any | pending seek, new `seek`, queues flushed | `seek_to` |
+| `Settled` | pending | no pending seek | `take` |
+| End reached with stop or an action | playing | `stopped_at_end`, a pause, then the action | `EndBranch` |
+| End reached with a loop | playing | a seek to 0 that plays, then the action | `EndBranch` |
+| `Fail` | any | `failed`, a paused status at the place of the failure | `fail` |
 | Gallery `playOrPause` | `isPaused` x | `!x`, then `togglePlayPause` | `SVideoController.swift:188-196` |
 | Gallery completion listener (videos ≥ 30 s) | any | `isPaused` is not touched | `SVideoController.swift:638-646` |
 
