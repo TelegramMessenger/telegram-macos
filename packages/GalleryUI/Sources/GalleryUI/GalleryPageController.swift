@@ -286,7 +286,7 @@ public final class GalleryPageController: PageStripSource {
             }
             if let captionView = self.captionPanel?.view {
                 let point = captionView.convert(event.locationInWindow, from: nil)
-                _ = captionView.handle("hover", [.double(Double(point.x)), .double(Double(point.y)), .bool(self.lockedTransition)])
+                _ = captionView.dispatch("hover", [.double(Double(point.x)), .double(Double(point.y)), .bool(self.lockedTransition)])
             }
             self.configureTextAutohide()
             self.selectedMagnifyView?.hideOrShowControls(hasPrev: self.hasPrev, hasNext: self.hasNext, animated: true)
@@ -340,7 +340,7 @@ public final class GalleryPageController: PageStripSource {
             panel.view.removeFromSuperview()
             view.addSubview(panel.view)
         }
-        _ = captionPanel?.view.handle("waitForIdle", [.bool(selectedMagnifyView?.mouseInContent == true)])
+        _ = captionPanel?.view.dispatch("waitForIdle", [.bool(selectedMagnifyView?.mouseInContent == true)])
     }
 
     private var awaitingPress = false
@@ -474,7 +474,7 @@ public final class GalleryPageController: PageStripSource {
 
     public func pageTransitionBegan() {
         lockedTransition = true
-        _ = captionPanel?.view.handle("show", [0])
+        _ = captionPanel?.view.dispatch("show", [0])
         startItem = selectedItem
         GalleryPages.requestNeighbors(in: controller.arrangedObjects, selectedIndex: controller.selectedIndex) {
             self.item(for: $0).request()
@@ -492,7 +492,7 @@ public final class GalleryPageController: PageStripSource {
         let item = item(at: controller.selectedIndex)
         let nextHasCaption = item.caption != nil
 
-        _ = captionPanel?.view.handle("settle", [.bool(!nextHasCaption)])
+        _ = captionPanel?.view.dispatch("settle", [.bool(!nextHasCaption)])
 
         if startItem !== selectedItem || force {
             startItem?.disappear(for: previousView?.contentView)
@@ -523,7 +523,7 @@ public final class GalleryPageController: PageStripSource {
             caption.measure(width: captionWidth(item))
             panel.view.frame = view.bounds
             panel.view.set("protected", .bool(item.entry.isProtected(cachedData: interactions.cachedPeerData())))
-            _ = panel.view.handle("controlsChanged", [controlsDocument?.slotValue("captionBar") ?? .null])
+            _ = panel.view.dispatch("controlsChanged", [controlsDocument?.slotValue("captionBar") ?? .null])
             panel.show(message: caption, place: [
                 "controls": controlsView.map { .double(Double(view.measuredFromBottom($0.rect($0.bounds, toHost: view)).maxY)) } ?? .null,
                 "badge": .bool(!item.isPublicPhotoDeleted && item.entry.publicPhoto != nil && item.entry.peer is TelegramUser),
@@ -753,7 +753,7 @@ public final class GalleryPageController: PageStripSource {
 
     public func animateOut(to: @escaping (AnyHashable) -> InteractionContentAnchor?, completion: (((Bool, AnyHashable?)) -> Void)? = nil) {
         lockedTransition = true
-        _ = captionPanel?.view.handle("show", [0])
+        _ = captionPanel?.view.dispatch("show", [0])
         _ = finishLivePhotoHold()
         livePhotoButtonDisposable.set(nil)
         navigation?.handle("leave")
