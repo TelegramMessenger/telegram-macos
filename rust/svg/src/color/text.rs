@@ -965,7 +965,9 @@ impl<'a> Painter<'a> {
         let line = self.build_line(spot)?;
         let bounds = line.bounds?;
         let grown = Rect::from(bounds).grown(f64::from(line.filter_reach));
+        let kept = line.looks.iter().filter(|look| look.own.keeps_stroke_width).map(look_reach).fold(0.0, f32::max);
         let around = Rect::around(grown.corners().map(|point| spot.matrix.point(point)));
+        let around = around.grown(self.kept_reach(f64::from(kept), &self.layer));
         let is_finite = (around.low[0] + around.high[0] + around.low[1] + around.high[1]).is_finite();
         Some(if is_finite { around } else { Rect::EVERYTHING })
     }
@@ -1003,7 +1005,10 @@ impl<'a> Painter<'a> {
         let own = line.letters[*next].look;
         let look = &spot.look;
         let size = look.font_size;
-        let reach = 2.0 * size + 2.0 * look.width * look.miter_limit;
+        let stroke = 2.0 * look.width * look.miter_limit;
+        let stroke =
+            if look.own.keeps_stroke_width { self.kept_reach(f64::from(stroke), &spot.matrix) as f32 } else { stroke };
+        let reach = 2.0 * size + stroke;
         self.outline.restart(Memory::of(0));
         let mut count = 0;
         let mut run_hold = None;

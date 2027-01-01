@@ -55,6 +55,7 @@ words! {
         ImageRendering b"image-rendering"
         MaskType b"mask-type"
         Transform b"transform"
+        VectorEffect b"vector-effect"
         StopColor b"stop-color"
         StopOpacity b"stop-opacity"
         Font b"font"

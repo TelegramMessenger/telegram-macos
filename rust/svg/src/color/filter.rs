@@ -123,6 +123,7 @@ impl<'a> Painter<'a> {
     fn filter_layer(&mut self, specs: &[Spec], spot: &Spot<'a>, small: bool) -> Option<Filter> {
         let mut local = spot.clone();
         local.matrix = Affine::IDENTITY;
+        self.layer = spot.matrix;
         let painted = self.filter_bounds(&local);
         let matrix = spot.matrix;
         let straight = matrix.across[1] == 0.0 && matrix.down[0] == 0.0;
