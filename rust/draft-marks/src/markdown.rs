@@ -31,6 +31,10 @@ fn after_code(u: u16) -> bool {
         || quote(u)
 }
 
+fn direction(u: u16) -> bool {
+    matches!(u, 0x200e | 0x200f | 0x2066..=0x2069)
+}
+
 fn fences(text: &[u16]) -> Vec<Match> {
     let mut matches = Vec::new();
     let mut ends = Vec::new();
@@ -171,7 +175,11 @@ impl Scanner<'_> {
             };
             let leading = i == cursor
                 || space(text[i - 1])
-                || (unit == TICK && before_code(text[i - 1]));
+                || (unit == TICK
+                    && text[cursor..i]
+                        .iter()
+                        .rfind(|&&u| !direction(u))
+                        .is_none_or(|&u| space(u) || before_code(u)));
             if unit == TICK
                 && (i == cursor || text[i - 1] != TICK)
                 && text.get(i + 1..i + 3) == Some(&[TICK, TICK])
@@ -192,8 +200,9 @@ impl Scanner<'_> {
                 *close = body + 1;
                 while *close < text.len() && text[*close] != 10 {
                     if text.get(*close..*close + width) == Some(&text[i..body])
-                        && text
-                            .get(*close + width)
+                        && text[*close + width..]
+                            .iter()
+                            .find(|&&u| unit != TICK || !direction(u))
                             .is_none_or(|&u| trailing(u) || (unit == TICK && after_code(u)))
                     {
                         break;
