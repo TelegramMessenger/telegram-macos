@@ -148,7 +148,7 @@ public final class ModelPreviewBubbleView {
         if Self.live !== self { Self.live?.screen.handle("leave") }
         Self.live = self
         smartTap = smartTap ?? Platform.current.input.monitorLocal(mask: 1 << 32) { [weak self] event in
-            if let self, self.isLive { self.screen.handle("reset") }
+            if let self, self.isLive, event.hostWindow?.host(at: event.locationInWindow)?.isWithin(self.view) == true { self.screen.handle("reset") }
             return event
         }
         if isLoading, task == nil { requestSnapshot() }
