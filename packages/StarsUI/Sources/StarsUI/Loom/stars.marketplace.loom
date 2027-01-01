@@ -157,6 +157,7 @@ on resaleState(phase, error) {
     if !closable { answerLimit = after(saveReplyTimeout / 1000) { closable = true } }
     clearMissingCraftSelection()
     if phase == "failed" { ui.toast(error ?? l10n("UnknownError")) }
+    if phase == "pending" { ui.toast(l10n("Monetization.Transaction.Pending")) }
 }
 
 on close() {

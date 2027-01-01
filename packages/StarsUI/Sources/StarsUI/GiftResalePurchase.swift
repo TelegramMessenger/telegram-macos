@@ -11,7 +11,8 @@ import TelegramEngineBackend
 
 enum GiftResalePurchase {
     static func start(context: any AccountContextProtocol, gift: StarGift.UniqueGift, toPeerId: EnginePeer.Id, window: PlatformWindow, morphSource: (() -> PlatformHost?)? = nil, morphRegion: (() -> ModalMorphRegion?)? = nil, giftsContext: ProfileGiftsContext?, resaleContext: ResaleGiftsContext?, disposables: DisposableSet, call: LoomCall, onPurchase: ((ProfileGiftsContext.State.StarGift) -> Void)?, onFinish: @escaping () -> Void) {
-        let payments = context.engine.payments
+        let payments = context.engine.payments, key = PendingPurchases.Key(context.account, .slug("resale/\(gift.slug)"))
+        if PendingPurchases.shared.waits(key) { return call.send("resaleState", ["pending", .null]) }
         let peerSignal = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: toPeerId)) |> deliverOnMainQueue
         func form(ton: Bool) -> Signal<BotPaymentForm?, BotPaymentFormRequestError> {
             payments.fetchBotPaymentForm(source: .starGiftResale(slug: gift.slug, toPeerId: toPeerId, ton: ton, hideName: true, text: nil, entities: nil), themeParams: nil) |> map(Optional.init)
@@ -107,7 +108,9 @@ enum GiftResalePurchase {
 
                 func performPayment(_ formId: Int64, _ paidAmount: Int64) {
                     let resellAmount = formatted(paidAmount)
-                    let payment = context.engine.payments.sendStarsPaymentForm(formId: formId, source: source) |> take(1) |> deliverOnMainQueue
+                    let key = PendingPurchases.Key(context.account, .slug("resale/\(gift.slug)"))
+                    if PendingPurchases.shared.waits(key) { releasePayment(); return call.send("resaleState", ["pending", .null]) }
+                    let payment = PendingPurchases.shared.payment(key, blocked: .fail(.generic)) { context.engine.payments.sendStarsPaymentForm(formId: formId, source: source) }
                     _ = payment.startStandalone(next: { result in
                         releasePayment()
                         switch result {

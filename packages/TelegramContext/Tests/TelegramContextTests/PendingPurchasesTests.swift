@@ -85,6 +85,17 @@ final class PendingPurchasesTests: XCTestCase {
         pipe.putNext("paid")
     }
 
+    func testAnItemWaitsUntilItsLateErrorAndOthersDoNot() {
+        func key(_ slug: String, account: Int64 = 1) -> PendingPurchases.Key { .init(accountID: account, .slug(slug)) }
+        let queue = PendingPurchases(), pipe = ValuePipe<Int>()
+        _ = queue.payment(key("resale/a"), blocked: Signal<Int, NSError>.never()) { pipe.signal() |> castError(NSError.self) |> mapToSignal { _ -> Signal<Int, NSError> in .fail(NSError(domain: "late", code: 0)) } }.start(error: { _ in })
+        XCTAssertTrue(queue.waits(key("resale/a")))
+        XCTAssertFalse(queue.waits(key("resale/b")))
+        XCTAssertFalse(queue.waits(key("resale/a", account: 2)))
+        pipe.putNext(0)
+        XCTAssertFalse(queue.waits(key("resale/a")))
+    }
+
     func testFreshCoordinatorCanStartAnUnansweredPurchaseAgain() {
         let key = topUp(250), original = PendingPurchases(), restarted = PendingPurchases()
         var starts = 0, results: [Bool?] = []

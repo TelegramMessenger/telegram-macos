@@ -353,3 +353,10 @@ test "a crafted gift takes its colours from the raw backdrop and the theme's fil
     expect(decorate(["title": "A", "number": 1, "symbol": ["id": "1"], "backdrop": ["center": 10135230, "edge": 8995065, "pattern": 3818074]]).c1 == "#9c907b" && decorate(["title": "A", "number": 1, "symbol": ["id": "1"], "backdrop": ["center": 10135230, "edge": 8995065, "pattern": 3818074]]).c2 == "#833f93")
     expect(decorate(["title": "A", "number": 1, "symbol": ["id": "1"], "backdrop": ["center": 10135230, "edge": 8995065, "pattern": 3818074]]).ribbon == ["#5e1683ff", "#8a2e99ff"])
 }
+
+test "a craft of a gift that is already waiting says so and unlocks the window" {
+    tap("craft.button")
+    handle("crafted", args: [["outcome": "error", "kind": "pending"]])
+    expectCall("ui.toast", args: ["Pending"], count: 1)
+    expect(state("requesting") == false && state("phase") == "idle")
+}
