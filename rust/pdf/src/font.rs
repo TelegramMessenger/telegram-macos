@@ -574,7 +574,7 @@ impl<'a> Font<'a> {
                 Some(font.outline(index, budget))
             }
             Program::Compact(font) => Some(font.outline(glyph.or_else(|| font.keyed(id))?, budget)),
-            Program::Type1(_) => None,
+            Program::Type1(font) => Some(font.outline(font.keyed(id)?, budget)),
             Program::System(fonts) => {
                 let ch = match self.text(code, budget) {
                     Some(text) => text.chars().next()?,
