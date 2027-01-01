@@ -446,7 +446,8 @@ added = re.compile(rb"\\((?:" + rb"|".join(rb"""underbrace overbrace middle hlin
     varSigma varUpsilon varPhi varPsi varOmega lbrack rbrack lparen rparen oiint oiiint intop iddots adots ldotp
     matrix pmatrix blacktriangleleft blacktriangleright Colon dblcolon eqcolon coloneq colonequals gtreqless lesseqgtr gtreqqless
     lesseqqgtr eqslantgtr eqslantless curlyeqprec curlyeqsucc gtrdot lessdot mapsfrom Cap doublecap Cup
-    doublecup""".split()) + rb")(?![A-Za-z])|begin\{(?:dcases|rcases|drcases)\})")
+    doublecup mbox pmb mathord mathbin mathrel mathopen mathclose mathpunct mathinner mathstrut checkmark digamma Alpha
+    Beta Epsilon Zeta Eta Iota Kappa Mu Nu Omicron Rho Tau Chi""".split()) + rb")(?![A-Za-z])|begin\{(?:dcases|rcases|drcases)\})")
 
 
 def original(path, revision):

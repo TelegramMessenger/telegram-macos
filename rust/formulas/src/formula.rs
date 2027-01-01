@@ -331,6 +331,18 @@ impl Formula {
         &self.text[span.range()]
     }
 
+    pub(crate) fn make_ordinary(&mut self, index: usize) {
+        let mut kind = Kind::Ordinary;
+        if let Content::Stack { mut base, spacing, limits } = self.atoms[index].content {
+            if spacing > 0 {
+                base = base.first().map_or(base, |space| self.atoms[space].rest);
+            }
+            self.atoms[index].content = Content::Stack { base, spacing: 0, limits };
+            kind = Kind::Underline;
+        }
+        self.atoms[index].kind = kind;
+    }
+
     pub fn atoms(&self, list: List) -> impl Iterator<Item = &Atom> {
         let mut rest = list;
         std::iter::from_fn(move || {
