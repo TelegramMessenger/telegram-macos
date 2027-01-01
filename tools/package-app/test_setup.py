@@ -62,8 +62,8 @@ def compiler():
 
 class ScriptTests(unittest.TestCase):
     def test_the_uninstaller_knows_the_entry_that_starts_the_app(self):
-        source = (APP.parent / "PlatformServices/Sources/PlatformWindows/WindowsAutostart.swift").read_text("utf-8")
-        name = re.search(r'static let name = ("[^"]+")', source)[1]
+        source = (APP / "Sources/TelegramDesktop/Launcher.swift").read_text("utf-8")
+        name = re.search(r'let autostartEntry = ("[^"]+")', source)[1]
         self.assertIn(f"#define Autostart {name}\n", SCRIPT.read_text("utf-8"))
 
 

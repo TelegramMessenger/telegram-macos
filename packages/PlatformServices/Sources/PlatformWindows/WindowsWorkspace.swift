@@ -18,7 +18,6 @@ public protocol WindowsShellBus: AnyObject {
 }
 
 public final class WindowsWorkspace: DesktopWorkspace {
-    public var linkHandler: WindowsLinkHandler?
     private let shell: WindowsShellBus
     private let downloadMark: WindowsDownloadMark?
 
@@ -63,10 +62,5 @@ public final class WindowsWorkspace: DesktopWorkspace {
             return browser
         }
         return super.urlForApplication(toOpen: url)
-    }
-
-    public override func becomeDefaultApplication(toOpenURLsWithScheme scheme: String) {
-        guard let linkHandler else { return super.becomeDefaultApplication(toOpenURLsWithScheme: scheme) }
-        linkHandler.register(scheme: scheme)
     }
 }

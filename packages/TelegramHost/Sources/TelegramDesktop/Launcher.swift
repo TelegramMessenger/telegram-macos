@@ -3,7 +3,7 @@ import TelegramStart
 #if os(Linux)
 import LinuxPortal
 #elseif os(Windows)
-import PlatformWindows
+import LoomDesktop
 #endif
 
 let launcher: String? = Bundle.main.executablePath.map { program in
@@ -19,7 +19,8 @@ func registerAutostart() {
     let autostart = { (on: Bool?) in HostDesktopEntries.autostart(executable: launcher, file: autostartEntry + ".desktop", title: "Telegram", on: on) }
     StartServices.autostart = ({ autostart(nil) }, { _ = autostart($0) })
     #elseif os(Windows)
-    guard let launcher, let autostart = WindowsAutostart(executable: launcher) else { return }
-    StartServices.autostart = ({ autostart.isOn }, autostart.set)
+    guard let launcher else { return }
+    let autostart = { (on: Bool?) in HostDesktopEntries.autostart(executable: launcher, file: autostartEntry, title: "Telegram", on: on) }
+    StartServices.autostart = ({ autostart(nil) }, { _ = autostart($0) })
     #endif
 }
