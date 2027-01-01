@@ -508,6 +508,26 @@ test "user tracking animates only after the first fix and follows modal height" 
     expect(element("map").frame.height == 50)
 }
 
+test "opening nearby places again does not confirm the old keyboard selection" {
+    set(mode: "expanded", venues: ["loading": false, "query": "", "items": []],
+        venueRows: [["id": "a", "message": "mapLocation", "title": "A", "color": "#008df2"], ["id": "b", "message": "mapLocation", "title": "B", "color": "#008df2"]])
+    focus("search")
+    handle("key", args: ["down", [], false])
+    handle("key", args: ["down", [], false])
+    expect(mark.id == "b")
+    handle("toggleNearby")
+    expect(!expanded())
+    handle("toggleNearby")
+    expect(expanded())
+    focus("search")
+    expect(count(resultIds()) == 2)
+    handle("key", args: ["return", [], false])
+    expectCall("locationPicker.confirm", count: 0)
+    handle("key", args: ["down"])
+    handle("key", args: ["return"])
+    expectCall("locationPicker.confirm", args: ["confirmed", "a"], count: 1)
+}
+
 test "uncached search keeps chat venues while loading and a cache hit wins immediately" {
     set(query: "cafe", venueRows: [["id": "old"]], venueResult: ["loading": true, "query": "cafe", "cached": false, "items": []])
     handle("change", args: ["venueResult"])
