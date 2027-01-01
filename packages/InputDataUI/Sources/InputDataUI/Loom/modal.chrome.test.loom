@@ -127,6 +127,24 @@ test "moving the actions into a question keeps its title in the same place" {
     expect(element("modal.title").frame.y - element("modal.container").frame.y == header.offset)
 }
 
+test "the headerless accent picker keeps desktop Cancel beside Set" {
+    set(header: nil, footer: nil)
+    set(footer: windowFooter(["root": ["meta": ["header": false, "button": "Set"]]], ["state": [:]]))
+    expect(!hasClose() && footer.accept == "Set" && footer.cancel == "")
+    expect(footer.single != true)
+    handle("cancel")
+    expectEvent("footerCancel", count: 1)
+    expectEvent("footerAccept", count: 0)
+    expectEvent("headerButton", count: 0)
+}
+
+test "a generated single action footer routes the desktop Cancel through the page close button" {
+    set(footer: windowFooter(["root": ["meta": ["button": "Done"]]], ["state": [:]]))
+    handle("cancel")
+    expectEvent("headerButton", args: ["left"])
+    expectEvent("footerCancel", count: 0)
+}
+
 test "a footer cancel replacing close keeps its side and an explicit cancel keeps its action" {
     set(footer: mergeRecord(footer, ["single": true]))
     handle("cancel")
@@ -299,7 +317,8 @@ test "a window is as tall as its content between its limits" {
 
 test "a footer with nothing but Cancel closes the box instead of accepting" {
     handle("accept")
-    set(footer: ["closes": true])
+    set(footer: boxFooter(["depth": 1, "root": ["meta": ["cancelButton": "Close"], "state": [:]]]))
+    expect(footer.single && footer.accept == "Close")
     handle("accept")
     expectEvent("footerAccept", count: 1)
     expectEvent("close", count: 1)

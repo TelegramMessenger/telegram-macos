@@ -183,7 +183,7 @@ on accept() {
 on cancel() {
     if liftsDone() {
         emit("close")
-    } else if footer.single && footer.cancel == "" && hasClose() {
+    } else if footer.cancel == "" && hasClose() {
         emit("headerButton", header.left.close == true ? "left" : "right")
     } else {
         emit("footerCancel")
@@ -280,7 +280,7 @@ func footerBar(q, state, name, cancel, height, enabled) {
         "closes": name == "", "enabled": on, "hidden": height == 0 || state.hidden == true, "loading": loading, "destructive": state.destructive ?? m.buttonStyle == "destructive",
         "image": image, "badge": badge, "imageInset": image == "" && badge == "" ? 6 : state.imageInset ?? 0, "imageTrailing": false,
         "extra": state.extraImage ?? "", "extraEnabled": state.extraEnabled ?? on,
-        "cancel": split ? cancel : "", "hasCancel": split, "cancelLeft": split && m.cancelAlign == "leading",
+        "cancel": split ? cancel : "", "hasCancel": split, "single": name == "" && cancel != "", "cancelLeft": split && m.cancelAlign == "leading",
         "cancelColor": m.cancelStyle == "destructive" ? "red" : "accent", "cancelStyle": m.cancelStyle == "filled" ? "filled" : "glass",
         "layout": !split ? "single" : m.buttonLayout == "glass" ? "glass" : "plain",
         "height": height, "inset": known(m.buttonInset) ?? 0, "border": m.buttonBorder == true, "shadow": m.buttonShadow == true,
