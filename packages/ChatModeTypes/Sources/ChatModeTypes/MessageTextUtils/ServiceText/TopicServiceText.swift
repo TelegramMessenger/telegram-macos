@@ -8,7 +8,7 @@ func forumTopicServiceText(
     func withIcon(_ id: Int64, beside name: String, _ format: (String) -> String) -> (String, [MessageTextEntity]) {
         let marker = "~~\(id)~~"
         let token = name == marker ? "\u{fffc}" : marker
-        let recorder = LocalizedTextRecorder(value: token)
+        let recorder = LocalizedTextRecorder(value: token, dropsMarks: true)
         let text = LocalizedArguments.record(recorder) { format(token) }
         guard let range = recorder.range(in: text) else { return (text, []) }
         let result = token == marker ? text : format(marker)

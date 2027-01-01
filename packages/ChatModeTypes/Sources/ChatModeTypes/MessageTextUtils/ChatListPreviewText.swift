@@ -1,4 +1,5 @@
 import Foundation
+import Localization
 import PreviewRanges
 import TelegramContext
 import TelegramCore
@@ -141,19 +142,6 @@ public struct ChatListPreviewText: Equatable {
         if text.utf8.contains(0x0A) {
             text = text.replacingOccurrences(of: "\n", with: " ")
         }
-    }
-
-    mutating func removeBoldMarkers() {
-        let source = text as NSString
-        var markers: [(range: NSRange, text: String)] = []
-        var cursor = 0
-        while cursor < source.length {
-            let marker = source.range(of: "**", options: [], range: NSRange(cursor..<source.length))
-            guard marker.location != NSNotFound else { break }
-            markers.append((marker, ""))
-            cursor = marker.upperBound
-        }
-        replace(markers.reversed(), inherits: false)
     }
 
     mutating func insertIcon(_ name: String, for symbol: String) {
@@ -342,9 +330,8 @@ public func chatListPreviewText(accountPeerId: EnginePeer.Id, context: (any Acco
         }
     } else if let action = actionMedia {
         let service = serviceMessageText(message, accountPeerId: accountPeerId, context: context, isReplied: isReplied)
-        let gramTransferText = isReplied || folder ? nil : incomingGramTransferPreviewText(message, accountPeerId: accountPeerId, includeDiamond: notifications)
+        let gramTransferText = isReplied || folder ? nil : LocalizedArguments.withoutMarks { incomingGramTransferPreviewText(message, accountPeerId: accountPeerId, includeDiamond: notifications) }
         result = ChatListPreviewText(gramTransferText ?? service.0)
-        result.removeBoldMarkers()
         if !notifications, !folder, !applyUserName, result.length > 0 {
             result.mark(NSRange(location: 0, length: result.length), .service)
         }
