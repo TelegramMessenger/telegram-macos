@@ -51,6 +51,7 @@ MEDIA_LIBRARIES = (
 HELPER_LIBRARIES = (*MEDIA_LIBRARIES, (*BRIDGE, ""))
 HELPERS = {"CallsMediaIsolation": ["CallAudioService", "CallPartsService", "CallVideoService"], "DocumentXPC": ["DocumentService", "DocumentFastService", "DocumentRecognitionService"], "ImageDecodeXPC": ["ImageDecodeService"], "LiveCaptions": ["LiveCaptionsService"], "LoomApps": ["loom-app-host"], "LoomCompilerXPC": ["LoomAssetService", "LoomCompileService"], "MediaDecodeXPC": ["MediaDecodeService", "MediaDecodeStandbyService"], "TelegramXPC": ["AudioDecodeService", "LottieRenderService", "CodeHighlightService", "ModelPreviewService"]}
 OFFICIAL_SKINS = ROOT / "skins/OfficialSkins"
+OFFICIAL_PAGES = "OfficialPages"
 UNRECORDED = set()
 GRAMMARS = ROOT / "submodules/libprisma/libprisma/grammars.dat"
 SYSTEM_HEADERS = Path("/usr/include")
@@ -555,10 +556,14 @@ def skin_compiler(scratch, jobs):
     return products("release", "--scratch-path", shared, cwd=folder, **HELPER_ENVIRONMENT) / PROGRAM("loomc-telegram")
 
 
-def pack_skins(options, scratch):
+def pack_skins(options, scratch, output):
     ready = SYSTEM != "Darwin" and options.configuration == "release" and not options.only_app and not options.test
-    compiled = ["--compiled", scratch / "skins", "--tool", skin_compiler(scratch, options.jobs)] if ready else []
+    tool = skin_compiler(scratch, options.jobs) if ready else None
+    compiled = ["--compiled", scratch / "skins", "--tool", tool] if ready else []
     run(sys.executable, "-I", OFFICIAL_SKINS.with_name("pack.py"), "--official", *compiled, cwd=ROOT)
+    shutil.rmtree(output / OFFICIAL_PAGES, ignore_errors=True)
+    for skin in sorted(OFFICIAL_SKINS.glob("*.compiled")) if ready else []:
+        run(tool, "skin-pages", skin, output, output / OFFICIAL_PAGES)
 
 
 def resource_bundles(folder):
@@ -1350,7 +1355,7 @@ def build_client(options, engine, scratch):
         elif not build_helpers(output, options.jobs, helpers, libraries=MEDIA_LIBRARIES,
                                window=folders["LOOM_HOST_LIBRARY"] if SYSTEM == "Windows" else None):
             before = None
-    pack_skins(options, scratch)
+    pack_skins(options, scratch, output)
     copy_data(ROOT, "Telegram-Mac/en.lproj/*", output)
     place_resources(library, native_library, output)
     if SYSTEM == "Linux":

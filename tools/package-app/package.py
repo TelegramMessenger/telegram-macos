@@ -1454,7 +1454,7 @@ class App:
             licences = load(build.CALLS).ffmpeg_licences(cache, self.ffmpeg_licenses.values())
             for name, codec in self.ffmpeg_licenses.items():
                 (output / name).write_bytes(licences[codec])
-        for pattern in ("*.bundle", "*.resources", "Assets.xcassets"):
+        for pattern in ("*.bundle", "*.resources", "Assets.xcassets", "OfficialPages"):
             for bundle in products.glob(pattern):
                 if not (output / bundle.name).exists():
                     shutil.copytree(bundle, output / bundle.name)
