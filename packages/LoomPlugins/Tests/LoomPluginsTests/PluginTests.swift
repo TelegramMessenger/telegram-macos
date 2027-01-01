@@ -79,6 +79,27 @@ final class PluginTests: PluginExampleTestCase {
         session.cancel()
     }
 
+    func testAChangedListReachesAnAddOnWholeAndOnce() throws {
+        let source = "import telegram\nstate contacts = [] from telegram.contacts.list()\nstate changes = 0\n"
+            + "Text(\"list\").onChange(of: contacts) { changes += 1 }"
+        let package = try LoomPluginPackage(files: files(source: source, grants: ["contacts.read"]))
+        let backend = DeferredContactRead()
+        let runtime = try pluginTestRuntime(package, backend: { backend })
+        let session = try runtime.open(.settings)
+        let view = try XCTUnwrap(session.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 300, height: 180)))
+        let emit = try XCTUnwrap(backend.reply)
+        func list(_ second: String) -> Value {
+            .list(["Ada", second, "Cay"].enumerated().map { .record(["id": .string("peer:0:\($0.offset + 1)"), "title": .string($0.element)]) })
+        }
+        for (count, value) in [list("Bo"), list("Ben")].enumerated() {
+            emit(value)
+            view.updateNow()
+            XCTAssertEqual(view.runtime.value(of: "contacts"), value)
+            XCTAssertEqual(view.runtime.value(of: "changes"), .int(count + 1))
+        }
+        session.cancel()
+    }
+
     func testInstalledPackagesPersistOnlySourcesAndQuarantineCorruptOrLegacyBytecode() throws {
         let original = try LoomPluginPackage(files: files())
         let root = try scratch(), store = LoomStore(backend: LoomStoreMemoryBackend()), id = original.manifest.id
