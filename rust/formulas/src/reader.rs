@@ -1227,7 +1227,7 @@ impl<'a> Reader<'a> {
         let is_simple = simple.bytes().all(|letter| b"lcr| ".contains(&letter));
         let listed = braced(&self.source[start - 1..])
             .filter(|&(list, after)| list.is_ascii() && after.bytes().next().is_none_or(|byte| byte < 0x80))
-            .and_then(|(list, _)| Some((column_letters(list)?, list.len())));
+            .and_then(|(list, _)| Some((column_letters(list, 0)?, list.len())));
         let columns = match listed {
             Some((letters, length)) if !is_simple => {
                 self.at = start + length + 1;
@@ -1580,7 +1580,13 @@ fn accented_letter(cluster: &str) -> Option<(char, Option<Mark>)> {
     letters.contains(first).then_some((first, Some(mark)))
 }
 
-fn column_letters(spec: &str) -> Option<String> {
+const MAX_COLUMN_LETTERS: usize = 256;
+const MAX_COLUMN_DEPTH: usize = 8;
+
+fn column_letters(spec: &str, depth: usize) -> Option<String> {
+    if depth > MAX_COLUMN_DEPTH {
+        return None;
+    }
     let mut letters = String::new();
     let mut rest = spec;
     while let Some(first) = rest.chars().next() {
@@ -1593,10 +1599,17 @@ fn column_letters(spec: &str) -> Option<String> {
                 let (count, after) = braced(rest)?;
                 let (group, after) = braced(after)?;
                 let count: usize = count.trim().parse().ok().filter(|&count| count <= 64)?;
-                letters.push_str(&column_letters(group)?.repeat(count));
+                let group = column_letters(group, depth + 1)?;
+                if letters.len().checked_add(group.len().checked_mul(count)?)? > MAX_COLUMN_LETTERS {
+                    return None;
+                }
+                letters.push_str(&group.repeat(count));
                 rest = after;
             }
             _ => return None,
+        }
+        if letters.len() > MAX_COLUMN_LETTERS {
+            return None;
         }
     }
     Some(letters)

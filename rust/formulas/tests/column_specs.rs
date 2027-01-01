@@ -52,6 +52,23 @@ fn unreadable_column_groups_still_fail() {
     }
 }
 
+#[test]
+fn nested_repeats_over_the_column_limit_fail_at_once() {
+    let huge = "*{64}{*{64}{*{64}{*{64}{*{64}{c}}}}}";
+    assert!(render(&array(huge), &font(), 20.0, Mode::Display, &[]).is_err());
+    assert!(render(&array("*{64}{*{5}{c}}"), &font(), 20.0, Mode::Display, &[]).is_err());
+    assert!(render(&array("*{64}{*{4}{c}}"), &font(), 20.0, Mode::Display, &[]).is_ok());
+}
+
+#[test]
+fn deeply_nested_repeats_fail_without_overflowing_the_stack() {
+    let deep = |levels: usize| format!("{}c{}", "*{1}{".repeat(levels), "}".repeat(levels));
+    assert!(render(&array(&deep(8)), &font(), 20.0, Mode::Display, &[]).is_ok());
+    for levels in [9, 2000] {
+        assert!(render(&array(&deep(levels)), &font(), 20.0, Mode::Display, &[]).is_err(), "{levels}");
+    }
+}
+
 fn font() -> Font {
     Font::read(&std::fs::read(format!("{}{FONT}", env!("CARGO_MANIFEST_DIR"))).unwrap()).unwrap()
 }
