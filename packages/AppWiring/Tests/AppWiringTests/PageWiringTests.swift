@@ -59,6 +59,18 @@ final class PageWiringTests: WiringTestCase {
         return page
     }
 
+    func testATextIsSplitAroundItsLinks() {
+        let cases: [(String, [String], [Int])] = [
+            ("Site: https://example.com/a, mail john@example.com!", ["Site: ", "https://example.com/a", ", mail ", "john@example.com", "!"], [1, 3]),
+            ("tc://?domain=Alice or https://example.com", ["tc://?domain=Alice", " or ", "https://example.com"], [0, 2]),
+            ("No links", ["No links"], []), ("", [], []),
+        ]
+        for (text, parts, links) in cases {
+            let runs: [Value] = parts.indices.map { .record(["text": .string(parts[$0]), "link": links.contains($0) ? .string(parts[$0]) : .null]) }
+            XCTAssertEqual(libraries.callPure("app.linkRuns", [.string(text)]), .list(runs), text)
+        }
+    }
+
     func testThePickerNumbersItsEmojiInTheirOrder() {
         let items = AppHooks.numberedEmoji([.custom(7), .text("❤️"), .text("❤"), .custom(9)])
         XCTAssertEqual(items.map(\.source), [.custom(7), .custom(9), .builtin("❤"), .builtin("❤\u{FE0F}")])
