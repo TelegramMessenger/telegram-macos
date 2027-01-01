@@ -169,6 +169,17 @@ fn latin_extended_letters_named_by_acrobat_are_read() {
 }
 
 #[test]
+fn vietnamese_letters_named_by_acrobat_are_read() {
+    let mut file = File::open(PDF).unwrap();
+    let mut fonts = Fonts::new(&());
+    let names = b"<</BaseFont/Arial/Encoding<</Differences[192/Abreveacute/acircumflexhookabove/Ohornacute/uhorndotbelow/Ecircumflexacute/ydotbelow/Ytilde/Bdotaccent]>>>>";
+    let mut simple = font(names, &mut file, &mut fonts).unwrap();
+    let text = |code| simple.letter(&[code], &mut 0, &mut file.budget).unwrap().text;
+    let found = (192..=199).map(text).collect::<Vec<_>>();
+    assert_eq!(found.iter().flatten().map(|letter| &**letter).collect::<String>(), "\u{1eae}\u{1ea9}\u{1eda}\u{1ef1}\u{1ebe}\u{1ef5}\u{1ef8}\u{1e02}");
+}
+
+#[test]
 fn type_three_procedures_and_matrix() {
     let data = b"%PDF-\n1 0 obj<</Type/Catalog/Pages<<>>>>endobj\n2 0 obj<</Length 3>>stream\nq Q\nendstream\nendobj";
     let mut file = File::open(data).unwrap();
