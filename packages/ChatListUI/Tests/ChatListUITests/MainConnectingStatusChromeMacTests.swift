@@ -8,7 +8,7 @@ import XCTest
 final class MainConnectionPillMacTests: ChatListTestCase {
     func testSpinnerAnimatesInsideThePillWheneverItIsShown() throws {
         let environment = LoomUIEnvironment {
-            LoomUIContext(theme: .light, localize: { $0 })
+            LoomUIContext(theme: .light, localize: { $0 }).onLoomView
         }
         let frame = NSRect(x: 0, y: 0, width: 340, height: 80)
         let chrome = try XCTUnwrap(LoomEmbeddedScreen(.bundled(id: "main.connecting", bundle: Bundle.module), environment: environment, account: nil, frame: frame))

@@ -92,3 +92,11 @@ public extension TestWindow {
         ].compactMap { $0 }
     }
 }
+
+public extension LoomUIContext {
+    #if os(macOS)
+    var onLoomView: Self { var context = self; context.platform.directPage = "off"; return context }
+    #else
+    var onLoomView: Self { self }
+    #endif
+}
