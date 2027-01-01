@@ -294,7 +294,7 @@ ZStack(alignment: .topLeading) {
             Card {
                 ZStack(alignment: .leading) {
                     HStack(spacing: 0) {
-                        InputRow(text: $name, id: "name", placeholder: l10n("ForumTopic.Name.Placeholder"), limit: typedName.titleLimit(), counter: true, multiline: name != "")
+                        InputRow(text: $name, id: "name", placeholder: l10n("ForumTopic.Name.Placeholder"), limit: typedName.titleLimit(), counter: true)
                             .busy(creating())
                     }.padding(leading: 32).fillWidth()
                     ZStack {
