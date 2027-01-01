@@ -47,3 +47,12 @@ fn a_selected_symbol_and_one_with_a_mark_stay_as_they_are() {
         assert_eq!(ranges, [(0, units(text))]);
     }
 }
+
+#[test]
+fn a_keycap_over_a_digit_of_another_script_keeps_that_digit() {
+    for text in ["\u{668}\u{20E3}", "a \u{96E}\u{20E3} \u{FF18}\u{20E3} b"] {
+        let mut ranges = [(0, units(text))];
+        assert_eq!(fix_undefined_emoji(text, &mut ranges), text);
+        assert_eq!(ranges, [(0, units(text))]);
+    }
+}
