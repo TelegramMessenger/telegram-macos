@@ -23,7 +23,7 @@ state openedPublic = false
 state headerTitle = "Wallet.SendController.AddComment"
 state button = ["title": "Wallet.SendController.Add", "enabled": true]
 
-func hasDraft() = openedComment != nil && (comment != openedComment || (comment != "" && isPublic != openedPublic))
+func hasDraft() = openedComment != nil && (trim(comment) != trim(openedComment) || (trim(comment) != "" && isPublic != openedPublic))
 
 on appear() {
     if openedComment != nil { return }
