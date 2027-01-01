@@ -55,7 +55,7 @@ final class LoomScreenScrollEndTests: XCTestCase {
             return screen
         }
         XCTAssertNil(try fields(".rich([\"entities\": []])").loomView)
-        XCTAssertNotNil(try fields("", id: "scene.reaction.effect").loomView)
+        XCTAssertNotNil(try fields("", id: "calls.groupcall").loomView)
         let window = UITestBootstrap.window(300, 200, key: true), screen = try fields(""), page = try XCTUnwrap(screen.platformView)
         defer { window.close() }
         XCTAssertNil(screen.loomView)
