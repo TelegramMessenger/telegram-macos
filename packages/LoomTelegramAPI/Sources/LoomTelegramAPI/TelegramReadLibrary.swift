@@ -121,21 +121,10 @@ public enum TelegramReadLibrary {
         return false
     }
 
-    public static func make(backend: any TelegramReadBackend, grants: Set<TelegramReadPermission> = [],
-                            limits: TelegramReadLimits = TelegramReadLimits()) -> LoomLibraries {
-        make(backend: backend, grants: grants, limits: limits, now: { ProcessInfo.processInfo.systemUptime })
-    }
-
-    static func make(backend: any TelegramReadBackend, grants: Set<TelegramReadPermission>, limits: TelegramReadLimits,
-                     now: @escaping () -> TimeInterval) -> LoomLibraries {
-        make(backend: backend, grants: grants, limits: limits, eventLimits: .appDefault, now: now)
-    }
-
     public static func make(
         backend: any TelegramReadBackend,
         writeBackend: (any TelegramWriteBackend)? = nil,
         confirmer: (any TelegramWriteConfirmer)? = nil,
-        eventBus: TelegramEventBus? = nil,
         memoryTracker: TelegramPluginMemoryTracker? = nil,
         journal: TelegramWriteJournal = TelegramWriteJournal(),
         pluginId: String = "app.document",
@@ -149,7 +138,6 @@ public enum TelegramReadLibrary {
         writeGrantsProvider: (() -> Set<TelegramReadPermission>)? = nil,
         admitWrite: (() -> Bool)? = nil,
         limits: TelegramReadLimits = TelegramReadLimits(),
-        eventLimits: TelegramEventLimits = TelegramEventLimits(),
         writeLimits: TelegramWriteLimits = TelegramWriteLimits(),
         now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
         clockNow: @escaping () -> Int = { Int(Date().timeIntervalSince1970) }
@@ -240,26 +228,6 @@ public enum TelegramReadLibrary {
                         }
                     }
                     emit(value)
-                }
-
-                if let eventKind = TelegramEventKind(source: source), let eventBus {
-                    let filter = TelegramEventFilter.from(kind: eventKind, arguments: arguments)
-                    guard let cancel = eventBus.subscribe(
-                        pluginId: pluginId,
-                        kind: eventKind,
-                        filter: filter,
-                        limits: eventLimits,
-                        emit: guardedEmit
-                    ) else {
-                        releaseSlot()
-                        reportReadError(call, source: source, reason: "budgetExceeded")
-                        emit(.null)
-                        return {}
-                    }
-                    return {
-                        cancel()
-                        releaseSlot()
-                    }
                 }
 
                 let read = TelegramReadSubscription(

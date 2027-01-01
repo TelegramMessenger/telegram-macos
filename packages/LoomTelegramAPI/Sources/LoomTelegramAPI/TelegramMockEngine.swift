@@ -164,7 +164,6 @@ public final class TelegramMockEngine: TelegramReadBackend, TelegramWriteBackend
         }
     }
 
-    public let eventBus: TelegramEventBus
     public let journal = TelegramWriteJournal()
     public var adminPeers: Set<String> = ["peer:2:42", "peer:2:88"]
     public var peerTitles: [String: String] = [:]
@@ -191,10 +190,8 @@ public final class TelegramMockEngine: TelegramReadBackend, TelegramWriteBackend
     private var slots: [IncrementalSlot] = []
     public private(set) var upstreamStartCount = 0
 
-    public init(preset: Preset = .standard, now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
-        let initialVisibility = TelegramReadVisibility(hiddenPeerIds: [], isPrivate: false)
-        self.visibility = initialVisibility
-        self.eventBus = TelegramEventBus(visibility: initialVisibility, now: now)
+    public init(preset: Preset = .standard) {
+        self.visibility = TelegramReadVisibility(hiddenPeerIds: [], isPrivate: false)
         switch preset {
         case .empty:
             self.fallbackMock = TelegramReadMockBackend(mode: .empty)
@@ -209,7 +206,6 @@ public final class TelegramMockEngine: TelegramReadBackend, TelegramWriteBackend
 
     public func updateVisibility(_ visibility: TelegramReadVisibility) {
         lock.withLock { self.visibility = visibility }
-        eventBus.updateVisibility(visibility)
     }
 
     public func currentVisibility() -> TelegramReadVisibility {
@@ -226,7 +222,6 @@ public final class TelegramMockEngine: TelegramReadBackend, TelegramWriteBackend
         confirmer: TelegramWriteConfirmer? = nil,
         grants: Set<TelegramReadPermission> = Set(TelegramReadSource.allCases.map(\.permission)).union(TelegramWritePermission.all),
         limits: TelegramReadLimits = TelegramReadLimits(),
-        eventLimits: TelegramEventLimits = TelegramEventLimits(),
         writeLimits: TelegramWriteLimits = TelegramWriteLimits(),
         memoryTracker: TelegramPluginMemoryTracker? = nil,
         isBackground: Bool = false,
@@ -237,7 +232,6 @@ public final class TelegramMockEngine: TelegramReadBackend, TelegramWriteBackend
             backend: self,
             writeBackend: self,
             confirmer: confirmer,
-            eventBus: eventBus,
             memoryTracker: memoryTracker,
             journal: journal,
             pluginId: pluginId,
@@ -247,7 +241,6 @@ public final class TelegramMockEngine: TelegramReadBackend, TelegramWriteBackend
             scheduledMutePolicy: scheduledMutePolicy,
             grants: grants,
             limits: limits,
-            eventLimits: eventLimits,
             writeLimits: writeLimits,
             now: now
         )
