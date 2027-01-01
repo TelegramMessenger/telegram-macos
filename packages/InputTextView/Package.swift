@@ -89,9 +89,9 @@ package = Package(
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"),
             ] + (portableOnly ? [
-                .product(name: "LoomNavigation", package: "Loom"), .product(name: "LoomSpelling", package: "Loom"),
+                .product(name: "CLoomHost", package: "Loom"), .product(name: "LoomNavigation", package: "Loom"), .product(name: "LoomSpelling", package: "Loom"),
                 .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomSignalBridge", package: "SharedCore"), .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "IsolatedServiceChecks", package: "PlatformIsolation"), .product(name: "UITestSupport", package: "TelegramUtils"),
-            ] : []), exclude: portableOnly ? [] : ["MessageFieldTests.swift"]),
+            ] : []), exclude: portableOnly ? [] : ["MessageFieldTests.swift"], swiftSettings: Context.environment["TELEGRAM_RUST_STANDALONE"] != "1" ? [.define("LOOM_WINDOW_LIBRARY")] : []),
         .testTarget(
             name: "InputTextViewTests",
             dependencies: [
