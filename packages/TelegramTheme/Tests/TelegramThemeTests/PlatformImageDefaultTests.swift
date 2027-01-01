@@ -12,7 +12,7 @@ final class PlatformImageDefaultTests: ThemeInkTestCase {
     }
 
     func testEveryNameOfAThemePictureHasItsDrawing() throws {
-        let names = try Set(TelegramThemeImage.allCases.map(\.rawValue)).union(documentNames(#""theme:(\w+_\w+)(?::[^"]*)?"(?! \+)"#))
+        let names = try Set(TelegramThemeImage.allCases.map(\.rawValue)).union(documentNames(#""theme:(\w+_\w+)(?::[^"]*)?"(?! \+)"#)).union(documentNames(#""(?:theme:)?((?:Icon|msg_emoji)_\w*[A-Za-z0-9])(?::|"(?! \+))"#))
         XCTAssertGreaterThan(names.count, TelegramThemeImage.allCases.count)
         XCTAssertEqual(names.filter { TelegramVectorIcons.table?.contains($0) != true }.sorted(), [])
     }
@@ -33,7 +33,7 @@ final class PlatformImageDefaultTests: ThemeInkTestCase {
         var names = Set<String>()
         for package in try FileManager.default.contentsOfDirectory(at: repository.appendingPathComponent("packages"), includingPropertiesForKeys: nil) where package.lastPathComponent != "Loom" {
             let files = FileManager.default.enumerator(at: package.appendingPathComponent("Sources"), includingPropertiesForKeys: nil)?.allObjects ?? []
-            for case let file as URL in files where file.pathExtension == "loom" && !file.lastPathComponent.hasSuffix(".test.loom") {
+            for case let file as URL in files where file.pathExtension == "loom" && !file.lastPathComponent.hasSuffix(".test.loom") || file.lastPathComponent == "TelegramLoomImages.swift" {
                 let text = try String(contentsOf: file, encoding: .utf8)
                 names.formUnion(expression.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { Range($0.range(at: 1), in: text).map { String(text[$0]) } })
             }
