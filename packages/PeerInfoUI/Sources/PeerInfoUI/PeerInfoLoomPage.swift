@@ -1042,12 +1042,6 @@ extension PeerInfoLoomPage {
         view.preservesTextSelectionOnPress = { selection, target in
             selection.style.id == Self.birthdayTextID && target.style.id == Self.birthdayGiftID
         }
-        view.usesWindowPointerForPressTarget = { $0.style.id == Self.birthdayGiftID }
-        view.preservesPointerFocus = { [weak self, weak view] point in
-            guard let view else { return false }
-            if let gift = view.element(id: Self.birthdayGiftID), view.rect(of: gift).contains(point) { return true }
-            return self?.keepsFocus(at: point, in: view) == true
-        }
         view.selectionOnlyTextMenu = { [weak self] element in
             guard let self else { return false }
             let id = element.style.id
@@ -1324,13 +1318,6 @@ extension PeerInfoLoomPage {
         }
         editSpaces.subtracting(live).forEach(view.removeGradientSpace)
         editSpaces = live
-    }
-
-    fileprivate func keepsFocus(at point: CGPoint, in view: LoomView) -> Bool {
-        orderedCards.contains { card in
-            guard !card.item.acceptsLoomFocus, let element = view.element(id: Self.media(card.key)) else { return false }
-            return view.absoluteFrame(element).contains(point)
-        }
     }
 
     var peerInfoFocusedEditField: PeerInfoEditFieldId? {

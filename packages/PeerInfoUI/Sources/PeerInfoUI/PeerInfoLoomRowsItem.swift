@@ -120,10 +120,6 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
         rows.lazy.compactMap { $0 as? PersonalChannelRowItem }.first
     }
 
-    var acceptsLoomFocus: Bool {
-        warningRow == nil && personalChannelRow == nil
-    }
-
     var takesAppearance: Bool {
         guard !rows.contains(where: { $0.profileRole["kind"] == .string("topicAddress") }) else { return false }
         return legacyActionIds.isEmpty || rows.allSatisfy { $0 is PersonalChannelRowItem || $0 is UnofficialWarningItem }
@@ -254,7 +250,7 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
             return
         }
         if kind == "menu" {
-            guard let view = control as? LoomView else { return }
+            guard let view = control as? any LoomPageView else { return }
             view.showMenu(model.menu(in: view.hostWindow), appearance: menuPresentation)
             return
         }
@@ -282,7 +278,7 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
         case "launch":
             row.launchApp?()
         case "qr":
-            if let anchor = (control as? LoomPresentationHost) ?? (control as? LoomView)?.popoverAnchor(id: "qr:" + rowId(at: index)) {
+            if let anchor = (control as? LoomPresentationHost) ?? (control as? any LoomPageView)?.popoverAnchor(id: "qr:" + rowId(at: index)) {
                 row.qrCode?(anchor)
             }
         default:
