@@ -31,7 +31,7 @@ extension ChatLoomHistoryList {
     }
 
     func drawnDust(for item: HostedRowItem, _ apply: (CGRect, LoomPixelImage) -> Bool) {
-        guard let root = loomView as? LoomView, let target = drawnTarget(for: item), let row = realizedRowElement(key: target.key, forMotion: true) else { return }
+        guard let root = loomView, let target = drawnTarget(for: item), let row = realizedRowElement(key: target.key, forMotion: true) else { return }
         let backing = LoomElementBacking(row, in: root, withHosted: true)
         guard let shown = backing.displayed(in: drawnContentFrame(target).frame), apply(root.convert(shown.frame, to: nil), shown.image) else { return }
         backing.hide()
@@ -40,7 +40,7 @@ extension ChatLoomHistoryList {
 
     func drawnReactionRect(for item: HostedRowItem, value: MessageReaction.Reaction) -> NSRect? {
         guard let root = loomView, root.window != nil, let key = drawnKey(for: item),
-              let element = realizedRowPart(key: key, id: ChatLoomDrawnReactions.iconID(value)), (root as? LoomView)?.isRendered(element) != false else { return nil }
+              let element = realizedRowPart(key: key, id: ChatLoomDrawnReactions.iconID(value)) else { return nil }
         let rect = root.rowRect(of: element)
         guard !rect.isEmpty, rect.intersects(root.visibleRect) else { return nil }
         return root.convert(rect, to: nil)

@@ -1295,8 +1295,6 @@ public final class HTMLBubbleState {
 }
 
 enum HTMLBubbleUserAction {
-    static let inputWindow: TimeInterval = HTMLBubbleUserActionGate.defaultInputWindow
-    static let minimumInterval: TimeInterval = HTMLBubbleUserActionGate.defaultMinimumInterval
     private static var gate = HTMLBubbleUserActionGate()
     static var inputAge: () -> TimeInterval = { secondsSinceUserInput }
 

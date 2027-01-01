@@ -359,12 +359,6 @@ open class GroupCallSession {
         }
     }
     
-    private struct SummaryParticipantsState {
-        var participantCount: Int
-        var topParticipants: [GroupCallParticipantsContext.Participant]
-        var activeSpeakers: Set<EnginePeer.Id>
-    }
-
     private let platform: GroupCallPlatform
     public var engine: TelegramEngine { platform.engine }
     public var account: Account { engine.account }
@@ -420,7 +414,7 @@ open class GroupCallSession {
     
     public var callInfo: Signal<GroupCallInfo?, NoError> { summaryInfoState.get() }
     
-    private var summaryParticipantsState = Promise<SummaryParticipantsState?>(nil)
+    private var summaryParticipantsState = Promise<PresentationGroupCallSummaryState?>(nil)
     
     private let summaryStatePromise = Promise<PresentationGroupCallSummaryState?>(nil)
     public var summaryState: Signal<PresentationGroupCallSummaryState?, NoError> { self.summaryStatePromise.get() |> distinctUntilChanged }
@@ -572,7 +566,7 @@ open class GroupCallSession {
             self.conference = nil
         }
 
-        self.stateValue = PresentationGroupCallState.initialValue(myPeerId: self.joinAsPeerId, title: initialCall?.description.title, scheduledTimestamp: initialCall?.description.scheduleTimestamp, subscribedToScheduled: initialCall?.description.subscribedToScheduled ?? false, isStream: self.isStream, isChannel: isChannel, isConference: isConference, isMuted: self.initialOutput.isMuted, messagesEnabled: isChannel ? nil : .init(isEnabled: true, canChange: false, sendPaidMessagesStars: nil))
+        self.stateValue = PresentationGroupCallState(myPeerId: self.joinAsPeerId, muteState: self.initialOutput.isMuted ? .init(canUnmute: true, mutedByYou: false) : nil, messagesEnabled: isChannel ? nil : .init(isEnabled: true, canChange: false, sendPaidMessagesStars: nil), title: initialCall?.description.title, scheduleTimestamp: initialCall?.description.scheduleTimestamp, subscribedToScheduled: initialCall?.description.subscribedToScheduled ?? false, isStream: self.isStream, isChannel: isChannel, isConference: isConference)
         self.statePromise = ValuePromise(self.stateValue, ignoreRepeated: true)
         
         self.temporaryJoinTimestamp = Int32(Date().timeIntervalSince1970)
@@ -693,18 +687,12 @@ open class GroupCallSession {
 
         self.summaryStatePromise.set(combineLatest(queue: .mainQueue(),
             self.summaryInfoState.get(),
-            self.summaryParticipantsState.get(),
-            self.statePromise.get()
+            self.summaryParticipantsState.get()
         )
-        |> map { infoState, participantsState, callState -> PresentationGroupCallSummaryState? in
-            guard let participantsState = participantsState else { return nil }
-            return PresentationGroupCallSummaryState(
-                info: infoState,
-                participantCount: participantsState.participantCount,
-                callState: callState,
-                topParticipants: participantsState.topParticipants,
-                activeSpeakers: participantsState.activeSpeakers
-            )
+        |> map { info, summary -> PresentationGroupCallSummaryState? in
+            var summary = summary
+            summary?.info = info
+            return summary
         })
         
         if let initialCall = initialCall, let peerId {
@@ -728,16 +716,10 @@ open class GroupCallSession {
                         canManageCall = true
                     }
                 } else if let peer = peer as? TelegramChannel {
-                    if peer.flags.contains(.isCreator) {
-                        canManageCall = true
-                    } else if (peer.adminRights?.rights.contains(.canManageCalls) == true) {
-                        canManageCall = true
-                    }
+                    canManageCall = peer.hasPermission(.manageCalls)
                     self.peerUpdatesSubscription = account.viewTracker.polledChannel(peerId: peer.id).start()
                 }
-                var updatedValue = self.stateValue
-                updatedValue.canManageCall = canManageCall
-                self.stateValue = updatedValue
+                self.stateValue.canManageCall = canManageCall
             })
         }
 
@@ -783,13 +765,6 @@ open class GroupCallSession {
         let loader = OpusDredWeightsLoader.shared
         let timeout = OpusDredWeightsLoader.groupCallStartTimeout
         let fetch = OpusDredWeightsLoader.voipModelsFetch(engine: self.engine)
-        let settled: (Data?) -> Void = { [weak self] weights in
-            guard let self else { return }
-            self.dredWeights = weights
-            if self.dredJoinGate.settle() {
-                self.updateSessionState(internalState: self.internalState)
-            }
-        }
         let weights = GroupCallDredWeightsSettling.weights(loader: loader, deadline: OpusDredWeightsLoader.deadline(after: timeout), fetch: fetch, event: { event in
             switch event {
             case .readFromDisk:
@@ -804,8 +779,12 @@ open class GroupCallSession {
         })
         self.dredWeightsDisposable = (weights
         |> runOn(Queue.concurrentDefaultQueue())
-        |> deliverOnMainQueue).start(next: { weights in
-            settled(weights)
+        |> deliverOnMainQueue).start(next: { [weak self] weights in
+            guard let self else { return }
+            self.dredWeights = weights
+            if self.dredJoinGate.settle() {
+                self.updateSessionState(internalState: self.internalState)
+            }
         })
     }
 
@@ -964,9 +943,7 @@ open class GroupCallSession {
 
             guard let state = snapshot.state else {
                 self.membersValue = .init(participants: participants, speakingParticipants: [], totalCount: 0, loadMoreToken: nil)
-                var stateValue = self.stateValue
-                stateValue.myPeerId = self.joinAsPeerId
-                self.stateValue = stateValue
+                self.stateValue.myPeerId = self.joinAsPeerId
                 return
             }
 
@@ -1196,9 +1173,7 @@ open class GroupCallSession {
 
     private func subscribeEstablishedSession(callInfo: GroupCallInfo, initialState: GroupCallParticipantsContext.State) {
         self.summaryInfoState.set(.single(callInfo))
-        var stateValue = self.stateValue
-        stateValue.applyGroupCallState(initialState, adminIds: nil, accountPeerId: self.account.peerId)
-        self.stateValue = stateValue
+        self.stateValue.applyGroupCallState(initialState, adminIds: nil, accountPeerId: self.account.peerId)
 
         let effectivePeerId = self.peerId ?? self.streamPeerId
         let adminIds = self.callAdminIdsSignal(rawPeerId: effectivePeerId, permissionPeerId: effectivePeerId)
@@ -1325,7 +1300,7 @@ open class GroupCallSession {
             self.stateValue = stateValue
 
             self.summaryInfoState.set(.single(callInfo.summaryInfo(from: state)))
-            self.summaryParticipantsState.set(.single(SummaryParticipantsState(
+            self.summaryParticipantsState.set(.single(PresentationGroupCallSummaryState(
                 participantCount: state.totalCount,
                 topParticipants: topParticipants,
                 activeSpeakers: activeSpeakers
@@ -1416,7 +1391,7 @@ open class GroupCallSession {
                 break
             case .updateSummary:
                 self.summaryInfoState.set(.single(callInfo.summaryInfo(from: state)))
-                self.summaryParticipantsState.set(.single(SummaryParticipantsState(
+                self.summaryParticipantsState.set(.single(PresentationGroupCallSummaryState(
                     participantCount: state.totalCount,
                     topParticipants: Array(participants.prefix(3)),
                     activeSpeakers: Set()
@@ -1808,19 +1783,9 @@ open class GroupCallSession {
         self.internalStatePromise.set(.single(.requesting))
         self.isCurrentlyConnecting = nil
         
-        enum CallError {
-            case generic
-        }
-        
-        let currentCall: Signal<GroupCallInfo?, CallError>
+        let currentCall: Signal<GroupCallInfo?, GetCurrentGroupCallError>
         if let initialCall = self.initialCall {
-            currentCall = engine.calls.getCurrentGroupCall(reference: initialCall.reference)
-            |> mapError { _ -> CallError in
-                return .generic
-            }
-            |> map { summary -> GroupCallInfo? in
-                return summary?.info
-            }
+            currentCall = engine.calls.getCurrentGroupCall(reference: initialCall.reference) |> map { $0?.info }
         } else {
             currentCall = .single(nil)
         }
@@ -1924,15 +1889,9 @@ open class GroupCallSession {
     }
 
     public func removedPeer(_ peerId: EnginePeer.Id) {
-        var updatedInvitedPeers = self.invitedPeersValue
-        updatedInvitedPeers.removeAll(where: { $0.id == peerId})
-        self.invitedPeersValue = updatedInvitedPeers
-        
-        if let conferenceInvitationContext = self.conferenceInvitationContexts[peerId] {
-            self.conferenceInvitationContexts.removeValue(forKey: peerId)
-            if let messageId = conferenceInvitationContext.messageId {
-                self.account.callSessionManager.dropOutgoingConferenceRequest(messageId: messageId)
-            }
+        self.invitedPeersValue.removeAll(where: { $0.id == peerId })
+        if let messageId = self.conferenceInvitationContexts.removeValue(forKey: peerId)?.messageId {
+            self.account.callSessionManager.dropOutgoingConferenceRequest(messageId: messageId)
         }
     }
     

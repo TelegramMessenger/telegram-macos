@@ -12,7 +12,6 @@ public enum CallMedia: UInt16, CaseIterable {
     private static let audioChannels = CallMedia.audio.channels { Platform.current.isolatedService(.callAudio) }
     private static let videoChannels = CallMedia.video.channels { Platform.current.isolatedService(.callVideo) }
 
-    public var helper: IsolatedHelper { self == .audio ? .callAudio : .callVideo }
     public var channels: IsolatedChannels { self == .audio ? Self.audioChannels : Self.videoChannels }
 
     private var messages: IsolatedMessageLimits { .channels(maximumMessageBytes: self == .audio ? 9 << 20 : 13 << 20) }

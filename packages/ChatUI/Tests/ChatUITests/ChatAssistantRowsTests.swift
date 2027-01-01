@@ -217,7 +217,7 @@ extension ChatHistoryMediaModeTests {
             let ready = (controller.ready.get() |> filter { $0 } |> take(1)).start(next: { _ in XCTAssertEqual(controller.currentSong?.resource.id, file.resource.id); started.fulfill() })
             controller.start(); wait(for: [started], timeout: 5); ready.dispose(); controller.stop()
             if voice { _ = context.engine.messages.debugApplySampleUpdates { $0.deleteMessages([saved.id], forEachMedia: nil) }.start() }
-            XCTAssertEqual((controller as? APSingleResourceController)?.wrapper.file?.resource.id, file.resource.id)
+            XCTAssertEqual((controller as? APSingleResourceController)?.currentSong?.resource.id, file.resource.id)
             XCTAssertFalse(ChatLoomDrawnRichPlayback.matches(APSongItem(.song(saved), context.account), stableId: message.chatStableId, resource: file.resource.id))
         }
     }

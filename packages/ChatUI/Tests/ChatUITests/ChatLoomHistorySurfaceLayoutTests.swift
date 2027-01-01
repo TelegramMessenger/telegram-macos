@@ -54,7 +54,7 @@ extension ChatHistoryMediaModeTests {
                 for split in [rows.count, 40] {
                     let window = UITestBootstrap.window(size: CGSize(width: 460, height: 500), deferred: false)
                     defer { window.close() }
-                    let host = try UITestBootstrap.historyHost(group.interaction.context, in: window, size: window.frame.size).host, view = host.surfaceView
+                    let host = try UITestBootstrap.historyHost(group.interaction.context, in: window, size: window.frame.size).host, view = host.list.view
                     host.model.contentInsets = PlatformEdgeInsets(top: 48, left: 0, bottom: 56, right: 0)
                     host.model.merge(with: ChatHistoryTransition(deleted: [], inserted: rows.prefix(split).enumerated().map { ($0.offset, $0.element) }, updated: [], state: .down(false)))
                     view.set("rows", .list(host.list.rows.enumerated().map { index, value in

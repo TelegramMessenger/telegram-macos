@@ -35,13 +35,13 @@ final class ChatScreenLoomLayout {
         return NSRect(x: x, y: y, width: w, height: h)
     }
 
-    private weak var view: LoomView?
+    private weak var view: (any LoomPageView)?
     private let standalone: Rules?
     private var result: LoomRecord?
 
     static let presentationDocument = try? LoomScreenSource.bundled(id: "chat.screen", bundle: .module).bundledDocument()
 
-    init?(view: LoomView? = nil) {
+    init?(view: (any LoomPageView)? = nil) {
         self.view = view
         if view != nil {
             standalone = nil

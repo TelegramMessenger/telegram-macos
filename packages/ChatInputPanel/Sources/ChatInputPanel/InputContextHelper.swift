@@ -111,7 +111,7 @@ public final class InputContextHelper {
     private weak var relativeView: PlatformHost?
     private weak var handlerWindow: HandlerWindow?
     private var position: InputContextPosition = .above
-    private var presentationViewport: (() -> NSRect)?, anchor: (() -> NSRect)?
+    private var presentationViewport: (() -> NSRect)?, anchor: (() -> NSRect)?, mount: ((any LoomPageView, Bool) -> Void)?
 
     var isHostedByChatComposer: Bool { anchor != nil && !highlightInsteadOfSelect }
 
@@ -185,7 +185,7 @@ public final class InputContextHelper {
     }
 
     private func remove(_ host: InputContextLoomHost) {
-        host.screen.platformView.removeFromSuperview()
+        if let mount { mount(host.screen.platformView, false) } else { host.screen.platformView.removeFromSuperview() }
         host.clear()
     }
 
@@ -204,13 +204,13 @@ public final class InputContextHelper {
     }
 
     public func context(with result: ChatPresentationInputQueryResult?, for view: PlatformHost, relativeView: PlatformHost, position: InputContextPosition = .above, selectIndex: Int? = nil, animated: Bool,
-                        viewport: (() -> NSRect)? = nil, anchor: (() -> NSRect)? = nil, mount: ((any LoomPageView) -> Void)? = nil) {
+                        viewport: (() -> NSRect)? = nil, anchor: (() -> NSRect)? = nil, mount: ((any LoomPageView, Bool) -> Void)? = nil) {
         if result == nil, loomHost == nil { return }
         if case .previous? = result { disposable.set(nil); loomHost?.screen.handle("typed"); return }
         container = view
         self.relativeView = relativeView
         self.position = position
-        (presentationViewport, self.anchor) = (viewport, anchor)
+        (presentationViewport, self.anchor, self.mount) = (viewport, anchor, mount)
 
         let region = viewport?() ?? view.bounds
         let initialSize = NSSize(width: fullWidthInset.map { max(0, region.width - $0 * 2) } ?? relativeView.bounds.width, height: region.height)
@@ -252,7 +252,7 @@ public final class InputContextHelper {
             self.place(host, motion: animated ? "popup" : .null)
             if let rows, !rows.entries.isEmpty {
                 if popup.superview !== view {
-                    if let mount { mount(popup) } else { view.attachSlot(popup, below: nil) }
+                    if let mount { mount(popup, true) } else { view.attachSlot(popup, below: nil) }
                     guard popup.superview === view else { return }
                 }
                 host.update(rows, selectIndex: selectIndex, result: result, loadInlinePage: loomKind == "inline" ? loadInlinePage : nil, inlinePage: inlinePaging.swap(false))

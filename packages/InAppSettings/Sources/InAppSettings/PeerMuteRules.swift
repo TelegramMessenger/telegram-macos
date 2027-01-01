@@ -7,7 +7,6 @@ public enum PeerMuteRules {
         case followDefault
         case on
         case mutedUntil(Int32)
-        public static let forever: State = .mutedUntil(Int32.max)
     }
 
     public struct Defaults: Equatable {

@@ -88,14 +88,14 @@ private func stickerDecodeOptions(_ identity: String?) -> ImageDecodeOptions {
     return options
 }
 
-private func decodedStickerImages(_ signal: Signal<ImageRenderData, NoError>, client: ImageDecodeClient = .shared) -> Signal<(ImageRenderData, LoomPixelImage?, LoomPixelImage?), NoError> {
+private func decodedStickerImages(_ signal: Signal<ImageRenderData, NoError>) -> Signal<(ImageRenderData, LoomPixelImage?, LoomPixelImage?), NoError> {
     func image(_ data: Data?, identity: String?) -> Signal<LoomPixelImage?, NoError> {
         guard let data else { return .single(nil) }
         let options = stickerDecodeOptions(identity)
-        let cached = ImageDecodeCacheLookup.perform { client.decodeSynchronously(data, options: options)?.image }
+        let cached = ImageDecodeCacheLookup.perform { ImageDecodeClient.shared.decodeSynchronously(data, options: options)?.image }
         if !cached.missed { return .single(cached.value) }
         return Signal { subscriber in
-            let task = client.decodeWithRetry(data, options: options) { result in
+            let task = ImageDecodeClient.shared.decodeWithRetry(data, options: options) { result in
                 subscriber.putNext(result?.image)
                 subscriber.putCompletion()
             }

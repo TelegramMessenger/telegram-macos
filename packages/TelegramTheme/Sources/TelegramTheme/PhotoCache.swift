@@ -61,7 +61,7 @@ public enum AppearanceThumbSource : Int32 {
 }
 
 public enum PhotoCacheKeyEntry : Hashable, ValueEquatable {
-    case avatar(EnginePeer.Id, TelegramMediaImageRepresentation, PeerNameColor?, NSSize, CGFloat, Bool, Bool)
+    case avatar(EnginePeer.Id, TelegramMediaImageRepresentation, NSSize, CGFloat, Bool, Bool)
     case emptyAvatar(EnginePeer.Id, String, PlatformColor, NSSize, CGFloat, Bool, Bool)
     case media(EngineRawMedia, TransformImageArguments, CGFloat, UInt?)
     case slot(SlotMachineValue, TransformImageArguments, CGFloat)
@@ -70,7 +70,7 @@ public enum PhotoCacheKeyEntry : Hashable, ValueEquatable {
     public func hash(into hasher: inout Hasher) {
         
         switch self {
-        case let .avatar(peerId, rep, nameColor, size, scale, isForum, isMonoforum):
+        case let .avatar(peerId, rep, size, scale, isForum, isMonoforum):
             hasher.combine("avatar")
             hasher.combine(rep.resource.id.hashValue)
             hasher.combine(peerId.toInt64())
@@ -79,10 +79,6 @@ public enum PhotoCacheKeyEntry : Hashable, ValueEquatable {
             hasher.combine(scale)
             hasher.combine(isForum)
             hasher.combine(isMonoforum)
-            if let nameColor = nameColor {
-                hasher.combine("nameColor")
-                hasher.combine(nameColor.rawValue)
-            }
         case let .emptyAvatar(_, letters, color, size, scale, isForum, isMonoforum):
             hasher.combine("emptyAvatar")
             hasher.combine(color.hashValue)
@@ -209,9 +205,9 @@ public enum PhotoCacheKeyEntry : Hashable, ValueEquatable {
     
     public func isValueEqual(to rhs: PhotoCacheKeyEntry) -> Bool {
         switch (self, rhs) {
-        case let (.avatar(lhsPeerId, lhsRepresentation, lhsNameColor, lhsSize, lhsScale, lhsIsForum, lhsIsMonoforum),
-                  .avatar(rhsPeerId, rhsRepresentation, rhsNameColor, rhsSize, rhsScale, rhsIsForum, rhsIsMonoforum)):
-            return lhsPeerId == rhsPeerId && lhsSize == rhsSize && lhsScale == rhsScale && lhsNameColor == rhsNameColor
+        case let (.avatar(lhsPeerId, lhsRepresentation, lhsSize, lhsScale, lhsIsForum, lhsIsMonoforum),
+                  .avatar(rhsPeerId, rhsRepresentation, rhsSize, rhsScale, rhsIsForum, rhsIsMonoforum)):
+            return lhsPeerId == rhsPeerId && lhsSize == rhsSize && lhsScale == rhsScale
                 && lhsIsMonoforum == rhsIsMonoforum && lhsRepresentation.resource.id != rhsRepresentation.resource.id
                 && lhsIsForum == rhsIsForum
         case let (.emptyAvatar(_, lhsSymbol, lhsColor, lhsSize, lhsScale, lhsIsForum, lhsIsMonoforum),
@@ -355,13 +351,13 @@ public func purgeImageCachesForMemoryPressure() {
     #endif
 }
 
-public func cachedPeerPhotoImage(_ peerId:EnginePeer.Id, representation: TelegramMediaImageRepresentation, peerNameColor: PeerNameColor?, size: NSSize, scale: CGFloat, isForum: Bool, isMonoforum: Bool) -> LoomPixelImage? {
-    let entry:PhotoCacheKeyEntry = .avatar(peerId, representation, peerNameColor, size, scale, isForum, isMonoforum)
+public func cachedPeerPhotoImage(_ peerId:EnginePeer.Id, representation: TelegramMediaImageRepresentation, size: NSSize, scale: CGFloat, isForum: Bool, isMonoforum: Bool) -> LoomPixelImage? {
+    let entry:PhotoCacheKeyEntry = .avatar(peerId, representation, size, scale, isForum, isMonoforum)
     return peerPhotoCache.cachedImage(for: entry)
 }
 
-public func cachePeerPhoto(image:LoomPixelImage, peerId:EnginePeer.Id, representation: TelegramMediaImageRepresentation, peerNameColor: PeerNameColor?, size: NSSize, scale: CGFloat, isForum: Bool, isMonoforum: Bool) -> Signal <Void, NoError> {
-    let entry:PhotoCacheKeyEntry = .avatar(peerId, representation, peerNameColor, size, scale, isForum, isMonoforum)
+public func cachePeerPhoto(image:LoomPixelImage, peerId:EnginePeer.Id, representation: TelegramMediaImageRepresentation, size: NSSize, scale: CGFloat, isForum: Bool, isMonoforum: Bool) -> Signal <Void, NoError> {
+    let entry:PhotoCacheKeyEntry = .avatar(peerId, representation, size, scale, isForum, isMonoforum)
     return .single(peerPhotoCache.cacheImage(image, for: entry))
 }
 

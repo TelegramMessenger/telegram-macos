@@ -471,8 +471,6 @@ public final class LoomModalSheet: PageEvents {
     private func opening(from source: LoomModalSource, _ open: () throws -> Void) rethrows {
         switch source {
         case .automatic: try open()
-        case let .element(id, view as LoomView):
-            try LoomModalMorphContext.withRegion(nil) { try LoomModalMorphContext.withSource({ [weak view] in view?.interactionView(id: id) }, perform: open) }
         case let .element(id, view):
             let location = view.popoverLocation(id)
             try LoomModalMorphContext.withRegion({ [weak view] in view.flatMap { host in location?().map { ModalMorphRegion(view: host, rect: $0) } } }, perform: open)
@@ -487,7 +485,7 @@ public final class LoomModalSheet: PageEvents {
     private func mount(_ view: LoomView) {
         guard let content else { return }
         self.view = view
-        view.media = { element, _ -> LoomNativeControl? in element.style.image.hasPrefix("modal:content") ? self.slot : self.card?.footerView.map { LoomHostedControl($0) } }
+        view.media = { element, _ -> LoomNativeControl? in element.style.image.hasPrefix("modal:content") ? self.slot : self.card?.footer?.platformView.map { LoomHostedControl($0) } }
         view.onUpdate = { [weak self] _ in self?.layout() }
         updateChrome()
         container.addSubview(content.view)

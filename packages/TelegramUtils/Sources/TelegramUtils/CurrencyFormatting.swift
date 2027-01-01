@@ -31,10 +31,10 @@ public extension String {
 }
 
 public extension StarsAmount {
-    func string(_ currency: CurrencyAmount.Currency, abs _abs: Bool = false) -> String {
+    func string(_ currency: CurrencyAmount.Currency) -> String {
         switch currency {
         case .stars: return stringValue
-        case .ton: return formatTonAmountText(_abs ? abs(value) : value)
+        case .ton: return formatTonAmountText(value)
         }
     }
 }

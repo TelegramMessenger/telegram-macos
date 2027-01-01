@@ -24,26 +24,30 @@ final class ChatHistoryPinSources: LoomRoutedImages {
 
 final class ChatHistoryPins {
     private(set) weak var list: ChatLoomHistoryList?
-    private(set) weak var view: LoomView?
+    private(set) weak var view: (any LoomPageView)?
     private var holds = 0
     private(set) var animatesChange = false
+    var isUpdating: Bool { view?.isUpdating == true }
     private(set) lazy var headers = ChatHistoryHeaders(self)
     private(set) lazy var photos = ChatHistoryPhotos(self)
     private(set) lazy var empty = ChatHistoryEmpty(self)
     private var batchDepth = 0
+    private var passesScroll = false
     private var needsUpdate = false
     private var published: [String: [Value]] = ["historyHeaders": [.null, .list([])], "historyPhotos": [.null, .list([])]]
 
     init(list: ChatLoomHistoryList) { self.list = list }
 
-    func attach(to view: LoomView, sources: ChatHistoryPinSources) {
+    func attach(to view: any LoomPageView, sources: ChatHistoryPinSources) {
         guard let list else { return }
         sources.pins = self
         self.view = view
         view.pinRows(to: list.root)
-        view.onUnconsumedScrollWheel = { [weak list] event in
-            guard let list, let scroll = list.scrollElement, list.view.bounds.contains(list.view.convert(event.locationInWindow, from: nil)) else { return false }
-            event.platformEvent.map { list.view.scroll($0, in: scroll) }
+        view.onUnconsumedScrollWheel = { [weak self, weak list] event in
+            guard let self, !passesScroll, let list, list.root.bounds.contains(list.root.convert(event.locationInWindow, from: nil)) else { return false }
+            passesScroll = true
+            defer { passesScroll = false }
+            event.platformEvent.map { list.root.scrollPage(with: $0) }
             return true
         }
         update()
@@ -55,7 +59,7 @@ final class ChatHistoryPins {
         batchDepth += 1; body(); batchDepth -= 1
         guard batchDepth == 0, needsUpdate else { return }
         needsUpdate = false
-        if let view, !view.isUpdating { view.updateNow() }
+        if let view, !isUpdating { view.updateNow() }
     }
 
     func hold(animated: Bool = true) {
@@ -82,7 +86,7 @@ final class ChatHistoryPins {
         guard let view, always || published[name] != facts else { return }
         if !always { published[name] = facts }
         view.dispatch(name, facts + extra)
-        if batchDepth > 0 { needsUpdate = true } else if !view.isUpdating { view.updateNow() }
+        if batchDepth > 0 { needsUpdate = true } else if !isUpdating { view.updateNow() }
     }
 
     func perform(_ name: String, _ arguments: [Value]) -> Bool {
@@ -91,8 +95,8 @@ final class ChatHistoryPins {
 
     func owns(_ host: PlatformHost, at windowPoint: CGPoint) -> Bool {
         guard let view, host === view else { return false }
-        let point = view.convert(windowPoint, from: nil)
-        return view.interactiveRegion(at: point) != nil && view.hitID(at: point) { $0 == "screen.pins" } != nil
+        let pressed = view.interactiveRegion(at: view.convert(windowPoint, from: nil))?.id
+        return ["topic-press", "date:", "photo:"].contains { pressed?.hasPrefix($0) == true }
     }
 
     func protect(_ enabled: Bool) {

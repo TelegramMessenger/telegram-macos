@@ -5,13 +5,13 @@ import LoomUI
 import PlatformServices
 
 public struct ChatHeaderScene {
-    public let view: LoomView
+    public let view: any LoomPageView
     public let sources: ChatHeaderSceneSources
     public let viewport: () -> NSRect
-    public let popup: (any LoomPageView) -> Void
+    public let popup: (any LoomPageView, Bool) -> Void
     public let plugin: (LoomViewSlot?) -> Void
 
-    public init(view: LoomView, sources: ChatHeaderSceneSources, viewport: @escaping () -> NSRect, popup: @escaping (any LoomPageView) -> Void, plugin: @escaping (LoomViewSlot?) -> Void) {
+    public init(view: any LoomPageView, sources: ChatHeaderSceneSources, viewport: @escaping () -> NSRect, popup: @escaping (any LoomPageView, Bool) -> Void, plugin: @escaping (LoomViewSlot?) -> Void) {
         self.view = view
         self.sources = sources
         self.viewport = viewport

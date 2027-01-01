@@ -11,9 +11,8 @@ public struct ProfileMusicPulse: Equatable {
     public var beat: Double = 0.0
     public var bass: Double = 0.0
     public var energy: Double = 0.0
+    public var step: Double = 0.0
     public var recent: [Hit] = []
-
-    public init() {}
 }
 
 public final class ProfileMusicLiveAnalysis {
@@ -57,6 +56,7 @@ public final class ProfileMusicLiveAnalysis {
         pulse.beat = out[0]
         pulse.bass = out[2]
         pulse.energy = out[3]
+        pulse.step = out[6]
         let count = Int(out[7])
         if count > 0 {
             pulse.recent = (0 ..< min(count, 3)).map { index in

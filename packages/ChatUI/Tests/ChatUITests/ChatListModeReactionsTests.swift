@@ -56,8 +56,6 @@ extension ChatHistoryMediaModeTests {
         let group = makeChatTestGroup(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(30)), title: "Group", participantCount: 3)
         run(context.account.postbox) { $0.updatePeersInternal([me, group] + others, update: { _, u in u }) }
 
-        let previousTheme = theme
-        defer { telegramUpdateTheme(previousTheme, animated: false) }
         let peers = EngineSimpleDictionary<EnginePeer.Id, EngineRawPeer>([group.id: group, me.id: me, others[0].id: others[0], others[1].id: others[1]])
         let specs: [(Int32, TelegramUser, Bool, [MessageReaction], [ReactionsMessageAttribute.RecentPeer])] = [
             (1, others[0], true, [.init(value: .builtin("👍"), count: 2, chosenOrder: nil)], []),
@@ -66,7 +64,7 @@ extension ChatHistoryMediaModeTests {
             (4, others[1], true, [.init(value: .builtin("😁"), count: 3, chosenOrder: nil), .init(value: .builtin("🎉"), count: 1, chosenOrder: 0)], [.init(value: .builtin("🎉"), isLarge: false, isUnseen: false, isMy: true, peerId: me.id, timestamp: nil)])
         ]
         for render: ChatItemRenderType in [.bubble, .list] {
-            telegramUpdateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: render == .bubble, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false), animated: false)
+            showTheme(dayClassicPalette, bubbled: render == .bubble, wallpaper: ThemeWallpaper())
             let interaction = ChatInteraction(chatLocation: .peer(group.id), context: context, mode: .history)
             let entries: [ChatHistoryEntry] = specs.map { id, author, incoming, reactions, recent in
                 let m = makeChatTestMessage(stableId: UInt32(id), id: EngineMessage.Id(peerId: group.id, namespace: Namespaces.Message.Cloud, id: id), timestamp: 1_800_000_000 + id * 60, flags: incoming ? [.Incoming] : [], author: author, text: "Message \(id)", attributes: [ReactionsMessageAttribute(canViewList: true, isTags: false, reactions: reactions, recentPeers: recent, topPeers: [])], peers: peers)
@@ -174,12 +172,16 @@ extension ChatHistoryMediaModeTests {
 }
 
 extension ChatHistoryMediaModeTests {
+    func showTheme(_ palette: ColorPalette? = nil, bubbled: Bool, wallpaper: ThemeWallpaper? = nil) {
+        let old = theme
+        telegramUpdateTheme(generateTheme(palette: palette ?? old.colors, cloudTheme: nil, bubbled: bubbled, fontSize: 13, wallpaper: wallpaper ?? old.wallpaper, liquidGlass: false), animated: false)
+        addTeardownBlock { telegramUpdateTheme(old, animated: false) }
+    }
+
     func testListModeKeyboardStandsBelowReactions() throws {
         let context = try sharedCardAccount()
         context.reactions.installAvailable(testAvailableReactions())
-        let previousTheme = theme
-        defer { telegramUpdateTheme(previousTheme, animated: false) }
-        telegramUpdateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false), animated: false)
+        showTheme(dayClassicPalette, bubbled: false, wallpaper: ThemeWallpaper())
         let peer = user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(43)), name: "Friend")
         let interaction = ChatInteraction(chatLocation: .peer(peer.id), context: context, mode: .history)
         let button = ReplyMarkupButton(title: "Open", titleWhenForwarded: nil, action: .url("https://example.com"), style: nil)

@@ -55,9 +55,15 @@ final class GalleryRecognitionTests: XCTestCase {
         return context
     }
 
-    private func press(_ id: String, in page: GalleryRecognition) throws {
+    private func press(_ id: String, in page: GalleryRecognition, _ kinds: [PlatformEventKind] = [.mouseDown, .mouseUp]) throws {
         page.view.updateNow()
-        XCTAssertTrue(page.view.automationTap(try XCTUnwrap(page.view.element(id: id))))
+        let area = try XCTUnwrap(page.view.pageRect(id: id)), point = page.view.convert(CGPoint(x: area.midX, y: area.midY), to: nil)
+        for event in kinds.map({ window.mouseEvent($0, at: point) }) {
+            #if os(macOS)
+            if kinds == [.rightMouseDown], let event = event as? NSEvent { page.view.rightMouseDown(with: event) }
+            #endif
+            page.view.deliver(event)
+        }
     }
 
     private func page(allowsTranslation: Bool = true) throws -> GalleryRecognition {
@@ -85,7 +91,7 @@ final class GalleryRecognitionTests: XCTestCase {
     private func settle(_ seconds: TimeInterval = 0.3) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)) }
 
     private func recognized(_ page: GalleryRecognition) -> LoomRecord? {
-        guard case let .record(value) = page.view.runtime.value(of: "recognition"), value["blocks"] != nil else { return nil }
+        guard case let .record(value) = page.view.value(of: "recognition"), value["blocks"] != nil else { return nil }
         return value
     }
 
@@ -155,7 +161,7 @@ final class GalleryRecognitionTests: XCTestCase {
     }
 
     func testPressingACodeOpensItsLinkAndCopiesAnythingElse() throws {
-        let page = try recognizedPage([.sample(.qr, "tg://resolve?domain=durov"), .sample(.qr, "WIFI:S:Home")])
+        let page = try recognizedPage([.sample(.qr, "tg://resolve?domain=durov"), .sample(.qr, "WIFI:S:Home", at: 0.625)])
         try press("codeArea-0", in: page)
         XCTAssertEqual(links, ["tg://resolve?domain=durov"])
         XCTAssertNil(pasteboard.string(forType: .string))
@@ -164,22 +170,21 @@ final class GalleryRecognitionTests: XCTestCase {
         XCTAssertEqual(links.count, 1)
         XCTAssertEqual(pasteboard.string(forType: .string), "WIFI:S:Home")
         XCTAssertEqual(toasts.count, 1)
-        XCTAssertNil(page.view.element(id: "codeArea-2"))
+        XCTAssertNil(page.view.pageRect(id: "codeArea-2"))
     }
 
     func testTheMenuOfACodeOpensAndCopies() throws {
-        let page = try recognizedPage([.sample(.qr, "tg://resolve?domain=durov"), .sample(.qr, "WIFI:S:Home")])
-        let codes = try XCTUnwrap(recognized(page)?["barcodes"]?.asList)
-        page.view.onEmit?("barcodeMenu", [codes[0]])
+        let page = try recognizedPage([.sample(.qr, "tg://resolve?domain=durov"), .sample(.qr, "WIFI:S:Home", at: 0.625)])
+        try press("codeArea-0", in: page, [.rightMouseDown])
         XCTAssertNil(menu)
         mouse.currentEvent = DesktopInputEvent(typeMask: PlatformEventKind.rightMouseDown.mask, kind: .rightMouseDown, hostWindow: window, location: .zero)
-        page.view.onEmit?("barcodeMenu", [codes[0]])
+        try press("codeArea-0", in: page, [.rightMouseDown])
         XCTAssertEqual(menu?.rows.count, 2)
         menu?.pick("openLink")
         XCTAssertEqual(links, ["tg://resolve?domain=durov"])
         menu?.pick("copy")
         XCTAssertEqual(pasteboard.string(forType: .string), "tg://resolve?domain=durov")
-        page.view.onEmit?("barcodeMenu", [codes[1]])
+        try press("codeArea-1", in: page, [.rightMouseDown])
         XCTAssertEqual(menu?.rows.count, 1)
         menu?.pick("copy")
         XCTAssertEqual(pasteboard.string(forType: .string), "WIFI:S:Home")
@@ -189,7 +194,9 @@ final class GalleryRecognitionTests: XCTestCase {
     func testSelectedTextIsCopied() throws {
         let page = try recognizedPage([.sample(.text, "hello")])
         XCTAssertFalse(page.copySelectedText())
-        page.view.onEmit?("selection", [.string("hello")])
+        for (began, ended, at) in [(true, false, 90), (false, true, 210)] as [(Bool, Bool, Double)] {
+            page.view.dispatch("selectionDrag", [.bool(began), .bool(ended), .double(at), .double(at)])
+        }
         XCTAssertTrue(page.hasSelectedText)
         XCTAssertTrue(page.copySelectedText())
         XCTAssertEqual(pasteboard.string(forType: .string), "hello")
@@ -203,7 +210,7 @@ final class GalleryRecognitionTests: XCTestCase {
         XCTAssertEqual(helpers.lifted.map(\.width), [16])
         XCTAssertEqual(pasteboard.string(forType: .string), "before")
         XCTAssertTrue(pasteboard.pictures.isEmpty)
-        XCTAssertEqual(page.view.runtime.value(of: "subject"), .null)
+        XCTAssertEqual(page.view.value(of: "subject"), .null)
         XCTAssertEqual(toasts.count, 1)
     }
 
@@ -211,12 +218,12 @@ final class GalleryRecognitionTests: XCTestCase {
         helpers.subject = CGRect(x: 0.25, y: 0.5, width: 0.5, height: 0.25)
         let page = try recognizedPage([])
         page.copySubject(at: page.view.convert(CGPoint(x: 100, y: 100), to: nil))
-        wait("shown") { page.view.runtime.value(of: "subject") != .null }
-        guard case let .record(subject) = page.view.runtime.value(of: "subject") else { return XCTFail() }
+        wait("shown") { page.view.value(of: "subject") != .null }
+        guard case let .record(subject) = page.view.value(of: "subject") else { return XCTFail() }
         XCTAssertEqual(subject["rect"], .list([.double(0.25), .double(0.5), .double(0.5), .double(0.25)]))
         XCTAssertEqual(helpers.lifted.map(\.point), [CGPoint(x: 0.25, y: 0.75)])
         XCTAssertTrue(pasteboard.pictures.isEmpty)
-        page.view.onEmit?("subjectShown", [])
+        wait("copied") { !self.pasteboard.pictures.isEmpty }
         XCTAssertEqual(pasteboard.pictures.map(\.width), [8])
         XCTAssertEqual(toasts.count, 1)
     }
@@ -226,8 +233,7 @@ final class GalleryRecognitionTests: XCTestCase {
         let page = try recognizedPage([])
         var path: String?
         page.sendSubjectAsSticker(at: nil) { path = $0 }
-        wait("shown") { page.view.runtime.value(of: "subject") != .null }
-        page.view.onEmit?("subjectShown", [])
+        wait("shown") { page.view.value(of: "subject") != .null }
         wait("sent") { path != nil }
         let file = URL(fileURLWithPath: try XCTUnwrap(path))
         defer { try? FileManager.default.removeItem(at: file) }
@@ -248,14 +254,14 @@ final class GalleryRecognitionTests: XCTestCase {
         XCTAssertEqual(asked.map(\.language), [Translate.normalizeLanguageCode(appAppearance.languageCode)])
         XCTAssertEqual(asked.first?.entities, [quote(0 ..< 5), quote(5 ..< 10)])
         let texts = { () -> Value? in
-            guard case let .record(value) = page.view.runtime.value(of: "translation") else { return nil }
+            guard case let .record(value) = page.view.value(of: "translation") else { return nil }
             return value["texts"]
         }
         wait("translated") { texts() != nil }
         XCTAssertEqual(texts(), .list([.string("hallo"), .string("welt")]))
         page.toggleTranslate()
         XCTAssertFalse(page.hasTranslation())
-        XCTAssertEqual(page.view.runtime.value(of: "translation"), .null)
+        XCTAssertEqual(page.view.value(of: "translation"), .null)
         XCTAssertEqual(asked.count, 1)
     }
 
@@ -271,7 +277,8 @@ final class GalleryRecognitionTests: XCTestCase {
     func testAClosedPageGetsNoAnswer() throws {
         for lifts in [false, true] {
             helpers.subject = CGRect(x: 0, y: 0, width: 1, height: 1)
-            var page: GalleryRecognition? = lifts ? try recognizedPage([]) : try self.page()
+            helpers.found = [.sample(.text, "hello")]
+            var page: GalleryRecognition? = lifts ? try recognizedPage(helpers.found) : try self.page()
             let view = try XCTUnwrap(page?.view), asked = helpers.asked, answered = helpers.answered
             weak var closed = page
             helpers.hold()
@@ -282,7 +289,7 @@ final class GalleryRecognitionTests: XCTestCase {
             helpers.release()
             wait("answered") { self.helpers.answered == answered + 1 }
             settle()
-            XCTAssertEqual(view.runtime.value(of: lifts ? "subject" : "recognition"), .null)
+            XCTAssertNil(view.pageRect(id: lifts ? "subjectDim" : "block-0"))
             XCTAssertEqual(toasts, [])
             XCTAssertTrue(pasteboard.pictures.isEmpty)
         }
@@ -290,9 +297,9 @@ final class GalleryRecognitionTests: XCTestCase {
 }
 
 private extension DocumentRecognition {
-    static func sample(_ kind: Kind, _ text: String) -> DocumentRecognition {
-        DocumentRecognition(kind: kind, text: text, topLeft: CGPoint(x: 0.25, y: 0.75), topRight: CGPoint(x: 0.5, y: 0.75), bottomLeft: CGPoint(x: 0.25, y: 0.5),
-                            bottomRight: CGPoint(x: 0.5, y: 0.5), boundingBox: CGRect(x: 0.25, y: 0.5, width: 0.25, height: 0.25))
+    static func sample(_ kind: Kind, _ text: String, at x: CGFloat = 0.25) -> DocumentRecognition {
+        DocumentRecognition(kind: kind, text: text, topLeft: CGPoint(x: x, y: 0.75), topRight: CGPoint(x: x + 0.25, y: 0.75), bottomLeft: CGPoint(x: x, y: 0.5),
+                            bottomRight: CGPoint(x: x + 0.25, y: 0.5), boundingBox: CGRect(x: x, y: 0.5, width: 0.25, height: 0.25))
     }
 }
 

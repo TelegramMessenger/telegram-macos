@@ -228,7 +228,7 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
     }
 
     public func inputTextShowMenu(_ items: [PlatformTextMenuItem], commands: [PlatformTextCommand], event: PlatformInputEvent) -> Bool {
-        guard let editor = view.editorMount.view as? LoomView else { return false }
+        guard let editor = view.editorMount.view as? any LoomPageView else { return false }
         func row(_ item: PlatformTextMenuItem) -> ContextMenuItem {
             guard !item.isSeparator else { return ContextMenuItem.separator() }
             let row = ContextMenuItem(item.title, handler: item.action.map { action in { [weak self] in self?.view.performEditorAction(action) } }, state: item.isChecked == true ? .on : nil)

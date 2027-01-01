@@ -2312,7 +2312,7 @@ component StickerEditBadge(fill) {
 component ChatInputDocumentGlassMember(g, s, name) {
     ZStack {}
         .frame(width: s.w, height: s.h)
-        .glass(radius: s.r, tint: s.defaultTint == true ? null : s.tint ?? g.tint, appearance: g.appearance, shadow: true, border: true, interactive: true, fadesOut: s.fadesOut == true)
+        .glass(radius: s.r, tint: s.defaultTint == true ? null : s.tint ?? g.tint, appearance: g.appearance, shadow: true, border: true, interactive: true, pressedBy: s.pressedBy, carries: s.carries, fadesOut: s.fadesOut == true)
         .margin(leading: s.x, top: s.y)
         .animation(duration: s.d, curve: s.c)
         .transition(s.tr ?? "|")
@@ -4548,13 +4548,13 @@ component AssistantFloatingChat(source) {
 component MonoforumTabSelector() {
     Rect().background(.accent).cornerRadius(2, curve: "drawn").hardEdges()
 }
-component ChatHeaderGlass(width, height, tint, appearance, kind = "control") {
+component ChatHeaderGlass(width, height, tint, appearance, kind = "control", pressedBy = []) {
     if kind == "panel" {
         ZStack(alignment: .topLeading) {
             content
         }
             .frame(width: width, height: height)
-            .glass(radius: 20, tint: tint, appearance: appearance, shadow: true, border: true, fadesOut: true)
+            .glass(radius: 20, tint: tint, appearance: appearance, shadow: true, border: true, fadesOut: true, pressedBy: pressedBy)
     } else {
         ZStack(alignment: .topLeading) {
             content

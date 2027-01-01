@@ -7,10 +7,7 @@ public enum WidgetRenderXPCInterface {
     public static let initialSlots = WidgetRenderLimits.initialSlots
     public static let maxMessageBytes = WidgetRenderLimits.maxMessageBytes
     public static let maxStateBytes = 2 << 20
-    public static let maxSelectedText = WidgetRenderLimits.maxSelectedText
-    public static let maxRegions = WidgetRenderLimits.maxRegions
     public static let maxSurfaces = WidgetRenderLimits.maxSurfaces
-    public static let maxHeight = WidgetRenderLimits.maxHeight
     public static var windowThreshold: Double = WidgetRenderLimits.windowThreshold
 
     public static func encode<T: Encodable>(_ value: T) -> Data {

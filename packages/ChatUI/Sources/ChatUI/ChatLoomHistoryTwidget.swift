@@ -14,8 +14,9 @@ extension ChatLoomHistoryModel: @retroactive HTMLTwidgetHistory {
     public var twidgetViewport: CGRect { clipBounds }
     public var twidgetWindow: PlatformWindow? { container.hostWindow }
     public func twidgetRect(for view: PlatformHost) -> CGRect? {
-        guard let document = documentCoordinates, view.hostWindow === document.view.hostWindow else { return nil }
-        return document.rect(fromView: view.rect(view.bounds, toHost: document.view))
+        guard view.hostWindow === container.hostWindow else { return nil }
+        let rect = view.rect(view.bounds, toHost: container)
+        return CGRect(x: rect.minX, y: clipBounds.minY + container.bounds.height - rect.maxY, width: rect.width, height: rect.height)
     }
     public var twidgetCount: Int { count }
     public func twidgetVisibleRows(_ inset: CGFloat) -> NSRange { visibleRows(inset) }

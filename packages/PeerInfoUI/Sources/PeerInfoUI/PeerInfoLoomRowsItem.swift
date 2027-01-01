@@ -104,10 +104,6 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
         locationIndex.flatMap { rows[$0] as? PeerInfoLocationRowItem }
     }
 
-    var locationAddressID: String? {
-        locationIndex.map { "address:" + localRowId($0) }
-    }
-
     var inlineStickerTexts: [[PeerInfoTextSegment]] {
         infoRows.map(\.displayedValue.segments) + sectionTextRows.map(\.text.segments)
     }

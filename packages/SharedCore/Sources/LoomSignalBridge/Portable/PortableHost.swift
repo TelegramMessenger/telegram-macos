@@ -568,10 +568,8 @@ final class PortableHosts: HostProvider {
     func spriteSurface(_ program: SpriteProgram?, framebufferOnly: Bool, hasBackdrop: Bool, onResize: @escaping (CGSize) -> Void) -> SpriteSurface { PortableSurface(onResize: onResize) }
     func texturePainter(vertex: String, fragment: String, images: [String]) -> TexturePainter? { RainPainter(vertex: vertex, fragment: fragment, images: images) }
 
-    func onAccessibility(_ view: LoomView, press: @escaping () -> Bool, showMenu: @escaping () -> Bool) { (view.accessibility.press, view.accessibility.showMenu) = (press, showMenu) }
-    func setAccessibility(_ view: any LoomPageView, role: PlatformAccessibilityRole?, actions: [PlatformAccessibilityAction]?) {
+    func setAccessibility(_ view: any LoomPageView, role: PlatformAccessibilityRole?) {
         (view as? LoomView)?.accessibility.role = role?.rawValue
-        (view as? LoomView)?.accessibility.actions = actions?.map { ($0.name, $0.perform) } ?? []
     }
 
     func popover(_ content: LoomHost, in parent: LoomHost, frame: CGRect, corner: CGFloat, background: LoomColor) -> PopoverPanel {
@@ -652,17 +650,8 @@ final class PortableHosts: HostProvider {
         }
     }
 
-    func passRightClick(_ event: PlatformInputEvent, after view: any LoomPageView) {
-        guard let event = event.loomEvent else { return }
-        _ = sequence(first: view as LoomHostView) { $0.superview }.dropFirst().contains { host in
-            (host as? any LoomPageView).map { $0.onHostSecondaryPointer?(event, $0.convert(event.locationInWindow, from: nil)) == true } == true
-        }
-    }
-
     func type(_ event: PlatformInputEvent, in target: LoomFocusTarget?) {}
     func protectFromCapture(_ host: LoomHost, _ enabled: Bool) { host.hostView?.preventsCapture = enabled }
-    func stage(_ view: LoomView, springPivot: @escaping (String, LoomPlatformView) -> CGPoint?) { view.clipsContent(false) }
-    func pressRegions(_ regions: [LoomHostedSubviewPressRegion], in view: LoomView) {}
     func dropAppearAnimations(_ view: any LoomPageView) { view.dropAppearAnimations() }
     func dropStaleMoves(_ view: any LoomPageView) {}
     func morphLayer(of host: PlatformHost) -> LoomHostLayer? { (host as? LoomHostView)?.layer }

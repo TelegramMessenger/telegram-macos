@@ -16,9 +16,9 @@ func stringForUserPresence(day: UserPresenceDay, hours: Int32, minutes: Int32) -
     L.peer.statusLastSeenAt(day == .today ? L.peer.statusToday : L.peer.statusYesterday, DateUtils.clock(hours: hours, minutes: minutes))
 }
 
-public func userPresenceText(_ presence: TelegramUserPresence, timeDifference: TimeInterval, relativeTo timestamp: Int32, expanded: Bool = false, customTheme: UserPresenceColors? = nil) -> (String, Bool, PlatformColor) {
-    let gray = customTheme?.grayTextColor ?? theme.colors.grayText
-    let accent = customTheme?.accentColor ?? theme.colors.accent
+public func userPresenceText(_ presence: TelegramUserPresence, timeDifference: TimeInterval, relativeTo timestamp: Int32, expanded: Bool = false) -> (String, Bool, PlatformColor) {
+    let gray = theme.colors.grayText
+    let accent = theme.colors.accent
     switch presence.status {
     case .none:
         return (L.peer.statusLongTimeAgo, false, gray)
@@ -125,13 +125,4 @@ func formatBirthdayToString(day: Int, month: Int, year: Int?, locale: Locale = d
         else { formatter.dateStyle = .medium }
     }
     return dateFormatter.string(from: date)
-}
-
-public struct UserPresenceColors {
-    public let grayTextColor: PlatformColor
-    public let accentColor: PlatformColor
-    public init(grayTextColor: PlatformColor, accentColor: PlatformColor) {
-        self.grayTextColor = grayTextColor
-        self.accentColor = accentColor
-    }
 }
