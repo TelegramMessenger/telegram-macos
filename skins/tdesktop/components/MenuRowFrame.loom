@@ -16,7 +16,7 @@ component MenuRowFrame(title, pick = -1, enabled = true, selected = false, heigh
                  "menu_pause": key == "menu_pause" && title == l10n("ChatList.Context.Pause") ? "block" : nil,
                  "menu_play": key == "menu_play" && title == l10n("ChatList.Context.Start") ? "restart_bot" : nil, "menu_channel": "channel",
                  "menu_shared_media": "image", "menu_music": key == "menu_music" && title == l10n("ChatList.Context.Sound") ? "sound_select" : "sound_enable", "menu_poll": "create_poll",
-                 "menu_list": "select", "menu_select_messages": "select", "menu_location": "payment_address",
+                 "menu_list": "select", "menu_select_messages": "select", "menu_select_multiple": "select", "menu_quote": "reply", "menu_location": "payment_address",
                  "menu_article": "article_rich", "menu_camera": "photo_set", "menu_folder_bot": "bot", "menu_reply": "reply",
                  "menu_file": key == "menu_file" && title == l10n("ChatExport.MenuTitle") ? "export" : "file",
                  "menu_autodelete_1d": "auto_delete", "menu_autodelete_1w": "auto_delete", "menu_autodelete_1m": "auto_delete",
@@ -67,7 +67,7 @@ component MenuRowFrame(title, pick = -1, enabled = true, selected = false, heigh
     let muteDuration = key == "menu_mute_for_2_days" && title == l10n("ChatList.Mute.3Days") ? l10n("MessageTimer.ShortDays", "3")
         : key == "menu_mute_for_1_hour" && title == l10n("ChatList.Mute.1Hour") ? l10n("MessageTimer.ShortHours", "1")
         : key == "menu_mute_for_1_hour" && title == l10n("ChatList.Mute.8Hours") ? l10n("MessageTimer.ShortHours", "8") : ""
-    let simple = plain != nil && (plain.spans == nil || folder) && (key == "" || icon != nil || folder || check) && (plain.image ?? "") == ""
+    let simple = plain != nil && (plain.spans == nil || folder) && (plain.image ?? "") == ""
     let ink = !enabled ? "#CCCCCC|#3D4E5C" : orderIcon != nil && plain.checked ? "accent" : plain.destructive ? "red" : plain.ink ?? "text"
     let iconInk = plain.destructive ? ink : plain.iconInk ?? "text"
     let hover = "#F1F1F1|#232E3C"
@@ -95,6 +95,15 @@ component MenuRowFrame(title, pick = -1, enabled = true, selected = false, heigh
                 Spacer().frame(width: 13)
             } else if icon != nil {
                 TintedIcon(name: (contains(["gift_premium", "channel", "stories_archive", "create_poll", "bot"], icon) ? "td_profile_row_" : "td_menu_") + icon, ink: iconInk, size: 32)
+                Spacer().frame(width: 11)
+            } else if key != "" {
+                ZStack {
+                    if plain.template == true {
+                        TemplateIcon(name: key, ink: iconInk, width: 18, height: 18)
+                    } else {
+                        TintedMedia(name: menuIconSource(key, 0), ink: iconInk).frame(width: 18, height: 18)
+                    }
+                }.frame(width: 32, height: 32)
                 Spacer().frame(width: 11)
             } else if plain.column == true { Spacer().frame(width: 43) }
             if label != nil {
