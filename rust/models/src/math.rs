@@ -300,10 +300,18 @@ pub fn matrix4_from_quaternion(q: Vec4) -> Mat4 {
     [m[0], m[1], m[2], 0.0, m[3], m[4], m[5], 0.0, m[6], m[7], m[8], 0.0, 0.0, 0.0, 0.0, 1.0]
 }
 
+pub fn sine(angle: f32) -> f32 {
+    f64::from(angle).sin() as f32
+}
+
+pub fn cosine(angle: f32) -> f32 {
+    f64::from(angle).cos() as f32
+}
+
 pub fn quaternion_from_axis_angle(angle: f32, axis: Vec3) -> Vec4 {
     let half = angle / 2.0;
-    let sine = half.sin();
-    [axis[0] * sine, axis[1] * sine, axis[2] * sine, half.cos()]
+    let sine = sine(half);
+    [axis[0] * sine, axis[1] * sine, axis[2] * sine, cosine(half)]
 }
 
 pub fn quaternion_from_matrix(m: &Mat3) -> Vec4 {
@@ -374,11 +382,11 @@ pub fn rotation_normalize(value: Vec4) -> Vec4 {
 }
 
 pub fn slerp(start: Vec4, end: Vec4, t: f32) -> Vec4 {
-    let sinc = |x: f32| if x == 0.0 { 1.0 } else { x.sin() / x };
+    let sinc = |x: f32| if x == 0.0 { 1.0 } else { sine(x) / x };
     let to = if dot4(start, end) >= 0.0 { end } else { end.map(|part| -part) };
     let difference: Vec4 = std::array::from_fn(|index| start[index] - to[index]);
     let sum: Vec4 = std::array::from_fn(|index| start[index] + to[index]);
-    let angle = 2.0 * length4(difference).atan2(length4(sum));
+    let angle = 2.0 * f64::from(length4(difference)).atan2(f64::from(length4(sum))) as f32;
     let whole = sinc(angle);
     let scale = if APPLE { apple::reciprocal(whole) } else { 1.0 / whole };
     let before = (1.0 - t) * angle;
