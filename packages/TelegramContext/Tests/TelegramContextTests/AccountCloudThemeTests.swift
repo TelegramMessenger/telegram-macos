@@ -41,6 +41,7 @@ final class AccountCloudThemeTests: XCTestCase {
             var received: [[Int64]] = []
             let token = cache.get().start(next: { received.append($0.map(\.id)) })
             defer { token.dispose() }
+            XCTAssertEqual(received, [])
             updates.putNext([])
             updates.putNext([theme(1, "Moon"), theme(2, "Day")])
             updates.putNext([theme(1, "Moon"), theme(2, "Day")])
@@ -81,6 +82,41 @@ final class AccountCloudThemeTests: XCTestCase {
         }
         wait(for: [drained], timeout: 5)
         XCTAssertEqual(delivered, [[1], []])
+    }
+
+    private func assertClosingInTheBackgroundDropsAQueuedUpdate(releasesCache: Bool, line: UInt = #line) {
+        let updates = ValuePipe<[TelegramTheme]>()
+        var cache: AccountCloudThemes? = AccountCloudThemes()
+        weak var owner = cache
+        cache?.observe(updates.signal())
+        let drained = expectation(description: "main queue drained")
+        var delivered: [[Int64]] = []
+        var token: Disposable?
+        defer { token?.dispose() }
+        Queue.mainQueue().sync {
+            updates.putNext([theme(1, "Moon")])
+            token = cache?.get().start(next: { delivered.append($0.map(\.id)) })
+            let closed = DispatchSemaphore(value: 0)
+            DispatchQueue.global().async {
+                updates.putNext([self.theme(2, "Day")])
+                cache?.clear()
+                if releasesCache { cache = nil }
+                closed.signal()
+            }
+            XCTAssertEqual(closed.wait(timeout: .now() + 5), .success, line: line)
+            XCTAssertEqual(owner == nil, releasesCache, line: line)
+            DispatchQueue.main.async { drained.fulfill() }
+        }
+        wait(for: [drained], timeout: 5)
+        XCTAssertEqual(delivered, [[1], []], line: line)
+    }
+
+    func testClosingAccountInTheBackgroundDropsAQueuedUpdate() {
+        assertClosingInTheBackgroundDropsAQueuedUpdate(releasesCache: false)
+    }
+
+    func testReleasingAClosedAccountDropsAQueuedUpdate() {
+        assertClosingInTheBackgroundDropsAQueuedUpdate(releasesCache: true)
     }
 
     func testReleasesOldSnapshotAndDetachesWhenOwnerGoesAway() {
