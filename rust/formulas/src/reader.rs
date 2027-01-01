@@ -136,6 +136,7 @@ impl Draft {
 struct Environment<'a> {
     name: Option<&'a str>,
     has_ended: bool,
+    drops_empty_row: bool,
     row_breaks: u32,
 }
 
@@ -991,6 +992,7 @@ impl<'a> Reader<'a> {
                 self.expects(b'{', "Missing {")?;
                 self.read_table(None, None, None, false)?
             }
+            Command::PlainMatrix { is_parenthesized } => self.read_plain_matrix(is_parenthesized)?,
             Command::Begin => self.read_begin()?,
             Command::OverSet | Command::UnderSet => {
                 let limit = Some(self.read()?);
@@ -1077,6 +1079,26 @@ impl<'a> Reader<'a> {
         Ok(table)
     }
 
+    fn read_plain_matrix(&mut self, is_parenthesized: bool) -> Fallible<Atom> {
+        self.skip_whitespace();
+        self.expects(b'{', "Missing {")?;
+        let outer = self.environment;
+        self.environment = Some(Environment { name: None, has_ended: false, row_breaks: 0, drops_empty_row: true });
+        let table = self.read_cells(None, false)?;
+        let has_ended = self.environment.is_some_and(|environment| environment.has_ended);
+        self.environment = outer;
+        if !has_ended {
+            return Err(error(ErrorCode::MismatchedBraces, "Missing closing brace"));
+        }
+        let matrix = self.table(Table { cell_style: Some(LineStyle::Text), column_spacing: 18, ..table });
+        if !is_parenthesized {
+            return Ok(matrix);
+        }
+        let list = self.store(matrix);
+        let (left, right) = (Delimiter::new('('), Delimiter::new(')'));
+        Ok(Atom::new(Kind::Inner, Content::Inner { list, left, right, size: DelimiterSize::Fitting }))
+    }
+
     fn read_cells(&mut self, mut first: Option<Draft>, separates_pairs: bool) -> Fallible<Table> {
         let mut table = Table {
             cell_style: None,
@@ -1106,6 +1128,10 @@ impl<'a> Reader<'a> {
             let has_ended = self.environment.is_none_or(|environment| environment.has_ended);
             if has_rule_above && has_ended && list.first.is_empty() {
                 table.ends_with_rule = true;
+                break;
+            }
+            let drops_empty_row = self.environment.is_some_and(|environment| environment.drops_empty_row);
+            if drops_empty_row && has_ended && column == 0 && table.rows > 0 && list.first.is_empty() {
                 break;
             }
             let row_breaks = self.environment.map_or(0, |environment| environment.row_breaks);
@@ -1153,7 +1179,7 @@ impl<'a> Reader<'a> {
         starts_new_row: bool,
     ) -> Fallible<Atom> {
         let outer = self.environment;
-        self.environment = Some(Environment { name, has_ended: false, row_breaks: starts_new_row.into() });
+        self.environment = Some(Environment { name, has_ended: false, row_breaks: starts_new_row.into(), drops_empty_row: false });
         let separates_pairs = matches!(name, Some("eqalign" | "split" | "aligned" | "align" | "align*"));
         let table = self.read_cells(first, separates_pairs)?;
         let has_ended = self.environment.is_some_and(|environment| environment.has_ended);

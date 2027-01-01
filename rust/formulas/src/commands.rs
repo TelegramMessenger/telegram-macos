@@ -54,6 +54,7 @@ pub(crate) enum Command {
     AllowBreak,
     LineBreak,
     CarriageReturn,
+    PlainMatrix { is_parenthesized: bool },
 }
 
 #[rustfmt::skip]
@@ -343,7 +344,9 @@ const OTHERS: &[(&str, Command)] = &[
     ("cancel", Command::Cross { rises: true, falls: false }), ("bcancel", Command::Cross { rises: false, falls: true }),
     ("xcancel", Command::Cross { rises: true, falls: true }), ("middle", Command::Middle),
     ("tag", Command::Tag), ("label", Command::Label), ("nonumber", Command::NoNumber), ("notag", Command::NoNumber),
-    ("substack", Command::SubStack), ("begin", Command::Begin), ("end", Command::End),
+    ("substack", Command::SubStack),
+    ("matrix", Command::PlainMatrix { is_parenthesized: false }),
+    ("pmatrix", Command::PlainMatrix { is_parenthesized: true }), ("begin", Command::Begin), ("end", Command::End),
     ("overset", Command::OverSet), ("stackrel", Command::OverSet), ("underset", Command::UnderSet),
     ("xrightarrow", Command::Arrow { character: '\u{2192}', minimum: 1469 }),
     ("xleftarrow", Command::Arrow { character: '\u{2190}', minimum: 1469 }),

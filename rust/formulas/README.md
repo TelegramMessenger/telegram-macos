@@ -20,6 +20,7 @@ These were refused before, so a formula with one of them was shown as its source
 
 - `\underbrace` and `\overbrace`, with a note as `_{..}` or `^{..}`.
 - `\middle` between `\left` and `\right`, as tall as both.
+- Plain TeX `\matrix{..}` and `\pmatrix{..}` with `&` between columns and `\cr` or `\\` between rows. An empty row after the last `\cr` is not drawn.
 - `\hline` at the start of a row of an environment and after its last row.
 - `dcases`, `rcases` and `drcases`.
 - `gathered` centers successive equations in one column. Rows use display style even inside an inline formula and get the same extra spacing as `gather`. `compare.py` gives the old Swift reference the same rule.
