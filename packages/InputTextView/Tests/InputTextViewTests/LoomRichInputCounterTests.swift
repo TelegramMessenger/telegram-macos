@@ -55,7 +55,8 @@ final class LoomRichInputCounterTests: InputEditorTestCase {
         context.hostTextFields()
         let source = """
         state text = "\(text.replacingOccurrences(of: "\n", with: "\\n"))"
-        VStack { RichInputRow(text: $text, id: "rich-input", limit: 13, counter: true, emoji: \(emoji)) }
+        state picker = \(emoji)
+        VStack { RichInputRow(text: $text, id: "rich-input", limit: 13, counter: true, emoji: picker) }
         """
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementAction("ui.insertEmoji", picker)
@@ -82,6 +83,9 @@ final class LoomRichInputCounterTests: InputEditorTestCase {
         XCTAssertEqual(opened, 1)
         #endif
         try page.window.press(page.view, at: CGPoint(x: button.midX, y: button.midY))
+        page.view.runtime.set("picker", .bool(false))
+        page.view.updateNow()
+        XCTAssertNil(page.view.element(id: "rich-input.emoji"))
         XCTAssertTrue(page.window.focused === page.editor)
     }
 
