@@ -31,7 +31,7 @@ state submitted = nil
 state unsaved = false from ui.unsaved(hasDraft())
 state button = ["loading": false]
 
-func hasDraft() = !saved && firstName + lastName + phone + trim(note) != ""
+func hasDraft() = !saved && trim(firstName) + trim(lastName) + trim(phone) + trim(note) != ""
 func phoneInput(raw) {
     let value = amounts.latinDigits(str(raw))
     let characters = map(range(count(value)), index => substring(value, index, index + 1))
