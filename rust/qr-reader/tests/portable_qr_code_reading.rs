@@ -519,6 +519,17 @@ fn reads_codes_that_name_their_character_set() {
     }
 }
 
+#[test]
+fn reads_codes_that_name_little_endian_utf16() {
+    let bytes: &[u8] = &[0x1F, 0x04, 0x40, 0x04, 0x38, 0x04, 0x32, 0x04, 0x35, 0x04, 0x42, 0x04, 0x3D, 0xD8, 0x00, 0xDE];
+    assert_eq!(drawn(&[Part::Bits(0x721, 12), Part::Bytes(bytes)]), ["Привет😀"]);
+    let marked = [&[0xFF, 0xFE][..], &bytes[..2]].concat();
+    assert_eq!(drawn(&[Part::Bits(0x721, 12), Part::Bytes(&marked)]), ["П"]);
+    for broken in [&[0x1F, 0x04, 0x40][..], &[0x3D, 0xD8][..]] {
+        assert!(drawn(&[Part::Bits(0x721, 12), Part::Bytes(broken)]).is_empty());
+    }
+}
+
 fn drawn(parts: &[Part<'_>]) -> Vec<String> {
     let drawing = Drawing::new(parts, &QrVersion::new(3).unwrap(), 0, 3);
     let mut painting = Painting::new(300, 300, 255.0);
