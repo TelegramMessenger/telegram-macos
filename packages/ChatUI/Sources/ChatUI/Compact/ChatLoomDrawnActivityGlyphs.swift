@@ -51,6 +51,8 @@ final class ChatLoomDrawnActivityTrack {
     var actionSymbol: String?
     var toggleExpanded: Bool?
     var running = false
+    var cloudStart: Double?
+    var finishedAt: Double?
     var banging = false
     private(set) var glyphs: [Glyph] = []
     private var nextGlyph = 0

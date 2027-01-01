@@ -3,100 +3,13 @@ import Foundation; import PlatformServices; import TelegramTheme
 import HostedRows
 import InputDataUI
 import LoomUI
-import NeuralActivityViews
 import TelegramCore
 import SwiftSignalKit
 
 enum ChatLoomDrawnActivityMedia {
-    static func layer(token: String, item: @escaping () -> HostedRowItem?) -> LoomHostedLayer? {
-        guard token == "activity.spinner", item() is ChatCompactActivityItem else { return nil }
-        return ChatLoomDrawnActivitySpinner(item: item)
-    }
-
     static func control(token: String, item: @escaping () -> HostedRowItem?, size: CGSize) -> LoomNativeControl? {
         guard token == "activity.blackHole", item() is ChatCompactActivityItem else { return nil }
         return ChatLoomDrawnActivityBlackHole(item: item, size: size)
-    }
-
-    fileprivate static func mount(_ part: ChatLoomDrawnActivityMotion.Part, id: EngineMessage.Id) -> Bool {
-        ChatLoomDrawnActivityMotion.add(part, id)
-        return ChatLoomDrawnActivityMotion.consumeFade(part, id)
-    }
-}
-
-private final class ChatLoomDrawnActivitySpinner: LoomSlotArtwork {
-    private let item: () -> HostedRowItem?
-    private var spinner: ChatNeuralActivitySurface?
-    private var morphing: ChatNeuralActivitySurface?
-    private var id: EngineMessage.Id?
-
-    init(item: @escaping () -> HostedRowItem?) {
-        self.item = item
-        super.init(visibleAncestor: "activity-spinner")
-    }
-
-    deinit {
-        if let id { ChatLoomDrawnActivityMotion.remove(.spinner, id) }
-    }
-
-    override func hostChanged() { updatePlayback() }
-    override func playbackChanged() { updatePlayback() }
-
-    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
-        guard let item = item() as? ChatCompactActivityItem else { return }
-        let id = item.message.id
-        if let previous = self.id, previous != id {
-            spinner?.layer.removeFromSuperlayer()
-            spinner = nil
-            morphing?.layer.removeFromSuperlayer()
-            morphing = nil
-            ChatLoomDrawnActivityMotion.remove(.spinner, previous)
-        }
-        self.id = id
-        if item.activity.state == .running {
-            let spinner = self.spinner ?? make(id)
-            let frame = CGRect(origin: .zero, size: size)
-            if spinner.layer.frame != frame { spinner.layer.frame = frame }
-            spinner.update(size: size, scale: scale, tint: item.presentation.colors.text.cgColor, space: colorSpace)
-        } else if let spinner {
-            self.spinner = nil
-            finish(spinner, item: item, id: id)
-        }
-    }
-
-    private func make(_ id: EngineMessage.Id) -> ChatNeuralActivitySurface {
-        let side = ChatActivityMetrics.iconSize + ChatActivityMetrics.spinnerOverflow * 2
-        let surface = ChatNeuralActivitySurface(cloudSide: side)
-        layer.addSublayer(surface.layer)
-        spinner = surface
-        updatePlayback()
-        if ChatLoomDrawnActivityMedia.mount(.spinner, id: id) {
-            LoomKeyframePlayer.host.play("fade", [.double(0), .double(1), .double(0.2)], [.play("fade", on: surface.layer)])
-        }
-        return surface
-    }
-
-    private func updatePlayback() {
-        spinner?.setPlaying(isPlayable, in: host?.window)
-        morphing?.setPlaying(isPlayable, in: host?.window)
-    }
-
-    private func finish(_ surface: ChatNeuralActivitySurface, item: ChatCompactActivityItem, id: EngineMessage.Id) {
-        let symbol = ChatLoomDrawnCard.activityBadgeSymbol(item.activity.state)
-        guard host?.window != nil, !ChatCompactActivityItem.reducesMotion,
-              let mark = Hosts.current.symbol(symbol, color: item.presentation.colors.background, size: 9, weight: .bold) else {
-            surface.layer.removeFromSuperlayer()
-            if morphing == nil { ChatLoomDrawnActivityMotion.remove(.spinner, id) }
-            return
-        }
-        morphing?.layer.removeFromSuperlayer()
-        morphing = surface
-        surface.morph(radius: ChatActivityMetrics.iconSize / 2, mark: mark, markSize: mark.backingSize) { [weak self, weak surface] in
-            guard let self, let surface, self.morphing === surface else { return }
-            surface.layer.removeFromSuperlayer()
-            self.morphing = nil
-            if self.spinner == nil { ChatLoomDrawnActivityMotion.remove(.spinner, id) }
-        }
     }
 }
 

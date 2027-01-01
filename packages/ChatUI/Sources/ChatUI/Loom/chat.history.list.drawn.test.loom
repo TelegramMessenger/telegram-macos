@@ -472,6 +472,33 @@ test "An assistant card keeps its physical place and shows no widget controls" {
     expect(!element("widget.install.1").exists)
 }
 
+test "A reduced-motion activity keeps its cloud and goes straight to its badge" {
+    scenario("activity-still")
+    expect(element("cloud").visible && element("cloud").frame.width == 34)
+    expect(!element("activityBadge").exists)
+    set(rows: [["k": 1, "h": 64, "r": 1]])
+    expect(element("activity-badge").visible && element("activity-badge").frame.width == 20)
+    expect(element("activity-mark").frame.width < 12 && element("activity-mark").frame.height < 12)
+    expect(!element("cloud").exists && !element("activityBadge").exists)
+}
+
+test "An activity out of sight draws no cloud" {
+    scenario("activity-work")
+    scroll(to: 0)
+    expect(element("cloud").visible)
+    scroll(to: 6000)
+    expect(!element("cloud").visible)
+    scroll(to: 0)
+    expect(element("cloud").visible)
+}
+
+test "A finished activity leaves its badge and no cloud" {
+    scenario("activity-done")
+    expect(element("cloud").visible && element("activityBadge").exists)
+    set(rows: [["k": 1, "h": 64, "r": 1]])
+    expect(element("activity-badge").visible && !element("cloud").exists)
+}
+
 test "A row without data keeps its height and hosts nothing" {
     scenario("unavailable")
     expect(element("m1").frame.height == 44)
