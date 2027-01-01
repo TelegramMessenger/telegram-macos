@@ -511,6 +511,15 @@ def contact_source(text):
     return text.replace(split_url, 'if trimmed.first == ";" { return "" }')
 
 
+def profile_source(text):
+    hidden = 'value.hasPrefix("x-apple:") ? "" : value'
+    if text.count(hidden) != 1:
+        raise SystemExit("Expected the original Swift profile rule in DocumentVCardParser.swift")
+    user = "String(value.dropFirst(8))"
+    decoded = f'{user}.removingPercentEncoding?.replacingOccurrences(of: "\\0", with: "%00")'
+    return text.replace(hidden, f'value.hasPrefix("x-apple:") ? {decoded} ?? {user} : value')
+
+
 def build_swift(out, revision):
     with tempfile.TemporaryDirectory(dir=out) as temporary:
         folder = Path(temporary)
@@ -521,7 +530,7 @@ def build_swift(out, revision):
                 if re.search(r"(?m)^[ \t]*(?:[@\w()]+[ \t]+)*import[ \t]+(?:\w+[ \t]+)?C?TelegramRust\b", text):
                     raise SystemExit(f"{revision}:{name} uses TelegramRust. Choose a revision before the Rust switch.")
                 if name == "DocumentVCardParser.swift":
-                    text = contact_source(text)
+                    text = profile_source(contact_source(text))
                 (target / name).write_text(text, encoding="utf-8")
         (folder / "Sources/Reference").mkdir()
         (folder / "Sources/Reference/main.swift").write_text(reference, encoding="utf-8")
