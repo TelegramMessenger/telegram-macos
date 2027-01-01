@@ -891,7 +891,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         loadBarButtons()
         if let sections = makeSectionsBar() { return NavigationBarSlots(center: LoomHostedControl(sections), trailing: trailingBarFactory?(self)) }
         guard let center = centerBarFactory?(self) else { return NavigationBarSlots(trailing: trailingBarFactory?(self)) }
-        center.legacyView?.passesThroughUnpainted = true
+        center.platformView.passesThroughUnpainted = true
         var slots = NavigationBarSlots(center: LoomHostedControl(center.platformView), trailing: trailingBarFactory?(self))
         slots.updateCenter = { center.set("navigation", $0) }
         return slots
