@@ -35,7 +35,8 @@ fn language(found: &mut Match, text: &[u16]) -> String {
     if let Some(n) = body.iter().position(|&u| u == 10)
         && n + 1 < body.len()
     {
-        let header = body[..n].strip_suffix(&[13]).unwrap_or(&body[..n]);
+        let blank = |unit: &&u16| matches!(**unit, 9 | 13 | 32);
+        let header = &body[..n - body[..n].iter().rev().take_while(blank).count()];
         if header.is_empty() {
             found.body.start += n + 1;
             return language;
