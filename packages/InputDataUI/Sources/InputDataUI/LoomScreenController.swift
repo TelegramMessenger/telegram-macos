@@ -878,7 +878,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         "stories.viewer.chrome", "stories.viewers",
         "calls.groupcall", "peer.info.page",
         "gallery.recognition",
-        "gallery.image.progress", "gallery.morph", "stories.viewer.recording", "stories.viewer.stage", "stories.stream.messages",
+        "gallery.morph", "stories.viewer.recording", "stories.viewer.stage", "stories.stream.messages",
         "auth.code", "auth.email", "auth.password", "auth.word",
         "stars.gift.add_message", "stars.gift.preview", "stars.gift_offer", "wallet.transaction",
     ]

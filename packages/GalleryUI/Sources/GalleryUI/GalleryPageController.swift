@@ -42,8 +42,8 @@ final class GMagnifyView: HostedPage {
         guard progressOverlay != nil || !finishedProgress.isEmpty,
               case let .record(layout) = interactionPolicy.decide("pagerProgress", .double(view.frame.width), .double(view.frame.height)) else { return }
         let frame = layout.frame("progress")
-        progressOverlay?.view.frame = frame
-        finishedProgress.forEach { $0.view.frame = frame }
+        progressOverlay?.platformView.frame = frame
+        finishedProgress.forEach { $0.platformView.frame = frame }
     }
 
     fileprivate let statusDisposable = MetaDisposable()
@@ -63,7 +63,7 @@ final class GMagnifyView: HostedPage {
             finishedProgress.append(screen)
             screen.onEvent = { [weak self, weak screen] name, _ in
                 guard name == "finished", let self, let screen else { return }
-                screen.view.removeFromSuperview()
+                screen.platformView.removeFromSuperview()
                 self.finishedProgress.removeAll { $0 === screen }
             }
             screen.handle("finish", [])
@@ -75,7 +75,7 @@ final class GMagnifyView: HostedPage {
                   let screen = LoomEmbeddedScreen(.bundled(id: "gallery.image.progress", bundle: .module), environment: context.loomUI, account: nil,
                                                   frame: .zero, prefetchImages: false, rendersInitially: false) else { return }
             progressOverlay = screen
-            view.addSubview(screen.view)
+            view.addSubview(screen.platformView)
             viewDidLayout()
         }
         progressOverlay?.handle("update", [progress.map { .double(Double($0)) } ?? .null,
@@ -84,7 +84,7 @@ final class GMagnifyView: HostedPage {
 
     func hitsProgress(at windowPoint: CGPoint) -> Bool {
         let point = view.convert(windowPoint, from: nil)
-        return (finishedProgress + [progressOverlay].compactMap { $0 }).contains { $0.view.frame.contains(point) }
+        return (finishedProgress + [progressOverlay].compactMap { $0 }).contains { $0.platformView.frame.contains(point) }
     }
 
     func opensMenu(at point: CGPoint) -> Bool {
