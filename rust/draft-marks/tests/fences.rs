@@ -124,3 +124,29 @@ fn quoted_style_markers_and_word_adjacent_backticks_stay_plain() {
         assert!(scan(&units).next().is_none(), "{input:?}");
     }
 }
+
+#[test]
+fn inline_code_inside_double_corner_brackets() {
+    let text: Vec<_> = "『`ls`』".encode_utf16().collect();
+    let actual: Vec<_> = scan(&text).map(|m| (m.kind, m.full, m.body)).collect();
+    assert_eq!(actual, [(Code, 1..5, 2..4)]);
+}
+
+#[test]
+fn inline_code_before_danda_and_urdu_full_stop() {
+    for mark in ["।", "॥", "۔"] {
+        let input = format!("`ls`{mark}");
+        let text: Vec<_> = input.encode_utf16().collect();
+        let actual: Vec<_> = scan(&text).map(|m| (m.kind, m.full, m.body)).collect();
+        assert_eq!(actual, [(Code, 0..4, 1..3)], "{input:?}");
+    }
+}
+
+#[test]
+fn inline_code_beside_zero_width_word_breaks() {
+    for (input, full) in [("`ls`\u{200b}แล้ว", 0..4), ("ใช้\u{200b}`ls`", 4..8)] {
+        let text: Vec<_> = input.encode_utf16().collect();
+        let actual: Vec<_> = scan(&text).map(|m| (m.kind, m.full)).collect();
+        assert_eq!(actual, [(Code, full)], "{input:?}");
+    }
+}
