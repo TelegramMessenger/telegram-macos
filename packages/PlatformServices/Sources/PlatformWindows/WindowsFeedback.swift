@@ -33,9 +33,7 @@ public protocol WindowsCursorHost: AnyObject {
 }
 
 public typealias WindowsHapticsHost = DesktopHapticsHost
-public typealias WindowsSoundPlayback = PlatformSound
 public typealias WindowsSoundHost = DesktopSoundHost
-public typealias WindowsFeedback = DesktopFeedback<WindowsCursorResource>
 
 public extension DesktopFeedback where Cursor == WindowsCursorResource {
     convenience init(cursorHost: WindowsCursorHost, soundHost: WindowsSoundHost, hapticsHost: WindowsHapticsHost? = nil, maxSoundDataBytes: Int = defaultMaxSoundDataBytes) {
