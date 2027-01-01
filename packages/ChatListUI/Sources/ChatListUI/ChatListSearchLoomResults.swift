@@ -606,7 +606,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
     static func updateStoryLoading(_ loading: Bool, key: String, valid: () -> Bool, in view: any LoomPageView) {
         if loading, valid() {
             view.publish("storyLoading", .string(key))
-        } else if view.pageValue("storyLoading")?.asString == key {
+        } else if view.value(of: "storyLoading")?.asString == key {
             view.publish("storyLoading", .string(""))
         }
     }
