@@ -216,6 +216,35 @@ test "an order of the usernames that gets no answer goes back after 30 seconds a
     expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
 }
 
+test "a switch confirmed by the username list does not report a timeout" {
+    scenario("noAnswer")
+    tap("lovelace")
+    handle("toggleConfirmed", args: [])
+    set(usernames: ["username": "ada", "items": [["username": "ada", "active": true, "editable": true], ["username": "ada_l", "active": true, "editable": false], ["username": "lovelace", "active": true, "editable": false]]])
+    handle("change", args: ["usernames"])
+    advance(30000)
+    expect(isActive(usernames.items[2]))
+    expectCall("ui.info", count: 0)
+}
+
+test "an older timeout cannot undo the latest switch of the same username" {
+    scenario("noAnswer")
+    tap("lovelace")
+    handle("toggleConfirmed", args: [])
+    advance(10000)
+    tap("lovelace")
+    handle("toggleConfirmed", args: [])
+    advance(10000)
+    tap("lovelace")
+    handle("toggleConfirmed", args: [])
+    advance(20000)
+    expect(isActive(usernames.items[2]))
+    expectCall("ui.info", count: 0)
+    advance(10000)
+    expect(!isActive(usernames.items[2]))
+    expectCall("ui.info", count: 1)
+}
+
 test "a saved name leaves the choice for another name that is still being saved" {
     scenario("toggleSlow")
     tap("lovelace")
