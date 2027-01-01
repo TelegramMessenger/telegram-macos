@@ -262,6 +262,23 @@ fn tables_fill_missing_cells_and_draw_boxes() {
 }
 
 #[test]
+fn a_table_checkbox_cannot_skip_a_formula() {
+    let table = Part { columns: &[0], ..part(1, TABLE) };
+    let cell = [part(3, CELL), part(2, ROW), table];
+    let render = |line: &str| {
+        let mut page = draft(&[(line, 0, &cell)]);
+        page.formula("TGMDMATH0TGMD", "x", false, Some((1, 1, [10.2, 5.0, 20.0, 4.0, 1.0])));
+        shown(&page.message()).unwrap()
+    };
+    assert_eq!(render("[x]TGMDMATH0TGMD"), "table[Left [x]|$0]");
+    assert_eq!(render("[]TGMDMATH0TGMD label"), "table[Left []|$0| label]");
+    assert_eq!(render("[ ]TGMDMATH0TGMD"), "table[Left [ ]|$0]");
+    assert_eq!(render("[x] TGMDMATH0TGMD"), "table[Left \u{2611} |$0]");
+    assert_eq!(render("[]\tTGMDMATH0TGMD"), "table[Left \u{2610}\t|$0]");
+    assert_eq!(render("TGMDMATH0TGMD[x] label"), "table[Left $0|[x] label]");
+}
+
+#[test]
 fn the_caller_decides_about_every_link() {
     let mut draft = Draft::default();
     for (text, link) in [("a", "https://example.com/a"), ("b", "https://blocked.example"), ("c", "tg://settings")] {
