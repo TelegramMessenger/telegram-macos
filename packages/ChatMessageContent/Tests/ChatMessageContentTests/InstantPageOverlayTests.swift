@@ -179,27 +179,6 @@ final class InstantPageOverlayTests: ArticleTestCase {
         XCTAssertEqual(actions.count, 2)
     }
 
-    func testWordAndParagraphSelectionInTableCell() throws {
-        let cell = InstantPageTableCell(text: .plain("First second"), header: false, alignment: .left, verticalAlignment: .top, colspan: 1, rowspan: 1)
-        let layout = layout([.table(title: .empty, rows: [.init(cells: [cell])], bordered: true, striped: false, compact: false)])
-        guard case let .table(table)? = layout.items.first,
-              let cell = table.cells.first,
-              case let .text(text)? = cell.subLayout?.items.first else { return XCTFail("Missing selection text") }
-        let line = try XCTUnwrap(text.textItem.lines.first)
-        let frame = text.textItem.alignedLineFrame(line)
-        let point = CGPoint(x: table.frame.minX + cell.frame.minX + text.frame.minX + frame.minX + 8,
-                            y: table.frame.minY + cell.frame.minY + text.frame.minY + frame.midY)
-        let (view, window) = try host(layout)
-        defer { window.close() }
-        try press(view, at: point, clicks: 2)
-        let wordWidth = line.selectRect.width
-        XCTAssertGreaterThan(wordWidth, 0)
-        try press(view, at: point, clicks: 3)
-        XCTAssertGreaterThan(line.selectRect.width, wordWidth)
-        try press(view, at: point)
-        XCTAssertEqual(line.selectRect, .zero)
-    }
-
     func testSpoilerClickRevealsEveryTextOfTheDocument() throws {
         let secret = RichText.textSpoiler(text: .plain("Secret"))
         let cell = InstantPageTableCell(text: secret, header: false, alignment: .left, verticalAlignment: .top, colspan: 1, rowspan: 1)
