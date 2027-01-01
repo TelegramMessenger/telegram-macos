@@ -18,8 +18,8 @@ func onMainQueue<T, E>(until isLast: @escaping (T) -> Bool) -> (Signal<T, E>) ->
 
 private struct ShareRow: LoomValueConvertible {
     private static let shape = LoomShape.builder([
-        "id", "kind", "peerId", "threadId", "avatar", "topicMedia", "title", "tokenTitle", "status", "section", "aiId", "date", "badge", "nameMarks", "autoDeletion", "paidStars",
-        "statusActive", "isSelf", "isCommunity", "isForum", "isMonoforum", "selectable", "countsTowardLimit",
+        "aiId", "autoDeletion", "avatar", "badge", "countsTowardLimit", "date", "id", "isCommunity", "isForum", "isMonoforum", "isSelf", "kind", "nameMarks",
+        "paidStars", "peerId", "section", "selectable", "status", "statusActive", "threadId", "title", "tokenTitle", "topicMedia",
     ])
     var id: String, kind = "peer", peerId = "", threadId = "", avatar = "", topicMedia = "", title = "", tokenTitle = "", status = "", section = ""
     var aiId: Int32 = 0, date: Int32 = 0, badge = false
@@ -27,8 +27,8 @@ private struct ShareRow: LoomValueConvertible {
     var statusActive = false, isSelf = false, isCommunity = false, isForum = false, isMonoforum = false, selectable = true, countsTowardLimit = true
     var loomValue: Value {
         Self.shape.make([
-            .string(id), .string(kind), .string(peerId), .string(threadId), .string(avatar), .string(topicMedia), .string(title), .string(tokenTitle), .string(status), .string(section), aiId.loomValue, date.loomValue, .bool(badge), nameMarks, autoDeletion.loomValue, .int(paidStars),
-            .bool(statusActive), .bool(isSelf), .bool(isCommunity), .bool(isForum), .bool(isMonoforum), .bool(selectable), .bool(countsTowardLimit),
+            .int(Int(aiId)), autoDeletion.map { .int(Int($0)) } ?? .null, .string(avatar), .bool(badge), .bool(countsTowardLimit), .int(Int(date)), .string(id), .bool(isCommunity), .bool(isForum), .bool(isMonoforum), .bool(isSelf), .string(kind),
+            nameMarks, .int(paidStars), .string(peerId), .string(section), .bool(selectable), .string(status), .bool(statusActive), .string(threadId), .string(title), .string(tokenTitle), .string(topicMedia),
         ])
     }
 }
@@ -58,22 +58,22 @@ extension ShareHost {
     private var aiTargets: Signal<[ShareAITarget], NoError> { shareAIContent(share) != nil ? ShareAITargets.list?(context) ?? .single([]) : .single([]) }
     private var visibility: Signal<HiddenChatsVisibility, NoError> { HiddenChatsContext.context(for: context.account).visibility }
 
-    private func aiRows(_ targets: [ShareAITarget]) -> [ShareRow] {
+    private func aiRows(_ targets: [ShareAITarget]) -> [Value] {
         avatars.update(targets.map { $0.peer._asPeer() })
-        return targets.map { ShareRow(id: "ai:\($0.id)", kind: "ai", avatar: $0.peer.id.avatarName, title: $0.peer._asPeer().displayTitle, status: $0.status, aiId: $0.id, date: $0.date, badge: $0.badge) }
+        return targets.map { ShareRow(id: "ai:\($0.id)", kind: "ai", avatar: $0.peer.id.avatarName, title: $0.peer._asPeer().displayTitle, status: $0.status, aiId: $0.id, date: $0.date, badge: $0.badge).loomValue }
     }
 
-    private func row(_ peer: EngineRawPeer, secret: EnginePeer.Id? = nil, monoforumTitle: String? = nil, presence: PeerStatusStringResult? = nil, autoDeletion: Int32? = nil, cachedData: EngineCachedPeerData? = nil, section: String = "", selectable: Bool = true) -> ShareRow {
+    private func row(_ peer: EngineRawPeer, secret: EnginePeer.Id? = nil, monoforumTitle: String? = nil, presence: PeerStatusStringResult? = nil, autoDeletion: Int32? = nil, cachedData: EngineCachedPeerData? = nil, section: String = "", selectable: Bool = true) -> Value {
         let id = String((secret ?? peer.id).toInt64()), isSelf = peer.id == context.peerId
         var row = ShareRow(id: (secret == nil ? "peer:" : "secret:") + id, kind: secret == nil ? "peer" : "secret", peerId: id, avatar: peer.id.avatarName, title: peer.isMonoForum ? monoforumTitle ?? peer.displayTitle : peer.displayTitle, tokenTitle: peer.compactDisplayTitle, section: section, isSelf: isSelf, selectable: selectable, countsTowardLimit: peer.id.namespace._internalGetInt32Value() != ChatListFilterPeerCategories.Namespace)
-        guard secret == nil else { return row }
+        guard secret == nil else { return row.loomValue }
         (row.status, row.autoDeletion) = (share.statusString(peer, presence: presence, autoDeletion: autoDeletion) ?? "", autoDeletion)
         row.statusActive = share.showsPresence && presence?.status.isEmpty == false && presence?.statusColor == activeTheme.colors.accent
         row.nameMarks = .record(LoomPeerRecord.marks(peer, includeLiteMode: true))
         row.paidStars = isSelf ? 0 : Int(paidMessagePrice(peer: peer, cachedData: cachedData, isSecretChat: false)?.value ?? 0)
         (row.isCommunity, row.isMonoforum) = (peer is TelegramCommunity, peer.isMonoForum)
         row.isForum = peerIsChannelForum(peer) || (peer.groupAccess.canManageDirect && peer.isMonoForum)
-        return row
+        return row.loomValue
     }
 
     private func loadPresencesAndSelf(_ peerIds: [EnginePeer.Id]) -> Signal<Loaded, NoError> {
@@ -106,7 +106,7 @@ extension ShareHost {
     }
 
     private func found(_ entries: [Entry], _ loaded: Loaded, offersSelf: Bool, ready: Bool) -> Found {
-        var rows: [ShareRow] = [], peers = [loaded.me], premiumIds: [EnginePeer.Id] = [], seen = Set<EnginePeer.Id>()
+        var rows: [Value] = [], peers = [loaded.me], premiumIds: [EnginePeer.Id] = [], seen = Set<EnginePeer.Id>()
         if offersSelf, canDisplaySharePeer(loaded.me, share: share) { seen.insert(loaded.me.id); rows.append(row(loaded.me)) }
         for entry in entries where !seen.contains(entry.main.id) && canDisplaySharePeer(entry.main, share: share) {
             let id = entry.main.id, isSecret = id.namespace == Namespaces.Peer.SecretChat
@@ -165,18 +165,18 @@ extension ShareHost {
         return origin.preservingPresentation(signal).start(next: { [weak self] list in
             guard let self else { return }
             var peerUpdates: [EngineRawPeer] = []
-            let rows: [ShareRow] = list.items.reversed().compactMap { item in
+            let rows: [Value] = list.items.reversed().compactMap { item in
                 guard let peer = item.renderedPeer.peer?._asPeer() else { return nil }
                 if isMonoforum {
                     guard case let .chatList(threadPeerId) = item.id, peer.canSendMessage(true) else { return nil }
                     peerUpdates.append(peer)
                     let threadId = threadPeerId.toInt64()
-                    return ShareRow(id: "topic:\(threadId)", kind: "topic", peerId: String(peerId.toInt64()), threadId: String(threadId), avatar: peer.id.avatarName, title: peer.displayTitle)
+                    return ShareRow(id: "topic:\(threadId)", kind: "topic", peerId: String(peerId.toInt64()), threadId: String(threadId), avatar: peer.id.avatarName, title: peer.displayTitle).loomValue
                 }
                 guard case let .forum(threadId) = item.id, let data = item.threadData, peer.canSendMessage(true, threadData: data) else { return nil }
                 let info = data.info, iconKey = "\(peerId.toInt64())_\(threadId)_\(info.icon ?? 0)_\(info.iconColor)"
                 self.topicIcons[iconKey] = TopicIcon(fileId: info.icon, title: info.title, iconColor: info.iconColor, isGeneral: threadId == 1)
-                return ShareRow(id: "topic:\(threadId)", kind: "topic", peerId: String(peerId.toInt64()), threadId: String(threadId), topicMedia: "share:topic:\(iconKey)", title: info.title)
+                return ShareRow(id: "topic:\(threadId)", kind: "topic", peerId: String(peerId.toInt64()), threadId: String(threadId), topicMedia: "share:topic:\(iconKey)", title: info.title).loomValue
             }
             if !peerUpdates.isEmpty { self.avatars.update(peerUpdates) }
             update(ShareItems(rows: rows.loomValue))
@@ -210,7 +210,7 @@ extension ShareHost {
             } |> deliverOnMainQueue
         return follow(signal, update) { session, values in
             let (user, top, recent, visibility, loaded) = values
-            var seen: Set<EnginePeer.Id> = [user.id], recentIds = seen, peers: [EngineRawPeer] = [], rows: [ShareRow] = []
+            var seen: Set<EnginePeer.Id> = [user.id], recentIds = seen, peers: [EngineRawPeer] = [], rows: [Value] = []
             func add(_ peer: EngineRawPeer, _ monoforumTitle: String? = nil, _ section: String = "") {
                 peers.append(peer)
                 rows.append(session.row(peer, monoforumTitle: monoforumTitle, cachedData: loaded.cachedData[peer.id], section: section))
