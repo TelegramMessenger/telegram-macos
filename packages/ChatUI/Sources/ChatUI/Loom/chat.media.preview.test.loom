@@ -38,13 +38,10 @@ test "a sticker fills its fitted frame" {
     expect(element("mediaPreviewSticker").frame.height == 340)
 }
 
-test "voice waveforms use the same width for the peak request and vector layer" {
-    handle("measureWaveform", args: [180])
-    expect(state("waveWidth") == 120)
+test "voice waveforms follow the width of the message" {
+    expect(waveformWidth(180) == 120 && waveformWidth(55) == 0)
     set(media: ["kind": "voice", "w": 180, "h": 40, "waveColor": "#668899", "duration": 23])
     expect(element("mediaPreviewWave").frame.width == 120)
-    handle("measureWaveform", args: [55])
-    expect(state("waveWidth") == 0)
     set(media: ["kind": "voice", "w": 55, "h": 40, "duration": 23])
     expect(!element("mediaPreviewWave").exists)
 }

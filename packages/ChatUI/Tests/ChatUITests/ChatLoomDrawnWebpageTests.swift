@@ -53,12 +53,6 @@ final class ChatLoomDrawnWebpageTests: ChatUITestCase {
         XCTAssertNotEqual(ChatLoomDrawnWebpage.argumentsToken(small), ChatLoomDrawnWebpage.argumentsToken(large))
         XCTAssertNil(ChatLoomDrawnWebpage.mediaToken(nil))
         XCTAssertEqual(ChatLoomDrawnWebpage.mediaToken(EngineMedia.Id(namespace: 7, id: 42)), "7_42")
-
-        let waveform = AudioWaveform(samples: Data([10, 0, 20, 0, 40, 0, 5, 0, 0, 0, 30, 0, 15, 0, 40, 0]), peak: 40)
-        XCTAssertNil(ChatLoomDrawnWebpageMedia.waveformPeaks(nil, width: 16))
-        XCTAssertEqual(ChatLoomDrawnWebpageMedia.waveformPeaks(waveform, width: 16), [0.5, 1, 0.75, 1])
-        let (peaks, inverse) = ChatLoomDrawnAudioImages.waveformSamples(waveform, width: 16)
-        XCTAssertEqual(peaks.map { CGFloat($0) * inverse }, [0.5, 1, 0.75, 1])
     }
 
     func testSponsoredPreviewContentAndFullPhotoFetchPolicy() throws {

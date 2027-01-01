@@ -792,8 +792,6 @@ final class ChatLoomDrawnAudioImages: ChatLoomFallbackImages {
         }
     }
 
-    private static let sampleStride: CGFloat = 4
-
     static func waveformLevels(_ waveform: AudioWaveform) -> (samples: [UInt16], maximum: UInt16) {
         let data = waveform.samples
         let samples = (0 ..< data.count / 2).map { index -> UInt16 in
@@ -801,18 +799,6 @@ final class ChatLoomDrawnAudioImages: ChatLoomFallbackImages {
             return UInt16(data[offset]) | (UInt16(data[offset + 1]) << 8)
         }
         return (samples, samples.max() ?? 0)
-    }
-
-    static func waveformSamples(_ waveform: AudioWaveform, width: CGFloat) -> (peaks: [UInt16], inverse: CGFloat) {
-        guard width.isFinite, width >= sampleStride else { return ([], 1) }
-        let count = Int(floor(width / sampleStride))
-        let levels = waveformLevels(waveform)
-        var peaks = [UInt16](repeating: 0, count: count)
-        for (index, sample) in levels.samples.enumerated() {
-            let bucket = index * count / levels.samples.count
-            peaks[bucket] = max(peaks[bucket], sample)
-        }
-        return (peaks, 1 / max(1, CGFloat(levels.maximum)))
     }
 
     func owns(_ name: String) -> Bool { name.hasPrefix(ChatLoomDrawnAudioLive.prefix) }
