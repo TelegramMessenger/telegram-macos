@@ -2014,7 +2014,7 @@
       {"name": "exportSetAsset","parameters": ["action","packId"],"kind": "action","access": "app","summary": "Runs a Control-click developer tool action (\"copyThumb\" or \"saveAll\") on the emoji pack identified by packId."},
       {"name": "exportMediaAsset","parameters": ["action","itemId"],"kind": "action","access": "app","summary": "Runs a Control-click developer tool action (\"copyThumb\") on the animated emoji item identified by itemId."},
       {"name": "mediaTime","kind": "pure","access": "app","summary": "Returns the current Core Animation media time in seconds, for keyframes that start at a given moment (since:), such as the picker's opening scale-in."},
-      {"name": "mediaVisibility","parameters": ["event"],"kind": "action","access": "app","summary": "Tells the picker what happened: \"willAppear\", \"willDisappear\" (the picker itself; also ends the choosing-sticker activity), \"hostWillAppear\", \"hostWillDisappear\" (the picker around it) or \"prepare\" (the picker is about to open on another tab)."}
+      {"name": "mediaVisibility","parameters": ["event"],"kind": "action","access": "app","summary": "Tells the picker what happened: \"willAppear\", \"willDisappear\" (the picker itself; also ends the choosing-sticker activity), \"hostWillAppear\", \"hostWillDisappear\" (the picker around it), \"searchClosed\" (the keyboard goes back to the field behind the picker) or \"prepare\" (the picker is about to open on another tab)."}
     ]
   },
   {

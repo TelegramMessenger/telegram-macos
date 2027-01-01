@@ -301,6 +301,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
         switch event {
         case "willAppear", "willDisappear": onStage.set(isAppearing)
         case "offstage": onStage.set(false)
+        case "searchClosed": returnTyping()
         case "release":
             awaitsRebuild = true
             releaseData?()
@@ -311,6 +312,12 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
         }
         if event == "willAppear", !awaitsRebuild { _ = linkedPack.swap(false) }
         if isAppearing, isHostVisible || !defersFullSetUntilShown { didShow.set(true) }
+    }
+
+    private func returnTyping() {
+        guard let view, let window = view.handlerWindow, window.hasFocus(in: view) else { return }
+        let behind = window.router.responderTargets().lazy.compactMap { $0() }.filter { ($0 as? PlatformHost)?.isWithin(view) != true }
+        if !behind.contains(where: { window.makeFirstResponder($0) }) { _ = window.makeFirstResponder(nil) }
     }
 
     func setSearchFocused(_ focused: Bool, origin: (any LoomPageView)?) {

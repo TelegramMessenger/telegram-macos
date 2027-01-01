@@ -365,6 +365,11 @@ func returnToPack() {
 }
 
 func closeSearch() {
+    if inSearch() && (data.mode == "emoji" || data.mode == "stories") {
+        emojiPanel.mediaVisibility("searchClosed")
+    } else if inSearch() {
+        ui.unfocus()
+    }
     cursor = nil
     selectedCategory = ""
     query = ""
