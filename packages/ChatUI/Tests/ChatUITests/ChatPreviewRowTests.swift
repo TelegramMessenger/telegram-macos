@@ -119,7 +119,7 @@ extension ChatHistoryMediaModeTests {
         XCTAssertNotNil(item.chrome.header)
         XCTAssertNotNil(item.previewReply)
         XCTAssertNotNil(item.webpageLayout)
-        XCTAssertNotNil(item.textRowLayout(width: item.width, textOffset: 0), "the preview draws its rows from this layout")
+        XCTAssertNotNil(item.textRowLayout(width: item.width), "the preview draws its rows from this layout")
     }
 
     func testReplySurfaceProtectedRepliesAndThumbnails() throws {

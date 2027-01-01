@@ -106,13 +106,12 @@ struct ChatLoomDrawnService {
         let line: CGRect
     }
 
-    static func topicFrames(textSize: CGSize, chevronSize: CGSize? = nil, width: CGFloat, height: CGFloat, isTopic: Bool,
+    static func topicFrames(textSize: CGSize, width: CGFloat, height: CGFloat, isTopic: Bool,
                                    vertical: Bool, appearance: [String: Value] = [:]) -> TopicFrames? {
         var row = appearance
         row["w"] = .double(width)
         row["h"] = .double(height)
         row["text"] = ChatLoomDrawnSeparatorLayout.size(textSize)
-        row["chevron"] = chevronSize.map(ChatLoomDrawnSeparatorLayout.size)
         row["topic"] = .bool(isTopic)
         row["vertical"] = .bool(vertical)
         let layout = ChatLoomDrawnSeparatorLayout.plan("topic", row: row, metrics: topicMetrics)

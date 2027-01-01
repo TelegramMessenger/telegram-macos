@@ -64,14 +64,14 @@ public final class ChatInputPartScreen {
     private var standaloneFrame = NSRect.zero
     public var canAttach: Bool { !kind.isEmpty }
 
-    public convenience init?(_ source: LoomScreenSource, environment: LoomUIEnvironment, frame: NSRect, state: [String: Value] = [:], images: LoomImageSource? = nil, media: LoomNativeControlFactory? = nil, automaticallyUpdatesAppearance: Bool = true) {
+    public convenience init?(_ source: LoomScreenSource, environment: LoomUIEnvironment, frame: NSRect, state: [String: Value] = [:], images: LoomImageSource? = nil, automaticallyUpdatesAppearance: Bool = true) {
         let kind = source.id.flatMap { ChatInputDocumentKinds.ids[$0] }
         let fallback = kind == nil ? nil : source.id.flatMap(ChatInputDocumentKinds.document)
         let initial = fallback.map { Dictionary(uniqueKeysWithValues: $0.state.map { ($0.name, state[$0.name] ?? $0.initial) }) } ?? state
         self.init(kind: fallback == nil ? "" : kind ?? "", state: initial, images: images)
         standaloneFrame = frame
         make = { state, frame in
-            LoomEmbeddedScreen(source, environment: environment, account: nil, frame: frame, state: state, images: images, media: media, automaticallyUpdatesAppearance: automaticallyUpdatesAppearance, bundledFallback: fallback)
+            LoomEmbeddedScreen(source, environment: environment, account: nil, frame: frame, state: state, images: images, automaticallyUpdatesAppearance: automaticallyUpdatesAppearance, bundledFallback: fallback)
         }
         if !canAttach, materialize() == nil { return nil }
     }

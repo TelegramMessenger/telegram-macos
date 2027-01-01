@@ -232,8 +232,8 @@ extension String {
     }
 }
 
-public func chatListPreviewText(context: any AccountContextProtocol, for message: EngineRawMessage?, album: [EngineRawMessage] = [], renderedPeer: EngineRenderedPeer? = nil, draft: EngineChatList.Draft? = nil, folder: Bool = false, applyUserName: Bool = false, isReplied: Bool = false, notifications: Bool = false, innerSubject: EngineMessageReplyInnerSubject? = nil) -> ChatListPreviewText {
-    chatListPreviewText(accountPeerId: context.account.peerId, context: context, for: message, album: album, renderedPeer: renderedPeer, draft: draft, folder: folder, applyUserName: applyUserName, isReplied: isReplied, notifications: notifications, innerSubject: innerSubject)
+public func chatListPreviewText(context: any AccountContextProtocol, for message: EngineRawMessage?, album: [EngineRawMessage] = [], renderedPeer: EngineRenderedPeer? = nil, draft: EngineChatList.Draft? = nil, folder: Bool = false, applyUserName: Bool = false, isReplied: Bool = false, innerSubject: EngineMessageReplyInnerSubject? = nil) -> ChatListPreviewText {
+    chatListPreviewText(accountPeerId: context.account.peerId, context: context, for: message, album: album, renderedPeer: renderedPeer, draft: draft, folder: folder, applyUserName: applyUserName, isReplied: isReplied, innerSubject: innerSubject)
 }
 
 public func chatListPreviewText(accountPeerId: EnginePeer.Id, context: (any AccountContextProtocol)? = nil, for message: EngineRawMessage?, album: [EngineRawMessage] = [], renderedPeer: EngineRenderedPeer? = nil, draft: EngineChatList.Draft? = nil, folder: Bool = false, applyUserName: Bool = false, isReplied: Bool = false, notifications: Bool = false, innerSubject: EngineMessageReplyInnerSubject? = nil) -> ChatListPreviewText {

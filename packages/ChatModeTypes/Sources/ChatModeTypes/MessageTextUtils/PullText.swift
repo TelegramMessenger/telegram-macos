@@ -8,8 +8,8 @@ public enum MessageTextMediaViewType {
     case text
 }
 
-public func pullText(from message:EngineRawMessage, mediaViewType: MessageTextMediaViewType = .emoji, album: [EngineRawMessage] = [], notifications: Bool = false, innerSubject: EngineMessageReplyInnerSubject? = nil, showsSpoilers: Bool = false) -> (string: NSString, justSpoiled: String) {
-    let pulled = pullTextComponents(from: message, mediaViewType: mediaViewType, album: album, notifications: notifications, innerSubject: innerSubject, showsSpoilers: showsSpoilers)
+public func pullText(from message:EngineRawMessage, mediaViewType: MessageTextMediaViewType = .emoji, album: [EngineRawMessage] = [], showsSpoilers: Bool = false) -> (string: NSString, justSpoiled: String) {
+    let pulled = pullTextComponents(from: message, mediaViewType: mediaViewType, album: album, showsSpoilers: showsSpoilers)
     return (string: pulled.text.nsstring, justSpoiled: pulled.justSpoiled)
 }
 

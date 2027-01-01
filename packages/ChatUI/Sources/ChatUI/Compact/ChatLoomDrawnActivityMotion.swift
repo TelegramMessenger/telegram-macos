@@ -12,7 +12,7 @@ enum ChatLoomDrawnActivityMotion {
     private static let pipe = ValuePipe<EngineMessage.Id>()
     private static var revision = 0
     private(set) static var live: [EngineMessage.Id: Set<Part>] = [:]
-    static var fadeIns: [EngineMessage.Id: Set<Part>] = [:]
+    static var fadeIns = Set<EngineMessage.Id>()
     static var concealsAfterBang = Set<EngineMessage.Id>()
 
     static func signal(_ id: EngineMessage.Id) -> Signal<Int, NoError> {
@@ -40,14 +40,12 @@ enum ChatLoomDrawnActivityMotion {
         notify(id)
     }
 
-    static func requestFade(_ part: Part, _ id: EngineMessage.Id) {
-        fadeIns[id, default: []].insert(part)
+    static func requestFade(_ id: EngineMessage.Id) {
+        fadeIns.insert(id)
     }
 
-    static func consumeFade(_ part: Part, _ id: EngineMessage.Id) -> Bool {
-        guard fadeIns[id]?.remove(part) != nil else { return false }
-        if fadeIns[id]?.isEmpty == true { fadeIns[id] = nil }
-        return true
+    static func consumeFade(_ id: EngineMessage.Id) -> Bool {
+        fadeIns.remove(id) != nil
     }
 
     static func conceal(_ item: ChatCompactActivityItem) {

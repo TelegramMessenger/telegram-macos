@@ -191,8 +191,8 @@ extension ChatCompactChrome {
             return plan
         }
 
-        func contentFrame(size: CGSize, header: Header?, media: Bool = false) -> CGRect {
-            ChatHistoryStatus.rect(contentPlan(size: size, header: header, media: media)["frame"]) ?? .zero
+        func contentFrame(size: CGSize, header: Header?) -> CGRect {
+            ChatHistoryStatus.rect(contentPlan(size: size, header: header, media: false)["frame"]) ?? .zero
         }
 
         func stamp(width: CGFloat) -> CGRect {

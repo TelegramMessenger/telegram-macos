@@ -101,7 +101,7 @@ public final class ChatLoomAppearancePreview: ChatPagePreview {
         init(preview: ChatLoomAppearancePreview, document: Document) {
             self.preview = preview
             let families: ChatLoomBubbleFamilies = preview.layout == .wallpaper ? .all : .configured
-            let owner = ChatLoomDrawnRows(textOffset: 0, options: .init(measures: true, families: families))
+            let owner = ChatLoomDrawnRows(options: .init(measures: true, families: families))
             self.owner = owner
             let state: [String: Value] = ["accent": .bool(preview.scrollsPreview), "padded": .bool(preview.isCard)]
             page = LoomApplicationPage(id: "chat.settings.preview", document: document, context: context, initialState: state, frame: .zero,
@@ -188,7 +188,7 @@ public final class ChatLoomAppearancePreview: ChatPagePreview {
                     prepared.append((nil, .null))
                     continue
                 }
-                var bubble = item.textRowLayout(width: item.width, textOffset: 0)
+                var bubble = item.textRowLayout(width: item.width)
                 let rect = Self.appendReply(item, to: &bubble, theme: &drawingTheme, key: index)
                 prepared.append((bubble, rect))
             }

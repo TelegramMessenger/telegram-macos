@@ -11,7 +11,7 @@ extension ChatLoomDrawnService {
         var result = Self(kind: .date)
         guard !hidden, let text = item.text.service else { return result }
         guard let frames = dateFrames(textSize: text.size, counterSize: counter?.size, width: width, height: height,
-                                      vertical: item.monoforumState == .vertical, list: !item.isBubbled, floating: false, expanded: false) else { return nil }
+                                      vertical: item.monoforumState == .vertical, list: !item.isBubbled) else { return nil }
         let pill = frames.pill
         result.layers.append(.fill(pill, item.presentation.chatServiceItemColor, radius: frames.radius))
         result.layers.append(.preparedText("d", text, frames.text.offsetBy(dx: pill.minX, dy: pill.minY).origin))

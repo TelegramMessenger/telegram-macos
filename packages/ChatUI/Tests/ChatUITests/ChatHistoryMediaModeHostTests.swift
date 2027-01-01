@@ -75,7 +75,7 @@ extension ChatHistoryMediaModeTests {
             XCTAssertEqual(try XCTUnwrap(drawn.regions.first { $0.region == .text }?.frame).midX, width / 2, accuracy: 0.5)
             let card = try XCTUnwrap(drawn.layers.compactMap { if case let .walletTransfer(f) = $0 { return f }; return nil }.first)
             XCTAssertEqual(card.midX, width / 2, accuracy: 0.5)
-            let owner = ChatLoomDrawnRows(textOffset: 0); owner.rowItem = { _ in reacted }
+            let owner = ChatLoomDrawnRows(); owner.rowItem = { _ in reacted }
             let token = NSObject(); owner.begin(token, key: 2, revision: 1, palette: LoomTheme.light.identity, candidate: .service(drawn)); defer { owner.end(token) }
             let row = try XCTUnwrap(owner.registration(for: 2))
             let rFrame = try XCTUnwrap(row.regions.first { $0.region == .reactions }?.frame)
@@ -140,7 +140,7 @@ extension ChatHistoryMediaModeTests {
         for (idx, caption) in ["", "Caption below", "Caption above"].enumerated() {
             let m = makeChatTestMessage(stableId: UInt32(idx + 1), id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: Int32(idx + 1)), timestamp: 1_800_000_000, flags: [.Incoming], author: peer, text: caption, attributes: idx == 2 ? [InvertMediaMessageAttribute()] : [], media: [widget], peers: EngineSimpleDictionary([peer.id: peer]))
             let item = try XCTUnwrap(prepareRows([.MessageEntry(m, m.index, true, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())], interaction: interaction).first as? ChatCompactWidgetMediaItem)
-            let drawn = try XCTUnwrap(ChatLoomVisualBubble.makeCompact(item, key: idx + 1, store: ChatLoomVisualStore(owner: nil), textOffset: 0))
+            let drawn = try XCTUnwrap(ChatLoomVisualBubble.makeCompact(item, key: idx + 1, store: ChatLoomVisualStore(owner: nil)))
             XCTAssertTrue(drawn.widget?.source == "chatwidget:\(idx + 1)" && drawn.widget?.frame == item.geometry.media && drawn.widget?.frame.size == CGSize(width: 300, height: 120) && drawn.cells.isEmpty && (drawn.pill != nil) == (idx != 1))
             if idx == 0 { XCTAssertNil(item.geometry.caption) } else if idx == 1 { XCTAssertGreaterThanOrEqual(try XCTUnwrap(item.geometry.caption).minY, item.geometry.media.maxY) } else { XCTAssertLessThanOrEqual(try XCTUnwrap(item.geometry.caption).maxY, item.geometry.media.minY) }
         }

@@ -185,7 +185,7 @@ public final class Reactions {
         _ = self.engine.stickers.updateQuickReaction(reaction: value).start()
     }
     
-    public func setStatus(_ file: TelegramMediaFile, peer: EngineRawPeer, timestamp: Int32, timeout: Int32?, fromRect: NSRect?, handleInteractive: Bool = true, starGift: StarGift.UniqueGift? = nil) -> Signal<Never, Void> {
+    public func setStatus(_ file: TelegramMediaFile, peer: EngineRawPeer, timestamp: Int32, timeout: Int32?, fromRect: NSRect?, starGift: StarGift.UniqueGift? = nil) -> Signal<Never, Void> {
         let emojiStatus: PeerEmojiStatus?
         if let channel = peer as? TelegramChannel {
             emojiStatus = channel.emojiStatus
@@ -227,16 +227,14 @@ public final class Reactions {
             return engine.peers.updatePeerEmojiStatus(peerId: channel.id, fileId: shouldClear ? nil : file.fileId.id, expirationDate: shouldClear ? nil : expiryDate) |> mapError { _ in }
         }
 
-        if handleInteractive {
-            if shouldClear {
-                if isClearItem, emojiStatus != nil {
-                    _ = _interactiveStatus.swap(.init(fileId: nil, rect: fromRect))
-                } else {
-                    _ = _interactiveStatus.swap(nil)
-                }
+        if shouldClear {
+            if isClearItem, emojiStatus != nil {
+                _ = _interactiveStatus.swap(.init(fileId: nil, rect: fromRect))
             } else {
-                _ = _interactiveStatus.swap(.init(fileId: file.fileId.id, rect: fromRect))
+                _ = _interactiveStatus.swap(nil)
             }
+        } else {
+            _ = _interactiveStatus.swap(.init(fileId: file.fileId.id, rect: fromRect))
         }
         _ = updateSomeSettingsInteractively(engine: self.engine, { current in
             var current = current

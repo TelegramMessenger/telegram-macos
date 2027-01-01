@@ -62,9 +62,9 @@ final class ChatCompactForwardPhotoTests: ChatUITestCase {
 extension ChatHistoryMediaModeTests {
     private func assertStickerAdmitted(_ rows: [HostedRowItem], key: Int, ext: String, fileId: Int64? = nil, expectBox: Bool = true, expectedAuthor: String? = nil, label: String) throws {
         let row = try XCTUnwrap(rows.compactMap { $0 as? ChatCompactStickerItem }.first, label)
-        let drawing = row.drawnSticker(textOffset: 0)
+        let drawing = row.drawnSticker()
         XCTAssertTrue(!drawing.content.isEmpty && row.height > 100, label)
-        let scope = ChatLoomDrawnRows(textOffset: 0, options: .init(measures: true, families: .all))
+        let scope = ChatLoomDrawnRows(options: .init(measures: true, families: .all))
         scope.rowItem = { $0 == key ? row : nil }
         let token = NSObject()
         scope.begin(token, key: key, revision: 1, palette: LoomTheme.light.identity, candidate: .sticker(drawing))
@@ -164,7 +164,7 @@ extension ChatHistoryMediaModeTests {
                 for width: CGFloat in [460, 420] {
                     _ = row.makeSize(width, oldWidth: 460)
                     let drawn = try XCTUnwrap(row.audioRow(width: width, live: nil))
-                    let scope = ChatLoomDrawnRows(textOffset: 0)
+                    let scope = ChatLoomDrawnRows()
                     guard case let .registered(reg) = drawn.admit(key: Int(msg.stableId), prefix: "round", palette: LoomTheme.light.identity, registry: scope.registry, images: ChatLoomBubbleImages(limit: 64), shape: .masked, remainingEntries: 64, remainingCost: 1 << 20) else { return XCTFail("Round admission failed") }
                     let header = try XCTUnwrap(reg.texts.first { $0.role == .forward })
                     let name = try XCTUnwrap(reg.regions.first { $0.region == .forwardName }?.frame)

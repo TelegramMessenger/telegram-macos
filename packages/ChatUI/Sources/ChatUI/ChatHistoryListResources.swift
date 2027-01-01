@@ -110,7 +110,7 @@ extension ChatLoomHistoryList {
         switch item {
         case let text as ChatCompactTextItem:
             let layoutStarted = ChatHistoryTrace.enabled ? ProcessInfo.processInfo.systemUptime : 0
-            let prepared = text.textRowLayout(width: width, textOffset: drawnRows.textOffset)
+            let prepared = text.textRowLayout(width: width)
             if ChatHistoryTrace.enabled {
                 ChatHistoryTrace.log("textRowLayout \(text.message.map { "\($0.id.peerId.toInt64()):\($0.id.id)" } ?? "-") chars \(text.shownText.length) \(String(format: "%.2f", (ProcessInfo.processInfo.systemUptime - layoutStarted) * 1000)) ms")
             }
@@ -120,18 +120,18 @@ extension ChatLoomHistoryList {
             }
             return .bubble(layout)
         case let card as ChatCompactCardItem:
-            return card.drawnBubble(width: width, textOffset: drawnRows.textOffset,
+            return card.drawnBubble(width: width,
                                     backingScale: root.window?.backingScaleFactor ?? card.presentation.scaleFactor).map { .bubble($0) } ?? refused(item)
         case let audio as ChatDrawnAudioRow:
             return audio.audioRow(width: width, live: ChatLoomDrawnAudioLive.live(for: drawnRows)).map { .audio($0) } ?? refused(item)
         case let sticker as ChatCompactStickerItem:
-            return .sticker(sticker.drawnSticker(textOffset: drawnRows.textOffset))
+            return .sticker(sticker.drawnSticker())
         case let service as ChatCompactServiceCardItem:
             return service.drawnCard(width: width).map { .card($0) } ?? refused(item)
         case let location as ChatCompactLocationItem:
             return ChatLoomVisualBubble.makeLocation(location, key: key, store: drawnRows.visual).map { .visual($0) } ?? refused(item)
         case let media as ChatCompactMediaItem:
-            return ChatLoomVisualBubble.makeCompact(media, key: key, store: drawnRows.visual, textOffset: drawnRows.textOffset).map { .visual($0) } ?? refused(item)
+            return ChatLoomVisualBubble.makeCompact(media, key: key, store: drawnRows.visual).map { .visual($0) } ?? refused(item)
         default:
             return .hosted
         }
@@ -168,7 +168,7 @@ extension ChatLoomHistoryList {
         }
     }
 
-    func refreshRowView(for item: HostedRowItem) {
+    func refreshRowViews() {
         if !publishingDrawnRows { loomView?.updateNow() }
     }
 
@@ -227,6 +227,6 @@ extension ChatLoomHistoryList {
 
     func compactTextFlightLayout(_ item: ChatCompactTextItem) -> ChatLoomTextBubble? {
         guard let width = drawnWidth, width.isSettled else { return nil }
-        return item.textRowLayout(width: width.points, textOffset: drawnRows.textOffset)
+        return item.textRowLayout(width: width.points)
     }
 }

@@ -253,18 +253,18 @@ final class ChatHistoryMediaModeTests: ChatHistoryHooksTestCase {
             if render == .bubble {
                 XCTAssertTrue(previewRow.canHasFloatingPhoto && previewRow.chrome.avatarInset > 0 && previewRow.chrome.avatarInset == normalRow.chrome.avatarInset && previewRow.leftInset == normalRow.leftInset)
             } else {
-                XCTAssertEqual(try XCTUnwrap(previewRow.textRowLayout(width: previewRow.width, textOffset: 0)).chrome?.avatars.map(\.peer.id), [author.id])
+                XCTAssertEqual(try XCTUnwrap(previewRow.textRowLayout(width: previewRow.width)).chrome?.avatars.map(\.peer.id), [author.id])
             }
             for (rank, rankType, visible) in [("\u{3164}", AdminBadgeType.admin, false), ("\u{3164}", AdminBadgeType.none, false), ("Admin", AdminBadgeType.admin, true)] {
                 let row = try XCTUnwrap(prepareRows([.MessageEntry(baseMsg, baseMsg.index, false, render, .Full(rank: rank, rankType: rankType, header: .normal), nil, .init())], interaction: history, width: 460).first as? ChatCompactTextItem)
                 let header = try XCTUnwrap(render == .list ? row.listHeader : row.chrome.header)
                 XCTAssertEqual(header.badge != nil, visible); XCTAssertEqual(header.badgeBox != nil, visible)
-                XCTAssertEqual(try XCTUnwrap(row.textRowLayout(width: 460, textOffset: 0)).body.layout.attributedString.string, baseMsg.text)
+                XCTAssertEqual(try XCTUnwrap(row.textRowLayout(width: 460)).body.layout.attributedString.string, baseMsg.text)
             }
             let unnamed = user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(4)), name: "\u{3164}")
             let unnamedMsg = makeChatTestMessage(stableId: 2, id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 2), timestamp: 1_800_000_000, flags: [.Incoming], author: unnamed, text: "From a blank name", peers: EngineSimpleDictionary([peerId: groupPeer, unnamed.id: unnamed]))
             let unnamedRow = try XCTUnwrap(prepareRows([.MessageEntry(unnamedMsg, unnamedMsg.index, false, render, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())], interaction: history, width: 460).first as? ChatCompactTextItem)
-            XCTAssertEqual(try XCTUnwrap(unnamedRow.textRowLayout(width: 460, textOffset: 0)).body.layout.attributedString.string, unnamedMsg.text)
+            XCTAssertEqual(try XCTUnwrap(unnamedRow.textRowLayout(width: 460)).body.layout.attributedString.string, unnamedMsg.text)
         }
 
         let pinnedPeerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(5))

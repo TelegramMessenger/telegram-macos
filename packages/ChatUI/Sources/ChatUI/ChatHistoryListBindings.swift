@@ -69,7 +69,7 @@ final class ChatLoomHistoryList {
 
     convenience init?(context: any AccountContextProtocol, environment: LoomUIEnvironment? = nil, frame: NSRect = .zero, bubbleShape: ChatLoomBubbleShape, drawnOptions: ChatLoomDrawnRows.Options = .init()) {
         guard let environment = environment ?? (context as? LoomUIContextProviding)?.loomUI else { return nil }
-        let owner = ChatLoomDrawnRows(textOffset: 0, shape: bubbleShape, options: drawnOptions)
+        let owner = ChatLoomDrawnRows(shape: bubbleShape, options: drawnOptions)
         guard let screen = LoomEmbeddedScreen(.bundled(id: "chat.history.list.drawn", bundle: .module), environment: environment, account: context,
                                               frame: ChatHistoryPublicationPolicy.sizing.bounds(frame.size), libraries: LoomLibraries.rowData(owner),
                                               automaticallyUpdatesAppearance: false, prefetchImages: false, rendersInitially: false,

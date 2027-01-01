@@ -155,7 +155,7 @@ extension ChatHistoryMediaModeTests {
             defer { context.autoplayMedia = .defaultSettings }
             let file = localTestFile(9_300_041, mime: "application/x-tgsticker", attributes: [.Sticker(displayText: "", packReference: nil, maskData: nil), .ImageSize(size: PixelDimensions(width: 512, height: 512)), .FileName(fileName: "sticker.tgs")])
             let message = makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, flags: [.Incoming], author: peer, media: [file], peers: EngineSimpleDictionary([peer.id: peer]))
-            let rows = ChatLoomDrawnRows(textOffset: 0, options: .init(families: .all))
+            let rows = ChatLoomDrawnRows(options: .init(families: .all))
             _ = rows.inlineEmoji.attach(context: context, fallback: nil)
             let item = try XCTUnwrap(ChatCompactStickerItem.make(CGSize(width: 460, height: 0), entry: bubbleTestEntry(message, isRead: false), interaction: interaction, presentation: theme))
             _ = item.makeSize(460, oldWidth: 0)
@@ -175,7 +175,7 @@ extension ChatHistoryMediaModeTests {
                 _ = rows.images.endScope()
                 XCTAssertNil(source.token)
                 let lifetime = NSObject()
-                rows.begin(lifetime, key: 7, revision: 1, palette: LoomTheme.light.identity, candidate: .sticker(item.drawnSticker(textOffset: 0)))
+                rows.begin(lifetime, key: 7, revision: 1, palette: LoomTheme.light.identity, candidate: .sticker(item.drawnSticker()))
                 guard case let .record(row) = rows.registration(for: 7)?.value, case let .record(media) = row["media"]?.asList?.first else { return XCTFail("Missing page sticker") }
                 XCTAssertEqual(media["s"]?.asString, expected)
                 XCTAssertNotNil(source.token)

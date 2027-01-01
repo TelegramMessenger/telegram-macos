@@ -54,7 +54,7 @@ final class InputContextLoomHost {
     func connect(to helper: InputContextHelper) {
         session.helper = helper
         session.onScroll = { [weak helper] in helper?.didScroll?() }
-        screen.onEvent = { [weak helper] name, values in helper?.popupEvent(name, values) }
+        screen.onEvent = { [weak helper] name, _ in helper?.popupEvent(name) }
     }
 
     func update(_ rows: InputContextLoomRows, selectIndex: Int?, result: ChatPresentationInputQueryResult?,

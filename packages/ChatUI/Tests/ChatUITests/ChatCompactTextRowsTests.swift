@@ -30,7 +30,7 @@ extension ChatHistoryMediaModeTests {
             XCTAssertTrue(storyItem.compactReply?.model is ExpiredStoryReplyModel)
             XCTAssertEqual(storyItem.geometry?.contentSize.height, 0)
             XCTAssertGreaterThan(storyItem.geometry?.bubbleFrame.height ?? 0, storyItem.compactReply?.model.size.height ?? .greatestFiniteMagnitude)
-            let bubble = try XCTUnwrap(storyItem.textRowLayout(width: 460, textOffset: 0))
+            let bubble = try XCTUnwrap(storyItem.textRowLayout(width: 460))
             XCTAssertTrue(bubble.hidesBody && bubble.extras.texts.filter { $0.role == .body }.isEmpty)
 
             let replyToExpired = try XCTUnwrap(ChatCompactTextItem(CGSize(width: 460, height: 0), entry: bubbleTestEntry(plainTextMessage(chat: peer, id: 2, text: "Replying", replyTo: story), isRead: false), interaction: interaction, presentation: theme, channelCommentButton: nil))
@@ -49,7 +49,7 @@ extension ChatHistoryMediaModeTests {
                     let entry = ChatHistoryEntry.MessageEntry(message, message.index, false, type, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
                     let item = try XCTUnwrap(ChatCompactTextItem(CGSize(width: 460, height: 0), entry: entry, interaction: interaction, presentation: theme, channelCommentButton: nil))
                     _ = item.makeSize(460, oldWidth: 0)
-                    let row = try XCTUnwrap(item.textRowLayout(width: 460, textOffset: 0), "\(text.unicodeScalars.map(\.value)) \(type) \(incoming)")
+                    let row = try XCTUnwrap(item.textRowLayout(width: 460), "\(text.unicodeScalars.map(\.value)) \(type) \(incoming)")
                     XCTAssertTrue(row.hidesBody && row.time != nil && (item.compactReply != nil) == (reply != nil) && item.shownText.string == text)
                 }
             }
@@ -79,7 +79,7 @@ extension ChatHistoryMediaModeTests {
         let plainItem = try makeItem(id: 1, incoming: true, text: "Plain hello with combining mark a\u{0307}\u{0323}")
         XCTAssertEqual(plainItem.text.string, "Plain hello with combining mark a\u{0323}\u{0307}")
         XCTAssertTrue(ChatCompactRowHelpers.plain(plainItem.text))
-        let plainLayout = try XCTUnwrap(plainItem.textRowLayout(width: 680, textOffset: 0))
+        let plainLayout = try XCTUnwrap(plainItem.textRowLayout(width: 680))
         let plainFamilies = try XCTUnwrap(ChatLoomTextBubble.textFamilies(plainLayout.body.layout))
         XCTAssertTrue(!plainLayout.hidesBody && plainLayout.body.hosted != nil && plainFamilies.isEmpty)
 
@@ -89,12 +89,12 @@ extension ChatHistoryMediaModeTests {
         XCTAssertFalse(ChatCompactRowHelpers.plain(entityItem.text))
         XCTAssertEqual(entityItem.accessibilityCustomActions?.first.map { $0.perform() ? $0.name : "" }, "Spoiler")
         XCTAssertEqual(interaction.presentation.interfaceState.revealedSpoilers, [try XCTUnwrap(entityItem.message).id])
-        XCTAssertTrue(try XCTUnwrap(entityItem.textRowLayout(width: 680, textOffset: 0)).families.isSuperset(of: [.richText, .links, .entities]))
+        XCTAssertTrue(try XCTUnwrap(entityItem.textRowLayout(width: 680)).families.isSuperset(of: [.richText, .links, .entities]))
 
         let quoteText = "Quoted block\nwith trailing space "
         let quoteItem = try makeItem(id: 3, incoming: true, text: quoteText, attrs: [TextEntitiesMessageAttribute(entities: [.init(range: 0 ..< quoteText.utf16.count, type: .BlockQuote(isCollapsed: false))])])
         XCTAssertTrue(quoteItem.foldedBody != nil && quoteItem.height > 0)
-        XCTAssertNotNil(try makeItem(peerId: secretId, id: 4, incoming: true, text: "Open https://telegram.org now", via: secretInt).textRowLayout(width: 680, textOffset: 0))
+        XCTAssertNotNil(try makeItem(peerId: secretId, id: 4, incoming: true, text: "Open https://telegram.org now", via: secretInt).textRowLayout(width: 680))
 
         let wpContent = TelegramMediaWebpageLoadedContent(url: "https://example.com/post", displayUrl: "example.com/post", hash: 1, type: "article", websiteName: "Example", title: "Preview",
                                                           text: "A multi-line preview description for verifying webpage measurement reuse across resizes.", embedUrl: nil, embedType: nil, embedSize: nil,
@@ -153,9 +153,9 @@ extension ChatHistoryMediaModeTests {
             func buildRow(_ width: CGFloat) throws -> (ChatCompactTextItem, ChatLoomDrawnTextRun, [ChatDrawnSelectableText]) {
                 let entry = ChatHistoryEntry.MessageEntry(richQuoteMsg, richQuoteMsg.index, false, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init(nil, .init(quoteRevealed: revealed)))
                 let item = try XCTUnwrap(prepareRows([entry], interaction: interaction, width: width).first as? ChatCompactTextItem)
-                let bubble = try XCTUnwrap(item.textRowLayout(width: width, textOffset: 0))
+                let bubble = try XCTUnwrap(item.textRowLayout(width: width))
                 let pageFrame = try XCTUnwrap(bubble.extras.anchors.first { $0.id == "richtext" }).frame
-                let owner = ChatLoomDrawnRows(textOffset: 0)
+                let owner = ChatLoomDrawnRows()
                 owner.begin(item, key: 1, revision: 1, palette: LoomTheme.light.identity, candidate: .bubble(bubble))
                 defer { owner.end(item) }
                 let reg = try XCTUnwrap(owner.registration(for: 1))
@@ -204,8 +204,8 @@ extension ChatHistoryMediaModeTests {
             let pageOnly = try XCTUnwrap(prepareRows([bubbleTestEntry(richMsg(id: 301, text: ""), isRead: false)], interaction: interaction, width: 460).first as? ChatCompactTextItem)
             let edited = try XCTUnwrap(prepareRows([bubbleTestEntry(richMsg(id: 302, text: appended, extra: [TextEntitiesMessageAttribute(entities: [.init(range: hash.location ..< NSMaxRange(hash), type: .Hashtag)]), EditedMessageAttribute(date: 1_800_000_100, isHidden: false)]), isRead: false)], interaction: interaction, width: 460).first as? ChatCompactTextItem)
             XCTAssertNil(pageOnly.richTrailingTextTop)
-            let pageBubble = try XCTUnwrap(pageOnly.textRowLayout(width: 460, textOffset: 0))
-            let editedBubble = try XCTUnwrap(edited.textRowLayout(width: 460, textOffset: 0))
+            let pageBubble = try XCTUnwrap(pageOnly.textRowLayout(width: 460))
+            let editedBubble = try XCTUnwrap(edited.textRowLayout(width: 460))
             let editedAnchor = try XCTUnwrap(editedBubble.extras.anchors.first { $0.id == "richtext" }).frame
             XCTAssertEqual(editedAnchor, try XCTUnwrap(pageBubble.extras.anchors.first { $0.id == "richtext" }).frame)
             let trailing = try XCTUnwrap(editedBubble.extras.parts.first { $0.suffix == "tx" }).text

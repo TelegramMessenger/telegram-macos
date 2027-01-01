@@ -228,7 +228,7 @@ enum ChatLoomDrawnTextPainter {
 
 final class ChatLoomDrawnInlineEmoji: LoomLayeredImageSource {
     private enum Source {
-        case emoji(TextInputTextCustomEmojiAttribute, textColor: PlatformColor, policy: LottiePlayPolicy, checkStatus: Bool)
+        case emoji(TextInputTextCustomEmojiAttribute, textColor: PlatformColor, policy: LottiePlayPolicy)
         case avatar(EnginePeer)
         case bundleImage(LocalBundleResource, PlatformColor?)
         case topic(ForumTopicIconResource)
@@ -259,8 +259,7 @@ final class ChatLoomDrawnInlineEmoji: LoomLayeredImageSource {
         return self
     }
 
-    static func register(_ item: InlineStickerItem, textColor: PlatformColor, policy override: LottiePlayPolicy? = nil,
-                         tag: String? = nil, checkStatus: Bool = false) -> String? {
+    static func register(_ item: InlineStickerItem, textColor: PlatformColor, policy override: LottiePlayPolicy? = nil) -> String? {
         let id: String
         let source: Source
         switch item.source {
@@ -273,8 +272,8 @@ final class ChatLoomDrawnInlineEmoji: LoomLayeredImageSource {
                 source = .topic(resource)
             } else {
                 let policy = override ?? item.playPolicy ?? .loop
-                id = "\(prefix)e:\(emoji.fileId):\(key(textColor)):\(emoji.color.map(key) ?? "-"):\(String(describing: policy))" + (tag.map { ":\($0)" } ?? "") + (checkStatus ? ":status" : "")
-                source = .emoji(emoji, textColor: textColor, policy: policy, checkStatus: checkStatus)
+                id = "\(prefix)e:\(emoji.fileId):\(key(textColor)):\(emoji.color.map(key) ?? "-"):\(String(describing: policy))"
+                source = .emoji(emoji, textColor: textColor, policy: policy)
             }
         case let .avatar(peer):
             let value = peer._asPeer()
@@ -368,7 +367,7 @@ final class ChatLoomDrawnInlineEmoji: LoomLayeredImageSource {
                        seen: inout [FrameSourceDescriptor: FrameSourceRegistration], still override: Bool? = nil) -> (layout: LoomHostTextLayout, emojis: [Value]) {
         EmojiFrames.extractFrames(from: layout, context: context, registrations: &registrations, seen: &seen, still: override,
                                   resolveFile: { [weak context] id in context?.inlinePacksContext.load(fileId: id) ?? .single(nil) }) { id in
-            guard case let .emoji(emoji, textColor, policy, _)? = Self.source(id) else { return nil }
+            guard case let .emoji(emoji, textColor, policy)? = Self.source(id) else { return nil }
             return EmojiFrameEntry(fileId: emoji.fileId, file: emoji.file, textColor: textColor,
                                    explicitColor: emoji.color, mode: policy.frameMode())
         }
@@ -385,7 +384,7 @@ enum ChatLoomDrawnTypingDots {
         let start: Double
     }
 
-    static func value(frame: CGRect, color: PlatformColor, start: CFTimeInterval = 0) -> Value {
-        ChatLoomDrawnRecord.placed(frame, Facts(color: ChatLoomTextBubble.color(color), start: start))
+    static func value(frame: CGRect, color: PlatformColor) -> Value {
+        ChatLoomDrawnRecord.placed(frame, Facts(color: ChatLoomTextBubble.color(color), start: 0))
     }
 }

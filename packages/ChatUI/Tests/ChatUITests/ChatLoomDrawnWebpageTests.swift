@@ -185,7 +185,7 @@ extension ChatHistoryMediaModeTests {
                 let video = TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: 1024, attributes: [.Video(duration: 65, size: PixelDimensions(width: 320, height: 240), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)] + attributes, alternativeRepresentations: [])
                 let parent = cardMessage(chat: peer, media: [video]), parameters = ChatMediaLayoutParameters(presentation: .Empty, media: video)
                 context.account.postbox.mediaBox.storeResourceData(resource.id, data: Data([0]), synchronous: true)
-                let owner = ChatLoomDrawnRows(textOffset: 0), store = owner.visual, lifetime = NSObject()
+                let owner = ChatLoomDrawnRows(), store = owner.visual, lifetime = NSObject()
                 owner.begin(lifetime, key: 1, revision: 1, palette: 0, candidate: .surface(.null))
                 var prepared = 0, shown: String?
                 func prepare() -> ChatLoomVisualBubble.Cell? {

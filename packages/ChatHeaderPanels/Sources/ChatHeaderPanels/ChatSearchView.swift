@@ -69,9 +69,9 @@ final class ChatSearchView {
         }
     }
 
-    func change(state: SearchFieldState, _ animated: Bool) {
-        _ = presentationView.handle("searchOpen", [.bool(state == .Focus), .bool(animated)])
-        if state == .Focus, !isResponder { takeKeyboard() }
+    func focus(_ animated: Bool) {
+        _ = presentationView.handle("searchOpen", [.bool(true), .bool(animated)])
+        if !isResponder { takeKeyboard() }
     }
     func setWidth(_ width: CGFloat, animated: Bool) {
         guard presentationView.frame.width != width else { return }
@@ -116,7 +116,7 @@ final class ChatSearchView {
     func cancelEmojiToken(animated: Bool) { showToken("none", animated: animated) }
     private func showToken(_ kind: String, animated: Bool) {
         _ = presentationView.handle("searchToken", [.string(kind)])
-        change(state: .Focus, animated)
+        focus(animated)
         onSearch?("searchText", .init(state: state, request: query, responder: true))
     }
 }

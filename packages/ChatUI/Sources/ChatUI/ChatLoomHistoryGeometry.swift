@@ -8,7 +8,6 @@ struct ChatLoomHistoryRows {
     let listTop: CGFloat
     let scrollOffset: CGFloat
     let viewportHeight: CGFloat
-    let maxScrollOffset: CGFloat
 
     var count: Int { offsets.count }
 
@@ -60,6 +59,6 @@ extension ChatLoomHistoryList {
         let heights = rows.rowHeightList
         guard offsets.count == order.count, heights.count == order.count else { return nil }
         return ChatLoomHistoryRows(offsets: offsets, heights: heights, listTop: rows.originY, scrollOffset: scroll.scrollOffset.y,
-                                   viewportHeight: scroll.frame.height, maxScrollOffset: scroll.maxScrollOffset)
+                                   viewportHeight: scroll.frame.height)
     }
 }

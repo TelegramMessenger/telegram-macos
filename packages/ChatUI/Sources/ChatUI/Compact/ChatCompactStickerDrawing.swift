@@ -55,7 +55,7 @@ extension ChatCompactStickerLocationRow {
 }
 
 extension ChatCompactStickerItem {
-    func drawnSticker(textOffset: CGFloat) -> ChatLoomDrawnSticker {
+    func drawnSticker() -> ChatLoomDrawnSticker {
         let content = geometry.content
         var result = ChatLoomDrawnSticker(kind: kind, content: content)
         result.families = ChatLoomDrawnSticker.family(kind)
@@ -80,7 +80,7 @@ extension ChatCompactStickerItem {
             result.regions.append((.status, stamp))
         }
         if let emoji {
-            let origin = content.origin.offsetBy(dx: textOffset, dy: 0)
+            let origin = content.origin
             let size = emoji.layoutSize
             result.parts.append(.init(suffix: "t", text: .init(emoji, drawingSize: size, origin: origin), slot: .body))
             result.texts.append(.init(frame: CGRect(origin: origin, size: size), layout: emoji, role: .body))

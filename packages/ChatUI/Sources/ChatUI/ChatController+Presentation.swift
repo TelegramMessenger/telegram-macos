@@ -112,7 +112,7 @@ extension ChatController {
         }
 
         if chrome?["header"]?.isTruthy == true {
-            genericView.bubblesView.updatePresentation(value, force: true)
+            genericView.bubblesView.updatePresentation(value)
             genericView.updateHeader(value, animated)
             if appliedInitialHistory && value.searchMode.inSearch && !oldValue.searchMode.inSearch { genericView.header.applySearchResponder(animated: false) }
         }

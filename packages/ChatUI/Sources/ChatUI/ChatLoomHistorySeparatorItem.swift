@@ -43,7 +43,6 @@ class ChatLoomHistorySeparatorItem: ChatHistoryStickItem, ChatHistorySeparatorEn
 
     struct Layout {
         let service: LoomHostTextLayout?
-        let width: CGFloat
         let untruncatedWidth: CGFloat
         let isTruncated: Bool
     }
@@ -102,7 +101,7 @@ class ChatLoomHistorySeparatorItem: ChatHistoryStickItem, ChatHistorySeparatorEn
     private static func prepare(_ source: ChatTextSpans, width: CGFloat) -> Layout {
         let result = source.layout(width: width, lines: 1, alignment: .center, mode: .singleLine, systemBaseline: false)
         let natural = result?.truncated == true ? source.layout(width: .greatestFiniteMagnitude, lines: 1, alignment: .center, mode: .singleLine, systemBaseline: false) : result
-        return Layout(service: result?.host, width: width, untruncatedWidth: natural?.lineGeometry.first?.width ?? 0, isTruncated: result?.truncated ?? false)
+        return Layout(service: result?.host, untruncatedWidth: natural?.lineGeometry.first?.width ?? 0, isTruncated: result?.truncated ?? false)
     }
 
     override var stableId: AnyHashable { entry.stableId }

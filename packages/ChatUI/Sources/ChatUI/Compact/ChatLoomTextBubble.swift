@@ -495,7 +495,6 @@ struct ChatLoomBubbleBackdrop {
     let images: (fill: LoomPixelImage, mask: LoomPixelImage)?
     let slice: String
     let assetScale: CGFloat
-    var maskName: String? = nil
     var outgoing = false
 
     static func append(_ backdrop: Self?, to pictures: inout [LoomPixelImage]) -> Bool {
@@ -534,14 +533,12 @@ struct ChatLoomBubbleBackdrop {
         fill: LoomPixelImage,
         mask: LoomPixelImage,
         slice: String,
-        assetScale: CGFloat,
-        maskName: String? = nil
+        assetScale: CGFloat
     ) {
         self.frame = frame
         self.images = (fill, mask)
         self.slice = slice
         self.assetScale = assetScale
-        self.maskName = maskName
     }
 }
 
@@ -1032,7 +1029,7 @@ struct ChatLoomTextBubble {
             let (markValues, boxValues) = extras.decorationValues(names: names, markStart: markStart)
             let timeOrigin = time?.origin ?? .zero, leadOrigin = extras.lead?.origin ?? .zero
             var facts = Facts(assetScale: assetScale, fm: fillMode, slice: slice,
-                              fill: isList ? nil : names[0], mask: isList ? nil : backdrop.maskName ?? names[1],
+                              fill: isList ? nil : names[0], mask: isList ? nil : names[1],
                               state: stateIndex.map { names[$0] }, read: readIndex.map { names[$0] },
                               direct: shape == .direct, list: isList, out: backdrop.outgoing,
                               boxes: boxValues, marks: markValues, media: [], parts: partValues,
@@ -1154,7 +1151,6 @@ final class ChatLoomDrawnRows: LoomRowDataSource {
     var inlineEmoji: ChatLoomDrawnInlineEmoji { images.inlineEmoji }
     let committedEntryLimit: Int
     let committedCostLimit: Int
-    let textOffset: CGFloat
     let shape: ChatLoomBubbleShape
     let showsHostedBackdrops: Bool
     let families: ChatLoomBubbleFamilies
@@ -1194,8 +1190,7 @@ final class ChatLoomDrawnRows: LoomRowDataSource {
         current.compactMapValues { leases[$0]?.decision.registration }
     }
 
-    init(textOffset: CGFloat, shape: ChatLoomBubbleShape = .masked, options: Options = .init()) {
-        self.textOffset = textOffset
+    init(shape: ChatLoomBubbleShape = .masked, options: Options = .init()) {
         self.shape = shape
         self.showsHostedBackdrops = options.showsHostedBackdrops
         self.families = options.families

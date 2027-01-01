@@ -28,7 +28,7 @@ extension ChatController {
 
         if let contents = mode.customChatContents {
             show(contents.kindUpdated) { chat, _ in
-                chat.genericView.bubblesView.updatePresentation(chat.chatInteraction.presentation, force: true)
+                chat.genericView.bubblesView.updatePresentation(chat.chatInteraction.presentation)
                 chat.genericView.inputView.updatePlaceholder()
             }
             show(contents.setupPanel) { chat, panel in

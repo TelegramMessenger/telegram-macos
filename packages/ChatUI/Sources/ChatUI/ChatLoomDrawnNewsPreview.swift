@@ -51,7 +51,7 @@ enum ChatLoomDrawnNewsPreview {
         return layout
     }
 
-    static func prepare(_ layout: WPArticleLayout, message: EngineRawMessage, host: ChatLoomWebpageHost, scale: CGFloat) -> Prepared? {
+    static func prepare(_ layout: WPArticleLayout, message: EngineRawMessage, host: ChatLoomWebpageHost) -> Prepared? {
         let size = layout.size
         guard ChatLoomDrawnWebpage.eligible(layout), ChatLoomDrawnRecord.validRect(CGRect(origin: .zero, size: size)),
               let backdrop = ChatLoomBubbleBackdrop.list(width: size.width, height: size.height) else { return nil }

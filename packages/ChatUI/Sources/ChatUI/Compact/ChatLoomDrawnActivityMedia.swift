@@ -75,7 +75,7 @@ private final class ChatLoomDrawnActivityBlackHole: LoomSlotView {
         guard let id else { return }
         let removed = parts.subtracting(next)
         next.subtracting(parts).forEach { ChatLoomDrawnActivityMotion.add($0, id) }
-        if !parts.contains(.blackHole), next.contains(.blackHole), ChatLoomDrawnActivityMotion.consumeFade(.blackHole, id) { hole.handle("fadeIn") }
+        if !parts.contains(.blackHole), next.contains(.blackHole), ChatLoomDrawnActivityMotion.consumeFade(id) { hole.handle("fadeIn") }
         parts = next
         if !removed.isEmpty, let item { ChatLoomDrawnActivityMotion.concealAfterBang(item) }
         removed.forEach { ChatLoomDrawnActivityMotion.remove($0, id) }

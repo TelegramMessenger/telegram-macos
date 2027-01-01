@@ -414,7 +414,7 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         return .init(peer: peer, message: firstMessage, frame: ChatRowGeometry.avatarFrame(leftInset: leftInset, rowHeight: height - bubbleGapDelta, isBubbled: true))
     }
 
-    func drawnBubble(width: CGFloat, textOffset _: CGFloat, backingScale: CGFloat) -> ChatLoomTextBubble? {
+    func drawnBubble(width: CGFloat, backingScale: CGFloat) -> ChatLoomTextBubble? {
         guard let geometry, geometry.drawable, geometry.rowWidth == width, oldWidth == width else { return nil }
         if case let .gift(gift) = card {
             return ChatLoomDrawnGiveaway.drawGift(gift, geometry: geometry, row: self, width: width)
@@ -469,7 +469,7 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         case let .adPreview(ad):
             guard let message = firstMessage else { return nil }
             if !isBubbled { chrome.families.insert(.listMode) }
-            return ad.draw(message: message, host: self, isBubbled: isBubbled, scale: presentation.scaleFactor, chrome: &chrome)
+            return ad.draw(message: message, host: self, isBubbled: isBubbled, chrome: &chrome)
         case .gift:
             return nil
         }

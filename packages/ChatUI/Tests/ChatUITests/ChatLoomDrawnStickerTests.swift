@@ -39,7 +39,7 @@ final class ChatLoomDrawnStickerTests: ChatUITestCase {
         XCTAssertEqual(ChatLoomDrawnSticker.family(.bigEmoji), .bigEmoji)
 
         let palette = LoomTheme.light.identity
-        let scope = ChatLoomDrawnRows(textOffset: 0, options: .init(measures: true, families: .all))
+        let scope = ChatLoomDrawnRows(options: .init(measures: true, families: .all))
         let token = NSObject()
         let firstSticker = try sticker()
         scope.begin(token, key: 7, revision: 1, palette: palette, candidate: .sticker(firstSticker))
@@ -67,7 +67,7 @@ final class ChatLoomDrawnStickerTests: ChatUITestCase {
         XCTAssertEqual(sources(diceRec["media"]), ["\(ChatLoomDrawnSticker.mediaSourcePrefix)2"])
         scope.end(token)
 
-        let off = ChatLoomDrawnRows(textOffset: 0, options: .init(measures: true, families: ChatLoomBubbleFamilies.all.subtracting(.stickers)))
+        let off = ChatLoomDrawnRows(options: .init(measures: true, families: ChatLoomBubbleFamilies.all.subtracting(.stickers)))
         let first = NSObject(), second = NSObject(), third = NSObject()
         let offSticker = try sticker()
         off.begin(first, key: 1, revision: 1, palette: palette, candidate: .sticker(offSticker))
@@ -97,7 +97,7 @@ final class ChatLoomDrawnStickerTests: ChatUITestCase {
         XCTAssertEqual(ChatLoomTextBubble.textFamilies(story), [.richText])
         XCTAssertEqual(try XCTUnwrap(ChatLoomDrawnSticker.embeddedLayout(story, drawingSize: story.layoutSize, paletteIdentity: 1)).origins.map(\.y), story.lines.map(\.frame.minY))
 
-        let scope = ChatLoomDrawnRows(textOffset: 0, options: .init(families: .all))
+        let scope = ChatLoomDrawnRows(options: .init(families: .all))
         scope.rowItem = { _ in nil }
         let content = CGRect(x: 320, y: 6, width: 120, height: 60)
         let body = text("😀😎", size: 40, bigEmoji: true).selectable(alwaysStaticItems: true)

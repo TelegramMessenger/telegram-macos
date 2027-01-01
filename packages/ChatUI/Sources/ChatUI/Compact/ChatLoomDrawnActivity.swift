@@ -214,7 +214,7 @@ extension ChatLoomDrawnCard {
                 })
             }
             if compacting, !wasRunning, seen {
-                ActivityMotion.requestFade(.blackHole, id)
+                ActivityMotion.requestFade(id)
             }
         }
         let badgeDelay = 3.01

@@ -12,9 +12,7 @@ final class ChatCompactEmbeddedCardItem: HostedRowItem, ChatSurfaceRow {
         let padding: CGFloat
     }
 
-    let entry: ChatHistoryEntry
     let card: ChatEmbeddedCard
-    let revision: Int
     private let measureLayout: (CGFloat) -> Layout?
     private var layout: Layout
     private var contentHeight: CGFloat = 0
@@ -30,9 +28,7 @@ final class ChatCompactEmbeddedCardItem: HostedRowItem, ChatSurfaceRow {
 
     private init(_ size: NSSize, entry: ChatHistoryEntry, card: ChatEmbeddedCard, initial: Layout,
                  measureLayout: @escaping (CGFloat) -> Layout?) {
-        self.entry = entry
         self.card = card
-        self.revision = card.revision
         self.measureLayout = measureLayout
         self.layout = initial
         super.init(size, stableId: entry.stableId)

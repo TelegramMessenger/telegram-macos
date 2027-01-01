@@ -176,7 +176,7 @@ extension ChatLoomHistoryList {
                 || (rowContextChanged && Self.isUnsupportedWarning(item) && owner.token(for: key) != nil)
                 || (stale.contains(key) && item.oldWidth == width.points) || retry.contains(key) || forced.contains(key)
             let signal = hasNewSignals
-                ? ChatHistoryPublicationPolicy.signal(flightReturned: false, inserted: publication.inserted.contains(item.stableId),
+                ? ChatHistoryPublicationPolicy.signal(inserted: publication.inserted.contains(item.stableId),
                                                       morphing: publication.morphing.contains(item.stableId))
                 : []
             let insert = signal.contains(.insert) ? revision : 0

@@ -63,12 +63,12 @@ struct ChatLoomDrawnElement {
         Self(kind: .rect, id: id, frame: frame, color: color, radius: radius)
     }
 
-    static func circle(_ id: String, _ frame: CGRect, color: PlatformColor?, border: PlatformColor? = nil, width: CGFloat = 0) -> Self {
-        Self(kind: .circle, id: id, frame: frame, color: color, borderColor: border, borderWidth: width)
+    static func circle(_ id: String, _ frame: CGRect, color: PlatformColor?) -> Self {
+        Self(kind: .circle, id: id, frame: frame, color: color)
     }
 
-    static func source(_ id: String, _ name: String, _ frame: CGRect, radius: CGFloat = 0, mode: String = "fill") -> Self {
-        Self(kind: .image, id: id, frame: frame, radius: radius, name: name, mode: mode)
+    static func source(_ id: String, _ name: String, _ frame: CGRect, mode: String = "fill") -> Self {
+        Self(kind: .image, id: id, frame: frame, name: name, mode: mode)
     }
 
     static func source(_ id: String, _ label: ChatLoomDrawnWebpage.Label, _ frame: CGRect) -> Self {
@@ -259,7 +259,7 @@ struct ChatLoomDrawnChrome {
         others.append(ChatLoomDrawnTextSource(frame: frame, layout: layout, role: role, selectable: selectable))
     }
 
-    func bubble(body: ChatLoomTextBubble.Text, bodyRole: ChatLoomDrawnTextSource.Role? = nil, bodySelectable: Bool = true, backdrop: ChatLoomBubbleBackdrop? = nil) -> ChatLoomTextBubble {
+    func bubble(body: ChatLoomTextBubble.Text, bodyRole: ChatLoomDrawnTextSource.Role? = nil, bodySelectable: Bool = true) -> ChatLoomTextBubble {
         var extras = self.extras, texts = heads
         if let bodyRole {
             texts.append(ChatLoomDrawnTextSource(frame: CGRect(origin: body.origin, size: body.drawingSize), layout: body.layout, role: bodyRole, selectable: bodySelectable))
@@ -270,7 +270,7 @@ struct ChatLoomDrawnChrome {
             texts.append(ChatLoomDrawnText(frame: stamp, layout: time.layout, role: .time, selectable: false))
         }
         extras.texts = texts
-        return ChatLoomTextBubble(backdrop: backdrop ?? self.backdrop, body: body, time: time, state: state, read: read,
+        return ChatLoomTextBubble(backdrop: backdrop, body: body, time: time, state: state, read: read,
                                   fillMode: fillMode, extras: extras, families: families, chrome: rowChrome)
     }
 }

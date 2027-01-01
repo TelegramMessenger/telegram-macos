@@ -123,7 +123,7 @@ public enum ChatMessagePreview {
         layout.measure(width: column)
         let hostStarted = PlatformClock.now
         let host = ChatLoomDrawnNewsPreviewHost(layout)
-        guard let drawn = ChatLoomDrawnNewsPreview.prepare(layout, message: message, host: host, scale: System.backingScale) else { return nil }
+        guard let drawn = ChatLoomDrawnNewsPreview.prepare(layout, message: message, host: host) else { return nil }
         let hostEnded = PlatformClock.now
         let rowTop = ChatCompactRowGeometry.listTopOffset
         let cropY = rowTop - newsTextTop
@@ -156,7 +156,7 @@ public enum ChatMessagePreview {
         guard let item = ChatCompactTextItem(CGSize(width: width, height: 0), entry: entry, interaction: interaction,
                                              presentation: presentation, channelCommentButton: nil) else { return nil }
         _ = item.makeSize(width, oldWidth: 0)
-        guard let row = item.textRowLayout(width: width, textOffset: 0) else { return nil }
+        guard let row = item.textRowLayout(width: width) else { return nil }
         if !row.hidesBody {
             let body = row.body
             let textUse = row.families.intersection([.links, .entities, .richText])

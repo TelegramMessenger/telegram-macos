@@ -44,7 +44,7 @@ extension ChatHistoryMediaModeTests {
             let message = row.withUpdatedText("").withUpdatedMedia([poll])
             let card = try XCTUnwrap(ChatCompactCardItem.make(size, entry: bubbleTestEntry(message, isRead: false), interaction: interaction, presentation: theme))
             _ = card.makeSize(size.width, oldWidth: 0)
-            XCTAssertNotNil(card.drawnBubble(width: size.width, textOffset: 0, backingScale: 2))
+            XCTAssertNotNil(card.drawnBubble(width: size.width, backingScale: 2))
         }
     }
 }

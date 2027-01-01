@@ -16,7 +16,7 @@ final class ChatLoomHistoryTierBFlowTests: XCTestCase {
     fileprivate static func rows(heights: [CGFloat], offset: CGFloat, viewport: CGFloat = 400, listTop: CGFloat = 0) -> ChatLoomHistoryRows {
         var offsets: [CGFloat] = [], y: CGFloat = 0
         for height in heights { offsets.append(y); y += height }
-        return ChatLoomHistoryRows(offsets: offsets, heights: heights, listTop: listTop, scrollOffset: offset, viewportHeight: viewport, maxScrollOffset: max(0, listTop + y - viewport))
+        return ChatLoomHistoryRows(offsets: offsets, heights: heights, listTop: listTop, scrollOffset: offset, viewportHeight: viewport)
     }
 
     func testEdgeInsertionAcrossCollectionLimitPublishesFullSnapshot() throws {

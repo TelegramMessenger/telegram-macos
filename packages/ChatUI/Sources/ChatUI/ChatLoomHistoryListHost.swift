@@ -304,24 +304,24 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
             refreshingDrawnRows = false
             scheduleDrawnRefresh()
         }
-        syncRows(animated: false, measurement: true)
+        syncRows(measurement: true)
         model.presentClip()
         surfaceDidChange()
     }
 
     func selectionPresenceChanged() {
-        syncRows(animated: false, selection: true)
+        syncRows(selection: true)
         model.presentClip()
     }
 
-    private func syncRows(animated: Bool = true, measurement: Bool = false, selection: Bool = false) {
+    private func syncRows(measurement: Bool = false, selection: Bool = false) {
         let items = model.list
         guard !items.isEmpty || !list.order.isEmpty else { return }
         let prepared = model.prepareEngineRepublish(cause: measurement ? .width : .history)
         Platform.current.compositor.begin(animated: nil)
         defer { Platform.current.compositor.commit() }
         publish(holding: prepared?.hold) {
-            list.set(newestFirst: items, animated: animated && !list.order.isEmpty && prepared == nil, drawnWidth: drawnWidth, measurement: measurement, selection: selection)
+            list.set(newestFirst: items, animated: false, drawnWidth: drawnWidth, measurement: measurement, selection: selection)
         }
         if let prepared { model.finishEngineRepublish(prepared.decision) }
         scheduleDrawnRefresh()
@@ -329,7 +329,7 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
     }
 
     func republishMeasuredRows() {
-        syncRows(animated: false)
+        syncRows()
     }
 
     var hasPendingDrawnResizeRefresh: Bool {

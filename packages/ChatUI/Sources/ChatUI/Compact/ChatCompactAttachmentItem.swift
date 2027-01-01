@@ -412,7 +412,7 @@ final class ChatCompactAttachmentItem: ChatCompactBubbleItem, ChatCompactMediaCh
         }
         guard drawn.addReactions(layout.reactions) else { return nil }
         drawn.addMarkup(markup, bubble: isBubbled ? layout.bubble : nil, content: layout.content, above: [layout.captionFrame, layout.reactions], leading: leading)
-        drawn.addSingleTrack(self, message: attachment, file: file, parameters: parameters)
+        drawn.addSingleTrack(message: attachment, file: file, parameters: parameters)
         return drawn
     }
 

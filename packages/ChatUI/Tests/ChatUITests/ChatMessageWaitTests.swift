@@ -107,7 +107,7 @@ extension ChatHistoryMediaModeTests {
             let message = cardMessage(chat: peer, media: [TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: Namespaces.Media.CloudWebpage, id: 1), content: .Loaded(content))]).withUpdatedText(url)
             let width: CGFloat = 460
             let item = try XCTUnwrap(prepareRows([bubbleTestEntry(message, isRead: false)], interaction: interaction, width: width).first as? ChatCompactTextItem)
-            let layout = try XCTUnwrap(item.textRowLayout(width: width, textOffset: 0))
+            let layout = try XCTUnwrap(item.textRowLayout(width: width))
             let card = try XCTUnwrap(layout.extras.anchors.first { $0.id == "webpage" })
             let target = ChatLoomDrawnRowTarget(key: 1, item: item, actions: .compactMessage(item, message: message), row: CGRect(x: 0, y: 0, width: width, height: item.height), dx: 0, bubble: layout.backdrop.frame, time: nil, texts: [], body: nil, selectables: [], regions: layout.extras.regions, anchors: layout.extras.anchors)
             for id in ["webpage:media", "webpage:action"] {

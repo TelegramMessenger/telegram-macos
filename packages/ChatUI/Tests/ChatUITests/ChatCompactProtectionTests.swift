@@ -143,7 +143,7 @@ extension ChatHistoryMediaModeTests {
             XCTAssertFalse(item.drawnStickerPlays)
             XCTAssertNil(item.staticSticker)
             _ = item.makeSize(460, oldWidth: 0)
-            let drawn = item.drawnSticker(textOffset: 0)
+            let drawn = item.drawnSticker()
             XCTAssertFalse(drawn.hostsMedia)
             let placeholder = try XCTUnwrap(drawn.parts.first { $0.suffix == "lk" })
             guard case let .box(index) = placeholder.slot else { return XCTFail("placeholder text sits in its box") }

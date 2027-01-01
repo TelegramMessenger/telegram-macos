@@ -16,7 +16,7 @@ import InputView
 
 extension ChatLoomTextBubbleTests {
     func testIdleEvictionDocumentReplacementAndPublishedRowStaging() throws {
-        let scope = ChatLoomDrawnRows(textOffset: 0, options: .init(measures: true))
+        let scope = ChatLoomDrawnRows(options: .init(measures: true))
         let candidate = bubble(text("A realized row"), mask: try image()), document = try ChatLiveRowsScene.document()
         var palette = LoomTheme.light; palette.images = { [weak images = scope.images] in images?.image($0) }
         let key = 35
@@ -59,7 +59,7 @@ extension ChatLoomTextBubbleTests {
         XCTAssertTrue(rebound && view.reveal(id: "m\(key)", animated: false, flash: false))
         XCTAssertTrue(scope.token(for: key) != newToken && Set(lifetimes).count == lifetimes.count && lifetimes.count >= 3)
 
-        let owner = ChatLoomDrawnRows(textOffset: 0, shape: .direct, options: .init(measures: true))
+        let owner = ChatLoomDrawnRows(shape: .direct, options: .init(measures: true))
         var listCtx = LoomUIContext(theme: .light, localize: { $0 }); listCtx.libraries = listCtx.libraries.merged(with: LoomLibraries.rowData(owner))
         let listView = LoomView(document: document, context: listCtx, initialState: ["rows": .list([])], frame: CGRect(x: 0, y: 0, width: 320, height: 120), trust: .app, startsSources: false, rendersInitially: false, hostTextRegistry: owner.registry)
         let list = ChatLoomHistoryList(attaching: listView, presentation: theme, owner: owner, context: nil)

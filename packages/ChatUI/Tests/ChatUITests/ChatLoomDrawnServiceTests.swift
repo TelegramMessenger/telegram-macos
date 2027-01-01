@@ -11,7 +11,7 @@ final class ChatLoomDrawnServiceTests: ChatUITestCase {
     func testServiceLayersArtworkTopicLineAndClippedInteractiveTexts() throws {
         XCTAssertFalse(ChatLoomDrawnService.handles(HostedRowItem(NSMakeSize(400, 30))))
         let assets: [ChatLoomDrawnService.Asset] = [.topicAvatar, .topicIcon]
-        let owner = ChatLoomDrawnRows(textOffset: 0)
+        let owner = ChatLoomDrawnRows()
         let token = NSObject()
         let body = text("Alice joined"), inner = text("Gift")
         var service = ChatLoomDrawnService(kind: .service)
@@ -42,7 +42,7 @@ final class ChatLoomDrawnServiceTests: ChatUITestCase {
     }
 
     func testSharedCardArtworkReleasesWithLastLease() throws {
-        let owner = ChatLoomDrawnRows(textOffset: 0, options: .init(imageLimit: 0, families: .all))
+        let owner = ChatLoomDrawnRows(options: .init(imageLimit: 0, families: .all))
         let image = try makeChatTestImage(CGSize(width: 12, height: 12), gray: 1)
         var card = ChatLoomDrawnCard(kind: .gift, families: .serviceCards)
         card.add(.picture(image, CGRect(x: 1, y: 1, width: 12, height: 12), flipped: false))

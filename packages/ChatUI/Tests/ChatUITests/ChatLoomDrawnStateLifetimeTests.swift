@@ -22,7 +22,7 @@ final class ChatLoomDrawnStateLifetimeTests: ChatUITestCase {
         weak var weakActions: ChatLoomDrawnRowActionsState?
         let cardDisposed = Flag(), fetchDisposed = Flag()
         autoreleasepool {
-            let rows = ChatLoomDrawnRows(textOffset: 0)
+            let rows = ChatLoomDrawnRows()
             let card = rows.cardState
             card.observe(1, "pending", signal: { self.pending(cardDisposed) as Signal<Int, NoError> })
             let actions = ChatLoomDrawnRowActionsState.state(for: rows)
@@ -37,7 +37,7 @@ final class ChatLoomDrawnStateLifetimeTests: ChatUITestCase {
         XCTAssertNil(weakActions)
         XCTAssertTrue(cardDisposed.value && fetchDisposed.value)
 
-        let liveRows = ChatLoomDrawnRows(textOffset: 0)
+        let liveRows = ChatLoomDrawnRows()
         weak var liveCard: ChatLoomDrawnCardState?
         weak var liveActions: ChatLoomDrawnRowActionsState?
         let kept = Flag()
@@ -55,7 +55,7 @@ final class ChatLoomDrawnStateLifetimeTests: ChatUITestCase {
     }
 
     func testActionStateFetchLifecycleAndLocalResourceCompletion() {
-        let rows = ChatLoomDrawnRows(textOffset: 0)
+        let rows = ChatLoomDrawnRows()
         let state = ChatLoomDrawnRowActionsState.state(for: rows)
 
         let pendingVideo = Flag()

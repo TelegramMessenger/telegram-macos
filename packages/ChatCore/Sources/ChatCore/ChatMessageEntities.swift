@@ -205,7 +205,7 @@ public enum ChatMessageEntities {
 }
 
 extension ChatTextSpans {
-    public func captionSpans(playOnce: Bool = false) -> LoomCaptionSpans {
+    public func captionSpans() -> LoomCaptionSpans {
         var formats: [(range: NSRange, format: LoomCaptionSpans.Format)] = links.map { ($0.range, .link($0.value)) }
         for run in spans.rich.runs where run.underline { formats.append((run.range, .linkUnderline)) }
         for (range, mark) in marks {
@@ -238,8 +238,7 @@ extension ChatTextSpans {
         }
         for emoji in emojis {
             if let attribute = emoji.sticker.customEmojiAttribute { formats.append((emoji.range, .customEmoji(attribute))) }
-            let sticker = playOnce ? InlineStickerItem(source: emoji.sticker.source, playPolicy: .onceEnd) : emoji.sticker
-            formats.append((emoji.range, .embedded(sticker)))
+            formats.append((emoji.range, .embedded(emoji.sticker)))
         }
         return LoomCaptionSpans(spans: labelSpans, formats: formats)
     }

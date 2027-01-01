@@ -1242,7 +1242,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         return first
     }
 
-    func textRowLayout(width: CGFloat, textOffset: CGFloat) -> ChatLoomTextBubble? {
+    func textRowLayout(width: CGFloat) -> ChatLoomTextBubble? {
         if isList, width.isFinite, width > 0, measuredWidth == width, measuredSelecting != selecting {
             measure(width)
         }
@@ -1264,7 +1264,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         if outgoingFill.isGradient { families.insert(.gradient) }
         let content = geometry.contentFrame
         let stamp = geometry.stampFrame
-        let origin = CGPoint(x: content.minX + textOffset, y: content.minY + (webpageAbove ? (webpageLayout?.size.height ?? 0) + ChatCompactRowGeometry.webpageInset - 1 : 0))
+        let origin = CGPoint(x: content.minX, y: content.minY + (webpageAbove ? (webpageLayout?.size.height ?? 0) + ChatCompactRowGeometry.webpageInset - 1 : 0))
         var extras = ChatLoomTextBubble.Extras()
         let bodyText: ChatLoomTextBubble.Text?
         if let appUpdate, let appUpdateLayout {

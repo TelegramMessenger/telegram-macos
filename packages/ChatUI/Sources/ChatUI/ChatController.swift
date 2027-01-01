@@ -728,7 +728,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         let list = genericView.loomHistoryList.list
         for row in historyMessages() {
             guard let message = row.message, isOwnAgentMessage(EngineMessage(message)), message.text.trimmingCharacters(in: .whitespacesAndNewlines) == pending.text else { continue }
-            if row.view == nil { list.refreshRowView(for: row) }
+            if row.view == nil { list.refreshRowViews() }
             guard row.view == nil, let drawn = list.drawnGlow(for: row) else { continue }
             guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return }
             agentGlowText = nil
@@ -1228,7 +1228,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
                                        processed: loading?["process"]?.isTruthy == true, reply: loading?["reply"]?.isTruthy == true)
             }
         }
-        let closePinned = genericView.updateHistorySearch(chatInteraction.presentation, animated: transition.animated)
+        let closePinned = genericView.updateHistorySearch(chatInteraction.presentation)
 
         updateInteractiveReading()
         chatInteraction.invokeInitialAction(includeAuto: true, animated: false)

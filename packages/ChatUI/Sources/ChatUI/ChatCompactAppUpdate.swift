@@ -91,8 +91,8 @@ final class ChatCompactAppUpdate {
         return layout
     }
 
-    static func measure(_ value: Value, proposal: CGFloat, document: Document? = nil) -> Layout? {
-        guard let document = document ?? (try? source.bundledDocument()) else { return nil }
+    static func measure(_ value: Value, proposal: CGFloat) -> Layout? {
+        guard let document = try? source.bundledDocument() else { return nil }
         var toggle: CGRect?
         var tailMaxX: CGFloat = 0
         var texts: [Text] = []

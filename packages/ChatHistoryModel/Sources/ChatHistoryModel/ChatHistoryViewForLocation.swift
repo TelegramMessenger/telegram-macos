@@ -66,7 +66,6 @@ public enum ChatHistoryViewScrollPosition: Equatable {
 public struct ChatHistoryCombinedInitialData {
     public var initialData: EngineInitialMessageHistoryData? = nil
     public var buttonKeyboardMessage: EngineRawMessage? = nil
-    public var cachedData: EngineCachedPeerData? = nil
     public var cachedDataMessages: [EngineMessage.Id: [EngineRawMessage]]? = nil
     public var limitsConfiguration: LimitsConfiguration = .defaultValue
     public var autoplayMedia: AutoplayMediaPreferences = .defaultSettings
@@ -265,8 +264,6 @@ private func extractAdditionalData(view: EngineRawMessageHistoryView, initialDat
     var result = ChatHistoryCombinedInitialData(initialData: initialData, buttonKeyboardMessage: view.topTaggedMessages.first)
     for data in view.additionalData {
         switch data {
-        case let .cachedPeerData(id, value) where chatLocation == .peer(id):
-            result.cachedData = value
         case let .cachedPeerDataMessages(id, value) where chatLocation == .peer(id):
             result.cachedDataMessages = value?.mapValues { [$0] }
         case let .message(messageId, messages): result.cachedDataMessages = [messageId: messages]
@@ -322,14 +319,14 @@ public extension Signal where E == FetchChannelReplyThreadMessageError {
     }
 }
 
-public func fetchAndPreloadReplyThreadInfo(context: any AccountContextProtocol, messageId: EngineMessage.Id, atMessageId: EngineMessage.Id? = nil, preload: Bool = true) -> Signal<ThreadInfo, FetchChannelReplyThreadMessageError> {
-    context.engine.messages.fetchChannelReplyThreadMessage(messageId: messageId, atMessageId: atMessageId?.id)
+public func fetchAndPreloadReplyThreadInfo(context: any AccountContextProtocol, messageId: EngineMessage.Id, preload: Bool = true) -> Signal<ThreadInfo, FetchChannelReplyThreadMessageError> {
+    context.engine.messages.fetchChannelReplyThreadMessage(messageId: messageId, atMessageId: nil)
     |> mapToSignal { replyThreadMessage -> Signal<ThreadInfo, FetchChannelReplyThreadMessageError> in
         let info = ThreadInfo(message: replyThreadMessage, contextHolder: Atomic(value: nil))
         guard preload, !replyThreadMessage.isNotAvailable else { return .single(info) }
         let input: ChatHistoryLocation = switch replyThreadMessage.initialAnchor {
         case .automatic:
-            atMessageId.map { .InitialSearch(location: .id($0, nil, nil), count: 40) } ?? .Initial(count: 40, scrollPosition: nil)
+            .Initial(count: 40, scrollPosition: nil)
         case let .lowerBoundMessage(index):
             .Navigation(index: .message(index), anchorIndex: .message(index), count: 40, side: .upper)
         }

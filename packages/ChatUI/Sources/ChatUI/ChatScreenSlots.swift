@@ -27,7 +27,7 @@ final class ChatScreenSlots {
         let control: LoomNativeControl
         let order: Int
         let placement: ChatScreenPlacement?
-        var silent: Bool
+        var silent = false
 
         var value: Value {
             ["id": .string(id), "kind": placement.map { .string($0.rawValue) } ?? .null, "silent": .bool(silent)]
@@ -90,14 +90,14 @@ final class ChatScreenSlots {
     }
 
     private func insert(_ control: LoomNativeControl, slot: ChatScreenSlot, placement: ChatScreenPlacement? = nil,
-                        below: Bool = false, silent: Bool = false, relativeTo other: ObjectIdentifier?) {
+                        below: Bool = false, relativeTo other: ObjectIdentifier?) {
         prune()
         forget(control)
         mounted += 1
         if slot == .history {
             Hosts.current.sink(control.view)
         }
-        let member = Member(id: "\(slot.media):\(mounted)", control: control, order: mounted, placement: placement, silent: silent)
+        let member = Member(id: "\(slot.media):\(mounted)", control: control, order: mounted, placement: placement)
         var list = members[slot] ?? []
         if let other, let index = list.firstIndex(where: { ObjectIdentifier($0.control.view) == other }) {
             list.insert(member, at: below ? index : index + 1)

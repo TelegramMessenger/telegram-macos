@@ -12,15 +12,13 @@ final class ChatResizableSpans {
     let spans: ChatTextSpans
     private let lines: Int
     private let alignment: LoomTextAlignment
-    private let mayItems: Bool
     private let alwaysStaticItems: Bool
     private var measured: (width: CGFloat, text: ChatHostSelectableText?)?
 
-    init(_ spans: ChatTextSpans, lines: Int = 0, alignment: LoomTextAlignment = .natural, mayItems: Bool = true, alwaysStaticItems: Bool = false) {
+    init(_ spans: ChatTextSpans, lines: Int = 0, alignment: LoomTextAlignment = .natural, alwaysStaticItems: Bool = false) {
         self.spans = spans
         self.lines = lines
         self.alignment = alignment
-        self.mayItems = mayItems
         self.alwaysStaticItems = alwaysStaticItems
     }
 
@@ -33,8 +31,7 @@ final class ChatResizableSpans {
             measured = (width, nil)
             return
         }
-        measured = (width, ChatHostSelectableText(host: spans.decorated(layout.host), value: spans,
-                                                  mayItems: mayItems, alwaysStaticItems: alwaysStaticItems))
+        measured = (width, ChatHostSelectableText(host: spans.decorated(layout.host), value: spans, alwaysStaticItems: alwaysStaticItems))
     }
 }
 
@@ -71,11 +68,11 @@ final class ChatHostSelectableText: ChatLaidOutText {
     var drawnLineHeight: CGFloat { host.lineHeight }
 
     convenience init?(_ source: ChatTextSpans, width: CGFloat, lines: Int = 0, alignment: LoomTextAlignment = .natural,
-                             mode: LoomTextLineMode = .compact, truncation: LoomTextTruncation = .end,
+                             mode: LoomTextLineMode = .compact,
                              interactions: TextViewInteractions = TextViewInteractions(), mayItems: Bool = false,
                              alwaysStaticItems: Bool = false, selectText: PlatformColor? = nil, strokeLinks: Bool = false, spoilerColor: PlatformColor? = nil,
                              highlight: (range: NSRange, color: PlatformColor)? = nil) {
-        guard let layout = source.layout(width: width, lines: lines, alignment: alignment, mode: mode, truncation: truncation) else { return nil }
+        guard let layout = source.layout(width: width, lines: lines, alignment: alignment, mode: mode) else { return nil }
         let decorated = source.decorated(layout.host, strokesLink: strokeLinks ? { interactions.isDomainLink($0, $1) } : nil,
                                          highlight: highlight)
         guard source.emojis.isEmpty || ChatLoomHostTextFeatures.configured.contains(.emoji) else { return nil }

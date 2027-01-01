@@ -61,7 +61,7 @@ struct ChatCompactAdPreview {
         return Self(ad: ad, layout: layout, width: width)
     }
 
-    func draw(message: EngineRawMessage, host: ChatLoomWebpageHost, isBubbled: Bool, scale: CGFloat, chrome: inout ChatLoomDrawnChrome) -> ChatLoomTextBubble? {
+    func draw(message: EngineRawMessage, host: ChatLoomWebpageHost, isBubbled: Bool, chrome: inout ChatLoomDrawnChrome) -> ChatLoomTextBubble? {
         let frame = CGRect(origin: CGPoint(x: chrome.content.minX, y: chrome.content.minY + ChatHistoryMetrics.defaultContentInnerInset), size: layout.size)
         let base = chrome
         if !ChatLoomDrawnWebpage.add(layout, frame: frame, message: message, host: host, to: &chrome) {

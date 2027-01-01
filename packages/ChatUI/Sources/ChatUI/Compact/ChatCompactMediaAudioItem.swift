@@ -279,7 +279,7 @@ final class ChatCompactMediaAudioItem: ChatCompactMediaHostedItem, ChatCompactMe
         }
         guard result.addReactions(reactionsLayout == nil ? nil : geometry.reactions) else { return nil }
         result.addMarkup(markup, bubble: isBubbled ? geometry.bubble : nil, content: geometry.media, above: [geometry.caption, geometry.reactions], leading: leading)
-        result.addSingleTrack(self, message: parent, file: file, parameters: parameters)
+        result.addSingleTrack(message: parent, file: file, parameters: parameters)
         return result
     }
 

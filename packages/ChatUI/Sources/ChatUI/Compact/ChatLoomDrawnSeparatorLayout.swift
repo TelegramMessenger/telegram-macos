@@ -41,11 +41,11 @@ extension ChatLoomDrawnService {
     }
 
     static func dateFrames(textSize: CGSize, counterSize: CGSize?, width: CGFloat, height: CGFloat,
-                                  vertical: Bool, list: Bool, floating: Bool, expanded: Bool) -> DateFrames? {
+                                  vertical: Bool, list: Bool) -> DateFrames? {
         let layout = ChatLoomDrawnSeparatorLayout.plan("date", row: [
             "w": .double(width), "h": .double(height), "text": ChatLoomDrawnSeparatorLayout.size(textSize),
             "count": counterSize.map(ChatLoomDrawnSeparatorLayout.size) ?? .null, "vertical": .bool(vertical),
-            "list": .bool(list), "floating": .bool(floating), "expanded": .bool(expanded)
+            "list": .bool(list)
         ], metrics: dateMetrics)
         guard let pill = ChatLoomDrawnSeparatorLayout.frame(layout?["pill"]), ChatLoomDrawnRecord.validRect(pill),
               let text = ChatLoomDrawnSeparatorLayout.frame(layout?["text"]),

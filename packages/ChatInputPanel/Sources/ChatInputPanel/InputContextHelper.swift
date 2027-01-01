@@ -179,7 +179,7 @@ public final class InputContextHelper {
         host.screen.platformView.updateNow()
     }
 
-    func popupEvent(_ name: String, _ values: [Value]) {
+    func popupEvent(_ name: String) {
         if name == "left", !isPresented, let host = loomHost { remove(host) }
         if name == "unanswered" { dismiss() }
     }

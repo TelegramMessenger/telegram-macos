@@ -58,7 +58,7 @@ final class ChatLoomTextBubbleTests: ChatUITestCase {
     }
 
     private func observedCost(_ candidate: ChatLoomTextBubble, palette: Int) throws -> Int {
-        let scope = ChatLoomDrawnRows(textOffset: 0)
+        let scope = ChatLoomDrawnRows()
         scope.begin(NSObject(), key: 1, revision: 1, palette: palette, candidate: .bubble(candidate))
         return try XCTUnwrap(scope.registration(for: 1)).cost
     }
@@ -81,7 +81,7 @@ final class ChatLoomTextBubbleTests: ChatUITestCase {
         XCTAssertEqual(sameSizeLayout.layoutSize, originalLayout.layoutSize)
 
         for measures in [false, true] {
-            let scope = ChatLoomDrawnRows(textOffset: 0, options: .init(measures: measures)), token = NSObject()
+            let scope = ChatLoomDrawnRows(options: .init(measures: measures)), token = NSObject()
             scope.begin(token, key: 7, revision: 1, palette: palette, candidate: .bubble(bubble(originalLayout, mask: mask)))
             let prev = try XCTUnwrap(scope.registration(for: 7))
             let prevCount = scope.registry.count, prevCost = scope.registry.cost
@@ -102,7 +102,7 @@ final class ChatLoomTextBubbleTests: ChatUITestCase {
             if !measures { XCTAssertTrue(scope.starts.isEmpty && scope.attempts.isEmpty && scope.admissions == 0) }
         }
 
-        let scope = ChatLoomDrawnRows(textOffset: 0, options: .init(measures: true))
+        let scope = ChatLoomDrawnRows(options: .init(measures: true))
         let candidate = bubble(text("Same row"), mask: mask), first = NSObject(), second = NSObject()
         scope.begin(first, key: 1, revision: 7, palette: palette, candidate: .bubble(candidate))
         let old = try XCTUnwrap(scope.registration(for: 1))
@@ -125,11 +125,11 @@ final class ChatLoomTextBubbleTests: ChatUITestCase {
 
     func testCountByteImageBudgetsLimitsAndDuplicateBeginRollbacks() throws {
         for limit in [-3, 0, 1, Int.max] {
-            let s = ChatLoomDrawnRows(textOffset: 0, options: .init(entryLimit: limit, costLimit: limit))
+            let s = ChatLoomDrawnRows(options: .init(entryLimit: limit, costLimit: limit))
             XCTAssertEqual(s.committedEntryLimit, limit == Int.max ? ChatLoomDrawnRows.entryLimit / 2 : 0)
             XCTAssertEqual(s.committedCostLimit, limit == Int.max ? ChatLoomDrawnRows.costLimit / 2 : 0)
         }
-        let scope = ChatLoomDrawnRows(textOffset: 0, options: .init(entryLimit: 9, measures: true))
+        let scope = ChatLoomDrawnRows(options: .init(entryLimit: 9, measures: true))
         let mask = try image()
         let stable = bubble(text("Stable"), mask: mask, edited: false)
         let initial = bubble(text("Original"), mask: mask, edited: false)
@@ -172,7 +172,7 @@ final class ChatLoomTextBubbleTests: ChatUITestCase {
         let costly = bubble(text("CCCCCCCCCC"), mask: mask, fill: try image(color: 0.5))
         let committed = try observedCost(stable, palette: palette) + observedCost(second, palette: palette)
         let rejectedCost = try observedCost(costly, palette: palette)
-        let byteScope = ChatLoomDrawnRows(textOffset: 0, options: .init(costLimit: 2 * committed + 1, imageLimit: 2, measures: true))
+        let byteScope = ChatLoomDrawnRows(options: .init(costLimit: 2 * committed + 1, imageLimit: 2, measures: true))
         let o1 = NSObject(), o2 = NSObject(), o3 = NSObject()
         byteScope.begin(o1, key: 1, revision: 1, palette: palette, candidate: .bubble(stable))
         byteScope.begin(o2, key: 2, revision: 1, palette: palette, candidate: .bubble(first))
@@ -185,7 +185,7 @@ final class ChatLoomTextBubbleTests: ChatUITestCase {
         byteScope.finishPublication(previousCount: 0, previousCost: 0)
         XCTAssertTrue(byteScope.images.count == 2 && byteScope.registry.cost == rejectedCost)
 
-        let dupScope = ChatLoomDrawnRows(textOffset: 0, options: .init(entryLimit: 9, measures: true))
+        let dupScope = ChatLoomDrawnRows(options: .init(entryLimit: 9, measures: true))
         let d1 = NSObject(), d2 = NSObject(), d3 = NSObject()
         dupScope.begin(d1, key: 1, revision: 1, palette: palette, candidate: .bubble(stable))
         dupScope.begin(d2, key: 2, revision: 1, palette: palette, candidate: .bubble(costly))
@@ -195,7 +195,7 @@ final class ChatLoomTextBubbleTests: ChatUITestCase {
         [d1, d2, d3].forEach(dupScope.end)
 
         let other = bubble(text("replacement"), mask: try image(color: 0.5), fill: try image(color: 0.25))
-        let imgScope = ChatLoomDrawnRows(textOffset: 0, options: .init(imageLimit: 2, measures: true))
+        let imgScope = ChatLoomDrawnRows(options: .init(imageLimit: 2, measures: true))
         let i1 = NSObject(), i2 = NSObject()
         imgScope.begin(i1, key: 1, revision: 1, palette: palette, candidate: .bubble(bubble(text("body"), mask: mask)))
         let live = try XCTUnwrap(imgScope.registration(for: 1)), liveCount = imgScope.registry.count, liveCost = imgScope.registry.cost
@@ -209,7 +209,7 @@ final class ChatLoomTextBubbleTests: ChatUITestCase {
         let quoteText = "Fields of Silence\nIsle of Prayer", translatedText: String
         let source: ChatLoomTextBubble, translation: ChatLoomTextBubble
         let view: LoomView
-        private let scope = ChatLoomDrawnRows(textOffset: 0)
+        private let scope = ChatLoomDrawnRows()
         private let theme: LoomTheme
         let original: (String?, CGFloat) -> ChatLoomTextBubble
 
@@ -305,7 +305,7 @@ final class ChatLoomTextBubbleTests: ChatUITestCase {
             XCTAssertEqual(ChatLoomTextBubble.textFamilies(TelegramTextLayout(m, width: 200)), expected)
         }
 
-        let palette = LoomTheme.light.identity, scope = ChatLoomDrawnRows(textOffset: 0, options: .init(measures: true, families: .all))
+        let palette = LoomTheme.light.identity, scope = ChatLoomDrawnRows(options: .init(measures: true, families: .all))
         let link = LinkValue(), mutable = NSMutableAttributedString(string: "Struck and underlined link", attributes: base)
         mutable.addAttribute(.strikethroughStyle, value: true, range: NSRange(location: 0, length: 6))
         mutable.addAttribute(.underlineStyle, value: true, range: NSRange(location: 11, length: 10))
@@ -331,7 +331,7 @@ final class ChatLoomTextBubbleTests: ChatUITestCase {
         XCTAssertTrue(scope.link(target) == nil && !scope.images.isReferenced(shimmerName) && scope.registry.count == 0)
 
         let listToken = NSObject(), backdrop = try XCTUnwrap(ChatLoomBubbleBackdrop.list(width: 300, height: 60))
-        let listScope = ChatLoomDrawnRows(textOffset: 0)
+        let listScope = ChatLoomDrawnRows()
         listScope.begin(listToken, key: 1, revision: 1, palette: palette, candidate: .bubble(ChatLoomTextBubble(backdrop: backdrop, body: .init(name, drawingSize: name.layoutSize, origin: .zero), time: nil, state: .init(image: icon, frame: CGRect(x: 210, y: 16, width: 16, height: 16)), read: nil, isList: true)))
         guard case let .record(listRec) = listScope.registration(for: 1)?.value else { return XCTFail("Missing list row") }
         XCTAssertTrue(listRec["list"] == .bool(true) && listRec["fill"] == nil && listScope.images.count == 1)
@@ -343,7 +343,7 @@ final class ChatLoomTextBubbleTests: ChatUITestCase {
         XCTAssertTrue(try XCTUnwrap(ChatLoomReplyBar(colors: PeerNameColors.Colors(main: blue, secondary: blue.withAlphaComponent(0.2), tertiary: nil), frame: barFrame)).monochrome)
         XCTAssertNil(ChatLoomReplyBar(colors: PeerNameColors.Colors(main: blue, secondary: nil, tertiary: nil), frame: .zero))
 
-        let gated = ChatLoomDrawnRows(textOffset: 0, options: .init(measures: true, families: [.links]))
+        let gated = ChatLoomDrawnRows(options: .init(measures: true, families: [.links]))
         var gradient = bubble(text("Night"), mask: mask); gradient.families = .gradient
         let g1 = NSObject(), g2 = NSObject(), g3 = NSObject()
         gated.begin(g1, key: 1, revision: 1, palette: palette, candidate: .bubble(gradient))
@@ -405,13 +405,13 @@ final class ChatLoomTextBubbleTests: ChatUITestCase {
             return b
         }
         let twelve = rowBubble(Array(repeating: loop, count: 12), withLink: true)
-        let noSource = ChatLoomDrawnRows(textOffset: 0), noToken = NSObject()
+        let noSource = ChatLoomDrawnRows(), noToken = NSObject()
         FrameSource.install(nil)
         noSource.begin(noToken, key: 1, revision: 1, palette: palette, candidate: .bubble(twelve))
         XCTAssertEqual(noSource.registry.entry(try XCTUnwrap(noSource.registration(for: 1)).registrations[0].id)?.layout.emojis.count, 12)
         noSource.end(noToken)
 
-        let stub = StubFrameSource(), scope = ChatLoomDrawnRows(textOffset: 0)
+        let stub = StubFrameSource(), scope = ChatLoomDrawnRows()
         FrameSource.install(stub)
         defer { FrameSource.install(nil) }
         var theme = LoomTheme.light

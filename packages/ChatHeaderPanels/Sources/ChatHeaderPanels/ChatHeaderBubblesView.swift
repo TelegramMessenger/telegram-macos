@@ -366,10 +366,8 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
         }
     }
 
-    public func updatePresentation(_ presentation: ChatPresentationInterfaceState, force: Bool = false) {
-        if force {
-            updateCompanion()
-        }
+    public func updatePresentation(_ presentation: ChatPresentationInterfaceState) {
+        updateCompanion()
         showsChats = presentation.chatLocation.peerId == chatInteraction.interactionContext.peerId || presentation.isMonoforum
         updateStatusText(presentation: presentation)
         updatePeerExtras(presentation: presentation, animated: false)

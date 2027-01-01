@@ -259,7 +259,7 @@ extension ChatHistoryMediaModeTests {
                 let side = max(1, min(geom.blockWidth, 320))
                 XCTAssertEqual(geom.contentSize.height, side, accuracy: 0.5)
                 XCTAssertEqual(geom.contentSize.width, side * 9 / 16, accuracy: 0.5)
-                let bubble = try XCTUnwrap(loadingItem.textRowLayout(width: width, textOffset: 0))
+                let bubble = try XCTUnwrap(loadingItem.textRowLayout(width: width))
                 let shimmer = try XCTUnwrap(bubble.extras.rich.first { $0.id == "textShimmer" })
                 XCTAssertTrue(bubble.hidesBody && bubble.extras.shimmer == nil && shimmer.custom == "wpShimmer" && shimmer.overlay && shimmer.frame == bubble.extras.boxes.first?.frame)
             }

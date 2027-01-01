@@ -109,7 +109,7 @@ public final class ChatControllerView: ChatInputDelegate {
         didSet {
             guard chatTheme != oldValue else { return }
             if appliedChatTheme != chatTheme ?? theme { applyChatTheme() }
-            else { bubblesView.updatePresentation(chatInteraction.presentation, force: true) }
+            else { bubblesView.updatePresentation(chatInteraction.presentation) }
         }
     }
     private var appliedChatTheme = theme
@@ -271,7 +271,7 @@ public final class ChatControllerView: ChatInputDelegate {
         loomHistoryList.pins.headers.update()
 
         bubblesView.applyAppearance(chatTheme)
-        bubblesView.updatePresentation(chatInteraction.presentation, force: true)
+        bubblesView.updatePresentation(chatInteraction.presentation)
         screenHost.updateTheme(chatTheme)
         syncScreenChrome()
     }

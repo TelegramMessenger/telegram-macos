@@ -86,7 +86,7 @@ final class ChatLoomDrawnRowChromeTests: ChatUITestCase {
 
     func testChromeLeaseRegistrationFamilyGatingAndControls() throws {
         let palette = LoomTheme.light.identity
-        let scope = ChatLoomDrawnRows(textOffset: 0, options: .init(measures: true))
+        let scope = ChatLoomDrawnRows(options: .init(measures: true))
         let token = NSObject()
         let mask = try makeChatTestImage(imageSize, gray: 1)
         let body = text("Body"), time = text("14:30"), built = try chrome()
@@ -113,7 +113,7 @@ final class ChatLoomDrawnRowChromeTests: ChatUITestCase {
         XCTAssertEqual(scope.registry.count, 0)
         XCTAssertEqual(scope.images.referenced, 0)
 
-        let restricted = ChatLoomDrawnRows(textOffset: 0, options: .init(measures: true, families: ChatLoomBubbleFamilies.all.subtracting(.sending)))
+        let restricted = ChatLoomDrawnRows(options: .init(measures: true, families: ChatLoomBubbleFamilies.all.subtracting(.sending)))
         let rejectedToken = NSObject()
         restricted.begin(rejectedToken, key: 6, revision: 1, palette: palette, candidate: .bubble(candidate))
         XCTAssertNil(restricted.registration(for: 6))

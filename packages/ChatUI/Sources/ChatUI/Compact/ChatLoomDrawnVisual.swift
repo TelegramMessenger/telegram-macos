@@ -251,9 +251,8 @@ struct ChatLoomVisualBubble {
         }
     }
 
-    static func cellFlags(_ position: PlatformCorners, isBubbled: Bool, hasBubble: Bool, hasCaption: Bool, hasComments: Bool,
+    static func cellFlags(_ position: PlatformCorners, hasBubble: Bool, hasCaption: Bool, hasComments: Bool,
                           invertMedia: Bool, hasUpsideSomething: Bool) -> PlatformCorners {
-        guard isBubbled else { return [] }
         guard hasBubble else { return position }
         var flags = position
         if hasCaption || hasComments, !invertMedia { flags.subtract(.bottom) }
@@ -620,7 +619,7 @@ struct ChatLoomVisualBubble {
                     spoiler: true, pin: nil, progress: nil, diameter: singleProgressDiameter, message: parent.id)
     }
 
-    static func makeCompact(_ item: ChatCompactMediaItem, key: Int, store: ChatLoomVisualStore, textOffset: CGFloat) -> Self? {
+    static func makeCompact(_ item: ChatCompactMediaItem, key: Int, store: ChatLoomVisualStore) -> Self? {
         guard let message = item.message else { return nil }
         let cells = item.visualCells
         let paid = item.paidLayout
@@ -678,7 +677,7 @@ struct ChatLoomVisualBubble {
             result.extras.parts.append(.init(suffix: "d", text: .init(item.date, drawingSize: geometry.date.size, origin: dateOrigin)))
         }
         result.extras.marks = item.statusMarks
-        if let frame = geometry.caption?.offsetBy(dx: textOffset, dy: 0), let id = item.captionMessage?.id {
+        if let frame = geometry.caption, let id = item.captionMessage?.id {
             result.regions.append(.init(kind: .caption, frame: frame, message: id, index: 0))
             if let caption = item.caption {
                 result.extras.parts.append(.init(suffix: "t", text: .init(caption, drawingSize: frame.size, origin: frame.origin)))

@@ -33,7 +33,7 @@ extension ChatHistoryMediaModeTests {
                 let message = cardMessage(chat: peer, media: []).withUpdatedAuthor(peer).withUpdatedFlags([.Incoming]).withUpdatedText("Results")
                     .withUpdatedAttributes([ReplyMarkupMessageAttribute(rows: [.init(buttons: buttons)], flags: [.inline], placeholder: nil)])
                 guard let row = prepareRows([bubbleTestEntry(message, isRead: false)], interaction: interaction).first as? ChatCompactTextItem,
-                      let layout = row.textRowLayout(width: 460, textOffset: 0) else { return true }
+                      let layout = row.textRowLayout(width: 460) else { return true }
                 return !(0..<3).allSatisfy { column in layout.extras.anchors.contains { $0.id == "markup:0:\(column)" } }
                     || !layout.extras.parts.allSatisfy { ChatLoomTextBubble.hostLayout($0.text.layout, drawingSize: $0.text.drawingSize, paletteIdentity: 0) != nil }
             }
@@ -55,7 +55,7 @@ extension ChatHistoryMediaModeTests {
                     XCTAssertEqual(row.chrome.channel?.views.attributedString.string, "27")
                     XCTAssertEqual(row.chrome.channel?.signature?.attributedString.string, visible ? sig : nil)
                     XCTAssertEqual(row.chrome.channel?.signatureName, visible ? sig : nil)
-                    let layout = try XCTUnwrap(row.textRowLayout(width: 460, textOffset: 0))
+                    let layout = try XCTUnwrap(row.textRowLayout(width: 460))
                     XCTAssertTrue(layout.body.layout.attributedString.string == post.text && layout.extras.anchors.contains { $0.id == "markup:0:0" })
                 }
             }
@@ -66,7 +66,7 @@ extension ChatHistoryMediaModeTests {
             let imgMsg = cardMessage(chat: peer, media: []).withUpdatedAuthor(peer).withUpdatedFlags([.Incoming]).withUpdatedAttributes([RichTextMessageAttribute(instantPage: imgPage, fullInstantPage: nil)])
             for render: ChatItemRenderType in [.bubble, .list] {
                 let item = try XCTUnwrap(prepareRows([bubbleTestEntry(imgMsg, render, isRead: false)], interaction: interaction, width: 460).first as? ChatCompactTextItem)
-                let layout = try XCTUnwrap(item.textRowLayout(width: 460, textOffset: 0))
+                let layout = try XCTUnwrap(item.textRowLayout(width: 460))
                 let media = try XCTUnwrap(ChatLoomDrawnRichText.mediaConfig(item, img, CGSize(width: 460, height: 160), 0))
                 XCTAssertTrue(media.parent.id == imgMsg.id && media.parent.media.first?.id == imgId && layout.extras.anchors.contains { $0.id == "richtext:media:0" })
             }
@@ -80,7 +80,7 @@ extension ChatHistoryMediaModeTests {
             ], media: [:], isComplete: true, rtl: false, url: "", views: nil)
             let mixedMsg = cardMessage(id: 202, chat: peer, media: []).withUpdatedAuthor(peer).withUpdatedFlags([.Incoming]).withUpdatedAttributes([RichTextMessageAttribute(instantPage: mixedPage, fullInstantPage: nil)])
             let mixedItem = try XCTUnwrap(prepareRows([bubbleTestEntry(mixedMsg, isRead: false)], interaction: interaction, width: 460).first as? ChatCompactTextItem)
-            let mixedBubble = try XCTUnwrap(mixedItem.textRowLayout(width: 460, textOffset: 0))
+            let mixedBubble = try XCTUnwrap(mixedItem.textRowLayout(width: 460))
             let btnAnchor = try XCTUnwrap(mixedBubble.extras.anchors.first { $0.id == "richtext:button:0" })
             let cbTarget = ChatLoomDrawnRowTarget(key: 1, item: mixedItem, actions: .compactMessage(mixedItem, message: mixedMsg), row: CGRect(x: 0, y: 0, width: 460, height: mixedItem.height), dx: 0, bubble: mixedBubble.backdrop.frame, time: nil, texts: [], body: nil, selectables: [], regions: mixedBubble.extras.regions, anchors: mixedBubble.extras.anchors)
             var callbacks: [EngineMemoryBuffer] = []
@@ -111,7 +111,7 @@ extension ChatHistoryMediaModeTests {
             let protPage = InstantPage(blocks: [.paragraph(.plain("Protected")), .paragraph(.url(text: .plain("Call"), url: "tel:" + number, webpageId: nil))], media: [:], isComplete: true, rtl: false, url: "", views: nil)
             let protMsg = cardMessage(id: 203, chat: peer, media: []).withUpdatedAuthor(peer).withUpdatedFlags([.Incoming, .CopyProtected]).withUpdatedAttributes([RichTextMessageAttribute(instantPage: protPage, fullInstantPage: nil)])
             let protRow = try XCTUnwrap(prepareRows([bubbleTestEntry(protMsg, isRead: false)], interaction: interaction, width: 460).first as? ChatCompactTextItem)
-            let protBubble = try XCTUnwrap(protRow.textRowLayout(width: 460, textOffset: 0))
+            let protBubble = try XCTUnwrap(protRow.textRowLayout(width: 460))
             XCTAssertTrue(protBubble.extras.texts.allSatisfy { !$0.selectable })
             let protLink = try XCTUnwrap(protBubble.extras.texts.first { $0.richText?.links.isEmpty == false })
             XCTAssertFalse(protLink.layout.mayItems)
@@ -136,7 +136,7 @@ extension ChatHistoryMediaModeTests {
                 let item = try XCTUnwrap(prepareRows([bubbleTestEntry(btnPdf, render, isRead: false)], interaction: groupInt, width: 460).first as? ChatCompactAttachmentItem)
                 let pItem = try XCTUnwrap(prepareRows([bubbleTestEntry(plainPdf, render, isRead: false)], interaction: groupInt, width: 460).first as? ChatCompactAttachmentItem)
                 XCTAssertGreaterThan(item.height, pItem.height)
-                let scope = ChatLoomDrawnRows(textOffset: 0)
+                let scope = ChatLoomDrawnRows()
                 guard case let .registered(row) = try XCTUnwrap(item.audioRow(width: 460, live: nil)).admit(key: 1, prefix: "receipt", palette: LoomTheme.light.identity, registry: scope.registry, images: ChatLoomBubbleImages(limit: 64), shape: .masked, remainingEntries: 64, remainingCost: 1 << 20) else { return XCTFail("admission failed") }
                 XCTAssertEqual(row.anchors.map(\.id), ["markup:0:0", "markup:0:1"])
                 let frame = CGRect(x: 0, y: 0, width: 460, height: item.height)
@@ -191,7 +191,7 @@ extension ChatHistoryMediaModeTests {
                 .withUpdatedFlags([.Incoming]).withUpdatedText("Hello")
                 .withUpdatedAttributes([BoostCountMessageAttribute(count: 3)])
             let item = try XCTUnwrap(prepareRows([bubbleTestEntry(message)], interaction: interaction).first as? ChatCompactTextItem)
-            let regions = try XCTUnwrap(item.textRowLayout(width: 460, textOffset: 0)).extras.regions
+            let regions = try XCTUnwrap(item.textRowLayout(width: 460)).extras.regions
             let boost = try XCTUnwrap(regions.first { $0.region == .boost }?.frame)
             let point = CGPoint(x: boost.midX, y: boost.midY)
             let target = ChatLoomDrawnRowTarget(key: 1, item: item, actions: .compactMessage(item, message: message),
@@ -310,7 +310,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     private func drawnAnchors(_ item: ChatCompactMediaAudioItem, width: CGFloat) throws -> [(id: String, frame: CGRect)] {
-        let registry = ChatLoomDrawnRows(textOffset: 0).registry
+        let registry = ChatLoomDrawnRows().registry
         guard case let .registered(row) = try XCTUnwrap(item.audioRow(width: width, live: nil)).admit(key: 1, prefix: "keyboard", palette: LoomTheme.light.identity, registry: registry, images: ChatLoomBubbleImages(limit: 64), shape: .masked, remainingEntries: 64, remainingCost: 1 << 20) else {
             XCTFail("admission failed")
             return []

@@ -19,7 +19,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     private func drawnText(_ item: ChatCompactTextItem, width: CGFloat, _ name: String) throws -> String {
-        let row = try XCTUnwrap(item.textRowLayout(width: width, textOffset: 0), name)
+        let row = try XCTUnwrap(item.textRowLayout(width: width), name)
         XCTAssertFalse(row.hidesBody, name)
         return try ([row.body] + row.extras.parts.map(\.text).filter { $0.fold != nil }).map { text in
             let host = try XCTUnwrap(ChatLoomTextBubble.hostLayout(text.layout, drawingSize: text.drawingSize, paletteIdentity: 0, fold: text.fold), name)
@@ -57,7 +57,7 @@ extension ChatHistoryMediaModeTests {
             for (index, text) in steps.enumerated() {
                 let item = try textItem(cardMessage(id: 4242, chat: peer, media: []).withUpdatedText(text).withUpdatedAttributes([draft]).withUpdatedFlags([.Incoming]), interaction: interaction, width: 460)
                 XCTAssertNotNil(item.foldedBody)
-                if index == steps.count - 1 { XCTAssertNotNil(try XCTUnwrap(item.textRowLayout(width: 460, textOffset: 0)).body.fold?.reveal) }
+                if index == steps.count - 1 { XCTAssertNotNil(try XCTUnwrap(item.textRowLayout(width: 460)).body.fold?.reveal) }
                 XCTAssertEqual(visible(try drawnText(item, width: 460, text)), visible(text))
                 heights.append(item.height)
             }
@@ -76,7 +76,7 @@ extension ChatHistoryMediaModeTests {
             for width: CGFloat in [300, 700] {
                 for render: ChatItemRenderType in [.bubble, .list] {
                     let item = try textItem(cut, interaction: interaction, renderType: render, width: width)
-                    func extras() throws -> ChatLoomTextBubble.Extras { try XCTUnwrap(item.textRowLayout(width: width, textOffset: 0)).extras }
+                    func extras() throws -> ChatLoomTextBubble.Extras { try XCTUnwrap(item.textRowLayout(width: width)).extras }
                     let idle = try extras()
                     let text = try XCTUnwrap(idle.parts.first { $0.suffix == "rtmore" }).text
                     let anchor = try XCTUnwrap(idle.anchors.first { $0.id == "richtext:showMore" }).frame
@@ -93,7 +93,7 @@ extension ChatHistoryMediaModeTests {
                     XCTAssertFalse(try extras().rich.contains { $0.id == "rtmoreShimmer" })
                 }
             }
-            let wholeExtras = try XCTUnwrap(try textItem(richMsg(502, complete: true), interaction: interaction, width: 460).textRowLayout(width: 460, textOffset: 0)).extras
+            let wholeExtras = try XCTUnwrap(try textItem(richMsg(502, complete: true), interaction: interaction, width: 460).textRowLayout(width: 460)).extras
             XCTAssertFalse(wholeExtras.parts.contains { $0.suffix == "rtmore" } || wholeExtras.anchors.contains { $0.id == "richtext:showMore" })
 
             let newsMsg = cardMessage(id: 601, chat: peer, media: []).withUpdatedText("A news post with a secret that is long enough to wrap in a narrow column").withUpdatedAttributes([TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 19 ..< 25, type: .Spoiler)])])
@@ -121,7 +121,7 @@ extension ChatHistoryMediaModeTests {
         let msg = cardMessage(id: 701, chat: servicePeer, media: [], namespace: Namespaces.Message.Local).withUpdatedText(text).withUpdatedAttributes([TextEntitiesMessageAttribute(entities: [.init(range: 0 ..< header.utf16.count, type: .Bold), .init(range: 0 ..< header.utf16.count, type: .Custom(type: AppUpdateMessage.entityType))])]).withUpdatedAuthor(servicePeer).withUpdatedFlags([.Incoming])
         let item = try textItem(msg, interaction: interaction, width: 700)
         XCTAssertTrue(item.appUpdateLayout != nil && item.appUpdateCombinedSelection() == nil)
-        let blocks = try XCTUnwrap(item.textRowLayout(width: 700, textOffset: 0)).extras.texts.filter { $0.role == .body }.map(\.layout)
+        let blocks = try XCTUnwrap(item.textRowLayout(width: 700)).extras.texts.filter { $0.role == .body }.map(\.layout)
         XCTAssertGreaterThan(blocks.count, 1)
         blocks[0].selectedRange.range = NSRange(location: 1, length: blocks[0].attributedString.length - 1)
         XCTAssertNil(item.appUpdateCombinedSelection())

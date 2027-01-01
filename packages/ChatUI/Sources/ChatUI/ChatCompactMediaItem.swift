@@ -517,7 +517,7 @@ class ChatCompactMediaItem: ChatCompactMediaHostedItem, ChatCompactMediaHostedRo
     private func mediaPosition(_ cell: PlatformCorners?) -> PlatformCorners {
         let inverted = captionLayout != nil && Self.invertsMedia(captionMessage)
         let position = cell ?? (captionLayout == nil ? ChatCompactMediaGeometry.position : inverted ? .bottom : .top)
-        var flags = ChatLoomVisualBubble.cellFlags(position, isBubbled: true, hasBubble: hasBubble, hasCaption: captionLayout != nil,
+        var flags = ChatLoomVisualBubble.cellFlags(position, hasBubble: hasBubble, hasCaption: captionLayout != nil,
                                                    hasComments: comments != nil, invertMedia: inverted, hasUpsideSomething: forwardHeader != nil || visibilityBadge != nil)
         if compactReply != nil { flags = captionLayout == nil ? .bottom : [] }
         return isBubbled ? flags : []

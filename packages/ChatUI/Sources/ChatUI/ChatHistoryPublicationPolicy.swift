@@ -63,8 +63,8 @@ enum ChatHistoryPublicationPolicy {
         routes[(contextChanged ? 1 : 0) | (selectionChanged ? 2 : 0) | (hasRefreshKeys ? 4 : 0) | (hasSignals ? 8 : 0) | (clearOnly ? 16 : 0)]
     }
 
-    static func signal(flightReturned: Bool, inserted: @autoclosure () -> Bool, morphing: @autoclosure () -> Bool) -> Signal {
-        let index = flightReturned ? 1 : inserted() ? 2 : 0
+    static func signal(inserted: @autoclosure () -> Bool, morphing: @autoclosure () -> Bool) -> Signal {
+        let index = inserted() ? 2 : 0
         let directive = signals[index]
         if directive.contains(.readsMorph) {
             return morphing() ? signals[index | 4] : []

@@ -123,7 +123,7 @@ final class ChatLoomDrawnAudioLive: APDelegate {
         self.root = root
         self.owner = owner
         self.context = context
-        self.images = ChatLoomDrawnAudioImages(context: context, fallback: nil)
+        self.images = ChatLoomDrawnAudioImages(context: context)
     }
 
     deinit {
@@ -702,9 +702,8 @@ final class ChatLoomDrawnAudioImages: ChatLoomFallbackImages {
     private let pipeline = LoomImagePipeline()
     private var references: [String: (CGFloat) -> LoomMessageImages.Source] = [:]
 
-    init(context: any AccountContextProtocol, fallback: LoomImageSource?) {
+    init(context: any AccountContextProtocol) {
         self.context = context
-        self.fallback = fallback
         pipeline.register(Self.glyphPrefix) { name, size, scale, deliver in
             guard makeLottieRenderer != nil, let spec = Self.glyphSpec(String(name.dropFirst(Self.glyphPrefix.count))) else {
                 deliver(nil, true)

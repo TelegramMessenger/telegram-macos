@@ -108,7 +108,7 @@ extension ChatHistoryMediaModeTests {
         var chrome = ChatLoomDrawnRowChrome()
         chrome.account = context.account
         XCTAssertTrue(chrome.addComments(comments.drawn(bubbleMode: true), bubble: CGRect(x: 40, y: 10, width: 320, height: 140), leading: true))
-        let scope = ChatLoomDrawnRows(textOffset: 0)
+        let scope = ChatLoomDrawnRows()
         let admitted = try XCTUnwrap(chrome.admit(key: 9, prefix: "comments", palette: LoomTheme.light.identity, registry: scope.registry, images: scope.images))
         guard case let .record(value) = admitted.value, case let .record(footer) = value["cmf"] else { return XCTFail() }
         let ids = try XCTUnwrap(footer["av"]?.asList).compactMap(\.asString)

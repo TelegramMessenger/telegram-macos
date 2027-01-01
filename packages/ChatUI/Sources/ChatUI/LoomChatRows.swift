@@ -44,7 +44,7 @@ public final class LoomChatRows {
     }
     private var scrollListeners: [(token: ScrollListenerToken, listener: () -> Void)] = []
     private var stopScrolls: (() -> Void)?
-    private let drawnOwner = ChatLoomDrawnRows(textOffset: 0, shape: .direct, options: .init(showsHostedBackdrops: true))
+    private let drawnOwner = ChatLoomDrawnRows(shape: .direct, options: .init(showsHostedBackdrops: true))
     private var drawnList: ChatLoomHistoryList?
     private var drawnItems: [HostedRowItem] = []
     private var drawnCache: [AnyHashable: (entry: ChatHistoryEntry, width: CGFloat, item: HostedRowItem)] = [:]

@@ -15,8 +15,8 @@ import SwiftSignalKit
 
 let chatDatePillDocument = ChatPresentationDocument("chat.history.date-pill", bundle: .module)
 
-func chatDateMessageRange(timestamp: Int32, timeDifference: TimeInterval, calendar: Calendar = .current) -> (min: Int32, max: Int32)? {
-    guard let interval = calendar.dateInterval(of: .day, for: Date(timeIntervalSince1970: TimeInterval(timestamp))) else {
+func chatDateMessageRange(timestamp: Int32, timeDifference: TimeInterval) -> (min: Int32, max: Int32)? {
+    guard let interval = Calendar.current.dateInterval(of: .day, for: Date(timeIntervalSince1970: TimeInterval(timestamp))) else {
         return nil
     }
     let lower = ceil(interval.start.timeIntervalSince1970 + timeDifference)

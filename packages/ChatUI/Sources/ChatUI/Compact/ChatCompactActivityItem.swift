@@ -29,7 +29,6 @@ final class ChatCompactActivityItem: HostedRowItem {
     static let toggleEarlierRequest = "toggle_earlier"
     static let concealEarlierRequest = "conceal_earlier"
 
-    let entry: ChatHistoryEntry
     let chatInteraction: ChatInteraction
     let presentation: TelegramPresentationTheme
     let message: EngineRawMessage
@@ -68,7 +67,6 @@ final class ChatCompactActivityItem: HostedRowItem {
     }
 
     private init(_ size: NSSize, entry: ChatHistoryEntry, message: EngineRawMessage, activity: ChatCustomActivity, interaction: ChatInteraction, presentation: TelegramPresentationTheme) {
-        self.entry = entry
         self.chatInteraction = interaction
         self.presentation = presentation
         self.message = message

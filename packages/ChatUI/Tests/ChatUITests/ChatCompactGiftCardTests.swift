@@ -60,7 +60,7 @@ extension ChatHistoryMediaModeTests {
 
     private func admittedTexts(_ item: ChatCompactGiftCardItem) throws -> [LoomHostTextLayout] {
         let card = try XCTUnwrap(item.drawnCard(width: 460))
-        let scope = ChatLoomDrawnRows(textOffset: 0, options: .init(measures: true, families: .all))
+        let scope = ChatLoomDrawnRows(options: .init(measures: true, families: .all))
         scope.rowItem = { $0 == 1 ? item : nil }
         let token = NSObject()
         scope.begin(token, key: 1, revision: 1, palette: LoomTheme.light.identity, candidate: .card(card))

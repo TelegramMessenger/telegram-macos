@@ -16,7 +16,7 @@ final class ChatLoomDrawnPollTests: ChatUITestCase {
         for _ in 0 ..< 4 { packages.deleteLastPathComponent() }
         let file = packages.appendingPathComponent("ChatUI/Sources/ChatUI/Loom/chat.history.list.drawn.loomb")
         let document = try Document(data: try LoomScreenBuild.binary(at: file, profile: .telegram), limits: .bundled)
-        let scope = ChatLoomDrawnRows(textOffset: 0)
+        let scope = ChatLoomDrawnRows()
         var context = LoomUIContext(theme: .light, localize: { $0 })
         context.libraries = context.libraries.merged(with: LoomLibraries.rowData(scope))
         let view = LoomView(document: document, context: context, frame: CGRect(x: 0, y: 0, width: 320, height: 200), trust: .app, rendersInitially: false)

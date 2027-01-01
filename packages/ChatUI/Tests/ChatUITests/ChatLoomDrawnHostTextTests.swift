@@ -29,7 +29,7 @@ extension ChatHistoryMediaModeTests {
             let message = plainTextMessage(chat: peer, text: quote + "\n\u{FEFF}").withUpdatedAttributes([TextEntitiesMessageAttribute(entities: [entity])])
             let item = try XCTUnwrap(ChatCompactTextItem(size, entry: bubbleTestEntry(message, isRead: false), interaction: interaction, presentation: theme, channelCommentButton: nil))
             _ = item.makeSize(size.width, oldWidth: 0)
-            XCTAssertNotNil(item.textRowLayout(width: size.width, textOffset: 0))
+            XCTAssertNotNil(item.textRowLayout(width: size.width))
             XCTAssertEqual(item.foldedBody?.blocks.map { $0.text.attributedString.string.trimmingCharacters(in: .newlines) }, [quote])
         }
     }
@@ -44,8 +44,8 @@ extension ChatHistoryMediaModeTests {
                 func row() throws -> (ChatCompactTextItem, ChatLoomDrawnTextRun, Double) {
                     let item = try XCTUnwrap(ChatCompactTextItem(size, entry: expandableQuoteEntry(message, revealed: revealed), interaction: interaction, presentation: theme, channelCommentButton: nil))
                     _ = item.makeSize(size.width, oldWidth: 0)
-                    let owner = ChatLoomDrawnRows(textOffset: 0)
-                    let bubbleLayout = try XCTUnwrap(item.textRowLayout(width: size.width, textOffset: 0))
+                    let owner = ChatLoomDrawnRows()
+                    let bubbleLayout = try XCTUnwrap(item.textRowLayout(width: size.width))
                     owner.begin(item, key: 1, revision: 1, palette: LoomTheme.light.identity, candidate: .bubble(bubbleLayout))
                     defer { owner.end(item) }
                     let layout = try XCTUnwrap(owner.registration(for: 1))
@@ -70,7 +70,7 @@ extension ChatHistoryMediaModeTests {
             interaction.toggleQuote = { photoRevealed.insert($0.index) }
             func photoRow() throws -> (ChatCompactMediaItem, ChatLoomTextBubble.Registered) {
                 let item = try XCTUnwrap(ChatCompactMediaItem.make(size, entry: expandableQuoteEntry(photoMessage, revealed: photoRevealed), interaction: interaction, presentation: theme))
-                let admission = try XCTUnwrap(ChatLoomVisualBubble.makeCompact(item, key: 1, store: store, textOffset: 0)).admit(key: 1, prefix: "caption", palette: LoomTheme.light.identity, registry: LoomHostText(), images: ChatLoomBubbleImages(limit: 64), shape: .masked, store: store, remainingEntries: 64, remainingCost: Int.max, observeAdmission: nil)
+                let admission = try XCTUnwrap(ChatLoomVisualBubble.makeCompact(item, key: 1, store: store)).admit(key: 1, prefix: "caption", palette: LoomTheme.light.identity, registry: LoomHostText(), images: ChatLoomBubbleImages(limit: 64), shape: .masked, store: store, remainingEntries: 64, remainingCost: Int.max, observeAdmission: nil)
                 let layout: ChatLoomTextBubble.Registered?
                 if case let .registered(registered) = admission { layout = registered } else { layout = nil }
                 return (item, try XCTUnwrap(layout, "Caption failed admission: \(admission)"))

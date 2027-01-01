@@ -86,7 +86,7 @@ extension ChatHistoryMediaModeTests {
                     let item = try XCTUnwrap(ChatLoomHistoryItems.compact(CGSize(width: 460, height: 0), entry: entry, interaction: interaction, presentation: theme, channelCommentButton: nil) as? any ChatCompactListRow)
                     _ = item.makeSize(460, oldWidth: 0)
                     let chrome = item.listChrome?.drawing(row: item, header: nil, stamp: .zero) ?? (item as? any ChatCompactMediaChromeRow)?.drawnMediaChrome
-                    XCTAssertEqual((chrome?.families ?? (item as? ChatCompactCardItem)?.drawnBubble(width: 460, textOffset: 0, backingScale: 2)?.families)?.contains(.effects), true, "\(index) \(render)")
+                    XCTAssertEqual((chrome?.families ?? (item as? ChatCompactCardItem)?.drawnBubble(width: 460, backingScale: 2)?.families)?.contains(.effects), true, "\(index) \(render)")
                 }
             }
         }
@@ -113,7 +113,7 @@ extension ChatHistoryMediaModeTests {
                 XCTAssertEqual(overlay.radius, 15, name)
                 XCTAssertNotNil(item.paidPreviewImage, name)
                 XCTAssertTrue(overlay.text.attributedString.string.contains("50"), name)
-                let drawn = try XCTUnwrap(ChatLoomVisualBubble.makeCompact(item, key: count, store: ChatLoomVisualStore(owner: nil), textOffset: 0), name)
+                let drawn = try XCTUnwrap(ChatLoomVisualBubble.makeCompact(item, key: count, store: ChatLoomVisualStore(owner: nil)), name)
                 XCTAssertEqual(drawn.cells.map(\.frame), paid.previews.map { $0.rect.offsetBy(dx: item.geometry.media.minX, dy: item.geometry.media.minY) }, name)
                 XCTAssertEqual(drawn.plates.first?.frame, overlay.frame, name)
             }

@@ -200,7 +200,7 @@ extension ChatLoomDrawnPoll {
             for candidate in [explanation, explanation.fallback?.value].compactMap({ $0 }) {
                 let frame = CGRect(x: origin.x + inset, y: origin.y, width: candidate.size.width, height: candidate.size.height)
                 let snapshot = chrome
-                if addExplanation(candidate, frame: frame, message: message, scale: scale, to: &chrome) {
+                if addExplanation(candidate, frame: frame, message: message, to: &chrome) {
                     explanationShown = true
                     break
                 }
@@ -425,7 +425,7 @@ extension ChatLoomDrawnPoll {
         explanationCloseIcons.value("\(color.argb)|\(System.backingScale)") { themeImage(.iconBrowserCloseTab).precomposed(color) }
     }
 
-    static func addExplanation(_ explanation: Explanation, frame: CGRect, message: EngineRawMessage, scale: CGFloat, to chrome: inout ChatLoomDrawnChrome) -> Bool {
+    static func addExplanation(_ explanation: Explanation, frame: CGRect, message: EngineRawMessage, to chrome: inout ChatLoomDrawnChrome) -> Bool {
         let activity = explanation.activity
         guard ChatLoomDrawnChrome.valid(frame) else { return false }
         if let webpage = explanation.webpage {

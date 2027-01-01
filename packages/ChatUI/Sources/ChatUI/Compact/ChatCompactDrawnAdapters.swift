@@ -106,7 +106,7 @@ extension ChatLoomDrawnAudio {
         return true
     }
 
-    internal mutating func addSingleTrack(_ item: ChatHistoryMessageRow, message: EngineRawMessage, file: TelegramMediaFile, parameters: ChatMediaLayoutParameters) {
+    internal mutating func addSingleTrack(message: EngineRawMessage, file: TelegramMediaFile, parameters: ChatMediaLayoutParameters) {
         tracks = [(slot: "", kind: kind, message: message, file: file, parameters: parameters)]
     }
 

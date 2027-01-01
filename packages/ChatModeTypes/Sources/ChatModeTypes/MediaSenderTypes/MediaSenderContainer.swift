@@ -52,9 +52,9 @@ public func possibleSendingRights(forFile path: String) -> [TelegramChatBannedRi
 
 open class ArchiverSenderContainer : MediaSenderContainer {
     public let files: [URL]
-    public init(path:String, caption:String = "", isFile:Bool = true, files: [URL] = []) {
+    public init(path:String, files: [URL] = []) {
         self.files = files
-        super.init(path: path, caption: caption, isFile: isFile, isOneTime: false)
+        super.init(path: path, caption: "", isFile: true, isOneTime: false)
     }
 }
 

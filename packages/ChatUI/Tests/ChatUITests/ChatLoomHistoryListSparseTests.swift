@@ -18,7 +18,7 @@ final class ChatLoomHistoryListSparseTests: XCTestCase {
     static func makeAttachedList(_ name: String = "chat.history.list.drawn", theme: LoomTheme = .light, localize: @escaping (String) -> String = { $0 }) throws -> (ChatLoomHistoryList, LoomView, ChatLoomHistoryList.DrawnWidth, TelegramPresentationTheme) {
         let document = try LoomScreenSource.bundled(id: name, bundle: ChatUIResources.bundle).bundledDocument()
         let presentation = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: true, fontSize: 13, wallpaper: ThemeWallpaper())
-        let owner = ChatLoomDrawnRows(textOffset: 0, shape: .direct, options: .init(measures: false))
+        let owner = ChatLoomDrawnRows(shape: .direct, options: .init(measures: false))
         var context = LoomUIContext(theme: theme, localize: localize)
         context.libraries = LoomLibraries(LoomTelegramLibraries.declarations).merged(with: LoomLibraries.rowData(owner))
         let view = LoomView(document: document, context: context, initialState: ["rows": .list([])], frame: NSRect(x: 0, y: 0, width: 400, height: 600), trust: .app, startsSources: false, rendersInitially: false, hostTextRegistry: owner.registry)

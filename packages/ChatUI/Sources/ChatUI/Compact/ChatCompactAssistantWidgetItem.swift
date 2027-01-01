@@ -11,7 +11,6 @@ final class ChatCompactAssistantWidgetItem: HostedRowItem {
     static var inset: CGFloat { ChatCompactRowGeometry.leftInset }
     static let verticalInset: CGFloat = 3
 
-    let entry: ChatHistoryEntry
     let message: EngineRawMessage
     let chatInteraction: ChatInteraction
     let presentation: TelegramPresentationTheme
@@ -39,7 +38,6 @@ final class ChatCompactAssistantWidgetItem: HostedRowItem {
     }
 
     private init(_ size: NSSize, entry: ChatHistoryEntry, message: EngineRawMessage, interaction: ChatInteraction, presentation: TelegramPresentationTheme, content: ChatAssistantWidgetAttribute.Content) {
-        self.entry = entry
         self.message = message
         self.chatInteraction = interaction
         self.presentation = presentation

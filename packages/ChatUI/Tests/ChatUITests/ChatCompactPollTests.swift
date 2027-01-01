@@ -196,7 +196,7 @@ extension ChatHistoryMediaModeTests {
             for revealed in [false, true] {
                 let row = try pollRow(poll: poll, revealed: revealed, bubble: revealed, in: context)
                 row.interaction.togglePollSolution = { toggled.append($0) }
-                let anchors = Set(try XCTUnwrap(row.item.drawnBubble(width: 460, textOffset: 0, backingScale: 2)).extras.anchors.map(\.0))
+                let anchors = Set(try XCTUnwrap(row.item.drawnBubble(width: 460, backingScale: 2)).extras.anchors.map(\.0))
                 XCTAssertEqual(anchors.contains("poll:solution"), !revealed)
                 XCTAssertEqual(anchors.contains("poll:explanation:close"), revealed)
                 XCTAssertTrue(row.item.activate(revealed ? "poll:explanation:close" : "poll:solution"))
@@ -214,7 +214,7 @@ extension ChatHistoryMediaModeTests {
 
             let mention = TextEntitiesMessageAttribute(entities: [.init(range: 6 ..< 11, type: .TextMention(peerId: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))))])
             let descRow = try pollRow(poll: makeQuiz(), text: "Hello Alice, vote", attributes: [mention], in: context)
-            XCTAssertTrue(try XCTUnwrap(descRow.item.drawnBubble(width: 460, textOffset: 0, backingScale: 2)).extras.parts.contains { $0.suffix == "pd" })
+            XCTAssertTrue(try XCTUnwrap(descRow.item.drawnBubble(width: 460, backingScale: 2)).extras.parts.contains { $0.suffix == "pd" })
             let descSpans = try XCTUnwrap(ChatCompactPollCard.source(descRow.message, entry: descRow.entry, context: context, interaction: descRow.interaction, presentation: theme, isIncoming: true)?.description?.spans)
             XCTAssertEqual(descSpans.links.map { (descSpans.string as NSString).substring(with: $0.range) }, ["Alice"])
 
@@ -223,8 +223,8 @@ extension ChatHistoryMediaModeTests {
             var revealedQuotes: Set<Int> = []
             func quoteRow() throws -> (PollRow, ChatLoomDrawnTextRun) {
                 let row = try pollRow(poll: makeQuiz(), text: quoteText, attributes: [quoteAttr], quoteRevealed: revealedQuotes, in: context)
-                let owner = ChatLoomDrawnRows(textOffset: 0)
-                let drawnBubble = try XCTUnwrap(row.item.drawnBubble(width: 460, textOffset: 0, backingScale: 2))
+                let owner = ChatLoomDrawnRows()
+                let drawnBubble = try XCTUnwrap(row.item.drawnBubble(width: 460, backingScale: 2))
                 owner.begin(row.item, key: 1, revision: 1, palette: LoomTheme.light.identity, candidate: .bubble(drawnBubble))
                 defer { owner.end(row.item) }
                 let reg = try XCTUnwrap(owner.registration(for: 1))
@@ -253,7 +253,7 @@ extension ChatHistoryMediaModeTests {
             XCTAssertFalse(ChatLoomHistoryList.isOnScreen(positioned: false, realised: true))
 
             let deadline = makeQuiz(voted: false, isQuiz: false, deadlineTimeout: 3600)
-            let dDrawn = try XCTUnwrap(try pollRow(poll: deadline, in: context).item.drawnBubble(width: 460, textOffset: 0, backingScale: 2))
+            let dDrawn = try XCTUnwrap(try pollRow(poll: deadline, in: context).item.drawnBubble(width: 460, backingScale: 2))
             XCTAssertEqual(try XCTUnwrap(dDrawn.extras.rich.first { $0.custom == ChatLoomDrawnPoll.timeKind }).frame.height, ChatLoomDrawnPoll.resultsInHeight)
             XCTAssertTrue(ChatLoomDrawnPoll.resultsIn(until: 1_000_010, now: 1_000_000, hidden: true).live)
             XCTAssertFalse(ChatLoomDrawnPoll.resultsIn(until: 1_000_000, now: 1_000_005, hidden: true).live)
@@ -265,13 +265,13 @@ extension ChatHistoryMediaModeTests {
             var invalidations = 0
             ChatLoomDrawnRichTextRefresh.register(owner) { _ in invalidations += 1 }
             let expiredRow = try pollRow(poll: makeQuiz(voted: false, isQuiz: false, deadlineTimeout: 60), timestamp: 1_700_000_000, in: context)
-            for _ in 0 ..< 3 { _ = expiredRow.item.drawnBubble(width: 460, textOffset: 0, backingScale: 2) }
+            for _ in 0 ..< 3 { _ = expiredRow.item.drawnBubble(width: 460, backingScale: 2) }
             XCTAssertEqual(invalidations, 0)
 
             let long = [TelegramMediaPollOption(text: String(repeating: "Long ", count: 60), entities: [], opaqueIdentifier: Data([0]), date: nil, addedBy: nil)]
             let closedRow = try pollRow(poll: makeQuiz(voted: false, isQuiz: false, options: long), in: context)
             let openRow = try pollRow(poll: makeQuiz(voted: false, isQuiz: false, openAnswers: true, options: long), in: context)
-            let add = try XCTUnwrap(openRow.item.drawnBubble(width: 460, textOffset: 0, backingScale: 2)?.extras.anchors.first { $0.0 == "poll:addOption" }?.1.height)
+            let add = try XCTUnwrap(openRow.item.drawnBubble(width: 460, backingScale: 2)?.extras.anchors.first { $0.0 == "poll:addOption" }?.1.height)
             XCTAssertTrue(add < 60 && abs(openRow.item.height - closedRow.item.height - add) < 1)
             XCTAssertFalse(closedRow.item.activate("poll:addOption"))
 
@@ -286,17 +286,17 @@ extension ChatHistoryMediaModeTests {
             XCTAssertEqual(transSrc.title.string, "Choisissez")
             XCTAssertEqual(transSrc.options.map(\.name.string), ["Rouge", "Vert", "Bleu"])
             XCTAssertEqual(transSrc.poll.results.solution?.text, "Traduite")
-            let shimmers = try XCTUnwrap(try pollRow(poll: transPoll, translate: .loading(toLang: "fr"), in: context).item.drawnBubble(width: 460, textOffset: 0, backingScale: 2)).extras.rich.filter { $0.custom == ChatLoomDrawnPoll.shimmerKind }
+            let shimmers = try XCTUnwrap(try pollRow(poll: transPoll, translate: .loading(toLang: "fr"), in: context).item.drawnBubble(width: 460, backingScale: 2)).extras.rich.filter { $0.custom == ChatLoomDrawnPoll.shimmerKind }
             XCTAssertEqual(shimmers.count, 1 + transPoll.options.count)
 
             let map = TelegramMediaMap(latitude: 25.2, longitude: 55.3, heading: nil, accuracyRadius: nil, venue: nil)
-            let withMapDrawn = try XCTUnwrap(try pollRow(poll: makeQuiz(voted: false, isQuiz: false, attached: map), in: context).item.drawnBubble(width: 460, textOffset: 0, backingScale: 2))
+            let withMapDrawn = try XCTUnwrap(try pollRow(poll: makeQuiz(voted: false, isQuiz: false, attached: map), in: context).item.drawnBubble(width: 460, backingScale: 2))
             let mapAnchor = try XCTUnwrap(withMapDrawn.extras.anchors.first { $0.0 == "poll:media" }?.1)
             XCTAssertEqual(mapAnchor.height, 120, accuracy: 0.5)
             XCTAssertLessThan(mapAnchor.maxY, try XCTUnwrap(withMapDrawn.body).origin.y + 1)
 
             let voted = try pollRow(poll: makeQuiz(isQuiz: false, recentVoters: [pollPeerId]), in: context)
-            let extras = try XCTUnwrap(voted.item.drawnBubble(width: 460, textOffset: 0, backingScale: 2)).extras
+            let extras = try XCTUnwrap(voted.item.drawnBubble(width: 460, backingScale: 2)).extras
             let avatar = try XCTUnwrap(extras.rich.first { $0.id == "poll.oAQ==.voters.a0" }?.frame)
             XCTAssertEqual(extras.anchors.last { $0.frame.contains(CGPoint(x: avatar.midX, y: avatar.midY)) }?.id, "poll:option:AQ==")
             let optMediaPoll = makeQuiz(voted: false, isQuiz: false, options: [
@@ -306,7 +306,7 @@ extension ChatHistoryMediaModeTests {
                 .init(text: "Plain", entities: [], opaqueIdentifier: Data([3]), date: nil, addedBy: nil)
             ])
             let optRow = try pollRow(poll: optMediaPoll, in: context)
-            let thumbs = try XCTUnwrap(optRow.item.drawnBubble(width: 460, textOffset: 0, backingScale: 2)).extras.anchors.filter { $0.0.hasPrefix("poll:option:") && $0.0.hasSuffix(":media") }
+            let thumbs = try XCTUnwrap(optRow.item.drawnBubble(width: 460, backingScale: 2)).extras.anchors.filter { $0.0.hasPrefix("poll:option:") && $0.0.hasSuffix(":media") }
             XCTAssertEqual(thumbs.count, 3)
             XCTAssertTrue(thumbs.allSatisfy { $0.1.size == CGSize(width: ChatLoomDrawnPoll.optionMediaSize, height: ChatLoomDrawnPoll.optionMediaSize) })
             guard case let .poll(optCard) = optRow.item.card else { return XCTFail("expected poll card") }

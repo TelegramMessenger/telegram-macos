@@ -295,7 +295,7 @@ final class ChatSearchController {
 
     func applySearchResponder(_ animated: Bool) {
         searchView.presentationView.layoutSubtreeIfNeeded()
-        searchView.change(state: .Focus, animated)
+        searchView.focus(animated)
     }
 
     private func closeCalendarPopover() {

@@ -42,7 +42,7 @@ public final class ChatLoomAttachmentPreview {
         let uiContext = Self.presentationContext(context)
         let initialDocument = uiContext == nil ? nil : document
         guard initialDocument != nil || allowsBlank else { return nil }
-        let owner = ChatLoomDrawnRows(textOffset: 0, options: .init(families: .all))
+        let owner = ChatLoomDrawnRows(options: .init(families: .all))
         self.owner = owner
         self.context = context
         self.document = document

@@ -28,21 +28,21 @@ final class ChatPeerAvatarLayer {
         guard self.scale != next else { return }
         self.scale = next
         layer.contentsScale = next
-        reload(synchronous: false)
+        reload()
     }
 
     func setSize(_ size: CGSize) {
         guard size.width > 0, size.height > 0, layer.bounds.size != size else { return }
         layer.bounds = CGRect(origin: .zero, size: size)
-        reload(synchronous: false)
+        reload()
     }
 
-    func setPeer(account: Account, peer: EnginePeer?, message: EngineMessage? = nil, synchronous: Bool = false) {
+    func setPeer(account: Account, peer: EnginePeer?, message: EngineMessage? = nil) {
         (self.account, self.peer, self.message) = (account, peer, message)
-        reload(synchronous: synchronous)
+        reload()
     }
 
-    private func reload(synchronous: Bool) {
+    private func reload() {
         guard let account, let peer else { disposable.set(nil); stillImage = nil; layer.contents = nil; return }
         let size = layer.bounds.size
         guard size.width > 0, size.height > 0 else { return }
@@ -55,7 +55,7 @@ final class ChatPeerAvatarLayer {
             return
         }
         let photo = PeerPhoto.peer(raw, rep, peer.namePeerColor, letters, message?._asMessage(), nil)
-        disposable.set((peerAvatarImage(account: account, photo: photo, displayDimensions: size, scale: scale, font: .avatar(.title), synchronousLoad: synchronous) |> deliverOnMainQueue).start(next: { [weak self] image, _ in
+        disposable.set((peerAvatarImage(account: account, photo: photo, displayDimensions: size, scale: scale, font: .avatar(.title), synchronousLoad: false) |> deliverOnMainQueue).start(next: { [weak self] image, _ in
             self?.stillImage = image
             self?.layer.contents = image
         }))
