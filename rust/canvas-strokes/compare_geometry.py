@@ -113,6 +113,8 @@ def main():
     parser.add_argument("--seed", type=int, default=4493)
     parser.add_argument("--bench", action="store_true")
     args = parser.parse_args()
+    if args.count <= 0:
+        parser.error("--count must be positive")
     with tempfile.TemporaryDirectory() as temp:
         swift = Path(temp) / "swift"
         main_file = Path(temp) / "main.swift"
