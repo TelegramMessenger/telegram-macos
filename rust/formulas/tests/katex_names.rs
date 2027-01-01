@@ -17,6 +17,13 @@ fn same(latex: &str, other: &str) {
 }
 
 #[test]
+fn double_brackets_and_corners_stand_without_left_and_right() {
+    for latex in [r"\llbracket x\rrbracket", r"\ulcorner x\urcorner", r"\llcorner x\lrcorner"] {
+        assert!(read(latex).is_ok(), "{latex}");
+    }
+}
+
+#[test]
 fn a_centred_colon_is_a_relation() {
     same(r"a\vcentcolon b", r"a:b");
 }

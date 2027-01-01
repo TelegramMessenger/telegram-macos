@@ -80,8 +80,10 @@ const SIGNS: &[(Kind, &[(&str, char)])] = &[
     (Kind::Open, &[
         ("lvert", '|'), ("lVert", '\u{2016}'), ("lceil", '\u{2308}'), ("lfloor", '\u{230A}'), ("langle", '\u{27E8}'),
         ("lgroup", '\u{27EE}'), ("{", '{'), ("lparen", '('), ("lbrack", '['),
+        ("llbracket", '\u{27E6}'), ("ulcorner", '\u{231C}'), ("llcorner", '\u{231E}'),
     ]),
     (Kind::Close, &[
+        ("rrbracket", '\u{27E7}'), ("urcorner", '\u{231D}'), ("lrcorner", '\u{231F}'),
         ("rvert", '|'), ("rVert", '\u{2016}'), ("rceil", '\u{2309}'), ("rfloor", '\u{230B}'), ("rangle", '\u{27E9}'),
         ("rgroup", '\u{27EF}'), ("}", '}'), ("rparen", ')'), ("rbrack", ']'),
     ]),
