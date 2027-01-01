@@ -205,7 +205,7 @@ final class ChatListLoomBody {
     var onMissedPage: ((ChatListQuery, ChatListQuery) -> Void)?
     var onDrop: ((String, [String], String) -> Void)?
     var onScrollEvent: ((PlatformInputEvent) -> Bool)?
-    var onScrolled: ((CGFloat) -> Void)?
+    var onScrolled: ((CGFloat) -> Void)?, allowsSwipe: (CGFloat) -> Bool = { _ in true }
     var onScrolledAway: ((Bool) -> Void)? { didSet { lastScrollY = nil } }
     var onLiveScrollEnd: (() -> Void)?
     var onAutohide: ((ChatListLoomRows.Autohide, Bool) -> Void)?
@@ -768,24 +768,21 @@ final class ChatListLoomBody {
         }
         let consumed = onScrollEvent?(event) ?? false
         if event.momentumScrollPhase == .ended || event.momentumScrollPhase == .cancelled {
-            liveEnd?.cancel()
-            liveEnd = nil
-            liveStart = nil
-            delivery?.moving = nil
-            countScroll?(false)
-            onLiveScrollEnd?()
+            endLiveScroll()
         } else if event.scrollPhase == .ended || event.scrollPhase == .cancelled {
-            let work = DispatchWorkItem { [weak self] in
-                self?.liveEnd = nil
-                self?.liveStart = nil
-                self?.delivery?.moving = nil
-                self?.countScroll?(false)
-                self?.onLiveScrollEnd?()
-            }
+            let work = DispatchWorkItem { [weak self] in self?.endLiveScroll() }
             liveEnd = work
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05, execute: work)
         }
         return consumed
+    }
+
+    private func endLiveScroll() {
+        liveEnd?.cancel()
+        (liveEnd, liveStart) = (nil, nil)
+        delivery?.moving = nil
+        countScroll?(false)
+        onLiveScrollEnd?()
     }
 
     private func configureScrollPrefetch(_ loomView: LoomView) {
@@ -845,7 +842,7 @@ final class ChatListLoomBody {
         ChatListFolderDrag.install(on: loomView, context: context) { [weak self] key in
             self?.folderDragPeer(key)
         }
-        loomView.allowsRevealDirection = loomView.allowsRevealDirection ?? { [weak self] _ in self?.startsSideways == true }
+        loomView.allowsRevealDirection = { [weak self] in self?.startsSideways == true && self?.allowsSwipe($0) == true }
         loomView.pausesWhenInactive = true
         loomView.listMoveBackdrop = "card"
         loomView.rigidListRows = true

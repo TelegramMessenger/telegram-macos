@@ -496,8 +496,8 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         loomRows.rowActions = rowActions
         loomRows.makeItem = makeLoomItem
         _ = activeLoomPreparation.swap((filter.folderId, loomRows.preparation))
-        loomRows.screen.platformView?.allowsRevealDirection = { [weak self, weak loomRows] direction in
-            guard let self, self.context.layout != .minimisize, loomRows?.startsSideways == true else { return false }
+        loomRows.allowsSwipe = { [weak self] direction in
+            guard let self, self.context.layout != .minimisize else { return false }
             return direction < 0 || self.mode.isPlain && self.mode.groupId != .archive && !self.mode.isForum
         }
         loomRows.onOpen = { [weak self] in self?.openLoomRow($0) }

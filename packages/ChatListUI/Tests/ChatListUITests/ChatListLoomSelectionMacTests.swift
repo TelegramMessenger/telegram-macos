@@ -56,6 +56,30 @@ final class ChatListLoomSelectionMacTests: XCTestCase {
 
     private let frame = CGRect(x: 0, y: 0, width: 380, height: 520)
 
+    func testTheFirstListKeepsASwipeRuleGivenBeforeItsPageExists() throws {
+        TestTheme.scaledOnce
+        for choice in [nil, "off"] {
+            var original = LoomUIContext(theme: .light, localize: { $0 })
+            original.platform.directPage = choice
+            let context = DownloadsContext(), body = try XCTUnwrap(ChatListLoomBody(context: context, environment: LoomUIEnvironment { [original] in original }))
+            var narrow = false
+            body.allowsSwipe = { !narrow && $0 < 0 }
+            body.screen.loadViewIfNeeded(frame)
+            XCTAssertEqual(body.screen.loomView == nil, choice == nil)
+            fill(body, ChatListLoomBench.sampleUsers(4), context)
+            let allowed = try XCTUnwrap(body.screen.platformView?.allowsRevealDirection)
+            XCTAssertEqual([allowed(-1), allowed(1)], [true, false])
+            narrow = true
+            XCTAssertFalse(allowed(-1))
+        }
+    }
+
+    private func fill(_ body: ChatListLoomBody, _ users: [EngineRawPeer], _ context: DownloadsContext) {
+        let actions = ChatListRowActions(context: context, openFilterSettings: { _ in }, createTopic: {}, applySharedFolderUpdates: { _ in }, openStory: { _, _, _ in })
+        body.preparation.prepare(ChatListLoomBench.entries(ChatListLoomBench.sampleItems(users, base: 1_700_000_000), leadingEntry: .space), width: frame.width, animated: false) { [frame] in makeChatListEntryItem($0, arguments: actions, initialSize: frame.size, groupId: .root, listMode: .plain) }
+        body.flush()
+    }
+
     private func makePane() throws -> (DownloadsContext, PeerListPane, LoomScreenController, LoomView, TestWindow) {
         TestTheme.scaledOnce
         let context = DownloadsContext(), host = PeerListPane()
@@ -85,10 +109,7 @@ final class ChatListLoomSelectionMacTests: XCTestCase {
         let args = PeerListActions(context: context, openStory: { _, _, _ in }, storyReveal: driver.model, revealStoriesState: {}, setupFilter: { _ in }, tabsMenuItems: { _, _, _ in [] }, getController: { nil }, navigationBarLeftPosition: { 72 }, contextMenu: { fatalError() }, selectSearchTag: { _ in }, setPeerAsTag: { _ in })
         host.onListInsets = { height, bottom, animated in body.setSpace(height: height, animated: animated); body.setBottomInset(bottom) }
         host.updateState(state, arguments: args, animated: false)
-        let entries = ChatListLoomBench.entries(ChatListLoomBench.sampleItems(users, base: 1_700_000_000), leadingEntry: .space)
-        let actions = ChatListRowActions(context: context, openFilterSettings: { _ in }, createTopic: {}, applySharedFolderUpdates: { _ in }, openStory: { _, _, _ in })
-        body.preparation.prepare(entries, width: frame.width, animated: false) { makeChatListEntryItem($0, arguments: actions, initialSize: frame.size, groupId: .root, listMode: .plain) }
-        body.flush()
+        fill(body, users, context)
         pane.updateNow()
         pages.view.updateNow()
         view.updateNow()
