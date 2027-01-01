@@ -1,7 +1,6 @@
 import AppAnalytics
 import Foundation
 import InputDataUI
-import LoomCore
 import LoomUI
 import PlatformServices
 import TelegramTheme

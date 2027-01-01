@@ -1,4 +1,4 @@
-import LoomCore
+import LoomApp
 
 extension LoomParsedSpans {
     func recolored(_ ink: ColorRef) -> LoomParsedSpans {

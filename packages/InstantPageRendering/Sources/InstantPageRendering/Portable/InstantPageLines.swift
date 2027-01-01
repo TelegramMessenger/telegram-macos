@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 
 struct InstantPageLineRun {
     fileprivate(set) var glyphs: [LoomClusterLine.Glyphs]
