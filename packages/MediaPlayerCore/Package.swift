@@ -28,14 +28,14 @@ let platform: [Package.Dependency] = [.package(name: "PlatformMac", path: "../Pl
 let native: [Target.Dependency] = [.product(name: "PlatformMac", package: "PlatformMac", condition: .when(platforms: [.macOS]))]
 let nativeTests: [String] = []
 let nativeExclusions = isPortable ? [] : ["Portable"]
-let portableDependencies: [Target.Dependency] = isPortable ? [.product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom")] : []
+let portableDependencies: [Target.Dependency] = isPortable ? [.product(name: "LoomApp", package: "Loom")] : []
 #else
 let portableOnly = (Context.environment["TELEGRAM_ENGINE"] ?? "").isEmpty
 let platform: [Package.Dependency] = []
 let native: [Target.Dependency] = []
 let nativeTests = ["MediaPlayerAudioRendererTests.swift", "MediaPlayerSurfaceTests.swift", "NativeTypesSupport.swift"]
 let nativeExclusions: [String] = []
-let portableDependencies: [Target.Dependency] = [.product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom")]
+let portableDependencies: [Target.Dependency] = [.product(name: "LoomApp", package: "Loom")]
 #endif
 
 let package: Package
@@ -99,11 +99,11 @@ package = Package(
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"),
                 .product(name: "LoomUI", package: "Loom"),
-                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomApp", package: "Loom"),
             ],
             path: "Sources/MediaPlayerCore/Portable"),
         .testTarget(name: "MediaPlayerVideoTests", dependencies: ["MediaPlayerVideo", .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "LoomUI", package: "Loom"),
-                                                                  .product(name: "LoomCore", package: "Loom"), .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC")]),
+                                                                  .product(name: "LoomApp", package: "Loom"), .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC")]),
     ]
 )
 }
