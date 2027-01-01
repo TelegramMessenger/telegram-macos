@@ -1,4 +1,4 @@
-use telegram_svg::{Error, Picture, layout_of_slots, neat_slot, prepare};
+use telegram_svg::{Command, Error, Picture, Playback, layout_of_slots, neat_slot, prepare};
 
 fn svg(body: &str) -> Vec<u8> {
     format!("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\">{body}</svg>").into_bytes()
@@ -164,6 +164,93 @@ fn deep_document_fits_a_small_stack() {
 }
 
 #[test]
+fn a_shape_moves_by_its_transform_once() {
+    for shape in [
+        "path d=\"M1 2h5v6z\"",
+        "rect x=\"1\" y=\"2\" width=\"5\" height=\"6\"",
+        "circle cx=\"4\" cy=\"5\" r=\"3\"",
+        "ellipse cx=\"4\" cy=\"5\" rx=\"3\" ry=\"2\"",
+        "line stroke=\"#000\" x1=\"1\" y1=\"2\" x2=\"5\" y2=\"6\"",
+        "polyline points=\"1,2 6,2 6,8\"",
+        "polygon points=\"1,2 6,2 6,8\"",
+    ] {
+        let drawn = |body: &str| prepare(&svg(body), None).expect("a picture");
+        let moved = drawn(&format!("<g transform=\"matrix(2 0 0 3 20 10)\"><{shape}/></g>"));
+        assert_ne!(moved, drawn(&format!("<{shape}/>")), "{shape}");
+        for name in ["transform=\"matrix(2 0 0 3 20 10)\"", "style=\"transform:matrix(2 0 0 3 20 10)\""] {
+            assert_eq!(drawn(&format!("<{shape} {name}/>")), moved, "{shape} {name}");
+        }
+    }
+}
+
+#[test]
+fn a_fill_and_a_stroke_have_their_own_opacity() {
+    let levels = |look: &str| {
+        let data = svg(&format!("<g {look}><path d=\"M1 2h5v6z\" stroke=\"#000\"/></g>"));
+        let prepared = prepare(&data, None).expect("a picture");
+        let commands = Playback::new(&prepared).expect("a size");
+        commands
+            .filter_map(|command| match command {
+                Command::FillStyle(opacity) | Command::StrokeStyle { opacity, .. } => Some(opacity),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(levels(""), [255, 255]);
+    assert_eq!(levels("fill-opacity=\".2\""), [51, 255]);
+    assert_eq!(levels("stroke-opacity=\"20%\""), [255, 51]);
+    assert_eq!(levels("style=\"opacity:.5;fill-opacity:.4;stroke-opacity:.8\""), [51, 102]);
+    assert_eq!(levels("fill-opacity=\"7\" stroke-opacity=\"-1\""), [255, 0]);
+}
+
+#[test]
+fn a_stroke_width_in_em_knows_the_font_size_of_its_shape() {
+    let shape = "d=\"M1 2h5v6z\" stroke=\"#000\"";
+    let width = |body: &str| {
+        let prepared = prepare(&svg(body), None).expect("a picture");
+        Playback::new(&prepared).expect("a size").find_map(|command| match command {
+            Command::StrokeStyle { width, .. } => Some(width),
+            _ => None,
+        })
+    };
+    for look in [
+        "stroke-width=\".5em\" font-size=\"16\"",
+        "font-size=\"16\" stroke-width=\".5em\"",
+        "style=\"stroke-width:.5em;font-size:16px\"",
+    ] {
+        assert_eq!(width(&format!("<path {look} {shape}/>")), Some(8.0), "{look}");
+        assert_eq!(width(&format!("<g {look}><path {shape}/></g>")), Some(8.0), "{look}");
+    }
+}
+
+#[test]
+fn the_look_of_a_gradient_stays_in_the_gradient() {
+    let drawn = |look: &str| {
+        let gradient = format!("<linearGradient id=\"a\" {look}><stop {look}/></linearGradient>");
+        prepare(&svg(&format!("{gradient}<rect width=\"9\" height=\"9\" fill=\"url(#a)\"/>")), None)
+    };
+    for look in ["fill-opacity=\".1\"", "opacity=\".1\"", "style=\"fill-opacity:.1;transform:scale(2)\""] {
+        assert_eq!(drawn(look), drawn(""), "{look}");
+    }
+}
+
+#[test]
+fn a_moved_shape_stands_in_its_frame_and_both_opacities_are_equally_light() {
+    use telegram_svg::{MonochromeOptions, render_monochrome};
+
+    let data = br##"<svg xmlns="http://www.w3.org/2000/svg" width="144" height="40" viewBox="0 0 144 40">
+  <path d="M31 11h18v18h-18z" fill="none" stroke="#000" stroke-width="2"/>
+  <path d="M12 12h16v16h-16z" transform="translate(20 0)"/>
+  <path d="M84 12h16v16h-16z" opacity=".25"/>
+  <path d="M116 12h16v16h-16z" fill-opacity=".25"/>
+</svg>"##;
+    let image = render_monochrome(data, &MonochromeOptions::default(), &[]).expect("four shapes");
+    let row = &image.pixels[20 * image.width * 4..][..image.width * 4];
+    let alphas = [20, 40, 60, 92, 124].map(|x| row[x * 4 + 3]);
+    assert_eq!(alphas, [0, 255, 0, 64, 64]);
+}
+
+#[test]
 fn monochrome_render_covers_colors_orientation_slots_and_work_limits() {
     use telegram_svg::{MonochromeOptions, SlotImage, render_monochrome};
 
@@ -176,6 +263,13 @@ fn monochrome_render_covers_colors_orientation_slots_and_work_limits() {
     .expect("plain");
     assert_eq!(&plain.pixels[0..4], &[0, 0, 0, 128]);
     assert_eq!(&plain.pixels[12..16], &[0, 0, 0, 0]);
+
+    for look in ["fill-opacity=\"0.5\"", "fill=\"none\" stroke=\"#000\" stroke-width=\"100\" stroke-opacity=\"0.5\""] {
+        let data = svg(&format!("<rect width=\"50\" height=\"100\" {look}/>"));
+        let options = MonochromeOptions { size: [4.0, 4.0], ..MonochromeOptions::default() };
+        let image = render_monochrome(&data, &options, &[]).expect("an opacity of its own");
+        assert_eq!(&image.pixels[0..4], &[0, 0, 0, 128], "{look}");
+    }
 
     let colored = render_monochrome(
         &rect,

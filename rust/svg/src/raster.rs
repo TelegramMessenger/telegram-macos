@@ -220,8 +220,10 @@ pub fn render_monochrome(
             break;
         }
         let paths = &picture.paths[shape.paths.clone()];
-        let alpha = clamp_unit(shape.opacity);
-        let ink = [fg[2] * alpha, fg[1] * alpha, fg[0] * alpha, alpha];
+        let ink = |opacity: f32| {
+            let alpha = clamp_unit(opacity);
+            [fg[2] * alpha, fg[1] * alpha, fg[0] * alpha, alpha]
+        };
         if shape.has_fill {
             lines.clear();
             let mut is_open = true;
@@ -239,7 +241,7 @@ pub fn render_monochrome(
                 }
             }
             let rule = if shape.is_even_odd { Rule::EvenOdd } else { Rule::NonZero };
-            paint(&mut pixels, width, &mut coverage, lines.contours(), rule, ink, &mut store);
+            paint(&mut pixels, width, &mut coverage, lines.contours(), rule, ink(shape.fill_opacity), &mut store);
         }
         if shape.has_stroke {
             let stroke = Stroke::new(
@@ -265,7 +267,15 @@ pub fn render_monochrome(
                     }
                 }
                 if ok {
-                    paint(&mut pixels, width, &mut coverage, &pieces, Rule::NonZero, ink, &mut store);
+                    paint(
+                        &mut pixels,
+                        width,
+                        &mut coverage,
+                        &pieces,
+                        Rule::NonZero,
+                        ink(shape.stroke_opacity),
+                        &mut store,
+                    );
                 }
             }
         }
