@@ -1,6 +1,6 @@
 use loom_bridge::{LoomBridgeAnswer, bytes, find, keep};
 use std::str;
-use telegram_draft_edits::{Draft, Kind, Mark, Shortcuts, expand_shortcuts, fence_blocks};
+use telegram_draft_edits::{Draft, Kind, Mark, Shortcuts, expand_shortcuts, fence_for_attributes};
 
 struct Reader<'a> {
     rest: &'a [u8],
@@ -184,7 +184,7 @@ pub fn fence(_: u64, input: &[u8]) -> LoomBridgeAnswer {
         if !reader.rest.is_empty() {
             return None;
         }
-        Some(encode_draft(fence_blocks(text, &marks, &languages)))
+        Some(encode_draft(fence_for_attributes(text, &marks, &languages)))
     })
 }
 
