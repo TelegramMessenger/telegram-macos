@@ -87,6 +87,8 @@ pub(crate) fn messenger<'a>(
         "X-AIM" => "AIM",
         "X-JABBER" => "Jabber",
         "X-ICQ" => "ICQ",
+        "X-GADUGADU" => "GaduGadu",
+        "X-GROUPWISE" => "GroupWise",
         "X-SKYPE" | "X-SKYPE-USERNAME" => "Skype",
         "X-MSN" => "MSN",
         "X-YAHOO" => "Yahoo",

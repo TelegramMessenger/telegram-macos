@@ -41,3 +41,12 @@ fn msnim_matches_the_plain_msn_field() {
 fn ymsgr_matches_the_plain_yahoo_field() {
     check_pair("X-YAHOO", "Yahoo", "ymsgr");
 }
+
+#[test]
+fn evolution_writes_gadu_gadu_and_groupwise_addresses() {
+    let data = b"BEGIN:VCARD\r\nVERSION:3.0\r\nN:;Alice;;;\r\nFN:Alice\r\n\
+        X-GADUGADU;TYPE=HOME:12345678\r\nX-GROUPWISE;TYPE=WORK:alice@example.org\r\nEND:VCARD\r\n";
+    let contacts = cards(data).unwrap();
+    let fields = contacts[0].fields.iter().map(|field| (field.label.as_deref(), field.value.as_ref())).collect::<Vec<_>>();
+    assert_eq!(fields, [(Some("GaduGadu"), "12345678"), (Some("GroupWise"), "alice@example.org")]);
+}
