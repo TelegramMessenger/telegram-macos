@@ -163,3 +163,28 @@ test "One exception is counted in the words the language already has" {
     expect(categoryDetail("privateChats", 1, "Ein") == "Ein, 1 Ausnahme")
     expect(categoryDetail("privateChats", 2, "Ein") == "Ein, 2 Ausnahmen")
 }
+
+test "Reactions switched on again keep the audience chosen on the detail page" {
+    set(prefs: ["loaded": true, "reactionMessages": "contacts", "exceptions": []])
+    handle("change", args: ["prefs"])
+    handle("open", args: ["reactions"])
+    set(prefs: ["loaded": true, "reactionMessages": "everyone", "exceptions": []])
+    handle("change", args: ["prefs"])
+    set(prefs: ["loaded": true, "reactionMessages": "nobody", "exceptions": []])
+    handle("change", args: ["prefs"])
+    handle("categoryToggle", args: ["reactions"])
+    expectCall("notifications.setReactions", args: ["everyone"], count: 1)
+}
+
+test "the last chosen audience wins, and Off is not remembered" {
+    set(prefs: ["loaded": true, "reactionMessages": "everyone", "exceptions": []])
+    handle("change", args: ["prefs"])
+    set(prefs: ["loaded": true, "reactionMessages": "contacts", "exceptions": []])
+    handle("change", args: ["prefs"])
+    set(prefs: ["loaded": true, "reactionMessages": "nobody", "exceptions": []])
+    handle("change", args: ["prefs"])
+    handle("change", args: ["prefs"])
+    expectCall("store.set", args: ["previousAudience", "nobody"], count: 0)
+    handle("categoryToggle", args: ["reactions"])
+    expectCall("notifications.setReactions", args: ["contacts"], count: 1)
+}
