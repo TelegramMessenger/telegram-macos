@@ -20,6 +20,7 @@ final class ChatPreviewChromeSurface {
     private let hover = ChatTextLinkHover()
     private var parts: [String: any LoomPageView] = [:]
     private let app: LoomUIContext?
+    private let libraries = LoomLibraries()
     private var look: (isDark: Bool, selection: CGColor?) = (false, nil)
     private var stamp: ChatPreviewStamp?
     private var stampImages: [String: LoomPixelImage] = [:]
@@ -30,6 +31,7 @@ final class ChatPreviewChromeSurface {
 
     init(document: Document, app: LoomUIContext? = nil) {
         self.app = app
+        libraries.linkValue = { [weak self] in (self?.authorText.links[$0] ?? self?.body.links[$0])?.value }
         page = LoomApplicationPage(id: "chat.preview.row", document: document, context: context(), initialState: [:], frame: .zero, media: { [weak self] element, _ in
             self?.parts[element.style.image].map { LoomViewSlot($0) }
         }, trust: .app, hostTextRegistry: registry)
@@ -47,6 +49,7 @@ final class ChatPreviewChromeSurface {
             guard let self, page != nil else { return nil }
             return backdrop.images[name] ?? stampImages[name]
         }
+        context.libraries = libraries
         if let selection = look.selection { context.theme.colors["selection"] = selection }
         (context.textMenu, context.copyText, context.copyAttributedText) = (app?.textMenu, app?.copyText, app?.copyAttributedText)
         return context

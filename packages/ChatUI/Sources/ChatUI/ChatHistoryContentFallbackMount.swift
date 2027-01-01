@@ -28,12 +28,15 @@ final class ChatHistoryContentFallbackMount: HostedRowPreviewMount {
             LoomUIContext(theme: appearance, localize: { $0 })
         }
         let registry = LoomHostText(limit: 8, keepsTextForRegistration: true)
+        let labels = ["body": ChatPreviewLabel(kind: "body", registry: registry), "update": ChatPreviewLabel(kind: "update", registry: registry)]
+        let libraries = LoomLibraries()
+        libraries.linkValue = { target in labels.values.lazy.compactMap { $0.links[target]?.value }.first }
         guard let screen = LoomEmbeddedScreen(.bundled(id: "chat.history.content-fallback", bundle: .module), environment: environment,
-                                              account: context as AnyObject, frame: frame, automaticallyUpdatesAppearance: false,
+                                              account: context as AnyObject, frame: frame, libraries: libraries, automaticallyUpdatesAppearance: false,
                                               prefetchImages: false, rendersInitially: false, hostTextRegistry: registry) else { return nil }
         self.screen = screen
         self.item = item
-        labels = ["body": ChatPreviewLabel(kind: "body", registry: registry), "update": ChatPreviewLabel(kind: "update", registry: registry)]
+        self.labels = labels
         screen.onEvent = { [weak self] action, values in self?.perform(action, values) }
         view.autoresizingMask = []
         view.layer?.masksToBounds = true

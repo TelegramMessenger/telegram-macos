@@ -174,4 +174,33 @@ extension ChatHistoryMediaModeTests {
         try window.clickNative(view, at: plain, clicks: 2)
         XCTAssertEqual(view.selectedPageText?.text, "Plain")
     }
+
+    func testAPreviewThatChangesItsThemeDrawsItsNameAndTimeOnce() throws {
+        let interaction = try previewInteraction(selects: true)
+        let row: (TelegramPresentationTheme) throws -> ChatCompactTextItem = { look in
+            let entry = self.tagEntry(nil, renderType: .bubble, text: "A preview with a time at the end of its only line", flags: .Incoming)
+            let item = try XCTUnwrap(ChatMessagePreview.makeRow(CGSize(width: 460, height: 0), entry: entry, interaction: interaction, presentation: look) as? ChatCompactTextItem)
+            _ = item.makeSize(460, oldWidth: 0)
+            return item
+        }
+        var pictures: [[UInt8]] = []
+        for changes in [false, true] {
+            let item = try row(changes ? theme : darkAppearance), frame = CGRect(x: 0, y: 0, width: item.width, height: item.height)
+            let mount = try XCTUnwrap(item.mountPreview(in: frame)), window = PreviewPointerWindow.host(mount.view)
+            defer { window.close() }
+            mount.view.updateNow()
+            if changes {
+                _ = try pixels(mount.view, scale: 2)
+                XCTAssertTrue(mount.bind(try row(darkAppearance), in: frame, animated: false))
+                mount.view.updateNow()
+            }
+            let (bytes, width) = try pixels(mount.view, scale: 2)
+            for id in ["preview-author-1", "stamp"] {
+                let rect = try XCTUnwrap(mount.view.pageRect(id: id)), columns = Int(rect.minX * 2) ..< Int(rect.maxX * 2)
+                pictures.append((Int(rect.minY * 2) ..< Int(rect.maxY * 2)).flatMap { bytes[($0 * width + columns.lowerBound) * 4 ..< ($0 * width + columns.upperBound) * 4] })
+            }
+        }
+        XCTAssertTrue(pictures[0] == pictures[2] && Set(pictures[0]).count > 3, "name")
+        XCTAssertTrue(pictures[1] == pictures[3] && Set(pictures[1]).count > 3, "time")
+    }
 }

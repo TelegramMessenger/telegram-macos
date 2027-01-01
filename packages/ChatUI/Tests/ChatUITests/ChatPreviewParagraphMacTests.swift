@@ -81,6 +81,7 @@ extension ChatPreviewParagraphActionTests {
         XCTAssertNil(links.copied())
         links.rightClick(at: link)
         XCTAssertTrue(links.textMenus.last?.text == "open" && links.rowMenus == 0)
+        XCTAssertEqual(links.textMenus.last?.linkValue as? String, "open", "the menu copies the link of the message, not its name in the page")
 
         let text = string("hello world"), h = try harness(TelegramTextLayout(text, width: 300).selectable(selectText: PlatformColor(.systemRed)))
         h.click(at: try XCTUnwrap(h.point(at: NSRange(location: 7, length: 1))), clicks: 2)

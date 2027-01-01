@@ -205,7 +205,7 @@ on updatePreviewAuthor(author, animated, exposed) {
 component PreviewAuthorInk(author) {
     let frame = author.frame
     ZStack(alignment: .topLeading) {
-        MessageText(s: author.spans, x: 0, y: 0, f: ["immediate": true])
+        MessageText(s: author.spans, x: 0, y: 0, f: ["sel": "never"])
             .accessibility(role: author.leaving || author.speech == "" || !author.linked && previewRowSays(author.speech) ? "none" : "staticTextValue", value: author.speech)
             .onLink { emit("previewAuthorLink", url, "preview-" + author.key) }
     }.frame(width: frame[2], height: frame[3])
@@ -292,7 +292,7 @@ component PreviewStamp(s) {
     PreviewStampFrame(s: s) {
         if s.date != nil {
             ZStack(alignment: .topLeading) {
-                MessageText(s: s.date.spans, x: 0, y: 0, f: ["immediate": true])
+                MessageText(s: s.date.spans, x: 0, y: 0, f: ["sel": "never"])
             }.frame(width: s.date.frame[2], height: s.date.frame[3])
                 .offset(x: s.date.frame[0], y: s.date.frame[1]).pixelSnap(false).id("stamp-date").accessibility(role: "none").hitThrough()
         }
