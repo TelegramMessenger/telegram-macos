@@ -266,6 +266,8 @@ def screen_arguments(file, profiles, root=None):
 def screen_environment(file):
     env = environment("builtin", file.stem)
     env["LOOM_DEVELOPER_CLI"] = "1"
+    if platform.mac_ver()[0]:
+        env.pop("LOOM_BIN", None)
     return env
 
 
@@ -458,6 +460,7 @@ def check_test(file, skin, out, profiles):
     env = desktop_environment(skin, file.stem) if desktop else screen_environment(file)
     if platform.mac_ver()[0]:
         env.pop("LOOM_BIN", None)
+    env["LOOM_CLOCK_LOCALE"] = "en_US"
     code, output = run(loom_command("test", file, *screen_arguments(file, profiles)), env)
     if not code:
         return [], {}
@@ -492,7 +495,7 @@ def base_shots(file, skin, reference, folder):
         return run_desktop_shots(runner, previous, skin, profiles, folder, root)
     env = screen_environment(file)
     env.update(LOOM_SHOT_TREE="1", LOOM_LAYOUT_RESOURCES=str(root / "packages/LoomTelegram/Sources/LoomTelegram/Resources"))
-    code, output = run([env["LOOM_BIN"], "shot", previous, *screen_arguments(previous, profiles, root), "--all", folder], env)
+    code, output = run(loom_command("shot", previous, *screen_arguments(previous, profiles, root), "--all", folder), env)
     return [f"{skin}/{file.stem}: Git reference failed {output.strip()[-500:]}"] if code else []
 
 
@@ -511,7 +514,7 @@ def check_shots(file, skin, out, profiles, reference=None):
         else:
             env = screen_environment(file)
             env["LOOM_SHOT_TREE"] = "1"
-            code, output = run([env["LOOM_BIN"], "shot", file, *screen_arguments(file, profiles), "--all", scratch], env)
+            code, output = run(loom_command("shot", file, *screen_arguments(file, profiles), "--all", scratch), env)
             if code:
                 return [f"{screen}: loom shot failed\n{output.strip()[-800:]}"], shots
         prior = Path(scratch) / "before"
@@ -576,7 +579,6 @@ def export_profiles(skin, screens, scratch, report, root=None):
     folder = Path(scratch) / ("previous" if root else "current") / skin
     folder.mkdir(parents=True)
     profiles = {}
-    tested = {is_protected(file.stem) for file in screens if root is None and file.with_suffix(".test.loom").is_file()}
     for file in screens:
         protected = is_protected(file.stem)
         if protected in profiles:
@@ -590,10 +592,9 @@ def export_profiles(skin, screens, scratch, report, root=None):
         code, output = run([env["LOOM_BIN"], "export-profile", profile], env)
         if code:
             return [f"{skin}: cannot export {profile.name} profile\n{output.strip()[-800:]}"], report, None
-        if use_desktop_runner() or protected in tested:
-            resources = ((root or ROOT) / coverage["PRELUDE"]).parent
-            shutil.copy(resources / "TelegramLibraries.json", profile)
-            compiler.add_modules(profile, resources / "modules")
+        resources = ((root or ROOT) / coverage["PRELUDE"]).parent
+        shutil.copy(resources / "TelegramLibraries.json", profile)
+        compiler.add_modules(profile, resources / "modules")
         profiles[protected] = profile
     return [], report, profiles
 

@@ -283,10 +283,10 @@ Text(title).onTap { emit("Separator()") }''')
         (modules / "shared.loom").touch()
 
         def run(command, env):
-            if "test" in command:
-                prefix = verify.loom_command("test")
+            if "export-profile" not in command:
+                action = "test" if "test" in command else "shot"
+                prefix = verify.loom_command(action)
                 self.assertEqual(command[:len(prefix)], prefix)
-                action = "test"
                 file, *args = command[len(prefix):]
             else:
                 binary, action, file, *args = command
@@ -303,7 +303,7 @@ Text(title).onTap { emit("Separator()") }''')
             self.assertNotIn("LOOM_SKIN_SOURCE", env)
             self.assertNotIn("LOOM_SKIN_PROTECTED", env)
             self.assertEqual(env["LOOM_DEVELOPER_CLI"], "1")
-            self.assertEqual(env.get("LOOM_BIN"), None if action == "test" else "loomc-telegram")
+            self.assertIsNone(env.get("LOOM_BIN"))
             profile = args[args.index("--profile") + 1]
             self.assertTrue((profile / "TelegramLibraries.json").is_file())
             self.assertEqual(json.loads((profile / "profile.json").read_text())["modules"],
@@ -367,6 +367,8 @@ Text(title).onTap { emit("Separator()") }''')
         def run(command, env):
             _, action, file, *args = command
             if action == "export-profile":
+                file.mkdir()
+                (file / "profile.json").write_text("{}")
                 return 0, ""
             profile = Path(args[args.index("--profile") + 1])
             calls.append(profile.parent.name)
@@ -401,6 +403,9 @@ Text(title).onTap { emit("Separator()") }''')
         root = self.root / "prior"
         (root / "skins/child").mkdir(parents=True)
         (root / "skins/child/manifest.json").touch()
+        resources = root / self.prelude.parent.relative_to(self.root)
+        resources.mkdir(parents=True)
+        (resources / "TelegramLibraries.json").write_text("{}")
         for name in ("one", "two"):
             screen = self.screen(name, "Page()")
             screen.with_suffix(".mock.json").touch()
@@ -412,6 +417,8 @@ Text(title).onTap { emit("Separator()") }''')
             _, action, file, *args = command
             if action == "export-profile":
                 profiles[file] = Path(env["LOOM_SKIN_SOURCE"]).parents[1]
+                file.mkdir()
+                (file / "profile.json").write_text("{}")
                 return 0, ""
             profile = args[args.index("--profile") + 1]
             base = profiles[profile]
