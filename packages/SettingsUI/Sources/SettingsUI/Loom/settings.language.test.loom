@@ -104,6 +104,15 @@ test "a language search says nothing was found only once the list is there" {
     expect(!element("searchEmpty").exists)
 }
 
+test "a saved language alone is enough to report an empty search" {
+    set(data: [...data, "official": [], "saved": [["code": "custom", "title": "My Pack", "localized": "My Pack"]]])
+    handle("change", args: ["data"])
+    set(query: "harbour")
+    expect(element("searchEmpty").exists)
+    set(query: "pack")
+    expect(element("pack.custom").exists && !element("searchEmpty").exists)
+}
+
 test "regional Chinese preferences use the traditional row" {
     set(data: [...data, "translationLanguages": [
         ["language": "Chinese (Simplified)", "codes": ["zh"]],
