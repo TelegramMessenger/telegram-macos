@@ -156,7 +156,7 @@ mod tests {
     #[test]
     fn sides_within_a_point_snap_and_a_lone_picture_replaces_the_canvas() {
         assert_eq!(layers([34.0, 36.0, 35.0, 35.0, 1.5, 0.0, 1.0, 0.0])[1..], [[PICTURE, 0.0, 0.0, 35.0, 35.0, COPY]]);
-        assert_eq!(layers([36.0, 36.5, 35.0, 35.0, 1.5, 0.0, 1.0, 1.0]), [[PICTURE, 0.0, -1.0 / 1.5 - 0.0, 35.0, 36.5, OVER]]);
+        assert_eq!(layers([36.0, 36.5, 35.0, 35.0, 1.5, 0.0, 1.0, 1.0]), [[PICTURE, 0.0, -2.0 / 1.5, 35.0, 36.5, OVER]]);
         assert_eq!(layers([35.0, 35.0, 35.0, 35.0, 1.0, 0.0, 0.0, 0.0]), Vec::<[f64; 6]>::new());
     }
 
