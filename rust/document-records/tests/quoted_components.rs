@@ -21,6 +21,15 @@ fn an_encoded_semicolon_does_not_move_the_given_name_to_the_middle() {
 }
 
 #[test]
+fn android_contacts_keeps_the_backslash_in_a_house_number() {
+    let data = b"BEGIN:VCARD\r\nVERSION:2.1\r\nFN:Sam\r\nTEL;CELL:+12025550123\r\n\
+        ADR;HOME;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:;;=31=32=5C=33;=C5=81=C3=B3=64=C5=BA;;;\r\n\
+        END:VCARD\r\n";
+    let cards = cards(data).unwrap();
+    assert_eq!(cards[0].fields[1].value, "12\\3\nŁódź");
+}
+
+#[test]
 fn a_name_encoded_as_one_value_still_splits_at_its_encoded_separators() {
     let data = b"BEGIN:VCARD\r\nVERSION:2.1\r\n\
         N;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:=4C=C3=A9=61=3B=53=61=6D=3B=3B=3B\r\nEND:VCARD\r\n";
