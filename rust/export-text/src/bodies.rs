@@ -570,7 +570,7 @@ where
 }
 
 mod chat;
-pub use chat::{chat_footer, chat_header, chat_json, chat_media, chat_message, chat_page, chat_service};
+pub use chat::{ChatStream, chat_footer, chat_header, chat_json, chat_media, chat_message, chat_page, chat_service};
 pub(crate) use chat::write_packed_message;
 
 pub fn is_allowed_href(url: &str) -> bool {
