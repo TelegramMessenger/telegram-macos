@@ -100,7 +100,10 @@ fn arguments(text: &[u8], mut place: usize, values: &mut [f32]) -> usize {
 enum Kind {
     Matrix,
     Translate,
+    TranslateY,
     Scale,
+    ScaleX,
+    ScaleY,
     Rotate,
     SkewX,
     SkewY,
@@ -110,7 +113,10 @@ impl Kind {
     fn at(text: &[u8], index: usize) -> Option<Self> {
         let (word, kind): (&[u8], _) = match text.get(index..index + 5)? {
             b"matri" => (b"matrix", Self::Matrix),
+            b"trans" if text.get(index + 9) == Some(&b'Y') => (b"translateY", Self::TranslateY),
             b"trans" => (b"translate", Self::Translate),
+            b"scale" if text.get(index + 5) == Some(&b'X') => (b"scaleX", Self::ScaleX),
+            b"scale" if text.get(index + 5) == Some(&b'Y') => (b"scaleY", Self::ScaleY),
             b"scale" => (b"scale", Self::Scale),
             b"rotat" => (b"rotate", Self::Rotate),
             b"skewX" => (b"skewX", Self::SkewX),
@@ -125,7 +131,7 @@ impl Kind {
             Self::Matrix => 6,
             Self::Rotate => 3,
             Self::Translate | Self::Scale => 2,
-            Self::SkewX | Self::SkewY => 1,
+            Self::SkewX | Self::SkewY | Self::TranslateY | Self::ScaleX | Self::ScaleY => 1,
         }
     }
 
@@ -136,6 +142,9 @@ impl Kind {
             (Self::Translate, &[x, y]) => Some(Matrix::moved(x, y)),
             (Self::Scale, &[x]) => Some(Matrix::new(x, 0.0, 0.0, x, 0.0, 0.0)),
             (Self::Scale, &[x, y]) => Some(Matrix::new(x, 0.0, 0.0, y, 0.0, 0.0)),
+            (Self::TranslateY, &[y]) => Some(Matrix::moved(0.0, y)),
+            (Self::ScaleX, &[x]) => Some(Matrix::new(x, 0.0, 0.0, 1.0, 0.0, 0.0)),
+            (Self::ScaleY, &[y]) => Some(Matrix::new(1.0, 0.0, 0.0, y, 0.0, 0.0)),
             (Self::Rotate, &[angle]) => Some(Matrix::IDENTITY.followed_by(&Matrix::rotation(angle))),
             (Self::Rotate, &[angle, x, ref rest @ ..]) => {
                 let y = rest.first().copied().unwrap_or(0.0);
