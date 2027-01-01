@@ -54,8 +54,8 @@ package = Package(
 )
 } else {
 package = Package(name: "WalletUI", dependencies: [.package(name: "TelegramRust", path: "../TelegramRust")], targets: [
-    .target(name: "WalletUI", dependencies: [.product(name: "LoomApp", package: "Loom"), .product(name: "TelegramRust", package: "TelegramRust")], path: "Sources/WalletUI/Portable"),
-    .testTarget(name: "WalletUITests", dependencies: [.product(name: "LoomApp", package: "Loom"), "WalletUI"], path: "Tests/WalletUITests/Portable"),
+    .target(name: "WalletUI", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")], path: "Sources/WalletUI/Portable"),
+    .testTarget(name: "WalletUITests", dependencies: ["WalletUI"], path: "Tests/WalletUITests/Portable"),
     .target(name: "WalletRules"),
     .testTarget(name: "WalletRulesTests", dependencies: ["WalletRules"]),
 ])

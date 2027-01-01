@@ -16,7 +16,7 @@ package = Package(
     products: [.library(name: "AvatarEditorUI", targets: ["AvatarEditorUI"])],
     dependencies: [.package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "MediaDecodeXPC", path: "../MediaDecodeXPC"), .package(name: "TelegramRust", path: "../TelegramRust")],
     targets: [
-        .target(name: "AvatarEditorUI", dependencies: [.product(name: "LoomApp", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"), .product(name: "TelegramRust", package: "TelegramRust")], path: "Sources/AvatarEditorUI/FrameSequence"),
+        .target(name: "AvatarEditorUI", dependencies: [.product(name: "PlatformServices", package: "PlatformServices"), .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"), .product(name: "TelegramRust", package: "TelegramRust")], path: "Sources/AvatarEditorUI/FrameSequence"),
         .testTarget(name: "AvatarEditorUITests", dependencies: ["AvatarEditorUI", .product(name: "PlatformServices", package: "PlatformServices")], path: "Tests/AvatarEditorUITests/FrameSequence"),
     ]
 )
