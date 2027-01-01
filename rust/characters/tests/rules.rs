@@ -84,6 +84,31 @@ fn a_character_can_hold_many_letters_of_unicode() {
 }
 
 #[test]
+fn unicode_17_conjuncts_stay_whole_at_a_message_boundary() {
+    for cluster in [
+        "ក្ស",
+        "က္က",
+        "\u{1a20}\u{1a60}\u{1a20}",
+        "\u{1b13}\u{1b44}\u{1b13}",
+        "\u{1b8a}\u{1bab}\u{1b8a}",
+        "\u{a98f}\u{a9c0}\u{a98f}",
+        "\u{abc0}\u{aaf6}\u{abc0}",
+        "\u{10a10}\u{10a3f}\u{10a10}",
+        "\u{11107}\u{11133}\u{11107}",
+        "\u{11392}\u{113d0}\u{11392}",
+        "\u{1190c}\u{1193e}\u{1190c}",
+        "\u{11a0b}\u{11a47}\u{11a0b}",
+        "\u{11a5c}\u{11a99}\u{11a5c}",
+        "\u{11f12}\u{11f42}\u{11f12}",
+    ] {
+        let text = format!("{cluster}!");
+        assert_eq!(cluster_end(&text, 0), cluster.len(), "{text:?}");
+    }
+    assert_eq!(cluster_end("ក្\u{200c}ស", 0), "ក្\u{200c}".len());
+    assert_eq!(cluster_end("က\u{103a}က", 0), "က\u{103a}".len());
+}
+
+#[test]
 fn every_letter_ends_beside_another_unless_it_joins() {
     for letter in '\0'..=char::MAX {
         let text = format!("é{letter}é");
