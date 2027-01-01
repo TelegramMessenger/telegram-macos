@@ -36,13 +36,14 @@ func wire(model, orbit, box, scale) {
 
 func eased(t) = t * t * (3 - 2 * t)
 func placed(now, then, since) = then != nil && since < resetSpan ? added(then, added(now, then, -1), eased(since / resetSpan)) : now
+func sized(model, point) = model == nil ? point : added([0, 0, 0], point, model.span)
 func beam(orbit, light) = added(added(added([0, 0, 0], right(orbit), -sin(light[2]) * cos(light[1])), up(orbit), sin(light[1])), back(orbit), -cos(light[2]) * cos(light[1]))
 func shown(model, light) = model.clear ? pow(light, 1 / 2.2) : light
 func ambient(model, look, dark) = looks[look].ambient * (dark ? 0.83 : 1) + (model.physical ? looks[look].sky * (dark ? 0.24 : 0.58) : 0)
 func power(model, look, dark, light) = shown(model, ambient(model, look, dark) + light) - shown(model, ambient(model, look, dark))
 
 component ModelScene(model, orbit, box, look = "studio", dark = false, angle = 0.0, before = nil, since = resetSpan, turning = false, backdrop = "#00000000", wire = "") {
-    Scene3D(camera: .perspective(fov: 35, position: placed(eye(orbit, box), before == nil ? nil : eye(before, box), since), target: placed(orbit.target, before == nil ? nil : before.target, since)), background: backdrop, shadows: false, linear: model == nil || !model.clear, contactShadows: false, idleFps: 60, ticks: model != nil && (turning || since < resetSpan)) {
+    Scene3D(camera: .perspective(fov: 35, position: sized(model, placed(eye(orbit, box), before == nil ? nil : eye(before, box), since)), target: sized(model, placed(orbit.target, before == nil ? nil : before.target, since))), background: backdrop, shadows: false, linear: model == nil || !model.clear, contactShadows: false, idleFps: 60, ticks: model != nil && (turning || since < resetSpan)) {
         if model != nil {
             Light(.ambient, intensity: shown(model, ambient(model, look, dark)))
             Light(.directional, intensity: power(model, look, dark, looks[look].sun[0]), direction: beam(orbit, looks[look].sun), shadow: false)

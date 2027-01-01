@@ -76,6 +76,8 @@ final class ModelPreviewSceneTests: XCTestCase {
         XCTAssertEqual([snapshot.pixelsWide, snapshot.pixelsHigh, image.width, image.height, snapshot.byteCost], [160, 120, 160, 120, 160 * 120 * 4])
         let home = try XCTUnwrap(scene.pixels(radius: model.radius, [:], size: size, scale: 1)).pixels
         XCTAssertTrue(zip(home, picture.pixels).allSatisfy { abs(Int($0) - Int($1)) <= 1 })
+        let plate = try self.scene(square(), Self.white), near = try self.picture(plate, facing()).share, far = try self.picture(plate, facing(radius: 2)).share
+        XCTAssertEqual(far, near / 4, accuracy: 0.01)
         XCTAssertNil(preview.renderSnapshot(model: NSObject(), radius: model.radius, size: size, scale: 1, isDark: false))
     }
 

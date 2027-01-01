@@ -45,3 +45,8 @@ test "the lines of a wireframe follow the size of a pixel" {
     expect(wire(model, zoomed(orbit, 4, box), box, 1) == "/-8")
     expect(wire(nil, orbit, box, 1) == "/-10")
 }
+
+test "the camera stands in the units of the drawn model" {
+    expect(sized(["name": "ring", "span": 1.5], [2.0, 0.0, -4.0]) == [3.0, 0.0, -6.0])
+    expect(sized(nil, [2.0, 0.0, -4.0]) == [2.0, 0.0, -4.0])
+}
