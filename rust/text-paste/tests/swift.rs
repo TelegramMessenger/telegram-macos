@@ -116,6 +116,26 @@ fn a_hash_in_a_file_name_keeps_the_encoded_link() {
 }
 
 #[test]
+fn an_ampersand_or_a_plus_in_a_search_term_keeps_the_encoded_link() {
+    for (url, label) in [
+        ("https://example.org/search?q=R%26D", "https://example.org/search?q=R&D"),
+        ("https://example.org/search?q=C%2B%2B", "example.org/search?q=C++"),
+        ("https://example.org/%D1%8F?q=R%26D", "https://example.org/я?q=R&D"),
+    ] {
+        let pasted =
+            paste(&[Run { text: "🔎 ", ..Run::default() }, Run { text: label, link: Some(url), ..Run::default() }]);
+        assert_eq!(pasted.styles, [(3..3 + label.encode_utf16().count(), Style::Url(url))]);
+        assert!(paste(&[Run { text: url, link: Some(url), ..Run::default() }]).styles.is_empty());
+    }
+    for (url, label) in [
+        ("https://example.org/?q=%52&lang=en", "example.org/?q=R&lang=en"),
+        ("https://example.org/R%26D", "example.org/R&D"),
+    ] {
+        assert!(paste(&[Run { text: label, link: Some(url), ..Run::default() }]).styles.is_empty());
+    }
+}
+
+#[test]
 fn strikethrough_stays_on_a_link_and_underline_does_not() {
     let url = "https://example.org/old";
     let pasted =

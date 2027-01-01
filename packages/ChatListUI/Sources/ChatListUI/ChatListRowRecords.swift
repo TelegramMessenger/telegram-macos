@@ -566,8 +566,10 @@ enum ChatListLoomRows {
     private static let previewCharacterLimit = 2 * ChatListPreviewText.previewCharactersPerLine
     static let rowPresentation = Atomic(value: ChatListShell())
 
+    private static var showsDraftDetails: Bool { LoomSkinHost.tokens["chatRowDraftDetails"] == 1 }
+
     static func draftCaption(_ draft: EngineChatList.Draft, emoji: (Int64, TelegramMediaFile?) -> String = { id, _ in String(id) }) -> Value? {
-        guard !draft.text.isEmpty, draft.text.utf16.count <= previewCharacterLimit else { return nil }
+        guard !draft.text.isEmpty || showsDraftDetails, draft.text.utf16.count <= previewCharacterLimit else { return nil }
         let label = translate(key: "ChatList.Draft", [])
         let body = ChatListPreviewText(draft: draft)
         let model: Value = ["preview": body.loomModel(emoji: emoji), "length": .int(body.length),
@@ -662,7 +664,9 @@ enum ChatListLoomRows {
 
         var draft = ignoresDraft ? nil : item.draft
         if let channel = peer as? TelegramChannel, !channel.hasPermission(.sendSomething) { draft = nil }
-        if draft?.text.isEmpty == true { draft = nil }
+        if Self.showsDraftDetails, message != nil, let counters = item.readCounters, counters.count > 0 || counters.markedUnread { draft = nil }
+        let showsDraftDetails = draft != nil && Self.showsDraftDetails
+        if draft?.text.isEmpty == true, !showsDraftDetails { draft = nil }
 
         let title: Value, avatar: String
         var myNotes: Value = .null
@@ -691,6 +695,9 @@ enum ChatListLoomRows {
                 topicYMD = .list([.int(Int(day.tm_year) + 1900), .int(Int(day.tm_mon) + 1), .int(Int(day.tm_mday))])
             }
             date = dates.label(timestamp)
+        }
+        if showsDraftDetails, case let .chatList(index) = item.index {
+            date = dates.label(Int32(clamping: Int64(TimeInterval(index.messageIndex.timestamp) - context.timeDifference)))
         }
 
         let closedTopic = thread?.data.isClosed == true
@@ -760,6 +767,8 @@ enum ChatListLoomRows {
         }
         let dateContext: Value = draft != nil || addition != nil ? .record([
             "hasDraft": .bool(draft != nil),
+            "showsDate": .bool(showsDraftDetails),
+            "emptyDraft": .bool(draft?.text.isEmpty == true),
             "psaType": psaType.map(Value.string) ?? .null,
             "sponsored": .bool(sponsored),
         ]) : .null
@@ -909,7 +918,7 @@ enum ChatListLoomRows {
         if let active = withoutServiceInk(preview) {
             fields["textActive"] = active
         }
-        if draft != nil, !ignoresDraft,
+        if draft != nil, !ignoresDraft, !showsDraftDetails,
            let plain = record(entry, key: key, groupId: groupId, savedMessages: savedMessages, context: context, width: width, dates: dates,
                               topicsOverride: topicsOverride, previousFolderTagTopicWidth: previousFolderTagTopicWidth, topicCache: topicCache(), activityCache: activityCache(), ignoresDraft: true) {
             fields["withoutDraft"] = plain

@@ -67,6 +67,15 @@ impl Html {
             self.empty = true;
             self.line_break = if marks[1].is_some() { "\n" } else { "<br>" };
         }
+        if self.held
+            && self.ends_text
+            && link.is_some()
+            && self.open[0] == Some(FLOW)
+            && self.open[2..].iter().all(Option::is_none)
+        {
+            self.out.push_str(self.line_break);
+            self.held = false;
+        }
         self.close(first);
         for depth in first..8 {
             match marks[depth] {

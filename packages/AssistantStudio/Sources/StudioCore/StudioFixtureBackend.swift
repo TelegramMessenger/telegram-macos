@@ -267,8 +267,6 @@ package final class StudioFixtureBackend: TelegramReadBackend {
             let peer = arguments.peerId(0)?.string ?? Self.workChat
             let samples = Self.messages.filter { $0.peer == peer }.map { item in
                 TelegramAnalyticsSample(
-                    id: Self.messageID(item.peer, item.id),
-                    peerId: item.peer,
                     authorId: "author:\(item.author.lowercased())",
                     authorTitle: item.author,
                     text: item.text,

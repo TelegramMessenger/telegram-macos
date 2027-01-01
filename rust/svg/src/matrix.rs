@@ -1,5 +1,5 @@
-use crate::number::{next_number, number, starts_number};
-use crate::scan::{find_byte, starts};
+use crate::number::{Reach, in_pixels, next_number, number, starts_number};
+use crate::scan::{find_byte, skip, starts};
 use std::f32::consts::PI;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -51,7 +51,7 @@ impl Matrix {
         ((self.a * self.a + self.c * self.c).sqrt() + (self.b * self.b + self.d * self.d).sqrt()) * 0.5
     }
 
-    pub fn parse(text: &[u8]) -> Self {
+    pub fn parse(text: &[u8], font_size: f32, view: [f32; 2]) -> Self {
         let mut result = Self::IDENTITY;
         let mut index = 0;
         while index < text.len() {
@@ -66,7 +66,8 @@ impl Matrix {
                 return result;
             };
             let mut values = [0.0; 6];
-            let count = arguments(&text[..end], open, &mut values[..kind.limit()]);
+            let convert = |index, value, unit: &[u8]| kind.convert(index, value, unit, font_size, view);
+            let count = arguments(&text[..end], open, &mut values[..kind.limit()], convert);
             if let Some(step) = kind.step(&values[..count]) {
                 result = step.followed_by(&result);
             }
@@ -80,7 +81,7 @@ pub fn sine_and_cosine(angle: f32) -> (f32, f32) {
     (angle.sin(), angle.cos())
 }
 
-fn arguments(text: &[u8], mut place: usize, values: &mut [f32]) -> usize {
+fn arguments(text: &[u8], mut place: usize, values: &mut [f32], convert: impl Fn(usize, f32, &[u8]) -> f32) -> usize {
     let mut count = 0;
     while let Some(&byte) = text.get(place) {
         if !starts_number(byte) {
@@ -89,7 +90,9 @@ fn arguments(text: &[u8], mut place: usize, values: &mut [f32]) -> usize {
         }
         let value = number(next_number(text, &mut place)) as f32;
         if let Some(free) = values.get_mut(count) {
-            *free = value;
+            let end = skip(text, place, |b| b.is_ascii_alphabetic() || b == b'%');
+            *free = convert(count, value, &text[place..end]);
+            place = end;
             count += 1;
         }
     }
@@ -124,6 +127,18 @@ impl Kind {
             _ => return None,
         };
         starts(text, index, word).then_some(kind)
+    }
+
+    fn convert(self, index: usize, value: f32, unit: &[u8], font_size: f32, view: [f32; 2]) -> f32 {
+        match self {
+            Self::Rotate | Self::SkewX | Self::SkewY if index == 0 => {
+                crate::color::degrees(f64::from(value), unit) as f32
+            }
+            Self::Scale | Self::ScaleX | Self::ScaleY if unit == b"%" => value / 100.0,
+            Self::Translate => in_pixels(value, unit, font_size, Reach::of(view[index])),
+            Self::TranslateY => in_pixels(value, unit, font_size, Reach::of(view[1])),
+            _ => value,
+        }
     }
 
     fn limit(self) -> usize {

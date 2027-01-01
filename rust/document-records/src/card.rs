@@ -173,7 +173,7 @@ impl<'a> Reading<'a> {
         let trimmed_value = || each(value(), |value| trimmed(value).into());
         match &*property.name {
             "N" => {
-                let names = split_up(decoded());
+                let names = property.encoded_parts(version).unwrap_or_else(|| split_up(decoded()));
                 if names.iter().any(|name| !name.is_empty()) {
                     let [family, given, middle, prefix, suffix] = names;
                     self.contact.set_names([prefix, given, middle, family, suffix]);
@@ -200,7 +200,8 @@ impl<'a> Reading<'a> {
                 }
             }
             "ADR" => {
-                let [box_number, extension, street, city, region, postcode, country] = split_up(decoded());
+                let [box_number, extension, street, city, region, postcode, country] =
+                    property.encoded_parts(version).unwrap_or_else(|| split_up(decoded()));
                 let lines: Vec<_> = [box_number, street, extension, city, region, postcode, country]
                     .into_iter()
                     .filter(|line| !line.is_empty())

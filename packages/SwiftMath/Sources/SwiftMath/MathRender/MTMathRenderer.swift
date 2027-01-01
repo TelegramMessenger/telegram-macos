@@ -43,10 +43,10 @@ public enum MTMathRenderer {
         func answer(_ sizes: [PlatformGlyphMetrics]) -> FormulaAnswer? {
             var input = [(mode == .text ? 1 : 0) | (isAuthoring ? 2 : 0) as UInt8]
             input.reserveCapacity(13 + sizes.count * 40 + latex.utf8.count)
-            input.append(UInt32(sizes.count))
-            input.append(fontSize)
+            input.append(littleEndian: UInt32(sizes.count))
+            input.append(littleEndian: Double(fontSize).bitPattern)
             for size in sizes {
-                for value in [size.advance, size.bounds.origin.x, size.bounds.origin.y, size.bounds.size.width, size.bounds.size.height] { input.append(value) }
+                for value in [size.advance, size.bounds.origin.x, size.bounds.origin.y, size.bounds.size.width, size.bounds.size.height] { input.append(littleEndian: Double(value).bitPattern) }
             }
             input.append(contentsOf: latex.utf8)
             return telegram_formula_draw(font.id, input, input.count).bytes.map(FormulaAnswer.init)
@@ -57,18 +57,6 @@ public enum MTMathRenderer {
             found = measured
         }
         return found.drawing(with: typeface)
-    }
-}
-
-private extension [UInt8] {
-    mutating func append(_ value: UInt32) {
-        for shift in stride(from: UInt32(0), to: 32, by: 8) { append(UInt8(truncatingIfNeeded: value >> shift)) }
-    }
-
-    mutating func append(_ value: CGFloat) {
-        let bits = Double(value).bitPattern
-        append(UInt32(truncatingIfNeeded: bits))
-        append(UInt32(truncatingIfNeeded: bits >> 32))
     }
 }
 

@@ -399,12 +399,13 @@ final class HLSPlaybackControllerStartTests: XCTestCase {
         var playlists = levels.map { TestStreams.playlist(level: $0, durations: [5.0, 5.0, 2.0]) }
         playlists[2] = TestStreams.playlist(level: levels[2], durations: [5.0, 5.0, 2.3])
         let h = ControllerHarness(playlists: playlists)
+        h.controller.setManualLevel(2)
         h.start(bandwidth: 50_000_000.0)
         h.environment.advance(by: 5.0)
-        XCTAssertEqual(h.appendedKeys.last, HLSSegmentKey(level: 3, index: 2))
+        XCTAssertEqual(h.appendedKeys.last, HLSSegmentKey(level: 2, index: 2))
         
         let loadCount = h.environment.loads.count
-        h.controller.setCap(2)
+        h.controller.setManualLevel(nil)
         h.environment.advance(by: 5.0)
         XCTAssertEqual(h.environment.loads.count, loadCount)
         h.assertInvariants()

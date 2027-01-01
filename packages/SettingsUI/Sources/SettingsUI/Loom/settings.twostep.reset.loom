@@ -19,10 +19,27 @@ import refusals from "telegram:refusals"
 state pattern = ""
 state code = ""
 state checking = false
+state limit = nil
 state error = ""
 state bar = ["title": "Navigation.Done", "enabled": false, "loading": false, "hidden": false]
 
 func doneBar() = ["title": "Navigation.Done", "enabled": code != "", "loading": checking, "hidden": false]
+
+func wait(inField) {
+    limit.cancel()
+    limit = after(refusals.saveReplyTimeout / 1000) {
+        if checking {
+            checking = false
+            if inField { error = refusals.refusal("timeout") } else { ui.toast(refusals.refusal("timeout")) }
+            bar = doneBar()
+        }
+    }
+}
+
+func quiet() {
+    limit.cancel()
+    checking = false
+}
 
 on appear() { bar = doneBar() }
 
@@ -36,13 +53,13 @@ on done() {
     if checking {
         ui.beep()
     } else {
-        if code == "" { ui.shake("code") } else { checking = true; error = ""; account.twoStepRecover("recovered", code) }
+        if code == "" { ui.shake("code") } else { checking = true; error = ""; wait(true); account.twoStepRecover("recovered", code) }
     }
     bar = doneBar()
 }
 
 on recovered(e) {
-    checking = false
+    quiet()
     if e == "" {
         emit("reset")
     } else {
@@ -65,12 +82,13 @@ on resetConfirmed() {
         checking = true
         error = ""
         bar = doneBar()
+        wait(false)
         account.twoStepReset("resetDone")
     }
 }
 
 on resetDone(r) {
-    checking = false
+    quiet()
     bar = doneBar()
     if r.result == "done" { emit("reset") }
     if r.result == "waiting" { ui.publish(["settings.twostep", ["mode": "access"], true, true]) }

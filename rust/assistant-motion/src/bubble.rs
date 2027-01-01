@@ -523,15 +523,6 @@ impl AIDuckBubblePhysics {
         }
     }
 
-    pub fn step(&mut self, h: f64) {
-        let active_count = self.count();
-        let wanted = Layout::make(active_count, self.busy);
-        let ease_core = 1.0 - (-2.6 * h).exp();
-        let ease_layout = 1.0 - (-3.2 * h).exp();
-        let ease_accel = 1.0 - (-20.0 * h).exp();
-        self.step_inner(h, active_count, wanted, ease_core, ease_layout, ease_accel, true);
-    }
-
     fn step_inner(
         &mut self,
         h: f64,

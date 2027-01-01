@@ -39,3 +39,6 @@ scenario "animatedCollectible" {
 scenario "longLocalizedTitle" {
     library("payments.collectible", ["value": ["ready": true, "walletAddress": "", "scale": 2, "kind": "nft", "address": "EQlong", "name": "Коллекционное доменное имя с очень длинным локализованным названием для кошелька", "hasPhoto": true]])
 }
+scenario "rtl" {
+    direction("rtl")
+}

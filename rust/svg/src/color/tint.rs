@@ -25,7 +25,7 @@ fn components(text: &[u8], hue_channel: Option<usize>) -> impl Iterator<Item = (
     })
 }
 
-fn degrees(value: f64, rest: &[u8]) -> f64 {
+pub(crate) fn degrees(value: f64, rest: &[u8]) -> f64 {
     let unit = rest.split(|byte| !byte.is_ascii_alphabetic()).next().unwrap_or_default();
     if unit.eq_ignore_ascii_case(b"turn") {
         value * 360.0

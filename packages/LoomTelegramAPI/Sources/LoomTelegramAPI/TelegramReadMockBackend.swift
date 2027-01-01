@@ -715,9 +715,9 @@ public final class TelegramReadMockBackend: TelegramReadBackend {
         case .analyticsMessageStats:
             let peerId = arguments.peerId(0)?.string ?? "peer:2:42"
             let samples = [
-                TelegramAnalyticsSample(id: "message:2:42:0:7", peerId: peerId, authorId: "peer:0:9", authorTitle: "Avery Chen", text: "Shipped the Loom TelegramEngine release with analytics and events", timestamp: 1795342800, mediaKinds: ["photo"], hasLink: true),
-                TelegramAnalyticsSample(id: "message:2:42:0:6", peerId: peerId, authorId: "peer:0:12", authorTitle: "Sam Patel", text: "Verified Loom PieChart and LazyGrid release performance", timestamp: 1795339200, mediaKinds: ["file"]),
-                TelegramAnalyticsSample(id: "message:2:42:0:5", peerId: peerId, authorId: "peer:0:9", authorTitle: "Avery Chen", text: "Kickoff notes for Loom Swift engine checklist", timestamp: 1795252800),
+                TelegramAnalyticsSample(authorId: "peer:0:9", authorTitle: "Avery Chen", text: "Shipped the Loom TelegramEngine release with analytics and events", timestamp: 1795342800, mediaKinds: ["photo"], hasLink: true),
+                TelegramAnalyticsSample(authorId: "peer:0:12", authorTitle: "Sam Patel", text: "Verified Loom PieChart and LazyGrid release performance", timestamp: 1795339200, mediaKinds: ["file"]),
+                TelegramAnalyticsSample(authorId: "peer:0:9", authorTitle: "Avery Chen", text: "Kickoff notes for Loom Swift engine checklist", timestamp: 1795252800),
             ]
             return TelegramMessageAnalyticsEngine.computeSync(peerId: peerId, samples: samples, from: arguments.int32(1).map(Int.init), to: arguments.int32(2).map(Int.init), maxMessages: arguments.integer(3) ?? 2000, topWordsLimit: arguments.integer(4) ?? 20)
 

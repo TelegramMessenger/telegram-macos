@@ -126,7 +126,8 @@ fn is_a_length(value: &[u8], needs_a_unit: bool) -> bool {
         && number.iter().filter(|&&byte| byte == b'.').count() <= 1;
     let is_zero = number.iter().all(|&byte| matches!(byte, b'0' | b'.'));
     let units: [&[u8]; 8] = [b"px", b"pt", b"pc", b"mm", b"cm", b"in", b"%", b"em"];
-    is_a_number && (units.contains(&unit) || unit.is_empty() && (is_zero || !needs_a_unit))
+    let is_known = units.iter().any(|known| unit.eq_ignore_ascii_case(known));
+    is_a_number && (is_known || unit.is_empty() && (is_zero || !needs_a_unit))
 }
 
 #[derive(Clone, Copy)]

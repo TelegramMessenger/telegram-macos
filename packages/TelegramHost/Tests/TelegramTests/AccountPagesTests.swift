@@ -460,6 +460,25 @@ final class AccountPagesTests: AccountPageTestCase {
         XCTAssertTrue(Self.wait { context.openChatLocation?.peerId == Self.bob && !LoomModals.has(in: window) })
     }
 
+    func testContactsTakeTheWidthOfTheListWhenTheyAreShown() throws {
+        let context = try context, window = Self.start.window, shell = try XCTUnwrap(MainShellCore<StartContext>.owner(of: context.bindings.mainController())), contacts = shell.contacts
+        func show(_ tab: LoomScreenHost) throws { shell.tabController.select(index: try XCTUnwrap(shell.tabController.index(of: tab))) }
+        defer { window.setFrame(CGRect(origin: .zero, size: TelegramStart.size), display: true) }
+        context.bindings.rootNavigation().close(animated: false)
+        try show(contacts)
+        XCTAssertTrue(Self.wait { window.root.layoutSubtreeIfNeeded(); return contacts.frame.width == shell.bounds.width })
+        try show(shell.navigation)
+        XCTAssertTrue(Self.wait { window.root.layoutSubtreeIfNeeded(); return contacts.view.superview == nil })
+        let width = contacts.frame.width
+        window.setFrame(CGRect(x: 0, y: 0, width: 420, height: 600), display: true)
+        XCTAssertTrue(Self.wait { window.root.layoutSubtreeIfNeeded(); return context.layout == .single && shell.navigation.frame.width == shell.bounds.width })
+        XCTAssertEqual(contacts.frame.width, width)
+        XCTAssertNotEqual(width, shell.bounds.width)
+        try show(contacts)
+        XCTAssertTrue(Self.wait { window.root.layoutSubtreeIfNeeded(); return contacts.frame.size == shell.navigation.frame.size && contacts.controller.frame.width == shell.bounds.width }, "\(contacts.frame) \(shell.bounds)")
+        try show(shell.navigation)
+    }
+
     func testKeysGoToTheTabOnScreenAndANarrowWindowForgetsTheChatItLeft() throws {
         let context = try context, window = Self.start.window, pages = context.bindings.rootNavigation(), shell = try XCTUnwrap(MainShellCore<StartContext>.owner(of: context.bindings.mainController()))
         let contacts = shell.contacts.controller, list = try XCTUnwrap(PeerListSession<StartContext>.binding(contacts))

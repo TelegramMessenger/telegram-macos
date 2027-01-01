@@ -87,6 +87,30 @@ impl<'a> Reader<'a> {
 }
 
 #[test]
+fn inline_code_at_the_start_of_a_list_item_stays_literal() {
+    use corpus::message::*;
+
+    let parts = [part(3, PARAGRAPH), Part { value: 1, ..part(2, ITEM) }, part(1, BULLETS)];
+    let mut draft = Draft::default();
+    draft.run("[x]", Look { style: INLINE_CODE, ..Look::default() }, &parts);
+    draft.run(" makes a list", Look::default(), &parts);
+    let bytes = draft.message();
+    let message = Message::read(&bytes).unwrap();
+    let bytes = article(&message, |_| None).unwrap().write(&message);
+    let mut reader = Reader { rest: &bytes };
+    assert_eq!(reader.optional_string(), None);
+    assert_eq!(reader.optional_string(), Some("[x] makes a list"));
+    assert_eq!(reader.integer(), 0);
+    assert_eq!(reader.integer(), 0);
+    let blocks = reader.many(Reader::block);
+    let [Block::List { items, .. }] = &blocks[..] else { panic!() };
+    assert_eq!(items[0].label, Label::None);
+    let Entry::Text(text) = &items[0].entry else { panic!() };
+    assert_eq!(text.pieces[0].style, style::FIXED);
+    assert_eq!(text.plain(), "[x] makes a list");
+}
+
+#[test]
 fn the_written_article_reads_back() {
     let mut count = 0;
     for case in corpus::cases(2, 1) {

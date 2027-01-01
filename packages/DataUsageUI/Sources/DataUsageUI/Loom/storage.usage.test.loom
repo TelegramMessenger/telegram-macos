@@ -111,6 +111,22 @@ test "chats and media tabs show the available tabs with a page for the picked on
     expect(tab == "media")
 }
 
+test "a chats or media tab brings its page in from the side it is on" {
+    expect(pageMotion(1) == "slideRight/0.35/spring|slideLeft/0.35/spring")
+    expect(pageMotion(-1) == "slideLeft/0.35/spring|slideRight/0.35/spring")
+}
+
+test "right to left a later chats or media tab brings its page in from the left" {
+    scenario("rtl")
+    set(width: 600, viewport: 800, data: ["ready": true, "headerAppearance": 0, "peer": "", "avatar": "", "title": "", "cleared": false, "hasStats": false, "total": 0, "allTotal": 0, "device": 0, "categories": [], "limit": 32, "keep": ["privateChats": 86400, "groups": 86400, "channels": 86400, "stories": 86400], "exceptions": [], "tabs": ["peers", "media", "files"], "editing": false, "selecting": false, "selectedBytes": -1])
+    handle("select", args: [2])
+    expect(element("page.files").exists && tabStep == 1)
+    expect(pageMotion(tabStep) == "slideLeft/0.35/spring|slideRight/0.35/spring")
+    handle("select", args: [1])
+    expect(element("page.media").exists && tabStep == -1)
+    expect(pageMotion(tabStep) == "slideRight/0.35/spring|slideLeft/0.35/spring")
+}
+
 test "a picked tab that disappears falls back to the first one" {
     set(tab: "voice")
     expect(shownTab(["media", "files"]) == "media")

@@ -80,6 +80,8 @@ on appear() {
     button = buttonFor(amountText)
 }
 
+on change(name) { button = buttonFor(amountText) }
+
 on input(id, raw) {
     if id == "price" {
         if raw != accepted {

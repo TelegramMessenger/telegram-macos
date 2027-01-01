@@ -59,9 +59,9 @@ public struct SvgColorPicture {
     func render(scale: CGFloat, mostWork: Int = 1 << 24, mostBytes: Int = 1 << 28) -> (image: SvgRasterImage, stats: SvgRenderStats)? {
         guard scale.isFinite, scale > 0 else { return nil }
         var limits: [UInt8] = []
-        SvgBytes.appendU64(&limits, Double(scale).bitPattern)
-        SvgBytes.appendU64(&limits, UInt64(max(0, mostWork)))
-        SvgBytes.appendU64(&limits, UInt64(max(0, mostBytes)))
+        limits.append(littleEndian: Double(scale).bitPattern)
+        limits.append(littleEndian: UInt64(max(0, mostWork)))
+        limits.append(littleEndian: UInt64(max(0, mostBytes)))
         guard var raw = Self.result(rust.id, fonts: SvgFontBox(fonts), reader: reader, ask: { [2, $0, $1 ? 1 : 0] + limits }), raw.last == 1, raw.count >= 34 else { return nil }
         let at = raw.count - 34
         let width = Int(SvgBytes.u32(raw, at)), height = Int(SvgBytes.u32(raw, at + 4))
@@ -102,14 +102,6 @@ public struct SvgColorPicture {
         return SvgFontStyle(family, isBold: raw & 4 != 0, isItalic: raw & 8 != 0)
     }
 
-    private static func appendU32(_ out: inout [UInt8], _ value: UInt32) {
-        for shift in stride(from: 0, to: 32, by: 8) { out.append(UInt8(truncatingIfNeeded: value >> shift)) }
-    }
-
-    private static func appendF32(_ out: inout [UInt8], _ value: Float) {
-        appendU32(&out, value.bitPattern)
-    }
-
     private static func answer(_ raw: [UInt8], fonts: SvgFontBox, reader: SvgPictureReader?) -> [UInt8]? {
         guard raw.count >= 6 else { return nil }
         let bodyEnd = raw.count - 1
@@ -124,12 +116,12 @@ public struct SvgColorPicture {
                 let list = fonts.fonts(style)
                 out.append(1)
                 out.append(code)
-                appendU32(&out, UInt32(list.count))
+                out.append(littleEndian: UInt32(list.count))
                 for font in list {
                     out.append(font.isItalic ? 1 : 0)
-                    appendF32(&out, font.ascent)
-                    appendF32(&out, font.descent)
-                    appendF32(&out, font.xHeight)
+                    out.append(littleEndian: font.ascent.bitPattern)
+                    out.append(littleEndian: font.descent.bitPattern)
+                    out.append(littleEndian: font.xHeight.bitPattern)
                 }
             }
             return out
@@ -137,12 +129,12 @@ public struct SvgColorPicture {
             let count = Int(SvgBytes.u32(raw, 1))
             guard bodyEnd == 5 + count * 5 else { return nil }
             out.append(2)
-            appendU32(&out, UInt32(count))
+            out.append(littleEndian: UInt32(count))
             for index in 0 ..< count {
                 let at = 5 + index * 5, code = raw[at], cp = SvgBytes.u32(raw, at + 1)
                 guard let style = decodeStyle(code), let scalar = Unicode.Scalar(cp) else { return nil }
                 out.append(code)
-                appendU32(&out, cp)
+                out.append(littleEndian: cp)
                 let list = fonts.fonts(style)
                 var found: (Int, Int, Float)?
                 for (fontIndex, font) in list.enumerated() {
@@ -153,9 +145,9 @@ public struct SvgColorPicture {
                 }
                 if let (fontIndex, glyph, advance) = found {
                     out.append(1)
-                    appendU32(&out, UInt32(fontIndex))
-                    appendU32(&out, UInt32(glyph))
-                    appendF32(&out, advance)
+                    out.append(littleEndian: UInt32(fontIndex))
+                    out.append(littleEndian: UInt32(glyph))
+                    out.append(littleEndian: advance.bitPattern)
                 } else {
                     out.append(0)
                 }
@@ -165,7 +157,7 @@ public struct SvgColorPicture {
             let count = Int(SvgBytes.u32(raw, 1))
             guard bodyEnd == 5 + count * 13 else { return nil }
             out.append(3)
-            appendU32(&out, UInt32(count))
+            out.append(littleEndian: UInt32(count))
             for index in 0 ..< count {
                 let at = 5 + index * 13, code = raw[at], fontIndex = Int(SvgBytes.u32(raw, at + 1))
                 let first = SvgBytes.u32(raw, at + 5), second = SvgBytes.u32(raw, at + 9)
@@ -173,17 +165,17 @@ public struct SvgColorPicture {
                 let list = fonts.fonts(style)
                 let value: Float = list.indices.contains(fontIndex) ? list[fontIndex].kerning(Int(first), Int(second)) : 0
                 out.append(code)
-                appendU32(&out, UInt32(fontIndex))
-                appendU32(&out, first)
-                appendU32(&out, second)
-                appendF32(&out, value)
+                out.append(littleEndian: UInt32(fontIndex))
+                out.append(littleEndian: first)
+                out.append(littleEndian: second)
+                out.append(littleEndian: value.bitPattern)
             }
             return out
         case 4:
             let count = Int(SvgBytes.u32(raw, 1))
             guard bodyEnd == 5 + count * 9 else { return nil }
             out.append(4)
-            appendU32(&out, UInt32(count))
+            out.append(littleEndian: UInt32(count))
             for index in 0 ..< count {
                 let at = 5 + index * 9, code = raw[at], fontIndex = Int(SvgBytes.u32(raw, at + 1))
                 let glyph = SvgBytes.u32(raw, at + 5)
@@ -191,14 +183,14 @@ public struct SvgColorPicture {
                 let list = fonts.fonts(style)
                 let contours = (list.indices.contains(fontIndex) ? list[fontIndex].outline(of: Int(glyph)) : []).filter { $0.count > 3 && $0.count % 3 == 1 && $0.count <= 65536 }.prefix(4096)
                 out.append(code)
-                appendU32(&out, UInt32(fontIndex))
-                appendU32(&out, glyph)
-                appendU32(&out, UInt32(contours.count))
+                out.append(littleEndian: UInt32(fontIndex))
+                out.append(littleEndian: glyph)
+                out.append(littleEndian: UInt32(contours.count))
                 for contour in contours {
-                    appendU32(&out, UInt32(contour.count))
+                    out.append(littleEndian: UInt32(contour.count))
                     for point in contour {
-                        appendF32(&out, point.x)
-                        appendF32(&out, point.y)
+                        out.append(littleEndian: point.x.bitPattern)
+                        out.append(littleEndian: point.y.bitPattern)
                     }
                 }
             }
@@ -219,14 +211,14 @@ public struct SvgColorPicture {
             }
             out.reserveCapacity(30 + (image.map { $0.width * $0.height * 4 } ?? 0))
             out.append(5)
-            appendU32(&out, callId)
-            SvgBytes.appendU64(&out, UInt64(asked))
-            SvgBytes.appendU64(&out, UInt64(refused))
+            out.append(littleEndian: callId)
+            out.append(littleEndian: UInt64(asked))
+            out.append(littleEndian: UInt64(refused))
             if let image {
                 let rowBytes = image.width * 4
                 out.append(1)
-                appendU32(&out, UInt32(image.width))
-                appendU32(&out, UInt32(image.height))
+                out.append(littleEndian: UInt32(image.width))
+                out.append(littleEndian: UInt32(image.height))
                 if image.bytesPerRow == rowBytes {
                     out.append(contentsOf: image.pixels[0 ..< rowBytes * image.height])
                 } else {

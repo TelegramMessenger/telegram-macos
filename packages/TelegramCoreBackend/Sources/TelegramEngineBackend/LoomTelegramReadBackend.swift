@@ -835,9 +835,8 @@ private func matchesRankedSearchTag(_ message: EngineRawMessage, tag: EngineMess
     default: return false
     }
 }
-func analyticsSamples(_ messages: [EngineRawMessage], peerId: EnginePeer.Id) -> [TelegramAnalyticsSample] {
+func analyticsSamples(_ messages: [EngineRawMessage]) -> [TelegramAnalyticsSample] {
     guard !messages.isEmpty else { return [] }
-    let peerKey = telegramReadPeerKey(peerId)
     var samples: [TelegramAnalyticsSample] = []
     samples.reserveCapacity(messages.count)
     var lastAuthor: (peer: EngineRawPeer, id: String, title: String)?
@@ -863,7 +862,7 @@ func analyticsSamples(_ messages: [EngineRawMessage], peerId: EnginePeer.Id) -> 
             } else if media is TelegramMediaPoll { kinds.append("poll") }
             else if media is TelegramMediaWebpage { hasLink = true }
         }
-        samples.append(TelegramAnalyticsSample(id: project(message.id).text, peerId: peerKey, authorId: authorId, authorTitle: authorTitle, text: message.text,
+        samples.append(TelegramAnalyticsSample(authorId: authorId, authorTitle: authorTitle, text: message.text,
             timestamp: Int(message.timestamp), mediaKinds: kinds, hasLink: hasLink))
     }
     return samples
@@ -886,7 +885,7 @@ private func scheduleMessageRead<Prepared>(on queue: DispatchQueue, completion: 
 }
 func analyzeMessages(_ messages: [EngineRawMessage], peerId: EnginePeer.Id, from: Int32?, to: Int32?, maxMessages: Int, topWordsLimit: Int,
                      queue: DispatchQueue = .global(qos: .userInitiated), completion: @escaping (Value) -> Void) -> Disposable {
-    scheduleMessageRead(on: queue, completion: completion, prepare: { analyticsSamples(messages, peerId: peerId) }) { samples in
+    scheduleMessageRead(on: queue, completion: completion, prepare: { analyticsSamples(messages) }) { samples in
         TelegramMessageAnalyticsEngine.computeSync(
             peerId: telegramReadPeerKey(peerId), samples: samples, from: from.map(Int.init), to: to.map(Int.init), maxMessages: maxMessages, topWordsLimit: topWordsLimit)
     }
