@@ -24,7 +24,7 @@ struct SelectContainer {
 
 final class SelectManager {
     fileprivate weak var chatInteraction: ChatInteraction?
-    private(set) lazy var focus = Hosts.current.focusAnchor(copied: { [weak self] in self?.copy() }, selected: { [weak self] in self?.offeredText }, resigned: { [weak self] in self?.removeAll() })
+    private(set) lazy var focus = Hosts.current.focusAnchor(copied: { [weak self] in self?.copy() }, selected: { [weak self] in self?.offeredText }, resigned: { [weak self] in self?.removeAll(); self?.chatInteraction?.update { $0.withUpdatedEffectiveInputState($0.effectiveInput.withUpdatedRange($0.effectiveInput.inputText.utf16.count ..< $0.effectiveInput.inputText.utf16.count)) } })
     
     fileprivate final class RangeEntry {
         let stableId: AnyHashable
