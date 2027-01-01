@@ -20,19 +20,51 @@ fn east_asian_mark(u: u16) -> bool {
     matches!(u, 0x3001 | 0x3002 | 0xff01 | 0xff0c | 0xff1a | 0xff1b | 0xff1f)
 }
 
+fn bracket(u: u16, closing: bool) -> bool {
+    let (first, side) = match u {
+        0x5b | 0x7b | 0xff3b | 0xff5b => (0, 0),
+        0x5d | 0x7d | 0xff3d | 0xff5d => (0, 1),
+        0x28..=0x29 => (0x28, u),
+        0x0f3a..=0x0f3d => (0x0f3a, u),
+        0x169b..=0x169c => (0x169b, u),
+        0x2045..=0x2046 => (0x2045, u),
+        0x207d..=0x207e => (0x207d, u),
+        0x208d..=0x208e => (0x208d, u),
+        0x2308..=0x230b => (0x2308, u),
+        0x2329..=0x232a => (0x2329, u),
+        0x2768..=0x2775 => (0x2768, u),
+        0x27c5..=0x27c6 => (0x27c5, u),
+        0x27e6..=0x27ef => (0x27e6, u),
+        0x2983..=0x2998 => (0x2983, u),
+        0x29d8..=0x29db => (0x29d8, u),
+        0x29fc..=0x29fd => (0x29fc, u),
+        0x2e22..=0x2e29 => (0x2e22, u),
+        0x2e55..=0x2e5c => (0x2e55, u),
+        0x3008..=0x3011 => (0x3008, u),
+        0x3014..=0x301b => (0x3014, u),
+        0xfe59..=0xfe5e => (0xfe59, u),
+        0xff08..=0xff09 => (0xff08, u),
+        0xff5f..=0xff60 => (0xff5f, u),
+        0xff62..=0xff63 => (0xff62, u),
+        _ => return false,
+    };
+    (side.wrapping_sub(first) % 2 == 1) == closing
+}
+
 fn before_code(u: u16) -> bool {
-    matches!(u, 40 | 91 | 123 | 0x200b | 0x300c | 0x300e | 0x3010 | 0xff08) || east_asian_mark(u) || quote(u)
+    bracket(u, false) || matches!(u, 0xa1 | 0xbf | 0x200b) || east_asian_mark(u) || quote(u)
 }
 
 fn after_code(u: u16) -> bool {
-    matches!(u, 41 | 93 | 125 | 0x200b | 0x300d | 0x300f | 0x3011 | 0xff09)
+    bracket(u, true)
+        || u == 0x200b
         || matches!(u, 0x060c | 0x061b | 0x061f | 0x06d4 | 0x0964 | 0x0965 | 0x2026)
         || east_asian_mark(u)
         || quote(u)
 }
 
-fn direction(u: u16) -> bool {
-    matches!(u, 0x200e | 0x200f | 0x2066..=0x2069)
+fn invisible(u: u16) -> bool {
+    matches!(u, 0xad | 0x034f | 0x061c | 0x180e | 0x200c..=0x200f | 0x202a..=0x202e | 0x2060..=0x2064 | 0x2066..=0x206f | 0xfeff)
 }
 
 fn fences(text: &[u16]) -> Vec<Match> {
@@ -89,30 +121,28 @@ pub fn scan(text: &[u16]) -> impl Iterator<Item = Match> + '_ {
     scanner(if text.len() <= LIMIT { text } else { &[] })
 }
 
-fn wide_fence(text: &[u16]) -> Vec<u16> {
-    let mut end = text.len();
-    while end > 0 {
-        let run = text[..end].iter().rev().take_while(|&&u| u == TICK).count();
-        if run >= 4 {
-            let language = text[end..].iter().position(|&u| u == 10).map(|stop| &text[end..end + stop]);
-            let opens = language.is_some_and(|word| word.iter().all(|&u| u8::try_from(u).is_ok_and(|b| b.is_ascii_alphanumeric())));
-            if opens && (end == run || text[end - run - 1] == 10) {
-                return [&[10][..], &text[end - run..end]].concat();
-            }
-            break;
+fn wide_fences(text: &[u16]) -> Vec<Vec<u16>> {
+    let language = |&u: &u16| u8::try_from(u).is_ok_and(|b| b.is_ascii_alphanumeric() || b"+#-._".contains(&b));
+    let mut widths = Vec::new();
+    let mut width = 0;
+    for (i, &u) in text.iter().enumerate() {
+        width = if u == TICK { width + 1 } else { 0 };
+        if width >= 4 && text[i + 1..].iter().find(|&u| !language(u)) == Some(&10) {
+            widths.push(width);
         }
-        end -= run.max(1);
     }
-    Vec::new()
+    widths.sort_unstable();
+    widths.dedup();
+    widths.into_iter().map(|width| [vec![10], vec![TICK; width]].concat()).collect()
 }
 
 pub fn ends_in_code(mut text: Vec<u16>) -> bool {
     let len = text.len();
     let Some(last) = len.checked_sub(1) else { return false };
-    let wide = wide_fence(&text);
-    for closing in [&[TICK][..], &[10, TICK, TICK, TICK], &wide] {
+    let wide = wide_fences(&text);
+    for closing in [vec![TICK], vec![10, TICK, TICK, TICK]].into_iter().chain(wide) {
         text.truncate(len);
-        text.extend_from_slice(closing);
+        text.extend(closing);
         if scanner(&text).any(|m| matches!(m.kind, Kind::Code | Kind::Pre) && m.body.contains(&last)) {
             return true;
         }
@@ -176,10 +206,7 @@ impl Scanner<'_> {
             let leading = i == cursor
                 || space(text[i - 1])
                 || (unit == TICK
-                    && text[cursor..i]
-                        .iter()
-                        .rfind(|&&u| !direction(u))
-                        .is_none_or(|&u| space(u) || before_code(u)));
+                    && text[cursor..i].iter().rfind(|&&u| !invisible(u)).is_none_or(|&u| space(u) || before_code(u)));
             if unit == TICK
                 && (i == cursor || text[i - 1] != TICK)
                 && text.get(i + 1..i + 3) == Some(&[TICK, TICK])
@@ -202,7 +229,7 @@ impl Scanner<'_> {
                     if text.get(*close..*close + width) == Some(&text[i..body])
                         && text[*close + width..]
                             .iter()
-                            .find(|&&u| unit != TICK || !direction(u))
+                            .find(|&&u| unit != TICK || !invisible(u))
                             .is_none_or(|&u| trailing(u) || (unit == TICK && after_code(u)))
                     {
                         break;
