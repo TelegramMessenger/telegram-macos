@@ -278,7 +278,6 @@ final class LoomTelegramRound3Tests: XCTestCase {
         let handlers: [(String, String, String)] = [
             ("runSend", "", #"telegram.write.sendText("peer:2:42", "Hello confirmed world")"#),
             ("runReply", "", #"telegram.write.reply("peer:2:42", "message:2:42:0:7", "Replying cleanly")"#),
-            ("runForward", "", #"telegram.write.forward("peer:2:42", ["message:2:42:0:7"], "peer:2:88")"#),
             ("runReact", "", #"telegram.write.react("message:2:42:0:7", "🎉", false)"#),
             ("runMarkRead", "", #"telegram.write.markRead("peer:2:42", "message:2:42:0:9")"#),
             ("runDraft", "", #"telegram.write.saveDraft("peer:2:42", "Draft message text")"#),
@@ -332,9 +331,6 @@ final class LoomTelegramRound3Tests: XCTestCase {
         _ = try invokeAndExpect("runUndo", args: [try XCTUnwrap(recordField(replyRes, "undoToken"))])
         XCTAssertEqual(engine.messages(in: "peer:2:42").count, initialCount42)
 
-        let fwdRes = try invokeAndExpect("runForward")
-        _ = try invokeAndExpect("runUndo", args: [try XCTUnwrap(recordField(fwdRes, "undoToken"))])
-
         let reactRes = try invokeAndExpect("runReact")
         _ = try invokeAndExpect("runUndo", args: [try XCTUnwrap(recordField(reactRes, "undoToken"))])
 
@@ -372,9 +368,16 @@ final class LoomTelegramRound3Tests: XCTestCase {
         _ = try invokeAndExpect("runUndo", args: [try XCTUnwrap(recordField(pollRes, "undoToken"))])
 
         let journalEntries = engine.journal.entries(for: "org.example.writer")
-        XCTAssertGreaterThanOrEqual(journalEntries.count, 24)
+        XCTAssertEqual(journalEntries.count, 23)
         XCTAssertTrue(journalEntries.contains { $0.operation == .sendText && $0.decision == .executed })
         XCTAssertTrue(journalEntries.contains { $0.operation == .undo && $0.decision == .undone })
+    }
+
+    func testForwardIsAnUnknownFunction() {
+        let source = "import telegram\non go() { try { await telegram.write.forward(\"peer:2:42\", [], \"peer:2:88\") } catch e { } }\nText(\"x\")"
+        XCTAssertThrowsError(try LoomCompiler.compile(source, libraries: TelegramMockFixtures.standard().makeLibraries(), trust: .user)) { error in
+            XCTAssertTrue("\(error)".contains("unknown function telegram.write.forward"), "\(error)")
+        }
     }
 
     func testEventDeliveryStopsWhenFirstCallbackCancelsAllSubscribers() throws {

@@ -539,18 +539,10 @@ public final class TelegramMockEngine: TelegramReadBackend, TelegramWriteBackend
     }
 
     public func ownMessageTexts(_ ids: [TelegramReadMessageID]) -> [String]? {
-        messageTexts(ids, ownOnly: true)
-    }
-
-    public func forwardPreview(_ ids: [TelegramReadMessageID]) -> [String]? {
-        messageTexts(ids, ownOnly: false)
-    }
-
-    private func messageTexts(_ ids: [TelegramReadMessageID], ownOnly: Bool) -> [String]? {
         lock.withLock {
             let texts = ids.compactMap { id -> String? in
                 guard let message = messagesByPeer[id.peer.string]?.first(where: { $0.id == id.string }),
-                      !ownOnly || !message.isIncoming else { return nil }
+                      !message.isIncoming else { return nil }
                 return message.text
             }
             return texts.count == ids.count ? texts : nil
@@ -605,24 +597,6 @@ public final class TelegramMockEngine: TelegramReadBackend, TelegramWriteBackend
             return TelegramWriteExecutionResult(
                 result: .record(["messageId": .string(stored.id), "peerId": .string(peer.string), "replyToMessageId": .string(replyTo.string)]),
                 undoPayload: .record(["peerId": .string(peer.string), "messageIds": .list([.string(stored.id)])])
-            )
-
-        case .forward:
-            guard let fromPeer = arguments.peerId(0), let ids = arguments.messageIds(1), let toPeer = arguments.peerId(2) else { return nil }
-            let storedMessages = ids.map { sourceId -> StoredMessage in
-                let originalText = messages(in: fromPeer.string).first(where: { $0.id == sourceId.string })?.text ?? "Forwarded message"
-                return ownMessage(in: toPeer, text: originalText)
-            }
-            let createdIds = storedMessages.map(\.id)
-            pushIncremental(peerId: toPeer.string) { list in
-                for stored in storedMessages {
-                    list.insert(stored, at: 0)
-                }
-                return storedMessages.map { .insert(at: 0, record: $0.value) }
-            }
-            return TelegramWriteExecutionResult(
-                result: .record(["peerId": .string(toPeer.string), "forwardedMessageIds": .list(createdIds.map(Value.string))]),
-                undoPayload: .record(["peerId": .string(toPeer.string), "messageIds": .list(createdIds.map(Value.string))])
             )
 
         case .react:
@@ -878,7 +852,7 @@ public final class TelegramMockEngine: TelegramReadBackend, TelegramWriteBackend
             return isFound
         }
         switch operation {
-        case .sendText, .reply, .forward, .createPoll:
+        case .sendText, .reply, .createPoll:
             guard let peer = payload["peerId"]?.asString, case let .list(ids)? = payload["messageIds"] else { return true }
             removeMessages(Set(ids.compactMap(\.asString)), peerId: peer)
             return true

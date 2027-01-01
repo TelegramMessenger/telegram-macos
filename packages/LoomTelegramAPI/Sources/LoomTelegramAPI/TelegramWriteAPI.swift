@@ -227,7 +227,6 @@ public protocol TelegramWriteBackend: AnyObject {
     func resolvePeerTitle(_ peerId: TelegramReadPeerID) -> String?
     func canPinMessages(in peerId: TelegramReadPeerID) -> Bool
     func hasAdminRight(_ right: TelegramWriteAdminRight, in peerId: TelegramReadPeerID) -> Bool
-    func forwardPreview(_ ids: [TelegramReadMessageID]) -> [String]?
     func ownMessageTexts(_ ids: [TelegramReadMessageID]) -> [String]?
     func supportsUndo(_ operation: TelegramWriteOperation) -> Bool
     func executeWrite(
@@ -246,7 +245,6 @@ public extension TelegramWriteBackend {
     func hasAdminRight(_ right: TelegramWriteAdminRight, in peerId: TelegramReadPeerID) -> Bool {
         right == .pinMessages && canPinMessages(in: peerId)
     }
-    func forwardPreview(_ ids: [TelegramReadMessageID]) -> [String]? { nil }
     func ownMessageTexts(_ ids: [TelegramReadMessageID]) -> [String]? { nil }
     func supportsUndo(_ operation: TelegramWriteOperation) -> Bool { operation.isUndoable }
 }
@@ -556,12 +554,10 @@ public final class TelegramWriteBroker {
 
         var verifiedText: [String]?
         if let ids = verifiedMessageIds(operation, arguments) {
-            guard let text = verifiedTexts(operation, ids: ids, backend: backend),
+            guard let text = backend.ownMessageTexts(ids),
                   text.count == ids.count, TelegramValueSizer.estimateBytes(.list(text.map(Value.string)), limit: 32 * 1024) != nil else {
                 journal.releaseWriteSlot(pluginId: pluginId, cancelledAt: nil)
-                let message = operation == .forward
-                    ? "The exact forwarded content could not be verified."
-                    : "Only your own messages can be changed, and their exact content must be verified."
+                let message = "Only your own messages can be changed, and their exact content must be verified."
                 return reject(call, TelegramAPIError(.confirmationUnavailable, message: message, operation: operation.rawValue), operation, permission, .denied, timestamp, target: targetPeer?.string)
             }
             verifiedText = text
@@ -780,14 +776,9 @@ public final class TelegramWriteBroker {
     }
 
     private func verifiedMessageIds(_ operation: TelegramWriteOperation, _ arguments: TelegramReadArguments) -> [TelegramReadMessageID]? {
-        if operation == .forward { return arguments.messageIds(1) }
         guard let index = operation.ownMessagesParameter else { return nil }
         if let ids = arguments.messageIds(index) { return ids }
         return arguments.messageId(index).map { [$0] }
-    }
-
-    private func verifiedTexts(_ operation: TelegramWriteOperation, ids: [TelegramReadMessageID], backend: TelegramWriteBackend) -> [String]? {
-        operation == .forward ? backend.forwardPreview(ids) : backend.ownMessageTexts(ids)
     }
 
     private func checkSecretAndHidden(
@@ -839,10 +830,6 @@ public final class TelegramWriteBroker {
                 guard (0..<options.count).contains(quizIdx) else {
                     return TelegramAPIError(.invalidArguments, message: "quizCorrectOption out of bounds.", operation: operation.rawValue)
                 }
-            }
-        case .forward:
-            if let fromPeer = arguments.peerId(0), let ids = arguments.messageIds(1), ids.contains(where: { $0.peer != fromPeer }) {
-                return TelegramAPIError(.invalidArguments, message: "All forwarded messageIds must belong to fromPeerId.", operation: operation.rawValue)
             }
         default:
             if operation.isGenerated, let peer = arguments.peerId(0), !messages(of: operation, arguments).allSatisfy({ $0.peer == peer }) {
@@ -948,14 +935,6 @@ public final class TelegramWriteBroker {
             showMessage("Reply to", at: isReply ? 1 : 2)
             showThread(at: 3)
             showDelivery(at: 4)
-        case .forward:
-            let fromPeer = arguments.peerId(0)
-            let fromTitle = fromPeer.flatMap { backend.resolvePeerTitle($0) } ?? (fromPeer?.string ?? "")
-            let ids = arguments.messageIds(1) ?? []
-            fields.append(.init(label: "From", value: "\(fromTitle) (\(fromPeer?.string ?? ""))"))
-            fields.append(.init(label: "Author", value: arguments.bool(3) == true ? "Hidden" : "Shown"))
-            showDelivery(at: 4)
-            fields += zip(ids, verifiedText ?? []).map { .init(label: $0.0.string, value: $0.1) }
         case .react:
             let msgId = arguments.messageId(0)?.string ?? ""
             let reaction = arguments.string(1) ?? ""
