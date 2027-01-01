@@ -38,7 +38,7 @@ on subtitleTitle(m) {
 }
 
 on linkedTitle(m) {
-    items = markdown.bold(map(m.parts, run => run.link ? ["text": run.text, "weight": "bold", "color": m.accent] : ["text": run.text, "color": m.ink]), ["bold": ["weight": "bold"]])
+    items = markdown.bold(map(markdown.links(m.title), run => run.link != nil ? ["text": run.text, "weight": "bold", "color": m.accent] : ["text": run.text, "color": m.ink]), ["bold": ["weight": "bold"]])
 }
 
 on loadMore(id) {

@@ -4,12 +4,12 @@ test "Menu title and subtitle stay literal" {
 }
 
 test "Only links use the accent" {
-    handle("linkedTitle", args: [["parts": [["text": "Open ", "link": false], ["text": "Telegram", "link": true]], "ink": "text", "accent": "accent"]])
+    handle("linkedTitle", args: [["title": "Open [Telegram](telegram)", "ink": "text", "accent": "accent"]])
     expect(state("items") == [["text": "Open ", "color": "text"], ["text": "Telegram", "weight": "bold", "color": "accent"]])
 }
 
 test "Bold words of a translated title are drawn bold, without their marks" {
-    handle("linkedTitle", args: [["parts": [["text": "Tarjimalar **#Cocoon** yordamida. ", "link": false], ["text": "Bu qanday?", "link": true]], "ink": "text", "accent": "accent"]])
+    handle("linkedTitle", args: [["title": "Tarjimalar **#Cocoon** yordamida. [Bu qanday?](cocoon)", "ink": "text", "accent": "accent"]])
     expect(state("items") == [["text": "Tarjimalar ", "color": "text"], ["text": "#Cocoon", "weight": "bold", "color": "text"], ["text": " yordamida. ", "color": "text"], ["text": "Bu qanday?", "weight": "bold", "color": "accent"]])
 }
 

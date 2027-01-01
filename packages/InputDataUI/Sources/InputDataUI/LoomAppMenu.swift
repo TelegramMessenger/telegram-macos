@@ -255,9 +255,7 @@ public final class LoomAppMenu {
         if let spans = item.titleSpans { return (LoomSpans.plainText(spans), spans) }
         let title = item.title
         guard title.contains("**") || title.contains("](") || title.contains("__") else { return (title, nil) }
-        var parts: [Value] = []
-        LoomMarkdown.forEachLinkRun(title, keepUnmatchedBrackets: false) { parts.append(.record(["text": .string($0), "link": .bool($1 != nil)])) }
-        let spans = LoomMenuHost.rows("ui.menu", bundle: .module, data: .record(["parts": .list(parts), "ink": .string(LoomContextMenuRecords.hex(color)), "accent": .string(LoomContextMenuRecords.hex(presentation.accentIcon))]), handler: "linkedTitle")
+        let spans = LoomMenuHost.rows("ui.menu", bundle: .module, data: .record(["title": .string(title), "ink": .string(LoomContextMenuRecords.hex(color)), "accent": .string(LoomContextMenuRecords.hex(presentation.accentIcon))]), handler: "linkedTitle")
         return (LoomSpans.plainText(spans), spans)
     }
 
