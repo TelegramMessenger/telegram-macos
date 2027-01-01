@@ -1,5 +1,5 @@
 import Foundation
-import ModelPreviewPolicy
+import ModelPreviewCore
 import Testing
 
 struct ModelPreviewPolicyTests {

@@ -2260,7 +2260,7 @@ LoomAssetService lives in TelegramMessenger/Loom. Claim here and send the engine
 
 ModelPreviewService can use LoomGLTF independently of SceneKit and ModelIO.
 
-**Files** [`packages/ModelPreviewUI/Sources/ModelPreviewImport/ModelPreviewImportService.swift`](../packages/ModelPreviewUI/Sources/ModelPreviewImport/ModelPreviewImportService.swift), [`packages/ModelPreviewUI/Sources/ModelPreviewGLTF/ModelPreviewHost.swift`](../packages/ModelPreviewUI/Sources/ModelPreviewGLTF/ModelPreviewHost.swift), [`packages/ModelPreviewUI/Sources/ModelPreviewCore/ModelPreviewRemote.swift`](../packages/ModelPreviewUI/Sources/ModelPreviewCore/ModelPreviewRemote.swift)
+**Files** [`packages/ModelPreviewUI/Sources/ModelPreviewServer/ModelPreviewImportService.swift`](../packages/ModelPreviewUI/Sources/ModelPreviewServer/ModelPreviewImportService.swift), [`packages/ModelPreviewUI/Sources/ModelPreviewServer/ModelPreviewHost.swift`](../packages/ModelPreviewUI/Sources/ModelPreviewServer/ModelPreviewHost.swift), [`packages/ModelPreviewUI/Sources/ModelPreviewCore/ModelPreviewRemote.swift`](../packages/ModelPreviewUI/Sources/ModelPreviewCore/ModelPreviewRemote.swift)
 
 **Acceptance criteria**
 

@@ -3,7 +3,7 @@ import Foundation
 import XCTest
 import LoomGLTF
 import LoomModelPayload
-@testable import ModelPreviewReaders
+import ModelPreviewServer
 
 final class ModelReaderTests: XCTestCase {
     private let quad = """
@@ -62,10 +62,9 @@ final class ModelReaderTests: XCTestCase {
     }
 
     func testSublayersThatIncludeEachOtherEnd() throws {
-        let resources = ModelReaderResources(file: { path, _ in
-            Data(("#usda 1.0\n(\n subLayers = [@b.usda@, @a.usda@]\n)\n" + self.mesh(path == "a.usda" ? "A" : "B", height: 1)).utf8)
-        })
-        let payload = try ModelReader.payload(from: Data("#usda 1.0\n(\n subLayers = [@a.usda@]\n)\n".utf8), format: "usda", resources: resources)
+        let layers = ["A", "B"].map { ($0.lowercased() + ".usda", Data(("#usda 1.0\n(\n subLayers = [@b.usda@, @a.usda@]\n)\n" + mesh($0, height: 1)).utf8)) }
+        let archive = try BoundedZip.store([("root.usda", Data("#usda 1.0\n(\n subLayers = [@a.usda@]\n)\n".utf8))] + layers)
+        let payload = try ModelReader.payload(from: archive, format: "usdz")
         XCTAssertEqual(try ModelPreviewSummary(payload, limits: .standard).meshes, 2)
     }
 
@@ -87,15 +86,15 @@ final class ModelReaderTests: XCTestCase {
 
     func testMaterialsShareTheSameTexture() throws {
         var decoded = 0
-        let resources = ModelReaderResources(file: { path, _ in path == "a.png" ? Data([1]) : nil }, texture: { _, _ in
-            decoded += 1
-            return (1, 1, Data([1, 2, 3, 255]))
-        })
         let part = { (name: String) in
             "def Material \"\(name)\" { token outputs:surface.connect = </\(name)/S.outputs:surface>\n def Shader \"S\" { uniform token info:id = \"UsdPreviewSurface\"\n color3f inputs:diffuseColor.connect = </\(name)/T.outputs:rgb>\n token outputs:surface }\n def Shader \"T\" { uniform token info:id = \"UsdUVTexture\"\n asset inputs:file = @./a.png@\n float3 outputs:rgb } }\n" +
                 "def Mesh \"Mesh\(name)\" { point3f[] points = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]\n int[] faceVertexCounts = [3]\n int[] faceVertexIndices = [0, 1, 2]\n rel material:binding = </\(name)> }\n"
         }
-        let payload = try ModelReader.payload(from: Data(("#usda 1.0\n" + part("A") + part("B")).utf8), format: "usda", resources: resources)
+        let archive = try BoundedZip.store([("root.usda", Data(("#usda 1.0\n" + part("A") + part("B")).utf8)), ("a.png", Data([1]))])
+        let payload = try ModelReader.payload(from: archive, format: "usdz") { _, _ in
+            decoded += 1
+            return (1, 1, Data([1, 2, 3, 255]))
+        }
         XCTAssertEqual(payload[8 ..< 16], Data([2, 0, 0, 0, 1, 0, 0, 0]))
         XCTAssertEqual(payload[92 ..< 104], Data([1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 3, 255]))
         XCTAssertEqual(decoded, 1)
@@ -137,21 +136,15 @@ final class ModelReaderTests: XCTestCase {
         func repeated(_ count: Int, _ line: (Int) -> String) -> String { (0 ..< count).map(line).joined() }
         let copies = repeated(4000) { "def \"B\($0)\" (references = </A>) {}\n" }
         let points = repeated(60_000) { _ in "(0, 0, 0)," }
-        var lookups = 0
-        let resources = ModelReaderResources(file: { _, _ in
-            lookups += 1
-            return nil
-        })
         for (name, source) in [
             ("missing files", "def \"A\" (references = [" + repeated(20_000) { "@m\($0).usda@," } + "]) {}\n" + copies),
             ("shared points", "class Mesh \"A\" { point3f[] points = [" + points + "] }\n" + copies),
             ("growing targets", "def \"A\" {\n" + repeated(20_000) { _ in "add rel x = </B>\n" } + "}\n"),
         ] {
-            XCTAssertThrowsError(try ModelReader.payload(from: Data(("#usda 1.0\n" + source).utf8), format: "usda", resources: resources), name) {
+            XCTAssertThrowsError(try ModelReader.payload(from: Data(("#usda 1.0\n" + source).utf8), format: "usda"), name) {
                 XCTAssertEqual($0 as? ModelReaderError, .tooComplex, name)
             }
         }
-        XCTAssertLessThan(lookups, 5000)
     }
 
     func testAnArchiveInsideAnArchiveIsRead() throws {

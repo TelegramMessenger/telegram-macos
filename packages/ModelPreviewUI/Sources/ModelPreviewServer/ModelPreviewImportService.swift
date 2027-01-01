@@ -1,8 +1,7 @@
 import Foundation
 import IsolatedXPC
+import LoomGLTF
 import ModelPreviewCore
-import ModelPreviewGLTF
-import ModelPreviewReaders
 import PlatformRasterMac
 import PlatformServices
 
@@ -20,11 +19,11 @@ public enum ModelPreviewImportService {
     }
 
     static func payload(from data: Data, format: String, limits: ModelPreviewLimits) throws -> Data {
-        if ModelPreviewFormat.gltfExtensions.contains(format) {
-            return try ModelPreviewGLTF.payload(data: data, limits: limits)
+        if ModelPreviewTrust.gltfFormats.contains(format) {
+            return try GLTFImporter.payload(from: data, options: GLTFImportOptions(limits: limits))
         }
-        return try ModelReader.payload(from: data, format: format, limits: limits, resources: ModelReaderResources(texture: { image, side in
+        return try ModelReader.payload(from: data, format: format, limits: limits) { image, side in
             MacRaster.thumbnail(of: image, maximumDimension: side).map { ($0.width, $0.height, $0.pixels) }
-        }))
+        }
     }
 }

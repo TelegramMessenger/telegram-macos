@@ -1,5 +1,7 @@
 import Foundation
+import InputDataUI
 import LoomApp
+import LoomUI
 import ModelPreviewScene
 import PlatformServices
 import XCTest
@@ -49,6 +51,33 @@ final class LoomModelPreviewTests: XCTestCase {
     private func event(_ kind: PlatformEventKind, _ x: CGFloat, _ y: CGFloat, clicks: Int = 1, _ modifiers: DesktopKeyModifiers = [], scroll: CGFloat = 0, in view: LoomModelPreviewView) -> DesktopInputEvent {
         DesktopInputEvent(typeMask: kind.mask, kind: kind, clickCount: clicks, scrollingDeltaY: scroll, hasPreciseScrollingDeltas: true, modifiers: modifiers,
                           location: view.view.convert(CGPoint(x: x, y: y), to: nil))
+    }
+
+    func testTheViewerFollowsTheToolsOfItsPage() throws {
+        let preview = try XCTUnwrap(LoomModelPreview())
+        Platform.install(Platform.headless(input: input, modelPreview: preview))
+        let control = try XCTUnwrap(ModelViewerSceneControl(source: ModelPreviewSource(path: "/", fileName: nil, mimeType: nil), changed: { _ in }))
+        let live = try XCTUnwrap(control.sceneView as? LoomModelPreviewView)
+        let page = LoomView(document: try LoomScreenSource.bundled(id: "model.viewer", bundle: .module).bundledDocument(), context: LoomUIContext(theme: .light, localize: { $0 }), media: { _, _ in control }, trust: .app)
+        page.frame = CGRect(x: 0, y: 0, width: 860, height: 640)
+        func show(_ state: [(String, Value)]) {
+            for (name, value) in state { page.publish(name, value) }
+            page.updateNow()
+        }
+        show([("wireframe", true), ("lighting", "soft"), ("backdrop", "dark")])
+        XCTAssertEqual([live.isWireframe, live.isAutoRotating, live.isDark], [true, false, true])
+        XCTAssertEqual(live.lighting, .soft)
+        show([("wireframe", false), ("rotate", true), ("lighting", "dramatic"), ("backdrop", "light")])
+        XCTAssertEqual([live.isWireframe, live.isAutoRotating, live.isDark], [false, true, false])
+        XCTAssertEqual(live.lighting, .dramatic)
+        show([("lighting", "studio"), ("backdrop", "automatic")])
+        XCTAssertEqual(live.lighting, .studio)
+        live.set(content: try cube(preview), orbit: PlatformModelCameraState(radius: radius), lighting: .studio, isDark: false, onFirstRender: nil)
+        let framed = live.orbit
+        XCTAssertTrue(live.scroll(event(.scroll, 50, 50, scroll: 20, in: live)))
+        XCTAssertNotEqual(live.orbit, framed)
+        show([("resets", 1)])
+        XCTAssertEqual(live.orbit, framed)
     }
 
     private func finishMainQueue() {

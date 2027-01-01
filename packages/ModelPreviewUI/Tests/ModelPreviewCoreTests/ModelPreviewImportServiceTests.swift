@@ -1,7 +1,7 @@
 import PlatformServices
 import XCTest
 @testable import ModelPreviewCore
-@testable import ModelPreviewImport
+@testable import ModelPreviewServer
 
 final class ModelPreviewImportServiceTests: XCTestCase {
     private func outcome(_ remote: ModelPreviewRemote, _ content: String, _ format: String = "OBJ", trust: ModelPreviewTrust = .standard) throws -> Result<Data, ModelPreviewRemoteError>? {

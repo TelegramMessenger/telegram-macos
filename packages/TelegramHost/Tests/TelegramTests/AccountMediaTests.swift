@@ -32,7 +32,7 @@ import LoomTelegram
 import LoomUI
 @testable import LottiePlayer
 import MediaRecorder
-import ModelPreviewGLTF
+import ModelPreviewServer
 import PlatformServices
 import SwiftSignalKit
 import TelegramContext

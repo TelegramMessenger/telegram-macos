@@ -1,35 +1,35 @@
 import Foundation
 import XCTest
-@testable import ModelPreviewCore
+import PlatformServices
 
 final class ModelPreviewOrbitTests: XCTestCase {
     func testFramingFitsSphereInFrustum() {
         let radius: Float = 2
         let fov: Float = 40
         for aspect: Float in [0.5, 1, 2] {
-            let distance = ModelPreviewOrbit.framingDistance(radius: radius, fieldOfView: fov, aspect: aspect, margin: 1)
+            let distance = PlatformModelCameraState.framingDistance(radius: radius, fieldOfView: fov, aspect: aspect, margin: 1)
             let vertical = fov * .pi / 180
             let horizontal = 2 * atan(tan(vertical / 2) * aspect)
             let narrowest = min(vertical, horizontal)
             XCTAssertEqual(sin(narrowest / 2) * distance, radius, accuracy: 0.0001)
         }
-        XCTAssertGreaterThan(ModelPreviewOrbit.framingDistance(radius: 1, fieldOfView: 40, aspect: 0.5), ModelPreviewOrbit.framingDistance(radius: 1, fieldOfView: 40, aspect: 2))
+        XCTAssertGreaterThan(PlatformModelCameraState.framingDistance(radius: 1, fieldOfView: 40, aspect: 0.5), PlatformModelCameraState.framingDistance(radius: 1, fieldOfView: 40, aspect: 2))
     }
 
     func testOrbitPositionKeepsDistanceAndClampsPitch() {
-        var orbit = ModelPreviewOrbit(radius: 1, fieldOfView: 35, aspect: 1.5)
+        var orbit = PlatformModelCameraState(radius: 1, fieldOfView: 35, aspect: 1.5)
         XCTAssertEqual(length(orbit.position - orbit.target), orbit.distance, accuracy: 0.0001)
         orbit.rotate(dx: 120, dy: 10_000)
-        XCTAssertLessThanOrEqual(orbit.pitch, ModelPreviewOrbit.maxPitch)
+        XCTAssertLessThanOrEqual(orbit.pitch, PlatformModelCameraState.maxPitch)
         XCTAssertEqual(length(orbit.position - orbit.target), orbit.distance, accuracy: 0.0001)
         XCTAssertEqual(dot(orbit.right, orbit.direction), 0, accuracy: 0.0001)
         XCTAssertEqual(dot(orbit.up, orbit.direction), 0, accuracy: 0.0001)
         orbit.rotate(dx: 0, dy: -100_000)
-        XCTAssertGreaterThanOrEqual(orbit.pitch, -ModelPreviewOrbit.maxPitch)
+        XCTAssertGreaterThanOrEqual(orbit.pitch, -PlatformModelCameraState.maxPitch)
     }
 
     func testZoomIsClampedAndResetRestoresFraming() {
-        var orbit = ModelPreviewOrbit(radius: 1, fieldOfView: 35, aspect: 1)
+        var orbit = PlatformModelCameraState(radius: 1, fieldOfView: 35, aspect: 1)
         let framed = orbit.distance
         orbit.zoom(scale: 1000)
         XCTAssertEqual(orbit.distance, orbit.minDistance, accuracy: 0.0001)
@@ -43,11 +43,11 @@ final class ModelPreviewOrbitTests: XCTestCase {
         orbit.reset()
         XCTAssertEqual(orbit.distance, framed, accuracy: 0.0001)
         XCTAssertEqual(orbit.target, .zero)
-        XCTAssertEqual(orbit.yaw, ModelPreviewOrbit.defaultYaw)
+        XCTAssertEqual(orbit.yaw, PlatformModelCameraState.defaultYaw)
     }
 
     func testRefitKeepsZoomFactor() {
-        var orbit = ModelPreviewOrbit(radius: 1, fieldOfView: 35, aspect: 1)
+        var orbit = PlatformModelCameraState(radius: 1, fieldOfView: 35, aspect: 1)
         orbit.zoom(scale: 2)
         let factor = orbit.zoomFactor
         orbit.refit(aspect: 0.5)
@@ -55,13 +55,13 @@ final class ModelPreviewOrbitTests: XCTestCase {
     }
 
     func testDegenerateRadiusFallsBack() {
-        let orbit = ModelPreviewOrbit(radius: 0, fieldOfView: 35, aspect: 1)
+        let orbit = PlatformModelCameraState(radius: 0, fieldOfView: 35, aspect: 1)
         XCTAssertEqual(orbit.radius, 1)
         XCTAssertTrue(orbit.distance.isFinite)
     }
 
     func testPanFollowsCameraAxesAndClampsTarget() {
-        var orbit = ModelPreviewOrbit(radius: 2)
+        var orbit = PlatformModelCameraState(radius: 2)
         orbit.yaw = .pi / 4
         orbit.pitch = .pi / 4
         XCTAssertEqual(orbit.up.x, -0.5, accuracy: 0.0001)

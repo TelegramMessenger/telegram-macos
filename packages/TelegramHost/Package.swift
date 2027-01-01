@@ -65,7 +65,7 @@ let helperTests: [Target.Dependency] = [
     .product(name: "LoomAppsCore", package: "LoomApps"),
     .product(name: "LoomAssetHelperServer", package: "LoomCompilerXPC"),
     .product(name: "LoomCompilerServer", package: "LoomCompilerXPC"),
-    .product(name: "ModelPreviewGLTF", package: "ModelPreviewUI"),
+    .product(name: "ModelPreviewServer", package: "ModelPreviewUI"),
     .product(name: "TelegramApi", package: "TelegramEngine"),
 ] + ["ApiCredentials", "AppAnalytics", "AvatarEditorUI", "CallsUI", "ChatHistoryModel", "ChatInputPanel", "ChatListUI", "ChatModeTypes", "FeatureNavigation", "GalleryUI", "InstantPageRendering", "LockdownMode", "LoomCompilerXPC", "LoomPlugins", "LoomTelegram", "MediaRecorder", "OnDeviceSpeech", "PreviewSenderUI", "SettingsUI", "TelegramCallsCore"].map { .product(name: $0, package: $0) }
 #endif

@@ -5,12 +5,12 @@ import InAppSettings
 import LoomApp
 import LoomSignalBridge
 import LoomUI
-import ModelPreviewGLTF
 import PlatformServices
 import TelegramTheme
 import ThemeSettings
 import XCTest
 @testable import ModelPreviewCore
+@testable import ModelPreviewServer
 @testable import ModelPreviewUI
 
 final class ModelPreviewSharedViewTests: XCTestCase {

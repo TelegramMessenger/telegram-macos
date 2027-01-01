@@ -53,7 +53,7 @@ let package = Package(
         .executableTarget(name: "LottieRenderService", dependencies: [.product(name: "LottieRenderServer", package: "TelegramXPC")]),
         .executableTarget(name: "MediaDecodeService", dependencies: [.product(name: "MediaDecodeServer", package: "MediaDecodeXPC")]),
         .executableTarget(name: "MediaDecodeStandbyService", dependencies: [.product(name: "MediaDecodeServer", package: "MediaDecodeXPC")]),
-        .executableTarget(name: "ModelPreviewService", dependencies: [.product(name: "ModelPreviewImport", package: "ModelPreviewUI")]),
+        .executableTarget(name: "ModelPreviewService", dependencies: [.product(name: "ModelPreviewServer", package: "ModelPreviewUI")]),
         .executableTarget(name: "WidgetService", dependencies: [.product(name: "WidgetServiceServer", package: "TelegramXPC")]),
         .executableTarget(name: "XPCFixtureHelper", dependencies: [
             .product(name: "IsolatedServiceChecks", package: "PlatformIsolation"),

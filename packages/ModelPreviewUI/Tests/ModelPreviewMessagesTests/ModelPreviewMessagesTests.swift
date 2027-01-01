@@ -3,11 +3,9 @@ import Foundation
 import IsolatedProcess
 import IsolatedServiceChecks
 #endif
+import LoomGLTF
 @testable import ModelPreviewCore
-import ModelPreviewGLTF
-import ModelPreviewMessages
-import ModelPreviewPolicy
-import ModelPreviewReaders
+@testable import ModelPreviewServer
 import PlatformServices
 import XCTest
 
@@ -119,8 +117,7 @@ final class ModelPreviewMessagesTests: XCTestCase {
 
     private func checkReaderFormats(_ backend: IsolatedBackend) throws {
         for (format, data) in try samples() {
-            let resources = ModelReaderResources(texture: { image, _ in ModelReader.picture(from: image, limits: .standard) })
-            let direct = try ModelReader.payload(from: data, format: format, limits: .standard, resources: resources)
+            let direct = try ModelReader.payload(from: data, format: format) { image, _ in ModelReader.picture(from: image, limits: .standard) }
             let payload = try XCTUnwrap(load(data, as: format, trust: .standard, using: backend), format)
             XCTAssertEqual(payload, direct, format)
             guard format == "usdz" else { continue }
@@ -133,7 +130,7 @@ final class ModelPreviewMessagesTests: XCTestCase {
     }
 
     func testTheHelperReadsTheOtherFormatsAsTheReadersDo() throws {
-        XCTAssertEqual(ModelPreviewTrust.portableFormats, ModelPreviewTrust.gltfFormats.union(ModelReader.formats))
+        XCTAssertEqual(ModelPreviewTrust.portableFormats, ModelPreviewTrust.gltfFormats.union(ModelReader.codes.keys))
         try checkReaderFormats(modelBackend())
     }
 
@@ -157,7 +154,7 @@ final class ModelPreviewMessagesTests: XCTestCase {
         let payload = try XCTUnwrap(load(data, as: "glb", using: backend))
         XCTAssertEqual(try ModelPreviewSummary(payload, limits: .plugin).triangles, 23_000)
         XCTAssertGreaterThan(payload.count, ModelPreviewPages.size)
-        XCTAssertEqual(try ModelPreviewGLTF.payload(data: data, limits: .plugin), payload)
+        XCTAssertEqual(try GLTFImporter.payload(from: data, options: GLTFImportOptions(limits: .plugin)), payload)
     }
 
     func testMultiplePagesInBothDirections() throws {
@@ -210,7 +207,7 @@ final class ModelPreviewMessagesTests: XCTestCase {
 
     func testClientRevalidatesMeshesAndTextures() throws {
         let glb = triangle().glb
-        let valid = try ModelPreviewGLTF.payload(data: glb, limits: .plugin)
+        let valid = try GLTFImporter.payload(from: glb, options: GLTFImportOptions(limits: .plugin))
         func result(_ payload: Data) throws -> Data? {
             try load(glb, as: "glb", using: responding([ModelPreviewPages.page(payload, at: 0)]))
         }
@@ -227,7 +224,7 @@ final class ModelPreviewMessagesTests: XCTestCase {
 
     func testMissingRepeatedReorderedOrTruncatedPageNeverDeliversAMesh() throws {
         let glb = triangle().glb
-        let data = try textured(ModelPreviewGLTF.payload(data: glb, limits: .plugin), width: 512, height: 512)
+        let data = try textured(GLTFImporter.payload(from: glb, options: GLTFImportOptions(limits: .plugin)), width: 512, height: 512)
         let first = ModelPreviewPages.page(data, at: 0)
         let last = ModelPreviewPages.page(data, at: ModelPreviewPages.size)
         let changed = ModelPreviewPages.page(data + Data([0]), at: ModelPreviewPages.size)

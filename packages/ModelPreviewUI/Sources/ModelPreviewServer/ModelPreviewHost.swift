@@ -1,10 +1,9 @@
 import Foundation
 import LoomGLTF
-import ModelPreviewMessages
-import ModelPreviewReaders
+import ModelPreviewCore
 import PlatformServices
 
-extension ModelPreviewGLTF {
+public enum ModelPreviewGLTF {
     public static func host() -> IsolatedChannelHost { host(reading: portablePayload) }
 
     package static func host(reading read: @escaping (_ data: Data, _ format: String, _ limits: ModelPreviewLimits) throws -> Data) -> IsolatedChannelHost {
@@ -23,10 +22,9 @@ extension ModelPreviewGLTF {
     private static func portablePayload(_ data: Data, format: String, limits: ModelPreviewLimits) throws -> Data {
         if ModelPreviewTrust.gltfFormats.contains(format) {
             guard GLTFImporter.isGLB(data) == (format == "glb") else { throw ModelReaderError.unsupportedFormat }
-            return try payload(data: data, limits: limits)
+            return try GLTFImporter.payload(from: data, options: GLTFImportOptions(limits: limits))
         }
-        let resources = ModelReaderResources(texture: { image, _ in ModelReader.picture(from: image, limits: limits) })
-        return try ModelReader.payload(from: data, format: format, limits: limits, resources: resources)
+        return try ModelReader.payload(from: data, format: format, limits: limits) { image, _ in ModelReader.picture(from: image, limits: limits) }
     }
 }
 

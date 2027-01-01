@@ -28,16 +28,16 @@ final class ModelPreviewSnapshotCacheTests: XCTestCase {
         deinit { Self.lock.lock(); Self.liveBytes -= bytes.count; Self.lock.unlock() }
     }
 
-    private func snapshot(pixelsWide: Int, pixelsHigh: Int, scale: CGFloat) -> ModelPreviewSnapshot {
+    private func snapshot(pixelsWide: Int, pixelsHigh: Int, scale: CGFloat) -> PlatformModelSnapshot {
         let size = CGSize(width: CGFloat(pixelsWide) / scale, height: CGFloat(pixelsHigh) / scale)
-        return ModelPreviewSnapshot(image: SnapshotPayload(pixelsWide: pixelsWide, pixelsHigh: pixelsHigh), size: size, pixelsWide: pixelsWide, pixelsHigh: pixelsHigh)
+        return PlatformModelSnapshot(image: SnapshotPayload(pixelsWide: pixelsWide, pixelsHigh: pixelsHigh), size: size, pixelsWide: pixelsWide, pixelsHigh: pixelsHigh)
     }
 
     func testSnapshotCostCountsBackingPixelsNotPoints() {
         let image = snapshot(pixelsWide: 640, pixelsHigh: 480, scale: 2)
         XCTAssertEqual(image.size, CGSize(width: 320, height: 240))
-        XCTAssertEqual(ModelPreviewStore.snapshotCost(image), 640 * 480 * 4)
-        XCTAssertEqual(ModelPreviewStore.snapshotCost(ModelPreviewSnapshot(image: SnapshotPayload(pixelsWide: 0, pixelsHigh: 0), size: CGSize(width: 10, height: 5))), 10 * 5 * 4)
+        XCTAssertEqual(image.byteCost, 640 * 480 * 4)
+        XCTAssertEqual(PlatformModelSnapshot(image: SnapshotPayload(pixelsWide: 0, pixelsHigh: 0), size: CGSize(width: 10, height: 5)).byteCost, 10 * 5 * 4)
     }
 
     func testSnapshotCacheStaysWithinItsByteBudget() {
@@ -67,7 +67,7 @@ final class ModelPreviewSnapshotCacheTests: XCTestCase {
         let held = snapshot(pixelsWide: 640, pixelsHigh: 480, scale: 2)
         store.storeSnapshot(held, for: source(0), size: size, isDark: false)
         store.storeSnapshot(snapshot(pixelsWide: 640, pixelsHigh: 480, scale: 2), for: source(1), size: size, isDark: true)
-        weak var dropped: ModelPreviewSnapshot?
+        weak var dropped: PlatformModelSnapshot?
         autoreleasepool { dropped = store.cachedSnapshot(for: source(1), size: size, isDark: true) }
         XCTAssertNotNil(dropped)
         store.purge()

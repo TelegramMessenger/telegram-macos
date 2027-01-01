@@ -1,20 +1,7 @@
 import Foundation
-import ModelPreviewMessages
 import PlatformServices
 
 public enum ModelPreviewFormat {
-    public static let usdExtensions: Set<String> = ["usdz", "usd", "usda", "usdc"]
-    public static let meshExtensions: Set<String> = ["obj", "stl", "ply"]
-    public static let gltfExtensions = ModelPreviewTrust.gltfFormats
-
-    public static var supportedExtensions: Set<String> {
-        return usdExtensions.union(meshExtensions)
-    }
-
-    public static var importExtensions: Set<String> {
-        return supportedExtensions.union(gltfExtensions)
-    }
-
     private static let mimeTypes: [String: String] = [
         "model/vnd.usdz+zip": "usdz",
         "model/vnd.pixar.usd": "usd",
@@ -32,7 +19,7 @@ public enum ModelPreviewFormat {
     public static func fileExtension(fileName: String?, mimeType: String?) -> String? {
         if let fileName = fileName {
             let ext = fileName.pathWithSingleSlashes.pathExtension.lowercased()
-            if supportedExtensions.contains(ext) {
+            if ModelPreviewTrust.standard.allows(ext), !ModelPreviewTrust.gltfFormats.contains(ext) {
                 return ext
             }
             if !ext.isEmpty {

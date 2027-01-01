@@ -1,6 +1,6 @@
 import XCTest
 @testable import ModelPreviewCore
-@testable import ModelPreviewImport
+@testable import ModelPreviewServer
 
 final class ModelPreviewCoreTests: XCTestCase {
     private var directory: URL!
@@ -91,16 +91,16 @@ final class ModelPreviewCoreTests: XCTestCase {
     }
 
     private func assertCube(_ model: ModelPreviewModel, file: StaticString = #filePath, line: UInt = #line) {
-        let stats = model.statistics
-        XCTAssertGreaterThanOrEqual(stats.meshCount, 1, file: file, line: line)
-        XCTAssertEqual(stats.triangleCount, 12, file: file, line: line)
-        XCTAssertGreaterThanOrEqual(stats.vertexCount, 8, file: file, line: line)
-        XCTAssertEqual(stats.dimensions.x, 2, accuracy: 0.001, file: file, line: line)
-        XCTAssertEqual(stats.dimensions.y, 4, accuracy: 0.001, file: file, line: line)
-        XCTAssertEqual(stats.dimensions.z, 6, accuracy: 0.001, file: file, line: line)
-        XCTAssertEqual(stats.center.x, 1, accuracy: 0.001, file: file, line: line)
-        XCTAssertEqual(stats.center.y, 2, accuracy: 0.001, file: file, line: line)
-        XCTAssertEqual(stats.center.z, 3, accuracy: 0.001, file: file, line: line)
+        let stats = model.summary, center = (stats.lower + stats.upper) / 2
+        XCTAssertGreaterThanOrEqual(stats.meshes, 1, file: file, line: line)
+        XCTAssertEqual(stats.triangles, 12, file: file, line: line)
+        XCTAssertGreaterThanOrEqual(stats.vertices, 8, file: file, line: line)
+        XCTAssertEqual(model.dimensions.x, 2, accuracy: 0.001, file: file, line: line)
+        XCTAssertEqual(model.dimensions.y, 4, accuracy: 0.001, file: file, line: line)
+        XCTAssertEqual(model.dimensions.z, 6, accuracy: 0.001, file: file, line: line)
+        XCTAssertEqual(center.x, 1, accuracy: 0.001, file: file, line: line)
+        XCTAssertEqual(center.y, 2, accuracy: 0.001, file: file, line: line)
+        XCTAssertEqual(center.z, 3, accuracy: 0.001, file: file, line: line)
         XCTAssertEqual(model.radius, Float(56).squareRoot() / 2, accuracy: 0.001, file: file, line: line)
     }
 

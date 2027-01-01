@@ -1,8 +1,8 @@
 import XCTest
 import Foundation
-import ModelPreviewGLTF
 import PlatformServices
 @testable import ModelPreviewCore
+@testable import ModelPreviewServer
 @testable import ModelPreviewUI
 
 final class ModelPreviewStoreTests: XCTestCase {
@@ -70,12 +70,12 @@ final class ModelPreviewStoreTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: directory) }
         var states = Array(repeating: "loading", count: 9)
         var calls = Array(repeating: 0, count: 9)
-        var tasks: [ModelPreviewTask] = []
+        var tasks: [Progress] = []
         for index in 0 ..< 9 {
             let url = directory.appendingPathComponent("\(index).obj")
             try Data("v \(index) 0 0".utf8).write(to: url)
             let source = ModelPreviewSource(path: url.path, fileName: url.lastPathComponent, mimeType: nil)
-            store.storeSnapshot(ModelPreviewSnapshot(image: SnapshotToken(), size: CGSize(width: 32, height: 32)), for: source, size: CGSize(width: 32, height: 32), isDark: false)
+            store.storeSnapshot(PlatformModelSnapshot(image: SnapshotToken(), size: CGSize(width: 32, height: 32)), for: source, size: CGSize(width: 32, height: 32), isDark: false)
             tasks.append(store.renderPreview(source, size: CGSize(width: 32, height: 32), scale: 1, isDark: false) { model, image, _ in
                 calls[index] += 1
                 states[index] = model == nil ? "failed" : "ready"
@@ -116,7 +116,7 @@ final class ModelPreviewStoreTests: XCTestCase {
     func testRetryQueueIsBoundedAndCancelledConsumersNeverRestart() throws {
         guard #available(macOS 15, *) else { return }
         try withStore { store, service, directory in
-            var tasks: [ModelPreviewTask] = []
+            var tasks: [Progress] = []
             var completed = 0
             var rejected = 0
             for index in 0 ..< 80 {
@@ -175,7 +175,7 @@ final class ModelPreviewStoreTests: XCTestCase {
             let source = try source(directory, 0)
             var completed = 0
             var rejected = 0
-            var tasks: [ModelPreviewTask] = []
+            var tasks: [Progress] = []
             for _ in 0 ..< 80 {
                 tasks.append(store.loadModel(source) { model in
                     if model == nil { rejected += 1 } else { completed += 1 }
@@ -238,7 +238,7 @@ final class ModelPreviewStoreTests: XCTestCase {
         try withStore { store, service, directory in
             let first = store.loadModel(try source(directory, 0)) { _ in }
             pump(1) { service.count == 1 }
-            var offscreen: [ModelPreviewTask] = []
+            var offscreen: [Progress] = []
             for index in 1 ... 5 {
                 offscreen.append(store.loadModel(try source(directory, index)) { _ in XCTFail("withdrawn preview delivered") })
             }

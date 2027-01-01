@@ -1,6 +1,5 @@
 import Foundation
 @_exported import LoomModelPayload
-import ModelPreviewPolicy
 import PlatformServices
 
 public enum ModelPreviewTrust: UInt32, CaseIterable {

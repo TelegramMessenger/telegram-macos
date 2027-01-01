@@ -122,7 +122,7 @@ final class ModelPreviewBytesTests: XCTestCase {
         XCTAssertEqual(packedBytes([UInt32]()), Data())
         XCTAssertEqual(model.byteCost, data.count)
         let size = CGSize(width: 300, height: 200)
-        let snapshot = try XCTUnwrap(ModelPreviewSnapshotRenderer().render(model: model, size: size, scale: 2, isDark: false))
+        let snapshot = try XCTUnwrap(model.snapshot(size: size, scale: 2, isDark: false))
         XCTAssertEqual(snapshot.size, size)
         XCTAssertEqual(snapshot.pixelsWide, 600)
         XCTAssertEqual(snapshot.pixelsHigh, 400)

@@ -3,18 +3,19 @@ import LoomModelPayload
 import TelegramRust
 
 public enum ModelReader {
-    private static let codes: [String: UInt64] = ["obj": 0, "stl": 1, "ply": 2, "usdz": 3, "usd": 4, "usda": 5, "usdc": 6]
-    public static let formats = Set(codes.keys)
+    public typealias Picture = (width: Int, height: Int, pixels: Data)
+
+    static let codes: [String: UInt64] = ["obj": 0, "stl": 1, "ply": 2, "usdz": 3, "usd": 4, "usda": 5, "usdc": 6]
 
     public static func payload(from data: Data, format: String, limits: ModelPreviewLimits = .standard,
-                               resources: ModelReaderResources = ModelReaderResources()) throws -> Data {
+                               texture: (_ data: Data, _ maximumDimension: Int) -> Picture? = { _, _ in nil }) throws -> Data {
         guard let code = codes[format] else { throw ModelReaderError.unsupportedFormat }
         guard Int64(data.count) <= limits.maxFileSize else { throw ModelReaderError.tooLarge }
         guard !data.isEmpty else { throw ModelReaderError.emptyModel }
-        return try rustPayload(data: data, format: code, limits: limits, resources: resources)
+        return try rustPayload(data: data, format: code, limits: limits, texture: texture)
     }
 
-    package static func picture(from image: Data, limits: ModelPreviewLimits) -> ModelReaderResources.Picture? {
+    package static func picture(from image: Data, limits: ModelPreviewLimits) -> Picture? {
         let input = request(image, limits: limits)
         guard let answer = telegram_model_picture(0, input, input.count).bytes, answer.count >= 16 else { return nil }
         return (Int(readU64(answer, 0)), Int(readU64(answer, 8)), Data(answer[16...]))
@@ -34,8 +35,7 @@ public enum ModelReader {
         return input
     }
 
-    private static func rustPayload(data: Data, format: UInt64, limits: ModelPreviewLimits, resources: ModelReaderResources) throws -> Data {
-        guard limits.maxFileSize >= 0 else { throw ModelReaderError.tooLarge }
+    private static func rustPayload(data: Data, format: UInt64, limits: ModelPreviewLimits, texture: (Data, Int) -> Picture?) throws -> Data {
         let input = request(data, limits: limits)
         guard let initial = telegram_models_read(format, input, input.count).bytes, let tag = initial.first else {
             throw ModelReaderError.malformed
@@ -56,20 +56,11 @@ public enum ModelReader {
             case 0, 1:
                 return try decodeAnswer(response)
             case 3:
-                guard response.count >= 9 else { throw ModelReaderError.malformed }
-                let maxBytes = Int(readU64(response, 1))
-                let path = String(decoding: response[9...], as: UTF8.self)
-                if let fileData = resources.file(path, maxBytes), fileData.count <= maxBytes {
-                    reply = [1]
-                    reply.reserveCapacity(1 + fileData.count)
-                    reply.append(contentsOf: fileData)
-                } else {
-                    reply = [0]
-                }
+                reply = [0]
             case 4:
                 guard response.count >= 9 else { throw ModelReaderError.malformed }
                 let maxDim = Int(readU64(response, 1))
-                if let texture = resources.texture(Data(response[9...]), maxDim),
+                if let texture = texture(Data(response[9...]), maxDim),
                    texture.width >= 1, texture.height >= 1, texture.width <= maxDim, texture.height <= maxDim,
                    texture.pixels.count == texture.width * texture.height * 4 {
                     reply = [1]

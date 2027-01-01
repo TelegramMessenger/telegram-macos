@@ -4,16 +4,17 @@ import InputDataUI
 import LoomApp
 import LoomUI
 import ModelPreviewCore
+import ModelPreviewPolicy
 import PlatformServices
 
 final class ModelPreviewLivePool {
     static let shared = ModelPreviewLivePool()
 
-    private var view: ModelPreviewSceneView?
+    private var view: PlatformModelPreviewView?
     private let owner = ModelPreviewLiveOwner<ModelPreviewBubbleView>()
     private weak var lastHolder: ModelPreviewBubbleView?
 
-    func acquire(for owner: ModelPreviewBubbleView) -> ModelPreviewSceneView? {
+    func acquire(for owner: ModelPreviewBubbleView) -> PlatformModelPreviewView? {
         self.owner.transfer(to: owner) { $0.detachLiveView(keepSnapshot: true) }
         lastHolder?.view.updateNow()
         lastHolder = owner
@@ -22,7 +23,7 @@ final class ModelPreviewLivePool {
         return view
     }
 
-    func release(_ view: ModelPreviewSceneView, from owner: ModelPreviewBubbleView) {
+    func release(_ view: PlatformModelPreviewView, from owner: ModelPreviewBubbleView) {
         guard self.view === view, self.owner.release(owner) else {
             return
         }
@@ -46,13 +47,13 @@ public final class ModelPreviewBubbleView {
     private var snapshotRevision = 0
     private var source: ModelPreviewSource?
     private var model: ModelPreviewModel?
-    private var orbit: ModelPreviewOrbit?, attachedOrbit: ModelPreviewOrbit?
+    private var orbit: PlatformModelCameraState?, attachedOrbit: PlatformModelCameraState?
     private var failed = false, isDark = false
     private var hover = ModelPreviewHover()
     private var isLoading: Bool { source != nil && model == nil && !failed }
-    private var task: ModelPreviewTask?
+    private var task: Progress?
     private var renderedSize: CGSize = .zero
-    private var liveView: ModelPreviewSceneView?
+    private var liveView: PlatformModelPreviewView?
     private var isDelivering = false
 
     public init(store: ModelPreviewStore = .shared) {

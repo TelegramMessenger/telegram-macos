@@ -259,6 +259,20 @@ fn sublayers_and_nested_references_are_composed() {
 }
 
 #[test]
+fn a_file_cannot_ask_for_missing_files_without_end() {
+    let asked = Cell::new(0);
+    let resources = files(|_| {
+        asked.set(asked.get() + 1);
+        None
+    });
+    let missing: String = (0..20_000).map(|index| format!("@m{index}.usda@,")).collect();
+    let copies: String = (0..4000).map(|index| format!("def \"B{index}\" (references = </A>) {{}}\n")).collect();
+    let text = format!("#usda 1.0\ndef \"A\" (references = [{missing}]) {{}}\n{copies}");
+    assert_eq!(read(text.as_bytes(), "usda", Limits::STANDARD, &resources).err(), Some(Error::TooComplex));
+    assert!(asked.get() < 5000);
+}
+
+#[test]
 fn broken_faces_are_skipped() {
     let obj = model("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 8\nf 1 2 3\n", "obj");
     let points = "point3f[] points = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]\n";

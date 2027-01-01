@@ -1,14 +1,13 @@
 import XCTest
-import LoomModelPayload
 import Loom3D
+import LoomGLTF
 import ModelPreviewCore
-import ModelPreviewReaders
-@testable import ModelPreviewImport
+@testable import ModelPreviewServer
 
 final class ModelPreviewGLTFTests: XCTestCase {
     func testFormatsAndMimeTypes() {
         XCTAssertFalse(ModelPreviewFormat.canPreview(fileName: "robot.glb", mimeType: nil))
-        XCTAssertTrue(ModelPreviewFormat.importExtensions.isSuperset(of: ["glb", "gltf", "usdz", "obj"]))
+        XCTAssertTrue(["glb", "gltf", "usdz", "obj"].allSatisfy(ModelPreviewTrust.standard.allows))
         XCTAssertTrue(ModelPreviewLimits.pluginExtensions.isSuperset(of: ["glb", "gltf"]))
     }
 
@@ -20,23 +19,23 @@ final class ModelPreviewGLTFTests: XCTestCase {
         XCTAssertEqual(try ModelPreviewSummary(a, limits: .plugin).clips, 6)
     }
 
-    func testMapsGLTFErrorsToImportErrors() throws {
+    func testDamagedAndTooLargeGLTFIsRefused() throws {
         XCTAssertThrowsError(try ModelPreviewImportService.payload(from: Data("nope".utf8), format: "glb", limits: .plugin)) {
-            XCTAssertEqual($0 as? ModelReaderError, .unsupportedFormat)
+            XCTAssertEqual($0 as? GLTFError, .notGLTF)
         }
         var tight = ModelPreviewLimits.plugin
         tight.maxJoints = 4
         XCTAssertThrowsError(try ModelPreviewImportService.payload(from: DemoGLTF3D.glb(), format: "glb", limits: tight)) {
-            XCTAssertEqual($0 as? ModelReaderError, .tooComplex)
+            guard case .limitExceeded? = $0 as? GLTFError else { return XCTFail("\($0)") }
         }
         var broken = DemoGLTF3D.glb()
         broken[8] = broken[8] &+ 1
         XCTAssertThrowsError(try ModelPreviewImportService.payload(from: broken, format: "glb", limits: .plugin)) {
-            XCTAssertEqual($0 as? ModelReaderError, .malformed)
+            guard case .malformed? = $0 as? GLTFError else { return XCTFail("\($0)") }
         }
         let big = Data(repeating: 0x20, count: Int(ModelPreviewLimits.untrusted.maxFileSize) + 1)
         XCTAssertThrowsError(try ModelPreviewImportService.payload(from: big, format: "glb", limits: .untrusted)) {
-            XCTAssertEqual($0 as? ModelReaderError, .tooComplex)
+            guard case .limitExceeded? = $0 as? GLTFError else { return XCTFail("\($0)") }
         }
     }
 }

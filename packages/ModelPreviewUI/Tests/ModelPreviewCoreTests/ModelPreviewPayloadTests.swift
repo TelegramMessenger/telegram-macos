@@ -2,8 +2,7 @@ import BoundedInflate
 import XCTest
 import ImageIO
 @testable import ModelPreviewCore
-@testable import ModelPreviewImport
-import ModelPreviewReaders
+@testable import ModelPreviewServer
 
 final class ModelPreviewPayloadTests: XCTestCase {
     func testTexturedUsdTravelsAsRawPixels() throws {
@@ -50,7 +49,7 @@ final class ModelPreviewPayloadTests: XCTestCase {
         XCTAssertTrue(top[0] > 200 && top[2] < 60 && top[3] == 255, "\(top)")
         XCTAssertTrue(bottom[2] > 200 && bottom[0] < 60 && bottom[3] == 255, "\(bottom)")
         XCTAssertEqual([word(44), word(48)], [0, 1])
-        XCTAssertEqual(try ModelPreviewModel(data: payload).statistics.dimensions.y, 2, accuracy: 0.001)
+        XCTAssertEqual(try ModelPreviewModel(data: payload).dimensions.y, 2, accuracy: 0.001)
     }
 
     func testTooComplexModelIsRefused() throws {

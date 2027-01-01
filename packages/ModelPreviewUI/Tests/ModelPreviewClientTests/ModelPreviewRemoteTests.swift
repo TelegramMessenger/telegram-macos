@@ -1,4 +1,4 @@
-import ModelPreviewGLTF
+import ModelPreviewServer
 import PlatformServices
 #if os(Windows)
 import func WinSDK.GetCurrentProcess
