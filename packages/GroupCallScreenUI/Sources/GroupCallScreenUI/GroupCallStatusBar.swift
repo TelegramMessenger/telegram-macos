@@ -2,7 +2,7 @@ import Foundation
 import InputDataUI
 import Localization
 import LoomApp
-@_spi(LoomTools) import LoomUI
+import LoomUI
 import PlatformServices
 import TelegramContext
 import TelegramTheme
@@ -17,20 +17,13 @@ final class GroupCallStatusBar {
     }()
 
     private static let pulseFrames: [LoomPixelImage?] = {
-        var theme = LoomTheme.dark
-        theme.colors["background"] = PlatformColor.clear.cgColor
-        let atlas = LoomView(document: document, theme: theme, initialState: ["drawAtlas": .bool(true)],
-                             trust: .app, startsSources: false, rendersInitially: false)
-        guard let width = atlas.value(of: "frameWidth")?.asDouble,
-              let height = atlas.value(of: "frameHeight")?.asDouble,
-              let count = atlas.value(of: "frameCount")?.asInt, count > 0 else { return [] }
-        atlas.frame = NSRect(x: 0, y: 0, width: width * Double(count), height: height)
-        atlas.updateNow()
-        guard let image = atlas.snapshotImage(scale: System.backingScale), image.width.isMultiple(of: count) else { return [] }
+        let count = Rules(document: document, trust: .app).value(of: "frameCount")?.asInt ?? 0
+        guard count > 0, let image = LoomArtwork.image("calls.groupcall.statusbar", bundle: .module, state: ["drawAtlas": .bool(true)],
+            colors: ["background": PlatformColor.clear.cgColor], scale: System.backingScale, space: LoomRasterSpace.sRGB),
+              image.width.isMultiple(of: count) else { return [] }
         let frameWidth = image.width / count
         return (0..<count).map { index in
-            let rect = CGRect(x: index * frameWidth, y: 0, width: frameWidth, height: image.height)
-            return image.cropping(to: rect)
+            image.cropping(to: CGRect(x: index * frameWidth, y: 0, width: frameWidth, height: image.height))
         }
     }()
 
