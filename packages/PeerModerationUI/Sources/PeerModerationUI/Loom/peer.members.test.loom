@@ -346,3 +346,34 @@ test "a removal that gets no answer can be tried again after 30 seconds" {
     handle("remove", args: ["30"])
     expectCall("peers.setBanned", count: 2)
 }
+
+test "an add that gets no answer gives Add back after 30 seconds" {
+    scenario("silentAdd")
+    handle("add")
+    advance(29999)
+    expect(adding == "add")
+    advance(1)
+    expect(adding == "")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("add")
+    expectCall("peers.addMembers", count: 2)
+}
+
+test "a bot answered after the message is still offered as an admin" {
+    scenario("silentAdd")
+    handle("add")
+    advance(45000)
+    expectCall("ui.ask", count: 1)
+}
+
+test "a bot answered after Add was pressed again or the page was left is not offered" {
+    scenario("silentAdd")
+    handle("add")
+    advance(30000)
+    handle("add")
+    advance(15000)
+    expectCall("ui.ask", count: 0)
+    handle("willDisappear")
+    advance(30000)
+    expectCall("ui.ask", count: 0)
+}
