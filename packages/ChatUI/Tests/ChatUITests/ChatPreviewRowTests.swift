@@ -59,16 +59,14 @@ extension ChatHistoryMediaModeTests {
         for renderType: ChatItemRenderType in [.bubble, .list] {
             let item = try previewItem(tagEntry("Captain", renderType: renderType), interaction: interaction)
             let view = try previewView(item)
-            let row = try XCTUnwrap(view.subviews.compactMap { $0 as? LoomView }.first { $0.runtime.value(of: "previewRowRoot")?.isTruthy == true })
-            let backdrop = previewSurface("preview-backdrop", in: view)
-            XCTAssertEqual(backdrop == nil || backdrop?.isHidden == true, !item.isBubbled)
-            if let backdrop, item.isBubbled { XCTAssertTrue(row.subviews.first === backdrop && backdrop.hitTest(CGPoint(x: backdrop.frame.midX, y: backdrop.frame.midY)) == nil) }
+            let row = try XCTUnwrap(view.subviews.first as? any LoomPageView)
+            XCTAssertEqual(row.pageRect(id: "preview-backdrop") == nil, !item.isBubbled)
             let header = try XCTUnwrap(item.isList ? item.listHeader : item.chrome.header)
-            let name = try XCTUnwrap(row.element(id: "preview-author-1")), badge = try XCTUnwrap(row.element(id: "preview-admin-badge-ink-1"))
+            let name = try XCTUnwrap(row.pageRect(id: "preview-author-1")), badge = try XCTUnwrap(row.pageRect(id: "preview-admin-badge-ink-1"))
             let author = try XCTUnwrap(item.isList ? item.listAuthor : header.author)
-            XCTAssertTrue(row.rect(of: name).size == author.layoutSize && row.hostedLayers == nil)
-            XCTAssertTrue(try row.rect(of: badge).size == XCTUnwrap(header.badge).layoutSize && badge.style.accessibilityRole == "staticText" && badge.style.accessibilityValue.asString == "Captain" && badge.style.hitThrough)
-            if !item.isList { XCTAssertGreaterThan(row.rect(of: badge).minX, row.rect(of: name).maxX) }
+            XCTAssertEqual(name.size, author.layoutSize)
+            XCTAssertTrue(try badge.size == XCTUnwrap(header.badge).layoutSize && row.interactiveRegion(at: CGPoint(x: badge.midX, y: badge.midY)) == nil)
+            if !item.isList { XCTAssertGreaterThan(badge.minX, name.maxX) }
             XCTAssertEqual(previewParagraph(in: view)?.nativeParagraphText?.string, item.text.string)
         }
 
@@ -92,13 +90,16 @@ extension ChatHistoryMediaModeTests {
         _ = unmeas.makeSize(size.width, oldWidth: 0)
         let measured = CGRect(x: 0, y: 0, width: unmeas.width, height: unmeas.height)
         XCTAssertTrue(mount.bind(unmeas, in: measured, animated: false))
+        let order = { (part: LoomPlatformView) in self.descendants(LoomPlatformView.self, in: mv).firstIndex { $0 === part } }
         let para = try XCTUnwrap(previewParagraph(in: mv)), bodyFrame = para.frame, rep = try XCTUnwrap(previewReplySurface(in: mv))
-        XCTAssertLessThan(try XCTUnwrap(mv.subviews.firstIndex { $0 === para }), try XCTUnwrap(mv.subviews.firstIndex { $0 === rep }))
+        XCTAssertLessThan(try XCTUnwrap(order(para)), try XCTUnwrap(order(rep)))
         let unmeas2 = try XCTUnwrap(ChatMessagePreview.makeRow(size, entry: entry, interaction: interaction, presentation: theme) as? ChatCompactTextItem)
-        XCTAssertTrue(unmeas2.previewText == nil && mount.bind(unmeas2, in: frame, animated: false) && para.superview == nil && previewParagraph(in: mv) == nil)
+        XCTAssertTrue(unmeas2.previewText == nil && mount.bind(unmeas2, in: frame, animated: false))
+        mv.updateNow()
+        XCTAssertTrue(para.superview == nil && previewParagraph(in: mv) == nil)
         XCTAssertTrue(mount.bind(unmeas, in: measured, animated: false))
         let restored = try XCTUnwrap(previewParagraph(in: mv))
-        XCTAssertTrue(try restored.frame == bodyFrame && XCTUnwrap(mv.subviews.firstIndex { $0 === restored }) < XCTUnwrap(mv.subviews.firstIndex { $0 === rep }))
+        XCTAssertTrue(try restored.frame == bodyFrame && XCTUnwrap(order(restored)) < XCTUnwrap(order(rep)))
     }
 
     func testASenderPreviewOfAReplyWithALinkKeepsItsNameQuoteAndCard() throws {

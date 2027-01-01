@@ -4,8 +4,8 @@ meta background = "clear"
 meta acceptsFocus = false
 
 state output = nil
-state previewRowRoot = false
-state previewDirectRow = false
+state previewRow = nil
+state previewParts = []
 state previewAuthor = nil
 state retiringPreviewAuthors = []
 state previewAuthorRevision = 0
@@ -55,22 +55,8 @@ func previewRowBinding(a) {
     ]
 }
 
-func previewLabelPointer(f) {
-    let previous = f.press
-    let starts = f.phase == "down" && f.button == 0 && !f.control && f.range != nil
-    let drags = f.phase == "dragged" && previous != nil
-    let releases = f.phase == "up" && f.button == 0 && previous != nil
-    let cancels = f.phase == "cancelled"
-    let moved = drags && (previous.dragged || abs(ceil(previous.origin[0]) - ceil(f.point[0])) > 1 ||
-        abs(ceil(previous.origin[1]) - round(f.point[1])) > 1)
-    let press = starts ? ["origin": f.point, "range": f.range, "dragged": false] :
-        drags ? mergeRecord(previous, ["dragged": moved]) : releases || cancels ? nil : previous
-    return ["press": press, "trackMotion": press != nil && !press.dragged, "consume": starts || drags || releases || cancels,
-            "open": releases && !previous.dragged && previous.range == f.range]
-}
-
 on bind(a) {
-    output = a.labelPointer == nil ? previewRowBinding(a) : previewLabelPointer(a.labelPointer)
+    output = previewRowBinding(a)
 }
 
 on layout(a) {
@@ -139,15 +125,6 @@ component PreviewBackdropMaskedPaint(b) {
         if b.fill != nil && previewBackdropGradient != nil {
             PreviewBackdropFill(g: previewBackdropGradient, fill: b.fill)
         }
-    }
-}
-
-if previewBackdrop != nil {
-    if previewBackdrop.mask != nil {
-        PreviewBackdropMaskedPaint(b: previewBackdrop)
-            .id("preview-backdrop").accessibility(role: "none").hitThrough()
-    } else {
-        PreviewBackdropPaint(b: previewBackdrop).id("preview-backdrop").accessibility(role: "none").hitThrough()
     }
 }
 
@@ -227,9 +204,10 @@ component PreviewAuthorInk(author) {
     let frame = author.frame
     ZStack(alignment: .topLeading) {
         MessageText(s: author.spans, x: 0, y: 0, f: ["immediate": true])
+            .accessibility(role: author.leaving || author.speech == "" || !author.linked && previewRowSays(author.speech) ? "none" : "staticTextValue", value: author.speech)
+            .onLink { emit("previewAuthorLink", url, "preview-" + author.key) }
     }.frame(width: frame[2], height: frame[3])
         .offset(x: frame[0], y: frame[1]).id("preview-" + author.key)
-        .hitThrough().accessibility(role: "none")
         .opacity(author.leaving ? 0 : 1).scale(author.leaving ? 0.01 : 1)
         .animation(duration: author.leaving ? 0.2 : 0, curve: "easeOut")
 }
@@ -278,15 +256,30 @@ on previewBadge(badge, animated, memberTag) {
 
 func previewBadgeAnimation(part) = part.leaving || part.move ? 0.2 : 0
 
+func previewRowSays(speech) = previewRow != nil && contains((previewRow.label ?? "") + "\n" + (previewRow.value ?? ""), speech)
+
 component PreviewBadgePart(part) {
-    ChatPreviewBadge(part: part, previewBadgeAnimation: previewBadgeAnimation(part))
+    ChatPreviewBadge(part: previewRowSays(part.speech ?? "") ? mergeRecord(part, ["speech": ""]) : part, previewBadgeAnimation: previewBadgeAnimation(part))
 }
 
-if previewDirectRow || previewAuthor != nil || count(retiringPreviewAuthors) > 0 || activeBadgeInk != nil || count(retiringBadgeParts) > 0 {
+component PreviewPart(part) {
+    Media(part.source).frame(width: part.w, height: part.h).offset(x: part.x, y: part.y).id("preview-part-" + part.id)
+        .accessibility(role: part.speech && previewRowSays(part.speech) ? "none" : "")
+}
+
+if previewBackdrop != nil || count(previewParts) > 0 || previewAuthor != nil || count(retiringPreviewAuthors) > 0 || activeBadgeInk != nil || count(retiringBadgeParts) > 0 {
     ZStack(alignment: .topLeading) {
-        if previewDirectRow {
-            ColorFill(color: "clear") {}.fillWidth().fillHeight().accessibility(role: "none").id("preview-row-menu")
-                .onMenu { emit("previewRowMenu") }
+        if previewBackdrop != nil {
+            ZStack(alignment: .topLeading) {
+                if previewBackdrop.mask != nil {
+                    PreviewBackdropMaskedPaint(b: previewBackdrop)
+                } else {
+                    PreviewBackdropPaint(b: previewBackdrop)
+                }
+            }.offset(x: previewBackdrop.x ?? 0, y: previewBackdrop.y ?? 0).id("preview-backdrop").accessibility(role: "none").hitThrough()
+        }
+        for part in previewParts key part.source {
+            PreviewPart(part: part)
         }
         for author in retiringPreviewAuthors + (previewAuthor == nil ? [] : [previewAuthor]) key author.key {
             PreviewAuthorInk(author: author)
@@ -294,7 +287,10 @@ if previewDirectRow || previewAuthor != nil || count(retiringPreviewAuthors) > 0
         for part in retiringBadgeParts + (activeBadgeBox == nil ? [] : [activeBadgeBox]) + (activeBadgeInk == nil ? [] : [activeBadgeInk]) key part.key {
             PreviewBadgePart(part: part)
         }
-    }.fillWidth().fillHeight().layoutDirection(.leftToRight)
+    }.fillWidth().fillHeight().layoutDirection(.leftToRight).id("preview-row").onMenu { emit("menu") }
+        .accessibility(previewRow.label ?? "", role: previewRow == nil ? "" : previewRow.role ?? "groupWithChildren", value: previewRow.value, help: previewRow.help, selected: previewRow.selected)
+        .onAccessibilityPress { emit("press") }
+        .accessibilityAction(previewRow.actions ?? []) { emit("action", action) }
 }
 
 component PreviewAvatar(peer, video, animated, ringEntering) {

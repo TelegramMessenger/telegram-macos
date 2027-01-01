@@ -26,10 +26,14 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(view.selectedText == nil && view.selectedAttributedText == nil && !view.responds(to: NSSelectorFromString("copy:")) && view.copyText?("synthetic") == true && view.copyAttributedText?(NSAttributedString(string: "synthetic")) == true, file: file, line: line)
     }
 
-    private func storyRingInk(_ view: any LoomPageView) throws -> [Bool] {
-        let scale = 2.0, width = Int(view.bounds.width * scale), rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: Int(view.bounds.height * scale), bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+    private func pixels(_ view: any LoomPageView, scale: CGFloat) throws -> (bytes: [UInt8], width: Int) {
+        let width = Int(view.bounds.width * scale), rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: Int(view.bounds.height * scale), bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
         rep.size = view.bounds.size; view.cacheDisplay(in: view.bounds, to: rep)
-        let bytes = ChatDecorationProbe.pixels(try XCTUnwrap(rep.cgImage)), ring = try XCTUnwrap(view.pageRect(id: "preview-avatar-ring"))
+        return (ChatDecorationProbe.pixels(try XCTUnwrap(rep.cgImage)), width)
+    }
+
+    private func storyRingInk(_ view: any LoomPageView) throws -> [Bool] {
+        let scale = 2.0, (bytes, width) = try pixels(view, scale: scale), ring = try XCTUnwrap(view.pageRect(id: "preview-avatar-ring"))
         return (0 ..< 12).map { step in
             let angle = Double(step) * .pi / 6 + 0.1, x = Int((ring.midX + cos(angle) * (ring.width / 2 - 1)) * scale), y = Int((ring.midY + sin(angle) * (ring.width / 2 - 1)) * scale)
             let pixel = bytes[(y * width + x) * 4 ..< (y * width + x) * 4 + 4].map(Int.init)
@@ -41,15 +45,18 @@ extension ChatHistoryMediaModeTests {
         let interaction = try previewInteraction()
         for renderType: ChatItemRenderType in [.bubble, .list] {
             let item = try previewItem(tagEntry("Captain", renderType: renderType), interaction: interaction), view = try previewView(item)
-            let row = try XCTUnwrap(view.subviews.compactMap { $0 as? LoomView }.first { $0.runtime.value(of: "previewRowRoot")?.isTruthy == true })
-            let name = try XCTUnwrap(row.element(id: "preview-author-1")), badge = try XCTUnwrap(row.element(id: "preview-admin-badge-ink-1"))
+            let row = try XCTUnwrap(view.subviews.first as? any LoomPageView)
+            let name = try XCTUnwrap(row.pageRect(id: "preview-author-1")), badge = try XCTUnwrap(row.pageRect(id: "preview-admin-badge-ink-1"))
             for scale: CGFloat in [1, 2] {
-                let ink = try ChatDecorationProbe.pixels(row, scale: scale)
+                let ink = try pixels(row, scale: scale)
                 func shades(_ rect: CGRect) -> Int { Set((Int(rect.minX * scale) ..< Int(rect.maxX * scale)).map { ink.bytes[(Int(rect.midY * scale) * ink.width + $0) * 4] }).count }
-                XCTAssertTrue(shades(row.rect(of: name)) > 3 && shades(row.rect(of: badge)) > 3)
+                XCTAssertTrue(shades(name) > 3 && shades(badge) > 3)
             }
         }
 
+        let told = try previewItem(tagEntry("Captain", renderType: .bubble), interaction: interaction), toldRow = try XCTUnwrap(previewView(told).subviews.first as? any LoomPageView)
+        let root = try XCTUnwrap(toldRow.accessibilityChildren()?.first as? NSAccessibilityElement)
+        XCTAssertTrue(root.accessibilityLabel() == told.accessibilitySpokenLabel && root.accessibilityValue() as? String == told.accessibilitySpokenValue as? String && root.accessibilityCustomActions()?.map(\.name) ?? [] == told.accessibilityCustomActions?.map(\.name) ?? [])
         let prevAX = Platform.accessibilityTreeEnabled; Platform.accessibilityTreeEnabled = true; defer { Platform.accessibilityTreeEnabled = prevAX }
         for selects in [false, true] {
             let item = try previewItem(tagEntry("Captain", renderType: .bubble), interaction: previewInteraction(selects: selects))
@@ -94,6 +101,7 @@ extension ChatHistoryMediaModeTests {
         let avatarSurf = { self.previewSurface("preview-avatar", in: row) }
         let surface = try XCTUnwrap(avatarSurf()), spoken = { (view: any LoomPageView) in view.accessibilityChildren()?.compactMap { $0 as? NSAccessibilityElement }.first { $0.accessibilityRole() == .button } }
         XCTAssertTrue(try surface.subviews.isEmpty && XCTUnwrap(surface.attachmentLayer(id: "preview-avatar-image")).sublayers?.isEmpty == false && surface.frame == CGRect(x: item.leftInset, y: 6, width: 36, height: 36) && spoken(surface)?.accessibilityLabel()?.isEmpty == false)
+        let listWindow = PreviewPointerWindow.host(row); defer { listWindow.close() }
         rebind(row, try previewItem(tagEntry(nil, renderType: .list, storyStats: stories), interaction: interaction))
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
         XCTAssertTrue(try avatarSurf() === surface && !storyRingInk(surface).contains(false))

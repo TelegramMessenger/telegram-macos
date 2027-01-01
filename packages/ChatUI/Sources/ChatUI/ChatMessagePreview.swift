@@ -269,7 +269,6 @@ final class ChatDirectPreviewMount: HostedRowPreviewMount {
     private let content: ChatPreviewRowContent
     private var item: ChatCompactTextItem
     private let news: Bool
-    private var tracking: AnyObject?
     private let menu = MetaDisposable()
     private var menuRevision = 0
 
@@ -285,57 +284,19 @@ final class ChatDirectPreviewMount: HostedRowPreviewMount {
         self.news = news
         content = ChatPreviewRowContent(chrome: chrome)
         content.showsChrome = !news
-        let view = chrome.view
-        view.set("previewDirectRow", .bool(true))
-        view.hostHitTest = { [weak self, weak view] point, fallback in
+        view.hostHitTest = { [weak self] point, fallback in
             let hit = fallback()
-            guard let self, let view else { return hit }
-            let route = self.content.filterHit(hit, at: point, from: view.superview)
-            return route === hit ? hit : route as? LoomView
+            guard let self else { return hit }
+            return content.filterHit(hit, at: point, from: view.superview) as? LoomPlatformView
         }
-        view.hostAccessibilityIsElement = { [weak self] in
-            guard let self else { return false }
-            return Platform.accessibilityTreeEnabled && self.item.accessibilityHasContent && !self.item.accessibilityIsSpacer
-        }
-        let previousChildren = view.hostAccessibilityChildren
-        view.hostAccessibilityChildren = { [weak self, weak view] defaults in
-            guard let self, let view, Platform.accessibilityTreeEnabled else { return nil }
-            if self.item.accessibilityIsSpacer || (!self.item.accessibilityIncludesChildren && view.isAccessibilityElement()) { return [] }
-            let children = previousChildren.map { $0(defaults) } ?? defaults()
-            if view.isAccessibilityElement(), let children {
-                let ax = Platform.current.accessibility, spoken = [self.item.accessibilitySpokenLabel, self.item.accessibilitySpokenValue as? String]
-                return children.filter { child in
-                    guard ax.role(of: child) == .staticText, let text = ax.spokenText(of: child)?.trimmingCharacters(in: .whitespacesAndNewlines),
-                          !text.isEmpty, spoken.contains(where: { $0?.contains(text) == true }) else { return true }
-                    return ax.children(of: child).contains { ax.role(of: $0) == .link }
-                }
+        chrome.page.onEvent = { [weak self] event, values in
+            guard let self else { return }
+            switch event {
+            case "menu": if let event = view.menuInput { showMenu(event) }
+            case "previewAuthorLink": if let target = values.first?.asString, let id = values.last?.asString { self.chrome.openAuthor(target, id: id) }
+            default: self.item.performSpoken(event, values)
             }
-            return children
         }
-        #if os(macOS) && !LOOM_PORTABLE
-        view.hostAccessibilityHitTest = { [weak view] point, fallback in
-            guard let view, let window = view.window else { return fallback() }
-            guard Platform.accessibilityTreeEnabled, !view.isConcealed else { return nil }
-            let local = view.convert(window.convertPoint(fromScreen: point), from: nil)
-            guard view.bounds.contains(local) else { return nil }
-            if let native = view.subviews.reversed().lazy.compactMap({ $0.hitTest(local) }).first {
-                return native.accessibilityHitTest(point)
-            }
-            return fallback()
-        }
-        #endif
-        Hosts.current.onAccessibility(view, press: { [weak self] in self?.item.accessibilityPerformPress() ?? false }, showMenu: { [weak self] in
-            guard let self, let window = self.view.hostWindow else { return false }
-            let point = self.view.convert(CGPoint(x: self.view.bounds.midX, y: self.view.bounds.midY), to: nil)
-            guard let event = Platform.current.input.pointerEvent(.rightMouseDown, at: point, in: window) else { return false }
-            self.showMenu(event)
-            return true
-        })
-        view.onEmit = { [weak self, weak view] event, _ in
-            if event == "previewRowMenu", let native = view?.menuInput { self?.showMenu(native) }
-        }
-        view.onWindowChange = { [weak self] _ in self?.updateAuthorTracking() }
-        content.onAuthorTracking = { [weak self] in self?.updateAuthorTracking() }
         content.onRowMenu = { [weak self] in self?.showMenu($0) }
         _ = bind(item, in: frame, animated: false)
     }
@@ -349,12 +310,7 @@ final class ChatDirectPreviewMount: HostedRowPreviewMount {
         if self.item.stableId != item.stableId { cancelMenu() }
         self.item = item
         view.frame = frame
-        Hosts.current.setAccessibility(chrome.view, role: item.accessibilityRole ?? .group, actions: item.accessibilityCustomActions)
-        view.setAccessibilityLabel(item.accessibilitySpokenLabel)
-        view.setAccessibilityValue(item.accessibilitySpokenValue)
-        view.setAccessibilityHelp(item.accessibilityHelp)
-        view.setAccessibilitySelected(item.accessibilityIsSelected)
-        view.setAccessibilityEnabled(item.accessibilityIsEnabled)
+        view.publish("previewRow", item.spoken)
         content.bind(item, size: frame.size, animated: animated)
         return true
     }
@@ -382,7 +338,7 @@ final class ChatDirectPreviewMount: HostedRowPreviewMount {
         let sources = ChatLoomDrawnRowNative.rowMenuSources(items, addition: item.menuAdditionView, side: item.menuSideView)
         let disposable = sources.start(next: { [weak self, weak item] items, top, side in
             guard let self, let item, self.menuRevision == revision else { return }
-            self.chrome.view.showMenu(items, event: event, appearance: item.menuPresentation, topWindow: top, sideWindow: side) { [weak self] in
+            self.view.showMenu(items, event: event, appearance: item.menuPresentation, topWindow: top, sideWindow: side) { [weak self] in
                 guard let self, self.menuRevision == revision else { return }
                 self.cancelMenu()
             }
@@ -393,20 +349,13 @@ final class ChatDirectPreviewMount: HostedRowPreviewMount {
             disposable.dispose()
         }
     }
-
-    private func updateAuthorTracking() {
-        let needed = chrome.tracksAuthorPointer && view.window != nil
-        guard needed != (tracking != nil) else { return }
-        tracking = needed ? Hosts.current.trackHover(chrome.view, moved: chrome.moveAuthorPointer, exited: {}) : nil
-    }
 }
 
 private final class ChatPreviewRowContent {
-    private(set) var chromeSurface: ChatPreviewChromeSurface?
-    var row: LoomView? { chromeSurface?.view }
-    private var backdrop: ChatPreviewBackdrop?
+    private let chrome: ChatPreviewChromeSurface
+    private var row: any LoomPageView { chrome.view }
+    private var backdrop: ChatPreviewBackdrop { chrome.backdrop }
     private var paragraph: ChatPreviewParagraph?
-    private var bodyView: LoomView? { paragraph?.view }
     private var bodyText: ChatDrawnSelectableText? { paragraph?.text }
     private var stamp: ChatPreviewStamp?
     private var avatarArtwork: ChatLoomAvatar?
@@ -417,11 +366,10 @@ private final class ChatPreviewRowContent {
     var showsChrome = true
 
     private var item: ChatCompactTextItem?
-    var onAuthorTracking: (() -> Void)?
     var onRowMenu: ((PlatformInputEvent) -> Void)?
 
     init(chrome: ChatPreviewChromeSurface) {
-        chromeSurface = chrome
+        self.chrome = chrome
     }
 
     func bind(_ item: ChatCompactTextItem, size: CGSize, animated: Bool) {
@@ -462,10 +410,9 @@ private final class ChatPreviewRowContent {
         if let paragraph, hit === paragraph.view {
             return paragraph.ownsLink(at: paragraph.view.point(point, fromHost: source)) ? paragraph.view : nil
         }
-        if let row, hit === row {
+        if hit === row {
             let local = row.point(point, fromHost: source)
-            let hitsAuthor = chromeSurface?.hitsAuthor(at: local) == true
-            if !hitsAuthor && backdrop?.frame?.contains(local) != true {
+            if row.linkTarget(at: local) == nil && backdrop.frame?.contains(local) != true {
                 return nil
             }
         }
@@ -473,14 +420,8 @@ private final class ChatPreviewRowContent {
     }
 
     private func bindBody(_ item: ChatCompactTextItem) {
-        guard let row else { return }
-        let previous = bodyView
         let ordinary = item.mountsOrdinaryPreviewDirectly && showsChrome
-        guard let text = item.previewText else {
-            previous?.removeFromSuperview()
-            paragraph = nil
-            return
-        }
+        guard let text = item.previewText else { return paragraph = nil }
         let prepared = ChatPreviewParagraph.prepare(text, zeroWidthHost: ordinary ? item.body?.host : nil)
         let reusable = paragraph?.isShell == prepared.isShell ? paragraph : nil
         let current = reusable ?? ChatPreviewParagraph(shell: prepared.isShell)
@@ -490,37 +431,17 @@ private final class ChatPreviewRowContent {
             return item.message?.isCopyProtected(cachedData: item.chatInteraction.presentation.cachedData) != true
         })
         paragraph = current
-        guard current.view !== previous else { return }
-        if let previous {
-            row.addSubview(current.view, positioned: .below, relativeTo: previous)
-            previous.removeFromSuperview()
-        } else if ordinary {
-            row.addSubview(current.view, positioned: .below, relativeTo: nil)
-        } else {
-            row.addSubview(current.view)
-        }
     }
 
     private func updateAvatar(_ item: ChatCompactTextItem, shown: Bool) {
-        guard shown, let peer = item.peer, let document = ChatPreviewRowPlan.document else {
-            avatarArtwork?.view.removeFromSuperview()
-            avatarArtwork = nil
-            return
-        }
+        guard shown, let peer = item.peer, let document = ChatPreviewRowPlan.document else { return avatarArtwork = nil }
         let artwork = avatarArtwork ?? ChatLoomAvatar(document)
         artwork.update(item, peer: EnginePeer(peer))
-        if avatarArtwork == nil {
-            row?.addSubview(artwork.view)
-            avatarArtwork = artwork
-        }
+        avatarArtwork = artwork
     }
 
     private func bindReply(_ item: ChatCompactTextItem) {
-        guard let model = item.previewReply, let document = ChatPreviewRowPlan.document else {
-            replySurface?.view.removeFromSuperview()
-            replySurface = nil
-            return
-        }
+        guard let model = item.previewReply, let document = ChatPreviewRowPlan.document else { return replySurface = nil }
         var palette: LoomTheme = item.presentation.colors.isDark ? .dark : .light
         let bounds = CGRect(origin: .zero, size: model.size)
         let surface = replySurface ?? ChatLoomReplySurface(context: model.context, document: document, bounds: bounds, theme: palette)
@@ -536,10 +457,12 @@ private final class ChatPreviewRowContent {
             item.chatInteraction.focusInputField()
             ChatHistoryRowActions.openReplyMessage(message, interaction: item.chatInteraction)
         }
-        if replySurface == nil {
-            row?.addSubview(surface.view, positioned: .above, relativeTo: bodyView)
-            replySurface = surface
-        }
+        replySurface = surface
+    }
+
+    private func placeParts() {
+        chrome.place([paragraph.map { ("body", $0.view, $0.hasLinks ? nil : String.spokenLabel($0.text?.value.spoken ?? "")) }, replySurface.map { ("reply", $0.view, nil) },
+                      avatarArtwork.map { ("avatar", $0.view, nil) }].compactMap { $0 })
     }
 
     func updateLayout(size: CGSize) {
@@ -548,52 +471,41 @@ private final class ChatPreviewRowContent {
     }
 
     private func updateFrames(size: CGSize, item: ChatCompactTextItem, animated: Bool) {
-        guard let row, let plan = ChatPreviewRowPlan.layout(item, width: size.width, body: bodyText?.layoutSize,
-                                                   author: author?.layoutSize, badge: badge?.layoutSize) else { return }
+        guard let plan = ChatPreviewRowPlan.layout(item, width: size.width, body: bodyText?.layoutSize,
+                                                   author: author?.layoutSize, badge: badge?.layoutSize) else { return placeParts() }
         let rect = ChatScreenLoomLayout.rect
         guard let bubbleFrame = rect(plan["bubble"]), let bodyFrame = rect(plan["body"]), let stampFrame = rect(plan["stamp"]),
               let avatarFrame = rect(plan["avatar"]), let authorFrame = rect(plan["author"]), let badgeFrame = rect(plan["badge"]),
               let badgeBackground = rect(plan["badgeBackground"]) else { return }
-        backdrop?.place(bubbleFrame)
+        backdrop.place(bubbleFrame)
         paragraph?.setFrame(bodyFrame, stamp: stamp, stampFrame: stampFrame)
         if let frame = rect(plan["reply"]) {
             replySurface?.view.frame = frame
         }
         avatarArtwork?.view.frame = avatarFrame
         avatarArtwork?.view.updateNow()
-        if let chromeSurface {
-            chromeSurface.update(author: author, authorFrame: authorFrame, badge: badge, in: row.frame, frame: badgeFrame,
-                                 background: (item.isList ? item.listHeader : item.chrome.header)?.badgeBox,
-                                 backgroundFrame: badgeBackground, animated: animated,
-                                 isMemberTagPreview: item.chatInteraction.isMemberTagPreview, dark: item.presentation.colors.isDark)
-            onAuthorTracking?()
-        }
+        placeParts()
+        chrome.update(author: author, authorFrame: authorFrame, badge: badge, frame: badgeFrame,
+                      background: (item.isList ? item.listHeader : item.chrome.header)?.badgeBox,
+                      backgroundFrame: badgeBackground, animated: animated,
+                      isMemberTagPreview: item.chatInteraction.isMemberTagPreview, dark: item.presentation.colors.isDark)
         updateBackground(animated: false, rotated: rotated)
     }
 
     func updateBackground(animated: Bool, rotated: Bool) {
         self.rotated = rotated
-        guard let backdrop, let bubbleFrame = backdrop.frame, let item, let presentationView = row else { return }
-        guard let plan = ChatPreviewRowPlan.gradient(row: presentationView.frame, bubble: bubbleFrame, gradient: item.chatInteraction.getGradientOffsetRect(),
-                                                     animated: animated, visibleHeight: animated ? presentationView.visibleRect.height : 0) else { return }
+        guard let bubbleFrame = backdrop.frame, let item else { return }
+        guard let plan = ChatPreviewRowPlan.gradient(row: row.frame, bubble: bubbleFrame, gradient: item.chatInteraction.getGradientOffsetRect(),
+                                                     animated: animated, visibleHeight: animated ? row.visibleRect.height : 0) else { return }
         backdrop.placeGradient(plan["rect"] ?? .null, size: plan["size"] ?? .null, duration: plan["duration"] ?? .null, rotated: rotated)
     }
 
     private func bindBackdrop(_ item: ChatCompactTextItem, shown: Bool) {
-        guard shown, let row, let document = ChatPreviewRowPlan.document else {
-            backdrop?.hide()
-            backdrop?.view.removeFromSuperview()
-            return
-        }
-        let current = backdrop ?? ChatPreviewBackdrop(document: document)
-        backdrop = current
+        guard shown else { return backdrop.hide() }
         let presentation = item.presentation
         let fill = item.isIncoming ? presentation.icons[.chatGradientBubble_incoming] : presentation.icons[.chatGradientBubble_outgoing]
-        current.update(mask: item.isBubbled ? item.mask : nil, fill: fill,
+        backdrop.update(mask: item.isBubbled ? item.mask : nil, fill: fill,
                        base: presentation.chat.bubble(item.isIncoming, item.isBubbled).bubbleBackground)
-        if row.subviews.first !== current.view {
-            row.addSubview(current.view, positioned: .below, relativeTo: nil)
-        }
     }
 
     private func label(_ text: ChatHostSelectableText?, width: CGFloat? = nil) -> TelegramTextLayout? {
@@ -605,29 +517,19 @@ private final class ChatPreviewRowContent {
     }
 }
 
-private final class ChatPreviewBackdrop {
-    private var page: LoomApplicationPage!
-    var view: any LoomPageView { page.platformView }
-    private var images: [String: LoomPixelImage] = [:]
+final class ChatPreviewBackdrop {
+    private unowned let page: LoomApplicationPage
+    private var view: any LoomPageView { page.platformView }
+    private(set) var images: [String: LoomPixelImage] = [:]
     private var revision = 0
     private var source: (mask: LoomPixelImage?, insets: PlatformEdgeInsets, fill: LoomPixelImage)?
-    private var size = CGSize.zero
+    private(set) var frame: CGRect?
     private var base = Value.null
     private var gradient: [Value] = []
 
-    var frame: CGRect? { view.isHidden ? nil : view.frame }
-
-    init(document: Document) {
-        var context = LoomUIContext(theme: .light, localize: { $0 })
-        context.theme.images = { [weak self] name in self?.images[name] }
-        page = LoomApplicationPage(id: "chat.preview.row", document: document, context: context, initialState: [:], frame: .zero, trust: .app)
-        page.startSources()
-        view.allowsHitTest = { _ in false }
-        view.setAccessibilityElement(false)
-    }
+    init(page: LoomApplicationPage) { self.page = page }
 
     func update(mask: (LoomPixelImage, PlatformEdgeInsets)?, fill: LoomPixelImage, base: PlatformColor) {
-        view.isHidden = false
         let changed = source?.mask !== mask?.0 || source?.fill !== fill || source?.insets ?? .zero != mask?.1 ?? .zero
         if changed {
             revision &+= 1
@@ -642,34 +544,28 @@ private final class ChatPreviewBackdrop {
     }
 
     func hide() {
-        guard !view.isHidden else { return }
-        view.isHidden = true
-        source = nil
-        images = [:]
-        gradient = []
+        guard source != nil else { return }
+        (source, frame, images, gradient) = (nil, nil, [:], [])
         view.dispatch("showPreviewBackdrop", [.null])
-        view.updateNow()
     }
 
     func place(_ frame: CGRect) {
-        guard !view.isHidden else { return }
-        let resized = frame.size != size
-        view.frame = frame
-        size = frame.size
-        if resized { publish() }
+        guard source != nil, frame != self.frame else { return }
+        self.frame = frame
+        publish()
     }
 
     func placeGradient(_ rect: Value, size: Value, duration: Value, rotated: Bool) {
         let arguments = [rect, size, duration, .bool(rotated)]
-        guard !view.isHidden, arguments != gradient else { return }
+        guard source != nil, arguments != gradient else { return }
         gradient = arguments
         view.dispatch("placePreviewBackdropGradient", arguments)
         view.updateNow()
     }
 
     private func publish() {
-        guard let source else { return }
-        var record: [String: Value] = ["w": .double(Double(size.width)), "h": .double(Double(size.height)), "base": base, "fill": .null, "mask": .null]
+        guard let source, let frame else { return }
+        var record: [String: Value] = ["x": .double(frame.minX), "y": .double(frame.minY), "w": .double(frame.width), "h": .double(frame.height), "base": base, "fill": .null, "mask": .null]
         if let mask = source.mask {
             let insets = source.insets
             let assetScale = CGFloat(mask.width) / (insets.left + insets.right + 1)
@@ -685,7 +581,6 @@ private final class ChatPreviewBackdrop {
         }
         view.dispatch("showPreviewBackdrop", [.record(LoomRecord(record))])
         if !gradient.isEmpty { view.dispatch("placePreviewBackdropGradient", gradient) }
-        view.updateNow()
     }
 }
 
@@ -925,6 +820,7 @@ final class ChatPreviewParagraph {
     private var allowsCopy: () -> Bool = { false }
     private var mayCopy: Bool { view.trust == .app && text?.mayItems == true && allowsCopy() }
     private var hasBodyWidth: Bool { (text?.layoutSize.width ?? 0) > 0 }
+    var hasLinks: Bool { !links.isEmpty }
     private var permitsSelection: Bool { !isShell && mayCopy && hasBodyWidth }
     var protectsBody: Bool { !mayCopy }
     var onRowMenu: ((PlatformInputEvent) -> Void)?

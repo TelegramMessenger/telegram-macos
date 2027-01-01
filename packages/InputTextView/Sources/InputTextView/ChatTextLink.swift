@@ -66,51 +66,6 @@ public final class ChatTextLinkHover {
     }
 }
 
-public final class ChatTextLinkElement: PlatformAccessibilityNode {
-    private lazy var wrapper = accessibilityWrapper()
-    public var exposed: AnyObject { wrapper ?? self }
-    private weak var text: SelectableChatText?
-    private let link: Any
-    public let label: String?
-    private let ancestor: () -> Any?
-    private let frame: () -> NSRect
-    private let isActive: () -> Bool
-
-    public static func elements(of text: SelectableChatText, parent: @escaping () -> Any?, isActive: @escaping () -> Bool,
-                                screenFrame: @escaping (NSRange) -> NSRect) -> [ChatTextLinkElement] {
-        var elements: [ChatTextLinkElement] = []
-        for (range, link) in text.value.linkRuns {
-            let label = String.spokenLabel(text.value.substring(range) ?? "")
-            guard !label.isEmpty else { continue }
-            elements.append(ChatTextLinkElement(text: text, link: link, label: label, parent: parent, isActive: isActive,
-                                                screenFrame: { screenFrame(range) }))
-        }
-        return elements
-    }
-
-    private init(text: SelectableChatText, link: Any, label: String, parent: @escaping () -> Any?, isActive: @escaping () -> Bool,
-                 screenFrame: @escaping () -> NSRect) {
-        self.text = text
-        self.link = link
-        self.label = label
-        ancestor = parent
-        self.isActive = isActive
-        frame = screenFrame
-    }
-
-    public var role: PlatformAccessibilityRole { .link }
-    public var parent: Any? { ancestor() }
-    public var screenFrame: CGRect { text == nil ? .zero : frame() }
-    public var isEnabled: Bool { isActive() }
-    public var commands: [PlatformAccessibilityCommand] { [.press] }
-
-    public func perform(_ command: PlatformAccessibilityCommand) -> Bool {
-        guard command == .press, let text, isActive() else { return false }
-        text.interactions.processURL(link)
-        return true
-    }
-}
-
 public enum ChatTextLinkGeometry {
     public static func frame(of range: NSRange, lines: [some PlatformTextLine], origins: [CGPoint], lineHeight: CGFloat) -> CGRect? {
         LaidOutLines(lines, origins: origins, lineHeight: lineHeight, length: 0).frame(of: range)
