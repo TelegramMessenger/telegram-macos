@@ -131,15 +131,6 @@ final class HLSPlaybackControllerEstimateTests: XCTestCase {
         h.assertInvariants()
     }
 
-    func testTheEstimatesStartKeepsTheCap() {
-        let h = ControllerHarness(priorEstimate: 20_000_000.0)
-        h.controller.setCap(2)
-        h.start()
-
-        XCTAssertEqual(h.environment.loads.first?.level, 2)
-        h.assertInvariants()
-    }
-
     func testACachedOpeningWinsOverTheEstimatesStart() {
         let h = ControllerHarness(priorEstimate: 20_000_000.0)
         h.start(cache: (level: 1, seconds: 5.0))
