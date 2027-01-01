@@ -199,3 +199,21 @@ fn statistics_keep_a_hebrew_acronym_as_one_word() {
     }
     assert_eq!(snippets("צה\"ל", "צה״ל"), ["צה\"ל"]);
 }
+
+#[test]
+fn search_finds_a_conjunct_written_with_a_zero_width_joiner() {
+    for word in ["क्\u{200d}ष", "ক্\u{200d}ষ", "ക്\u{200d}ഷ"] {
+        assert!(words(word).eq([word]), "{word}");
+        assert_eq!(snippets(word, word), [word]);
+        let longer = format!("अ {word}ा।");
+        assert_eq!(snippets(&longer, word), Vec::<String>::new(), "a vowel sign stays part of its letter");
+        let sentence = format!("🙂 {word}।");
+        assert_eq!(snippets(&sentence, word), [sentence.as_str()]);
+        assert_eq!(snippets(word, &format!("{word}{word}")), Vec::<String>::new());
+    }
+    assert!(words("क्\u{200d} ष").eq(["क्", "ष"]));
+    assert!(words("क\u{200d}ष").eq(["क", "ष"]));
+    assert!(words("ශ්\u{200d}රී").eq(["ශ්", "රී"]));
+    assert!(words("👨\u{200d}👩 a\u{200d}b").eq(["a", "b"]));
+    assert_eq!(snippets("क्षेत्र", "क्षेत्र"), ["क्षेत्र"]);
+}
