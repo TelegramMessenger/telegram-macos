@@ -1,4 +1,4 @@
-use super::style::{BOLD, ITALIC, PREFORMATTED, STRIKETHROUGH, UNDERLINE};
+use super::style::{BOLD, ITALIC, PREFORMATTED, PRE_LINE, STRIKETHROUGH, UNDERLINE};
 
 const LONGEST_KNOWN_NAME: usize = 10;
 
@@ -147,7 +147,7 @@ pub(super) fn kind(name: &[u8]) -> Kind {
         b"optgroup" => (Optgroup, ENDING, plain),
         b"select" => (Select, SCOPE | SPECIAL, Look::without(BOLD | ITALIC)),
         b"button" => (Button, SCOPE | SPECIAL, Look::without(BOLD | ITALIC)),
-        b"table" => (Table, BLOCK | SCOPE | GRID | CONTAINER, Look::without(BOLD | ITALIC | PREFORMATTED)),
+        b"table" => (Table, BLOCK | SCOPE | GRID | CONTAINER, Look::without(BOLD | ITALIC | PREFORMATTED | PRE_LINE)),
         b"thead" => (Thead, ROW, plain),
         b"tbody" => (Tbody, ROW, plain),
         b"tfoot" => (Tfoot, ROW, plain),

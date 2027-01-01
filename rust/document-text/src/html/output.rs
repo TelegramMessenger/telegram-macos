@@ -1,6 +1,6 @@
 use super::{
     Html, Limits, Run, after_cr,
-    style::{HIDDEN, LASTING, PREFORMATTED},
+    style::{HIDDEN, LASTING, PREFORMATTED, PRE_LINE},
 };
 use crate::{
     Refused, Span,
@@ -88,7 +88,7 @@ impl<'a> Output<'a> {
         }
         let normalize = style.has(PREFORMATTED) && !is_reference;
         let starts_cr = normalize && text.starts_with(b"\r");
-        if style.has(PREFORMATTED) && (starts_cr || text.starts_with(b"\n")) {
+        if style.has(PREFORMATTED | PRE_LINE) && (starts_cr || text.starts_with(b"\n")) {
             if self.space.is_none() && self.soft_end == Some(self.text.len()) {
                 let skip = if starts_cr { after_cr(text, 0) } else { 1 };
                 text = &text[skip..];

@@ -6,7 +6,7 @@ use super::{
     element::Look,
     is_name_byte, is_space,
     list::Marker,
-    style::{BOLD, ITALIC, PREFORMATTED, STRIKETHROUGH, UNDERLINE},
+    style::{BOLD, ITALIC, PREFORMATTED, PRE_LINE, STRIKETHROUGH, UNDERLINE},
 };
 use crate::letters::{contains, is_alone, letter_at};
 
@@ -249,7 +249,8 @@ fn space(values: &[u8]) -> Option<Option<bool>> {
     }
     match first {
         b"inherit" | b"unset" => Some(None),
-        b"pre" | b"pre-wrap" | b"pre-line" | b"preserve" | b"preserve-breaks" | b"break-spaces" => Some(Some(true)),
+        b"pre" | b"pre-wrap" | b"preserve" | b"break-spaces" => Some(Some(true)),
+        b"pre-line" | b"preserve-breaks" => Some(Some(false)),
         b"normal" | b"nowrap" | b"initial" | b"collapse" => Some(Some(false)),
         _ => None,
     }
@@ -282,6 +283,7 @@ fn restyle(look: &mut Look, property: Property, values: &[u8]) {
         Property::Space => {
             if let Some(space) = space(values) {
                 look.set(PREFORMATTED, space);
+                look.set(PRE_LINE, space.map(|_| matches!(only(values), Some(b"pre-line" | b"preserve-breaks"))));
             }
         }
         Property::Decoration => {

@@ -15,6 +15,21 @@ fn chromium_editable_text_keeps_adjacent_spaces() {
 }
 
 #[test]
+fn pre_line_collapses_spaces_but_keeps_line_breaks() {
+    let data = b"<span style='white-space:pre-line'>Room  \t1  \r\n  Floor   2&#10;&NewLine;Desk <b>A   B</b></span>";
+    for sanitized in [false, true] {
+        let result = html::read(data, sanitized, |_| false).unwrap();
+        assert_eq!(result.text, b"Room 1\nFloor 2\n\nDesk A B");
+        let list = b"<ul><li style='white-space:pre-line'>\n  One\n</li><li style='white-space:pre-line'>\n  Two\n</li></ul>";
+        let result = html::read(list, sanitized, |_| false).unwrap();
+        assert_eq!(result.text, "•\nOne\n•\nTwo\n".as_bytes());
+        let table = b"<div style='white-space:pre-line'><table><tr><td>\n  One\n</td><td>\n  Two\n</td></tr></table></div>";
+        let result = html::read(table, sanitized, |_| false).unwrap();
+        assert_eq!(result.text, b"One\tTwo\n");
+    }
+}
+
+#[test]
 fn break_spaces_longhand_keeps_tabs_and_line_breaks() {
     let data = b"<span style='white-space-collapse:break-spaces'>A\tB\r\nC  D</span>";
     for sanitized in [false, true] {
