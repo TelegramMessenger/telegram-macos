@@ -587,9 +587,6 @@ fn reads_links_in_codes_that_name_a_rare_character_set() {
         let name = Part::Bits(0x700 | designator, 12);
         assert_eq!(drawn(&[name, Part::Bytes(link.as_bytes())]), [link], "{designator}");
     }
-    for designator in [0, 2, 5, 6, 12, 15, 16, 18] {
-        assert!(drawn(&[Part::Bits(0x700 | designator, 12), Part::Bytes(&[0xE1])]).is_empty(), "{designator}");
-    }
     assert_eq!(drawn(&[Part::Bits(0x780AA, 20), Part::Bytes(link.as_bytes())]), [link]);
     for (name, length) in [(0x70E, 12), (0x722, 12), (0x78383, 20)] {
         assert!(drawn(&[Part::Bits(name, length), Part::Bytes(link.as_bytes())]).is_empty(), "{name}");
@@ -975,4 +972,24 @@ fn limits_and_malformed_inputs_never_panic() {
     assert!(QrPicture::thresholds(&[0; 10], 0, None).is_empty());
     assert_eq!(QrPicture::spread(&[1, 2, 3], 0, 1), vec![1, 2, 3]);
     assert_eq!(QrPicture::spread(&[1, 2, 3], 2, 1), vec![1, 2, 3]);
+}
+
+#[test]
+fn reads_more_latin_parts_of_iso_8859_and_code_page_437() {
+    // Designators 5, 6, 12, 15, 16, 18 and 0 or 2 were read as plain ASCII, so one accented letter made the code unreadable.
+    let cases: [(u32, &[u8], &str); 8] = [
+        (5, &[0xA1, 0xC6, 0xDE, 0xFE], "\u{126}\u{108}\u{15c}\u{15d}"),
+        (6, &[0xA1, 0xAA, 0xB1, 0xDE], "\u{104}\u{112}\u{105}\u{16a}"),
+        (12, &[0xA1, 0xA9, 0xD0, 0xF1], "\u{104}\u{110}\u{d0}\u{146}"),
+        (15, &[0xC0, 0xC8, 0xD9, 0xFE], "\u{104}\u{10c}\u{141}\u{17e}"),
+        (16, &[0xA1, 0xA6, 0xB4, 0xFE], "\u{1e02}\u{1e0a}\u{1e40}\u{177}"),
+        (18, &[0xA1, 0xA2, 0xC3, 0xDE], "\u{104}\u{105}\u{102}\u{21a}"),
+        (0, &[0x82, 0xA5, 0xE1], "\u{e9}\u{d1}\u{df}"),
+        (2, &[0x84, 0x94, 0x81], "\u{e4}\u{f6}\u{fc}"),
+    ];
+    for (designator, bytes, expected) in cases {
+        assert_eq!(drawn(&[Part::Bits(0x700 | designator, 12), Part::Bytes(bytes)]), [expected], "{designator}");
+    }
+    assert!(drawn(&[Part::Bits(0x705, 12), Part::Bytes(&[0xA5])]).is_empty());
+    assert_eq!(drawn(&[Part::Bits(0x706, 12), Part::Bytes(b"Riga 12")]), ["Riga 12"]);
 }
