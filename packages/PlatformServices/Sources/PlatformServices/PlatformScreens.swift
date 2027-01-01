@@ -45,67 +45,6 @@ public struct PlatformScreen: Equatable {
     }
 }
 
-package protocol MonitorRect: Equatable {
-    var windowBounds: PlatformWindowBounds { get }
-    var isEmpty: Bool { get }
-    func intersection(_ other: Self) -> Self
-}
-
-public struct PlatformMonitor<Rect: Equatable>: Equatable {
-    package let identifier: String
-    public let bounds: Rect
-    public let workArea: Rect
-    public let scale: CGFloat
-    public let framesPerSecond: Int
-    public let isPrimary: Bool
-    public let color: DesktopDisplayColor
-}
-
-package extension PlatformMonitor where Rect: MonitorRect {
-    init(identifier: String, bounds: Rect, workArea: Rect?, scale: CGFloat, refreshRate: Double, isPrimary: Bool, color: DesktopDisplayColor) {
-        self.identifier = identifier
-        self.bounds = bounds
-        let visible = workArea.map(bounds.intersection)
-        self.workArea = visible.flatMap { $0.isEmpty ? nil : $0 } ?? bounds
-        self.scale = scale.isFinite && scale > 0 ? scale : 1
-        framesPerSecond = refreshRate.isFinite && refreshRate > 1 ? Int(min(refreshRate, 1000).rounded()) : 60
-        self.isPrimary = isPrimary
-        self.color = color
-    }
-
-    var windowBounds: PlatformWindowBounds { bounds.windowBounds }
-
-    static func screens(_ monitors: [Self], frame: (Int, Rect) -> CGRect) -> [PlatformScreen] {
-        let ids = displayIDs(monitors)
-        return monitors.indices.map { index in
-            let monitor = monitors[index]
-            return PlatformScreen(displayID: ids[index], frame: frame(index, monitor.bounds), visibleFrame: frame(index, monitor.workArea),
-                                  backingScaleFactor: monitor.scale, maximumFramesPerSecond: monitor.framesPerSecond,
-                                  maximumPotentialExtendedDynamicRangeColorComponentValue: monitor.color.headroom, colorSpace: monitor.color.space)
-        }
-    }
-
-    static func ordered<Display>(_ displays: [Display], by monitor: (Display) -> Self) -> [Display] {
-        let sorted = displays.filter { !monitor($0).windowBounds.isEmpty }.sorted {
-            let (a, b) = (monitor($0), monitor($1))
-            return (a.windowBounds.left, a.windowBounds.top, a.identifier) < (b.windowBounds.left, b.windowBounds.top, b.identifier)
-        }
-        guard let primary = sorted.firstIndex(where: { monitor($0).isPrimary }) ?? sorted.firstIndex(where: { monitor($0).windowBounds.contains(x: 0, y: 0) }) else { return sorted }
-        return [sorted[primary]] + sorted[..<primary] + sorted[(primary + 1)...]
-    }
-
-    static func displayIDs(_ monitors: [Self]) -> [UInt32] {
-        var ids = [UInt32](repeating: 0, count: monitors.count)
-        var used: Set<UInt32> = []
-        for index in monitors.indices.sorted(by: { monitors[$0].identifier < monitors[$1].identifier }) {
-            var id = monitors[index].identifier.lowercased().utf8.reduce(2_166_136_261 as UInt32) { ($0 ^ UInt32($1)) &* 16_777_619 }
-            while !used.insert(id).inserted { id &+= 1 }
-            ids[index] = id
-        }
-        return ids
-    }
-}
-
 public protocol PlatformScreens: AnyObject {
     var main: PlatformScreen? { get }
     var all: [PlatformScreen] { get }
@@ -130,10 +69,8 @@ public extension PlatformScreens {
         guard !NSIsEmptyRect(bounds) else {
             return screen(containing: frame.origin)
         }
-        let screens = all
-        return PlatformWindowBounds.screenIndex(for: PlatformWindowBounds(bounds), in: screens) {
-            PlatformWindowBounds($0.frame.normalized)
-        }.map { screens[$0] }
+        let shared = all.map { screen in (screen, NSIntersectionRect(screen.frame.normalized, bounds)) }.filter { !NSIsEmptyRect($0.1) }
+        return shared.max { $0.1.width * $0.1.height < $1.1.width * $1.1.height }?.0
     }
 
     func screen(displayID: UInt32?) -> PlatformScreen? {
