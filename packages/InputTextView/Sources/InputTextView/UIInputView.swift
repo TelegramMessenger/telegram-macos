@@ -358,7 +358,7 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
         get { view.tokens }
         set { view.tokens = newValue }
     }
-    public var scrollView: LoomView { view.scrollView }
+    public var scrollView: any LoomPageView { view.scrollView }
     public var max_height: CGFloat { interactions.max_height }
     public var min_height: CGFloat { interactions.min_height }
 
