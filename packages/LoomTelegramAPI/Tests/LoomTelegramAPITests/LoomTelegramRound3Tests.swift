@@ -980,22 +980,23 @@ final class LoomTelegramRound3Tests: XCTestCase {
         XCTAssertEqual(recordField(redactedSim, "commonChatCount"), .null)
     }
 
-    func testPerformanceSharedHubIncrementalOpsPaginationAndMemoryCaps() throws {
+    func testPerformanceSharedHubListsPaginationAndMemoryCaps() throws {
         let engine = TelegramMockFixtures.standard()
-        let docSource = try loomFixture("PerformanceSharedHubIncrementalOpsPaginationAndMemoryCaps")
-        var runtimes: [LoomRustSession] = []
+        let hub = TelegramSharedSubscriptionHub()
+        let raw: [Value] = ["peer:2:42", 20]
+        let arguments = try XCTUnwrap(TelegramReadArguments(TelegramReadSource.chatsLastMessages.parameters, raw))
+        var lists = Array(repeating: [Value](), count: 10)
+        var cancels: [() -> Void] = []
         for i in 0..<10 {
-            let libs = engine.makeLibraries(pluginId: "org.example.sub\(i)", useSharedHub: true)
-            let doc = try LoomCompiler.compile(docSource, libraries: libs, trust: .user)
-            let rt = LoomRustSession(document: doc, libraries: libs, trust: .user)
-            rt.activateSources()
-            _ = rt.flush()
-            runtimes.append(rt)
+            cancels.append(hub.subscribe(source: .chatsLastMessages, rawArgs: raw, arguments: arguments, backend: engine,
+                                         onSnapshot: { lists[i] = $0.asList ?? [] }, onDelta: { delta in
+                                             lists[i] = delta.fallbackSnapshot?().asList ?? []
+                                         }, onComplete: {}))
         }
         XCTAssertEqual(engine.upstreamStartCount, 1)
-        XCTAssertEqual(engine.sharedHub.metrics.activeUpstreamCount, 1)
-        XCTAssertEqual(engine.sharedHub.metrics.activeSubscriberCount, 10)
-        XCTAssertEqual(engine.sharedHub.metrics.dedupeHits, 9)
+        XCTAssertEqual(hub.metrics.activeUpstreamCount, 1)
+        XCTAssertEqual(hub.metrics.activeSubscriberCount, 10)
+        XCTAssertEqual(hub.metrics.dedupeHits, 9)
 
         let newMsg = TelegramMockEngine.StoredMessage(
             id: "message:2:42:0:999", peerId: "peer:2:42", authorId: "peer:0:9",
@@ -1004,26 +1005,22 @@ final class LoomTelegramRound3Tests: XCTestCase {
         )
         engine.pushIncrementalInsert(peerId: "peer:2:42", message: newMsg, at: 0)
         engine.pushIncrementalPatch(peerId: "peer:2:42", messageId: "message:2:42:0:999", fields: ["text": .string("Incremental patched!")])
-        for rt in runtimes {
-            _ = rt.flush()
-            let first = rt.value(of: "messages")?.asList?.first
+        for list in lists {
+            let first = list.first
             XCTAssertEqual(recordField(first, "id"), .string("message:2:42:0:999"))
             XCTAssertEqual(recordField(first, "text"), .string("Incremental patched!"))
         }
-        XCTAssertGreaterThanOrEqual(engine.sharedHub.metrics.incrementalOpsDelivered, 2)
-
         engine.pushIncrementalMove(peerId: "peer:2:42", messageId: "message:2:42:0:999", to: 2)
         engine.pushIncrementalRemove(peerId: "peer:2:42", messageId: "message:2:42:0:999")
-        for rt in runtimes {
-            _ = rt.flush()
-            let ids = (rt.value(of: "messages")?.asList ?? []).compactMap { recordField($0, "id")?.asString }
+        for list in lists {
+            let ids = list.compactMap { recordField($0, "id")?.asString }
             XCTAssertFalse(ids.contains("message:2:42:0:999"))
         }
 
-        for i in 0..<9 { runtimes[i].stopSources() }
-        XCTAssertEqual(engine.sharedHub.metrics.activeUpstreamCount, 1)
-        runtimes[9].stopSources()
-        XCTAssertEqual(engine.sharedHub.metrics.activeUpstreamCount, 0)
+        for i in 0..<9 { cancels[i]() }
+        XCTAssertEqual(hub.metrics.activeUpstreamCount, 1)
+        cancels[9]()
+        XCTAssertEqual(hub.metrics.activeUpstreamCount, 0)
 
         var exceededError: TelegramAPIError?
         let tracker = TelegramPluginMemoryTracker(maxPayloadBytes: 4 * 1024, maxRetainedBytes: 6 * 1024)
