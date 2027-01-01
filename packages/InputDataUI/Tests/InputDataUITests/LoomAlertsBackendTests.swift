@@ -1,5 +1,6 @@
 import ColorPalette
 import TelegramTheme
+import TelegramUtils
 import XCTest
 @testable import InputDataUI
 
@@ -13,51 +14,76 @@ private final class Reader: DesktopAccessibilitySource {
 final class LoomAlertsBackendTests: XCTestCase {
     override func setUp() { UITestBootstrap.install() }
 
-    private func session(_ data: ModalAlertData, completion: @escaping (ModalAlertResult) -> Void = { _ in }, cancel: @escaping () -> Void = {}, onDeinit: (() -> Void)? = nil) -> ModalAlertHostBackend.Session {
-        ModalAlertHostBackend.Session(ModalAlertRequest(data: data, presentation: theme, completion: completion, cancel: cancel, onDeinit: onDeinit, takeNewData: nil))
+    private func ask(_ spec: Value, _ question: LoomQuestion = LoomQuestion(), host: LoomAskHost? = nil, closed: (() -> Void)? = nil, reply: @escaping (LoomAskAnswer) -> Void = { _ in }) -> LoomQuestion {
+        let window = UITestBootstrap.window(500, 500), previous = (InputDataUIHooks.mainWindow, InputDataUIHooks.loomEnvironment)
+        InputDataUIHooks.install(mainWindow: { window }, loomEnvironment: { look in LoomUIEnvironment { LoomUIContext(theme: look.colors.isDark ? .dark : .light, localize: { $0 }) } })
+        addTeardownBlock { InputDataUIHooks.install(mainWindow: previous.0, loomEnvironment: previous.1); LoomModals.closeAll(in: window); window.close() }
+        LoomAsk.present(for: window, spec: spec, question: question, host: host, closed: closed) { reply(LoomAskAnswer($0)) }
+        return question
+    }
+    private func shown(_ question: LoomQuestion, _ name: String) -> Value? {
+        question.modal?.screen.platformView?.updateNow()
+        return recordFields(question.modal?.screen.slotValue("data"))[name]
     }
 
-    func testEachAnswerReachesItsOwnHandlerAndClosingReportsOnce() {
+    func testEachAnswerReachesTheAskerOnceAndClosingComesAfterIt() {
         var answers: [String] = []
-        let alert = session(ModalAlertData(title: "Title", info: "Info"), completion: { answers.append("ok \($0.selected[0] == true)") }, cancel: { answers.append("cancel") }, onDeinit: { answers.append("closed") })
-        alert.finish(.record(["action": .string("confirm"), "selected": .list([.bool(true)])]))
-        for action in ["confirm", "third", "cancel", "unknown"] { alert.finish(.record(["action": .string(action)])) }
-        alert.close()
-        alert.close()
-        XCTAssertEqual(answers, ["ok true", "ok false", "ok true", "cancel", "closed"])
-    }
-
-    func testNewDataRaisesTheRevisionUntilTheAlertCloses() {
-        let alert = session(ModalAlertData(title: "First", info: ""))
-        alert.apply(ModalAlertData(title: "Second", info: ""))
-        guard case let .record(shown) = alert.makeRecord() else { return XCTFail("no record") }
-        XCTAssertEqual(shown["title"], .string("Second"))
-        XCTAssertEqual(shown["revision"], .int(2))
-        alert.close()
-        alert.apply(ModalAlertData(title: "Third", info: ""))
-        XCTAssertEqual(alert.data.title, "Second")
-    }
-
-    func testAQuestionBelowAFullHeaderFollowsTheTheme() throws {
-        let first = theme, environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
-        defer { telegramUpdateTheme(first, animated: false) }
-        var data = ModalAlertData(title: "Log out?", info: ""); data.fullHeader = true
-        let modal = try XCTUnwrap(LoomScreens.modal("alerts.modal", environment: environment, native: ["alert": session(data)]))
-        telegramUpdateTheme(first.withUpdatedColors(darkPalette), animated: false)
-        XCTAssertNil(modal.presentation)
-        XCTAssertEqual(recordFields(modal.screen.slotValue("data"))["dark"], .bool(true))
-    }
-
-    func testATableFooterMeasuresItsRowsFromTheDocument() throws {
-        let row = ModalAlertData.TableRow(title: "Fee", value: "10")
-        let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
-        let heights = try [[row], [row, row]].map { rows in
-            let region = LoomAlertsBackend.makeTableFooterRegion(rows: rows, titleColor: nil, onEvent: nil)
-            let screen = try XCTUnwrap(LoomEmbeddedScreen(region.source, environment: environment, account: nil, frame: CGRect(x: 0, y: 0, width: 300, height: 0), state: region.state))
-            return screen.platformView.measurePage(in: CGSize(width: 300, height: CGFloat.infinity)).height
+        for result in [["action": "confirm", "selected": [true]], ["action": "third"], ["action": "cancel"], ["action": "unknown"]] as [Value] {
+            let question = ask(["text": "Info"], closed: { answers.append("closed") }) { answers.append($0.button + ($0.checked ? " checked" : "") + ($0.dismissed ? " dismissed" : "")) }
+            question.finish(result)
+            question.finish(["action": "cancel"])
+            question.close()
+            question.close()
         }
-        XCTAssertGreaterThan(heights[0], 0)
+        XCTAssertEqual(answers, ["ok checked", "closed", "third", "closed", "cancel", "closed", "cancel", "closed"])
+        answers = []
+        ask(["text": "Info"], closed: { answers.append("closed") }) { answers.append($0.dismissed ? "dismissed" : $0.button) }.close()
+        XCTAssertEqual(answers, ["dismissed", "closed"])
+    }
+
+    func testNewWordsReachAnOpenQuestionUntilItIsAnswered() {
+        let owner = NSObject(), host = LoomAskHost(owner: owner, images: nil, layers: nil, account: nil, trust: .untrusted, send: { _, _ in })
+        let question = ask(["title": "First", "text": ""], host: host)
+        XCTAssertEqual(shown(question, "title"), "First")
+        XCTAssertTrue(LoomQuestion.open(for: owner) === question)
+        question.update(["title": "Second", "text": ""])
+        XCTAssertEqual([shown(question, "title"), shown(question, "revision")], ["Second", 2])
+        question.finish(["action": "cancel"])
+        XCTAssertNil(LoomQuestion.open(for: owner))
+        question.update(["title": "Third", "text": ""])
+        XCTAssertEqual(shown(question, "title"), "Second")
+    }
+
+    func testAQuestionBelowAFullHeaderFollowsTheTheme() {
+        let first = theme
+        defer { telegramUpdateTheme(first, animated: false) }
+        let question = ask(["title": "Log out?", "text": "", "fullHeader": true])
+        telegramUpdateTheme(first.withUpdatedColors(darkPalette), animated: false)
+        XCTAssertNil(question.modal?.presentation)
+        XCTAssertEqual(shown(question, "dark"), true)
+    }
+
+    func testAnAddOnKeepsItsLimitsAndGetsNothingMeantForTheApp() {
+        let spec: Value = ["title": .null, "text": ["Pay \u{202E}now", ["text": "Bob", "bold": true]], "plain": true, "width": 9000, "needsPress": true, "rich": ["markdown": true],
+                           "table": .list((0 ..< 40).map { ["title": .string("\($0)\u{0007}"), "value": .string(String(repeating: "9", count: 2000))] }), "field": ["limit": 90_000, "text": "a"]]
+        let question = LoomAsk.bounded(spec, isHosted: true), rows = question["table"]?.asList ?? []
+        XCTAssertEqual([question["title"], question["text"], question["width"], question["needsPress"]], [.string(appName), "Pay nowBob", nil, nil])
+        XCTAssertEqual(question["rich"], ["marks": [["type": "medium", "offset": 7, "length": 3]]])
+        XCTAssertEqual(rows.count, LoomAsk.tableRowLimit)
+        XCTAssertEqual(rows.first.map { recordFields($0)["title"] }, "0")
+        XCTAssertEqual(rows.first.map { recordFields($0)["value"]?.text.count }, LoomAsk.plainDisclaimerLimit + 1)
+        XCTAssertEqual(recordFields(question["field"])["limit"], .int(LoomAsk.fieldLimit))
+    }
+
+    func testATableMakesTheQuestionAsTallAsItsRows() throws {
+        let row: Value = ["title": "Fee", "value": "10"]
+        let heights = try [[], [row], [row, row]].map { rows -> CGFloat in
+            let question = ask(["text": "Pay?", "table": .list(rows)]), view = try XCTUnwrap(question.modal?.screen.platformView)
+            view.updateNow()
+            return view.measurePage(in: CGSize(width: 300, height: CGFloat.infinity)).height
+        }
         XCTAssertGreaterThan(heights[1], heights[0])
+        XCTAssertGreaterThan(heights[2], heights[1])
     }
 
     func testAToastWithNothingToPressLetsTheMouseThrough() throws {

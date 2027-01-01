@@ -24,7 +24,11 @@ public extension ModelPreviewLimits {
 package struct ModelPreviewRequest {
     package static let open: UInt16 = 1, upload: UInt16 = 2, download: UInt16 = 3
     package static let messages = IsolatedMessageLimits.channels(maximumMessageBytes: ModelPreviewPages.size + ModelPreviewPages.headerBytes)
-    package static let helper = IsolatedHelper(name: "ModelPreviewService", operations: [], messages: messages)
+    package static let helper: IsolatedHelper = {
+        var limits = IsolatedLimits()
+        limits.idleTime = 60
+        return IsolatedHelper(name: "ModelPreviewService", operations: [], limits: limits, messages: messages)
+    }()
 
     package let trust: ModelPreviewTrust
     package let format: String
@@ -59,7 +63,8 @@ package struct ModelPreviewPages {
     package static let size = 1 << 20
     package static let headerBytes = 3 * MemoryLayout<UInt32>.size
     private var bytes = Data()
-    private var total: Int?
+    package private(set) var total: Int?
+    package private(set) var isOverBudget = false
     private let maximum: Int
     private let ticket: ModelPreviewAdmission.Ticket?
 
@@ -77,12 +82,13 @@ package struct ModelPreviewPages {
     package var received: Int { bytes.count }
     package var complete: Data? { received == total ? bytes : nil }
 
-    package static func page<C: RandomAccessCollection>(_ data: C, at offset: Int) -> Data where C.Element == UInt8 {
-        let part = data.dropFirst(offset).prefix(size)
+    package static func page(_ data: Data, at offset: Int) -> Data { page(data.dropFirst(offset).prefix(size), at: offset, of: data.count) }
+
+    package static func page(_ part: Data, at offset: Int, of count: Int) -> Data {
         var writer = IsolatedWriter(capacity: part.count + headerBytes)
         writer.put(UInt32(offset))
-        writer.put(UInt32(data.count))
-        writer.put(Data(part))
+        writer.put(UInt32(count))
+        writer.put(part)
         return writer.data
     }
 
@@ -97,7 +103,8 @@ package struct ModelPreviewPages {
         }
         guard let (count, part) = page else { return false }
         if total == nil {
-            guard ticket?.reserve(count) == true else { return false }
+            isOverBudget = ticket?.reserve(count) != true
+            guard !isOverBudget else { return false }
             total = count
         }
         if bytes.isEmpty { bytes.reserveCapacity(count) }

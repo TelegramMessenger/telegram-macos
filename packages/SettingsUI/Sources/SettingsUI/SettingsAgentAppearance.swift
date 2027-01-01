@@ -1,5 +1,6 @@
 import Foundation
 import Localization
+import PlatformServices
 import SwiftSignalKit
 import Colors; import FoundationUtils
 import ColorPalette
@@ -420,7 +421,7 @@ extension SettingsAgentAppearance {
             return .single((nil, "The theme file couldn't be written. Try again.")) //TODOLANG
         }
         let resource = LocalFileReferenceMediaResource(localFilePath: path, randomId: arc4random64(), isUniquelyReferencedTemporaryFile: true, size: (try? FileManager.default.attributesOfItem(atPath: path)[.size] as? NSNumber)?.int64Value)
-        let thumbnail = SettingsHooks.themePreviewPNG(palette, wallpaper, current.backgroundMode)
+        let thumbnail = Platform.current.pngData(renderThemePreview(for: palette, wallpaper: wallpaper, backgroundMode: current.backgroundMode))
         let record: (TelegramTheme?) -> Signal<Void, NoError> = { cloud in
             updateThemeInteractivetly(accountManager: accountManager, f: { settings in
                 var settings = settings.withUpdatedPalette(palette).withUpdatedCloudTheme(cloud)

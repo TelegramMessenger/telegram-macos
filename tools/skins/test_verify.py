@@ -669,13 +669,24 @@ Text(title).onTap { emit("Separator()") }''')
     def test_desktop_runner_is_found_where_package_cargo_and_swift_put_it(self):
         kit = self.root / "packages/Loom/Devkit"
         folders = ("desktop/dist/LoomDesktop", "gpui/target/release", "gpui/target/debug", "desktop/.build/release", "desktop/.build/debug")
-        built = [kit / folder / "LoomDesktop" for folder in folders]
+        built = [kit / folder / ("LoomDesktop.exe" if os.name == "nt" else "LoomDesktop") for folder in folders]
         environment = {name: value for name, value in os.environ.items() if name != "LOOM_DESKTOP_BIN"}
         with patch.dict(os.environ, environment, clear=True), patch.object(verify, "ROOT", self.root):
             for count in range(1, len(built) + 1):
                 present = {str(path) for path in built[-count:]}
                 with patch("shutil.which", side_effect=lambda name: name if name in present else None):
                     self.assertEqual(verify.desktop_runner_path(), built[-count])
+
+    def test_desktop_runner_uses_the_configured_cargo_target_directory(self):
+        cargo = self.root / "cargo output"
+        name = "LoomDesktop.exe" if os.name == "nt" else "LoomDesktop"
+        with patch.dict(os.environ, LOOM_DESKTOP_BIN="", CARGO_TARGET_DIR=str(cargo), PATH=""):
+            for profile in ("debug", "release"):
+                runner = cargo / profile / name
+                runner.parent.mkdir(parents=True)
+                runner.touch(mode=0o755)
+                with self.subTest(profile=profile):
+                    self.assertEqual(verify.desktop_runner_path(), runner)
 
     def test_mock_scenarios_parses_mock_loom_and_keeps_default_for_both_formats(self):
         loom_screen = self.screen("peerinfo.contact", "Page()")

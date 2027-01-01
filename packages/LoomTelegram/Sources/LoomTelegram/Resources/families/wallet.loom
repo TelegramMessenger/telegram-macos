@@ -82,7 +82,7 @@ component WalletCollectibleHero(hero, art, width) {
             ZStack {
                 if h.gift {
                     if art.art != "" { Image(art.art).frame(width: h.side, height: h.side).accessibility(role: "none") }
-                    if art.model { Media("walletHero.model").frame(width: h.side, height: h.side).accessibility(l10n("Wallet.CollectibleDetailsController.ReplayGiftAnimation"), role: "button").onTap { emit("replay") } }
+                    if art.model != "" { Media(art.model).frame(width: h.side, height: h.side).accessibility(l10n("Wallet.CollectibleDetailsController.ReplayGiftAnimation"), role: "button").onTap { emit("replay") } }
                 } else {
                     Rect().fill(.track).cornerRadius(16, curve: "continuous")
                     if art.photo != "" { Image(art.photo).frame(width: h.side, height: h.side).cornerRadius(16).accessibility(role: "none") }

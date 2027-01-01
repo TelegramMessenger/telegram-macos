@@ -1,7 +1,7 @@
 import FeatureNavigation
 import Foundation
 import InputDataUI
-import LoomApp; import LoomUI
+import LoomApp
 import Colors
 import TelegramCore
 import ThemeSettings
@@ -224,7 +224,7 @@ public final class AppearanceThemeDraft: LoomBoundLibrary, LoomPageBackend {
             guard let original, let value = prepared else { call.fail("failed"); return true }
             let changed = cloud.file == nil || original.colors != value.colors || original.wallpaper != value.wallpaper
             let palette = changed ? value.colors.withUpdatedName(title).toString : nil
-            let image = changed ? SettingsHooks.themePreviewPNG(value.colors, value.wallpaper.wallpaper, value.backgroundMode) : nil
+            let image = changed ? Platform.current.pngData(renderThemePreview(for: value.colors, wallpaper: value.wallpaper.wallpaper, backgroundMode: value.backgroundMode)) : nil
             saveCloudTheme(backend: backend, accountManager: context.sharedContext.accountManager, name: Self.edited(title, since: cloud.title), slug: Self.edited(slug, since: cloud.slug), cloud: cloud, palette: palette, preview: image, call: call) { [cloud, manager = context.sharedContext.accountManager] updated in
                 updateThemeInteractivetly(accountManager: manager) { settings in
                     guard settings.cloudTheme?.id == cloud.id else { return settings }
@@ -271,12 +271,12 @@ extension AppearanceThemeDraft {
             }
             return preview
         }
-        let resolver = environment.resolver
-        screen.environment = LoomUIEnvironment(overrides: resolver.directory, signer: resolver.signer, requireSignatures: resolver.requireSignatures, overrideTrust: resolver.overrideTrust) { [weak self] in
+        screen.environment = environment.derived { [weak self] in
             var ui = environment.refresh()
             ui.theme.wallpaperProvider = { [weak self] in
-                let mode = self?.prepared.map { LoomWallpaperMode($0.controllerBackgroundMode, plain: $0.colors.background.cgColor) ?? .color($0.colors.background.cgColor) }
-                return (mode, 0)
+                guard let prepared = self?.prepared else { return (nil, 0) }
+                let plain = prepared.colors.background.cgColor
+                return (.init(prepared.controllerBackgroundMode, plain: plain) ?? .color(plain), 0)
             }
             return ui
         }
@@ -346,7 +346,7 @@ public final class NewThemePage: LoomBoundLibrary, LoomPageBackend {
         guard case let .createTheme(title) = write.fields else { return false }
         let manager = context.sharedContext.accountManager
         let palette = theme.colors.withUpdatedWallpaper(theme.wallpaper.paletteWallpaper)
-        let preview = SettingsHooks.themePreviewPNG(palette, theme.wallpaper.wallpaper, theme.backgroundMode)
+        let preview = Platform.current.pngData(renderThemePreview(for: palette, wallpaper: theme.wallpaper.wallpaper, backgroundMode: theme.backgroundMode))
         saveCloudTheme(backend: backend, accountManager: manager, name: title, slug: nil, cloud: nil, palette: palette.toString, preview: preview, call: call) { cloud in
             updateThemeInteractivetly(accountManager: manager) { $0.withUpdatedCloudTheme(cloud) }
         }
@@ -415,19 +415,15 @@ final class AppearancePreviewRows {
         preview?.update(messages: settingsPreviewMessages(sample, me: sampleAuthor ? nil : context.myPeer.map { (EnginePeer($0), $0.displayTitle) }), bubbled: presentation.bubbled, presentation: presentation)
     }
 
-    var media: LoomNativeControlFactory {
-        { [weak self] element, _ in
-            guard let self, element.style.image.hasPrefix("appearance.preview:") else { return nil }
-            self.adopt(element.style.embedState)
+    var configuration: LoomScreenConfiguration {
+        LoomScreenConfiguration(media: { [weak self] element, _ in
+            guard let self, element.image.hasPrefix("appearance.preview:") else { return nil }
+            self.adopt(element.embedState)
             return self.preview?.makeControl()
-        }
-    }
-
-    var measure: LoomNativeControlMeasure {
-        { [weak self] element, width in
-            guard let self, element.style.image.hasPrefix("appearance.preview:"), let preview = self.preview else { return nil }
-            self.adopt(element.style.embedState)
+        }, mediaMeasure: { [weak self] element, width in
+            guard let self, element.image.hasPrefix("appearance.preview:"), let preview = self.preview else { return nil }
+            self.adopt(element.embedState)
             return CGSize(width: width, height: preview.height(width: width))
-        }
+        })
     }
 }

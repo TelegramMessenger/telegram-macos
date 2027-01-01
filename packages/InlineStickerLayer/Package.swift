@@ -17,28 +17,6 @@ let deps: [(String, String)] = [
     ("TelegramContext", "../TelegramContext"),
 ]
 
-#if os(Windows)
-let shareExcluded = ["InlineStickersContext.swift"]
-let sharePlugins: [Target.PluginUsage] = [.plugin(name: "InlineStickersShareSourcePlugin")]
-let windowsSupportTargets: [Target] = [
-    .executableTarget(name: "InlineStickersShareCopy"),
-    .plugin(name: "InlineStickersShareSourcePlugin", capability: .buildTool(), dependencies: ["InlineStickersShareCopy"]),
-]
-#else
-let shareExcluded = ["WindowsSourceAnchor.swift"]
-let sharePlugins: [Target.PluginUsage] = []
-let windowsSupportTargets: [Target] = []
-#endif
-
-let inlineStickersShare: Target = .target(
-    name: "InlineStickersShare",
-    dependencies: [
-        .product(name: "SharedCore", package: "SharedCore"),
-    ],
-    path: "Sources/InlineStickersShare",
-    exclude: shareExcluded,
-    swiftSettings: [.define("SHARE")],
-    plugins: sharePlugins)
 let inlineStickers: Target = .target(
     name: "InlineStickers",
     dependencies: [
@@ -55,7 +33,6 @@ let package = Package(
     products: [
         .library(name: "InlineStickerLayer", targets: ["InlineStickerLayer"]),
         .library(name: "InlineStickers", targets: ["InlineStickers"]),
-        .library(name: "InlineStickersShare", targets: ["InlineStickersShare"]),
         .library(name: "InlineText", targets: ["InlineText"]),
     ],
     dependencies: [
@@ -64,7 +41,6 @@ let package = Package(
         .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "InputView", path: "../InputView"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
-        inlineStickersShare,
         inlineStickers,
         inlineStickersTests,
         .target(
@@ -96,12 +72,12 @@ let package = Package(
             ],
             path: "Tests/InlineStickerLayerTests",
             exclude: portableOnly ? ["PeerInfoSpawnEmojiPatternMacTests.swift"] : []),
-    ] + windowsSupportTargets
+    ]
 )
 
 if portableOnly && Context.environment["TELEGRAM_ENGINE"]?.isEmpty != false {
 package.platforms = nil
-package.products = ["InlineStickers", "InlineStickersShare"].map { .library(name: $0, targets: [$0]) }
+package.products = [.library(name: "InlineStickers", targets: ["InlineStickers"])]
 package.dependencies = ["SharedCore", "TelegramContext"].map { .package(name: $0, path: "../" + $0) }
-package.targets = [inlineStickersShare, inlineStickers, inlineStickersTests] + windowsSupportTargets
+package.targets = [inlineStickers, inlineStickersTests]
 }

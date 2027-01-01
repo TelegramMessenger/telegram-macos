@@ -14,17 +14,6 @@ public enum TransferUniqueGiftHeader {
         case onchainConfirmation(String)
     }
 
-    public static func header(
-        gift: StarGift.UniqueGift,
-        toPeer: EnginePeer? = nil,
-        context: any AccountContextProtocol,
-        transferType: TransferType = .transfer,
-        buyForSelected: CurrencyAmount.Currency = .stars,
-        onBuyChanged: @escaping (CurrencyAmount.Currency) -> Void = { _ in }
-    ) -> ModalAlertData.Header {
-        return ModalAlertData.Header(id: "header", loom: region(gift: gift, toPeer: toPeer, context: context, transferType: transferType, buyForSelected: buyForSelected, onBuyChanged: onBuyChanged))
-    }
-
     public static func region(
         gift: StarGift.UniqueGift,
         toPeer: EnginePeer? = nil,
@@ -33,7 +22,7 @@ public enum TransferUniqueGiftHeader {
         buyForSelected: CurrencyAmount.Currency = .stars,
         close: (() -> Void)? = nil,
         onBuyChanged: @escaping (CurrencyAmount.Currency) -> Void = { _ in }
-    ) -> ModalAlertData.LoomRegion {
+    ) -> LoomAskRegion {
         let avatars = LoomPeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages, placeholderFont: { _ in .avatar(18) })
         if let toPeer { avatars.update([toPeer._asPeer()]) }
         let kind: String
@@ -58,7 +47,7 @@ public enum TransferUniqueGiftHeader {
             "restricted": .bool(StarGift.UniqueGift.resaleOnlyForStars), "tonOnly": .bool(tonOnly),
             "currency": buyForSelected == .stars ? "stars" : "ton", "glass": .bool(Platform.current.glass.enabled), "dark": .bool(theme.colors.isDark)
         ]
-        return ModalAlertData.LoomRegion(
+        return LoomAskRegion(
             source: .bundled(id: transferType == .sell ? "stars.gift.sell_confirmation_header" : "stars.gift.transfer.header", bundle: .module),
             state: ["header": header], account: context, images: avatars,
             onEvent: { event, arguments in

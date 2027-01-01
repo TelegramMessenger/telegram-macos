@@ -20,9 +20,8 @@ enum ChatLoomDrawnRichActions {
     }
 
     static func reveal(_ parameters: ChatMediaLayoutParameters?, parent: EngineRawMessage) -> Bool {
-        guard let parameters else { return false }
-        parameters.revealMedia(parent)
-        return true
+        parameters?.revealMedia(parent)
+        return parameters != nil
     }
 
     static func opensWebpageVideo(_ file: TelegramMediaFile, parent: EngineRawMessage) -> Bool {
@@ -44,9 +43,7 @@ enum ChatLoomDrawnRichActions {
             return nil
         }
         var result: EngineMediaResourceStatus?
-        signal.start(next: { value in
-            if result == nil { result = value }
-        }).dispose()
+        signal.start(next: { result = result ?? $0 }).dispose()
         return result
     }
 
@@ -55,28 +52,17 @@ enum ChatLoomDrawnRichActions {
             map.execute()
             return true
         }
-        if let voice = parameters as? ChatMediaVoiceLayoutParameters {
-            guard !isPending(parent) else { return true }
-            openVoice(voice, parent: parent, context: context)
-            return true
-        }
-        if let music = parameters as? ChatMediaMusicLayoutParameters {
-            guard !isPending(parent) else { return true }
-            openMusic(music, parent: parent, context: context)
+        if let parameters, parameters is ChatMediaVoiceLayoutParameters || parameters is ChatMediaMusicLayoutParameters {
+            if !isPending(parent), let file = parameters.media as? TelegramMediaFile {
+                play(parameters, file: file, parent: parent, context: context)
+            }
             return true
         }
         if parameters is ChatFileLayoutParameters, let file = media as? TelegramMediaFile {
-            switch status(file, parent: parent, context: context) {
-            case .Fetching?, .Paused?:
-                cancel(file, parent: parent, parameters: parameters, context: context)
-            case .Remote?:
-                fetch(file, parent: parent, context: context)
-            case .Local?:
+            return transfer(file, parent: parent, parameters: parameters, context: context) {
                 open(file, parent: parent, parameters: parameters, context: context)
-            case nil:
-                return false
+                return true
             }
-            return true
         }
         guard let parameters else { return false }
         if (context.coversMedia(of: parent) || parameters.forceSpoiler) && !parameters.isRevealed {
@@ -182,36 +168,34 @@ enum ChatLoomDrawnRichActions {
         }
     }
 
-    static func openVoice(_ parameters: ChatMediaVoiceLayoutParameters, parent: EngineRawMessage, context: any AccountContextProtocol) {
-        if parent.autoclearTimeout != nil, parent.id.peerId.namespace != Namespaces.Peer.SecretChat {
-            report(parameters.media, parent: parent, parameters: parameters)
+    static func play(_ parameters: ChatMediaLayoutParameters, file: TelegramMediaFile, parent: EngineRawMessage, context: any AccountContextProtocol) {
+        if !(parameters is ChatMediaMusicLayoutParameters), parent.autoclearTimeout != nil, parent.id.peerId.namespace != Namespaces.Peer.SecretChat {
+            report(file, parent: parent, parameters: parameters)
             showSingleTimeMedia(context: context, message: parent)
-        } else if !parameters.toggleAudio(parent, resource: parameters.resource.id, context: context) {
-            guard let file = parameters.media as? TelegramMediaFile else { return }
+        } else if !parameters.toggleAudio(parent, resource: file.resource.id, context: context) {
             let controller = parameters.audioController(for: parent, file: file, context: context)
-            report(parameters.media, parent: parent, parameters: parameters)
-            parameters.showPlayer(controller)
-            controller.start()
-        }
-    }
-
-    static func openMusic(_ parameters: ChatMediaMusicLayoutParameters, parent: EngineRawMessage, context: any AccountContextProtocol) {
-        if !parameters.toggleAudio(parent, resource: parameters.resource.id, context: context) {
-            let controller = parameters.audioController(for: parent, file: parameters.file, context: context)
-            report(parameters.media, parent: parent, parameters: parameters)
-            parameters.showPlayer(controller)
+            report(file, parent: parent, parameters: parameters)
+            (parameters as? ChatMediaMusicLayoutParameters)?.showPlayer(controller)
+            (parameters as? ChatMediaVoiceLayoutParameters)?.showPlayer(controller)
+            (parameters as? ChatCompactAttachmentParameters)?.voice?.showPlayer(controller)
+            (parameters as? ChatMediaVideoMessageLayoutParameters)?.showPlayer(controller)
             controller.start()
         }
     }
 
     static func videoTransfer(_ file: TelegramMediaFile, parent: EngineRawMessage, parameters: ChatMediaLayoutParameters?, context: any AccountContextProtocol) -> Bool {
+        transfer(file, parent: parent, parameters: nil, context: context) { node(file, parent: parent, parameters: parameters, context: context) }
+    }
+
+    private static func transfer(_ file: TelegramMediaFile, parent: EngineRawMessage, parameters: ChatMediaLayoutParameters?,
+                                 context: any AccountContextProtocol, local: () -> Bool) -> Bool {
         switch status(file, parent: parent, context: context) {
         case .Fetching?, .Paused?:
-            cancel(file, parent: parent, parameters: nil, context: context)
+            cancel(file, parent: parent, parameters: parameters, context: context)
         case .Remote?:
             fetch(file, parent: parent, context: context)
         case .Local?:
-            return node(file, parent: parent, parameters: parameters, context: context)
+            return local()
         case nil:
             return false
         }

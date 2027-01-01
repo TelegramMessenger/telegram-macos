@@ -6,7 +6,7 @@ import PlatformMac
 import PlatformServices
 
 public extension LoomScreenController {
-    func presentNotice(size: CGSize, for window: PlatformWindow) -> (() -> Void)? {
-        LoomAlertsBackend.presentNotice(self, size: size, for: window)
+    func presentNotice(_ element: String, for window: PlatformWindow) -> (() -> Void)? {
+        LoomAlertsBackend.present(self, element: element, for: window)
     }
 }

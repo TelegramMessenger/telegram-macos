@@ -15,13 +15,13 @@ final class WalletCollectibleHeroTests: XCTestCase {
         let source = """
         import app
         state hero = nil
-        state art = ["rev": 0, "styled": false, "art": "", "model": false, "tint": "#000000", "actionTint": "#000000", "pill": "#000000", "photo": "", "lottie": false] from app.playbackState("collectible")
+        state art = ["rev": 0, "styled": false, "art": "", "model": "", "tint": "#000000", "actionTint": "#000000", "pill": "#000000", "photo": "", "lottie": false] from app.playbackState("collectible")
         FillScreen(bottom: 0) { WalletCollectibleHero(hero: hero, art: art, width: 400) }
         """
         let libraries = LoomTelegramLibraries.registry()
         let sink = Sink()
         libraries.implementSource("app.playbackState") { _, _, update in
-            update(.record(["rev": .int(3), "styled": .bool(styled), "art": .string(gift ? "walletHero:art:3" : ""), "model": .bool(gift), "tint": .string("#2f5e9e"), "actionTint": .string("#5b8fd6"), "pill": .string("#264b7e"), "photo": .string(""), "lottie": .bool(false)]))
+            update(.record(["rev": .int(3), "styled": .bool(styled), "art": .string(gift ? "walletHero:art:3" : ""), "model": .string(gift ? "frames:gift:once:end=last" : ""), "tint": .string("#2f5e9e"), "actionTint": .string("#5b8fd6"), "pill": .string("#264b7e"), "photo": .string(""), "lottie": .bool(false)]))
             return {}
         }
         libraries.implementAction("app.replayMedia") { _, _ in sink.replays += 1 }
@@ -53,7 +53,7 @@ final class WalletCollectibleHeroTests: XCTestCase {
 
     func testGiftDrawsBackdropArtAndModelAtTheMeasuredPlaces() throws {
         let (runtime, sink, images) = try screen(gift: true)
-        XCTAssertEqual(images, ["walletHero:backdrop:3:88", "walletHero:art:3", "walletHero.model"])
+        XCTAssertEqual(images, ["walletHero:backdrop:3:88", "walletHero:art:3", "frames:gift:once:end=last"])
         let media = try XCTUnwrap(element(runtime, "walletHero.media"))
         XCTAssertEqual(absolute(media), CGRect(x: 132, y: 20, width: 136, height: 136))
         var taps: [Element] = []

@@ -80,7 +80,7 @@ public final class GiftResaleAssets: LoomBoundLibrary, LoomPageBackend {
         if currency == "ton" { AppActions.perform(.starsOpenMarketplaceWallet, context, window) }
     }
     func menu(_ event: String, _ menu: Value, _ call: LoomCall) {
-        guard let view = call.ownerScreen?.loomView, let provider = context as? LoomUIContextProviding else { return }
+        guard let screen = call.ownerScreen, let view = screen.platformView, let provider = context as? LoomUIContextProviding else { return }
         let images = MarketplaceAttributeImages(context: context)
         let items = LoomMenuItem.parse(menu).map { item -> LoomMenuItem in
             if !item.separator, let file = self.collectionFiles[item.reply.text] {
@@ -97,7 +97,7 @@ public final class GiftResaleAssets: LoomBoundLibrary, LoomPageBackend {
         var options = LoomMenuOptions()
         options.images = images.source()
         view.withMenu(options) {
-            _ = view.showMenu(items, context: provider.loomUI.context, media: provider.loomMedia, hasIcon: { _ in false }, placement: view.value(of: "filterPlacement") ?? .null, pick: { call.send(event, [$0.reply]) })
+            _ = view.showMenu(items, context: provider.loomUI.context, media: provider.loomMedia, hasIcon: { _ in false }, placement: screen.slotValue("filterPlacement") ?? .null, pick: { call.send(event, [$0.reply]) })
         }
     }
     func picker(_ event: String, _ request: LoomRecord, _ call: LoomCall) {
@@ -150,9 +150,9 @@ public final class GiftResaleAssets: LoomBoundLibrary, LoomPageBackend {
             openListing(event, id, call)
             return
         }
-        let view = call.ownerScreen?.loomView
-        GiftResalePurchase.start(context: context, gift: listedGift, toPeerId: peerId, window: call.window(in: context), morphSource: { [weak view] in
-            view?.interactionView(id: "craftBuy")
+        let view = call.ownerScreen?.platformView
+        GiftResalePurchase.start(context: context, gift: listedGift, toPeerId: peerId, window: call.window(in: context), morphRegion: { [weak view] in
+            view.flatMap { view in view.popoverLocation("craftBuy")?().map { .init(view: view, rect: $0) } }
         }, giftsContext: nil, resaleContext: resale, disposables: self.purchases, call: call, onPurchase: purchaseHandler(event, call), onFinish: {})
     }
     func accept(_ event: String, _ id: String, _ call: LoomCall) {

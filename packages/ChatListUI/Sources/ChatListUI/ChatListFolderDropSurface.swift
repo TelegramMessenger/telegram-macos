@@ -14,7 +14,7 @@ final class ChatListFolderDropSurface {
     private typealias Snapshot = (targets: [Target], frame: NSRect)
 
     private let policy: Policy
-    private weak var scrollView: LoomView?
+    private weak var scrollView: (any LoomPageView)?
     private let viewport: ChatListFolderLoomViewport
     private let surfaces: ChatListFolderLoomTargets
     private let readTargets: () -> [Target]
@@ -41,7 +41,7 @@ final class ChatListFolderDropSurface {
     private let selectionFrame: () -> (Int32, NSRect)?
     private var generation: UInt64 = 0
 
-    init(policy: Policy, view: LoomView, scrollId: String, horizontal: Bool, targets: @escaping () -> [(Int32, String, [String])], appearance: @escaping (String, () -> [LoomPixelImage?]) -> ChatListFolderDropAppearance? = { _, _ in nil }, selectionFrame: @escaping () -> (Int32, NSRect)? = { nil }) {
+    init(policy: Policy, view: any LoomPageView, scrollId: String, horizontal: Bool, targets: @escaping () -> [(Int32, String, [String])], appearance: @escaping (String, () -> [LoomPixelImage?]) -> ChatListFolderDropAppearance? = { _, _ in nil }, selectionFrame: @escaping () -> (Int32, NSRect)? = { nil }) {
         self.policy = policy
         self.scrollView = view
         self.horizontal = horizontal
@@ -114,7 +114,7 @@ final class ChatListFolderDropSurface {
     private func offer(_ folders: [Value]) {
         guard offered != folders else { return }
         offered = folders
-        scrollView?.set("dropFolders", .list(folders))
+        scrollView?.publish("dropFolders", .list(folders))
     }
 
     private static func timer(_ delay: TimeInterval, repeats: Bool = false, _ action: @escaping () -> Void) -> Foundation.Timer {
@@ -186,7 +186,7 @@ final class ChatListFolderDropSurface {
         }
         if presentationOverlay == nil {
             clearFeedback()
-            let overlay = ChatListFolderDropOverlay(frame: frame, theme: (scrollView as? LoomView)?.theme ?? .light)
+            let overlay = ChatListFolderDropOverlay(frame: frame, theme: scrollView.theme)
             Hosts.current.clip(overlay.view)
             scrollView.addSubview(overlay.view, positioned: .above, relativeTo: nil)
             presentationOverlay = overlay

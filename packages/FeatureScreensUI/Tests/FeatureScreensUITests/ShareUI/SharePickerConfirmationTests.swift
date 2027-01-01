@@ -1,4 +1,5 @@
 import InputDataUI
+import LoomCore
 import Localization
 import LoomApp
 import XCTest
@@ -6,14 +7,13 @@ import XCTest
 @testable import FeatureScreensUI
 
 final class SharePickerConfirmationTests: XCTestCase {
-    private var shown: [ModalAlertRequest] = [], previous = (AlertsLoomScreens.environment, AlertsLoomScreens.makeAlert), owner = NSObject()
+    private var shown: [(spec: Value, closed: (() -> Void)?, reply: (Value) -> Void)] = [], previous = LoomAsk.presentProvider, owner = NSObject()
     override func setUp() {
         super.setUp(); FeatureScreensTestTheme.install()
-        AlertsLoomScreens.environment = { _ in LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) } }
-        AlertsLoomScreens.makeAlert = { [unowned self] in shown.append($0); return nil }
+        LoomAsk.presentProvider = { [unowned self] _, spec, _, _, _, _, closed, reply in shown.append((spec, closed, reply)) }
     }
 
-    override func tearDown() { (AlertsLoomScreens.environment, AlertsLoomScreens.makeAlert) = previous; shown = []; super.tearDown() }
+    override func tearDown() { LoomAsk.presentProvider = previous; shown = []; super.tearDown() }
 
     private func confirm() -> (values: () -> [Bool], completed: () -> Bool) {
         let context = Analytics(clock: { 0 }).captureContext(owner: owner, privacy: .ordinary)
@@ -24,13 +24,14 @@ final class SharePickerConfirmationTests: XCTestCase {
     }
 
     func testAlertDataAndSendCancelDismissOutcomes() throws {
-        let sent = confirm(), data = try XCTUnwrap(shown.first?.data)
-        XCTAssertTrue(data.title == "Send to Group" && data.info == "Send **2** messages?" && data.ok == "Send" && data.mode == .confirm(text: translate(key: "Alert.Cancel", []), isThird: false) && data.options.isEmpty && !data.isDestructive)
-        shown[0].completion(ModalAlertResult()); shown[0].onDeinit?()
+        func answer(_ index: Int, _ button: String, dismissed: Bool = false) { shown[index].reply(LoomAsk.answer(button: button, checked: false, dismissed: dismissed)); shown[index].closed?() }
+        let sent = confirm(), question = LoomAsk.bounded(try XCTUnwrap(shown.first?.spec))
+        XCTAssertEqual(["title", "text", "ok", "cancel", "third", "option", "single", "destructive"].map { question[$0] }, ["Send to Group", "Send **2** messages?", "Send", nil, nil, nil, false, false])
+        answer(0, "ok")
         XCTAssertTrue(sent.values() == [true] && sent.completed())
-        let cancelled = confirm(); shown[1].cancel(); shown[1].onDeinit?()
+        let cancelled = confirm(); answer(1, "cancel")
         XCTAssertTrue(cancelled.values() == [false] && cancelled.completed())
-        let dismissed = confirm(); shown[2].onDeinit?(); XCTAssertFalse(dismissed.completed())
+        let dismissed = confirm(); answer(2, "cancel", dismissed: true); XCTAssertFalse(dismissed.completed())
         let turn = expectation(description: "next main-queue turn"); DispatchQueue.main.async { turn.fulfill() }; wait(for: [turn], timeout: 2)
         XCTAssertTrue(dismissed.values().isEmpty && dismissed.completed())
     }

@@ -78,8 +78,11 @@ public extension LoomColorSpace {
     #endif
 }
 
-public extension LoomView {
+public extension LoomPageView {
     var menuInput: PlatformInputEvent? { (menuEvent as LoomInputEvent?)?.platformEvent }
+}
+
+public extension LoomView {
     func handlesReveal(_ event: PlatformInputEvent, at point: CGPoint?) -> Bool {
         #if os(macOS) && !LOOM_PORTABLE
         event.native().map { handleRevealScrollWheel($0, at: point) } == true
@@ -121,7 +124,7 @@ public extension PlatformImage {
     init(_ image: LoomImage) { self = Hosts.current.picture(image) }
 }
 
-public extension LoomView {
+public extension LoomPageView {
     @_disfavoredOverload func pagerWheel(_ event: PlatformInputEvent) -> Bool { event.loomEvent.map { pagerWheel($0) } == true }
 }
 

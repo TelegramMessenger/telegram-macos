@@ -4,7 +4,6 @@ import LoomCompiler
 import LoomApp
 import LoomTelegram
 import LoomTools
-import LoomUI
 import XCTest
 @testable import SettingsUI
 
@@ -75,14 +74,13 @@ final class LoomDeveloperFileTests: XCTestCase {
     }
 
     func testAChatFileDoesNotInheritThePermissionsOfTheDocumentBeforeIt() throws {
-        LoomCompilation.useInProcessCompiler()
         var asked = 0
         DeveloperLoomTools.installPermissions { _, _, approved in asked += 1; approved() }
         let consent = try XCTUnwrap(LoomEditorConsent.installed)
         let libraries = LoomLibraries(LoomTelegramLibraries.declarations)
         func document(_ title: String) throws -> (Document, String) {
             let source = "import account\non go() { account.logout() }\nText(\"\(title)\")"
-            return (try LoomCompilation.document(source, prelude: nil, libraries: libraries, trust: .app), source)
+            return (try LoomCompiler.compile(source, libraries: libraries, trust: .app), source)
         }
         let pane = LoomPreviewPane(configuration: configuration("", trust: .app))
         let first = try document("Approved " + UUID().uuidString), next = try document("Copy")

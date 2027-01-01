@@ -43,10 +43,6 @@ enum L {
         static var confirmOpenMiniAppTitle: String { Localization.translate(key: "Lockdown.Confirm.OpenMiniAppTitle", hash: 0xb14a9f0b7fe0731c) }
     }
 
-    enum modal {
-        static var cancel: String { Localization.translate(key: "Modal.Cancel", hash: 0x52e26c86dec9f437) }
-    }
-
     enum payments {
         static var invoiceNotExists: String { Localization.translate(key: "Payments.Invoice.NotExists", hash: 0x796b6db5285deb01) }
     }

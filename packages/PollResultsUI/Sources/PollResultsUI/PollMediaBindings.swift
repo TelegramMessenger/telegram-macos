@@ -334,21 +334,11 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
     }
 
     private func visibleOption(_ optionIds: [String]) -> String {
-        guard let view = screen?.loomView else { return "" }
+        guard let view = screen?.platformView else { return "" }
         for optionId in optionIds {
-            guard let row = view.element(id: "inputRow.\(optionId)") else { return "" }
-            let frame = view.rect(of: row)
-            var visibleFrame = frame.intersection(view.visibleRect)
-            var ancestor = row.layoutParent
-            while let parent = ancestor {
-                if parent.kind.isScroll {
-                    visibleFrame = visibleFrame.intersection(view.rect(of: parent))
-                }
-                ancestor = parent.layoutParent
-            }
-            guard !visibleFrame.isEmpty else { return "" }
-            guard visibleFrame.height == frame.height else { continue }
-            return optionId
+            let id = "inputRow.\(optionId)"
+            guard let frame = view.pageRect(id: id), let visible = view.visiblePopoverAnchor(id) else { return "" }
+            if visible.height == frame.height { return optionId }
         }
         return ""
     }
@@ -371,8 +361,7 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
         cancelRewrite()
         let disposable = MetaDisposable()
         var finish: (() -> Void)?
-        if let view = screen?.loomView, let card = view.element(id: "questionCard"), case let rect = view.rect(of: card),
-           rect.width > 0, view.bounds.contains(rect) {
+        if let view = screen?.platformView, let rect = view.pageRect(id: "questionCard"), rect.width > 0, view.bounds.contains(rect) {
             finish = PollResultsHooks.agentGlow?(view, rect, 10)
         }
         agentPending = (disposable, finish)

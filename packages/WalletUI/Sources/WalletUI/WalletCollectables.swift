@@ -104,7 +104,7 @@ final class WalletCollectablesStage {
     private func tutorialAnswer(offered: String?) -> LoomRecord? {
         guard let view = gridView?.coordinateView else { return nil }
         let facts = WalletStickerTutorialFacts(stage: self.facts, accepts: card?.acceptsStickers == true, seen: tutorial.seen, visible: gridView?.visibleIds ?? [], offered: offered)
-        guard view.handle("stickerTutorial", [facts.loomValue]), case let .record(answer)? = view.value(of: "stickerTutorialAnswer") else { return nil }
+        guard view.handleTaking("stickerTutorial", [facts.loomValue]), case let .record(answer)? = LoomScreenController.owner(of: view)?.slotValue("stickerTutorialAnswer") else { return nil }
         return answer
     }
 
@@ -265,7 +265,7 @@ final class WalletCollectablesStage {
         return placements.first(where: { $0.gift.address == id })
     }
 
-    func showMenu(for id: String, facts: LoomRecord, event: PlatformInputEvent?, anchor: LoomView) {
+    func showMenu(for id: String, facts: LoomRecord, event: PlatformInputEvent?, anchor: PlatformHost) {
         guard let event else { return }
         LoomMenuHost.show("wallet.collectible.menu", bundle: .module, data: facts.dictionary, event: event, for: anchor) { [weak self] picked in
             self?.menuAction(id, color: picked == "color")
@@ -283,8 +283,8 @@ final class WalletCollectablesStage {
     }
 
     private func canPlace(_ id: String, color: Bool) -> Bool {
-        guard let view = gridView?.coordinateView, view.handle("askStickerPlace", [.string(id), .bool(color)]) else { return false }
-        return view.value(of: "stickerPlaceAnswer")?.isTruthy == true
+        guard let view = gridView?.coordinateView, view.handleTaking("askStickerPlace", [.string(id), .bool(color)]) else { return false }
+        return LoomScreenController.owner(of: view)?.slotValue("stickerPlaceAnswer")?.isTruthy == true
     }
 
     func menuAction(_ id: String, color: Bool) {
@@ -397,9 +397,9 @@ final class WalletCollectablesStage {
         }
     }
 
-    private static func overlayHost(for view: LoomView) -> PlatformHost? {
+    private static func overlayHost(for view: any LoomPageView) -> PlatformHost? {
         var host = view.parentHost
-        while let current = host, !(current is LoomView) { host = current.parentHost }
+        while let current = host, !(current is any LoomPageView) { host = current.parentHost }
         return (host ?? view.parentHost)?.parentHost
     }
 
@@ -637,18 +637,19 @@ final class WalletStickerOverlay {
     private static let artPrefix = "walletStickerArt:"
     private static let trashIcon = "Icon_ChatSwipingDelete"
     private let overlay: LoomWindowOverlay
-    let presenter: LoomView
+    let presenter: any LoomPageView
     var event: ((String, [Value]) -> Void)?
     var view: LoomView { overlay.view }
 
-    init?(presenter: LoomView) {
+    init?(presenter: any LoomPageView) {
         guard let document = Self.document, let overlay = presenter.presentWindowOverlay(document, images: Self.images(), trust: .app) else {
             return nil
         }
         self.overlay = overlay
         self.presenter = presenter
         let view = overlay.view
-        view.inheritEnvironment(from: presenter)
+        view.runtime.environment = presenter.pageEnvironment
+        view.runtime.refreshEnvironment()
         view.setAccessibilityElement(false)
         view.onEmit = { [weak self] name, arguments in
             self?.event?(name, arguments)
@@ -671,7 +672,7 @@ final class WalletStickerOverlay {
         overlay.close()
     }
 
-    func rect(ofElement id: String, in source: LoomView) -> CGRect? {
+    func rect(ofElement id: String, in source: any LoomPageView) -> CGRect? {
         return overlay.rect(ofElement: id, in: source)
     }
 

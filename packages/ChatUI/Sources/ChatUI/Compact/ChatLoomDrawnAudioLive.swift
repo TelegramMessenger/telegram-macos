@@ -236,14 +236,10 @@ final class ChatLoomDrawnAudioLive: APDelegate {
     }
 
     private func autoDownload(_ entry: Tracked) {
-        let parameters = entry.parameters
         if LockdownContentPolicy.restrictsAutomaticMedia { return }
-        if parameters.automaticDownloadFunc(entry.message) {
-            fetch(entry, userInitiated: false)
-            if entry.kind == .music { preload(entry) }
-        } else if parameters.preload, entry.kind == .music {
-            preload(entry)
-        }
+        let automatic = entry.parameters.automaticDownloadFunc(entry.message)
+        if automatic { fetch(entry, userInitiated: false) }
+        if entry.kind == .music, automatic || entry.parameters.preload { preload(entry) }
     }
 
     private func preload(_ entry: Tracked) {
@@ -254,11 +250,6 @@ final class ChatLoomDrawnAudioLive: APDelegate {
 
     private func fetch(_ entry: Tracked, userInitiated: Bool) {
         entry.fetch.set(messageMediaFileInteractiveFetched(context: context, messageId: entry.message.id, messageReference: .init(entry.message), file: entry.file, userInitiated: entry.kind == .round ? false : userInitiated).start())
-    }
-
-    private func cancel(_ entry: Tracked) {
-        entry.fetch.set(nil)
-        entry.parameters.cancelOperation(entry.message, entry.file)
     }
 
     private func attachPlayer() {
@@ -318,10 +309,6 @@ final class ChatLoomDrawnAudioLive: APDelegate {
         guard entry.value != value else { return nil }
         entry.value = value
         return value
-    }
-
-    private func transferFacts(_ status: EngineMediaResourceStatus?, message: EngineRawMessage) -> ChatLoomDrawnAudio.Field {
-        .value(Self.transferFacts(status, message: message))
     }
 
     static func archiveFacts(_ archive: ArchiveStatus?) -> Value {
@@ -424,12 +411,11 @@ final class ChatLoomDrawnAudioLive: APDelegate {
         let resourceState = resourceStates[ResourceKey(message: message.id, resource: file.resource.id)]
         let known = resourceState?.status
         let song = songState(message, file: file)
-        var fields: [String: ChatLoomDrawnAudio.Field] = [:]
+        var fields: [String: ChatLoomDrawnAudio.Field] = ["transfer": .value(Self.transferFacts(known, message: message))]
         switch kind {
         case .voice:
             guard let width = (source as? ChatMediaVoiceLayoutParameters)?.waveformWidth
                 ?? (source as? ChatCompactAttachmentParameters)?.waveformWidth else { return [:] }
-            fields["transfer"] = transferFacts(known, message: message)
             fields["playback"] = .value(.record(Self.voiceFacts(song, width: width, scale: item.presentation.scaleFactor, message: message, rate: player?.currentSong?.status.baseRate ?? 1)))
             if case let .playing(time, _, _)? = song, let highlight = highlight(at: time, for: source) {
                 fields["hi"] = .image(highlight.image)
@@ -444,15 +430,13 @@ final class ChatLoomDrawnAudioLive: APDelegate {
             }
         case .music:
             guard source is ChatMediaMusicLayoutParameters else { return [:] }
-            fields["transfer"] = transferFacts(known, message: message)
             if let bars = barPhases.update(message.stableId, state: song, stableId: message.stableId) {
                 fields["bars"] = .string(bars.mode)
                 if let since = bars.since { fields["bs"] = .number(since) }
                 if let from = bars.from { fields["bf"] = .list(from.map { .number($0) }) }
             }
         case .file:
-            guard let status = known else { return [:] }
-            fields["transfer"] = transferFacts(status, message: message)
+            guard known != nil else { return [:] }
             if file.previewRepresentations.isEmpty {
                 fields["ic"] = .image((source as? ChatCompactAttachmentParameters)?.fileThumb ?? source.presentation.fileThumb)
             }
@@ -460,7 +444,6 @@ final class ChatLoomDrawnAudioLive: APDelegate {
             fields["size"] = .number(CGFloat(file.elapsedSize))
         case .round:
             guard let parameters = source as? ChatMediaVideoMessageLayoutParameters else { return [:] }
-            fields["transfer"] = transferFacts(known, message: message)
             fields["playback"] = .value(Self.playbackFacts(song, rate: player?.currentSong?.status.baseRate ?? 1).map(Value.record) ?? .null)
             fields["duration"] = .number(CGFloat(parameters.duration))
             fields["spoiler"] = .bool(Self.hasRoundVideoSpoiler(message))
@@ -493,6 +476,13 @@ final class ChatLoomDrawnAudioLive: APDelegate {
         }
     }
 
+    static func press(_ item: ChatHistoryMessageItem) -> Bool {
+        guard let list = ChatLoomDrawnStickerActions.list(for: item), let key = list.drawnKey(for: item),
+              let live = live(for: list.drawnRows), let entry = live.message(for: "\(key)") else { return false }
+        live.tap(entry, part: "button")
+        return true
+    }
+
     fileprivate func tap(_ entry: Tracked, part: String) {
         guard let item = entry.item, item.chatInteraction.presentation.state != .selecting else { return }
         let status = resourceStates[ResourceKey(message: entry.message.id, resource: entry.file.resource.id)]?.status
@@ -518,15 +508,12 @@ final class ChatLoomDrawnAudioLive: APDelegate {
             guard let status else { return }
             switch status {
             case .Fetching, .Paused:
-                guard part != "thumb" else { break }
-                guard part != "player" || entry.kind != .round else { break }
+                guard part != "thumb", part != "player" || entry.kind != .round else { break }
                 #if DEBUG || SAMPLE_ACCOUNT
                 if OfflineAccountSeed.stressCancel(entry.message.id, cancelled: true) { return }
                 #endif
-                if ChatLoomDrawnRichActions.isPending(entry.message) {
-                    _ = context.engine.messages.deleteLocalMessages(ids: [entry.message.id]).start()
-                }
-                cancel(entry)
+                entry.fetch.set(nil)
+                ChatLoomDrawnRichActions.cancel(entry.file, parent: entry.message, parameters: entry.parameters, context: context)
             case .Remote:
                 #if DEBUG || SAMPLE_ACCOUNT
                 if OfflineAccountSeed.stressCancel(entry.message.id, cancelled: false) { return }
@@ -541,43 +528,18 @@ final class ChatLoomDrawnAudioLive: APDelegate {
         refresh(entry)
     }
 
-    private func report(_ entry: Tracked) { ChatLoomDrawnRichActions.report(entry.file, parent: entry.message, parameters: entry.parameters) }
-
     private func open(_ entry: Tracked) {
-        let message = entry.message
-        let file = entry.file
         switch entry.kind {
-        case .voice, .round:
-            let parameters = entry.parameters
-            if message.autoclearTimeout != nil, message.id.peerId.namespace != Namespaces.Peer.SecretChat {
-                report(entry)
-                showSingleTimeMedia(context: context, message: message)
-            } else if !parameters.toggleAudio(message, resource: file.resource.id, context: context) {
-                let controller = parameters.audioController(for: message, file: file, context: context)
-                report(entry)
-                (parameters as? ChatMediaVoiceLayoutParameters)?.showPlayer(controller)
-                (parameters as? ChatCompactAttachmentParameters)?.voice?.showPlayer(controller)
-                (parameters as? ChatMediaVideoMessageLayoutParameters)?.showPlayer(controller)
-                controller.start()
-            }
         case .music:
-            guard let parameters = entry.parameters as? ChatMediaMusicLayoutParameters else { return }
-            if ChatLoomDrawnRichActions.isPending(message) { return }
-            if !parameters.toggleAudio(message, resource: file.resource.id, context: context) {
-                let controller = parameters.audioController(for: message, file: file, context: context)
-                report(entry)
-                parameters.showPlayer(controller)
-                controller.start()
-            }
+            guard entry.parameters is ChatMediaMusicLayoutParameters, !ChatLoomDrawnRichActions.isPending(entry.message) else { return }
+            fallthrough
+        case .voice, .round:
+            ChatLoomDrawnRichActions.play(entry.parameters, file: entry.file, parent: entry.message, context: context)
         case .file:
-            openFile(entry)
+            ChatLoomDrawnRichActions.open(entry.file, parent: entry.message, parameters: entry.parameters, context: context,
+                                          delegate: entry.item?.chatHistory, markdown: entry.open)
         }
         attachPlayer()
-    }
-
-    private func openFile(_ entry: Tracked) {
-        ChatLoomDrawnRichActions.open(entry.file, parent: entry.message, parameters: entry.parameters, context: context,
-                                      delegate: entry.item?.chatHistory, markdown: entry.open)
     }
 
     private func scrub(_ entry: Tracked, fraction: Double, ended: Bool) {

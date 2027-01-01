@@ -656,7 +656,7 @@ class SubmoduleTests(unittest.TestCase):
                 os.chdir(previous)
 
     def test_bridge_sources_follow_selected_suite_and_shard_without_a_toolchain(self):
-        cases = [(["BoundedInflateTests"], True), (["HiddenSpaceTests"], True), (["LoomAudioPayloadTests"], True),
+        cases = [(["BoundedInflateTests"], True), (["HiddenSpaceTests"], True), (["LoomUIPortableTests"], True),
                  (["AlbumGeometryTests"], True), (["DraftSavesTests"], False),
                  (["ChatCompactRulesTests"], True),
                  (["DraftSavesTests", "ChatCompactRulesTests", "--shards", "2", "--shard", "1"], False),
@@ -692,7 +692,7 @@ class SubmoduleTests(unittest.TestCase):
                      ([*args[:3], "ContentDigestTests", "TextDetectionTests"], False, ["bridge", "ContentDigestTests", "TextDetectionTests"]),
                      ([*args[:3], "TextDetectionTests"], True, ["bridge"]),
                      ([*args[:3], "QrStudioModelTests"], False, ["QrStudioModelTests"]),
-                     ([*args[:3], "LoomAudioPayloadTests"], False, ["bridge", "LoomAudioPayloadTests"])]
+                     ([*args[:3], "LoomUIPortableTests"], False, ["bridge", "LoomUIPortableTests"])]
             for name in ("ContentDigestTests", "WalletBackupEnvelopesTests", "CallRulesTests", "LoomDeveloperBridgeTests"):
                 cases.append(([*args[:3], name], False, ["bridge", name]))
             for selected, fail, expected in cases:

@@ -47,13 +47,13 @@ final class ModelPreviewAdmissionTests: XCTestCase {
         let readOnly = try FileHandle(forReadingFrom: url)
         let writable = try FileHandle(forUpdating: url)
         defer { readOnly.closeFile(); writable.closeFile() }
-        XCTAssertTrue(ModelPreviewFileDescriptor.acceptable(readOnly, maximumSize: 64))
-        XCTAssertFalse(ModelPreviewFileDescriptor.acceptable(readOnly, maximumSize: 2))
-        XCTAssertFalse(ModelPreviewFileDescriptor.acceptable(writable, maximumSize: 64))
-        XCTAssertFalse(ModelPreviewFileDescriptor.acceptable(Pipe().fileHandleForReading, maximumSize: 64))
+        XCTAssertNotNil(Platform.current.regularFiles.readOnlySize(readOnly, maximumBytes: 64))
+        XCTAssertNil(Platform.current.regularFiles.readOnlySize(readOnly, maximumBytes: 2))
+        XCTAssertNil(Platform.current.regularFiles.readOnlySize(writable, maximumBytes: 64))
+        XCTAssertNil(Platform.current.regularFiles.readOnlySize(Pipe().fileHandleForReading, maximumBytes: 64))
         #if !os(Windows)
         let directory = FileHandle(fileDescriptor: open(NSTemporaryDirectory(), O_RDONLY), closeOnDealloc: true)
-        XCTAssertFalse(ModelPreviewFileDescriptor.acceptable(directory, maximumSize: 64))
+        XCTAssertNil(Platform.current.regularFiles.readOnlySize(directory, maximumBytes: 64))
         #endif
     }
 

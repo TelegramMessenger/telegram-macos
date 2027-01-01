@@ -1,7 +1,7 @@
 import Foundation
 import PlatformServices
 import HostedRows
-import LoomUI; import InputDataUI
+import LoomUI; import InputDataUI; import LoomApp
 import ChatModeTypes
 import SceneEffects
 import TelegramCore
@@ -25,13 +25,13 @@ extension ChatDrawnReactionLanding {
 enum ChatDrawnReactionFlight {
     static let iconSafety: TimeInterval = 4
 
-    static func start(_ icon: LoomElementBacking?, from source: NSRect, to target: NSRect, view: LoomView,
+    static func start(_ icon: (backing: LoomElementBacking, picture: () -> LoomPixelImage?)?, from source: NSRect, to target: NSRect, view: LoomView,
                       conceals: Bool, isLarge: Bool, completion: @escaping () -> Void) -> (() -> Void)? {
         guard let window = view.window, let icon, let picture = icon.picture() else { return nil }
         let layer = SimpleLayer(frame: CGRect(origin: .zero, size: target.size))
         layer.contents = picture
         layer.contentsGravity = .resizeAspect
-        let handoff = conceals ? ChatReactionIconHandoff(hide: { icon.hide(for: iconSafety) }, show: { icon.show() }) : nil
+        let handoff = conceals ? ChatReactionIconHandoff(hide: { icon.backing.hide(for: iconSafety) }, show: { icon.backing.show() }) : nil
         handoff?.contentDidDraw()
         var finished = false
         let finish: () -> Bool = {
@@ -82,7 +82,7 @@ extension ChatDrawnReactionLanding.Environment {
                 guard let selected = reaction(landing), let row = item(landing.stableId), let list = list(),
                       let window = list.loomView?.hostWindow else { return }
                 if !landing.interactive.isLarge, let parent = list.loomView?.window?.contentView {
-                    let icon = list.drawnReactionIcon(for: row, value: landing.key.value)
+                    let icon = list.drawnReactionIcon(for: row, value: landing.key.value)?.backing
                     effects.playDrawnReactionCenter(selected, in: parent, started: { icon?.hide(for: ChatDrawnReactionFlight.iconSafety) }, finished: { icon?.show() })
                 }
                 selected.runEffect(landing.key.value, landing.interactive.isLarge)
@@ -101,18 +101,15 @@ extension ChatDrawnReactionLanding.Environment {
 extension ChatLoomHistoryList {
     func drawnReactionLocation(for item: HostedRowItem, value: MessageReaction.Reaction) -> ChatDrawnReactionLanding.Location {
         guard let root = loomView, root.window != nil, let key = drawnKey(for: item) else { return .unavailable }
-        if let rect = drawnReactionRect(for: item, value: value) {
-            return .ready(rect)
-        }
-        if let row = drawnRowRect(key: key) {
-            return row.intersects(root.visibleRect) ? .waiting : .unavailable
-        }
+        if let rect = drawnReactionRect(for: item, value: value) { return .ready(rect) }
+        if let row = drawnRowRect(key: key) { return row.intersects(root.visibleRect) ? .waiting : .unavailable }
         return root.hasPendingUpdate ? .waiting : .unavailable
     }
 
-    func drawnReactionIcon(for item: HostedRowItem, value: MessageReaction.Reaction) -> LoomElementBacking? {
+    func drawnReactionIcon(for item: HostedRowItem, value: MessageReaction.Reaction) -> (backing: LoomElementBacking, picture: () -> LoomPixelImage?)? {
         guard let root = loomView, let key = drawnKey(for: item),
               let element = drawnPressable(key: key, id: ChatLoomDrawnReactions.iconID(value)), root.isRendered(element) else { return nil }
-        return LoomElementBacking(element, in: root, withHosted: true)
+        let backing = LoomElementBacking(element, in: root, withHosted: true)
+        return (backing, { withExtendedLifetime(element) { backing.picture() } })
     }
 }

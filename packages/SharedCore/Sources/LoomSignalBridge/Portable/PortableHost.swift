@@ -661,7 +661,6 @@ final class PortableHosts: HostProvider {
 
     func type(_ event: PlatformInputEvent, in target: LoomFocusTarget?) {}
     func protectFromCapture(_ host: LoomHost, _ enabled: Bool) { host.hostView?.preventsCapture = enabled }
-    func protectFromCapture(_ view: LoomView, element id: String, _ enabled: Bool) { view.protectFromCapture(element: id, enabled) }
     func stage(_ view: LoomView, springPivot: @escaping (String, LoomPlatformView) -> CGPoint?) { view.clipsContent(false) }
     func pressRegions(_ regions: [LoomHostedSubviewPressRegion], in view: LoomView) {}
     func dropAppearAnimations(_ view: LoomView) { view.dropAppearAnimations() }

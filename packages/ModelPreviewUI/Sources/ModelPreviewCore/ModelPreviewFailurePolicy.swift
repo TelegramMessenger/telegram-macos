@@ -53,9 +53,3 @@ struct ModelPreviewFailurePolicy {
         return Data(hash.finalize())
     }
 }
-
-public enum ModelPreviewFileDescriptor {
-    public static func acceptable(_ file: FileHandle, maximumSize: Int64) -> Bool {
-        Platform.current.regularFiles.readOnlySize(file, maximumBytes: maximumSize) != nil
-    }
-}

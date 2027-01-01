@@ -731,7 +731,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     weak var pasteWindow, swipeHandlerWindow, keyHandlerWindow: HandlerWindow?
     var pasteNode: LoomPasteHandlerNode?
     public var unsavedInput: () -> Bool = { false }
-    public var hasUnsavedInput: Bool { get { unsavedInput() || sectionControllers.contains { ($0 as? LoomScreenController)?.hasUnsavedInput == true } } set { unsavedInput = { newValue }; if !newValue { pendingLeave = nil; restoreOnRefusal = nil; LoomAlertsBackend.question(of: discardOwner)?.closeDirectly() } } }
+    public var hasUnsavedInput: Bool { get { unsavedInput() || sectionControllers.contains { ($0 as? LoomScreenController)?.hasUnsavedInput == true } } set { unsavedInput = { newValue }; if !newValue { pendingLeave = nil; restoreOnRefusal = nil; LoomQuestion.open(for: discardOwner)?.modal?.closeDirectly() } } }
     public var leavingQuestion: ((_ isReplaced: Bool) -> ((@escaping (Bool) -> Void) -> Void)?)?
     public static var replacesPages: (LoomScreenHost) -> Bool = { _ in false }
     private final class DiscardOwner {}; private lazy var discardOwner = DiscardOwner()
@@ -905,44 +905,30 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     }
     static let pagesOnLoomView: Set<String> = [
         "alerts.lockdown_confirm", "audio.playerbar", "call.peer", "calls.navigationbar",
-        "channel.eventlog", "chat.dice.stake", "chat.input.actionchips", "chat.input.recording.overlay", "chat.inputcontext", "chat.media.preview",
-        "chat.richtext.mediacontrols", "chat.screen", "chat.settings.preview", "chat.view_once", "chat.wallet.transfer.presentation",
-        "chatlist.folders", "chatlist.list", "chatlist.search", "compose.createbot", "entertainment.emojies",
+        "channel.eventlog", "chat.dice.stake", "chat.inputcontext", "chat.media.preview",
+        "chat.screen", "chat.settings.preview", "chat.wallet.transfer.presentation",
+        "chatlist.list", "chatlist.search", "compose.createbot", "entertainment.emojies",
         "entertainment.gifs", "entertainment.panel", "entertainment.sidebar", "entertainment.stickers", "forum.topic", "gallery.caption", "gallery.video", "instantPage.article",
         "media.preview_album", "news.home", "news.reader",
         "peermedia.polls", "peermedia.savedmessages",
         "plugin.details", "plugin.settings",
-        "sidebar.folders", "stars.auctionbid", "stars.gift.craft", "stars.gift.nft",
+        "stars.auctionbid", "stars.gift.craft", "stars.gift.nft",
         "stars.gift_model_builder", "stars.marketplace", "stars.peer_gifts", "stars.reaction", "stars.select_gifts", "stats.sections",
-        "stories.viewer.chrome", "stories.viewers", "wallet.giftReview",
-        "wallet.home", "wallet.peerBalance", "wallet.send", "webapp.browser", "webapp.webpage", "calls.groupcall", "poll.new", "poll.newtodo", "peer.info.page", "chat.instant_video_pip", "stars.marketplace.picker", "stars.onchain_offer", "stickers.set",
+        "stories.viewer.chrome", "stories.viewers",
+        "wallet.home", "wallet.send", "webapp.browser", "webapp.webpage", "calls.groupcall", "poll.new", "poll.newtodo", "peer.info.page", "stars.marketplace.picker", "stars.onchain_offer", "stickers.set",
         "chat.history.unsupported-warning", "chat.history.content-fallback", "chat.history.list.drawn", "chat.agent-glow", "chat.input.rich-draft", "chat.input.rich-draft.readonly", "chat.input.accessory", "chat.input.chips",
         "chat.input.dictation.enhance", "chat.input.iconbutton", "chat.input.keyboard", "chat.input.news", "chat.input.selection", "chat.input.sendas", "chat.input.staged", "chat.input.state", "chat.input.transcription.aura",
         "chat.article.preview", "chat.article.slides", "chat.reactions.bar", "chat.html.bubble", "chat.html.passive-preview", "model.preview.bubble", "hosted.row", "ai.design.card", "ai.failure.card", "ai.floating.bubble",
         "ai.floating.panel", "chatlist.header", "chatlist.stories-strip", "forum.sidebar.rows", "hiddenchats.revealcover", "media.preview_effect", "avatar.editimage.crop", "peerinfo.backdrop", "gallery.recognition",
         "gallery.image.progress", "gallery.morph", "stories.viewer.recording", "stories.viewer.stage", "stories.stream.messages", "scene.reaction.effect", "scene.premium.diamond", "scene.premium.particles", "scene.premium.star",
-        "auth.loading", "auth.phone", "auth.qr", "auth.code", "auth.email", "auth.password", "auth.awaitingreset", "auth.signup", "auth.emailsetup", "auth.word", "settings.network_usage", "media.emoji", "peer.status.badge",
+        "auth.loading", "auth.phone", "auth.qr", "auth.code", "auth.email", "auth.password", "auth.awaitingreset", "auth.signup", "auth.emailsetup", "auth.word", "settings.network_usage", "media.emoji", "peer.status.badge", "input.text", "stories.search_results",
     ]
     open override func viewDidLoad() {
         super.viewDidLoad()
         if images == nil { images = (account as? LoomUIContextProviding)?.loomImages }
         if let slot = widthSlot { pending[slot] = .int(Int(self.view.bounds.width)) }
         if let slot = heightSlot { pending[slot] = .int(Int(self.view.bounds.height)) }
-        guard showPage(in: self.view.bounds) else { return }
-        if hostsSections { installSections() }
-        if sections == nil, readySlot == nil { readyOnce() } else { readyIfLoaded() }
-        if sections == nil, readySlot != nil, meta["readyWithoutTimeout"]?.isTruthy != true {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
-                if let self, self.sections == nil { self.readyOnce() }
-            }
-        }
-        application?.handle("appear")
-        applyDoneState()
-        pageSession?.pageLoaded()
-    }
-    private func showPage(in frame: NSRect) -> Bool {
-        guard let hosted = source.openPage(document, context: viewContext(environment.currentContext), state: pending, frame: frame, images: images, media: viewMedia, mediaMeasure: mediaMeasure, layers: viewLayers, trust: trust, hostText: hostTextRegistry), let mount = hosted.platformView else { return false }
-        let previous = platformView
+        guard let hosted = source.openPage(document, context: viewContext(environment.currentContext), state: pending, frame: self.view.bounds, images: images, media: viewMedia, mediaMeasure: mediaMeasure, layers: viewLayers, trust: trust, hostText: hostTextRegistry), let mount = hosted.platformView else { return }
         (application, loomView) = (hosted, hosted.view)
         self.view.assistantContextProvider = self
         LoomScreenController.live.add(self)
@@ -999,13 +985,21 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
             self.checkScrollEnd(scroll)
             if self.loomView == nil { self.notifyPageScrolled() }
         }
-        self.view.addSubview(mount, positioned: .above, relativeTo: previous)
-        previous?.removeFromSuperview()
+        self.view.addSubview(mount)
         applyInsets()
         mount.updateNow()
         syncDoneEnabled()
         syncChrome(animated: false)
-        return true
+        if hostsSections { installSections() }
+        if sections == nil, readySlot == nil { readyOnce() } else { readyIfLoaded() }
+        if sections == nil, readySlot != nil, meta["readyWithoutTimeout"]?.isTruthy != true {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+                if let self, self.sections == nil { self.readyOnce() }
+            }
+        }
+        application?.handle("appear")
+        applyDoneState()
+        pageSession?.pageLoaded()
     }
     private var appearedOnce = false, hiddenSinceAppear = false
     open override func viewWillAppear(_ animated: Bool) {
@@ -1091,35 +1085,19 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         let previousMeta = document.meta
         if doneTitleKey == previousMeta["done"]?.asString { doneTitleKey = doc.meta["done"]?.asString }
         #endif
-        let replaced = document
         document = doc
         self.origin = origin
         #if DEBUG
         defer { applyLiveMeta(from: previousMeta) }
         #endif
-        guard let loomView else { return replacePage(of: replaced) }
+        guard let platformView, loomView != nil || trust == .app else { return }
         #if DEBUG
-        loomView.applyScreenDefaults(from: doc, defaultFocus: !isPopoverScreen, resetBackground: true)
+        platformView.applyScreenDefaults(from: doc, defaultFocus: !isPopoverScreen, resetBackground: true)
         barTitle = defaultBarTitle
         #endif
-        loomView.trust = trust
+        loomView?.trust = trust
         application?.reload(context: viewContext(environment.currentContext), document: doc)
-        _ = statePublisher.swap(loomView.statePublisher)
-    }
-    private func replacePage(of replaced: Document) {
-        guard let application, let mount = platformView, replaced != document else {
-            application?.update(context: viewContext(environment.currentContext), themeOnly: true)
-            return
-        }
-        let (place, field) = (pageOffset.y, mount.focusedFieldId)
-        pending = replaced.state.reduce(into: [:]) { kept, slot in
-            if let value = application.value(of: slot.name), value != slot.initial { kept[slot.name] = value }
-        }
-        mount.cancelPendingAwaits()
-        guard showPage(in: mount.frame) else { return }
-        barTitle = defaultBarTitle
-        pageScroll(toY: place)
-        if let field { platformView?.focusField(id: field, selectAll: false) }
+        _ = statePublisher.swap(loomView?.statePublisher)
     }
     private let appearanceDisposable = MetaDisposable()
     private var appliedAppearance: Appearance?

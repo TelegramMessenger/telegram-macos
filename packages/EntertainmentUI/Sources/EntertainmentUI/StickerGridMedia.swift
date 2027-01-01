@@ -441,8 +441,8 @@ public final class StickerGridMedia: LoomBoundLibrary, LoomAppDataHost {
             if let anchor = anchor(name) { showSlowModeTimeoutTooltip(slowMode, at: .init(host: anchor, rect: anchor.bounds)) }
             return
         }
-        if !schedule, let chatInteraction = chat.chatInteraction, let view, let cell = view.element(id: cellId(name)), let anchor = anchor(name) {
-            chatInteraction.sendFlight?.launch(from: anchor, view.layer(of: cell), mediaId: file.fileId)
+        if !schedule, let chatInteraction = chat.chatInteraction, let anchor = anchor(name) {
+            chatInteraction.sendFlight?.launch(from: anchor, view?.attachmentLayer(id: cellId(name)), mediaId: file.fileId)
         }
         chat.interactions?.sendSticker(file, silent, schedule, StickerGridMedia.collectionId(packId))
     }

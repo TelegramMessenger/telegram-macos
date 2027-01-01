@@ -13,7 +13,6 @@ import LoomApp
 
 final class StoryStreamSession {
     private typealias Message = GroupCallMessagesContext.Message
-    let registry = LoomHostText(limit: .max, costLimit: .max, keepsTextForRegistration: true)
     let images: StoryStreamImages
     private let factory: StoryStreamRowFactory
     private var rows: [String: StoryStreamRow] = [:]
@@ -21,7 +20,7 @@ final class StoryStreamSession {
 
     init(context: any AccountContextProtocol) {
         images = StoryStreamImages(context: context)
-        factory = StoryStreamRowFactory(context: context, registry: registry)
+        factory = StoryStreamRowFactory(context: context)
     }
 
     private func facts(_ messages: [Message], prefix: String) -> Value {
@@ -56,12 +55,10 @@ final class StoryStreamSession {
                 next[id] = existing
                 return existing.value
             }
-            if let existing { factory.release(existing) }
             let row = factory.makeRow(message, id: id, position: position)
             next[id] = row
             return row.value
         }
-        rows.values.forEach(factory.release)
         rows = next
 
         var pinned: [String: (message: Message, value: Value)] = [:]
@@ -100,7 +97,6 @@ final class StoryStreamSession {
 }
 
 final class StoryStreamPreview: LoomScreenLibrary {
-    private let registry = LoomHostText(limit: .max, costLimit: .max, keepsTextForRegistration: true)
     private let context: any AccountContextProtocol, images: StoryStreamImages
     private let factory: StoryStreamRowFactory
     private let myPeer: EnginePeer
@@ -114,16 +110,13 @@ final class StoryStreamPreview: LoomScreenLibrary {
         self.text = text
         self.entities = entities
         images = StoryStreamImages(context: context)
-        factory = StoryStreamRowFactory(context: context, registry: registry)
+        factory = StoryStreamRowFactory(context: context)
         images.replace(peers: [myPeer])
     }
 
     private func row(stars: Int64) -> StoryStreamRow {
         if let cached, cached.stars == stars {
             return cached.row
-        }
-        if let cached {
-            factory.release(cached.row)
         }
         let message = GroupCallMessagesContext.Message(id: .init(space: .local, id: 0), stableId: 0, isIncoming: false, author: myPeer, isFromAdmin: false, text: text, entities: entities, date: 0, lifetime: 10, paidStars: stars)
         let row = factory.makeRow(message, id: "ssm.0", position: nil, preview: true)
@@ -134,7 +127,7 @@ final class StoryStreamPreview: LoomScreenLibrary {
     func bind(_ screen: inout LoomScreenConfiguration) {
         let presentation = darkAppearance, tiers = StoryLiveStreamStarConfig.tiers + [(Int64.min, StoryLiveStreamStarConfig.fallback)]
         screen.environment = InputDataUIHooks.loomEnvironment(presentation) ?? screen.environment
-        (screen.images, screen.hostTextRegistry, screen.presentation) = (images.source, registry, presentation)
+        (screen.images, screen.presentation) = (images.source, presentation)
         screen.buttonTheme = { .init(text: presentation.colors.text, background: presentation.colors.background, listBackground: presentation.colors.background) }
         screen.state["preview"] = record(stars: Int64(screen.state["amount"]?.asInt ?? 10))
         screen.state["perkTiers"] = .list(tiers.map { threshold, config in

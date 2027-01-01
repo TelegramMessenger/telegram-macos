@@ -201,7 +201,7 @@ def windows_link_problems(root):
         meta, name = entry.split(b"\t", 1)
         _, oid, stage = meta.split()
         name = os.fsdecode(name)
-        if stage != b"0" or not name.endswith(".swift") or "Tests" in name.split("/") or name == "packages/InlineStickerLayer/Sources/InlineStickersShare/InlineStickersContext.swift":
+        if stage != b"0" or not name.endswith(".swift") or "Tests" in name.split("/"):
             continue
         path = root / name
         try:

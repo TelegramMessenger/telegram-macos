@@ -94,9 +94,8 @@ final class InstantVideoPIP: APDelegate {
         }
         page.isEmbeddedPage = true
         if let view = page.view as? LoomHostView { (view.autoresizingMask, view.isEventLess) = ([.width, .height], true) }
-        page.loomView?.passesThroughUnpainted = true
-        page.loomView?.hostedLayerFilter = { $0.style.image.hasPrefix("videoPip:") }
-        page.loomView?.hostedLayers = { [weak self] element in
+        page.platformView?.passesThroughUnpainted = true
+        page.layers = { [weak self] element in
             if element.style.image.hasSuffix(":mirror") { return self?.mirror }
             return self?.video
         }
@@ -215,7 +214,7 @@ final class InstantVideoPIP: APDelegate {
         if page.view.superview == nil {
             page.view.frame = content.bounds
             content.attachSlot(page.view, below: nil)
-            page.loomView?.updateNow()
+            page.platformView?.updateNow()
         }
         if !wasShown { page.handle("show", [.bool(animated)]) }
     }

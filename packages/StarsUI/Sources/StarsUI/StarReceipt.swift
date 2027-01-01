@@ -53,7 +53,7 @@ public final class StarReceipt: LoomBoundLibrary, LoomPageBackend {
         initialPeer = arguments.native("peer")
         peer = initialPeer
         self.mediaImages = LoomMediaImages(fallback: (context as? LoomUIContextProviding)?.loomImages)
-        self.avatars = giftPeerAvatars(context: context, fallback: mediaImages) { $0.width >= 50 ? .avatar(20) : .avatar(6) }
+        self.avatars = LoomPeerAvatars.make(account: context.account, fallback: mediaImages) { $0.width >= 50 ? .avatar(20) : .avatar(6) }
     }
 
     func bind(_ tx: StarsContext.State.Transaction, _ peer: EnginePeer?, _ peers: [EnginePeer]) -> String {

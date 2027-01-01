@@ -5,7 +5,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramMediaImages
 import TelegramTheme
-import LoomUI
+import LoomApp
 import InputDataUI
 
 final class MarketplaceAttributeImages {
@@ -42,8 +42,8 @@ final class MarketplaceAttributeImages {
             let side = size.width > 0 && size.height > 0 ? size : Self.side
             let aspectSize = file.dimensions?.size.aspectFitted(side) ?? side
             let signal = LoomMessageImages.stillSticker(account: context.account, reference: .standalone(media: file), scale: System.backingScale, pixels: Int(max(side.width, side.height).rounded(.up)) * 2).signal
-            let arguments = TransformImageArguments(corners: .init(), imageSize: side, boundingSize: aspectSize, emptyColor: pattern ? .fill(theme.colors.text.cgColor) : nil)
-            let images = signal |> map { $0.execute(arguments, $0.data)?.makeImage() } |> deliverOnMainQueue
+            let ink = pattern ? theme.colors.text.cgColor : nil
+            let images = signal |> map { $0.execute(.init(corners: .init(), imageSize: side, boundingSize: aspectSize, emptyColor: ink.map { .fill($0) }), $0.data)?.makeImage() } |> deliverOnMainQueue
             let disposable = images.start(next: { image in
                 if let image { update(image, false) }
             })

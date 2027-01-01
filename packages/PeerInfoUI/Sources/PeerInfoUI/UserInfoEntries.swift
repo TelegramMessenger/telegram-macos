@@ -239,20 +239,17 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
                     guard let peer else { return }
                     let limit = context.appConfiguration.getGeneralValue("bot_verification_description_length_limit", orElse: 70)
                     let removing = currentVerification?.botId == botId
-                    var draft = ("", Value.list([]))
                     let labels = peerInfoVerificationLabels(peer, removing: removing)
-                    var data = ModalAlertData(title: labels["title"]?.asString ?? "", info: labels["info"]?.asString ?? "", description: nil, ok: labels["ok"]?.asString ?? "",
-                                              options: [], mode: .confirm(text: L.modal.cancel, isThird: false),
-                                              footer: PeerInfoVerifyLoom.footer(context: context, peer: peer, fileId: verification.iconFileId))
+                    var spec: LoomRecord = ["title": labels["title"] ?? .string(""), "text": labels["info"] ?? .string(""), "ok": labels["ok"] ?? .string("")]
                     if labels["descriptionField"] == .bool(true) {
-                        data.footer1Field = ModalAlertData.Field(id: "botVerificationDescription", context: context, placeholder: "",
-                            placeholderKey: "BotVerification.Verify.Placeholder", limit: Int(limit), emoji: true, transforms: false,
-                            update: { draft = ($0, $1) })
+                        spec["field"] = ["placeholderKey": "BotVerification.Verify.Placeholder", "limit": .int(Int(limit)), "emoji": true, "rich": true]
                     }
-                    showModalAlert(for: context.window, data: data, completion: { _ in
-                        let fields = PeerInfoModerationPolicy.record("verificationDraft", ["text": .string(draft.0), "entities": draft.1])
+                    let question = LoomQuestion(footer: PeerInfoVerifyLoom.footer(context: context, peer: peer, fileId: verification.iconFileId), account: context)
+                    LoomAppUI.ask(spec: .record(spec), question: question, for: context.window) { answer in
+                        guard answer.ok else { return }
+                        let fields = PeerInfoModerationPolicy.record("verificationDraft", ["text": .string(answer.text), "entities": answer.entities])
                         let description = fields["description"]?.asString
-                        let entities = ChatTextRecords.messageEntities(draft.0, fields["entities"])
+                        let entities = ChatTextRecords.messageEntities(answer.text, fields["entities"])
                         let update = removing ? UpdateCustomVerificationValue.disabled : .enabled(description: description, descriptionEntities: entities.isEmpty ? nil : entities)
                         subscriber.putNext(true)
                         subscriber.putCompletion()
@@ -262,7 +259,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
                         }, completed: {
                             notice("verification", [.bool(removing), .string(peer._asPeer().displayTitle)])
                         })
-                    }, onDeinit: {})
+                    }
                 })
                 return EmptyDisposable
             }

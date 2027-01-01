@@ -178,6 +178,87 @@
           "disclaimer": "You can't undo this."
         }
       }
+    },
+    "avatars": {
+      "height": 320,
+      "state": {
+        "ask": {
+          "title": "Reassign Username",
+          "text": "Give **@desk** to Casey?",
+          "ok": "Reassign",
+          "avatars": [
+            "badge:username",
+            "avatar:casey"
+          ]
+        }
+      },
+      "actions": [
+        {
+          "handle": "appear"
+        }
+      ]
+    },
+    "transfer": {
+      "height": 360,
+      "state": {
+        "ask": {
+          "title": "Leave the Group",
+          "text": "Casey becomes the owner of this group.",
+          "ok": "Leave",
+          "option": "Choose another owner",
+          "destructive": true,
+          "avatars": [
+            "avatar:me",
+            "avatar:casey"
+          ],
+          "transfer": [
+            {
+              "title": "Me"
+            },
+            {
+              "title": "Casey"
+            }
+          ]
+        }
+      },
+      "actions": [
+        {
+          "handle": "appear"
+        }
+      ]
+    },
+    "table": {
+      "height": 380,
+      "state": {
+        "ask": {
+          "title": "Confirm the Payment",
+          "text": "Pay 0.01 TON?",
+          "ok": "Pay",
+          "table": [
+            {
+              "title": "From",
+              "value": "Telegram"
+            },
+            {
+              "title": "Fee",
+              "value": "0.01 TON",
+              "badge": "-10%",
+              "badgeColor": "#34c759",
+              "currency": "TON"
+            },
+            {
+              "title": "Address with a long title",
+              "value": "t.me/example",
+              "valueColor": "accent"
+            }
+          ]
+        }
+      },
+      "actions": [
+        {
+          "handle": "appear"
+        }
+      ]
     }
   }
 }

@@ -1,7 +1,6 @@
 import InputDataUI
-import LoomCore
+import LoomApp
 import LoomTelegramAPI
-import LoomUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -21,11 +20,9 @@ public final class GiftBidRequest: LoomScreenLibrary, LoomPageBackend {
         invoice = { update, amount in
             .starGiftAuctionBid(update: update, hideName: hideName, peerId: peerId, giftId: gift.id, bidAmount: amount, text: text, entities: entities)
         }
-        let artwork = LoomImagePipeline(), account = context.account
-        artwork.register("auctionBidInputStar") { _, _, _, update in
-            update(themeImage(.iconStarCurrency).precomposed(), true); return nil
-        }
-        images = LoomPeerAvatars.make(account: account, fallback: artwork, placeholderFont: { _ in .avatar(13) })
+        images = LoomPeerAvatars.make(account: context.account, fallback: LoomChainedImageSource(.exact("auctionBidInputStar")) { _, _, _, _, update in
+            update(themeImage(.iconStarCurrency).precomposed(), false); return nil
+        }, placeholderFont: { _ in .avatar(13) })
     }
 
     public func bind(_ screen: inout LoomScreenConfiguration) { screen.images = images }
@@ -33,7 +30,7 @@ public final class GiftBidRequest: LoomScreenLibrary, LoomPageBackend {
     public func attach(_ screen: LoomScreenController) {
         screen.onPublish = { [weak self, weak screen] value in
             guard case let .record(fields) = value, let self, let screen else { return }
-            LoomScreens.present("stars.auctionbid", context: context, state: fields.dictionary, native: ["request": self], window: screen.loomView?.hostWindow, onResult: { [weak screen] result in
+            LoomScreens.present("stars.auctionbid", context: context, state: fields.dictionary, native: ["request": self], window: screen.window, onResult: { [weak screen] result in
                 if result == .bool(true) { _ = screen?.handle("customPlaced") }
             })
         }

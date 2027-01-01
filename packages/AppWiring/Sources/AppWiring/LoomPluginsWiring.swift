@@ -335,7 +335,7 @@ public enum TelegramLoomPlugins {
     }
 
     private static func importModelViaXPC(data: Data, fileExtension: String) throws -> Data {
-        guard ModelPreviewLoaders.system.isAvailable else { throw LoomPluginError.unavailable("3D model import service is unavailable") }
+        guard ModelPreviewRemote.shared.isAvailable else { throw LoomPluginError.unavailable("3D model import service is unavailable") }
         let manager = FileManager.default
         let directory = manager.temporaryDirectory.appendingPathComponent("loom-model-" + UUID().uuidString, isDirectory: true)
         let tempURL = directory.appendingPathComponent("model").appendingPathExtension(fileExtension)
@@ -347,7 +347,7 @@ public enum TelegramLoomPlugins {
         let semaphore = DispatchSemaphore(value: 0)
         var outcome: Result<Data, ModelPreviewRemoteError> = .failure(.timeout)
         let deadline = DispatchTime.now() + ModelPreviewRemote.clientTimeout
-        _ = ModelPreviewLoaders.system.importModel(path: tempURL.path, fileExtension: fileExtension, trust: .plugin, deadline: deadline) { result, finish in
+        _ = ModelPreviewRemote.shared.importModel(path: tempURL.path, fileExtension: fileExtension, trust: .plugin, deadline: deadline) { result, finish in
             outcome = result
             finish()
             semaphore.signal()

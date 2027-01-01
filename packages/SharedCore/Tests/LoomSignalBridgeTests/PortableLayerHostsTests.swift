@@ -151,10 +151,6 @@ final class PortableLayerHostsTests: XCTestCase {
         XCTAssertEqual(Hosts.current.transitionEnd(of: view, from: now), now + 3, accuracy: 0.5)
         Hosts.current.dropAppearAnimations(view)
         XCTAssertEqual(Hosts.current.transitionEnd(of: view, from: now), now)
-        for isProtected in [true, false] {
-            Hosts.current.protectFromCapture(view, element: "pins", isProtected)
-            XCTAssertEqual(view.element(id: "pins")?.style.preventsCapture, isProtected)
-        }
     }
 
     func testAFrameIsObservedUntilItIsStopped() {

@@ -81,9 +81,9 @@ private func showLowDiskWarning<Context: AccountContextProtocol>(_ kind: String,
     let owner = LowDiskWarningOwner()
     openLowDiskWarning = owner
     Analytics.shared.screens.showStandalone(.appLowDiskSpace, owner: owner)
-    showModalAlert(for: context.window, data: ModalAlertData(title: title, info: info, ok: ok, mode: .confirm(text: third, isThird: true)), completion: { result in
-        if result.selected[0] == true { LoomScreens.open("storage.usage", context: context, presentation: .push) }
-    }, onDeinit: { Analytics.shared.screens.hideStandalone(owner: owner) })
+    LoomAppUI.ask(info, title: title, ok: ok, third: third, for: context.window, closed: { Analytics.shared.screens.hideStandalone(owner: owner) }) { answer in
+        if answer.third { LoomScreens.open("storage.usage", context: context, presentation: .push) }
+    }
 }
 
 public enum StorageUsageLoomImages {

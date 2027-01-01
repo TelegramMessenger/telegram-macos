@@ -93,10 +93,6 @@ public enum AppTheme {
         }, custom: { image($0, presentation: $1) ?? custom($0, $1) }, symbol: { symbolImage($0, colors: $1) })
     }
 
-    public static func preview(_ palette: ColorPalette, wallpaper: Wallpaper, backgroundMode: TableBackgroundMode) -> LoomPixelImage {
-        renderThemePreview(for: palette, wallpaper: wallpaper, backgroundMode: backgroundMode)
-    }
-
     static func export(named name: String?) {
         let palette = theme.colors.withUpdatedWallpaper(theme.wallpaper.paletteWallpaper).withUpdatedName(name ?? theme.cloudTheme?.title ?? theme.colors.name)
         FeatureFilePanelsHooks.savePanel(.data(Data(palette.toString.utf8)), as: "\(palette.name).palette", for: InputDataUIHooks.mainWindow()) { path in

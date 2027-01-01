@@ -85,6 +85,33 @@ test "GIF keeps its outgoing movie for the fade and video replaces it immediatel
     expect(!element("quickPreview.video:2").exists && element("quickPreview.video:3").exists)
 }
 
+test "rapid GIF drags retain only the current artwork after each independent fade" {
+    set(preview: ["revision": 0, "kind": "gif"])
+    handle("appear")
+    expectEvent("display", args: [0, "quickPreview.gif:0", nil])
+    handle("previewDragged", args: [["revision": 1, "kind": "gif"]])
+    expectEvent("display", args: [1, "quickPreview.gif:1", nil])
+    advance(100)
+    handle("previewDragged", args: [["revision": 2, "kind": "gif"]])
+    expectEvent("display", args: [2, "quickPreview.gif:2", nil])
+    expect(element("quickPreview.gif:0").exists && element("quickPreview.gif:1").exists && element("quickPreview.gif:2").exists)
+    advance(100)
+    expect(!element("quickPreview.gif:0").exists && element("quickPreview.gif:1").exists && element("quickPreview.gif:2").exists)
+    expect(motions["quickPreview.gif:0"] == nil && motions["quickPreview.gif:1"].kind == "fadeOut")
+    advance(100)
+    expect(!element("quickPreview.gif:1").exists && element("quickPreview.gif:2").exists)
+    expect(count(surfaces[0].artwork) == 1 && motions["quickPreview.gif:1"] == nil)
+    handle("previewDragged", args: [["revision": 2, "kind": "gif"]])
+    expectEvent("display", count: 3)
+    handle("previewDragged", args: [["revision": 3, "kind": "gif"]])
+    advance(100)
+    handle("previewDragged", args: [["revision": 4, "kind": "video"]])
+    expectEvent("display", args: [4, "quickPreview.video:4", nil])
+    advance(200)
+    expect(!element("quickPreview.gif:2").exists && !element("quickPreview.gif:3").exists && element("quickPreview.video:4").exists)
+    expect(count(surfaces) == 1 && count(surfaces[0].artwork) == 1 && motions == [:])
+}
+
 test "release closes once and further drags and empty targets do not reload media" {
     set(preview: ["revision": 0, "kind": "sticker"])
     handle("appear")

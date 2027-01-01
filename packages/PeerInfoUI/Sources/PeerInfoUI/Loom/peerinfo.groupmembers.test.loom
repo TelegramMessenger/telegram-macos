@@ -427,17 +427,29 @@ test "an online member reads online in accent, a bot keeps its access status, an
         "now": 1000000, "timeDifference": 0, "editing": false, "basicGroup": false, "highlightAdmins": false,
         "removing": [], "accent": "accent", "secondary": "secondary", "border": "separator", "accountId": "1",
         "rows": [
-            ["id": "1", "title": "Ann", "presence": "present", "until": 1000100, "verified": true, "emojiStatus": true, "verificationIcon": true],
-            ["id": "2", "title": "Bot", "presence": "present", "until": 1000100, "botAccess": false, "scam": true]
+            ["id": "1", "title": "Ann", "presence": "present", "until": 1000100,
+                "nameMarks": ["isVerified": true, "emojiStatusId": "700", "verificationIconId": "800"]],
+            ["id": "2", "title": "Bot", "presence": "present", "until": 1000100, "botAccess": false, "nameMarks": ["isScam": true]]
         ]
     ])
     handle("change", args: ["data"])
     handle("viewportChanged", args: [0, 700, 0])
     expect(element("1").text == "Ann online")
     expect(element("2").text == "Bot has no access to messages")
-    expect(rightMark(member("1")) == 34 && leftMark(member("1")) == 16)
-    expect(rightMark(member("2")) == 36 && leftMark(member("2")) == nil)
-    expect(rightMark(["premium": true]) == 16 && rightMark([:]) == nil)
+    expect(memberNameMarks(member("1"), false).right.width == 34 && memberNameMarks(member("1"), false).left.width == 16)
+    expect(memberNameMarks(member("2"), false).right.width == 36 && memberNameMarks(member("2"), false).left.width == 0)
+    expect(memberNameMarks(["nameMarks": ["isPremium": true]], false).right.width == 16 && memberNameMarks([:], false) == nil)
+}
+
+test "member marks distinguish verification from status and follow updated facts" {
+    set(basicMembers: [[...basicMembers[0], "nameMarks": ["verificationIconId": "700", "emojiStatusId": "800"]]], expanded: true)
+    expect(memberNameMarks(member("7"), false).left.source == "frames:status.700:once:count=2:end=first:tint")
+    expect(memberNameMarks(member("7"), false).right.source == "frames:status.800:once:count=2:end=first:tint")
+    expect(memberNameMarks(member("7"), true).right.source == "frames:status.800:still:tint")
+
+    set(basicMembers: [[...basicMembers[0], "nameMarks": ["isPremium": true]]])
+    expect(memberNameMarks(member("7"), false).left.width == 0 && memberNameMarks(member("7"), false).right.source == "")
+    expect(memberNameMarks(member("7"), false).right.icon == "icon.statusPremium")
 }
 
 test "A member with stories gets the ring, an inset avatar, and loading dashes only after 0.2 s" {

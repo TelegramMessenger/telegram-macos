@@ -2,7 +2,6 @@ import AppAnalytics
 import Foundation
 import InputDataUI
 import LoomApp
-import InlineStickerLayer
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -11,14 +10,11 @@ import TelegramTheme
 public enum PeerRecommendation {
     public static func record(_ enginePeer: EnginePeer, subscribers: Int32?) -> Value {
         let peer = enginePeer._asPeer()
-        let markWidth = PremiumStatusControl.controlSize(peer, false, left: false).map { Int($0.width) }
         var fields: LoomRecord = [
             "id": .string(String(peer.id.toInt64())),
             "title": .string(peer is TelegramUser ? peer.displayTitle : peer.rawDisplayTitle),
             "avatar": .string(LoomPeerAvatars.name(peer.id)),
-            "markWidth": markWidth.map(Value.int) ?? .null,
-            "verificationIcon": .bool(peer.verificationIconFileId != nil),
-            "trust": .string(PremiumStatusControl.accessibilityTrustLabel(peer) ?? "")
+            "nameMarks": .record(LoomPeerRecord.marks(peer, includeLiteMode: subscribers != nil))
         ]
         if let subscribers {
             fields["subscribers"] = .int(Int(subscribers))
