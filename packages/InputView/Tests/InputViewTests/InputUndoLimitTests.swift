@@ -20,7 +20,7 @@ class InputUndoLimitTests: XCTestCase {
         XCTAssertEqual(input.attributedText.string, "")
         XCTAssertEqual(input.selectedRange, NSMakeRange(0, 0))
         let labels = container.subviews.filter { !original.contains(ObjectIdentifier($0)) }
-        let label = try XCTUnwrap(labels.count == 1 ? labels.first as? LoomView : nil)
+        let label = try XCTUnwrap(labels.count == 1 ? labels.first as? any LoomPageView : nil)
         guard case let .record(first)? = label.runtime.value(of: "content")?.asList?.first else { return XCTFail() }
         XCTAssertEqual(first["text"]?.asString, "Message")
         XCTAssertGreaterThan(label.frame.width, 0)

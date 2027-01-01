@@ -101,7 +101,7 @@ func hiddenTexts(in input: ChatInputTextView) -> [HiddenText] {
         if let emitter = layer as? CAEmitterLayer, emitter.emitterCells?.first?.name == "dustCell" { return [emitter] }
         return (layer.sublayers ?? []).flatMap(dust)
     }
-    return input.loomEditor.view.subviews.compactMap { ($0 as? LoomView)?.layer }.flatMap(dust).map { emitter in
+    return input.loomEditor.view.subviews.compactMap { ($0 as? any LoomPageView)?.layer }.flatMap(dust).map { emitter in
         let cell = emitter.emitterCells?.first
         return HiddenText(layer: emitter, rects: emitter.value(forKey: "emitterRects") as? [CGRect] ?? [], rate: cell?.birthRate ?? 0, color: cell?.color)
     }

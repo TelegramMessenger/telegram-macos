@@ -3,7 +3,8 @@ import LoomCore
 import LoomUI
 
 final class EditablePlaceholderLabel {
-    let view: LoomView
+    private let page: LoomApplicationPage
+    let view: any LoomPageView
     private let hostText = LoomHostText(limit: 1, keepsTextForRegistration: true)
     private let inset: CGSize
     private var inkOutset: CGSize = .zero
@@ -17,11 +18,12 @@ final class EditablePlaceholderLabel {
 
     init?() {
         guard let document = EditableLoom.document("input.editable.placeholder") else { return nil }
-        let view = LoomView(document: document, trust: .app, rendersInitially: false, hostTextRegistry: hostText)
-        guard case let .record(ink)? = view.value(of: "ink"),
+        let page = LoomApplicationPage(id: "input.editable.placeholder", document: document, context: .init(theme: .light, localize: { $0 }), initialState: [:], frame: .zero, trust: .app, hostTextRegistry: hostText)
+        guard let view = page.platformView, case let .record(ink)? = view.value(of: "ink"),
               let x = ink["x"]?.asFiniteDouble, let y = ink["y"]?.asFiniteDouble else { return nil }
         inset = CGSize(width: x, height: y)
-        self.view = view
+        (self.page, self.view) = (page, view)
+        page.startSources()
         view.acceptsFocus = false
         view.backgroundToken = "clear"
         view.clipsEditor(false)
@@ -57,11 +59,9 @@ final class EditablePlaceholderLabel {
         let origin = textFrame.origin
         inkOutset = shape == nil ? .zero : inset
         if let band = shape?.inkBand { line = band }
-        view.performPresentationUpdate {
-            view.frame = CGRect(origin: origin, size: shape?.size ?? .zero).insetBy(dx: -inkOutset.width, dy: -inkOutset.height)
-            view.set("content", content)
-            view.updateNow()
-        }
+        view.frame = CGRect(origin: origin, size: shape?.size ?? .zero).insetBy(dx: -inkOutset.width, dy: -inkOutset.height)
+        view.set("content", content)
+        view.updateNow()
     }
 
     func resize(_ width: CGFloat) {
@@ -69,7 +69,7 @@ final class EditablePlaceholderLabel {
     }
 }
 
-extension LoomView {
+extension LoomPlatformView {
     func clipsEditor(_ wanted: Bool) {
         clipsContent(wanted)
         if #available(macOS 14.0, *) { clipsToBounds = wanted }

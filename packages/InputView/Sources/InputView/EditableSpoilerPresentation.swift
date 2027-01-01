@@ -6,11 +6,14 @@ final class EditableSpoilerPresentation {
     private static let document = EditableLoom.document("input.editable.spoiler")
     private static let batchSize = 128
 
-    let view: LoomView
+    private let page: LoomApplicationPage
+    let view: any LoomPageView
     private var layers: [EditableSpoilerLayer] = []
     init?() {
         guard let document = Self.document else { return nil }
-        view = LoomView(document: document, trust: .app, rendersInitially: false)
+        page = LoomApplicationPage(id: "input.editable.spoiler", document: document, context: .init(theme: .light, localize: { $0 }), initialState: [:], frame: .zero, trust: .app)
+        view = page.platformView
+        page.startSources()
         view.acceptsFocus = false
         view.passesThroughUnpainted = true
         view.backgroundToken = "clear"
@@ -30,12 +33,10 @@ final class EditableSpoilerPresentation {
     }
 
     private func place(_ frame: CGRect) {
-        view.performPresentationUpdate {
-            view.set("emitterCount", .int(layers.count))
-            view.set("surfaceSize", .list([.double(frame.width), .double(frame.height)]))
-            if view.frame != frame { view.frame = frame }
-            view.updateNow()
-        }
+        view.set("emitterCount", .int(layers.count))
+        view.set("surfaceSize", .list([.double(frame.width), .double(frame.height)]))
+        if view.frame != frame { view.frame = frame }
+        view.updateNow()
     }
 
     func update(spans: [[CGRect]], origin: CGPoint, frame: CGRect, color: LoomColor) {

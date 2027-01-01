@@ -7,7 +7,8 @@ import LoomUI
 final class EditableInputToken {
     static let document = EditableLoom.document("input.editable.token")
 
-    let view: LoomView
+    private let page: LoomApplicationPage
+    let view: any LoomPageView
     var expand: (() -> Void)?
     private let hostText = LoomHostText(limit: 1, keepsTextForRegistration: true)
     private var iconSize: CGSize = .zero
@@ -21,10 +22,12 @@ final class EditableInputToken {
 
     init?() {
         guard let document = Self.document else { return nil }
-        view = LoomView(document: document, trust: .app, rendersInitially: false, hostTextRegistry: hostText)
+        page = LoomApplicationPage(id: "input.editable.token", document: document, context: .init(theme: .light, localize: { $0 }), initialState: [:], frame: .zero, trust: .app, hostTextRegistry: hostText)
+        view = page.platformView
+        page.startSources()
         view.backgroundToken = "clear"
         view.acceptsFocus = false
-        view.onEmit = { [weak self] name, _ in
+        page.onEvent = { [weak self] name, _ in
             if name == "expand" { self?.expand?() }
         }
     }
@@ -32,27 +35,24 @@ final class EditableInputToken {
     func update(frame: CGRect, range: NSRange, selected: NSRange, title: String, accessibilityLabel: String?, theme: InputViewTheme) {
         let scale = System.backingScale
         let appearanceChanged = accent != theme.accentColor || fontSize != theme.fontSize || self.scale != scale
-        view.performPresentationUpdate {
-            if view.frame != frame { view.frame = frame }
-            if appearanceChanged { updateAppearance(theme, scale: scale) }
-            let arguments: [Value] = [
-                Self.size(frame.size), Self.size(iconSize), Self.range(range), Self.range(selected),
-                accessibilityLabel.map(Value.string) ?? .null, .string(title)
-            ]
-            if appearanceChanged || previousArguments != arguments || selection != selected {
-                previousArguments = arguments
-                selection = selected
-                view.dispatch("configure", arguments)
-                shapeTitle(title)
-                view.updateNow()
-            }
-        }
+        if view.frame != frame { view.frame = frame }
+        if appearanceChanged { updateAppearance(theme, scale: scale) }
+        let arguments: [Value] = [
+            Self.size(frame.size), Self.size(iconSize), Self.range(range), Self.range(selected),
+            accessibilityLabel.map(Value.string) ?? .null, .string(title)
+        ]
+        guard appearanceChanged || previousArguments != arguments || selection != selected else { return }
+        previousArguments = arguments
+        selection = selected
+        view.dispatch("configure", arguments)
+        shapeTitle(title)
+        view.updateNow()
     }
 
     func select(_ selection: NSRange) {
         guard self.selection != selection else { return }
         self.selection = selection
-        view.handle("select", [Self.range(selection)])
+        page.handle("select", [Self.range(selection)])
     }
 
     private func updateAppearance(_ theme: InputViewTheme, scale: CGFloat) {
@@ -77,7 +77,7 @@ final class EditableInputToken {
             "tokenIcon": theme.accentColor.cgColor
         ], isDark: false, images: { _ in image })
         look.imageScale = scale
-        view.theme = look
+        page.update(context: .init(theme: look, localize: { $0 }), themeOnly: true)
     }
 
     private func shapeTitle(_ title: String) {

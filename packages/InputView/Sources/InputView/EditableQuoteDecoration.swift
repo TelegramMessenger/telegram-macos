@@ -9,77 +9,77 @@ import LoomUI
 final class EditableQuoteDecoration {
     private static let document = EditableLoom.document("input.editable.quotes")
 
-    let view: LoomView
+    private let page: LoomApplicationPage
+    var view: any LoomPageView { page.platformView }
     private var currentTheme: InputViewTheme.Quote?
     private var scale: CGFloat = 0
     private var iconSizes: Value = .record([:])
     private var previousArguments: [Value]?
-    private var controls: LoomView?
+    private var controls: LoomApplicationPage?
     var toggle: ((Int) -> Void)?
 
     init?() {
         guard let document = Self.document else { return nil }
-        view = Self.makeView(document: document, controls: false)
+        page = Self.makePage(document: document, controls: false)
     }
 
-    func update(_ quotes: [Value], frame: CGRect, editor: LoomView, theme: InputViewTheme.Quote) {
+    func update(_ quotes: [Value], frame: CGRect, editor: LoomPlatformView, theme: InputViewTheme.Quote) {
         let scale = System.backingScale
         let themeChanged = currentTheme != theme || self.scale != scale
-        view.performPresentationUpdate {
-            if view.frame != frame { view.frame = frame }
-            if themeChanged {
-                currentTheme = theme
-                self.scale = scale
-                view.theme = appearance(theme, scale: scale)
-            }
-            let secondary = theme.foreground.secondary
-            let arguments: [Value] = [.list(quotes), .double(Double(frame.width)), iconSizes, .bool(secondary != nil),
-                                      .bool(theme.foreground.tertiary != nil), secondary.map { .double(Double($0.alpha)) } ?? .null]
-            if previousArguments != arguments || themeChanged {
-                previousArguments = arguments
-                view.dispatch("configure", arguments)
-                view.updateNow()
-            }
+        if view.frame != frame { view.frame = frame }
+        if themeChanged {
+            currentTheme = theme
+            self.scale = scale
+            page.update(context: .init(theme: appearance(theme, scale: scale), localize: { $0 }), themeOnly: true)
+        }
+        let secondary = theme.foreground.secondary
+        let arguments: [Value] = [.list(quotes), .double(Double(frame.width)), iconSizes, .bool(secondary != nil),
+                                  .bool(theme.foreground.tertiary != nil), secondary.map { .double(Double($0.alpha)) } ?? .null]
+        if previousArguments != arguments || themeChanged {
+            previousArguments = arguments
+            view.dispatch("configure", arguments)
+            view.updateNow()
         }
         guard view.value(of: "hasDisclosures")?.isTruthy == true else {
-            controls?.removeFromSuperview()
+            controls?.platformView.removeFromSuperview()
             controls = nil
             return
         }
-        guard let placements = view.value(of: "quotes") else { return }
-        let overlay: LoomView
+        guard let placements = view.value(of: "quotes"), let document = Self.document else { return }
+        let overlay: any LoomPageView
         if let controls {
-            overlay = controls
+            overlay = controls.platformView
         } else {
-            overlay = Self.makeView(document: view.pageDocument, controls: true)
+            let controls = Self.makePage(document: document, controls: true)
+            overlay = controls.platformView
             overlay.userInterfaceLayoutDirection = .leftToRight
-            overlay.onEmit = { [weak self] name, values in
+            controls.onEvent = { [weak self] name, values in
                 if name == "toggleQuote", let id = values.first?.asInt { self?.toggle?(id) }
             }
-            controls = overlay
+            self.controls = controls
             editor.addSubview(overlay)
         }
-        overlay.performPresentationUpdate {
-            if overlay.frame != editor.bounds { overlay.frame = editor.bounds }
-            if overlay.value(of: "quotes") != placements {
-                overlay.set("quotes", placements)
-                overlay.updateNow()
-            }
+        if overlay.frame != editor.bounds { overlay.frame = editor.bounds }
+        if overlay.value(of: "quotes") != placements {
+            overlay.set("quotes", placements)
+            overlay.updateNow()
         }
     }
 
     func remove() {
         view.removeFromSuperview()
-        controls?.removeFromSuperview()
+        controls?.platformView.removeFromSuperview()
     }
 
-    private static func makeView(document: Document, controls: Bool) -> LoomView {
+    private static func makePage(document: Document, controls: Bool) -> LoomApplicationPage {
         let context = LoomUIContext(theme: .light, localize: { translate(key: $0, []) })
-        let view = LoomView(document: document, context: context, initialState: ["controls": .bool(controls)], trust: .app, rendersInitially: false)
+        let page = LoomApplicationPage(id: "input.editable.quotes", document: document, context: context, initialState: ["controls": .bool(controls)], frame: .zero, trust: .app)
+        let view: any LoomPageView = page.platformView
+        page.startSources()
         view.backgroundToken = "clear"
         view.acceptsFocus = false
         view.passesThroughNonInteractive = true
-        return view
+        return page
     }
 
     private func appearance(_ theme: InputViewTheme.Quote, scale: CGFloat) -> LoomTheme {

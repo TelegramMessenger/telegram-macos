@@ -744,16 +744,17 @@ class ComposerEditorRefreshTests: ComposerEditorTestCase {
         setQuote("line 1\nline 2\nline 3\nline 4\nline 5")
 
         let container = try XCTUnwrap(input.editorMount.view.superview)
-        let quoteView = try XCTUnwrap(container.subviews.compactMap { $0 as? LoomView }.first { $0.element(id: "quote-0") != nil })
-        let target = try XCTUnwrap(input.editorMount.view.subviews.compactMap { $0 as? LoomView }.first { $0.element(id: "quote-disclosure-0") != nil })
+        let quoteView = try XCTUnwrap(container.subviews.compactMap { $0 as? any LoomPageView }.first { $0.pageRect(id: "quote-0") != nil })
+        let target = try XCTUnwrap(input.editorMount.view.subviews.compactMap { $0 as? any LoomPageView }.first { $0.pageRect(id: "quote-disclosure-0") != nil })
         let original = try XCTUnwrap(quoteView.runtime.value(of: "quotes"))
         guard case let .record(expanded)? = original.asList?.first else { return XCTFail("Expected quote presentation") }
         XCTAssertEqual(expanded["icon"]?.asString, "expand")
         XCTAssertEqual(expanded["iconWidth"]?.asDouble, Double(expandIcon.size.width))
-        let disclosure = try XCTUnwrap(target.element(id: "quote-disclosure-0"))
+        var redraws = 0
+        target.onUpdate = { _ in redraws += 1 }
         input.updateTextElements()
         XCTAssertEqual(quoteView.runtime.value(of: "quotes"), original)
-        XCTAssertIdentical(target.element(id: "quote-disclosure-0"), disclosure)
+        XCTAssertEqual(redraws, 0)
 
         let collapsedQuote = TextInputTextQuoteAttribute(collapsed: true)
         storage.addAttribute(TextInputAttributes.quote, value: collapsedQuote, range: NSRange(location: 0, length: storage.length))
@@ -761,7 +762,7 @@ class ComposerEditorRefreshTests: ComposerEditorTestCase {
         guard case let .record(collapsed)? = quoteView.runtime.value(of: "quotes")?.asList?.first else { return XCTFail("Expected collapsed quote") }
         XCTAssertEqual(collapsed["icon"]?.asString, "collapse")
         XCTAssertEqual(collapsed["iconWidth"]?.asDouble, Double(collapseIcon.size.width))
-        XCTAssertNotNil(target.element(id: "quote-disclosure-0"))
+        XCTAssertNotNil(target.pageRect(id: "quote-disclosure-0"))
 
         setQuote("short")
         guard case let .record(short)? = quoteView.runtime.value(of: "quotes")?.asList?.first else { return XCTFail("Expected short quote") }
@@ -790,10 +791,10 @@ class ComposerEditorRefreshTests: ComposerEditorTestCase {
         input.updateTextContainerInset()
 
         let container = try XCTUnwrap(input.editorMount.view.superview)
-        let quoteView = try XCTUnwrap(container.subviews.compactMap { $0 as? LoomView }.first { $0.element(id: "quote-0") != nil })
+        let quoteView = try XCTUnwrap(container.subviews.compactMap { $0 as? any LoomPageView }.first { $0.pageRect(id: "quote-0") != nil })
         func quoteY() throws -> CGFloat {
-            let quote = try XCTUnwrap(quoteView.element(id: "quote-0"))
-            return quoteView.convert(quoteView.rect(of: quote).origin, to: container).y
+            let quote = try XCTUnwrap(quoteView.pageRect(id: "quote-0"))
+            return quoteView.convert(quote.origin, to: container).y
         }
         let initialEmoji = try XCTUnwrap(input.emojiFrames.first)
         let initialQuoteY = try quoteY()
