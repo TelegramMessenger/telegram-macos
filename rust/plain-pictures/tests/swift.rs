@@ -24,6 +24,24 @@ const RADIANCE: &[u8] = b"#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n";
 const MOST_OUTPUT_SIDE: usize = 8192;
 
 #[test]
+fn radiance_header_values_outside_ascii_do_not_hide_the_image() {
+    let picture = |value: &[u8]| {
+        let size = b"\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 2\n\x80\0\0\x81\0\x80\0\x81";
+        [b"#?RADIANCE\n", value, size].concat()
+    };
+    let size = Size { width: 2, height: 1 };
+    for value in ["CREATOR=Ana".as_bytes(), "CREATOR=Zoé".as_bytes(), b"CREATOR=Zo\xe9"] {
+        let bytes = picture(value);
+        let picture = RadiancePicture::new(&bytes).unwrap_or_else(|| panic!("{value:?}"));
+        let pixels = picture.premultiplied_bgra(size, &|| false, &previous_swift_resize).expect("pixels");
+        assert_eq!(pixels, [0, 0, 255, 255, 0, 255, 0, 255], "{value:?}");
+    }
+    for value in ["EXPOSURE=1é".as_bytes(), b"EXPOSURE=1\xe9", "FORMAT=32-bit_rle_rgbeé".as_bytes()] {
+        assert!(RadiancePicture::new(&picture(value)).is_none(), "{value:?}");
+    }
+}
+
+#[test]
 fn radiance_comments_do_not_hide_the_image() {
     let ascii = include_bytes!("radiance-ascii.hdr").as_slice();
     let unicode = include_bytes!("radiance-unicode.hdr").as_slice();

@@ -30,7 +30,8 @@ fn line<'a>(rest: &mut &'a [u8], most: usize) -> Option<&'a [u8]> {
     let line = &rest[..end];
     *rest = &rest[end + 1..];
     let line = line.strip_suffix(b"\r").unwrap_or(line);
-    (line.starts_with(b"#") || line.is_ascii()).then_some(line)
+    let name = line.split(|byte| *byte == b'=').next()?;
+    (line.starts_with(b"#") || name.is_ascii()).then_some(line)
 }
 
 impl<'a> RadiancePicture<'a> {
