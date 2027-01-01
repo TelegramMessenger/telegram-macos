@@ -1,6 +1,6 @@
 # telegram-characters
 
-The rules for characters that Swift applies to every `String` and other modules need too.
+The rules for characters that Swift applies to every `String` and other modules need too, with one exception for `cluster_end`.
 
 - `cluster_end` finds the end of a `Character`.
 - `is_same` compares two texts as `==` does, `canonical` gives the form with letters and marks apart, which can be the key of a map. `composed` gives the short form, NFC.
@@ -9,9 +9,11 @@ The rules for characters that Swift applies to every `String` and other modules 
 
 The tables are the ones of Unicode 17, as in Swift 6.4. An older Swift may split newer letters differently.
 
+The exception: `cluster_end` joins consonants with all 20 [conjunct linkers of Unicode 17](https://www.unicode.org/Public/17.0.0/ucd/DerivedCoreProperties.txt). Swift knows only six of them, so it splits a Khmer `ក្ស` or a Myanmar `က္က`, and here each is one character. `NSString` keeps them whole too.
+
 ## Tests
 
-`cargo test --release` asks for every letter of Unicode and for 200,000 random texts, and compares the hash of all answers with the one the standard library of Swift 6.4.4 gave. Foundation differs from it. On macOS 27 it leaves U+105C9 and U+105E4 whole, which `==` takes apart. On Linux it leaves all 20 letters of Unicode 16 whole, searches with the marks of Unicode 15 and composes some texts wrongly, for example 가 with U+11A8.
+`cargo test --release` asks for every letter of Unicode and for 200,000 random texts, and compares the hash of all answers with the one the standard library of Swift 6.4.4 gave. The random texts contain only one linker, U+094D, which Swift knows too. `tests/rules.rs` checks the 14 that Swift does not know. Foundation differs from it. On macOS 27 it leaves U+105C9 and U+105E4 whole, which `==` takes apart. On Linux it leaves all 20 letters of Unicode 16 whole, searches with the marks of Unicode 15 and composes some texts wrongly, for example 가 with U+11A8.
 
 ## Word ranges
 
