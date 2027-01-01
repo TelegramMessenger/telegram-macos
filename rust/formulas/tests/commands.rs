@@ -559,3 +559,8 @@ fn short_angle_brackets_grow_with_the_inner_product() {
     assert_same(r"\left\lang\frac12,x\right\rang", r"\left\langle\frac12,x\right\rangle");
     assert_same(r"\Bigl\lang a,b\Bigr\rang", r"\Bigl\langle a,b\Bigr\rangle");
 }
+
+#[test]
+fn real_and_imaginary_parts_use_their_own_signs() {
+    assert_same(r"z=\real z+i\image z", r"z=\Re z+i\Im z");
+}
