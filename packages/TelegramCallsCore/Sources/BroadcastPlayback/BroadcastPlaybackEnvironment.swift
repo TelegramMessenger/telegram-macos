@@ -8,9 +8,7 @@ public protocol BroadcastPlaybackEnvironment: AnyObject {
     // Listener format: the server's time, ms. Unified: `phone.getGroupCallStreamChannels`' `last_timestamp_ms`, with
     // the server's time as the fallback.
     func requestLiveEdge(completion: @escaping (BroadcastEdgeOutcome) -> Void) -> BroadcastCancellable
-    // `progress` reports the bytes received so far, only where the load can observe them (ranged loads); a load of a
-    // whole response never calls it. `completion` fires once, unless the load is cancelled first.
-    func loadPart(_ request: BroadcastPartRequest, progress: @escaping (Int64) -> Void, completion: @escaping (BroadcastPartOutcome) -> Void) -> BroadcastCancellable
+    func loadPart(_ request: BroadcastPartRequest, completion: @escaping (BroadcastPartOutcome) -> Void) -> BroadcastCancellable
     // All of a segment's parts are loaded: decode them (listener format) or append them to the player (unified). A
     // segment delivered again (a part re-fetched at another quality) replaces the earlier delivery, and may come after
     // the segment's play has gone out, even after its host time (the controller's transition runs on a timer, a few ms
