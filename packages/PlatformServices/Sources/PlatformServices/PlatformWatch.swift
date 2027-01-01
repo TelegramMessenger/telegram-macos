@@ -31,23 +31,6 @@ public final class PlatformWatch<Value: Equatable>: PlatformObservation {
         }
     }
 
-    package func refreshOnQueue(_ read: @escaping () -> Value?) {
-        guard let request = beginRequest() else { return }
-        queue.async { [weak self] in
-            guard let self, self.lock.withLock({ self.handler != nil && self.lastRequest == request }),
-                  let value = read() else { return }
-            self.deliver(value, for: request)
-        }
-    }
-
-    package static func observeOnQueue(on queue: DispatchQueue, read: @escaping () -> Value?, follow: (@escaping () -> Void) -> PlatformObservation,
-                                       _ handler: @escaping (Value) -> Void) -> PlatformObservation {
-        let watch = PlatformWatch(queue: queue, handler: handler)
-        let refresh: () -> Void = { [weak watch] in watch?.refreshOnQueue(read) }
-        watch.follow(follow(refresh)); refresh()
-        return watch
-    }
-
     package static func observeChanges(on queue: DispatchQueue, read: @escaping (@escaping (Value) -> Void) -> Void,
                                        readFirst: Bool = false, follow: (@escaping () -> Void) -> PlatformObservation,
                                        _ handler: @escaping () -> Void) -> PlatformObservation {

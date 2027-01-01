@@ -265,7 +265,7 @@ final class LinuxFileIconsTests: XCTestCase {
     }
 }
 
-private final class TestIconTheme: SilentPortalWorkspaceBus, LinuxFileIconBus {
+private final class TestIconTheme: LinuxFileIconBus {
     var image: PlatformImage?
     func loadIcon(_ icon: LinuxThemeIcon, pixels: Int) -> PlatformImage? {
         loads.append("\(icon.identifier):\(pixels)")

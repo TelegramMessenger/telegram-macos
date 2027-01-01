@@ -2,7 +2,6 @@ import Foundation
 import PlatformServices
 
 public enum LinuxActivationTarget {
-    case wayland(token: String)
     case x11(windowID: UInt32)
 }
 
@@ -13,7 +12,6 @@ public protocol LinuxProcessShell: AnyObject {
     var messagesLocale: String { get }
     func readFile(_ path: String) -> Data?
     func activationTarget(for pid: Int32) -> LinuxActivationTarget?
-    func sendXdgActivationToken(_ token: String, to pid: Int32)
     func requestNetActiveWindow(_ windowID: UInt32)
 }
 
@@ -46,13 +44,8 @@ enum LinuxRunningApplication {
         let name = entry?.name ?? executable ?? process.name
         return DesktopRunningApplication(pid: pid, currentPID: { shell.currentPID }, live: { live() != nil },
                                          name: { name }, identifier: { entry?.id }, activation: {
-            switch shell.activationTarget(for: pid) {
-            case let .wayland(token)? where !token.isEmpty:
-                return { shell.sendXdgActivationToken(token, to: pid) }
-            case let .x11(windowID)? where windowID != 0:
-                return { shell.requestNetActiveWindow(windowID) }
-            default: return nil
-            }
+            guard case let .x11(windowID)? = shell.activationTarget(for: pid), windowID != 0 else { return nil }
+            return { shell.requestNetActiveWindow(windowID) }
         })
     }
 

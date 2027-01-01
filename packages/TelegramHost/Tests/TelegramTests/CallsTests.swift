@@ -42,7 +42,6 @@ private final class SharedPhone: PlatformCaptureInput {
 
 private final class SharedWindow: PlatformScreenSharing {
     func sources() -> [PlatformShareSource] { [PlatformShareSource(id: "desktop_capturer_window_0", kind: .window, title: "Notes", pixelWidth: 640, pixelHeight: 480)] }
-    func observeSources(_ handler: @escaping ([PlatformShareSource]) -> Void) -> PlatformObservation { PlatformBlockObservation {} }
     func preview(of id: String, _ settings: PlatformSharePreviewSettings) -> PlatformSharePreview? { nil }
 }
 
