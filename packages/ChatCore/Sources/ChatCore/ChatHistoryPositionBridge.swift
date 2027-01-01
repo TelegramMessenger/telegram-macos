@@ -666,7 +666,7 @@ public final class ChatHistoryPositionBridge {
     }
 
     public func distance(forEngineOffset offset: Px) -> CGFloat {
-        let distance = model.listHeight + model.contentInsets.bottom - model.frame.height - CGFloat(engine.lines.scale.points(offset))
+        let distance = model.listHeight + model.contentInsets.bottom + sectionGap - model.frame.height - CGFloat(engine.lines.scale.points(offset))
         return max(0, distance)
     }
 

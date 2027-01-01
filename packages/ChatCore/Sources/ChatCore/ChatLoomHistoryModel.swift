@@ -391,14 +391,14 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
 
     public var listHeight: CGFloat { rows.total }
 
-    private var minimumY: CGFloat { -contentInsets.bottom }
+    private var minimumY: CGFloat { -(contentInsets.bottom + positionBridge.sectionGap) }
 
     public var documentHeight: CGFloat {
-        max(rows.total, frame.height - contentInsets.top - contentInsets.bottom)
+        max(rows.total, frame.height - contentInsets.top - contentInsets.bottom - positionBridge.sectionGap * 2)
     }
 
     private var maximumY: CGFloat {
-        max(minimumY, documentHeight + contentInsets.top - frame.height)
+        max(minimumY, documentHeight + contentInsets.top + positionBridge.sectionGap - frame.height)
     }
 
     public var documentSize: NSSize { NSMakeSize(frame.width, documentHeight) }
@@ -600,9 +600,9 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
     private func clipScroll(to y: CGFloat) {
         guard y != destinationY else { return }
         scrollAnimationId &+= 1
-        guard y >= 0, let surface else {
+        guard y >= minimumY, let surface else {
             destinationY = nil
-            let target = max(y, 0)
+            let target = max(y, minimumY)
             guard clipY != target else { return }
             clipY = constrain(target)
             presentClip()
@@ -722,7 +722,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
 
     public func scrollDown(offset: CGFloat = 30) {
         positionBridge.inputStep(.keyboard, settleAfter: 0.4)
-        clipScroll(to: max(documentOffset.y - offset, 0))
+        clipScroll(to: max(documentOffset.y - offset, minimumY))
     }
 
     func scrollRowToVisible(_ row: Int) {

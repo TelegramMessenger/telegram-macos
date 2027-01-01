@@ -93,7 +93,7 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
     }
 
     var surfaceDistance: CGFloat? {
-        surfaceContentTop.map { model.listHeight + model.contentInsets.bottom - model.frame.height + $0 }
+        surfaceContentTop.map { model.listHeight + list.insets.bottom - model.frame.height + $0 }
     }
 
     var surfaceScrollLag: CGFloat {
