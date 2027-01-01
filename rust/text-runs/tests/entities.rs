@@ -181,3 +181,13 @@ fn video_chapters_beside_symbol_emoji() {
         assert!(timecodes(&text, &[], 3600.0, punctuation).is_empty());
     }
 }
+
+#[test]
+fn symbol_emoji_end_story_mentions_before_the_next_word() {
+    for punctuation in [Punctuation::Unicode15, Punctuation::Unicode16] {
+        let scan = |text: &str| mentions(&text.encode_utf16().collect::<Vec<_>>(), punctuation);
+        assert_eq!(scan("@alice❤️thanks").as_slice(), std::slice::from_ref(&(0..6)));
+        assert_eq!(scan("⭐@alice⭐live, @bob_42✨2"), [1..7, 14..21]);
+        assert_eq!(scan("/start❤️@alice ❤️/start@my_bot"), [8..14]);
+    }
+}

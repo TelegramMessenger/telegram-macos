@@ -90,7 +90,8 @@ pub fn mentions(text: &[u16], punctuation: Punctuation) -> Vec<Range<usize>> {
     for (i, &unit) in text.iter().chain([&32]).enumerate() {
         match unit {
             47 => {
-                command = i == 0 || surrogate(text[i - 1]) || delimiter(text[i - 1], punctuation);
+                command =
+                    i == 0 || surrogate(text[i - 1]) || symbol(text[i - 1]) || delimiter(text[i - 1], punctuation);
                 if !command {
                     active = None;
                 }
@@ -103,7 +104,7 @@ pub fn mentions(text: &[u16], punctuation: Punctuation) -> Vec<Range<usize>> {
                 }
                 continue;
             }
-            _ if surrogate(unit) || delimiter(unit, punctuation) => command = false,
+            _ if surrogate(unit) || symbol(unit) || delimiter(unit, punctuation) => command = false,
             _ => continue,
         }
         if let Some(range) = active.take() {
