@@ -428,6 +428,25 @@ fn only_a_narrow_font_of_one_width_makes_code() {
 }
 
 #[test]
+fn thick_and_long_dashed_underlines_are_kept() {
+    for (word, style) in [
+        ("ulldash", 0x201),
+        ("ulthdash", 0x202),
+        ("ulthldash", 0x202),
+        ("ulthdashd", 0x302),
+        ("ulthdashdd", 0x402),
+    ] {
+        let data = document(&format!(r"\{word} A\{word}0 B"));
+        for sanitized in [false, true] {
+            let text = rtf::read(&data, sanitized, |_| false).unwrap();
+            assert_eq!(text.text, "AB");
+            assert_eq!(text.runs[0].underline, Some(style), "{word}");
+            assert_eq!(text.runs[1].underline.unwrap_or(0), 0, "{word}");
+        }
+    }
+}
+
+#[test]
 fn single_byte_text_keeps_the_outer_group_and_unicode_skip_count() {
     let body = r"\ansicpg1251 \'c0\uc0\u1041?\uc1\u1042??\uc2\u1043?\'77\ansicpg932 \'93\'fa\'96\'7b";
     for sanitized in [false, true] {
