@@ -1,6 +1,6 @@
 import SwiftSignalKit
 import XCTest
-@testable import Localization
+import Localization
 
 final class LatestValueTests: XCTestCase {
     private func inBackground(_ work: @escaping () -> Void) {

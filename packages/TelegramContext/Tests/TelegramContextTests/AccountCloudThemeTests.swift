@@ -41,6 +41,7 @@ final class AccountCloudThemeTests: XCTestCase {
             var received: [[Int64]] = []
             let token = cache.get().start(next: { received.append($0.map(\.id)) })
             defer { token.dispose() }
+            XCTAssertEqual(received, [])
             updates.putNext([])
             updates.putNext([theme(1, "Moon"), theme(2, "Day")])
             updates.putNext([theme(1, "Moon"), theme(2, "Day")])
