@@ -34,8 +34,8 @@ let engineModules: [Target.Dependency] = ["RangeSet", "SwiftSignalKit", "Telegra
 let engineTests: [Target.Dependency] = [.product(name: "NetworkPrimitives", package: "TelegramEngine")]
 let content: [Target.Dependency] = portableOnly ? [.product(name: "Strings", package: "Strings"), .product(name: "FoundationUtils", package: "FoundationUtils")] + engineModules : [.product(name: "SharedCore", package: "SharedCore")]
 let screenPackages = [
-    "SharedCore", "InlineStickerLayer", "TelegramTheme", "TelegramContext", "TelegramUtils", "InputDataUI", "LoomTelegramAPI", "FeatureNavigation", "HiddenChats", "AppAnalytics", "InputTextView", "MediaPlayerCore",
-    "LottiePlayer", "TelegramMediaImages", "TelegramMedia", "ChatCore", "ChatModeTypes", "ChatHistoryModel", "TelegramCallsCore",
+    "SharedCore", "TelegramTheme", "TelegramContext", "TelegramUtils", "InputDataUI", "LoomTelegramAPI", "FeatureNavigation", "HiddenChats", "AppAnalytics", "InputTextView", "MediaPlayerCore",
+    "TelegramMediaImages", "TelegramMedia", "ChatCore", "ChatModeTypes", "ChatHistoryModel", "TelegramCallsCore",
     "ChatInputPanel", "ChatMessageContent", "MediaRecorder", "TelegramHelpers",
 ]
 let macOnlyScreenTests = [
@@ -63,7 +63,7 @@ let screens: [Target] = [
             "StoryContent", "StoryCreation", "StoryRules", "StoryViewerPolicy", .product(name: "ChatPermissions", package: "ChatModeTypes"),
             .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomUI", package: "Loom"),
-            .product(name: "LoomTelegram", package: "LoomTelegram"), .product(name: "InputView", package: "InputView"), .product(name: "PlatformServices", package: "PlatformServices"),
+            .product(name: "LoomTelegram", package: "LoomTelegram"), .product(name: "InlineText", package: "InlineStickerLayer"), .product(name: "InputView", package: "InputView"), .product(name: "PlatformServices", package: "PlatformServices"),
         ] + screenPackages.map { .product(name: $0, package: $0) },
         path: "Sources/StoriesUI",
         exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
@@ -83,6 +83,6 @@ let package = Package(
     name: "StoriesUI",
     platforms: portableOnly ? nil : [.macOS(.v10_13)],
     products: whole ? [.library(name: "StoriesUI", targets: ["StoriesUI"])] : [],
-    dependencies: shared + (whole ? systemPackages + (["LoomTelegram", "InputView", "InstantPageRendering", "TelegramCoreBackend"] + screenPackages).map { .package(name: $0, path: "../" + $0) } : []),
+    dependencies: shared + (whole ? systemPackages + (["LoomTelegram", "InlineStickerLayer", "InputView", "InstantPageRendering", "TelegramCoreBackend"] + screenPackages).map { .package(name: $0, path: "../" + $0) } : []),
     targets: rules + (whole ? creation + screens : [])
 )

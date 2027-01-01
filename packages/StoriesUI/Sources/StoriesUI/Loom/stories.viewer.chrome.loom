@@ -38,6 +38,7 @@ state headerImages = nil
 state mute = nil
 state areas = ["animated": false, "items": []]
 state areaReplay = []
+state areaEffects = []
 state music = ["on": false]
 state cap = ["on": false]
 state capOffset = 0
@@ -585,6 +586,7 @@ component ReactionArea(a) {
         .onTap {
             if a.sticker != "" {
                 areaReplay = filter(areaReplay, item => item.id != a.id) + [["id": a.id, "count": areaReplayCount(a.id) + 1]]
+                if (a.effect ?? "") != "" { areaEffects = areaEffects + [["id": a.id + "." + str(areaReplayCount(a.id)), "x": a.x - a.w, "y": a.y - a.h, "w": a.w * 3, "h": a.h * 3, "key": a.effect]] }
                 emit("area", a.index, a)
             }
         }
@@ -770,6 +772,11 @@ component ProgressBar() {
 }
 
 ZStack(alignment: .topLeading) {
+    for effect in slice(areaEffects, 0, 32) key effect.id {
+        Media("frames:\(effect.key):once:rate=30").frame(width: effect.w, height: effect.h)
+            .margin(leading: effect.x, top: effect.y).hitThrough().accessibility(role: "none").id(effect.id)
+            .onChange { if newValue.event == "end" { areaEffects = filter(areaEffects, e => e.id != effect.id) } }
+    }
     if unsupported {
         UnsupportedStory()
     }

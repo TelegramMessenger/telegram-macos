@@ -1255,3 +1255,16 @@ test "Right to left, the stickers of a story stay where its author put them" {
     expect(element("area.frame.1").exists && !element("area.frame.0").exists)
     expect(areaStickerSource(["sticker": "emoji", "still": true, "tint": true]) == "frames:emoji:still:rate=30:tint")
 }
+
+test "a tap on a story's reaction plays the effect once under the page" {
+    handle("setAreas", args: [false, [
+        ["x": 50, "y": 50, "w": 20, "h": 10, "rotation": 0, "kind": "reaction", "index": 0, "sticker": "k1", "effect": "k2", "dark": true, "flipped": false, "count": 0],
+        ["x": 50, "y": 80, "w": 20, "h": 10, "rotation": 0, "kind": "reaction", "index": 1, "sticker": "k3", "dark": true, "flipped": false, "count": 0]], "s", 400, 600, 2])
+    tap("areas.1")
+    expect(state("areaEffects") == [])
+    tap("areas.0")
+    expectEvent("area", count: 2)
+    expect(state("areaEffects")[0].key == "k2" && state("areas").items[0].w > 0)
+    expect(element("areas.0.1").frame.x == state("areas").items[0].x - state("areas").items[0].w && element("areas.0.1").frame.y == state("areas").items[0].y - state("areas").items[0].h)
+    expect(element("areas.0.1").frame.width == state("areas").items[0].w * 3 && element("areas.0.1").frame.height == state("areas").items[0].h * 3)
+}

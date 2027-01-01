@@ -5,7 +5,6 @@ import TelegramCore
 import FoundationUtils
 import LoomTelegram
 import ChatHistoryModel
-import InlineStickerLayer
 import LoomUI
 import FeatureNavigation
 import InputDataUI
@@ -132,7 +131,11 @@ final class StoryListView {
     func overlaySurface() -> (any LoomPageView)? {
         if let view = stageSurface?.platformView { return view }
         guard let environment = InputDataUIHooks.loomEnvironment(theme),
-              let screen = LoomEmbeddedScreen(.bundled(id: "stories.viewer.stage", bundle: .module), environment: environment, account: nil, frame: surfaceFrame, media: { [weak self] element, _ in self?.reactionOverlays[element.image] }) else { return nil }
+              let screen = LoomEmbeddedScreen(.bundled(id: "stories.viewer.stage", bundle: .module), environment: environment, account: nil, frame: surfaceFrame) else { return nil }
+        screen.platformView.overlayEffects = { [weak self, weak view = screen.platformView] name, size in
+            guard let view, let context = self?.context, let fileId = Int64(name.dropFirst("around:".count)) else { return nil }
+            return FeatureSceneEffectsHooks.reactionOverlay(fileId, size: size, over: view, context: context)
+        }
         screen.platformView.passesThroughUnpainted = true
         screen.platformView.layer?.masksToBounds = false
         container.addSubview(screen.platformView)
@@ -140,21 +143,32 @@ final class StoryListView {
         return screen.platformView
     }
 
-    private var reactionOverlays: [String: LoomHostedControl] = [:]
-    private var reactionSerial = 0
+    private var reactionFrames: [Int64: EmojiFrameRegistration] = [:]
 
-    func showReactionOverlay() -> (view: LoomHostView, hide: () -> Void)? {
-        guard let surface = overlaySurface() else { return nil }
-        reactionSerial += 1
-        let key = "reaction:\(reactionSerial)", overlay = LoomHostView()
-        overlay.isEventLess = true
-        reactionOverlays[key] = LoomHostedControl(overlay, opacity: true)
-        stageSurface?.handle("showReaction", [.string(key), .double(size.width), .double(size.height)])
-        surface.updateNow()
-        return (overlay, { [weak self] in
-            self?.stageSurface?.handle("hideReaction", [.string(key)])
-            self?.reactionOverlays[key] = nil
-        })
+    func react(_ reaction: StoryReactionAction, button: CGRect? = nil, flies: Bool = true) {
+        guard let context, let stage = overlaySurface() else { return }
+        let sticker, effect: TelegramMediaFile?, fileId: Int64?
+        switch reaction.item {
+        case let .custom(id, file): (sticker, effect, fileId) = (file, nil, id)
+        case let .builtin(text):
+            let found = context.reactions.available?.reactions.first { $0.value.string.withoutColorizer == text.withoutColorizer }
+            (sticker, effect, fileId) = (found?.selectAnimation._parse(), found?.aroundAnimation?._parse(), nil)
+        case .stars: return
+        }
+        func key(_ file: TelegramMediaFile?) -> String? {
+            guard let file else { return nil }
+            reactionFrames[file.fileId.id] = reactionFrames[file.fileId.id] ?? EmojiFrames.register(file: file, context: context)
+            return reactionFrames[file.fileId.id]?.key
+        }
+        guard let sticker = key(sticker) else { return }
+        func place(_ rect: CGRect?) -> Value {
+            guard let rect = rect.map({ stage.convert($0, from: nil) }) else { return .null }
+            return .list([.double(rect.minX), .double(rect.minY), .double(rect.width), .double(rect.height)])
+        }
+        stageSurface?.handle("react", [.record([
+            "width": .double(size.width), "height": .double(size.height), "button": place(button), "from": place(flies ? reaction.fromRect : nil),
+            "sticker": .string(sticker), "effect": .string(key(effect) ?? ""), "fileId": .optionalString(fileId.map(String.init))
+        ])])
     }
 
     func setArguments(_ arguments: StoryArguments?) {
@@ -515,6 +529,9 @@ final class StoryListView {
            let inputView = StoryInputBar(kind: kind, frame: NSMakeRect(0, 0, aspectSize().width, 50)) {
             self.inputView = inputView
             inputView.onAttached = { [weak self] in self?.updateLayout() }
+            inputView.onLike = { [weak self] reaction, button in
+                if let reaction { self?.react(reaction, button: button) } else { self?.stageSurface?.handle("unlike", []) }
+            }
             if let surface = stageSurface?.platformView { container.addSubview(inputView.view, positioned: .below, relativeTo: surface) } else { container.addSubview(inputView.view) }
             inputView.installInputStateUpdate({ [weak self] state in
                 if state == .focus { self?.arguments?.inputFocus() } else { self?.arguments?.inputUnfocus() }
@@ -626,7 +643,10 @@ final class StoryListView {
     private func playChromeArea(_ index: Int, rect: CGRect) {
         guard let arguments, let chrome, let reaction = chrome.areaReaction(index) else { return }
         arguments.actions?.like(reaction, arguments.interaction.presentation)
-        playStoryReaction(reaction, context: arguments.context, in: interactiveMedias, below: streamMessages?.screen.platformView ?? chrome.view, rect: rect) { [weak self] in self?.morph?.syncChrome(layers: [$0]) }
+        guard case let .custom(fileId) = reaction,
+              let player = FeatureSceneEffectsHooks.reactionSlot(frame: CGRect(x: rect.midX - rect.width * 3, y: rect.midY - rect.height * 3, width: rect.width * 6, height: rect.height * 6), context: arguments.context, fileId: fileId)?.view else { return }
+        interactiveMedias.addSubview(player, positioned: .below, relativeTo: streamMessages?.screen.platformView ?? chrome.view)
+        if let layer = player.layer { morph?.syncChrome(layers: [layer]) }
     }
 
     private func openChromeRepost() {
@@ -716,41 +736,5 @@ final class StoryListView {
         disposable.dispose()
         current?.magnify?.onMagnify = nil
         presentationDisposable.dispose()
-    }
-}
-
-private func playStoryReaction(_ reaction: MessageReaction.Reaction, context: any AccountContextProtocol, in container: LoomHostView, below anchor: LoomPlatformView, rect areaRect: CGRect, joined: @escaping (LoomHostLayer) -> Void) {
-    let size = NSMakeSize(areaRect.width * 3.0, areaRect.height * 3.0)
-    var effectFileId: Int64?
-    var effectFile: TelegramMediaFile?
-    switch reaction {
-    case let .custom(fileId):
-        effectFileId = fileId
-    case let .builtin(string):
-        let reaction = context.reactions.available?.reactions.first(where: { $0.value.string.withoutColorizer == string.withoutColorizer })
-        effectFile = reaction?.aroundAnimation?._parse()
-    case .stars:
-        break
-    }
-    DispatchQueue.main.async { [weak container, weak anchor] in
-        guard let container else { return }
-        if let effectFileId {
-            guard let player = FeatureSceneEffectsHooks.reactionSlot(frame: NSMakeSize(size.width * 2, size.height * 2).bounds, context: context, fileId: effectFileId)?.view else {
-                return
-            }
-            player.frame = player.frame.size.centered(around: NSMakePoint(areaRect.midX, areaRect.midY))
-            if let anchor, anchor.superview === container { container.addSubview(player, positioned: .below, relativeTo: anchor) } else { container.addSubview(player) }
-            if let layer = player.layer { joined(layer) }
-        } else if let effectFile {
-            let player = InlineStickerItemLayer(account: context.account, file: effectFile, size: size, playPolicy: .playCount(1))
-            player.superview = container
-            player.isPlayable = true
-            player.frame = size.centered(around: NSMakePoint(areaRect.midX, areaRect.midY))
-            if let below = anchor?.layer, below.superlayer === container.layer { container.layer?.insertSublayer(player, below: below) } else { container.layer?.addSublayer(player) }
-            joined(player)
-            player.triggerOnState = (.finished, { [weak player] _ in
-                player?.removeFromSuperlayer()
-            })
-        }
     }
 }
