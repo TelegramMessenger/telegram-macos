@@ -48,6 +48,20 @@ fn uses_localized_sorting(first: &str, second: &str) {
 }
 
 #[test]
+fn names_that_differ_only_in_case_need_the_original_titles() {
+    uses_localized_sorting(&"Alice".to_lowercase(), "alice");
+    uses_localized_sorting("alice smith", &"Alice Smith".to_lowercase());
+}
+
+#[test]
+fn recent_authors_with_empty_titles_stay_in_rust() {
+    let input: Vec<_> = [2_i64, 2, 0, 0, 2, 1, 1, 0, 2, 0].into_iter().flat_map(i64::to_le_bytes).collect();
+    let mut output = [u8::MAX; 16];
+    assert!(map_prepared(&input, &mut output));
+    assert_eq!(output, [1_i64.to_le_bytes(), 0_i64.to_le_bytes()].concat().as_slice());
+}
+
+#[test]
 fn numbered_names_use_localized_sorting() {
     uses_localized_sorting("support 10", "support 2");
 }
