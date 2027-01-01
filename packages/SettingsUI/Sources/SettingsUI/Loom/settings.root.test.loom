@@ -1121,3 +1121,17 @@ test "help that was cancelled says nothing" {
     expectCall("settingsRoot.openHelp", args: ["faq", false], count: 1)
     expectCall("ui.info", count: 0)
 }
+
+test "help whose request stays open frees the row after 30 seconds" {
+    scenario("help-silent")
+    tap("faq")
+    advance(29999)
+    expect(opening == "faq")
+    advance(1)
+    expect(opening == "")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    tap("ask")
+    advance(30000)
+    expect(opening == "")
+    expectCall("settingsRoot.openHelp", count: 2)
+}

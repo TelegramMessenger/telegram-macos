@@ -7,6 +7,7 @@
       "accounts": [], "addAccountCount": null, "language": "English"}
   },
   "scenarios": {
+    "help-silent": {"libraries": {"settingsRoot.openHelp": {"value": null, "delayMs": 45000}, "ui.choose": {"value": 0}}},
     "lockdown": {"state": {"data": {"ready": true, "g": 1, "premiumBlocked": true, "lockdown": true, "accounts": [], "addAccountCount": null, "language": "English"}}},
     "help-unanswered": {"libraries": {"settingsRoot.openHelp": {"error": "timeout"}, "account.openSetting": {"error": "timeout"}, "ui.choose": {"value": 0}}},
     "help-cancelled": {"libraries": {"settingsRoot.openHelp": {"error": "cancelled"}}},
