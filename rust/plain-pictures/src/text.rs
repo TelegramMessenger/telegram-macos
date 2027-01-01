@@ -13,15 +13,21 @@ pub fn is_space(byte: u8) -> bool {
 }
 
 impl Text<'_> {
+    pub fn skip_comment(&mut self) -> Option<()> {
+        if self.bytes.get(self.place) == Some(&b'#') {
+            self.place += self.bytes[self.place..].iter().position(|byte| matches!(byte, b'\n' | b'\r'))?;
+        }
+        Some(())
+    }
+
     fn skip_spaces(&mut self) -> Option<u8> {
         loop {
-            match *self.bytes.get(self.place)? {
-                b'#' => {
-                    self.place += self.bytes[self.place..].iter().position(|byte| matches!(byte, b'\n' | b'\r'))?;
-                }
-                byte if is_space(byte) => self.place += 1,
-                byte => return Some(byte),
+            self.skip_comment()?;
+            let byte = *self.bytes.get(self.place)?;
+            if !is_space(byte) {
+                return Some(byte);
             }
+            self.place += 1;
         }
     }
 
