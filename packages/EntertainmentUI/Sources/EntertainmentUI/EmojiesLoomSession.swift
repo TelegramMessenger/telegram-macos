@@ -94,7 +94,7 @@ extension EmojiesLoomSession {
 private struct EmojiesMediaSpec {
     enum Kind {
         case file(TelegramMediaFile, Bool)
-        case item(EmojiesItem, Bool)
+        case item(EmojiesItem)
         case emojiId(Int64, Bool)
         case categoryId(Int64)
     }
@@ -493,13 +493,13 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
         let parts = key.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
         switch (parts[0], parts.count) {
         case ("emojiesFile", 3):
-            return lookupItem(parts[1]).map { EmojiesMediaSpec(kind: .item($0, parts[2] != "0")) }
+            return lookupItem(parts[1]).map { EmojiesMediaSpec(kind: .item($0)) }
         case ("emojiesCat", 2):
             return Int64(parts[1]).map { EmojiesMediaSpec(kind: .categoryId($0)) }
         case ("emojiesClear", 2):
             let item = EmojiesItem(file: PanelStatusClear.file(icon: parts[1], tint: tint))
             hostItems[item.fileId] = item
-            return EmojiesMediaSpec(kind: .item(item, false))
+            return EmojiesMediaSpec(kind: .item(item))
         case ("emojiesTab", 4):
             let singleFrame = parts[3] == "1"
             switch parts[1] {
@@ -519,7 +519,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
 
     private func mediaSource(_ key: String) -> String? {
         guard let spec = mediaSpec(for: key) else { return nil }
-        let plan = playbackPlans[context.isLite(.emoji) ? 1 : 0]
+        let plan = playbackPlans[context.isLite(.emoji) || Platform.current.accessibility.reduceMotion ? 1 : 0]
         let mode = plan.standard.frameMode()
         switch spec.kind {
         case let .file(file, single):
@@ -530,7 +530,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
             return pickerFrames.source(key, mode: mode == "still" ? "still:end=last" : "once:end=last") {
                 EmojiFrames.register(fileId: id, context: context, explicitColor: (presentation ?? theme).colors.grayIcon)
             }
-        case let .item(item, _):
+        case let .item(item):
             return pickerFrames.source(key, mode: mode) {
                 EmojiFrames.register(fileId: item.fileId.id, file: fileResolver.file(for: item), context: context, resolveFile: { [weak self] _ in
                     Signal { subscriber in
@@ -551,7 +551,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
     func mediaFile(for key: String) -> TelegramMediaFile? {
         switch mediaSpec(for: key)?.kind {
         case let .file(file, _): return file
-        case let .item(item, _): return fileResolver.file(for: item)
+        case let .item(item): return fileResolver.file(for: item)
         default: return nil
         }
     }
@@ -572,7 +572,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
                 continue
             }
             let frame = view.rect(of: element)
-            guard viewport.contains(frame), case let .item(item, _)? = mediaSpec(for: element.style.image)?.kind, let (source, start) = sources[item.fileId],
+            guard viewport.contains(frame), case let .item(item)? = mediaSpec(for: element.style.image)?.kind, let (source, start) = sources[item.fileId],
                   let hosted = hostedPool[element.style.image], let slot = hosted.layer.superlayer, slot.convert(slot.bounds, to: root).intersects(frame),
                   let carry = hosted.carry(source, from: slot.convert(start, from: root), into: slot) else { continue }
             sources[item.fileId] = nil
@@ -1011,6 +1011,8 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
     private func value(_ frame: EmojiesFrame, _ host: Host) -> Value {
         self.frame = frame
         var fields = frame.fields
+        let filter = theme.contentFilter
+        fields["sparkleFilter"] = ["saturation": .double(filter.saturation), "tint": filter.tint.map { .int(Int($0)) } ?? .null]
         if segments == nil, let glyphs = frame.glyphs {
             segments = .list(glyphs.map { segment, glyphs in
                 ["id": .int(segment), "glyphs": .list(glyphs.filter { staticEmojiFilter?($0) ?? true }.map(Value.string))]
@@ -1156,7 +1158,7 @@ private final class EmojiesHostedLayer: LoomSlotLayer {
     }
 
     func carry(_ source: StickerFrame, from start: CGRect, into slot: LoomHostLayer) -> ReactionCarry? {
-        guard case .item(_, false) = spec.kind, let sticker, let slot = slot.appKitLayer, !slot.bounds.isEmpty else { return nil }
+        guard let sticker, let slot = slot.appKitLayer, !slot.bounds.isEmpty else { return nil }
         let carried = SimpleLayer()
         carried.frame = slot.bounds
         carried.contents = source.image
@@ -1209,26 +1211,24 @@ private final class EmojiesHostedLayer: LoomSlotLayer {
         if sticker !== rootLayer { sticker?.removeFromSuperlayer() }
         sticker = nil
         fetchDisposable.set(nil)
-        guard case let .item(item, collectible) = spec.kind else { return }
+        guard case let .item(item) = spec.kind else { return }
         if let file = previousFile ?? resolver.file(for: item) {
-            install(file: file, tint: color, collectible: collectible, size: size)
+            install(file: file, tint: color, size: size)
         } else {
             fetchDisposable.set(resolver.resolve(item) { [weak self] file in
                 guard let self, let file, self.lastSize == size, self.installedTint == color, self.sticker == nil else { return }
-                withoutLayerActions { self.install(file: file, tint: color, collectible: collectible, size: size) }
+                withoutLayerActions { self.install(file: file, tint: color, size: size) }
             })
         }
     }
 
-    private func install(file: TelegramMediaFile, tint: LoomColor, collectible: Bool, size: CGSize) {
-        let collectibleColor = collectible ? tint : nil
+    private func install(file: TelegramMediaFile, tint: LoomColor, size: CGSize) {
         let current = InlineStickerItemLayer(
             account: account,
             file: file,
             size: size,
             playPolicy: playback.standard,
             tint: tint,
-            uniqueStarTint: collectibleColor,
             fetchMode: .whileVisible
         )
         attach(current, size: size)

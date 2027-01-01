@@ -158,7 +158,6 @@ public final class InlineStickerItemLayer : SimpleLayer {
         self.synchronyous = layer.synchronyous
         self.color = nil
         self.isSelected = layer.isSelected
-        self.uniqueStarAnimation = layer.uniqueStarAnimation
         self.didReceiveFileResolutionResult = layer.hasFileResolutionResult
         super.init(layer: layer)
     }
@@ -269,16 +268,14 @@ public final class InlineStickerItemLayer : SimpleLayer {
     public let synchronyous: Bool
     public let color: PlatformColor?
     public let isSelected: Bool
-    public let uniqueStarAnimation: PlatformColor?
 
-    private init(account: Account?, fileId: Int64, file: TelegramMediaFile?, color: PlatformColor?, size: CGSize, playPolicy: LottiePlayPolicy, aspectFilled: Bool, fitContents: Bool, getColors: ((TelegramMediaFile)->[LottieColor])?, shimmerColor: Shimmer, textColor: PlatformColor, ignorePreview: Bool, synchronyous: Bool, isSelected: Bool, uniqueStarAnimation: PlatformColor?, contentDidUpdate: ((LoomPixelImage)->Void)?, fetchMode: FetchMode) {
+    private init(account: Account?, fileId: Int64, file: TelegramMediaFile?, color: PlatformColor?, size: CGSize, playPolicy: LottiePlayPolicy, aspectFilled: Bool, fitContents: Bool, getColors: ((TelegramMediaFile)->[LottieColor])?, shimmerColor: Shimmer, textColor: PlatformColor, ignorePreview: Bool, synchronyous: Bool, isSelected: Bool, contentDidUpdate: ((LoomPixelImage)->Void)?, fetchMode: FetchMode) {
         self.aspectFilled = aspectFilled
         self.fitContents = fitContents
         self.account = account
         self.playPolicy = playPolicy
         self.getColors = getColors
         self.textColor = textColor
-        self.uniqueStarAnimation = uniqueStarAnimation
         self.shimmerColor = shimmerColor
         self.fileId = fileId
         self.size = size
@@ -299,8 +296,8 @@ public final class InlineStickerItemLayer : SimpleLayer {
         }
     }
 
-    public convenience init(account: Account, inlinePacksContext: InlineStickersContext?, emoji: TextInputTextCustomEmojiAttribute, size: CGSize, playPolicy: LottiePlayPolicy = .loop, checkStatus: Bool = false, aspectFilled: Bool = false, getColors:((TelegramMediaFile)->[LottieColor])? = nil, shimmerColor: Shimmer = Shimmer(), textColor: PlatformColor = theme.colors.accent, ignorePreview: Bool = false, synchronyous: Bool = false, isSelected: Bool = false, uniqueStarAnimation: PlatformColor? = nil, fitContents: Bool = false, contentDidUpdate:((LoomPixelImage)->Void)? = nil) {
-        self.init(account: account, fileId: emoji.fileId, file: emoji.file, color: emoji.color, size: size, playPolicy: playPolicy, aspectFilled: aspectFilled, fitContents: fitContents, getColors: getColors, shimmerColor: shimmerColor, textColor: textColor, ignorePreview: ignorePreview, synchronyous: synchronyous, isSelected: isSelected, uniqueStarAnimation: uniqueStarAnimation, contentDidUpdate: contentDidUpdate, fetchMode: .always)
+    public convenience init(account: Account, inlinePacksContext: InlineStickersContext?, emoji: TextInputTextCustomEmojiAttribute, size: CGSize, playPolicy: LottiePlayPolicy = .loop, checkStatus: Bool = false, aspectFilled: Bool = false, getColors:((TelegramMediaFile)->[LottieColor])? = nil, shimmerColor: Shimmer = Shimmer(), textColor: PlatformColor = theme.colors.accent, ignorePreview: Bool = false, synchronyous: Bool = false, isSelected: Bool = false, fitContents: Bool = false, contentDidUpdate:((LoomPixelImage)->Void)? = nil) {
+        self.init(account: account, fileId: emoji.fileId, file: emoji.file, color: emoji.color, size: size, playPolicy: playPolicy, aspectFilled: aspectFilled, fitContents: fitContents, getColors: getColors, shimmerColor: shimmerColor, textColor: textColor, ignorePreview: ignorePreview, synchronyous: synchronyous, isSelected: isSelected, contentDidUpdate: contentDidUpdate, fetchMode: .always)
         guard emoji.file == nil else { return }
         let signal = inlinePacksContext?.load(fileId: emoji.fileId)
             ?? (TelegramEngine(account: account).stickers.resolveInlineStickers(fileIds: [emoji.fileId]) |> map { $0.values.first })
@@ -310,8 +307,8 @@ public final class InlineStickerItemLayer : SimpleLayer {
         })
     }
 
-    public convenience init(account: Account, file: TelegramMediaFile, size: CGSize, playPolicy: LottiePlayPolicy = .loop, aspectFilled: Bool = false, fitContents: Bool = false, getColors:((TelegramMediaFile)->[LottieColor])? = nil, shimmerColor: Shimmer = Shimmer(), textColor: PlatformColor = theme.colors.accent, ignorePreview: Bool = false, synchronyous: Bool = false, isSelected: Bool = false, uniqueStarAnimation: PlatformColor? = nil, contentDidUpdate:((LoomPixelImage)->Void)? = nil, fetchMode: FetchMode = .always) {
-        self.init(account: account, fileId: file.fileId.id, file: file, color: nil, size: size, playPolicy: playPolicy, aspectFilled: aspectFilled, fitContents: fitContents, getColors: getColors, shimmerColor: shimmerColor, textColor: textColor, ignorePreview: ignorePreview, synchronyous: synchronyous, isSelected: isSelected, uniqueStarAnimation: uniqueStarAnimation, contentDidUpdate: contentDidUpdate, fetchMode: fetchMode)
+    public convenience init(account: Account, file: TelegramMediaFile, size: CGSize, playPolicy: LottiePlayPolicy = .loop, aspectFilled: Bool = false, fitContents: Bool = false, getColors:((TelegramMediaFile)->[LottieColor])? = nil, shimmerColor: Shimmer = Shimmer(), textColor: PlatformColor = theme.colors.accent, ignorePreview: Bool = false, synchronyous: Bool = false, isSelected: Bool = false, contentDidUpdate:((LoomPixelImage)->Void)? = nil, fetchMode: FetchMode = .always) {
+        self.init(account: account, fileId: file.fileId.id, file: file, color: nil, size: size, playPolicy: playPolicy, aspectFilled: aspectFilled, fitContents: fitContents, getColors: getColors, shimmerColor: shimmerColor, textColor: textColor, ignorePreview: ignorePreview, synchronyous: synchronyous, isSelected: isSelected, contentDidUpdate: contentDidUpdate, fetchMode: fetchMode)
     }
 
     public convenience init(account: Account, inlinePacksContext: InlineStickersContext?, emoji: TextInputTextCustomEmojiAttribute, size: CGSize, playPolicy: LottiePlayPolicy = .loop, tint: LoomColor) {
@@ -323,12 +320,12 @@ public final class InlineStickerItemLayer : SimpleLayer {
         self.init(account: account, inlinePacksContext: inlinePacksContext, emoji: .init(fileId: file.fileId.id, file: file, emoji: clown, color: color), size: size, playPolicy: playPolicy, textColor: color, contentDidUpdate: contentDidUpdate)
     }
 
-    public convenience init(account: Account, file: TelegramMediaFile, size: CGSize, playPolicy: LottiePlayPolicy = .loop, tint: LoomColor, uniqueStarTint: LoomColor? = nil, fetchMode: FetchMode = .always) {
-        self.init(account: account, file: file, size: size, playPolicy: playPolicy, textColor: PlatformColor(tint), uniqueStarAnimation: uniqueStarTint.map { PlatformColor($0) }, fetchMode: fetchMode)
+    public convenience init(account: Account, file: TelegramMediaFile, size: CGSize, playPolicy: LottiePlayPolicy = .loop, tint: LoomColor, fetchMode: FetchMode = .always) {
+        self.init(account: account, file: file, size: size, playPolicy: playPolicy, textColor: PlatformColor(tint), fetchMode: fetchMode)
     }
 
     convenience init(testPlayPolicy: LottiePlayPolicy, size: CGSize, ignorePreview: Bool = false) {
-        self.init(account: nil, fileId: 1, file: nil, color: nil, size: size, playPolicy: testPlayPolicy, aspectFilled: false, fitContents: false, getColors: nil, shimmerColor: Shimmer(), textColor: .black, ignorePreview: ignorePreview, synchronyous: false, isSelected: false, uniqueStarAnimation: nil, contentDidUpdate: nil, fetchMode: .always)
+        self.init(account: nil, fileId: 1, file: nil, color: nil, size: size, playPolicy: testPlayPolicy, aspectFilled: false, fitContents: false, getColors: nil, shimmerColor: Shimmer(), textColor: .black, ignorePreview: ignorePreview, synchronyous: false, isSelected: false, contentDidUpdate: nil, fetchMode: .always)
         self.contentsGravity = .center
         self.masksToBounds = false
         self.contentsScale = System.backingScale

@@ -1,3 +1,9 @@
+func readHexRGB(token) {
+    let text = lower(substring(token, 1, 7))
+    let digits = map(range(count(text)), i => indexOf("0123456789abcdef", substring(text, i, i + 1)))
+    return startsWith(token, "#") && count(digits) == 6 && !contains(digits, -1) ? reduce(digits, 0, (n, digit) => n * 16 + digit) : nil
+}
+
 func rgbComponents(value) {
     let unsigned = value < 0 ? value + 4294967296 : value
     let rgb = unsigned % 16777216
