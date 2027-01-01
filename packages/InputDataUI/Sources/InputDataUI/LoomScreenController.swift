@@ -689,10 +689,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
             _ = self?.handle(event, [value])
         }
         if let host = pageHost {
-            page.usesDefaultBackModalHeader = true
-            page.leftModalHeader = ModalHeaderData(image: theme.icons[.chatNavigationBack], handler: { [weak host, weak page] in
-                if let page { host?.popLoomPage(page) }
-            }, isCloseButton: false)
+            page.meta["modalBack"] = "pop"
             host.push(page, animated: true)
             page.popFromStack = { [weak host, weak page] in
                 guard let page else { return }
@@ -1158,8 +1155,6 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         guard let navigation = navigationController, navigation.empty !== self else { return false }
         return super.showsNavigationBack
     }
-    public var leftModalHeader: ModalHeaderData?
-    var usesDefaultBackModalHeader = false
     public var modalTopInset: CGFloat = 0 { didSet { applyInsets() } }
     public var modalBottomInset: CGFloat = 0 { didSet { applyInsets() } }
     public weak var sizingSection: LoomScreenController? { didSet { sizingSection?.onContentHeight = { [weak self] height in self?.onContentHeight?(height) } } }
@@ -1245,16 +1240,10 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         applyInsets()
     }
     public var doneTitleKey: String?
-    public var doneModalHeader: ModalHeaderData? {
-        guard let key = doneTitleKey, !doneHidden else { return nil }
-        var button = ModalHeaderData(title: localize(doneStateTitle ?? key), handler: { [weak self] in self?.pressDone() }, isCloseButton: false)
-        button.actionState = ["enabled": .bool(doneEnabled), "loading": .bool(doneLoading)]
-        return button
-    }
-    private func pressDone() { if doneEnabled, !doneLoading { done() } }
+    func pressDone() { if doneEnabled, !doneLoading { done() } }
     public var doneEnabled = true { didSet { if doneEnabled != oldValue { navigationBarContentDidChange() } } }
     private var doneHidden = false, doneLoading = false, doneStateTitle: String?
-    private var doneAction: [Value]? {
+    var doneAction: [Value]? {
         guard let key = doneTitleKey else { return nil }
         let title = localize(doneStateTitle ?? key)
         return [.record(["id": .string("done"), "title": .string(title), "image": .string(""), "label": .string(title), "enabled": .bool(doneEnabled),
