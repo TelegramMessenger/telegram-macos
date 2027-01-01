@@ -542,13 +542,22 @@ fn reads_arabic_in_iso_8859_6() {
 }
 
 #[test]
+fn reads_hebrew_in_iso_8859_8() {
+    let hello = [0xF9, 0xEC, 0xE5, 0xED];
+    assert_eq!(drawn(&[Part::Bits(0x70A, 12), Part::Bytes(&hello)]), ["שלום"]);
+    let signs = [0xAA, 0xBA, 0xDF, 0xFD, 0xE1, 0xFE];
+    assert_eq!(drawn(&[Part::Bits(0x70A, 12), Part::Bytes(&signs)]), ["×÷‗\u{200E}ב\u{200F}"]);
+    assert!(drawn(&[Part::Bits(0x70A, 12), Part::Bytes(&[0xFB])]).is_empty());
+}
+
+#[test]
 fn reads_links_in_codes_that_name_a_rare_character_set() {
     let link = "https://t.me/telegram";
     for designator in [0, 2, 5, 6, 8, 10, 12, 13, 15, 16, 18] {
         let name = Part::Bits(0x700 | designator, 12);
         assert_eq!(drawn(&[name, Part::Bytes(link.as_bytes())]), [link], "{designator}");
     }
-    for designator in [0, 2, 5, 6, 10, 12, 13, 15, 16, 18] {
+    for designator in [0, 2, 5, 6, 12, 13, 15, 16, 18] {
         assert!(drawn(&[Part::Bits(0x700 | designator, 12), Part::Bytes(&[0xE1])]).is_empty(), "{designator}");
     }
     assert_eq!(drawn(&[Part::Bits(0x780AA, 20), Part::Bytes(link.as_bytes())]), [link]);

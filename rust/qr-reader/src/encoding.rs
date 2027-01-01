@@ -5,6 +5,7 @@ pub enum Encoding {
     IsoLatin1,
     IsoLatin2,
     IsoArabic,
+    IsoHebrew,
     ShiftJis,
     WindowsCp1250,
     WindowsCp1251,
@@ -943,6 +944,19 @@ pub fn decode(bytes: &[u8], encoding: Encoding) -> Option<String> {
             .map(|&byte| match byte {
                 0..=0xA0 | 0xA4 | 0xAD => Some(char::from(byte)),
                 0xAC | 0xBB | 0xBF | 0xC1..=0xDA | 0xE0..=0xF2 => char::from_u32(0x0600 + u32::from(byte - 0xA0)),
+                _ => None,
+            })
+            .collect(),
+        Encoding::IsoHebrew => bytes
+            .iter()
+            .map(|&byte| match byte {
+                0xAA => Some('×'),
+                0xBA => Some('÷'),
+                0..=0xA0 | 0xA2..=0xBE => Some(char::from(byte)),
+                0xDF => Some('\u{2017}'),
+                0xE0..=0xFA => char::from_u32(0x05D0 + u32::from(byte - 0xE0)),
+                0xFD => Some('\u{200E}'),
+                0xFE => Some('\u{200F}'),
                 _ => None,
             })
             .collect(),
