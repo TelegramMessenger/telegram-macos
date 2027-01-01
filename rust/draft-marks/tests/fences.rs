@@ -150,3 +150,22 @@ fn inline_code_beside_zero_width_word_breaks() {
         assert_eq!(actual, [(Code, full)], "{input:?}");
     }
 }
+
+#[test]
+fn typing_inside_a_wider_fence_is_in_code() {
+    for text in ["````md\n```\ncurl --", "````md\n```\n- demo"] {
+        assert!(telegram_draft_marks::ends_in_code(text.encode_utf16().collect()), "{text}");
+    }
+    assert!(!telegram_draft_marks::ends_in_code("````\nx\n````\nafter".encode_utf16().collect()));
+}
+
+#[test]
+fn inline_code_between_direction_controls() {
+    for (left, right) in [("\u{200e}", "\u{200e}"), ("\u{200f}", "\u{200f}"), ("\u{2066}", "\u{2069}")] {
+        let text: Vec<u16> = format!("اكتب {left}`ls`{right} الآن").encode_utf16().collect();
+        let found: Vec<_> = telegram_draft_marks::scan(&text).map(|m| String::from_utf16_lossy(&text[m.body])).collect();
+        assert_eq!(found, ["ls"], "{left:?}");
+    }
+    let joined: Vec<u16> = "a\u{200e}`ls` `ls`\u{200e}b".encode_utf16().collect();
+    assert!(telegram_draft_marks::scan(&joined).next().is_none());
+}
