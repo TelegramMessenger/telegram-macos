@@ -244,3 +244,33 @@ fn inline_code_after_inverted_spanish_marks() {
         assert!(telegram_draft_marks::scan(&text).next().is_none(), "{input}");
     }
 }
+
+#[test]
+fn inline_code_before_more_sentence_closers_and_inside_more_brackets() {
+    for input in [
+        "Run `ls`‼",
+        "Run `ls`⁇",
+        "Run `ls`⁈",
+        "Run `ls`⁉",
+        "Run `ls`‥",
+        "输入 `ls`．",
+        "入力 `ls`｡",
+        "入力 `ls`､",
+        "Այս `ls`։",
+        "ខ្ញុំ `ls`។",
+        "ལ `ls`།",
+        "ይህ `ls`።",
+        "هذا (`ls`﴿",
+        "Run (`ls`)",
+        "输入﹁`ls`﹂",
+        "输入︵`ls`︶",
+        "输入︻`ls`︼",
+        "输入〝`ls`〞",
+        "输入﹇`ls`﹈",
+        "﴾`ls`﴿",
+    ] {
+        let text: Vec<_> = input.encode_utf16().collect();
+        let kinds: Vec<_> = scan(&text).map(|m| m.kind).collect();
+        assert_eq!(kinds, [Code], "{input:?}");
+    }
+}
