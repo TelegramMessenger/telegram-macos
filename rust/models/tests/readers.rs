@@ -1,7 +1,9 @@
 use loom_model_payload::Limits as ViewerLimits;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
-use telegram_models::{Error, Lighting, Limits, Mesh, NoResources, Payload, Resources, Texture, picture, read};
+use telegram_models::{
+    Error, Lighting, Limits, Mesh, NoResources, Payload, Resources, Texture, picture, read, read_with_threads,
+};
 
 struct Given<F, T>(F, T);
 
@@ -282,6 +284,39 @@ fn broken_faces_are_skipped() {
     for payload in [obj, usd] {
         assert_eq!(payload.meshes.iter().map(|mesh| mesh.indices.as_slice()).collect::<Vec<_>>(), [[0, 1, 2]]);
     }
+}
+
+#[test]
+fn stl_files_with_capitals_or_a_solid_binary_header_open() {
+    let small =
+        "solid part\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 2 0 0\nvertex 0 3 0\nendloop\nendfacet\n"
+            .repeat(4);
+    let capitals = small.to_uppercase();
+    let mixed = small.replace("solid", "Solid").replace("facet", "Facet").replace("vertex", "Vertex");
+    let wanted = model(&small, "stl");
+    assert_eq!(area(&wanted.meshes[0]), 12.0);
+    for text in [&capitals, &mixed] {
+        for threads in [1, 3] {
+            let payload = read_with_threads(text.as_bytes(), "stl", Limits::STANDARD, &NoResources, threads);
+            assert_eq!(payload.as_ref(), Ok(&wanted), "{threads}");
+        }
+    }
+
+    let mut binary = b"solid part".to_vec();
+    binary.resize(80, b' ');
+    binary.extend(4u32.to_le_bytes());
+    for _ in 0..4 {
+        for value in [0.0f32, 0.0, 1.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 3.0, 0.0] {
+            binary.extend(value.to_le_bytes());
+        }
+        binary.extend([0, 0]);
+    }
+    for extra in ["", "\r\n", "made by a scanner"] {
+        let file = [&binary, extra.as_bytes()].concat();
+        assert_eq!(read(&file, "stl", Limits::STANDARD, &NoResources).as_ref(), Ok(&wanted), "{extra:?}");
+    }
+    let short = &binary[..binary.len() - 1];
+    assert_eq!(read(short, "stl", Limits::STANDARD, &NoResources), Err(Error::EmptyModel));
 }
 
 #[test]
