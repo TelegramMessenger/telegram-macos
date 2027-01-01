@@ -681,6 +681,13 @@ impl<'a> Painter<'a> {
             spot.matrix = Affine::from(bounds).followed_by(&spot.matrix);
         }
         let inner = is_clip.then(|| self.target(spot.look.own.clip, Kind::ClipPath)).flatten();
+        let mut outer = spot.clone();
+        let is_of_box = |clip| {
+            self.tree.attribute(clip, Name::ClipPathUnits).is_some_and(|value| value.eq_ignore_ascii_case(b"objectBoundingBox"))
+        };
+        if inner.is_some_and(|inner| !is_of_box(inner)) {
+            outer.matrix = user.matrix;
+        }
         let mut part = Box::new(Part {
             spot,
             children: Vec::new(),
@@ -695,12 +702,12 @@ impl<'a> Painter<'a> {
         let mut result = None;
         let is_cut = if self.canvas.is_probe {
             if is_clip && let Some(inner) = inner {
-                let _ = self.mask(inner, &part.spot, true);
+                let _ = self.mask(inner, &outer, true);
             }
             true
         } else if is_clip {
             inner.is_none_or(|inner| {
-                let veil = self.mask(inner, &part.spot, true);
+                let veil = self.mask(inner, &outer, true);
                 cover(&mut part, veil)
             })
         } else {
