@@ -125,6 +125,12 @@ fn atom(bytes: &mut Vec<u8>, formula: &Formula, atom: &Atom) {
             bytes.extend([b'P', b'0' + u8::from(has_width), b'0' + u8::from(has_height)]);
             list(bytes, formula, Some(inner));
         }
+        Content::Resized { list: inner, left_halves, has_width, has_ascent, has_descent } => {
+            let sizes = [has_width, has_ascent, has_descent].map(|is_kept| b'0' + u8::from(is_kept));
+            bytes.extend([b'Z', b'0' + left_halves]);
+            bytes.extend(sizes);
+            list(bytes, formula, Some(inner));
+        }
         Content::Crossed { list: inner, rises, falls } => {
             bytes.extend([b'X', b'0' + u8::from(rises), b'0' + u8::from(falls)]);
             list(bytes, formula, Some(inner));

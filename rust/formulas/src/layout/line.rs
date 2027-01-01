@@ -192,6 +192,9 @@ impl Typesetter<'_> {
             Content::Brace { list, is_above } => self.brace(list, is_above, line),
             Content::Phantom { list, has_width, has_height } => self.phantom(list, has_width, has_height, line),
             Content::Crossed { list, rises, falls } => self.crossed(list, rises, falls, line),
+            Content::Resized { list, left_halves, has_width, has_ascent, has_descent } => {
+                self.resized(list, left_halves, [has_ascent, has_descent, has_width], line)
+            }
             Content::Middle(delimiter) => {
                 let middle = self.nodes.empty_list();
                 self.middles.extend(delimiter.character().map(|character| (middle, character)));

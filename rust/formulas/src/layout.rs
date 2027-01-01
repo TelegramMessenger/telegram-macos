@@ -13,6 +13,7 @@ mod text;
 #[cfg(test)]
 mod tests;
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::ops::Range;
 
@@ -129,6 +130,7 @@ struct Typesetter<'a> {
     pieces: Vec<Piece>,
     foreign: Vec<ForeignText>,
     middles: Vec<(Id, char)>,
+    ink: Cell<[f64; 4]>,
 }
 
 impl<'a> Typesetter<'a> {
@@ -144,6 +146,7 @@ impl<'a> Typesetter<'a> {
             pieces: Vec::new(),
             foreign: Vec::new(),
             middles: Vec::new(),
+            ink: Cell::new([0.0; 4]),
         }
     }
 

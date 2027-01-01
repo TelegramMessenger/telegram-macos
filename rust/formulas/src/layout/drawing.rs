@@ -1,10 +1,21 @@
 use super::nodes::{Id, Node, Part};
 use super::{Drawing, MAXIMUM_AREA, MAXIMUM_SIDE, Shape, TextPlace, Typesetter};
-use crate::numbers::{Point, most};
+use crate::numbers::{Point, least, most};
 
 impl Typesetter<'_> {
     pub(super) fn draw(&self, root: Id) -> Option<Drawing> {
         let Node { width, ascent, descent, .. } = self.nodes[root];
+        self.ink.set([0.0, width, ascent + descent, 0.0]);
+        let drawing = self.draw_sized(root, [width, ascent, descent], 0.0)?;
+        let [left, right, top, bottom] = self.ink.get();
+        if left >= 0.0 && right <= width && top <= ascent + descent && bottom >= 0.0 {
+            return Some(drawing);
+        }
+        let grown = [right - left, most(ascent, top - descent), most(descent, descent - bottom)];
+        self.draw_sized(root, grown, -left)
+    }
+
+    fn draw_sized(&self, root: Id, [width, ascent, descent]: [f64; 3], start: f64) -> Option<Drawing> {
         let canvas = [width, ascent + descent].map(|side| most(1.0, side.ceil()));
         let fits = canvas.iter().all(|side| side.is_finite() && *side <= MAXIMUM_SIDE);
         if self.is_full() || !fits || canvas[0] * canvas[1] > MAXIMUM_AREA {
@@ -12,7 +23,7 @@ impl Typesetter<'_> {
         }
         let shapes = Vec::with_capacity(self.nodes.shapes());
         let mut drawing = Drawing { width, ascent, descent, canvas, shapes, text_places: Vec::new() };
-        self.draw_node(root, Point::default(), Point { x: 0.0, y: descent }, &mut drawing);
+        self.draw_node(root, Point::default(), Point { x: start, y: descent }, &mut drawing);
         Some(drawing)
     }
 
@@ -74,6 +85,20 @@ impl Typesetter<'_> {
                     self.draw_node(lower, origin, Point { x: at.x - shift + centered(lower), y }, drawing);
                 }
                 self.draw_node(nucleus, origin, Point { x: at.x + centered(nucleus), y: at.y }, drawing);
+            }
+            Part::Shifted { inner, shift } => {
+                let [shift] = nodes.kept(shift);
+                let at = Point { x: at.x + shift, y: at.y };
+                let start = origin.moved(at, 0.0, 0.0);
+                let [left, right, top, bottom] = self.ink.get();
+                let Node { width, ascent, descent, .. } = nodes[inner];
+                self.ink.set([
+                    least(left, start.x),
+                    most(right, start.x + width),
+                    most(top, start.y + ascent),
+                    least(bottom, start.y - descent),
+                ]);
+                self.draw_node(inner, origin, at, drawing);
             }
             Part::Ruled { inner, shift_thickness } => {
                 let [shift, thickness] = nodes.kept(shift_thickness);

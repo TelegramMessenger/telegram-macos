@@ -98,6 +98,15 @@ impl Typesetter<'_> {
         self.nodes.add(Part::List { first: None }, sizes)
     }
 
+    pub(super) fn resized(&mut self, list: List, left_halves: u8, is_kept: [bool; 3], line: Line) -> Id {
+        let inner = self.line_or_empty(list, line);
+        let Node { ascent, descent, width, .. } = self.nodes[inner];
+        let shift = self.nodes.keep([-width * f64::from(left_halves) / 2.0]);
+        let kept = |is_kept: bool, length: f64| if is_kept { length } else { 0.0 };
+        let sizes = [kept(is_kept[0], ascent), kept(is_kept[1], descent), kept(is_kept[2], width)];
+        self.nodes.add(Part::Shifted { inner, shift }, sizes)
+    }
+
     pub(super) fn crossed(&mut self, list: List, rises: bool, falls: bool, line: Line) -> Id {
         let size = self.style_size(line);
         let inner = self.line_or_empty(list, line);
