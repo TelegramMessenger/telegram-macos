@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
+use crate::corrections::corrected;
 use crate::kind::TokenKind;
 
 const EMBEDDED: u32 = 0;
@@ -110,7 +111,7 @@ fn place(item: Range<usize>, bytes: &[u8]) -> Option<Place> {
 }
 
 impl Grammars {
-    pub(crate) fn new(bytes: Vec<u8>) -> Option<Self> {
+    pub(crate) fn new(mut bytes: Vec<u8>) -> Option<Self> {
         let mut reader = Reader { bytes: &bytes, position: 0 };
         let count = reader.word()?;
         let mut patterns = Vec::with_capacity(count);
@@ -140,6 +141,12 @@ impl Grammars {
         }
         let names = [(b"embedded-language".as_slice(), EMBEDDED), (b"embedded-language-name", EMBEDDED_NAME)];
         let names = names.map(|(name, index)| (name.into(), index)).into();
+        for place in &mut patterns {
+            if let Some(source) = corrected(&bytes[place.source.clone()]) {
+                place.source = bytes.len()..bytes.len() + source.len();
+                bytes.extend(source);
+            }
+        }
         Some(Self { bytes, patterns, grammars, languages, rules: Vec::new(), names })
     }
 
