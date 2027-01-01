@@ -82,6 +82,9 @@ on change(name) {
     if name == "catalog" {
         sections = catalogSections(plannedCatalog(catalog))
         tabs = packTabs(sections)
+        if !any(tabs, tab => tab.id == activeTab) {
+            activeTab = hasRecentTab(catalog) || count(tabs) == 0 ? "recent" : tabs[0].id
+        }
     }
 }
 
