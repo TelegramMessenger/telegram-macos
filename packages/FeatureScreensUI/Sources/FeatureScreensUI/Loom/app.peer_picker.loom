@@ -117,6 +117,9 @@ on change(name) {
     }
     if name == "list" {
         list.items = list.facts != nil ? callRows(list.facts) : orderedEntries(list.items)
+        if query == "" && highlighted != "" && !any(list.items, item => item.kind == "peer" && item.enabled && item.peerId == highlighted) {
+            highlighted = ""
+        }
         if any(list.items, x => x.group == true || x.channel == true) { offersChats = true }
         if list.facts != nil && list.facts.kind == "invite" && count(selected) > 0 {
             let unavailable = filter(list.facts.people + list.facts.global, p => (p.inCall || p.invited) && isSelected(p.row.peerId))
