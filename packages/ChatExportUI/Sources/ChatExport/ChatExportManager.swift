@@ -1,4 +1,5 @@
 import ChatPermissions
+import ExportArchive
 import Foundation
 import Localization
 import PlatformServices
