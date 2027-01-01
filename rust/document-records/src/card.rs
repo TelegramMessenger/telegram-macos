@@ -7,7 +7,7 @@ mod property;
 use crate::contact::{Contact, Field, FieldKind};
 use crate::json::utf16;
 use crate::limits::{CONTACT_BYTES, CONTACT_CARDS, CONTACT_FIELDS, CONTACT_FIELDS_OF_A_KIND, PHONE_UNITS};
-use crate::signs::{Skip, each, parts, split, trimmed, unescaped, upper};
+use crate::signs::{Skip, each, is, parts, split, trimmed, unescaped, upper};
 use crate::units::is_within;
 use birthday::birthday;
 use lines::{Lines, is_blank, is_boundary};
@@ -144,6 +144,13 @@ fn read_lines<'a>(lines: &[&'a str]) -> Option<Contact<'a>> {
     Some(reading.finish())
 }
 
+fn without_scheme(number: &str) -> &str {
+    match number.split_at_checked(4) {
+        Some((scheme, rest)) if scheme.eq_ignore_ascii_case("tel:") => rest,
+        _ => number,
+    }
+}
+
 fn split_up<const COUNT: usize>(text: Cow<'_, str>) -> [Cow<'_, str>; COUNT] {
     parts(text, |text| {
         let mut values = split(text, b';', Skip::Escaped);
@@ -170,7 +177,13 @@ impl<'a> Reading<'a> {
             "TITLE" => self.contact.job_title = trimmed_value(),
             "BDAY" => self.contact.birthday = birthday(&value(), property),
             "X-ABSHOWAS" => self.is_a_company = upper(&value()) == "COMPANY",
-            "TEL" => self.push_filled(FieldKind::Phone, property, trimmed_value(), labels::of_a_phone),
+            "TEL" => {
+                let mut number = trimmed_value();
+                if property.parameter("VALUE").is_some_and(|kind| is(kind, "URI")) {
+                    number = each(number, |value| without_scheme(value).into());
+                }
+                self.push_filled(FieldKind::Phone, property, number, labels::of_a_phone);
+            }
             "EMAIL" => self.push_filled(FieldKind::Email, property, trimmed_value(), labels::of_an_address),
             "URL" => {
                 let link = trimmed_value();

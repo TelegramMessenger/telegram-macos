@@ -530,6 +530,16 @@ def profile_source(text):
     return text.replace(hidden, f'value.hasPrefix("x-apple:") ? {decoded} ?? {user} : value')
 
 
+def phone_source(text):
+    trimmed = "let value = decoded.unescaped.trimmed\n                guard !value.isEmpty else { continue }\n                phones.append"
+    if text.count(trimmed) != 1:
+        raise SystemExit("Expected the original Swift phone rule in DocumentVCardParser.swift")
+    return text.replace(trimmed, """var value = decoded.unescaped.trimmed
+                if property.parameters["VALUE"]?.uppercased() == "URI", value.lowercased().hasPrefix("tel:") { value = String(value.dropFirst(4)) }
+                guard !value.isEmpty else { continue }
+                phones.append""")
+
+
 def build_swift(out, revision):
     with tempfile.TemporaryDirectory(dir=out) as temporary:
         folder = Path(temporary)
@@ -540,7 +550,7 @@ def build_swift(out, revision):
                 if re.search(r"(?m)^[ \t]*(?:[@\w()]+[ \t]+)*import[ \t]+(?:\w+[ \t]+)?C?TelegramRust\b", text):
                     raise SystemExit(f"{revision}:{name} uses TelegramRust. Choose a revision before the Rust switch.")
                 if name == "DocumentVCardParser.swift":
-                    text = profile_source(address_source(contact_source(text)))
+                    text = phone_source(profile_source(address_source(contact_source(text))))
                 (target / name).write_text(text, encoding="utf-8")
         (folder / "Sources/Reference").mkdir()
         (folder / "Sources/Reference/main.swift").write_text(reference, encoding="utf-8")
