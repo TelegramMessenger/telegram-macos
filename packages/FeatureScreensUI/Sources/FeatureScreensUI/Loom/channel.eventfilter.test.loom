@@ -136,3 +136,15 @@ test "unavailable events, unknown groups or admins, and repeat submit are ignore
     handle("primary")
     expectCall("ui.done", count: 1)
 }
+
+test "All Admins off and back on after a departure restores the opening filter" {
+    set(model: ["ready": true, "channel": false, "admins": [["id": "100", "title": "Anna", "creator": true]]])
+    set(selection: ["events": ["editedMessages"], "expanded": ["admins"], "excludedAdmins": ["101"]])
+    handle("appear")
+    expect(allAdminsSelected())
+    tap("admins.check")
+    expect(!allAdminsSelected())
+    tap("admins.check")
+    expect(allAdminsSelected() && listedExclusions() == [])
+    expect(!hasDraft())
+}
