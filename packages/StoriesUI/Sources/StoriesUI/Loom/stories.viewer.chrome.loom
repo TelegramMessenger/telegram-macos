@@ -158,7 +158,7 @@ func captionStyle() = ["bold": ["weight": "bold"], "code": ["mono": true, "color
     "hashtag": captionLink(), "textUrl": captionLink(), "textMention": captionLink(), "botCommand": captionInk(), "phone": captionInk(), "bankCard": captionInk(),
     "tonAddress": captionInk(), "custom": captionInk()]
 
-func captionRuns(f, marks) = map(textRuns(f.text, marks) ?? [], s => [...quoted(s), "color": startsWith(s.color ?? "", "#") ? s.color : "text", "emoji": s.emoji == nil ? nil : f.emoji[s.emoji]])
+func captionRuns(f, marks) = map(textRuns(f.text, marks) ?? [], s => ["size": f.size, ...quoted(s), "color": startsWith(s.color ?? "", "#") ? s.color : "text", "emoji": s.emoji == nil ? nil : f.emoji[s.emoji]])
 func captionInset(marks, at) = count(filter(marks, m => m.quote != nil && m.offset <= at && at < m.offset + m.length)) > 0 ? 28 : 0
 func shownEnd(clusters) = count(clusters) == 0 ? 0 : max(map(clusters, c => c.index + c.length))
 func captionEnd(f, marks, start, room) = start + shownEnd(filter(text.clusters(textRuns(f.text, marks + [["offset": 0, "length": start, "replacement": ""]]) ?? [], f.size, room - captionInset(marks, start), 1), c => c.index >= 0 && !c.truncation && trim(c.text) != ""))
@@ -170,7 +170,7 @@ func captionLayout(f, old, w) {
     let whole = captionRuns(f, marks)
     let overflows = !f.revealed && text.measure(whole, ["size": f.size, "rendered": true], room)[2] > 2
     let lines = overflows ? text.lines(whole, f.size, room - captionInset(marks, 0)) : []
-    let label = [["text": l10n("StoryItem.Text.ShowMore"), "weight": "bold", "color": "text"]]
+    let label = [["text": l10n("StoryItem.Text.ShowMore"), "weight": "bold", "size": f.size, "color": "text"]]
     let extent = overflows ? text.measure(label, ["size": f.size]) : [0, 0]
     let shown = overflows ? map(captionRuns(f, captionCut(marks, captionEnd(f, marks, lines[1].index, room - extent[0]))), s => [...s, "link": nil]) : whole
     let size = text.measure(shown, ["size": f.size, "rendered": true], room)
@@ -645,7 +645,6 @@ component CaptionRepost() {
 component CaptionBody() {
     ZStack(alignment: .topLeading) {
         MeasuredText(spans: cap.text)
-            .font(size: cap.size)
             .textAlign(.natural)
             .padding(h: 2, v: 3)
             .frame(width: cap.textW + 4, height: cap.textH + 6)
@@ -658,7 +657,6 @@ component CaptionBody() {
             .id("captionText")
         if cap.more != nil {
             MeasuredText(spans: cap.more.text)
-                .font(size: cap.size)
                 .frame(width: cap.more.w, height: cap.more.h)
                 .margin(leading: cap.endsLeft ? 10 : width - cap.more.w - 10, top: cap.textH + 10 - cap.more.h)
                 .keyframes(opacity: cap.animated ? [0, 1] : [], duration: 0.2, curve: "easeOut", restart: cap.serial)
