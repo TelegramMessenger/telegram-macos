@@ -87,6 +87,17 @@ test "Sharp s matches the uppercase spelling in either direction" {
     expect(count(matching(range(1000) + [["name": "Straße"]], "name", "STRASSE")) == 1)
 }
 
+test "French oe, Danish ae and Dutch ij ligatures are found by their two letters and back" {
+    expect(fits("Cœur", typed("coeur")))
+    expect(fits("Œuvre", typed("oeuvre")))
+    expect(fits("Coeur", typed("cœur")))
+    expect(fits("Ærø", typed("aero")))
+    expect(fits("Aero", typed("ærø")))
+    expect(fits("Ĳsselmeer", typed("ijssel")))
+    expect(fits("IJsselmeer", typed("ĳssel")))
+    expect(!fits("Cœur", typed("cour")))
+}
+
 test "Topic search folds stroked letters along with accents" {
     expect(fits("Łódź", typed("Lodz")))
     expect(fits("Søren", typed("Soren")))
