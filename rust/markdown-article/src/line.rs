@@ -22,17 +22,15 @@ pub(crate) mod style {
 pub(crate) enum Directive {
     Open(Tag),
     Close(Tag),
-    Break(usize),
+    Break,
 }
 
 impl Directive {
     pub(crate) fn read(text: &str) -> Option<Self> {
         let text = lowercase(text.trim_matches(is_blank));
         let name = text.strip_prefix('<')?.strip_suffix('>')?;
-        if let Some(count) =
-            name.split("><").try_fold(0, |count, tag| matches!(tag, "br" | "br/" | "br /").then_some(count + 1))
-        {
-            return Some(Self::Break(count));
+        if matches!(name, "br" | "br/" | "br /") {
+            return Some(Self::Break);
         }
         let (name, is_closed) = name.strip_prefix('/').map_or((name, false), |name| (name, true));
         let tag = match name {
@@ -44,6 +42,17 @@ impl Directive {
         };
         Some(if is_closed { Self::Close(tag) } else { Self::Open(tag) })
     }
+}
+
+pub(crate) fn each_tag<'a>(all: &'a str, run: Run<'a>) -> impl Iterator<Item = Run<'a>> {
+    let has_tags = run.style & style::HTML != 0 && !all[run.range.clone()].contains("<!--");
+    let mut next = Some(run.range.start);
+    std::iter::from_fn(move || {
+        let start = next?;
+        let end = run.range.end;
+        next = all[start..end].find("><").filter(|_| has_tags).map(|length| start + length + 1);
+        Some(Run { range: start..next.unwrap_or(end), ..run })
+    })
 }
 
 pub(crate) fn styles(run: u32) -> u8 {
@@ -91,10 +100,9 @@ impl<'a> Line<'a> {
                 let is_after_a_break = std::mem::take(&mut self.is_after_a_break);
                 return Some(is_after_a_break && run.style & style::SOFT_BREAK != 0 && text == " ");
             }
-            Some(Directive::Break(count)) => {
+            Some(Directive::Break) => {
                 self.is_after_a_break = true;
-                let breaks = if count == 1 { Cow::Borrowed("\n") } else { Cow::Owned("\n".repeat(count)) };
-                self.push(Piece { tags: self.tags.clone(), ..Piece::plain(breaks) }, None);
+                self.push(Piece { tags: self.tags.clone(), ..Piece::plain("\n") }, None);
             }
             Some(Directive::Open(tag)) => self.tags.push(tag),
             Some(Directive::Close(tag)) => {
