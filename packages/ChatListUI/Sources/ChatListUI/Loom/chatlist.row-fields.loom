@@ -18,7 +18,7 @@ export func rowDate(timestamp, clock) = dates.messageListDate(timestamp, clock.d
 
 func dateOverride(context, date) = context.sponsored ? l10n("ChatList.SponsoredChannel")
     : context.psaType != nil ? psa(context.psaType)
-    : context.hasDraft ? "" : date
+    : context.hasDraft && context.showsDate != true ? "" : date
 
 func shortTimer(seconds) {
     let weeks = floor(seconds / 604800)
@@ -146,7 +146,7 @@ func deliveryReserve(chat, state) {
 
 func draftDateReserve(chat) {
     let context = chat.dateContext
-    return context == nil || context.hasDraft != true || context.sponsored == true || context.psaType != nil ? 0 : text.measure(chat.date, 12)[0]
+    return context == nil || context.hasDraft != true || context.showsDate == true || context.sponsored == true || context.psaType != nil ? 0 : text.measure(chat.date, 12)[0]
 }
 
 func titleReserve(chat, badge, state) = chat.peerless == true ? (chat.short == true ? 20 : 0)

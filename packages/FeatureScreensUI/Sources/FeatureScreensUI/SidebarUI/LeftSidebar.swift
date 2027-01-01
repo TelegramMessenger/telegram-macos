@@ -125,7 +125,7 @@ public final class LeftSidebar {
     private let session = LeftSidebarSession()
     private var dropArtwork: [String: SidebarFolderDropArtwork] = [:], dropWidth: CGFloat = 0
     private let firstRows = Promise<Bool>(), disposable = MetaDisposable()
-    private var rows: [Value] = [], premium = false
+    private var rows: [Value] = [], premium = false, isOtherUnread = false
     private var facts = SidebarWindowFacts(atLeadingEdge: true, underWindowButtons: true, fullScreen: false, skinTitlebar: false)
     private var editIconName = ""
     private var pushed: Value?, folderDrop: (any SidebarFolderDropTarget)?
@@ -139,7 +139,7 @@ public final class LeftSidebar {
         }
         return images
     }
-    public init?(_ context: any AccountContextProtocol, environment: SidebarUIEnvironment, filterData: Signal<SidebarState, NoError>, badges: Signal<ChatListFilterBadges, NoError>, frame: NSRect) {
+    public init?(_ context: any AccountContextProtocol, environment: SidebarUIEnvironment, filterData: Signal<SidebarState, NoError>, badges: Signal<ChatListFilterBadges, NoError>, isOtherUnread: Signal<Bool, NoError>, frame: NSRect) {
         guard let provider = context as? LoomUIContextProviding else { return nil }
         let images = LoomPickedImages(limit: 1, fallback: Self.folderImages(context, fallback: provider.loomImages))
         (session.environment, session.context) = (environment, context)
@@ -170,14 +170,15 @@ public final class LeftSidebar {
             view.onHostHide = { [weak drop] in drop?.exit() }
             view.onWindowChange = { [weak drop] change in if case .attachment(nil) = change { drop?.exit() } }
         }
-        let signal = combineLatest(queue: .mainQueue(), filterData, badges, appearanceSignal)
+        let signal = combineLatest(queue: .mainQueue(), filterData, badges, isOtherUnread, appearanceSignal)
         var first = true
-        disposable.set(signal.start(next: { [weak self] state, badges, _ in
+        disposable.set(signal.start(next: { [weak self] state, badges, isOtherUnread, _ in
             guard let self else { return }
             self.session.state = state
             self.premium = context.isPremium
             self.dropArtwork.removeAll()
-            self.rows = state.tabs.map { sidebarFolderRow($0, badge: badges.count(for: $0)) }
+            self.rows = state.tabs.map { sidebarFolderRow($0, badge: $0 == .allChats ? badges.all : badges.count(for: $0)) }
+            self.isOtherUnread = isOtherUnread
             self.editIconName = images.add(theme.icons[.folders_sidebar_edit])
             self.push(animated: !first)
             if first { self.firstRows.set(.single(true)) }
@@ -209,7 +210,7 @@ public final class LeftSidebar {
         let value = Value.record(LoomRecord([
             "scale": .double(Double(System.backingScale)), "rows": .list(rows), "selectedId": .string(String(session.state.selectedFilterId)), "premium": .bool(premium), "editIcon": .string(editIconName),
             "edge": .bool(facts.atLeadingEdge), "under": .bool(facts.underWindowButtons), "full": .bool(facts.fullScreen),
-            "skinBar": .bool(facts.skinTitlebar), "drawer": .bool(LoomSkinHost.slots.contains("chatList.leading")),
+            "skinBar": .bool(facts.skinTitlebar), "drawer": .bool(LoomSkinHost.slots.contains("chatList.leading")), "otherUnread": .bool(isOtherUnread),
             "tokens": LoomSkinHost.chat?.tokens ?? .record(LoomRecord()),
             "animated": .bool(animated && view?.window?.isVisible == true && view?.inLiveResize != true),
         ]))
