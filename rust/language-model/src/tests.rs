@@ -182,6 +182,20 @@ fn sentence_stops_of_more_scripts_end_sentences() {
 }
 
 #[test]
+fn emoji_outside_the_symbol_blocks_stay_with_the_sentence_before_them() {
+    check_sentences(&[
+        &["Добрый день.⭐ ", "Hello again."],
+        &["Сейчас 8 утра.⏰ ", "Hello again."],
+        &["Уже поздно.⌚ ", "Hello again."],
+        &["Готово!⭕ ", "Hello again."],
+        &["Всё ок.⬛⬜ ", "Hello again."],
+        &["Хорошо.🆗 ", "Hello again."],
+        &["Играем.🀄 ", "Hello again."],
+        &["Скоро.⏳ ", "Hello again."],
+    ]);
+}
+
+#[test]
 fn closing_quotes_and_brackets_stay_with_their_sentence() {
     assert!(!hides_a_language("„Wir treffen uns morgen am Bahnhof.“ Давайте встретимся там утром.", "ru"));
     check_sentences(&[
