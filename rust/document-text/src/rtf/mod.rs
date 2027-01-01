@@ -80,6 +80,7 @@ struct State {
     picture: bool,
     hidden: bool,
     deleted: bool,
+    alternative: bool,
 }
 
 impl State {
@@ -210,6 +211,12 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
                         }
                         self.stack.push(self.state);
                         self.state.owns = false;
+                        if self.state.alternative {
+                            self.state.alternative = false;
+                            if !self.rest.trim_ascii_start().starts_with(br"\*\ud") {
+                                self.state.dest = Destination::Skip;
+                            }
+                        }
                     } else {
                         let inner = self.state;
                         if inner.owns
@@ -598,6 +605,11 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
                 }
                 return Ok(());
             }
+            b"upr" => {
+                self.state.alternative = true;
+                return Ok(());
+            }
+            b"ud" => return Ok(()),
             b"uc" => {
                 self.state.fallback = value.unwrap_or(1).clamp(0, 255) as u8;
                 return Ok(());
