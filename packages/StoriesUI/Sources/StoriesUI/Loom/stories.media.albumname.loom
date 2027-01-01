@@ -11,6 +11,7 @@ meta borderState = "monochrome"
 
 import app
 import ui
+import "telegram:refusals"
 
 state renaming = false
 state monochrome = false
@@ -22,6 +23,7 @@ state opened = nil
 state finished = false
 state saving = false
 state submitted = ""
+state attempt = 0
 state unsaved = false from ui.unsaved(hasDraft())
 
 func hasDraft() = !finished && opened != nil && trim(name) != trim(opened)
@@ -60,6 +62,11 @@ on primary() {
         } else {
             submitted = title
             saving = true
+            attempt += 1
+            let own = attempt
+            after(saveReplyTimeout / 1000) {
+                if attempt == own && saving && !finished { ui.info(refusal("timeout")) }
+            }
             ui.publish(title)
         }
     }

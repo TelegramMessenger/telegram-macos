@@ -167,3 +167,46 @@ test "the original album name with a space added is not sent as a rename" {
     expectCall("ui.publish", count: 0)
     expectCall("ui.done", args: [], count: 1)
 }
+
+test "an album save with no answer says so after 30 seconds and keeps Create off" {
+    type("name", "Trips")
+    tap("primary")
+    advance(29999)
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    expect(saving)
+    tap("primary")
+    expectCall("ui.publish", count: 1)
+}
+
+test "Cancel closes the window after an album save has no answer" {
+    type("name", "Trips")
+    tap("primary")
+    advance(30000)
+    handle("secondary")
+    handle("discarded")
+    expectCall("ui.done", args: [], count: 1)
+}
+
+test "an album save answered in time shows no connection message" {
+    type("name", "Trips")
+    tap("primary")
+    advance(29999)
+    handle("saved")
+    advance(30000)
+    expectCall("ui.done", args: ["Trips"], count: 1)
+    expectCall("ui.info", count: 0)
+}
+
+test "a second album save after a refusal has its own limit" {
+    type("name", "Trips")
+    tap("primary")
+    advance(20000)
+    handle("failed")
+    tap("primary")
+    advance(29999)
+    expectCall("ui.info", count: 1)
+    advance(1)
+    expectCall("ui.info", count: 2)
+}
