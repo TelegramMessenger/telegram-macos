@@ -131,7 +131,7 @@ final class SkinPaletteTests: XCTestCase {
     func testPanelInsetsDoNotRequireAHeaderOrComposerBand() throws {
         defer { TelegramSkins.applyChrome(nil) }
         TelegramSkins.applyChrome(try package("panel", style: ##"{"chatHeader":{"panels":"bar"},"composer":{"panels":"bar"},"chatListButtons":"title","tokens":{"pinnedPanelHeight":49,"requestsPanelHeight":33}}"##).style)
-        XCTAssertEqual(LoomSkinHost.chatMetrics(for: "chat.screen"), ["panelInset": 0, "composerPanelInset": 0, "pinnedPanelHeight": 49, "requestsPanelHeight": 33,
+        XCTAssertEqual(LoomSkinHost.chatMetrics(for: "chat.screen"), ["panelInset": 0, "composerPanelInset": 0,
                                                                           "tokens": ["pinnedPanelHeight": 49, "requestsPanelHeight": 33]])
         XCTAssertEqual(LoomSkinHost.chat?.titleActionWidth, 38)
         TelegramSkins.applyChrome(try JSONDecoder().decode(LoomSkinStyle.self, from: Data(##"{"chatListButtons":"sidebar","tokens":{"chatListBarHeight":54}}"##.utf8)))
@@ -155,7 +155,7 @@ final class SkinPaletteTests: XCTestCase {
         TelegramSkins.applyChrome(style)
         XCTAssertEqual(LoomSkinHost.chat?.chatNameFontSize, 13)
         XCTAssertEqual(LoomSkinHost.chatMetrics(for: "chat.screen"), [
-            "headerBand": 54, "avatarLimit": 0, "searchFirst": 1, "composer": "bar",
+            "headerBand": 54, "avatarLimit": 0, "composer": "bar",
             "tokens": ["chatHeaderHeight": 54, "chatNameFontSize": 13, "chatHeaderSearchFirst": 1]
         ])
         XCTAssertEqual(LoomSkinHost.chatMetrics(for: "auth.code"), .record(LoomRecord()))

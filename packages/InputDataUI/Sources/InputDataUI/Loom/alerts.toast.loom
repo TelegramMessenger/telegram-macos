@@ -17,16 +17,16 @@ state hasCallback = false
 state maxWidth = 480
 state icon = ["name": "", "width": 0, "height": 0]
 state box = ["width": 0, "height": 0]
-state timing = ["fadeIn": 0, "fadeOut": 0, "duration": 0]
+state timing = [:]
 state acted = false
 state closed = false
 state shown = false
 state hiding = false
 
 func readingSeconds(body, heading) = max(min(count(body + (heading == "" ? "" : " " + heading)) * 60 / 180 / 6, 10), 5)
-func showSeconds() = seconds > 0 ? seconds : (kind == "success" ? 1 : (timing.duration > 0 ? timing.duration / 1000 : readingSeconds(text, title)))
-func visibility() = hiding ? 0 : (shown || timing.fadeIn == 0 ? 1 : 0)
-func fadeSeconds() = (hiding ? timing.fadeOut : timing.fadeIn) / 1000
+func showSeconds() = seconds > 0 ? seconds : (kind == "success" ? 1 : ((timing.duration ?? 0) > 0 ? timing.duration / 1000 : readingSeconds(text, title)))
+func visibility() = hiding ? 0 : (shown || (timing.fadeIn ?? 0) == 0 ? 1 : 0)
+func fadeSeconds() = ((hiding ? timing.fadeOut : timing.fadeIn) ?? 0) / 1000
 func titleWidth() = max(1, min(380, maxWidth - 120))
 func textWidth() = max(1, min(400, maxWidth - 80))
 func chrome() = forceDark ? ["isDark": true, "tint": "#292b36"] : nil
@@ -56,14 +56,14 @@ on appear() {
     if kind == "text" {
         toast.announce(spoken())
     }
-    if timing.fadeOut > 0 {
+    if (timing.fadeOut ?? 0) > 0 {
         after(showSeconds()) {
             if !closed {
                 hiding = true
             }
         }
     }
-    after(showSeconds() + timing.fadeOut / 1000) {
+    after(showSeconds() + (timing.fadeOut ?? 0) / 1000) {
         if !closed {
             closed = true
             ui.done("timeout")

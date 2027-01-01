@@ -872,7 +872,7 @@ test "a skin token lets the trailing menu cell overlap the one before it" {
 
 test "a skin token puts search before the call button" {
     expect(headerPlan(["w": 600, "h": 62, "inset": 12, "back": false, "search": true, "menu": true, "call": true, "titled": true, "titleW": 100, "titleRaw": 100, "statusW": 80, "statusRaw": 80, "activity": 0, "avatar": 36, "companions": 0, "stripMetrics": ["headerBand": 54, "avatarLimit": 0]]).bar.buttons == ["call", "search", "menu"])
-    expect(headerPlan(["w": 600, "h": 62, "inset": 12, "back": false, "search": true, "menu": true, "call": true, "titled": true, "titleW": 100, "titleRaw": 100, "statusW": 80, "statusRaw": 80, "activity": 0, "avatar": 36, "companions": 0, "stripMetrics": ["headerBand": 54, "avatarLimit": 0, "searchFirst": 1]]).bar.buttons == ["search", "call", "menu"])
+    expect(headerPlan(["w": 600, "h": 62, "inset": 12, "back": false, "search": true, "menu": true, "call": true, "titled": true, "titleW": 100, "titleRaw": 100, "statusW": 80, "statusRaw": 80, "activity": 0, "avatar": 36, "companions": 0, "stripMetrics": ["headerBand": 54, "avatarLimit": 0, "tokens": ["chatHeaderSearchFirst": 1]]]).bar.buttons == ["search", "call", "menu"])
 }
 
 test "the desktop bar draws a flat band and line instead of glass" {
@@ -1412,7 +1412,7 @@ test "speaker synthesis starts visibly, carries the envelope, and clamps the sho
 
 test "panel heights come from the skin tokens and centre the panel content" {
     expect(panelHeights([:]).pinned == 40 && panelHeights([:]).groupcall == 40 && panelHeights([:]).pendingrequests == 36 && panelHeights([:]).translate == 36)
-    expect(panelHeights(["pinnedPanelHeight": 49, "callPanelHeight": 49, "requestsPanelHeight": 33, "translatePanelHeight": 36]) == [
+    expect(panelHeights(["tokens": ["pinnedPanelHeight": 49, "callPanelHeight": 49, "requestsPanelHeight": 33, "translatePanelHeight": 36]]) == [
         "monoforum": 40, "search": 40, "botmanager": 40, "pinned": 49, "groupcall": 49, "pendingrequests": 33, "translate": 36
     ])
     expect(panelHeight(["kind": "promo"], [:], 380, [:]) == 36 && panelHeight(["kind": "search", "tags": "t"], [:], 380, [:]) == 75)
@@ -1532,20 +1532,20 @@ test "Pinned replies retire independently across rapid direction changes" {
 }
 
 test "one column releases the info button even if the previous chat still offers its action" {
-    set(stripMetrics: ["searchFirst": 1, "tokens": ["peerSidebarWidth": 320]])
+    set(stripMetrics: ["tokens": ["chatHeaderSearchFirst": 1, "peerSidebarWidth": 320]])
     expect(headerButtons(["stripMetrics": stripMetrics, "back": true, "single": false, "search": true, "call": true, "info": true, "menu": true]) == ["search", "call", "infoPanel", "menu"])
     expect(headerButtons(["stripMetrics": stripMetrics, "back": true, "single": true, "search": true, "call": true, "info": true, "menu": true]) == ["search", "call", "menu"])
 }
 
 test "wide chat profile toggle is opt in and routes separately from plugins" {
-    expect(headerButtons(["search": true, "menu": true, "info": true, "stripMetrics": ["searchFirst": 1, "tokens": ["peerSidebarWidth": 320]]]) == ["search", "infoPanel", "menu"])
+    expect(headerButtons(["search": true, "menu": true, "info": true, "stripMetrics": ["tokens": ["chatHeaderSearchFirst": 1, "peerSidebarWidth": 320]]]) == ["search", "infoPanel", "menu"])
     expect(headerButtons(["search": true, "menu": true, "info": false, "stripMetrics": ["tokens": ["peerSidebarWidth": 320]]]) == ["search", "menu"])
     expect(headerButtons(["search": true, "menu": true, "info": true]) == ["search", "menu"])
     expect(headerClusterRoute("infoPanel", [:], false).effect == "infoPanel")
 }
 
 test "Saved Messages uses the sublist action with the single pane glyph" {
-    set(width: 480, stripMetrics: ["searchFirst": 1, "tokens": ["peerSidebarWidth": 320]],
+    set(width: 480, stripMetrics: ["tokens": ["chatHeaderSearchFirst": 1, "peerSidebarWidth": 320]],
         doc: ["on": true, "bar": true, "height": 54, "buttons": ["forum"], "done": false,
             "cluster": ["shown": true, "x": 356, "y": 7, "w": 40, "h": 40]],
         cluster: ["saved": true, "chats": true, "open": true, "duration": 0,

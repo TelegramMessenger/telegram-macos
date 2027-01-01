@@ -62,10 +62,10 @@ enum LoomAlertsBackend {
         let timing = LoomSkinHost.toast(screen: "alerts.toast"), libraries = LoomLibraries([LoomTelegramLibraries.library("toast")])
         libraries.implementAction("toast.announce") { args, _ in Platform.current.accessibility.announce(args[0].text) }
         libraries.implementAction("toast.invoke") { args, _ in request.callback?(args.first?.text ?? "") }
-        let state: [String: Value] = ["timing": timing.record, "text": .string(request.text), "title": .string(request.title ?? ""), "button": .string(request.button ?? ""), "seconds": .double(request.seconds ?? 0),
+        let state: [String: Value] = ["timing": .record(timing), "text": .string(request.text), "title": .string(request.title ?? ""), "button": .string(request.button ?? ""), "seconds": .double(request.seconds ?? 0),
                                       "forceDark": .bool(request.forceDark), "hasCallback": .bool(request.callback != nil)]
         guard let close = present("alerts.toast", element: "toast", state: state, native: ["libraries": libraries], look: (request.theme as? TelegramPresentationTheme) ?? theme, clickable: request.button != nil || request.callback != nil,
-                                  fades: timing.fadeIn > 0, isNotice: false, for: window, onClose: request.closed) else {
+                                  fades: (timing["fadeIn"]?.asInt ?? 0) > 0, isNotice: false, for: window, onClose: request.closed) else {
             request.closed?()
             return nil
         }
@@ -74,8 +74,8 @@ enum LoomAlertsBackend {
 
     static func presentSuccessToast(for window: PlatformWindow, icon: LoomPixelImage, seconds: Double) -> (() -> Void)? {
         let timing = LoomSkinHost.toast(screen: "alerts.toast"), size = icon.backingSize
-        let state: [String: Value] = ["timing": timing.record, "kind": "success", "seconds": .double(seconds), "icon": ["name": "toast:icon", "width": .double(Double(size.width)), "height": .double(Double(size.height))]]
-        return present("alerts.toast", element: "success", state: state, native: ["images": LoomClosureImageSource(prefix: "toast:icon") { _ in icon }], fades: timing.fadeIn > 0, for: window)
+        let state: [String: Value] = ["timing": .record(timing), "kind": "success", "seconds": .double(seconds), "icon": ["name": "toast:icon", "width": .double(Double(size.width)), "height": .double(Double(size.height))]]
+        return present("alerts.toast", element: "success", state: state, native: ["images": LoomClosureImageSource(prefix: "toast:icon") { _ in icon }], fades: (timing["fadeIn"]?.asInt ?? 0) > 0, for: window)
     }
 
     static func presentProgress(_ window: HandlerWindow, cancellable: Bool, cancelOnDismiss: Bool, cancel: @escaping () -> Void) -> (() -> Void)? {

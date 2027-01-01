@@ -385,7 +385,7 @@ public extension ModalPresentable {
         switch action {
         case "askEscape":
             let navigation = self as? LoomNavigationHost
-            let result = navigation?.modalOptions.onEscape?() ?? navigation?.controller.escapeKeyAction() ?? escapeKeyAction()
+            let result = navigation?.controller.escapeKeyAction() ?? escapeKeyAction()
             if result == .rejected {
                 if let navigation, navigation.stack.count > 1 { navigation.back() } else { _ = modal.route("rejected") }
             }
@@ -462,21 +462,23 @@ public extension LoomNavigationHost {
 }
 
 extension LoomNavigationHost: ModalPresentable {
-    public var closable: Bool { modalOptions.isClosable }
+    private var box: LoomSkinBox? { self as? LoomSkinBox }
+    private var rootMeta: LoomRecord? { box == nil ? (stack.first as? LoomScreenController)?.meta : nil }
+    public var closable: Bool { rootMeta?["closable"]?.isTruthy != false }
     public var shouldCloseAllTheSameModals: Bool { true }
-    public var background: PlatformColor { modalOptions.dynamicBackground?() ?? PlatformColor(UInt32(ContainerLayout.metric("dimRGB")), ContainerLayout.metric("dim")) }
-    public var cornerRadius: CGFloat { modalOptions.radius ?? (modalOptions.fillsWindow ? 0 : ContainerLayout.metric("modalCorner")) }
-    public var chromeScreenId: String? { modalOptions.chromeScreen }
-    public var chromePlacement: Value? { modalOptions.placement }
-    public var dynamicSize: Bool { modalOptions.fillsWindow }
+    public var background: PlatformColor { dynamicSize ? PlatformColor(stack[0].backdorColor) : box.flatMap { LoomSkinHost.dim($0.placement) } ?? PlatformColor(UInt32(ContainerLayout.metric("dimRGB")), ContainerLayout.metric("dim")) }
+    public var cornerRadius: CGFloat { dynamicSize ? 0 : LoomSkinHost.cornerRadius(ContainerLayout.metric("modalCorner"), screen: chromeScreenId) }
+    public var chromeScreenId: String? { box?.screenId }
+    public var chromePlacement: Value? { (box?.placement).map(Value.record) }
+    public var dynamicSize: Bool { rootMeta?["fullScreen"]?.isTruthy == true }
     public var chromePage: LoomScreenController? { controller as? LoomScreenController }
     public var chromeFacts: LoomRecord {
         let page = chromePage, root = stack.first as? LoomScreenController
         page?.syncBarButtons()
         var facts = page.map { $0.chromeFacts($0.meta) } ?? ["title": .string(controller.defaultBarTitle)]
         (facts["bare"], facts["directory"], facts["buttons"]) = (.bool(controller.barHeight == 0), page?.slotValue("directoryId") ?? .null, .list(page?.barButtonActions ?? []))
-        return ["depth": .int(stack.count), "layer": .bool(hidesBarChromeAboveRoot), "placed": .bool(modalOptions.chromeScreen != nil), "page": .record(facts),
-                "root": modalOptions.footerMeta.flatMap { meta in root.map { .record($0.chromeFacts(meta)) } } ?? .null]
+        return ["depth": .int(stack.count), "layer": .bool(hidesBarChromeAboveRoot), "placed": .bool(box != nil), "page": .record(facts),
+                "root": (box?.footerMeta).flatMap { meta in root.map { .record($0.chromeFacts(meta)) } } ?? .null]
     }
     public func handlePrimary(directInput: Bool = false) { (stack.first as? LoomScreenController)?.handle("primary", directInput: directInput) }
     public func headerAction(_ name: String) {

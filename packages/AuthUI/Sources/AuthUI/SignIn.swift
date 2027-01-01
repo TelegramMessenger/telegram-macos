@@ -28,11 +28,7 @@ public final class SignIn {
         modal = LoomNavigationHost(type(of: screen), screen, window)
         modal._frameRect = frame
         modal.alwaysAnimate = true
-        let options = modal.modalOptions
-        options.fillsWindow = screen.meta["fullScreen"]?.isTruthy == true
-        options.isClosable = screen.meta["closable"]?.isTruthy != false
-        options.dynamicBackground = { [weak screen] in (screen?.backdorColor).map { PlatformColor($0) } ?? .clear }
-        options.onEscape = { [weak screen] in screen?.handle("escape") == true ? .invoked : .rejected }
+        screen.hostedEscape = { [weak screen] in screen?.handle("escape") == true ? .invoked : .rejected }
         account.shouldBeServiceTaskMaster.set(.single(.now))
     }
 
