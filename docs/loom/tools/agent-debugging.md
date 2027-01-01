@@ -166,7 +166,7 @@ On the historical Create Skin fixture, replacing @FormPage with a ScrollView con
 
 ## Parallel previews
 
-Run `loom previews @PromptFieldFrame '[{"skin":"all","theme":"both","width":340,"height":100}]' /tmp/fields.png --json` from the repository. The sheet contains six labeled tiles for the built-in, desktop-base and tdesktop implementations. Each result has changes relative to the first. Independent CLI candidates compile on up to three workers. Isolated views render on the main thread.
+Run `loom previews @PromptFieldFrame '[{"skin":"all","theme":"both","width":340,"height":100}]' /tmp/fields.png --json` from the repository. The sheet contains six labeled tiles for the built-in, desktop-base and tdesktop implementations. Each result has changes relative to the first.
 
 Use `loom_previews({"screen":"input.text","variants":[{"label":"Base"},{"label":"Narrow","width":280,"scale":2,"scenario":"typed"}]})`. Supply component in place of screen for a contract sample. Variants also accept height and an edits array in the loom_edit_screen format. No candidate is installed. Limit the expanded sheet to 12 variants and 16 million source pixels. Comparing the historical FormPage with the PromptInput edit returned moved [[34,22],[20,23]] and resized [[252,28],[300,28]] for text.
 

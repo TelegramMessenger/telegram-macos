@@ -1,13 +1,6 @@
 // swift-tools-version:5.9
 import PackageDescription
 
-var commandLine = Target.Dependency.product(name: "LoomTools", package: "Loom")
-#if os(macOS)
-if Context.environment["LOOM_PORTABLE"] != "1" {
-    commandLine = .product(name: "LoomCommandLine", package: "Loom")
-}
-#endif
-
 let package = Package(
     name: "LoomTelegramCLI",
     platforms: [.macOS(.v10_13)],
@@ -28,7 +21,7 @@ let package = Package(
                 .product(name: "ContentDigest", package: "BoundedInflate"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomDeveloperClient", package: "LoomStore"),
-                commandLine,
+                .product(name: "LoomTools", package: "Loom"),
                 .product(name: "LoomCompiler", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
