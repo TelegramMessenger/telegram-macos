@@ -136,17 +136,19 @@ fn repeats_label(label: &str, url: &str, decoded: &mut Vec<u8>) -> bool {
     }
     decoded.clear();
     decoded.extend_from_slice(&target.as_bytes()[..first]);
+    let mut in_path = !target[..first].contains(['?', '#']);
     let mut bytes = target.bytes().skip(first);
     while let Some(byte) = bytes.next() {
         if byte == b'%' {
             let mut digit = || (bytes.next()? as char).to_digit(16);
             let (Some(high), Some(low)) = (digit(), digit()) else { return false };
             let value = (high * 16 + low) as u8;
-            if value == b'#' {
+            if value == b'#' || value == b'?' && in_path {
                 return false;
             }
             decoded.push(value);
         } else {
+            in_path &= !matches!(byte, b'?' | b'#');
             decoded.push(byte);
         }
     }
