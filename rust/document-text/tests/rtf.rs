@@ -376,6 +376,17 @@ fn single_byte_text_tracks_fonts_fallbacks_and_groups() {
 }
 
 #[test]
+fn a_control_word_is_the_fallback_of_an_rtf_unicode_letter() {
+    for (body, text) in [
+        (r"\uc1\u8722\endash 42", "−42"),
+        (r"\uc2\u8220\ldblquote\~1", "“1"),
+    ] {
+        let read = rtf::read(&document(body), true, |_| false).map(|read| read.text);
+        assert_eq!(read.as_deref(), Some(text), "{body}");
+    }
+}
+
+#[test]
 fn only_a_narrow_font_of_one_width_makes_code() {
     for (font, is_code) in [
         (r"\fbidi \fmodern\fcharset128\fprq1{\*\panose 02020609040205080304}MS Mincho{\*\falt \'82\'6c}", false),
