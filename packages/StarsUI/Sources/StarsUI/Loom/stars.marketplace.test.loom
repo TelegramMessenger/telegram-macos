@@ -417,3 +417,27 @@ test "the search icon in the gift market says its name and activates search" {
     tap("searchIcon")
     expect(searchFocused)
 }
+
+test "the gifts that are not for sale open again after Close while their first page loads" {
+    fixture("unlisted-slow")
+    tap("viewUnlisted")
+    expect(fetchingUnlisted)
+    tap("close")
+    tap("viewUnlisted")
+    expect(offMarket)
+    expectCall("gifts.unlisted", args: [true, ""], count: 2)
+    advance(200)
+    expect(count(offers) == 1 && offers[0].key == "sun")
+    advance(5000)
+    expect(count(offers) == 1 && offers[0].key == "sun")
+    expect(count(unavailable) == 1 && unavailable[0].key == "moon")
+    expect(nextUnlisted == nil && !fetchingUnlisted)
+}
+
+test "a refusal that comes after Close leaves no error for the next visit" {
+    fixture("unlisted-slow-error")
+    tap("viewUnlisted")
+    tap("close")
+    advance(5000)
+    expect(!unlistedError && !fetchingUnlisted)
+}

@@ -19,6 +19,34 @@
         }
       }
     },
+    "unlisted-slow": {
+      "state": {
+        "data": {
+          "ready": true, "market": true, "loading": false, "hasListingState": true, "unlistedCount": 2,
+          "sorting": "date", "stars": 100, "selected": [], "selectedCollections": [], "collections": [],
+          "attributes": [], "currencies": [], "selectedCurrencies": [], "listings": [], "listingCount": 0
+        }
+      },
+      "libraries": {
+        "gifts.unlisted": {
+          "sequence": [
+            {"value": {"cards": [{"id": "gift.old", "key": "old", "label": "Old", "height": 135}], "next": "old"}, "delayMs": 5000},
+            {"value": {"cards": [{"id": "gift.sun", "key": "sun", "label": "Sun", "height": 135}], "next": ""}, "delayMs": 100},
+            {"value": {"cards": [{"id": "gift.moon", "key": "moon", "label": "Moon", "height": 135}], "next": null}}
+          ]
+        }
+      }
+    },
+    "unlisted-slow-error": {
+      "state": {
+        "data": {
+          "ready": true, "market": true, "loading": false, "hasListingState": true, "unlistedCount": 2,
+          "sorting": "date", "stars": 100, "selected": [], "selectedCollections": [], "collections": [],
+          "attributes": [], "currencies": [], "selectedCurrencies": [], "listings": [], "listingCount": 0
+        }
+      },
+      "libraries": {"gifts.unlisted": {"error": "failed", "delayMs": 5000}}
+    },
     "pending": {
       "state": {
         "craft": true,
