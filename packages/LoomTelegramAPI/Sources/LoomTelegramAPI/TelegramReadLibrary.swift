@@ -331,39 +331,18 @@ extension TelegramReadSource {
     public var exampleSnippet: String {
         let short = rawValue.split(separator: ".").last.map(String.init) ?? "value"
         let required = parameters.dropLast(parameters.reversed().prefix(while: \.omittable).count)
-        let sampleArgs = required.map { param -> String in
-            let sample: String
-            switch param.kind {
-            case .peerId: sample = "\"peer:2:42\""
-            case .messageId: sample = "\"message:2:42:0:7\""
-            case .mediaId: sample = "\"media:0:3\""
-            case .chatFolder, .stickerNamespace, .packNamespace, .stickerScope, .mediaFilter, .searchFilter, .searchScope,
-                 .chatFilter, .memberFilter, .callScope, .emojiCategoryKind, .giftFilter, .giftSort,
-                 .eventFilter, .callEventScope, .translationTone, .windowDirection, .starsDirection:
-                sample = "\"\(param.kind.choices[0])\""
-            case .packName: sample = "\"Animals\""
-            case .dayDate: sample = "\"2026-01-01\""
-            case .cursor: sample = "\"next-page\""
-            case .messageCursor: sample = "\"m:2:42:0:7:0\""
-            case .chatCursor: sample = "\"c:2:42:-1:0:7:0\""
-            case .reactionKey: sample = "\"👍\""
-            case .messageLink: sample = "\"https://t.me/example/7\""
-            case .bool: sample = "true"
-            case .count, .starsCount, .analyticsMaxMessages: sample = "30"
-            case .topWordsLimit, .contextWindow, .threadDepth: sample = "5"
-            case .integer, .int32, .offset, .tzOffset, .muteDuration: sample = "0"
-            case .scheduleTimestamp: sample = "1796000000"
-            case .int64: sample = "\"0\""
-            case .strings: sample = "[]"
-            case .pollOptions: sample = "[\"Yes\", \"No\"]"
-            case .int64s: sample = "[]"
-            case .peerIds: sample = "[\"peer:2:42\"]"
-            case .messageIds, .nonemptyMessageIds: sample = "[\"message:2:42:0:7\"]"
-            case .string, .writeText, .draftText, .pollQuestion: sample = "\"Example\""
-            }
-            return "\(param.name): \(sample)"
-        }.joined(separator: ", ")
+        let sampleArgs = required.map { "\($0.name): \(literal(TelegramAPICatalog.sampleArgument($0.kind)))" }.joined(separator: ", ")
         return "state \(short) = nil from \(rawValue)(\(sampleArgs))"
+    }
+
+    private func literal(_ value: Value) -> String {
+        switch value {
+        case let .string(text): return "\"\(text)\""
+        case let .list(items): return "[" + items.map(literal).joined(separator: ", ") + "]"
+        case let .bool(flag): return flag ? "true" : "false"
+        case let .int(number): return String(number)
+        default: return "nil"
+        }
     }
 
     public var asyncExampleSnippet: String {
