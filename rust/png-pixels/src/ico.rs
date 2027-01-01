@@ -62,7 +62,7 @@ impl Layout {
             return None;
         }
         let depth = usize::from(u16_le(bytes, 14));
-        if !matches!(depth, 1 | 4 | 8 | 24 | 32) {
+        if !matches!(depth, 1 | 4 | 8 | 16 | 24 | 32) {
             return None;
         }
         let max_colors: u32 = if depth <= 8 { 1 << depth } else { 0 };
@@ -254,6 +254,21 @@ fn decode_bitmap(bytes: &[u8], frame: Frame) -> Option<Pixels> {
                 {
                     let [b, g, r] = *src;
                     *dst = apply_mask([r, g, b, 255], mask_opaque(mask_row, x));
+                }
+            }
+        }
+        16 => {
+            let src_masks = &bytes[layout.mask..layout.mask + layout.mask_row * height];
+            let level = |word: u16| (((word & 31) * 255 + 15) / 31) as u8;
+            for ((dst_row, src_row), mask_row) in
+                dst_rows.rev().zip(src_pixels.chunks_exact(layout.row)).zip(src_masks.chunks_exact(layout.mask_row))
+            {
+                for (x, (dst, src)) in
+                    dst_row.as_chunks_mut::<4>().0.iter_mut().zip(src_row.as_chunks::<2>().0).enumerate()
+                {
+                    let word = u16::from_le_bytes(*src);
+                    let rgba = [level(word >> 10), level(word >> 5), level(word), 255];
+                    *dst = apply_mask(rgba, mask_opaque(mask_row, x));
                 }
             }
         }
