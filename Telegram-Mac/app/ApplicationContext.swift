@@ -276,7 +276,7 @@ final class AuthorizedApplicationContext: NSObject {
     @objc private func handleFullScreenWillChange(_ _: Notification) { isInFullScreenTransition = true }
 
     @objc private func handleScaleLayout() {
-        applyWindowChrome(forState: split.state.legacy)
+        applyWindowChrome(forState: split.state)
         panes.updateTrailing()
         split.layoutSubtreeIfNeeded()
     }
@@ -288,7 +288,7 @@ final class AuthorizedApplicationContext: NSObject {
             guard let self else { return }
             self.windowChromeScheduled = false
             let previous = self.appliedChromeMode
-            self.applyWindowChrome(forState: self.split.state.legacy)
+            self.applyWindowChrome(forState: self.split.state)
             guard self.appliedChromeMode != previous, let contentView = self.window.contentView else { return }
             self.split.view.needsLayout = true
             contentView.needsLayout = true
@@ -309,10 +309,10 @@ final class AuthorizedApplicationContext: NSObject {
 
     @objc private func handleFullScreenDidChange(_ _: Notification) {
         isInFullScreenTransition = false
-        panes.updateChrome(for: split.state.legacy)
+        panes.updateChrome(for: split.state)
         if pendingApplyWindowChrome {
             pendingApplyWindowChrome = false
-            applyWindowChrome(forState: self.split.state.legacy)
+            applyWindowChrome(forState: self.split.state)
         }
     }
 

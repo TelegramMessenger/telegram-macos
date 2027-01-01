@@ -88,7 +88,8 @@ final class LiveRegistryTests: XCTestCase {
         let registry = LoomLiveRegistry(root: root, prelude: "", libraries: .standard)
         registry.register(id: id, bundledSource: bundled)
         let subscription = registry.revisions.subscribe(id: id) {
-            split.applySidebarSide(LoomSplitSidebarSide(document: registry.revisions.snapshot(for: self.id)?.document), animated: true)
+            let side = registry.revisions.snapshot(for: self.id)?.document.meta["layout"]?.asString
+            split.updateSidebarLayout(animated: true) { split.sidebarSide = side.flatMap(LoomSplitSidebarSide.init(rawValue:)) ?? .leading }
         }
         try write(layout("trailing"))
         XCTAssertTrue(waitUntil { split.sidebarSide == .trailing })
