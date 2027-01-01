@@ -1,6 +1,5 @@
 import Foundation
 import LoomCore
-import PlatformTestSupport
 import XCTest
 @testable import PeerInfoUI
 

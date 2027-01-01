@@ -3,7 +3,6 @@ import FeatureNavigation
 import Foundation
 @testable import InputDataUI
 import LoomUI
-import PlatformTestSupport
 import SwiftSignalKit
 import TelegramCore
 import XCTest

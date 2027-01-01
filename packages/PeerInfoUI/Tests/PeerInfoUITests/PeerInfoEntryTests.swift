@@ -1,5 +1,4 @@
 @_spi(Testing) import AccountTestSupport
-import PlatformTestSupport
 import Foundation; import PlatformServices
 import HostedRows
 import InputDataUI
