@@ -46,13 +46,6 @@ extension PopoverSurface: PopoverPanel {}
 extension FloatingPreview: FloatingPicture {}
 extension LoomHostedSpritePipeline.Mask: SpriteMask {}
 
-extension ModalOverlayPresentation: ModalOverlay {
-    public var overlay: HandlerWindow { window }
-    public var main: HandlerWindow? { mainWindow }
-    public func covers(_ window: HandlerWindow) -> Bool { (window as? Window).map(contains) ?? false }
-    public func onClose(_ close: @escaping (HandlerWindow) -> Void) { setCloseHandler { close($0) } }
-}
-
 extension LoomHostedMetalLayer: SpriteSurface {
     public func point(_ point: CGPoint, in other: SpriteSurface) -> CGPoint { (other as? LoomHostedMetalLayer).map { convert(point, to: $0) } ?? point }
 }
