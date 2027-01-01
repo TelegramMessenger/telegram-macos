@@ -71,6 +71,13 @@ fn initials(word: &str) -> bool {
     })
 }
 
+fn greek(text: &str) -> bool {
+    text.chars().any(|character| {
+        matches!(character, '\u{370}'..='\u{3ff}' | '\u{1f00}'..='\u{1fff}')
+            && character.is_alphabetic()
+    })
+}
+
 fn word_mark(words: &[CaptionWord<'_>], index: usize) -> Mark {
     let word = bare(words[index].text);
     let article = index > 0
@@ -88,6 +95,17 @@ fn word_mark(words: &[CaptionWord<'_>], index: usize) -> Mark {
         });
     if continued {
         return Mark::None;
+    }
+    let question = words[index]
+        .text
+        .trim_end_matches(|character| "\"'”’»)]}".contains(character))
+        .ends_with([';', '\u{37e}']);
+    if question
+        && words[index.saturating_sub(1)..=index]
+            .iter()
+            .any(|word| greek(word.text))
+    {
+        return Mark::Sentence;
     }
     last_mark(words[index].text)
 }
@@ -456,5 +474,14 @@ mod tests {
         );
         assert_eq!(phrases("Das gilt z. B. wenn es regnet."), [0..7]);
         assert_eq!(phrases("Это так, т. е. они правы."), [0..6]);
+    }
+
+    #[test]
+    fn the_greek_question_mark_ends_a_sentence() {
+        for mark in [";", "\u{37e}"] {
+            let text = format!("Πώς είσαι σήμερα{mark} Είμαι πολύ καλά.");
+            assert_eq!(phrases(&text), [0..3, 3..6]);
+        }
+        assert_eq!(phrases("We waited all day; nobody came."), [0..6]);
     }
 }
