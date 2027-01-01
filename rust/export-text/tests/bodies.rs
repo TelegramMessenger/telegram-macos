@@ -82,6 +82,18 @@ fn named_links_to_a_host_with_combining_signs_or_an_underscore_open_the_website(
 }
 
 #[test]
+fn named_links_recognize_the_domain_separators_of_east_asian_keyboards() {
+    for target in ["例え。テスト/記事", "example．com:8443/news", "example｡com?q=1"] {
+        let expected = format!(r#"<a href="https://{target}">Open the agenda</a>"#);
+        assert_eq!(String::from_utf8(single_message_html(&named_link(target)).unwrap()).unwrap(), expected);
+    }
+    for target in ["docs/例え。テスト", "example。。com", "。/index.html"] {
+        let expected = format!(r#"<a href="{target}">Open the agenda</a>"#);
+        assert_eq!(String::from_utf8(single_message_html(&named_link(target)).unwrap()).unwrap(), expected);
+    }
+}
+
+#[test]
 fn named_links_keep_explicit_schemes_and_relative_targets() {
     for target in [
         "http://telegram.org/blog",
