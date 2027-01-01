@@ -399,9 +399,7 @@ func drawChatSecretPhoto(arguments: TransformImageArguments, data: ImageRenderDa
 }
 
 func drawConcealedMedia(_ image: LoomPixelImage?, size: CGSize, arguments: TransformImageArguments, scale: CGFloat) -> LoomPicture? {
-    arguments.layered(scale: scale, rect: arguments.centered(size, scale: scale), blurred: image, image: nil, isHighQuality: true) { drawing in
-        if arguments.underfills { drawing.fill(arguments.drawingRect, blend: .copy) }
-    }
+    arguments.composed(PictureRule(under: .underfills), size: size, scale: scale, blurred: image)
 }
 
 private func chatMessagePhotoThumbnailDatas(account: Account, imageReference: ImageMediaReference) -> Signal<ImageRenderData, NoError> {
@@ -460,7 +458,7 @@ func concealedMediaImage(_ data: Data?, identity: String? = nil) -> LoomPixelIma
     data.flatMap { decodeFullMediaImage($0, identity: identity) }.flatMap(concealedMediaImage)
 }
 
-private func concealedMediaImage(_ image: LoomPixelImage) -> LoomPixelImage? {
+func concealedMediaImage(_ image: LoomPixelImage) -> LoomPixelImage? {
     blurredMediaImage(image, size: image.size.aspectFilled(CGSize(width: 20, height: 20)), strong: false)
         .flatMap { blurredMediaImage($0, size: image.size.aspectFitted(CGSize(width: 100, height: 100)), strong: false) }
 }
@@ -523,14 +521,6 @@ public extension TransformImageArguments {
         CGRect(origin: CGPoint(x: floorToScreenPixels(scale, (boundingSize.width - size.width) / 2), y: floorToScreenPixels(scale, (boundingSize.height - size.height) / 2)), size: size)
     }
 
-    var fillsBackdrop: Bool {
-        guard boundingSize != imageSize else { return false }
-        switch resizeMode {
-        case .blurBackground, .fill, .fillTransparent: return true
-        case .none, .imageColor: return false
-        }
-    }
-
     func picture(scale: CGFloat, isHighQuality: Bool = true, _ draw: (inout LoomPictureDrawing) -> Void) -> LoomPicture? {
         var drawing = LoomPictureDrawing(size: drawingSize, scale: scale.isZero ? System.backingScale : scale)
         drawing.isHighQuality = isHighQuality
@@ -538,32 +528,13 @@ public extension TransformImageArguments {
         return drawing.render(corners: corners)
     }
 
-    func layered(scale: CGFloat, rect: CGRect, blurred: LoomPixelImage?, image: LoomPixelImage?, isHighQuality: Bool, quality: LoomPictureDrawing.Quality = .medium, coversThumbnail: Bool = false,
-                 blend: LoomPictureDrawing.Blend = .copy, background: (inout LoomPictureDrawing) -> Void) -> LoomPicture? {
-        picture(scale: scale, isHighQuality: isHighQuality) { drawing in
-            background(&drawing)
-            if let blurred { drawing.draw(blurred, in: rect, quality: .low, blend: blend) }
-            if let image { drawing.draw(image, in: rect, quality: quality, blend: blurred == nil && !coversThumbnail ? blend : .normal) }
+    private func drawBackdrop(_ source: LoomPixelImage?, strong: Bool, fallback: LoomColor?, in drawing: inout LoomPictureDrawing) {
+        guard let source, let blurred = blurredMediaImage(source, size: source.size.aspectFitted(CGSize(width: 74, height: 74)), strong: strong) else {
+            drawing.fill(drawingRect, fallback, blend: .copy)
+            return
         }
-    }
-
-    func drawBackdrop(_ source: LoomPixelImage?, strong: Bool = true, fallback: LoomColor? = nil, in drawing: inout LoomPictureDrawing) {
-        guard fillsBackdrop else { return }
-        switch resizeMode {
-        case .blurBackground:
-            guard let source, let blurred = blurredMediaImage(source, size: source.size.aspectFitted(CGSize(width: 74, height: 74)), strong: strong) else {
-                drawing.fill(drawingRect, fallback, blend: .copy)
-                return
-            }
-            let filled = source.size.aspectFilled(boundingSize)
-            drawing.draw(blurred, in: CGRect(origin: CGPoint(x: (boundingSize.width - filled.width) / 2, y: (boundingSize.height - filled.height) / 2), size: filled), quality: strong ? .medium : .low, blend: .copy)
-            drawing.fill(drawingRect, theme.colors.background.withAlphaComponent(0.5).cgColor)
-        case let .fill(color):
-            drawing.fill(drawingRect, color, blend: .copy)
-        case .fillTransparent:
-            drawing.fill(drawingRect, theme.colors.transparentBackground, blend: .copy)
-        case .none, .imageColor:
-            break
-        }
+        let filled = source.size.aspectFilled(boundingSize)
+        drawing.draw(blurred, in: CGRect(origin: CGPoint(x: (boundingSize.width - filled.width) / 2, y: (boundingSize.height - filled.height) / 2), size: filled), quality: strong ? .medium : .low, blend: .copy)
+        drawing.fill(drawingRect, theme.colors.background.withAlphaComponent(0.5).cgColor)
     }
 }
