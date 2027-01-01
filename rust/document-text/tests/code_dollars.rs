@@ -44,3 +44,30 @@ fn formulas_outside_code_are_still_read() {
         assert_eq!(prepared(source).1, 1, "{source}");
     }
 }
+
+#[test]
+fn latex_quotes_of_one_formula_do_not_pair_with_those_of_the_next() {
+    for (source, count) in [
+        ("$\\text{``a''}$\n$\\text{``b''}$", 2),
+        ("$\\text{`a'}$\n$\\text{`b'}$", 2),
+        ("\\(\\text{``a''}\\)\n\\(\\text{``b''}\\)", 2),
+        ("$$\\text{``a''}$$\n$$\\text{``b''}$$", 2),
+        ("$$\n\\text{``a''}\n$$\n$$\n\\text{``b''}\n$$", 2),
+        ("\\[\n\\text{``a''}\n\\]\n\\[\n\\text{``b''}\n\\]", 2),
+        ("He said $\\text{`a'}$ and\nthen $\\text{`b'}$ too.", 2),
+        ("> $\\text{``a''}$\n> $\\text{``b''}$", 2),
+        ("> $$\n> \\text{``a''}\n> $$\n> $$\n> \\text{``b''}\n> $$", 2),
+        ("- $\\text{``a''}$\n  $\\text{``b''}$", 2),
+        ("| $\\text{``a''}$ |\n|---|\n| $\\text{``b''}$ |", 2),
+        ("\"$\\text{``a''}$\"\n\"$\\text{``b''}$\"", 2),
+        ("$\\text{`a'}$\nrun `x` now", 1),
+        ("It costs $5.\n`a\n$x$\nb`", 0),
+        ("It costs $5, run `a$\nb`", 0),
+        ("An open $ before `a\n$x$\nb`", 0),
+        ("`a$` then\n$x$", 1),
+        ("a ` b\n$\\text{`x'}$", 0),
+        ("`$\\text{``a''}$\n$\\text{``b''}$`", 0),
+    ] {
+        assert_eq!(prepared(source).1, count, "{source}");
+    }
+}

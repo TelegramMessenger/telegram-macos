@@ -709,15 +709,35 @@ fn hidden_ranges(text: &[u8], lines: &Lines) -> Vec<Range<usize>> {
     let mut chunk = Chunk::default();
     let mut unclosed = [0; 3];
     let mut from = 0;
+    let mut blocks = Formulas::default();
     for line in 0..lines.count() {
         let range = lines.range(line);
         if lines.is_fenced[line] || lines.is_indented_code[line] {
             continue;
         }
         let first = range.start + quote_prefix(&text[range.clone()], usize::MAX).1;
+        if from <= range.start
+            && has_formula_mark(&text[range.clone()])
+            && let Some(formula) = blocks.block_formula(text, lines, line)
+            && formula.quoted.as_deref().unwrap_or(&text[formula.latex.clone()]).contains(&b'`')
+        {
+            from = formula.ending.start;
+            continue;
+        }
+        let (content, _) = split_ending(&text[range.clone()]);
+        let has_ticks = content.contains(&b'`');
+        let mut closer = None;
+        let mut last_ticks = None;
         let mut index = from.max(range.start);
         while index < range.end {
             let byte = text[index];
+            if has_ticks
+                && matches!(byte, b'$' | b'\\')
+                && let Some(end) = formula_with_ticks(content, index - range.start, &mut closer, &mut last_ticks)
+            {
+                index = range.start + end;
+                continue;
+            }
             if byte == b'\\' {
                 index += 2;
                 continue;
@@ -774,6 +794,35 @@ fn hidden_ranges(text: &[u8], lines: &Lines) -> Vec<Range<usize>> {
         from = index;
     }
     hidden
+}
+
+fn formula_with_ticks(
+    line: &[u8],
+    at: usize,
+    closer: &mut Option<Option<usize>>,
+    last_ticks: &mut Option<Vec<(usize, usize)>>,
+) -> Option<usize> {
+    if !is_alone(line, at) {
+        return None;
+    }
+    let next = at + 1;
+    let (body, end) = match line.get(at)? {
+        b'$' if !is_digit(line, next) => find_double_dollars(line, next).or_else(|| find_dollars(line, next))?,
+        b'\\' if is_mark(line, next, b"(") => {
+            if closer.is_none_or(|found| found.is_some_and(|found| found < at + 2)) {
+                *closer = Some(find_unescaped(line, at + 2, b"\\)"));
+            }
+            let close = (*closer)??;
+            (at + 2..close, close + 2)
+        }
+        _ => return None,
+    };
+    let latex = &line[body.clone()];
+    let is_formula = latex.len() <= 3 * LONGEST_INLINE_FORMULA
+        && latex.contains(&b'`')
+        && utf16_length(latex) <= LONGEST_INLINE_FORMULA
+        && !cuts_code_span(line, &body, last_ticks);
+    is_formula.then_some(end)
 }
 
 fn opens_element(rest: &[u8], name: &[u8]) -> bool {
