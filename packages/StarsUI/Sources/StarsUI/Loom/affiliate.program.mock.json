@@ -34,6 +34,14 @@
         }
       ]
     },
+    "noAnswer": {
+      "libraries": {
+        "peers.connectAffiliate": {
+          "value": null,
+          "delayMs": 45000
+        }
+      }
+    },
     "error": {
       "libraries": {
         "peers.connectAffiliate": {
