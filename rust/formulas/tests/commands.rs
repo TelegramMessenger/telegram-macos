@@ -545,3 +545,10 @@ fn short_arrow_names_keep_direction_and_number_of_strokes() {
         }
     }
 }
+
+#[test]
+fn short_arithmetic_names_keep_binary_spacing() {
+    assert_same(r"x=\plusmn\sqrt a", r"x=\pm\sqrt a");
+    assert_same(r"a\sdot b", r"a\cdot b");
+    assert_same(r"u\bull v", r"u\bullet v");
+}

@@ -226,6 +226,7 @@ const ALIASES: &[(&str, &str)] = &[
     ("Harr", "Leftrightarrow"), ("lrArr", "Leftrightarrow"), ("Lrarr", "Leftrightarrow"),
     ("uarr", "uparrow"), ("uArr", "Uparrow"), ("Uarr", "Uparrow"),
     ("darr", "downarrow"), ("dArr", "Downarrow"), ("Darr", "Downarrow"),
+    ("plusmn", "pm"), ("sdot", "cdot"), ("bull", "bullet"),
     ("ratio", "vcentcolon"), ("coloncolon", "dblcolon"),
     ("natnums", "N"), ("reals", "R"), ("Reals", "R"), ("cnums", "Complex"),
     ("isin", "in"), ("exist", "exists"), ("empty", "emptyset"), ("sub", "subset"), ("sube", "subseteq"), ("supe", "supseteq"),
