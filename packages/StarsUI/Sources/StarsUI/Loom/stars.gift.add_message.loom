@@ -212,8 +212,7 @@ ZStack(alignment: .topLeading) {
                            limit: 0, id: "input", ink: "white")
                 .fillWidth()
                 .frame(height: draft.input.textHeight + fieldInset * 2, minHeight: 18 + fieldInset * 2, maxHeight: 120 + fieldInset * 2)
-                .margin(leading: 14, trailing: draft.input.emojiWidth + 46, top: inputTop(draft.input))
-                .offsetY(-fieldInset)
+                .margin(leading: 14, trailing: draft.input.emojiWidth + 46, top: inputTop(draft.input) - fieldInset)
                 .onChange { emit("edit", newValue.text ?? newValue, newValue.entities ?? []) }
                 .onTap { emit("send") }
             ZStack(alignment: .bottomTrailing) {
