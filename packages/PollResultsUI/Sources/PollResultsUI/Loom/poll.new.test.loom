@@ -683,6 +683,38 @@ test "the buttons beside a poll field say what they do and for which field" {
     expect(attachLabel("location", spokenName("Paris", "Option 1", "Option")) == "Location, Paris")
 }
 
+test "Tab after the last filled answer adds and focuses another answer" {
+    type("opt_2", "Tuesday")
+    focus("opt_2")
+    key("tab")
+    expect(count(options) == 3 && options[2].text == "")
+    expectCall("ui.focus", args: ["opt_3"], count: 1)
+    expectCall("messages.rewritePoll", count: 0)
+}
+
+test "Tab keeps its usual navigation before the last answer, on a blank or full list and going back" {
+    type("opt_1", "Monday")
+    focus("opt_1")
+    handle("key", args: ["tab", []])
+    focus("opt_2")
+    handle("key", args: ["tab", []])
+    type("opt_2", "Tuesday")
+    handle("key", args: ["tab", ["shift"]])
+    set(configuredLimit: 2)
+    handle("key", args: ["tab", []])
+    expect(count(options) == 2)
+    expectCall("ui.pass", count: 4)
+}
+
+test "Tab cannot add another answer to an existing poll" {
+    scenario("addOption")
+    type("opt_3", "Sunday")
+    focus("opt_3")
+    handle("key", args: ["tab", []])
+    expect(count(options) == 1)
+    expectCall("ui.pass", count: 1)
+}
+
 test "Return walks the fields of a new poll and sends nothing" {
     type("question", "When?")
     handle("submit", args: ["question"])
