@@ -52,10 +52,10 @@ public enum LoomSkinFolder {
     public static func packed(_ files: [String: String], versions: [String: Int] = contractVersions) throws -> Data {
         var input = request(versions)
         for (path, text) in files {
-            append(path, to: &input)
-            append(text, to: &input)
+            input.append(counted: path.utf8)
+            input.append(counted: text.utf8)
         }
-        return Data(try result(telegram_skin_folder_pack(0, input, input.count)))
+        return Data(try result(telegram_skin_folder_pack(0, input, input.count)).dropFirst())
     }
 
     public static func package(_ files: [String: String], versions: [String: Int] = contractVersions) throws -> [String: Any] {
@@ -85,45 +85,33 @@ public enum LoomSkinFolder {
     public static func files(_ package: Data, versions: [String: Int] = contractVersions) throws -> [String: String] {
         var input = request(versions)
         input.append(contentsOf: package)
-        var rest = try result(telegram_skin_folder_split(0, input, input.count))
+        var reader = TelegramRustReader(try result(telegram_skin_folder_split(0, input, input.count)))
+        reader.offset = 1
         var files = [String: String]()
         func field() throws -> String {
-            guard rest.count >= 4 else { throw Failure("The skin folder could not be converted.") }
-            let length = rest.prefix(4).reversed().reduce(0) { $0 << 8 | Int($1) }
-            rest = rest.dropFirst(4)
-            guard rest.count >= length else { throw Failure("The skin folder could not be converted.") }
-            defer { rest = rest.dropFirst(length) }
-            return String(decoding: rest.prefix(length), as: UTF8.self)
+            guard let text = reader.string() else { throw Failure("The skin folder could not be converted.") }
+            return text
         }
-        while !rest.isEmpty {
+        while reader.offset < reader.bytes.count {
             let path = try field()
             files[path] = try field()
         }
         return files
     }
 
-    private static func append(_ text: String, to input: inout [UInt8]) {
-        append(text.utf8.count, to: &input)
-        input.append(contentsOf: text.utf8)
-    }
-
-    private static func append(_ count: Int, to input: inout [UInt8]) {
-        for shift in stride(from: 0, to: 32, by: 8) { input.append(UInt8(truncatingIfNeeded: count >> shift)) }
-    }
-
     private static func request(_ versions: [String: Int]) -> [UInt8] {
         var input = [UInt8]()
-        append(versions.count, to: &input)
+        input.append(littleEndian: UInt32(versions.count))
         for (name, version) in versions {
-            append(name, to: &input)
-            append(String(version), to: &input)
+            input.append(counted: name.utf8)
+            input.append(counted: String(version).utf8)
         }
         return input
     }
 
-    private static func result(_ answer: TelegramRustAnswer) throws -> ArraySlice<UInt8> {
+    private static func result(_ answer: TelegramRustAnswer) throws -> [UInt8] {
         guard let bytes = answer.bytes, let state = bytes.first else { throw Failure("The skin folder could not be converted.") }
         guard state == 0 else { throw Failure(String(decoding: bytes.dropFirst(), as: UTF8.self)) }
-        return bytes.dropFirst()
+        return bytes
     }
 }

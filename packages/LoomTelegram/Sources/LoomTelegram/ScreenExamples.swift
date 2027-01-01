@@ -143,73 +143,51 @@ public enum LoomScreenExamples {
         return out
     }
 
-    private struct RawUse { let key, line, start, end, count: Int }
+    struct RawUse { let key, line, start, end, count: Int }
 
     private static func scanSources(_ sources: [String], vocabulary: LoomScreenExampleVocabulary) -> ([UInt8], [Int], [String], [[RawUse]]) {
         var input: [UInt8] = [], bases: [Int] = []
-        ScanWire.appendUInt32(UInt32(vocabulary.components.count), to: &input)
-        for item in vocabulary.components { ScanWire.appendString(item, to: &input) }
-        ScanWire.appendUInt32(UInt32(vocabulary.libraries.count), to: &input)
-        for item in vocabulary.libraries { ScanWire.appendString(item, to: &input) }
-        ScanWire.appendUInt32(UInt32(sources.count), to: &input)
+        input.append(littleEndian: UInt32(vocabulary.components.count))
+        for item in vocabulary.components { input.append(counted: item.utf8) }
+        input.append(littleEndian: UInt32(vocabulary.libraries.count))
+        for item in vocabulary.libraries { input.append(counted: item.utf8) }
+        input.append(littleEndian: UInt32(sources.count))
         bases.reserveCapacity(sources.count)
         for source in sources {
             let utf8 = source.utf8
-            ScanWire.appendUInt32(UInt32(utf8.count), to: &input)
+            input.append(littleEndian: UInt32(utf8.count))
             bases.append(input.count)
             input.append(contentsOf: utf8)
         }
-        var cursor = 0
-        guard let output = telegram_screen_examples_scan(0, input, input.count).bytes,
-              let keyCount = ScanWire.readUInt32(output, &cursor) else {
-            return (input, bases, [], Array(repeating: [], count: sources.count))
-        }
+        let (keys, screens) = telegram_screen_examples_scan(0, input, input.count).bytes.flatMap { readScan($0, bases: bases, end: input.count) }
+            ?? ([], Array(repeating: [], count: sources.count))
+        return (input, bases, keys, screens)
+    }
+
+    static func readScan(_ answer: [UInt8], bases: [Int], end inputEnd: Int) -> (keys: [String], screens: [[RawUse]])? {
+        var reader = TelegramRustReader(answer)
+        guard let keyCount = reader.items(of: 4) else { return nil }
         var keys: [String] = []
         keys.reserveCapacity(keyCount)
         for _ in 0 ..< keyCount {
-            guard let key = ScanWire.readString(output, &cursor) else { break }
+            guard let key = reader.string() else { return nil }
             keys.append(key)
         }
-        guard let screenCount = ScanWire.readUInt32(output, &cursor) else {
-            return (input, bases, keys, Array(repeating: [], count: sources.count))
-        }
+        guard reader.items(of: 4) == bases.count else { return nil }
         var screens: [[RawUse]] = []
-        screens.reserveCapacity(screenCount)
-        for _ in 0 ..< screenCount {
-            guard let useCount = ScanWire.readUInt32(output, &cursor) else { break }
+        screens.reserveCapacity(bases.count)
+        for base in bases {
+            guard let useCount = reader.items(of: 20) else { return nil }
             var uses: [RawUse] = []
             uses.reserveCapacity(useCount)
             for _ in 0 ..< useCount {
-                guard let key = ScanWire.readUInt32(output, &cursor), let line = ScanWire.readUInt32(output, &cursor),
-                      let start = ScanWire.readUInt32(output, &cursor), let end = ScanWire.readUInt32(output, &cursor),
-                      let count = ScanWire.readUInt32(output, &cursor) else { break }
+                guard let key = reader.count(), let line = reader.count(),
+                      let start = reader.count(), let end = reader.count(), let count = reader.count(),
+                      key < keyCount, start <= end, end <= inputEnd - base else { return nil }
                 uses.append(RawUse(key: key, line: line, start: start, end: end, count: count))
             }
             screens.append(uses)
         }
-        return (input, bases, keys, screens)
-    }
-}
-
-private enum ScanWire {
-    static func appendUInt32(_ value: UInt32, to out: inout [UInt8]) {
-        for shift in [0, 8, 16, 24] as [UInt32] { out.append(UInt8(truncatingIfNeeded: value >> shift)) }
-    }
-
-    static func appendString(_ string: String, to out: inout [UInt8]) {
-        appendUInt32(UInt32(string.utf8.count), to: &out)
-        out.append(contentsOf: string.utf8)
-    }
-
-    static func readUInt32(_ bytes: [UInt8], _ cursor: inout Int) -> Int? {
-        guard cursor + 4 <= bytes.count else { return nil }
-        defer { cursor += 4 }
-        return (0 ..< 4).reduce(0) { $0 | Int(bytes[cursor + $1]) << (8 * $1) }
-    }
-
-    static func readString(_ bytes: [UInt8], _ cursor: inout Int) -> String? {
-        guard let length = readUInt32(bytes, &cursor), cursor + length <= bytes.count else { return nil }
-        defer { cursor += length }
-        return String(decoding: bytes[cursor ..< cursor + length], as: UTF8.self)
+        return reader.offset == answer.count ? (keys, screens) : nil
     }
 }
