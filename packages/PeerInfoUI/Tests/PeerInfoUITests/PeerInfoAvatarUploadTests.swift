@@ -139,6 +139,7 @@ final class PeerInfoAvatarUploadTests: XCTestCase {
                 if !observedPreview { observedPreview = true; prepared.fulfill() }
                 if abs(preview.progress - 0.12) < 0.0001 { progressed.fulfill() }
             } else if observedPreview {
+                observedPreview = false
                 cleared.fulfill()
             }
         })

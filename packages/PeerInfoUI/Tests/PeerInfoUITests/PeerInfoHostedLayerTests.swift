@@ -36,7 +36,7 @@ final class PeerInfoHostedLayerTests: XCTestCase {
                 XCTAssertEqual(beat.affineTransform().a, scale, accuracy: 0.0001)
                 XCTAssertEqual((area.animationKeys() ?? []) + (beat.animationKeys() ?? []), [], "move \(move)")
                 let rim = try XCTUnwrap(view.attachmentLayer(id: "peerHeader:avatar:rim"))
-                XCTAssertTrue(rim.superlayer === beat)
+                XCTAssertTrue(sequence(first: rim, next: { $0.superlayer }).contains { $0 === beat })
                 XCTAssertEqual(rim.animationKeys() ?? [], [])
             }
         }

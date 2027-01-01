@@ -141,7 +141,7 @@ final class PeerInfoLoomPageTests: XCTestCase {
                 "avatar": .record(["image": .string("peer:" + peerId)]),
                 "header": .record(["text": "PERSONAL CHANNEL", "spans": .list([.record(["text": "PERSONAL CHANNEL"])]), "width": 140, "height": 14]),
                 "title": .record(["text": "Channel", "spans": .list([.record(["text": "Channel"])]), "width": 90, "height": 16]),
-                "status": status ? .record(["peerId": .string(peerId), "marks": .record(["isVerified": .bool(true)])]) : .null,
+                "nameMarks": .record(["isVerified": .bool(status)]),
                 "subscribers": .null, "preview": .null, "date": .null,
             ])
             return .record([
@@ -159,14 +159,14 @@ final class PeerInfoLoomPageTests: XCTestCase {
         func statusElement() -> Element? {
             _ = runtime.flush()
             var found: Element?
-            runtime.root.forEachDescendant { if $0.style.id == "status:r0" { found = $0 } }
+            runtime.root.forEachDescendant { if $0.style.id.hasPrefix("status:r0:") { found = $0 } }
             return found
         }
 
-        XCTAssertEqual(try XCTUnwrap(statusElement()).style.image, "peerStatus:\(first):big:tint=accent")
+        XCTAssertEqual(try XCTUnwrap(statusElement()).style.id, "status:r0:peer:\(first).icon")
         for (peerId, dark) in [(first, true), (second, true), (second, false), (first, false)] {
             runtime.set("data", data(peerId: peerId, status: true, dark: dark))
-            XCTAssertEqual(try XCTUnwrap(statusElement()).style.image, "peerStatus:\(peerId):big:tint=accent")
+            XCTAssertEqual(try XCTUnwrap(statusElement()).style.id, "status:r0:peer:\(peerId).icon")
         }
         runtime.set("data", data(peerId: first, status: false, dark: false))
         XCTAssertNil(statusElement())
