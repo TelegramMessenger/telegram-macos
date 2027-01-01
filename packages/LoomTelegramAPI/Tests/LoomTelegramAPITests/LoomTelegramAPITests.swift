@@ -657,16 +657,15 @@ final class LoomTelegramAPITests: XCTestCase {
         backend.requests.last?.emit("late")
     }
 
-    func testSharedReadKeyedEditsKeepSnapshotAndReplaySemantics() throws {
+    func testSharedReadDeliversEveryListAndReplaysTheLatest() throws {
         let backend = Backend()
         let hub = TelegramSharedSubscriptionHub()
         let arguments = try XCTUnwrap(TelegramReadArguments([], []))
         var snapshots: [Value] = []
-        var deltas: [TelegramListDelta] = []
         func subscribe() -> () -> Void {
             hub.subscribe(
                 source: .contactsList, rawArgs: [], arguments: arguments, backend: backend,
-                onSnapshot: { snapshots.append($0) }, onDelta: { deltas.append($0) }, onComplete: {}
+                onSnapshot: { snapshots.append($0) }, onComplete: {}
             )
         }
         let cancel = subscribe()
@@ -678,34 +677,16 @@ final class LoomTelegramAPITests: XCTestCase {
         let edited: Value = ["id": 2, "name": "New", "rank": 2]
         let page: Value = ["items": [a, b, c], "more": true]
         let next: Value = ["items": [a, edited, c], "more": true]
-        send(page)
-        send(page)
-        send(next)
-        XCTAssertEqual(snapshots, [page, page])
-        XCTAssertEqual(deltas.count, 1)
-        let delta = try XCTUnwrap(deltas.first)
-        XCTAssertEqual(delta.field, "items")
-        XCTAssertEqual(delta.ops, [.patch(key: 2, fields: ["name": "New"], at: 1)])
-        XCTAssertEqual(delta.fallbackSnapshot?(), next)
+        let sent: [Value] = [page, page, next]
+        sent.forEach(send)
+        XCTAssertEqual(snapshots, sent)
         let stopReplay = subscribe()
         stopReplay()
-        XCTAssertEqual(snapshots.last, next)
-        let metadata: Value = ["items": [a, edited, c], "more": false]
-        send(metadata)
-        XCTAssertEqual(snapshots.last, metadata)
-        send([a, b, c])
-        send([a, b, b])
-        send([a, edited, b])
-        send([a, b, c])
-        send([a, ["name": "missing"], c])
-        send([a, b, c])
-        XCTAssertEqual(deltas.count, 1)
-        send([a, c])
-        XCTAssertEqual(deltas.last?.ops, [.remove(key: 2, at: 1)])
-        send([c, a])
-        XCTAssertEqual(deltas.last?.ops.count, 1)
-        XCTAssertEqual(deltas.last?.fallbackSnapshot?(), [c, a])
-        XCTAssertEqual(hub.metrics.incrementalOpsDelivered, 3)
+        XCTAssertEqual(snapshots, sent + [next])
+        snapshots = []
+        let rest: [Value] = [["items": [a, edited, c], "more": false], [a, b, c], [a, b, b], [a, ["name": "missing"], c], [a, c], [c, a]]
+        rest.forEach(send)
+        XCTAssertEqual(snapshots, rest)
     }
 
     func testSharedReadCompletionDisposesExactlyOnceAndReleasesSubscribers() throws {
@@ -719,7 +700,7 @@ final class LoomTelegramAPITests: XCTestCase {
             weak var weakProbe = probe
             let cancel = hub.subscribe(
                 source: .contactsList, rawArgs: [], arguments: arguments, backend: backend,
-                onSnapshot: { [probe] _ in XCTAssertNotNil(probe) }, onDelta: { _ in },
+                onSnapshot: { [probe] _ in XCTAssertNotNil(probe) },
                 onComplete: { completions += 1 }
             )
             probe = nil
@@ -742,7 +723,7 @@ final class LoomTelegramAPITests: XCTestCase {
         for _ in 0..<4 {
             cancels.append(hub!.subscribe(
                 source: .contactsList, rawArgs: [], arguments: arguments, backend: backend,
-                onSnapshot: { _ in XCTFail() }, onDelta: { _ in XCTFail() }, onComplete: { XCTFail() }
+                onSnapshot: { _ in XCTFail() }, onComplete: { XCTFail() }
             ))
         }
         XCTAssertEqual(backend.requests.count, 1)
@@ -760,7 +741,7 @@ final class LoomTelegramAPITests: XCTestCase {
         func subscribe() -> () -> Void {
             hub.subscribe(
                 source: .contactsList, rawArgs: [], arguments: arguments, backend: backend,
-                onSnapshot: { received.append($0) }, onDelta: { _ in XCTFail() }, onComplete: {}
+                onSnapshot: { received.append($0) }, onComplete: {}
             )
         }
         let cancelFirst = subscribe()
@@ -811,40 +792,29 @@ final class LoomTelegramAPITests: XCTestCase {
         XCTAssertNil(TelegramValueSizer.estimateBytes(.list([deep]), limit: 1024))
     }
 
-    func testTrackedSharedReadSpendsOneUpdatePerEditAndSkipsUnusedDeltas() throws {
+    func testTrackedAndPlainReadsSpendOneUpdatePerList() throws {
         let backend = Backend()
-        let hub = TelegramSharedSubscriptionHub()
         let tracker = TelegramPluginMemoryTracker(maxPayloadBytes: 4096, maxRetainedBytes: 8192)
         let limits = TelegramReadLimits(updateBurst: 2, updatesPerSecond: 0.01)
         func start(_ memory: TelegramPluginMemoryTracker?) throws -> LoomRustSession {
-            let libraries = TelegramReadLibrary.make(backend: backend, sharedHub: hub, memoryTracker: memory, limits: limits, now: { 0 })
+            let libraries = TelegramReadLibrary.make(backend: backend, memoryTracker: memory, limits: limits, now: { 0 })
             let document = try LoomCompiler.compile(loomFixture("QueuedPublishIsDiscardedAfterSourceStops"), libraries: libraries, trust: .app)
             let view = LoomRustSession(document: document, libraries: libraries, trust: .app)
             view.activateSources()
             return view
         }
         let tracked = try start(tracker)
-        let send = try XCTUnwrap(backend.requests.first?.emit)
+        let plain = try start(nil)
+        XCTAssertEqual(backend.requests.count, 2)
         let first: Value = [["id": 1, "name": "A"], ["id": 2, "name": "B"]]
         let second: Value = [["id": 1, "name": "Ada"], ["id": 2, "name": "B"]]
-        send(first)
-        send(second)
+        for value in [first, second, first] { backend.requests.forEach { $0.emit(value) } }
         XCTAssertEqual(tracked.value(of: "contacts"), second)
-        XCTAssertEqual(tracker.stats.retainedBytes, TelegramValueSizer.estimateBytes(second, limit: 4096))
-        XCTAssertEqual(hub.metrics.incrementalOpsDelivered, 0)
-        XCTAssertEqual(hub.metrics.fullSnapshotsDelivered, 2)
-        let plain = try start(nil)
-        XCTAssertEqual(backend.requests.count, 1)
         XCTAssertEqual(plain.value(of: "contacts"), second)
-        send(first)
-        XCTAssertEqual(hub.metrics.incrementalOpsDelivered, 1)
-        XCTAssertEqual(hub.metrics.fullSnapshotsDelivered, 4)
-        XCTAssertEqual(tracked.value(of: "contacts"), second)
-        XCTAssertEqual(plain.value(of: "contacts"), first)
+        XCTAssertEqual(tracker.stats.retainedBytes, TelegramValueSizer.estimateBytes(first, limit: 4096))
         tracked.stopSources()
         plain.stopSources()
         XCTAssertEqual(tracker.stats.retainedBytes, 0)
-        XCTAssertEqual(hub.metrics.activeUpstreamCount, 0)
     }
 
     func testReplacingLivePayloadReleasesOnlyItsOwnMemoryCharge() throws {
