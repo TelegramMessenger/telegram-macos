@@ -9639,14 +9639,14 @@
       "sample": "side: 200, shape: [\"M0 0H252V252H0Z\"], logo: 50, ink: \"#050506\""
     },
     "QrStudioPillBurn": {
-      "family": "containers", "version": 1, "protected": false,
+      "family": "qrPill", "version": 1, "protected": false,
       "summary": "The light layer of the fee button of the QR editor that pours in and burns down with its code, and the sparks at its edge. The caller supplies the ink of the layer as content; since is a media time. still is the age of the layer in seconds when motion is reduced: it burns down without sparks.",
       "parameters": ["width", "since", "pour", "lifetime", "still = 0"],
       "events": {}, "ids": [], "roles": ["none"], "sizes": {},
       "sample": "width: 158, since: 1, pour: 0, lifetime: 60"
     },
     "QrStudioPillShatter": {
-      "family": "containers", "version": 1, "protected": false,
+      "family": "qrPill", "version": 1, "protected": false,
       "summary": "The sparks left when the light layer of the fee button of the QR editor is taken away before its code expires. front is the width that was still lit.",
       "parameters": ["width", "front", "since"],
       "events": {}, "ids": [], "roles": ["none"], "sizes": {},
