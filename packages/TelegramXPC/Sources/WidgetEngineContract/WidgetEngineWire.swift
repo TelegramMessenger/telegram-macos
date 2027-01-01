@@ -4,7 +4,7 @@ import PlatformServices
 package enum WidgetEngineWire {
     package static let input: UInt16 = 1, ping: UInt16 = 2
 
-    package static func encode(_ message: WidgetEngineMessage<WidgetEngineConfiguration>) -> Data { encode(.message(message)) }
+    package static func encode(_ message: WidgetEngineMessage) -> Data { encode(.message(message)) }
     package static func encode(_ call: WidgetEngineCall) -> Data { encode(.call(call)) }
     package static func encodeOpen(features: String, backend: String) -> Data { encode(.open(features: features, backend: backend)) }
     package static func input(_ data: Data) -> WidgetEngineInput? { WidgetRow.read(.input, data) { WidgetEngineInput(&$0) } }

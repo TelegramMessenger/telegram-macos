@@ -2,8 +2,7 @@ import Foundation
 import WidgetEngineContract
 
 package protocol WidgetEngineRunner: AnyObject {
-    associatedtype Config
-    func apply(_ message: WidgetEngineMessage<Config>)
+    func apply(_ message: WidgetEngineMessage)
     func close()
 }
 
@@ -44,7 +43,7 @@ package final class WidgetEngineCore<Engine: WidgetEngineRunner> {
     }
 
     @discardableResult
-    package func send(_ message: WidgetEngineMessage<Engine.Config>, checked: Bool = false) -> Refusal? {
+    package func send(_ message: WidgetEngineMessage, checked: Bool = false) -> Refusal? {
         guard checked || message.isAdmitted else { return .invalid }
         guard let engine = current else { return .notOpen }
         engine.apply(message)

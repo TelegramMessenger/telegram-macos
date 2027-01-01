@@ -26,7 +26,7 @@ final class WidgetMessageTests: XCTestCase {
             ($0.chatData, $0.publicData, $0.chatType) = ("chat", "public", "group")
             ($0.viewerID, $0.viewerFirstName, $0.viewerLastName, $0.viewerUsername) = (-7, "First", "Last", "user")
         }
-        let messages: [WidgetEngineMessage<WidgetEngineConfiguration>] = [
+        let messages: [WidgetEngineMessage] = [
             .prewarm, .start(html: "<p>я</p>", config: configuration), .event("{}"), .activationEvent("{}", gesture: 3), .frame(-1.5),
             .viewport(width: 1, height: 2, dpr: 3), .resize("[]"), .theme("light", params: ["k": "v"]), .contentSafeArea([0, 1, 2, 3, 4, 5]),
             .data(chat: nil, public: "p"), .visible(true), .press(began: false), .stop("why"),
@@ -66,7 +66,7 @@ final class WidgetMessageTests: XCTestCase {
         XCTAssertEqual(received(.small), .small)
         for (index, change) in changes.enumerated() {
             XCTAssertNil(received(.small.with(change)), "\(index)")
-            XCTAssertFalse(WidgetEngineMessage.start(html: "", config: WidgetEngineConfiguration.small.with(change)).isAdmitted, "\(index)")
+            XCTAssertFalse(WidgetEngineMessage.start(html: "", config: .small.with(change)).isAdmitted, "\(index)")
         }
     }
 

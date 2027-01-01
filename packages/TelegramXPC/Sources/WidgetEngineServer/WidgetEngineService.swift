@@ -51,7 +51,7 @@ public final class WidgetEngineService {
 }
 
 extension SandboxRemoteServer: WidgetEngineRunner {
-    package func apply(_ message: WidgetEngineMessage<WidgetEngineConfiguration>) {
+    package func apply(_ message: WidgetEngineMessage) {
         switch message {
         case .prewarm: prewarm()
         case let .start(html, config): start(html: html, config: SandboxConfig(config))
@@ -104,7 +104,7 @@ final class WidgetEngineSession {
 
     private func close(_ channel: IsolatedChannel?) { channel?.close() }
 
-    private func send(_ message: WidgetEngineMessage<WidgetEngineConfiguration>) {
+    private func send(_ message: WidgetEngineMessage) {
         let refusal = core.send(message, checked: true)
         guard case .start = message else { return }
         switch refusal {

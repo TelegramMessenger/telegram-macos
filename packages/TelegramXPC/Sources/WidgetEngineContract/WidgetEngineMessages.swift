@@ -29,9 +29,9 @@ public enum WidgetEngineXPCInterface {
     }
 }
 
-package enum WidgetEngineMessage<Config> {
+package enum WidgetEngineMessage {
     case prewarm
-    case start(html: String, config: Config)
+    case start(html: String, config: WidgetEngineConfiguration)
     case event(String)
     case activationEvent(String, gesture: Int)
     case frame(Double)

@@ -32,7 +32,7 @@ final class WidgetEngineXPCChannel: SandboxRemoteChannel {
         self.priority = WidgetEnginePriority { channels.holdPriority($0 == .hold, for: channel) }
     }
 
-    private func send(_ message: WidgetEngineMessage<WidgetEngineConfiguration>) {
+    private func send(_ message: WidgetEngineMessage) {
         let bytes = WidgetEngineWire.encode(message)
         guard WidgetEngineWire.admits(bytes) else {
             guard case .start = message else { return }

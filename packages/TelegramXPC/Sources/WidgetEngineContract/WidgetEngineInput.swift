@@ -3,7 +3,7 @@ import PlatformServices
 
 package enum WidgetEngineInput {
     case open(features: String, backend: String)
-    case message(WidgetEngineMessage<WidgetEngineConfiguration>)
+    case message(WidgetEngineMessage)
     case call(WidgetEngineCall)
 }
 
@@ -54,8 +54,7 @@ extension WidgetEngineMessage: WidgetWireValue {
         func put(_ tag: Tag, _ values: WidgetWireValue...) { writer.put([tag] + values) }
         switch self {
         case .prewarm: put(.prewarm)
-        case let .start(html, config):
-            put(.start, html, config as? WidgetEngineConfiguration ?? WidgetEngineConfiguration(width: 1, height: 1, scale: 1, theme: ""))
+        case let .start(html, config): put(.start, html, config)
         case let .event(json): put(.event, json)
         case let .activationEvent(json, gesture): put(.activationEvent, json, gesture)
         case let .frame(time): put(.frame, time)
