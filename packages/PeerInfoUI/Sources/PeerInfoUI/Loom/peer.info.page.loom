@@ -1106,7 +1106,7 @@ ZStack(alignment: .topLeading) {
         slot align(options) {
             ZStack {}.frame(width: 0, height: 0).accessibility(role: "none")
                 .onAppear {
-                    if headerPresentation == nil { headerPresentation = options }
+                    headerPresentation = options
                     avatarPullEnabled = options.pullToExpand ?? true
                     if headerFolders == nil && options.contactMenuOrder != nil { await loadHeaderFolders() }
                 }
