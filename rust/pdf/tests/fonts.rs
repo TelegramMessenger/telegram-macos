@@ -158,6 +158,17 @@ fn greek_letters_with_tonos_and_latin_aliases_are_read() {
 }
 
 #[test]
+fn latin_extended_letters_named_by_acrobat_are_read() {
+    let mut file = File::open(PDF).unwrap();
+    let mut fonts = Fonts::new(&());
+    let names = b"<</BaseFont/Arial/Encoding<</Differences[192/Gcommaaccent/Lcommaaccent/Scommaaccent/Tcedilla/Cdot/Hbar/hbar/Ccircumflex/Gcircumflex/Eng/Ubreve/Udblacute/Ucaron/Udieresiscaron]>>>>";
+    let mut simple = font(names, &mut file, &mut fonts).unwrap();
+    let text = |code| simple.letter(&[code], &mut 0, &mut file.budget).unwrap().text;
+    let found = (192..=205).map(text).collect::<Vec<_>>();
+    assert_eq!(found.iter().flatten().map(|letter| &**letter).collect::<String>(), "\u{122}\u{13b}\u{218}\u{162}\u{10a}\u{126}\u{127}\u{108}\u{11c}\u{14a}\u{16c}\u{170}\u{1d3}\u{1d9}");
+}
+
+#[test]
 fn type_three_procedures_and_matrix() {
     let data = b"%PDF-\n1 0 obj<</Type/Catalog/Pages<<>>>>endobj\n2 0 obj<</Length 3>>stream\nq Q\nendstream\nendobj";
     let mut file = File::open(data).unwrap();
