@@ -173,6 +173,27 @@ fn adjacent_html_breaks_keep_each_line_break() {
 }
 
 #[test]
+fn adjacent_tags_in_one_run_each_style_the_text() {
+    let ion = [
+        ("SO", 0, TEXT),
+        ("<sub>", HTML, TEXT),
+        ("4", 0, TEXT),
+        ("</sub><sup>", HTML, TEXT),
+        ("2-", 0, TEXT),
+        ("</sup>", HTML, TEXT),
+        (" ion", 0, TEXT),
+    ];
+    assert_eq!(blocks(&ion), "p SO|{subscript: 4}|{superscript: 2-}| ion");
+    let nested =
+        [("<u><mark>", HTML, TEXT), ("both", 0, TEXT), ("</mark></u><br>", HTML, TEXT), (" ", SOFT_BREAK, TEXT), ("next", 0, TEXT)];
+    assert_eq!(blocks(&nested), "p {underline, marked: both}|\nnext");
+    let unknown = [("<sub>", HTML, TEXT), ("2", 0, TEXT), ("</sub></b>", HTML, TEXT), (" a", 0, TEXT)];
+    assert_eq!(blocks(&unknown), "p {subscript: 2}|</b> a");
+    assert_eq!(blocks(&[("<!-- <u><sub><mark> -->", HTML, TEXT), ("a", 0, TEXT)]), "p <!-- <u><sub><mark> -->a");
+    assert_eq!(blocks(&[("<u><sub>", INLINE_CODE, TEXT)]), "p {fixed: <u><sub>}");
+}
+
+#[test]
 fn the_last_newline_of_code_goes_even_when_two_runs_hold_it() {
     let code = [part(1, CODE)];
     let shown = |texts: [&str; 2]| {

@@ -6,7 +6,7 @@ use telegram_document_records::Block as Kind;
 use crate::anchors::Anchors;
 use crate::article::{Article, Block, Cell, Content, Entry, Item, Label, Piece, Row, Side, Text};
 use crate::letters::{is_blank, is_digit, lowercase};
-use crate::line::{Alone, Line, Look};
+use crate::line::{Alone, Line, Look, each_tag};
 use crate::message::{END, Message, ROOT, Run, START};
 
 const DEPTH: u32 = 128;
@@ -199,7 +199,7 @@ impl<'a, Link: FnMut(&'a str) -> Option<Cow<'a, str>>> Builder<'_, 'a, Link> {
     fn text(&mut self, runs: impl IntoIterator<Item = Run<'a>>) -> Option<(Text<'a>, Option<usize>)> {
         let message = self.message;
         let mut line = Line::new(message.text);
-        for run in runs {
+        for run in runs.into_iter().flat_map(|run| each_tag(message.text, run)) {
             if line.obeys(&run)? {
                 continue;
             }
