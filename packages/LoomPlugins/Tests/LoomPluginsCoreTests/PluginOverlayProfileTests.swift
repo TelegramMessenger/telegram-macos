@@ -4,7 +4,6 @@ import XCTest
 @testable import LoomPluginsCore
 
 final class PluginOverlayProfileTests: PluginOverlayTestCase {
-    private typealias JSON = [String: Any]
     private func overlaySource(_ particles: String) -> String {
         "state context = [:]\nZStack {\n\(particles)\n}.fillWidth().fillHeight()"
     }

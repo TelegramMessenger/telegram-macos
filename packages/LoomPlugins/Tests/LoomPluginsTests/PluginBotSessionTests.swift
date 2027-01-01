@@ -4,7 +4,6 @@ import XCTest
 @testable import LoomPlugins
 
 final class PluginBotSessionTests: PluginBotTestCase {
-    private typealias JSON = [String: Any]
     private func session(grants: Set<String>, transport: LoomPluginBotTransport?) throws -> (LoomPluginRegistry, LoomView) {
         let runtime = try pluginTestRuntime(LoomPluginPackage(files: files(bot: bot)), consent: grants)
         runtime.botTransport = transport
