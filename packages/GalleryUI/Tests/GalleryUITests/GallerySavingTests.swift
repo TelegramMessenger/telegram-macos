@@ -28,7 +28,7 @@ final class ViewerContext: TestAccountContext, LoomUIContextProviding, FetchMana
 
 final class GallerySavingTests: XCTestCase {
     private let picture = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGM4oaGBFTEMLQkAgl1GAWqNFmsAAAAASUVORK5CYII=")!
-    private let resource = LocalFileMediaResource(fileId: 2, size: 74)
+    private let resource = LocalFileMediaResource(fileId: 2, size: 74), loading = [20, 21].map { LocalFileMediaResource(fileId: $0, size: nil) }
     private let place = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     private let windows = HeadlessWindows()
     private var panels = StandInPanels()
@@ -37,12 +37,12 @@ final class GallerySavingTests: XCTestCase {
     private var notices: [String] = []
     private var noticeWindow: PlatformWindow?
     private var press: ((String) -> Void)?
-    private var download: Subscriber<EngineMediaResourceDataFetchResult, EngineMediaResourceDataFetchError>?
+    private var downloads: [(data: Data, answer: Subscriber<EngineMediaResourceDataFetchResult, EngineMediaResourceDataFetchError>)] = []
     private var running = 0
     private var saved: Data? { try? Data(contentsOf: place) }
     private var copy: URL? { pasteboard.filePaths?.first.map(URL.init(fileURLWithPath:)) }
 
-    private func open(_ name: String, isLoaded: Bool, isLocked: Bool = false) throws -> GalleryViewer {
+    private func open(_ name: String, isLoaded: Bool, isLocked: Bool = false, photos: [TelegramMediaImage] = []) throws -> GalleryViewer {
         closeGalleryViewer(false)
         let platform = Platform.current
         let toast = LoomToast.presentProvider
@@ -70,20 +70,19 @@ final class GallerySavingTests: XCTestCase {
         }
         chats = context.chats
         if isLoaded { chats.engine.account.postbox.mediaBox.storeResourceData(resource.id, data: picture, synchronous: true) }
-        chats.engine.account.postbox.mediaBox.fetchResource = { [unowned self] _, _, _ in
+        chats.engine.account.postbox.mediaBox.fetchResource = { [unowned self] resource, _, _ in
             Signal { subscriber in
                 DispatchQueue.main.async {
-                    self.download = subscriber
+                    self.downloads.append((self.bytes(resource), subscriber))
                     self.running += 1
                 }
                 return ActionDisposable { DispatchQueue.main.async { self.running -= 1 } }
             }
         }
-        let file = file(name, "image/png")
-        openGallery(context: context, .media([file], parent: context.chats.open.withUpdatedMedia([file]).withUpdatedFlags(isLocked ? .CopyProtected : [])), from: nil, nil)
+        let media: [EngineRawMedia] = photos.isEmpty ? [file(name, "image/png")] : photos
+        openGallery(context: context, .media(media, parent: context.chats.open.withUpdatedMedia(media).withUpdatedFlags(isLocked ? .CopyProtected : [])), from: nil, nil)
         XCTAssertTrue(waits { viewer?.pager.selectedItem != nil && (isLoaded || running == 1) })
-        download?.putError(.generic)
-        XCTAssertTrue(waits { running == 0 })
+        XCTAssertTrue(waits { downloads.forEach { $0.answer.putError(.generic) }; return running == 0 })
         XCTAssertEqual(viewer?.pager.navigation?.presentationOverride?.colors.isDark, true)
         return try XCTUnwrap(viewer)
     }
@@ -92,13 +91,31 @@ final class GallerySavingTests: XCTestCase {
         TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: 2), partialReference: nil, resource: other ?? resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: type, size: resource.size, attributes: attributes + [.FileName(fileName: name)], alternativeRepresentations: [])
     }
 
-    private func finishDownload() {
-        download?.putNext(.dataPart(resourceOffset: 0, data: picture, range: 0 ..< Int64(picture.count), complete: true))
+    private func photo(_ resource: LocalFileMediaResource) -> TelegramMediaImage {
+        TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: resource.fileId), representations: [
+            TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 1280, height: 1280), resource: self.resource, progressiveSizes: [], immediateThumbnailData: nil),
+            TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 2560, height: 2560), resource: resource, progressiveSizes: [], immediateThumbnailData: nil),
+        ], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
     }
 
-    private func forbid() {
-        let chat = chats.open.id.peerId, done = DispatchSemaphore(value: 0)
-        _ = chats.engine.account.postbox.transaction { $0.updatePeerCachedData(peerIds: [chat]) { _, _ in CachedUserData().withUpdatedFlags(.copyProtectionEnabled) } }.start(completed: { done.signal() })
+    private func bytes(_ other: EngineRawMediaResource) -> Data { other.id == resource.id ? picture : picture + Data(other.id.stringRepresentation.utf8) }
+
+    private func finishDownload() {
+        downloads.forEach { $0.answer.putNext(.dataPart(resourceOffset: 0, data: $0.data, range: 0 ..< Int64($0.data.count), complete: true)) }
+    }
+
+    private func downloadsToPlace(isFolder: Bool) throws {
+        EngineTempBox.initializeShared(basePath: NSTemporaryDirectory() + UUID().uuidString, processType: "tests", launchSpecificId: 1)
+        if isFolder { try FileManager.default.createDirectory(at: place, withIntermediateDirectories: false) } else { try Data([1]).write(to: place) }
+        _ = updateMediaDownloadSettingsInteractively(engine: chats.engine) { [place] in $0.with(\.downloadFolder, place.path) }.start()
+        settle()
+    }
+
+    private func forbid(whileAsking ask: () -> Void = {}) {
+        let chat = chats.open.id.peerId, asked = DispatchSemaphore(value: 0), done = DispatchSemaphore(value: 0)
+        _ = chats.engine.account.postbox.transaction { XCTAssertEqual(asked.wait(timeout: .now() + 5), .success); $0.updatePeerCachedData(peerIds: [chat]) { _, _ in CachedUserData().withUpdatedFlags(.copyProtectionEnabled) } }.start(completed: { done.signal() })
+        ask()
+        asked.signal()
         done.wait()
     }
 
@@ -123,9 +140,8 @@ final class GallerySavingTests: XCTestCase {
         for (name, isLocked, isLockedLate) in [("plan.png", false, false), ("plan.png", true, false), ("setup.sh", false, false), ("setup.sh", false, true)] {
             LockdownMode.isEnabled = name == "setup.sh"
             let viewer = try open(name, isLoaded: true, isLocked: isLocked)
-            viewer.copy()
-            for _ in 0 ..< 2 { viewer.saveAs() }
-            if isLockedLate { forbid() }
+            let ask = { viewer.copy(); for _ in 0 ..< 2 { viewer.saveAs() } }
+            isLockedLate ? forbid(whileAsking: ask) : ask()
             settle()
             let names = isLocked || isLockedLate ? [] : [name]
             XCTAssertTrue(waits { saved == (names.isEmpty ? nil : picture) })
@@ -154,12 +170,6 @@ final class GallerySavingTests: XCTestCase {
         let viewer = try open("plan.png", isLoaded: true), context = viewer.pager.selectedItem!.context, size = CGSize(width: 90, height: 60)
         let resources = (0 ..< 5).map { LocalFileMediaResource(fileId: 10 + $0, size: 75) }, bytes = resources.map { picture + [UInt8($0.fileId)] }
         for (resource, data) in zip(resources, bytes) { chats.engine.account.postbox.mediaBox.storeResourceData(resource.id, data: data, synchronous: true) }
-        func photo(_ resource: LocalFileMediaResource) -> TelegramMediaImage {
-            TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: resource.fileId), representations: [
-                TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 1280, height: 1280), resource: self.resource, progressiveSizes: [], immediateThumbnailData: nil),
-                TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 2560, height: 2560), resource: resource, progressiveSizes: [], immediateThumbnailData: nil),
-            ], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
-        }
         let film = TelegramMediaFileAttribute.Video(duration: 1, size: PixelDimensions(width: 8, height: 8), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)
         let clip = file("clip.mp4", "video/mp4", [film], resources[2]), moon = file("moon.mp4", "video/mp4", [film, .Animated], resources[3])
         func entry(_ media: EngineRawMedia) -> GalleryEntry { .media(media, 0, chats.open.withUpdatedMedia([media])) }
@@ -231,12 +241,25 @@ final class GallerySavingTests: XCTestCase {
             if !isCopied { finishDownload() }
             XCTAssertTrue(waits { running == 0 && saved == (isCopied ? nil : picture) })
         }
+        try autoreleasepool {
+            let viewer = try open("", isLoaded: true, photos: loading.map(photo))
+            viewer.saveAs(true)
+            viewer.pager.next()
+            viewer.saveAs(true)
+            XCTAssertTrue(waits { running == 2 })
+            closeGalleryViewer(false)
+        }
+        XCTAssertTrue(waits { running == 0 })
     }
 
-    func testACopyDoesNotReplaceWhatWasCopiedAfterIt() throws {
-        try open("plan.png", isLoaded: true).copy()
+    func testACopyDoesNotReplaceWhatWasCopiedAfterItNorStopASave() throws {
+        let viewer = try open("plan.png", isLoaded: true)
+        try downloadsToPlace(isFolder: true)
+        viewer.saveAs(true)
+        viewer.copy()
         pasteboard.copy("newer")
         settle()
+        XCTAssertTrue(waits { (try? FileManager.default.contentsOfDirectory(atPath: place.path)) == ["plan.png"] })
         XCTAssertEqual(pasteboard.string(forType: .string), "newer")
         XCTAssertEqual(notices, [])
     }
@@ -252,7 +275,7 @@ final class GallerySavingTests: XCTestCase {
                 XCTAssertTrue(waits { notices.count == 2 && running == 1 })
                 press?("button")
             } else {
-                download?.putError(.generic)
+                downloads.forEach { $0.answer.putError(.generic) }
                 XCTAssertTrue(waits { notices.last == translate(key: "UnknownError", []) })
             }
             XCTAssertTrue(waits { running == 0 })
@@ -263,15 +286,33 @@ final class GallerySavingTests: XCTestCase {
         }
     }
 
+    func testEveryPhotoSavedWhileAnotherLoadsReachesTheDownloadFolderOnceOrTellsWhyNot() throws {
+        for isWritable in [true, false] {
+            let viewer = try open("", isLoaded: true, photos: loading.map(photo))
+            try downloadsToPlace(isFolder: isWritable)
+            for _ in 0 ..< 2 { viewer.saveAs(true) }
+            viewer.pager.next()
+            viewer.saveAs(true)
+            viewer.copy()
+            settle()
+            XCTAssertTrue(waits { running == 2 })
+            finishDownload()
+            var files: [Data]? { try? FileManager.default.contentsOfDirectory(at: place, includingPropertiesForKeys: nil).compactMap { try? Data(contentsOf: $0) }.sorted { $0.lexicographicallyPrecedes($1) } }
+            XCTAssertEqual(waits(isWritable ? 5 : 0.5) { LoomDocumentModal.presented.contains { $0.presentingWindow === viewer.window } }, isWritable)
+            XCTAssertTrue(waits { notices.filter { $0 == translate(key: "UnknownError", []) }.count == (isWritable ? 0 : 2) }, "\(notices)")
+            XCTAssertTrue(waits { copy.flatMap { try? Data(contentsOf: $0) } == bytes(loading[1]) })
+            XCTAssertTrue(waits { files == (isWritable ? loading.map(bytes) : nil) })
+            settle()
+            XCTAssertEqual(files, isWritable ? loading.map(bytes) : nil)
+        }
+    }
+
     func testASavedFilmIsInTheDownloadFolderWhenItIsSaidToBeAndACancelledOneIsNot() throws {
-        EngineTempBox.initializeShared(basePath: NSTemporaryDirectory() + UUID().uuidString, processType: "tests", launchSpecificId: 1)
         for (isLoaded, isCancelled) in [(true, false), (false, false), (false, true)] {
             let viewer = try open("plan.png", isLoaded: isLoaded)
             let item = try XCTUnwrap(viewer.pager.selectedItem)
             let present = LoomToast.presentProvider
-            try FileManager.default.createDirectory(at: place, withIntermediateDirectories: false)
-            _ = updateMediaDownloadSettingsInteractively(engine: chats.engine) { [place] in $0.with(\.downloadFolder, place.path) }.start()
-            settle()
+            try downloadsToPlace(isFolder: true)
             var names: [String]? { try? FileManager.default.contentsOfDirectory(atPath: place.path) }
             LoomToast.presentProvider = { XCTAssertEqual(names, isLoaded ? ["plan.png"] : []); return present?($0, $1) }
             try viewer.downloadVideo(XCTUnwrap(item.entry.file), message: XCTUnwrap(item.entry.message))
@@ -304,10 +345,7 @@ final class GallerySavingTests: XCTestCase {
         for isForbidden in [false, true] {
             let viewer = try open("plan.png", isLoaded: true)
             let item = try XCTUnwrap(viewer.pager.selectedItem)
-            try? FileManager.default.removeItem(at: place)
-            try Data([1]).write(to: place)
-            _ = updateMediaDownloadSettingsInteractively(engine: chats.engine) { [place] in $0.with(\.downloadFolder, place.path) }.start()
-            settle()
+            try downloadsToPlace(isFolder: false)
             if isForbidden { forbid() }
             var ended = 0
             try downloadToShow(XCTUnwrap(item.entry.file), from: XCTUnwrap(item.entry.message), context: item.context, in: { viewer.window }, ended: { ended += 1 }) { _, _, _ in
