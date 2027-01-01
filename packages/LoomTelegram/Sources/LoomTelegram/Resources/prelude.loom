@@ -2915,6 +2915,10 @@ component ModalChromeSideButton(b, side) {
                 if b.spot != nil { Text(b.letter).font(size: min(40, b.width / 2), weight: "bold").color("#ffffff").lineLimit(1).pixelSnap(false).offset(x: b.spot.x, y: b.spot.y).accessibility(role: "none").id("modal.letter") }
             }.frame(width: b.width, height: b.width)
         }.spacing(0).justify(.center).pixelCenter().pressScale(1.03).pressOpacity(1).clip().onTap { emit("headerButton", side) }.accessibility(label: b.label).id("modal." + side)
+    } else if b.kind == "plain" && b.side != nil {
+        Button {
+            Image(b.image).frame(width: b.side, height: b.side).cornerRadius(b.radius)
+        }.spacing(0).justify(.center).pixelCenter().pressScale(1.03).pressOpacity(1).clip().onTap { emit("headerButton", side) }.accessibility(label: b.label).id("modal." + side)
     } else if b.kind == "plain" {
         ImageButton(image: b.image, scale: 1.03, hardImage: true).onTap { emit("headerButton", side) }.accessibility(label: b.label).id("modal." + side)
     } else {

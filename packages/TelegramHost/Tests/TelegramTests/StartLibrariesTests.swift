@@ -89,7 +89,7 @@ final class StartLibrariesTests: XCTestCase {
             let page = LoomTheme.telegram(theme.colors, nextIcon: nil)
             let environment = libraryEnvironment(libraries, theme: page)
             let form = try XCTUnwrap(LoomScreens.controller("settings.about", environment: environment) as? LoomScreenModal)
-            let window = ModalChromeState.context(controller: form, interactions: nil).theme
+            let window = LoomModals.baseContext(form).theme
             for name in ["accent", "accentText"] {
                 XCTAssertEqual(try PlatformColor(XCTUnwrap(window.colors[name])).rgb, try PlatformColor(XCTUnwrap(page.colors[name])).rgb, "\(palette.name) \(name)")
             }

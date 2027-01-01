@@ -1,6 +1,7 @@
 meta background = "clear"
 meta headerHeight = modalHeaderHeight
 meta footerHeight = modalFooterHeight
+meta pageState = ["titleState", "subtitleState", "titleBadgeState", "rightButton", "buttonState", "buttonEnabled", "cancelButtonState", "closeButtonState", "headerState", "borderState", "headerContentInsetState", "buttonHeightState", "modalBackgroundState", "modalListBackgroundState", "modalWidthState", "windowHeightInset", "boxMenu"]
 
 import text
 import motion
@@ -49,6 +50,9 @@ state titleDepth = 1
 state titleSlide = 0
 state flight = nil
 state immediateDismiss = false
+state chrome = nil
+
+on read(p) { chrome = p.depth != nil ? boxChrome(p) : windowChrome(p) }
 
 on present(steps, layer) {
     moves = openMotion(steps, layer, run() + 1)
@@ -173,7 +177,7 @@ func actionBar() {
 }
 
 on accept() {
-    if liftsDone() { emit("headerButton", "right") } else { emit("footerAccept") }
+    if liftsDone() { emit("headerButton", "right") } else if footer.closes == true { emit("close") } else { emit("footerAccept") }
 }
 
 on cancel() {
@@ -219,6 +223,178 @@ func boxHeight(p) {
 }
 
 func headerIsEmpty() = header != nil && header.title == "" && header.subtitle == "" && header.badge == nil && header.left == nil && header.right == nil
+
+func flag(v) = v == true || v == false ? v : nil
+func known(v) = v != nil && v >= 0 ? v : nil
+func shown(button) = button != nil && button.hidden != true ? button : nil
+
+func pageTitle(q) {
+    let v = q.state.titleState
+    return v == nil || v == "" || v == [:] || v.text == "" ? q.title : v.text ?? l10n(v)
+}
+
+func pageSubtitle(q) = q.meta.subtitleState != nil ? q.state.subtitleState ?? "" : q.meta.subtitle != nil ? l10n(q.meta.subtitle) : ""
+
+func pageBadge(q) {
+    let v = q.state.titleBadgeState
+    return (v.text ?? "") == "" ? nil : ["text": l10n(v.text), "background": v.background ?? "#c4a3ff", "color": v.color ?? "#1f1433"]
+}
+
+func closeButton() = ["kind": "chrome", "image": "theme:Icon_Pip_Close:text", "label": l10n("VoiceOver.Common.Close"), "width": motionStyle.button, "title": "", "close": true, "action": "close"]
+func backButton(action) = ["kind": "chrome", "image": "icon.chatNavigationBack", "label": l10n("VoiceOver.Common.Back"), "width": motionStyle.button, "title": "", "close": false, "action": action]
+func textButton(title, label, action) = ["kind": "text", "title": title, "label": label, "width": 0, "height": motionStyle.button, "close": false, "action": action]
+func doneButton(q) = q.done == nil || q.done.hidden ? nil : mergeRecord(textButton(q.done.title, q.done.title, "done"), ["enabled": q.done.enabled, "loading": q.done.loading])
+
+func rightButton(r, action) {
+    let label = r.label == nil ? nil : l10n(r.label)
+    let side = r.size ?? 36
+    let natural = (r.image ?? "") == "" ? nil : imageSize(r.image)
+    return shown(r) == nil ? nil
+        : (r.title ?? "") != "" ? textButton(r.title, label ?? r.title, action)
+        : (r.image ?? "") == "" ? (r.letter == nil ? nil : ["kind": "letter", "letter": r.letter, "color": r.color ?? "accent", "width": side, "radius": r.cornerRadius ?? side / 2, "label": label ?? "", "title": "", "close": false, "action": action])
+        : r.plain == true ? ["kind": "plain", "image": r.image, "label": label ?? "", "width": natural == nil ? side : natural[0], "side": natural == nil ? side : nil, "radius": r.cornerRadius ?? 0, "title": "", "close": false, "action": action]
+        : natural == nil ? nil : ["kind": "chrome", "image": r.image, "label": label ?? "", "width": motionStyle.button, "title": "", "close": false, "action": action]
+}
+
+func boxMenu(q) {
+    let own = q.state.boxMenu
+    let r = own ?? last(filter(q.buttons ?? [], b => !b.hidden))
+    return (r.title ?? "") == "" && (r.image ?? "") == "" ? nil : rightButton(mergeRecord(r, ["title": (r.image ?? "") == "" ? r.title : "", "plain": true]), own != nil ? "boxMenu" : r.id)
+}
+
+func cancelName(q) {
+    let v = q.state.cancelButtonState
+    let key = (q.meta.cancelButtonState ?? "") == "" || v == true ? q.meta.cancelButton : v == false ? "" : v
+    return (key ?? "") == "" ? "" : l10n(key)
+}
+
+func footerBar(q, state, name, cancel, height, enabled) {
+    let m = q.meta
+    let split = cancel != "" && name != ""
+    let loading = state.loading == true
+    let image = (state.image ?? "") != "" && imageSize(state.image) != nil ? state.image : ""
+    let badge = state.badge ?? ""
+    let on = enabled ?? state.enabled ?? true
+    let label = name == "" ? cancel : name
+    return ["label": label, "accept": loading ? "" : label, "subtitle": loading ? "" : state.subtitle ?? "", "busyLabel": loading ? l10n("VoiceOver.Common.Loading") : "",
+        "closes": name == "", "enabled": on, "hidden": height == 0 || state.hidden == true, "loading": loading, "destructive": state.destructive ?? m.buttonStyle == "destructive",
+        "image": image, "badge": badge, "imageInset": image == "" && badge == "" ? 6 : state.imageInset ?? 0, "imageTrailing": false,
+        "extra": state.extraImage ?? "", "extraEnabled": state.extraEnabled ?? on,
+        "cancel": split ? cancel : "", "hasCancel": split, "cancelLeft": split && m.cancelAlign == "leading",
+        "cancelColor": m.cancelStyle == "destructive" ? "red" : "accent", "cancelStyle": m.cancelStyle == "filled" ? "filled" : "glass",
+        "layout": !split ? "single" : m.buttonLayout == "glass" ? "glass" : "plain",
+        "height": height, "inset": known(m.buttonInset) ?? 0, "border": m.buttonBorder == true, "shadow": m.buttonShadow == true,
+        "contentMask": m.buttonShadow != true && m.footerFade != false, "showsShadow": m.footerFade != false]
+}
+
+func boxFooter(p) {
+    let q = p.root
+    let state = q.state.buttonState
+    let name = q.meta.button == nil ? "" : l10n(state.title ?? q.meta.button)
+    let cancel = q.meta.cancelButton == nil ? "" : l10n(q.meta.cancelButton)
+    return name == "" && cancel == "" ? nil : mergeRecord(footerBar(["meta": ["cancelAlign": q.meta.cancelAlign]], ["loading": state.loading], name, cancel, p.depth > 1 ? 0 : (q.meta.buttonHeight ?? 0) > 0 ? q.meta.buttonHeight : modalFooterHeight, nil), ["flowsBehind": false, "footerView": false])
+}
+
+func windowFooter(p, c) {
+    let m = p.root.meta
+    let state = c.state.buttonState
+    let own = p.page.meta.pageTransition == "morph" && p.page.meta.button == nil
+    let key = state.title ?? (p.shared ? c.meta.button : nil)
+    let tall = p.footerView != nil ? 70 + p.footerView[1] : (p.root.state.buttonHeightState ?? 0) > 0 ? p.root.state.buttonHeightState : m.buttonHeight ?? modalFooterHeight
+    return m.button == nil ? nil : mergeRecord(
+        footerBar(mergeRecord(p.root, ["meta": mergeRecord(m, ["buttonStyle": c.meta.buttonStyle])]), state, key != nil ? l10n(key) : footer.label ?? l10n(m.button), cancelName(p.root), own || state.collapsed == true ? 0 : tall, c.state.buttonEnabled),
+        ["flowsBehind": m.contentFlowsBehind ?? true, "footerView": p.footerView != nil, "footerWidth": p.footerView == nil ? 0 : p.footerView[0], "footerHeight": p.footerView == nil ? 0 : p.footerView[1]])
+}
+
+func inks(background, list, badge, dim) = [
+    "background": background, "listBackground": list, "border": "separator", "modalDim": dim,
+    "modalBorder": "secondary@\(motionStyle.border)", "modalCancelFill": "text@\(motionStyle.cancel)", "modalCancelFillHighlight": "text@\(motionStyle.highlight)",
+    "modalBadge": badge == nil ? "clear" : badge.background, "modalBadgeText": badge == nil ? "clear" : badge.color
+]
+
+func buttonInks(state) = state.accent == nil ? (state.text == nil ? [:] : ["accentText": state.text])
+    : ["accent": state.accent, "accentText": state.text ?? ((luma(state.accent) ?? 0) > 0.7 ? "#000000" : "#ffffff")]
+
+func boxHeader(p) {
+    let q = p.page
+    let done = doneButton(q)
+    let menu = boxMenu(q)
+    let bar = boxFooter(p) != nil
+    let left = p.depth > 1 ? backButton("back") : menu != nil && !bar && done == nil ? closeButton() : nil
+    return p.depth < 2 && (p.layer || q.bare) ? nil : ["title": pageTitle(q), "subtitle": q.state.subtitleState ?? "", "badge": nil, "box": true, "surface": q.meta.headerSurface, "directory": q.directory,
+        "left": left, "right": left == nil && bar && done != nil ? nil : done ?? menu ?? closeButton()]
+}
+
+func boxChrome(p) = [
+    "values": [
+        "header": p.placed ? boxHeader(p) : nil, "headerOverlay": p.placed, "footer": p.placed ? boxFooter(p) : nil,
+        "headerH": (p.depth > 1 || !p.layer) && (p.page.meta.boxHeaderHeight ?? 0) > 0 ? p.page.meta.boxHeaderHeight : modalHeaderHeight,
+        "layerListHeight": p.page.list, "fitLayer": p.page.meta.fitLayer ?? false,
+        "full": false, "bordered": false, "shadowed": true, "filled": true, "dimmed": p.dimAlpha > 0, "dimAlpha": p.dimAlpha, "blur": false, "isolatedDim": false, "below": p.below,
+        "edgeOnlyActive": false, "edgeBlur": p.edgeBlur, "hideTitle": false, "cancelTitle": l10n("Modal.Cancel")
+    ],
+    "tokens": inks("clear", "listBackground", nil, p.dim), "container": "card"
+]
+
+func windowHeader(p, c) {
+    let root = p.root
+    let q = p.page ?? root
+    let m = root.meta
+    let left = p.page != nil ? (q.meta.modalBack == nil ? nil : backButton(q.meta.modalBack)) : flag(root.state.closeButtonState) ?? (p.close || m.closeButton == true) ? closeButton() : nil
+    let owned = flag(root.state.headerState) ?? flag(m.header) ?? (left != nil || root.title != "" || m.titleState != nil || m.subtitle != nil || m.subtitleState != nil || m.rightButton != nil)
+    let hidden = p.page != nil ? left == nil && q.meta.header == false : !owned
+    return hidden ? nil : ["title": p.page == nil || p.shared ? pageTitle(q) : q.title, "subtitle": pageSubtitle(q), "badge": p.page == nil || p.shared ? pageBadge(q) : nil,
+        "box": false, "surface": m.headerSurface, "left": left, "right": (p.page == nil ? nil : doneButton(q)) ?? rightButton(q.state.rightButton, "rightButton")]
+}
+
+func windowSize(p, header, footer, top) {
+    let m = p.root.meta
+    let fixed = m.size == "fixed"
+    let q = p.page ?? p.root
+    let asked = (p.root.state.modalWidthState ?? 0) > 0 ? p.root.state.modalWidthState : p.size[0]
+    let side = m.horizontalInset ?? 0
+    let width = q.meta.pageTransition == "morph" ? q.meta.width ?? asked : asked
+    let reserved = 130 + (footer.height ?? 0)
+    let gap = p.page == nil && footer == nil && header != nil && !keepsEdge(p) ? max(0, 56 - top) : 0
+    let below = known(p.root.state.windowHeightInset) ?? known(m.windowHeightInset)
+    let bounded = p.page == nil && (known(m.maxHeight) ?? known(m.minHeight) ?? below) != nil
+    let height = p.page == nil && m.fixedHeight != nil ? min(p.window[1] - reserved, m.fixedHeight)
+        : bounded ? min(max(q.list, known(m.minHeight) ?? 0), min(known(m.maxHeight) ?? 100000, max(1, p.window[1] - (below ?? reserved))))
+        : min(min(p.window[1] - reserved, 900), q.list - gap)
+    return fixed ? [asked, p.size[1]] : [max(280, min(max(280, width), max(p.window[0] - side, side > 0 ? 280 : 330))), height]
+}
+
+func keepsEdge(p) = p.root.meta.keepsHeaderEdgeVisible == true
+
+func windowChrome(p) {
+    let root = p.root
+    let m = root.meta
+    let c = p.shared ? p.page ?? root : root
+    let header = windowHeader(p, c)
+    let bar = windowFooter(p, c)
+    let badge = header.badge
+    let full = m.fullScreen == true
+    let sheet = m.chromeBackground == "card"
+    let fill = (c.state.modalBackgroundState ?? "") != "" ? c.state.modalBackgroundState : c.meta.modalBackground ?? "background"
+    let list = c.state.modalListBackgroundState ?? c.meta.modalListBackground ?? "listBackground"
+    let clear = p.below || fill == "clear" || fill == "none"
+    let inset = known(root.state.headerContentInsetState) ?? known(m.headerContentInset) ?? 46
+    let bordered = flag(root.state.borderState) ?? m.border == true
+    let rootHeader = p.page == nil ? header : windowHeader(mergeRecord(p, ["page": nil]), root)
+    let top = rootHeader == nil ? 0 : inset
+    return [
+        "values": [
+            "header": header, "headerOverlay": false, "footer": bar, "headerH": modalHeaderHeight, "layerListHeight": 0, "fitLayer": false,
+            "full": full, "bordered": bordered && !p.below && !clear && !full, "shadowed": m.backdrop != "blur" && !clear && !full, "filled": !clear,
+            "dimmed": full || p.dimAlpha > 0, "dimAlpha": p.dimAlpha, "blur": m.backdrop == "blur", "isolatedDim": m.backdrop == "isolatedDim", "below": p.below,
+            "edgeOnlyActive": p.page == nil && !keepsEdge(p) && bar.contentMask != false, "edgeBlur": p.edgeBlur, "hideTitle": m.hidesInactiveHeaderTitle == true,
+            "cancelTitle": l10n("Modal.Cancel")
+        ],
+        "tokens": mergeRecord(inks(sheet ? "card" : "clear", sheet ? "card" : list, badge, p.dim), buttonInks(c.state.buttonState)), "container": clear ? "clear" : fill,
+        "size": windowSize(p, header, bar, top), "top": top, "pageTop": inset, "bottom": known(m.footerContentInset) ?? (bar == nil || bar.flowsBehind != true ? 0 : bar.height),
+        "masked": !p.below && (bar == nil || bar.contentMask && bar.flowsBehind)
+    ]
+}
 
 component ModalBox(w, h) {
     let footer = actionBar()

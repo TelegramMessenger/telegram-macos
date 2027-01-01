@@ -1,5 +1,6 @@
 title "AIAgent.EditController.Title"
 meta host = "AIAssistantUI.AIAgentAvatarLoomImages"
+meta modalBack = "pop"
 requires account, agentId
 
 import "./ai.error.loom"

@@ -29,7 +29,6 @@ func showAccentPicker(context: any AccountContextProtocol, updateColor: @escapin
     let configuration = preview.configuration
     guard let media = configuration.media, let measure = configuration.mediaMeasure,
           let modal = LoomScreens.modal("settings.accent_color", context: context, state: ["data": palette()], native: ["media": media, "mediaMeasure": measure]) else { return }
-    modal.screen.modalBottomInset = 0
     let refresh = { [weak modal] in
         presentation = draftAccent.map { base.withUpdatedColors(TelegramSkins.shared.tinted(base.colors, accent: $0.accent) ?? base.colors.withoutAccentColor().withAccentColor($0, disableTint: false)) } ?? base
         preview.update(presentation: presentation)
