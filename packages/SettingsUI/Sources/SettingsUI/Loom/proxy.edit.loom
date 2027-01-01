@@ -86,7 +86,7 @@ on submit(id) {
 
 on input(id, value) {
     sharing = false
-    if measureButtons && id == "host" && kind != "web" && contains(value, ":") {
+    if id == "host" && kind != "web" && contains(value, ":") {
         let parts = split(trim(value), ":")
         let octets = split(parts[0], ".")
         if count(parts) == 2 && count(octets) == 4 && all(octets, n => n != "" && text.digits(n) == n) && text.digits(parts[1]) == parts[1] {
