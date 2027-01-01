@@ -68,7 +68,8 @@ func initialMute() {
     let start = startMute()
     return start != "" ? start : savedMute()
 }
-func hasDraft() = (mute != "" && mute != initialMute()) || (previews != "" && (previews == "on") != savedPreviewsOn()) ||
+func hasDraft() = (mute != "" && ((!isNew && peerMute() == "default") || mute != initialMute())) ||
+    (previews != "" && (peerPreviews() == "default" || (previews == "on") != savedPreviewsOn())) ||
     (sound != "" && sound != savedTone())
 func canAdd() = count(settings.cloud) < settings.maxSaved
 func tonesFull() = settings.ready && settings.cloud != nil && settings.maxSaved != nil && !canAdd()

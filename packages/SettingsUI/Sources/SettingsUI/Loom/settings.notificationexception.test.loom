@@ -223,9 +223,19 @@ test "putting each choice back lets a later peer update win on Done" {
     expectCall("notifications.saveException", args: ["42", "privateChats", "", "", ""], count: 1)
 }
 
+test "an explicit preview matching the category is still an unsaved override" {
+    set(peer: "42", settings: ["ready": true, "mute": "unmuted", "displayPreviews": "default", "categoryDisplayPreviews": true, "cloud": []])
+    expect(previewsOn() && !hasDraft())
+    tap("previewOn")
+    expect(hasDraft())
+    handle("primary")
+    expectCall("notifications.saveException", args: ["42", "privateChats", "", "on", ""])
+}
+
 test "choosing an explicit story setting can override an identical inherited value" {
     set(stories: true, category: "stories", peer: "42", settings: ["ready": true, "storyMute": "default", "categoryStoryMute": "unmuted", "hideSender": "default", "categoryHideSender": "show", "cloud": []])
     tap("alwaysOn")
+    expect(hasDraft())
     tap("previewOn")
     handle("primary")
     expectCall("notifications.saveException", args: ["42", "stories", "on", "on", ""])
