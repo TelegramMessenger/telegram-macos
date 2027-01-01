@@ -163,6 +163,7 @@ public final class ChatInteraction {
     public let isLogInteraction:Bool
     public let disableSelectAbility: Bool
     public var isMemberTagPreview = false
+    public let isProfileTab: Bool
     public let isPeerSavedMessages: Bool
     public let bottomInset = Atomic(value: CGFloat(ChatPresentationDocument.historyHeader.initial("initialBottomInset")?.asInt ?? 0))
     public let readingSpace: Atomic<CGFloat> = Atomic(value: 0)
@@ -455,9 +456,10 @@ public final class ChatInteraction {
 
     public func leaveUnfinishedEdit() { editOwner = nil }
 
-    public init(chatLocation: ChatLocation, context: any AccountContextProtocol, mode: ChatMode = .history, isLogInteraction: Bool = false, disableSelectAbility: Bool = false, isPeerSavedMessages: Bool = false) {
+    public init(chatLocation: ChatLocation, context: any AccountContextProtocol, mode: ChatMode = .history, isLogInteraction: Bool = false, disableSelectAbility: Bool = false, isPeerSavedMessages: Bool = false, isProfileTab: Bool = false) {
         self.context = context
-        self.disableSelectAbility = disableSelectAbility || mode == .preview
+        self.isProfileTab = isProfileTab
+        self.disableSelectAbility = disableSelectAbility || isProfileTab || mode == .preview
         self.isLogInteraction = isLogInteraction
         self.isPeerSavedMessages = isPeerSavedMessages
         var initial = ChatPresentationInterfaceState(chatLocation: chatLocation, chatMode: mode)

@@ -116,6 +116,15 @@ struct ChatHistoryRowBuilder {
     var isCancelled: () -> Bool = { false }
 
     func build() -> Batch {
+        if interaction.isProfileTab {
+            guard !opens, let from, !from.filteredEntries.isEmpty else { return buildChanges(.up(false), nil, keepsScroll: true) }
+            var side = TableSavingSide.upper
+            if from.locationInput.id != to.locationInput.id, let visible, visible.length > 0 {
+                let row = interaction.isPeerSavedMessages && change.side == .upper ? visible.location : visible.max - 1
+                if from.filteredEntries.indices.contains(row) { side = .aroundIndex(from.filteredEntries[row].stableId) }
+            }
+            return buildChanges(.saveVisible(side, false), nil, keepsScroll: true)
+        }
         let resolved = resolveHistoryScrollPosition(from: from, to: to, timeDifference: timeDifference, scrollPosition: change.scroll)
         let state = resolved.scrollToItem ?? restingState
         let opening = openingPosition(state)
@@ -270,7 +279,13 @@ struct ChatHistoryRowBuilder {
         let (removed, inserted, updated): ([Int], [(Int, HostedRowItem)], [(Int, HostedRowItem)])
         if let old, let positions = to.patchedPositions(from: from) {
             (removed, inserted) = ([], [])
-            updated = positions.reversed().filter { old[$0] != entries[$0] }.map { (entries.count - 1 - $0, convert(entries[$0])) }
+            if interaction.isProfileTab {
+                updated = positions.filter { old[$0] != entries[$0] }.map { ($0, convert(entries[$0])) }
+            } else {
+                updated = positions.reversed().filter { old[$0] != entries[$0] }.map { (entries.count - 1 - $0, convert(entries[$0])) }
+            }
+        } else if interaction.isProfileTab {
+            (removed, inserted, updated) = entryChanges(old, right: entries, id: \.stableId, convert)
         } else {
             let cut = to.patchedTail(from: from) ?? 0
             (removed, inserted, updated) = entryChanges(old.map { Array($0[cut...]) }, right: Array(entries[cut...]), id: \.stableId, reversed: true, convert)
@@ -278,7 +293,7 @@ struct ChatHistoryRowBuilder {
         var placement = state
         if removed.isEmpty, !inserted.isEmpty, inserted.allSatisfy(\.1.ignoreAtInitialization) {
             placement = .saveVisible(.lower, false)
-        } else if let old, !updated.isEmpty, removed.isEmpty, inserted.isEmpty,
+        } else if !interaction.isProfileTab, let old, !updated.isEmpty, removed.isEmpty, inserted.isEmpty,
                   let id = findSummarizeScrollAnchor(from: old, to: entries, updatedRows: updated.map(\.0), includeTranscript: !keepsScroll) {
             placement = .saveVisible(.aroundIndex(id), true)
         }

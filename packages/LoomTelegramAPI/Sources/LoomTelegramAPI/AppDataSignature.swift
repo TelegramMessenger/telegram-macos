@@ -19,7 +19,7 @@ enum AppDataStep {
     case inviteLink, languageCode, stickerKind, downloadKind, notificationCategory, notificationToggle, businessMessageKind
     case businessRecipients, businessHours, optionalCoordinate
     case entities, toneId, optionalToneId, toneTarget, proxyServer, adminRights, truthy
-    case pollOptions, shareStyle, uuid, animatedEmojiKey
+    case shareStyle, uuid, animatedEmojiKey
     case shortcutEntries(String)
     indirect case nullable(AppDataStep)
     indirect case array(AppDataStep, max: Int? = nil, nonEmpty: Bool = false, unique: Bool = false)
@@ -119,7 +119,6 @@ enum AppDataStep {
             guard names.count == items.count, names.allSatisfy(LoomAppData.adminRightNames.contains) else { return nil }
             return .list(names.map(Value.string))
         case .truthy: return .bool(value.isTruthy)
-        case .pollOptions: return LoomAppData.pollOptions(value) != nil ? value : nil
         case .shareStyle: return LoomShareStyle(value) != nil ? value : nil
         case .uuid: return UUID(uuidString: value.text) != nil ? value : nil
         case .animatedEmojiKey:

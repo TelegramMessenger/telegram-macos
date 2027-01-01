@@ -20,9 +20,9 @@ final class ChatScreenLoomHost {
     private weak var page: LoomScreenController?
     private let wallpapers = ChatScreenWallpaperImages()
     let images: LoomMediaImages
-    private let headerSources: ChatHeaderSceneSources
-    let pins: ChatHistoryPinSources
-    private let composerSources: ChatComposerSceneSources
+    private let headerSources: ChatHeaderSceneSources?
+    let pins: ChatHistoryPinSources?
+    private let composerSources: ChatComposerSceneSources?
     var partClaims: ((CGPoint) -> Bool)?
     let avatars: any LoomPeerAvatarSource
     private var wake: PlatformObservation?
@@ -33,44 +33,45 @@ final class ChatScreenLoomHost {
     private var chatTheme: TelegramPresentationTheme
     private var skinObserver: NSObjectProtocol?
 
-    init?(context: any AccountContextProtocol, frame: NSRect, chatTheme: TelegramPresentationTheme, page: LoomScreenController?) {
-        let environment = (context as? LoomUIContextProviding)?.loomUI ?? InputDataUIHooks.loomEnvironment(chatTheme) ?? LoomUIEnvironment {
+    init?(context: any AccountContextProtocol, frame: NSRect, chatTheme: TelegramPresentationTheme, page: LoomScreenController?, profile: Bool = false) {
+        environment = (context as? LoomUIContextProviding)?.loomUI ?? InputDataUIHooks.loomEnvironment(chatTheme) ?? LoomUIEnvironment {
             LoomUIContext(theme: chatTheme.colors.isDark ? .dark : .light, localize: _NSLocalizedString)
         }
-        let wallpaper = ChatScreenWallpaper.make(.plain, background: chatTheme.colors.background, isDark: chatTheme.colors.isDark, pattern: { _ in "" })
-        let avatars = LoomPeerAvatars.make(account: context.account, fallback: ChatTopicImages(account: context.account, fallback: wallpapers), placeholderFont: { _ in .avatar(13) })
-        let images = LoomMediaImages(fallback: avatars), fallback = (context as? LoomUIContextProviding)?.loomMedia
-        let composer = ChatComposerSceneSources(scene: images)
-        let pins = ChatHistoryPinSources(fallback: (context as? LoomUIContextProviding)?.loomImages)
-        let header = ChatHeaderSceneSources(scene: composer, fallback: pins)
-        let media: LoomNativeControlFactory = { [slots] element, changed in
-            slots.control(named: element.style.image) ?? header.media(element) ?? composer.media(element) ?? fallback?(element, changed)
+        wallpaper = ChatScreenWallpaper.make(.plain, background: chatTheme.colors.background, isDark: chatTheme.colors.isDark, pattern: { _ in "" })
+        avatars = LoomPeerAvatars.make(account: context.account, fallback: ChatTopicImages(account: context.account, fallback: wallpapers), placeholderFont: { _ in .avatar(13) })
+        images = LoomMediaImages(fallback: avatars)
+        let fallback = (context as? LoomUIContextProviding)?.loomMedia
+        composerSources = profile ? nil : ChatComposerSceneSources(scene: images)
+        pins = profile ? nil : ChatHistoryPinSources(fallback: (context as? LoomUIContextProviding)?.loomImages)
+        headerSources = composerSources.map { [pins] in ChatHeaderSceneSources(scene: $0, fallback: pins) }
+        let source: LoomImageSource = headerSources ?? images
+        let media: LoomNativeControlFactory = { [slots, headerSources, composerSources] element, changed in
+            slots.control(named: element.style.image) ?? headerSources?.media(element) ?? composerSources?.media(element) ?? fallback?(element, changed)
         }
-        let layers: LoomHostedLayerFactory = { pins.pins?.photos.layer($0.style.image) ?? header.layer($0) }
+        let layers: LoomHostedLayerFactory = { [pins, headerSources] in pins?.pins?.photos.layer($0.style.image) ?? headerSources?.layer($0) }
         if let page, let view = page.loomView {
             embedded = nil
             self.view = view
-            page.images = header
+            page.images = source
             page.media = media
             page.layers = layers
         } else {
-            embedded = LoomEmbeddedScreen(.bundled(id: "chat.screen", bundle: .module), environment: environment, account: context, frame: frame, images: header, media: media, layers: layers)
+            embedded = LoomEmbeddedScreen(.bundled(id: "chat.screen", bundle: .module), environment: environment, account: context, frame: frame, images: source, media: media, layers: layers)
             guard let embedded else { return nil }
             view = embedded.view
         }
         self.page = page
-        self.images = images
-        headerSources = header
-        self.pins = pins
-        composerSources = composer
-        self.avatars = avatars
-        self.environment = environment
         self.chatTheme = chatTheme
-        self.wallpaper = wallpaper
         average = chatTheme.colors.chatBackground.loomSRGBHex
-        attachChrome()
-        _ = view.handle("open", [.double(frame.width), .double(frame.height), wallpaperValue])
+        let forward = page?.onEvent
+        let receive: (String, [Value]) -> Void = { [weak self] in if self?.receive($0, $1) != true { forward?($0, $1) } }
+        if let page { page.onEvent = receive } else { embedded?.onEvent = receive }
+        if !profile {
+            attachChrome()
+            _ = view.handle("open", [.double(frame.width), .double(frame.height), wallpaperValue])
+        }
         slots.ensure(in: view)
+        guard !profile else { return }
         skinObserver = NotificationCenter.default.addObserver(forName: LoomSkinHost.changed, object: nil, queue: .main) { [weak self] _ in
             self?.refreshWallpaper()
         }
@@ -79,7 +80,8 @@ final class ChatScreenLoomHost {
     private var wallpaperMode: TableBackgroundMode { chatTheme.skinBackground(mode ?? .plain) }
 
     var header: ChatHeaderScene {
-        ChatHeaderScene(view: view, sources: headerSources, viewport: { [weak self] in
+        guard let headerSources else { preconditionFailure("Profile history has no header") }
+        return ChatHeaderScene(view: view, sources: headerSources, viewport: { [weak self] in
             self?.slots.viewportFrame ?? .zero
         }, popup: { [weak self] popup in
             self?.slots.mount(popup, slot: .header)
@@ -89,7 +91,8 @@ final class ChatScreenLoomHost {
     }
 
     var composer: ChatComposerScene {
-        ChatComposerScene(view: view, sources: composerSources, viewport: { [weak self] in self?.slots.viewportFrame ?? .zero })
+        guard let composerSources else { preconditionFailure("Profile history has no composer") }
+        return ChatComposerScene(view: view, sources: composerSources, viewport: { [weak self] in self?.slots.viewportFrame ?? .zero })
     }
 
     private var wallpaperValue: Value { .record(wallpaper.merging(["average": average.map(Value.string) ?? .null])) }
@@ -108,9 +111,6 @@ final class ChatScreenLoomHost {
             guard let view, image == "frames:app.improving_video:loop:tint", let frame = view.pageRect(id: "video") else { return nil }
             return native.convert(NSPoint(x: frame.midX, y: frame.midY), from: view)
         }
-        let forward = page?.onEvent
-        let receive: (String, [Value]) -> Void = { [weak self] in if self?.receive($0, $1) != true { forward?($0, $1) } }
-        if let page { page.onEvent = receive } else { embedded?.onEvent = receive }
         wake = Platform.current.workspace.observe(.didWake) { [weak self] in self?.send("wake") }
     }
 
@@ -120,7 +120,7 @@ final class ChatScreenLoomHost {
         } else if name == "pointerRegions", args.count == 2 {
             track(hover: args[0].asList ?? [], press: args[1].asList ?? [])
         } else {
-            return pins.pins?.perform(name, args) == true || headerSources.perform(name, args) || composerSources.perform(name, args) || layout?.receive(name, args) == true
+            return pins?.pins?.perform(name, args) == true || headerSources?.perform(name, args) == true || composerSources?.perform(name, args) == true || layout?.receive(name, args) == true
         }
         return true
     }

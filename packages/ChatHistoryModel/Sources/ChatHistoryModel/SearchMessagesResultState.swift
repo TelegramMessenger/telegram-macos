@@ -2,6 +2,7 @@ import TelegramCore
 
 public struct SearchMessagesResultState: Equatable {
     public let query: String
+    public var isLoading = false
     public let messages: [EngineRawMessage]
 
     public init(_ query: String, _ messages: [EngineRawMessage]) {
