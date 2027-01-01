@@ -1,0 +1,13 @@
+func isPicture(e) = e.type == "customEmoji"
+
+func placed(list, at) = reduce(filter(list, e => isPicture(e) && e.offset + e.length <= at), at, (sum, e) => sum + 2 - e.length)
+
+func pictured(text, list) = count(filter(list, e => isPicture(e))) > 0
+    ? join(map(textRuns(text, map(filter(list, e => isPicture(e)), e => ["offset": e.offset, "length": e.length, "replacement": "🤡"])) ?? [], s => s.text), "") : text
+
+func placedEntity(list, e) = [...e, "type": e.type == "date" ? "custom" : e.type, "value": e.date,
+    "offset": placed(list, e.offset), "length": placed(list, e.offset + e.length) - placed(list, e.offset)]
+
+func storyWords(f) = [...f, "text": pictured(f.text, f.entities), "entities": map(f.entities, e => placedEntity(f.entities, e))]
+
+func quoted(s) = s.quote == nil || s.quote.code == true ? s : [...s, "quote": [...s.quote, "icon": "theme:Icon_Quote"]]
