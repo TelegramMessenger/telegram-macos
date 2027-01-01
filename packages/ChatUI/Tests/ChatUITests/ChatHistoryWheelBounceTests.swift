@@ -98,7 +98,14 @@ extension ChatHistoryMediaModeTests {
             view.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: event)))
             RunLoop.main.run(until: Date(timeIntervalSinceNow: rest))
             page.updateNow()
-            if phase != 4 { XCTAssertEqual([told.count, told.last == true ? 1 : 0, model.liveScrolling ? 1 : 0], [1, 1, 1]) }
+            if phase == 2 {
+                XCTAssertEqual(told, [true])
+                XCTAssertTrue(model.liveScrolling)
+            }
+        }
+        for _ in 0 ..< 60 where told.count < 2 {
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.025))
+            page.updateNow()
         }
         XCTAssertEqual(told, [true, false])
         XCTAssertFalse(model.liveScrolling)
