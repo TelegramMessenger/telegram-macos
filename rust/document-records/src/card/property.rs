@@ -24,7 +24,7 @@ const CHARSETS: [(Charset, &[&str]); 21] = [
     (Charset::EucJp, &["EUC-JP"]),
     (Charset::Gb18030, &["GB18030", "GBK", "GB2312"]),
     (Charset::Big5, &["BIG5"]),
-    (Charset::EucKr, &["EUC-KR"]),
+    (Charset::EucKr, &["EUC-KR", "EUCKR", "EUC_KR", "CP949", "MS949", "UHC", "KS_C_5601-1987"]),
 ];
 
 pub(crate) struct Property<'a> {
