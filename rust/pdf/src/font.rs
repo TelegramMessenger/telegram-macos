@@ -361,7 +361,11 @@ impl<'a> Font<'a> {
             .or_else(|| CharacterMap::unicode(file.name(dict.get("ToUnicode")).filter(|_| keyed)?.text()));
         let coding = file.resolve(dict.get("Encoding"));
         let simple = (!keyed).then(|| Metrics::simple(dict, &desc, painted, file));
+        let needs_glyphs = keyed
+            && unicode.is_none()
+            && file.resolve(dict.get("Encoding")).name().is_some_and(|name| name.starts_with("Identity"));
         let unread = fonts.text_only
+            && !needs_glyphs
             && simple
                 .as_ref()
                 .is_none_or(|simple| !simple.widths.is_empty() && Self::names_without_program(&coding, &name, file));
@@ -476,7 +480,28 @@ impl<'a> Font<'a> {
     }
 
     fn text(&self, code: i64, budget: &mut Budget<'_>) -> Option<Rc<str>> {
-        self.translated(code, budget).or_else(|| self.encoding.letter(code, |id, bytes| self.source.decode(id, bytes)))
+        self.translated(code, budget)
+            .or_else(|| self.encoding.letter(code, |id, bytes| self.source.decode(id, bytes)))
+            .or_else(|| self.embedded_text(code, budget))
+    }
+
+    /// The text of a glyph number (`Identity` encodings with no `ToUnicode`) read from the embedded font itself.
+    fn embedded_text(&self, code: i64, budget: &mut Budget<'_>) -> Option<Rc<str>> {
+        if !self.encoding.is_identity || self.unicode.is_some() {
+            return None;
+        }
+        let id = usize::try_from(code).ok()?;
+        let glyph = match &self.glyphs {
+            Some(ids) => usize::from(*ids.get(id)?),
+            None => id,
+        };
+        match &self.program {
+            Program::TrueType(font) => font.text_of(glyph, budget),
+            Program::Compact(font) => {
+                font.text_of(font.keyed(id).filter(|_| self.glyphs.is_none()).unwrap_or(glyph), budget)
+            }
+            _ => None,
+        }
     }
 
     fn cost(&self) -> usize {
