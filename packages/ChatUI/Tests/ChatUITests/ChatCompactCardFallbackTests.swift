@@ -118,7 +118,7 @@ extension ChatHistoryMediaModeTests {
             for (media, kept) in [(todo("Trip"), ["tt", "to0", "ta0", "tv"]), (todo(blank), ["tt", "to0", "ta0", "tv"]), (contact, ["ph"])] as [(EngineRawMedia, [String])] {
                 let item = try XCTUnwrap(ChatCompactCardItem.make(CGSize(width: 460, height: 0), entry: bubbleTestEntry(cardMessage(chat: peer, media: [media], peers: [unseen])), interaction: interaction, presentation: theme))
                 _ = item.makeSize(460, oldWidth: 0)
-                XCTAssertEqual(item.drawnBubble(width: 460, textOffset: 0, backingScale: 1)?.extras.parts.map(\.suffix).filter(kept.contains), kept)
+                XCTAssertEqual(item.drawnBubble(width: 460, backingScale: 1)?.extras.parts.map(\.suffix).filter(kept.contains), kept)
             }
             let file = cardMessage(chat: peer, media: [localTestFile(24, mime: "application/zip", attributes: [.FileName(fileName: blank)])])
             let row = try XCTUnwrap(ChatCompactAttachmentItem.make(CGSize(width: 460, height: 0), entry: bubbleTestEntry(file), interaction: interaction, presentation: theme))
