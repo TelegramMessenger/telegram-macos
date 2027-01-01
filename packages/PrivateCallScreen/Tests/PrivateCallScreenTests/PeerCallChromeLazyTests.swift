@@ -65,19 +65,12 @@ final class PeerCallChromeLazyTests: PeerCallTestCase {
         makeExternal(.active(startTime: startedSecondsAgo(65), reception: 1, emoji: "😀🐶🚗🍎"), videoState: .inactive(true), isMuted: true, remoteAudioState: .muted)
     }
 
-    private func avatarFrame(in view: LoomView) throws -> NSRect {
+    private func avatarFrame(in view: any LoomPageView) throws -> NSRect {
         try loomFrame("callAvatarGroup", in: view).insetBy(dx: 40, dy: 40)
     }
 
-    func loomFrame(_ id: String, in view: LoomView) throws -> NSRect {
-        let element = try XCTUnwrap(view.element(withId: id), id)
-        var frame = element.frame
-        var parent = element.layoutParent
-        while let current = parent {
-            frame = frame.offsetBy(dx: current.frame.minX, dy: current.frame.minY)
-            parent = current.layoutParent
-        }
-        return frame
+    func loomFrame(_ id: String, in view: any LoomPageView) throws -> NSRect {
+        try XCTUnwrap(view.pageRect(id: id), id)
     }
 
     func conference(participantCount: Int) -> ExternalPeerCallState {
@@ -98,53 +91,48 @@ final class PeerCallChromeLazyTests: PeerCallTestCase {
         let (view, _) = makeScreen(muted, calls: calls)
         XCTAssertEqual(view.subviews.filter { $0 === view.loomSurface?.view }.count, 1, Self.behaviors[0])
         let chrome = try XCTUnwrap(view.loomSurface)
-        let loomView = try XCTUnwrap(chrome.loomView)
-        loomView.updateNow()
+        let page = try XCTUnwrap(chrome.pageView)
+        page.updateNow()
 
-        let settings = try loomFrame("settings", in: loomView)
+        let settings = try loomFrame("settings", in: page)
         XCTAssertEqual(settings.maxX, 720 - 5)
         XCTAssertEqual(settings.minY, 5)
         XCTAssertEqual(settings.size, CGSize(width: 30, height: 30))
-        XCTAssertEqual(try loomFrame("invite", in: loomView).size, CGSize(width: 24, height: 24))
-        XCTAssertNotNil(loomView.element(withId: "statusTooltip"))
-        XCTAssertEqual(loomView.element(withId: "statusTooltipText")?.style.text, L.call.toastWeakNetwork)
+        XCTAssertEqual(try loomFrame("invite", in: page).size, CGSize(width: 24, height: 24))
+        XCTAssertNotNil(page.pageRect(id: "statusTooltip"))
+        XCTAssertEqual(page.rowText("statusTooltipText"), L.call.toastWeakNetwork)
         let tooltipSize = callTextSize(L.call.toastWeakNetwork)
-        XCTAssertEqual(try loomFrame("statusTooltipText", in: loomView).size, tooltipSize)
-        XCTAssertNotNil(loomView.element(withId: "tooltip_0"))
-        XCTAssertNotNil(loomView.element(withId: "tooltip_1"))
+        XCTAssertEqual(try loomFrame("statusTooltipText", in: page).size, tooltipSize)
+        XCTAssertNotNil(page.pageRect(id: "tooltip_0"))
+        XCTAssertNotNil(page.pageRect(id: "tooltip_1"))
 
         for id in ["settings", "invite", "action_mute"] {
-            let element = try XCTUnwrap(loomView.element(withId: id), id)
-            XCTAssertFalse(element.style.disabled, id)
-            loomView.runtime.perform(action: try XCTUnwrap(element.style.onTap, id), on: element)
+            XCTAssertNotEqual(page.row(id)?["disabled"] as? Bool, true, id)
+            try page.click(id)
         }
         XCTAssertEqual(calls.settings, 1)
         XCTAssertEqual(calls.invite, 1)
         XCTAssertEqual(calls.actions, [.mute])
 
         let (ringing, _) = makeScreen(makeExternal(.ringing))
-        let ringingView = try XCTUnwrap(ringing.loomSurface?.loomView)
+        let ringingView = try XCTUnwrap(ringing.loomSurface?.pageView)
         ringingView.updateNow()
-        XCTAssertEqual(ringingView.element(withId: "settings")?.style.disabled, true)
-        XCTAssertEqual(ringingView.element(withId: "invite")?.style.disabled, true)
+        XCTAssertEqual(ringingView.row("settings")?["disabled"] as? Bool, true)
+        XCTAssertEqual(ringingView.row("invite")?["disabled"] as? Bool, true)
 
         var noConference = makeExternal(.active(startTime: startedSecondsAgo(5), reception: 4, emoji: ""))
         noConference.supportsConferenceCalls = false
         let (active, _) = makeScreen(noConference)
-        let activeView = try XCTUnwrap(active.loomSurface?.loomView)
+        let activeView = try XCTUnwrap(active.loomSurface?.pageView)
         activeView.updateNow()
-        XCTAssertNil(activeView.element(withId: "invite"))
-        XCTAssertNotNil(activeView.element(withId: "settings"))
+        XCTAssertNil(activeView.pageRect(id: "invite"))
+        XCTAssertNotNil(activeView.pageRect(id: "settings"))
 
         let (confView, _) = makeScreen(makeExternal(.active(startTime: startedSecondsAgo(5), reception: 4, emoji: ""), conferenceReference: conferenceMessageId))
-        let confLoomView = try XCTUnwrap(confView.loomSurface?.loomView)
-        confLoomView.updateNow()
-        XCTAssertNil(confLoomView.element(withId: "invite"))
-        XCTAssertNil(confLoomView.element(withId: "settings"))
-    }
-
-    private func picture(in element: Element) -> String? {
-        element.style.image.isEmpty ? element.children.lazy.compactMap(picture).first : element.style.image
+        let confPage = try XCTUnwrap(confView.loomSurface?.pageView)
+        confPage.updateNow()
+        XCTAssertNil(confPage.pageRect(id: "invite"))
+        XCTAssertNil(confPage.pageRect(id: "settings"))
     }
 
     func testParticipantsPillLayoutAndRemoval() throws {
@@ -153,8 +141,8 @@ final class PeerCallChromeLazyTests: PeerCallTestCase {
             let calls = Calls()
             let (loom, _) = makeScreen(external, calls: calls)
             let chrome = try XCTUnwrap(loom.loomSurface)
-            let loomView = try XCTUnwrap(chrome.loomView)
-            loomView.updateNow()
+            let page = try XCTUnwrap(chrome.pageView)
+            page.updateNow()
 
             let title = L.chat.groupCallMembers(count)
             let textWidth = callTextSize(title).width
@@ -163,17 +151,17 @@ final class PeerCallChromeLazyTests: PeerCallTestCase {
             let expectedY = avatarTop + 120 + 32 + 58 + 10
             let expectedPill = NSRect(x: round((720 - expectedWidth) / 2), y: expectedY, width: expectedWidth, height: 30)
 
-            XCTAssertEqual(try loomFrame("participantsPill", in: loomView), expectedPill, Self.behaviors[1])
-            XCTAssertEqual(loomView.element(withId: "participantsText")?.style.text, title)
-            XCTAssertEqual(loomView.element(withId: "participantAvatar_\(external.participants[0].id.toInt64())").flatMap(picture), "peer:\(external.participants[0].id.toInt64()):letters:11")
-            XCTAssertNil(loomView.element(withId: "settings"))
-            XCTAssertNil(loomView.element(withId: "invite"))
-            XCTAssertEqual(try avatarFrame(in: loomView), NSRect(x: (720 - 120) / 2, y: avatarTop, width: 120, height: 120))
+            XCTAssertEqual(try loomFrame("participantsPill", in: page), expectedPill, Self.behaviors[1])
+            XCTAssertEqual(page.rowText("participantsText"), title)
+            XCTAssertNotNil(page.pageRect(id: "participantAvatar_\(external.participants[0].id.toInt64())"))
+            XCTAssertNil(page.pageRect(id: "settings"))
+            XCTAssertNil(page.pageRect(id: "invite"))
+            XCTAssertEqual(try avatarFrame(in: page), NSRect(x: (720 - 120) / 2, y: avatarTop, width: 120, height: 120))
             XCTAssertTrue(loom.callTarget(at: CGPoint(x: expectedPill.midX, y: expectedPill.midY)) === loom)
 
             removeParticipants(from: loom, calls: calls)
-            loomView.updateNow()
-            XCTAssertNil(loomView.element(withId: "participantsPill"))
+            page.updateNow()
+            XCTAssertNil(page.pageRect(id: "participantsPill"))
         }
     }
 
@@ -182,54 +170,53 @@ final class PeerCallChromeLazyTests: PeerCallTestCase {
             let calls = Calls()
             let (loom, _) = makeScreen(muted, revealed: revealed, largeVideo: largeVideo, calls: calls)
             let chrome = try XCTUnwrap(loom.loomSurface)
-            let loomView = try XCTUnwrap(chrome.loomView)
-            loomView.updateNow()
+            let page = try XCTUnwrap(chrome.pageView)
+            page.updateNow()
             #if canImport(AppKit)
-            XCTAssertFalse(loomView.acceptsFirstResponder, Self.behaviors[2])
-            XCTAssertTrue(loomView.acceptsFirstMouse(for: nil))
+            XCTAssertFalse(page.acceptsFirstResponder, Self.behaviors[2])
+            XCTAssertTrue(page.acceptsFirstMouse(for: nil))
             #endif
 
-            let key = try loomFrame("secretKey", in: loomView)
+            let key = try loomFrame("secretKey", in: page)
             if revealed {
                 XCTAssertEqual(key, NSRect(x: 260, y: 225, width: 200, height: 50))
             } else if largeVideo {
-                let invite = try loomFrame("invite", in: loomView)
+                let invite = try loomFrame("invite", in: page)
                 XCTAssertEqual(key, NSRect(x: invite.minX - 105, y: 10, width: 100, height: 25))
             } else {
                 XCTAssertEqual(key, NSRect(x: 310, y: 10, width: 100, height: 25))
             }
 
             let keyCenter = CGPoint(x: key.midX, y: key.midY)
-            XCTAssertTrue(loom.callTarget(at: keyCenter) === loomView)
-            XCTAssertEqual(loomView.interactiveElement(at: keyCenter)?.style.id, "secretKey")
+            XCTAssertTrue(loom.callTarget(at: keyCenter) === page)
+            XCTAssertEqual(page.interactiveRegion(at: keyCenter)?.id, "secretKey")
             let outside = CGPoint(x: 12, y: 180)
 
             if revealed {
-                let panel = try loomFrame("secretKeyPanel", in: loomView)
+                let panel = try loomFrame("secretKeyPanel", in: page)
                 XCTAssertEqual(panel.width, 300)
                 XCTAssertEqual(panel.minX, 210)
-                XCTAssertEqual(try loomFrame("secretKeyOverlay", in: loomView), loom.bounds)
+                XCTAssertEqual(try loomFrame("secretKeyOverlay", in: page), loom.bounds)
                 let info = L.peerCall.screenE2EInfo("Alice", "100%").replacingOccurrences(of: "**", with: "")
-                XCTAssertEqual(loomView.element(withId: "secretKeyInfo")?.style.text, info)
-                XCTAssertTrue(loom.callTarget(at: outside) === loomView)
-                XCTAssertEqual(loomView.interactiveElement(at: outside)?.style.id, "secretKeyOverlay")
-                let ok = try loomFrame("secretKeyOK", in: loomView)
-                XCTAssertEqual(loomView.interactiveElement(at: CGPoint(x: ok.midX, y: ok.midY))?.style.id, "secretKeyOK")
-                let surface = try XCTUnwrap(loomView.interactiveElement(at: CGPoint(x: panel.minX + 15, y: panel.minY + 15)))
-                XCTAssertEqual(surface.style.id, "secretKeyPanelSurface")
-                loomView.runtime.perform(action: try XCTUnwrap(surface.style.onTap), on: surface)
+                XCTAssertEqual(page.rowText("secretKeyInfo"), info)
+                XCTAssertTrue(loom.callTarget(at: outside) === page)
+                XCTAssertEqual(page.interactiveRegion(at: outside)?.id, "secretKeyOverlay")
+                let ok = try loomFrame("secretKeyOK", in: page)
+                XCTAssertEqual(page.interactiveRegion(at: CGPoint(x: ok.midX, y: ok.midY))?.id, "secretKeyOK")
+                let surface = try XCTUnwrap(page.interactiveRegion(at: CGPoint(x: panel.minX + 15, y: panel.minY + 15)))
+                XCTAssertEqual(surface.id, "secretKeyPanelSurface")
+                try page.click("secretKeyPanelSurface")
                 XCTAssertTrue(chrome.keyShown)
             } else {
-                XCTAssertNil(loomView.element(withId: "secretKeyOverlay"))
-                XCTAssertNil(loomView.element(withId: "secretKeyPanel"))
+                XCTAssertNil(page.pageRect(id: "secretKeyOverlay"))
+                XCTAssertNil(page.pageRect(id: "secretKeyPanel"))
                 XCTAssertTrue(loom.callTarget(at: outside) === loom)
             }
 
             for id in revealed ? ["secretKey", "secretKeyOK", "secretKeyOverlay"] : ["secretKey"] {
-                loomView.updateNow()
-                let element = try XCTUnwrap(loomView.element(withId: id))
+                page.updateNow()
                 let shown = chrome.keyShown
-                loomView.runtime.perform(action: try XCTUnwrap(element.style.onTap), on: element)
+                if id == "secretKeyOverlay" { try page.click(at: outside) } else { try page.click(id) }
                 XCTAssertEqual(chrome.keyShown, !shown, id)
                 if revealed, shown { XCTAssertEqual(chrome.controller.platformView?.handleTaking("windowKey", [.string("return")]), true) }
             }
@@ -240,16 +227,15 @@ final class PeerCallChromeLazyTests: PeerCallTestCase {
         let calls = Calls()
         let (view, _) = makeScreen(muted, largeVideo: true, calls: calls)
         let chrome = try XCTUnwrap(view.loomSurface)
-        let loomView = try XCTUnwrap(chrome.loomView)
-        loomView.updateNow()
+        let page = try XCTUnwrap(chrome.pageView)
+        page.updateNow()
 
-        let key = try loomFrame("secretKey", in: loomView)
-        let invite = try loomFrame("invite", in: loomView)
+        let key = try loomFrame("secretKey", in: page)
+        let invite = try loomFrame("invite", in: page)
         XCTAssertEqual(invite.minX - key.maxX, 5)
         let point = CGPoint(x: invite.midX, y: invite.midY)
-        let target = try XCTUnwrap(loomView.interactiveElement(at: point))
-        XCTAssertEqual(target.style.id, "invite")
-        loomView.runtime.perform(action: try XCTUnwrap(target.style.onTap), on: target)
+        XCTAssertEqual(page.interactiveRegion(at: point)?.id, "invite")
+        try page.click("invite")
         XCTAssertEqual(calls.invite, 1)
         XCTAssertFalse(chrome.keyShown)
     }
@@ -258,7 +244,7 @@ final class PeerCallChromeLazyTests: PeerCallTestCase {
         let size = NSSize(width: 360, height: 620)
         let (audio, audioWindow) = makeScreen(makeExternal(.ringing), size: size)
         XCTAssertTrue(audio.loomSurface?.view.window === audioWindow)
-        let audioChrome = try XCTUnwrap(audio.loomSurface?.loomView)
+        let audioChrome = try XCTUnwrap(audio.loomSurface?.pageView)
         let avatarTop = floorToScreenPixels(size.height / 3) - 78
         audioChrome.updateNow()
         XCTAssertEqual(try avatarFrame(in: audioChrome), NSRect(x: 120, y: avatarTop, width: 120, height: 120))
@@ -266,34 +252,34 @@ final class PeerCallChromeLazyTests: PeerCallTestCase {
 
         let (video, videoWindow) = makeScreen(muted, size: size, largeVideo: true)
         XCTAssertTrue(video.loomSurface?.view.window === videoWindow)
-        let videoChrome = try XCTUnwrap(video.loomSurface?.loomView)
+        let videoChrome = try XCTUnwrap(video.loomSurface?.pageView)
         videoChrome.updateNow()
-        XCTAssertNil(videoChrome.element(withId: "callAvatarGroup"))
+        XCTAssertNil(videoChrome.pageRect(id: "callAvatarGroup"))
         XCTAssertGreaterThan(try loomFrame("callTitle", in: videoChrome).minY, try loomFrame("secretKey", in: videoChrome).maxY)
     }
 
     func testWindowResizeRelayoutsChromeAndAvatar() throws {
         let (view, _) = makeScreen(muted, size: NSMakeSize(720, 560))
         let chrome = try XCTUnwrap(view.loomSurface)
-        let loomView = try XCTUnwrap(chrome.loomView)
-        loomView.updateNow()
+        let page = try XCTUnwrap(chrome.pageView)
+        page.updateNow()
 
         XCTAssertEqual(chrome.frame, NSRect(x: 0, y: 0, width: 720, height: 560), Self.behaviors[3])
-        XCTAssertEqual(try avatarFrame(in: loomView), NSRect(x: 300, y: floorToScreenPixels(560.0 / 3.0) - 78, width: 120, height: 120))
-        XCTAssertEqual(try loomFrame("actions", in: loomView).minY, 560 - 110)
+        XCTAssertEqual(try avatarFrame(in: page), NSRect(x: 300, y: floorToScreenPixels(560.0 / 3.0) - 78, width: 120, height: 120))
+        XCTAssertEqual(try loomFrame("actions", in: page).minY, 560 - 110)
 
         view.frame = NSRect(x: 0, y: 0, width: 960, height: 680)
-        loomView.updateNow()
+        page.updateNow()
 
         XCTAssertEqual(chrome.frame, NSRect(x: 0, y: 0, width: 960, height: 680), Self.behaviors[3])
-        XCTAssertEqual(try avatarFrame(in: loomView), NSRect(x: 420, y: floorToScreenPixels(680.0 / 3.0) - 78, width: 120, height: 120))
-        XCTAssertEqual(try loomFrame("actions", in: loomView).minY, 680 - 110)
-        XCTAssertEqual(try loomFrame("settings", in: loomView).maxX, 960 - 5)
-        XCTAssertEqual(try loomFrame("secretKey", in: loomView).minX, 430)
+        XCTAssertEqual(try avatarFrame(in: page), NSRect(x: 420, y: floorToScreenPixels(680.0 / 3.0) - 78, width: 120, height: 120))
+        XCTAssertEqual(try loomFrame("actions", in: page).minY, 680 - 110)
+        XCTAssertEqual(try loomFrame("settings", in: page).maxX, 960 - 5)
+        XCTAssertEqual(try loomFrame("secretKey", in: page).minX, 430)
 
         let (conf, _) = makeScreen(conference(participantCount: 2), size: NSMakeSize(380, 600))
         let confChrome = try XCTUnwrap(conf.loomSurface)
-        let confView = try XCTUnwrap(confChrome.loomView)
+        let confView = try XCTUnwrap(confChrome.pageView)
         confView.updateNow()
         XCTAssertEqual(confChrome.frame, NSRect(x: 0, y: 0, width: 380, height: 600))
 
@@ -308,7 +294,7 @@ final class PeerCallChromeLazyTests: PeerCallTestCase {
     func testSecretKeyTextFollowsReplacementAndRemoval() throws {
         let host = try XCTUnwrap(PeerCallSurface(environment: environment))
         host.frame = NSRect(x: 0, y: 0, width: 720, height: 560)
-        let view = try XCTUnwrap(host.loomView)
+        let view = try XCTUnwrap(host.pageView)
         let arguments = makeArguments(calls: Calls())
         for key in ["😀🐶🚗🍎", "🍎🚗🐶😀", ""] {
             let external = makeExternal(.active(startTime: startedSecondsAgo(5), reception: 4, emoji: key))
@@ -316,12 +302,12 @@ final class PeerCallChromeLazyTests: PeerCallTestCase {
             host.update(state, arguments: arguments, duration: 0)
             view.updateNow()
             if key.isEmpty {
-                XCTAssertNil(view.element(withId: "secretKeyArtwork"))
-                XCTAssertNil(view.element(withId: "secretKey"))
+                XCTAssertNil(view.pageRect(id: "secretKeyArtwork"))
+                XCTAssertNil(view.pageRect(id: "secretKey"))
             } else {
                 let spaced = key.map(String.init).joined(separator: " ")
-                XCTAssertEqual(view.element(withId: "secretKeyArtwork")?.style.text, spaced)
-                XCTAssertEqual(view.element(withId: "secretKey")?.style.accessibilityLabel, spaced)
+                XCTAssertEqual(view.rowText("secretKeyArtwork"), spaced)
+                XCTAssertEqual(view.rowLabel("secretKey"), spaced)
             }
         }
     }

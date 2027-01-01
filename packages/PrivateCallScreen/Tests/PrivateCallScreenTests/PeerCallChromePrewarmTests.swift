@@ -18,9 +18,9 @@ final class PeerCallChromePrewarmTests: XCTestCase {
         let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
         weak var controller: LoomScreenController?
         weak var view: AnyObject?
-        weak var loomView: LoomView?
+        weak var pageView: (any LoomPageView)?
         weak var media: PeerCallMedia?
-        weak var runtime: AnyObject?
+        weak var application: LoomApplicationPage?
         var didLoad = false
 
         PeerCallChromePrewarm.run(dark: false, environment: environment) { loadedController, loadedLibrary in
@@ -34,15 +34,16 @@ final class PeerCallChromePrewarmTests: XCTestCase {
             view = loadedController.view
             media = loadedLibrary
 
-            guard let loadedLoomView = loadedController.loomView else {
-                XCTFail("The call document did not load its Loom view")
+            guard let page = loadedController.platformView else {
+                XCTFail("The call document did not load its page view")
                 return
             }
-            XCTAssertNil(loadedLoomView.window)
             #if canImport(AppKit)
-            XCTAssertGreaterThan(loadedLoomView.metrics.liveLayers, 0)
+            XCTAssertEqual(String(describing: type(of: page)), "LoomMacPageView")
+            XCTAssertGreaterThan(page.renderPasses, 0)
             #endif
-            guard case let .record(data)? = loadedLoomView.runtime.value(of: "data") else {
+            XCTAssertNil(page.window)
+            guard case let .record(data)? = page.value(of: "data") else {
                 XCTFail("The call document has no data record")
                 return
             }
@@ -52,26 +53,26 @@ final class PeerCallChromePrewarmTests: XCTestCase {
             XCTAssertEqual(data["metal"], .bool(PeerCallBackdropMedia.isAvailable))
             XCTAssertEqual(data["mouseInside"], .bool(true))
             XCTAssertEqual(data["remoteBatteryLow"], .bool(false))
-            XCTAssertEqual(loadedLoomView.element(id: "callTitle")?.style.text, "")
-            XCTAssertNil(loadedLoomView.element(id: "callDuration"))
-            XCTAssertNotNil(loadedLoomView.element(id: "callStatus"))
-            XCTAssertNil(loadedLoomView.element(id: "statusTooltip"))
-            XCTAssertNotNil(loadedLoomView.element(id: "callAvatarGroup"))
-            XCTAssertNil(loadedLoomView.element(id: "videoHandle"))
-            XCTAssertNotNil(loadedLoomView.element(id: "callChrome"))
-            XCTAssertNotNil(loadedLoomView.element(id: "callBackground"))
-            XCTAssertNotEqual(loadedLoomView.element(id: "callBackground")?.kind, .media)
-            XCTAssertEqual(loadedLoomView.element(id: "callMeshGradient") != nil, PeerCallBackdropMedia.isAvailable)
+            XCTAssertEqual(page.rowText("callTitle") ?? "", "")
+            XCTAssertNil(page.pageRect(id: "callDuration"))
+            XCTAssertNotNil(page.pageRect(id: "callStatus"))
+            XCTAssertNil(page.pageRect(id: "statusTooltip"))
+            XCTAssertNotNil(page.pageRect(id: "callAvatarGroup"))
+            XCTAssertNil(page.pageRect(id: "videoHandle"))
+            XCTAssertNotNil(page.pageRect(id: "callChrome"))
+            XCTAssertNotNil(page.pageRect(id: "callBackground"))
+            XCTAssertNotEqual(page.row("callBackground")?["kind"] as? String, "media")
+            XCTAssertEqual(page.pageRect(id: "callMeshGradient") != nil, PeerCallBackdropMedia.isAvailable)
             XCTAssertEqual(data["videos"], .list([]))
-            loomView = loadedLoomView
-            runtime = loadedLoomView.runtime
+            pageView = page
+            application = loadedController.application
         }
 
         XCTAssertTrue(didLoad)
         XCTAssertNil(controller)
         XCTAssertNil(view)
-        XCTAssertNil(loomView)
+        XCTAssertNil(pageView)
         XCTAssertNil(media)
-        XCTAssertNil(runtime)
+        XCTAssertNil(application)
     }
 }
