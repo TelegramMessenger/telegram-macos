@@ -29,4 +29,15 @@ final class RichEmojiButtonTests: InputRowTestCase {
         XCTAssertEqual(view.runtime.value(of: "asked"), .list([.string("note"), .string("note.emoji")]))
         XCTAssertEqual(view.popoverLocation("note.emoji")?(), frame)
     }
+
+    func testTheEmojiButtonDoesNotMakeAShortFieldTaller() throws {
+        let view = try view("""
+        VStack(spacing: 0) {
+            CountedRichField(value: "abc", id: "note", limit: 10, emoji: true) { Rect().frame(height: 16).fillWidth() }
+            Rect().frame(height: 16).id("next")
+        }
+        """)
+        view.updateNow()
+        XCTAssertEqual(view.rect(of: try XCTUnwrap(view.element(id: "next"))).minY - view.rect(of: try XCTUnwrap(view.element(id: "note.emoji"))).minY, 19, accuracy: 0.5)
+    }
 }

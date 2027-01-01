@@ -605,9 +605,11 @@ component CountedRichField(value, id, limit, counter = true, emoji = false, emoj
             }
         }.fillWidth()
         if emoji {
-            ImageButton(image: "theme:Icon_CustomEmoji_Small:" + emojiTint, width: 20, height: 20, scale: 1.03, hardImage: true, animated: false)
-                .offset(x: 28, y: -3).takesFocus(false).accessibility(l10n("VoiceOver.Common.Emoji"), role: "button")
-                .onTap { emit("richEmoji", id, id + ".emoji") }.id(id + ".emoji")
+            VStack {
+                ImageButton(image: "theme:Icon_CustomEmoji_Small:" + emojiTint, width: 20, height: 20, scale: 1.03, hardImage: true, animated: false)
+                    .offset(x: 28, y: -3).takesFocus(false).accessibility(l10n("VoiceOver.Common.Emoji"), role: "button")
+                    .onTap { emit("richEmoji", id, id + ".emoji") }.id(id + ".emoji")
+            }.frame(height: 0, alignment: .top)
         }
     }.fillWidth()
 }
