@@ -19,6 +19,23 @@ fn read_i32(rest: &mut &[u8]) -> Option<i32> {
     Some(i32::from_le_bytes(*head))
 }
 
+fn read_f64(rest: &mut &[u8]) -> Option<f64> {
+    let (head, tail) = rest.split_first_chunk::<8>()?;
+    *rest = tail;
+    Some(f64::from_le_bytes(*head))
+}
+
+fn push_f64(out: &mut Vec<u8>, v: f64) {
+    out.extend_from_slice(&v.to_le_bytes());
+}
+
+fn push_rect(out: &mut Vec<u8>, rect: previews::Rect) {
+    push_f64(out, rect.x);
+    push_f64(out, rect.y);
+    push_f64(out, rect.width);
+    push_f64(out, rect.height);
+}
+
 fn read_str<'a>(rest: &mut &'a [u8]) -> Option<&'a str> {
     let len = usize::try_from(read_u32(rest)?).ok()?;
     let (head, tail) = rest.split_at_checked(len)?;
@@ -67,6 +84,69 @@ fn run_wallpaper_op(mut input: &[u8]) -> Option<Vec<u8>> {
                 return None;
             }
             Some(vec![previews::wallpaper_cache_format(is_pattern == 1, floating == 1) as u8])
+        }
+        2 => {
+            let img = (read_f64(&mut input)?, read_f64(&mut input)?);
+            let bounding = (read_f64(&mut input)?, read_f64(&mut input)?);
+            let drawing = (read_f64(&mut input)?, read_f64(&mut input)?);
+            let scale = read_f64(&mut input)?;
+            if !input.is_empty() {
+                return None;
+            }
+            let layout = previews::builtin_wallpaper_layout(img, bounding, drawing, scale);
+            let mut out = Vec::with_capacity(88);
+            push_rect(&mut out, layout.rect);
+            push_f64(&mut out, layout.gradient_size.0);
+            push_f64(&mut out, layout.gradient_size.1);
+            push_f64(&mut out, layout.opacity);
+            for color in layout.colors {
+                push_f64(&mut out, f64::from(color));
+            }
+            Some(out)
+        }
+        3 => {
+            let mode = read_f64(&mut input)? as u8;
+            let size = (read_f64(&mut input)?, read_f64(&mut input)?);
+            if !input.is_empty() {
+                return None;
+            }
+            let (w, h) = previews::wallpaper_preview_size(mode, size)?;
+            let mut out = Vec::with_capacity(16);
+            push_f64(&mut out, w);
+            push_f64(&mut out, h);
+            Some(out)
+        }
+        4 => {
+            let flags = read_f64(&mut input)? as u8;
+            let color_count = read_f64(&mut input)? as u8;
+            let bounds = (read_f64(&mut input)?, read_f64(&mut input)?);
+            let bounding = (read_f64(&mut input)?, read_f64(&mut input)?);
+            let image_arg = (read_f64(&mut input)?, read_f64(&mut input)?);
+            let image = (read_f64(&mut input)?, read_f64(&mut input)?);
+            let scale = read_f64(&mut input)?;
+            if !input.is_empty() {
+                return None;
+            }
+            let layout = previews::chat_wallpaper_layout(
+                (flags & 1) != 0,
+                (flags & 2) != 0,
+                (flags & 4) != 0,
+                color_count,
+                bounds,
+                bounding,
+                image_arg,
+                image,
+                scale,
+            );
+            let mut out = Vec::with_capacity(104);
+            push_f64(&mut out, f64::from(u8::from(layout.draw_dark_mask)));
+            push_f64(&mut out, f64::from(layout.backdrop as u8));
+            push_f64(&mut out, f64::from(layout.light_draw as u8));
+            push_rect(&mut out, layout.dark_rect);
+            push_f64(&mut out, layout.mesh_size.0);
+            push_f64(&mut out, layout.mesh_size.1);
+            push_rect(&mut out, layout.light_rect);
+            Some(out)
         }
         _ => None,
     }
@@ -319,6 +399,11 @@ mod tests {
         let gif = b"GIF89a\x04\x00\x05\x00";
         assert!(is_done(file_header(0, gif)));
         assert!(is_done(file_header(2, &[1, 1, 0])));
+        let mut size_req = vec![3u8];
+        push_f64(&mut size_req, 0.0);
+        push_f64(&mut size_req, 0.0);
+        push_f64(&mut size_req, 0.0);
+        assert!(is_done(file_header(2, &size_req)));
         assert!(!is_done(file_header(99, &[])));
 
         assert!(pdf_hides_filter(0, b"aFilteXb", &mut []));
