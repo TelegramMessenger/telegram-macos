@@ -177,10 +177,6 @@ func fetchMapSnapshotResource(
     }
 }
 
-public func fetchMapSnapshotResource(resource: MapSnapshotMediaResource) -> Signal<EngineCachedMediaResourceRepresentationResult, NoError> {
-    fetchMapSnapshotResource(resource: resource, startSnapshot: Platform.current.mapSnapshots.jpeg)
-}
-
 public func fetchMapSnapshotResource(account: Account, resource: MapSnapshotMediaResource) -> Signal<EngineCachedMediaResourceRepresentationResult, NoError> {
     let server = MapSnapshotMediaResource.server
     return fetchMapSnapshotResource(resource: resource, serverPicture: server.map { server in { server.picture(account, $0, $1) } }, startSnapshot: Platform.current.mapSnapshots.jpeg)

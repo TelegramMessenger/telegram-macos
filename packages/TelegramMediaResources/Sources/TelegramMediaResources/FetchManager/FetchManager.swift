@@ -12,7 +12,6 @@ public enum FetchManagerCategory: Int32 {
 
 public enum FetchManagerLocationKey: Comparable, Hashable {
     case messageId(EngineMessage.Id)
-    case free
 }
 
 public struct FetchManagerPriorityKey: ValueComparable {

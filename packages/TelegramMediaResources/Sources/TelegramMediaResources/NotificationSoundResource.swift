@@ -2,8 +2,8 @@ import Foundation
 import SwiftSignalKit
 import TelegramCore
 
-func bundledSoundResource(name: String?, type: String) -> TelegramMediaResource? {
-    if let name = name, let filePath = Bundle.main.path(forResource: name, ofType: type) {
+func bundledSoundResource(name: String) -> TelegramMediaResource? {
+    if let filePath = Bundle.main.path(forResource: name, ofType: "m4a") {
         let id = Int64.random(in: Int64.min ... Int64.max)
         return LocalFileReferenceMediaResource(localFilePath: filePath, randomId: id)
     }
@@ -33,9 +33,9 @@ public func fileNameForNotificationSound(engine: TelegramEngine, sound: PeerMess
     case .`default`:
         return .single(LocalFileReferenceMediaResource(localFilePath: "default", randomId: Int64.random(in: Int64.min ... Int64.max)))
     case let .bundledModern(id):
-        return .single(bundledSoundResource(name: "\(id + 100)", type: "m4a"))
+        return .single(bundledSoundResource(name: "\(id + 100)"))
     case let .bundledClassic(id):
-        return .single(bundledSoundResource(name: "\(id + 2)", type: "m4a"))
+        return .single(bundledSoundResource(name: "\(id + 2)"))
     case let .cloud(fileId):
         if let list = list {
             if let file = list.first(where: { $0.file.fileId.id == fileId})?.file {

@@ -83,10 +83,6 @@ public enum LocalBundleResources {
         fetch(name: name, ext: ext, localPath: { bundlePath(name: name, ext: ext) }, transform: resourceData)
     }
 
-    public static func url(name: String, ext: String) -> Signal<URL, NoError> {
-        fetch(name: name, ext: ext, localPath: { path(name: name, ext: ext) }, transform: { URL(fileURLWithPath: $0) })
-    }
-
     private static func fetch<T>(name: String, ext: String, localPath: @escaping () -> String?, transform: @escaping (String) -> T?) -> Signal<T, NoError> {
         Signal { subscriber in
             func send(_ path: String?) -> Bool {
