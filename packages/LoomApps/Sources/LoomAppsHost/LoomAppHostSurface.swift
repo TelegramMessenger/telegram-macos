@@ -9,6 +9,6 @@ protocol LoomAppHostSurface: AnyObject {
     func setApplicationIcon(_ data: Data, expectedWidth: Int, expectedHeight: Int)
     func applyAppearance(dark: Bool)
     func show(_ view: LoomView)
-    func showNotice(_ view: LoomView)
+    func showNotice(_ view: any LoomPageView)
     func terminate()
 }

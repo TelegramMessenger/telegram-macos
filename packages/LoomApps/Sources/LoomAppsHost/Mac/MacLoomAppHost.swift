@@ -37,7 +37,7 @@ final class MacLoomAppSurface: LoomAppHostSurface {
 
     func show(_ view: LoomView) { native.window?.contentView = view }
 
-    func showNotice(_ view: LoomView) {
+    func showNotice(_ view: any LoomPageView) {
         if let content = native.window?.contentView {
             content.addSubview(view)
         }

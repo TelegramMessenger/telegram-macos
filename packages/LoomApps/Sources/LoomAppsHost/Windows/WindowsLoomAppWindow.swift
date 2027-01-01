@@ -59,7 +59,7 @@ final class WindowsLoomAppWindow: LoomAppHostSurface {
         root.addSubview(view)
     }
 
-    func showNotice(_ view: LoomView) { window?.root.addSubview(view) }
+    func showNotice(_ view: any LoomPageView) { window?.root.addSubview(view) }
 
     func terminate() {
         host?.willTerminate()

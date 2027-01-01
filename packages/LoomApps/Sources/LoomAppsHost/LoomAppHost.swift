@@ -16,7 +16,7 @@ public final class LoomAppHost {
     private var dark = false
     private var greeted = false
     private var view: LoomView?
-    private var noticeView: LoomView?
+    private var notice: LoomApplicationPage?
     private var noticeText = ""
     private var libraries: LoomLibraries?
     private var documents = 0
@@ -138,7 +138,7 @@ public final class LoomAppHost {
     private func show(_ message: String) {
         let text = String(message.prefix(512))
         noticeText = text
-        noticeView?.removeFromSuperview()
+        notice?.platformView.removeFromSuperview()
         let document = Document(
             nodes: [
                 Node(kind: .text, props: [
@@ -150,20 +150,23 @@ public final class LoomAppHost {
             root: 0
         )
         let context = LoomUIContext(theme: dark ? .dark : .light, localize: { $0 })
-        let field = LoomView(
+        let notice = LoomApplicationPage(
+            id: "app.notice",
             document: document,
             context: context,
+            initialState: [:],
             frame: CGRect(x: 12, y: 12, width: size.width - 24, height: 64),
             trust: .app
         )
-        field.autoresizingMask = [.width]
-        noticeView = field
-        surface.showNotice(field)
+        notice.startSources()
+        notice.platformView.autoresizingMask = [.width]
+        self.notice = notice
+        surface.showNotice(notice.platformView)
     }
 
     private func hideNotice() {
-        noticeView?.removeFromSuperview()
-        noticeView = nil
+        notice?.platformView.removeFromSuperview()
+        notice = nil
         noticeText = ""
     }
 
