@@ -6,6 +6,7 @@ use crate::wallpaper::Wallpaper;
 use crate::{Link, Named, Options, PRIVATE_PEER, SLUG_ROUTES};
 
 const WITHOUT_QUERY: [&str; 6] = ["joinchat", "addstickers", "addemoji", "setlanguage", "boost", "login"];
+const PLUS: [&str; 3] = ["+", "%2B", "%2b"];
 
 pub fn web_link(whole: &str, start: usize, options: Options) -> Option<Link> {
     let address = until(whole.get(start..)?, &['#']);
@@ -135,10 +136,12 @@ fn name_link(name: &str, query: &Query, options: Options) -> Option<Link> {
         Some(Link::PaidToken { name: name.to_owned(), token })
     };
     let resolved = |name: &str, action| Link::Resolved { name: name.to_owned(), post: None, opens_profile, action };
-    if let Some(phone) = name.strip_prefix('+').filter(|phone| phone.chars().all(is_digit)) {
+    if let Some(phone) =
+        PLUS.iter().find_map(|plus| name.strip_prefix(plus)).filter(|phone| phone.chars().all(is_digit))
+    {
         return paid_token(phone).or_else(|| Some(resolved(phone, action)));
     }
-    if let Some(hash) = after(name, "+").or_else(|| after(name, "%20")).filter(|hash| !hash.is_empty()) {
+    if let Some(hash) = PLUS.iter().chain(&["%20"]).find_map(|plus| after(name, plus)).filter(|hash| !hash.is_empty()) {
         return Some(Link::Named(Named::JoinChat, hash.to_owned()));
     }
     let start_attach = query.owned("startattach");
