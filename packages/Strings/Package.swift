@@ -51,7 +51,7 @@ let package = Package(
             path: "Sources/Strings"),
         .target(
             name: "Colors",
-            dependencies: ["Strings", .product(name: "LoomApp", package: "Loom", condition: .when(platforms: [.linux, .windows, .android])), .product(name: "LoomCore", package: "Loom", condition: .when(platforms: [.linux, .windows, .android])), .product(name: "PlatformServices", package: "PlatformServices")] + nativeColors,
+            dependencies: ["Strings", .product(name: "LoomApp", package: "Loom", condition: .when(platforms: [.linux, .windows, .android])), .product(name: "PlatformServices", package: "PlatformServices")] + nativeColors,
             path: "Sources/Colors",
             exclude: portableOnly || ProcessInfo.processInfo.environment["LOOM_ANDROID_HOST"] != nil ? [] : ["Portable"]),
         .target(name: "ColorLiterals"),
