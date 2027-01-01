@@ -15,7 +15,7 @@ public enum FeatureSceneEffectsHooks {
         return LoomViewSlot(effect.view, owner: effect)
     }
 
-    public static func reactionOverlay(_ fileId: Int64, size: CGSize, over host: LoomView, context: any AccountContextProtocol) -> LoomOverlayEffect? {
+    public static func reactionOverlay(_ fileId: Int64, size: CGSize, over host: any LoomPageView, context: any AccountContextProtocol) -> LoomOverlayEffect? {
         SlotOverlay(over: host) { reactionSlot(frame: CGRect(origin: .zero, size: size), context: context, fileId: fileId, onFinish: $0) }
     }
 
@@ -43,9 +43,9 @@ final class SlotOverlay: LoomOverlayEffect {
     let layer: LoomPlatformLayer = SimpleLayer()
     private var slot: LoomViewSlot?
     private var finished: () -> Void = {}
-    private weak var host: LoomView?
+    private weak var host: (any LoomPageView)?
 
-    init?(over host: LoomView, _ make: (@escaping () -> Void) -> LoomViewSlot?) {
+    init?(over host: any LoomPageView, _ make: (@escaping () -> Void) -> LoomViewSlot?) {
         self.host = host
         slot = make { [weak self] in self?.finished() }
         if slot == nil { return nil }
