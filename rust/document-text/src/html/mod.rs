@@ -188,6 +188,9 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
         if !tag.has(SPECIAL) || matches!(element, Element::Button | Element::Select) {
             tree.reopen()?;
         }
+        if tag.display == css::Display::InlineFlow && !is_part && element != Element::Table {
+            tag.traits &= !BREAKING;
+        }
         tag.traits |= tree.display_traits(&tag);
         if tag.has(BREAKING | LINE) && !tag.is_hidden && !tree.style.has(style::HIDDEN) {
             if matches!(element, Element::Ol | Element::Ul) {

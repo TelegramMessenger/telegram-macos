@@ -232,7 +232,11 @@ impl<'a, 'b> Tree<'a, 'b> {
             return Ok(());
         };
         let content = inside.first().map_or(inner, |frame| frame.outside);
-        if closed.tag.has(BREAKING | LINE) && !content.has(HIDDEN) {
+        let closes_block = closed.tag.display == Display::InlineFlow
+            && inside.iter().enumerate().any(|(index, frame)| {
+                frame.tag.has(BREAKING | LINE) && !inside.get(index + 1).map_or(inner, |next| next.outside).has(HIDDEN)
+            });
+        if (closed.tag.has(BREAKING | LINE) || closes_block) && !content.has(HIDDEN) {
             let is_pre = inner.has(PREFORMATTED) || closed.tag.name.element == Element::Pre;
             let is_empty = is_pre && closed.start == self.output.text.len();
             self.output.is_started |= is_empty;

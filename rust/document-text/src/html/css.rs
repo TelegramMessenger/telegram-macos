@@ -34,6 +34,7 @@ struct Declaration {
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Display {
+    InlineFlow,
     Hidden,
     Contents,
     Inline,
@@ -301,6 +302,8 @@ fn display(values: &[u8]) -> Display {
         Display::Hidden
     } else if is_only(values, b"contents") {
         Display::Contents
+    } else if is_only(values, b"inline") || has(&[b"inline"]) && has(&[b"flow"]) {
+        Display::InlineFlow
     } else if is_only(values, b"inline-table") {
         Display::InlineTable
     } else if has(&[b"flex", b"grid", b"inline-flex", b"inline-grid", b"-webkit-flex", b"-webkit-inline-flex"]) {
