@@ -1205,7 +1205,6 @@ dependencies = [
  "telegram-zip-archive",
  "update-delta",
  "video-captions",
- "xkb-rules",
 ]
 
 [[package]]
@@ -1447,13 +1446,6 @@ version = "0.1.0"
 
 [[package]]
 name = "video-captions"
-version = "0.1.0"
-dependencies = [
- "telegram-characters",
-]
-
-[[package]]
-name = "xkb-rules"
 version = "0.1.0"
 dependencies = [
  "telegram-characters",
