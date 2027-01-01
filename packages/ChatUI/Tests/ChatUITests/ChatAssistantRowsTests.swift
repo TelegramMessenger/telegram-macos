@@ -65,7 +65,7 @@ private final class TestAssistantCard: ChatEmbeddedCard {
 
     func estimatedHeight(for _: CGFloat) -> CGFloat { 80 }
     func measure(width _: CGFloat) -> CGFloat { 80 }
-    func view(width _: CGFloat) -> LoomView? { canvas }
+    func view(width _: CGFloat) -> (any LoomPageView)? { canvas }
 }
 
 extension ChatHistoryMediaModeTests {

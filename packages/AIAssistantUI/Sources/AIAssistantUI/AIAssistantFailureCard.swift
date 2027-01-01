@@ -52,7 +52,7 @@ final class AIAssistantFailureCard: AssistantEmbeddedCard, AssistantFailureRules
     }
 
     private func resized() {
-        screen?.view.updateNow()
+        screen?.platformView.updateNow()
         heightLock.lock()
         let widths = Array(heights.keys)
         heightLock.unlock()

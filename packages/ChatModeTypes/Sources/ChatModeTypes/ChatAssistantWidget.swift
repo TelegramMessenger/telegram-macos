@@ -78,7 +78,7 @@ public protocol ChatEmbeddedCard: AnyObject {
     var revision: Int { get }
     func estimatedHeight(for width: CGFloat) -> CGFloat
     func measure(width: CGFloat) -> CGFloat
-    func view(width: CGFloat) -> LoomView?
+    func view(width: CGFloat) -> (any LoomPageView)?
 }
 
 public final class ChatEmbeddedCardAttribute: EngineMessage.Attribute {

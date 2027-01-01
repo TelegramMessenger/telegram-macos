@@ -25,7 +25,7 @@ extension AssistantEmbeddedCard {
     }
 
     func measure(width: CGFloat) -> CGFloat {
-        guard let view = makeScreen(width: width)?.view else { return estimatedHeight(for: width) }
+        guard let view = view(width: width) else { return estimatedHeight(for: width) }
         let size = view.measurePage(in: CGSize(width: width, height: .infinity))
         let height = size.height.isFinite ? ceil(size.height) : estimatedHeight(for: width)
         heightLock.lock()
@@ -49,8 +49,8 @@ extension AssistantEmbeddedCard {
         screen?.platformView.updateNow()
     }
 
-    func view(width: CGFloat) -> LoomView? {
-        makeScreen(width: width)?.view
+    func view(width: CGFloat) -> (any LoomPageView)? {
+        makeScreen(width: width)?.platformView
     }
 }
 
@@ -101,9 +101,9 @@ final class AIAssistantDesignCard: AssistantEmbeddedCard {
     }
 
     func handleKey(_ name: String) -> Bool {
-        guard let view = screen?.view, view.window != nil else { return false }
-        let handled = view.handle(name)
-        view.updateNow()
+        guard let screen, screen.platformView.window != nil else { return false }
+        let handled = screen.handle(name)
+        screen.platformView.updateNow()
         return handled
     }
 
