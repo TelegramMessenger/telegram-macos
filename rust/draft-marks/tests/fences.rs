@@ -214,3 +214,19 @@ fn inline_code_between_any_unicode_brackets() {
         }
     }
 }
+
+#[test]
+fn inline_code_between_invisible_marks() {
+    for mark in ["\u{61c}", "\u{2060}", "\u{ad}", "\u{feff}", "\u{200c}", "\u{200d}", "\u{202b}", "\u{2063}"] {
+        let text: Vec<u16> = format!("اكتب {mark}`ls`{mark} الآن {mark}`id`{mark}").encode_utf16().collect();
+        let found: Vec<_> =
+            telegram_draft_marks::scan(&text).map(|m| String::from_utf16_lossy(&text[m.body])).collect();
+        assert_eq!(found, ["ls", "id"], "{mark:?}");
+        for plain in
+            [format!("a{mark}`ls`"), format!("`ls`{mark}b"), format!("$5{mark}`ls`"), format!("{mark}`ls{mark}")]
+        {
+            let text: Vec<u16> = plain.encode_utf16().collect();
+            assert!(telegram_draft_marks::scan(&text).next().is_none(), "{plain:?}");
+        }
+    }
+}

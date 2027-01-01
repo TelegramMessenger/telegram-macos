@@ -63,8 +63,8 @@ fn after_code(u: u16) -> bool {
         || quote(u)
 }
 
-fn direction(u: u16) -> bool {
-    matches!(u, 0x200e | 0x200f | 0x2066..=0x2069)
+fn invisible(u: u16) -> bool {
+    matches!(u, 0xad | 0x034f | 0x061c | 0x180e | 0x200c..=0x200f | 0x202a..=0x202e | 0x2060..=0x2064 | 0x2066..=0x206f | 0xfeff)
 }
 
 fn fences(text: &[u16]) -> Vec<Match> {
@@ -206,7 +206,7 @@ impl Scanner<'_> {
             let leading = i == cursor
                 || space(text[i - 1])
                 || (unit == TICK
-                    && text[cursor..i].iter().rfind(|&&u| !direction(u)).is_none_or(|&u| space(u) || before_code(u)));
+                    && text[cursor..i].iter().rfind(|&&u| !invisible(u)).is_none_or(|&u| space(u) || before_code(u)));
             if unit == TICK
                 && (i == cursor || text[i - 1] != TICK)
                 && text.get(i + 1..i + 3) == Some(&[TICK, TICK])
@@ -229,7 +229,7 @@ impl Scanner<'_> {
                     if text.get(*close..*close + width) == Some(&text[i..body])
                         && text[*close + width..]
                             .iter()
-                            .find(|&&u| unit != TICK || !direction(u))
+                            .find(|&&u| unit != TICK || !invisible(u))
                             .is_none_or(|&u| trailing(u) || (unit == TICK && after_code(u)))
                     {
                         break;
