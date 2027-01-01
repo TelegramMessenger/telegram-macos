@@ -73,6 +73,8 @@ final class WidgetValidatorCoreTests: XCTestCase {
             core.send(bytes)
             XCTAssertEqual(try call(bytes), WidgetValidatorReply(stopped: "unreadable widget validator request"))
         }
+        let most = Wire.encode(WidgetValidatorRequest(call: .warm, texts: Array(repeating: "", count: Wire.maxListEntries)))
+        XCTAssertNotNil(Wire.decode(WidgetValidatorRequest.self, from: most, max: most.count))
         XCTAssertNil(Wire.decode(WidgetValidatorRequest.self, from: request, max: request.count - 1))
         XCTAssertEqual(validator.log, ["begin"])
     }

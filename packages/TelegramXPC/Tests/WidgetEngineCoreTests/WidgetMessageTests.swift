@@ -62,7 +62,18 @@ final class WidgetMessageTests: XCTestCase {
             { $0.features = Set((0 ... 256).map(String.init)) }, { $0.features = [String(repeating: "x", count: 4097)] },
             { $0.localStorage = ["": String(repeating: "x", count: (1 << 20) + 1)] },
             { $0.publicData = String(repeating: "x", count: (1 << 20) + 1) }, { $0.viewerUsername = String(repeating: "x", count: 4097) },
+            { $0.height = 16385 }, { $0.scale = 4.5 }, { $0.memoryLimitBytes = (512 << 20) + 1 }, { $0.contentSafeArea += [0] },
+            { $0.localStorage = [String(repeating: "x", count: 4097): ""] }, { value in value.sessionStorage = Dictionary(uniqueKeysWithValues: (0 ... 4096).map { (String($0), "") }) },
         ]
+        let limits: [(inout WidgetEngineConfiguration) -> Void] = [
+            { $0.width = 4096 }, { $0.height = 16384 }, { $0.scale = 4 }, { $0.theme = String(repeating: "x", count: 64) },
+            { $0.locale = String(repeating: "x", count: 128) }, { $0.cpuQuota = 1e9 }, { $0.memoryLimitBytes = 512 << 20 }, { $0.maximumTimers = 4096 },
+            { $0.features = Set((0 ..< 256).map(String.init)) }, { $0.features = [String(repeating: "x", count: 4096)] },
+            { $0.localStorage = [String(repeating: "x", count: 4096): String(repeating: "x", count: 1 << 20)] },
+            { value in value.sessionStorage = Dictionary(uniqueKeysWithValues: (0 ..< 4096).map { (String($0), "") }) },
+            { $0.publicData = String(repeating: "x", count: 1 << 20) }, { $0.viewerUsername = String(repeating: "x", count: 4096) },
+        ]
+        for (index, change) in limits.enumerated() { XCTAssertNotNil(received(.small.with(change)), "\(index)") }
         XCTAssertEqual(received(.small), .small)
         for (index, change) in changes.enumerated() {
             XCTAssertNil(received(.small.with(change)), "\(index)")
