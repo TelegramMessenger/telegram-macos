@@ -39,6 +39,11 @@ fn common_labels_use_the_syntax_of_their_language() {
         (&["cuda"], "cpp", "class A { int b = 1; };\n"),
         (&["cuda-cpp"], "cpp", "# file: add.cu (L1-L1)\n__global__ void add(int *x) { x[threadIdx.x] += 1; }\n"),
         (&["mdx"], "markdown", "# a\n"),
+        (&["rst", "reStructuredText"], "rest", ".. note:: a\n\nb *c*\n"),
+        (&["mma"], "mathematica", "a[x_] := Module[{b}, b]\n"),
+        (&["nixos"], "nix", "{ a = 1; }\n"),
+        (&["graphviz"], "dot", "digraph a { b -> c }\n"),
+        (&["octave"], "matlab", "a = [1 2 3];\nb = a';\n% c\n"),
         (&["bash-session"], "shell-session", "$ echo \"a\"\na\n"),
     ] {
         let expected = spans(canonical, code);
