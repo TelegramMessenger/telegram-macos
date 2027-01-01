@@ -7,6 +7,11 @@ public protocol WindowsParentWindow: AnyObject {
     func observeClose(_ handler: @escaping () -> Void) -> PlatformObservation
 }
 
+public enum WindowsWorkspaceError: Error, Equatable {
+    case invalidPath
+    case recycleFailed
+}
+
 public protocol WindowsShellBus: AnyObject {
     func openURI(_ uri: String) -> Bool
     func openFile(_ path: String) -> Bool
